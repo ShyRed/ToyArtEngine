@@ -1,24 +1,32 @@
 /**
- * @toyart/input: Device-independent, action-based input for keyboard + mouse, gamepad and touch.
+ * @toyart/input: device-independent, action-based input for keyboard + mouse, gamepad and touch.
  *
- * Responsibilities:
- * - Devices: keyboard, mouse (incl. pointer lock), gamepad via the Gamepad API (rumble where
- *   supported), touch.
- * - Named actions (`jump`) and axes (`move`) bound to device inputs.
- * - Stacked binding contexts (`gameplay`, `menu`, `editor`); the top context consumes input first.
- * - Runtime rebinding persisted per player.
- * - Device-aware glyphs so UI can show the right button for the active device.
+ * - Named Actions (`jump`) and Axes (`move`) bound to physical controls (Bindings).
+ * - The `input` Resource Systems read, Tick-latched so a Tick's input is deterministic.
+ * - Injection (`press`, `setAxis`, ...) for tests, automation and AI agents.
+ * - DOM device adapters that load only in browser Games.
  *
- * Status: stub. See README.md for what this package must not do.
+ * The binding API contract is docs/architecture/m01-runtime-api.md §5.
  *
  * @module
  */
 
-import type { PackageInfo } from "@toyart/core";
-
-/** Placeholder describing this package until real features land. */
-export const inputInfo: PackageInfo = {
-  name: "@toyart/input",
-  version: "0.0.0",
-  dependsOn: ["@toyart/core"],
-};
+export type {
+  ActionName,
+  AxisName,
+  AxisValue,
+  InputActions,
+  InputAxes,
+} from "./src/input_names.ts";
+export type { Binding, KeyCode } from "./src/bindings.ts";
+export { bindingDimension, parseBinding } from "./src/bindings.ts";
+export type { InputOptions } from "./src/default_bindings.ts";
+export { defaultInputOptions } from "./src/default_bindings.ts";
+export type { GameInput, InjectOptions, Input } from "./src/input_state.ts";
+export { getGameInput } from "./src/input_state.ts";
+export { createInputPlugin } from "./src/input_plugin.ts";
+export type { DeviceTargets, EventTargetLike, GamepadLike } from "./src/devices/device_targets.ts";
+export { attachDevices } from "./src/devices/attach_devices.ts";
+/** The input error catalog (TAE3xxx), for sibling engine packages and tools. */
+export { inputErrors } from "./src/input_errors.ts";
+export { inputInfo } from "./src/package_info.ts";

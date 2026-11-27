@@ -1,0 +1,173 @@
+/**
+ * Time (CORE-05, CORE-06): what Tick and frame Systems see, the `time` Resource, and Tick timers.
+ *
+ * @module
+ */
+
+import { coreErrors } from "../errors/core_errors.ts";
+
+/** Time as seen by Tick-phase Systems. */
+export interface TickTime {
+  /** Always the fixed step: 1 / tickRate seconds, regardless of time scale. */
+  readonly delta: number;
+  readonly fixedDelta: number;
+  /** 0-based index of the Tick being simulated (= Ticks completed before it). */
+  readonly tick: number;
+  /** Simulated seconds at the start of this Tick: tick * fixedDelta. */
+  readonly elapsed: number;
+}
+/** Time as seen by frame-phase Systems. */
+export interface FrameTime {
+  /** Simulated seconds advanced this Frame: realDelta * scale (0 while paused). During step(n): n * fixedDelta. */
+  readonly delta: number;
+  /** Unscaled real seconds since the previous Frame (0 during step). */
+  readonly realDelta: number;
+  /** 0..1 interpolation between the previous and the latest Tick. 1 during step(n)'s frame phases. */
+  readonly alpha: number;
+  /** Frames run since start. */
+  readonly frame: number;
+  /** Ticks completed since start. */
+  readonly tick: number;
+  /** Seconds per Tick: 1 / tickRate. */
+  readonly fixedDelta: number;
+  /** tick * fixedDelta. */
+  readonly elapsed: number;
+  /** Time scale (0..4); see TimeControl.setScale. */
+  readonly scale: number;
+  /** True while paused: no Ticks accumulate. */
+  readonly paused: boolean;
+}
+/** Resource "time" and game.time: read everything, control scale and pause. */
+export interface TimeControl extends FrameTime {
+  /** Ticks per simulated second (default 60). */
+  readonly tickRate: number;
+  /** Total Ticks dropped by the catch-up cap. */
+  readonly droppedTicks: number;
+  /** 0..4 inclusive. NaN or out of range throws TAE1106. Takes effect at the next Frame's accumulation. */
+  setScale(scale: number): void;
+  /** No Ticks accumulate; Frames still run (input, frame phases). step() still works. */
+  pause(): void;
+  /** Accumulate Ticks again from the next Frame. */
+  resume(): void;
+}
+
+/** Absorbs float error in `seconds * tickRate` (0.5 s at 60 Hz is 30 Ticks, not 31). */
+const TIMER_EPSILON = 1e-9;
+
+/** Tick-based timers stored in `field.tick()` fields; they survive serialization. */
+export const timer: {
+  /** End Tick for a timer started now that lasts `seconds`: tick + ceil(seconds * tickRate - 1e-9). */
+  start(time: TickTime | FrameTime, seconds: number): number;
+  /** True once the end Tick is reached (endTick -1 = never started = false). */
+  done(time: TickTime | FrameTime, endTick: number): boolean;
+  /** Seconds left, 0 when done. */
+  remaining(time: TickTime | FrameTime, endTick: number): number;
+} = {
+  start(time, seconds) {
+    // Negative or NaN durations end at once (the current Tick).
+    const ticks = seconds > 0 ? Math.ceil(seconds / time.fixedDelta - TIMER_EPSILON) : 0;
+    return time.tick + Math.max(0, ticks);
+  },
+  done(time, endTick) {
+    return endTick >= 0 && time.tick >= endTick;
+  },
+  remaining(time, endTick) {
+    if (endTick < 0 || time.tick >= endTick) return 0;
+    return (endTick - time.tick) * time.fixedDelta;
+  },
+};
+
+/** Largest time scale `setScale` accepts. */
+export const MAX_TIME_SCALE = 4;
+
+/**
+ * Internal: the Simulation's clock. It is the `time` Resource (a {@link TimeControl}) and the
+ * FrameTime frame-phase Systems see; `tickTime` is the TickTime Tick-phase Systems see.
+ *
+ * Values derived from others (`delta`, `elapsed`, the TickTime view) are getters, so advancing the
+ * clock only stores integers and the real Frame delta. That keeps the loop allocation-free even
+ * before V8 optimizes it (unoptimized code boxes every computed float it stores).
+ */
+export class SimulationClock implements TimeControl {
+  readonly tickRate: number;
+  readonly fixedDelta: number;
+  realDelta = 0;
+  alpha = 0;
+  frame = 0;
+  tick = 0;
+  scale = 1;
+  paused = false;
+  droppedTicks = 0;
+  /** The TickTime view: `delta` is always fixedDelta; `tick` is the Tick being simulated. */
+  readonly tickTime: TickTime;
+  /** Ticks of the current step() Frame, or -1 in an advance() Frame. */
+  #stepTicks = 0;
+  /** Scaled delta of the current advance() Frame (0 while paused). */
+  #advanceDelta = 0;
+
+  constructor(tickRate: number) {
+    this.tickRate = tickRate;
+    this.fixedDelta = 1 / tickRate;
+    this.tickTime = new TickTimeView(this);
+  }
+
+  /** Simulated seconds advanced this Frame: n * fixedDelta during step(n), else realDelta * scale (0 while paused). */
+  get delta(): number {
+    return this.#stepTicks >= 0 ? this.#stepTicks * this.fixedDelta : this.#advanceDelta;
+  }
+
+  get elapsed(): number {
+    return this.tick * this.fixedDelta;
+  }
+
+  setScale(scale: number): void {
+    if (typeof scale !== "number" || !(scale >= 0 && scale <= MAX_TIME_SCALE)) {
+      throw coreErrors.timeScaleOutOfRange({ scale });
+    }
+    this.scale = scale;
+  }
+
+  pause(): void {
+    this.paused = true;
+  }
+
+  resume(): void {
+    this.paused = false;
+  }
+
+  /** Start a step(ticks) Frame: delta = ticks * fixedDelta, realDelta 0. */
+  beginStepFrame(ticks: number): void {
+    this.frame += 1;
+    this.realDelta = 0;
+    this.#stepTicks = ticks;
+  }
+
+  /** Start an advance() Frame: delta = paused ? 0 : realDelta * scale. */
+  beginAdvanceFrame(realDelta: number, scale: number): void {
+    this.frame += 1;
+    this.realDelta = realDelta;
+    this.#stepTicks = -1;
+    this.#advanceDelta = this.paused ? 0 : realDelta * scale;
+  }
+}
+
+/** The TickTime Tick-phase Systems see: a live view of the clock (Tick index = Ticks completed). */
+class TickTimeView implements TickTime {
+  readonly #clock: SimulationClock;
+  readonly delta: number;
+  readonly fixedDelta: number;
+
+  constructor(clock: SimulationClock) {
+    this.#clock = clock;
+    this.delta = clock.fixedDelta;
+    this.fixedDelta = clock.fixedDelta;
+  }
+
+  get tick(): number {
+    return this.#clock.tick;
+  }
+
+  get elapsed(): number {
+    return this.#clock.elapsed;
+  }
+}

@@ -1,0 +1,124 @@
+/**
+ * Headless tests of the sandbox (§12.5, §13 and §14.1 of the M01 contract): the move Axis drives the
+ * toy, the printed System order, TAE1001 for an unregistered Component, and determinism.
+ *
+ * @module
+ */
+
+import { assert, assertAlmostEquals, assertEquals, assertThrows } from "@std/assert";
+import { createGame, isToyArtError, ToyArtError } from "@toyart/engine";
+import { hello } from "./hello_plugin.ts";
+import { helloLevel } from "./hello_level.ts";
+
+Deno.test("holding the move Axis right for 60 Ticks moves the toy 4 m", async () => {
+  const game = createGame({ headless: true, plugins: [hello], level: helloLevel });
+  await game.start();
+  const toy = game.world.query({ with: ["player", "transform"] }).single();
+  assert(toy, "the hello Level spawns exactly one Player toy");
+  const startX = toy.transform.position.x;
+
+  game.input.setAxis("move", { x: 1, y: 0 }, { ticks: 60 });
+  game.step(60);
+
+  assertEquals(game.time.tick, 60);
+  assertAlmostEquals(toy.transform.position.x - startX, 4, 1e-9); // 4 m/s × 60 × (1/60) s
+  assertEquals(game.world.resource("board").props, 5);
+  game.stop();
+});
+
+Deno.test("the hello Level spawns the §13 Entities", async () => {
+  const game = createGame({ headless: true, plugins: [hello], level: helloLevel });
+  await game.start();
+  const names = game.automation.find({ with: ["name"] })
+    .map((id) => (game.automation.get(id, "name") as { value: string }).value);
+  assertEquals(names, ["ground", "block", "ball", "drum", "cone", "ring", "lamp", "toy", "camera"]);
+  assertEquals(game.automation.find({ with: ["prop", "tweens"] }).length, 5);
+  const [camera] = game.automation.find({ name: "camera" });
+  const [toy] = game.automation.find({ name: "toy" });
+  assertEquals((game.automation.get(camera, "camera") as { follow: number }).follow, toy);
+  game.stop();
+});
+
+Deno.test("headless printSystems() matches the §13 table", () => {
+  const game = createGame({ headless: true, plugins: [hello], level: helloLevel });
+  assertEquals(
+    game.printSystems(),
+    [
+      "phase       #  system               plugin     after / before",
+      "input       1  input.poll           input",
+      "preTick     1  input.latch          input",
+      "tick        1  hello.move           hello",
+      "tick        2  hello.bump           hello      after hello.move",
+      "tick        3  hello.hop            hello",
+      "postTick    1  hello.squashOnBump   hello      before animation.tweens",
+      "postTick    2  animation.tweens     animation  after physicsWriteback, before core.hierarchy",
+      "postTick    3  core.hierarchy       core",
+    ].join("\n") + "\n",
+  );
+  game.stop();
+});
+
+Deno.test("driving into a prop emits propBumped and squashes the prop", async () => {
+  const game = createGame({ headless: true, plugins: [hello], level: helloLevel });
+  await game.start();
+  const reader = game.events.reader("propBumped");
+  const [ring] = game.automation.find({ name: "ring" });
+  // The ring is 5 m in front of the toy (-Z, "up"); 4 m/s for 75 Ticks covers 5 m.
+  game.input.setAxis("move", { x: 0, y: 1 }, { ticks: 75 });
+  game.step(75);
+  const bumps = [...reader.read()];
+  assertEquals(bumps.length, 1);
+  assertEquals(bumps[0].prop, ring);
+  assertEquals(bumps[0].speed, 4, "full Axis × 4 m/s top speed");
+  assertEquals((game.automation.get(ring, "prop") as { touching: boolean }).touching, true);
+  const tweens = game.automation.get(ring, "tweens") as { list: { path: string }[] };
+  assert(tweens.list.some((t) => t.path === "mesh.offset.scale.y"), JSON.stringify(tweens));
+  game.stop();
+});
+
+Deno.test("a half-tilted move Axis reports half the top speed in propBumped", async () => {
+  const game = createGame({ headless: true, plugins: [hello], level: helloLevel });
+  await game.start();
+  const reader = game.events.reader("propBumped");
+  game.input.setAxis("move", { x: 0, y: 0.5 }, { ticks: 150 });
+  game.step(150);
+  const bumps = [...reader.read()];
+  assertEquals(bumps.map((bump) => bump.speed), [2]);
+  game.stop();
+});
+
+Deno.test("pressing jump again mid-hop restarts the hop and the toy lands on the board", async () => {
+  const game = createGame({ headless: true, plugins: [hello], level: helloLevel });
+  await game.start();
+  const toy = game.world.query({ with: ["player", "mesh"] }).single();
+  assert(toy);
+  game.input.press("jump", { ticks: 1 });
+  game.step(6);
+  assert(toy.mesh.offset.position.y > 0.3, "mid-air");
+  game.input.press("jump", { ticks: 1 });
+  game.step(120);
+  assertEquals(toy.mesh.offset.position.y, 0);
+  assertEquals(toy.tweens?.list.filter((t) => t.tag === "hop"), []);
+  game.stop();
+});
+
+Deno.test("spawning an unregistered Component throws TAE1001 with a fix hint", () => {
+  const game = createGame({ headless: true }); // the hello Plugin is not registered
+  const error = assertThrows(() => game.world.spawn({ mover: { speed: 1 } }), ToyArtError);
+  assert(isToyArtError(error, "TAE1001"));
+  assert(error.fix.includes("components"));
+  game.stop();
+});
+
+Deno.test("the same Seed gives bit-identical state", async () => {
+  const run = async () => {
+    const game = createGame({ headless: true, plugins: [hello], level: helloLevel, seed: 99 });
+    await game.start();
+    game.input.setAxis("move", { x: 0.6, y: 0.8 }, { ticks: 90 });
+    game.step(120);
+    const state = game.automation.find({ with: ["mesh"] }).map((id) => game.automation.entity(id));
+    game.stop();
+    return state;
+  };
+  assertEquals(await run(), await run());
+});

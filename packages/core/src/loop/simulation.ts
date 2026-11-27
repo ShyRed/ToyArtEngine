@@ -1,0 +1,534 @@
+/**
+ * The Simulation (CORE-05, CORE-06): registry + World + scheduler + fixed-step loop, DOM-free.
+ * Headless and browser Games both run on it.
+ *
+ * Frame algorithm (`advance`) and stepping contract (`step`): §3.9 of the M01 contract. Every phase
+ * run is followed by the World's flush; the System error policy is §3.8's `onSystemError` table.
+ *
+ * @module
+ */
+
+import { corePlugin } from "../core_plugin.ts";
+import { createDebugDraw, type DebugDrawInternal } from "../debug/debug_draw.ts";
+import type { Query } from "../ecs/query.ts";
+import { createWorld, type World, type WorldInternals } from "../ecs/world.ts";
+import { coreErrors } from "../errors/core_errors.ts";
+import type { ToyArtError, ValidationProblem } from "../errors/toyart_error.ts";
+import { createEventBus } from "../events/event_bus.ts";
+import { getLogger } from "../log/logger.ts";
+import { deriveSeed, type Seed } from "../random/derive_seed.ts";
+import { SeededRandom } from "../random/seeded_random.ts";
+import { type Phase, PHASES } from "../schedule/phase.ts";
+import type { Plugin, PluginContext } from "../schedule/plugin.ts";
+import { Registry, type RegistryView, type SystemRecord } from "../schedule/registry.ts";
+import { describeSchedule as formatSchedule, resolveSchedule } from "../schedule/scheduler.ts";
+import type { SystemContext } from "../schedule/system.ts";
+import type { DebugDraw } from "../debug/debug_draw.ts";
+import type { Logger } from "../log/logger.ts";
+import type { ComponentName } from "../../mod.ts";
+import { provideSimulationServices } from "./simulation_services.ts";
+import { type FrameTime, SimulationClock, type TickTime, type TimeControl } from "./time.ts";
+
+/** What happens when a System throws (§3.8). */
+export type SystemErrorPolicy = "throw" | "pause" | "log";
+/** Reused object; read it, do not keep it. */
+export interface FrameReport {
+  readonly ticksRun: number;
+  readonly ticksDropped: number;
+}
+
+/** Options for {@link createSimulation}. */
+export interface SimulationOptions {
+  /** Default 1. */
+  readonly seed?: Seed;
+  /** Default 60. */
+  readonly tickRate?: number;
+  /** Default 5. */
+  readonly maxCatchUpTicks?: number;
+  /** Registered after corePlugin, in order. */
+  readonly plugins?: readonly Plugin[];
+  /** Validate spawn/add/emit data against schemas. Default true. */
+  readonly validate?: boolean;
+  /** Default "throw". */
+  readonly onSystemError?: SystemErrorPolicy;
+  /** Default 1024. */
+  readonly maxEventBacklog?: number;
+  /** Debug drawing records commands. Default false. */
+  readonly debugDraw?: boolean;
+}
+
+/** The DOM-free kernel: registry + World + scheduler + fixed-step loop. Headless and browser Games both use it. */
+export interface Simulation {
+  readonly world: World;
+  readonly registry: RegistryView;
+  readonly time: TimeControl;
+  /** new SeededRandom(deriveSeed(seed, "game")). */
+  readonly random: SeededRandom;
+  /**
+   * Advance exactly `ticks` Ticks (default 1, any safe integer >= 0; TAE1104 otherwise), synchronously.
+   * Runs the `input` phase once, then the Ticks, then the frame phases once with `alpha` 1; resets the
+   * accumulator. Works while paused and at time scale 0 (and does not change either). Throws TAE1110
+   * inside a phase. Full rule: docs/architecture/m01-runtime-api.md §3.9 "Stepping contract".
+   */
+  step(ticks?: number): void;
+  /**
+   * Run one Frame with this real delta (seconds) through the fixed-step accumulator: `input`, up to
+   * `maxCatchUpTicks` Ticks (fewer when paused mid-Frame), then the frame phases. The rAF loop calls it.
+   */
+  advance(realDeltaSeconds: number): FrameReport;
+  /**
+   * The resolved System order as a text table: one row per System with phase, position, name, Plugin
+   * and declared after/before references. The same table is `game.printSystems()` and
+   * `__toyart.systems()`. It has no timings.
+   */
+  describeSchedule(): string;
+  /** Full System name; unknown names throw TAE1113 with did-you-mean. */
+  setSystemEnabled(name: string, enabled: boolean): void;
+  /** Run Plugin disposers (reverse order); afterwards every method throws TAE1111. */
+  dispose(): void;
+}
+
+/** Defaults of {@link SimulationOptions}. */
+const DEFAULTS = {
+  seed: 1,
+  tickRate: 60,
+  maxCatchUpTicks: 5,
+  validate: true,
+  onSystemError: "throw",
+  maxEventBacklog: 1024,
+  debugDraw: false,
+} as const;
+/** Largest accepted maxCatchUpTicks. */
+const MAX_CATCH_UP_TICKS_LIMIT = 60;
+/** Seconds; absorbs float error in sums of 1/60. */
+const ACCUMULATOR_EPSILON = 1e-9;
+/** Rate limit of the TAE1105 warning and of "log"-policy TAE1107 records, in milliseconds. */
+const RATE_LIMIT_MS = 1000;
+
+const ERROR_POLICIES: readonly SystemErrorPolicy[] = ["throw", "pause", "log"];
+const TICK_PHASES = ["preTick", "tick", "postTick"] as const;
+const FRAME_PHASES_AFTER_TICKS = ["preRender", "render", "postRender"] as const;
+
+const log = getLogger("core");
+
+/** A System as the loop runs it: its record plus its context, created once. */
+interface SystemRuntime {
+  readonly record: SystemRecord;
+  readonly context: SystemContext;
+  /** performance.now() of the latest "log"-policy record (rate limit). */
+  lastLoggedAt: number;
+}
+
+/**
+ * One System's context. Nothing in it is rewritten per run: `time` is a live view of the clock and
+ * `dt` reads `time.delta` (fixedDelta in Tick phases, the scaled Frame delta in frame phases).
+ */
+class Context implements SystemContext {
+  readonly name: string;
+  readonly phase: Phase;
+  readonly time: TickTime | FrameTime;
+  readonly queries: SystemContext["queries"];
+  readonly events: SystemContext["events"];
+  readonly random: SeededRandom;
+  readonly log: Logger;
+  readonly debug: DebugDraw;
+
+  constructor(parts: Omit<SystemContext, "dt">) {
+    this.name = parts.name;
+    this.phase = parts.phase;
+    this.time = parts.time;
+    this.queries = parts.queries;
+    this.events = parts.events;
+    this.random = parts.random;
+    this.log = parts.log;
+    this.debug = parts.debug;
+  }
+
+  get dt(): number {
+    return this.time.delta;
+  }
+}
+
+/**
+ * Registers corePlugin + plugins, freezes the registry, resolves the schedule, creates Resources,
+ * runs Plugin setups. Invalid options (tickRate not finite and > 0, maxCatchUpTicks not an integer
+ * in 1..60, maxEventBacklog not a positive integer, seed not a finite number) throw TAE1112.
+ */
+export function createSimulation(options: SimulationOptions = {}): Simulation {
+  const settings = resolveOptions(options);
+
+  // 1. Registry: corePlugin first, then the given Plugins (each one's `plugins` depth-first).
+  const registry = new Registry();
+  registry.register(corePlugin);
+  for (const plugin of settings.plugins) registry.register(plugin);
+
+  // 2. Schedule, then freeze (also checks every `reads` names a registered event).
+  const schedule = resolveSchedule(registry.systemRecords());
+  registry.setSystemOrder(schedule.order);
+  registry.freeze();
+
+  // 3. Services, event bus and World; the World creates the Resources in registration order.
+  const clock = new SimulationClock(settings.tickRate);
+  const debugDraw = createDebugDraw({ enabled: settings.debugDraw });
+  provideSimulationServices(registry, { clock, debugDraw });
+  const events = createEventBus({
+    events: registry.events(),
+    validate: settings.validate,
+    maxEventBacklog: settings.maxEventBacklog,
+    similarNames: (name) => registry.similarNames("event", name),
+  });
+  const world = createWorld({
+    seed: settings.seed,
+    registry,
+    events,
+    validate: settings.validate,
+    resources: registry.resourceRecords().map((record) => record.definition),
+  });
+
+  // 4. One runtime per System, in resolved order: declared queries and event cursors exist now.
+  const runtimesByPhase = {} as Record<Phase, SystemRuntime[]>;
+  for (const phase of PHASES) {
+    const isTickPhase = (TICK_PHASES as readonly Phase[]).includes(phase);
+    runtimesByPhase[phase] = schedule.byPhase[phase].map((record): SystemRuntime => ({
+      record,
+      lastLoggedAt: Number.NEGATIVE_INFINITY,
+      context: new Context({
+        name: record.name,
+        phase,
+        time: isTickPhase ? clock.tickTime : clock,
+        queries: resolveQueries(world, record),
+        events: events.createSystemEvents(record.name, record.reads),
+        random: new SeededRandom(deriveSeed(settings.seed, "system", record.name)),
+        log: getLogger(record.plugin),
+        debug: debugDraw,
+      }),
+    }));
+  }
+
+  // 5. Plugin setups, in registration order; disposers run in reverse on dispose().
+  const disposers: (() => void)[] = [];
+  const runDisposers = (): void => {
+    while (disposers.length > 0) disposers.pop()!();
+  };
+  try {
+    for (const { name, plugin } of registry.pluginRecords()) {
+      if (plugin.setup === undefined) continue;
+      const context: PluginContext = {
+        registry,
+        log: getLogger(name),
+        random: new SeededRandom(deriveSeed(settings.seed, "plugin", name)),
+      };
+      const disposer = plugin.setup(world, context);
+      if (typeof disposer === "function") disposers.push(disposer);
+    }
+  } catch (error) {
+    runDisposers();
+    throw error;
+  }
+
+  return new Loop({
+    settings,
+    registry,
+    world,
+    clock,
+    debugDraw,
+    runtimesByPhase,
+    describe: () => formatSchedule(schedule.rows) + unreadEventsNote(events),
+    runDisposers,
+  });
+}
+
+/** Options with defaults applied, after validation. */
+interface Settings {
+  readonly seed: Seed;
+  readonly tickRate: number;
+  readonly maxCatchUpTicks: number;
+  readonly plugins: readonly Plugin[];
+  readonly validate: boolean;
+  readonly onSystemError: SystemErrorPolicy;
+  readonly maxEventBacklog: number;
+  readonly debugDraw: boolean;
+}
+
+/** Apply defaults; throw one TAE1112 listing every invalid option. */
+function resolveOptions(options: SimulationOptions): Settings {
+  const settings: Settings = {
+    seed: options.seed ?? DEFAULTS.seed,
+    tickRate: options.tickRate ?? DEFAULTS.tickRate,
+    maxCatchUpTicks: options.maxCatchUpTicks ?? DEFAULTS.maxCatchUpTicks,
+    plugins: options.plugins ?? [],
+    validate: options.validate ?? DEFAULTS.validate,
+    onSystemError: options.onSystemError ?? DEFAULTS.onSystemError,
+    maxEventBacklog: options.maxEventBacklog ?? DEFAULTS.maxEventBacklog,
+    debugDraw: options.debugDraw ?? DEFAULTS.debugDraw,
+  };
+  const problems: ValidationProblem[] = [];
+  const problem = (path: string, expected: string, value: unknown): void => {
+    problems.push({
+      path,
+      message: `expected ${expected}, received ${String(value)}`,
+      expected,
+      received: String(value),
+    });
+  };
+  if (typeof settings.seed !== "number" || !Number.isFinite(settings.seed)) {
+    problem("seed", "a finite number", settings.seed);
+  }
+  if (
+    typeof settings.tickRate !== "number" || !Number.isFinite(settings.tickRate) ||
+    settings.tickRate <= 0
+  ) {
+    problem("tickRate", "a finite number > 0", settings.tickRate);
+  }
+  if (
+    !Number.isInteger(settings.maxCatchUpTicks) || settings.maxCatchUpTicks < 1 ||
+    settings.maxCatchUpTicks > MAX_CATCH_UP_TICKS_LIMIT
+  ) {
+    problem(
+      "maxCatchUpTicks",
+      `an integer in 1..${MAX_CATCH_UP_TICKS_LIMIT}`,
+      settings.maxCatchUpTicks,
+    );
+  }
+  if (!Number.isSafeInteger(settings.maxEventBacklog) || settings.maxEventBacklog < 1) {
+    problem("maxEventBacklog", "a positive integer", settings.maxEventBacklog);
+  }
+  if (!ERROR_POLICIES.includes(settings.onSystemError)) {
+    problem("onSystemError", `one of ${ERROR_POLICIES.join(", ")}`, settings.onSystemError);
+  }
+  if (problems.length > 0) {
+    throw coreErrors.invalidSimulationOptions({ site: "createSimulation()" }, problems);
+  }
+  return settings;
+}
+
+/** ctx.queries: each declared spec resolved to the World's cached Query. */
+function resolveQueries(world: World, record: SystemRecord): SystemContext["queries"] {
+  const queries: Record<string, Query<ComponentName>> = {};
+  for (const [name, spec] of Object.entries(record.querySpecs)) queries[name] = world.query(spec);
+  return queries as SystemContext["queries"];
+}
+
+/** The describeSchedule() suffix naming event types that were emitted with no reader at all. */
+function unreadEventsNote(events: ReturnType<typeof createEventBus>): string {
+  const unread = events.typesEmittedWithoutReader();
+  return unread.length === 0 ? "" : `\nevents emitted with no reader: ${unread.join(", ")}\n`;
+}
+
+/** Everything the loop needs from createSimulation. */
+interface LoopParts {
+  readonly settings: Settings;
+  readonly registry: Registry;
+  readonly world: WorldInternals;
+  readonly clock: SimulationClock;
+  readonly debugDraw: DebugDrawInternal;
+  readonly runtimesByPhase: Readonly<Record<Phase, readonly SystemRuntime[]>>;
+  readonly describe: () => string;
+  readonly runDisposers: () => void;
+}
+
+/** The Simulation implementation: the fixed-step loop around one World. */
+class Loop implements Simulation {
+  readonly world: World;
+  readonly registry: RegistryView;
+  readonly time: TimeControl;
+  readonly random: SeededRandom;
+  readonly #parts: LoopParts;
+  readonly #report = { ticksRun: 0, ticksDropped: 0 };
+  #accumulator = 0;
+  /** The phase being run, or null between phases. */
+  #phase: Phase | null = null;
+  #disposed = false;
+  /** performance.now() of the latest TAE1105 warning. */
+  #lastCatchUpWarningAt = Number.NEGATIVE_INFINITY;
+
+  constructor(parts: LoopParts) {
+    this.#parts = parts;
+    this.world = parts.world;
+    this.registry = parts.registry;
+    this.time = parts.clock;
+    this.random = new SeededRandom(deriveSeed(parts.settings.seed, "game"));
+  }
+
+  step(ticks = 1): void {
+    this.#assertUsable("step()");
+    if (!Number.isSafeInteger(ticks) || ticks < 0) throw coreErrors.invalidStepCount({ ticks });
+    this.#assertOutsidePhase("step()");
+    const clock = this.#parts.clock;
+    clock.beginStepFrame(ticks);
+    this.#runPhase("input");
+    for (let i = 0; i < ticks; i++) this.#runTick();
+    this.#accumulator = 0;
+    clock.alpha = 1;
+    this.#runFramePhases();
+  }
+
+  advance(realDeltaSeconds: number): FrameReport {
+    this.#assertUsable("advance()");
+    this.#assertOutsidePhase("advance()");
+    const { clock, settings } = this.#parts;
+    const realDelta = Number.isFinite(realDeltaSeconds) && realDeltaSeconds > 0
+      ? realDeltaSeconds
+      : 0;
+    // The scale is read once per Frame, so setScale() inside this Frame applies to the next one.
+    const scale = clock.scale;
+    clock.beginAdvanceFrame(realDelta, scale);
+    this.#runPhase("input");
+    if (!clock.paused) this.#accumulator += realDelta * scale;
+
+    const fixedDelta = clock.fixedDelta;
+    let ticksRun = 0;
+    // A pause during a catch-up Tick (time.pause() or the "pause" error policy) ends the catch-up
+    // at once, so the state stops at the Tick where the Game paused.
+    while (
+      this.#accumulator + ACCUMULATOR_EPSILON >= fixedDelta &&
+      ticksRun < settings.maxCatchUpTicks && !clock.paused
+    ) {
+      this.#runTick();
+      this.#accumulator -= fixedDelta;
+      ticksRun += 1;
+    }
+    let ticksDropped = 0;
+    if (clock.paused) {
+      // Whole Ticks still due when the Game paused are discarded, not counted as dropped.
+      this.#accumulator %= fixedDelta;
+    } else if (this.#accumulator + ACCUMULATOR_EPSILON >= fixedDelta) {
+      ticksDropped = Math.floor((this.#accumulator + ACCUMULATOR_EPSILON) / fixedDelta);
+      this.#accumulator -= ticksDropped * fixedDelta;
+      clock.droppedTicks += ticksDropped;
+      this.#warnCatchUp(ticksDropped);
+    }
+    if (this.#accumulator < 0) this.#accumulator = 0;
+    clock.alpha = Math.min(this.#accumulator / fixedDelta, 1);
+    this.#runFramePhases();
+
+    this.#report.ticksRun = ticksRun;
+    this.#report.ticksDropped = ticksDropped;
+    return this.#report;
+  }
+
+  describeSchedule(): string {
+    this.#assertUsable("describeSchedule()");
+    return this.#parts.describe();
+  }
+
+  setSystemEnabled(name: string, enabled: boolean): void {
+    this.#assertUsable("setSystemEnabled()");
+    const record = this.#parts.registry.systemRecord(name);
+    if (record === undefined) {
+      throw coreErrors.unknownSystem({
+        name,
+        candidates: this.#parts.registry.similarNames("system", name),
+      });
+    }
+    record.enabled = enabled;
+  }
+
+  dispose(): void {
+    this.#assertUsable("dispose()");
+    this.#assertOutsidePhase("dispose()");
+    this.#disposed = true;
+    this.#parts.runDisposers();
+  }
+
+  #assertUsable(method: string): void {
+    if (this.#disposed) throw coreErrors.simulationDisposed({ method });
+  }
+
+  #assertOutsidePhase(method: string): void {
+    if (this.#phase !== null) throw coreErrors.calledInsidePhase({ method, phase: this.#phase });
+  }
+
+  /** One Tick: clear Tick-lifetime debug shapes, run preTick, tick, postTick (each flushed). */
+  #runTick(): void {
+    const { clock, debugDraw } = this.#parts;
+    debugDraw.clear("tick");
+    for (let i = 0; i < TICK_PHASES.length; i++) this.#runPhase(TICK_PHASES[i]);
+    clock.tick += 1;
+  }
+
+  /** preRender, render, postRender, then clear Frame-lifetime debug shapes. */
+  #runFramePhases(): void {
+    for (let i = 0; i < FRAME_PHASES_AFTER_TICKS.length; i++) {
+      this.#runPhase(FRAME_PHASES_AFTER_TICKS[i]);
+    }
+    this.#parts.debugDraw.clear("frame");
+    this.#parts.debugDraw.endFrame();
+  }
+
+  /** Run every enabled System of `phase` in resolved order, then flush the World. */
+  #runPhase(phase: Phase): void {
+    const { world, debugDraw, runtimesByPhase } = this.#parts;
+    const runtimes = runtimesByPhase[phase];
+    const isTickPhase = phase === "preTick" || phase === "tick" || phase === "postTick";
+    let failure: ToyArtError | undefined;
+    this.#phase = phase;
+    debugDraw.lifetime = isTickPhase ? "tick" : "frame";
+    world.beginPhase(phase);
+    try {
+      for (let i = 0; i < runtimes.length; i++) {
+        const runtime = runtimes[i];
+        if (!runtime.record.enabled) continue;
+        try {
+          runtime.record.run(world, runtime.context);
+        } catch (cause) {
+          failure = this.#handleSystemError(runtime, phase, cause);
+          if (failure !== undefined) break;
+        }
+      }
+    } finally {
+      try {
+        world.endPhase();
+      } finally {
+        this.#phase = null;
+        debugDraw.lifetime = "frame";
+      }
+    }
+    if (failure !== undefined) throw failure;
+  }
+
+  /** Apply the onSystemError policy; returns the error to throw after the flush, if any. */
+  #handleSystemError(
+    runtime: SystemRuntime,
+    phase: Phase,
+    cause: unknown,
+  ): ToyArtError | undefined {
+    const { settings, clock } = this.#parts;
+    const error = coreErrors.systemFailed({
+      system: runtime.record.name,
+      phase,
+      tick: clock.tick,
+      cause,
+    });
+    switch (settings.onSystemError) {
+      case "throw":
+        return error;
+      case "pause":
+        log.error(error);
+        runtime.record.enabled = false;
+        clock.pause();
+        return undefined;
+      case "log": {
+        const now = performance.now();
+        if (now - runtime.lastLoggedAt >= RATE_LIMIT_MS) {
+          runtime.lastLoggedAt = now;
+          log.error(error);
+        }
+        return undefined;
+      }
+    }
+  }
+
+  /** TAE1105, at most once per second. */
+  #warnCatchUp(dropped: number): void {
+    const now = performance.now();
+    if (now - this.#lastCatchUpWarningAt < RATE_LIMIT_MS) return;
+    this.#lastCatchUpWarningAt = now;
+    log.warn(
+      coreErrors.catchUpLimitReached({
+        dropped,
+        maxCatchUpTicks: this.#parts.settings.maxCatchUpTicks,
+      }),
+    );
+  }
+}

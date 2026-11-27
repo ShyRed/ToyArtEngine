@@ -74,7 +74,8 @@ csharp_indent_case_contents = true
 csharp_indent_switch_labels = true
 csharp_space_after_keywords_in_control_flow_statements = true
 
-# Naming: PascalCase types/members, IPrefixed interfaces, _camelCase private fields, camelCase locals
+# Naming: PascalCase types/members, IPrefixed interfaces, PascalCase static readonly fields,
+# _camelCase other private fields, camelCase locals
 dotnet_naming_rule.interfaces_start_with_i.symbols = interfaces
 dotnet_naming_rule.interfaces_start_with_i.style = prefix_i
 dotnet_naming_rule.interfaces_start_with_i.severity = warning
@@ -93,6 +94,12 @@ dotnet_naming_rule.members_are_pascal.style = pascal
 dotnet_naming_rule.members_are_pascal.severity = warning
 dotnet_naming_symbols.public_members.applicable_kinds = property, method, event, field
 dotnet_naming_symbols.public_members.applicable_accessibilities = public, internal, protected, protected_internal
+
+dotnet_naming_rule.static_readonly_fields_are_pascal.symbols = static_readonly_fields
+dotnet_naming_rule.static_readonly_fields_are_pascal.style = pascal
+dotnet_naming_rule.static_readonly_fields_are_pascal.severity = warning
+dotnet_naming_symbols.static_readonly_fields.applicable_kinds = field
+dotnet_naming_symbols.static_readonly_fields.required_modifiers = static, readonly
 
 dotnet_naming_rule.private_fields_underscore.symbols = private_fields
 dotnet_naming_rule.private_fields_underscore.style = underscore_camel

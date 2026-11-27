@@ -1,35 +1,137 @@
 /**
  * @toyart/core: the foundation every other package builds on.
  *
- * Responsibilities:
- * - ECS `World`: entities are plain objects of serializable component data
- *   (`world.spawn({ transform, mesh, rigidBody })`), queries by component names.
- * - Systems are plain functions run by a scheduler in named phases.
- * - App loop and time: fixed-step accumulator, variable render step, pause/resume.
- * - Typed event bus, math utilities (float64 world positions), seeded RNG.
- * - Plugin and name registry so the editor, saves and the network can refer to
- *   components and systems by name.
+ * - ECS `World`: Entities are plain objects of serializable Component data, typed by Component
+ *   name through the {@link ComponentTypes} map; queries by Component names.
+ * - Systems are plain functions `(world, ctx) => void` run by a scheduler in fixed phases.
+ * - Simulation loop and time: fixed-step accumulator, catch-up cap, pause, time scale, stepping.
+ * - Events with per-reader cursors, math helpers (float64 World Positions), seeded random.
+ * - Plugins and the registry, actionable errors (`ToyArtError`) and category loggers.
  *
  * Core depends on no other `@toyart/*` package, no npm package and not on the DOM.
- *
- * Status: stub. See README.md.
+ * The binding API contract is docs/architecture/m01-runtime-api.md §3.
  *
  * @module
  */
 
-/** Static description of an engine package. Placeholder until real features land. */
-export interface PackageInfo {
-  /** Package name, always `@toyart/<name>`. */
-  readonly name: string;
-  /** Package version; all packages are versioned in lockstep. */
-  readonly version: string;
-  /** Other `@toyart/*` packages this package may import. */
-  readonly dependsOn: readonly string[];
-}
-
-/** Placeholder describing this package until real features land. */
-export const coreInfo: PackageInfo = {
-  name: "@toyart/core",
-  version: "0.0.0",
-  dependsOn: [],
-};
+export type {
+  ComponentName,
+  ComponentTypes,
+  EventName,
+  EventTypes,
+  ResourceName,
+  ResourceTypes,
+} from "./src/ecs/type_maps.ts";
+export type {
+  BooleanField,
+  ColorField,
+  ColorRef,
+  EntityField,
+  EnumField,
+  FieldData,
+  FieldDef,
+  Fields,
+  FieldsData,
+  Hex,
+  HexField,
+  IntegerField,
+  ListField,
+  LiteralField,
+  NumberField,
+  ObjectField,
+  OptionalField,
+  Quat,
+  QuatField,
+  RangeField,
+  RecordField,
+  StringField,
+  TickField,
+  Unit,
+  VariantField,
+  Vec2,
+  Vec2Field,
+  Vec3,
+  Vec3Field,
+} from "./src/ecs/schema.ts";
+export { assertNever, field } from "./src/ecs/schema.ts";
+export {
+  copyData,
+  createData,
+  equalsData,
+  mergeData,
+  validateData,
+} from "./src/ecs/field_values.ts";
+export type { ComponentData, ComponentDefinition } from "./src/ecs/component.ts";
+export { defineComponent } from "./src/ecs/component.ts";
+export type { DeepPartial, Entity, EntityId, EntityWith, SpawnData } from "./src/ecs/entity.ts";
+export type { World } from "./src/ecs/world.ts";
+export type { Query, QuerySpec, Unsubscribe } from "./src/ecs/query.ts";
+export type { ResourceData, ResourceDefinition } from "./src/ecs/resource.ts";
+export { defineResource } from "./src/ecs/resource.ts";
+export type { EventData, EventDefinition } from "./src/events/event.ts";
+export { defineEvent } from "./src/events/event.ts";
+export type { EventBus, EventReader, SystemEvents } from "./src/events/event_bus.ts";
+export type { FramePhase, Phase, TickPhase } from "./src/schedule/phase.ts";
+export { PHASES } from "./src/schedule/phase.ts";
+export type {
+  QuerySpecs,
+  SystemContext,
+  SystemDefinition,
+  SystemFunction,
+} from "./src/schedule/system.ts";
+export { defineSystem } from "./src/schedule/system.ts";
+export type {
+  AnySystemDefinition,
+  BehaviorDefinition,
+  Plugin,
+  PluginContext,
+} from "./src/schedule/plugin.ts";
+export { defineBehavior, definePlugin } from "./src/schedule/plugin.ts";
+export type {
+  RegisteredComponent,
+  RegisteredSystem,
+  RegistryView,
+} from "./src/schedule/registry.ts";
+export type { FrameTime, TickTime, TimeControl } from "./src/loop/time.ts";
+export { timer } from "./src/loop/time.ts";
+export type {
+  FrameReport,
+  Simulation,
+  SimulationOptions,
+  SystemErrorPolicy,
+} from "./src/loop/simulation.ts";
+export { createSimulation } from "./src/loop/simulation.ts";
+export { corePlugin } from "./src/core_plugin.ts";
+export type { FloatingOrigin } from "./src/ecs/builtin_components.ts";
+export { Hidden, Name, Parent, Transform } from "./src/ecs/builtin_components.ts";
+export type { DebugDraw, DebugDrawBuffer } from "./src/debug/debug_draw.ts";
+export { vec2 } from "./src/math/vec2.ts";
+export { vec3 } from "./src/math/vec3.ts";
+export { quat } from "./src/math/quat.ts";
+export {
+  clamp,
+  damp,
+  degToRad,
+  inverseLerp,
+  lerp,
+  radToDeg,
+  remap,
+  wrapAngle,
+} from "./src/math/scalar.ts";
+export type { SpringParams } from "./src/math/spring.ts";
+export { springStep } from "./src/math/spring.ts";
+export { fromOriginRelative, toOriginRelative } from "./src/math/origin.ts";
+export type { Seed, SeedPart } from "./src/random/derive_seed.ts";
+export { deriveSeed } from "./src/random/derive_seed.ts";
+export { SeededRandom } from "./src/random/seeded_random.ts";
+export { murmur3 } from "./src/random/murmur3.ts";
+export type { ErrorCode, ValidationProblem } from "./src/errors/toyart_error.ts";
+export { isToyArtError, ToyArtError } from "./src/errors/toyart_error.ts";
+export type { ErrorTemplate } from "./src/errors/define_errors.ts";
+export { defineErrors, errorTemplate } from "./src/errors/define_errors.ts";
+export { didYouMean, formatDidYouMean } from "./src/errors/did_you_mean.ts";
+export { coreErrors } from "./src/errors/core_errors.ts";
+export type { Logger, LogLevel, LogRecord } from "./src/log/logger.ts";
+export { addLogSink, captureLogs, getLogger, setLogLevel } from "./src/log/logger.ts";
+export type { PackageInfo } from "./src/package_info.ts";
+export { coreInfo } from "./src/package_info.ts";

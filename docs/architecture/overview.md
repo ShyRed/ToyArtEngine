@@ -1,8 +1,9 @@
 # Architecture overview
 
 How ToyArtEngine fits together. Terms are defined in [CONTEXT.md](../../CONTEXT.md); the reasons behind
-each choice are in [docs/adr/](../adr/README.md). This page describes the target architecture; the
-current scaffold contains stubs only.
+each choice are in [docs/adr/](../adr/README.md). This page describes the target architecture. The
+binding API contract for the runtime that M01 builds (ECS, scheduler, loop, events, style, input,
+animation, render, `createGame`, automation, errors) is [m01-runtime-api.md](m01-runtime-api.md).
 
 ## 1. Big picture
 
@@ -55,9 +56,10 @@ flowchart BT
   animation --> core
   assets --> core
   ui --> core
-  style --> render
-  style --> audio
-  style --> animation
+  render --> style
+  audio --> style
+  animation --> style
+  style --> core
   procgen --> assets
   world --> render
   world --> physics
@@ -141,8 +143,24 @@ flowchart LR
   Sync --> UI["ui bindings<br/>update Overlay DOM"]
 ```
 
-Phase order: `input` -> `net-receive` -> `gameplay` -> `physics` -> `post-physics` -> `animation` ->
-`net-send` -> `render` -> `ui`. Recenters of the Floating Origin happen between physics steps
+Phases, in order: `input`, `preTick`, `tick`, `postTick`, `preRender`, `render`, `postRender`
+([ADR 0025](../adr/0025-system-context-phases-and-deferred-structural-changes.md)). The three Tick
+phases run 0 to 5 times per Frame at the fixed Tick rate; the others run once per Frame. Ordering
+inside a phase uses `after`/`before` and Labels; the earlier stage names map onto phases and Labels
+like this ([M01 contract §16](m01-runtime-api.md#16-doc-adr-and-stub-changes-shipped-with-m01)):
+
+| Earlier name | Phase             | Label (M02/M09)  |
+| ------------ | ----------------- | ---------------- |
+| net-receive  | preTick           | netReceive       |
+| gameplay     | tick              | before physics   |
+| physics      | tick              | physics          |
+| post-physics | postTick          | physicsWriteback |
+| animation    | postTick          | animation        |
+| net-send     | postTick          | netSend (last)   |
+| render       | preRender, render | render.*         |
+| ui           | postRender        | —                |
+
+Recenters of the Floating Origin happen between physics steps
 ([ADR 0015](../adr/0015-float64-positions-and-floating-origin.md)).
 
 ## 5. Network replication

@@ -1,27 +1,34 @@
 /**
- * @toyart/render: Turns ECS component data into pixels with the three.js WebGPURenderer (automatic
+ * @toyart/render: turns ECS Component data into pixels with the three.js WebGPURenderer (automatic
  * WebGL2 fallback).
  *
- * Responsibilities:
- * - Renderer setup, resize handling and quality presets (`low` for mobile up to `high`).
- * - Cameras: free 3D, three-quarter top-down and side-scroller rigs.
- * - TSL node materials for the toon look, outlines and rim light, post effects, all driven by
- *   `@toyart/style` data.
- * - Render sync systems that derive `Object3D`s from components every frame.
- * - Floating-origin rendering: objects are placed relative to the current origin (float32-safe),
- *   shifted in one step on recenter.
- * - Paper-craft cutout renderable (flat card with edge thickness and outline).
+ * This module is three-free: Components, types, pure helpers and the Plugin factory. three.js is
+ * only loaded through a dynamic import when a browser Game starts, so headless Games and the static
+ * import graph of `@toyart/engine` never contain it.
  *
- * Status: stub. See README.md for what this package must not do.
+ * The binding API contract is docs/architecture/m01-runtime-api.md §7.
  *
  * @module
  */
 
-import type { PackageInfo } from "@toyart/core";
-
-/** Placeholder describing this package until real features land. */
-export const renderInfo: PackageInfo = {
-  name: "@toyart/render",
-  version: "0.0.0",
-  dependsOn: ["@toyart/core", "@toyart/style"],
-};
+export { Camera, Light, Mesh } from "./src/components.ts";
+export type {
+  CapturedPixels,
+  CaptureOptions,
+  Renderer,
+  RendererPreference,
+  RenderStats,
+} from "./src/renderer.ts";
+export { encodePng } from "./src/encode_png.ts";
+export type { ToonParams } from "./src/materials/toon_params.ts";
+export { toonParamsFromStyle, toonSurfaceFromStyle } from "./src/materials/toon_params.ts";
+export { threeQuarterPose } from "./src/camera/three_quarter_pose.ts";
+export { keyLightDirection, selectNearestLights } from "./src/lighting/light_params.ts";
+export { isLayerVisible, LAYER_CULL_DISTANCE } from "./src/culling/layer_culling.ts";
+export type { QualityLevel, QualitySettings } from "./src/quality.ts";
+export { qualitySettings } from "./src/quality.ts";
+export type { RenderPlugin, RenderPluginOptions } from "./src/render_plugin.ts";
+export { createRenderPlugin } from "./src/render_plugin.ts";
+/** The render error catalog (TAE2xxx), for sibling engine packages and tools. */
+export { renderErrors } from "./src/render_errors.ts";
+export { renderInfo } from "./src/package_info.ts";

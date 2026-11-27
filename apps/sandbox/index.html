@@ -4,6 +4,8 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>ToyArtEngine sandbox</title>
+    <!-- No favicon file: an empty data URL keeps browsers from requesting /favicon.ico (a 404). -->
+    <link rel="icon" href="data:," />
     <style>
     html,
     body {
@@ -18,25 +20,6 @@
       width: 100%;
       height: 100%;
       overflow: hidden;
-    }
-
-    .sandbox-overlay {
-      position: absolute;
-      inset: 0;
-      display: grid;
-      place-items: center;
-      pointer-events: none;
-    }
-
-    .sandbox-card {
-      padding: 1.25rem 1.75rem;
-      border: 3px solid #3b2f2f;
-      border-radius: 1rem;
-      background: #fffaf0;
-      box-shadow: 0 6px 0 #3b2f2f;
-      color: #3b2f2f;
-      font-size: 1.25rem;
-      font-weight: 600;
     }
     </style>
   </head>

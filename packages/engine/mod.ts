@@ -1,155 +1,248 @@
 /**
- * @toyart/engine: the umbrella package a game imports.
+ * @toyart/engine: the umbrella package a Game imports. Game code imports nothing else.
  *
- * Exposes {@link createGame} and re-exports the public API of the other engine packages.
- * `@toyart/editor` is never imported statically; it is loaded with a dynamic `import()`.
+ * Exposes {@link createGame} and {@link defineLevel} and re-exports the curated public API of the
+ * other engine packages. Augment the type maps on this module:
  *
- * Status: stub. `createGame()` returns an object of the intended shape but does nothing yet.
+ * ```ts
+ * declare module "@toyart/engine" {
+ *   interface ComponentTypes {
+ *     mover: ComponentData<typeof Mover>;
+ *   }
+ * }
+ * ```
+ *
+ * `@toyart/editor` is never imported statically; it is loaded with a dynamic `import()`, and the
+ * static import graph of this module never contains three.js.
+ *
+ * The binding API contract is docs/architecture/m01-runtime-api.md §8.
  *
  * @example
  * ```ts
  * import { createGame } from "@toyart/engine";
  *
- * const game = createGame({ container: "#game", style: "diorama" });
+ * const game = createGame({ container: "#game", perspective: "topDown", style: "diorama" });
  * await game.start();
  * ```
  *
  * @module
  */
 
-import type { PackageInfo } from "@toyart/core";
-import { coreInfo } from "@toyart/core";
-import { renderInfo } from "@toyart/render";
-import { styleInfo } from "@toyart/style";
-import { physicsInfo } from "@toyart/physics";
-import { inputInfo } from "@toyart/input";
-import { audioInfo } from "@toyart/audio";
-import { animationInfo } from "@toyart/animation";
-import { assetsInfo } from "@toyart/assets";
-import { procgenInfo } from "@toyart/procgen";
-import { worldInfo } from "@toyart/world";
-import { netInfo } from "@toyart/net";
-import { uiInfo } from "@toyart/ui";
+// engine
+export { createGame } from "./src/create_game.ts";
+export type { LevelContext, LevelDefinition } from "./src/level.ts";
+export { defineLevel } from "./src/level.ts";
+export type { BrowserGame, Game, GameState, HeadlessGame } from "./src/game.ts";
+export type { BrowserGameOptions, HeadlessGameOptions, Perspective } from "./src/game_options.ts";
+export type { AutomationState, CaptureResult, ToyArtAutomation } from "./src/automation.ts";
+export { engineInfo } from "./src/package_info.ts";
 
-export type { PackageInfo };
+// core: everything in §3.13 except createSimulation and corePlugin
+export type {
+  AnySystemDefinition,
+  BehaviorDefinition,
+  BooleanField,
+  ColorField,
+  ColorRef,
+  ComponentData,
+  ComponentDefinition,
+  ComponentName,
+  ComponentTypes,
+  DebugDraw,
+  DeepPartial,
+  Entity,
+  EntityField,
+  EntityId,
+  EntityWith,
+  EnumField,
+  ErrorCode,
+  ErrorTemplate,
+  EventBus,
+  EventData,
+  EventDefinition,
+  EventName,
+  EventReader,
+  EventTypes,
+  FieldData,
+  FieldDef,
+  Fields,
+  FieldsData,
+  FloatingOrigin,
+  FramePhase,
+  FrameReport,
+  FrameTime,
+  Hex,
+  HexField,
+  IntegerField,
+  ListField,
+  LiteralField,
+  Logger,
+  LogLevel,
+  LogRecord,
+  NumberField,
+  ObjectField,
+  OptionalField,
+  PackageInfo,
+  Phase,
+  Plugin,
+  PluginContext,
+  Quat,
+  QuatField,
+  Query,
+  QuerySpec,
+  QuerySpecs,
+  RangeField,
+  RecordField,
+  RegisteredComponent,
+  RegisteredSystem,
+  RegistryView,
+  ResourceData,
+  ResourceDefinition,
+  ResourceName,
+  ResourceTypes,
+  Seed,
+  SeedPart,
+  Simulation,
+  SimulationOptions,
+  SpawnData,
+  SpringParams,
+  StringField,
+  SystemContext,
+  SystemDefinition,
+  SystemErrorPolicy,
+  SystemEvents,
+  SystemFunction,
+  TickField,
+  TickPhase,
+  TickTime,
+  TimeControl,
+  Unit,
+  Unsubscribe,
+  ValidationProblem,
+  VariantField,
+  Vec2,
+  Vec2Field,
+  Vec3,
+  Vec3Field,
+  World,
+} from "@toyart/core";
+export {
+  addLogSink,
+  assertNever,
+  captureLogs,
+  clamp,
+  copyData,
+  coreErrors,
+  coreInfo,
+  createData,
+  damp,
+  defineBehavior,
+  defineComponent,
+  defineErrors,
+  defineEvent,
+  definePlugin,
+  defineResource,
+  defineSystem,
+  degToRad,
+  deriveSeed,
+  didYouMean,
+  equalsData,
+  errorTemplate,
+  field,
+  formatDidYouMean,
+  fromOriginRelative,
+  getLogger,
+  Hidden,
+  inverseLerp,
+  isToyArtError,
+  lerp,
+  mergeData,
+  murmur3,
+  Name,
+  Parent,
+  PHASES,
+  quat,
+  radToDeg,
+  remap,
+  SeededRandom,
+  setLogLevel,
+  springStep,
+  timer,
+  toOriginRelative,
+  ToyArtError,
+  Transform,
+  validateData,
+  vec2,
+  vec3,
+  wrapAngle,
+} from "@toyart/core";
+
+// style
+export type {
+  MaterialFamilyId,
+  StyleOverride,
+  StylePreset,
+  StylePresetId,
+  StyleState,
+} from "@toyart/style";
+export {
+  dioramaPreset,
+  MATERIAL_FAMILIES,
+  resolveColor,
+  styleInfo,
+  validateStylePreset,
+} from "@toyart/style";
+
+// input
+export type {
+  ActionName,
+  AxisName,
+  AxisValue,
+  Binding,
+  GameInput,
+  InjectOptions,
+  Input,
+  InputActions,
+  InputAxes,
+  InputOptions,
+  KeyCode,
+} from "@toyart/input";
+export { defaultInputOptions, inputInfo } from "@toyart/input";
+
+// animation
+export type {
+  EaseName,
+  NumericPath,
+  TweenData,
+  TweenOptions,
+  TweenTarget,
+} from "@toyart/animation";
 export {
   animationInfo,
-  assetsInfo,
-  audioInfo,
-  coreInfo,
-  inputInfo,
-  netInfo,
-  physicsInfo,
-  procgenInfo,
-  renderInfo,
-  styleInfo,
-  uiInfo,
-  worldInfo,
-};
+  cancelTweens,
+  ease,
+  EASE_NAMES,
+  tween,
+  TweenFinished,
+  Tweens,
+  tweenSequence,
+} from "@toyart/animation";
 
-/** Placeholder describing this package until real features land. */
-export const engineInfo: PackageInfo = {
-  name: "@toyart/engine",
-  version: "0.0.0",
-  dependsOn: [
-    coreInfo.name,
-    renderInfo.name,
-    styleInfo.name,
-    physicsInfo.name,
-    inputInfo.name,
-    audioInfo.name,
-    animationInfo.name,
-    assetsInfo.name,
-    procgenInfo.name,
-    worldInfo.name,
-    netInfo.name,
-    uiInfo.name,
-  ],
-};
+// render
+export type {
+  CapturedPixels,
+  CaptureOptions,
+  Renderer,
+  RendererPreference,
+  RenderStats,
+} from "@toyart/render";
+export { Camera, Light, Mesh, renderInfo } from "@toyart/render";
 
-/** Name of a shipped art-style preset (see `docs/art-style/`). */
-export type StylePresetName = "diorama" | "storybook";
-
-/** Camera/gameplay mode. 2.5D modes use the 3D world with axis locks. */
-export type GameMode = "3d" | "top-down" | "side-scroller";
-
-/** Options for {@link createGame}. Every field except `container` is optional. */
-export interface GameOptions {
-  /** Element (or CSS selector) the canvas and the HTML UI overlay are mounted into. */
-  container: HTMLElement | string;
-  /** Art-style preset to start from. Default: `"diorama"`. */
-  style?: StylePresetName;
-  /** Camera/gameplay mode. Default: `"3d"`. */
-  mode?: GameMode;
-  /**
-   * URL of the ToyArtEngine server (always present, even in single-player). Default: same origin.
-   */
-  serverUrl?: string;
-  /** Asset id of the level or world to load first. */
-  startLevel?: string;
-  /**
-   * Whether the in-game editor can be opened with F1. Intended default: `true` in dev builds only
-   * (stub default: `false`).
-   */
-  editor?: boolean;
-  /** Rendering quality preset. Default: `"auto"` (`"low"` on mobile). */
-  quality?: "auto" | "low" | "medium" | "high";
-}
-
-/** Lifecycle state of a {@link Game}. */
-export type GameState = "created" | "running" | "stopped";
-
-/** Handle returned by {@link createGame}. */
-export interface Game {
-  /** The options the game was created with, after defaults were applied. */
-  readonly options: Readonly<Required<Omit<GameOptions, "startLevel">>> & {
-    readonly startLevel?: string;
-  };
-  /** Current lifecycle state. */
-  readonly state: GameState;
-  /** Connect to the server, load the start level and begin the app loop. Stub: only sets state. */
-  start(): Promise<void>;
-  /** Stop the app loop and release resources. Stub: only sets state. */
-  stop(): void;
-  /** Lazily load and open the in-game editor. Throws when `options.editor` is false. */
-  openEditor(): Promise<void>;
-}
-
-/**
- * Create a game. Stub: applies defaults and returns a {@link Game} handle without
- * starting any engine systems. Real wiring arrives in milestone M01.
- */
-export function createGame(options: GameOptions): Game {
-  const resolved: Game["options"] = {
-    container: options.container,
-    style: options.style ?? "diorama",
-    mode: options.mode ?? "3d",
-    serverUrl: options.serverUrl ?? "",
-    startLevel: options.startLevel,
-    editor: options.editor ?? false,
-    quality: options.quality ?? "auto",
-  };
-  let state: GameState = "created";
-
-  return {
-    options: resolved,
-    get state() {
-      return state;
-    },
-    start() {
-      state = "running";
-      return Promise.resolve();
-    },
-    stop() {
-      state = "stopped";
-    },
-    async openEditor() {
-      if (!resolved.editor) {
-        throw new Error("The editor is disabled for this game (GameOptions.editor is false).");
-      }
-      // Dynamic import keeps the editor out of the main bundle.
-      const { editorInfo } = await import("@toyart/editor");
-      console.info(`${editorInfo.name} loaded (stub).`);
-    },
-  };
-}
+// The per-package *Info re-exports stay until the packages they describe have real APIs.
+export { assetsInfo } from "@toyart/assets";
+export { audioInfo } from "@toyart/audio";
+export { netInfo } from "@toyart/net";
+export { physicsInfo } from "@toyart/physics";
+export { procgenInfo } from "@toyart/procgen";
+export { uiInfo } from "@toyart/ui";
+export { worldInfo } from "@toyart/world";

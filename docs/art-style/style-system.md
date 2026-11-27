@@ -187,6 +187,11 @@ export interface CameraStyle {
   distance: number;
   lookAhead: number;
   follow: SpringParams;
+  // Refinements from M01 (docs/architecture/m01-runtime-api.md §4); Diorama values from diorama.md.
+  near: number; // near clip plane, meters (Diorama 1)
+  far: number; // far clip plane, meters (Diorama 120)
+  deadZone: { width: number; depth: number }; // ground-plane follow dead zone, meters (Diorama 1.0 × 0.6)
+  targetHeight: number; // aim point height above the followed Entity, meters (Diorama 0.5)
 }
 
 export interface SpringParams {

@@ -1,10 +1,10 @@
 # M00 Foundations
 
-**Status:** in progress · **Depends on:** - · **Features:** 12 · [Roadmap](README.md)
+**Status:** done · **Depends on:** - · **Features:** 12 · [Roadmap](README.md)
 
 ## Goal
 
-A monorepo where both toolchains (Deno 2, .NET 10) build, test and pack from one command each, CI is
+A monorepo where both toolchains (Deno 2, .NET 11; see ADR 0023) build, test and pack from one command each, CI is
 green, and the docs (vision, architecture, art style, features, roadmap, ADRs, glossary) tell humans and
 AI agents what to build next. No engine features.
 
@@ -60,7 +60,8 @@ None.
 
 - **Verify task.** Task names follow the scaffold: `deno task ci` (TS side), `deno task check` (type
   check only), `deno task codegen` / `deno task codegen:check` (protocol), and DEV-23's
-  `deno task verify` (`deno task ci` + `dotnet build` + `dotnet test`). Resolved in the scaffold.
+  `deno task verify` (`deno task ci` + `dotnet format --verify-no-changes` + `dotnet build` +
+  `dotnet test`); `deno task format` formats both sides. Resolved in the scaffold.
 - **Automated update PRs (SEC-11).** Dependabot covers NuGet and GitHub Actions but not Deno import maps;
   decide between Renovate and a scheduled `deno outdated` job.
 - Native AOT on Windows needs the MSVC C++ build tools; document in `AGENTS.md` or rely on CI only.
