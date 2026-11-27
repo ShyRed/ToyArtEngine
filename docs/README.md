@@ -5,10 +5,11 @@ Vocabulary used everywhere: [CONTEXT.md](../CONTEXT.md). Conventions and command
 
 ## Product
 
-| Document                   | Contents                                                             |
-| -------------------------- | -------------------------------------------------------------------- |
-| [vision.md](vision.md)     | Goals, non-goals, target users (human Game Developers and AI agents) |
-| [features.md](features.md) | Complete feature overview with stable feature IDs (e.g. `PHY-10`)    |
+| Document                     | Contents                                                              |
+| ---------------------------- | --------------------------------------------------------------------- |
+| [vision.md](vision.md)       | Goals, non-goals, target users (human Game Developers and AI agents)  |
+| [features.md](features.md)   | Complete feature overview with stable feature IDs (e.g. `PHY-10`)     |
+| [demo-game.md](demo-game.md) | The demo game (`apps/demo/`): concept, scope, one slice per milestone |
 
 ## Architecture
 
