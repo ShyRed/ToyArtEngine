@@ -2,7 +2,8 @@
  * Queries (CORE-03): cached, live result sets over Component names.
  *
  * Each Query keeps its members in a dense array plus an id -> slot map. Members leave by
- * swap-remove, so iteration is a plain array walk that never allocates. Only the World changes
+ * swap-remove, so iteration is a plain array walk that never allocates (`for...of` goes through a
+ * reused `QueryIterator`, see `query_iterator.ts`). Only the World changes
  * membership (`world.ts`), and inside a phase it does so only at the phase-end flush.
  *
  * @module
@@ -10,6 +11,7 @@
 
 import { coreErrors } from "../errors/core_errors.ts";
 import type { Entity, EntityWith } from "./entity.ts";
+import { type QueryIterator, takeQueryIterator } from "./query_iterator.ts";
 import type { ComponentName } from "../../mod.ts";
 
 /** Entities having every `with` Component and none of the `without` Components. */
@@ -21,8 +23,20 @@ export interface QuerySpec<W extends ComponentName = ComponentName> {
 /** Removes a hook or listener it was returned for. */
 export type Unsubscribe = () => void;
 
-/** A live, cached result set. Iteration never allocates; membership changes only at flushes. */
-export interface Query<K extends ComponentName> extends Iterable<EntityWith<K>> {
+/**
+ * A live, cached result set. Iteration never allocates (`for...of` included).
+ *
+ * Membership changes at the phase-end flush inside a phase, but at once outside a phase: there,
+ * spawning, despawning or changing Components while looping over the Query changes the loop (a
+ * despawn swap-removes, so the next member can be skipped). Loop over a copy
+ * (`for (const e of [...query.entities])`) when you change membership outside a phase.
+ *
+ * `query[Symbol.iterator]()` hands out a reused iterator: read each result before the next
+ * `next()`, and stop using the iterator once it reported `done` or was `return()`ed.
+ */
+export interface Query<K extends ComponentName> extends Iterable<EntityWith<K>, undefined> {
+  /** A reused, allocation-free iterator with the built-in iterator helpers (`map`, `filter`, ...). */
+  [Symbol.iterator](): IteratorObject<EntityWith<K>, undefined, unknown>;
   /** Canonical key, e.g. "mesh,transform!hidden" (names sorted). */
   readonly key: string;
   /**
@@ -77,6 +91,8 @@ export class QueryImpl<K extends ComponentName> implements Query<K> {
   readonly withoutNames: readonly string[];
   readonly entities: EntityWith<K>[] = [];
   readonly #slots = new Map<number, number>();
+  /** Finished iterators, handed out again by `[Symbol.iterator]()` (no allocation per loop). */
+  readonly #idleIterators: QueryIterator<EntityWith<K>>[] = [];
   // Hook lists are replaced on (un)subscribe, so a running hook loop is never disturbed.
   #addedHooks: readonly Hook[] = [];
   #removedHooks: readonly Hook[] = [];
@@ -91,8 +107,8 @@ export class QueryImpl<K extends ComponentName> implements Query<K> {
     return this.entities.length;
   }
 
-  [Symbol.iterator](): Iterator<EntityWith<K>> {
-    return this.entities[Symbol.iterator]();
+  [Symbol.iterator](): QueryIterator<EntityWith<K>> {
+    return takeQueryIterator(this.entities, this.#idleIterators);
   }
 
   single(): EntityWith<K> | undefined {

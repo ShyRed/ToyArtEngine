@@ -166,6 +166,9 @@ src/log/logger.ts               getLogger, setLogLevel, addLogSink, captureLogs
 src/debug/debug_draw.ts         DebugDraw interface + pooled command buffers
 src/ecs/query_bench.ts          deno bench (PERF-05)
 src/ecs/query_alloc_test.ts     allocation and heap-growth gate (PERF-05, §14.3)
+src/ecs/query_iterator.ts       QueryIterator: reused, allocation-free for...of (CI fix, §3.5)
+testing.ts                      @toyart/core/testing entry point (test helpers only)
+src/testing/allocation_gate.ts  assertNoAllocation, the shared §14.3 procedure (CI fix)
 ```
 
 ### `packages/style/`
@@ -977,6 +980,17 @@ export interface Query<K extends ComponentName> extends Iterable<EntityWith<K>> 
 `Query[Symbol.iterator]` returns `entities[Symbol.iterator]()`. A probe on Deno 2.9.5 showed that
 `for...of` over the dense array and an index loop both allocate nothing once optimized. Both are
 covered by the PERF-05 allocation test.
+
+> **Implementation note (CI fix).** Not true on every optimization path: in about one process in
+> 40, V8 does not inline the hand-off to the array iterator, and `for...of` then allocates one
+> `{ value, done }` object per Entity (~32 bytes per Entity per step in the 10,000-Entity gate).
+> `Query[Symbol.iterator]` now returns a `QueryIterator` (`src/ecs/query_iterator.ts`) that
+> reuses one result object; the Query keeps finished iterators in a free list, so nested loops over
+> the same Query work and allocate only the first time they nest deeper. An iterator returns to the
+> list when it reports `done` or when a loop exits early (`return()`); it must not be used after
+> that. `QueryIterator` extends the built-in `Iterator`, so iterator helpers keep working, and the
+> `Query` doc states the rules (reused result object; outside a phase, membership changes at once,
+> so loop over `[...query.entities]` when changing it). 0 failures in 120 gate processes afterwards.
 
 ### 3.6 Resources (CORE-11)
 
@@ -4487,7 +4501,7 @@ package it measures, because core may not import input or animation:
 The gates are `core/src/ecs/query_alloc_test.ts` (the exit criterion), `input/src/input_alloc_test.ts`
 and `animation/src/tween_alloc_test.ts`. They run as the new task `deno task test:alloc` =
 `deno test --v8-flags=--expose-gc,--min-semi-space-size=64` followed by those three paths, added to
-`deno task ci`. Under plain `deno test` they are ignored (`ignore: typeof gc !== "function"`). Each
+`deno task ci` (plus the helper's own test; see the CI-fix note below). Under plain `deno test` they are ignored (`ignore: typeof gc !== "function"`, now `ignore: !canMeasureAllocation`). Each
 gate runs this procedure per scenario (query gate: 10,000 Entities, a declared query,
 `simulation.step(1)` with no structural changes; input gate: `step(1)` with an injected Axis and
 Action; tween gate: `step(1)` with 1,000 running tweens that neither start nor finish):
@@ -4542,6 +4556,44 @@ wide margin.
 > `field.object({ id, path, ... })` literal holds descriptor objects under exactly the tween keys, so
 > `tween()` builds each tween object property by property from `{}` to keep its number fields
 > unboxed.
+
+> **Implementation note (CI fix).** The first Linux CI run failed the query gate (index loop: 24,208
+> bytes over 1,000 steps), and two reviews found more. All three gates now call one shared helper,
+> `assertNoAllocation` from the test-only entry point `@toyart/core/testing`
+> (`packages/core/src/testing/allocation_gate.ts`, tested by `allocation_gate_test.ts` under
+> `test:alloc`). The requirements of steps 1 to 3 are unchanged (warm-up of at least 200, one window
+> of 1,000 iterations under 8 KiB, retained growth under 64 KiB); how they are measured changed:
+>
+> - **Only JS objects count.** `heapUsed` includes V8's machine code and its metadata, and when V8
+>   tiers code up depends on the platform; each new Simulation also brings fresh closures that tier
+>   up again, so stream A's throwaway warm-up Simulation did not cover the measured one. The helper
+>   sums the per-space numbers of `node:v8` `getHeapSpaceStatistics()` without the code, trusted
+>   and read-only spaces, and subtracts what the snapshot call itself allocates (about 3.9 KB, the
+>   smallest of three back-to-back pairs). Clean steps now read between -0.8 KB and 0.
+> - **The heap is settled before each window:** `gc()`, one event-loop turn, `gc()`. Without the
+>   turn, V8 finished pending heap work inside the first window and `heapUsed` jumped by 180 to
+>   550 KB in either direction.
+> - **A disturbed window does not count.** If any object space shrank during the window, or it ends
+>   more than 2 KB below zero, something other than the code under test changed the heap (a
+>   shrinking space can hide real growth in another). It is measured again, up to 3 times, and
+>   never counts as a pass. A hostile probe (two Simulations first, then a tween step that
+>   allocates one array per step) passed the earlier versions of the helper in 1 to 2 of 70 runs;
+>   it now fails in 100 of 100.
+> - **What one window can and cannot show.** It catches allocation on every iteration (one small
+>   object per step fails clearly) and any growth that happens inside the deciding window. It cannot
+>   promise to catch a container that only reallocates now and then (an array with spare capacity),
+>   or a one-time allocation in a window that was set aside as disturbed; the retained check only
+>   sees growth inside the deciding window. The gate is about the steady state of a hot path.
+> - **Warm-up still matters.** Not counting compiler output does not make unoptimized code clean:
+>   with 200 warm-up steps the `for...of` scenario can still allocate (unoptimized code boxes
+>   numbers). The query gate warms up the measured Simulation for 1,000 steps (stream B); the tween
+>   (1,000) and input (2,000 and 100,000) warm-ups are unchanged. `warmUp` below 200 is a
+>   `RangeError`, and the helper is `async`, so the gate tests are too.
+> - **`for...of` over a Query really allocated** in about one process in 40 (see the CI-fix note in
+>   §3.5); `QueryIterator` fixed that at the source.
+>
+> Locally (Windows) the full `test:alloc` passed 50 times in a row with the final helper; the
+> first Linux run is CI.
 
 ### 14.4 Playwright plan (QA-03)
 

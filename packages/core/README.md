@@ -30,14 +30,19 @@ loop, math, seeded random, errors and logging.
   helpers), **seeded random** (xoshiro128\*\*, `deriveSeed`, identical in C#), **debug draw** buffers.
 - **Errors and logging.** `ToyArtError` with `TAE` codes, why/fix/docs and every validation problem;
   category loggers (`getLogger`, `setLogLevel`, `captureLogs`).
+- **Test helpers** in the separate entry point `@toyart/core/testing` (never imported by runtime
+  code): `assertNoAllocation` (async) runs the PERF-05 allocation gate for every
+  `*_alloc_test.ts`, measuring JS objects only (compiler output is left out through `node:v8`).
 
 ## Must NOT
 
 - Import any other `@toyart/*` package.
-- Import three.js, Rapier or any npm dependency.
+- Import three.js, Rapier or any npm dependency. (The test-only `@toyart/core/testing` uses the
+  `node:v8` built-in; runtime code never imports it.)
 - Touch the DOM, so it runs unchanged in Web Workers, tests and tools.
 - Allocate in hot paths: declared query iteration, event reads and `step(1)` without structural
-  changes (PERF-05, `src/ecs/query_alloc_test.ts`, run by `deno task test:alloc`).
+  changes (PERF-05, `src/ecs/query_alloc_test.ts`, run by `deno task test:alloc` through
+  `assertNoAllocation` from `@toyart/core/testing`).
 
 ## Dependencies
 
