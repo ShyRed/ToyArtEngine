@@ -1,0 +1,5 @@
+{
+  "name": "@toyart/world",
+  "version": "0.0.0",
+  "exports": "./mod.ts"
+}

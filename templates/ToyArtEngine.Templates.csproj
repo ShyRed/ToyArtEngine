@@ -1,0 +1,48 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Template package for `dotnet new` (dotnet new install ToyArtEngine.Templates).
+    Everything under content/ is template source: it is packed as-is and never compiled here.
+  -->
+
+  <PropertyGroup>
+    <PackageId>ToyArtEngine.Templates</PackageId>
+    <PackageType>Template</PackageType>
+    <IsPackable>true</IsPackable>
+    <Description>dotnet new templates for ToyArtEngine games (toyart-game: C# server + Deno/Vite client).</Description>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <IncludeBuildOutput>false</IncludeBuildOutput>
+    <IncludeContentInPack>true</IncludeContentInPack>
+    <ContentTargetFolders>content</ContentTargetFolders>
+    <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <!-- Keep dot-folders such as .template.config in the package. -->
+    <NoDefaultExcludes>true</NoDefaultExcludes>
+    <!-- No default Compile/None/Content globs: template sources must never be built. -->
+    <EnableDefaultItems>false</EnableDefaultItems>
+    <!-- A template package has no lib/ folder on purpose. -->
+    <NoWarn>$(NoWarn);NU5128</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- content/toyart-game/** is packed as content/toyart-game/** (the layout dotnet new expects). -->
+    <Content Include="content/**/*"
+             Exclude="content/**/bin/**;content/**/obj/**;content/**/.toyart/**;content/**/node_modules/**"
+             Pack="true"
+             PackagePath="content/%(RecursiveDir)%(Filename)%(Extension)" />
+    <None Include="README.md" Pack="true" PackagePath="/" />
+  </ItemGroup>
+
+  <!--
+    Lockstep versioning guard: the template's default engine package version must equal the
+    repo-wide $(Version) from Directory.Build.props.
+  -->
+  <Target Name="VerifyTemplateEngineVersion" BeforeTargets="Build;GenerateNuspec">
+    <PropertyGroup>
+      <_TemplateJson>$([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)content/toyart-game/.template.config/template.json'))</_TemplateJson>
+    </PropertyGroup>
+    <Error Condition="!$(_TemplateJson.Contains('&quot;defaultValue&quot;: &quot;$(Version)&quot;'))"
+           Text="templates/content/toyart-game/.template.config/template.json: set the EngineVersion defaultValue to &quot;$(Version)&quot; (lockstep with Directory.Build.props)." />
+  </Target>
+
+</Project>

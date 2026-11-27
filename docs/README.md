@@ -1,0 +1,44 @@
+# ToyArtEngine documentation
+
+Start with the [vision](vision.md), then the [architecture overview](architecture/overview.md).
+Vocabulary used everywhere: [CONTEXT.md](../CONTEXT.md). Conventions and commands: [AGENTS.md](../AGENTS.md).
+
+## Product
+
+| Document                   | Contents                                                             |
+| -------------------------- | -------------------------------------------------------------------- |
+| [vision.md](vision.md)     | Goals, non-goals, target users (human Game Developers and AI agents) |
+| [features.md](features.md) | Complete feature overview with stable feature IDs (e.g. `PHY-10`)    |
+
+## Architecture
+
+| Document                                             | Contents                                                            |
+| ---------------------------------------------------- | ------------------------------------------------------------------- |
+| [architecture/overview.md](architecture/overview.md) | Client packages, server modules, data flow and authority (diagrams) |
+| [adr/README.md](adr/README.md)                       | Index of architecture decision records (`adr/NNNN-<slug>.md`)       |
+
+## Art style
+
+The visual and audio style spec. Describe looks with these documents' terms and numbers.
+
+| Document                                                     | Contents                                                   |
+| ------------------------------------------------------------ | ---------------------------------------------------------- |
+| [art-style/README.md](art-style/README.md)                   | Overview: one style system, two presets                    |
+| [art-style/principles.md](art-style/principles.md)           | Shared principles: shapes, color, light, materials, motion |
+| [art-style/style-system.md](art-style/style-system.md)       | The `StylePreset` data model and its parameters            |
+| [art-style/diorama.md](art-style/diorama.md)                 | "Diorama" preset (top-down / three-quarter toy world)      |
+| [art-style/storybook.md](art-style/storybook.md)             | "Storybook" preset (side-scrolling platformer)             |
+| [art-style/audio-style.md](art-style/audio-style.md)         | Sound effects and music feel                               |
+| [art-style/asset-authoring.md](art-style/asset-authoring.md) | Rules for imported and procedural assets                   |
+
+## Planning
+
+| Document                               | Contents                                                                              |
+| -------------------------------------- | ------------------------------------------------------------------------------------- |
+| [roadmap/README.md](roadmap/README.md) | Milestones, dependency graph, status table; one `roadmap/mNN-<slug>.md` per milestone |
+
+## Code-level docs
+
+Each package and project has its own `README.md`: `packages/<name>/README.md`,
+`server/src/<Project>/README.md`, `server/hosts/ToyArtEngine.DevHost/README.md`,
+`templates/README.md`.

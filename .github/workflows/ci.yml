@@ -1,0 +1,125 @@
+# CI for ToyArtEngine. Three independent jobs:
+#   deno    - TypeScript side: fmt, lint, type-check, tests, protocol codegen check, sandbox build
+#   dotnet  - C# side: build, test (Linux + Windows), pack NuGet packages (uploaded as an artifact)
+#   aot     - Native AOT publish of the DevHost for linux-x64 (proves the server stays AOT-clean)
+# Run the same commands locally: see AGENTS.md ("Commands").
+
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+  DOTNET_SKIP_FIRST_TIME_EXPERIENCE: true
+
+jobs:
+  deno:
+    name: Deno (TypeScript)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: denoland/setup-deno@v2
+        with:
+          # Keep in sync with the version Engine Developers use locally (AGENTS.md).
+          deno-version: v2.9.5
+          cache: true
+          cache-hash: ${{ hashFiles('deno.lock') }}
+
+      - name: Install dependencies (lockfile must be up to date)
+        run: deno install --frozen
+
+      - name: deno task ci
+        run: deno task ci
+
+  dotnet:
+    name: .NET (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      - name: Cache NuGet packages
+        uses: actions/cache@v6
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('global.json', 'Directory.Packages.props', '**/*.csproj') }}
+          restore-keys: nuget-${{ runner.os }}-
+
+      - name: Restore
+        run: dotnet restore
+
+      - name: Build
+        run: dotnet build -c Release --no-restore
+
+      - name: Test
+        run: dotnet test -c Release --no-build
+
+      - name: Pack
+        if: runner.os == 'Linux'
+        run: dotnet pack -c Release --no-build -o artifacts/packages
+
+      - name: Upload NuGet packages
+        if: runner.os == 'Linux'
+        uses: actions/upload-artifact@v7
+        with:
+          name: nuget-packages
+          path: artifacts/packages/*.nupkg
+          if-no-files-found: error
+
+  aot:
+    name: Native AOT publish (linux-x64)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      - name: Cache NuGet packages
+        uses: actions/cache@v6
+        with:
+          path: ~/.nuget/packages
+          key: nuget-aot-${{ runner.os }}-${{ hashFiles('global.json', 'Directory.Packages.props', '**/*.csproj') }}
+          restore-keys: nuget-aot-${{ runner.os }}-
+
+      - name: Install Native AOT prerequisites
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends clang zlib1g-dev
+
+      - name: Publish DevHost with Native AOT
+        run: >-
+          dotnet publish server/hosts/ToyArtEngine.DevHost/ToyArtEngine.DevHost.csproj
+          -c Release -r linux-x64 -o artifacts/publish/linux-x64
+
+      - name: Check the native binary exists
+        run: test -x artifacts/publish/linux-x64/ToyArtEngine.DevHost && ls -lh artifacts/publish/linux-x64
+
+      - name: Upload DevHost binary
+        uses: actions/upload-artifact@v7
+        with:
+          name: devhost-linux-x64
+          path: artifacts/publish/linux-x64/
+          if-no-files-found: error

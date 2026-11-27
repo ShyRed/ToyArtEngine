@@ -1,0 +1,46 @@
+<Project>
+
+  <!--
+    Imported automatically into every project that references the ToyArtEngine.Client package
+    (directly or transitively). Copies the packaged TypeScript engine into the game's client folder:
+
+      <package>/engine/**  ->  $(ToyArtClientDirectory)/.toyart/engine/**
+
+    Properties a game project can set:
+      ToyArtClientDirectory   Deno client project folder. Default: $(MSBuildProjectDirectory)/../client
+      ToyArtSyncClientEngine  Set to false to disable the sync.
+  -->
+
+  <PropertyGroup>
+    <ToyArtClientDirectory Condition="'$(ToyArtClientDirectory)' == ''">$(MSBuildProjectDirectory)/../client</ToyArtClientDirectory>
+    <ToyArtSyncClientEngine Condition="'$(ToyArtSyncClientEngine)' == ''">true</ToyArtSyncClientEngine>
+    <ToyArtPackagedEngineDirectory>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)../engine/'))</ToyArtPackagedEngineDirectory>
+    <ToyArtEngineOutputDirectory>$([MSBuild]::EnsureTrailingSlash('$(ToyArtClientDirectory)')).toyart/engine/</ToyArtEngineOutputDirectory>
+  </PropertyGroup>
+
+  <!--
+    Runs after restore (when the package becomes available) and before every build.
+    Inputs/Outputs plus SkipUnchangedFiles make the copy incremental: unchanged files are not touched.
+  -->
+  <Target Name="ToyArtSyncClientEngine"
+          AfterTargets="Restore"
+          BeforeTargets="BeforeBuild"
+          Condition="'$(ToyArtSyncClientEngine)' == 'true' And Exists('$(ToyArtPackagedEngineDirectory)')"
+          Inputs="@(_ToyArtEngineFile)"
+          Outputs="@(_ToyArtEngineFile->'$(ToyArtEngineOutputDirectory)%(RecursiveDir)%(Filename)%(Extension)')"
+          DependsOnTargets="_ToyArtCollectEngineFiles">
+
+    <Copy SourceFiles="@(_ToyArtEngineFile)"
+          DestinationFiles="@(_ToyArtEngineFile->'$(ToyArtEngineOutputDirectory)%(RecursiveDir)%(Filename)%(Extension)')"
+          SkipUnchangedFiles="true" />
+
+    <Message Importance="normal" Text="ToyArtEngine: synced client engine into $(ToyArtEngineOutputDirectory)" />
+  </Target>
+
+  <Target Name="_ToyArtCollectEngineFiles">
+    <ItemGroup>
+      <_ToyArtEngineFile Include="$(ToyArtPackagedEngineDirectory)**/*" />
+    </ItemGroup>
+  </Target>
+
+</Project>
