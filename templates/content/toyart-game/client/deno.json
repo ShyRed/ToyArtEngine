@@ -1,0 +1,26 @@
+{
+  "imports": {
+    "@toyart/animation": "./.toyart/engine/animation/mod.ts",
+    "@toyart/assets": "./.toyart/engine/assets/mod.ts",
+    "@toyart/audio": "./.toyart/engine/audio/mod.ts",
+    "@toyart/core": "./.toyart/engine/core/mod.ts",
+    "@toyart/editor": "./.toyart/engine/editor/mod.ts",
+    "@toyart/engine": "./.toyart/engine/engine/mod.ts",
+    "@toyart/input": "./.toyart/engine/input/mod.ts",
+    "@toyart/net": "./.toyart/engine/net/mod.ts",
+    "@toyart/physics": "./.toyart/engine/physics/mod.ts",
+    "@toyart/procgen": "./.toyart/engine/procgen/mod.ts",
+    "@toyart/render": "./.toyart/engine/render/mod.ts",
+    "@toyart/style": "./.toyart/engine/style/mod.ts",
+    "@toyart/ui": "./.toyart/engine/ui/mod.ts",
+    "@toyart/world": "./.toyart/engine/world/mod.ts"
+  },
+  "compilerOptions": {
+    "strict": true,
+    "lib": ["deno.ns", "dom", "dom.iterable", "esnext"]
+  },
+  "exclude": [".toyart/", "dist/", "node_modules/"],
+  "tasks": {
+    "check": "deno check main.ts"
+  }
+}

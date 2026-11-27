@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <!-- Development host for the engine repo: runs ToyArtEngine.Server and (later) serves apps/sandbox. -->
+
+  <PropertyGroup>
+    <RootNamespace>ToyArtEngine.DevHost</RootNamespace>
+    <PublishAot>true</PublishAot>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <!-- Executables need no XML documentation file. -->
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <!-- Not a NuGet package; stay quiet when `dotnet pack` runs on the whole solution. -->
+    <WarnOnPackingNonPackableProject>false</WarnOnPackingNonPackableProject>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../src/ToyArtEngine.Server/ToyArtEngine.Server.csproj" />
+  </ItemGroup>
+
+</Project>

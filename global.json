@@ -1,0 +1,12 @@
+{
+  "sdk": {
+    "version": "10.0.403",
+    "rollForward": "latestFeature"
+  },
+  "msbuild-sdks": {
+    "Microsoft.Build.NoTargets": "3.7.134"
+  },
+  "test": {
+    "runner": "Microsoft.Testing.Platform"
+  }
+}

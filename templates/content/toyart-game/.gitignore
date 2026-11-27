@@ -1,0 +1,15 @@
+# .NET build output
+bin/
+obj/
+
+# Engine sources synced by the ToyArtEngine.Client package (regenerated on restore/build)
+client/.toyart/
+
+# Client build output and npm cache
+client/dist/
+client/node_modules/
+
+# Local SQLite databases
+*.db
+*.db-shm
+*.db-wal

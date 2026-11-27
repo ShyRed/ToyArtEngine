@@ -1,0 +1,57 @@
+# Normalize text files to LF in the repository and working tree.
+* text=auto eol=lf
+
+# Source and config: always LF (deno fmt, codegen:check and CI on Linux expect LF)
+*.ts      text eol=lf
+*.tsx     text eol=lf
+*.js      text eol=lf
+*.mjs     text eol=lf
+*.json    text eol=lf
+*.jsonc   text eol=lf
+*.md      text eol=lf
+*.html    text eol=lf
+*.css     text eol=lf
+*.cs      text eol=lf diff=csharp
+*.csproj  text eol=lf
+*.props   text eol=lf
+*.targets text eol=lf
+*.slnx    text eol=lf
+*.xml     text eol=lf
+*.yml     text eol=lf
+*.yaml    text eol=lf
+*.sql     text eol=lf
+*.sh      text eol=lf
+*.editorconfig text eol=lf
+.gitignore     text eol=lf
+.gitattributes text eol=lf
+
+# Windows scripts keep CRLF
+*.cmd text eol=crlf
+*.bat text eol=crlf
+*.ps1 text eol=crlf
+
+# Lockfiles and generated code: LF, collapsed in diffs
+deno.lock    text eol=lf linguist-generated=true -diff
+*.g.ts       text eol=lf linguist-generated=true
+*.g.cs       text eol=lf linguist-generated=true
+
+# Binary assets
+*.png  binary
+*.jpg  binary
+*.jpeg binary
+*.webp binary
+*.ktx2 binary
+*.glb  binary
+*.bin  binary
+*.ogg  binary
+*.mp3  binary
+*.wav  binary
+*.mid  binary
+*.midi binary
+*.woff binary
+*.woff2 binary
+*.ico  binary
+*.wasm binary
+*.db   binary
+*.nupkg binary
+*.zip  binary

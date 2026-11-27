@@ -424,3 +424,32 @@ FodyWeavers.xsd
 
 # Official VS Code C# Dev Kit Extension exclusion
 #*.lscache
+
+# ---------------------------------------------------------------------------
+# ToyArtEngine additions (Deno / Vite / engine)
+# ---------------------------------------------------------------------------
+
+# The VS template above ignores every "packages/" folder (old NuGet restore layout).
+# In this repo packages/ holds the TypeScript engine packages, so un-ignore it.
+!/packages/
+!/packages/**
+
+# Deno / npm compat and Vite
+node_modules/
+dist/
+.vite/
+
+# Engine sources synced into a game's client/ by the ToyArtEngine.Client package
+.toyart/
+
+# Local build output (dotnet pack/publish -o artifacts/...)
+artifacts/
+
+# Local SQLite databases
+*.db
+*.db-shm
+*.db-wal
+
+# Test coverage
+coverage/
+cov_profile/

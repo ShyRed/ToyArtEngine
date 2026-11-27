@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <PublishAot>true</PublishAot>
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Server runtime: hosting, WebSockets, rooms/worlds, persistence, auth, asset API. -->
+    <PackageReference Include="ToyArtEngine.Server" Version="TOYART_ENGINE_VERSION" />
+    <!-- TS engine sources, synced into ../client/.toyart/engine/ on restore and build. -->
+    <PackageReference Include="ToyArtEngine.Client" Version="TOYART_ENGINE_VERSION" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,5 @@
+{
+  "name": "@toyart/animation",
+  "version": "0.0.0",
+  "exports": "./mod.ts"
+}

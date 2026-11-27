@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Generated C# network message types. Do not hand-edit Generated/**: the files are written by
+    `protocol/codegen.ts` from `protocol/schema.ts` and committed; CI checks they are up to date.
+  -->
+
+  <PropertyGroup>
+    <RootNamespace>ToyArtEngine.Protocol</RootNamespace>
+    <IsAotCompatible>true</IsAotCompatible>
+    <IsPackable>true</IsPackable>
+    <Description>ToyArtEngine wire protocol: MessagePack message types generated from the shared protocol schema.</Description>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <!-- Only generated sources are compiled; the folder may still be empty. -->
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <!-- Generated members only carry docs when the schema has a description; do not fail the build on that. -->
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="Generated/**/*.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- MessagePack v3 includes the source generator that emits AOT-safe formatters and a generated resolver. -->
+    <PackageReference Include="MessagePack" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="README.md" Pack="true" PackagePath="/" />
+  </ItemGroup>
+
+</Project>
