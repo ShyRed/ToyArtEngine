@@ -1,0 +1,355 @@
+/**
+ * createGame (CORE-15, CORE-16; §8 of the M01 contract): defaults, wiring order, lifecycle,
+ * `onSystemError` policies, `loadLevel` validation, and a browser Game created without a DOM.
+ *
+ * @module
+ */
+
+import { assert, assertAlmostEquals, assertEquals, assertRejects, assertThrows } from "@std/assert";
+import {
+  captureLogs,
+  createGame,
+  defineLevel,
+  definePlugin,
+  defineSystem,
+  isToyArtError,
+  setLogLevel,
+  ToyArtError,
+} from "../mod.ts";
+import { engineTestPlugin } from "./testing/engine_test_plugin.ts";
+
+/** The headless default changes the process-wide "*" level; tests put it back. */
+function restoreLogLevels(): void {
+  setLogLevel("*", "info");
+}
+
+const testLevel = defineLevel({
+  name: "engineTestLevel",
+  entities: [
+    { name: { value: "a" }, transform: {}, engineTestMover: { speed: 2 } },
+    { name: { value: "b" }, transform: { position: { x: 5 } } },
+  ],
+  setup(world, { random }) {
+    world.spawn({ name: { value: `seeded-${random.int(0, 1_000_000)}` } });
+  },
+});
+
+Deno.test("a headless Game has the documented defaults", () => {
+  try {
+    const game = createGame({ headless: true });
+    assertEquals(game.kind, "headless");
+    assertEquals(game.state, "created");
+    assertEquals(game.world.seed, 1);
+    assertEquals(game.time.tickRate, 60);
+    assertEquals(game.style.preset.id, "diorama");
+    assert(!("renderer" in game), "a headless Game has no renderer property");
+    // @ts-expect-error: HeadlessGame has no renderer, so capture() fails at compile time.
+    game.renderer?.capture();
+    assertEquals(game.automation.state().backend, "none");
+    assertEquals(game.log.category, "game");
+    const systems = game.printSystems();
+    assert(!systems.includes("render."), systems);
+    assert(!systems.includes("engine.overlay"), systems);
+    game.stop();
+  } finally {
+    restoreLogLevels();
+  }
+});
+
+Deno.test("engine Plugins register first, in order, then the Game's Plugins", () => {
+  try {
+    const game = createGame({ headless: true, plugins: [engineTestPlugin], seed: 42 });
+    assertEquals(game.registry.plugins().map((p) => p.name), [
+      "core",
+      "style",
+      "input",
+      "animation",
+      "render",
+      "engine",
+      "engineTest",
+    ]);
+    assertEquals(game.world.seed, 42);
+    // Render's Components exist headless, so Level data validates.
+    assert(game.registry.component("mesh") !== undefined);
+    assertEquals(game.world.resource("engineTestCounter").setups, 1);
+    game.stop();
+  } finally {
+    restoreLogLevels();
+  }
+});
+
+Deno.test("start loads the Level; a second start and calls after stop throw", async () => {
+  try {
+    const game = createGame({ headless: true, plugins: [engineTestPlugin], level: testLevel });
+    assertEquals(game.automation.state().ready, false);
+    await game.start();
+    assertEquals(game.state, "running");
+    assertEquals(game.automation.state().ready, true);
+    // loadLevel despawned the Entity spawned by the Plugin setup.
+    assertEquals(game.automation.find({ name: "fromSetup" }), []);
+    assertEquals(game.world.size, 3);
+
+    const again = await assertRejects(() => game.start(), ToyArtError);
+    assert(isToyArtError(again, "TAE9006"));
+
+    game.step(60);
+    const [a] = game.automation.find({ name: "a" });
+    const moved = game.automation.get(a, "transform") as { position: { x: number } };
+    assertAlmostEquals(moved.position.x, 2, 1e-9); // 2 m/s for 60 Ticks of 1/60 s
+
+    game.stop();
+    assertEquals(game.state, "stopped");
+    for (const call of [() => game.step(1), () => game.stop(), () => game.printSystems()]) {
+      assert(isToyArtError(assertThrows(call), "TAE9003"));
+    }
+    assert(isToyArtError(await assertRejects(() => game.start()), "TAE9003"));
+    assert(isToyArtError(await assertRejects(() => game.loadLevel(testLevel)), "TAE9003"));
+    assert(isToyArtError(assertThrows(() => game.automation.state()), "TAE9003"));
+  } finally {
+    restoreLogLevels();
+  }
+});
+
+Deno.test("loadLevel validates every entry before changing anything (TAE1003, TAE1001)", async () => {
+  try {
+    const game = createGame({ headless: true, plugins: [engineTestPlugin], level: testLevel });
+    await game.start();
+    const before = game.automation.find();
+
+    const invalid = defineLevel({
+      name: "broken",
+      entities: [
+        { transform: {} },
+        { transform: { position: { x: "far" } } },
+        { engineTestMover: { speed: -1 } },
+      ] as never,
+    });
+    const error = await assertRejects(() => game.loadLevel(invalid), ToyArtError);
+    assert(isToyArtError(error, "TAE1003"));
+    assertEquals(error.details.level, "broken");
+    assertEquals(error.problems.map((p) => p.path), [
+      "entities[1].transform.position.x",
+      "entities[2].engineTestMover.speed",
+    ]);
+    assertEquals(game.automation.find(), before, "nothing was despawned or spawned");
+
+    const unknown = defineLevel({ name: "typo", entities: [{ engineTestMovr: {} }] as never });
+    const unknownError = await assertRejects(() => game.loadLevel(unknown), ToyArtError);
+    assert(isToyArtError(unknownError, "TAE1001"));
+    assert(unknownError.why.includes('"engineTestMover"'), unknownError.why);
+    game.stop();
+  } finally {
+    restoreLogLevels();
+  }
+});
+
+Deno.test("loadLevel replaces every Entity and seeds the Level setup from the Game Seed", async () => {
+  try {
+    const seededName = async (seed: number) => {
+      const game = createGame({ headless: true, plugins: [engineTestPlugin], seed });
+      await game.loadLevel(testLevel);
+      await game.loadLevel(testLevel); // the second load replaces the first one's Entities
+      assertEquals(game.world.size, 3);
+      const names = game.automation.find({ with: ["name"] })
+        .map((id) => (game.automation.get(id, "name") as { value: string }).value);
+      game.stop();
+      return names.find((name) => name.startsWith("seeded-"));
+    };
+    assertEquals(await seededName(7), await seededName(7));
+    assert((await seededName(7)) !== (await seededName(8)));
+  } finally {
+    restoreLogLevels();
+  }
+});
+
+Deno.test("loadLevel inside a phase rejects with TAE1110", async () => {
+  try {
+    let attempt: Promise<void> | undefined;
+    const game = createGame({
+      headless: true,
+      plugins: [definePlugin({
+        name: "engineTestReentry",
+        systems: {
+          reload: defineSystem({
+            run: () => {
+              attempt ??= game.loadLevel(testLevel);
+            },
+          }),
+        },
+      })],
+    });
+    game.step(1);
+    assert(attempt !== undefined);
+    assert(isToyArtError(await assertRejects(() => attempt!), "TAE1110"));
+    game.stop();
+  } finally {
+    restoreLogLevels();
+  }
+});
+
+Deno.test("onSystemError: headless throws by default; 'log' keeps running", () => {
+  const failing = definePlugin({
+    name: "engineTestFailing",
+    systems: {
+      fail: () => {
+        throw new Error("boom");
+      },
+    },
+  });
+  try {
+    const throwing = createGame({ headless: true, plugins: [failing] });
+    assert(isToyArtError(assertThrows(() => throwing.step(1)), "TAE1107"));
+    throwing.stop();
+
+    const logs = captureLogs();
+    try {
+      const logging = createGame({ headless: true, plugins: [failing], onSystemError: "log" });
+      logging.step(3);
+      assertEquals(logging.time.tick, 3);
+      assert(logs.records.some((record) => record.code === "TAE1107"));
+      assert(logging.automation.errors().some((entry) => entry.code === "TAE1107"));
+      logging.stop();
+    } finally {
+      logs.dispose();
+    }
+  } finally {
+    restoreLogLevels();
+  }
+});
+
+Deno.test("headless log defaults to warn; the log option sets levels", () => {
+  try {
+    createGame({ headless: true }).stop();
+    const logs = captureLogs();
+    try {
+      createGame({ headless: true, log: { "*": "warn", engineTestCategory: "debug" } }).stop();
+      // Only the configured category logs at debug.
+      const game = createGame({ headless: true });
+      game.log.info("hidden at warn");
+      game.stop();
+      assertEquals(logs.records.filter((r) => r.message === "hidden at warn"), []);
+    } finally {
+      logs.dispose();
+    }
+  } finally {
+    restoreLogLevels();
+    setLogLevel("engineTestCategory", "info");
+  }
+});
+
+Deno.test("a browser Game is created without touching the DOM; start needs a container", async () => {
+  const game = createGame({ container: "#game", plugins: [engineTestPlugin] });
+  try {
+    assertEquals(game.kind, "browser");
+    assertEquals(game.state, "created");
+    assertEquals(game.renderer.backend, "none");
+    assertEquals(game.renderer.canvas, null);
+    // Outside Vite counts as a dev build: debug, overlay and automation default on.
+    assertEquals(game.debug.overlay, true);
+    assertEquals(game.debug.draw.enabled, true);
+    game.debug.overlay = false;
+    assertEquals(game.debug.overlay, false);
+
+    const systems = game.printSystems();
+    for (
+      const line of [
+        "postTick    3  render.snapshot      render      after core.hierarchy",
+        "preRender   1  render.style",
+        "preRender   5  render.cull",
+        "render      1  render.draw",
+        "postRender  1  engine.overlay",
+      ]
+    ) {
+      assert(systems.includes(line), `${line}\n${systems}`);
+    }
+
+    const capture = await assertRejects(() => game.automation.capture(), ToyArtError);
+    assert(isToyArtError(capture, "TAE2002"));
+    assert(game.automation.errors().some((entry) => entry.code === "TAE2002"));
+
+    // No document in Deno: the container cannot be found. A failed start may be retried.
+    assert(isToyArtError(await assertRejects(() => game.start()), "TAE9001"));
+    assert(isToyArtError(await assertRejects(() => game.start()), "TAE9001"));
+    assert(isToyArtError(await assertRejects(() => game.openEditor()), "TAE9002"));
+  } finally {
+    game.stop();
+  }
+});
+
+Deno.test("browser Games default to the pause policy", () => {
+  const game = createGame({
+    container: "#game",
+    plugins: [definePlugin({
+      name: "engineTestBrowserFailing",
+      systems: {
+        fail: () => {
+          throw new Error("boom");
+        },
+      },
+    })],
+  });
+  const logs = captureLogs();
+  try {
+    game.step(2);
+    assertEquals(game.time.tick, 2);
+    assert(logs.records.some((record) => record.code === "TAE1107"));
+    assertEquals(
+      game.registry.systems().find((s) => s.name === "engineTestBrowserFailing.fail")?.enabled,
+      false,
+    );
+  } finally {
+    logs.dispose();
+    game.stop();
+  }
+});
+
+/** A Plugin whose tick System calls `stop()` on the Game in `ref` at Tick `atTick`. */
+function quitAt(atTick: number, ref: { game?: { stop(): void } }, disposed: string[]) {
+  return definePlugin({
+    name: "engineTestQuit",
+    setup: () => () => void disposed.push("engineTestQuit"),
+    systems: {
+      quit: defineSystem({
+        run: (_world, ctx) => {
+          if (ctx.time.tick === atTick) ref.game?.stop();
+        },
+      }),
+    },
+  });
+}
+
+Deno.test("stop() from a System finishes when step() returns: disposers run, state is stopped", () => {
+  try {
+    const disposed: string[] = [];
+    const ref: { game?: { stop(): void } } = {};
+    const game = createGame({ headless: true, plugins: [quitAt(2, ref, disposed)] });
+    ref.game = game;
+    game.step(1);
+    assertEquals(game.state, "created");
+    game.step(5); // the stop is requested in the second Tick of this call
+    assertEquals(game.state, "stopped");
+    assertEquals(disposed, ["engineTestQuit"]);
+    assert(isToyArtError(assertThrows(() => game.step(1)), "TAE9003"));
+    assert(isToyArtError(assertThrows(() => game.stop()), "TAE9003"));
+  } finally {
+    restoreLogLevels();
+  }
+});
+
+Deno.test("stop() from a System during advance() ends the catch-up and stops the Game", () => {
+  const disposed: string[] = [];
+  const ref: { game?: { stop(): void } } = {};
+  const game = createGame({ container: "#game", plugins: [quitAt(0, ref, disposed)] });
+  ref.game = game;
+  const logs = captureLogs();
+  try {
+    const report = game.advance(5 / 60);
+    assertEquals(report.ticksRun, 1, "no catch-up Ticks after the stop request");
+    assertEquals(game.state, "stopped");
+    assertEquals(disposed, ["engineTestQuit"]);
+    assertEquals(logs.records.filter((record) => record.level === "error"), []);
+  } finally {
+    logs.dispose();
+    restoreLogLevels();
+  }
+});

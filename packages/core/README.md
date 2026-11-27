@@ -1,23 +1,48 @@
 # @toyart/core
 
-The foundation every other package builds on: a small, readable ECS, the app loop and the shared utilities.
+The foundation every other package builds on: a small, readable, data-first ECS, the fixed-step
+loop, the scheduler and the shared utilities (CORE-01..14, DEV-11, DEV-12). The binding API contract
+is [docs/architecture/m01-runtime-api.md §3](../../docs/architecture/m01-runtime-api.md#3-toyartcore).
 
-Status: stub. No engine features yet; the placeholder export is `coreInfo`.
+Status: M01. World, schemas, queries, Resources, events, Plugins and Behaviors, scheduler, Simulation
+loop, math, seeded random, errors and logging.
 
 ## Responsibilities
 
-- ECS `World`: entities are plain objects of serializable component data (`world.spawn({ transform, mesh, rigidBody })`), queries by component names.
-- Systems are plain functions; the scheduler runs them in named phases (input, fixed update at 60 Hz, update, late update, render).
-- App loop and time: fixed-step accumulator, variable render step, pause/resume (used by the editor).
-- Typed event bus.
-- Math utilities with float64 world positions (vectors, quaternions, AABBs, seeded RNG).
-- Plugin and name registry: components and systems are registered by name so the editor, saves and the network can refer to them.
+- **ECS `World`.** Entities are plain objects of serializable Component data
+  (`world.spawn({ transform, mesh })`), Components are defined with a schema
+  (`defineComponent(name, { doc, fields })`) whose TS type is inferred, and string names are typed
+  through the `ComponentTypes`, `ResourceTypes` and `EventTypes` maps. Cached queries with
+  `onEntityAdded`/`onEntityRemoved` hooks. Inside a phase, structural changes are queued until the
+  phase-end flush.
+- **Systems and phases.** Systems are plain functions `(world, ctx) => void` or
+  `defineSystem({ phase, queries, reads, after, before, labels, run })`, run in the phases
+  `input, preTick, tick, postTick, preRender, render, postRender`. `describeSchedule()` prints the
+  resolved order.
+- **Simulation.** `createSimulation` = registry + World + scheduler + 60 Hz fixed-step accumulator
+  with at most 5 catch-up Ticks, interpolation `alpha`, time scale 0..4, pause and the stepping
+  contract (`step(n)`). DOM-free, so headless Games, workers and tools use it unchanged.
+- **Registration.** Plugins (`definePlugin`) are the only way to register Components, Resources,
+  events, Systems and Behaviors; names are unique and the registry freezes once the Simulation
+  exists.
+- **Typed events** with per-reader cursors (each declared reader sees each event exactly once).
+- **Math** with float64 World Positions (`vec2`, `vec3`, `quat`, scalar, spring, Floating Origin
+  helpers), **seeded random** (xoshiro128\*\*, `deriveSeed`, identical in C#), **debug draw** buffers.
+- **Errors and logging.** `ToyArtError` with `TAE` codes, why/fix/docs and every validation problem;
+  category loggers (`getLogger`, `setLogLevel`, `captureLogs`).
+- **Test helpers** in the separate entry point `@toyart/core/testing` (never imported by runtime
+  code): `assertNoAllocation` (async) runs the PERF-05 allocation gate for every
+  `*_alloc_test.ts`, measuring JS objects only (compiler output is left out through `node:v8`).
 
 ## Must NOT
 
 - Import any other `@toyart/*` package.
-- Import three.js, Rapier or any npm dependency.
+- Import three.js, Rapier or any npm dependency. (The test-only `@toyart/core/testing` uses the
+  `node:v8` built-in; runtime code never imports it.)
 - Touch the DOM, so it runs unchanged in Web Workers, tests and tools.
+- Allocate in hot paths: declared query iteration, event reads and `step(1)` without structural
+  changes (PERF-05, `src/ecs/query_alloc_test.ts`, run by `deno task test:alloc` through
+  `assertNoAllocation` from `@toyart/core/testing`).
 
 ## Dependencies
 

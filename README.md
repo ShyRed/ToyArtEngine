@@ -14,20 +14,22 @@ clay, felt, lacquered wood and paper-craft, lit softly and animated with snap an
   without guessing.
 
 Client: TypeScript on Deno, three.js `WebGPURenderer` (WebGL2 fallback), Rapier physics, HTML/CSS UI.
-Server: C# .NET 10, ASP.NET Core, SQLite. Distributed as NuGet packages, with a `dotnet new` template.
+Server: C# .NET 11, ASP.NET Core, SQLite. Distributed as NuGet packages, with a `dotnet new` template.
 
 ## Status
 
-**Pre-alpha, milestone M00 (scaffold).** The repository builds, tests and packs, but there are no
-engine features yet. See the [roadmap](docs/roadmap/README.md).
+**Pre-alpha, milestone M01 "Hello Toy World".** The ECS core, game loop, input, tweens, toon
+renderer (WebGPU with WebGL2 fallback) and the automation API run in the sandbox; physics,
+networking and the editor come in later milestones. See the [roadmap](docs/roadmap/README.md).
 
 ## Quick start (engine development)
 
-Requirements: [Deno](https://deno.com) 2.9.5+ and the [.NET SDK](https://dotnet.microsoft.com) 10.0.403+.
+Requirements: [Deno](https://deno.com) 2.9.5+ and the [.NET SDK](https://dotnet.microsoft.com) 11.0.100+.
 Node.js is not needed.
 
 ```sh
-deno task verify                                           # everything: TS checks + C# build and tests
+deno task verify                                           # everything: TS checks + C# format check, build, tests
+deno task format                                           # format TS (deno fmt) and C# (dotnet format)
 deno task ci                                               # TS: format, lint, type-check, test, codegen check, build
 deno task dev                                              # sandbox at http://localhost:5173
 dotnet build -c Release && dotnet test -c Release          # C# build + tests

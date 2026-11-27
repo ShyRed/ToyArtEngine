@@ -1,0 +1,51 @@
+/**
+ * Build flags read from Vite's `import.meta.env` (replaced at build time). Outside Vite (Deno tests,
+ * tools) `import.meta.env` is undefined, which counts as a dev build.
+ *
+ * Caveat: a production bundle made by a tool that does not replace `import.meta.env` the way Vite
+ * does also counts as a dev build, so it honors `?debug`, `?automation` and installs
+ * `window.__toyart`. Build Games with Vite (the sandbox and the `toyart-game` template do), or
+ * define `import.meta.env.DEV` as `false` in the other tool. `deno task check:bundle` verifies the
+ * sandbox's production bundle.
+ *
+ * Internal module.
+ *
+ * @module
+ */
+
+/** The part of Vite's `import.meta.env` the engine reads. */
+export interface BuildEnv {
+  readonly DEV?: boolean;
+  readonly VITE_TOYART_AUTOMATION?: string;
+}
+
+/**
+ * Written as the literal `import.meta.env` so Vite's define replacement finds it. Deno has no type for
+ * it, hence the expect-error.
+ */
+// @ts-expect-error: Vite replaces import.meta.env at build time; Deno does not declare it.
+const buildEnv: BuildEnv | undefined = import.meta.env;
+
+/**
+ * The flags a build env means. Dev build: `env?.DEV !== false`. Automation build:
+ * `VITE_TOYART_AUTOMATION === "true"`. Dev tools (owner decision, §8.5): either of them.
+ */
+export function buildFlagsFromEnv(
+  env: BuildEnv | undefined,
+): { readonly isDevBuild: boolean; readonly devToolsAllowed: boolean } {
+  const isDev = env?.DEV !== false;
+  return { isDevBuild: isDev, devToolsAllowed: isDev || env?.VITE_TOYART_AUTOMATION === "true" };
+}
+
+/** True in dev builds: `import.meta.env?.DEV !== false` (outside Vite it counts as dev). */
+export function isDevBuild(): boolean {
+  return buildFlagsFromEnv(buildEnv).isDevBuild;
+}
+
+/**
+ * Owner decision (§8.5): `window.__toyart` and the `?debug`/`?automation` URL options are honored only
+ * in dev builds or automation builds (`VITE_TOYART_AUTOMATION=true`, the e2e build).
+ */
+export function devToolsAllowed(): boolean {
+  return buildFlagsFromEnv(buildEnv).devToolsAllowed;
+}

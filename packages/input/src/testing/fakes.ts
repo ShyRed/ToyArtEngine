@@ -1,0 +1,205 @@
+/**
+ * Test doubles for the device adapters: a fake EventTarget, a fake canvas, fake gamepads, a tiny
+ * fake DOM for the Overlay, and an InputRuntime driven by a fake phase. Used by `*_test.ts` only.
+ *
+ * @module
+ */
+
+import type { Phase } from "@toyart/core";
+import type { InputOptions } from "../default_bindings.ts";
+import type { GamepadLike } from "../devices/device_targets.ts";
+import { InputRuntime } from "../input_state.ts";
+import { resolveInputOptions } from "../resolve_input_options.ts";
+
+/** A dispatched fake event: the init fields plus a preventDefault spy. */
+export type FakeEvent = Record<string, unknown> & {
+  readonly type: string;
+  defaultPrevented: boolean;
+  preventDefault(): void;
+};
+
+type Listener = (event: Event) => void;
+
+/** An EventTarget fake that records listeners and their options. */
+export class FakeEventTarget {
+  readonly listeners = new Map<string, Set<Listener>>();
+  readonly listenerOptions = new Map<string, unknown>();
+
+  addEventListener(
+    type: string,
+    listener: EventListenerOrEventListenerObject | null,
+    options?: unknown,
+  ): void {
+    if (listener === null) return;
+    const set = this.listeners.get(type) ?? new Set<Listener>();
+    set.add(listener as Listener);
+    this.listeners.set(type, set);
+    this.listenerOptions.set(type, options);
+  }
+
+  removeEventListener(type: string, listener: EventListenerOrEventListenerObject | null): void {
+    if (listener === null) return;
+    this.listeners.get(type)?.delete(listener as Listener);
+  }
+
+  /** Number of listeners still registered, over every type. */
+  listenerCount(): number {
+    let count = 0;
+    for (const set of this.listeners.values()) count += set.size;
+    return count;
+  }
+
+  /** Call every listener of `type` with a fake event built from `init`. */
+  dispatch(type: string, init: Record<string, unknown> = {}): FakeEvent {
+    const event: FakeEvent = {
+      ...init,
+      type,
+      defaultPrevented: false,
+      preventDefault() {
+        event.defaultPrevented = true;
+      },
+    };
+    for (const listener of [...(this.listeners.get(type) ?? [])]) {
+      listener(event as unknown as Event);
+    }
+    return event;
+  }
+}
+
+/** A fake canvas: 800x600 at (100, 50), with a requestPointerLock spy and a style object. */
+export class FakeCanvas extends FakeEventTarget {
+  pointerLockRequests = 0;
+  /** How often getBoundingClientRect was called (each call forces a layout in a browser). */
+  rectReads = 0;
+  readonly style: { touchAction?: string } = {};
+
+  getBoundingClientRect(): { left: number; top: number; width: number; height: number } {
+    this.rectReads += 1;
+    return { left: 100, top: 50, width: 800, height: 600 };
+  }
+
+  requestPointerLock(): void {
+    this.pointerLockRequests += 1;
+  }
+}
+
+/** A mutable standard-mapping gamepad with 17 buttons and 4 axes, all released. */
+export class FakeGamepad implements GamepadLike {
+  connected = true;
+  mapping = "standard";
+  axes: number[] = [0, 0, 0, 0];
+  buttons: { pressed: boolean; value: number }[] = Array.from(
+    { length: 17 },
+    () => ({ pressed: false, value: 0 }),
+  );
+
+  /** Press or release button `index` (value 1 / 0, or the given analog value). */
+  set(index: number, pressed: boolean, value: number = pressed ? 1 : 0): this {
+    this.buttons[index] = { pressed, value };
+    return this;
+  }
+}
+
+/** A minimal DOM element fake for the Overlay controls. */
+export class FakeElement extends FakeEventTarget {
+  readonly tagName: string;
+  readonly ownerDocument: FakeDocument;
+  readonly children: FakeElement[] = [];
+  readonly attributes = new Map<string, string>();
+  readonly style: Record<string, string> = {};
+  parent: FakeElement | null = null;
+  textContent = "";
+  type = "";
+
+  constructor(tagName: string, ownerDocument: FakeDocument) {
+    super();
+    this.tagName = tagName.toUpperCase();
+    this.ownerDocument = ownerDocument;
+  }
+
+  setAttribute(name: string, value: string): void {
+    this.attributes.set(name, value);
+  }
+
+  getAttribute(name: string): string | null {
+    return this.attributes.get(name) ?? null;
+  }
+
+  appendChild(child: FakeElement): FakeElement {
+    child.parent = this;
+    this.children.push(child);
+    return child;
+  }
+
+  remove(): void {
+    if (this.parent === null) return;
+    const siblings = this.parent.children;
+    siblings.splice(siblings.indexOf(this), 1);
+    this.parent = null;
+  }
+
+  /** Depth-first search for the first descendant with this attribute (and value, if given). */
+  find(attribute: string, value?: string): FakeElement | undefined {
+    for (const child of this.children) {
+      const own = child.getAttribute(attribute);
+      if (own !== null && (value === undefined || own === value)) return child;
+      const deeper = child.find(attribute, value);
+      if (deeper !== undefined) return deeper;
+    }
+    return undefined;
+  }
+}
+
+/** The document a {@link FakeElement} belongs to. */
+export class FakeDocument {
+  createElement(tagName: string): FakeElement {
+    return new FakeElement(tagName, this);
+  }
+}
+
+/** A fake Overlay root element (cast to HTMLElement where the API wants one). */
+export function fakeOverlay(): FakeElement {
+  return new FakeDocument().createElement("div");
+}
+
+/** A phase you can set by hand, standing in for the World. */
+export interface FakeWorld {
+  phase: Phase | null;
+}
+
+/** An InputRuntime over resolved `options`, with a hand-driven phase and Frame/Tick helpers. */
+export function createTestInput(options: InputOptions = {}): {
+  readonly input: InputRuntime;
+  readonly world: FakeWorld;
+  /** Run the input phase (poll) and then `ticks` latches, as the Simulation does for one Frame. */
+  frame(ticks?: number, inspect?: () => void): void;
+  /** Read inside a Tick phase. */
+  inTick<T>(read: () => T): T;
+} {
+  const world: FakeWorld = { phase: null };
+  const input = new InputRuntime(world, resolveInputOptions(options));
+  return {
+    input,
+    world,
+    frame(ticks = 0, inspect) {
+      world.phase = "input";
+      input.pollFrame();
+      for (let i = 0; i < ticks; i++) {
+        world.phase = "preTick";
+        input.latchTick();
+        world.phase = "tick";
+        inspect?.();
+      }
+      world.phase = null;
+    },
+    inTick(read) {
+      const previous = world.phase;
+      world.phase = "tick";
+      try {
+        return read();
+      } finally {
+        world.phase = previous;
+      }
+    },
+  };
+}

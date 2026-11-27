@@ -1,13 +1,16 @@
 # M01 Hello Toy World
 
-**Status:** planned · **Depends on:** [M00](m00-foundations.md) · **Features:** 35 · [Roadmap](README.md)
+**Status:** in progress (implemented on `feat/m01-hello-toy-world`, see [Feature status](#feature-status)) · **Depends on:** [M00](m00-foundations.md) · **Features:** 35 · [Roadmap](README.md)
 
 ## Goal
 
 The first vertical slice: in the sandbox, a toon-shaded toy moves around a small table-top Level under
-a three-quarter camera, driven by keyboard, gamepad or touch through named Actions. Underneath sit the
+a three-quarter camera, driven by keyboard, gamepad or touch through named Actions and Axes. Underneath sit the
 real ECS, fixed-step loop, scheduler, renderer bootstrap and the automation hooks that every later test
 uses.
+
+The binding API contract for this milestone (every exported name, signature, error code and test) is
+[M01 runtime API contract](../architecture/m01-runtime-api.md).
 
 ## Why now
 
@@ -45,9 +48,25 @@ networking exist is cheap; changing it later is not.
   duplicate registry names rejected.
 - The PRNG test vectors pass in `deno test` and in `dotnet test`.
 - A `deno bench` iterating a 10,000-Entity query shows no heap growth over 1,000 iterations (PERF-05).
-- A Playwright test in CI injects the `move` Action for 60 ticks through `window.__toyart`, asserts the toy's
+- A Playwright test in CI injects the `move` **Axis** for 60 ticks through `window.__toyart`, asserts the toy's
   transform changed and captures a non-blank PNG via `game.renderer.capture()`.
 - Spawning an unregistered Component throws an error with a `TAE` code and a fix hint.
+
+## Feature status
+
+| Feature                                                        | Status                                                                                                         |
+| -------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| CORE-01 to CORE-08, CORE-10, CORE-11, CORE-13 to CORE-16       | Implemented                                                                                                    |
+| CORE-09                                                        | Implemented without matrices (owner decision): render uses three.js matrices; a core `mat4` comes later        |
+| REN-01, REN-02, REN-04, REN-08, REN-10, REN-20, REN-26, REN-27 | Implemented                                                                                                    |
+| STY-01                                                         | Implemented (model, schema, validator, resolve, Diorama values render needs)                                   |
+| INP-01 to INP-04                                               | Implemented                                                                                                    |
+| ANI-01                                                         | Implemented                                                                                                    |
+| DEV-08                                                         | Partly (owner decision): F3 panel only; frame-time graph, network stats and Chunk states come with M06/M09/M13 |
+| DEV-11, DEV-12, DEV-17, QA-03, PERF-05                         | Implemented                                                                                                    |
+
+Exit criterion "60 fps on desktop Chromium with a mid-range GPU" is a manual check with the overlay,
+recorded in the M01 pull request.
 
 ## Demo
 

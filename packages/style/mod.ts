@@ -1,24 +1,46 @@
 /**
- * @toyart/style: The one shared "toy art" style system and its two presets, "diorama" (top-down toy
- * world) and "storybook" (side-scrolling platformer).
+ * @toyart/style: the one shared toy art style system and its presets. M01 ships "diorama"
+ * (top-down toy world); "storybook" (side-scrolling platformer) arrives in M03.
  *
- * Responsibilities:
- * - Plain-data style definitions: lighting, material palette, outline and rim, post effects,
- *   animation feel, audio feel.
- * - The `diorama` and `storybook` presets plus helpers to mix and tweak presets per game or per
- *   level.
- * - Validation of style data so the editor can expose every knob with a range.
+ * - Plain-data Style Presets: palette, lighting, shading, materials, outline and rim, post effects,
+ *   camera, animation feel, living props, VFX, audio feel and UI tokens.
+ * - Validation against a core schema, overrides, palette lookups.
+ * - The `style` Resource (`StyleState`) every package reads.
  *
- * Status: stub. See README.md for what this package must not do.
+ * The binding API contract is docs/architecture/m01-runtime-api.md §4.
  *
  * @module
  */
 
-import type { PackageInfo } from "@toyart/core";
-
-/** Placeholder describing this package until real features land. */
-export const styleInfo: PackageInfo = {
-  name: "@toyart/style",
-  version: "0.0.0",
-  dependsOn: ["@toyart/core"],
-};
+export type {
+  AnimationFeel,
+  AudioFeel,
+  CameraStyle,
+  Hex,
+  LightingStyle,
+  LivingStyle,
+  MaterialFamilyId,
+  MaterialFamilyStyle,
+  OutlineStyle,
+  PostStyle,
+  RimStyle,
+  ShadingStyle,
+  SpringParams,
+  StyleOverride,
+  StylePalette,
+  StylePreset,
+  StylePresetId,
+  UiTokens,
+  VfxStyle,
+} from "./src/style_preset.ts";
+export { MATERIAL_FAMILIES } from "./src/style_preset.ts";
+export { dioramaPreset } from "./src/presets/diorama.ts";
+export { getStylePreset, resolveStyle } from "./src/resolve_style.ts";
+export { stylePresetFields } from "./src/style_preset_schema.ts";
+export { validateStylePreset } from "./src/validate_style_preset.ts";
+export { resolveColor } from "./src/resolve_color.ts";
+export type { StyleState } from "./src/style_state.ts";
+export { createStylePlugin } from "./src/style_plugin.ts";
+/** The style error catalog (TAE4xxx), for sibling engine packages and tools. */
+export { styleErrors } from "./src/style_errors.ts";
+export { styleInfo } from "./src/package_info.ts";

@@ -3,27 +3,32 @@
 Why ToyArtEngine is built the way it is. Format and rules: [0001](0001-record-architecture-decisions.md).
 Glossary: [CONTEXT.md](../../CONTEXT.md). To change a decision, add a new ADR that supersedes the old one.
 
-| ADR                                                            | Decision                                                      | Status   |
-| -------------------------------------------------------------- | ------------------------------------------------------------- | -------- |
-| [0001](0001-record-architecture-decisions.md)                  | Record architecture decisions as ADRs                         | Accepted |
-| [0002](0002-single-monorepo.md)                                | Single monorepo for engine, server, protocol and templates    | Accepted |
-| [0003](0003-deno-frontend-toolchain.md)                        | Deno 2 as the frontend toolchain                              | Accepted |
-| [0004](0004-threejs-webgpu-renderer.md)                        | three.js WebGPURenderer with TSL node materials               | Accepted |
-| [0005](0005-in-house-data-first-ecs.md)                        | Small in-house ECS with plain-data components                 | Accepted |
-| [0006](0006-code-first-authoring-with-json-assets.md)          | Code-first authoring with JSON data assets                    | Accepted |
-| [0007](0007-rapier-physics-for-all-perspectives.md)            | Rapier 3D for all perspectives, axis locks for 2.5D           | Accepted |
-| [0008](0008-distributed-authority-multiplayer.md)              | Distributed Authority for multiplayer                         | Accepted |
-| [0009](0009-csharp-native-aot-backend.md)                      | C# .NET 10 Native AOT backend owns all server concerns        | Accepted |
-| [0010](0010-schema-first-messagepack-protocol.md)              | Schema-first wire protocol with MessagePack                   | Accepted |
-| [0011](0011-sqlite-with-handwritten-repositories.md)           | SQLite with hand-written repositories                         | Accepted |
-| [0012](0012-html-css-ui-with-preact-editor.md)                 | All UI in HTML/CSS; editor with Preact + signals              | Accepted |
-| [0013](0013-one-style-system-two-presets.md)                   | One toy art style system with two presets                     | Accepted |
-| [0014](0014-nuget-only-distribution.md)                        | NuGet-only distribution, lockstep versions                    | Accepted |
-| [0015](0015-float64-positions-and-floating-origin.md)          | float64 World Positions with a Floating Origin                | Accepted |
-| [0016](0016-chunk-grid-streaming.md)                           | Fixed-size Chunk grid streamed by distance rings              | Accepted |
-| [0017](0017-critical-server-cosmetic-client-generation.md)     | Critical generation in C# on server, cosmetic in TS on client | Accepted |
-| [0018](0018-asset-formats-and-3d-first-representation.md)      | Import formats and 3D-first representation                    | Accepted |
-| [0019](0019-action-based-input.md)                             | Action-based input with stacked Binding Contexts              | Accepted |
-| [0020](0020-multiplayer-scale-and-tick-model.md)               | Rooms, shared Open Worlds, 20 Hz tick, single process         | Accepted |
-| [0021](0021-server-always-present-and-csharp-rule-handlers.md) | Server always present; C# only for critical logic             | Accepted |
-| [0022](0022-in-place-lazy-loaded-editor.md)                    | In-place, lazily loaded editor that saves to the server       | Accepted |
+| ADR                                                                     | Decision                                                      | Status   |
+| ----------------------------------------------------------------------- | ------------------------------------------------------------- | -------- |
+| [0001](0001-record-architecture-decisions.md)                           | Record architecture decisions as ADRs                         | Accepted |
+| [0002](0002-single-monorepo.md)                                         | Single monorepo for engine, server, protocol and templates    | Accepted |
+| [0003](0003-deno-frontend-toolchain.md)                                 | Deno 2 as the frontend toolchain                              | Accepted |
+| [0004](0004-threejs-webgpu-renderer.md)                                 | three.js WebGPURenderer with TSL node materials               | Accepted |
+| [0005](0005-in-house-data-first-ecs.md)                                 | Small in-house ECS with plain-data components                 | Accepted |
+| [0006](0006-code-first-authoring-with-json-assets.md)                   | Code-first authoring with JSON data assets                    | Accepted |
+| [0007](0007-rapier-physics-for-all-perspectives.md)                     | Rapier 3D for all perspectives, axis locks for 2.5D           | Accepted |
+| [0008](0008-distributed-authority-multiplayer.md)                       | Distributed Authority for multiplayer                         | Accepted |
+| [0009](0009-csharp-native-aot-backend.md)                               | C# .NET 10 Native AOT backend owns all server concerns        | Accepted |
+| [0010](0010-schema-first-messagepack-protocol.md)                       | Schema-first wire protocol with MessagePack                   | Accepted |
+| [0011](0011-sqlite-with-handwritten-repositories.md)                    | SQLite with hand-written repositories                         | Accepted |
+| [0012](0012-html-css-ui-with-preact-editor.md)                          | All UI in HTML/CSS; editor with Preact + signals              | Accepted |
+| [0013](0013-one-style-system-two-presets.md)                            | One toy art style system with two presets                     | Accepted |
+| [0014](0014-nuget-only-distribution.md)                                 | NuGet-only distribution, lockstep versions                    | Accepted |
+| [0015](0015-float64-positions-and-floating-origin.md)                   | float64 World Positions with a Floating Origin                | Accepted |
+| [0016](0016-chunk-grid-streaming.md)                                    | Fixed-size Chunk grid streamed by distance rings              | Accepted |
+| [0017](0017-critical-server-cosmetic-client-generation.md)              | Critical generation in C# on server, cosmetic in TS on client | Accepted |
+| [0018](0018-asset-formats-and-3d-first-representation.md)               | Import formats and 3D-first representation                    | Accepted |
+| [0019](0019-action-based-input.md)                                      | Action-based input with stacked Binding Contexts              | Accepted |
+| [0020](0020-multiplayer-scale-and-tick-model.md)                        | Rooms, shared Open Worlds, 20 Hz tick, single process         | Accepted |
+| [0021](0021-server-always-present-and-csharp-rule-handlers.md)          | Server always present; C# only for critical logic             | Accepted |
+| [0022](0022-in-place-lazy-loaded-editor.md)                             | In-place, lazily loaded editor that saves to the server       | Accepted |
+| [0023](0023-target-dotnet-11.md)                                        | Target .NET 11                                                | Accepted |
+| [0024](0024-component-typing-and-registration.md)                       | Component typing and registration through Plugins             | Accepted |
+| [0025](0025-system-context-phases-and-deferred-structural-changes.md)   | System context, phases and deferred structural changes        | Accepted |
+| [0026](0026-seeded-prng-and-seed-derivation-shared-by-ts-and-csharp.md) | Seeded PRNG and seed derivation shared by TS and C#           | Accepted |
+| [0027](0027-actionable-errors-and-error-code-ranges.md)                 | Actionable errors and error-code ranges                       | Accepted |

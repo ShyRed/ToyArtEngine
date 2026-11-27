@@ -1,0 +1,65 @@
+/**
+ * The engine error catalog (TAE9xxx): createGame, automation, dev tools, editor. Docs: docs/errors.md.
+ *
+ * @module
+ */
+
+import { defineErrors, errorTemplate } from "@toyart/core";
+
+/** The catalog templates (code, title, level, text). Tests and docs read these. */
+export const engineErrorTemplates = {
+  containerNotFound: errorTemplate<{ container: string }>()({
+    code: "TAE9001",
+    title: "Container not found",
+    level: "error",
+    what: (p) => `No element matches the container ${p.container}.`,
+    why: () => "A browser Game mounts its canvas and the Overlay into this element.",
+    fix: () =>
+      'Add the element (for example <div id="game"></div>) before start(), or pass the HTMLElement itself.',
+  }),
+  editorDisabled: errorTemplate<{ method: string }>()({
+    code: "TAE9002",
+    title: "Editor disabled",
+    level: "error",
+    what: (p) => `${p.method} was called, but the editor is disabled.`,
+    why: () => "createGame({ editor }) is false (the default until the editor exists).",
+    fix: () => "Pass createGame({ editor: true }) in dev builds.",
+  }),
+  gameStopped: errorTemplate<{ method: string }>()({
+    code: "TAE9003",
+    title: "Game stopped",
+    level: "error",
+    what: (p) => `${p.method} was called after stop().`,
+    why: () =>
+      "stop() released the loop, devices, renderer and World; a stopped Game cannot run again.",
+    fix: () => "Create a new Game with createGame().",
+  }),
+  invalidUrlOption: errorTemplate<{ option: string; value: string; reason: string }>()({
+    code: "TAE9004",
+    title: "Invalid URL option",
+    level: "warn",
+    what: (p) => `?${p.option}=${p.value} is ignored: ${p.reason}.`,
+    why: () => "URL options are parsed strictly; an invalid value is ignored with this warning.",
+    fix: () =>
+      "Valid values: ?renderer=auto|webgpu|webgl2, ?seed=<uint32>, ?log=<category>:<level>,*:<level>, ?debug=1|0, ?automation=1.",
+  }),
+  unknownEntity: errorTemplate<{ method: string; entity: number }>()({
+    code: "TAE9005",
+    title: "Unknown Entity",
+    level: "error",
+    what: (p) => `${p.method}(${p.entity}): no live Entity has this id.`,
+    why: () => "The Entity was despawned or never existed (ids are never reused).",
+    fix: () => "Get current ids from __toyart.find() right before using them.",
+  }),
+  gameAlreadyStarted: errorTemplate<{ state: string }>()({
+    code: "TAE9006",
+    title: "Game already started",
+    level: "error",
+    what: (p) => `start() was called again (state "${p.state}").`,
+    why: () => "A Game starts exactly once.",
+    fix: () => "Call start() once; to restart, stop() this Game and create a new one.",
+  }),
+} as const;
+
+/** Typed factories for every engine error. */
+export const engineErrors = defineErrors(engineErrorTemplates);

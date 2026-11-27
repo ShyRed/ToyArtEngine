@@ -1,8 +1,9 @@
 # AGENTS.md
 
 ToyArtEngine is a web game engine for 3D and 2.5D games with a handcrafted **toy art** look:
-TypeScript client engine (Deno, three.js WebGPU, Rapier) plus a C# .NET 10 Native AOT server
-(ASP.NET Core, SQLite). Status: pre-alpha, milestone M00 (scaffold only; no engine features yet).
+TypeScript client engine (Deno, three.js WebGPU, Rapier) plus a C# .NET 11 Native AOT server
+(ASP.NET Core, SQLite). Status: pre-alpha, milestone M01 "Hello Toy World" (ECS core, loop, input, tweens, toon renderer,
+automation API, sandbox); the binding M01 API is `docs/architecture/m01-runtime-api.md`.
 Readable code and an API that humans and AI agents can both use without guessing are the top goals.
 
 ## Map
@@ -22,14 +23,19 @@ Readable code and an API that humans and AI agents can both use without guessing
 
 ## Commands
 
-Toolchain: Deno 2.9.5, .NET SDK 10.0.403 (`global.json`). Node.js is not used; run every JS tool
+Toolchain: Deno 2.9.5, .NET SDK 11.0.100 (`global.json`). Node.js is not used; run every JS tool
 through Deno (`deno task`, `npm:` specifiers).
 
 | Goal                              | Command                                                                    |
 | --------------------------------- | -------------------------------------------------------------------------- |
-| Verify everything (TS + C#)       | `deno task verify` (`ci` + `dotnet build` + `dotnet test`)                 |
-| Everything CI runs for TypeScript | `deno task ci` (fmt:check, lint, check, test, codegen:check, build)        |
-| Format TypeScript                 | `deno task fmt`                                                            |
+| Verify everything (TS + C#)       | `deno task verify` (`ci` + `dotnet format --verify-no-changes` + `dotnet build` + `dotnet test`) |
+| Everything CI runs for TypeScript | `deno task ci` (fmt:check, lint, check, test, test:alloc, codegen:check, build, check:bundle, e2e) |
+| Unit tests only                   | `deno task test` (narrow permissions: read, write, `run=deno`, env)        |
+| PERF-05 allocation gates          | `deno task test:alloc` (`--expose-gc`); benches: `deno task bench`         |
+| Browser e2e (Playwright)          | `TOYART_E2E=1 deno task e2e` (skipped without it); once: `deno task e2e:install` |
+| Production bundle gating check    | `deno task check:bundle`, right after `deno task build`                    |
+| Format everything (TS + C#)       | `deno task format` (`deno fmt` + `dotnet format`); check only: `deno task format:check` |
+| Format one side                   | `deno task fmt` (TypeScript) / `dotnet format` (C#, rules from `.editorconfig`) |
 | Sandbox dev server (port 5173)    | `deno task dev`                                                            |
 | Regenerate protocol code          | `deno task codegen` (after every edit to `protocol/schema.ts`)             |
 | Build / test C#                   | `dotnet build -c Release` / `dotnet test -c Release`                       |
@@ -42,8 +48,10 @@ commands; Native AOT publish on Windows needs the Visual Studio C++ workload, so
 
 ## Conventions
 
-- **Readability first.** Clear names over short ones, small files, one concept per file, doc comments
-  on every public API, no clever tricks. Strict TypeScript; C# builds with warnings as errors.
+- **Readability first.** Clear names over short ones, small files (~300 lines; exceptions in DEV-06),
+  one concept per file, doc comments on every public API, no clever tricks. Strict TypeScript; C# builds with warnings as errors.
+- **Formatting is automatic.** Run `deno task format` before committing; never hand-tune layout. `deno fmt`
+  owns TypeScript, `dotnet format` owns C# (whitespace, style and naming rules in `.editorconfig`).
 - **Data-first ECS.** Components are plain serializable objects; systems are functions; three.js
   objects are derived render state, never the source of truth. Editor, saves, networking and AI all
   read and write the same component data.
@@ -79,7 +87,7 @@ commands; Native AOT publish on Windows needs the Visual Studio C++ workload, so
 
 ## Definition of done
 
-1. `deno task verify` passes (TS checks + C# build and tests).
+1. `deno task verify` passes (TS checks + C# format check, build and tests); run `deno task format` first.
 2. `dotnet pack -c Release -o artifacts/packages` passes.
 3. Generated protocol files are up to date (`deno task codegen:check`).
 4. New public APIs have doc comments; new behaviour has tests.

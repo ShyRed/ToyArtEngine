@@ -27,8 +27,8 @@ How ToyArtEngine gets from an empty scaffold to 1.0. The roadmap groups the feat
 
 | ID                                             | Milestone                             | Goal                                                                                       | Depends on    | Features | Status      |
 | ---------------------------------------------- | ------------------------------------- | ------------------------------------------------------------------------------------------ | ------------- | -------- | ----------- |
-| [M00](m00-foundations.md)                      | Foundations                           | Monorepo, toolchains, CI, docs; stub packages build and test                               | -             | 12       | in progress |
-| [M01](m01-hello-toy-world.md)                  | Hello Toy World                       | ECS, loop, WebGPU renderer, toon material, top-down camera, Actions in the sandbox         | M00           | 35       | planned     |
+| [M00](m00-foundations.md)                      | Foundations                           | Monorepo, toolchains, CI, docs; stub packages build and test                               | -             | 12       | done        |
+| [M01](m01-hello-toy-world.md)                  | Hello Toy World                       | ECS, loop, WebGPU renderer, toon material, top-down camera, Actions in the sandbox         | M00           | 35       | in progress |
 | [M02](m02-physics-and-controllers.md)          | Physics and Character Controllers     | Rapier, platformer/top-down/third-person controllers with game-feel knobs and cameras      | M01           | 25       | planned     |
 | [M03](m03-style-system.md)                     | Style System v1                       | Diorama and Storybook presets, blending, outlines, post FX, toy materials, Quality Presets | M01           | 25       | planned     |
 | [M04](m04-assets-levels-animation.md)          | Assets, Levels and Animation          | Asset IDs, glTF/textures, Level/Prefab JSON with migrations, skeletal animation            | M03           | 32       | planned     |

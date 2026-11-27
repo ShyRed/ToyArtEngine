@@ -1,0 +1,78 @@
+/**
+ * Options of `createGame` (CORE-15, CORE-16).
+ *
+ * @module
+ */
+
+import type { LogLevel, Plugin, Seed, SystemErrorPolicy } from "@toyart/core";
+import type { InputOptions } from "@toyart/input";
+import type { RendererPreference } from "@toyart/render";
+import type { StyleOverride, StylePreset, StylePresetId } from "@toyart/style";
+import type { LevelDefinition } from "./level.ts";
+
+/** How a Game World is viewed and constrained (CONTEXT.md). */
+export type Perspective = "full3d" | "topDown" | "sideScroller";
+
+/** Options shared by browser and headless Games. */
+export interface GameOptionsBase {
+  /** Your Plugins. Engine Plugins are always registered first. */
+  readonly plugins?: readonly Plugin[];
+  /** Level loaded by start(). */
+  readonly level?: LevelDefinition;
+  /** Game Seed. Default 1, so runs are reproducible unless you choose otherwise. `?seed=` overrides in browsers. */
+  readonly seed?: Seed;
+  /** Default 60. */
+  readonly tickRate?: number;
+  /** Default 5. */
+  readonly maxCatchUpTicks?: number;
+  /** Default "full3d". M01 uses the three-quarter camera rig for every Perspective. */
+  readonly perspective?: Perspective;
+  /** Default "diorama". */
+  readonly style?: StylePresetId | StylePreset;
+  readonly styleOverrides?: readonly StyleOverride[];
+  readonly input?: InputOptions;
+  /** Default: "throw" headless, "pause" in browsers. */
+  readonly onSystemError?: SystemErrorPolicy;
+  /**
+   * Schema validation of spawn/add/emit. Default: true headless and in dev builds, false in production builds.
+   * A dev build is one where `import.meta.env?.DEV !== false` (Vite sets it; outside Vite it counts as dev).
+   */
+  readonly validate?: boolean;
+  /** Initial log levels, e.g. { "*": "info", render: "debug" }. Default { "*": "info" } (headless: { "*": "warn" }). */
+  readonly log?: Readonly<Record<string, LogLevel>>;
+}
+
+/** Options of a browser Game. */
+export interface BrowserGameOptions extends GameOptionsBase {
+  readonly headless?: false;
+  /** Element or CSS selector for the canvas and the Overlay. TAE9001 if not found. */
+  readonly container: HTMLElement | string;
+  /** Default "auto". `?renderer=` overrides. */
+  readonly renderer?: RendererPreference;
+  /** Default "auto": "low" on touch devices, otherwise "high". */
+  readonly quality?: "auto" | "low" | "medium" | "high";
+  /**
+   * Debug overlay (F3) and debug drawing. Default: dev builds (Vite import.meta.env.DEV).
+   * `?debug=1|0` overrides only in dev builds or builds with VITE_TOYART_AUTOMATION=true (§8.5).
+   */
+  readonly debug?: boolean;
+  /**
+   * Install window.__toyart. Default: `debug`. `?automation=1` forces it on only in dev builds or
+   * builds with VITE_TOYART_AUTOMATION=true (§8.5); production builds ignore it.
+   */
+  readonly automation?: boolean;
+  /** Read ?renderer ?seed ?log ?debug ?automation. Default true. */
+  readonly urlOptions?: boolean;
+  /** Game server URL; unused until M06. Default: same origin. */
+  readonly serverUrl?: string;
+  /** Asset ID of the first Level; reserved until M04 (ignored with a debug log in M01). */
+  readonly startLevel?: string;
+  /** Allow F1 Edit Mode (dynamic import). Default false until the editor exists. */
+  readonly editor?: boolean;
+}
+
+/** Options of a headless Game. */
+export interface HeadlessGameOptions extends GameOptionsBase {
+  /** No DOM, renderer, devices or animation frame: deno test, workers, tools and AI agents. */
+  readonly headless: true;
+}

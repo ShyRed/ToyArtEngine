@@ -55,17 +55,47 @@ _Avoid_: Manager, controller, update loop
 A Game Developer's own Component and/or System registered by name so the editor can attach it.
 _Avoid_: Behaviour (spelling), script, custom logic
 
+**Resource**:
+A typed World singleton that is not an Entity (time, input state, the active Style Preset), read with
+`world.resource(name)`.
+_Avoid_: Singleton component, global, service
+
+**Query**:
+A cached, live set of the Entities that have certain Components and lack others
+(`world.query({ with, without })`).
+_Avoid_: Filter, view, archetype (as a name for the set)
+
+**Phase**:
+One of the fixed steps Systems run in each Frame: `input`, `preTick`, `tick`, `postTick` (the Tick
+phases), `preRender`, `render`, `postRender`.
+_Avoid_: Stage, pass, update loop
+
+**Label**:
+A named ordering group of Systems (for example `physics`) that other Systems order themselves against.
+_Avoid_: Tag, group, system set
+
 **Plugin**:
-A bundle of Components, Systems and Behaviors added to a game in one call.
+A bundle of Components, Resources, events, Systems and Behaviors added to a game in one call.
 _Avoid_: Module, extension, addon
 
 **Tick**:
-One fixed simulation step; the server ticks at 20 Hz by default.
+One fixed simulation step; clients simulate at 60 Hz by default and the server ticks at 20 Hz by default.
 _Avoid_: Frame (a Frame is one rendered image)
 
 **Frame**:
 One rendered image; frames run at display rate and interpolate between Ticks.
 _Avoid_: Tick, update
+
+**Simulation**:
+The DOM-free kernel under every Game: registry, World, scheduler and fixed-step loop
+(`createSimulation`). A World holds the data; the Simulation runs Systems over it; a Game wraps a
+Simulation with a renderer, devices, Levels and automation.
+_Avoid_: Engine (the whole product), runtime, world (for the kernel)
+
+**Tween**:
+A plain-data animation of one numeric Component field over time (`tween(world, entity, path, …)`),
+stored in the Entity's `tweens` Component and advanced once per Tick.
+_Avoid_: Animation (reserved for skeletal and clip animation), lerp job, interpolator
 
 ## Content and places
 
@@ -192,6 +222,16 @@ _Avoid_: Theme, skin, look, profile
 A weighted mix of Style Presets plus per-parameter overrides that a Game actually uses.
 _Avoid_: Custom preset, style mix
 
+**Material Family**:
+One of the fixed surface kinds of the toon material (`felt`, `wood`, `vinyl`, `clay`,
+`glossyPlastic`, ...) whose roughness, metalness and wrap come from the Style Preset (`mesh.family`).
+_Avoid_: Material type, shader, surface preset
+
+**Palette Slot**:
+A named color of a Style Preset's palette (`felt-grass`, `hero-primary`) that Components reference
+instead of a Hex value, so switching presets recolors the Game (`resolveColor`).
+_Avoid_: Color name, swatch, theme color
+
 **Quality Preset**:
 A named set of performance settings (`low`, `medium`, `high`) independent of the Style Preset.
 _Avoid_: Graphics preset, detail level
@@ -284,6 +324,12 @@ _Avoid_: HUD layer, canvas UI, GUI
 A named region of the Overlay (for example `top-left`, `center`, `modal`) that a Game mounts DOM into.
 _Avoid_: Panel, widget area, anchor
 
+**Automation API**:
+The JSON-only control surface of a Game (`game.automation`, and `window.__toyart` in dev and
+automation builds) that tests, Playwright and AI agents use to step Ticks, read and set Components,
+inject input and capture images.
+_Avoid_: Debug API, test hooks, backdoor
+
 **Edit Mode**:
 The state where simulation is paused and the in-game editor is active (toggled with F1).
 _Avoid_: Editor mode, design mode, build mode
@@ -296,7 +342,7 @@ _Avoid_: Game mode, runtime mode
 
 **Asset**:
 A file-backed piece of content (mesh, texture, sound, music, Level, Prefab, Recipe) in a Project.
-_Avoid_: Resource, file, content item
+_Avoid_: Resource (that is an ECS singleton), file, content item
 
 **Asset ID**:
 The stable identifier of an Asset that survives renames and moves.
