@@ -27,3 +27,4 @@ Glossary: [CONTEXT.md](../../CONTEXT.md). To change a decision, add a new ADR th
 | [0020](0020-multiplayer-scale-and-tick-model.md)               | Rooms, shared Open Worlds, 20 Hz tick, single process         | Accepted |
 | [0021](0021-server-always-present-and-csharp-rule-handlers.md) | Server always present; C# only for critical logic             | Accepted |
 | [0022](0022-in-place-lazy-loaded-editor.md)                    | In-place, lazily loaded editor that saves to the server       | Accepted |
+| [0023](0023-target-dotnet-11.md)                               | Target .NET 11                                                | Accepted |

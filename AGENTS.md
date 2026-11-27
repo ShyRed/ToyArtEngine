@@ -1,7 +1,7 @@
 # AGENTS.md
 
 ToyArtEngine is a web game engine for 3D and 2.5D games with a handcrafted **toy art** look:
-TypeScript client engine (Deno, three.js WebGPU, Rapier) plus a C# .NET 10 Native AOT server
+TypeScript client engine (Deno, three.js WebGPU, Rapier) plus a C# .NET 11 Native AOT server
 (ASP.NET Core, SQLite). Status: pre-alpha, milestone M00 (scaffold only; no engine features yet).
 Readable code and an API that humans and AI agents can both use without guessing are the top goals.
 
@@ -22,7 +22,7 @@ Readable code and an API that humans and AI agents can both use without guessing
 
 ## Commands
 
-Toolchain: Deno 2.9.5, .NET SDK 10.0.403 (`global.json`). Node.js is not used; run every JS tool
+Toolchain: Deno 2.9.5, .NET SDK 11.0.100 (`global.json`). Node.js is not used; run every JS tool
 through Deno (`deno task`, `npm:` specifiers).
 
 | Goal                              | Command                                                                    |

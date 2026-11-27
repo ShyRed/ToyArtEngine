@@ -12,7 +12,7 @@ Rule Handler, Style Preset, Quality Preset, Binding Context, Overlay Slot, Edit 
 | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | **ID**         | `<PREFIX>-<NN>`. IDs are permanent: never renumber or reuse one. New features get the next free number in their section. A dropped feature stays in the table with priority `Dropped`.                                         |
 | **Priority**   | `Must` = required for v1.0 (first public release). `Should` = planned for v1.0, may slip to v1.x. `Could` = nice to have, done when cheap. `Later` = deliberately after v1 (see [Out of scope / Later](#out-of-scope--later)). |
-| **Runs on**    | `client` (TS in the browser), `server` (C# .NET 10), `both` (implemented on both sides or shared via the protocol), `tooling` (build, CI, editor-time scripts, docs).                                                          |
+| **Runs on**    | `client` (TS in the browser), `server` (C# .NET 11), `both` (implemented on both sides or shared via the protocol), `tooling` (build, CI, editor-time scripts, docs).                                                          |
 | **Depends on** | Feature IDs that must exist first. Only direct dependencies are listed; `-` means none.                                                                                                                                        |
 
 Default numbers in descriptions (rates, sizes, timings) are defaults that a Game can configure unless the

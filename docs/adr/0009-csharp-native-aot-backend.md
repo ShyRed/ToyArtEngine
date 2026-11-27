@@ -1,6 +1,6 @@
 # 0009. C# .NET 10 Native AOT backend that owns all server concerns
 
-- Status: Accepted
+- Status: Accepted (target framework version superseded by [0023](0023-target-dotnet-11.md))
 - Date: 2026-11-27
 
 ## Context

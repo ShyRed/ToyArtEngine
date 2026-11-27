@@ -14,7 +14,7 @@ clay, felt, lacquered wood and paper-craft, lit softly and animated with snap an
   without guessing.
 
 Client: TypeScript on Deno, three.js `WebGPURenderer` (WebGL2 fallback), Rapier physics, HTML/CSS UI.
-Server: C# .NET 10, ASP.NET Core, SQLite. Distributed as NuGet packages, with a `dotnet new` template.
+Server: C# .NET 11, ASP.NET Core, SQLite. Distributed as NuGet packages, with a `dotnet new` template.
 
 ## Status
 
@@ -23,7 +23,7 @@ engine features yet. See the [roadmap](docs/roadmap/README.md).
 
 ## Quick start (engine development)
 
-Requirements: [Deno](https://deno.com) 2.9.5+ and the [.NET SDK](https://dotnet.microsoft.com) 10.0.403+.
+Requirements: [Deno](https://deno.com) 2.9.5+ and the [.NET SDK](https://dotnet.microsoft.com) 11.0.100+.
 Node.js is not needed.
 
 ```sh
