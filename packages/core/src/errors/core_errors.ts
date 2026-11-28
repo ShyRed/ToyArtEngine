@@ -219,7 +219,7 @@ export const coreErrorTemplates = {
     level: "error",
     what: (p) => `${p.site} got options out of range.`,
     why: () =>
-      "tickRate must be finite and > 0, maxCatchUpTicks an integer in 1..60, maxEventBacklog a positive integer, and seed a finite number.",
+      "tickRate must be finite and > 0, maxCatchUpTicks an integer in 1..60, maxEventBacklog a positive integer, seed a finite number, and perspective one of full3d, topDown, sideScroller.",
     fix: () => "Fix each problem listed below, or omit the option to use its default.",
   }),
   unknownSystem: errorTemplate<{ name: string; candidates: readonly string[] }>()({
@@ -229,6 +229,17 @@ export const coreErrorTemplates = {
     what: (p) => `"${p.name}" in setSystemEnabled().`,
     why: (p) => `No System has this full name.${hint(p.candidates)}`,
     fix: () => 'Use the full name "<plugin>.<key>" exactly as game.printSystems() prints it.',
+  }),
+  invalidPerspective: errorTemplate<
+    { value: string; site: string; candidates: readonly string[] }
+  >()({
+    code: "TAE1114",
+    title: "Invalid Perspective",
+    level: "error",
+    what: (p) => `${p.site} got the Perspective "${p.value}".`,
+    why: (p) =>
+      `A Perspective is one of "full3d", "topDown" or "sideScroller".${hint(p.candidates)}`,
+    fix: () => 'Use "full3d", "topDown" or "sideScroller".',
   }),
   duplicateName: errorTemplate<
     { kind: string; name: string; firstPlugin: string; secondPlugin: string }

@@ -1,6 +1,7 @@
 /**
- * The automation API headless (DEV-17, §8.5 of the M01 contract): every method, its JSON copies and
- * its errors.
+ * The automation API headless (DEV-17, §8.5 of the M01 contract, §10.6 of the M02 contract): every
+ * method, its JSON copies and its errors, including stateHash, raycast, physicsDebug, input
+ * recording and replay, and haptics.lastPlay.
  *
  * @module
  */
@@ -28,6 +29,13 @@ const level = defineLevel({
     { name: { value: "hidden rock" }, transform: {}, hidden: {} },
   ],
 });
+
+/** A static 10 × 1 × 10 m slab with its top at y = 0 (raycast target). */
+const slab = {
+  name: { value: "slab" },
+  transform: { position: { x: 0, y: -0.5, z: 0 } },
+  collider: { shape: { kind: "box" as const, size: { x: 10, y: 1, z: 10 } } },
+};
 
 /** A started headless Game with the test Plugin and Level; restores the log level afterwards. */
 async function withGame(fn: (game: HeadlessGame) => void | Promise<void>): Promise<void> {
@@ -205,6 +213,92 @@ Deno.test("systems, registry, logs, errors and setLogLevel", async () => {
     assertEquals(coded[0].level, "warn");
     assertEquals(coded[0].details.dropped, 2);
     setLogLevel("engineTestAutomation", "info");
+  });
+});
+
+Deno.test("stateHash matches game.stateHash; components restricts it; unknown names throw TAE1001", async () => {
+  await withGame((game) => {
+    const t = game.automation;
+    assertEquals(t.stateHash(), game.stateHash());
+    assertEquals(t.stateHash(["transform"]), game.stateHash({ components: ["transform"] }));
+    const before = t.stateHash();
+    const moverOnly = t.stateHash(["engineTestMover"]);
+    const [rock] = t.find({ name: "rock" });
+    t.set(rock, "transform", { position: { y: 1 } });
+    assert(t.stateHash() !== before, "a changed float changes the hash");
+    assertEquals(t.stateHash(["engineTestMover"]), moverOnly, "unrelated Components excluded");
+    assert(isToyArtError(assertThrows(() => t.stateHash(["transfrom"])), "TAE1001"));
+  });
+});
+
+Deno.test("raycast returns JSON with World Positions; physicsDebug toggles physics.debugView", async () => {
+  const game = createGame({
+    headless: true,
+    level: defineLevel({ name: "ray", entities: [slab] }),
+  });
+  try {
+    await game.start();
+    const t = game.automation;
+    const hit = t.raycast([1, 5, 2], [0, -2, 0], 10);
+    assert(hit !== null);
+    assertEquals(JSON.parse(JSON.stringify(hit)), hit);
+    assertEquals(hit.entity, t.find({ name: "slab" })[0]);
+    assertAlmostEquals(hit.distance, 5, 1e-4);
+    assertAlmostEquals(hit.point[0], 1, 1e-4);
+    assertAlmostEquals(hit.point[1], 0, 1e-4);
+    assertAlmostEquals(hit.point[2], 2, 1e-4);
+    assertAlmostEquals(hit.normal[1], 1, 1e-4);
+    assertEquals(t.raycast([1, 5, 2], [0, -1, 0], 10, ["prop"]), null, "layer filter");
+    assertEquals(t.raycast([1, 5, 2], [0, 1, 0], 10), null);
+    assert(isToyArtError(assertThrows(() => t.raycast([0, 0, 0], [0, 0, 0], 1)), "TAE6301"));
+    assert(
+      isToyArtError(assertThrows(() => t.raycast([0, 5, 0], [0, -1, 0], 9, ["wrld"])), "TAE6101"),
+    );
+
+    assertEquals(t.physicsDebug(), false);
+    assertEquals(t.physicsDebug(true), true);
+    assertEquals(game.physics.debugView, true);
+    assertEquals(t.physicsDebug(false), false);
+  } finally {
+    game.stop();
+    setLogLevel("*", "info");
+  }
+});
+
+Deno.test("input recording round trip and replay through automation", async () => {
+  await withGame((game) => {
+    const t = game.automation;
+    t.input.startRecording({ note: "automation" });
+    t.input.setAxis("move", { x: 1, y: 0 }, { ticks: 3 });
+    t.input.press("jump", { ticks: 1 });
+    t.step(5);
+    const recording = t.input.stopRecording();
+    assertEquals(JSON.parse(JSON.stringify(recording)), recording);
+    assertEquals(recording.format, "toyart-input-recording");
+    assertEquals(recording.ticks, 5);
+    assertEquals(recording.meta.note, "automation");
+    assert(isToyArtError(assertThrows(() => t.input.stopRecording()), "TAE3007"));
+
+    assertEquals(t.input.replaying(), false);
+    t.input.replay(recording);
+    assertEquals(t.input.replaying(), true);
+    t.step(1);
+    assertEquals(game.input.axis("move").x, 1, "the replay drives the latched input");
+    assertEquals(game.input.pressed("jump"), true);
+    t.step(5);
+    assertEquals(t.input.replaying(), false);
+  });
+});
+
+Deno.test("haptics.lastPlay reports the last accepted effect as JSON", async () => {
+  await withGame((game) => {
+    const t = game.automation;
+    assertEquals(t.haptics.lastPlay(), null);
+    t.step(3);
+    game.haptics.play("thud");
+    assertEquals(t.haptics.lastPlay(), { effect: "thud", tick: 3 });
+    game.haptics.play({ strong: 0.2, weak: 0.1, durationMs: 50 });
+    assertEquals(t.haptics.lastPlay(), { effect: "custom", tick: 3 });
   });
 });
 

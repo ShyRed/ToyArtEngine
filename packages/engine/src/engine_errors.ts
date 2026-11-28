@@ -59,6 +59,44 @@ export const engineErrorTemplates = {
     why: () => "A Game starts exactly once.",
     fix: () => "Call start() once; to restart, stop() this Game and create a new one.",
   }),
+  levelRequestReplaced: errorTemplate<{ previous: string; next: string }>()({
+    code: "TAE9007",
+    title: "Level request replaced",
+    level: "warn",
+    what: (p) => `level.request("${p.next}") replaced the pending request for "${p.previous}".`,
+    why: () => "Only one Level switch happens per Tick boundary.",
+    fix: () => "Request once per switch; the last request wins.",
+  }),
+  replayLevelMismatch: errorTemplate<{ recorded: string; given: string }>()({
+    code: "TAE9008",
+    title: "Replay Level mismatch",
+    level: "error",
+    what: (p) =>
+      `The recording was made in Level "${p.recorded}", but replayRecording() got Level "${p.given}".`,
+    why: () => "A recording replays only from the Level it was made in.",
+    fix: () => "Pass the Level the recording was made in, or fix recording.meta.level.",
+  }),
+  replayStartsAfterTickZero: errorTemplate<{ startTick: number }>()({
+    code: "TAE9009",
+    title: "Replay of a recording started after Tick 0",
+    level: "error",
+    what: (p) =>
+      `The recording started at Game Tick ${p.startTick}, but replayRecording() replays from Tick 0 of a fresh Game.`,
+    why: () =>
+      "Jump press stamps, timers, coyote time and platform phases count absolute Ticks and depend on everything since the Level loaded, so a late recording replays to a different State Hash.",
+    fix: () =>
+      "Record from Tick 0 of a fresh Game right after the Level load (createGame({ level }), start(), startRecording()), or replay it with game.input.replay() in the Game it was made in.",
+  }),
+  levelRequestBeforeStart: errorTemplate<{ level: string }>()({
+    code: "TAE9010",
+    title: "Level request before the Simulation exists",
+    level: "error",
+    what: (p) => `level.request("${p.level}") ran before the Game's Simulation existed.`,
+    why: () =>
+      "Plugin setup runs inside createGame, before the Simulation and its Tick boundaries exist, so there is no Tick boundary to switch at yet.",
+    fix: () =>
+      "Pass the first Level as createGame({ level }), call game.loadLevel() after start(), or request the switch from a System.",
+  }),
 } as const;
 
 /** Typed factories for every engine error. */

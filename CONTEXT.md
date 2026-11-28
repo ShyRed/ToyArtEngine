@@ -21,6 +21,12 @@ _Avoid_: Contributor (when the distinction matters)
 A person playing a game built with ToyArtEngine, identified by an Account.
 _Avoid_: User, client (a client is software)
 
+**Player Character**:
+The Entity with `playerInput` whose Character Controller the local Player's Actions drive (through
+Character Intent). Say "Player Character" whenever an Entity is meant: a Player Character touches a
+gear, enters a Camera Zone or is despawned; a Player is the person.
+_Avoid_: Hero, avatar, "the Player" for the Entity
+
 **Account**:
 A Player's identity on a game's server: either a guest or a username/password account.
 _Avoid_: Profile, login
@@ -97,6 +103,11 @@ A plain-data animation of one numeric Component field over time (`tween(world, e
 stored in the Entity's `tweens` Component and advanced once per Tick.
 _Avoid_: Animation (reserved for skeletal and clip animation), lerp job, interpolator
 
+**State Hash**:
+A hash of all Component data of the World (`hashWorld`, `game.stateHash()`), used to check that two
+runs are identical.
+_Avoid_: Checksum, world digest
+
 ## Content and places
 
 **Game World**:
@@ -121,7 +132,7 @@ _Avoid_: Template, blueprint, archetype
 
 **Perspective**:
 How a Game World is viewed and constrained: `full3d`, `topDown` (three-quarter view, mostly XZ) or
-`sideScroller` (Z locked).
+`sideScroller` (Z locked). Set by the Game and, since M02, optionally per Level (a Level may set it).
 _Avoid_: Game mode, view mode, 2D mode
 
 **Axis Lock**:
@@ -132,6 +143,34 @@ _Avoid_: Plane constraint, 2D physics
 The kinematic mover for a player or NPC, with game-feel knobs (coyote time, jump buffering, variable
 jump height).
 _Avoid_: Player controller, movement script
+
+**Character Intent**:
+What a Character Controller is asked to do this Tick (move, jump held, jump and dash press Ticks):
+pure input data written by the Player's Actions, AI, network or tests, never by physics.
+_Avoid_: Command, input state
+
+**Collision Layer**:
+A named group of colliders (`world`, `player`, `prop`, ...) that decides which colliders interact;
+everything collides except listed ignored pairs.
+_Avoid_: Physics group, mask
+
+**Trigger**:
+A sensor collider that reports overlaps (`triggerEntered`, `triggerExited`) without blocking.
+_Avoid_: Volume, zone (except Camera Zone)
+
+**Moving Platform**:
+A kinematic body driven along waypoints or spun (`platformPath`) that carries the characters standing
+on it.
+_Avoid_: Elevator object, mover
+
+**One-way Platform**:
+A collider that is passable from below and solid from above; characters drop through it with down +
+jump.
+_Avoid_: Jump-through, semi-solid
+
+**Lane**:
+The fixed Z of a body or character in the `sideScroller` Perspective; Axis Locks keep it exact.
+_Avoid_: Track, depth plane
 
 ## Space and streaming
 
@@ -314,6 +353,52 @@ _Avoid_: Input mode, input layer, action map
 The icon or label for a Binding on the Player's current device, shown in UI prompts.
 _Avoid_: Button icon, prompt image
 
+**Haptic Preset**:
+A named rumble effect (`thud`, `tick`, `buzz`) played on a gamepad or by phone vibration.
+_Avoid_: Vibration pattern, force feedback preset
+
+**Tick Device**:
+The input device latched at the start of a Tick (`input.tickDevice`); Tick Systems read it, never
+`input.device` (the Frame-current device), so device-dependent behaviour replays exactly.
+_Avoid_: Current device (for Tick code), last device
+
+**Interaction Modifier**:
+A Tick-based reading of an Action beyond pressed and held: buffered press (`pressedWithin`), hold
+time (`heldFor`), tap, double tap and chord (INP-05).
+_Avoid_: Input trigger, gesture
+
+**Input Recording**:
+A sparse JSON record of the latched input of every Tick (Actions, Axes and the Tick device) that
+replays a session exactly.
+_Avoid_: Demo file, macro, input log
+
+## Cameras
+
+**Camera Rig**:
+How a camera follows its target: three-quarter, side-scroller, follow, orbit or free (`camera.rig`;
+`auto` picks one from the Perspective).
+_Avoid_: Camera mode
+
+**Used Camera**:
+The one camera rendered this Frame: among cameras with `camera.active` the highest `priority`,
+then the lowest EntityId. `active` only makes a camera a candidate. The helpers
+`selectActiveCamera` and `activeCameraYawDeg` return and read the Used Camera (their names
+predate the term).
+_Avoid_: Active camera (for the winner), current camera
+
+**Camera Zone**:
+A Trigger that activates its camera while a Player Character is inside; that camera becomes the Used
+Camera when its priority is the highest.
+_Avoid_: Camera volume, camera trigger
+
+**Trauma**:
+A 0..1 screen-shake amount on a camera that gameplay adds to and that decays over time.
+_Avoid_: Shake strength, screen shake value
+
+**Zoom Punch**:
+A 0..1 quick push-in of a camera on impacts that decays over time.
+_Avoid_: Zoom kick
+
 ## UI and editor
 
 **Overlay**:
@@ -356,6 +441,9 @@ _Avoid_: Vendoring, engine install, copy step
 ## Flagged ambiguities (resolved)
 
 - **"World"** means the ECS container only. A place Players inhabit is a **Game World**.
+- **"Player"** is the person; the Entity their Actions drive is the **Player Character**.
+- **"Active camera"**: `camera.active` marks a candidate; the camera actually rendered is the
+  **Used Camera**.
 - **"Scene"** is only the derived three.js render graph. Authored content is a **Level** or **Game World**.
 - **"Action"** is input. A server-validated request is a **Game Action**.
 - **"Preset"** alone is ambiguous: say **Style Preset**, **Quality Preset**, or use **Recipe** for

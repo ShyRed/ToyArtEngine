@@ -5,19 +5,21 @@ Vocabulary used everywhere: [CONTEXT.md](../CONTEXT.md). Conventions and command
 
 ## Product
 
-| Document                   | Contents                                                             |
-| -------------------------- | -------------------------------------------------------------------- |
-| [vision.md](vision.md)     | Goals, non-goals, target users (human Game Developers and AI agents) |
-| [features.md](features.md) | Complete feature overview with stable feature IDs (e.g. `PHY-10`)    |
+| Document                     | Contents                                                              |
+| ---------------------------- | --------------------------------------------------------------------- |
+| [vision.md](vision.md)       | Goals, non-goals, target users (human Game Developers and AI agents)  |
+| [features.md](features.md)   | Complete feature overview with stable feature IDs (e.g. `PHY-10`)     |
+| [demo-game.md](demo-game.md) | The demo game (`apps/demo/`): concept, scope, one slice per milestone |
 
 ## Architecture
 
-| Document                                                           | Contents                                                                          |
-| ------------------------------------------------------------------ | --------------------------------------------------------------------------------- |
-| [architecture/overview.md](architecture/overview.md)               | Client packages, server modules, data flow and authority (diagrams)               |
-| [adr/README.md](adr/README.md)                                     | Index of architecture decision records (`adr/NNNN-<slug>.md`)                     |
-| [architecture/m01-runtime-api.md](architecture/m01-runtime-api.md) | Binding API contract of the M01 runtime (ECS, loop, style, input, render, engine) |
-| [errors.md](errors.md)                                             | Every `TAE` error code with level and where it is raised                          |
+| Document                                                           | Contents                                                                                      |
+| ------------------------------------------------------------------ | --------------------------------------------------------------------------------------------- |
+| [architecture/overview.md](architecture/overview.md)               | Client packages, server modules, data flow and authority (diagrams)                           |
+| [adr/README.md](adr/README.md)                                     | Index of architecture decision records (`adr/NNNN-<slug>.md`)                                 |
+| [architecture/m01-runtime-api.md](architecture/m01-runtime-api.md) | Binding API contract of the M01 runtime (ECS, loop, style, input, render, engine)             |
+| [architecture/m02-runtime-api.md](architecture/m02-runtime-api.md) | Binding API contract of M02 (physics, Character Controllers, camera rigs, input feel, replay) |
+| [errors.md](errors.md)                                             | Every `TAE` error code with level and where it is raised                                      |
 
 ## Art style
 

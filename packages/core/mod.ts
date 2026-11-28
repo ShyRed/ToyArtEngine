@@ -9,7 +9,9 @@
  * - Plugins and the registry, actionable errors (`ToyArtError`) and category loggers.
  *
  * Core depends on no other `@toyart/*` package, no npm package and not on the DOM.
- * The binding API contract is docs/architecture/m01-runtime-api.md §3.
+ * The binding API contract is docs/architecture/m01-runtime-api.md §3, with the M02 additions in
+ * docs/architecture/m02-runtime-api.md §3 (Plugin load, Tick-boundary callbacks, Perspective,
+ * inclusive timer windows, World hash).
  *
  * @module
  */
@@ -66,6 +68,8 @@ export { defineComponent } from "./src/ecs/component.ts";
 export type { DeepPartial, Entity, EntityId, EntityWith, SpawnData } from "./src/ecs/entity.ts";
 export type { World } from "./src/ecs/world.ts";
 export type { Query, QuerySpec, Unsubscribe } from "./src/ecs/query.ts";
+export type { HashWorldOptions } from "./src/ecs/hash_world.ts";
+export { hashWorld } from "./src/ecs/hash_world.ts";
 export type { ResourceData, ResourceDefinition } from "./src/ecs/resource.ts";
 export { defineResource } from "./src/ecs/resource.ts";
 export type { EventData, EventDefinition } from "./src/events/event.ts";
@@ -102,6 +106,8 @@ export type {
 } from "./src/loop/simulation.ts";
 export { createSimulation } from "./src/loop/simulation.ts";
 export { corePlugin } from "./src/core_plugin.ts";
+export type { Perspective, PerspectiveState } from "./src/perspective.ts";
+export { PERSPECTIVES } from "./src/perspective.ts";
 export type { FloatingOrigin } from "./src/ecs/builtin_components.ts";
 export { Hidden, Name, Parent, Transform } from "./src/ecs/builtin_components.ts";
 export type { DebugDraw, DebugDrawBuffer } from "./src/debug/debug_draw.ts";

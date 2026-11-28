@@ -10,6 +10,7 @@
 import { type LogLevel, type Plugin, setLogLevel, type SimulationOptions } from "@toyart/core";
 import { animationPlugin } from "@toyart/animation";
 import { createInputPlugin } from "@toyart/input";
+import { createPhysicsPlugin } from "@toyart/physics";
 import type { QualityLevel, RendererPreference, RenderPlugin } from "@toyart/render";
 import { createStylePlugin } from "@toyart/style";
 import { devToolsAllowed, isDevBuild } from "./build_flags.ts";
@@ -48,12 +49,13 @@ export function resolveCommon(
       maxCatchUpTicks: options.maxCatchUpTicks,
       validate: options.validate ?? defaults.validate,
       onSystemError: options.onSystemError ?? defaults.onSystemError,
+      perspective: options.perspective,
     }),
     log: { ...(options.log ?? defaults.log), ...overrides.log },
   };
 }
 
-/** Engine Plugins first (style, input, animation, render, engine), then the Game's own. */
+/** Engine Plugins first (style, input, animation, physics, render, engine), then the Game's own. */
 export function collectPlugins(
   options: GameOptionsBase,
   renderPlugin: RenderPlugin,
@@ -64,6 +66,7 @@ export function collectPlugins(
     createStylePlugin({ style: options.style ?? "diorama", overrides: options.styleOverrides }),
     createInputPlugin({ ...options.input, devices }),
     animationPlugin,
+    createPhysicsPlugin(options.physics),
     renderPlugin,
     enginePlugin,
     ...(options.plugins ?? []),

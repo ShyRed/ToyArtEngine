@@ -1,6 +1,6 @@
 /**
- * corePlugin: the built-in Components, the core Resources (`time`, `floatingOrigin`, `debugDraw`)
- * and the System `core.hierarchy`. createSimulation always registers it first.
+ * corePlugin: the built-in Components, the core Resources (`time`, `floatingOrigin`, `debugDraw`,
+ * `perspective`) and the System `core.hierarchy`. createSimulation always registers it first.
  *
  * @module
  */
@@ -11,6 +11,7 @@ import { hierarchySystem } from "./ecs/hierarchy_system.ts";
 import { defineResource } from "./ecs/resource.ts";
 import { simulationServicesOf } from "./loop/simulation_services.ts";
 import type { TimeControl } from "./loop/time.ts";
+import { createPerspectiveState, type PerspectiveState } from "./perspective.ts";
 import { definePlugin } from "./schedule/plugin.ts";
 
 /** Resource "time": the Simulation's clock (read it; setScale, pause, resume). Same object as `simulation.time`. */
@@ -31,12 +32,19 @@ export const DebugDrawResource = defineResource("debugDraw", {
   create: (world): DebugDraw => simulationServicesOf(world).debugDraw,
 });
 
+/** Resource "perspective": the current Perspective, starting at SimulationOptions.perspective (default "full3d"). */
+export const PerspectiveResource = defineResource("perspective", {
+  doc: "The current Perspective (full3d, topDown, sideScroller) and a version that counts changes.",
+  create: (world): PerspectiveState =>
+    createPerspectiveState(simulationServicesOf(world).perspective),
+});
+
 /** Plugin "core": built-ins every Game has. */
 export const corePlugin = definePlugin({
   name: "core",
   doc: "Built-in Components (transform, parent, name, hidden), core Resources and core.hierarchy.",
   components: [Transform, Parent, Name, Hidden],
-  resources: [TimeResource, FloatingOriginResource, DebugDrawResource],
+  resources: [TimeResource, FloatingOriginResource, DebugDrawResource, PerspectiveResource],
   systems: { hierarchy: hierarchySystem },
 });
 
@@ -45,5 +53,6 @@ declare module "./ecs/type_maps.ts" {
     time: TimeControl;
     floatingOrigin: FloatingOrigin;
     debugDraw: DebugDraw;
+    perspective: PerspectiveState;
   }
 }

@@ -3136,7 +3136,6 @@ The stub's per-package `*Info` re-exports stay until the packages they describe 
 >   `renderPlugin.stop()` (canvas and GPU device removed); render's `start()` creates a new backend
 >   on retry. The log book JSON-copies each record when it is stored, so `logs()` shows the values
 >   at the time of the call.
->
 > - **Files.** Besides the §2 files, engine has internal `src/build_flags.ts` (`isDevBuild`,
 >   `isAutomationBuild`, `devToolsAllowed`; reads the literal `import.meta.env` so Vite replaces
 >   it), `src/log_book.ts` (the 500-record ring buffer and the error list behind `logs()`/`errors()`),
@@ -3823,15 +3822,15 @@ one-to-one with a prefix (`"render"` ↔ `"ToyArtEngine.Render"`, `"net"` ↔ `"
 
 ## 11. Cross-package seams
 
-| Provider  | Exposes                                                                                                                                 | Used by                                                                         |
-| --------- | --------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
-| core      | type maps, `field.*`, `define*`, World, Query, Simulation, phases, time, events, registry view, math, random, errors, logger, DebugDraw | every package                                                                   |
-| core      | Resources `time`, `floatingOrigin`, `debugDraw`; Components `transform`, `parent`, `name`, `hidden`; System `core.hierarchy`            | render (all), animation (`time` via ctx), engine (automation)                   |
-| style     | Resource `style` (`StyleState`), `StylePreset` types, `MATERIAL_FAMILIES`, `resolveColor`                                               | render (materials, lights, camera), engine (options)                            |
-| input     | Resource `input` (`Input`), `getGameInput` (`GameInput`), `attachDevices`, Systems `input.poll`/`input.latch`                           | gameplay Systems (`world.resource("input")`), engine (`game.input`, automation) |
-| animation | Component `tweens`, event `tweenFinished`, `tween()`, System `animation.tweens`                                                         | gameplay, sandbox, M02 PHY-13                                                   |
+| Provider  | Exposes                                                                                                                                     | Used by                                                                         |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| core      | type maps, `field.*`, `define*`, World, Query, Simulation, phases, time, events, registry view, math, random, errors, logger, DebugDraw     | every package                                                                   |
+| core      | Resources `time`, `floatingOrigin`, `debugDraw`; Components `transform`, `parent`, `name`, `hidden`; System `core.hierarchy`                | render (all), animation (`time` via ctx), engine (automation)                   |
+| style     | Resource `style` (`StyleState`), `StylePreset` types, `MATERIAL_FAMILIES`, `resolveColor`                                                   | render (materials, lights, camera), engine (options)                            |
+| input     | Resource `input` (`Input`), `getGameInput` (`GameInput`), `attachDevices`, Systems `input.poll`/`input.latch`                               | gameplay Systems (`world.resource("input")`), engine (`game.input`, automation) |
+| animation | Component `tweens`, event `tweenFinished`, `tween()`, System `animation.tweens`                                                             | gameplay, sandbox, M02 PHY-13                                                   |
 | render    | Components `mesh`, `camera`, `light`; `RenderPlugin` (`renderer`, `start`, `stop`); `Renderer`; `encodePng`; `renderErrors`; render Systems | engine (`game.renderer`, overlay stats, automation capture and its TAE2002)     |
-| engine    | `createGame`, `defineLevel`, automation, overlay, URL options                                                                           | Game code, Playwright, AI agents                                                |
+| engine    | `createGame`, `defineLevel`, automation, overlay, URL options                                                                               | Game code, Playwright, AI agents                                                |
 
 > **Implementation note (review fixes).** Error catalogs follow one rule: every package's `mod.ts`
 > exports its own catalog as `<package>Errors` (`coreErrors`, `styleErrors`, `inputErrors`,
@@ -4365,43 +4364,43 @@ The browser Game adds `render.snapshot` (postTick 4, after core.hierarchy); `ren
 Every M01 feature row in [features.md](../features.md) and where it lands. Paths are relative to
 `packages/` unless they start with `apps/` or `server/`.
 
-| ID      | API (section)                                                                       | Test(s)                                                                                             |
-| ------- | ----------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
-| CORE-01 | `World.spawn/despawn/add/ensure/remove/has/get` (§3.3, §3.4)                        | `core/src/ecs/world_test.ts`, `world_types_test.ts`                                                 |
-| CORE-02 | `field.*`, `defineComponent`, `validateData`, `RegistryView.component` (§3.2, §3.8) | `core/src/ecs/schema_test.ts`, `schema_types_test.ts`, `field_values_test.ts`                       |
-| CORE-03 | `world.query`, declared `queries`, `onEntityAdded/Removed` (§3.5)                   | `core/src/ecs/query_test.ts`, `query_alloc_test.ts`                                                 |
-| CORE-04 | `PHASES`, `defineSystem`, ordering, `describeSchedule` (§3.8)                       | `core/src/schedule/scheduler_test.ts`                                                               |
-| CORE-05 | `Simulation.advance`, catch-up cap, `alpha` (§3.9)                                  | `core/src/loop/simulation_test.ts`                                                                  |
-| CORE-06 | `TimeControl`, `step`, `timer` (§3.9)                                               | `simulation_test.ts`, `core/src/loop/timer_test.ts`                                                 |
-| CORE-07 | `defineEvent`, `EventBus`, `SystemEvents` (§3.7)                                    | `core/src/events/event_bus_test.ts`                                                                 |
-| CORE-08 | `definePlugin`, `defineBehavior`, registry rules (§3.8)                             | `core/src/schedule/registry_test.ts`, `plugin_test.ts`                                              |
-| CORE-09 | `vec2`, `vec3`, `quat`, scalar, spring, origin helpers (§3.12); no matrices (§17)   | `core/src/math/*_test.ts`                                                                           |
-| CORE-10 | `deriveSeed`, `SeededRandom`, C# port (§9)                                          | `core/src/random/*_test.ts`, `server/tests/.../Generation/*Tests.cs`                                |
-| CORE-11 | `defineResource`, `world.resource` (§3.6)                                           | `core/src/ecs/resource_test.ts`                                                                     |
-| CORE-13 | `transform`, `parent`, `core.hierarchy` (§3.10)                                     | `core/src/ecs/hierarchy_system_test.ts`                                                             |
-| CORE-14 | the structural-change rule and flush (§3.4)                                         | `core/src/ecs/deferred_changes_test.ts`                                                             |
-| CORE-15 | `createGame`, options, wiring (§8)                                                  | `engine/src/create_game_test.ts`                                                                    |
-| CORE-16 | `HeadlessGame` (§8.2, §8.3)                                                         | `create_game_test.ts`, `apps/sandbox/src/hello_level_test.ts`, `engine/src/layering_test.ts`        |
-| REN-01  | `RenderPlugin.start`, `Renderer.backend`, `qualitySettings` (§7.2, §7.5)            | `render/src/quality_test.ts`; `hello.e2e.ts` (backend, overlay label)                               |
+| ID      | API (section)                                                                       | Test(s)                                                                                                                       |
+| ------- | ----------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| CORE-01 | `World.spawn/despawn/add/ensure/remove/has/get` (§3.3, §3.4)                        | `core/src/ecs/world_test.ts`, `world_types_test.ts`                                                                           |
+| CORE-02 | `field.*`, `defineComponent`, `validateData`, `RegistryView.component` (§3.2, §3.8) | `core/src/ecs/schema_test.ts`, `schema_types_test.ts`, `field_values_test.ts`                                                 |
+| CORE-03 | `world.query`, declared `queries`, `onEntityAdded/Removed` (§3.5)                   | `core/src/ecs/query_test.ts`, `query_alloc_test.ts`                                                                           |
+| CORE-04 | `PHASES`, `defineSystem`, ordering, `describeSchedule` (§3.8)                       | `core/src/schedule/scheduler_test.ts`                                                                                         |
+| CORE-05 | `Simulation.advance`, catch-up cap, `alpha` (§3.9)                                  | `core/src/loop/simulation_test.ts`                                                                                            |
+| CORE-06 | `TimeControl`, `step`, `timer` (§3.9)                                               | `simulation_test.ts`, `core/src/loop/timer_test.ts`                                                                           |
+| CORE-07 | `defineEvent`, `EventBus`, `SystemEvents` (§3.7)                                    | `core/src/events/event_bus_test.ts`                                                                                           |
+| CORE-08 | `definePlugin`, `defineBehavior`, registry rules (§3.8)                             | `core/src/schedule/registry_test.ts`, `plugin_test.ts`                                                                        |
+| CORE-09 | `vec2`, `vec3`, `quat`, scalar, spring, origin helpers (§3.12); no matrices (§17)   | `core/src/math/*_test.ts`                                                                                                     |
+| CORE-10 | `deriveSeed`, `SeededRandom`, C# port (§9)                                          | `core/src/random/*_test.ts`, `server/tests/.../Generation/*Tests.cs`                                                          |
+| CORE-11 | `defineResource`, `world.resource` (§3.6)                                           | `core/src/ecs/resource_test.ts`                                                                                               |
+| CORE-13 | `transform`, `parent`, `core.hierarchy` (§3.10)                                     | `core/src/ecs/hierarchy_system_test.ts`                                                                                       |
+| CORE-14 | the structural-change rule and flush (§3.4)                                         | `core/src/ecs/deferred_changes_test.ts`                                                                                       |
+| CORE-15 | `createGame`, options, wiring (§8)                                                  | `engine/src/create_game_test.ts`                                                                                              |
+| CORE-16 | `HeadlessGame` (§8.2, §8.3)                                                         | `create_game_test.ts`, `apps/sandbox/src/hello_level_test.ts`, `engine/src/layering_test.ts`                                  |
+| REN-01  | `RenderPlugin.start`, `Renderer.backend`, `qualitySettings` (§7.2, §7.5)            | `render/src/quality_test.ts`; `hello.e2e.ts` (backend, overlay label)                                                         |
 | REN-02  | render sync contract (§7.3, §7.4)                                                   | `render/src/backend/render_backend_test.ts` (real System bodies write no Component data); `hello.e2e.ts` (moved toy captured) |
-| REN-04  | `camera` Component, `threeQuarterPose`, `CameraStyle` (§7.1, §7.2, §4)              | `render/src/camera/three_quarter_pose_test.ts`                                                      |
-| REN-08  | `toonParamsFromStyle`, `toonSurfaceFromStyle`, toon material (§7.2, §7.5)           | `render/src/materials/toon_params_test.ts`                                                          |
-| REN-10  | `light` Component, `keyLightDirection`, `selectNearestLights` (§7.1, §7.2)          | `render/src/lighting/light_params_test.ts`                                                          |
-| REN-20  | `mesh.layer`, `LAYER_CULL_DISTANCE`, `isLayerVisible` (§7.1, §7.2)                  | `render/src/culling/layer_culling_test.ts`                                                          |
-| REN-26  | `DebugDraw`, Resource `debugDraw`, `ctx.debug` (§3.11)                              | `core/src/debug/debug_draw_test.ts` (lifetimes, overflow TAE1304, disabled = no-op)                 |
-| REN-27  | `Renderer.capture`, `capturePixels`, `encodePng` (§7.2)                             | `hello.e2e.ts`                                                                                      |
-| STY-01  | `StylePreset`, `stylePresetFields`, `validateStylePreset`, `resolveStyle` (§4)      | `style/src/style_preset_schema_test.ts`, `diorama_test.ts`, `resolve_style_test.ts`                 |
-| INP-01  | `KeyCode`, `Mouse.*` Bindings, keyboard/mouse adapters, `pointerLock` (§5)          | `input/src/devices/keyboard_test.ts`, `mouse_test.ts`                                               |
-| INP-02  | `Gamepad.*` Bindings, `deadzone`, gamepad adapter (§5)                              | `input/src/devices/gamepad_test.ts`                                                                 |
-| INP-03  | `Touch.*` Bindings, touch adapter, `touchControls` (§5)                             | `input/src/devices/touch_test.ts`                                                                   |
-| INP-04  | `InputActions`, `InputAxes`, `Input`, `GameInput`, `InputOptions` (§5)              | `input/src/bindings_test.ts`, `input_state_test.ts`                                                 |
-| ANI-01  | `tween`, `tweenSequence`, `cancelTweens`, `ease`, `tweenFinished` (§6)              | `animation/src/easing_test.ts`, `tween_test.ts`, `tween_alloc_test.ts`                              |
-| DEV-08  | `engine.overlay` (§8.4); graph, network stats, Chunk states deferred (§17)          | `hello.e2e.ts` (overlay backend label)                                                              |
-| DEV-11  | `getLogger`, `setLogLevel`, `?log=`, C# `ToyArtLogCategories` (§10.4)               | `core/src/log/logger_test.ts`, `ToyArtLogCategoriesTests`                                           |
-| DEV-12  | `ToyArtError`, `defineErrors`, catalogs, `docs/errors.md` (§10)                     | `core/src/errors/toyart_error_test.ts`, `engine/src/errors_catalog_test.ts`                         |
-| DEV-17  | `ToyArtAutomation`, `window.__toyart` (§8.5)                                        | `engine/src/automation_test.ts`, `hello.e2e.ts`                                                     |
-| QA-03   | Playwright under Deno (§14.4)                                                       | `apps/sandbox/e2e/hello.e2e.ts`                                                                     |
-| PERF-05 | allocation-free hot paths (invariant 5)                                             | `query_bench.ts`, `*_alloc_test.ts` (§14.3)                                                         |
+| REN-04  | `camera` Component, `threeQuarterPose`, `CameraStyle` (§7.1, §7.2, §4)              | `render/src/camera/three_quarter_pose_test.ts`                                                                                |
+| REN-08  | `toonParamsFromStyle`, `toonSurfaceFromStyle`, toon material (§7.2, §7.5)           | `render/src/materials/toon_params_test.ts`                                                                                    |
+| REN-10  | `light` Component, `keyLightDirection`, `selectNearestLights` (§7.1, §7.2)          | `render/src/lighting/light_params_test.ts`                                                                                    |
+| REN-20  | `mesh.layer`, `LAYER_CULL_DISTANCE`, `isLayerVisible` (§7.1, §7.2)                  | `render/src/culling/layer_culling_test.ts`                                                                                    |
+| REN-26  | `DebugDraw`, Resource `debugDraw`, `ctx.debug` (§3.11)                              | `core/src/debug/debug_draw_test.ts` (lifetimes, overflow TAE1304, disabled = no-op)                                           |
+| REN-27  | `Renderer.capture`, `capturePixels`, `encodePng` (§7.2)                             | `hello.e2e.ts`                                                                                                                |
+| STY-01  | `StylePreset`, `stylePresetFields`, `validateStylePreset`, `resolveStyle` (§4)      | `style/src/style_preset_schema_test.ts`, `diorama_test.ts`, `resolve_style_test.ts`                                           |
+| INP-01  | `KeyCode`, `Mouse.*` Bindings, keyboard/mouse adapters, `pointerLock` (§5)          | `input/src/devices/keyboard_test.ts`, `mouse_test.ts`                                                                         |
+| INP-02  | `Gamepad.*` Bindings, `deadzone`, gamepad adapter (§5)                              | `input/src/devices/gamepad_test.ts`                                                                                           |
+| INP-03  | `Touch.*` Bindings, touch adapter, `touchControls` (§5)                             | `input/src/devices/touch_test.ts`                                                                                             |
+| INP-04  | `InputActions`, `InputAxes`, `Input`, `GameInput`, `InputOptions` (§5)              | `input/src/bindings_test.ts`, `input_state_test.ts`                                                                           |
+| ANI-01  | `tween`, `tweenSequence`, `cancelTweens`, `ease`, `tweenFinished` (§6)              | `animation/src/easing_test.ts`, `tween_test.ts`, `tween_alloc_test.ts`                                                        |
+| DEV-08  | `engine.overlay` (§8.4); graph, network stats, Chunk states deferred (§17)          | `hello.e2e.ts` (overlay backend label)                                                                                        |
+| DEV-11  | `getLogger`, `setLogLevel`, `?log=`, C# `ToyArtLogCategories` (§10.4)               | `core/src/log/logger_test.ts`, `ToyArtLogCategoriesTests`                                                                     |
+| DEV-12  | `ToyArtError`, `defineErrors`, catalogs, `docs/errors.md` (§10)                     | `core/src/errors/toyart_error_test.ts`, `engine/src/errors_catalog_test.ts`                                                   |
+| DEV-17  | `ToyArtAutomation`, `window.__toyart` (§8.5)                                        | `engine/src/automation_test.ts`, `hello.e2e.ts`                                                                               |
+| QA-03   | Playwright under Deno (§14.4)                                                       | `apps/sandbox/e2e/hello.e2e.ts`                                                                                               |
+| PERF-05 | allocation-free hot paths (invariant 5)                                             | `query_bench.ts`, `*_alloc_test.ts` (§14.3)                                                                                   |
 
 ### 14.1 Exit criteria → tests
 

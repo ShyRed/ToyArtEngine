@@ -18,9 +18,11 @@ Server: C# .NET 11, ASP.NET Core, SQLite. Distributed as NuGet packages, with a 
 
 ## Status
 
-**Pre-alpha, milestone M01 "Hello Toy World".** The ECS core, game loop, input, tweens, toon
-renderer (WebGPU with WebGL2 fallback) and the automation API run in the sandbox; physics,
-networking and the editor come in later milestones. See the [roadmap](docs/roadmap/README.md).
+**Pre-alpha, milestone M02 "Physics and Character Controllers".** The ECS core, game loop, input,
+tweens, toon renderer (WebGPU with WebGL2 fallback), Rapier physics with platformer, top-down and
+third-person Character Controllers, camera rigs and the automation API run in the sandbox and in the
+first slice of the demo game; networking and the editor come in later milestones. See the
+[roadmap](docs/roadmap/README.md).
 
 ## Quick start (engine development)
 
@@ -32,10 +34,15 @@ deno task verify                                           # everything: TS chec
 deno task format                                           # format TS (deno fmt) and C# (dotnet format)
 deno task ci                                               # TS: format, lint, type-check, test, codegen check, build
 deno task dev                                              # sandbox at http://localhost:5173
+deno task dev:demo                                         # demo game at http://localhost:5174
 dotnet build -c Release && dotnet test -c Release          # C# build + tests
 dotnet run --project server/hosts/ToyArtEngine.DevHost     # server at http://localhost:5080/api/health
 dotnet pack -c Release -o artifacts/packages               # NuGet packages
 ```
+
+The sandbox's start Level comes from `?level=`: `hello` (default), `platformerCourse`,
+`topdownYard` or `thirdpersonPark` (spelled exactly so; Digit1..Digit4 switch Levels while
+playing).
 
 Making a game (once packages are published):
 
@@ -49,6 +56,7 @@ dotnet new toyart-game -n MyGame
 ```
 packages/     TypeScript engine packages (@toyart/core, render, physics, ..., engine)
 apps/sandbox/ Vite app for trying the engine
+apps/demo/    demo game "Windup Playroom", built on the public engine API only (docs/demo-game.md)
 protocol/     wire message schema + codegen (TS and C#)
 server/       C# projects: ToyArtEngine.Server, .Protocol, .Client, DevHost, tests
 templates/    dotnet new toyart-game template

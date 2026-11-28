@@ -1,15 +1,17 @@
 /**
  * PERF-05 benches (report only, `deno task bench`): `input.axis` and `pressed` (§14.3), read in a
- * Tick phase as gameplay Systems do, plus one Frame of `input.poll` + `input.latch`.
+ * Tick phase as gameplay Systems do, the M02 modifiers, plus one Frame of `input.poll` +
+ * `input.latch`.
  *
  * @module
  */
 
 import { InputRuntime } from "./input_state.ts";
 import { resolveInputOptions } from "./resolve_input_options.ts";
+import { FakeClock } from "./testing/fakes.ts";
 
 const world = { phase: "tick" as const };
-const input = new InputRuntime(world, resolveInputOptions({}));
+const input = new InputRuntime(world, resolveInputOptions({}), new FakeClock());
 input.setButton("KeyW", true);
 input.setButton("KeyD", true);
 input.setButton("Space", true);
@@ -29,6 +31,11 @@ Deno.bench("input.axis (1D, Tick view)", () => {
 
 Deno.bench("input.pressed (Tick view)", () => {
   if (input.pressed("jump")) sink += 1;
+});
+
+Deno.bench("input.pressedWithin + heldFor (Tick view)", () => {
+  if (input.pressedWithin("jump", 0.12)) sink += 1;
+  if (input.heldFor("jump") > 0) sink += 1;
 });
 
 Deno.bench("input.poll + input.latch (default Bindings)", () => {

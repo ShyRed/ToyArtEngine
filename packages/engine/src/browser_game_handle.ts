@@ -1,7 +1,8 @@
 /**
- * The browser Game handle (§8.3 of docs/architecture/m01-runtime-api.md): mounts the canvas and the
- * Overlay root, attaches devices, installs `window.__toyart` when allowed and runs the
- * animation-frame loop.
+ * The browser Game handle (§8.3 of docs/architecture/m01-runtime-api.md, §10.1 of
+ * docs/architecture/m02-runtime-api.md): starts the renderer while every Plugin loads, mounts the
+ * canvas and the Overlay root, attaches devices (vibration included), installs `window.__toyart`
+ * when allowed and runs the animation-frame loop.
  *
  * Internal module.
  *
@@ -63,7 +64,12 @@ export class BrowserGameHandle extends GameHandle implements BrowserGame {
     this.#resolved = resolved;
     this.#renderPlugin = renderPlugin;
     this.#overlayRef = overlayRef;
-    this.debug = createDebugHandle(overlayRef, resolved.debug, this.world.resource("debugDraw"));
+    this.debug = createDebugHandle(
+      overlayRef,
+      resolved.debug,
+      this.world.resource("debugDraw"),
+      this.world.resource("physics"),
+    );
   }
 
   async openEditor(): Promise<void> {
@@ -86,7 +92,14 @@ export class BrowserGameHandle extends GameHandle implements BrowserGame {
 
     const start = this.#renderPlugin.start;
     if (start === undefined) throw new Error("render Plugin in browser mode has no start()");
-    await start(this.world, container);
+    // The renderer and every Plugin's load (Rapier) start together (M02 contract §10.1). Both are
+    // awaited before a failure is rethrown, so the rollback never races a start still running.
+    const [rendered, loaded] = await Promise.allSettled([
+      start(this.world, container),
+      this.simulation.load(),
+    ]);
+    if (rendered.status === "rejected") throw rendered.reason;
+    if (loaded.status === "rejected") throw loaded.reason;
     if (this.isStopped) return;
 
     const overlayRoot = container.ownerDocument.createElement("div");
@@ -103,12 +116,15 @@ export class BrowserGameHandle extends GameHandle implements BrowserGame {
       overlay: overlayRoot,
       getGamepads: () => view.navigator.getGamepads?.() ?? [],
       isTouchDevice: isTouchDevice(),
+      vibrate: typeof view.navigator.vibrate === "function"
+        ? view.navigator.vibrate.bind(view.navigator)
+        : undefined,
     });
 
     this.#overlayRef.current = createDebugOverlay(
       overlayRoot,
-      { world: this.world, time: this.time, renderer: this.renderer },
-      { visible: this.debug.overlay, bindF3: this.#resolved.debug },
+      { world: this.world, time: this.time, renderer: this.renderer, physics: this.physics },
+      { visible: this.debug.overlay, bindDebugKeys: this.#resolved.debug },
     );
 
     if (this.#resolved.automation) view.__toyart = this.automation;

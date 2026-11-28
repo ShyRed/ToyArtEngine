@@ -13,8 +13,10 @@ import {
   definePlugin,
   defineSystem,
   type Entity,
+  type EntityId,
   isToyArtError,
   type Plugin,
+  type Vec3,
   type World,
 } from "@toyart/core";
 import { Camera, Light, Mesh } from "./components.ts";
@@ -29,7 +31,26 @@ import {
   type RenderBackend,
 } from "./backend/render_backend.ts";
 
-/** Options of {@link createRenderPlugin}. */
+/**
+ * What render needs from physics, injected by engine so render never imports physics (M02 contract
+ * §8.4). Read-only, allocation-free, Frame phases.
+ */
+export interface CameraPhysics {
+  /** Distance to the first hit of a sphere of `radius` swept from origin along the unit direction, or null. Only PhysicsOptions.cameraBlockingLayers; ignores sensors and `ignore`'s colliders. */
+  castSphere(
+    origin: Readonly<Vec3>,
+    direction: Readonly<Vec3>,
+    maxDistance: number,
+    radius: number,
+    ignore: EntityId | null,
+  ): number | null;
+  /** characterState.grounded of a Character Controller; undefined when the Entity is not a character. */
+  grounded(entity: EntityId): boolean | undefined;
+  /** characterState.groundY (feet height at the last grounded Tick); undefined when not a character. */
+  groundY(entity: EntityId): number | undefined;
+}
+
+/** Options of {@link createRenderPlugin}. The Perspective comes from the core `perspective` Resource. */
 export interface RenderPluginOptions {
   /** "headless": components only. "browser": components + Systems (no-op until the backend is ready). */
   readonly mode: "headless" | "browser";
@@ -37,8 +58,11 @@ export interface RenderPluginOptions {
   readonly renderer?: RendererPreference;
   /** Already resolved by engine ("auto" never reaches render). Default "high". */
   readonly quality?: QualityLevel;
-  /** The Game's Perspective. M01 uses the three-quarter camera rig for every value. Default "full3d". */
-  readonly perspective?: "full3d" | "topDown" | "sideScroller";
+  /**
+   * Physics reads for camera avoidance and side-scroller framing (engine passes a late-bound seam).
+   * Without it, avoidance is off and side-scroller framing treats the target as grounded.
+   */
+  readonly cameraPhysics?: CameraPhysics;
 }
 /** Plugin "render". */
 export interface RenderPlugin extends Plugin {
@@ -61,7 +85,7 @@ export interface RenderPlugin extends Plugin {
 }
 
 const PLUGIN_DOC =
-  "Draws ECS Component data with the three.js WebGPURenderer: procedural toy meshes, the three-quarter camera rig, style lighting and the toon material.";
+  "Draws ECS Component data with the three.js WebGPURenderer: procedural toy meshes, the camera rigs, style lighting and the toon material.";
 
 /** Default capture size (REN-27). */
 const DEFAULT_CAPTURE_WIDTH = 1280;
@@ -115,6 +139,7 @@ function createBrowserRenderPlugin(
     objectOf(entity: Entity): unknown {
       return backend?.objectOf(entity.id);
     },
+    shakeScale: prefersReducedMotion() ? 0 : 1,
   };
 
   const start = async (world: World, container: HTMLElement): Promise<void> => {
@@ -137,6 +162,8 @@ function createBrowserRenderPlugin(
         preference,
         quality,
         stats,
+        cameraPhysics: options.cameraPhysics,
+        shake: renderer,
       });
       if (stopped) {
         created.dispose();
@@ -195,7 +222,8 @@ function createBrowserRenderPlugin(
       camera: defineSystem({
         phase: "preRender",
         after: ["render.sync"],
-        doc: "Three-quarter rig: follow point, dead zone, look-ahead, spring, threeQuarterPose.",
+        doc:
+          "Used camera (priority), its Camera Rig (threeQuarter, sideScroller, follow, orbit, free), blends, trauma shake and zoom punch.",
         run: () => backend?.camera(),
       }),
       lights: defineSystem({
@@ -220,6 +248,11 @@ function createBrowserRenderPlugin(
   });
 
   return { ...plugin, renderer, start, stop };
+}
+
+/** True when the page asks for reduced motion (renderer.shakeScale starts at 0 then). */
+function prefersReducedMotion(): boolean {
+  return typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
 function createCanvas(container: HTMLElement): HTMLCanvasElement {

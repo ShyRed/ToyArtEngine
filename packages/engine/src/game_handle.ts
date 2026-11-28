@@ -13,6 +13,8 @@ import {
   type EventBus,
   type FrameReport,
   getLogger,
+  hashWorld,
+  type HashWorldOptions,
   type Logger,
   type RegistryView,
   type SeededRandom,
@@ -20,13 +22,15 @@ import {
   type TimeControl,
   type World,
 } from "@toyart/core";
-import { type GameInput, getGameInput } from "@toyart/input";
+import { type GameInput, getGameInput, type Haptics } from "@toyart/input";
+import type { PhysicsWorld } from "@toyart/physics";
 import type { Renderer } from "@toyart/render";
 import type { StyleState } from "@toyart/style";
 import { type AutomationHost, createAutomation, type ToyArtAutomation } from "./automation.ts";
 import { engineErrors } from "./engine_errors.ts";
 import type { GameBase, GameState, HeadlessGame } from "./game.ts";
-import { type LevelDefinition, loadLevel } from "./level.ts";
+import type { LevelDefinition } from "./level.ts";
+import { loadLevel } from "./level_control.ts";
 import type { LogBook } from "./log_book.ts";
 
 /** What both kinds of Game share: lifecycle, stepping, Levels and automation. */
@@ -40,6 +44,8 @@ export abstract class GameHandle implements GameBase {
   readonly random: SeededRandom;
   readonly log: Logger = getLogger("game");
   readonly automation: ToyArtAutomation;
+  readonly physics: PhysicsWorld;
+  readonly haptics: Haptics;
 
   protected readonly simulation: Simulation;
   protected readonly logBook: LogBook;
@@ -66,6 +72,8 @@ export abstract class GameHandle implements GameBase {
     this.style = this.world.resource("style");
     this.events = this.world.events;
     this.random = simulation.random;
+    this.physics = this.world.resource("physics");
+    this.haptics = this.world.resource("haptics");
     const host: AutomationHost = {
       game: this,
       renderer,
@@ -142,6 +150,11 @@ export abstract class GameHandle implements GameBase {
     }
   }
 
+  stateHash(options?: HashWorldOptions): number {
+    this.assertUsable("stateHash()");
+    return hashWorld(this.world, options);
+  }
+
   setSystemEnabled(name: string, enabled: boolean): void {
     this.assertUsable("setSystemEnabled()");
     this.simulation.setSystemEnabled(name, enabled);
@@ -171,7 +184,7 @@ export abstract class GameHandle implements GameBase {
     this.#finishStop();
   }
 
-  /** Loads options.level, if any. */
+  /** Loads options.level, if any (with physics reset and settle, M02 contract §10.3). */
   protected loadInitialLevel(): void {
     if (this.level !== undefined) loadLevel(this.world, this.level);
   }
@@ -204,9 +217,11 @@ export class HeadlessGameHandle extends GameHandle implements HeadlessGame {
     super(simulation, logBook, level, undefined);
   }
 
-  protected startPlatform(): Promise<void> {
+  /** Await every Plugin's load (Rapier), then load options.level (M02 contract §10.1). */
+  protected async startPlatform(): Promise<void> {
+    await this.simulation.load();
+    if (this.isStopped) return;
     this.loadInitialLevel();
-    return Promise.resolve();
   }
 
   protected rollBackStart(): void {}

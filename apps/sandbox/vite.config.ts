@@ -8,7 +8,7 @@
 import { defineConfig, type Plugin } from "vite";
 import deno from "@deno/vite-plugin";
 
-/** A Windows path with backslashes, e.g. "D:\\Work\\ToyArtEngine\\packages\\core\\mod.ts". */
+/** A Windows path with backslashes, e.g. "C:\\repo\\packages\\core\\mod.ts". */
 const WINDOWS_PATH = /^[A-Za-z]:\\/;
 
 /**
@@ -55,7 +55,8 @@ export default defineConfig({
     outDir: "dist",
     emptyOutDir: true,
     target: "es2022",
-    // three.js's WebGPU build is about 1.1 MB minified; render loads it with a dynamic import.
-    chunkSizeWarningLimit: 1200,
+    // Rapier (inlined WASM, about 4.3 MB) and three.js's WebGPU build (about 1.1 MB) each load
+    // through a dynamic import into their own chunk (M02 contract §0.1, ADR 0028).
+    chunkSizeWarningLimit: 4500,
   },
 });

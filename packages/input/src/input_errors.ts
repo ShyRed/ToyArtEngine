@@ -66,6 +66,41 @@ export const inputErrorTemplates = {
     why: (p) => `It must be ${p.expected}.`,
     fix: (p) => `Pass ${p.expected}, or leave the option out to use its default.`,
   }),
+  invalidInputRecording: errorTemplate<{ site: string }>()({
+    code: "TAE3006",
+    title: "Invalid input recording",
+    level: "error",
+    what: (p) => `${p.site} got an Input Recording it cannot use.`,
+    why: () =>
+      "The format or version is wrong, Ticks are unsorted, flags or values are malformed, a name is unknown to this Game, or the tick rate differs.",
+    fix: () =>
+      "Re-record it, or regenerate the sandbox recordings with `deno task recordings` (each problem is listed below).",
+  }),
+  inputRecordingConflict: errorTemplate<{ method: string; state: string }>()({
+    code: "TAE3007",
+    title: "Input recording conflict",
+    level: "error",
+    what: (p) => `${p.method} was called while input is ${p.state}.`,
+    why: () => "Recording and replay are exclusive, one at a time.",
+    fix: () => "Stop the running recording or replay first.",
+  }),
+  invalidHapticEffect: errorTemplate<{ site: string; value: string }>()({
+    code: "TAE3008",
+    title: "Invalid haptic effect",
+    level: "error",
+    what: (p) => `${p.site} got ${p.value}.`,
+    why: () =>
+      "Presets are thud, tick and buzz; pattern magnitudes must be in 0..1 and durations in 1..5000 ms; intensity must be in 0..1.",
+    fix: () => "Use thud, tick or buzz or a valid HapticPattern, and keep intensity in 0..1.",
+  }),
+  inputConsumeOutsideTick: errorTemplate<{ action: string; phase: string }>()({
+    code: "TAE3009",
+    title: "Input consume outside Tick",
+    level: "error",
+    what: (p) => `input.consume("${p.action}") was called ${p.phase}.`,
+    why: () => "Consuming changes Tick-latched state; doing it per Frame would break replay.",
+    fix: () => "Call consume from a preTick, tick or postTick System.",
+  }),
 } as const;
 
 /** Typed factories for every input error. */

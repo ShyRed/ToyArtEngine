@@ -1,5 +1,6 @@
 /**
- * Declaration-merging fixture for `type_maps_test.ts` (§3.1, §14.2 of the M01 contract).
+ * Declaration-merging fixture for `type_maps_test.ts` (§3.1, §14.2 of the M01 contract; §10.7 of
+ * the M02 contract: a Collision Layer, a `characterIntent` write and a typed `triggerEntered` read).
  *
  * A tiny Game that augments `@toyart/engine` exactly like Game code does and touches every typed
  * string API. `deno task check` type-checks it in place (workspace resolution); `type_maps_test.ts`
@@ -85,6 +86,9 @@ declare module "@toyart/engine" {
   interface InputAxes {
     fixtureThrottle: "1d";
   }
+  interface CollisionLayers {
+    fixtureHazard: true;
+  }
 }
 // END augmentation
 
@@ -124,6 +128,25 @@ const fixtureBumpReader = defineSystem({
   },
 });
 
+/** A System reading a physics event and writing Character Intent (M02). */
+const fixtureTriggerReader = defineSystem({
+  phase: "postTick",
+  reads: ["triggerEntered"],
+  run(world, { events, time }) {
+    for (const entered of events.read("triggerEntered")) {
+      const trigger: EntityId | null = entered.trigger;
+      const other = entered.other === null ? undefined : world.get(entered.other);
+      if (trigger === null || other?.characterIntent === undefined) continue;
+      other.characterIntent.jumpPressedTick = time.tick;
+      other.characterIntent.move.x = 1;
+    }
+    const hit = world.resource("physics").raycast({ x: 0, y: 5, z: 0 }, { x: 0, y: -1, z: 0 }, 10, {
+      layers: ["world", "fixtureHazard"],
+    });
+    void hit?.entity;
+  },
+});
+
 /** A frame-phase System: time has alpha here. */
 const fixtureFrame = defineSystem({
   phase: "preRender",
@@ -144,6 +167,7 @@ export const fixturePlugin = definePlugin({
   systems: {
     move: fixtureMove,
     bumpReader: fixtureBumpReader,
+    triggerReader: fixtureTriggerReader,
     frame: fixtureFrame,
     bare: (world) => {
       world.resource("fixtureBoard").count += 1;
@@ -161,6 +185,11 @@ export const fixturePlugin = definePlugin({
 const fixtureEntities: readonly SpawnData[] = [
   { transform: { position: { y: 1 } }, fixtureMover: { speed: 2 }, mesh: { shape: "sphere" } },
   { name: { value: "camera" }, camera: { zoom: 1.5 } },
+  {
+    transform: {},
+    collider: { shape: { kind: "sphere", radius: 1 }, sensor: true, layer: "fixtureHazard" },
+  },
+  { transform: {}, characterController: { movement: { mode: "topDown" } }, playerInput: {} },
 ];
 
 /** The fixture Level. */
@@ -187,6 +216,7 @@ export async function exerciseFixture(): Promise<void> {
     headless: true,
     plugins: [fixturePlugin],
     level: fixtureLevel,
+    physics: { layers: ["fixtureHazard"], cameraBlockingLayers: ["world", "fixtureHazard"] },
     input: {
       actions: { fixtureDash: ["ShiftLeft", "Gamepad.East"] },
       axes: {
@@ -231,6 +261,9 @@ export async function exerciseFixture(): Promise<void> {
   tween(game.world, mover, "transform.rotation.x", { to: 1, duration: 1 });
   // @ts-expect-error wrong Axis value shape
   game.input.setAxis("move", 1);
+  const down = { x: 0, y: -1, z: 0 };
+  // @ts-expect-error unknown Collision Layer
+  game.physics.raycast(down, down, 1, { layers: ["fixtureHazrd"] });
 
   globalThis.window?.__toyart?.step(1);
 }

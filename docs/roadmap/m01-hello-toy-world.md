@@ -1,6 +1,6 @@
 # M01 Hello Toy World
 
-**Status:** in progress (implemented on `feat/m01-hello-toy-world`, see [Feature status](#feature-status)) · **Depends on:** [M00](m00-foundations.md) · **Features:** 35 · [Roadmap](README.md)
+**Status:** done (implemented on `feat/m01-hello-toy-world`, merged to `main`; see [Feature status](#feature-status)) · **Depends on:** [M00](m00-foundations.md) · **Features:** 35 · [Roadmap](README.md)
 
 ## Goal
 

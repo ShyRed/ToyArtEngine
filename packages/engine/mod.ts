@@ -15,7 +15,9 @@
  * `@toyart/editor` is never imported statically; it is loaded with a dynamic `import()`, and the
  * static import graph of this module never contains three.js.
  *
- * The binding API contract is docs/architecture/m01-runtime-api.md §8.
+ * The binding API contract is docs/architecture/m01-runtime-api.md §8, with the M02 additions
+ * (physics, Character Controllers, camera rigs, input feel, Level requests, replay) in
+ * docs/architecture/m02-runtime-api.md §10.
  *
  * @example
  * ```ts
@@ -33,11 +35,16 @@ export { createGame } from "./src/create_game.ts";
 export type { LevelContext, LevelDefinition } from "./src/level.ts";
 export { defineLevel } from "./src/level.ts";
 export type { BrowserGame, Game, GameState, HeadlessGame } from "./src/game.ts";
-export type { BrowserGameOptions, HeadlessGameOptions, Perspective } from "./src/game_options.ts";
+export type { BrowserGameOptions, HeadlessGameOptions } from "./src/game_options.ts";
 export type { AutomationState, CaptureResult, ToyArtAutomation } from "./src/automation.ts";
 export { engineInfo } from "./src/package_info.ts";
+export { PlayerInput } from "./src/player_input.ts";
+export { CameraZone } from "./src/glue/camera_zones.ts";
+export type { LevelControl } from "./src/level_control.ts";
+export type { ReplayOptions, ReplayResult } from "./src/replay.ts";
+export { replayRecording } from "./src/replay.ts";
 
-// core: everything in §3.13 except createSimulation and corePlugin
+// core: everything in §3.13 except createSimulation and corePlugin, plus the M02 §3 additions
 export type {
   AnySystemDefinition,
   BehaviorDefinition,
@@ -71,6 +78,7 @@ export type {
   FramePhase,
   FrameReport,
   FrameTime,
+  HashWorldOptions,
   Hex,
   HexField,
   IntegerField,
@@ -83,6 +91,8 @@ export type {
   ObjectField,
   OptionalField,
   PackageInfo,
+  Perspective,
+  PerspectiveState,
   Phase,
   Plugin,
   PluginContext,
@@ -152,6 +162,7 @@ export {
   formatDidYouMean,
   fromOriginRelative,
   getLogger,
+  hashWorld,
   Hidden,
   inverseLerp,
   isToyArtError,
@@ -160,6 +171,7 @@ export {
   murmur3,
   Name,
   Parent,
+  PERSPECTIVES,
   PHASES,
   quat,
   radToDeg,
@@ -200,14 +212,25 @@ export type {
   AxisValue,
   Binding,
   GameInput,
+  HapticPattern,
+  HapticPreset,
+  Haptics,
   InjectOptions,
   Input,
   InputActions,
   InputAxes,
+  InputDevice,
   InputOptions,
+  InputRecording,
   KeyCode,
 } from "@toyart/input";
-export { defaultInputOptions, inputInfo } from "@toyart/input";
+export {
+  defaultInputOptions,
+  HAPTIC_PRESETS,
+  INPUT_RECORDING_FORMAT,
+  inputInfo,
+  parseInputRecording,
+} from "@toyart/input";
 
 // animation
 export type {
@@ -228,21 +251,75 @@ export {
   tweenSequence,
 } from "@toyart/animation";
 
+// physics: everything in M02 §4.10 except createPhysicsPlugin and physicsErrors
+export type {
+  CollisionLayer,
+  CollisionLayers,
+  ExplodeOptions,
+  JumpPhysics,
+  PhysicsOptions,
+  PhysicsStats,
+  PhysicsWorld,
+  QueryOptions,
+  QueryShape,
+  RaycastHit,
+  ShapeCastHit,
+  TeleportOptions,
+} from "@toyart/physics";
+export {
+  applyImpulse,
+  applyKnockback,
+  CHARACTER_DEFAULTS,
+  CharacterController,
+  CharacterIntent,
+  CharacterJumped,
+  CharacterLanded,
+  CharacterState,
+  Collider,
+  ContactEnded,
+  ContactImpact,
+  ContactStarted,
+  DEFAULT_COLLISION_LAYERS,
+  DEFAULT_IGNORED_LAYER_PAIRS,
+  defaultPhysicsOptions,
+  explode,
+  Joint,
+  jumpPhysics,
+  launchSpeedFor,
+  physicsInfo,
+  PlatformPath,
+  RigidBody,
+  samplePlatformPath,
+  teleport,
+  TriggerEntered,
+  TriggerExited,
+} from "@toyart/physics";
+
 // render
 export type {
+  CameraRigName,
   CapturedPixels,
   CaptureOptions,
+  FollowSettings,
   Renderer,
   RendererPreference,
   RenderStats,
 } from "@toyart/render";
-export { Camera, Light, Mesh, renderInfo } from "@toyart/render";
+export {
+  activeCameraYawDeg,
+  Camera,
+  CAMERA_RIG_DEFAULTS,
+  Light,
+  Mesh,
+  renderInfo,
+  resolveCameraRig,
+  resolveFollowSettings,
+} from "@toyart/render";
 
 // The per-package *Info re-exports stay until the packages they describe have real APIs.
 export { assetsInfo } from "@toyart/assets";
 export { audioInfo } from "@toyart/audio";
 export { netInfo } from "@toyart/net";
-export { physicsInfo } from "@toyart/physics";
 export { procgenInfo } from "@toyart/procgen";
 export { uiInfo } from "@toyart/ui";
 export { worldInfo } from "@toyart/world";

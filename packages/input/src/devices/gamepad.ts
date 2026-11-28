@@ -45,6 +45,11 @@ const DPAD_RIGHT = 15;
 /** Gamepad adapter options (from the resolved InputOptions). */
 export interface GamepadAdapterOptions {
   readonly deadzone: number;
+  /**
+   * Called with the pad's index in `getGamepads()` when a pad starts being used (a button goes
+   * down or a stick or the D-pad leaves rest). Haptics play on the last pad reported here.
+   */
+  readonly onPadUsed?: (index: number) => void;
 }
 
 /**
@@ -64,6 +69,8 @@ export function attachGamepads(
   const dpad: Vec2 = { x: 0, y: 0 };
   const scratch: Vec2 = { x: 0, y: 0 };
   let sticksActive = false;
+  /** Per getGamepads() index: the pad had input at the previous poll. */
+  const padActive: boolean[] = [];
   let loggedNonStandard = false;
 
   const keepLarger = (target: Vec2, candidate: Vec2): void => {
@@ -103,13 +110,17 @@ export function attachGamepads(
         continue;
       }
       used += 1;
+      let padHasInput = false;
       for (let b = 0; b < down.length; b++) {
         const button = pad.buttons[b];
         if (button === undefined) continue;
         const isTrigger = b === L2 || b === R2;
         const pressed = isTrigger ? button.value >= TRIGGER_THRESHOLD : button.pressed;
         const value = isTrigger ? button.value : (pressed ? 1 : 0);
-        if (pressed) down[b] = true;
+        if (pressed) {
+          down[b] = true;
+          padHasInput = true;
+        }
         if (value > values[b]) values[b] = value;
       }
       keepLarger(
@@ -128,6 +139,9 @@ export function attachGamepads(
       scratch.x = dx * scale;
       scratch.y = dy * scale;
       keepLarger(dpad, scratch);
+      if (dx !== 0 || dy !== 0 || stickActive(pad.axes, options.deadzone)) padHasInput = true;
+      if (padHasInput && padActive[p] !== true) options.onPadUsed?.(p);
+      padActive[p] = padHasInput;
     }
 
     let activity = false;
@@ -154,6 +168,16 @@ export function attachGamepads(
     input.setVector("Gamepad.RightStick", 0, 0);
     input.setVector("Gamepad.DPad", 0, 0);
   };
+}
+
+/** Either stick of the pad is outside the deadzone. */
+function stickActive(axes: readonly number[], deadzone: number): boolean {
+  const limit = deadzone * deadzone;
+  const lx = axis(axes, 0);
+  const ly = axis(axes, 1);
+  const rx = axis(axes, 2);
+  const ry = axis(axes, 3);
+  return lx * lx + ly * ly > limit || rx * rx + ry * ry > limit;
 }
 
 function axis(axes: readonly number[], index: number): number {

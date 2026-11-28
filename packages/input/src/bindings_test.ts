@@ -125,7 +125,7 @@ Deno.test("defaultInputOptions: every default Binding has the dimension of its n
     }
   }
   const resolved = resolveInputOptions({});
-  assertEquals(resolved.actions.map((a) => a.name), ["jump", "interact"]);
+  assertEquals(resolved.actions.map((a) => a.name), ["jump", "interact", "dash"]);
   assertEquals(resolved.axes.map((a) => [a.name, a.dimension]), [
     ["move", "2d"],
     ["look", "2d"],
@@ -134,6 +134,7 @@ Deno.test("defaultInputOptions: every default Binding has the dimension of its n
   assertEquals(resolved.deadzone, 0.15);
   assertEquals(resolved.touchControls, "auto");
   assertEquals(resolved.pointerLock, "off");
+  assertEquals([resolved.tapSeconds, resolved.doubleTapSeconds], [0.2, 0.3]);
 });
 
 Deno.test("options merge over the defaults per name; [] unbinds; new names are appended", () => {
@@ -147,16 +148,17 @@ Deno.test("options merge over the defaults per name; [] unbinds; new names are a
   assertEquals(resolved.actions, [
     { name: "jump", bindings: [] },
     { name: "interact", bindings: ["KeyE", "Gamepad.West", "Touch.ButtonB"] },
+    { name: "dash", bindings: ["ShiftLeft", "ShiftRight", "Gamepad.R1"] },
   ]);
   assertEquals(resolved.axes[2], { name: "zoom", dimension: "1d", bindings: ["Mouse.Wheel"] });
   assertEquals(resolved.deadzone, 0.25);
   assertEquals(resolved.touchControls, "on");
   assertEquals(resolved.pointerLock, "onClick");
 
-  const withDash = resolveInputOptions({
-    actions: { dash: ["ShiftLeft", "Gamepad.East"] } as never,
+  const withCrouch = resolveInputOptions({
+    actions: { crouch: ["KeyC", "Gamepad.East"] } as never,
   });
-  assertEquals(withDash.actions.map((a) => a.name), ["jump", "interact", "dash"]);
+  assertEquals(withCrouch.actions.map((a) => a.name), ["jump", "interact", "dash", "crouch"]);
 });
 
 Deno.test("TAE3003: a non-button Binding on an Action, a button or 1d Binding on a 2D Axis", () => {

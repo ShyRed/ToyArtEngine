@@ -1,5 +1,6 @@
 /**
- * Reading and injecting input (INP-04): the `input` Resource and its injection methods.
+ * Reading and injecting input (INP-04, INP-05, INP-12): the `input` Resource and its injection,
+ * modifier and recording methods.
  *
  * The Resource value is an {@link InputRuntime}. Device adapters write raw control state into it
  * (buttons, sticks, deltas); `input.poll` turns that into the Frame view and `input.latch` into the
@@ -11,21 +12,47 @@
  * that starts and ends between two Ticks therefore still reports `pressed` (and `released`) in the
  * next Tick, and a press is never reported twice.
  *
+ * The slot model and view updates live in `input_slots.ts`, the modifier counters in
+ * `action_timing.ts`, recording and replay in `recording/`; this file wires them into the latch.
+ *
  * @module
  */
 
-import type { Phase, Vec2, World } from "@toyart/core";
-import { didYouMean } from "@toyart/core";
+import type { FrameTime, Phase, Vec2, World } from "@toyart/core";
+import { didYouMean, timer } from "@toyart/core";
+import { ActionTiming } from "./action_timing.ts";
 import { describeValue } from "./bindings.ts";
 import type { Binding } from "./bindings.ts";
 import { inputErrors } from "./input_errors.ts";
 import type { ActionName, AxisName, AxisValue } from "./input_names.ts";
+import {
+  type ActionSlot,
+  type ActionView,
+  type AxisSlot,
+  type AxisSource,
+  type ButtonSlot,
+  consumeInjectionTick,
+  FRAME_X,
+  FRAME_Y,
+  newActionView,
+  refreshDeviceHeld,
+  startInjection,
+  TICK_X,
+  TICK_Y,
+  updateActionView,
+  updateAxisView,
+} from "./input_slots.ts";
+import { findMetaProblems, type InputRecording } from "./recording/input_recording.ts";
+import { InputRecorder } from "./recording/recorder.ts";
+import { createReplayer, type InputReplayer } from "./recording/replayer.ts";
 import type { ResolvedInputOptions } from "./resolve_input_options.ts";
 
 /**
  * Resource "input" (ResourceTypes.input = Input). What Systems read; gameplay never sees raw devices.
  * In Tick phases every method returns the values latched by `input.latch` for this Tick (so a
  * Tick's input is deterministic and replayable); in other phases, the values from `input.poll`.
+ * The modifiers (`pressedWithin` ... `chordPressed`) are always Tick-based: read from a frame
+ * phase they report the last latched Tick.
  */
 export interface Input {
   /** Went down since the previous Tick (in Tick phases) or the previous Frame (in other phases). Never missed, never doubled. */
@@ -38,15 +65,34 @@ export interface Input {
   value(action: ActionName): number;
   /** Axis value (Tick phases: latched for this Tick). 2D values have length <= 1. The returned Vec2 is reused: do not keep it. */
   axis<K extends AxisName>(name: K): Readonly<AxisValue<K>>;
-  /** Device the Player used last (Glyphs, later). */
+  /** Device the Player used last (Glyphs, later). Frame-current: Tick Systems read `tickDevice`. */
   readonly device: "keyboardMouse" | "gamepad" | "touch" | "none";
+  /** Pressed in this Tick or in the previous timer.windowTicks(seconds) Ticks, and not consumed since. Per-Action input buffering. */
+  pressedWithin(action: ActionName, seconds: number): boolean;
+  /** Seconds the Action has been held continuously, including this Tick; 0 when not held. */
+  heldFor(action: ActionName): number;
+  /** Released this Tick after being held at most tapSeconds (a one-Tick tap counts). */
+  tapped(action: ActionName): boolean;
+  /** A tap this Tick whose press came at most doubleTapSeconds after the previous tap's press. */
+  doubleTapped(action: ActionName): boolean;
+  /** True in the Tick the last of the Actions went down while the others are held (order-free chord). */
+  chordPressed(a: ActionName, b: ActionName, c?: ActionName): boolean;
+  /** Marks the current press as used: pressedWithin returns false until the next press. Tick phases only (TAE3009 elsewhere, because a frame-phase write would break replay). */
+  consume(action: ActionName): void;
+  /**
+   * The device of this Tick: the value of `device` (Frame-current) captured by input.latch,
+   * stable for the whole Tick, recorded and replayed with the Actions and Axes. "none" until a
+   * device was used (always "none" headless unless a replay sets it). Tick Systems that scale
+   * input by device (engine.cameraControl) read this, never `device`.
+   */
+  readonly tickDevice: InputDevice;
 }
 /** Options for injected input. */
 export interface InjectOptions {
   /** Number of Ticks the injection lasts (counted from the next Tick). Omit: until release()/clear(). */
   readonly ticks?: number;
 }
-/** game.input: Input plus injection for tests, automation and AI agents. Injected values override devices while active. */
+/** game.input: Input plus injection, recording and replay for tests, automation and AI agents. Injected values override devices while active. */
 export interface GameInput extends Input {
   /**
    * Hold an Action down from the next Tick, for `options.ticks` Ticks or until release()/clear().
@@ -67,6 +113,20 @@ export interface GameInput extends Input {
   setAxis<K extends AxisName>(axis: K, value: AxisValue<K>, options?: InjectOptions): void;
   /** End every Action and Axis injection; devices count again. */
   clear(): void;
+  /** Start recording from the next latch (Tick 0 of the recording). TAE3007 while recording or replaying. */
+  startRecording(meta?: InputRecording["meta"]): void;
+  /** Stop and return the recording (JSON-safe). TAE3007 when not recording. */
+  stopRecording(): InputRecording;
+  /**
+   * Replay from the next latch: for recording.ticks Ticks every Action and Axis of the recording takes
+   * its recorded latched value, overriding devices and injections; then input reverts to devices.
+   * Names unknown to this Game, or a tickRate different from the Game's: TAE3006. TAE3007 while recording.
+   */
+  replay(recording: InputRecording): void;
+  /** True while a replay runs. */
+  readonly replaying: boolean;
+  /** End a replay early. */
+  stopReplay(): void;
 }
 
 /**
@@ -84,88 +144,11 @@ declare module "@toyart/core" {
   }
 }
 
-/** The device kinds `Input.device` reports. */
+/** The device kinds `Input.device` and `Input.tickDevice` report. */
 export type InputDevice = Input["device"];
 
-/** Raw state of one button-like control (key, mouse button, gamepad button, touch button). */
-interface ButtonSlot {
-  readonly id: string;
-  down: boolean;
-  /** 0..1; digital controls use 0 or 1, triggers their analog value. */
-  value: number;
-  /** Actions bound to this control (their held state is recomputed when it changes). */
-  readonly actions: ActionSlot[];
-}
-
-/** One view (Frame or Tick) of an Action. */
-interface ActionView {
-  held: boolean;
-  pressed: boolean;
-  released: boolean;
-  value: number;
-  /** The injection decided this view. */
-  injected: boolean;
-  /** Transition counters already accounted for by this view. */
-  downsSeen: number;
-  upsSeen: number;
-}
-
-/** An active injection. `ticksLeft` is Infinity for "until release()/clear()". */
-interface Injection {
-  active: boolean;
-  ticksLeft: number;
-}
-
-interface ActionSlot {
-  readonly name: string;
-  readonly buttons: ButtonSlot[];
-  /** Any bound control is down right now. */
-  deviceHeld: boolean;
-  /** Monotonic counts of deviceHeld transitions. */
-  downs: number;
-  ups: number;
-  readonly frame: ActionView;
-  readonly tick: ActionView;
-  readonly injection: Injection;
-}
-
-/*
- * Analog control values live in one Float64Array (InputRuntime.#analog), addressed by index: a
- * continuous 2D control (stick, D-pad, touch stick) uses [x, y] at its index; a relative control
- * (mouse delta, wheel, touch drag, pinch) uses [frameX, frameY, tickX, tickY], 1D ones only the X
- * entries. Typed-array reads and writes never box doubles, which keeps poll and latch
- * allocation-free (PERF-05) whatever mix of Bindings an Axis has.
- */
-const FRAME_X = 0;
-const FRAME_Y = 1;
-const TICK_X = 2;
-const TICK_Y = 3;
-
-/** A Binding compiled against the slots it reads. */
-type AxisSource =
-  | {
-    readonly kind: "keys2d";
-    readonly up: ButtonSlot;
-    readonly down: ButtonSlot;
-    readonly left: ButtonSlot;
-    readonly right: ButtonSlot;
-  }
-  | { readonly kind: "keys1d"; readonly negative: ButtonSlot; readonly positive: ButtonSlot }
-  | { readonly kind: "vector"; readonly index: number }
-  | { readonly kind: "delta2d"; readonly index: number }
-  | { readonly kind: "delta1d"; readonly index: number };
-
-interface AxisSlot {
-  readonly name: string;
-  readonly dimension: "1d" | "2d";
-  readonly sources: readonly AxisSource[];
-  /** The views; 1D Axes use x only. Returned to callers (reused, never replaced). */
-  readonly frame: Vec2;
-  readonly tick: Vec2;
-  readonly injection: Injection;
-  /** The injected value [x, y] (1D: [value, 0]). */
-  readonly injected: Float64Array;
-}
+/** The clock the runtime reads at each latch (the `time` Resource; tests pass a fake). */
+export type InputClock = FrameTime & { readonly tickRate: number };
 
 /** Continuous 2D controls written by the gamepad and touch adapters. */
 export type VectorControl =
@@ -195,26 +178,12 @@ const KEY_COMPOSITES: Readonly<Record<string, readonly [string, string, string, 
   "WASD": ["KeyW", "KeyS", "KeyA", "KeyD"],
   "Arrows": ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"],
 };
-/** 1 / sqrt(2): key composites are normalized to length 1 on diagonals. */
-const DIAGONAL = Math.SQRT1_2;
 
 /** The part of the World the runtime reads (tests pass a plain object). */
 export type PhaseSource = { readonly phase: Phase | null };
 
 function isTickPhase(phase: Phase | null): boolean {
   return phase === "preTick" || phase === "tick" || phase === "postTick";
-}
-
-function newActionView(): ActionView {
-  return {
-    held: false,
-    pressed: false,
-    released: false,
-    value: 0,
-    injected: false,
-    downsSeen: 0,
-    upsSeen: 0,
-  };
 }
 
 /**
@@ -226,13 +195,17 @@ export class InputRuntime implements GameInput {
   /** The validated options this runtime was built from (adapters read deadzone, pointerLock, ...). */
   readonly options: ResolvedInputOptions;
   readonly #world: PhaseSource;
+  readonly #clock: InputClock;
+  /** Latches so far, and that count at the start of the current Frame (replayed Frame edges). */
+  #latches = 0;
+  #latchesBeforeFrame = 0;
   readonly #actions: ActionSlot[] = [];
   readonly #actionsByName = new Map<string, ActionSlot>();
   readonly #axes: AxisSlot[] = [];
   readonly #axesByName = new Map<string, AxisSlot>();
   readonly #buttons = new Map<string, ButtonSlot>();
   readonly #buttonList: ButtonSlot[] = [];
-  /** Analog values: 2 entries per vector control, then 4 per delta control. */
+  /** Analog values: 2 entries per vector control, then 4 per delta control (input_slots.ts). */
   readonly #analog = new Float64Array(VECTOR_CONTROLS.length * 2 + DELTA_CONTROLS.length * 4);
   /** Control id -> its index in #analog. */
   readonly #vectors = new Map<string, number>();
@@ -240,30 +213,43 @@ export class InputRuntime implements GameInput {
   /** Index of the first delta entry in #analog. */
   readonly #deltaStart = VECTOR_CONTROLS.length * 2;
   readonly #pollers: (() => void)[] = [];
+  readonly #timing: ActionTiming;
   #device: InputDevice = "none";
+  #tickDevice: InputDevice = "none";
+  /** time.tick of the latest latch (modifiers compare against it). */
+  #latchedTick = 0;
+  #recorder: InputRecorder | null = null;
+  #replayer: InputReplayer | null = null;
 
-  constructor(world: PhaseSource, options: ResolvedInputOptions) {
+  constructor(world: PhaseSource, options: ResolvedInputOptions, clock: InputClock) {
     this.#world = world;
+    this.#clock = clock;
     this.options = options;
     VECTOR_CONTROLS.forEach((id, i) => this.#vectors.set(id, i * 2));
     DELTA_CONTROLS.forEach((id, i) => this.#deltas.set(id, this.#deltaStart + i * 4));
     for (const action of options.actions) this.#addAction(action.name, action.bindings);
     for (const axis of options.axes) this.#addAxis(axis.name, axis.dimension, axis.bindings);
+    this.#timing = new ActionTiming(this.#actions.length);
   }
 
   // ---------------------------------------------------------------- Input (reading)
 
-  /** Device the Player used last. */
+  /** Device the Player used last (Frame-current). */
   get device(): InputDevice {
     return this.#device;
   }
 
+  /** The device latched for the current (or latest) Tick. */
+  get tickDevice(): InputDevice {
+    return this.#tickDevice;
+  }
+
   pressed(action: ActionName): boolean {
-    return this.#actionView(action).pressed;
+    return this.#actionView(action).pressed && this.#replayEdgesVisible();
   }
 
   released(action: ActionName): boolean {
-    return this.#actionView(action).released;
+    return this.#actionView(action).released && this.#replayEdgesVisible();
   }
 
   held(action: ActionName): boolean {
@@ -276,16 +262,57 @@ export class InputRuntime implements GameInput {
 
   axis<K extends AxisName>(name: K): Readonly<AxisValue<K>> {
     const slot = this.#axis(name);
-    const view = isTickPhase(this.#world.phase) ? slot.tick : slot.frame;
+    const view = this.#readsTickView() ? slot.tick : slot.frame;
     const value: number | Vec2 = slot.dimension === "1d" ? view.x : view;
     return value as unknown as Readonly<AxisValue<K>>;
+  }
+
+  // ---------------------------------------------------------------- Input (modifiers)
+
+  pressedWithin(action: ActionName, seconds: number): boolean {
+    const index = this.#action(action).index;
+    const window = timer.windowTicks(this.#clock, seconds);
+    return this.#timing.pressedWithin(index, this.#latchedTick, window);
+  }
+
+  heldFor(action: ActionName): number {
+    const index = this.#action(action).index;
+    return this.#timing.heldTicks(index, this.#latchedTick) * this.#clock.fixedDelta;
+  }
+
+  tapped(action: ActionName): boolean {
+    return this.#timing.tapped(this.#action(action).index);
+  }
+
+  doubleTapped(action: ActionName): boolean {
+    return this.#timing.doubleTapped(this.#action(action).index);
+  }
+
+  chordPressed(a: ActionName, b: ActionName, c?: ActionName): boolean {
+    const first = this.#action(a).tick;
+    const second = this.#action(b).tick;
+    const third = c === undefined ? null : this.#action(c).tick;
+    if (!first.held || !second.held || (third !== null && !third.held)) return false;
+    return first.pressed || second.pressed || (third !== null && third.pressed);
+  }
+
+  consume(action: ActionName): void {
+    const slot = this.#action(action);
+    const phase = this.#world.phase;
+    if (!isTickPhase(phase)) {
+      throw inputErrors.inputConsumeOutsideTick({
+        action: String(action),
+        phase: phase === null ? "outside phases" : `in phase ${phase}`,
+      });
+    }
+    this.#timing.consume(slot.index);
   }
 
   // ---------------------------------------------------------------- GameInput (injection)
 
   press(action: ActionName, options?: InjectOptions): void {
     const slot = this.#action(action);
-    start(slot.injection, injectTicks(options, `press("${action}", { ticks })`));
+    startInjection(slot.injection, injectTicks(options, `press("${action}", { ticks })`));
   }
 
   release(action: ActionName): void {
@@ -306,7 +333,7 @@ export class InputRuntime implements GameInput {
       const ticks = injectTicks(options, `setAxis("${axis}", value, { ticks })`);
       slot.injected[0] = vector.x as number;
       slot.injected[1] = vector.y as number;
-      start(slot.injection, ticks);
+      startInjection(slot.injection, ticks);
       return;
     }
     if (typeof untyped !== "number" || !Number.isFinite(untyped)) {
@@ -315,12 +342,54 @@ export class InputRuntime implements GameInput {
     const ticks = injectTicks(options, `setAxis("${axis}", value, { ticks })`);
     slot.injected[0] = untyped;
     slot.injected[1] = 0;
-    start(slot.injection, ticks);
+    startInjection(slot.injection, ticks);
   }
 
   clear(): void {
     for (const action of this.#actions) action.injection.active = false;
     for (const axis of this.#axes) axis.injection.active = false;
+  }
+
+  // ---------------------------------------------------------------- GameInput (recording, replay)
+
+  /** True while a replay runs. */
+  get replaying(): boolean {
+    return this.#replayer !== null;
+  }
+
+  startRecording(meta: InputRecording["meta"] = {}): void {
+    this.#assertIdle("input.startRecording()");
+    const problems = findMetaProblems(meta);
+    if (problems.length > 0) {
+      throw inputErrors.invalidInputRecording({ site: "input.startRecording(meta)" }, problems);
+    }
+    this.#recorder = new InputRecorder(this.#actions, this.#axes, this.#clock.tickRate, meta);
+  }
+
+  stopRecording(): InputRecording {
+    const recorder = this.#recorder;
+    if (recorder === null) {
+      throw inputErrors.inputRecordingConflict({
+        method: "input.stopRecording()",
+        state: this.#replayer !== null ? "replaying" : "not recording",
+      });
+    }
+    this.#recorder = null;
+    return recorder.finish();
+  }
+
+  replay(recording: InputRecording): void {
+    this.#assertIdle("input.replay()");
+    const replayer = createReplayer(recording, {
+      actionsByName: this.#actionsByName,
+      axesByName: this.#axesByName,
+      tickRate: this.#clock.tickRate,
+    });
+    this.#replayer = replayer.finished ? null : replayer;
+  }
+
+  stopReplay(): void {
+    this.#replayer = null;
   }
 
   // ---------------------------------------------------------------- Systems
@@ -330,6 +399,7 @@ export class InputRuntime implements GameInput {
    * Frame edges from the transitions since the previous poll, current values, active injections.
    */
   pollFrame(): void {
+    this.#latchesBeforeFrame = this.#latches;
     for (let i = 0; i < this.#pollers.length; i++) this.#pollers[i]();
     for (let i = 0; i < this.#actions.length; i++) {
       const action = this.#actions[i];
@@ -348,22 +418,41 @@ export class InputRuntime implements GameInput {
 
   /**
    * `input.latch` (first System in `preTick`): computes the Tick view from every transition since
-   * the previous latch and advances injection Tick counters.
+   * the previous latch and advances injection Tick counters; then a running replay overrides the
+   * recorded Actions, Axes and `tickDevice`, the modifier counters advance, and a running
+   * recording captures the result.
    */
   latchTick(): void {
+    this.#latches += 1;
     for (let i = 0; i < this.#actions.length; i++) {
       const action = this.#actions[i];
-      updateActionView(action, action.tick, consumeTick(action.injection));
+      updateActionView(action, action.tick, consumeInjectionTick(action.injection));
     }
     const analog = this.#analog;
     for (let i = 0; i < this.#axes.length; i++) {
       const axis = this.#axes[i];
-      updateAxisView(axis, axis.tick, consumeTick(axis.injection), true, analog);
+      updateAxisView(axis, axis.tick, consumeInjectionTick(axis.injection), true, analog);
     }
     for (let i = this.#deltaStart; i < analog.length; i += 4) {
       analog[i + TICK_X] = 0;
       analog[i + TICK_Y] = 0;
     }
+    const replayer = this.#replayer;
+    if (replayer !== null) {
+      this.#tickDevice = replayer.apply();
+      if (replayer.finished) this.#replayer = null;
+    } else {
+      this.#tickDevice = this.#device;
+    }
+    const clock = this.#clock;
+    this.#latchedTick = clock.tick;
+    this.#timing.latch(
+      this.#actions,
+      clock.tick,
+      timer.windowTicks(clock, this.options.tapSeconds),
+      timer.windowTicks(clock, this.options.doubleTapSeconds),
+    );
+    this.#recorder?.capture(this.#tickDevice, clock.tick);
   }
 
   // ---------------------------------------------------------------- device-facing (adapters)
@@ -414,7 +503,7 @@ export class InputRuntime implements GameInput {
     this.#analog[index + TICK_X] += delta;
   }
 
-  /** Remember the device the Player used last. */
+  /** Remember the device the Player used last (`tickDevice` picks it up at the next latch). */
   noteDevice(device: Exclude<InputDevice, "none">): void {
     this.#device = device;
   }
@@ -443,9 +532,33 @@ export class InputRuntime implements GameInput {
 
   // ---------------------------------------------------------------- internals
 
+  /** Tick phases read the Tick view; so does every phase during a replay (it has no Frame data). */
+  #readsTickView(): boolean {
+    return this.#replayer !== null || isTickPhase(this.#world.phase);
+  }
+
+  /**
+   * During a replay a Frame-phase read sees the edges (pressed, released) of the latest latch only
+   * in the Frame that latched it, so a recorded press is never doubled in Frames without a Tick
+   * (M01: Frame edges are never doubled). Always true outside a replay and in Tick phases.
+   */
+  #replayEdgesVisible(): boolean {
+    return this.#replayer === null || isTickPhase(this.#world.phase) ||
+      this.#latches > this.#latchesBeforeFrame;
+  }
+
   #actionView(name: string): ActionView {
     const slot = this.#action(name);
-    return isTickPhase(this.#world.phase) ? slot.tick : slot.frame;
+    return this.#readsTickView() ? slot.tick : slot.frame;
+  }
+
+  #assertIdle(method: string): void {
+    if (this.#recorder !== null || this.#replayer !== null) {
+      throw inputErrors.inputRecordingConflict({
+        method,
+        state: this.#recorder !== null ? "recording" : "replaying",
+      });
+    }
   }
 
   #action(name: string): ActionSlot {
@@ -485,6 +598,7 @@ export class InputRuntime implements GameInput {
   #addAction(name: string, bindings: readonly Binding[]): void {
     const action: ActionSlot = {
       name,
+      index: this.#actions.length,
       buttons: [],
       deviceHeld: false,
       downs: 0,
@@ -563,138 +677,4 @@ function injectTicks(options: InjectOptions | undefined, where: string): number 
     value: describeValue(ticks),
     expected: "a non-negative safe integer number of Ticks",
   });
-}
-
-function start(injection: Injection, ticks: number): void {
-  injection.ticksLeft = ticks;
-  injection.active = ticks > 0;
-}
-
-/** Tick view: is the injection active for this Tick? Counts the Tick and ends it after the last. */
-function consumeTick(injection: Injection): boolean {
-  if (!injection.active) return false;
-  injection.ticksLeft -= 1;
-  if (injection.ticksLeft <= 0) injection.active = false;
-  return true;
-}
-
-function refreshDeviceHeld(action: ActionSlot): void {
-  let held = false;
-  for (let i = 0; i < action.buttons.length; i++) {
-    if (action.buttons[i].down) {
-      held = true;
-      break;
-    }
-  }
-  if (held === action.deviceHeld) return;
-  action.deviceHeld = held;
-  if (held) action.downs += 1;
-  else action.ups += 1;
-}
-
-function deviceValue(action: ActionSlot): number {
-  let value = 0;
-  for (let i = 0; i < action.buttons.length; i++) {
-    const button = action.buttons[i];
-    if (button.value > value) value = button.value;
-  }
-  return value > 1 ? 1 : value;
-}
-
-/**
- * Advance one view of an Action. Three cases:
- * - injected now: held, value 1, pressed when it was not held before;
- * - the injection just ended: back to the device, released unless the device holds it;
- * - devices only: edges from the transitions counted since this view last looked.
- */
-function updateActionView(action: ActionSlot, view: ActionView, injectedNow: boolean): void {
-  const downs = action.downs - view.downsSeen;
-  const ups = action.ups - view.upsSeen;
-  view.downsSeen = action.downs;
-  view.upsSeen = action.ups;
-  const wasHeld = view.held;
-  if (injectedNow) {
-    view.pressed = !wasHeld;
-    view.released = false;
-    view.held = true;
-    view.value = 1;
-  } else if (view.injected) {
-    view.held = action.deviceHeld;
-    view.pressed = !wasHeld && view.held;
-    view.released = wasHeld && !view.held;
-    view.value = deviceValue(action);
-  } else {
-    view.held = action.deviceHeld;
-    view.pressed = downs > 0;
-    view.released = ups > 0;
-    view.value = deviceValue(action);
-  }
-  view.injected = injectedNow;
-}
-
-/** Scratch for one source's value [x, y] (module-level: no allocation per call, single-threaded). */
-const scratch = new Float64Array(2);
-
-/** Advance one view of an Axis: the injected value, or the largest-magnitude Binding. */
-function updateAxisView(
-  axis: AxisSlot,
-  view: Vec2,
-  injectedNow: boolean,
-  tick: boolean,
-  analog: Float64Array,
-): void {
-  if (injectedNow) {
-    view.x = axis.injected[0];
-    view.y = axis.injected[1];
-    return;
-  }
-  let best = -1;
-  let bestX = 0;
-  let bestY = 0;
-  for (let i = 0; i < axis.sources.length; i++) {
-    readSource(axis.sources[i], tick, analog, scratch);
-    const magnitude = scratch[0] * scratch[0] + scratch[1] * scratch[1];
-    if (magnitude > best) {
-      best = magnitude;
-      bestX = scratch[0];
-      bestY = scratch[1];
-    }
-  }
-  view.x = bestX;
-  view.y = axis.dimension === "1d" ? 0 : bestY;
-}
-
-/** Write one source's current value into `out` ([x, y]; 1D sources leave y at 0). */
-function readSource(
-  source: AxisSource,
-  tick: boolean,
-  analog: Float64Array,
-  out: Float64Array,
-): void {
-  switch (source.kind) {
-    case "keys2d": {
-      const x = (source.right.down ? 1 : 0) - (source.left.down ? 1 : 0);
-      const y = (source.up.down ? 1 : 0) - (source.down.down ? 1 : 0);
-      const scale = x !== 0 && y !== 0 ? DIAGONAL : 1;
-      out[0] = x * scale;
-      out[1] = y * scale;
-      return;
-    }
-    case "keys1d":
-      out[0] = (source.positive.down ? 1 : 0) - (source.negative.down ? 1 : 0);
-      out[1] = 0;
-      return;
-    case "vector":
-      out[0] = analog[source.index];
-      out[1] = analog[source.index + 1];
-      return;
-    case "delta2d":
-      out[0] = analog[source.index + (tick ? TICK_X : FRAME_X)];
-      out[1] = analog[source.index + (tick ? TICK_Y : FRAME_Y)];
-      return;
-    case "delta1d":
-      out[0] = analog[source.index + (tick ? TICK_X : FRAME_X)];
-      out[1] = 0;
-      return;
-  }
 }

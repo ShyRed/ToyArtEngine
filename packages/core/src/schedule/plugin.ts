@@ -77,6 +77,14 @@ export interface Plugin {
    * registration order. May return a disposer; disposers run in reverse order on dispose/stop.
    */
   readonly setup?: (world: World, ctx: PluginContext) => void | (() => void);
+  /**
+   * Optional async preparation (WASM, workers, large tables). Runs once per Simulation, after every
+   * `setup`, outside phases, awaited by `Simulation.load()` in Plugin registration order (one at a
+   * time, so logs and failures are deterministic). Systems of a Plugin whose load has not finished
+   * must treat their Plugin as "not ready" and do nothing. The Plugin's disposer may run while its
+   * load is still pending, so a load must tolerate resolving after dispose.
+   */
+  readonly load?: (world: World, ctx: PluginContext) => Promise<void>;
 }
 
 /**
@@ -94,6 +102,7 @@ export function definePlugin(definition: {
   readonly behaviors?: readonly BehaviorDefinition[];
   readonly systems?: Readonly<Record<string, SystemFunction | AnySystemDefinition>>;
   readonly setup?: Plugin["setup"];
+  readonly load?: Plugin["load"];
 }): Plugin {
   assertValidName("Plugin", definition.name);
   for (const key of Object.keys(definition.systems ?? {})) assertValidName("System key", key);
@@ -108,5 +117,6 @@ export function definePlugin(definition: {
     behaviors: definition.behaviors ?? [],
     systems: definition.systems ?? {},
     ...(definition.setup === undefined ? {} : { setup: definition.setup }),
+    ...(definition.load === undefined ? {} : { load: definition.load }),
   };
 }

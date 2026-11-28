@@ -1,8 +1,12 @@
 /**
- * Layering rules (invariant 8 and §2): the static import graph of `@toyart/engine` contains no
- * three.js and no `@toyart/editor`; core imports only core; style and input import only core; render
- * and animation import only core and style. Dynamic imports (`isDynamic` in `deno info`) are allowed:
- * that is how render loads three.js and engine loads the editor.
+ * Layering rules (invariant 8 and §2 of the M01 contract, invariant P10 and §15.3 of the M02
+ * contract): the static import graph of `@toyart/engine` contains no three.js, no Rapier and no
+ * `@toyart/editor`; core imports only core; style, input and physics import only core (physics no
+ * npm, jsr or https module either: Rapier is loaded dynamically); render and
+ * animation import only core and style. Dynamic imports (`isDynamic` in `deno info`) are allowed:
+ * that is how render loads three.js, physics loads Rapier and engine loads the editor. A source scan
+ * keeps every Rapier specifier in `packages/physics/` inside the one dynamic `import()` of
+ * `src/backend/load_rapier.ts`, so not even a type-only edge can appear.
  *
  * The rules are checked on every static import edge, not only on the first path that reaches a
  * module, so a forbidden import of a module that is also reached another way is still caught.
@@ -34,11 +38,14 @@ const repoRoot = new URL("../../../", import.meta.url);
 const packagesDir = new URL("packages/", repoRoot).href;
 const coreDir = new URL("packages/core/", repoRoot).href;
 const editorDir = new URL("packages/editor/", repoRoot).href;
+const physicsDir = new URL("packages/physics/", repoRoot);
+const physicsDirHref = physicsDir.href;
 
 /** §2: the engine packages each middle package may import (besides itself). */
 const ALLOWED_PACKAGE_IMPORTS: Readonly<Record<string, readonly string[]>> = {
   style: ["core"],
   input: ["core"],
+  physics: ["core"],
   animation: ["core", "style"],
   render: ["core", "style"],
 };
@@ -102,6 +109,14 @@ function layeringViolations(edges: readonly ImportEdge[]): string[] {
       if (!to.startsWith(coreDir)) violations.push(`${from} -> ${to} (core imports only core)`);
       continue;
     }
+    if (from.startsWith(physicsDirHref)) {
+      if (!to.startsWith(physicsDirHref) && !to.startsWith(coreDir)) {
+        violations.push(
+          `${from} -> ${to} (physics imports only physics and core, no npm statically)`,
+        );
+      }
+      continue;
+    }
     const importer = packageOf(from);
     const allowed = importer === undefined ? undefined : ALLOWED_PACKAGE_IMPORTS[importer];
     const imported = packageOf(to);
@@ -109,6 +124,51 @@ function layeringViolations(edges: readonly ImportEdge[]): string[] {
     if (!allowed.includes(imported)) {
       violations.push(`${from} -> ${to} (${importer} imports only ${allowed.join(", ")})`);
     }
+  }
+  return violations;
+}
+
+/** True for the Rapier package, however it is spelled (npm:@dimforge/rapier3d-compat@x, node_modules paths). */
+function isRapier(specifier: string): boolean {
+  return /^npm:\/?@dimforge\/rapier3d-compat(@|\/|$)/.test(specifier) ||
+    /\/node_modules\/(\.deno\/)?@dimforge[+/]rapier3d-compat[@/]/.test(specifier);
+}
+
+/** The Rapier specifier as a quoted module string ("..." or '...', subpaths included). */
+const QUOTED_RAPIER = /["']@dimforge\/rapier3d-compat(\/[^"']*)?["']/;
+/** The one allowed use: a dynamic import() of the package itself. */
+const DYNAMIC_RAPIER_IMPORT = /\bimport\(\s*["']@dimforge\/rapier3d-compat["']\s*\)/g;
+/** The only physics file allowed to name Rapier, and only inside a dynamic import(). */
+const RAPIER_LOADER = "src/backend/load_rapier.ts";
+
+/** Every .ts file under `dir` (recursive), as paths relative to it with forward slashes. */
+async function typeScriptFiles(dir: URL, prefix = ""): Promise<string[]> {
+  const files: string[] = [];
+  for await (const entry of Deno.readDir(dir)) {
+    const relative = prefix + entry.name;
+    if (entry.isDirectory) {
+      files.push(...await typeScriptFiles(new URL(`${entry.name}/`, dir), `${relative}/`));
+    } else if (entry.name.endsWith(".ts")) {
+      files.push(relative);
+    }
+  }
+  return files;
+}
+
+/**
+ * Quoted Rapier module specifiers in a physics source file other than the allowed dynamic import,
+ * as "file:line: text" strings. Any `from "..."`, `import "..."`, `import type` or `export ... from`
+ * naming the package is a static edge; only `load_rapier.ts` may contain `import("<specifier>")`.
+ * Prose in comments that does not quote the specifier is fine.
+ */
+function rapierSpecifierViolations(file: string, source: string): string[] {
+  const violations: string[] = [];
+  const lines = source.split("\n");
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    const checked = file === RAPIER_LOADER ? line.replace(DYNAMIC_RAPIER_IMPORT, "") : line;
+    if (!QUOTED_RAPIER.test(checked)) continue;
+    violations.push(`${file}:${i + 1}: ${line.trim()}`);
   }
   return violations;
 }
@@ -126,11 +186,63 @@ Deno.test("engine's static import graph has no three.js, no editor, and keeps th
   const three = edges.filter(({ to }) => isThree(to)).map(({ from, to }) => `${from} -> ${to}`);
   assertEquals(three, [], "three.js must only be loaded through a dynamic import");
 
+  const rapier = edges.filter(({ to }) => isRapier(to)).map(({ from, to }) => `${from} -> ${to}`);
+  assertEquals(
+    rapier,
+    [],
+    "Rapier must only be loaded through a dynamic import (no code or type edge)",
+  );
+
   const editor = edges.filter(({ to }) => to.startsWith(editorDir))
     .map(({ from, to }) => `${from} -> ${to}`);
   assertEquals(editor, [], "@toyart/editor must only be loaded through a dynamic import");
 
   assertEquals(layeringViolations(edges), []);
+});
+
+Deno.test("packages/physics names Rapier only in the dynamic import of load_rapier.ts", async () => {
+  const violations: string[] = [];
+  for (const file of await typeScriptFiles(physicsDir)) {
+    const source = await Deno.readTextFile(new URL(file, physicsDir));
+    violations.push(...rapierSpecifierViolations(file, source));
+  }
+  assertEquals(violations, []);
+});
+
+Deno.test("the Rapier source scan allows only the loader's dynamic import", () => {
+  const dynamic = 'const module: unknown = await import("@dimforge/rapier3d-compat");';
+  assertEquals(rapierSpecifierViolations(RAPIER_LOADER, dynamic), []);
+  assertEquals(rapierSpecifierViolations("src/backend/rapier_backend.ts", dynamic).length, 1);
+  assertEquals(
+    rapierSpecifierViolations(
+      RAPIER_LOADER,
+      'import type { World } from "@dimforge/rapier3d-compat";',
+    )
+      .length,
+    1,
+  );
+  assertEquals(
+    rapierSpecifierViolations("src/x_test.ts", 'import RAPIER from "@dimforge/rapier3d-compat";')
+      .length,
+    1,
+  );
+  assertEquals(
+    rapierSpecifierViolations(
+      "src/y.ts",
+      "export type { World } from '@dimforge/rapier3d-compat/x';",
+    )
+      .length,
+    1,
+  );
+  assertEquals(
+    rapierSpecifierViolations("src/z.ts", " * Types of `@dimforge/rapier3d-compat`."),
+    [],
+  );
+  assert(isRapier("npm:/@dimforge/rapier3d-compat@0.21.0/rapier.mjs"));
+  assert(
+    isRapier("file:///repo/node_modules/.deno/@dimforge+rapier3d-compat@0.21.0/node_modules/x"),
+  );
+  assert(!isRapier("npm:/three@0.187.0/webgpu"));
 });
 
 Deno.test("a forbidden import is caught even when another package reaches the module first", () => {
@@ -157,4 +269,31 @@ Deno.test("a forbidden import is caught even when another package reaches the mo
     `${world} -> ${style} (core imports only core)`,
     `${style} -> ${input} (style imports only core)`,
   ]);
+});
+
+Deno.test("a static npm or jsr import from physics is a violation; core is allowed", () => {
+  const physics = `${physicsDirHref}mod.ts`;
+  const helper = `${physicsDirHref}src/helper.ts`;
+  const core = `${packagesDir}core/mod.ts`;
+  const npm = "npm:/gl-matrix@3.4.3/esm/index.js";
+  const jsr = "https://jsr.io/@std/assert/1.0.19/mod.ts";
+  const imports = (...targets: string[]): InfoDependency[] =>
+    targets.map((specifier) => ({ specifier, code: { specifier } }));
+  const info: Info = {
+    roots: [physics],
+    redirects: {},
+    modules: [
+      { specifier: physics, dependencies: imports(helper, core) },
+      { specifier: helper, dependencies: imports(npm, jsr) },
+      { specifier: core, dependencies: [] },
+    ],
+  };
+  const rule = "(physics imports only physics and core, no npm statically)";
+  assertEquals(
+    layeringViolations(staticEdges(info)).sort(),
+    [
+      `${helper} -> ${jsr} ${rule}`,
+      `${helper} -> ${npm} ${rule}`,
+    ].sort(),
+  );
 });

@@ -1,6 +1,7 @@
 /**
  * Headless tests of the sandbox (§12.5, §13 and §14.1 of the M01 contract): the move Axis drives the
- * toy, the printed System order, TAE1001 for an unregistered Component, and determinism.
+ * toy, the printed System order, TAE1001 for an unregistered Component, and determinism; plus the
+ * M02 Perspective rule (§11.1): Digit1 after the platformer course restores `topDown`.
  *
  * @module
  */
@@ -9,6 +10,9 @@ import { assert, assertAlmostEquals, assertEquals, assertThrows } from "@std/ass
 import { createGame, isToyArtError, ToyArtError } from "@toyart/engine";
 import { hello } from "./hello_plugin.ts";
 import { helloLevel } from "./hello_level.ts";
+import { sandboxLevels } from "./levels/levels_by_name.ts";
+import { sandboxInputOptions } from "./sandbox_input.ts";
+import { sandboxPlugins } from "./sandbox_plugins.ts";
 
 Deno.test("holding the move Axis right for 60 Ticks moves the toy 4 m", async () => {
   const game = createGame({ headless: true, plugins: [hello], level: helloLevel });
@@ -39,20 +43,29 @@ Deno.test("the hello Level spawns the §13 Entities", async () => {
   game.stop();
 });
 
-Deno.test("headless printSystems() matches the §13 table", () => {
+Deno.test("headless printSystems() matches the M02 §4.9 table", () => {
   const game = createGame({ headless: true, plugins: [hello], level: helloLevel });
   assertEquals(
     game.printSystems(),
     [
-      "phase       #  system               plugin     after / before",
-      "input       1  input.poll           input",
-      "preTick     1  input.latch          input",
-      "tick        1  hello.move           hello",
-      "tick        2  hello.bump           hello      after hello.move",
-      "tick        3  hello.hop            hello",
-      "postTick    1  hello.squashOnBump   hello      before animation.tweens",
-      "postTick    2  animation.tweens     animation  after physicsWriteback, before core.hierarchy",
-      "postTick    3  core.hierarchy       core",
+      "phase       #  system                plugin     after / before",
+      "input       1  input.poll            input",
+      "preTick     1  input.latch           input",
+      "tick        1  engine.cameraControl  engine",
+      "tick        2  engine.playerIntent   engine     after engine.cameraControl",
+      "tick        3  hello.move            hello",
+      "tick        4  hello.bump            hello      after hello.move",
+      "tick        5  hello.hop             hello",
+      "tick        6  physics.sync          physics",
+      "tick        7  physics.controllers   physics    after physics.sync",
+      "tick        8  physics.step          physics    after physics.controllers",
+      "postTick    1  physics.writeback     physics",
+      "postTick    2  physics.debugDraw     physics    after physics.writeback",
+      "postTick    3  engine.cameraZones    engine     after physicsWriteback",
+      "postTick    4  hello.squashOnBump    hello      before animation.tweens",
+      "postTick    5  animation.tweens      animation  after physicsWriteback, before core.hierarchy",
+      "postTick    6  core.hierarchy        core",
+      "postRender  1  input.haptics         input",
     ].join("\n") + "\n",
   );
   game.stop();
@@ -121,4 +134,22 @@ Deno.test("the same Seed gives bit-identical state", async () => {
     return state;
   };
   assertEquals(await run(), await run());
+});
+
+Deno.test("Digit1 after the platformer course loads hello and restores the topDown Perspective", async () => {
+  const game = createGame({
+    headless: true,
+    plugins: sandboxPlugins,
+    input: sandboxInputOptions,
+    level: sandboxLevels.platformerCourse,
+  });
+  await game.start();
+  assertEquals(game.world.resource("perspective").current, "sideScroller");
+  game.input.press("levelHello", { ticks: 1 }); // the Action bound to Digit1
+  game.step(1);
+  assertEquals(game.world.resource("level").current, "hello");
+  assertEquals(game.world.resource("perspective").current, "topDown");
+  assert(game.world.findByName("toy"), "the hello Level spawned its toy");
+  assertEquals(game.world.findByName("player"), undefined, "the course is gone");
+  game.stop();
 });

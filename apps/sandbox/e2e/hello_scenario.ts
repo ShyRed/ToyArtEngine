@@ -49,7 +49,7 @@ const READY_TIMEOUT_MS = 60_000;
  * that error (a failed start removes `__toyart`, so waiting would only end in a bare timeout), and a
  * timeout names every console error seen so far.
  */
-async function waitUntilReady(page: Page, consoleErrors: readonly string[]): Promise<void> {
+export async function waitUntilReady(page: Page, consoleErrors: readonly string[]): Promise<void> {
   const failed = new Promise<never>((_resolve, reject) => {
     page.on("pageerror", (error) => reject(new Error(`page error before ready: ${error.message}`)));
     page.on("console", (m) => {

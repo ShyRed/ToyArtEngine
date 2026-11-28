@@ -16,6 +16,7 @@ import {
   VEC2_KEYS,
   VEC3_KEYS,
 } from "./field_value_helpers.ts";
+import { quatValue, vec2Value, vec3Value } from "./vector_values.ts";
 
 /**
  * Object data from `init`, defaults filling every declared field. Keys of `init` the schema does not
@@ -59,34 +60,45 @@ export function createFieldValue(def: FieldDef, init: unknown): unknown {
       return init === undefined ? null : init;
     case "tick":
       return init === undefined ? -1 : init;
-    case "vec2":
-      if (init === undefined) return { x: def.default.x, y: def.default.y };
+    // Vectors and quaternions get their own hidden classes (vector_values.ts, PERF-05) unless
+    // the init is invalid (extra keys or non-numbers), which validation then reports.
+    case "vec2": {
+      const d = def.default;
+      if (init === undefined) return vec2Value(d.x, d.y);
       if (!isPlainObject(init)) return init;
-      return {
-        ...cloneExtra(init, VEC2_KEYS),
-        x: init.x ?? def.default.x,
-        y: init.y ?? def.default.y,
-      };
-    case "vec3":
-      if (init === undefined) return { x: def.default.x, y: def.default.y, z: def.default.z };
+      const x = init.x ?? d.x;
+      const y = init.y ?? d.y;
+      if (typeof x === "number" && typeof y === "number" && hasOnlyKeys(init, VEC2_KEYS)) {
+        return vec2Value(x, y);
+      }
+      return { ...cloneExtra(init, VEC2_KEYS), x, y };
+    }
+    case "vec3": {
+      const d = def.default;
+      if (init === undefined) return vec3Value(d.x, d.y, d.z);
       if (!isPlainObject(init)) return init;
-      return {
-        ...cloneExtra(init, VEC3_KEYS),
-        x: init.x ?? def.default.x,
-        y: init.y ?? def.default.y,
-        z: init.z ?? def.default.z,
-      };
+      const x = init.x ?? d.x;
+      const y = init.y ?? d.y;
+      const z = init.z ?? d.z;
+      if (
+        typeof x === "number" && typeof y === "number" && typeof z === "number" &&
+        hasOnlyKeys(init, VEC3_KEYS)
+      ) return vec3Value(x, y, z);
+      return { ...cloneExtra(init, VEC3_KEYS), x, y, z };
+    }
     case "quat": {
       const d = def.default;
-      if (init === undefined) return { x: d.x, y: d.y, z: d.z, w: d.w };
+      if (init === undefined) return quatValue(d.x, d.y, d.z, d.w);
       if (!isPlainObject(init)) return init;
-      return {
-        ...cloneExtra(init, QUAT_KEYS),
-        x: init.x ?? d.x,
-        y: init.y ?? d.y,
-        z: init.z ?? d.z,
-        w: init.w ?? d.w,
-      };
+      const x = init.x ?? d.x;
+      const y = init.y ?? d.y;
+      const z = init.z ?? d.z;
+      const w = init.w ?? d.w;
+      if (
+        typeof x === "number" && typeof y === "number" && typeof z === "number" &&
+        typeof w === "number" && hasOnlyKeys(init, QUAT_KEYS)
+      ) return quatValue(x, y, z, w);
+      return { ...cloneExtra(init, QUAT_KEYS), x, y, z, w };
     }
     case "range":
       if (init === undefined) return [def.default[0], def.default[1]];
@@ -129,6 +141,12 @@ export function createFieldValue(def: FieldDef, init: unknown): unknown {
     default:
       return assertNever(def);
   }
+}
+
+/** True when every key of `init` is in `known` (a valid vector init). */
+function hasOnlyKeys(init: Record<string, unknown>, known: readonly string[]): boolean {
+  for (const key of Object.keys(init)) if (!known.includes(key)) return false;
+  return true;
 }
 
 /** Keys of `init` outside `known`, copied (they are invalid; validation reports them). */

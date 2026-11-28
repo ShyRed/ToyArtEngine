@@ -92,3 +92,23 @@ Deno.test("delta is n * fixedDelta in step Frames and realDelta * scale (0 pause
   clock.beginAdvanceFrame(0.1, 2);
   assertEquals(clock.delta, 0);
 });
+
+Deno.test("timer.windowTicks counts the whole Ticks of an inclusive tolerance window", () => {
+  assertEquals(timer.windowTicks(at(0), 0.1), 6); // coyote time
+  assertEquals(timer.windowTicks(at(0), 0.12), 7); // jump buffer
+  assertEquals(timer.windowTicks(at(500), 0.12), 7); // independent of the current Tick
+  assertEquals(timer.windowTicks(at(0), 0), 0);
+  assertEquals(timer.windowTicks(at(0), 1), 60);
+  assertEquals(timer.windowTicks(at(0), 0.5), 30); // the epsilon absorbs float error
+});
+
+Deno.test("timer.windowTicks treats negative and NaN windows as empty", () => {
+  assertEquals(timer.windowTicks(at(0), -0.1), 0);
+  assertEquals(timer.windowTicks(at(0), Number.NaN), 0);
+});
+
+Deno.test("timer.windowTicks follows the tick rate (30 Hz)", () => {
+  assertEquals(timer.windowTicks(at(0, 30), 0.1), 3);
+  assertEquals(timer.windowTicks(at(0, 30), 0.12), 3);
+  assertEquals(timer.windowTicks(at(0, 30), 0.2), 6);
+});

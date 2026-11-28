@@ -11,6 +11,8 @@ import { BOARD_SIZE } from "./board.ts";
 /** Level "hello": one 20 m × 14 m Diorama board, five props, a lamp, the toy and the camera. */
 export const helloLevel = defineLevel({
   name: "hello",
+  // Set on every load, so switching back from another Level restores the top-down view (M02 §11.1).
+  perspective: "topDown",
   doc: "A felt board with five toy props and one controllable toy under the three-quarter camera.",
   entities: [
     {

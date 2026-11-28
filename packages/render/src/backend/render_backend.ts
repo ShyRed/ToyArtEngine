@@ -11,7 +11,7 @@
 import { degToRad, type EntityId, type World } from "@toyart/core";
 import type { QualitySettings } from "../quality.ts";
 import type { CapturedPixels, RendererPreference, RenderStats } from "../renderer.ts";
-import { CameraRig } from "./camera_rig.ts";
+import { CameraRig, type CameraRigOptions } from "./camera_rig.ts";
 import { capturePixels } from "./capture.ts";
 import { ColorResolver } from "./color_resolver.ts";
 import {
@@ -35,6 +35,8 @@ type Reusable<T> = { -readonly [K in keyof T]: T[K] };
 
 /** Seconds over which fps and frame time are averaged. */
 const STATS_WINDOW_SECONDS = 0.5;
+/** Smallest pitch sine the visible-area estimate uses (30°; M01 used 0.1 for its 52° pitch). */
+const SHALLOW_VIEW_SINE = 0.5;
 
 /** Render statistics the backend updates in place (exposed read-only as `Renderer.stats`). */
 export type MutableRenderStats = { -readonly [K in keyof RenderStats]: RenderStats[K] };
@@ -49,6 +51,10 @@ export interface RenderBackendOptions {
   readonly quality: QualitySettings;
   /** Updated in place every Frame. */
   readonly stats: MutableRenderStats;
+  /** Physics reads for camera avoidance and side-scroller framing (M02 §8.4); optional. */
+  readonly cameraPhysics?: CameraRigOptions["cameraPhysics"];
+  /** The Renderer handle whose shakeScale the camera reads every Frame. Default: shake scale 1. */
+  readonly shake?: CameraRigOptions["shake"];
 }
 
 /** The running backend: one method per render System, plus capture and disposal. */
@@ -137,14 +143,25 @@ class BrowserRenderBackend implements RenderBackend {
       this.#materials,
       this.#colors,
     );
-    this.#cameraRig = new CameraRig(three, world, this.#sync);
+    this.#cameraRig = new CameraRig(three, world, this.#sync, {
+      cameraPhysics: options.cameraPhysics,
+      shake: options.shake ?? { shakeScale: 1 },
+    });
     this.#lighting = new LightingRig(three, world, this.#scene, this.#colors, quality);
     this.#debugDraw = new DebugDrawLayer(three, this.#scene, this.#colors);
 
     const styleState = world.resource("style");
     const origin = world.resource("floatingOrigin").position;
     this.#syncFrame = { style: styleState.preset, styleVersion: -1, alpha: 1, tick: -1, origin };
-    this.#cameraFrame = { style: styleState.preset, realDelta: 0, delta: 0, frame: 0, origin };
+    this.#cameraFrame = {
+      style: styleState.preset,
+      perspective: world.resource("perspective").current,
+      realDelta: 0,
+      delta: 0,
+      elapsed: 0,
+      frame: 0,
+      origin,
+    };
     this.#lightsFrame = {
       style: styleState.preset,
       styleVersion: -1,
@@ -189,8 +206,10 @@ class BrowserRenderBackend implements RenderBackend {
     const time = this.#world.resource("time");
     const frame = this.#cameraFrame;
     frame.style = this.#world.resource("style").preset;
+    frame.perspective = this.#world.resource("perspective").current;
     frame.realDelta = time.realDelta;
     frame.delta = time.delta;
+    frame.elapsed = time.elapsed;
     frame.frame = time.frame;
     frame.origin = this.#world.resource("floatingOrigin").position;
     this.#cameraRig.update(frame);
@@ -266,13 +285,14 @@ class BrowserRenderBackend implements RenderBackend {
     this.#scene.background?.setStyle(preset.palette.sky);
   }
 
-  /** Half the larger visible ground extent at the current zoom (diorama.md "Visible area math"). */
+  /** Half the larger visible ground extent of the rig's view (diorama.md "Visible area math"). */
   #visibleHalfExtent(): number {
-    const cameraStyle = this.#world.resource("style").preset.camera;
-    const distance = cameraStyle.distance * this.#cameraRig.zoom;
-    const height = 2 * distance * Math.tan(degToRad(cameraStyle.fovDeg) / 2);
-    const width = height * this.#cameraRig.camera.aspect;
-    const depth = height / Math.max(Math.sin(degToRad(cameraStyle.pitchDeg)), 0.1);
+    const rig = this.#cameraRig;
+    const height = 2 * rig.viewDistance * Math.tan(degToRad(rig.viewFovDeg) / 2);
+    const width = height * rig.camera.aspect;
+    // Shallow views (side-scroller 4°, follow 20°) look across the ground, not down on it: the
+    // floor keeps the shadow area near the framed part instead of the whole depth to the horizon.
+    const depth = height / Math.max(Math.sin(degToRad(rig.viewPitchDeg)), SHALLOW_VIEW_SINE);
     return Math.max(width, depth) / 2;
   }
 

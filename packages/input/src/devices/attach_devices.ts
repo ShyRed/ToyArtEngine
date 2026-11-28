@@ -8,6 +8,7 @@
  */
 
 import type { World } from "@toyart/core";
+import { HapticsRuntime } from "../haptics.ts";
 import { InputRuntime } from "../input_state.ts";
 import type { DeviceTargets } from "./device_targets.ts";
 import { attachGamepads } from "./gamepad.ts";
@@ -16,7 +17,11 @@ import { attachMouse } from "./mouse.ts";
 import { attachTouch } from "./touch.ts";
 import { attachTouchControls } from "./touch_controls.ts";
 
-/** Start feeding DOM device state into the World's input Resource. Returns detach (removes every listener and DOM node). */
+/**
+ * Start feeding DOM device state into the World's input Resource and connect the `haptics`
+ * Resource to the last-used gamepad and `targets.vibrate`. Returns detach (removes every
+ * listener and DOM node, stops a running haptic effect).
+ */
 export function attachDevices(world: World, targets: DeviceTargets): () => void {
   // world.resource throws TAE1202 when the input Plugin is missing.
   const resource: unknown = world.resource("input");
@@ -33,12 +38,25 @@ export function attachDevices(world: World, targets: DeviceTargets): () => void 
     touchControls,
     targets.isTouchDevice,
   );
+  let lastPadIndex = -1;
+  const haptics: unknown = world.resource("haptics");
+  const detachHaptics = haptics instanceof HapticsRuntime
+    ? haptics.attachDevices({
+      lastGamepad: () => (lastPadIndex < 0 ? null : targets.getGamepads()[lastPadIndex] ?? null),
+      gamepads: targets.getGamepads,
+      vibrate: targets.vibrate,
+    })
+    : () => {};
+  const onPadUsed = (index: number): void => {
+    lastPadIndex = index;
+  };
   const detachers = [
+    detachHaptics,
     controls.detach,
     attachKeyboard(input, targets.keyboard),
     attachMouse(input, targets.pointer, { pointerLock }),
     attachTouch(input, targets.pointer, { deadzone, onStick: controls.setStick }),
-    attachGamepads(input, targets.getGamepads, { deadzone }),
+    attachGamepads(input, targets.getGamepads, { deadzone, onPadUsed }),
   ];
   let attached = true;
   return () => {

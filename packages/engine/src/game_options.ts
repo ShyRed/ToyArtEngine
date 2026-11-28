@@ -4,14 +4,12 @@
  * @module
  */
 
-import type { LogLevel, Plugin, Seed, SystemErrorPolicy } from "@toyart/core";
+import type { LogLevel, Perspective, Plugin, Seed, SystemErrorPolicy } from "@toyart/core";
 import type { InputOptions } from "@toyart/input";
+import type { PhysicsOptions } from "@toyart/physics";
 import type { RendererPreference } from "@toyart/render";
 import type { StyleOverride, StylePreset, StylePresetId } from "@toyart/style";
 import type { LevelDefinition } from "./level.ts";
-
-/** How a Game World is viewed and constrained (CONTEXT.md). */
-export type Perspective = "full3d" | "topDown" | "sideScroller";
 
 /** Options shared by browser and headless Games. */
 export interface GameOptionsBase {
@@ -25,8 +23,10 @@ export interface GameOptionsBase {
   readonly tickRate?: number;
   /** Default 5. */
   readonly maxCatchUpTicks?: number;
-  /** Default "full3d". M01 uses the three-quarter camera rig for every Perspective. */
+  /** Default "full3d". Also settable per Level (LevelDefinition.perspective). Core's type; an unknown value throws TAE1112. */
   readonly perspective?: Perspective;
+  /** Rapier options (gravity, layers, ignored pairs, camera blocking layers, event cap, solver iterations). */
+  readonly physics?: PhysicsOptions;
   /** Default "diorama". */
   readonly style?: StylePresetId | StylePreset;
   readonly styleOverrides?: readonly StyleOverride[];
