@@ -60,6 +60,7 @@ docs/         vision, architecture, art style, features, roadmap, ADRs
 - [Docs index](docs/README.md): vision, architecture, art style, features, roadmap, ADRs
 - [CONTEXT.md](CONTEXT.md): glossary
 - [AGENTS.md](AGENTS.md): conventions, commands and definition of done (for humans and AI agents)
+- [CONTRIBUTING.md](CONTRIBUTING.md): how to contribute; [SECURITY.md](SECURITY.md): reporting vulnerabilities
 
 ## License
 
