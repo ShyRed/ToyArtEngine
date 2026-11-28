@@ -35,8 +35,9 @@ against `<key>/<id>.png` (committed) or `local/<key>/<id>.png`.
   errors) unless `--force` is given.
 
 Results go to `apps/sandbox/e2e/out/visual/<key>/<id>/{expected,actual,diff,compare}.png` and
-`apps/sandbox/e2e/out/visual/report.json`. CI uploads that folder as the `visual-regression`
-artifact on every run (`if: always()`).
+`apps/sandbox/e2e/out/visual/report.json`. CI splits the cases over parallel jobs
+(`TOYART_VISUAL_SHARD=<index>/<count>`, round robin over the manifest) and each job uploads that
+folder as a `visual-regression-visual-<index>` artifact on every run (`if: always()`).
 
 ## The comparator and its thresholds
 
@@ -69,10 +70,11 @@ A key without baselines reports "missing baseline" and still writes the actual P
 ## Reviewing and accepting a look change
 
 1. Push. CI fails the changed cases (or reports missing baselines on the first run).
-2. Download the `visual-regression` artifact of the run and unpack it.
-3. `deno task visual:accept <unpacked folder>` copies `actual.png` of every `match` case of
-   `webgl2-swiftshader-linux` here and prints the diff summary from its `report.json`. It refuses
-   any other backend key.
+2. Download every `visual-regression-*` artifact of the run, for example
+   `gh run download <run id> --pattern "visual-regression-*" --dir <folder>` (one subfolder each).
+3. `deno task visual:accept <folder>/visual-regression-*` merges their reports, copies `actual.png`
+   of every `match` case of `webgl2-swiftshader-linux` here and prints the diff summary. It refuses
+   any other backend key, and a set of artifacts that misses a case.
 4. Review `compare.png` (expected | actual | diff, differing pixels in red) of every changed case and
    list those cases in the PR description.
 5. Commit the PNGs.

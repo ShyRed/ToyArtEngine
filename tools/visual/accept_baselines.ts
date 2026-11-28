@@ -1,6 +1,9 @@
 /**
- * `deno task visual:accept <dir>` (M03 contract §13.4 "Accepting and regenerating"): take the
- * actual captures of a downloaded `visual-regression` CI artifact as the new committed baselines.
+ * `deno task visual:accept <dir> [<dir>...]` (M03 contract §13.4 "Accepting and regenerating"):
+ * take the actual captures of downloaded `visual-regression-*` CI artifacts as the new committed
+ * baselines. CI splits the visual run over parallel jobs, one artifact each; pass every one of them
+ * (their reports are merged and must share one backend key; each case is taken from the artifact
+ * whose report lists it).
  *
  * Copies `<dir>/<key>/<caseId>/actual.png` of every `expect: "match"` case into
  * `apps/sandbox/baselines/<key>/<caseId>.png` for the required backend key
@@ -18,7 +21,12 @@
  */
 
 import { decodePng } from "./png_decode.ts";
-import { capturesUnusable, formatReportSummary, parseVisualReport } from "./visual_report.ts";
+import {
+  capturesUnusable,
+  formatReportSummary,
+  parseVisualReport,
+  type VisualReport,
+} from "./visual_report.ts";
 import {
   readVisualManifest,
   VISUAL_MANIFEST_PATH,
@@ -27,8 +35,8 @@ import {
 
 /** Options of {@link acceptBaselines}. */
 export interface AcceptOptions {
-  /** The unpacked artifact (holds report.json and `<key>/<caseId>/actual.png`). */
-  readonly artifactDir: string;
+  /** The unpacked artifacts (each holds report.json and `<key>/<caseId>/actual.png`). */
+  readonly artifactDirs: readonly string[];
   /** apps/sandbox/baselines (the manifest's folder). */
   readonly baselinesDir: string;
   readonly manifest: VisualManifest;
@@ -49,12 +57,40 @@ function join(...parts: string[]): string {
   return parts.join("/").replaceAll("\\", "/").replace(/\/+/g, "/");
 }
 
+/** The reports of several artifacts as one, and the folder each case came from. */
+async function mergeReports(
+  artifactDirs: readonly string[],
+): Promise<{ report: VisualReport; dirOf: Map<string, string> }> {
+  if (artifactDirs.length === 0) throw new Error("visual:accept: no artifact folder given");
+  const reports: VisualReport[] = [];
+  const dirOf = new Map<string, string>();
+  for (const dir of artifactDirs) {
+    const report = parseVisualReport(JSON.parse(await Deno.readTextFile(join(dir, "report.json"))));
+    if (reports.length > 0 && report.backendKey !== reports[0].backendKey) {
+      throw new Error(
+        `visual:accept: ${dir} has backend key "${report.backendKey}", ${artifactDirs[0]} "${
+          reports[0].backendKey
+        }"`,
+      );
+    }
+    for (const item of report.cases) {
+      if (dirOf.has(item.id)) {
+        throw new Error(`visual:accept: case ${item.id} is in ${dirOf.get(item.id)} and ${dir}`);
+      }
+      dirOf.set(item.id, dir);
+    }
+    reports.push(report);
+  }
+  return {
+    report: { ...reports[0], cases: reports.flatMap((report) => report.cases) },
+    dirOf,
+  };
+}
+
 /** Copy the actual PNG of every `match` case of the required key; throws on another key or a missing file. */
 export async function acceptBaselines(options: AcceptOptions): Promise<AcceptSummary> {
-  const { artifactDir, baselinesDir, manifest } = options;
-  const report = parseVisualReport(
-    JSON.parse(await Deno.readTextFile(join(artifactDir, "report.json"))),
-  );
+  const { artifactDirs, baselinesDir, manifest } = options;
+  const { report, dirOf } = await mergeReports(artifactDirs);
   if (!manifest.backends.required.includes(report.backendKey)) {
     throw new Error(
       `visual:accept refuses backend key "${report.backendKey}": only ${
@@ -82,7 +118,7 @@ export async function acceptBaselines(options: AcceptOptions): Promise<AcceptSum
   const missing: string[] = [];
   const sources: { id: string; bytes: Uint8Array }[] = [];
   for (const item of matchCases) {
-    const source = join(artifactDir, key, item.id, "actual.png");
+    const source = join(dirOf.get(item.id) ?? artifactDirs[0], key, item.id, "actual.png");
     try {
       const bytes = await Deno.readFile(source);
       const image = await decodePng(bytes); // never commit a broken or wrong-size PNG
@@ -111,17 +147,17 @@ export async function acceptBaselines(options: AcceptOptions): Promise<AcceptSum
 
 async function main(args: readonly string[]): Promise<number> {
   const force = args.includes("--force");
-  const artifactDir = args.find((arg) => arg !== "--force");
-  if (artifactDir === undefined) {
+  const artifactDirs = args.filter((arg) => arg !== "--force");
+  if (artifactDirs.length === 0) {
     console.error(
-      "usage: deno task visual:accept <unpacked visual-regression artifact folder> [--force]",
+      "usage: deno task visual:accept <unpacked visual-regression artifact folder>... [--force]",
     );
     return 2;
   }
   const repoRoot = new URL("../../", import.meta.url);
   const manifestUrl = new URL(VISUAL_MANIFEST_PATH, repoRoot);
   const result = await acceptBaselines({
-    artifactDir,
+    artifactDirs,
     baselinesDir: decodeURIComponent(new URL("./", manifestUrl).pathname).replace(
       /^\/([A-Za-z]:)/,
       "$1",

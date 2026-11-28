@@ -49,7 +49,7 @@ for (const scenario of SCENARIOS) {
         const { page, consoleErrors } = await openSandbox(
           browser,
           "level=referenceDiorama&quality=high&renderer=webgl2&automation=1&paused=1",
-          { width: 960, height: 540 },
+          { width: 320, height: 180 },
         );
         // deno-lint-ignore no-window
         await page.evaluate((spec) => window.__toyart!.setStyle(spec as never), scenario.from);

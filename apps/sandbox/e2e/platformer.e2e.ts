@@ -2,8 +2,9 @@
  * Playwright e2e test of the platformer course in Chromium (WebGL2 with SwiftShader; M02 contract
  * §15.5, invariant P8, PHY-17, PHY-20). Run by `deno task e2e`; not matched by the `deno test` globs.
  *
- * 1. open `?level=platformerCourse&automation=1&paused=1&debug=1` (no Tick runs before the test
- *    steps; `debug=1` turns debug drawing on, without which the physics debug view draws nothing);
+ * 1. open `?level=platformerCourse&quality=low&automation=1&paused=1&debug=1` (no Tick runs before
+ *    the test steps; `quality=low` keeps SwiftShader fast, the look is not under test here; `debug=1`
+ *    turns debug drawing on, without which the physics debug view draws nothing);
  * 2. replay `recordings/platformer-course.input.json` through `__toyart.input.replay` and
  *    `__toyart.step(recording.ticks)`;
  * 3. the State Hash equals the recording's headless `expect.stateHash` and the player's end
@@ -11,7 +12,7 @@
  * 4. three captures one Tick apart, the last with the physics debug view on: the debug view must
  *    change many more pixels than one Tick of motion does (its lines reached the canvas), no
  *    logged errors;
- * 5. `resume()`, then 10 s of Frame deltas: mean fps, p99 and max Frame time are logged (report
+ * 5. `resume()`, then 3 s of Frame deltas: mean fps, p99 and max Frame time are logged (report
  *    only, not asserted under SwiftShader).
  *
  * M03 (§16.3): the player's `feelPose` in the middle of the recording's last landing squash (a
@@ -46,7 +47,7 @@ interface PositionJson {
 }
 
 /** How long the Frame-time report samples, in milliseconds. */
-const REPORT_MS = 10_000;
+const REPORT_MS = 3_000;
 
 /** The debug view must change at least this many more pixels of a 640 × 360 capture than one Tick of motion. */
 const MIN_DEBUG_PIXELS = 500;
@@ -120,14 +121,17 @@ Deno.test({
     assert(squashed.feelPose.scale.y < 1, "the headless player is squashed at the compared Tick");
     const browser = await chromium.launch({ args: [...SWIFTSHADER_FLAGS] });
     try {
-      const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+      const page = await browser.newPage({ viewport: { width: 640, height: 360 } });
+      // SwiftShader on a CI runner can block the page for longer than the default 30 s while it
+      // compiles a Level's shaders.
+      page.setDefaultTimeout(120_000);
       const consoleErrors: string[] = [];
       page.on("console", (m) => {
         if (m.type() === "error") consoleErrors.push(m.text());
       });
       page.on("pageerror", (error) => consoleErrors.push(`pageerror: ${error.message}`));
       await page.goto(
-        `${baseUrl}/?level=platformerCourse&renderer=webgl2&automation=1&paused=1&debug=1`,
+        `${baseUrl}/?level=platformerCourse&quality=low&renderer=webgl2&automation=1&paused=1&debug=1`,
       );
       await waitUntilReady(page, consoleErrors);
 

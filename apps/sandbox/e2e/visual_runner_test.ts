@@ -5,7 +5,7 @@
  * @module
  */
 
-import { assertEquals, assertStringIncludes } from "@std/assert";
+import { assertEquals, assertStringIncludes, assertThrows } from "@std/assert";
 import { solidImage } from "../../../tools/visual/rgba_image.ts";
 import { readVisualManifest } from "../../../tools/visual/visual_manifest.ts";
 import { SWIFTSHADER_FLAGS } from "./browser_flags.ts";
@@ -16,6 +16,8 @@ import {
   budgetProblems,
   type CaseCapture,
   installedPlaywrightVersion,
+  parseVisualShard,
+  shardCases,
 } from "./visual_runner.ts";
 
 const manifest = await readVisualManifest(new URL("../baselines/manifest.json", import.meta.url));
@@ -76,4 +78,22 @@ Deno.test("a missing baseline is required only for a manifest key listed in TOYA
     if (previous === undefined) Deno.env.delete("TOYART_VISUAL_REQUIRE");
     else Deno.env.set("TOYART_VISUAL_REQUIRE", previous);
   }
+});
+
+Deno.test("TOYART_VISUAL_SHARD parses index/count and rejects anything else", () => {
+  assertEquals(parseVisualShard(undefined), null);
+  assertEquals(parseVisualShard(""), null);
+  assertEquals(parseVisualShard("2/3"), { index: 2, count: 3 });
+  assertEquals(parseVisualShard(" 1 / 1 "), { index: 1, count: 1 });
+  for (const bad of ["0/3", "4/3", "3", "a/b", "1/0", "-1/2"]) {
+    assertThrows(() => parseVisualShard(bad), Error, "TOYART_VISUAL_SHARD");
+  }
+});
+
+Deno.test("the shards of one count partition the cases, round robin in manifest order", () => {
+  const ids = ["a", "b", "c", "d", "e", "f", "g"];
+  assertEquals(shardCases(ids, null), ids);
+  const parts = [1, 2, 3].map((index) => shardCases(ids, { index, count: 3 }));
+  assertEquals(parts, [["a", "d", "g"], ["b", "e"], ["c", "f"]]);
+  assertEquals(parts.flat().sort(), ids);
 });

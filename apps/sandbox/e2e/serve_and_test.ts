@@ -15,8 +15,11 @@
  *    URLs from `TOYART_E2E_URL` (sandbox) and `TOYART_E2E_DEMO_URL` (demo).
  * 5. Stop the servers and exit with the test run's code.
  *
- * `TOYART_E2E_ONLY=<prefix>` runs only the e2e files whose name starts with the prefix (`deno task
- * visual` sets `visual`: QA-04 only). The argument `--local` (`deno task visual -- --local`) sets
+ * `TOYART_E2E_ONLY=<prefix>[,<prefix>...]` runs only the e2e files whose name starts with one of the
+ * prefixes (`deno task visual` sets `visual`: QA-04 only); `TOYART_E2E_SKIP=<prefix>[,...]` leaves
+ * out the files whose name starts with one of them. CI shards the e2e files over parallel jobs with
+ * the two (`.github/workflows/ci.yml`): the last shard skips what the others run, so a new e2e file
+ * always runs somewhere. The argument `--local` (`deno task visual -- --local`) sets
  * `TOYART_VISUAL_LOCAL=1` for the tests, so `visual.e2e.ts` writes missing local baselines.
  *
  * `perf/fps_probe.ts` reuses {@link buildApps}, {@link startPreview}, {@link waitForServer} and
@@ -122,16 +125,41 @@ export async function stopServer(server: Deno.ChildProcess): Promise<void> {
   await server.status;
 }
 
+/** Which e2e files to run, by file name prefix (`TOYART_E2E_ONLY`, `TOYART_E2E_SKIP`). */
+export interface E2eFilter {
+  /** Run only files whose name starts with one of these (all when undefined or empty). */
+  readonly only?: readonly string[];
+  /** Leave out files whose name starts with one of these. */
+  readonly skip?: readonly string[];
+}
+
+/** Split a comma-separated prefix list (`"visual,capture"`); undefined for an unset or empty value. */
+export function parsePrefixes(value: string | undefined): string[] | undefined {
+  const prefixes = (value ?? "").split(",").map((part) => part.trim()).filter((part) =>
+    part !== ""
+  );
+  return prefixes.length === 0 ? undefined : prefixes;
+}
+
+/** Whether an e2e file name passes the filter. */
+export function matchesFilter(name: string, filter: E2eFilter): boolean {
+  const startsWithAny = (prefixes: readonly string[]) => prefixes.some((p) => name.startsWith(p));
+  if (filter.only !== undefined && filter.only.length > 0 && !startsWithAny(filter.only)) {
+    return false;
+  }
+  return filter.skip === undefined || !startsWithAny(filter.skip);
+}
+
 /**
- * Every `*.e2e.ts` file in `apps/<app>/e2e/` whose name starts with `only` (all when undefined),
- * sorted, relative to the repository root.
+ * Every `*.e2e.ts` file in `apps/<app>/e2e/` that passes `filter` (all when undefined), sorted,
+ * relative to the repository root.
  */
-export async function e2eFiles(app: ServedApp, only?: string): Promise<string[]> {
+export async function e2eFiles(app: ServedApp, filter: E2eFilter = {}): Promise<string[]> {
   const files: string[] = [];
   try {
     for await (const entry of Deno.readDir(new URL(`./${app.name}/e2e/`, appsDir))) {
       if (!entry.isFile || !entry.name.endsWith(".e2e.ts")) continue;
-      if (only !== undefined && !entry.name.startsWith(only)) continue;
+      if (!matchesFilter(entry.name, filter)) continue;
       files.push(`apps/${app.name}/e2e/${entry.name}`);
     }
   } catch (error) {
@@ -146,13 +174,16 @@ async function main(args: readonly string[]): Promise<number> {
     console.log("e2e skipped (set TOYART_E2E=1)");
     return 0;
   }
-  const only = Deno.env.get("TOYART_E2E_ONLY") || undefined;
+  const filter: E2eFilter = {
+    only: parsePrefixes(Deno.env.get("TOYART_E2E_ONLY")),
+    skip: parsePrefixes(Deno.env.get("TOYART_E2E_SKIP")),
+  };
   const plan = await Promise.all(
-    SERVED_APPS.map(async (app) => ({ app, files: await e2eFiles(app, only) })),
+    SERVED_APPS.map(async (app) => ({ app, files: await e2eFiles(app, filter) })),
   );
   const apps = plan.filter((entry) => entry.files.length > 0);
   if (apps.length === 0) {
-    console.error(`e2e: no *.e2e.ts file matches TOYART_E2E_ONLY=${only}`);
+    console.error(`e2e: no *.e2e.ts file matches ${JSON.stringify(filter)}`);
     return 1;
   }
   const buildCode = await buildApps(apps.length === 1 ? apps[0].app.name : undefined);

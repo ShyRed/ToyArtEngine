@@ -44,7 +44,7 @@ Deno.test({
       const { page, consoleErrors } = await openSandbox(
         browser,
         "level=referenceDiorama&quality=high&renderer=webgl2&automation=1",
-        { width: 960, height: 540 },
+        { width: 640, height: 360 },
       );
       await renderFrames(page, 3);
       // deno-lint-ignore no-window

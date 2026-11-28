@@ -6,7 +6,9 @@
  *
  * 1. The manifest's Chromium flags and Playwright version must equal `SWIFTSHADER_FLAGS` and the
  *    installed Playwright, else "browser setup changed: regenerate baselines".
- * 2. One Chromium, one page per case at 640 × 360, device scale 1.
+ * 2. One Chromium, one page per case, device scale 1. The page's canvas is tiny (160 × 90): captures
+ *    render into their own 640 × 360 target, so a small canvas only makes the page's regular Frames
+ *    between captures cheap.
  * 3. `/?level=&quality=&renderer=webgl2&automation=1&paused=1&seed=1`, wait until ready.
  * 4. The case's `style` through `__toyart.setStyle` (instant).
  * 5. `step(30)`, then `capturePixels({ deterministic: true })` twice: byte-identical (U6, U12);
@@ -23,6 +25,10 @@
  * 8. With `TOYART_VISUAL_REQUIRE` set (CI), every case must measure one of those backend keys, and
  *    all cases the same key.
  * 9. Artifacts in `apps/sandbox/e2e/out/visual/<key>/<id>/` and `report.json`.
+ *
+ * `TOYART_VISUAL_SHARD=<index>/<count>` runs only that shard's cases (round robin over the manifest
+ * order; CI runs the shards as parallel jobs and `deno task visual:accept` merges their artifacts).
+ * Each case logs where its time goes (`visual timing <id>`).
  *
  * @module
  */
@@ -43,13 +49,22 @@ import {
   type CaseCapture,
   evaluateCase,
   installedPlaywrightVersion,
+  parseVisualShard,
   REPO_ROOT,
+  shardCases,
   VISUAL_OUT_DIR,
 } from "./visual_runner.ts";
 
 const manifest = await readVisualManifest(
   new URL("apps/sandbox/baselines/manifest.json", REPO_ROOT),
 );
+
+/**
+ * The page's own canvas size. Captures render into their own target of the manifest size, whatever
+ * the canvas size (M03 contract §11.6 step 5), so a tiny canvas keeps the page's regular Frames
+ * between captures cheap in SwiftShader without changing a captured pixel.
+ */
+const PAGE_VIEWPORT = { width: 160, height: 90 } as const;
 
 /** three's version from the root import map ("npm:three@0.187.0"). */
 async function threeVersion(): Promise<string> {
@@ -60,6 +75,7 @@ async function threeVersion(): Promise<string> {
 /** Steps 4 and 5 plus the probe inputs, in the page. */
 async function captureCase(page: Page, visualCase: VisualCase) {
   const { width, height, ticks } = manifest.capture;
+  const started = performance.now();
   if (visualCase.style !== undefined) {
     // deno-lint-ignore no-window
     await page.evaluate((style) => window.__toyart!.setStyle(style as never), visualCase.style);
@@ -67,11 +83,18 @@ async function captureCase(page: Page, visualCase: VisualCase) {
   // deno-lint-ignore no-window
   await page.evaluate((n) => window.__toyart!.step(n), ticks);
   const options = { width, height, deterministic: true };
+  const stepped = performance.now();
   const first = await capturePixels(page, options);
   const second = await capturePixels(page, options);
   // deno-lint-ignore no-window
   const render = await page.evaluate(() => window.__toyart!.renderInfo());
+  const captured = performance.now();
   const readability = await capturePixels(page, { ...READABILITY_CAPTURE, deterministic: true });
+  const timings = {
+    stepMs: Math.round(stepped - started),
+    capturesMs: Math.round(captured - stepped),
+    readabilityMs: Math.round(performance.now() - captured),
+  };
   const rects = await page.evaluate(({ width, height }) => {
     // deno-lint-ignore no-window
     const t = window.__toyart!;
@@ -81,7 +104,7 @@ async function captureCase(page: Page, visualCase: VisualCase) {
     };
     return { hero: rect("hero"), gear: rect("gear") };
   }, READABILITY_CAPTURE);
-  return { first, second, readability, info: { render, ...rects } };
+  return { first, second, readability, timings, info: { render, ...rects } };
 }
 
 function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
@@ -101,18 +124,29 @@ Deno.test({
     );
     if (setup.length > 0) throw new Error(`${BROWSER_SETUP_CHANGED}\n- ${setup.join("\n- ")}`);
     const writeLocal = Deno.env.get("TOYART_VISUAL_LOCAL") === "1";
+    // CI splits the cases over parallel jobs (.github/workflows/ci.yml); locally all run.
+    const shard = parseVisualShard(Deno.env.get("TOYART_VISUAL_SHARD"));
+    const selectedCases = shardCases(manifest.cases, shard);
+    if (shard !== null) {
+      console.log(
+        `visual shard ${shard.index}/${shard.count}: ${selectedCases.map((c) => c.id).join(", ")}`,
+      );
+    }
     const browser = await launchSwiftShader();
     const cases: VisualCaseReport[] = [];
     const measuredKeys = new Set<string>();
     let key = "unknown";
     try {
-      for (const visualCase of manifest.cases) {
-        const { width, height } = manifest.capture;
+      for (const visualCase of selectedCases) {
         const query =
           `level=${visualCase.level}&quality=${visualCase.quality}&renderer=webgl2&automation=1&paused=1&seed=1`;
-        const { page, consoleErrors } = await openSandbox(browser, query, { width, height });
+        const opening = performance.now();
+        const { page, consoleErrors } = await openSandbox(browser, query, PAGE_VIEWPORT);
+        const openMs = Math.round(performance.now() - opening);
         try {
-          const { first, second, readability, info } = await captureCase(page, visualCase);
+          const { first, second, readability, timings, info } = await captureCase(page, visualCase);
+          // Where the time goes per case (the visual run is the slowest e2e on CI).
+          console.log(`visual timing ${visualCase.id}: ${JSON.stringify({ openMs, ...timings })}`);
           key = backendKey(info.render.backend, info.render.adapter);
           measuredKeys.add(key);
           const guard = await guardWarnings(page);
@@ -153,15 +187,18 @@ Deno.test({
       [],
       "failing QA-04 cases (see apps/sandbox/e2e/out/visual/)",
     );
-    assertEquals(cases.length, manifest.cases.length);
+    assertEquals(cases.length, selectedCases.length);
     assertEquals(measuredKeys.size, 1, `every case measures one backend key: ${[...measuredKeys]}`);
     // Non-tautology of checklist item 6: without its outline the Diorama gear is not readable.
+    // (Checked by the shard that runs that case.)
     const gearOff = cases.find((item) => item.id === "negctl-gear-outline-off");
-    const gearProbe = gearOff?.probes.find((probe) => probe.name === "gearReadable");
-    assertEquals(
-      gearProbe?.pass,
-      false,
-      `gearReadable without the gear outline: ${gearProbe?.detail}`,
-    );
+    if (gearOff !== undefined || shard === null) {
+      const gearProbe = gearOff?.probes.find((probe) => probe.name === "gearReadable");
+      assertEquals(
+        gearProbe?.pass,
+        false,
+        `gearReadable without the gear outline: ${gearProbe?.detail}`,
+      );
+    }
   },
 });

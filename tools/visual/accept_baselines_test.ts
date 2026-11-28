@@ -67,7 +67,7 @@ Deno.test("accept copies the actual PNG of every match case of the required key,
   const baselines = await Deno.makeTempDir({ prefix: "toyart_baselines_" });
   try {
     const result = await acceptBaselines({
-      artifactDir: artifact,
+      artifactDirs: [artifact],
       baselinesDir: baselines,
       manifest,
     });
@@ -89,7 +89,7 @@ Deno.test("accept refuses an artifact of another backend key", async () => {
   const baselines = await Deno.makeTempDir({ prefix: "toyart_baselines_" });
   try {
     await assertRejects(
-      () => acceptBaselines({ artifactDir: artifact, baselinesDir: baselines, manifest }),
+      () => acceptBaselines({ artifactDirs: [artifact], baselinesDir: baselines, manifest }),
       Error,
       'refuses backend key "webgpu-gpu-windows"',
     );
@@ -105,7 +105,7 @@ Deno.test("accept names missing actual PNGs and writes nothing", async () => {
   const baselines = await Deno.makeTempDir({ prefix: "toyart_baselines_" });
   try {
     await assertRejects(
-      () => acceptBaselines({ artifactDir: artifact, baselinesDir: baselines, manifest }),
+      () => acceptBaselines({ artifactDirs: [artifact], baselinesDir: baselines, manifest }),
       Error,
       "storybook-high/actual.png",
     );
@@ -130,7 +130,7 @@ Deno.test("accept refuses unusable or unreported captures unless forced; look ch
   const baselines = await Deno.makeTempDir({ prefix: "toyart_baselines_" });
   try {
     const error = await assertRejects(
-      () => acceptBaselines({ artifactDir: artifact, baselinesDir: baselines, manifest }),
+      () => acceptBaselines({ artifactDirs: [artifact], baselinesDir: baselines, manifest }),
       Error,
       "refuses unusable captures",
     );
@@ -140,7 +140,7 @@ Deno.test("accept refuses unusable or unreported captures unless forced; look ch
     assert(!error.message.includes("diorama-high"), "a look change is accepted");
     assertEquals(await listPngs(baselines), []);
     const forced = await acceptBaselines({
-      artifactDir: artifact,
+      artifactDirs: [artifact],
       baselinesDir: baselines,
       manifest,
       force: true,
@@ -149,5 +149,57 @@ Deno.test("accept refuses unusable or unreported captures unless forced; look ch
   } finally {
     await Deno.remove(artifact, { recursive: true });
     await Deno.remove(baselines, { recursive: true });
+  }
+});
+
+Deno.test("accept merges the artifacts of a sharded CI run, one case from each folder", async () => {
+  const ids = manifest.cases.map((item) => item.id);
+  const firstHalf = ids.filter((_, position) => position % 2 === 0);
+  const secondHalf = ids.filter((_, position) => position % 2 === 1);
+  const key = "webgl2-swiftshader-linux";
+  const shardA = await makeArtifact(key, secondHalf, {}, secondHalf);
+  const shardB = await makeArtifact(key, firstHalf, {}, firstHalf);
+  const baselines = await Deno.makeTempDir({ prefix: "toyart_baselines_" });
+  try {
+    const result = await acceptBaselines({
+      artifactDirs: [shardA, shardB],
+      baselinesDir: baselines,
+      manifest,
+    });
+    assertEquals(result.copied.length, 7);
+    // Every case appears once in the merged summary.
+    assertEquals(result.summary.split("\n").length, 1 + ids.length);
+    // One shard alone lacks cases: refused, nothing written.
+    const alone = await Deno.makeTempDir({ prefix: "toyart_baselines_" });
+    await assertRejects(
+      () => acceptBaselines({ artifactDirs: [shardA], baselinesDir: alone, manifest }),
+      Error,
+      "not in report.json",
+    );
+    assertEquals(await listPngs(alone), []);
+    await Deno.remove(alone, { recursive: true });
+  } finally {
+    for (const dir of [shardA, shardB, baselines]) await Deno.remove(dir, { recursive: true });
+  }
+});
+
+Deno.test("accept refuses sharded artifacts of different keys or with a case twice", async () => {
+  const linux = await makeArtifact("webgl2-swiftshader-linux");
+  const other = await makeArtifact("webgl2-swiftshader-windows");
+  const baselines = await Deno.makeTempDir({ prefix: "toyart_baselines_" });
+  try {
+    await assertRejects(
+      () => acceptBaselines({ artifactDirs: [linux, other], baselinesDir: baselines, manifest }),
+      Error,
+      "backend key",
+    );
+    await assertRejects(
+      () => acceptBaselines({ artifactDirs: [linux, linux], baselinesDir: baselines, manifest }),
+      Error,
+      "is in",
+    );
+    assertEquals(await listPngs(baselines), []);
+  } finally {
+    for (const dir of [linux, other, baselines]) await Deno.remove(dir, { recursive: true });
   }
 });

@@ -37,7 +37,10 @@ Deno.test({
       args: [...DEMO_SWIFTSHADER_FLAGS],
     });
     try {
-      const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+      const page = await browser.newPage({ viewport: { width: 640, height: 360 } });
+      // SwiftShader on a CI runner can block the page for longer than the default 30 s while it
+      // compiles a Level's shaders.
+      page.setDefaultTimeout(120_000);
       const consoleErrors: string[] = [];
       page.on("console", (m) => {
         if (m.type() === "error") consoleErrors.push(m.text());

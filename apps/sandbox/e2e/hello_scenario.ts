@@ -83,13 +83,14 @@ export async function runHelloScenario(
   const expected = await headlessToyTransform();
   const browser = await chromium.launch(launchOptions);
   try {
-    const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+    const page = await browser.newPage({ viewport: { width: 640, height: 360 } });
+    page.setDefaultTimeout(120_000);
     const consoleErrors: string[] = [];
     page.on("console", (m) => {
       if (m.type() === "error") consoleErrors.push(m.text());
     });
     page.on("pageerror", (error) => consoleErrors.push(`pageerror: ${error.message}`));
-    await page.goto(`${baseUrl}/?renderer=${backend}&automation=1&debug=1&seed=1`);
+    await page.goto(`${baseUrl}/?renderer=${backend}&quality=low&automation=1&debug=1&seed=1`);
     await waitUntilReady(page, consoleErrors);
 
     const result = await page.evaluate(async () => {

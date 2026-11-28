@@ -3960,6 +3960,12 @@ Implementation note (integration), superseding the probe geometry above and the 
   `"visual": "TOYART_E2E=1 TOYART_E2E_ONLY=visual deno run -A apps/sandbox/e2e/serve_and_test.ts"`,
   `"visual:accept": "deno run --allow-read --allow-write tools/visual/accept_baselines.ts"`,
   `"probe:fps": "deno run -A apps/sandbox/perf/fps_probe.ts"`.
+  Implementation note (CI): `TOYART_E2E_ONLY` takes a comma-separated list of prefixes and
+  `TOYART_E2E_SKIP` leaves matching files out; CI runs the e2e files in parallel shards with them,
+  checked by `e2e_shards_test.ts`. `TOYART_VISUAL_SHARD=<index>/<count>` splits the QA-04 cases
+  round robin over parallel jobs (one `visual-regression-*` artifact each; `visual:accept` takes
+  several folders and merges their reports). The visual page's canvas is 160 × 90: captures render
+  into their own target, so this only makes the page's own Frames cheap (pixels unchanged).
 
 Implementation note (review): with `TOYART_VISUAL_REQUIRE` set, every case whose measured backend key
 is not listed fails ("backend key … is not one of TOYART_VISUAL_REQUIRE"), and all cases must measure

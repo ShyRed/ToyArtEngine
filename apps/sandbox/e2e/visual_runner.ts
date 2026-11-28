@@ -63,6 +63,40 @@ export function browserSetupProblems(
   return problems;
 }
 
+/** One part of the cases when CI splits the visual run over parallel jobs: part `index` of `count`. */
+export interface VisualShard {
+  /** 1-based. */
+  readonly index: number;
+  readonly count: number;
+}
+
+/**
+ * `TOYART_VISUAL_SHARD=<index>/<count>` (for example `2/3`); null when unset or empty (all cases).
+ * Throws on anything else, so a CI typo cannot silently skip cases.
+ */
+export function parseVisualShard(value: string | undefined): VisualShard | null {
+  if (value === undefined || value.trim() === "") return null;
+  const match = /^\s*(\d+)\s*\/\s*(\d+)\s*$/.exec(value);
+  const index = match === null ? NaN : Number(match[1]);
+  const count = match === null ? NaN : Number(match[2]);
+  if (!(count >= 1 && index >= 1 && index <= count)) {
+    throw new Error(
+      `TOYART_VISUAL_SHARD must be <index>/<count> with 1 <= index <= count, got "${value}"`,
+    );
+  }
+  return { index, count };
+}
+
+/**
+ * The cases of one shard: every `count`-th case starting at `index`, in manifest order (round
+ * robin, so each shard gets a mix of cheap `low` and costly `high` cases). All cases without a shard.
+ * The shards of one count partition the cases.
+ */
+export function shardCases<T>(cases: readonly T[], shard: VisualShard | null): T[] {
+  if (shard === null) return [...cases];
+  return cases.filter((_, position) => position % shard.count === shard.index - 1);
+}
+
 /** `${backend}-${adapter}-${os}` (§13.3). */
 export function backendKey(backend: string, adapter: string, os: string = Deno.build.os): string {
   return `${backend}-${adapter}-${os}`;

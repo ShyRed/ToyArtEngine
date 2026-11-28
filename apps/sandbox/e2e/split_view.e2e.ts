@@ -31,8 +31,8 @@ Deno.test({
     try {
       const { page, consoleErrors } = await openSandbox(
         browser,
-        "view=split&renderer=webgl2&automation=1",
-        { width: 1500, height: 520 },
+        "view=split&quality=low&renderer=webgl2&automation=1",
+        { width: 960, height: 330 },
       );
       await page.waitForFunction(
         () => {
