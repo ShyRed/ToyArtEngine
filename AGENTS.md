@@ -89,6 +89,9 @@ commands; Native AOT publish on Windows needs the Visual Studio C++ workload, so
   Name no commercial game, franchise, publisher or character as a reference, in code, docs or commits.
 - **Tests.** TS: `*_test.ts` next to the code, `deno test`, `@std/assert`. C#: xUnit v3 in
   `server/tests/`. Every behaviour change ships with a test.
+- **Commits.** Imperative subject of at most 72 characters, wrapped body that says why, one
+  trailer block at the end; a squash merge gets a fresh summary, never GitHub's list of branch
+  commits (rules in `CONTRIBUTING.md`).
 - **Decisions.** A choice that is costly to reverse gets an ADR in `docs/adr/NNNN-<slug>.md`
   (format: `docs/adr/0001-record-architecture-decisions.md`). Accepted ADRs are not edited; a new
   ADR supersedes the old one.
