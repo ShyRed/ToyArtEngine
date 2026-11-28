@@ -4466,6 +4466,13 @@ move adds no edge).
 
 ### 16.6 PERF-05 allocation gates (appended to `deno task test:alloc`)
 
+Implementation note (CI): the shared gate (`@toyart/core/testing`, M01 §14.3) no longer lets one
+window decide. A window over the limit is measured again after a 500 ms pause and another warm-up,
+up to `attempts` windows; the gate fails only when every conclusive window is over the limit. On a
+busy 2-core runner V8's background compiler can still be working when the first window starts, so
+the code runs in a tier that boxes doubles (`input_alloc_test.ts` failed CI with 248 KB); steady
+allocation still fails every window (`allocation_gate_test.ts`).
+
 - `packages/style/src/style_evaluate_alloc_test.ts`: 8 layers, 4 zones, a running transition and an
   anchor moving through zones: zero allocation per Tick after warm-up.
 - `packages/style/src/vector/blend_vectors_alloc_test.ts`: `lerpMasked`, `weightedMean`, prev/current
