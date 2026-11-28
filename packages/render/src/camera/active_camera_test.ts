@@ -2,13 +2,7 @@ import { assertEquals, assertStrictEquals } from "@std/assert";
 import { createSimulation, type Simulation } from "@toyart/core";
 import { createStylePlugin } from "@toyart/style";
 import { createRenderPlugin } from "../render_plugin.ts";
-import {
-  activeCameraYawDeg,
-  resolveCameraRig,
-  selectActiveCamera,
-  selectUsedCamera,
-  usedCameraYawDeg,
-} from "./active_camera.ts";
+import { resolveCameraRig, selectUsedCamera, usedCameraYawDeg } from "./active_camera.ts";
 
 function simulation(perspective: "full3d" | "topDown" | "sideScroller" = "full3d"): Simulation {
   return createSimulation({
@@ -96,11 +90,6 @@ Deno.test("usedCameraYawDeg: reads the used camera (priority), not the first one
   assertEquals(usedCameraYawDeg(world), 10);
   zone.camera.active = true;
   assertEquals(usedCameraYawDeg(world), 75);
-});
-
-Deno.test("the deprecated M02 names are the same functions", () => {
-  assertStrictEquals(selectActiveCamera, selectUsedCamera);
-  assertStrictEquals(activeCameraYawDeg, usedCameraYawDeg);
 });
 
 Deno.test("usedCameraYawDeg: reads camera.yawDeg from the Tick-evaluated Style Vector", () => {

@@ -59,14 +59,6 @@ export const engineErrorTemplates = {
     why: () => "A Game starts exactly once.",
     fix: () => "Call start() once; to restart, stop() this Game and create a new one.",
   }),
-  levelRequestReplaced: errorTemplate<{ previous: string; next: string }>()({
-    code: "TAE9007",
-    title: "Level request replaced",
-    level: "warn",
-    what: (p) => `level.request("${p.next}") replaced the pending request for "${p.previous}".`,
-    why: () => "Only one Level switch happens per Tick boundary.",
-    fix: () => "Request once per switch; the last request wins.",
-  }),
   replayLevelMismatch: errorTemplate<{ recorded: string; given: string }>()({
     code: "TAE9008",
     title: "Replay Level mismatch",
@@ -87,15 +79,24 @@ export const engineErrorTemplates = {
     fix: () =>
       "Record from Tick 0 of a fresh Game right after the Level load (createGame({ level }), start(), startRecording()), or replay it with game.input.replay() in the Game it was made in.",
   }),
-  levelRequestBeforeStart: errorTemplate<{ level: string }>()({
-    code: "TAE9010",
-    title: "Level request before the Simulation exists",
+  levelAndStartLevel: errorTemplate<{ level: string; startLevel: string }>()({
+    code: "TAE9011",
+    title: "Level and startLevel",
     level: "error",
-    what: (p) => `level.request("${p.level}") ran before the Game's Simulation existed.`,
+    what: (p) =>
+      `createGame got both \`level\` (${p.level}) and \`startLevel\` ("${p.startLevel}").`,
+    why: () => "Both name the Level start() loads; only one can win.",
+    fix: () => "Keep one of them (a Project Definition's startLevel is used when both are unset).",
+  }),
+  invalidProject: errorTemplate<{ project: string; reason: string }>()({
+    code: "TAE9012",
+    title: "Invalid project",
+    level: "error",
+    what: (p) => `Project "${p.project}" is invalid: ${p.reason}.`,
     why: () =>
-      "Plugin setup runs inside createGame, before the Simulation and its Tick boundaries exist, so there is no Tick boundary to switch at yet.",
+      "A Project Definition (defineProject in an app's toyart.project.ts) is read by the Game, the importer, the schema and catalog tools and the headless tests, so it must be valid everywhere.",
     fix: () =>
-      "Pass the first Level as createGame({ level }), call game.loadLevel() after start(), or request the switch from a System.",
+      'Use a lower-case kebab name ("sandbox"), a level.* Asset ID as startLevel, camelCase Level Script names, and export exactly one ProjectDefinition per toyart.project.ts.',
   }),
 } as const;
 

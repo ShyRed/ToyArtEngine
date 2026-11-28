@@ -1,6 +1,8 @@
 /**
  * Every error catalog: unique codes, each inside its package's range, and docs/errors.md in sync
- * (one `## <code> <title>` heading with an anchor per code, and a code for every heading).
+ * (one `## <code> <title>` heading with an anchor per code, and a code for every heading). Retired
+ * codes keep their heading, marked "retired" (M04 §15: TAE9007 and TAE9010 moved to world as
+ * TAE7309 and TAE7310), and no catalog may define them again.
  *
  * Needs --allow-read (docs/errors.md).
  *
@@ -12,6 +14,9 @@ import type { ErrorTemplate } from "@toyart/core";
 import { coreErrors, isToyArtError } from "@toyart/core";
 import { coreErrorTemplates } from "../../core/src/errors/core_errors.ts";
 import { animationErrorTemplates } from "../../animation/src/animation_errors.ts";
+import { assetsErrorTemplates } from "../../assets/src/assets_errors.ts";
+import { worldErrorTemplates } from "../../world/src/world_errors.ts";
+import { ERROR_CATALOGS } from "./catalog/error_catalogs.ts";
 import { inputErrorTemplates } from "../../input/src/input_errors.ts";
 import { physicsErrorTemplates } from "../../physics/src/physics_errors.ts";
 import { procgenErrorTemplates } from "../../procgen/src/procgen_errors.ts";
@@ -31,6 +36,10 @@ const CATALOGS: readonly {
   { pkg: "style", prefix: /^TAE4\d{3}$/, templates: styleErrorTemplates },
   { pkg: "animation", prefix: /^TAE5\d{3}$/, templates: animationErrorTemplates },
   { pkg: "physics", prefix: /^TAE6\d{3}$/, templates: physicsErrorTemplates },
+  // M04 §15: 70xx registry, 71xx import tool, 72xx documents (in assets with the document model,
+  // see the implementation note there), 73xx Levels, 74xx Prefabs, 75xx Chunk Keys.
+  { pkg: "assets", prefix: /^TAE7[0-2]\d\d$/, templates: assetsErrorTemplates },
+  { pkg: "world", prefix: /^TAE7[3-5]\d\d$/, templates: worldErrorTemplates },
   // ADR 0038: TAE79xx belongs to procgen (the M04 world catalog keeps 7000-7899).
   { pkg: "procgen", prefix: /^TAE79\d{2}$/, templates: procgenErrorTemplates },
   { pkg: "engine", prefix: /^TAE9\d{3}$/, templates: engineErrorTemplates },
@@ -39,6 +48,24 @@ const CATALOGS: readonly {
 const allTemplates = CATALOGS.flatMap(({ pkg, templates }) =>
   Object.entries(templates).map(([key, template]) => ({ pkg, key, template }))
 );
+
+/** Codes retired in M04: their docs heading stays, marked "retired", and no catalog defines them. */
+const RETIRED: readonly { readonly code: string; readonly title: string }[] = [
+  { code: "TAE9007", title: "Level request replaced (retired)" },
+  { code: "TAE9010", title: "Level request before the Simulation exists (retired)" },
+];
+
+Deno.test("the engine catalog lists exactly the catalogs this test checks", () => {
+  assertEquals(
+    ERROR_CATALOGS.map(({ pkg }) => pkg).sort(),
+    CATALOGS.map(({ pkg }) => pkg).sort(),
+  );
+});
+
+Deno.test("retired codes are defined by no catalog", () => {
+  const codes = new Set<string>(allTemplates.map(({ template }) => template.code));
+  for (const { code } of RETIRED) assert(!codes.has(code), code);
+});
 
 Deno.test("error codes are unique across every catalog", () => {
   const codes = allTemplates.map(({ template }) => template.code);
@@ -62,10 +89,10 @@ Deno.test("docs/errors.md has exactly one heading and anchor per code, and no ot
     code: m[1],
     title: m[2].trim(),
   }));
-  const expected = allTemplates.map(({ template }) => ({
-    code: template.code,
-    title: template.title,
-  }));
+  const expected = [
+    ...allTemplates.map(({ template }) => ({ code: template.code, title: template.title })),
+    ...RETIRED,
+  ];
   assertEquals(
     [...headings].sort((a, b) => a.code.localeCompare(b.code)),
     [...expected].sort((a, b) => a.code.localeCompare(b.code)),

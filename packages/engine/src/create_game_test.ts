@@ -64,9 +64,11 @@ Deno.test("engine Plugins register first, in order, then the Game's Plugins", ()
       "style",
       "procgen",
       "input",
+      "assets",
       "animation",
       "physics",
       "render",
+      "world",
       "engine",
       "engineTest",
     ]);
@@ -255,14 +257,15 @@ Deno.test("a browser Game is created without touching the DOM; start needs a con
     const systems = game.printSystems();
     for (
       const line of [
-        "postTick    9  render.snapshot       render      after core.hierarchy",
-        "preRender   1  render.quality        render",
-        "preRender   2  render.style          render      after render.quality",
-        "preRender   7  render.cull",
-        "preRender   8  style.debugDraw       style",
-        "render      1  render.draw",
-        "postRender  1  input.haptics",
-        "postRender  2  engine.overlay",
+        "postTick    11  render.snapshot       render      after core.hierarchy",
+        "preRender   1   render.quality        render",
+        "preRender   2   render.style          render      after render.quality",
+        "preRender   4   render.skinning       render      after render.sync, before render.particles",
+        "preRender   8   render.cull",
+        "preRender   9   style.debugDraw       style",
+        "render      1   render.draw",
+        "postRender  1   input.haptics",
+        "postRender  2   engine.overlay",
       ]
     ) {
       assert(systems.includes(line), `${line}\n${systems}`);

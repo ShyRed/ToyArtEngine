@@ -41,6 +41,14 @@ export function renderSystems(backend: () => RenderBackend | null) {
         "Interpolates by alpha, applies mesh.offset and the Floating Origin, writes the Object3Ds, swaps geometry/material on change.",
       run: () => backend()?.sync(),
     }),
+    skinning: defineSystem({
+      phase: "preRender",
+      after: ["render.sync"],
+      before: ["render.particles"],
+      doc:
+        "Samples the glTF clips of every skinned model slot from its animatorPose pose rows (interpolated by alpha, or stepped) into bones and morph weights.",
+      run: () => backend()?.skinning(),
+    }),
     particles: defineSystem({
       phase: "preRender",
       after: ["render.sync"],

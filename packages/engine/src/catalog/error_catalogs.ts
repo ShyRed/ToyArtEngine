@@ -1,0 +1,42 @@
+/**
+ * Every engine error catalog with its package (internal): what the engine catalog lists and what
+ * `errors_catalog_test.ts` checks against docs/errors.md.
+ *
+ * The `*ErrorTemplates` objects are not part of any package's public API (their factories are), so
+ * this one module reads them by path. Every module it imports is three-free and DOM-free.
+ *
+ * @module
+ */
+
+import type { ErrorTemplate } from "@toyart/core";
+import { animationErrorTemplates } from "../../../animation/src/animation_errors.ts";
+import { assetsErrorTemplates } from "../../../assets/src/assets_errors.ts";
+import { coreErrorTemplates } from "../../../core/src/errors/core_errors.ts";
+import { inputErrorTemplates } from "../../../input/src/input_errors.ts";
+import { physicsErrorTemplates } from "../../../physics/src/physics_errors.ts";
+import { procgenErrorTemplates } from "../../../procgen/src/procgen_errors.ts";
+import { renderErrorTemplates } from "../../../render/src/render_errors.ts";
+import { styleErrorTemplates } from "../../../style/src/style_errors.ts";
+import { worldErrorTemplates } from "../../../world/src/world_errors.ts";
+import { engineErrorTemplates } from "../engine_errors.ts";
+
+/** One package's catalog. */
+export interface ErrorCatalog {
+  /** Short package name ("core", "assets", ...). */
+  readonly pkg: string;
+  readonly templates: Readonly<Record<string, ErrorTemplate<never>>>;
+}
+
+/** Every catalog, in package order. */
+export const ERROR_CATALOGS: readonly ErrorCatalog[] = [
+  { pkg: "core", templates: coreErrorTemplates },
+  { pkg: "render", templates: renderErrorTemplates },
+  { pkg: "input", templates: inputErrorTemplates },
+  { pkg: "style", templates: styleErrorTemplates },
+  { pkg: "animation", templates: animationErrorTemplates },
+  { pkg: "physics", templates: physicsErrorTemplates },
+  { pkg: "assets", templates: assetsErrorTemplates },
+  { pkg: "world", templates: worldErrorTemplates },
+  { pkg: "procgen", templates: procgenErrorTemplates },
+  { pkg: "engine", templates: engineErrorTemplates },
+];

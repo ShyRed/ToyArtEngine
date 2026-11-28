@@ -1,10 +1,11 @@
 /**
- * Playwright e2e test of the demo (M02 contract §15.5, M03 contract §13.5) on WebGL2 with
- * SwiftShader: open the demo production build with `?automation=1`, run the scripted route of
- * `demo_route.ts` through `window.__toyart` (dash down a lane, three gears, the portal, a shelf
- * gear), check that Shelf 1 loaded with the Storybook look and the HUD counts the gears, switch the
- * Quality Preset from low to high and back through the HUD menu, and check that nothing logged an error,
- * a recompile (TAE2013) or a missing palette slot (TAE4002).
+ * Playwright e2e test of the demo (M02 contract §15.5, M03 contract §13.5, M04 §17.4) on WebGL2
+ * with SwiftShader: open the demo production build with `?automation=1`, wait until the skinned
+ * wind-up toy and the wind-up mouse are drawn, run the scripted route of `demo_route.ts` through
+ * `window.__toyart` (dash down a lane, three gears, the portal's `levelPortal` to
+ * `level.shelf-one`, a shelf gear), check that Shelf 1 loaded with the Storybook look and the HUD
+ * counts the gears, switch the Quality Preset from low to high and back through the HUD menu, and
+ * check that nothing logged an error, a recompile (TAE2013) or a missing palette slot (TAE4002).
  *
  * Needs the demo built with `VITE_TOYART_AUTOMATION=true` and served by `vite preview` from
  * `apps/demo` at `TOYART_E2E_DEMO_URL` (default http://localhost:4174); the e2e runner
@@ -25,10 +26,12 @@ const baseUrl = Deno.env.get("TOYART_E2E_DEMO_URL") ?? "http://localhost:4174";
 const READY_TIMEOUT_MS = 60_000;
 /** How long a Quality switch may take on SwiftShader (it compiles every graph before showing it). */
 const QUALITY_TIMEOUT_MS = 60_000;
+/** How long the Tabletop's glTF models (the Player and the wind-up mouse) may take to load. */
+const MODELS_TIMEOUT_MS = 60_000;
 
 Deno.test({
   name:
-    "demo: dash, three gears, the portal to Shelf 1, a shelf gear, Quality low, high, low (WebGL2)",
+    "demo: skinned toys, dash, three gears, the portal to Shelf 1, a shelf gear, Quality low, high, low (WebGL2)",
   // Playwright keeps its connection and timers alive between calls.
   sanitizeOps: false,
   sanitizeResources: false,
@@ -57,14 +60,28 @@ Deno.test({
         throw new Error(`The demo did not become ready: ${error}\n${consoleErrors.join("\n")}`);
       });
 
+      // The Tabletop draws two skinned models: the Player's wind-up toy and the wind-up mouse.
+      await page.waitForFunction(
+        // deno-lint-ignore no-window
+        () => window.__toyart!.renderInfo().models.skinned >= 2,
+        undefined,
+        { timeout: MODELS_TIMEOUT_MS },
+      );
+      // deno-lint-ignore no-window
+      const models = await page.evaluate(() => window.__toyart!.renderInfo().models);
+      assertEquals(models.placeholders, 0, "no checker toy block: every model Asset loaded");
+
       // The route is self-contained, so it can run in the page from its source text.
       const result = await page.evaluate(
         `(${runDemoRoute.toString()})(window.__toyart)`,
       ) as DemoRouteResult;
       assertEquals(result.tabletopGearsAtStart, 6);
       assertEquals(result.tabletopGearsLeft, 3);
-      assertEquals(result.shelfLoaded, true);
+      assertEquals(result.levelAfterPortal, { current: "shelfOne", currentId: "level.shelf-one" });
       assertEquals(result.shelfGearsLeft, result.shelfGearsAtStart - 1);
+      // deno-lint-ignore no-window
+      const level = await page.evaluate(() => window.__toyart!.level());
+      assertEquals([level.current, level.currentId], ["shelfOne", "level.shelf-one"]);
 
       // The HUD is HTML over the canvas; frame phases ran with the last step.
       assertEquals(await page.textContent("#gear-counter"), "Gears 4 / 11");

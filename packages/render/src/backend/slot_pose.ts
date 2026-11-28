@@ -14,6 +14,12 @@
  *
  * so a squash with pivot "base" keeps the feet on the ground.
  *
+ * The pivot points come from a {@link SlotPivot} in object units before `B`: a `mesh` box uses
+ * {@link BOX_PIVOT}; a glTF model (M04 §12.1, drawn at native size, so `size` = 1) uses its bounds:
+ * base = the model's floor under the bounds center, center = the bounds center. Stop-motion
+ * Entities (ANI-08, M04 §12.6) show `feelPose` without interpolation: `feelT` is then 1 while the
+ * transform keeps `t`.
+ *
  * @module
  */
 
@@ -44,6 +50,29 @@ export interface SlotPose {
   baseY: number;
 }
 
+/** The feel pivots and the bottom of a drawn object, in object units before the base scale. */
+export interface SlotPivot {
+  readonly baseX: number;
+  readonly baseY: number;
+  readonly baseZ: number;
+  readonly centerX: number;
+  readonly centerY: number;
+  readonly centerZ: number;
+  /** Object-space height of the bottom (blob shadow height). */
+  readonly bottomY: number;
+}
+
+/** The pivots of a unit box (`mesh` Entities). */
+export const BOX_PIVOT: SlotPivot = {
+  baseX: 0,
+  baseY: -0.5,
+  baseZ: 0,
+  centerX: 0,
+  centerY: 0,
+  centerZ: 0,
+  bottomY: -0.5,
+};
+
 /** A pose to reuse across Frames. */
 export function createSlotPose(): SlotPose {
   return {
@@ -61,12 +90,14 @@ const offsetRotation: Quat = quat.identity();
 const feelRotation: Quat = quat.identity();
 const objectRotation: Quat = quat.identity();
 const localOffset: Vec3 = vec3.create();
-const pivot: Vec3 = vec3.create();
+const pivotPoint: Vec3 = vec3.create();
 const pivotMoved: Vec3 = vec3.create();
 
 /**
  * Composes the pose at interpolation `t` from a slot snapshot and the mesh size. Writes the
  * interpolated transform position (without offsets) into `world` and the visual pose into `out`.
+ * `pivot` places the feel pivots (default: the unit box); `feelT` interpolates `feelPose`
+ * (default `t`; 1 for stepped Entities).
  */
 export function composeSlotPose(
   snapshot: Float64Array,
@@ -76,6 +107,8 @@ export function composeSlotPose(
   sizeZ: number,
   world: Vec3,
   out: SlotPose,
+  pivot: SlotPivot = BOX_PIVOT,
+  feelT: number = t,
 ): SlotPose {
   world.x = mix(snapshot, POSITION, t);
   world.y = mix(snapshot, POSITION + 1, t);
@@ -92,39 +125,44 @@ export function composeSlotPose(
   quat.multiply(objectRotation, transformRotation, offsetRotation);
   quat.fromEulerDeg(
     feelRotation,
-    mix(snapshot, FEEL_ROTATION, t),
-    mix(snapshot, FEEL_ROTATION + 1, t),
-    mix(snapshot, FEEL_ROTATION + 2, t),
+    mix(snapshot, FEEL_ROTATION, feelT),
+    mix(snapshot, FEEL_ROTATION + 1, feelT),
+    mix(snapshot, FEEL_ROTATION + 2, feelT),
   );
 
   const baseX = mix(snapshot, SCALE, t) * sizeX * mix(snapshot, OFFSET_SCALE, t);
   const baseY = mix(snapshot, SCALE + 1, t) * sizeY * mix(snapshot, OFFSET_SCALE + 1, t);
   const baseZ = mix(snapshot, SCALE + 2, t) * sizeZ * mix(snapshot, OFFSET_SCALE + 2, t);
-  const feelX = mix(snapshot, FEEL_SCALE, t);
-  const feelY = mix(snapshot, FEEL_SCALE + 1, t);
-  const feelZ = mix(snapshot, FEEL_SCALE + 2, t);
+  const feelX = mix(snapshot, FEEL_SCALE, feelT);
+  const feelY = mix(snapshot, FEEL_SCALE + 1, feelT);
+  const feelZ = mix(snapshot, FEEL_SCALE + 2, feelT);
 
   // Offsets in the Entity's frame: offset.position + feel.position, rotated by the transform.
   vec3.set(
     localOffset,
-    mix(snapshot, OFFSET_POSITION, t) + mix(snapshot, FEEL_POSITION, t),
-    mix(snapshot, OFFSET_POSITION + 1, t) + mix(snapshot, FEEL_POSITION + 1, t),
-    mix(snapshot, OFFSET_POSITION + 2, t) + mix(snapshot, FEEL_POSITION + 2, t),
+    mix(snapshot, OFFSET_POSITION, t) + mix(snapshot, FEEL_POSITION, feelT),
+    mix(snapshot, OFFSET_POSITION + 1, t) + mix(snapshot, FEEL_POSITION + 1, feelT),
+    mix(snapshot, OFFSET_POSITION + 2, t) + mix(snapshot, FEEL_POSITION + 2, feelT),
   );
   vec3.applyQuat(localOffset, localOffset, transformRotation);
   vec3.add(out.position, world, localOffset);
 
   // Feel scale and rotation about the pivot: R · (P − Rf · (Sf ⊙ P)).
   const center = snapshot[CURRENT + FEEL_PIVOT] === 1;
-  vec3.set(pivot, 0, center ? 0 : -0.5 * baseY, 0);
-  vec3.set(pivotMoved, 0, pivot.y * feelY, 0);
+  vec3.set(
+    pivotPoint,
+    (center ? pivot.centerX : pivot.baseX) * baseX,
+    (center ? pivot.centerY : pivot.baseY) * baseY,
+    (center ? pivot.centerZ : pivot.baseZ) * baseZ,
+  );
+  vec3.set(pivotMoved, pivotPoint.x * feelX, pivotPoint.y * feelY, pivotPoint.z * feelZ);
   vec3.applyQuat(pivotMoved, pivotMoved, feelRotation);
-  vec3.sub(pivotMoved, pivot, pivotMoved);
+  vec3.sub(pivotMoved, pivotPoint, pivotMoved);
   vec3.applyQuat(pivotMoved, pivotMoved, objectRotation);
   vec3.add(out.position, out.position, pivotMoved);
 
   quat.multiply(out.rotation, objectRotation, feelRotation);
   vec3.set(out.scale, baseX * feelX, baseY * feelY, baseZ * feelZ);
-  out.baseY = out.position.y - 0.5 * Math.abs(out.scale.y);
+  out.baseY = out.position.y + pivot.bottomY * Math.abs(out.scale.y);
   return out;
 }

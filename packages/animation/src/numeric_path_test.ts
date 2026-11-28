@@ -47,6 +47,11 @@ function fakeRegistry(definitions: readonly ComponentDefinition[]): RegistryView
           fields: d.fields,
           behavior: false,
           visual: d.visual,
+          version: d.version,
+          migrations: d.migrations,
+          authored: d.authored,
+          persist: d.persist,
+          formerNames: d.formerNames,
         };
     },
     similarNames: (_kind, name) => didYouMean(name, [...byName.keys()]),

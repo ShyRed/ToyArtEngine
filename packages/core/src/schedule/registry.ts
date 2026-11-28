@@ -17,6 +17,7 @@
  */
 
 import type { ComponentDefinition } from "../ecs/component.ts";
+import type { ComponentMigration } from "../ecs/component_migration.ts";
 import type { QuerySpec } from "../ecs/query.ts";
 import type { ResourceDefinition } from "../ecs/resource.ts";
 import type { Fields } from "../ecs/schema.ts";
@@ -39,6 +40,16 @@ export interface RegisteredComponent {
   readonly behavior: boolean;
   /** True for visual-only Components (M03 §2.1): excluded from the default hashWorld set. */
   readonly visual: boolean;
+  /** Schema version (M04 §4.1), copied from the definition. */
+  readonly version: number;
+  /** Upgrade steps from every older version, copied from the definition. */
+  readonly migrations: readonly ComponentMigration[];
+  /** False for runtime-derived Components (never in Level/Prefab documents). */
+  readonly authored: boolean;
+  /** False for Components never stored in Saves. */
+  readonly persist: boolean;
+  /** Names this Component had before a rename. */
+  readonly formerNames: readonly string[];
 }
 /** One registered System. */
 export interface RegisteredSystem {
@@ -130,6 +141,7 @@ export interface PluginRecord {
 }
 
 const NO_STRINGS: readonly string[] = Object.freeze([]);
+const NO_MIGRATIONS: readonly ComponentMigration[] = Object.freeze([]);
 
 /**
  * Internal registry. createSimulation registers every Plugin, then freezes it; the public side is
@@ -343,6 +355,11 @@ export class Registry implements RegistryView {
       fields: definition.fields,
       behavior,
       visual: definition.visual === true,
+      version: definition.version ?? 1,
+      migrations: definition.migrations ?? NO_MIGRATIONS,
+      authored: definition.authored ?? true,
+      persist: definition.persist ?? true,
+      formerNames: definition.formerNames ?? NO_STRINGS,
     };
     this.#components.push(record);
     this.#componentByName.set(definition.name, record);

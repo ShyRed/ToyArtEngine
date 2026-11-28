@@ -1,0 +1,48 @@
+{
+  "$schema": "../schemas/prefab.schema.json",
+  "type": "prefab",
+  "formatVersion": 1,
+  "id": "prefab.gear",
+  "componentVersions": {
+    "collider": 1,
+    "gear": 1,
+    "idleMotion": 1,
+    "mesh": 1,
+    "readability": 1,
+    "transform": 1
+  },
+  "doc": "A collectible gear lying flat (top-down Levels): a gold torus that spins and bobs on a pickup sensor. Its Level entry id must be unique across the demo (progress remembers gears by it).",
+  "entities": [
+    {
+      "id": "root",
+      "collider": {
+        "layer": "pickup",
+        "sensor": true,
+        "shape": {
+          "kind": "sphere",
+          "radius": 0.45
+        }
+      },
+      "gear": {},
+      "idleMotion": {
+        "bob": true,
+        "spin": true,
+        "spinAxis": "x"
+      },
+      "mesh": {
+        "color": "collectible",
+        "family": "collectible",
+        "shape": "torus",
+        "size": {
+          "x": 0.6,
+          "y": 0.18,
+          "z": 0.6
+        }
+      },
+      "readability": {
+        "role": "collectible"
+      },
+      "transform": {}
+    }
+  ]
+}

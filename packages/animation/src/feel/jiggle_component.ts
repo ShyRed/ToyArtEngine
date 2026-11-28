@@ -13,11 +13,14 @@ export const Jiggle = defineComponent("jiggle", {
   fields: {
     amount: field.number({ default: 0.06, min: 0, max: 0.3 }),
     spring: field.enum(["bouncy", "snappy", "soft"], { default: "bouncy" }),
-    value: field.number({}),
-    velocity: field.number({}),
-    lastVelocityY: field.number({}), // state
-    /** State: last Tick's transform.position.y (vertical velocity from deltas). */
-    lastY: field.number({ unit: "m" }),
+    value: field.number({ runtime: true, doc: "State: current wobble of the vertical scale." }),
+    velocity: field.number({ runtime: true, doc: "State: wobble spring velocity." }),
+    lastVelocityY: field.number({ runtime: true, doc: "State: last Tick's vertical velocity." }),
+    lastY: field.number({
+      unit: "m",
+      runtime: true,
+      doc: "State: last Tick's transform.position.y (vertical velocity from deltas).",
+    }),
   },
 });
 

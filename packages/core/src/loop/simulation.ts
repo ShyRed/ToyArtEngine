@@ -110,6 +110,11 @@ export interface Simulation {
   afterTick(callback: () => void): void;
   /** Run Plugin disposers (reverse order); afterwards every method throws TAE1111. */
   dispose(): void;
+  /**
+   * Internal seam (M04 §4.6, §18.2): called before every Tick that step() runs; may throw (engine
+   * uses it for TAE7305 while a Level switch holds Ticks). null removes it.
+   */
+  setStepGuard(guard: (() => void) | null): void;
 }
 
 /** Defaults of {@link SimulationOptions}. */
@@ -395,6 +400,8 @@ class Loop implements Simulation {
   /** How many Plugin loads resolved (a retry starts after them). */
   #loadsDone = 0;
   #loaded: boolean;
+  /** Called before every Tick of step() (M04 §4.6); null when none. */
+  #stepGuard: (() => void) | null = null;
 
   constructor(parts: LoopParts) {
     this.#parts = parts;
@@ -435,7 +442,10 @@ class Loop implements Simulation {
     const clock = this.#parts.clock;
     clock.beginStepFrame(ticks);
     this.#runPhase("input");
-    for (let i = 0; i < ticks; i++) this.#runTick();
+    for (let i = 0; i < ticks; i++) {
+      if (this.#stepGuard !== null) this.#stepGuard();
+      this.#runTick();
+    }
     this.#accumulator = 0;
     clock.alpha = 1;
     this.#runFramePhases();
@@ -452,23 +462,31 @@ class Loop implements Simulation {
     const scale = clock.scale;
     clock.beginAdvanceFrame(realDelta, scale);
     this.#runPhase("input");
-    if (!clock.paused) this.#accumulator += realDelta * scale;
+    // Tick holds (M04 §4.6): a hold active when the Frame starts stops its accumulation. The last
+    // release clears the accumulator.
+    if (clock.takeAccumulatorClear()) this.#accumulator = 0;
+    const held = clock.held;
+    if (!clock.paused && !held) this.#accumulator += realDelta * scale;
 
     const fixedDelta = clock.fixedDelta;
     let ticksRun = 0;
-    // A pause during a catch-up Tick (time.pause() or the "pause" error policy) ends the catch-up
-    // at once, so the state stops at the Tick where the Game paused.
+    // A pause or a hold taken during a catch-up Tick (time.pause(), the "pause" error policy, a
+    // Level switch's hold) ends the catch-up at once, so the state stops at that Tick whatever the
+    // Frame timing (the switch Tick of a Level does not depend on leftover catch-up Ticks).
     while (
-      this.#accumulator + ACCUMULATOR_EPSILON >= fixedDelta &&
-      ticksRun < settings.maxCatchUpTicks && !clock.paused
+      !held && this.#accumulator + ACCUMULATOR_EPSILON >= fixedDelta &&
+      ticksRun < settings.maxCatchUpTicks && !clock.paused && !clock.held
     ) {
       this.#runTick();
       this.#accumulator -= fixedDelta;
       ticksRun += 1;
     }
     let ticksDropped = 0;
-    if (clock.paused) {
-      // Whole Ticks still due when the Game paused are discarded, not counted as dropped.
+    // Held: nothing accumulated, nothing dropped, alpha keeps its last value (render holds the pose).
+    if (held) {
+      ticksDropped = 0;
+    } else if (clock.paused || clock.held) {
+      // Whole Ticks still due when the Game paused or a hold began are discarded, not dropped.
       this.#accumulator %= fixedDelta;
     } else if (this.#accumulator + ACCUMULATOR_EPSILON >= fixedDelta) {
       ticksDropped = Math.floor((this.#accumulator + ACCUMULATOR_EPSILON) / fixedDelta);
@@ -477,7 +495,7 @@ class Loop implements Simulation {
       this.#warnCatchUp(ticksDropped);
     }
     if (this.#accumulator < 0) this.#accumulator = 0;
-    clock.alpha = Math.min(this.#accumulator / fixedDelta, 1);
+    if (!held) clock.alpha = Math.min(this.#accumulator / fixedDelta, 1);
     this.#runFramePhases();
 
     this.#report.ticksRun = ticksRun;
@@ -500,6 +518,10 @@ class Loop implements Simulation {
       });
     }
     record.enabled = enabled;
+  }
+
+  setStepGuard(guard: (() => void) | null): void {
+    this.#stepGuard = guard;
   }
 
   dispose(): void {

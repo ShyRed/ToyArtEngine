@@ -1,6 +1,6 @@
 /**
- * The sandbox's input options (M02 contract §11.1): the engine defaults plus seven level-switch
- * Actions on Digit1..Digit7 (Digit5..Digit7 added in M03 §13.1–§13.2; an Action a recording lacks
+ * The sandbox's input options (M02 contract §11.1): the engine defaults plus eight level-switch
+ * Actions on Digit1..Digit8 (Digit5..Digit7 added in M03 §13.1–§13.2, Digit8 in M04 §14.6; an Action a recording lacks
  * stays released headless, so the M02 recordings are unaffected).
  *
  * Actions and Bindings can only be declared through `createGame({ input })`, so every sandbox Game
@@ -28,6 +28,8 @@ declare module "@toyart/engine" {
     levelReferenceStorybook: true;
     /** Digit7: load the platformer course with the Storybook backdrop. */
     levelPlatformerStorybook: true;
+    /** Digit8: load the assets demo Level (`level.assets-demo`, a Level document). */
+    levelAssetsDemo: true;
   }
 }
 
@@ -41,5 +43,6 @@ export const sandboxInputOptions: InputOptions = {
     levelReferenceDiorama: ["Digit5"],
     levelReferenceStorybook: ["Digit6"],
     levelPlatformerStorybook: ["Digit7"],
+    levelAssetsDemo: ["Digit8"],
   },
 };

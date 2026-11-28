@@ -1,0 +1,321 @@
+{
+  "$schema": "../../../schemas/asset-manifest.schema.json",
+  "type": "assetManifest",
+  "formatVersion": 1,
+  "assets": {
+    "anim.windup-mouse": {
+      "type": "animationGraph",
+      "deps": [
+        "mesh.char-windup-mouse"
+      ],
+      "file": "anim/windup-mouse.animgraph.json",
+      "hash": "sha256-4952ea3a897b1977ef83280c1ef579101d42e248bdc6bd8cde00ae94773a2b8e",
+      "size": 1628
+    },
+    "anim.windup-player": {
+      "type": "animationGraph",
+      "deps": [
+        "mesh.char-windup-player"
+      ],
+      "file": "anim/windup-player.animgraph.json",
+      "hash": "sha256-60eec5d38d394d940560a40a78d5e2b10be5be1257bec547d79802ed6af9803b",
+      "size": 3662
+    },
+    "level.shelf-one": {
+      "type": "level",
+      "deps": [
+        "prefab.block",
+        "prefab.book",
+        "prefab.gear-upright",
+        "prefab.portal",
+        "prefab.shelf-board-moving",
+        "prefab.windup-mouse",
+        "prefab.windup-player"
+      ],
+      "file": "levels/shelf-one.level.json",
+      "hash": "sha256-93c385c6e268b27a0703f8601f9d91dc22626a67374d04f61dae1be2abdfbbd5",
+      "links": [
+        "level.tabletop"
+      ],
+      "size": 22364
+    },
+    "level.tabletop": {
+      "type": "level",
+      "deps": [
+        "prefab.block",
+        "prefab.block-felt",
+        "prefab.book",
+        "prefab.gear",
+        "prefab.portal",
+        "prefab.windup-mouse",
+        "prefab.windup-player"
+      ],
+      "file": "levels/tabletop.level.json",
+      "hash": "sha256-f6718d126b1427838f84b34b2c1d4deb839e02c8df06e857b1f9ebdad743f686",
+      "links": [
+        "level.shelf-one"
+      ],
+      "size": 20512
+    },
+    "mesh.char-windup-mouse": {
+      "type": "mesh",
+      "deps": [],
+      "file": "imported/mesh.char-windup-mouse.glb",
+      "hash": "sha256-f57b54ea9f8c35203bb7f30b18322f28843546cc265eb0d05858fb309723d38c",
+      "import": {
+        "compression": "meshopt",
+        "textures": "etc1s"
+      },
+      "meta": {
+        "bones": [
+          "root",
+          "hips",
+          "head",
+          "key",
+          "foot-l",
+          "foot-r",
+          "ear-l",
+          "ear-r",
+          "tail-1",
+          "tail-2"
+        ],
+        "bounds": {
+          "max": {
+            "x": 0.08,
+            "y": 0.235,
+            "z": 0.199
+          },
+          "min": {
+            "x": -0.08,
+            "y": 0,
+            "z": -0.262
+          }
+        },
+        "clips": {
+          "hurt": {
+            "durationS": 0.4
+          },
+          "idle": {
+            "durationS": 1.6
+          },
+          "run": {
+            "durationS": 0.5
+          },
+          "walk": {
+            "durationS": 0.8
+          }
+        },
+        "materials": [
+          {
+            "color": "warm-gray",
+            "family": "felt",
+            "map": false,
+            "name": "felt_body"
+          },
+          {
+            "color": "bubblegum",
+            "family": "vinyl",
+            "map": false,
+            "name": "vinyl_nose"
+          },
+          {
+            "color": "collectible",
+            "family": "paintedMetal",
+            "map": false,
+            "name": "paintedMetal_key"
+          },
+          {
+            "color": "ink",
+            "family": "vinyl",
+            "map": false,
+            "name": "vinyl_eyes"
+          }
+        ],
+        "morphs": [
+          "eyes-closed"
+        ],
+        "skinned": true,
+        "triangles": 3236
+      },
+      "size": 47020,
+      "source": {
+        "file": "source/char-windup-mouse.glb",
+        "hash": "sha256-d131d3bc859b30f5ded16339e2648f6d5645033d156f31f38e8c84a7eaa74a5c"
+      }
+    },
+    "mesh.char-windup-player": {
+      "type": "mesh",
+      "deps": [],
+      "file": "imported/mesh.char-windup-player.glb",
+      "hash": "sha256-e421fc88a4b17d8875673851e28fe9e77c778bb8262a37517b92b87417b29387",
+      "import": {
+        "compression": "meshopt",
+        "textures": "etc1s"
+      },
+      "meta": {
+        "bones": [
+          "root",
+          "hips",
+          "head",
+          "key",
+          "foot-l",
+          "foot-r"
+        ],
+        "bounds": {
+          "max": {
+            "x": 0.28,
+            "y": 1,
+            "z": 0.28
+          },
+          "min": {
+            "x": -0.28,
+            "y": 0,
+            "z": -0.435
+          }
+        },
+        "clips": {
+          "fall": {
+            "durationS": 0.8
+          },
+          "fidget-1": {
+            "durationS": 2
+          },
+          "hurt": {
+            "durationS": 0.4
+          },
+          "idle": {
+            "durationS": 2
+          },
+          "jump-air": {
+            "durationS": 0.6
+          },
+          "jump-start": {
+            "durationS": 0.2
+          },
+          "land": {
+            "durationS": 0.3
+          },
+          "run": {
+            "durationS": 0.6
+          },
+          "victory": {
+            "durationS": 1.2
+          },
+          "walk": {
+            "durationS": 1
+          }
+        },
+        "materials": [
+          {
+            "color": "hero-primary",
+            "family": "vinyl",
+            "map": false,
+            "name": "vinyl_body"
+          },
+          {
+            "color": "collectible",
+            "family": "paintedMetal",
+            "map": false,
+            "name": "paintedMetal_key"
+          },
+          {
+            "color": "ink",
+            "family": "vinyl",
+            "map": false,
+            "name": "vinyl_eyes"
+          }
+        ],
+        "morphs": [
+          "squash",
+          "eyes-closed"
+        ],
+        "skinned": true,
+        "triangles": 6088
+      },
+      "size": 85680,
+      "source": {
+        "file": "source/char-windup-player.glb",
+        "hash": "sha256-832ea2defaf9518ee77a16ffda49a95b54515a261a66fb8f028157e386e04724"
+      }
+    },
+    "prefab.block": {
+      "type": "prefab",
+      "deps": [],
+      "file": "prefabs/block.prefab.json",
+      "hash": "sha256-0335d0bb62f631f2d01e2e61b56841564fa6fbf688233c151198add3ed6f51ef",
+      "size": 980
+    },
+    "prefab.block-felt": {
+      "type": "prefab",
+      "deps": [
+        "prefab.block"
+      ],
+      "file": "prefabs/block-felt.prefab.json",
+      "hash": "sha256-a1b135cf804480a3de5e7d2b98a5a308c0e99111e18c22042e5c247bb645bf5d",
+      "size": 604
+    },
+    "prefab.book": {
+      "type": "prefab",
+      "deps": [
+        "prefab.block"
+      ],
+      "file": "prefabs/book.prefab.json",
+      "hash": "sha256-55f24966cb0fedbe229117303da02051e0e4210d43c65304987dc794dcd5ad9e",
+      "size": 472
+    },
+    "prefab.gear": {
+      "type": "prefab",
+      "deps": [],
+      "file": "prefabs/gear.prefab.json",
+      "hash": "sha256-30a53fa84f187ecf55eddcea81ea1b0e450fdd72b40fb06039869ee5b6c6c464",
+      "size": 1072
+    },
+    "prefab.gear-upright": {
+      "type": "prefab",
+      "deps": [
+        "prefab.gear"
+      ],
+      "file": "prefabs/gear-upright.prefab.json",
+      "hash": "sha256-96d625f952e18882ef66965c46dedeac58bb56dbf434423a50a0b8ae4e195ed0",
+      "size": 626
+    },
+    "prefab.portal": {
+      "type": "prefab",
+      "deps": [],
+      "file": "prefabs/portal.prefab.json",
+      "hash": "sha256-ba41f5c64a842eda6d8325503c3193073e8839107822d4f14f8e108f28dc3120",
+      "links": [
+        "level.tabletop"
+      ],
+      "size": 2598
+    },
+    "prefab.shelf-board-moving": {
+      "type": "prefab",
+      "deps": [],
+      "file": "prefabs/shelf-board-moving.prefab.json",
+      "hash": "sha256-eff44bda1820c54662cb6caf99dc642f0fc2f8d51313dc3bb1d1a83959fe9295",
+      "size": 986
+    },
+    "prefab.windup-mouse": {
+      "type": "prefab",
+      "deps": [
+        "anim.windup-mouse",
+        "mesh.char-windup-mouse"
+      ],
+      "file": "prefabs/windup-mouse.prefab.json",
+      "hash": "sha256-7801c43a21afd25e46c2e71b7eb2ffbf878fac71153d98eed390e5e05c54328c",
+      "size": 1399
+    },
+    "prefab.windup-player": {
+      "type": "prefab",
+      "deps": [
+        "anim.windup-player",
+        "mesh.char-windup-player"
+      ],
+      "file": "prefabs/windup-player.prefab.json",
+      "hash": "sha256-f57cbaf51c082f1e7796b1f0e46965fc621621d69208c426d493692322e1c43b",
+      "size": 1373
+    }
+  },
+  "importer": 2
+}

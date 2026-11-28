@@ -456,3 +456,6 @@ cov_profile/
 
 # QA-04 baselines of backend keys other than the committed ones (deno task visual -- --local)
 apps/sandbox/baselines/local/
+
+# Level files the assets e2e test writes for its hot reload check (M04 §14.6)
+apps/sandbox/content/levels/e2e-*.level.json

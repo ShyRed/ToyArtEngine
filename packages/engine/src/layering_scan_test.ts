@@ -6,7 +6,16 @@
  *   `@toyart/physics`, or a relative path into those packages: render reads their data by
  *   Component name or through injected seams (U10);
  * - `tools/visual/` imports nothing from `packages/` except `@toyart/style`'s OKLab helpers, and in
- *   tests `@toyart/render`'s `encodePng`.
+ *   tests `@toyart/render`'s `encodePng`;
+ * - M04 §2, §17.7: no package source imports the import tooling (`@gltf-transform/*`,
+ *   `meshoptimizer`, `ktx2-encoder`, `ktx-parse`, `draco3dgltf`, `ajv`; ajv only in tests); only
+ *   `load_gltf_addons.ts` imports three's glTF loader addons, the meshopt decoder and
+ *   `SkeletonUtils`; no import specifier under `packages/` or `apps/` contains `?`; `vite` only in
+ *   `packages/assets/vite/` (re-exported only by `packages/engine/vite.ts`); `fileAssetSource`
+ *   never appears in engine sources, the demo or an app's `main.ts`.
+ * - M04 §2 (implementation note): only tests, benches and test support (`*_test.ts`, `*_bench.ts`,
+ *   `*_benches.ts`, `bench_*.ts`, `*test_support.ts`, `*_kit.ts`, `*_fixture.ts`) of another
+ *   package may import `@toyart/engine`; shipped sources keep the layering of §2.
  *
  * Needs --allow-read.
  *
@@ -88,6 +97,87 @@ Deno.test("tools/visual imports only @toyart/style's OKLab helpers (and encodePn
       const isColor = /oklab|srgb|linear/i.test(imported);
       if (!isColor) problems.push(`${name}: ${imported} from @toyart/style`);
     }
+  }
+  assertEquals(problems, []);
+});
+
+/** Source files of a scan, tests included, minus generated and vendored code. */
+function isScanned(name: string): boolean {
+  return !name.includes("/vendor/") && !name.includes("/generated/");
+}
+
+/** Tests, benches and test support: excluded from the Client package, allowed to import engine. */
+const TEST_SUPPORT_FILE =
+  /(_test|_bench|_benches|test_support|_kit|_fixture)\.ts$|\/bench_\w+\.ts$/;
+
+Deno.test("M04 §2: only tests, benches and test support of other packages import @toyart/engine", async () => {
+  const problems = (await importsUnder("packages/"))
+    .filter(({ name, specifier }) =>
+      !name.startsWith("packages/engine/") && !TEST_SUPPORT_FILE.test(name) &&
+      specifier.startsWith("@toyart/engine")
+    )
+    .map(({ name, specifier }) => `${name}: ${specifier}`);
+  assertEquals(problems, []);
+});
+
+Deno.test("M04 §2: no package source imports the import tooling (ajv only in tests)", async () => {
+  const tooling =
+    /^(npm:)?(@gltf-transform\/|meshoptimizer|ktx2-encoder|ktx-parse|draco3dgltf|ajv)(@|\/|$)/;
+  const problems = (await importsUnder("packages/"))
+    .filter(({ name, specifier }) =>
+      isScanned(name) && !name.endsWith("_test.ts") && tooling.test(specifier)
+    )
+    .map(({ name, specifier }) => `${name}: ${specifier}`);
+  assertEquals(problems, []);
+});
+
+Deno.test("M04 §2: only load_gltf_addons.ts imports three's glTF loader addons and the meshopt decoder", async () => {
+  const addon =
+    /^three\/addons\/(loaders\/|libs\/meshopt_decoder\.module\.js$|utils\/SkeletonUtils)/;
+  const allowed = "packages/render/src/backend/assets/load_gltf_addons.ts";
+  const problems = (await importsUnder("packages/"))
+    .filter(({ name }) => !name.endsWith("_test.ts") && name !== allowed)
+    .filter(({ specifier }) => addon.test(specifier))
+    .map(({ name, specifier }) => `${name}: ${specifier}`);
+  assertEquals(problems, []);
+});
+
+Deno.test("M04 §2: no import specifier under packages/ or apps/ contains a query (?url, ?raw)", async () => {
+  const problems = [
+    ...await importsUnder("packages/"),
+    ...await importsUnder("apps/"),
+  ].filter(({ specifier }) => specifier.includes("?"))
+    .map(({ name, specifier }) => `${name}: ${specifier}`);
+  assertEquals(problems, []);
+});
+
+Deno.test("M04 §2: vite only in packages/assets/vite/, re-exported only by packages/engine/vite.ts", async () => {
+  const problems: string[] = [];
+  for (const { name, specifier } of await importsUnder("packages/")) {
+    const isVite = /^(npm:)?vite(@|\/|$)/.test(specifier);
+    const isAssetsVite = specifier === "@toyart/assets/vite";
+    if (isVite && !name.startsWith("packages/assets/vite/")) problems.push(`${name}: ${specifier}`);
+    const reExporter = name === "packages/engine/vite.ts" || name.endsWith("_test.ts");
+    if (isAssetsVite && !reExporter) problems.push(`${name}: ${specifier}`);
+  }
+  assertEquals(problems, []);
+});
+
+Deno.test("M04 §14.4: fileAssetSource never reaches engine sources, the demo or an app's main.ts", async () => {
+  const scanned = [
+    ...await importsUnder("packages/engine/src/"),
+    ...await importsUnder("apps/demo/"),
+    ...await importsUnder("apps/sandbox/"),
+  ].filter(({ name }) =>
+    name.startsWith("packages/engine/src/") || name.startsWith("apps/demo/") ||
+    /^apps\/[^/]+\/main\.ts$/.test(name)
+  );
+  const problems: string[] = [];
+  const self = import.meta.url;
+  for (const file of new Set(scanned.map(({ file }) => file.href))) {
+    if (file === self) continue;
+    const source = await Deno.readTextFile(new URL(file));
+    if (/\bfileAssetSource\b/.test(source)) problems.push(file.slice(repoRoot.href.length));
   }
   assertEquals(problems, []);
 });

@@ -11,8 +11,10 @@
  * Core depends on no other `@toyart/*` package, no npm package and not on the DOM.
  * The binding API contract is docs/architecture/m01-runtime-api.md §3, with the M02 additions in
  * docs/architecture/m02-runtime-api.md §3 (Plugin load, Tick-boundary callbacks, Perspective,
- * inclusive timer windows, World hash) and the M03 additions in docs/architecture/m03-runtime-api.md
- * §2.1 (visual Components, easing curves).
+ * inclusive timer windows, World hash), the M03 additions in docs/architecture/m03-runtime-api.md
+ * §2.1 (visual Components, easing curves) and the M04 additions in
+ * docs/architecture/m04-runtime-api.md §4 (serialization flags, versions and migrations, Stable IDs,
+ * the document codec, Tick holds).
  *
  * @module
  */
@@ -26,6 +28,7 @@ export type {
   ResourceTypes,
 } from "./src/ecs/type_maps.ts";
 export type {
+  AssetTypeName,
   BooleanField,
   ColorField,
   ColorRef,
@@ -66,6 +69,30 @@ export {
 } from "./src/ecs/field_values.ts";
 export type { ComponentData, ComponentDefinition, ComponentOptions } from "./src/ecs/component.ts";
 export { defineComponent } from "./src/ecs/component.ts";
+export type { ComponentMigration, MigrationMode } from "./src/ecs/component_migration.ts";
+export { checkComponentMigrations, migrateComponentData } from "./src/ecs/component_migration.ts";
+export type { MigrationPaths } from "./src/ecs/leaf_paths.ts";
+export { checkNoDroppedLeaves, leafPaths } from "./src/ecs/leaf_paths.ts";
+export type { StableIds } from "./src/ecs/stable_ids.ts";
+export {
+  ENTRY_ID_PATTERN,
+  isLocalRef,
+  isStableId,
+  STABLE_ID_PATTERN,
+} from "./src/ecs/stable_ids.ts";
+export type {
+  DecodeComponentOptions,
+  DocumentPurpose,
+  EncodeComponentOptions,
+} from "./src/ecs/document_codec.ts";
+export {
+  decodeComponentData,
+  encodeComponentData,
+  rebaseTickFields,
+  setFieldAtPath,
+} from "./src/ecs/document_codec.ts";
+export { fieldsJsonSchema } from "./src/ecs/json_schema.ts";
+export { join as joinDocumentPath } from "./src/ecs/field_value_helpers.ts";
 export type { DeepPartial, Entity, EntityId, EntityWith, SpawnData } from "./src/ecs/entity.ts";
 export type { World } from "./src/ecs/world.ts";
 export type { Query, QuerySpec, Unsubscribe } from "./src/ecs/query.ts";
@@ -107,10 +134,11 @@ export type {
 } from "./src/loop/simulation.ts";
 export { createSimulation } from "./src/loop/simulation.ts";
 export { corePlugin } from "./src/core_plugin.ts";
+export { applyHierarchy } from "./src/ecs/hierarchy_system.ts";
 export type { Perspective, PerspectiveState } from "./src/perspective.ts";
 export { PERSPECTIVES } from "./src/perspective.ts";
 export type { FloatingOrigin } from "./src/ecs/builtin_components.ts";
-export { Hidden, Name, Parent, Transform } from "./src/ecs/builtin_components.ts";
+export { Hidden, Name, Parent, Transform, Uid } from "./src/ecs/builtin_components.ts";
 export type { DebugDraw, DebugDrawBuffer } from "./src/debug/debug_draw.ts";
 export { vec2 } from "./src/math/vec2.ts";
 export { vec3 } from "./src/math/vec3.ts";

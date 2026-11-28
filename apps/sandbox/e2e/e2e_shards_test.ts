@@ -99,3 +99,13 @@ Deno.test("every QA-04 case runs in exactly one visual shard of CI", async () =>
     .map((item) => item.id).sort();
   assertEquals(ids, manifest.cases.map((item) => item.id).sort());
 });
+
+Deno.test("M04 §17.8: assets.e2e.ts has its own shard, and the rest shard skips it", async () => {
+  const shards = await ciShards();
+  const assets = shards.find((shard) => shard.name === "assets");
+  assertEquals(assets?.only, ["assets"]);
+  const rest = shards.find((shard) => shard.name === "rest");
+  assert(rest?.skip?.includes("assets"), `rest skips ${JSON.stringify(rest?.skip)}`);
+  assert(matchesFilter("assets.e2e.ts", assets!), "assets.e2e.ts runs in the assets shard");
+  assert(!matchesFilter("assets.e2e.ts", rest!), "and not in rest");
+});

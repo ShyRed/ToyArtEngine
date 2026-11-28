@@ -1,6 +1,6 @@
 {
   "tasks": {
-    "dev": "deno run -A npm:vite",
-    "build": "deno run -A npm:vite build"
+    "dev": "deno run -A npm:vite --configLoader native",
+    "build": "deno run -A npm:vite build --configLoader native"
   }
 }

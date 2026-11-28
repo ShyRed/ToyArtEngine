@@ -15,8 +15,8 @@ export const ToyLocomotion = defineComponent("toyLocomotion", {
     stepHz: field.number({ default: 0, unit: "1/s", doc: "0 = profile locomotion.stepHz." }),
     amount: field.number({ default: 1, min: 0, max: 2 }),
     radius: field.number({ default: 0.5, unit: "m", doc: "roll only." }),
-    phase: field.number({}),
-    lastPosition: field.vec3({ unit: "m" }), // state
+    phase: field.number({ runtime: true, doc: "State: step cycle phase." }),
+    lastPosition: field.vec3({ unit: "m", runtime: true, doc: "State: last Tick's position." }),
   },
 });
 

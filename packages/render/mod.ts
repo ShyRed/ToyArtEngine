@@ -9,7 +9,8 @@
  * The binding API contract is docs/architecture/m01-runtime-api.md §7, with the M02 camera rigs,
  * shake, blends and the CameraPhysics seam in docs/architecture/m02-runtime-api.md §8, and the M03
  * toy uber-material, outlines, post pipeline, Quality Presets, Paper Cutouts, particles and felt
- * tufts in docs/architecture/m03-runtime-api.md §6–§9.
+ * tufts in docs/architecture/m03-runtime-api.md §6–§9, and the M04 `model` Component, glTF loaders
+ * and skinning in docs/architecture/m04-runtime-api.md §12.
  *
  * @module
  */
@@ -19,6 +20,7 @@ export {
   FeltTufts,
   Light,
   Mesh,
+  Model,
   PaperCutout,
   ParallaxLayer,
   ParticleEmitter,
@@ -56,11 +58,7 @@ export { CAMERA_RIG_DEFAULTS } from "./src/camera/rig_defaults.ts";
 export type { FollowSettings } from "./src/camera/rig_settings.ts";
 export { resolveFollowSettings } from "./src/camera/rig_settings.ts";
 export {
-  /** @deprecated Use usedCameraYawDeg (M03 §11.3); kept until M04. */
-  activeCameraYawDeg,
   resolveCameraRig,
-  /** @deprecated Use selectUsedCamera (M03 §11.3); kept until M04. */
-  selectActiveCamera,
   selectUsedCamera,
   usedCameraYawDeg,
 } from "./src/camera/active_camera.ts";
@@ -72,6 +70,7 @@ export {
 export { avoidCollision, followPose } from "./src/camera/follow_pose.ts";
 export { traumaShake, zoomPunchFovScale } from "./src/camera/shake.ts";
 export { blendPose } from "./src/camera/blend.ts";
+export { registerRenderAssetLoaders } from "./src/assets/register_render_loaders.ts";
 export type { CameraPhysics, RenderPlugin, RenderPluginOptions } from "./src/render_plugin.ts";
 export { createRenderPlugin } from "./src/render_plugin.ts";
 /** The render error catalog (TAE2xxx), for sibling engine packages and tools. */

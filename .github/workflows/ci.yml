@@ -1,12 +1,15 @@
 # CI for ToyArtEngine. Four independent jobs:
-#   deno    - TypeScript side: fmt, lint, type-check, tests, allocation gates, protocol codegen
-#             check, sandbox and demo build, production bundle check (deno task ci; its e2e step
-#             skips here because TOYART_E2E is not set)
+#   deno    - TypeScript side: fmt, lint, type-check, tests, allocation gates, codegen check
+#             (protocol, JSON Schemas, engine catalog), the asset checks (assets:check and
+#             assets:generate --check: on this Linux runner they also prove the importer and the toy
+#             generator are byte-identical across OSes, M04 §11.2, §19.3), sandbox and demo build,
+#             production bundle check (deno task ci; its e2e step skips here: TOYART_E2E is unset)
 #   e2e     - the Playwright e2e tests (TOYART_E2E=1) in SwiftShader Chromium, sharded over
 #             parallel runners by file name prefix (apps/sandbox/e2e/serve_and_test.ts); the
 #             visual shards run the QA-04 cases and upload their actual/diff images (one artifact each)
 #   dotnet  - C# side: format check, build, test (Linux + Windows), pack NuGet packages (artifact)
 #   aot     - Native AOT publish of the DevHost for linux-x64 (proves the server stays AOT-clean)
+# Every job stays under 10 minutes (M04 §17.8); a job that nears it is split, not given more time.
 # Run the same commands locally: see AGENTS.md ("Commands").
 
 name: CI
@@ -33,7 +36,7 @@ jobs:
   deno:
     name: Deno (TypeScript)
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
 
@@ -54,7 +57,7 @@ jobs:
   e2e:
     name: E2E (${{ matrix.shard.name }})
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
@@ -70,10 +73,11 @@ jobs:
           - { name: style-from-blend, only: style_transition_from_blend, skip: "", visual: "" }
           - { name: capture-hello-quality, only: "capture,hello,quality", skip: "", visual: "" }
           - { name: platformer, only: platformer, skip: "", visual: "" }
+          - { name: assets, only: assets, skip: "", visual: "" }
           - {
               name: rest,
               only: "",
-              skip: "visual,style_transition,capture,hello,quality,platformer",
+              skip: "visual,style_transition,capture,hello,quality,platformer,assets",
               visual: "",
             }
     env:
@@ -116,7 +120,7 @@ jobs:
   dotnet:
     name: .NET (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
+    timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
@@ -163,7 +167,7 @@ jobs:
   aot:
     name: Native AOT publish (linux-x64)
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
 

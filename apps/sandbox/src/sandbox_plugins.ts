@@ -6,8 +6,9 @@
  * @module
  */
 
-import type { Plugin } from "@toyart/engine";
+import type { LevelScript, Plugin } from "@toyart/engine";
 import { hello } from "./hello_plugin.ts";
+import { assetsDemoScript } from "./levels/assets_demo_script.ts";
 import { sandboxReference } from "./levels/reference/reference_plugin.ts";
 import { sandboxPhysics } from "./sandbox_physics_plugin.ts";
 
@@ -16,3 +17,11 @@ import { sandboxPhysics } from "./sandbox_physics_plugin.ts";
  * "sandboxPhysics" (the physics Levels).
  */
 export const sandboxPlugins: readonly Plugin[] = [hello, sandboxReference, sandboxPhysics];
+
+/**
+ * The sandbox Level Scripts (M04 §6.4), registered through the sandbox Project Definition: Level
+ * documents name them in `script` (`level.assets-demo` runs "assetsDemo").
+ */
+export const sandboxLevelScripts: Readonly<Record<string, LevelScript>> = {
+  assetsDemo: assetsDemoScript,
+};

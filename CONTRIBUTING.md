@@ -33,6 +33,25 @@ deno task dev       # sandbox at http://localhost:5173
 - Describe the look of anything visual in the neutral terms of [docs/art-style/](docs/art-style/README.md).
   Do not name commercial games, franchises, publishers or characters as references.
 
+## Changing persisted data
+
+Levels, Prefabs, Animation Graphs and manifests are Data Documents that people and tools have
+already written ([ADR 0042](docs/adr/0042-data-documents-canonical-json-and-migrations.md)). A
+change that would make an existing file load differently needs a migration:
+
+- **Every Component or format change ships a migration and a fixture.** Bump the Component's
+  `version` (or the format's `formatVersion`), add the migration that upgrades the old data and
+  declares the fields it moves or removes, and add a fixture in the old shape that a test migrates.
+- **Defaults are data (rule R4).** Authored documents omit fields equal to their default, so changing
+  a field default is a version bump whose migration writes the old default (`defaults`).
+- **`componentVersions` is complete (rule R5).** Every document lists a version for every Component
+  it uses, version 1 included; never rely on "missing means 1".
+- **Renames keep old names working:** Components through `formerNames`, Prefab children through the
+  Prefab's `renamed`, Assets through `formerIds` (documents) and `aliases` (sidecars). Run
+  `deno task assets:import --migrate` to rewrite references to the new names.
+- Run `deno task codegen` and `deno task assets:import` after such a change and commit the generated
+  schemas, manifests and imported files; never edit them by hand.
+
 ## Commit messages
 
 ```text

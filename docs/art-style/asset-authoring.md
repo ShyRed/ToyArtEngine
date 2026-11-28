@@ -3,10 +3,14 @@
 Rules for **imported assets** (glTF/GLB meshes, textures, audio) and for **procedural recipes**, plus checklists and
 prompt templates an AI agent can use. Supported import formats are fixed by [ADR 0018](../adr/0018-asset-formats-and-3d-first-representation.md): meshes glTF/GLB (skinned + animations,
 Meshopt and Draco), textures PNG/JPG/WebP/KTX2 (Basis), audio OGG/MP3/WAV, music as audio or MIDI. No FBX/OBJ — convert
-them to glTF first. Loaders and the import pipeline live in `@toyart/assets`.
+them to glTF first. The Asset registry lives in `@toyart/assets`, the mesh and texture loaders in `@toyart/render`, and
+the import pipeline in `tools/assets/` ([ADR 0045](../adr/0045-asset-ids-sidecars-projects-and-a-three-free-registry.md),
+[ADR 0046](../adr/0046-wasm-import-toolchain-with-committed-outputs.md)).
 
-> Status: the engine is in scaffold stage. Tooling mentioned as "planned" (for example an asset checker) does not exist
-> yet; the rules below are the contract it will enforce.
+> Status (M04): the import tooling exists. `deno task assets:import` enforces the mesh rules below (all problems at once,
+> TAE7101), compresses meshes with Meshopt, converts PNG to KTX2 and writes the Asset Manifest; see
+> [Importing](#importing-deno-task-assetsimport). Audio import (loudness), thumbnails and image Paper Cutouts are not
+> implemented yet (M14, M08); their rules below are the contract that tooling will enforce.
 
 ## Units, axes and pivots
 
@@ -58,7 +62,10 @@ Provide LODs (`_lod1`, `_lod2` at ~50 % and ~20 % triangles) for anything placed
 - Avoid long thin triangles on curved silhouettes; silhouettes read best with even edge density.
 - Vertex colors are allowed and encouraged for gradients and cavity AO (`COLOR_0`, linear).
 - Max 4 bone influences per vertex; max 64 bones per character.
-- Compression: prefer **Meshopt** (`EXT_meshopt_compression`); Draco accepted.
+- Compression: prefer **Meshopt** (`EXT_meshopt_compression`); Draco accepted. Sources may be uncompressed: the importer
+  writes Meshopt output; Draco sources are decoded and re-encoded unless their sidecar says `"compression": "keep"`.
+- Keep UVs (`TEXCOORD_0`, in [0, 1]) on any mesh that may get a texture: the importer keeps them even when no glTF
+  material references a texture, because a Prefab can bind one at runtime (`model.texture`).
 
 ### Materials
 
@@ -66,9 +73,14 @@ Provide LODs (`_lod1`, `_lod2` at ~50 % and ~20 % triangles) for anything placed
 - Allowed extensions: `KHR_materials_clearcoat`, `KHR_materials_sheen`, `KHR_materials_emissive_strength`,
   `KHR_materials_transmission` (gel water only), `KHR_texture_transform`.
 - Tag every material with its **material family** (see [principles.md](principles.md#5-material-families)) in glTF
-  `extras`: `{ "toyart": { "family": "vinyl" } }`. If absent, the importer falls back to the material name prefix
-  (`vinyl_`, `felt_`, `wood_`, …) and finally to `vinyl`. The engine replaces imported materials with family node
-  materials (keeping base color, maps and the authored factors as overrides), so assets always match the active preset.
+  `extras`: `{ "toyart": { "family": "vinyl" } }`. If absent, the importer falls back to the material name prefix,
+  written with the family id exactly as the engine spells it (camelCase for multi-word families: `vinyl_`, `felt_`,
+  `wood_`, `glossyPlastic_`, `paintedMetal_`, …), and finally to `vinyl`.
+- Give every material a **Palette Slot** in the same extras: `{ "toyart": { "family": "vinyl", "color": "hero-primary" } }`.
+  Without `color` the importer uses the base color factor as a hex color (sRGB), which does not follow palette swaps
+  or Preset Blends, and warns with a slot suggestion.
+- The engine replaces imported materials with toy materials keyed by family and color (plus the base-color map, if
+  any), so assets always match the active preset.
 - Prefer **flat base colors + vertex-color gradients** over painted textures. No baked lighting, no baked hard
   shadows; soft AO only (in vertex colors or an AO map).
 - Max 3 materials per prop, 6 per character.
@@ -81,6 +93,8 @@ Provide LODs (`_lod1`, `_lod2` at ~50 % and ~20 % triangles) for anything placed
 | Bone names       | lower-case kebab: `hips`, `spine`, `chest`, `neck`, `head`, `shoulder-l`, `arm-upper-l`, `arm-lower-l`, `hand-l`, `leg-upper-l`, `leg-lower-l`, `foot-l` (`-r` for right); extras like `ear-l`, `tail-1..n`, `antenna-l` |
 | Clip names       | `idle`, `walk`, `run`, `jump-start`, `jump-air`, `fall`, `land`, `hurt`, `interact`, `victory`, `fidget-1..n`                                                                                                            |
 | Clip rate        | authored at 30 fps (engine interpolates); root motion off (the engine moves the character)                                                                                                                               |
+| Interpolation    | LINEAR or STEP only; cubic-spline (`CUBICSPLINE`) clips are rejected at import (bake them to linear at 30 fps)                                                                                                           |
+| Rest pose        | must equal the bind pose (apply the armature's rest pose before export); the importer checks it within 1e-4                                                                                                              |
 | Loops            | `idle`, `walk`, `run`, `jump-air`, `fall` must loop seamlessly                                                                                                                                                           |
 | Squash & stretch | do **not** bake into clips; the engine adds it procedurally (see preset files)                                                                                                                                           |
 | Faces            | eyes/mouth as separate meshes or texture atlas frames named `eyes-open`, `eyes-closed`, `eyes-happy`, `mouth-smile`, …                                                                                                   |
@@ -106,6 +120,7 @@ or as a PNG/WebP/KTX2 image with a sidecar `*.cutout.json`
 (`{ "heightM": 2.5, "edgeThicknessM": 0.03, "outlinePx": 1 }`), from which the importer builds the card mesh by
 tracing the alpha mask at cutoff 0.5 (simplified to ≤ 64 outline points). Texture: 256 px per meter of card height,
 max 2048², painted flat colors with a 2–4 mm lighter edge band; name them `fx-` (VFX), `prop-` or `env-` (layers).
+Vector and generated cutouts exist since M03 (`paperCutout`); the image path with `*.cutout.json` is deferred to M08.
 
 ## Audio
 
@@ -136,7 +151,26 @@ Lower-case kebab-case, ASCII only, no spaces. Pattern: `<category>-<name>[-<vari
 | `amb-`          | `amb-meadow-birds.ogg`                            |
 
 Inside glTF: node names kebab-case; materials `<family>_<color-or-purpose>` (e.g. `felt_grass`, `wood_light`,
-`vinyl_skin`).
+`vinyl_skin`, `glossyPlastic_shell`).
+
+## Importing (`deno task assets:import`)
+
+- **Where files go.** Put source files under a Project's Content Folder, `apps/<app>/content/source/`. The importer
+  writes `content/imported/<asset id>.glb|ktx2` and `content/assets.manifest.json`; commit all three.
+- **Asset IDs.** A binary source gets its Asset ID once, from its file name with the type prefix
+  (`char-windup-toy.glb` → `mesh.char-windup-toy`, `felt-dots.png` → `texture.felt-dots`), written into an
+  auto-created **sidecar** `<file>.asset.json` next to it (never `*.meta`). Commit the sidecar: from then on it is the
+  source of truth for the ID and holds the import settings. Level, Prefab and Animation Graph files carry their own
+  `"id"`.
+- **Renaming a file.** Rename the source and its sidecar together and the ID stays. A source renamed without its sidecar
+  is re-paired by its unchanged hash; a sidecar whose source is gone is an error (TAE7107).
+- **Renaming an Asset on purpose.** Give it its new ID and keep the old one resolvable: list it in the sidecar's
+  `aliases` (binary Assets) or the document's `formerIds` (Levels, Prefabs, graphs). References to the old ID load
+  with a deprecation warning (TAE7013) until `deno task assets:import --migrate` rewrites them.
+- **Checks.** A second run changes no byte. `deno task assets:check` (in CI) re-encodes in memory and fails when an
+  output would change, a document is not in canonical form, or a Level or Prefab references something missing (TAE7108).
+  Unsupported formats (FBX, OBJ, DAE, 3DS, BLEND, MAX, STL, PLY, USD) fail with conversion steps (TAE7010); PNG must be
+  8-bit RGB or RGBA, non-interlaced (TAE7102); JPG and WebP are copied as they are with a warning.
 
 ## Procedural recipes
 
@@ -184,7 +218,10 @@ Recipe rules:
 - [ ] Within the triangle budget; LODs for frequent or large objects
 - [ ] Metalness 0; every material tagged with a family; ≤ 3 materials per prop
 - [ ] No baked lighting or hard shadows; textures within size limits, correct color spaces
-- [ ] Characters: bone and clip names match; loops seamless; no baked squash & stretch
+- [ ] Every material has `extras.toyart.family` and a Palette Slot in `extras.toyart.color`
+- [ ] Characters: bone and clip names match; loops seamless; no baked squash & stretch; LINEAR or STEP clips; rest pose =
+      bind pose
+- [ ] Imported with `deno task assets:import`; sidecar, imported file and manifest committed
 - [ ] File name follows the naming pattern
 
 **Procedural recipe**

@@ -35,6 +35,9 @@ deno.lock    text eol=lf linguist-generated=true -diff
 *.g.ts       text eol=lf linguist-generated=true
 *.g.cs       text eol=lf linguist-generated=true
 
+# Imported content (deno task assets:import output): never diffed
+apps/*/content/imported/** -diff
+
 # Binary assets
 *.png  binary
 *.jpg  binary

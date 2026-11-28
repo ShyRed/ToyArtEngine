@@ -25,13 +25,19 @@ export function createData<F extends Fields>(
   return createObject(fields, init, undefined) as FieldsData<F>;
 }
 
-/** Deep-merge a partial patch into existing data in place (automation `set`, Level overrides). */
+/**
+ * Deep-merge a partial patch into existing data in place (automation `set`, Level overrides).
+ * Objects merge field-wise, lists and primitives are replaced, a variant tag change replaces the
+ * value. With `{ nullClearsOptional: true }` (patch contexts, M04 §4.2) a `null` on an `optional`
+ * field unsets it.
+ */
 export function mergeData<F extends Fields>(
   fields: F,
   target: FieldsData<F>,
   patch: DeepPartial<FieldsData<F>>,
+  options?: { readonly nullClearsOptional?: boolean },
 ): void {
-  mergeObject(fields, target as Record<string, unknown>, patch, undefined);
+  mergeObject(fields, target as Record<string, unknown>, patch, undefined, options);
 }
 
 /** Every problem in `value`; `path` prefixes problem paths ("entities[3].mesh"). Never throws. */

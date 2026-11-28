@@ -1,0 +1,202 @@
+{
+  "description": "Canonical MessagePack vectors for Data Documents (M04 §3.3 rule R2). Each vector: the document, its canonical MessagePack bytes as hex, and the SHA-256 of those bytes (the document's content hash). A second implementation (C# in M06) must reproduce every hex string from the document.",
+  "vectors": [
+    {
+      "document": {
+        "type": "vectorTest",
+        "formatVersion": 1,
+        "values": {
+          "fixint": 127,
+          "int16": -32768,
+          "int64": -2147483649,
+          "int8": -33,
+          "maxSafe": 9007199254740991,
+          "minInt32": -2147483648,
+          "minSafe": -9007199254740991,
+          "negFixint": -32,
+          "two": 2,
+          "uint16": 60000,
+          "uint32": 4294967295,
+          "uint64": 4294967296,
+          "uint8": 200
+        }
+      },
+      "hex": "83ad666f726d617456657273696f6e01a474797065aa766563746f7254657374a676616c7565738da6666978696e747fa5696e743136d18000a5696e743634d3ffffffff7fffffffa4696e7438d0dfa76d617853616665cf001fffffffffffffa86d696e496e743332d280000000a76d696e53616665d3ffe0000000000001a96e6567466978696e74e0a374776f02a675696e743136cdea60a675696e743332ceffffffffa675696e743634cf0000000100000000a575696e7438ccc8",
+      "name": "integers",
+      "note": "Safe integers use the smallest integer encoding; 2.0 is the integer 2.",
+      "sha256": "7d8909a9499df0502d7d4dc5bd97b91b30e5dbf090f6433d83b897baa005aae6"
+    },
+    {
+      "document": {
+        "type": "vectorTest",
+        "formatVersion": 1,
+        "values": {
+          "bigFraction": 4503599627370495.5,
+          "half": 0.5,
+          "negative": -1.25,
+          "pi": 3.141592653589793,
+          "tenMillionPointOne": 10000000.1,
+          "tiny": 1e-300
+        }
+      },
+      "hex": "83ad666f726d617456657273696f6e01a474797065aa766563746f7254657374a676616c75657386ab6269674672616374696f6ecb432fffffffffffffa468616c66cb3fe0000000000000a86e65676174697665cbbff4000000000000a27069cb400921fb54442d18b274656e4d696c6c696f6e506f696e744f6e65cb416312d003333333a474696e79cb01a56e1fc2f8f359",
+      "name": "floats",
+      "note": "Every other number is float64, never float32.",
+      "sha256": "a005296224cfe59e08626f9421e5a62fb2db7d00dbdc96c2d30ed4ea3b6efe72"
+    },
+    {
+      "document": {
+        "type": "vectorTest",
+        "formatVersion": 1,
+        "keys": {
+          "": 7,
+          "$x": 8,
+          "B": 3,
+          "a": 2,
+          "aa": 6,
+          "b": 1,
+          "😀": 4,
+          "ｚ": 5
+        }
+      },
+      "hex": "83ad666f726d617456657273696f6e01a46b65797388a007a2247808a14203a16102a2616106a16201a4f09f988004a3efbd9a05a474797065aa766563746f7254657374",
+      "name": "keyOrder",
+      "note": "Map keys sort by UTF-16 code units: the non-BMP key (U+1F600, D83D DE00) sorts before U+FF5A, unlike code point order.",
+      "sha256": "b97a885323aa0f22a2ca60e978a0c2c8d443172a0f4ff89e680dacb5e8194f88"
+    },
+    {
+      "document": {
+        "type": "vectorTest",
+        "formatVersion": 1,
+        "emptyArray": [],
+        "emptyObject": {},
+        "fifteenItems": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14
+        ],
+        "flags": [
+          true,
+          false,
+          null
+        ],
+        "nested": {
+          "inner": [
+            {},
+            []
+          ]
+        },
+        "seventeenKeys": {
+          "k00": 0,
+          "k01": 1,
+          "k02": 2,
+          "k03": 3,
+          "k04": 4,
+          "k05": 5,
+          "k06": 6,
+          "k07": 7,
+          "k08": 8,
+          "k09": 9,
+          "k10": 10,
+          "k11": 11,
+          "k12": 12,
+          "k13": 13,
+          "k14": 14,
+          "k15": 15,
+          "k16": 16
+        },
+        "sixteenItems": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15
+        ],
+        "str256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "str31": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "str32": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "hex": "8caa656d707479417272617990ab656d7074794f626a65637480ac6669667465656e4974656d739f000102030405060708090a0b0c0d0ea5666c61677393c3c2c0ad666f726d617456657273696f6e01a66e657374656481a5696e6e6572928090ad736576656e7465656e4b657973de0011a36b303000a36b303101a36b303202a36b303303a36b303404a36b303505a36b303606a36b303707a36b303808a36b303909a36b31300aa36b31310ba36b31320ca36b31330da36b31340ea36b31350fa36b313610ac7369787465656e4974656d73dc0010000102030405060708090a0b0c0d0e0fa6737472323536da010062626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262a57374723331bf61616161616161616161616161616161616161616161616161616161616161a57374723332d9206161616161616161616161616161616161616161616161616161616161616161a474797065aa766563746f7254657374",
+      "name": "containers",
+      "note": "Smallest headers: fixmap/map16, fixarray/array16, fixstr/str8; empty containers.",
+      "sha256": "8aa1baace8aec29d8add288a87afd883ed926b651beb9788ba4930baf249293b"
+    },
+    {
+      "document": {
+        "type": "vectorTest",
+        "formatVersion": 1,
+        "text": {
+          "cjk": "玉具",
+          "emoji": "😀",
+          "latin": "café"
+        }
+      },
+      "hex": "83ad666f726d617456657273696f6e01a47465787483a3636a6ba6e78e89e585b7a5656d6f6a69a4f09f9880a56c6174696ea5636166c3a9a474797065aa766563746f7254657374",
+      "name": "unicode",
+      "note": "Strings are well formed and encoded as UTF-8.",
+      "sha256": "5a6008e634bbc650e2665ee6b13eb3fdf652f5246b6dfa8e95ee3a9726c55d7a"
+    },
+    {
+      "document": {
+        "$schema": "../schemas/level.schema.json",
+        "type": "level",
+        "formatVersion": 2,
+        "id": "level.vector-test",
+        "componentVersions": {
+          "name": 1,
+          "transform": 1
+        },
+        "entities": [
+          {
+            "id": "crate-1",
+            "transform": {
+              "position": {
+                "x": 1.5,
+                "y": 0,
+                "z": -2
+              }
+            }
+          },
+          {
+            "id": "lamp",
+            "name": {
+              "value": "Lamp"
+            }
+          }
+        ],
+        "name": "vectorTest",
+        "settings": {
+          "perspective": "full3d",
+          "style": "diorama"
+        }
+      },
+      "hex": "88a724736368656d61bc2e2e2f736368656d61732f6c6576656c2e736368656d612e6a736f6eb1636f6d706f6e656e7456657273696f6e7382a46e616d6501a97472616e73666f726d01a8656e7469746965739282a26964a763726174652d31a97472616e73666f726d81a8706f736974696f6e83a178cb3ff8000000000000a17900a17afe82a26964a46c616d70a46e616d6581a576616c7565a44c616d70ad666f726d617456657273696f6e02a26964b16c6576656c2e766563746f722d74657374a46e616d65aa766563746f7254657374a873657474696e677382ab7065727370656374697665a666756c6c3364a57374796c65a764696f72616d61a474797065a56c6576656c",
+      "name": "level",
+      "note": "A small Level document as written by formatDocument.",
+      "sha256": "39aebb06d3ae57c6ed2a18562d01d2fb55dbaad1c829526197b94fbe53f4baab"
+    }
+  ]
+}

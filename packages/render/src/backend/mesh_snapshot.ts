@@ -2,14 +2,15 @@
  * The float64 Tick snapshots render sync keeps per drawn Entity (§7.4, M03 §11.2): layout and pure
  * helpers. Allocation-free (invariant 5).
  *
- * Each slot keeps the previous and the current Tick, 29 values each: transform (10), `mesh.offset`
- * (9) and `feelPose` (10: position, rotationDeg, scale, pivot 0 = base / 1 = center). An Entity
- * without `feelPose` stores the identity pose, so its feel layer is a no-op.
+ * Each slot keeps the previous and the current Tick, 29 values each: transform (10), the visual
+ * offset (9: `mesh.offset`, or `model.offset` for glTF models, M04 §12.1) and `feelPose` (10:
+ * position, rotationDeg, scale, pivot 0 = base / 1 = center). An Entity without `feelPose` stores
+ * the identity pose, so its feel layer is a no-op.
  *
  * @module
  */
 
-import type { Entity, Quat } from "@toyart/core";
+import type { Entity, EntityWith, Quat, Vec3 } from "@toyart/core";
 import { feelPoseOf, type MeshEntity } from "./render_sync_types.ts";
 
 // Snapshot layout: one state is 29 float64 values; previous at 0, current at STATE.
@@ -41,10 +42,39 @@ export function readQuat(out: Quat, snapshot: Float64Array, offset: number): voi
   out.w = snapshot[offset + 3];
 }
 
+/** A visual offset (`mesh.offset` and `model.offset` share this shape). */
+export interface VisualOffset {
+  readonly position: Readonly<Vec3>;
+  readonly rotationDeg: Readonly<Vec3>;
+  readonly scale: Readonly<Vec3>;
+}
+
+/** An Entity with a transform (what the snapshot reads besides the offset). */
+export type PosedEntity = EntityWith<"transform">;
+
 /** Writes the live transform, mesh.offset and feelPose of `entity` at `base`. */
 export function writeState(snapshot: Float64Array, base: number, entity: MeshEntity): void {
+  writePoseState(snapshot, base, entity, entity.mesh.offset);
+}
+
+/** Writes the live transform, the given visual offset and feelPose of `entity` at `base`. */
+export function writePoseState(
+  snapshot: Float64Array,
+  base: number,
+  entity: PosedEntity,
+  offset: VisualOffset,
+): void {
+  writeTransformState(snapshot, base, entity);
+  writeOffsetAndFeel(snapshot, base, entity, offset);
+}
+
+/** Writes only the live transform of `entity` at `base` (10 values). */
+export function writeTransformState(
+  snapshot: Float64Array,
+  base: number,
+  entity: PosedEntity,
+): void {
   const { position, rotation, scale } = entity.transform;
-  const offset = entity.mesh.offset;
   snapshot[base + POSITION] = position.x;
   snapshot[base + POSITION + 1] = position.y;
   snapshot[base + POSITION + 2] = position.z;
@@ -55,6 +85,15 @@ export function writeState(snapshot: Float64Array, base: number, entity: MeshEnt
   snapshot[base + SCALE] = scale.x;
   snapshot[base + SCALE + 1] = scale.y;
   snapshot[base + SCALE + 2] = scale.z;
+}
+
+/** Writes the visual offset and feelPose of `entity` at `base` (19 values). */
+export function writeOffsetAndFeel(
+  snapshot: Float64Array,
+  base: number,
+  entity: Entity,
+  offset: VisualOffset,
+): void {
   snapshot[base + OFFSET_POSITION] = offset.position.x;
   snapshot[base + OFFSET_POSITION + 1] = offset.position.y;
   snapshot[base + OFFSET_POSITION + 2] = offset.position.z;
@@ -92,8 +131,16 @@ function writeFeelPose(snapshot: Float64Array, base: number, entity: Entity): vo
 
 /** True when the live Components equal the current snapshot. */
 export function liveEqualsCurrent(snapshot: Float64Array, entity: MeshEntity): boolean {
+  return livePoseEqualsCurrent(snapshot, entity, entity.mesh.offset);
+}
+
+/** True when the live transform, the given offset and feelPose equal the current snapshot. */
+export function livePoseEqualsCurrent(
+  snapshot: Float64Array,
+  entity: PosedEntity,
+  offset: VisualOffset,
+): boolean {
   const { position, rotation, scale } = entity.transform;
-  const offset = entity.mesh.offset;
   const c = CURRENT;
   return snapshot[c + POSITION] === position.x && snapshot[c + POSITION + 1] === position.y &&
     snapshot[c + POSITION + 2] === position.z && snapshot[c + ROTATION] === rotation.x &&

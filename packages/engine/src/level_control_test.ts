@@ -1,9 +1,9 @@
 /**
  * Level loading and Level requests (M02 contract §10.3, §15.2): a request inside a System switches
  * right after that Tick, also inside `step(10)` and in `advance()` catch-up Ticks; a second request
- * logs TAE9007 and wins; `loadLevel` resets and settles physics and applies the Level's Perspective;
+ * logs TAE7309 and wins; `loadLevel` resets and settles physics and applies the Level's Perspective;
  * an invalid Perspective throws TAE1114 before anything is despawned; a request made while a Level
- * loads (from its setup) still switches; a request from Plugin setup throws TAE9010.
+ * loads (from its setup) still switches; a request from Plugin setup throws TAE7310.
  *
  * @module
  */
@@ -98,17 +98,17 @@ Deno.test("advance() switches in the same Tick as step(), also in catch-up Ticks
   }
 });
 
-Deno.test("a second request before the switch logs TAE9007 and the last one wins", async () => {
+Deno.test("a second request before the switch logs TAE7309 and the last one wins", async () => {
   const { plugin, seen } = switcher([2, 2], [levelB, levelC]);
   const game = await started(plugin);
   const logs = captureLogs();
   try {
     game.step(4);
-    const warnings = logs.records.filter((record) => record.code === "TAE9007");
+    const warnings = logs.records.filter((record) => record.code === "TAE7309");
     assertEquals(warnings.length, 1);
     assertEquals(warnings[0].level, "warn");
     assertEquals(seen, ["levelA", "levelA", "levelA", "levelC"]);
-    assert(game.automation.errors().some((entry) => entry.code === "TAE9007"));
+    assert(game.automation.errors().some((entry) => entry.code === "TAE7309"));
   } finally {
     logs.dispose();
     game.stop();
@@ -212,14 +212,14 @@ Deno.test("a request made by a Level's setup switches at the next Tick boundary"
   }
 });
 
-Deno.test("level.request from Plugin setup throws TAE9010 and leaves nothing pending", () => {
+Deno.test("level.request from Plugin setup throws TAE7310 and leaves nothing pending", () => {
   let pending: string | null | undefined;
   const early = definePlugin({
     name: "engineTestEarlyRequest",
     setup(world) {
       const control = world.resource("level");
       const error = assertThrows(() => control.request(levelA));
-      assert(isToyArtError(error, "TAE9010"), String(error));
+      assert(isToyArtError(error, "TAE7310"), String(error));
       pending = control.pending;
     },
   });

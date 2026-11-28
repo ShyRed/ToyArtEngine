@@ -120,7 +120,8 @@ export class CutoutMeshes {
     this.#world = world;
     this.#scene = scene;
     this.#generators = this.#options.generators ?? generatorsOf(world);
-    const query = world.query({ with: ["transform", "paperCutout"] });
+    // A model outranks a Paper Cutout on the same Entity (M04 §12.1, TAE2015).
+    const query = world.query({ with: ["transform", "paperCutout"], without: ["model"] });
     this.#unsubscribe.push(
       query.onEntityAdded((entity) => this.#add(entity)),
       query.onEntityRemoved((entity) => this.#remove(entity.id)),

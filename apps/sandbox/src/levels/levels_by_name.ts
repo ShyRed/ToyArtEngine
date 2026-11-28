@@ -1,14 +1,16 @@
 /**
- * The sandbox's Levels by name (M02 contract §11.1, M03 contract §13.1–§13.2): `main.ts` looks up
- * `?level=` here, the level Actions switch between them, and replays find a recording's start Level
- * by `meta.level`.
+ * The sandbox's Levels by name (M02 contract §11.1, M03 contract §13.1–§13.2, M04 §14.6): `main.ts`
+ * looks up `?level=` here, the level Actions switch between them, and replays find a recording's
+ * start Level by `meta.level`.
  *
- * Each key equals its Level's `name`.
+ * Two kinds: code Levels ({@link sandboxLevels}, what the M02 recordings and M03 tests use) and Level
+ * documents under `content/levels/` ({@link sandboxDocumentLevels}, by Asset ID). Each key equals its
+ * Level's `name`.
  *
  * @module
  */
 
-import type { LevelDefinition } from "@toyart/engine";
+import { assetTypeOf, isAssetId, type LevelDefinition, type LevelSource } from "@toyart/engine";
 import { helloLevel } from "../hello_level.ts";
 import { platformerCourse } from "./platformer_course.ts";
 import { platformerStorybook } from "./platformer_storybook.ts";
@@ -27,3 +29,25 @@ export const sandboxLevels: Readonly<Record<string, LevelDefinition>> = {
   referenceStorybook: referenceStorybook(),
   platformerStorybook: platformerStorybook(),
 };
+
+/** Sandbox Levels that are Level documents in `content/levels/`: name -> Asset ID. */
+export const sandboxDocumentLevels: Readonly<Record<string, string>> = {
+  assetsDemo: "level.assets-demo",
+};
+
+/** Every sandbox Level name, code Levels first. */
+export const sandboxLevelNames: readonly string[] = [
+  ...Object.keys(sandboxLevels),
+  ...Object.keys(sandboxDocumentLevels),
+];
+
+/**
+ * The code Level or the Level document's Asset ID named `name`. A valid `level.*` Asset ID is
+ * returned as it is (`?level=level.assets-demo`, or a Level file that exists only in dev);
+ * undefined for an unknown name or a malformed ID (`main.ts` then falls back to "hello").
+ */
+export function sandboxLevelSource(name: string): LevelSource | undefined {
+  if (Object.hasOwn(sandboxLevels, name)) return sandboxLevels[name];
+  if (Object.hasOwn(sandboxDocumentLevels, name)) return sandboxDocumentLevels[name];
+  return isAssetId(name) && assetTypeOf(name) === "level" ? name : undefined;
+}

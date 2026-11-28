@@ -1,9 +1,11 @@
 /**
  * The browser Game handle (§8.3 of docs/architecture/m01-runtime-api.md, §10.1 of
  * docs/architecture/m02-runtime-api.md): starts the renderer while every Plugin loads, mounts the
- * canvas and the Overlay root, attaches devices (vibration included), installs `window.__toyart`
- * when allowed, runs the animation-frame loop and prewarms the renderer after Level loads (M03
- * §11.4; start() resolves once the first Level is compiled).
+ * canvas and the Overlay root, attaches devices (vibration included), registers render's Asset
+ * loaders, connects the dev content channel (M04 §10.9), installs `window.__toyart` and
+ * `window.toyart` when allowed, runs the animation-frame loop (Level fade slot, end-of-Frame Asset
+ * disposal) and prewarms the renderer after Level loads (M03 §11.4; start() resolves once the
+ * first Level is compiled).
  *
  * Internal module.
  *
@@ -12,7 +14,8 @@
 
 import { getLogger, isToyArtError, type Simulation } from "@toyart/core";
 import { attachDevices } from "@toyart/input";
-import type { Renderer, RenderPlugin } from "@toyart/render";
+import { registerRenderAssetLoaders, type Renderer, type RenderPlugin } from "@toyart/render";
+import type { ContentHotChannel } from "@toyart/assets";
 import { createDebugHandle, type DebugHandle } from "./dev/debug_handle.ts";
 import { createDebugOverlay, type DebugOverlay } from "./dev/debug_overlay.ts";
 import { engineErrors } from "./engine_errors.ts";
@@ -20,8 +23,11 @@ import type { BrowserGame } from "./game.ts";
 import { GameHandle } from "./game_handle.ts";
 import type { BrowserGameOptions } from "./game_options.ts";
 import type { LevelPrewarm } from "./level_prewarm.ts";
+import { levelWiringOf } from "./level_wiring.ts";
+import { createLevelFade, type LevelFade } from "./glue/level_fade.ts";
+import { installToyartGlobals, removeToyartGlobals } from "./toyart_global.ts";
 import type { LogBook } from "./log_book.ts";
-import { isTouchDevice, type ResolvedBrowser } from "./resolve_options.ts";
+import { isTouchDevice, type ResolvedBrowser, resolveStartLevel } from "./resolve_options.ts";
 
 const engineLog = getLogger("engine");
 
@@ -44,6 +50,10 @@ export class BrowserGameHandle extends GameHandle implements BrowserGame {
   readonly #overlayRef: { current: DebugOverlay | null };
   readonly #prewarm: LevelPrewarm;
   #overlayRoot: HTMLElement | null = null;
+  #fade: LevelFade | null = null;
+  #disconnectContent: (() => void) | null = null;
+  /** registerRenderAssetLoaders ran (a retried start must not register twice, TAE7006). */
+  #loadersRegistered = false;
   /** The container's window: keyboard target and home of window.__toyart. */
   #view: Window | null = null;
   #detachDevices: (() => void) | null = null;
@@ -62,7 +72,7 @@ export class BrowserGameHandle extends GameHandle implements BrowserGame {
   ) {
     const renderer = renderPlugin.renderer;
     if (renderer === undefined) throw new Error("render Plugin in browser mode has no renderer");
-    super(simulation, logBook, options.level, renderer);
+    super(simulation, logBook, resolveStartLevel(options), renderer, options.levels);
     this.renderer = renderer;
     this.#options = options;
     this.#resolved = resolved;
@@ -106,6 +116,10 @@ export class BrowserGameHandle extends GameHandle implements BrowserGame {
     if (rendered.status === "rejected") throw rendered.reason;
     if (loaded.status === "rejected") throw loaded.reason;
     if (this.isStopped) return;
+    if (!this.#loadersRegistered) {
+      registerRenderAssetLoaders(this.assets, this.renderer); // mesh and texture (M04 §12.2)
+      this.#loadersRegistered = true;
+    }
 
     const overlayRoot = container.ownerDocument.createElement("div");
     overlayRoot.setAttribute("data-toyart-overlay", "");
@@ -139,11 +153,25 @@ export class BrowserGameHandle extends GameHandle implements BrowserGame {
       { visible: this.debug.overlay, bindDebugKeys: this.#resolved.debug },
     );
 
-    if (this.#resolved.automation) view.__toyart = this.automation;
+    this.#fade = createLevelFade(this.world, overlayRoot);
+    // Dev builds only: Vite replaces import.meta.hot with undefined in production builds, so the
+    // channel module (and the event name) never reach a production chunk (D15).
+    // @ts-expect-error: Vite injects import.meta.hot in dev; Deno does not declare it.
+    if (import.meta.hot) {
+      const { connectContentChannel } = await import("./glue/content_channel.ts");
+      const wiring = levelWiringOf(this.world);
+      if (wiring !== undefined && !this.isStopped) {
+        // @ts-expect-error: as above.
+        const hot = import.meta.hot as ContentHotChannel;
+        this.#disconnectContent = connectContentChannel(this.world, hot, wiring);
+      }
+    }
+
+    if (this.#resolved.automation) installToyartGlobals(view, this.automation);
 
     const renderer = this.renderer;
     this.#prewarm.attach(() => renderer.prewarm());
-    this.loadInitialLevel();
+    await this.loadInitialLevel();
     this.#startLoop(view.document);
     // The first Level compiles through the scene pass before start() resolves (M03 §11.4).
     await this.#prewarm.idle();
@@ -160,7 +188,7 @@ export class BrowserGameHandle extends GameHandle implements BrowserGame {
     this.#renderPlugin.stop?.();
   }
 
-  /** Cancel the loop, detach devices, remove window.__toyart, the debug overlay and the Overlay root. */
+  /** Cancel the loop, detach devices and the content channel, remove the globals, the fade slot, the debug overlay and the Overlay root. */
   #teardown(): void {
     this.#prewarm.attach(null);
     if (this.#frameRequest !== null) cancelAnimationFrame(this.#frameRequest);
@@ -169,7 +197,11 @@ export class BrowserGameHandle extends GameHandle implements BrowserGame {
     this.#stopWatchingVisibility = null;
     this.#detachDevices?.();
     this.#detachDevices = null;
-    if (this.#view !== null && this.#view.__toyart === this.automation) delete this.#view.__toyart;
+    this.#disconnectContent?.();
+    this.#disconnectContent = null;
+    this.#fade?.dispose();
+    this.#fade = null;
+    if (this.#view !== null) removeToyartGlobals(this.#view, this.automation);
     void this.debug.overlay; // remember an F3 toggle before the overlay goes away
     this.#overlayRef.current?.dispose();
     this.#overlayRef.current = null;
@@ -199,6 +231,8 @@ export class BrowserGameHandle extends GameHandle implements BrowserGame {
       let failed = false;
       try {
         this.simulation.advance(delta);
+        this.assetSeams.endFrame(); // AST-10: after render.draw
+        this.#fade?.update();
       } catch (error) {
         // Only the "throw" policy gets here (the browser default is "pause"): stop looping.
         failed = true;

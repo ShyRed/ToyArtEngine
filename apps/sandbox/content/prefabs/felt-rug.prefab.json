@@ -1,0 +1,23 @@
+{
+  "$schema": "../schemas/prefab.schema.json",
+  "type": "prefab",
+  "formatVersion": 1,
+  "id": "prefab.felt-rug",
+  "componentVersions": {
+    "model": 1,
+    "transform": 1
+  },
+  "doc": "A flat felt rug: the imported rug mesh with the KTX2 felt-dots texture as its base color map.",
+  "entities": [
+    {
+      "id": "root",
+      "model": {
+        "asset": "mesh.prop-felt-rug",
+        "castShadow": false,
+        "layer": "decor",
+        "texture": "texture.felt-dots"
+      },
+      "transform": {}
+    }
+  ]
+}

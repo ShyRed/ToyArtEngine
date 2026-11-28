@@ -1,0 +1,78 @@
+{
+  "$schema": "../../../../schemas/animation-graph.schema.json",
+  "type": "animationGraph",
+  "formatVersion": 1,
+  "id": "anim.windup-mouse",
+  "blink": {
+    "closedS": 0.12,
+    "intervalS": [
+      2,
+      6
+    ],
+    "morph": "eyes-closed"
+  },
+  "doc": "The wind-up mouse: idle/walk/run blended by speed (its wheels turning), a hurt wobble on a bonk that returns to rolling at its end.",
+  "layers": [
+    {
+      "entry": "locomotion",
+      "name": "base",
+      "states": {
+        "hurt": {
+          "clip": "hurt",
+          "loop": false
+        },
+        "locomotion": {
+          "blend1d": {
+            "param": "speed",
+            "points": [
+              {
+                "at": 0,
+                "clip": "idle"
+              },
+              {
+                "at": 1,
+                "clip": "walk",
+                "nativeSpeed": 1
+              },
+              {
+                "at": 2.5,
+                "clip": "run",
+                "nativeSpeed": 2.5
+              }
+            ]
+          }
+        }
+      },
+      "transitions": [
+        {
+          "fadeS": 0.05,
+          "from": "*",
+          "to": "hurt",
+          "when": [
+            [
+              "bonked",
+              "==",
+              true
+            ]
+          ]
+        },
+        {
+          "atEnd": true,
+          "fadeS": 0.15,
+          "from": "hurt",
+          "to": "locomotion"
+        }
+      ]
+    }
+  ],
+  "model": "mesh.char-windup-mouse",
+  "params": {
+    "bonked": {
+      "kind": "trigger"
+    },
+    "speed": {
+      "measure": "lengthXZ",
+      "source": "characterState.velocity"
+    }
+  }
+}

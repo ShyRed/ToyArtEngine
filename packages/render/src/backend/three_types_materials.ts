@@ -192,6 +192,8 @@ export interface Tsl {
   mrt(outputs: Record<string, TslNode>): TslNode;
   /** The first UV set of the geometry. */
   uv(): TslNode;
+  /** Samples a texture (decoded to the working color space by its `colorSpace`). */
+  texture(value: Texture, uv?: TslInput): TslNode;
   /** View-space shading normal. */
   readonly normalView: TslNode;
   /** Object-space normal (before the normal node). */

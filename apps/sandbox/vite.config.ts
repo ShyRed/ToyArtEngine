@@ -4,9 +4,14 @@
  *
  * `VITE_TOYART_AUTOMATION=true` in the environment makes a production build honor `?automation=1`
  * and `?debug=1` (the e2e build sets it; owner decision in §8.5 of the M01 contract).
+ *
+ * `toyartContentPlugin` (M04 §10.9) serves `content/` at `/content/` in dev with hot reload (a
+ * changed Level, Prefab, Animation Graph, mesh or texture reaches the running page without a reload)
+ * and copies the committed manifest plus every file it lists into `dist/content/` on build.
  */
 import { defineConfig, type Plugin } from "vite";
 import deno from "@deno/vite-plugin";
+import { toyartContentPlugin } from "@toyart/engine/vite";
 
 /** A Windows path with backslashes, e.g. "C:\\repo\\packages\\core\\mod.ts". */
 const WINDOWS_PATH = /^[A-Za-z]:\\/;
@@ -43,7 +48,7 @@ function withPosixPaths(plugins: Plugin[]): Plugin[] {
 }
 
 export default defineConfig({
-  plugins: [withPosixPaths(deno())],
+  plugins: [withPosixPaths(deno()), toyartContentPlugin({ root: "content" })],
   // Keep the dependency cache inside the (git-ignored) root node_modules folder.
   cacheDir: "../../node_modules/.vite/sandbox",
   server: {

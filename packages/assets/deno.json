@@ -1,5 +1,8 @@
 {
   "name": "@toyart/assets",
   "version": "0.0.0",
-  "exports": "./mod.ts"
+  "exports": {
+    ".": "./mod.ts",
+    "./vite": "./vite/content_plugin.ts"
+  }
 }

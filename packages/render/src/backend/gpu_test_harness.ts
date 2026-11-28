@@ -140,6 +140,7 @@ export function renderFrame(backend: RenderBackend): void {
   backend.quality();
   backend.style();
   backend.sync();
+  backend.skinning();
   backend.particles();
   backend.camera();
   backend.lights();

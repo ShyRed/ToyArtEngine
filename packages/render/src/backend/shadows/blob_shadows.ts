@@ -9,6 +9,9 @@
  * cached `groundBelow` result refreshed round-robin, at most 8 casts per Frame, airborne characters
  * first. Without the seam (no physics) the object's own base height is the ground.
  *
+ * Mesh slots and glTF model slots (M04 §12.1) both cast blobs; a model slot whose Asset is still
+ * loading draws only its blob, sized from the manifest bounds.
+ *
  * @module
  */
 
@@ -31,7 +34,7 @@ import {
 } from "../materials/toy_three.ts";
 import { KEEPS_FLOOR_BELOW } from "../materials/toy_lighting_model.ts";
 import type { ToySharedUniforms } from "../materials/toy_uniforms.ts";
-import type { MeshSlot, SyncFrame } from "../render_sync_types.ts";
+import type { DrawnSlot, SyncFrame } from "../render_sync_types.ts";
 import type { ThreeModule, TslUniform } from "../three_types.ts";
 
 /** Most blob shadows drawn at once (the instance buffers are sized once). */
@@ -44,6 +47,7 @@ const RADIUS_SCALE = styleChannel("lighting.blobShadow.radiusScale");
 const MIN_BRIGHTNESS = styleChannel("lighting.shadows.minBrightness");
 
 const castOrigin: Vec3 = vec3.create();
+const NO_SLOTS: readonly DrawnSlot[] = [];
 
 /** The blob shadows of one backend (see the module doc). */
 export class BlobShadows {
@@ -108,19 +112,27 @@ export class BlobShadows {
     this.#hasFloorChannel = hasFloorChannel;
   }
 
-  /** `render.sync`, after the slots are placed: one instance per visible blob. Allocation-free. */
-  update(slots: readonly MeshSlot[], frame: SyncFrame): void {
+  /**
+   * `render.sync`, after the slots are placed: one instance per visible blob of `slots` and then
+   * `more` (the model slots). Allocation-free.
+   */
+  update(
+    slots: readonly DrawnSlot[],
+    frame: SyncFrame,
+    more: readonly DrawnSlot[] = NO_SLOTS,
+  ): void {
     const vector = frame.uniforms.frameVector;
     const opacity = vector[OPACITY];
     const radiusScale = vector[RADIUS_SCALE];
     this.#alphaCap.value = blobAlphaCap(this.#hasFloorChannel, vector[MIN_BRIGHTNESS]);
-    this.#refreshGround(slots);
+    this.#refreshGround(slots, more);
     const matrices = this.mesh.instanceMatrix.array;
     const alphas = this.#alpha.array;
     const origin = frame.origin;
+    const total = slots.length + more.length;
     let count = 0;
-    for (let index = 0; index < slots.length && count < BLOB_CAPACITY; index++) {
-      const slot = slots[index];
+    for (let index = 0; index < total && count < BLOB_CAPACITY; index++) {
+      const slot = slotAt(slots, more, index);
       if (!hasBlob(slot) || !slot.object.visible) continue;
       const ground = Number.isNaN(slot.groundY) ? slot.baseY : Math.min(slot.groundY, slot.baseY);
       const height = slot.baseY - ground;
@@ -159,16 +171,17 @@ export class BlobShadows {
   }
 
   /** Ground heights: groundY for grounded characters, ≤ 8 casts per Frame (airborne first). */
-  #refreshGround(slots: readonly MeshSlot[]): void {
+  #refreshGround(slots: readonly DrawnSlot[], more: readonly DrawnSlot[]): void {
     this.castsLastFrame = 0;
     const physics = this.#physics;
+    const total = slots.length + more.length;
     if (physics === undefined) {
-      for (let index = 0; index < slots.length; index++) slots[index].groundY = Number.NaN;
+      for (let index = 0; index < total; index++) slotAt(slots, more, index).groundY = Number.NaN;
       return;
     }
     let casts = 0;
-    for (let index = 0; index < slots.length; index++) {
-      const slot = slots[index];
+    for (let index = 0; index < total; index++) {
+      const slot = slotAt(slots, more, index);
       if (!hasBlob(slot)) continue;
       const grounded = physics.grounded(slot.id);
       if (grounded === true) {
@@ -179,10 +192,9 @@ export class BlobShadows {
       }
     }
     // Round-robin over the rest (non-characters), within the remaining budget.
-    const total = slots.length;
     for (let visited = 0; visited < total && casts < MAX_GROUND_CASTS_PER_FRAME; visited++) {
       this.#cursor = (this.#cursor + 1) % total;
-      const slot = slots[this.#cursor];
+      const slot = slotAt(slots, more, this.#cursor);
       if (!hasBlob(slot) || physics.grounded(slot.id) !== undefined) continue;
       this.#cast(slot, physics);
       casts++;
@@ -190,13 +202,18 @@ export class BlobShadows {
     this.castsLastFrame = casts;
   }
 
-  #cast(slot: MeshSlot, physics: CameraPhysics): void {
+  #cast(slot: DrawnSlot, physics: CameraPhysics): void {
     vec3.set(castOrigin, slot.worldPosition.x, slot.baseY + 0.05, slot.worldPosition.z);
     const hit = physics.groundBelow(castOrigin, GROUND_SEARCH_DISTANCE_M, slot.id);
     slot.groundY = hit ?? Number.NaN;
   }
 }
 
-function hasBlob(slot: MeshSlot): boolean {
+/** Slot `index` of the two lists taken as one. */
+function slotAt(slots: readonly DrawnSlot[], more: readonly DrawnSlot[], index: number): DrawnSlot {
+  return index < slots.length ? slots[index] : more[index - slots.length];
+}
+
+function hasBlob(slot: DrawnSlot): boolean {
   return blobShadowEnabled(slot.role, slot.blobShadow);
 }

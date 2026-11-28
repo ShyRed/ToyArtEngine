@@ -1,0 +1,980 @@
+{
+  "type": "level",
+  "formatVersion": 1,
+  "name": "shelfOne",
+  "doc": "A formatVersion 1 Level (the M01-M03 LevelDefinition shape) covering every M02/M03 Component the sandbox Levels use.",
+  "perspective": "full3d",
+  "style": "diorama",
+  "styleTransition": {
+    "durationS": 1.5,
+    "ease": "easeInOutSine"
+  },
+  "entities": [
+    {
+      "name": {
+        "value": "Floor"
+      },
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": -0.25,
+          "z": 0
+        }
+      },
+      "mesh": {
+        "shape": "roundedBox",
+        "size": {
+          "x": 24,
+          "y": 0.5,
+          "z": 16
+        },
+        "color": "felt-grass",
+        "family": "felt"
+      },
+      "collider": {
+        "shape": {
+          "kind": "box",
+          "size": {
+            "x": 24,
+            "y": 0.5,
+            "z": 16
+          }
+        }
+      },
+      "rigidBody": {
+        "kind": "fixed"
+      }
+    },
+    {
+      "name": {
+        "value": "Player"
+      },
+      "transform": {
+        "position": {
+          "x": -6,
+          "y": 0.5,
+          "z": 2
+        }
+      },
+      "mesh": {
+        "shape": "capsule",
+        "size": {
+          "x": 0.5,
+          "y": 1,
+          "z": 0.5
+        },
+        "color": "tomato"
+      },
+      "characterController": {
+        "height": 1,
+        "radius": 0.25
+      },
+      "playerInput": {},
+      "readability": {
+        "role": "player"
+      },
+      "squash": {
+        "amount": 1.2
+      },
+      "lean": {
+        "maxDeg": 10
+      },
+      "styleAnchor": {}
+    },
+    {
+      "name": {
+        "value": "Main Camera"
+      },
+      "camera": {
+        "rig": "threeQuarter",
+        "zoom": 1.5
+      }
+    },
+    {
+      "name": {
+        "value": "Root"
+      },
+      "transform": {
+        "position": {
+          "x": 1,
+          "y": 0,
+          "z": 1
+        }
+      },
+      "mesh": {
+        "shape": "box",
+        "color": "ink"
+      }
+    },
+    {
+      "name": {
+        "value": "🙂"
+      },
+      "transform": {
+        "position": {
+          "x": 2,
+          "y": 0,
+          "z": 1
+        }
+      },
+      "mesh": {
+        "shape": "sphere",
+        "color": "sunflower"
+      }
+    },
+    {
+      "name": {
+        "value": "A very long display name for the toy shelf decoration element x"
+      },
+      "transform": {
+        "position": {
+          "x": 3,
+          "y": 0,
+          "z": 1
+        }
+      },
+      "hidden": {}
+    },
+    {
+      "name": {
+        "value": "a/b"
+      },
+      "transform": {
+        "position": {
+          "x": 4,
+          "y": 0,
+          "z": 1
+        }
+      },
+      "mesh": {
+        "shape": "cone"
+      }
+    },
+    {
+      "name": {
+        "value": "gear"
+      },
+      "transform": {
+        "position": {
+          "x": 5,
+          "y": 0.5,
+          "z": 0
+        }
+      },
+      "mesh": {
+        "shape": "torus",
+        "size": {
+          "x": 0.4,
+          "y": 0.1,
+          "z": 0.4
+        },
+        "color": "collectible",
+        "family": "collectible"
+      },
+      "idleMotion": {
+        "spin": true
+      }
+    },
+    {
+      "name": {
+        "value": "gear"
+      },
+      "transform": {
+        "position": {
+          "x": 6,
+          "y": 0.5,
+          "z": 0
+        }
+      },
+      "mesh": {
+        "shape": "torus",
+        "size": {
+          "x": 0.4,
+          "y": 0.1,
+          "z": 0.4
+        },
+        "color": "collectible",
+        "family": "collectible"
+      },
+      "idleMotion": {
+        "spin": true,
+        "bob": true
+      }
+    },
+    {
+      "name": {
+        "value": "gear-2"
+      },
+      "transform": {
+        "position": {
+          "x": 7,
+          "y": 0.5,
+          "z": 0
+        }
+      },
+      "mesh": {
+        "shape": "torus",
+        "size": {
+          "x": 0.4,
+          "y": 0.1,
+          "z": 0.4
+        }
+      },
+      "particleEmitter": {
+        "preset": "sparkle",
+        "rate": 4
+      }
+    },
+    {
+      "name": {
+        "value": "Lamp"
+      },
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 3,
+          "z": 0
+        }
+      },
+      "light": {
+        "kind": "spot",
+        "intensity": 8,
+        "angleDeg": 30
+      }
+    },
+    {
+      "name": {
+        "value": "Crate"
+      },
+      "transform": {
+        "position": {
+          "x": 2,
+          "y": 0.3,
+          "z": -1
+        }
+      },
+      "mesh": {
+        "shape": "roundedBox",
+        "size": {
+          "x": 0.8,
+          "y": 0.6,
+          "z": 0.6
+        },
+        "color": "light-wood",
+        "family": "wood"
+      },
+      "collider": {
+        "shape": {
+          "kind": "box",
+          "size": {
+            "x": 0.8,
+            "y": 0.6,
+            "z": 0.6
+          }
+        }
+      },
+      "rigidBody": {
+        "kind": "dynamic",
+        "mass": 2
+      }
+    },
+    {
+      "name": {
+        "value": "Lid"
+      },
+      "transform": {
+        "position": {
+          "x": 2,
+          "y": 0.63,
+          "z": -1
+        }
+      },
+      "parent": {
+        "position": {
+          "x": 0,
+          "y": 0.33,
+          "z": 0
+        }
+      },
+      "mesh": {
+        "shape": "roundedBox",
+        "size": {
+          "x": 0.84,
+          "y": 0.06,
+          "z": 0.64
+        },
+        "color": "tomato",
+        "family": "felt"
+      }
+    },
+    {
+      "name": {
+        "value": "Hinge"
+      },
+      "transform": {
+        "position": {
+          "x": 2,
+          "y": 0.6,
+          "z": -1.3
+        }
+      },
+      "joint": {
+        "kind": "revolute",
+        "axis": {
+          "x": 1,
+          "y": 0,
+          "z": 0
+        },
+        "limits": {
+          "enabled": true,
+          "min": -90,
+          "max": 0
+        }
+      }
+    },
+    {
+      "name": {
+        "value": "Moving Shelf"
+      },
+      "transform": {
+        "position": {
+          "x": -2,
+          "y": 1,
+          "z": -3
+        }
+      },
+      "mesh": {
+        "shape": "box",
+        "size": {
+          "x": 2,
+          "y": 0.2,
+          "z": 1
+        },
+        "family": "wood"
+      },
+      "collider": {
+        "shape": {
+          "kind": "box",
+          "size": {
+            "x": 2,
+            "y": 0.2,
+            "z": 1
+          }
+        }
+      },
+      "rigidBody": {
+        "kind": "kinematicPosition"
+      },
+      "platformPath": {
+        "points": [
+          {
+            "x": -2,
+            "y": 1,
+            "z": -3
+          },
+          {
+            "x": 2,
+            "y": 1,
+            "z": -3
+          }
+        ],
+        "speed": 1.5,
+        "pauseSeconds": 1.5
+      }
+    },
+    {
+      "name": {
+        "value": "Camera Zone"
+      },
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 0,
+          "z": -6
+        }
+      },
+      "collider": {
+        "shape": {
+          "kind": "box",
+          "size": {
+            "x": 4,
+            "y": 3,
+            "z": 4
+          }
+        },
+        "sensor": true
+      },
+      "cameraZone": {}
+    },
+    {
+      "name": {
+        "value": "Backdrop Hill"
+      },
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 2,
+          "z": -10
+        }
+      },
+      "paperCutout": {
+        "shape": "hill",
+        "size": {
+          "x": 8,
+          "y": 3
+        },
+        "color": "felt-grass"
+      },
+      "parallaxLayer": {
+        "layer": 3
+      },
+      "cutoutMotion": {
+        "wobble": false
+      }
+    },
+    {
+      "name": {
+        "value": "Cloud"
+      },
+      "transform": {
+        "position": {
+          "x": 3,
+          "y": 5,
+          "z": -12
+        }
+      },
+      "paperCutout": {
+        "shape": "cloud",
+        "size": {
+          "x": 3,
+          "y": 1.5
+        }
+      },
+      "parallaxLayer": {
+        "layer": 4
+      }
+    },
+    {
+      "name": {
+        "value": "Grass Patch"
+      },
+      "transform": {
+        "position": {
+          "x": -4,
+          "y": 0,
+          "z": 3
+        }
+      },
+      "feltTufts": {
+        "width": 3,
+        "depth": 2,
+        "density": 0.5
+      }
+    },
+    {
+      "name": {
+        "value": "Tinted Block"
+      },
+      "transform": {
+        "position": {
+          "x": -5,
+          "y": 0.5,
+          "z": -1
+        }
+      },
+      "mesh": {
+        "shape": "box"
+      },
+      "styleOverride": {
+        "tint": "sky",
+        "rimScale": 1.5
+      }
+    },
+    {
+      "name": {
+        "value": "Storybook Corner"
+      },
+      "transform": {
+        "position": {
+          "x": 8,
+          "y": 0,
+          "z": 6
+        }
+      },
+      "styleZone": {
+        "shape": "sphere",
+        "style": "storybook",
+        "weight": 0.75
+      }
+    },
+    {
+      "name": {
+        "value": "Bouncy Ball"
+      },
+      "transform": {
+        "position": {
+          "x": -1,
+          "y": 2,
+          "z": 2
+        }
+      },
+      "mesh": {
+        "shape": "sphere",
+        "size": {
+          "x": 0.5,
+          "y": 0.5,
+          "z": 0.5
+        }
+      },
+      "collider": {
+        "shape": {
+          "kind": "sphere",
+          "radius": 0.25
+        },
+        "restitution": 0.8
+      },
+      "rigidBody": {
+        "kind": "dynamic"
+      },
+      "jiggle": {
+        "amount": 0.1,
+        "spring": "snappy"
+      }
+    },
+    {
+      "name": {
+        "value": "Antenna"
+      },
+      "transform": {
+        "position": {
+          "x": -6,
+          "y": 1.2,
+          "z": 2
+        }
+      },
+      "followThrough": {
+        "maxDeg": 12
+      }
+    },
+    {
+      "name": {
+        "value": "Walker"
+      },
+      "transform": {
+        "position": {
+          "x": -3,
+          "y": 0.5,
+          "z": 4
+        }
+      },
+      "mesh": {
+        "shape": "capsule"
+      },
+      "toyLocomotion": {
+        "style": "waddle",
+        "stepHz": 3
+      }
+    },
+    {
+      "name": {
+        "value": "Tween Box"
+      },
+      "transform": {
+        "position": {
+          "x": 1,
+          "y": 0.5,
+          "z": 4
+        }
+      },
+      "mesh": {
+        "shape": "box"
+      },
+      "tweens": {}
+    },
+    {
+      "transform": {
+        "position": {
+          "x": 9,
+          "y": 0,
+          "z": 0
+        }
+      },
+      "mesh": {
+        "shape": "cylinder",
+        "color": "sky"
+      }
+    },
+    {
+      "transform": {
+        "position": {
+          "x": 9,
+          "y": 0,
+          "z": 2
+        }
+      },
+      "mesh": {
+        "shape": "cylinder",
+        "color": "sky"
+      }
+    },
+    {
+      "name": {
+        "value": "Wall North"
+      },
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 1,
+          "z": -8
+        }
+      },
+      "collider": {
+        "shape": {
+          "kind": "box",
+          "size": {
+            "x": 24,
+            "y": 2,
+            "z": 0.2
+          }
+        }
+      },
+      "rigidBody": {
+        "kind": "fixed"
+      }
+    },
+    {
+      "name": {
+        "value": "Wall South"
+      },
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 1,
+          "z": 8
+        }
+      },
+      "collider": {
+        "shape": {
+          "kind": "box",
+          "size": {
+            "x": 24,
+            "y": 2,
+            "z": 0.2
+          }
+        }
+      },
+      "rigidBody": {
+        "kind": "fixed"
+      }
+    },
+    {
+      "name": {
+        "value": "Wall East"
+      },
+      "transform": {
+        "position": {
+          "x": 12,
+          "y": 1,
+          "z": 0
+        }
+      },
+      "collider": {
+        "shape": {
+          "kind": "box",
+          "size": {
+            "x": 0.2,
+            "y": 2,
+            "z": 16
+          }
+        }
+      },
+      "rigidBody": {
+        "kind": "fixed"
+      }
+    },
+    {
+      "name": {
+        "value": "Wall West"
+      },
+      "transform": {
+        "position": {
+          "x": -12,
+          "y": 1,
+          "z": 0
+        }
+      },
+      "collider": {
+        "shape": {
+          "kind": "box",
+          "size": {
+            "x": 0.2,
+            "y": 2,
+            "z": 16
+          }
+        }
+      },
+      "rigidBody": {
+        "kind": "fixed"
+      }
+    },
+    {
+      "name": {
+        "value": "Step 1"
+      },
+      "transform": {
+        "position": {
+          "x": 4,
+          "y": 0.1,
+          "z": -4
+        }
+      },
+      "mesh": {
+        "shape": "box",
+        "size": {
+          "x": 1,
+          "y": 0.2,
+          "z": 1
+        }
+      },
+      "collider": {
+        "shape": {
+          "kind": "box",
+          "size": {
+            "x": 1,
+            "y": 0.2,
+            "z": 1
+          }
+        }
+      },
+      "rigidBody": {
+        "kind": "fixed"
+      }
+    },
+    {
+      "name": {
+        "value": "Step 2"
+      },
+      "transform": {
+        "position": {
+          "x": 5,
+          "y": 0.3,
+          "z": -4
+        }
+      },
+      "mesh": {
+        "shape": "box",
+        "size": {
+          "x": 1,
+          "y": 0.2,
+          "z": 1
+        }
+      },
+      "collider": {
+        "shape": {
+          "kind": "box",
+          "size": {
+            "x": 1,
+            "y": 0.2,
+            "z": 1
+          }
+        }
+      },
+      "rigidBody": {
+        "kind": "fixed"
+      }
+    },
+    {
+      "name": {
+        "value": "Step 3"
+      },
+      "transform": {
+        "position": {
+          "x": 6,
+          "y": 0.5,
+          "z": -4
+        }
+      },
+      "mesh": {
+        "shape": "box",
+        "size": {
+          "x": 1,
+          "y": 0.2,
+          "z": 1
+        }
+      },
+      "collider": {
+        "shape": {
+          "kind": "box",
+          "size": {
+            "x": 1,
+            "y": 0.2,
+            "z": 1
+          }
+        }
+      },
+      "rigidBody": {
+        "kind": "fixed"
+      }
+    },
+    {
+      "name": {
+        "value": "Hazard Pad"
+      },
+      "transform": {
+        "position": {
+          "x": -8,
+          "y": 0.05,
+          "z": -5
+        }
+      },
+      "mesh": {
+        "shape": "box",
+        "size": {
+          "x": 1,
+          "y": 0.1,
+          "z": 1
+        },
+        "color": "hazard"
+      },
+      "readability": {
+        "role": "hazard"
+      },
+      "idleMotion": {
+        "pulse": true
+      }
+    },
+    {
+      "name": {
+        "value": "Coin"
+      },
+      "transform": {
+        "position": {
+          "x": -8,
+          "y": 1,
+          "z": 5
+        }
+      },
+      "mesh": {
+        "shape": "cylinder",
+        "size": {
+          "x": 0.4,
+          "y": 0.05,
+          "z": 0.4
+        },
+        "family": "collectible"
+      },
+      "readability": {
+        "role": "collectible"
+      },
+      "idleMotion": {
+        "spin": true
+      }
+    },
+    {
+      "name": {
+        "value": "Smoke Stack"
+      },
+      "transform": {
+        "position": {
+          "x": 10,
+          "y": 2,
+          "z": -6
+        }
+      },
+      "particleEmitter": {
+        "preset": "smoke"
+      }
+    },
+    {
+      "name": {
+        "value": "Rug"
+      },
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 0.01,
+          "z": 2
+        }
+      },
+      "mesh": {
+        "shape": "box",
+        "size": {
+          "x": 3,
+          "y": 0.02,
+          "z": 2
+        },
+        "family": "fabric",
+        "color": "sunflower"
+      }
+    },
+    {
+      "name": {
+        "value": "Mushroom"
+      },
+      "transform": {
+        "position": {
+          "x": -9,
+          "y": 0,
+          "z": -2
+        }
+      },
+      "paperCutout": {
+        "shape": "bush",
+        "size": {
+          "x": 1,
+          "y": 1
+        }
+      }
+    },
+    {
+      "name": {
+        "value": "Star"
+      },
+      "transform": {
+        "position": {
+          "x": 9,
+          "y": 3,
+          "z": -9
+        }
+      },
+      "paperCutout": {
+        "shape": "star",
+        "size": {
+          "x": 0.5,
+          "y": 0.5
+        },
+        "color": "sunflower"
+      },
+      "cutoutMotion": {}
+    },
+    {
+      "name": {
+        "value": "Lantern"
+      },
+      "transform": {
+        "position": {
+          "x": -10,
+          "y": 2,
+          "z": 6
+        }
+      },
+      "light": {
+        "intensity": 3,
+        "range": 4
+      }
+    },
+    {
+      "name": {
+        "value": "Ghost"
+      },
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        }
+      },
+      "hidden": {}
+    }
+  ]
+}

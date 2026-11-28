@@ -21,7 +21,13 @@ import type { Renderer } from "@toyart/render";
 import type { GeneratorRegistry } from "@toyart/procgen";
 import type { StyleState } from "@toyart/style";
 import type { ToyArtAutomation } from "./automation.ts";
-import type { LevelDefinition } from "./level.ts";
+import type { AssetRegistry } from "@toyart/assets";
+import type {
+  DumpWorldOptions,
+  LevelRequestOptions,
+  LevelSource,
+  WorldDumpDocument,
+} from "@toyart/world";
 
 export type { GameInput } from "@toyart/input";
 
@@ -52,6 +58,8 @@ export interface GameBase {
   readonly haptics: Haptics;
   /** Resource "generators": the Cosmetic Generators (shipped plus createGame({ generators })). */
   readonly generators: GeneratorRegistry;
+  /** Resource "assets": the Asset registry (M04 §10.5). */
+  readonly assets: AssetRegistry;
   /** hashWorld(world, options) (core §3.5 of the M02 contract): the State Hash. */
   stateHash(options?: HashWorldOptions): number;
   readonly state: GameState;
@@ -78,12 +86,15 @@ export interface GameBase {
   /** One Frame with this real delta in seconds, through the accumulator (tests of catch-up and time scale). */
   advance(realDeltaSeconds: number): FrameReport;
   /**
-   * Validate the Level (TAE1001, TAE1003, TAE1114), despawn every Entity, reset physics, set the
+   * Code Level, Level document or Asset ID; resolves when the Level is live (M04 §6.6). For a code
+   * Level: validate (TAE1001, TAE1003, TAE1114), despawn every Entity, reset physics, set the
    * Level's Perspective, spawn its entities, run its setup and settle physics, so queries and
-   * Character Controllers see it from its first Tick. Outside phases only (TAE1110); from gameplay
-   * use the `level` Resource's `request` (Tick boundary).
+   * Character Controllers see it from its first Tick (synchronously inside the call). Outside phases
+   * only (TAE1110); from gameplay use the `level` Resource's `request` (Tick boundary).
    */
-  loadLevel(level: LevelDefinition): Promise<void>;
+  loadLevel(level: LevelSource, options?: LevelRequestOptions): Promise<void>;
+  /** World dump (DEV-16, M04 §5.5): a JSON-safe `worldDump` document. */
+  dumpWorld(options?: DumpWorldOptions): WorldDumpDocument;
   setSystemEnabled(name: string, enabled: boolean): void;
   /**
    * The resolved System order as a text table (phase, position, System, Plugin, after/before); also
@@ -95,6 +106,12 @@ export interface GameBase {
 /** A Game without DOM, renderer, devices or loop. */
 export interface HeadlessGame extends GameBase {
   readonly kind: "headless";
+  /**
+   * Runs exactly `ticks` Ticks (default 1) like step(), but awaits `level.ready` whenever a Level
+   * switch holds Ticks at a boundary, then continues. Rejects with the load error. Use it for
+   * headless routes that cross portals; the Tick sequence equals the browser's.
+   */
+  stepAsync(ticks?: number): Promise<void>;
 }
 /** A Game in a browser page. */
 export interface BrowserGame extends GameBase {

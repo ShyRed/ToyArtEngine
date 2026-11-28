@@ -15,6 +15,7 @@ import { type ComponentData, defineComponent, field } from "@toyart/core";
 export const CharacterIntent = defineComponent("characterIntent", {
   doc:
     "What the character wants: pure input data. Written by engine.playerIntent (Entities with playerInput), AI, network and test code. Physics never writes it.",
+  authored: false,
   fields: {
     move: field.vec2({
       doc:

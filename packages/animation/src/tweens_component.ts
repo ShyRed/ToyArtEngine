@@ -29,13 +29,23 @@ export const Tweens = defineComponent("tweens", {
         ease: field.enum(EASE_NAMES),
         repeat: field.integer({ min: -1, doc: "Extra plays; -1 = forever." }),
         yoyo: field.boolean({ doc: "Reverse direction on each repeat." }),
-        elapsed: field.number({ min: 0, unit: "s" }),
-        started: field.boolean(),
+        elapsed: field.number({
+          min: 0,
+          unit: "s",
+          runtime: true,
+          doc: "State: seconds played so far.",
+        }),
+        started: field.boolean({ runtime: true, doc: "State: `from` was captured." }),
         tag: field.string({ maxLength: 32 }),
       }),
       { maxLength: 32 },
     ),
-    nextId: field.integer({ default: 1, min: 1 }),
+    nextId: field.integer({
+      default: 1,
+      min: 1,
+      runtime: true,
+      doc: "State: the id the next tween gets.",
+    }),
   },
 });
 

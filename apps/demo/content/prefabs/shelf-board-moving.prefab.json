@@ -1,0 +1,40 @@
+{
+  "$schema": "../schemas/prefab.schema.json",
+  "type": "prefab",
+  "formatVersion": 1,
+  "id": "prefab.shelf-board-moving",
+  "componentVersions": {
+    "collider": 1,
+    "mesh": 1,
+    "platformPath": 1,
+    "rigidBody": 1,
+    "transform": 1
+  },
+  "doc": "A Moving Platform: a lacquered dark-wood drawer that slides back and forth along its platformPath, pausing 0.5 s at each waypoint. Instances set transform.position (the first waypoint), mesh.size and platformPath.points.",
+  "entities": [
+    {
+      "id": "root",
+      "collider": {},
+      "mesh": {
+        "color": "dark-wood",
+        "cornerRadius": 0.06,
+        "family": "wood",
+        "shape": "roundedBox",
+        "size": {
+          "x": 2.5,
+          "y": 0.5,
+          "z": 3
+        }
+      },
+      "platformPath": {
+        "mode": "pingPong",
+        "pauseSeconds": 0.5,
+        "speed": 2
+      },
+      "rigidBody": {
+        "kind": "kinematicPosition"
+      },
+      "transform": {}
+    }
+  ]
+}

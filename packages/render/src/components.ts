@@ -5,6 +5,7 @@
  * - M01/M02: `mesh`, `camera`, `light`.
  * - M03 (visual Components, §2.1): `readability`, `paperCutout`, `parallaxLayer`,
  *   `particleEmitter`, `feltTufts`.
+ * - M04: `model` (an imported glTF mesh Asset, visual).
  *
  * @module
  */
@@ -18,3 +19,4 @@ export { PaperCutout } from "./components/paper_cutout.ts";
 export { ParallaxLayer } from "./components/parallax_layer.ts";
 export { ParticleEmitter } from "./components/particle_emitter.ts";
 export { FeltTufts } from "./components/felt_tufts.ts";
+export { Model } from "./components/model.ts";

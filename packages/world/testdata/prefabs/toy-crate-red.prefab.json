@@ -1,0 +1,34 @@
+{
+  "$schema": "../../../../schemas/prefab.schema.json",
+  "type": "prefab",
+  "formatVersion": 1,
+  "id": "prefab.toy-crate-red",
+  "base": "prefab.toy-crate",
+  "componentVersions": {
+    "mesh": 1,
+    "parent": 1
+  },
+  "doc": "The toy crate painted red, with a gear on the lid.",
+  "entities": [
+    {
+      "id": "root",
+      "mesh": {
+        "color": "hazard",
+        "family": "paintedMetal"
+      }
+    },
+    {
+      "id": "gear",
+      "$prefab": "prefab.gear",
+      "$add": true,
+      "parent": {
+        "entity": "lid",
+        "position": {
+          "x": 0,
+          "y": 0.2,
+          "z": 0
+        }
+      }
+    }
+  ]
+}

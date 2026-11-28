@@ -1,14 +1,23 @@
 /**
  * corePlugin: the built-in Components, the core Resources (`time`, `floatingOrigin`, `debugDraw`,
- * `perspective`) and the System `core.hierarchy`. createSimulation always registers it first.
+ * `perspective`, `stableIds`) and the System `core.hierarchy`. createSimulation always registers it
+ * first.
  *
  * @module
  */
 
 import type { DebugDraw } from "./debug/debug_draw.ts";
-import { type FloatingOrigin, Hidden, Name, Parent, Transform } from "./ecs/builtin_components.ts";
+import {
+  type FloatingOrigin,
+  Hidden,
+  Name,
+  Parent,
+  Transform,
+  Uid,
+} from "./ecs/builtin_components.ts";
 import { hierarchySystem } from "./ecs/hierarchy_system.ts";
 import { defineResource } from "./ecs/resource.ts";
+import { createStableIds, type StableIds } from "./ecs/stable_ids.ts";
 import { simulationServicesOf } from "./loop/simulation_services.ts";
 import type { TimeControl } from "./loop/time.ts";
 import { createPerspectiveState, type PerspectiveState } from "./perspective.ts";
@@ -39,12 +48,25 @@ export const PerspectiveResource = defineResource("perspective", {
     createPerspectiveState(simulationServicesOf(world).perspective),
 });
 
+/** Resource "stableIds": the index of live Entities with a `uid` (M04 §4.3). */
+export const StableIdsResource = defineResource("stableIds", {
+  doc: "The index of live Entities by Stable ID (the uid Component): get(uid), uidOf(entity).",
+  create: (world): StableIds => createStableIds(world),
+});
+
 /** Plugin "core": built-ins every Game has. */
 export const corePlugin = definePlugin({
   name: "core",
-  doc: "Built-in Components (transform, parent, name, hidden), core Resources and core.hierarchy.",
-  components: [Transform, Parent, Name, Hidden],
-  resources: [TimeResource, FloatingOriginResource, DebugDrawResource, PerspectiveResource],
+  doc:
+    "Built-in Components (transform, parent, name, hidden, uid), core Resources and core.hierarchy.",
+  components: [Transform, Parent, Name, Hidden, Uid],
+  resources: [
+    TimeResource,
+    FloatingOriginResource,
+    DebugDrawResource,
+    PerspectiveResource,
+    StableIdsResource,
+  ],
   systems: { hierarchy: hierarchySystem },
 });
 
@@ -54,5 +76,6 @@ declare module "./ecs/type_maps.ts" {
     floatingOrigin: FloatingOrigin;
     debugDraw: DebugDraw;
     perspective: PerspectiveState;
+    stableIds: StableIds;
   }
 }

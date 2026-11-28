@@ -36,12 +36,14 @@ export interface ToyMaterialUniforms {
   readonly parallaxTint: TslUniform<number>;
   readonly parallaxLightness: TslUniform<number>;
   readonly parallaxContrast: TslUniform<number>;
+  /** Linear sRGB second color of the `placeholder` kind (`hazard`, M04 §12.7); unused by other kinds. */
+  readonly accentColor: TslUniform<Color>;
 }
 
 /** Number uniform names, in a fixed order (tests and the write audit iterate them). */
 export const TOY_MATERIAL_NUMBER_UNIFORMS: readonly Exclude<
   keyof ToyMaterialUniforms,
-  "baseColor"
+  "baseColor" | "accentColor"
 >[] = [
   "roughness",
   "metalness",
@@ -90,5 +92,6 @@ export function createToyMaterialUniforms(three: ThreeModule): ToyMaterialUnifor
     parallaxTint: uniform(0),
     parallaxLightness: uniform(0),
     parallaxContrast: uniform(1),
+    accentColor: uniform(new three.Color("#ffffff")),
   };
 }

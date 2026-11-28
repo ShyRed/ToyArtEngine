@@ -1,21 +1,100 @@
 # @toyart/assets
 
-Loading, registering and hot-reloading imported and authored assets.
+Asset IDs, the Asset registry, the Asset Manifest and the Data Document model: everything that
+turns content files into validated, reference-counted data (AST-01, 02, 07, 09, 10, 12, 13, 14, 16;
+WLD-04, WLD-05). The binding API contract is
+[docs/architecture/m04-runtime-api.md §3 and §10](../../docs/architecture/m04-runtime-api.md#3-the-document-model-toyartassets-ast-07-wld-04-wld-05);
+the import tool that writes the manifests is described in §11 and lives in `tools/assets/`.
 
-Status: stub. No engine features yet; the placeholder export is `assetsInfo`.
+Status: M04. Data Documents (envelope, formats, normalization, canonical JSON, canonical
+MessagePack, migrations, loading), Asset IDs and Asset Sidecars, the Asset Manifest with
+dependencies and usages, the registry Resource `assets` with ref-counted handles, preloads with
+progress, budgets and hot reload, HTTP and file sources, and the Vite content plugin.
 
 ## Responsibilities
 
-- Asset registry with stable asset ids and reference counting.
-- Loaders: glTF/GLB (skinned + animations, Meshopt and Draco), PNG/JPG/WebP/KTX2 (Basis), OGG/MP3/WAV, MIDI.
-- JSON assets written by the editor: levels, prefabs, procedural recipes.
-- Import pipeline (validation, metadata) and hot reload in dev builds.
+- **Asset IDs.** `<prefix>.<kebab-name>` with a prefix per type: `mesh.`, `texture.`, `level.`,
+  `prefab.`, `anim.` (Animation Graph), `data.` (other registered documents). `asset(id)` validates
+  the form (TAE7002); `assetIdFromFile` derives an ID from a file name; `checkSupportedFile` rejects
+  FBX, OBJ, DAE, 3DS, BLEND, MAX, STL, PLY and USD with step-by-step glTF conversion text (TAE7010).
+  No API takes a file path or URL for an Asset (ADR 0045).
+- **Data Documents** (ADR 0042). `defineDocumentFormat({ type, formatVersion, fields, migrations, ... })`
+  declares a format; formats live in `assets.formats`. `loadDocument(format, raw, ...)` runs envelope
+  check → `normalizeDocumentValue` (rejects non-finite numbers, lone surrogates, unsafe integers and
+  the keys `__proto__`, `constructor`, `prototype`, TAE7208, within `DocumentLimits`, TAE7210) →
+  ordered migrations with the leaf-path check (TAE7204) → validation listing every problem → deep
+  freeze. `formatDocument` writes canonical JSON; `encodeDocumentBinary`/`decodeDocumentBinary` are
+  the same value as canonical MessagePack (vectors in `schemas/fixtures/document-binary.json`).
+- **Asset Manifest and sidecars.** `assetManifestFormat` (`assets.manifest.json`, one per Content
+  Folder, sorted by ID: type, file, `sha256-` hash, size, `deps`, `links`, aliases, import settings,
+  source and meta such as mesh bounds, bone names, clip durations and morph names) and
+  `assetSidecarFormat` (`<file>.asset.json`: a binary source's Asset ID, aliases, import settings).
+  Both are created by `deno task assets:import`. Never edit the manifest by hand; in a sidecar, write
+  `aliases` (a deliberate rename) and `import` (import settings) by hand, but never change `asset`.
+- **Registry** (Resource `assets`, `createAssetsPlugin(options)`): `acquire(id)` returns a counted
+  `AssetHandle` (`release()`; at zero the value is disposed at the end of the Frame unless
+  re-acquired), `preload(ids, { onProgress })` returns an `AssetGroup` and reports `LoadProgress`,
+  `document(id)` / `loadedDocument(id)` return frozen documents, `dependencies(id, { transitive })`
+  and `usages(id)` answer bundling and "find usages", `registerLoader(loader)` plugs in a loader by
+  type, `stats()` reports bytes per category against `AssetBudgets` (TAE7008), `onChange` reports
+  manifest and hot-reload changes. An unknown ID gives a failed handle with did-you-mean (TAE7001); an
+  alias (former ID) maps to the current one with a deprecation warning (TAE7013).
+- **Loaders.** Levels, Prefabs, Animation Graphs and `data` documents load through the built-in
+  document loader. Render registers the `mesh` and `texture` loaders after renderer init; types
+  without a loader resolve to their manifest entry, so headless Games run every Level, Prefab and
+  animator path without three.js.
+- **Sources.** `httpAssetSource(baseUrl)` (browser, and headless Deno through `file:` URLs) and
+  `fileAssetSource(rootUrl)` (Deno only, for tests and tools; never in a browser bundle).
+- **Hot reload (dev).** `toyartContentPlugin({ root })` in the subpath `@toyart/assets/vite`
+  (re-exported as `@toyart/engine/vite`; Vite side only) serves `/content/**`, merges live-scanned
+  documents into the dev manifest (documents need no import run in dev), watches the Content Folder
+  and sends one `toyart:content-changed` event per changed Asset without a page reload. On build it
+  emits the committed manifest and every listed file to `dist/content/` and never `source/`. The
+  browser side (`connectContentChanges`) is wired by engine behind `import.meta.hot`, so production
+  builds carry none of it.
+
+```ts
+import { createGame } from "@toyart/engine";
+import { sandboxProject } from "./toyart.project.ts";
+
+const game = createGame({ headless: true, project: sandboxProject });
+await game.start();
+const toy = game.assets.acquire("mesh.char-windup-toy"); // counted handle
+await toy.ready;
+game.assets.dependencies("level.assets-demo", { transitive: true }); // every Asset the Level needs
+toy.release();
+```
+
+## Import tool and encoder decision
+
+`deno task assets:import` (`tools/assets/import.ts`, never imported by a package) imports every
+Project's Content Folder: meshes to Meshopt GLB, PNG to KTX2, documents checked, sidecars created,
+the manifest written; a second run changes no byte, and `deno task assets:check` fails CI on any
+difference or broken cross-document reference. Decision (ADR 0046): **WASM encoders through Deno,
+no native binaries**: `@gltf-transform/core` and `@gltf-transform/extensions` 4.5.1, `meshoptimizer`
+1.3.0, `ktx2-encoder` 0.6.0 (ETC1S for color, UASTC + zstd for normal and data maps), `ktx-parse`
+1.1.0 and `draco3dgltf` 1.5.9 (reading Draco sources). The five geometry transforms used are
+vendored from `@gltf-transform/functions` 4.5.1 (MIT) in `tools/assets/vendor/gltf_transform/`,
+because that package loads the native `sharp` at import time. Meshopt is the only emitted mesh
+compression.
 
 ## Must NOT
 
-- Support FBX or OBJ (convert to glTF instead).
-- Decide how assets are rendered or played; it only loads and hands out data.
+- Import any package but `@toyart/core`, or three.js (three-free registry; checked by
+  `packages/engine/src/layering_test.ts`).
+- Import the encoders (`@gltf-transform/*`, `meshoptimizer`, `ktx2-encoder`, `draco3dgltf`) or
+  `ajv`; they belong to `tools/`.
+- Decide how Assets are drawn or played: render draws, and draws the checker toy block for a missing
+  mesh (TAE7004).
+- Accept FBX, OBJ or other unsupported formats (convert to glTF instead).
+
+## Later milestones
+
+- Server Asset storage and server-written manifests (M06, SRV-13), a browser cache by hash (AST-15),
+  audio import and loudness (M14), thumbnails (M08), dependency-based bundles (M13, AST-11).
 
 ## Dependencies
 
 - `@toyart/core`
+
+npm: `@msgpack/msgpack` (canonical MessagePack); `vite` types in `vite/` only.

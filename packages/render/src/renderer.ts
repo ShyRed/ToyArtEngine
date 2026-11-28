@@ -121,4 +121,16 @@ export interface Renderer {
    *  render once off screen (§8.5 steps 4–5); engine calls it after Level loads. Builds inside are
    *  exempt from the recompile guard. */
   prewarm(): Promise<void>;
+  /**
+   * glTF model slots by what they draw (M04 §12.7, `renderInfo().models`): static and skinned
+   * models, checker toy blocks of missing Assets, and slots still loading (blob shadow only). All 0
+   * until start(). The browser render Plugin's Renderer always has it; optional so Renderer test
+   * doubles written before M04 stay valid.
+   */
+  readonly models?: {
+    readonly static: number;
+    readonly skinned: number;
+    readonly placeholders: number;
+    readonly loading: number;
+  };
 }

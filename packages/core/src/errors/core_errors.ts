@@ -13,6 +13,9 @@ function pascal(name: string): string {
   return name.length === 0 ? name : name[0].toUpperCase() + name.slice(1);
 }
 
+/** Names that reach object prototypes (M04 D16); kept in sync with RESERVED_NAMES in names.ts. */
+const RESERVED_WORDS: readonly string[] = ["__proto__", "constructor", "prototype"];
+
 /** Parameters shared by "unknown name" errors. */
 interface UnknownName {
   /** The name that was not found. */
@@ -65,7 +68,9 @@ export const coreErrorTemplates = {
     why: (p) =>
       p.name === "id"
         ? 'A Component may not be named "id": every Entity object already has an `id` key.'
-        : `${p.kind} names must be camelCase: a lowercase letter followed by letters and digits (/^[a-z][a-zA-Z0-9]*$/), with no dots.`,
+        : RESERVED_WORDS.includes(p.name)
+        ? `"${p.name}" is reserved: names become object keys in documents and records, and "__proto__", "constructor" and "prototype" would reach object prototypes.`
+        : `${p.kind} names must be camelCase: a lowercase letter followed by letters and digits (/^[a-z][a-zA-Z0-9]*$/), with no dots, and not one of the reserved words "__proto__", "constructor", "prototype".`,
     fix: () =>
       'Rename it, for example "myThing" (System keys are short names; the Plugin prefix is added for you).',
   }),
@@ -77,7 +82,7 @@ export const coreErrorTemplates = {
     why: () =>
       "field.* builders check their own options so a schema can never describe impossible data.",
     fix: () =>
-      "Fix the field options: defaults must lie within min/max, an enum needs at least one value, maxLength must be >= 0.",
+      "Fix the field options: defaults must lie within min/max, an enum needs at least one value, maxLength must be >= 0, and an entity field is never wrapped in field.optional() (null already means no reference).",
   }),
   parentCycle: errorTemplate<{ entities: readonly number[] }>()({
     code: "TAE1006",
@@ -104,6 +109,41 @@ export const coreErrorTemplates = {
     what: (p) => `query.single() on "${p.query}" found ${p.size} Entities.`,
     why: () => "single() is for queries with at most one member, such as the Player.",
     fix: () => "Iterate the query instead, or narrow it with more `with`/`without` Components.",
+  }),
+  duplicateStableId: errorTemplate<{ uid: string; entities: readonly number[] }>()({
+    code: "TAE1009",
+    title: "Duplicate Stable ID",
+    level: "error",
+    what: (p) => `Two Entities claim Stable ID "${p.uid}" (Entities ${p.entities.join(", ")}).`,
+    why: () =>
+      "Stable IDs are unique per World: documents, Saves and references find an Entity by its Stable ID.",
+    fix: () => "Give the new Entity another id, or despawn the old one first.",
+  }),
+  invalidStableId: errorTemplate<{ value: string; suggestion: string }>()({
+    code: "TAE1010",
+    title: "Invalid Stable ID",
+    level: "error",
+    what: (p) => `"${p.value}" is not a Stable ID.`,
+    why: () =>
+      'A Stable ID is lower-case kebab segments ([a-z0-9][a-z0-9-]{0,39}) joined by "/", at most 512 characters; the first segment is never "root" and ":" is reserved.',
+    fix: (p) =>
+      p.suggestion === ""
+        ? 'Use a lower-case kebab id such as "crate-1".'
+        : `Use "${p.suggestion}".`,
+  }),
+  invalidComponentMigrations: errorTemplate<
+    { component: string; version: number; missing: readonly number[]; found: readonly number[] }
+  >()({
+    code: "TAE1011",
+    title: "Invalid Component migrations",
+    level: "error",
+    what: (p) =>
+      `Component "${p.component}" version ${p.version} needs migrations from ${
+        p.missing.join(", ")
+      } (found: ${p.found.length === 0 ? "none" : p.found.join(", ")}).`,
+    why: () =>
+      "Documents store the version their Component data was written with; every older version needs exactly one upgrade step (from 1 to version - 1, contiguous).",
+    fix: () => "Add the missing migration steps, remove duplicate ones, or lower `version`.",
   }),
   systemOrderCycle: errorTemplate<{ phase: string; cycle: readonly string[] }>()({
     code: "TAE1101",

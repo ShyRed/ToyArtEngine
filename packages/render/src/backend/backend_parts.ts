@@ -126,7 +126,8 @@ export function createBackendParts(
     cutoutHulls,
     particles: new ParticleSystem(three, world, scene, materials, settings),
     lighting: new LightingRig(three, world, scene, colors, settings),
-    cameraRig: new CameraRig(three, world, sync, {
+    // Followed Entities are drawn as meshes or glTF models (M04 §12.1).
+    cameraRig: new CameraRig(three, world, { slotOf: (id) => sync.drawnSlotOf(id) }, {
       cameraPhysics: options.cameraPhysics,
       shake: options.shake ?? { shakeScale: 1 },
     }),

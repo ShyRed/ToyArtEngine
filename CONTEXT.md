@@ -36,8 +36,17 @@ One product built with ToyArtEngine: a server project plus a client project made
 _Avoid_: App (reserved for engine-repo hosts such as the sandbox), title
 
 **Project**:
-The editable content of a Game stored by its server: Levels, Prefabs, Recipes and Assets.
+The editable content of a Game stored by its server: Levels, Prefabs, Recipes and Assets. Before
+server storage (M06) a Project lives in an engine-repo app's content folder and is declared by a
+Project Definition.
 _Avoid_: Workspace, solution (those are tooling terms)
+
+**Project Definition**:
+The `defineProject({ ... })` object an app exports from its `toyart.project.ts`: where its Content
+Folder is, its Plugins, Level Scripts, input Actions and start Level. The Game
+(`createGame({ project })`), the importer, the schema and catalog tools and headless tests all read
+this one object.
+_Avoid_: Project config, project file, manifest (the Asset Manifest is generated)
 
 ## Simulation (ECS)
 
@@ -92,6 +101,12 @@ _Avoid_: Frame (a Frame is one rendered image)
 One rendered image; frames run at display rate and interpolate between Ticks.
 _Avoid_: Tick, update
 
+**Tick Hold**:
+A named hold on the Tick clock (`time.hold(reason)`) that stops Ticks while Frames keep running,
+for example while a Level loads by Asset ID; the last release resumes without catch-up Ticks.
+Separate from pausing.
+_Avoid_: Pause (the Player's or the debugger's), freeze, load stall
+
 **Simulation**:
 The DOM-free kernel under every Game: registry, World, scheduler and fixed-step loop
 (`createSimulation`). A World holds the data; the Simulation runs Systems over it; a Game wraps a
@@ -121,8 +136,27 @@ A persistent place Players inhabit, made of one or more Chunks. Either a Level o
 _Avoid_: World (that is the ECS container), map, realm, universe
 
 **Level**:
-A bounded Game World that is exactly one Chunk and never streams.
+A bounded Game World that is exactly one Chunk and never streams. It is one Chunk by document (its
+`chunk` field), not by size: a Level may exceed 64 m. Written as a Level document (`level.*`) or
+as code (`defineLevel`).
 _Avoid_: Map, stage, scene, scenario
+
+**Level Script**:
+A Game Developer's setup function registered by name (`levelScripts` of the Project Definition) that
+a Level document names in `script`; it runs after the Level's Entities spawn, like a code Level's
+`setup`.
+_Avoid_: Level code, level callback, scene script
+
+**Spawn Point**:
+An Entity with `spawnPoint { name }` where the Entities marked `atSpawnPoint` (usually the Player
+Character) are placed when a Level loads or a Level Portal names it.
+_Avoid_: Start position, respawn point (unless the Game means a checkpoint)
+
+**Level Portal**:
+A sensor Entity with `levelPortal` that requests another Level (by Asset ID or code Level name, with
+a cut or a Tick-counted fade, optionally at a named Spawn Point) when an `atSpawnPoint` Entity enters
+it.
+_Avoid_: Door, teleporter, exit (for the Component)
 
 **Open World**:
 An unbounded Game World made of many Chunks streamed around each Player.
@@ -135,6 +169,22 @@ _Avoid_: Using "scene" for Levels, Game Worlds or saved content
 **Prefab**:
 A reusable, named set of Components (and child Entities) saved as an Asset and spawned many times.
 _Avoid_: Template, blueprint, archetype
+
+**Prefab Instance**:
+An entity entry with `"$prefab": "<Asset ID>"` (in a Level or another Prefab), or an Entity spawned
+from it; its children get the Stable IDs `<instance id>/<child path>` and remember their Prefab in
+`prefabInstance`.
+_Avoid_: Prefab copy, clone, prefab reference
+
+**Prefab Override**:
+A per-instance patch of a Prefab Instance: Component keys on the instance entry patch the root,
+`$overrides` patch children by path, `null` removes a Component. Not an Edit Layer.
+_Avoid_: Override (alone; say Prefab Override, Style Preset overrides or Edit Layer), modification
+
+**Prefab Variant**:
+A Prefab based on another (`"base"`) that patches the base's entities by id and adds new ones only
+with `"$add": true`.
+_Avoid_: Child prefab, derived prefab, prefab subclass
 
 **Perspective**:
 How a Game World is viewed and constrained: `full3d`, `topDown` (three-quarter view, mostly XZ) or
@@ -187,6 +237,11 @@ _Avoid_: Tile, cell, region, sector
 **Chunk Key**:
 The integer grid coordinate `(x, z)` of a Chunk.
 _Avoid_: Chunk ID, chunk index
+
+**Chunk Content**:
+The Entities of one Chunk in document form, with absolute World Positions: a Level's `entities`
+section today, an Open World Chunk document in M13.
+_Avoid_: Chunk data (that is Critical Data), tile content
 
 **Streaming Ring**:
 A distance band around the Player that decides a Chunk's state: simulate, render, low-detail, or unloaded.
@@ -345,6 +400,51 @@ The derived per-Entity squash, lean, bob and offset (`feelPose`) that `animation
 Tick from the feel Components and render applies on top of `transform`.
 _Avoid_: Animation offset, juice transform
 
+**Animator**:
+The authored visual Component `animator` that names an Animation Graph and sets speed and stepping
+for a skinned or morphing model.
+_Avoid_: Animation controller, mixer, animation player
+
+**Animator Pose**:
+The derived visual Component `animatorPose` that `animation.animator` computes every Tick: live
+params, states, phases, weights, Pose Rows and procedural morph weights. Never authored, never saved.
+_Avoid_: Animation state (for the Component), mixer state
+
+**Animation Graph**:
+A document Asset (`anim.*`) describing an Animator: params read from Component values, layers,
+states with clips or Blend Spaces, transitions, clip events and a blink.
+_Avoid_: State machine asset, animation controller, blend tree
+
+**Animation Clip**:
+One named animation of a glTF mesh (`idle`, `walk`, `run`, ...), authored at 30 fps; its duration
+comes from the Asset Manifest.
+_Avoid_: Animation (alone), action, take
+
+**Blend Space**:
+An Animation Graph state that mixes clips by one or two params (`blend1d`, `blend2d`), for
+example idle, walk and run by speed.
+_Avoid_: Blend tree, locomotion blend
+
+**Native Speed**:
+The movement speed (m/s) at which a Blend Space point's clip looks right (`nativeSpeed`); the clip
+plays at `speed / nativeSpeed`, clamped to 0.5–1.6, to limit foot sliding.
+_Avoid_: Clip speed, playback rate (for the authored value)
+
+**Pose Row**:
+One weighted clip sample `{ clip, time, weight, layer }` in an Animator Pose; render samples and
+blends Pose Rows, nothing else.
+_Avoid_: Animation track, keyframe
+
+**Animation Event**:
+The typed event `animationEvent` emitted when the dominant clip of a state crosses an authored
+time (`footstep`); for visual consumers (particles, later sound) only, never gameplay.
+_Avoid_: Clip callback, animation notify
+
+**Stop-motion Stepping**:
+Showing an Entity's pose and Feel Pose at a reduced rate (`steppingFps`, for example 12 fps "on
+twos") while simulation runs at the full Tick rate; visual only.
+_Avoid_: Frame skipping, low frame rate, choppy mode
+
 **World Transformation Event**:
 An authored, Game World-wide change of state and look (for example a frozen area thawing or day turning
 to night) played as one staged transition.
@@ -375,6 +475,47 @@ _Avoid_: Test scene, showcase, style gallery
 A committed reference image of one Reference Level case (Style Preset × Quality Preset) that visual
 regression compares every capture against, per backend key.
 _Avoid_: Golden image, snapshot (a Snapshot is network state), screenshot
+
+## Documents and serialization
+
+**Data Document**:
+A persisted JSON value with the envelope `type`, `formatVersion`, optional `$schema` and (for
+Assets) `id`: Levels, Prefabs, Animation Graphs, the Asset Manifest, Asset Sidecars, World Dumps.
+Written in canonical JSON; MessagePack is the same value in binary.
+_Avoid_: JSON file (for the concept), config, save file
+
+**Format Version**:
+The integer `formatVersion` of a Data Document's format; an engine refuses a newer one and
+migrates an older one on load.
+_Avoid_: Schema version (Components have a version), revision
+
+**Migration**:
+An ordered, pure function that upgrades a Data Document from one Format Version, or one Component's
+data from one Component version, to the next, declaring the fields it moves or removes so no field is
+dropped silently.
+_Avoid_: Upgrade script, converter; never "migration" for an Ownership Transfer
+
+**Stable ID**:
+The persistent identity of an Entity (`uid` Component, written `"id"` in documents): kebab
+segments joined by `/` (`crate-1/lid`), unique per World, never reused for another meaning
+(`retiredIds`). Code-spawned Entities have none unless the code adds one.
+_Avoid_: EntityId (that is the in-memory number), GUID, name
+
+**Local Reference**:
+A machine-written Entity reference `"~<n>"` inside one Save or World Dump, for an Entity without a
+Stable ID; valid only inside that document.
+_Avoid_: Temp ID, index reference
+
+**World Dump**:
+A `worldDump` Data Document of the whole World or a selection (`game.dumpWorld()`,
+`toyart.dumpWorld()`), with every Component and field, for bug reports, tests and agents.
+_Avoid_: Snapshot (network state), Save (persisted state), state export
+
+**Engine Catalog**:
+The generated `schemas/engine-catalog.json` (`deno task catalog`): every Plugin, Component,
+System, Resource, event, Behavior, Generator, default Action, document format, asset type and error
+code, so agents discover the API without reading code.
+_Avoid_: API dump, registry export
 
 ## Multiplayer and authority
 
@@ -526,8 +667,34 @@ A file-backed piece of content (mesh, texture, sound, music, Level, Prefab, Reci
 _Avoid_: Resource (that is an ECS singleton), file, content item
 
 **Asset ID**:
-The stable identifier of an Asset that survives renames and moves.
+The stable identifier of an Asset that survives renames and moves: `<prefix>.<kebab-name>` with
+the prefix of its type (`mesh.`, `texture.`, `level.`, `prefab.`, `anim.`, `data.`).
 _Avoid_: Path, filename, GUID (as a name)
+
+**Content Folder**:
+A Project's `content/` folder: sources and their sidecars (`source/`), import output
+(`imported/`), documents, generated schemas and the Asset Manifest.
+_Avoid_: Assets folder, data folder, public folder
+
+**Asset Manifest**:
+The generated `assets.manifest.json` of a Content Folder (`deno task assets:import`): every Asset
+ID with type, file, SHA-256 hash, size, dependencies, Asset Links, import settings and metadata.
+_Avoid_: Asset list, index, catalog (the Engine Catalog is something else)
+
+**Asset Sidecar**:
+The committed `<file>.asset.json` next to a binary source that holds its Asset ID (written once on
+first import), aliases and import settings, so the ID survives renames and edits.
+_Avoid_: Meta file, `.meta`, import settings file
+
+**Asset Link**:
+A reference to an Asset that is checked but never preloaded (`dependency: false`), such as a Level
+Portal's target Level.
+_Avoid_: Soft dependency, weak reference
+
+**Placeholder**:
+The checker toy block render draws for a `model` whose Asset is unknown or failed, logging TAE7004
+with the Asset ID and the Entity; also the stand-in Entity of a missing Prefab Instance.
+_Avoid_: Fallback mesh, error mesh, missing texture
 
 **Client Sync**:
 The MSBuild step that copies the engine's TS source from the `ToyArtEngine.Client` NuGet package into a
@@ -548,3 +715,7 @@ _Avoid_: Vendoring, engine install, copy step
 - **"Ownership"** (who simulates) is not **Authority** (who decides); the server always has final Authority.
 - **"Session"** is not a domain term. Use **Room** for a running Level instance and **Account** for identity.
 - **"Behavior"** uses American spelling in code and docs.
+- **"ID"** alone is ambiguous: say **Asset ID** (content), **Stable ID** (persistent Entity identity)
+  or EntityId (the in-memory number).
+- **"Overrides"**: a per-instance Prefab patch is a **Prefab Override**; Style Preset `overrides`
+  patch style values; a Player's or editor's change to generated content is an **Edit Layer**.

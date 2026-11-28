@@ -1,13 +1,15 @@
 /**
  * Sandbox entry point: the M01 "hello" Level (a toy driven around a Diorama board, §12.4 of the M01
- * contract), the M02 physics Levels (§11.1 of the M02 contract) and the M03 reference Levels and
- * split view (§13.1–§13.2 of the M03 contract).
+ * contract), the M02 physics Levels (§11.1 of the M02 contract), the M03 reference Levels and
+ * split view (§13.1–§13.2 of the M03 contract) and the M04 assets demo (§14.6 of the M04 contract),
+ * the first sandbox Level that is a Level document (`content/levels/assets-demo.level.json`).
  *
  * Sandbox URL parameters:
  *
  * - `?level=` picks the start Level: `hello` (default), `platformerCourse`, `topdownYard`,
- *   `thirdpersonPark`, `referenceDiorama`, `referenceStorybook`, `platformerStorybook`.
- *   Digit1..Digit7 switch Levels while playing.
+ *   `thirdpersonPark`, `referenceDiorama`, `referenceStorybook`, `platformerStorybook`,
+ *   `assetsDemo` (loaded by Asset ID from `content/`), or any `level.*` Asset ID. Digit1..Digit8
+ *   switch Levels while playing.
  * - `?view=split` shows the Style System demo instead: `referenceDiorama` three times, in Diorama,
  *   Storybook and a Preset Blend driven by a slider and an "Animate 2 s" button.
  * - `?paused=1` pauses the clock before `start()`, so no Tick runs until a test steps (used by
@@ -19,18 +21,27 @@
  * dashes (top-down yard), the mouse or right stick looks around (park), F3 toggles the debug overlay
  * and F4 the physics debug view.
  *
- * Console access exists only where the engine installs `window.__toyart`: in dev builds (unless
- * `?debug=0`), and with `?automation=1` in builds made with `VITE_TOYART_AUTOMATION=true` (the e2e
- * build). There the console has `__toyart.pause()`, `__toyart.step(1)`, `__toyart.resume()` and
- * `game.time.setScale(0.5)`. A plain production build exposes neither (owner decision, M01 §8.5).
+ * Console access exists only where the engine installs `window.__toyart` (also reachable as
+ * `window.toyart`): in dev builds (unless `?debug=0`), and with `?automation=1` in builds made with
+ * `VITE_TOYART_AUTOMATION=true` (the e2e build). There the console has `__toyart.pause()`,
+ * `__toyart.step(1)`, `__toyart.resume()`, `toyart.inspect("player")`, `toyart.dumpWorld()`,
+ * `toyart.loadLevel("level.assets-demo")` and `game.time.setScale(0.5)`; `window.__loadId` changes
+ * only when the page reloads (the hot reload e2e test checks it stays). A plain production build
+ * exposes none of them (owner decision, M01 §8.5).
+ *
+ * In `deno task dev`, edits under `content/` reach the running page without a reload (hot reload of
+ * Level, Prefab and Animation Graph documents and imported meshes and textures, M04 §10.9).
  *
  * @module
  */
 
 import { createGame, isToyArtError } from "@toyart/engine";
-import { sandboxLevels } from "./src/levels/levels_by_name.ts";
-import { sandboxInputOptions } from "./src/sandbox_input.ts";
-import { sandboxPlugins } from "./src/sandbox_plugins.ts";
+import {
+  sandboxLevelNames,
+  sandboxLevels,
+  sandboxLevelSource,
+} from "./src/levels/levels_by_name.ts";
+import { sandboxProject } from "./toyart.project.ts";
 
 const params = new URLSearchParams(location.search);
 const view = globalThis as unknown as Window;
@@ -38,10 +49,10 @@ const view = globalThis as unknown as Window;
 /** The normal sandbox: one Game in #game. */
 async function startSandbox(): Promise<void> {
   const levelName = params.get("level") ?? "hello";
-  const level = sandboxLevels[levelName];
+  const level = sandboxLevelSource(levelName);
   if (level === undefined) {
     console.warn(
-      `Unknown ?level=${levelName}; known Levels: ${Object.keys(sandboxLevels).join(", ")}. ` +
+      `Unknown ?level=${levelName}; known Levels: ${sandboxLevelNames.join(", ")}. ` +
         `Loading "hello".`,
     );
   }
@@ -49,15 +60,17 @@ async function startSandbox(): Promise<void> {
     container: "#game",
     perspective: "topDown",
     style: "diorama",
-    plugins: sandboxPlugins,
-    input: sandboxInputOptions,
+    project: sandboxProject,
+    levels: sandboxLevels,
     level: level ?? sandboxLevels.hello,
   });
   if (params.get("paused") === "1") game.time.pause();
   try {
     await game.start();
     // Sandbox only: the whole Game for the console (and the e2e tests), gated like window.__toyart.
-    if (view.__toyart === game.automation) Object.assign(globalThis, { game });
+    if (view.__toyart === game.automation) {
+      Object.assign(globalThis, { game, __loadId: crypto.randomUUID() });
+    }
   } catch (error) {
     // Log the cause as readable text (TAE2001 names the backends it tried) instead of leaving an
     // unhandled rejection.

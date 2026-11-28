@@ -10,6 +10,10 @@
  * is below it); color, opacity and width are uniforms, and a hull at opacity below 0.001 also
  * collapses its extrusion. Style never toggles `visible` on a hull (U1).
  *
+ * The skinned variant (M04 §12.5) extrudes along `normalLocal` instead: a skinned hull's geometry
+ * stores the smoothed outline normal as its `normal`, which three skins with the bones, so the
+ * outline stays closed when the model bends (`skinned_hulls.ts`).
+ *
  * @module
  */
 
@@ -27,8 +31,11 @@ export interface HullMaterialHandle {
   readonly opacity: TslUniform<number>;
 }
 
-/** Creates hull materials sharing one width uniform (`outline.widthPx`, at 1080 p). */
-export type HullMaterialFactory = () => HullMaterialHandle;
+/**
+ * Creates hull materials sharing one width uniform (`outline.widthPx`, at 1080 p); `skinned`
+ * selects the variant for skinned hulls (default false).
+ */
+export type HullMaterialFactory = (skinned?: boolean) => HullMaterialHandle;
 
 /** Defines the hull materials of one backend; `widthPx` is shared by every hull. */
 export function defineHullMaterialFactory(
@@ -45,6 +52,7 @@ export function defineHullMaterialFactory(
     max,
     modelNormalMatrix,
     modelViewMatrix,
+    normalLocal,
     positionLocal,
     screenSize,
     step,
@@ -52,9 +60,10 @@ export function defineHullMaterialFactory(
     vec4,
   } = tsl;
 
-  const extrudedClip = (opacity: TslNode): TslNode => {
+  const extrudedClip = (opacity: TslNode, skinned: boolean): TslNode => {
     const clip = cameraProjectionMatrix.mul(modelViewMatrix).mul(vec4(positionLocal, 1));
-    const worldNormal = modelNormalMatrix.mul(attribute(OUTLINE_NORMAL_ATTRIBUTE, "vec3"));
+    const normal = skinned ? normalLocal : attribute(OUTLINE_NORMAL_ATTRIBUTE, "vec3");
+    const worldNormal = modelNormalMatrix.mul(normal);
     const viewNormal = cameraViewMatrix.mul(vec4(worldNormal, 0));
     const clipNormal = cameraProjectionMatrix.mul(vec4(viewNormal.xyz, 0)).xy;
     const direction = clipNormal.div(max(length(clipNormal), 1e-6));
@@ -68,7 +77,7 @@ export function defineHullMaterialFactory(
     return vec4(clip.xy.add(offset), clip.zw);
   };
 
-  return () => {
+  return (skinned = false) => {
     const material = new toy.MeshBasicNodeMaterial();
     const color = tsl.uniform(new three.Color("#3b3552"));
     const opacity = tsl.uniform(0);
@@ -79,7 +88,7 @@ export function defineHullMaterialFactory(
     material.fog = true;
     material.colorNode = color;
     material.opacityNode = opacity;
-    material.vertexNode = extrudedClip(opacity);
+    material.vertexNode = extrudedClip(opacity, skinned);
     return { material, color, opacity };
   };
 }

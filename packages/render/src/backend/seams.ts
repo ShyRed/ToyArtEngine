@@ -10,14 +10,16 @@
  * @module
  */
 
-import type { World } from "@toyart/core";
+import type { MeshMeta } from "@toyart/assets";
+import type { Vec3, World } from "@toyart/core";
 import type { StyleState } from "@toyart/style";
 import type { ReadabilityRole } from "../components/readability.ts";
 import type { MaterialKeyParts } from "../materials/material_key.ts";
 import type { QualityLevel } from "../quality.ts";
 import type { ToySharedUniforms } from "./materials/toy_uniforms.ts";
 import type { MeshSlot, SyncFrame } from "./render_sync_types.ts";
-import type { Material, RenderTarget, Scene, TslNode } from "./three_types.ts";
+import type { Material, Object3D, RenderTarget, Scene, TslNode } from "./three_types.ts";
+import type { AnimationClip } from "./three_types_skinning.ts";
 
 /** A TSL node (the contract's `Node`). */
 export type Node = TslNode;
@@ -127,3 +129,35 @@ export type ParticleVertexStage = (params: { readonly tickTime: Node }) => {
   readonly positionNode: Node;
   readonly alive: Node;
 };
+
+/** Stream E (M04 §18.2). One loaded mesh Asset (the `mesh` loader's value). */
+export interface ModelAsset {
+  /** Morph attributes already de-interleaved; toyBindPosition and outlineNormal already added (§12.2). */
+  readonly scene: Object3D;
+  readonly skinned: boolean;
+  readonly clips: ReadonlyMap<string, AnimationClip>;
+  readonly boneNames: readonly string[];
+  readonly morphNames: readonly string[];
+  readonly bounds: { readonly min: Vec3; readonly max: Vec3 };
+  readonly materials: MeshMeta["materials"];
+}
+
+/** Stream E (M04 §18.2). The engine-owned, allocation-free pose sampler of `render.skinning`. */
+export interface PoseSamplerApi {
+  /**
+   * Bind a model instance once; returns a sampler slot id. Collects every SkinnedMesh primitive of
+   * the instance (they share one Skeleton) and, per morph name of `morphNames`, every
+   * (morphTargetInfluences array, index) pair, so morph writes reach every primitive.
+   */
+  bind(instance: Object3D, asset: ModelAsset, morphNames: readonly string[]): number;
+  /** Sample and blend rows into the bound instance (allocation-free). */
+  apply(
+    slot: number,
+    rows: ArrayLike<number>, /* 4 floats per row: clipIndex, time, weight, layer */
+    rowCount: number,
+    morphs: ArrayLike<number>, /* procedural weights indexed like CompiledGraph.morphNames */
+    masks: readonly (readonly string[] | null)[],
+    additive: readonly boolean[],
+  ): void;
+  unbind(slot: number): void;
+}

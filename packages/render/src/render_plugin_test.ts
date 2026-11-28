@@ -141,3 +141,12 @@ Deno.test("render plugin: shakeScale is 0 with prefers-reduced-motion, 1 without
     else Object.defineProperty(globalThis, "matchMedia", original);
   }
 });
+
+Deno.test("render plugin: renderer.models reads the backend's model slot counts (zeros before start, M04 §12.7)", () => {
+  const plugin = createRenderPlugin({ mode: "browser" });
+  const renderer = plugin.renderer!;
+  assertEquals(renderer.models, { static: 0, skinned: 0, placeholders: 0, loading: 0 });
+  const counts = { static: 1, skinned: 2, placeholders: 1, loading: 3 };
+  (renderer as unknown as { backendInstance: unknown }).backendInstance = { models: () => counts };
+  assertEquals(renderer.models, counts);
+});

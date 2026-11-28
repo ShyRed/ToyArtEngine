@@ -1,10 +1,10 @@
 # Demo game: "Windup Playroom" (working title)
 
-**Status:** accepted (owner, 2026-11-27); M03 slice playable · **Code:** `apps/demo/` · grows with every milestone from M02
+**Status:** accepted (owner, 2026-11-27); M04 slice playable · **Code:** `apps/demo/` · grows with every milestone from M02
 
 The demo is a small, complete, original game built on ToyArtEngine the way a Game Developer would
-build one: it imports only the public engine API (`@toyart/engine` and its re-exports), never a
-package's `src/`. It shows what the engine can do, and it is the first real user of every new
+build one: it imports only the public engine API, `@toyart/engine` and its public subpaths
+(`@toyart/engine/vite` in `vite.config.ts`), never another package or a package's `src/`. It shows what the engine can do, and it is the first real user of every new
 feature, so API friction shows up in the demo before it reaches Game Developers.
 
 The sandbox (`apps/sandbox/`) stays what it is: a feature playground and the target of engine tests
@@ -34,14 +34,14 @@ the neutral terms of the art-style docs.
 About 15 to 30 minutes of play: the hub, 3 to 4 shelf levels, one boss. Collectibles per level
 (main parts plus optional bonus buttons) give a reason to replay.
 
-| Rule              | Decision                                                                                      |
-| ----------------- | --------------------------------------------------------------------------------------------- |
-| Location          | `apps/demo/` (Vite app run through Deno, like the sandbox), public engine API only            |
-| Content authoring | Level data in code until the editor exists (M08); built and tuned in the F1 editor afterwards |
-| Procedural parts  | Cosmetic decoration from M11, generated layouts (critical Generators) from M12 where they fit |
-| Multiplayer       | Single-player until M09; 2 to 4 player drop-in co-op afterwards; shared Open World hub at M13 |
-| Assets            | Procedural or self-made only (meshes, textures, sound, music); no third-party asset packs     |
-| Tests             | Headless smoke tests per slice (`*_test.ts`), one Playwright path through the demo            |
+| Rule              | Decision                                                                                          |
+| ----------------- | ------------------------------------------------------------------------------------------------- |
+| Location          | `apps/demo/` (Vite app run through Deno, like the sandbox), public engine API only                |
+| Content authoring | Levels and Prefabs are JSON under `apps/demo/content/` from M04; edited in the F1 editor from M08 |
+| Procedural parts  | Cosmetic decoration from M11, generated layouts (critical Generators) from M12 where they fit     |
+| Multiplayer       | Single-player until M09; 2 to 4 player drop-in co-op afterwards; shared Open World hub at M13     |
+| Assets            | Procedural or self-made only (meshes, textures, sound, music); no third-party asset packs         |
+| Tests             | Headless smoke tests per slice (`*_test.ts`), one Playwright path through the demo                |
 
 ## Slices per milestone
 
@@ -52,7 +52,7 @@ shapes, flat colors) until the milestone that brings the matching feature.
 | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | M02       | `apps/demo/` exists. Graybox Tabletop (top-down controller, dash, ramps) and Shelf 1 (platformer controller: gaps, slopes, moving and one-way platforms); gears as trigger pickups; a three-quarter camera following the player and the side-scroller camera; rumble on landing |
 | M03       | Done: Diorama look for the Tabletop, Storybook look for the shelves; toy materials (lacquered wood, felt, vinyl); outlines; Quality Presets                                                                                                                                     |
-| M04       | Hub and levels as Level/Prefab JSON; animated wind-up toy and enemies; Asset IDs                                                                                                                                                                                                |
+| M04       | Done: Tabletop and Shelf 1 as Level and Prefab JSON referenced by Asset ID; the animated wind-up toy as the Player; wind-up mice that patrol and bonk; engine Level Portals with Spawn Points                                                                                   |
 | M05       | Title screen, HUD (parts counter), pause menu, input glyphs, two languages                                                                                                                                                                                                      |
 | M06       | Progress stored on the server (guest account) through the dev host                                                                                                                                                                                                              |
 | M07       | The demo runs against packed engine packages, as a template game does                                                                                                                                                                                                           |
@@ -69,21 +69,21 @@ shapes, flat colors) until the milestone that brings the matching feature.
 | M18       | Touch controls, mobile `low` preset, accessibility options                                                                                                                                                                                                                      |
 | M19       | Polish; the demo is the 1.0 showcase                                                                                                                                                                                                                                            |
 
-## Current state: the M02 slice
+## The M02 slice
 
 `deno task dev:demo` serves the demo on port 5174; `deno task build` builds it with the sandbox.
 
-- **Tabletop** (`src/levels/tabletop.ts`, `topDown` Perspective, three-quarter camera following the
+- **Tabletop** (since M04 `content/levels/tabletop.level.json`, `topDown` Perspective, three-quarter camera following the
   wind-up toy): a 24 m × 16 m play table with a wooden-block border, a felt rug, a toy train track as
   low walls with a crossing, a book stack with two ramps, two dash lanes on books 1.5 m above the
   table with 2.5 m gaps only a dash crosses, 6 gears and a portal that opens with 3 gears.
-- **Shelf 1** (`src/levels/shelf_one.ts`, `sideScroller` Perspective, side-scroller camera clamped to
+- **Shelf 1** (since M04 `content/levels/shelf-one.level.json`, `sideScroller` Perspective, side-scroller camera clamped to
   the shelf): book gaps of 2 m and 3 m, book spines at 22.5° and 45°, a sliding drawer and a drawer
   lift (Moving Platforms), three one-way shelf edges, 5 gears and the `shelfGoal` portal back to the
   Tabletop. A fall through a gap respawns the toy at the start.
 - **Gameplay** (`src/demo_plugin.ts`, one System per file in `src/systems/`): gears are Triggers on
-  layer `pickup` remembered by name in the `progress` Resource, so collected gears stay collected across
-  Level loads; portals request their target Level at the next Tick boundary; a landing faster than
+  layer `pickup` remembered in the `progress` Resource (by Stable ID since M04), so collected gears
+  stay collected across Level loads; portals request their target Level at the next Tick boundary; a landing faster than
   3 m/s plays the `thud` Haptic Preset and adds Trauma to the camera; a pickup plays `tick`.
 - **HUD**: an HTML gear counter over the canvas (`src/hud/gear_counter.ts`).
 - **Tests**: headless smoke tests (`src/demo_smoke_test.ts` and friends) and the Playwright route
@@ -104,6 +104,33 @@ shapes, flat colors) until the milestone that brings the matching feature.
   a collected gear squashes, bursts and then despawns; fast landings puff.
 - **Shelves backdrop:** Paper Cutout stars, clouds and a paper window with hills on Parallax Layers.
 - **HUD:** an HTML Quality Preset menu (Low/Medium/High) next to the gear counter.
+
+## M04 additions: content as data
+
+- **Project and content.** `apps/demo/toyart.project.ts` exports `demoProject` (the Plugin
+  `demo`, the Level Scripts `tabletop` and `shelfOne`, start Level `level.tabletop`); `main.ts`
+  passes it to `createGame({ project })`, and the headless tests, `deno task assets:import` and
+  `deno task schemas` read the same object. The M03 Level code (`src/levels/tabletop.ts`,
+  `shelf_one.ts`, the graybox builders) is replaced by `content/levels/*.level.json` and nine
+  Prefabs in `content/prefabs/` (blocks, books, gears, the portal, a moving shelf board, the Player
+  and the mouse), converted once from the M03 code.
+- **Animated wind-up toy.** The Player is the skinned toy `mesh.char-windup-player` (generated by
+  `deno task assets:generate`, imported with Meshopt) with the Animation Graph
+  `anim.windup-player`: idle, walk and run blended by speed, jump, fall, land, `hurt` on the trigger
+  `bonked` and `victory` when the last gear of a Level is collected. Footstep events become dust
+  puffs (`demo.footstepPuffs`).
+- **Wind-up mice.** One mouse patrols the Tabletop and two patrol Shelf 1, animated on twos
+  (`steppingFps: 12`). A mouse bonks a Player that comes within 0.7 m (knockback, `hurt` on both
+  toys, 1 s cooldown); jumping over it is safe and a bonk costs nothing.
+- **Portals and Spawn Points.** The engine's `levelPortal` replaces the demo's own portal System; a
+  demo `gearGate` keeps the Tabletop portal shut until 3 gears are collected. The switch holds Ticks
+  while the next Level's documents load, so the route replays exactly, and the Player stands at the
+  Level's Spawn Point.
+- **Hot reload.** In dev, saving a file under `content/` updates the running Game at the next Tick
+  boundary without a page reload.
+- **Tests.** `demo_levels_test.ts` and `demo_levels_save_test.ts` load both Levels from JSON and
+  save them back; `demo_mouse_test.ts` covers patrol and bonk; the route test runs with
+  `stepAsync`; `demo.e2e.ts` asserts two skinned models and reaches Shelf 1 through the Level Portal.
 
 ## Controls (keyboard / gamepad)
 

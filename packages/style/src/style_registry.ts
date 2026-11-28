@@ -31,8 +31,6 @@ export interface StyleRegistry {
    * a taken id with a different value.
    */
   registerLayer(id: string, layer: StyleOverride): void;
-  /** @deprecated Use {@link registerLayer} (same behaviour; kept for M03 code, removed in M04). */
-  register(id: string, layer: StyleOverride): void;
 }
 
 /** The built-in accessibility layer (M03 §11.7), registered in every registry. */
@@ -99,6 +97,5 @@ export function createStyleRegistry(): StyleRegistry {
       });
     },
     registerLayer,
-    register: registerLayer,
   };
 }

@@ -1,0 +1,1238 @@
+{
+  "$schema": "../schemas/level.schema.json",
+  "type": "level",
+  "formatVersion": 2,
+  "id": "level.shelf-one",
+  "chunk": {
+    "x": 0,
+    "z": 0
+  },
+  "componentVersions": {
+    "camera": 1,
+    "collider": 1,
+    "cutoutMotion": 1,
+    "fallRespawn": 1,
+    "levelPortal": 1,
+    "mesh": 1,
+    "paperCutout": 1,
+    "parallaxLayer": 1,
+    "platformPath": 1,
+    "spawnPoint": 1,
+    "transform": 1,
+    "windupMouse": 1
+  },
+  "doc": "Shelf 1 (side-scroller, Storybook): book gaps, sloped spines, sliding drawers, one-way shelf edges, 5 gears, two wind-up mice and the goal portal back to the Tabletop.",
+  "entities": [
+    {
+      "id": "bookend-left",
+      "$prefab": "prefab.block",
+      "collider": {
+        "shape": {
+          "kind": "box",
+          "size": {
+            "x": 1,
+            "y": 10,
+            "z": 3
+          }
+        }
+      },
+      "mesh": {
+        "color": "dark-wood",
+        "size": {
+          "x": 1,
+          "y": 10,
+          "z": 3
+        }
+      },
+      "transform": {
+        "position": {
+          "x": -3.5,
+          "y": 4,
+          "z": 0
+        }
+      }
+    },
+    {
+      "id": "bookend-right",
+      "$prefab": "prefab.block",
+      "collider": {
+        "shape": {
+          "kind": "box",
+          "size": {
+            "x": 1,
+            "y": 12,
+            "z": 3
+          }
+        }
+      },
+      "mesh": {
+        "color": "dark-wood",
+        "size": {
+          "x": 1,
+          "y": 12,
+          "z": 3
+        }
+      },
+      "transform": {
+        "position": {
+          "x": 60.5,
+          "y": 5,
+          "z": 0
+        }
+      }
+    },
+    {
+      "id": "wall-left",
+      "mesh": {
+        "castShadow": false,
+        "color": "warm-paper",
+        "family": "wood",
+        "shape": "box",
+        "size": {
+          "x": 9.5,
+          "y": 12,
+          "z": 0.2
+        }
+      },
+      "transform": {
+        "position": {
+          "x": 1.25,
+          "y": 3,
+          "z": -3.3
+        }
+      }
+    },
+    {
+      "id": "wall-right",
+      "mesh": {
+        "castShadow": false,
+        "color": "warm-paper",
+        "family": "wood",
+        "shape": "box",
+        "size": {
+          "x": 42.5,
+          "y": 12,
+          "z": 0.2
+        }
+      },
+      "transform": {
+        "position": {
+          "x": 39.25,
+          "y": 3,
+          "z": -3.3
+        }
+      }
+    },
+    {
+      "id": "wall-below-window",
+      "mesh": {
+        "castShadow": false,
+        "color": "warm-paper",
+        "family": "wood",
+        "shape": "box",
+        "size": {
+          "x": 12,
+          "y": 5.5,
+          "z": 0.2
+        }
+      },
+      "transform": {
+        "position": {
+          "x": 12,
+          "y": -0.25,
+          "z": -3.3
+        }
+      }
+    },
+    {
+      "id": "wall-above-window",
+      "mesh": {
+        "castShadow": false,
+        "color": "warm-paper",
+        "family": "wood",
+        "shape": "box",
+        "size": {
+          "x": 12,
+          "y": 2.5,
+          "z": 0.2
+        }
+      },
+      "transform": {
+        "position": {
+          "x": 12,
+          "y": 7.75,
+          "z": -3.3
+        }
+      }
+    },
+    {
+      "id": "frame-top",
+      "mesh": {
+        "castShadow": false,
+        "color": "light-wood",
+        "family": "wood",
+        "shape": "box",
+        "size": {
+          "x": 12.6,
+          "y": 0.3,
+          "z": 0.2
+        }
+      },
+      "transform": {
+        "position": {
+          "x": 12,
+          "y": 6.65,
+          "z": -3.1
+        }
+      }
+    },
+    {
+      "id": "frame-bottom",
+      "mesh": {
+        "castShadow": false,
+        "color": "light-wood",
+        "family": "wood",
+        "shape": "box",
+        "size": {
+          "x": 12.6,
+          "y": 0.3,
+          "z": 0.2
+        }
+      },
+      "transform": {
+        "position": {
+          "x": 12,
+          "y": 2.35,
+          "z": -3.1
+        }
+      }
+    },
+    {
+      "id": "frame-left",
+      "mesh": {
+        "castShadow": false,
+        "color": "light-wood",
+        "family": "wood",
+        "shape": "box",
+        "size": {
+          "x": 0.3,
+          "y": 4,
+          "z": 0.2
+        }
+      },
+      "transform": {
+        "position": {
+          "x": 5.85,
+          "y": 4.5,
+          "z": -3.1
+        }
+      }
+    },
+    {
+      "id": "frame-right",
+      "mesh": {
+        "castShadow": false,
+        "color": "light-wood",
+        "family": "wood",
+        "shape": "box",
+        "size": {
+          "x": 0.3,
+          "y": 4,
+          "z": 0.2
+        }
+      },
+      "transform": {
+        "position": {
+          "x": 18.15,
+          "y": 4.5,
+          "z": -3.1
+        }
+      }
+    },
+    {
+      "id": "frame-mullion",
+      "mesh": {
+        "castShadow": false,
+        "color": "light-wood",
+        "family": "wood",
+        "shape": "box",
+        "size": {
+          "x": 0.15,
+          "y": 4,
+          "z": 0.2
+        }
+      },
+      "transform": {
+        "position": {
+          "x": 12,
+          "y": 4.5,
+          "z": -3.1
+        }
+      }
+    },
+    {
+      "id": "frame-transom",
+      "mesh": {
+        "castShadow": false,
+        "color": "light-wood",
+        "family": "wood",
+        "shape": "box",
+        "size": {
+          "x": 12,
+          "y": 0.15,
+          "z": 0.2
+        }
+      },
+      "transform": {
+        "position": {
+          "x": 12,
+          "y": 4.5,
+          "z": -3.1
+        }
+      }
+    },
+    {
+      "id": "cloud-1",
+      "cutoutMotion": {},
+      "paperCutout": {
+        "castShadow": false,
+        "color": "cream",
+        "seed": 1,
+        "shape": "cloud",
+        "size": {
+          "x": 2.4,
+          "y": 1.2
+        }
+      },
+      "parallaxLayer": {
+        "layer": 2
+      },
+      "transform": {
+        "position": {
+          "x": 1.5,
+          "y": 5.6,
+          "z": -3.05
+        }
+      }
+    },
+    {
+      "id": "star-1",
+      "cutoutMotion": {},
+      "paperCutout": {
+        "castShadow": false,
+        "color": "sunflower",
+        "seed": 2,
+        "shape": "star",
+        "size": {
+          "x": 1,
+          "y": 1
+        }
+      },
+      "parallaxLayer": {
+        "layer": 2
+      },
+      "transform": {
+        "position": {
+          "x": 4,
+          "y": 4.2,
+          "z": -3.05
+        }
+      }
+    },
+    {
+      "id": "star-2",
+      "cutoutMotion": {},
+      "paperCutout": {
+        "castShadow": false,
+        "color": "sunflower",
+        "seed": 3,
+        "shape": "star",
+        "size": {
+          "x": 1,
+          "y": 1
+        }
+      },
+      "parallaxLayer": {
+        "layer": 2
+      },
+      "transform": {
+        "position": {
+          "x": 21.5,
+          "y": 6,
+          "z": -3.05
+        }
+      }
+    },
+    {
+      "id": "cloud-2",
+      "cutoutMotion": {},
+      "paperCutout": {
+        "castShadow": false,
+        "color": "cream",
+        "seed": 4,
+        "shape": "cloud",
+        "size": {
+          "x": 2.4,
+          "y": 1.2
+        }
+      },
+      "parallaxLayer": {
+        "layer": 2
+      },
+      "transform": {
+        "position": {
+          "x": 26.5,
+          "y": 6.6,
+          "z": -3.05
+        }
+      }
+    },
+    {
+      "id": "cloud-3",
+      "cutoutMotion": {},
+      "paperCutout": {
+        "castShadow": false,
+        "color": "cream",
+        "seed": 5,
+        "shape": "cloud",
+        "size": {
+          "x": 2.4,
+          "y": 1.2
+        }
+      },
+      "parallaxLayer": {
+        "layer": 2
+      },
+      "transform": {
+        "position": {
+          "x": 37.5,
+          "y": 4.6,
+          "z": -3.05
+        }
+      }
+    },
+    {
+      "id": "star-3",
+      "cutoutMotion": {},
+      "paperCutout": {
+        "castShadow": false,
+        "color": "sunflower",
+        "seed": 6,
+        "shape": "star",
+        "size": {
+          "x": 1,
+          "y": 1
+        }
+      },
+      "parallaxLayer": {
+        "layer": 2
+      },
+      "transform": {
+        "position": {
+          "x": 41.5,
+          "y": 6.2,
+          "z": -3.05
+        }
+      }
+    },
+    {
+      "id": "star-4",
+      "cutoutMotion": {},
+      "paperCutout": {
+        "castShadow": false,
+        "color": "sunflower",
+        "seed": 7,
+        "shape": "star",
+        "size": {
+          "x": 1,
+          "y": 1
+        }
+      },
+      "parallaxLayer": {
+        "layer": 2
+      },
+      "transform": {
+        "position": {
+          "x": 48.5,
+          "y": 7.2,
+          "z": -3.05
+        }
+      }
+    },
+    {
+      "id": "cloud-4",
+      "cutoutMotion": {},
+      "paperCutout": {
+        "castShadow": false,
+        "color": "cream",
+        "seed": 8,
+        "shape": "cloud",
+        "size": {
+          "x": 2.4,
+          "y": 1.2
+        }
+      },
+      "parallaxLayer": {
+        "layer": 2
+      },
+      "transform": {
+        "position": {
+          "x": 56,
+          "y": 7.6,
+          "z": -3.05
+        }
+      }
+    },
+    {
+      "id": "near-hill-1",
+      "paperCutout": {
+        "castShadow": false,
+        "color": "felt-grass",
+        "receiveShadow": false,
+        "seed": 11,
+        "shape": "hill",
+        "size": {
+          "x": 13,
+          "y": 5.5
+        }
+      },
+      "parallaxLayer": {
+        "layer": 3
+      },
+      "transform": {
+        "position": {
+          "x": -4,
+          "y": -1.5,
+          "z": -18
+        }
+      }
+    },
+    {
+      "id": "near-hill-2",
+      "paperCutout": {
+        "castShadow": false,
+        "color": "felt-grass",
+        "receiveShadow": false,
+        "seed": 12,
+        "shape": "hill",
+        "size": {
+          "x": 13,
+          "y": 5.5
+        }
+      },
+      "parallaxLayer": {
+        "layer": 3
+      },
+      "transform": {
+        "position": {
+          "x": 7,
+          "y": -1.5,
+          "z": -18
+        }
+      }
+    },
+    {
+      "id": "near-hill-3",
+      "paperCutout": {
+        "castShadow": false,
+        "color": "felt-grass",
+        "receiveShadow": false,
+        "seed": 13,
+        "shape": "hill",
+        "size": {
+          "x": 13,
+          "y": 5.5
+        }
+      },
+      "parallaxLayer": {
+        "layer": 3
+      },
+      "transform": {
+        "position": {
+          "x": 18,
+          "y": -1.5,
+          "z": -18
+        }
+      }
+    },
+    {
+      "id": "near-hill-4",
+      "paperCutout": {
+        "castShadow": false,
+        "color": "felt-grass",
+        "receiveShadow": false,
+        "seed": 14,
+        "shape": "hill",
+        "size": {
+          "x": 13,
+          "y": 5.5
+        }
+      },
+      "parallaxLayer": {
+        "layer": 3
+      },
+      "transform": {
+        "position": {
+          "x": 29,
+          "y": -1.5,
+          "z": -18
+        }
+      }
+    },
+    {
+      "id": "far-hill-1",
+      "paperCutout": {
+        "castShadow": false,
+        "color": "felt-grass",
+        "receiveShadow": false,
+        "seed": 21,
+        "shape": "hill",
+        "size": {
+          "x": 17,
+          "y": 7.5
+        }
+      },
+      "parallaxLayer": {
+        "layer": 3
+      },
+      "transform": {
+        "position": {
+          "x": 1,
+          "y": -1.5,
+          "z": -24
+        }
+      }
+    },
+    {
+      "id": "far-hill-2",
+      "paperCutout": {
+        "castShadow": false,
+        "color": "felt-grass",
+        "receiveShadow": false,
+        "seed": 22,
+        "shape": "hill",
+        "size": {
+          "x": 17,
+          "y": 7.5
+        }
+      },
+      "parallaxLayer": {
+        "layer": 3
+      },
+      "transform": {
+        "position": {
+          "x": 15,
+          "y": -1.5,
+          "z": -24
+        }
+      }
+    },
+    {
+      "id": "far-hill-3",
+      "paperCutout": {
+        "castShadow": false,
+        "color": "felt-grass",
+        "receiveShadow": false,
+        "seed": 23,
+        "shape": "hill",
+        "size": {
+          "x": 17,
+          "y": 7.5
+        }
+      },
+      "parallaxLayer": {
+        "layer": 3
+      },
+      "transform": {
+        "position": {
+          "x": 29,
+          "y": -1.5,
+          "z": -24
+        }
+      }
+    },
+    {
+      "id": "sky",
+      "paperCutout": {
+        "castShadow": false,
+        "color": "sky-blue",
+        "receiveShadow": false,
+        "seed": 31,
+        "shape": "rect",
+        "size": {
+          "x": 72,
+          "y": 20
+        }
+      },
+      "parallaxLayer": {
+        "layer": 3
+      },
+      "transform": {
+        "position": {
+          "x": 12,
+          "y": -6,
+          "z": -30
+        }
+      }
+    },
+    {
+      "id": "start-floor",
+      "$prefab": "prefab.block",
+      "collider": {
+        "shape": {
+          "kind": "box",
+          "size": {
+            "x": 11,
+            "y": 1,
+            "z": 3
+          }
+        }
+      },
+      "mesh": {
+        "size": {
+          "x": 11,
+          "y": 1,
+          "z": 3
+        }
+      },
+      "transform": {
+        "position": {
+          "x": 2.5,
+          "y": -0.5,
+          "z": 0
+        }
+      }
+    },
+    {
+      "id": "lying-book",
+      "$prefab": "prefab.book",
+      "collider": {
+        "shape": {
+          "kind": "box",
+          "size": {
+            "x": 5,
+            "y": 1,
+            "z": 3
+          }
+        }
+      },
+      "mesh": {
+        "size": {
+          "x": 5,
+          "y": 1,
+          "z": 3
+        }
+      },
+      "transform": {
+        "position": {
+          "x": 12.5,
+          "y": -0.5,
+          "z": 0
+        }
+      }
+    },
+    {
+      "id": "spine-22",
+      "collider": {},
+      "mesh": {
+        "color": "coral",
+        "family": "paper",
+        "shape": "box",
+        "size": {
+          "x": 3.919689,
+          "y": 0.3,
+          "z": 3
+        }
+      },
+      "transform": {
+        "position": {
+          "x": 16.868063,
+          "y": 0.611418,
+          "z": 0
+        },
+        "rotation": {
+          "w": 0.98078528,
+          "x": 0,
+          "y": 0,
+          "z": 0.195090322
+        }
+      }
+    },
+    {
+      "id": "plateau-book",
+      "$prefab": "prefab.book",
+      "collider": {
+        "shape": {
+          "kind": "box",
+          "size": {
+            "x": 4.37868,
+            "y": 2.5,
+            "z": 3
+          }
+        }
+      },
+      "mesh": {
+        "color": "sunflower",
+        "size": {
+          "x": 4.37868,
+          "y": 2.5,
+          "z": 3
+        }
+      },
+      "transform": {
+        "position": {
+          "x": 20.81066,
+          "y": 0.25,
+          "z": 0
+        }
+      }
+    },
+    {
+      "id": "far-book",
+      "$prefab": "prefab.book",
+      "collider": {
+        "shape": {
+          "kind": "box",
+          "size": {
+            "x": 3,
+            "y": 2.5,
+            "z": 3
+          }
+        }
+      },
+      "mesh": {
+        "color": "mint",
+        "family": "paper",
+        "size": {
+          "x": 3,
+          "y": 2.5,
+          "z": 3
+        }
+      },
+      "transform": {
+        "position": {
+          "x": 27.5,
+          "y": 0.25,
+          "z": 0
+        }
+      }
+    },
+    {
+      "id": "spine-45",
+      "collider": {},
+      "mesh": {
+        "color": "lavender",
+        "family": "fabric",
+        "shape": "box",
+        "size": {
+          "x": 2.12132,
+          "y": 0.3,
+          "z": 3
+        }
+      },
+      "transform": {
+        "position": {
+          "x": 29.643934,
+          "y": 0.643934,
+          "z": 0
+        },
+        "rotation": {
+          "w": 0,
+          "x": -0.382683432,
+          "y": -0.923879533,
+          "z": 0
+        }
+      }
+    },
+    {
+      "id": "middle-floor",
+      "$prefab": "prefab.block",
+      "collider": {
+        "shape": {
+          "kind": "box",
+          "size": {
+            "x": 5.5,
+            "y": 1,
+            "z": 3
+          }
+        }
+      },
+      "mesh": {
+        "size": {
+          "x": 5.5,
+          "y": 1,
+          "z": 3
+        }
+      },
+      "transform": {
+        "position": {
+          "x": 33.25,
+          "y": -0.5,
+          "z": 0
+        }
+      }
+    },
+    {
+      "id": "drawer-slide",
+      "$prefab": "prefab.shelf-board-moving",
+      "mesh": {
+        "size": {
+          "x": 2.5,
+          "y": 0.5,
+          "z": 3
+        }
+      },
+      "platformPath": {
+        "points": [
+          {
+            "x": 37.25,
+            "y": -0.25,
+            "z": 0
+          },
+          {
+            "x": 41.75,
+            "y": -0.25,
+            "z": 0
+          }
+        ],
+        "speed": 2
+      },
+      "transform": {
+        "position": {
+          "x": 37.25,
+          "y": -0.25,
+          "z": 0
+        }
+      }
+    },
+    {
+      "id": "edge-book",
+      "$prefab": "prefab.book",
+      "collider": {
+        "shape": {
+          "kind": "box",
+          "size": {
+            "x": 7,
+            "y": 1,
+            "z": 3
+          }
+        }
+      },
+      "mesh": {
+        "size": {
+          "x": 7,
+          "y": 1,
+          "z": 3
+        }
+      },
+      "transform": {
+        "position": {
+          "x": 46.5,
+          "y": -0.5,
+          "z": 0
+        }
+      }
+    },
+    {
+      "id": "edge-1",
+      "collider": {
+        "oneWay": true
+      },
+      "mesh": {
+        "color": "warm-paper",
+        "family": "paper",
+        "shape": "box",
+        "size": {
+          "x": 3,
+          "y": 0.3,
+          "z": 3
+        }
+      },
+      "transform": {
+        "position": {
+          "x": 46.5,
+          "y": 1.35,
+          "z": 0
+        }
+      }
+    },
+    {
+      "id": "edge-2",
+      "collider": {
+        "oneWay": true
+      },
+      "mesh": {
+        "color": "warm-paper",
+        "family": "paper",
+        "shape": "box",
+        "size": {
+          "x": 3,
+          "y": 0.3,
+          "z": 3
+        }
+      },
+      "transform": {
+        "position": {
+          "x": 46.5,
+          "y": 2.85,
+          "z": 0
+        }
+      }
+    },
+    {
+      "id": "edge-3",
+      "collider": {
+        "oneWay": true
+      },
+      "mesh": {
+        "color": "warm-paper",
+        "family": "paper",
+        "shape": "box",
+        "size": {
+          "x": 3,
+          "y": 0.3,
+          "z": 3
+        }
+      },
+      "transform": {
+        "position": {
+          "x": 46.5,
+          "y": 4.35,
+          "z": 0
+        }
+      }
+    },
+    {
+      "id": "drawer-lift",
+      "$prefab": "prefab.shelf-board-moving",
+      "mesh": {
+        "size": {
+          "x": 2,
+          "y": 0.5,
+          "z": 3
+        }
+      },
+      "platformPath": {
+        "points": [
+          {
+            "x": 51,
+            "y": -0.25,
+            "z": 0
+          },
+          {
+            "x": 51,
+            "y": 3.75,
+            "z": 0
+          }
+        ],
+        "speed": 1.5
+      },
+      "transform": {
+        "position": {
+          "x": 51,
+          "y": -0.25,
+          "z": 0
+        }
+      }
+    },
+    {
+      "id": "top-shelf",
+      "$prefab": "prefab.block",
+      "collider": {
+        "shape": {
+          "kind": "box",
+          "size": {
+            "x": 8,
+            "y": 5,
+            "z": 3
+          }
+        }
+      },
+      "mesh": {
+        "size": {
+          "x": 8,
+          "y": 5,
+          "z": 3
+        }
+      },
+      "transform": {
+        "position": {
+          "x": 56,
+          "y": 1.5,
+          "z": 0
+        }
+      }
+    },
+    {
+      "id": "shelf-one-gear-1",
+      "$prefab": "prefab.gear-upright",
+      "transform": {
+        "position": {
+          "x": 4,
+          "y": 0.6,
+          "z": 0
+        }
+      }
+    },
+    {
+      "id": "shelf-one-gear-2",
+      "$prefab": "prefab.gear-upright",
+      "transform": {
+        "position": {
+          "x": 21,
+          "y": 2.1,
+          "z": 0
+        }
+      }
+    },
+    {
+      "id": "shelf-one-gear-3",
+      "$prefab": "prefab.gear-upright",
+      "transform": {
+        "position": {
+          "x": 39.5,
+          "y": 1.3,
+          "z": 0
+        }
+      }
+    },
+    {
+      "id": "shelf-one-gear-4",
+      "$prefab": "prefab.gear-upright",
+      "transform": {
+        "position": {
+          "x": 46.5,
+          "y": 5.1,
+          "z": 0
+        }
+      }
+    },
+    {
+      "id": "shelf-one-gear-5",
+      "$prefab": "prefab.gear-upright",
+      "transform": {
+        "position": {
+          "x": 55,
+          "y": 4.6,
+          "z": 0
+        }
+      }
+    },
+    {
+      "id": "shelf-goal",
+      "$prefab": "prefab.portal",
+      "levelPortal": {
+        "level": "level.tabletop"
+      },
+      "transform": {
+        "position": {
+          "x": 58.5,
+          "y": 5,
+          "z": 0
+        }
+      }
+    },
+    {
+      "id": "mouse-1",
+      "$prefab": "prefab.windup-mouse",
+      "transform": {
+        "position": {
+          "x": 19.25,
+          "y": 1.6875,
+          "z": 0
+        }
+      },
+      "windupMouse": {
+        "from": {
+          "x": 19.25,
+          "y": 1.6875,
+          "z": 0
+        },
+        "to": {
+          "x": 22.25,
+          "y": 1.6875,
+          "z": 0
+        }
+      }
+    },
+    {
+      "id": "mouse-2",
+      "$prefab": "prefab.windup-mouse",
+      "transform": {
+        "position": {
+          "x": 31,
+          "y": 0.1875,
+          "z": 0
+        }
+      },
+      "windupMouse": {
+        "from": {
+          "x": 31,
+          "y": 0.1875,
+          "z": 0
+        },
+        "to": {
+          "x": 35.5,
+          "y": 0.1875,
+          "z": 0
+        }
+      }
+    },
+    {
+      "id": "spawn-default",
+      "spawnPoint": {
+        "name": "default"
+      },
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 0.5,
+          "z": 0
+        }
+      }
+    },
+    {
+      "id": "player",
+      "$prefab": "prefab.windup-player",
+      "fallRespawn": {
+        "point": {
+          "x": 0,
+          "y": 0.5,
+          "z": 0
+        }
+      },
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 0.5,
+          "z": 0
+        }
+      }
+    },
+    {
+      "id": "camera",
+      "camera": {
+        "bounds": {
+          "max": {
+            "x": 60,
+            "y": 10,
+            "z": 0
+          },
+          "min": {
+            "x": -3,
+            "y": -2,
+            "z": 0
+          }
+        },
+        "follow": "player",
+        "rig": "sideScroller"
+      }
+    }
+  ],
+  "name": "shelfOne",
+  "script": "shelfOne",
+  "settings": {
+    "perspective": "sideScroller",
+    "style": "storybook"
+  }
+}

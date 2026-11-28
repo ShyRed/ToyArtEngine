@@ -3,11 +3,14 @@
 The foundation every other package builds on: a small, readable, data-first ECS, the fixed-step
 loop, the scheduler and the shared utilities (CORE-01..14, DEV-11, DEV-12). The binding API contract
 is [docs/architecture/m01-runtime-api.md §3](../../docs/architecture/m01-runtime-api.md#3-toyartcore),
-with the M03 additions in [m03-runtime-api.md §2.1](../../docs/architecture/m03-runtime-api.md#21-toyartcore-additions).
+with the M03 additions in [m03-runtime-api.md §2.1](../../docs/architecture/m03-runtime-api.md#21-toyartcore-additions)
+and the M04 additions in [m04-runtime-api.md §4](../../docs/architecture/m04-runtime-api.md#4-core-additions-core-02-core-12-wld-04-wld-05-wld-15).
 
-Status: M03. World, schemas, queries, Resources, events, Plugins and Behaviors, scheduler, Simulation
+Status: M04. World, schemas, queries, Resources, events, Plugins and Behaviors, scheduler, Simulation
 loop, math, easing, seeded random, errors and logging; M03 adds Visual Components and moves the
-easing curves here from `@toyart/animation`.
+easing curves here from `@toyart/animation`; M04 adds Component serialization flags and versions,
+Component migrations with the leaf-path check, Stable IDs (`uid`, `stableIds`), the document codec,
+JSON Schema generation and Tick holds.
 
 ## Responsibilities
 
@@ -31,6 +34,31 @@ easing curves here from `@toyart/animation`.
   state (feel, readability, Style Zones, Paper Cutouts, particles). Gameplay Tick Systems never read
   them, and `hashWorld(world)` without options leaves them out, so adding them never changes a State
   Hash or an Input Recording; `hashWorld(world, { components })` hashes them explicitly (ADR 0040).
+- **Serialization flags and versions (M04).** `defineComponent` options gain `version`,
+  `migrations` (`ComponentMigration { from, doc, moves?, removes?, defaults?, migrate(data, { mode }) }`,
+  run in `full` mode on complete entries and `patch` mode on patches; a gap is TAE1011),
+  `authored` (default true; false = derived runtime state never written to Level or Prefab documents),
+  `persist` (default true; false = not in Saves) and `formerNames`. Fields gain `runtime` (omitted
+  from authored documents; every `field.tick()` is runtime), and string fields `format: "assetId" |
+  "stableId"` through `field.assetId(type, { dependency })` and `field.stableId()`. Changing a
+  default needs a version bump whose migration writes the old default (ADR 0042).
+- **No silent data loss.** `leafPaths` and `checkNoDroppedLeaves` compare a migration step's input
+  and output leaf paths against its declared moves and removals (TAE7204 in documents).
+- **Stable IDs (M04).** The Component `uid { value }` holds an Entity's Stable ID (written `"id"` in
+  documents); the Resource `stableIds` (`get(uid)`, `uidOf(entity)`) indexes it, allocation-free;
+  a duplicate is TAE1009, a malformed one TAE1010 (`STABLE_ID_PATTERN`, `ENTRY_ID_PATTERN`,
+  `isStableId`, `isLocalRef`). Code-spawned Entities get no `uid` (ADR 0043).
+- **Document codec.** `encodeComponentData` / `decodeComponentData` turn Component data into
+  document form and back by one schema walk (EntityIds become references, the purposes `authored`,
+  `save`, `dump` choose what is written; `rebaseTickFields` for Saves). `fieldsJsonSchema` turns
+  `Fields` into a JSON Schema (used by `deno task schemas`). `applyHierarchy(world)` runs the
+  `core.hierarchy` body outside phases.
+- **Tick holds (M04).** `time.hold(reason)` returns a release function; while any hold is active
+  (`time.holds`) Ticks stop and Frames keep running; the last release clears the accumulator; holds
+  are separate from `pause()` and ignored by `step()` (ADR 0050).
+- **Prototype safety.** Lookups by names taken from data use `Object.hasOwn`; the names
+  `__proto__`, `constructor` and `prototype` are rejected for Components, Resources, events and
+  fields (TAE1004).
 - **Typed events** with per-reader cursors (each declared reader sees each event exactly once).
 - **Math** with float64 World Positions (`vec2`, `vec3`, `quat`, scalar, spring, Floating Origin
   helpers), **easing** (`ease(name, t)`, `EASE_NAMES`, `EaseName`; used by tweens and Style
@@ -48,9 +76,9 @@ easing curves here from `@toyart/animation`.
 - Import three.js, Rapier or any npm dependency. (The test-only `@toyart/core/testing` uses the
   `node:v8` built-in; runtime code never imports it.)
 - Touch the DOM, so it runs unchanged in Web Workers, tests and tools.
-- Allocate in hot paths: declared query iteration, event reads and `step(1)` without structural
-  changes (PERF-05, `src/ecs/query_alloc_test.ts`, run by `deno task test:alloc` through
-  `assertNoAllocation` from `@toyart/core/testing`).
+- Allocate in hot paths: declared query iteration, event reads, `stableIds.get` and `step(1)`
+  without structural changes (PERF-05, `src/ecs/query_alloc_test.ts`, `src/ecs/stable_ids_alloc_test.ts`,
+  run by `deno task test:alloc` through `assertNoAllocation` from `@toyart/core/testing`).
 
 ## Dependencies
 

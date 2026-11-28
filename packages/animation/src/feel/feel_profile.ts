@@ -13,8 +13,11 @@ import type { SpringParams } from "@toyart/core";
 import { type AnimationFeel, dioramaPreset, styleChannel } from "@toyart/style";
 import { ownShape } from "./feel_scratch.ts";
 
-/** The feel numbers of one Tick. Same shape as `AnimationFeel`, except the lean spring is numbers. */
-export interface FeelProfile extends Omit<AnimationFeel, "lean"> {
+/**
+ * The feel numbers of one Tick. Same shape as `AnimationFeel`, except the lean spring is numbers and
+ * `steppingFps` is left out (the animator reads it, M04 §13.7).
+ */
+export interface FeelProfile extends Omit<AnimationFeel, "lean" | "steppingFps"> {
   /** `lean.spring` resolved to parameters (a blend mixes the named springs by their weights). */
   lean: { runDeg: number; skidDeg: number; spring: SpringParams };
 }

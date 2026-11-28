@@ -12,7 +12,9 @@ import {
   cloneUnknown,
   isPlainObject,
   keysOf,
+  ownValue,
   QUAT_KEYS,
+  setOwnValue,
   VEC2_KEYS,
   VEC3_KEYS,
 } from "./field_value_helpers.ts";
@@ -31,13 +33,16 @@ export function createObject(
   if (init !== undefined && !isPlainObject(init)) return init;
   const out: Record<string, unknown> = {};
   for (const key of keysOf(fields)) {
-    const value = createFieldValue(fields[key], init === undefined ? undefined : init[key]);
-    if (value !== undefined) out[key] = value;
+    const value = createFieldValue(
+      fields[key],
+      init === undefined ? undefined : ownValue(init, key),
+    );
+    if (value !== undefined) setOwnValue(out, key, value);
   }
   if (init !== undefined) {
     for (const key of Object.keys(init)) {
       if (key === skipKey || Object.hasOwn(fields, key) || init[key] === undefined) continue;
-      out[key] = cloneUnknown(init[key]);
+      setOwnValue(out, key, cloneUnknown(init[key]));
     }
   }
   return out;
@@ -114,19 +119,23 @@ export function createFieldValue(def: FieldDef, init: unknown): unknown {
       if (init !== undefined && !isPlainObject(init)) return init;
       const out: Record<string, unknown> = {};
       for (const key of def.keys ?? []) {
-        out[key] = createFieldValue(def.value, init === undefined ? undefined : init[key]);
+        setOwnValue(
+          out,
+          key,
+          createFieldValue(def.value, init === undefined ? undefined : ownValue(init, key)),
+        );
       }
       if (init !== undefined) {
         for (const key of Object.keys(init)) {
           if (Object.hasOwn(out, key) || init[key] === undefined) continue;
-          out[key] = createFieldValue(def.value, init[key]);
+          setOwnValue(out, key, createFieldValue(def.value, init[key]));
         }
       }
       return out;
     }
     case "variant": {
       if (init !== undefined && !isPlainObject(init)) return init;
-      const caseName = init === undefined || init[def.tag] === undefined
+      const caseName = init === undefined || ownValue(init, def.tag) === undefined
         ? def.default
         : init[def.tag];
       const caseFields = typeof caseName === "string" && Object.hasOwn(def.cases, caseName)

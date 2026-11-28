@@ -33,7 +33,7 @@ Deno.test("register* with a taken id: identical value is a no-op, a different on
   const registry = createStyleRegistry();
   const cave = { lighting: { key: { intensity: 1.2 } } };
   registry.registerLayer("cave", cave);
-  registry.register("cave", structuredClone(cave));
+  registry.registerLayer("cave", structuredClone(cave));
   code(() => registry.registerLayer("cave", { lighting: { key: { intensity: 1.3 } } }), "TAE4013");
   const preset = { ...structuredClone(dioramaPreset), id: "myGame/day" } as StylePreset;
   registry.registerPreset(preset);
@@ -91,4 +91,23 @@ Deno.test('a parsed *.style.json (with its "$schema" key) registers and sets as 
   const registered = registry.preset("custom") as unknown as Record<string, unknown>;
   assertEquals(registered.$schema, undefined, "the editor hint is not part of the preset");
   assertEquals(registry.preset("custom").shading.mode, "toon");
+});
+
+Deno.test("the deprecated register alias of registerLayer is gone (M04 §18.1)", () => {
+  const registry = createStyleRegistry();
+  assertEquals("register" in registry, false);
+});
+
+Deno.test("both shipped presets carry animation.steppingFps 0 (smooth, ANI-08)", () => {
+  const registry = createStyleRegistry();
+  assertEquals(registry.preset("diorama").animation.steppingFps, 0);
+  assertEquals(registry.preset("storybook").animation.steppingFps, 0);
+});
+
+Deno.test('both preset files point "$schema" at the generated schemas/style-preset.schema.json', async () => {
+  for (const name of ["diorama", "storybook"]) {
+    const url = new URL(`../presets/${name}.style.json`, import.meta.url);
+    const json = JSON.parse(await Deno.readTextFile(url));
+    assertEquals(json.$schema, "../../../schemas/style-preset.schema.json", name);
+  }
 });

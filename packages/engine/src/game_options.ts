@@ -10,14 +10,24 @@ import type { PhysicsOptions } from "@toyart/physics";
 import type { Generator } from "@toyart/procgen";
 import type { RendererPreference } from "@toyart/render";
 import type { StyleOverride, StylePalette, StylePreset, StyleSpec } from "@toyart/style";
-import type { LevelDefinition } from "./level.ts";
+import type { AssetOptions } from "@toyart/assets";
+import type { LevelDefinition, LevelScript, LevelSource } from "@toyart/world";
+import type { ProjectDefinition } from "./project.ts";
 
 /** Options shared by browser and headless Games. */
 export interface GameOptionsBase {
-  /** Your Plugins. Engine Plugins are always registered first. */
+  /** Your Plugins. Engine Plugins are always registered first, then the project's Plugins. */
   readonly plugins?: readonly Plugin[];
-  /** Level loaded by start(). */
-  readonly level?: LevelDefinition;
+  /** The app's Project Definition (M04 §11.1): Plugins, Level Scripts, input, start Level and content location. */
+  readonly project?: ProjectDefinition;
+  /** Level loaded by start(): code Level, Level document or Asset ID. Wins over project.startLevel; setting both `level` and `startLevel` is TAE9011. */
+  readonly level?: LevelSource;
+  /** Code Levels by name (levelPortal.level may name them). */
+  readonly levels?: Readonly<Record<string, LevelDefinition>>;
+  /** Level Scripts by name (Level documents' "script"); appended after project.levelScripts. */
+  readonly levelScripts?: Readonly<Record<string, LevelScript>>;
+  /** Asset registry options (manifest, source, budgets); fields given here win over the project's defaults. */
+  readonly assets?: AssetOptions;
   /** Game Seed. Default 1, so runs are reproducible unless you choose otherwise. `?seed=` overrides in browsers. */
   readonly seed?: Seed;
   /** Default 60. */
@@ -40,6 +50,7 @@ export interface GameOptionsBase {
   readonly styleLayers?: Readonly<Record<string, StyleOverride>>;
   /** Extra Cosmetic Generators for the "generators" Resource. */
   readonly generators?: readonly Generator[];
+  /** Actions, Axes and Bindings; merged over project.input per Action/Axis name (options win). */
   readonly input?: InputOptions;
   /** Default: "throw" headless, "pause" in browsers. */
   readonly onSystemError?: SystemErrorPolicy;
@@ -75,7 +86,7 @@ export interface BrowserGameOptions extends GameOptionsBase {
   readonly urlOptions?: boolean;
   /** Game server URL; unused until M06. Default: same origin. */
   readonly serverUrl?: string;
-  /** Asset ID of the first Level; reserved until M04 (ignored with a debug log in M01). */
+  /** Asset ID of the first Level (live since M04). TAE9011 when `level` is also set. Default: project.startLevel. */
   readonly startLevel?: string;
   /** Allow F1 Edit Mode (dynamic import). Default false until the editor exists. */
   readonly editor?: boolean;

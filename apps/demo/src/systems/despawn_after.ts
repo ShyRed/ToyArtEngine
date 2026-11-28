@@ -30,14 +30,6 @@ declare module "@toyart/engine" {
 }
 
 /**
- * The number of Ticks that cover `seconds` at the fixed Tick delta (at least 1), for
- * `despawnAfter.ticks`: 0.27 s at 60 Hz is 16 Ticks.
- */
-export function ticksFor(seconds: number, fixedDelta: number): number {
-  return Math.max(1, Math.round(seconds / fixedDelta));
-}
-
-/**
  * postTick: counts every `despawnAfter.ticks` down by one and despawns the Entity when it reaches
  * 0. The despawn applies at the flush after the phase.
  */

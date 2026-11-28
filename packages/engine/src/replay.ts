@@ -23,7 +23,7 @@ import type { StyleOverride, StylePreset, StylePresetId } from "@toyart/style";
 import { createGame } from "./create_game.ts";
 import { engineErrors } from "./engine_errors.ts";
 import type { HeadlessGame } from "./game.ts";
-import type { LevelDefinition } from "./level.ts";
+import type { LevelDefinition } from "@toyart/world";
 
 /** Options of {@link replayRecording}. */
 export interface ReplayOptions {
@@ -83,6 +83,8 @@ export interface ReplayResult {
  * plugins, input, physics, style, styleOverrides, perspective, level }), await start(),
  * game.input.replay(recording), then step until
  * `ticks` Ticks ran (chunks of ticksPerStep, split so that every checkpoint Tick is a chunk boundary).
+ * Chunks run through `game.stepAsync`, so a recording that crosses a portal into a Level loaded by
+ * Asset ID awaits the load at the held Tick boundary and stays deterministic (M04 §6.6).
  *
  * Throws TAE9008 when `recording.meta.level` names another Level and TAE9009 when the recording did
  * not start at Tick 0 (`recording.meta.startTick`; both before any Game is created),
@@ -120,7 +122,7 @@ export async function replayRecording(options: ReplayOptions): Promise<ReplayRes
   try {
     await game.start();
     game.input.replay(recording);
-    const checkpointFailures = runReplay(game, recording, ticks, ticksPerStep);
+    const checkpointFailures = await runReplay(game, recording, ticks, ticksPerStep);
     return { game, ...compareEnd(game, recording), checkpointFailures };
   } catch (error) {
     if (game.state !== "stopped") game.stop();
@@ -129,12 +131,12 @@ export async function replayRecording(options: ReplayOptions): Promise<ReplayRes
 }
 
 /** Step `ticks` Ticks in chunks, stopping at every checkpoint Tick to compare it. */
-function runReplay(
+async function runReplay(
   game: HeadlessGame,
   recording: InputRecording,
   ticks: number,
   ticksPerStep: number,
-): ReplayCheckpointFailure[] {
+): Promise<ReplayCheckpointFailure[]> {
   const expect = recording.expect;
   const checkpoints = [...(expect?.checkpoints ?? [])]
     .filter((checkpoint) => checkpoint.tick <= ticks)
@@ -159,7 +161,7 @@ function runReplay(
   while (ran < ticks) {
     const nextCheckpoint = next < checkpoints.length ? checkpoints[next].tick : ticks;
     const chunk = Math.min(ticksPerStep, ticks - ran, nextCheckpoint - ran);
-    game.step(chunk);
+    await game.stepAsync(chunk);
     ran += chunk;
     compareCheckpointsAt(ran);
   }

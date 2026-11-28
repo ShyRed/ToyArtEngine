@@ -1,25 +1,39 @@
 /**
- * Plugin "demo" (M02 contract §11.3, M03 contract §13.5): the demo's Components, the `progress`
- * Resource and its gameplay Systems. Pass it to `createGame({ plugins: [demoPlugin] })`.
+ * Plugin "demo" (M02 contract §11.3, M03 contract §13.5, M04 §14.7): the demo's Components, the
+ * `progress` Resource and its gameplay Systems. The demo Project Definition (`toyart.project.ts`)
+ * passes it to the Game.
  *
  * @module
  */
 
 import { definePlugin } from "@toyart/engine";
-import { FallRespawn, Gear, Portal } from "./components.ts";
+import { FallRespawn, Gear, GearGate } from "./components.ts";
+import { mouseBonk } from "./enemies/mouse_bonk.ts";
+import { mousePatrol } from "./enemies/mouse_patrol.ts";
+import { WindupMouse } from "./enemies/windup_mouse.ts";
 import { Progress } from "./progress.ts";
 import { collectGears } from "./systems/collect_gears.ts";
 import { DespawnAfter, despawnAfter } from "./systems/despawn_after.ts";
 import { fallRespawn } from "./systems/fall_respawn.ts";
+import { footstepPuffs } from "./systems/footstep_puffs.ts";
+import { gearGates } from "./systems/gear_gates.ts";
 import { landingRumble } from "./systems/landing_rumble.ts";
-import { portals } from "./systems/portals.ts";
 
-/** Plugin "demo": gear pickups, portals between Levels, landing rumble, fall respawn. */
+/** Plugin "demo": gears, gear-gated portals, wind-up mice, landing rumble, fall respawn, footsteps. */
 export const demoPlugin = definePlugin({
   name: "demo",
   doc:
-    "Windup Playroom gameplay: gears (burst, pickup squash, delayed despawn), portals, landing rumble and fall respawn.",
-  components: [Gear, Portal, FallRespawn, DespawnAfter],
+    "Windup Playroom gameplay: gears (burst, pickup squash, delayed despawn), gear-gated portals, wind-up mice that bonk, landing rumble, fall respawn and footstep puffs.",
+  components: [Gear, GearGate, FallRespawn, DespawnAfter, WindupMouse],
   resources: [Progress],
-  systems: { fallRespawn, collectGears, despawnAfter, portals, landingRumble },
+  systems: {
+    fallRespawn,
+    gearGates,
+    mousePatrol,
+    mouseBonk,
+    collectGears,
+    despawnAfter,
+    landingRumble,
+    footstepPuffs,
+  },
 });

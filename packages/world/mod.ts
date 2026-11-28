@@ -1,25 +1,92 @@
 /**
- * @toyart/world: Scenes, levels, prefabs and open-world chunk streaming around a floating origin.
+ * @toyart/world: Levels, Prefabs, entity documents, Chunk Keys and World dumps (M04).
  *
- * Responsibilities:
- * - Levels and prefabs as JSON assets; (de)serialization of ECS component data.
- * - Chunk grid (default 64 m x 64 m, unbounded height); a chunk = procedural recipe + seed + edit
- *   layer.
- * - Streaming by distance rings: simulate, render, low-detail LOD, unloaded.
- * - Floating origin: recenter when the player is more than 1 km (default) from the origin and emit
- *   one shift event.
- * - Level-based games are a single chunk with no streaming (same code path).
+ * - Levels: code Levels (`defineLevel`) and Level documents (`level` v2), the `level` Resource
+ *   (requests at Tick boundaries), Level Scripts, Spawn Points and Level Portals, saving and hot
+ *   apply (WLD-01, WLD-02, WLD-14).
+ * - Prefabs: instances, overrides, variants and nesting, spawned by name (WLD-03).
+ * - Entity documents: Stable IDs, references, serialization purposes and the World dump
+ *   (WLD-04, CORE-12, DEV-16); persistence flags (WLD-15).
+ * - Chunk Keys; a Level is one Chunk (WLD-08, WLD-12).
  *
- * Status: stub. See README.md for what this package must not do.
+ * Imports core, assets and style; physics, render and the Perspective are reached by Resource
+ * name. The binding API contract is docs/architecture/m04-runtime-api.md §5–§9.
  *
  * @module
  */
 
-import type { PackageInfo } from "@toyart/core";
-
-/** Placeholder describing this package until real features land. */
-export const worldInfo: PackageInfo = {
-  name: "@toyart/world",
-  version: "0.0.0",
-  dependsOn: ["@toyart/core", "@toyart/assets"],
-};
+export type { ChunkKey, MutableChunkKey } from "./src/chunks/chunk_key.ts";
+export {
+  CHUNK_KEY_LIMIT,
+  CHUNK_SIZE_M,
+  chunkCenter,
+  chunkContains,
+  chunkKeyFromId,
+  chunkKeyId,
+  chunkKeyOf,
+  chunkKeysEqual,
+  chunkKeyToString,
+  chunkOrigin,
+  levelChunkKey,
+  parseChunkKey,
+} from "./src/chunks/chunk_key.ts";
+export { chunkDistance, chunkNeighborhood } from "./src/chunks/chunk_neighborhood.ts";
+export { AtSpawnPoint } from "./src/components/at_spawn_point.ts";
+export { LevelPortal } from "./src/components/level_portal.ts";
+export { Persistence } from "./src/components/persistence.ts";
+export { PrefabInstance } from "./src/components/prefab_instance.ts";
+export { SpawnPoint } from "./src/components/spawn_point.ts";
+export type {
+  ComponentPatchDocument,
+  DocumentData,
+  EntityDocument,
+  EntityRef,
+} from "./src/entities/entity_document.ts";
+export type {
+  SerializedEntities,
+  SerializeEntitiesOptions,
+} from "./src/entities/serialize_entities.ts";
+export { serializeEntities } from "./src/entities/serialize_entities.ts";
+export type { SpawnEntityDocumentsOptions } from "./src/entities/spawn_entity_documents.ts";
+export { spawnEntityDocuments } from "./src/entities/spawn_entity_documents.ts";
+export type { DumpWorldOptions, WorldDumpDocument } from "./src/entities/world_dump.ts";
+export { dumpWorld, loadWorldDump, worldDumpFormat } from "./src/entities/world_dump.ts";
+export type { LevelContext, LevelDefinition, LevelSource } from "./src/level/level_definition.ts";
+export { defineLevel, isLevelDefinition } from "./src/level/level_definition.ts";
+export type { LevelDocument, LevelSettings } from "./src/level/level_document.ts";
+export { levelFormat } from "./src/level/level_format.ts";
+export type {
+  LateTickBoundaryScheduler,
+  LevelControl,
+  LevelPhase,
+  LevelRequestOptions,
+  LevelTransition,
+  TickBoundaryScheduler,
+} from "./src/level/level_control.ts";
+export {
+  createLateTickBoundaryScheduler,
+  createLevelControlResource,
+  loadLevel,
+} from "./src/level/level_control.ts";
+export type { LevelScript, LevelScripts } from "./src/level/level_scripts.ts";
+export { findSpawnPoint, placeAtSpawnPoint } from "./src/level/spawn_points.ts";
+export type { LevelSaveOptions } from "./src/level/save_level.ts";
+export { levelDocumentFromWorld } from "./src/level/save_level.ts";
+export type { LevelDiff } from "./src/level/hot_apply.ts";
+export { applyLevelDiff, diffResolvedLevels } from "./src/level/hot_apply.ts";
+export type { ResolvedLevel, ResolvedLevelEntry } from "./src/seams.ts";
+export type { PrefabDocument } from "./src/prefabs/prefab_document.ts";
+export { prefabFormat } from "./src/prefabs/prefab_format.ts";
+export type { PrefabLibrary, ResolvedEntry, ResolvedPrefab } from "./src/prefabs/prefab_library.ts";
+export type { SpawnPrefabOptions } from "./src/prefabs/spawn_prefab.ts";
+export { spawnPrefab } from "./src/prefabs/spawn_prefab.ts";
+export {
+  componentJsonSchema,
+  levelJsonSchema,
+  prefabJsonSchema,
+  worldDumpJsonSchema,
+} from "./src/schemas/document_schemas.ts";
+export type { WorldPluginOptions } from "./src/world_plugin.ts";
+export { createWorldPlugin } from "./src/world_plugin.ts";
+export { worldErrors } from "./src/world_errors.ts";
+export { worldInfo } from "./src/package_info.ts";

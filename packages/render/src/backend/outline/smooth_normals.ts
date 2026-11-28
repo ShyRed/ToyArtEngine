@@ -3,6 +3,10 @@
  * geometry carries, the average of the normals of all coincident vertices, so a hull extruded along
  * it has no cracks at hard edges (box corners, cylinder rims, cutout walls).
  *
+ * Attributes are read through `getX/getY/getZ` (M04 §0.1): imported glTF meshes store position and
+ * normal as interleaved, normalized `Int16Array`s, whose raw `.array` is neither tightly packed
+ * nor in float units.
+ *
  * @module
  */
 
@@ -69,13 +73,29 @@ function weldKey(positions: ArrayLike<number>, vertex: number): string {
   }`;
 }
 
+/** The vertex values of an attribute as packed floats, read through `getX/getY/getZ`. */
+export function readVec3Attribute(attribute: {
+  readonly count: number;
+  getX(index: number): number;
+  getY(index: number): number;
+  getZ(index: number): number;
+}): Float32Array {
+  const out = new Float32Array(attribute.count * 3);
+  for (let index = 0; index < attribute.count; index++) {
+    out[index * 3] = attribute.getX(index);
+    out[index * 3 + 1] = attribute.getY(index);
+    out[index * 3 + 2] = attribute.getZ(index);
+  }
+  return out;
+}
+
 /** Adds (or replaces) the `outlineNormal` attribute of a geometry from its position and normal. */
 export function addOutlineNormals<G extends BufferGeometry>(three: ThreeModule, geometry: G): G {
   const indexed = geometry as unknown as IndexedGeometry;
   const position = indexed.getAttribute("position");
   const normal = indexed.getAttribute("normal");
   const out = new Float32Array(position.count * 3);
-  smoothNormals(position.array, normal.array, out);
+  smoothNormals(readVec3Attribute(position), readVec3Attribute(normal), out);
   indexed.setAttribute(OUTLINE_NORMAL_ATTRIBUTE, new (toyThree(three).BufferAttribute)(out, 3));
   return geometry;
 }

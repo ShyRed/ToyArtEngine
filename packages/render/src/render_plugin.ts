@@ -24,6 +24,7 @@ import {
   FeltTufts,
   Light,
   Mesh,
+  Model,
   PaperCutout,
   ParallaxLayer,
   ParticleEmitter,
@@ -106,6 +107,7 @@ const RENDER_COMPONENTS = [
   ParallaxLayer,
   ParticleEmitter,
   FeltTufts,
+  Model,
 ] as const;
 
 /** Every render event (registered in headless and browser Games alike). */

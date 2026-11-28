@@ -1,0 +1,49 @@
+{
+  "$schema": "../schemas/prefab.schema.json",
+  "type": "prefab",
+  "formatVersion": 1,
+  "id": "prefab.gear",
+  "componentVersions": {
+    "idleMotion": 1,
+    "mesh": 1,
+    "parent": 1,
+    "transform": 1
+  },
+  "doc": "A spinning collectible gear: a torus with an axle.",
+  "entities": [
+    {
+      "id": "root",
+      "idleMotion": {
+        "spin": true
+      },
+      "mesh": {
+        "color": "collectible",
+        "family": "collectible",
+        "shape": "torus",
+        "size": {
+          "x": 0.4,
+          "y": 0.1,
+          "z": 0.4
+        }
+      },
+      "transform": {}
+    },
+    {
+      "id": "axle",
+      "mesh": {
+        "color": "ink",
+        "family": "paintedMetal",
+        "shape": "cylinder",
+        "size": {
+          "x": 0.08,
+          "y": 0.12,
+          "z": 0.08
+        }
+      },
+      "parent": {
+        "entity": "root"
+      },
+      "transform": {}
+    }
+  ]
+}

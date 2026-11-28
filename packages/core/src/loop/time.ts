@@ -49,6 +49,17 @@ export interface TimeControl extends FrameTime {
   pause(): void;
   /** Accumulate Ticks again from the next Frame. */
   resume(): void;
+  /**
+   * Stop Ticks until the returned release() is called; Frames keep running (input, frame phases,
+   * render). Holds stack: Ticks resume only when every hold is released. Holds are separate from
+   * pause(): a paused Game stays paused after the last release, and resume() does not lift a hold.
+   * On the last release the Tick accumulator is cleared, so no catch-up burst follows. step() ignores
+   * holds (tests and automation drive Ticks explicitly). Calling release() twice is a no-op.
+   * `reason` is a short label for logs and automation ("level:level.shelf-one"). M04 §4.6.
+   */
+  hold(reason: string): () => void;
+  /** Reasons of the active holds, oldest first; [] when none. Allocation-free to read. */
+  readonly holds: readonly string[];
 }
 
 /** Absorbs float error in `seconds * tickRate` (0.5 s at 60 Hz is 30 Ticks, not 31). */
@@ -111,6 +122,12 @@ export class SimulationClock implements TimeControl {
   droppedTicks = 0;
   /** The TickTime view: `delta` is always fixedDelta; `tick` is the Tick being simulated. */
   readonly tickTime: TickTime;
+  /** Reasons of the active Tick holds, oldest first (M04 §4.6). */
+  readonly #holds: string[] = [];
+  /** One object per active hold, aligned with #holds. */
+  readonly #holdTokens: { readonly reason: string }[] = [];
+  /** True after the last hold was released until the Loop clears its accumulator (M04 §4.6). */
+  #accumulatorClearPending = false;
   /** Ticks of the current step() Frame, or -1 in an advance() Frame. */
   #stepTicks = 0;
   /** Scaled delta of the current advance() Frame (0 while paused). */
@@ -144,6 +161,39 @@ export class SimulationClock implements TimeControl {
 
   resume(): void {
     this.paused = false;
+  }
+
+  get holds(): readonly string[] {
+    return this.#holds;
+  }
+
+  /** True while at least one Tick hold is active. */
+  get held(): boolean {
+    return this.#holds.length > 0;
+  }
+
+  hold(reason: string): () => void {
+    // One token per hold, so two holds with the same reason release independently.
+    const token = { reason: String(reason) };
+    this.#holdTokens.push(token);
+    this.#holds.push(token.reason);
+    return () => {
+      const index = this.#holdTokens.indexOf(token);
+      if (index < 0) return; // released twice: a no-op
+      this.#holdTokens.splice(index, 1);
+      this.#holds.splice(index, 1);
+      if (this.#holds.length === 0) this.#accumulatorClearPending = true;
+    };
+  }
+
+  /**
+   * True once after the last hold was released: the Loop then clears its Tick accumulator before
+   * the next accumulation, so no catch-up burst follows a hold.
+   */
+  takeAccumulatorClear(): boolean {
+    if (!this.#accumulatorClearPending) return false;
+    this.#accumulatorClearPending = false;
+    return true;
   }
 
   /** Start a step(ticks) Frame: delta = ticks * fixedDelta, realDelta 0. */

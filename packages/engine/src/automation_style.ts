@@ -76,6 +76,16 @@ export interface RenderInfo {
     readonly hullRoles: readonly string[];
     readonly shadowMapSize: number;
   };
+  /**
+   * glTF model slots (M04 §12.7): static and skinned models, checker toy blocks of missing Assets,
+   * and slots still loading (blob shadow only). All 0 headless and before start().
+   */
+  readonly models: {
+    readonly static: number;
+    readonly skinned: number;
+    readonly placeholders: number;
+    readonly loading: number;
+  };
 }
 
 /** Hull roles per `qualitySettings().outlineRoles`. */
@@ -167,6 +177,7 @@ export function createStyleAutomation(
             hullRoles: renderer === undefined ? [] : [...HULL_ROLES[settings.outlineRoles]],
             shadowMapSize: settings.shadowMapSize,
           },
+          models: modelCounts(renderer),
         };
       }),
     async capturePixels(options) {
@@ -202,4 +213,15 @@ function toBase64(bytes: Uint8Array): string {
     binary += String.fromCharCode(...bytes.subarray(i, i + chunk));
   }
   return btoa(binary);
+}
+
+/** renderer.models as a JSON copy (zeros headless, before start() and for pre-M04 test doubles). */
+function modelCounts(renderer: Renderer | undefined): RenderInfo["models"] {
+  const models = renderer?.models;
+  return {
+    static: models?.static ?? 0,
+    skinned: models?.skinned ?? 0,
+    placeholders: models?.placeholders ?? 0,
+    loading: models?.loading ?? 0,
+  };
 }
