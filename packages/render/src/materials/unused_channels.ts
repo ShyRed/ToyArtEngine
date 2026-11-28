@@ -1,0 +1,28 @@
+/**
+ * Render-facing Style Vector channels deliberately unused in M03 (M03 contract §6.6).
+ *
+ * @module
+ */
+
+/** Render-facing channels deliberately unused in M03 (e.g. materials.*.transmission). */
+export const STYLE_CHANNELS_UNUSED_IN_M03: readonly string[] = [
+  "palette.sky",
+  "palette.bounce",
+  "lighting.key.space=world",
+  "shading.mode=soft",
+  "materials.vinyl.transmission",
+  "materials.glossyPlastic.transmission",
+  "materials.clay.transmission",
+  "materials.felt.transmission",
+  "materials.wood.transmission",
+  "materials.ceramic.transmission",
+  "materials.fabric.transmission",
+  "materials.paper.transmission",
+  "materials.gelWater.transmission",
+  "materials.collectible.transmission",
+  "materials.emissive.transmission",
+  "materials.paintedMetal.transmission",
+  "materials.glassMarble.transmission",
+  "post.dof.mode=off",
+  "post.dof.tiltShift.focus=screen",
+];

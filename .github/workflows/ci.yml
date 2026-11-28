@@ -1,6 +1,10 @@
-# CI for ToyArtEngine. Three independent jobs:
+# CI for ToyArtEngine. Four independent jobs:
 #   deno    - TypeScript side: fmt, lint, type-check, tests, allocation gates, protocol codegen
-#             check, sandbox build and the Playwright e2e test of the sandbox (TOYART_E2E=1)
+#             check, sandbox and demo build, production bundle check (deno task ci; its e2e step
+#             skips here because TOYART_E2E is not set)
+#   e2e     - the Playwright e2e tests (TOYART_E2E=1) in SwiftShader Chromium, sharded over
+#             parallel runners by file name prefix (apps/sandbox/e2e/serve_and_test.ts); the
+#             visual shards run the QA-04 cases and upload their actual/diff images (one artifact each)
 #   dotnet  - C# side: format check, build, test (Linux + Windows), pack NuGet packages (artifact)
 #   aot     - Native AOT publish of the DevHost for linux-x64 (proves the server stays AOT-clean)
 # Run the same commands locally: see AGENTS.md ("Commands").
@@ -29,10 +33,7 @@ jobs:
   deno:
     name: Deno (TypeScript)
     runs-on: ubuntu-latest
-    timeout-minutes: 25
-    env:
-      # deno task e2e skips unless this is set (QA-03, M01 contract §14.4).
-      TOYART_E2E: "1"
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
 
@@ -46,11 +47,71 @@ jobs:
       - name: Install dependencies (lockfile must be up to date)
         run: deno install --frozen
 
+      # The e2e step inside skips (no TOYART_E2E); the e2e job below runs those tests.
+      - name: deno task ci
+        run: deno task ci
+
+  e2e:
+    name: E2E (${{ matrix.shard.name }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        # only/skip: prefixes of e2e file names; the last shard skips what the others run, so every
+        # e2e file runs in exactly one shard. visual: the QA-04 cases of that job (index/count,
+        # round robin over the manifest). Both checked by apps/sandbox/e2e/e2e_shards_test.ts.
+        shard:
+          - { name: visual-1, only: visual, skip: "", visual: 1/3 }
+          - { name: visual-2, only: visual, skip: "", visual: 2/3 }
+          - { name: visual-3, only: visual, skip: "", visual: 3/3 }
+          - { name: style-to-storybook, only: style_transition_to_storybook, skip: "", visual: "" }
+          - { name: style-to-diorama, only: style_transition_to_diorama, skip: "", visual: "" }
+          - { name: style-from-blend, only: style_transition_from_blend, skip: "", visual: "" }
+          - { name: capture-hello-quality, only: "capture,hello,quality", skip: "", visual: "" }
+          - { name: platformer, only: platformer, skip: "", visual: "" }
+          - {
+              name: rest,
+              only: "",
+              skip: "visual,style_transition,capture,hello,quality,platformer",
+              visual: "",
+            }
+    env:
+      # deno task e2e skips unless this is set (QA-03, M01 contract §14.4).
+      TOYART_E2E: "1"
+      TOYART_E2E_ONLY: ${{ matrix.shard.only }}
+      TOYART_E2E_SKIP: ${{ matrix.shard.skip }}
+      TOYART_VISUAL_SHARD: ${{ matrix.shard.visual }}
+      # QA-04 (M03 contract §13.4): a missing baseline of this backend key fails visual.e2e.ts.
+      TOYART_VISUAL_REQUIRE: webgl2-swiftshader-linux
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.9.5
+          cache: true
+          cache-hash: ${{ hashFiles('deno.lock') }}
+
+      - name: Install dependencies (lockfile must be up to date)
+        run: deno install --frozen
+
       - name: Install the Playwright Chromium build (and its system libraries)
         run: deno task e2e:install
 
-      - name: deno task ci
-        run: deno task ci
+      - name: deno task e2e
+        run: deno task e2e
+
+      # always(), not failure(): a green run's actuals are what `deno task visual:accept` takes
+      # (apps/sandbox/baselines/README.md); one artifact per visual shard.
+      - name: Upload visual regression results
+        if: always() && startsWith(matrix.shard.name, 'visual')
+        uses: actions/upload-artifact@v7
+        with:
+          name: visual-regression-${{ matrix.shard.name }}
+          path: apps/sandbox/e2e/out/visual/
+          if-no-files-found: ignore
+          retention-days: 14
 
   dotnet:
     name: .NET (${{ matrix.os }})

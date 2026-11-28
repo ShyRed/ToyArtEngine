@@ -1,95 +1,87 @@
 /**
- * Key, hemisphere and ambient lights from the Style Preset; capped point and spot lights.
+ * The lights of one backend (REN-10, REN-11; M03 contract §7.3, §7.7): key and back directional
+ * lights, hemisphere and ambient light, all always in the scene and written from the Frame's
+ * interpolated Style Vector, plus the fixed light pool for `light` Entities.
  *
- * - The key light is a `DirectionalLight` whose direction comes from `keyLightDirection` relative to
- *   the camera yaw. Its shadow camera follows the aim point and covers the visible ground plus 4 m
- *   (principles.md §4), with the map size from the Quality Preset (0 = shadows off).
- * - Hemisphere and ambient lights are fixed from `style.lighting`.
- * - `light` Entities map to `PointLight`/`SpotLight` through query hooks. Each Frame only the
- *   `maxLocalLights` nearest to the camera aim are visible (`selectNearestLights`).
+ * - Key light: direction from `lighting.key.*` relative to the camera yaw, weighted by
+ *   `w(lighting.key.space=camera)`; `castShadow = (quality.shadowMapSize > 0)`, set at start and on
+ *   Quality switches only (U3); `shadow.intensity = w(lighting.shadows.enabled)` and
+ *   `shadow.radius = softnessTexels`, so style turns shadows off without a rebuild. Its shadow
+ *   camera covers the visible ground plus 4 m and is snapped to the shadow texel grid.
+ * - Back light: `lighting.back.*` (intensity 0 when the preset has none), no shadow.
+ * - Nothing here reads `style.preset`; style writes only colors, intensities, directions and the
+ *   shadow's reference properties (§0.1: free).
  *
  * @module
  */
 
-import {
-  degToRad,
-  type EntityId,
-  type EntityWith,
-  type Unsubscribe,
-  type Vec3,
-  vec3,
-  type World,
-} from "@toyart/core";
-import type { StylePreset } from "@toyart/style";
+import { type Vec3, vec3, type World } from "@toyart/core";
+import { styleChannel } from "@toyart/style";
 import "../components.ts";
-import { keyLightDirection, selectNearestLights } from "../lighting/light_params.ts";
+import { keyLightDirection } from "../lighting/light_params.ts";
 import type { QualitySettings } from "../quality.ts";
+import { createShadowFit, fitShadowCamera } from "../shadows/shadow_fit.ts";
 import type { ColorResolver } from "./color_resolver.ts";
+import { LightPool } from "./light_pool.ts";
+import { KEY_LIGHT_FLAG } from "./materials/toy_lighting_model.ts";
+import type { ShadowWithIntensity } from "./materials/toy_three.ts";
 import { placeObject } from "./render_sync.ts";
+import type { SyncFrame } from "./render_sync_types.ts";
+import { writeLinearColor } from "./style_uniforms.ts";
 import type {
   DirectionalLight,
   HemisphereLight,
   Light,
   Object3D,
-  PointLight,
-  SpotLight,
   ThreeModule,
 } from "./three_types.ts";
-import { KEY_LIGHT_FLAG } from "./toon_material.ts";
 
-/** Distance of the key light from its target along its direction, meters. */
-const KEY_LIGHT_DISTANCE = 60;
-/** Extra shadow coverage around the visible area (principles.md §4). */
-const SHADOW_MARGIN = 4;
-/** Shadow map size of local lights that cast shadows. */
-const LOCAL_SHADOW_MAP_SIZE = 512;
+/** Distance of the directional lights from their target along their direction, meters. */
+const LIGHT_DISTANCE = 60;
+/** Shadow bias and normal bias (principles.md §4). */
+const SHADOW_BIAS = -0.0005;
+const SHADOW_NORMAL_BIAS = 0.02;
 
-type LightEntity = EntityWith<"transform" | "light">;
+/** Inputs of `render.lights` (the same Frame object as `render.sync`). */
+export type LightsFrame = SyncFrame;
 
-interface LocalLightSlot {
-  readonly id: EntityId;
-  readonly entity: LightEntity;
-  /** Index in the dense arrays. */
-  index: number;
-  kind: "point" | "spot";
-  object: PointLight | SpotLight;
-  /** The color field and style version the light color was last resolved for. */
-  color: string;
-  styleVersion: number;
-  /** Where the spot light points (unused by point lights). */
-  readonly target: Object3D;
-}
+const CHANNEL = {
+  keyColor: styleChannel("lighting.key.color"),
+  keyIntensity: styleChannel("lighting.key.intensity"),
+  keyElevation: styleChannel("lighting.key.elevationDeg"),
+  keyAzimuth: styleChannel("lighting.key.azimuthDeg"),
+  keyCameraSpace: styleChannel("lighting.key.space=camera"),
+  backColor: styleChannel("lighting.back.color"),
+  backIntensity: styleChannel("lighting.back.intensity"),
+  backElevation: styleChannel("lighting.back.elevationDeg"),
+  backAzimuth: styleChannel("lighting.back.azimuthDeg"),
+  hemisphereSky: styleChannel("lighting.hemisphere.sky"),
+  hemisphereGround: styleChannel("lighting.hemisphere.ground"),
+  hemisphereIntensity: styleChannel("lighting.hemisphere.intensity"),
+  ambientColor: styleChannel("lighting.ambient.color"),
+  ambientIntensity: styleChannel("lighting.ambient.intensity"),
+  shadowsEnabled: styleChannel("lighting.shadows.enabled"),
+  softness: styleChannel("lighting.shadows.softnessTexels"),
+};
 
-/** Inputs of one `render.lights` run. */
-export interface LightsFrame {
-  readonly style: Readonly<StylePreset>;
-  readonly styleVersion: number;
-  readonly cameraYawDeg: number;
-  /** The camera aim point (float64 World Position). */
-  readonly aim: Readonly<Vec3>;
-  /** Visible ground extent at the current zoom, used to fit the shadow camera. */
-  readonly visibleHalfExtent: number;
-  readonly origin: Readonly<Vec3>;
-}
+/** A reusable direction input for `keyLightDirection` (camera space; the yaw carries the weight). */
+const directionInput: Parameters<typeof keyLightDirection>[1] & {
+  elevationDeg: number;
+  azimuthDeg: number;
+} = { space: "camera", elevationDeg: 0, azimuthDeg: 0, color: "#FFFFFF", intensity: 1 };
 
-/** The lights of one backend. */
+/** The lights of one backend (see the module doc). */
 export class LightingRig {
   readonly key: DirectionalLight;
-  readonly #three: ThreeModule;
-  readonly #world: World;
-  readonly #scene: Object3D;
-  readonly #colors: ColorResolver;
-  readonly #quality: QualitySettings;
-  readonly #hemisphere: HemisphereLight;
-  readonly #ambient: Light;
-  readonly #slots: LocalLightSlot[] = [];
-  readonly #positions: Vec3[] = [];
-  readonly #byId = new Map<EntityId, LocalLightSlot>();
-  readonly #nearest: Int32Array;
-  readonly #unsubscribe: Unsubscribe[] = [];
+  readonly back: DirectionalLight;
+  readonly hemisphere: HemisphereLight;
+  readonly ambient: Light;
+  /** The fixed pool of point and spot lights (§7.7). */
+  readonly pool: LightPool;
   readonly #direction: Vec3 = vec3.create();
   readonly #scratch: Vec3 = vec3.create();
-  #style: Readonly<StylePreset> | null = null;
+  readonly #fit = createShadowFit();
+  #shadowMapSize: number;
   #shadowHalfExtent = 0;
 
   constructor(
@@ -99,206 +91,133 @@ export class LightingRig {
     colors: ColorResolver,
     quality: QualitySettings,
   ) {
-    this.#three = three;
-    this.#world = world;
-    this.#scene = scene;
-    this.#colors = colors;
-    this.#quality = quality;
-    this.#nearest = new Int32Array(Math.max(1, quality.maxLocalLights));
-
     this.key = new three.DirectionalLight();
     this.key.name = "toyart:keyLight";
     this.key.userData[KEY_LIGHT_FLAG] = true;
-    this.key.shadow.bias = -0.0005;
-    this.key.shadow.normalBias = 0.02;
-    this.key.shadow.mapSize.x = Math.max(quality.shadowMapSize, 1);
-    this.key.shadow.mapSize.y = Math.max(quality.shadowMapSize, 1);
+    this.key.shadow.bias = SHADOW_BIAS;
+    this.key.shadow.normalBias = SHADOW_NORMAL_BIAS;
     const shadowCamera = this.key.shadow.camera;
     shadowCamera.near = 0.5;
-    shadowCamera.far = KEY_LIGHT_DISTANCE * 2;
-    this.#hemisphere = new three.HemisphereLight();
-    this.#hemisphere.name = "toyart:hemisphereLight";
-    this.#ambient = new three.AmbientLight();
-    this.#ambient.name = "toyart:ambientLight";
-    scene.add(this.key, this.key.target, this.#hemisphere, this.#ambient);
-  }
-
-  /** Subscribes to `light` Entities. Call outside phases. */
-  start(style: Readonly<StylePreset>): void {
-    this.applyStyle(style);
-    const query = this.#world.query({ with: ["transform", "light"] });
-    this.#unsubscribe.push(
-      query.onEntityAdded((entity) => this.#add(entity)),
-      query.onEntityRemoved((entity) => this.#remove(entity.id)),
+    shadowCamera.far = LIGHT_DISTANCE * 2;
+    this.back = new three.DirectionalLight();
+    this.back.name = "toyart:backLight";
+    this.back.castShadow = false;
+    this.back.intensity = 0;
+    this.hemisphere = new three.HemisphereLight();
+    this.hemisphere.name = "toyart:hemisphereLight";
+    this.ambient = new three.AmbientLight();
+    this.ambient.name = "toyart:ambientLight";
+    scene.add(
+      this.key,
+      this.key.target,
+      this.back,
+      this.back.target,
+      this.hemisphere,
+      this.ambient,
     );
+    this.pool = new LightPool(
+      three,
+      world,
+      scene,
+      colors,
+      quality.maxLocalLights,
+      quality.maxSpotLights,
+    );
+    this.#shadowMapSize = -1;
+    this.#applyShadowMap(quality.shadowMapSize);
   }
 
-  /** Rig constants from `style.lighting` (called when `style.version` changes). */
-  applyStyle(style: Readonly<StylePreset>): void {
-    this.#style = style;
-    const lighting = style.lighting;
-    this.key.color.setStyle(lighting.key.color);
-    this.key.intensity = lighting.key.intensity;
-    this.key.castShadow = lighting.shadows.enabled && this.#quality.shadowMapSize > 0;
-    this.key.shadow.radius = lighting.shadows.softnessTexels;
-    this.#hemisphere.color.setStyle(lighting.hemisphere.sky);
-    this.#hemisphere.groundColor.setStyle(lighting.hemisphere.ground);
-    this.#hemisphere.intensity = lighting.hemisphere.intensity;
-    this.#ambient.color.setStyle(lighting.ambient.color);
-    this.#ambient.intensity = lighting.ambient.intensity;
+  /** Subscribes the light pool to `light` Entities. Call outside phases. */
+  start(): void {
+    this.pool.start();
   }
 
-  /** `render.lights`: aims the key light and picks the visible local lights. */
+  /** Quality switch only (U3, U8): key shadow on/off and map size, light pool size. */
+  applyQuality(quality: QualitySettings): void {
+    this.#applyShadowMap(quality.shadowMapSize);
+    this.pool.resize(quality.maxLocalLights, quality.maxSpotLights);
+  }
+
+  /** `render.lights`: lights from the Frame's Style Vector, the shadow fit and the pool. */
   update(frame: LightsFrame): void {
-    const style = frame.style;
-    keyLightDirection(this.#direction, style.lighting.key, frame.cameraYawDeg);
-    vec3.addScaled(this.#scratch, frame.aim, this.#direction, KEY_LIGHT_DISTANCE);
-    placeObject(this.key, this.#scratch, frame.origin);
-    placeObject(this.key.target, frame.aim, frame.origin);
+    const vector = frame.uniforms.frameVector;
+    const yaw = frame.cameraYawDeg * vector[CHANNEL.keyCameraSpace];
 
-    const halfExtent = Math.ceil(frame.visibleHalfExtent + SHADOW_MARGIN);
-    if (halfExtent !== this.#shadowHalfExtent) {
-      this.#shadowHalfExtent = halfExtent;
-      const camera = this.key.shadow.camera;
-      camera.left = -halfExtent;
-      camera.right = halfExtent;
-      camera.top = halfExtent;
-      camera.bottom = -halfExtent;
-      camera.updateProjectionMatrix();
-    }
-
-    this.#updateLocalLights(frame);
-  }
-
-  /** Removes and disposes every light (shadow maps included) and stops listening. */
-  dispose(): void {
-    for (const unsubscribe of this.#unsubscribe) unsubscribe();
-    this.#unsubscribe.length = 0;
-    for (const slot of this.#slots) {
-      slot.object.removeFromParent();
-      slot.object.dispose();
-      slot.target.removeFromParent();
-    }
-    this.#slots.length = 0;
-    this.#positions.length = 0;
-    this.#byId.clear();
-    this.key.removeFromParent();
-    this.key.target.removeFromParent();
-    this.key.dispose();
-    this.#hemisphere.removeFromParent();
-    this.#hemisphere.dispose();
-    this.#ambient.removeFromParent();
-    this.#ambient.dispose();
-  }
-
-  #updateLocalLights(frame: LightsFrame): void {
-    const slots = this.#slots;
-    for (let index = 0; index < slots.length; index++) {
-      const slot = slots[index];
-      vec3.copy(this.#positions[index], slot.entity.transform.position);
-      slot.object.visible = false;
-    }
-    const count = selectNearestLights(
-      this.#nearest,
-      this.#positions,
-      frame.aim,
-      this.#quality.maxLocalLights,
+    writeLinearColor(vector, CHANNEL.keyColor, this.key.color);
+    this.key.intensity = vector[CHANNEL.keyIntensity];
+    const shadow = this.key.shadow as ShadowWithIntensity;
+    shadow.intensity = vector[CHANNEL.shadowsEnabled];
+    shadow.radius = vector[CHANNEL.softness];
+    directionInput.elevationDeg = vector[CHANNEL.keyElevation];
+    directionInput.azimuthDeg = vector[CHANNEL.keyAzimuth];
+    keyLightDirection(this.#direction, directionInput, yaw);
+    fitShadowCamera(
+      {
+        aim: frame.aim,
+        lightDirection: this.#direction,
+        visibleHalfExtent: frame.visibleHalfExtent,
+      },
+      Math.max(this.#shadowMapSize, 0),
+      this.#fit,
     );
-    for (let rank = 0; rank < count; rank++) {
-      const slot = slots[this.#nearest[rank]];
-      this.#syncLight(slot, frame);
-      slot.object.visible = true;
+    this.#place(this.key, this.#fit.center, frame);
+    this.#fitShadowCamera(this.#fit.halfExtent);
+
+    writeLinearColor(vector, CHANNEL.backColor, this.back.color);
+    this.back.intensity = vector[CHANNEL.backIntensity];
+    directionInput.elevationDeg = vector[CHANNEL.backElevation];
+    directionInput.azimuthDeg = vector[CHANNEL.backAzimuth];
+    keyLightDirection(this.#direction, directionInput, yaw);
+    this.#place(this.back, frame.aim, frame);
+
+    writeLinearColor(vector, CHANNEL.hemisphereSky, this.hemisphere.color);
+    writeLinearColor(vector, CHANNEL.hemisphereGround, this.hemisphere.groundColor);
+    this.hemisphere.intensity = vector[CHANNEL.hemisphereIntensity];
+    writeLinearColor(vector, CHANNEL.ambientColor, this.ambient.color);
+    this.ambient.intensity = vector[CHANNEL.ambientIntensity];
+
+    this.pool.assign(frame);
+  }
+
+  /** Removes and disposes every light (shadow maps included). */
+  dispose(): void {
+    this.pool.dispose();
+    for (const light of [this.key, this.back]) {
+      light.removeFromParent();
+      light.target.removeFromParent();
+      light.dispose();
     }
+    this.hemisphere.removeFromParent();
+    this.hemisphere.dispose();
+    this.ambient.removeFromParent();
+    this.ambient.dispose();
   }
 
-  #syncLight(slot: LocalLightSlot, frame: LightsFrame): void {
-    const data = slot.entity.light;
-    if (data.kind !== slot.kind) {
-      this.#replaceObject(slot, data.kind);
-      slot.styleVersion = -1;
-    }
-    const object = slot.object;
-    if (data.color !== slot.color || frame.styleVersion !== slot.styleVersion) {
-      // Resolve (and parse) the color only when it changes; this runs every Frame otherwise.
-      object.color.setStyle(this.#colors.resolve(frame.style, data.color));
-      slot.color = data.color;
-      slot.styleVersion = frame.styleVersion;
-    }
-    object.intensity = data.intensity;
-    object.distance = data.range;
-    object.decay = 2;
-    object.castShadow = data.castShadow && this.#quality.shadowMapSize > 0;
-    const transform = slot.entity.transform;
-    placeObject(object, transform.position, frame.origin);
-    if (slot.kind === "spot") {
-      const spot = object as SpotLight;
-      spot.angle = degToRad(data.angleDeg);
-      spot.penumbra = 0.3;
-      // Spot lights shine along the Entity's forward axis (-Z rotated by transform.rotation).
-      vec3.applyQuat(this.#scratch, vec3.set(this.#scratch, 0, 0, -1), transform.rotation);
-      vec3.add(this.#scratch, transform.position, this.#scratch);
-      placeObject(slot.target, this.#scratch, frame.origin);
-    }
+  /** Places a directional light at `target + direction · 60` aiming at `target`. */
+  #place(light: DirectionalLight, target: Readonly<Vec3>, frame: SyncFrame): void {
+    vec3.addScaled(this.#scratch, target, this.#direction, LIGHT_DISTANCE);
+    placeObject(light, this.#scratch, frame.origin);
+    placeObject(light.target, target, frame.origin);
   }
 
-  #createObject(kind: "point" | "spot", target: Object3D): PointLight | SpotLight {
-    if (kind === "point") return new this.#three.PointLight();
-    const spot = new this.#three.SpotLight();
-    spot.target = target;
-    return spot;
+  #fitShadowCamera(halfExtent: number): void {
+    if (halfExtent === this.#shadowHalfExtent) return;
+    this.#shadowHalfExtent = halfExtent;
+    const camera = this.key.shadow.camera;
+    camera.left = -halfExtent;
+    camera.right = halfExtent;
+    camera.top = halfExtent;
+    camera.bottom = -halfExtent;
+    camera.updateProjectionMatrix();
   }
 
-  #replaceObject(slot: LocalLightSlot, kind: "point" | "spot"): void {
-    slot.object.removeFromParent();
-    slot.object.dispose(); // three frees a light's shadow map only in dispose()
-    slot.kind = kind;
-    slot.object = this.#createObject(kind, slot.target);
-    this.#configureShadow(slot.object);
-    this.#scene.add(slot.object);
-  }
-
-  #configureShadow(object: Light): void {
-    object.shadow.mapSize.x = LOCAL_SHADOW_MAP_SIZE;
-    object.shadow.mapSize.y = LOCAL_SHADOW_MAP_SIZE;
-    object.shadow.bias = -0.0005;
-  }
-
-  #add(entity: LightEntity): void {
-    if (this.#byId.has(entity.id) || this.#style === null) return;
-    const target = new this.#three.Object3D();
-    const kind = entity.light.kind;
-    const slot: LocalLightSlot = {
-      id: entity.id,
-      entity,
-      index: this.#slots.length,
-      kind,
-      object: this.#createObject(kind, target),
-      target,
-      color: "",
-      styleVersion: -1,
-    };
-    slot.object.name = `entityLight:${entity.id}`;
-    slot.object.visible = false;
-    this.#configureShadow(slot.object);
-    this.#slots.push(slot);
-    this.#positions.push(vec3.copy(vec3.create(), entity.transform.position));
-    this.#byId.set(entity.id, slot);
-    this.#scene.add(slot.object, target);
-  }
-
-  #remove(id: EntityId): void {
-    const slot = this.#byId.get(id);
-    if (slot === undefined) return;
-    this.#byId.delete(id);
-    const lastSlot = this.#slots.pop();
-    const lastPosition = this.#positions.pop();
-    if (lastSlot !== undefined && lastSlot !== slot && lastPosition !== undefined) {
-      this.#slots[slot.index] = lastSlot;
-      this.#positions[slot.index] = lastPosition;
-      lastSlot.index = slot.index;
-    }
-    slot.object.removeFromParent();
-    slot.object.dispose(); // three frees a light's shadow map only in dispose()
-    slot.target.removeFromParent();
+  #applyShadowMap(size: number): void {
+    if (size === this.#shadowMapSize) return;
+    this.#shadowMapSize = size;
+    this.key.castShadow = size > 0;
+    this.key.shadow.mapSize.x = Math.max(size, 1);
+    this.key.shadow.mapSize.y = Math.max(size, 1);
+    // three frees and recreates the map at the new size only after dispose().
+    this.key.shadow.dispose();
   }
 }

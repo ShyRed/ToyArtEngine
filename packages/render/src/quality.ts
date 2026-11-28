@@ -1,28 +1,121 @@
 /**
- * Quality Presets (REN-01): what each level changes in M01. Pure.
+ * Quality Presets (REN-01, REN-23; M03 contract §8.4): exactly what each level changes. Pure and
+ * backend-free. A Quality Preset never changes art direction (outline method, rim, colored shadows,
+ * blob shadows, grade, sky, fog): only cost.
  *
  * @module
  */
 
+import { didYouMean } from "@toyart/core";
+import { renderErrors } from "./render_errors.ts";
+
 /** A Quality Preset name ("auto" is resolved by engine before it reaches render). */
 export type QualityLevel = "low" | "medium" | "high";
-/** What a Quality Preset changes in M01 (style-system.md "Quality presets"). */
+
+/** Every Quality Preset, cheapest first. */
+export const QUALITY_LEVELS: readonly QualityLevel[] = Object.freeze(["low", "medium", "high"]);
+
+/** What a Quality Preset changes (§8.4 table). */
 export interface QualitySettings {
-  /** high 2, medium 1.5, low 1. */
+  /** Upper bound of the drawing buffer's device pixel ratio. */
   readonly pixelRatioCap: number;
-  /** high 2048, medium 1024, low 0 (= shadow maps off). */
+  /** The requested method; qualitySettings is pure and backend-free. medium returns "msaa4"; the
+   *  WebGL2 backend downgrades medium to "fxaa", and renderInfo().effects.antialias reports the result. */
+  readonly antialias: "fxaa" | "msaa4";
+  /** 0 = no shadow map (blob shadows remain). */
   readonly shadowMapSize: number;
-  /** high 8, medium 4, low 1. */
+  /** Point lights in the pool. */
   readonly maxLocalLights: number;
+  /** Spot lights in the pool. */
+  readonly maxSpotLights: number;
+  /** Ambient occlusion: absent, or GTAO with 8 or 16 samples at half resolution. */
+  readonly ao: "off" | "gtao8" | "gtao16";
+  /** 0 = bloom absent. */
+  readonly bloomResolution: number;
+  /** Depth of field blur levels: one 5-tap blur at 1/4 resolution, or three fixed levels (§8.2). */
+  readonly dof: "lite" | "medium" | "high";
+  /** high only. */
+  readonly edgePass: boolean;
+  /** limited = player, collectible, hazard. */
+  readonly outlineRoles: "limited" | "all";
+  /** Toy material graph class: "lite" drops sheen and clearcoat (§6.1). */
+  readonly materialClass: "lite" | "full";
+  /** Octaves of the sky's cloud noise. */
+  readonly skyCloudOctaves: number;
+  /** Multiplies the particle count of every burst. */
+  readonly particleMultiplier: number;
+  /** Ring buffer size of each particle mesh (one mesh per shape and material). */
+  readonly particleCapacity: number;
+  /** Multiplies cosmetic scatter density (feltTufts in M03, §9.4; M11 decor). */
+  readonly scatterDensity: number;
+  /** Multiplies LAYER_CULL_DISTANCE.decor. */
+  readonly drawDistanceScale: number;
 }
 
 const QUALITY_SETTINGS: Readonly<Record<QualityLevel, QualitySettings>> = {
-  high: Object.freeze({ pixelRatioCap: 2, shadowMapSize: 2048, maxLocalLights: 8 }),
-  medium: Object.freeze({ pixelRatioCap: 1.5, shadowMapSize: 1024, maxLocalLights: 4 }),
-  low: Object.freeze({ pixelRatioCap: 1, shadowMapSize: 0, maxLocalLights: 1 }),
+  low: Object.freeze({
+    pixelRatioCap: 1,
+    antialias: "fxaa",
+    shadowMapSize: 0,
+    maxLocalLights: 1,
+    maxSpotLights: 0,
+    ao: "off",
+    bloomResolution: 0,
+    dof: "lite",
+    edgePass: false,
+    outlineRoles: "limited",
+    materialClass: "lite",
+    skyCloudOctaves: 1,
+    particleMultiplier: 0.5,
+    particleCapacity: 1024,
+    scatterDensity: 1 / 6,
+    drawDistanceScale: 0.6,
+  }),
+  medium: Object.freeze({
+    pixelRatioCap: 1.5,
+    antialias: "msaa4",
+    shadowMapSize: 1024,
+    maxLocalLights: 4,
+    maxSpotLights: 1,
+    ao: "gtao8",
+    bloomResolution: 0.25,
+    dof: "medium",
+    edgePass: false,
+    outlineRoles: "all",
+    materialClass: "full",
+    skyCloudOctaves: 2,
+    particleMultiplier: 0.75,
+    particleCapacity: 2048,
+    scatterDensity: 0.5,
+    drawDistanceScale: 0.8,
+  }),
+  high: Object.freeze({
+    pixelRatioCap: 2,
+    antialias: "msaa4",
+    shadowMapSize: 2048,
+    maxLocalLights: 8,
+    maxSpotLights: 2,
+    ao: "gtao16",
+    bloomResolution: 0.5,
+    dof: "high",
+    edgePass: true,
+    outlineRoles: "all",
+    materialClass: "full",
+    skyCloudOctaves: 3,
+    particleMultiplier: 1,
+    particleCapacity: 4096,
+    scatterDensity: 1,
+    drawDistanceScale: 1,
+  }),
 };
 
-/** The settings of a Quality Preset (a frozen, shared object). */
+/** The settings of a Quality Preset (a frozen, shared object). Unknown level: TAE2009 (thrown). */
 export function qualitySettings(level: QualityLevel): QualitySettings {
+  if (!Object.hasOwn(QUALITY_SETTINGS, level)) {
+    throw renderErrors.unknownQualityPreset({
+      level: String(level),
+      candidates: didYouMean(String(level), QUALITY_LEVELS),
+    });
+  }
   return QUALITY_SETTINGS[level];
 }

@@ -1,0 +1,89 @@
+# QA-04 visual baselines
+
+Reference images of the sandbox reference Levels (STY-13) that `apps/sandbox/e2e/visual.e2e.ts`
+compares every run against (QA-04, M03 contract §13.3 and §13.4, ADR 0037).
+
+```text
+manifest.json                    cases, capture settings, thresholds, budgets, browser
+webgl2-swiftshader-linux/*.png   committed; produced by CI, accepted from its artifact
+local/<backend key>/*.png        git-ignored; any other backend key (webgpu-gpu-windows, ...)
+```
+
+A **backend key** is `${backend}-${adapter}-${os}` from `__toyart.renderInfo()` and the test
+runner's `Deno.build.os`, for example `webgl2-swiftshader-linux`. Pixels are only reproducible on
+one backend, adapter, OS and browser build, so each key has its own baselines. CI (ubuntu,
+Playwright's headless Chromium on SwiftShader) is the only producer of committed baselines;
+`backends.required` lists the keys CI must have.
+
+## What a case does
+
+For each case of `manifest.json`, the runner opens
+`/?level=<level>&quality=<quality>&renderer=webgl2&automation=1&paused=1&seed=1` at 640 × 360,
+applies the case's `style` with `__toyart.setStyle`, steps 30 Ticks, captures with
+`capturePixels({ deterministic: true })`, captures again (both must be byte-identical), then compares
+against `<key>/<id>.png` (committed) or `local/<key>/<id>.png`.
+
+- `expect: "match"` (default) passes when the comparator passes, every checklist pixel probe holds
+  (`noPureBlack`, `heroReadable`, `gearReadable`) and the program and draw-call budgets hold.
+- `expect: "differs"` is a **negative control** (all outlines off, the gear's outline off, soft
+  shading). It has no PNG of its own and must **fail** the comparator against its `against` case.
+  If it passes, the run fails with `comparator not sensitive: <id> matched <against>`. Its
+  `differsAtMost` (`diffFraction`, `meanDeltaE`) caps how much it may differ and its `probesPass`
+  lists probes that must still hold, so a blank or broken frame cannot pass as a difference.
+- With `TOYART_VISUAL_REQUIRE` set (CI), every case must measure one of the listed backend keys;
+  `deno task visual:accept` refuses captures the report marks unusable (not repeatable, logged
+  errors) unless `--force` is given.
+
+Results go to `apps/sandbox/e2e/out/visual/<key>/<id>/{expected,actual,diff,compare}.png` and
+`apps/sandbox/e2e/out/visual/report.json`. CI splits the cases over parallel jobs
+(`TOYART_VISUAL_SHARD=<index>/<count>`, round robin over the manifest) and each job uploads that
+folder as a `visual-regression-visual-<index>` artifact on every run (`if: always()`).
+
+## The comparator and its thresholds
+
+`tools/visual/compare_images.ts`, pure TypeScript: an exact SHA-256 fast path, then OKLab per pixel,
+a 3 × 3 binomial blur, and three rules. The algorithm is fixed; changing it is a baseline-format
+change.
+
+| Threshold         | Value | Why                                                                                                     |
+| ----------------- | ----- | ------------------------------------------------------------------------------------------------------- |
+| `pixelDeltaE`     | 0.035 | An OKLab ΔE of about 0.02 is just noticeable: quantization noise passes, a visible change fails         |
+| `maxDiffFraction` | 0.3 % | 691 px of 640 × 360, below one outlined character (about 1 500 px)                                      |
+| `maxTileFraction` | 6 %   | 61 px of a 32 × 32 tile: catches one lost gear outline or blob shadow when the global fraction is small |
+| `maxMeanDeltaE`   | 0.006 | Catches a global grading drift below the pixel threshold                                                |
+
+Two checks keep the thresholds honest: the synthetic lost-outline cases in
+`tools/visual/compare_images_test.ts` and the single-object control `negctl-gear-outline-off`. If
+either passes the comparator, lower `maxTileFraction` in the same PR until both fail (a manifest
+change; the baselines are unaffected).
+
+## Running locally
+
+```sh
+deno task visual              # build, preview, visual.e2e.ts only (TOYART_E2E=1 TOYART_E2E_ONLY=visual)
+deno task visual -- --local   # also write missing baselines under local/<your key>/
+```
+
+A key without baselines reports "missing baseline" and still writes the actual PNGs; only keys in
+`TOYART_VISUAL_REQUIRE` (CI sets `webgl2-swiftshader-linux`) fail on a missing baseline.
+
+## Reviewing and accepting a look change
+
+1. Push. CI fails the changed cases (or reports missing baselines on the first run).
+2. Download every `visual-regression-*` artifact of the run, for example
+   `gh run download <run id> --pattern "visual-regression-*" --dir <folder>` (one subfolder each).
+3. `deno task visual:accept <folder>/visual-regression-*` merges their reports, copies `actual.png`
+   of every `match` case of `webgl2-swiftshader-linux` here and prints the diff summary. It refuses
+   any other backend key, and a set of artifacts that misses a case.
+4. Review `compare.png` (expected | actual | diff, differing pixels in red) of every changed case and
+   list those cases in the PR description.
+5. Commit the PNGs.
+
+## When everything must be regenerated
+
+The baselines depend on the browser setup recorded in `manifest.json`: the Playwright version
+(`browser.playwright`, equal to the root `deno.json` import map) and the Chromium flags
+(`browser.flags`, equal to `apps/sandbox/e2e/browser_flags.ts`). Any mismatch fails the run with
+`browser setup changed: regenerate baselines (apps/sandbox/baselines/README.md)`. Changing either,
+or the comparator algorithm, means: update the manifest, push, and accept every case from the next
+CI artifact as above, in the same PR.

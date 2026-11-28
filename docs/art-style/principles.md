@@ -187,11 +187,14 @@ Shadow settings:
 
 All materials are **dielectric** (`metalness = 0`) unless a recipe explicitly asks for painted metal (max 0.3).
 
-Implementation (one code path for both presets): every family is a TSL node material built on
-`MeshPhysicalNodeMaterial` (sheen, clearcoat, transmission) — or `MeshStandardNodeMaterial` on low quality — using the
-engine's custom **toy lighting model** (a TSL `LightingModel` subclass) plus the shadow-tint (§3.4), gradient (§6) and
-rim (§7) nodes. The lighting model computes the diffuse term in two ways and blends them with a uniform `toonMix`
-(0 = soft, 1 = toon), which is how presets mix and how `shading.mode` crossfades during a blend:
+Implementation (one code path for both presets and every Quality Preset): every family renders through one **toy
+uber-material** (`ToyMaterial`, a `MeshStandardNodeMaterial` with the engine's custom **toy lighting model**, a TSL
+`LightingModel` subclass) plus the shadow-tint (§3.4), gradient (§6) and rim (§7) nodes. Sheen, clearcoat, toon
+bands, toon specular, wrap and rim are **terms of the toy lighting model driven by uniforms**, not physical-material
+features, so a Preset Blend or a palette swap never rebuilds a material
+([ADR 0034](../adr/0034-one-toy-uber-material.md)); on `low` the lite class drops the sheen and clearcoat terms
+and keeps micro detail albedo-only. The lighting model computes the diffuse term in two ways and blends them with a
+uniform `toonMix` (0 = soft, 1 = toon), which is how presets mix and how `shading.mode` crossfades during a blend:
 
 ```
 wrapped = saturate((N·L + wrap) / (1 + wrap))                 // half-Lambert wrap fakes subsurface softness
@@ -200,7 +203,8 @@ toon    = band ramp of wrapped (thresholds/values/softness from the preset, smoo
 diffuse = mix(soft, toon, toonMix)
 ```
 
-Do not use `MeshToonNodeMaterial`: its gradient-map ramp cannot crossfade or carry sheen/clearcoat.
+Do not use `MeshToonNodeMaterial` (its gradient-map ramp cannot crossfade or carry sheen/clearcoat) or
+`MeshPhysicalNodeMaterial` (turning sheen, clearcoat or transmission on or off rebuilds the material).
 
 | Family id       | Look                                  | Roughness | Metal | Sheen (color, roughness)          | Clearcoat (amount, roughness) | Wrap (SSS fake)                      | Toon bands* | Micro detail recipe       |
 | --------------- | ------------------------------------- | --------- | ----- | --------------------------------- | ----------------------------- | ------------------------------------ | ----------- | ------------------------- |
@@ -215,9 +219,15 @@ Do not use `MeshToonNodeMaterial`: its gradient-map ramp cannot crossfade or car
 | `gelWater`      | Glossy jelly-like water               | 0.05–0.12 | 0     | —                                 | 1.0, 0.05                     | — (transmission 0.25–0.45, IOR 1.33) | 3 + spec    | foam rim, soft caustics   |
 | `collectible`   | Coins, gems, stars — shiny candy      | 0.10–0.20 | 0–0.3 | —                                 | 1.0, 0.05                     | 0.05                                 | 3 + spec    | sparkle glints            |
 | `emissive`      | Lamps, magic, glowing fruit           | 0.50      | 0     | —                                 | —                             | —                                    | flat        | soft pulse 1.5–3 s        |
+| `paintedMetal`  | Painted tin toy, enamel paint         | 0.45      | 0.3   | —                                 | 0.30, 0.30                    | 0.10                                 | 3 + spec    | brush strokes             |
+| `glassMarble`   | Glass marble, clear candy             | 0.08      | 0     | —                                 | 1.0, 0.05                     | 0.05                                 | 3 + spec    | sparkle glints            |
 
-\* Toon bands apply only when `toonMix` > 0 (Storybook uses 1). "+ spec" adds a toon specular blob
-(threshold 0.92, softness 0.03).
+\* Toon bands apply only when `toonMix` > 0 (Storybook uses 1); M03 draws 3 bands for every family (a per-family
+band count is deferred). "+ spec" adds a toon specular blob (threshold 0.92, softness 0.03); in data it is the
+family's `specularWeight` (1 for the "+ spec" families and `vinyl`, 0 otherwise). Each family's micro detail is one
+fixed Detail Recipe; the Style Preset tunes only its scale and strength. `gelWater` transmission and `glassMarble`
+refraction are not drawn in M03 (water arrives in M13). The exact numbers per preset live in
+`packages/style/presets/*.style.json`.
 
 ### 5.1 Micro-detail recipes (procedural, TSL)
 
@@ -268,36 +278,39 @@ Hand-painted look = every large surface has a gentle vertical gradient and soft 
 
 ## 7. Outlines and rim
 
-| Technique             | When                                                                                 | Parameters                                                                                                                                                                                     |
-| --------------------- | ------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Rim / fresnel         | Always on for characters and interactive objects; optional on environment            | `rim = pow(1 - N·V, power) * intensity * mask`; power 3.0 (2–5); intensity 0.35 (0–0.9); color sky-tinted white; `mask` = `smoothstep(-0.2, 0.4, N·L)` so the rim lives mostly on the lit side |
-| Inverted-hull outline | Targets listed in `outline.targets` (characters, interactive, collectibles, hazards) | Width in screen space 1.5 px at 1080p (1–3 px); color = base color with L × 0.45 (`darken`), C × 1.1 (`chroma`), hue → 280° (`hueDeg`); never `#000000`; opacity 0.6–1.0                       |
-| Post edge detect      | Optional environment ink lines (off in both shipped presets)                         | Depth + normal Sobel, threshold depth 0.02 m / normal 0.4, line color = ink at 30 % opacity                                                                                                    |
+| Technique             | When                                                                                 | Parameters                                                                                                                                                                                                                        |
+| --------------------- | ------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Rim / fresnel         | Always on for characters and interactive objects; optional on environment            | `rim = pow(1 - N·V, power) * intensity * mask`; power 3.0 (2–5); intensity 0.35 (0–0.9); color sky-tinted white; `mask` = `smoothstep(-0.2, 0.4, N·L)` so the rim lives mostly on the lit side                                    |
+| Inverted-hull outline | Targets listed in `outline.targets` (characters, interactive, collectibles, hazards) | Width in screen space 1.5 px at 1080p (1–3 px), never below 1 px; color = base color with L × 0.45 (`darken`), C × 1.1 (`chroma`), hue pulled toward 280° (`hueDeg`) by `huePull` 0.5, L ≥ 0.22; never `#000000`; opacity 0.6–1.0 |
+| Post edge detect      | Optional environment ink lines on `high` only (off in both shipped presets)          | Depth + normal Sobel, threshold depth 0.02 m / normal 0.4, line color = ink at 30 % opacity                                                                                                                                       |
 
 Rules: outlines are **colored and soft**, never pure black comic lines. Rim separates characters from the
 background; when in doubt, raise rim intensity before enabling outlines on characters. Exception: when a gameplay
 object fails the ΔL ≥ 0.15 test of §3.5 with its body color, its outline is **mandatory** (an outline at L × 0.45 is
 the cheapest reliable value contrast). Inverted-hull width is computed in clip space so it stays constant in pixels:
 `position_clip.xy += normalize(normal_clip.xy) * (widthPx * 2 / viewportSizePx.xy) * position_clip.w`, with `widthPx`
-already scaled from the 1080 px reference to the real viewport height.
+already scaled from the 1080 px reference to the real viewport height and floored at 1 px. Hulls are used on every
+Quality Preset (`low` keeps them for the player, collectibles and hazards only), so outlines never change with
+quality ([ADR 0036](../adr/0036-outline-methods.md)).
 
 ## 8. Post-processing
 
-Implemented as one three.js WebGPU post-processing graph built from TSL pass nodes (a scene pass with MRT outputs
-color, depth and normal, followed by the effect nodes below). Order matters; disabled effects are skipped, not run at
-zero strength.
+Implemented as one three.js WebGPU post-processing graph per Quality Preset, built from TSL pass nodes (a scene pass
+with MRT outputs color, depth, normal, emissive and the shadow floor, followed by the effect nodes below). Order
+matters. Effects a Quality Preset drops are absent from its graph; effects a Style Preset turns off stay in the graph
+at weight 0, so a style blend never rebuilds it ([ADR 0035](../adr/0035-quality-presets-are-the-only-rebuild-trigger.md)).
 
-| # | Effect            | Purpose                                | Default parameters                                                                                              | Notes                                                  |
-| - | ----------------- | -------------------------------------- | --------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
-| 0 | Anti-aliasing     | Clean edges                            | MSAA 4× on the scene pass when supported                                                                        | Rounded silhouettes depend on good AA                  |
-| 1 | Ambient occlusion | Soft contact darkening                 | GTAO, radius 0.6 m, intensity 0.6, tinted `aoTint`, half resolution                                             | Off on low quality (vertex AO + blob shadows remain)   |
-| 2 | Depth of field    | Miniature feel                         | Preset-specific: Diorama `tiltShift`, Storybook `stage` (blurred foreground + background, sharp gameplay plane) | Before bloom so blurred highlights do not double-bloom |
-| 3 | Bloom             | Glow on sparkles, highlights, emissive | threshold 0.9 (linear), strength 0.2, radius 0.5                                                                | Subtle; only highlights and emissives should bloom     |
-| 4 | Tone mapping      | HDR → display                          | `NeutralToneMapping`, exposure 1.0                                                                              |                                                        |
-| 5 | FXAA              | Fallback AA                            | Only when MSAA is unavailable or on low quality                                                                 | Runs on the tone-mapped (LDR) image                    |
-| 6 | Color grade       | Unify palette                          | saturation 1.05, contrast 1.02, lift `#F4EEFF` at 3 % (shadows never black), gain warm `#FFF6E8` at 4 %         | Optional 32³ LUT per preset/biome                      |
-| 7 | Vignette          | Focus + "looking into a box"           | intensity 0.2, smoothness 0.5, color = ink (not black)                                                          | Preset-specific                                        |
-| 8 | Film grain        | Tactile softness                       | amount 0.02 (0–0.04), luminance-only, updated at 24 fps                                                         | Off in Storybook                                       |
+| # | Effect            | Purpose                                | Default parameters                                                                                              | Notes                                                                                                                                                |
+| - | ----------------- | -------------------------------------- | --------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0 | Anti-aliasing     | Clean edges                            | MSAA 4× on the scene pass when supported                                                                        | Rounded silhouettes depend on good AA                                                                                                                |
+| 1 | Ambient occlusion | Soft contact darkening                 | GTAO, radius 0.6 m, intensity 0.6, tinted `aoTint`, half resolution                                             | Off on low quality (vertex AO + blob shadows remain)                                                                                                 |
+| 2 | Depth of field    | Miniature feel                         | Preset-specific: Diorama `tiltShift`, Storybook `stage` (blurred foreground + background, sharp gameplay plane) | Before bloom so blurred highlights do not double-bloom                                                                                               |
+| 3 | Bloom             | Glow on sparkles, highlights, emissive | threshold 0.9 (linear), strength 0.2, radius 0.5                                                                | Reads the emissive channel only (emissive surfaces, glints, emissive particles)                                                                      |
+| 4 | Tone mapping      | HDR → display                          | `NeutralToneMapping`, exposure 1.0                                                                              |                                                                                                                                                      |
+| 5 | FXAA              | Fallback AA                            | Only when MSAA is unavailable or on low quality                                                                 | Runs on the tone-mapped, sRGB-encoded image, before grading                                                                                          |
+| 6 | Color grade       | Unify palette                          | saturation 1.05, contrast 1.02, lift `#F4EEFF` at 3 % (shadows never black), gain warm `#FFF6E8` at 4 %         | Temperature, lift and gain in linear; saturation and contrast in OKLab; then an L floor of 0.22 after grain. 32³ LUT per preset/biome deferred (M13) |
+| 7 | Vignette          | Focus + "looking into a box"           | intensity 0.2, smoothness 0.5, color = ink (not black)                                                          | Preset-specific                                                                                                                                      |
+| 8 | Film grain        | Tactile softness                       | amount 0.02 (0–0.04), luminance-only, updated at 24 fps                                                         | Off in Storybook                                                                                                                                     |
 
 UI is never part of this graph: it is HTML/CSS layered above the canvas (§11), so post effects never blur or tint it.
 

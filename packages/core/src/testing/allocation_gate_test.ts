@@ -42,7 +42,7 @@ gateTest("code that allocates on every run fails, with the bytes in the message"
   );
 });
 
-gateTest("one 12 KB allocation per 1,000 runs fails (one window decides)", async () => {
+gateTest("one 12 KB allocation per 1,000 runs fails (it lands in every window)", async () => {
   let runs = 0;
   await assertRejects(
     () =>
@@ -59,6 +59,44 @@ gateTest("one 12 KB allocation per 1,000 runs fails (one window decides)", async
     "one burst: allocated",
   );
   sink.value = undefined;
+});
+
+gateTest(
+  "allocation that stops after the first window passes (a late tier-up), recorded",
+  async () => {
+    let runs = 0;
+    const result = await assertNoAllocation({
+      label: "late steady state",
+      warmUp: 200,
+      iteration: () => {
+        runs++;
+        // Allocates through the warm-up and the first window (runs 1..1,200), like code still
+        // waiting for its optimized version, then never again.
+        if (runs <= 1_200) sink.value = { count: runs };
+      },
+    });
+    assert(result.overLimitWindows.length === 1, `over-limit windows ${result.overLimitWindows}`);
+    assert(result.overLimitWindows[0] >= 8 * 1024, `first window ${result.overLimitWindows[0]}`);
+    assert(result.allocatedBytes < 8 * 1024, `passing window ${result.allocatedBytes}`);
+    sink.value = undefined;
+  },
+);
+
+gateTest("allocation in every window fails, naming every window's bytes", async () => {
+  const error = await assertRejects(
+    () =>
+      assertNoAllocation({
+        label: "steady",
+        warmUp: 200,
+        attempts: 2,
+        iteration: () => {
+          sink.value = { count: sink.count++ };
+        },
+      }),
+    Error,
+    "steady: allocated",
+  );
+  assert(/allocated \d+, \d+ bytes/.test(error.message), error.message);
 });
 
 gateTest("retained growth fails the gate even when the window is under its limit", async () => {

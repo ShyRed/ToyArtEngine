@@ -257,6 +257,10 @@ export function thirdpersonPark(): LevelDefinition {
         },
         characterController: { movement: { mode: "thirdPerson", jump: { airJumps: 1 } } },
         playerInput: {},
+        // Visual Components only (M03 §13.2): outside the State Hash, so the M02 recordings stay valid.
+        squash: {},
+        lean: {},
+        readability: { role: "player" },
         respawn: { position: { ...p.start } },
       });
       world.spawn({

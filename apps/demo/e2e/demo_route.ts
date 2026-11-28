@@ -21,13 +21,13 @@ export type RouteAutomation = Pick<ToyArtAutomation, "pause" | "step" | "find" |
 
 /** What the route reports; every field is JSON. */
 export interface DemoRouteResult {
-  /** Gears present in the Tabletop at the start. */
+  /** Gears not yet collected in the Tabletop at the start. */
   readonly tabletopGearsAtStart: number;
-  /** Gears present in the Tabletop just before entering the portal. */
+  /** Gears not yet collected in the Tabletop just before entering the portal. */
   readonly tabletopGearsLeft: number;
   /** `find({ name: "shelfGoal" })` was non-empty after the portal. */
   readonly shelfLoaded: boolean;
-  /** Gears present in Shelf 1 right after it loaded, and after the run. */
+  /** Gears not yet collected in Shelf 1 right after it loaded, and after the run. */
   readonly shelfGearsAtStart: number;
   readonly shelfGearsLeft: number;
   /** Ticks the route ran. */
@@ -41,7 +41,12 @@ export function runDemoRoute(t: RouteAutomation): DemoRouteResult {
   const player = (): number => t.find({ name: "player" })[0];
   const position = (): Position =>
     (t.get(player(), "transform") as { position: Position }).position;
-  const gears = (): number => t.find({ with: ["gear"] }).length;
+  // Gears not collected yet: a collected gear stays for its pickup squash before it despawns.
+  const gears = (): number =>
+    t.find({ with: ["gear"] }).filter((id) =>
+      !(t.get(id, "gear") as { collected: boolean }).collected
+    )
+      .length;
   const shelfLoaded = (): boolean => t.find({ name: "shelfGoal" }).length > 0;
   /** Step `chunk` Ticks at a time until `done()`; throw after `maxTicks`. */
   const stepUntil = (what: string, done: () => boolean, maxTicks: number, chunk = 1): void => {

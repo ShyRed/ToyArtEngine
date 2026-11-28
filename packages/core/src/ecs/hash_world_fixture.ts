@@ -51,17 +51,25 @@ export const HashTestCounter = defineComponent("hashTestCounter", {
   fields: { count: field.integer() },
 });
 
+/** A visual-only Component (M03 §2.1): outside the default hashWorld set. */
+export const HashTestVisual = defineComponent("hashTestVisual", {
+  doc: "Test-only visual Component.",
+  visual: true,
+  fields: { wobble: field.number() },
+});
+
 declare module "../../mod.ts" {
   interface ComponentTypes {
     hashTestEveryKind: ComponentData<typeof HashTestEveryKind>;
     hashTestCounter: ComponentData<typeof HashTestCounter>;
+    hashTestVisual: ComponentData<typeof HashTestVisual>;
   }
 }
 
 /** Registers the fixture Components. */
 export const hashTestPlugin: Plugin = definePlugin({
   name: "hashTest",
-  components: [HashTestEveryKind, HashTestCounter],
+  components: [HashTestEveryKind, HashTestCounter, HashTestVisual],
 });
 
 /** A sample of {@link HashTestEveryKind} with a non-default value in every field. */

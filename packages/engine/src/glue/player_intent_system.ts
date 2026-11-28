@@ -11,7 +11,7 @@
  */
 
 import { defineSystem } from "@toyart/core";
-import { activeCameraYawDeg } from "@toyart/render";
+import { usedCameraYawDeg } from "@toyart/render";
 
 /** engine.playerIntent: Actions -> characterIntent of the local Player's characters. */
 export const playerIntentSystem = defineSystem({
@@ -25,7 +25,7 @@ export const playerIntentSystem = defineSystem({
     if (players.length === 0) return;
     const input = world.resource("input");
     const move = input.axis("move");
-    const yawDeg = activeCameraYawDeg(world);
+    const yawDeg = usedCameraYawDeg(world);
     const jumpHeld = input.held("jump");
     const jumpPressed = input.pressed("jump");
     const dashPressed = input.pressed("dash");

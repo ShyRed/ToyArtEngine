@@ -7,8 +7,9 @@
 import type { LogLevel, Perspective, Plugin, Seed, SystemErrorPolicy } from "@toyart/core";
 import type { InputOptions } from "@toyart/input";
 import type { PhysicsOptions } from "@toyart/physics";
+import type { Generator } from "@toyart/procgen";
 import type { RendererPreference } from "@toyart/render";
-import type { StyleOverride, StylePreset, StylePresetId } from "@toyart/style";
+import type { StyleOverride, StylePalette, StylePreset, StyleSpec } from "@toyart/style";
 import type { LevelDefinition } from "./level.ts";
 
 /** Options shared by browser and headless Games. */
@@ -27,9 +28,18 @@ export interface GameOptionsBase {
   readonly perspective?: Perspective;
   /** Rapier options (gravity, layers, ignored pairs, camera blocking layers, event cap, solver iterations). */
   readonly physics?: PhysicsOptions;
-  /** Default "diorama". */
-  readonly style?: StylePresetId | StylePreset;
+  /** Default "diorama". A preset id, a full preset, or { blend, overrides } (STY-04). */
+  readonly style?: StyleSpec;
+  /** M01; applied after the spec's own overrides. */
   readonly styleOverrides?: readonly StyleOverride[];
+  /** Extra Style Presets usable in blends by id. */
+  readonly stylePresets?: readonly StylePreset[];
+  /** Extra named palettes ("myGame/night"). */
+  readonly palettes?: Readonly<Record<string, StylePalette>>;
+  /** Named Style Layers for Style Zones and style.push(id). */
+  readonly styleLayers?: Readonly<Record<string, StyleOverride>>;
+  /** Extra Cosmetic Generators for the "generators" Resource. */
+  readonly generators?: readonly Generator[];
   readonly input?: InputOptions;
   /** Default: "throw" headless, "pause" in browsers. */
   readonly onSystemError?: SystemErrorPolicy;
@@ -49,7 +59,7 @@ export interface BrowserGameOptions extends GameOptionsBase {
   readonly container: HTMLElement | string;
   /** Default "auto". `?renderer=` overrides. */
   readonly renderer?: RendererPreference;
-  /** Default "auto": "low" on touch devices, otherwise "high". */
+  /** M01; "auto" = coarse pointer -> low, else high, then the step-down monitor. */
   readonly quality?: "auto" | "low" | "medium" | "high";
   /**
    * Debug overlay (F3) and debug drawing. Default: dev builds (Vite import.meta.env.DEV).

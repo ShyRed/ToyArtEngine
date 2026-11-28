@@ -1,6 +1,7 @@
 /**
  * Plugin "engine" (M02 contract §10.1, §10.2): Components `playerInput` and `cameraZone`, Resource
- * `level`, the glue Systems `engine.cameraControl`, `engine.playerIntent` and `engine.cameraZones`,
+ * `level`, the glue Systems `engine.cameraControl`, `engine.playerIntent`, `engine.cameraZones` and
+ * `engine.feelTriggers` (M03 §12.4),
  * plus the browser overlay System `createGame` adds. Its setup binds the late-bound camera-physics
  * seam to the World; its disposer unbinds it.
  *
@@ -15,12 +16,14 @@ import type { GameOptionsBase } from "./game_options.ts";
 import { cameraControlSystem } from "./glue/camera_control_system.ts";
 import { type CameraPhysicsSeam, createCameraPhysicsSeam } from "./glue/camera_physics_seam.ts";
 import { CameraZone, createCameraZonesSystem } from "./glue/camera_zones.ts";
+import { feelTriggersSystem } from "./glue/feel_triggers_system.ts";
 import { playerIntentSystem } from "./glue/player_intent_system.ts";
 import {
   createLateTickBoundaryScheduler,
   createLevelControlResource,
   type LateTickBoundaryScheduler,
 } from "./level_control.ts";
+import { createLevelPrewarm, type LevelPrewarm } from "./level_prewarm.ts";
 import { PlayerInput } from "./player_input.ts";
 
 const ENGINE_PLUGIN_DOC =
@@ -32,6 +35,8 @@ export interface EngineWiring {
   readonly cameraPhysics: CameraPhysicsSeam;
   /** Level requests queue here; createGame attaches the Simulation (its afterTick) once it exists. */
   readonly tickBoundary: LateTickBoundaryScheduler;
+  /** Renderer prewarm after Level loads (M03 §11.4); the browser handle attaches the renderer. */
+  readonly prewarm: LevelPrewarm;
 }
 
 /** The seam (blocking layers from `options.physics`) and the late Tick-boundary scheduler of one Game. */
@@ -41,6 +46,7 @@ export function createEngineWiring(options: GameOptionsBase): EngineWiring {
       options.physics?.cameraBlockingLayers ?? defaultPhysicsOptions.cameraBlockingLayers,
     ),
     tickBoundary: createLateTickBoundaryScheduler(),
+    prewarm: createLevelPrewarm(),
   };
 }
 
@@ -53,11 +59,12 @@ export function createEnginePlugin(
     name: "engine",
     doc: ENGINE_PLUGIN_DOC,
     components: [PlayerInput, CameraZone],
-    resources: [createLevelControlResource(wiring.tickBoundary)],
+    resources: [createLevelControlResource(wiring.tickBoundary, wiring.prewarm.levelLoaded)],
     systems: {
       cameraControl: cameraControlSystem,
       playerIntent: playerIntentSystem,
       cameraZones: createCameraZonesSystem(),
+      feelTriggers: feelTriggersSystem,
       ...extraSystems,
     },
     setup(world) {

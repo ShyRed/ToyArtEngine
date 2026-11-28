@@ -2,8 +2,8 @@
  * Layering rules (invariant 8 and §2 of the M01 contract, invariant P10 and §15.3 of the M02
  * contract): the static import graph of `@toyart/engine` contains no three.js, no Rapier and no
  * `@toyart/editor`; core imports only core; style, input and physics import only core (physics no
- * npm, jsr or https module either: Rapier is loaded dynamically); render and
- * animation import only core and style. Dynamic imports (`isDynamic` in `deno info`) are allowed:
+ * npm, jsr or https module either: Rapier is loaded dynamically); procgen imports only core;
+ * animation imports only core and style; render imports only core, style and procgen (M03 §16.4). Dynamic imports (`isDynamic` in `deno info`) are allowed:
  * that is how render loads three.js, physics loads Rapier and engine loads the editor. A source scan
  * keeps every Rapier specifier in `packages/physics/` inside the one dynamic `import()` of
  * `src/backend/load_rapier.ts`, so not even a type-only edge can appear.
@@ -41,13 +41,18 @@ const editorDir = new URL("packages/editor/", repoRoot).href;
 const physicsDir = new URL("packages/physics/", repoRoot);
 const physicsDirHref = physicsDir.href;
 
-/** §2: the engine packages each middle package may import (besides itself). */
+/**
+ * §2 (M03 §2, §16.4): the engine packages each middle package may import (besides itself). Render
+ * reads animation's and physics' data by Component name or through the late-bound seam, never by
+ * import (U10).
+ */
 const ALLOWED_PACKAGE_IMPORTS: Readonly<Record<string, readonly string[]>> = {
   style: ["core"],
+  procgen: ["core"],
   input: ["core"],
   physics: ["core"],
   animation: ["core", "style"],
-  render: ["core", "style"],
+  render: ["core", "style", "procgen"],
 };
 
 /** `deno info --json` for the engine's public module. */

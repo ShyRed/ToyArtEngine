@@ -6,7 +6,9 @@
  * 2. pause, inject the `move` Axis for 60 Ticks and `step(60)`;
  * 3. the toy moved exactly as it does in a headless Game (4 m, bit-identical transform);
  * 4. `__toyart.capture()` and `game.renderer.capture()` both give a non-blank PNG;
- * 5. no error was logged, and the debug overlay names the backend.
+ * 5. no error was logged, and the debug overlay names the backend;
+ * 6. the caller's `afterScenario` checks run on the same page (M03: no TAE2013, the zero-recompile
+ *    check on WebGPU).
  *
  * Not a test file itself (no `_test`/`.e2e` suffix); `serve_and_test.ts` runs the `*.e2e.ts` files.
  *
@@ -72,21 +74,23 @@ export async function waitUntilReady(page: Page, consoleErrors: readonly string[
   }
 }
 
-/** Run the hello scenario on one backend. */
+/** Run the hello scenario on one backend, then `afterScenario` on the same page. */
 export async function runHelloScenario(
   backend: "webgl2" | "webgpu",
   launchOptions: LaunchOptions,
+  afterScenario?: (page: Page) => Promise<void>,
 ): Promise<void> {
   const expected = await headlessToyTransform();
   const browser = await chromium.launch(launchOptions);
   try {
-    const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+    const page = await browser.newPage({ viewport: { width: 640, height: 360 } });
+    page.setDefaultTimeout(120_000);
     const consoleErrors: string[] = [];
     page.on("console", (m) => {
       if (m.type() === "error") consoleErrors.push(m.text());
     });
     page.on("pageerror", (error) => consoleErrors.push(`pageerror: ${error.message}`));
-    await page.goto(`${baseUrl}/?renderer=${backend}&automation=1&debug=1&seed=1`);
+    await page.goto(`${baseUrl}/?renderer=${backend}&quality=low&automation=1&debug=1&seed=1`);
     await waitUntilReady(page, consoleErrors);
 
     const result = await page.evaluate(async () => {
@@ -132,6 +136,7 @@ export async function runHelloScenario(
     const label = backend === "webgpu" ? "WebGPU" : "WebGL2";
     assert(overlayBackend?.includes(label), `overlay backend label: ${overlayBackend}`);
     assertEquals(consoleErrors, []);
+    await afterScenario?.(page);
   } finally {
     await browser.close();
   }

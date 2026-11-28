@@ -31,9 +31,18 @@ Glossary: [CONTEXT.md](../../CONTEXT.md). To change a decision, add a new ADR th
 | [0024](0024-component-typing-and-registration.md)                       | Component typing and registration through Plugins                      | Accepted                                     |
 | [0025](0025-system-context-phases-and-deferred-structural-changes.md)   | System context, phases and deferred structural changes                 | Accepted                                     |
 | [0026](0026-seeded-prng-and-seed-derivation-shared-by-ts-and-csharp.md) | Seeded PRNG and seed derivation shared by TS and C#                    | Accepted                                     |
-| [0027](0027-actionable-errors-and-error-code-ranges.md)                 | Actionable errors and error-code ranges                                | Accepted                                     |
+| [0027](0027-actionable-errors-and-error-code-ranges.md)                 | Actionable errors and error-code ranges                                | Accepted (TAE79xx range amended by 0038)     |
 | [0028](0028-rapier-compat-build-loaded-on-demand.md)                    | Rapier compat build loaded on demand through an async Plugin load hook | Accepted                                     |
 | [0029](0029-character-controllers-on-rapier-kcc-with-intent-data.md)    | Character Controllers on Rapier's KCC, driven by pure intent data      | Accepted                                     |
 | [0030](0030-jump-buffer-default-120-ms.md)                              | Jump buffer default 120 ms (supersedes ADR 0007's buffer default)      | Accepted                                     |
 | [0031](0031-input-recording-format-and-determinism-checks.md)           | Input recording format v1 and same-build determinism checks            | Accepted                                     |
 | [0032](0032-camera-rig-state-ownership.md)                              | Camera rig state ownership                                             | Accepted                                     |
+| [0033](0033-style-is-a-tick-evaluated-channel-vector.md)                | Style is a Tick-evaluated channel vector                               | Accepted                                     |
+| [0034](0034-one-toy-uber-material.md)                                   | One toy uber-material for every Material Family                        | Accepted                                     |
+| [0035](0035-quality-presets-are-the-only-rebuild-trigger.md)            | Quality Presets are the only rebuild trigger                           | Accepted                                     |
+| [0036](0036-outline-methods.md)                                         | Outline methods: inverted hulls everywhere, edge pass on high          | Accepted                                     |
+| [0037](0037-visual-regression.md)                                       | Visual regression with a committed manifest and an OKLab comparator    | Accepted                                     |
+| [0038](0038-generators-and-procedural-detail.md)                        | Generators in `@toyart/procgen`, procedural detail as GPU TSL          | Accepted                                     |
+| [0039](0039-style-presets-as-json-assets.md)                            | Style Presets as JSON assets with a generated schema                   | Accepted                                     |
+| [0040](0040-feel-as-derived-visual-tick-data.md)                        | Feel as derived visual Tick data                                       | Accepted                                     |
+| [0041](0041-analytic-gpu-particles.md)                                  | Analytic GPU particles                                                 | Accepted                                     |

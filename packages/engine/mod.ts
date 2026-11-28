@@ -17,7 +17,8 @@
  *
  * The binding API contract is docs/architecture/m01-runtime-api.md §8, with the M02 additions
  * (physics, Character Controllers, camera rigs, input feel, Level requests, replay) in
- * docs/architecture/m02-runtime-api.md §10.
+ * docs/architecture/m02-runtime-api.md §10 and the M03 additions (Style System, Quality Presets,
+ * feel, Generators) in docs/architecture/m03-runtime-api.md §12.7.
  *
  * @example
  * ```ts
@@ -188,20 +189,54 @@ export {
   vec3,
   wrapAngle,
 } from "@toyart/core";
+// easing moved to core in M03 (§2.1); one export each, unchanged names
+export type { EaseName } from "@toyart/core";
+export { ease, EASE_NAMES } from "@toyart/core";
 
 // style
 export type {
+  AnimationFeel,
+  DetailRecipeId,
+  FogStyle,
   MaterialFamilyId,
+  PaletteKey,
+  ParallaxStyle,
+  SkyStyle,
+  StyleBlendSpec,
+  StyleCheckIssue,
+  StyleColor,
+  StyleLayer,
+  StyleLayerInfo,
+  StyleLayerOptions,
   StyleOverride,
+  StylePalette,
   StylePreset,
   StylePresetId,
+  StyleRegistry,
+  StyleSpec,
   StyleState,
+  StyleTransition,
+  StyleTransitionOptions,
 } from "@toyart/style";
 export {
+  checkStylePreset,
+  completeStylePreset,
   dioramaPreset,
+  FAMILY_DETAIL_RECIPE,
   MATERIAL_FAMILIES,
   resolveColor,
+  resolveStyleColor,
+  resolveStyleSpec,
+  SHARED_PALETTE_SLOTS,
+  SHIPPED_PALETTES,
+  storybookPreset,
+  STYLE_LAYOUT,
+  StyleAnchor,
+  styleChannel,
   styleInfo,
+  StyleOverrideComponent,
+  StyleTransitionFinished,
+  StyleZone,
   validateStylePreset,
 } from "@toyart/style";
 
@@ -234,8 +269,9 @@ export {
 
 // animation
 export type {
-  EaseName,
+  CutoutAction,
   NumericPath,
+  SquashKind,
   TweenData,
   TweenOptions,
   TweenTarget,
@@ -243,8 +279,17 @@ export type {
 export {
   animationInfo,
   cancelTweens,
-  ease,
-  EASE_NAMES,
+  CutoutMotion,
+  FEEL_COMPONENT_NAMES,
+  FeelPose,
+  FollowThrough,
+  IdleMotion,
+  Jiggle,
+  Lean,
+  playCutout,
+  Squash,
+  squash,
+  ToyLocomotion,
   tween,
   TweenFinished,
   Tweens,
@@ -301,20 +346,47 @@ export type {
   CapturedPixels,
   CaptureOptions,
   FollowSettings,
+  ParticlePreset,
+  ParticlePresetName,
+  QualityLevel,
+  QualitySettings,
+  ReadabilityRole,
+  RenderEffects,
   Renderer,
   RendererPreference,
   RenderStats,
+  ScreenRect,
 } from "@toyart/render";
 export {
+  /** @deprecated Use usedCameraYawDeg (M03 §11.3); kept until M04. */
   activeCameraYawDeg,
   Camera,
   CAMERA_RIG_DEFAULTS,
+  emitParticles,
+  FeltTufts,
   Light,
   Mesh,
+  PaperCutout,
+  ParallaxLayer,
+  PARTICLE_PRESET_NAMES,
+  PARTICLE_PRESETS,
+  ParticleBurst,
+  ParticleEmitter,
+  QUALITY_LEVELS,
+  qualitySettings,
+  Readability,
   renderInfo,
   resolveCameraRig,
   resolveFollowSettings,
+  /** @deprecated Use selectUsedCamera (M03 §11.3); kept until M04. */
+  selectActiveCamera,
+  selectUsedCamera,
+  usedCameraYawDeg,
 } from "@toyart/render";
+
+// procgen
+export type { Generator, GeneratorRegistry } from "@toyart/procgen";
+export { cutoutOutline, defineGenerator, scatterPoints } from "@toyart/procgen";
 
 // The per-package *Info re-exports stay until the packages they describe have real APIs.
 export { assetsInfo } from "@toyart/assets";

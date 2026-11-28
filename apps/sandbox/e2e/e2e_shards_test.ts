@@ -1,0 +1,101 @@
+/**
+ * The e2e file filter of `serve_and_test.ts` and the CI shards that use it: every `*.e2e.ts` file
+ * of the sandbox and the demo runs in exactly one shard of the `e2e` job in
+ * `.github/workflows/ci.yml` (and every QA-04 case in exactly one of the visual shards), so adding
+ * an e2e file or a manifest case can never drop it from CI.
+ *
+ * @module
+ */
+
+import { assert, assertEquals } from "@std/assert";
+import { readVisualManifest } from "../../../tools/visual/visual_manifest.ts";
+import { e2eFiles, matchesFilter, parsePrefixes, SERVED_APPS } from "./serve_and_test.ts";
+import { parseVisualShard, shardCases, type VisualShard } from "./visual_runner.ts";
+
+Deno.test("parsePrefixes splits a comma list and treats empty as unset", () => {
+  assertEquals(parsePrefixes(undefined), undefined);
+  assertEquals(parsePrefixes(""), undefined);
+  assertEquals(parsePrefixes(" , "), undefined);
+  assertEquals(parsePrefixes("visual"), ["visual"]);
+  assertEquals(parsePrefixes("style_transition, split_view"), ["style_transition", "split_view"]);
+});
+
+Deno.test("matchesFilter applies only and skip by file name prefix", () => {
+  assert(matchesFilter("hello.e2e.ts", {}));
+  assert(matchesFilter("visual.e2e.ts", { only: ["visual"] }));
+  assert(!matchesFilter("hello.e2e.ts", { only: ["visual", "capture"] }));
+  assert(matchesFilter("capture.e2e.ts", { only: ["visual", "capture"] }));
+  assert(!matchesFilter("visual.e2e.ts", { skip: ["visual"] }));
+  assert(!matchesFilter("visual.e2e.ts", { only: ["visual"], skip: ["visual"] }));
+  assert(matchesFilter("hello.e2e.ts", { only: [], skip: [] }));
+});
+
+/** One entry of the CI e2e matrix. */
+interface CiShard {
+  readonly name: string;
+  readonly only?: string[];
+  readonly skip?: string[];
+  readonly visual: VisualShard | null;
+}
+
+/** A YAML flow scalar as the matrix writes it: `"a,b"`, `""` or a bare word. */
+function scalar(raw: string): string {
+  return raw.startsWith('"') ? raw.slice(1, -1) : raw;
+}
+
+/**
+ * The matrix entries `- { name: x, only: .., skip: .., visual: .. }` of ci.yml (whitespace
+ * collapsed first: `deno fmt` wraps a long entry over several lines).
+ */
+async function ciShards(): Promise<CiShard[]> {
+  const workflow = (await Deno.readTextFile(
+    new URL("../../../.github/workflows/ci.yml", import.meta.url),
+  )).replace(/\s+/g, " ");
+  const value = '("[^"]*"|[^,"}\\s]*)';
+  const entry = new RegExp(
+    `- \\{ ?name: ([\\w-]+), only: ${value}, skip: ${value}, visual: ${value},? ?\\}`,
+    "g",
+  );
+  return [...workflow.matchAll(entry)].map((match) => ({
+    name: match[1],
+    only: parsePrefixes(scalar(match[2])),
+    skip: parsePrefixes(scalar(match[3])),
+    visual: parseVisualShard(scalar(match[4])),
+  }));
+}
+
+const VISUAL_FILE = "apps/sandbox/e2e/visual.e2e.ts";
+
+Deno.test("every e2e file runs in exactly one CI shard (visual.e2e.ts once per visual shard)", async () => {
+  const shards = await ciShards();
+  assert(shards.length >= 2, `found ${shards.length} shards in ci.yml`);
+  const runs = new Map<string, string[]>();
+  for (const app of SERVED_APPS) {
+    for (const file of await e2eFiles(app)) runs.set(file, []);
+    for (const shard of shards) {
+      for (const file of await e2eFiles(app, shard)) runs.get(file)!.push(shard.name);
+    }
+  }
+  assert(runs.size > 0, "no e2e files found");
+  const visualShardNames = shards.filter((shard) => shard.visual !== null).map((s) => s.name);
+  for (const [file, shardNames] of runs) {
+    if (file === VISUAL_FILE && visualShardNames.length > 0) {
+      assertEquals(shardNames, visualShardNames, `${file} runs exactly in the visual shards`);
+    } else {
+      assertEquals(shardNames.length, 1, `${file} runs in shards ${JSON.stringify(shardNames)}`);
+    }
+  }
+});
+
+Deno.test("every QA-04 case runs in exactly one visual shard of CI", async () => {
+  const manifest = await readVisualManifest(
+    new URL("../baselines/manifest.json", import.meta.url),
+  );
+  const visualShards = (await ciShards()).filter((shard) => shard.visual !== null);
+  if (visualShards.length === 0) return; // one job runs every case
+  const counts = new Set(visualShards.map((shard) => shard.visual!.count));
+  assertEquals(counts.size, 1, "all visual shards split by one count");
+  const ids = visualShards.flatMap((shard) => shardCases(manifest.cases, shard.visual))
+    .map((item) => item.id).sort();
+  assertEquals(ids, manifest.cases.map((item) => item.id).sort());
+});

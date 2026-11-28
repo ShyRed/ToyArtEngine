@@ -19,6 +19,7 @@ import {
 } from "./render_backend.ts";
 import { standIn, standInThree } from "./three_stand_in.ts";
 import type { ThreeModule, WebGPURenderer } from "./three_types.ts";
+import type { PostAddons } from "./three_types_post.ts";
 
 function simulation(): Simulation {
   return createSimulation({
@@ -27,15 +28,27 @@ function simulation(): Simulation {
 }
 
 function backendFor(sim: Simulation, three: ThreeModule): Promise<RenderBackend> {
-  const stats: MutableRenderStats = { fps: 0, frameMs: 0, drawCalls: 0, triangles: 0, objects: 0 };
+  const stats: MutableRenderStats = {
+    fps: 0,
+    frameMs: 0,
+    drawCalls: 0,
+    triangles: 0,
+    objects: 0,
+    programs: 0,
+    nodeBuilds: 0,
+    pipelinesCreated: 0,
+    materials: 0,
+  };
   return createRenderBackend({
     three,
     world: sim.world,
     container: { clientWidth: 800, clientHeight: 600 } as HTMLElement,
     canvas: new EventTarget() as HTMLCanvasElement,
     preference: "auto",
-    quality: qualitySettings("high"),
+    quality: "high",
     stats,
+    addons: standIn() as unknown as PostAddons,
+    debugPreset: () => sim.world.resource("style").preset,
   });
 }
 
@@ -44,8 +57,10 @@ function runFrames(sim: Simulation, backend: RenderBackend, frames: number): voi
   for (let frame = 0; frame < frames; frame++) {
     sim.advance(1 / 60);
     backend.snapshot();
+    backend.quality();
     backend.style();
     backend.sync();
+    backend.particles();
     backend.camera();
     backend.lights();
     backend.cull();
@@ -79,11 +94,13 @@ Deno.test("the render System bodies write no Component data (REN-02, invariant 6
   }
 });
 
-Deno.test("removed, replaced and remaining local lights are disposed (shadow maps freed)", async () => {
+Deno.test("light Entities never create or dispose lights; dispose() frees the fixed pool (U8)", async () => {
   const { three, members } = standInThree();
+  const created: string[] = [];
   const disposed: string[] = [];
   const countingLight = (kind: string) =>
     function () {
+      created.push(kind);
       const light = standIn();
       light.dispose = () => disposed.push(kind);
       return light;
@@ -95,18 +112,22 @@ Deno.test("removed, replaced and remaining local lights are disposed (shadow map
   const a = world.spawn({ transform: {}, light: { kind: "point" } });
   const b = world.spawn({ transform: {}, light: { kind: "point" } });
   const backend = await backendFor(sim, three);
+  const pool = created.length;
   try {
     runFrames(sim, backend, 1);
     world.despawn(a);
-    assertEquals(disposed, ["point"]);
     b.light.kind = "spot";
-    runFrames(sim, backend, 1);
-    assertEquals(disposed, ["point", "point"], "the replaced point light");
+    for (let index = 0; index < 20; index++) {
+      world.spawn({ transform: {}, light: { kind: "point" } });
+    }
+    runFrames(sim, backend, 2);
+    assertEquals(created.length, pool, "spawns, despawns and kind changes create no light");
+    assertEquals(disposed, []);
   } finally {
     backend.dispose();
     sim.dispose();
   }
-  assertEquals(disposed, ["point", "point", "spot"], "dispose() frees the remaining light");
+  assertEquals(disposed.length, pool, "dispose() frees every pool light (shadow maps included)");
 });
 
 Deno.test("a failed renderer init rejects with TAE2001 and leaves no unhandled rejection", async () => {

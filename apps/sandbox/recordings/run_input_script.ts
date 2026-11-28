@@ -14,11 +14,11 @@
  */
 
 import {
-  activeCameraYawDeg,
   clamp,
   type Entity,
   type EntityWith,
   type HeadlessGame,
+  usedCameraYawDeg,
   type Vec2,
 } from "@toyart/engine";
 
@@ -186,7 +186,7 @@ export function walkTo(x: number, z: number, brake = 0.6): (view: ScriptView) =>
     const wx = (dx / distance) * speed;
     const wz = (dz / distance) * speed;
     // Inverse of the controller's wish rotation: right = (cos, -sin), forward = (-sin, -cos).
-    const yaw = (activeCameraYawDeg(game.world) * Math.PI) / 180;
+    const yaw = (usedCameraYawDeg(game.world) * Math.PI) / 180;
     const cos = Math.cos(yaw);
     const sin = Math.sin(yaw);
     return { x: cos * wx - sin * wz, y: -sin * wx - cos * wz };

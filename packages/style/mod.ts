@@ -1,13 +1,17 @@
 /**
- * @toyart/style: the one shared toy art style system and its presets. M01 ships "diorama"
- * (top-down toy world); "storybook" (side-scrolling platformer) arrives in M03.
+ * @toyart/style: the one shared toy art style system and its presets, "diorama" (top-down toy
+ * world) and "storybook" (side-scrolling platformer).
  *
- * - Plain-data Style Presets: palette, lighting, shading, materials, outline and rim, post effects,
- *   camera, animation feel, living props, VFX, audio feel and UI tokens.
- * - Validation against a core schema, overrides, palette lookups.
- * - The `style` Resource (`StyleState`) every package reads.
+ * - Plain-data Style Presets shipped as JSON assets (`presets/*.style.json`, generated JSON Schema):
+ *   palette, lighting, shading, materials, outline and rim, post effects, camera, animation feel,
+ *   living props, VFX, audio feel, UI tokens, sky, fog and Parallax Layers.
+ * - Style Colors that follow palette swaps, named palettes, the Shared Palette Slots.
+ * - The Style Vector: blends, overrides, Style Layers, Style Zones and transitions as weighted lerps
+ *   of one flat vector, evaluated in a Tick phase (`style.evaluate`).
+ * - Art-style checks as data, the `style` Resource (`StyleState`) every package reads.
  *
- * The binding API contract is docs/architecture/m01-runtime-api.md §4.
+ * The binding API contracts are docs/architecture/m03-runtime-api.md §3–§4 and
+ * docs/architecture/m01-runtime-api.md §4.
  *
  * @module
  */
@@ -15,17 +19,26 @@
 export type {
   AnimationFeel,
   AudioFeel,
+  BlobShadowStyle,
   CameraStyle,
+  CutoutFeel,
+  FeelSpringName,
+  FogStyle,
   Hex,
   LightingStyle,
   LivingStyle,
-  MaterialFamilyId,
   MaterialFamilyStyle,
   OutlineStyle,
+  OutlineTarget,
+  ParallaxLayerStyle,
+  ParallaxStyle,
   PostStyle,
   RimStyle,
   ShadingStyle,
+  SideScrollerCameraStyle,
+  SkyStyle,
   SpringParams,
+  SquashFeel,
   StyleOverride,
   StylePalette,
   StylePreset,
@@ -33,13 +46,56 @@ export type {
   UiTokens,
   VfxStyle,
 } from "./src/style_preset.ts";
-export { MATERIAL_FAMILIES } from "./src/style_preset.ts";
+export type { DetailRecipeId, MaterialFamilyId } from "./src/families.ts";
+export { DETAIL_RECIPES, FAMILY_DETAIL_RECIPE, MATERIAL_FAMILIES } from "./src/families.ts";
+export type { PaletteKey, StyleColor } from "./src/style_color.ts";
+export { PALETTE_KEYS, resolveStyleColor } from "./src/style_color.ts";
 export { dioramaPreset } from "./src/presets/diorama.ts";
+export { storybookPreset } from "./src/presets/storybook.ts";
+export type { ShippedPaletteId } from "./src/presets/palettes.ts";
+export { SHIPPED_PALETTES } from "./src/presets/palettes.ts";
+export { SHARED_PALETTE_SLOTS, WHITE_SLOTS } from "./src/presets/shared_slots.ts";
 export { getStylePreset, resolveStyle } from "./src/resolve_style.ts";
 export { stylePresetFields } from "./src/style_preset_schema.ts";
-export { validateStylePreset } from "./src/validate_style_preset.ts";
+export { REQUIRED_PALETTE_SLOTS, validateStylePreset } from "./src/validate_style_preset.ts";
 export { resolveColor } from "./src/resolve_color.ts";
-export type { StyleState } from "./src/style_state.ts";
+export type { StyleCheckIssue } from "./src/checks/check_style_preset.ts";
+export { checkStylePreset, oklchLightness } from "./src/checks/check_style_preset.ts";
+export {
+  READABILITY_BACKGROUNDS,
+  READABILITY_EXCEPTIONS,
+} from "./src/checks/readability_backgrounds.ts";
+export { simulateColorVision } from "./src/checks/color_vision.ts";
+export type { StyleChannel, StyleChannelKind, StyleLayout } from "./src/vector/style_layout.ts";
+export { STYLE_LAYOUT, styleChannel } from "./src/vector/style_layout.ts";
+export type { FloatTarget } from "./src/vector/oklab.ts";
+export {
+  hexToOklab,
+  linearSrgbToOklab,
+  linearToSrgb,
+  oklabToHex,
+  oklabToLinearSrgb,
+  srgb8ToOklab,
+  srgbToLinear,
+} from "./src/vector/oklab.ts";
+export type { PaletteVectorView } from "./src/vector/palette_vector.ts";
+export { MISSING_COLOR } from "./src/vector/palette_vector.ts";
+export type { StyleBlendSpec, StyleSpec } from "./src/style_spec.ts";
+export { completeStylePreset, resolveStyleSpec } from "./src/style_spec.ts";
+export type { StyleRegistry } from "./src/style_registry.ts";
+export { createStyleRegistry } from "./src/style_registry.ts";
+export type {
+  StyleLayer,
+  StyleLayerInfo,
+  StyleLayerOptions,
+  StyleState,
+  StyleTransition,
+  StyleTransitionOptions,
+} from "./src/style_state.ts";
+export { StyleAnchor, StyleZone } from "./src/zones/style_zone.ts";
+export { StyleOverrideComponent } from "./src/style_override_component.ts";
+export { StyleTransitionFinished } from "./src/style_events.ts";
+export type { StylePluginOptions } from "./src/style_plugin.ts";
 export { createStylePlugin } from "./src/style_plugin.ts";
 /** The style error catalog (TAE4xxx), for sibling engine packages and tools. */
 export { styleErrors } from "./src/style_errors.ts";

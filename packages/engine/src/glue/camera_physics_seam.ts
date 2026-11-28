@@ -14,6 +14,9 @@ import type { EntityId, Vec3, World } from "@toyart/core";
 import { type CollisionLayer, defaultPhysicsOptions, type QueryShape } from "@toyart/physics";
 import type { CameraPhysics } from "@toyart/render";
 
+/** Straight down, for groundBelow (M03 §7.4). */
+const DOWN: Readonly<Vec3> = Object.freeze({ x: 0, y: -1, z: 0 });
+
 /** CameraPhysics that is created before the World exists and bound to it later. */
 export interface CameraPhysicsSeam extends CameraPhysics {
   /** Called by the engine Plugin's setup; `unbind()` by its disposer. */
@@ -22,8 +25,9 @@ export interface CameraPhysicsSeam extends CameraPhysics {
 }
 
 /**
- * Unbound, or bound while physics is not ready: castSphere → null, grounded/groundY → undefined.
- * `castSphere` hits only `blockingLayers` (PhysicsOptions.cameraBlockingLayers, default
+ * Unbound, or bound while physics is not ready: castSphere → null, grounded/groundY → undefined,
+ * groundBelow → null.
+ * `castSphere` and `groundBelow` (a ray straight down, M03 §7.4) hit only `blockingLayers` (PhysicsOptions.cameraBlockingLayers, default
  * `["world"]`) and never sensors.
  */
 export function createCameraPhysicsSeam(
@@ -74,6 +78,17 @@ export function createCameraPhysicsSeam(
     },
     groundY(entity: EntityId): number | undefined {
       return readyWorld()?.get(entity)?.characterState?.groundY;
+    },
+    groundBelow(
+      origin: Readonly<Vec3>,
+      maxDistance: number,
+      ignore: EntityId | null,
+    ): number | null {
+      const world = readyWorld();
+      if (world === null) return null;
+      queryOptions.exclude = ignore;
+      const hit = world.resource("physics").raycast(origin, DOWN, maxDistance, queryOptions);
+      return hit === null ? null : hit.point.y;
     },
   };
 }

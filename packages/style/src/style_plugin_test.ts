@@ -18,8 +18,14 @@ Deno.test('createStylePlugin is Plugin "style" with the one Resource "style"', (
   assertEquals(plugin.kind, "plugin");
   assertEquals(plugin.name, "style");
   assertEquals(plugin.resources.map((resource) => resource.name), ["style"]);
-  assertEquals(plugin.components, []);
-  assertEquals(Object.keys(plugin.systems), []);
+  assertEquals(plugin.components.map((component) => component.name), [
+    "styleZone",
+    "styleAnchor",
+    "styleOverride",
+  ]);
+  assertEquals(plugin.components.every((component) => component.visual), true);
+  assertEquals(plugin.events.map((event) => event.name), ["styleTransitionFinished"]);
+  assertEquals(Object.keys(plugin.systems), ["evaluate", "debugDraw"]);
 });
 
 Deno.test("the style Resource starts with the resolved preset at version 1", () => {
@@ -55,7 +61,7 @@ Deno.test("a failed set throws and keeps the preset and version", () => {
   const before = state.preset;
   const error = assertThrows(() => state.set("diorama", [{ shading: { mode: "toon" } }]));
   assert(isToyArtError(error, "TAE4001"));
-  assertThrows(() => state.set("storybook" as StylePresetId));
+  assertThrows(() => state.set("nope" as StylePresetId));
   assertEquals(state.version, 1);
   assertEquals(state.preset === before, true);
 });
@@ -68,9 +74,9 @@ Deno.test("an invalid style fails when the Plugin is created, not later", () => 
   );
   assert(isToyArtError(invalid, "TAE4001"));
   const paletteId = assertThrows(() =>
-    createStylePlugin({ style: "diorama", overrides: [{ palette: "storybook/twilight" }] })
+    createStylePlugin({ style: "diorama", overrides: [{ palette: "storybook/dusk" }] })
   );
-  assert(isToyArtError(paletteId, "TAE4004"));
+  assert(isToyArtError(paletteId, "TAE4006"));
 });
 
 Deno.test("each World gets its own StyleState", () => {
@@ -82,4 +88,24 @@ Deno.test("each World gets its own StyleState", () => {
   first.set("diorama", [{ post: { grain: 0 } }]);
   assertEquals([first.version, second.version], [2, 1]);
   assertEquals(second.preset.post.grain, 0.025);
+});
+
+Deno.test("options register presets, palettes and named layers in each World's registry", () => {
+  const custom = { ...structuredClone(dioramaPreset), id: "myGame/day" } as StylePreset;
+  custom.lighting.key.intensity = 1;
+  const state = createState({
+    style: { blend: { diorama: 0.5, "myGame/day": 0.5 }, overrides: { palette: "myGame/pal" } },
+    presets: [custom],
+    palettes: { "myGame/pal": { ...structuredClone(dioramaPreset.palette), horizon: "#203040" } },
+    layers: { cave: { post: { vignette: { intensity: 0.4 } } } },
+  });
+  assertEquals(state.preset.lighting.key.intensity, (2.2 + 1) / 2);
+  assertEquals(state.preset.palette.horizon, "#203040");
+  assertEquals(state.registry.layer("cave"), { post: { vignette: { intensity: 0.4 } } });
+  const cave = state.push("cave");
+  assertEquals(cave.id, "cave");
+  const duplicate = assertThrows(() =>
+    createStylePlugin({ presets: [custom], layers: { reduceMotion: {} } })
+  );
+  assert(isToyArtError(duplicate, "TAE4013"));
 });

@@ -276,7 +276,14 @@ function fakeWorld(components: RegisteredComponent[], entity: Record<string, unk
 }
 
 function fakeComponent(name: string, fields: Fields): RegisteredComponent {
-  return { name, plugin: "test", doc: "", fields, behavior: false } as RegisteredComponent;
+  return {
+    name,
+    plugin: "test",
+    doc: "",
+    fields,
+    behavior: false,
+    visual: false,
+  } as RegisteredComponent;
 }
 
 Deno.test("a field kind without a §3.5 row throws on the first call for its schema", () => {
@@ -345,4 +352,54 @@ Deno.test("optional, variant, record, list and literal rows encode as the §3.5 
       ...stringWords("3"), // a number literal as its decimal string
     ]),
   );
+});
+
+Deno.test("visual Components are outside the default set and included when listed (M03 §2.1)", () => {
+  const simulation = createFixtureSimulation();
+  try {
+    const world = simulation.world;
+    world.spawn({ hashTestCounter: { count: 5 } });
+    const before = hashWorld(world);
+    const counterOnly = world.spawn({ hashTestCounter: { count: 7 } });
+    const withCounter = hashWorld(world);
+    world.add(counterOnly, "hashTestVisual", { wobble: 0.5 });
+    assertEquals(hashWorld(world), withCounter, "a visual Component changes no default hash");
+    assertEquals(
+      hashWorld(world, { exclude: ["hashTestCounter"] }),
+      murmur3OfWords([1, 2]),
+      "exclude subtracts from the default set, which never holds visual Components",
+    );
+    assertEquals(
+      hashWorld(world, { components: ["hashTestVisual"] }),
+      murmur3OfWords([1, 2, ...stringWords("hashTestVisual"), ...float64Words(0.5)]),
+      "a listed visual Component is hashed",
+    );
+    assertNotEquals(before, withCounter);
+  } finally {
+    simulation.dispose();
+  }
+});
+
+Deno.test("the no-options call skips Entities with only visual Components, not empty ones", () => {
+  const simulation = createFixtureSimulation();
+  try {
+    const world = simulation.world;
+    world.spawn({ hashTestCounter: { count: 1 } });
+    const base = hashWorld(world);
+    world.spawn({ hashTestVisual: { wobble: 2 } });
+    assertEquals(hashWorld(world), base, "an only-visual Entity is skipped entirely");
+    assertEquals(
+      hashWorld(world, { exclude: [] }),
+      murmur3OfWords([1, ...stringWords("hashTestCounter"), ...float64Words(1), 2]),
+      "with options every live id is encoded as in M02",
+    );
+    world.spawn({});
+    assertEquals(
+      hashWorld(world),
+      murmur3OfWords([1, ...stringWords("hashTestCounter"), ...float64Words(1), 3]),
+      "an Entity without Components is still encoded by id",
+    );
+  } finally {
+    simulation.dispose();
+  }
 });

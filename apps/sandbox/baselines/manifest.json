@@ -1,0 +1,70 @@
+{
+  "format": "toyart-visual-manifest",
+  "version": 1,
+  "capture": { "width": 640, "height": 360, "ticks": 30, "deviceScaleFactor": 1 },
+  "browser": {
+    "playwright": "1.63.0",
+    "flags": [
+      "--use-angle=swiftshader",
+      "--enable-unsafe-swiftshader",
+      "--force-color-profile=srgb",
+      "--force-device-scale-factor=1"
+    ]
+  },
+  "thresholds": {
+    "pixelDeltaE": 0.035,
+    "maxDiffFraction": 0.003,
+    "maxTileFraction": 0.06,
+    "maxMeanDeltaE": 0.006
+  },
+  "programBudget": { "low": 64, "medium": 96, "high": 128 },
+  "drawCallBudget": { "low": 120, "high": 300 },
+  "backends": { "required": ["webgl2-swiftshader-linux"] },
+  "cases": [
+    { "id": "diorama-low", "level": "referenceDiorama", "quality": "low" },
+    { "id": "diorama-medium", "level": "referenceDiorama", "quality": "medium" },
+    { "id": "diorama-high", "level": "referenceDiorama", "quality": "high" },
+    { "id": "storybook-low", "level": "referenceStorybook", "quality": "low" },
+    { "id": "storybook-medium", "level": "referenceStorybook", "quality": "medium" },
+    { "id": "storybook-high", "level": "referenceStorybook", "quality": "high" },
+    {
+      "id": "blend50-medium",
+      "level": "referenceDiorama",
+      "quality": "medium",
+      "style": { "blend": { "diorama": 0.5, "storybook": 0.5 } }
+    },
+    {
+      "id": "negctl-outline-off",
+      "level": "referenceDiorama",
+      "quality": "high",
+      "style": { "blend": { "diorama": 1 }, "overrides": { "outline": { "enabled": false } } },
+      "expect": "differs",
+      "against": "diorama-high",
+      "differsAtMost": { "diffFraction": 0.05 },
+      "probesPass": ["noPureBlack", "heroReadable"]
+    },
+    {
+      "id": "negctl-gear-outline-off",
+      "level": "referenceDiorama",
+      "quality": "high",
+      "style": {
+        "blend": { "diorama": 1 },
+        "overrides": { "outline": { "targets": ["characters", "interactive", "hazards"] } }
+      },
+      "expect": "differs",
+      "against": "diorama-high",
+      "differsAtMost": { "diffFraction": 0.003 },
+      "probesPass": ["noPureBlack", "heroReadable"]
+    },
+    {
+      "id": "negctl-soft-shading",
+      "level": "referenceStorybook",
+      "quality": "high",
+      "style": { "blend": { "storybook": 1 }, "overrides": { "shading": { "mode": "soft" } } },
+      "expect": "differs",
+      "against": "storybook-high",
+      "differsAtMost": { "diffFraction": 0.8 },
+      "probesPass": ["noPureBlack", "heroReadable", "gearReadable"]
+    }
+  ]
+}

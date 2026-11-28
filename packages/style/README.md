@@ -1,74 +1,126 @@
 # @toyart/style
 
 The one shared "toy art" style system. A Style Preset is plain, JSON-serializable data that
-describes the whole look: palette, lighting, shading, material families, outline and rim, post
-effects, camera, animation feel, living props, VFX, audio feel and UI tokens. Other packages read
-the resolved preset and apply it; nothing else hard-codes look values.
+describes the whole look: palette, lighting, shading, Material Families, outline and rim, post
+effects, sky, fog, Parallax Layers, camera, the Animation Feel Profile, living props, VFX, audio feel
+and UI tokens. Other packages read the resolved style and apply it; nothing else hard-codes look
+values.
 
-M01 ships the `"diorama"` preset (top-down toy world). `"storybook"` (side-scrolling platformer)
-arrives with STY-03 in M03.
+Status: M03. Both shipped Style Presets, `"diorama"` (top-down toy world) and `"storybook"`
+(side-scrolling platformer), Preset Blends with overrides, Style Transitions, Style Layers, Style
+Zones, named palettes and the art-style checks (STY-02 to STY-05, STY-07, STY-09, STY-10).
 
-The binding API contract is [docs/architecture/m01-runtime-api.md §4](../../docs/architecture/m01-runtime-api.md#4-toyartstyle-sty-01-model-diorama-values-needed-by-ren-08ren-10).
-The art direction lives in [docs/art-style/](../../docs/art-style/).
+The binding API contract is [docs/architecture/m03-runtime-api.md §3–§4](../../docs/architecture/m03-runtime-api.md#3-toyartstyle-schema-additions-presets-as-json-palettes)
+([M01 §4](../../docs/architecture/m01-runtime-api.md) where M03 does not change it). The art
+direction lives in [docs/art-style/](../../docs/art-style/).
 
 ## Usage
 
-Game code passes the style to `createGame` and reads it through the `style` Resource:
+A Game's style is a `StyleSpec`: a Style Preset id, a full `StylePreset`, or a Preset Blend with
+overrides. Game code passes it to `createGame` and changes it through `game.style` (the `style`
+Resource):
 
 ```ts
 import { createGame } from "@toyart/engine";
 
 const game = createGame({
   container: "#game",
-  style: "diorama",
-  styleOverrides: [{ post: { grain: 0 }, palette: { slots: { "felt-grass": "#70B050" } } }],
+  style: { blend: { diorama: 0.7, storybook: 0.3 }, overrides: { post: { grain: 0 } } },
 });
 
-// In a System or setup code:
-const style = world.resource("style");
-style.preset.camera.fovDeg; // 22
-style.set("diorama", [{
-  shading: { mode: "toon", bands: { thresholds: [0.5], values: [0.6, 1], softness: 0.03 } },
-}]);
-style.version; // bumped by every set
+game.style.transition("storybook", { durationS: 2 }); // a Style Transition, counted in Ticks
+game.style.registry.registerLayer("cave", { lighting: { key: { intensity: 1.2 } } });
+const cave = game.style.push("cave", { blendIn: { durationS: 0.8 } }); // a Style Layer
+cave.release({ blendOut: { durationS: 0.8 } });
+game.style.set({ blend: { storybook: 1 }, overrides: { palette: "storybook/twilight" } });
+
+// A Style Zone: the layer's weight rises as the Entity with styleAnchor moves inside.
+game.world.spawn({
+  transform: { position: { x: 20, y: 0, z: 0 } },
+  styleZone: { shape: "box", size: { x: 16, y: 10, z: 16 }, falloff: 8, style: "cave" },
+});
 ```
 
-Package-level helpers:
+`style.preset` still materializes the resolved style as a `StylePreset` (at most once per
+`version`); hot paths read `style.vector`, the **Style Vector**.
 
-| Export                | What it does                                                                                                |
-| --------------------- | ----------------------------------------------------------------------------------------------------------- |
-| `dioramaPreset`       | The complete, deeply frozen Diorama preset.                                                                 |
-| `getStylePreset(id)`  | The shipped preset with this id; unknown ids throw `TAE4003` with a did-you-mean hint.                      |
-| `resolveStyle(b, o)`  | Base preset plus overrides, in order. Objects and palette slots merge; arrays are replaced. Validated.      |
-| `validateStylePreset` | Checks every field, range and cross-field rule; throws `TAE4001` listing every problem.                     |
-| `resolveColor(s, c)`  | Palette slot id to `#RRGGBB`; a hex passes through; unknown slots throw `TAE4002` with a did-you-mean hint. |
-| `stylePresetFields`   | The preset schema in core `field.*` terms (validation now, the editor inspector later).                     |
-| `createStylePlugin`   | Plugin `"style"` with the `style` Resource (`StyleState`). The engine registers it for you.                 |
-| `MATERIAL_FAMILIES`   | Every material family id in documentation order.                                                            |
+## How style is resolved
+
+- **Style Vector.** `STYLE_LAYOUT` is generated once from `stylePresetFields`: every numeric field is
+  a channel (`scalar`, `angle` in degrees with shortest-path lerp, `color` as three OKLab floats,
+  `weight` 0..1 for every render-facing boolean and enum member). Palette Slots live in a parallel
+  Palette Vector. Strings (fonts, music style, recipe ids, `vfx.palette`) are discrete
+  (ADR 0033).
+- **Blending.** A Preset Blend is a normalized weighted mean; static overrides, the running
+  transition, Style Layers (by priority) and Style Zones are masked lerps on top. Branch-local
+  channels (`post.dof.tiltShift.*`, `post.dof.stage.*`) blend only among contributors that have the
+  branch. Discrete fields come from the heaviest contributor.
+- **`camera.projection` cannot blend.** A blend, transition, layer or zone that would change it
+  throws TAE4012; only `set` changes it.
+- **Style Colors.** `rim.color`, grade lift and gain, vignette, sky and fog colors are `StyleColor`s:
+  a hex, a Palette Slot id or a palette key (`"horizon"`, `"ink"`). A contribution that changes the
+  palette moves the Style Colors below it too.
+- **Ticks.** `style.evaluate` runs in `postTick`; transitions and fades count Ticks, so style is
+  deterministic and replays. It keeps `previousVector` and `vector`; render interpolates them.
+- **Visual Components.** `styleZone`, `styleAnchor` and `styleOverride` are Visual Components (left
+  out of the default State Hash).
+
+## Presets and palettes
+
+- `presets/diorama.style.json` and `presets/storybook.style.json` are the source of truth, validated
+  at import (TAE4001) and against the generated `presets/style-preset.schema.json`
+  (`deno task codegen` writes it; `codegen:check` fails when it is stale; ADR 0039).
+- Both presets share their three-quarter `camera.*` numbers and the side-scroller numbers in
+  `camera.sideScroller`, so a blend never swings the camera.
+- `SHARED_PALETTE_SLOTS` (28 slot ids) are defined by both presets and every shipped palette; content
+  that uses only them renders under every blend.
+- `SHIPPED_PALETTES`: `"diorama"`, `"storybook/meadow"`, `"storybook/candy"`,
+  `"storybook/twilight"`. Register more with `registry.registerPalette`.
+- `completeStylePreset(partial)` fills a custom preset from Diorama and validates it;
+  `registry.registerPreset` makes it usable in blends.
+
+## Exports
+
+| Export                                               | What it does                                                                                              |
+| ---------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| `dioramaPreset`, `storybookPreset`                   | The shipped presets, deeply frozen, loaded from the JSON assets.                                          |
+| `resolveStyleSpec(spec, registry?)`                  | Pure: the materialized `StylePreset` of a `StyleSpec`.                                                    |
+| `completeStylePreset(partial)`                       | A full preset from a partial one (missing fields from Diorama), validated.                                |
+| `getStylePreset(id)`, `resolveStyle(b, o)`           | M01 helpers: a shipped preset by id (TAE4003); a base plus overrides (palette ids expand to the palette). |
+| `validateStylePreset`, `stylePresetFields`           | Schema validation listing every problem (TAE4001); the schema in core `field.*` terms.                    |
+| `resolveColor`, `resolveStyleColor`                  | A Palette Slot to `#RRGGBB` (TAE4002); a `StyleColor` (hex, palette key or slot) against a palette.       |
+| `createStyleRegistry`                                | Shipped presets and palettes plus `registerPreset`, `registerPalette` and named layers (`register`).      |
+| `STYLE_LAYOUT`, `styleChannel(path)`                 | The Style Vector layout and a channel by schema path.                                                     |
+| `hexToOklab`, `oklabToHex`, ...                      | OKLab conversions (pure, allocation-free variants for hot paths).                                         |
+| `checkStylePreset`, `oklchLightness`                 | Art-style checklist items 4–7 as data (pure; empty = passes), for the preset and every given palette.     |
+| `simulateColorVision`                                | Protanopia/deuteranopia simulation (Machado 2009) used by checklist item 6.                               |
+| `READABILITY_BACKGROUNDS`, `..._EXCEPTIONS`          | What is behind the player per preset, and the documented weak spots (storybook.md).                       |
+| `MATERIAL_FAMILIES`, `FAMILY_DETAIL_RECIPE`          | The 13 Material Families and each one's fixed Detail Recipe (ADR 0034).                                   |
+| `StyleZone`, `StyleAnchor`, `StyleOverrideComponent` | Components `styleZone`, `styleAnchor`, `styleOverride` (visual).                                          |
+| `StyleTransitionFinished`                            | Event emitted when a transition or a layer fade ends.                                                     |
+| `createStylePlugin`                                  | Plugin `"style"`: the `style` Resource and `style.evaluate`. The engine registers it for you.             |
 
 ## Rules
 
-- **Schema and type stay identical.** `style_preset_schema.ts` asserts at compile time that
-  `FieldsData<typeof stylePresetFields>` equals `StylePreset` exactly. Change both together.
-- **Validation reports everything at once.** Besides the schema: toon shading needs bands (2 to 5
-  bands, one threshold fewer than values, ascending), `camera.near < camera.far`, palette slot ids
-  are kebab-case, every palette has the gameplay slots `hero-primary`, `hero-accent`,
-  `collectible`, `hazard`, `hazard-stripe` and `cream`, and `vfx.palette` names existing slots.
-- **Overrides.** A `post.dof` override that names another `mode` replaces the whole union value.
-  Unknown keys are kept, so validation reports a typo with a did-you-mean hint. A palette id string
-  (`palette: "storybook/twilight"`) throws `TAE4004` until STY-04.
-- **Presets are immutable.** `dioramaPreset` and `style.preset` are deeply frozen. Derive variants
-  with `resolveStyle` or `style.set`, never by mutation.
-- **Diorama values** come from `docs/art-style/diorama.md`, then `principles.md`. Values neither
-  document gives are neutral and marked `TODO(STY-02)`. `diorama_test.ts` reads the palette and UI
-  color tables from `diorama.md`, so the preset cannot drift from the doc.
+- **Schema and type stay identical.** The schema files assert at compile time that
+  `FieldsData<typeof stylePresetFields>` equals `StylePreset` exactly. Change both together, then
+  run `deno task codegen` for the JSON Schema.
+- **Validation reports everything at once:** ranges, toon bands, `camera.near < camera.far`,
+  kebab-case slot ids, the gameplay slots in every palette, every `StyleColor` resolving against the
+  preset's own palette, each family's recipe, `metalness <= 0.3`.
+- **Presets are immutable.** Derive variants with overrides, `completeStylePreset` or `style.set`,
+  never by mutation.
+- **Preset values** come from `docs/art-style/diorama.md` and `storybook.md`, then `principles.md`;
+  the preset tests read the palette and UI tables from those files, so data and docs cannot drift.
+- **Hot paths allocate nothing:** `style.evaluate` with transitions, 8 layers and zones is a PERF-05
+  gate (`deno task test:alloc`).
 
 ## Must NOT
 
 - Create three.js objects, shaders or Web Audio nodes; `render`, `animation` and `audio` consume
   the data.
 - Import any `@toyart/*` package other than `@toyart/core`.
-- Contain game-specific values; games override presets with `styleOverrides` or their own presets.
+- Contain game-specific values; games override presets or register their own.
 
 ## Dependencies
 
@@ -76,4 +128,5 @@ Package-level helpers:
 
 ## Tests
 
-`deno test --allow-read packages/style/` (the Diorama test reads `docs/art-style/diorama.md`).
+`deno test --allow-read packages/style/` (the preset tests read `docs/art-style/diorama.md` and
+`storybook.md`).

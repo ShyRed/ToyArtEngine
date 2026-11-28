@@ -1,11 +1,12 @@
 /**
- * The Renderer handle (REN-01, REN-27): backend, canvas, stats and capture. Its types stay
- * three-free; three.js objects behind it are derived state.
+ * The Renderer handle (REN-01, REN-27; M03 contract §8.3): backend, canvas, stats, capture and
+ * Quality Presets. Its types stay three-free; three.js objects behind it are derived state.
  *
  * @module
  */
 
 import type { Entity } from "@toyart/core";
+import type { QualityLevel } from "./quality.ts";
 
 /** Which backend to use: "auto" lets three.js fall back from WebGPU to WebGL2. */
 export type RendererPreference = "auto" | "webgpu" | "webgl2";
@@ -16,13 +17,25 @@ export interface RenderStats {
   readonly drawCalls: number;
   readonly triangles: number;
   readonly objects: number;
+  /** Live GPU shader stages (renderer.info.memory.programs; net). */
+  readonly programs: number;
+  /** Node builds since start (renderer.debug.onNodeBuilderCreated); cumulative. */
+  readonly nodeBuilds: number;
+  /** Render + compute pipelines created since start (backend wrappers); cumulative. */
+  readonly pipelinesCreated: number;
+  /** Live toy materials (cache entries with references). */
+  readonly materials: number;
 }
-/** Size of a capture. */
+/** Size and mode of a capture. */
 export interface CaptureOptions {
-  /** Default 1280. */
+  /** Capture size in pixels (default: the canvas drawing-buffer size). Every pass renders at this
+   *  size through a capture canvas target (§11.6), independent of canvas size and device pixel ratio. */
   readonly width?: number;
-  /** Default 720. */
   readonly height?: number;
+  /** Include debug draw (default false: captures show what players see, U9). */
+  readonly debug?: boolean;
+  /** Deterministic capture mode (§11.6); default false. QA-04 always sets it. */
+  readonly deterministic?: boolean;
 }
 /** Raw pixels of a capture. */
 export interface CapturedPixels {
@@ -30,6 +43,28 @@ export interface CapturedPixels {
   readonly height: number;
   /** RGBA8, top row first. */
   readonly rgba: Uint8Array;
+}
+
+/** Screen rectangle in pixels of a capture of the given size, top-left origin. */
+export interface ScreenRect {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+/** The post effects the current Quality Preset's graph actually has (`renderInfo().effects`, §12.5). */
+export interface RenderEffects {
+  readonly ao: boolean;
+  /** False on `high` too while the graph was built without the edge ink stage. */
+  readonly edgePass: boolean;
+  readonly bloom: boolean;
+  readonly dof: "lite" | "medium" | "high";
+  /** "fxaa" where the backend has no multisampled scene pass (medium on WebGL2). */
+  readonly antialias: "fxaa" | "msaa4";
+  readonly outline: "hull";
+  readonly hullRoles: readonly string[];
+  readonly shadowMapSize: number;
 }
 
 /** game.renderer (BrowserGame only). three.js objects behind it are derived state. */
@@ -45,7 +80,7 @@ export interface Renderer {
    * Defined as `encodePng(await this.capturePixels(options))`, so automation exercises the same path.
    */
   capture(options?: CaptureOptions): Promise<Blob>;
-  /** Same render, raw pixels (automation stats, QA-04 later). */
+  /** Same render, raw pixels (automation stats, QA-04). */
   capturePixels(options?: CaptureOptions): Promise<CapturedPixels>;
   /** Debug only: the derived Object3D (typed unknown so render's public types stay three-free). Never write to it. */
   objectOf(entity: Entity): unknown;
@@ -55,4 +90,35 @@ export interface Renderer {
    * setting; a Game may change it at any time.
    */
   shakeScale: number;
+  /**
+   * Adapter class, the source of the baseline key (§13.3): "swiftshader" when the WebGL2
+   * UNMASKED_RENDERER_WEBGL string (WEBGL_debug_renderer_info) or the WebGPU adapter info
+   * (vendor, architecture, description) contains "SwiftShader" (case-insensitive), "gpu" when it is
+   * reported and does not, "unknown" when nothing is reported. Fixed after start().
+   */
+  readonly adapter: "swiftshader" | "gpu" | "unknown";
+  /** The last <= 600 Frame durations in ms, oldest first (a copy; allocates; not for per-Frame use). */
+  frameTimes(): number[];
+  /**
+   * Projected screen rectangle of an Entity's render object (mesh or Paper Cutout world bounds, 8
+   * corners through the Used Camera at width/height aspect, clamped to the image), or null when it
+   * has none or is behind the camera. Uses the same camera state as a deterministic capture.
+   */
+  screenRect(entity: Entity, width: number, height: number): ScreenRect | null;
+  /** The Quality Preset in use; "low" until start() resolved the configured one. */
+  readonly quality: QualityLevel;
+  /** True while a Quality switch is compiling. */
+  readonly qualitySwitching: boolean;
+  /** The current post graph's effects; null until start() created the backend. */
+  readonly effects: RenderEffects | null;
+  /** Switch at the next Frame boundary; resolves when the new graphs are compiled and shown.
+   *  Unknown level: TAE2009 (thrown). Compile failure: TAE2008 (logged), previous preset restored,
+   *  promise rejects. Same level: resolves at once. A newer call supersedes a pending one. */
+  setQuality(level: QualityLevel): Promise<void>;
+  /** The step-down monitor (§8.7). Default true when createGame({ quality: "auto" }). */
+  autoQuality: boolean;
+  /** Pre-compile the current scene through the pipeline's scene pass (scenePass.compileAsync) and
+   *  render once off screen (§8.5 steps 4–5); engine calls it after Level loads. Builds inside are
+   *  exempt from the recompile guard. */
+  prewarm(): Promise<void>;
 }

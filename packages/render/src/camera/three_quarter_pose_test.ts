@@ -4,7 +4,7 @@ import type { StylePreset } from "@toyart/style";
 import { threeQuarterPose } from "./three_quarter_pose.ts";
 
 /** The Diorama camera values from the M01 contract §4 table. */
-const dioramaCamera: StylePreset["camera"] = {
+const dioramaCamera = {
   projection: "perspective",
   pitchDeg: 52,
   yawDeg: 0,
@@ -17,7 +17,7 @@ const dioramaCamera: StylePreset["camera"] = {
   far: 120,
   deadZone: { width: 1.0, depth: 0.6 },
   targetHeight: 0.5,
-};
+} as StylePreset["camera"];
 
 /** 28 m along a 52 degree pitch: vertical and horizontal parts. */
 const DIORAMA_UP = 28 * Math.sin(52 * Math.PI / 180);

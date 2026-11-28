@@ -16,6 +16,20 @@ export interface ComponentDefinition<N extends string = string, F extends Fields
   /** One sentence: what the Component means. Shown in the editor, the catalog and errors. */
   readonly doc: string;
   readonly fields: F;
+  /** True for visual-only Components (ComponentOptions.visual). */
+  readonly visual: boolean;
+}
+
+/** Options of {@link defineComponent}. */
+export interface ComponentOptions<F extends Fields> {
+  /** One sentence: what the Component means. */
+  readonly doc: string;
+  readonly fields: F;
+  /**
+   * Visual-only: the Component holds presentation state (feel, cutouts, particles, zones, readability).
+   * It is excluded from the default hashWorld set and gameplay Tick Systems never read it. Default false.
+   */
+  readonly visual?: boolean;
 }
 
 /**
@@ -32,11 +46,17 @@ export interface ComponentDefinition<N extends string = string, F extends Fields
  */
 export function defineComponent<const N extends string, const F extends Fields>(
   name: N,
-  options: { readonly doc: string; readonly fields: F },
+  options: ComponentOptions<F>,
 ): ComponentDefinition<N, F> {
   assertValidName("Component", name);
   checkFields(options.fields, name);
-  return { kind: "component", name, doc: options.doc, fields: options.fields };
+  return {
+    kind: "component",
+    name,
+    doc: options.doc,
+    fields: options.fields,
+    visual: options.visual ?? false,
+  };
 }
 
 /** Data type of a Component definition: `ComponentData<typeof Mover>`. */

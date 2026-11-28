@@ -3,7 +3,7 @@
  *
  * The merge walks `stylePresetFields`, so it knows what each value is:
  *
- * - objects merge field by field, and records (palette slots, materials, UI colors) key by key, so a
+ * - objects merge field by field, and records (Palette Slots, materials, UI colors) key by key, so a
  *   slot missing in an override keeps the base value;
  * - arrays, ranges and other leaves are replaced (arrays are never merged item by item);
  * - a tagged union (`post.dof`) whose override names another case is replaced as a whole, because
@@ -11,21 +11,26 @@
  * - keys the schema does not know are copied through, so validation reports them with a
  *   did-you-mean hint instead of silently dropping a typo.
  *
- * The result is validated, so `resolveStyle` either returns a valid preset or throws TAE4001.
+ * A string `palette` ("storybook/twilight") expands to that named palette before the merge
+ * (STY-09; unknown ids throw TAE4006). The result is validated, so `resolveStyle` either returns a
+ * valid preset or throws TAE4001.
  *
  * @module
  */
 
 import { didYouMean, type FieldDef, type Fields } from "@toyart/core";
 import { dioramaPreset } from "./presets/diorama.ts";
+import { storybookPreset } from "./presets/storybook.ts";
 import { styleErrors } from "./style_errors.ts";
 import { stylePresetFields } from "./style_preset_schema.ts";
-import type { StyleOverride, StylePreset, StylePresetId } from "./style_preset.ts";
+import type { StyleOverride, StylePalette, StylePreset, StylePresetId } from "./style_preset.ts";
+import { SHIPPED_PALETTES } from "./presets/palettes.ts";
 import { validateStylePreset } from "./validate_style_preset.ts";
 
 /** The shipped presets by id. */
 const SHIPPED_PRESETS: Readonly<Record<StylePresetId, Readonly<StylePreset>>> = {
   diorama: dioramaPreset,
+  storybook: storybookPreset,
 };
 
 /** The shipped preset with this id; unknown ids throw TAE4003. */
@@ -38,11 +43,59 @@ export function getStylePreset(id: StylePresetId): Readonly<StylePreset> {
   return SHIPPED_PRESETS[id];
 }
 
-/** Base preset plus overrides applied in order (deep merge; arrays replaced). A string palette id throws TAE4004 in M01. */
+/** Looks up a named palette by id (TAE4006 for unknown ids). */
+export type PaletteLookup = (id: string) => Readonly<StylePalette>;
+
+/** The shipped named palettes (SHIPPED_PALETTES); unknown ids throw TAE4006. */
+export const shippedPaletteLookup: PaletteLookup = (id) => {
+  if (Object.hasOwn(SHIPPED_PALETTES, id)) {
+    return SHIPPED_PALETTES[id as keyof typeof SHIPPED_PALETTES];
+  }
+  throw styleErrors.unknownPalette({
+    id: String(id),
+    candidates: didYouMean(String(id), Object.keys(SHIPPED_PALETTES)),
+  });
+};
+
+/** `override` with a string `palette` replaced by a copy of that named palette (else as is). */
+export function expandPaletteOverride(
+  override: Readonly<StyleOverride>,
+  lookup: PaletteLookup = shippedPaletteLookup,
+): StyleOverride {
+  if (typeof override?.palette !== "string") return override as StyleOverride;
+  return { ...override, palette: structuredClone(lookup(override.palette)) as StylePalette };
+}
+
+/**
+ * Base preset plus overrides applied in order (deep merge; arrays replaced), validated (TAE4001).
+ * A string palette id expands to the shipped palette of that id (STY-09; TAE4006 when unknown).
+ */
 export function resolveStyle(
   base: StylePresetId | StylePreset,
   overrides: readonly StyleOverride[] = [],
 ): StylePreset {
+  return resolveStyleWith(base, overrides, shippedPaletteLookup);
+}
+
+/** {@link resolveStyle} with palette ids looked up in `lookup` (the registry of a World). */
+export function resolveStyleWith(
+  base: StylePresetId | StylePreset,
+  overrides: readonly StyleOverride[],
+  lookup: PaletteLookup,
+): StylePreset {
+  return validateStylePreset(mergeStyleOverrides(base, overrides, lookup));
+}
+
+/**
+ * The merge of {@link resolveStyle} without validation (internal: the materialized preset of a
+ * layer stack is a template, not a validated preset). Throws only for a non-object override and
+ * an unknown palette id.
+ */
+export function mergeStyleOverrides(
+  base: StylePresetId | StylePreset,
+  overrides: readonly StyleOverride[],
+  lookup: PaletteLookup = shippedPaletteLookup,
+): unknown {
   const start = typeof base === "string" ? getStylePreset(base) : base;
   let resolved: unknown = structuredClone(start);
   for (const [index, override] of overrides.entries()) {
@@ -55,12 +108,9 @@ export function resolveStyle(
         received: override === null ? "null" : Array.isArray(override) ? "array" : typeof override,
       }]);
     }
-    if (typeof override.palette === "string") {
-      throw styleErrors.unsupportedStyleOverride({ palette: override.palette });
-    }
-    resolved = mergeObject(stylePresetFields, resolved, override);
+    resolved = mergeObject(stylePresetFields, resolved, expandPaletteOverride(override, lookup));
   }
-  return validateStylePreset(resolved);
+  return resolved;
 }
 
 /** Merges `patch` into a fresh copy of `base` along an object schema. */

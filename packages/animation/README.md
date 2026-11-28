@@ -2,8 +2,11 @@
 
 Everything that moves things over time with a toy-like feel.
 
-Status: M01. Tweens and easing (ANI-01) are implemented. The binding API is §6 of the
-[M01 runtime API contract](../../docs/architecture/m01-runtime-api.md#6-toyartanimation-ani-01).
+Status: M03. Tweens (ANI-01) and the feel features: squash and stretch (ANI-02), spring secondary
+motion (ANI-03), toy locomotion (ANI-09) and Paper Cutout motion (ANI-10), driven by the Animation
+Feel Profile of the Style Preset (STY-10). The binding API is §6 of the
+[M01 runtime API contract](../../docs/architecture/m01-runtime-api.md#6-toyartanimation-ani-01) and §10
+of the [M03 contract](../../docs/architecture/m03-runtime-api.md#10-toyartanimation-the-animation-feel-profile-and-feel-components-sty-10-ani-02-ani-03-ani-09-ani-10).
 
 ## What it offers
 
@@ -19,7 +22,8 @@ Status: M01. Tweens and easing (ANI-01) are implemented. The binding API is §6 
   does).
 - `cancelTweens(world, entity, { tag?, id? })` stops tweens and leaves values where they are.
 - `ease(name, t)` and `EASE_NAMES`: the Penner set plus `springy`. Every curve returns exactly 0
-  at `t = 0` and exactly 1 at `t = 1`.
+  at `t = 0` and exactly 1 at `t = 1`. Since M03 they live in `@toyart/core` (Style Transitions use
+  them too); this package re-exports the same bindings.
 - The `tweenFinished` event replaces completion callbacks, so tweens stay plain data.
 - `animationPlugin` (registered by `createGame` in every Game): the `tweens` Component, the
   `tweenFinished` event and the `animation.tweens` System.
@@ -35,6 +39,48 @@ tween(world, toy, "mesh.offset.position.y", {
   repeat: 1,
   tag: "hop",
 });
+```
+
+## Feel (M03)
+
+Feel Components are plain data on an Entity; the System `animation.feel` (postTick, after
+`animation.tweens`) turns them into one derived Component, the **Feel Pose** (`feelPose`: position,
+rotation, scale and a `base` or `center` pivot), which render applies on top of `transform` and
+`mesh.offset` and interpolates like transforms (ADR 0040).
+
+| Component       | What it does                                                                                                 |
+| --------------- | ------------------------------------------------------------------------------------------------------------ |
+| `squash`        | Volume-preserving squash and stretch: `land`, `jump`, `anticipate`, `impact`, `pickup` plus airborne stretch |
+| `lean`          | Leans into horizontal movement and back on skids                                                             |
+| `jiggle`        | Spring wobble of the vertical scale from vertical acceleration                                               |
+| `idleMotion`    | Breathing, sway, bob, collectible spin and hazard pulse, phase from the Entity id                            |
+| `followThrough` | A child part (ear, antenna, sign) lagging its parent's acceleration on a spring                              |
+| `toyLocomotion` | Procedural hop-walk, waddle or roll for rigid toys                                                           |
+| `cutoutMotion`  | Paper Cutout idle wobble, pop-in/out, flip, fold and flutter                                                 |
+
+- **Triggers are Tick stamps:** `squash(world, entity, kind, intensity?)` and
+  `playCutout(world, entity, action)` write the kind and the current Tick; the curves are pure
+  functions of Component data and Tick stamps, so feel replays exactly. The engine glue
+  `engine.feelTriggers` calls `squash` on `characterLanded` and `characterJumped` (landing
+  intensity from the landing speed): Diorama lands at a minimum Y scale of 0.82, Storybook at 0.70.
+- **Amounts** come from the Style Preset's `animation` section (exaggeration, squash clamps,
+  springs, lean, locomotion, idle, cutout), read from the Style Vector each Tick, so a Preset Blend
+  blends the feel too.
+- **Visual Components.** `feelPose` and every feel Component are visual: outside the default State
+  Hash and never read by gameplay Tick Systems. Determinism tests hash them with
+  `hashWorld(world, { components: FEEL_COMPONENT_NAMES })`.
+- **No allocation:** `animation.feel` is a PERF-05 gate (`src/feel/feel_system_alloc_test.ts`).
+
+```ts
+const toy = world.spawn({
+  transform: { position: { x: 0, y: 0, z: 0 } },
+  mesh: { shape: "capsule", color: "hero-primary", family: "vinyl" },
+  squash: {},
+  lean: {},
+  toyLocomotion: { style: "hop" },
+  idleMotion: { breath: true },
+});
+squash(world, toy, "pickup"); // in a Tick System
 ```
 
 ## How it works
@@ -68,10 +114,9 @@ See [docs/errors.md](../../docs/errors.md#tae5001) for every code.
 
 ## Later milestones
 
-- Squash and stretch (ANI-02), procedural secondary motion (ANI-03) and skeletal animation.
-- Applying the "animation feel" settings from `@toyart/style`.
+- Skeletal animation and bone targets for follow-through (M04), stop-motion stepping (ANI-08, M04).
 
 ## Dependencies
 
 - `@toyart/core`
-- `@toyart/style` (allowed; M01 does not use it)
+- `@toyart/style` (the Style Vector layout for the Animation Feel Profile)

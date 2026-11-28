@@ -1,7 +1,7 @@
 /**
  * Plugin "sandboxPhysics" (M02 contract §11.1): the gameplay of the sandbox's physics Levels.
  *
- * - Digit1..Digit4 (the level Actions of `sandbox_input.ts`) request a Level switch, which runs at
+ * - Digit1..Digit7 (the level Actions of `sandbox_input.ts`) request a Level switch, which runs at
  *   the next Tick boundary (`world.resource("level").request`).
  * - A Player Character touching a gear collects it (despawn, `sandboxProgress.gears`, haptic
  *   "tick").
@@ -36,11 +36,15 @@ const LEVEL_ACTIONS = [
   ["levelPlatformer", "platformerCourse"],
   ["levelYard", "topdownYard"],
   ["levelPark", "thirdpersonPark"],
+  ["levelReferenceDiorama", "referenceDiorama"],
+  ["levelReferenceStorybook", "referenceStorybook"],
+  ["levelPlatformerStorybook", "platformerStorybook"],
 ] as const;
 
 /** Requests the Level of a pressed level Action (the switch runs after this Tick). */
 const switchLevel = defineSystem({
-  doc: "Digit1..Digit4 request the hello Level, the course, the yard or the park.",
+  doc:
+    "Digit1..Digit7 request the hello Level, the course, the yard, the park, the two reference Levels or the Storybook course.",
   run(world) {
     const input = world.resource("input");
     for (const [action, name] of LEVEL_ACTIONS) {

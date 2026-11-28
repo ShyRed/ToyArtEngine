@@ -37,6 +37,8 @@ export interface RegisteredComponent {
   readonly fields: Fields;
   /** True when registered through a Behavior (the editor may attach it by name). */
   readonly behavior: boolean;
+  /** True for visual-only Components (M03 §2.1): excluded from the default hashWorld set. */
+  readonly visual: boolean;
 }
 /** One registered System. */
 export interface RegisteredSystem {
@@ -340,6 +342,7 @@ export class Registry implements RegistryView {
       doc: definition.doc,
       fields: definition.fields,
       behavior,
+      visual: definition.visual === true,
     };
     this.#components.push(record);
     this.#componentByName.set(definition.name, record);

@@ -1,0 +1,674 @@
+{
+  "$schema": "./style-preset.schema.json",
+  "id": "storybook",
+  "version": 1,
+  "palette": {
+    "slots": {
+      "sky-top": "#4FB3FF",
+      "horizon": "#BFEAFF",
+      "grass-cap": "#5BD14A",
+      "grass-cap-shade": "#2E9E4F",
+      "soil": "#E89B4F",
+      "soil-pattern": "#C9733A",
+      "block-accent": "#FFD23F",
+      "hill-near": "#7DDB5A",
+      "hill-far": "#A9E7A0",
+      "cloud": "#F7FBFF",
+      "cloud-shade": "#E3F3FF",
+      "cream": "#FFF4DE",
+      "flower-1": "#FF6FB5",
+      "flower-2": "#FFE14D",
+      "flower-3": "#8A7BFF",
+      "hero-primary": "#E8333B",
+      "hero-accent": "#3D7BFF",
+      "collectible": "#FFC21A",
+      "hazard": "#5E22A8",
+      "hazard-stripe": "#FFF4DE",
+      "shadow-tint": "#4B4FBF",
+      "ao-tint": "#5A4FA8",
+      "rim": "#FFFFFF",
+      "ink": "#2B2457",
+      "sky": "#4FB3FF",
+      "bounce": "#FFE2B8",
+      "warm-paper": "#F2E0C3",
+      "warm-gray": "#BAA896",
+      "light-wood": "#EAAD6A",
+      "wood": "#CD7A35",
+      "dark-wood": "#914E2A",
+      "pebble-blue-gray": "#A7B4C1",
+      "coral": "#FD9F81",
+      "tomato": "#932415",
+      "sunflower": "#FFC936",
+      "sky-blue": "#59B9FC",
+      "lavender": "#B698FD",
+      "bubblegum": "#FF9DC4",
+      "mint": "#7CEABE",
+      "felt-grass": "#8BD06D"
+    },
+    "ink": "#2B2457",
+    "shadowTint": "#4B4FBF",
+    "aoTint": "#5A4FA8",
+    "sky": "#4FB3FF",
+    "horizon": "#BFEAFF",
+    "bounce": "#FFE2B8"
+  },
+  "lighting": {
+    "key": {
+      "color": "#FFF6E5",
+      "intensity": 2.6,
+      "elevationDeg": 47,
+      "azimuthDeg": 32,
+      "space": "camera"
+    },
+    "hemisphere": {
+      "sky": "#CDEBFF",
+      "ground": "#FFE2B8",
+      "intensity": 1.1
+    },
+    "ambient": {
+      "color": "#FFFFFF",
+      "intensity": 0.2
+    },
+    "back": {
+      "color": "#FFFFFF",
+      "intensity": 0.6,
+      "elevationDeg": 30,
+      "azimuthDeg": 180
+    },
+    "shadows": {
+      "enabled": true,
+      "strength": 0.55,
+      "minBrightness": 0.6,
+      "softnessTexels": 3,
+      "aoStrength": 0.55
+    },
+    "blobShadow": {
+      "opacity": 0.4,
+      "radiusScale": 0.6
+    }
+  },
+  "shading": {
+    "mode": "toon",
+    "wrap": 0.2,
+    "bands": {
+      "thresholds": [
+        0.3,
+        0.68
+      ],
+      "values": [
+        0.62,
+        0.86,
+        1
+      ],
+      "softness": 0.04
+    },
+    "specular": {
+      "threshold": 0.92,
+      "softness": 0.03,
+      "intensity": 0.45
+    },
+    "gradient": {
+      "top": 0.06,
+      "bottom": -0.1,
+      "hueShiftDeg": 8
+    },
+    "edgeHighlight": 0.04
+  },
+  "materials": {
+    "vinyl": {
+      "roughness": 0.4,
+      "metalness": 0,
+      "sheen": {
+        "amount": 0.2,
+        "roughness": 0.5,
+        "lighten": 0.15
+      },
+      "clearcoat": {
+        "amount": 0.25,
+        "roughness": 0.3
+      },
+      "wrap": 0.25,
+      "microDetail": {
+        "recipe": "speckle",
+        "scale": 0.005,
+        "strength": 0.3
+      },
+      "specularWeight": 1,
+      "glazePooling": 0
+    },
+    "glossyPlastic": {
+      "roughness": 0.25,
+      "metalness": 0,
+      "clearcoat": {
+        "amount": 0.6,
+        "roughness": 0.15
+      },
+      "wrap": 0.1,
+      "microDetail": {
+        "recipe": "speckle",
+        "scale": 0.005,
+        "strength": 0
+      },
+      "specularWeight": 1,
+      "glazePooling": 0
+    },
+    "clay": {
+      "roughness": 0.825,
+      "metalness": 0,
+      "sheen": {
+        "amount": 0.15,
+        "roughness": 0.8,
+        "lighten": 0
+      },
+      "wrap": 0.4,
+      "microDetail": {
+        "recipe": "bumps",
+        "scale": 0.035,
+        "strength": 1
+      },
+      "specularWeight": 0,
+      "glazePooling": 0
+    },
+    "felt": {
+      "roughness": 0.95,
+      "metalness": 0,
+      "sheen": {
+        "amount": 0.8,
+        "roughness": 0.6,
+        "lighten": 0.3
+      },
+      "wrap": 0.35,
+      "microDetail": {
+        "recipe": "fuzz",
+        "scale": 0.002,
+        "strength": 1
+      },
+      "specularWeight": 0,
+      "glazePooling": 0
+    },
+    "wood": {
+      "roughness": 0.5,
+      "metalness": 0,
+      "clearcoat": {
+        "amount": 0.35,
+        "roughness": 0.25
+      },
+      "wrap": 0.1,
+      "microDetail": {
+        "recipe": "grain",
+        "scale": 0.03,
+        "strength": 1
+      },
+      "specularWeight": 0,
+      "glazePooling": 0
+    },
+    "ceramic": {
+      "roughness": 0.225,
+      "metalness": 0,
+      "clearcoat": {
+        "amount": 0.8,
+        "roughness": 0.1
+      },
+      "wrap": 0.05,
+      "microDetail": {
+        "recipe": "speckle",
+        "scale": 0.005,
+        "strength": 0.6
+      },
+      "specularWeight": 1,
+      "glazePooling": 1
+    },
+    "fabric": {
+      "roughness": 0.9,
+      "metalness": 0,
+      "sheen": {
+        "amount": 0.4,
+        "roughness": 0.5,
+        "lighten": 0.2
+      },
+      "wrap": 0.3,
+      "microDetail": {
+        "recipe": "weave",
+        "scale": 0.007,
+        "strength": 1
+      },
+      "specularWeight": 0,
+      "glazePooling": 0
+    },
+    "paper": {
+      "roughness": 0.9,
+      "metalness": 0,
+      "wrap": 0.2,
+      "microDetail": {
+        "recipe": "fiber",
+        "scale": 0.001,
+        "strength": 1
+      },
+      "specularWeight": 0,
+      "glazePooling": 0
+    },
+    "gelWater": {
+      "roughness": 0.08,
+      "metalness": 0,
+      "clearcoat": {
+        "amount": 1,
+        "roughness": 0.05
+      },
+      "transmission": 0.35,
+      "microDetail": {
+        "recipe": "none",
+        "scale": 1,
+        "strength": 0
+      },
+      "specularWeight": 1,
+      "glazePooling": 0
+    },
+    "collectible": {
+      "roughness": 0.15,
+      "metalness": 0,
+      "clearcoat": {
+        "amount": 1,
+        "roughness": 0.05
+      },
+      "wrap": 0.05,
+      "microDetail": {
+        "recipe": "glints",
+        "scale": 0.015,
+        "strength": 1
+      },
+      "specularWeight": 1,
+      "glazePooling": 0,
+      "emissive": {
+        "intensity": 0.4,
+        "pulsePeriodS": 0,
+        "pulseAmount": 0
+      }
+    },
+    "emissive": {
+      "roughness": 0.5,
+      "metalness": 0,
+      "emissive": {
+        "intensity": 2,
+        "pulsePeriodS": 2,
+        "pulseAmount": 0.15
+      },
+      "microDetail": {
+        "recipe": "none",
+        "scale": 1,
+        "strength": 0
+      },
+      "specularWeight": 0,
+      "glazePooling": 0
+    },
+    "paintedMetal": {
+      "roughness": 0.45,
+      "metalness": 0.3,
+      "clearcoat": {
+        "amount": 0.3,
+        "roughness": 0.3
+      },
+      "wrap": 0.1,
+      "microDetail": {
+        "recipe": "brush",
+        "scale": 0.01,
+        "strength": 1
+      },
+      "specularWeight": 1,
+      "glazePooling": 0
+    },
+    "glassMarble": {
+      "roughness": 0.08,
+      "metalness": 0,
+      "clearcoat": {
+        "amount": 1,
+        "roughness": 0.05
+      },
+      "wrap": 0.05,
+      "microDetail": {
+        "recipe": "glints",
+        "scale": 0.015,
+        "strength": 0.6
+      },
+      "specularWeight": 1,
+      "glazePooling": 0
+    }
+  },
+  "outline": {
+    "enabled": true,
+    "targets": [
+      "collectibles",
+      "hazards"
+    ],
+    "widthPx": 1.5,
+    "opacity": 0.9,
+    "darken": 0.45,
+    "chroma": 1.1,
+    "hueDeg": 280,
+    "playerOpacity": 0.9,
+    "huePull": 0.5
+  },
+  "rim": {
+    "power": 2.5,
+    "intensity": 0.7,
+    "color": "rim",
+    "mask": [
+      -0.3,
+      0.3
+    ],
+    "environmentScale": 0.25
+  },
+  "post": {
+    "ao": {
+      "enabled": true,
+      "radius": 0.4,
+      "intensity": 0.45
+    },
+    "bloom": {
+      "enabled": true,
+      "threshold": 0.1,
+      "strength": 0.3,
+      "radius": 0.5
+    },
+    "dof": {
+      "mode": "stage",
+      "startDepth": 10,
+      "fullDepth": 50,
+      "maxBlurPx": 2,
+      "foregroundBlurPx": 3,
+      "foregroundStart": 3
+    },
+    "grade": {
+      "saturation": 1.12,
+      "contrast": 1.05,
+      "lift": "horizon",
+      "liftAmount": 0.02,
+      "gain": "#FFFFFF",
+      "gainAmount": 0,
+      "temperature": 0
+    },
+    "vignette": {
+      "intensity": 0.12,
+      "smoothness": 0.6,
+      "color": "ink"
+    },
+    "grain": 0
+  },
+  "camera": {
+    "projection": "perspective",
+    "pitchDeg": 52,
+    "yawDeg": 0,
+    "rollDeg": 0,
+    "fovDeg": 22,
+    "distance": 28,
+    "lookAhead": 1.2,
+    "follow": {
+      "stiffness": 120,
+      "damping": 20,
+      "mass": 1
+    },
+    "near": 1,
+    "far": 120,
+    "deadZone": {
+      "width": 1,
+      "depth": 0.6
+    },
+    "targetHeight": 0.5,
+    "shakeScale": 1,
+    "sideScroller": {
+      "fovDeg": 20,
+      "distance": 30,
+      "pitchDeg": 4,
+      "near": 1,
+      "far": 400,
+      "verticalOffset": 1.5,
+      "deadZoneHalfWidth": 0.75,
+      "lookAhead": 2.5,
+      "lookAheadBlendSeconds": 0.6,
+      "lookAheadReverseDelaySeconds": 0.25,
+      "groundFollowRate": 3,
+      "airWindowHeight": 2.5,
+      "airWindowBelow": 1,
+      "fallLookDownAfterSeconds": 1,
+      "fallLookDown": 2,
+      "fallLookDownSeconds": 0.4,
+      "boundsSoftStopSeconds": 0.5,
+      "follow": {
+        "stiffness": 120,
+        "damping": 20,
+        "mass": 1
+      }
+    }
+  },
+  "animation": {
+    "exaggeration": 1,
+    "squashClamp": [
+      0.6,
+      1.4
+    ],
+    "springs": {
+      "bouncy": {
+        "stiffness": 400,
+        "damping": 18,
+        "mass": 1
+      },
+      "snappy": {
+        "stiffness": 600,
+        "damping": 32,
+        "mass": 1
+      },
+      "soft": {
+        "stiffness": 120,
+        "damping": 20,
+        "mass": 1
+      }
+    },
+    "idle": {
+      "breathScale": 0.03,
+      "breathPeriodS": [
+        3,
+        3
+      ],
+      "swayDeg": [
+        3,
+        6
+      ],
+      "swayPeriodS": [
+        4.36,
+        4.36
+      ],
+      "bobM": [
+        0.03,
+        0.08
+      ],
+      "bobPeriodS": [
+        1.2,
+        2.5
+      ],
+      "spinDegPerS": 225,
+      "pulseAmount": 0.04,
+      "pulseHz": 1.5
+    },
+    "motionScale": 1,
+    "squash": {
+      "land": {
+        "amount": 0.7,
+        "overshoot": 1.08,
+        "squashS": 0.05,
+        "overshootS": 0.09,
+        "settleS": 0.09,
+        "minSpeed": 1,
+        "fullSpeed": 8
+      },
+      "jump": {
+        "stretch": 1.25,
+        "relax": 1.08,
+        "relaxS": 0.15,
+        "settleS": 0.2
+      },
+      "airborne": {
+        "rise": 1.08,
+        "fall": 1.1
+      },
+      "anticipate": {
+        "amount": 0.8,
+        "durationS": 0.06,
+        "leanDeg": 5
+      },
+      "impact": {
+        "amount": 0.7,
+        "squashS": 0.04,
+        "jitters": 3,
+        "jitterS": 0.24
+      },
+      "pickup": {
+        "scale": 1.3,
+        "upS": 0.15,
+        "shrinkS": 0.12
+      }
+    },
+    "lean": {
+      "runDeg": 10,
+      "skidDeg": 15,
+      "spring": "snappy"
+    },
+    "locomotion": {
+      "hopHeight": 0.05,
+      "stepHz": 7,
+      "fullSpeed": 7,
+      "waddleDeg": 6,
+      "rollDegPerMeter": 0
+    },
+    "cutout": {
+      "wobbleDeg": 1,
+      "wobblePeriodS": 4,
+      "popS": 0.3,
+      "flipS": 0.35,
+      "foldS": 0.3,
+      "flutterHz": 6,
+      "flutterDeg": 20
+    }
+  },
+  "living": {
+    "faces": true,
+    "blinkIntervalS": [
+      2,
+      6
+    ],
+    "beatBop": {
+      "enabled": true,
+      "squash": 0.92,
+      "fallbackBpm": 110
+    },
+    "awakenTags": []
+  },
+  "vfx": {
+    "gravityScale": 1,
+    "sizeScale": 1,
+    "countScale": 1,
+    "palette": [
+      "flower-1",
+      "flower-2",
+      "flower-3",
+      "block-accent",
+      "cream"
+    ]
+  },
+  "audio": {
+    "reverb": {
+      "decayS": 0.6,
+      "wet": 0.1
+    },
+    "buses": {
+      "music": 1,
+      "sfx": 0,
+      "ui": 0,
+      "ambience": -3
+    },
+    "musicStyle": "bouncy-meadow"
+  },
+  "ui": {
+    "radius": {
+      "s": 10,
+      "m": 16,
+      "l": 24
+    },
+    "borderWidth": 3,
+    "depth": 4,
+    "fontDisplay": "\"Fredoka\", \"Baloo 2\", system-ui, sans-serif",
+    "fontBody": "\"Nunito\", system-ui, sans-serif",
+    "colors": {
+      "panel": "#FFFCF5",
+      "border": "#2B2457",
+      "primary": "#FF4D4D",
+      "on-primary": "#2B2457",
+      "secondary": "#3D7BFF",
+      "on-secondary": "#FFFFFF",
+      "success": "#2E9E4F",
+      "warning": "#FFD23F",
+      "danger": "#5E22A8",
+      "text": "#2B2457",
+      "focus": "#3D7BFF"
+    }
+  },
+  "sky": {
+    "zenith": "sky-top",
+    "horizon": "horizon",
+    "ground": "bounce",
+    "screenSpace": true,
+    "sun": {
+      "enabled": false,
+      "color": "#FFF6E5",
+      "sizeDeg": 3,
+      "intensity": 1,
+      "azimuthDeg": 172,
+      "elevationDeg": 3
+    },
+    "clouds": {
+      "coverage": 0,
+      "scale": 40,
+      "speed": 0.3,
+      "color": "cloud"
+    }
+  },
+  "fog": {
+    "color": "horizon",
+    "near": 60,
+    "far": 400,
+    "maxOpacity": 0,
+    "heightDensity": 0,
+    "heightFalloff": 1,
+    "baseHeight": 0
+  },
+  "parallax": {
+    "l0": {
+      "tint": 0,
+      "lightness": -0.08,
+      "contrast": 1
+    },
+    "l1": {
+      "tint": 0,
+      "lightness": 0,
+      "contrast": 1
+    },
+    "l2": {
+      "tint": 0.08,
+      "lightness": 0,
+      "contrast": 0.85
+    },
+    "l3": {
+      "tint": 0.22,
+      "lightness": 0,
+      "contrast": 0.72
+    },
+    "l4": {
+      "tint": 0.4,
+      "lightness": 0,
+      "contrast": 0.61
+    },
+    "l5": {
+      "tint": 0.5,
+      "lightness": 0,
+      "contrast": 0.52
+    }
+  }
+}

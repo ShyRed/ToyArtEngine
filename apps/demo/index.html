@@ -29,6 +29,9 @@
       top: 16px;
       right: 16px;
       z-index: 10;
+      display: flex;
+      gap: 10px;
+      align-items: center;
       pointer-events: none;
     }
 
@@ -42,11 +45,37 @@
       font-weight: 700;
       box-shadow: 0 2px 0 #b8a99a;
     }
+
+    #quality-menu {
+      pointer-events: auto;
+      padding: 6px 10px;
+      border: none;
+      border-radius: 999px;
+      background: #fff7ea;
+      color: #3b3552;
+      font: inherit;
+      font-size: 15px;
+      font-weight: 600;
+      box-shadow: 0 2px 0 #b8a99a;
+      cursor: pointer;
+    }
+
+    #quality-menu:disabled {
+      opacity: 0.6;
+      cursor: progress;
+    }
     </style>
   </head>
   <body>
     <div id="game">
-      <div id="hud"><span id="gear-counter" aria-live="polite">Gears 0</span></div>
+      <div id="hud">
+        <select id="quality-menu" aria-label="Quality">
+          <option value="low">Low</option>
+          <option value="medium">Medium</option>
+          <option value="high">High</option>
+        </select>
+        <span id="gear-counter" aria-live="polite">Gears 0</span>
+      </div>
     </div>
     <script type="module" src="./main.ts"></script>
   </body>

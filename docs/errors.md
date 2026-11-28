@@ -17,20 +17,21 @@ Docs: docs/errors.md#<code>
 Validation errors add a `Problems:` list with one `- <path>: <message>` line per problem. Errors at
 level "warn" are logged with their code (`getLogger(category).warn(error)`) instead of thrown.
 
-| Range   | Owner                                                      |
-| ------- | ---------------------------------------------------------- |
-| TAE10xx | core: World, Entities, Components, schemas, queries        |
-| TAE11xx | core: Systems, scheduler, loop, time, events               |
-| TAE12xx | core: registry, Plugins, Resources, event registration     |
-| TAE13xx | core: random, math, debug draw                             |
-| TAE2xxx | render                                                     |
-| TAE3xxx | input                                                      |
-| TAE4xxx | style                                                      |
-| TAE5xxx | animation                                                  |
-| TAE6xxx | physics (M02)                                              |
-| TAE7xxx | world, Levels, Prefabs, assets, serialization (M04)        |
-| TAE8xxx | net and protocol: 80xx–84xx TS client, 85xx–89xx C# server |
-| TAE9xxx | engine: `createGame`, automation, dev tools, editor        |
+| Range   | Owner                                                          |
+| ------- | -------------------------------------------------------------- |
+| TAE10xx | core: World, Entities, Components, schemas, queries            |
+| TAE11xx | core: Systems, scheduler, loop, time, events                   |
+| TAE12xx | core: registry, Plugins, Resources, event registration         |
+| TAE13xx | core: random, math, debug draw                                 |
+| TAE2xxx | render                                                         |
+| TAE3xxx | input                                                          |
+| TAE4xxx | style                                                          |
+| TAE5xxx | animation                                                      |
+| TAE6xxx | physics (M02)                                                  |
+| TAE7xxx | world, Levels, Prefabs, assets, serialization (M04): 7000–7899 |
+| TAE79xx | procgen: Cosmetic Generators (ADR 0038)                        |
+| TAE8xxx | net and protocol: 80xx–84xx TS client, 85xx–89xx C# server     |
+| TAE9xxx | engine: `createGame`, automation, dev tools, editor            |
 
 `packages/engine/src/errors_catalog_test.ts` keeps this file and the catalogs in sync: every code has
 exactly one `## <code> <title>` heading with its anchor, and every heading has a code.
@@ -398,6 +399,62 @@ defineSystem({
 - Raised by: `render.camera` when `camera.bounds.min` exceeds `bounds.max` on some axis, or
   `rigSettings.minPitchDeg` exceeds `maxPitchDeg`; the invalid part is ignored (M02 contract §8.1)
 
+<a id="tae2008"></a>
+
+## TAE2008 Quality switch failed
+
+- Level: error (logged; the promise rejects)
+- Factory: `renderErrors.qualitySwitchFailed` in `@toyart/render`
+- Raised by: `setQuality` or the step-down monitor when the new Quality Preset's graphs fail to compile; the previous preset is restored (M03 contract §8.5)
+
+<a id="tae2009"></a>
+
+## TAE2009 Unknown Quality Preset
+
+- Level: error (thrown)
+- Factory: `renderErrors.unknownQualityPreset` in `@toyart/render`
+- Raised by: `setQuality` or `qualitySettings` with a name other than "low", "medium", "high"
+
+<a id="tae2010"></a>
+
+## TAE2010 Invalid Paper Cutout
+
+- Level: warn (once per Entity)
+- Factory: `renderErrors.invalidPaperCutout` in `@toyart/render`
+- Raised by: render sync: a polygon with fewer than 3 or more than 64 points, self-intersecting or with zero area, or `mesh` and `paperCutout` on one Entity; the cutout renders as a `rect` of its size
+
+<a id="tae2011"></a>
+
+## TAE2011 Particle capacity exceeded
+
+- Level: warn (at most once per 5 s)
+- Factory: `renderErrors.particleCapacityExceeded` in `@toyart/render`
+- Raised by: `render.particles` when live particles exceed the Quality Preset's ring buffer
+
+<a id="tae2012"></a>
+
+## TAE2012 Unknown particle preset
+
+- Level: error (thrown)
+- Factory: `renderErrors.unknownParticlePreset` in `@toyart/render`
+- Raised by: `emitParticles` with a name that is not a `ParticlePresetName`
+
+<a id="tae2013"></a>
+
+## TAE2013 Unexpected recompile
+
+- Level: warn (once per material key and variant)
+- Factory: `renderErrors.unexpectedRecompile` in `@toyart/render`
+- Raised by: the recompile guard: an existing render object node-built a second time outside a Quality switch (invariants U1, U3; M03 contract §8.6). Drive the value through a uniform, or change it only inside a Quality switch
+
+<a id="tae2014"></a>
+
+## TAE2014 Quality step down
+
+- Level: warn
+- Factory: `renderErrors.qualityStepDown` in `@toyart/render`
+- Raised by: the auto-quality monitor after a mean Frame time above 20 ms for 3 s; set `renderer.autoQuality = false` or `quality: "high"` to keep the preset
+
 <a id="tae3001"></a>
 
 ## TAE3001 Unknown input name
@@ -519,15 +576,87 @@ mesh: {
 
 - Level: error (thrown)
 - Factory: `styleErrors.unknownStylePreset` in `@toyart/style`
-- Raised by: unknown preset id
+- Raised by: an unknown preset id (`getStylePreset`, `registry.preset`, blends, Level style); the message lists the shipped ids ("diorama", "storybook")
 
 <a id="tae4004"></a>
 
 ## TAE4004 Unsupported style override
 
+- Level: retired in M03 (string palette ids are supported since STY-09; unknown ids raise TAE4006)
+- Factory: `styleErrors.unsupportedStyleOverride` in `@toyart/style` (kept so the code stays listed)
+- Raised by: nothing since M03
+
+<a id="tae4005"></a>
+
+## TAE4005 Invalid style blend
+
 - Level: error (thrown)
-- Factory: `styleErrors.unsupportedStyleOverride` in `@toyart/style`
-- Raised by: palette id string in an override (supported from STY-04)
+- Factory: `styleErrors.invalidStyleBlend` in `@toyart/style`
+- Raised by: `createGame`, `style.set`/`transition`, `resolveStyleSpec`, Level load: `blend` empty, a weight negative or non-finite, or the weights sum to 0
+
+<a id="tae4006"></a>
+
+## TAE4006 Unknown palette
+
+- Level: error (thrown)
+- Factory: `styleErrors.unknownPalette` in `@toyart/style`
+- Raised by: a string `palette` override or `registry.palette` with an unregistered id
+
+<a id="tae4007"></a>
+
+## TAE4007 Unknown style layer
+
+- Level: error (thrown); warn once per Entity for Style Zones
+- Factory: `styleErrors.unknownStyleLayer` in `@toyart/style`
+- Raised by: `style.push(id)`, a duplicate active layer id, `registry.layer`; a `styleZone.style` that is neither a registered layer nor a Style Preset
+
+<a id="tae4008"></a>
+
+## TAE4008 Style Zone anchor
+
+- Level: warn (once per cause)
+- Factory: `styleErrors.styleZoneAnchor` in `@toyart/style`
+- Raised by: `style.evaluate` when Style Zones exist but no Entity has `styleAnchor`, several do, or the anchor is not a root Entity
+
+<a id="tae4009"></a>
+
+## TAE4009 Invalid style transition
+
+- Level: error (thrown)
+- Factory: `styleErrors.invalidStyleTransition` in `@toyart/style`
+- Raised by: `transition`, `push` (`blendIn`), `setWeight`, `release`: `durationS` negative or non-finite, an unknown `ease`, a weight outside 0..1
+
+<a id="tae4010"></a>
+
+## TAE4010 Unknown style channel
+
+- Level: error (thrown)
+- Factory: `styleErrors.unknownStyleChannel` in `@toyart/style`
+- Raised by: `styleChannel(path)` with a path that is not in `STYLE_LAYOUT` (did-you-mean)
+
+<a id="tae4011"></a>
+
+## TAE4011 Style layer limit
+
+- Level: warn (once)
+- Factory: `styleErrors.styleLayerLimit` in `@toyart/style`
+- Raised by: `style.evaluate` with more than 32 active Style Layers (the lowest-priority ones are skipped)
+
+<a id="tae4012"></a>
+
+## TAE4012 Projection not blendable
+
+- Level: error (thrown); warn once per Entity for Style Zones
+- Factory: `styleErrors.projectionNotBlendable` in `@toyart/style`
+- Raised by: `resolveStyleSpec` (blend contributors disagree), `transition`, `push`, `setWeight` or a static override that would change `camera.projection`; only `style.set` (and a Level style without `styleTransition`) may change it
+
+<a id="tae4013"></a>
+
+## TAE4013 Duplicate style registration
+
+- Level: error (thrown)
+- Factory: `styleErrors.duplicateStyleRegistration` in `@toyart/style`
+- Raised by: `registerPreset`, `registerPalette`, `register` with a taken id and a different value, or any shipped id
 
 <a id="tae5001"></a>
 
@@ -561,6 +690,22 @@ tween(world, toy, "mesh.offset.rotationDeg.y", { by: 90, duration: 1 }); // Afte
 - Level: error (thrown)
 - Factory: `animationErrors.invalidTweenOptions` in `@toyart/animation`
 - Raised by: both/neither `to`/`by`, negative duration, repeat < -1
+
+<a id="tae5004"></a>
+
+## TAE5004 Feel trigger outside a Tick
+
+- Level: error (thrown)
+- Factory: `animationErrors.feelOutsideTick` in `@toyart/animation`
+- Raised by: `squash()` or `playCutout()` outside a Tick phase
+
+<a id="tae5005"></a>
+
+## TAE5005 Unknown feel kind
+
+- Level: error (thrown)
+- Factory: `animationErrors.unknownFeelKind` in `@toyart/animation`
+- Raised by: `squash()` with an unknown kind or `playCutout()` with an unknown action (did-you-mean)
 
 <a id="tae6001"></a>
 
@@ -734,6 +879,30 @@ tween(world, toy, "mesh.offset.rotationDeg.y", { by: 90, duration: 1 }); // Afte
 - Raised by: joint build when `joint.other` is the Entity itself or has no body, the axis is zero, or
   `limits.min > limits.max` (M02 contract §6.3)
 
+<a id="tae7901"></a>
+
+## TAE7901 Unknown Generator
+
+- Level: error (thrown)
+- Factory: `procgenErrors.unknownGenerator` in `@toyart/procgen`
+- Raised by: `generators.get` or `generators.run` with an unregistered name (did-you-mean)
+
+<a id="tae7902"></a>
+
+## TAE7902 Invalid Generator
+
+- Level: error (thrown)
+- Factory: `procgenErrors.invalidGenerator` in `@toyart/procgen`
+- Raised by: `defineGenerator` with a name that is not camelCase or a version that is not an integer >= 1; `run` with invalid params (every problem listed)
+
+<a id="tae7903"></a>
+
+## TAE7903 Duplicate Generator
+
+- Level: error (thrown)
+- Factory: `procgenErrors.duplicateGenerator` in `@toyart/procgen`
+- Raised by: `generators.register` with a taken name and a different Generator object
+
 <a id="tae9001"></a>
 
 ## TAE9001 Container not found
@@ -764,7 +933,7 @@ tween(world, toy, "mesh.offset.rotationDeg.y", { by: 90, duration: 1 }); // Afte
 
 - Level: warn (logged with the code)
 - Factory: `engineErrors.invalidUrlOption` in `@toyart/engine`
-- Raised by: unparsable `?renderer`, `?seed`, `?log`, `?debug`, `?automation`
+- Raised by: unparsable `?renderer`, `?seed`, `?log`, `?debug`, `?automation`, `?quality` (not `auto`, `low`, `medium` or `high`), `?style` (not a preset id or `id:weight,...`, or naming a Style Preset that is neither shipped nor in `stylePresets`); the value is ignored
 
 <a id="tae9005"></a>
 

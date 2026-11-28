@@ -6,6 +6,10 @@ saturated, warm and light, made of flocked felt, puffy foam trees, smooth pebble
 gel water. Characters are chibi vinyl toy figures.
 
 Preset id: `diorama`. All shared rules from [principles.md](principles.md) apply; this file lists only the values.
+The shipped values live in [`packages/style/presets/diorama.style.json`](../../packages/style/presets/diorama.style.json),
+the source of truth since M03 ([ADR 0039](../adr/0039-style-presets-as-json-assets.md)); this file explains them,
+and the preset tests check the JSON against its palette and UI tables. The sandbox Reference Level
+`referenceDiorama` shows this preset (review record: [M03](../roadmap/m03-style-system.md#art-style-review)).
 
 ## Camera
 
@@ -61,15 +65,15 @@ Recipe (TSL post node, runs after AO and before bloom; `uv.y` = 0 at the bottom 
 Tuning: the miniature illusion breaks when the sharp band covers more than ~40 % of the screen height
 (`bandHalfHeight` > 0.2) or when `maxBlurPx` < 4.
 
-| Effect      | Diorama value                                                                                                                                                                                                                                           |
-| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| AO (GTAO)   | radius 0.6 m, intensity 0.65, tint `#6B5A8E`                                                                                                                                                                                                            |
-| Bloom       | threshold 0.9, strength 0.22, radius 0.55                                                                                                                                                                                                               |
-| Color grade | saturation 1.06, contrast 1.02, lift `#F4EEFF` 3 %, gain `#FFF6E8` 5 %, temperature +4 % warm                                                                                                                                                           |
-| Vignette    | intensity 0.28, smoothness 0.55, color `#3B3552`                                                                                                                                                                                                        |
-| Film grain  | 0.025, luminance only, 24 fps update                                                                                                                                                                                                                    |
-| Outlines    | characters, interactive props, collectibles, hazards: 1.25 px, opacity 0.6 (player 0.8), colored; environment: off. Mandatory for the player and NPCs (felt grass and coral clothing have equal lightness, see [readability check](#readability-check)) |
-| Rim         | power 3.0, intensity 0.35, color `#EAF4FF`                                                                                                                                                                                                              |
+| Effect      | Diorama value                                                                                                                                                                                                                                        |
+| ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| AO (GTAO)   | radius 0.6 m, intensity 0.65, tint `#6B5A8E`                                                                                                                                                                                                         |
+| Bloom       | threshold 0.9, strength 0.22, radius 0.55                                                                                                                                                                                                            |
+| Color grade | saturation 1.06, contrast 1.02, lift `#F4EEFF` 3 %, gain `#FFF6E8` 5 %, temperature +4 % warm                                                                                                                                                        |
+| Vignette    | intensity 0.28, smoothness 0.55, color `#3B3552`                                                                                                                                                                                                     |
+| Film grain  | 0.025, luminance only, 24 fps update                                                                                                                                                                                                                 |
+| Outlines    | characters, interactive props, collectibles, hazards: 2 px, opacity 0.8 (player 0.9), colored; environment: off. Mandatory for the player and NPCs (felt grass and coral clothing have equal lightness, see [readability check](#readability-check)) |
+| Rim         | power 3.0, intensity 0.35, color `#EAF4FF`                                                                                                                                                                                                           |
 
 ## Palette
 

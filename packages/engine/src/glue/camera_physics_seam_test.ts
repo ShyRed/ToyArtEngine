@@ -96,3 +96,23 @@ Deno.test("castSphere hits only PhysicsOptions.cameraBlockingLayers and ignores 
     }
   }
 });
+
+Deno.test("groundBelow casts straight down on the blocking layers and ignores `ignore` (M03 §7.4)", async () => {
+  const unbound = createCameraPhysicsSeam();
+  assertEquals(unbound.groundBelow({ x: 0, y: 3, z: 0 }, 50, null), null, "unbound");
+  const { simulation, wiring } = engineSimulation({});
+  const seam = wiring.cameraPhysics;
+  try {
+    const player = spawnScene(simulation.world, "world");
+    assertEquals(seam.groundBelow({ x: 0, y: 3, z: 0 }, 50, null), null, "not ready before load");
+    await simulation.load();
+    simulation.world.resource("physics").settle();
+    // The wall at x = 5 is 2 m tall on the world layer: its top is at y = 2.
+    assertAlmostEquals(seam.groundBelow({ x: 5, y: 6, z: 0 }, 50, null)!, 2, 1e-3);
+    // Above the character: its capsule is on the player layer, so the ground (top at y = 0) answers.
+    assertAlmostEquals(seam.groundBelow({ x: 0, y: 4, z: 0 }, 50, player)!, 0, 1e-3);
+    assertEquals(seam.groundBelow({ x: 0, y: 4, z: 0 }, 1, null), null, "beyond maxDistance");
+  } finally {
+    simulation.dispose();
+  }
+});

@@ -188,6 +188,10 @@ export function topdownYard(): LevelDefinition {
         },
         characterController: { movement: { mode: "topDown" } },
         playerInput: {},
+        // Visual Components only (M03 §13.2): outside the State Hash, so the M02 recordings stay valid.
+        squash: {},
+        lean: {},
+        readability: { role: "player" },
         respawn: { position: { ...YARD.start } },
       });
       world.spawn({ name: { value: "camera" }, camera: { follow: player.id, rig: "auto" } });

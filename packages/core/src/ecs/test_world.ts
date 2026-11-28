@@ -72,6 +72,7 @@ export function createTestRegistry(resources: readonly ResourceDefinition[] = []
     doc: definition.doc,
     fields: definition.fields,
     behavior: false,
+    visual: definition.visual,
   }));
   const resourceRows = resources.map((r) => ({ name: r.name, plugin: "test", doc: r.doc }));
   return {

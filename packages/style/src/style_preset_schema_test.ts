@@ -6,7 +6,8 @@ import {
   stylePresetFields,
   type StylePresetSchemaMatchesType,
 } from "./style_preset_schema.ts";
-import { MATERIAL_FAMILIES, type StylePreset } from "./style_preset.ts";
+import { MATERIAL_FAMILIES } from "./families.ts";
+import type { StylePreset } from "./style_preset.ts";
 
 // Compile-time: the schema's data type equals StylePreset in both directions (exact equality).
 const schemaMatches: StylePresetSchemaMatchesType = true;
@@ -42,9 +43,9 @@ const missingOptional: Assert<Equals<FieldsData<typeof withoutOptionalSheen>, St
 
 const wrongKind = {
   ...stylePresetFields,
-  rim: field.object({ ...stylePresetFields.rim.fields, color: field.string() }),
+  ui: field.object({ ...stylePresetFields.ui.fields, fontBody: field.hex() }),
 };
-// @ts-expect-error a wider field type (string instead of Hex) is caught
+// @ts-expect-error a narrower field type (Hex instead of string) is caught
 const wrongFieldType: Assert<Equals<FieldsData<typeof wrongKind>, StylePreset>> = true;
 
 Deno.test("schema type equals StylePreset (compile-time assertions above)", () => {
@@ -69,6 +70,9 @@ Deno.test("schema has one entry per StylePreset section", () => {
     "vfx",
     "audio",
     "ui",
+    "sky",
+    "fog",
+    "parallax",
   ]);
 });
 

@@ -2,11 +2,13 @@ import { assertEquals, assertRejects, assertStrictEquals } from "@std/assert";
 import { createSimulation, isToyArtError } from "@toyart/core";
 import { createRenderPlugin } from "./render_plugin.ts";
 
-/** The §7.3 table: System, phase and declared ordering. */
+/** The M03 §11.1 render rows: System, phase and declared ordering. */
 const RENDER_SYSTEMS = [
   { name: "render.snapshot", phase: "postTick" },
+  { name: "render.quality", phase: "preRender" },
   { name: "render.style", phase: "preRender" },
   { name: "render.sync", phase: "preRender" },
+  { name: "render.particles", phase: "preRender" },
   { name: "render.camera", phase: "preRender" },
   { name: "render.lights", phase: "preRender" },
   { name: "render.cull", phase: "preRender" },
@@ -19,7 +21,7 @@ function renderSystemsOf(mode: "headless" | "browser") {
   return { simulation, systems, render: systems.filter((system) => system.plugin === "render") };
 }
 
-Deno.test("render plugin: browser mode registers exactly the §7.3 Systems, in order", () => {
+Deno.test("render plugin: browser mode registers exactly the §11.1 render Systems, in order", () => {
   const { render } = renderSystemsOf("browser");
   assertEquals(
     render.map(({ name, phase }) => ({ name, phase })),
@@ -45,8 +47,10 @@ Deno.test("render plugin: the printed schedule shows the render ordering", () =>
     cells.map((row) => [row[0], row[2], row[4] ?? ""]),
     [
       ["postTick", "render.snapshot", "after core.hierarchy"],
-      ["preRender", "render.style", ""],
+      ["preRender", "render.quality", ""],
+      ["preRender", "render.style", "after render.quality"],
       ["preRender", "render.sync", "after render.style"],
+      ["preRender", "render.particles", "after render.sync"],
       ["preRender", "render.camera", "after render.sync"],
       ["preRender", "render.lights", "after render.camera"],
       ["preRender", "render.cull", "after render.lights"],
@@ -55,13 +59,26 @@ Deno.test("render plugin: the printed schedule shows the render ordering", () =>
   );
 });
 
-Deno.test("render plugin: headless mode registers no Systems, only the Components", () => {
+Deno.test("render plugin: headless mode registers no Systems, only the Components and events", () => {
   const { simulation, render } = renderSystemsOf("headless");
   assertEquals(render, []);
+  assertEquals(
+    simulation.registry.events().find((event) => event.name === "particleBurst")?.plugin,
+    "render",
+  );
   const components = simulation.registry.components()
     .filter((component) => component.plugin === "render")
     .map((component) => component.name);
-  assertEquals(components, ["mesh", "camera", "light"]);
+  assertEquals(components, [
+    "mesh",
+    "camera",
+    "light",
+    "readability",
+    "paperCutout",
+    "parallaxLayer",
+    "particleEmitter",
+    "feltTufts",
+  ]);
 });
 
 Deno.test("render plugin: headless mode has no renderer, start or stop", () => {
@@ -77,7 +94,16 @@ Deno.test("render plugin: browser mode registers the same Components as headless
   const components = simulation.registry.components()
     .filter((component) => component.plugin === "render")
     .map((component) => component.name);
-  assertEquals(components, ["mesh", "camera", "light"]);
+  assertEquals(components, [
+    "mesh",
+    "camera",
+    "light",
+    "readability",
+    "paperCutout",
+    "parallaxLayer",
+    "particleEmitter",
+    "feltTufts",
+  ]);
 });
 
 Deno.test("renderer: exists from creation, with no backend and no canvas before start()", () => {
@@ -85,7 +111,23 @@ Deno.test("renderer: exists from creation, with no backend and no canvas before 
   const renderer = plugin.renderer!;
   assertEquals(renderer.backend, "none");
   assertStrictEquals(renderer.canvas, null);
-  assertEquals(renderer.stats, { fps: 0, frameMs: 0, drawCalls: 0, triangles: 0, objects: 0 });
+  assertEquals(renderer.stats, {
+    fps: 0,
+    frameMs: 0,
+    drawCalls: 0,
+    triangles: 0,
+    objects: 0,
+    programs: 0,
+    nodeBuilds: 0,
+    pipelinesCreated: 0,
+    materials: 0,
+  });
+  assertEquals([renderer.adapter, renderer.quality, renderer.qualitySwitching], [
+    "unknown",
+    "low",
+    false,
+  ]);
+  assertEquals(renderer.frameTimes(), []);
 });
 
 Deno.test("renderer: capture and capturePixels reject with TAE2002 before start()", async () => {
@@ -118,4 +160,18 @@ Deno.test("render plugin: stop() before start() is harmless", () => {
   const plugin = createRenderPlugin({ mode: "browser" });
   plugin.stop!();
   assertEquals(plugin.renderer!.backend, "none");
+});
+
+Deno.test("the M03 render Components are visual (outside the default hashWorld set)", () => {
+  const { simulation } = renderSystemsOf("headless");
+  const visual = simulation.registry.components()
+    .filter((component) => component.plugin === "render" && component.visual)
+    .map((component) => component.name);
+  assertEquals(visual, [
+    "readability",
+    "paperCutout",
+    "parallaxLayer",
+    "particleEmitter",
+    "feltTufts",
+  ]);
 });

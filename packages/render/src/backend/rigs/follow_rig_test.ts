@@ -21,6 +21,7 @@ import { type CameraPhysics, createRenderPlugin } from "../../render_plugin.ts";
 import type { ComponentData } from "@toyart/core";
 import { FollowRig } from "./follow_rig.ts";
 import { FreeRig } from "./free_rig.ts";
+import { createCameraStyleValues } from "../../camera/camera_params.ts";
 import { createRigPose, type RigFrame } from "./rig_types.ts";
 
 const DT = 1 / 60;
@@ -38,7 +39,7 @@ function frameFor(camera: EntityWith<"camera">, physics?: CameraPhysics): RigFra
     followed: vec3.create(),
     followedId: 7 as EntityId,
     own: vec3.create(),
-    style: undefined as never, // follow, orbit and free never read the style
+    cameraStyle: createCameraStyleValues(), // follow, orbit and free never read it
     dt: DT,
     snap: true,
     aspect: 16 / 9,
@@ -85,6 +86,7 @@ function fakePhysics(): CameraPhysics & {
     },
     grounded: () => undefined,
     groundY: () => undefined,
+    groundBelow: () => null,
   };
   return physics;
 }

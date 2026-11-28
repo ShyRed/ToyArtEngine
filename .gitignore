@@ -453,3 +453,6 @@ artifacts/
 # Test coverage
 coverage/
 cov_profile/
+
+# QA-04 baselines of backend keys other than the committed ones (deno task visual -- --local)
+apps/sandbox/baselines/local/

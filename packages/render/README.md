@@ -1,16 +1,22 @@
 # @toyart/render
 
 Turns ECS Component data into pixels with the three.js `WebGPURenderer` (automatic WebGL2 fallback):
-procedural toy meshes, Camera Rigs with blends and screen shake, style-driven lighting and the toon
-material (REN-01, 02, 03, 04, 05, 06, 08, 10, 20, 26, 27). The binding API contracts are
-[docs/architecture/m01-runtime-api.md §7](../../docs/architecture/m01-runtime-api.md#7-toyartrender-ren-01-02-04-08-10-20-26-27)
-and, for the M02 cameras,
-[docs/architecture/m02-runtime-api.md §8](../../docs/architecture/m02-runtime-api.md#8-toyartrender-camera-rigs-shake-blends-ren-03-ren-05-ren-06).
+procedural toy meshes, Camera Rigs with blends and screen shake, the toy uber-material with
+procedural detail, outlines, shadows, sky and fog, the post pipeline, Quality Presets, Paper
+Cutouts and particles (REN-01 to 06, 08 to 15, 20 to 23, 26, 27; STY-08; PROC-12). The binding API
+contracts are
+[docs/architecture/m01-runtime-api.md §7](../../docs/architecture/m01-runtime-api.md#7-toyartrender-ren-01-02-04-08-10-20-26-27),
+for the M02 cameras
+[docs/architecture/m02-runtime-api.md §8](../../docs/architecture/m02-runtime-api.md#8-toyartrender-camera-rigs-shake-blends-ren-03-ren-05-ren-06),
+and for everything M03 added §6–§9 and §11 of
+[docs/architecture/m03-runtime-api.md](../../docs/architecture/m03-runtime-api.md).
 
-Status: M02. Components `mesh`, `camera` and `light`, renderer bootstrap, render sync with
-interpolation, five Camera Rigs (three-quarter, side-scroller, follow, orbit, free) with camera
-avoidance, blends, Trauma shake and Zoom Punch, key/hemisphere/ambient and capped local lights, toon
-material, per-layer distance culling, debug draw and PNG capture.
+Status: M03. Components `mesh`, `camera`, `light`, `readability`, `paperCutout`, `parallaxLayer`,
+`particleEmitter` and `feltTufts`, renderer bootstrap, render sync with interpolation and the Feel
+Pose, five Camera Rigs, the toy uber-material for 13 Material Families, inverted-hull outlines and the
+`high` edge pass, directional and blob shadows, sky and fog, one post graph per Quality Preset,
+runtime Quality switches, analytic GPU particles, render counters with a recompile guard, debug
+draw and deterministic capture.
 
 ## Responsibilities
 
@@ -30,22 +36,70 @@ material, per-layer distance culling, debug draw and PNG capture.
   every Frame from Components (interpolated by `time.alpha`, relative to the Floating Origin), never
   read back. Only `render_sync.ts` writes `Object3D.position` (ADR 0015).
 - **Pure, headless-testable helpers:** `toonParamsFromStyle`, `threeQuarterPose`,
-  `keyLightDirection`, `selectNearestLights`, `isLayerVisible`, `qualitySettings`, `encodePng`, and
-  the camera helpers listed below.
+  `keyLightDirection`, `selectNearestLights`, `isLayerVisible`, `qualitySettings`, `materialKey`,
+  `encodePng`, and the camera helpers listed below. Since M03 the used camera is read with
+  `selectUsedCamera` and `usedCameraYawDeg` (`selectActiveCamera` and `activeCameraYawDeg` are
+  deprecated aliases until M04).
+
+## Style, materials and Quality Presets (M03)
+
+- **Style is uniforms.** `render.style` interpolates the Style Vector (`previousVector` → `vector` by
+  the Frame alpha) and writes each channel it uses to one shared TSL uniform (`STYLE_BINDINGS`); no
+  style value ever enters a node factory as a JS number. A style change therefore never builds a
+  node, a program or a pipeline (ADR 0033, ADR 0035).
+- **One toy uber-material.** Every Material Family renders through `ToyMaterial` (standard node
+  material + toy lighting model: wrap, toon bands blended by `toonMix`, toon specular, sheen and
+  clearcoat terms, rim, shadow tint and the colored-shadow floor). Each family has one Detail Recipe
+  (`DETAIL_RECIPE_VERSIONS`); materials are cached by `materialKey`
+  (`family | colorRef | roleClass | parallaxLayer | rimScale`), never by a color value (ADR 0034).
+  `styleOverride` (from `@toyart/style`) changes family, tint, rim or outline per Entity.
+- **Outlines.** Clip-space inverted hulls on the Readability Roles `character`, `player`,
+  `interactive`, `collectible`, `hazard` on every Quality Preset (width in px at 1080 p, 1 px floor,
+  colored, faded by the `outline.targets` weights, never hidden by style); `low` keeps hulls only for
+  player, collectible and hazard. A depth + normal edge pass for environment ink exists on `high`
+  (ADR 0036).
+- **Shadows and lights.** One texel-snapped directional shadow map (PCF, toon-banded through the
+  lighting model), instanced blob shadows on every Quality Preset, and a fixed light pool per Quality
+  Preset (points 1/4/8, spots 0/1/2) so spawning a `light` never rebuilds a material.
+- **Sky, fog, Parallax Layers.** One `scene.backgroundNode` (world and screen gradients, sun disc,
+  Tick-time clouds) and one fog node, both created once per renderer. `parallaxLayer` (L0–L5) tints
+  Entities toward the horizon by `style.parallax`.
+- **Post graph per Quality Preset:** scene pass (MRT color, normal, emissive, shadow floor) → GTAO →
+  edge ink (`high`) → tilt-shift and stage DoF → bloom (emissive only) → Neutral tone mapping → FXAA →
+  grade (OKLab) → vignette → grain → L floor 0.22. Preset-disabled effects are weighted to 0;
+  Quality-dropped effects are absent.
+- **Quality Presets.** `qualitySettings(level)` is the pure table; `renderer.setQuality(level)`
+  switches at the next Frame boundary, pre-compiles through the new scene pass and renders once off
+  screen before it shows; `autoQuality` steps down one level when Frames average over 20 ms for 3 s.
+  `renderer.effects` reports the graph actually built (`ao`, `edgePass`, `bloom`, `dof`,
+  `antialias`, `outline`, `hullRoles`, `shadowMapSize`).
+- **Paper Cutouts and particles.** `paperCutout` extrudes a vector polygon or a `cutoutOutline`
+  Generator shape with edge thickness, a lighter edge band and a 1 px hull. Particles are analytic
+  GPU particles: `emitParticles` / the `particleBurst` event and `particleEmitter` Components write
+  Tick-stamped spawn records that the vertex stage evaluates from Tick time (`PARTICLE_PRESETS`,
+  storybook.md's table; ADR 0041). `feltTufts` scatters felt grass tufts by Quality Preset.
+- **Counters and guard.** `renderer.stats` adds `programs`, cumulative `nodeBuilds` and
+  `pipelinesCreated`; the recompile guard logs TAE2013 when an existing render object is node-built
+  again outside a Quality switch, a resize or a capture.
+- **Capture.** `capturePixels({ width, height, deterministic, debug })` renders the same pipeline the
+  player sees through a capture target of its own size; `deterministic` snaps rig state and warms up
+  first, so QA-04 captures are byte-identical (ADR 0037). Debug draw is left out unless `debug: true`.
+  `frameTimes()` and `screenRect(entity, w, h)` serve the fps probe and the pixel probes;
+  `prewarm()` compiles a freshly loaded Level before its first visible Frame.
 
 ## Cameras (M02)
 
 `render.camera` picks the **used camera** with `selectActiveCamera` (active, highest `priority`,
 then lowest id; ties at the top priority log TAE2003) and its rig with `resolveCameraRig`:
 
-| `camera.rig`   | Behaviour                                                                                                                                                        |
-| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `auto`         | `sideScroller` in the sideScroller Perspective, else `threeQuarter` (so M01 Games look unchanged).                                                               |
-| `threeQuarter` | The M01 rig: `style.camera` pitch, FOV, distance × `zoom`, dead zone, look-ahead and spring; `yawDeg` and `pitchDeg` add to the style values.                    |
-| `sideScroller` | 20° FOV, 30 m × `zoom` back along 4°, aimed 1.5 m above the framed ground (`stepSideScrollerFraming`), soft X spring, `bounds` clamp with a 0.5 s soft stop.     |
-| `follow`       | Aim 0.5 m above the target on a spring, `rigSettings.distance` (6 m) × `zoom` at 20° + `pitchDeg` (clamped to the pitch limits), yaw `yawDeg`, camera avoidance. |
-| `orbit`        | Like `follow` without the spring.                                                                                                                                |
-| `free`         | At the camera's own `transform`, looking along `yawDeg`/`pitchDeg` (±89°); `engine.cameraControl` flies it.                                                      |
+| `camera.rig`   | Behaviour                                                                                                                                                                                                |
+| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `auto`         | `sideScroller` in the sideScroller Perspective, else `threeQuarter` (so M01 Games look unchanged).                                                                                                       |
+| `threeQuarter` | The M01 rig: `style.camera` pitch, FOV, distance × `zoom`, dead zone, look-ahead and spring; `yawDeg` and `pitchDeg` add to the style values.                                                            |
+| `sideScroller` | `style.camera.sideScroller` (both presets: 20° FOV, 30 m × `zoom` back along 4°), aimed 1.5 m above the framed ground (`stepSideScrollerFraming`), soft X spring, `bounds` clamp with a 0.5 s soft stop. |
+| `follow`       | Aim 0.5 m above the target on a spring, `rigSettings.distance` (6 m) × `zoom` at 20° + `pitchDeg` (clamped to the pitch limits), yaw `yawDeg`, camera avoidance.                                         |
+| `orbit`        | Like `follow` without the spring.                                                                                                                                                                        |
+| `free`         | At the camera's own `transform`, looking along `yawDeg`/`pitchDeg` (±89°); `engine.cameraControl` flies it.                                                                                              |
 
 - **`rigSettings`** (REN-03) overrides distance, pitch limits and spring of follow/orbit (free reads
   only the pitch limits). `resolveFollowSettings` gives the effective values; engine's
@@ -90,13 +144,14 @@ Component data written only in Tick phases (invariant P9, ADR 0032). Review rule
 
 ## Later milestones
 
-- Side-scroller numbers move into `CameraStyle` with the Storybook preset (M03); Outlines and rim
-  light (REN-09), shadows tuning (REN-11), post FX (REN-13), Paper Cutouts (REN-14), particles
-  (REN-15).
+- Image Paper Cutouts (`*.cutout.json`) and glTF family mapping (M04); cascaded shadows and water
+  transmission (M13); LUT grading and SMAA; a compute particle path for collisions and trails;
+  adaptive quality and dynamic resolution (M18).
 
 ## Dependencies
 
 - `@toyart/core`
 - `@toyart/style`
+- `@toyart/procgen` (Paper Cutout outlines, felt tuft scatter)
 
 npm: `three` (loaded only through the dynamic import).

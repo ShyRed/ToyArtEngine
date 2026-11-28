@@ -267,6 +267,10 @@ export function platformerCourse(options: PlatformerCourseOptions = {}): LevelDe
         },
         characterController: { movement: { mode: "platformer" } },
         playerInput: {},
+        // Visual Components only (M03 §13.2): outside the State Hash, so the M02 recordings stay valid.
+        squash: {},
+        lean: {},
+        readability: { role: "player" },
         respawn: { position: { x: 0, y: 0.5, z: 0 } },
       });
       world.spawn({

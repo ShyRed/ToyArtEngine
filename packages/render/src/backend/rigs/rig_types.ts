@@ -8,7 +8,7 @@
  */
 
 import type { EntityId, EntityWith, Vec3 } from "@toyart/core";
-import type { StylePreset } from "@toyart/style";
+import type { CameraStyleValues } from "../../camera/camera_params.ts";
 import type { CameraPhysics } from "../../render_plugin.ts";
 
 /** One rig run: refilled by the dispatcher every Frame (never allocated per Frame). */
@@ -21,10 +21,11 @@ export interface RigFrame {
   followedId: EntityId | null;
   /** The camera Entity's own position (its transform, else the origin); the free rig sits there. */
   readonly own: Vec3;
-  style: Readonly<StylePreset>;
+  /** This Frame's camera numbers from the interpolated Style Vector (M03 §11.2). */
+  cameraStyle: Readonly<CameraStyleValues>;
   /** Clamped Frame delta in seconds (the real delta, or time.delta during step()). */
   dt: number;
-  /** True on the Frame the rig takes over a camera: no spring, no smoothing. */
+  /** True on the Frame the rig takes over a camera, and for deterministic captures: no spring, no smoothing. */
   snap: boolean;
   /** Width / height of the view. */
   aspect: number;
@@ -55,6 +56,29 @@ export interface RigPose {
 /** A Camera Rig: computes the pose of the used camera from its data and the followed point. */
 export interface CameraRigBehaviour {
   update(frame: Readonly<RigFrame>, out: RigPose): void;
+  /** Keeps a copy of the rig's state (springs, framing), for a deterministic capture (§11.6). */
+  save(): void;
+  /** Restores the copy {@link save} kept, so the next regular Frame is undisturbed. */
+  restore(): void;
+}
+
+/** A spring axis (core `springStep` state). */
+export interface SpringAxis {
+  value: number;
+  velocity: number;
+}
+
+/** Copies spring axes `from` → `to` (same length). */
+export function copySprings(to: readonly SpringAxis[], from: readonly SpringAxis[]): void {
+  for (let index = 0; index < to.length; index++) {
+    to[index].value = from[index].value;
+    to[index].velocity = from[index].velocity;
+  }
+}
+
+/** Three fresh spring axes (setup only). */
+export function createSprings(): [SpringAxis, SpringAxis, SpringAxis] {
+  return [{ value: 0, velocity: 0 }, { value: 0, velocity: 0 }, { value: 0, velocity: 0 }];
 }
 
 /** A pose with fresh vectors (setup only). */

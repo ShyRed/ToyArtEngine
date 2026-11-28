@@ -1,17 +1,29 @@
 /**
  * `deno task e2e`: build the sandbox and the demo game, serve each with `vite preview` (sandbox on
  * port 4173, demo on port 4174) and run the Playwright tests in `apps/sandbox/e2e/*.e2e.ts` and
- * `apps/demo/e2e/*.e2e.ts` (QA-03, §14.4 of the M01 contract, §15.5 of the M02 contract).
+ * `apps/demo/e2e/*.e2e.ts` (QA-03, §14.4 of the M01 contract, §15.5 of the M02 contract, §13.4 and
+ * §16.3 of the M03 contract).
  *
  * 1. Skipped (exit 0) unless `TOYART_E2E=1`, so `deno task ci` stays green on machines without
  *    Playwright browsers. CI sets `TOYART_E2E=1` on the Linux job after `deno task e2e:install`.
  * 2. `deno task build` (both apps) with `VITE_TOYART_AUTOMATION=true`, so the production builds
  *    honor `?automation=1` and `?debug=1` (owner decision, M01 §8.5).
- * 3. `vite preview --port <port> --strictPort` for each app, then wait until both answer.
+ * 3. `vite preview --port <port> --strictPort` for each app that has tests to run, then wait until
+ *    they answer.
  * 4. `deno test -A` with every `*.e2e.ts` file listed explicitly (a directory argument would match
  *    none, because `deno test` only collects `*_test.ts` / `*.test.ts`). The tests read the base
  *    URLs from `TOYART_E2E_URL` (sandbox) and `TOYART_E2E_DEMO_URL` (demo).
  * 5. Stop the servers and exit with the test run's code.
+ *
+ * `TOYART_E2E_ONLY=<prefix>[,<prefix>...]` runs only the e2e files whose name starts with one of the
+ * prefixes (`deno task visual` sets `visual`: QA-04 only); `TOYART_E2E_SKIP=<prefix>[,...]` leaves
+ * out the files whose name starts with one of them. CI shards the e2e files over parallel jobs with
+ * the two (`.github/workflows/ci.yml`): the last shard skips what the others run, so a new e2e file
+ * always runs somewhere. The argument `--local` (`deno task visual -- --local`) sets
+ * `TOYART_VISUAL_LOCAL=1` for the tests, so `visual.e2e.ts` writes missing local baselines.
+ *
+ * `perf/fps_probe.ts` reuses {@link buildApps}, {@link startPreview}, {@link waitForServer} and
+ * {@link stopServer}.
  *
  * The file name ends in `_test.ts`, so `deno test apps/` also loads it as a test module; everything
  * runs only when it is the main module (`deno run`), so loading it there does nothing.
@@ -20,7 +32,7 @@
  */
 
 /** One app served for the e2e tests. */
-interface ServedApp {
+export interface ServedApp {
   /** Folder under `apps/`. */
   readonly name: "sandbox" | "demo";
   readonly port: number;
@@ -40,7 +52,8 @@ const SERVER_TIMEOUT_MS = 30_000;
 const repoRoot = new URL("../../../", import.meta.url);
 const appsDir = new URL("../../", import.meta.url);
 
-function baseUrl(app: ServedApp): string {
+/** `http://localhost:<port>` of a served app. */
+export function baseUrl(app: ServedApp): string {
   return `http://localhost:${app.port}`;
 }
 
@@ -61,8 +74,16 @@ function delay(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+/** Production builds with automation enabled: both apps, or only `app`. Returns the exit code. */
+export function buildApps(app?: ServedApp["name"]): Promise<number> {
+  const env = { VITE_TOYART_AUTOMATION: "true" };
+  return app === undefined
+    ? deno(["task", "build"], repoRoot, env)
+    : deno(["task", "--cwd", `apps/${app}`, "build"], repoRoot, env);
+}
+
 /** Poll the server until it answers or the timeout passes. */
-async function waitForServer(app: ServedApp, server: Deno.ChildProcess): Promise<void> {
+export async function waitForServer(app: ServedApp, server: Deno.ChildProcess): Promise<void> {
   const exited = server.status.then((status) => status);
   const deadline = Date.now() + SERVER_TIMEOUT_MS;
   while (Date.now() < deadline) {
@@ -84,7 +105,7 @@ async function waitForServer(app: ServedApp, server: Deno.ChildProcess): Promise
 }
 
 /** Start `vite preview` for one app. */
-function startPreview(app: ServedApp): Deno.ChildProcess {
+export function startPreview(app: ServedApp): Deno.ChildProcess {
   return new Deno.Command(Deno.execPath(), {
     args: ["run", "-A", "npm:vite", "preview", "--port", String(app.port), "--strictPort"],
     cwd: new URL(`./${app.name}/`, appsDir),
@@ -94,22 +115,8 @@ function startPreview(app: ServedApp): Deno.ChildProcess {
   }).spawn();
 }
 
-/** Every `*.e2e.ts` file in `apps/<app>/e2e/`, sorted, relative to the repository root. */
-async function e2eFiles(app: ServedApp): Promise<string[]> {
-  const files: string[] = [];
-  try {
-    for await (const entry of Deno.readDir(new URL(`./${app.name}/e2e/`, appsDir))) {
-      if (entry.isFile && entry.name.endsWith(".e2e.ts")) {
-        files.push(`apps/${app.name}/e2e/${entry.name}`);
-      }
-    }
-  } catch (error) {
-    if (!(error instanceof Deno.errors.NotFound)) throw error;
-  }
-  return files.sort();
-}
-
-async function stop(server: Deno.ChildProcess): Promise<void> {
+/** Stop a preview server and wait for it to exit. */
+export async function stopServer(server: Deno.ChildProcess): Promise<void> {
   try {
     server.kill("SIGTERM");
   } catch {
@@ -118,31 +125,89 @@ async function stop(server: Deno.ChildProcess): Promise<void> {
   await server.status;
 }
 
+/** Which e2e files to run, by file name prefix (`TOYART_E2E_ONLY`, `TOYART_E2E_SKIP`). */
+export interface E2eFilter {
+  /** Run only files whose name starts with one of these (all when undefined or empty). */
+  readonly only?: readonly string[];
+  /** Leave out files whose name starts with one of these. */
+  readonly skip?: readonly string[];
+}
+
+/** Split a comma-separated prefix list (`"visual,capture"`); undefined for an unset or empty value. */
+export function parsePrefixes(value: string | undefined): string[] | undefined {
+  const prefixes = (value ?? "").split(",").map((part) => part.trim()).filter((part) =>
+    part !== ""
+  );
+  return prefixes.length === 0 ? undefined : prefixes;
+}
+
+/** Whether an e2e file name passes the filter. */
+export function matchesFilter(name: string, filter: E2eFilter): boolean {
+  const startsWithAny = (prefixes: readonly string[]) => prefixes.some((p) => name.startsWith(p));
+  if (filter.only !== undefined && filter.only.length > 0 && !startsWithAny(filter.only)) {
+    return false;
+  }
+  return filter.skip === undefined || !startsWithAny(filter.skip);
+}
+
+/**
+ * Every `*.e2e.ts` file in `apps/<app>/e2e/` that passes `filter` (all when undefined), sorted,
+ * relative to the repository root.
+ */
+export async function e2eFiles(app: ServedApp, filter: E2eFilter = {}): Promise<string[]> {
+  const files: string[] = [];
+  try {
+    for await (const entry of Deno.readDir(new URL(`./${app.name}/e2e/`, appsDir))) {
+      if (!entry.isFile || !entry.name.endsWith(".e2e.ts")) continue;
+      if (!matchesFilter(entry.name, filter)) continue;
+      files.push(`apps/${app.name}/e2e/${entry.name}`);
+    }
+  } catch (error) {
+    if (!(error instanceof Deno.errors.NotFound)) throw error;
+  }
+  return files.sort();
+}
+
 /** Steps 1 to 5; returns the exit code. */
-async function main(): Promise<number> {
+async function main(args: readonly string[]): Promise<number> {
   if (Deno.env.get("TOYART_E2E") !== "1") {
     console.log("e2e skipped (set TOYART_E2E=1)");
     return 0;
   }
-  const buildCode = await deno(["task", "build"], repoRoot, { VITE_TOYART_AUTOMATION: "true" });
+  const filter: E2eFilter = {
+    only: parsePrefixes(Deno.env.get("TOYART_E2E_ONLY")),
+    skip: parsePrefixes(Deno.env.get("TOYART_E2E_SKIP")),
+  };
+  const plan = await Promise.all(
+    SERVED_APPS.map(async (app) => ({ app, files: await e2eFiles(app, filter) })),
+  );
+  const apps = plan.filter((entry) => entry.files.length > 0);
+  if (apps.length === 0) {
+    console.error(`e2e: no *.e2e.ts file matches ${JSON.stringify(filter)}`);
+    return 1;
+  }
+  const buildCode = await buildApps(apps.length === 1 ? apps[0].app.name : undefined);
   if (buildCode !== 0) {
-    console.error(`e2e: deno task build failed (code ${buildCode})`);
+    console.error(`e2e: the build failed (code ${buildCode})`);
     return buildCode;
   }
 
-  const servers = SERVED_APPS.map((app) => ({ app, server: startPreview(app) }));
+  const servers = apps.map(({ app }) => ({ app, server: startPreview(app) }));
   let testCode = 1;
   try {
     for (const { app, server } of servers) await waitForServer(app, server);
-    const files = (await Promise.all(SERVED_APPS.map(e2eFiles))).flat();
-    const env = Object.fromEntries(SERVED_APPS.map((app) => [app.urlVariable, baseUrl(app)]));
+    const files = apps.flatMap((entry) => entry.files);
+    const env: Record<string, string> = Object.fromEntries(
+      SERVED_APPS.map((app) => [app.urlVariable, baseUrl(app)]),
+    );
+    if (args.includes("--local")) env.TOYART_VISUAL_LOCAL = "1";
     testCode = await deno(["test", "-A", ...files], repoRoot, env);
   } catch (error) {
     console.error(`e2e: ${error instanceof Error ? error.message : error}`);
   } finally {
-    for (const { server } of servers) await stop(server);
+    for (const { server } of servers) await stopServer(server);
   }
   return testCode;
 }
 
-if (import.meta.main) Deno.exit(await main());
+if (import.meta.main) Deno.exit(await main(Deno.args));
