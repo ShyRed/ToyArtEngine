@@ -121,6 +121,7 @@ Deno.test("every palette needs the reserved gameplay slots", () => {
   const error = invalid(diorama((preset) => {
     for (const id of REQUIRED_PALETTE_SLOTS) delete preset.palette.slots[id];
     preset.vfx.palette = ["coral"]; // keep the VFX palette valid without "cream"
+    preset.sky.clouds.color = "warm-paper"; // keep every Style Color resolvable without "cream"
   }));
   assertEquals(paths(error), REQUIRED_PALETTE_SLOTS.map((id) => `palette.slots.${id}`));
 });
@@ -145,4 +146,37 @@ Deno.test("problems are JSON-serializable details", () => {
   }));
   assertEquals(JSON.parse(JSON.stringify(error.problems)), error.problems);
   assertEquals(error.details, { id: "diorama" });
+});
+
+Deno.test("M03 §3.1: an unresolvable StyleColor is a problem; keys, slots and hexes resolve", () => {
+  const error = invalid(diorama((preset) => {
+    preset.rim.color = "no-such-slot";
+    preset.fog.color = "horizon";
+    preset.sky.zenith = "#123456";
+  }));
+  assertEquals(paths(error), ["rim.color"]);
+});
+
+Deno.test("M03 §3.2: recipe, metalness, ratios, ranges and durations are checked", () => {
+  const error = invalid(diorama((preset) => {
+    preset.materials.felt.microDetail = { recipe: "grain", scale: 0.01, strength: 1 };
+    preset.materials.clay.microDetail = { recipe: "none", scale: 0.01, strength: 1 };
+    preset.materials.paintedMetal.metalness = 0.5;
+    preset.animation.locomotion.fullSpeed = 0;
+    preset.rim.mask = [0.4, 0.2];
+    preset.fog.near = 50;
+    preset.fog.far = 10;
+    preset.animation.squashClamp = [1.1, 1.3];
+    preset.animation.squash.land.settleS = -0.1;
+  }));
+  assertEquals(
+    paths(error).sort(),
+    [
+      "materials.felt.microDetail.recipe",
+      "materials.paintedMetal.metalness",
+      "animation.locomotion.fullSpeed",
+      "fog.near",
+      "animation.squashClamp",
+    ].concat(["rim.mask", "animation.squash.land.settleS"]).sort(),
+  );
 });

@@ -1,7 +1,9 @@
 /**
  * Side-scroller Camera Rig (REN-05; M02 contract §8.3): `stepSideScrollerFraming` decides the view
- * center, a soft X spring (120/20/1) smooths it, and the camera sits 30 m × zoom back along a 4°
- * pitch (+ `camera.pitchDeg`) on the followed point's lane, looking along -Z with a 20° FOV.
+ * center, a soft X spring smooths it, and the camera sits `distance` × zoom back along `pitchDeg`
+ * (+ `camera.pitchDeg`) on the followed point's lane, looking along -Z. Every number comes from the
+ * Frame's `camera.sideScroller.*` style channels (`frame.cameraStyle.sideScroller`, M03 §11.3);
+ * the shipped presets carry the M02 values (30 m, 4°, 20° FOV, spring 120/20/1).
  *
  * Ground state comes from `CameraPhysics.grounded/groundY` of the followed Entity; without the seam,
  * or for an Entity that is not a character, the target counts as grounded with
@@ -12,7 +14,6 @@
 
 import { degToRad, springStep, type Vec3, vec3 } from "@toyart/core";
 import { followPose } from "../../camera/follow_pose.ts";
-import { CAMERA_RIG_DEFAULTS } from "../../camera/rig_defaults.ts";
 import {
   createSideScrollerFraming,
   type SideScrollerFraming,
@@ -20,13 +21,12 @@ import {
 } from "../../camera/side_scroller_framing.ts";
 import {
   type CameraRigBehaviour,
+  copySprings,
   limitPitch,
   MAX_SPRING_STEP,
   type RigFrame,
   type RigPose,
 } from "./rig_types.ts";
-
-const RIG = CAMERA_RIG_DEFAULTS.sideScroller;
 
 /** The input object the rig refills every Frame. */
 interface FramingInput {
@@ -57,44 +57,68 @@ export class SideScrollerRig implements CameraRigBehaviour {
   readonly #previous: Vec3 = vec3.create();
   readonly #springX = { value: 0, velocity: 0 };
   readonly #aim: Vec3 = vec3.create();
+  readonly #saved = {
+    framing: createSideScrollerFraming(),
+    previous: vec3.create(),
+    springX: [{ value: 0, velocity: 0 }],
+    velocityX: 0,
+    velocityY: 0,
+  };
 
   update(frame: Readonly<RigFrame>, out: RigPose): void {
     const camera = frame.camera?.camera;
-    const distance = RIG.distance * (camera?.zoom ?? 1);
+    const rig = frame.cameraStyle.sideScroller;
+    const distance = rig.distance * (camera?.zoom ?? 1);
     const input = this.#input;
     this.#readTarget(frame);
     input.bounds = frame.bounds;
-    input.viewHalfHeight = distance * Math.tan(degToRad(RIG.fovDeg) / 2);
+    input.viewHalfHeight = distance * Math.tan(degToRad(rig.fovDeg) / 2);
     input.viewHalfWidth = input.viewHalfHeight * frame.aspect;
 
     const framing = this.framing;
     if (frame.snap) {
       framing.initialized = false;
-      stepSideScrollerFraming(framing, input, 0);
+      stepSideScrollerFraming(framing, input, 0, rig);
       this.#springX.value = viewCenterX(framing);
       this.#springX.velocity = 0;
     } else if (frame.dt > 0) {
-      stepSideScrollerFraming(framing, input, frame.dt);
+      stepSideScrollerFraming(framing, input, frame.dt, rig);
       const goal = viewCenterX(framing);
       const steps = Math.max(1, Math.ceil(frame.dt / MAX_SPRING_STEP));
       const step = frame.dt / steps;
       for (let index = 0; index < steps; index++) {
-        springStep(this.#springX, goal, RIG.follow, step);
+        springStep(this.#springX, goal, rig.follow, step);
       }
     }
 
     this.#aim.x = this.#springX.value;
-    this.#aim.y = framing.focusY + RIG.verticalOffset + framing.fallOffset + framing.boundsOffsetY;
+    this.#aim.y = framing.focusY + rig.verticalOffset + framing.fallOffset + framing.boundsOffsetY;
     this.#aim.z = input.target.z; // the lane
-    const pitchDeg = limitPitch(RIG.pitchDeg + (camera?.pitchDeg ?? 0));
+    const pitchDeg = limitPitch(rig.pitchDeg + (camera?.pitchDeg ?? 0));
     followPose(out, this.#aim, 0, pitchDeg, distance);
-    out.fovDeg = RIG.fovDeg;
-    out.near = RIG.near;
-    out.far = RIG.far;
+    out.fovDeg = rig.fovDeg;
+    out.near = rig.near;
+    out.far = rig.far;
     out.rollDeg = 0;
     out.yawDeg = 0;
     out.pitchDeg = pitchDeg;
     out.distance = distance;
+  }
+
+  save(): void {
+    Object.assign(this.#saved.framing, this.framing);
+    vec3.copy(this.#saved.previous, this.#previous);
+    copySprings(this.#saved.springX, [this.#springX]);
+    this.#saved.velocityX = this.#input.velocityX;
+    this.#saved.velocityY = this.#input.velocityY;
+  }
+
+  restore(): void {
+    Object.assign(this.framing, this.#saved.framing);
+    vec3.copy(this.#previous, this.#saved.previous);
+    copySprings([this.#springX], this.#saved.springX);
+    this.#input.velocityX = this.#saved.velocityX;
+    this.#input.velocityY = this.#saved.velocityY;
   }
 
   /** Target, Frame-to-Frame velocity and ground state of the followed point. */

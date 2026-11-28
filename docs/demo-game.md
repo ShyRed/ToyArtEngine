@@ -1,6 +1,6 @@
 # Demo game: "Windup Playroom" (working title)
 
-**Status:** accepted (owner, 2026-11-27); M02 slice playable · **Code:** `apps/demo/` · grows with every milestone from M02
+**Status:** accepted (owner, 2026-11-27); M03 slice playable · **Code:** `apps/demo/` · grows with every milestone from M02
 
 The demo is a small, complete, original game built on ToyArtEngine the way a Game Developer would
 build one: it imports only the public engine API (`@toyart/engine` and its re-exports), never a
@@ -51,7 +51,7 @@ shapes, flat colors) until the milestone that brings the matching feature.
 | Milestone | Demo slice                                                                                                                                                                                                                                                                      |
 | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | M02       | `apps/demo/` exists. Graybox Tabletop (top-down controller, dash, ramps) and Shelf 1 (platformer controller: gaps, slopes, moving and one-way platforms); gears as trigger pickups; a three-quarter camera following the player and the side-scroller camera; rumble on landing |
-| M03       | Diorama look for the Tabletop, Storybook look for the shelves; toy materials (lacquered wood, felt, vinyl); outlines; Quality Presets                                                                                                                                           |
+| M03       | Done: Diorama look for the Tabletop, Storybook look for the shelves; toy materials (lacquered wood, felt, vinyl); outlines; Quality Presets                                                                                                                                     |
 | M04       | Hub and levels as Level/Prefab JSON; animated wind-up toy and enemies; Asset IDs                                                                                                                                                                                                |
 | M05       | Title screen, HUD (parts counter), pause menu, input glyphs, two languages                                                                                                                                                                                                      |
 | M06       | Progress stored on the server (guest account) through the dev host                                                                                                                                                                                                              |
@@ -89,6 +89,21 @@ shapes, flat colors) until the milestone that brings the matching feature.
 - **Tests**: headless smoke tests (`src/demo_smoke_test.ts` and friends) and the Playwright route
   `e2e/demo.e2e.ts` (dash, three gears, portal, a shelf gear), whose route also runs headless
   (`src/demo_route_test.ts`).
+
+## M03 additions: the look
+
+- **Style per Level:** the Tabletop is `style: "diorama"`, Shelf 1 `style: "storybook"`; the portal
+  switch changes the style at the Level load.
+- **Materials:** table top and block border lacquered `wood`, the rug `felt`, the train track
+  `paintedMetal`, books `paper` and `fabric`; shelf boards and drawers `wood`; the wind-up toy
+  `vinyl`, gears `collectible`. Every color is a Shared Palette Slot, so both Levels render under
+  either Style Preset.
+- **Readability and feel:** the toy is a `player` (outlined in Diorama; rim, back light and blob
+  shadow in Storybook), gears are `collectible` (outlined, spinning and bobbing), portals
+  `interactive`. The toy squashes on landing with the active preset's amounts and hops when it walks;
+  a collected gear squashes, bursts and then despawns; fast landings puff.
+- **Shelves backdrop:** Paper Cutout stars, clouds and a paper window with hills on Parallax Layers.
+- **HUD:** an HTML Quality Preset menu (Low/Medium/High) next to the gear counter.
 
 ## Controls (keyboard / gamepad)
 

@@ -2,10 +2,12 @@
 
 The foundation every other package builds on: a small, readable, data-first ECS, the fixed-step
 loop, the scheduler and the shared utilities (CORE-01..14, DEV-11, DEV-12). The binding API contract
-is [docs/architecture/m01-runtime-api.md §3](../../docs/architecture/m01-runtime-api.md#3-toyartcore).
+is [docs/architecture/m01-runtime-api.md §3](../../docs/architecture/m01-runtime-api.md#3-toyartcore),
+with the M03 additions in [m03-runtime-api.md §2.1](../../docs/architecture/m03-runtime-api.md#21-toyartcore-additions).
 
-Status: M01. World, schemas, queries, Resources, events, Plugins and Behaviors, scheduler, Simulation
-loop, math, seeded random, errors and logging.
+Status: M03. World, schemas, queries, Resources, events, Plugins and Behaviors, scheduler, Simulation
+loop, math, easing, seeded random, errors and logging; M03 adds Visual Components and moves the
+easing curves here from `@toyart/animation`.
 
 ## Responsibilities
 
@@ -25,9 +27,15 @@ loop, math, seeded random, errors and logging.
 - **Registration.** Plugins (`definePlugin`) are the only way to register Components, Resources,
   events, Systems and Behaviors; names are unique and the registry freezes once the Simulation
   exists.
+- **Visual Components.** `defineComponent(name, { doc, fields, visual: true })` marks presentation
+  state (feel, readability, Style Zones, Paper Cutouts, particles). Gameplay Tick Systems never read
+  them, and `hashWorld(world)` without options leaves them out, so adding them never changes a State
+  Hash or an Input Recording; `hashWorld(world, { components })` hashes them explicitly (ADR 0040).
 - **Typed events** with per-reader cursors (each declared reader sees each event exactly once).
 - **Math** with float64 World Positions (`vec2`, `vec3`, `quat`, scalar, spring, Floating Origin
-  helpers), **seeded random** (xoshiro128\*\*, `deriveSeed`, identical in C#), **debug draw** buffers.
+  helpers), **easing** (`ease(name, t)`, `EASE_NAMES`, `EaseName`; used by tweens and Style
+  Transitions; `@toyart/animation` re-exports the same bindings), **seeded random** (xoshiro128\*\*,
+  `deriveSeed`, identical in C#), **debug draw** buffers.
 - **Errors and logging.** `ToyArtError` with `TAE` codes, why/fix/docs and every validation problem;
   category loggers (`getLogger`, `setLogLevel`, `captureLogs`).
 - **Test helpers** in the separate entry point `@toyart/core/testing` (never imported by runtime

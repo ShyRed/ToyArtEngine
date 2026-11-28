@@ -19,9 +19,9 @@ Deno.test("getStylePreset with an unknown id throws TAE4003 with did-you-mean", 
   assertEquals(
     error.message.split("\n").slice(0, 2).join("\n"),
     'TAE4003 Unknown Style Preset: Style Preset "dioram".\n' +
-      'Why: No shipped Style Preset has this id (M01 ships "diorama"). Did you mean "diorama"?',
+      'Why: No shipped or registered Style Preset has this id (shipped: "diorama", "storybook"). Did you mean "diorama"?',
   );
-  throwsCode(() => getStylePreset("storybook" as StylePresetId), "TAE4003");
+  throwsCode(() => getStylePreset("storybok" as StylePresetId), "TAE4003");
   throwsCode(() => getStylePreset("toString" as StylePresetId), "TAE4003");
 });
 
@@ -130,15 +130,19 @@ Deno.test("an override that makes the preset invalid throws TAE4001 listing ever
   assert(error.problems.some((p) => p.message.includes('"colr"')), String(paths));
 });
 
-Deno.test("a string palette id in an override throws TAE4004", () => {
+Deno.test("a string palette id expands to the named palette (STY-09); unknown ids throw TAE4006", () => {
+  const twilight = resolveStyle("storybook", [{ palette: "storybook/twilight" }]);
+  assertEquals(twilight.palette.slots["sky-top"], "#3B2E7E");
+  assertEquals(twilight.palette.horizon, "#FFC2CC");
+  // Slots the named palette lacks keep the base value (per-slot merge).
+  const onDiorama = resolveStyle("diorama", [{ palette: "storybook/twilight" }]);
+  assertEquals(onDiorama.palette.slots.canopy, dioramaPreset.palette.slots.canopy);
+  assertEquals(onDiorama.palette.slots["hero-primary"], "#FF6B6B");
   const error = throwsCode(
-    () => resolveStyle("diorama", [{ palette: "storybook/twilight" }]),
-    "TAE4004",
+    () => resolveStyle("diorama", [{ palette: "storybook/twiligth" }]),
+    "TAE4006",
   );
-  assertEquals(
-    error.message.split("\n")[0],
-    'TAE4004 Unsupported style override: A style override names the palette id "storybook/twilight".',
-  );
+  assert(error.message.includes("storybook/twilight"), "did-you-mean");
 });
 
 Deno.test("a non-object override throws TAE4001 naming its index", () => {
@@ -150,7 +154,7 @@ Deno.test("a non-object override throws TAE4001 naming its index", () => {
 });
 
 Deno.test("an unknown base id throws TAE4003", () => {
-  throwsCode(() => resolveStyle("storybook" as StylePresetId), "TAE4003");
+  throwsCode(() => resolveStyle("nope" as StylePresetId), "TAE4003");
 });
 
 Deno.test("an invalid base preset throws TAE4001", () => {

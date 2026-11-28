@@ -28,6 +28,12 @@ import {
   type ValidationProblem,
   type World,
 } from "@toyart/core";
+import {
+  resolveStyleSpec,
+  styleErrors,
+  type StyleSpec,
+  type StyleTransitionOptions,
+} from "@toyart/style";
 
 /** What a Level's setup receives besides the World. */
 export interface LevelContext {
@@ -47,6 +53,10 @@ export interface LevelDefinition {
   readonly setup?: (world: World, ctx: LevelContext) => void;
   /** Set on the perspective Resource before entities spawn. Omitted: the Perspective stays as it is. */
   readonly perspective?: Perspective;
+  /** Applied at Level load after the Perspective, before entities spawn. Omitted: style unchanged. */
+  readonly style?: StyleSpec;
+  /** Omitted or durationS 0: style.set (instant). Otherwise style.transition with these options. */
+  readonly styleTransition?: StyleTransitionOptions;
 }
 
 /** Define a Level (an identity helper that keeps the definition's type). */
@@ -59,13 +69,13 @@ const levelLog = getLogger("level");
 /**
  * Internal (M02 contract §10.3), outside phases (TAE1110):
  *
- * 1. validate `level.entities` (TAE1001, TAE1003) and `level.perspective` (TAE1114), before
- *    anything changes;
+ * 1. validate `level.entities` (TAE1001, TAE1003), `level.perspective` (TAE1114) and
+ *    `level.style` (TAE4003, TAE4005, TAE4006), before anything changes;
  * 2. despawn every Entity (also ones spawned by Plugin setups) and flush, which records the
  *    synthesized trigger and contact exits;
  * 3. `physics.reset()`: a fresh Rapier World and handle space, so a Level loaded twice behaves
  *    identically;
- * 4. set the Perspective when the Level names one;
+ * 4. set the Perspective when the Level names one, then the Level's style (M03 §12.3);
  * 5. spawn `level.entities` in order and run `level.setup`;
  * 6. `physics.settle()`, so queries and Character Controllers see the Level from its first Tick.
  *
@@ -86,6 +96,7 @@ export function loadLevelNow(world: World, level: LevelDefinition): void {
   world.flush();
   world.resource("physics").reset();
   if (level.perspective !== undefined) world.resource("perspective").set(level.perspective);
+  applyLevelStyle(world, level);
 
   for (const data of level.entities ?? []) world.spawn(data);
   level.setup?.(world, {
@@ -96,6 +107,44 @@ export function loadLevelNow(world: World, level: LevelDefinition): void {
   levelLog.debug(`Level "${level.name}" loaded`, { entities: world.size });
 }
 
+/** True when the Level's style fades in (`styleTransition` with durationS > 0; its default is 2). */
+function levelStyleTransitions(level: LevelDefinition): boolean {
+  const transition = level.styleTransition;
+  return transition !== undefined && (transition.durationS ?? 2) > 0;
+}
+
+/**
+ * The Level's style (M03 §12.3): `style.set` without `styleTransition` (or with durationS 0),
+ * otherwise `style.transition` with those options. Validated by {@link validateLevelStyle} first.
+ */
+function applyLevelStyle(world: World, level: LevelDefinition): void {
+  if (level.style === undefined) return;
+  const style = world.resource("style");
+  if (levelStyleTransitions(level)) style.transition(level.style, level.styleTransition);
+  else style.set(level.style);
+}
+
+/**
+ * Step 1 for `level.style` (M03 §12.3): resolving it throws TAE4003 / TAE4005 / TAE4006; a
+ * transition to a preset with another `camera.projection` throws TAE4012 (§4.1), all before
+ * anything changes. Level loads may allocate, so reading `style.preset` here is fine.
+ */
+function validateLevelStyle(world: World, level: LevelDefinition): void {
+  if (level.style === undefined) return;
+  const style = world.resource("style");
+  const resolved = resolveStyleSpec(level.style, style.registry);
+  if (!levelStyleTransitions(level)) return;
+  const from = style.preset.camera.projection;
+  const to = resolved.camera.projection;
+  if (from !== to) {
+    throw styleErrors.projectionNotBlendable({
+      site: `Level "${level.name}" styleTransition`,
+      from,
+      to,
+    });
+  }
+}
+
 /**
  * Internal: check a Level without changing anything. Every entry is validated whatever the Game's
  * `validate` option says: an unknown Component name throws TAE1001, invalid data throws one TAE1003
@@ -104,6 +153,7 @@ export function loadLevelNow(world: World, level: LevelDefinition): void {
  */
 export function validateLevel(world: World, level: LevelDefinition): void {
   validateLevelEntities(world, level.name, level.entities ?? []);
+  validateLevelStyle(world, level);
   const perspective: unknown = level.perspective;
   if (perspective !== undefined && !(PERSPECTIVES as readonly unknown[]).includes(perspective)) {
     const value = String(perspective);

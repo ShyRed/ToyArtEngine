@@ -25,6 +25,12 @@ export class FreeRig implements CameraRigBehaviour {
     damping: 0,
   };
 
+  /** Stateless: nothing to keep. */
+  save(): void {}
+
+  /** Stateless: nothing to restore. */
+  restore(): void {}
+
   update(frame: Readonly<RigFrame>, out: RigPose): void {
     const camera = frame.camera?.camera;
     if (camera !== undefined) resolveFollowSettings(this.#settings, camera, "free");

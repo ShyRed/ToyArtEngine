@@ -46,7 +46,14 @@ Deno.test("the view lists everything registered, with its Plugin", () => {
     { name: "hello", doc: "Hello." },
   ]);
   assertEquals<unknown>(registry.components(), [
-    { name: "regMover", plugin: "hello", doc: "Moves.", fields: Mover.fields, behavior: false },
+    {
+      name: "regMover",
+      plugin: "hello",
+      doc: "Moves.",
+      fields: Mover.fields,
+      behavior: false,
+      visual: false,
+    },
   ]);
   assertEquals(registry.component("regMover")?.fields, Mover.fields);
   assertEquals(registry.component("nope"), undefined);
@@ -205,6 +212,7 @@ Deno.test("invalid names throw TAE1004", () => {
     name,
     doc: "Raw.",
     fields: {},
+    visual: false,
   });
   const badPlugins: (() => Plugin)[] = [
     () => definePlugin({ name: "Hello" }),

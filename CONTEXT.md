@@ -104,9 +104,15 @@ stored in the Entity's `tweens` Component and advanced once per Tick.
 _Avoid_: Animation (reserved for skeletal and clip animation), lerp job, interpolator
 
 **State Hash**:
-A hash of all Component data of the World (`hashWorld`, `game.stateHash()`), used to check that two
-runs are identical.
+A hash of the Component data of the World (`hashWorld`, `game.stateHash()`), used to check that two
+runs are identical. Visual Components are left out unless a caller lists them.
 _Avoid_: Checksum, world digest
+
+**Visual Component**:
+A Component that holds presentation state only (`defineComponent(..., { visual: true })`): feel,
+readability, Style Zones, Paper Cutouts, particles. Gameplay Tick Systems never read one, and the
+default State Hash leaves it out, so presentation changes never change replays.
+_Avoid_: Render component, cosmetic component, view data
 
 ## Content and places
 
@@ -156,7 +162,7 @@ _Avoid_: Physics group, mask
 
 **Trigger**:
 A sensor collider that reports overlaps (`triggerEntered`, `triggerExited`) without blocking.
-_Avoid_: Volume, zone (except Camera Zone)
+_Avoid_: Volume, zone (except Camera Zone and Style Zone)
 
 **Moving Platform**:
 A kinematic body driven along waypoints or spun (`platformPath`) that carries the characters standing
@@ -262,18 +268,82 @@ A weighted mix of Style Presets plus per-parameter overrides that a Game actuall
 _Avoid_: Custom preset, style mix
 
 **Material Family**:
-One of the fixed surface kinds of the toon material (`felt`, `wood`, `vinyl`, `clay`,
-`glossyPlastic`, ...) whose roughness, metalness and wrap come from the Style Preset (`mesh.family`).
-_Avoid_: Material type, shader, surface preset
+One of the 13 fixed surface kinds of the toy material (`felt`, `wood`, `vinyl`, `clay`,
+`glossyPlastic`, `paintedMetal`, `glassMarble`, ...) whose shading values come from the Style Preset
+and whose micro detail is one fixed Detail Recipe (`mesh.family`).
+_Avoid_: Material type, material archetype, shader, surface preset
+
+**Detail Recipe**:
+The procedural micro-detail graph a Material Family always uses (`speckle`, `fuzz`, `grain`,
+`fiber`, `glints`, ...); the Style Preset tunes only its scale and strength.
+_Avoid_: Detail texture, noise preset
 
 **Palette Slot**:
 A named color of a Style Preset's palette (`felt-grass`, `hero-primary`) that Components reference
 instead of a Hex value, so switching presets recolors the Game (`resolveColor`).
 _Avoid_: Color name, swatch, theme color
 
+**Shared Palette Slots**:
+The Palette Slots every shipped Style Preset and shipped palette defines (`SHARED_PALETTE_SLOTS`);
+content that uses only these renders under either preset and every Preset Blend.
+_Avoid_: Common colors, base palette
+
+**Style Color**:
+A color in style data outside the palette that follows palette swaps: a hex, a Palette Slot id or a
+palette key such as `horizon` (`rim.color`, grade lift, fog, sky).
+_Avoid_: Color reference (for style fields), dynamic color
+
+**Style Vector**:
+The resolved style of one Tick as one flat array of numbers (OKLab colors, degrees, 0..1 weights for
+switches), laid out from the Style Preset schema (`game.style.vector`). Blends, layers, zones and
+transitions are lerps of it; render reads it.
+_Avoid_: Style buffer, resolved preset (for the array), style state
+
+**Palette Vector**:
+The Palette Slot colors of one Tick (OKLab, three numbers per slot) kept next to the Style Vector
+(`game.style.paletteVector`), so blends, layers and transitions move Palette Slots like any other
+style value.
+_Avoid_: Palette buffer, slot array, color table
+
+**Style Layer**:
+A weighted override pushed on top of the base style (`game.style.push`), with a priority and
+optional fades; accessibility settings and Style Zones are Style Layers too.
+_Avoid_: Style modifier, overlay (the Overlay is UI), filter
+
+**Style Transition**:
+A timed blend of the base style to a new Style Preset or Preset Blend, counted in Ticks
+(`game.style.transition`, default 2 s).
+_Avoid_: Crossfade, style tween, animation
+
+**Style Zone**:
+A box or sphere volume (`styleZone`) whose Style Layer weight rises as the Entity marked
+`styleAnchor` (usually the Player Character) moves inside it.
+_Avoid_: Biome volume, style trigger, style area
+
 **Quality Preset**:
-A named set of performance settings (`low`, `medium`, `high`) independent of the Style Preset.
+A named set of performance settings (`low`, `medium`, `high`) independent of the Style Preset; the
+only thing that rebuilds shaders.
 _Avoid_: Graphics preset, detail level
+
+**Readability Role**:
+What an Entity is for the Player's eye (`readability.role`: `environment`, `character`, `player`,
+`interactive`, `collectible`, `hazard`); it decides outlines and blob shadows.
+_Avoid_: Render role, entity type, layer
+
+**Blob Shadow**:
+The soft contact disc under characters and props, drawn on every Quality Preset even without shadow
+maps.
+_Avoid_: Fake shadow, drop shadow, contact shadow (for the feature)
+
+**Animation Feel Profile**:
+The `animation` section of a Style Preset: exaggeration, squash clamps, springs, lean, locomotion,
+idle and cutout motion values the feel Components read.
+_Avoid_: Animation settings, juice config
+
+**Feel Pose**:
+The derived per-Entity squash, lean, bob and offset (`feelPose`) that `animation.feel` computes every
+Tick from the feel Components and render applies on top of `transform`.
+_Avoid_: Animation offset, juice transform
 
 **World Transformation Event**:
 An authored, Game World-wide change of state and look (for example a frozen area thawing or day turning
@@ -284,6 +354,27 @@ _Avoid_: Cutscene, weather change, scene swap
 A flat textured card with edge thickness and an outline, used for props, side-scroller background layers
 and effects.
 _Avoid_: Sprite, billboard, card, decal
+
+**Particle Preset**:
+A named particle burst recipe (`collectBurst`, `landingPuff`, `dustMotes`, ...): shape, count,
+motion, lifetime and Palette Slot colors (`PARTICLE_PRESETS`, `particleBurst`, `particleEmitter`).
+_Avoid_: Particle effect, emitter type, VFX template
+
+**Parallax Layer**:
+One of the depth bands L0 (foreground) to L5 (clouds) of a side-scroller backdrop, plus the L6 sky;
+a layer number on an Entity (`parallaxLayer`) tints it toward the horizon by the Style Preset.
+_Avoid_: Background layer, depth layer, plane
+
+**Reference Level**:
+A sandbox Level that shows every Material Family, the character lineup, Kit Pieces and Paper Cutouts
+under one Style Preset (`referenceDiorama`, `referenceStorybook`); the art-style review and the
+Visual Baselines are made from it.
+_Avoid_: Test scene, showcase, style gallery
+
+**Visual Baseline**:
+A committed reference image of one Reference Level case (Style Preset × Quality Preset) that visual
+regression compares every capture against, per backend key.
+_Avoid_: Golden image, snapshot (a Snapshot is network state), screenshot
 
 ## Multiplayer and authority
 
@@ -408,6 +499,11 @@ _Avoid_: HUD layer, canvas UI, GUI
 **Overlay Slot**:
 A named region of the Overlay (for example `top-left`, `center`, `modal`) that a Game mounts DOM into.
 _Avoid_: Panel, widget area, anchor
+
+**Negative Control**:
+A visual regression case that is deliberately wrong (outlines off, soft shading) and must fail the
+comparator, proving the comparator is sensitive enough.
+_Avoid_: Failing test, inverse test
 
 **Automation API**:
 The JSON-only control surface of a Game (`game.automation`, and `window.__toyart` in dev and

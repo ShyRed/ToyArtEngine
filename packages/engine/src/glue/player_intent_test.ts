@@ -7,7 +7,7 @@
  */
 
 import { assertEquals } from "@std/assert";
-import { activeCameraYawDeg, createGame, defineLevel, type HeadlessGame } from "../../mod.ts";
+import { createGame, defineLevel, type HeadlessGame, usedCameraYawDeg } from "../../mod.ts";
 import { GROUND, topDownCharacter } from "../testing/test_levels.ts";
 
 const level = defineLevel({
@@ -77,7 +77,7 @@ Deno.test("moveYawDeg follows the used camera's world yaw", async () => {
     camera.rig = "auto"; // threeQuarter in full3d: style yaw + camera yaw
     game.step(1);
     const intent = named(game, "player").characterIntent!;
-    assertEquals(intent.moveYawDeg, activeCameraYawDeg(game.world));
+    assertEquals(intent.moveYawDeg, usedCameraYawDeg(game.world));
     assertEquals(intent.moveYawDeg, game.style.preset.camera.yawDeg + 30);
   } finally {
     game.stop();

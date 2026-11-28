@@ -5,7 +5,7 @@
  *
  * Per Frame:
  *
- * 1. Used camera = `selectActiveCamera` (active, highest priority, then lowest id;
+ * 1. Used camera = `selectUsedCamera` (active, highest priority, then lowest id;
  *    `rigs/used_camera.ts`). Ties at the top priority log TAE2003; no active camera logs TAE2004
  *    and renders the default pose (three-quarter rig aimed at the origin). The used camera's settings are checked (TAE2007, `rigs/camera_settings_check.ts`).
  * 2. Rig = `resolveCameraRig` with the `perspective` Resource; the rig computes its pose from the
@@ -17,10 +17,16 @@
  *    rig changes, the view blends from the last displayed pose to the new rig's pose over the new
  *    camera's `blendSeconds` (`blendPose`, FOV eased alike). It snaps when the previous camera was
  *    despawned (Level load), when there was none, or when `blendSeconds` is 0.
- * 4. Shake and zoom punch: `traumaShake(trauma × shakeScale)` offsets position and look-at point
+ * 4. Shake and zoom punch: `traumaShake(trauma × shakeScale)` (renderer.shakeScale × the style's
+ *    `camera.shakeScale`, M03 §11.7) offsets position and look-at point
  *    in camera-local axes and adds roll (seed = camera id, t = `time.elapsed`); the FOV is
  *    multiplied by `zoomPunchFovScale(zoomPunch × shakeScale)`.
  * 5. `placeObject` + `lookAt` (M01 invariant 7), then the roll; FOV, near and far from the rig.
+ *
+ * Camera numbers come from the Frame's interpolated Style Vector (`CameraFrame.cameraStyle`, M03
+ * §11.2). For a deterministic capture (§11.6) `saveState` keeps the dispatcher's and every rig's
+ * state, `update(frame, true)` snaps every spring, look-ahead, dead zone and blend to its target,
+ * and `restoreState` puts the state back so the next regular Frame is undisturbed.
  *
  * Nothing is written to Components (invariant P9).
  *
@@ -29,24 +35,23 @@
 
 import {
   clamp,
-  degToRad,
   type EntityId,
   type EntityWith,
   type Perspective,
-  toOriginRelative,
   type Vec3,
   vec3,
   type World,
 } from "@toyart/core";
-import type { StylePreset } from "@toyart/style";
 import "../components.ts";
+import type { CameraStyleValues } from "../camera/camera_params.ts";
 import { resolveCameraRig } from "../camera/active_camera.ts";
 import { blendPose, easeInOutSine } from "../camera/blend.ts";
+import { createCameraStyleValues } from "../camera/camera_params.ts";
 import type { CameraRigName } from "../camera/rig_defaults.ts";
-import { traumaShake, zoomPunchFovScale } from "../camera/shake.ts";
 import type { CameraPhysics } from "../render_plugin.ts";
-import { placeObject } from "./render_sync.ts";
+import { CameraPlacement } from "./rigs/camera_placement.ts";
 import { CameraSettingsCheck } from "./rigs/camera_settings_check.ts";
+import { type DrawnPositions, fillFollowedPoint } from "./rigs/followed_point.ts";
 import { FollowRig } from "./rigs/follow_rig.ts";
 import { FreeRig } from "./rigs/free_rig.ts";
 import {
@@ -66,7 +71,8 @@ const MAX_FRAME_DELTA = 0.25;
 
 /** Inputs of one `render.camera` run. */
 export interface CameraFrame {
-  readonly style: Readonly<StylePreset>;
+  /** This Frame's camera numbers (the interpolated Style Vector's `camera` channels). */
+  readonly cameraStyle: Readonly<CameraStyleValues>;
   readonly perspective: Perspective;
   readonly realDelta: number;
   readonly delta: number;
@@ -76,10 +82,7 @@ export interface CameraFrame {
   readonly origin: Readonly<Vec3>;
 }
 
-/** Where followed Entities are drawn (render sync's slots; structural, so tests can pass a stub). */
-export interface DrawnPositions {
-  slotOf(id: EntityId): { readonly worldPosition: Readonly<Vec3> } | undefined;
-}
+export type { DrawnPositions } from "./rigs/followed_point.ts";
 
 /** What the dispatcher reads besides the World. */
 export interface CameraRigOptions {
@@ -121,18 +124,22 @@ export class CameraRig {
   readonly #rigPose = createRigPose();
   readonly #displayed = createRigPose();
   readonly #blendFrom = createRigPose();
-  readonly #shake = { offset: vec3.create(), rollDeg: 0 };
-  readonly #shaken: Vec3 = vec3.create();
-  readonly #relative: Vec3 = vec3.create();
+  readonly #placement = new CameraPlacement();
+  readonly #savedDisplayed = createRigPose();
+  readonly #savedBlendFrom = createRigPose();
+  #saved = {
+    usedId: undefined as EntityId | null | undefined,
+    usedRig: "threeQuarter" as CameraRigName,
+    blending: false,
+    blendElapsed: 0,
+    blendSeconds: 0,
+  };
   /** undefined before the first Frame; null while no camera is used. */
   #usedId: EntityId | null | undefined = undefined;
   #usedRig: CameraRigName = "threeQuarter";
   #blending = false;
   #blendElapsed = 0;
   #blendSeconds = 0;
-  #appliedFov = Number.NaN;
-  #appliedNear = Number.NaN;
-  #appliedFar = Number.NaN;
 
   constructor(three: ThreeModule, world: World, drawn: DrawnPositions, options: CameraRigOptions) {
     this.#world = world;
@@ -147,7 +154,7 @@ export class CameraRig {
       followed: vec3.create(),
       followedId: null,
       own: vec3.create(),
-      style: world.resource("style").preset,
+      cameraStyle: createCameraStyleValues(),
       dt: 0,
       snap: true,
       aspect: 16 / 9,
@@ -156,9 +163,36 @@ export class CameraRig {
     };
   }
 
-  /** A style change: the projection is re-applied on the next update (FOV and clip planes come from the rig). */
-  applyStyle(_style: Readonly<StylePreset>): void {
-    this.#appliedFov = Number.NaN;
+  /** Forces the projection to be re-applied on the next update (after a capture changed it). */
+  invalidateProjection(): void {
+    this.#placement.invalidateProjection();
+  }
+
+  /** Keeps the dispatcher's and every rig's state (deterministic capture, §11.6). */
+  saveState(): void {
+    for (const rig of Object.values(this.#rigs)) rig.save();
+    copyRigPose(this.#savedDisplayed, this.#displayed);
+    copyRigPose(this.#savedBlendFrom, this.#blendFrom);
+    const saved = this.#saved;
+    saved.usedId = this.#usedId;
+    saved.usedRig = this.#usedRig;
+    saved.blending = this.#blending;
+    saved.blendElapsed = this.#blendElapsed;
+    saved.blendSeconds = this.#blendSeconds;
+  }
+
+  /** Restores what {@link saveState} kept. */
+  restoreState(): void {
+    for (const rig of Object.values(this.#rigs)) rig.restore();
+    copyRigPose(this.#displayed, this.#savedDisplayed);
+    copyRigPose(this.#blendFrom, this.#savedBlendFrom);
+    const saved = this.#saved;
+    this.#usedId = saved.usedId;
+    this.#usedRig = saved.usedRig;
+    this.#blending = saved.blending;
+    this.#blendElapsed = saved.blendElapsed;
+    this.#blendSeconds = saved.blendSeconds;
+    this.#placement.invalidateProjection();
   }
 
   /** The rig that rendered the last Frame (tests and the debug overlay). */
@@ -171,8 +205,11 @@ export class CameraRig {
     return this.#rigs.sideScroller as SideScrollerRig;
   }
 
-  /** `render.camera`: aims the camera for this Frame. */
-  update(frame: CameraFrame): void {
+  /**
+   * `render.camera`: aims the camera for this Frame. `snap` (deterministic captures) snaps every
+   * spring, look-ahead, dead zone and blend to its target.
+   */
+  update(frame: CameraFrame, snap = false): void {
     const used = this.#usedCamera.select(frame.frame);
     const usedId = used === undefined ? null : used.id;
     const rigName = used === undefined
@@ -183,13 +220,13 @@ export class CameraRig {
 
     const rigFrame = this.#rigFrame;
     rigFrame.camera = used;
-    rigFrame.style = frame.style;
+    rigFrame.cameraStyle = frame.cameraStyle;
     rigFrame.dt = dt;
     rigFrame.aspect = this.camera.aspect > 0 ? this.camera.aspect : 16 / 9;
     rigFrame.bounds = used !== undefined && this.#settingsCheck.check(used)
       ? used.camera.bounds
       : undefined;
-    this.#followedPoint(used);
+    fillFollowedPoint(rigFrame, used, this.#world, this.#drawn);
 
     if (usedId !== this.#usedId || rigName !== this.#usedRig) {
       this.#beginTransition(used);
@@ -199,6 +236,10 @@ export class CameraRig {
     } else {
       rigFrame.snap = false;
       if (this.#blending) this.#blendElapsed += dt;
+    }
+    if (snap) {
+      rigFrame.snap = true;
+      this.#blending = false;
     }
 
     this.#rigs[rigName].update(rigFrame, this.#rigPose);
@@ -246,80 +287,16 @@ export class CameraRig {
     this.viewPitchDeg = displayed.pitchDeg;
   }
 
-  /** Shake, zoom punch, projection and the three.js camera transform. */
+  /** Shake, zoom punch, projection and the three.js camera transform (rigs/camera_placement.ts). */
   #apply(used: EntityWith<"camera"> | undefined, frame: CameraFrame): void {
-    const displayed = this.#displayed;
-    const scale = this.#options.shake.shakeScale;
     this.zoom = used?.camera.zoom ?? 1;
-    const shake = this.#shake;
-    traumaShake(shake, (used?.camera.trauma ?? 0) * scale, frame.elapsed, used?.id ?? 0);
-    const fov = displayed.fovDeg * zoomPunchFovScale((used?.camera.zoomPunch ?? 0) * scale);
-    this.#applyProjection(fov, displayed.near, displayed.far);
-
-    // Camera-local shake axes: x right, y up, z back (core yaw convention).
-    const yaw = degToRad(displayed.yawDeg);
-    const offsetX = shake.offset.x * Math.cos(yaw) + shake.offset.z * Math.sin(yaw);
-    const offsetY = shake.offset.y;
-    const offsetZ = -shake.offset.x * Math.sin(yaw) + shake.offset.z * Math.cos(yaw);
-    const shaken = this.#shaken;
-    vec3.set(
-      shaken,
-      displayed.position.x + offsetX,
-      displayed.position.y + offsetY,
-      displayed.position.z + offsetZ,
+    this.#placement.apply(
+      this.camera,
+      this.#displayed,
+      used,
+      this.#options.shake.shakeScale * frame.cameraStyle.shakeScale,
+      frame.elapsed,
+      frame.origin,
     );
-    placeObject(this.camera, shaken, frame.origin);
-    vec3.set(
-      shaken,
-      displayed.target.x + offsetX,
-      displayed.target.y + offsetY,
-      displayed.target.z + offsetZ,
-    );
-    toOriginRelative(this.#relative, shaken, frame.origin);
-    this.camera.lookAt(this.#relative.x, this.#relative.y, this.#relative.z);
-    const roll = displayed.rollDeg + shake.rollDeg;
-    if (roll !== 0) this.camera.rotateZ(degToRad(roll));
-  }
-
-  #applyProjection(fov: number, near: number, far: number): void {
-    if (fov === this.#appliedFov && near === this.#appliedNear && far === this.#appliedFar) return;
-    this.#appliedFov = fov;
-    this.#appliedNear = near;
-    this.#appliedFar = far;
-    this.camera.fov = fov;
-    this.camera.near = near;
-    this.camera.far = far;
-    this.camera.updateProjectionMatrix();
-  }
-
-  /** Fills the rig frame's followed point, followed Entity and the camera's own position. */
-  #followedPoint(used: EntityWith<"camera"> | undefined): void {
-    const frame = this.#rigFrame;
-    frame.followedId = null;
-    if (used === undefined) {
-      vec3.set(frame.own, 0, 0, 0);
-      vec3.set(frame.followed, 0, 0, 0);
-      return;
-    }
-    if (used.transform !== undefined) vec3.copy(frame.own, used.transform.position);
-    else vec3.set(frame.own, 0, 0, 0);
-    const followId = used.camera.follow;
-    if (followId !== null) {
-      const followed = this.#world.get(followId);
-      if (followed !== undefined) {
-        const slot = this.#drawn.slotOf(followId);
-        if (slot !== undefined) {
-          frame.followedId = followId;
-          vec3.copy(frame.followed, slot.worldPosition);
-          return;
-        }
-        if (followed.transform !== undefined) {
-          frame.followedId = followId;
-          vec3.copy(frame.followed, followed.transform.position);
-          return;
-        }
-      }
-    }
-    vec3.copy(frame.followed, frame.own);
   }
 }

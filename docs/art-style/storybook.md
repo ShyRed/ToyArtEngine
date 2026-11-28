@@ -7,10 +7,18 @@ music, collectibles sparkle, and levels can suddenly **transform** (palette, gra
 Character animation is extremely expressive.
 
 Preset id: `storybook`. All shared rules from [principles.md](principles.md) apply; this file lists only the values.
+The shipped values live in [`packages/style/presets/storybook.style.json`](../../packages/style/presets/storybook.style.json),
+the source of truth since M03 ([ADR 0039](../adr/0039-style-presets-as-json-assets.md)); this file explains them,
+and the preset tests check the JSON against its palette table. The sandbox Reference Level `referenceStorybook`
+shows this preset (review record: [M03](../roadmap/m03-style-system.md#art-style-review)).
 
 ## Camera rig
 
 Gameplay happens on the plane **z = 0** (physics locks Z, see [ADR 0007](../adr/0007-rapier-physics-for-all-perspectives.md)). The camera looks along −Z from positive Z.
+
+The numbers below are the **side-scroller rig's** (`camera.sideScroller` in the preset JSON). The preset's
+three-quarter `camera.*` numbers equal Diorama's, so a Diorama/Storybook Preset Blend never swings the camera
+([ADR 0039](../adr/0039-style-presets-as-json-assets.md)).
 
 | Parameter             | Default                                                                                                                          | Range   | Notes                                                              |
 | --------------------- | -------------------------------------------------------------------------------------------------------------------------------- | ------- | ------------------------------------------------------------------ |
@@ -88,15 +96,16 @@ panel), `focus` `#3D7BFF`, `danger` `#5E22A8`, display font Fredoka 700. UI colo
 ### Readability check
 
 OKLCH lightness of gameplay colors against what is actually behind them: the horizon band and L2/L3 hills (after
-atmospheric tint) behind the player, the grass caps under items. Required ΔL ≥ 0.15 (principles §3.5).
+the full Parallax Layer transform: atmospheric tint, then contrast around L 0.75) behind the player, the grass caps
+under items. Required ΔL ≥ 0.15 (principles §3.5).
 
 | Palette    | `hero-primary` vs horizon / L2 hill / grass cap | `hazard` vs hero / grass cap / sky-top | `collectible` vs hazard / hero | Collectible vs backgrounds   |
 | ---------- | ----------------------------------------------- | -------------------------------------- | ------------------------------ | ---------------------------- |
 | `meadow`   | 0.61 vs 0.91 / 0.81 / 0.77 → 0.30 / 0.21 / 0.16 | 0.42 → 0.19 / 0.34 / 0.32              | 0.85 → 0.42 / 0.24             | 0.02–0.11: outline required  |
 | `candy`    | 0.62 vs 0.94 / 0.91 / 0.84 → 0.32 / 0.29 / 0.22 | 0.40 → 0.22 / 0.44 / 0.41              | 0.85 → 0.45 / 0.22             | 0.01–0.10: outline required  |
-| `twilight` | 0.71 vs 0.87 / 0.55 / 0.74 → 0.16 / 0.16 / 0.03 | 0.35 → 0.36 / 0.39 / 0.01              | 0.89 → 0.54 / 0.18             | ≥ 0.15 except horizon (0.02) |
+| `twilight` | 0.71 vs 0.87 / 0.58 / 0.74 → 0.16 / 0.13 / 0.03 | 0.35 → 0.36 / 0.39 / 0.01              | 0.89 → 0.54 / 0.18             | ≥ 0.15 except horizon (0.02) |
 
-Known weak spots and their fixes: twilight hero vs L3 hills (ΔL 0.12; the white-pink rim at intensity 0.7 and the back light outline the silhouette) and vs grass cap (the cap is under the feet, and the blob shadow plus rim
+Known weak spots and their fixes: twilight hero vs the L2 and L3 hills (ΔL 0.13 after the L2 transform, 0.12 vs L3; the white-pink rim at intensity 0.7 and the back light outline the silhouette; `READABILITY_EXCEPTIONS` records the L2 pair) and vs grass cap (the cap is under the feet, and the blob shadow plus rim
 separate them); twilight hazards against the dark sky-top (light stripes and rim carry them); collectibles in every
 palette (default outline on, bloom, sparkle, spin). Simulated deuteranopia ΔE between hero and hazard: meadow 0.34,
 twilight 0.41.

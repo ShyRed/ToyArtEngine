@@ -14,6 +14,7 @@ import { coreErrorTemplates } from "../../core/src/errors/core_errors.ts";
 import { animationErrorTemplates } from "../../animation/src/animation_errors.ts";
 import { inputErrorTemplates } from "../../input/src/input_errors.ts";
 import { physicsErrorTemplates } from "../../physics/src/physics_errors.ts";
+import { procgenErrorTemplates } from "../../procgen/src/procgen_errors.ts";
 import { renderErrorTemplates } from "../../render/src/render_errors.ts";
 import { styleErrorTemplates } from "../../style/src/style_errors.ts";
 import { engineErrorTemplates } from "./engine_errors.ts";
@@ -30,6 +31,8 @@ const CATALOGS: readonly {
   { pkg: "style", prefix: /^TAE4\d{3}$/, templates: styleErrorTemplates },
   { pkg: "animation", prefix: /^TAE5\d{3}$/, templates: animationErrorTemplates },
   { pkg: "physics", prefix: /^TAE6\d{3}$/, templates: physicsErrorTemplates },
+  // ADR 0038: TAE79xx belongs to procgen (the M04 world catalog keeps 7000-7899).
+  { pkg: "procgen", prefix: /^TAE79\d{2}$/, templates: procgenErrorTemplates },
   { pkg: "engine", prefix: /^TAE9\d{3}$/, templates: engineErrorTemplates },
 ];
 

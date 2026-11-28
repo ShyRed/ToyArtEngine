@@ -4,7 +4,7 @@
  * @module
  */
 
-import { defineErrors, errorTemplate } from "@toyart/core";
+import { defineErrors, errorTemplate, formatDidYouMean as hint } from "@toyart/core";
 
 /** The catalog templates (code, title, level, text). Tests and docs read these. */
 export const renderErrorTemplates = {
@@ -80,6 +80,75 @@ export const renderErrorTemplates = {
     why: () =>
       "bounds.min exceeds bounds.max on some axis, or rigSettings.minPitchDeg exceeds rigSettings.maxPitchDeg.",
     fix: () => "Swap or fix the bounds or pitch limits.",
+  }),
+  qualitySwitchFailed: errorTemplate<{ level: string; previous: string; reason: string }>()({
+    code: "TAE2008",
+    title: "Quality switch failed",
+    level: "error",
+    what: (p) => `Switching to Quality Preset "${p.level}" failed: ${p.reason}.`,
+    why: (p) => `The new Quality Preset's graphs failed to compile; "${p.previous}" is restored.`,
+    fix: () =>
+      "Check the console for the shader error; report it with renderInfo(); stay on the previous preset.",
+  }),
+  unknownQualityPreset: errorTemplate<{ level: string; candidates: readonly string[] }>()({
+    code: "TAE2009",
+    title: "Unknown Quality Preset",
+    level: "error",
+    what: (p) => `Quality Preset "${p.level}".`,
+    why: (p) => `Quality Presets are a fixed set.${hint(p.candidates)}`,
+    fix: () => 'Use "low", "medium" or "high".',
+  }),
+  invalidPaperCutout: errorTemplate<{ entity: number; reason: string }>()({
+    code: "TAE2010",
+    title: "Invalid Paper Cutout",
+    level: "warn",
+    what: (p) => `Paper Cutout ${p.entity}: ${p.reason}; it renders as a rect of its size.`,
+    why: () =>
+      "A cutout must be a simple polygon (3..64 points, non-zero area); one renderable per Entity.",
+    fix: () => "Fix the points (or use a generated shape); remove mesh from cutout Entities.",
+  }),
+  particleCapacityExceeded: errorTemplate<{ capacity: number; quality: string }>()({
+    code: "TAE2011",
+    title: "Particle capacity exceeded",
+    level: "warn",
+    what: (p) =>
+      `More than ${p.capacity} live particles on Quality Preset "${p.quality}"; the oldest were overwritten.`,
+    why: () => "The particle ring buffer has a fixed capacity per Quality Preset.",
+    fix: () => "Lower rate or count, or accept it (VFX are cosmetic); low has 1024.",
+  }),
+  unknownParticlePreset: errorTemplate<{ preset: string; candidates: readonly string[] }>()({
+    code: "TAE2012",
+    title: "Unknown particle preset",
+    level: "error",
+    what: (p) => `Particle preset "${p.preset}".`,
+    why: (p) => `Presets are a fixed table in M03.${hint(p.candidates)}`,
+    fix: () => "Use a ParticlePresetName.",
+  }),
+  unexpectedRecompile: errorTemplate<
+    { materialKey: string; entity: number | null; context: string; transition: number | null }
+  >()({
+    code: "TAE2013",
+    title: "Unexpected recompile",
+    level: "warn",
+    what: (p) =>
+      `Render object of material "${p.materialKey}" (Entity ${
+        p.entity ?? "none"
+      }, ${p.context}) was node-built a second time${
+        p.transition === null ? "" : ` during style transition ${p.transition}`
+      }.`,
+    why: () =>
+      "Something changed a cache-keyed property, node slot, geometry attributes, visibility setup, camera type or the light/fog/sky setup at runtime (invariants U1, U3).",
+    fix: () => "Drive the value through a uniform, or change it only inside a Quality switch.",
+  }),
+  qualityStepDown: errorTemplate<{ from: string; to: string; meanFrameMs: number }>()({
+    code: "TAE2014",
+    title: "Quality step down",
+    level: "warn",
+    what: (p) =>
+      `Mean Frame time ${p.meanFrameMs.toFixed(1)} ms; Quality Preset "${p.from}" -> "${p.to}".`,
+    why: () => "The mean Frame time exceeded 20 ms for 3 s on the current Quality Preset.",
+    fix: () =>
+      'None needed; set renderer.autoQuality = false or quality: "high" to keep the preset.',
   }),
 } as const;
 

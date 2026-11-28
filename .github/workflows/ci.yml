@@ -1,6 +1,7 @@
 # CI for ToyArtEngine. Three independent jobs:
 #   deno    - TypeScript side: fmt, lint, type-check, tests, allocation gates, protocol codegen
-#             check, sandbox build and the Playwright e2e test of the sandbox (TOYART_E2E=1)
+#             check, sandbox build and the Playwright e2e tests (TOYART_E2E=1), including the
+#             QA-04 visual regression; its actual/diff images are uploaded on every run
 #   dotnet  - C# side: format check, build, test (Linux + Windows), pack NuGet packages (artifact)
 #   aot     - Native AOT publish of the DevHost for linux-x64 (proves the server stays AOT-clean)
 # Run the same commands locally: see AGENTS.md ("Commands").
@@ -29,10 +30,12 @@ jobs:
   deno:
     name: Deno (TypeScript)
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 35
     env:
       # deno task e2e skips unless this is set (QA-03, M01 contract §14.4).
       TOYART_E2E: "1"
+      # QA-04 (M03 contract §13.4): a missing baseline of this backend key fails visual.e2e.ts.
+      TOYART_VISUAL_REQUIRE: webgl2-swiftshader-linux
     steps:
       - uses: actions/checkout@v7
 
@@ -51,6 +54,17 @@ jobs:
 
       - name: deno task ci
         run: deno task ci
+
+      # always(), not failure(): a green run's actuals are what `deno task visual:accept` takes
+      # (apps/sandbox/baselines/README.md).
+      - name: Upload visual regression results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: visual-regression
+          path: apps/sandbox/e2e/out/visual/
+          if-no-files-found: ignore
+          retention-days: 14
 
   dotnet:
     name: .NET (${{ matrix.os }})

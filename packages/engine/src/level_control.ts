@@ -78,10 +78,12 @@ export class LevelControlState implements LevelControl {
   #pending: LevelDefinition | null = null;
   /** An afterTick callback is queued (it loads whatever is pending when it runs). */
   #scheduled = false;
+  readonly #onLoaded: () => void;
 
-  constructor(world: World, scheduler: TickBoundaryScheduler) {
+  constructor(world: World, scheduler: TickBoundaryScheduler, onLoaded: () => void = () => {}) {
     this.#world = world;
     this.#scheduler = scheduler;
+    this.#onLoaded = onLoaded;
   }
 
   get current(): string | null {
@@ -115,11 +117,13 @@ export class LevelControlState implements LevelControl {
   /**
    * Step 7 of §10.3: called by {@link loadLevel} after every load. Clears the request that was
    * pending before the load (a load replaces it), but not one made during the load (from
-   * `level.setup`), which still switches at the next Tick boundary.
+   * `level.setup`), which still switches at the next Tick boundary. Then notifies the
+   * Level-loaded listener (the renderer prewarm, M03 §11.4).
    */
   noteLoaded(name: string, pendingBeforeLoad: LevelDefinition | null): void {
     this.#current = name;
     if (this.#pending === pendingBeforeLoad) this.#pending = null;
+    this.#onLoaded();
   }
 
   #switchToPending(): void {
@@ -147,13 +151,17 @@ export function loadLevel(world: World, level: LevelDefinition): void {
   state?.noteLoaded(level.name, pendingBeforeLoad);
 }
 
-/** Resource "level" for one Game: requests are queued on `scheduler` (the Simulation's afterTick). */
+/**
+ * Resource "level" for one Game: requests are queued on `scheduler` (the Simulation's afterTick);
+ * `onLoaded` runs after every Level load.
+ */
 export function createLevelControlResource(
   scheduler: TickBoundaryScheduler,
+  onLoaded?: () => void,
 ): ResourceDefinition<"level", LevelControl> {
   return defineResource("level", {
     doc:
       "The current Level and Level switches requested from gameplay (run at the next Tick boundary).",
-    create: (world): LevelControl => new LevelControlState(world, scheduler),
+    create: (world): LevelControl => new LevelControlState(world, scheduler, onLoaded),
   });
 }

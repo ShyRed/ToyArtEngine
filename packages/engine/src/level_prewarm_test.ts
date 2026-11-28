@@ -1,0 +1,64 @@
+/**
+ * The renderer prewarm schedule after Level loads (M03 contract §11.4): a load marks a prewarm as
+ * pending, the next rendered Frame starts it once, `idle()` waits for it, a failure is logged, and
+ * nothing happens without an attached renderer.
+ *
+ * @module
+ */
+
+import { assertEquals } from "@std/assert";
+import { captureLogs } from "@toyart/core";
+import { createLevelPrewarm } from "./level_prewarm.ts";
+
+Deno.test("a Level load starts one prewarm at the next rendered Frame", async () => {
+  const schedule = createLevelPrewarm();
+  let calls = 0;
+  schedule.attach(() => {
+    calls++;
+    return Promise.resolve();
+  });
+  schedule.frameRendered();
+  assertEquals(calls, 0, "no Level loaded yet");
+  schedule.levelLoaded();
+  assertEquals(calls, 0, "not at the load itself");
+  schedule.frameRendered();
+  schedule.frameRendered();
+  assertEquals(calls, 1);
+  await schedule.idle();
+});
+
+Deno.test("idle() waits for the pending prewarm's Frame and for the prewarm to finish", async () => {
+  const schedule = createLevelPrewarm();
+  const order: string[] = [];
+  schedule.attach(async () => {
+    order.push("prewarm started");
+    await Promise.resolve();
+    order.push("prewarm done");
+  });
+  schedule.levelLoaded();
+  const idle = schedule.idle().then(() => order.push("idle"));
+  await Promise.resolve();
+  order.push("frame");
+  schedule.frameRendered();
+  await idle;
+  assertEquals(order, ["frame", "prewarm started", "prewarm done", "idle"]);
+});
+
+Deno.test("a failed prewarm is logged, not rethrown; detached or headless schedules do nothing", async () => {
+  const logs = captureLogs();
+  try {
+    const schedule = createLevelPrewarm();
+    schedule.attach(() => Promise.reject(new Error("compile failed")));
+    schedule.levelLoaded();
+    schedule.frameRendered();
+    await schedule.idle();
+    assertEquals(logs.records.some((r) => r.message.includes("compile failed")), true);
+
+    const headless = createLevelPrewarm();
+    headless.levelLoaded();
+    headless.frameRendered();
+    await headless.idle(); // resolves at once: nothing attached
+  } finally {
+    logs.dispose();
+  }
+});

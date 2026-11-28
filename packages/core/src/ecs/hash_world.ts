@@ -21,9 +21,12 @@ import { type CompiledFields, compileFields, wordHasher } from "./hash_world_enc
 
 /** Options of {@link hashWorld}. */
 export interface HashWorldOptions {
-  /** Only these Components (default: every registered Component). Unknown names: TAE1001. */
+  /**
+   * Exactly these Components, visual or not (default: every registered non-visual Component,
+   * M03 §2.1). Unknown names: TAE1001.
+   */
   readonly components?: readonly ComponentName[];
-  /** Skip these Components (default: none). Unknown names: TAE1001. */
+  /** Skip these Components from the default set (default: none). Unknown names: TAE1001. */
   readonly exclude?: readonly ComponentName[];
 }
 
@@ -38,6 +41,8 @@ interface HashPlan {
   readonly names: readonly string[];
   /** Compiled schemas, aligned with `names`. */
   readonly schemas: readonly CompiledFields[];
+  /** Visual-only flags (M03 §2.1), aligned with `names`. */
+  readonly visual: readonly boolean[];
   /** Registered names, for the TAE1001 check of the options. */
   readonly known: ReadonlySet<string>;
 }
@@ -65,18 +70,23 @@ export function hashWorld(world: World, options?: HashWorldOptions): number {
   if (only !== undefined) checkNames(world.registry, plan, only);
   if (exclude !== undefined) checkNames(world.registry, plan, exclude);
 
+  const noOptions = only === undefined && exclude === undefined;
+
   const count = sortLiveIds(world);
   const hasher = wordHasher;
   hasher.begin();
   for (let i = 0; i < count; i++) {
     const id = sortedIds[i];
     const entity = world.get(id as EntityId) as unknown as Readonly<Record<string, unknown>>;
+    if (noOptions && hasOnlyVisualComponents(plan, entity)) continue;
     hasher.word(id);
     for (let c = 0; c < plan.names.length; c++) {
       const name = plan.names[c];
       const data = entity[name];
       if (data === undefined) continue;
-      if (only !== undefined && !only.includes(name as ComponentName)) continue;
+      if (only !== undefined) {
+        if (!only.includes(name as ComponentName)) continue;
+      } else if (plan.visual[c]) continue;
       if (exclude !== undefined && exclude.includes(name as ComponentName)) continue;
       hasher.string(name);
       hasher.fields(plan.schemas[c], data as Readonly<Record<string, unknown>>);
@@ -95,10 +105,28 @@ function planFor(registry: RegistryView): HashPlan {
     componentCount: components.length,
     names: sorted.map((component) => component.name),
     schemas: sorted.map((component) => compileFields(component.fields, component.name)),
+    visual: sorted.map((component) => component.visual === true),
     known: new Set(sorted.map((component) => component.name)),
   };
   plans.set(registry, plan);
   return plan;
+}
+
+/**
+ * True when the Entity has at least one Component and every one of them is visual (M03 §2.1: such
+ * Entities are skipped entirely by the no-options call). An Entity without Components is not skipped.
+ */
+function hasOnlyVisualComponents(
+  plan: HashPlan,
+  entity: Readonly<Record<string, unknown>>,
+): boolean {
+  let any = false;
+  for (let c = 0; c < plan.names.length; c++) {
+    if (entity[plan.names[c]] === undefined) continue;
+    if (!plan.visual[c]) return false;
+    any = true;
+  }
+  return any;
 }
 
 /** TAE1001 (with did-you-mean) for the first name in `names` that is not a registered Component. */

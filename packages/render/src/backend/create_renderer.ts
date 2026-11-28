@@ -1,6 +1,9 @@
 /**
  * WebGPURenderer creation: forceWebGL fallback, DPR cap from the Quality Preset, ResizeObserver.
  *
+ * The renderer is created with `antialias: false` and no renderer tone mapping: the post pipeline
+ * (M03 §8.1) owns MSAA (the scene pass's samples), Neutral tone mapping and the sRGB encode.
+ *
  * - `"auto"`: WebGPU, and three.js falls back to WebGL2 by itself when WebGPU is unavailable.
  * - `"webgl2"`: `forceWebGL: true`.
  * - `"webgpu"`: never falls back; TAE2001 when WebGPU is unavailable.
@@ -111,7 +114,7 @@ export async function createRenderer(
   try {
     renderer = new three.WebGPURenderer({
       canvas,
-      antialias: true,
+      antialias: false, // MSAA is the scene pass's samples (M03 §8.1)
       forceWebGL: preference === "webgl2",
     });
     await renderer.init();
@@ -126,8 +129,9 @@ export async function createRenderer(
     throw noBackend(preference, "three.js fell back to WebGL2");
   }
 
-  // principles.md §4: physically based intensities, Neutral tone mapping, exposure 1.0.
-  renderer.toneMapping = three.NeutralToneMapping;
+  // principles.md §4: Neutral tone mapping at exposure 1.0, applied manually in the post graph
+  // (stage 5) before its own sRGB encode (stage 6), so the renderer itself does neither.
+  renderer.toneMapping = three.NoToneMapping;
   renderer.toneMappingExposure = 1;
   renderer.outputColorSpace = three.SRGBColorSpace;
   renderer.shadowMap.enabled = quality.shadowMapSize > 0;
@@ -137,19 +141,20 @@ export async function createRenderer(
 }
 
 /**
- * Keeps the drawing buffer and the camera aspect in sync with the container's size. Returns the
- * function that stops observing.
+ * Keeps the drawing buffer and the camera aspect in sync with the container's size. The pixel ratio
+ * cap is read at every resize: the cap of the Quality Preset shown on the canvas, which a Quality
+ * switch changes only at its swap (§8.5 step 6). Returns the function that stops observing.
  */
 export function observeContainerSize(
   container: HTMLElement,
   renderer: WebGPURenderer,
   camera: PerspectiveCamera,
-  pixelRatioCap: number,
+  pixelRatioCap: () => number,
 ): () => void {
   const resize = () => {
     const width = Math.max(1, Math.floor(container.clientWidth));
     const height = Math.max(1, Math.floor(container.clientHeight));
-    renderer.setPixelRatio(cappedPixelRatio(pixelRatioCap));
+    renderer.setPixelRatio(cappedPixelRatio(pixelRatioCap()));
     // The canvas is sized by CSS (100% of the container); only the drawing buffer changes here.
     renderer.setSize(width, height, false);
     camera.aspect = width / height;

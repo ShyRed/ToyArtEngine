@@ -1,13 +1,20 @@
 /**
  * The debug overlay's rows (DEV-08, §8.4 of the M01 contract, §10.4 of the M02 contract) and its
- * keys (F3 overlay, F4 physics debug view). The DOM part is covered by
+ * keys (F3 overlay, F4 physics debug view), plus the M03 rows (quality, style, programs; §12.6). The DOM part is covered by
  * `apps/sandbox/e2e/hello.e2e.ts`, which reads `[data-toyart-overlay-backend]`.
  *
  * @module
  */
 
 import { assertEquals } from "@std/assert";
-import { backendLabel, debugKey, overlayRows, type OverlaySnapshot } from "./debug_overlay.ts";
+import {
+  backendLabel,
+  debugKey,
+  overlayRows,
+  type OverlaySnapshot,
+  qualityLabel,
+  styleLabel,
+} from "./debug_overlay.ts";
 
 const snapshot: OverlaySnapshot = {
   fps: 59.6,
@@ -20,6 +27,10 @@ const snapshot: OverlaySnapshot = {
   triangles: 10725,
   physics: { bodies: 203, awakeBodies: 12, characters: 2, stepMs: 0.4249 },
   heapMb: 10.06,
+  quality: { level: "high", auto: true, switching: false },
+  style: { blend: { diorama: 0.7, storybook: 0.3 }, layers: 2, transitioning: true },
+  programs: 38,
+  rebuilds: 0,
 };
 
 Deno.test("the overlay shows the §8.4 values in order", () => {
@@ -36,7 +47,37 @@ Deno.test("the overlay shows the §8.4 values in order", () => {
     { key: "characters", label: "Characters", value: "2" },
     { key: "physics-ms", label: "Physics", value: "0.42 ms" },
     { key: "heap", label: "JS heap", value: "10.1 MB" },
+    { key: "quality", label: "Quality", value: "high (auto)" },
+    {
+      key: "style",
+      label: "Style",
+      value: "diorama 0.70 · storybook 0.30 · 2 layers · transitioning",
+    },
+    { key: "programs", label: "Programs", value: "38 programs · 0 rebuilds" },
   ]);
+});
+
+Deno.test("M03 rows: quality while switching, a plain style, rebuilds (§12.6)", () => {
+  assertEquals(
+    qualityLabel({ level: "medium", auto: false, switching: true }),
+    "medium · switching",
+  );
+  assertEquals(qualityLabel({ level: "low", auto: false, switching: false }), "low");
+  assertEquals(
+    styleLabel({ blend: { storybook: 1 }, layers: 0, transitioning: false }),
+    "storybook 1.00",
+  );
+  assertEquals(
+    styleLabel({ blend: { diorama: 1 }, layers: 1, transitioning: false }),
+    "diorama 1.00 · 1 layer",
+  );
+  const rows = overlayRows({ ...snapshot, style: null, programs: 77, rebuilds: 3 });
+  assertEquals(rows.map((row) => row.key).includes("style"), false);
+  assertEquals(rows.at(-1), {
+    key: "programs",
+    label: "Programs",
+    value: "77 programs · 3 rebuilds",
+  });
 });
 
 Deno.test("the physics rows exist only with a physics Resource", () => {

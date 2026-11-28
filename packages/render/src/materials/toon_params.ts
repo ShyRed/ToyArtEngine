@@ -1,16 +1,25 @@
 /**
- * Toon material parameters derived from the Style Preset (REN-08). Pure and headless-tested.
+ * Toon material parameters derived from a Style Preset (REN-08). Pure and headless-tested.
  *
- * The backend copies these values into the shared toon uniforms (`backend/toon_material.ts`). The
+ * Since M03 the backend no longer reads these per Frame: the shared toy uniforms are written from
+ * the Style Vector (`backend/style_uniforms.ts`, whose band channels are padded exactly like
+ * {@link toonParamsFromStyle}), and the per-material values come from `family_params.ts`. These
+ * functions stay as the public, preset-level view of the same numbers (tools, tests, docs). The
  * band layout is fixed (4 thresholds, 5 values), so changing a preset or the band count never
  * recompiles shaders: unused thresholds are padded with 1 and unused values repeat the last value,
- * so crossing a padded threshold changes nothing.
+ * so crossing a padded threshold changes nothing. The per-pixel lighting math is
+ * `toy_lighting_math.ts`.
  *
  * @module
  */
 
 import type { ColorRef, Hex } from "@toyart/core";
-import { type MaterialFamilyId, resolveColor, type StylePreset } from "@toyart/style";
+import {
+  type MaterialFamilyId,
+  resolveColor,
+  resolveStyleColor,
+  type StylePreset,
+} from "@toyart/style";
 
 /** Everything the shared toon uniforms hold, derived from the resolved Style Preset. */
 export interface ToonParams {
@@ -90,14 +99,18 @@ export function toonParamsFromStyle(style: Readonly<StylePreset>): ToonParams {
     shadowTint: palette.shadowTint,
     shadowStrength: lighting.shadows.strength,
     minBrightness: lighting.shadows.minBrightness,
-    rim: { power: rim.power, intensity: rim.intensity, color: rim.color },
+    rim: {
+      power: rim.power,
+      intensity: rim.intensity,
+      color: resolveStyleColor(palette, rim.color),
+    },
     gradient: { top: shading.gradient.top, bottom: shading.gradient.bottom },
   };
 }
 
 /**
  * Per-material inputs: resolved base color plus the family's roughness/metalness/wrap (-1 = use global wrap).
- * An unknown palette slot throws TAE4002 (from `resolveColor`); render sync logs it as a warning
+ * An unknown Palette Slot throws TAE4002 (from `resolveColor`); render sync logs it as a warning
  * and draws magenta instead.
  */
 export function toonSurfaceFromStyle(

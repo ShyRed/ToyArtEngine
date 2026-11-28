@@ -12,20 +12,28 @@
  *   the unit box. They are reference counted; unused ones are disposed once more than
  *   {@link MAX_IDLE_KEYED} pile up (a size tween would otherwise grow the cache without bound).
  *
+ * Every geometry carries `position`, `normal` and the smoothed `outlineNormal` (computed once at
+ * creation, outlined or not), so the attribute set never varies and a hull added later never needs
+ * a new geometry variant (M03 contract §6.1, §7.1). The builders are in `geometry_builders.ts`.
+ *
  * @module
  */
 
 import type { Vec3 } from "@toyart/core";
-import type { BufferGeometry, ThreeModule, Vector2 } from "./three_types.ts";
+import {
+  buildBevelledCylinder,
+  buildRoundedBox,
+  normalizeToUnitBox,
+  RADIAL_SEGMENTS,
+} from "./geometry_builders.ts";
+import { addOutlineNormals } from "./outline/smooth_normals.ts";
+import type { BufferGeometry, ThreeModule } from "./three_types.ts";
 
 /** The `mesh.shape` values. */
 export type MeshShape = "roundedBox" | "box" | "sphere" | "capsule" | "cylinder" | "cone" | "torus";
 
 /** Unused keyed geometries kept for reuse before the oldest are disposed. */
 const MAX_IDLE_KEYED = 64;
-/** Segments of each rounded edge (principles.md §2.1: 3 at high quality). */
-const BEVEL_SEGMENTS = 3;
-const RADIAL_SEGMENTS = 32;
 
 interface KeyedEntry {
   readonly geometry: BufferGeometry;
@@ -61,7 +69,8 @@ export class GeometryCache {
     if (!isKeyed(shape, cornerRadius)) return this.#unitGeometry(shape);
     let entry = this.#keyed.get(key);
     if (entry === undefined) {
-      const geometry = normalizeToUnitBox(this.#buildKeyed(shape, size, cornerRadius));
+      const built = normalizeToUnitBox(this.#buildKeyed(shape, size, cornerRadius));
+      const geometry = addOutlineNormals(this.#three, built);
       entry = { geometry, references: 0 };
       this.#keyed.set(key, entry);
       this.#byGeometry.set(geometry, key);
@@ -108,7 +117,7 @@ export class GeometryCache {
   #unitGeometry(shape: MeshShape): BufferGeometry {
     let geometry = this.#unit.get(shape);
     if (geometry === undefined) {
-      geometry = this.#buildUnit(shape);
+      geometry = addOutlineNormals(this.#three, this.#buildUnit(shape));
       this.#unit.set(shape, geometry);
     }
     return geometry;
@@ -163,135 +172,4 @@ function isKeyed(shape: MeshShape, cornerRadius: number): boolean {
 
 function positive(value: number): number {
   return Number.isFinite(value) && value > 1e-4 ? value : 1e-4;
-}
-
-/** Centers a geometry on the origin and scales it to the unit box (normals stay correct). */
-function normalizeToUnitBox(geometry: BufferGeometry): BufferGeometry {
-  geometry.computeBoundingBox();
-  const box = geometry.boundingBox;
-  if (box === null) return geometry;
-  const sizeX = Math.max(box.max.x - box.min.x, 1e-6);
-  const sizeY = Math.max(box.max.y - box.min.y, 1e-6);
-  const sizeZ = Math.max(box.max.z - box.min.z, 1e-6);
-  geometry.translate(
-    -(box.min.x + box.max.x) / 2,
-    -(box.min.y + box.max.y) / 2,
-    -(box.min.z + box.max.z) / 2,
-  );
-  // BufferGeometry.scale transforms normals with the inverse transpose, so after render sync
-  // scales the mesh back up by `size`, the normals are those of the real-size shape again.
-  geometry.scale(1 / sizeX, 1 / sizeY, 1 / sizeZ);
-  geometry.computeBoundingBox();
-  geometry.computeBoundingSphere();
-  return geometry;
-}
-
-/**
- * A box with rounded edges and corners of radius `cornerRadius` (clamped to half the smallest
- * side). Built from a subdivided box whose vertices are pushed onto the rounded surface: each
- * vertex moves to the nearest point of the inner box, then out by the radius along the direction
- * it came from. Each face covers half of every adjacent edge's quarter circle.
- */
-function buildRoundedBox(
-  three: ThreeModule,
-  width: number,
-  height: number,
-  depth: number,
-  cornerRadius: number,
-): BufferGeometry {
-  const halfX = width / 2;
-  const halfY = height / 2;
-  const halfZ = depth / 2;
-  const radius = Math.min(Math.max(cornerRadius, 0), halfX, halfY, halfZ);
-  if (radius <= 1e-6) return new three.BoxGeometry(width, height, depth);
-
-  // 2 * BEVEL_SEGMENTS + 1 segments per side: BEVEL_SEGMENTS on each rounded border, 1 flat middle.
-  const segments = 2 * BEVEL_SEGMENTS + 1;
-  const geometry = new three.BoxGeometry(1, 1, 1, segments, segments, segments);
-  const position = geometry.getAttribute("position");
-  const normal = geometry.getAttribute("normal");
-
-  /** Maps a unit-box coordinate (a grid line) to a real-size coordinate on the subdivided face. */
-  const remap = (unit: number, half: number): number => {
-    const index = Math.round((unit + 0.5) * segments);
-    const fromEdge = Math.min(index, segments - index);
-    const sign = index < segments / 2 ? -1 : 1;
-    // Equal angles along the quarter circle: the face covers 0..45 degrees of it. fromEdge runs
-    // 0..BEVEL_SEGMENTS; at BEVEL_SEGMENTS the vertex sits where the flat middle starts.
-    const angle = (Math.PI / 4) * (1 - fromEdge / BEVEL_SEGMENTS);
-    return sign * (half - radius + radius * Math.tan(angle));
-  };
-
-  for (let index = 0; index < position.count; index++) {
-    const unitX = position.getX(index);
-    const unitY = position.getY(index);
-    const unitZ = position.getZ(index);
-    // Which face: the normal of the box face this vertex belongs to.
-    const faceX = normal.getX(index);
-    const faceY = normal.getY(index);
-    const faceZ = normal.getZ(index);
-    const x = faceX !== 0 ? faceX * halfX : remap(unitX, halfX);
-    const y = faceY !== 0 ? faceY * halfY : remap(unitY, halfY);
-    const z = faceZ !== 0 ? faceZ * halfZ : remap(unitZ, halfZ);
-    const innerX = Math.max(-halfX + radius, Math.min(halfX - radius, x));
-    const innerY = Math.max(-halfY + radius, Math.min(halfY - radius, y));
-    const innerZ = Math.max(-halfZ + radius, Math.min(halfZ - radius, z));
-    let directionX = x - innerX;
-    let directionY = y - innerY;
-    let directionZ = z - innerZ;
-    const length = Math.hypot(directionX, directionY, directionZ);
-    if (length > 1e-9) {
-      directionX /= length;
-      directionY /= length;
-      directionZ /= length;
-    } else {
-      directionX = faceX;
-      directionY = faceY;
-      directionZ = faceZ;
-    }
-    position.setXYZ(
-      index,
-      innerX + directionX * radius,
-      innerY + directionY * radius,
-      innerZ + directionZ * radius,
-    );
-    normal.setXYZ(index, directionX, directionY, directionZ);
-  }
-  position.needsUpdate = true;
-  normal.needsUpdate = true;
-  return geometry;
-}
-
-/** A cylinder whose top and bottom rims are rounded with `bevel` (a lathe of the profile). */
-function buildBevelledCylinder(
-  three: ThreeModule,
-  radius: number,
-  height: number,
-  bevel: number,
-): BufferGeometry {
-  const half = height / 2;
-  const rounded = Math.min(Math.max(bevel, 0), radius, half);
-  const points: Vector2[] = [new three.Vector2(0, -half)];
-  // Bottom rim: from the bottom face up to the side.
-  for (let step = 0; step <= BEVEL_SEGMENTS; step++) {
-    const angle = -Math.PI / 2 + (Math.PI / 2) * (step / BEVEL_SEGMENTS);
-    points.push(
-      new three.Vector2(
-        radius - rounded + rounded * Math.cos(angle),
-        -half + rounded + rounded * Math.sin(angle),
-      ),
-    );
-  }
-  // Top rim: from the side over to the top face.
-  for (let step = 0; step <= BEVEL_SEGMENTS; step++) {
-    const angle = (Math.PI / 2) * (step / BEVEL_SEGMENTS);
-    points.push(
-      new three.Vector2(
-        radius - rounded + rounded * Math.cos(angle),
-        half - rounded + rounded * Math.sin(angle),
-      ),
-    );
-  }
-  points.push(new three.Vector2(0, half));
-  return new three.LatheGeometry(points, RADIAL_SEGMENTS);
 }

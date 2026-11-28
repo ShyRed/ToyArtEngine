@@ -40,7 +40,14 @@ function fakeRegistry(definitions: readonly ComponentDefinition[]): RegistryView
     component: (name) => {
       const d = byName.get(name);
       return d &&
-        { name: d.name as never, plugin: "test", doc: d.doc, fields: d.fields, behavior: false };
+        {
+          name: d.name as never,
+          plugin: "test",
+          doc: d.doc,
+          fields: d.fields,
+          behavior: false,
+          visual: d.visual,
+        };
     },
     similarNames: (_kind, name) => didYouMean(name, [...byName.keys()]),
   };

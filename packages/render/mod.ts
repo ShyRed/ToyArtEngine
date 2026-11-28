@@ -7,18 +7,36 @@
  * import graph of `@toyart/engine` never contain it.
  *
  * The binding API contract is docs/architecture/m01-runtime-api.md §7, with the M02 camera rigs,
- * shake, blends and the CameraPhysics seam in docs/architecture/m02-runtime-api.md §8.
+ * shake, blends and the CameraPhysics seam in docs/architecture/m02-runtime-api.md §8, and the M03
+ * toy uber-material, outlines, post pipeline, Quality Presets, Paper Cutouts, particles and felt
+ * tufts in docs/architecture/m03-runtime-api.md §6–§9.
  *
  * @module
  */
 
-export { Camera, Light, Mesh } from "./src/components.ts";
+export {
+  Camera,
+  FeltTufts,
+  Light,
+  Mesh,
+  PaperCutout,
+  ParallaxLayer,
+  ParticleEmitter,
+  Readability,
+  READABILITY_ROLES,
+} from "./src/components.ts";
+export type { ReadabilityRole } from "./src/components.ts";
+export type { ParticlePreset, ParticlePresetName } from "./src/particles/particle_presets.ts";
+export { PARTICLE_PRESET_NAMES, PARTICLE_PRESETS } from "./src/particles/particle_presets.ts";
+export { emitParticles, ParticleBurst } from "./src/particles/particle_burst.ts";
 export type {
   CapturedPixels,
   CaptureOptions,
+  RenderEffects,
   Renderer,
   RendererPreference,
   RenderStats,
+  ScreenRect,
 } from "./src/renderer.ts";
 export { encodePng } from "./src/encode_png.ts";
 export type { ToonParams } from "./src/materials/toon_params.ts";
@@ -27,15 +45,24 @@ export { threeQuarterPose } from "./src/camera/three_quarter_pose.ts";
 export { keyLightDirection, selectNearestLights } from "./src/lighting/light_params.ts";
 export { isLayerVisible, LAYER_CULL_DISTANCE } from "./src/culling/layer_culling.ts";
 export type { QualityLevel, QualitySettings } from "./src/quality.ts";
-export { qualitySettings } from "./src/quality.ts";
+export { QUALITY_LEVELS, qualitySettings } from "./src/quality.ts";
+export type { MaterialKeyParts, RoleClass, ToyMaterialKind } from "./src/materials/material_key.ts";
+export { materialKey } from "./src/materials/material_key.ts";
+export { DETAIL_RECIPE_VERSIONS } from "./src/materials/detail_params.ts";
+export type { StyleBinding } from "./src/materials/style_bindings.ts";
+export { STYLE_BINDINGS, STYLE_CHANNELS_UNUSED_IN_M03 } from "./src/materials/style_bindings.ts";
 export type { CameraRigName } from "./src/camera/rig_defaults.ts";
 export { CAMERA_RIG_DEFAULTS } from "./src/camera/rig_defaults.ts";
 export type { FollowSettings } from "./src/camera/rig_settings.ts";
 export { resolveFollowSettings } from "./src/camera/rig_settings.ts";
 export {
+  /** @deprecated Use usedCameraYawDeg (M03 §11.3); kept until M04. */
   activeCameraYawDeg,
   resolveCameraRig,
+  /** @deprecated Use selectUsedCamera (M03 §11.3); kept until M04. */
   selectActiveCamera,
+  selectUsedCamera,
+  usedCameraYawDeg,
 } from "./src/camera/active_camera.ts";
 export type { SideScrollerFraming, SideScrollerInput } from "./src/camera/side_scroller_framing.ts";
 export {

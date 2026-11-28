@@ -2,8 +2,10 @@
  * The DEV-08 debug overlay (§8.4 of the M01 contract, §10.4 of the M02 contract): a small HTML
  * panel in the Overlay root, toggled with F3 or `game.debug.overlay`. It shows FPS, frame ms, Ticks
  * in the last Frame, dropped Ticks, the renderer backend, the Entity count, draw calls, triangles,
- * physics bodies (awake / total), Character Controllers and the last physics step's ms, and JS heap
- * MB (where `performance.memory` exists), and writes the DOM at most 4 times per second. F4 toggles
+ * physics bodies (awake / total), Character Controllers and the last physics step's ms, JS heap
+ * MB (where `performance.memory` exists), and M03's rows (§12.6): the Quality Preset, the style
+ * (base blend, layer count, a running transition) and the live GPU programs with the recompile
+ * guard's rebuild count (TAE2013). It writes the DOM at most 4 times per second. F4 toggles
  * the physics debug view (`physics.debugView`, also `game.debug.physics`).
  *
  * The frame-time graph, network stats and Chunk states arrive with the features they display (owner
@@ -16,7 +18,8 @@
 
 import type { TimeControl, World } from "@toyart/core";
 import type { PhysicsWorld } from "@toyart/physics";
-import type { Renderer } from "@toyart/render";
+import type { QualityLevel, Renderer } from "@toyart/render";
+import type { StyleState } from "@toyart/style";
 
 /** What one overlay refresh shows. */
 export interface OverlaySnapshot {
@@ -37,6 +40,22 @@ export interface OverlaySnapshot {
   } | null;
   /** null where `performance.memory` does not exist. */
   readonly heapMb: number | null;
+  /** The Quality Preset (M03 §12.6). */
+  readonly quality: {
+    readonly level: QualityLevel;
+    readonly auto: boolean;
+    readonly switching: boolean;
+  };
+  /** The style (M03 §12.6), or null without a style Resource. */
+  readonly style: {
+    readonly blend: Readonly<Record<string, number>>;
+    readonly layers: number;
+    readonly transitioning: boolean;
+  } | null;
+  /** Live GPU programs (renderer.stats.programs). */
+  readonly programs: number;
+  /** Recompile-guard warnings (TAE2013) since the Game was created. */
+  readonly rebuilds: number;
 }
 
 /** One labelled row; `key` names the value element (`data-toyart-overlay-<key>`). */
@@ -87,7 +106,33 @@ export function overlayRows(snapshot: OverlaySnapshot): OverlayRow[] {
   if (snapshot.heapMb !== null) {
     rows.push({ key: "heap", label: "JS heap", value: `${snapshot.heapMb.toFixed(1)} MB` });
   }
+  rows.push({ key: "quality", label: "Quality", value: qualityLabel(snapshot.quality) });
+  if (snapshot.style !== null) {
+    rows.push({ key: "style", label: "Style", value: styleLabel(snapshot.style) });
+  }
+  rows.push({
+    key: "programs",
+    label: "Programs",
+    value: `${snapshot.programs} programs · ${snapshot.rebuilds} rebuilds`,
+  });
   return rows;
+}
+
+/** "high (auto)", "medium · switching". */
+export function qualityLabel(quality: OverlaySnapshot["quality"]): string {
+  const auto = quality.auto ? " (auto)" : "";
+  return `${quality.level}${auto}${quality.switching ? " · switching" : ""}`;
+}
+
+/**
+ * "diorama 0.70 · storybook 0.30 · 2 layers · transitioning": the base blend weights in insertion
+ * order, then the layer count and a running transition or layer fade, when there are any.
+ */
+export function styleLabel(style: NonNullable<OverlaySnapshot["style"]>): string {
+  const parts = Object.entries(style.blend).map(([id, weight]) => `${id} ${weight.toFixed(2)}`);
+  if (style.layers > 0) parts.push(`${style.layers} ${style.layers === 1 ? "layer" : "layers"}`);
+  if (style.transitioning) parts.push("transitioning");
+  return parts.join(" · ");
 }
 
 const PANEL_CSS = `
@@ -116,6 +161,10 @@ export interface OverlaySource {
   readonly time: TimeControl;
   readonly renderer: Renderer;
   readonly physics?: PhysicsWorld;
+  /** The style Resource; the style row is left out without it. */
+  readonly style?: StyleState;
+  /** Recompile-guard warnings (TAE2013) so far; 0 without it. */
+  readonly rebuilds?: () => number;
 }
 
 /**
@@ -162,6 +211,18 @@ export function createDebugOverlay(
       heapMb: typeof memory?.usedJSHeapSize === "number"
         ? memory.usedJSHeapSize / (1024 * 1024)
         : null,
+      quality: {
+        level: source.renderer.quality,
+        auto: source.renderer.autoQuality,
+        switching: source.renderer.qualitySwitching,
+      },
+      style: source.style === undefined ? null : {
+        blend: source.style.base.blend,
+        layers: source.style.layers().length,
+        transitioning: source.style.transitioning,
+      },
+      programs: stats.programs,
+      rebuilds: source.rebuilds?.() ?? 0,
     };
   };
 

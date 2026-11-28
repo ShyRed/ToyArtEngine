@@ -6,9 +6,10 @@
  * @module
  */
 
-import type { MaterialFamilyId, MaterialFamilyStyle, StylePreset } from "@toyart/style";
+import type { StylePreset } from "@toyart/style";
 
-const families: Record<MaterialFamilyId, MaterialFamilyStyle> = {
+/** The M01 family subset render reads (the M03 fields come from the full preset when needed). */
+const families: Record<string, { roughness: number; metalness: number; wrap?: number }> = {
   vinyl: { roughness: 0.4, metalness: 0, wrap: 0.25 },
   glossyPlastic: { roughness: 0.25, metalness: 0, wrap: 0.1 },
   clay: { roughness: 0.82, metalness: 0, wrap: 0.4 },

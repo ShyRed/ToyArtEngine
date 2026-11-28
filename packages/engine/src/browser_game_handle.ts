@@ -2,7 +2,8 @@
  * The browser Game handle (§8.3 of docs/architecture/m01-runtime-api.md, §10.1 of
  * docs/architecture/m02-runtime-api.md): starts the renderer while every Plugin loads, mounts the
  * canvas and the Overlay root, attaches devices (vibration included), installs `window.__toyart`
- * when allowed and runs the animation-frame loop.
+ * when allowed, runs the animation-frame loop and prewarms the renderer after Level loads (M03
+ * §11.4; start() resolves once the first Level is compiled).
  *
  * Internal module.
  *
@@ -18,6 +19,7 @@ import { engineErrors } from "./engine_errors.ts";
 import type { BrowserGame } from "./game.ts";
 import { GameHandle } from "./game_handle.ts";
 import type { BrowserGameOptions } from "./game_options.ts";
+import type { LevelPrewarm } from "./level_prewarm.ts";
 import type { LogBook } from "./log_book.ts";
 import { isTouchDevice, type ResolvedBrowser } from "./resolve_options.ts";
 
@@ -40,6 +42,7 @@ export class BrowserGameHandle extends GameHandle implements BrowserGame {
   readonly #resolved: ResolvedBrowser;
   readonly #renderPlugin: RenderPlugin;
   readonly #overlayRef: { current: DebugOverlay | null };
+  readonly #prewarm: LevelPrewarm;
   #overlayRoot: HTMLElement | null = null;
   /** The container's window: keyboard target and home of window.__toyart. */
   #view: Window | null = null;
@@ -55,6 +58,7 @@ export class BrowserGameHandle extends GameHandle implements BrowserGame {
     resolved: ResolvedBrowser,
     renderPlugin: RenderPlugin,
     overlayRef: { current: DebugOverlay | null },
+    prewarm: LevelPrewarm,
   ) {
     const renderer = renderPlugin.renderer;
     if (renderer === undefined) throw new Error("render Plugin in browser mode has no renderer");
@@ -64,6 +68,7 @@ export class BrowserGameHandle extends GameHandle implements BrowserGame {
     this.#resolved = resolved;
     this.#renderPlugin = renderPlugin;
     this.#overlayRef = overlayRef;
+    this.#prewarm = prewarm;
     this.debug = createDebugHandle(
       overlayRef,
       resolved.debug,
@@ -123,14 +128,25 @@ export class BrowserGameHandle extends GameHandle implements BrowserGame {
 
     this.#overlayRef.current = createDebugOverlay(
       overlayRoot,
-      { world: this.world, time: this.time, renderer: this.renderer, physics: this.physics },
+      {
+        world: this.world,
+        time: this.time,
+        renderer: this.renderer,
+        physics: this.physics,
+        style: this.style,
+        rebuilds: () => this.logBook.codeCount("TAE2013"),
+      },
       { visible: this.debug.overlay, bindDebugKeys: this.#resolved.debug },
     );
 
     if (this.#resolved.automation) view.__toyart = this.automation;
 
+    const renderer = this.renderer;
+    this.#prewarm.attach(() => renderer.prewarm());
     this.loadInitialLevel();
     this.#startLoop(view.document);
+    // The first Level compiles through the scene pass before start() resolves (M03 §11.4).
+    await this.#prewarm.idle();
   }
 
   /** Undo what start() attached, the renderer and its canvas included; a retry recreates them. */
@@ -146,6 +162,7 @@ export class BrowserGameHandle extends GameHandle implements BrowserGame {
 
   /** Cancel the loop, detach devices, remove window.__toyart, the debug overlay and the Overlay root. */
   #teardown(): void {
+    this.#prewarm.attach(null);
     if (this.#frameRequest !== null) cancelAnimationFrame(this.#frameRequest);
     this.#frameRequest = null;
     this.#stopWatchingVisibility?.();

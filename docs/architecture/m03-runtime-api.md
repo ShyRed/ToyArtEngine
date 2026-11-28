@@ -731,6 +731,12 @@ export interface CutoutFeel {
 export type StylePresetId = "diorama" | "storybook";
 ```
 
+Implementation note (stream 0): core's `field.color` accepts `#RRGGBB` or a kebab-case slot id, so
+the camelCase palette keys `shadowTint` and `aoTint` do not validate as a `StyleColor` in preset
+data; reference them by their slot ids `"shadow-tint"` / `"ao-tint"` (equal in every shipped
+palette). `resolveStyleColor` itself accepts every `PaletteKey`. The lowercase keys (`ink`, `sky`,
+`horizon`, `bounce`) work as written.
+
 ### 3.2 Material Families and detail recipes
 
 ```ts
@@ -819,6 +825,10 @@ against the preset's own palette (§3.1). `SHARED_PALETTE_SLOTS` are not require
   `presets/storybook_test.ts` reads the `storybook/meadow` palette column, the UI table and the toon
   numbers from `docs/art-style/storybook.md`.
 
+Implementation note (review): `validateStylePreset` (and so `registerPreset`, `createStylePlugin({
+presets })` and `set(presetObject)`) ignores a top-level `"$schema"` string and leaves it out of the
+returned preset, so a parsed `*.style.json` registers as it is, not only through `loadPresetJson`.
+
 ### 3.4 Diorama (`diorama.style.json`): changes in M03 (STY-02)
 
 Everything M01 shipped stays; these values change or appear:
@@ -836,7 +846,8 @@ Everything M01 shipped stays; these values change or appear:
 | `materials.glassMarble`            | `{ roughness 0.08, metalness 0, clearcoat { 1.0, 0.05 }, wrap 0.05, microDetail { glints, 0.015, 0.6 } }`                                                                                                                             | TUNED                                                                                                           |
 | `materials.emissive.emissive`      | `{ intensity 2, pulsePeriodS 2, pulseAmount 0.15 }` (additive, so lamps outshine lit surfaces and bloom)                                                                                                                              | principles.md §5 (pulse 1.5–3 s); TUNED intensity                                                               |
 | `lighting.blobShadow`              | `{ opacity 0.35, radiusScale 0.6 }`                                                                                                                                                                                                   | principles.md §4                                                                                                |
-| `outline.playerOpacity`            | 0.8                                                                                                                                                                                                                                   | diorama.md                                                                                                      |
+| `outline.widthPx`, `opacity`       | 2, 0.8 (integration retune, were 1.25, 0.6; see the note below the table)                                                                                                                                                             | diorama.md                                                                                                      |
+| `outline.playerOpacity`            | 0.9 (integration retune, was 0.8; see the note below the table)                                                                                                                                                                       | diorama.md                                                                                                      |
 | `outline.huePull`                  | 0.5                                                                                                                                                                                                                                   | TUNED (principles.md §3.3: no high-chroma complements side by side)                                             |
 | `palette.slots.rim`                | `#EAF4FF` (new slot; M01's rim color)                                                                                                                                                                                                 | diorama.md rim row; `SHARED_PALETTE_SLOTS`                                                                      |
 | `rim.color`                        | `"rim"` (was `#EAF4FF`; same color)                                                                                                                                                                                                   | §3.1                                                                                                            |
@@ -855,6 +866,14 @@ Everything M01 shipped stays; these values change or appear:
 | `camera.shakeScale`                | 1                                                                                                                                                                                                                                     | —                                                                                                               |
 | `camera.sideScroller`              | exactly M02's `CAMERA_RIG_DEFAULTS.sideScroller` (values in §3.5)                                                                                                                                                                     | M02 §8.2 (no behaviour change)                                                                                  |
 | `animation` additions              | §10.1 Diorama column                                                                                                                                                                                                                  | §10.1                                                                                                           |
+
+Implementation note (integration): the art-style review found the gear unreadable without hue on
+the Diorama felt (checklist item 6): `collectible` vs `felt-grass` is ΔL 0.12 by palette, so the
+outline must carry it (diorama.md readability check), and at 1.25 px and opacity 0.6 its ring was
+only 0.10–0.15 darker than the felt in the 1080 p reference capture (antialiasing spreads a thin
+hull). Diorama's outline is now 2 px at opacity 0.8 (player 0.9), inside the principles.md ranges
+(1–3 px, 0.6–1.0); the ring then measures 0.17–0.22 on every Quality Preset, and 0.06 with the
+gear's outline off. diorama.md's outline row says the same.
 
 Micro detail (both presets): vinyl `speckle 0.005/0.3`, glossyPlastic `speckle 0.005/0`,
 clay `bumps 0.035/1`, felt `fuzz 0.002/1`, wood `grain 0.03/1`, ceramic `speckle 0.005/0.6`,
@@ -1276,6 +1295,15 @@ Diorama 0.18 / 0.29, meadow 0.30 / 0.18 / 0.20, candy 0.32 / 0.22 / 0.26, twilig
 0.13 for the excepted L2 hill; smallest simulated gameplay ΔE 0.16, candy hero/hazard under
 protanopia.) Items 1–3 and 8–12 are covered by tests and the review in §16.1.
 
+Implementation note (stream A): the readability backgrounds of a palette are looked up by the
+palette id's family first (`"storybook/candy"` → `READABILITY_BACKGROUNDS.storybook`,
+`"diorama"` → `.diorama`), then by the preset id, then the `["felt-grass"]` fallback, so
+`checkStylePreset(storybookPreset, { palettes: SHIPPED_PALETTES })` checks the `"diorama"` palette
+against Diorama's backgrounds. Preset-level rules (item 5's `lighting.shadows` part, item 7) are
+reported once, under the preset id. `rim.mask[0] < rim.mask[1]` and the SquashFeel durations ≥ 0
+of §3.2 are already schema rules (ascending range, `min: 0`), so the extra TAE4001 rules do not
+report them twice.
+
 ---
 
 ## 4. `@toyart/style`: the Style Vector, blending, layers, transitions, zones
@@ -1355,6 +1383,16 @@ nothing. Only `set` (and a Level `style` without `styleTransition`) may change i
 the Quality switch sequence for the current level (§8.5) with the new camera, so the change shows
 after its pre-compile.
 
+Implementation note (stream 0): branch fields are named `post.dof.<case>.<field>`, so the
+tilt-shift focus weights are `post.dof.tiltShift.focus=screen` / `post.dof.tiltShift.focus=depth`
+(the formulas' `w(post.dof.focus=depth)` means the latter); the tag weights are
+`post.dof.mode=off|tiltShift|stage`. The palette fields other than `slots` (`palette.ink`,
+`palette.shadowTint`, `palette.aoTint`, `palette.sky`, `palette.horizon`, `palette.bounce`) are
+`color` channels; only `palette.slots` lives in the Palette Vector. `STYLE_LAYOUT.discrete` lists
+the string fields (`id`, recipes, `camera.projection`, `living.awakenTags`, `vfx.palette`,
+`audio.musicStyle`, fonts); the StyleColor reference paths are listed only in `colorRefs`. The
+shipped layout has 544 floats.
+
 #### 4.1.1 The Palette Vector
 
 ```ts
@@ -1375,6 +1413,20 @@ missing from a layer or override keeps the value below it in the stack (style-sy
 per slot (missing slots keep base)"); a slot defined by no contributor resolves to `MISSING_COLOR`
 `#FF00FF` and logs TAE4002 once (M01 behaviour, now at the Palette Vector). Test:
 `vector/blend_vectors_test.ts` (a slot defined by one of two base presets keeps its full value).
+
+Implementation note (stream A): `TAE4012` for a Preset Blend compares only contributors with a
+weight > 0 (a zero-weight entry contributes nothing). A slot that no contributor defines any more
+(for example a Diorama-only slot after a transition to Storybook) is written as `MISSING_COLOR`
+and TAE4002 is logged once per slot name at **debug** level: base switches drop such slots
+routinely, and the content that references one is what render warns about. Slot names stay in the
+Palette Vector (indices are stable until `layoutVersion` changes).
+
+Implementation note (review): a number with unit `"deg"` is an `angle` channel only when its field
+range covers a full turn (`max − min ≥ 360`: hues, yaws, azimuths, roll). Bounded magnitudes in
+degrees (`camera.fovDeg`, pitches, elevations, `sky.sun.sizeDeg`, lean amplitudes) are `scalar`
+channels, so a Preset Blend and a transition through the same weight agree on them. The vector keeps
+angles unwrapped (continuous for render); `decodeStyle` (`style.preset`, `resolveStyleSpec`) moves
+each angle by whole turns into its field's range, so a materialized style always validates.
 
 ### 4.2 Style specs and pure resolution (STY-04)
 
@@ -1443,6 +1495,17 @@ current  = v                                                 previous = last Tic
   layers decodes to a preset `deepEqual` to its source (round-trip test; colors round-trip through
   OKLab to the same hex).
 
+Implementation note (stream A): a palette-changing contribution re-resolves a reference it does not
+set only when its own palette changes what the reference resolves to (it defines that slot, or sets
+that palette key); otherwise the channel is left as it is below, which equals the literal rule for
+every unblended base and avoids pulling a blended color toward one palette's value. The
+materialized `preset` takes its discrete fields from the base template plus the overrides of the
+layers with weight ≥ 0.5, except `camera.projection`, which always comes from the base.
+
+Implementation note (review): with exactly two contributors, an angle of the Preset Blend base is
+the shortest-path lerp from the first contributor by the second's share (what a transition through
+that weight gives); the weighted circular mean applies from three contributors on.
+
 ### 4.4 Transitions (STY-05)
 
 - `style.transition(spec, { durationS = 2, ease = "easeInOutSine" })` freezes the **current base**
@@ -1460,6 +1523,10 @@ current  = v                                                 previous = last Tic
 - Discrete fields (and StyleColor reference strings) switch at `ease(t) >= 0.5`, evaluated once per
   Tick, so an overshooting curve cannot switch them back and forth more than its curve crosses 0.5.
 
+Implementation note (review): a transition with `durationS: 0` writes the new style into both
+`vector` and `previousVector` (and both palette arrays) in the `style.evaluate` that applies it,
+exactly like `set`, so render never lerps across the instant change.
+
 ### 4.5 Style Zones (STY-07)
 
 ```ts
@@ -1474,7 +1541,7 @@ export const StyleZone = defineComponent("styleZone", {
     /** Box: full size (m). Sphere: radius = size.x. Negative components count as 0 (zone_weight.ts). */
     size: field.vec3({ default: { x: 8, y: 8, z: 8 }, unit: "m" }),
     falloff: field.number({ default: 8, unit: "m", min: 0, doc: "0 = hard edge." }),
-    /** A layer id registered with style.registry.register, or a Style Preset id (the full preset as a layer). */
+    /** A layer id registered with style.registry.registerLayer, or a Style Preset id (the full preset as a layer). */
     style: field.string({ default: "" }),
     weight: field.number({ default: 1, min: 0, max: 1 }),
     /** 0..99, added to the zone band (100). Higher draws later. */
@@ -1497,6 +1564,16 @@ export const StyleAnchor = defineComponent("styleAnchor", {
   than one, or a non-root anchor: TAE4008 (warn once per cause); without an anchor zone weights are 0.
 - An unknown `style` id: TAE4007 warn once per Entity; the zone contributes nothing.
 - Zones are Style Layers with `kind: "zone"`; they appear in `style.layers()`.
+
+Implementation note (stream A): with several anchors the first in query order drives the zones
+(TAE4008 warns once); a non-root anchor counts as none (weights 0). A zone layer is listed by
+`layers()` with the id `"<style>@<entity id>"`. A zone whose layer fails validation against the
+base (TAE4001) is warned once per Entity and contributes nothing, like an unknown id.
+
+Implementation note (review): a zone's projection is compared with the base's every Tick (one
+string compare), so after `style.set` switches `camera.projection` an existing zone whose style sets
+the old projection stops contributing (TAE4012, warned once per Entity) exactly like a newly spawned
+one, and contributes again when the projection switches back.
 
 ### 4.6 Per-Entity style (`styleOverride`)
 
@@ -1536,6 +1613,14 @@ Every `register*` call with an id that is already registered throws TAE4013 unle
 `deepEqual` to the registered one (then it is a no-op, so Plugins may register idempotently).
 Shipped ids (`"diorama"`, `"storybook"`, the shipped palettes, `"reduceMotion"`) can never be
 replaced.
+
+Implementation note (stream A): `registerPalette` validates the palette schema, kebab-case slot
+ids and `REQUIRED_PALETTE_SLOTS` (TAE4001); it does not require the slots a preset's Style Colors
+name, because a palette may be used with any preset.
+
+Implementation note (review): the named-layer method is `registerLayer(id, layer)`, symmetric with
+`registerPreset` and `registerPalette`; `register` stays as a deprecated alias with the same
+behaviour until M04.
 
 ### 4.8 `StyleState` (Resource `style`, M01 shape kept)
 
@@ -1621,6 +1706,25 @@ export interface StyleLayerInfo {
   vectors immediately; the others start at the next `style.evaluate`. Calls from DOM handlers (the
   sandbox slider) are therefore Tick-aligned too, but they are not recorded in Input Recordings.
 
+Implementation note (stream A): a pushed layer reports `weight` 0 until the next
+`style.evaluate` applies it (instant pushes included), matching "starts at the next
+`style.evaluate`". `push("reduceMotion")` without a `priority` uses the accessibility priority
+1000 (§11.7), so `game.style.push("reduceMotion")` lands in the accessibility band. Events:
+`layerIn` is emitted when a `blendIn` fade finishes (pushes without `blendIn` emit none),
+`layerOut` when a released layer is removed (always), and `setWeight` fades emit nothing; the
+event `id` of a layer is its creation number. The internal `evaluate` takes the Tick's
+`ctx.time` object, the zone and anchor Entities; weights and eased values live in one-element
+`Float64Array` cells because V8 boxes a double passed across a non-inlined call or stored into an
+object property (the reason core's `ease()` uses `curveIO`).
+
+Implementation note (review): layer fades follow one rule: an omitted options object is instant
+(`push` without `blendIn`, `setWeight(w)`, `release()`), and an options object without `durationS`
+lasts 2 s like a transition. A released layer no longer holds its id: the same id can be pushed again
+at once (also in the same Tick) while the old record fades out under its own uid; TAE4007 for a
+duplicate id applies to layers that are not released. A failed call that rolled the Palette Slot
+index back can no longer leave a stale slot index behind: references re-resolve when the index no
+longer names their slot.
+
 ### 4.9 Plugin, Systems, events
 
 ```ts
@@ -1655,6 +1759,12 @@ export const StyleTransitionFinished = defineEvent("styleTransitionFinished", {
 | `style.debugDraw` | `preRender` | —                                                                       | when `style.debugZones`: zone boxes/spheres (inner falloff shell dashed), Frame lifetime                                                                                                                                                                                                                                                  |
 
 Registered in headless and browser Games alike (style is Tick data, U4).
+
+Implementation note (stream 0): `style.evaluate` carries the label `styleEvaluate`, not `style`:
+core forbids a label equal to a System's short name, and `render.style` exists (TAE1201). Nothing
+references the label. `style.debugDraw` carries the trailing label `phaseEnd`, so it runs after
+every render `preRender` System without naming render (render is absent in headless Games and in
+render-free test Simulations).
 
 ---
 
@@ -1735,6 +1845,15 @@ Shipped Generators (version 1):
 PROC-12 detail is GPU work (§6.4): its recipes are TSL graphs in `@toyart/render` (they need three)
 and carry their own Generator Versions in `DETAIL_RECIPE_VERSIONS` (render). Baking detail to
 textures in workers (the other half of PROC-12's text) is deferred (§19).
+
+Implementation note (stream D): `cutoutOutline` fits every generated shape exactly into
+`[−width/2, width/2] × [0, height]` (the highest point reaches `height`); `rect` ignores the seed
+and `jitter`; with `points` < 10 the star has four tips (a five-point star needs 10 vertices).
+Hills and stars are radial polygons (strictly increasing angle), clouds and bushes the upper envelope
+of overlapping circles (x-monotone), so every output is simple whatever the jitter.
+`scatterPoints` rounds the column and row counts (`round(width·√density)`, not floor), so the count
+tracks `density × area`, and gives a colliding point up to four seeded tries inside its cell before
+dropping it.
 
 ---
 
@@ -1855,6 +1974,14 @@ parallax  = OKLab: mix(c, horizon, parallaxTint); L += parallaxLightness; L = 0.
 - `glassMarble`: high clearcoat specular, rim, `glints`, and a fresnel "swirl" (two-tone OKLab hue
   rotation by `pow(1 − N·V, 1.5)`), no transmission (TUNED, §19 defers real refraction).
 
+Implementation note (review): the emissive pulse reads a per-material phase uniform
+(`emissivePulsePhase`, cycles) instead of `tickTime / pulsePeriodS`: `backend/tick_phases.ts`
+integrates `1 / pulsePeriodS` per Tick (render.snapshot) and per Material Family, so a style
+transition that moves the period never scrambles the pulse. While the period is constant the phase
+equals `tickTime / pulsePeriodS` (whole cycles dropped). The `floor` property the lighting model
+writes now reaches the post pipeline: the scene pass's `floor` MRT output is
+`createToyFloorOutput` (§8.1).
+
 ### 6.4 Detail recipes (PROC-12)
 
 Each recipe is a TSL function `(ctx: { position: positionLocal, normal, scale, strength, seed,
@@ -1939,6 +2066,37 @@ Allocation-free (U11). Coverage test: every channel of the sections `palette`-de
 `shading`, `materials`, `outline`, `rim`, `post`, `sky`, `fog`, `parallax`, `camera`, `vfx` is in
 `STYLE_BINDINGS` or `STYLE_CHANNELS_UNUSED_IN_M03`, exactly once.
 
+Implementation note (stream B), §6.1–§6.6:
+
+- The `lite` class keeps the specular lobe without the clearcoat terms (§6.1 lists only sheen and
+  clearcoat as dropped; the Storybook highlight is art direction, which a Quality Preset never
+  changes), so §6.3's "(full class only)" applies to sheen and to the clearcoat part of specular.
+  Specular and sheen are scaled by 1/π like M01's blob. The lighting model reads the graph's own
+  base color (`diffuseColor`), so `metalness` acts only through `(1 − 0.5 · metalness)` and the
+  specular tint; the Parallax Layer edit applies to that base color, before lighting.
+- Graph kinds add `tuft` (§9.4) through `ToyMaterials.acquireTuft(parts)` /
+  `tuftMaterials()` (stream D's `TuftMaterialSource`); the vertex stages come in through
+  `new ToyMaterials(three, shared, { materialClass, particleStage, tuftStage, colors })`. Particle
+  graphs use the material's (white) base color, because three multiplies the mesh's
+  `instanceColor` into the diffuse color, and take their emission from the stage's `color` (else
+  the `particleColor` attribute) times its `twinkle`. Cutout graphs read the `edgeBand` and
+  `cutoutPattern` attributes (§9.1 note).
+- The `floor` MRT channel: `createToyFloorOutput(three)` (`backend/materials/material_class.ts`)
+  is the node for the scene pass's `mrt({ ..., floor })`: toy materials write
+  `vec4(litReference · minBrightness, 1)` (the `toyartFloor` property set in `finish`), every other
+  material `vec4(0)`; the pass must blend that attachment with the material blending so a blob
+  shadow's alpha 0 keeps the value underneath (§7.4).
+- `StyleUniforms` (`backend/style_uniforms.ts`) also has `setTickTime(seconds)` (writes
+  `toyart_tickTime`), `revision` (increments on every real upload) and `writeLinearColor`; the
+  shared group adds `ink` (blob shadows, edge ink) and `tickTime`. Every `uniform:` target of
+  `STYLE_BINDINGS` is one shared uniform (test); the other targets read `frameVector`. The per-Frame
+  style writes pass colors through arrays and color objects, never as double arguments, so the
+  PERF-05 gate holds (`backend/color_math.ts`).
+- The rim limit test (§16.0 STY-08 row) runs at each preset's own camera (`camera.pitchDeg`); the
+  side-scroller rig's 4° grazing view is where the rim is meant to outline the ground. It and the
+  other lighting-math checks live in `materials/toon_params_test.ts` against the scalar reference
+  `materials/toy_lighting_math.ts`.
+
 ---
 
 ## 7. `@toyart/render`: outlines, rim, shadows, blob shadows, sky, fog (REN-09, REN-11, REN-21, REN-22)
@@ -2020,6 +2178,15 @@ is a few taps in the composite; the MRT normal is shared with AO). `medium` omit
 taps; environment ink lines are an optional extra of `high`, never a gameplay readability cue, so
 this does not change art direction between Quality Presets.
 
+Implementation note (review): the edge pass is built into every `high` graph
+(`outline/edge_pass.ts` `createEdgeInkStage`, passed to `PostPipeline` by the browser backend;
+`renderInfo().effects.edgePass` is true on `high`). It samples the MRT normal and the scene pass's
+view Z at the four neighbours by re-evaluating those nodes with an offset UV (the TSL `getUV`
+context). One reference texel is `max(1, H / 1080)` pixels. Its weight is the post uniform
+`edgeWeight = 0.3 · w(outline.enabled) · w(outline.targets=environment)` (`post_params.ts` uses
+`edgeInkWeight`), its ink the post uniform `ink`. Both shipped presets weight it to 0, so baselines
+do not change; a style that turns environment ink on now shows it on `high`.
+
 ### 7.3 Directional shadows (REN-11)
 
 - Key light `castShadow = (quality.shadowMapSize > 0)`, set at renderer start and on Quality switches
@@ -2079,6 +2246,10 @@ sky      = mix(sky, cloudColor, clouds · step(0.0001, coverage))
 `scene.background` color is also kept at `horizon` for clears. Paper Cutout clouds and hills (L4, L5)
 are Entities, not sky.
 
+Implementation note (review): clouds scroll by a `cloudOffset` uniform integrated per Tick from
+`sky.clouds.speed` (`backend/tick_phases.ts`), not by `tickTime · speed`, so a speed transition moves
+the clouds continuously; the offset equals `tickTime · speed` while the speed is constant.
+
 ### 7.6 Fog (REN-22)
 
 One `scene.fogNode`, set once per renderer and never replaced (VERIFIED: replacing it rebuilds every
@@ -2105,6 +2276,32 @@ in the scene from renderer start (and rebuilds them only on Quality switches, U8
 intensity 0. The key light, the back light (intensity 0 when `lighting.back` is absent), the
 hemisphere and the ambient light are always present. A `light` Entity of a kind with no pool slot on
 the current Quality Preset (spots on `low`) is not drawn.
+
+Implementation note (stream B), §7.1–§7.4 and §7.7:
+
+- Hulls: the outline color is computed on the CPU per hull material each Frame with the §7.1
+  formula (`outline/outline_params.ts`) from the toy material's interpolated base color, and
+  written to the hull's color uniform; `outline.widthPx` is one shared width uniform; the extrusion
+  and the 1 px floor run in the vertex stage. Hull materials are keyed by toy material key, role
+  and `always`; the discard below opacity 0.001 is a fixed `alphaTest` of 0.001. Render sync owns
+  the hulls (`sync.hulls`, `HullsApi`) and the blob shadows (`sync.blobs`); a Quality switch calls
+  `sync.applyQuality(settings)` (hull roles, blob alpha clamp).
+- Edge pass: `createEdgeInkStage(tsl)` (`backend/outline/edge_pass.ts`) returns the pipeline's
+  `EdgeInkStage` (`{ color, normal, viewZ, weight, ink } → node`; weight and ink are the post
+  uniforms, see the §7.2 implementation note); `viewDir` is the view axis (exact enough at the
+  presets' narrow fields of view) and depth differences are relative (`|Δz| / z`), so the
+  thresholds hold at every distance.
+- Shadow fit: the center is snapped on all three light-space axes (the depth axis too), so a camera
+  that moves less than half a texel keeps exactly the same center. `LightingRig.applyQuality`
+  (key `castShadow`, map size, pool size) is the only place those change. The back light uses the
+  key's camera-space weight.
+- Blob shadows: capacity 1024 instances; `hasFloorChannel` is `quality.ao !== "off"` (the `floor`
+  MRT exists on medium/high).
+- Light pool: pool lights never cast shadows, because toggling `castShadow` builds every caster's
+  shadow material (§0.1); the `light.castShadow` field is ignored in M03.
+- `render.sync` and `render.lights` share one Frame input, `SyncFrame` (`LightsFrame` is an alias):
+  `{ style, uniforms, alpha, tick, origin, aim, cameraYawDeg, visibleHalfExtent }`; render sync no
+  longer reads `style.preset`.
 
 ---
 
@@ -2166,6 +2363,30 @@ All stage parameters are uniforms bound in `STYLE_BINDINGS` (`post_params.ts` an
 derive the per-pixel constants such as `aoTintNorm`, `vh/1080` and blur level radii, pure). The UI
 is never in the graph.
 
+Implementation note (stream C): grain hashes one scalar seed per pixel and grain frame,
+`floor(x) + floor(y) · 4099 + floor(tickTime · 24) · 7919` (TSL `hash` takes an unsigned seed),
+instead of the `vec2` expression above; it stays Tick-seeded and deterministic. The floor toe
+clamps L below 0 to 0 first (`0.22 + max(L, 0) · (0.08 / 0.30)`): contrast above 1 and negative
+grain can push black below L 0, which the formula above would map below 0.22. Debug draw is drawn
+after the pipeline straight onto the canvas with the renderer's output color space set to the
+working color space for that draw (no intermediate frame buffer that would replace the pipeline's
+image). The scene pass MRT sets material blending on `normal`, `emissive` and `floor` (three's
+default blends only `output`), so transparent hulls, blobs and particles writing alpha 0 keep the
+surface below.
+
+Implementation note (review): the `floor` MRT output is `createToyFloorOutput`: toy materials write
+`vec4(toyartFloor, 1)`; blob discs (flagged `userData.toyartKeepsFloorBelow`) write alpha 0 and keep
+the floor of the surface below; every other material, outline hulls included, writes floor 0 at its
+own output alpha and so clears the floor where it covers (a hull that kept the board's floor would
+be lifted to `minBrightness` × the board color by stage 1, and outlines would vanish on
+`medium`/`high`). Stage 1's `max(c, floor)` thus bounds blob, cast shadow and AO as specified (before
+the review the channel was a constant 0). Every render-to-texture node a graph creates
+(`convertToTexture` before DoF, and before FXAA, which then gets a texture and creates none itself)
+is disposed with the graph, so Quality switches no longer leak a drawing-buffer-sized target each.
+The grain seed is computed in unsigned integer math (`x + y · 4099 + frame · 7919`, wrapping mod
+2^32; `grade_params.ts` `grainSeed` mirrors it): in float32 neighbouring pixels shared a seed after
+about 90 s of Tick time.
+
 ### 8.2 Depth of field: tilt-shift and stage in one graph
 
 `gaussianBlur`'s sigma is build-time, so each Quality Preset fixes its blur levels and the style only
@@ -2196,6 +2417,12 @@ convention, smoothed at 4/s and clamped to `[0.35, 0.65]` (style `center`, also 
 top, when there is no target), `focusDepth` = view depth of that target, `planeDepth` = view
 depth of the z = 0 plane at screen center (side-scroller). The lite path is never switched off on
 `low` (style-system.md "tilt-shift look (lite on low)").
+
+Implementation note (stream C): every blur level blurs the sharp image; the large level runs at
+1/4 resolution with its own sigma (high: σ 3 → about 12 px) instead of blurring level A, which
+would need an extra full-size copy of A (`gaussianBlur` converts a non-texture input to an RTT)
+and depends on the update order of the two FRAME-updated nodes. The radii and mix weights are
+unchanged (`post/dof_params.ts`).
 
 ### 8.3 Render stats and capture additions
 
@@ -2348,6 +2575,22 @@ but are exempt from the recompile guard (U3). The same sequence (same level) run
 `camera.projection` change (§4.1); `renderer.prewarm()` runs steps 4–5 with the current pipeline
 after a Level load.
 
+Implementation note (stream C): the warm-up (step 5, and the warm-ups of `prewarm` and the
+deterministic capture) renders three times, advancing the node frame before each: on three 0.187
+the scene background's node graph materializes lazily built function inputs during its first two
+builds and is re-keyed after each, and an RTT node re-sets its quad material when its parent graph
+first builds (measured in the Deno GPU harness). After the swap (step 6) the guard exemption stays
+open for three more drawn Frames: the first canvas Frame builds the new pipeline's final quad in
+the canvas context, and that build sets up the effect nodes again, which rebuild their own quads
+once (measured in SwiftShader Chromium). An instant `camera.projection` change does not run the
+sequence in M03: both values (`perspective`, `nearOrtho`) render with a `PerspectiveCamera`, so
+the camera type never changes and nothing is rebuilt; `QualityController.rebuild()` implements the
+same-level sequence for when an orthographic camera arrives.
+
+Implementation note (review): the drawing buffer's pixel ratio cap is that of the Quality Preset
+shown on the canvas; it changes only at the swap (step 6), so a container resize while a switch
+compiles keeps the old cap.
+
 ### 8.6 Counters and the recompile guard
 
 `backend/render_counters.ts` installs `renderer.debug.onNodeBuilderCreated` and wraps
@@ -2367,6 +2610,18 @@ an existing draw changed (material property, geometry attributes, lights, fog, c
 the object's Entity, the render context and, when a style transition is running, its id. First
 builds of new render objects (spawns, Level loads, the first capture of a size) are never flagged.
 The cost is a `WeakMap` lookup per build, which only happens on loads.
+
+Implementation note (stream C): a rebuild of an existing draw makes three.js dispose the old
+`RenderObject` and create a new one for the same (object, material, render context) chain, so a
+`WeakMap<RenderObject, number>` never sees a second build. The guard counts node acquisitions per
+chain in the `getForRender` wrapper (each render object once) and flags a node build whose chain
+already had nodes (the build is reported by `onNodeBuilderCreated`, whose second argument is the
+render object). Render contexts are shared by attachment format, so three more legitimate
+rebuild causes are exempt: the start-up Frames (graphs settle, see §8.5 note), a drawing-buffer
+resize (every post pass sampling a resized pass texture builds its size variant once: the three
+drawn Frames after the size changed) and a whole capture (the capture size is such a variant). The
+TAE2013 `transition` field carries the style version while a transition runs (`StyleState` does
+not expose transition ids).
 
 ### 8.7 `auto` quality
 
@@ -2429,6 +2684,25 @@ export const PaperCutout = defineComponent("paperCutout", {
   the cutout renders as `rect` of `size`.
 - An Entity with both `mesh` and `paperCutout` renders the cutout only (TAE2010 warn once).
 - Image cutouts (`*.cutout.json` with an alpha-traced texture) are M04 (assets, §19).
+
+Implementation note (stream D): the material key has no pattern, so the `pattern` weight triple
+travels as a constant per-vertex attribute `cutoutPattern` (dots, stripes, swirls); the fixed cutout
+attribute set is `position`, `normal`, `outlineNormal`, `edgeBand`, `cutoutPattern`, with two
+groups (caps: material 0 `cutoutFront`; side walls: material 1 `cutoutEdge`). Cutouts are placed by
+`backend/cutouts/cutout_meshes.ts` from their own previous/current Tick snapshots of `transform` and
+`feelPose` (read by Component name), so they interpolate and wobble like meshes; they take no part
+in the per-layer distance culling (a parallax backdrop at −150 m would fall to the decor distance).
+The cutout hull outline is attached through the `CutoutOutlines` hook of `CutoutMeshes` (outline
+hulls, §7.1). TAE2010 for `mesh` + `paperCutout` is logged by the cutouts; drawing the cutout only
+(skipping that Entity's `mesh`) is render sync's part.
+
+Implementation note (review): the `CutoutOutlines` hook is implemented by
+`backend/cutouts/cutout_hulls.ts` (`CutoutHulls`, wired in `backend_parts.ts`): one hull child per card
+with `outlinePx > 0` on the card's geometry, the §7.1 hull material with its own width uniform per
+distinct `outlinePx`, color = the front color with L × 0.55 and its hue pulled halfway to
+`palette.ink` (never below L 0.22, `cutoutOutlineColor`), opacity `outline.opacity × w(outline.enabled)`
+(cutouts are environment pieces, so the per-role `outline.targets` weights do not apply; the outline
+is the card's own data).
 
 ### 9.2 `parallaxLayer` (REN-21)
 
@@ -2565,6 +2839,44 @@ export const ParticleEmitter = defineComponent("particleEmitter", {
   `rate · fixedDelta` to the emitter's accumulator and spawns its whole particles with that Tick's
   timestamp, so a capture after N Ticks is deterministic and births never snap to Frames.
 
+Implementation note (stream D):
+
+- `vfx.gravityScale` and `vfx.sizeScale` are read from `style.vector` at spawn and baked into the
+  spawn record (acceleration, size), like `vfx.countScale`; the vertex stage reads no style uniform,
+  so a style change applies to particles born after it and never bends one in flight.
+- Spawn records live in six instanced attributes per mesh (`backend/particles/particle_ring.ts`):
+  `particleStart` (position, birth), `particleVelocity` (velocity, life), `particleMotion`
+  (accelY, drag, orbitRadius, orbitOmega), `particleShape` (sizeStart, sizeEnd, spin, seed),
+  `particleColor` (linear RGB; also the mesh's `instanceColor`, so three multiplies it into the
+  diffuse color) and `particleGlow` (the dustMotes twinkle amplitude 0.4). `createParticleVertexStage`
+  returns `age`, `seed`, `color` and `twinkle` besides the seam's `positionNode` and `alive`, for
+  the emissive graph. The meshes sit at the negated Floating Origin with identity instance matrices.
+- Integration fix: the six attributes are views (`InterleavedBufferAttribute`) into **one**
+  `InstancedInterleavedBuffer` of 20 floats per record (`ParticleRing.data`,
+  `PARTICLE_RECORD_STRIDE`). With six separate buffers, position, normal and the instance matrices
+  (a vertex buffer on `medium`/`high`, where 2048/4096 matrices exceed a 64 KiB uniform buffer)
+  made 9 vertex buffers, over WebGPU's limit of 8, so every particle pipeline failed on real WebGPU
+  (SwiftShader WebGL2 allows 16). `particle_meshes_test.ts` counts the buffers headless and
+  `particle_pipelines_gpu_test.ts` builds every preset's pipeline on all three Quality Presets.
+- One ring per particle mesh (shape × material kind; five for the shipped presets, created with the
+  backend so they build with the Level); each holds the Quality capacity, and TAE2011 counts per
+  ring, at most once per 5 s of Tick time.
+- The default seeds are `tickSeed = deriveSeed(tick, "particleBurst", n)` for the n-th burst of a
+  Tick and `deriveSeed(deriveSeed(emitter.seed || entityId, tick), preset)` for an emitter's Tick.
+  They are computed by `particles/particle_seeds.ts` and drawn with `particles/particle_random.ts`:
+  bit-identical to `deriveSeed` and `SeededRandom` (tested), but allocation-free (`SeededRandom`'s
+  object-field state and `deriveSeed`'s rest parameter allocate per call, which the
+  `particle_spawn_alloc_test.ts` gate catches). Every particle consumes the same eight uniform
+  draws (`SPAWN_DRAWS`: speed, azimuth, direction detail, size, spread x, spread z, spin sign, seed),
+  filled into a `Float64Array` per particle.
+- Direction distributions, the hitStars orbit radius (0.35 m) and spin speeds are TUNED in
+  `particles/particle_spawn.ts`; `back` uses the emitter's yaw (facing −Z), bursts use 0.
+
+Implementation note (review): the particle vertex stage also returns the spun normal (the same
+Rodrigues rotation applied to the geometry normal, in view space, interpolated, negated on back
+faces), which the particle graphs use as `normalNode`, so lit and shadowed faces swap as a particle
+tumbles.
+
 ### 9.4 Felt tufts (cosmetic scatter, diorama.md felt recipe step 5)
 
 ```ts
@@ -2592,6 +2904,14 @@ export const FeltTufts = defineComponent("feltTufts", {
   Preset; the instance buffer is sized for `high` and Quality switches only change `count`.
 - Headless Games have the Entity and no tufts, so Level data stays identical headless and in the
   browser; nothing gameplay-related reads tufts.
+
+Implementation note (stream D): the sway is a shear of the instanced position along one world
+direction, `sin(3°) · sin(2π · tickTime / 4 + phase) · height` (the ±3° tilt for small angles, the
+base fixed), from the instanced attribute `tuftPhase` (`backend/scatter/tuft_vertex.ts`,
+`createTuftVertexStage`). The toy tuft graph comes in through `TuftMeshesOptions.tuftMaterial`
+(passed through the `ParticleSystem` constructor); without it the patch uses the felt `solid`
+material and does not sway. `setScatterDensity` regenerates the points for the new density into the
+same buffers (sized for `high` at spawn) and sets `count`.
 
 ---
 
@@ -2631,7 +2951,7 @@ implied on the others): outside the default `hashWorld` set, never read by gamep
 ```ts
 // packages/animation/src/feel/feel_components.ts
 /** The feel Components plus feelPose, for determinism tests: hashWorld(world, { components: FEEL_COMPONENT_NAMES }). */
-export const FEEL_COMPONENT_NAMES: readonly string[] = [
+export const FEEL_COMPONENT_NAMES: readonly ComponentName[] = [
   "feelPose",
   "squash",
   "lean",
@@ -2677,7 +2997,7 @@ export const Lean = defineComponent("lean", {
   doc: "Leans into horizontal movement and back on skids (ANI-03).",
   fields: {
     maxDeg: field.number({ default: 0, unit: "deg", doc: "0 = profile lean.runDeg." }),
-    angleDeg: field.vec2({ unit: "deg" }), // state: pitch/roll in the movement frame
+    angleDeg: field.vec2({ unit: "deg" }), // state: ground tilt, deg about world X (x) and Z (y)
     velocityDeg: field.vec2({ unit: "deg/s" }), // state
     lastPosition: field.vec3({ unit: "m" }), // state
     lastVelocity: field.vec3({ unit: "m/s" }), // state
@@ -2692,6 +3012,7 @@ export const Jiggle = defineComponent("jiggle", {
     value: field.number({}),
     velocity: field.number({}),
     lastVelocityY: field.number({}), // state
+    lastY: field.number({ unit: "m" }), // state (stream F, see the note below)
   },
 });
 
@@ -2709,6 +3030,7 @@ export const IdleMotion = defineComponent("idleMotion", {
     pulse: field.boolean({ default: false }),
     /** -1 = from a hash of the Entity id (principles.md §9.4). */
     phase: field.number({ default: -1 }),
+    spinDeg: field.number({ unit: "deg" }), // state (stream F, see the note below)
   },
 });
 
@@ -2764,6 +3086,18 @@ export type CutoutAction = "popIn" | "popOut" | "flip" | "fold" | "flutter" | "n
 export function playCutout(world: World, entity: Entity, action: CutoutAction): void;
 ```
 
+Implementation note (stream F): two state fields were added, because a pure function of Component
+data needs them: `jiggle.lastY` (the vertical velocity behind the jiggle kick comes from
+`transform.position.y` deltas, and `jiggle` had no previous height) and `idleMotion.spinDeg` (the
+spin angle accumulates per Tick at `spinDegPerS · motionScale`; computing it as `rate · t` would
+jump when "reduceMotion" fades `motionScale`). `lean.angleDeg` and `followThrough.angleDeg` are
+**ground tilts** (rotation about world X and world Z, deg), sprung in world space and converted to the
+Entity's local frame every Tick, so a turn does not snap the tilt. The animation Plugin's `setup`
+installs the `feelPose` hooks; the added hook also starts each layer's motion state (`lastY`,
+`lastPosition`, `lastParentPosition`) at the Entity's current position. `FEEL_COMPONENT_NAMES` is
+typed `readonly ComponentName[]` (was `readonly string[]`): core's `hashWorld` option
+`components` takes `ComponentName`s, so §15.13 did not type-check with `string[]`.
+
 ### 10.3 Curves (pure, `src/feel/*_curve.ts`)
 
 - Effective amounts: `E = exaggeration · motionScale`; a scale factor `s` becomes
@@ -2812,6 +3146,28 @@ export function playCutout(world: World, entity: Entity, action: CutoutAction): 
 lean, jiggle, followThrough, airborne, squash, cutout; `pivot` = the running squash's pivot, else
 `center` while an airborne stretch or pulse is active, else `base`.
 
+Implementation note (stream F), where the rules above leave a choice:
+
+- `feelPose.position` is an offset and `feelPose.rotationDeg` Euler angles (XYZ order, deg), both in
+  the Entity's local frame (the toy faces −Z, +X is its right, +Y up), applied about `pivot`.
+  Anticipation leans back with a positive pitch; sway and waddle roll about Z; wobble, pop, fold and
+  flutter pitch about the bottom edge (X); flip turns about Y and holds 180°.
+- The trigger `intensity` scales every squash kind the way it scales land (`1 + (s − 1) · E · amount
+  · intensity`). Anticipation uses easeInOutSine both ways, the impact squash phase easeOutQuad; the
+  pickup lift is `0.3 m · E`. Jiggle offsets and follow-through targets are multiplied by `E`; the
+  hop contact squash is `1 + (0.95 − 1) · E · amount · amplitude · (1 − |sin(π·phase)|)`.
+- Idle amounts and the cutout wobble and flutter amplitudes scale by `motionScale` only (per-preset
+  amounts, like idle); pop, flip and fold angles are fixed geometry.
+- roll turns about the toy's local side axis by the distance travelled along its facing (−Z), which
+  is `up × velocity` for a toy facing its motion; the angle accumulates in `toyLocomotion.phase`
+  (deg). Sideways motion does not roll.
+- A landing resets the airborne spring when `squash.kind` is `land` and it was triggered this Tick
+  or the previous one (so a trigger from a System after `animation.feel` still replaces the stretch).
+- A move of more than 2 m in one Tick reads as a teleport: the layers reset their velocity instead
+  of reacting to it.
+- Under a Preset Blend the lean spring is the `lean.spring=*`-weighted mix of the named springs.
+  Games without the style Plugin use the Diorama profile.
+
 ### 10.4 System
 
 | System           | Phase      | Order                                                                | Job                                                                                                                                                                        |
@@ -2840,7 +3196,7 @@ tick        2   engine.playerIntent       engine     after engine.cameraControl
 tick        3   hello.move                hello
 tick        4   hello.bump                hello      after hello.move
 tick        5   hello.hop                 hello
-tick        6 + sandbox.scheduledBursts   sandbox
+tick        6 + sandboxReference.scheduledBursts   sandboxReference
 tick        7   physics.sync              physics    (label phaseEnd)
 tick        8   physics.controllers       physics    after physics.sync
 tick        9   physics.step              physics    after physics.controllers
@@ -2870,6 +3226,11 @@ postRender  2   engine.overlay            engine     (browser)
 Where two Systems carry no constraint between them (postTick 2–6), the order is the scheduler's
 registration-order tiebreak (M01 §3.8); if the first run of `hello_level_test.ts` shows a different
 tiebreak, stream 0 adds the missing explicit `after`/`before` so this table holds.
+
+Implementation note (stream 0): `printSystems()` lists every registered System whatever the phase,
+so the headless table also prints `preRender 1 style.debugDraw style` (registered headless; headless
+never runs `preRender`). The `sandboxReference.scheduledBursts` row appears when the sandbox Plugin that
+registers it (stream Q) is part of the Game; `hello_level_test.ts` checks the hello Game without it.
 
 ### 11.2 Interpolation
 
@@ -2910,6 +3271,12 @@ tiebreak, stream 0 adds the missing explicit `after`/`before` so this table hold
   blends them (its choice). `camera_values_test.ts` asserts both shipped presets' `camera` sections
   are equal except `shakeScale` (also equal).
 
+Implementation note (stream C): `stepSideScrollerFraming(state, input, dt, settings?)` gains an
+optional fourth parameter (default `CAMERA_RIG_DEFAULTS.sideScroller`), through which the rig
+passes the Frame's `camera.sideScroller.*` values; the rigs read their numbers from
+`camera/camera_params.ts` (`CameraStyleValues`, filled from the interpolated vector each Frame).
+Render multiplies shake by `renderer.shakeScale × camera.shakeScale` (§11.7).
+
 ### 11.4 Render snapshot and Level loads
 
 - Level load (engine): despawn → `physics.reset` → Perspective → **style** (`LevelDefinition.style`,
@@ -2919,6 +3286,14 @@ tiebreak, stream 0 adds the missing explicit `after`/`before` so this table hold
 - New materials appear only for new `(family, colorRef, roleClass, layer, rimScale, kind)` keys,
   and new node builds only for new render-object variants (§6.1); a Level that reuses both builds
   nothing.
+
+Implementation note (stream E): the prewarm starts at the first rendered Frame after the load
+(the browser's `engine.overlay` System, postRender), because the load itself only spawns
+Entities and `render.sync` creates their render objects in the next Frame; a prewarm started at
+the load would compile an empty scene. Browser `start()` awaits the first Level's prewarm
+(`engine/src/level_prewarm.ts`; at most 2 s waiting for that Frame on a hidden page), so
+`__toyart.state().ready` is true only after it and e2e recompile counters never see its warm-up
+builds. Later Level loads are not awaited.
 
 ### 11.5 Debug draw
 
@@ -2949,6 +3324,14 @@ byte-reproducible on one machine, backend and browser build (§0.1). Without `de
 2 and 4 use the live alpha and smoothing, so a capture mid-game shows exactly the current Frame
 (`capture.e2e.ts` compares it with a canvas screenshot, U9). `capturePixels` does not count as a
 Frame (`frameTimes()` and `stats.fps` unchanged).
+
+Implementation note (stream C): the steps run as 1, 5, 6, then 2–4, then 7–9: the deterministic
+warm-up awaits the scene-pass compile, so the Frame state is prepared and snapped after it, and
+the backend skips its regular Frame work while a capture is in flight, so no Frame can interleave.
+The canvas target, camera aspect and rig state are restored before the asynchronous readback.
+`toyart_tickTime` is `(tick − 1 + alpha) · fixedDelta` with `tick` = Ticks completed, which is
+`tick · fixedDelta` at alpha 1 as step 2 requires (U6's `(tick + alpha)` names the simulated Tick
+index). The default capture size is the canvas drawing-buffer size.
 
 ### 11.7 Accessibility
 
@@ -3030,6 +3413,14 @@ current one, §4.1).
 `camera_physics_seam.ts` implements the new `groundBelow` (Rapier `castRay` downward on
 `cameraBlockingLayers`). `glue/reduce_motion.ts` pushes `"reduceMotion"` (§11.7).
 
+Implementation note (stream E): `groundBelow` returns the hit point's world Y of a
+`physics.raycast` straight down on the camera-blocking layers (sensors excluded), reusing the
+seam's query options, so it allocates nothing. `engine.feelTriggers` handles landings and jumps
+in one loop with a single `squash` call site (a jump is a landing at `fullSpeed`, intensity 1):
+with two call sites V8 stopped inlining `squash` and boxed every fractional intensity, which
+failed the `feel_triggers_alloc_test.ts` gate. Browser Games push "reduceMotion" when they are
+created (`glue/reduce_motion.ts`), so headless Games never do.
+
 ### 12.5 Automation additions (`ToyArtAutomation` stays `version: 1`; additive)
 
 ```ts
@@ -3090,11 +3481,24 @@ interface ToyArtAutomation {
 Headless Games return `quality().level: "none"` and reject `setQuality`/`capturePixels` with TAE2002
 (M01 "renderer unavailable"); `frameTimes()` returns `[]` and `screenRect()` throws TAE2002.
 
+Implementation note (stream E): `renderInfo().effects` needs the graph the backend actually
+built (FXAA instead of MSAA for `medium` on WebGL2), which only render knows, so the render handle gains one read-only member,
+`Renderer.effects: RenderEffects | null` (null until `start()`; `RenderEffects` has the
+`renderInfo().effects` shape and is exported from `@toyart/render` and `@toyart/engine`). Before
+the backend exists `renderInfo()` falls back to the Quality Preset's settings. `?style` ids are
+checked against the shipped presets and `createGame({ stylePresets })`; an unknown id logs TAE9004
+(the URL value is ignored) instead of failing `createGame` with TAE4003. A single non-shipped id
+becomes `{ blend: { id: 1 } }`.
+
 ### 12.6 Debug overlay (F3) rows (additive)
 
 `[data-toyart-overlay-quality]` "high (auto)" / "medium · switching"; `[data-toyart-overlay-style]`
 "diorama 0.70 · storybook 0.30 · 2 layers · 45 %"; `[data-toyart-overlay-programs]` "38 programs ·
 0 rebuilds" (rebuilds = TAE2013 count). `overlayRows(snapshot)` stays pure and tested.
+
+Implementation note (stream E): `StyleState` exposes no transition progress (§4.8), so the style
+row ends with "transitioning" while a transition or layer fade runs instead of a percentage. The
+rebuild count comes from the Game's log book (every TAE2013 warning since `createGame`).
 
 ### 12.7 `packages/engine/mod.ts` additions
 
@@ -3161,7 +3565,7 @@ export const ScheduledBurst = defineComponent("scheduledBurst", {
     done: field.boolean({ default: false }), // state
   },
 });
-/** System "sandbox.scheduledBursts", phase tick: emitParticles(world, preset, position, { seed }) once. */
+/** System "sandboxReference.scheduledBursts", phase tick: emitParticles(world, preset, position, { seed }) once. */
 export const scheduledBurstsSystem: SystemDefinition;
 ```
 
@@ -3172,6 +3576,19 @@ motes are alive; every idle motion, spin, pulse and cutout wobble has a defined 
 are seeded and Tick-timed and the vertex stage evaluates them from `toyart_tickTime` (§9.3, U6), so
 the particles are byte-reproducible in captures. Both Levels get a headless smoke test (spawn, 30 Ticks, no TAE warnings, every Entity's
 family/slot resolves in both palettes for `referenceDiorama`, `hashWorld` stable across two runs).
+
+Implementation note (stream Q): the table's Storybook "Paper Cutout row" cell reads like the Diorama
+placement; `referenceDiorama` puts the row at z = +5.5 on the board facing the camera, and
+`referenceStorybook` puts the same row at z = −1 behind its lineup (`facing: "fixed"`, the side
+view already faces it). `scheduledBurst` timing: the first run records `spawnTick` (the index of
+the first Tick after the spawn) and the burst fires in Tick `spawnTick + afterTicks`, so
+`afterTicks: 18` / `20` fire in Ticks 18 / 20 of a Level loaded at start (12 and 10 Ticks old after
+30). Reference builders bevel every rounded box at 6 % of the smallest size (≥ 1 cm), above the 4 %
+rule, and use no sharp `box` shape. The reference Levels also register the sandbox Plugin
+`sandboxReference` (`scheduledBurst`, in `levels/reference/reference_plugin.ts`; named `sandbox`
+before the review), now part of `sandboxPlugins` (`hello`, `sandboxReference`,
+`sandboxPhysics`); the level Actions for Digit5–7 are handled by `sandboxPhysics`'
+`switchLevel` like Digit1–4.
 
 ### 13.2 Split view and blend slider (milestone demo)
 
@@ -3202,6 +3619,20 @@ The M02 sandbox player (the controllable toy of exit criterion 6, spawned by the
 park Levels) gains only visual Components: `squash: {}`, `lean: {}` and
 `readability: { role: "player" }`. Its `mesh`, physics and input data are untouched, so
 `replay_test.ts` passes against the committed recordings without `deno task recordings`.
+
+Implementation note (stream Q): `referenceDiorama` carries `style: "diorama"`, and a Level's style
+applies at its load, after `createGame({ style })`; so each split-view pane calls
+`game.style.set(<its spec>)` once its `start()` resolved (otherwise all three panes would show
+Diorama). The controls sit in pane 3's `[data-toyart-overlay]` element (`pointer-events: auto` on
+the panel); the readout's "Δ since the last style change" is measured from the slider/button event.
+`main.ts` exposes `globalThis.splitView = { games }` (and `game` = pane 3) only where
+`window.__toyart` is pane 3's, for `split_view.e2e.ts`.
+
+Implementation note (stream E): once `quality: "auto"` turned the step-down monitor on (§8.7),
+three SwiftShader Games on one page stepped down mid-test and rebuilt (the e2e saw 91 node builds
+per pane after "Animate"). Every pane therefore uses `quality: "high"` (`PANE_QUALITY` in
+`split_view.ts`) unless the page sets `?quality=`, which also keeps the three panes on one Quality
+Preset for the comparison.
 
 ### 13.3 Baselines and the manifest
 
@@ -3353,6 +3784,11 @@ export const SWIFTSHADER_FLAGS: readonly string[] = [
 Changing a flag, the Playwright version or the comparator algorithm is a baseline-format change: the
 same PR regenerates the baselines (§13.4 "Accepting") and updates the manifest.
 
+Implementation note (review): a negative control may bound how much it differs
+(`differsAtMost: { diffFraction?, meanDeltaE? }`) and name checklist probes that must still pass
+(`probesPass`); both are allowed only on `expect: "differs"` cases. Every shipped control sets both,
+so a blank or broken frame cannot pass as "differs as expected".
+
 ### 13.4 QA-04 runner, comparator, probes and CI job
 
 **Runner** `apps/sandbox/e2e/visual.e2e.ts` (listed in `serve_and_test.ts`, part of `deno task e2e`):
@@ -3481,6 +3917,57 @@ PR description → commit the PNGs.
 `always()`, not `failure()`: a green run's actuals are what `visual:accept` takes. Budget: 10 cases ×
 (load and compile ≈ 4–8 s on SwiftShader + 30 Ticks + 2 captures) ≈ 1–1.5 min.
 
+Implementation note (stream Q):
+
+- **Activation rule.** The double-capture identity (U12) and an empty guard log (no TAE2013, no
+  console error) are checked on every case. Comparator, checklist probes and budgets fail a case only
+  once it is compared, i.e. once a baseline exists for its key; until then the case reports
+  `missing-baseline` (a failure only when `TOYART_VISUAL_REQUIRE` lists the key) and `report.json`
+  still records its probes, programs and draw calls. This is how "assertions activate as streams
+  land" is implemented without per-stream switches.
+- **Negative controls** compare their capture against the `against` case's **baseline** (committed
+  or local), so they also report `missing-baseline` before the first acceptance.
+- **Probe geometry.** The surround ring of `heroReadable`/`gearReadable` is every pixel at a
+  Chebyshev distance of 1–8 px outside the `screenRect`, the dark-ring band 1–3 px; both are clipped
+  to the capture.
+
+Implementation note (integration), superseding the probe geometry above and the table's rule:
+
+- `screenRect` is the projected bounding box, not the silhouette. Its corners show background
+  (the hero's mean inside the rect was 0.11–0.12 from the felt although its body is 0.19 away), and
+  a rect a few pixels larger than the toy puts the 1–3 px band beyond the outline. The probes now
+  compare the rect's **core** (its central half in each axis) with the 1–8 px surround, and look for
+  the ring on **crossings**: every row and column through the core, from 3 px outside the rect to
+  the core's edge, on both sides. Ring = surround − the median of the crossings' darkest pixels, so
+  an outline or contact shadow must run along most of the silhouette; one shaded side is not a ring.
+- `heroReadable` and `gearReadable` read a third capture at the art-style reference size
+  (1920×1080, rects in its pixels, lengths × 3), because outline widths are defined there; at
+  640×360 every outline is floored to 1 px and antialiasing halves its darkness. `noPureBlack`
+  keeps reading the 640×360 baseline capture. `renderInfo()` (programs, draw calls) is read before
+  that capture.
+- `visual.e2e.ts` also asserts that `negctl-gear-outline-off` fails `gearReadable`, so the
+  probe demonstrably sees the gear's outline (Diorama ring 0.17–0.22 with it, 0.06 without).
+- **Extra tools/visual files**: `png_encode.ts` (pure-TS encoder for the artifacts and local
+  baselines; render's `encodePng` needs a 2D `OffscreenCanvas`, which Deno lacks, so
+  `png_decode_test.ts` round-trips through it only where one exists and otherwise through
+  `png_encode.ts`), `png_format.ts` (CRC, zlib streams), `rgba_image.ts` (`RgbaImage`, re-exported by
+  `compare_images.ts`), `visual_report.ts` (the `report.json` shape, shared by the runner and
+  `accept_baselines.ts`) and the test helper `synthetic_images.ts`. The runner's browser-free steps
+  live in `apps/sandbox/e2e/visual_runner.ts`, the shared page helpers in `sandbox_page.ts`.
+- **serve_and_test.ts** gains `TOYART_E2E_ONLY=<file prefix>` (only matching `*.e2e.ts` files; only
+  the apps they belong to are built and served) and `--local` (sets `TOYART_VISUAL_LOCAL=1` for the
+  tests); `fps_probe.ts` reuses its exported build/preview helpers. Root tasks (stream E):
+  `"visual": "TOYART_E2E=1 TOYART_E2E_ONLY=visual deno run -A apps/sandbox/e2e/serve_and_test.ts"`,
+  `"visual:accept": "deno run --allow-read --allow-write tools/visual/accept_baselines.ts"`,
+  `"probe:fps": "deno run -A apps/sandbox/perf/fps_probe.ts"`.
+
+Implementation note (review): with `TOYART_VISUAL_REQUIRE` set, every case whose measured backend key
+is not listed fails ("backend key … is not one of TOYART_VISUAL_REQUIRE"), and all cases must measure
+the same key, so an adapter string that classifies differently cannot turn the CI job green without
+a comparison. `visual:accept` requires a report entry for every match case and refuses captures the
+report marks unusable (not repeatable, logged errors or TAE2013, an unrequired key) unless
+`--force` is given; comparator, probe and budget failures are accepted as the intended look change.
+
 ### 13.5 Demo slice (`apps/demo/`, public API only)
 
 docs/demo-game.md M03 row: "Diorama look for the Tabletop, Storybook look for the shelves; toy
@@ -3499,6 +3986,19 @@ materials (lacquered wood, felt, vinyl); outlines; Quality Presets".
 
 The demo has no Input Recordings. The sandbox recordings are untouched (§13.2): every Component M03
 adds to recorded Entities is visual (§2.1), so `deno task recordings` is **not** re-run in M03.
+
+Implementation note (stream G): (1) the feel rotation composes after `mesh.offset` (render's
+`slot_pose.ts`), and a torus spinning about its own axis looks still, so gears set
+`idleMotion.spinAxis` by facing: upright gears `"z"` (the world vertical after the 90° offset), flat
+Tabletop gears `"x"` (a tumble). (2) A collected gear now stays for its pickup squash, so the route
+(`e2e/demo_route.ts`) counts gears whose `gear.collected` is false instead of gear Entities; its
+path and results are unchanged. (3) `demo.e2e.ts` opens the demo at `?quality=low` and switches
+low → high → low through the HUD menu: every route `step` renders a Frame, and on `high` in
+SwiftShader the route alone took about 2 minutes. (4) The kit is split for the ~300-line rule:
+`levels/gameplay_pieces.ts` (gears, portals) and `levels/shelf_backdrop.ts` (back wall with a window
+onto L3 hills, L2 wall cutouts); `graybox.ts` keeps the static pieces with a `BlockLook`
+(`color`, `family: MaterialFamilyId`). The menu is `createQualityMenu(select)` → `{ plugin,
+connect(renderer) }`; picking an entry also sets `renderer.autoQuality = false`.
 
 ---
 
@@ -3526,7 +4026,7 @@ supersedes ADR 0027 in this one point**: 79xx belongs to procgen, and the M04 wo
 | TAE4004 | `unsupportedStyleOverride`   | **retired** in M03                             | —                                                                                                                          | String palette ids are supported since STY-09                                                                                                                         | — (code stays listed as retired)                                                                                                                                         |
 | TAE4005 | `invalidStyleBlend`          | error (thrown)                                 | `createGame`, `style.set/transition`, `resolveStyleSpec`, Level load                                                       | `blend` empty, a weight negative or non-finite, or the weights sum to 0                                                                                               | Give at least one positive weight, e.g. `{ blend: { diorama: 0.7, storybook: 0.3 } }`                                                                                    |
 | TAE4006 | `unknownPalette`             | error (thrown)                                 | a string `palette` override, `registry.palette`                                                                            | The palette id is not registered                                                                                                                                      | Use a shipped id (`"storybook/twilight"`, did-you-mean) or `registerPalette` / `createGame({ palettes })` first                                                          |
-| TAE4007 | `unknownStyleLayer`          | error (thrown); warn once per Entity for zones | `push(id)`, a duplicate active layer id, `registry.layer`; `styleZone.style` (warn)                                        | The id is neither a registered layer nor a Style Preset, or the layer id is already active                                                                            | Register it (`style.registry.register`, `createGame({ styleLayers })`) or fix the id; give pushed layers unique ids                                                      |
+| TAE4007 | `unknownStyleLayer`          | error (thrown); warn once per Entity for zones | `push(id)`, a duplicate active layer id, `registry.layer`; `styleZone.style` (warn)                                        | The id is neither a registered layer nor a Style Preset, or the layer id is already active                                                                            | Register it (`style.registry.registerLayer`, `createGame({ styleLayers })`) or fix the id; give pushed layers unique ids                                                 |
 | TAE4008 | `styleZoneAnchor`            | warn (once per cause)                          | `style.evaluate`: zones exist but no `styleAnchor`, several anchors, or a non-root anchor                                  | Zone weights need exactly one root anchor position                                                                                                                    | Add `styleAnchor: {}` to the Player (a root Entity); remove extra anchors                                                                                                |
 | TAE4009 | `invalidStyleTransition`     | error (thrown)                                 | `transition`, `push` (`blendIn`), `setWeight`, `release`                                                                   | `durationS` negative or non-finite, unknown `ease`, weight outside 0..1                                                                                               | Use `durationS >= 0`, a core `EaseName` (did-you-mean), weights in 0..1                                                                                                  |
 | TAE4010 | `unknownStyleChannel`        | error (thrown)                                 | `styleChannel(path)`                                                                                                       | The path is not in `STYLE_LAYOUT`                                                                                                                                     | Use a schema path (did-you-mean), e.g. `"post.bloom.strength"`, `"post.dof.mode=stage"`                                                                                  |
@@ -3568,7 +4068,7 @@ await game.start();
 ```ts
 const toStorybook = game.style.transition("storybook", { durationS: 2, ease: "easeInOutSine" });
 
-game.style.registry.register("cave", {
+game.style.registry.registerLayer("cave", {
   lighting: { key: { intensity: 1.2 }, shadows: { minBrightness: 0.5 } },
   fog: { maxOpacity: 0.5, near: 8, far: 30, color: "#3B3552" },
   post: { vignette: { intensity: 0.4 } },
@@ -3862,6 +4362,20 @@ per checklist item, then reviewer and date:
    meanFps, p50Ms, p95Ms, p99Ms, drawCalls, programs }` (git-ignored; the numbers go into the
    milestone file).
 
+Implementation note (stream H): `deno task visual -- --local` captures through the manifest's
+SwiftShader WebGL2 setup (`renderer=webgl2`), so on Windows it writes
+`baselines/local/webgl2-swiftshader-windows/`, not a WebGPU capture. The review's WebGPU captures
+(one per preset, `?renderer=webgpu`, `capture({ deterministic: true })` after 30 Ticks) were made
+with a scratch Playwright script on a headed real-GPU browser, like `probe:fps`. `probe:fps`
+defaults to `TOYART_E2E_CHANNEL=chrome`; on a machine without Chrome, `msedge` works. The review
+record and the probe result are in `docs/roadmap/m03-style-system.md`.
+
+Implementation note (integration): `apps/sandbox/src/reference_levels_bench.ts` benches the
+reference Levels' per-Tick cost in a headless Game through the public API (`step(1)` steady and
+during 2 s Diorama ↔ Storybook transitions). Render sync is not reachable from an app, so the
+Frame-side proxy is `packages/render/src/backend/style_uniforms_bench.ts` (upload plus 104 material
+writes during a transition).
+
 ### 16.2 Other tests per package
 
 - **style:** `style_layout_test.ts` (size ≤ 1024; every schema leaf covered once; enum one-hot; list
@@ -3918,6 +4432,9 @@ All files launch Chromium with `SWIFTSHADER_FLAGS` (`apps/sandbox/e2e/browser_fl
 | `apps/sandbox/e2e/hello.e2e.ts`            | unchanged plus no TAE2013                                                                                                                                                                                                                                                                               |
 | `apps/demo/e2e/demo.e2e.ts`                | route unchanged; style per Level; quality round trip; no TAE2013/TAE4002                                                                                                                                                                                                                                |
 | `apps/sandbox/e2e/hello.webgpu.e2e.ts`     | adds the zero-recompile assertion on real WebGPU when `TOYART_E2E_WEBGPU=1`                                                                                                                                                                                                                             |
+
+Implementation note (stream E): `platformer.e2e.ts`'s M02 physics-debug-view check captures
+with `{ debug: true }`, because U9 leaves debug draw out of captures by default.
 
 ### 16.4 Layering test additions
 
@@ -4076,6 +4593,12 @@ export type ParticleVertexStage = (params: { readonly tickTime: Node }) => {
   readonly alive: Node;
 };
 ```
+
+Implementation note (stream 0): `seams.ts` also defines the helper types the signatures above use:
+`Node` (= the backend's `TslNode`), `MeshSlotView` (`Readonly<MeshSlot>` of render sync) and
+`RenderEffectsInfo` (the `renderInfo().effects` shape of §12.5). The particle vertex stage stub is
+`createParticleVertexStage(three): ParticleVertexStage` in `backend/particles/particle_vertex.ts`.
+The shared toy uniforms type `ToySharedUniforms` lives in `backend/materials/toy_uniforms.ts`.
 
 ### 17.3 Integration checklist (stream E, then G and H)
 

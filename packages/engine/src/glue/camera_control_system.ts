@@ -12,6 +12,10 @@
  * `pitchDeg`) to `resolveFollowSettings`, exactly like their rigs; threeQuarter and sideScroller
  * clamp it to ±89°, like render's rigs.
  *
+ * The three-quarter and side-scroller default pitches come from the Tick-evaluated Style Vector
+ * (`camera.pitchDeg`, `camera.sideScroller.pitchDeg`; M03 §11.3), never from `style.preset`, which
+ * materializes a new object whenever the style version changes (every Tick of a transition).
+ *
  * Values are written only when they change, and nothing is allocated per Tick.
  *
  * @module
@@ -24,8 +28,9 @@ import {
   type FollowSettings,
   resolveCameraRig,
   resolveFollowSettings,
-  selectActiveCamera,
+  selectUsedCamera,
 } from "@toyart/render";
+import { styleChannel } from "@toyart/style";
 
 /** Look scaling for a gamepad stick: degrees per second at full deflection. */
 export const GAMEPAD_LOOK_DEG_PER_SECOND = 180;
@@ -41,6 +46,10 @@ export const TRAUMA_DECAY_PER_SECOND = 3.4;
 export const ZOOM_PUNCH_DECAY_PER_SECOND = 4;
 /** Pitch limit of the rigs without follow settings (threeQuarter, sideScroller). */
 const PLAIN_RIG_PITCH_LIMIT_DEG = 89;
+/** Style Vector offset of the three-quarter rig pitch (M03 §11.3; resolved once). */
+const THREE_QUARTER_PITCH = styleChannel("camera.pitchDeg");
+/** Style Vector offset of the side-scroller rig pitch (M03 §11.3; resolved once). */
+const SIDE_SCROLLER_PITCH = styleChannel("camera.sideScroller.pitchDeg");
 
 /** Reused by every run; the System runs synchronously, so one scratch object is enough. */
 const settings: FollowSettings = {
@@ -59,7 +68,7 @@ export const cameraControlSystem = defineSystem({
     "Turns look and zoom input into the used camera's yawDeg, pitchDeg and zoom, flies a free camera with move, and decays trauma and zoomPunch.",
   run(world, { queries, dt }) {
     const cameras = queries.cameras.entities;
-    const used = selectActiveCamera(cameras);
+    const used = selectUsedCamera(cameras);
     if (used !== undefined && used.camera.lookInput) applyLookInput(world, used, dt);
     for (let index = 0; index < cameras.length; index++) {
       const camera = cameras[index].camera;
@@ -110,9 +119,9 @@ function applyLookInput(world: World, used: EntityWith<"camera">, dt: number): v
 function defaultPitchDeg(world: World, rig: CameraRigName): number {
   switch (rig) {
     case "threeQuarter":
-      return world.resource("style").preset.camera.pitchDeg;
+      return world.resource("style").vector[THREE_QUARTER_PITCH];
     case "sideScroller":
-      return CAMERA_RIG_DEFAULTS.sideScroller.pitchDeg;
+      return world.resource("style").vector[SIDE_SCROLLER_PITCH];
     case "follow":
       return CAMERA_RIG_DEFAULTS.follow.pitchDeg;
     case "orbit":

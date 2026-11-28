@@ -7,12 +7,20 @@
  * @module
  */
 
-import { type LogLevel, type Plugin, setLogLevel, type SimulationOptions } from "@toyart/core";
+import {
+  getLogger,
+  type LogLevel,
+  type Plugin,
+  setLogLevel,
+  type SimulationOptions,
+} from "@toyart/core";
 import { animationPlugin } from "@toyart/animation";
 import { createInputPlugin } from "@toyart/input";
 import { createPhysicsPlugin } from "@toyart/physics";
+import { createProcgenPlugin } from "@toyart/procgen";
 import type { QualityLevel, RendererPreference, RenderPlugin } from "@toyart/render";
-import { createStylePlugin } from "@toyart/style";
+import { createStylePlugin, type StyleSpec } from "@toyart/style";
+import { engineErrors } from "./engine_errors.ts";
 import { devToolsAllowed, isDevBuild } from "./build_flags.ts";
 import type { BrowserGameOptions, GameOptionsBase } from "./game_options.ts";
 import { parseUrlOptions, type UrlOptions } from "./url_options.ts";
@@ -55,7 +63,7 @@ export function resolveCommon(
   };
 }
 
-/** Engine Plugins first (style, input, animation, physics, render, engine), then the Game's own. */
+/** Engine Plugins first (style, procgen, input, animation, physics, render, engine), then the Game's own. */
 export function collectPlugins(
   options: GameOptionsBase,
   renderPlugin: RenderPlugin,
@@ -63,7 +71,14 @@ export function collectPlugins(
   devices: "browser" | "none",
 ): Plugin[] {
   return [
-    createStylePlugin({ style: options.style ?? "diorama", overrides: options.styleOverrides }),
+    createStylePlugin({
+      style: options.style ?? "diorama",
+      overrides: options.styleOverrides,
+      presets: options.stylePresets,
+      palettes: options.palettes,
+      layers: options.styleLayers,
+    }),
+    createProcgenPlugin({ generators: options.generators }),
     createInputPlugin({ ...options.input, devices }),
     animationPlugin,
     createPhysicsPlugin(options.physics),
@@ -83,6 +98,10 @@ export interface ResolvedBrowser {
   readonly common: ResolvedCommon;
   readonly renderer: RendererPreference;
   readonly quality: QualityLevel;
+  /** The Quality option (or `?quality`) was "auto": the step-down monitor runs (M03 §8.7). */
+  readonly autoQuality: boolean;
+  /** `?style` when present and valid (M03 §12.2): replaces options.style, keeps styleOverrides. */
+  readonly style?: StyleSpec;
   readonly debug: boolean;
   readonly automation: boolean;
 }
@@ -119,6 +138,11 @@ export function resolveBrowserOptions(
     ? parseUrlOptions(search, { allowDevTools: flags.devToolsAllowed })
     : {};
   const debug = url.debug ?? options.debug ?? flags.isDevBuild;
+  const quality = url.quality ?? options.quality ?? "auto";
+  const rawStyle = search === undefined ? null : new URLSearchParams(search).get("style");
+  const style = url.style !== undefined && knownStyleIds(url.style, options, rawStyle ?? "")
+    ? url.style
+    : undefined;
   return {
     common: resolveCommon(options, {
       validate: flags.isDevBuild,
@@ -126,10 +150,33 @@ export function resolveBrowserOptions(
       log: { "*": "info" },
     }, { seed: url.seed, log: url.log }),
     renderer: url.renderer ?? options.renderer ?? "auto",
-    quality: resolveQuality(options.quality ?? "auto"),
+    quality: resolveQuality(quality),
+    autoQuality: quality === "auto",
+    ...(style === undefined ? {} : { style }),
     debug,
     automation: url.automation ?? options.automation ?? debug,
   };
+}
+
+const log = getLogger("engine");
+
+/**
+ * True when every Style Preset id `?style` names is shipped or in options.stylePresets; otherwise
+ * logs TAE9004 and returns false, so the URL value is ignored (M03 §12.2).
+ */
+function knownStyleIds(spec: StyleSpec, options: GameOptionsBase, raw: string): boolean {
+  const known = new Set<string>(["diorama", "storybook"]);
+  for (const preset of options.stylePresets ?? []) known.add(preset.id);
+  const ids = typeof spec === "string" ? [spec] : "blend" in spec ? Object.keys(spec.blend) : [];
+  const unknown = ids.filter((id) => !known.has(id));
+  if (unknown.length === 0) return true;
+  const names = unknown.map((id) => `"${id}"`).join(", ");
+  log.warn(engineErrors.invalidUrlOption({
+    option: "style",
+    value: raw,
+    reason: `unknown Style Preset ${names} (known: ${[...known].join(", ")})`,
+  }));
+  return false;
 }
 
 /** "auto" -> "low" on touch devices (coarse pointer), otherwise "high". */

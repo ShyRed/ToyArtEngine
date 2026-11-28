@@ -10,7 +10,7 @@ import { assertEquals } from "@std/assert";
 import { createSimulation, type EntityId, type Vec3 } from "@toyart/core";
 import { createStylePlugin } from "@toyart/style";
 import { type CameraPhysics, createRenderPlugin } from "./render_plugin.ts";
-import { qualitySettings } from "./quality.ts";
+import type { PostAddons } from "./backend/three_types_post.ts";
 import {
   createRenderBackend,
   type MutableRenderStats,
@@ -55,16 +55,29 @@ async function backendWithCamera(options: { shakeScale: number }) {
     },
     grounded: () => undefined,
     groundY: () => undefined,
+    groundBelow: () => null,
   };
-  const stats: MutableRenderStats = { fps: 0, frameMs: 0, drawCalls: 0, triangles: 0, objects: 0 };
+  const stats: MutableRenderStats = {
+    fps: 0,
+    frameMs: 0,
+    drawCalls: 0,
+    triangles: 0,
+    objects: 0,
+    programs: 0,
+    nodeBuilds: 0,
+    pipelinesCreated: 0,
+    materials: 0,
+  };
   const backend: RenderBackend = await createRenderBackend({
     three,
     world: sim.world,
     container: { clientWidth: 800, clientHeight: 600 } as HTMLElement,
     canvas: new EventTarget() as HTMLCanvasElement,
     preference: "auto",
-    quality: qualitySettings("high"),
+    quality: "high",
     stats,
+    addons: standIn() as unknown as PostAddons,
+    debugPreset: () => sim.world.resource("style").preset,
     cameraPhysics,
     shake: options,
   });

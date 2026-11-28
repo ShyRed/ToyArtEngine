@@ -12,6 +12,7 @@ import { createStylePlugin } from "@toyart/style";
 import { threeQuarterPose } from "../../camera/three_quarter_pose.ts";
 import type { Camera } from "../../components.ts";
 import { createRenderPlugin } from "../../render_plugin.ts";
+import { cameraStyleFromVector, createCameraStyleValues } from "../../camera/camera_params.ts";
 import { createRigPose, type RigFrame } from "./rig_types.ts";
 import { ThreeQuarterRig } from "./three_quarter_rig.ts";
 
@@ -26,7 +27,10 @@ function setup(cameraData: DeepPartial<ComponentData<typeof Camera>> = {}) {
     followed: vec3.create(),
     followedId: null as EntityId | null,
     own: vec3.create(),
-    style,
+    cameraStyle: cameraStyleFromVector(
+      sim.world.resource("style").vector,
+      createCameraStyleValues(),
+    ),
     dt: 1 / 60,
     snap: true,
     aspect: 16 / 9,

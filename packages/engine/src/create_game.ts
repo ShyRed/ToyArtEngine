@@ -23,6 +23,7 @@ import type { BrowserGame, HeadlessGame } from "./game.ts";
 import { HeadlessGameHandle } from "./game_handle.ts";
 import type { BrowserGameOptions, HeadlessGameOptions } from "./game_options.ts";
 import { createEnginePlugin, createEngineWiring } from "./engine_plugin.ts";
+import { applyReducedMotion } from "./glue/reduce_motion.ts";
 import { createLogBook, type LogBook } from "./log_book.ts";
 import {
   applyLogLevels,
@@ -94,20 +95,37 @@ function createBrowserGame(options: BrowserGameOptions): BrowserGame {
     quality: resolved.quality,
     cameraPhysics: wiring.cameraPhysics,
   });
+  // quality: "auto" (or ?quality=auto) runs the step-down monitor (M03 §8.7).
+  if (renderPlugin.renderer !== undefined) renderPlugin.renderer.autoQuality = resolved.autoQuality;
   const overlayRef: { current: DebugOverlay | null } = { current: null };
   const enginePlugin = createEnginePlugin(wiring, {
     overlay: defineSystem({
       phase: "postRender",
-      doc: "Refreshes the debug overlay panel (at most 4 DOM writes per second).",
-      run: () => overlayRef.current?.update(),
+      doc:
+        "Refreshes the debug overlay panel (at most 4 DOM writes per second) and starts the renderer prewarm after a Level load.",
+      run: () => {
+        overlayRef.current?.update();
+        wiring.prewarm.frameRendered();
+      },
     }),
   });
-  const plugins = collectPlugins(options, renderPlugin, enginePlugin, "browser");
+  // ?style replaces the style option and keeps styleOverrides (M03 §12.2).
+  const styled = resolved.style === undefined ? options : { ...options, style: resolved.style };
+  const plugins = collectPlugins(styled, renderPlugin, enginePlugin, "browser");
   const { simulation, logBook } = createSimulationWithLogs(
     plugins,
     resolved.common,
     resolved.debug,
   );
   wiring.tickBoundary.attach(simulation);
-  return new BrowserGameHandle(simulation, logBook, options, resolved, renderPlugin, overlayRef);
+  applyReducedMotion(simulation.world.resource("style")); // M03 §11.7
+  return new BrowserGameHandle(
+    simulation,
+    logBook,
+    options,
+    resolved,
+    renderPlugin,
+    overlayRef,
+    wiring.prewarm,
+  );
 }

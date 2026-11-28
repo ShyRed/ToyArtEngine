@@ -1,35 +1,82 @@
 /**
- * Fixed-size offscreen render, asynchronous readback and PNG encoding (REN-27).
+ * Capture through the post pipeline (REN-27, QA-04; M03 contract §11.6, invariant U9): renders
+ * the same `RenderPipeline` as `render.draw`, at the requested size, and reads it back.
  *
- * The capture renders the current scene once into a render target of the requested size with the
- * same camera (aspect taken from the size), through the renderer's normal output pass (Neutral
- * tone mapping, sRGB), then reads the pixels back asynchronously. `Renderer.capture()` passes them
- * to `encodePng`. Failures become TAE2005.
+ * 1. Await a running Quality switch.
+ * 5. Swap in the capture canvas target of exactly `width × height` (pixel ratio 1), so every pass
+ *    node sizes itself to the capture; set the camera aspect.
+ * 6. Deterministic: open the guard exemption, compile through the scene pass and render one
+ *    warm-up, close the exemption.
+ * 2–4. Prepare the Frame state: deterministic uses alpha 1 and snaps every rig spring and the DoF
+ *    focus (the backend saves the rig state and restores it in step 9); otherwise the current
+ *    Frame's state is used. (Run after the asynchronous step 6, so no Frame can interleave.)
+ * 7. Advance the node frame so FRAME-updated passes render again.
+ * 8. Render the pipeline into an RGBA8 render target (sRGB-encoded output); debug draw only with
+ *    `debug: true`.
+ * 9. Restore the canvas target, camera aspect and rig state, then read back asynchronously and flip
+ *    rows on WebGL2.
+ *
+ * The backend skips its regular Frame work while a capture is in flight, and a capture does not
+ * count as a Frame. Failures become TAE2005.
  *
  * @module
  */
 
 import type { CapturedPixels } from "../renderer.ts";
 import { renderErrors } from "../render_errors.ts";
-import type {
-  PerspectiveCamera,
-  RenderTarget,
-  Scene,
-  ThreeModule,
-  WebGPURenderer,
-} from "./three_types.ts";
+import type { CaptureTargets } from "./capture_target.ts";
+import { advanceNodeFrame } from "./frame_advance.ts";
+import { warmUpRender } from "./quality/warm_up.ts";
+import type { RenderCountersApi } from "./seams.ts";
+import type { RenderTarget, ThreeModule, WebGPURenderer } from "./three_types.ts";
 
 /** Largest capture side in pixels (a typical GPU texture limit). */
 const MAX_CAPTURE_SIDE = 8192;
 
+/** The pipeline as a capture uses it. */
+export interface CapturePipeline {
+  compile(): Promise<void>;
+  renderTo(target: RenderTarget, width: number, height: number): void;
+}
+
 /** What a capture needs from the backend. */
 export interface CaptureContext {
-  readonly three: ThreeModule;
-  readonly renderer: WebGPURenderer;
-  readonly scene: Scene;
-  readonly camera: PerspectiveCamera;
+  readonly three: Pick<ThreeModule, "RenderTarget" | "Vector2">;
+  readonly renderer: Pick<
+    WebGPURenderer,
+    | "getCanvasTarget"
+    | "setCanvasTarget"
+    | "setRenderTarget"
+    | "readRenderTargetPixelsAsync"
+    | "getDrawingBufferSize"
+    | "_nodes"
+    | "autoClear"
+  >;
   /** WebGL reads rows bottom-up; WebGPU top-down. */
   readonly backend: "webgpu" | "webgl2";
+  readonly targets: CaptureTargets;
+  readonly counters: Pick<RenderCountersApi, "beginQualitySwitch" | "endQualitySwitch">;
+  /** The pipeline in use (read after any Quality switch settled). */
+  pipeline(): CapturePipeline;
+  /** Step 1: resolves when no Quality switch is pending or running. */
+  waitForQualitySwitch(): Promise<void>;
+  /** Marks the capture in flight (the backend skips regular Frame work meanwhile). */
+  setCapturing(capturing: boolean): void;
+  /**
+   * Steps 2–4 for a `width / height` view; returns the function that restores the camera aspect
+   * and the rig state (step 9).
+   */
+  prepareFrame(deterministic: boolean, width: number, height: number): () => void;
+  /** Step 8, `debug: true`: draws the debug layer into the bound target after the pipeline. */
+  renderDebug(): void;
+}
+
+/** Options of one capture (sizes already defaulted). */
+export interface PipelineCaptureOptions {
+  readonly width: number;
+  readonly height: number;
+  readonly debug: boolean;
+  readonly deterministic: boolean;
 }
 
 function failed(stage: "render" | "readback", cause: unknown): Error {
@@ -39,63 +86,95 @@ function failed(stage: "render" | "readback", cause: unknown): Error {
   });
 }
 
-/** Renders the scene at `width` × `height` and returns RGBA8 pixels, top row first. */
-export async function capturePixels(
+/** Renders the pipeline at the requested size and returns RGBA8 pixels, top row first. */
+export async function capturePipelinePixels(
   context: CaptureContext,
-  width: number,
-  height: number,
+  options: PipelineCaptureOptions,
 ): Promise<CapturedPixels> {
+  const { width, height } = options;
   if (
     !Number.isSafeInteger(width) || !Number.isSafeInteger(height) || width < 1 || height < 1 ||
     width > MAX_CAPTURE_SIDE || height > MAX_CAPTURE_SIDE
   ) {
     throw failed("render", `invalid capture size ${width} x ${height}`);
   }
-  const { three, renderer, scene, camera } = context;
+  await context.waitForQualitySwitch(); // step 1
+  const { renderer, three } = context;
+  const pipeline = context.pipeline();
+  const canvasTarget = renderer.getCanvasTarget();
   let target: RenderTarget;
   try {
     target = new three.RenderTarget(width, height);
   } catch (cause) {
     throw failed("render", cause);
   }
+  let restoreFrame: (() => void) | null = null;
+  context.setCapturing(true);
   try {
-    const aspect = camera.aspect;
-    try {
-      camera.aspect = width / height;
-      camera.updateProjectionMatrix();
-      // With an output render target (and no plain render target) the renderer applies tone
-      // mapping and the output color space exactly as it does for the canvas, at pixel ratio 1.
-      renderer.setRenderTarget(null);
-      renderer.setOutputRenderTarget(target);
-      renderer.render(scene, camera);
-    } catch (cause) {
-      throw failed("render", cause);
-    } finally {
-      // render() leaves the output target bound as the render target; the canvas needs null.
-      renderer.setRenderTarget(null);
-      renderer.setOutputRenderTarget(null);
-      camera.aspect = aspect;
-      camera.updateProjectionMatrix();
+    renderer.setCanvasTarget(context.targets.get(width, height)); // step 5
+    if (options.deterministic) await warmUp(context, pipeline); // step 6
+    restoreFrame = context.prepareFrame(options.deterministic, width, height); // steps 2–4
+    advanceNodeFrame(renderer); // step 7
+    pipeline.renderTo(target, width, height); // step 8
+    if (options.debug) {
+      renderer.setRenderTarget(target);
+      const autoClear = renderer.autoClear;
+      renderer.autoClear = false;
+      try {
+        context.renderDebug();
+      } finally {
+        renderer.autoClear = autoClear;
+        renderer.setRenderTarget(null);
+      }
     }
-
-    let data: ArrayBufferView;
-    try {
-      data = await renderer.readRenderTargetPixelsAsync(target, 0, 0, width, height);
-    } catch (cause) {
-      throw failed("readback", cause);
-    }
-    const bytes = new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
-    if (bytes.length !== width * height * 4) {
-      throw failed("readback", `expected ${width * height * 4} bytes, got ${bytes.length}`);
-    }
-    const rgba = new Uint8Array(bytes.length);
-    const rowBytes = width * 4;
-    for (let row = 0; row < height; row++) {
-      const sourceRow = context.backend === "webgl2" ? height - 1 - row : row;
-      rgba.set(bytes.subarray(sourceRow * rowBytes, (sourceRow + 1) * rowBytes), row * rowBytes);
-    }
-    return { width, height, rgba };
+  } catch (cause) {
+    target.dispose();
+    throw failed("render", cause);
+  } finally {
+    renderer.setCanvasTarget(canvasTarget); // step 9
+    restoreFrame?.();
+    context.setCapturing(false);
+  }
+  try {
+    return await readPixels(context, target, width, height);
   } finally {
     target.dispose();
   }
+}
+
+/** Step 6: compile through the scene pass and render one warm-up at the capture size. */
+async function warmUp(context: CaptureContext, pipeline: CapturePipeline): Promise<void> {
+  context.counters.beginQualitySwitch();
+  try {
+    await pipeline.compile();
+    warmUpRender(context.three, context.renderer, pipeline);
+  } finally {
+    context.counters.endQualitySwitch();
+  }
+}
+
+/** Step 9: asynchronous readback, rows flipped on WebGL2. */
+async function readPixels(
+  context: CaptureContext,
+  target: RenderTarget,
+  width: number,
+  height: number,
+): Promise<CapturedPixels> {
+  let data: ArrayBufferView;
+  try {
+    data = await context.renderer.readRenderTargetPixelsAsync(target, 0, 0, width, height);
+  } catch (cause) {
+    throw failed("readback", cause);
+  }
+  const bytes = new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
+  if (bytes.length !== width * height * 4) {
+    throw failed("readback", `expected ${width * height * 4} bytes, got ${bytes.length}`);
+  }
+  const rgba = new Uint8Array(bytes.length);
+  const rowBytes = width * 4;
+  for (let row = 0; row < height; row++) {
+    const sourceRow = context.backend === "webgl2" ? height - 1 - row : row;
+    rgba.set(bytes.subarray(sourceRow * rowBytes, (sourceRow + 1) * rowBytes), row * rowBytes);
+  }
+  return { width, height, rgba };
 }

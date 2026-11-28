@@ -7,15 +7,18 @@
  *    fields with did-you-mean hints.
  * 2. Rules a field schema cannot express: toon shading needs bands, band list lengths and order,
  *    near plane before far plane, kebab-case slot ids, the reserved gameplay slots every palette
- *    must have, VFX palette entries that name existing slots.
+ *    must have, VFX palette entries that name existing slots, and the M03 rules of
+ *    `validate_style_rules.ts` (detail recipes, metalness, ranges, every StyleColor resolves).
  *
  * @module
  */
 
-import { validateData, type ValidationProblem } from "@toyart/core";
+import { field as schemaField, validateData, type ValidationProblem } from "@toyart/core";
 import { styleErrors } from "./style_errors.ts";
 import { stylePresetFields } from "./style_preset_schema.ts";
-import type { StylePreset } from "./style_preset.ts";
+import type { StylePalette, StylePreset } from "./style_preset.ts";
+import { m03RuleProblems } from "./validate_style_rules.ts";
+import { paletteFields } from "./schema/palette.ts";
 
 /** Gameplay slots every palette must define (principles.md §3.5). */
 export const REQUIRED_PALETTE_SLOTS: readonly string[] = [
@@ -27,6 +30,9 @@ export const REQUIRED_PALETTE_SLOTS: readonly string[] = [
   "cream",
 ];
 
+/** A named palette as a one-field schema (registerPalette). */
+const PALETTE_SCHEMA = { palette: schemaField.object(paletteFields) };
+
 /** Palette slot ids are kebab-case, the same rule `field.color` uses for slot references. */
 const SLOT_ID = /^[a-z][a-z0-9-]*$/;
 const HEX = /^#[0-9A-Fa-f]{6}$/;
@@ -35,17 +41,23 @@ const HEX = /^#[0-9A-Fa-f]{6}$/;
 const MIN_BANDS = 2;
 const MAX_BANDS = 5;
 
-/** Validates every field and range; throws TAE4001 listing every problem. Toon mode without bands is a problem. */
+/**
+ * Validates every field and range; throws TAE4001 listing every problem. Toon mode without bands is
+ * a problem. A top-level `"$schema"` string (the editor hint every `*.style.json` starts with, §3.3)
+ * is ignored and left out of the returned preset, so a parsed preset file registers as it is.
+ */
 export function validateStylePreset(value: unknown): StylePreset {
-  const problems = styleProblems(value);
+  const preset = withoutSchemaKey(value);
+  const problems = styleProblems(preset);
   if (problems.length > 0) {
-    throw styleErrors.invalidStylePreset({ id: presetIdOf(value) }, problems);
+    throw styleErrors.invalidStylePreset({ id: presetIdOf(preset) }, problems);
   }
-  return value as StylePreset;
+  return preset as StylePreset;
 }
 
-/** Every problem in `value` as a Style Preset. Never throws. */
-export function styleProblems(value: unknown): ValidationProblem[] {
+/** Every problem in `value` as a Style Preset (a top-level `"$schema"` string is ignored). Never throws. */
+export function styleProblems(input: unknown): ValidationProblem[] {
+  const value = withoutSchemaKey(input);
   if (!isRecord(value)) {
     return [{
       path: "(root)",
@@ -57,6 +69,13 @@ export function styleProblems(value: unknown): ValidationProblem[] {
   return [...validateData(stylePresetFields, value), ...ruleProblems(value)];
 }
 
+/** `value` without a top-level `"$schema"` string (a shallow copy), else `value` itself. */
+function withoutSchemaKey(value: unknown): unknown {
+  if (!isRecord(value) || typeof value.$schema !== "string") return value;
+  const { $schema: _schema, ...rest } = value;
+  return rest;
+}
+
 /** Problems a field schema cannot express. Reads defensively: the schema layer reports bad shapes. */
 function ruleProblems(preset: Record<string, unknown>): ValidationProblem[] {
   const problems: ValidationProblem[] = [];
@@ -65,7 +84,16 @@ function ruleProblems(preset: Record<string, unknown>): ValidationProblem[] {
   const slots = field(field(preset, "palette"), "slots");
   paletteRules(slots, problems);
   vfxRules(field(field(preset, "vfx"), "palette"), slots, problems);
+  m03RuleProblems(preset, problems);
   return problems;
+}
+
+/** Validates a named palette (registerPalette): the palette schema, slot ids, gameplay slots (TAE4001). */
+export function validateStylePalette(id: string, value: unknown): StylePalette {
+  const problems = validateData(PALETTE_SCHEMA, { palette: value });
+  paletteRules(field(value, "slots"), problems);
+  if (problems.length > 0) throw styleErrors.invalidStylePreset({ id: `palette ${id}` }, problems);
+  return value as StylePalette;
 }
 
 function shadingRules(shading: unknown, problems: ValidationProblem[]): void {

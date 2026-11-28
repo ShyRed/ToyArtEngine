@@ -3,7 +3,7 @@
  *
  * Core records shapes as flat line segments and labels (`debugDraw.buffers`); this file copies the
  * Tick and Frame buffers into one preallocated `LineSegments` geometry each Frame (relative to the
- * Floating Origin) and shows labels as pooled sprites. Colors are palette slot ids or Hex, resolved
+ * Floating Origin) and shows labels as pooled sprites. Colors are Palette Slot ids or Hex, resolved
  * once per distinct value. Nothing is drawn while debug drawing is off.
  *
  * @module
@@ -103,7 +103,7 @@ export class DebugDrawLayer {
     if (styleVersion !== this.#styleVersion) {
       this.#styleVersion = styleVersion;
       this.#colorCache.clear();
-      this.#clearLabelTextures(); // palette slots may resolve to other colors now
+      this.#clearLabelTextures(); // Palette Slots may resolve to other colors now
     }
     let segment = 0;
     segment = this.#copySegments(debugDraw.buffers.tick, segment, style, origin);

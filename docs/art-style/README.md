@@ -48,6 +48,12 @@ underlying rules (for example: both use colored shadows; Diorama tints them viol
 
 ## Quick checklist (run this on every Level, Asset or Recipe)
 
+Machines check what they can first: `checkStylePreset` (items 4–7 for every palette), the Reference Level tests
+(items 2, 3, 6, 9), the Material Family tests (item 8) and the visual regression pixel probes (items 4 and 6). The
+[automation table](../architecture/m03-runtime-api.md#161-exit-criteria--tests) lists which test covers which item;
+a human review then judges the rest, recorded row by row as in the
+[M03 art-style review](../roadmap/m03-style-system.md#art-style-review).
+
 1. **Pick-up test:** does every object look like a physical toy made of one of the [material families](principles.md#5-material-families)?
 2. **No sharp edges:** every visible edge has a bevel of at least 4 % of the object's smallest dimension (min 1 cm).
 3. **Silhouette test:** filled black, is every character and interactive object recognizable at 64 px tall?

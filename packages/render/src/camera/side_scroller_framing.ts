@@ -3,7 +3,9 @@
  * vertical framing that targets the ground height and moves only after landing while the
  * character stays inside the airborne window (ADR 0032), fall look-down and soft bounds.
  *
- * Numbers come from `CAMERA_RIG_DEFAULTS.sideScroller`. The view center the backend aims at is
+ * Numbers come from the Style Vector's `camera.sideScroller.*` channels (M03 §11.3; the rig passes
+ * them as `settings`), defaulting to `CAMERA_RIG_DEFAULTS.sideScroller`, which equals both shipped
+ * presets' values. The view center the backend aims at is
  * `(focusX + lookAheadX + boundsOffsetX, focusY + verticalOffset + fallOffset + boundsOffsetY)`
  * on the target's lane; the backend adds a soft X spring on top.
  *
@@ -46,15 +48,26 @@ export interface SideScrollerInput {
   readonly viewHalfHeight: number;
 }
 
-const RIG = CAMERA_RIG_DEFAULTS.sideScroller;
+/** The framing numbers (the `camera.sideScroller` style section without the projection fields). */
+export interface SideScrollerSettings {
+  readonly verticalOffset: number;
+  readonly deadZoneHalfWidth: number;
+  readonly lookAhead: number;
+  readonly lookAheadBlendSeconds: number;
+  readonly lookAheadReverseDelaySeconds: number;
+  readonly groundFollowRate: number;
+  readonly airWindowHeight: number;
+  readonly airWindowBelow: number;
+  readonly fallLookDownAfterSeconds: number;
+  readonly fallLookDown: number;
+  readonly fallLookDownSeconds: number;
+  readonly boundsSoftStopSeconds: number;
+}
+
 /** Below this speed (m/s) the look direction does not change. */
 const LOOK_MIN_SPEED = 0.5;
-/** Look-ahead approach rate: about 95 % settled after lookAheadBlendSeconds. */
-const LOOK_AHEAD_RATE = 3 / RIG.lookAheadBlendSeconds;
-/** Bounds clamp approach rate: about 95 % settled after boundsSoftStopSeconds. */
-const BOUNDS_RATE = 3 / RIG.boundsSoftStopSeconds;
-/** Fall look-down speed (m/s): the full offset in fallLookDownSeconds. */
-const FALL_OFFSET_SPEED = RIG.fallLookDown / RIG.fallLookDownSeconds;
+/** Shortest blend times (s), so a blend through 0 keeps the rates finite. */
+const MIN_SECONDS = 1e-3;
 /** Tolerance for summed Frame deltas (60 × 1/60 s may land just above or below 1 s). */
 const TIME_EPSILON = 1e-9;
 /** A grounded focus this close to the ground height (m) snaps onto it, so it rests bit-exactly. */
@@ -87,6 +100,7 @@ export function stepSideScrollerFraming(
   state: SideScrollerFraming,
   input: SideScrollerInput,
   dt: number,
+  settings: SideScrollerSettings = CAMERA_RIG_DEFAULTS.sideScroller,
 ): void {
   const target = input.target;
   if (!state.initialized) {
@@ -100,23 +114,36 @@ export function stepSideScrollerFraming(
     state.fallOffset = 0;
     state.initialized = true;
     state.boundsOffsetX = boundsGoalX(state, input);
-    state.boundsOffsetY = boundsGoalY(state, input);
+    state.boundsOffsetY = boundsGoalY(state, input, settings);
     return;
   }
   if (!(dt > 0)) return;
 
-  stepHorizontal(state, input, dt);
-  stepVertical(state, input, dt);
+  stepHorizontal(state, input, dt, settings);
+  stepVertical(state, input, dt, settings);
 
-  state.boundsOffsetX = damp(state.boundsOffsetX, boundsGoalX(state, input), BOUNDS_RATE, dt);
-  state.boundsOffsetY = damp(state.boundsOffsetY, boundsGoalY(state, input), BOUNDS_RATE, dt);
+  // Bounds clamp approach rate: about 95 % settled after boundsSoftStopSeconds.
+  const boundsRate = 3 / Math.max(settings.boundsSoftStopSeconds, MIN_SECONDS);
+  state.boundsOffsetX = damp(state.boundsOffsetX, boundsGoalX(state, input), boundsRate, dt);
+  state.boundsOffsetY = damp(
+    state.boundsOffsetY,
+    boundsGoalY(state, input, settings),
+    boundsRate,
+    dt,
+  );
 }
 
 /** Dead zone, look direction with the reversal delay, and the look-ahead ease. */
-function stepHorizontal(state: SideScrollerFraming, input: SideScrollerInput, dt: number): void {
+function stepHorizontal(
+  state: SideScrollerFraming,
+  input: SideScrollerInput,
+  dt: number,
+  settings: SideScrollerSettings,
+): void {
   const x = input.target.x;
-  if (x > state.focusX + RIG.deadZoneHalfWidth) state.focusX = x - RIG.deadZoneHalfWidth;
-  else if (x < state.focusX - RIG.deadZoneHalfWidth) state.focusX = x + RIG.deadZoneHalfWidth;
+  const halfWidth = settings.deadZoneHalfWidth;
+  if (x > state.focusX + halfWidth) state.focusX = x - halfWidth;
+  else if (x < state.focusX - halfWidth) state.focusX = x + halfWidth;
 
   const velocity = input.velocityX;
   const moving = velocity > LOOK_MIN_SPEED ? 1 : velocity < -LOOK_MIN_SPEED ? -1 : 0;
@@ -126,42 +153,50 @@ function stepHorizontal(state: SideScrollerFraming, input: SideScrollerInput, dt
     state.lookDirection = moving;
   } else {
     state.reverseSeconds += dt;
-    if (state.reverseSeconds >= RIG.lookAheadReverseDelaySeconds - TIME_EPSILON) {
+    if (state.reverseSeconds >= settings.lookAheadReverseDelaySeconds - TIME_EPSILON) {
       state.lookDirection = moving;
       state.reverseSeconds = 0;
     }
   }
+  // Look-ahead approach rate: about 95 % settled after lookAheadBlendSeconds.
   state.lookAheadX = damp(
     state.lookAheadX,
-    state.lookDirection * RIG.lookAhead,
-    LOOK_AHEAD_RATE,
+    state.lookDirection * settings.lookAhead,
+    3 / Math.max(settings.lookAheadBlendSeconds, MIN_SECONDS),
     dt,
   );
 }
 
 /** Ground-height framing, the airborne window and the fall look-down. */
-function stepVertical(state: SideScrollerFraming, input: SideScrollerInput, dt: number): void {
+function stepVertical(
+  state: SideScrollerFraming,
+  input: SideScrollerInput,
+  dt: number,
+  settings: SideScrollerSettings,
+): void {
   if (input.grounded) {
     state.airborneSeconds = 0;
     state.standOffset = input.target.y - input.groundY;
-    const focusY = damp(state.focusY, input.groundY, RIG.groundFollowRate, dt);
+    const focusY = damp(state.focusY, input.groundY, settings.groundFollowRate, dt);
     state.focusY = Math.abs(focusY - input.groundY) < FOCUS_SNAP ? input.groundY : focusY;
   } else {
     state.airborneSeconds += dt;
     const feet = input.target.y - state.standOffset;
-    const bottom = state.focusY - RIG.airWindowBelow;
-    const top = state.focusY + RIG.airWindowHeight;
+    const bottom = state.focusY - settings.airWindowBelow;
+    const top = state.focusY + settings.airWindowHeight;
     // Inside the window (inclusive) focusY is not touched at all, so it stays bit-identical.
-    if (feet < bottom) state.focusY = feet + RIG.airWindowBelow;
-    else if (feet > top) state.focusY = feet - RIG.airWindowHeight;
+    if (feet < bottom) state.focusY = feet + settings.airWindowBelow;
+    else if (feet > top) state.focusY = feet - settings.airWindowHeight;
   }
 
   const lookDown = !input.grounded && input.velocityY < 0 &&
-    state.airborneSeconds > RIG.fallLookDownAfterSeconds + TIME_EPSILON;
+    state.airborneSeconds > settings.fallLookDownAfterSeconds + TIME_EPSILON;
+  // Fall look-down speed (m/s): the full offset in fallLookDownSeconds.
+  const fallSpeed = settings.fallLookDown / Math.max(settings.fallLookDownSeconds, MIN_SECONDS);
   state.fallOffset = moveToward(
     state.fallOffset,
-    lookDown ? -RIG.fallLookDown : 0,
-    FALL_OFFSET_SPEED * dt,
+    lookDown ? -settings.fallLookDown : 0,
+    fallSpeed * dt,
   );
 }
 
@@ -174,10 +209,14 @@ function boundsGoalX(state: SideScrollerFraming, input: SideScrollerInput): numb
 }
 
 /** How far the bounds clamp moves the Y view center (0 without bounds or inside them). */
-function boundsGoalY(state: SideScrollerFraming, input: SideScrollerInput): number {
+function boundsGoalY(
+  state: SideScrollerFraming,
+  input: SideScrollerInput,
+  settings: SideScrollerSettings,
+): number {
   const bounds = input.bounds;
   if (bounds === undefined) return 0;
-  const center = state.focusY + RIG.verticalOffset + state.fallOffset;
+  const center = state.focusY + settings.verticalOffset + state.fallOffset;
   return clampedCenter(center, bounds.min.y, bounds.max.y, input.viewHalfHeight) - center;
 }
 

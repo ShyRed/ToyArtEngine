@@ -5,8 +5,9 @@ angles) that describes everything in [principles.md](principles.md): palette, li
 rim, post FX, camera feel, animation feel, VFX, audio feel and UI tokens. Packages read the **resolved** style and apply
 it; nothing else hard-codes look values.
 
-> Status: this is the design contract for `@toyart/style`. The type below is a sketch to implement against; field names
-> may be refined in the implementing milestone, but the structure and ownership rules hold.
+> Status: implemented in M03. The binding API is [m03-runtime-api.md](../architecture/m03-runtime-api.md) §3–§4; the
+> source of truth for the shape is `packages/style/src/style_preset.ts` and the generated JSON Schema
+> `packages/style/presets/style-preset.schema.json`. The type below is an abbreviated summary.
 
 ## Package ownership
 
@@ -28,9 +29,16 @@ it; nothing else hard-codes look values.
 | `audio`          | `@toyart/style` | `@toyart/audio`, `@toyart/procgen`                   | Reverb, bus levels, SFX family defaults, music mood/style rules |
 | `ui`             | `@toyart/style` | `@toyart/ui`                                         | `--toy-*` CSS custom properties on the overlay root             |
 
-The style lives in the ECS world as a **resource** (singleton), not a component, because it is global. Per-entity
-deviations use a small `styleOverride` component (e.g. `{ family: "ceramic", tint: "coral", rim: 0.6 }`), still plain
-serializable data.
+The style lives in the ECS world as a **resource** (singleton, `style`), not a component, because it is global.
+Per-entity deviations use a small `styleOverride` Visual Component (`{ family: "ceramic", tint: "coral",
+rimScale: 0.6, outline: "always" }`), still plain serializable data. How an Entity reads to the Player (outline, blob
+shadow) comes from its `readability.role` (`character`, `player`, `interactive`, `collectible`, `hazard`,
+default `environment`).
+
+Render never reads the nested preset per Frame. The resolved style of each Tick is the **Style Vector**: one flat array
+of numbers laid out from the schema (OKLab colors, degrees, 0..1 weights for every render-facing switch), plus a
+Palette Vector of slot colors. Render binds each channel it uses to one GPU uniform, so a style change never rebuilds a
+shader ([ADR 0033](../adr/0033-style-is-a-tick-evaluated-channel-vector.md)).
 
 ## `StylePreset` type sketch
 
@@ -50,7 +58,15 @@ export type MaterialFamilyId =
   | "paper"
   | "gelWater"
   | "collectible"
-  | "emissive";
+  | "emissive"
+  | "paintedMetal" // appended in M03
+  | "glassMarble"; // appended in M03 (13 families; each has one fixed Detail Recipe)
+
+/**
+ * A color outside `palette` that follows palette swaps: a hex, a Palette Slot id ("rim") or a palette key
+ * ("ink", "shadowTint", "aoTint", "sky", "horizon", "bounce"). Used by rim, grade lift/gain, vignette, sky and fog.
+ */
+export type StyleColor = string;
 
 /** A complete, serializable look. Every field has a default in the shipped presets. */
 export interface StylePreset {
@@ -69,7 +85,13 @@ export interface StylePreset {
   vfx: VfxStyle;
   audio: AudioFeel;
   ui: UiTokens;
+  sky: SkyStyle; // M03: gradient, sun disc, procedural clouds (REN-21)
+  fog: FogStyle; // M03: distance and height fog (REN-22)
+  parallax: ParallaxStyle; // M03: atmospheric look of Parallax Layers L0..L5 (storybook.md)
 }
+// M03 also adds lighting.blobShadow, shading.edgeHighlight, per-family emissive / specularWeight / glazePooling,
+// outline.playerOpacity / huePull, camera.sideScroller and the Animation Feel Profile fields (squash, lean,
+// locomotion, cutout, idle). Every field is required; completeStylePreset(partial) fills a custom preset from Diorama.
 
 /**
  * Named color slots; recipes and materials reference kebab-case slot ids, never raw hex.
@@ -137,12 +159,14 @@ export interface OutlineStyle {
   darken: number; // L multiplier, e.g. 0.45
   chroma: number; // C multiplier, e.g. 1.1
   hueDeg: number; // hue the outline is pulled toward, e.g. 280
+  huePull: number; // how far toward hueDeg, 0..1 (0.5 in both presets)
+  playerOpacity: number; // opacity for readability.role "player"
 }
 
 export interface RimStyle {
   power: number;
   intensity: number;
-  color: Hex;
+  color: StyleColor; // Storybook: "rim" (the palette slot), so palette swaps move it
 }
 
 export interface PostStyle {
@@ -169,12 +193,13 @@ export interface PostStyle {
   grade: {
     saturation: number;
     contrast: number;
-    lift: Hex;
+    lift: StyleColor; // Storybook: "horizon"
     liftAmount: number;
-    gain: Hex;
+    gain: StyleColor;
     gainAmount: number;
+    temperature: number; // warm shift, Diorama 0.04
   };
-  vignette: { intensity: number; smoothness: number; color: Hex }; // color = ink, never black
+  vignette: { intensity: number; smoothness: number; color: StyleColor }; // color = ink, never black
   grain: number; // 0 = off
 }
 
@@ -258,25 +283,39 @@ export type StyleOverride = DeepPartial<Omit<StylePreset, "palette">> & {
 };
 ```
 
-Presets are stored as JSON assets (`*.style.json`) and registered by id. The shipped presets live in
-`packages/style/src/presets/diorama.ts` and `storybook.ts` (typed objects, exportable to JSON).
+Presets are JSON assets (`*.style.json`) registered by id. The shipped presets are
+`packages/style/presets/diorama.style.json` and `storybook.style.json`, validated at import against the schema and
+the generated `style-preset.schema.json` ([ADR 0039](../adr/0039-style-presets-as-json-assets.md)); the
+deep-frozen `dioramaPreset` and `storybookPreset` exports are loaded from them. Both shipped presets carry the same
+three-quarter camera numbers (Diorama's) and the same side-scroller numbers (`camera.sideScroller`), so a blend
+never swings the camera, and both define the **Shared Palette Slots** (`SHARED_PALETTE_SLOTS`, 28 slot ids, also in
+every shipped palette): content that uses only those renders under either preset and every Preset Blend.
 
-## Using presets (API sketch)
+## Using presets
+
+A Game's style is a **`StyleSpec`**: a Style Preset id, a full `StylePreset`, or a Preset Blend
+`{ blend, overrides? }`.
 
 ```ts
 import { createGame } from "@toyart/engine";
 
 const game = createGame({
-  style: "diorama", // shipped preset id
-  styleOverrides: [{ post: { grain: 0 } }], // static tweaks applied on top
+  style: {
+    blend: { diorama: 0.7, storybook: 0.3 }, // weights are normalized
+    overrides: { post: { grain: 0 }, palette: "storybook/twilight" }, // palette may be a palette id
+  },
 });
 
-// Mix the two presets statically: Diorama camera and post, Storybook shading and living props.
-const hybrid = mixPresets(dioramaPreset, storybookPreset, {
-  default: 0, // 0 = all from the first preset
-  sections: { shading: 1, living: 1, vfx: 0.5 }, // per-section weights
-});
+game.style.set("storybook"); // at once
+game.style.transition({ blend: { diorama: 1 } }, { durationS: 2, ease: "easeInOutSine" }); // Style Transition
+game.style.registry.registerLayer("cave", { lighting: { key: { intensity: 1.2 } } }); // a named override
+const cave = game.style.push("cave", { blendIn: { durationS: 0.8 } }); // a Style Layer
+cave.release({ blendOut: { durationS: 0.8 } });
 ```
+
+A Level may set `style` (and `styleTransition`); a `styleZone` Component blends a registered override or a Style
+Preset around a volume while the Entity marked `styleAnchor` (the Player Character) is inside. URLs accept
+`?style=storybook` or `?style=diorama:0.5,storybook:0.5`.
 
 ## Runtime blending and overrides
 
@@ -286,54 +325,63 @@ At runtime the resolved style is computed from a **style stack**:
 resolved = base preset  ⊕  static overrides  ⊕  layer 1 (weight w1)  ⊕  layer 2 (weight w2) …
 ```
 
-| Concept      | Rule                                                                                                                       |
-| ------------ | -------------------------------------------------------------------------------------------------------------------------- |
-| Base         | One full `StylePreset` (or the result of `mixPresets`).                                                                    |
-| Layer        | `{ id, override: StyleOverride, weight: 0..1, priority }`; higher priority applies later.                                  |
-| Animate      | `game.style.push(override, { blendIn: { durationS, ease } })` returns a handle with `release({ blendOut })`.               |
-| Biomes/zones | Layers with weight driven by distance to a zone border (e.g. 8 m blend width).                                             |
-| Events       | World transformation events ([storybook.md](storybook.md#world-transformation-events)) are timed layers.                   |
-| Recompute    | Only when a weight or override changes; consumers subscribe to changed sections (no per-frame diff of unchanged sections). |
+| Concept      | Rule                                                                                                                                                                   |
+| ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Base         | The `StyleSpec`: one Style Preset, or a Preset Blend (normalized weighted mean of presets) plus static overrides; a Style Transition lerps the old base to the new one |
+| Layer        | A Style Layer `{ id, override, weight: 0..1, priority }` (`game.style.push`); higher priority applies later; accessibility layers use priority 1000                    |
+| Animate      | `game.style.push(override, { blendIn: { durationS, ease } })` returns a handle with `setWeight` and `release({ blendOut })`                                            |
+| Biomes/zones | Style Zones: layers whose weight rises from 0 at the zone border to `weight` at `falloff` (default 8 m) inside                                                         |
+| Events       | World transformation events ([storybook.md](storybook.md#world-transformation-events)) are timed layers.                                                               |
+| Evaluation   | `style.evaluate` runs in `postTick`: transitions and fades count Ticks, so style is deterministic and replays; render interpolates between the last two Ticks          |
 
 Blend rules per value type (shared by `mixPresets` and the style stack):
 
-| Value type            | Blend                                                                                                                                     |
-| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| Colors (`Hex`)        | Lerp in OKLab, convert back to sRGB hex                                                                                                   |
-| Scalars               | Linear lerp                                                                                                                               |
-| Angles (`*Deg`)       | Shortest-path lerp                                                                                                                        |
-| Ranges (`[min, max]`) | Lerp each end                                                                                                                             |
-| Booleans, enums, ids  | Switch at weight ≥ 0.5. Exception: `shading.mode` blends smoothly because the renderer maps it to the `toonMix` uniform (soft 0 → toon 1) |
-| Counts                | Lerp then round                                                                                                                           |
-| Palette slots         | Per slot; slots missing in the override keep the base value                                                                               |
+| Value type                       | Blend                                                                                                                                                                                                                                                                   |
+| -------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Colors (`Hex`)                   | Lerp in OKLab, convert back to sRGB hex                                                                                                                                                                                                                                 |
+| Scalars                          | Linear lerp                                                                                                                                                                                                                                                             |
+| Angles (`*Deg`)                  | Shortest-path lerp                                                                                                                                                                                                                                                      |
+| Ranges (`[min, max]`)            | Lerp each end                                                                                                                                                                                                                                                           |
+| Render-facing booleans and enums | Become 0..1 weights that fade, never a switch at 0.5: `shading.mode` (`toonMix`), `outline.enabled` and each `outline.targets` member, `post.ao.enabled`, `post.bloom.enabled`, `post.dof.mode` and `focus` (one-hot), `lighting.shadows.enabled`, `lighting.key.space` |
+| Variant branches                 | `post.dof.tiltShift.*` and `post.dof.stage.*` blend only among contributors that have that branch                                                                                                                                                                       |
+| Strings, ids                     | Discrete (fonts, music style, recipe ids, `vfx.palette`): the heaviest contributor wins; a layer only at weight ≥ 0.5                                                                                                                                                   |
+| `camera.projection`              | Cannot blend (the camera type is part of the renderer's cache key): only `style.set` or an instant Level style changes it (TAE4012)                                                                                                                                     |
+| Style Colors                     | Resolved per contributor against its own palette; a contribution that changes the palette moves the Style Colors below it too                                                                                                                                           |
+| Counts                           | Lerp then round                                                                                                                                                                                                                                                         |
+| Palette slots                    | Per slot; slots missing in the override keep the base value                                                                                                                                                                                                             |
 
 ## Quality presets
 
 Quality changes cost, never the art direction: the same palette, shapes and animation feel at every level.
 
-| Setting                     | Low (mobile default)                                           | Medium                        | High (desktop default)      |
-| --------------------------- | -------------------------------------------------------------- | ----------------------------- | --------------------------- |
-| Pixel ratio cap             | 1.0                                                            | 1.5                           | 2.0                         |
-| Anti-aliasing               | FXAA                                                           | MSAA 4× (WebGPU) / FXAA       | MSAA 4×                     |
-| Shadows                     | blob shadows only (+ key-light shading)                        | 1024 map, PCF radius 3        | 2048 map, PCF radius 3      |
-| Ambient occlusion           | off (vertex AO only)                                           | GTAO half-res                 | GTAO half-res, more samples |
-| Bloom                       | off                                                            | on, half-res                  | on                          |
-| Tilt-shift / DoF            | lite: 1/4-res 5-tap blur mixed by mask                         | 9 samples                     | 13 samples                  |
-| Outlines                    | preset targets limited to player, collectibles, hazards        | all preset targets            | all preset targets          |
-| Micro-detail nodes          | albedo-only (no normal perturbation)                           | on                            | on                          |
-| Grass tufts / decor scatter | 25 %                                                           | 50 %                          | 100 %                       |
-| Particle count multiplier   | 0.5                                                            | 0.75                          | 1.0                         |
-| Parallax layers (Storybook) | L1–L3 3D, L4–L6 scroll-factor cards                            | L1–L4 3D                      | all 3D + background blur    |
-| Water                       | no transmission, fake depth color                              | transmission off, depth color | transmission + caustics     |
-| Max point lights            | 1                                                              | 4                             | 8                           |
-| Materials                   | `MeshStandardNodeMaterial` (no sheen/clearcoat; rim stands in) | `MeshPhysicalNodeMaterial`    | `MeshPhysicalNodeMaterial`  |
-| Spatial audio               | equal-power panning, 12 voices                                 | HRTF, 16 voices               | HRTF, 24 voices             |
+| Setting                              | Low (touch default)                                            | Medium                             | High (desktop default)             |
+| ------------------------------------ | -------------------------------------------------------------- | ---------------------------------- | ---------------------------------- |
+| Pixel ratio cap                      | 1.0                                                            | 1.5                                | 2.0                                |
+| Anti-aliasing                        | FXAA                                                           | MSAA 4× (WebGPU) / FXAA (WebGL2)   | MSAA 4×                            |
+| Shadows                              | blob shadows only (+ key-light shading)                        | 1024 map, PCF                      | 2048 map, PCF                      |
+| Ambient occlusion                    | off                                                            | GTAO half-res, 8 samples           | GTAO half-res, 16 samples          |
+| Bloom                                | off                                                            | quarter resolution                 | half resolution                    |
+| Tilt-shift / DoF                     | lite: 1/4-res 5-tap blur mixed by mask                         | 3 blur levels, 9-sample kernels    | 3 blur levels, 13-sample kernels   |
+| Environment ink (edge pass)          | off                                                            | off                                | on (weighted by the preset)        |
+| Outlines                             | inverted hulls for player, collectibles, hazards               | inverted hulls, all preset targets | inverted hulls, all preset targets |
+| Materials                            | lite class: no sheen/clearcoat terms, albedo-only micro detail | full toy material                  | full toy material                  |
+| Point / spot lights                  | 1 / 0                                                          | 4 / 1                              | 8 / 2                              |
+| Sky cloud octaves                    | 1                                                              | 2                                  | 3                                  |
+| Particle count multiplier / capacity | 0.5 / 1024                                                     | 0.75 / 2048                        | 1.0 / 4096                         |
+| Grass tufts / decor scatter          | 1/6 (2 per m²)                                                 | 0.5 (6 per m²)                     | 1.0 (12 per m²)                    |
+| Decor draw distance                  | 0.6                                                            | 0.8                                | 1.0                                |
 
-Never switched off by quality, because they carry readability: rim, colored shadows, contact (blob) shadows, the
-mandatory outlines of principles §3.5 and the tilt-shift look (lite on low).
+Exact values: [m03-runtime-api.md §8.4](../architecture/m03-runtime-api.md). A Quality Preset switch is the only thing
+that rebuilds shaders ([ADR 0035](../adr/0035-quality-presets-are-the-only-rebuild-trigger.md)). Not in M03: Storybook
+scroll-factor parallax cards on `low`, water transmission and caustics (M13), spatial audio voices (M14).
 
-`auto` picks a level at startup from a short GPU benchmark (target frame time 16.7 ms) and steps down one level if
-the average frame time exceeds 20 ms for 3 s.
+Never switched off by quality, because they carry readability: rim, colored shadows and the shadow floor, contact
+(blob) shadows, the hull outlines on the player, collectibles and hazards (principles §3.5), the tilt-shift look (lite
+on low), grading, vignette, grain, the sky gradient and fog.
+
+`auto` picks `low` on touch devices (coarse pointer) and `high` otherwise, then steps down one level if the mean
+frame time exceeds 20 ms for 3 s (at most once per level, never up). A startup GPU benchmark is deferred to M18.
+URLs accept `?quality=low|medium|high|auto`.
 
 ## Accessibility layers
 

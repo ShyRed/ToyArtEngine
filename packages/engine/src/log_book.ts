@@ -30,6 +30,8 @@ export interface LogBook {
   errors(): AutomationErrorEntry[];
   /** Record a ToyArtError thrown by an automation method. */
   recordThrown(error: ToyArtError): void;
+  /** How many warn/error records with `code` were logged since creation (never capped). */
+  codeCount(code: string): number;
   dispose(): void;
 }
 
@@ -39,6 +41,7 @@ export function createLogBook(): LogBook {
   let next = 0;
   let count = 0;
   const errors: AutomationErrorEntry[] = [];
+  const codeCounts = new Map<string, number>();
 
   const pushError = (entry: AutomationErrorEntry) => {
     errors.push(entry);
@@ -52,6 +55,7 @@ export function createLogBook(): LogBook {
     next = (next + 1) % LOG_BUFFER_SIZE;
     count = Math.min(count + 1, LOG_BUFFER_SIZE);
     if ((record.level === "warn" || record.level === "error") && record.code !== undefined) {
+      codeCounts.set(record.code, (codeCounts.get(record.code) ?? 0) + 1);
       pushError({
         code: record.code,
         level: record.level,
@@ -81,6 +85,9 @@ export function createLogBook(): LogBook {
         message: error.message,
         details: toJson(error.details) as Record<string, unknown>,
       });
+    },
+    codeCount(code) {
+      return codeCounts.get(code) ?? 0;
     },
     dispose: removeSink,
   };

@@ -1,5 +1,6 @@
 /**
- * URL options of browser Games (§8.3): `?renderer`, `?seed`, `?log`, `?debug` and `?automation`.
+ * URL options of browser Games (§8.3): `?renderer`, `?seed`, `?log`, `?debug` and `?automation`,
+ * plus M03's `?quality` and `?style` (M03 contract §12.2).
  *
  * Every value is parsed strictly; an invalid one logs TAE9004 (warn) and is ignored. `?debug` and
  * `?automation` are honored only when `allowDevTools` is true (dev builds and builds with
@@ -11,7 +12,8 @@
  */
 
 import { getLogger, type LogLevel } from "@toyart/core";
-import type { RendererPreference } from "@toyart/render";
+import type { QualityLevel, RendererPreference } from "@toyart/render";
+import type { StyleSpec } from "@toyart/style";
 import { engineErrors } from "./engine_errors.ts";
 
 /** The URL options that were present and valid. Absent or invalid options are undefined. */
@@ -24,9 +26,21 @@ export interface UrlOptions {
   readonly debug?: boolean;
   /** Only ever `true` (`?automation=1`). */
   readonly automation?: true;
+  /** `?quality=auto|low|medium|high` (M03 §12.2): overrides createGame({ quality }). */
+  readonly quality?: "auto" | QualityLevel;
+  /**
+   * `?style=diorama`, `?style=storybook` or `?style=id:weight,id:weight` (M03 §12.2): overrides
+   * createGame({ style }). A single id other than a shipped one becomes `{ blend: { id: 1 } }`.
+   * Only the syntax is checked here; `resolveBrowserOptions` checks the ids against the Game's
+   * Style Presets.
+   */
+  readonly style?: StyleSpec;
 }
 
 const RENDERERS: readonly RendererPreference[] = ["auto", "webgpu", "webgl2"];
+const QUALITIES: readonly ("auto" | QualityLevel)[] = ["auto", "low", "medium", "high"];
+/** A Style Preset id as it may appear in `?style` (camelCase, digits, `-`, `_` and `/`). */
+const STYLE_ID = /^[A-Za-z][\w/-]*$/;
 const LOG_LEVELS: readonly LogLevel[] = ["debug", "info", "warn", "error", "off"];
 const MAX_UINT32 = 0xffff_ffff;
 
@@ -47,6 +61,8 @@ export function parseUrlOptions(
     log?: Record<string, LogLevel>;
     debug?: boolean;
     automation?: true;
+    quality?: "auto" | QualityLevel;
+    style?: StyleSpec;
   } = {};
 
   const renderer = params.get("renderer");
@@ -97,7 +113,50 @@ export function parseUrlOptions(
     }
   }
 
+  const quality = params.get("quality");
+  if (quality !== null) {
+    if ((QUALITIES as readonly string[]).includes(quality)) {
+      result.quality = quality as "auto" | QualityLevel;
+    } else {
+      warnInvalid("quality", quality, "expected auto, low, medium or high");
+    }
+  }
+
+  const style = params.get("style");
+  if (style !== null) {
+    const parsed = parseStyle(style);
+    if ("error" in parsed) warnInvalid("style", style, parsed.error);
+    else result.style = parsed.spec;
+  }
+
   return result;
+}
+
+/** "diorama" -> "diorama"; "myPreset" -> { blend: { myPreset: 1 } }; "a:0.7,b:0.3" -> a blend. */
+function parseStyle(value: string): { readonly spec: StyleSpec } | { readonly error: string } {
+  if (!value.includes(":")) {
+    if (!STYLE_ID.test(value)) return { error: `"${value}" is not a Style Preset id` };
+    return {
+      spec: value === "diorama" || value === "storybook" ? value : { blend: { [value]: 1 } },
+    };
+  }
+  const blend: Record<string, number> = {};
+  let sum = 0;
+  for (const entry of value.split(",")) {
+    const separator = entry.lastIndexOf(":");
+    const id = entry.slice(0, separator).trim();
+    const weightText = entry.slice(separator + 1).trim();
+    if (separator <= 0 || !STYLE_ID.test(id)) {
+      return { error: `"${entry}" is not <presetId>:<weight>` };
+    }
+    const weight = /^\d+(\.\d+)?$/.test(weightText) ? Number(weightText) : NaN;
+    if (!Number.isFinite(weight)) return { error: `"${weightText}" is not a weight >= 0` };
+    if (id in blend) return { error: `"${id}" is listed twice` };
+    blend[id] = weight;
+    sum += weight;
+  }
+  if (!(sum > 0)) return { error: "the weights must sum to more than 0" };
+  return { spec: { blend } };
 }
 
 /** "render:debug,*:warn" -> levels, or the reason it is invalid. */

@@ -21,6 +21,7 @@ import { blendPose } from "../camera/blend.ts";
 import { followPose } from "../camera/follow_pose.ts";
 import { type CameraPhysics, createRenderPlugin } from "../render_plugin.ts";
 import { type CameraFrame, CameraRig } from "./camera_rig.ts";
+import { cameraStyleFromVector, createCameraStyleValues } from "../camera/camera_params.ts";
 import { standInThree } from "./three_stand_in.ts";
 
 /** A PerspectiveCamera stand-in that records what the dispatcher writes. */
@@ -87,7 +88,10 @@ function harness(
     frame(dt = 1 / 60) {
       elapsed += dt;
       const input: CameraFrame = {
-        style: sim.world.resource("style").preset,
+        cameraStyle: cameraStyleFromVector(
+          sim.world.resource("style").vector,
+          createCameraStyleValues(),
+        ),
         perspective: sim.world.resource("perspective").current,
         realDelta: dt,
         delta: dt,
@@ -346,6 +350,7 @@ Deno.test("camera rig: side-scroller reads grounded/groundY from CameraPhysics a
     castSphere: () => null,
     grounded: (id: EntityId) => (id === playerId ? state.grounded : undefined),
     groundY: (id: EntityId) => (id === playerId ? state.groundY : undefined),
+    groundBelow: () => null,
   };
   let playerId = -1 as EntityId;
   const h = harness({ perspective: "sideScroller", physics });

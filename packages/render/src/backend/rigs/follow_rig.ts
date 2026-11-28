@@ -17,14 +17,14 @@ import { CAMERA_RIG_DEFAULTS } from "../../camera/rig_defaults.ts";
 import { type FollowSettings, resolveFollowSettings } from "../../camera/rig_settings.ts";
 import {
   type CameraRigBehaviour,
+  copySprings,
+  createSprings,
   MAX_SPRING_STEP,
   type RigFrame,
   type RigPose,
 } from "./rig_types.ts";
 
 const DEFAULTS = CAMERA_RIG_DEFAULTS.follow;
-
-type SpringAxis = { value: number; velocity: number };
 
 /** The follow rig (`spring: true`) or the orbit rig (`spring: false`). */
 export class FollowRig implements CameraRigBehaviour {
@@ -37,11 +37,9 @@ export class FollowRig implements CameraRigBehaviour {
     damping: DEFAULTS.follow.damping,
   };
   readonly #springParams = { stiffness: 0, damping: 0, mass: 1 };
-  readonly #springs: [SpringAxis, SpringAxis, SpringAxis] = [
-    { value: 0, velocity: 0 },
-    { value: 0, velocity: 0 },
-    { value: 0, velocity: 0 },
-  ];
+  readonly #springs = createSprings();
+  readonly #savedSprings = createSprings();
+  #savedDistance = 0;
   readonly #goal: Vec3 = vec3.create();
   readonly #aim: Vec3 = vec3.create();
   readonly #direction: Vec3 = vec3.create();
@@ -88,6 +86,16 @@ export class FollowRig implements CameraRigBehaviour {
     out.yawDeg = yawDeg;
     out.pitchDeg = pitchDeg;
     out.distance = distance;
+  }
+
+  save(): void {
+    copySprings(this.#savedSprings, this.#springs);
+    this.#savedDistance = this.#distance;
+  }
+
+  restore(): void {
+    copySprings(this.#springs, this.#savedSprings);
+    this.#distance = this.#savedDistance;
   }
 
   /** The distance after camera avoidance (the desired distance without collision or physics). */

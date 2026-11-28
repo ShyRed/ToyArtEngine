@@ -1,28 +1,39 @@
-import { assertEquals } from "@std/assert";
-import { qualitySettings } from "./quality.ts";
+import { assert, assertEquals, assertThrows } from "@std/assert";
+import { isToyArtError } from "@toyart/core";
+import { QUALITY_LEVELS, type QualityLevel, qualitySettings } from "./quality.ts";
 
-Deno.test("qualitySettings: high caps the pixel ratio at 2 and uses 2048 shadow maps and 8 lights", () => {
-  assertEquals(qualitySettings("high"), {
-    pixelRatioCap: 2,
-    shadowMapSize: 2048,
-    maxLocalLights: 8,
-  });
+Deno.test("QUALITY_LEVELS lists low, medium, high", () => {
+  assertEquals(QUALITY_LEVELS, ["low", "medium", "high"]);
 });
 
-Deno.test("qualitySettings: medium uses 1.5, 1024 and 4", () => {
-  assertEquals(qualitySettings("medium"), {
-    pixelRatioCap: 1.5,
-    shadowMapSize: 1024,
-    maxLocalLights: 4,
-  });
-});
-
-Deno.test("qualitySettings: low turns shadow maps off and lights one local light", () => {
-  assertEquals(qualitySettings("low"), { pixelRatioCap: 1, shadowMapSize: 0, maxLocalLights: 1 });
+Deno.test("qualitySettings: the §8.4 table exactly", () => {
+  const row = (key: keyof ReturnType<typeof qualitySettings>) =>
+    QUALITY_LEVELS.map((level) => qualitySettings(level)[key]);
+  assertEquals(row("pixelRatioCap"), [1, 1.5, 2]);
+  assertEquals(row("antialias"), ["fxaa", "msaa4", "msaa4"]);
+  assertEquals(row("shadowMapSize"), [0, 1024, 2048]);
+  assertEquals(row("maxLocalLights"), [1, 4, 8]);
+  assertEquals(row("maxSpotLights"), [0, 1, 2]);
+  assertEquals(row("ao"), ["off", "gtao8", "gtao16"]);
+  assertEquals(row("bloomResolution"), [0, 0.25, 0.5]);
+  assertEquals(row("dof"), ["lite", "medium", "high"]);
+  assertEquals(row("edgePass"), [false, false, true]);
+  assertEquals(row("outlineRoles"), ["limited", "all", "all"]);
+  assertEquals(row("materialClass"), ["lite", "full", "full"]);
+  assertEquals(row("skyCloudOctaves"), [1, 2, 3]);
+  assertEquals(row("particleMultiplier"), [0.5, 0.75, 1]);
+  assertEquals(row("particleCapacity"), [1024, 2048, 4096]);
+  assertEquals(row("scatterDensity"), [1 / 6, 0.5, 1]);
+  assertEquals(row("drawDistanceScale"), [0.6, 0.8, 1]);
 });
 
 Deno.test("qualitySettings: the returned settings are frozen and shared", () => {
   const high = qualitySettings("high");
   assertEquals(Object.isFrozen(high), true);
   assertEquals(qualitySettings("high") === high, true);
+});
+
+Deno.test("qualitySettings: an unknown level throws TAE2009", () => {
+  const error = assertThrows(() => qualitySettings("ultra" as QualityLevel));
+  assert(isToyArtError(error, "TAE2009"));
 });

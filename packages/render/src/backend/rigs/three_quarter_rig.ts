@@ -2,14 +2,16 @@
  * Three-quarter Camera Rig (REN-04): the M01 rig, moved here unchanged. `rig: "auto"` uses it for
  * the `full3d` and `topDown` Perspectives, and it renders the default pose when no camera is used.
  *
- * 1. The aim goal is the followed point plus `style.camera.targetHeight`.
+ * Numbers come from the Frame's `camera.*` style channels (`frame.cameraStyle`, M03 §11.3).
+ *
+ * 1. The aim goal is the followed point plus `camera.targetHeight`.
  * 2. A ground-plane dead zone (camera-relative width × depth) keeps the focus still while the
  *    followed point moves inside it; a look-ahead offset (`lookAhead` meters in the move direction,
  *    smoothed over 0.4 s) leads the view.
- * 3. A spring (`style.camera.follow`) moves the aim toward focus + look-ahead.
- * 4. The pose sits `style.camera.distance × zoom` back along `style.camera.pitchDeg` (+ the
- *    camera's `pitchDeg`, M02) at `style.camera.yawDeg + yawDeg`; FOV, clip planes and roll come
- *    from `style.camera`.
+ * 3. A spring (`camera.follow`) moves the aim toward focus + look-ahead.
+ * 4. The pose sits `camera.distance × zoom` back along `camera.pitchDeg` (+ the camera Entity's
+ *    `pitchDeg`, M02) at `camera.yawDeg + yawDeg`; FOV, clip planes and roll come from the
+ *    `camera` channels too.
  *
  * @module
  */
@@ -18,6 +20,8 @@ import { damp, degToRad, springStep, type Vec3, vec3 } from "@toyart/core";
 import { followPose } from "../../camera/follow_pose.ts";
 import {
   type CameraRigBehaviour,
+  copySprings,
+  createSprings,
   limitPitch,
   MAX_SPRING_STEP,
   type RigFrame,
@@ -29,23 +33,23 @@ const LOOK_AHEAD_SECONDS = 0.4;
 /** Slower than this (m/s), the followed point counts as standing still. */
 const LOOK_AHEAD_MIN_SPEED = 0.5;
 
-type SpringAxis = { value: number; velocity: number };
-
 /** The three-quarter rig and its follow state. */
 export class ThreeQuarterRig implements CameraRigBehaviour {
-  readonly #springs: [SpringAxis, SpringAxis, SpringAxis] = [
-    { value: 0, velocity: 0 },
-    { value: 0, velocity: 0 },
-    { value: 0, velocity: 0 },
-  ];
+  readonly #springs = createSprings();
   readonly #goal: Vec3 = vec3.create();
   readonly #focus: Vec3 = vec3.create();
   readonly #lookAhead: Vec3 = vec3.create();
   readonly #previousGoal: Vec3 = vec3.create();
   readonly #aim: Vec3 = vec3.create();
+  readonly #saved = {
+    springs: createSprings(),
+    focus: vec3.create(),
+    lookAhead: vec3.create(),
+    previousGoal: vec3.create(),
+  };
 
   update(frame: Readonly<RigFrame>, out: RigPose): void {
-    const cameraStyle = frame.style.camera;
+    const cameraStyle = frame.cameraStyle;
     const camera = frame.camera?.camera;
     const yawDeg = cameraStyle.yawDeg + (camera?.yawDeg ?? 0);
     vec3.copy(this.#goal, frame.followed);
@@ -69,6 +73,20 @@ export class ThreeQuarterRig implements CameraRigBehaviour {
     out.distance = distance;
   }
 
+  save(): void {
+    copySprings(this.#saved.springs, this.#springs);
+    vec3.copy(this.#saved.focus, this.#focus);
+    vec3.copy(this.#saved.lookAhead, this.#lookAhead);
+    vec3.copy(this.#saved.previousGoal, this.#previousGoal);
+  }
+
+  restore(): void {
+    copySprings(this.#springs, this.#saved.springs);
+    vec3.copy(this.#focus, this.#saved.focus);
+    vec3.copy(this.#lookAhead, this.#saved.lookAhead);
+    vec3.copy(this.#previousGoal, this.#saved.previousGoal);
+  }
+
   #snap(goal: Readonly<Vec3>): void {
     vec3.copy(this.#focus, goal);
     vec3.copy(this.#previousGoal, goal);
@@ -80,7 +98,7 @@ export class ThreeQuarterRig implements CameraRigBehaviour {
   }
 
   #advance(frame: Readonly<RigFrame>, yawDeg: number, dt: number): void {
-    const cameraStyle = frame.style.camera;
+    const cameraStyle = frame.cameraStyle;
     const goal = this.#goal;
     const yaw = degToRad(yawDeg);
     // Camera-relative ground axes (core yaw convention: at yaw 0 the camera looks toward -Z).

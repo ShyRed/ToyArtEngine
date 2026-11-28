@@ -11,7 +11,8 @@
  * Core depends on no other `@toyart/*` package, no npm package and not on the DOM.
  * The binding API contract is docs/architecture/m01-runtime-api.md §3, with the M02 additions in
  * docs/architecture/m02-runtime-api.md §3 (Plugin load, Tick-boundary callbacks, Perspective,
- * inclusive timer windows, World hash).
+ * inclusive timer windows, World hash) and the M03 additions in docs/architecture/m03-runtime-api.md
+ * §2.1 (visual Components, easing curves).
  *
  * @module
  */
@@ -63,7 +64,7 @@ export {
   mergeData,
   validateData,
 } from "./src/ecs/field_values.ts";
-export type { ComponentData, ComponentDefinition } from "./src/ecs/component.ts";
+export type { ComponentData, ComponentDefinition, ComponentOptions } from "./src/ecs/component.ts";
 export { defineComponent } from "./src/ecs/component.ts";
 export type { DeepPartial, Entity, EntityId, EntityWith, SpawnData } from "./src/ecs/entity.ts";
 export type { World } from "./src/ecs/world.ts";
@@ -124,6 +125,8 @@ export {
   remap,
   wrapAngle,
 } from "./src/math/scalar.ts";
+export type { EaseName } from "./src/math/easing.ts";
+export { curveIO, ease, EASE_NAMES, easeCurveIO, isEaseName } from "./src/math/easing.ts";
 export type { SpringParams } from "./src/math/spring.ts";
 export { springStep } from "./src/math/spring.ts";
 export { fromOriginRelative, toOriginRelative } from "./src/math/origin.ts";

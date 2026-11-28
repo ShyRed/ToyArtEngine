@@ -1,0 +1,79 @@
+/**
+ * The QA-04 runner's browser-free rules (M03 contract §13.3, §13.4, invariant U12): the browser
+ * setup check, the backend key, budgets per case and when a missing baseline is required.
+ *
+ * @module
+ */
+
+import { assertEquals, assertStringIncludes } from "@std/assert";
+import { solidImage } from "../../../tools/visual/rgba_image.ts";
+import { readVisualManifest } from "../../../tools/visual/visual_manifest.ts";
+import { SWIFTSHADER_FLAGS } from "./browser_flags.ts";
+import {
+  backendKey,
+  baselineRequired,
+  browserSetupProblems,
+  budgetProblems,
+  type CaseCapture,
+  installedPlaywrightVersion,
+} from "./visual_runner.ts";
+
+const manifest = await readVisualManifest(new URL("../baselines/manifest.json", import.meta.url));
+
+function capture(programs: number, drawCalls: number): CaseCapture {
+  return {
+    actual: solidImage(2, 2, [0, 0, 0]),
+    repeatable: true,
+    programs,
+    drawCalls,
+    probes: [],
+    badCodes: [],
+  };
+}
+
+Deno.test("the committed setup passes the browser check; a changed flag or version does not", async () => {
+  assertEquals(
+    browserSetupProblems(manifest, SWIFTSHADER_FLAGS, await installedPlaywrightVersion()),
+    [],
+  );
+  const flags = browserSetupProblems(manifest, [...SWIFTSHADER_FLAGS, "--extra"], "1.63.0");
+  assertStringIncludes(flags.join(), "flags");
+  assertStringIncludes(
+    browserSetupProblems(manifest, SWIFTSHADER_FLAGS, "1.64.0").join(),
+    "1.64.0",
+  );
+});
+
+Deno.test("the backend key is backend-adapter-os", () => {
+  assertEquals(backendKey("webgl2", "swiftshader", "linux"), "webgl2-swiftshader-linux");
+});
+
+Deno.test("program budgets apply per quality, draw-call budgets on diorama-low and diorama-high", () => {
+  const byId = (id: string) => manifest.cases.find((item) => item.id === id)!;
+  assertEquals(budgetProblems(manifest, byId("diorama-high"), capture(128, 300)), []);
+  assertEquals(budgetProblems(manifest, byId("diorama-high"), capture(129, 301)), [
+    "programs 129 > budget 128",
+    "draw calls 301 > budget 300",
+  ]);
+  assertEquals(budgetProblems(manifest, byId("diorama-low"), capture(64, 121)), [
+    "draw calls 121 > budget 120",
+  ]);
+  assertEquals(budgetProblems(manifest, byId("diorama-medium"), capture(96, 999)), []);
+  assertEquals(budgetProblems(manifest, byId("storybook-low"), capture(65, 999)), [
+    "programs 65 > budget 64",
+  ]);
+});
+
+Deno.test("a missing baseline is required only for a manifest key listed in TOYART_VISUAL_REQUIRE", () => {
+  const previous = Deno.env.get("TOYART_VISUAL_REQUIRE");
+  try {
+    Deno.env.delete("TOYART_VISUAL_REQUIRE");
+    assertEquals(baselineRequired(manifest, "webgl2-swiftshader-linux"), false);
+    Deno.env.set("TOYART_VISUAL_REQUIRE", "webgl2-swiftshader-linux");
+    assertEquals(baselineRequired(manifest, "webgl2-swiftshader-linux"), true);
+    assertEquals(baselineRequired(manifest, "webgpu-gpu-windows"), false);
+  } finally {
+    if (previous === undefined) Deno.env.delete("TOYART_VISUAL_REQUIRE");
+    else Deno.env.set("TOYART_VISUAL_REQUIRE", previous);
+  }
+});

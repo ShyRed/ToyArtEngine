@@ -14,13 +14,29 @@
  * 5. `resume()`, then 10 s of Frame deltas: mean fps, p99 and max Frame time are logged (report
  *    only, not asserted under SwiftShader).
  *
+ * M03 (§16.3): the player's `feelPose` in the middle of the recording's last landing squash (a
+ * Tick found headless, where `feelPose.scale.y` is below 1 through `engine.feelTriggers`) equals
+ * the headless replay's, so broken feel triggers in the browser fail the test; and
+ * `?level=platformerStorybook` renders its parallax backdrop without TAE2010.
+ *
  * @module
  */
 
 import { assert, assertEquals } from "@std/assert";
 import { chromium } from "playwright";
-import { type InputRecording, parseInputRecording } from "@toyart/engine"; // also brings Window.__toyart
+import { type InputRecording, parseInputRecording, replayRecording } from "@toyart/engine"; // also brings Window.__toyart
+import { sandboxLevels } from "../src/levels/levels_by_name.ts";
+import { sandboxInputOptions } from "../src/sandbox_input.ts";
+import { sandboxPlugins } from "../src/sandbox_plugins.ts";
+import { SWIFTSHADER_FLAGS } from "./browser_flags.ts";
 import { baseUrl, waitUntilReady } from "./hello_scenario.ts";
+import {
+  capturePixels,
+  distinctColors,
+  launchSwiftShader,
+  loggedCodes,
+  openSandbox,
+} from "./sandbox_page.ts";
 
 /** Shape of `transform.position` as JSON. */
 interface PositionJson {
@@ -34,6 +50,42 @@ const REPORT_MS = 10_000;
 
 /** The debug view must change at least this many more pixels of a 640 × 360 capture than one Tick of motion. */
 const MIN_DEBUG_PIXELS = 500;
+
+/** Squash depth that marks a Tick inside a landing curve (rest is scale 1). */
+const SQUASHED_SCALE_Y = 0.98;
+
+/** A JSON copy of the player's feelPose, like everything that crosses __toyart. */
+type FeelPoseJson = { readonly scale: { readonly y: number } } & Record<string, unknown>;
+
+/**
+ * Replays the recording headless one Tick at a time and returns the last Tick whose player
+ * feelPose is squashed (inside the last landing curve), with that feelPose.
+ */
+async function lastSquashedTick(
+  recording: InputRecording,
+): Promise<{ readonly tick: number; readonly feelPose: FeelPoseJson }> {
+  const { game } = await replayRecording({
+    recording,
+    level: sandboxLevels[recording.meta.level!],
+    plugins: sandboxPlugins,
+    input: sandboxInputOptions,
+    ticks: 0,
+  });
+  try {
+    let found: { tick: number; feelPose: FeelPoseJson } | null = null;
+    for (let tick = 1; tick <= recording.ticks; tick++) {
+      game.step(1);
+      const pose = game.world.findByName("player")?.feelPose;
+      if (pose !== undefined && pose.scale.y < SQUASHED_SCALE_Y) {
+        found = { tick, feelPose: JSON.parse(JSON.stringify(pose)) };
+      }
+    }
+    if (found === null) throw new Error("the recording never squashes the player on landing");
+    return found;
+  } finally {
+    game.stop();
+  }
+}
 
 async function loadRecording(): Promise<InputRecording> {
   const url = new URL("../recordings/platformer-course.input.json", import.meta.url);
@@ -57,9 +109,16 @@ Deno.test({
   async fn() {
     const recording = await loadRecording();
     const expected = recording.expect!;
-    const browser = await chromium.launch({
-      args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
+    const headless = await replayRecording({
+      recording,
+      level: sandboxLevels[recording.meta.level!],
+      plugins: sandboxPlugins,
+      input: sandboxInputOptions,
     });
+    headless.game.stop();
+    const squashed = await lastSquashedTick(recording);
+    assert(squashed.feelPose.scale.y < 1, "the headless player is squashed at the compared Tick");
+    const browser = await chromium.launch({ args: [...SWIFTSHADER_FLAGS] });
     try {
       const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
       const consoleErrors: string[] = [];
@@ -72,20 +131,23 @@ Deno.test({
       );
       await waitUntilReady(page, consoleErrors);
 
-      const replay = await page.evaluate((recording) => {
+      const replay = await page.evaluate(({ recording, squashedTick }) => {
         // deno-lint-ignore no-window
         const t = window.__toyart!;
         const before = t.state();
         t.input.replay(recording);
-        t.step(recording.ticks);
+        t.step(squashedTick);
         const [player] = t.find({ name: "player" });
+        const feelPose = t.entity(player)?.feelPose ?? null;
+        t.step(recording.ticks - squashedTick);
         return {
           tickBefore: before.tick,
           state: t.state(),
           stateHash: t.stateHash(),
           position: (t.get(player, "transform") as { position: PositionJson }).position,
+          feelPose,
         };
-      }, recording);
+      }, { recording, squashedTick: squashed.tick });
       assertEquals(replay.tickBefore, 0, "?paused=1 runs no Tick before the replay");
       assertEquals(replay.state.tick, recording.ticks);
       assertEquals(replay.stateHash, expected.stateHash, "browser and headless State Hash");
@@ -94,6 +156,11 @@ Deno.test({
       assert(
         offsets.every((offset) => Math.abs(offset) <= expected.tolerance),
         `end position ${JSON.stringify(replay.position)} vs ${JSON.stringify(expected.position)}`,
+      );
+      assertEquals(
+        replay.feelPose,
+        squashed.feelPose,
+        `the player's feelPose in Tick ${squashed.tick} (landing squash) matches the headless replay`,
       );
 
       const view = await page.evaluate(async () => {
@@ -120,7 +187,8 @@ Deno.test({
           }
           return count;
         };
-        const shot = async () => await t.capture({ width: 640, height: 360 });
+        // M03 U9: captures leave debug draw out unless they ask for it.
+        const shot = async () => await t.capture({ width: 640, height: 360, debug: true });
         // The debug view draws in a Tick System: one Tick per capture (paused Game). The first
         // capture after the replay is discarded (the camera settles on its first rendered Frames).
         t.step(1);
@@ -182,6 +250,36 @@ Deno.test({
         window.__toyart!.errors().filter((e) => e.level === "error")
       );
       assertEquals(errors, []);
+      assertEquals(consoleErrors, []);
+    } finally {
+      await browser.close();
+    }
+  },
+});
+
+Deno.test({
+  name: "platformerStorybook renders its parallax backdrop without TAE2010",
+  sanitizeOps: false,
+  sanitizeResources: false,
+  async fn() {
+    const browser = await launchSwiftShader();
+    try {
+      const { page, consoleErrors } = await openSandbox(
+        browser,
+        "level=platformerStorybook&quality=high&renderer=webgl2&automation=1&paused=1",
+        { width: 960, height: 540 },
+      );
+      const cutouts = await page.evaluate(() => {
+        // deno-lint-ignore no-window
+        const t = window.__toyart!;
+        t.step(30);
+        return t.find({ with: ["paperCutout", "parallaxLayer"] }).length;
+      });
+      assert(cutouts > 0, "the backdrop's cutouts exist");
+      const capture = await capturePixels(page, { width: 640, height: 360 });
+      assert(distinctColors(capture) > 16, "the capture is not blank");
+      const codes = await loggedCodes(page);
+      assertEquals(codes.filter((code) => code === "TAE2010" || code === "TAE2013"), []);
       assertEquals(consoleErrors, []);
     } finally {
       await browser.close();

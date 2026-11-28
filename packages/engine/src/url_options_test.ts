@@ -92,3 +92,40 @@ Deno.test("production builds without VITE_TOYART_AUTOMATION ignore ?debug and ?a
     setLogLevel("engine", "info");
   }
 });
+
+Deno.test("?quality and ?style are parsed (M03 §12.2), also in production builds", () => {
+  for (const settings of [devTools, { allowDevTools: false }]) {
+    assertEquals(parseUrlOptions("?quality=medium&style=storybook", settings), {
+      quality: "medium",
+      style: "storybook",
+    });
+  }
+  assertEquals(parseUrlOptions("?quality=auto", devTools), { quality: "auto" });
+  assertEquals(parseUrlOptions("?style=diorama:0.7,storybook:0.3", devTools), {
+    style: { blend: { diorama: 0.7, storybook: 0.3 } },
+  });
+  assertEquals(parseUrlOptions("?style=myLook", devTools), { style: { blend: { myLook: 1 } } });
+});
+
+Deno.test("invalid ?quality and ?style values log TAE9004 and are ignored", () => {
+  const logs = captureLogs();
+  try {
+    for (
+      const query of [
+        "?quality=ultra",
+        "?style=",
+        "?style=diorama:-1",
+        "?style=diorama:abc",
+        "?style=diorama:0,storybook:0",
+        "?style=diorama:1,diorama:2",
+        "?style=:1",
+        "?style=dio rama",
+      ]
+    ) {
+      assertEquals(parseUrlOptions(query, devTools), {}, query);
+    }
+    assertEquals(logs.records.filter((r) => r.code === "TAE9004").length, 8);
+  } finally {
+    logs.dispose();
+  }
+});

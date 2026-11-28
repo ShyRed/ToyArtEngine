@@ -25,6 +25,7 @@ import {
 import { type GameInput, getGameInput, type Haptics } from "@toyart/input";
 import type { PhysicsWorld } from "@toyart/physics";
 import type { Renderer } from "@toyart/render";
+import type { GeneratorRegistry } from "@toyart/procgen";
 import type { StyleState } from "@toyart/style";
 import { type AutomationHost, createAutomation, type ToyArtAutomation } from "./automation.ts";
 import { engineErrors } from "./engine_errors.ts";
@@ -46,6 +47,7 @@ export abstract class GameHandle implements GameBase {
   readonly automation: ToyArtAutomation;
   readonly physics: PhysicsWorld;
   readonly haptics: Haptics;
+  readonly generators: GeneratorRegistry;
 
   protected readonly simulation: Simulation;
   protected readonly logBook: LogBook;
@@ -74,6 +76,7 @@ export abstract class GameHandle implements GameBase {
     this.random = simulation.random;
     this.physics = this.world.resource("physics");
     this.haptics = this.world.resource("haptics");
+    this.generators = this.world.resource("generators");
     const host: AutomationHost = {
       game: this,
       renderer,

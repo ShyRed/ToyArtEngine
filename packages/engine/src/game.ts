@@ -18,6 +18,7 @@ import type {
 import type { GameInput, Haptics } from "@toyart/input";
 import type { PhysicsWorld } from "@toyart/physics";
 import type { Renderer } from "@toyart/render";
+import type { GeneratorRegistry } from "@toyart/procgen";
 import type { StyleState } from "@toyart/style";
 import type { ToyArtAutomation } from "./automation.ts";
 import type { LevelDefinition } from "./level.ts";
@@ -49,6 +50,8 @@ export interface GameBase {
   readonly physics: PhysicsWorld;
   /** Resource "haptics". */
   readonly haptics: Haptics;
+  /** Resource "generators": the Cosmetic Generators (shipped plus createGame({ generators })). */
+  readonly generators: GeneratorRegistry;
   /** hashWorld(world, options) (core §3.5 of the M02 contract): the State Hash. */
   stateHash(options?: HashWorldOptions): number;
   readonly state: GameState;

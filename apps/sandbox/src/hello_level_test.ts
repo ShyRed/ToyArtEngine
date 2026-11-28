@@ -43,7 +43,10 @@ Deno.test("the hello Level spawns the §13 Entities", async () => {
   game.stop();
 });
 
-Deno.test("headless printSystems() matches the M02 §4.9 table", () => {
+// The M03 §11.1 table without the browser rows (render.*, engine.overlay). The table's
+// sandboxReference.scheduledBursts row belongs to the sandboxReference Plugin (stream Q), which this Game does not
+// register; style.debugDraw is registered headless too and prints although headless never runs it.
+Deno.test("headless printSystems() matches the M03 §11.1 table", () => {
   const game = createGame({ headless: true, plugins: [hello], level: helloLevel });
   assertEquals(
     game.printSystems(),
@@ -62,9 +65,13 @@ Deno.test("headless printSystems() matches the M02 §4.9 table", () => {
       "postTick    1  physics.writeback     physics",
       "postTick    2  physics.debugDraw     physics    after physics.writeback",
       "postTick    3  engine.cameraZones    engine     after physicsWriteback",
-      "postTick    4  hello.squashOnBump    hello      before animation.tweens",
-      "postTick    5  animation.tweens      animation  after physicsWriteback, before core.hierarchy",
-      "postTick    6  core.hierarchy        core",
+      "postTick    4  engine.feelTriggers   engine     after physicsWriteback, before style.evaluate",
+      "postTick    5  style.evaluate        style      after physicsWriteback, before animation",
+      "postTick    6  hello.squashOnBump    hello      before animation.tweens",
+      "postTick    7  animation.tweens      animation  after physicsWriteback, before core.hierarchy",
+      "postTick    8  animation.feel        animation  after animation.tweens, before core.hierarchy",
+      "postTick    9  core.hierarchy        core",
+      "preRender   1  style.debugDraw       style",
       "postRender  1  input.haptics         input",
     ].join("\n") + "\n",
   );

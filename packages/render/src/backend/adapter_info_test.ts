@@ -1,0 +1,39 @@
+import { assertEquals } from "@std/assert";
+import { classifyAdapter, readAdapterClass } from "./adapter_info.ts";
+
+Deno.test("classifyAdapter: SwiftShader anywhere (case-insensitive), else gpu, else unknown", () => {
+  assertEquals(
+    classifyAdapter([
+      "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero)), SwiftShader driver)",
+    ]),
+    "swiftshader",
+  );
+  assertEquals(classifyAdapter(["google", "", "swiftshader"]), "swiftshader");
+  assertEquals(classifyAdapter(["nvidia", "blackwell", ""]), "gpu");
+  assertEquals(classifyAdapter(["", undefined, null, "  "]), "unknown");
+  assertEquals(classifyAdapter([]), "unknown");
+});
+
+Deno.test("readAdapterClass: WebGL2 reads UNMASKED_RENDERER_WEBGL", async () => {
+  const gl = {
+    getExtension: (name: string) =>
+      name === "WEBGL_debug_renderer_info" ? { UNMASKED_RENDERER_WEBGL: 0x9246 } : null,
+    getParameter: (parameter: number) => parameter === 0x9246 ? "ANGLE (SwiftShader)" : null,
+  };
+  assertEquals(await readAdapterClass({ backend: { gl } }, "webgl2"), "swiftshader");
+  const masked = { getExtension: () => null, getParameter: () => null };
+  assertEquals(await readAdapterClass({ backend: { gl: masked } }, "webgl2"), "unknown");
+});
+
+Deno.test("readAdapterClass: WebGPU reads the device's adapter info; errors give unknown", async () => {
+  const device = { adapterInfo: { vendor: "nvidia", architecture: "", description: "" } };
+  assertEquals(await readAdapterClass({ backend: { device } }, "webgpu"), "gpu");
+  const throwing = {
+    backend: {
+      get device(): never {
+        throw new Error("lost");
+      },
+    },
+  };
+  assertEquals(await readAdapterClass(throwing, "webgpu"), "unknown");
+});
