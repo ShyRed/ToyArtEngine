@@ -10,6 +10,7 @@
  */
 
 import {
+  type ComponentName,
   coreErrors,
   createData,
   type DeepPartial,
@@ -25,7 +26,8 @@ import {
   validateData,
   type World,
 } from "@toyart/core";
-import type { ActionName, AxisName, AxisValue, InjectOptions } from "@toyart/input";
+import type { ActionName, AxisName, AxisValue, InjectOptions, InputRecording } from "@toyart/input";
+import type { CollisionLayer } from "@toyart/physics";
 // Automation raises render's TAE2002 for headless Games, which have no renderer to raise it.
 import {
   type CapturedPixels,
@@ -102,6 +104,34 @@ export interface ToyArtAutomation {
     release(action: ActionName): void;
     setAxis<K extends AxisName>(axis: K, value: AxisValue<K>, options?: InjectOptions): void;
     clear(): void;
+    /** game.input.startRecording(meta). */
+    startRecording(meta?: Record<string, unknown>): void;
+    /** game.input.stopRecording(): the recording as JSON. */
+    stopRecording(): InputRecording;
+    /** game.input.replay(recording). */
+    replay(recording: InputRecording): void;
+    /** game.input.replaying. */
+    replaying(): boolean;
+  };
+  /** game.stateHash(); `components` restricts it (unknown names: TAE1001). */
+  stateHash(components?: string[]): number;
+  /** physics.raycast with JSON in and out (World Positions); unknown layers: TAE6101. */
+  raycast(
+    origin: [number, number, number],
+    direction: [number, number, number],
+    maxDistance: number,
+    layers?: string[],
+  ): {
+    entity: number;
+    distance: number;
+    point: [number, number, number];
+    normal: [number, number, number];
+  } | null;
+  /** Sets physics.debugView when `on` is given; returns the current value. */
+  physicsDebug(on?: boolean): boolean;
+  readonly haptics: {
+    /** haptics.lastPlay (tests of "rumble on landing"). */
+    lastPlay(): { effect: string; tick: number } | null;
   };
   /**
    * `pixels = await renderer.capturePixels(options)`, stats from `pixels`, then `encodePng(pixels)`
@@ -221,6 +251,50 @@ export function createAutomation(host: AutomationHost): ToyArtAutomation {
       setAxis: (axis, value, options) =>
         guard("input.setAxis", () => game.input.setAxis(axis, value, options)),
       clear: () => guard("input.clear", () => game.input.clear()),
+      startRecording: (meta) =>
+        guard(
+          "input.startRecording",
+          () => game.input.startRecording(meta as InputRecording["meta"] | undefined),
+        ),
+      stopRecording: () => guard("input.stopRecording", () => game.input.stopRecording()),
+      replay: (recording) => guard("input.replay", () => game.input.replay(recording)),
+      replaying: () => guard("input.replaying", () => game.input.replaying),
+    },
+    stateHash: (components) =>
+      guard(
+        "stateHash",
+        () =>
+          game.stateHash(
+            components === undefined ? undefined : { components: components as ComponentName[] },
+          ),
+      ),
+    raycast: (origin, direction, maxDistance, layers) =>
+      guard("raycast", () => {
+        const hit = game.physics.raycast(
+          { x: origin[0], y: origin[1], z: origin[2] },
+          { x: direction[0], y: direction[1], z: direction[2] },
+          maxDistance,
+          layers === undefined ? undefined : { layers: layers as CollisionLayer[] },
+        );
+        if (hit === null) return null;
+        return {
+          entity: hit.entity,
+          distance: hit.distance,
+          point: [hit.point.x, hit.point.y, hit.point.z],
+          normal: [hit.normal.x, hit.normal.y, hit.normal.z],
+        };
+      }),
+    physicsDebug: (on) =>
+      guard("physicsDebug", () => {
+        if (on !== undefined) game.physics.debugView = on;
+        return game.physics.debugView;
+      }),
+    haptics: {
+      lastPlay: () =>
+        guard("haptics.lastPlay", () => {
+          const last = game.haptics.lastPlay;
+          return last === null ? null : { effect: last.effect, tick: last.tick };
+        }),
     },
     async capture(options) {
       // Synchronous checks first, so their errors are recorded like every other method's.

@@ -10,6 +10,8 @@ import type { Vec2 } from "@toyart/core";
 export interface InputActions {
   jump: true;
   interact: true;
+  /** Since M02 (Bindings ShiftLeft, ShiftRight, Gamepad.R1; contract §9.1). */
+  dash: true;
 }
 /** Axis names with their dimension. */
 export interface InputAxes {

@@ -55,64 +55,64 @@ How to read the signatures (same rules as M01):
 
 ## 0. Decisions at a glance
 
-| Topic                    | Decision                                                                                                                                                                                                                                                                                                     |
-| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Rapier build             | **`@dimforge/rapier3d-compat@0.21.0`** (already pinned). Inlined WASM: no Vite plugin, no `.wasm` asset, works in `deno test` with the existing narrow permissions. Loaded only through a **dynamic `import()`** in `packages/physics/src/backend/load_rapier.ts`, typed by the hand-written, type-only `src/backend/rapier_types.ts` (like render's `three_types.ts`); no physics file has a static or `import type` edge to Rapier, so engine's static graph stays Rapier-free (ADR 0028). |
-| Async WASM init          | Core `Plugin` gains an optional **`load(world, ctx): Promise<void>`**; `Simulation.load()` awaits every Plugin's `load` once, in registration order. `game.start()` awaits it (in parallel with the renderer in browsers) before loading the first Level. `createGame` stays synchronous (ADR 0028).          |
-| Source of truth          | Components. Rapier bodies, colliders, joints and KCCs are derived state in a physics-owned slot map, created by query hooks, **compared every Tick** (no dirty flags, like render sync), destroyed on removal. No Rapier handle ever appears in Component data, events or query results.                    |
-| Character core           | One Rapier **KCC per character** on a true Rapier kinematic body (`RigidBodyDesc.kinematicPositionBased()`, not the driven-dynamic mapping of `rigidBody.kind: "kinematicPosition"`) with a capsule. Rapier does slopes (`slopeLimitDeg` + 0.5° margin), steps (autostep + 0.05 m margin), snap-to-ground (no extra downward "stick" move: it stalls the KCC, VERIFIED) and wall sliding. **Our** code owns gravity, grounded/jump state, coyote, buffer, variable jump, apex hang, air jumps, wall slide/jump, dash and stun (ADR 0029). |
-| Feel layer               | A plain state machine over three Components: `characterController` (authored knobs), `characterIntent` (pure input data, never written by physics), `characterState` (runtime, written only by physics and the physics helpers). Pure functions in `src/controllers/`, tested without Rapier.               |
-| Intent edges             | Presses are **Tick stamps** (`characterIntent.jumpPressedTick`, `dashPressedTick`); physics records what it used in `characterState.jumpConsumedTick` / `dashConsumedTick`. Physics never writes intent, so re-stepping a Tick (M09) is idempotent.                                                        |
-| Who drives a character   | Whoever writes `characterIntent`. The engine glue System `engine.playerIntent` fills it from Actions for every Entity with the **`playerInput`** marker Component; AI, network and tests write it directly. Physics never imports `@toyart/input` (ADR 0029).                                                |
-| Controller modes         | `characterController.movement` is a variant on `mode`: `"platformer"`, `"topDown"`, `"thirdPerson"`. Every mode has the same knob groups with **its own defaults** (platformer run 7 m/s, top-down 6 m/s with jump off and dash on, third-person 6 m/s), exported as `CHARACTER_DEFAULTS`.                  |
-| Timing windows           | Core `timer.windowTicks(time, seconds) = floor(seconds / fixedDelta + 1e-9)`: coyote 0.1 s = 6 Ticks, buffer 0.12 s = 7 Ticks at 60 Hz. Used by controllers and `Input.pressedWithin`.                                                                                                                      |
-| Buffered landing         | A press buffered before landing fires **in the landing Tick itself** (the Tick whose move ends grounded). A press at L − 7 fires, at L − 8 does not (60 Hz).                                                                                                                                                |
-| Kinematic bodies         | `kinematicPosition`/`kinematicVelocity` are **driven dynamic bodies** inside Rapier (gravity 0, dominance 127, no sleep, velocity set every Tick from the target), because the KCC cancels walking on Rapier kinematic bodies (VERIFIED 0.05 m instead of 1.5 m). Their **solver groups exclude static colliders**, so a lift touching a shaft wall is never stopped by contact response. |
-| Moving platforms         | `platformPath` Component (waypoints, speed, ease, pause, spin; tweenable `progress`) evaluated in `tick` before the step. Riders are carried by a **second KCC pass** with the carrier excluded (VERIFIED drift 0.21 mm over 10 s at 45°/s). Spin about Y does not carry a Z-locked rider (turntable), so side-scroller Levels use path platforms. Leaving a carrier adds its velocity to the character's (`inheritPlatformVelocity`, default true). |
-| One-way platforms        | `collider.oneWay`, any shape (the rule reads the cached AABB top). Characters: KCC `filterPredicate`. Dynamic bodies: a sticky per-pair Rapier contact hook fed from a JS cache filled before the step.                                                                                                     |
-| Axis Locks               | `rigidBody.axisLocks: "perspective" \| "none" \| "custom"`. `sideScroller` locks Z translation and X/Y rotation; `topDown` locks X/Z rotation. **Writeback never writes a locked axis**, so `transform` keeps the lane bit-exactly. Z-locked characters use the **lane-locked move** (§5.3): a KCC result that leaves the lane is replaced by the translation up to the first out-of-lane collision, so geometry not aligned with the lane stops them instead of sliding them off the lane. |
-| Perspective              | Moves to core: type `Perspective` + Resource `perspective` (`current`, `version`, `set`; unknown value TAE1114). Engine sets it from `createGame({ perspective })` and from the new optional `LevelDefinition.perspective`. Render reads the Resource (the M01 `RenderPluginOptions.perspective` is removed). |
-| Collision layers         | Named layers (16 max) with an **ignore-pair list** (everything collides except listed pairs; symmetric by construction). Typed by declaration merging (`interface CollisionLayers`). Defaults: `world, player, npc, prop, pickup, trigger`. Camera avoidance hits `cameraBlockingLayers` (default `["world"]`). |
-| Queries                  | On the `physics` Resource: `raycast`, `shapeCast`, `overlap`; options `{ layers, exclude, includeSensors }` passed directly (bitmasks cached by layer-list **content**, never by object identity). Results are Entities with float64 World Positions. Queries reflect the **last completed Rapier step**.        |
-| Events                   | `triggerEntered/Exited`, `contactStarted/Ended`, `contactImpact`, `characterLanded`, `characterJumped`. Physics tracks active pairs and **synthesizes** `triggerExited`/`contactEnded` (`reason: "despawned" \| "disabled"`) on despawn or collider removal. Each Tick's events are **sorted by `(a, b)`** per type before the cap (64); exits are never capped. |
-| Settle step              | After every Level load, engine runs **`physics.settle()`**: one regular Rapier step plus writeback, outside phases, so queries and controllers see the Level from Tick 0. **Every** `world.step` (Tick, settle, post-rebuild settle) passes both the `EventQueue` and the one hooks object.               |
-| Schedule                 | `tick`: `physics.sync → physics.controllers → physics.step`, members of label `physics` **and** the trailing label `phaseEnd`, so every other `tick` System runs before physics with no declaration. `postTick`: `physics.writeback` (label `physicsWriteback`), `physics.debugDraw`.                       |
-| Jump numbers             | Designers set **`jump.height` and `jump.timeToApex`**; gravity and launch speed are derived (`jumpPhysics`), with the launch speed compensated for the discrete Tick (`+ g·dt/2`) so a held jump's apex equals `jump.height` within 1 cm (without it: 1.915 m instead of 2 m, VERIFIED). Coyote 0.1 s, buffer **0.12 s** (features.md and the exit criterion win; ADR 0030 supersedes ADR 0007's 0.1 s buffer number).                                                                |
-| Cameras                  | `camera.rig`: `auto, threeQuarter, sideScroller, follow, orbit, free` (`auto` keeps M01's three-quarter rig for `full3d` and `topDown`). Per-camera `rigSettings` (distance, pitch limits, spring) for the 3D rigs; `zoomPunch` next to `trauma`. Yaw, pitch, zoom, trauma and zoom punch are **Component data written in Tick phases** (look input → `engine.cameraControl`), so camera-relative movement replays exactly. Rig springs, framing state and shake noise stay derived render state; rig math is pure and headless-tested (ADR 0032). |
-| Camera ↔ physics seam    | Render never imports physics. Engine passes `createRenderPlugin({ cameraPhysics })`, a late-bound seam bound to the World in the engine Plugin's `setup`: `castSphere` (avoidance), `grounded` and `groundY` (side-scroller framing targets the ground height, not `target.y`).                            |
-| Input feel               | `Input` gains `pressedWithin`, `heldFor`, `tapped`, `doubleTapped`, `chordPressed`, `consume`. Resource `haptics` (`thud`, `tick`, `buzz`, `intensity`, `muted`) dispatches **at most one strongest effect per Frame** in `postRender`. `GameInput` gains recording and replay of latched per-Tick values, including the new Tick-latched `Input.tickDevice` that camera look scaling reads (ADR 0031). |
-| Level switching          | Engine Resource `level` with `request(level)`: the switch runs at the **Tick boundary** (core `simulation.afterTick`), never at a Frame boundary, so a replay that crosses a portal is identical headless and in the browser.                                                                              |
-| Determinism check        | Core `hashWorld(world)` (MurmurHash3 over a canonical encoding of every Component), `game.stateHash()`, `__toyart.stateHash()`. Engine `replayRecording()` replays from a fresh headless Game. QA-14 compares the hash **and** the end position (1e-4 m).                                                    |
-| Default Actions          | `dash` becomes an input default (`ShiftLeft`, `ShiftRight`, `Gamepad.R1`). demo-game.md's `Gamepad.R` is corrected to `Gamepad.R1`. Drop-through is down + jump on `move` (no new Action).                                                                                                               |
-| Allocation (PERF-05)     | Engine-side physics code allocates nothing per Tick: gated against an in-memory **fake backend**. Rapier's own JS glue allocates per call (VERIFIED: `world.step` ≈ 113–142 KiB with 200 bodies, **per registered body, sleeping ones included**, ≈ 8.5 MB/s at 60 Hz); a separate **leak gate** with real Rapier asserts no retained growth; the course bench and e2e report step-time and Frame-time spikes. |
+| Topic                  | Decision                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Rapier build           | **`@dimforge/rapier3d-compat@0.21.0`** (already pinned). Inlined WASM: no Vite plugin, no `.wasm` asset, works in `deno test` with the existing narrow permissions. Loaded only through a **dynamic `import()`** in `packages/physics/src/backend/load_rapier.ts`, typed by the hand-written, type-only `src/backend/rapier_types.ts` (like render's `three_types.ts`); no physics file has a static or `import type` edge to Rapier, so engine's static graph stays Rapier-free (ADR 0028).                                                       |
+| Async WASM init        | Core `Plugin` gains an optional **`load(world, ctx): Promise<void>`**; `Simulation.load()` awaits every Plugin's `load` once, in registration order. `game.start()` awaits it (in parallel with the renderer in browsers) before loading the first Level. `createGame` stays synchronous (ADR 0028).                                                                                                                                                                                                                                               |
+| Source of truth        | Components. Rapier bodies, colliders, joints and KCCs are derived state in a physics-owned slot map, created by query hooks, **compared every Tick** (no dirty flags, like render sync), destroyed on removal. No Rapier handle ever appears in Component data, events or query results.                                                                                                                                                                                                                                                           |
+| Character core         | One Rapier **KCC per character** on a true Rapier kinematic body (`RigidBodyDesc.kinematicPositionBased()`, not the driven-dynamic mapping of `rigidBody.kind: "kinematicPosition"`) with a capsule. Rapier does slopes (`slopeLimitDeg` + 0.5° margin), steps (autostep + 0.05 m margin), snap-to-ground (no extra downward "stick" move: it stalls the KCC, VERIFIED) and wall sliding. **Our** code owns gravity, grounded/jump state, coyote, buffer, variable jump, apex hang, air jumps, wall slide/jump, dash and stun (ADR 0029).          |
+| Feel layer             | A plain state machine over three Components: `characterController` (authored knobs), `characterIntent` (pure input data, never written by physics), `characterState` (runtime, written only by physics and the physics helpers). Pure functions in `src/controllers/`, tested without Rapier.                                                                                                                                                                                                                                                      |
+| Intent edges           | Presses are **Tick stamps** (`characterIntent.jumpPressedTick`, `dashPressedTick`); physics records what it used in `characterState.jumpConsumedTick` / `dashConsumedTick`. Physics never writes intent, so re-stepping a Tick (M09) is idempotent.                                                                                                                                                                                                                                                                                                |
+| Who drives a character | Whoever writes `characterIntent`. The engine glue System `engine.playerIntent` fills it from Actions for every Entity with the **`playerInput`** marker Component; AI, network and tests write it directly. Physics never imports `@toyart/input` (ADR 0029).                                                                                                                                                                                                                                                                                      |
+| Controller modes       | `characterController.movement` is a variant on `mode`: `"platformer"`, `"topDown"`, `"thirdPerson"`. Every mode has the same knob groups with **its own defaults** (platformer run 7 m/s, top-down 6 m/s with jump off and dash on, third-person 6 m/s), exported as `CHARACTER_DEFAULTS`.                                                                                                                                                                                                                                                         |
+| Timing windows         | Core `timer.windowTicks(time, seconds) = floor(seconds / fixedDelta + 1e-9)`: coyote 0.1 s = 6 Ticks, buffer 0.12 s = 7 Ticks at 60 Hz. Used by controllers and `Input.pressedWithin`.                                                                                                                                                                                                                                                                                                                                                             |
+| Buffered landing       | A press buffered before landing fires **in the landing Tick itself** (the Tick whose move ends grounded). A press at L − 7 fires, at L − 8 does not (60 Hz).                                                                                                                                                                                                                                                                                                                                                                                       |
+| Kinematic bodies       | `kinematicPosition`/`kinematicVelocity` are **driven dynamic bodies** inside Rapier (gravity 0, dominance 127, no sleep, velocity set every Tick from the target), because the KCC cancels walking on Rapier kinematic bodies (VERIFIED 0.05 m instead of 1.5 m). Their **solver groups exclude static colliders**, so a lift touching a shaft wall is never stopped by contact response.                                                                                                                                                          |
+| Moving platforms       | `platformPath` Component (waypoints, speed, ease, pause, spin; tweenable `progress`) evaluated in `tick` before the step. Riders are carried by a **second KCC pass** with the carrier excluded (VERIFIED drift 0.21 mm over 10 s at 45°/s). Spin about Y does not carry a Z-locked rider (turntable), so side-scroller Levels use path platforms. Leaving a carrier adds its velocity to the character's (`inheritPlatformVelocity`, default true).                                                                                               |
+| One-way platforms      | `collider.oneWay`, any shape (the rule reads the cached AABB top). Characters: KCC `filterPredicate`. Dynamic bodies: a sticky per-pair Rapier contact hook fed from a JS cache filled before the step.                                                                                                                                                                                                                                                                                                                                            |
+| Axis Locks             | `rigidBody.axisLocks: "perspective" \| "none" \| "custom"`. `sideScroller` locks Z translation and X/Y rotation; `topDown` locks X/Z rotation. **Writeback never writes a locked axis**, so `transform` keeps the lane bit-exactly. Z-locked characters use the **lane-locked move** (§5.3): a KCC result that leaves the lane is replaced by the translation up to the first out-of-lane collision, so geometry not aligned with the lane stops them instead of sliding them off the lane.                                                        |
+| Perspective            | Moves to core: type `Perspective` + Resource `perspective` (`current`, `version`, `set`; unknown value TAE1114). Engine sets it from `createGame({ perspective })` and from the new optional `LevelDefinition.perspective`. Render reads the Resource (the M01 `RenderPluginOptions.perspective` is removed).                                                                                                                                                                                                                                      |
+| Collision layers       | Named layers (16 max) with an **ignore-pair list** (everything collides except listed pairs; symmetric by construction). Typed by declaration merging (`interface CollisionLayers`). Defaults: `world, player, npc, prop, pickup, trigger`. Camera avoidance hits `cameraBlockingLayers` (default `["world"]`).                                                                                                                                                                                                                                    |
+| Queries                | On the `physics` Resource: `raycast`, `shapeCast`, `overlap`; options `{ layers, exclude, includeSensors }` passed directly (bitmasks cached by layer-list **content**, never by object identity). Results are Entities with float64 World Positions. Queries reflect the **last completed Rapier step**.                                                                                                                                                                                                                                          |
+| Events                 | `triggerEntered/Exited`, `contactStarted/Ended`, `contactImpact`, `characterLanded`, `characterJumped`. Physics tracks active pairs and **synthesizes** `triggerExited`/`contactEnded` (`reason: "despawned" \| "disabled"`) on despawn or collider removal. Each Tick's events are **sorted by `(a, b)`** per type before the cap (64); exits are never capped.                                                                                                                                                                                   |
+| Settle step            | After every Level load, engine runs **`physics.settle()`**: one regular Rapier step plus writeback, outside phases, so queries and controllers see the Level from Tick 0. **Every** `world.step` (Tick, settle, post-rebuild settle) passes both the `EventQueue` and the one hooks object.                                                                                                                                                                                                                                                        |
+| Schedule               | `tick`: `physics.sync → physics.controllers → physics.step`, members of label `physics` **and** the trailing label `phaseEnd`, so every other `tick` System runs before physics with no declaration. `postTick`: `physics.writeback` (label `physicsWriteback`), `physics.debugDraw`.                                                                                                                                                                                                                                                              |
+| Jump numbers           | Designers set **`jump.height` and `jump.timeToApex`**; gravity and launch speed are derived (`jumpPhysics`), with the launch speed compensated for the discrete Tick (`+ g·dt/2`) so a held jump's apex equals `jump.height` within 1 cm (without it: 1.915 m instead of 2 m, VERIFIED). Coyote 0.1 s, buffer **0.12 s** (features.md and the exit criterion win; ADR 0030 supersedes ADR 0007's 0.1 s buffer number).                                                                                                                             |
+| Cameras                | `camera.rig`: `auto, threeQuarter, sideScroller, follow, orbit, free` (`auto` keeps M01's three-quarter rig for `full3d` and `topDown`). Per-camera `rigSettings` (distance, pitch limits, spring) for the 3D rigs; `zoomPunch` next to `trauma`. Yaw, pitch, zoom, trauma and zoom punch are **Component data written in Tick phases** (look input → `engine.cameraControl`), so camera-relative movement replays exactly. Rig springs, framing state and shake noise stay derived render state; rig math is pure and headless-tested (ADR 0032). |
+| Camera ↔ physics seam  | Render never imports physics. Engine passes `createRenderPlugin({ cameraPhysics })`, a late-bound seam bound to the World in the engine Plugin's `setup`: `castSphere` (avoidance), `grounded` and `groundY` (side-scroller framing targets the ground height, not `target.y`).                                                                                                                                                                                                                                                                    |
+| Input feel             | `Input` gains `pressedWithin`, `heldFor`, `tapped`, `doubleTapped`, `chordPressed`, `consume`. Resource `haptics` (`thud`, `tick`, `buzz`, `intensity`, `muted`) dispatches **at most one strongest effect per Frame** in `postRender`. `GameInput` gains recording and replay of latched per-Tick values, including the new Tick-latched `Input.tickDevice` that camera look scaling reads (ADR 0031).                                                                                                                                            |
+| Level switching        | Engine Resource `level` with `request(level)`: the switch runs at the **Tick boundary** (core `simulation.afterTick`), never at a Frame boundary, so a replay that crosses a portal is identical headless and in the browser.                                                                                                                                                                                                                                                                                                                      |
+| Determinism check      | Core `hashWorld(world)` (MurmurHash3 over a canonical encoding of every Component), `game.stateHash()`, `__toyart.stateHash()`. Engine `replayRecording()` replays from a fresh headless Game. QA-14 compares the hash **and** the end position (1e-4 m).                                                                                                                                                                                                                                                                                          |
+| Default Actions        | `dash` becomes an input default (`ShiftLeft`, `ShiftRight`, `Gamepad.R1`). demo-game.md's `Gamepad.R` is corrected to `Gamepad.R1`. Drop-through is down + jump on `move` (no new Action).                                                                                                                                                                                                                                                                                                                                                         |
+| Allocation (PERF-05)   | Engine-side physics code allocates nothing per Tick: gated against an in-memory **fake backend**. Rapier's own JS glue allocates per call (VERIFIED: `world.step` ≈ 113–142 KiB with 200 bodies, **per registered body, sleeping ones included**, ≈ 8.5 MB/s at 60 Hz); a separate **leak gate** with real Rapier asserts no retained growth; the course bench and e2e report step-time and Frame-time spikes.                                                                                                                                     |
 
 ### 0.1 Probe results the design rests on
 
 From the Rapier research brief (20 probes) and the design probes:
 
-| Finding (VERIFIED unless marked)                                                                                                                                  | Consequence in this contract                                                   |
-| ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
-| Scene queries and the KCC see nothing before the first `world.step()` and lag one step behind created/moved colliders. A `timestep = 0` step breaks queries.      | Invariant P4; `physics.settle()` after every Level load (§4.11).               |
-| KCC on a Rapier kinematic body: walking 1 m/s for 1.5 s moved 0.05 m; a still character on a kinematic platform rotating 45°/s drifted 0.88 m in 10 s.           | Kinematic kinds are driven dynamic bodies (§4.3, ADR 0029).                    |
-| Driven dynamic platform: one-pass carry through the KCC drifted 0.32 m in 10 s. Two-pass carry (own move, then carry with the carrier excluded, both from the same start pose) drifted **0.21 mm** (45°/s), 0.07 mm (90°/s), 0.09 mm (45°/s + 2 m travel), 0.06 mm (45°/s + 1 m bob). | Two-pass carry (§6.1).                                                         |
-| KCC: 45° with limit 45° stalls; limit 45.5° climbs 45°; 50° blocked at the toe. Autostep (0.35, 0.2) climbs 0.30 m and blocks 0.45 m; without autostep 0.10 m blocks. | `SLOPE_MARGIN_DEG = 0.5`, `STEP_MARGIN = 0.05` (§5.3).                         |
-| `computedGrounded()` is true within ~offset + 3 cm regardless of the move direction.                                                                               | Our grounded rule ignores it while rising (§5.5).                              |
-| A downward "stick" (desired y −0.02 m) together with snap-to-ground 0.2 m stalls the KCC: flat floor at 2 m/s, 66/240 Ticks without X movement and the capsule 1 cm inside the floor; 45° climbs 0.004 m instead of 1.063 m in 4 s; a 0.3 m step blocks. Stick 0 with snap: 0 stalls, 0 non-grounded Ticks on flat ground and down 22.5°/45° ramps at 7 m/s, every slope/step margin holds. The ground collision is then reported only on some Ticks. | No stick (§5.5 step 8); ground from the collisions, else a downward cast, else the previous value (step 9). |
-| Zeroing only the desired Z of a KCC move does not keep the lane against a wall yawed 30° (z = 26 m after 600 Ticks); zeroing the applied Z tunnels through it. A Z-locked dynamic box under 50 impacts stays at `fround(0.3)` (max error 1.2e-8). | Lane-locked move with first-collision fallback (§5.3).                          |
-| A Z-clamped rider on a disc spinning about Y is not carried (4.19 m drift at 45°/s over 600 Ticks); unclamped riders drift 0.1 mm.                                 | Spin platforms are for planar modes; side-scroller Levels use circling paths (§6.1, §11.1). |
-| With the §5.5 order (gravity before the move), launch speed `2h/T` peaks at 1.915 m for `h = 2` (platformer defaults); tap apex 30.5 %; one-way caps with top ≥ 1.95 m are never landed on. | Launch speed `+ g·dt/2` (§5.4); course caps at 1.5 / 3 / 4.5 m (§11.1).           |
-| KCC treats sensors as walls by default and ignores the collider's own groups.                                                                                      | Always `EXCLUDE_SENSORS` + explicit `filterGroups` (§5.3).                     |
-| Kinematic vs fixed pairs emit no sensor events by default.                                                                                                         | Character colliders get `ActiveCollisionTypes.ALL` (§5.3).                     |
-| A sensor on a body passing through a static sensor (`DEFAULT \| KINEMATIC_FIXED`) does emit collision events (start Tick 34, stop Tick 86).                         | The drain drops sensor–sensor pairs (§4.8 rule 6).                             |
-| `solverGroups` keep contacts and events but apply no force.                                                                                                        | Driven bodies ignore static colliders in the solver (§4.3).                    |
-| Hooks run only when an `EventQueue` is passed; calling Rapier inside a hook poisons the World. Conversely, with any `FILTER_CONTACT_PAIRS` collider, `step(queue)` without the hooks object throws inside WASM (`Cannot read properties of null (reading 'bind')`). With both, the sticky one-way rule works (one hook call per pair per step, none once asleep). | Every `world.step` passes the queue **and** the hooks object (§4.11); hooks read JS caches only (§6.2). |
-| Touching a removed body/collider is a WASM panic that poisons the World; stale handles resolve to new objects.                                                    | Slot map is the only path to Rapier objects; poison → rebuild (§7.5).          |
-| Axis locks clamp responses but not user-set velocity; the locked Z stays bit-identical for 600 steps under impacts.                                               | Engine zeroes locked components on every velocity write (§4.3).                |
-| Same scene hashes identically in Deno and Chromium; snapshot/restore exact.                                                                                        | QA-14 hash check headless and in Chromium (§9.4, §10.5).                       |
-| JS allocation per call (200 awake boxes): `translation(target)` 41 B, `setLinvel` 180 B, KCC move + reads 401 B, `castRay` 1,248 B. `world.step(queue, hooks)` (5 windows of 10 steps, `--expose-gc`): 0 bodies 2.8 KiB, 200 awake 113–142 KiB, 200 asleep 141.6–142.0 KiB, 1,000 asleep ≈ 203 KiB; the cost scales with **registered** bodies because `World.step()` maps new/removed bodies and colliders over every handle with JS callbacks. Retained growth over 1,000 Ticks of the course scene: +57.8 KiB (0.41 ms/Tick). | PERF-05 policy (§15.4): fake-backend gate, leak gate (< 256 KiB), spike reporting. |
-| Step cost: 100 awake bodies 0.42 ms, 500 1.87 ms, 1000 3.85 ms; 50 characters with autostep among 200 boxes 0.86 ms/Tick.                                        | 200 toy blocks fit PERF-01 (simulation ≤ 4 ms) with a wide margin.             |
-| Vite production build: compat chunk 4,333 kB raw / 1,669 kB gzip, import 112–127 ms, `init` 9–23 ms. `deno task dev` not probed.                                 | Own chunk via dynamic import, `chunkSizeWarningLimit: 4500`, day-1 dev check.  |
-| `debugRender()` returns fresh arrays each call (≈ 110 KB for 51 colliders).                                                                                      | Debug view draws primitives from slot data; `debugRender` only for hulls, trimeshes, heightfields (§6.6). |
+| Finding (VERIFIED unless marked)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | Consequence in this contract                                                                                |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| Scene queries and the KCC see nothing before the first `world.step()` and lag one step behind created/moved colliders. A `timestep = 0` step breaks queries.                                                                                                                                                                                                                                                                                                                                                                     | Invariant P4; `physics.settle()` after every Level load (§4.11).                                            |
+| KCC on a Rapier kinematic body: walking 1 m/s for 1.5 s moved 0.05 m; a still character on a kinematic platform rotating 45°/s drifted 0.88 m in 10 s.                                                                                                                                                                                                                                                                                                                                                                           | Kinematic kinds are driven dynamic bodies (§4.3, ADR 0029).                                                 |
+| Driven dynamic platform: one-pass carry through the KCC drifted 0.32 m in 10 s. Two-pass carry (own move, then carry with the carrier excluded, both from the same start pose) drifted **0.21 mm** (45°/s), 0.07 mm (90°/s), 0.09 mm (45°/s + 2 m travel), 0.06 mm (45°/s + 1 m bob).                                                                                                                                                                                                                                            | Two-pass carry (§6.1).                                                                                      |
+| KCC: 45° with limit 45° stalls; limit 45.5° climbs 45°; 50° blocked at the toe. Autostep (0.35, 0.2) climbs 0.30 m and blocks 0.45 m; without autostep 0.10 m blocks.                                                                                                                                                                                                                                                                                                                                                            | `SLOPE_MARGIN_DEG = 0.5`, `STEP_MARGIN = 0.05` (§5.3).                                                      |
+| `computedGrounded()` is true within ~offset + 3 cm regardless of the move direction.                                                                                                                                                                                                                                                                                                                                                                                                                                             | Our grounded rule ignores it while rising (§5.5).                                                           |
+| A downward "stick" (desired y −0.02 m) together with snap-to-ground 0.2 m stalls the KCC: flat floor at 2 m/s, 66/240 Ticks without X movement and the capsule 1 cm inside the floor; 45° climbs 0.004 m instead of 1.063 m in 4 s; a 0.3 m step blocks. Stick 0 with snap: 0 stalls, 0 non-grounded Ticks on flat ground and down 22.5°/45° ramps at 7 m/s, every slope/step margin holds. The ground collision is then reported only on some Ticks.                                                                            | No stick (§5.5 step 8); ground from the collisions, else a downward cast, else the previous value (step 9). |
+| Zeroing only the desired Z of a KCC move does not keep the lane against a wall yawed 30° (z = 26 m after 600 Ticks); zeroing the applied Z tunnels through it. A Z-locked dynamic box under 50 impacts stays at `fround(0.3)` (max error 1.2e-8).                                                                                                                                                                                                                                                                                | Lane-locked move with first-collision fallback (§5.3).                                                      |
+| A Z-clamped rider on a disc spinning about Y is not carried (4.19 m drift at 45°/s over 600 Ticks); unclamped riders drift 0.1 mm.                                                                                                                                                                                                                                                                                                                                                                                               | Spin platforms are for planar modes; side-scroller Levels use circling paths (§6.1, §11.1).                 |
+| With the §5.5 order (gravity before the move), launch speed `2h/T` peaks at 1.915 m for `h = 2` (platformer defaults); tap apex 30.5 %; one-way caps with top ≥ 1.95 m are never landed on.                                                                                                                                                                                                                                                                                                                                      | Launch speed `+ g·dt/2` (§5.4); course caps at 1.5 / 3 / 4.5 m (§11.1).                                     |
+| KCC treats sensors as walls by default and ignores the collider's own groups.                                                                                                                                                                                                                                                                                                                                                                                                                                                    | Always `EXCLUDE_SENSORS` + explicit `filterGroups` (§5.3).                                                  |
+| Kinematic vs fixed pairs emit no sensor events by default.                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | Character colliders get `ActiveCollisionTypes.ALL` (§5.3).                                                  |
+| A sensor on a body passing through a static sensor (`DEFAULT \| KINEMATIC_FIXED`) does emit collision events (start Tick 34, stop Tick 86).                                                                                                                                                                                                                                                                                                                                                                                      | The drain drops sensor–sensor pairs (§4.8 rule 6).                                                          |
+| `solverGroups` keep contacts and events but apply no force.                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | Driven bodies ignore static colliders in the solver (§4.3).                                                 |
+| Hooks run only when an `EventQueue` is passed; calling Rapier inside a hook poisons the World. Conversely, with any `FILTER_CONTACT_PAIRS` collider, `step(queue)` without the hooks object throws inside WASM (`Cannot read properties of null (reading 'bind')`). With both, the sticky one-way rule works (one hook call per pair per step, none once asleep).                                                                                                                                                                | Every `world.step` passes the queue **and** the hooks object (§4.11); hooks read JS caches only (§6.2).     |
+| Touching a removed body/collider is a WASM panic that poisons the World; stale handles resolve to new objects.                                                                                                                                                                                                                                                                                                                                                                                                                   | Slot map is the only path to Rapier objects; poison → rebuild (§7.5).                                       |
+| Axis locks clamp responses but not user-set velocity; the locked Z stays bit-identical for 600 steps under impacts.                                                                                                                                                                                                                                                                                                                                                                                                              | Engine zeroes locked components on every velocity write (§4.3).                                             |
+| Same scene hashes identically in Deno and Chromium; snapshot/restore exact.                                                                                                                                                                                                                                                                                                                                                                                                                                                      | QA-14 hash check headless and in Chromium (§9.4, §10.5).                                                    |
+| JS allocation per call (200 awake boxes): `translation(target)` 41 B, `setLinvel` 180 B, KCC move + reads 401 B, `castRay` 1,248 B. `world.step(queue, hooks)` (5 windows of 10 steps, `--expose-gc`): 0 bodies 2.8 KiB, 200 awake 113–142 KiB, 200 asleep 141.6–142.0 KiB, 1,000 asleep ≈ 203 KiB; the cost scales with **registered** bodies because `World.step()` maps new/removed bodies and colliders over every handle with JS callbacks. Retained growth over 1,000 Ticks of the course scene: +57.8 KiB (0.41 ms/Tick). | PERF-05 policy (§15.4): fake-backend gate, leak gate (< 256 KiB), spike reporting.                          |
+| Step cost: 100 awake bodies 0.42 ms, 500 1.87 ms, 1000 3.85 ms; 50 characters with autostep among 200 boxes 0.86 ms/Tick.                                                                                                                                                                                                                                                                                                                                                                                                        | 200 toy blocks fit PERF-01 (simulation ≤ 4 ms) with a wide margin.                                          |
+| Vite production build: compat chunk 4,333 kB raw / 1,669 kB gzip, import 112–127 ms, `init` 9–23 ms. `deno task dev` not probed.                                                                                                                                                                                                                                                                                                                                                                                                 | Own chunk via dynamic import, `chunkSizeWarningLimit: 4500`, day-1 dev check.                               |
+| `debugRender()` returns fresh arrays each call (≈ 110 KB for 51 colliders).                                                                                                                                                                                                                                                                                                                                                                                                                                                      | Debug view draws primitives from slot data; `debugRender` only for hulls, trimeshes, heightfields (§6.6).   |
 
 ---
 
@@ -263,6 +263,18 @@ src/physics_leak_test.ts             PERF-05 leak gate with real Rapier
 *_test.ts next to each source file with behaviour
 ```
 
+Implementation note (stream P1): the backend-independent slot logic is shared by the Rapier and
+the fake backend, so the PERF-05 fake gate covers it: `src/sync/slot_record.ts` (SlotRecord:
+desired kind, rebuild test, known values for external writes, Axis Locks, lane),
+`src/sync/snapshots.ts` (allocation-free comparison of the built-from values),
+`src/sync/axis_locks.ts`, `src/sync/writeback.ts`, `src/sync/event_buffers.ts`,
+`src/sync/impulse_queue.ts` and `src/sync/float_vectors.ts` (Float64Array-backed vectors for
+state written every Tick). The Rapier side adds `src/backend/rapier_host.ts` (what the helper
+modules see of the backend), `rapier_update.ts` (in-place updates and external writes) and
+`rapier_drive.ts` (driven-body velocities, one-way cache); the emitted-pair table, sorting and
+caps are backend-independent in `src/systems/event_delivery.ts`; the Resource implementation is
+`src/physics_world_state.ts`; `src/testing/fake_queries.ts` holds the fake's queries.
+
 ### `packages/render/` (additions)
 
 ```text
@@ -412,6 +424,16 @@ Rules:
 - A Plugin's disposer (returned by `setup`) also runs when `load` is still pending; the Plugin must
   tolerate a load that resolves after dispose (physics frees the Rapier World it just created).
 
+Implementation note (stream 0): a `dispose()` while loads are pending starts no further Plugin
+load; the promise of `load()` then resolves (it does not reject) and `loaded` stays false. A
+Plugin's `setup` and `load` receive the same `PluginContext` object.
+
+Implementation note (review): a rejected `load()` can be retried. The Simulation forgets the
+rejected promise, and the next `load()` starts again with the Plugin whose load failed (loads that
+resolved do not run again), so a `start()` that failed with TAE6002 (for example a network hiccup
+while the Rapier chunk loads) can be retried on the same Game, as `game.start()` and
+`loadRapier()` already allow.
+
 ### 3.2 Perspective
 
 ```ts
@@ -456,6 +478,10 @@ export interface Simulation {
   named `core.afterTick` (headless: TAE1107 thrown).
 - This is how gameplay-requested Level loads stay independent of Frame boundaries (§10.3).
 
+Implementation note (stream 0): under the `"throw"` policy a throwing callback ends the batch;
+the callbacks queued after it stay queued and run after the next Tick. TAE1107's `tick` is the
+Tick that just finished (`time.tick - 1`).
+
 ### 3.4 Timers: inclusive windows
 
 ```ts
@@ -492,22 +518,22 @@ export function hashWorld(world: World, options?: HashWorldOptions): number;
 
 Canonical encoding (normative; every item is a sequence of uint32 words fed to the hash):
 
-| Part / field kind                      | Encoding                                                                                                        |
-| -------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
-| World                                  | live Entities in ascending id (sorted internally into a reused typed array)                                     |
-| Entity                                 | its id, then the present Components in ascending code-unit order of their names                                 |
-| Component                              | its name (as a string), then its schema fields in **declaration order**                                         |
-| `number`, `range`                      | the two little-endian uint32 words of the float64 bits (0 and −0 differ; NaN is rejected by validation anyway) |
-| `integer`, `tick`                      | as `number` (their float64 bits)                                                                                |
-| `boolean`                              | one word, 0 or 1                                                                                                |
-| `string`, `enum`, `literal`, `color`, `hex` | as a string: its length, then one word per UTF-16 code unit (the stored value, no normalization)          |
-| `vec2`, `vec3`, `quat`                 | each component as `number`, in `x, y`(, `z`)(, `w`) order                                                       |
-| `object`                               | its fields in declaration order (no names: the schema fixes them)                                               |
-| `record`                               | its entry count, then the entries sorted by key in ascending code-unit order, each as the key (string) then the value |
-| `list`                                 | its length, then the items in order                                                                             |
-| `optional`                             | absent: the word `0xFFFFFFFF`; present: the word 0, then the value                                              |
-| `variant`                              | the case index in declaration order, then that case's fields in declaration order                               |
-| `entity`                               | the id (null = 0)                                                                                               |
+| Part / field kind                           | Encoding                                                                                                              |
+| ------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| World                                       | live Entities in ascending id (sorted internally into a reused typed array)                                           |
+| Entity                                      | its id, then the present Components in ascending code-unit order of their names                                       |
+| Component                                   | its name (as a string), then its schema fields in **declaration order**                                               |
+| `number`, `range`                           | the two little-endian uint32 words of the float64 bits (0 and −0 differ; NaN is rejected by validation anyway)        |
+| `integer`, `tick`                           | as `number` (their float64 bits)                                                                                      |
+| `boolean`                                   | one word, 0 or 1                                                                                                      |
+| `string`, `enum`, `literal`, `color`, `hex` | as a string: its length, then one word per UTF-16 code unit (the stored value, no normalization)                      |
+| `vec2`, `vec3`, `quat`                      | each component as `number`, in `x, y`(, `z`)(, `w`) order                                                             |
+| `object`                                    | its fields in declaration order (no names: the schema fixes them)                                                     |
+| `record`                                    | its entry count, then the entries sorted by key in ascending code-unit order, each as the key (string) then the value |
+| `list`                                      | its length, then the items in order                                                                                   |
+| `optional`                                  | absent: the word `0xFFFFFFFF`; present: the word 0, then the value                                                    |
+| `variant`                                   | the case index in declaration order, then that case's fields in declaration order                                     |
+| `entity`                                    | the id (null = 0)                                                                                                     |
 
 A field kind added later must add a row here before it can be hashed (an unknown kind throws in
 `hashWorld`'s first call per schema).
@@ -518,6 +544,21 @@ A field kind added later must add a row here before it can be hashed (an unknown
 - Used by `game.stateHash()` (§10.4), `__toyart.stateHash()`, `replayRecording()` (§10.5) and
   `InputRecording.expect.stateHash` (§9.4).
 
+Implementation note (stream C):
+
+- A `literal` field whose value is a number is encoded as the string `String(value)` (the row says
+  "as a string"; the stored value equals the schema's constant, so the text is precomputed).
+- An `entity` id and an Entity's own id are one uint32 word each.
+- "Allocation-free" covers `hashWorld`'s own work, gated by `hash_world_alloc_test.ts`. Two
+  allocations are V8's and cannot be avoided in plain JavaScript: the returned hash is a 16-byte heap
+  number whenever it exceeds 2^30, and reading a float64 **by key** from a small object that V8
+  stores with its double field representation (for example a variant case field `radius: 0.4`, or a
+  two-field Component of fractional numbers) allocates a 16-byte heap number per field and call.
+  Avoiding the second would need generated code (`new Function`), which the CSP (`'wasm-unsafe-eval'`
+  only) rules out. Vector and quaternion components are read by name (`v.x`) and do not allocate.
+  `hashWorld` runs at Tick boundaries for checks (replays, automation), not inside Systems, so this
+  is not per-Tick garbage.
+
 ### 3.6 Debug draw primitives (additive)
 
 ```ts
@@ -525,22 +566,40 @@ A field kind added later must add a row here before it can be hashed (an unknown
 export interface DebugDraw {
   // ...M01 members...
   /** Box of full `size` (like box(center, size), mesh.size and collider box.size) rotated by `rotation`: 12 segments. */
-  orientedBox(center: Readonly<Vec3>, size: Readonly<Vec3>, rotation: Readonly<Quat>, color?: ColorRef): void;
+  orientedBox(
+    center: Readonly<Vec3>,
+    size: Readonly<Vec3>,
+    rotation: Readonly<Quat>,
+    color?: ColorRef,
+  ): void;
   /** Circle of 16 segments in the plane through `center` with unit normal `axis`. */
   circle(center: Readonly<Vec3>, axis: Readonly<Vec3>, radius: number, color?: ColorRef): void;
   /** Y-up capsule (total height incl. caps) rotated by `rotation`: 2 circles + 4 lines + 4 half circles of 8 = 68 segments. */
-  capsule(center: Readonly<Vec3>, rotation: Readonly<Quat>, radius: number, height: number, color?: ColorRef): void;
+  capsule(
+    center: Readonly<Vec3>,
+    rotation: Readonly<Quat>,
+    radius: number,
+    height: number,
+    color?: ColorRef,
+  ): void;
 }
 ```
 
 Same lifetime, capacity (8,192 segments) and drop-whole rule as M01 (TAE1304). Disabled draw records
 nothing and allocates nothing.
 
+Implementation note (stream C): the segment generators live in `src/debug/debug_draw_shapes.ts`.
+`circle` normalizes `axis` and draws in the ground plane (normal +Y) for a zero axis; `capsule` with
+`height < 2 × radius` draws no straight part (its 4 side lines have zero length, still 68 segments).
+M01's `box` now records through the unrotated `orientedBox` path (same corners and edge order),
+which removed an allocation of about 80 bytes per box; `src/debug/debug_draw_alloc_test.ts` gates
+recording every shape (in the `test:alloc` task list of the root `deno.json` since integration).
+
 ### 3.7 Small additive helpers
 
 ```ts
 // src/ecs/schema.ts
-export type Unit = /* M01 members */ | "N" | "N*s" | "kg/m3";
+export type Unit = /* M01 members */ "N" | "N*s" | "kg/m3";
 
 // src/math/quat.ts (out-param first, no allocation)
 export const quat: {
@@ -622,7 +681,14 @@ export interface CollisionLayers {
   trigger: true;
 }
 export type CollisionLayer = keyof CollisionLayers & string;
-export const DEFAULT_COLLISION_LAYERS: readonly ["world", "player", "npc", "prop", "pickup", "trigger"];
+export const DEFAULT_COLLISION_LAYERS: readonly [
+  "world",
+  "player",
+  "npc",
+  "prop",
+  "pickup",
+  "trigger",
+];
 /** Everything collides with everything except these pairs (symmetric by construction). */
 export const DEFAULT_IGNORED_LAYER_PAIRS: readonly [
   readonly ["pickup", "world"],
@@ -659,23 +725,51 @@ Rules:
 ```ts
 // src/components/rigid_body.ts
 export const RigidBody = defineComponent("rigidBody", {
-  doc: "A simulated body. Needs `transform`; its shape comes from `collider` (none = a massless point body).",
+  doc:
+    "A simulated body. Needs `transform`; its shape comes from `collider` (none = a massless point body).",
   fields: {
     kind: field.enum(["dynamic", "kinematicPosition", "kinematicVelocity", "fixed"], {
-      doc: "dynamic: simulated. kinematicPosition: follows `transform` (written in tick before physics, or by platformPath). kinematicVelocity: moves by `velocity`. fixed: never moves.",
+      doc:
+        "dynamic: simulated. kinematicPosition: follows `transform` (written in tick before physics, or by platformPath). kinematicVelocity: moves by `velocity`. fixed: never moves.",
     }),
-    mass: field.number({ default: 0, min: 0, unit: "kg", doc: "0 = from collider density and volume." }),
+    mass: field.number({
+      default: 0,
+      min: 0,
+      unit: "kg",
+      doc: "0 = from collider density and volume.",
+    }),
     linearDamping: field.number({ default: 0, min: 0, unit: "1/s" }),
     angularDamping: field.number({ default: 0.05, min: 0, unit: "1/s" }),
-    gravityScale: field.number({ default: 1, doc: "Multiplies PhysicsOptions.gravity (dynamic only)." }),
-    ccd: field.boolean({ doc: "Continuous collision detection: enable for fast small bodies (> 20 m/s) hitting thin dynamic objects." }),
+    gravityScale: field.number({
+      default: 1,
+      doc: "Multiplies PhysicsOptions.gravity (dynamic only).",
+    }),
+    ccd: field.boolean({
+      doc:
+        "Continuous collision detection: enable for fast small bodies (> 20 m/s) hitting thin dynamic objects.",
+    }),
     canSleep: field.boolean({ default: true }),
-    startAsleep: field.boolean({ doc: "Dynamic bodies created asleep (toy block piles). Read at creation only." }),
-    dominance: field.integer({ default: 0, min: -126, max: 126, doc: "Higher pushes lower without being pushed. 127 is reserved for kinematic kinds." }),
-    velocity: field.vec3({ unit: "m/s", doc: "dynamic: written back every Tick; write it to set the velocity. kinematicVelocity: the drive velocity." }),
-    angularVelocity: field.vec3({ unit: "deg/s", doc: "World axes. Same read/write rules as velocity." }),
+    startAsleep: field.boolean({
+      doc: "Dynamic bodies created asleep (toy block piles). Read at creation only.",
+    }),
+    dominance: field.integer({
+      default: 0,
+      min: -126,
+      max: 126,
+      doc: "Higher pushes lower without being pushed. 127 is reserved for kinematic kinds.",
+    }),
+    velocity: field.vec3({
+      unit: "m/s",
+      doc:
+        "dynamic: written back every Tick; write it to set the velocity. kinematicVelocity: the drive velocity.",
+    }),
+    angularVelocity: field.vec3({
+      unit: "deg/s",
+      doc: "World axes. Same read/write rules as velocity.",
+    }),
     axisLocks: field.enum(["perspective", "none", "custom"], {
-      doc: "perspective: sideScroller locks Z translation and X/Y rotation, topDown locks X/Z rotation, full3d locks nothing. custom: lockTranslation/lockRotation.",
+      doc:
+        "perspective: sideScroller locks Z translation and X/Y rotation, topDown locks X/Z rotation, full3d locks nothing. custom: lockTranslation/lockRotation.",
     }),
     lockTranslation: field.object({ x: field.boolean(), y: field.boolean(), z: field.boolean() }),
     lockRotation: field.object({ x: field.boolean(), y: field.boolean(), z: field.boolean() }),
@@ -716,15 +810,42 @@ Semantics:
 - **Parenting.** A `rigidBody` on an Entity with `parent` logs TAE6104 (warn) and creates no body:
   `core.hierarchy` would overwrite the simulated transform. Use `collider.shape.compound` or joints.
 
+Implementation note (stream P1): `mass > 0` is applied as the collider's mass
+(`ColliderDesc.setMass(mass)` / `Collider.setMass`), which gives the same total as
+`setAdditionalMass(mass − colliderMass)` without a negative additional mass when the collider is
+heavier; a body without collider gets `setAdditionalMass(mass)`. `kinematicPosition` bodies are
+moved without drive velocity by `teleport()` (the target and the previous target become the new
+pose, so riders are not flung); a plain `transform` write stays their target.
+
+Implementation note (integration): Rapier wakes both bodies of a contact pair in the step that first
+finds it, so a pile created with `startAsleep` woke in `settle()` and took about 300 Ticks to fall
+asleep again. The Rapier backend now puts every `startAsleep` body that nothing pushed since its
+creation back to sleep right after its first step, where that step left it (at most one step of
+gravity below its creation pose; writeback records that pose once, with zero velocity). Moving it
+back to the exact creation pose would change its contacts and wake the pile in the next step. Gated
+by `physics/src/sync/body_sync_test.ts` (a touching stack stays asleep until an impulse) and
+`apps/sandbox/src/platformer_course_test.ts` (`stats.awakeBodies` is 0 after 60 Ticks).
+
 ### 4.4 `collider` (PHY-03, PHY-06, PHY-07, PHY-14)
 
 ```ts
 // src/components/collider.ts
 const primitive = {
-  box: { size: field.vec3({ default: { x: 1, y: 1, z: 1 }, unit: "m", doc: "Full size (like mesh.size), times transform.scale." }) },
+  box: {
+    size: field.vec3({
+      default: { x: 1, y: 1, z: 1 },
+      unit: "m",
+      doc: "Full size (like mesh.size), times transform.scale.",
+    }),
+  },
   sphere: { radius: field.number({ default: 0.5, min: 0.001, unit: "m" }) },
   capsule: {
-    height: field.number({ default: 1, min: 0.002, unit: "m", doc: "Total height along Y, caps included." }),
+    height: field.number({
+      default: 1,
+      min: 0.002,
+      unit: "m",
+      doc: "Total height along Y, caps included.",
+    }),
     radius: field.number({ default: 0.3, min: 0.001, unit: "m" }),
   },
   cylinder: {
@@ -733,7 +854,8 @@ const primitive = {
   },
 };
 export const Collider = defineComponent("collider", {
-  doc: "A collision shape. With rigidBody it moves with the body; without, it is a static collider. Needs transform.",
+  doc:
+    "A collision shape. With rigidBody it moves with the body; without, it is a static collider. Needs transform.",
   fields: {
     shape: field.variant("kind", {
       auto: {},
@@ -746,42 +868,71 @@ export const Collider = defineComponent("collider", {
       heightfield: {
         rows: field.integer({ default: 2, min: 2, max: 1024 }),
         columns: field.integer({ default: 2, min: 2, max: 1024 }),
-        heights: field.list(field.number({ unit: "m" }), { maxLength: 1048576, doc: "rows × columns, row-major, Z then X." }),
-        size: field.vec3({ default: { x: 10, y: 1, z: 10 }, unit: "m", doc: "X/Z extent; y scales heights." }),
+        heights: field.list(field.number({ unit: "m" }), {
+          maxLength: 1048576,
+          doc: "rows × columns, row-major, Z then X.",
+        }),
+        size: field.vec3({
+          default: { x: 10, y: 1, z: 10 },
+          unit: "m",
+          doc: "X/Z extent; y scales heights.",
+        }),
       },
       compound: {
-        parts: field.list(field.object({
-          shape: field.variant("kind", primitive, { default: "box" }),
-          position: field.vec3({ unit: "m" }),
-          rotationDeg: field.vec3({ unit: "deg" }),
-        }), { maxLength: 16 }),
+        parts: field.list(
+          field.object({
+            shape: field.variant("kind", primitive, { default: "box" }),
+            position: field.vec3({ unit: "m" }),
+            rotationDeg: field.vec3({ unit: "deg" }),
+          }),
+          { maxLength: 16 },
+        ),
       },
     }, { default: "auto", doc: "auto fits mesh.shape and mesh.size (see the auto-fit table)." }),
-    offset: field.object({ position: field.vec3({ unit: "m" }), rotationDeg: field.vec3({ unit: "deg" }) }),
+    offset: field.object({
+      position: field.vec3({ unit: "m" }),
+      rotationDeg: field.vec3({ unit: "deg" }),
+    }),
     layer: field.string({ default: "world", maxLength: 32, doc: "A CollisionLayer name." }),
     sensor: field.boolean({ doc: "Detects overlaps (triggerEntered/Exited) without blocking." }),
     friction: field.number({ default: 0.5, min: 0 }),
     restitution: field.number({ default: 0, min: 0, max: 1 }),
-    frictionCombine: field.enum(["average", "min", "multiply", "max"], { doc: "Slippery surfaces need min or multiply (average with 0 still grips)." }),
+    frictionCombine: field.enum(["average", "min", "multiply", "max"], {
+      doc: "Slippery surfaces need min or multiply (average with 0 still grips).",
+    }),
     restitutionCombine: field.enum(["average", "min", "multiply", "max"]),
-    density: field.number({ default: 1, min: 0, unit: "kg/m3", doc: "Rapier density; a 1 m toy block weighs 1 kg at the default." }),
-    oneWay: field.boolean({ doc: "Passable from below (world +Y is 'up'), droppable with down + jump. Any shape." }),
-    contactEvents: field.boolean({ doc: "Emit contactStarted/contactEnded for this collider (off by default: they cost)." }),
-    impactThreshold: field.number({ default: 0, min: 0, unit: "N", doc: "> 0: emit contactImpact when the contact force exceeds it." }),
+    density: field.number({
+      default: 1,
+      min: 0,
+      unit: "kg/m3",
+      doc: "Rapier density; a 1 m toy block weighs 1 kg at the default.",
+    }),
+    oneWay: field.boolean({
+      doc: "Passable from below (world +Y is 'up'), droppable with down + jump. Any shape.",
+    }),
+    contactEvents: field.boolean({
+      doc: "Emit contactStarted/contactEnded for this collider (off by default: they cost).",
+    }),
+    impactThreshold: field.number({
+      default: 0,
+      min: 0,
+      unit: "N",
+      doc: "> 0: emit contactImpact when the contact force exceeds it.",
+    }),
   },
 });
 ```
 
 Auto-fit (`shape.kind: "auto"`, PHY-03), size = `mesh.size × transform.scale`:
 
-| `mesh.shape`        | Collider                                                                      |
-| ------------------- | ----------------------------------------------------------------------------- |
-| `box`, `roundedBox` | cuboid of `size` (`roundedBox` → round cuboid, border = `mesh.cornerRadius`)  |
-| `sphere`            | ball of radius `max(size) / 2`                                                |
-| `capsule`           | capsule, height `size.y`, radius `max(size.x, size.z) / 2`                    |
-| `cylinder`          | cylinder, height `size.y`, radius `max(size.x, size.z) / 2`                   |
-| `cone`              | Rapier cone, height `size.y`, radius `max(size.x, size.z) / 2`                |
-| `torus`             | cuboid of `size` (bounding box; use `trimesh` for a real torus)               |
+| `mesh.shape`        | Collider                                                                     |
+| ------------------- | ---------------------------------------------------------------------------- |
+| `box`, `roundedBox` | cuboid of `size` (`roundedBox` → round cuboid, border = `mesh.cornerRadius`) |
+| `sphere`            | ball of radius `max(size) / 2`                                               |
+| `capsule`           | capsule, height `size.y`, radius `max(size.x, size.z) / 2`                   |
+| `cylinder`          | cylinder, height `size.y`, radius `max(size.x, size.z) / 2`                  |
+| `cone`              | Rapier cone, height `size.y`, radius `max(size.x, size.z) / 2`               |
+| `torus`             | cuboid of `size` (bounding box; use `trimesh` for a real torus)              |
 
 `auto` without `mesh` logs TAE6106 and creates no collider. Shape problems (`trimesh` index out of
 range or count not a multiple of 3, `heightfield.heights.length ≠ rows × columns`, a convex hull
@@ -809,7 +960,12 @@ export type QueryShape =
   /** Full size, like collider.shape.box.size and mesh.size. */
   | { readonly kind: "box"; readonly size: Readonly<Vec3>; readonly rotation?: Readonly<Quat> }
   /** Total height along the (rotated) Y axis, caps included, like collider.shape.capsule. */
-  | { readonly kind: "capsule"; readonly height: number; readonly radius: number; readonly rotation?: Readonly<Quat> };
+  | {
+    readonly kind: "capsule";
+    readonly height: number;
+    readonly radius: number;
+    readonly rotation?: Readonly<Quat>;
+  };
 
 export interface QueryOptions {
   /** Only colliders on these layers. Default: every layer. Masks are cached by list content, so an inline array literal is fine. */
@@ -862,11 +1018,27 @@ export interface PhysicsWorld {
   debugView: boolean;
   readonly stats: Readonly<PhysicsStats>;
   /** Closest hit along the ray, or null. `direction` need not be normalized (zero length: TAE6301). */
-  raycast(origin: Readonly<Vec3>, direction: Readonly<Vec3>, maxDistance: number, options?: QueryOptions): Readonly<RaycastHit> | null;
+  raycast(
+    origin: Readonly<Vec3>,
+    direction: Readonly<Vec3>,
+    maxDistance: number,
+    options?: QueryOptions,
+  ): Readonly<RaycastHit> | null;
   /** Sweep `shape` from `origin` along `direction`; first hit or null. A shape that starts overlapping hits at distance 0. */
-  shapeCast(shape: QueryShape, origin: Readonly<Vec3>, direction: Readonly<Vec3>, maxDistance: number, options?: QueryOptions): Readonly<ShapeCastHit> | null;
+  shapeCast(
+    shape: QueryShape,
+    origin: Readonly<Vec3>,
+    direction: Readonly<Vec3>,
+    maxDistance: number,
+    options?: QueryOptions,
+  ): Readonly<ShapeCastHit> | null;
   /** Writes the Entities overlapping `shape` at `position` into `out` (cleared first, ascending id, each once) and returns the count. */
-  overlap(shape: QueryShape, position: Readonly<Vec3>, out: EntityId[], options?: QueryOptions): number;
+  overlap(
+    shape: QueryShape,
+    position: Readonly<Vec3>,
+    out: EntityId[],
+    options?: QueryOptions,
+  ): number;
   /**
    * One regular Rapier step (events queued for the next physics.step) plus writeback, outside
    * phases (TAE1110), so queries and controllers see every body created since the last step.
@@ -909,17 +1081,28 @@ Rules:
 
 ### 4.6 What physics builds for each Entity
 
-| Components on the Entity                          | Rapier objects                                                                  |
-| ------------------------------------------------- | ------------------------------------------------------------------------------- |
-| `transform` + `collider` (no body)                | one static collider (no parent body), pose from `transform` × `collider.offset` |
-| `transform` + `rigidBody` (+ optional `collider`) | one body (+ one collider; `compound` builds one Rapier compound shape)          |
+| Components on the Entity                          | Rapier objects                                                                              |
+| ------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `transform` + `collider` (no body)                | one static collider (no parent body), pose from `transform` × `collider.offset`             |
+| `transform` + `rigidBody` (+ optional `collider`) | one body (+ one collider; `compound` builds one Rapier compound shape)                      |
 | `transform` + `characterController`               | one Rapier kinematic body (`kinematicPositionBased`), one capsule collider, two KCCs (§5.3) |
-| `transform` + `rigidBody` + `joint`               | the body plus one impulse joint to `joint.other` (§6.3)                         |
+| `transform` + `rigidBody` + `joint`               | the body plus one impulse joint to `joint.other` (§6.3)                                     |
 
 Static colliders whose `transform` is written later move by teleport (`collider.setTranslation`);
 moving static colliders do not carry riders and are not supported as platforms (use
 `kinematicPosition`). `characterController` together with `rigidBody` or `collider` logs TAE6105 and
 builds nothing for that Entity. Any physics Component without `transform` logs TAE6103 once.
+
+Implementation note (review): Rapier copies a body's pose to its colliders only inside a step. A
+teleport (`transform` write or `teleport()`) and a Floating Origin shift therefore mark the body
+moved, and `refreshOneWayTops()` (called once after every sync, in `physics.sync` and
+`settle()`) calls `world.propagateModifiedBodyPositionsToColliders()` first, so the next
+character move, query and one-way test see the new pose (no fake landing or coyote jump after a
+respawn, no lost ground on a Recenter). It then refreshes the cached top of every one-way collider,
+static ones included, so a static one-way platform moved by a `transform` write holds characters
+at its new top. When an Axis Lock turns on (Perspective change, `custom` locks edited), the
+locked components of the dynamic body's linear and angular velocity are zeroed (Rapier's locks
+block forces, not the velocity a body has) and a Z-locked body is put back on its lane.
 
 ### 4.7 Body creation, comparison and removal
 
@@ -958,31 +1141,42 @@ export const TriggerExited = defineEvent("triggerExited", {
     trigger: field.entity(),
     other: field.entity({ doc: "May be dead (reason despawned)." }),
     reason: field.enum(["left", "despawned", "disabled"], {
-      doc: "left: moved apart. despawned: either Entity was despawned (also by a Level load). disabled: a collider was removed, rebuilt, turned into a non-sensor or moved to an ignored layer.",
+      doc:
+        "left: moved apart. despawned: either Entity was despawned (also by a Level load). disabled: a collider was removed, rebuilt, turned into a non-sensor or moved to an ignored layer.",
     }),
   },
 });
 export const ContactStarted = defineEvent("contactStarted", {
-  doc: "Two solid colliders started touching (one of them has contactEvents). a has the lower EntityId.",
+  doc:
+    "Two solid colliders started touching (one of them has contactEvents). a has the lower EntityId.",
   fields: { a: field.entity(), b: field.entity() },
 });
 export const ContactEnded = defineEvent("contactEnded", {
   doc: "They stopped touching. Every emitted contactStarted gets exactly one contactEnded.",
-  fields: { a: field.entity(), b: field.entity(), reason: field.enum(["left", "despawned", "disabled"]) },
+  fields: {
+    a: field.entity(),
+    b: field.entity(),
+    reason: field.enum(["left", "despawned", "disabled"]),
+  },
 });
 export const ContactImpact = defineEvent("contactImpact", {
   doc: "A contact force above impactThreshold: SFX, VFX and squash.",
   fields: {
     a: field.entity(),
     b: field.entity(),
-    force: field.number({ unit: "N", doc: "Largest contact force magnitude this step." }),
+    force: field.number({
+      unit: "N",
+      doc:
+        "Total contact force magnitude of the pair this step (the value compared with impactThreshold).",
+    }),
     direction: field.vec3({ doc: "Unit direction of that force, from a toward b." }),
   },
 });
 
 // src/character_events.ts
 export const CharacterLanded = defineEvent("characterLanded", {
-  doc: "A Character Controller touched walkable ground after being airborne (rumble, squash, dust).",
+  doc:
+    "A Character Controller touched walkable ground after being airborne (rumble, squash, dust).",
   fields: {
     entity: field.entity(),
     speed: field.number({ unit: "m/s", doc: "Downward speed just before landing (>= 0)." }),
@@ -991,7 +1185,10 @@ export const CharacterLanded = defineEvent("characterLanded", {
 });
 export const CharacterJumped = defineEvent("characterJumped", {
   doc: "A Character Controller started a jump.",
-  fields: { entity: field.entity(), kind: field.enum(["ground", "coyote", "buffered", "air", "wall"]) },
+  fields: {
+    entity: field.entity(),
+    kind: field.enum(["ground", "coyote", "buffered", "air", "wall"]),
+  },
 });
 ```
 
@@ -1029,15 +1226,35 @@ Delivery rules (normative):
    changes. The pair tables use `Map`s keyed by a numeric pair key (`a * 2^26 + b`; EntityIds stay
    below 2^26 in M02, asserted).
 
+Implementation note (stream P1): the table of pairs whose enter was emitted (rule 2) lives with
+the event delivery and is **not** cleared by `physics.reset()`: the exits synthesized by a Level
+load's despawn-all flush are emitted by the next `physics.step`, after the reset, and must still
+find their enters. `reset()` clears the backend's raw pair table only. `contactImpact.force` is
+Rapier's total contact force magnitude of the pair in the step (the value Rapier compares with
+`impactThreshold`, so `force > impactThreshold` always holds) and `direction` is that total force
+normalized, oriented from `a` toward `b`. Character capsules emit no contact events or impacts
+(rule 6), whatever the other collider's `contactEvents`.
+
+Implementation note (review): an exit whose enter is still waiting in the buffers (an enter
+drained by `settle()` or by a step, then a despawn, a rebuild or a move out before the next
+`physics.step` delivered it) removes that enter instead of being recorded; neither is emitted.
+So one delivery never holds an enter together with the exit that ends it (handling exits first
+would drop the exit and leave the pair "inside" for good, for example a Camera Zone a Player
+Character spawned in and left in Tick 0), no dead Entity gets an enter, and a rebuild after
+`settle()` enters once. Turning `collider.contactEvents` off while touching ends ("disabled") each
+contact pair whose other collider has no `contactEvents` either; a raw pair that started while one
+side had `contactEvents` still ends when Rapier reports its stop. Rule 7's assertion is TAE6006:
+the Rapier backend logs it once per Game when an Entity whose id is at least 2^26 gets a body.
+
 ### 4.9 Systems
 
-| Phase    | System                | Labels                | Order                       | Does                                                                                                                                                                                                                                         |
-| -------- | --------------------- | --------------------- | --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Phase    | System                | Labels                | Order                       | Does                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| -------- | --------------------- | --------------------- | --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | tick     | `physics.sync`        | `physics`, `phaseEnd` | first member                | Not ready: log TAE6001 once, return. Origin shift if `floatingOrigin.version` changed. Compare Components with slots (rebuilds, teleports, velocity writes, lock and lane changes). Refresh the cached top of every one-way collider on a driven body from the pose Rapier holds (§6.2), **before** new targets are set. Advance `platformPath`s (§6.1): write platform `transform`, set each driven body's target and record its previous target. |
-| tick     | `physics.controllers` | `physics`, `phaseEnd` | after `physics.sync`        | Every character in query order: `stepCharacter` (§5.5) with its KCCs; write `characterState`; set the body's next kinematic translation; emit character events.                                                                              |
-| tick     | `physics.step`        | `physics`, `phaseEnd` | after `physics.controllers` | Apply queued body impulses; set driven-body velocities; fill the dynamic-body one-way cache; `world.step(eventQueue, hooks)` (always both, §4.11); drain, sort, cap and emit events (§4.8); update `stats`.                                  |
-| postTick | `physics.writeback`   | `physicsWriteback`    | (registration order: first) | Awake dynamic and kinematicVelocity bodies: `transform` (unlocked axes) and velocities; kinematicPosition: velocities; characters: `transform.position` (unlocked axes) and `transform.rotation` from `characterState.facingYawDeg`. Records the written values for external-write detection. |
-| postTick | `physics.debugDraw`   | —                     | after `physics.writeback`   | Only while `debugDraw.enabled && physics.debugView`: §6.6.                                                                                                                                                                                   |
+| tick     | `physics.controllers` | `physics`, `phaseEnd` | after `physics.sync`        | Every character in query order: `stepCharacter` (§5.5) with its KCCs; write `characterState`; set the body's next kinematic translation; emit character events.                                                                                                                                                                                                                                                                                    |
+| tick     | `physics.step`        | `physics`, `phaseEnd` | after `physics.controllers` | Apply queued body impulses; set driven-body velocities; fill the dynamic-body one-way cache; `world.step(eventQueue, hooks)` (always both, §4.11); drain, sort, cap and emit events (§4.8); update `stats`.                                                                                                                                                                                                                                        |
+| postTick | `physics.writeback`   | `physicsWriteback`    | (registration order: first) | Awake dynamic and kinematicVelocity bodies: `transform` (unlocked axes) and velocities; kinematicPosition: velocities; characters: `transform.position` (unlocked axes) and `transform.rotation` from `characterState.facingYawDeg`. Records the written values for external-write detection.                                                                                                                                                      |
+| postTick | `physics.debugDraw`   | —                     | after `physics.writeback`   | Only while `debugDraw.enabled && physics.debugView`: §6.6.                                                                                                                                                                                                                                                                                                                                                                                         |
 
 Because the three `tick` Systems are members of the trailing label `phaseEnd` (M01 §3.8), every
 `tick` System that is not a member runs before them without naming them: gameplay, AI writing
@@ -1125,13 +1342,27 @@ every other body (a 1 m character standing on a floor at y = 0 has y = 0.5).
 ```ts
 // src/components/character_intent.ts
 export const CharacterIntent = defineComponent("characterIntent", {
-  doc: "What the character wants: pure input data. Written by engine.playerIntent (Entities with playerInput), AI, network and test code. Physics never writes it.",
+  doc:
+    "What the character wants: pure input data. Written by engine.playerIntent (Entities with playerInput), AI, network and test code. Physics never writes it.",
   fields: {
-    move: field.vec2({ doc: "Stick-like input, length <= 1 (longer is normalized when read). x = right; y = up (platformer, y < -0.5 means down) or forward (planar modes)." }),
-    moveYawDeg: field.number({ unit: "deg", doc: "Yaw of the frame `move` is expressed in (planar modes): the camera yaw for Players, 0 = world axes (move.y+ = -Z)." }),
+    move: field.vec2({
+      doc:
+        "Stick-like input, length <= 1 (longer is normalized when read). x = right; y = up (platformer, y < -0.5 means down) or forward (planar modes).",
+    }),
+    moveYawDeg: field.number({
+      unit: "deg",
+      doc:
+        "Yaw of the frame `move` is expressed in (planar modes): the camera yaw for Players, 0 = world axes (move.y+ = -Z).",
+    }),
     jump: field.boolean({ doc: "Jump is held (variable jump height, apex hang)." }),
-    jumpPressedTick: field.tick({ doc: "Tick in which jump last went down (-1 = never). Each press is used at most once (characterState.jumpConsumedTick)." }),
-    dashPressedTick: field.tick({ doc: "Tick in which dash last went down (-1 = never). Used at most once (characterState.dashConsumedTick)." }),
+    jumpPressedTick: field.tick({
+      doc:
+        "Tick in which jump last went down (-1 = never). Each press is used at most once (characterState.jumpConsumedTick).",
+    }),
+    dashPressedTick: field.tick({
+      doc:
+        "Tick in which dash last went down (-1 = never). Used at most once (characterState.dashConsumedTick).",
+    }),
   },
 });
 ```
@@ -1144,7 +1375,7 @@ in Tick `T`.
 ```ts
 // src/components/character_controller.ts
 /** Per-mode defaults of the movement knob groups (the table below is normative). */
-interface MovementDefaults { /* one number/boolean per knob in the table below */ }
+interface MovementDefaults {/* one number/boolean per knob in the table below */}
 /** The five knob groups; every mode has the same shape, so `movement.jump.height` needs no narrowing. */
 function movementKnobs(d: MovementDefaults) {
   return {
@@ -1152,9 +1383,21 @@ function movementKnobs(d: MovementDefaults) {
       maxSpeed: field.number({ default: d.maxSpeed, min: 0, unit: "m/s" }),
       acceleration: field.number({ default: d.acceleration, min: 0, unit: "m/s2" }),
       deceleration: field.number({ default: d.deceleration, min: 0, unit: "m/s2" }),
-      turnAcceleration: field.number({ default: d.turnAcceleration, min: 0, unit: "m/s2", doc: "Used instead of acceleration when the wish points against the velocity." }),
-      directions: field.enum(["analog", "eight"], { doc: "Planar modes: eight snaps the wish direction to 45° steps." }),
-      turnSpeedDegPerS: field.number({ default: d.turnSpeedDegPerS, min: 0, unit: "deg/s", doc: "Planar facing turn rate; 0 = snap." }),
+      turnAcceleration: field.number({
+        default: d.turnAcceleration,
+        min: 0,
+        unit: "m/s2",
+        doc: "Used instead of acceleration when the wish points against the velocity.",
+      }),
+      directions: field.enum(["analog", "eight"], {
+        doc: "Planar modes: eight snaps the wish direction to 45° steps.",
+      }),
+      turnSpeedDegPerS: field.number({
+        default: d.turnSpeedDegPerS,
+        min: 0,
+        unit: "deg/s",
+        doc: "Planar facing turn rate; 0 = snap.",
+      }),
     }),
     air: field.object({
       acceleration: field.number({ default: d.airAcceleration, min: 0, unit: "m/s2" }),
@@ -1163,52 +1406,136 @@ function movementKnobs(d: MovementDefaults) {
     }),
     jump: field.object({
       enabled: field.boolean({ default: d.jumpEnabled }),
-      height: field.number({ default: d.jumpHeight, min: 0, unit: "m", doc: "Feet rise at the apex of a held jump, apex hang excluded (exact within 1 cm at any tick rate: the launch speed is compensated for the discrete Tick, §5.4)." }),
+      height: field.number({
+        default: d.jumpHeight,
+        min: 0,
+        unit: "m",
+        doc:
+          "Feet rise at the apex of a held jump, apex hang excluded (exact within 1 cm at any tick rate: the launch speed is compensated for the discrete Tick, §5.4).",
+      }),
       timeToApex: field.number({ default: d.timeToApex, min: 0.05, unit: "s" }),
-      fallGravityMultiplier: field.number({ default: d.fallGravityMultiplier, min: 1, doc: "Gravity scale while falling." }),
-      releaseVelocityScale: field.number({ default: 0.5, min: 0, max: 1, doc: "Upward speed is multiplied by this once when jump is released while rising." }),
-      apexSpeedThreshold: field.number({ default: 0.8, min: 0, unit: "m/s", doc: "Apex hang applies while |vertical speed| is below this and jump is held." }),
+      fallGravityMultiplier: field.number({
+        default: d.fallGravityMultiplier,
+        min: 1,
+        doc: "Gravity scale while falling.",
+      }),
+      releaseVelocityScale: field.number({
+        default: 0.5,
+        min: 0,
+        max: 1,
+        doc: "Upward speed is multiplied by this once when jump is released while rising.",
+      }),
+      apexSpeedThreshold: field.number({
+        default: 0.8,
+        min: 0,
+        unit: "m/s",
+        doc: "Apex hang applies while |vertical speed| is below this and jump is held.",
+      }),
       apexGravityMultiplier: field.number({ default: 0.5, min: 0, max: 1 }),
       coyoteTime: field.number({ default: 0.1, min: 0, unit: "s" }),
       bufferTime: field.number({ default: 0.12, min: 0, unit: "s" }),
       airJumps: field.integer({ default: 0, min: 0, max: 3, doc: "1 = double jump." }),
       airJumpHeight: field.number({ default: d.airJumpHeight, min: 0, unit: "m" }),
-      dropThroughTime: field.number({ default: 0.25, min: 0, unit: "s", doc: "One-way platforms are ignored this long after down + jump." }),
+      dropThroughTime: field.number({
+        default: 0.25,
+        min: 0,
+        unit: "s",
+        doc: "One-way platforms are ignored this long after down + jump.",
+      }),
     }),
     wall: field.object({
       enabled: field.boolean({ default: d.wallEnabled, doc: "Platformer mode only." }),
-      slideSpeed: field.number({ default: 2.5, min: 0, unit: "m/s", doc: "Max fall speed while pressing into a wall." }),
+      slideSpeed: field.number({
+        default: 2.5,
+        min: 0,
+        unit: "m/s",
+        doc: "Max fall speed while pressing into a wall.",
+      }),
       jumpHeight: field.number({ default: 1.8, min: 0, unit: "m" }),
       jumpAwaySpeed: field.number({ default: 6, min: 0, unit: "m/s" }),
-      inputLockTime: field.number({ default: 0.15, min: 0, unit: "s", doc: "Horizontal input is ignored this long after a wall jump." }),
+      inputLockTime: field.number({
+        default: 0.15,
+        min: 0,
+        unit: "s",
+        doc: "Horizontal input is ignored this long after a wall jump.",
+      }),
     }),
     dash: field.object({
       enabled: field.boolean({ default: d.dashEnabled }),
       speed: field.number({ default: 16, min: 0, unit: "m/s" }),
       duration: field.number({ default: 0.18, min: 0.01, unit: "s" }),
       cooldown: field.number({ default: 0.5, min: 0, unit: "s", doc: "From dash start." }),
-      airDashes: field.integer({ default: 1, min: 0, max: 3, doc: "Dashes allowed before landing again." }),
+      airDashes: field.integer({
+        default: 1,
+        min: 0,
+        max: 3,
+        doc: "Dashes allowed before landing again.",
+      }),
     }),
   };
 }
 
 export const CharacterController = defineComponent("characterController", {
-  doc: "Kinematic mover with game-feel knobs (Rapier character controller underneath). Needs transform; characterIntent and characterState are added automatically.",
+  doc:
+    "Kinematic mover with game-feel knobs (Rapier character controller underneath). Needs transform; characterIntent and characterState are added automatically.",
   fields: {
     layer: field.string({ default: "player", maxLength: 32 }),
-    height: field.number({ default: 1.0, min: 0.2, max: 10, unit: "m", doc: "Capsule total height; feet at transform.position.y - height/2." }),
+    height: field.number({
+      default: 1.0,
+      min: 0.2,
+      max: 10,
+      unit: "m",
+      doc: "Capsule total height; feet at transform.position.y - height/2.",
+    }),
     radius: field.number({ default: 0.3, min: 0.05, max: 5, unit: "m" }),
-    slopeLimitDeg: field.number({ default: 45, min: 0, max: 89, unit: "deg", doc: "Steepest walkable slope; steeper slopes block and slide." }),
-    stepHeight: field.number({ default: 0.3, min: 0, max: 1, unit: "m", doc: "Highest step walked up without jumping." }),
-    snapDistance: field.number({ default: 0.2, min: 0, max: 1, unit: "m", doc: "Keeps the character on the ground going down slopes and steps." }),
-    pushMass: field.number({ default: 40, min: 0, unit: "kg", doc: "Mass used to push dynamic bodies; 0 = never push." }),
-    mass: field.number({ default: 40, min: 0.1, unit: "kg", doc: "The character's own mass for applyImpulse (velocity change = impulse / mass). Independent of pushMass." }),
-    inheritPlatformVelocity: field.boolean({ default: true, doc: "Leaving a moving platform (jump, walk-off, drop-through) adds its velocity to the character's." }),
+    slopeLimitDeg: field.number({
+      default: 45,
+      min: 0,
+      max: 89,
+      unit: "deg",
+      doc: "Steepest walkable slope; steeper slopes block and slide.",
+    }),
+    stepHeight: field.number({
+      default: 0.3,
+      min: 0,
+      max: 1,
+      unit: "m",
+      doc: "Highest step walked up without jumping.",
+    }),
+    snapDistance: field.number({
+      default: 0.2,
+      min: 0,
+      max: 1,
+      unit: "m",
+      doc: "Keeps the character on the ground going down slopes and steps.",
+    }),
+    pushMass: field.number({
+      default: 40,
+      min: 0,
+      unit: "kg",
+      doc: "Mass used to push dynamic bodies; 0 = never push.",
+    }),
+    mass: field.number({
+      default: 40,
+      min: 0.1,
+      unit: "kg",
+      doc:
+        "The character's own mass for applyImpulse (velocity change = impulse / mass). Independent of pushMass.",
+    }),
+    inheritPlatformVelocity: field.boolean({
+      default: true,
+      doc:
+        "Leaving a moving platform (jump, walk-off, drop-through) adds its velocity to the character's.",
+    }),
     movement: field.variant("mode", {
       platformer: movementKnobs(PLATFORMER_DEFAULTS),
       topDown: movementKnobs(TOP_DOWN_DEFAULTS),
       thirdPerson: movementKnobs(THIRD_PERSON_DEFAULTS),
-    }, { default: "platformer", doc: "platformer: X-axis run, Z lane, wall slide/jump. topDown / thirdPerson: camera-relative XZ movement." }),
+    }, {
+      default: "platformer",
+      doc:
+        "platformer: X-axis run, Z lane, wall slide/jump. topDown / thirdPerson: camera-relative XZ movement.",
+    }),
   },
 });
 
@@ -1227,50 +1554,75 @@ mode replaces the whole `movement` value (M01 `mergeData`). `CHARACTER_DEFAULTS.
 
 **Per-mode defaults** (normative; copied into `packages/physics/README.md` with the rationale column):
 
-| Knob                                 | `platformer` | `topDown` | `thirdPerson` | Rationale                                                                                             |
-| ------------------------------------ | ------------ | --------- | ------------- | ----------------------------------------------------------------------------------------------------- |
-| `ground.maxSpeed`                    | 7 m/s        | 6 m/s     | 6 m/s         | Storybook run 7 m/s, Diorama run 6 m/s (art-style docs)                                               |
-| `ground.acceleration` / `deceleration` | 70 / 90 m/s² | 40 / 50   | 40 / 50       | Platformer reaches top speed in 0.1 s and stops in 0.08 s (skid ≈ 100 ms); planar modes feel weightier |
-| `ground.turnAcceleration`            | 140 m/s²     | 80        | 80            | Reversing is twice as quick as starting                                                               |
-| `ground.directions`                  | `analog`     | `analog`  | `analog`      | `eight` is opt-in for grid-like games                                                                 |
-| `ground.turnSpeedDegPerS`            | 1080 °/s     | 720       | 540           | Full reversal in 0.17 / 0.25 / 0.33 s                                                                 |
-| `air.acceleration` / `deceleration`  | 35 / 20 m/s² | 20 / 10   | 20 / 10       | Air control weaker than ground, never zero                                                            |
-| `air.maxFallSpeed`                   | 18 m/s       | 18        | 18            | Readable falls                                                                                         |
-| `jump.enabled`                       | true         | **false** | true          | Pure top-down games do not jump                                                                       |
-| `jump.height` / `timeToApex`         | 2.0 m / 0.38 s | 1.2 / 0.3 | 1.8 / 0.4   | Platformer reaches 2 m ledges on the 1 m block grid: gravity 27.7 m/s², launch 10.76 m/s at 60 Hz (10.53 + g·dt/2) |
-| `jump.fallGravityMultiplier`         | 1.6          | 1.2       | 1.5           | Snappier fall than rise                                                                               |
-| `jump.releaseVelocityScale`          | 0.5          | 0.5       | 0.5           | A tap reaches ≈ 31 % of the held apex (VERIFIED 30.5 %; ≤ 60 % exit bound, ≥ 20 % so it is still a hop) |
-| `jump.apexSpeedThreshold` / `apexGravityMultiplier` | 0.8 m/s / 0.5 | same | same     | 6 Ticks (100 ms) of hang (platformer, VERIFIED), inside storybook.md's 80–120 ms; adds ≈ 1 cm of height |
-| `jump.coyoteTime` / `bufferTime`     | 0.1 / 0.12 s | same      | same          | PHY-10, exit criterion (buffer supersedes ADR 0007's 0.1 s, ADR 0030)                                 |
-| `jump.airJumps` / `airJumpHeight`    | 0 / 1.5 m    | 0 / 1.0   | 0 / 1.4       | Double jump is opt-in                                                                                 |
-| `jump.dropThroughTime`               | 0.25 s       | same      | same          | Clears a 0.3 m one-way cap at fall speed                                                              |
-| `wall.enabled`                       | true         | false     | false         | Wall slide/jump is a platformer move (ignored in planar modes anyway)                                 |
-| `wall.*` others                      | slide 2.5 m/s, jump 1.8 m, away 6 m/s, lock 0.15 s | same | same | Slide slow enough to aim; lock stops an instant re-grab                         |
-| `dash.enabled`                       | false        | **true**  | false         | Top-down dash lanes (demo Tabletop)                                                                   |
-| `dash.*` others                      | 16 m/s, 0.18 s, cooldown 0.5 s, 1 air dash | same | same | 11 Ticks × 16 m/s ≈ 2.93 m: crosses one 2.5 m dash-lane gap                          |
-| shared: `height` / `radius`          | 1.0 / 0.3 m  |           |               | Diorama player 1.0 m; Storybook 1.1 m fits with `height: 1.1`                                         |
-| shared: `slopeLimitDeg` / `stepHeight` / `snapDistance` | 45° / 0.3 m / 0.2 m | | | PHY-09; snap keeps contact down 22.5°/45° block-kit ramps at 7 m/s                         |
-| shared: `pushMass`                   | 40 kg        |           |               | Pushes 1 kg toy blocks; blocks heavier than ≈ 200 kg stop it                                          |
-| shared: `mass`                       | 40 kg        |           |               | An 8 N·s `applyImpulse` changes the velocity by 0.2 m/s; use `applyKnockback` for readable hits       |
+| Knob                                                    | `platformer`                                       | `topDown` | `thirdPerson` | Rationale                                                                                                          |
+| ------------------------------------------------------- | -------------------------------------------------- | --------- | ------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `ground.maxSpeed`                                       | 7 m/s                                              | 6 m/s     | 6 m/s         | Storybook run 7 m/s, Diorama run 6 m/s (art-style docs)                                                            |
+| `ground.acceleration` / `deceleration`                  | 70 / 90 m/s²                                       | 40 / 50   | 40 / 50       | Platformer reaches top speed in 0.1 s and stops in 0.08 s (skid ≈ 100 ms); planar modes feel weightier             |
+| `ground.turnAcceleration`                               | 140 m/s²                                           | 80        | 80            | Reversing is twice as quick as starting                                                                            |
+| `ground.directions`                                     | `analog`                                           | `analog`  | `analog`      | `eight` is opt-in for grid-like games                                                                              |
+| `ground.turnSpeedDegPerS`                               | 1080 °/s                                           | 720       | 540           | Full reversal in 0.17 / 0.25 / 0.33 s                                                                              |
+| `air.acceleration` / `deceleration`                     | 35 / 20 m/s²                                       | 20 / 10   | 20 / 10       | Air control weaker than ground, never zero                                                                         |
+| `air.maxFallSpeed`                                      | 18 m/s                                             | 18        | 18            | Readable falls                                                                                                     |
+| `jump.enabled`                                          | true                                               | **false** | true          | Pure top-down games do not jump                                                                                    |
+| `jump.height` / `timeToApex`                            | 2.0 m / 0.38 s                                     | 1.2 / 0.3 | 1.8 / 0.4     | Platformer reaches 2 m ledges on the 1 m block grid: gravity 27.7 m/s², launch 10.76 m/s at 60 Hz (10.53 + g·dt/2) |
+| `jump.fallGravityMultiplier`                            | 1.6                                                | 1.2       | 1.5           | Snappier fall than rise                                                                                            |
+| `jump.releaseVelocityScale`                             | 0.5                                                | 0.5       | 0.5           | A tap reaches ≈ 31 % of the held apex (VERIFIED 30.5 %; ≤ 60 % exit bound, ≥ 20 % so it is still a hop)            |
+| `jump.apexSpeedThreshold` / `apexGravityMultiplier`     | 0.8 m/s / 0.5                                      | same      | same          | 6 Ticks (100 ms) of hang (platformer, VERIFIED), inside storybook.md's 80–120 ms; adds ≈ 1 cm of height            |
+| `jump.coyoteTime` / `bufferTime`                        | 0.1 / 0.12 s                                       | same      | same          | PHY-10, exit criterion (buffer supersedes ADR 0007's 0.1 s, ADR 0030)                                              |
+| `jump.airJumps` / `airJumpHeight`                       | 0 / 1.5 m                                          | 0 / 1.0   | 0 / 1.4       | Double jump is opt-in                                                                                              |
+| `jump.dropThroughTime`                                  | 0.25 s                                             | same      | same          | Clears a 0.3 m one-way cap at fall speed                                                                           |
+| `wall.enabled`                                          | true                                               | false     | false         | Wall slide/jump is a platformer move (ignored in planar modes anyway)                                              |
+| `wall.*` others                                         | slide 2.5 m/s, jump 1.8 m, away 6 m/s, lock 0.15 s | same      | same          | Slide slow enough to aim; lock stops an instant re-grab                                                            |
+| `dash.enabled`                                          | false                                              | **true**  | false         | Top-down dash lanes (demo Tabletop)                                                                                |
+| `dash.*` others                                         | 16 m/s, 0.18 s, cooldown 0.5 s, 1 air dash         | same      | same          | 11 Ticks × 16 m/s ≈ 2.93 m: crosses one 2.5 m dash-lane gap                                                        |
+| shared: `height` / `radius`                             | 1.0 / 0.3 m                                        |           |               | Diorama player 1.0 m; Storybook 1.1 m fits with `height: 1.1`                                                      |
+| shared: `slopeLimitDeg` / `stepHeight` / `snapDistance` | 45° / 0.3 m / 0.2 m                                |           |               | PHY-09; snap keeps contact down 22.5°/45° block-kit ramps at 7 m/s                                                 |
+| shared: `pushMass`                                      | 40 kg                                              |           |               | Pushes 1 kg toy blocks; blocks heavier than ≈ 200 kg stop it                                                       |
+| shared: `mass`                                          | 40 kg                                              |           |               | An 8 N·s `applyImpulse` changes the velocity by 0.2 m/s; use `applyKnockback` for readable hits                    |
 
 ```ts
 // src/components/character_state.ts (runtime; written by physics.controllers and the physics helpers)
 export const CharacterState = defineComponent("characterState", {
-  doc: "Runtime state of a Character Controller. Written by physics; read by everyone. Use teleport() or applyKnockback() rather than writing it.",
+  doc:
+    "Runtime state of a Character Controller. Written by physics; read by everyone. Use teleport() or applyKnockback() rather than writing it.",
   fields: {
     mode: field.enum(["grounded", "airborne", "wallSlide", "dash", "stunned"]),
     velocity: field.vec3({ unit: "m/s", doc: "Own velocity (platform carry excluded)." }),
     grounded: field.boolean(),
-    ground: field.entity({ doc: "Entity whose collider is under the feet (static collider-only Entities included); null in the air." }),
+    ground: field.entity({
+      doc:
+        "Entity whose collider is under the feet (static collider-only Entities included); null in the air.",
+    }),
     groundNormal: field.vec3({ default: { x: 0, y: 1, z: 0 } }),
-    groundY: field.number({ unit: "m", doc: "World Position y of the feet at the last grounded Tick (side-scroller camera framing)." }),
-    platformVelocity: field.vec3({ unit: "m/s", doc: "Velocity of the driven body under the character this Tick, at the character's position (0 when not on one)." }),
-    wallSide: field.integer({ default: 0, min: -1, max: 1, doc: "Platformer: -1 wall on -X, +1 wall on +X, 0 none." }),
+    groundY: field.number({
+      unit: "m",
+      doc: "World Position y of the feet at the last grounded Tick (side-scroller camera framing).",
+    }),
+    platformVelocity: field.vec3({
+      unit: "m/s",
+      doc:
+        "Velocity of the driven body under the character this Tick, at the character's position (0 when not on one).",
+    }),
+    wallSide: field.integer({
+      default: 0,
+      min: -1,
+      max: 1,
+      doc: "Platformer: -1 wall on -X, +1 wall on +X, 0 none.",
+    }),
     facingYawDeg: field.number({ unit: "deg", doc: "Written to transform.rotation by writeback." }),
-    lastGroundedTick: field.tick({ doc: "Last Tick that ended grounded; -1 after a jump (no second coyote jump)." }),
-    jumpConsumedTick: field.tick({ doc: "characterIntent.jumpPressedTick of the last press used (jump or drop-through). A press p is new while p > jumpConsumedTick." }),
-    dashConsumedTick: field.tick({ doc: "characterIntent.dashPressedTick of the last press used." }),
-    jumping: field.boolean({ doc: "Rising from a jump (the release cut and apex hang apply only to jumps)." }),
+    lastGroundedTick: field.tick({
+      doc: "Last Tick that ended grounded; -1 after a jump (no second coyote jump).",
+    }),
+    jumpConsumedTick: field.tick({
+      doc:
+        "characterIntent.jumpPressedTick of the last press used (jump or drop-through). A press p is new while p > jumpConsumedTick.",
+    }),
+    dashConsumedTick: field.tick({
+      doc: "characterIntent.dashPressedTick of the last press used.",
+    }),
+    jumping: field.boolean({
+      doc: "Rising from a jump (the release cut and apex hang apply only to jumps).",
+    }),
     jumpCutDone: field.boolean(),
     airJumpsUsed: field.integer({ min: 0 }),
     airDashesUsed: field.integer({ min: 0 }),
@@ -1292,16 +1644,16 @@ requirement, invariant P7).
 
 ### 5.2 Mode behaviour table
 
-| Behaviour                         | `platformer`                                                        | `topDown`                                    | `thirdPerson`   |
-| --------------------------------- | ------------------------------------------------------------------- | -------------------------------------------- | --------------- |
-| Horizontal wish                   | `move.x` along +X                                                   | `move` rotated by `moveYawDeg` into XZ       | same as topDown |
-| `ground.directions: "eight"`      | ignored                                                             | snaps the wish to 45° steps                  | same as topDown |
-| Down + jump drops through one-way | yes (`move.y < -0.5` and a press this Tick)                         | yes                                          | yes             |
-| Lane                              | Z never changes (lane-locked move, §5.3, P5)                        | none                                         | none            |
-| Facing                            | ±90° yaw from the sign of the last nonzero wish (yaw −90° faces +X) | turns toward the wish at `turnSpeedDegPerS`  | same as topDown |
-| Wall slide / wall jump            | when `wall.enabled`                                                 | never (walls are slid along by the KCC)      | never           |
-| Dash direction                    | facing (±X)                                                         | wish direction, else facing                  | same as topDown |
-| Jump, coyote, buffer, apex hang   | when `jump.enabled`                                                 | when `jump.enabled`                          | when `jump.enabled` |
+| Behaviour                         | `platformer`                                                        | `topDown`                                   | `thirdPerson`       |
+| --------------------------------- | ------------------------------------------------------------------- | ------------------------------------------- | ------------------- |
+| Horizontal wish                   | `move.x` along +X                                                   | `move` rotated by `moveYawDeg` into XZ      | same as topDown     |
+| `ground.directions: "eight"`      | ignored                                                             | snaps the wish to 45° steps                 | same as topDown     |
+| Down + jump drops through one-way | yes (`move.y < -0.5` and a press this Tick)                         | yes                                         | yes                 |
+| Lane                              | Z never changes (lane-locked move, §5.3, P5)                        | none                                        | none                |
+| Facing                            | ±90° yaw from the sign of the last nonzero wish (yaw −90° faces +X) | turns toward the wish at `turnSpeedDegPerS` | same as topDown     |
+| Wall slide / wall jump            | when `wall.enabled`                                                 | never (walls are slid along by the KCC)     | never               |
+| Dash direction                    | facing (±X)                                                         | wish direction, else facing                 | same as topDown     |
+| Jump, coyote, buffer, apex hang   | when `jump.enabled`                                                 | when `jump.enabled`                         | when `jump.enabled` |
 
 The sideScroller lane rule applies to `platformer` mode regardless of the Perspective; a
 `topDown`/`thirdPerson` controller in a `sideScroller` Perspective is also Z-locked (Axis Lock from
@@ -1317,16 +1669,16 @@ moved with `setNextKinematicTranslation`; this is **not** the driven-dynamic map
 offset and no snap, autostep or slope settings (§6.1). Settings applied at creation and whenever
 the knobs change:
 
-| Rapier call                                                                   | Value                                     | Why                                                                         |
-| ----------------------------------------------------------------------------- | ----------------------------------------- | --------------------------------------------------------------------------- |
-| `setUp`                                                                       | (0, 1, 0)                                 | world up (`up()` is broken in 0.21; physics stores up itself)               |
-| `setMaxSlopeClimbAngle`                                                       | `slopeLimitDeg + SLOPE_MARGIN_DEG` (0.5°) | a slope exactly at the limit stalls in Rapier (VERIFIED at 45°)             |
-| `setMinSlopeSlideAngle`                                                       | `slopeLimitDeg`                           | walkable slopes never slide; steeper ones do                                |
-| `enableAutostep(stepHeight + STEP_MARGIN, 0.2, true)`                         | `STEP_MARGIN` = 0.05 m, min width 0.2 m   | 0.30 m steps climb, 0.40 m block (VERIFIED with 0.35 / 0.30 / 0.45)         |
+| Rapier call                                                                   | Value                                     | Why                                                                                                                                                                                                    |
+| ----------------------------------------------------------------------------- | ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `setUp`                                                                       | (0, 1, 0)                                 | world up (`up()` is broken in 0.21; physics stores up itself)                                                                                                                                          |
+| `setMaxSlopeClimbAngle`                                                       | `slopeLimitDeg + SLOPE_MARGIN_DEG` (0.5°) | a slope exactly at the limit stalls in Rapier (VERIFIED at 45°)                                                                                                                                        |
+| `setMinSlopeSlideAngle`                                                       | `slopeLimitDeg`                           | walkable slopes never slide; steeper ones do                                                                                                                                                           |
+| `enableAutostep(stepHeight + STEP_MARGIN, 0.2, true)`                         | `STEP_MARGIN` = 0.05 m, min width 0.2 m   | 0.30 m steps climb, 0.40 m block (VERIFIED with 0.35 / 0.30 / 0.45)                                                                                                                                    |
 | `enableSnapToGround(snapDistance)`                                            | 0.2 m                                     | keeps `computedGrounded()` true on its own, with **no** downward stick move: 0 non-grounded Ticks on flat ground and down 22.5°/45° ramps at 7 m/s (VERIFIED); a stick plus snap stalls the KCC (§0.1) |
-| `setSlideEnabled(true)`                                                       | on                                        | sliding along walls (PHY-09, PHY-11)                                        |
-| `setApplyImpulsesToDynamicBodies(pushMass > 0)`, `setCharacterMass(pushMass)` | 40 kg                                     | toy blocks get pushed, the character keeps walking (VERIFIED with 80 kg)    |
-| `computeColliderMovement(..., EXCLUDE_SENSORS, groups, predicate)`            | always                                    | sensors are walls by default; the KCC ignores the collider's own groups     |
+| `setSlideEnabled(true)`                                                       | on                                        | sliding along walls (PHY-09, PHY-11)                                                                                                                                                                   |
+| `setApplyImpulsesToDynamicBodies(pushMass > 0)`, `setCharacterMass(pushMass)` | 40 kg                                     | toy blocks get pushed, the character keeps walking (VERIFIED with 80 kg)                                                                                                                               |
+| `computeColliderMovement(..., EXCLUDE_SENSORS, groups, predicate)`            | always                                    | sensors are walls by default; the KCC ignores the collider's own groups                                                                                                                                |
 
 The capsule collider uses `ActiveCollisionTypes.ALL` so it enters static sensors, and solver class
 `DEFAULT`. Driven bodies (kinematic kinds) receive the KCC's push impulse but their velocity is
@@ -1346,6 +1698,15 @@ with the lane (block-kit boxes, ramps rotated about Z, steps) behaves exactly as
 geometry not aligned with the lane (a wall yawed about Y, a ramp rotated about X) **stops** a
 Z-locked character at first contact instead of sliding it along. Z-locked characters never leave
 the lane and never pass through geometry.
+
+Implementation note (stream P2): Rapier's f32 contact normals on lane-aligned floors, ramps and
+steps carry up to 0.04 of Z, and the KCC then applies up to 0.25 % of the move as Z (measured on
+flat ground and 22.5°/45° ramps at 1, 2 and 7 m/s), so the literal thresholds (`|applied.z| > 1e-9`, `|normal.z| > 1e-4`)
+truncated ordinary moves and stalled walking on flat ground. `rapier_character.ts` treats applied
+Z up to `max(1e-6, 1 % of the desired XY move)` as noise (dropped, not a lane clamp) and looks for
+the first collision with `|normal.z| > 0.05`; a wall yawed 30° slides about 50 % and is still
+stopped at first contact. Walls yawed by less than about 0.6° count as aligned. Ground collisions
+count when `normal.y >= cos(slopeLimitDeg) − 1e-4` (f32 normals of a ramp exactly at the limit).
 
 Known KCC limits (documented, not worked around in M02): a character standing on another character
 cannot walk (Rapier kinematic ground); characters do not push each other; Z-locked characters stop
@@ -1482,7 +1843,7 @@ Order of one Tick (normative):
       when `normal.y >= cos(slopeLimitDeg)` (needed because, without a stick, Rapier reports the
       ground collision only on some Ticks, VERIFIED);
    3. else no ground was found this Tick (`ground` stays null in the result).
-   For the ground found, the result also says whether it is one-way and whether it is a driven body.
+      For the ground found, the result also says whether it is one-way and whether it is a driven body.
 9. **Resolve.**
    - `grounded = kccGrounded && vy <= 0`. When `kccGrounded` but neither 8.1 nor 8.2 found a ground
      (a pure snap with nothing walkable under the cast), `ground`, `groundNormal`, one-way-ness and
@@ -1534,6 +1895,30 @@ Timing guarantees the exit-criterion tests assert (60 Hz, platformer defaults):
 - **Idempotence:** running `stepCharacter` twice from copies of the same Component data and intent
   yields bit-identical outputs (invariant P7).
 
+Implementation notes (stream P2):
+
+- Step 9, blocked velocity: the wall rule removes the speed into a wall only while the character
+  is **not grounded** after the move. A step being climbed by Rapier's autostep reports the same
+  wall-like normal, and zeroing the speed there stopped grounded characters at 0.3 m steps; on the
+  ground the KCC blocks the move itself, and the speed stays bounded by `ground.maxSpeed`.
+- Step 9(a), landing: "was airborne" means `!grounded && mode != "grounded"` at the start of the
+  Tick, so a freshly spawned character (default mode `grounded`, `grounded` false) settles onto
+  the ground without a `characterLanded` event; teleport() sets `mode` to `airborne` and does get
+  one.
+- `characterIntent` stays untouched, and the per-character runtime record
+  (`controllers/step_context.ts`) only caches derived numbers (jump physics, the windows `W(s)`),
+  recomputed when their inputs change.
+- Held apex with the defaults: `[height, height + 0.03]` holds at 60 Hz (2.006 m); at 30 Hz the
+  coarser hang Ticks give 1.998 m, inside the 1 cm bound, which `jump_test.ts` asserts there.
+
+Implementation note (review): in a Tick where a ground or buffered jump launches before the move
+from a driven carrier, `launch` already adds the carrier's velocity to the own velocity, so the
+carry pass is skipped in that Tick (the request's carry is zeroed): the launch Tick moves by the
+own velocity plus one carry, not two (steps 1, 6 and 8 read literally counted it twice). The
+walk-off rule is unchanged (carrier velocity added after the move). `launch` takes the
+per-character context (`io`, `runtime`, `env`) plus kind, speed and carrier velocity, and the
+lane rule (`platformer` mode or sideScroller) is computed once per Tick as `runtime.lockZ`.
+
 ### 5.6 Lifecycle rules
 
 - Characters spawned by a Level move normally from Tick 0: engine's `physics.settle()` after the Level
@@ -1558,17 +1943,46 @@ Timing guarantees the exit-criterion tests assert (60 Hz, platformer defaults):
 ```ts
 // src/components/platform_path.ts
 export const PlatformPath = defineComponent("platformPath", {
-  doc: "Drives a kinematicPosition body along waypoints and/or spins it. Evaluated in tick before the physics step, so riders and the platform never disagree.",
+  doc:
+    "Drives a kinematicPosition body along waypoints and/or spins it. Evaluated in tick before the physics step, so riders and the platform never disagree.",
   fields: {
-    points: field.list(field.vec3({ unit: "m" }), { maxLength: 16, doc: "World Positions. Fewer than 2: no translation (spin only)." }),
-    speed: field.number({ default: 2, min: 0, unit: "m/s", doc: "Along the path. 0: progress is driven by tweens or code." }),
+    points: field.list(field.vec3({ unit: "m" }), {
+      maxLength: 16,
+      doc: "World Positions. Fewer than 2: no translation (spin only).",
+    }),
+    speed: field.number({
+      default: 2,
+      min: 0,
+      unit: "m/s",
+      doc: "Along the path. 0: progress is driven by tweens or code.",
+    }),
     mode: field.enum(["pingPong", "loop", "once"]),
-    ease: field.enum(["easeInOutSine", "linear"], { doc: "Per segment; easeInOutSine follows the block-kit rule." }),
-    pauseSeconds: field.number({ default: 0.5, min: 0, unit: "s", doc: "Wait at each waypoint (storybook.md: pause 0.5 s at ends)." }),
-    progress: field.number({ default: 0, min: 0, doc: "Segment index + fraction: 0 .. points.length - 1 (pingPong, once) or 0 .. points.length (loop, where segment points.length - 1 runs from the last point back to the first). Tweenable." }),
-    direction: field.integer({ default: 1, min: -1, max: 1, doc: "Runtime: +1 forward, -1 backward (pingPong)." }),
+    ease: field.enum(["easeInOutSine", "linear"], {
+      doc: "Per segment; easeInOutSine follows the block-kit rule.",
+    }),
+    pauseSeconds: field.number({
+      default: 0.5,
+      min: 0,
+      unit: "s",
+      doc: "Wait at each waypoint (storybook.md: pause 0.5 s at ends).",
+    }),
+    progress: field.number({
+      default: 0,
+      min: 0,
+      doc:
+        "Segment index + fraction: 0 .. points.length - 1 (pingPong, once) or 0 .. points.length (loop, where segment points.length - 1 runs from the last point back to the first). Tweenable.",
+    }),
+    direction: field.integer({
+      default: 1,
+      min: -1,
+      max: 1,
+      doc: "Runtime: +1 forward, -1 backward (pingPong).",
+    }),
     pauseEndTick: field.tick({ doc: "Runtime." }),
-    spinDegPerS: field.vec3({ unit: "deg/s", doc: "Continuous rotation about the body origin, World axes." }),
+    spinDegPerS: field.vec3({
+      unit: "deg/s",
+      doc: "Continuous rotation about the body origin, World axes.",
+    }),
   },
 });
 // src/platforms/platform_path_eval.ts (pure)
@@ -1577,7 +1991,11 @@ export const PlatformPath = defineComponent("platformPath", {
  * [0, points.length - 1] for pingPong/once; for loop it is taken modulo points.length, so
  * points.length samples the first point again.
  */
-export function samplePlatformPath(out: Vec3, path: Readonly<ComponentData<typeof PlatformPath>>, progress: number): Vec3;
+export function samplePlatformPath(
+  out: Vec3,
+  path: Readonly<ComponentData<typeof PlatformPath>>,
+  progress: number,
+): Vec3;
 ```
 
 Rules:
@@ -1606,9 +2024,24 @@ Rules:
 
   ```ts
   /** Rigid pose delta of a carrier applied to point p: c1 + q1·q0⁻¹·(p − c0) − p (pose 0 = previous target, 1 = this Tick's target). */
-  export function carryDelta(out: Vec3, p: Readonly<Vec3>, c0: Readonly<Vec3>, q0: Readonly<Quat>, c1: Readonly<Vec3>, q1: Readonly<Quat>): Vec3;
+  export function carryDelta(
+    out: Vec3,
+    p: Readonly<Vec3>,
+    c0: Readonly<Vec3>,
+    q0: Readonly<Quat>,
+    c1: Readonly<Vec3>,
+    q1: Readonly<Quat>,
+  ): Vec3;
   /** carryDelta / dt: the carrier's velocity at p this Tick. */
-  export function carrierVelocity(out: Vec3, p: Readonly<Vec3>, c0: Readonly<Vec3>, q0: Readonly<Quat>, c1: Readonly<Vec3>, q1: Readonly<Quat>, dt: number): Vec3;
+  export function carrierVelocity(
+    out: Vec3,
+    p: Readonly<Vec3>,
+    c0: Readonly<Vec3>,
+    q0: Readonly<Quat>,
+    c1: Readonly<Vec3>,
+    q1: Readonly<Quat>,
+    dt: number,
+  ): Vec3;
   ```
 
   A character grounded on a driven body at the start of the Tick is carried by that body's exact
@@ -1631,6 +2064,21 @@ Rules:
 - Measured (VERIFIED with this exact scheme): still rider on a platform spinning 45°/s: 0.21 mm drift
   in its platform-relative position over 10 s; 90°/s: 0.07 mm; 45°/s plus 2 m travel: 0.09 mm;
   45°/s plus 1 m vertical bob: 0.06 mm. The exit criterion allows 10 mm.
+
+Implementation note (stream P2): `src/platforms/platform_path_eval.ts` also exports
+`stepPlatformPath(path, transform, time)` (advance, sample, spin; called by `physics.sync`),
+`advancePlatformPath(path, time)` and `spinPlatformRotation(rotation, spinDegPerS, time)`. They
+integrate over `time.delta` (the fixed delta) instead of a separate `dt` argument, and write only
+the changed components of `transform`, so a moving platform costs no allocation in the helpers
+(a fraction passed to a call V8 does not inline is boxed). `stepPlatformPath` still accepts and
+ignores a fourth `dt` argument for existing callers. With `pauseSeconds 0` the distance left
+over at a waypoint carries into the next segment; with a pause it is dropped.
+
+Implementation note (review): the carry pass starts where the own pass ended, not from the start
+pose: the capsule is moved to the end of pass 1 for pass 2 and put back afterwards (Rapier moves it
+in the step). Two passes from the same pose each stop at a wall on their own, so their sum ended up
+to the smaller pass inside the wall (about 4 cm for a character walking while carried toward a
+wall). Walls now stop a carried, walking character at the KCC skin in every mode.
 
 ### 6.2 One-way platforms (PHY-14)
 
@@ -1660,13 +2108,20 @@ Rules:
 ```ts
 // src/components/joint.ts
 export const Joint = defineComponent("joint", {
-  doc: "Connects this body to `other` (null: to the world at `otherAnchor`). One joint per Entity; chains use one per link.",
+  doc:
+    "Connects this body to `other` (null: to the world at `otherAnchor`). One joint per Entity; chains use one per link.",
   fields: {
     kind: field.enum(["fixed", "revolute", "prismatic", "spherical"]),
     other: field.entity(),
     anchor: field.vec3({ unit: "m", doc: "In this body's local space." }),
-    otherAnchor: field.vec3({ unit: "m", doc: "In other's local space, or a World Position when other is null." }),
-    axis: field.vec3({ default: { x: 0, y: 1, z: 0 }, doc: "revolute: hinge axis; prismatic: slide axis (this body's local space)." }),
+    otherAnchor: field.vec3({
+      unit: "m",
+      doc: "In other's local space, or a World Position when other is null.",
+    }),
+    axis: field.vec3({
+      default: { x: 0, y: 1, z: 0 },
+      doc: "revolute: hinge axis; prismatic: slide axis (this body's local space).",
+    }),
     limits: field.object({
       enabled: field.boolean(),
       min: field.number({ default: -45, doc: "deg (revolute) or m (prismatic)." }),
@@ -1694,6 +2149,14 @@ recreates it if `other` points to a live body again. `other` equal to the Entity
 without a body, a zero axis or `limits.min > max` log TAE6401 and create no joint. Spherical joints
 ignore `axis`, `limits` and `motor` in M02.
 
+Implementation note (stream P1): Rapier joints are created with `other` as body 1 and this
+Entity as body 2 (`anchor1 = otherAnchor`, `anchor2 = anchor`), so limits and motors move this
+body relative to `other` and a positive motor velocity turns it counterclockwise about `axis`.
+`motor.mode: "off"` sets the motor's max force to 0: `configureMotor(0, 0, 0, 0)` still brakes
+the joint in Rapier 0.21 (probed). Turning `limits.enabled` off rebuilds the joint (Rapier has no
+call to remove limits). A joint whose `other` was spawned in the same flush is created by the next
+`physics.sync` (or `settle`) without an error; TAE6401 is logged once per change of the data.
+
 ### 6.4 Impulses, knockback and explosions (PHY-18)
 
 ```ts
@@ -1710,7 +2173,12 @@ export function applyImpulse(world: World, entity: EntityId, impulse: Readonly<V
  * hurt reaction of the Storybook table), jump/dash state cancelled. Dynamic body: its linear velocity
  * is set to `velocity` at the next physics.step (no stun).
  */
-export function applyKnockback(world: World, entity: EntityId, velocity: Readonly<Vec3>, stunSeconds?: number): void;
+export function applyKnockback(
+  world: World,
+  entity: EntityId,
+  velocity: Readonly<Vec3>,
+  stunSeconds?: number,
+): void;
 export interface ExplodeOptions {
   /** m, > 0. */
   readonly radius: number;
@@ -1740,6 +2208,12 @@ Rules:
 - A target without a dynamic body or controller at the time the queued work runs (spawned this Tick,
   `fixed`, kinematic, or no physics Components) logs TAE6107 (warn, once per Entity) and does nothing.
 
+Implementation note (review): `applyImpulse` on a Character Controller whose resulting
+`velocity.y` is above 0 also leaves the ground at once, like an upward knockback (`leaveGround` in
+`controllers/stun.ts`: not grounded, no ground, `lastGroundedTick = -1`, no platform velocity,
+mode airborne unless dashing or stunned). Otherwise the grounded rule zeroed the vertical speed in
+the next Tick and springs or bounce pads built on `applyImpulse` did nothing.
+
 ### 6.5 Teleport
 
 ```ts
@@ -1757,7 +2231,12 @@ export interface TeleportOptions {
  * platformVelocity = 0, jumping = false, mode = airborne (unless stunned); a Z-locked body's lane
  * becomes the new z.
  */
-export function teleport(world: World, entity: EntityId, position: Readonly<Vec3>, options?: TeleportOptions): void;
+export function teleport(
+  world: World,
+  entity: EntityId,
+  position: Readonly<Vec3>,
+  options?: TeleportOptions,
+): void;
 ```
 
 - Callable from Tick phases and outside phases. Non-finite values throw TAE6109. An Entity without
@@ -1775,20 +2254,20 @@ is on, through `game.debug.physics`, and through `__toyart.physicsDebug(on)`. It
 allocating `world.debugRender()` is used only for convex hulls, trimeshes and heightfields (with a
 predicate selecting those colliders), and only when such colliders exist.
 
-| What                       | How                                                                                                     | Color                                 |
-| -------------------------- | ------------------------------------------------------------------------------------------------------- | ------------------------------------- |
-| box, compound box parts    | `orientedBox`                                                                                           | per body class below                  |
-| sphere                     | `sphere`                                                                                                | per body class                        |
-| capsule                    | `capsule`                                                                                               | per body class                        |
-| cylinder, cone             | two `circle`s (cone: one) plus 4 `line`s                                                                | per body class                        |
-| convexHull, trimesh, heightfield | `debugRender` lines, converted to World Positions                                               | per body class                        |
-| body class colors          | static `#9A9A9A`, dynamic awake `#4FA3FF`, sleeping `#2D5E8F`, driven `#FFC94F`                          |                                       |
-| sensors                    | as their shape                                                                                          | `#5CD67A`                             |
-| one-way colliders          | as their shape plus an up `arrow` at the center                                                         | `#FF9A3D`                             |
-| characters                 | `capsule`; ground ray from the feet down `snapDistance` (green grounded / red airborne); wall ray ±X (platformer) | `#E7E7E7` / `#5CD67A` / `#FF5C5C` |
-| platform paths             | polyline through `points`                                                                               | `#FFC94F`                             |
-| joints                     | `line` between the two anchors                                                                          | `#B5179E`                             |
-| contacts                   | a 0.1 m cross at each solver contact point of awake pairs, at most 256 per Tick                         | `#FF5CE1`                             |
+| What                             | How                                                                                                               | Color                             |
+| -------------------------------- | ----------------------------------------------------------------------------------------------------------------- | --------------------------------- |
+| box, compound box parts          | `orientedBox`                                                                                                     | per body class below              |
+| sphere                           | `sphere`                                                                                                          | per body class                    |
+| capsule                          | `capsule`                                                                                                         | per body class                    |
+| cylinder, cone                   | two `circle`s (cone: one) plus 4 `line`s                                                                          | per body class                    |
+| convexHull, trimesh, heightfield | `debugRender` lines, converted to World Positions                                                                 | per body class                    |
+| body class colors                | static `#9A9A9A`, dynamic awake `#4FA3FF`, sleeping `#2D5E8F`, driven `#FFC94F`                                   |                                   |
+| sensors                          | as their shape                                                                                                    | `#5CD67A`                         |
+| one-way colliders                | as their shape plus an up `arrow` at the center                                                                   | `#FF9A3D`                         |
+| characters                       | `capsule`; ground ray from the feet down `snapDistance` (green grounded / red airborne); wall ray ±X (platformer) | `#E7E7E7` / `#5CD67A` / `#FF5C5C` |
+| platform paths                   | polyline through `points`                                                                                         | `#FFC94F`                         |
+| joints                           | `line` between the two anchors                                                                                    | `#B5179E`                         |
+| contacts                         | a 0.1 m cross at each solver contact point of awake pairs, at most 256 per Tick                                   | `#FF5CE1`                         |
 
 Segments beyond the capacity (8,192 per Tick) are dropped by core with TAE1304. 200 toy blocks need
 ≈ 2,400 segments. With only primitive colliders, the debug view allocates nothing per Tick except
@@ -1822,6 +2301,11 @@ the contact iteration (debug-only, outside the PERF-05 gates).
 - Precision: Rapier positions are f32 relative to the origin; at 500 m from the origin one f32 step is
   ≈ 3e-5 m, far inside every M02 tolerance.
 
+Implementation note (stream P1): bodies are built, teleported and read relative to the origin the
+physics Resource **tracks** (the origin of the last shift), not the live `floatingOrigin`
+Resource, so a body spawned between a Recenter and the next `physics.sync` is shifted together
+with the others instead of twice; queries and writeback convert with the same tracked origin.
+
 ### 7.3 Structural changes, despawn and Level loads
 
 - Bodies are created and removed by query hooks at the flush after the phase in which the Entity or
@@ -1841,13 +2325,13 @@ the contact iteration (debug-only, outside the PERF-05 gates).
 
 ### 7.4 Ordering against gameplay, tweens and the hierarchy
 
-| Writer                                                                        | Phase          | Seen by physics                                                  |
-| ----------------------------------------------------------------------------- | -------------- | ---------------------------------------------------------------- |
-| gameplay / AI / `engine.playerIntent` / `engine.cameraControl`                | tick           | same Tick (`physics.*` run last in tick)                         |
-| `animation.tweens` (`platformPath.progress`, `transform` of a kinematic body) | postTick       | next Tick                                                        |
-| `applyImpulse`/`applyKnockback` (bodies), `teleport`                          | any Tick phase | next `physics.step` / `physics.sync`                             |
-| automation `set`, Level setup                                                 | outside phases | next `settle()` or Tick (teleport if a transform)                |
-| `core.hierarchy`                                                              | postTick       | never for bodies (bodies under a `parent` are refused, TAE6104)  |
+| Writer                                                                        | Phase          | Seen by physics                                                 |
+| ----------------------------------------------------------------------------- | -------------- | --------------------------------------------------------------- |
+| gameplay / AI / `engine.playerIntent` / `engine.cameraControl`                | tick           | same Tick (`physics.*` run last in tick)                        |
+| `animation.tweens` (`platformPath.progress`, `transform` of a kinematic body) | postTick       | next Tick                                                       |
+| `applyImpulse`/`applyKnockback` (bodies), `teleport`                          | any Tick phase | next `physics.step` / `physics.sync`                            |
+| automation `set`, Level setup                                                 | outside phases | next `settle()` or Tick (teleport if a transform)               |
+| `core.hierarchy`                                                              | postTick       | never for bodies (bodies under a `parent` are refused, TAE6104) |
 
 ### 7.5 Failure handling
 
@@ -1860,6 +2344,11 @@ the contact iteration (debug-only, outside the PERF-05 gates).
   settle step. The failing Tick's step is lost; the next Tick continues. A second poison within 60 Ticks
   rethrows as TAE1107 under the Game's `onSystemError` policy.
 - `stop()`/dispose runs the Plugin disposer: unsubscribe hooks, `eventQueue.free()`, `world.free()`.
+
+Implementation note (review): `physics.controllers` (KCC moves and ground casts) and
+`physics.debugDraw` (`visitDebug` reads Rapier colliders) recover like `sync`, `step` and
+`writeback`: a Rapier throw there logs TAE6004 and rebuilds; the characters after the failing one
+are not stepped in that Tick.
 
 ---
 
@@ -1910,23 +2399,50 @@ export const CAMERA_RIG_DEFAULTS: {
   /** Reads style.camera (M01 behaviour, unchanged). */
   readonly threeQuarter: { readonly source: "style.camera" };
   readonly sideScroller: {
-    readonly fovDeg: 20; readonly distance: 30; readonly pitchDeg: 4; readonly near: 1; readonly far: 400;
-    readonly verticalOffset: 1.5; readonly deadZoneHalfWidth: 0.75;
-    readonly lookAhead: 2.5; readonly lookAheadBlendSeconds: 0.6; readonly lookAheadReverseDelaySeconds: 0.25;
-    readonly groundFollowRate: 3; readonly airWindowHeight: 2.5; readonly airWindowBelow: 1;
-    readonly fallLookDownAfterSeconds: 1; readonly fallLookDown: 2; readonly fallLookDownSeconds: 0.4;
+    readonly fovDeg: 20;
+    readonly distance: 30;
+    readonly pitchDeg: 4;
+    readonly near: 1;
+    readonly far: 400;
+    readonly verticalOffset: 1.5;
+    readonly deadZoneHalfWidth: 0.75;
+    readonly lookAhead: 2.5;
+    readonly lookAheadBlendSeconds: 0.6;
+    readonly lookAheadReverseDelaySeconds: 0.25;
+    readonly groundFollowRate: 3;
+    readonly airWindowHeight: 2.5;
+    readonly airWindowBelow: 1;
+    readonly fallLookDownAfterSeconds: 1;
+    readonly fallLookDown: 2;
+    readonly fallLookDownSeconds: 0.4;
     readonly boundsSoftStopSeconds: 0.5;
     readonly follow: { readonly stiffness: 120; readonly damping: 20; readonly mass: 1 };
   };
   readonly follow: {
-    readonly fovDeg: 50; readonly distance: 6; readonly pitchDeg: 20; readonly minPitchDeg: -20; readonly maxPitchDeg: 60;
-    readonly targetHeight: 0.5; readonly near: 0.1; readonly far: 400;
-    readonly collisionRadius: 0.2; readonly collisionMargin: 0.05; readonly minDistance: 0.6; readonly collisionRecoverSpeed: 4;
+    readonly fovDeg: 50;
+    readonly distance: 6;
+    readonly pitchDeg: 20;
+    readonly minPitchDeg: -20;
+    readonly maxPitchDeg: 60;
+    readonly targetHeight: 0.5;
+    readonly near: 0.1;
+    readonly far: 400;
+    readonly collisionRadius: 0.2;
+    readonly collisionMargin: 0.05;
+    readonly minDistance: 0.6;
+    readonly collisionRecoverSpeed: 4;
     readonly follow: { readonly stiffness: 120; readonly damping: 20; readonly mass: 1 };
   };
   /** Same keys and values as follow, with follow: null (no spring). */
   readonly orbit: { /* ... */ readonly follow: null };
-  readonly free: { readonly fovDeg: 60; readonly near: 0.1; readonly far: 400; readonly minPitchDeg: -89; readonly maxPitchDeg: 89; readonly moveSpeed: 8 };
+  readonly free: {
+    readonly fovDeg: 60;
+    readonly near: 0.1;
+    readonly far: 400;
+    readonly minPitchDeg: -89;
+    readonly maxPitchDeg: 89;
+    readonly moveSpeed: 8;
+  };
 };
 ```
 
@@ -1944,13 +2460,23 @@ behaviour (§18).
 ```ts
 // src/camera/rig_settings.ts
 /** Effective follow/orbit/free settings of one camera. */
-export interface FollowSettings { distance: number; minPitchDeg: number; maxPitchDeg: number; stiffness: number; damping: number }
+export interface FollowSettings {
+  distance: number;
+  minPitchDeg: number;
+  maxPitchDeg: number;
+  stiffness: number;
+  damping: number;
+}
 /**
  * camera.rigSettings when present and valid, else CAMERA_RIG_DEFAULTS.follow (free: its own pitch
  * limits); an inverted pitch range falls back to the defaults' range. Writes `out`, allocation-free.
  * Used by the rigs and by engine.cameraControl (pitch clamp), so both clamp identically.
  */
-export function resolveFollowSettings(out: FollowSettings, camera: Readonly<ComponentData<typeof Camera>>, rig: CameraRigName): FollowSettings;
+export function resolveFollowSettings(
+  out: FollowSettings,
+  camera: Readonly<ComponentData<typeof Camera>>,
+  rig: CameraRigName,
+): FollowSettings;
 ```
 
 ### 8.3 Pure, headless-testable helpers
@@ -1958,17 +2484,31 @@ export function resolveFollowSettings(out: FollowSettings, camera: Readonly<Comp
 ```ts
 // src/camera/active_camera.ts
 /** The used camera among `cameras`: active, highest priority, then lowest id; undefined if none. */
-export function selectActiveCamera(cameras: readonly EntityWith<"camera">[]): EntityWith<"camera"> | undefined;
+export function selectActiveCamera(
+  cameras: readonly EntityWith<"camera">[],
+): EntityWith<"camera"> | undefined;
 /** Resolved rig of a camera (auto resolved from the Perspective). */
-export function resolveCameraRig(camera: Readonly<ComponentData<typeof Camera>>, perspective: Perspective): CameraRigName;
+export function resolveCameraRig(
+  camera: Readonly<ComponentData<typeof Camera>>,
+  perspective: Perspective,
+): CameraRigName;
 /** World yaw (deg) the used camera looks along: threeQuarter style.camera.yawDeg + yawDeg; follow/orbit/free yawDeg; sideScroller 0. 0 without a camera. Allocation-free. */
 export function activeCameraYawDeg(world: World): number;
 
 // src/camera/side_scroller_framing.ts
 export interface SideScrollerFraming {
-  focusX: number; focusY: number; standOffset: number;
-  lookAheadX: number; lookDirection: -1 | 0 | 1; reverseSeconds: number;
-  airborneSeconds: number; fallOffset: number; initialized: boolean;
+  focusX: number;
+  focusY: number;
+  standOffset: number;
+  lookAheadX: number;
+  lookDirection: -1 | 0 | 1;
+  reverseSeconds: number;
+  airborneSeconds: number;
+  fallOffset: number;
+  initialized: boolean;
+  /** Offsets the soft bounds clamp adds to the view center (stream R implementation note). */
+  boundsOffsetX: number;
+  boundsOffsetY: number;
 }
 export interface SideScrollerInput {
   /** Followed point (capsule center for characters). */
@@ -1986,23 +2526,49 @@ export interface SideScrollerInput {
 }
 export function createSideScrollerFraming(): SideScrollerFraming;
 /** Advances the framing by dt (seconds). No allocation. */
-export function stepSideScrollerFraming(state: SideScrollerFraming, input: SideScrollerInput, dt: number): void;
+export function stepSideScrollerFraming(
+  state: SideScrollerFraming,
+  input: SideScrollerInput,
+  dt: number,
+): void;
 
 // src/camera/follow_pose.ts
 /** Camera position for an aim point, yaw/pitch (deg) and distance; same yaw convention as threeQuarterPose. */
-export function followPose(out: { position: Vec3; target: Vec3 }, aim: Readonly<Vec3>, yawDeg: number, pitchDeg: number, distance: number): void;
+export function followPose(
+  out: { position: Vec3; target: Vec3 },
+  aim: Readonly<Vec3>,
+  yawDeg: number,
+  pitchDeg: number,
+  distance: number,
+): void;
 /** Distance after avoidance: min(desired, hit − margin), never below minDistance; recovers outward at recoverSpeed m/s. */
-export function avoidCollision(current: number, desired: number, hitDistance: number | null, dt: number, defaults: typeof CAMERA_RIG_DEFAULTS.follow): number;
+export function avoidCollision(
+  current: number,
+  desired: number,
+  hitDistance: number | null,
+  dt: number,
+  defaults: typeof CAMERA_RIG_DEFAULTS.follow,
+): number;
 
 // src/camera/shake.ts
 /** Shake offset (m) and roll (deg) for trauma at time t: amplitude trauma² × 0.15 m, roll trauma² × 3°, 18 Hz value noise seeded by `seed`. */
-export function traumaShake(out: { offset: Vec3; rollDeg: number }, trauma: number, t: number, seed: number): void;
+export function traumaShake(
+  out: { offset: Vec3; rollDeg: number },
+  trauma: number,
+  t: number,
+  seed: number,
+): void;
 /** FOV multiplier for a zoom punch: 1 − 0.15 × punch² (punch clamped to 0..1), so a full punch narrows the FOV by 15 %. */
 export function zoomPunchFovScale(punch: number): number;
 
 // src/camera/blend.ts
 /** Pose between two poses, eased with easeInOutSine(t) (implemented locally; render does not import animation). */
-export function blendPose(out: { position: Vec3; target: Vec3 }, from: Readonly<{ position: Vec3; target: Vec3 }>, to: Readonly<{ position: Vec3; target: Vec3 }>, t: number): void;
+export function blendPose(
+  out: { position: Vec3; target: Vec3 },
+  from: Readonly<{ position: Vec3; target: Vec3 }>,
+  to: Readonly<{ position: Vec3; target: Vec3 }>,
+  t: number,
+): void;
 ```
 
 Side-scroller framing rules (`stepSideScrollerFraming`), numbers from `CAMERA_RIG_DEFAULTS.sideScroller`:
@@ -2041,6 +2607,36 @@ distance, 0.2, followedEntity)` every Frame and applies `avoidCollision` (pull i
 4 m/s, minimum 0.6 m). `free` places the camera at its own `transform` with `yawDeg`/`pitchDeg`
 (pitch clamped to its effective limits, default ±89°).
 
+Implementation note (stream R):
+
+- `SideScrollerFraming` has two more fields, `boundsOffsetX` and `boundsOffsetY`: the offset the
+  bounds clamp adds to the view center. The dead zone keeps moving `focusX` with the target, so
+  easing `focusX` itself toward the clamp would never settle; the separate offset eases toward
+  `clamped − unclamped` (0 inside the bounds) and is applied at once on the first call. The ease is
+  exponential, 95 % settled after 0.5 s (`damp(…, 3 / 0.5, dt)`), rather than a second-order
+  critically damped spring (which would need velocity fields too). A view larger than the bounds
+  centers on them. The backend aims at `(focusX + lookAheadX + boundsOffsetX, focusY + 1.5 +
+  fallOffset + boundsOffsetY, laneZ)` (the X part through the soft spring) and places the camera
+  `30 m × zoom` back along `4° + pitchDeg` with `followPose` (so its z is `laneZ + 30·cos 4°`,
+  not exactly `laneZ + 30`).
+- The fall look-down offset ramps linearly at 2 m / 0.4 s = 5 m/s (to −2 m while airborne for more
+  than 1 s with `velocityY < 0`, back to 0 otherwise); `airborneSeconds` counts the whole airborne
+  time. Summed Frame deltas are compared with a 1e-9 s tolerance (60 × 1/60 s is not exactly 1 s).
+- A grounded `focusY` within 1e-4 m of `groundY` snaps onto it, so a resting framing is bit-exact
+  and an airborne window measured from it is exact.
+- The `offset` of `traumaShake` is camera-local (x right, y up, z back); the dispatcher rotates it
+  by the camera yaw and shifts the position **and** the look-at point by it (a translation, so the
+  shake is visible at the side-scroller's 30 m distance).
+- `pitchDeg` is added to the default pitch of every rig (`threeQuarter`: `style.camera.pitchDeg`;
+  `sideScroller`: 4°), limited to ±89° there; `zoom` multiplies every rig's distance. The free
+  rig's look-at point (also the lights' aim) lies 10 m ahead.
+
+Implementation note (review): "used camera" is now the CONTEXT.md term **Used Camera** (the one
+camera rendered; `camera.active` only makes a camera a candidate). `selectActiveCamera` and
+`activeCameraYawDeg` keep their M02 names (they are exported) and say in their doc comments that
+they return and read the Used Camera; M03 renames them to `selectUsedCamera` and
+`usedCameraYawDeg` (old names kept as deprecated aliases for one milestone).
+
 ### 8.4 Plugin seam and the backend dispatcher
 
 ```ts
@@ -2048,7 +2644,13 @@ distance, 0.2, followedEntity)` every Frame and applies `avoidCollision` (pull i
 /** What render needs from physics, injected by engine so render never imports physics. Read-only, allocation-free, Frame phases. */
 export interface CameraPhysics {
   /** Distance to the first hit of a sphere of `radius` swept from origin along the unit direction, or null. Only PhysicsOptions.cameraBlockingLayers; ignores sensors and `ignore`'s colliders. */
-  castSphere(origin: Readonly<Vec3>, direction: Readonly<Vec3>, maxDistance: number, radius: number, ignore: EntityId | null): number | null;
+  castSphere(
+    origin: Readonly<Vec3>,
+    direction: Readonly<Vec3>,
+    maxDistance: number,
+    radius: number,
+    ignore: EntityId | null,
+  ): number | null;
   /** characterState.grounded of a Character Controller; undefined when the Entity is not a character. */
   grounded(entity: EntityId): boolean | undefined;
   /** characterState.groundY (feet height at the last grounded Tick); undefined when not a character. */
@@ -2061,7 +2663,7 @@ export interface RenderPluginOptions {
 // src/renderer.ts (additive)
 export interface Renderer {
   // ...M01 members...
-  /** Multiplies screen shake (offset and roll). Default 1, or 0 when prefers-reduced-motion is set at start. Accessibility setting. */
+  /** Multiplies screen shake (offset and roll). Default 1, or 0 when prefers-reduced-motion is set when the render Plugin is created (createGame). Accessibility setting. */
   shakeScale: number;
 }
 ```
@@ -2085,6 +2687,20 @@ export interface Renderer {
 Without `cameraPhysics` (render used alone), avoidance is off and side-scroller framing treats the
 target as grounded with `groundY = target.y`. `CameraStyle` is unchanged in M02.
 
+Implementation note (review): the `shakeScale` default reads `prefers-reduced-motion` when the
+render Plugin is created (inside the synchronous `createGame`), not in `start()`: the value must
+be readable and settable before `start()`, and `start()` must not overwrite a value the Game set.
+A Game that wants to follow a later change of the setting listens to the media query and sets
+`renderer.shakeScale` itself.
+
+Implementation note (stream R): `src/backend/render_backend.ts` (render-owned, not listed in §16.1)
+forwards `cameraPhysics` and the `Renderer` (for `shakeScale`) to the dispatcher, passes the
+`perspective` Resource and `time.elapsed` in the camera Frame, and computes the lights'
+visible-area estimate from the used rig's distance, FOV and pitch (pitch sine floored at 0.5, so the
+shallow side-scroller and follow views do not size the shadow area to the horizon; the 52° Diorama
+camera is unchanged). During a blend the FOV and roll ease with the same `easeInOutSine` as the
+pose; near and far switch to the new rig at once. The TAE2003 text now names the priority rule.
+
 ### 8.5 `packages/render/mod.ts` additions
 
 `CameraRigName, CAMERA_RIG_DEFAULTS, FollowSettings, resolveFollowSettings, selectActiveCamera,
@@ -2100,7 +2716,11 @@ zoomPunchFovScale, blendPose, CameraPhysics`.
 
 ```ts
 // src/input_names.ts
-export interface InputActions { jump: true; interact: true; dash: true }
+export interface InputActions {
+  jump: true;
+  interact: true;
+  dash: true;
+}
 // src/default_bindings.ts
 defaultInputOptions.actions.dash = ["ShiftLeft", "ShiftRight", "Gamepad.R1"];
 export interface InputOptions {
@@ -2195,7 +2815,15 @@ export interface Haptics {
 export interface GamepadLike {
   // ...M01 members...
   readonly vibrationActuator?: {
-    playEffect(type: "dual-rumble", params: { duration: number; strongMagnitude: number; weakMagnitude: number; startDelay?: number }): Promise<unknown>;
+    playEffect(
+      type: "dual-rumble",
+      params: {
+        duration: number;
+        strongMagnitude: number;
+        weakMagnitude: number;
+        startDelay?: number;
+      },
+    ): Promise<unknown>;
     reset?(): Promise<unknown>;
   } | null;
 }
@@ -2233,7 +2861,12 @@ export interface InputRecording {
   /** Number of Ticks recorded. */
   readonly ticks: number;
   /** Context for replay harnesses. `level` is checked by replayRecording (TAE9008). */
-  readonly meta: { readonly level?: string; readonly seed?: number; readonly perspective?: string; readonly note?: string };
+  readonly meta: {
+    readonly level?: string;
+    readonly seed?: number;
+    readonly perspective?: string;
+    readonly note?: string;
+  };
   /**
    * Per Action: entries [tick, flags] or [tick, flags, value]; flags bit 1 held, 2 pressed, 4 released.
    * A Tick without an entry repeats the previous entry's held bit with pressed/released cleared and the
@@ -2257,7 +2890,10 @@ export interface InputRecording {
     readonly tolerance: number;
     /** hashWorld(world) after the last replayed Tick (uint32). */
     readonly stateHash?: number;
-    readonly checkpoints?: readonly { readonly tick: number; readonly position: readonly [number, number, number] }[];
+    readonly checkpoints?: readonly {
+      readonly tick: number;
+      readonly position: readonly [number, number, number];
+    }[];
   };
 }
 /** Validates JSON (format, version, tick ordering, flag bits, value shapes, device names); every problem in one TAE3006. */
@@ -2300,6 +2936,41 @@ Rules:
   same build, Seed, start Level, Plugins and options (the **input options included**: the replaying
   Game must declare the same Actions and Axes, else TAE3006), from a fresh Game
   (`replayRecording`, §10.5).
+
+Implementation notes (stream I):
+
+- `input_state.ts` stays under the DEV-06 ceiling by moving the slot model and the view
+  updates into the internal `src/input_slots.ts`; `InputRuntime` takes the `time` Resource as
+  its clock (the modifiers read `tick` and `fixedDelta` at the latch).
+- Modifier details: a press in Tick `P` whose release is latched in Tick `R` is a tap when
+  `R - P <= windowTicks(tapSeconds)` (12 Ticks at 60 Hz by default); a one-Tick tap has
+  `R = P`. Double taps compare press Ticks the same way, so a third quick tap is another double
+  tap. `chordPressed` needs every Action held, so a one-Tick tap completes no chord.
+- Latched Axis values never contain `-0` (stored as `0`): JSON cannot hold `-0`, so this keeps
+  replays bit-exact (a gamepad stick at rest used to latch `y = -0`).
+- `replay` raises TAE3006 for every recorded name this Game lacks and for a recorded Axis of the
+  other dimension; Actions and Axes the Game declares but the recording lacks keep reading
+  devices and injections during the replay (the recorder always writes every name, so a
+  recording made by the same input options covers all of them). `tickDevice` keeps changing
+  only at a latch, also after `stopReplay()`.
+- `startRecording(meta)` validates `meta` like `parseInputRecording` (TAE3006).
+- Haptics: when the 16-entry queue is full, a new request replaces the weakest entry only when
+  it is at least as strong (dropping a weaker one cannot change the dispatched effect).
+  `stop()` calls the actuator's `reset()` or `vibrate(0)` for the device that played last.
+  `attachDevices` connects the `haptics` Resource to the last-used gamepad (the gamepad adapter
+  reports the pad index whose input started last) and to `DeviceTargets.vibrate`, which the
+  engine fills with `navigator.vibrate` bound to `navigator` where it exists.
+
+Implementation notes (review):
+
+- The recorder writes `meta.startTick`, the Game Tick of the first recorded Tick, when it is not 0
+  (absent means 0; `parseInputRecording` accepts a non-negative integer). Press stamps, timers and
+  platform phases count absolute Ticks, so `replayRecording` throws TAE9009 for a recording that
+  did not start at Tick 0 instead of silently replaying to another State Hash. A recording made
+  later in a running Game still replays with `game.input.replay()` in that Game.
+- During a replay a Frame-phase read sees the edges (`pressed`, `released`) of the latest latch
+  only in the Frame that latched it, so a recorded press is never doubled in Frames without a Tick
+  (M01's rule for Frame edges); held values and Axes still read the replayed Tick view.
 
 ### 9.5 `packages/input/mod.ts` additions
 
@@ -2366,26 +3037,42 @@ export function createCameraPhysicsSeam(): CameraPhysicsSeam;
   Plugin whose `load` rejects; `physics_plugin_test.ts` tests TAE6002 with a failing backend
   factory (§16.2).
 
+Implementation notes (stream E):
+
+- The engine Plugin and its wiring live in the internal `src/engine_plugin.ts`
+  (`createEngineWiring(options)`, `createEnginePlugin(wiring, extraSystems)`), so tests can build the
+  Plugin set `createGame` builds. `createCameraPhysicsSeam(blockingLayers?)` takes
+  `PhysicsOptions.cameraBlockingLayers` (default `["world"]`) because the `physics` Resource does
+  not expose them; `castSphere` is `physics.shapeCast` with a reused sphere and options object
+  (`includeSensors: false`, `exclude: ignore`). The `level` Resource is created per Game around a
+  late-bound Tick-boundary scheduler that `createGame` attaches to the Simulation's `afterTick`.
+- Browser `start()` awaits the renderer and `simulation.load()` with `Promise.allSettled` instead of
+  `Promise.all`, so the rollback never races a start that is still running; when both fail the
+  renderer's error is rethrown (a renderer failure stays retryable, M01), otherwise the failing
+  Plugin's error, unchanged.
+
 ### 10.2 `playerInput` and the glue Systems
 
 ```ts
 // src/player_input.ts
 export const PlayerInput = defineComponent("playerInput", {
-  doc: "Marks a Character Controller driven by this Game's Actions (the local Player). engine.playerIntent fills its characterIntent every Tick.",
+  doc:
+    "Marks a Character Controller driven by this Game's Actions (the local Player). engine.playerIntent fills its characterIntent every Tick.",
   fields: {},
 });
 ```
 
-| Phase    | System                 | Order                         | Does                                                                                                                                                                                                                                                                                                                                                  |
-| -------- | ---------------------- | ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| tick     | `engine.cameraControl` | —                             | Used camera with `lookInput`: `yawDeg −= look.x × k`, `pitchDeg += look.y × k`, the total pitch clamped to the effective limits (`resolveFollowSettings`), with `k` chosen from **`input.tickDevice`** only (never `input.device`, invariant P9): `gamepad` → 180 °/s × dt per unit of stick; `keyboardMouse`, `touch` and `none` (headless, or no input yet) → 0.15 °/px. `zoom −= zoom Axis × 0.1`, clamped 0.5..2; `free` rig: `move` flies the camera's `transform` at 8 m/s along its view. Every camera: `trauma = max(0, trauma − 3.4 · dt)` (full trauma lasts ≤ 300 ms, principles.md accessibility limit), `zoomPunch = max(0, zoomPunch − 4 · dt)` (250 ms). |
-| tick     | `engine.playerIntent`  | after `engine.cameraControl`  | Query `{ with: ["playerInput", "characterIntent"] }`, query order: `move` ← `input.axis("move")` (x/y copied), `moveYawDeg` ← `activeCameraYawDeg(world)`, `jump` ← `held("jump")`; when `pressed("jump")`: `jumpPressedTick = T`; when `pressed("dash")`: `dashPressedTick = T`. Never touches `characterState`. All Players get the same input in M02. Allocation-free. |
-| postTick | `engine.cameraZones`   | after `physicsWriteback`      | Reads `triggerEntered`/`triggerExited` (synthesized exits included): counts Entities with `playerInput` inside each `cameraZone` sensor; the zone's camera is `active` while its count > 0. A despawned zone's count is irrelevant; a despawned Player leaves through its synthesized exit.                                                         |
+| Phase    | System                 | Order                        | Does                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| -------- | ---------------------- | ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| tick     | `engine.cameraControl` | —                            | Used camera with `lookInput`: `yawDeg −= look.x × k`, `pitchDeg += look.y × k`, the total pitch clamped to the effective limits (`resolveFollowSettings`), with `k` chosen from **`input.tickDevice`** only (never `input.device`, invariant P9): `gamepad` → 180 °/s × dt per unit of stick; `keyboardMouse`, `touch` and `none` (headless, or no input yet) → 0.15 °/px. `zoom −= zoom Axis × 0.1`, clamped 0.5..2; `free` rig: `move` flies the camera's `transform` at 8 m/s along its view. Every camera: `trauma = max(0, trauma − 3.4 · dt)` (full trauma lasts ≤ 300 ms, principles.md accessibility limit), `zoomPunch = max(0, zoomPunch − 4 · dt)` (250 ms). |
+| tick     | `engine.playerIntent`  | after `engine.cameraControl` | Query `{ with: ["playerInput", "characterIntent"] }`, query order: `move` ← `input.axis("move")` (x/y copied), `moveYawDeg` ← `activeCameraYawDeg(world)`, `jump` ← `held("jump")`; when `pressed("jump")`: `jumpPressedTick = T`; when `pressed("dash")`: `dashPressedTick = T`. Never touches `characterState`. All Players get the same input in M02. Allocation-free.                                                                                                                                                                                                                                                                                               |
+| postTick | `engine.cameraZones`   | after `physicsWriteback`     | Reads `triggerEntered`/`triggerExited` (synthesized exits included): counts Entities with `playerInput` inside each `cameraZone` sensor; the zone's camera is `active` while its count > 0. A despawned zone's count is irrelevant; a despawned Player leaves through its synthesized exit.                                                                                                                                                                                                                                                                                                                                                                             |
 
 ```ts
 // src/glue/camera_zones.ts
 export const CameraZone = defineComponent("cameraZone", {
-  doc: "On a sensor collider: activates `camera` while a Player is inside (give that camera a higher priority).",
+  doc:
+    "On a sensor collider: activates `camera` while a Player is inside (give that camera a higher priority).",
   fields: {
     camera: field.entity(),
     occupants: field.integer({ min: 0, doc: "Runtime: Players inside." }),
@@ -2396,6 +3083,19 @@ export const CameraZone = defineComponent("cameraZone", {
 Engine imports `input`, `render` and `physics`, so this glue is the only place where Actions,
 cameras and Character Controllers meet (ADR 0029, ADR 0032). NPCs and scripted characters have no
 `playerInput`; their code writes `characterIntent` directly, with no flag to set.
+
+Implementation notes (stream E):
+
+- `engine.cameraControl` clamps the total pitch (the rig's default pitch plus `pitchDeg`) with
+  `resolveFollowSettings` for `follow`, `orbit` and `free` (default pitch 20°, 20°, 0°), exactly
+  like those rigs; `threeQuarter` and `sideScroller` (which have no follow settings) clamp it to
+  ±89° like their render rigs (default pitch `style.camera.pitchDeg` and 4°). The free-rig flight
+  is part of the look input, so it needs `lookInput` too. Values are written only when they change:
+  yaw and pitch only for a non-zero look Axis, `zoom` (and its 0.5..2 clamp) only for a non-zero
+  zoom Axis, `trauma`/`zoomPunch` only while above 0.
+- `engine.cameraZones` is created per Game (`createCameraZonesSystem()`): it remembers which
+  Players it counted in each zone, because the synthesized exit of a despawned Player names an
+  Entity whose `playerInput` can no longer be read. Enters are processed before exits within a Tick.
 
 ### 10.3 Levels: Perspective, loading and requests
 
@@ -2440,6 +3140,21 @@ level.current = level.name; level.pending = null
 Because requests run between Ticks and never between Frames, a recording that crosses a portal
 gives the same `hashWorld` headless (`step(n)`) and in a browser loop.
 
+Implementation notes (stream E):
+
+- `level.request(level)` validates the Level at once (TAE1001, TAE1003, TAE1114 thrown by the call),
+  so a broken Level fails where gameplay requests it, not later inside the `core.afterTick`
+  callback. `loadLevelNow` validates again before anything changes.
+- Step 7 (`level.current`, `level.pending`) runs in `loadLevel` (`src/level_control.ts`), the one
+  function `game.loadLevel`, `start()` and requests call after `loadLevelNow`; `level.ts` does not
+  import the Resource. A direct `game.loadLevel` therefore also clears a pending request, whose
+  queued switch then does nothing.
+
+Implementation note (review): a load clears only the request that was pending before it; a
+`level.request` made during the load (from `level.setup`) stays pending and switches at the next
+Tick boundary instead of being dropped. `level.request` from a Plugin's `setup`, before the
+Simulation exists, throws TAE9010 (it threw a plain `Error` before).
+
 ### 10.4 Game handle additions
 
 ```ts
@@ -2462,6 +3177,10 @@ export interface BrowserGame extends GameBase {
 
 Debug overlay rows: `bodies` (awake / total), `characters`, `physics ms` (`stats.stepMs`), each with
 `data-toyart-overlay-<key>`.
+
+Implementation note (stream E): the overlay row keys are `bodies` ("awake / total"),
+`characters` and `physics-ms` (`stats.stepMs`, two decimals). F3 and F4 are bound together when
+`debug` is on; F4 flips `physics.debugView`.
 
 ### 10.5 Replay helper (QA-14)
 
@@ -2494,7 +3213,11 @@ export interface ReplayResult {
   /** stateHash === expect.stateHash, or null when the recording stores no hash. */
   readonly hashMatches: boolean | null;
   /** Checkpoints whose position missed by more than the tolerance (empty = all passed). */
-  readonly checkpointFailures: readonly { readonly tick: number; readonly expected: readonly [number, number, number]; readonly actual: readonly [number, number, number] }[];
+  readonly checkpointFailures: readonly {
+    readonly tick: number;
+    readonly expected: readonly [number, number, number];
+    readonly actual: readonly [number, number, number];
+  }[];
 }
 /**
  * Replays from a FRESH headless Game: createGame({ headless: true, seed, tickRate: recording.tickRate,
@@ -2506,6 +3229,24 @@ export function replayRecording(options: ReplayOptions): Promise<ReplayResult>;
 
 `replay_test.ts` and `make_recordings.ts` use it (both pass `input: sandboxInputOptions`, §11.1);
 Game code may use it for its own regression tests. The demo has no recordings in M02.
+
+Implementation notes (stream E):
+
+- A checkpoint's `tick` counts replayed Ticks: `{ tick: 120 }` is compared after 120 Ticks ran
+  (`game.time.tick === 120` in the fresh Game); checkpoints beyond `ticks` are skipped. The failure
+  entries are typed `ReplayCheckpointFailure` in `replay.ts` (not re-exported; same shape as above);
+  `actual` is `[NaN, NaN, NaN]` when the expected Entity does not exist.
+- With `expect` but no Entity named `expect.entity`, `endPosition` is null and `withinTolerance`
+  false. A `ticks` that is not a non-negative safe integer, or a `ticksPerStep` below 1, throws
+  TAE1104 before a Game is created; errors from `start()` or `replay()` stop the Game before they
+  are rethrown.
+
+Implementation note (review): `ReplayOptions` adds `style`, `styleOverrides` and
+`perspective` (default `recording.meta.perspective`), passed to `createGame`: the Style Preset's
+camera yaw becomes `characterIntent.moveYawDeg` in threeQuarter and its pitch clamps the camera,
+and the createGame Perspective sets axis locks for Levels without `perspective`, so a recording
+made with other values could not be replayed before. A recording whose `meta.startTick` is set and
+not 0 throws TAE9009 before any Game is created.
 
 ### 10.6 Automation additions
 
@@ -2568,11 +3309,21 @@ them), so `src/sandbox_input.ts` exports them once and every sandbox Game uses i
 ```ts
 // apps/sandbox/src/sandbox_input.ts
 declare module "@toyart/engine" {
-  interface InputActions { levelHello: true; levelPlatformer: true; levelYard: true; levelPark: true }
+  interface InputActions {
+    levelHello: true;
+    levelPlatformer: true;
+    levelYard: true;
+    levelPark: true;
+  }
 }
 /** The sandbox's input options: the defaults plus the level-switch Actions. */
 export const sandboxInputOptions: InputOptions = {
-  actions: { levelHello: ["Digit1"], levelPlatformer: ["Digit2"], levelYard: ["Digit3"], levelPark: ["Digit4"] },
+  actions: {
+    levelHello: ["Digit1"],
+    levelPlatformer: ["Digit2"],
+    levelYard: ["Digit3"],
+    levelPark: ["Digit4"],
+  },
 };
 ```
 
@@ -2586,17 +3337,17 @@ Actions; it plays `haptics.play("thud")` on `characterLanded` with `speed > 4 m/
 **`platformerCourse({ blocks = 200 })`** (sideScroller, Storybook block kit: 1 m units, 0.5 m grid,
 3 m deep ground blocks), left to right, all World Positions on lane z = 0:
 
-| Section          | Content                                                                                                       | Feature exercised    |
-| ---------------- | ------------------------------------------------------------------------------------------------------------- | -------------------- |
-| Start            | player (`CHARACTER_DEFAULTS.platformer`, `playerInput`) at x = 0; camera `rig: "sideScroller"` with `bounds` | REN-05               |
-| Gaps             | gaps of 2 m and 3.5 m between ground blocks                                                                   | PHY-10 jump          |
-| Slopes           | ramps of 30° (walkable), 45° (walkable), 50° (blocks; a ledge above it is reachable only by jumping)         | PHY-09               |
-| Steps            | a stair of 0.3 m steps, then one 0.45 m step that blocks walking                                              | PHY-09               |
-| Moving platforms | horizontal `platformPath` (6 m, 2 m/s, pingPong, 0.5 s pause), vertical one-way lift (4 m, 1.5 m/s) in a shaft whose walls touch it, a circling platform (`loop` path of 8 points on a 2 m circle in the XY plane, 1.5 m/s, no spin: a lane-locked rider is carried exactly, §6.1) | PHY-13 |
-| One-way          | three 0.3 m-thick, 3 m-wide one-way caps with tops at 1.5 m, 3.0 m, 4.5 m (each reachable from the one below with the 2.0 m held apex) | PHY-14               |
-| Wall-jump shaft  | two 10 m walls 2.5 m apart                                                                                    | PHY-10 wall jump     |
-| Toy bin          | `blocks` dynamic 0.5 m toy blocks (`startAsleep`, layer `prop`) in a walled bin with a bumper (`explode`)     | PHY-02, PHY-18, perf |
-| Gears            | sensor pickups (`layer: "pickup"`) along the course; a camera zone over the shaft (camera with `priority: 1`) | PHY-06, REN-06       |
+| Section          | Content                                                                                                                                                                                                                                                                            | Feature exercised    |
+| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------- |
+| Start            | player (`CHARACTER_DEFAULTS.platformer`, `playerInput`) at x = 0; camera `rig: "sideScroller"` with `bounds`                                                                                                                                                                       | REN-05               |
+| Gaps             | gaps of 2 m and 3.5 m between ground blocks                                                                                                                                                                                                                                        | PHY-10 jump          |
+| Slopes           | ramps of 30° (walkable), 45° (walkable), 50° (blocks; a ledge above it is reachable only by jumping)                                                                                                                                                                               | PHY-09               |
+| Steps            | a stair of 0.3 m steps, then one 0.45 m step that blocks walking                                                                                                                                                                                                                   | PHY-09               |
+| Moving platforms | horizontal `platformPath` (6 m, 2 m/s, pingPong, 0.5 s pause), vertical one-way lift (4 m, 1.5 m/s) in a shaft whose walls touch it, a circling platform (`loop` path of 8 points on a 2 m circle in the XY plane, 1.5 m/s, no spin: a lane-locked rider is carried exactly, §6.1) | PHY-13               |
+| One-way          | three 0.3 m-thick, 3 m-wide one-way caps with tops at 1.5 m, 3.0 m, 4.5 m (each reachable from the one below with the 2.0 m held apex)                                                                                                                                             | PHY-14               |
+| Wall-jump shaft  | two 10 m walls 2.5 m apart                                                                                                                                                                                                                                                         | PHY-10 wall jump     |
+| Toy bin          | `blocks` dynamic 0.5 m toy blocks (`startAsleep`, layer `prop`) in a walled bin with a bumper (`explode`)                                                                                                                                                                          | PHY-02, PHY-18, perf |
+| Gears            | sensor pickups (`layer: "pickup"`) along the course; a camera zone over the shaft (camera with `priority: 1`)                                                                                                                                                                      | PHY-06, REN-06       |
 
 **`topdownYard()`** (topDown, camera `rig: "auto"` → threeQuarter): perimeter walls, an L-wall to
 slide along, two dash lanes (straight 12 m corridors with gate triggers), 15° and 30° ramps onto a
@@ -2631,6 +3382,33 @@ gears. Player `CHARACTER_DEFAULTS.thirdPerson` with
 - When a deliberate change (Rapier upgrade, knob default) moves an end position or hash, the fix is
   `deno task recordings` plus a reviewed diff of the `expect` blocks; the test failure text says so.
 
+Implementation notes (stream S):
+
+- Extra sandbox files: `src/sandbox_plugins.ts` (`sandboxPlugins = [hello, sandboxPhysics]`, the one
+  Plugin list of `main.ts`, the recordings, the replay test and the Level tests, so §14.7's
+  `plugins: [sandboxPhysics]` reads `plugins: sandboxPlugins` there),
+  `src/physics_components.ts` (Components `gear` with the §14.2 schema `{ collected }` so the
+  sandbox and the demo augment `ComponentTypes.gear` identically under `deno check apps/`,
+  `bumper`, `goal`, `pond`, `respawn`; Resource `sandboxProgress`),
+  `src/levels/park_contraptions.ts` (the park's jointed pendulum, seesaw and revolving door),
+  `recordings/run_input_script.ts` (script steps and `runInputScript`; renamed in review from
+  `input_script.ts`, one letter away from `input_scripts.ts`), one script file per Level
+  (`recordings/*_script.ts`, collected by `input_scripts.ts`), `recordings/recording_json.ts`
+  (writes recordings in the layout `deno fmt` keeps, so `deno task recordings` needs no format
+  step), `src/testing/replay_coverage.ts` (the replay test's per-Tick observer) and
+  `src/sandbox_physics_plugin_test.ts`.
+- `sandboxPhysics` also handles a goal flag (`sandboxProgress.goalReached`, the "end" the Level
+  tests and scripts aim for), a toy-bin bumper (`explode` in the bin), a pond trigger (haptic buzz)
+  and a respawn below `respawn.belowY` (`teleport`).
+- Course layout: the 2 m and 3.5 m gaps are 12 m apart (x 10..12 and 24..27.5) so the coyote,
+  buffered and gap jumps fit in a row; the one-way lift pauses 1 s at each end (time to step on and
+  off; at the bottom its top is level with the floor, and a one-way top above the feet lets a
+  walking character through). `COURSE`, `YARD` and `PARK` export the coordinates the scripts
+  and tests use.
+- Scripts are steps (hold `move`/`look`, press `jump`/`dash` in the first Tick, end after
+  `ticks` or when `until` holds), so they can wait for platforms; the recording stores the
+  latched input, not the script.
+
 ### 11.3 Demo slice (`apps/demo/`, public API only)
 
 The M02 slice of [demo-game.md](../demo-game.md): graybox Tabletop (top-down controller, dash,
@@ -2639,19 +3417,41 @@ trigger pickups; a three-quarter camera following the player (Tabletop) and the 
 camera (Shelf 1); rumble on landing. demo-game.md's "follow and side-scroller cameras" is reworded
 to this (§17): the new `follow` rig is exercised by the sandbox park, not by the demo.
 
-| Part             | Content                                                                                                                                                                                                                                                  |
-| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Player           | `windupPlayer(mode, position)` in `src/player.ts`: Entity named `player` with `characterController: { movement: { mode } }` (per-mode defaults: top-down dash on and jump off; platformer jump), `playerInput: {}`, a capsule `mesh` 0.6 × 1 × 0.6.        |
-| Tabletop         | Level `tabletop`, `perspective: "topDown"`, camera `rig: "auto"` (the three-quarter rig following the player through `camera.follow`): a 24 m × 16 m table top with wooden-block walls, a toy train track as low walls, two dash lanes with a 2.5 m gap, ramps up to a book stack, 6 gears, a portal to Shelf 1 that needs 3 gears. |
-| Shelf 1          | Level `shelfOne`, `perspective: "sideScroller"`, camera `rig: "sideScroller"` with `bounds`: book gaps (2 m, 3 m), sloped book spines (22.5°, 45°), two drawer platforms (`platformPath`, one horizontal, one vertical), one-way shelf edges (tops at most 1.8 m above the surface below), 5 gears, an exit portal back to the Tabletop named `shelfGoal` (`gearsNeeded: 0`). |
-| Levels map       | `src/levels/demo_levels.ts`: `export const demoLevels: Record<string, LevelDefinition> = { tabletop, shelfOne }`; `portal.target` is a key of it.                                                                                                                            |
-| Components       | `gear` (`{ collected: field.boolean() }`, on a sensor collider, layer `pickup`; every gear Entity has a `name` unique across the demo, e.g. `tabletopGear3`), `portal` (`{ target: field.string(), gearsNeeded: field.integer({ min: 0 }) }`, on a sensor collider, layer `trigger`). |
-| Resource         | `progress` (`src/progress.ts`): `{ readonly collected: Set<string> }`, the names of every gear collected in any Level. Resources survive Level loads (M01); each Level's `setup` despawns its gears whose names are in `collected`. `gearsNeeded` is compared with `collected.size` (gears collected in total). |
-| Systems          | `demo.collectGears` (postTick, after `physicsWriteback`): `triggerEntered` on a `gear` by an Entity with `playerInput` → despawn the gear, add its name to `progress.collected`, `haptics.play("tick")`. `demo.portals` (postTick): `triggerEntered` on a `portal` by the Player with `progress.collected.size >= gearsNeeded` → `world.resource("level").request(demoLevels[target])` (an unknown target logs a warning and does nothing). `demo.landingRumble` (postTick): `characterLanded` with `speed > 3 m/s` → `haptics.play("thud")` and `camera.trauma += 0.2` (clamped to 1). |
-| Tasks            | `apps/demo/deno.json` tasks `dev` (port 5174) and `build`; root tasks `dev:demo` and `build` (builds both apps); `serve_and_test.ts` also builds and serves the demo (port 4174) for `demo.e2e.ts`.                                                       |
+| Part       | Content                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Player     | `windupPlayer(mode, position)` in `src/player.ts`: Entity named `player` with `characterController: { movement: { mode } }` (per-mode defaults: top-down dash on and jump off; platformer jump), `playerInput: {}`, a capsule `mesh` 0.6 × 1 × 0.6.                                                                                                                                                                                                                                                                                                                                     |
+| Tabletop   | Level `tabletop`, `perspective: "topDown"`, camera `rig: "auto"` (the three-quarter rig following the player through `camera.follow`): a 24 m × 16 m table top with wooden-block walls, a toy train track as low walls, two dash lanes with a 2.5 m gap, ramps up to a book stack, 6 gears, a portal to Shelf 1 that needs 3 gears.                                                                                                                                                                                                                                                     |
+| Shelf 1    | Level `shelfOne`, `perspective: "sideScroller"`, camera `rig: "sideScroller"` with `bounds`: book gaps (2 m, 3 m), sloped book spines (22.5°, 45°), two drawer platforms (`platformPath`, one horizontal, one vertical), one-way shelf edges (tops at most 1.8 m above the surface below), 5 gears, an exit portal back to the Tabletop named `shelfGoal` (`gearsNeeded: 0`).                                                                                                                                                                                                           |
+| Levels map | `src/levels/demo_levels.ts`: `export const demoLevels: Record<string, LevelDefinition> = { tabletop, shelfOne }`; `portal.target` is a key of it.                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| Components | `gear` (`{ collected: field.boolean() }`, on a sensor collider, layer `pickup`; every gear Entity has a `name` unique across the demo, e.g. `tabletopGear3`), `portal` (`{ target: field.string(), gearsNeeded: field.integer({ min: 0 }) }`, on a sensor collider, layer `trigger`).                                                                                                                                                                                                                                                                                                   |
+| Resource   | `progress` (`src/progress.ts`): `{ readonly collected: Set<string> }`, the names of every gear collected in any Level. Resources survive Level loads (M01); each Level's `setup` despawns its gears whose names are in `collected`. `gearsNeeded` is compared with `collected.size` (gears collected in total).                                                                                                                                                                                                                                                                         |
+| Systems    | `demo.collectGears` (postTick, after `physicsWriteback`): `triggerEntered` on a `gear` by an Entity with `playerInput` → despawn the gear, add its name to `progress.collected`, `haptics.play("tick")`. `demo.portals` (postTick): `triggerEntered` on a `portal` by the Player with `progress.collected.size >= gearsNeeded` → `world.resource("level").request(demoLevels[target])` (an unknown target logs a warning and does nothing). `demo.landingRumble` (postTick): `characterLanded` with `speed > 3 m/s` → `haptics.play("thud")` and `camera.trauma += 0.2` (clamped to 1). |
+| Tasks      | `apps/demo/deno.json` tasks `dev` (port 5174) and `build`; root tasks `dev:demo` and `build` (builds both apps); `serve_and_test.ts` also builds and serves the demo (port 4174) for `demo.e2e.ts`.                                                                                                                                                                                                                                                                                                                                                                                     |
 
 Rule (checked by `demo_imports_test.ts`): every import in `apps/demo/` is `@toyart/engine`, a
 relative path inside `apps/demo/`, `@std/assert` (tests) or `npm:playwright`/`npm:vite` (tooling).
+
+Implementation notes (stream D):
+
+- Files beyond the §2 list, all inside `apps/demo/`: one System per file in `src/systems/`
+  (`collect_gears.ts`, `portals.ts`, `landing_rumble.ts`, `fall_respawn.ts`); `src/hud/gear_counter.ts`
+  (Plugin `demoHud`, a `postRender` System writing "Gears n / 11" into an HTML element over the canvas;
+  `main.ts` adds it in browsers); `src/testing/demo_test_kit.ts`; `src/demo_plugin_test.ts` (Level
+  invariants, unknown portal target, landing Trauma, HUD); `e2e/demo_route.ts` (the Playwright route as
+  one self-contained function over the automation API) and `src/demo_route_test.ts` (the same route
+  headless through `game.automation`).
+- A fourth Component `fallRespawn` (`{ point: vec3, belowY: number }`, on the Player from
+  `windupPlayer`) and System `demo.fallRespawn` (tick, `teleport` back to `point` below `belowY`, default
+  −6 m): Shelf 1's book gaps would otherwise drop the toy forever. `demo.portals` runs after
+  `physicsWriteback` like `demo.collectGears`.
+- The tooling imports are the import-map names the repo uses (`vite`, `@deno/vite-plugin`,
+  `playwright`) as well as the `npm:` forms; `demo_imports_test.ts` allows both.
+- The smoke tests drive the Player with injected input only, and use `teleport` to skip the walk
+  between two checks (the e2e route walks everything).
+- `deno check apps/` type-checks both apps as one program, so a Component name both apps augment on
+  `"@toyart/engine"` must have the same data type in both: the demo's `gear` is `{ collected: boolean }`
+  as specified above, and the sandbox's `gear` must match it (or use another name).
+- The e2e reads the demo's URL from `TOYART_E2E_DEMO_URL` (default `http://localhost:4174`).
 
 ---
 
@@ -2661,48 +3461,51 @@ All thrown errors are `ToyArtError`s with what/why/fix; logged ones go through t
 reach `__toyart.errors()`. Each code gets a `docs/errors.md` heading (test-enforced). The physics
 catalog joins `errors_catalog_test.ts` as `{ pkg: "physics", prefix: /^TAE6\d{3}$/ }`.
 
-| Code    | Name                           | Level | Raised by / when                                                                                    | Why (short)                                                                                          | Fix (short)                                                                                           |
-| ------- | ------------------------------ | ----- | --------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| TAE6001 | physicsNotReady                | warn  | `physics.sync` before `load` finished (once per Game)                                               | Rapier loads asynchronously; Ticks before `start()` simulate no physics                              | `await game.start()` before stepping                                                                  |
-| TAE6002 | rapierLoadFailed               | error | physics `load`, surfacing from `start()` (thrown, `cause` = the import/init error)                  | The Rapier module could not be imported or initialized                                               | Check the bundle contains the Rapier chunk and the CSP allows WASM compilation (`'wasm-unsafe-eval'`) |
-| TAE6003 | invalidPhysicsOptions          | error | `createGame`/`createPhysicsPlugin` (thrown, all problems)                                           | Gravity, layers, ignored pairs, camera layers or limits are invalid                                  | Fix the listed `physics` options                                                                      |
-| TAE6004 | physicsWorldPoisoned           | error | logged when Rapier threw; the World is rebuilt from Components                                      | A Rapier call failed (usually a removed object was touched)                                          | Report it with the logged cause; a second poison within 60 Ticks stops the System (TAE1107)           |
-| TAE6005 | physicsResetWithBodies         | error | `physics.reset()` (thrown) while physics Entities exist                                             | Resetting would orphan live bodies                                                                   | Despawn physics Entities first (`loadLevel` does)                                                     |
-| TAE6101 | unknownCollisionLayer          | error | body build (logged, body skipped); queries and `explode` (thrown); did-you-mean                     | The layer is not registered                                                                          | Add it to `createGame({ physics: { layers } })` and augment `CollisionLayers`                         |
-| TAE6102 | invalidColliderShape           | error | body build (logged, collider skipped)                                                               | Shape data is inconsistent (index range, heights count, rejected hull, trimesh on a dynamic body)    | Fix the data or use `convexHull`/`compound` for dynamic bodies                                        |
-| TAE6103 | physicsWithoutTransform        | error | logged once per Entity with `rigidBody`/`collider`/`characterController` but no `transform`         | Bodies need a pose                                                                                   | Spawn the Entity with `transform`                                                                     |
-| TAE6104 | physicsBodyWithParent          | warn  | body build (body skipped)                                                                           | `core.hierarchy` would overwrite the simulated transform                                             | Remove `parent`; use a compound collider or a joint                                                   |
-| TAE6105 | conflictingPhysicsComponents   | error | body build (nothing built for the Entity)                                                           | A Character Controller builds its own body and capsule                                               | Remove `rigidBody`/`collider` from the character                                                      |
-| TAE6106 | colliderAutoFitWithoutMesh     | error | body build (collider skipped)                                                                       | `shape.kind: "auto"` reads `mesh`                                                                    | Add a `mesh` or choose an explicit shape                                                              |
-| TAE6107 | noPhysicsBody                  | warn  | queued `applyImpulse`/`applyKnockback` (once per Entity)                                            | The target has no dynamic body or controller (spawned this Tick, fixed, kinematic, none)             | Apply it from the next Tick, or to a dynamic body / character                                         |
-| TAE6108 | platformPathNeedsKinematicBody | warn  | `physics.sync` (once per Entity)                                                                    | Only `kinematicPosition` bodies follow a `platformPath`                                              | Set `rigidBody.kind: "kinematicPosition"`                                                             |
-| TAE6109 | invalidPhysicsHelperArguments  | error | `applyImpulse`, `applyKnockback`, `explode`, `teleport` (thrown, all problems)                      | Non-finite vectors, a non-positive radius or a negative stun time                                    | Pass finite values in range                                                                           |
-| TAE6201 | invalidCharacterShape          | error | body build (nothing built)                                                                          | `height` must be at least `2 × radius`                                                               | Increase `height` or decrease `radius`                                                                |
-| TAE6301 | invalidQueryArguments          | error | `raycast`/`shapeCast`/`overlap`/`explode` query part (thrown, all problems)                         | Non-finite values, zero direction, negative distance or a bad shape                                  | Pass finite values and a nonzero direction                                                            |
-| TAE6302 | contactEventsDropped           | warn  | `physics.step` (≤ once per second)                                                                  | More than `maxContactEventsPerTick` enters or impacts of one type in a Tick                          | Turn off `contactEvents` where not needed, raise `impactThreshold`, or raise the cap                  |
-| TAE6401 | invalidJoint                   | error | joint build (logged, joint skipped)                                                                 | `other` is the Entity itself or has no body, the axis is zero, or limits are inverted                | Fix the `joint` data                                                                                  |
-| TAE1114 | invalidPerspective             | error | `perspective.set`, `loadLevel`/`level.request` Level validation (thrown, did-you-mean)              | The value is not one of `PERSPECTIVES`                                                               | Use `"full3d"`, `"topDown"` or `"sideScroller"`                                                       |
-| TAE2007 | invalidCameraSettings          | warn  | `render.camera` (once per camera per change)                                                        | `bounds.min` exceeds `bounds.max` on some axis, or `rigSettings.minPitchDeg` exceeds `maxPitchDeg`   | Swap or fix the bounds or pitch limits                                                                |
-| TAE3006 | invalidInputRecording          | error | `parseInputRecording`, `replay` (thrown, all problems)                                              | Wrong format/version, unsorted Ticks, bad flags, unknown names, tickRate mismatch                    | Re-record, or regenerate with `deno task recordings`                                                  |
-| TAE3007 | inputRecordingConflict         | error | `startRecording`/`stopRecording`/`replay` in the wrong state                                        | Recording and replay are exclusive, one at a time                                                    | Stop the running recording or replay first                                                            |
-| TAE3008 | invalidHapticEffect            | error | `haptics.play`, `haptics.intensity` setter (thrown)                                                 | Unknown preset, magnitudes outside 0..1, duration outside 1..5000 ms, or intensity outside 0..1      | Use `thud`/`tick`/`buzz` or a valid `HapticPattern`; keep intensity in 0..1                           |
-| TAE3009 | inputConsumeOutsideTick        | error | `input.consume` from a frame phase or outside phases (thrown)                                       | Consuming changes Tick-latched state; doing it per Frame breaks replay                               | Call `consume` from a `preTick`/`tick`/`postTick` System                                              |
-| TAE9007 | levelRequestReplaced           | warn  | `level.request` called twice before the switch                                                      | Only one Level switch happens per Tick boundary                                                      | Request once; the last request wins                                                                   |
-| TAE9008 | replayLevelMismatch            | error | `replayRecording` (thrown)                                                                          | `recording.meta.level` names a different Level than `options.level`                                  | Pass the Level the recording was made in, or fix `meta.level`                                         |
+| Code    | Name                           | Level | Raised by / when                                                                            | Why (short)                                                                                        | Fix (short)                                                                                           |
+| ------- | ------------------------------ | ----- | ------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| TAE6001 | physicsNotReady                | warn  | `physics.sync` before `load` finished (once per Game)                                       | Rapier loads asynchronously; Ticks before `start()` simulate no physics                            | `await game.start()` before stepping                                                                  |
+| TAE6002 | rapierLoadFailed               | error | physics `load`, surfacing from `start()` (thrown, `cause` = the import/init error)          | The Rapier module could not be imported or initialized                                             | Check the bundle contains the Rapier chunk and the CSP allows WASM compilation (`'wasm-unsafe-eval'`) |
+| TAE6003 | invalidPhysicsOptions          | error | `createGame`/`createPhysicsPlugin` (thrown, all problems)                                   | Gravity, layers, ignored pairs, camera layers or limits are invalid                                | Fix the listed `physics` options                                                                      |
+| TAE6004 | physicsWorldPoisoned           | error | logged when Rapier threw; the World is rebuilt from Components                              | A Rapier call failed (usually a removed object was touched)                                        | Report it with the logged cause; a second poison within 60 Ticks stops the System (TAE1107)           |
+| TAE6005 | physicsResetWithBodies         | error | `physics.reset()` (thrown) while physics Entities exist                                     | Resetting would orphan live bodies                                                                 | Despawn physics Entities first (`loadLevel` does)                                                     |
+| TAE6006 | entityIdBeyondPairKeys         | error | Rapier backend, once per Game, when an Entity with id ≥ 2^26 gets a body                    | Event pair keys (`a × 2^26 + b`) are unique only below 2^26                                        | Pool short-lived Entities instead of spawning new ones                                                |
+| TAE6101 | unknownCollisionLayer          | error | body build (logged, body skipped); queries and `explode` (thrown); did-you-mean             | The layer is not registered                                                                        | Add it to `createGame({ physics: { layers } })` and augment `CollisionLayers`                         |
+| TAE6102 | invalidColliderShape           | error | body build (logged, collider skipped)                                                       | Shape data is inconsistent (index range, heights count, rejected hull, trimesh on a dynamic body)  | Fix the data or use `convexHull`/`compound` for dynamic bodies                                        |
+| TAE6103 | physicsWithoutTransform        | error | logged once per Entity with `rigidBody`/`collider`/`characterController` but no `transform` | Bodies need a pose                                                                                 | Spawn the Entity with `transform`                                                                     |
+| TAE6104 | physicsBodyWithParent          | warn  | body build (body skipped)                                                                   | `core.hierarchy` would overwrite the simulated transform                                           | Remove `parent`; use a compound collider or a joint                                                   |
+| TAE6105 | conflictingPhysicsComponents   | error | body build (nothing built for the Entity)                                                   | A Character Controller builds its own body and capsule                                             | Remove `rigidBody`/`collider` from the character                                                      |
+| TAE6106 | colliderAutoFitWithoutMesh     | error | body build (collider skipped)                                                               | `shape.kind: "auto"` reads `mesh`                                                                  | Add a `mesh` or choose an explicit shape                                                              |
+| TAE6107 | noPhysicsBody                  | warn  | queued `applyImpulse`/`applyKnockback` (once per Entity)                                    | The target has no dynamic body or controller (spawned this Tick, fixed, kinematic, none)           | Apply it from the next Tick, or to a dynamic body / character                                         |
+| TAE6108 | platformPathNeedsKinematicBody | warn  | `physics.sync` (once per Entity)                                                            | Only `kinematicPosition` bodies follow a `platformPath`                                            | Set `rigidBody.kind: "kinematicPosition"`                                                             |
+| TAE6109 | invalidPhysicsHelperArguments  | error | `applyImpulse`, `applyKnockback`, `explode`, `teleport` (thrown, all problems)              | Non-finite vectors, a non-positive radius or a negative stun time                                  | Pass finite values in range                                                                           |
+| TAE6201 | invalidCharacterShape          | error | body build (nothing built)                                                                  | `height` must be at least `2 × radius`                                                             | Increase `height` or decrease `radius`                                                                |
+| TAE6301 | invalidQueryArguments          | error | `raycast`/`shapeCast`/`overlap`/`explode` query part (thrown, all problems)                 | Non-finite values, zero direction, negative distance or a bad shape                                | Pass finite values and a nonzero direction                                                            |
+| TAE6302 | contactEventsDropped           | warn  | `physics.step` (≤ once per second)                                                          | More than `maxContactEventsPerTick` enters or impacts of one type in a Tick                        | Turn off `contactEvents` where not needed, raise `impactThreshold`, or raise the cap                  |
+| TAE6401 | invalidJoint                   | error | joint build (logged, joint skipped)                                                         | `other` is the Entity itself or has no body, the axis is zero, or limits are inverted              | Fix the `joint` data                                                                                  |
+| TAE1114 | invalidPerspective             | error | `perspective.set`, `loadLevel`/`level.request` Level validation (thrown, did-you-mean)      | The value is not one of `PERSPECTIVES`                                                             | Use `"full3d"`, `"topDown"` or `"sideScroller"`                                                       |
+| TAE2007 | invalidCameraSettings          | warn  | `render.camera` (once per camera per change)                                                | `bounds.min` exceeds `bounds.max` on some axis, or `rigSettings.minPitchDeg` exceeds `maxPitchDeg` | Swap or fix the bounds or pitch limits                                                                |
+| TAE3006 | invalidInputRecording          | error | `parseInputRecording`, `replay` (thrown, all problems)                                      | Wrong format/version, unsorted Ticks, bad flags, unknown names, tickRate mismatch                  | Re-record, or regenerate with `deno task recordings`                                                  |
+| TAE3007 | inputRecordingConflict         | error | `startRecording`/`stopRecording`/`replay` in the wrong state                                | Recording and replay are exclusive, one at a time                                                  | Stop the running recording or replay first                                                            |
+| TAE3008 | invalidHapticEffect            | error | `haptics.play`, `haptics.intensity` setter (thrown)                                         | Unknown preset, magnitudes outside 0..1, duration outside 1..5000 ms, or intensity outside 0..1    | Use `thud`/`tick`/`buzz` or a valid `HapticPattern`; keep intensity in 0..1                           |
+| TAE3009 | inputConsumeOutsideTick        | error | `input.consume` from a frame phase or outside phases (thrown)                               | Consuming changes Tick-latched state; doing it per Frame breaks replay                             | Call `consume` from a `preTick`/`tick`/`postTick` System                                              |
+| TAE9007 | levelRequestReplaced           | warn  | `level.request` called twice before the switch                                              | Only one Level switch happens per Tick boundary                                                    | Request once; the last request wins                                                                   |
+| TAE9008 | replayLevelMismatch            | error | `replayRecording` (thrown)                                                                  | `recording.meta.level` names a different Level than `options.level`                                | Pass the Level the recording was made in, or fix `meta.level`                                         |
+| TAE9009 | replayStartsAfterTickZero      | error | `replayRecording` (thrown) when `recording.meta.startTick` is set and not 0                 | Press stamps, timers and platform phases count absolute Ticks                                      | Record from Tick 0 of a fresh Game, or replay with `game.input.replay()` in the recording Game        |
+| TAE9010 | levelRequestBeforeStart        | error | `level.request` from Plugin setup (thrown), before the Simulation exists                    | There is no Tick boundary to switch at yet                                                         | Pass `createGame({ level })`, call `game.loadLevel()` after `start()`, or request from a System       |
 
 ---
 
 ## 13. Cross-package seams
 
-| Provider | Exposes                                                                                                                                            | Used by                                                                                         |
-| -------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| core     | `Plugin.load`, `Simulation.load`, `afterTick`, Resource `perspective`, `timer.windowTicks`, `hashWorld`, `DebugDraw` primitives, `quat` additions, units | physics (load, Axis Locks, windows, debug view), input (`pressedWithin`), render (`auto` rig), engine (Level Perspective, Level requests, stateHash, replay) |
-| physics  | Components, events, Resource `physics` (incl. `settle`, `reset`), `applyImpulse`/`applyKnockback`/`explode`/`teleport`, `jumpPhysics`, `CHARACTER_DEFAULTS` | gameplay, engine glue (`characterIntent`, `characterState.grounded/groundY`, `castSphere`, `settle`), sandbox, demo |
-| physics  | reads `transform` (incl. scale), `mesh.shape/size/cornerRadius` (auto-fit, by name), Resources `time`, `floatingOrigin`, `perspective`, `debugDraw` | —                                                                                               |
-| input    | `Input` modifiers, `consume`, Resource `haptics` (incl. `muted`), recording/replay on `GameInput`                                                  | gameplay, engine (`engine.playerIntent`, automation, replay helper), sandbox replay tests       |
-| render   | `camera` fields, rig helpers, `activeCameraYawDeg`, `resolveFollowSettings`, `CameraPhysics` seam, `Renderer.shakeScale`                           | engine (`engine.playerIntent`, `engine.cameraControl`, seam implementation)                     |
-| input    | `Input.tickDevice` (Tick-latched, recorded)                                                                                                         | engine (`engine.cameraControl` look scaling)                                                    |
-| engine   | `PlayerInput`, glue Systems, `CameraZone`, Resource `level`, `replayRecording`, `game.physics`, `game.stateHash`, automation additions             | Game code, Playwright, AI agents                                                                |
+| Provider | Exposes                                                                                                                                                     | Used by                                                                                                                                                      |
+| -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| core     | `Plugin.load`, `Simulation.load`, `afterTick`, Resource `perspective`, `timer.windowTicks`, `hashWorld`, `DebugDraw` primitives, `quat` additions, units    | physics (load, Axis Locks, windows, debug view), input (`pressedWithin`), render (`auto` rig), engine (Level Perspective, Level requests, stateHash, replay) |
+| physics  | Components, events, Resource `physics` (incl. `settle`, `reset`), `applyImpulse`/`applyKnockback`/`explode`/`teleport`, `jumpPhysics`, `CHARACTER_DEFAULTS` | gameplay, engine glue (`characterIntent`, `characterState.grounded/groundY`, `castSphere`, `settle`), sandbox, demo                                          |
+| physics  | reads `transform` (incl. scale), `mesh.shape/size/cornerRadius` (auto-fit, by name), Resources `time`, `floatingOrigin`, `perspective`, `debugDraw`         | —                                                                                                                                                            |
+| input    | `Input` modifiers, `consume`, Resource `haptics` (incl. `muted`), recording/replay on `GameInput`                                                           | gameplay, engine (`engine.playerIntent`, automation, replay helper), sandbox replay tests                                                                    |
+| render   | `camera` fields, rig helpers, `activeCameraYawDeg`, `resolveFollowSettings`, `CameraPhysics` seam, `Renderer.shakeScale`                                    | engine (`engine.playerIntent`, `engine.cameraControl`, seam implementation)                                                                                  |
+| input    | `Input.tickDevice` (Tick-latched, recorded)                                                                                                                 | engine (`engine.cameraControl` look scaling)                                                                                                                 |
+| engine   | `PlayerInput`, glue Systems, `CameraZone`, Resource `level`, `replayRecording`, `game.physics`, `game.stateHash`, automation additions                      | Game code, Playwright, AI agents                                                                                                                             |
 
 Physics reads `mesh` by name only (`world.get(id)?.mesh` typed through a local structural interface
 in `rapier_shapes.ts`), so it never imports render. Render reads physics data only through the
@@ -2721,16 +3524,32 @@ export const shelfOne = defineLevel({
   name: "shelfOne",
   perspective: "sideScroller",
   entities: [
-    { name: { value: "ground" }, transform: { position: { x: 0, y: -0.5, z: 0 } },
-      mesh: { shape: "box", size: { x: 40, y: 1, z: 3 }, color: "wood" }, collider: {} },   // auto-fit, static
-    { name: { value: "player" }, transform: { position: { x: 0, y: 0.5, z: 0 } },
+    {
+      name: { value: "ground" },
+      transform: { position: { x: 0, y: -0.5, z: 0 } },
+      mesh: { shape: "box", size: { x: 40, y: 1, z: 3 }, color: "wood" },
+      collider: {},
+    }, // auto-fit, static
+    {
+      name: { value: "player" },
+      transform: { position: { x: 0, y: 0.5, z: 0 } },
       mesh: { shape: "capsule", size: { x: 0.6, y: 1, z: 0.6 } },
-      characterController: { movement: { mode: "platformer" } },                             // platformer defaults
-      playerInput: {} },                                                                     // driven by Actions
-    { transform: { position: { x: 4, y: 0.25, z: 0 } }, mesh: { shape: "roundedBox", size: { x: 0.5, y: 0.5, z: 0.5 } },
-      rigidBody: {}, collider: { layer: "prop" } },                                          // dynamic, Z-locked by the Perspective
-    { name: { value: "shelfOneGear1" }, transform: { position: { x: 6, y: 1.5, z: 0 } }, mesh: { shape: "torus", size: { x: 0.6, y: 0.15, z: 0.6 } },
-      collider: { shape: { kind: "sphere", radius: 0.4 }, sensor: true, layer: "pickup" }, gear: {} },
+      characterController: { movement: { mode: "platformer" } }, // platformer defaults
+      playerInput: {},
+    }, // driven by Actions
+    {
+      transform: { position: { x: 4, y: 0.25, z: 0 } },
+      mesh: { shape: "roundedBox", size: { x: 0.5, y: 0.5, z: 0.5 } },
+      rigidBody: {},
+      collider: { layer: "prop" },
+    }, // dynamic, Z-locked by the Perspective
+    {
+      name: { value: "shelfOneGear1" },
+      transform: { position: { x: 6, y: 1.5, z: 0 } },
+      mesh: { shape: "torus", size: { x: 0.6, y: 0.15, z: 0.6 } },
+      collider: { shape: { kind: "sphere", radius: 0.4 }, sensor: true, layer: "pickup" },
+      gear: {},
+    },
   ],
 });
 ```
@@ -2738,10 +3557,23 @@ export const shelfOne = defineLevel({
 ### 14.2 Collecting gears and rumbling on landing (a Plugin)
 
 ```ts
-import { defineComponent, definePlugin, defineSystem, field, type ComponentData } from "@toyart/engine";
+import {
+  type ComponentData,
+  defineComponent,
+  definePlugin,
+  defineSystem,
+  field,
+} from "@toyart/engine";
 
-export const Gear = defineComponent("gear", { doc: "A collectible gear.", fields: { collected: field.boolean() } });
-declare module "@toyart/engine" { interface ComponentTypes { gear: ComponentData<typeof Gear> } }
+export const Gear = defineComponent("gear", {
+  doc: "A collectible gear.",
+  fields: { collected: field.boolean() },
+});
+declare module "@toyart/engine" {
+  interface ComponentTypes {
+    gear: ComponentData<typeof Gear>;
+  }
+}
 
 const collectGears = defineSystem({
   phase: "postTick",
@@ -2749,9 +3581,10 @@ const collectGears = defineSystem({
   reads: ["triggerEntered"],
   run(world, ctx) {
     for (const hit of ctx.events.read("triggerEntered")) {
+      if (hit.trigger === null || hit.other === null) continue; // entity fields are EntityId | null
       const gear = world.get(hit.trigger);
       if (gear?.gear === undefined || world.get(hit.other)?.playerInput === undefined) continue;
-      world.despawn(hit.trigger);
+      world.despawn(gear); // despawn takes the Entity
       world.resource("haptics").play("tick");
     }
   },
@@ -2767,12 +3600,16 @@ const landingRumble = defineSystem({
       const camera = world.findByName("camera");
       if (camera?.camera === undefined) continue;
       camera.camera.trauma = Math.min(1, camera.camera.trauma + 0.2);
-      camera.camera.zoomPunch = Math.min(1, camera.camera.zoomPunch + 0.3);    // quick push-in
+      camera.camera.zoomPunch = Math.min(1, camera.camera.zoomPunch + 0.3); // quick push-in
     }
   },
 });
 
-export const demoPlugin = definePlugin({ name: "demo", components: [Gear], systems: { collectGears, landingRumble } });
+export const demoPlugin = definePlugin({
+  name: "demo",
+  components: [Gear],
+  systems: { collectGears, landingRumble },
+});
 ```
 
 ### 14.3 A moving platform, a one-way lift in a shaft, a circling platform and a spinning disc
@@ -2807,7 +3644,7 @@ const patrol = defineSystem({
   queries: { mice: { with: ["characterIntent", "characterState", "windupMouse"] } },
   run(world, ctx) {
     for (const mouse of ctx.queries.mice) {
-      mouse.characterIntent.move.x = mouse.windupMouse.direction;          // no playerInput, no flag
+      mouse.characterIntent.move.x = mouse.windupMouse.direction; // no playerInput, no flag
       if (mouse.characterState.wallSide !== 0) mouse.windupMouse.direction *= -1;
       if (mouse.windupMouse.hopNow) mouse.characterIntent.jumpPressedTick = ctx.time.tick;
     }
@@ -2818,30 +3655,33 @@ const patrol = defineSystem({
 ### 14.5 Raycast, explosion and respawn from gameplay
 
 ```ts
-const hit = world.resource("physics").raycast(eye, forward, 20, { layers: ["world", "prop"], exclude: self.id });
+const hit = world.resource("physics").raycast(eye, forward, 20, {
+  layers: ["world", "prop"],
+  exclude: self.id,
+});
 if (hit !== null) ctx.debug.arrow(eye, hit.point, "#FF5C5C");
 
 explode(world, bumper.transform.position, { radius: 3, impulse: 8, characterSpeed: 9 });
 
-if (player.transform.position.y < -10) teleport(world, player.id, checkpoint);   // clears ground, carry, coyote
+if (player.transform.position.y < -10) teleport(world, player.id, checkpoint); // clears ground, carry, coyote
 ```
 
 ### 14.6 Headless test: coyote time (exit criterion)
 
 ```ts
 Deno.test("a jump pressed 100 ms after leaving a ledge still jumps", async () => {
-  const game = createGame({ headless: true, level: ledgeLevel() });     // character without playerInput
-  await game.start();                                                   // Level loaded and settled
+  const game = createGame({ headless: true, level: ledgeLevel() }); // character without playerInput
+  await game.start(); // Level loaded and settled
   const player = game.world.findByName("player")!;
   player.characterIntent!.move.x = 1;
-  stepUntil(game, () => !player.characterState!.grounded);              // ran Tick G + 1, the first airborne Tick
+  stepUntil(game, () => !player.characterState!.grounded); // ran Tick G + 1, the first airborne Tick
   const G = player.characterState!.lastGroundedTick;
-  game.step(G + 6 - game.time.tick);                                    // the next Tick is G + 6
-  player.characterIntent!.jumpPressedTick = game.time.tick;             // press in Tick G + 6 (100 ms)
+  game.step(G + 6 - game.time.tick); // the next Tick is G + 6
+  player.characterIntent!.jumpPressedTick = game.time.tick; // press in Tick G + 6 (100 ms)
   player.characterIntent!.jump = true;
   game.step(1);
   assert(player.characterState!.velocity.y > 0);
-  assertEquals(lastJumpKind(game), "coyote");                           // from a characterJumped reader
+  assertEquals(lastJumpKind(game), "coyote"); // from a characterJumped reader
   game.stop();
 });
 ```
@@ -2854,7 +3694,7 @@ const result = await replayRecording({
   recording,
   level: sandboxLevels[recording.meta.level!],
   plugins: [sandboxPhysics],
-  input: sandboxInputOptions,                     // same Actions as the recording Game (§11.1)
+  input: sandboxInputOptions, // same Actions as the recording Game (§11.1)
 });
 assertEquals(result.hashMatches, true);
 assertEquals(result.withinTolerance, true);
@@ -2880,47 +3720,54 @@ result.game.stop();
 
 Paths relative to `packages/` unless they start with `apps/`.
 
-| ID     | API (section)                                                                   | Test(s)                                                                                                                                                                                                                                 |
-| ------ | ------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| PHY-01 | `createPhysicsPlugin`, `Plugin.load`, `Simulation.load`, Systems (§3.1, §4.1, §4.9) | `core/src/loop/simulation_load_test.ts`, `physics/src/physics_plugin_test.ts` (schedule, not-ready TAE6001, load after dispose, TAE6002 with a failing backend factory through `createPhysicsPluginWithBackend`), `physics/src/backend/load_rapier_test.ts`, `physics/src/physics_lifecycle_test.ts` (settle: queries hit Level colliders before Tick 0; reset TAE6005; loading a Level twice gives the same hash; **settle and the next Ticks with a one-way collider and a dynamic box on it in the narrow phase: no throw, box rests**) |
-| PHY-02 | `rigidBody` (§4.3)                                                              | `physics/src/sync/body_sync_test.ts` (each kind, mass, damping exponential, gravity scale, CCD flag, sleep, external writes, velocity writes, driven bodies reach targets exactly, **a lift touching both shaft walls reaches every target within 1e-4 m each Tick**; TAE6103 without `transform`, TAE6104 body with `parent`, TAE6105 `characterController` plus `rigidBody`/`collider`) |
-| PHY-03 | `collider` shapes, auto-fit, materials (§4.4)                                   | `physics/src/backend/rapier_shapes_test.ts` (every shape kind, auto-fit table, compound, TAE6102/TAE6106), `physics/src/collider_material_test.ts` (friction combine min vs average, restitution)                                        |
-| PHY-04 | layers, ignored pairs, solver classes (§4.2)                                    | `physics/src/collision_layers_test.ts` (bit layout, symmetry, 16 max, solver class constants, TAE6003/TAE6101 did-you-mean), `body_sync_test.ts` (ignored pair falls through)                                                            |
-| PHY-05 | `raycast`, `shapeCast`, `overlap` (§4.5)                                        | `physics/src/backend/rapier_queries_test.ts` (Entities returned, World Positions with a non-zero test origin, layers, inline layer arrays hit the cache without allocation, exclude, sensors, staleness P4, box `size` is the full size (an `overlap` box of size 1 at the origin finds a 0.01 m sphere at x = 0.49 but not at x = 0.52), TAE6301) |
-| PHY-17 | writeback + render interpolation (§7.1)                                         | `physics/src/systems/writeback_system_test.ts`, `apps/sandbox/e2e/platformer.e2e.ts` (browser matches headless)                                                                                                                          |
-| PHY-06 | `triggerEntered`/`triggerExited` (§4.8)                                         | `physics/src/backend/rapier_events_test.ts` (dynamic and character entering a static sensor, exit `left`, despawn → `despawned`, collider removal / sensor off / rebuild → `disabled`, every enter gets exactly one exit; a sensor on a dynamic body passing through a static sensor on a custom layer emits nothing) |
-| PHY-07 | `contactStarted/Ended/Impact`, sort, cap (§4.8)                                 | `rapier_events_test.ts` (threshold 50 N fires on impact only; a shuffled fake drain gives the same sorted output; cap 64 applied after sorting; exits never capped; an exit whose enter was dropped is dropped; TAE6302 rate limit; dead handles dropped) |
-| PHY-08 | Axis Locks (§4.3), lane-locked move (§5.3)                                      | `physics/src/axis_locks_test.ts` (bodies: exit criterion; topDown rotation lock; custom locks; velocity writes zero locked components; Perspective change; teleport moves the lane), `physics/src/controllers/character_lane_test.ts` (characters: lane-aligned walls, ramps and steps behave as unlocked; a wall yawed 30° stops the character with z === lane and no tunneling; carry on a circling path keeps the lane) |
-| PHY-14 | `collider.oneWay` (§6.2)                                                        | `physics/src/controllers/one_way_character_test.ts` (character jumps up through and lands; lands on a cap whose top is 1.5 m above the takeoff; drop-through with down + jump; **a rider on a rising one-way lift at 1.5 m/s stays on it for its whole travel**), `physics/src/backend/one_way_test.ts` (dynamic box passes up, lands, rests; axis-locked box; cylinder one-way; hooks call no Rapier, P6) |
-| PHY-09 | KCC core (§5.3)                                                                 | `physics/src/controllers/controller_core_test.ts` (exit: 45° walkable, 50° not; 0.3 m step walkable, 0.4 m not; **no stalled Tick on flat ground at 1, 2 and 7 m/s** (§5.5 "No stalls"); ground entity found by the downward cast on Ticks without a ground collision; snap down 22.5°/45° ramps at 7 m/s with no airborne Tick; wall slide; pushes a toy block; TAE6201 for `height < 2 × radius`) |
-| PHY-10 | feel knobs (§5.4, §5.5)                                                         | `controllers/jump_test.ts` (exit: coyote G+6 yes / G+7 no; buffer L−7 fires in L / L−8 not; tap ≤ 60 %; **held apex within 1 cm of `jump.height` (apex hang off) at 60 and 30 Hz, and in [height, height + 0.03] with defaults**; apex hang 80–120 ms; air jump; max fall), `jump_physics_test.ts` (`launchSpeedFor` formula), `controllers/horizontal_test.ts`, `controllers/wall_test.ts`, `controllers/feel_step_test.ts` (fake backend; re-step idempotence P7; physics never writes intent), `components/character_defaults_test.ts` (CHARACTER_DEFAULTS per mode equal createData with the mode) |
-| PHY-11 | topDown mode, dash, 8-direction (§5.2)                                          | `controllers/topdown_test.ts` (camera-relative wish, eight snap, turn speed, dash moves 2.93 m ± 0.05 during its 11 Ticks, cooldown, dash press used once, wall sliding)                                                                |
-| PHY-12 | thirdPerson mode (§5.2)                                                         | `controllers/thirdperson_test.ts` (moveYawDeg rotation, facing turns toward movement, per-mode jump defaults)                                                                                                                          |
-| PHY-13 | `platformPath`, carry, momentum (§6.1)                                          | `platforms/platform_path_eval_test.ts` (pure; `loop` progress range 0..points.length with the closing segment and wrap, pingPong/once 0..points.length − 1), `platforms/carry_test.ts` (pure), `platforms/moving_platform_test.ts` (exit: rotating platform ≤ 1 cm / 10 s with `thirdPerson` and `topDown` characters in `full3d`; a Z-locked rider on a Y-spinning disc is documented as a turntable; translating platform and lift; tween-driven progress; jumping off a rising lift adds its vy; walking off a sliding platform keeps its vx; `inheritPlatformVelocity: false` adds nothing; TAE6108 on a non-kinematic body) |
-| PHY-18 | `applyImpulse`, `applyKnockback`, `explode`, `teleport` (§6.4, §6.5)            | `physics/src/impulses_test.ts` (impulse units, a character's velocity change is impulse / `characterController.mass` whatever `pushMass` is, queued until physics.step, stun blocks input for its duration and discards presses, explosion falloff and ordering, TAE6107, TAE6109), `physics/src/teleport_test.ts` (ground/coyote/carry cleared, keepVelocity, lane moves, body follows at the next sync) |
-| PHY-15 | `joint` (§6.3)                                                                  | `physics/src/backend/rapier_joints_test.ts` (revolute limits ±45° rest at −45°, velocity motor, prismatic limits and position motor, spherical length, fixed pair, despawned other, TAE6401)                                          |
-| PHY-20 | `physics.debugView`, `physics.debugDraw` (§6.6)                                 | `physics/src/systems/debug_system_test.ts` (draws only when both flags are on; primitives from slot data per shape kind with segment counts; `debugRender` only for hull/trimesh/heightfield; colors; ground rays; capacity), `platformer.e2e.ts` (F4) |
-| REN-03 | follow/orbit/free rigs, avoidance, `rigSettings` (§8.1–§8.3)                    | `render/src/camera/follow_pose_test.ts`, `render/src/camera/rig_settings_test.ts` (defaults without `rigSettings`; overrides for distance, pitch limits, spring; inverted range falls back), `render/src/backend/rigs/follow_rig_test.ts` (stand-in three, fake `CameraPhysics`, custom distance and damping), `engine/src/glue/camera_control_test.ts` (pitch clamp uses `resolveFollowSettings`; look scaling from `tickDevice`: `none`/`keyboardMouse` 0.15 °/px, `gamepad` 180 °/s; **a look input recorded with tickDevice `gamepad` replays headless to the same yawDeg/pitchDeg**; trauma and zoomPunch decay) |
-| REN-05 | side-scroller rig (§8.3)                                                        | `render/src/camera/side_scroller_framing_test.ts` (exit criterion; framing targets groundY; dead zone; look-ahead reversal delay; fall look-down; bounds; **a jump inside the 2.5 m window landing on a ledge 1 m below the takeoff leaves focusY bit-identical until the landing Tick**; leaving the window moves focusY to its edge) |
-| REN-06 | trauma shake, zoom punch, blends, zones (§8.3, §8.4, §10.2)                     | `render/src/camera/shake_test.ts` (`traumaShake`; `zoomPunchFovScale` 0 → 1, 1 → 0.85, clamped), `blend_test.ts`, `render/src/backend/camera_rig_test.ts` (blend vs snap rules, priority, FOV × zoom punch × shakeScale, TAE2007 for inverted bounds and inverted pitch limits), `engine/src/glue/camera_zones_test.ts` (Player despawned inside a zone deactivates its camera) |
-| INP-05 | modifiers (§9.2)                                                                | `input/src/action_timing_test.ts` (each modifier at Tick boundaries, `pressedWithin` uses windowTicks (0.12 s = 7 Ticks), one-Tick taps, consume, TAE3009 outside Tick phases)                                                         |
-| INP-11 | `haptics` (§9.3)                                                                | `input/src/haptics_test.ts` (fake gamepad actuator and vibrate; strongest request per Frame; `step(600)` with a play per Tick makes one device call; `muted`; intensity; unsupported no-op; lastPlay; TAE3008)                          |
-| INP-12 | recording/replay (§9.4)                                                         | `input/src/recording/recorder_test.ts`, `replayer_test.ts`, `input_recording_test.ts` (round trip; taps; `tickDevice` recorded as sparse `devices` entries and restored by replay, reverting afterwards; TAE3006 all problems incl. unknown device names; TAE3007), `input/src/tick_device_test.ts` (`tickDevice` changes only at latch; frame reads see the last latched value) |
-| QA-14  | replay regression (§10.5, §11.2)                                                | `engine/src/replay_test.ts` (fresh Game, `ticksPerStep` 1 / 7 / all give the same hash, TAE9008), `apps/sandbox/src/replay_test.ts`                                                                                                     |
+| ID     | API (section)                                                                       | Test(s)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| ------ | ----------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| PHY-01 | `createPhysicsPlugin`, `Plugin.load`, `Simulation.load`, Systems (§3.1, §4.1, §4.9) | `core/src/loop/simulation_load_test.ts`, `physics/src/physics_plugin_test.ts` (schedule, not-ready TAE6001, load after dispose, TAE6002 with a failing backend factory through `createPhysicsPluginWithBackend`), `physics/src/backend/load_rapier_test.ts`, `physics/src/physics_lifecycle_test.ts` (settle: queries hit Level colliders before Tick 0; reset TAE6005; loading a Level twice gives the same hash; **settle and the next Ticks with a one-way collider and a dynamic box on it in the narrow phase: no throw, box rests**)                                                                                       |
+| PHY-02 | `rigidBody` (§4.3)                                                                  | `physics/src/sync/body_sync_test.ts` (each kind, mass, damping exponential, gravity scale, CCD flag, sleep, external writes, velocity writes, driven bodies reach targets exactly, **a lift touching both shaft walls reaches every target within 1e-4 m each Tick**; TAE6103 without `transform`, TAE6104 body with `parent`, TAE6105 `characterController` plus `rigidBody`/`collider`)                                                                                                                                                                                                                                        |
+| PHY-03 | `collider` shapes, auto-fit, materials (§4.4)                                       | `physics/src/backend/rapier_shapes_test.ts` (every shape kind, auto-fit table, compound, TAE6102/TAE6106), `physics/src/collider_material_test.ts` (friction combine min vs average, restitution)                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| PHY-04 | layers, ignored pairs, solver classes (§4.2)                                        | `physics/src/collision_layers_test.ts` (bit layout, symmetry, 16 max, solver class constants, TAE6003/TAE6101 did-you-mean), `body_sync_test.ts` (ignored pair falls through)                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| PHY-05 | `raycast`, `shapeCast`, `overlap` (§4.5)                                            | `physics/src/backend/rapier_queries_test.ts` (Entities returned, World Positions with a non-zero test origin, layers, inline layer arrays hit the cache without allocation, exclude, sensors, staleness P4, box `size` is the full size (an `overlap` box of size 1 at the origin finds a 0.01 m sphere at x = 0.49 but not at x = 0.52), TAE6301)                                                                                                                                                                                                                                                                               |
+| PHY-17 | writeback + render interpolation (§7.1)                                             | `physics/src/systems/writeback_system_test.ts`, `apps/sandbox/e2e/platformer.e2e.ts` (browser matches headless)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| PHY-06 | `triggerEntered`/`triggerExited` (§4.8)                                             | `physics/src/backend/rapier_events_test.ts` (dynamic and character entering a static sensor, exit `left`, despawn → `despawned`, collider removal / sensor off / rebuild → `disabled`, every enter gets exactly one exit; a sensor on a dynamic body passing through a static sensor on a custom layer emits nothing)                                                                                                                                                                                                                                                                                                            |
+| PHY-07 | `contactStarted/Ended/Impact`, sort, cap (§4.8)                                     | `rapier_events_test.ts` (threshold 50 N fires on impact only; a shuffled fake drain gives the same sorted output; cap 64 applied after sorting; exits never capped; an exit whose enter was dropped is dropped; TAE6302 rate limit; dead handles dropped)                                                                                                                                                                                                                                                                                                                                                                        |
+| PHY-08 | Axis Locks (§4.3), lane-locked move (§5.3)                                          | `physics/src/axis_locks_test.ts` (bodies: exit criterion; topDown rotation lock; custom locks; velocity writes zero locked components; Perspective change; teleport moves the lane), `physics/src/controllers/character_lane_test.ts` (characters: lane-aligned walls, ramps and steps behave as unlocked; a wall yawed 30° stops the character with z === lane and no tunneling; carry on a circling path keeps the lane)                                                                                                                                                                                                       |
+| PHY-14 | `collider.oneWay` (§6.2)                                                            | `physics/src/controllers/one_way_character_test.ts` (character jumps up through and lands; lands on a cap whose top is 1.5 m above the takeoff; drop-through with down + jump; **a rider on a rising one-way lift at 1.5 m/s stays on it for its whole travel**), `physics/src/backend/one_way_test.ts` (dynamic box passes up, lands, rests; axis-locked box; cylinder one-way; hooks call no Rapier, P6)                                                                                                                                                                                                                       |
+| PHY-09 | KCC core (§5.3)                                                                     | `physics/src/controllers/controller_core_test.ts` (exit: 45° walkable, 50° not; 0.3 m step walkable, 0.4 m not; **no stalled Tick on flat ground at 1, 2 and 7 m/s** (§5.5 "No stalls"); ground entity found by the downward cast on Ticks without a ground collision; snap down 22.5°/45° ramps at 7 m/s with no airborne Tick; wall slide; pushes a toy block; TAE6201 for `height < 2 × radius`)                                                                                                                                                                                                                              |
+| PHY-10 | feel knobs (§5.4, §5.5)                                                             | `controllers/jump_test.ts` (exit: coyote G+6 yes / G+7 no; buffer L−7 fires in L / L−8 not; tap ≤ 60 %; **held apex within 1 cm of `jump.height` (apex hang off) at 60 and 30 Hz, and in [height, height + 0.03] with defaults**; apex hang 80–120 ms; air jump; max fall), `jump_physics_test.ts` (`launchSpeedFor` formula), `controllers/horizontal_test.ts`, `controllers/wall_test.ts`, `controllers/feel_step_test.ts` (fake backend; re-step idempotence P7; physics never writes intent), `components/character_defaults_test.ts` (CHARACTER_DEFAULTS per mode equal createData with the mode)                           |
+| PHY-11 | topDown mode, dash, 8-direction (§5.2)                                              | `controllers/topdown_test.ts` (camera-relative wish, eight snap, turn speed, dash moves 2.93 m ± 0.05 during its 11 Ticks, cooldown, dash press used once, wall sliding)                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| PHY-12 | thirdPerson mode (§5.2)                                                             | `controllers/thirdperson_test.ts` (moveYawDeg rotation, facing turns toward movement, per-mode jump defaults)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| PHY-13 | `platformPath`, carry, momentum (§6.1)                                              | `platforms/platform_path_eval_test.ts` (pure; `loop` progress range 0..points.length with the closing segment and wrap, pingPong/once 0..points.length − 1), `platforms/carry_test.ts` (pure), `platforms/moving_platform_test.ts` (exit: rotating platform ≤ 1 cm / 10 s with `thirdPerson` and `topDown` characters in `full3d`; a Z-locked rider on a Y-spinning disc is documented as a turntable; translating platform and lift; tween-driven progress; jumping off a rising lift adds its vy; walking off a sliding platform keeps its vx; `inheritPlatformVelocity: false` adds nothing; TAE6108 on a non-kinematic body) |
+| PHY-18 | `applyImpulse`, `applyKnockback`, `explode`, `teleport` (§6.4, §6.5)                | `physics/src/impulses_test.ts` (impulse units, a character's velocity change is impulse / `characterController.mass` whatever `pushMass` is, queued until physics.step, stun blocks input for its duration and discards presses, explosion falloff and ordering, TAE6107, TAE6109), `physics/src/teleport_test.ts` (ground/coyote/carry cleared, keepVelocity, lane moves, body follows at the next sync)                                                                                                                                                                                                                        |
+| PHY-15 | `joint` (§6.3)                                                                      | `physics/src/backend/rapier_joints_test.ts` (revolute limits ±45° rest at −45°, velocity motor, prismatic limits and position motor, spherical length, fixed pair, despawned other, TAE6401)                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| PHY-20 | `physics.debugView`, `physics.debugDraw` (§6.6)                                     | `physics/src/systems/debug_system_test.ts` (draws only when both flags are on; primitives from slot data per shape kind with segment counts; `debugRender` only for hull/trimesh/heightfield; colors; ground rays; capacity), `platformer.e2e.ts` (F4)                                                                                                                                                                                                                                                                                                                                                                           |
+| REN-03 | follow/orbit/free rigs, avoidance, `rigSettings` (§8.1–§8.3)                        | `render/src/camera/follow_pose_test.ts`, `render/src/camera/rig_settings_test.ts` (defaults without `rigSettings`; overrides for distance, pitch limits, spring; inverted range falls back), `render/src/backend/rigs/follow_rig_test.ts` (stand-in three, fake `CameraPhysics`, custom distance and damping), `engine/src/glue/camera_control_test.ts` (pitch clamp uses `resolveFollowSettings`; look scaling from `tickDevice`: `none`/`keyboardMouse` 0.15 °/px, `gamepad` 180 °/s; **a look input recorded with tickDevice `gamepad` replays headless to the same yawDeg/pitchDeg**; trauma and zoomPunch decay)            |
+| REN-05 | side-scroller rig (§8.3)                                                            | `render/src/camera/side_scroller_framing_test.ts` (exit criterion; framing targets groundY; dead zone; look-ahead reversal delay; fall look-down; bounds; **a jump inside the 2.5 m window landing on a ledge 1 m below the takeoff leaves focusY bit-identical until the landing Tick**; leaving the window moves focusY to its edge)                                                                                                                                                                                                                                                                                           |
+| REN-06 | trauma shake, zoom punch, blends, zones (§8.3, §8.4, §10.2)                         | `render/src/camera/shake_test.ts` (`traumaShake`; `zoomPunchFovScale` 0 → 1, 1 → 0.85, clamped), `blend_test.ts`, `render/src/backend/camera_rig_test.ts` (blend vs snap rules, priority, FOV × zoom punch × shakeScale, TAE2007 for inverted bounds and inverted pitch limits), `engine/src/glue/camera_zones_test.ts` (Player despawned inside a zone deactivates its camera)                                                                                                                                                                                                                                                  |
+| INP-05 | modifiers (§9.2)                                                                    | `input/src/action_timing_test.ts` (each modifier at Tick boundaries, `pressedWithin` uses windowTicks (0.12 s = 7 Ticks), one-Tick taps, consume, TAE3009 outside Tick phases)                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| INP-11 | `haptics` (§9.3)                                                                    | `input/src/haptics_test.ts` (fake gamepad actuator and vibrate; strongest request per Frame; `step(600)` with a play per Tick makes one device call; `muted`; intensity; unsupported no-op; lastPlay; TAE3008)                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| INP-12 | recording/replay (§9.4)                                                             | `input/src/recording/recorder_test.ts`, `replayer_test.ts`, `input_recording_test.ts` (round trip; taps; `tickDevice` recorded as sparse `devices` entries and restored by replay, reverting afterwards; TAE3006 all problems incl. unknown device names; TAE3007), `input/src/tick_device_test.ts` (`tickDevice` changes only at latch; frame reads see the last latched value)                                                                                                                                                                                                                                                 |
+| QA-14  | replay regression (§10.5, §11.2)                                                    | `engine/src/replay_test.ts` (fresh Game, `ticksPerStep` 1 / 7 / all give the same hash, TAE9008), `apps/sandbox/src/replay_test.ts`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 
 ### 15.1 Exit criteria → tests
 
-| M02 exit criterion                                                                            | Test(s)                                                                                                                                                                                                                                                       |
-| --------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Coyote: jump pressed up to 100 ms after leaving a ledge succeeds                              | `physics/src/controllers/jump_test.ts` "a press 6 Ticks (100 ms) after the last grounded Tick jumps with kind coyote; 7 Ticks does not" (real Rapier, ledge Level)                                                                                            |
-| Buffer: jump pressed up to 120 ms before landing fires on landing                             | `jump_test.ts` "a press in Tick L − 7 fires in the landing Tick L with kind buffered; a press in L − 8 does not fire" (`L` from an unbuffered control run of the same fall; asserts no grounded Tick without upward velocity)                                  |
-| Tapped jump ≤ 60 % of held apex                                                               | `jump_test.ts` "a one-Tick tap reaches between 20 % and 60 % of a held jump's apex"                                                                                                                                                                            |
-| 50° slopes not walkable, 0.3 m steps walkable                                                 | `controllers/controller_core_test.ts` "walking into a 50° ramp for 3 s gains < 0.1 m height", "a 45° ramp is climbed to its top at 1, 2 and 7 m/s", "a 0.3 m step is walked up at 1, 2 and 7 m/s", "a 0.4 m step blocks", "no stalled Tick on flat ground at 1, 2 and 7 m/s" |
-| sideScroller: body Z within 1e-6 m of its lane after 10 s of collisions                       | `physics/src/axis_locks_test.ts` "600 Ticks of a Z-locked box hit by 50 free boxes and a tilted deflector, lane 0.3: transform.z === 0.3 exactly and abs(rapierZ − 0.3) ≤ 1e-6"; `controllers/character_lane_test.ts` "a platformer character pushing +X into a wall yawed 30° for 600 Ticks: transform.z === lane exactly every Tick and it never passes the wall" (lane-locked move, §5.3) |
-| Body on a rotating moving platform keeps its platform-relative position within 1 cm over 10 s | `platforms/moving_platform_test.ts` "a `thirdPerson` character (and a `topDown` one) standing on a disc spinning 45°/s in the `full3d` Perspective keeps its disc-relative position within 0.01 m over 600 Ticks" (and 90°/s, and spin + travel) |
-| QA-14: each recording replays headless to the same end position (1e-4 m) in the same build    | `apps/sandbox/src/replay_test.ts` (each of the 3 recordings through `replayRecording`: twice in fresh Games → identical hash; `hashMatches`, `withinTolerance`, no checkpoint failures; coverage of recorded events)                                           |
-| Side-scroller camera vertical framing changes only after landing (inside the airborne window, §8.3 recorded exception) | `render/src/camera/side_scroller_framing_test.ts` "focusY stays bit-identical while airborne inside the window and moves only after grounded" (inputs: a recorded headless jump onto a 2 m ledge in the platformer course: target, velocity, grounded, groundY per Tick) and "a jump inside the 2.5 m window plus a 1 m drop does not move focusY before landing" |
-| `platformer-course` with 200 dynamic toy blocks at 60 fps on desktop Chromium                 | manual check with the overlay on desktop Chromium, recorded in the PR (as in M01) with the mean fps **and the longest Frame** over 10 s (Rapier's step garbage, ≈ 8.5 MB/s, §0.1, must not cause visible hitches); automated proxies: `apps/sandbox/src/platformer_course_bench.ts` (mean, p99 and max `step(1)` over 600 Ticks with the bin woken by `explode`, PERF-01 budget 4 ms, report) and `platformer.e2e.ts` (logs mean fps, p99 and max Frame time over 10 s; not asserted under SwiftShader) |
+| M02 exit criterion                                                                                                     | Test(s)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| ---------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Coyote: jump pressed up to 100 ms after leaving a ledge succeeds                                                       | `physics/src/controllers/jump_test.ts` "a press 6 Ticks (100 ms) after the last grounded Tick jumps with kind coyote; 7 Ticks does not" (real Rapier, ledge Level)                                                                                                                                                                                                                                                                                                                                      |
+| Buffer: jump pressed up to 120 ms before landing fires on landing                                                      | `jump_test.ts` "a press in Tick L − 7 fires in the landing Tick L with kind buffered; a press in L − 8 does not fire" (`L` from an unbuffered control run of the same fall; asserts no grounded Tick without upward velocity)                                                                                                                                                                                                                                                                           |
+| Tapped jump ≤ 60 % of held apex                                                                                        | `jump_test.ts` "a one-Tick tap reaches between 20 % and 60 % of a held jump's apex"                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| 50° slopes not walkable, 0.3 m steps walkable                                                                          | `controllers/controller_core_test.ts` "walking into a 50° ramp for 3 s gains < 0.1 m height", "a 45° ramp is climbed to its top at 1, 2 and 7 m/s", "a 0.3 m step is walked up at 1, 2 and 7 m/s", "a 0.4 m step blocks", "no stalled Tick on flat ground at 1, 2 and 7 m/s"                                                                                                                                                                                                                            |
+| sideScroller: body Z within 1e-6 m of its lane after 10 s of collisions                                                | `physics/src/axis_locks_test.ts` "600 Ticks of a Z-locked box hit by 50 free boxes and a tilted deflector, lane 0.3: transform.z === 0.3 exactly and abs(rapierZ − 0.3) ≤ 1e-6"; `controllers/character_lane_test.ts` "a platformer character pushing +X into a wall yawed 30° for 600 Ticks: transform.z === lane exactly every Tick and it never passes the wall" (lane-locked move, §5.3)                                                                                                            |
+| Body on a rotating moving platform keeps its platform-relative position within 1 cm over 10 s                          | `platforms/moving_platform_test.ts` "a `thirdPerson` character (and a `topDown` one) standing on a disc spinning 45°/s in the `full3d` Perspective keeps its disc-relative position within 0.01 m over 600 Ticks" (and 90°/s, and spin + travel)                                                                                                                                                                                                                                                        |
+| QA-14: each recording replays headless to the same end position (1e-4 m) in the same build                             | `apps/sandbox/src/replay_test.ts` (each of the 3 recordings through `replayRecording`: twice in fresh Games → identical hash; `hashMatches`, `withinTolerance`, no checkpoint failures; coverage of recorded events)                                                                                                                                                                                                                                                                                    |
+| Side-scroller camera vertical framing changes only after landing (inside the airborne window, §8.3 recorded exception) | `render/src/camera/side_scroller_framing_test.ts` "focusY stays bit-identical while airborne inside the window and moves only after grounded" (inputs: a recorded headless jump onto a 2 m ledge in the platformer course: target, velocity, grounded, groundY per Tick) and "a jump inside the 2.5 m window plus a 1 m drop does not move focusY before landing"                                                                                                                                       |
+| `platformer-course` with 200 dynamic toy blocks at 60 fps on desktop Chromium                                          | manual check with the overlay on desktop Chromium, recorded in the PR (as in M01) with the mean fps **and the longest Frame** over 10 s (Rapier's step garbage, ≈ 8.5 MB/s, §0.1, must not cause visible hitches); automated proxies: `apps/sandbox/src/platformer_course_bench.ts` (mean, p99 and max `step(1)` over 600 Ticks with the bin woken by `explode`, PERF-01 budget 4 ms, report) and `platformer.e2e.ts` (logs mean fps, p99 and max Frame time over 10 s; not asserted under SwiftShader) |
+
+Implementation note (integration): every row above has a passing test of the named behaviour. The
+side-scroller framing rows feed `stepSideScrollerFraming` per-Tick samples computed from the §5.4
+jump numbers (the controller's own integration, held jump with apex hang, a 7 m/s run, and an apex
+asserted in [2, 2.03] m like the real-Rapier jump test) instead of samples recorded from the
+platformer course: render's framing is internal to `@toyart/render`, which the sandbox may not
+import, and the physics-to-camera path is covered end to end by `platformer.e2e.ts`.
 
 ### 15.2 Other tests per package
 
@@ -2984,6 +3831,10 @@ because dynamic imports are not static edges). Two new rules:
    inside the dynamic `import(...)` in `src/backend/load_rapier.ts` (so test files cannot add a
    type edge either). The backend's types come from `src/backend/rapier_types.ts`.
 
+Implementation note (stream 0): the scan matches the specifier as a quoted module string
+(`"..."` or `'...'`, subpaths included), which covers every `import`, `import type`,
+`export ... from` and `import()`; prose in doc comments may name the package without quotes.
+
 ### 15.4 PERF-05: benches and allocation gates
 
 Rapier's JS glue allocates on most calls (§0.1): `world.step` alone allocates ≈ 113–142 KiB per
@@ -3002,6 +3853,23 @@ garbage rate is watched through step-time and Frame-time spikes (item 5 and §15
    §14.3 (`assertNoAllocation`, warm-up 2,000, 1,000 iterations, < 8 KiB allocated, < 64 KiB
    retained). This gates `physics.sync`, `physics.controllers` (the whole feel state machine), the
    step System's bookkeeping, event sorting with empty buffers and `physics.writeback`.
+
+   Implementation note (stream P2): the warm-up is 20,000 Ticks (V8 keeps tiering the large
+   physics functions up well past 2,000; compiler output is not counted, but code that is not
+   optimized yet boxes numbers), and the script's jumps stop before the measured window, because
+   character event payloads are allocated per emit like every M01 event (§4.8 rule 7). Per-Tick
+   vectors of the controllers and the fake live in `FloatVec3`/`FloatQuat`
+   (`src/sync/float_vectors.ts`) and Component vectors are written only when they changed: a
+   fraction written into a shared `{ x, y, z }` shape can box once V8 generalized that shape.
+
+   Implementation note (integration): that was not enough. Physics itself generalizes the shared
+   shapes (`lockTranslation`/`lockRotation` are `{ x, y, z }` of booleans, as data and as schema
+   literal), after which every fractional write into a moving body's `transform` or
+   `rigidBody.velocity` boxed (≈ 135 bytes per Tick in this gate). Core now builds `vec2`, `vec3`
+   and `quat` Component values with constructors whose prototype is `Object.prototype`
+   (`core/src/ecs/vector_values.ts`): still plain objects, but with a hidden-class tree no literal
+   shares. `core/src/ecs/vector_values_alloc_test.ts` (in `test:alloc`) poisons both shared trees and
+   gates fractional writes into `transform` and a `vec3` field.
 2. **`physics/src/physics_leak_test.ts`** (in `test:alloc`): the same scene on real Rapier; asserts
    only retained growth after `gc()` < 256 KiB over 1,000 `step(1)` (Rapier's per-call wrappers are
    garbage, not retained; VERIFIED +57.8 KiB, 0.41 ms/Tick, under `deno test` with no permissions).
@@ -3019,6 +3887,13 @@ garbage rate is watched through step-time and Frame-time spikes (item 5 and §15
    called out in the PR as a GC-pressure signal). `deno task bench` covers `apps/` from M02 (§17).
    VERIFIED reference: 200 awake boxes ≈ 0.85 ms per `world.step`.
 
+Implementation note (review): `physics_alloc_test.ts` adds a gate for the query argument checks
+(valid `raycast`, `shapeCast` and `overlap` allocate nothing before the backend; the follow and
+orbit cameras call `shapeCast` every Frame), and `physics_leak_test.ts` adds spawn, step and
+despawn-all cycles with and without `physics.reset()` on real Rapier, compared after several
+awaited gc() rounds (`heapUsed` and `memoryUsage().external`, limit 2 MiB over 40 cycles of 300
+bodies and 20 characters; a despawn that skips `removeRigidBody` fails it).
+
 ### 15.5 Playwright plan
 
 - `apps/sandbox/e2e/platformer.e2e.ts` (WebGL2 SwiftShader, in `deno task e2e`): open
@@ -3032,6 +3907,18 @@ garbage rate is watched through step-time and Frame-time spikes (item 5 and §15
   lane, collect three gears, enter the portal, verify Shelf 1 loaded (`__toyart.find({ name:
   "shelfGoal" })` non-empty), collect one gear, no errors.
 - `hello.e2e.ts` stays green (the hello Level has no physics Components; Rapier still loads).
+
+Implementation note (stream S): `platformer.e2e.ts` also passes `renderer=webgl2` (like
+`hello.e2e.ts`). `serve_and_test.ts` builds both apps with one `deno task build`, serves the sandbox
+on port 4173 and the demo on port 4174, runs `apps/sandbox/e2e/*.e2e.ts` and `apps/demo/e2e/*.e2e.ts`
+in one `deno test`, and passes the base URLs as `TOYART_E2E_URL` and `TOYART_E2E_DEMO_URL`.
+`check_production_bundle.ts` finds Rapier by its inlined WASM (base64 of the `\0asm` magic) and
+requires it in exactly one chunk that `dist/index.html` does not load directly.
+
+Implementation note (review): the platformer e2e opens the course with `&debug=1` (the physics
+debug view draws only while `debugDraw.enabled`, so without it the old non-blank check passed with
+no debug lines at all) and asserts that turning the debug view on changes at least 500 more pixels
+of a 640 × 360 capture than one Tick of motion does (measured: about 21,000 against 1,200).
 
 ---
 
@@ -3056,17 +3943,17 @@ a stream that needs a change in a file it does not own asks its owner. Every mer
    schema (they are data). Afterwards each file has exactly one owner (table below) and an export
    list changes only together with this document.
 
-| Stream                                    | Owns (files are disjoint; paths under the package named first)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | Depends on                                                     |
-| ----------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
-| **0. Skeleton** (day 1, merged first)     | Core **fully implemented** with tests: `src/schedule/plugin.ts` (`load`), `src/loop/simulation.ts` (`load`, `loaded`, `afterTick`, `perspective` option), `src/perspective.ts`, `src/core_plugin.ts` (Resource `perspective`), `src/errors/core_errors.ts` (TAE1114), `src/loop/time.ts` (`windowTicks`), units, quat additions. Core **stubs** with final signatures: `src/ecs/hash_world.ts`, the three `DebugDraw` methods. Every new public type and signature in physics, render, input and engine as compiling stubs; all Component, event and Resource definitions complete, including `CHARACTER_DEFAULTS`. The stub Systems and `hello_level_test.ts` table (rule 1); the `perspective` option removal in `render_plugin.ts` and `create_game.ts` (rule 2); every `mod.ts` (rule 3). Physics: `src/physics_errors.ts`, `src/package_info.ts`, `src/backend/physics_backend.ts` (complete, §16.2), a first `src/backend/rapier_types.ts`, `src/testing/physics_test_plugin.ts` (`createPhysicsPluginWithBackend`), skeletons of `src/testing/fake_backend.ts` and `src/testing/fake_character.ts`. The new 2xxx/3xxx/9xxx catalog entries and every new `docs/errors.md` heading; `errors_catalog_test.ts` physics row. Root `deno.json` (tasks, workspace entry for `apps/demo`, `bench` covering `apps/`), layering allow-list and the two new rules (§15.3). ADRs 0028–0032, CONTEXT.md terms, `docs/architecture/overview.md`, `docs/adr/README.md`. | —                                                              |
-| **C. Core extras**                        | `packages/core/`: `src/ecs/hash_world.ts` (+ `hash_world_test.ts`, `hash_world_alloc_test.ts`), `src/debug/debug_draw.ts` primitives (+ test additions), `mod.ts`. Any later change to stream 0's core files goes through C.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | 0                                                              |
-| **P1. Physics world**                     | `packages/physics/`: `src/backend/{rapier_types,load_rapier,rapier_backend,rapier_bodies,rapier_shapes,rapier_queries,rapier_events,rapier_joints,one_way,rapier_debug}.ts`, `src/sync/**`, `src/systems/{sync_system,step_system,writeback_system,debug_system}.ts`, `src/physics_world.ts`, `src/physics_plugin.ts`, `src/physics_options.ts`, `src/collision_layers.ts`, `src/impulses.ts`, `src/teleport.ts`, `src/components/{rigid_body,collider,joint}.ts`, `src/contact_events.ts`, `src/testing/fake_backend.ts` (bodies, AABB boxes, queries, event buffers), `src/testing/physics_test_plugin.ts`, `mod.ts`; tests: those next to these files plus `physics_plugin_test.ts`, `physics_lifecycle_test.ts`, `poison_test.ts`, `physics_determinism_test.ts`, `axis_locks_test.ts`, `collider_material_test.ts`, `stats_test.ts`, `physics_options_test.ts`, `backend/one_way_test.ts` (dynamic-body cases), the leak gate, `physics_bench.ts`. Day 1: verify `deno task dev` loads the compat module (§17). | 0 (C for the debug view and the determinism test)              |
-| **P2. Character Controllers + platforms** | `packages/physics/`: `src/controllers/**` (incl. `stun.ts` with `knockbackCharacter(state, velocity, stunEndTick)` that P1's `impulses.ts` calls, and `character_lane_test.ts`, `one_way_character_test.ts`), `src/platforms/**`, `src/backend/rapier_character.ts`, `src/systems/controller_system.ts`, `src/jump_physics.ts`, `src/components/{character_controller,character_state,character_intent,platform_path}.ts` and their tests, `src/character_events.ts`, `src/testing/fake_character.ts`, `src/physics_alloc_test.ts`, `packages/physics/README.md`. KCC members P2 needs in `rapier_types.ts` are requested from P1 (day 1 list: §5.3 calls, `computedCollision`, `castShape`).                                                                                                                                                                                                                                                                                                        | 0 (P1 for Rapier-backed tests; the fake backend until then)    |
-| **R. Render cameras**                     | `packages/render/`: `src/camera/{rig_defaults,rig_settings,active_camera,side_scroller_framing,follow_pose,shake,blend}.ts`, `src/backend/camera_rig.ts`, `src/backend/rigs/**`, the camera fields in `src/components.ts`, `src/render_plugin.ts` (`cameraPhysics`) and `src/renderer.ts` additions, `src/render_errors.ts` (TAE2007), `mod.ts`, their tests, `packages/render/README.md`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         | 0                                                              |
-| **I. Input feel**                         | `packages/input/`: `src/{action_timing,haptics,haptics_system}.ts`, `src/recording/**`, `src/input_state.ts` (`tickDevice`, latch hooks), `src/devices/**` additions (gamepad actuator, vibrate), `src/default_bindings.ts`/`src/input_names.ts` (dash), `src/input_plugin.ts`, `src/input_errors.ts`, `mod.ts`, their tests (incl. `tick_device_test.ts`), `packages/input/README.md`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | 0                                                              |
-| **E. Engine integration**                 | `packages/engine/`: `src/glue/**` (incl. `camera_physics_seam.ts`), `src/player_input.ts`, `src/level.ts`, `src/level_control.ts`, `src/replay.ts`, `src/game.ts`, `src/game_options.ts`, `src/resolve_options.ts`, `src/create_game.ts`, `src/game_handle.ts`, `src/browser_game_handle.ts`, `src/automation.ts`, `src/dev/**`, `src/engine_errors.ts`, `mod.ts`, every engine test (incl. `layering_test.ts`, `errors_catalog_test.ts` after stream 0) and the type-map fixture, `packages/engine/README.md`.                                                                                                                                                                                                                                                                                                                                                                                                                                                          | 0; C, P1, P2, R, I for integration tests                       |
-| **S. Sandbox + e2e**                      | `apps/sandbox/**` (`main.ts`, `src/hello_level.ts`, `src/hello_level_test.ts` after stream 0, `src/sandbox_input.ts`, Levels, `sandbox_physics_plugin.ts`, recordings and `make_recordings.ts`, replay test, bench, `platformer.e2e.ts`), `apps/sandbox/e2e/serve_and_test.ts` (also serves the demo), `apps/sandbox/check_production_bundle.ts`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | E (public API only; starts with Levels against stubs)          |
-| **D. Demo + docs**                        | `apps/demo/**`, `docs/demo-game.md`, `docs/features.md`, `docs/roadmap/m02-physics-and-controllers.md`, `docs/roadmap/README.md`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | E (public API only)                                            |
+| Stream                                    | Owns (files are disjoint; paths under the package named first)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | Depends on                                                  |
+| ----------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
+| **0. Skeleton** (day 1, merged first)     | Core **fully implemented** with tests: `src/schedule/plugin.ts` (`load`), `src/loop/simulation.ts` (`load`, `loaded`, `afterTick`, `perspective` option), `src/perspective.ts`, `src/core_plugin.ts` (Resource `perspective`), `src/errors/core_errors.ts` (TAE1114), `src/loop/time.ts` (`windowTicks`), units, quat additions. Core **stubs** with final signatures: `src/ecs/hash_world.ts`, the three `DebugDraw` methods. Every new public type and signature in physics, render, input and engine as compiling stubs; all Component, event and Resource definitions complete, including `CHARACTER_DEFAULTS`. The stub Systems and `hello_level_test.ts` table (rule 1); the `perspective` option removal in `render_plugin.ts` and `create_game.ts` (rule 2); every `mod.ts` (rule 3). Physics: `src/physics_errors.ts`, `src/package_info.ts`, `src/backend/physics_backend.ts` (complete, §16.2), a first `src/backend/rapier_types.ts`, `src/testing/physics_test_plugin.ts` (`createPhysicsPluginWithBackend`), skeletons of `src/testing/fake_backend.ts` and `src/testing/fake_character.ts`. The new 2xxx/3xxx/9xxx catalog entries and every new `docs/errors.md` heading; `errors_catalog_test.ts` physics row. Root `deno.json` (tasks, workspace entry for `apps/demo`, `bench` covering `apps/`), layering allow-list and the two new rules (§15.3). ADRs 0028–0032, CONTEXT.md terms, `docs/architecture/overview.md`, `docs/adr/README.md`. | —                                                           |
+| **C. Core extras**                        | `packages/core/`: `src/ecs/hash_world.ts` (+ `hash_world_test.ts`, `hash_world_alloc_test.ts`), `src/debug/debug_draw.ts` primitives (+ test additions), `mod.ts`. Any later change to stream 0's core files goes through C.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | 0                                                           |
+| **P1. Physics world**                     | `packages/physics/`: `src/backend/{rapier_types,load_rapier,rapier_backend,rapier_bodies,rapier_shapes,rapier_queries,rapier_events,rapier_joints,one_way,rapier_debug}.ts`, `src/sync/**`, `src/systems/{sync_system,step_system,writeback_system,debug_system}.ts`, `src/physics_world.ts`, `src/physics_plugin.ts`, `src/physics_options.ts`, `src/collision_layers.ts`, `src/impulses.ts`, `src/teleport.ts`, `src/components/{rigid_body,collider,joint}.ts`, `src/contact_events.ts`, `src/testing/fake_backend.ts` (bodies, AABB boxes, queries, event buffers), `src/testing/physics_test_plugin.ts`, `mod.ts`; tests: those next to these files plus `physics_plugin_test.ts`, `physics_lifecycle_test.ts`, `poison_test.ts`, `physics_determinism_test.ts`, `axis_locks_test.ts`, `collider_material_test.ts`, `stats_test.ts`, `physics_options_test.ts`, `backend/one_way_test.ts` (dynamic-body cases), the leak gate, `physics_bench.ts`. Day 1: verify `deno task dev` loads the compat module (§17).                                                                                                                                                                                                                                                                                                                                                                                                                                             | 0 (C for the debug view and the determinism test)           |
+| **P2. Character Controllers + platforms** | `packages/physics/`: `src/controllers/**` (incl. `stun.ts` with `knockbackCharacter(state, velocity, stunEndTick)` that P1's `impulses.ts` calls, and `character_lane_test.ts`, `one_way_character_test.ts`), `src/platforms/**`, `src/backend/rapier_character.ts`, `src/systems/controller_system.ts`, `src/jump_physics.ts`, `src/components/{character_controller,character_state,character_intent,platform_path}.ts` and their tests, `src/character_events.ts`, `src/testing/fake_character.ts`, `src/physics_alloc_test.ts`, `packages/physics/README.md`. KCC members P2 needs in `rapier_types.ts` are requested from P1 (day 1 list: §5.3 calls, `computedCollision`, `castShape`).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | 0 (P1 for Rapier-backed tests; the fake backend until then) |
+| **R. Render cameras**                     | `packages/render/`: `src/camera/{rig_defaults,rig_settings,active_camera,side_scroller_framing,follow_pose,shake,blend}.ts`, `src/backend/camera_rig.ts`, `src/backend/rigs/**`, the camera fields in `src/components.ts`, `src/render_plugin.ts` (`cameraPhysics`) and `src/renderer.ts` additions, `src/render_errors.ts` (TAE2007), `mod.ts`, their tests, `packages/render/README.md`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | 0                                                           |
+| **I. Input feel**                         | `packages/input/`: `src/{action_timing,haptics,haptics_system}.ts`, `src/recording/**`, `src/input_state.ts` (`tickDevice`, latch hooks), `src/devices/**` additions (gamepad actuator, vibrate), `src/default_bindings.ts`/`src/input_names.ts` (dash), `src/input_plugin.ts`, `src/input_errors.ts`, `mod.ts`, their tests (incl. `tick_device_test.ts`), `packages/input/README.md`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | 0                                                           |
+| **E. Engine integration**                 | `packages/engine/`: `src/glue/**` (incl. `camera_physics_seam.ts`), `src/player_input.ts`, `src/level.ts`, `src/level_control.ts`, `src/replay.ts`, `src/game.ts`, `src/game_options.ts`, `src/resolve_options.ts`, `src/create_game.ts`, `src/game_handle.ts`, `src/browser_game_handle.ts`, `src/automation.ts`, `src/dev/**`, `src/engine_errors.ts`, `mod.ts`, every engine test (incl. `layering_test.ts`, `errors_catalog_test.ts` after stream 0) and the type-map fixture, `packages/engine/README.md`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | 0; C, P1, P2, R, I for integration tests                    |
+| **S. Sandbox + e2e**                      | `apps/sandbox/**` (`main.ts`, `src/hello_level.ts`, `src/hello_level_test.ts` after stream 0, `src/sandbox_input.ts`, Levels, `sandbox_physics_plugin.ts`, recordings and `make_recordings.ts`, replay test, bench, `platformer.e2e.ts`), `apps/sandbox/e2e/serve_and_test.ts` (also serves the demo), `apps/sandbox/check_production_bundle.ts`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | E (public API only; starts with Levels against stubs)       |
+| **D. Demo + docs**                        | `apps/demo/**`, `docs/demo-game.md`, `docs/features.md`, `docs/roadmap/m02-physics-and-controllers.md`, `docs/roadmap/README.md`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | E (public API only)                                         |
 
 ### 16.2 The internal backend seam (fixed by stream 0)
 
@@ -3139,9 +4026,24 @@ export type DebugBodyClass = "static" | "dynamic" | "sleeping" | "driven" | "cha
 /** Created once by physics.debugDraw; the backend calls it for every collider (§6.6). */
 export interface DebugVisitor {
   /** Primitive shapes from slot data. size: box = full size; sphere: x = radius; capsule, cylinder, cone: x = radius, y = total height. */
-  shape(entity: EntityId, kind: "box" | "sphere" | "capsule" | "cylinder" | "cone", position: Readonly<Vec3>, rotation: Readonly<Quat>, size: Readonly<Vec3>, bodyClass: DebugBodyClass, sensor: boolean, oneWay: boolean): void;
+  shape(
+    entity: EntityId,
+    kind: "box" | "sphere" | "capsule" | "cylinder" | "cone",
+    position: Readonly<Vec3>,
+    rotation: Readonly<Quat>,
+    size: Readonly<Vec3>,
+    bodyClass: DebugBodyClass,
+    sensor: boolean,
+    oneWay: boolean,
+  ): void;
   /** debugRender segments of convex hulls, trimeshes and heightfields. */
-  line(from: Readonly<Vec3>, to: Readonly<Vec3>, bodyClass: DebugBodyClass, sensor: boolean, oneWay: boolean): void;
+  line(
+    from: Readonly<Vec3>,
+    to: Readonly<Vec3>,
+    bodyClass: DebugBodyClass,
+    sensor: boolean,
+    oneWay: boolean,
+  ): void;
   /** One solver contact point of an awake pair. */
   contact(point: Readonly<Vec3>): void;
 }
@@ -3181,12 +4083,42 @@ export interface PhysicsBackend {
   /** Translate every body and static collider by `delta` (Floating Origin, §7.2). */
   shiftOrigin(delta: Readonly<Vec3>): void;
   /** false when asleep. */
-  readBody(entity: EntityId, outPosition: Vec3, outRotation: Quat, outVelocity: Vec3, outAngular: Vec3): boolean;
+  readBody(
+    entity: EntityId,
+    outPosition: Vec3,
+    outRotation: Quat,
+    outVelocity: Vec3,
+    outAngular: Vec3,
+  ): boolean;
   /** Queries; `direction` is unit length, `mask` comes from collision_layers.ts (cached by content). */
-  castRay(origin: Readonly<Vec3>, direction: Readonly<Vec3>, maxDistance: number, mask: number, exclude: EntityId | null, includeSensors: boolean, out: BackendHit): boolean;
-  castShape(shape: QueryShape, origin: Readonly<Vec3>, direction: Readonly<Vec3>, maxDistance: number, mask: number, exclude: EntityId | null, includeSensors: boolean, out: BackendHit): boolean;
+  castRay(
+    origin: Readonly<Vec3>,
+    direction: Readonly<Vec3>,
+    maxDistance: number,
+    mask: number,
+    exclude: EntityId | null,
+    includeSensors: boolean,
+    out: BackendHit,
+  ): boolean;
+  castShape(
+    shape: QueryShape,
+    origin: Readonly<Vec3>,
+    direction: Readonly<Vec3>,
+    maxDistance: number,
+    mask: number,
+    exclude: EntityId | null,
+    includeSensors: boolean,
+    out: BackendHit,
+  ): boolean;
   /** Writes Entities into `out` (cleared first, ascending id, each once); returns the count. */
-  overlap(shape: QueryShape, position: Readonly<Vec3>, mask: number, exclude: EntityId | null, includeSensors: boolean, out: EntityId[]): number;
+  overlap(
+    shape: QueryShape,
+    position: Readonly<Vec3>,
+    mask: number,
+    exclude: EntityId | null,
+    includeSensors: boolean,
+    out: EntityId[],
+  ): number;
   readonly events: PhysicsEventBuffers;
   readonly stats: BackendStats;
   /** Debug view only (§6.6); at most `maxContacts` contact() calls. */
@@ -3196,14 +4128,51 @@ export interface PhysicsBackend {
 }
 
 /** Creates a ready backend (load_rapier + World for Rapier). Rejects with TAE6002 when Rapier fails to load. */
-export type PhysicsBackendFactory = (options: ResolvedPhysicsOptions, fixedDelta: number) => Promise<PhysicsBackend>;
+export type PhysicsBackendFactory = (
+  options: ResolvedPhysicsOptions,
+  fixedDelta: number,
+) => Promise<PhysicsBackend>;
 // rapier_backend.ts: export const createRapierBackend: PhysicsBackendFactory;
 // testing/fake_backend.ts: export const createFakeBackend: PhysicsBackendFactory;
 
 // packages/physics/src/testing/physics_test_plugin.ts (internal)
 /** The physics Plugin with an injected backend. createPhysicsPlugin(o) = createPhysicsPluginWithBackend(o, createRapierBackend). */
-export function createPhysicsPluginWithBackend(options: PhysicsOptions | undefined, createBackend: PhysicsBackendFactory): Plugin;
+export function createPhysicsPluginWithBackend(
+  options: PhysicsOptions | undefined,
+  createBackend: PhysicsBackendFactory,
+): Plugin;
 ```
+
+Implementation note (stream 0): `createPhysicsPluginWithBackend` is defined in
+`src/physics_plugin.ts` next to `createPhysicsPlugin` (so production code never imports
+`src/testing/`) and re-exported by `src/testing/physics_test_plugin.ts`, which also holds the
+fixtures `physicsTestSimulation` and `physicsTestFailingBackend`. Until stream P1 lands,
+`createRapierBackend` rejects with TAE6002.
+
+Implementation note (stream P1): `PhysicsBackend` gains four internal members: `attach(world,
+log)` (called by the Plugin's load right after the factory resolved: the backends read
+`perspective`, the tracked origin, joint-target liveness and log through the Plugin logger),
+`record(entity)` (the backend-independent `SlotRecord` that writeback and `teleport()` use),
+`oneWayTop(collider)` (cached top of a one-way collider, NaN otherwise) and `recover()` (§7.5:
+drop every slot without touching Rapier, synthesize "disabled" exits, fresh World; the Resource then
+rebuilds and settles). The Rapier slot (`RapierSlot`) and the context handed to
+`rapier_character.ts` (`RapierCharacterContext`: module, current World, `slotOf`,
+`slotOfCollider`) live in `src/backend/rapier_slots.ts`; the body build creates the capsule and
+both KCCs with stream P2's `characterColliderDesc` and `configureCharacterControllers`. Test
+fixtures added: `physicsTestRapierSimulation`, `physicsTestFloor`, `physicsTestBox`,
+`physicsTestEventLog`.
+
+Implementation note (stream P2): `CharacterMoveRequest.ignoreOneWay(collider)` answers "may this
+character pass one-way colliders right now?" from its own state only (rising, `velocity.y > 0`, or
+inside `dropThroughEndTick`); the feet-below-top part of the §6.2 rule needs the collider's cached
+top and is applied by the backend side (`rapier_character.ts` through `slotOfCollider(h).oneWayTop`,
+`fake_character.ts` from the box), with the feet height from the start pose of the move. The fake's
+character table lives in `testing/fake_character.ts` (`syncFakeCharacter`, `removeFakeCharacter`,
+`setFakeCharacterPosition`, `readFakeCharacterPosition`, `moveFakeCharacter`), which the fake
+backend calls. Test fixtures of stream P2: `testing/character_harness.ts` (`PhysicsTestCharacter`:
+one character stepped through `stepCharacter` against a fake scene) and
+`testing/character_scene.ts` (`physicsTestCharacterScene`: a settled Rapier-backed scene with
+blocks, characters, event collection and a move-result spy).
 
 Test injection: physics tests (`physics_alloc_test.ts` with `createFakeBackend`,
 `physics_plugin_test.ts` with a factory that rejects with TAE6002) build a Simulation with
@@ -3297,6 +4266,10 @@ and stall tests wait for P1.
   input default since M02"; the M02 slice's "follow and side-scroller cameras" becomes
   "a three-quarter camera following the player and the side-scroller camera".
 - **docs/errors.md:** headings for every code in §12 (TAE1114 included).
+- **AGENTS.md** (added in review): the status line names M02 and both contracts (M02 wins where
+  they disagree); the Map adds `packages/physics/` and `apps/demo/`; Commands add `dev:demo`
+  and `recordings` and say that `e2e` covers the sandbox and the demo. Every milestone updates
+  AGENTS.md with its README and roadmap pages.
 - **docs/adr/README.md:** list 0028–0032.
 - **Package READMEs:** physics (responsibilities, Must NOT, the per-mode knob table with rationale
   from §5.1/§5.4, the lane-locked move and other KCC limits, the PERF-05 review checklist and the
@@ -3313,7 +4286,16 @@ and stall tests wait for P1.
   4,333 kB raw). Stream P1 checks `deno task dev` loads the compat module on day 1; if the Deno Vite
   plugin fails on it, both configs add `optimizeDeps: { exclude: ["@dimforge/rapier3d-compat"] }`
   and nothing else.
+
+  Implementation note (stream P1, day 1): `deno task dev` (Vite 8.3.8 with @deno/vite-plugin)
+  pre-bundles and serves the compat module without changes ("dependency optimized:
+  @dimforge/rapier3d-compat"); in the browser `loadRapier()` resolved 0.21.0, a World stepped and a
+  dropped ball fell. No `optimizeDeps.exclude` is needed.
 - **`check_production_bundle.ts`:** also asserts Rapier is in a separate chunk, not the entry chunk.
+  Implementation note (review): the check covers `apps/sandbox/dist` and `apps/demo/dist`, and
+  fails when the Rapier chunk is an entry, a `<link rel="modulepreload">` of `index.html` or
+  reachable from an entry through static imports. The layering test also reports every static
+  edge from `packages/physics/` to anything but physics and core (npm, jsr and https included).
 - **Template (`templates/content/toyart-game/`):** no change needed: `rig: "auto"` keeps the
   three-quarter rig for the default `full3d` Perspective.
 
@@ -3321,15 +4303,15 @@ and stall tests wait for P1.
 
 ## 18. Deferred to later milestones
 
-| Milestone / item                   | Seam left in M02                                                                                 | What plugs in                                                                                                                         |
-| ---------------------------------- | ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------- |
-| M03 Storybook preset               | `CAMERA_RIG_DEFAULTS.sideScroller`; `camera.trauma`; `characterLanded`/`characterJumped` events  | Side-scroller numbers move into `CameraStyle` (additive); ANI-02 squash on landing/jump events; `reduceMotion` feeds `renderer.shakeScale` |
-| M04 Level JSON                     | every physics Component is plain data; `LevelDefinition.perspective`                             | Level JSON carries them unchanged; Prefabs for platforms and gears                                                                    |
-| M05 settings, Binding Contexts     | `haptics.intensity`, `renderer.shakeScale` in memory; one input for all `playerInput` Entities   | Persisted accessibility settings; per-player Binding Contexts                                                                         |
-| M08 editor                         | `physics.debugView`; schemas with units and ranges                                               | Physics tools (collider gizmos, layer matrix editor)                                                                                  |
-| M09 Prediction                     | intent stamps never written by physics; controllers re-steppable from Component data; Tick-latched input; `haptics.muted`; `hashWorld`; recordings | Prediction replays intents per Tick; full Simulation State capture/restore (Rapier snapshots are VERIFIED exact) behind a new ADR; server sanity checks use `ground.maxSpeed` |
-| M10 Saves                          | Components are the source of truth                                                               | Portable state capture for Saves                                                                                                      |
-| M13 Recenter (PHY-16)              | `origin_shift.ts` reacts to `floatingOrigin.version`                                             | The Recenter itself                                                                                                                   |
-| PHY-19 special volumes (Could)     | sensors, triggers, synthesized exits                                                             | Water, wind, gravity volumes as sensor-driven forces                                                                                  |
-| PHY-22 ragdoll (Later)             | joints; multibody not used                                                                       | Multibody joint chains                                                                                                                |
-| Not in M02                         | —                                                                                                | Own collide-and-slide mover (would let Z-locked characters slide along geometry not aligned with the lane); characters standing on characters; reducing Rapier's per-registered-body `world.step` garbage (upstream or a Rapier upgrade); rotated one-way "up"; colliders on child Entities; canonical ascending-id query order; cross-build determinism (`rapier3d-deterministic-compat`); camera rigs computed as Tick data |
+| Milestone / item               | Seam left in M02                                                                                                                                   | What plugs in                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| M03 Storybook preset           | `CAMERA_RIG_DEFAULTS.sideScroller`; `camera.trauma`; `characterLanded`/`characterJumped` events                                                    | Side-scroller numbers move into `CameraStyle` (additive); ANI-02 squash on landing/jump events; `reduceMotion` feeds `renderer.shakeScale`                                                                                                                                                                                                                                                                                    |
+| M04 Level JSON                 | every physics Component is plain data; `LevelDefinition.perspective`                                                                               | Level JSON carries them unchanged; Prefabs for platforms and gears                                                                                                                                                                                                                                                                                                                                                            |
+| M05 settings, Binding Contexts | `haptics.intensity`, `renderer.shakeScale` in memory; one input for all `playerInput` Entities                                                     | Persisted accessibility settings; per-player Binding Contexts                                                                                                                                                                                                                                                                                                                                                                 |
+| M08 editor                     | `physics.debugView`; schemas with units and ranges                                                                                                 | Physics tools (collider gizmos, layer matrix editor)                                                                                                                                                                                                                                                                                                                                                                          |
+| M09 Prediction                 | intent stamps never written by physics; controllers re-steppable from Component data; Tick-latched input; `haptics.muted`; `hashWorld`; recordings | Prediction replays intents per Tick; full Simulation State capture/restore (Rapier snapshots are VERIFIED exact) behind a new ADR; server sanity checks use `ground.maxSpeed`                                                                                                                                                                                                                                                 |
+| M10 Saves                      | Components are the source of truth                                                                                                                 | Portable state capture for Saves                                                                                                                                                                                                                                                                                                                                                                                              |
+| M13 Recenter (PHY-16)          | `origin_shift.ts` reacts to `floatingOrigin.version`                                                                                               | The Recenter itself                                                                                                                                                                                                                                                                                                                                                                                                           |
+| PHY-19 special volumes (Could) | sensors, triggers, synthesized exits                                                                                                               | Water, wind, gravity volumes as sensor-driven forces                                                                                                                                                                                                                                                                                                                                                                          |
+| PHY-22 ragdoll (Later)         | joints; multibody not used                                                                                                                         | Multibody joint chains                                                                                                                                                                                                                                                                                                                                                                                                        |
+| Not in M02                     | —                                                                                                                                                  | Own collide-and-slide mover (would let Z-locked characters slide along geometry not aligned with the lane); characters standing on characters; reducing Rapier's per-registered-body `world.step` garbage (upstream or a Rapier upgrade); rotated one-way "up"; colliders on child Entities; canonical ascending-id query order; cross-build determinism (`rapier3d-deterministic-compat`); camera rigs computed as Tick data |

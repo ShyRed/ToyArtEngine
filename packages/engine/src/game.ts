@@ -8,13 +8,15 @@ import type {
   DebugDraw,
   EventBus,
   FrameReport,
+  HashWorldOptions,
   Logger,
   RegistryView,
   SeededRandom,
   TimeControl,
   World,
 } from "@toyart/core";
-import type { GameInput } from "@toyart/input";
+import type { GameInput, Haptics } from "@toyart/input";
+import type { PhysicsWorld } from "@toyart/physics";
 import type { Renderer } from "@toyart/render";
 import type { StyleState } from "@toyart/style";
 import type { ToyArtAutomation } from "./automation.ts";
@@ -43,8 +45,19 @@ export interface GameBase {
   readonly log: Logger;
   /** The automation API (also installed as window.__toyart in browser Games when enabled). */
   readonly automation: ToyArtAutomation;
+  /** Resource "physics". */
+  readonly physics: PhysicsWorld;
+  /** Resource "haptics". */
+  readonly haptics: Haptics;
+  /** hashWorld(world, options) (core §3.5 of the M02 contract): the State Hash. */
+  stateHash(options?: HashWorldOptions): number;
   readonly state: GameState;
-  /** Browser: mount, create the renderer, attach devices, load options.level, start the loop. Headless: load options.level. */
+  /**
+   * Browser: create the renderer while every Plugin's load runs (Rapier), then mount, attach
+   * devices, load options.level and start the loop. Headless: await every Plugin's load, then load
+   * options.level. A rejected load rolls start() back and rethrows that Plugin's error unchanged
+   * (physics: TAE6002).
+   */
   start(): Promise<void>;
   /**
    * Stop the loop, detach devices, dispose GPU resources, run Plugin disposers. Later calls throw
@@ -61,7 +74,12 @@ export interface GameBase {
   step(ticks?: number): void;
   /** One Frame with this real delta in seconds, through the accumulator (tests of catch-up and time scale). */
   advance(realDeltaSeconds: number): FrameReport;
-  /** Despawn every Entity, spawn the Level's entities, run its setup. Outside phases only (TAE1110). */
+  /**
+   * Validate the Level (TAE1001, TAE1003, TAE1114), despawn every Entity, reset physics, set the
+   * Level's Perspective, spawn its entities, run its setup and settle physics, so queries and
+   * Character Controllers see it from its first Tick. Outside phases only (TAE1110); from gameplay
+   * use the `level` Resource's `request` (Tick boundary).
+   */
   loadLevel(level: LevelDefinition): Promise<void>;
   setSystemEnabled(name: string, enabled: boolean): void;
   /**
@@ -80,8 +98,11 @@ export interface BrowserGame extends GameBase {
   readonly kind: "browser";
   /** The renderer: backend, canvas, stats and capture. Exists from creation; draws after start(). */
   readonly renderer: Renderer;
-  /** `overlay`: the F3 debug panel is shown (setting it shows/hides it). `draw`: debug drawing. */
-  readonly debug: { overlay: boolean; readonly draw: DebugDraw };
+  /**
+   * `overlay`: the F3 debug panel is shown (setting it shows/hides it). `physics` mirrors
+   * physics.debugView (F4 toggles it when `debug` is on). `draw`: debug drawing.
+   */
+  readonly debug: { overlay: boolean; physics: boolean; readonly draw: DebugDraw };
   /** Dynamic import of @toyart/editor. TAE9002 when options.editor is false. */
   openEditor(): Promise<void>;
 }

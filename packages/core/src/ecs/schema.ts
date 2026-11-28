@@ -42,7 +42,10 @@ export type Unit =
   | "s"
   | "kg"
   | "px"
-  | "ratio";
+  | "ratio"
+  | "N"
+  | "N*s"
+  | "kg/m3";
 
 interface FieldBase {
   /** One line shown in the inspector, the catalog and validation errors. */

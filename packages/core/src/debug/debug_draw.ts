@@ -3,15 +3,25 @@
  *
  * Core records commands into preallocated buffers: one buffer per lifetime ("tick" and "frame"),
  * each holding 8192 line segments and 256 text labels. Every shape becomes segments (a box 12, an
- * arrow 5, a sphere 3 circles of {@link SPHERE_CIRCLE_SEGMENTS}). A shape that does not fit is
+ * arrow 5, a sphere 3 circles of {@link SPHERE_CIRCLE_SEGMENTS}; M02: an oriented box 12, a circle
+ * 16, a capsule 68, generated in `debug_draw_shapes.ts`). A shape that does not fit is
  * dropped whole, and TAE1304 is logged once per Frame. Recording never allocates.
  *
  * @module
  */
 
-import type { ColorRef, Vec3 } from "../ecs/schema.ts";
+import type { ColorRef, Quat, Vec3 } from "../ecs/schema.ts";
 import { coreErrors } from "../errors/core_errors.ts";
 import { getLogger } from "../log/logger.ts";
+import {
+  CAPSULE_SEGMENTS,
+  capsuleSegments,
+  CIRCLE_SEGMENTS,
+  circleSegments,
+  ORIENTED_BOX_SEGMENTS,
+  orientedBoxSegments,
+  type SegmentSink,
+} from "./debug_draw_shapes.ts";
 
 /**
  * Immediate-mode debug shapes in World Positions. Calls made in Tick phases last until the next Tick
@@ -25,6 +35,23 @@ export interface DebugDraw {
   box(center: Readonly<Vec3>, size: Readonly<Vec3>, color?: ColorRef): void;
   sphere(center: Readonly<Vec3>, radius: number, color?: ColorRef): void;
   text(position: Readonly<Vec3>, text: string, color?: ColorRef): void;
+  /** Box of full `size` (like box(center, size), mesh.size and collider box.size) rotated by `rotation`: 12 segments. */
+  orientedBox(
+    center: Readonly<Vec3>,
+    size: Readonly<Vec3>,
+    rotation: Readonly<Quat>,
+    color?: ColorRef,
+  ): void;
+  /** Circle of 16 segments in the plane through `center` with unit normal `axis`. */
+  circle(center: Readonly<Vec3>, axis: Readonly<Vec3>, radius: number, color?: ColorRef): void;
+  /** Y-up capsule (total height incl. caps) rotated by `rotation`: 2 circles + 4 lines + 4 half circles of 8 = 68 segments. */
+  capsule(
+    center: Readonly<Vec3>,
+    rotation: Readonly<Quat>,
+    radius: number,
+    height: number,
+    color?: ColorRef,
+  ): void;
   /**
    * The recorded shapes, for render's `debug_draw_three.ts` (read-only; core clears them). `tick`
    * holds what Tick phases drew since the latest Tick started, `frame` what this Frame drew.
@@ -61,6 +88,8 @@ export const SPHERE_CIRCLE_SEGMENTS = 16;
 const ARROW_SEGMENTS = 5;
 /** Segments of a box. */
 const BOX_SEGMENTS = 12;
+/** No rotation (for box()). */
+const IDENTITY_ROTATION: Readonly<Quat> = Object.freeze({ x: 0, y: 0, z: 0, w: 1 });
 /** Arrow head length as a fraction of the arrow length. */
 const ARROW_HEAD_FRACTION = 0.2;
 
@@ -79,7 +108,7 @@ export interface DebugDrawInternal extends DebugDraw {
 
 const log = getLogger("core");
 
-class Buffer implements DebugDrawBuffer {
+class Buffer implements DebugDrawBuffer, SegmentSink {
   segmentCount = 0;
   readonly segmentPositions = new Float64Array(DEBUG_DRAW_SEGMENT_CAPACITY * 6);
   readonly segmentColors: (ColorRef | undefined)[] = new Array(DEBUG_DRAW_SEGMENT_CAPACITY).fill(
@@ -114,6 +143,20 @@ class Buffer implements DebugDrawBuffer {
     positions[offset + 3] = bx;
     positions[offset + 4] = by;
     positions[offset + 5] = bz;
+    this.segmentColors[this.segmentCount] = color;
+    this.segmentCount++;
+  }
+
+  /** {@link SegmentSink}: the segment between two points stored in `points` (no number arguments). */
+  segmentFrom(points: Float64Array, from: number, to: number, color: ColorRef | undefined): void {
+    const offset = this.segmentCount * 6;
+    const positions = this.segmentPositions;
+    positions[offset] = points[from];
+    positions[offset + 1] = points[from + 1];
+    positions[offset + 2] = points[from + 2];
+    positions[offset + 3] = points[to];
+    positions[offset + 4] = points[to + 1];
+    positions[offset + 5] = points[to + 2];
     this.segmentColors[this.segmentCount] = color;
     this.segmentCount++;
   }
@@ -233,25 +276,9 @@ class Recorder implements DebugDrawInternal {
     if (!this.enabled) return;
     const buffer = this.#reserve(BOX_SEGMENTS, "segments");
     if (buffer === undefined) return;
-    const x0 = center.x - size.x / 2;
-    const x1 = center.x + size.x / 2;
-    const y0 = center.y - size.y / 2;
-    const y1 = center.y + size.y / 2;
-    const z0 = center.z - size.z / 2;
-    const z1 = center.z + size.z / 2;
-    // Bottom and top rectangles, then the four vertical edges.
-    buffer.segment(x0, y0, z0, x1, y0, z0, color);
-    buffer.segment(x1, y0, z0, x1, y0, z1, color);
-    buffer.segment(x1, y0, z1, x0, y0, z1, color);
-    buffer.segment(x0, y0, z1, x0, y0, z0, color);
-    buffer.segment(x0, y1, z0, x1, y1, z0, color);
-    buffer.segment(x1, y1, z0, x1, y1, z1, color);
-    buffer.segment(x1, y1, z1, x0, y1, z1, color);
-    buffer.segment(x0, y1, z1, x0, y1, z0, color);
-    buffer.segment(x0, y0, z0, x0, y1, z0, color);
-    buffer.segment(x1, y0, z0, x1, y1, z0, color);
-    buffer.segment(x1, y0, z1, x1, y1, z1, color);
-    buffer.segment(x0, y0, z1, x0, y1, z1, color);
+    // The unrotated oriented box: the same corners and edge order as M01's axis-aligned box, and
+    // allocation-free (passing a dozen fractional corner numbers per segment call allocated).
+    orientedBoxSegments(buffer, center, size, IDENTITY_ROTATION, color);
   }
 
   sphere(center: Readonly<Vec3>, radius: number, color?: ColorRef): void {
@@ -282,6 +309,38 @@ class Recorder implements DebugDrawInternal {
     buffer.labelTexts[index] = text;
     buffer.labelColors[index] = color;
     buffer.labelCount++;
+  }
+
+  orientedBox(
+    center: Readonly<Vec3>,
+    size: Readonly<Vec3>,
+    rotation: Readonly<Quat>,
+    color?: ColorRef,
+  ): void {
+    if (!this.enabled) return;
+    const buffer = this.#reserve(ORIENTED_BOX_SEGMENTS, "segments");
+    if (buffer === undefined) return;
+    orientedBoxSegments(buffer, center, size, rotation, color);
+  }
+
+  circle(center: Readonly<Vec3>, axis: Readonly<Vec3>, radius: number, color?: ColorRef): void {
+    if (!this.enabled) return;
+    const buffer = this.#reserve(CIRCLE_SEGMENTS, "segments");
+    if (buffer === undefined) return;
+    circleSegments(buffer, center, axis, radius, color);
+  }
+
+  capsule(
+    center: Readonly<Vec3>,
+    rotation: Readonly<Quat>,
+    radius: number,
+    height: number,
+    color?: ColorRef,
+  ): void {
+    if (!this.enabled) return;
+    const buffer = this.#reserve(CAPSULE_SEGMENTS, "segments");
+    if (buffer === undefined) return;
+    capsuleSegments(buffer, center, rotation, radius, height, color);
   }
 
   /** The current buffer if `count` more segments or labels fit; otherwise warns (once per Frame). */

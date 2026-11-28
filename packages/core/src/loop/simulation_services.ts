@@ -12,6 +12,7 @@
 
 import type { DebugDrawInternal } from "../debug/debug_draw.ts";
 import type { World } from "../ecs/world.ts";
+import type { Perspective } from "../perspective.ts";
 import type { RegistryView } from "../schedule/registry.ts";
 import type { SimulationClock } from "./time.ts";
 
@@ -19,6 +20,8 @@ import type { SimulationClock } from "./time.ts";
 export interface SimulationServices {
   readonly clock: SimulationClock;
   readonly debugDraw: DebugDrawInternal;
+  /** SimulationOptions.perspective (default "full3d"): the `perspective` Resource's start value. */
+  readonly perspective: Perspective;
 }
 
 const servicesByRegistry = new WeakMap<RegistryView, SimulationServices>();

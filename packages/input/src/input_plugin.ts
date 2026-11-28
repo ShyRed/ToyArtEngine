@@ -1,5 +1,6 @@
 /**
- * Plugin "input": Resource `input`, Systems `input.poll` (phase input) and `input.latch` (preTick).
+ * Plugin "input": Resources `input` and `haptics`, Systems `input.poll` (phase input),
+ * `input.latch` (preTick) and `input.haptics` (postRender).
  *
  * @module
  */
@@ -7,6 +8,8 @@
 import { definePlugin, defineResource, defineSystem, type Plugin, type World } from "@toyart/core";
 import { describeValue } from "./bindings.ts";
 import type { InputOptions } from "./default_bindings.ts";
+import { HapticsResource } from "./haptics.ts";
+import { hapticsSystem } from "./haptics_system.ts";
 import { inputErrors } from "./input_errors.ts";
 import { InputRuntime } from "./input_state.ts";
 import { resolveInputOptions } from "./resolve_input_options.ts";
@@ -35,7 +38,8 @@ const latch = defineSystem({
 });
 
 /**
- * Plugin "input": Resource `input`, Systems `input.poll` (phase input) and `input.latch` (preTick).
+ * Plugin "input": Resources `input` and `haptics`, Systems `input.poll` (phase input),
+ * `input.latch` (preTick) and `input.haptics` (postRender).
  *
  * The options are merged over {@link defaultInputOptions} and validated here, so `createGame`
  * throws before anything runs: TAE3002 (unknown Binding), TAE3003 (dimension mismatch) or TAE3005
@@ -56,12 +60,13 @@ export function createInputPlugin(
   const resolved = resolveInputOptions(options);
   const InputResource = defineResource("input", {
     doc: "Action and Axis state for this Game: Tick-latched in Tick phases, per Frame otherwise.",
-    create: (world: World) => new InputRuntime(world, resolved),
+    // corePlugin registers (and creates) the time Resource first.
+    create: (world: World) => new InputRuntime(world, resolved, world.resource("time")),
   });
   return definePlugin({
     name: "input",
-    doc: "Device-independent Actions and Axes, Tick latching and injection.",
-    resources: [InputResource],
-    systems: { poll, latch },
+    doc: "Device-independent Actions and Axes, Tick latching, injection and haptics.",
+    resources: [InputResource, HapticsResource],
+    systems: { poll, latch, haptics: hapticsSystem },
   });
 }

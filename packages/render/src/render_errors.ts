@@ -34,9 +34,13 @@ export const renderErrorTemplates = {
     title: "Several active cameras",
     level: "warn",
     what: (p) =>
-      `${p.cameras.length} active camera Entities (${p.cameras.join(", ")}); using ${p.used}.`,
-    why: () => "Exactly one active camera is used: the one with the lowest id.",
-    fix: () => "Set camera.active to false on the cameras that should not be used.",
+      `${p.cameras.length} active camera Entities share the top priority (${
+        p.cameras.join(", ")
+      }); using ${p.used}.`,
+    why: () =>
+      "Exactly one active camera is used: the highest camera.priority wins, and among active cameras with the same top priority the lowest id.",
+    fix: () =>
+      "Set camera.active to false on the cameras that should not be used, or give the intended one a higher camera.priority.",
   }),
   noActiveCamera: errorTemplate<{ frame: number }>()({
     code: "TAE2004",
@@ -67,6 +71,15 @@ export const renderErrorTemplates = {
       "The browser or driver took the GPU away (driver reset, GPU process crash, a background tab on some mobile browsers); nothing is drawn any more, while the simulation keeps running.",
     fix: () =>
       "Reload the page. If it happens often, try ?renderer=webgl2 or a lower quality; recreating the renderer automatically arrives in a later milestone.",
+  }),
+  invalidCameraSettings: errorTemplate<{ entity: number; reason: string }>()({
+    code: "TAE2007",
+    title: "Invalid camera settings",
+    level: "warn",
+    what: (p) => `Camera ${p.entity}: ${p.reason}; the invalid part is ignored.`,
+    why: () =>
+      "bounds.min exceeds bounds.max on some axis, or rigSettings.minPitchDeg exceeds rigSettings.maxPitchDeg.",
+    fix: () => "Swap or fix the bounds or pitch limits.",
   }),
 } as const;
 

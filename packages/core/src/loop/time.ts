@@ -62,6 +62,13 @@ export const timer: {
   done(time: TickTime | FrameTime, endTick: number): boolean;
   /** Seconds left, 0 when done. */
   remaining(time: TickTime | FrameTime, endTick: number): number;
+  /**
+   * Whole Ticks inside an inclusive tolerance window: floor(seconds / fixedDelta + 1e-9).
+   * Two events k Ticks apart are "within" the window when k <= windowTicks. At 60 Hz: 0.1 s -> 6,
+   * 0.12 s -> 7, 0 -> 0. Negative or NaN seconds -> 0. Use it for tolerances (coyote time, jump
+   * buffer, pressedWithin); use start() for durations.
+   */
+  windowTicks(time: TickTime | FrameTime, seconds: number): number;
 } = {
   start(time, seconds) {
     // Negative or NaN durations end at once (the current Tick).
@@ -74,6 +81,10 @@ export const timer: {
   remaining(time, endTick) {
     if (endTick < 0 || time.tick >= endTick) return 0;
     return (endTick - time.tick) * time.fixedDelta;
+  },
+  windowTicks(time, seconds) {
+    // `seconds > 0` is false for NaN too, so negative and NaN windows are empty.
+    return seconds > 0 ? Math.floor(seconds / time.fixedDelta + TIMER_EPSILON) : 0;
   },
 };
 

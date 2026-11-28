@@ -1,8 +1,10 @@
 /**
- * The DEV-08 debug overlay (§8.4): a small HTML panel in the Overlay root, toggled with F3 or
- * `game.debug.overlay`. It shows FPS, frame ms, Ticks in the last Frame, dropped Ticks, the renderer
- * backend, the Entity count, draw calls, triangles and JS heap MB (where `performance.memory` exists),
- * and writes the DOM at most 4 times per second.
+ * The DEV-08 debug overlay (§8.4 of the M01 contract, §10.4 of the M02 contract): a small HTML
+ * panel in the Overlay root, toggled with F3 or `game.debug.overlay`. It shows FPS, frame ms, Ticks
+ * in the last Frame, dropped Ticks, the renderer backend, the Entity count, draw calls, triangles,
+ * physics bodies (awake / total), Character Controllers and the last physics step's ms, and JS heap
+ * MB (where `performance.memory` exists), and writes the DOM at most 4 times per second. F4 toggles
+ * the physics debug view (`physics.debugView`, also `game.debug.physics`).
  *
  * The frame-time graph, network stats and Chunk states arrive with the features they display (owner
  * decision, §17).
@@ -13,6 +15,7 @@
  */
 
 import type { TimeControl, World } from "@toyart/core";
+import type { PhysicsWorld } from "@toyart/physics";
 import type { Renderer } from "@toyart/render";
 
 /** What one overlay refresh shows. */
@@ -25,6 +28,13 @@ export interface OverlaySnapshot {
   readonly entities: number;
   readonly drawCalls: number;
   readonly triangles: number;
+  /** Physics counters (`physics.stats`), or null without a physics Resource. */
+  readonly physics: {
+    readonly bodies: number;
+    readonly awakeBodies: number;
+    readonly characters: number;
+    readonly stepMs: number;
+  } | null;
   /** null where `performance.memory` does not exist. */
   readonly heapMb: number | null;
 }
@@ -66,6 +76,14 @@ export function overlayRows(snapshot: OverlaySnapshot): OverlayRow[] {
     { key: "draw-calls", label: "Draw calls", value: String(snapshot.drawCalls) },
     { key: "triangles", label: "Triangles", value: String(snapshot.triangles) },
   ];
+  const physics = snapshot.physics;
+  if (physics !== null) {
+    rows.push(
+      { key: "bodies", label: "Bodies", value: `${physics.awakeBodies} / ${physics.bodies}` },
+      { key: "characters", label: "Characters", value: String(physics.characters) },
+      { key: "physics-ms", label: "Physics", value: `${physics.stepMs.toFixed(2)} ms` },
+    );
+  }
   if (snapshot.heapMb !== null) {
     rows.push({ key: "heap", label: "JS heap", value: `${snapshot.heapMb.toFixed(1)} MB` });
   }
@@ -92,14 +110,22 @@ const PANEL_CSS = `
 [data-toyart-debug-overlay] .toyart-overlay-label { opacity: 0.7; }
 `;
 
+/** What the overlay reads. `physics` is optional so the panel also works without physics. */
+export interface OverlaySource {
+  readonly world: World;
+  readonly time: TimeControl;
+  readonly renderer: Renderer;
+  readonly physics?: PhysicsWorld;
+}
+
 /**
- * Create the panel inside `root` (the Overlay root). `bindF3` adds a window keydown listener that
- * toggles it.
+ * Create the panel inside `root` (the Overlay root). `bindDebugKeys` adds a window keydown
+ * listener: F3 toggles the panel, F4 toggles the physics debug view.
  */
 export function createDebugOverlay(
   root: HTMLElement,
-  source: { readonly world: World; readonly time: TimeControl; readonly renderer: Renderer },
-  options: { readonly visible: boolean; readonly bindF3: boolean },
+  source: OverlaySource,
+  options: { readonly visible: boolean; readonly bindDebugKeys: boolean },
 ): DebugOverlay {
   const document = root.ownerDocument;
   const panel = document.createElement("div");
@@ -127,6 +153,12 @@ export function createDebugOverlay(
       entities: source.world.size,
       drawCalls: stats.drawCalls,
       triangles: stats.triangles,
+      physics: source.physics === undefined ? null : {
+        bodies: source.physics.stats.bodies,
+        awakeBodies: source.physics.stats.awakeBodies,
+        characters: source.physics.stats.characters,
+        stepMs: source.physics.stats.stepMs,
+      },
       heapMb: typeof memory?.usedJSHeapSize === "number"
         ? memory.usedJSHeapSize / (1024 * 1024)
         : null,
@@ -159,13 +191,18 @@ export function createDebugOverlay(
   };
 
   const onKeyDown = (event: KeyboardEvent) => {
-    if (event.code !== "F3" && event.key !== "F3") return;
-    event.preventDefault(); // F3 is the browser's "find next"
+    const key = debugKey(event);
+    if (key === null) return;
+    event.preventDefault(); // F3 is the browser's "find next", F4 closes windows in some browsers
+    if (key === "F4") {
+      if (source.physics !== undefined) source.physics.debugView = !source.physics.debugView;
+      return;
+    }
     visible = !visible;
     applyVisibility();
   };
   const view = document.defaultView;
-  if (options.bindF3) view?.addEventListener("keydown", onKeyDown);
+  if (options.bindDebugKeys) view?.addEventListener("keydown", onKeyDown);
 
   applyVisibility();
 
@@ -186,8 +223,17 @@ export function createDebugOverlay(
       write();
     },
     dispose() {
-      if (options.bindF3) view?.removeEventListener("keydown", onKeyDown);
+      if (options.bindDebugKeys) view?.removeEventListener("keydown", onKeyDown);
       panel.remove();
     },
   };
+}
+
+/** "F3" (overlay), "F4" (physics debug view) or null for any other key. */
+export function debugKey(
+  event: { readonly code?: string; readonly key?: string },
+): "F3" | "F4" | null {
+  if (event.code === "F3" || event.key === "F3") return "F3";
+  if (event.code === "F4" || event.key === "F4") return "F4";
+  return null;
 }

@@ -26,6 +26,7 @@ import type { SystemContext } from "../schedule/system.ts";
 import type { DebugDraw } from "../debug/debug_draw.ts";
 import type { Logger } from "../log/logger.ts";
 import type { ComponentName } from "../../mod.ts";
+import { isPerspective, type Perspective, PERSPECTIVES } from "../perspective.ts";
 import { provideSimulationServices } from "./simulation_services.ts";
 import { type FrameTime, SimulationClock, type TickTime, type TimeControl } from "./time.ts";
 
@@ -55,6 +56,8 @@ export interface SimulationOptions {
   readonly maxEventBacklog?: number;
   /** Debug drawing records commands. Default false. */
   readonly debugDraw?: boolean;
+  /** Start value of the `perspective` Resource. Default "full3d"; a value not in PERSPECTIVES is a TAE1112 problem. */
+  readonly perspective?: Perspective;
 }
 
 /** The DOM-free kernel: registry + World + scheduler + fixed-step loop. Headless and browser Games both use it. */
@@ -84,6 +87,27 @@ export interface Simulation {
   describeSchedule(): string;
   /** Full System name; unknown names throw TAE1113 with did-you-mean. */
   setSystemEnabled(name: string, enabled: boolean): void;
+  /**
+   * Run every registered Plugin's `load` once, in registration order. Later calls return the same
+   * promise. Rejects with the first failing Plugin's error (the remaining loads do not run); a call
+   * after that rejection retries, starting again with the Plugin whose load failed (loads that
+   * succeeded do not run again), so a failed `start()` (for example a network hiccup while Rapier
+   * loads) can be retried on the same Game.
+   * Outside phases only (TAE1110). After dispose(): TAE1111. A dispose() while loads are pending
+   * starts no further load; the promise then resolves with `loaded` still false.
+   */
+  load(): Promise<void>;
+  /** True once load() resolved (true at once when no Plugin has `load`). */
+  readonly loaded: boolean;
+  /**
+   * Run `callback` once, outside phases, right after the current Tick finished (postTick flush done,
+   * `time.tick` already incremented) and before the next Tick starts, also between the Ticks of one
+   * step(n) or advance() call. Called outside a phase, the callback runs after the next Tick that
+   * runs. Callbacks run in the order they were queued; structural changes inside apply immediately.
+   * A callback that throws is handled by the `onSystemError` policy as if it were a postTick System
+   * named `core.afterTick`. After dispose(): TAE1111.
+   */
+  afterTick(callback: () => void): void;
   /** Run Plugin disposers (reverse order); afterwards every method throws TAE1111. */
   dispose(): void;
 }
@@ -97,6 +121,7 @@ const DEFAULTS = {
   onSystemError: "throw",
   maxEventBacklog: 1024,
   debugDraw: false,
+  perspective: "full3d",
 } as const;
 /** Largest accepted maxCatchUpTicks. */
 const MAX_CATCH_UP_TICKS_LIMIT = 60;
@@ -110,6 +135,9 @@ const TICK_PHASES = ["preTick", "tick", "postTick"] as const;
 const FRAME_PHASES_AFTER_TICKS = ["preRender", "render", "postRender"] as const;
 
 const log = getLogger("core");
+
+/** The name afterTick callback failures are reported under (§3.3 of the M02 contract). */
+const AFTER_TICK_SYSTEM_NAME = "core.afterTick";
 
 /** A System as the loop runs it: its record plus its context, created once. */
 interface SystemRuntime {
@@ -170,7 +198,7 @@ export function createSimulation(options: SimulationOptions = {}): Simulation {
   // 3. Services, event bus and World; the World creates the Resources in registration order.
   const clock = new SimulationClock(settings.tickRate);
   const debugDraw = createDebugDraw({ enabled: settings.debugDraw });
-  provideSimulationServices(registry, { clock, debugDraw });
+  provideSimulationServices(registry, { clock, debugDraw, perspective: settings.perspective });
   const events = createEventBus({
     events: registry.events(),
     validate: settings.validate,
@@ -205,19 +233,23 @@ export function createSimulation(options: SimulationOptions = {}): Simulation {
     }));
   }
 
-  // 5. Plugin setups, in registration order; disposers run in reverse on dispose().
+  // 5. Plugin setups, in registration order; disposers run in reverse on dispose(). Each Plugin's
+  // context is created once and shared by its setup and its load (run later by load()).
   const disposers: (() => void)[] = [];
   const runDisposers = (): void => {
     while (disposers.length > 0) disposers.pop()!();
   };
+  const loaders: PluginLoader[] = [];
   try {
     for (const { name, plugin } of registry.pluginRecords()) {
-      if (plugin.setup === undefined) continue;
+      if (plugin.setup === undefined && plugin.load === undefined) continue;
       const context: PluginContext = {
         registry,
         log: getLogger(name),
         random: new SeededRandom(deriveSeed(settings.seed, "plugin", name)),
       };
+      if (plugin.load !== undefined) loaders.push({ load: plugin.load, context });
+      if (plugin.setup === undefined) continue;
       const disposer = plugin.setup(world, context);
       if (typeof disposer === "function") disposers.push(disposer);
     }
@@ -235,7 +267,14 @@ export function createSimulation(options: SimulationOptions = {}): Simulation {
     runtimesByPhase,
     describe: () => formatSchedule(schedule.rows) + unreadEventsNote(events),
     runDisposers,
+    loaders,
   });
+}
+
+/** One Plugin's load hook with the context its setup got. */
+interface PluginLoader {
+  readonly load: NonNullable<Plugin["load"]>;
+  readonly context: PluginContext;
 }
 
 /** Options with defaults applied, after validation. */
@@ -248,6 +287,7 @@ interface Settings {
   readonly onSystemError: SystemErrorPolicy;
   readonly maxEventBacklog: number;
   readonly debugDraw: boolean;
+  readonly perspective: Perspective;
 }
 
 /** Apply defaults; throw one TAE1112 listing every invalid option. */
@@ -261,6 +301,7 @@ function resolveOptions(options: SimulationOptions): Settings {
     onSystemError: options.onSystemError ?? DEFAULTS.onSystemError,
     maxEventBacklog: options.maxEventBacklog ?? DEFAULTS.maxEventBacklog,
     debugDraw: options.debugDraw ?? DEFAULTS.debugDraw,
+    perspective: options.perspective ?? DEFAULTS.perspective,
   };
   const problems: ValidationProblem[] = [];
   const problem = (path: string, expected: string, value: unknown): void => {
@@ -296,6 +337,9 @@ function resolveOptions(options: SimulationOptions): Settings {
   if (!ERROR_POLICIES.includes(settings.onSystemError)) {
     problem("onSystemError", `one of ${ERROR_POLICIES.join(", ")}`, settings.onSystemError);
   }
+  if (!isPerspective(settings.perspective)) {
+    problem("perspective", `one of ${PERSPECTIVES.join(", ")}`, settings.perspective);
+  }
   if (problems.length > 0) {
     throw coreErrors.invalidSimulationOptions({ site: "createSimulation()" }, problems);
   }
@@ -325,6 +369,7 @@ interface LoopParts {
   readonly runtimesByPhase: Readonly<Record<Phase, readonly SystemRuntime[]>>;
   readonly describe: () => string;
   readonly runDisposers: () => void;
+  readonly loaders: readonly PluginLoader[];
 }
 
 /** The Simulation implementation: the fixed-step loop around one World. */
@@ -341,6 +386,15 @@ class Loop implements Simulation {
   #disposed = false;
   /** performance.now() of the latest TAE1105 warning. */
   #lastCatchUpWarningAt = Number.NEGATIVE_INFINITY;
+  /** Callbacks queued by afterTick(), run after the next Tick (FIFO). */
+  readonly #afterTickQueue: (() => void)[] = [];
+  /** performance.now() of the latest "log"-policy record of a failing afterTick callback. */
+  #afterTickLoggedAt = Number.NEGATIVE_INFINITY;
+  /** The promise of the running or finished load(), or null before it and after a rejection. */
+  #loadPromise: Promise<void> | null = null;
+  /** How many Plugin loads resolved (a retry starts after them). */
+  #loadsDone = 0;
+  #loaded: boolean;
 
   constructor(parts: LoopParts) {
     this.#parts = parts;
@@ -348,6 +402,30 @@ class Loop implements Simulation {
     this.registry = parts.registry;
     this.time = parts.clock;
     this.random = new SeededRandom(deriveSeed(parts.settings.seed, "game"));
+    this.#loaded = parts.loaders.length === 0;
+  }
+
+  get loaded(): boolean {
+    return this.#loaded;
+  }
+
+  load(): Promise<void> {
+    this.#assertUsable("load()");
+    this.#assertOutsidePhase("load()");
+    if (this.#loadPromise === null) {
+      const promise = this.#runLoads();
+      this.#loadPromise = promise;
+      // A rejected load may be retried: forget the promise (the caller still gets the rejection).
+      promise.catch(() => {
+        if (this.#loadPromise === promise) this.#loadPromise = null;
+      });
+    }
+    return this.#loadPromise;
+  }
+
+  afterTick(callback: () => void): void {
+    this.#assertUsable("afterTick()");
+    this.#afterTickQueue.push(callback);
   }
 
   step(ticks = 1): void {
@@ -431,6 +509,18 @@ class Loop implements Simulation {
     this.#parts.runDisposers();
   }
 
+  /** Await every Plugin's load in registration order; start no further load after dispose(). */
+  async #runLoads(): Promise<void> {
+    const loaders = this.#parts.loaders;
+    while (this.#loadsDone < loaders.length) {
+      if (this.#disposed) return;
+      const { load, context } = loaders[this.#loadsDone];
+      await load(this.world, context);
+      this.#loadsDone += 1;
+    }
+    if (!this.#disposed) this.#loaded = true;
+  }
+
   #assertUsable(method: string): void {
     if (this.#disposed) throw coreErrors.simulationDisposed({ method });
   }
@@ -445,6 +535,56 @@ class Loop implements Simulation {
     debugDraw.clear("tick");
     for (let i = 0; i < TICK_PHASES.length; i++) this.#runPhase(TICK_PHASES[i]);
     clock.tick += 1;
+    if (this.#afterTickQueue.length > 0) this.#runAfterTickCallbacks();
+  }
+
+  /**
+   * Run the callbacks queued before this point, outside phases. Callbacks they queue stay in the
+   * queue for the next Tick. A throw follows the onSystemError policy (`core.afterTick`).
+   */
+  #runAfterTickCallbacks(): void {
+    const queue = this.#afterTickQueue;
+    const count = queue.length;
+    let ran = 0;
+    let failure: ToyArtError | undefined;
+    while (ran < count && failure === undefined) {
+      const callback = queue[ran];
+      ran += 1;
+      try {
+        callback();
+      } catch (cause) {
+        failure = this.#handleAfterTickError(cause);
+      }
+    }
+    queue.splice(0, ran);
+    if (failure !== undefined) throw failure;
+  }
+
+  /** The onSystemError policy for a throwing afterTick callback; returns the error to throw, if any. */
+  #handleAfterTickError(cause: unknown): ToyArtError | undefined {
+    const { settings, clock } = this.#parts;
+    const error = coreErrors.systemFailed({
+      system: AFTER_TICK_SYSTEM_NAME,
+      phase: "postTick",
+      tick: clock.tick - 1,
+      cause,
+    });
+    switch (settings.onSystemError) {
+      case "throw":
+        return error;
+      case "pause":
+        log.error(error);
+        clock.pause();
+        return undefined;
+      case "log": {
+        const now = performance.now();
+        if (now - this.#afterTickLoggedAt >= RATE_LIMIT_MS) {
+          this.#afterTickLoggedAt = now;
+          log.error(error);
+        }
+        return undefined;
+      }
+    }
   }
 
   /** preRender, render, postRender, then clear Frame-lifetime debug shapes. */

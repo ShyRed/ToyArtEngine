@@ -6,6 +6,12 @@
       "runtimeExecutable": "deno",
       "runtimeArgs": ["task", "dev"],
       "port": 5173
+    },
+    {
+      "name": "demo",
+      "runtimeExecutable": "deno",
+      "runtimeArgs": ["task", "dev:demo"],
+      "port": 5174
     }
   ]
 }

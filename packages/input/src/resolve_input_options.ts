@@ -39,10 +39,20 @@ export interface ResolvedInputOptions {
   readonly deadzone: number;
   readonly touchControls: "auto" | "on" | "off";
   readonly pointerLock: "off" | "onClick";
+  /** Longest press that still counts as a tap, in seconds (Input.tapped). */
+  readonly tapSeconds: number;
+  /** Longest gap between two tap presses that makes a double tap, in seconds. */
+  readonly doubleTapSeconds: number;
 }
 
 /** Default stick deadzone (radial, rescaled). */
 export const DEFAULT_DEADZONE = 0.15;
+/** Default InputOptions.tapSeconds. */
+export const DEFAULT_TAP_SECONDS = 0.2;
+/** Default InputOptions.doubleTapSeconds. */
+export const DEFAULT_DOUBLE_TAP_SECONDS = 0.3;
+/** Smallest and largest accepted tapSeconds / doubleTapSeconds. */
+const TAP_SECONDS_RANGE = [0.01, 2] as const;
 
 /** A problem plus the error it would raise on its own (the first one decides the thrown code). */
 interface Finding {
@@ -74,12 +84,24 @@ export function resolveInputOptions(options: InputOptions): ResolvedInputOptions
     "off",
     findings,
   );
+  const tapSeconds = resolveSeconds(
+    "input.tapSeconds",
+    options.tapSeconds,
+    DEFAULT_TAP_SECONDS,
+    findings,
+  );
+  const doubleTapSeconds = resolveSeconds(
+    "input.doubleTapSeconds",
+    options.doubleTapSeconds,
+    DEFAULT_DOUBLE_TAP_SECONDS,
+    findings,
+  );
   if (findings.length > 0) {
     const first = findings[0].error;
     const problems = findings.map((finding) => finding.problem);
     throw rebuild(first, problems);
   }
-  return { actions, axes, deadzone, touchControls, pointerLock };
+  return { actions, axes, deadzone, touchControls, pointerLock, tapSeconds, doubleTapSeconds };
 }
 
 /** The same error, rebuilt with the full problem list. */
@@ -210,6 +232,19 @@ function resolveDeadzone(value: unknown, findings: Finding[]): number {
   if (typeof value === "number" && Number.isFinite(value) && value >= 0 && value < 1) return value;
   invalidOption(findings, "input.deadzone", value, "a number in 0 (inclusive) to 1 (exclusive)");
   return DEFAULT_DEADZONE;
+}
+
+function resolveSeconds(
+  option: string,
+  value: unknown,
+  fallback: number,
+  findings: Finding[],
+): number {
+  if (value === undefined) return fallback;
+  const [min, max] = TAP_SECONDS_RANGE;
+  if (typeof value === "number" && value >= min && value <= max) return value;
+  invalidOption(findings, option, value, `a number of seconds in ${min}..${max}`);
+  return fallback;
 }
 
 function resolveEnum<const T extends string>(

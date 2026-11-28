@@ -153,3 +153,56 @@ Deno.test("in a headless default Simulation debug drawing is off and records not
   assertEquals(debug.enabled, false);
   assertEquals(debug.buffers.tick.segmentCount, 0);
 });
+
+const identity = { x: 0, y: 0, z: 0, w: 1 };
+const up = { x: 0, y: 1, z: 0 };
+
+Deno.test("M02 primitives record 12 (oriented box), 16 (circle) and 68 (capsule) segments", () => {
+  const draw = createDebugDraw({ enabled: true });
+  const frame = draw.buffers.frame;
+  draw.orientedBox(origin, one, identity, "accent");
+  assertEquals(frame.segmentCount, 12);
+  draw.circle(origin, up, 1);
+  assertEquals(frame.segmentCount, 12 + 16);
+  draw.capsule(origin, identity, 0.3, 1.8, "#00ff00");
+  assertEquals(frame.segmentCount, 12 + 16 + 68);
+  assertEquals(frame.segmentColors[0], "accent");
+  assertEquals(frame.segmentColors[12], undefined);
+  assertEquals(frame.segmentColors[12 + 16 + 67], "#00ff00");
+});
+
+Deno.test("a disabled debug draw records none of the M02 primitives", () => {
+  const draw = createDebugDraw({ enabled: false });
+  draw.orientedBox(origin, one, identity);
+  draw.circle(origin, up, 1);
+  draw.capsule(origin, identity, 0.3, 1.8);
+  assertEquals(draw.buffers.frame.segmentCount, 0);
+  assertEquals(draw.buffers.tick.segmentCount, 0);
+});
+
+Deno.test("M02 primitives that do not fit are dropped whole and log TAE1304", () => {
+  const logs = captureLogs();
+  try {
+    const draw = createDebugDraw({ enabled: true });
+    const frame = draw.buffers.frame;
+    const fill = (left: number) => {
+      draw.clear("frame");
+      for (let i = 0; i < DEBUG_DRAW_SEGMENT_CAPACITY - left; i++) draw.line(origin, one);
+    };
+    fill(11);
+    draw.orientedBox(origin, one, identity); // needs 12
+    assertEquals(frame.segmentCount, DEBUG_DRAW_SEGMENT_CAPACITY - 11);
+    fill(15);
+    draw.circle(origin, up, 1); // needs 16
+    assertEquals(frame.segmentCount, DEBUG_DRAW_SEGMENT_CAPACITY - 15);
+    fill(67);
+    draw.capsule(origin, identity, 0.3, 1.8); // needs 68
+    assertEquals(frame.segmentCount, DEBUG_DRAW_SEGMENT_CAPACITY - 67);
+    fill(68);
+    draw.capsule(origin, identity, 0.3, 1.8); // fits exactly
+    assertEquals(frame.segmentCount, DEBUG_DRAW_SEGMENT_CAPACITY);
+    assertEquals(logs.records.filter((record) => record.code === "TAE1304").length, 1);
+  } finally {
+    logs.dispose();
+  }
+});

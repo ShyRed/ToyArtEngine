@@ -25,13 +25,18 @@ export interface InputOptions {
   readonly touchControls?: "auto" | "on" | "off";
   /** INP-01 pointer lock: "onClick" requests it on a canvas click (Escape releases). Default "off". */
   readonly pointerLock?: "off" | "onClick";
+  /** A release within this many seconds of the press is a tap. Default 0.2 (0.01..2, else TAE3005). */
+  readonly tapSeconds?: number;
+  /** Two taps whose presses are at most this far apart are a double tap. Default 0.3 (0.01..2, else TAE3005). */
+  readonly doubleTapSeconds?: number;
 }
 
-/** The default Bindings for `jump`, `interact`, `move`, `look` and `zoom`. */
+/** The default Bindings for `jump`, `interact`, `dash` (since M02), `move`, `look` and `zoom`. */
 export const defaultInputOptions: {
   readonly actions: {
     jump: ["Space", "Gamepad.South", "Touch.ButtonA"];
     interact: ["KeyE", "Gamepad.West", "Touch.ButtonB"];
+    dash: ["ShiftLeft", "ShiftRight", "Gamepad.R1"];
   };
   readonly axes: {
     move: {
@@ -52,6 +57,7 @@ export const defaultInputOptions: {
   actions: {
     jump: ["Space", "Gamepad.South", "Touch.ButtonA"],
     interact: ["KeyE", "Gamepad.West", "Touch.ButtonB"],
+    dash: ["ShiftLeft", "ShiftRight", "Gamepad.R1"],
   },
   axes: {
     move: {

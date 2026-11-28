@@ -49,4 +49,10 @@ export interface Renderer {
   capturePixels(options?: CaptureOptions): Promise<CapturedPixels>;
   /** Debug only: the derived Object3D (typed unknown so render's public types stay three-free). Never write to it. */
   objectOf(entity: Entity): unknown;
+  /**
+   * Multiplies screen shake (offset and roll) and the zoom punch. Default 1, or 0 when
+   * prefers-reduced-motion is set when the render Plugin is created (createGame). Accessibility
+   * setting; a Game may change it at any time.
+   */
+  shakeScale: number;
 }

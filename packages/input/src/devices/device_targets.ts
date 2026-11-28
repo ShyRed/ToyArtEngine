@@ -12,6 +12,19 @@ export interface GamepadLike {
   readonly mapping: string;
   readonly axes: readonly number[];
   readonly buttons: readonly { readonly pressed: boolean; readonly value: number }[];
+  /** Dual-rumble actuator (Chromium); missing or null where the browser has none (ADR 0019). */
+  readonly vibrationActuator?: {
+    playEffect(
+      type: "dual-rumble",
+      params: {
+        duration: number;
+        strongMagnitude: number;
+        weakMagnitude: number;
+        startDelay?: number;
+      },
+    ): Promise<unknown>;
+    reset?(): Promise<unknown>;
+  } | null;
 }
 /** Where DOM devices listen. Engine builds it in start() (browser only). */
 export interface DeviceTargets {
@@ -28,4 +41,6 @@ export interface DeviceTargets {
   readonly getGamepads: () => readonly (GamepadLike | null)[];
   /** Decides touchControls "auto": `matchMedia("(pointer: coarse)").matches`. */
   readonly isTouchDevice: boolean;
+  /** navigator.vibrate bound to navigator; undefined where missing. */
+  readonly vibrate?: (pattern: number) => boolean;
 }

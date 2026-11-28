@@ -14,7 +14,8 @@
     "./packages/ui",
     "./packages/editor",
     "./packages/engine",
-    "./apps/sandbox"
+    "./apps/sandbox",
+    "./apps/demo"
   ],
   "nodeModulesDir": "auto",
   "imports": {
@@ -71,9 +72,17 @@
       "description": "Start the sandbox Vite dev server",
       "command": "deno task --cwd apps/sandbox dev"
     },
+    "dev:demo": {
+      "description": "Start the demo game's Vite dev server (port 5174)",
+      "command": "deno task --cwd apps/demo dev"
+    },
     "build": {
-      "description": "Production build of the sandbox into apps/sandbox/dist",
-      "command": "deno task --cwd apps/sandbox build"
+      "description": "Production builds of the sandbox (apps/sandbox/dist) and the demo game (apps/demo/dist)",
+      "command": "deno task --cwd apps/sandbox build && deno task --cwd apps/demo build"
+    },
+    "recordings": {
+      "description": "Regenerate the sandbox Input Recordings and their expectations (QA-14); review the expect diffs",
+      "command": "deno run --allow-read --allow-write apps/sandbox/recordings/make_recordings.ts"
     },
     "check": {
       "description": "Type-check all TypeScript (packages, protocol, tools; then apps as a separate program, see M01 contract §16)",
@@ -85,11 +94,11 @@
     },
     "test:alloc": {
       "description": "PERF-05 allocation and heap-growth gates (needs --expose-gc)",
-      "command": "deno test --v8-flags=--expose-gc,--min-semi-space-size=64 packages/core/src/ecs/query_alloc_test.ts packages/input/src/input_alloc_test.ts packages/animation/src/tween_alloc_test.ts packages/core/src/testing/allocation_gate_test.ts"
+      "command": "deno test --v8-flags=--expose-gc,--min-semi-space-size=64 packages/core/src/ecs/query_alloc_test.ts packages/input/src/input_alloc_test.ts packages/animation/src/tween_alloc_test.ts packages/core/src/testing/allocation_gate_test.ts packages/core/src/ecs/hash_world_alloc_test.ts packages/physics/src/physics_alloc_test.ts packages/physics/src/physics_leak_test.ts packages/core/src/debug/debug_draw_alloc_test.ts packages/core/src/ecs/vector_values_alloc_test.ts"
     },
     "bench": {
-      "description": "PERF-05 benches (report only, not part of ci)",
-      "command": "deno bench packages/"
+      "description": "PERF-05 benches (report only, not part of ci), engine packages and apps",
+      "command": "deno bench packages/ apps/"
     },
     "lint": {
       "description": "Lint all TypeScript (generated code excluded; toyart lint plugin)",
@@ -120,11 +129,11 @@
       "command": "deno run --allow-read --allow-run protocol/codegen.ts --check"
     },
     "check:bundle": {
-      "description": "Verify the plain production build in apps/sandbox/dist has no dev tools or automation (run right after build)",
-      "command": "deno run --allow-read=apps/sandbox/dist apps/sandbox/check_production_bundle.ts"
+      "description": "Verify the plain production builds in apps/sandbox/dist and apps/demo/dist have no dev tools or automation and load Rapier lazily (run right after build)",
+      "command": "deno run --allow-read=apps/sandbox/dist,apps/demo/dist apps/sandbox/check_production_bundle.ts"
     },
     "e2e": {
-      "description": "Playwright e2e tests of the sandbox (skipped unless TOYART_E2E=1)",
+      "description": "Playwright e2e tests of the sandbox and the demo game (skipped unless TOYART_E2E=1)",
       "command": "deno run -A apps/sandbox/e2e/serve_and_test.ts"
     },
     "e2e:install": {

@@ -62,13 +62,62 @@ Deno.test("mesh: an unknown shape or a negative corner radius is rejected with T
 Deno.test("camera: defaults follow nothing, zoom 1, no extra yaw, active", () => {
   const world = headlessWorld();
   const entity = world.spawn({ camera: {} });
-  assertEquals(entity.camera, { follow: null, zoom: 1, yawDeg: 0, active: true });
+  assertEquals(entity.camera, {
+    follow: null,
+    zoom: 1,
+    yawDeg: 0,
+    active: true,
+    rig: "auto",
+    pitchDeg: 0,
+    priority: 0,
+    collision: true,
+    lookInput: false,
+    trauma: 0,
+    zoomPunch: 0,
+    blendSeconds: 0.5,
+  });
 });
 
 Deno.test("camera: zoom outside 0.5..2 is rejected with TAE1003", () => {
   const world = headlessWorld();
   const error = assertThrows(() => world.spawn({ camera: { zoom: 3 } }));
   assertEquals(isToyArtError(error, "TAE1003"), true);
+});
+
+Deno.test("camera: rigSettings fill the follow defaults; bounds stay as given", () => {
+  const world = headlessWorld();
+  const entity = world.spawn({
+    camera: {
+      rig: "follow",
+      rigSettings: { distance: 9 },
+      bounds: { min: { x: 0, y: 0, z: 0 }, max: { x: 40, y: 12, z: 0 } },
+    },
+  });
+  assertEquals(entity.camera.rigSettings, {
+    distance: 9,
+    minPitchDeg: -20,
+    maxPitchDeg: 60,
+    stiffness: 120,
+    damping: 20,
+  });
+  assertEquals(entity.camera.bounds, { min: { x: 0, y: 0, z: 0 }, max: { x: 40, y: 12, z: 0 } });
+});
+
+Deno.test("camera: out-of-range trauma, zoomPunch, rigSettings and an unknown rig are rejected with TAE1003", () => {
+  const world = headlessWorld();
+  for (
+    const camera of [
+      { trauma: 1.5 },
+      { zoomPunch: -0.1 },
+      { blendSeconds: -1 },
+      { rigSettings: { distance: 0.1 } },
+      { rigSettings: { maxPitchDeg: 95 } },
+      { rig: "cinematic" },
+    ]
+  ) {
+    const error = assertThrows(() => world.spawn({ camera: camera as never }));
+    assertEquals(isToyArtError(error, "TAE1003"), true, JSON.stringify(camera));
+  }
 });
 
 Deno.test("light: defaults are a warm point light", () => {

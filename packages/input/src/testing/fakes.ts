@@ -8,7 +8,7 @@
 import type { Phase } from "@toyart/core";
 import type { InputOptions } from "../default_bindings.ts";
 import type { GamepadLike } from "../devices/device_targets.ts";
-import { InputRuntime } from "../input_state.ts";
+import { type InputClock, InputRuntime } from "../input_state.ts";
 import { resolveInputOptions } from "../resolve_input_options.ts";
 
 /** A dispatched fake event: the init fields plus a preventDefault spy. */
@@ -83,10 +83,40 @@ export class FakeCanvas extends FakeEventTarget {
   }
 }
 
+/** A dual-rumble actuator spy: records every playEffect and reset call. */
+export class FakeActuator {
+  readonly effects: { type: string; duration: number; strong: number; weak: number }[] = [];
+  resets = 0;
+  /** When set, playEffect rejects with it. */
+  rejectWith: unknown = undefined;
+
+  playEffect(
+    type: "dual-rumble",
+    params: { duration: number; strongMagnitude: number; weakMagnitude: number },
+  ): Promise<unknown> {
+    this.effects.push({
+      type,
+      duration: params.duration,
+      strong: params.strongMagnitude,
+      weak: params.weakMagnitude,
+    });
+    return this.rejectWith === undefined
+      ? Promise.resolve("complete")
+      : Promise.reject(this.rejectWith);
+  }
+
+  reset(): Promise<unknown> {
+    this.resets += 1;
+    return Promise.resolve("complete");
+  }
+}
+
 /** A mutable standard-mapping gamepad with 17 buttons and 4 axes, all released. */
 export class FakeGamepad implements GamepadLike {
   connected = true;
   mapping = "standard";
+  /** null: a pad without rumble (set a FakeActuator to give it one). */
+  vibrationActuator: FakeActuator | null = null;
   axes: number[] = [0, 0, 0, 0];
   buttons: { pressed: boolean; value: number }[] = Array.from(
     { length: 17 },
@@ -167,28 +197,62 @@ export interface FakeWorld {
   phase: Phase | null;
 }
 
-/** An InputRuntime over resolved `options`, with a hand-driven phase and Frame/Tick helpers. */
-export function createTestInput(options: InputOptions = {}): {
+/** A hand-driven clock with the fields InputRuntime reads (`tick` is the next Tick, like `time`). */
+export class FakeClock implements InputClock {
+  readonly tickRate: number;
+  readonly fixedDelta: number;
+  tick = 0;
+  frame = 0;
+  delta = 0;
+  realDelta = 0;
+  alpha = 1;
+  scale = 1;
+  paused = false;
+
+  constructor(tickRate = 60) {
+    this.tickRate = tickRate;
+    this.fixedDelta = 1 / tickRate;
+  }
+
+  get elapsed(): number {
+    return this.tick * this.fixedDelta;
+  }
+}
+
+/**
+ * An InputRuntime over resolved `options`, with a hand-driven phase, a fake clock and Frame/Tick
+ * helpers. Ticks advance like the Simulation's: `clock.tick` is the Tick being latched inside
+ * `frame()`'s Tick phases and is incremented after each one.
+ */
+export function createTestInput(options: InputOptions = {}, tickRate = 60): {
   readonly input: InputRuntime;
   readonly world: FakeWorld;
+  readonly clock: FakeClock;
   /** Run the input phase (poll) and then `ticks` latches, as the Simulation does for one Frame. */
   frame(ticks?: number, inspect?: () => void): void;
   /** Read inside a Tick phase. */
   inTick<T>(read: () => T): T;
 } {
   const world: FakeWorld = { phase: null };
-  const input = new InputRuntime(world, resolveInputOptions(options));
+  const clock = new FakeClock(tickRate);
+  const input = new InputRuntime(world, resolveInputOptions(options), clock);
   return {
     input,
     world,
+    clock,
     frame(ticks = 0, inspect) {
       world.phase = "input";
+      clock.frame += 1;
       input.pollFrame();
       for (let i = 0; i < ticks; i++) {
         world.phase = "preTick";
         input.latchTick();
         world.phase = "tick";
-        inspect?.();
+        try {
+          inspect?.();
+        } finally {
+          clock.tick += 1;
+        }
       }
       world.phase = null;
     },

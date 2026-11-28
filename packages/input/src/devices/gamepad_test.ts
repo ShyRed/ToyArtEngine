@@ -139,3 +139,30 @@ Deno.test("gamepad: detach stops polling and releases everything", () => {
     assertEquals(t.input.axis("move"), { x: 0, y: 0 });
   });
 });
+
+Deno.test("gamepad: onPadUsed reports the pad index when a pad starts being used", () => {
+  const t = createTestInput();
+  const used: number[] = [];
+  const first = new FakeGamepad();
+  const second = new FakeGamepad();
+  const pads: (GamepadLike | null)[] = [first, null, second];
+  attachGamepads(t.input, () => pads, { deadzone: 0.15, onPadUsed: (i) => used.push(i) });
+  t.frame(1);
+  assertEquals(used, [], "idle pads are not used");
+  second.set(0, true);
+  t.frame(1);
+  t.frame(1);
+  assertEquals(used, [2], "reported once when it starts, not every poll");
+  first.axes[0] = 0.1; // inside the deadzone
+  t.frame(1);
+  first.axes[0] = 0.9;
+  t.frame(1);
+  second.set(0, false);
+  t.frame(1);
+  first.axes[0] = 0;
+  first.set(14, true); // D-pad left
+  t.frame(1);
+  second.set(0, true);
+  t.frame(1);
+  assertEquals(used, [2, 0, 2]);
+});

@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Windup Playroom (ToyArtEngine demo)</title>
+    <!-- No favicon file: an empty data URL keeps browsers from requesting /favicon.ico (a 404). -->
+    <link rel="icon" href="data:," />
+    <style>
+    html,
+    body {
+      margin: 0;
+      height: 100%;
+      background: #f3ead8;
+      font-family: system-ui, sans-serif;
+    }
+
+    #game {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+    }
+
+    /* HUD: HTML over the canvas, never drawn into it. Top right, because the engine's dev overlay
+       (F3) sits in the top-left corner. */
+    #hud {
+      position: absolute;
+      top: 16px;
+      right: 16px;
+      z-index: 10;
+      pointer-events: none;
+    }
+
+    #gear-counter {
+      display: inline-block;
+      padding: 6px 14px;
+      border-radius: 999px;
+      background: #fff7ea;
+      color: #3b3552;
+      font-size: 18px;
+      font-weight: 700;
+      box-shadow: 0 2px 0 #b8a99a;
+    }
+    </style>
+  </head>
+  <body>
+    <div id="game">
+      <div id="hud"><span id="gear-counter" aria-live="polite">Gears 0</span></div>
+    </div>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

@@ -64,6 +64,7 @@ Deno.test("engine Plugins register first, in order, then the Game's Plugins", ()
       "style",
       "input",
       "animation",
+      "physics",
       "render",
       "engine",
       "engineTest",
@@ -253,11 +254,12 @@ Deno.test("a browser Game is created without touching the DOM; start needs a con
     const systems = game.printSystems();
     for (
       const line of [
-        "postTick    3  render.snapshot      render      after core.hierarchy",
+        "postTick    6  render.snapshot       render      after core.hierarchy",
         "preRender   1  render.style",
         "preRender   5  render.cull",
         "render      1  render.draw",
-        "postRender  1  engine.overlay",
+        "postRender  1  input.haptics",
+        "postRender  2  engine.overlay",
       ]
     ) {
       assert(systems.includes(line), `${line}\n${systems}`);
@@ -350,6 +352,73 @@ Deno.test("stop() from a System during advance() ends the catch-up and stops the
     assertEquals(logs.records.filter((record) => record.level === "error"), []);
   } finally {
     logs.dispose();
+    restoreLogLevels();
+  }
+});
+
+Deno.test("start() awaits every Plugin's load: physics is ready before the first Level loads", async () => {
+  try {
+    let readyAtLevelSetup: boolean | undefined;
+    const level = defineLevel({
+      name: "engineTestReady",
+      setup: (world) => void (readyAtLevelSetup = world.resource("physics").ready),
+    });
+    const game = createGame({ headless: true, level });
+    assertEquals(game.physics.ready, false);
+    await game.start();
+    assertEquals(game.physics.ready, true);
+    assertEquals(readyAtLevelSetup, true);
+    assertEquals(game.world.resource("level").current, "engineTestReady");
+    game.stop();
+  } finally {
+    restoreLogLevels();
+  }
+});
+
+Deno.test("a Game Plugin whose load rejects rolls start() back and rethrows its error", async () => {
+  try {
+    const failure = new Error("asset table missing");
+    const loads: string[] = [];
+    const game = createGame({
+      headless: true,
+      level: testLevel,
+      plugins: [
+        engineTestPlugin,
+        definePlugin({
+          name: "engineTestFailingLoad",
+          load: () => {
+            loads.push("engineTestFailingLoad");
+            return Promise.reject(failure);
+          },
+        }),
+      ],
+    });
+    const error = await assertRejects(() => game.start());
+    assertEquals(error, failure, "the Plugin's error, unchanged");
+    assertEquals(game.state, "created");
+    assertEquals(game.automation.state().ready, false);
+    assertEquals(game.automation.find({ name: "a" }), [], "the Level was not loaded");
+    // A retry runs the failed load again (Simulation.load() forgets a rejected promise).
+    assertEquals(await assertRejects(() => game.start()), failure);
+    assertEquals(loads, ["engineTestFailingLoad", "engineTestFailingLoad"]);
+    game.stop();
+  } finally {
+    restoreLogLevels();
+  }
+});
+
+Deno.test("an unknown perspective option throws TAE1112", () => {
+  try {
+    const error = assertThrows(
+      () => createGame({ headless: true, perspective: "isometric" as never }),
+      ToyArtError,
+    );
+    assert(isToyArtError(error, "TAE1112"));
+    assert(JSON.stringify(error.problems).includes("perspective"), JSON.stringify(error.problems));
+    const game = createGame({ headless: true, perspective: "topDown" });
+    assertEquals(game.world.resource("perspective").current, "topDown");
+    game.stop();
+  } finally {
     restoreLogLevels();
   }
 });

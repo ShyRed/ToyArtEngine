@@ -207,8 +207,8 @@ Deno.test("TAE3001: unknown Action and Axis names, with did-you-mean", () => {
   const press = thrown(() => t.input.press("jmup" as never));
   assertEquals(press.code, "TAE3001");
   assert(press.message.includes('Did you mean "jump"?'), press.message);
-  assertEquals(thrown(() => t.input.pressed("dash" as never)).code, "TAE3001");
-  assertEquals(thrown(() => t.input.release("dash" as never)).code, "TAE3001");
+  assertEquals(thrown(() => t.input.pressed("crouch" as never)).code, "TAE3001");
+  assertEquals(thrown(() => t.input.release("crouch" as never)).code, "TAE3001");
   const axis = thrown(() => t.input.setAxis("mvoe" as never, { x: 1, y: 0 } as never));
   assertEquals(axis.code, "TAE3001");
   assert(axis.message.includes("Axis"), axis.message);
@@ -216,9 +216,9 @@ Deno.test("TAE3001: unknown Action and Axis names, with did-you-mean", () => {
 });
 
 Deno.test("an Action added through the options is usable at runtime", () => {
-  const t = createTestInput({ actions: { dash: ["ShiftLeft"] } as never });
-  t.input.setButton("ShiftLeft", true);
-  t.frame(1, () => assert(t.input.pressed("dash" as never)));
+  const t = createTestInput({ actions: { crouch: ["KeyC"] } as never });
+  t.input.setButton("KeyC", true);
+  t.frame(1, () => assert(t.input.pressed("crouch" as never)));
 });
 
 Deno.test("TAE3005: InjectOptions.ticks must be a non-negative safe integer", () => {

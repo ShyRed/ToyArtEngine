@@ -5,7 +5,7 @@
  * @module
  */
 
-import type { Quat } from "../ecs/schema.ts";
+import type { Quat, Vec3 } from "../ecs/schema.ts";
 
 const DEG_TO_RAD = Math.PI / 180;
 
@@ -23,6 +23,12 @@ export const quat: {
   multiply(out: Quat, a: Readonly<Quat>, b: Readonly<Quat>): Quat;
   /** Spherical interpolation along the shorter arc. */
   slerp(out: Quat, a: Readonly<Quat>, b: Readonly<Quat>, t: number): Quat;
+  /** Inverse of a unit quaternion. */
+  conjugate(out: Quat, q: Readonly<Quat>): Quat;
+  /** Unit length; identity for a zero quaternion. */
+  normalize(out: Quat, q: Readonly<Quat>): Quat;
+  /** Rotation of `radians` about the unit `axis`. */
+  fromAxisAngle(out: Quat, axis: Readonly<Vec3>, radians: number): Quat;
 } = {
   identity: () => ({ x: 0, y: 0, z: 0, w: 1 }),
   setIdentity: (out) => setQuat(out, 0, 0, 0, 1),
@@ -80,6 +86,16 @@ export const quat: {
     const w = a.w * wa + bw * wb;
     const length = Math.sqrt(x * x + y * y + z * z + w * w);
     return setQuat(out, x / length, y / length, z / length, w / length);
+  },
+  conjugate: (out, q) => setQuat(out, -q.x, -q.y, -q.z, q.w),
+  normalize(out, q) {
+    const length = Math.sqrt(q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w);
+    if (!(length > 0) || !Number.isFinite(length)) return setQuat(out, 0, 0, 0, 1);
+    return setQuat(out, q.x / length, q.y / length, q.z / length, q.w / length);
+  },
+  fromAxisAngle(out, axis, radians) {
+    const s = Math.sin(radians / 2);
+    return setQuat(out, axis.x * s, axis.y * s, axis.z * s, Math.cos(radians / 2));
   },
 };
 

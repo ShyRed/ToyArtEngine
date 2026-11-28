@@ -101,3 +101,60 @@ Deno.test({
     assert(sink.value !== 0, "the System read the device input");
   },
 });
+
+/** A Simulation whose tick System reads every modifier and tickDevice, and consumes a press. */
+function modifierSimulation() {
+  const sink = { count: 0, held: 0 };
+  const reader = definePlugin({
+    name: "modifierReader",
+    systems: {
+      read: defineSystem({
+        phase: "tick",
+        run(world) {
+          const input = world.resource("input");
+          if (input.pressedWithin("jump", 0.12)) {
+            sink.count += 1;
+            input.consume("jump");
+          }
+          if (input.heldFor("jump") > 0) sink.held += 1;
+          if (input.tapped("jump")) sink.count += 1;
+          if (input.doubleTapped("jump")) sink.count += 1;
+          if (input.chordPressed("jump", "dash", "interact")) sink.count += 1;
+          if (input.tickDevice === "keyboardMouse") sink.count += 1;
+        },
+      }),
+    },
+  });
+  const simulation = createSimulation({
+    plugins: [createInputPlugin({ devices: "none" }), reader],
+  });
+  return { simulation, sink };
+}
+
+Deno.test({
+  name: "modifiers, consume and tickDevice do not allocate in step(1)",
+  ignore: !canMeasureAllocation,
+  async fn() {
+    const { simulation, sink } = modifierSimulation();
+    const devices = simulation.world.resource("input") as InputRuntime;
+    devices.noteDevice("keyboardMouse");
+    const state = { tick: 0 };
+    try {
+      await assertNoAllocation({
+        label: "modifiers + step(1)",
+        warmUp: DEVICE_WARMUP,
+        iteration: () => {
+          // Taps, double taps, holds and chords on a fixed pattern.
+          state.tick = (state.tick + 1) % 24;
+          devices.setButton("Space", state.tick % 3 === 0 || state.tick > 16);
+          devices.setButton("ShiftLeft", state.tick > 18);
+          devices.setButton("KeyE", state.tick > 19);
+          simulation.step(1);
+        },
+      });
+    } finally {
+      simulation.dispose();
+    }
+    assert(sink.count !== 0 && sink.held !== 0, "the System read the modifiers");
+  },
+});
