@@ -43,17 +43,20 @@ function scalar(raw: string): string {
   return raw.startsWith('"') ? raw.slice(1, -1) : raw;
 }
 
-/** The matrix lines `- { name: x, only: .., skip: .., visual: .. }` of ci.yml. */
+/**
+ * The matrix entries `- { name: x, only: .., skip: .., visual: .. }` of ci.yml (whitespace
+ * collapsed first: `deno fmt` wraps a long entry over several lines).
+ */
 async function ciShards(): Promise<CiShard[]> {
-  const workflow = await Deno.readTextFile(
+  const workflow = (await Deno.readTextFile(
     new URL("../../../.github/workflows/ci.yml", import.meta.url),
-  );
+  )).replace(/\s+/g, " ");
   const value = '("[^"]*"|[^,"}\\s]*)';
-  const line = new RegExp(
-    `- \\{ name: ([\\w-]+), only: ${value}, skip: ${value}, visual: ${value} \\}`,
+  const entry = new RegExp(
+    `- \\{ ?name: ([\\w-]+), only: ${value}, skip: ${value}, visual: ${value},? ?\\}`,
     "g",
   );
-  return [...workflow.matchAll(line)].map((match) => ({
+  return [...workflow.matchAll(entry)].map((match) => ({
     name: match[1],
     only: parsePrefixes(scalar(match[2])),
     skip: parsePrefixes(scalar(match[3])),

@@ -65,8 +65,17 @@ jobs:
           - { name: visual-1, only: visual, skip: "", visual: 1/3 }
           - { name: visual-2, only: visual, skip: "", visual: 2/3 }
           - { name: visual-3, only: visual, skip: "", visual: 3/3 }
-          - { name: style, only: style_transition, skip: "", visual: "" }
-          - { name: rest, only: "", skip: "visual,style_transition", visual: "" }
+          - { name: style-to-storybook, only: style_transition_to_storybook, skip: "", visual: "" }
+          - { name: style-to-diorama, only: style_transition_to_diorama, skip: "", visual: "" }
+          - { name: style-from-blend, only: style_transition_from_blend, skip: "", visual: "" }
+          - { name: capture-hello-quality, only: "capture,hello,quality", skip: "", visual: "" }
+          - { name: platformer, only: platformer, skip: "", visual: "" }
+          - {
+              name: rest,
+              only: "",
+              skip: "visual,style_transition,capture,hello,quality,platformer",
+              visual: "",
+            }
     env:
       # deno task e2e skips unless this is set (QA-03, M01 contract §14.4).
       TOYART_E2E: "1"

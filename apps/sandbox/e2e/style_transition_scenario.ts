@@ -1,10 +1,10 @@
 /**
- * Exit criterion 3, zero shader recompiles (M03 contract §15.9, §16.1, invariants U1 and U3): on
- * `referenceDiorama` at `high` in SwiftShader WebGL2, 2 s transitions Diorama → Storybook,
- * Storybook → Diorama (Storybook hides the `characters`/`interactive` hulls, Diorama shows them)
- * and 50/50 → Storybook, with one `step(1)` and one rendered Frame per Tick, change neither
- * `nodeBuilds` nor `pipelinesCreated` nor `programs`; the guard log stays empty and the programs
- * stay within the manifest budget.
+ * Exit criterion 3, zero shader recompiles (M03 contract §15.9, §16.1, invariants U1 and U3): the
+ * shared body of the `style_transition_*.e2e.ts` tests. On `referenceDiorama` at `high` in
+ * SwiftShader WebGL2, a 2 s transition with one `step(1)` and one rendered Frame per Tick changes
+ * neither `nodeBuilds` nor `pipelinesCreated` nor `programs`; the guard log stays empty and the
+ * programs stay within the manifest budget. One scenario per e2e file, so CI can run them as
+ * parallel jobs (each renders 130 Frames on `high`, slow in SwiftShader). Not a test file.
  *
  * @module
  */
@@ -27,18 +27,16 @@ const TRANSITION_TICKS = 120;
 /** Frames rendered after the load and the instant start style, before measuring. */
 const WARM_UP_FRAMES = 10;
 
-/** The three transitions of exit criterion 3. */
-const SCENARIOS: readonly {
+/** One transition of exit criterion 3. */
+export interface TransitionScenario {
+  /** For the test name, for example "Diorama → Storybook". */
   readonly name: string;
   readonly from: StyleSpec;
   readonly to: StyleSpec;
-}[] = [
-  { name: "Diorama → Storybook", from: "diorama", to: "storybook" },
-  { name: "Storybook → Diorama", from: "storybook", to: "diorama" },
-  { name: "50/50 → Storybook", from: { blend: { diorama: 0.5, storybook: 0.5 } }, to: "storybook" },
-];
+}
 
-for (const scenario of SCENARIOS) {
+/** Registers the Deno test of one transition scenario. */
+export function testStyleTransition(scenario: TransitionScenario): void {
   Deno.test({
     name: `a 2 s ${scenario.name} transition builds no node, pipeline or program`,
     sanitizeOps: false,
