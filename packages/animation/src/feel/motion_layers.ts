@@ -2,10 +2,23 @@
  * Movement-driven feel layers (M03 contract §10.3): toy locomotion (hop, waddle, roll; one layer
  * per style), lean, jiggle and follow-through (rules in `feel_frame.ts`).
  *
+ * The toy locomotion layers contribute nothing on an Entity with an `animator` (M04 §13.5): its
+ * clips already step, so a hop would double the walk cycle. The `toyLocomotion` runtime fields then
+ * keep their values, TAE5011 is logged once per Entity, and removing the `animator` re-enables the
+ * layer.
+ *
  * @module
  */
 
-import { type ComponentTypes, type Entity, springStep } from "@toyart/core";
+import {
+  type ComponentTypes,
+  type Entity,
+  type EntityId,
+  getLogger,
+  springStep,
+  type World,
+} from "@toyart/core";
+import { animationErrors } from "../animation_errors.ts";
 import {
   type FeelFrame,
   type FeelLayer,
@@ -50,6 +63,28 @@ const local = new Vec3Scratch();
 const target = new Vec2Scratch();
 const spring = new SpringScratch();
 
+const log = getLogger("animation");
+/** Entities that logged TAE5011, per World. */
+const reportedAnimators = new WeakMap<World, Set<EntityId>>();
+
+/**
+ * True when the toy locomotion layer must skip `entity` because it has an `animator`; logs TAE5011
+ * the first time per Entity.
+ */
+function skippedForAnimator(world: World, entity: Entity): boolean {
+  if (entity.animator === undefined) return false;
+  let reported = reportedAnimators.get(world);
+  if (reported === undefined) {
+    reported = new Set();
+    reportedAnimators.set(world, reported);
+  }
+  if (!reported.has(entity.id)) {
+    reported.add(entity.id);
+    log.warn(animationErrors.animatorWithToyLocomotion({ entity: entity.id }));
+  }
+  return true;
+}
+
 /** Fills {@link stride} from `toyLocomotion.lastPosition` and stores the new position. */
 function measureStride(
   locomotion: ComponentTypes["toyLocomotion"],
@@ -82,7 +117,8 @@ function advanceStep(locomotion: ComponentTypes["toyLocomotion"], frame: FeelFra
 export const hopLayer: FeelLayer<"toyLocomotion"> = {
   component: "toyLocomotion",
   applies: (locomotion) => locomotion.style === "hop",
-  run(_world, entity, locomotion, frame, pose) {
+  run(world, entity, locomotion, frame, pose) {
+    if (skippedForAnimator(world, entity)) return;
     measureStride(locomotion, entity, frame);
     advanceStep(locomotion, frame);
     const amplitude = locomotionAmplitude(stride.speed);
@@ -98,7 +134,8 @@ export const hopLayer: FeelLayer<"toyLocomotion"> = {
 export const waddleLayer: FeelLayer<"toyLocomotion"> = {
   component: "toyLocomotion",
   applies: (locomotion) => locomotion.style === "waddle",
-  run(_world, entity, locomotion, frame, pose) {
+  run(world, entity, locomotion, frame, pose) {
+    if (skippedForAnimator(world, entity)) return;
     measureStride(locomotion, entity, frame);
     advanceStep(locomotion, frame);
     const amplitude = locomotionAmplitude(stride.speed);
@@ -114,7 +151,8 @@ export const waddleLayer: FeelLayer<"toyLocomotion"> = {
 export const rollLayer: FeelLayer<"toyLocomotion"> = {
   component: "toyLocomotion",
   applies: (locomotion) => locomotion.style === "roll",
-  run(_world, entity, locomotion, frame, pose) {
+  run(world, entity, locomotion, frame, pose) {
+    if (skippedForAnimator(world, entity)) return;
     measureStride(locomotion, entity, frame);
     worldToLocal(local, rotationOf(entity), stride.move);
     const moved = Math.sqrt(local.x * local.x + local.z * local.z);

@@ -1,8 +1,9 @@
 /**
  * Plugin "sandboxPhysics" (M02 contract §11.1): the gameplay of the sandbox's physics Levels.
  *
- * - Digit1..Digit7 (the level Actions of `sandbox_input.ts`) request a Level switch, which runs at
- *   the next Tick boundary (`world.resource("level").request`).
+ * - Digit1..Digit8 (the level Actions of `sandbox_input.ts`) request a Level switch, which runs at
+ *   the next Tick boundary (`world.resource("level").request`); Digit8 requests the Level document
+ *   `level.assets-demo` by Asset ID (M04 §14.6).
  * - A Player Character touching a gear collects it (despawn, `sandboxProgress.gears`, haptic
  *   "tick").
  * - A Player Character touching the goal, the toy-bin bumper (an `explode()` in the bin) or the pond.
@@ -20,12 +21,12 @@ import {
   defineSystem,
   type EntityId,
   explode,
-  type LevelDefinition,
+  type LevelSource,
   teleport,
   type World,
 } from "@toyart/engine";
 import { Bumper, Gear, Goal, Pond, Respawn, SandboxProgress } from "./physics_components.ts";
-import { sandboxLevels } from "./levels/levels_by_name.ts";
+import { sandboxLevelSource } from "./levels/levels_by_name.ts";
 
 /** Landings faster than this rumble the gamepad (m/s). */
 export const LANDING_RUMBLE_SPEED = 4;
@@ -39,17 +40,18 @@ const LEVEL_ACTIONS = [
   ["levelReferenceDiorama", "referenceDiorama"],
   ["levelReferenceStorybook", "referenceStorybook"],
   ["levelPlatformerStorybook", "platformerStorybook"],
+  ["levelAssetsDemo", "assetsDemo"],
 ] as const;
 
 /** Requests the Level of a pressed level Action (the switch runs after this Tick). */
 const switchLevel = defineSystem({
   doc:
-    "Digit1..Digit7 request the hello Level, the course, the yard, the park, the two reference Levels or the Storybook course.",
+    "Digit1..Digit8 request the hello Level, the course, the yard, the park, the two reference Levels, the Storybook course or the assets demo (by Asset ID).",
   run(world) {
     const input = world.resource("input");
     for (const [action, name] of LEVEL_ACTIONS) {
       if (!input.pressed(action)) continue;
-      const level: LevelDefinition | undefined = sandboxLevels[name];
+      const level: LevelSource | undefined = sandboxLevelSource(name);
       if (level !== undefined) world.resource("level").request(level);
       return;
     }

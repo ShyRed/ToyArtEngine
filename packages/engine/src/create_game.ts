@@ -9,21 +9,16 @@
  * @module
  */
 
-import {
-  createSimulation,
-  defineSystem,
-  getLogger,
-  type Plugin,
-  type Simulation,
-} from "@toyart/core";
+import { createSimulation, defineSystem, type Plugin, type Simulation } from "@toyart/core";
 import { createRenderPlugin } from "@toyart/render";
 import { BrowserGameHandle } from "./browser_game_handle.ts";
 import type { DebugOverlay } from "./dev/debug_overlay.ts";
 import type { BrowserGame, HeadlessGame } from "./game.ts";
 import { HeadlessGameHandle } from "./game_handle.ts";
 import type { BrowserGameOptions, HeadlessGameOptions } from "./game_options.ts";
-import { createEnginePlugin, createEngineWiring } from "./engine_plugin.ts";
+import { createEnginePlugin, createEngineWiring, createWorldPluginFor } from "./engine_plugin.ts";
 import { applyReducedMotion } from "./glue/reduce_motion.ts";
+import { installLevelStepGuard } from "./glue/level_step_guard.ts";
 import { createLogBook, type LogBook } from "./log_book.ts";
 import {
   applyLogLevels,
@@ -31,6 +26,7 @@ import {
   resolveBrowserOptions,
   resolveCommon,
   type ResolvedCommon,
+  resolveStartLevel,
 } from "./resolve_options.ts";
 
 /** Create a headless Game: no DOM, renderer, devices or loop. */
@@ -42,8 +38,6 @@ export function createGame(
 ): HeadlessGame | BrowserGame {
   return options.headless === true ? createHeadlessGame(options) : createBrowserGame(options);
 }
-
-const engineLog = getLogger("engine");
 
 /** createSimulation with a log book that is released again if creation throws. */
 function createSimulationWithLogs(
@@ -74,19 +68,17 @@ function createHeadlessGame(options: HeadlessGameOptions): HeadlessGame {
     cameraPhysics: wiring.cameraPhysics,
   });
   const enginePlugin = createEnginePlugin(wiring);
-  const plugins = collectPlugins(options, renderPlugin, enginePlugin, "none");
+  const worldPlugin = createWorldPluginFor(wiring, options);
+  const plugins = collectPlugins(options, renderPlugin, worldPlugin, enginePlugin, "none");
   const { simulation, logBook } = createSimulationWithLogs(plugins, common, false);
   wiring.tickBoundary.attach(simulation);
-  return new HeadlessGameHandle(simulation, logBook, options.level);
+  installLevelStepGuard(simulation); // TAE7305 while a Level switch holds Ticks (M04 §6.6)
+  return new HeadlessGameHandle(simulation, logBook, resolveStartLevel(options), wiring.levels);
 }
 
 function createBrowserGame(options: BrowserGameOptions): BrowserGame {
   const resolved = resolveBrowserOptions(options);
-  if (options.startLevel !== undefined) {
-    engineLog.debug("startLevel is reserved until M04 and ignored", {
-      startLevel: options.startLevel,
-    });
-  }
+  resolveStartLevel(options); // TAE9011 before anything is created
   applyLogLevels(resolved.common.log);
   const wiring = createEngineWiring(options);
   const renderPlugin = createRenderPlugin({
@@ -111,13 +103,15 @@ function createBrowserGame(options: BrowserGameOptions): BrowserGame {
   });
   // ?style replaces the style option and keeps styleOverrides (M03 §12.2).
   const styled = resolved.style === undefined ? options : { ...options, style: resolved.style };
-  const plugins = collectPlugins(styled, renderPlugin, enginePlugin, "browser");
+  const worldPlugin = createWorldPluginFor(wiring, options);
+  const plugins = collectPlugins(styled, renderPlugin, worldPlugin, enginePlugin, "browser");
   const { simulation, logBook } = createSimulationWithLogs(
     plugins,
     resolved.common,
     resolved.debug,
   );
   wiring.tickBoundary.attach(simulation);
+  installLevelStepGuard(simulation);
   applyReducedMotion(simulation.world.resource("style")); // M03 §11.7
   return new BrowserGameHandle(
     simulation,

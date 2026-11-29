@@ -12,6 +12,8 @@ export const FeelPose = defineComponent("feelPose", {
   doc:
     "Derived visual-only pose from the feel Components, written by animation.feel in postTick, read by render (interpolated). Never read by gameplay or physics.",
   visual: true,
+  authored: false,
+  persist: false,
   fields: {
     position: field.vec3({ unit: "m" }),
     rotationDeg: field.vec3({ unit: "deg" }),

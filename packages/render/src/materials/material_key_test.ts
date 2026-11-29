@@ -23,3 +23,13 @@ Deno.test("roleClassOf: environment stays environment, every gameplay role is ga
     assertEquals(roleClassOf(role), "gameplay", role);
   }
 });
+
+Deno.test("materialKey adds the map part only when a map is named (M04 §12.3)", () => {
+  assertEquals(materialKey({ ...base, map: "" }), materialKey(base));
+  const textured = { ...base, kind: "solidTextured", map: "texture.felt-dots" } as const;
+  assertEquals(
+    materialKey(textured),
+    "felt|felt-grass|environment|-1|1.00|solidTextured|texture.felt-dots",
+  );
+  assertNotEquals(materialKey(textured), materialKey({ ...textured, map: "mesh.rug#0" }));
+});

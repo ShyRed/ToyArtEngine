@@ -53,6 +53,11 @@ Deno.test("the view lists everything registered, with its Plugin", () => {
       fields: Mover.fields,
       behavior: false,
       visual: false,
+      version: 1,
+      migrations: [],
+      authored: true,
+      persist: true,
+      formerNames: [],
     },
   ]);
   assertEquals(registry.component("regMover")?.fields, Mover.fields);
@@ -213,6 +218,11 @@ Deno.test("invalid names throw TAE1004", () => {
     doc: "Raw.",
     fields: {},
     visual: false,
+    version: 1,
+    migrations: [],
+    authored: true,
+    persist: true,
+    formerNames: [],
   });
   const badPlugins: (() => Plugin)[] = [
     () => definePlugin({ name: "Hello" }),

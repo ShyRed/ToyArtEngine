@@ -17,8 +17,11 @@
  *
  * The binding API contract is docs/architecture/m01-runtime-api.md §8, with the M02 additions
  * (physics, Character Controllers, camera rigs, input feel, Level requests, replay) in
- * docs/architecture/m02-runtime-api.md §10 and the M03 additions (Style System, Quality Presets,
- * feel, Generators) in docs/architecture/m03-runtime-api.md §12.7.
+ * docs/architecture/m02-runtime-api.md §10, the M03 additions (Style System, Quality Presets,
+ * feel, Generators) in docs/architecture/m03-runtime-api.md §12.7 and the M04 additions (Projects,
+ * Asset registry, Data Documents, Levels and Prefabs as documents, Stable IDs, Chunk Keys,
+ * skeletal animation, the engine catalog) in docs/architecture/m04-runtime-api.md §14.4. The Vite
+ * content plugin is the separate subpath `@toyart/engine/vite`, never part of this module.
  *
  * @example
  * ```ts
@@ -33,17 +36,19 @@
 
 // engine
 export { createGame } from "./src/create_game.ts";
-export type { LevelContext, LevelDefinition } from "./src/level.ts";
-export { defineLevel } from "./src/level.ts";
 export type { BrowserGame, Game, GameState, HeadlessGame } from "./src/game.ts";
 export type { BrowserGameOptions, HeadlessGameOptions } from "./src/game_options.ts";
 export type { AutomationState, CaptureResult, ToyArtAutomation } from "./src/automation.ts";
 export { engineInfo } from "./src/package_info.ts";
 export { PlayerInput } from "./src/player_input.ts";
 export { CameraZone } from "./src/glue/camera_zones.ts";
-export type { LevelControl } from "./src/level_control.ts";
 export type { ReplayOptions, ReplayResult } from "./src/replay.ts";
 export { replayRecording } from "./src/replay.ts";
+export type { EngineCatalogDocument } from "./src/catalog/engine_catalog.ts";
+export type { WorldAutomation } from "./src/automation_world.ts";
+export type { ProjectDefinition } from "./src/project.ts";
+export { buildEngineCatalog } from "./src/catalog/engine_catalog.ts";
+export { defineProject, projectContentUrl } from "./src/project.ts";
 
 // core: everything in §3.13 except createSimulation and corePlugin, plus the M02 §3 additions
 export type {
@@ -358,8 +363,6 @@ export type {
   ScreenRect,
 } from "@toyart/render";
 export {
-  /** @deprecated Use usedCameraYawDeg (M03 §11.3); kept until M04. */
-  activeCameraYawDeg,
   Camera,
   CAMERA_RIG_DEFAULTS,
   emitParticles,
@@ -378,8 +381,6 @@ export {
   renderInfo,
   resolveCameraRig,
   resolveFollowSettings,
-  /** @deprecated Use selectUsedCamera (M03 §11.3); kept until M04. */
-  selectActiveCamera,
   selectUsedCamera,
   usedCameraYawDeg,
 } from "@toyart/render";
@@ -388,10 +389,174 @@ export {
 export type { Generator, GeneratorRegistry } from "@toyart/procgen";
 export { cutoutOutline, defineGenerator, scatterPoints } from "@toyart/procgen";
 
+// world (M04 §14.4)
+export type {
+  ChunkKey,
+  DumpWorldOptions,
+  EntityDocument,
+  EntityRef,
+  LevelContext,
+  LevelControl,
+  LevelDefinition,
+  LevelDiff,
+  LevelDocument,
+  LevelPhase,
+  LevelRequestOptions,
+  LevelSaveOptions,
+  LevelScript,
+  LevelScripts,
+  LevelSettings,
+  LevelSource,
+  LevelTransition,
+  MutableChunkKey,
+  PrefabDocument,
+  PrefabLibrary,
+  ResolvedEntry,
+  ResolvedPrefab,
+  SerializedEntities,
+  SerializeEntitiesOptions,
+  SpawnEntityDocumentsOptions,
+  SpawnPrefabOptions,
+  WorldDumpDocument,
+} from "@toyart/world";
+export {
+  AtSpawnPoint,
+  CHUNK_KEY_LIMIT,
+  CHUNK_SIZE_M,
+  chunkCenter,
+  chunkContains,
+  chunkDistance,
+  chunkKeyFromId,
+  chunkKeyId,
+  chunkKeyOf,
+  chunkKeysEqual,
+  chunkKeyToString,
+  chunkNeighborhood,
+  chunkOrigin,
+  defineLevel,
+  dumpWorld,
+  findSpawnPoint,
+  levelChunkKey,
+  levelDocumentFromWorld,
+  levelFormat,
+  LevelPortal,
+  loadWorldDump,
+  parseChunkKey,
+  Persistence,
+  placeAtSpawnPoint,
+  prefabFormat,
+  PrefabInstance,
+  serializeEntities,
+  spawnEntityDocuments,
+  SpawnPoint,
+  spawnPrefab,
+  worldDumpFormat,
+  worldErrors,
+  worldInfo,
+} from "@toyart/world";
+
+// assets (M04 §14.4; fileAssetSource stays in @toyart/assets: Deno only)
+export type {
+  AssetBudgets,
+  AssetChange,
+  AssetGroup,
+  AssetHandle,
+  AssetId,
+  AssetLoadContext,
+  AssetLoader,
+  AssetLoadResult,
+  AssetManifestDocument,
+  AssetManifestEntry,
+  AssetManifestView,
+  AssetOptions,
+  AssetRegistry,
+  AssetSidecarDocument,
+  AssetSource,
+  AssetStats,
+  AssetStatus,
+  AssetType,
+  ContentChange,
+  DocumentEnvelope,
+  DocumentFormat,
+  DocumentFormatRegistry,
+  DocumentLimits,
+  DocumentMigration,
+  LoadProgress,
+  MeshImportSettings,
+  MeshMeta,
+  MigrationResult,
+  NormalizeOptions,
+  TextureImportSettings,
+  TextureMeta,
+} from "@toyart/assets";
+export {
+  asset,
+  ASSET_ID_PREFIX,
+  ASSET_TYPES,
+  assetsErrors,
+  assetSidecarFormat,
+  assetsInfo,
+  assetTypeOf,
+  compareDocumentKeys,
+  CONTENT_CHANGED_EVENT,
+  decodeDocumentBinary,
+  DEFAULT_DOCUMENT_LIMITS,
+  defineDocumentFormat,
+  encodeDocumentBinary,
+  formatDocument,
+  httpAssetSource,
+  isAssetId,
+  loadDocument,
+  migrateDocument,
+} from "@toyart/assets";
+
+// core additions (M04 §4; TimeControl.hold/holds are members of the existing TimeControl type)
+export type {
+  ComponentMigration,
+  DocumentPurpose,
+  MigrationMode,
+  MigrationPaths,
+  StableIds,
+} from "@toyart/core";
+export {
+  checkNoDroppedLeaves,
+  ENTRY_ID_PATTERN,
+  isStableId,
+  leafPaths,
+  STABLE_ID_PATTERN,
+  Uid,
+} from "@toyart/core";
+
+// animation additions (M04 §13)
+export type {
+  AnimationGraphDocument,
+  Blend1dPoint,
+  Blend2dPoint,
+  GraphBlink,
+  GraphEvent,
+  GraphLayer,
+  GraphParam,
+  GraphState,
+  GraphTransition,
+} from "@toyart/animation";
+export {
+  AnimationEvent,
+  animationGraphFormat,
+  Animator,
+  AnimatorPose,
+  blend1dWeights,
+  blend2dWeights,
+  blendPointRate,
+  fireAnimatorTrigger,
+  resetAnimator,
+  setAnimatorParam,
+} from "@toyart/animation";
+
+// render additions (M04 §12)
+export { Model } from "@toyart/render";
+
 // The per-package *Info re-exports stay until the packages they describe have real APIs.
-export { assetsInfo } from "@toyart/assets";
 export { audioInfo } from "@toyart/audio";
 export { netInfo } from "@toyart/net";
 export { procgenInfo } from "@toyart/procgen";
 export { uiInfo } from "@toyart/ui";
-export { worldInfo } from "@toyart/world";

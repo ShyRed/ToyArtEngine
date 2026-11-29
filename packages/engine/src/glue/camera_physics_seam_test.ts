@@ -9,7 +9,12 @@
 import { assertAlmostEquals, assertEquals } from "@std/assert";
 import { createSimulation, type EntityId, type Simulation, type World } from "@toyart/core";
 import { createRenderPlugin } from "@toyart/render";
-import { createEnginePlugin, createEngineWiring, type EngineWiring } from "../engine_plugin.ts";
+import {
+  createEnginePlugin,
+  createEngineWiring,
+  createWorldPluginFor,
+  type EngineWiring,
+} from "../engine_plugin.ts";
 import type { GameOptionsBase } from "../game_options.ts";
 import { collectPlugins } from "../resolve_options.ts";
 import { GROUND, topDownCharacter } from "../testing/test_levels.ts";
@@ -26,6 +31,7 @@ function engineSimulation(
   const plugins = collectPlugins(
     options,
     createRenderPlugin({ mode: "headless", cameraPhysics: wiring.cameraPhysics }),
+    createWorldPluginFor(wiring, options),
     createEnginePlugin(wiring),
     "none",
   );

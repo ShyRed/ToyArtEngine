@@ -8,7 +8,7 @@
  */
 
 import { definePlugin, defineSystem, type Plugin } from "@toyart/engine";
-import { DEMO_GEAR_COUNT } from "../levels/demo_levels.ts";
+import { DEMO_GEAR_COUNT } from "../progress.ts";
 
 /** The part of an HTML element the counter writes. */
 export interface TextTarget {

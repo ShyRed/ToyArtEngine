@@ -2,11 +2,14 @@
 
 Everything that moves things over time with a toy-like feel.
 
-Status: M03. Tweens (ANI-01) and the feel features: squash and stretch (ANI-02), spring secondary
+Status: M04. Tweens (ANI-01) and the feel features: squash and stretch (ANI-02), spring secondary
 motion (ANI-03), toy locomotion (ANI-09) and Paper Cutout motion (ANI-10), driven by the Animation
-Feel Profile of the Style Preset (STY-10). The binding API is §6 of the
-[M01 runtime API contract](../../docs/architecture/m01-runtime-api.md#6-toyartanimation-ani-01) and §10
-of the [M03 contract](../../docs/architecture/m03-runtime-api.md#10-toyartanimation-the-animation-feel-profile-and-feel-components-sty-10-ani-02-ani-03-ani-09-ani-10).
+Feel Profile of the Style Preset (STY-10); since M04 skeletal playback (ANI-04), blending and state
+machines (ANI-05), Animation Events (ANI-06), Stop-motion Stepping (ANI-08) and morph tracks
+(ANI-13) through Animators and Animation Graphs. The binding API is §6 of the
+[M01 runtime API contract](../../docs/architecture/m01-runtime-api.md#6-toyartanimation-ani-01), §10
+of the [M03 contract](../../docs/architecture/m03-runtime-api.md#10-toyartanimation-the-animation-feel-profile-and-feel-components-sty-10-ani-02-ani-03-ani-09-ani-10)
+and §13 of the [M04 contract](../../docs/architecture/m04-runtime-api.md#13-animation-additions-ani-04-ani-05-ani-06-ani-08-ani-13).
 
 ## What it offers
 
@@ -83,6 +86,50 @@ const toy = world.spawn({
 squash(world, toy, "pickup"); // in a Tick System
 ```
 
+## Skeletal animation (M04)
+
+An **Animator** is authored data; the **Animator Pose** is what it computes. Both are Visual
+Components (ADR 0047).
+
+- **`animator { graph, speed, steppingFps, holdTransform, params }`** names an Animation Graph
+  (`anim.*`). Adding it adds the derived `animatorPose` (live params, layer states, phases,
+  weights, Pose Rows, morph weights; never authored, never saved).
+- **Animation Graphs** (`animationGraphFormat`, compiled once per graph into the Resource
+  `animationGraphs`; TAE5007–5009, 5012): `params` read from Component values on the same Entity
+  (`{ "source": "characterState.velocity", "measure": "lengthXZ" }`) or set by code; `layers`
+  (override or additive, bone `mask`, `weight`); states with a `clip`, `blend1d` or `blend2d`
+  (freeform-cartesian gradient bands); per-point `nativeSpeed` (the clip plays at
+  `speed / nativeSpeed`, clamped to 0.5–1.6); ordered `transitions` (`when` conditions, `atEnd`,
+  `fadeS`, `from: "*"`); clip `events`; a procedural `blink` on a morph target.
+- **`animation.animator`** (postTick, after `animation.tweens`, before `animation.feel`) advances
+  state machines, crossfades (`easeInOutSine`), blend weights and normalized phase per Tick from the
+  manifest's clip durations only, so it runs headless and replays exactly; blended clips stay
+  phase-synced. It writes Pose Rows `{ clip, time, weight, layer }` that render samples
+  (`render.skinning`). It allocates nothing per Tick (`animator_system_alloc_test.ts`).
+- **Code API:** `setAnimatorParam(world, entity, name, value)`, `fireAnimatorTrigger(world, entity,
+  name)`, `resetAnimator(world, entity)`.
+- **Animation Events.** `animationEvent` is emitted when the dominant clip of a state crosses an
+  authored time (`footstep`); visual consumers only (particles, later sound). No gameplay Tick System
+  reads `animator`, `animatorPose` or `animationEvent`; gameplay timing uses Tick timers.
+- **Stop-motion Stepping.** `AnimationFeel.steppingFps` (0 in both shipped presets) and
+  `animator.steppingFps` (0 = follow the preset) change an Entity's Pose Rows and Feel Pose only when
+  `⌊tickTime · fps⌋` changes; simulation and the State Hash are unchanged. The demo's wind-up mice
+  run on twos (12 fps).
+- **Feel interplay.** `animation.feel` skips the `toyLocomotion` layer on Entities with an
+  `animator` (TAE5011 once per Entity), so a hop never doubles the walk cycle; `squash`, `lean`,
+  `jiggle`, `idleMotion` and `followThrough` compose on the model root as before.
+
+```json
+{
+  "id": "root",
+  "animator": { "graph": "anim.windup-toy" },
+  "model": {
+    "asset": "mesh.char-windup-toy",
+    "offset": { "position": { "x": 0, "y": -0.5, "z": 0 } }
+  }
+}
+```
+
 ## How it works
 
 - Running tweens live in the Entity's `tweens` Component (at most 32 per Entity). They are saved,
@@ -114,9 +161,11 @@ See [docs/errors.md](../../docs/errors.md#tae5001) for every code.
 
 ## Later milestones
 
-- Skeletal animation and bone targets for follow-through (M04), stop-motion stepping (ANI-08, M04).
+- Root motion (ANI-14), IK (ANI-11), bone springs and bone targets for follow-through (ANI-03
+  bones), a `stopMotion` Style Layer for rigid toys (later); Animation LOD (ANI-15, M18).
 
 ## Dependencies
 
 - `@toyart/core`
 - `@toyart/style` (the Style Vector layout for the Animation Feel Profile)
+- `@toyart/assets` (Animation Graph documents and manifest clip durations; M04)

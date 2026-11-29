@@ -1,0 +1,127 @@
+{
+  "$schema": "../schemas/prefab.schema.json",
+  "type": "prefab",
+  "formatVersion": 1,
+  "id": "prefab.portal",
+  "componentVersions": {
+    "collider": 1,
+    "levelPortal": 1,
+    "mesh": 1,
+    "parent": 1,
+    "readability": 1,
+    "transform": 1
+  },
+  "doc": "A doorway to another Level: a 2 m tall sensor with a levelPortal (default target: the Tabletop hub), drawn as a glowing floor pad under a vinyl arch. Place the root 1 m above the floor; add a gearGate to keep it shut until enough gears are collected.",
+  "entities": [
+    {
+      "id": "root",
+      "collider": {
+        "layer": "trigger",
+        "sensor": true,
+        "shape": {
+          "kind": "box",
+          "size": {
+            "x": 1.2,
+            "y": 2,
+            "z": 2
+          }
+        }
+      },
+      "levelPortal": {
+        "level": "level.tabletop"
+      },
+      "mesh": {
+        "castShadow": false,
+        "color": "mint",
+        "family": "emissive",
+        "offset": {
+          "position": {
+            "x": 0,
+            "y": -0.98,
+            "z": 0
+          }
+        },
+        "shape": "box",
+        "size": {
+          "x": 1.6,
+          "y": 0.04,
+          "z": 2
+        }
+      },
+      "readability": {
+        "blobShadow": "off",
+        "role": "interactive"
+      },
+      "transform": {}
+    },
+    {
+      "id": "post-left",
+      "mesh": {
+        "castShadow": false,
+        "color": "lavender",
+        "family": "vinyl",
+        "shape": "box",
+        "size": {
+          "x": 0.3,
+          "y": 2.4,
+          "z": 0.3
+        }
+      },
+      "parent": {
+        "entity": "root",
+        "position": {
+          "x": -1,
+          "y": 0.2,
+          "z": -1
+        }
+      },
+      "transform": {}
+    },
+    {
+      "id": "post-right",
+      "mesh": {
+        "castShadow": false,
+        "color": "lavender",
+        "family": "vinyl",
+        "shape": "box",
+        "size": {
+          "x": 0.3,
+          "y": 2.4,
+          "z": 0.3
+        }
+      },
+      "parent": {
+        "entity": "root",
+        "position": {
+          "x": 1,
+          "y": 0.2,
+          "z": -1
+        }
+      },
+      "transform": {}
+    },
+    {
+      "id": "lintel",
+      "mesh": {
+        "castShadow": false,
+        "color": "lavender",
+        "family": "vinyl",
+        "shape": "box",
+        "size": {
+          "x": 2.3,
+          "y": 0.3,
+          "z": 0.3
+        }
+      },
+      "parent": {
+        "entity": "root",
+        "position": {
+          "x": 0,
+          "y": 1.55,
+          "z": -1
+        }
+      },
+      "transform": {}
+    }
+  ]
+}

@@ -1,0 +1,71 @@
+/**
+ * Project discovery (M04 §11.1): every app's toyart.project.ts sorted by name, one folder with
+ * `--project`, TAE9012 for a folder without a module or with zero or several definitions.
+ *
+ * @module
+ */
+
+import { assert, assertEquals, assertRejects } from "@std/assert";
+import { isToyArtError, ToyArtError } from "@toyart/core";
+import {
+  directoryUrl,
+  findProjects,
+  loadProjectModule,
+  projectArgument,
+  REPOSITORY_ROOT,
+} from "./projects.ts";
+
+Deno.test("findProjects returns the sandbox and demo Projects sorted by name", async () => {
+  const projects = await findProjects();
+  assertEquals(projects.map((p) => p.definition.name), ["demo", "sandbox"]);
+  assertEquals(
+    projects[1].contentRoot.href,
+    new URL("apps/sandbox/content/", REPOSITORY_ROOT).href,
+  );
+});
+
+Deno.test("--project selects one folder", async () => {
+  const folder = new URL("apps/demo/", REPOSITORY_ROOT);
+  const projects = await findProjects({
+    project: decodeURIComponent(folder.pathname).replace(/^\/([A-Za-z]:)/, "$1"),
+  });
+  assertEquals(projects.map((p) => p.definition.name), ["demo"]);
+});
+
+Deno.test("projectArgument and directoryUrl", () => {
+  assertEquals(projectArgument(["--check", "--project", "apps/demo"]), "apps/demo");
+  assertEquals(projectArgument(["--project=apps/sandbox"]), "apps/sandbox");
+  assertEquals(projectArgument(["--check"]), undefined);
+  assertEquals(directoryUrl("C:\\games\\toy").href, "file:///C:/games/toy/");
+  assertEquals(directoryUrl("/srv/toy/").href, "file:///srv/toy/");
+  assert(directoryUrl("apps/demo").href.endsWith("/apps/demo/"));
+});
+
+Deno.test("a folder without a project module, or with zero or two definitions, is TAE9012", async () => {
+  const dir = directoryUrl(await Deno.makeTempDir({ prefix: "toyart-projects-" }));
+  try {
+    const missing = await assertRejects(
+      () =>
+        findProjects({ project: decodeURIComponent(dir.pathname).replace(/^\/([A-Za-z]:)/, "$1") }),
+      ToyArtError,
+    );
+    assert(isToyArtError(missing, "TAE9012"));
+    const engine = new URL("packages/engine/mod.ts", REPOSITORY_ROOT).href;
+    for (
+      const [file, body] of [
+        ["none.ts", "export const value = 1;\n"],
+        [
+          "two.ts",
+          `import { defineProject } from "${engine}";\nexport const a = defineProject({ name: "a", projectUrl: import.meta.url });\nexport const b = defineProject({ name: "b", projectUrl: import.meta.url });\n`,
+        ],
+      ]
+    ) {
+      await Deno.writeTextFile(new URL(file, dir), body);
+      const error = await assertRejects(() => loadProjectModule(new URL(file, dir)), ToyArtError);
+      assert(isToyArtError(error, "TAE9012"), file);
+      assert(error.what.includes("exactly one ProjectDefinition"), error.what);
+    }
+  } finally {
+    await Deno.remove(dir, { recursive: true });
+  }
+});

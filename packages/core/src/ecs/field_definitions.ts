@@ -8,7 +8,7 @@
 import { coreErrors } from "../errors/core_errors.ts";
 import type { ValidationProblem } from "../errors/toyart_error.ts";
 import { validateFieldValue } from "./field_values.ts";
-import type { FieldDef, Fields } from "./schema.ts";
+import type { FieldDef, Fields, StringField } from "./schema.ts";
 
 /** Every field kind, for the "unknown kind" message. */
 const FIELD_KINDS: readonly string[] = [
@@ -107,7 +107,7 @@ function findProblem(def: FieldDef, path: string): Problem | undefined {
         const problem = maxLengthProblem(def.maxLength, path);
         if (problem !== undefined) return problem;
       }
-      return defaultProblem(def, def.default, path);
+      return stringFormatDefinitionProblem(def, path) ?? defaultProblem(def, def.default, path);
     case "enum": {
       if (!Array.isArray(def.values) || def.values.length === 0) {
         return { path, reason: "an enum needs at least one value" };
@@ -196,6 +196,13 @@ function findProblem(def: FieldDef, path: string): Problem | undefined {
       return undefined;
     }
     case "optional":
+      if (typeof def.field === "object" && def.field !== null && def.field.kind === "entity") {
+        return {
+          path,
+          reason:
+            "field.optional(field.entity()) is not allowed: an entity field is already null when it has no reference",
+        };
+      }
       return findProblem(def.field, path);
     default: {
       const kind = (def as { kind?: unknown }).kind;
@@ -207,6 +214,21 @@ function findProblem(def: FieldDef, path: string): Problem | undefined {
       };
     }
   }
+}
+
+/** format, assetType and dependency of a string field (M04 §4.2). */
+function stringFormatDefinitionProblem(def: StringField, path: string): Problem | undefined {
+  const format: unknown = def.format;
+  if (format !== undefined && format !== "assetId" && format !== "stableId") {
+    return { path, reason: `format must be "assetId" or "stableId", got ${String(format)}` };
+  }
+  if (format !== "assetId" && (def.assetType !== undefined || def.dependency !== undefined)) {
+    return { path, reason: 'assetType and dependency need format "assetId" (use field.assetId())' };
+  }
+  if (def.dependency !== undefined && typeof def.dependency !== "boolean") {
+    return { path, reason: `dependency must be a boolean, got ${String(def.dependency)}` };
+  }
+  return undefined;
 }
 
 function fieldsProblem(fields: Fields, prefix: string): Problem | undefined {

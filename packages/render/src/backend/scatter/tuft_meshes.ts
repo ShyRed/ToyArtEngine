@@ -35,6 +35,7 @@ import {
   type ThreeWithExtras,
   withExtras,
 } from "../particles/three_extras.ts";
+import { TOY_BIND_POSITION_ATTRIBUTE } from "../materials/toy_material.ts";
 import { buildTuftCluster } from "./tuft_geometry.ts";
 import { TUFT_PHASE_ATTRIBUTE } from "./tuft_vertex.ts";
 import { generatorsOf } from "./world_generators.ts";
@@ -112,6 +113,12 @@ export class TuftMeshes {
     this.#cluster = new this.#three.BufferGeometry();
     this.#cluster.setAttribute("position", new three.Float32BufferAttribute(cluster.positions, 3));
     this.#cluster.setAttribute("normal", new three.Float32BufferAttribute(cluster.normals, 3));
+    // The felt `solid` fallback reads its detail position from toyBindPosition (M04 §12.4): the
+    // cluster's own local position, as for the unit geometries of `mesh` Entities.
+    this.#cluster.setAttribute(
+      TOY_BIND_POSITION_ATTRIBUTE,
+      new three.Float32BufferAttribute(cluster.positions, 3),
+    );
     const query = world.query({ with: ["transform", "feltTufts"] });
     this.#unsubscribe.push(
       query.onEntityAdded((entity) => this.#add(entity)),

@@ -1,0 +1,188 @@
+{
+  "$schema": "../../../../schemas/animation-graph.schema.json",
+  "type": "animationGraph",
+  "formatVersion": 1,
+  "id": "anim.windup-player",
+  "blink": {
+    "closedS": 0.12,
+    "intervalS": [
+      2,
+      6
+    ],
+    "morph": "eyes-closed"
+  },
+  "doc": "The Player's wind-up toy: idle/walk/run blended by controller speed, jump, fall and landing, a hurt reaction to a bonk and a victory cheer.",
+  "events": [
+    {
+      "clip": "walk",
+      "name": "footstep",
+      "timeS": 0.25
+    },
+    {
+      "clip": "walk",
+      "name": "footstep",
+      "timeS": 0.75
+    },
+    {
+      "clip": "run",
+      "name": "footstep",
+      "timeS": 0.15
+    },
+    {
+      "clip": "run",
+      "name": "footstep",
+      "timeS": 0.45
+    }
+  ],
+  "layers": [
+    {
+      "entry": "locomotion",
+      "name": "base",
+      "states": {
+        "air": {
+          "clip": "jump-air"
+        },
+        "fall": {
+          "clip": "fall"
+        },
+        "hurt": {
+          "clip": "hurt",
+          "loop": false
+        },
+        "land": {
+          "clip": "land",
+          "loop": false
+        },
+        "locomotion": {
+          "blend1d": {
+            "param": "speed",
+            "points": [
+              {
+                "at": 0,
+                "clip": "idle"
+              },
+              {
+                "at": 2,
+                "clip": "walk",
+                "nativeSpeed": 2
+              },
+              {
+                "at": 5,
+                "clip": "run",
+                "nativeSpeed": 5
+              }
+            ]
+          }
+        },
+        "victory": {
+          "clip": "victory",
+          "loop": false
+        }
+      },
+      "transitions": [
+        {
+          "fadeS": 0.05,
+          "from": "*",
+          "to": "hurt",
+          "when": [
+            [
+              "bonked",
+              "==",
+              true
+            ]
+          ]
+        },
+        {
+          "fadeS": 0.1,
+          "from": "*",
+          "to": "victory",
+          "when": [
+            [
+              "won",
+              "==",
+              true
+            ]
+          ]
+        },
+        {
+          "fadeS": 0.1,
+          "from": "locomotion",
+          "to": "air",
+          "when": [
+            [
+              "grounded",
+              "==",
+              false
+            ]
+          ]
+        },
+        {
+          "fadeS": 0.05,
+          "from": "air",
+          "to": "land",
+          "when": [
+            [
+              "grounded",
+              "==",
+              true
+            ]
+          ]
+        },
+        {
+          "atEnd": true,
+          "fadeS": 0.2,
+          "from": "air",
+          "to": "fall"
+        },
+        {
+          "fadeS": 0.05,
+          "from": "fall",
+          "to": "land",
+          "when": [
+            [
+              "grounded",
+              "==",
+              true
+            ]
+          ]
+        },
+        {
+          "atEnd": true,
+          "fadeS": 0.15,
+          "from": "land",
+          "to": "locomotion"
+        },
+        {
+          "atEnd": true,
+          "fadeS": 0.15,
+          "from": "hurt",
+          "to": "locomotion"
+        },
+        {
+          "atEnd": true,
+          "fadeS": 0.2,
+          "from": "victory",
+          "to": "locomotion"
+        }
+      ]
+    }
+  ],
+  "model": "mesh.char-windup-player",
+  "params": {
+    "bonked": {
+      "kind": "trigger"
+    },
+    "grounded": {
+      "default": true,
+      "kind": "boolean",
+      "source": "characterState.grounded"
+    },
+    "speed": {
+      "measure": "lengthXZ",
+      "source": "characterState.velocity"
+    },
+    "won": {
+      "kind": "trigger"
+    }
+  }
+}

@@ -8,15 +8,19 @@ contracts are
 [docs/architecture/m01-runtime-api.md §7](../../docs/architecture/m01-runtime-api.md#7-toyartrender-ren-01-02-04-08-10-20-26-27),
 for the M02 cameras
 [docs/architecture/m02-runtime-api.md §8](../../docs/architecture/m02-runtime-api.md#8-toyartrender-camera-rigs-shake-blends-ren-03-ren-05-ren-06),
-and for everything M03 added §6–§9 and §11 of
-[docs/architecture/m03-runtime-api.md](../../docs/architecture/m03-runtime-api.md).
+for everything M03 added §6–§9 and §11 of
+[docs/architecture/m03-runtime-api.md](../../docs/architecture/m03-runtime-api.md), and for the M04
+models, loaders and skinning §12 of
+[docs/architecture/m04-runtime-api.md](../../docs/architecture/m04-runtime-api.md#12-render-additions-ren-28-ast-03-ast-04-ast-13).
 
 Status: M03. Components `mesh`, `camera`, `light`, `readability`, `paperCutout`, `parallaxLayer`,
 `particleEmitter` and `feltTufts`, renderer bootstrap, render sync with interpolation and the Feel
 Pose, five Camera Rigs, the toy uber-material for 13 Material Families, inverted-hull outlines and the
 `high` edge pass, directional and blob shadows, sky and fog, one post graph per Quality Preset,
 runtime Quality switches, analytic GPU particles, render counters with a recompile guard, debug
-draw and deterministic capture.
+draw and deterministic capture. M04 adds the `model` Component for imported glTF, the `mesh` and
+`texture` Asset loaders, skinned and morph meshes with skinned hulls, the pose sampler
+(`render.skinning`) and the checker toy block Placeholder (REN-28, AST-03, AST-04, AST-13).
 
 ## Responsibilities
 
@@ -37,9 +41,42 @@ draw and deterministic capture.
   read back. Only `render_sync.ts` writes `Object3D.position` (ADR 0015).
 - **Pure, headless-testable helpers:** `toonParamsFromStyle`, `threeQuarterPose`,
   `keyLightDirection`, `selectNearestLights`, `isLayerVisible`, `qualitySettings`, `materialKey`,
-  `encodePng`, and the camera helpers listed below. Since M03 the used camera is read with
-  `selectUsedCamera` and `usedCameraYawDeg` (`selectActiveCamera` and `activeCameraYawDeg` are
-  deprecated aliases until M04).
+  `encodePng`, and the camera helpers listed below. The used camera is read with
+  `selectUsedCamera` and `usedCameraYawDeg` (the deprecated M02 names `selectActiveCamera` and
+  `activeCameraYawDeg` were removed in M04).
+
+## Models, loaders and skinning (M04)
+
+- **`model`** (visual): `{ asset, texture?, family?, color?, offset, castShadow, receiveShadow, layer }`
+  draws an imported glTF by Asset ID (`mesh` keeps its procedural shapes). One
+  `SkeletonUtils.clone` per Entity; imported materials become toy materials keyed by the importer's
+  family and Palette Slot (manifest `meta.materials`), plus an optional base-color map (material
+  kind `solidTextured`).
+- **Loaders.** `registerRenderAssetLoaders(assets, renderer)` registers the `mesh` loader
+  (`GLTFLoader` with `MeshoptDecoder` and three's glTF-only Draco decoder through
+  `setDecoderPath(DRACO_GLTF_CONFIG)`) and the `texture` loader (`KTX2Loader` with
+  `detectSupport` after renderer init, PNG, JPG, WebP; color space from the manifest). All addons load
+  through the one dynamic import in `src/backend/assets/load_gltf_addons.ts`, on the first acquire;
+  none is in the entry chunk. The mesh loader de-interleaves quantized morph attributes once per
+  Asset (three's WebGPU morph path ignores interleaved ones) and adds `outlineNormal` and
+  `toyBindPosition`.
+- **`toyBindPosition`.** The bind-pose position in meters, computed through the skin at the rest
+  pose and mapped into the model's unit box, so detail patterns and gradients do not swim on skinned
+  or quantized meshes.
+- **Skinned hulls.** Outline hulls of skinned meshes are `SkinnedMesh`es bound to the same skeleton
+  and morph arrays, offset along the skinned smooth normal (0 gaps at a 90° head turn and full
+  squash, `skinned_hull_gpu_test.ts`).
+- **Pose sampling.** `render.skinning` (preRender, after `render.sync`) samples the GLB's tracks
+  for the Animator Pose's Pose Rows with an engine-owned, allocation-free sampler (LINEAR and STEP),
+  blends override and additive layers with bone masks, writes morph weights to every primitive and
+  interpolates row times by the Frame alpha. A stepped Entity (Stop-motion Stepping) shows its rows
+  and Feel Pose without interpolation; its `transform` keeps interpolating unless
+  `animator.holdTransform` is set. No `AnimationMixer` (ADR 0047).
+- **Placeholders.** A `model` whose Asset is unknown or failed draws the checker toy block (0.25 m
+  checker of `cream` and `hazard`) at the manifest bounds (a 0.6 m cube when unknown) and logs
+  TAE7004 once per Entity with the Asset ID, the Entity and its Stable ID; while the Asset is loading
+  only the blob shadow is drawn. When the Asset arrives (an import, a hot reload) the slot swaps to
+  the model. `renderer.models` / `renderInfo().models` count skinned, loading and placeholder slots.
 
 ## Style, materials and Quality Presets (M03)
 
@@ -89,7 +126,7 @@ draw and deterministic capture.
 
 ## Cameras (M02)
 
-`render.camera` picks the **used camera** with `selectActiveCamera` (active, highest `priority`,
+`render.camera` picks the **used camera** with `selectUsedCamera` (active, highest `priority`,
 then lowest id; ties at the top priority log TAE2003) and its rig with `resolveCameraRig`:
 
 | `camera.rig`   | Behaviour                                                                                                                                                                                                |
@@ -122,7 +159,7 @@ then lowest id; ties at the top priority log TAE2003) and its rig with `resolveC
 - **`CameraPhysics`** is what render needs from physics (`castSphere`, `grounded`, `groundY`).
   Engine injects a late-bound implementation; render never imports physics. Without it, avoidance
   is off and side-scroller framing treats the target as grounded at `target.y`.
-- **`activeCameraYawDeg(world)`** is the World yaw of the used camera (engine's `engine.playerIntent`
+- **`usedCameraYawDeg(world)`** is the World yaw of the used camera (engine's `engine.playerIntent`
   turns it into `characterIntent.moveYawDeg`, so camera-relative movement replays exactly).
 
 Rig state (springs, framing, avoidance distance, blends, shake noise) is derived render state in
@@ -144,8 +181,9 @@ Component data written only in Tick phases (invariant P9, ADR 0032). Review rule
 
 ## Later milestones
 
-- Image Paper Cutouts (`*.cutout.json`) and glTF family mapping (M04); cascaded shadows and water
-  transmission (M13); LUT grading and SMAA; a compute particle path for collisions and trails;
+- Image Paper Cutouts (`*.cutout.json`, M08); vertex colors in toy materials, cubic-spline
+  sampling and a visual baseline for skinned models (later); cascaded shadows and water transmission
+  (M13); LUT grading and SMAA; a compute particle path for collisions and trails; Animation LOD,
   adaptive quality and dynamic resolution (M18).
 
 ## Dependencies
@@ -153,5 +191,6 @@ Component data written only in Tick phases (invariant P9, ADR 0032). Review rule
 - `@toyart/core`
 - `@toyart/style`
 - `@toyart/procgen` (Paper Cutout outlines, felt tuft scatter)
+- `@toyart/assets` (handles and loader registration; M04)
 
-npm: `three` (loaded only through the dynamic import).
+npm: `three` and its loader addons (loaded only through dynamic imports).

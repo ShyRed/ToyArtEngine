@@ -51,8 +51,10 @@ const ALLOWED_PACKAGE_IMPORTS: Readonly<Record<string, readonly string[]>> = {
   procgen: ["core"],
   input: ["core"],
   physics: ["core"],
-  animation: ["core", "style"],
-  render: ["core", "style", "procgen"],
+  assets: ["core"],
+  world: ["core", "assets", "style"],
+  animation: ["core", "style", "assets"],
+  render: ["core", "style", "procgen", "assets"],
 };
 
 /** `deno info --json` for the engine's public module. */
@@ -202,8 +204,17 @@ Deno.test("engine's static import graph has no three.js, no editor, and keeps th
     .map(({ from, to }) => `${from} -> ${to}`);
   assertEquals(editor, [], "@toyart/editor must only be loaded through a dynamic import");
 
+  // M04 §2: neither the import tooling nor Vite enters the engine's static graph.
+  const tooling = edges.filter(({ to }) => IMPORT_TOOLING.test(to))
+    .map(({ from, to }) => `${from} -> ${to}`);
+  assertEquals(tooling, [], "the import tooling and vite stay out of @toyart/engine");
+
   assertEquals(layeringViolations(edges), []);
 });
+
+/** npm packages of the import tooling and Vite, however they are spelled (M04 §2). */
+const IMPORT_TOOLING =
+  /(^npm:\/?|\/node_modules\/(\.deno\/)?)(@gltf-transform|meshoptimizer|ktx2-encoder|ktx-parse|draco3dgltf|ajv|vite)[@/+]/;
 
 Deno.test("packages/physics names Rapier only in the dynamic import of load_rapier.ts", async () => {
   const violations: string[] = [];

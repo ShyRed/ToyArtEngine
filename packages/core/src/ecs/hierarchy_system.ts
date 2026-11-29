@@ -48,13 +48,27 @@ export const hierarchySystem = defineSystem({
   labels: ["transformHierarchy"],
   queries: { children: { with: ["parent", "transform"] } },
   run(world, ctx) {
-    const query = ctx.queries.children;
-    const order = orderFor(world, query);
-    if (order.dirty || parentsChanged(order)) rebuild(world, query, order);
-    const children = order.children;
-    for (let i = 0; i < children.length; i++) applyParent(world, children[i]);
+    runHierarchy(world, ctx.queries.children);
   },
 });
+
+/**
+ * The `core.hierarchy` body, callable outside phases (M04 §2): writes every child's `transform`
+ * from its parent's, parents before children. Spawners of entity documents call it once after
+ * spawning, so children stand at their final World Positions before the next Tick. Inside a phase
+ * pending spawns are not visible yet; leave them to `core.hierarchy`.
+ */
+export function applyHierarchy(world: World): void {
+  runHierarchy(world, world.query({ with: ["parent", "transform"] }));
+}
+
+/** Shared by the System and applyHierarchy (the same cached Query and order per World). */
+function runHierarchy(world: World, query: Query<"parent" | "transform">): void {
+  const order = orderFor(world, query);
+  if (order.dirty || parentsChanged(order)) rebuild(world, query, order);
+  const children = order.children;
+  for (let i = 0; i < children.length; i++) applyParent(world, children[i]);
+}
 
 /** The World's cached order, created (dirty, with membership hooks) on first use. */
 function orderFor(world: World, query: Query<"parent" | "transform">): HierarchyOrder {

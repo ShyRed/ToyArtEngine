@@ -21,6 +21,14 @@ import type {
   ScreenRect,
 } from "./renderer.ts";
 
+/** The model counts before start. */
+const NO_MODELS: NonNullable<Renderer["models"]> = {
+  static: 0,
+  skinned: 0,
+  placeholders: 0,
+  loading: 0,
+};
+
 /** A new stats object with every counter at 0. */
 function emptyStats(): MutableRenderStats {
   return {
@@ -115,6 +123,10 @@ export class RendererFacade implements Renderer {
   set autoQuality(value: boolean) {
     this.autoQualityPreference = value;
     if (this.backendInstance !== null) this.backendInstance.autoQuality = value;
+  }
+
+  get models(): NonNullable<Renderer["models"]> {
+    return this.backendInstance?.models() ?? NO_MODELS;
   }
 
   prewarm(): Promise<void> {

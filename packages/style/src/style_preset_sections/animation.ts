@@ -42,6 +42,8 @@ export interface AnimationFeel {
     rollDegPerMeter: number;
   };
   cutout: CutoutFeel;
+  /** Stop-motion rate for animated Entities (frames per second); 0 = smooth (ANI-08, M04 §13.7). */
+  steppingFps: number;
 }
 
 /** Doc amounts at exaggeration 1 (storybook.md "Characters", principles.md §9). §10.1 applies them. */

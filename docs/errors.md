@@ -17,21 +17,26 @@ Docs: docs/errors.md#<code>
 Validation errors add a `Problems:` list with one `- <path>: <message>` line per problem. Errors at
 level "warn" are logged with their code (`getLogger(category).warn(error)`) instead of thrown.
 
-| Range   | Owner                                                          |
-| ------- | -------------------------------------------------------------- |
-| TAE10xx | core: World, Entities, Components, schemas, queries            |
-| TAE11xx | core: Systems, scheduler, loop, time, events                   |
-| TAE12xx | core: registry, Plugins, Resources, event registration         |
-| TAE13xx | core: random, math, debug draw                                 |
-| TAE2xxx | render                                                         |
-| TAE3xxx | input                                                          |
-| TAE4xxx | style                                                          |
-| TAE5xxx | animation                                                      |
-| TAE6xxx | physics (M02)                                                  |
-| TAE7xxx | world, Levels, Prefabs, assets, serialization (M04): 7000–7899 |
-| TAE79xx | procgen: Cosmetic Generators (ADR 0038)                        |
-| TAE8xxx | net and protocol: 80xx–84xx TS client, 85xx–89xx C# server     |
-| TAE9xxx | engine: `createGame`, automation, dev tools, editor            |
+| Range   | Owner                                                      |
+| ------- | ---------------------------------------------------------- |
+| TAE10xx | core: World, Entities, Components, schemas, queries        |
+| TAE11xx | core: Systems, scheduler, loop, time, events               |
+| TAE12xx | core: registry, Plugins, Resources, event registration     |
+| TAE13xx | core: random, math, debug draw                             |
+| TAE2xxx | render                                                     |
+| TAE3xxx | input                                                      |
+| TAE4xxx | style                                                      |
+| TAE5xxx | animation                                                  |
+| TAE6xxx | physics (M02)                                              |
+| TAE70xx | assets: registry and loading (M04)                         |
+| TAE71xx | assets: the import tool (`deno task assets:import`)        |
+| TAE72xx | assets: documents, codec and migrations                    |
+| TAE73xx | world: Levels                                              |
+| TAE74xx | world: Prefabs                                             |
+| TAE75xx | world: Chunk Keys                                          |
+| TAE79xx | procgen: Cosmetic Generators (ADR 0038)                    |
+| TAE8xxx | net and protocol: 80xx–84xx TS client, 85xx–89xx C# server |
+| TAE9xxx | engine: `createGame`, automation, dev tools, editor        |
 
 `packages/engine/src/errors_catalog_test.ts` keeps this file and the catalogs in sync: every code has
 exactly one `## <code> <title>` heading with its anchor, and every heading has a code.
@@ -92,7 +97,7 @@ world.spawn({ mover: { speed: 4 } });
 
 - Level: error (thrown)
 - Factory: `coreErrors.invalidName` in `@toyart/core`
-- Raised by: names of Components, Resources, Events, Plugins, System keys, labels; `id`
+- Raised by: names of Components, Resources, Events, Plugins, System keys, labels; `id`; since M04 also the reserved words `__proto__`, `constructor` and `prototype` (they would reach object prototypes as document and record keys)
 
 <a id="tae1005"></a>
 
@@ -100,7 +105,7 @@ world.spawn({ mover: { speed: 4 } });
 
 - Level: error (thrown)
 - Factory: `coreErrors.invalidFieldDefinition` in `@toyart/core`
-- Raised by: `field.*` options, defaults outside ranges
+- Raised by: `field.*` options, defaults outside ranges; since M04 also `field.optional(field.entity())` (an entity field is never optional: `null` already means no reference)
 
 <a id="tae1006"></a>
 
@@ -125,6 +130,30 @@ world.spawn({ mover: { speed: 4 } });
 - Level: error (thrown)
 - Factory: `coreErrors.querySingleAmbiguous` in `@toyart/core`
 - Raised by: `query.single()` with several members
+
+<a id="tae1009"></a>
+
+## TAE1009 Duplicate Stable ID
+
+- Level: error (thrown)
+- Factory: `coreErrors.duplicateStableId` in `@toyart/core`
+- Raised by: adding a `uid` whose value is live on another Entity (thrown outside phases, logged at the phase-end flush inside phases; the second Entity keeps the Component but is not indexed), spawning documents with duplicate Stable IDs (M04 §4.3)
+
+<a id="tae1010"></a>
+
+## TAE1010 Invalid Stable ID
+
+- Level: error (thrown)
+- Factory: `coreErrors.invalidStableId` in `@toyart/core`
+- Raised by: a malformed `uid` value: not lower-case kebab segments joined by "/" (M04 §4.3)
+
+<a id="tae1011"></a>
+
+## TAE1011 Invalid Component migrations
+
+- Level: error (thrown)
+- Factory: `coreErrors.invalidComponentMigrations` in `@toyart/core`
+- Raised by: `defineComponent` whose `migrations` do not cover versions 1..version-1 exactly once (M04 §4.1)
 
 <a id="tae1101"></a>
 
@@ -455,6 +484,14 @@ defineSystem({
 - Factory: `renderErrors.qualityStepDown` in `@toyart/render`
 - Raised by: the auto-quality monitor after a mean Frame time above 20 ms for 3 s; set `renderer.autoQuality = false` or `quality: "high"` to keep the preset
 
+<a id="tae2015"></a>
+
+## TAE2015 Several renderables
+
+- Level: warn (logged with the code)
+- Factory: `renderErrors.severalRenderables` in `@toyart/render`
+- Raised by: an Entity with more than one of `model`, `paperCutout` and `mesh`; logged once per Entity, render draws one by precedence model > paperCutout > mesh (M04 §12.1)
+
 <a id="tae3001"></a>
 
 ## TAE3001 Unknown input name
@@ -707,6 +744,62 @@ tween(world, toy, "mesh.offset.rotationDeg.y", { by: 90, duration: 1 }); // Afte
 - Factory: `animationErrors.unknownFeelKind` in `@toyart/animation`
 - Raised by: `squash()` with an unknown kind or `playCutout()` with an unknown action (did-you-mean)
 
+<a id="tae5006"></a>
+
+## TAE5006 Animation Graph unavailable
+
+- Level: error (thrown)
+- Factory: `animationErrors.animationGraphUnavailable` in `@toyart/animation`
+- Raised by: `animation.animator` when `animator.graph` is unknown, failed to load or failed to compile; logged once, the Entity keeps its bind pose (M04 §13.3)
+
+<a id="tae5007"></a>
+
+## TAE5007 Unknown clip
+
+- Level: error (thrown)
+- Factory: `animationErrors.unknownClip` in `@toyart/animation`
+- Raised by: compiling an Animation Graph whose clip is not in the mesh's `meta.clips` (did-you-mean)
+
+<a id="tae5008"></a>
+
+## TAE5008 Unknown animator param
+
+- Level: error (thrown)
+- Factory: `animationErrors.unknownAnimatorParam` in `@toyart/animation`
+- Raised by: compiling a graph whose states or transitions use an undeclared param, and `setAnimatorParam` with an unknown name
+
+<a id="tae5009"></a>
+
+## TAE5009 Invalid Animation Graph
+
+- Level: error (thrown)
+- Factory: `animationErrors.invalidAnimationGraph` in `@toyart/animation`
+- Raised by: compiling an Animation Graph: every problem listed at once with its path (M04 §13.2)
+
+<a id="tae5010"></a>
+
+## TAE5010 Animator without skin
+
+- Level: warn (logged with the code)
+- Factory: `animationErrors.animatorWithoutSkin` in `@toyart/animation`
+- Raised by: an Entity with `animator` but no skinned `model` (engine glue, once per Entity); the animator still evaluates
+
+<a id="tae5011"></a>
+
+## TAE5011 Animator with toyLocomotion
+
+- Level: warn (logged with the code)
+- Factory: `animationErrors.animatorWithToyLocomotion` in `@toyart/animation`
+- Raised by: `animation.feel` on an Entity with `animator` and `toyLocomotion`: the toyLocomotion layer is skipped (once per Entity, M04 §13.5)
+
+<a id="tae5012"></a>
+
+## TAE5012 Unknown mask bone
+
+- Level: error (thrown)
+- Factory: `animationErrors.unknownMaskBone` in `@toyart/animation`
+- Raised by: compiling a graph whose layer `mask` names a bone the mesh does not have
+
 <a id="tae6001"></a>
 
 ## TAE6001 Physics not ready
@@ -879,6 +972,446 @@ tween(world, toy, "mesh.offset.rotationDeg.y", { by: 90, duration: 1 }); // Afte
 - Raised by: joint build when `joint.other` is the Entity itself or has no body, the axis is zero, or
   `limits.min > limits.max` (M02 contract §6.3)
 
+<a id="tae7001"></a>
+
+## TAE7001 Unknown Asset ID
+
+- Level: error (thrown)
+- Factory: `assetsErrors.unknownAssetId` in `@toyart/assets`
+- Raised by: `assets.acquire`, `document` and Level/Prefab dependencies with an ID the manifest does not list (did-you-mean; logged once per ID); the dev content plugin warns for missing dependencies
+
+<a id="tae7002"></a>
+
+## TAE7002 Invalid Asset ID
+
+- Level: error (thrown)
+- Factory: `assetsErrors.invalidAssetId` in `@toyart/assets`
+- Raised by: `asset(id)` and Asset ID fields with text that is not `<prefix>.<kebab-name>`
+
+<a id="tae7003"></a>
+
+## TAE7003 Asset load failed
+
+- Level: error (thrown)
+- Factory: `assetsErrors.assetLoadFailed` in `@toyart/assets`
+- Raised by: fetch errors, parse errors (line/column), decoder errors and dev hash mismatches while loading an Asset; the handle fails
+
+<a id="tae7004"></a>
+
+## TAE7004 Missing Asset on Entity
+
+- Level: error (thrown)
+- Factory: `assetsErrors.missingAssetOnEntity` in `@toyart/assets`
+- Raised by: render's `model` sync when the Asset is unknown, failed or not a mesh; the checker toy block is drawn, logged once per Entity and Asset ID with `details { assetId, entity, uid, cause }`
+
+<a id="tae7005"></a>
+
+## TAE7005 Asset type mismatch
+
+- Level: error (thrown)
+- Factory: `assetsErrors.assetTypeMismatch` in `@toyart/assets`
+- Raised by: an `assetId` field given an Asset of another type, a document whose `id` prefix does not match its format, a sidecar whose prefix does not match its file
+
+<a id="tae7006"></a>
+
+## TAE7006 Duplicate Asset loader
+
+- Level: error (thrown)
+- Factory: `assetsErrors.duplicateAssetLoader` in `@toyart/assets`
+- Raised by: `assets.registerLoader` for a type that already has a loader
+
+<a id="tae7007"></a>
+
+## TAE7007 Asset hash mismatch
+
+- Level: error (thrown)
+- Factory: `assetsErrors.assetHashMismatch` in `@toyart/assets`
+- Raised by: dev builds when fetched bytes do not match the manifest hash
+
+<a id="tae7008"></a>
+
+## TAE7008 Asset budget exceeded
+
+- Level: warn (logged with the code)
+- Factory: `assetsErrors.assetBudgetExceeded` in `@toyart/assets`
+- Raised by: the registry after a load when a category exceeds its budget; once per category until usage drops below 90 %
+
+<a id="tae7009"></a>
+
+## TAE7009 Handle released twice
+
+- Level: error (thrown)
+- Factory: `assetsErrors.handleReleasedTwice` in `@toyart/assets`
+- Raised by: `AssetHandle.release()` called twice
+
+<a id="tae7010"></a>
+
+## TAE7010 Unsupported Asset format
+
+- Level: error (thrown)
+- Factory: `assetsErrors.unsupportedAssetFormat` in `@toyart/assets`
+- Raised by: `deno task assets:import` and `assets.registerEntry` for FBX, OBJ, DAE, 3DS, BLEND, MAX, STL, PLY and USD files; the fix lists the glTF export steps (ADR 0018)
+
+<a id="tae7011"></a>
+
+## TAE7011 Invalid Asset Manifest
+
+- Level: error (thrown)
+- Factory: `assetsErrors.invalidManifest` in `@toyart/assets`
+- Raised by: loading a manifest with invalid entries, and sources asked for a `file` outside the content root (absolute path, "..", a scheme)
+
+<a id="tae7012"></a>
+
+## TAE7012 Unknown document type
+
+- Level: error (thrown)
+- Factory: `assetsErrors.unknownDocumentType` in `@toyart/assets`
+- Raised by: loading a document whose `type` is not registered (did-you-mean)
+
+<a id="tae7013"></a>
+
+## TAE7013 Asset ID alias
+
+- Level: warn (logged with the code)
+- Factory: `assetsErrors.assetIdAlias` in `@toyart/assets`
+- Raised by: resolving a former ID (document `formerIds`, sidecar `aliases`); once per alias until `--migrate` rewrites the reference
+
+<a id="tae7101"></a>
+
+## TAE7101 Mesh rules violated
+
+- Level: error (thrown)
+- Factory: `assetsErrors.meshRulesViolated` in `@toyart/assets`
+- Raised by: `deno task assets:import` for a mesh that breaks asset-authoring rules (all listed at once)
+
+<a id="tae7102"></a>
+
+## TAE7102 Texture rules violated
+
+- Level: error (thrown)
+- Factory: `assetsErrors.textureRulesViolated` in `@toyart/assets`
+- Raised by: `deno task assets:import` for palette, grey, 16-bit or interlaced PNGs
+
+<a id="tae7103"></a>
+
+## TAE7103 Duplicate Asset ID in import
+
+- Level: error (thrown)
+- Factory: `assetsErrors.duplicateAssetIdInImport` in `@toyart/assets`
+- Raised by: `deno task assets:import` when two sources or sidecars claim one Asset ID
+
+<a id="tae7104"></a>
+
+## TAE7104 Encoder failed
+
+- Level: error (thrown)
+- Factory: `assetsErrors.encoderFailed` in `@toyart/assets`
+- Raised by: `deno task assets:import` when an encoder fails (captured encoder output attached)
+
+<a id="tae7105"></a>
+
+## TAE7105 Import out of date
+
+- Level: error (thrown)
+- Factory: `assetsErrors.importOutOfDate` in `@toyart/assets`
+- Raised by: `deno task assets:check` when outputs, sidecars or the manifest would change, or a committed content file is not canonical
+
+<a id="tae7106"></a>
+
+## TAE7106 File skipped
+
+- Level: warn (logged with the code)
+- Factory: `assetsErrors.fileSkipped` in `@toyart/assets`
+- Raised by: `deno task assets:import` for audio (until M14) and unknown file types; the file is skipped
+
+<a id="tae7107"></a>
+
+## TAE7107 Orphan sidecar
+
+- Level: error (thrown)
+- Factory: `assetsErrors.orphanSidecar` in `@toyart/assets`
+- Raised by: `deno task assets:import` for a sidecar whose source is gone and no renamed source matches its hash
+
+<a id="tae7108"></a>
+
+## TAE7108 Content cross-check failed
+
+- Level: error (thrown)
+- Factory: `assetsErrors.contentCrossCheckFailed` in `@toyart/assets`
+- Raised by: `deno task assets:import` / `assets:check` cross-document check: missing dependencies or links, unknown override paths, unresolved references, unknown Level Scripts, Prefab cycles or size
+
+<a id="tae7109"></a>
+
+## TAE7109 Content file name not allowed
+
+- Level: error (thrown)
+- Factory: `assetsErrors.contentFileNameNotAllowed` in `@toyart/assets`
+- Raised by: `deno task assets:import` / `assets:check` for a source or document file whose content-relative path fails the manifest file pattern (upper-case letters, spaces); nothing is written
+
+<a id="tae7110"></a>
+
+## TAE7110 Mesh rule warnings
+
+- Level: warn (logged with the code)
+- Factory: `assetsErrors.meshRuleWarnings` in `@toyart/assets`
+- Raised by: `deno task assets:import` / `assets:check` for a mesh that breaks a warning-level §11.4 rule (triangle budget, `metallicFactor` > 0.3, unknown clip names, unknown family or slot) or gets gltf-transform log warnings; one warning per file, listing each finding
+
+<a id="tae7201"></a>
+
+## TAE7201 Invalid document
+
+- Level: error (thrown)
+- Factory: `assetsErrors.invalidDocument` in `@toyart/assets`
+- Raised by: loading a document with problems (unknown keys, wrong types, runtime fields in authored documents, `$children` and unknown `$` keys, invalid or retired entry ids, incomplete `componentVersions`, `$add` misuse), every problem listed at once
+
+<a id="tae7202"></a>
+
+## TAE7202 Document too new
+
+- Level: error (thrown)
+- Factory: `assetsErrors.documentTooNew` in `@toyart/assets`
+- Raised by: loading a document whose `formatVersion` is newer than the registered format's
+
+<a id="tae7203"></a>
+
+## TAE7203 Invalid document format
+
+- Level: error (thrown)
+- Factory: `assetsErrors.invalidDocumentFormat` in `@toyart/assets`
+- Raised by: `defineDocumentFormat` with non-contiguous migrations, and registering a duplicate format type
+
+<a id="tae7204"></a>
+
+## TAE7204 Migration dropped values
+
+- Level: error (thrown)
+- Factory: `assetsErrors.migrationDroppedValues` in `@toyart/assets`
+- Raised by: a migration step that drops a leaf path without declaring it in `moves` or `removes`, or declares a move whose target is missing (path-based leaf diff, D3)
+
+<a id="tae7205"></a>
+
+## TAE7205 Document type mismatch
+
+- Level: error (thrown)
+- Factory: `assetsErrors.documentTypeMismatch` in `@toyart/assets`
+- Raised by: a loader or resolver given a document of another format
+
+<a id="tae7206"></a>
+
+## TAE7206 Unresolved reference
+
+- Level: error (thrown)
+- Factory: `assetsErrors.unresolvedReference` in `@toyart/assets`
+- Raised by: spawning or resolving documents whose references point nowhere (every path listed)
+
+<a id="tae7207"></a>
+
+## TAE7207 Component version too new
+
+- Level: error (thrown)
+- Factory: `assetsErrors.componentVersionTooNew` in `@toyart/assets`
+- Raised by: migrating Component data stored with a newer version than the registered Component
+
+<a id="tae7208"></a>
+
+## TAE7208 Non-serializable value
+
+- Level: error (thrown)
+- Factory: `assetsErrors.nonSerializableValue` in `@toyart/assets`
+- Raised by: normalizing a document value that is not JSON-safe: NaN/Infinity (except dump-purpose World dumps), Maps, typed arrays, unsafe integers, lone surrogates, the keys `__proto__`, `constructor`, `prototype`
+
+<a id="tae7209"></a>
+
+## TAE7209 Binary decode failed
+
+- Level: error (thrown)
+- Factory: `assetsErrors.binaryDecodeFailed` in `@toyart/assets`
+- Raised by: `decodeDocumentBinary` on malformed bytes, a non-object root, bin/ext/timestamp values, unsafe integers or non-string keys
+
+<a id="tae7210"></a>
+
+## TAE7210 Document limit exceeded
+
+- Level: error (thrown)
+- Factory: `assetsErrors.documentLimitExceeded` in `@toyart/assets`
+- Raised by: loading a document beyond `DocumentLimits` (bytes, depth, entities, string length, keys per object)
+
+<a id="tae7301"></a>
+
+## TAE7301 Level entity without id
+
+- Level: error (thrown)
+- Factory: `worldErrors.levelEntityWithoutId` in `@toyart/world`
+- Raised by: loading a Level document whose entries lack an `id` (ids suggested from `name` values)
+
+<a id="tae7302"></a>
+
+## TAE7302 Unknown Level
+
+- Level: error (thrown)
+- Factory: `worldErrors.unknownLevel` in `@toyart/world`
+- Raised by: `game.loadLevel`, `level.request` and portals with an unknown Level Asset ID or code Level name
+
+<a id="tae7303"></a>
+
+## TAE7303 Unknown Level Script
+
+- Level: error (thrown)
+- Factory: `worldErrors.unknownLevelScript` in `@toyart/world`
+- Raised by: a Level document naming an unregistered Level Script, and registering a Level Script name twice
+
+<a id="tae7304"></a>
+
+## TAE7304 Level Recipe not supported
+
+- Level: error (thrown)
+- Factory: `worldErrors.levelRecipeNotSupported` in `@toyart/world`
+- Raised by: a Level document with `settings.recipe` set (reserved until M11)
+
+<a id="tae7305"></a>
+
+## TAE7305 Level still loading
+
+- Level: error (thrown)
+- Factory: `worldErrors.levelStillLoading` in `@toyart/world`
+- Raised by: `game.step()` reaching a Tick while a Level switch holds Ticks; use `game.stepAsync` (M04 §6.6)
+
+<a id="tae7306"></a>
+
+## TAE7306 Unknown Spawn Point
+
+- Level: warn (logged with the code)
+- Factory: `worldErrors.unknownSpawnPoint` in `@toyart/world`
+- Raised by: placing atSpawnPoint Entities at a Spawn Point name the Level does not have (not for "default")
+
+<a id="tae7307"></a>
+
+## TAE7307 Hot reload failed
+
+- Level: warn (logged with the code)
+- Factory: `worldErrors.hotReloadFailed` in `@toyart/world`
+- Raised by: hot reload of a document that does not load; the running Level is unchanged
+
+<a id="tae7308"></a>
+
+## TAE7308 Level Assets failed
+
+- Level: warn (logged with the code)
+- Factory: `worldErrors.levelAssetsFailed` in `@toyart/world`
+- Raised by: a Level load with failed Assets or missing Prefabs (placeholders spawn; overrides and references into missing Prefabs are set aside)
+
+<a id="tae7309"></a>
+
+## TAE7309 Level request replaced
+
+- Level: warn (logged with the code)
+- Factory: `worldErrors.levelRequestReplaced` in `@toyart/world`
+- Raised by: a second `level.request` before the pending switch ran (the last request wins; replaces the retired TAE9007)
+
+<a id="tae7310"></a>
+
+## TAE7310 Level request before the Simulation exists
+
+- Level: error (thrown)
+- Factory: `worldErrors.levelRequestBeforeStart` in `@toyart/world`
+- Raised by: `level.request` from a Plugin's `setup`, which runs inside `createGame` before the Simulation exists (replaces the retired TAE9010). Pass `createGame({ level })`, call `game.loadLevel` after `start()`, or request from a System.
+
+<a id="tae7311"></a>
+
+## TAE7311 Level save cannot write a removal
+
+- Level: error (thrown)
+- Factory: `worldErrors.unsavableRemoval` in `@toyart/world`
+- Raised by: `levelDocumentFromWorld` when a Prefab instance's live record lost a key the Prefab has and the record's values are not optional, so no instance patch can express the removal (a record patch merges key by key)
+
+<a id="tae7401"></a>
+
+## TAE7401 Unknown Prefab
+
+- Level: error (thrown)
+- Factory: `worldErrors.unknownPrefab` in `@toyart/world`
+- Raised by: `spawnPrefab` and Level instances naming an unknown Prefab (did-you-mean over manifest prefab IDs)
+
+<a id="tae7402"></a>
+
+## TAE7402 Prefab not loaded
+
+- Level: error (thrown)
+- Factory: `worldErrors.prefabNotLoaded` in `@toyart/world`
+- Raised by: `spawnPrefab` for a known Prefab that is not loaded; preload it first
+
+<a id="tae7403"></a>
+
+## TAE7403 Prefab cycle
+
+- Level: error (thrown)
+- Factory: `worldErrors.prefabCycle` in `@toyart/world`
+- Raised by: resolving a Prefab that reaches itself through `base` or nesting (chain listed)
+
+<a id="tae7404"></a>
+
+## TAE7404 Prefab too deep
+
+- Level: error (thrown)
+- Factory: `worldErrors.prefabTooDeep` in `@toyart/world`
+- Raised by: resolving Prefab nesting deeper than 8
+
+<a id="tae7405"></a>
+
+## TAE7405 Invalid Prefab root
+
+- Level: error (thrown)
+- Factory: `worldErrors.prefabRootInvalid` in `@toyart/world`
+- Raised by: a Prefab whose `entities[0]` is not `"id": "root"` without `parent`
+
+<a id="tae7406"></a>
+
+## TAE7406 Prefab child without parent
+
+- Level: error (thrown)
+- Factory: `worldErrors.prefabChildWithoutParent` in `@toyart/world`
+- Raised by: a Prefab entry that does not reach the root through `parent`, and a variant patch entry whose id the base lacks
+
+<a id="tae7407"></a>
+
+## TAE7407 Override target unknown
+
+- Level: error (thrown)
+- Factory: `worldErrors.overrideTargetUnknown` in `@toyart/world`
+- Raised by: an `$overrides` path that names no entity of the instanced Prefab (did-you-mean)
+
+<a id="tae7408"></a>
+
+## TAE7408 Removal outside an instance
+
+- Level: error (thrown)
+- Factory: `worldErrors.removalOutsideInstance` in `@toyart/world`
+- Raised by: a Component set to null outside a Prefab instance, `$overrides` or a variant patch entry
+
+<a id="tae7409"></a>
+
+## TAE7409 Prefab expansion too large
+
+- Level: error (thrown)
+- Factory: `worldErrors.prefabExpansionTooLarge` in `@toyart/world`
+- Raised by: resolving a Prefab that expands to more than `maxExpandedEntities` Entities
+
+<a id="tae7501"></a>
+
+## TAE7501 Chunk Key out of range
+
+- Level: error (thrown)
+- Factory: `worldErrors.chunkKeyOutOfRange` in `@toyart/world`
+- Raised by: Chunk Key helpers given non-finite positions or positions beyond ±2^25 Chunks, and invalid packed ids
+
+<a id="tae7502"></a>
+
+## TAE7502 Invalid Chunk Key text
+
+- Level: error (thrown)
+- Factory: `worldErrors.invalidChunkKeyText` in `@toyart/world`
+- Raised by: `parseChunkKey` with text that is not "x,z" with integers
+
 <a id="tae7901"></a>
 
 ## TAE7901 Unknown Generator
@@ -953,12 +1486,11 @@ tween(world, toy, "mesh.offset.rotationDeg.y", { by: 90, duration: 1 }); // Afte
 
 <a id="tae9007"></a>
 
-## TAE9007 Level request replaced
+## TAE9007 Level request replaced (retired)
 
-- Level: warn
-- Factory: `engineErrors.levelRequestReplaced` in `@toyart/engine`
-- Raised by: a second `level.request` before the pending switch ran (the last request wins; M02
-  contract §10.3)
+Retired in M04; see [TAE7309](#tae7309). `LevelControl` moved to `@toyart/world`, which may not
+import engine, and codes are never renumbered, so the world code replaces it with the same level
+and text.
 
 <a id="tae9008"></a>
 
@@ -982,10 +1514,24 @@ tween(world, toy, "mesh.offset.rotationDeg.y", { by: 90, duration: 1 }); // Afte
 
 <a id="tae9010"></a>
 
-## TAE9010 Level request before the Simulation exists
+## TAE9010 Level request before the Simulation exists (retired)
+
+Retired in M04; see [TAE7310](#tae7310). `LevelControl` moved to `@toyart/world`, which may not
+import engine, and codes are never renumbered, so the world code replaces it with the same level
+and text.
+
+<a id="tae9011"></a>
+
+## TAE9011 Level and startLevel
 
 - Level: error (thrown)
-- Factory: `engineErrors.levelRequestBeforeStart` in `@toyart/engine`
-- Raised by: `level.request` from a Plugin's `setup`, which runs inside `createGame` before the
-  Simulation exists (M02 contract §10.3). Pass `createGame({ level })`, call `game.loadLevel`
-  after `start()`, or request from a System.
+- Factory: `engineErrors.levelAndStartLevel` in `@toyart/engine`
+- Raised by: `createGame` with both `level` and `startLevel`
+
+<a id="tae9012"></a>
+
+## TAE9012 Invalid project
+
+- Level: error (thrown)
+- Factory: `engineErrors.invalidProject` in `@toyart/engine`
+- Raised by: `defineProject` with an invalid name, startLevel or Level Script name, and the project tools for a toyart.project.ts that exports no or several Project Definitions

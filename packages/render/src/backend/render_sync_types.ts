@@ -15,7 +15,7 @@ import type { CameraPhysics } from "../render_plugin.ts";
 import type { ToyMaterialEntry } from "./materials/toy_materials.ts";
 import type { ToySharedUniforms } from "./materials/toy_uniforms.ts";
 import type { StyleUniformsApi } from "./seams.ts";
-import type { Mesh } from "./three_types.ts";
+import type { Mesh, Object3D } from "./three_types.ts";
 
 /** `mesh` Component data. */
 export type MeshData = ComponentData<typeof MeshComponent>;
@@ -37,8 +37,31 @@ export function feelPoseOf(entity: Entity): FeelPoseView | undefined {
   return (entity as unknown as { readonly feelPose?: FeelPoseView }).feelPose;
 }
 
+/**
+ * What blob shadows, culling and camera follow read of any drawn slot: a `mesh` slot or a glTF
+ * `model` slot (M04 §12.1).
+ */
+export interface DrawnSlot {
+  readonly id: EntityId;
+  /** The drawn object (a model slot's root group); culling writes its `visible`. */
+  readonly object: Object3D;
+  /** Interpolated World Position of the transform (float64, without the visual offsets). */
+  readonly worldPosition: Vec3;
+  role: ReadabilityRole;
+  blobShadow: "auto" | "on" | "off";
+  layer: MeshLayer;
+  hidden: boolean;
+  /** World Y of the bottom of the interpolated visual pose (blob shadow height). */
+  baseY: number;
+  /** Footprint width along X and Z, meters. */
+  footprintX: number;
+  footprintZ: number;
+  /** Cached ground height under the Entity for its blob shadow; NaN until known. */
+  groundY: number;
+}
+
 /** Derived render state of one drawn Entity. */
-export interface MeshSlot {
+export interface MeshSlot extends DrawnSlot {
   readonly id: EntityId;
   readonly entity: MeshEntity;
   readonly object: Mesh;

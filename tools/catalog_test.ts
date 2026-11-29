@@ -1,0 +1,84 @@
+/**
+ * The engine catalog tool (DEV-14, M04 §9.3): the committed `schemas/engine-catalog.json` is current,
+ * canonical and a valid `engineCatalog` document listing every name the registry lists, each
+ * Component pointing at a committed schema; `--project <dir>` prints the project catalog (project
+ * Components, Level Scripts and manifest Assets) and writes nothing.
+ *
+ * @module
+ */
+
+import { assert, assertEquals } from "@std/assert";
+import { formatDocument, loadDocument } from "@toyart/assets";
+import { createGame } from "@toyart/engine";
+import { findProjects } from "./assets/projects.ts";
+import { ENGINE_CATALOG_OUTPUT, engineCatalogText, projectCatalog } from "./catalog.ts";
+
+const root = new URL("../", import.meta.url);
+const catalogUrl = new URL(ENGINE_CATALOG_OUTPUT, root);
+
+Deno.test("the committed engine catalog is current, canonical and loads as an engineCatalog document", async () => {
+  const text = (await Deno.readTextFile(catalogUrl)).replaceAll("\r\n", "\n");
+  assertEquals(text, engineCatalogText());
+  assertEquals(formatDocument(JSON.parse(text)), text);
+  const game = createGame({ headless: true });
+  try {
+    const catalog = loadDocument(game.assets.formats.get("engineCatalog"), text, {
+      registry: game.registry,
+    }) as unknown as {
+      components: { name: string; schema: string }[];
+      systems: { name: string }[];
+      resources: { name: string }[];
+    };
+    assertEquals(
+      catalog.components.map((component) => component.name),
+      game.registry.components().map((component) => component.name).sort(),
+    );
+    assertEquals(
+      catalog.systems.map((system) => system.name).sort(),
+      game.registry.systems().map((system) => system.name).sort(),
+    );
+    assertEquals(
+      catalog.resources.map((resource) => resource.name),
+      game.registry.resources().map((resource) => resource.name).sort(),
+    );
+    for (const component of catalog.components) {
+      const stat = await Deno.stat(new URL(`schemas/${component.schema}`, root));
+      assert(stat.isFile, component.schema);
+    }
+  } finally {
+    game.stop();
+  }
+});
+
+Deno.test("projectCatalog adds the project's Components, Level Scripts and manifest Assets", async () => {
+  const [demo] = await findProjects({ root, project: new URL("apps/demo/", root).pathname });
+  const catalog = await projectCatalog(demo);
+  assert(catalog.components.some((component) => component.name === "gear"));
+  assertEquals(catalog.levelScripts, [...catalog.levelScripts].sort());
+  assert(
+    catalog.assets.some((entry) => entry.id === "mesh.char-windup-mouse" && entry.type === "mesh"),
+  );
+  assertEquals(
+    catalog.assets.map((entry) => entry.id),
+    catalog.assets.map((entry) => entry.id).sort(),
+  );
+});
+
+Deno.test("catalog --project prints the project catalog and writes nothing", async () => {
+  const before = await Deno.stat(catalogUrl);
+  const output = await new Deno.Command(Deno.execPath(), {
+    args: ["run", "--allow-read", "tools/catalog.ts", "--project", "apps/demo"],
+    cwd: root,
+    stdout: "piped",
+    stderr: "piped",
+  }).output();
+  const stderr = new TextDecoder().decode(output.stderr);
+  assert(output.success, stderr);
+  const printed = JSON.parse(new TextDecoder().decode(output.stdout));
+  assertEquals([printed.type, printed.formatVersion], ["engineCatalog", 1]);
+  assert(Array.isArray(printed.levelScripts));
+  assert(printed.assets.some((entry: { id: string }) => entry.id === "mesh.char-windup-player"));
+  assert(printed.components.some((component: { name: string }) => component.name === "gear"));
+  const after = await Deno.stat(catalogUrl);
+  assertEquals(after.mtime?.getTime(), before.mtime?.getTime());
+});

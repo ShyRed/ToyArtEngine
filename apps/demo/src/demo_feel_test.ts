@@ -1,24 +1,21 @@
 /**
- * Headless tests of the demo's M03 feel (M03 contract §13.5): the Player squashes on landing with
- * the active preset's amounts (exit criterion 6 on the demo), a collected gear bursts, plays its
- * pickup squash and despawns 16 Ticks later, and a hard landing puffs dust.
+ * Headless tests of the demo's feel (M03 contract §13.5, M04 §14.7): the Player squashes on landing
+ * with the active preset's amounts (exit criterion 6 on the demo), a collected gear bursts, plays
+ * its pickup squash and despawns 16 Ticks later, a hard landing puffs dust and every footstep of the
+ * walking wind-up toy kicks up a little dust at its feet.
  *
  * @module
  */
 
 import { assert, assertAlmostEquals, assertEquals } from "@std/assert";
 import {
-  createGame,
   definePlugin,
   defineSystem,
   type HeadlessGame,
-  type LevelDefinition,
   type ParticlePresetName,
   type Vec3,
 } from "@toyart/engine";
-import { demoPlugin } from "./demo_plugin.ts";
-import { shelfOne } from "./levels/shelf_one.ts";
-import { playerOf, stepUntil } from "./testing/demo_test_kit.ts";
+import { entityByUid, playerOf, startDemo, stepUntil } from "./testing/demo_test_kit.ts";
 
 /** What the recorder saw: every particle burst and every landing of the Player. */
 interface Seen {
@@ -49,24 +46,24 @@ function recorder(seen: Seen) {
   });
 }
 
-async function startRecorded(level: LevelDefinition): Promise<{ game: HeadlessGame; seen: Seen }> {
+/** Shelf 1 with the recorder. */
+async function startRecorded(): Promise<{ game: HeadlessGame; seen: Seen }> {
   const seen: Seen = { bursts: [], landings: [] };
-  const game = createGame({ headless: true, plugins: [demoPlugin, recorder(seen)], level });
-  await game.start();
+  const game = await startDemo("level.shelf-one", [recorder(seen)]);
   return { game, seen };
 }
 
 /** Holds jump from standing on Shelf 1's start floor and steps until the Player lands again. */
-function jumpAndLand(game: HeadlessGame, seen: Seen): void {
-  stepUntil(game, () => playerOf(game).characterState!.grounded, 10, "standing");
+async function jumpAndLand(game: HeadlessGame, seen: Seen): Promise<void> {
+  await stepUntil(game, () => playerOf(game).characterState!.grounded, 10, "standing");
   seen.landings.length = 0;
   game.input.press("jump", { ticks: 20 });
-  stepUntil(game, () => seen.landings.length > 0, 90, "the landing");
+  await stepUntil(game, () => seen.landings.length > 0, 90, "the landing");
 }
 
 Deno.test("the Player squashes on landing with Storybook's amount (exit criterion 6 on the demo)", async () => {
-  const { game, seen } = await startRecorded(shelfOne);
-  jumpAndLand(game, seen);
+  const { game, seen } = await startRecorded();
+  await jumpAndLand(game, seen);
   const speed = seen.landings[0];
   const squash = playerOf(game).squash!;
   assertEquals(squash.kind, "land");
@@ -77,8 +74,8 @@ Deno.test("the Player squashes on landing with Storybook's amount (exit criterio
 });
 
 Deno.test("a hard landing emits a landingPuff at the Player's feet", async () => {
-  const { game, seen } = await startRecorded(shelfOne);
-  jumpAndLand(game, seen);
+  const { game, seen } = await startRecorded();
+  await jumpAndLand(game, seen);
   assert(seen.landings[0] > 3, `a held jump lands hard (${seen.landings[0]} m/s)`);
   const puffs = seen.bursts.filter((burst) => burst.preset === "landingPuff");
   assertEquals(puffs.length, 1);
@@ -89,11 +86,11 @@ Deno.test("a hard landing emits a landingPuff at the Player's feet", async () =>
 });
 
 Deno.test("a collected gear bursts, plays its pickup squash and despawns 16 Ticks later", async () => {
-  const { game, seen } = await startRecorded(shelfOne);
-  const gear = game.world.findByName("shelfOneGear1")!;
+  const { game, seen } = await startRecorded();
+  const gear = entityByUid(game, "shelf-one-gear-1")!;
   const gearPosition = { ...gear.transform!.position };
   game.input.setAxis("move", { x: 1, y: 0 });
-  stepUntil(game, () => game.world.resource("progress").collected.size === 1, 90, "gear 1");
+  await stepUntil(game, () => game.world.resource("progress").collected.size === 1, 90, "gear 1");
   game.input.clear();
 
   assertEquals(game.world.isAlive(gear), true, "the gear stays for its pickup squash");
@@ -115,5 +112,16 @@ Deno.test("a collected gear bursts, plays its pickup squash and despawns 16 Tick
     1,
     "touching it again counted nothing",
   );
+  game.stop();
+});
+
+Deno.test("every footstep of the walking toy kicks up runDust at its feet (animation events)", async () => {
+  const { game, seen } = await startRecorded();
+  game.input.setAxis("move", { x: 1, y: 0 }, { ticks: 50 }); // the start floor, before the gap
+  game.step(50);
+  const puffs = seen.bursts.filter((burst) => burst.preset === "runDust");
+  assert(puffs.length >= 2, `${puffs.length} footstep puffs`);
+  for (const puff of puffs) assertAlmostEquals(puff.position.y, 0, 0.05); // the floor top
+  assert(puffs[0].tick < puffs[puffs.length - 1].tick, "one puff per footstep, not all at once");
   game.stop();
 });

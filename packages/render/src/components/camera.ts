@@ -53,15 +53,17 @@ export const Camera = defineComponent("camera", {
       default: 0,
       min: 0,
       max: 1,
+      runtime: true,
       doc:
-        "Screen shake amount. Add to it from gameplay; engine.cameraControl decays it (3.4 per second).",
+        "State: screen shake amount. Add to it from gameplay; engine.cameraControl decays it (3.4 per second).",
     }),
     zoomPunch: field.number({
       default: 0,
       min: 0,
       max: 1,
+      runtime: true,
       doc:
-        "Zoom punch amount (a quick push-in on impacts). Add to it from gameplay; engine.cameraControl decays it (4 per second); render narrows the FOV by zoomPunchFovScale.",
+        "State: zoom punch amount (a quick push-in on impacts). Add to it from gameplay; engine.cameraControl decays it (4 per second); render narrows the FOV by zoomPunchFovScale.",
     }),
     bounds: field.optional(
       field.object({ min: field.vec3({ unit: "m" }), max: field.vec3({ unit: "m" }) }, {

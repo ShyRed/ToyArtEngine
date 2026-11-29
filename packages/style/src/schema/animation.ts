@@ -125,4 +125,10 @@ export const animationFields = {
     }),
   }, { doc: "Procedural toy locomotion." }),
   cutout: field.object(cutoutFields, { doc: "Paper Cutout motion." }),
+  steppingFps: field.integer({
+    default: 0,
+    min: 0,
+    max: 30,
+    doc: "Stop-motion rate for animated Entities; 0 = smooth (ANI-08).",
+  }),
 } satisfies Fields;

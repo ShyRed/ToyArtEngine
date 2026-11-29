@@ -1,0 +1,315 @@
+{
+  "$schema": "../../../schemas/asset-manifest.schema.json",
+  "type": "assetManifest",
+  "formatVersion": 1,
+  "assets": {
+    "anim.windup-toy": {
+      "type": "animationGraph",
+      "deps": [
+        "mesh.char-windup-toy"
+      ],
+      "file": "anim/windup-toy.animgraph.json",
+      "hash": "sha256-b89c95bd076e117732b5b02afe30c557fbf54b5157826c631e1c1efc655d4d27",
+      "size": 2652
+    },
+    "level.assets-demo": {
+      "type": "level",
+      "deps": [
+        "mesh.prop-draco-crate",
+        "prefab.crate-stack",
+        "prefab.felt-rug",
+        "prefab.toy-crate",
+        "prefab.toy-crate-red",
+        "prefab.windup-toy"
+      ],
+      "file": "levels/assets-demo.level.json",
+      "hash": "sha256-2b2084ccda3b5a51e881bd2af0eabc7413c608bceb91c125fb6e1c966885a198",
+      "size": 6004
+    },
+    "mesh.char-windup-toy": {
+      "type": "mesh",
+      "deps": [],
+      "file": "imported/mesh.char-windup-toy.glb",
+      "hash": "sha256-25ecafaded6318d935f266425e4bd52c93050b32fb46bdcaf12376590f38673c",
+      "import": {
+        "compression": "meshopt",
+        "textures": "etc1s"
+      },
+      "meta": {
+        "bones": [
+          "root",
+          "hips",
+          "head",
+          "key",
+          "foot-l",
+          "foot-r"
+        ],
+        "bounds": {
+          "max": {
+            "x": 0.28,
+            "y": 1,
+            "z": 0.28
+          },
+          "min": {
+            "x": -0.28,
+            "y": 0,
+            "z": -0.435
+          }
+        },
+        "clips": {
+          "fall": {
+            "durationS": 0.8
+          },
+          "idle": {
+            "durationS": 2
+          },
+          "jump-air": {
+            "durationS": 0.6
+          },
+          "land": {
+            "durationS": 0.3
+          },
+          "run": {
+            "durationS": 0.6
+          },
+          "walk": {
+            "durationS": 1
+          }
+        },
+        "materials": [
+          {
+            "color": "hero-primary",
+            "family": "vinyl",
+            "map": false,
+            "name": "vinyl_body"
+          },
+          {
+            "color": "collectible",
+            "family": "paintedMetal",
+            "map": false,
+            "name": "paintedMetal_key"
+          },
+          {
+            "color": "ink",
+            "family": "vinyl",
+            "map": false,
+            "name": "vinyl_eyes"
+          }
+        ],
+        "morphs": [
+          "squash",
+          "eyes-closed"
+        ],
+        "skinned": true,
+        "triangles": 6088
+      },
+      "size": 76096,
+      "source": {
+        "file": "source/char-windup-toy.glb",
+        "hash": "sha256-e96b565ade610c7b56282f866fe238a02a342218fcfaa2005781fd4609cdde94"
+      }
+    },
+    "mesh.prop-draco-crate": {
+      "type": "mesh",
+      "deps": [],
+      "file": "imported/mesh.prop-draco-crate.glb",
+      "hash": "sha256-a324d100599eff6d62cb2feffabb43a6d6f01b9915d43301931e106717367a46",
+      "import": {
+        "compression": "keep",
+        "textures": "etc1s"
+      },
+      "meta": {
+        "bones": [],
+        "bounds": {
+          "max": {
+            "x": 0.4,
+            "y": 0.599988,
+            "z": 0.299988
+          },
+          "min": {
+            "x": -0.4,
+            "y": 0,
+            "z": -0.3
+          }
+        },
+        "clips": {},
+        "materials": [
+          {
+            "color": "light-wood",
+            "family": "wood",
+            "map": false,
+            "name": "wood_crate"
+          }
+        ],
+        "morphs": [],
+        "skinned": false,
+        "triangles": 432
+      },
+      "size": 2836,
+      "source": {
+        "file": "source/prop-draco-crate.glb",
+        "hash": "sha256-a324d100599eff6d62cb2feffabb43a6d6f01b9915d43301931e106717367a46"
+      }
+    },
+    "mesh.prop-felt-rug": {
+      "type": "mesh",
+      "deps": [],
+      "file": "imported/mesh.prop-felt-rug.glb",
+      "hash": "sha256-c56a216fc9a52dd9b651a337888151f4df90037ce24db0a2031125ad4066d52f",
+      "import": {
+        "compression": "meshopt",
+        "textures": "etc1s"
+      },
+      "meta": {
+        "bones": [],
+        "bounds": {
+          "max": {
+            "x": 1.5,
+            "y": 0.02,
+            "z": 1
+          },
+          "min": {
+            "x": -1.5,
+            "y": 0,
+            "z": -1
+          }
+        },
+        "clips": {},
+        "materials": [
+          {
+            "color": "cream",
+            "family": "felt",
+            "map": false,
+            "name": "felt_rug"
+          }
+        ],
+        "morphs": [],
+        "skinned": false,
+        "triangles": 768
+      },
+      "size": 8964,
+      "source": {
+        "file": "source/prop-felt-rug.glb",
+        "hash": "sha256-1bf4b3690cd96fc7c31efdf4397fc9516b4dc6fc05d4f7b3403a8b575078c78c"
+      }
+    },
+    "mesh.prop-toy-crate": {
+      "type": "mesh",
+      "deps": [],
+      "file": "imported/mesh.prop-toy-crate.glb",
+      "hash": "sha256-2acab0165c1d8184bbb873ae5a20337aba8a96c469e76c10b6214dabe8bb6070",
+      "import": {
+        "compression": "meshopt",
+        "textures": "etc1s"
+      },
+      "meta": {
+        "bones": [],
+        "bounds": {
+          "max": {
+            "x": 0.4,
+            "y": 0.6,
+            "z": 0.3
+          },
+          "min": {
+            "x": -0.4,
+            "y": 0,
+            "z": -0.3
+          }
+        },
+        "clips": {},
+        "materials": [
+          {
+            "color": "light-wood",
+            "family": "wood",
+            "map": false,
+            "name": "wood_crate"
+          }
+        ],
+        "morphs": [],
+        "skinned": false,
+        "triangles": 432
+      },
+      "size": 7280,
+      "source": {
+        "file": "source/prop-toy-crate.glb",
+        "hash": "sha256-d64c22fbddafa18972b8dc6e59f5020006a44bdd9a236ddd259dc1effd2bf886"
+      }
+    },
+    "prefab.crate-stack": {
+      "type": "prefab",
+      "deps": [
+        "prefab.toy-crate"
+      ],
+      "file": "prefabs/crate-stack.prefab.json",
+      "hash": "sha256-501ef21b8efb44eb02d237edc24a941a291c86af8eb1d0f82dd6edd4fab672ee",
+      "size": 1135
+    },
+    "prefab.felt-rug": {
+      "type": "prefab",
+      "deps": [
+        "mesh.prop-felt-rug",
+        "texture.felt-dots"
+      ],
+      "file": "prefabs/felt-rug.prefab.json",
+      "hash": "sha256-d82dea03896aefbd5f4fe65ddd1349633e638898dcf6c0f84c4a0299411d6515",
+      "size": 523
+    },
+    "prefab.gear": {
+      "type": "prefab",
+      "deps": [],
+      "file": "prefabs/gear.prefab.json",
+      "hash": "sha256-84bf35c9d2ff0a51588a5ebb9407687ad49763ce06a0440404b17a6e503419b2",
+      "size": 918
+    },
+    "prefab.toy-crate": {
+      "type": "prefab",
+      "deps": [],
+      "file": "prefabs/toy-crate.prefab.json",
+      "hash": "sha256-5f387dc83ed34502bf86c53b42c9e9edc9c6ada14e2914af37cb4814a8dfbe21",
+      "size": 1193
+    },
+    "prefab.toy-crate-red": {
+      "type": "prefab",
+      "deps": [
+        "prefab.gear",
+        "prefab.toy-crate"
+      ],
+      "file": "prefabs/toy-crate-red.prefab.json",
+      "hash": "sha256-264427021fefe13ce5f854588b70815065f0a4b57590f46cb1f13f1fc5d8093b",
+      "size": 637
+    },
+    "prefab.windup-toy": {
+      "type": "prefab",
+      "deps": [
+        "anim.windup-toy",
+        "mesh.char-windup-toy"
+      ],
+      "file": "prefabs/windup-toy.prefab.json",
+      "hash": "sha256-c6a495308f1a92d22519436a0052030b6ce65937c120988ab3ddf83478e4f1f2",
+      "size": 1167
+    },
+    "texture.felt-dots": {
+      "type": "texture",
+      "deps": [],
+      "file": "imported/texture.felt-dots.ktx2",
+      "hash": "sha256-bd86f3768fb4a27c3b3a95119e849a324f73c457d7af2ef81d59b05cb9e63653",
+      "import": {
+        "mipmaps": true,
+        "usage": "color"
+      },
+      "meta": {
+        "colorSpace": "srgb",
+        "format": "ktx2-etc1s",
+        "height": 256,
+        "mipmaps": true,
+        "width": 256
+      },
+      "size": 6591,
+      "source": {
+        "file": "source/felt-dots.png",
+        "hash": "sha256-fe7f4cd93d4acaafe8d6676eb466ca2fd58b633723f8c9aa18f01d2210e2cb4b"
+      }
+    }
+  },
+  "importer": 2
+}

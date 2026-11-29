@@ -1,6 +1,7 @@
 /**
- * The demo's import rule (M02 contract §11.3): the demo is built the way a Game Developer builds a
- * game, so every import is `@toyart/engine`, a relative path inside `apps/demo/`, `@std/assert`
+ * The demo's import rule (M02 contract §11.3, M04 §2): the demo is built the way a Game Developer
+ * builds a game, so every import is `@toyart/engine` or one of its public subpaths
+ * (`@toyart/engine/vite` in `vite.config.ts`), a relative path inside `apps/demo/`, `@std/assert`
  * (tests) or build/test tooling (Vite, its Deno plugin, Playwright). Never a package's `src/`, never
  * another `@toyart/*` package, never `apps/sandbox`.
  *
@@ -14,6 +15,7 @@ const demoRoot = new URL("../", import.meta.url);
 /** Specifiers the demo may import besides relative paths. */
 const ALLOWED = new Set([
   "@toyart/engine",
+  "@toyart/engine/vite",
   "@std/assert",
   "vite",
   "npm:vite",

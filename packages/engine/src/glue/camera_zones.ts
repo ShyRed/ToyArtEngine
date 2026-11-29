@@ -28,7 +28,7 @@ export const CameraZone = defineComponent("cameraZone", {
     "On a sensor collider: activates `camera` while a Player Character is inside (give that camera a higher priority).",
   fields: {
     camera: field.entity(),
-    occupants: field.integer({ min: 0, doc: "Runtime: Player Characters inside." }),
+    occupants: field.integer({ min: 0, runtime: true, doc: "Runtime: Player Characters inside." }),
   },
 });
 

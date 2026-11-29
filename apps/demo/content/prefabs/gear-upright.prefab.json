@@ -1,0 +1,29 @@
+{
+  "$schema": "../schemas/prefab.schema.json",
+  "type": "prefab",
+  "formatVersion": 1,
+  "id": "prefab.gear-upright",
+  "base": "prefab.gear",
+  "componentVersions": {
+    "idleMotion": 1,
+    "mesh": 1
+  },
+  "doc": "The gear standing upright toward a side camera (side-scroller Levels): turned 90° about X, spinning about its local Z (the world vertical).",
+  "entities": [
+    {
+      "id": "root",
+      "idleMotion": {
+        "spinAxis": "z"
+      },
+      "mesh": {
+        "offset": {
+          "rotationDeg": {
+            "x": 90,
+            "y": 0,
+            "z": 0
+          }
+        }
+      }
+    }
+  ]
+}

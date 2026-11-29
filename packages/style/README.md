@@ -68,8 +68,8 @@ game.world.spawn({
 ## Presets and palettes
 
 - `presets/diorama.style.json` and `presets/storybook.style.json` are the source of truth, validated
-  at import (TAE4001) and against the generated `presets/style-preset.schema.json`
-  (`deno task codegen` writes it; `codegen:check` fails when it is stale; ADR 0039).
+  at import (TAE4001) and against the generated `schemas/style-preset.schema.json`
+  (`deno task codegen` writes it; `codegen:check` fails when it is stale; ADR 0039, location ADR 0049).
 - Both presets share their three-quarter `camera.*` numbers and the side-scroller numbers in
   `camera.sideScroller`, so a blend never swings the camera.
 - `SHARED_PALETTE_SLOTS` (28 slot ids) are defined by both presets and every shipped palette; content
@@ -89,7 +89,7 @@ game.world.spawn({
 | `getStylePreset(id)`, `resolveStyle(b, o)`           | M01 helpers: a shipped preset by id (TAE4003); a base plus overrides (palette ids expand to the palette). |
 | `validateStylePreset`, `stylePresetFields`           | Schema validation listing every problem (TAE4001); the schema in core `field.*` terms.                    |
 | `resolveColor`, `resolveStyleColor`                  | A Palette Slot to `#RRGGBB` (TAE4002); a `StyleColor` (hex, palette key or slot) against a palette.       |
-| `createStyleRegistry`                                | Shipped presets and palettes plus `registerPreset`, `registerPalette` and named layers (`register`).      |
+| `createStyleRegistry`                                | Shipped presets and palettes plus `registerPreset`, `registerPalette` and named layers (`registerLayer`). |
 | `STYLE_LAYOUT`, `styleChannel(path)`                 | The Style Vector layout and a channel by schema path.                                                     |
 | `hexToOklab`, `oklabToHex`, ...                      | OKLab conversions (pure, allocation-free variants for hot paths).                                         |
 | `checkStylePreset`, `oklchLightness`                 | Art-style checklist items 4–7 as data (pure; empty = passes), for the preset and every given palette.     |

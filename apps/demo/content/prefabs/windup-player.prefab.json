@@ -1,0 +1,60 @@
+{
+  "$schema": "../schemas/prefab.schema.json",
+  "type": "prefab",
+  "formatVersion": 1,
+  "id": "prefab.windup-player",
+  "componentVersions": {
+    "animator": 1,
+    "atSpawnPoint": 1,
+    "characterController": 1,
+    "fallRespawn": 1,
+    "lean": 1,
+    "model": 1,
+    "playerInput": 1,
+    "readability": 1,
+    "squash": 1,
+    "styleAnchor": 1,
+    "transform": 1
+  },
+  "doc": "The Player: the skinned wind-up toy with its Animation Graph, a platformer Character Controller (Levels may patch the mode), fall respawn and feel. transform.position is the capsule center, 0.5 m above the floor.",
+  "entities": [
+    {
+      "id": "root",
+      "animator": {
+        "graph": "anim.windup-player"
+      },
+      "atSpawnPoint": {},
+      "characterController": {
+        "movement": {
+          "mode": "platformer"
+        }
+      },
+      "fallRespawn": {
+        "belowY": -6
+      },
+      "lean": {},
+      "model": {
+        "asset": "mesh.char-windup-player",
+        "offset": {
+          "position": {
+            "x": 0,
+            "y": -0.5,
+            "z": 0
+          },
+          "rotationDeg": {
+            "x": 0,
+            "y": 180,
+            "z": 0
+          }
+        }
+      },
+      "playerInput": {},
+      "readability": {
+        "role": "player"
+      },
+      "squash": {},
+      "styleAnchor": {},
+      "transform": {}
+    }
+  ]
+}

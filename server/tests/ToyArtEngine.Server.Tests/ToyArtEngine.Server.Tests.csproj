@@ -16,6 +16,8 @@
   <ItemGroup>
     <!-- The shared TS/C# PRNG vectors (M01 contract section 9.4): linked, never copied into this project. -->
     <None Include="..\..\..\packages\core\src\random\random_vectors.v1.json" Link="TestData\random_vectors.v1.json" CopyToOutputDirectory="PreserveNewest" />
+    <!-- The shared TS/C# Chunk Key vectors (M04 contract section 8, exit criterion 7): linked the same way. -->
+    <None Include="..\..\..\schemas\fixtures\chunk-keys.json" Link="TestData\chunk-keys.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

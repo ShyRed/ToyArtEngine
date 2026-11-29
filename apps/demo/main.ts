@@ -10,6 +10,12 @@
  * backdrop on Shelf 1, and a Quality Preset menu in the HUD (or `?quality=low|medium|high|auto`;
  * default `auto`: low on a coarse pointer, else high, with an automatic step-down).
  *
+ * M04 slice: both Levels and every piece in them are JSON documents in `content/` (Level and Prefab
+ * files referenced by Asset ID), the Player is the skinned, animated wind-up toy, and wind-up mice
+ * patrol both Levels. The Project Definition (`toyart.project.ts`) brings the Plugin, the Level
+ * Scripts and the first Level (`level.tabletop`); in dev, saving a file in `content/` updates the
+ * running Game without a reload.
+ *
  * Controls: WASD / arrows / left stick move, Space / South jumps (Shelf 1), Shift / R1 dashes
  * (Tabletop). F3 toggles the debug overlay and F4 the physics debug view in dev builds.
  *
@@ -17,12 +23,12 @@
  */
 
 import { createGame, isToyArtError, type Plugin } from "@toyart/engine";
-import { demoPlugin } from "./src/demo_plugin.ts";
+import { demoProject } from "./toyart.project.ts";
 import { createGearCounterPlugin } from "./src/hud/gear_counter.ts";
 import { createQualityMenu, type QualitySelect } from "./src/hud/quality_menu.ts";
-import { tabletop } from "./src/levels/tabletop.ts";
 
-const plugins: Plugin[] = [demoPlugin];
+// HUD Plugins exist only on the page (they write HTML), so they are added here, not in the project.
+const plugins: Plugin[] = [];
 const gearCounter = document.querySelector<HTMLElement>("#gear-counter");
 if (gearCounter !== null) plugins.push(createGearCounterPlugin(gearCounter));
 const qualitySelect: QualitySelect | null = document.querySelector<HTMLSelectElement>(
@@ -33,10 +39,10 @@ if (qualityMenu !== null) plugins.push(qualityMenu.plugin);
 
 const game = createGame({
   container: "#game",
+  project: demoProject, // Plugin "demo", Level Scripts, content folder, first Level
   perspective: "topDown",
   style: "diorama", // the first Level sets its own style too
   plugins,
-  level: tabletop,
 });
 qualityMenu?.connect(game.renderer);
 

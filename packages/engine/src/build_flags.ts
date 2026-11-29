@@ -17,6 +17,8 @@
 export interface BuildEnv {
   readonly DEV?: boolean;
   readonly VITE_TOYART_AUTOMATION?: string;
+  /** Vite's base URL ("/" by default); the browser content source resolves against it (M04 §14.1). */
+  readonly BASE_URL?: string;
 }
 
 /**
@@ -48,4 +50,9 @@ export function isDevBuild(): boolean {
  */
 export function devToolsAllowed(): boolean {
   return buildFlagsFromEnv(buildEnv).devToolsAllowed;
+}
+
+/** Vite's `BASE_URL` ("/" outside Vite): browser Games fetch content from `BASE_URL + contentUrl` (M04 §14.1). */
+export function viteBaseUrl(): string {
+  return buildEnv?.BASE_URL ?? "/";
 }

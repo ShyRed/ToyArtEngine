@@ -9,6 +9,10 @@
  * cutout (§10.3). It reads `transform`, `parent` and Tick time only, so feel is deterministic Tick
  * data. Allocation-free (U11; the rules are in `feel_frame.ts`).
  *
+ * Stop-motion (M04 §13.3 step 8): on an Entity whose `animatorPose` steps (`stepFps > 0`), the
+ * layers still advance every Tick, but `feelPose` is rewritten only on its step Ticks
+ * (`animatorPose.steppedAtTick`, written earlier in the Tick by `animation.animator`).
+ *
  * @module
  */
 
@@ -150,5 +154,7 @@ function evaluateEntity(world: World, entity: EntityWith<"feelPose">, frame: Fee
   }
   const clamp = frame.profile.squashClamp;
   pose.clamp(clamp[0], clamp[1]);
+  const stepped = entity.animatorPose;
+  if (stepped !== undefined && stepped.stepFps > 0 && stepped.steppedAtTick !== frame.tick) return;
   pose.writeTo(entity.feelPose);
 }

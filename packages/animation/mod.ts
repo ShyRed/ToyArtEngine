@@ -6,9 +6,11 @@
  *   completion as the `tweenFinished` event.
  * - The Animation Feel Profile's Components (squash, lean, jiggle, idle motion, follow-through, toy
  *   locomotion, cutout motion) evaluated in `postTick` into the visual `feelPose`.
+ * - Skeletal animation (M04): the authored `animator`, the derived `animatorPose`, Animation
+ *   Graph documents (blend spaces, transitions, clip events, blink) and the `animationEvent` event.
  *
- * The binding API contracts are docs/architecture/m01-runtime-api.md §6 and
- * docs/architecture/m03-runtime-api.md §10.
+ * The binding API contracts are docs/architecture/m01-runtime-api.md §6,
+ * docs/architecture/m03-runtime-api.md §10 and docs/architecture/m04-runtime-api.md §13.
  *
  * @module
  */
@@ -32,6 +34,29 @@ export { CutoutMotion } from "./src/feel/cutout_motion_component.ts";
 export { FEEL_COMPONENT_NAMES } from "./src/feel/feel_components.ts";
 export type { CutoutAction, SquashKind } from "./src/feel/feel_triggers.ts";
 export { playCutout, squash } from "./src/feel/feel_triggers.ts";
+export { Animator } from "./src/animator/animator_component.ts";
+export { AnimatorPose } from "./src/animator/animator_pose_component.ts";
+export { AnimationEvent } from "./src/animator/animation_event.ts";
+export type {
+  AnimationGraphDocument,
+  Blend1dPoint,
+  Blend2dPoint,
+  GraphBlink,
+  GraphEvent,
+  GraphLayer,
+  GraphParam,
+  GraphState,
+  GraphTransition,
+} from "./src/animator/animation_graph_document.ts";
+export { animationGraphFormat } from "./src/animator/animation_graph_format.ts";
+export { animationGraphJsonSchema } from "./src/animator/animation_graph_schema.ts";
+export { blend1dWeights, blend2dWeights, blendPointRate } from "./src/animator/blend_spaces.ts";
+export {
+  fireAnimatorTrigger,
+  resetAnimator,
+  setAnimatorParam,
+} from "./src/animator/animator_api.ts";
+export type { CompiledGraph } from "./src/animator/seams.ts";
 export { animationPlugin } from "./src/animation_plugin.ts";
 /** The animation error catalog (TAE5xxx), for sibling engine packages and tools. */
 export { animationErrors } from "./src/animation_errors.ts";

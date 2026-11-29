@@ -2,34 +2,41 @@
 
 ToyArtEngine is a web game engine for 3D and 2.5D games with a handcrafted **toy art** look:
 TypeScript client engine (Deno, three.js WebGPU, Rapier) plus a C# .NET 11 Native AOT server
-(ASP.NET Core, SQLite). Status: pre-alpha, milestone M03 "Style System v1" (Diorama and Storybook Style Presets,
-Preset Blends, Style Transitions, Style Zones, the toy uber-material, outlines, post pipeline, Quality Presets, Paper
-Cutouts, particles, animation feel, Reference Levels and visual regression) on top of M02 "Physics and Character
-Controllers" and M01 "Hello Toy World". Binding API contracts: `docs/architecture/m03-runtime-api.md`,
-`docs/architecture/m02-runtime-api.md` and `docs/architecture/m01-runtime-api.md`; where they disagree, M03 wins,
-then M02.
+(ASP.NET Core, SQLite). Status: pre-alpha, milestone M04 "Assets, Levels and Animation" (Data Documents with
+canonical JSON, MessagePack and migrations, Stable IDs, the Asset registry and manifest, `deno task assets:import`,
+Levels and Prefabs as JSON, Chunk Keys, skinned glTF with Animation Graphs, hot reload, JSON Schemas and the engine
+catalog) on top of M03 "Style System v1", M02 "Physics and Character Controllers" and M01 "Hello Toy World". Binding
+API contracts: `docs/architecture/m04-runtime-api.md`, `docs/architecture/m03-runtime-api.md`,
+`docs/architecture/m02-runtime-api.md` and `docs/architecture/m01-runtime-api.md`; where they disagree, M04 wins,
+then M03, then M02.
 Readable code and an API that humans and AI agents can both use without guessing are the top goals.
 
 ## Map
 
-| Path                                 | What lives there                                                                             |
-| ------------------------------------ | -------------------------------------------------------------------------------------------- |
-| `packages/<name>/`                   | TS engine packages `@toyart/<name>` (`mod.ts` = public API, `src/` = internals)              |
-| `packages/engine/`                   | Umbrella package: `createGame()` and the public re-exports                                   |
-| `packages/physics/`                  | `@toyart/physics`: Rapier bodies, colliders, queries, events, Character Controllers          |
-| `packages/style/`                    | `@toyart/style`: Style Presets (`presets/*.style.json`), Style Vector, blends, layers, zones |
-| `packages/procgen/`                  | `@toyart/procgen`: the Generator contract (PROC-01) and Cosmetic Generators                  |
-| `apps/sandbox/`                      | Vite app for trying the engine; Input Recordings in `apps/sandbox/recordings/`               |
-| `apps/sandbox/baselines/`            | QA-04 Visual Baselines and `manifest.json` (cases, thresholds, budgets, browser setup)       |
-| `apps/demo/`                         | Demo game (public API only, the example Game Developers copy); design in `docs/demo-game.md` |
-| `tools/visual/`                      | In-repo OKLab image comparator, PNG codec and baseline acceptance for visual regression      |
-| `protocol/schema.ts`                 | Wire messages (single source of truth); `protocol/codegen.ts` emits `*.g.ts` and `*.g.cs`    |
-| `server/src/`                        | NuGet projects: `ToyArtEngine.Server`, `.Protocol` (generated), `.Client` (packs TS)         |
-| `server/hosts/ToyArtEngine.DevHost/` | Native AOT executable hosting the engine server during engine development                    |
-| `server/tests/`                      | xUnit v3 tests                                                                               |
-| `templates/`                         | `dotnet new toyart-game` template (`Server/` C# + `client/` Deno)                            |
-| `docs/`                              | Vision, architecture, art style, features, roadmap, ADRs; index in `docs/README.md`          |
-| `CONTEXT.md`                         | Glossary: the vocabulary for code, docs and commits                                          |
+| Path                                 | What lives there                                                                                       |
+| ------------------------------------ | ------------------------------------------------------------------------------------------------------ |
+| `packages/<name>/`                   | TS engine packages `@toyart/<name>` (`mod.ts` = public API, `src/` = internals)                        |
+| `packages/engine/`                   | Umbrella package: `createGame()` and the public re-exports                                             |
+| `packages/physics/`                  | `@toyart/physics`: Rapier bodies, colliders, queries, events, Character Controllers                    |
+| `packages/style/`                    | `@toyart/style`: Style Presets (`presets/*.style.json`), Style Vector, blends, layers, zones           |
+| `packages/procgen/`                  | `@toyart/procgen`: the Generator contract (PROC-01) and Cosmetic Generators                            |
+| `packages/assets/`                   | `@toyart/assets`: Asset IDs, the registry, the Asset Manifest, Data Documents and migrations           |
+| `packages/world/`                    | `@toyart/world`: Levels, Prefabs, entity documents, Stable ID references, Chunk Keys, World dumps      |
+| `apps/sandbox/`                      | Vite app for trying the engine; Input Recordings in `apps/sandbox/recordings/`                         |
+| `apps/sandbox/baselines/`            | QA-04 Visual Baselines and `manifest.json` (cases, thresholds, budgets, browser setup)                 |
+| `apps/demo/`                         | Demo game (public API only, the example Game Developers copy); design in `docs/demo-game.md`           |
+| `apps/*/toyart.project.ts`           | Each app's Project Definition (`defineProject`): content folder, Plugins, Level Scripts, input         |
+| `apps/*/content/`                    | Each app's Content Folder: `source/` (+ `*.asset.json` sidecars), `imported/`, Level/Prefab/graph JSON |
+| `schemas/`                           | Generated JSON Schemas, `engine-catalog.json` and the test vectors in `schemas/fixtures/`              |
+| `tools/assets/`                      | `deno task assets:import` (WASM encoders, vendored transforms) and the procedural toy generator        |
+| `tools/visual/`                      | In-repo OKLab image comparator, PNG codec and baseline acceptance for visual regression                |
+| `protocol/schema.ts`                 | Wire messages (single source of truth); `protocol/codegen.ts` emits `*.g.ts` and `*.g.cs`              |
+| `server/src/`                        | NuGet projects: `ToyArtEngine.Server`, `.Protocol` (generated), `.Client` (packs TS)                   |
+| `server/hosts/ToyArtEngine.DevHost/` | Native AOT executable hosting the engine server during engine development                              |
+| `server/tests/`                      | xUnit v3 tests                                                                                         |
+| `templates/`                         | `dotnet new toyart-game` template (`Server/` C# + `client/` Deno)                                      |
+| `docs/`                              | Vision, architecture, art style, features, roadmap, ADRs; index in `docs/README.md`                    |
+| `CONTEXT.md`                         | Glossary: the vocabulary for code, docs and commits                                                    |
 
 ## Commands
 
@@ -52,7 +59,10 @@ through Deno (`deno task`, `npm:` specifiers).
 | Accept CI baselines                 | `deno task visual:accept <artifact dir>` (the unpacked `visual-regression` CI artifact)                                                                                                                                     |
 | Frame-rate probe (real GPU, headed) | `deno task probe:fps` (`TOYART_E2E_CHANNEL=chrome` by default, or `msedge`)                                                                                                                                                 |
 | Regenerate Input Recordings         | `deno task recordings` (after a change that moves a recorded run; review the expect diffs)                                                                                                                                  |
-| Regenerate generated code           | `deno task codegen` (after every edit to `protocol/schema.ts` or the Style Preset schema)                                                                                                                                   |
+| Regenerate generated code           | `deno task codegen` (after every edit to `protocol/schema.ts`, a Component schema, a document format or the Style Preset schema; also regenerates `schemas/`, every `content/schemas/` and the engine catalog)              |
+| Import content (Assets, manifests)  | `deno task assets:import` (every Project; `--project <dir>` for one; `--migrate` rewrites documents to the current versions); check only: `deno task assets:check` (in `ci`)                                                |
+| Regenerate the procedural toys      | `deno task assets:generate` (source GLBs and PNGs under `apps/*/content/source/`; `--check` in `ci`), then `deno task assets:import`                                                                                        |
+| Engine catalog / JSON Schemas       | `deno task catalog` (`schemas/engine-catalog.json`; `--project <dir>` prints a project catalog) / `deno task schemas`; both also run by `codegen`                                                                           |
 | Build / test C#                     | `dotnet build -c Release` / `dotnet test -c Release`                                                                                                                                                                        |
 | NuGet packages                      | `dotnet pack -c Release -o artifacts/packages`                                                                                                                                                                              |
 | Run the server                      | `dotnet run --project server/hosts/ToyArtEngine.DevHost` (`/api/health`)                                                                                                                                                    |
@@ -79,6 +89,12 @@ commands; Native AOT publish on Windows needs the Visual Studio C++ workload, so
 - **UI is HTML/CSS** in DOM overlay slots, never drawn into the canvas. Editor UI: Preact + signals.
 - **Protocol.** Edit `protocol/schema.ts`, run `deno task codegen`, commit the generated files; never
   hand-edit `*.g.ts` / `*.g.cs`. Message ids are stable; only append fields.
+- **Persisted data.** Levels, Prefabs, Animation Graphs and manifests are Data Documents (ADR 0042):
+  canonical JSON (`formatDocument`), a complete `componentVersions`, Stable IDs on every entry.
+  Changing a Component's fields or defaults, or a document format, bumps its version and ships a
+  migration plus a fixture. Assets are referenced by Asset ID only, never by path. Generated files
+  (`schemas/**`, `content/schemas/**`, manifests, `imported/**`) are never hand-edited. In a
+  `*.asset.json` sidecar only `aliases` and `import` are written by hand; `asset` never changes.
 - **Naming.** TS packages `@toyart/<name>` (not published to npm/JSR); C# namespaces
   `ToyArtEngine.*`; all NuGet packages share one version (`VersionPrefix` in
   `Directory.Build.props`). NuGet versions live only in `Directory.Packages.props`; npm/JSR versions
@@ -89,6 +105,9 @@ commands; Native AOT publish on Windows needs the Visual Studio C++ workload, so
   Name no commercial game, franchise, publisher or character as a reference, in code, docs or commits.
 - **Tests.** TS: `*_test.ts` next to the code, `deno test`, `@std/assert`. C#: xUnit v3 in
   `server/tests/`. Every behaviour change ships with a test.
+- **Commits.** Imperative subject of at most 72 characters, wrapped body that says why, one
+  trailer block at the end; a squash merge gets a fresh summary, never GitHub's list of branch
+  commits (rules in `CONTRIBUTING.md`).
 - **Decisions.** A choice that is costly to reverse gets an ADR in `docs/adr/NNNN-<slug>.md`
   (format: `docs/adr/0001-record-architecture-decisions.md`). Accepted ADRs are not edited; a new
   ADR supersedes the old one.
@@ -104,7 +123,8 @@ commands; Native AOT publish on Windows needs the Visual Studio C++ workload, so
 
 1. `deno task verify` passes (TS checks + C# format check, build and tests); run `deno task format` first.
 2. `dotnet pack -c Release -o artifacts/packages` passes.
-3. Generated protocol files are up to date (`deno task codegen:check`).
+3. Generated files are up to date (`deno task codegen:check`: protocol, JSON Schemas, engine catalog;
+   `deno task assets:check`: imported content and manifests).
 4. New public APIs have doc comments; new behaviour has tests.
 5. Docs that describe the changed behaviour are updated: package `README.md`, `docs/features.md`
    status, roadmap milestone, `CONTEXT.md` for new terms, a new ADR for a new decision.

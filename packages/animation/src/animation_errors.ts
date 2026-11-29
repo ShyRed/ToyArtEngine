@@ -58,6 +58,82 @@ export const animationErrorTemplates = {
     why: (p) => `Squash kinds and cutout actions are fixed sets.${hint(p.candidates)}`,
     fix: () => "Use a SquashKind or a CutoutAction.",
   }),
+  animationGraphUnavailable: errorTemplate<
+    { entity: number; uid: string; graph: string; cause: string }
+  >()({
+    code: "TAE5006",
+    title: "Animation Graph unavailable",
+    level: "error",
+    what: (p) =>
+      `The animator on Entity ${p.entity}${
+        p.uid === "" ? "" : ` ("${p.uid}")`
+      } cannot use graph "${p.graph}": ${p.cause}.`,
+    why: () =>
+      "The graph is unknown, failed to load or failed to compile, so the Entity keeps its bind pose.",
+    fix: () => "Import the graph or correct `animator.graph` (anim.* Asset IDs).",
+  }),
+  unknownClip: errorTemplate<
+    { graph: string; clip: string; mesh: string; candidates: readonly string[] }
+  >()({
+    code: "TAE5007",
+    title: "Unknown clip",
+    level: "error",
+    what: (p) =>
+      `Graph "${p.graph}" uses clip "${p.clip}" that mesh "${p.mesh}" does not have.${
+        hint(p.candidates)
+      }`,
+    why: () => "Clip names come from the mesh's manifest entry (meta.clips).",
+    fix: () => "Use a clip the mesh has, or re-export the mesh with that clip.",
+  }),
+  unknownAnimatorParam: errorTemplate<
+    { graph: string; param: string; candidates: readonly string[] }
+  >()({
+    code: "TAE5008",
+    title: "Unknown animator param",
+    level: "error",
+    what: (p) => `Param "${p.param}" is not declared in graph "${p.graph}".${hint(p.candidates)}`,
+    why: () => "States, transitions and code may only use params the graph declares.",
+    fix: () => "Declare the param in the graph's `params`, or fix the name.",
+  }),
+  invalidAnimationGraph: errorTemplate<{ graph: string; count: number }>()({
+    code: "TAE5009",
+    title: "Invalid Animation Graph",
+    level: "error",
+    what: (p) => `Graph "${p.graph}" has ${p.count} problem(s).`,
+    why: () =>
+      "Graphs compile against the mesh's clips, bones and morphs and the registered Components, and every problem is reported at once.",
+    fix: () => "Fix each listed problem (paths point into the graph document).",
+  }),
+  animatorWithoutSkin: errorTemplate<{ entity: number }>()({
+    code: "TAE5010",
+    title: "Animator without skin",
+    level: "warn",
+    what: (p) => `Entity ${p.entity} has \`animator\` but no skinned \`model\`.`,
+    why: () => "The animator evaluates, but nothing moves until the Entity draws a skinned model.",
+    fix: () => "Add a `model` with a skinned mesh Asset, or remove the animator.",
+  }),
+  animatorWithToyLocomotion: errorTemplate<{ entity: number }>()({
+    code: "TAE5011",
+    title: "Animator with toyLocomotion",
+    level: "warn",
+    what: (p) =>
+      `Entity ${p.entity} has \`animator\` and \`toyLocomotion\`; the toyLocomotion layer is skipped.`,
+    why: () => "The clips already step; a procedural hop on top would double the walk cycle.",
+    fix: () => "Remove `toyLocomotion` from the Entity to silence this.",
+  }),
+  unknownMaskBone: errorTemplate<
+    { graph: string; layer: string; bone: string; mesh: string; candidates: readonly string[] }
+  >()({
+    code: "TAE5012",
+    title: "Unknown mask bone",
+    level: "error",
+    what: (p) =>
+      `Layer "${p.layer}" of graph "${p.graph}" masks bone "${p.bone}", which mesh "${p.mesh}" does not have.${
+        hint(p.candidates)
+      }`,
+    why: () => "Bone names come from the mesh's manifest entry (meta.bones).",
+    fix: () => "Use a bone the mesh has.",
+  }),
 } as const;
 
 /** Typed factories for every animation error. */

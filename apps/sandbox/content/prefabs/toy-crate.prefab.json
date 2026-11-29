@@ -1,0 +1,61 @@
+{
+  "$schema": "../schemas/prefab.schema.json",
+  "type": "prefab",
+  "formatVersion": 1,
+  "id": "prefab.toy-crate",
+  "componentVersions": {
+    "collider": 1,
+    "mesh": 1,
+    "parent": 1,
+    "transform": 1
+  },
+  "doc": "A wooden toy crate with a felt lid; a static collider (collider only, so nested crates in a stack need no body).",
+  "entities": [
+    {
+      "id": "root",
+      "collider": {
+        "shape": {
+          "kind": "box",
+          "size": {
+            "x": 0.8,
+            "y": 0.6,
+            "z": 0.6
+          }
+        }
+      },
+      "mesh": {
+        "color": "light-wood",
+        "family": "wood",
+        "shape": "roundedBox",
+        "size": {
+          "x": 0.8,
+          "y": 0.6,
+          "z": 0.6
+        }
+      },
+      "transform": {}
+    },
+    {
+      "id": "lid",
+      "mesh": {
+        "color": "tomato",
+        "family": "felt",
+        "shape": "roundedBox",
+        "size": {
+          "x": 0.84,
+          "y": 0.06,
+          "z": 0.64
+        }
+      },
+      "parent": {
+        "entity": "root",
+        "position": {
+          "x": 0,
+          "y": 0.33,
+          "z": 0
+        }
+      },
+      "transform": {}
+    }
+  ]
+}

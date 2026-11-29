@@ -1,5 +1,5 @@
 {
-  "$schema": "./style-preset.schema.json",
+  "$schema": "../../../schemas/style-preset.schema.json",
   "id": "diorama",
   "version": 1,
   "palette": {
@@ -526,7 +526,8 @@
       "foldS": 0.3,
       "flutterHz": 6,
       "flutterDeg": 20
-    }
+    },
+    "steppingFps": 0
   },
   "living": {
     "faces": false,

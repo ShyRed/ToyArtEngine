@@ -93,6 +93,11 @@ export class FrameWork {
     this.#parts.cutouts.sync(frame);
   }
 
+  /** `render.skinning`: samples the skinned model slots (after sync, M04 §12.6). */
+  skinning(): void {
+    this.#parts.sync.sample(this.#syncFrame);
+  }
+
   /** `render.particles`: bursts and emitters (after sync). */
   particles(): void {
     this.#parts.particles.update(this.#world, this.#syncFrame);
@@ -123,12 +128,11 @@ export class FrameWork {
 
   /** `render.cull`: layer distances (decor scaled by the Quality Preset) and `hidden`. */
   cull(): void {
-    this.visibleObjects = cullByLayer(
-      this.#parts.sync.slots,
-      this.#parts.cameraRig.position,
-      this.#world.resource("debugDraw").enabled,
-      this.#settings().drawDistanceScale,
-    );
+    const showDebug = this.#world.resource("debugDraw").enabled;
+    const decorScale = this.#settings().drawDistanceScale;
+    const camera = this.#parts.cameraRig.position;
+    this.visibleObjects = cullByLayer(this.#parts.sync.slots, camera, showDebug, decorScale) +
+      cullByLayer(this.#parts.sync.models.slots, camera, showDebug, decorScale);
   }
 
   /**
@@ -163,6 +167,7 @@ export class FrameWork {
       frameStyle.saveFocus();
       this.uploadStyle(1);
       this.sync(1);
+      this.skinning();
       this.particles();
       this.camera(true);
       this.lights();

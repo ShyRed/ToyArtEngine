@@ -21,6 +21,7 @@ import {
   VEC3_KEYS,
 } from "./field_value_helpers.ts";
 import { assertNever, type FieldDef, type Fields } from "./schema.ts";
+import { stringFormatProblem } from "./string_formats.ts";
 
 /** Validate an object against `fields`; `skipKey` is a variant tag key validated by the caller. */
 export function validateObject(
@@ -130,6 +131,10 @@ export function validateField(
           value,
           `a string of length ${value.length} is longer than maxLength ${def.maxLength}`,
         );
+      }
+      if (def.format !== undefined) {
+        const message = stringFormatProblem(def, value);
+        if (message !== undefined) problem(problems, path, `a valid ${def.format}`, value, message);
       }
       return;
     case "enum":

@@ -8,13 +8,20 @@
  * of the bottom toward 270°, the painted edge highlight on convex curvature, the recipe's albedo
  * detail, then the Parallax Layer tint toward `horizon`. Cutout edges add `L + 0.10, C × 0.5`.
  *
+ * The mesh kinds (`solid`, `solidTextured`, `placeholder`; M04 §12.4) read object-local height
+ * and the detail position from the `toyBindPosition` attribute instead of `positionLocal`: the
+ * bind-pose position in the unit box, so patterns stick to skinned and quantized glTF meshes (the
+ * cached unit geometries carry it too, equal to their position). `solidTextured` multiplies the
+ * result by its sRGB base color map; `placeholder` is the checker toy block of a missing Asset
+ * (M04 §12.7): a 0.25 m world-space checker of the base color and the accent color.
+ *
  * @module
  */
 
 import { type DetailRecipeId, FAMILY_DETAIL_RECIPE, type MaterialFamilyId } from "@toyart/style";
 import type { ToyMaterialKind } from "../../materials/material_key.ts";
 import type { ParticleVertexStage } from "../seams.ts";
-import type { Tsl, TslNode } from "../three_types.ts";
+import type { Texture, Tsl, TslNode } from "../three_types.ts";
 import { buildDetailNodes, type DetailContext } from "./detail/detail_node.ts";
 import { oklabNodes } from "./oklab_nodes.ts";
 import type { ToyMaterialUniforms } from "./toy_material_uniforms.ts";
@@ -41,11 +48,21 @@ export const PARTICLE_COLOR_ATTRIBUTE = "particleColor";
 export const EDGE_BAND_ATTRIBUTE = "edgeBand";
 /** Optional cutout pattern weights (dots, stripes, swirls); absent = no pattern. */
 export const CUTOUT_PATTERN_ATTRIBUTE = "cutoutPattern";
+/** Bind-pose position in the unit box (M04 §12.4); every mesh-kind geometry carries it. */
+export const TOY_BIND_POSITION_ATTRIBUTE = "toyBindPosition";
+/** Edge length of one placeholder checker cell, meters (M04 §12.7). */
+export const PLACEHOLDER_CHECKER_M = 0.25;
+
+/** True for the kinds drawn on meshes and glTF models (they read {@link TOY_BIND_POSITION_ATTRIBUTE}). */
+export function isMeshKind(kind: ToyGraphKind): boolean {
+  return kind === "solid" || kind === "solidTextured" || kind === "placeholder";
+}
 
 /** The recipe of a kind: cutouts always use `fiber`, particles `none`, tufts `fuzz` (§6.1, §9.4). */
 export function graphRecipe(family: MaterialFamilyId, kind: ToyGraphKind): DetailRecipeId {
   switch (kind) {
     case "solid":
+    case "solidTextured":
       return FAMILY_DETAIL_RECIPE[family];
     case "cutoutFront":
     case "cutoutEdge":
@@ -92,6 +109,12 @@ export interface ToyVertexStages {
   readonly tuft: TuftVertexStage | null;
 }
 
+/** Per-material inputs of a graph beyond its uniforms. */
+export interface ToyGraphInputs {
+  /** The base color map of a `solidTextured` material (null: white, the map is not loaded). */
+  readonly map: Texture | null;
+}
+
 /** What the particle stage may return besides the seam's nodes (stream D's extras). */
 interface ParticleStageExtras {
   /** The view-space normal spun with the particle. */
@@ -107,6 +130,7 @@ export function buildToyGraph(
   m: ToyMaterialUniforms,
   key: GraphKey,
   stages: ToyVertexStages,
+  inputs: ToyGraphInputs = { map: null },
 ): ToyGraph {
   const { attribute, fract, mix, positionLocal, sin, vec3 } = tsl;
   const lab = oklabNodes(tsl);
@@ -131,9 +155,12 @@ export function buildToyGraph(
     positionNode = stages.tuft?.({ tickTime: shared.tickTime }).positionNode ?? null;
   }
 
-  const height01 = positionLocal.y.add(0.5).saturate();
+  const local = isMeshKind(key.kind)
+    ? attribute(TOY_BIND_POSITION_ATTRIBUTE, "vec3")
+    : positionLocal;
+  const height01 = local.y.add(0.5).saturate();
   const context: DetailContext = {
-    position: positionLocal.mul(tsl.modelScale),
+    position: local.mul(tsl.modelScale),
     worldPosition: tsl.positionWorld,
     height01,
     frequency: m.detailFrequency,
@@ -164,7 +191,11 @@ export function buildToyGraph(
   // Parallax Layer: tint toward horizon, lift, contrast around L 0.75 (neutral 0 / 0 / 1).
   color = mix(color, lab.toOklab(shared.horizon), m.parallaxTint);
   const parallaxL = color.x.add(m.parallaxLightness).sub(0.75).mul(m.parallaxContrast).add(0.75);
-  const colorNode = lab.toLinear(vec3(parallaxL, color.y, color.z));
+  let colorNode = lab.toLinear(vec3(parallaxL, color.y, color.z));
+  if (key.kind === "solidTextured" && inputs.map !== null) {
+    colorNode = colorNode.mul(tsl.texture(inputs.map, tsl.uv()).xyz);
+  }
+  if (key.kind === "placeholder") colorNode = placeholderChecker(tsl, colorNode, m, lab);
 
   const pulse = sin(m.emissivePulsePhase.mul(2 * Math.PI))
     .mul(m.emissivePulseAmount)
@@ -193,6 +224,28 @@ function edgeHighlight(tsl: Tsl, shared: ToySharedUniforms): TslNode {
   const convexity = dot(dFdx(normalWorldGeometry), dFdx(positionWorld))
     .add(dot(dFdy(normalWorldGeometry), dFdy(positionWorld)));
   return shared.edgeHighlight.mul(smoothstep(10, 40, curvature)).mul(tsl.step(1e-9, convexity));
+}
+
+/**
+ * The checker toy block (M04 §12.7): cells of {@link PLACEHOLDER_CHECKER_M} in world space alternate
+ * between the shaded base color (cream) and the accent color (hazard) at the same OKLab lightness
+ * edits, so the block reads lit and readable.
+ */
+function placeholderChecker(
+  tsl: Tsl,
+  shadedBase: TslNode,
+  m: ToyMaterialUniforms,
+  lab: ReturnType<typeof oklabNodes>,
+): TslNode {
+  const { floor, fract, positionWorld, vec3 } = tsl;
+  const cell = floor(positionWorld.div(PLACEHOLDER_CHECKER_M));
+  const parity = fract(cell.x.add(cell.y).add(cell.z).mul(0.5)).mul(2);
+  const baseLab = lab.toOklab(m.baseColor);
+  const accentLab = lab.toOklab(m.accentColor);
+  const shaded = lab.toOklab(shadedBase);
+  const lift = shaded.x.sub(baseLab.x);
+  const accent = lab.toLinear(vec3(accentLab.x.add(lift), accentLab.y, accentLab.z));
+  return tsl.mix(shadedBase, accent, parity);
 }
 
 /** Cutout pattern weights (dots, stripes, swirls) as ±0.06 L, from the optional attribute. */

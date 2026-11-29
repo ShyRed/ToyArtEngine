@@ -1,0 +1,20 @@
+{
+  "$schema": "../schemas/prefab.schema.json",
+  "type": "prefab",
+  "formatVersion": 1,
+  "id": "prefab.book",
+  "base": "prefab.block",
+  "componentVersions": {
+    "mesh": 1
+  },
+  "doc": "A lying book: the toy block with a sky-blue cloth (fabric) cover. Instances set its size like a block's and may recolor it (paper covers too).",
+  "entities": [
+    {
+      "id": "root",
+      "mesh": {
+        "color": "sky-blue",
+        "family": "fabric"
+      }
+    }
+  ]
+}

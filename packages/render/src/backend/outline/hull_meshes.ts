@@ -6,7 +6,9 @@
  *
  * Hulls are created and removed only by render sync (spawn, despawn, a `readability`,
  * `styleOverride` or material change: a new render object) and by {@link Hulls.setRoles} (a Quality
- * switch). Style only writes uniforms: hull color from the toy material's base color, opacity from
+ * switch). A glTF model (M04 §12.5) registers one target per primitive; the hull of a skinned
+ * primitive is a `SkinnedMesh` bound to its skeleton (`skinned_hulls.ts`) with the skinned
+ * variant of the hull material. Style only writes uniforms: hull color from the toy material's base color, opacity from
  * the role and the `outline.*` weights, width from `outline.widthPx`; it never touches `visible`.
  *
  * @module
@@ -23,15 +25,18 @@ import {
 import { linearColorToOklab, oklabToLinearColor } from "../color_math.ts";
 import type { ToyMaterialEntry } from "../materials/toy_materials.ts";
 import type { HullsApi, StyleUniformsApi } from "../seams.ts";
-import type { Mesh, ThreeModule, TslUniform } from "../three_types.ts";
+import type { BufferGeometry, Mesh, ThreeModule, TslUniform } from "../three_types.ts";
+import { isSkinnedMesh, type SkinnedMesh } from "../three_types_skinning.ts";
 import {
   defineHullMaterialFactory,
   type HullMaterialFactory,
   type HullMaterialHandle,
 } from "./hull_material.ts";
+import { createSkinnedHull, skinnedHullGeometry } from "./skinned_hulls.ts";
 
 /** What hulls need to know about a drawn Entity (render sync's slot satisfies it). */
 export interface HullTarget {
+  /** Unique per target: the EntityId of a mesh slot, a negative id per glTF model primitive. */
   readonly id: number;
   readonly object: Mesh;
   /** `readability.role` ("environment" without the Component). */
@@ -48,6 +53,7 @@ interface HullMaterialRecord {
   readonly toy: ToyMaterialEntry;
   readonly role: ReadabilityRole;
   readonly always: boolean;
+  readonly skinned: boolean;
   references: number;
 }
 
@@ -146,10 +152,15 @@ export class Hulls implements HullsApi {
       return;
     }
     const always = target.outline === "always";
-    const key = `${entry.key}|${target.role}|${always ? "always" : "auto"}`;
+    const skinned = isSkinnedMesh(target.object);
+    const key = `${entry.key}|${target.role}|${always ? "always" : "auto"}${
+      skinned ? "|skinned" : ""
+    }`;
     if (record === undefined) {
-      const material = this.#acquire(key, entry, target.role, always);
-      const mesh = new this.#three.Mesh(target.object.geometry, material.handle.material);
+      const material = this.#acquire(key, entry, target.role, always, skinned);
+      const mesh = skinned
+        ? createSkinnedHull(this.#three, target.object as SkinnedMesh, material.handle.material)
+        : new this.#three.Mesh(target.object.geometry, material.handle.material);
       mesh.name = `hull:${target.id}`;
       mesh.castShadow = false;
       mesh.receiveShadow = false;
@@ -157,11 +168,10 @@ export class Hulls implements HullsApi {
       this.#hulls.set(target.id, { mesh, material });
       return;
     }
-    if (record.mesh.geometry !== target.object.geometry) {
-      record.mesh.geometry = target.object.geometry;
-    }
+    const geometry = this.#hullGeometryOf(target);
+    if (record.mesh.geometry !== geometry) record.mesh.geometry = geometry;
     if (record.material.key !== key) {
-      const next = this.#acquire(key, entry, target.role, always);
+      const next = this.#acquire(key, entry, target.role, always, skinned);
       this.#release(record.material);
       record.material = next;
       record.mesh.material = next.handle.material;
@@ -219,6 +229,14 @@ export class Hulls implements HullsApi {
     this.#targets.clear();
   }
 
+  /** The geometry a target's hull draws: shared, or the skinned hull geometry. */
+  #hullGeometryOf(target: HullTarget): BufferGeometry {
+    const object = target.object;
+    return isSkinnedMesh(object)
+      ? skinnedHullGeometry(this.#three, object.geometry)
+      : object.geometry;
+  }
+
   #wantsHull(target: HullTarget): boolean {
     if (target.outline === "never") return false;
     if (target.outline === "always") return true;
@@ -236,12 +254,13 @@ export class Hulls implements HullsApi {
     toy: ToyMaterialEntry,
     role: ReadabilityRole,
     always: boolean,
+    skinned: boolean,
   ): HullMaterialRecord {
     let record = this.#materials.get(key);
     if (record === undefined) {
-      const handle = this.#createMaterial();
+      const handle = this.#createMaterial(skinned);
       handle.material.name = `hull:${key}`;
-      record = { key, handle, toy, role, always, references: 0 };
+      record = { key, handle, toy, role, always, skinned, references: 0 };
       this.#materials.set(key, record);
       this.#materialList.push(record);
       this.#unstyled = true;

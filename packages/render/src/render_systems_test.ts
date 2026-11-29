@@ -8,6 +8,7 @@ const RENDER_SYSTEMS = [
   { name: "render.quality", phase: "preRender" },
   { name: "render.style", phase: "preRender" },
   { name: "render.sync", phase: "preRender" },
+  { name: "render.skinning", phase: "preRender" },
   { name: "render.particles", phase: "preRender" },
   { name: "render.camera", phase: "preRender" },
   { name: "render.lights", phase: "preRender" },
@@ -50,6 +51,7 @@ Deno.test("render plugin: the printed schedule shows the render ordering", () =>
       ["preRender", "render.quality", ""],
       ["preRender", "render.style", "after render.quality"],
       ["preRender", "render.sync", "after render.style"],
+      ["preRender", "render.skinning", "after render.sync, before render.particles"],
       ["preRender", "render.particles", "after render.sync"],
       ["preRender", "render.camera", "after render.sync"],
       ["preRender", "render.lights", "after render.camera"],
@@ -78,6 +80,7 @@ Deno.test("render plugin: headless mode registers no Systems, only the Component
     "parallaxLayer",
     "particleEmitter",
     "feltTufts",
+    "model",
   ]);
 });
 
@@ -103,6 +106,7 @@ Deno.test("render plugin: browser mode registers the same Components as headless
     "parallaxLayer",
     "particleEmitter",
     "feltTufts",
+    "model",
   ]);
 });
 
@@ -162,7 +166,7 @@ Deno.test("render plugin: stop() before start() is harmless", () => {
   assertEquals(plugin.renderer!.backend, "none");
 });
 
-Deno.test("the M03 render Components are visual (outside the default hashWorld set)", () => {
+Deno.test("the M03 and M04 render Components are visual (outside the default hashWorld set)", () => {
   const { simulation } = renderSystemsOf("headless");
   const visual = simulation.registry.components()
     .filter((component) => component.plugin === "render" && component.visual)
@@ -173,5 +177,6 @@ Deno.test("the M03 render Components are visual (outside the default hashWorld s
     "parallaxLayer",
     "particleEmitter",
     "feltTufts",
+    "model",
   ]);
 });

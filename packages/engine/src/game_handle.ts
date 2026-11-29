@@ -10,11 +10,13 @@
  */
 
 import {
+  coreErrors,
   type EventBus,
   type FrameReport,
   getLogger,
   hashWorld,
   type HashWorldOptions,
+  isToyArtError,
   type Logger,
   type RegistryView,
   type SeededRandom,
@@ -30,8 +32,17 @@ import type { StyleState } from "@toyart/style";
 import { type AutomationHost, createAutomation, type ToyArtAutomation } from "./automation.ts";
 import { engineErrors } from "./engine_errors.ts";
 import type { GameBase, GameState, HeadlessGame } from "./game.ts";
-import type { LevelDefinition } from "./level.ts";
-import { loadLevel } from "./level_control.ts";
+import { type AssetRegistry, type AssetRegistrySeams, assetRegistrySeams } from "@toyart/assets";
+import {
+  dumpWorld,
+  type DumpWorldOptions,
+  isLevelDefinition,
+  type LevelDefinition,
+  type LevelRequestOptions,
+  type LevelSource,
+  loadLevel,
+  type WorldDumpDocument,
+} from "@toyart/world";
 import type { LogBook } from "./log_book.ts";
 
 /** What both kinds of Game share: lifecycle, stepping, Levels and automation. */
@@ -48,10 +59,13 @@ export abstract class GameHandle implements GameBase {
   readonly physics: PhysicsWorld;
   readonly haptics: Haptics;
   readonly generators: GeneratorRegistry;
+  readonly assets: AssetRegistry;
 
   protected readonly simulation: Simulation;
   protected readonly logBook: LogBook;
-  protected readonly level: LevelDefinition | undefined;
+  protected readonly level: LevelSource | undefined;
+  /** End-of-Frame disposal and the dev content channel of the registry (M04 §10.5). */
+  protected readonly assetSeams: AssetRegistrySeams;
   #state: GameState = "created";
   #startCalled = false;
   #ready = false;
@@ -61,8 +75,9 @@ export abstract class GameHandle implements GameBase {
   constructor(
     simulation: Simulation,
     logBook: LogBook,
-    level: LevelDefinition | undefined,
+    level: LevelSource | undefined,
     renderer: Renderer | undefined,
+    levels: Readonly<Record<string, LevelDefinition>> = {},
   ) {
     this.simulation = simulation;
     this.logBook = logBook;
@@ -77,9 +92,12 @@ export abstract class GameHandle implements GameBase {
     this.physics = this.world.resource("physics");
     this.haptics = this.world.resource("haptics");
     this.generators = this.world.resource("generators");
+    this.assets = this.world.resource("assets");
+    this.assetSeams = assetRegistrySeams(this.assets);
     const host: AutomationHost = {
       game: this,
       renderer,
+      levels,
       isReady: () => this.#ready,
       assertUsable: (method) => this.assertUsable(method),
       logBook,
@@ -129,6 +147,7 @@ export abstract class GameHandle implements GameBase {
     this.assertUsable("step()");
     try {
       this.simulation.step(ticks);
+      this.assetSeams.endFrame(); // AST-10: released Assets are disposed at the end of the Frame
     } finally {
       this.finishRequestedStop();
     }
@@ -137,20 +156,33 @@ export abstract class GameHandle implements GameBase {
   advance(realDeltaSeconds: number): FrameReport {
     this.assertUsable("advance()");
     try {
-      return this.simulation.advance(realDeltaSeconds);
+      const report = this.simulation.advance(realDeltaSeconds);
+      this.assetSeams.endFrame();
+      return report;
     } finally {
       this.finishRequestedStop();
     }
   }
 
-  loadLevel(level: LevelDefinition): Promise<void> {
+  loadLevel(level: LevelSource, options: LevelRequestOptions = {}): Promise<void> {
     try {
       this.assertUsable("loadLevel()");
-      loadLevel(this.world, level);
+      if (!isLevelDefinition(level)) {
+        // Documents and Asset IDs: request (resolve, preload, Tick hold) and wait until live (§6.6).
+        const control = this.world.resource("level");
+        control.request(level, options);
+        return control.ready;
+      }
+      loadLevel(this.world, level, options.spawnPoint);
       return Promise.resolve();
     } catch (error) {
       return Promise.reject(error);
     }
+  }
+
+  dumpWorld(options?: DumpWorldOptions): WorldDumpDocument {
+    this.assertUsable("dumpWorld()");
+    return dumpWorld(this.world, options);
   }
 
   stateHash(options?: HashWorldOptions): number {
@@ -188,8 +220,10 @@ export abstract class GameHandle implements GameBase {
   }
 
   /** Loads options.level, if any (with physics reset and settle, M02 contract §10.3). */
-  protected loadInitialLevel(): void {
-    if (this.level !== undefined) loadLevel(this.world, this.level);
+  protected async loadInitialLevel(): Promise<void> {
+    if (this.level === undefined) return;
+    if (isLevelDefinition(this.level)) loadLevel(this.world, this.level);
+    else await this.loadLevel(this.level);
   }
 
   /** Everything start() does for this kind of Game (§8.3 steps 5 and 6). */
@@ -216,15 +250,55 @@ export abstract class GameHandle implements GameBase {
 export class HeadlessGameHandle extends GameHandle implements HeadlessGame {
   readonly kind = "headless" as const;
 
-  constructor(simulation: Simulation, logBook: LogBook, level: LevelDefinition | undefined) {
-    super(simulation, logBook, level, undefined);
+  constructor(
+    simulation: Simulation,
+    logBook: LogBook,
+    level: LevelSource | undefined,
+    levels: Readonly<Record<string, LevelDefinition>> = {},
+  ) {
+    super(simulation, logBook, level, undefined, levels);
+  }
+
+  /**
+   * step() in a loop: a TAE7305 (Ticks held for a Level load) ends one step() call at a Tick
+   * boundary; the Ticks it ran count, `level.ready` is awaited, and stepping continues until exactly
+   * `ticks` Ticks ran (M04 §6.6). Rejects with the load error when the switch fails.
+   */
+  async stepAsync(ticks = 1): Promise<void> {
+    this.assertUsable("stepAsync()");
+    if (!Number.isSafeInteger(ticks) || ticks < 0) throw coreErrors.invalidStepCount({ ticks });
+    const level = this.world.resource("level");
+    if (ticks === 0) {
+      this.step(0);
+      return;
+    }
+    let remaining = ticks;
+    while (remaining > 0) {
+      if (level.phase === "loading") {
+        const ready = level.ready;
+        await ready;
+        if (this.isStopped) return;
+        if (level.phase === "loading" && level.ready === ready) {
+          throw new Error("stepAsync: the Level switch settled but Ticks are still held");
+        }
+        continue;
+      }
+      const before = this.time.tick;
+      try {
+        this.step(remaining);
+        remaining = 0;
+      } catch (error) {
+        if (!isToyArtError(error, "TAE7305")) throw error;
+        remaining -= this.time.tick - before;
+      }
+    }
   }
 
   /** Await every Plugin's load (Rapier), then load options.level (M02 contract §10.1). */
   protected async startPlatform(): Promise<void> {
     await this.simulation.load();
     if (this.isStopped) return;
-    this.loadInitialLevel();
+    await this.loadInitialLevel();
   }
 
   protected rollBackStart(): void {}

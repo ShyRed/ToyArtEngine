@@ -1,9 +1,11 @@
 /**
- * Plugin "engine" (M02 contract §10.1, §10.2): Components `playerInput` and `cameraZone`, Resource
- * `level`, the glue Systems `engine.cameraControl`, `engine.playerIntent`, `engine.cameraZones` and
- * `engine.feelTriggers` (M03 §12.4),
+ * Plugin "engine" (M02 contract §10.1, §10.2): Components `playerInput` and `cameraZone`, the glue
+ * Systems `engine.cameraControl`, `engine.playerIntent`, `engine.cameraZones`,
+ * `engine.levelPortals` (M04 §6.7) and `engine.feelTriggers` (M03 §12.4),
  * plus the browser overlay System `createGame` adds. Its setup binds the late-bound camera-physics
- * seam to the World; its disposer unbinds it.
+ * seam to the World, registers the `engineCatalog` document format, installs the animator lint
+ * (TAE5010) and the content-change wiring (hot reload of the current Level, animator resets); its
+ * disposer undoes all of it. The Resource `level` moved to the world Plugin in M04 (wired to the same Tick boundary).
  *
  * Internal module: `createGame` builds one per Game, tests build one to reach the wiring.
  *
@@ -20,9 +22,15 @@ import { feelTriggersSystem } from "./glue/feel_triggers_system.ts";
 import { playerIntentSystem } from "./glue/player_intent_system.ts";
 import {
   createLateTickBoundaryScheduler,
-  createLevelControlResource,
+  createWorldPlugin,
   type LateTickBoundaryScheduler,
-} from "./level_control.ts";
+  type LevelDefinition,
+} from "@toyart/world";
+import { resolveLevelScripts } from "./resolve_options.ts";
+import { engineCatalogFormat } from "./catalog/engine_catalog_format.ts";
+import { createLevelPortalsSystem } from "./glue/level_portals.ts";
+import { installAnimatorLint } from "./glue/animator_lint.ts";
+import { installLevelWiring } from "./level_wiring.ts";
 import { createLevelPrewarm, type LevelPrewarm } from "./level_prewarm.ts";
 import { PlayerInput } from "./player_input.ts";
 
@@ -37,6 +45,8 @@ export interface EngineWiring {
   readonly tickBoundary: LateTickBoundaryScheduler;
   /** Renderer prewarm after Level loads (M03 §11.4); the browser handle attaches the renderer. */
   readonly prewarm: LevelPrewarm;
+  /** Code Levels by name (`createGame({ levels })`): portals and `toyart.loadLevel` may name them. */
+  readonly levels: Readonly<Record<string, LevelDefinition>>;
 }
 
 /** The seam (blocking layers from `options.physics`) and the late Tick-boundary scheduler of one Game. */
@@ -47,7 +57,20 @@ export function createEngineWiring(options: GameOptionsBase): EngineWiring {
     ),
     tickBoundary: createLateTickBoundaryScheduler(),
     prewarm: createLevelPrewarm(),
+    levels: options.levels ?? {},
   };
+}
+
+/**
+ * Plugin "world" for one Game: Level requests on the wiring's Tick boundary, the renderer prewarm
+ * after every Level load, and the project's and options' Level Scripts.
+ */
+export function createWorldPluginFor(wiring: EngineWiring, options: GameOptionsBase): Plugin {
+  return createWorldPlugin({
+    tickBoundary: wiring.tickBoundary,
+    onLevelLoaded: wiring.prewarm.levelLoaded,
+    levelScripts: resolveLevelScripts(options),
+  });
 }
 
 /** Plugin "engine" for one Game, with `extraSystems` (the browser overlay) after the glue Systems. */
@@ -59,17 +82,26 @@ export function createEnginePlugin(
     name: "engine",
     doc: ENGINE_PLUGIN_DOC,
     components: [PlayerInput, CameraZone],
-    resources: [createLevelControlResource(wiring.tickBoundary, wiring.prewarm.levelLoaded)],
     systems: {
       cameraControl: cameraControlSystem,
       playerIntent: playerIntentSystem,
       cameraZones: createCameraZonesSystem(),
+      levelPortals: createLevelPortalsSystem(wiring.levels),
       feelTriggers: feelTriggersSystem,
       ...extraSystems,
     },
     setup(world) {
+      if (world.registry.resources().some((resource) => resource.name === "assets")) {
+        world.resource("assets").formats.register(engineCatalogFormat);
+      }
       wiring.cameraPhysics.bind(world);
-      return () => wiring.cameraPhysics.unbind();
+      const removeLint = installAnimatorLint(world);
+      const content = installLevelWiring(world);
+      return () => {
+        wiring.cameraPhysics.unbind();
+        removeLint();
+        content.dispose();
+      };
     },
   });
 }

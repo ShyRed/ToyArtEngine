@@ -21,6 +21,7 @@ import type {
   ScreenRect,
 } from "../renderer.ts";
 import { type AdapterSource, readAdapterClass } from "./adapter_info.ts";
+import type { RenderAssetContext } from "./assets/mesh_loader.ts";
 import type { CameraRigOptions } from "./camera_rig.ts";
 import { createRenderer, disposeRenderer } from "./create_renderer.ts";
 import { loadPostAddons } from "./post/load_post_addons.ts";
@@ -78,6 +79,8 @@ export interface RenderBackend {
   style(): void;
   /** `render.sync` (preRender). */
   sync(): void;
+  /** `render.skinning` (preRender, after render.sync): pose rows into bones and morphs (M04 §12.6). */
+  skinning(): void;
   /** `render.camera` (preRender). */
   camera(): void;
   /** `render.lights` (preRender). */
@@ -98,6 +101,10 @@ export interface RenderBackend {
   /** Projected rectangle of an Entity's render object, with the deterministic capture's camera. */
   screenRect(id: EntityId, width: number, height: number): ScreenRect | null;
   objectOf(id: EntityId): unknown;
+  /** glTF model slot counts (a fresh object; `renderInfo().models`, M04 §12.7). */
+  models(): { static: number; skinned: number; placeholders: number; loading: number };
+  /** The three module and renderer the Asset loaders use (M04 §12.2). */
+  assetContext(): RenderAssetContext;
   dispose(): void;
 }
 

@@ -1,6 +1,7 @@
 /**
  * The Style Preset schema in core `field.*` terms (STY-01). It drives validation, the Style Vector
- * layout (M03 §4.1), the generated JSON Schema (`tools/style_schema.ts`) and, later, the editor's
+ * layout (M03 §4.1), the generated JSON Schema (`schemas/style-preset.schema.json`, written by
+ * `tools/schemas.ts` through `deno task codegen`) and, later, the editor's
  * style inspector. The section schemas live in `schema/*.ts`.
  *
  * The schema is declared with `satisfies Fields` (never annotated `: Fields`, which would erase its

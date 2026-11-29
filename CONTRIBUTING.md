@@ -33,4 +33,45 @@ deno task dev       # sandbox at http://localhost:5173
 - Describe the look of anything visual in the neutral terms of [docs/art-style/](docs/art-style/README.md).
   Do not name commercial games, franchises, publishers or characters as references.
 
+## Changing persisted data
+
+Levels, Prefabs, Animation Graphs and manifests are Data Documents that people and tools have
+already written ([ADR 0042](docs/adr/0042-data-documents-canonical-json-and-migrations.md)). A
+change that would make an existing file load differently needs a migration:
+
+- **Every Component or format change ships a migration and a fixture.** Bump the Component's
+  `version` (or the format's `formatVersion`), add the migration that upgrades the old data and
+  declares the fields it moves or removes, and add a fixture in the old shape that a test migrates.
+- **Defaults are data (rule R4).** Authored documents omit fields equal to their default, so changing
+  a field default is a version bump whose migration writes the old default (`defaults`).
+- **`componentVersions` is complete (rule R5).** Every document lists a version for every Component
+  it uses, version 1 included; never rely on "missing means 1".
+- **Renames keep old names working:** Components through `formerNames`, Prefab children through the
+  Prefab's `renamed`, Assets through `formerIds` (documents) and `aliases` (sidecars). Run
+  `deno task assets:import --migrate` to rewrite references to the new names.
+- Run `deno task codegen` and `deno task assets:import` after such a change and commit the generated
+  schemas, manifests and imported files; never edit them by hand.
+
+## Commit messages
+
+```text
+Add Chunk Keys to Level documents
+
+Levels are one Chunk each until Open World streaming lands, so the
+key is derived from the Level's origin. The C# server reads the same
+fixture, so both sides pack keys identically.
+
+Co-authored-by: Name <email@example.com>
+```
+
+- **Subject:** imperative mood ("Add", not "Added"), at most 72 characters (aim for 50), no
+  trailing period. Use the vocabulary of [CONTEXT.md](CONTEXT.md).
+- **Body:** after a blank line, wrapped at 72 columns. Say what changed and why; the diff shows how.
+- **Trailers** (`Co-authored-by:` and the like) go in one block at the very end, each person once.
+- **Pull request titles** follow the subject rules, at most 65 characters, because GitHub appends
+  `(#123)`.
+- **Squash merges** get a message written for the history: the pull request title as the subject,
+  a short summary of the whole change as the body, and one trailer block. Do not keep GitHub's
+  default list of branch commits: it repeats every commit's trailers.
+
 By contributing, you agree that your contributions are licensed under the [MIT License](LICENSE).

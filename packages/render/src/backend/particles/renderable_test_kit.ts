@@ -15,6 +15,7 @@ import {
   FeltTufts,
   Light,
   Mesh,
+  Model,
   PaperCutout,
   ParallaxLayer,
   ParticleEmitter,
@@ -118,6 +119,7 @@ function renderDataPlugin(): Plugin {
       ParallaxLayer,
       ParticleEmitter,
       FeltTufts,
+      Model,
     ],
     events: [ParticleBurst],
   });

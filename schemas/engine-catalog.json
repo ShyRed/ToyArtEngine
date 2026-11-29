@@ -1,0 +1,2370 @@
+{
+  "type": "engineCatalog",
+  "formatVersion": 1,
+  "actions": [
+    {
+      "bindings": [
+        "ShiftLeft",
+        "ShiftRight",
+        "Gamepad.R1"
+      ],
+      "kind": "button",
+      "name": "dash"
+    },
+    {
+      "bindings": [
+        "KeyE",
+        "Gamepad.West",
+        "Touch.ButtonB"
+      ],
+      "kind": "button",
+      "name": "interact"
+    },
+    {
+      "bindings": [
+        "Space",
+        "Gamepad.South",
+        "Touch.ButtonA"
+      ],
+      "kind": "button",
+      "name": "jump"
+    },
+    {
+      "bindings": [
+        "Mouse.Delta",
+        "Gamepad.RightStick",
+        "Touch.Drag"
+      ],
+      "kind": "axis2",
+      "name": "look"
+    },
+    {
+      "bindings": [
+        "WASD",
+        "Arrows",
+        "Gamepad.LeftStick",
+        "Gamepad.DPad",
+        "Touch.Stick"
+      ],
+      "kind": "axis2",
+      "name": "move"
+    },
+    {
+      "bindings": [
+        "Mouse.Wheel",
+        "{\"composite\":\"1d\",\"negative\":\"Minus\",\"positive\":\"Equal\"}",
+        "Touch.Pinch"
+      ],
+      "kind": "axis",
+      "name": "zoom"
+    }
+  ],
+  "assetTypes": [
+    {
+      "type": "animationGraph",
+      "extensions": [
+        ".animgraph.json"
+      ],
+      "idPrefix": "anim"
+    },
+    {
+      "type": "data",
+      "extensions": [],
+      "idPrefix": "data"
+    },
+    {
+      "type": "level",
+      "extensions": [
+        ".level.json"
+      ],
+      "idPrefix": "level"
+    },
+    {
+      "type": "mesh",
+      "extensions": [
+        ".glb",
+        ".gltf"
+      ],
+      "idPrefix": "mesh"
+    },
+    {
+      "type": "prefab",
+      "extensions": [
+        ".prefab.json"
+      ],
+      "idPrefix": "prefab"
+    },
+    {
+      "type": "texture",
+      "extensions": [
+        ".ktx2",
+        ".png",
+        ".jpg",
+        ".jpeg",
+        ".webp"
+      ],
+      "idPrefix": "texture"
+    }
+  ],
+  "behaviors": [],
+  "components": [
+    {
+      "authored": true,
+      "behavior": false,
+      "doc": "Plays an Animation Graph on this Entity's skinned model: states, blends, events, morphs; evaluated per Tick into animatorPose.",
+      "formerNames": [],
+      "name": "animator",
+      "persist": true,
+      "plugin": "animation",
+      "schema": "components/animator.schema.json",
+      "version": 1,
+      "visual": true
+    },
+    {
+      "authored": false,
+      "behavior": false,
+      "doc": "Live animation state written by animation.animator every Tick (params, states, pose rows, morphs); render samples it. Visual, derived.",
+      "formerNames": [],
+      "name": "animatorPose",
+      "persist": false,
+      "plugin": "animation",
+      "schema": "components/animatorPose.schema.json",
+      "version": 1,
+      "visual": true
+    },
+    {
+      "authored": true,
+      "behavior": false,
+      "doc": "Marker: a Level load moves this Entity to the requested Spawn Point, a levelPortal sends it on, and hot reload keeps its runtime transform.",
+      "formerNames": [],
+      "name": "atSpawnPoint",
+      "persist": true,
+      "plugin": "world",
+      "schema": "components/atSpawnPoint.schema.json",
+      "version": 1,
+      "visual": false
+    },
+    {
+      "authored": true,
+      "behavior": false,
+      "doc": "The view. rig picks the Camera Rig (auto follows the Perspective); the three-quarter rig reads style.camera, the others CAMERA_RIG_DEFAULTS and rigSettings.",
+      "formerNames": [],
+      "name": "camera",
+      "persist": true,
+      "plugin": "render",
+      "schema": "components/camera.schema.json",
+      "version": 1,
+      "visual": false
+    },
+    {
+      "authored": true,
+      "behavior": false,
+      "doc": "On a sensor collider: activates `camera` while a Player Character is inside (give that camera a higher priority).",
+      "formerNames": [],
+      "name": "cameraZone",
+      "persist": true,
+      "plugin": "engine",
+      "schema": "components/cameraZone.schema.json",
+      "version": 1,
+      "visual": false
+    },
+    {
+      "authored": true,
+      "behavior": false,
+      "doc": "Kinematic mover with game-feel knobs (Rapier character controller underneath). Needs transform; characterIntent and characterState are added automatically.",
+      "formerNames": [],
+      "name": "characterController",
+      "persist": true,
+      "plugin": "physics",
+      "schema": "components/characterController.schema.json",
+      "version": 1,
+      "visual": false
+    },
+    {
+      "authored": false,
+      "behavior": false,
+      "doc": "What the character wants: pure input data. Written by engine.playerIntent (Entities with playerInput), AI, network and test code. Physics never writes it.",
+      "formerNames": [],
+      "name": "characterIntent",
+      "persist": true,
+      "plugin": "physics",
+      "schema": "components/characterIntent.schema.json",
+      "version": 1,
+      "visual": false
+    },
+    {
+      "authored": false,
+      "behavior": false,
+      "doc": "Runtime state of a Character Controller. Written by physics; read by everyone. Use teleport() or applyKnockback() rather than writing it.",
+      "formerNames": [],
+      "name": "characterState",
+      "persist": true,
+      "plugin": "physics",
+      "schema": "components/characterState.schema.json",
+      "version": 1,
+      "visual": false
+    },
+    {
+      "authored": true,
+      "behavior": false,
+      "doc": "A collision shape. With rigidBody it moves with the body; without, it is a static collider. Needs transform.",
+      "formerNames": [],
+      "name": "collider",
+      "persist": true,
+      "plugin": "physics",
+      "schema": "components/collider.schema.json",
+      "version": 1,
+      "visual": false
+    },
+    {
+      "authored": true,
+      "behavior": false,
+      "doc": "Idle wobble plus pop-in/out, flip, fold and flutter for Paper Cutouts (ANI-10).",
+      "formerNames": [],
+      "name": "cutoutMotion",
+      "persist": true,
+      "plugin": "animation",
+      "schema": "components/cutoutMotion.schema.json",
+      "version": 1,
+      "visual": true
+    },
+    {
+      "authored": false,
+      "behavior": false,
+      "doc": "Derived visual-only pose from the feel Components, written by animation.feel in postTick, read by render (interpolated). Never read by gameplay or physics.",
+      "formerNames": [],
+      "name": "feelPose",
+      "persist": false,
+      "plugin": "animation",
+      "schema": "components/feelPose.schema.json",
+      "version": 1,
+      "visual": true
+    },
+    {
+      "authored": true,
+      "behavior": false,
+      "doc": "Cosmetic felt tufts scattered over a rectangle at the Entity, drawn as one instanced object.",
+      "formerNames": [],
+      "name": "feltTufts",
+      "persist": true,
+      "plugin": "render",
+      "schema": "components/feltTufts.schema.json",
+      "version": 1,
+      "visual": true
+    },
+    {
+      "authored": true,
+      "behavior": false,
+      "doc": "Child part (ear, antenna, sign) that lags its parent's acceleration on a spring (ANI-03).",
+      "formerNames": [],
+      "name": "followThrough",
+      "persist": true,
+      "plugin": "animation",
+      "schema": "components/followThrough.schema.json",
+      "version": 1,
+      "visual": true
+    },
+    {
+      "authored": true,
+      "behavior": false,
+      "doc": "Not drawn; still simulated.",
+      "formerNames": [],
+      "name": "hidden",
+      "persist": true,
+      "plugin": "core",
+      "schema": "components/hidden.schema.json",
+      "version": 1,
+      "visual": false
+    },
+    {
+      "authored": true,
+      "behavior": false,
+      "doc": "Breathing, sway, bob, collectible spin and hazard pulse for idle props and characters (STY-10 idle).",
+      "formerNames": [],
+      "name": "idleMotion",
+      "persist": true,
+      "plugin": "animation",
+      "schema": "components/idleMotion.schema.json",
+      "version": 1,
+      "visual": true
+    },
+    {
+      "authored": true,
+      "behavior": false,
+      "doc": "Spring wobble of the vertical scale driven by vertical acceleration (ANI-03).",
+      "formerNames": [],
+      "name": "jiggle",
+      "persist": true,
+      "plugin": "animation",
+      "schema": "components/jiggle.schema.json",
+      "version": 1,
+      "visual": true
+    },
+    {
+      "authored": true,
+      "behavior": false,
+      "doc": "Connects this body to `other` (null: to the world at `otherAnchor`). One joint per Entity; chains use one per link.",
+      "formerNames": [],
+      "name": "joint",
+      "persist": true,
+      "plugin": "physics",
+      "schema": "components/joint.schema.json",
+      "version": 1,
+      "visual": false
+    },
+    {
+      "authored": true,
+      "behavior": false,
+      "doc": "Leans into horizontal movement and back on skids (ANI-03).",
+      "formerNames": [],
+      "name": "lean",
+      "persist": true,
+      "plugin": "animation",
+      "schema": "components/lean.schema.json",
+      "version": 1,
+      "visual": true
+    },
+    {
+      "authored": true,
+      "behavior": false,
+      "doc": "Sends an atSpawnPoint Entity (the Player) that enters this sensor to another Level (level or codeLevel; exactly one is set).",
+      "formerNames": [],
+      "name": "levelPortal",
+      "persist": true,
+      "plugin": "world",
+      "schema": "components/levelPortal.schema.json",
+      "version": 1,
+      "visual": false
+    },
+    {
+      "authored": true,
+      "behavior": false,
+      "doc": "Local point or spot light. Key, hemisphere and ambient light come from the Style Preset. Nearest N to the camera target are lit (Quality Preset: low 1, medium 4, high 8).",
+      "formerNames": [],
+      "name": "light",
+      "persist": true,
+      "plugin": "render",
+      "schema": "components/light.schema.json",
+      "version": 1,
+      "visual": false
+    },
+    {
+      "authored": true,
+      "behavior": false,
+      "doc": "A procedural toy shape drawn with the Style Preset's toon material.",
+      "formerNames": [],
+      "name": "mesh",
+      "persist": true,
+      "plugin": "render",
+      "schema": "components/mesh.schema.json",
+      "version": 1,
+      "visual": false
+    },
+    {
+      "authored": true,
+      "behavior": false,
+      "doc": "Draws an imported mesh Asset (glTF/GLB) with toy materials; skinned when the Asset has a skin.",
+      "formerNames": [],
+      "name": "model",
+      "persist": true,
+      "plugin": "render",
+      "schema": "components/model.schema.json",
+      "version": 1,
+      "visual": true
+    },
+    {
+      "authored": true,
+      "behavior": false,
+      "doc": "Human-readable label.",
+      "formerNames": [],
+      "name": "name",
+      "persist": true,
+      "plugin": "core",
+      "schema": "components/name.schema.json",
+      "version": 1,
+      "visual": false
+    },
+    {
+      "authored": true,
+      "behavior": false,
+      "doc": "Flat card with edge thickness, lighter edge band and outline (props, side-scroller layers, effects).",
+      "formerNames": [],
+      "name": "paperCutout",
+      "persist": true,
+      "plugin": "render",
+      "schema": "components/paperCutout.schema.json",
+      "version": 1,
+      "visual": true
+    },
+    {
+      "authored": true,
+      "behavior": false,
+      "doc": "Side-scroller depth layer L0..L5 (storybook.md): atmospheric tint, lightness and contrast from style.parallax.",
+      "formerNames": [],
+      "name": "parallaxLayer",
+      "persist": true,
+      "plugin": "render",
+      "schema": "components/parallaxLayer.schema.json",
+      "version": 1,
+      "visual": true
+    },
+    {
+      "authored": true,
+      "behavior": false,
+      "doc": "Attaches this Entity to a parent; its transform is computed from the parent's and these local offsets.",
+      "formerNames": [],
+      "name": "parent",
+      "persist": true,
+      "plugin": "core",
+      "schema": "components/parent.schema.json",
+      "version": 1,
+      "visual": false
+    },
+    {
+      "authored": true,
+      "behavior": false,
+      "doc": "Continuous particle source at the Entity (plus offset).",
+      "formerNames": [],
+      "name": "particleEmitter",
+      "persist": true,
+      "plugin": "render",
+      "schema": "components/particleEmitter.schema.json",
+      "version": 1,
+      "visual": true
+    },
+    {
+      "authored": true,
+      "behavior": false,
+      "doc": "Serialization flags of an Entity: saved in Saves, replicated (M09), or editor-only (kept in the document, not spawned at runtime).",
+      "formerNames": [],
+      "name": "persistence",
+      "persist": true,
+      "plugin": "world",
+      "schema": "components/persistence.schema.json",
+      "version": 1,
+      "visual": false
+    },
+    {
+      "authored": true,
+      "behavior": false,
+      "doc": "Drives a kinematicPosition body along waypoints and/or spins it. Evaluated in tick before the physics step, so riders and the platform never disagree.",
+      "formerNames": [],
+      "name": "platformPath",
+      "persist": true,
+      "plugin": "physics",
+      "schema": "components/platformPath.schema.json",
+      "version": 1,
+      "visual": false
+    },
+    {
+      "authored": true,
+      "behavior": false,
+      "doc": "Marks a Character Controller driven by this Game's Actions (the local Player). engine.playerIntent fills its characterIntent every Tick.",
+      "formerNames": [],
+      "name": "playerInput",
+      "persist": true,
+      "plugin": "engine",
+      "schema": "components/playerInput.schema.json",
+      "version": 1,
+      "visual": false
+    },
+    {
+      "authored": false,
+      "behavior": false,
+      "doc": "Provenance of an Entity spawned from a Prefab: the Prefab's Asset ID and the child path (\"\" for the instance root).",
+      "formerNames": [],
+      "name": "prefabInstance",
+      "persist": true,
+      "plugin": "world",
+      "schema": "components/prefabInstance.schema.json",
+      "version": 1,
+      "visual": false
+    },
+    {
+      "authored": true,
+      "behavior": false,
+      "doc": "Readability role of a mesh Entity: outline target, blob shadow, rim on environment, low-quality outline limits.",
+      "formerNames": [],
+      "name": "readability",
+      "persist": true,
+      "plugin": "render",
+      "schema": "components/readability.schema.json",
+      "version": 1,
+      "visual": true
+    },
+    {
+      "authored": true,
+      "behavior": false,
+      "doc": "A simulated body. Needs `transform`; its shape comes from `collider` (none = a massless point body).",
+      "formerNames": [],
+      "name": "rigidBody",
+      "persist": true,
+      "plugin": "physics",
+      "schema": "components/rigidBody.schema.json",
+      "version": 1,
+      "visual": false
+    },
+    {
+      "authored": true,
+      "behavior": false,
+      "doc": "A named place where atSpawnPoint Entities (the Player) arrive when a Level loads with this Spawn Point.",
+      "formerNames": [],
+      "name": "spawnPoint",
+      "persist": true,
+      "plugin": "world",
+      "schema": "components/spawnPoint.schema.json",
+      "version": 1,
+      "visual": false
+    },
+    {
+      "authored": true,
+      "behavior": false,
+      "doc": "Volume-preserving squash and stretch triggered by squash() (ANI-02).",
+      "formerNames": [],
+      "name": "squash",
+      "persist": true,
+      "plugin": "animation",
+      "schema": "components/squash.schema.json",
+      "version": 1,
+      "visual": true
+    },
+    {
+      "authored": true,
+      "behavior": false,
+      "doc": "Marks the Entity whose position drives Style Zones (the Player).",
+      "formerNames": [],
+      "name": "styleAnchor",
+      "persist": true,
+      "plugin": "style",
+      "schema": "components/styleAnchor.schema.json",
+      "version": 1,
+      "visual": true
+    },
+    {
+      "authored": true,
+      "behavior": false,
+      "doc": "Per-Entity deviation from the Style Preset, read by render (style-system.md).",
+      "formerNames": [],
+      "name": "styleOverride",
+      "persist": true,
+      "plugin": "style",
+      "schema": "components/styleOverride.schema.json",
+      "version": 1,
+      "visual": true
+    },
+    {
+      "authored": true,
+      "behavior": false,
+      "doc": "Volume whose Style Layer weight rises from 0 at its border to `weight` at `falloff` meters inside.",
+      "formerNames": [],
+      "name": "styleZone",
+      "persist": true,
+      "plugin": "style",
+      "schema": "components/styleZone.schema.json",
+      "version": 1,
+      "visual": true
+    },
+    {
+      "authored": true,
+      "behavior": false,
+      "doc": "Procedural hop-walk, waddle or roll for rigid toys without skeletons (ANI-09).",
+      "formerNames": [],
+      "name": "toyLocomotion",
+      "persist": true,
+      "plugin": "animation",
+      "schema": "components/toyLocomotion.schema.json",
+      "version": 1,
+      "visual": true
+    },
+    {
+      "authored": true,
+      "behavior": false,
+      "doc": "Where an Entity is in the Game World: float64 World Position, rotation and scale.",
+      "formerNames": [],
+      "name": "transform",
+      "persist": true,
+      "plugin": "core",
+      "schema": "components/transform.schema.json",
+      "version": 1,
+      "visual": false
+    },
+    {
+      "authored": true,
+      "behavior": false,
+      "doc": "Running tweens on this Entity's numeric Component fields (plain data: saved, inspected, replayed).",
+      "formerNames": [],
+      "name": "tweens",
+      "persist": true,
+      "plugin": "animation",
+      "schema": "components/tweens.schema.json",
+      "version": 1,
+      "visual": false
+    },
+    {
+      "authored": false,
+      "behavior": false,
+      "doc": "The Entity's Stable ID: survives saving, loading and (M09) the network; documents write it as \"id\".",
+      "formerNames": [],
+      "name": "uid",
+      "persist": true,
+      "plugin": "core",
+      "schema": "components/uid.schema.json",
+      "version": 1,
+      "visual": false
+    }
+  ],
+  "documentFormats": [
+    {
+      "type": "animationGraph",
+      "formatVersion": 1,
+      "assetType": "animationGraph",
+      "fileSuffix": ".animgraph.json",
+      "migrations": [],
+      "schema": "animation-graph.schema.json"
+    },
+    {
+      "type": "assetManifest",
+      "formatVersion": 1,
+      "assetType": null,
+      "fileSuffix": "assets.manifest.json",
+      "migrations": [],
+      "schema": "asset-manifest.schema.json"
+    },
+    {
+      "type": "assetSidecar",
+      "formatVersion": 1,
+      "assetType": null,
+      "fileSuffix": ".asset.json",
+      "migrations": [],
+      "schema": "asset-sidecar.schema.json"
+    },
+    {
+      "type": "engineCatalog",
+      "formatVersion": 1,
+      "assetType": null,
+      "fileSuffix": "engine-catalog.json",
+      "migrations": [],
+      "schema": null
+    },
+    {
+      "type": "level",
+      "formatVersion": 2,
+      "assetType": "level",
+      "fileSuffix": ".level.json",
+      "migrations": [
+        "Level-wide values move into settings; ids for the Level and every Entity"
+      ],
+      "schema": "level.schema.json"
+    },
+    {
+      "type": "prefab",
+      "formatVersion": 1,
+      "assetType": "prefab",
+      "fileSuffix": ".prefab.json",
+      "migrations": [],
+      "schema": "prefab.schema.json"
+    },
+    {
+      "type": "worldDump",
+      "formatVersion": 1,
+      "assetType": null,
+      "fileSuffix": ".dump.json",
+      "migrations": [],
+      "schema": "world-dump.schema.json"
+    }
+  ],
+  "errors": [
+    {
+      "code": "TAE1001",
+      "level": "error",
+      "package": "core",
+      "title": "Unknown Component"
+    },
+    {
+      "code": "TAE1002",
+      "level": "error",
+      "package": "core",
+      "title": "Entity not alive"
+    },
+    {
+      "code": "TAE1003",
+      "level": "error",
+      "package": "core",
+      "title": "Invalid Component data"
+    },
+    {
+      "code": "TAE1004",
+      "level": "error",
+      "package": "core",
+      "title": "Invalid name"
+    },
+    {
+      "code": "TAE1005",
+      "level": "error",
+      "package": "core",
+      "title": "Invalid field definition"
+    },
+    {
+      "code": "TAE1006",
+      "level": "error",
+      "package": "core",
+      "title": "Parent cycle"
+    },
+    {
+      "code": "TAE1007",
+      "level": "error",
+      "package": "core",
+      "title": "Runaway hook cascade"
+    },
+    {
+      "code": "TAE1008",
+      "level": "error",
+      "package": "core",
+      "title": "Query has several members"
+    },
+    {
+      "code": "TAE1009",
+      "level": "error",
+      "package": "core",
+      "title": "Duplicate Stable ID"
+    },
+    {
+      "code": "TAE1010",
+      "level": "error",
+      "package": "core",
+      "title": "Invalid Stable ID"
+    },
+    {
+      "code": "TAE1011",
+      "level": "error",
+      "package": "core",
+      "title": "Invalid Component migrations"
+    },
+    {
+      "code": "TAE1101",
+      "level": "error",
+      "package": "core",
+      "title": "System order cycle"
+    },
+    {
+      "code": "TAE1102",
+      "level": "error",
+      "package": "core",
+      "title": "Unknown order reference"
+    },
+    {
+      "code": "TAE1103",
+      "level": "error",
+      "package": "core",
+      "title": "Order reference in another phase"
+    },
+    {
+      "code": "TAE1104",
+      "level": "error",
+      "package": "core",
+      "title": "Invalid step count"
+    },
+    {
+      "code": "TAE1105",
+      "level": "warn",
+      "package": "core",
+      "title": "Catch-up limit reached"
+    },
+    {
+      "code": "TAE1106",
+      "level": "error",
+      "package": "core",
+      "title": "Time scale out of range"
+    },
+    {
+      "code": "TAE1107",
+      "level": "error",
+      "package": "core",
+      "title": "System failed"
+    },
+    {
+      "code": "TAE1108",
+      "level": "error",
+      "package": "core",
+      "title": "Undeclared event read"
+    },
+    {
+      "code": "TAE1109",
+      "level": "warn",
+      "package": "core",
+      "title": "Event backlog overflow"
+    },
+    {
+      "code": "TAE1110",
+      "level": "error",
+      "package": "core",
+      "title": "Called inside a phase"
+    },
+    {
+      "code": "TAE1111",
+      "level": "error",
+      "package": "core",
+      "title": "Simulation disposed"
+    },
+    {
+      "code": "TAE1112",
+      "level": "error",
+      "package": "core",
+      "title": "Invalid simulation options"
+    },
+    {
+      "code": "TAE1113",
+      "level": "error",
+      "package": "core",
+      "title": "Unknown System"
+    },
+    {
+      "code": "TAE1114",
+      "level": "error",
+      "package": "core",
+      "title": "Invalid Perspective"
+    },
+    {
+      "code": "TAE1201",
+      "level": "error",
+      "package": "core",
+      "title": "Duplicate name"
+    },
+    {
+      "code": "TAE1202",
+      "level": "error",
+      "package": "core",
+      "title": "Unknown Resource"
+    },
+    {
+      "code": "TAE1203",
+      "level": "error",
+      "package": "core",
+      "title": "Registry frozen"
+    },
+    {
+      "code": "TAE1204",
+      "level": "error",
+      "package": "core",
+      "title": "Unknown event"
+    },
+    {
+      "code": "TAE1301",
+      "level": "error",
+      "package": "core",
+      "title": "Invalid Seed part"
+    },
+    {
+      "code": "TAE1302",
+      "level": "error",
+      "package": "core",
+      "title": "Invalid Seed string"
+    },
+    {
+      "code": "TAE1303",
+      "level": "error",
+      "package": "core",
+      "title": "Invalid random arguments"
+    },
+    {
+      "code": "TAE1304",
+      "level": "warn",
+      "package": "core",
+      "title": "Debug draw overflow"
+    },
+    {
+      "code": "TAE2001",
+      "level": "error",
+      "package": "render",
+      "title": "No renderer backend"
+    },
+    {
+      "code": "TAE2002",
+      "level": "error",
+      "package": "render",
+      "title": "Renderer unavailable"
+    },
+    {
+      "code": "TAE2003",
+      "level": "warn",
+      "package": "render",
+      "title": "Several active cameras"
+    },
+    {
+      "code": "TAE2004",
+      "level": "warn",
+      "package": "render",
+      "title": "No active camera"
+    },
+    {
+      "code": "TAE2005",
+      "level": "error",
+      "package": "render",
+      "title": "Capture failed"
+    },
+    {
+      "code": "TAE2006",
+      "level": "error",
+      "package": "render",
+      "title": "Renderer lost"
+    },
+    {
+      "code": "TAE2007",
+      "level": "warn",
+      "package": "render",
+      "title": "Invalid camera settings"
+    },
+    {
+      "code": "TAE2008",
+      "level": "error",
+      "package": "render",
+      "title": "Quality switch failed"
+    },
+    {
+      "code": "TAE2009",
+      "level": "error",
+      "package": "render",
+      "title": "Unknown Quality Preset"
+    },
+    {
+      "code": "TAE2010",
+      "level": "warn",
+      "package": "render",
+      "title": "Invalid Paper Cutout"
+    },
+    {
+      "code": "TAE2011",
+      "level": "warn",
+      "package": "render",
+      "title": "Particle capacity exceeded"
+    },
+    {
+      "code": "TAE2012",
+      "level": "error",
+      "package": "render",
+      "title": "Unknown particle preset"
+    },
+    {
+      "code": "TAE2013",
+      "level": "warn",
+      "package": "render",
+      "title": "Unexpected recompile"
+    },
+    {
+      "code": "TAE2014",
+      "level": "warn",
+      "package": "render",
+      "title": "Quality step down"
+    },
+    {
+      "code": "TAE2015",
+      "level": "warn",
+      "package": "render",
+      "title": "Several renderables"
+    },
+    {
+      "code": "TAE3001",
+      "level": "error",
+      "package": "input",
+      "title": "Unknown input name"
+    },
+    {
+      "code": "TAE3002",
+      "level": "error",
+      "package": "input",
+      "title": "Unknown Binding"
+    },
+    {
+      "code": "TAE3003",
+      "level": "error",
+      "package": "input",
+      "title": "Binding dimension mismatch"
+    },
+    {
+      "code": "TAE3004",
+      "level": "error",
+      "package": "input",
+      "title": "Invalid Axis value"
+    },
+    {
+      "code": "TAE3005",
+      "level": "error",
+      "package": "input",
+      "title": "Invalid input option"
+    },
+    {
+      "code": "TAE3006",
+      "level": "error",
+      "package": "input",
+      "title": "Invalid input recording"
+    },
+    {
+      "code": "TAE3007",
+      "level": "error",
+      "package": "input",
+      "title": "Input recording conflict"
+    },
+    {
+      "code": "TAE3008",
+      "level": "error",
+      "package": "input",
+      "title": "Invalid haptic effect"
+    },
+    {
+      "code": "TAE3009",
+      "level": "error",
+      "package": "input",
+      "title": "Input consume outside Tick"
+    },
+    {
+      "code": "TAE4001",
+      "level": "error",
+      "package": "style",
+      "title": "Invalid Style Preset"
+    },
+    {
+      "code": "TAE4002",
+      "level": "error",
+      "package": "style",
+      "title": "Unknown palette slot"
+    },
+    {
+      "code": "TAE4003",
+      "level": "error",
+      "package": "style",
+      "title": "Unknown Style Preset"
+    },
+    {
+      "code": "TAE4004",
+      "level": "error",
+      "package": "style",
+      "title": "Unsupported style override"
+    },
+    {
+      "code": "TAE4005",
+      "level": "error",
+      "package": "style",
+      "title": "Invalid style blend"
+    },
+    {
+      "code": "TAE4006",
+      "level": "error",
+      "package": "style",
+      "title": "Unknown palette"
+    },
+    {
+      "code": "TAE4007",
+      "level": "error",
+      "package": "style",
+      "title": "Unknown style layer"
+    },
+    {
+      "code": "TAE4008",
+      "level": "warn",
+      "package": "style",
+      "title": "Style Zone anchor"
+    },
+    {
+      "code": "TAE4009",
+      "level": "error",
+      "package": "style",
+      "title": "Invalid style transition"
+    },
+    {
+      "code": "TAE4010",
+      "level": "error",
+      "package": "style",
+      "title": "Unknown style channel"
+    },
+    {
+      "code": "TAE4011",
+      "level": "warn",
+      "package": "style",
+      "title": "Style layer limit"
+    },
+    {
+      "code": "TAE4012",
+      "level": "error",
+      "package": "style",
+      "title": "Projection not blendable"
+    },
+    {
+      "code": "TAE4013",
+      "level": "error",
+      "package": "style",
+      "title": "Duplicate style registration"
+    },
+    {
+      "code": "TAE5001",
+      "level": "error",
+      "package": "animation",
+      "title": "Invalid tween path"
+    },
+    {
+      "code": "TAE5002",
+      "level": "warn",
+      "package": "animation",
+      "title": "Tween target missing"
+    },
+    {
+      "code": "TAE5003",
+      "level": "error",
+      "package": "animation",
+      "title": "Invalid tween options"
+    },
+    {
+      "code": "TAE5004",
+      "level": "error",
+      "package": "animation",
+      "title": "Feel trigger outside a Tick"
+    },
+    {
+      "code": "TAE5005",
+      "level": "error",
+      "package": "animation",
+      "title": "Unknown feel kind"
+    },
+    {
+      "code": "TAE5006",
+      "level": "error",
+      "package": "animation",
+      "title": "Animation Graph unavailable"
+    },
+    {
+      "code": "TAE5007",
+      "level": "error",
+      "package": "animation",
+      "title": "Unknown clip"
+    },
+    {
+      "code": "TAE5008",
+      "level": "error",
+      "package": "animation",
+      "title": "Unknown animator param"
+    },
+    {
+      "code": "TAE5009",
+      "level": "error",
+      "package": "animation",
+      "title": "Invalid Animation Graph"
+    },
+    {
+      "code": "TAE5010",
+      "level": "warn",
+      "package": "animation",
+      "title": "Animator without skin"
+    },
+    {
+      "code": "TAE5011",
+      "level": "warn",
+      "package": "animation",
+      "title": "Animator with toyLocomotion"
+    },
+    {
+      "code": "TAE5012",
+      "level": "error",
+      "package": "animation",
+      "title": "Unknown mask bone"
+    },
+    {
+      "code": "TAE6001",
+      "level": "warn",
+      "package": "physics",
+      "title": "Physics not ready"
+    },
+    {
+      "code": "TAE6002",
+      "level": "error",
+      "package": "physics",
+      "title": "Rapier load failed"
+    },
+    {
+      "code": "TAE6003",
+      "level": "error",
+      "package": "physics",
+      "title": "Invalid physics options"
+    },
+    {
+      "code": "TAE6004",
+      "level": "error",
+      "package": "physics",
+      "title": "Physics world poisoned"
+    },
+    {
+      "code": "TAE6005",
+      "level": "error",
+      "package": "physics",
+      "title": "Physics reset with bodies"
+    },
+    {
+      "code": "TAE6006",
+      "level": "error",
+      "package": "physics",
+      "title": "EntityId beyond the physics pair keys"
+    },
+    {
+      "code": "TAE6101",
+      "level": "error",
+      "package": "physics",
+      "title": "Unknown collision layer"
+    },
+    {
+      "code": "TAE6102",
+      "level": "error",
+      "package": "physics",
+      "title": "Invalid collider shape"
+    },
+    {
+      "code": "TAE6103",
+      "level": "error",
+      "package": "physics",
+      "title": "Physics without transform"
+    },
+    {
+      "code": "TAE6104",
+      "level": "warn",
+      "package": "physics",
+      "title": "Physics body with parent"
+    },
+    {
+      "code": "TAE6105",
+      "level": "error",
+      "package": "physics",
+      "title": "Conflicting physics Components"
+    },
+    {
+      "code": "TAE6106",
+      "level": "error",
+      "package": "physics",
+      "title": "Collider auto-fit without mesh"
+    },
+    {
+      "code": "TAE6107",
+      "level": "warn",
+      "package": "physics",
+      "title": "No physics body"
+    },
+    {
+      "code": "TAE6108",
+      "level": "warn",
+      "package": "physics",
+      "title": "Platform path needs kinematic body"
+    },
+    {
+      "code": "TAE6109",
+      "level": "error",
+      "package": "physics",
+      "title": "Invalid physics helper arguments"
+    },
+    {
+      "code": "TAE6201",
+      "level": "error",
+      "package": "physics",
+      "title": "Invalid character shape"
+    },
+    {
+      "code": "TAE6301",
+      "level": "error",
+      "package": "physics",
+      "title": "Invalid query arguments"
+    },
+    {
+      "code": "TAE6302",
+      "level": "warn",
+      "package": "physics",
+      "title": "Contact events dropped"
+    },
+    {
+      "code": "TAE6401",
+      "level": "error",
+      "package": "physics",
+      "title": "Invalid joint"
+    },
+    {
+      "code": "TAE7001",
+      "level": "error",
+      "package": "assets",
+      "title": "Unknown Asset ID"
+    },
+    {
+      "code": "TAE7002",
+      "level": "error",
+      "package": "assets",
+      "title": "Invalid Asset ID"
+    },
+    {
+      "code": "TAE7003",
+      "level": "error",
+      "package": "assets",
+      "title": "Asset load failed"
+    },
+    {
+      "code": "TAE7004",
+      "level": "error",
+      "package": "assets",
+      "title": "Missing Asset on Entity"
+    },
+    {
+      "code": "TAE7005",
+      "level": "error",
+      "package": "assets",
+      "title": "Asset type mismatch"
+    },
+    {
+      "code": "TAE7006",
+      "level": "error",
+      "package": "assets",
+      "title": "Duplicate Asset loader"
+    },
+    {
+      "code": "TAE7007",
+      "level": "error",
+      "package": "assets",
+      "title": "Asset hash mismatch"
+    },
+    {
+      "code": "TAE7008",
+      "level": "warn",
+      "package": "assets",
+      "title": "Asset budget exceeded"
+    },
+    {
+      "code": "TAE7009",
+      "level": "error",
+      "package": "assets",
+      "title": "Handle released twice"
+    },
+    {
+      "code": "TAE7010",
+      "level": "error",
+      "package": "assets",
+      "title": "Unsupported Asset format"
+    },
+    {
+      "code": "TAE7011",
+      "level": "error",
+      "package": "assets",
+      "title": "Invalid Asset Manifest"
+    },
+    {
+      "code": "TAE7012",
+      "level": "error",
+      "package": "assets",
+      "title": "Unknown document type"
+    },
+    {
+      "code": "TAE7013",
+      "level": "warn",
+      "package": "assets",
+      "title": "Asset ID alias"
+    },
+    {
+      "code": "TAE7101",
+      "level": "error",
+      "package": "assets",
+      "title": "Mesh rules violated"
+    },
+    {
+      "code": "TAE7102",
+      "level": "error",
+      "package": "assets",
+      "title": "Texture rules violated"
+    },
+    {
+      "code": "TAE7103",
+      "level": "error",
+      "package": "assets",
+      "title": "Duplicate Asset ID in import"
+    },
+    {
+      "code": "TAE7104",
+      "level": "error",
+      "package": "assets",
+      "title": "Encoder failed"
+    },
+    {
+      "code": "TAE7105",
+      "level": "error",
+      "package": "assets",
+      "title": "Import out of date"
+    },
+    {
+      "code": "TAE7106",
+      "level": "warn",
+      "package": "assets",
+      "title": "File skipped"
+    },
+    {
+      "code": "TAE7107",
+      "level": "error",
+      "package": "assets",
+      "title": "Orphan sidecar"
+    },
+    {
+      "code": "TAE7108",
+      "level": "error",
+      "package": "assets",
+      "title": "Content cross-check failed"
+    },
+    {
+      "code": "TAE7109",
+      "level": "error",
+      "package": "assets",
+      "title": "Content file name not allowed"
+    },
+    {
+      "code": "TAE7110",
+      "level": "warn",
+      "package": "assets",
+      "title": "Mesh rule warnings"
+    },
+    {
+      "code": "TAE7201",
+      "level": "error",
+      "package": "assets",
+      "title": "Invalid document"
+    },
+    {
+      "code": "TAE7202",
+      "level": "error",
+      "package": "assets",
+      "title": "Document too new"
+    },
+    {
+      "code": "TAE7203",
+      "level": "error",
+      "package": "assets",
+      "title": "Invalid document format"
+    },
+    {
+      "code": "TAE7204",
+      "level": "error",
+      "package": "assets",
+      "title": "Migration dropped values"
+    },
+    {
+      "code": "TAE7205",
+      "level": "error",
+      "package": "assets",
+      "title": "Document type mismatch"
+    },
+    {
+      "code": "TAE7206",
+      "level": "error",
+      "package": "assets",
+      "title": "Unresolved reference"
+    },
+    {
+      "code": "TAE7207",
+      "level": "error",
+      "package": "assets",
+      "title": "Component version too new"
+    },
+    {
+      "code": "TAE7208",
+      "level": "error",
+      "package": "assets",
+      "title": "Non-serializable value"
+    },
+    {
+      "code": "TAE7209",
+      "level": "error",
+      "package": "assets",
+      "title": "Binary decode failed"
+    },
+    {
+      "code": "TAE7210",
+      "level": "error",
+      "package": "assets",
+      "title": "Document limit exceeded"
+    },
+    {
+      "code": "TAE7301",
+      "level": "error",
+      "package": "world",
+      "title": "Level entity without id"
+    },
+    {
+      "code": "TAE7302",
+      "level": "error",
+      "package": "world",
+      "title": "Unknown Level"
+    },
+    {
+      "code": "TAE7303",
+      "level": "error",
+      "package": "world",
+      "title": "Unknown Level Script"
+    },
+    {
+      "code": "TAE7304",
+      "level": "error",
+      "package": "world",
+      "title": "Level Recipe not supported"
+    },
+    {
+      "code": "TAE7305",
+      "level": "error",
+      "package": "world",
+      "title": "Level still loading"
+    },
+    {
+      "code": "TAE7306",
+      "level": "warn",
+      "package": "world",
+      "title": "Unknown Spawn Point"
+    },
+    {
+      "code": "TAE7307",
+      "level": "warn",
+      "package": "world",
+      "title": "Hot reload failed"
+    },
+    {
+      "code": "TAE7308",
+      "level": "warn",
+      "package": "world",
+      "title": "Level Assets failed"
+    },
+    {
+      "code": "TAE7309",
+      "level": "warn",
+      "package": "world",
+      "title": "Level request replaced"
+    },
+    {
+      "code": "TAE7310",
+      "level": "error",
+      "package": "world",
+      "title": "Level request before the Simulation exists"
+    },
+    {
+      "code": "TAE7311",
+      "level": "error",
+      "package": "world",
+      "title": "Level save cannot write a removal"
+    },
+    {
+      "code": "TAE7401",
+      "level": "error",
+      "package": "world",
+      "title": "Unknown Prefab"
+    },
+    {
+      "code": "TAE7402",
+      "level": "error",
+      "package": "world",
+      "title": "Prefab not loaded"
+    },
+    {
+      "code": "TAE7403",
+      "level": "error",
+      "package": "world",
+      "title": "Prefab cycle"
+    },
+    {
+      "code": "TAE7404",
+      "level": "error",
+      "package": "world",
+      "title": "Prefab too deep"
+    },
+    {
+      "code": "TAE7405",
+      "level": "error",
+      "package": "world",
+      "title": "Invalid Prefab root"
+    },
+    {
+      "code": "TAE7406",
+      "level": "error",
+      "package": "world",
+      "title": "Prefab child without parent"
+    },
+    {
+      "code": "TAE7407",
+      "level": "error",
+      "package": "world",
+      "title": "Override target unknown"
+    },
+    {
+      "code": "TAE7408",
+      "level": "error",
+      "package": "world",
+      "title": "Removal outside an instance"
+    },
+    {
+      "code": "TAE7409",
+      "level": "error",
+      "package": "world",
+      "title": "Prefab expansion too large"
+    },
+    {
+      "code": "TAE7501",
+      "level": "error",
+      "package": "world",
+      "title": "Chunk Key out of range"
+    },
+    {
+      "code": "TAE7502",
+      "level": "error",
+      "package": "world",
+      "title": "Invalid Chunk Key text"
+    },
+    {
+      "code": "TAE7901",
+      "level": "error",
+      "package": "procgen",
+      "title": "Unknown Generator"
+    },
+    {
+      "code": "TAE7902",
+      "level": "error",
+      "package": "procgen",
+      "title": "Invalid Generator"
+    },
+    {
+      "code": "TAE7903",
+      "level": "error",
+      "package": "procgen",
+      "title": "Duplicate Generator"
+    },
+    {
+      "code": "TAE9001",
+      "level": "error",
+      "package": "engine",
+      "title": "Container not found"
+    },
+    {
+      "code": "TAE9002",
+      "level": "error",
+      "package": "engine",
+      "title": "Editor disabled"
+    },
+    {
+      "code": "TAE9003",
+      "level": "error",
+      "package": "engine",
+      "title": "Game stopped"
+    },
+    {
+      "code": "TAE9004",
+      "level": "warn",
+      "package": "engine",
+      "title": "Invalid URL option"
+    },
+    {
+      "code": "TAE9005",
+      "level": "error",
+      "package": "engine",
+      "title": "Unknown Entity"
+    },
+    {
+      "code": "TAE9006",
+      "level": "error",
+      "package": "engine",
+      "title": "Game already started"
+    },
+    {
+      "code": "TAE9008",
+      "level": "error",
+      "package": "engine",
+      "title": "Replay Level mismatch"
+    },
+    {
+      "code": "TAE9009",
+      "level": "error",
+      "package": "engine",
+      "title": "Replay of a recording started after Tick 0"
+    },
+    {
+      "code": "TAE9011",
+      "level": "error",
+      "package": "engine",
+      "title": "Level and startLevel"
+    },
+    {
+      "code": "TAE9012",
+      "level": "error",
+      "package": "engine",
+      "title": "Invalid project"
+    }
+  ],
+  "events": [
+    {
+      "doc": "A named moment in an animation clip (footstep, attack frame), for sound and visual effects.",
+      "fields": {
+        "clip": {
+          "default": "",
+          "kind": "string",
+          "maxLength": 48
+        },
+        "entity": {
+          "kind": "entity"
+        },
+        "layer": {
+          "default": 0,
+          "kind": "integer",
+          "max": 3,
+          "min": 0
+        },
+        "name": {
+          "default": "",
+          "kind": "string",
+          "maxLength": 32
+        }
+      },
+      "name": "animationEvent",
+      "plugin": "animation"
+    },
+    {
+      "doc": "A Character Controller started a jump.",
+      "fields": {
+        "entity": {
+          "kind": "entity"
+        },
+        "kind": {
+          "default": "ground",
+          "kind": "enum",
+          "values": [
+            "ground",
+            "coyote",
+            "buffered",
+            "air",
+            "wall"
+          ]
+        }
+      },
+      "name": "characterJumped",
+      "plugin": "physics"
+    },
+    {
+      "doc": "A Character Controller touched walkable ground after being airborne (rumble, squash, dust).",
+      "fields": {
+        "entity": {
+          "kind": "entity"
+        },
+        "ground": {
+          "kind": "entity"
+        },
+        "speed": {
+          "default": 0,
+          "doc": "Downward speed just before landing (>= 0).",
+          "kind": "number",
+          "unit": "m/s"
+        }
+      },
+      "name": "characterLanded",
+      "plugin": "physics"
+    },
+    {
+      "doc": "They stopped touching. Every emitted contactStarted gets exactly one contactEnded.",
+      "fields": {
+        "a": {
+          "kind": "entity"
+        },
+        "b": {
+          "kind": "entity"
+        },
+        "reason": {
+          "default": "left",
+          "kind": "enum",
+          "values": [
+            "left",
+            "despawned",
+            "disabled"
+          ]
+        }
+      },
+      "name": "contactEnded",
+      "plugin": "physics"
+    },
+    {
+      "doc": "A contact force above impactThreshold: SFX, VFX and squash.",
+      "fields": {
+        "a": {
+          "kind": "entity"
+        },
+        "b": {
+          "kind": "entity"
+        },
+        "direction": {
+          "default": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "doc": "Unit direction of that force, from a toward b.",
+          "kind": "vec3"
+        },
+        "force": {
+          "default": 0,
+          "doc": "Total contact force magnitude of the pair this step (the value compared with impactThreshold).",
+          "kind": "number",
+          "unit": "N"
+        }
+      },
+      "name": "contactImpact",
+      "plugin": "physics"
+    },
+    {
+      "doc": "Two solid colliders started touching (one of them has contactEvents). a has the lower EntityId.",
+      "fields": {
+        "a": {
+          "kind": "entity"
+        },
+        "b": {
+          "kind": "entity"
+        }
+      },
+      "name": "contactStarted",
+      "plugin": "physics"
+    },
+    {
+      "doc": "Spawn one burst of a particle preset at a World Position (visual only).",
+      "fields": {
+        "count": {
+          "default": 0,
+          "kind": "integer",
+          "max": 256,
+          "min": 0
+        },
+        "position": {
+          "default": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "kind": "vec3"
+        },
+        "preset": {
+          "default": "collectBurst",
+          "kind": "enum",
+          "values": [
+            "collectBurst",
+            "landingPuff",
+            "runDust",
+            "jumpRing",
+            "confetti",
+            "smoke",
+            "sparkle",
+            "hitStars",
+            "dustMotes"
+          ]
+        },
+        "seed": {
+          "default": 0,
+          "kind": "integer"
+        },
+        "tick": {
+          "kind": "tick",
+          "runtime": true
+        }
+      },
+      "name": "particleBurst",
+      "plugin": "render"
+    },
+    {
+      "doc": "A style transition or layer fade finished in this Tick.",
+      "fields": {
+        "id": {
+          "default": 0,
+          "kind": "integer"
+        },
+        "kind": {
+          "default": "transition",
+          "kind": "enum",
+          "values": [
+            "transition",
+            "layerIn",
+            "layerOut"
+          ]
+        },
+        "layer": {
+          "default": "",
+          "kind": "string"
+        }
+      },
+      "name": "styleTransitionFinished",
+      "plugin": "style"
+    },
+    {
+      "doc": "A collider started overlapping a sensor.",
+      "fields": {
+        "other": {
+          "kind": "entity"
+        },
+        "trigger": {
+          "doc": "The sensor's Entity.",
+          "kind": "entity"
+        }
+      },
+      "name": "triggerEntered",
+      "plugin": "physics"
+    },
+    {
+      "doc": "The overlap ended. Every emitted triggerEntered gets exactly one triggerExited.",
+      "fields": {
+        "other": {
+          "doc": "May be dead (reason despawned).",
+          "kind": "entity"
+        },
+        "reason": {
+          "default": "left",
+          "doc": "left: moved apart. despawned: either Entity was despawned (also by a Level load). disabled: a collider was removed, rebuilt, turned into a non-sensor or moved to an ignored layer.",
+          "kind": "enum",
+          "values": [
+            "left",
+            "despawned",
+            "disabled"
+          ]
+        },
+        "trigger": {
+          "kind": "entity"
+        }
+      },
+      "name": "triggerExited",
+      "plugin": "physics"
+    },
+    {
+      "doc": "A tween completed (never emitted for repeat -1 or cancelled tweens).",
+      "fields": {
+        "id": {
+          "default": 0,
+          "kind": "integer"
+        },
+        "entity": {
+          "kind": "entity"
+        },
+        "path": {
+          "default": "",
+          "kind": "string"
+        },
+        "tag": {
+          "default": "",
+          "kind": "string"
+        }
+      },
+      "name": "tweenFinished",
+      "plugin": "animation"
+    }
+  ],
+  "generators": [
+    {
+      "doc": "Paper Cutout outline polygon (hill, cloud, bush, star, rect), pivot at bottom-center.",
+      "name": "cutoutOutline",
+      "params": {
+        "height": {
+          "default": 2,
+          "kind": "number",
+          "max": 200,
+          "min": 0.05,
+          "unit": "m"
+        },
+        "jitter": {
+          "default": 0.08,
+          "kind": "number",
+          "max": 0.3,
+          "min": 0
+        },
+        "kind": {
+          "default": "rect",
+          "kind": "enum",
+          "values": [
+            "hill",
+            "cloud",
+            "bush",
+            "star",
+            "rect"
+          ]
+        },
+        "points": {
+          "default": 24,
+          "kind": "integer",
+          "max": 64,
+          "min": 8
+        },
+        "width": {
+          "default": 4,
+          "kind": "number",
+          "max": 200,
+          "min": 0.05,
+          "unit": "m"
+        }
+      },
+      "version": 1
+    },
+    {
+      "doc": "Jittered-grid points over a rectangle, rejected below minDistance, row-major.",
+      "name": "scatterPoints",
+      "params": {
+        "density": {
+          "default": 2,
+          "kind": "number",
+          "max": 100,
+          "min": 0
+        },
+        "depth": {
+          "default": 8,
+          "kind": "number",
+          "min": 0,
+          "unit": "m"
+        },
+        "jitter": {
+          "default": 0.8,
+          "kind": "number",
+          "max": 1,
+          "min": 0
+        },
+        "minDistance": {
+          "default": 0.15,
+          "kind": "number",
+          "min": 0,
+          "unit": "m"
+        },
+        "width": {
+          "default": 8,
+          "kind": "number",
+          "min": 0,
+          "unit": "m"
+        }
+      },
+      "version": 1
+    }
+  ],
+  "plugins": [
+    {
+      "dependsOn": [],
+      "doc": "Tweens on numeric Component fields, the toy feel (squash, lean, idle, locomotion) and skeletal animation (animator, Animation Graphs).",
+      "name": "animation"
+    },
+    {
+      "dependsOn": [],
+      "doc": "The Asset registry: Asset IDs, the Asset Manifest, ref-counted handles, documents and loaders.",
+      "name": "assets"
+    },
+    {
+      "dependsOn": [],
+      "doc": "Built-in Components (transform, parent, name, hidden, uid), core Resources and core.hierarchy.",
+      "name": "core"
+    },
+    {
+      "dependsOn": [],
+      "doc": "Engine wiring: playerInput, Camera Zones, Level requests, the glue between Actions, cameras and Character Controllers, and the debug overlay (browser Games).",
+      "name": "engine"
+    },
+    {
+      "dependsOn": [],
+      "doc": "Device-independent Actions and Axes, Tick latching, injection and haptics.",
+      "name": "input"
+    },
+    {
+      "dependsOn": [],
+      "doc": "Rapier 3D physics: rigid bodies, colliders, Collision Layers, queries, trigger and contact events, Character Controllers, moving and one-way platforms, joints.",
+      "name": "physics"
+    },
+    {
+      "dependsOn": [],
+      "doc": "Cosmetic Generators (PROC-01): named, versioned, pure, worker-safe.",
+      "name": "procgen"
+    },
+    {
+      "dependsOn": [],
+      "doc": "Draws ECS Component data with the three.js WebGPURenderer: procedural toy meshes, Paper Cutouts, particles, the camera rigs, style lighting, the toy uber-material and the post pipeline of the Quality Preset.",
+      "name": "render"
+    },
+    {
+      "dependsOn": [],
+      "doc": "The toy art style: resolves Style Presets, blends, layers and zones into the `style` Resource.",
+      "name": "style"
+    },
+    {
+      "dependsOn": [],
+      "doc": "Levels, Level Scripts, Prefabs, Spawn Points and portals, persistence flags, World dumps and the Level/Prefab document formats.",
+      "name": "world"
+    }
+  ],
+  "resources": [
+    {
+      "doc": "Compiled Animation Graphs by Asset ID (anim.*): clip, morph and mask tables for render, state machines for the animator.",
+      "name": "animationGraphs",
+      "plugin": "animation"
+    },
+    {
+      "doc": "The Asset registry: acquire/preload Assets by Asset ID, read documents, dependencies and usages, register loaders.",
+      "name": "assets",
+      "plugin": "assets"
+    },
+    {
+      "doc": "Immediate-mode debug shapes; a no-op unless debug drawing is on.",
+      "name": "debugDraw",
+      "plugin": "core"
+    },
+    {
+      "doc": "The Floating Origin that render positions are relative to (zero until M13).",
+      "name": "floatingOrigin",
+      "plugin": "core"
+    },
+    {
+      "doc": "Cosmetic Generators by name (PROC-01): register, get, run, list.",
+      "name": "generators",
+      "plugin": "procgen"
+    },
+    {
+      "doc": "Gamepad rumble and touch vibration: Haptic Presets or patterns, one strongest effect per Frame.",
+      "name": "haptics",
+      "plugin": "input"
+    },
+    {
+      "doc": "Action and Axis state for this Game: Tick-latched in Tick phases, per Frame otherwise.",
+      "name": "input",
+      "plugin": "input"
+    },
+    {
+      "doc": "The current Level and Level switches requested from gameplay (run at a Tick boundary; Ticks hold while a Level's Assets load).",
+      "name": "level",
+      "plugin": "world"
+    },
+    {
+      "doc": "Level Scripts by name: the code a Level document's `script` runs after its Entities spawn.",
+      "name": "levelScripts",
+      "plugin": "world"
+    },
+    {
+      "doc": "The current Perspective (full3d, topDown, sideScroller) and a version that counts changes.",
+      "name": "perspective",
+      "plugin": "core"
+    },
+    {
+      "doc": "The physics World: readiness, layers, gravity, stats, queries, settle and reset.",
+      "name": "physics",
+      "plugin": "physics"
+    },
+    {
+      "doc": "Resolved Prefabs by Asset ID (variants, nesting and overrides applied), cached until the Asset registry reports a change.",
+      "name": "prefabs",
+      "plugin": "world"
+    },
+    {
+      "doc": "The index of live Entities by Stable ID (the uid Component): get(uid), uidOf(entity).",
+      "name": "stableIds",
+      "plugin": "core"
+    },
+    {
+      "doc": "The resolved style: Style Preset, Style Vector and Palette Vector; set, transition and push change it.",
+      "name": "style",
+      "plugin": "style"
+    },
+    {
+      "doc": "Simulation time: Ticks, Frames, interpolation alpha, time scale and pause.",
+      "name": "time",
+      "plugin": "core"
+    }
+  ],
+  "systems": [
+    {
+      "after": [],
+      "before": [],
+      "doc": "Reads device state (gamepads are polled here), computes Frame edges and values, applies injections.",
+      "name": "input.poll",
+      "order": 1,
+      "phase": "input",
+      "plugin": "input"
+    },
+    {
+      "after": [],
+      "before": [],
+      "doc": "Latches this Tick's input: Tick edges from every transition since the previous latch; counts injection Ticks.",
+      "name": "input.latch",
+      "order": 1,
+      "phase": "preTick",
+      "plugin": "input"
+    },
+    {
+      "after": [],
+      "before": [],
+      "doc": "Turns look and zoom input into the used camera's yawDeg, pitchDeg and zoom, flies a free camera with move, and decays trauma and zoomPunch.",
+      "name": "engine.cameraControl",
+      "order": 1,
+      "phase": "tick",
+      "plugin": "engine"
+    },
+    {
+      "after": [
+        "engine.cameraControl"
+      ],
+      "before": [],
+      "doc": "Fills characterIntent of every playerInput Entity from the move Axis, the camera yaw and the jump and dash Actions.",
+      "name": "engine.playerIntent",
+      "order": 2,
+      "phase": "tick",
+      "plugin": "engine"
+    },
+    {
+      "after": [],
+      "before": [],
+      "doc": "Compares physics Components with the Rapier bodies built from them (rebuilds, teleports, velocity writes, Axis Locks) and advances platform paths.",
+      "name": "physics.sync",
+      "order": 3,
+      "phase": "tick",
+      "plugin": "physics"
+    },
+    {
+      "after": [
+        "physics.sync"
+      ],
+      "before": [],
+      "doc": "Steps every Character Controller from its intent (jump, coyote, buffer, wall, dash, stun) through the Rapier character controller.",
+      "name": "physics.controllers",
+      "order": 4,
+      "phase": "tick",
+      "plugin": "physics"
+    },
+    {
+      "after": [
+        "physics.controllers"
+      ],
+      "before": [],
+      "doc": "Steps Rapier once (with the event queue and the hooks object) and emits this Tick's trigger and contact events, sorted and capped.",
+      "name": "physics.step",
+      "order": 5,
+      "phase": "tick",
+      "plugin": "physics"
+    },
+    {
+      "after": [],
+      "before": [],
+      "doc": "Writes simulated poses and velocities back to transform and rigidBody (never a locked axis).",
+      "name": "physics.writeback",
+      "order": 1,
+      "phase": "postTick",
+      "plugin": "physics"
+    },
+    {
+      "after": [
+        "physics.writeback"
+      ],
+      "before": [],
+      "doc": "Draws the physics debug view (colliders, sensors, rays, contacts) while it is on.",
+      "name": "physics.debugDraw",
+      "order": 2,
+      "phase": "postTick",
+      "plugin": "physics"
+    },
+    {
+      "after": [
+        "physicsWriteback"
+      ],
+      "before": [],
+      "doc": "Counts Player Characters inside each Camera Zone from trigger events; the zone's camera is active while the count is above 0.",
+      "name": "engine.cameraZones",
+      "order": 3,
+      "phase": "postTick",
+      "plugin": "engine"
+    },
+    {
+      "after": [
+        "physicsWriteback"
+      ],
+      "before": [
+        "engine.feelTriggers"
+      ],
+      "doc": "Turns triggerEntered on an enabled levelPortal by an atSpawnPoint Entity (the Player) into one level.request per Tick.",
+      "name": "engine.levelPortals",
+      "order": 4,
+      "phase": "postTick",
+      "plugin": "engine"
+    },
+    {
+      "after": [
+        "physicsWriteback"
+      ],
+      "before": [
+        "style.evaluate"
+      ],
+      "doc": "Landing and jumping Character Controllers squash Entities that have a squash Component.",
+      "name": "engine.feelTriggers",
+      "order": 5,
+      "phase": "postTick",
+      "plugin": "engine"
+    },
+    {
+      "after": [
+        "physicsWriteback"
+      ],
+      "before": [
+        "animation"
+      ],
+      "doc": "Evaluates the style stack for this Tick: transitions, layer fades, Style Zones.",
+      "name": "style.evaluate",
+      "order": 6,
+      "phase": "postTick",
+      "plugin": "style"
+    },
+    {
+      "after": [
+        "physicsWriteback"
+      ],
+      "before": [
+        "core.hierarchy"
+      ],
+      "doc": "Advances every running tween by one Tick and writes the eased values.",
+      "name": "animation.tweens",
+      "order": 7,
+      "phase": "postTick",
+      "plugin": "animation"
+    },
+    {
+      "after": [
+        "animation.tweens"
+      ],
+      "before": [
+        "animation.feel"
+      ],
+      "doc": "Advances every animator's Animation Graph by one Tick (params, transitions, blends, events, blink, stepping) into animatorPose.",
+      "name": "animation.animator",
+      "order": 8,
+      "phase": "postTick",
+      "plugin": "animation"
+    },
+    {
+      "after": [
+        "animation.tweens"
+      ],
+      "before": [
+        "core.hierarchy"
+      ],
+      "doc": "Evaluates squash, lean, jiggle, idle motion, follow-through, toy locomotion and cutout motion into feelPose.",
+      "name": "animation.feel",
+      "order": 9,
+      "phase": "postTick",
+      "plugin": "animation"
+    },
+    {
+      "after": [],
+      "before": [],
+      "doc": "Computes child transforms from their parent's transform and local offsets.",
+      "name": "core.hierarchy",
+      "order": 10,
+      "phase": "postTick",
+      "plugin": "core"
+    },
+    {
+      "after": [],
+      "before": [],
+      "doc": "Draws Style Zones (box or sphere, dashed inner falloff shell) when style.debugZones is set.",
+      "name": "style.debugDraw",
+      "order": 1,
+      "phase": "preRender",
+      "plugin": "style"
+    },
+    {
+      "after": [],
+      "before": [],
+      "doc": "Plays the strongest haptic request of this Frame on the last-used device.",
+      "name": "input.haptics",
+      "order": 1,
+      "phase": "postRender",
+      "plugin": "input"
+    }
+  ]
+}

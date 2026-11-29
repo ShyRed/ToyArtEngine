@@ -3,7 +3,8 @@
   <!--
     Packaging-only project: no assembly is built. The NuGet package carries the TypeScript engine
     sources from ../../../packages/ (and later the prebuilt editor) plus an MSBuild target that copies
-    them into the consuming game's client/.toyart/engine/ folder. See README.md.
+    them into the consuming game's client/.toyart/engine/ folder, and the generated JSON Schemas and
+    engine catalog from ../../../schemas/ under schemas/ (M04 §9). See README.md.
     The Microsoft.Build.NoTargets SDK version is pinned in global.json ("msbuild-sdks").
   -->
 
@@ -17,14 +18,22 @@
     <Description>ToyArtEngine TypeScript client engine sources; synced into the game's client/.toyart/engine/ on restore and build.</Description>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <EngineSourceRoot>$(MSBuildThisFileDirectory)../../../packages/</EngineSourceRoot>
+    <EngineSchemaRoot>$(MSBuildThisFileDirectory)../../../schemas/</EngineSchemaRoot>
   </PropertyGroup>
 
   <ItemGroup>
-    <!-- Engine sources: every package's .ts files plus its deno.json, minus tests and build output. -->
-    <EngineFile Include="$(EngineSourceRoot)**/*.ts;$(EngineSourceRoot)**/deno.json"
-                Exclude="$(EngineSourceRoot)**/*_test.ts;$(EngineSourceRoot)**/*.test.ts;$(EngineSourceRoot)**/tests/**;$(EngineSourceRoot)**/test/**;$(EngineSourceRoot)**/node_modules/**;$(EngineSourceRoot)**/dist/**;$(EngineSourceRoot)**/build/**;$(EngineSourceRoot)**/.vite/**" />
+    <!--
+      Engine sources: every package's .ts and .json files (deno.json, Style Presets, vectors), minus
+      tests, test data, test support (benches, *_bench(es).ts, *test_support.ts, *_kit.ts,
+      *_fixture.ts: they may import @toyart/engine, M04 §2) and build output.
+    -->
+    <EngineFile Include="$(EngineSourceRoot)**/*.ts;$(EngineSourceRoot)**/*.json"
+                Exclude="$(EngineSourceRoot)**/*_test.ts;$(EngineSourceRoot)**/*.test.ts;$(EngineSourceRoot)**/*_bench.ts;$(EngineSourceRoot)**/*_benches.ts;$(EngineSourceRoot)**/bench_*.ts;$(EngineSourceRoot)**/*test_support.ts;$(EngineSourceRoot)**/*_kit.ts;$(EngineSourceRoot)**/*_fixture.ts;$(EngineSourceRoot)**/tests/**;$(EngineSourceRoot)**/test/**;$(EngineSourceRoot)**/testdata/**;$(EngineSourceRoot)**/node_modules/**;$(EngineSourceRoot)**/dist/**;$(EngineSourceRoot)**/build/**;$(EngineSourceRoot)**/.vite/**" />
+    <!-- Generated JSON Schemas, the engine catalog and the cross-language test vectors (M04 §9). -->
+    <EngineSchemaFile Include="$(EngineSchemaRoot)**/*.json" />
 
     <None Include="@(EngineFile)" Pack="true" PackagePath="engine/%(RecursiveDir)%(Filename)%(Extension)" Visible="false" />
+    <None Include="@(EngineSchemaFile)" Pack="true" PackagePath="schemas/%(RecursiveDir)%(Filename)%(Extension)" Visible="false" />
     <None Include="buildTransitive/ToyArtEngine.Client.targets" Pack="true" PackagePath="buildTransitive/" />
     <None Include="README.md" Pack="true" PackagePath="/" />
   </ItemGroup>

@@ -1,0 +1,61 @@
+{
+  "$schema": "../../../../schemas/prefab.schema.json",
+  "type": "prefab",
+  "formatVersion": 1,
+  "id": "prefab.crate-stack",
+  "componentVersions": {
+    "mesh": 1,
+    "parent": 1,
+    "transform": 1
+  },
+  "doc": "Three toy crates stacked; the top lid is painted in the collectible color.",
+  "entities": [
+    {
+      "id": "root",
+      "transform": {}
+    },
+    {
+      "id": "bottom",
+      "$prefab": "prefab.toy-crate",
+      "parent": {
+        "entity": "root",
+        "position": {
+          "x": 0,
+          "y": 0.3,
+          "z": 0
+        }
+      }
+    },
+    {
+      "id": "middle",
+      "$prefab": "prefab.toy-crate",
+      "parent": {
+        "entity": "bottom",
+        "position": {
+          "x": 0.05,
+          "y": 0.66,
+          "z": 0
+        }
+      }
+    },
+    {
+      "id": "top",
+      "$prefab": "prefab.toy-crate",
+      "parent": {
+        "entity": "middle",
+        "position": {
+          "x": -0.04,
+          "y": 0.66,
+          "z": 0.02
+        }
+      },
+      "$overrides": {
+        "lid": {
+          "mesh": {
+            "color": "collectible"
+          }
+        }
+      }
+    }
+  ]
+}

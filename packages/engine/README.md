@@ -7,20 +7,26 @@ contracts are
 [docs/architecture/m01-runtime-api.md §8](../../docs/architecture/m01-runtime-api.md#8-toyartengine-core-15-core-16-dev-08-dev-17)
 for the M02 additions
 [docs/architecture/m02-runtime-api.md §10](../../docs/architecture/m02-runtime-api.md#10-toyartengine-wiring-glue-systems-level-requests-replay-helper-automation),
-and for the M03 additions
-[docs/architecture/m03-runtime-api.md §12](../../docs/architecture/m03-runtime-api.md#12-toyartengine-wiring-options-level-style-glue-automation-overlay-exports).
+for the M03 additions
+[docs/architecture/m03-runtime-api.md §12](../../docs/architecture/m03-runtime-api.md#12-toyartengine-wiring-options-level-style-glue-automation-overlay-exports),
+and for the M04 additions (projects, options, automation, catalog, exports)
+[docs/architecture/m04-runtime-api.md §14](../../docs/architecture/m04-runtime-api.md#14-engine-wiring-projects-options-automation-exports-sandbox-and-demo-content).
 
-Status: M03. Browser and headless Games, Levels with a Perspective and a style, Level requests at
+Status: M04. Browser and headless Games, Levels with a Perspective and a style, Level requests at
 Tick boundaries, the physics wiring, the glue between Actions, cameras, Character Controllers and
 feel, the replay helper, the Overlay root, the debug overlay and the automation API with style,
-Quality Preset and capture methods.
+Quality Preset and capture methods. M04 adds Project Definitions, the assets and world Plugins,
+Levels by Asset ID with Tick holds and `stepAsync`, Level Portals with fades, the dev content
+channel, World Dumps, the `toyart` console, the engine catalog and the `@toyart/engine/vite`
+subpath.
 
 ## Responsibilities
 
 - **`createGame(options)`** returns a `BrowserGame` or, with `headless: true`, a `HeadlessGame` (no
   `renderer` property, no DOM, devices or loop; time advances only through `step`/`advance`). It
-  registers the engine Plugins first (style, input, animation, physics, render, engine), then the
-  Game's Plugins, and creates the Simulation synchronously. `options.perspective` (default
+  registers the engine Plugins first (style, procgen, input, assets, animation, physics, render,
+  world, engine), then the project's Plugins, then `options.plugins`, and creates the Simulation
+  synchronously. `options.perspective` (default
   `"full3d"`) seeds core's `perspective` Resource; `options.physics` configures Rapier (gravity,
   Collision Layers, ignored pairs, camera-blocking layers, event cap, solver iterations).
 - **Style and quality options (M03).** `style` is a `StyleSpec` (default `"diorama"`): a Style
@@ -32,12 +38,29 @@ Quality Preset and capture methods.
   (`auto`: coarse pointer → `low`, else `high`, then `renderer.autoQuality` steps down once per
   level when Frames average over 20 ms for 3 s). `game.style` is the `StyleState` (`set`,
   `transition`, `push`, `registry`, `vector`).
-- **`start()`** awaits every Plugin's `load` (Rapier's WASM; in browsers in parallel with the
-  renderer), then mounts the canvas and the Overlay root (`div[data-toyart-overlay]`), attaches
+- **Projects (M04).** `defineProject({ name, projectUrl, contentDir, contentUrl, plugins,
+  levelScripts, input, startLevel, assets })` validates (TAE9012) and freezes an app's Project
+  Definition (`<app>/toyart.project.ts`). `createGame({ project })` takes its Plugins, Level
+  Scripts, input (merged under `options.input` per Action and Axis) and start Level, and reads the
+  Asset Manifest from the Content Folder: browsers through `httpAssetSource(BASE_URL + contentUrl)`,
+  headless Games through `projectContentUrl(project)` (Deno `fetch` of `file:` URLs, so no Deno-only
+  import enters engine). `deno task assets:import`, `deno task schemas`/`catalog` and headless
+  tests read the same object. Without `project` and `assets` the registry is empty and every M03
+  behaviour is unchanged.
+- **M04 options.** `level` (code Level, Level document or Asset ID; wins over `startLevel` and
+  `project.startLevel`, both `level` and `startLevel` is TAE9011), `levels` (code Levels by name,
+  for `levelPortal.codeLevel` and `toyart.loadLevel(name)`), `levelScripts` (appended after the
+  project's; duplicates TAE7303) and `assets` (manifest, source, budgets, `verifyHashes`).
+- **`start()`** awaits every Plugin's `load` (Rapier's WASM and the Asset Manifest; in browsers in
+  parallel with the renderer), registers render's `mesh` and `texture` loaders after renderer init,
+  connects the dev content channel (dev builds only), loads the start Level (by Asset ID: preload
+  with progress, then switch), then mounts the canvas and the Overlay root (`div[data-toyart-overlay]`), attaches
   devices (gamepad rumble and `navigator.vibrate`), loads `options.level` and starts the
   `requestAnimationFrame` loop. A rejected load rolls the start back and rethrows that Plugin's
   error unchanged (physics: TAE6002). `stop()` releases everything.
-- **Levels.** `defineLevel({ name, entities, setup, perspective, style, styleTransition })`. `game.loadLevel(level)`
+- **Levels.** `defineLevel({ name, entities, setup, perspective, style, styleTransition })`
+  (re-exported from `@toyart/world` since M04, same signature). `game.loadLevel(level)` (since M04
+  also a Level document or a Level Asset ID; see `@toyart/world`)
   validates every entry and the Perspective first (TAE1001, TAE1003 with `entities[i]...` paths,
   TAE1114), despawns every Entity, resets physics (a fresh Rapier World), sets the Level's
   Perspective, spawns the entries in order, runs `setup` with a Level-seeded `SeededRandom` and
@@ -49,10 +72,13 @@ Quality Preset and capture methods.
 - **Level requests.** Gameplay switches Levels with the `level` Resource:
   `world.resource("level").request(level)` validates at once and loads at the next Tick boundary
   (core `simulation.afterTick`), never at a Frame boundary, so a replay that crosses a portal is
-  identical headless and in a browser. A second request before the switch logs TAE9007 and wins;
+  identical headless and in a browser. A second request before the switch logs TAE7309 and wins;
   a request made while a Level loads (from its `setup`) switches at the next Tick boundary; a
-  request from Plugin setup, before the Simulation exists, throws TAE9010.
-  `level.current` and `level.pending` name the loaded and the requested Level.
+  request from Plugin setup, before the Simulation exists, throws TAE7310 (the `level` Resource
+  moved to `@toyart/world` in M04; TAE9007 and TAE9010 are retired).
+  `level.current` and `level.pending` name the loaded and the requested Level. A request by Asset
+  ID holds Ticks while the Level loads (ADR 0050): browser Frames keep running, headless
+  `game.step()` throws TAE7305 and `game.stepAsync(n)` awaits the load and runs exactly `n` Ticks.
 - **Glue Systems** (the only place where Actions, cameras and Character Controllers meet):
   - `engine.cameraControl` (tick): the used camera with `lookInput` turns the look Axis into
     `yawDeg`/`pitchDeg` (scaled by the Tick-latched `input.tickDevice`: gamepad 180 °/s, pointer
@@ -69,6 +95,12 @@ Quality Preset and capture methods.
     `characterJumped` become `squash(world, entity, "land" | "jump", intensity)` for Entities with a
     `squash` Component; landing intensity `clamp((speed − minSpeed) / (fullSpeed − minSpeed), 0, 1)`
     from the Animation Feel Profile (Diorama lands at a Y scale of 0.82, Storybook 0.70).
+  - `engine.levelPortals` (postTick, M04): a `levelPortal` sensor entered by an `atSpawnPoint`
+    Entity requests its Level (Asset ID or code Level, Spawn Point, cut or fade); browsers draw the
+    fade in the `engine-fade` overlay slot (`--toyart-fade` color).
+  - A spawn-time hook warns about an `animator` without a skinned `model` (TAE5010); the dev content channel
+    (`import.meta.hot` only) hands each `toyart:content-changed` event to the registry and the
+    current Level re-resolves and applies the diff at the next Tick boundary.
   - Browser Games push the `"reduceMotion"` Style Layer when the page prefers reduced motion
     (`glue/reduce_motion.ts`).
   - The render Plugin gets physics through a late-bound camera-physics seam (sphere casts on the
@@ -76,9 +108,10 @@ Quality Preset and capture methods.
     imports physics.
 - **Game handle additions.** `game.physics` (Resource `physics`), `game.haptics` (Resource
   `haptics`), `game.stateHash(options)` (the State Hash, core `hashWorld`), and in browsers
-  `game.debug.physics` (mirrors `physics.debugView`).
+  `game.debug.physics` (mirrors `physics.debugView`). M04: `game.assets` (Resource `assets`),
+  `game.dumpWorld(options)` (a World Dump document) and, headless, `game.stepAsync(ticks)`.
 - **Replay helper** (QA-14): `replayRecording({ recording, level, plugins, input, ... })` replays
-  an Input Recording from a fresh headless Game and reports the State Hash, the end position and
+  an Input Recording from a fresh headless Game (stepping through `stepAsync` since M04) and reports the State Hash, the end position and
   checkpoint misses against the recording's expectations. The result does not depend on
   `ticksPerStep`. Pass the recording Game's `style`, `styleOverrides` and `perspective` (default
   `recording.meta.perspective`) when they differ from the defaults: they feed gameplay. A recording
@@ -102,15 +135,30 @@ Quality Preset and capture methods.
   `style()` / `setStyle(spec, options?)`, `quality()` / `setQuality(level)`, `renderInfo()` (backend,
   adapter, quality, `programs`, `nodeBuilds`, `pipelinesCreated`, draw calls and the effects the
   renderer actually built), `capturePixels(options)` (raw RGBA, `deterministic: true` for QA-04),
-  `frameTimes()` (the fps probe) and `screenRect(entity, size)` (pixel probes). Playwright
-  (`apps/sandbox/e2e`) and AI agents drive Games through it.
+  `frameTimes()` (the fps probe) and `screenRect(entity, size)` (pixel probes). M04 (DEV-09,
+  DEV-16) adds `inspect(entityOrStableId)`, `query(...components)`, `dumpWorld(options)`,
+  `assets()` (every manifest entry with status, ref count and bytes), `loadLevel(id | name |
+  document)`, `level()` (current, pending, phase, fade, Tick holds) and `lastHotReload()`; `renderInfo()`
+  gains `models` (skinned, loading, placeholder counts). `window.toyart` is the same object as
+  `window.__toyart` (same gating), so `toyart.inspect("player")` works in the browser console.
+  Playwright (`apps/sandbox/e2e`) and AI agents drive Games through it.
 - **Gating.** `window.__toyart`, `?debug` and `?automation` are honored only in dev builds or builds
   with `VITE_TOYART_AUTOMATION=true` (the e2e build); production builds ignore them unless the Game
   passes `debug`/`automation` explicitly.
+- **Engine catalog** (DEV-14): `buildEngineCatalog` walks the registry of a Game with every engine
+  Plugin (Plugins, Components with flags, versions and schemas, Systems, Resources, events, Behaviors,
+  Generators, default Actions, document formats, asset types, error codes); `deno task catalog`
+  writes it to `schemas/engine-catalog.json`.
+- **`@toyart/engine/vite`** (M04): the public subpath that re-exports `toyartContentPlugin` for an
+  app's `vite.config.ts`; never imported by browser code (`mod.ts` does not export it).
 - **Repository checks** that span packages: `errors_catalog_test.ts` (every TAE code once, in range,
   with a heading in `docs/errors.md`), `layering_test.ts` (no three.js, Rapier or editor in the
-  static import graph; core imports only core; style and procgen only core; animation only core and
-  style; render only core, style and procgen; Rapier named only in physics' dynamic import),
+  static import graph; core imports only core; style, procgen and assets only core; animation only
+  core, style and assets; render only core, style, procgen and assets; world only core, assets and
+  style; Rapier named only in physics' dynamic import; glTF addons only in render's
+  `load_gltf_addons.ts`; no encoder under `packages/`; no `?` import specifiers),
+  `serialization_roundtrip_test.ts` (exit criterion 2: every built-in Component through JSON and
+  MessagePack),
   `visual_reads_test.ts` (no gameplay Tick code names a Visual Component) and `type_maps_test.ts`
   (declaration merging through `@toyart/engine`, Collision Layers included).
 
@@ -125,8 +173,7 @@ Quality Preset and capture methods.
 
 ## Dependencies
 
-- `@toyart/core`, `@toyart/style`, `@toyart/input`, `@toyart/animation`, `@toyart/physics`,
-  `@toyart/render`, `@toyart/procgen`
-- `@toyart/audio`, `@toyart/assets`, `@toyart/world`, `@toyart/net`, `@toyart/ui` (package info
-  only until their milestones)
+- `@toyart/core`, `@toyart/style`, `@toyart/input`, `@toyart/assets`, `@toyart/animation`,
+  `@toyart/physics`, `@toyart/render`, `@toyart/procgen`, `@toyart/world`
+- `@toyart/audio`, `@toyart/net`, `@toyart/ui` (package info only until their milestones)
 - `@toyart/editor` via dynamic `import()` only.

@@ -12,10 +12,14 @@ export const Lean = defineComponent("lean", {
   visual: true,
   fields: {
     maxDeg: field.number({ default: 0, unit: "deg", doc: "0 = profile lean.runDeg." }),
-    angleDeg: field.vec2({ unit: "deg" }), // state: ground tilt, deg about world X (x) and Z (y)
-    velocityDeg: field.vec2({ unit: "deg/s" }), // state
-    lastPosition: field.vec3({ unit: "m" }), // state
-    lastVelocity: field.vec3({ unit: "m/s" }), // state
+    angleDeg: field.vec2({
+      unit: "deg",
+      runtime: true,
+      doc: "State: ground tilt, deg about world X (x) and Z (y).",
+    }),
+    velocityDeg: field.vec2({ unit: "deg/s", runtime: true, doc: "State: tilt spring velocity." }),
+    lastPosition: field.vec3({ unit: "m", runtime: true, doc: "State: last Tick's position." }),
+    lastVelocity: field.vec3({ unit: "m/s", runtime: true, doc: "State: last Tick's velocity." }),
   },
 });
 

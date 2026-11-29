@@ -150,6 +150,17 @@ export const renderErrorTemplates = {
     fix: () =>
       'None needed; set renderer.autoQuality = false or quality: "high" to keep the preset.',
   }),
+  severalRenderables: errorTemplate<
+    { entity: number; drawn: string; components: readonly string[] }
+  >()({
+    code: "TAE2015",
+    title: "Several renderables",
+    level: "warn",
+    what: (p) => `Entity ${p.entity} has ${p.components.join(", ")}; drawing only \`${p.drawn}\`.`,
+    why: () =>
+      "An Entity draws one renderable, by precedence model > paperCutout > mesh (TAE2010 keeps its M03 meaning).",
+    fix: () => "Keep one of model, paperCutout and mesh on the Entity.",
+  }),
 } as const;
 
 /** Typed factories for every render error. */

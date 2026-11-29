@@ -1,6 +1,7 @@
 /**
  * Option resolution and Plugin collection for `createGame` (§8.3 steps 1-3 of
- * docs/architecture/m01-runtime-api.md): defaults per kind of Game, URL options, build flags.
+ * docs/architecture/m01-runtime-api.md): defaults per kind of Game, URL options, build flags, and
+ * the Project Definition (M04 §11.1, §14.1): its Plugins, Level Scripts, input and start Level.
  *
  * Internal module.
  *
@@ -15,13 +16,21 @@ import {
   type SimulationOptions,
 } from "@toyart/core";
 import { animationPlugin } from "@toyart/animation";
-import { createInputPlugin } from "@toyart/input";
+import {
+  type AssetOptions,
+  type AssetSource,
+  createAssetsPlugin,
+  httpAssetSource,
+} from "@toyart/assets";
+import { createInputPlugin, type InputOptions } from "@toyart/input";
 import { createPhysicsPlugin } from "@toyart/physics";
 import { createProcgenPlugin } from "@toyart/procgen";
 import type { QualityLevel, RendererPreference, RenderPlugin } from "@toyart/render";
 import { createStylePlugin, type StyleSpec } from "@toyart/style";
+import type { LevelScript, LevelSource } from "@toyart/world";
 import { engineErrors } from "./engine_errors.ts";
-import { devToolsAllowed, isDevBuild } from "./build_flags.ts";
+import { devToolsAllowed, isDevBuild, viteBaseUrl } from "./build_flags.ts";
+import { projectContentUrl } from "./project.ts";
 import type { BrowserGameOptions, GameOptionsBase } from "./game_options.ts";
 import { parseUrlOptions, type UrlOptions } from "./url_options.ts";
 
@@ -63,10 +72,14 @@ export function resolveCommon(
   };
 }
 
-/** Engine Plugins first (style, procgen, input, animation, physics, render, engine), then the Game's own. */
+/**
+ * Engine Plugins first (style, procgen, input, assets, animation, physics, render, world, engine),
+ * then the project's Plugins, then `options.plugins` (M04 §14.1).
+ */
 export function collectPlugins(
   options: GameOptionsBase,
   renderPlugin: RenderPlugin,
+  worldPlugin: Plugin,
   enginePlugin: Plugin,
   devices: "browser" | "none",
 ): Plugin[] {
@@ -79,13 +92,106 @@ export function collectPlugins(
       layers: options.styleLayers,
     }),
     createProcgenPlugin({ generators: options.generators }),
-    createInputPlugin({ ...options.input, devices }),
+    createInputPlugin({ ...resolveInputOptions(options), devices }),
+    createAssetsPlugin(
+      resolveAssetOptions(options, devices === "browser" ? "browser" : "headless"),
+    ),
     animationPlugin,
     createPhysicsPlugin(options.physics),
     renderPlugin,
+    worldPlugin,
     enginePlugin,
+    ...(options.project?.plugins ?? []),
     ...(options.plugins ?? []),
   ];
+}
+
+/**
+ * The input options of a Game: `options.input` merged over `project.input` per Action and Axis
+ * name (options win); scalar fields (deadzone, touchControls, ...) from options win when set.
+ * Without a project input the options are returned unchanged (and vice versa), so a Game that
+ * passes the same input directly or through its project resolves to equal options (TAE3006).
+ */
+export function resolveInputOptions(options: GameOptionsBase): InputOptions | undefined {
+  const base = options.project?.input;
+  const over = options.input;
+  if (base === undefined) return over;
+  if (over === undefined) return base;
+  const merged: Record<string, unknown> = { ...base };
+  for (const [key, value] of Object.entries(over)) {
+    if (value !== undefined && key !== "actions" && key !== "axes") merged[key] = value;
+  }
+  if (base.actions !== undefined || over.actions !== undefined) {
+    merged.actions = { ...base.actions, ...over.actions };
+  }
+  if (base.axes !== undefined || over.axes !== undefined) {
+    merged.axes = { ...base.axes, ...over.axes };
+  }
+  return merged as InputOptions;
+}
+
+/**
+ * The Level Scripts registered at creation, in order: the project's, then `options.levelScripts`
+ * (a duplicate name throws TAE7303 when the `levelScripts` Resource is created).
+ */
+export function resolveLevelScripts(
+  options: GameOptionsBase,
+): readonly Readonly<Record<string, LevelScript>>[] {
+  const groups: Readonly<Record<string, LevelScript>>[] = [];
+  if (options.project?.levelScripts !== undefined) groups.push(options.project.levelScripts);
+  if (options.levelScripts !== undefined) groups.push(options.levelScripts);
+  return groups;
+}
+
+/** Default content URL of a project relative to Vite's BASE_URL (the content plugin's base). */
+const DEFAULT_CONTENT_URL = "content/";
+
+/**
+ * The registry options of a Game (M04 §14.1): the project's registry options (budgets,
+ * verifyHashes) with `options.assets` fields winning. With a project, the manifest defaults to
+ * `"assets.manifest.json"` and the source to `httpAssetSource(baseUrl + contentUrl)` in browsers or
+ * `httpAssetSource(projectContentUrl(project).href)` headless (Deno's fetch reads `file:` URLs).
+ * Without a project a browser Game's source is `baseUrl + "content/"` and a headless Game has none;
+ * without `project` and `assets` the registry stays empty (M03 behaviour).
+ */
+export function resolveAssetOptions(
+  options: GameOptionsBase,
+  kind: "browser" | "headless" = "headless",
+  baseUrl: string = viteBaseUrl(),
+): AssetOptions {
+  const project = options.project;
+  const base = baseUrl.endsWith("/") ? baseUrl : `${baseUrl}/`;
+  let source: AssetSource | undefined;
+  if (kind === "browser") {
+    source = httpAssetSource(`${base}${project?.contentUrl ?? DEFAULT_CONTENT_URL}`);
+  } else if (project !== undefined) {
+    source = httpAssetSource(projectContentUrl(project).href);
+  }
+  return withoutUndefined({
+    manifest: project === undefined ? undefined : PROJECT_MANIFEST,
+    source,
+    ...withoutUndefined({ ...project?.assets }),
+    ...withoutUndefined({ ...options.assets }),
+  });
+}
+
+/** The manifest file of a project's content folder. */
+const PROJECT_MANIFEST = "assets.manifest.json";
+
+/**
+ * The Level start() loads: `options.level` › `options.startLevel` › `project.startLevel`.
+ * `level` and `startLevel` both set throw TAE9011.
+ */
+export function resolveStartLevel(
+  options: GameOptionsBase & { readonly startLevel?: string },
+): LevelSource | undefined {
+  if (options.level !== undefined && options.startLevel !== undefined) {
+    const level = typeof options.level === "string"
+      ? `"${options.level}"`
+      : `Level "${"name" in options.level ? options.level.name : "?"}"`;
+    throw engineErrors.levelAndStartLevel({ level, startLevel: options.startLevel });
+  }
+  return options.level ?? options.startLevel ?? options.project?.startLevel;
 }
 
 /** Set the process-wide log level of every listed category. */

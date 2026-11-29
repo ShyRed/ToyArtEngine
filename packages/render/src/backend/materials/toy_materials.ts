@@ -5,6 +5,10 @@
  * material. Reference counted; unused materials are kept for reuse and disposed once more than
  * {@link MAX_IDLE_MATERIALS} pile up.
  *
+ * M04 adds the `solidTextured` kind (keyed by its `map` part; the map texture is passed to
+ * {@link ToyMaterials.acquireEntry} when the material is created) and the `placeholder` kind, whose
+ * accent color is the Palette Slot {@link PLACEHOLDER_ACCENT}.
+ *
  * `applyStyle(uniforms, style)` writes every material's per-material uniforms from the Frame's
  * interpolated Style and Palette Vectors (allocation-free); `setMaterialClass` swaps every graph
  * (Quality switches only, U3).
@@ -22,7 +26,7 @@ import {
 import { materialKey, type MaterialKeyParts } from "../../materials/material_key.ts";
 import { ColorResolver, type ColorSource } from "../color_resolver.ts";
 import type { ParticleVertexStage, StyleUniformsApi, ToyMaterialsApi } from "../seams.ts";
-import type { Material, ThreeModule } from "../three_types.ts";
+import type { Material, Texture, ThreeModule } from "../three_types.ts";
 import {
   defineToyMaterialFactory,
   type ToyMaterialFactory,
@@ -39,6 +43,9 @@ import type { ToySharedUniforms } from "./toy_uniforms.ts";
  */
 export const MAX_IDLE_MATERIALS = 64;
 
+/** The Palette Slot of the placeholder checker's second color (M04 §12.7). */
+export const PLACEHOLDER_ACCENT = "hazard";
+
 /** Shortest emissive pulse period (s) the closed-form phase divides by. */
 const MIN_PULSE_PERIOD_S = 0.001;
 
@@ -49,6 +56,10 @@ export interface ToyMaterialEntry {
   readonly kind: ToyGraphKind;
   readonly handle: ToyMaterialHandle;
   readonly color: ColorSource;
+  /** The accent color of a `placeholder` material (null for every other kind). */
+  readonly accent: ColorSource | null;
+  /** The base color map of a `solidTextured` material (null otherwise). */
+  map: Texture | null;
   /** The family's constant detail seed offset. */
   readonly seedOffset: number;
   /** Meshes using it (acquire minus release). */
@@ -149,12 +160,24 @@ export class ToyMaterials implements ToyMaterialsApi {
     };
   }
 
-  /** Like {@link acquire}, returning the cache entry (hulls read its base color uniform). */
-  acquireEntry(parts: MaterialKeyParts, kind: ToyGraphKind = parts.kind): ToyMaterialEntry {
+  /**
+   * Like {@link acquire}, returning the cache entry (hulls read its base color uniform). `map` is
+   * the texture of a `solidTextured` material, used only when the entry is created (the key's
+   * `map` part names it, so one key always means one texture).
+   */
+  acquireEntry(
+    parts: MaterialKeyParts,
+    kind: ToyGraphKind = parts.kind,
+    map: Texture | null = null,
+  ): ToyMaterialEntry {
     const key = kind === "tuft" ? `${materialKey(parts)}|tuft` : materialKey(parts);
     let entry = this.#byKey.get(key);
     if (entry === undefined) {
-      const handle = this.#createMaterial(graphKeyOf(parts.family, kind, this.#materialClass));
+      const ownMap = kind === "solidTextured" ? map : null;
+      const handle = this.#createMaterial(
+        graphKeyOf(parts.family, kind, this.#materialClass),
+        { map: ownMap },
+      );
       handle.material.name = `toy:${key}`;
       entry = {
         key,
@@ -162,6 +185,8 @@ export class ToyMaterials implements ToyMaterialsApi {
         kind,
         handle,
         color: this.#colors.source(parts.colorRef),
+        accent: kind === "placeholder" ? this.#colors.source(PLACEHOLDER_ACCENT) : null,
+        map: ownMap,
         seedOffset: detailSeedOffset(familyDetailSeed(parts.family)),
         references: 0,
         index: this.#list.length,
@@ -173,8 +198,13 @@ export class ToyMaterials implements ToyMaterialsApi {
       if (this.#lastUniforms !== null && this.#lastStyle !== null) {
         this.#write(entry, this.#lastUniforms, this.#lastStyle);
       }
-    } else if (entry.references === 0) {
-      this.#idle--;
+    } else {
+      if (kind === "solidTextured" && map !== null && entry.map !== map) {
+        // The texture Asset was hot-reloaded: the key names the same Asset, the texture is new.
+        entry.map = map;
+        entry.handle.setMap(map);
+      }
+      if (entry.references === 0) this.#idle--;
     }
     entry.references++;
     return entry;
@@ -318,5 +348,8 @@ export class ToyMaterials implements ToyMaterialsApi {
       u.parallaxContrast.value = 1;
     }
     this.#colors.writeLinear(entry.color, style, uniforms.framePalette, u.baseColor.value);
+    if (entry.accent !== null) {
+      this.#colors.writeLinear(entry.accent, style, uniforms.framePalette, u.accentColor.value);
+    }
   }
 }

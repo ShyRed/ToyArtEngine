@@ -42,6 +42,7 @@ import { watchVisibility } from "./quality/page_visibility.ts";
 import { QualityController } from "./quality/quality_controller.ts";
 import { createQualityTargets } from "./quality/quality_targets.ts";
 import type { RenderBackend, RenderBackendOptions } from "./render_backend.ts";
+import type { RenderAssetContext } from "./assets/mesh_loader.ts";
 import { screenRectOf } from "./screen_rect_of.ts";
 import { SettleWindow } from "./settle_window.ts";
 import type { ThreeModule, WebGPURenderer } from "./three_types.ts";
@@ -196,6 +197,10 @@ export class BrowserRenderBackend implements RenderBackend {
     if (!this.#capturing) this.#work.sync(this.#world.resource("time").alpha);
   }
 
+  skinning(): void {
+    if (!this.#capturing) this.#work.skinning();
+  }
+
   particles(): void {
     if (!this.#capturing) this.#work.particles();
   }
@@ -296,7 +301,15 @@ export class BrowserRenderBackend implements RenderBackend {
   }
 
   objectOf(id: EntityId): unknown {
-    return this.#parts.sync.slotOf(id)?.object ?? this.#parts.cutouts.objectOf(id);
+    return this.#parts.sync.drawnSlotOf(id)?.object ?? this.#parts.cutouts.objectOf(id);
+  }
+
+  models(): { static: number; skinned: number; placeholders: number; loading: number } {
+    return this.#parts.sync.modelCounts({ static: 0, skinned: 0, placeholders: 0, loading: 0 });
+  }
+
+  assetContext(): RenderAssetContext {
+    return { three: this.#three, renderer: this.#renderer };
   }
 
   dispose(): void {

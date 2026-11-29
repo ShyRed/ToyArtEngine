@@ -13,14 +13,14 @@
 
 import { type Vec3, vec3 } from "@toyart/core";
 import { isLayerVisible } from "../culling/layer_culling.ts";
-import type { MeshSlot } from "./render_sync.ts";
+import type { DrawnSlot } from "./render_sync_types.ts";
 
 /**
  * Sets `visible` on every slot from its layer distance and the `hidden` Component.
  * `decorDistanceScale` multiplies `LAYER_CULL_DISTANCE.decor` (QualitySettings.drawDistanceScale).
  */
 export function cullByLayer(
-  slots: readonly MeshSlot[],
+  slots: readonly DrawnSlot[],
   cameraPosition: Readonly<Vec3>,
   showDebugLayers: boolean,
   decorDistanceScale = 1,

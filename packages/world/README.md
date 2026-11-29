@@ -1,23 +1,93 @@
 # @toyart/world
 
-Scenes, levels, prefabs and open-world chunk streaming around a floating origin.
+Levels, Prefabs, entity documents with Stable IDs, Chunk Keys and World Dumps: the code that turns
+Data Documents into Entities and back (WLD-01, 02, 03, 04, 05, 08, 12, 14, 15; CORE-12; DEV-16).
+The binding API contract is
+[docs/architecture/m04-runtime-api.md §5–§9](../../docs/architecture/m04-runtime-api.md#5-entity-documents-references-purposes-and-the-world-dump-toyartworld-wld-04-core-12-dev-16).
 
-Status: stub. No engine features yet; the placeholder export is `worldInfo`.
+Status: M04. Code Levels (`defineLevel`, moved here from `@toyart/engine` with the same signature)
+and Level documents (`level` v2) with loading, Level requests that hold Ticks while a Level loads,
+Level Scripts, Spawn Points, Level Portals, saving and hot apply; Prefabs with instances, overrides,
+variants and nesting, spawned by name; entity documents with Stable ID references, three
+serialization purposes and the World Dump; persistence flags; Chunk Keys shared with C#.
 
 ## Responsibilities
 
-- Levels and prefabs as JSON assets; (de)serialization of ECS component data.
-- Chunk grid (default 64 m x 64 m, unbounded height); a chunk = procedural recipe + seed + edit layer.
-- Streaming by distance rings: simulate, render, low-detail LOD, unloaded.
-- Floating origin: recenter when the player is more than 1 km (default) from the origin and emit one shift event.
-- Level-based games are a single chunk with no streaming (same code path).
+- **Level documents** (`levelFormat`, `level.*` Assets): `settings` (Perspective, style, transition,
+  reserved `recipe`), `chunk`, `script` (a Level Script name), a complete `componentVersions` and
+  `entities` with a required single-segment `"id"` each. The `formatVersion` 1 shape (the M01–M03
+  `LevelDefinition` data) migrates to 2 with zero dropped fields (`testdata/level-v1.level.json`).
+- **Loading** (the `level` Resource, `LevelControl`): `game.loadLevel` and `level.request` take a
+  `LevelDefinition`, a `LevelDocument` or a Level Asset ID. By Asset ID the Level and every
+  transitive dependency preload first; the switch runs at a Tick boundary, and Ticks are held
+  (`time.hold("level:<id>")`) from the end of the fade-out until it, so the switch Tick never depends
+  on load time (ADR 0050). Headless code uses `game.stepAsync`; `game.step()` throws TAE7305 there.
+  A Level load acquires the new Level's Assets before releasing the old ones, so shared Assets stay.
+- **Level Scripts** (Resource `levelScripts`): setup functions registered by name (from the Project
+  Definition or `createGame({ levelScripts })`) that a Level document names in `script`; they run after
+  the Level's Entities spawn. An unknown name fails before the switch (TAE7303).
+- **Spawn Points and Level Portals.** `spawnPoint { name }` places every Entity carrying the marker
+  `atSpawnPoint` (world never reads input Components); `levelPortal` (a sensor; `level` Asset Link or
+  `codeLevel` name, `spawnPoint`, `transition` cut or Tick-counted fade, `enabled`) requests its Level
+  when an `atSpawnPoint` Entity enters it (engine glue `engine.levelPortals`).
+- **Prefabs** (`prefabFormat`, `prefab.*` Assets, Resource `prefabs`, ADR 0044): `entities[0]` is the
+  root. Instances (`"$prefab"`) patch the root with their own Component keys and children through
+  `"$overrides"`; `null` removes a Component. Variants (`"base"`) patch base entities by id and add
+  entities with `"$add": true`. Nesting up to 8 levels (cycles TAE7403, expansion limit TAE7409);
+  precedence base → variant chain → enclosing overrides → instance. Children get the Stable IDs
+  `<instance id>/<path>` and `prefabInstance { prefab, path }`. A missing Prefab spawns a placeholder
+  Entity (TAE7308). `spawnPrefab(world, "prefab.gear", { id, at, rotation, patch, overrides })` spawns
+  a loaded Prefab by name.
+- **Entity documents** (ADR 0043). `spawnEntityDocuments` spawns entries in two passes (references
+  checked first, TAE7206 lists every unresolved path); `serializeEntities` writes the purposes
+  `authored` (compact, never runtime state), `save` (persisted Components, `persistence.save`) and
+  `dump` (everything). References are Stable IDs, `"~<n>"` Local References (Saves, dumps) or `"/<id>"`
+  (absolute, inside Prefabs).
+- **Saving and hot apply.** `levelDocumentFromWorld(world, { base, removeMissing? })` merges the live
+  World onto the loaded document, so load → save reproduces the file's canonical form.
+  `diffResolvedLevels` / `applyLevelDiff` apply a changed document by Stable ID at a Tick boundary:
+  changed Components are replaced, new IDs spawn, vanished IDs despawn, untouched Components keep
+  their runtime state, and `atSpawnPoint` Entities keep their runtime `transform`.
+- **World Dump** (DEV-16): `dumpWorld(world, options)` returns a `worldDump` document (non-finite
+  numbers spelled as strings, `-0` paths in `negativeZero`); `loadWorldDump` spawns it back.
+- **Persistence flags** (WLD-15): `persistence { save, replicate, editorOnly }`; `editorOnly` entries
+  stay in the document but are not spawned, `replicate` is carried for M09.
+- **Chunk Keys** (ADR 0048): `chunkKeyOf(p, out?)`, `chunkKeyId` (packed safe integer shared with C#
+  `ChunkKey`), `chunkKeyFromId`, `chunkOrigin`, `chunkCenter`, `chunkContains`, `chunkNeighborhood`,
+  `chunkDistance`, `CHUNK_SIZE_M = 64`, range ±2^25 Chunks (TAE7501). A Level is one Chunk by its
+  `chunk` field (`levelChunkKey`), whatever its size; test vectors in `schemas/fixtures/chunk-keys.json`.
+- **Schemas.** `levelJsonSchema`, `prefabJsonSchema`, `worldDumpJsonSchema` and `componentJsonSchema`
+  build the JSON Schemas `deno task codegen` writes under `schemas/` and every `content/schemas/`.
+
+```ts
+import { formatDocument, levelDocumentFromWorld, spawnPrefab } from "@toyart/engine";
+
+// In a Tick System: a gear at the crate, with a Stable ID so a save writes it back.
+spawnPrefab(world, "prefab.gear", { id: "bonus-gear", at: { x: 2, y: 0.5, z: -1 } });
+
+// Outside phases (a Deno tool or test): save the current Level after an edit.
+const level = game.world.resource("level");
+const doc = levelDocumentFromWorld(game.world, { base: level.document! });
+await Deno.writeTextFile("content/levels/assets-demo.level.json", formatDocument(doc));
+```
 
 ## Must NOT
 
-- Generate critical chunk data (it receives it from the server via `@toyart/net`).
-- Open network connections itself.
+- Import `@toyart/physics`, `@toyart/render` or `@toyart/engine`: physics, render and the
+  Perspective are reached by Resource name (`world.resource("physics")`).
+- Import three.js or Rapier.
+- Generate Critical Data (it receives it from the server through `@toyart/net`, M12) or open network
+  connections.
+- Auto-generate Stable IDs for entries without one (TAE7301).
+
+## Later milestones
+
+- Open World Chunk documents, Streaming Rings and the Floating Origin recenter (M13); Saves with
+  Edit Layers (M10); entity removal in Prefab Variants and editor saves (M08); Recipes in
+  `settings.recipe` (M11).
 
 ## Dependencies
 
 - `@toyart/core`
 - `@toyart/assets`
+- `@toyart/style`

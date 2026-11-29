@@ -1,0 +1,9 @@
+{
+  "$schema": "../../../../schemas/asset-sidecar.schema.json",
+  "type": "assetSidecar",
+  "formatVersion": 1,
+  "asset": "mesh.prop-draco-crate",
+  "import": {
+    "compression": "keep"
+  }
+}

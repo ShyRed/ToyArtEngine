@@ -110,3 +110,19 @@ Deno.test("tuft cluster: five cones 8–15 cm on the patch surface; sway ±3° o
   assertAlmostEquals(tuftSway(5, 0), amplitude, 1e-12, "period 4 s");
   assertAlmostEquals(tuftSway(0, 0), 0, 1e-12);
 });
+
+Deno.test("tufts: the cluster carries toyBindPosition (its local position) for the felt solid material", () => {
+  const sim = renderableSimulation();
+  const materials = recordingMaterials();
+  const tufts = new TuftMeshes(three, sim.world, scene(), materials, 1);
+  const patch = sim.world.spawn({ transform: {}, feltTufts: { width: 2, depth: 2, density: 4 } });
+  const geometry = tufts.meshOf(patch.id)!.geometry as unknown as {
+    attributes: Record<string, { array: ArrayLike<number>; itemSize: number } | undefined>;
+  };
+  assertEquals(materials.acquired[0].kind, "solid", "the fallback material reads toyBindPosition");
+  const bind = geometry.attributes.toyBindPosition;
+  assert(bind !== undefined, "toyBindPosition is present");
+  assertEquals(bind.itemSize, 3);
+  assertEquals(Array.from(bind.array), Array.from(geometry.attributes.position!.array));
+  tufts.dispose();
+});

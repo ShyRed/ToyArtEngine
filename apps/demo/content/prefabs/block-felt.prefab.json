@@ -1,0 +1,24 @@
+{
+  "$schema": "../schemas/prefab.schema.json",
+  "type": "prefab",
+  "formatVersion": 1,
+  "id": "prefab.block-felt",
+  "base": "prefab.block",
+  "componentVersions": {
+    "collider": 1,
+    "mesh": 1
+  },
+  "doc": "A flat felt piece that is only drawn (a rug, a felt mat): the toy block as a plain felt box without its collider and shadow. Instances set transform.position and mesh.size.",
+  "entities": [
+    {
+      "id": "root",
+      "collider": null,
+      "mesh": {
+        "castShadow": false,
+        "color": "felt-grass",
+        "family": "felt",
+        "shape": "box"
+      }
+    }
+  ]
+}

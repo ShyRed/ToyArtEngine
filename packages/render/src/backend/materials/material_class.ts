@@ -13,13 +13,18 @@
  * @module
  */
 
-import type { LightingModel, MeshStandardNodeMaterial, TslNode } from "../three_types.ts";
+import type { LightingModel, MeshStandardNodeMaterial, Texture, TslNode } from "../three_types.ts";
 import {
   defineToyLightingModel,
   KEEPS_FLOOR_BELOW,
   TOY_FLOOR_PROPERTY,
 } from "./toy_lighting_model.ts";
-import { buildToyGraph, type GraphKey, type ToyVertexStages } from "./toy_material.ts";
+import {
+  buildToyGraph,
+  type GraphKey,
+  type ToyGraphInputs,
+  type ToyVertexStages,
+} from "./toy_material.ts";
 import { createToyMaterialUniforms, type ToyMaterialUniforms } from "./toy_material_uniforms.ts";
 import type { ToyThreeModule } from "./toy_three.ts";
 import type { ToySharedUniforms } from "./toy_uniforms.ts";
@@ -32,10 +37,15 @@ export interface ToyMaterialHandle {
   readonly graph: GraphKey;
   /** Swaps the graph to another material class (Quality switches only, U3). */
   setMaterialClass(materialClass: "lite" | "full"): void;
+  /** Swaps the base color map of a `solidTextured` material (hot reload of its texture only, M04). */
+  setMap(map: Texture | null): void;
 }
 
-/** Creates toy materials for one three.js module and shared uniform set. */
-export type ToyMaterialFactory = (graph: GraphKey) => ToyMaterialHandle;
+/** Creates toy materials for one three.js module and shared uniform set (inputs: the map, M04). */
+export type ToyMaterialFactory = (graph: GraphKey, inputs?: ToyGraphInputs) => ToyMaterialHandle;
+
+/** Graph inputs of materials without a map. */
+const NO_INPUTS: ToyGraphInputs = { map: null };
 
 /** Whether a kind renders both faces. */
 function isDoubleSided(kind: GraphKey["kind"]): boolean {
@@ -53,11 +63,13 @@ export function defineToyMaterialFactory(
   class ToyMaterial extends three.MeshStandardNodeMaterial {
     readonly isToyMaterial = true as const;
     readonly #uniforms: ToyMaterialUniforms;
+    #inputs: ToyGraphInputs;
     #graph: GraphKey;
 
-    constructor(graph: GraphKey, uniforms: ToyMaterialUniforms) {
+    constructor(graph: GraphKey, uniforms: ToyMaterialUniforms, inputs: ToyGraphInputs) {
       super();
       this.#uniforms = uniforms;
+      this.#inputs = inputs;
       this.#graph = graph;
       this.roughness = 0.5;
       this.metalness = 0.5;
@@ -85,8 +97,22 @@ export function defineToyMaterialFactory(
       this.needsUpdate = true;
     }
 
+    setMap(map: Texture | null): void {
+      if (this.#inputs.map === map) return;
+      this.#inputs = { map };
+      this.#assignGraph();
+      this.needsUpdate = true;
+    }
+
     #assignGraph(): void {
-      const graph = buildToyGraph(three.TSL, shared, this.#uniforms, this.#graph, stages);
+      const graph = buildToyGraph(
+        three.TSL,
+        shared,
+        this.#uniforms,
+        this.#graph,
+        stages,
+        this.#inputs,
+      );
       this.colorNode = graph.colorNode;
       this.normalNode = graph.normalNode;
       this.emissiveNode = graph.emissiveNode;
@@ -96,9 +122,9 @@ export function defineToyMaterialFactory(
     }
   }
 
-  return (graph) => {
+  return (graph, inputs = NO_INPUTS) => {
     const uniforms = createToyMaterialUniforms(three);
-    const material = new ToyMaterial(graph, uniforms);
+    const material = new ToyMaterial(graph, uniforms, inputs);
     return {
       material,
       uniforms,
@@ -106,6 +132,7 @@ export function defineToyMaterialFactory(
         return material.graph;
       },
       setMaterialClass: (materialClass) => material.setMaterialClass(materialClass),
+      setMap: (map) => material.setMap(map),
     };
   };
 }

@@ -5,8 +5,8 @@
  * @module
  */
 
-import { assertAlmostEquals, assertEquals } from "@std/assert";
-import { smoothNormals } from "./smooth_normals.ts";
+import { assert, assertAlmostEquals, assertEquals } from "@std/assert";
+import { addOutlineNormals, smoothNormals } from "./smooth_normals.ts";
 
 Deno.test("a box corner's three face normals average to the diagonal", () => {
   // The same corner position three times, once per face, each with its face normal.
@@ -35,4 +35,23 @@ Deno.test("positions within the weld tolerance merge", () => {
   const out = smoothNormals([0, 0, 0, 0.00001, 0, 0], [1, 0, 0, 0, 1, 0], new Float32Array(6));
   assertAlmostEquals(out[0], out[3], 1e-6);
   assertAlmostEquals(out[1], out[4], 1e-6);
+});
+
+Deno.test("addOutlineNormals reads interleaved, normalized Int16 attributes through getX/Y/Z (M04)", async () => {
+  const { GltfAddons } = await import("../assets/load_gltf_addons.ts");
+  const { fixtureBytes, three } = await import("../models/model_test_kit.ts");
+  const { meshesOf } = await import("../assets/mesh_loader.ts");
+  const gltf = await new GltfAddons().parse(await fixtureBytes(), null);
+  const geometry = meshesOf(gltf.scene)[0].geometry;
+  const normal = geometry.attributes.normal;
+  assertEquals(normal.isInterleavedBufferAttribute, true, "the importer output is interleaved");
+  addOutlineNormals(three, geometry);
+  const outline = geometry.attributes.outlineNormal;
+  for (let i = 0; i < outline.count; i++) {
+    const length = Math.hypot(outline.getX(i), outline.getY(i), outline.getZ(i));
+    assertAlmostEquals(length, 1, 1e-3);
+    const dot = outline.getX(i) * normal.getX(i) + outline.getY(i) * normal.getY(i) +
+      outline.getZ(i) * normal.getZ(i);
+    assert(dot > 0, `vertex ${i}: the smoothed normal points the same way (dot ${dot})`);
+  }
 });

@@ -13,6 +13,7 @@ import { type ComponentData, defineComponent, field } from "@toyart/core";
 export const CharacterState = defineComponent("characterState", {
   doc:
     "Runtime state of a Character Controller. Written by physics; read by everyone. Use teleport() or applyKnockback() rather than writing it.",
+  authored: false,
   fields: {
     mode: field.enum(["grounded", "airborne", "wallSlide", "dash", "stunned"]),
     velocity: field.vec3({ unit: "m/s", doc: "Own velocity (platform carry excluded)." }),

@@ -12,8 +12,12 @@ export const CutoutMotion = defineComponent("cutoutMotion", {
   visual: true,
   fields: {
     wobble: field.boolean({ default: true }),
-    action: field.enum(["none", "popIn", "popOut", "flip", "fold", "flutter"], { default: "none" }),
-    actionStartTick: field.tick(),
+    action: field.enum(["none", "popIn", "popOut", "flip", "fold", "flutter"], {
+      default: "none",
+      runtime: true,
+      doc: "State: the running action, written by playCutout().",
+    }),
+    actionStartTick: field.tick({ doc: "State: Tick the running action started; -1 = never." }),
     phase: field.number({ default: -1 }),
   },
 });

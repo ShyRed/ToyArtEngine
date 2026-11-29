@@ -41,20 +41,50 @@ export function describe(value: unknown): string {
   return typeof value;
 }
 
-/** "a.b" / "b" when the prefix is empty. */
+/**
+ * "a.b" / "b" when the prefix is empty. A key that is empty or holds `.`, `[`, `]` or `"`
+ * (possible as a record key) is written as a quoted step, `a["x.y"]`, so a document path names
+ * exactly one value (the `negativeZero` and `nonFinite` lists of M04 §5.3, §5.5).
+ */
 export function join(path: string, key: string): string {
+  if (!PLAIN_PATH_KEY.test(key)) return `${path}[${JSON.stringify(key)}]`;
   return path === "" ? key : `${path}.${key}`;
 }
+
+/** A key written bare in a document path. */
+const PLAIN_PATH_KEY = /^[^.[\]"]+$/;
 
 /** Copy of a value the schema does not describe (unknown keys), so validation can still report it. */
 export function cloneUnknown(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(cloneUnknown);
   if (isPlainObject(value)) {
     const copy: Record<string, unknown> = {};
-    for (const key of Object.keys(value)) copy[key] = cloneUnknown(value[key]);
+    for (const key of Object.keys(value)) setOwnValue(copy, key, cloneUnknown(value[key]));
     return copy;
   }
   return value;
+}
+
+/**
+ * `target[key] = value` that always creates an own data property (M04 D16): a key taken from data
+ * that is "__proto__" never reaches the prototype setter (browsers keep `Object.prototype.__proto__`).
+ */
+export function setOwnValue(target: Record<string, unknown>, key: string, value: unknown): void {
+  if (key === "__proto__") {
+    Object.defineProperty(target, key, {
+      value,
+      writable: true,
+      enumerable: true,
+      configurable: true,
+    });
+  } else {
+    target[key] = value;
+  }
+}
+
+/** `object[key]` for a key taken from data: own properties only, never the prototype chain (D16). */
+export function ownValue(object: Record<string, unknown>, key: string): unknown {
+  return Object.hasOwn(object, key) ? object[key] : undefined;
 }
 
 export const VEC2_KEYS: readonly string[] = ["x", "y"];

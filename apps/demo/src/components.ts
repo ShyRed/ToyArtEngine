@@ -1,18 +1,19 @@
 /**
- * The demo's Game Components: Gear, Portal and FallRespawn (M02 contract §11.3).
+ * The demo's Game Components: Gear, GearGate and FallRespawn (M02 contract §11.3, M04 §14.7). The
+ * wind-up mouse's Component lives with its Systems in `src/enemies/`.
  *
- * Components are plain data. The Systems in `src/systems/` give them behaviour, and the Levels in
- * `src/levels/` place them.
+ * Components are plain data. The Systems in `src/systems/` give them behaviour, and the Level and
+ * Prefab documents in `content/` place them.
  *
  * @module
  */
 
 import { type ComponentData, defineComponent, field } from "@toyart/engine";
 
-/** A collectible gear: put it on a sensor collider on layer `pickup`, with a unique `name`. */
+/** A collectible gear: put it on a sensor collider on layer `pickup`, in a Level document. */
 export const Gear = defineComponent("gear", {
   doc:
-    "A collectible gear on a sensor collider (layer pickup). Its name must be unique across the demo: progress remembers gears by name.",
+    "A collectible gear on a sensor collider (layer pickup). Its Stable ID (the Level entry id) must be unique across the demo's Levels: progress remembers gears by it.",
   fields: {
     collected: field.boolean({
       doc:
@@ -21,12 +22,11 @@ export const Gear = defineComponent("gear", {
   },
 });
 
-/** A doorway to another Level: put it on a sensor collider on layer `trigger`. */
-export const Portal = defineComponent("portal", {
+/** Keeps a `levelPortal` shut until the Player has collected enough gears. */
+export const GearGate = defineComponent("gearGate", {
   doc:
-    "Switches to another Level when the Player Character enters its sensor collider (layer trigger) with enough gears.",
+    "Opens the levelPortal on the same Entity once the Player has collected gearsNeeded gears in total (all Levels); shut before that.",
   fields: {
-    target: field.string({ maxLength: 64, doc: "A key of demoLevels." }),
     gearsNeeded: field.integer({
       min: 0,
       doc: "Gears the Player must have collected in total (all Levels) to pass.",
@@ -46,7 +46,7 @@ export const FallRespawn = defineComponent("fallRespawn", {
 declare module "@toyart/engine" {
   interface ComponentTypes {
     gear: ComponentData<typeof Gear>;
-    portal: ComponentData<typeof Portal>;
+    gearGate: ComponentData<typeof GearGate>;
     fallRespawn: ComponentData<typeof FallRespawn>;
   }
 }

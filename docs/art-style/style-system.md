@@ -7,7 +7,7 @@ it; nothing else hard-codes look values.
 
 > Status: implemented in M03. The binding API is [m03-runtime-api.md](../architecture/m03-runtime-api.md) §3–§4; the
 > source of truth for the shape is `packages/style/src/style_preset.ts` and the generated JSON Schema
-> `packages/style/presets/style-preset.schema.json`. The type below is an abbreviated summary.
+> `schemas/style-preset.schema.json` (moved there in M04, ADR 0049). The type below is an abbreviated summary.
 
 ## Package ownership
 
@@ -230,6 +230,7 @@ export interface AnimationFeel {
   squashClamp: [number, number]; // e.g. [0.6, 1.4]
   springs: { bouncy: SpringParams; snappy: SpringParams; soft: SpringParams };
   idle: { breathScale: number; breathPeriodS: [number, number]; swayDeg: [number, number] };
+  steppingFps: number; // M04 Stop-motion Stepping (ANI-08): 0 = full rate (both presets); 12 = "on twos"
 }
 
 export interface LivingStyle {

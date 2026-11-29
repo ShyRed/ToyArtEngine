@@ -1,32 +1,43 @@
 /**
- * Helpers for the demo's headless tests: start a Game on a demo Level, find the Player, step until
- * something happens. Tests drive the Player only through injected input (and `teleport` to skip
- * the walk between two checks), exactly as a Player or an AI agent would.
+ * Helpers for the demo's headless tests: start a Game on the demo project (the same Project
+ * Definition, content files and Level documents the page uses), find Entities by Stable ID, step
+ * until something happens. Tests drive the Player only through injected input (and `teleport` to
+ * skip the walk between two checks), exactly as a Player or an AI agent would.
  *
  * @module
  */
 
 import { assert } from "@std/assert";
-import {
-  createGame,
-  type Entity,
-  type HeadlessGame,
-  type LevelDefinition,
-  type Vec3,
-} from "@toyart/engine";
-import { demoPlugin } from "../demo_plugin.ts";
+import { createGame, type Entity, type HeadlessGame, type Plugin, type Vec3 } from "@toyart/engine";
+import { demoProject } from "../../toyart.project.ts";
 
-/** A headless demo Game, started on `level` (Rapier loaded, Level settled). The caller stops it. */
-export async function startDemo(level: LevelDefinition): Promise<HeadlessGame> {
-  const game = createGame({ headless: true, plugins: [demoPlugin], level });
+/** The demo's Level Asset IDs. */
+export type DemoLevelId = "level.tabletop" | "level.shelf-one";
+
+/**
+ * A headless demo Game on `demoProject`, started on `level` (its documents loaded from
+ * `content/`, Rapier loaded, the Level settled). Extra `plugins` (test recorders, the HUD) come
+ * after the project's. The caller stops it.
+ */
+export async function startDemo(
+  level: DemoLevelId = "level.tabletop",
+  plugins: readonly Plugin[] = [],
+): Promise<HeadlessGame> {
+  const game = createGame({ headless: true, project: demoProject, level, plugins: [...plugins] });
   await game.start();
   return game;
 }
 
-/** The Player of the current Level (the Entity named `player`); fails the test when missing. */
+/** The live Entity with Stable ID `uid` (a Level entry id such as "player" or "book-stack"). */
+export function entityByUid(game: HeadlessGame, uid: string): Entity | undefined {
+  const id = game.world.resource("stableIds").get(uid);
+  return id === undefined ? undefined : game.world.get(id);
+}
+
+/** The Player of the current Level (Stable ID `player`); fails the test when missing. */
 export function playerOf(game: HeadlessGame): Entity {
-  const player = game.world.findByName("player");
-  assert(player?.transform !== undefined, "the Level spawns an Entity named player");
+  const player = entityByUid(game, "player");
+  assert(player?.transform !== undefined, "the Level spawns an Entity with the Stable ID player");
   assert(player.characterState !== undefined, "the player has a Character Controller");
   return player;
 }
@@ -37,30 +48,31 @@ export function playerPosition(game: HeadlessGame): Readonly<Vec3> {
 }
 
 /**
- * Steps one Tick at a time until `done()` is true; fails the test after `maxTicks` Ticks.
- * Returns the number of Ticks it ran.
+ * Steps one Tick at a time (through `stepAsync`, so a Level switch that waits for its documents is
+ * awaited) until `done()` is true; fails the test after `maxTicks` Ticks. Returns the number of
+ * Ticks it ran.
  */
-export function stepUntil(
+export async function stepUntil(
   game: HeadlessGame,
   done: () => boolean,
   maxTicks: number,
   what = "the condition",
-): number {
+): Promise<number> {
   for (let ticks = 0; ticks < maxTicks; ticks++) {
     if (done()) return ticks;
-    game.step(1);
+    await game.stepAsync(1);
   }
   assert(done(), `${what} did not happen within ${maxTicks} Ticks`);
   return maxTicks;
 }
 
-/** Names of every gear collected so far (sorted), from the `progress` Resource. */
+/** Stable IDs of every gear collected so far (sorted), from the `progress` Resource. */
 export function collectedGears(game: HeadlessGame): string[] {
   return [...game.world.resource("progress").collected].sort();
 }
 
-/** Names of the gears present in the current Level (sorted). */
+/** Stable IDs of the gears present in the current Level (sorted). */
 export function gearsInLevel(game: HeadlessGame): string[] {
-  return game.world.query({ with: ["gear", "name"] }).entities.map((gear) => gear.name.value)
+  return game.world.query({ with: ["gear", "uid"] }).entities.map((gear) => gear.uid.value)
     .sort();
 }

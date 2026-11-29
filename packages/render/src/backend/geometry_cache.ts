@@ -12,9 +12,11 @@
  *   the unit box. They are reference counted; unused ones are disposed once more than
  *   {@link MAX_IDLE_KEYED} pile up (a size tween would otherwise grow the cache without bound).
  *
- * Every geometry carries `position`, `normal` and the smoothed `outlineNormal` (computed once at
- * creation, outlined or not), so the attribute set never varies and a hull added later never needs
- * a new geometry variant (M03 contract §6.1, §7.1). The builders are in `geometry_builders.ts`.
+ * Every geometry carries `position`, `normal`, the smoothed `outlineNormal` (computed once at
+ * creation, outlined or not) and `toyBindPosition` (a copy of the unit-box position, which the mesh
+ * kinds of the toy graph read since M04 §12.4), so the attribute set never varies and a hull added
+ * later never needs a new geometry variant (M03 contract §6.1, §7.1). The builders are in
+ * `geometry_builders.ts`.
  *
  * @module
  */
@@ -26,6 +28,7 @@ import {
   normalizeToUnitBox,
   RADIAL_SEGMENTS,
 } from "./geometry_builders.ts";
+import { addUnitBindPositions } from "./models/bind_position.ts";
 import { addOutlineNormals } from "./outline/smooth_normals.ts";
 import type { BufferGeometry, ThreeModule } from "./three_types.ts";
 
@@ -70,7 +73,7 @@ export class GeometryCache {
     let entry = this.#keyed.get(key);
     if (entry === undefined) {
       const built = normalizeToUnitBox(this.#buildKeyed(shape, size, cornerRadius));
-      const geometry = addOutlineNormals(this.#three, built);
+      const geometry = addUnitBindPositions(this.#three, addOutlineNormals(this.#three, built));
       entry = { geometry, references: 0 };
       this.#keyed.set(key, entry);
       this.#byGeometry.set(geometry, key);
@@ -117,7 +120,10 @@ export class GeometryCache {
   #unitGeometry(shape: MeshShape): BufferGeometry {
     let geometry = this.#unit.get(shape);
     if (geometry === undefined) {
-      geometry = addOutlineNormals(this.#three, this.#buildUnit(shape));
+      geometry = addUnitBindPositions(
+        this.#three,
+        addOutlineNormals(this.#three, this.#buildUnit(shape)),
+      );
       this.#unit.set(shape, geometry);
     }
     return geometry;

@@ -1,0 +1,39 @@
+{
+  "$schema": "../schemas/prefab.schema.json",
+  "type": "prefab",
+  "formatVersion": 1,
+  "id": "prefab.block",
+  "componentVersions": {
+    "collider": 1,
+    "mesh": 1,
+    "transform": 1
+  },
+  "doc": "A solid toy block, lacquered light-wood by default: drawn as a rounded block, it collides as a sharp box of the same size, so neighbouring blocks form one flat surface. Instances set transform.position, mesh.size and collider.shape.size (the same size), and optionally mesh.color and mesh.family.",
+  "entities": [
+    {
+      "id": "root",
+      "collider": {
+        "shape": {
+          "kind": "box",
+          "size": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          }
+        }
+      },
+      "mesh": {
+        "color": "light-wood",
+        "cornerRadius": 0.04,
+        "family": "wood",
+        "shape": "roundedBox",
+        "size": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "transform": {}
+    }
+  ]
+}

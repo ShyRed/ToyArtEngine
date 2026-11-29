@@ -4,8 +4,8 @@
  *
  * `usedCameraYawDeg` reads `camera.yawDeg` from the Tick-evaluated Style Vector (`style.vector`),
  * so camera-relative movement stays deterministic while a style transition moves the yaw, and no
- * Tick System materializes `style.preset`. The M02 names `selectActiveCamera` and
- * `activeCameraYawDeg` stay as deprecated aliases until M04.
+ * Tick System materializes `style.preset`. The deprecated M02 names `selectActiveCamera`
+ * and `activeCameraYawDeg` were removed in M04.
  *
  * @module
  */
@@ -79,9 +79,3 @@ export function usedCameraYawDeg(world: World): number {
       return used.camera.yawDeg;
   }
 }
-
-/** @deprecated Use {@link selectUsedCamera} (M03 §11.3); kept until M04. */
-export const selectActiveCamera: typeof selectUsedCamera = selectUsedCamera;
-
-/** @deprecated Use {@link usedCameraYawDeg} (M03 §11.3); kept until M04. */
-export const activeCameraYawDeg: typeof usedCameraYawDeg = usedCameraYawDeg;

@@ -36,16 +36,18 @@ export const PlatformPath = defineComponent("platformPath", {
     progress: field.number({
       default: 0,
       min: 0,
+      runtime: true,
       doc:
-        "Segment index + fraction: 0 .. points.length - 1 (pingPong, once) or 0 .. points.length (loop, where segment points.length - 1 runs from the last point back to the first). Tweenable.",
+        "State: segment index + fraction: 0 .. points.length - 1 (pingPong, once) or 0 .. points.length (loop, where segment points.length - 1 runs from the last point back to the first). Tweenable.",
     }),
     direction: field.integer({
       default: 1,
       min: -1,
       max: 1,
+      runtime: true,
       doc: "Runtime: +1 forward, -1 backward (pingPong).",
     }),
-    pauseEndTick: field.tick({ doc: "Runtime." }),
+    pauseEndTick: field.tick({ doc: "Runtime: Tick the waypoint pause ends; -1 = not pausing." }),
     spinDegPerS: field.vec3({
       unit: "deg/s",
       doc: "Continuous rotation about the body origin, World axes.",

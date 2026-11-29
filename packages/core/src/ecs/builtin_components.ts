@@ -1,6 +1,6 @@
 /**
- * Built-in Components (CORE-13): `transform`, `parent`, `name`, `hidden`, and the Floating Origin
- * Resource type.
+ * Built-in Components (CORE-13): `transform`, `parent`, `name`, `hidden`, `uid` (M04 §4.3), and
+ * the Floating Origin Resource type.
  *
  * @module
  */
@@ -36,6 +36,14 @@ export const Name = defineComponent("name", {
 /** Tag: not drawn (still simulated). */
 export const Hidden = defineComponent("hidden", { doc: "Not drawn; still simulated.", fields: {} });
 
+/** "uid": the Entity's Stable ID. Written as "id" in documents; authored: false (the key is not a Component key there). */
+export const Uid = defineComponent("uid", {
+  doc:
+    'The Entity\x27s Stable ID: survives saving, loading and (M09) the network; documents write it as "id".',
+  fields: { value: field.stableId() },
+  authored: false,
+});
+
 /** Resource "floatingOrigin". Zero in M01; M13 Recenters move it. */
 export interface FloatingOrigin {
   readonly position: Readonly<Vec3>;
@@ -49,5 +57,6 @@ declare module "./type_maps.ts" {
     parent: ComponentData<typeof Parent>;
     name: ComponentData<typeof Name>;
     hidden: ComponentData<typeof Hidden>;
+    uid: ComponentData<typeof Uid>;
   }
 }

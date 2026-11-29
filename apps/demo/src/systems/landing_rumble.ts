@@ -9,7 +9,6 @@
  */
 
 import { defineSystem, emitParticles } from "@toyart/engine";
-import { PLAYER_HALF_HEIGHT } from "../player.ts";
 
 /** Landings faster than this (downward, m/s) rumble. A short hop off a book lands at about 5 m/s. */
 export const RUMBLE_LANDING_SPEED = 3;
@@ -23,24 +22,28 @@ export const LANDING_TRAUMA = 0.2;
 
 /**
  * postTick: on `characterLanded` of a Player Character with `speed > 3 m/s`, play the `thud`
- * Haptic Preset, add 0.2 Trauma to the camera named `camera` (clamped to 1) and emit a
+ * Haptic Preset, add 0.2 Trauma to every camera (clamped to 1; each demo Level has one) and emit a
  * `landingPuff` at the Player's feet.
  */
 export const landingRumble = defineSystem({
   doc: "A hard landing plays the thud rumble, adds Trauma to the camera and puffs dust.",
   phase: "postTick",
   reads: ["characterLanded"],
-  run(world, { events }) {
+  queries: { cameras: { with: ["camera"] } },
+  run(world, { events, queries }) {
     for (const landed of events.read("characterLanded")) {
       if (landed.speed <= RUMBLE_LANDING_SPEED) continue;
       const player = landed.entity === null ? undefined : world.get(landed.entity);
       if (player?.playerInput === undefined) continue;
       world.resource("haptics").play("thud");
-      const camera = world.findByName("camera")?.camera;
-      if (camera !== undefined) camera.trauma = Math.min(1, camera.trauma + LANDING_TRAUMA);
+      const cameras = queries.cameras.entities;
+      for (let i = 0; i < cameras.length; i++) {
+        cameras[i].camera.trauma = Math.min(1, cameras[i].camera.trauma + LANDING_TRAUMA);
+      }
       if (player.transform !== undefined) {
         const { x, y, z } = player.transform.position;
-        emitParticles(world, "landingPuff", { x, y: y - PLAYER_HALF_HEIGHT, z });
+        const feet = y - (player.characterController?.height ?? 0) / 2;
+        emitParticles(world, "landingPuff", { x, y: feet, z });
       }
     }
   },

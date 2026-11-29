@@ -22,8 +22,12 @@ export const IdleMotion = defineComponent("idleMotion", {
     pulse: field.boolean({ default: false }),
     /** -1 = from a hash of the Entity id (principles.md §9.4). */
     phase: field.number({ default: -1 }),
-    /** State: current spin angle about spinAxis, accumulated per Tick (so a motionScale fade never jumps). */
-    spinDeg: field.number({ unit: "deg" }),
+    spinDeg: field.number({
+      unit: "deg",
+      runtime: true,
+      doc:
+        "State: current spin angle about spinAxis, accumulated per Tick (so a motionScale fade never jumps).",
+    }),
   },
 });
 

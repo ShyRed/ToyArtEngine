@@ -2,7 +2,15 @@
  * Render sync (§7.4, M03 §7.1, §7.4, §11.2): query hooks → Object3D slots, interpolation, the
  * visual pose (transform, `mesh.offset`, `feelPose`), the Floating Origin offset, materials by
  * reference, outline hulls and blob shadows. The only file that assigns Object3D.position
- * (invariant 7): every other backend file places objects through {@link placeObject}.
+ * (invariant 7): every other backend file places objects through {@link placeObject}. Creating and
+ * restyling the mesh of a slot lives in `mesh_sync.ts` (split in M04, next to `model_sync.ts`).
+ *
+ * M04 (§12.1): Entities with `model` are drawn by the model slots of {@link ModelSync} (loading,
+ * model or checker toy block), placed here like meshes: native size × `transform.scale` ×
+ * `model.offset.scale`, feel pivots from the bounds, footprint = bounds x/z × scale. One renderable
+ * per Entity, by precedence `model` > `paperCutout` > `mesh` (TAE2015, `renderable_precedence.ts`).
+ * Stop-motion model slots (ANI-08) show `feelPose` without interpolation and, with
+ * `holdTransform`, their transform too (`skinning/stepping.ts`).
  *
  * Each slot keeps a float64 snapshot of the previous and the current Tick (`mesh_snapshot.ts`).
  * `render.snapshot` (postTick) shifts current into previous and reads the live Components;
@@ -25,30 +33,46 @@ import {
 } from "@toyart/core";
 import { hullRolesFor } from "../outline/outline_params.ts";
 import type { QualitySettings } from "../quality.ts";
-import { GeometryCache } from "./geometry_cache.ts";
+import type { GeometryCache } from "./geometry_cache.ts";
 import type { ToyMaterials } from "./materials/toy_materials.ts";
 import {
   CURRENT,
   liveEqualsCurrent,
   mix,
+  OFFSET_SCALE,
   PREVIOUS,
   SCALE,
   STATE,
   writeState,
 } from "./mesh_snapshot.ts";
+import {
+  createMeshSlot,
+  type MeshSyncContext,
+  releaseMeshSlot,
+  restyleMeshSlot,
+} from "./mesh_sync.ts";
+import { type ModelCounts, ModelSync } from "./models/model_sync.ts";
+import type { ModelSlot } from "./models/model_slot.ts";
+import { RenderablePrecedence } from "./models/renderable_precedence.ts";
 import { Hulls } from "./outline/hull_meshes.ts";
-import type { MeshEntity, MeshSlot, RenderSyncOptions, SyncFrame } from "./render_sync_types.ts";
+import type {
+  DrawnSlot,
+  MeshEntity,
+  MeshSlot,
+  RenderSyncOptions,
+  SyncFrame,
+} from "./render_sync_types.ts";
 import type { SyncExtension } from "./seams.ts";
 import { BlobShadows } from "./shadows/blob_shadows.ts";
+import { ModelSkinning } from "./skinning/skinning_system.ts";
+import { steppedAlpha, transformAlpha } from "./skinning/stepping.ts";
 import { composeSlotPose, createSlotPose } from "./slot_pose.ts";
-import { materialPartsOf, readSlotStyle, type SlotStyle, slotStyleChanged } from "./slot_style.ts";
 import type { Object3D, Scene, ThreeModule } from "./three_types.ts";
 
 export type { MeshLayer, MeshSlot, RenderSyncOptions, SyncFrame } from "./render_sync_types.ts";
 
 const scratchRelative: Vec3 = vec3.create();
 const pose = createSlotPose();
-const style: SlotStyle = readSlotStyle(undefined);
 
 /**
  * Writes `object.position` as the float32-safe position of `worldPosition` relative to the
@@ -73,11 +97,16 @@ export class RenderSync {
   readonly hulls: Hulls;
   /** Blob shadows of the slots (§7.4); add `blobs.mesh` to the scene once. */
   readonly blobs: BlobShadows;
-  readonly #three: ThreeModule;
+  /** glTF model slots (M04 §12.1). */
+  readonly models: ModelSync;
+  /** Pose sampling of the skinned model slots (`render.skinning`, M04 §12.6). */
+  readonly skinning: ModelSkinning;
+  readonly #precedence: RenderablePrecedence;
   readonly #world: World;
   readonly #scene: Scene;
   readonly #geometries: GeometryCache;
   readonly #materials: ToyMaterials;
+  readonly #meshContext: MeshSyncContext;
   readonly #byId = new Map<EntityId, MeshSlot>();
   readonly #unsubscribe: Unsubscribe[] = [];
   readonly #extensions: SyncExtension[] = [];
@@ -92,12 +121,22 @@ export class RenderSync {
     materials: ToyMaterials,
     options: RenderSyncOptions,
   ) {
-    this.#three = three;
     this.#world = world;
     this.#scene = scene;
     this.#geometries = geometries;
     this.#materials = materials;
     this.hulls = new Hulls(three, hullRolesFor(options.quality.outlineRoles));
+    this.#meshContext = { three, world, geometries, materials, hulls: this.hulls };
+    this.skinning = new ModelSkinning(world);
+    this.models = new ModelSync({
+      three,
+      world,
+      geometries,
+      materials,
+      hulls: this.hulls,
+      skinning: this.skinning,
+    });
+    this.#precedence = new RenderablePrecedence(world);
     this.blobs = new BlobShadows(three, options.shared, {
       cameraPhysics: options.cameraPhysics,
       hasFloorChannel: options.quality.ao !== "off",
@@ -108,11 +147,16 @@ export class RenderSync {
   /** Subscribes to the query hooks (existing Entities get slots at once). Call outside phases. */
   start(): void {
     this.#started = true;
-    const query = this.#world.query({ with: ["transform", "mesh"], without: ["paperCutout"] });
+    const query = this.#world.query({
+      with: ["transform", "mesh"],
+      without: ["paperCutout", "model"],
+    });
     this.#unsubscribe.push(
       query.onEntityAdded((entity) => this.#add(entity)),
       query.onEntityRemoved((entity) => this.#remove(entity.id)),
     );
+    this.models.start(this.#scene);
+    this.#precedence.start();
     for (const extension of this.#extensions) extension.attach(this.#world, this.#scene);
   }
 
@@ -128,9 +172,19 @@ export class RenderSync {
     this.blobs.setFloorChannel(quality.ao !== "off");
   }
 
-  /** The slot of an Entity, if it is drawn. */
+  /** The mesh slot of an Entity, if it is drawn as a mesh. */
   slotOf(id: EntityId): MeshSlot | undefined {
     return this.#byId.get(id);
+  }
+
+  /** The mesh or model slot of an Entity, if it is drawn (camera follow, objectOf). */
+  drawnSlotOf(id: EntityId): DrawnSlot | undefined {
+    return this.#byId.get(id) ?? this.models.slotOf(id);
+  }
+
+  /** Counts the model slots by what they draw (`renderInfo().models`). */
+  modelCounts(out: ModelCounts): ModelCounts {
+    return this.models.counts(out);
   }
 
   /** `render.snapshot` (postTick): previous <- current; current <- live Components. */
@@ -141,6 +195,7 @@ export class RenderSync {
       slot.snapshot.copyWithin(PREVIOUS, CURRENT, CURRENT + STATE);
       writeState(slot.snapshot, CURRENT, slot.entity);
     }
+    this.models.snapshot();
   }
 
   /** `render.sync` (preRender): restyle, interpolate, place; then extensions and blob shadows. */
@@ -156,18 +211,31 @@ export class RenderSync {
         writeState(slot.snapshot, PREVIOUS, slot.entity);
         writeState(slot.snapshot, CURRENT, slot.entity);
       }
-      this.#restyle(slot);
+      restyleMeshSlot(this.#meshContext, slot);
       this.#place(slot, frame);
       slot.hidden = this.#world.has(slot.entity, "hidden");
       for (let e = 0; e < extensions.length; e++) extensions[e].update(slot, frame);
     }
-    this.blobs.update(slots, frame);
+    const models = this.models.slots;
+    for (let index = 0; index < models.length; index++) {
+      const slot = models[index];
+      this.models.prepare(slot, zeroTickFrame);
+      this.#placeModel(slot, frame);
+    }
+    this.blobs.update(slots, frame, models);
+  }
+
+  /** `render.skinning` (preRender, after sync): samples the skinned model slots. */
+  sample(frame: SyncFrame): void {
+    this.skinning.sample(this.models.slots, frame.alpha);
   }
 
   /** Removes every object, hull and blob mesh and stops listening. */
   dispose(): void {
     for (const unsubscribe of this.#unsubscribe) unsubscribe();
     this.#unsubscribe.length = 0;
+    this.#precedence.dispose();
+    this.models.dispose();
     for (const extension of this.#extensions) extension.detach();
     this.#extensions.length = 0;
     for (const slot of this.slots) {
@@ -184,49 +252,10 @@ export class RenderSync {
 
   #add(entity: MeshEntity): void {
     if (this.#byId.has(entity.id)) return;
-    const mesh = entity.mesh;
-    const inputs = readSlotStyle(entity);
-    const geometryKey = GeometryCache.keyOf(mesh.shape, mesh.size, mesh.cornerRadius);
-    const geometry = this.#geometries.acquire(
-      geometryKey,
-      mesh.shape,
-      mesh.size,
-      mesh.cornerRadius,
-    );
-    const materialEntry = this.#materials.acquireEntry(materialPartsOf(inputs));
-    const object = new this.#three.Mesh(geometry, materialEntry.handle.material);
-    object.name = `entity:${entity.id}`;
-    object.userData.entityId = entity.id;
-    object.castShadow = mesh.castShadow;
-    object.receiveShadow = mesh.receiveShadow;
-    const snapshot = new Float64Array(2 * STATE);
-    // New Entities never interpolate from the origin: previous = current = the spawn state.
-    writeState(snapshot, PREVIOUS, entity);
-    writeState(snapshot, CURRENT, entity);
-    const slot: MeshSlot = {
-      id: entity.id,
-      entity,
-      object,
-      snapshot,
-      worldPosition: vec3.copy(vec3.create(), entity.transform.position),
-      index: this.slots.length,
-      shape: mesh.shape,
-      sizeX: mesh.size.x,
-      sizeY: mesh.size.y,
-      sizeZ: mesh.size.z,
-      cornerRadius: mesh.cornerRadius,
-      ...inputs,
-      materialEntry,
-      layer: mesh.layer,
-      hidden: this.#world.has(entity, "hidden"),
-      baseY: entity.transform.position.y,
-      footprintX: mesh.size.x,
-      footprintZ: mesh.size.z,
-      groundY: Number.NaN,
-    };
+    const slot = createMeshSlot(this.#meshContext, entity, this.slots.length);
     this.slots.push(slot);
     this.#byId.set(entity.id, slot);
-    this.#scene.add(object);
+    this.#scene.add(slot.object);
     this.hulls.update(slot);
   }
 
@@ -243,8 +272,7 @@ export class RenderSync {
     slot.object.removeFromParent();
     // Cached geometry and materials stay for reuse (§7.4); both are reference counted, and unused
     // ones are disposed once too many pile up.
-    this.#geometries.release(slot.object.geometry);
-    this.#materials.release(slot.object.material);
+    releaseMeshSlot(this.#meshContext, slot);
   }
 
   #place(slot: MeshSlot, frame: SyncFrame): void {
@@ -261,45 +289,21 @@ export class RenderSync {
     slot.footprintZ = Math.abs(mesh.size.z * mix(s, SCALE + 2, t));
   }
 
-  /** Swaps geometry or material when their inputs changed, and keeps the hull in step. */
-  #restyle(slot: MeshSlot): void {
-    const mesh = slot.entity.mesh;
-    const object = slot.object;
-    let hullChanged = false;
-    if (
-      mesh.shape !== slot.shape || mesh.size.x !== slot.sizeX || mesh.size.y !== slot.sizeY ||
-      mesh.size.z !== slot.sizeZ || mesh.cornerRadius !== slot.cornerRadius
-    ) {
-      const key = GeometryCache.keyOf(mesh.shape, mesh.size, mesh.cornerRadius);
-      const previous = object.geometry;
-      object.geometry = this.#geometries.acquire(key, mesh.shape, mesh.size, mesh.cornerRadius);
-      this.#geometries.release(previous);
-      slot.shape = mesh.shape;
-      slot.sizeX = mesh.size.x;
-      slot.sizeY = mesh.size.y;
-      slot.sizeZ = mesh.size.z;
-      slot.cornerRadius = mesh.cornerRadius;
-      hullChanged = true;
-    }
-    readSlotStyle(slot.entity, style);
-    if (slotStyleChanged(slot, style)) {
-      const previous = object.material;
-      const entry = this.#materials.acquireEntry(materialPartsOf(style));
-      object.material = entry.handle.material;
-      this.#materials.release(previous);
-      slot.materialEntry = entry;
-      slot.color = style.color;
-      slot.family = style.family;
-      slot.role = style.role;
-      slot.outline = style.outline;
-      slot.rimScale = style.rimScale;
-      slot.parallaxLayer = style.parallaxLayer;
-      hullChanged = true;
-    }
-    slot.blobShadow = style.blobShadow;
-    if (hullChanged) this.hulls.update(slot);
-    object.castShadow = mesh.castShadow;
-    object.receiveShadow = mesh.receiveShadow;
-    slot.layer = mesh.layer;
+  /** Places a model slot's root: native size, bounds pivots, stepped feel and held transforms. */
+  #placeModel(slot: ModelSlot, frame: SyncFrame): void {
+    const s = slot.snapshot;
+    const t = transformAlpha(slot.stepFps, slot.holdTransform, frame.alpha);
+    const feelT = steppedAlpha(slot.stepFps, frame.alpha);
+    composeSlotPose(s, t, 1, 1, 1, slot.worldPosition, pose, slot.pivot, feelT);
+    placeObject(slot.object, pose.position, frame.origin);
+    const q = pose.rotation;
+    slot.object.quaternion.set(q.x, q.y, q.z, q.w);
+    slot.object.scale.set(pose.scale.x, pose.scale.y, pose.scale.z);
+    slot.baseY = pose.baseY;
+    const { min, max } = slot.bounds;
+    slot.footprintX = Math.abs((max.x - min.x) * mix(s, SCALE, t) * mix(s, OFFSET_SCALE, t));
+    slot.footprintZ = Math.abs(
+      (max.z - min.z) * mix(s, SCALE + 2, t) * mix(s, OFFSET_SCALE + 2, t),
+    );
   }
 }
