@@ -1,6 +1,6 @@
 # M16 Gameplay Kit and Starter Games
 
-**Status:** planned · **Depends on:** [M13](m13-open-world.md), [M15](m15-procedural-music.md) · **Features:** 20 · [Roadmap](README.md)
+**Status:** planned · **Depends on:** [M13](m13-open-world.md), [M15](m15-procedural-music.md), [M20](m20-local-coop.md) · **Features:** 20 · [Roadmap](README.md)
 
 ## Goal
 

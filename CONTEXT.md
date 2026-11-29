@@ -619,12 +619,23 @@ A Tick-based reading of an Action beyond pressed and held: buffered press (`pres
 time (`heldFor`), tap, double tap and chord (INP-05).
 _Avoid_: Input trigger, gesture
 
+**Local Player**:
+One of several Players sharing one device and one screen (local co-op, M20), with their own devices,
+Actions and Binding Contexts; a Player Character reads its Local Player's input through
+`playerInput.slot`.
+_Avoid_: Split-screen player, seat, controller N
+
 **Input Recording**:
 A sparse JSON record of the latched input of every Tick (Actions, Axes and the Tick device) that
 replays a session exactly.
 _Avoid_: Demo file, macro, input log
 
 ## Cameras
+
+**Group Camera**:
+One shared camera that frames every Local Player: it follows the group centre, pulls back as they
+spread, up to a zoom-out limit, then keeps stragglers in frame (REN-32, M20).
+_Avoid_: Split-screen camera, party camera
 
 **Camera Rig**:
 How a camera follows its target: three-quarter, side-scroller, follow, orbit or free (`camera.rig`;
