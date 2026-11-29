@@ -25,30 +25,31 @@ How ToyArtEngine gets from an empty scaffold to 1.0. The roadmap groups the feat
 
 ## Milestones
 
-| ID                                             | Milestone                             | Goal                                                                                       | Depends on    | Features | Status      |
-| ---------------------------------------------- | ------------------------------------- | ------------------------------------------------------------------------------------------ | ------------- | -------- | ----------- |
-| [M00](m00-foundations.md)                      | Foundations                           | Monorepo, toolchains, CI, docs; stub packages build and test                               | -             | 12       | done        |
-| [M01](m01-hello-toy-world.md)                  | Hello Toy World                       | ECS, loop, WebGPU renderer, toon material, top-down camera, Actions in the sandbox         | M00           | 35       | done        |
-| [M02](m02-physics-and-controllers.md)          | Physics and Character Controllers     | Rapier, platformer/top-down/third-person controllers with game-feel knobs and cameras      | M01           | 25       | done        |
-| [M03](m03-style-system.md)                     | Style System v1                       | Diorama and Storybook presets, blending, outlines, post FX, toy materials, Quality Presets | M01           | 25       | done        |
-| [M04](m04-assets-levels-animation.md)          | Assets, Levels and Animation          | Asset IDs, glTF/textures, Level/Prefab JSON with migrations, skeletal animation            | M03           | 32       | done        |
-| [M05](m05-ui-layer.md)                         | UI Layer                              | HTML/CSS Overlay Slots, bindings, screen stack, Binding Contexts, Glyphs, localization     | M04           | 24       | in progress |
-| [M06](m06-server-foundations.md)               | Server Foundations                    | Hosting, dev proxy, accounts, SQLite, asset/project storage, Native AOT binaries           | M05           | 30       | planned     |
-| [M07](m07-first-game-template.md)              | First Game Template                   | `dotnet new toyart-game` builds and runs against packed engine packages                    | M06           | 8        | planned     |
-| [M08](m08-editor-v1.md)                        | Editor v1                             | In-place F1 editor: select, gizmos, inspector, Prefabs, undo/redo, save to server          | M02, M06      | 22       | planned     |
-| [M09](m09-protocol-and-rooms.md)               | Protocol and Rooms                    | MessagePack protocol, Rooms, replication with ownership, prediction, interpolation         | M06           | 28       | planned     |
-| [M10](m10-authority-actions-saves.md)          | Authority, Game Actions and Saves     | Ownership Transfer, delegated simulation, Rule Handlers, Edit Layers, Saves                | M07, M09      | 19       | planned     |
-| [M11](m11-procedural-building-blocks.md)       | Procedural Building Blocks            | Cosmetic TS Generators: toy meshes, Kit Pieces, grammars, plants, rocks, scatter           | M08           | 17       | planned     |
-| [M12](m12-critical-generators.md)              | Critical Generators                   | Deterministic C# terrain/layout/spawn Generators, cache, delivery, live regeneration       | M09, M11      | 15       | planned     |
-| [M13](m13-open-world.md)                       | Open World                            | Streaming rings, Floating Origin, persistent Edit Layers, Interest Management at scale     | M10, M12      | 28       | planned     |
-| [M14](m14-audio-and-sfx.md)                    | Audio and Procedural SFX              | Mixer, spatial audio, music playback, toy SFX synth, physics-driven sound                  | M02, M05      | 15       | planned     |
-| [M15](m15-procedural-music.md)                 | Procedural Music                      | Generative sequencer, adaptive layers, music clock, MIDI via toy synth                     | M14           | 5        | planned     |
-| [M16](m16-gameplay-kit-and-starters.md)        | Gameplay Kit and Starter Games        | Gameplay building blocks, default screens, side-scroller/top-down/Open World starters      | M13, M15      | 20       | planned     |
-| [M17](m17-distribution-and-operations.md)      | Distribution and Operations           | Lockstep NuGet releases, version check, Docker, HTTPS, backups, admin, deploy guides       | M09           | 12       | planned     |
-| [M18](m18-performance-mobile-accessibility.md) | Performance, Mobile and Accessibility | All PERF budgets met, touch controls and mobile `low`, accessibility options               | M13, M16      | 27       | planned     |
-| [M19](m19-release-candidate.md)                | 1.0 Release Candidate                 | API docs, how-to recipes, RC soak, 1.0.0 published                                         | M16, M17, M18 | 2        | planned     |
+| ID                                             | Milestone                             | Goal                                                                                       | Depends on    | Features | Status  |
+| ---------------------------------------------- | ------------------------------------- | ------------------------------------------------------------------------------------------ | ------------- | -------- | ------- |
+| [M00](m00-foundations.md)                      | Foundations                           | Monorepo, toolchains, CI, docs; stub packages build and test                               | -             | 12       | done    |
+| [M01](m01-hello-toy-world.md)                  | Hello Toy World                       | ECS, loop, WebGPU renderer, toon material, top-down camera, Actions in the sandbox         | M00           | 35       | done    |
+| [M02](m02-physics-and-controllers.md)          | Physics and Character Controllers     | Rapier, platformer/top-down/third-person controllers with game-feel knobs and cameras      | M01           | 25       | done    |
+| [M03](m03-style-system.md)                     | Style System v1                       | Diorama and Storybook presets, blending, outlines, post FX, toy materials, Quality Presets | M01           | 25       | done    |
+| [M04](m04-assets-levels-animation.md)          | Assets, Levels and Animation          | Asset IDs, glTF/textures, Level/Prefab JSON with migrations, skeletal animation            | M03           | 32       | done    |
+| [M05](m05-ui-layer.md)                         | UI Layer                              | HTML/CSS Overlay Slots, bindings, screen stack, Binding Contexts, Glyphs, localization     | M04           | 24       | done    |
+| [M06](m06-server-foundations.md)               | Server Foundations                    | Hosting, dev proxy, accounts, SQLite, asset/project storage, Native AOT binaries           | M05           | 30       | planned |
+| [M07](m07-first-game-template.md)              | First Game Template                   | `dotnet new toyart-game` builds and runs against packed engine packages                    | M06           | 8        | planned |
+| [M08](m08-editor-v1.md)                        | Editor v1                             | In-place F1 editor: select, gizmos, inspector, Prefabs, undo/redo, save to server          | M02, M06      | 22       | planned |
+| [M09](m09-protocol-and-rooms.md)               | Protocol and Rooms                    | MessagePack protocol, Rooms, replication with ownership, prediction, interpolation         | M06           | 28       | planned |
+| [M10](m10-authority-actions-saves.md)          | Authority, Game Actions and Saves     | Ownership Transfer, delegated simulation, Rule Handlers, Edit Layers, Saves                | M07, M09      | 19       | planned |
+| [M11](m11-procedural-building-blocks.md)       | Procedural Building Blocks            | Cosmetic TS Generators: toy meshes, Kit Pieces, grammars, plants, rocks, scatter           | M08           | 17       | planned |
+| [M12](m12-critical-generators.md)              | Critical Generators                   | Deterministic C# terrain/layout/spawn Generators, cache, delivery, live regeneration       | M09, M11      | 15       | planned |
+| [M13](m13-open-world.md)                       | Open World                            | Streaming rings, Floating Origin, persistent Edit Layers, Interest Management at scale     | M10, M12      | 28       | planned |
+| [M14](m14-audio-and-sfx.md)                    | Audio and Procedural SFX              | Mixer, spatial audio, music playback, toy SFX synth, physics-driven sound                  | M02, M05      | 15       | planned |
+| [M15](m15-procedural-music.md)                 | Procedural Music                      | Generative sequencer, adaptive layers, music clock, MIDI via toy synth                     | M14           | 5        | planned |
+| [M16](m16-gameplay-kit-and-starters.md)        | Gameplay Kit and Starter Games        | Gameplay building blocks, default screens, side-scroller/top-down/Open World starters      | M13, M15      | 20       | planned |
+| [M17](m17-distribution-and-operations.md)      | Distribution and Operations           | Lockstep NuGet releases, version check, Docker, HTTPS, backups, admin, deploy guides       | M09           | 12       | planned |
+| [M18](m18-performance-mobile-accessibility.md) | Performance, Mobile and Accessibility | All PERF budgets met, touch controls and mobile `low`, accessibility options               | M13, M16      | 27       | planned |
+| [M19](m19-release-candidate.md)                | 1.0 Release Candidate                 | API docs, how-to recipes, RC soak, 1.0.0 published                                         | M16, M17, M18 | 2        | planned |
+| [M20](m20-local-coop.md)                       | Local Co-op                           | Two to four Players on one device with one shared Group Camera; drop-in join               | M05, M10      | 7        | planned |
 
-Total: 401 features (288 Must + 113 Should).
+Total: 408 features (288 Must + 120 Should).
 
 ## Dependency graph
 
@@ -80,6 +81,9 @@ flowchart TD
   M14 --> M15["M15 Procedural Music"]
   M13 --> M16["M16 Gameplay Kit and Starters"]
   M15 --> M16
+  M05 --> M20["M20 Local Co-op"]
+  M10 --> M20
+  M20 --> M16
   M09 --> M17["M17 Distribution and Operations"]
   M16 --> M18["M18 Performance, Mobile, A11y"]
   M16 --> M19["M19 1.0 Release Candidate"]
@@ -95,6 +99,7 @@ flowchart TD
 - M07 (template), M08 (editor) and M09 (protocol) in parallel after M06.
 - M14 and M15 (audio) any time after M02 and M05.
 - M17 (distribution and operations) any time after M09.
+- M20 (local co-op) any time after M10 and before M16; its Group Camera any time.
 
 ## Changes to the suggested sequence
 
@@ -119,6 +124,10 @@ procedural, open world, audio, music, distribution, hardening, RC) was refined a
 6. **Saves (WLD-06) in M10, not in server foundations:** Game World persistence (SRV-12) is built on Edit
    Layers (PROC-27), and single-player runs as a one-Player Room (SRV-29, M09).
 7. **Settings and default screens (UI-15, UI-04) in M16:** settings need audio buses (AUD-02, M14).
+8. **New M20 Local Co-op (added after M05).** Several Players on one device share one Group Camera,
+   as in party games and platformers. True split-screen (a viewport per Player) is not planned: it
+   would cost roughly twice as much (a camera, HUD, audio listener and streaming focus per view) for
+   fewer Games. M20 is numbered last but finishes before M16, so the starter Games build on it.
 
 ## Traceability
 

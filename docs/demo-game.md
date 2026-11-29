@@ -35,14 +35,14 @@ the neutral terms of the art-style docs.
 About 15 to 30 minutes of play: the hub, 3 to 4 shelf levels, one boss. Collectibles per level
 (main parts plus optional bonus buttons) give a reason to replay.
 
-| Rule              | Decision                                                                                          |
-| ----------------- | ------------------------------------------------------------------------------------------------- |
-| Location          | `apps/demo/` (Vite app run through Deno, like the sandbox), public engine API only                |
-| Content authoring | Levels and Prefabs are JSON under `apps/demo/content/` from M04; edited in the F1 editor from M08 |
-| Procedural parts  | Cosmetic decoration from M11, generated layouts (critical Generators) from M12 where they fit     |
-| Multiplayer       | Single-player until M09; 2 to 4 player drop-in co-op afterwards; shared Open World hub at M13     |
-| Assets            | Procedural or self-made only (meshes, textures, sound, music); no third-party asset packs         |
-| Tests             | Headless smoke tests per slice (`*_test.ts`), one Playwright path through the demo                |
+| Rule              | Decision                                                                                                                           |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| Location          | `apps/demo/` (Vite app run through Deno, like the sandbox), public engine API only                                                 |
+| Content authoring | Levels and Prefabs are JSON under `apps/demo/content/` from M04; edited in the F1 editor from M08                                  |
+| Procedural parts  | Cosmetic decoration from M11, generated layouts (critical Generators) from M12 where they fit                                      |
+| Multiplayer       | Single-player until M09; 2 to 4 player drop-in co-op afterwards; shared Open World hub at M13; 2 to 4 Players on one screen at M20 |
+| Assets            | Procedural or self-made only (meshes, textures, sound, music); no third-party asset packs                                          |
+| Tests             | Headless smoke tests per slice (`*_test.ts`), one Playwright path through the demo                                                 |
 
 ## Slices per milestone
 
@@ -69,6 +69,7 @@ shapes, flat colors) until the milestone that brings the matching feature.
 | M17       | Deployable demo (Docker image, deploy guide)                                                                                                                                                                                                                                    |
 | M18       | Touch controls, mobile `low` preset, accessibility options                                                                                                                                                                                                                      |
 | M19       | Polish; the demo is the 1.0 showcase                                                                                                                                                                                                                                            |
+| M20       | Local co-op: two Players on the Tabletop and Shelf 1 with one shared camera (finishes before M16)                                                                                                                                                                               |
 
 ## The M02 slice
 
