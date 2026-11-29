@@ -1,6 +1,6 @@
 # M05 UI Layer
 
-**Status:** in progress (implemented and verified locally: every exit criterion passes and `deno task verify` is green; CI and the manual checks are pending, see [Open issues](#open-issues)) · **Depends on:** [M04](m04-assets-levels-animation.md) · **Features:** 24 · [Roadmap](README.md)
+**Status:** done (CI green on PR #7; the open manual checks are listed under [Open issues](#open-issues)) · **Depends on:** [M04](m04-assets-levels-animation.md) · **Features:** 24 · [Roadmap](README.md)
 
 ## Goal
 
@@ -66,7 +66,7 @@ the same Overlay Slots and theme variables.
 - Overlay Slots respect safe-area insets at a 360 x 640 CSS px viewport; touch targets are at least 44 px.
 - An axe-core (or equivalent) check of the pause menu reports no violations.
 
-| Exit criterion                         | State (local Windows runs, see Verification record; CI pending)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| Exit criterion                         | State (local Windows runs and CI on PR #7, see Verification record)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 1 Counter ≤ 1 DOM write per Frame      | Passed locally. Headless [`flush_test.ts`](../../packages/ui/src/bindings/flush_test.ts) (a Resource incremented every Tick, `step(3)` × 20 → exactly 20 `data` writes; an unchanged Bound writes only its first render and has 0 changes); browser [`ui.e2e.ts`](../../apps/sandbox/e2e/ui.e2e.ts) step 1 (`coinStress on`, a MutationObserver on the gear counter over 120 Frames: records ≤ Frames and ≥ 60, equal to `boundWrites("sandbox.gears")`).                                                                                                                                                                                                                                                                                                                                                                                   |
 | 2 Esc / Start → pause, `menu`, release | Passed locally. Headless [`pause_screen_test.ts`](../../apps/sandbox/src/ui/pause_screen_test.ts) (held Space, Escape → `["pause"]`, stack `gameplay, menu`, `released("jump")` one Frame after the push, Tick Hold `ui.screen:pause`, Enter on Resume never reports `pressed("jump")`); [`binding_contexts_test.ts`](../../packages/input/src/contexts/binding_contexts_test.ts) and [`context_replay_test.ts`](../../packages/input/src/contexts/context_replay_test.ts); browser [`ui.e2e.ts`](../../apps/sandbox/e2e/ui.e2e.ts) (the gamepad stub's Start opens the pause Screen; a keyboard-only walk over every item and both Choice Steppers, into Controls and back, with no mouse call). The M02 Input Recordings replay unchanged.                                                                                                |
@@ -170,11 +170,12 @@ Benches (contract §19.5; `deno bench`, same machine):
 | Routing recompile on push + release, 5-deep stack               | ≤ 0.05 ms           | 6.8 µs                          |
 | Pushing the pause Screen (six items, fake DOM)                  | ≤ 2 ms              | 14.2 µs                         |
 | 50 anchors, moving camera (fake projector)                      | ≤ 0.2 ms per Frame  | 2.7 µs                          |
-| Eager chunk growth since M04 (gzip)                             | ≤ 58 kB (cap 62 kB) | +54.2 kB sandbox, +55.2 kB demo |
+| Eager chunk growth since M04 (gzip)                             | ≤ 58 kB (cap 62 kB) | +55.1 kB sandbox, +56.1 kB demo |
 
-CI (to be filled in from the M05 PR's first green run): job durations, including the new `ui` shard
-(every job has `timeout-minutes: 10`), and the Linux `assets:check` result for the new String Tables
-and the Glyph Set.
+CI (PR #7, all 19 checks green): the longest job took 4m47s (the Deno job, `test:alloc` now
+optimizing synchronously), then E2E capture-hello-quality 4m36s and E2E visual-3 3m45s; the new `ui`
+shard took 3m22s. Every job stays well under its 10-minute limit. `assets:check` passes on the Linux
+runner, so the new String Tables and the demo's Glyph Set import byte-identically there.
 
 ## Open issues
 
