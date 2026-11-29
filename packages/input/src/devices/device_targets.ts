@@ -43,4 +43,54 @@ export interface DeviceTargets {
   readonly isTouchDevice: boolean;
   /** navigator.vibrate bound to navigator; undefined where missing. */
   readonly vibrate?: (pattern: number) => boolean;
+  /**
+   * Since M05 (§8.7): this Game's modal and dev layers, which decide who owns a keydown. Absent:
+   * the M01 rule everywhere (every form control owns its keys).
+   */
+  readonly keyboardScope?: KeyboardScope;
+  /**
+   * Since M05 (§8.7): the Overlay root. Pointer use there (a click or tap in a Screen, whose
+   * backdrop hides the canvas) switches the Active Device like the canvas does; it drives no
+   * control. Absent: only canvas pointer use switches it.
+   */
+  readonly uiPointer?: EventTargetLike;
+}
+
+/** Where this Game's menus and dev panels live (attachDevices option, set by engine glue; M05 §8.7). */
+export interface KeyboardScope {
+  /** The Game's `modal` layer, or null (headless, before attach). */
+  readonly menuLayer: () => Element | null;
+  /** The Game's `dev` layer, or null. */
+  readonly devLayer: () => Element | null;
+}
+
+/** `input` types that are not text entry (they stay navigable by menu Actions inside a Screen). */
+const NON_TEXT_INPUT_TYPES: ReadonlySet<string> = new Set([
+  "range",
+  "checkbox",
+  "radio",
+  "color",
+  "file",
+  "button",
+  "submit",
+  "reset",
+  "image",
+  "hidden",
+]);
+
+/**
+ * New in M05 (INP-13). True for text-entry elements: `textarea`, `select`, contentEditable, and
+ * `input` without a type or of type text, search, email, url, tel, password, number, date, time,
+ * datetime-local, month, week. Range, checkbox, radio, color, file and button inputs (button,
+ * submit, reset, image) are NOT text entry.
+ */
+export function isTextEntryTarget(target: unknown): boolean {
+  if (typeof target !== "object" || target === null) return false;
+  const element = target as { tagName?: unknown; isContentEditable?: unknown; type?: unknown };
+  if (element.isContentEditable === true) return true;
+  const tag = typeof element.tagName === "string" ? element.tagName.toUpperCase() : "";
+  if (tag === "TEXTAREA" || tag === "SELECT") return true;
+  if (tag !== "INPUT") return false;
+  const type = typeof element.type === "string" ? element.type.toLowerCase() : "text";
+  return !NON_TEXT_INPUT_TYPES.has(type);
 }

@@ -13,10 +13,17 @@
  * @module
  */
 
-import type { EntityId, World } from "@toyart/core";
+import type { EntityId, Vec3, World } from "@toyart/core";
 import type { StylePreset } from "@toyart/style";
 import { type QualityLevel, type QualitySettings, qualitySettings } from "../quality.ts";
-import type { CapturedPixels, CaptureOptions, RenderEffects, ScreenRect } from "../renderer.ts";
+import { ProjectionSnapshot } from "../projection.ts";
+import type {
+  CapturedPixels,
+  CaptureOptions,
+  ProjectedPoint,
+  RenderEffects,
+  ScreenRect,
+} from "../renderer.ts";
 import {
   type BackendParts,
   createBackendParts,
@@ -45,7 +52,7 @@ import type { RenderBackend, RenderBackendOptions } from "./render_backend.ts";
 import type { RenderAssetContext } from "./assets/mesh_loader.ts";
 import { screenRectOf } from "./screen_rect_of.ts";
 import { SettleWindow } from "./settle_window.ts";
-import type { ThreeModule, WebGPURenderer } from "./three_types.ts";
+import type { ThreeModule, Vector2, WebGPURenderer } from "./three_types.ts";
 import type { PostAddons, PostTsl } from "./three_types_post.ts";
 
 /** Longest Frame delta the DoF focus smoothing integrates (a hidden tab). */
@@ -72,6 +79,10 @@ export class BrowserRenderBackend implements RenderBackend {
   readonly #debugPreset: () => Readonly<StylePreset>;
   readonly #stopWatching: (() => void)[];
   #capturing = false;
+  #wireframe = false;
+  /** The camera of the last drawn Frame (projectEntity / projectPoint, M05 §7.1). */
+  readonly #projection = new ProjectionSnapshot();
+  readonly #cssSize: Vector2;
   /**
    * The pixel ratio cap of the Quality Preset on the canvas: set at start and at a switch's swap
    * (§8.5 step 6), never earlier, so a resize while a switch compiles keeps the shown level's cap.
@@ -95,6 +106,7 @@ export class BrowserRenderBackend implements RenderBackend {
     this.#world = world;
     this.#renderer = renderer;
     this.#debugPreset = options.debugPreset;
+    this.#cssSize = new three.Vector2();
     // render.draw resets the render counts itself, so stats.drawCalls is exactly one Frame (all
     // passes of the pipeline) whatever order three's own animation loop runs in.
     renderer.info.autoReset = false;
@@ -230,6 +242,7 @@ export class BrowserRenderBackend implements RenderBackend {
     this.#renderer.info.reset();
     this.pipeline.render();
     this.#settle.frameDrawn();
+    this.#captureProjection();
     drawDebugPass(
       this.#three,
       this.#renderer,
@@ -304,6 +317,38 @@ export class BrowserRenderBackend implements RenderBackend {
     return this.#parts.sync.drawnSlotOf(id)?.object ?? this.#parts.cutouts.objectOf(id);
   }
 
+  projectEntity(id: EntityId, offset: Readonly<Vec3>, out: ProjectedPoint): boolean {
+    const object = this.objectOf(id) as {
+      readonly matrixWorld?: { readonly elements: ArrayLike<number> };
+    } | undefined;
+    const m = object?.matrixWorld?.elements;
+    if (m === undefined) return false;
+    return this.#projection.projectRelative(
+      m[12] + offset.x,
+      m[13] + offset.y,
+      m[14] + offset.z,
+      out,
+    );
+  }
+
+  projectPoint(position: Readonly<Vec3>, out: ProjectedPoint): boolean {
+    return this.#projection.projectWorld(position, out);
+  }
+
+  get wireframe(): boolean {
+    return this.#wireframe;
+  }
+
+  setWireframe(on: boolean): void {
+    if (on === this.#wireframe) return;
+    this.#wireframe = on;
+    const parts = this.#parts;
+    parts.materials.setWireframe(on);
+    parts.sync.hulls.setWireframe(on);
+    parts.cutoutHulls.setWireframe(on);
+    this.#settle.begin(); // the pipelines rebuild once for the new material keys
+  }
+
   models(): { static: number; skinned: number; placeholders: number; loading: number } {
     return this.#parts.sync.modelCounts({ static: 0, skinned: 0, placeholders: 0, loading: 0 });
   }
@@ -317,6 +362,21 @@ export class BrowserRenderBackend implements RenderBackend {
     this.pipeline.dispose();
     disposeBackendParts(this.#parts);
     disposeRenderer(this.#renderer);
+  }
+
+  /** Records the camera, Floating Origin and CSS size of the Frame just drawn. Allocation-free. */
+  #captureProjection(): void {
+    const camera = this.#parts.cameraRig.camera;
+    const size = this.#renderer.getSize(this.#cssSize);
+    this.#projection.capture(
+      camera.projectionMatrix.elements,
+      camera.matrixWorldInverse.elements,
+      camera.near,
+      camera.far,
+      this.#world.resource("floatingOrigin").position,
+      size.x,
+      size.y,
+    );
   }
 
   /** Step 2 of a Quality switch: everything of the level except the pixel ratio (§8.5). */

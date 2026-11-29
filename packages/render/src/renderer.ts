@@ -5,7 +5,7 @@
  * @module
  */
 
-import type { Entity } from "@toyart/core";
+import type { Entity, Vec3 } from "@toyart/core";
 import type { QualityLevel } from "./quality.ts";
 
 /** Which backend to use: "auto" lets three.js fall back from WebGPU to WebGL2. */
@@ -51,6 +51,13 @@ export interface ScreenRect {
   readonly y: number;
   readonly width: number;
   readonly height: number;
+}
+
+/** A projected point (M05 §7.1): CSS px from the canvas's top-left, depth 0..1 (near..far). */
+export interface ProjectedPoint {
+  x: number;
+  y: number;
+  depth: number;
 }
 
 /** The post effects the current Quality Preset's graph actually has (`renderInfo().effects`, §12.5). */
@@ -105,6 +112,28 @@ export interface Renderer {
    * has none or is behind the camera. Uses the same camera state as a deterministic capture.
    */
   screenRect(entity: Entity, width: number, height: number): ScreenRect | null;
+  /**
+   * Projects the Entity's rendered transform (its render object's alpha-interpolated,
+   * Floating-Origin-relative position) plus `offset` (meters, world axes) through the camera of
+   * the last drawn Frame into `out` (CSS px of the canvas, depth 0..1). False when the Entity has no
+   * render object, nothing was drawn yet or the point is behind the camera. Allocation-free.
+   * Optional (since M05) so Renderer test doubles written before M05 stay valid; the browser render
+   * Plugin's Renderer always has it.
+   */
+  projectEntity?(entity: Entity, offset: Readonly<Vec3>, out: ProjectedPoint): boolean;
+  /**
+   * Projects an absolute World Position (Floating-Origin aware) through the camera of the last
+   * drawn Frame into `out`; false before the first Frame or behind the camera. Allocation-free.
+   * Optional like {@link projectEntity}.
+   */
+  projectPoint?(position: Readonly<Vec3>, out: ProjectedPoint): boolean;
+  /**
+   * Since M05 (DEV-20): every toy material and outline hull draws as wireframe, without a Quality
+   * switch. Optional like {@link projectEntity}.
+   */
+  readonly wireframe?: boolean;
+  /** Sets {@link wireframe} (before start: applied when the backend starts). */
+  setWireframe?(on: boolean): void;
   /** The Quality Preset in use; "low" until start() resolved the configured one. */
   readonly quality: QualityLevel;
   /** True while a Quality switch is compiling. */

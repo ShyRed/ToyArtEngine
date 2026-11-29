@@ -1,6 +1,6 @@
 import { assert, assertEquals } from "@std/assert";
 import { createTestInput, FakeCanvas } from "../testing/fakes.ts";
-import { attachMouse, wheelNotches } from "./mouse.ts";
+import { attachMouse, MOUSE_DEVICE_SWITCH_PX, wheelNotches } from "./mouse.ts";
 
 const MOUSE = { pointerType: "mouse", pointerId: 1 };
 
@@ -86,4 +86,41 @@ Deno.test("mouse: detach removes every listener and releases the buttons", () =>
   detach();
   assertEquals(canvas.listenerCount(), 0);
   assertEquals(t.input.isButtonDown("Mouse.Left"), false);
+});
+
+// ---------------------------------------------------------------- M05 §8.7 (INP-09)
+
+Deno.test("mouse: motion switches the Active Device only after 6 px within one Frame; clicks at once", () => {
+  const t = createTestInput();
+  const canvas = new FakeCanvas();
+  attachMouse(t.input, canvas, { pointerLock: "off" });
+  t.input.noteDevice("gamepad");
+  canvas.dispatch("pointermove", { ...MOUSE, buttons: 0, movementX: 3, movementY: 0 });
+  t.frame(0);
+  canvas.dispatch("pointermove", { ...MOUSE, buttons: 0, movementX: 3, movementY: 0 });
+  t.frame(0);
+  assertEquals(t.input.device, "gamepad", "3 px per Frame never adds up across Frames");
+  canvas.dispatch("pointermove", { ...MOUSE, buttons: 0, movementX: 3, movementY: 2 });
+  canvas.dispatch("pointermove", { ...MOUSE, buttons: 0, movementX: 2, movementY: 2 });
+  assertEquals(t.input.device, "keyboardMouse", "5 by 4 px accumulated within one Frame");
+  t.input.noteDevice("gamepad");
+  canvas.dispatch("pointerdown", { ...MOUSE, buttons: 1 });
+  assertEquals(t.input.device, "keyboardMouse");
+  t.input.noteDevice("gamepad");
+  canvas.dispatch("wheel", { deltaY: 100, deltaMode: 0 });
+  assertEquals(t.input.device, "keyboardMouse");
+  assertEquals(MOUSE_DEVICE_SWITCH_PX, 6);
+});
+
+Deno.test("mouse: pointer lock is requested only while the gameplay context is active", () => {
+  const t = createTestInput();
+  const canvas = new FakeCanvas();
+  attachMouse(t.input, canvas, { pointerLock: "onClick" });
+  const release = t.input.contexts.push("menu");
+  canvas.dispatch("pointerdown", { ...MOUSE, buttons: 1 });
+  assertEquals(canvas.pointerLockRequests, 0, "a click under an open menu never re-locks");
+  canvas.dispatch("pointerup", { ...MOUSE, buttons: 0 });
+  release();
+  canvas.dispatch("pointerdown", { ...MOUSE, buttons: 1 });
+  assertEquals(canvas.pointerLockRequests, 1);
 });

@@ -124,19 +124,19 @@ Pastel-saturated, light, warm. OKLCH chroma mostly 0.06–0.16, lightness 0.62�
 
 UI colors (`ui.colors`, written as `--toy-color-*` CSS variables):
 
-| Token          | Hex       | Notes                                       |
-| -------------- | --------- | ------------------------------------------- |
-| `panel`        | `#FFF7EA` | panel fill                                  |
-| `border`       | `#A27650` | 3px borders, 3.8:1 against the panel        |
-| `primary`      | `#FF7B6B` | primary button, toy-depth color `#D4574A`   |
-| `on-primary`   | `#3B3552` | primary label, 4.6:1                        |
-| `secondary`    | `#6CB8F0` | secondary button, toy-depth color `#4A8CC2` |
-| `on-secondary` | `#3B3552` | secondary label, 5.4:1                      |
-| `success`      | `#76C255` | with ink label, 5.3:1                       |
-| `warning`      | `#FFC93C` | with ink label, 7.5:1                       |
-| `danger`       | `#E8553F` | destructive actions, low health; ink label  |
-| `text`         | `#3B3552` | body text, 10.9:1 on the panel              |
-| `focus`        | `#3E6FD0` | 3px focus ring                              |
+| Token          | Hex       | Notes                                        |
+| -------------- | --------- | -------------------------------------------- |
+| `panel`        | `#FFF7EA` | panel fill, toy-depth color `#D7D0C3`        |
+| `border`       | `#A27650` | 3px borders, 3.8:1 against the panel         |
+| `primary`      | `#FF7B6B` | primary button, toy-depth color `#D55547`    |
+| `on-primary`   | `#3B3552` | primary label, 4.6:1                         |
+| `secondary`    | `#6CB8F0` | secondary button, toy-depth color `#4692C8`  |
+| `on-secondary` | `#3B3552` | secondary label, 5.4:1                       |
+| `success`      | `#76C255` | ink label 5.3:1, toy-depth color `#519C2C`   |
+| `warning`      | `#FFC93C` | ink label 7.5:1, toy-depth color `#D5A300`   |
+| `danger`       | `#E8553F` | panel label 3.4:1, toy-depth color `#BD2A16` |
+| `text`         | `#3B3552` | body text, 10.9:1 on the panel               |
+| `focus`        | `#3E6FD0` | 3px focus ring                               |
 
 `collectible` and `sunflower` share a hex on purpose, but flowers never spin, bob or sparkle, so the motion signature
 still separates them ([principles §3.5](principles.md#35-gameplay-readability-and-color-vision-safety)).

@@ -10,60 +10,15 @@
 
 import { didYouMean } from "@toyart/core";
 import { inputErrors } from "./input_errors.ts";
+import { isKeyCode, KEY_CODES, type KeyCode } from "./key_codes.ts";
 
-/** Layout-independent physical key (KeyboardEvent.code). */
-export type KeyCode =
-  | `Key${
-    | "A"
-    | "B"
-    | "C"
-    | "D"
-    | "E"
-    | "F"
-    | "G"
-    | "H"
-    | "I"
-    | "J"
-    | "K"
-    | "L"
-    | "M"
-    | "N"
-    | "O"
-    | "P"
-    | "Q"
-    | "R"
-    | "S"
-    | "T"
-    | "U"
-    | "V"
-    | "W"
-    | "X"
-    | "Y"
-    | "Z"}`
-  | `Digit${0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9}`
-  | `F${1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12}`
-  | "Space"
-  | "Enter"
-  | "Escape"
-  | "Tab"
-  | "Backspace"
-  | "ShiftLeft"
-  | "ShiftRight"
-  | "ControlLeft"
-  | "ControlRight"
-  | "AltLeft"
-  | "AltRight"
-  | "ArrowUp"
-  | "ArrowDown"
-  | "ArrowLeft"
-  | "ArrowRight"
-  | "Minus"
-  | "Equal"
-  | "Backquote";
+export { isKeyCode, KEY_CODES, type KeyCode } from "./key_codes.ts";
 
 /**
- * A physical control as plain data (persistable for rebinding later). Gamepad buttons use positional
- * names (South = bottom face button, standard mapping).
+ * A physical control as plain data (persistable for rebinding). Gamepad buttons use positional
+ * names (South = bottom face button, standard mapping). Since M05 the D-pad arms and the four
+ * half-axes of the left stick are button controls too (`Gamepad.DPadUp`, `Gamepad.LeftStickUp`,
+ * ...; contract §8.6), so menus can bind them to Actions.
  */
 export type Binding =
   | KeyCode
@@ -85,7 +40,15 @@ export type Binding =
     | "RightStickPress"
     | "LeftStick"
     | "RightStick"
-    | "DPad"}`
+    | "DPad"
+    | "DPadUp"
+    | "DPadDown"
+    | "DPadLeft"
+    | "DPadRight"
+    | "LeftStickUp"
+    | "LeftStickDown"
+    | "LeftStickLeft"
+    | "LeftStickRight"}`
   | `Touch.${"Stick" | "Drag" | "Pinch" | "ButtonA" | "ButtonB"}`
   | {
     readonly composite: "2d";
@@ -98,35 +61,8 @@ export type Binding =
 
 /** A Binding's dimension: "button" drives Actions, "1d"/"2d" drive Axes of that dimension. */
 export type BindingDimension = "button" | "1d" | "2d";
-
-const LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("");
-const DIGITS = "0123456789".split("");
-const FUNCTION_KEYS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
-
-/** Every KeyCode, in the order of the union above. */
-export const KEY_CODES: readonly KeyCode[] = [
-  ...LETTERS.map((letter) => `Key${letter}` as KeyCode),
-  ...DIGITS.map((digit) => `Digit${digit}` as KeyCode),
-  ...FUNCTION_KEYS.map((n) => `F${n}` as KeyCode),
-  "Space",
-  "Enter",
-  "Escape",
-  "Tab",
-  "Backspace",
-  "ShiftLeft",
-  "ShiftRight",
-  "ControlLeft",
-  "ControlRight",
-  "AltLeft",
-  "AltRight",
-  "ArrowUp",
-  "ArrowDown",
-  "ArrowLeft",
-  "ArrowRight",
-  "Minus",
-  "Equal",
-  "Backquote",
-];
+/** Device kinds of Bindings (the Active Device values without "none"). */
+export type BindingDeviceKind = "keyboardMouse" | "gamepad" | "touch";
 
 /** Dimension of every string Binding that is not a KeyCode. */
 const DEVICE_BINDING_DIMENSIONS: Readonly<Record<string, BindingDimension>> = {
@@ -152,6 +88,14 @@ const DEVICE_BINDING_DIMENSIONS: Readonly<Record<string, BindingDimension>> = {
   "Gamepad.LeftStick": "2d",
   "Gamepad.RightStick": "2d",
   "Gamepad.DPad": "2d",
+  "Gamepad.DPadUp": "button",
+  "Gamepad.DPadDown": "button",
+  "Gamepad.DPadLeft": "button",
+  "Gamepad.DPadRight": "button",
+  "Gamepad.LeftStickUp": "button",
+  "Gamepad.LeftStickDown": "button",
+  "Gamepad.LeftStickLeft": "button",
+  "Gamepad.LeftStickRight": "button",
   "Touch.Stick": "2d",
   "Touch.Drag": "2d",
   "Touch.Pinch": "1d",
@@ -159,30 +103,24 @@ const DEVICE_BINDING_DIMENSIONS: Readonly<Record<string, BindingDimension>> = {
   "Touch.ButtonB": "button",
 };
 
-const KEY_CODE_SET: ReadonlySet<string> = new Set(KEY_CODES);
 /** Every string Binding (keys first), for did-you-mean hints. */
 const STRING_BINDINGS: readonly string[] = [
   ...KEY_CODES,
   ...Object.keys(DEVICE_BINDING_DIMENSIONS),
 ];
 
-/** True for a KeyboardEvent.code value in the {@link KeyCode} union. */
-export function isKeyCode(value: unknown): value is KeyCode {
-  return typeof value === "string" && KEY_CODE_SET.has(value);
-}
-
 /** "button" for Actions; "1d"/"2d" for Axes. Unknown strings throw TAE3002. */
 export function bindingDimension(binding: Binding): BindingDimension {
   const parsed = parseBinding(binding);
   if (typeof parsed === "object") return parsed.composite;
-  if (KEY_CODE_SET.has(parsed)) return "button";
+  if (isKeyCode(parsed)) return "button";
   return DEVICE_BINDING_DIMENSIONS[parsed];
 }
 
 /** Checks an untyped value (JSON, automation, URL) and returns it as a Binding. Unknown or malformed values throw TAE3002. */
 export function parseBinding(value: unknown): Binding {
   if (typeof value === "string") {
-    if (KEY_CODE_SET.has(value) || Object.hasOwn(DEVICE_BINDING_DIMENSIONS, value)) {
+    if (isKeyCode(value) || Object.hasOwn(DEVICE_BINDING_DIMENSIONS, value)) {
       return value as Binding;
     }
     throw unknownBinding(value, didYouMean(value, STRING_BINDINGS));
@@ -229,7 +167,63 @@ export function describeValue(value: unknown): string {
   }
 }
 
-/** A Binding as text for error messages and logs: strings as JSON strings, composites as JSON. */
-export function bindingToString(binding: Binding): string {
+/**
+ * Canonical string of a Binding (M05 §8.6): plain ids unchanged; a 2D composite as
+ * `"2d:<up>/<down>/<left>/<right>"`, a 1D composite as `"1d:<negative>/<positive>"`. Settings and
+ * the Automation API store these strings.
+ */
+export function formatBinding(binding: Binding): string {
+  if (typeof binding === "string") return binding;
+  if (binding.composite === "2d") {
+    return `2d:${binding.up}/${binding.down}/${binding.left}/${binding.right}`;
+  }
+  return `1d:${binding.negative}/${binding.positive}`;
+}
+
+/** Inverse of {@link formatBinding}; TAE3012 (with did-you-mean) for anything else. */
+export function parseBindingString(text: string): Binding {
+  if (typeof text === "string") {
+    if (isKeyCode(text) || Object.hasOwn(DEVICE_BINDING_DIMENSIONS, text)) {
+      return text as Binding;
+    }
+    const composite = /^(1d|2d):(.*)$/.exec(text);
+    if (composite !== null) {
+      const keys = composite[2].split("/");
+      if (composite[1] === "2d" && keys.length === 4 && keys.every(isKeyCode)) {
+        const [up, down, left, right] = keys as KeyCode[];
+        return { composite: "2d", up, down, left, right };
+      }
+      if (composite[1] === "1d" && keys.length === 2 && keys.every(isKeyCode)) {
+        const [negative, positive] = keys as KeyCode[];
+        return { composite: "1d", negative, positive };
+      }
+    }
+  }
+  const shown = typeof text === "string" ? text : describeValue(text);
+  throw inputErrors.invalidBindingString({
+    text: shown,
+    candidates: typeof text === "string" ? didYouMean(text, STRING_BINDINGS) : [],
+  });
+}
+
+/** Device kind of a Binding: composites, keys and `Mouse.*` are keyboardMouse. */
+export function bindingDevice(binding: Binding): BindingDeviceKind {
+  if (typeof binding !== "string") return "keyboardMouse";
+  if (binding.startsWith("Gamepad.")) return "gamepad";
+  if (binding.startsWith("Touch.")) return "touch";
+  return "keyboardMouse";
+}
+
+/**
+ * A Binding as JSON for logs and createGame option errors, where Bindings are written as data
+ * (strings as JSON strings, composites as objects). Errors about canonical Binding strings
+ * (rebinding, settings, automation) quote {@link formatBinding} instead.
+ */
+export function bindingForLog(binding: Binding): string {
   return JSON.stringify(binding);
+}
+
+/** The canonical string of a Binding in quotes, for errors about rebinding ("2d:KeyI/KeyK/KeyJ/KeyL"). */
+export function quotedBinding(binding: Binding): string {
+  return JSON.stringify(formatBinding(binding));
 }

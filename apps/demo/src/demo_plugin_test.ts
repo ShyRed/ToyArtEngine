@@ -1,12 +1,11 @@
 /**
- * Tests of the demo Plugin's rules that the smoke test does not reach: landing Trauma, the HUD gear
- * counter and the last gear's cheer.
+ * Tests of the demo Plugin's rules that the smoke test does not reach: landing Trauma and the last
+ * gear's cheer. (The HUD parts counter is tested in `demo_smoke_test.ts` with the UI.)
  *
  * @module
  */
 
 import { assert, assertEquals } from "@std/assert";
-import { createGearCounterPlugin, gearCounterText } from "./hud/gear_counter.ts";
 import { entityByUid, playerOf, startDemo, stepUntil } from "./testing/demo_test_kit.ts";
 
 Deno.test("a hard landing plays thud and adds 0.2 Trauma to the camera", async () => {
@@ -21,19 +20,6 @@ Deno.test("a hard landing plays thud and adds 0.2 Trauma to the camera", async (
   }
   assertEquals(game.haptics.lastPlay?.effect, "thud");
   assert(peakTrauma > 0.15 && peakTrauma <= 0.2, `peak trauma ${peakTrauma}`);
-  game.stop();
-});
-
-Deno.test("the HUD gear counter shows collected gears out of all gears", async () => {
-  assertEquals(gearCounterText(0), "Gears 0 / 11");
-  const element = { textContent: null as string | null };
-  const game = await startDemo("level.shelf-one", [createGearCounterPlugin(element)]);
-  game.advance(1 / 60); // frame phases run: the counter writes once
-  assertEquals(element.textContent, "Gears 0 / 11");
-  game.input.setAxis("move", { x: 1, y: 0 }, { ticks: 60 });
-  await stepUntil(game, () => game.world.resource("progress").collected.size === 1, 60, "gear 1");
-  game.advance(1 / 60);
-  assertEquals(element.textContent, "Gears 1 / 11");
   game.stop();
 });
 

@@ -1,0 +1,29 @@
+{
+  "type": "stringTable",
+  "formatVersion": 1,
+  "id": "data.strings-de",
+  "doc": "German texts of the playroom demo.",
+  "locale": "de",
+  "strings": {
+    "action.dash": "Spurt",
+    "action.interact": "Aufziehen",
+    "action.jump": "Springen",
+    "action.move": "Laufen",
+    "hud.parts": "{count, plural, one {# Teil} other {# Teile}} von {max}",
+    "language.system": "Systemsprache",
+    "menu.controls": "Steuerung",
+    "menu.language": "Sprache",
+    "menu.paused": "Pause",
+    "menu.quality": "Grafik",
+    "menu.quit": "Zum Titel",
+    "menu.resume": "Weiter",
+    "quality.auto": "Automatisch",
+    "quality.high": "Hoch",
+    "quality.low": "Niedrig",
+    "quality.medium": "Mittel",
+    "title.name": "Aufzieh-Spielzimmer",
+    "title.play": "Spielen",
+    "title.pressToStart": "Drücke {glyph} zum Starten",
+    "title.tapToStart": "Tippe auf Spielen, um zu starten"
+  }
+}

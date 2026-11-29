@@ -6,7 +6,7 @@
  * @module
  */
 
-import { InputRuntime } from "./input_state.ts";
+import { InputRuntime } from "./input_runtime.ts";
 import { resolveInputOptions } from "./resolve_input_options.ts";
 import { FakeClock } from "./testing/fakes.ts";
 

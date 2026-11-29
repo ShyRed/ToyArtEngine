@@ -86,6 +86,8 @@ export interface RenderInfo {
     readonly placeholders: number;
     readonly loading: number;
   };
+  /** Since M05 (DEV-20): every toy material draws as wireframe (`game.debug.wireframe`); false headless. */
+  readonly wireframe: boolean;
 }
 
 /** Hull roles per `qualitySettings().outlineRoles`. */
@@ -178,6 +180,7 @@ export function createStyleAutomation(
             shadowMapSize: settings.shadowMapSize,
           },
           models: modelCounts(renderer),
+          wireframe: renderer?.wireframe ?? false,
         };
       }),
     async capturePixels(options) {

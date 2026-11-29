@@ -74,10 +74,12 @@ jobs:
           - { name: capture-hello-quality, only: "capture,hello,quality", skip: "", visual: "" }
           - { name: platformer, only: platformer, skip: "", visual: "" }
           - { name: assets, only: assets, skip: "", visual: "" }
+          # M05 §19.8: ui.e2e.ts (UI exit criteria) and dev_server.e2e.ts (the dev server's dependency scan).
+          - { name: ui, only: "ui,dev_server", skip: "", visual: "" }
           - {
               name: rest,
               only: "",
-              skip: "visual,style_transition,capture,hello,quality,platformer,assets",
+              skip: "visual,style_transition,capture,hello,quality,platformer,assets,ui,dev_server",
               visual: "",
             }
     env:

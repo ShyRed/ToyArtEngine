@@ -12,14 +12,18 @@
  *   switch Levels while playing.
  * - `?view=split` shows the Style System demo instead: `referenceDiorama` three times, in Diorama,
  *   Storybook and a Preset Blend driven by a slider and an "Animate 2 s" button.
+ * - `?ui=0` leaves out the sandbox UI Plugin (HUD, pause Screen, goal prompt; M05 §16.6), which
+ *   screenshot-based e2e tests pass; the split view never has it.
  * - `?paused=1` pauses the clock before `start()`, so no Tick runs until a test steps (used by
  *   the e2e tests).
  * - Engine options: `?renderer=webgl2|webgpu`, `?quality=low|medium|high|auto`,
  *   `?style=diorama|storybook|diorama:0.7,storybook:0.3`, `?seed=`, `?debug=`, `?automation=`.
  *
  * Controls: WASD / arrows / left stick / touch stick move, Space / South / A jumps, Shift / R1
- * dashes (top-down yard), the mouse or right stick looks around (park), F3 toggles the debug overlay
- * and F4 the physics debug view.
+ * dashes (top-down yard), the mouse or right stick looks around (park), Escape / Start opens the
+ * pause Screen (Resume, Controls, Language, UI Theme, Restart Level), F3 toggles the debug overlay
+ * and F4 the physics debug view; in dev and automation builds Backquote opens the dev console and
+ * F2 the Dev Tools Panel.
  *
  * Console access exists only where the engine installs `window.__toyart` (also reachable as
  * `window.toyart`): in dev builds (unless `?debug=0`), and with `?automation=1` in builds made with
@@ -56,6 +60,11 @@ async function startSandbox(): Promise<void> {
         `Loading "hello".`,
     );
   }
+  // The sandbox HUD and menus exist on this page only, never in the split view or with ?ui=0; their
+  // code loads as its own chunk, so it does not count against the eager bundle (M05 §19.5).
+  const uiPlugins = params.get("ui") === "0"
+    ? []
+    : [(await import("./src/ui/sandbox_ui_plugin.ts")).createSandboxUiPlugin()];
   const game = createGame({
     container: "#game",
     perspective: "topDown",
@@ -63,6 +72,7 @@ async function startSandbox(): Promise<void> {
     project: sandboxProject,
     levels: sandboxLevels,
     level: level ?? sandboxLevels.hello,
+    plugins: uiPlugins,
   });
   if (params.get("paused") === "1") game.time.pause();
   try {

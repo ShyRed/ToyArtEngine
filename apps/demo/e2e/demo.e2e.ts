@@ -1,11 +1,14 @@
 /**
- * Playwright e2e test of the demo (M02 contract §15.5, M03 contract §13.5, M04 §17.4) on WebGL2
- * with SwiftShader: open the demo production build with `?automation=1`, wait until the skinned
- * wind-up toy and the wind-up mouse are drawn, run the scripted route of `demo_route.ts` through
- * `window.__toyart` (dash down a lane, three gears, the portal's `levelPortal` to
- * `level.shelf-one`, a shelf gear), check that Shelf 1 loaded with the Storybook look and the HUD
- * counts the gears, switch the Quality Preset from low to high and back through the HUD menu, and
- * check that nothing logged an error, a recompile (TAE2013) or a missing palette slot (TAE4002).
+ * Playwright e2e test of the demo (M02 contract §15.5, M03 contract §13.5, M04 §17.4, M05 §16.7,
+ * §19.4) on WebGL2 with SwiftShader: open the demo production build with `?automation=1`, start
+ * from the title Screen with Enter (keyboard only), wait until the skinned wind-up toy and the
+ * wind-up mouse are drawn, run the scripted route of `demo_route.ts` through `window.__toyart`
+ * (dash down a lane, three gears, the portal's `levelPortal` to `level.shelf-one`, a shelf gear),
+ * check that Shelf 1 loaded with the Storybook look and the HUD parts counter counts the gears, open
+ * the pause menu with Escape and check it with axe-core, switch the Quality Preset from low to
+ * medium and back with the menu's Graphics stepper, switch the language to German with the
+ * Language stepper (Resume reads "Weiter"), and check that nothing logged an error, a recompile
+ * (TAE2013) or a missing palette slot (TAE4002).
  *
  * Needs the demo built with `VITE_TOYART_AUTOMATION=true` and served by `vite preview` from
  * `apps/demo` at `TOYART_E2E_DEMO_URL` (default http://localhost:4174); the e2e runner
@@ -17,6 +20,7 @@
 import { assert, assertEquals } from "@std/assert";
 import { chromium } from "playwright";
 import type {} from "@toyart/engine"; // brings the Window.__toyart declaration
+import { runAxe } from "./axe.ts";
 import { DEMO_SWIFTSHADER_FLAGS } from "./browser_flags.ts";
 import { type DemoRouteResult, runDemoRoute } from "./demo_route.ts";
 
@@ -28,10 +32,12 @@ const READY_TIMEOUT_MS = 60_000;
 const QUALITY_TIMEOUT_MS = 60_000;
 /** How long the Tabletop's glTF models (the Player and the wind-up mouse) may take to load. */
 const MODELS_TIMEOUT_MS = 60_000;
+/** The axe-core rule tags of exit criterion 7 (M05 §19.2). */
+const AXE_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"];
 
 Deno.test({
   name:
-    "demo: skinned toys, dash, three gears, the portal to Shelf 1, a shelf gear, Quality low, high, low (WebGL2)",
+    "demo: title, skinned toys, the route to Shelf 1, the HUD, the pause menu (axe, Quality, German) (WebGL2)",
   // Playwright keeps its connection and timers alive between calls.
   sanitizeOps: false,
   sanitizeResources: false,
@@ -60,6 +66,23 @@ Deno.test({
         throw new Error(`The demo did not become ready: ${error}\n${consoleErrors.join("\n")}`);
       });
 
+      // The title Screen was pushed before start(): it holds Ticks, Play has focus, the static
+      // splash is gone. Enter (menuConfirm) presses Play.
+      const ui = () =>
+        // deno-lint-ignore no-window
+        page.evaluate(() => window.__toyart!.ui());
+      /** Waits until the focused Overlay item has this String Table key (a key press lands next Frame). */
+      const focusedKey = (key: string) =>
+        // deno-lint-ignore no-window
+        page.waitForFunction((wanted) => window.__toyart!.ui().focused?.key === wanted, key);
+      const title = await ui();
+      assertEquals(title.screens, ["demo.title"]);
+      assertEquals(title.focused?.id, "demo-play");
+      assertEquals(await page.locator("#splash").count(), 0, "main.ts removed the splash");
+      await page.keyboard.press("Enter");
+      // deno-lint-ignore no-window
+      await page.waitForFunction(() => window.__toyart!.ui().screens.length === 0);
+
       // The Tabletop draws two skinned models: the Player's wind-up toy and the wind-up mouse.
       await page.waitForFunction(
         // deno-lint-ignore no-window
@@ -83,31 +106,70 @@ Deno.test({
       const level = await page.evaluate(() => window.__toyart!.level());
       assertEquals([level.current, level.currentId], ["shelfOne", "level.shelf-one"]);
 
-      // The HUD is HTML over the canvas; frame phases ran with the last step.
-      assertEquals(await page.textContent("#gear-counter"), "Gears 4 / 11");
+      // The HUD is HTML in the Overlay; the last step's Frame flushed it.
+      assertEquals(await page.textContent("#parts-counter"), "4 parts of 11");
       // deno-lint-ignore no-window
       const style = await page.evaluate(() => window.__toyart!.style());
       assertEquals(style.base.blend, { storybook: 1 });
 
-      // Quality round trip through the HUD menu (Frames keep running while the route is paused).
-      assertEquals(await page.inputValue("#quality-menu"), "low");
-      for (const level of ["high", "low"] as const) {
-        await page.selectOption("#quality-menu", level);
+      // Escape opens the pause menu (Frames keep running while the route is paused); axe finds no
+      // violation in it and decides every contrast check (exit criterion 7).
+      await page.keyboard.press("Escape");
+      // deno-lint-ignore no-window
+      await page.waitForFunction(() => window.__toyart!.ui().screens.join() === "demo.pause");
+      assertEquals((await ui()).focused?.id, "demo-resume");
+      // Let the Screen's pop-in (opacity and scale) finish, so axe sees the final colours.
+      await page.waitForFunction(() =>
+        document.querySelector('[data-toy-screen="demo.pause"]')?.getAnimations()
+          .every((animation) => animation.playState === "finished")
+      );
+      const axe = await runAxe(page, { include: "[data-toy-slot='modal']", tags: AXE_TAGS });
+      assertEquals(axe.violations, []);
+      // Every contrast check is decided, except the keycap labels drawn inside <toy-glyph> SVGs
+      // over the keycap's own background, which axe cannot measure ("overlapped by another
+      // element"): their colours are the UI Theme's text on panel, which the engine's theme tests
+      // hold to 4.5:1.
+      const undecidedContrast = axe.incomplete.filter((entry) => entry.id === "color-contrast")
+        .flatMap((entry) => entry.targetsOutsideGlyphs);
+      assertEquals(undecidedContrast, []);
+
+      // Quality round trip with the Graphics stepper, keyboard only: low -> medium -> low.
+      const shown = (setting: string) =>
+        page.getAttribute(`[data-demo-setting="${setting}"] [role="slider"]`, "aria-valuetext");
+      await page.keyboard.press("ArrowDown");
+      await focusedKey("menu.quality");
+      assertEquals(await shown("quality"), "Low", "?quality=low, no stored choice");
+      for (const [key, level] of [["ArrowRight", "medium"], ["ArrowLeft", "low"]] as const) {
+        await page.keyboard.press(key);
         await page.waitForFunction(
           (wanted) => {
             // deno-lint-ignore no-window
             const quality = window.__toyart!.quality();
-            const menu = document.querySelector<HTMLSelectElement>("#quality-menu");
-            return quality.level === wanted && !quality.switching && menu?.disabled === false;
+            return quality.level === wanted && !quality.switching;
           },
           level,
           { timeout: QUALITY_TIMEOUT_MS },
         );
-        assertEquals(await page.inputValue("#quality-menu"), level);
       }
       // deno-lint-ignore no-window
       const quality = await page.evaluate(() => window.__toyart!.quality());
       assertEquals([quality.level, quality.auto], ["low", false]);
+
+      // German through the Language stepper: System language -> English -> Deutsch.
+      await page.keyboard.press("ArrowDown");
+      await focusedKey("menu.language");
+      assertEquals(await shown("language"), "System language");
+      for (const language of ["English", "Deutsch"]) {
+        await page.keyboard.press("ArrowRight");
+        await page.waitForFunction(
+          (wanted) =>
+            document.querySelector('[data-demo-setting="language"] [role="slider"]')
+              ?.getAttribute("aria-valuetext") === wanted,
+          language,
+        );
+      }
+      assertEquals(await page.textContent("#demo-resume"), "Weiter");
+      assertEquals((await ui()).locale, "de");
       // deno-lint-ignore no-window
       const errors = await page.evaluate(() => window.__toyart!.errors());
       assertEquals(errors.filter((entry) => entry.level === "error"), []);

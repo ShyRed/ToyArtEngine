@@ -89,9 +89,10 @@ The hazard rule is the same in every palette — **hazards are the darkest satur
 light stripes** — so players learn it once and it survives color-vision deficiencies and palette shifts.
 
 UI tokens use the same structure as Diorama with Storybook values: `panel` `#FFFCF5`, `border` `#2B2457` at 3px,
-`primary` `#FF4D4D` (toy depth `#C93535`, `on-primary` `#2B2457`, 4.3:1 — labels must be large text), `secondary`
-`#3D7BFF` (toy depth `#2A58C4`, `on-secondary` `#FFFFFF`, 3.8:1 — large text), `text` `#2B2457` (13.7:1 on the
-panel), `focus` `#3D7BFF`, `danger` `#5E22A8`, display font Fredoka 700. UI colors stay fixed during palette shifts.
+`primary` `#FF4D4D` (toy depth `#D31728`, `on-primary` `#2B2457`, 4.3:1 — labels must be large text), `secondary`
+`#3D7BFF` (toy depth `#1A54D5`, `on-secondary` `#FFFFFF`, 3.8:1 — large text), `text` `#2B2457` (13.7:1 on the
+panel), `focus` `#3D7BFF`, `danger` `#5E22A8` (toy depth `#3C0074`, panel label), `success` `#2E9E4F` (toy depth `#007731`),
+`warning` `#FFD23F` (toy depth `#D6AB00`), `panel` toy depth `#D7D4CE`, display font Fredoka 700. UI colors stay fixed during palette shifts.
 
 ### Readability check
 

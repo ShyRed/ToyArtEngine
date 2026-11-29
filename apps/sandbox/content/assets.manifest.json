@@ -12,6 +12,20 @@
       "hash": "sha256-b89c95bd076e117732b5b02afe30c557fbf54b5157826c631e1c1efc655d4d27",
       "size": 2652
     },
+    "data.strings-de": {
+      "type": "data",
+      "deps": [],
+      "file": "strings/de.strings.json",
+      "hash": "sha256-0c32f790681cdd4742f1b307685e2a630bc86333ab26a43bf5821e9caa7cd35a",
+      "size": 1809
+    },
+    "data.strings-en": {
+      "type": "data",
+      "deps": [],
+      "file": "strings/en.strings.json",
+      "hash": "sha256-e3344adc5e6a496b5567832aee37ca6e1d6a8d334d36cc5ecf52a785c892e22d",
+      "size": 1722
+    },
     "level.assets-demo": {
       "type": "level",
       "deps": [

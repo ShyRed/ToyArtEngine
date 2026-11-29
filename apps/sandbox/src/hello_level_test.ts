@@ -43,17 +43,19 @@ Deno.test("the hello Level spawns the §13 Entities", async () => {
   game.stop();
 });
 
-// The M04 §14.2 table (the M03 §11.1 table plus engine.levelPortals and animation.animator)
-// without the browser rows (render.*, engine.overlay). The table's sandboxReference.scheduledBursts
+// The M05 §16.2 headless table: the M04 §14.2 table (the M03 §11.1 table plus engine.levelPortals
+// and animation.animator) plus ui.navigation, ui.flush and engine.settingsSave, without the browser
+// rows (render.*, engine.overlay). The table's sandboxReference.scheduledBursts
 // row belongs to the sandboxReference Plugin (stream Q), which this Game does not register;
 // style.debugDraw is registered headless too and prints although headless never runs it.
-Deno.test("headless printSystems() matches the M04 §14.2 table", () => {
+Deno.test("headless printSystems() matches the M05 §16.2 table", () => {
   const game = createGame({ headless: true, plugins: [hello], level: helloLevel });
   assertEquals(
     game.printSystems(),
     [
       "phase       #   system                plugin     after / before",
       "input       1   input.poll            input",
+      "input       2   ui.navigation         ui         after input.poll",
       "preTick     1   input.latch           input",
       "tick        1   engine.cameraControl  engine",
       "tick        2   engine.playerIntent   engine     after engine.cameraControl",
@@ -76,6 +78,8 @@ Deno.test("headless printSystems() matches the M04 §14.2 table", () => {
       "postTick    11  core.hierarchy        core",
       "preRender   1   style.debugDraw       style",
       "postRender  1   input.haptics         input",
+      "postRender  2   ui.flush              ui         after input.haptics",
+      "postRender  3   engine.settingsSave   engine     after ui.flush",
     ].join("\n") + "\n",
   );
   game.stop();

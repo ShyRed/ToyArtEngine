@@ -2,23 +2,32 @@
  * Gamepad adapter (INP-02): polls up to 4 standard-mapping pads through DeviceTargets.getGamepads,
  * radial deadzone.
  *
+ * Since M05 (contract §8.6) the D-pad arms (`Gamepad.DPadUp` ... , indices 12–15, still feeding the
+ * `Gamepad.DPad` vector) and the four half-axes of the left stick (`Gamepad.LeftStickUp` ...) are
+ * button controls too, so menu Actions can bind them: a half-axis presses at
+ * {@link STICK_BUTTON_PRESS} on the deadzoned stick and releases below {@link STICK_BUTTON_RELEASE}
+ * (hysteresis, so a stick resting near the threshold does not chatter). While `captureNext` waits,
+ * the first press edge of the poll goes to the capture.
+ *
  * Pads are polled at the start of every `input.poll` (the Gamepad API has no button events), so
  * hot-plugging needs no listener. Several pads combine like several Bindings: a button is down when
  * any pad holds it, and for each stick (and the D-pad) the largest magnitude wins. Pads whose
  * `mapping` is not `"standard"` are skipped (their button indices mean nothing), with one info log.
+ * {@link GamepadAdapterOptions.acceptPad} narrows which pads are read at all (all by default); it is
+ * the seam for one adapter per Player in local co-op (M20), where each Player reads only their pads.
  *
  * @module
  */
 
 import type { Vec2 } from "@toyart/core";
 import { getLogger } from "@toyart/core";
-import type { InputRuntime } from "../input_state.ts";
+import type { InputRuntime } from "../input_runtime.ts";
 import type { DeviceTargets } from "./device_targets.ts";
 import { applyRadialDeadzone } from "./radial_deadzone.ts";
 
 /** At most this many connected pads are read per poll. */
 export const MAX_GAMEPADS = 4;
-/** Standard-mapping button index -> button id (indices 0..11). */
+/** Standard-mapping button index -> button id (indices 0..15). */
 export const GAMEPAD_BUTTONS: readonly string[] = [
   "Gamepad.South",
   "Gamepad.East",
@@ -32,7 +41,22 @@ export const GAMEPAD_BUTTONS: readonly string[] = [
   "Gamepad.Start",
   "Gamepad.LeftStickPress",
   "Gamepad.RightStickPress",
+  "Gamepad.DPadUp",
+  "Gamepad.DPadDown",
+  "Gamepad.DPadLeft",
+  "Gamepad.DPadRight",
 ];
+/** The left stick's half-axes as button controls: up, down, left, right. */
+export const STICK_BUTTONS: readonly string[] = [
+  "Gamepad.LeftStickUp",
+  "Gamepad.LeftStickDown",
+  "Gamepad.LeftStickLeft",
+  "Gamepad.LeftStickRight",
+];
+/** A left-stick half-axis button presses at this deflection (after the deadzone; TUNED). */
+export const STICK_BUTTON_PRESS = 0.5;
+/** ... and releases below this one (TUNED). */
+export const STICK_BUTTON_RELEASE = 0.35;
 /** Triggers count as pressed from this analog value on. */
 export const TRIGGER_THRESHOLD = 0.5;
 const L2 = 6;
@@ -50,6 +74,12 @@ export interface GamepadAdapterOptions {
    * down or a stick or the D-pad leaves rest). Haptics play on the last pad reported here.
    */
   readonly onPadUsed?: (index: number) => void;
+  /**
+   * Whether to read the pad at this index in `getGamepads()`. Rejected pads are skipped before
+   * anything else (they do not count towards {@link MAX_GAMEPADS} and never reach `onPadUsed`).
+   * Default: every pad.
+   */
+  readonly acceptPad?: (index: number) => boolean;
 }
 
 /**
@@ -64,6 +94,7 @@ export function attachGamepads(
   const down: boolean[] = GAMEPAD_BUTTONS.map(() => false);
   const wasDown: boolean[] = GAMEPAD_BUTTONS.map(() => false);
   const values: number[] = GAMEPAD_BUTTONS.map(() => 0);
+  const stickDown: boolean[] = STICK_BUTTONS.map(() => false);
   const left: Vec2 = { x: 0, y: 0 };
   const right: Vec2 = { x: 0, y: 0 };
   const dpad: Vec2 = { x: 0, y: 0 };
@@ -72,6 +103,10 @@ export function attachGamepads(
   /** Per getGamepads() index: the pad had input at the previous poll. */
   const padActive: boolean[] = [];
   let loggedNonStandard = false;
+  // Track every pad control from the start, bound or not, so a control held while routing changes
+  // is suppressed even when a later rebind is the first Binding to read it (§8.3 rule 4).
+  for (const id of GAMEPAD_BUTTONS) input.trackButton(id);
+  for (const id of STICK_BUTTONS) input.trackButton(id);
 
   const keepLarger = (target: Vec2, candidate: Vec2): void => {
     const current = target.x * target.x + target.y * target.y;
@@ -99,6 +134,7 @@ export function attachGamepads(
     for (let p = 0; p < pads.length && used < MAX_GAMEPADS; p++) {
       const pad = pads[p];
       if (pad === null || pad === undefined || !pad.connected) continue;
+      if (options.acceptPad !== undefined && !options.acceptPad(p)) continue;
       if (pad.mapping !== "standard") {
         if (!loggedNonStandard) {
           loggedNonStandard = true;
@@ -145,10 +181,23 @@ export function attachGamepads(
     }
 
     let activity = false;
+    let firstPress: string | null = null;
     for (let b = 0; b < down.length; b++) {
-      if (down[b] && !wasDown[b]) activity = true;
+      if (down[b] && !wasDown[b]) {
+        activity = true;
+        if (firstPress === null) firstPress = GAMEPAD_BUTTONS[b];
+      }
       wasDown[b] = down[b];
       input.setButton(GAMEPAD_BUTTONS[b], down[b], values[b]);
+    }
+    for (let i = 0; i < STICK_BUTTONS.length; i++) {
+      const deflection = i === 0 ? left.y : i === 1 ? -left.y : i === 2 ? -left.x : left.x;
+      const pressed = stickDown[i]
+        ? deflection >= STICK_BUTTON_RELEASE
+        : deflection >= STICK_BUTTON_PRESS;
+      if (pressed && !stickDown[i] && firstPress === null) firstPress = STICK_BUTTONS[i];
+      stickDown[i] = pressed;
+      input.setButton(STICK_BUTTONS[i], pressed);
     }
     const active = left.x !== 0 || left.y !== 0 || right.x !== 0 || right.y !== 0 ||
       dpad.x !== 0 || dpad.y !== 0;
@@ -158,12 +207,16 @@ export function attachGamepads(
     input.setVector("Gamepad.RightStick", right.x, right.y);
     input.setVector("Gamepad.DPad", dpad.x, dpad.y);
     if (activity) input.noteDevice("gamepad");
+    // After every control of this poll is reported, so a capture that ends here (and releases
+    // `blocked`) suppresses all of them.
+    if (firstPress !== null) input.capture?.gamepadButton(firstPress);
   };
 
   const removePoller = input.addPoller(poll);
   return () => {
     removePoller();
     for (let b = 0; b < down.length; b++) input.setButton(GAMEPAD_BUTTONS[b], false);
+    for (let i = 0; i < STICK_BUTTONS.length; i++) input.setButton(STICK_BUTTONS[i], false);
     input.setVector("Gamepad.LeftStick", 0, 0);
     input.setVector("Gamepad.RightStick", 0, 0);
     input.setVector("Gamepad.DPad", 0, 0);

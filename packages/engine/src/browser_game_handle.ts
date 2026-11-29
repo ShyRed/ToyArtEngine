@@ -1,11 +1,13 @@
 /**
  * The browser Game handle (§8.3 of docs/architecture/m01-runtime-api.md, §10.1 of
  * docs/architecture/m02-runtime-api.md): starts the renderer while every Plugin loads, mounts the
- * canvas and the Overlay root, attaches devices (vibration included), registers render's Asset
- * loaders, connects the dev content channel (M04 §10.9), installs `window.__toyart` and
- * `window.toyart` when allowed, runs the animation-frame loop (Level fade slot, end-of-Frame Asset
- * disposal) and prewarms the renderer after Level loads (M03 §11.4; start() resolves once the
- * first Level is compiled).
+ * canvas and the Overlay root, hands the root to the ui runtime (M05 §16.1: layers, projector,
+ * keyboard scope, reserved debug keys, `openOn` sources, dev keys behind the literal gate),
+ * attaches devices (touch controls in the `touch` layer, vibration included), mounts the F3 panel
+ * in the `dev` layer, registers render's Asset loaders, connects the dev content channel (M04
+ * §10.9), installs `window.__toyart` and `window.toyart` when allowed, runs the animation-frame
+ * loop (Level fade in the `fade` layer, end-of-Frame Asset disposal) and prewarms the renderer
+ * after Level loads (M03 §11.4; start() resolves once the first Level is compiled).
  *
  * Internal module.
  *
@@ -24,7 +26,9 @@ import { GameHandle } from "./game_handle.ts";
 import type { BrowserGameOptions } from "./game_options.ts";
 import type { LevelPrewarm } from "./level_prewarm.ts";
 import { levelWiringOf } from "./level_wiring.ts";
-import { createLevelFade, type LevelFade } from "./glue/level_fade.ts";
+import { createLevelFade, type FadeElement, type LevelFade } from "./glue/level_fade.ts";
+import { createUiProjector } from "./glue/ui_projector.ts";
+import { attachUiWiring, type DevKeys, installDevKeys, type UiWiring } from "./glue/ui_wiring.ts";
 import { installToyartGlobals, removeToyartGlobals } from "./toyart_global.ts";
 import type { LogBook } from "./log_book.ts";
 import { isTouchDevice, type ResolvedBrowser, resolveStartLevel } from "./resolve_options.ts";
@@ -52,6 +56,8 @@ export class BrowserGameHandle extends GameHandle implements BrowserGame {
   #overlayRoot: HTMLElement | null = null;
   #fade: LevelFade | null = null;
   #disconnectContent: (() => void) | null = null;
+  #uiWiring: UiWiring | null = null;
+  #devKeys: DevKeys | null = null;
   /** registerRenderAssetLoaders ran (a retried start must not register twice, TAE7006). */
   #loadersRegistered = false;
   /** The container's window: keyboard target and home of window.__toyart. */
@@ -84,6 +90,7 @@ export class BrowserGameHandle extends GameHandle implements BrowserGame {
       resolved.debug,
       this.world.resource("debugDraw"),
       this.world.resource("physics"),
+      this.renderer,
     );
   }
 
@@ -127,12 +134,28 @@ export class BrowserGameHandle extends GameHandle implements BrowserGame {
     container.append(overlayRoot);
     this.#overlayRoot = overlayRoot;
 
+    // M05 §16.1: the ui runtime builds its layers in the root (reduce-motion attribute first, then
+    // layers, BASE_CSS, <toy-glyph>, queued Screens, queued mounts).
+    const ui = attachUiWiring({
+      world: this.world,
+      root: overlayRoot,
+      container,
+      window: view,
+      document: view.document,
+      projector: createUiProjector(this.renderer),
+      debugKeys: this.#resolved.debug,
+      editor: this.#options.editor === true,
+    });
+    this.#uiWiring = ui;
+
     const canvas = this.renderer.canvas;
     if (canvas === null) throw new Error("the renderer started without a canvas");
     this.#detachDevices = attachDevices(this.world, {
       keyboard: view,
       pointer: canvas,
-      overlay: overlayRoot,
+      overlay: ui.layer("touch") as unknown as HTMLElement,
+      keyboardScope: ui.keyboardScope,
+      uiPointer: overlayRoot,
       getGamepads: () => view.navigator.getGamepads?.() ?? [],
       isTouchDevice: isTouchDevice(),
       vibrate: typeof view.navigator.vibrate === "function"
@@ -141,7 +164,7 @@ export class BrowserGameHandle extends GameHandle implements BrowserGame {
     });
 
     this.#overlayRef.current = createDebugOverlay(
-      overlayRoot,
+      ui.layer("dev") as unknown as HTMLElement,
       {
         world: this.world,
         time: this.time,
@@ -153,7 +176,19 @@ export class BrowserGameHandle extends GameHandle implements BrowserGame {
       { visible: this.debug.overlay, bindDebugKeys: this.#resolved.debug },
     );
 
-    this.#fade = createLevelFade(this.world, overlayRoot);
+    this.#fade = createLevelFade(this.world, ui.layer("fade") as unknown as FadeElement);
+    if (this.#resolved.debug) {
+      // Backquote and F2; the panels load on the first press (gated inside, §15.2).
+      this.#devKeys = installDevKeys(this.world, {
+        keyboard: view,
+        host: () => ({
+          game: this,
+          devLayer: ui.layer("dev"),
+          exitPointerLock: () => ui.exitPointerLock(),
+          stylePresets: stylePresetIds(this.#options),
+        }),
+      });
+    }
     // Dev builds only: Vite replaces import.meta.hot with undefined in production builds, so the
     // channel module (and the event name) never reach a production chunk (D15).
     // @ts-expect-error: Vite injects import.meta.hot in dev; Deno does not declare it.
@@ -188,13 +223,18 @@ export class BrowserGameHandle extends GameHandle implements BrowserGame {
     this.#renderPlugin.stop?.();
   }
 
-  /** Cancel the loop, detach devices and the content channel, remove the globals, the fade slot, the debug overlay and the Overlay root. */
+  /**
+   * Cancel the loop, detach devices and the content channel, remove the globals, the dev keys and
+   * panels, the fade, the debug overlay, the ui wiring (Overlay layers) and the Overlay root.
+   */
   #teardown(): void {
     this.#prewarm.attach(null);
     if (this.#frameRequest !== null) cancelAnimationFrame(this.#frameRequest);
     this.#frameRequest = null;
     this.#stopWatchingVisibility?.();
     this.#stopWatchingVisibility = null;
+    this.#devKeys?.dispose();
+    this.#devKeys = null;
     this.#detachDevices?.();
     this.#detachDevices = null;
     this.#disconnectContent?.();
@@ -205,6 +245,8 @@ export class BrowserGameHandle extends GameHandle implements BrowserGame {
     void this.debug.overlay; // remember an F3 toggle before the overlay goes away
     this.#overlayRef.current?.dispose();
     this.#overlayRef.current = null;
+    this.#uiWiring?.detach();
+    this.#uiWiring = null;
     this.#overlayRoot?.remove();
     this.#overlayRoot = null;
   }
@@ -259,4 +301,11 @@ function resolveContainer(container: HTMLElement | string): HTMLElement {
     throw engineErrors.containerNotFound({ container });
   }
   return element;
+}
+
+/** Style Preset ids the dev tools panel offers: the shipped ones and the Game's own. */
+function stylePresetIds(options: BrowserGameOptions): string[] {
+  const ids = new Set<string>(["diorama", "storybook"]);
+  for (const preset of options.stylePresets ?? []) ids.add(preset.id);
+  return [...ids];
 }

@@ -9,12 +9,14 @@
  * - `button[data-toyart-touch-button="A"|"B"]` feed `Touch.ButtonA` / `Touch.ButtonB` while any
  *   finger is on them.
  *
- * M05's `@toyart/ui` takes the Overlay over; these controls stay a plain fallback until then.
+ * Since M05 the engine mounts them in the ui Overlay's `touch` layer, and the stick and buttons sit
+ * inside the safe-area insets: their offsets are `calc(var(--toy-safe-*, 0px) + N px)` rather than
+ * fixed pixels, because absolutely positioned children ignore a parent's padding (contract §4.4).
  *
  * @module
  */
 
-import type { InputRuntime } from "../input_state.ts";
+import type { InputRuntime } from "../input_runtime.ts";
 
 /** What the touch adapter and attachDevices need from the controls. */
 export interface TouchControls {
@@ -31,7 +33,8 @@ const KNOB_TRAVEL = 36;
 
 const ROOT_STYLE = "position:absolute;inset:0;pointer-events:none;user-select:none;" +
   "-webkit-user-select:none;touch-action:none;";
-const STICK_STYLE = "position:absolute;left:24px;bottom:24px;width:120px;height:120px;" +
+const STICK_STYLE = "position:absolute;left:calc(var(--toy-safe-left, 0px) + 24px);" +
+  "bottom:calc(var(--toy-safe-bottom, 0px) + 24px);width:120px;height:120px;" +
   "border-radius:50%;background:rgba(255,255,255,0.18);border:2px solid rgba(255,255,255,0.45);" +
   "opacity:0.6;";
 const KNOB_STYLE = "position:absolute;left:36px;top:36px;width:48px;height:48px;" +
@@ -46,8 +49,18 @@ const BUTTONS: readonly {
   readonly id: string;
   readonly place: string;
 }[] = [
-  { label: "A", id: "Touch.ButtonA", place: "right:24px;bottom:32px;" },
-  { label: "B", id: "Touch.ButtonB", place: "right:112px;bottom:72px;" },
+  {
+    label: "A",
+    id: "Touch.ButtonA",
+    place: "right:calc(var(--toy-safe-right, 0px) + 24px);" +
+      "bottom:calc(var(--toy-safe-bottom, 0px) + 32px);",
+  },
+  {
+    label: "B",
+    id: "Touch.ButtonB",
+    place: "right:calc(var(--toy-safe-right, 0px) + 112px);" +
+      "bottom:calc(var(--toy-safe-bottom, 0px) + 72px);",
+  },
 ];
 
 /** The part of a PointerEvent a button reads. */
@@ -130,6 +143,8 @@ function wireButton(input: InputRuntime, button: HTMLElement, id: string): () =>
     const pointer = event as unknown as ButtonPointerEventLike;
     pointer.preventDefault();
     input.noteDevice("touch");
+    // Released from outside (window blur) while fingers were on it: their pointerups never came.
+    if (!input.isButtonDown(id)) fingers.clear();
     fingers.add(pointer.pointerId);
     input.setButton(id, true);
   };

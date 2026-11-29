@@ -1,7 +1,8 @@
 /**
  * The split view's pure parts (M03 contract §13.2, §16.2): three panes of `referenceDiorama`
  * (Diorama, Storybook, 50/50 blend), no camera override in any pane, pane 3 alone keeps the page's
- * automation/debug/URL defaults, panes 1 and 2 get the page's renderer and quality explicitly.
+ * automation/debug/URL defaults, panes 1 and 2 get the page's renderer and quality explicitly and
+ * keep their Local Settings in memory (M05 §16.6).
  *
  * @module
  */
@@ -36,13 +37,20 @@ Deno.test("pane 3 owns the page-level services; panes 1 and 2 are quiet and foll
   const [one, two, three] = splitViewPanes({ renderer: "webgl2", quality: "low" });
   for (const pane of [one, two]) {
     assertEquals(
-      [pane.automation, pane.debug, pane.urlOptions, pane.renderer, pane.quality],
-      [false, false, false, "webgl2", "low"],
+      [pane.automation, pane.debug, pane.urlOptions, pane.renderer, pane.quality, pane.settings],
+      [false, false, false, "webgl2", "low", { storage: "memory" }],
     );
   }
   assertEquals(
-    [three.automation, three.debug, three.urlOptions, three.renderer, three.quality],
-    [undefined, undefined, undefined, undefined, "high"],
+    [
+      three.automation,
+      three.debug,
+      three.urlOptions,
+      three.renderer,
+      three.quality,
+      three.settings,
+    ],
+    [undefined, undefined, undefined, undefined, "high", undefined],
   );
 });
 

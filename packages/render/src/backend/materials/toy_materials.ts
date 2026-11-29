@@ -36,6 +36,7 @@ import { graphKeyOf, type ToyGraphKind, type TuftVertexStage } from "./toy_mater
 import { toyThree } from "./toy_three.ts";
 import { pulsePhaseSlot } from "../tick_phases.ts";
 import type { ToySharedUniforms } from "./toy_uniforms.ts";
+import { setMaterialWireframe } from "../wireframe.ts";
 
 /**
  * Unused materials kept for reuse before they are disposed (M01). Keys are references, so this
@@ -108,6 +109,8 @@ export class ToyMaterials implements ToyMaterialsApi {
   /** Dense list for allocation-free iteration. */
   readonly #list: ToyMaterialEntry[] = [];
   #materialClass: "lite" | "full";
+  /** Debug wireframe on every material (DEV-20); new materials inherit it. */
+  #wireframe = false;
   #idle = 0;
   #lastUniforms: StyleUniformsApi | null = null;
   #lastStyle: StyleState | null = null;
@@ -179,6 +182,7 @@ export class ToyMaterials implements ToyMaterialsApi {
         { map: ownMap },
       );
       handle.material.name = `toy:${key}`;
+      if (this.#wireframe) setMaterialWireframe(handle.material, true);
       entry = {
         key,
         parts: { ...parts },
@@ -271,6 +275,17 @@ export class ToyMaterials implements ToyMaterialsApi {
     if (materialClass === this.#materialClass) return;
     this.#materialClass = materialClass;
     for (const entry of this.#list) entry.handle.setMaterialClass(materialClass);
+  }
+
+  /** DEV-20: sets `wireframe` on every cached material and on materials created later. */
+  setWireframe(on: boolean): void {
+    this.#wireframe = on;
+    for (const entry of this.#list) setMaterialWireframe(entry.handle.material, on);
+  }
+
+  /** True while the debug wireframe is on. */
+  get wireframe(): boolean {
+    return this.#wireframe;
   }
 
   /** The current material class. */

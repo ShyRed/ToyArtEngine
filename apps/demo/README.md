@@ -1,8 +1,9 @@
 # Windup Playroom (demo game)
 
 A small game built on ToyArtEngine the way a Game Developer builds one: it imports only
-`@toyart/engine` and its public subpaths (`@toyart/engine/vite` in `vite.config.ts`). Design and
-milestone plan: [docs/demo-game.md](../../docs/demo-game.md).
+`@toyart/engine` and its public subpaths (`@toyart/engine/vite` in `vite.config.ts`;
+`@toyart/engine/preact` is allowed too, the demo's menus do not need it). Design and milestone
+plan: [docs/demo-game.md](../../docs/demo-game.md).
 
 ```sh
 deno task dev:demo     # from the repository root: http://localhost:5174
@@ -10,7 +11,42 @@ deno task build        # builds the sandbox and the demo (apps/demo/dist, conten
 ```
 
 Controls: WASD / arrows / left stick move, Space / South jumps (Shelf 1), Shift / R1 dashes
-(Tabletop). F3 toggles the debug overlay and F4 the physics debug view in dev builds.
+(Tabletop), Escape / Start opens the pause menu (on phones: the pause button top right). In menus,
+arrows / D-pad / left stick move, left / right change a setting, Enter / South confirms, Escape /
+East goes back. F3 toggles the debug overlay and F4 the physics debug view in dev builds; Backquote
+opens the dev console and F2 the dev tools panel.
+
+## Menus, HUD and languages (M05)
+
+All UI is HTML in the engine's Overlay over the canvas, built with the public UI API only
+(`defineScreen`, `choiceStepper`, `hudCounter`, `ui.screens.openOn`, `<toy-glyph>`, String
+Table keys in `data-toy-text`). Every text comes from a String Table, so a language switch
+re-renders it within one Frame.
+
+- **Title screen** (`src/ui/title_screen.ts`, Screen `demo.title`): `main.ts` pushes it before
+  `game.start()`, so Ticks hold from the first Frame and the title shows over the loaded Tabletop;
+  the static splash in `index.html` covers the start-up load. Play (focused), the Language stepper
+  and "Press <Glyph> to start" (the Glyph follows the device; touch Players read "Tap Play").
+  Escape and Start do nothing here (`dismissible: false`).
+- **HUD** (`src/ui/demo_ui_plugin.ts`): the parts counter top right (`#parts-counter`, "4 parts of
+  11", one DOM write per collected gear) and, for the first 10 s of play, a controls hint at the
+  bottom ("<Glyph> Move <Glyph> Dash" on the Tabletop, "... Jump" on Shelf 1).
+- **Pause menu** (`src/ui/pause_menu.ts`, Screen `demo.pause`): `ui.screens.openOn("pause", …)`
+  opens it on Escape / Start (and the touch pause button). It holds Ticks and pushes the `menu`
+  Binding Context, which releases held gameplay Actions. Resume, a Graphics stepper (Automatic /
+  Low / Medium / High: `settings.update({ quality })`, remembered across reloads), the Language
+  stepper, a read-only Controls list (each Action with its Glyph) and Back to title. No native
+  `<select>`: steppers work with keyboard, gamepad, mouse and touch.
+- **Languages**: `content/strings/en.strings.json` and `de.strings.json` (`data.strings-en`,
+  `data.strings-de`, listed in `toyart.project.ts`). "System language" follows the browser; a
+  picked language is stored in Local Settings. `deno task assets:import` checks that both tables
+  have the same keys and arguments.
+- **Glyphs**: `content/glyphs/felt.glyphs.json` (`data.glyphs-felt`) is the demo's own Glyph Set:
+  hand-cut felt touch buttons and a felt Start pill, drawn as path data (never markup). Every other
+  control uses the engine's vendor-neutral default Glyphs.
+- **Headless UI tests**: `src/testing/fake_document.ts` is a small fake document; passing it as
+  `createGame({ headless: true, ui: { document } })` gives the tests the whole Overlay
+  (`src/testing/demo_ui_test_kit.ts`). Menu input is injected as menu Actions.
 
 ## Content as data (M04)
 
@@ -71,28 +107,31 @@ regenerates `content/schemas/`).
   Ticks later (`despawnAfter`). A hard landing puffs dust (`landingPuff`).
 - **Paper backdrop.** Shelf 1's back wall has Paper Cutout stars and clouds (parallax layer L2) and
   a window onto paper hills and sky (L3) that slide against the frame as the camera follows.
-- **Quality Presets.** The HUD menu switches Low / Medium / High at runtime (`renderer.setQuality`,
-  compiled before it is shown). `?quality=low|medium|high|auto` picks the starting preset; the
-  default is `auto` (coarse pointer: low, else high, with an automatic step-down).
+- **Quality Presets.** The pause menu's Graphics stepper switches Automatic / Low / Medium / High at
+  runtime (through Local Settings; the renderer compiles the new preset before showing it).
+  `?quality=low|medium|high|auto` picks the starting preset; the default is `auto` (coarse
+  pointer: low, else high, with an automatic step-down).
 
 ## Files
 
-| Path                            | What lives there                                                                  |
-| ------------------------------- | --------------------------------------------------------------------------------- |
-| `toyart.project.ts`             | `demoProject`: Plugin, Level Scripts, content folder, first Level                 |
-| `main.ts`, `index.html`         | `createGame({ project })` plus the HTML HUD Plugins                               |
-| `vite.config.ts`                | Vite with `toyartContentPlugin` (serves `content/` in dev, copies it on build)    |
-| `content/levels/`, `prefabs/`   | Level and Prefab documents                                                        |
-| `content/anim/`                 | Animation Graphs of the wind-up toy and the wind-up mouse                         |
-| `content/source/`, `imported/`  | Generated toy GLBs and their import output (do not edit)                          |
-| `content/assets.manifest.json`  | Asset Manifest, written by `deno task assets:import` (do not edit)                |
-| `content/schemas/`              | JSON Schemas of the demo's Level and Prefab files, written by `deno task codegen` |
-| `src/components.ts`             | Game Components: `gear`, `gearGate`, `fallRespawn`                                |
-| `src/enemies/`                  | Component `windupMouse` and its Systems `demo.mousePatrol`, `demo.mouseBonk`      |
-| `src/progress.ts`               | Resource `progress` (collected gears; survives Level loads)                       |
-| `src/demo_plugin.ts`            | Plugin `demo`: registers the Components, the Resource and the Systems             |
-| `src/systems/`                  | One System per file: gears, gear gates, despawn, landing rumble, fall, footsteps  |
-| `src/levels/level_scripts.ts`   | The Level Scripts `tabletop` and `shelfOne`                                       |
-| `src/hud/`                      | The HTML gear counter and Quality menu (UI is HTML over the canvas)               |
-| `src/*_test.ts`, `src/testing/` | Headless tests over the same project and documents                                |
-| `e2e/`                          | The Playwright route (`TOYART_E2E=1 deno task e2e`) and its headless twin         |
+| Path                            | What lives there                                                                   |
+| ------------------------------- | ---------------------------------------------------------------------------------- |
+| `toyart.project.ts`             | `demoProject`: Plugin, Level Scripts, content folder, first Level                  |
+| `main.ts`, `index.html`         | `createGame({ project })`, the UI Plugin, the title Screen, the static splash      |
+| `vite.config.ts`                | Vite with `toyartContentPlugin` (serves `content/` in dev, copies it on build)     |
+| `content/levels/`, `prefabs/`   | Level and Prefab documents                                                         |
+| `content/anim/`                 | Animation Graphs of the wind-up toy and the wind-up mouse                          |
+| `content/source/`, `imported/`  | Generated toy GLBs and their import output (do not edit)                           |
+| `content/assets.manifest.json`  | Asset Manifest, written by `deno task assets:import` (do not edit)                 |
+| `content/schemas/`              | JSON Schemas of the demo's Level and Prefab files, written by `deno task codegen`  |
+| `content/strings/`              | String Tables `data.strings-en` and `data.strings-de`                              |
+| `content/glyphs/`               | The felt Glyph Set `data.glyphs-felt`                                              |
+| `src/components.ts`             | Game Components: `gear`, `gearGate`, `fallRespawn`                                 |
+| `src/enemies/`                  | Component `windupMouse` and its Systems `demo.mousePatrol`, `demo.mouseBonk`       |
+| `src/progress.ts`               | Resource `progress` (collected gears; survives Level loads)                        |
+| `src/demo_plugin.ts`            | Plugin `demo`: registers the Components, the Resource and the Systems              |
+| `src/systems/`                  | One System per file: gears, gear gates, despawn, landing rumble, fall, footsteps   |
+| `src/levels/level_scripts.ts`   | The Level Scripts `tabletop` and `shelfOne`                                        |
+| `src/ui/`                       | Title screen, pause menu, parts counter, controls hint, Plugin `demoUi`            |
+| `src/*_test.ts`, `src/testing/` | Headless tests over the same project and documents; the fake document for UI tests |
+| `e2e/`                          | The Playwright test (`TOYART_E2E=1 deno task e2e`), its route, the axe helper      |

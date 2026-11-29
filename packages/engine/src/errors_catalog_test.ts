@@ -23,6 +23,7 @@ import { procgenErrorTemplates } from "../../procgen/src/procgen_errors.ts";
 import { renderErrorTemplates } from "../../render/src/render_errors.ts";
 import { styleErrorTemplates } from "../../style/src/style_errors.ts";
 import { engineErrorTemplates } from "./engine_errors.ts";
+import { uiErrorTemplates } from "../../ui/src/ui_errors.ts";
 
 /** Package -> its catalog and the code prefix its codes must start with. */
 const CATALOGS: readonly {
@@ -42,7 +43,9 @@ const CATALOGS: readonly {
   { pkg: "world", prefix: /^TAE7[3-5]\d\d$/, templates: worldErrorTemplates },
   // ADR 0038: TAE79xx belongs to procgen (the M04 world catalog keeps 7000-7899).
   { pkg: "procgen", prefix: /^TAE79\d{2}$/, templates: procgenErrorTemplates },
-  { pkg: "engine", prefix: /^TAE9\d{3}$/, templates: engineErrorTemplates },
+  // ADR 0055: TAE94xx-95xx belong to ui (96xx-97xx reserved for the editor); engine keeps 90xx-93xx.
+  { pkg: "engine", prefix: /^TAE9[0-3]\d\d$/, templates: engineErrorTemplates },
+  { pkg: "ui", prefix: /^TAE9[45]\d\d$/, templates: uiErrorTemplates },
 ];
 
 const allTemplates = CATALOGS.flatMap(({ pkg, templates }) =>

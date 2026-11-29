@@ -11,7 +11,7 @@ import type { InputOptions } from "./default_bindings.ts";
 import { HapticsResource } from "./haptics.ts";
 import { hapticsSystem } from "./haptics_system.ts";
 import { inputErrors } from "./input_errors.ts";
-import { InputRuntime } from "./input_state.ts";
+import { InputRuntime } from "./input_runtime.ts";
 import { resolveInputOptions } from "./resolve_input_options.ts";
 
 /** The runtime behind the World's `input` Resource (one Map lookup, no allocation). */
@@ -42,8 +42,10 @@ const latch = defineSystem({
  * `input.latch` (preTick) and `input.haptics` (postRender).
  *
  * The options are merged over {@link defaultInputOptions} and validated here, so `createGame`
- * throws before anything runs: TAE3002 (unknown Binding), TAE3003 (dimension mismatch) or TAE3005
- * (malformed option), each listing every problem found. `devices: "none"` (headless) means only
+ * throws before anything runs: TAE3002 (unknown Binding), TAE3003 (dimension mismatch), TAE3005
+ * (malformed option, including Binding Presets) or TAE3011 (inconsistent Binding Contexts), each
+ * listing every problem found. The Resource owns the Binding Context stack (`input.contexts`) and
+ * the rebinding control (`input.bindings`, M05 contract §8). `devices: "none"` (headless) means only
  * injection drives input; `"browser"` means the engine calls `attachDevices` in `start()`.
  */
 export function createInputPlugin(

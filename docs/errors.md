@@ -36,7 +36,10 @@ level "warn" are logged with their code (`getLogger(category).warn(error)`) inst
 | TAE75xx | world: Chunk Keys                                          |
 | TAE79xx | procgen: Cosmetic Generators (ADR 0038)                    |
 | TAE8xxx | net and protocol: 80xx–84xx TS client, 85xx–89xx C# server |
-| TAE9xxx | engine: `createGame`, automation, dev tools, editor        |
+| TAE90xx | engine (90xx–93xx): `createGame`, automation, dev tools    |
+| TAE94xx | ui: Overlay, bindings, Screens, widgets (ADR 0055)         |
+| TAE95xx | ui: localization, Glyphs, theme (ADR 0055)                 |
+| TAE96xx | editor (reserved for M08, with TAE97xx)                    |
 
 `packages/engine/src/errors_catalog_test.ts` keeps this file and the catalogs in sync: every code has
 exactly one `## <code> <title>` heading with its anchor, and every heading has a code.
@@ -578,6 +581,78 @@ game.input.press("jump"); // After
 - Level: error (thrown)
 - Factory: `inputErrors.inputConsumeOutsideTick` in `@toyart/input`
 - Raised by: `input.consume` from a frame phase or outside phases (M02 contract §9.2)
+
+<a id="tae3010"></a>
+
+## TAE3010 Unknown Binding Context
+
+- Level: error (thrown)
+- Factory: `inputErrors.unknownBindingContext` in `@toyart/input`
+- Raised by: `input.contexts.push(name)` with an undefined name or `"gameplay"` (always the bottom of the stack); did-you-mean
+
+<a id="tae3011"></a>
+
+## TAE3011 Invalid Binding Contexts
+
+- Level: error (thrown, every problem listed)
+- Factory: `inputErrors.invalidBindingContexts` in `@toyart/input`
+- Raised by: `createGame({ input: { contexts } })`: a target in two contexts, unknown Action or Axis names, a bad context name, `gameplay` with lists, the reserved `editor`, an unknown `over`
+
+<a id="tae3012"></a>
+
+## TAE3012 Invalid Binding string
+
+- Level: error (thrown; warn inside `bindings.load`)
+- Factory: `inputErrors.invalidBindingString` in `@toyart/input`
+- Raised by: `parseBindingString` with a string that is no control id, `2d:up/down/left/right` or `1d:negative/positive` composite; did-you-mean
+
+<a id="tae3013"></a>
+
+## TAE3013 Capture in progress
+
+- Level: error (thrown)
+- Factory: `inputErrors.captureInProgress` in `@toyart/input`
+- Raised by: `input.captureNext()` while another capture is pending
+
+<a id="tae3014"></a>
+
+## TAE3014 Unknown Binding Preset
+
+- Level: error (thrown)
+- Factory: `inputErrors.unknownBindingPreset` in `@toyart/input`
+- Raised by: `input.bindings.applyPreset(name)` with an undefined preset; lists the names
+
+<a id="tae3015"></a>
+
+## TAE3015 Stale Binding override
+
+- Level: warn (logged with the code)
+- Factory: `inputErrors.staleBindingOverride` in `@toyart/input`
+- Raised by: `input.bindings.load` (stored settings) naming a target this Game no longer has; the entry is skipped
+
+<a id="tae3016"></a>
+
+## TAE3016 Invalid rebind
+
+- Level: error (thrown; warn inside `bindings.load`)
+- Factory: `inputErrors.invalidRebind` in `@toyart/input`
+- Raised by: `rebind` with a `part` on a target without a keyboard composite or a Binding of the wrong dimension, and `set`/`applyPreset`/a stored override that would leave `menuConfirm`, `menuBack`, `menuUp` or `menuDown` without a Binding on a device kind (the menu safeguard, M05 §8.4)
+
+<a id="tae3017"></a>
+
+## TAE3017 Input change inside Tick
+
+- Level: error (thrown)
+- Factory: `inputErrors.inputChangeInsideTick` in `@toyart/input`
+- Raised by: `contexts.push`, a context release, `releaseAll`, `captureNext` or a Binding change (`set`, `rebind`, `reset`, `applyPreset`, `load`, `reserve`) inside `preTick`/`tick`/`postTick`
+
+<a id="tae3018"></a>
+
+## TAE3018 Binding conflict detected
+
+- Level: warn (logged once per conflict)
+- Factory: `inputErrors.bindingConflictDetected` in `@toyart/input`
+- Raised by: `input.bindings.load` (stored overrides plus a Game update) leaving two targets of one conflict scope on one control
 
 <a id="tae4001"></a>
 
@@ -1535,3 +1610,203 @@ and text.
 - Level: error (thrown)
 - Factory: `engineErrors.invalidProject` in `@toyart/engine`
 - Raised by: `defineProject` with an invalid name, startLevel or Level Script name, and the project tools for a toyart.project.ts that exports no or several Project Definitions
+
+<a id="tae9013"></a>
+
+## TAE9013 Invalid settings
+
+- Level: error (thrown, every problem listed)
+- Factory: `engineErrors.invalidSettings` in `@toyart/engine`
+- Raised by: `settings.update(patch)` with values outside the documented ranges
+
+<a id="tae9014"></a>
+
+## TAE9014 Stored settings rejected
+
+- Level: warn (logged with the code)
+- Factory: `engineErrors.storedSettingsRejected` in `@toyart/engine`
+- Raised by: loading Local Settings: unparsable text (kept under `<key>.broken`), invalid units (reset to defaults, the others kept) or a newer `formatVersion` (defaults for the session, the key is never overwritten)
+
+<a id="tae9015"></a>
+
+## TAE9015 Settings storage unavailable
+
+- Level: warn (logged once)
+- Factory: `engineErrors.settingsStorageUnavailable` in `@toyart/engine`
+- Raised by: `localStorage` throwing on read, write or remove (private mode, blocked storage, quota); settings live in memory for the page
+
+<a id="tae9016"></a>
+
+## TAE9016 Unknown Console Command
+
+- Level: error (a `ConsoleResult` with `ok: false`)
+- Factory: `engineErrors.unknownConsoleCommand` in `@toyart/engine`
+- Raised by: `commands.run(line)` naming no registered command; did-you-mean
+
+<a id="tae9017"></a>
+
+## TAE9017 Invalid console arguments
+
+- Level: error (a `ConsoleResult` with `ok: false`)
+- Factory: `engineErrors.invalidConsoleArguments` in `@toyart/engine`
+- Raised by: `commands.run(line)` with the wrong argument count or kind; prints the usage line
+
+<a id="tae9018"></a>
+
+## TAE9018 Console Command failed
+
+- Level: error (a `ConsoleResult` with `ok: false`)
+- Factory: `engineErrors.consoleCommandFailed` in `@toyart/engine`
+- Raised by: a Console Command that threw; the Game keeps running
+
+<a id="tae9019"></a>
+
+## TAE9019 Duplicate Console Command
+
+- Level: error (thrown)
+- Factory: `engineErrors.duplicateConsoleCommand` in `@toyart/engine`
+- Raised by: `commands.register` of a name that is already registered
+
+<a id="tae9020"></a>
+
+## TAE9020 Stale settings value
+
+- Level: warn (logged with the code)
+- Factory: `engineErrors.staleSettingsValue` in `@toyart/engine`
+- Raised by: applying Local Settings: an unknown Style Preset in `theme`, an unknown `input.preset`, or a field whose apply failed; that field falls back to its default
+
+<a id="tae9401"></a>
+
+## TAE9401 UI selector failed
+
+- Level: warn (logged once per Bound)
+- Factory: `uiErrors.uiSelectorFailed` in `@toyart/ui`
+- Raised by: a Bound Value selector that threw or changed the World during `ui.flush`; the last value stays
+
+<a id="tae9402"></a>
+
+## TAE9402 Invalid Screen name
+
+- Level: error (thrown)
+- Factory: `uiErrors.invalidScreenName` in `@toyart/ui`
+- Raised by: `defineScreen` / `ui.screens.push` with a name that is not camelCase with at most one dotted prefix
+
+<a id="tae9403"></a>
+
+## TAE9403 UI needs a document
+
+- Level: error (thrown)
+- Factory: `uiErrors.uiNeedsDocument` in `@toyart/ui`
+- Raised by: a widget factory or `mountPreact` in a headless Game without `ui: { document }` (Screens stay queued instead)
+
+<a id="tae9404"></a>
+
+## TAE9404 Unknown Overlay Slot
+
+- Level: error (thrown)
+- Factory: `uiErrors.unknownOverlaySlot` in `@toyart/ui`
+- Raised by: `ui.mount` with a name that is not one of the eleven Overlay Slots
+
+<a id="tae9405"></a>
+
+## TAE9405 Invalid UI arguments
+
+- Level: error (thrown, every problem listed)
+- Factory: `uiErrors.invalidUiArguments` in `@toyart/ui`
+- Raised by: inconsistent options: both or neither of `text`/`key`, 0 or 4 dialog actions, only danger actions without `cancelId`, an anchor with neither or both of `entity`/`position`, a Choice Stepper with fewer than 2 or more than 32 choices, a negative duration
+
+<a id="tae9406"></a>
+
+## TAE9406 Screen mount failed
+
+- Level: error (logged with the cause)
+- Factory: `uiErrors.screenMountFailed` in `@toyart/ui`
+- Raised by: a Screen's `mount` that threw; the Screen is removed and its Binding Context and Tick Hold are released
+
+<a id="tae9407"></a>
+
+## TAE9407 Empty focus group
+
+- Level: warn (once per group)
+- Factory: `uiErrors.emptyFocusGroup` in `@toyart/ui`
+- Raised by: a focus group without focusable items
+
+<a id="tae9408"></a>
+
+## TAE9408 Screen change inside Tick
+
+- Level: error (thrown)
+- Factory: `uiErrors.screenChangeInsideTick` in `@toyart/ui`
+- Raised by: `ui.screens.push/pop/replace/clear`, a Screen `close`, `ui.dialog` or `ui.confirm` inside a Tick phase
+
+<a id="tae9409"></a>
+
+## TAE9409 Missing UI provider
+
+- Level: error (thrown)
+- Factory: `uiErrors.missingUiProvider` in `@toyart/ui`
+- Raised by: `useUi()` or `useBound()` in a Preact component outside `UiProvider`
+
+<a id="tae9501"></a>
+
+## TAE9501 Invalid message
+
+- Level: error (thrown; a document problem in String Tables)
+- Factory: `uiErrors.invalidMessage` in `@toyart/ui`
+- Raised by: `compileMessage` and String Table validation: unbalanced braces, a missing `other`, `offset:`, an unknown argument type
+
+<a id="tae9502"></a>
+
+## TAE9502 Missing string
+
+- Level: warn (once per key and locale)
+- Factory: `uiErrors.missingString` in `@toyart/ui`
+- Raised by: `localization.t(key)` with a key no table of the locale chain has; the key is shown
+
+<a id="tae9503"></a>
+
+## TAE9503 Unknown locale
+
+- Level: warn (logged with the code)
+- Factory: `uiErrors.unknownLocale` in `@toyart/ui`
+- Raised by: `localization.setLocale(locale)` without a loaded table for it; resolved by fallback
+
+<a id="tae9504"></a>
+
+## TAE9504 String Table mismatch
+
+- Level: error (raised by `assets:check` and app tests, every problem listed)
+- Factory: `uiErrors.stringTableMismatch` in `@toyart/ui`
+- Raised by: a locale's message using other argument names or kinds than the default locale's
+
+<a id="tae9505"></a>
+
+## TAE9505 Missing message argument
+
+- Level: warn (once per key and argument)
+- Factory: `uiErrors.missingMessageArgument` in `@toyart/ui`
+- Raised by: formatting a message without one of its arguments; rendered as `{name}`
+
+<a id="tae9506"></a>
+
+## TAE9506 Unbound Glyph
+
+- Level: warn (once per target and device)
+- Factory: `uiErrors.unboundGlyph` in `@toyart/ui`
+- Raised by: `<toy-glyph action>` on the keyboardMouse or gamepad device for a target without a Binding there; shows `?` (on touch the Glyph hides silently)
+
+<a id="tae9507"></a>
+
+## TAE9507 Glyph outside Overlay
+
+- Level: warn (once per element)
+- Factory: `uiErrors.glyphOutsideOverlay` in `@toyart/ui`
+- Raised by: a `<toy-glyph>` that is not inside a Game's Overlay and has no `resolveUi` answer
+
+<a id="tae9508"></a>
+
+## TAE9508 Invalid static arguments
+
+- Level: warn (once per element)
+- Factory: `uiErrors.invalidStaticArguments` in `@toyart/ui`
+- Raised by: an element whose `data-toy-args` is not a JSON object of strings and numbers

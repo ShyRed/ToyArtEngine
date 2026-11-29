@@ -1,5 +1,6 @@
 /**
- * `game.debug.overlay` reports what the overlay shows, also after F3 toggled it (§8.4).
+ * `game.debug.overlay` reports what the overlay shows, also after F3 toggled it (§8.4), and
+ * `game.debug.wireframe` drives the renderer (M05 §15.2).
  *
  * @module
  */
@@ -35,4 +36,23 @@ Deno.test("game.debug.overlay follows F3 toggles made inside the overlay", () =>
   assertEquals(debug.overlay, false, "the last value is remembered");
   debug.overlay = true;
   assertEquals(debug.overlay, true);
+});
+
+Deno.test("game.debug.wireframe sets and reads the renderer's wireframe (DEV-20)", () => {
+  const renderer = {
+    wireframe: false,
+    setWireframe(on: boolean) {
+      this.wireframe = on;
+    },
+  };
+  const debug = createDebugHandle({ current: null }, false, draw, undefined, renderer);
+  assertEquals(debug.wireframe, false);
+  debug.wireframe = true;
+  assertEquals(renderer.wireframe, true);
+  renderer.wireframe = false; // e.g. the console's `wireframe off` on the renderer itself
+  assertEquals(debug.wireframe, false, "the renderer is the source of truth");
+
+  const plain = createDebugHandle({ current: null }, false, draw);
+  plain.wireframe = true;
+  assertEquals(plain.wireframe, true, "without a renderer the value is kept");
 });

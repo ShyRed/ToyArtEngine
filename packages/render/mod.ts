@@ -34,6 +34,7 @@ export { emitParticles, ParticleBurst } from "./src/particles/particle_burst.ts"
 export type {
   CapturedPixels,
   CaptureOptions,
+  ProjectedPoint,
   RenderEffects,
   Renderer,
   RendererPreference,

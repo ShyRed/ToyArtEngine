@@ -27,6 +27,7 @@
     "@preact/signals": "npm:@preact/signals@2.11.4",
     "@std/assert": "jsr:@std/assert@1.0.19",
     "ajv": "npm:ajv@8.20.0",
+    "axe-core": "npm:axe-core@4.14.0",
     "draco3dgltf": "npm:draco3dgltf@1.5.9",
     "ktx-parse": "npm:ktx-parse@1.1.0",
     "ktx2-encoder": "npm:ktx2-encoder@0.6.0",
@@ -130,7 +131,7 @@
     },
     "test:alloc": {
       "description": "PERF-05 allocation and heap-growth gates (needs --expose-gc; --allow-read for the render pose sampler fixture)",
-      "command": "deno test --allow-read --v8-flags=--expose-gc,--min-semi-space-size=64 packages/core/src/ecs/query_alloc_test.ts packages/input/src/input_alloc_test.ts packages/animation/src/tween_alloc_test.ts packages/core/src/testing/allocation_gate_test.ts packages/core/src/ecs/hash_world_alloc_test.ts packages/physics/src/physics_alloc_test.ts packages/physics/src/physics_leak_test.ts packages/core/src/debug/debug_draw_alloc_test.ts packages/core/src/ecs/vector_values_alloc_test.ts packages/style/src/style_evaluate_alloc_test.ts packages/style/src/vector/blend_vectors_alloc_test.ts packages/animation/src/feel/feel_system_alloc_test.ts packages/render/src/backend/style_uniforms_alloc_test.ts packages/render/src/backend/particles/particle_spawn_alloc_test.ts packages/engine/src/glue/feel_triggers_alloc_test.ts packages/animation/src/animator/animator_system_alloc_test.ts packages/render/src/backend/skinning/pose_sampler_alloc_test.ts packages/core/src/ecs/stable_ids_alloc_test.ts packages/world/src/chunks/chunk_key_alloc_test.ts"
+      "command": "deno test --allow-read --v8-flags=--expose-gc,--min-semi-space-size=64,--no-concurrent-recompilation packages/core/src/ecs/query_alloc_test.ts packages/input/src/input_alloc_test.ts packages/animation/src/tween_alloc_test.ts packages/core/src/testing/allocation_gate_test.ts packages/core/src/ecs/hash_world_alloc_test.ts packages/physics/src/physics_alloc_test.ts packages/physics/src/physics_leak_test.ts packages/core/src/debug/debug_draw_alloc_test.ts packages/core/src/ecs/vector_values_alloc_test.ts packages/style/src/style_evaluate_alloc_test.ts packages/style/src/vector/blend_vectors_alloc_test.ts packages/animation/src/feel/feel_system_alloc_test.ts packages/render/src/backend/style_uniforms_alloc_test.ts packages/render/src/backend/particles/particle_spawn_alloc_test.ts packages/engine/src/glue/feel_triggers_alloc_test.ts packages/animation/src/animator/animator_system_alloc_test.ts packages/render/src/backend/skinning/pose_sampler_alloc_test.ts packages/core/src/ecs/stable_ids_alloc_test.ts packages/world/src/chunks/chunk_key_alloc_test.ts packages/ui/src/bindings/flush_alloc_test.ts packages/ui/src/anchors/anchors_alloc_test.ts packages/input/src/contexts/contexts_alloc_test.ts"
     },
     "bench": {
       "description": "PERF-05 benches (report only, not part of ci), engine packages and apps (--allow-read for the M04 fixture GLBs and documents)",

@@ -13,6 +13,7 @@
  */
 
 import { getLogger, isToyArtError, type World } from "@toyart/core";
+import type { LoadProgress } from "@toyart/assets";
 import { worldErrors } from "../world_errors.ts";
 import type { ResolvedLevel } from "../seams.ts";
 import type {
@@ -37,6 +38,15 @@ const levelLog = getLogger("level");
 
 /** The `ready` of a Level control with no pending switch. */
 const SETTLED: Promise<void> = Promise.resolve();
+
+/** `progress` while loading before the first report of the preload. */
+const NO_PROGRESS: Readonly<LoadProgress> = Object.freeze({
+  loadedItems: 0,
+  totalItems: 0,
+  loadedBytes: 0,
+  totalBytes: 0,
+  fraction: 0,
+});
 
 /** Default fade length per direction, seconds. */
 const DEFAULT_FADE_S = 0.35;
@@ -72,6 +82,8 @@ export class LevelControlState implements LevelControl {
   /** The first afterTick after a request made inside a phase belongs to that request's own Tick. */
   #skipFadeTick = false;
   #releaseHold: (() => void) | null = null;
+  /** The latest preload report of the pending request (M05 §12.5), or null. */
+  #progress: Readonly<LoadProgress> | null = null;
   /** The current Level when it came from a document. */
   #resolved: ResolvedLevel | null = null;
   #lease: LevelLease | null = null;
@@ -109,6 +121,10 @@ export class LevelControlState implements LevelControl {
 
   get fade(): number {
     return this.#fadeTotal === 0 ? 0 : this.#fadeTicks / this.#fadeTotal;
+  }
+
+  get progress(): Readonly<LoadProgress> | null {
+    return this.#phase === "loading" ? this.#progress ?? NO_PROGRESS : null;
   }
 
   get ready(): Promise<void> {
@@ -227,7 +243,12 @@ export class LevelControlState implements LevelControl {
       const document = typeof source === "string" ? source : loadGivenLevel(this.#world, source);
       pending.prepared = prepareLevelNow(this.#world, document);
       if (pending.prepared !== null) return;
-      prepareLevelAsync(this.#world, document, options.onProgress).then(
+      this.#progress = null;
+      const onProgress = (progress: LoadProgress) => {
+        if (this.#pending === pending) this.#progress = progress;
+        options.onProgress?.(progress);
+      };
+      prepareLevelAsync(this.#world, document, onProgress).then(
         (prepared) => {
           if (this.#pending !== pending || pending.prepared !== null) {
             prepared.lease.release();

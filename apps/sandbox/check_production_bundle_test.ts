@@ -3,24 +3,33 @@
  * entry reaches through a modulepreload link or a static import counts as eagerly loaded; one
  * reached only through a dynamic `import()` does not; a Rapier chunk needs the inlined WASM and the
  * bindings. M04 §17.5, D15: glTF addons stay out of eager chunks, no chunk carries dev content
- * machinery, and the shipped content matches its manifest.
+ * machinery, and the shipped content matches its manifest. M05 §19.5, I13: the dev gate (no dev
+ * panel chunk, no panel markers or built-in Console Commands), Preact never eager (never at all in
+ * the demo), one signals copy, and the eager growth over the measured M04 builds (18 kB warning,
+ * 25 kB cap); the dev-gate rules also run on the real plain production build when one is in dist.
  *
  * @module
  */
 
-import { assertEquals } from "@std/assert";
+import { assert, assertEquals } from "@std/assert";
 import {
   ADDON_MARKERS,
   addonProblems,
+  checkApp,
   contentProblems,
+  DEV_PANEL_MODULES,
+  devPanelChunkProblems,
   eagerChunks,
   ENTRY_GROWTH_BUDGET_BYTES,
   ENTRY_GROWTH_CAP_BYTES,
+  FORBIDDEN_STRINGS,
   forbiddenStringProblems,
   growthProblem,
   growthReport,
   gzipSize,
   isRapierChunk,
+  M04_EAGER_GZIP_BYTES,
+  preactProblems,
   rapierProblems,
   staticImports,
 } from "./check_production_bundle.ts";
@@ -120,22 +129,90 @@ Deno.test("gzipSize measures the concatenated chunks", async () => {
   assertEquals(size > 0 && size < 1_000, true);
 });
 
-Deno.test("growthReport compares with the M03 builds and flags growth above the budget", () => {
-  assertEquals(growthReport("apps/demo", 200_159), "apps/demo: 200.2 kB, +10.0 kB since M03");
+Deno.test("growthReport compares with the M04 builds and flags growth above the 58 kB budget", () => {
+  const demo = M04_EAGER_GZIP_BYTES["apps/demo"];
+  assertEquals(demo, 258_038);
+  assertEquals(M04_EAGER_GZIP_BYTES["apps/sandbox"], 268_866);
+  assertEquals(ENTRY_GROWTH_BUDGET_BYTES, 58_000);
+  assertEquals(growthReport("apps/demo", demo + 10_000), "apps/demo: 268.0 kB, +10.0 kB since M04");
   assertEquals(
-    growthReport("apps/demo", 190_159 + ENTRY_GROWTH_BUDGET_BYTES + 1),
-    "apps/demo: 235.2 kB, +45.0 kB since M03 (over the 45 kB M04 budget)",
+    growthReport("apps/demo", demo + ENTRY_GROWTH_BUDGET_BYTES + 1),
+    "apps/demo: 316.0 kB, +58.0 kB since M04 (over the 58 kB M05 budget)",
   );
   assertEquals(growthReport("apps/other", 1_000), "apps/other: 1.0 kB");
 });
 
-Deno.test("growth above the measured cap fails the check; growth up to it does not", () => {
-  assertEquals(growthProblem("apps/demo", 190_159 + ENTRY_GROWTH_CAP_BYTES), null);
-  const problem = growthProblem("apps/demo", 190_159 + ENTRY_GROWTH_CAP_BYTES + 1);
+Deno.test("growth above the 62 kB cap fails the check; growth up to it does not", () => {
+  const demo = M04_EAGER_GZIP_BYTES["apps/demo"];
+  assertEquals(ENTRY_GROWTH_CAP_BYTES, 62_000);
+  assertEquals(growthProblem("apps/demo", demo + ENTRY_GROWTH_CAP_BYTES), null);
+  const problem = growthProblem("apps/demo", demo + ENTRY_GROWTH_CAP_BYTES + 1);
   assertEquals(
-    problem?.startsWith("apps/demo: eager chunks grew 75.0 kB since M03, over the 75 kB cap"),
+    problem?.startsWith("apps/demo: eager chunks grew 62.0 kB since M04, over the 62 kB cap"),
     true,
     problem ?? "",
   );
   assertEquals(growthProblem("apps/other", 10_000_000), null);
+});
+
+Deno.test("dev gate: a chunk named after a dev panel module is a problem", () => {
+  assertEquals(DEV_PANEL_MODULES, ["mount_dev_panels", "console_panel", "dev_tools_panel"]);
+  assertEquals(devPanelChunkProblems(["index-a.js", "rapier-r.js", "three.core-c.js"]), []);
+  assertEquals(devPanelChunkProblems(["index-a.js", "mount_dev_panels-x1.js"]), [
+    "mount_dev_panels-x1.js: a dev panel chunk was emitted (the literal dev gate was not folded)",
+  ]);
+  assertEquals(devPanelChunkProblems(["console_panel-a.js", "dev_tools_panel-b.js"]).length, 2);
+});
+
+Deno.test("dev gate: panel markers and the built-in Console Commands are forbidden in every chunk", () => {
+  for (const marker of ["data-toyart-dev-console", "data-toyart-dev-tools"]) {
+    assert(FORBIDDEN_STRINGS.includes(marker));
+    assertEquals(forbiddenStringProblems("lazy-l.js", `e.setAttribute("${marker}","")`).length, 1);
+  }
+  const builtins = 'doc:"Teleports the Player Character to x y z (physics teleport)."';
+  assertEquals(forbiddenStringProblems("index-a.js", builtins).length, 1);
+});
+
+Deno.test("Preact: never in an eager chunk, never in the demo; one signals copy", () => {
+  const preact = "if(n.dangerouslySetInnerHTML)x()";
+  const signals = 'throw new Error("Cycle detected")';
+  const lazy = new Map([["index-a.js", "main()"], ["rebinding-r.js", preact + signals]]);
+  assertEquals(preactProblems(lazy, new Set(["index-a.js"]), false), []);
+  assertEquals(preactProblems(lazy, new Set(["index-a.js", "rebinding-r.js"]), false), [
+    "rebinding-r.js: Preact is in an eager chunk",
+  ]);
+  assertEquals(preactProblems(lazy, new Set(["index-a.js"]), true), [
+    "rebinding-r.js: contains Preact, which this app never imports",
+  ]);
+  const twice = new Map([["a.js", signals], ["b.js", signals]]);
+  assertEquals(preactProblems(twice, new Set(), false), [
+    "@preact/signals-core is bundled 2 times: a.js, b.js",
+  ]);
+});
+
+/** True when `dist` of `app` holds a plain production build (not the e2e automation build). */
+async function plainBuildIn(app: string): Promise<boolean> {
+  const assets = new URL(`../../${app}/dist/assets/`, import.meta.url);
+  try {
+    for await (const entry of Deno.readDir(assets)) {
+      if (!entry.name.endsWith(".js")) continue;
+      const code = await Deno.readTextFile(new URL(entry.name, assets));
+      if (/VITE_TOYART_AUTOMATION:s*["'`]true["'`]/.test(code)) return false;
+    }
+    return true;
+  } catch (error) {
+    if (error instanceof Deno.errors.NotFound) return false;
+    throw error;
+  }
+}
+
+Deno.test("the dev-gate and Preact rules hold on the real plain production build (when built)", async () => {
+  for (const app of ["apps/sandbox", "apps/demo"]) {
+    if (!(await plainBuildIn(app))) continue; // no dist, or the automation build of deno task e2e
+    const { problems } = await checkApp(app);
+    const devGate = problems.filter((problem) =>
+      /dev panel|data-toyart-dev|Teleports the Player Character|Preact|signals-core/.test(problem)
+    );
+    assertEquals(devGate, [], `${app}: ${devGate.join("; ")}`);
+  }
 });

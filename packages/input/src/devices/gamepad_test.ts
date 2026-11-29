@@ -2,7 +2,12 @@ import { assert, assertAlmostEquals, assertEquals } from "@std/assert";
 import { captureLogs } from "@toyart/core";
 import { createTestInput, FakeGamepad } from "../testing/fakes.ts";
 import type { GamepadLike } from "./device_targets.ts";
-import { attachGamepads, MAX_GAMEPADS } from "./gamepad.ts";
+import {
+  attachGamepads,
+  MAX_GAMEPADS,
+  STICK_BUTTON_PRESS,
+  STICK_BUTTON_RELEASE,
+} from "./gamepad.ts";
 import { applyRadialDeadzone } from "./radial_deadzone.ts";
 
 function setup(options = {}) {
@@ -165,4 +170,83 @@ Deno.test("gamepad: onPadUsed reports the pad index when a pad starts being used
   second.set(0, true);
   t.frame(1);
   assertEquals(used, [2, 0, 2]);
+});
+
+Deno.test("gamepad: acceptPad reads only the accepted pads (the local co-op seam)", () => {
+  const t = createTestInput();
+  const used: number[] = [];
+  const first = new FakeGamepad();
+  const second = new FakeGamepad();
+  const pads: (GamepadLike | null)[] = [first, second];
+  attachGamepads(t.input, () => pads, {
+    deadzone: 0.15,
+    onPadUsed: (i) => used.push(i),
+    acceptPad: (index) => index === 1,
+  });
+  first.set(0, true);
+  first.axes = [0, -1, 0, 0];
+  t.frame(1, () => {
+    assertEquals(t.input.held("jump"), false, "a rejected pad's button is not read");
+    assertEquals(t.input.axis("move"), { x: 0, y: 0 }, "nor its sticks");
+  });
+  assertEquals(used, [], "a rejected pad never counts as used");
+  second.set(0, true);
+  t.frame(1, () => assert(t.input.pressed("jump")));
+  assertEquals(used, [1]);
+});
+
+// ---------------------------------------------------------------- M05 §8.6
+
+Deno.test("gamepad: D-pad arms are button controls that also feed Gamepad.DPad", () => {
+  const t = setup({ actions: { jump: ["Gamepad.DPadUp"], interact: ["Gamepad.DPadRight"] } });
+  const pad = new FakeGamepad();
+  t.pads.push(pad);
+  pad.set(12, true).set(15, true);
+  t.frame(1, () => {
+    assert(t.input.pressed("jump"));
+    assert(t.input.pressed("interact"));
+    assertAlmostEquals(t.input.axis("move").x, Math.SQRT1_2);
+  });
+  pad.set(12, false);
+  t.frame(1, () => assert(t.input.released("jump")));
+});
+
+Deno.test("gamepad: left-stick half-axes press at 0.5 and release below 0.35 (hysteresis)", () => {
+  const t = setup({
+    actions: { jump: ["Gamepad.LeftStickUp"], interact: ["Gamepad.LeftStickLeft"] },
+  });
+  const pad = new FakeGamepad();
+  t.pads.push(pad);
+  // Values are before the 0.15 radial deadzone: raw r gives (r - 0.15) / 0.85.
+  const raw = (deflection: number) => deflection * 0.85 + 0.15;
+  pad.axes = [0, -raw(0.45), 0, 0];
+  t.frame(1, () => assertEquals(t.input.held("jump"), false));
+  pad.axes = [0, -raw(0.55), 0, 0];
+  t.frame(1, () => assert(t.input.pressed("jump")));
+  pad.axes = [0, -raw(0.4), 0, 0];
+  t.frame(1, () => assert(t.input.held("jump"), "still held above the release threshold"));
+  pad.axes = [0, -raw(0.3), 0, 0];
+  t.frame(1, () => assert(t.input.released("jump")));
+  pad.axes = [-1, 0, 0, 0];
+  t.frame(1, () => assert(t.input.pressed("interact")));
+  assertEquals([STICK_BUTTON_PRESS, STICK_BUTTON_RELEASE], [0.5, 0.35]);
+  t.detach();
+  assertEquals(t.input.isButtonDown("Gamepad.LeftStickLeft"), false);
+});
+
+Deno.test("gamepad (default Bindings): D-pad and left stick drive the menu Actions in the menu context", () => {
+  const t = setup();
+  const pad = new FakeGamepad();
+  t.pads.push(pad);
+  t.input.contexts.push("menu");
+  pad.set(13, true);
+  t.frame(1, () => assert(t.input.pressed("menuDown")));
+  pad.set(13, false);
+  pad.axes = [1, 0, 0, 0];
+  t.frame(1, () => assert(t.input.pressed("menuRight")));
+  pad.axes = [0, 0, 0, 0];
+  pad.set(0, true);
+  t.frame(1, () => assert(t.input.pressed("menuConfirm")));
+  pad.set(0, false).set(1, true);
+  t.frame(1, () => assert(t.input.pressed("menuBack")));
 });

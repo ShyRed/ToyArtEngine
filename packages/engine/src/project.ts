@@ -11,6 +11,7 @@ import { type AssetOptions, isAssetId } from "@toyart/assets";
 import type { Plugin } from "@toyart/core";
 import type { InputOptions } from "@toyart/input";
 import type { LevelScript } from "@toyart/world";
+import type { UiOptions } from "@toyart/ui";
 import { engineErrors } from "./engine_errors.ts";
 
 /** An app's Project Definition: content location, Plugins, Level Scripts, input and start Level. */
@@ -40,6 +41,8 @@ export interface ProjectDefinition {
   readonly startLevel?: string;
   /** Registry options other than the manifest location (budgets, verifyHashes). */
   readonly assets?: Omit<AssetOptions, "manifest" | "source">;
+  /** UI options (String Tables, default locale, Glyph Set; M05 §16.1); createGame({ ui }) wins per field. */
+  readonly ui?: UiOptions;
 }
 
 /** Lower-case kebab project names. */

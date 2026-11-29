@@ -1,7 +1,7 @@
 /**
- * The Level fade slot (M04 §6.7, §14.5): `interpolateFade` blends the last two Ticks' `level.fade`
- * by the Frame alpha (clamped, rounded), and the slot element is a full-screen, non-interactive
- * Overlay `div` named `engine-fade` whose opacity follows a code Level's Tick-counted fade.
+ * The Level fade (M04 §6.7, §14.5; M05 §4.1): `interpolateFade` blends the last two Ticks'
+ * `level.fade` by the Frame alpha (clamped, rounded), and the Overlay's `fade` layer, named
+ * `engine-fade` and painted with `--toy-fade`, follows a code Level's Tick-counted fade.
  *
  * @module
  */
@@ -18,36 +18,26 @@ Deno.test("interpolateFade blends by alpha, clamps and rounds", () => {
   assertEquals(interpolateFade(0, 1 / 3, 1), 0.333);
 });
 
-/** A minimal stand-in for a DOM element (Deno tests have no DOM). */
-function fakeOverlayRoot() {
-  const children: FakeElement[] = [];
-  const ownerDocument = { createElement: () => new FakeElement() };
-  return { children, ownerDocument, append: (child: FakeElement) => children.push(child) };
-}
-
-class FakeElement {
+/** A minimal stand-in for the fade layer element (Deno tests have no DOM). */
+class FakeLayer {
   readonly attributes = new Map<string, string>();
-  readonly style: Record<string, string> = {};
-  removed = false;
+  readonly style = { opacity: "", visibility: "", background: "" };
   setAttribute(name: string, value: string): void {
     this.attributes.set(name, value);
   }
-  remove(): void {
-    this.removed = true;
-  }
 }
 
-Deno.test("the engine-fade slot follows a fade transition's Tick-counted level.fade", async () => {
+Deno.test("the fade layer follows a fade transition's Tick-counted level.fade", async () => {
   const other = defineLevel({ name: "other" });
   const game = createGame({ headless: true, level: defineLevel({ name: "first" }) });
   await game.start();
   try {
-    const root = fakeOverlayRoot();
-    const fade = createLevelFade(game.world, root as unknown as HTMLElement);
-    const element = root.children[0];
+    const element = new FakeLayer();
+    const fade = createLevelFade(game.world, element);
+    assertEquals(fade.element, element);
     assertEquals(element.attributes.get("data-toyart-slot"), LEVEL_FADE_SLOT);
-    assertEquals(element.style.cssText.includes("pointer-events:none"), true);
-    assertEquals(element.style.cssText.includes("var(--toyart-fade, #1b1a2a)"), true);
+    assertEquals(element.style.background, "var(--toy-fade, #1b1a2a)");
+    assertEquals(element.style.visibility, "hidden");
 
     game.world.resource("level").request(other, { transition: { kind: "fade", durationS: 0.1 } });
     game.step(3); // 3 of 6 fade-out Ticks
@@ -59,8 +49,9 @@ Deno.test("the engine-fade slot follows a fade transition's Tick-counted level.f
     assertEquals(game.world.resource("level").current, "other");
     assertEquals(element.style.opacity, "0");
     assertEquals(element.style.visibility, "hidden");
+    element.style.opacity = "0.4";
     fade.dispose();
-    assertEquals(element.removed, true);
+    assertEquals(element.style.opacity, "0", "dispose clears the opacity the fade wrote");
   } finally {
     game.stop();
   }

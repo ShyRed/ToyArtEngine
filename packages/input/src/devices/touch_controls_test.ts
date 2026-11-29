@@ -84,3 +84,32 @@ Deno.test("touchControls: detach removes the nodes and listeners and releases he
   assertEquals(t.input.isButtonDown("Touch.ButtonA"), false);
   t.controls.detach();
 });
+
+// ---------------------------------------------------------------- M05 §4.4 (UI-16)
+
+Deno.test("touchControls: the stick and buttons sit inside the safe-area insets", () => {
+  const overlay = fakeOverlay();
+  attach("on", false, overlay);
+  const stick = overlay.find("data-toyart-touch-stick")!;
+  assert(stick.style.cssText.includes("left:calc(var(--toy-safe-left, 0px) + 24px)"));
+  assert(stick.style.cssText.includes("bottom:calc(var(--toy-safe-bottom, 0px) + 24px)"));
+  for (const label of ["A", "B"]) {
+    const css = overlay.find("data-toyart-touch-button", label)!.style.cssText;
+    assert(css.includes("right:calc(var(--toy-safe-right, 0px) + "), label);
+    assert(css.includes("bottom:calc(var(--toy-safe-bottom, 0px) + "), label);
+  }
+});
+
+Deno.test("touchControls: after a window blur the button is up and a fresh touch presses it again", () => {
+  const overlay = fakeOverlay();
+  const t = attach("on", false, overlay);
+  const a = overlay.find("data-toyart-touch-button", "A")!;
+  a.dispatch("pointerdown", { pointerId: 1 });
+  t.frame(1, () => assert(t.input.pressed("jump")));
+  t.input.releaseForBlur(); // the pointerup of finger 1 never arrives
+  t.frame(1, () => assert(t.input.released("jump")));
+  a.dispatch("pointerdown", { pointerId: 2 });
+  t.frame(1, () => assert(t.input.pressed("jump")));
+  a.dispatch("pointerup", { pointerId: 2 });
+  t.frame(1, () => assert(t.input.released("jump"), "the stale finger 1 keeps nothing held"));
+});

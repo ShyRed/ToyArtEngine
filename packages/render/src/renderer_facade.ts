@@ -8,7 +8,7 @@
  * @module
  */
 
-import type { Entity } from "@toyart/core";
+import type { Entity, Vec3 } from "@toyart/core";
 import type { MutableRenderStats, RenderBackend } from "./backend/render_backend.ts";
 import { encodePng } from "./encode_png.ts";
 import { type QualityLevel, qualitySettings } from "./quality.ts";
@@ -16,6 +16,7 @@ import { renderErrors } from "./render_errors.ts";
 import type {
   CapturedPixels,
   CaptureOptions,
+  ProjectedPoint,
   RenderEffects,
   Renderer,
   ScreenRect,
@@ -54,6 +55,8 @@ export class RendererFacade implements Renderer {
   configuredLevel: QualityLevel;
   /** The step-down monitor setting the backend starts with. */
   autoQualityPreference = false;
+  /** The debug wireframe setting the backend starts with (`setWireframe` before start). */
+  wireframePreference = false;
   readonly stats: MutableRenderStats = emptyStats();
   shakeScale: number;
 
@@ -93,6 +96,23 @@ export class RendererFacade implements Renderer {
 
   screenRect(entity: Entity, width: number, height: number): ScreenRect | null {
     return this.backendInstance?.screenRect(entity.id, width, height) ?? null;
+  }
+
+  projectEntity(entity: Entity, offset: Readonly<Vec3>, out: ProjectedPoint): boolean {
+    return this.backendInstance?.projectEntity(entity.id, offset, out) ?? false;
+  }
+
+  projectPoint(position: Readonly<Vec3>, out: ProjectedPoint): boolean {
+    return this.backendInstance?.projectPoint(position, out) ?? false;
+  }
+
+  get wireframe(): boolean {
+    return this.backendInstance?.wireframe ?? this.wireframePreference;
+  }
+
+  setWireframe(on: boolean): void {
+    this.wireframePreference = on;
+    this.backendInstance?.setWireframe(on);
   }
 
   get quality(): QualityLevel {

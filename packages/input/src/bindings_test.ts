@@ -68,7 +68,9 @@ Deno.test("bindingDimension: 2d and 1d Bindings", () => {
 });
 
 Deno.test("KEY_CODES lists the whole KeyCode union once", () => {
-  assertEquals(KEY_CODES.length, 26 + 10 + 12 + 18);
+  // M01: letters, digits, F-keys and 18 named keys; M05 §8.6: 16 punctuation and editing keys,
+  // Numpad0..9 and 6 numpad operators.
+  assertEquals(KEY_CODES.length, 26 + 10 + 12 + 18 + 16 + 10 + 6);
   assertEquals(new Set(KEY_CODES).size, KEY_CODES.length);
 });
 
@@ -125,7 +127,18 @@ Deno.test("defaultInputOptions: every default Binding has the dimension of its n
     }
   }
   const resolved = resolveInputOptions({});
-  assertEquals(resolved.actions.map((a) => a.name), ["jump", "interact", "dash"]);
+  assertEquals(resolved.actions.map((a) => a.name), [
+    "jump",
+    "interact",
+    "dash",
+    "pause",
+    "menuUp",
+    "menuDown",
+    "menuLeft",
+    "menuRight",
+    "menuConfirm",
+    "menuBack",
+  ]);
   assertEquals(resolved.axes.map((a) => [a.name, a.dimension]), [
     ["move", "2d"],
     ["look", "2d"],
@@ -145,10 +158,11 @@ Deno.test("options merge over the defaults per name; [] unbinds; new names are a
     touchControls: "on",
     pointerLock: "onClick",
   });
-  assertEquals(resolved.actions, [
+  assertEquals(resolved.actions.slice(0, 4), [
     { name: "jump", bindings: [] },
     { name: "interact", bindings: ["KeyE", "Gamepad.West", "Touch.ButtonB"] },
     { name: "dash", bindings: ["ShiftLeft", "ShiftRight", "Gamepad.R1"] },
+    { name: "pause", bindings: ["Escape", "Gamepad.Start"] },
   ]);
   assertEquals(resolved.axes[2], { name: "zoom", dimension: "1d", bindings: ["Mouse.Wheel"] });
   assertEquals(resolved.deadzone, 0.25);
@@ -158,7 +172,8 @@ Deno.test("options merge over the defaults per name; [] unbinds; new names are a
   const withCrouch = resolveInputOptions({
     actions: { crouch: ["KeyC", "Gamepad.East"] } as never,
   });
-  assertEquals(withCrouch.actions.map((a) => a.name), ["jump", "interact", "dash", "crouch"]);
+  assertEquals(withCrouch.actions.map((a) => a.name).at(-1), "crouch");
+  assertEquals(withCrouch.actions.length, 11);
 });
 
 Deno.test("TAE3003: a non-button Binding on an Action, a button or 1d Binding on a 2D Axis", () => {

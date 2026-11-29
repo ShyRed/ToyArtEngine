@@ -1,10 +1,11 @@
 /**
- * The engine error catalog (TAE9xxx): createGame, automation, dev tools, editor. Docs: docs/errors.md.
+ * The engine error catalog (TAE90xx–93xx): createGame, automation, settings, the dev console,
+ * dev tools, editor. Docs: docs/errors.md. TAE94xx–95xx belong to `@toyart/ui` (ADR 0055).
  *
  * @module
  */
 
-import { defineErrors, errorTemplate } from "@toyart/core";
+import { defineErrors, errorTemplate, formatDidYouMean as hint } from "@toyart/core";
 
 /** The catalog templates (code, title, level, text). Tests and docs read these. */
 export const engineErrorTemplates = {
@@ -97,6 +98,77 @@ export const engineErrorTemplates = {
       "A Project Definition (defineProject in an app's toyart.project.ts) is read by the Game, the importer, the schema and catalog tools and the headless tests, so it must be valid everywhere.",
     fix: () =>
       'Use a lower-case kebab name ("sandbox"), a level.* Asset ID as startLevel, camelCase Level Script names, and export exactly one ProjectDefinition per toyart.project.ts.',
+  }),
+  invalidSettings: errorTemplate<{ site: string }>()({
+    code: "TAE9013",
+    title: "Invalid settings",
+    level: "error",
+    what: (p) => `${p.site} got settings that fail validation.`,
+    why: () => "Local Settings are a `settings` Data Document; every field has a documented range.",
+    fix: () => "Pass values of the documented ranges (each problem is listed below).",
+  }),
+  storedSettingsRejected: errorTemplate<{ key: string; reason: "parse" | "invalid" | "newer" }>()({
+    code: "TAE9014",
+    title: "Stored settings rejected",
+    level: "warn",
+    what: (p) => `The stored settings under "${p.key}" could not be used in full (${p.reason}).`,
+    why: (p) =>
+      p.reason === "parse"
+        ? `The text is not JSON; it is kept under "${p.key}.broken" and defaults are used.`
+        : p.reason === "newer"
+        ? "A newer formatVersion was stored; defaults are used for this session and the key is never overwritten."
+        : "The named units failed validation and were reset to defaults; the others were kept.",
+    fix: () => "Usually a downgrade or a hand edit; nothing to do unless it repeats.",
+  }),
+  settingsStorageUnavailable: errorTemplate<{ operation: string }>()({
+    code: "TAE9015",
+    title: "Settings storage unavailable",
+    level: "warn",
+    what: (p) => `localStorage threw on ${p.operation}.`,
+    why: () =>
+      "Private mode, blocked storage or a full quota; settings live in memory for this page.",
+    fix: () => "Allow site storage to keep settings across reloads.",
+  }),
+  unknownConsoleCommand: errorTemplate<{ name: string; candidates: readonly string[] }>()({
+    code: "TAE9016",
+    title: "Unknown Console Command",
+    level: "error",
+    what: (p) => `No Console Command "${p.name}".`,
+    why: (p) => `It is not registered.${hint(p.candidates)}`,
+    fix: () => "Run `help` to list the commands.",
+  }),
+  invalidConsoleArguments: errorTemplate<{ name: string; usage: string }>()({
+    code: "TAE9017",
+    title: "Invalid console arguments",
+    level: "error",
+    what: (p) => `Wrong arguments for "${p.name}".`,
+    why: () => "The argument count or kind does not match the command.",
+    fix: (p) => `Usage: ${p.usage}`,
+  }),
+  consoleCommandFailed: errorTemplate<{ name: string; message: string }>()({
+    code: "TAE9018",
+    title: "Console Command failed",
+    level: "error",
+    what: (p) => `"${p.name}" threw: ${p.message}`,
+    why: () => "The command raised an error; the Game keeps running.",
+    fix: () => "Fix the cause in the command (the message names it).",
+  }),
+  duplicateConsoleCommand: errorTemplate<{ name: string }>()({
+    code: "TAE9019",
+    title: "Duplicate Console Command",
+    level: "error",
+    what: (p) => `A Console Command "${p.name}" is already registered.`,
+    why: () => "Command names are unique per Game.",
+    fix: () => "Unregister the old one (the function register returned) or pick another name.",
+  }),
+  staleSettingsValue: errorTemplate<{ field: string; reason: string }>()({
+    code: "TAE9020",
+    title: "Stale settings value",
+    level: "warn",
+    what: (p) => `The stored setting ${p.field} could not be applied: ${p.reason}.`,
+    why: () =>
+      "That field fell back to its default; usually a Game update renamed or removed the value.",
+    fix: () => "Nothing to do; the next save stores the corrected value.",
   }),
 } as const;
 

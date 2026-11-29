@@ -578,12 +578,32 @@ A mapping from a physical control (key, gamepad button, touch zone) to an Action
 _Avoid_: Keymap, shortcut, hotkey
 
 **Binding Context**:
-A named, stackable set of Bindings (`gameplay`, `menu`, `editor`); the top of the stack wins.
+A named, stackable owner of Actions and Axes (`gameplay`, `menu`, `blocked`, `editor`, or one a Game
+defines); every Action and Axis belongs to exactly one. The top active context consumes the
+controls it binds, `block` hides the contexts below, `pass` lets unbound controls through. A switch
+releases every Action that lost its context and suppresses controls still held.
 _Avoid_: Input mode, input layer, action map
 
+**Binding Preset**:
+A named, conflict-free set of Bindings a Player can apply at once (`default`, `keyboardLeftHand`,
+`keyboardRightHand`, `gamepadLeftHalf`), for example for one-handed play.
+_Avoid_: Layout, scheme, control scheme
+
+**Active Device**:
+The Frame-current input device (`input.device`: keyboardMouse, gamepad or touch) that drives Glyphs
+and UI hints; it switches in the Frame the Player uses another device.
+_Avoid_: Last device, current device (for Tick code use Tick Device)
+
 **Glyph**:
-The icon or label for a Binding on the Player's current device, shown in UI prompts.
+The icon or label for a Binding on the Player's Active Device, shown in UI prompts
+(`<toy-glyph action="jump">`); drawn from the Game's Glyph Set, else from the engine's
+vendor-neutral, position-based defaults.
 _Avoid_: Button icon, prompt image
+
+**Glyph Set**:
+A replaceable `glyphSet` Data Document (`*.glyphs.json`, `data.glyphs-*`) that describes a Game's
+own Glyphs per control as structured data (keycap labels, face positions, path data), never markup.
+_Avoid_: Icon pack, button sprites, glyph atlas
 
 **Haptic Preset**:
 A named rumble effect (`thud`, `tick`, `buzz`) played on a gamepad or by phone vibration.
@@ -638,8 +658,88 @@ The HTML/CSS layer above the canvas where all game UI lives.
 _Avoid_: HUD layer, canvas UI, GUI
 
 **Overlay Slot**:
-A named region of the Overlay (for example `top-left`, `center`, `modal`) that a Game mounts DOM into.
-_Avoid_: Panel, widget area, anchor
+One of the eleven named regions of the Overlay that a Game mounts DOM into (`ui.mount`):
+`top-left`, `top`, `top-right`, `left`, `center`, `right`, `bottom-left`, `bottom`,
+`bottom-right`, `modal`, `toast`.
+_Avoid_: Panel, widget area, HUD zone
+
+**Safe Area**:
+The part of the viewport not covered by notches, rounded corners or system bars
+(`env(safe-area-inset-*)`, the `--toy-safe-*` variables); Overlay Slots and touch controls stay
+inside it.
+_Avoid_: Safe zone, notch area, padding
+
+**Anchor**:
+An Overlay element that follows the screen projection of an Entity's rendered transform or of a
+World Position (`ui.anchor`), such as a prompt over a chest or a damage number.
+_Avoid_: Billboard, world label, nameplate (as the general term)
+
+**Bound Value**:
+A selector over game state plus its last result (`ui.bind(selector)`), re-evaluated once per Frame
+by `ui.flush`; watchers and DOM writers run only when the result changed.
+_Avoid_: Binding (that is input), observable, signal, store
+
+**UI Cell**:
+A small box of UI-owned state (`ui.cell(initial)`, such as a selected tab) that selectors read;
+setting it writes no DOM until the next flush. Game state that is saved or hashed never lives in
+one.
+_Avoid_: UI state (alone), signal, store
+
+**UI Theme**:
+The `--toy-*` CSS custom properties on a Game's Overlay root, written from the evaluated Style
+Vector (or a pinned Style Preset), so UI follows the art style.
+_Avoid_: Theme (alone), skin, stylesheet
+
+**Screen**:
+A full UI state on the Screen Stack, defined with `defineScreen` (a pause menu, a title screen, a
+dialog); a modal Screen pushes its Binding Context and makes everything below it inert.
+_Avoid_: Page, view, menu state, window
+
+**Screen Stack**:
+The per-Game stack of open Screens (`ui.screens`: push, pop, replace, `openOn`); the top Screen has
+focus and its Binding Context is active.
+_Avoid_: Navigation stack, router, menu stack
+
+**Focus Group**:
+A container of a Screen whose items keyboard arrows, D-pad and left stick move focus through with a
+roving tabindex (`host.focusGroup(container)`); navigation crosses groups at their edges.
+_Avoid_: Spatial navigation, tab order, focus zone
+
+**Choice Stepper**:
+A menu control that steps through a few values with left and right (`choiceStepper`, a
+`role="slider"` with `aria-valuetext`), used in Game menus instead of a native select.
+_Avoid_: Dropdown, select, spinner
+
+**Toast**:
+A short, timed notification in the `toast` Overlay Slot (`ui.toasts.show`), read aloud through the
+Overlay's live region.
+_Avoid_: Snackbar, popup, alert (as the general term)
+
+**Loading Screen**:
+The Overlay panel shown during a Level load after `start()`, with progress. It is not a Screen: it
+is not on the Screen Stack and pushes only the `blocked` Binding Context.
+_Avoid_: Splash (that is the static page shown before `start()` resolves), loader
+
+**String Table**:
+A `stringTable` Data Document holding one locale's messages by key (`*.strings.json`,
+`data.strings-<locale>`), in the engine's ICU message subset.
+_Avoid_: Translation file, language pack, locale file
+
+**Local Settings**:
+The Player's persistent choices on one device (locale, quality, UI Theme pin, Binding overrides,
+accessibility, Game values): one `settings` Data Document in `localStorage`, the Resource
+`settings`.
+_Avoid_: Preferences, config, options (as the stored data)
+
+**Console Command**:
+A named command registered with `game.commands` (`spawn`, `teleport`, `setStyle`) and run from the
+dev console or the Automation API (`runCommand`).
+_Avoid_: Cheat, dev command, console function
+
+**Dev Tools Panel**:
+The F2 panel in dev and automation builds with toggles for pause and time scale, Quality and Style
+Presets, physics debug, wireframe, locale, UI Theme and Glyph style.
+_Avoid_: Debug menu, inspector (the editor's), debug overlay (the F3 panel)
 
 **Negative Control**:
 A visual regression case that is deliberately wrong (outlines off, soft shading) and must fail the
@@ -709,8 +809,8 @@ _Avoid_: Vendoring, engine install, copy step
   **Used Camera**.
 - **"Scene"** is only the derived three.js render graph. Authored content is a **Level** or **Game World**.
 - **"Action"** is input. A server-validated request is a **Game Action**.
-- **"Preset"** alone is ambiguous: say **Style Preset**, **Quality Preset**, or use **Recipe** for
-  procedural parameters.
+- **"Preset"** alone is ambiguous: say **Style Preset**, **Quality Preset**, **Binding Preset**, or use
+  **Recipe** for procedural parameters.
 - **"Snapshot"** is network state at a Tick; persisted state is a **Save**.
 - **"Ownership"** (who simulates) is not **Authority** (who decides); the server always has final Authority.
 - **"Session"** is not a domain term. Use **Room** for a running Level instance and **Account** for identity.
@@ -719,3 +819,13 @@ _Avoid_: Vendoring, engine install, copy step
   or EntityId (the in-memory number).
 - **"Overrides"**: a per-instance Prefab patch is a **Prefab Override**; Style Preset `overrides`
   patch style values; a Player's or editor's change to generated content is an **Edit Layer**.
+- **"Binding"** is input (a control mapped to an Action or Axis). A selector over game state that
+  UI follows is a **Bound Value**.
+- **"Screen"** is an entry of the Screen Stack. The **Loading Screen** is not a Screen, and a
+  physical display is a viewport or display.
+- **"Device"**: UI and Glyphs follow the **Active Device** (Frame-current); Tick code reads the
+  **Tick Device**.
+- **"Theme"** alone is ambiguous: the CSS variables are the **UI Theme**; the art style is a
+  **Style Preset**.
+- **"Settings"** stored per device are **Local Settings**; Quality Presets and Style Presets are
+  not settings, though Local Settings may store the Player's choice of one.

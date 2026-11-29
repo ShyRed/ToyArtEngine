@@ -12,7 +12,17 @@ import type { RendererPreference } from "@toyart/render";
 import type { StyleOverride, StylePalette, StylePreset, StyleSpec } from "@toyart/style";
 import type { AssetOptions } from "@toyart/assets";
 import type { LevelDefinition, LevelScript, LevelSource } from "@toyart/world";
+import type { UiOptions } from "@toyart/ui";
 import type { ProjectDefinition } from "./project.ts";
+import type { SettingsStorage } from "./settings/settings_store.ts";
+
+/** Where Local Settings live (M05 §13.2). */
+export interface SettingsOptions {
+  /** Default: "local" in browser Games, "memory" headless. */
+  readonly storage?: "local" | "memory" | SettingsStorage;
+  /** Storage key. Default "toyart.<project.name or 'game'>.settings". */
+  readonly key?: string;
+}
 
 /** Options shared by browser and headless Games. */
 export interface GameOptionsBase {
@@ -61,6 +71,10 @@ export interface GameOptionsBase {
   readonly validate?: boolean;
   /** Initial log levels, e.g. { "*": "info", render: "debug" }. Default { "*": "info" } (headless: { "*": "warn" }). */
   readonly log?: Readonly<Record<string, LogLevel>>;
+  /** UI options (M05 §16.1): locales, String Tables, Glyph Set, loading screen; merged over project.ui per field. */
+  readonly ui?: UiOptions;
+  /** Local Settings storage (M05 §13.2). */
+  readonly settings?: SettingsOptions;
 }
 
 /** Options of a browser Game. */

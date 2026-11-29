@@ -85,6 +85,9 @@ Deno.test("the committed schemas are current and canonical (codegen:check)", asy
       "asset-sidecar",
       "animation-graph",
       "style-preset",
+      "string-table",
+      "glyph-set",
+      "settings",
     ]
   ) assert(paths.includes(`schemas/${name}.schema.json`), name);
 });

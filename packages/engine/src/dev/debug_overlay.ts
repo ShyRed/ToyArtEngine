@@ -1,6 +1,6 @@
 /**
  * The DEV-08 debug overlay (§8.4 of the M01 contract, §10.4 of the M02 contract): a small HTML
- * panel in the Overlay root, toggled with F3 or `game.debug.overlay`. It shows FPS, frame ms, Ticks
+ * panel in the Overlay's `dev` layer (M05 §4.1, a content-sized stack at the top right), toggled with F3 or `game.debug.overlay`. It shows FPS, frame ms, Ticks
  * in the last Frame, dropped Ticks, the renderer backend, the Entity count, draw calls, triangles,
  * physics bodies (awake / total), Character Controllers and the last physics step's ms, JS heap
  * MB (where `performance.memory` exists), and M03's rows (§12.6): the Quality Preset, the style
@@ -137,9 +137,8 @@ export function styleLabel(style: NonNullable<OverlaySnapshot["style"]>): string
 
 const PANEL_CSS = `
 [data-toyart-debug-overlay] {
-  position: absolute;
-  top: 8px;
-  left: 8px;
+  position: relative;
+  align-self: flex-end;
   min-width: 150px;
   padding: 6px 10px;
   border-radius: 10px;
@@ -148,7 +147,6 @@ const PANEL_CSS = `
   font: 12px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   pointer-events: none;
   user-select: none;
-  z-index: 10;
 }
 [data-toyart-debug-overlay][hidden] { display: none; }
 [data-toyart-debug-overlay] .toyart-overlay-row { display: flex; justify-content: space-between; gap: 12px; }
@@ -168,8 +166,9 @@ export interface OverlaySource {
 }
 
 /**
- * Create the panel inside `root` (the Overlay root). `bindDebugKeys` adds a window keydown
- * listener: F3 toggles the panel, F4 toggles the physics debug view.
+ * Create the panel inside `root` (the ui runtime's `dev` layer; it stacks with the dev console and
+ * the dev tools panel). `bindDebugKeys` adds a window keydown listener: F3 toggles the panel, F4
+ * toggles the physics debug view.
  */
 export function createDebugOverlay(
   root: HTMLElement,

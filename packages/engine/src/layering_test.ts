@@ -3,7 +3,9 @@
  * contract): the static import graph of `@toyart/engine` contains no three.js, no Rapier and no
  * `@toyart/editor`; core imports only core; style, input and physics import only core (physics no
  * npm, jsr or https module either: Rapier is loaded dynamically); procgen imports only core;
- * animation imports only core and style; render imports only core, style and procgen (M03 §16.4). Dynamic imports (`isDynamic` in `deno info`) are allowed:
+ * animation imports only core and style; render imports only core, style and procgen (M03 §16.4);
+ * ui imports only core, input, style and assets, and neither engine's nor ui's static graph reaches
+ * Preact (M05 §2, §19.7). Dynamic imports (`isDynamic` in `deno info`) are allowed:
  * that is how render loads three.js, physics loads Rapier and engine loads the editor. A source scan
  * keeps every Rapier specifier in `packages/physics/` inside the one dynamic `import()` of
  * `src/backend/load_rapier.ts`, so not even a type-only edge can appear.
@@ -55,12 +57,14 @@ const ALLOWED_PACKAGE_IMPORTS: Readonly<Record<string, readonly string[]>> = {
   world: ["core", "assets", "style"],
   animation: ["core", "style", "assets"],
   render: ["core", "style", "procgen", "assets"],
+  // M05 §2: ui reaches render through the UiProjector seam and Levels through setLoadingSource.
+  ui: ["core", "input", "style", "assets"],
 };
 
-/** `deno info --json` for the engine's public module. */
-async function engineInfo(): Promise<Info> {
+/** `deno info --json` for a module (default: the engine's public module). */
+async function engineInfo(module = "packages/engine/mod.ts"): Promise<Info> {
   const { code, stdout, stderr } = await new Deno.Command(Deno.execPath(), {
-    args: ["info", "--json", "packages/engine/mod.ts"],
+    args: ["info", "--json", module],
     cwd: repoRoot,
     stdout: "piped",
     stderr: "piped",
@@ -210,6 +214,24 @@ Deno.test("engine's static import graph has no three.js, no editor, and keeps th
   assertEquals(tooling, [], "the import tooling and vite stay out of @toyart/engine");
 
   assertEquals(layeringViolations(edges), []);
+});
+
+/** True for Preact and its signals packages, however they are spelled (M05 §2). */
+function isPreact(specifier: string): boolean {
+  return /^npm:\/?(preact|@preact\/signals(-core)?)(@|\/|$)/.test(specifier) ||
+    /\/node_modules\/(\.deno\/)?(preact|@preact[+/]signals(-core)?)[@/]/.test(specifier);
+}
+
+Deno.test("M05 §19.7: neither engine's nor ui's static graph contains Preact", async () => {
+  for (const module of ["packages/engine/mod.ts", "packages/ui/mod.ts"]) {
+    const edges = staticEdges(await engineInfo(module));
+    assert(edges.length > 1, `the graph of ${module} was walked`);
+    const preact = edges.filter(({ to }) => isPreact(to)).map(({ from, to }) => `${from} -> ${to}`);
+    assertEquals(preact, [], `${module} must reach Preact only through dynamic imports`);
+  }
+  assert(isPreact("npm:/preact@11.2.0/hooks"));
+  assert(isPreact("npm:/@preact/signals@2.11.4"));
+  assert(!isPreact("npm:/three@0.187.0/webgpu"));
 });
 
 /** npm packages of the import tooling and Vite, however they are spelled (M04 §2). */
