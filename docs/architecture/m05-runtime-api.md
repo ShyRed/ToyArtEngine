@@ -189,7 +189,7 @@ each enforced by the test in brackets (§19).
   throw TAE3017 inside Tick phases, so routing is fixed for a whole Tick. Input Recordings replay
   identically with and without context switches during recording.
   [`input/src/contexts/binding_contexts_test.ts`; `input/src/contexts/context_replay_test.ts`;
-  `apps/sandbox/src/pause_screen_test.ts`]
+  `apps/sandbox/src/ui/pause_screen_test.ts`]
 - **I6. One owner per Action.** Every Action and Axis belongs to exactly one Binding Context;
   rebinding, Glyph lookup and conflicts use that context. [`input/src/contexts/context_definitions_test.ts`]
 - **I7. Conflicts are reported, never silently resolved.** `rebind` with the default
@@ -485,6 +485,15 @@ Rules:
   value allocate nothing; selectors that build arrays or objects allocate by design and should pass
   `equals: shallowEqual`.
 
+Implementation note (stream 0): core's `Query` is generic, so `QuerySelector<T>` is
+`(entities: Query<ComponentName>, world: World) => T`.
+
+Implementation note (stream A): core queues structural changes inside a phase and exposes no
+pending-change count, so the "selector changed the World" check (TAE9401) sees changes made by
+selectors evaluated outside a phase (`world.size` moved): a pass that changed the size turns on a
+per-Bound check that names the culprit in the next flush. Inside `postRender` the queued changes
+are not observable from ui.
+
 ### 3.2 UI cells
 
 ```ts
@@ -538,6 +547,11 @@ the close, so `ScreenHandle.closed` resolves after one Frame of any kind, `step`
 
 `ui.flush` also runs during Tick Holds and pauses (Frames continue, ADR 0050), so loading screens,
 toasts and transitions animate; Bound Values over Tick state simply do not change then.
+
+Implementation note (review fixes): a watcher that unsubscribes itself (or another watcher) during
+the write pass is only deactivated there; the list is compacted after the pass, so every later
+watcher still runs in that flush in subscription order. The leave transition counts only an
+`animationend` that arrives while the root is leaving (the enter animation ends on the same root).
 
 ### 3.5 The read/write schedule
 
@@ -687,6 +701,12 @@ the DOM interfaces the runtime uses (`append`, `remove`, `setAttribute`, `toggle
 `src/testing/fake_dom.ts` fakes both satisfy them. Widget factories that create elements throw
 **TAE9403** when `ui.document` is null.
 
+Implementation note (stream 0): `ui_dom.ts` splits the element type in two so the real DOM types
+stay assignable: `UiBaseElement` holds what every `Element` has (`document.activeElement`,
+`children` and query results are `Element`s) and `UiElement` adds `style`, `tabIndex`, `focus` and
+`blur`; `inert` and `click` are optional because SVG elements (Glyphs) lack them. `@toyart/ui` also
+exports the types `UiBaseElement` and `UiRect` (the `getBoundingClientRect` result anchors measure).
+
 ### 4.3 Base CSS (API: custom properties and class names)
 
 `BASE_CSS` (≈ 5 kB raw, ≈ 1.6 kB gzip) is injected once per Overlay root. Every selector is
@@ -714,7 +734,7 @@ Public class names (stable API, documented in `packages/ui/README.md`):
 | `.toy-focus-ring`                                                                                                                                                 | focus ring set by navigation on keyboard/gamepad focus moves (fallback where `focus({ focusVisible })` is unsupported)                                                                                                                                                                                                                                                                                                                                                                             |
 | `[data-toy-focusable]`                                                                                                                                            | a non-native focus group item (the Choice Stepper's slider); items inside it are not group items                                                                                                                                                                                                                                                                                                                                                                                                   |
 | `[data-toy-device]`, `[data-toy-touch-controls]`, `[data-toy-reduce-motion]`                                                                                      | root CSS hooks (§4.1)                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
-| `toy-glyph`                                                                                                                                                       | the Glyph element (§9.4), `display: inline-block; height: var(--toy-glyph-size, 1em); width: auto; vertical-align: middle`; the SVG keeps its viewBox aspect, so wide keycaps ("Leertaste") grow instead of being squeezed                                                                                                                                                                                                                                                                         |
+| `toy-glyph`                                                                                                                                                       | the Glyph element (§9.4), `display: inline-block; height: var(--toy-glyph-size, 1.5em); width: auto; vertical-align: middle` (1em until the integration review: keycap labels drew at 5–7 px); the SVG keeps its viewBox aspect, so wide keycaps ("Leertaste") grow instead of being squeezed                                                                                                                                                                                                      |
 
 Focus: `:focus-visible, .toy-focus-ring:focus { outline: 3px solid var(--toy-color-focus);
 outline-offset: 3px }`, instant (no transition), never removed. Navigation (§11.5) adds
@@ -759,6 +779,15 @@ positioned children ignore a parent's padding. While they are shown the HUD keep
 `[data-toy-touch-controls="true"] .toy-slots` sets `padding-bottom: calc(max(var(--toy-gutter),
 var(--toy-safe-bottom)) + 168px)` (TUNED to the 120 px stick plus margins), so a `bottom` slot hint
 sits above the controls instead of under them.
+
+Implementation note (review fixes): (1) the `hud` grid's centre column is `fit-content(40%)`
+instead of `auto`, so a long `bottom` or `top` slot node (the demo's controls hint at 360 px)
+wraps instead of squeezing the corner slots into narrow columns; (2) every child of the `modal`
+layer except the backdrops gets `grid-area: 1 / 1`, so stacked Screens (pause > Controls > a
+confirm dialog) overlay each other in one centred cell instead of splitting the layer into rows;
+(3) `.toy-dialog__actions` is a wrapping row, matching the dialog's horizontal Focus Group;
+(4) `<toy-glyph>` inside `.toy-hud-text` draws in `--toy-color-text` without the text stroke,
+since HUD text is panel-coloured and the keycap background is the panel colour too.
 
 ---
 
@@ -877,6 +906,12 @@ export interface UiRuntime {
 }
 ```
 
+Implementation note (stream A): `UI_THEME_VARIABLES` (and `themeVariables`) also list
+`--toy-letter-spacing` (`normal`, `0.02em` with `readableFont`) and `--toy-text-boost` (`0px`, `2px`
+with `readableFont`), which the writer owns so the `readableFont` toggle has its documented effect;
+`BASE_CSS` defines `--toy-text-min` as `calc(max(16px, 1rem) + var(--toy-text-boost))` (18 px /
+1.125rem under `(pointer: coarse)`).
+
 ### 6.2 Write rule
 
 In the evaluate pass the writer reads `style.vector`/`previousVector` (or the pinned preset's
@@ -926,6 +961,15 @@ Render adds the same two methods publicly (`Renderer.projectEntity(entity, offse
 Floating-Origin aware), allocation-free, reading the camera state the last `render.draw` used.
 `packages/engine/src/glue/ui_projector.ts` adapts it; ui never imports render.
 
+Implementation note (stream A): `Renderer.projectEntity`, `projectPoint`, `wireframe` and
+`setWireframe` are optional members of the `Renderer` interface (like M04's `models`), so Renderer
+test doubles written before M05 stay valid; the browser render Plugin's Renderer always has them.
+The `out` parameter type is render's structurally equal `ProjectedPoint` (`x`, `y`, `depth`), exported
+from `@toyart/render`, so render does not import ui. The snapshot is taken after `render.draw`
+(view-projection, near/far, CSS canvas size from `renderer.getSize`, Floating Origin);
+`setWireframe` opens a settle window of the recompile guard because three.js keys pipelines by
+material properties.
+
 ### 7.2 Anchors
 
 ```ts
@@ -965,6 +1009,26 @@ Entity disposes its anchor automatically (query hook on removal) and removes the
 `position` anchor lives until `dispose()`. Headless (no projector): anchors stay hidden, logic still
 runs (tests use a fake projector). `anchors_test.ts` covers both forms, a moving `position`
 selector, and TAE9405 for neither or both.
+
+Implementation note (stream A): the write pass sets the element's `--toy-anchor-x` /
+`--toy-anchor-y` custom properties (each axis string cached per 0.25 px value), and `BASE_CSS` gives
+every child of the `world` layer `transform: translate3d(var(--toy-anchor-x), var(--toy-anchor-y), 0)`;
+this is the documented transform without building a new transform string per Frame, which keeps a
+moving anchor allocation-free (I14). A not yet measured element is shown with `visibility: hidden`
+for one Frame so the read pass can measure it before it appears. The clamp box is read from the
+`top-left` and `bottom-right` HUD slots, whose padding is `max(--toy-gutter, --toy-safe-*)`.
+
+Implementation note (review fixes): an anchored element's `hidden` attribute belongs to the
+anchor; hide it through `occluded` (called once per Frame), not with `ui.hidden` on the same element
+(the sandbox goal prompt does so). `ui.anchor` localizes the element like `ui.mount` (`data-toy-text`
+inside a bubble anchored after the first flush gets its text), and the localization stops on
+dispose. After a locale switch the size is measured in the flush **after** the one that wrote the
+new text (the write pass flags it; a shown element keeps its old size for that one flush instead of
+hiding to measure). The clamp box is read only when the Overlay root's `clientWidth` or
+`clientHeight` changed, since every `getBoundingClientRect` allocates a rect in browsers (the fake
+DOM now returns a copy per call, so the allocation gate sees it). Speech bubbles hold the whole text
+from the start, the unrevealed rest in a `visibility: hidden` span, so they are measured once at
+their final size and lines do not reflow while typing.
 
 ### 7.3 Speech bubbles
 
@@ -1164,6 +1228,30 @@ focus returns.
 A context with `below: "pass"` is the pattern for a prompt that claims a few controls while the
 Player keeps moving: see §18.10.
 
+Implementation note (stream B): the routing lives in `contexts/input_routing.ts` (`InputRouting`),
+to which `InputRuntime`'s §20.2 seams delegate; `setRouting()` performs the whole change (claims,
+liveness, suppression of every held control, refresh), so callers need not also call
+`suppressHeldControls()`. Rule 3's "not live" state is kept per view (`ActionView.dropPending`),
+so a push and a release before the next poll or latch still report one `released` edge, and
+`releaseAll` reuses it. On blur and a hidden page, **touch buttons go up** like keys (M01) instead
+of being suppressed, because their pointerup may never arrive either and a suppressed button with
+a lost pointerup would stay stuck; the touch stick and every gamepad control are suppressed. The
+runtime adds three device-facing members for the adapters: `isRouted(id)` (keydown
+`preventDefault` only for keys an active context reads), `capture` (the pending capture the
+keyboard, gamepad and window listeners feed) and `routingChangeAllowed()` (focus-driven
+`releaseAll` skipped inside Ticks).
+
+Implementation note (review fixes): rule 4 is narrowed for push, release and Binding changes so it
+matches §18.10: a held control is suppressed only when the set of live targets it drives changed
+(`contexts/held_readers.ts`). Under a pass prompt that claims Space, held Space is suppressed (it
+moved from `jump` to `accept`) while held W and the left stick keep driving `move` through the push
+and the release. `releaseAll` and `suppressHeldControls()` still suppress every held control. The
+gamepad adapter tracks all of its controls from attach (`input.trackButton`), so an unbound pad
+button that is held while routing changes (for example the one that resolved a capture) is known and
+stays suppressed when a later rebind binds it. An abort of a capture's `signal` inside a Tick
+phase is recorded and ends the capture at the next `input.poll` (releasing `blocked` there), since
+the release may not happen inside a Tick (TAE3017).
+
 ### 8.4 Rebinding (`input.bindings`, INP-07, A11Y-01)
 
 ```ts
@@ -1246,9 +1334,13 @@ export interface BindingsControl {
    * Replaces all overrides. Every per-target problem skips that target with a warning and keeps its
    * default: unknown target (TAE3015), bad string (TAE3012), unknown control (TAE3002), wrong
    * dimension (TAE3003), an override that breaks the menu safeguard (TAE3016, logged as warn).
-   * Then runs a full conflict scan and logs TAE3018 once per conflict found.
+   * Then runs a full conflict scan and logs TAE3018 once per conflict found. `options.preset` is the
+   * name `preset` reads afterwards (TAE3014 when unknown; default "default"); see the note below.
    */
-  load(overrides: Readonly<Record<string, readonly string[]>>): void;
+  load(
+    overrides: Readonly<Record<string, readonly string[]>>,
+    options?: { readonly preset?: string },
+  ): void;
   /** Marks a control as reserved by an owner until the returned release runs. */
   reserve(control: Binding, owner: string): () => void;
   /** The control a Glyph shows: the first Binding of the device kind, or null. Allocation-free. */
@@ -1289,6 +1381,21 @@ during the change is suppressed (§8.3 rule 4). Every changing method (`set`, `r
 `applyPreset`, `load`, `reserve` and its release) throws TAE3017 inside Tick phases (§8.3); reads
 (`of`, `defaults`, `conflicts`, `allConflicts`, `glyphControl`, `overrides`) work everywhere.
 
+Implementation note (stream B): the `Binding` type has no way to leave one key of a composite
+empty, so **"unbind" (and a swap that falls back to it) removes a composite that reads the lost key
+as a whole** (`move` loses `WASD` but keeps `Arrows`, the sticks and touch). `allConflicts()`
+reports one entry per target that uses a contested control (`target` is that target, also for
+reserved controls), so a settings UI can mark every affected row; TAE3018 is logged once per
+group. `reset` is a change under the menu safeguard and throws TAE3016 like `set` (only possible
+after `set` added a device kind the defaults lack). `conflicts(target, binding)` reports binding
+and reserved conflicts only; the menu safeguard shows up in `rebind`'s result. `reserve` does not
+call `onChange` listeners (no Binding changed).
+
+Implementation note (review fixes): for the `keyboardMouse` kind the menu safeguard counts **keys**
+only. `Mouse.*` Bindings never reach menu Actions inside a modal Screen (its backdrop hides the
+canvas the mouse adapter listens on), so `set("menuBack", ["Mouse.Right", "Gamepad.East"])` throws
+TAE3016 and the violation names the target's last key Binding.
+
 ### 8.5 Binding Presets (A11Y-01)
 
 ```ts
@@ -1313,6 +1420,12 @@ navigate, confirm and leave every menu. A Game's own Actions keep their Bindings
 `presets` list them. `binding_presets_test.ts` asserts that no shipped preset creates a conflict in
 the §8.4 scope, that every preset keeps the menu safeguard, and that `gamepadLeftHalf` binds no
 control on the right half (face buttons, R1, R2, RightStick).
+
+Implementation note (stream B): a `keyboardMouse` preset keeps a target's `Mouse.*` Bindings unless
+its list for that target names a mouse control, so `keyboardLeftHand` and `keyboardRightHand`
+leave mouse look and the wheel to the other hand (the keys are an addition for Players without a
+mouse, not a removal of the mouse). Game presets are validated when the input Plugin is created
+(TAE3005 per problem: device kind, unknown target, a string of the wrong device kind or dimension).
 
 ### 8.6 Controls, Binding strings and capture
 
@@ -1357,6 +1470,13 @@ modifier. Keys outside `KeyCode` (Meta, ContextMenu, PrintScreen, media keys) ar
 `captureNext` while one is pending is TAE3013. The event that resolves or cancels a capture is
 `preventDefault`ed. `capture_test.ts` covers each cancel path, the modifier rule and the per-device
 filter.
+
+Implementation note (stream B): the timeout counts `time.realDelta` in `input.poll` (no timer, so
+`step()` never times out and tests drive it with real-time Frames). The window listeners the
+keyboard adapter installs (keydown, keyup, focusin, blur, `visibilitychange` from the document,
+pointerdown) feed the capture; `pointerTarget`'s own pointerdown listener runs first, so a pointer
+down that bubbles to the window after resolving on the target cancels nothing. A capture that
+resolves releases `blocked` before its promise settles, so the resolving control is suppressed.
 
 ### 8.7 Active Device (INP-09) and focus capture (INP-13)
 
@@ -1422,6 +1542,13 @@ still reach every Game, as in M01.)
   input inside a Screen (menu Actions).
 - Bound keys are `preventDefault`ed only when an **active** context binds them (a key bound only in
   `menu` scrolls the page normally during gameplay).
+
+Implementation note (review fixes): a modal Screen's backdrop sits above the canvas, so the mouse
+and touch adapters never saw pointer use in menus. `DeviceTargets.uiPointer` (the engine passes the
+Overlay root) adds `devices/ui_pointer.ts`: a mouse or pen pointer down there switches to
+`keyboardMouse` at once, a touch pointer down to `touch`, and mouse motion after
+`MOUSE_DEVICE_SWITCH_PX` within one Frame; it drives no control and skips a pointer down an engine
+control already `preventDefault`ed (the on-screen touch controls).
 ---
 
 ## 9. Glyphs (`@toyart/ui` + `@toyart/input`, INP-08, UI-13)
@@ -1505,6 +1632,11 @@ touch buttons' "A"/"B"), `WASD` and `Arrows` (four small keycaps). Every SVG use
 `var(--toy-glyph-bg)` and `var(--toy-glyph-accent)`, viewBox height 32, `aria-hidden="true"`,
 `focusable="false"`. No vendor letters, symbols or colours exist anywhere (§20 scan test greps the
 glyph sources and String Tables for a deny-list of vendor terms).
+
+Implementation note (integration review): keycap label font sizes are 18 viewBox units for one or two
+characters and 14 for longer labels (were 15 and 11), and the default Glyph height is 1.5em. At 1em
+the labels drew at 5–7 px next to 16 px body text, far below `--toy-text-min`; now a short label
+draws at 13.5 px and a long one at 10.5 px.
 
 **Keycap labels** (`glyphs/keyboard_labels.ts`): for character keys (`Key*`, `Digit*`, the
 punctuation codes of §8.6) the label is the layout map's character when
@@ -1599,6 +1731,19 @@ menu Actions, `pause`) renders nothing: the element gets `hidden`, no warning, s
 see "?"; Games put a `.toy-hint--touch` alternative ("Tap Play") next to such hints. Rendering clones
 a cached `<template>` per (control, style, set version) key (§0.1).
 
+Implementation note (stream D): `glyphs/glyph_templates.ts` caches a tree of SVG node specs per
+(control, style, Glyph and label versions) key and builds every `<svg>` from it with
+`createElementNS`, attributes and `textContent`; nothing in `@toyart/ui` uses `innerHTML`. The
+structural `UiDocument` has no `<template>`/`cloneNode`, and keycap labels come from String Tables
+and the keyboard layout, which must never be parsed as markup. Engine default shapes may carry
+positioned labels (WASD and composite keycaps, the touch buttons "A"/"B"); Glyph Set entries never
+do. Arrow keys draw an arrow on the keycap (accessible name `engine.keycap.Arrow*`). `WASD` is named
+like a composite, by its four visible key labels ("W A S D", "Z Q S D" on AZERTY, WCAG 2.5.3), so it
+has no `engine.control.WASD` entry. A Glyph Set `face` entry follows the numbered style too. An
+unbound target with `label="full"` is named `engine.glyph.full` with `engine.glyph.unbound` as the
+control ("Dash: not bound"). TAE9507 "once per element" is a symbol-keyed flag on the element (no
+module state, I8).
+
 ---
 
 ## 10. Localization (`@toyart/ui`, UI-08)
@@ -1686,6 +1831,10 @@ Formatting uses the locale of the table that supplied the message (so German plu
 German text even when the requested locale was `de-AT` without its own table). `Intl.PluralRules`,
 `NumberFormat` and `DateTimeFormat` objects are cached per (locale, options).
 
+Implementation note (review fixes): as in ICU, `#` is the number only in the direct case bodies of
+a `plural` or `selectordinal`; inside a `select` nested in one it is literal text (`{n, plural, other
+{{g, select, a {# A} other {B}}}}` renders `# A`), and so is `'#'` there.
+
 ### 10.3 Locales and fallback
 
 ```ts
@@ -1772,6 +1921,11 @@ export function compareStringTables(
 mismatches fail (TAE9504, every problem listed), missing keys and incomplete plurals are printed as
 warnings. App tests assert all three lists are empty for the shipped tables.
 
+Implementation note (stream E): the importer's check lives in `tools/assets/string_table_check.ts`
+(called by `import_documents.ts` with `project.ui.defaultLocale`, default "en"); missing keys and
+incomplete plurals are TAE9502 warnings (one per key and locale, the reason in the problem), and
+mismatches one TAE9504 error listing every problem.
+
 ### 10.5 Declarative translation and runtime switching
 
 `ui.localize(root)` (called automatically for every node passed to `ui.mount` and every Screen
@@ -1788,6 +1942,18 @@ root) translates, now and after every `localization.version` change, all element
 The scan runs in the write pass of the flush after the version change, so a locale switch
 re-renders every visible string within one Frame (exit criterion 5). `ui.message` and number
 `ui.text` writers re-write at the same time; the Overlay root's `lang` follows the locale.
+
+Implementation note (stream D): `localization.onChange` listeners also run when only `requested` or
+`followsBrowser` changed (`setLocale("de-AT")` while `de` is resolved), so the settings write-back
+sees every request. TAE9503 is checked after pending `load()` calls finish, so a Game-only locale
+pinned by settings before its table loads does not warn. `load()` of a document that is not a
+`stringTable` (and `ui.glyphs.use` of one that is not a `glyphSet`) rejects with TAE9405. The scan
+after a locale change walks the whole Overlay root (so nodes mounted before attach are covered) plus
+the roots passed to `localize` outside it; `localize`'s stop function applies to those outside
+roots. Without a document (headless, no fake) a `data-toy-glyph-<arg>` argument renders as the
+control's label text. The engine tables (`packages/ui/strings/*.strings.json`, ids
+`data.strings-engine-en|de`) also hold the `language.en`/`language.de` endonyms and the `engine.dev.*`
+row labels of the dev tools panel; `engine.rebind.conflict` takes `{control}` and `{action}`.
 
 ---
 ## 11. Screens, focus groups, menu navigation and accessible menus (`@toyart/ui`, UI-10, UI-11, A11Y-06)
@@ -1957,6 +2123,15 @@ not depend on it: a Tick that still runs in that Frame sees `jump` not live, so 
 single `released` edge (§8.3 rule 3). Because `step(n)` ignores holds, tests that show a Screen
 holding Ticks assert `time.holds` or drive Frames with `game.advance` (§3.4).
 
+Implementation note (stream C): the probe holds; `hold_after_input_test.ts` passes (a hold taken
+in the `input` phase stops that Frame's Ticks in `advance`). Steps 4 and 5 (the layers' `inert`
+aside) apply to **modal** Screens only: a non-modal Screen (HUD-like, `modal: false`) gets no
+implicit focus group, takes no focus, exits no pointer lock and carries `role="region"` (a landmark
+once named). Every Screen root also carries `data-toy-screen="<name>"` (automation and tests read
+it). The "inside this Game" rule uses the Overlay root's parent as the container (the root itself
+when that parent is the page body, as for the headless fake root) and applies to focus recovery
+(§11.5) and focus restore too, so a host-page or editor field never loses focus to a Screen.
+
 ### 11.3 Transitions
 
 The root enters with `data-toy-state="entering"`, becomes `"active"` in the next flush's write pass
@@ -2004,6 +2179,17 @@ Roving tabindex: the focused item has `tabindex="0"`, the others `-1`; clicking 
 updates the index. Elements inside a `[data-toy-focusable]` item (the Choice Stepper's arrow buttons)
 are never items themselves. A Screen without focus groups gets one implicit vertical group over its
 root. An empty group logs TAE9407 once.
+
+Implementation note (stream C): a group starts at the item whose `tabindex` attribute is `"0"` when
+it is first queried (else at the first item); `ui.dialog` uses this to pre-select its first
+non-danger action. Items under a `[hidden]` element inside the group are not items. The item list
+is cached and re-queried after the Screens part invalidates it, once per flush and before each
+navigation Frame.
+
+Implementation note (review fixes): `FocusGroup.dispose()` also removes the group from its Screen's
+navigation, so a group may be declared for content that comes and goes (the sandbox Controls Screen
+declares its conflict row, Swap and Cancel, a horizontal group while it shows, so menu directions
+reach Swap). `ScreenStack.replace(screen)` gained the props-less overload `push` already had.
 
 ### 11.5 Navigation (System `ui.navigation`, phase input, after `input.poll`)
 
@@ -2115,6 +2301,11 @@ export interface UiRuntime {
 So Enter on a fresh `[Delete (danger), Cancel]` dialog cancels, and Back on `[Cancel, Delete]`
 returns "Cancel" (`dialog_test.ts`). The dialog's Promise resolves when the Screen closes (its
 `closed`), so under `step` it resolves one Frame after the choice (§3.4).
+
+Implementation note (review fixes): when a body is given, the dialog root gets
+`aria-describedby` pointing at the body paragraph (a generated id), so screen readers read the
+question with the dialog's name. The action list is a wrapping row (`.toy-dialog__actions`),
+matching its horizontal Focus Group.
 
 ### 12.2 Toasts (UI-12) and announcements
 
@@ -2242,6 +2433,19 @@ change) and an outlined fill (§4.3); `hudMinimap` is an empty, square, themed c
 content belongs to the Game. The caller mounts `widget.element` (`ui.mount("top-left",
 widget.element)`).
 
+Implementation note (stream C): `ui.message` takes no `BindOptions`, so `hudCounter` and
+`hudObjective` write through `ui.text` with a selector that re-formats the message only when the
+key, an argument or `localization.version` changed (a steady value allocates nothing); the `label`
+therefore reaches that text Bound, whose `boundWrites` are the Text node's `data` writes plus the
+first write (which creates the Text node). `hudHearts` floors health to half hearts (2.75 shows
+2.5) and clamps it to the maximum; its `label` names the fill Bound. `hudBar` adds the classes
+`toy-bar--<kind>` and a `.toy-bar__fill` child and writes the custom property `--toy-bar-value`
+(0..1, from the same rounded percentage as `aria-valuenow`); `hudTimer` carries `role="timer"`;
+bar and timer are named by `labelKey` through `data-toy-label`. Default labels are `hud.<kind>#<n>`
+with `n` counted per runtime. Engine String Table keys the widgets use: `engine.pause`,
+`engine.dialog.yes`, `engine.dialog.no`, `engine.loading.title`, `engine.loading.progress`,
+`engine.loading.done`, `engine.hud.hearts`, `engine.stepper.previous`, `engine.stepper.next`.
+
 ### 12.4 Choice Stepper (menu-friendly select)
 
 Speech bubbles are in §7.3. Menus pick one of a few values with the Choice Stepper instead of a
@@ -2303,6 +2507,23 @@ DOM (classes and attributes are API, §4.3):
 - Below 400 CSS px width the label stacks above the control (§4.3).
 - Ids are generated per runtime (`toy-stepper-<n>-label`), never module-global (I8).
 
+Implementation note (integration): the DOM above puts the arrow buttons inside the
+`role="slider"` element, which axe reports as `nested-interactive` (serious; a negative
+`tabindex` does not hide them from assistive technology), so exit criterion 7 could not pass. The
+buttons are now siblings of the slider: `.toy-stepper` holds the label, `.toy-stepper__previous`,
+the slider `.toy-stepper__control` (only the `<output>` inside; at least 44 × 44 px) and
+`.toy-stepper__next`. Navigation finds the arrow buttons through the slider's `.toy-stepper`, and
+focus groups skip them (only the slider is an item). Every other rule above is unchanged.
+
+Implementation note (review fixes): (1) the upper limit of 32 choices is gone (it existed only
+because the Bound packed `version * 64 + index` into one number); the Bound now tracks the index
+and its `equals` also reports a change when the text was rendered in an older
+`localization.version`, so the "at most once per flush" rule holds; TAE9405 remains for fewer than 2
+choices. (2) Each arrow button has an id and `aria-labelledby="<its id> <label id>"`, so it is named
+"Next option Language" rather than six identical "Next option" buttons in one menu. (3) `lang` marks
+only the visible `<output>` text (fonts, hyphenation); the spoken `aria-valuetext` follows the
+Overlay's language, so an endonym is not read in its own language.
+
 ### 12.5 Loading screen (UI-14)
 
 World additive (`@toyart/world`, `LevelControl`):
@@ -2353,6 +2574,15 @@ after the delay does not flicker; it then fades out when the source returns null
 the panel only covers it). A Game replaces the view with `createGame({ ui: { loadingScreen: factory
 } })` (the stacking, `blocked` and `inert` rules still apply to the factory's element) or disables it
 with `loadingScreen: false`. `loading_screen_test.ts` drives it with `game.advance` (§3.4).
+
+Implementation note (stream C): the panel is a `div[data-toy-loading]` host (its `.toy-backdrop`
+plus a `section role="dialog" aria-busy="true"` that the default view or the factory fills) and is
+removed in the flush that hides it, without a fade-out (a removed element cannot animate; a
+leaving state like a Screen's can be added later without an API change). The default view adds `.toy-loading__fill` (length
+`--toy-bar-value`) and `.toy-loading__percent`. `LevelControl.progress` is implemented in
+`world/src/level/level_control_state.ts` (the M04 split of `level_control.ts`, which no stream
+owns), from a wrapper around the request's `onProgress`; it reports zeros while loading before the
+first report.
 
 ---
 
@@ -2523,6 +2753,14 @@ and logs **TAE9020** `staleSettingsValue` (warn, naming the field and the reason
 - `input.bindings` → `input.bindings.load` (per-target problems are skipped there, §8.4).
 - `input.preset` → recorded only (the overrides already contain the preset's effect); an unknown
   name is recorded as `"default"` with TAE9020.
+
+Implementation note (review fixes): `input.bindings` and `input.preset` are applied together as one
+field: `input.bindings.load(overrides, { preset })`, so `input.bindings.preset` reads the stored name
+after a reload (a preset Choice Stepper shows the right choice, and the next write-back stores it
+again instead of `"default"`). `load()` without `options.preset`, as after a settings reset, sets
+`preset` to `"default"`. An unknown stored name still logs TAE9020 (field `input.preset`) and is
+recorded as `"default"`; the overrides still apply.
+
 - `gamepadGlyphs` → `ui.glyphs.gamepadStyle`; `hapticsIntensity` → `haptics.intensity`.
 - `reduceMotion` → push/release the M03 `reduceMotion` Style Layer (`"system"` =
   `prefers-reduced-motion`, as M03's `applyReducedMotion`) **and**
@@ -2546,6 +2784,22 @@ from Game code) are not written back; settings UIs call `settings.update`. The c
 `ui.flush`) and on `pagehide`, only while `persistent` is true. Storage: browser Games use
 `localSettingsStorage()`; headless Games and `createGame({ settings: { storage: "memory" } })` use
 memory storage (the split view's panes 1–2 do, so three Games never fight over one key).
+
+Implementation note (stream E): `SettingsStoreInternal.attach` takes a `SettingsTarget`
+(`{ ui, input, haptics, style, renderer?, qualityFromUrl?, reducedMotionQuery? }`; `qualityFromUrl`
+is true when the page URL carried `?quality=`, `reducedMotionQuery` defaults to `matchMedia`) and
+applies every field at once; attaching the same `ui`/`input` again is a no-op. The store gains
+`dispose()` (write-back listeners, the reduced-motion layer, the storage watch, `pagehide`), and it
+installs the `pagehide` save itself when the storage is persistent. `flushToStorage` writes memory
+storage too (it is a no-op only after a newer stored version), so two Games sharing one memory storage
+behave like a reload (`settings_bindings_test.ts`). The URL quality wins at load only; a later
+`update({ quality })` applies, and `quality: null` restores the renderer's quality and `autoQuality`
+from before the stored choice was applied. The `reduceMotion` Style Layer is pushed only when no layer
+of that id is active, so createGame's M03 `applyReducedMotion` call must go (settings drive it now).
+Locale write-back also polls `localization.followsBrowser`/`requested` once per Frame, because
+`setLocale` announces only resolved-locale changes. Stale Binding overrides that `load()` skipped
+are dropped from the stored document with the next save. `input.preset` names are checked against
+`"default"`, `BINDING_PRESETS` and the Game's presets from the input runtime's resolved options.
 
 ---
 
@@ -2626,6 +2880,20 @@ confirms the optimizer key against Vite 8.3.8 with `apps/sandbox/e2e/dev_server.
 run dependency scan"); if the key does not take, the fallback is `optimizeDeps.entries` excluding
 `src/**/*.tsx`. The same lines go into `packages/ui/README.md` for Games outside the repo.
 
+Implementation note (stream F): `useBound` subscribes in `useLayoutEffect` (synchronous in
+Preact's commit) and re-renders once when a flush changed the value between render and
+subscription; it disposes its Bound in the same effect's cleanup. `mountPreact` with an element
+target clears it with `replaceChildren()` first, because Preact would otherwise try to reuse the
+foreign children. `preact_adapter_test.ts` renders components that return `null` into a minimal fake
+render root (no DOM operations), so it needs no DOM shim.
+
+Implementation note (stream G): the optimizer key `optimizeDeps.rolldownOptions.transform.jsx`
+takes in Vite 8.3.8 (no "Failed to run dependency scan"). The scan does not follow dynamic imports
+into workspace modules, though, so on a cold cache the first lazy load of the Controls Screen (or a
+dev panel) optimized `preact`, `preact/hooks` and `@preact/signals` late and reloaded the page; the
+sandbox therefore also lists those three in `optimizeDeps.include`. `dev_server.e2e.ts` opens the
+Controls Screen without a reload and checks the log.
+
 ---
 
 ## 15. Dev console and dev tools panel (`@toyart/engine`, DEV-13, DEV-20)
@@ -2694,6 +2962,13 @@ not preload still spawns; an unknown id fails with the world's TAE7401 as an `ok
 reserved for M09's net Plugin (registering it before is allowed only from the net Plugin; nothing
 in M05 registers it).
 
+Implementation note (stream E): `registerBuiltinCommands(commands: ConsoleCommands): () => void`
+(returns an unregister-all function). A ToyArtError thrown by a command keeps its own code (so
+`spawn` of an unknown Prefab reports TAE7401); any other throw is TAE9018. `quality` switches the
+renderer directly (it does not write settings) and prints "No renderer in a headless Game." headless,
+as does `wireframe`; `level` goes through `game.automation.loadLevel`, which also knows code Level
+names; `physicsDebug` writes `physics.debugView`.
+
 ### 15.2 Console UI and dev tools panel
 
 Both are Preact components under `packages/engine/src/dev/panels/`, loaded by one
@@ -2737,6 +3012,22 @@ installed inside the gated code. The panels mount into the `dev` layer.
   is mouse-driven and pushes no context, so it may use native `select` elements (I12 covers Game
   menus only).
 - Both panels label every row, button and input through `engine.dev.*` String Table keys (I15).
+
+Implementation note (stream F): the panels' `.tsx` files start with the pragma
+`/** @jsxImportSource preact */`: Vite's oxc transform does not read Deno's `jsxImportSource` for
+workspace files, and without the pragma an automation build of an app without the §14 oxc option
+(the demo) fails on `react/jsx-runtime`. The engine-facing types (`DevPanelsHost`, `DevPanels`,
+`DevPanelsModule`) live in `src/dev/dev_panels_host.ts`, outside `dev/panels/` and free of Preact, so
+the static graph can name them; `glue/ui_wiring.ts` holds both gated sites (`installDevKeys`, which
+also reserves Backquote and F2 as `devConsole`/`devTools`, and the panel import), and the browser
+handle calls it only when resolved `debug` is true. Every dev tools control carries
+`data-toyart-dev-tool="<name>"` (`pause`, `resume`, `step`, `timeScale`, `quality`, `style`,
+`transition`, `physicsDebug`, `wireframe`, `overlay`, `locale`, `theme`, `gamepadGlyphs`, `netJson`)
+for e2e tests; the console's input is `[data-toyart-dev-console] input`. The F3 panel
+(`dev/debug_overlay.ts`, M01 DEV-08) keeps its technical English row names (no String Table keys
+exist for them) and is exempt from the I15 scan; it is now a `position: relative` item of the
+`dev` layer's stack instead of being pinned at the top left. `game.debug.wireframe` reads and
+writes `renderer.wireframe` / `setWireframe`.
 
 Render additive (stream A): `Renderer.wireframe: boolean` and `setWireframe(on: boolean): void`
 set `wireframe` on every toy material and hull (both backends) without a Quality switch; exposed as
@@ -2832,6 +3123,18 @@ groups, `inert`, Tab containment and localization behave as in the browser (`pau
 `demo_smoke_test.ts`). Without `document`, Screens stay queued (contexts and holds apply) and
 mounts are no-ops.
 
+Implementation note (stream F): browser Games need `ui.document` from `createGame` on but must
+not get the headless fake-root attach, so `createUiPlugin` takes an engine-only second parameter
+`browser?: { document }` (`collectPlugins` passes it for browser Games; `options.document` is then
+ignored). The document is the container element's `ownerDocument`, or the page's `document` for a
+selector, so a missing container still throws TAE9001 in `start()` as in M01. The settings store
+is attached in `createGame` for both kinds of Game (headless without a renderer), with
+`qualityFromUrl` from `?quality=`; `stop()` writes a pending change (`flushToStorage`) and disposes
+the store before the Simulation. The loading source is set right after the initial Level loaded
+(both kinds), so the start-up load never shows the loading screen. The Level fade drives the `fade`
+layer element itself (background `var(--toy-fade, #1b1a2a)`, opacity, visibility) instead of
+appending a child, so exactly one element carries `data-toyart-slot="engine-fade"`.
+
 ### 16.2 Schedule (M05 additions marked +)
 
 Headless (what `hello_level_test.ts` asserts; the M04 headless table plus the `+` rows):
@@ -2878,6 +3181,19 @@ that headless systems still do not include `engine.overlay`, and that a schedule
   by `attachDevices` itself; there is no ui-side device seam.)
 - `engine/src/settings/apply_settings.ts`: §13.2 apply and write-back.
 - The M03 `applyReducedMotion` stays and is driven by `settings.accessibility.reduceMotion`.
+
+Implementation note (review fixes): `applyReducedMotion` (and its `prefersReducedMotion` helper) is
+removed: since the §13.2 note createGame no longer called it, and `settings/apply_settings.ts` pushes
+and releases the `reduceMotion` layer itself. `glue/reduce_motion.ts` keeps only the
+`REDUCE_MOTION_LAYER` id.
+
+Implementation note (stream F): the `(prefers-reduced-motion: reduce)` listener lives in the
+settings applier (stream E), which also calls `setReduceMotion`, so `ui_wiring.ts` adds none.
+`attachUiWiring` takes the Overlay root, the container, the page `window`/`document` (structural
+types, tested on fakes) and an optional `ui` runtime; a pointer-lock exit counts as the Player's
+unless `wiring.exitPointerLock()` (the dev console) caused it, and only when the lock element was
+inside this Game's container; a fullscreen exit counts when the fullscreen element was the
+container, inside it or an ancestor of it.
 
 ### 16.4 Automation (`ToyArtAutomation` stays `version: 1`, additive)
 
@@ -2969,6 +3285,17 @@ export { localSettingsStorage, memorySettingsStorage } from "./src/settings/sett
 (the `<toy-glyph>` JSX augmentation is a type-only module declaration and adds no export) and that
 `deno info packages/engine/mod.ts` contains no `preact`.
 
+Implementation note (stream 0): two names of this list collide with existing `@toyart/engine`
+exports. `DeepPartial` stays core's (already exported, the same shape without `readonly`), so the
+settings module's `DeepPartial` is not re-exported; `SettingsPatch` uses it unchanged. Input's
+`CaptureOptions` is re-exported as **`ControlCaptureOptions`**, because render's `CaptureOptions`
+(`renderer.capture`, M03) owns the plain name; `@toyart/input` keeps `CaptureOptions`.
+
+Implementation note (stream F): `deno info packages/engine/mod.ts` lists dynamically imported
+modules too (the dev panels reach Preact), so `engine_preact_export_test.ts` asserts that no Preact
+module is reachable without crossing a dynamic import, and that the panels stay reachable through
+theirs.
+
 ### 16.6 Sandbox M05 content (`apps/sandbox/`)
 
 - `index.html`: `<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">`, `<html lang="en">`.
@@ -3027,6 +3354,23 @@ export { localSettingsStorage, memorySettingsStorage } from "./src/settings/sett
   `toyart.project.ts` gains `ui: { strings: ["data.strings-en", "data.strings-de"] }`.
 - Split view: panes 1–2 pass `settings: { storage: "memory" }`; no pane gets the sandbox UI Plugin.
 
+Implementation note (stream G): the Plugin is named `sandboxUi` (a Plugin named `sandbox` would
+read as the whole app, next to `sandboxPhysics` and `sandboxReference`), so the System is
+`sandboxUi.coinStress`, switched by the Resource `sandboxCoinStress`. The HUD mounts in the
+Plugin's `load`, which runs after the ui Plugin's `load` has added the String Tables, so no
+TAE9502 is logged for `hud.gears` before they exist; `openOn` stays in `setup`. The Controls Screen
+has three focus groups instead of two: (1) the Action grid (`jump`, `interact`, `dash`, `pause` ×
+keyboard, gamepad), (2) the four `move` keys (horizontal), (3) the `move` gamepad Choice Stepper,
+the Binding Preset Choice Stepper and "Reset all"; a Choice Stepper takes Left/Right itself, so
+inside the grid it would block horizontal moves, and the four part cells do not fit two columns.
+The conflict row is not a focus group (it is often empty, TAE9407); its Cancel button takes focus,
+and Swap/Cancel return focus to the cell. Preact state lives in UI cells, so the Screen imports only
+`@toyart/engine` and `@toyart/engine/preact`; the capture and rebind logic is plain TypeScript in
+`src/ui/rebinding_actions.ts` with a headless test. The Language stepper's order is System,
+English, Deutsch. `pause_screen_test.ts` sees `released("jump")` in the Frame view of the Frame
+after the one whose `ui.navigation` pushed the Screen (that Frame's view was latched before the
+push).
+
 ### 16.7 Demo M05 slice (`apps/demo/`, public API only)
 
 - `index.html`: viewport meta as the sandbox; the old `#hud` container is removed (HUD lives in
@@ -3067,6 +3411,32 @@ export { localSettingsStorage, memorySettingsStorage } from "./src/settings/sett
   used for the hold because it ignores holds, §3.4), `demo.e2e.ts` (title → Play with Enter; Escape
   opens the pause menu; ArrowDown to the Language stepper, ArrowRight switches to Deutsch and Resume
   reads "Weiter"; axe on the pause menu). The German check lives on the pause menu only.
+
+Implementation note (stream H): `interact_prompt.ts` (§2) is not created: §16.7 names no interact
+target and the demo has no interact mechanic before a later slice. The bottom hint shows `move` plus
+the Level's action: `dash` on the top-down Tabletop (which has no jump) and `jump` on side-scrolling
+Levels. The pause menu is one vertical focus group over the whole Screen (Resume, Graphics,
+Language, Back to title; the Controls list has nothing to focus), so ArrowRight on a button does
+nothing. The Language stepper's choices are System language / English / Deutsch, so `demo.e2e.ts`
+presses ArrowRight twice to reach Deutsch from the browser's English. The Graphics stepper shows the
+stored choice, else the renderer's state. Headless tests use a demo-local fake document
+(`src/testing/fake_document.ts`, public types only) and a demo-local `e2e/axe.ts` (the demo imports
+nothing from the sandbox). The axe step ignores `color-contrast` "incomplete" nodes inside
+`<toy-glyph>` (SVG keycap labels over the keycap's own background, which axe cannot measure; they
+are UI Theme text on panel, held to 4.5:1 by the theme tests). The demo String Tables override
+`engine.pause`, which the engine tables lack.
+
+Implementation note (integration): the engine String Tables now hold `engine.pause`
+(`engine_strings_test.ts` also scans keys set as `data-toy-label`), so the demo's override is
+gone. TAE9502 for a key looked up before the ui Plugin's `strings` have loaded (text mounted in a
+Plugin's `setup`) now waits until they are in and is logged only if the key is still missing.
+
+Implementation note (review fixes): §16.6 and §16.7 prescribed `label="none"` for the sandbox hint
+rows, the goal prompt and the demo's controls hint, but those rows show only the Action word, and
+§9.4 reserves `none` for Glyphs whose Action **and** control are named by nearby text. They use
+`label="control"` now (screen readers hear "Enter Select", "W A S D Move"); the rebinding cells keep
+`none` (the button's own `aria-label` names both). The demo hint is `.toy-panel .toy-text` (it sat
+on a panel with panel-coloured HUD text before).
 ---
 
 ## 17. Errors
@@ -3458,7 +3828,7 @@ Frames with `game.advance(seconds)` or `advanceFrames` from `ui_test_kit.ts`, ne
 | UI-08 Localization                       | `stringTableFormat`, `compileMessage`, `Localization`, `resolveLocale`, `localize` (§10) | `localization/message_format_test.ts`, `localization_test.ts` (incl. `setLocale(null)`), `resolve_locale_test.ts`, `localize_tree_test.ts` (glyph arguments get `label="control"`, TAE9508), `string_table_format_test.ts`, `compare_tables_test.ts` (incomplete plurals for `pl`), `intl_scan_test.ts`, `apps/demo/src/strings_test.ts`                                                                                                     |
 | UI-09 Theming                            | `UI_THEME_VARIABLES`, `themeVariables`, `UiTheme` (§6)                                   | `theme/theme_variables_test.ts` (both presets: border/panel ≥ 3:1, button labels ≥ 3:1 incl. `on-danger`, text/panel ≥ 4.5:1, depth colours in gamut, art docs vs derived depth colours within OKLab ΔE ≤ 0.02), `theme_writer_test.ts` (still style writes 0; transition writes ≤ 1 per variable per Frame), `ui.e2e.ts` (Diorama → Storybook changes `--toy-color-primary`)                                                                |
 | UI-10 Controller and keyboard navigation | focus groups, `ui.navigation` (§11.4–§11.5)                                              | `screens/focus_group_test.ts`, `navigation_test.ts` (repeat timing via `advance`, two groups with default options, Screen-level wrap, perpendicular no-op, confirm/back, `dismissible: false`, `lastActivation`), `ui.e2e.ts` keyboard walk + gamepad stub                                                                                                                                                                                   |
-| UI-11 Screen stack                       | `defineScreen`, `ScreenStack`, `openOn` (§11.1–§11.3)                                    | `screens/screen_stack_test.ts` (contexts, holds, inert, backdrop, focus restore, push before attach, Tab containment, focus recovery, console close, focus kept outside the container, TAE9406), `open_on_test.ts` (engine-caused lock exits ignored, fullscreen exit, touch button), `apps/sandbox/src/pause_screen_test.ts`                                                                                                                |
+| UI-11 Screen stack                       | `defineScreen`, `ScreenStack`, `openOn` (§11.1–§11.3)                                    | `screens/screen_stack_test.ts` (contexts, holds, inert, backdrop, focus restore, push before attach, Tab containment, focus recovery, console close, focus kept outside the container, TAE9406), `open_on_test.ts` (engine-caused lock exits ignored, fullscreen exit, touch button), `apps/sandbox/src/ui/pause_screen_test.ts`                                                                                                             |
 | UI-12 Toasts                             | `ui.toasts`, `ui.announce` (§12.2)                                                       | `widgets/toasts_test.ts` (queue, ≤ 3 visible, length-scaled duration, hover pause, real-time expiry during holds via `advance`, one announcement each, danger assertive), `overlay/announcer_test.ts` (one write per flush per region, coalescing)                                                                                                                                                                                           |
 | UI-13 Glyph element                      | `<toy-glyph>`, `UiGlyphs` (§9.4)                                                         | `glyphs/toy_glyph_test.ts` (`bindGlyph` on fakes: switch in the same flush, two runtimes, TAE9506/9507, touch without Binding hides silently, `label` full/control/none), `keyboard_labels_test.ts` (fake layout map), `ui.e2e.ts` glyph step                                                                                                                                                                                                |
 | UI-14 Loading screens                    | default loading screen, `LoadingScreenFactory`, `LevelControl.progress` (§12.5)          | `widgets/loading_screen_test.ts` (via `advance`: 200 ms delay, 300 ms minimum visible time on a load ending at 210 ms, above an open Screen, `blocked` pushed and Screens inert while visible, progressbar values, replace/disable), `world/src/level/level_progress_test.ts`                                                                                                                                                                |
@@ -3476,15 +3846,25 @@ Frames with `game.advance(seconds)` or `advanceFrames` from `ui_test_kit.ts`, ne
 
 ### 19.2 Exit criteria → tests
 
-| # | Exit criterion                                                                                                                    | Proof                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| - | --------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| 1 | A bound counter updates the DOM at most once per Frame even when its value changes every Tick (mutation-count test)               | Headless `ui/src/bindings/flush_test.ts`: a Resource incremented every Tick, `game.step(3)` × 20 → the fake Text node has exactly 20 `data` writes with the per-Frame values; an unchanged Bound has 0. Browser `ui.e2e.ts`: `runCommand("coinStress on")`, a `MutationObserver` on `[data-toy-hud="gears"] .toy-counter__value` and a sampler of `__toyart.state().frame` over 120 rAF Frames: records ≤ Frames elapsed and ≥ 60 (it really updates), `boundWrites("sandbox.gears")` (the `label` option of the sandbox `hudCounter`, §16.6) equals the records.                                                                                                                                                                                                                                            |
-| 2 | Esc / gamepad Start pushes the pause screen, switches to `menu` and releases held gameplay Actions; keyboard-only Playwright walk | Headless `apps/sandbox/src/pause_screen_test.ts` (`ui: { document }` fake, so the Overlay is attached; fake keyboard): hold Space (jump held), press Escape → `ui.screens.names == ["pause"]`, `input.contexts.stack == ["gameplay", "menu"]`, Frame view `released("jump")`, `held("jump") === false`, `time.holds` contains `"ui.screen:pause"`; release Space, press Enter on Resume → stack empty, next Ticks never report `pressed("jump")`. `ui.e2e.ts`: (a) gamepad stub presses Start → pause open; (b) keyboard only: Escape opens, ArrowDown/ArrowUp walk every item (focused key sequence asserted through `ui().focused.key`), ArrowRight on a button does nothing, Enter opens Controls, ArrowDown, Escape back, Enter on Resume closes; no `page.click` and no `page.mouse` call in this step. |
-| 3 | Rebinding `jump` persists across a reload; binding a used key shows a conflict                                                    | `input/src/bindings/rebinding_test.ts` (KeyE on jump → conflict with interact; refuse changes nothing; swap); `engine/src/settings/settings_bindings_test.ts` (memory storage shared by two Games = reload: the second Game's `of("jump")[0] === "KeyK"`). `ui.e2e.ts`: open Controls, activate the jump keyboard cell, press K, `page.reload()` in the same context, `bindings().jump[0] === "KeyK"` and `glyph("jump").label === "K"` (the headless shell's layout map is empty, so this is the code fallback; uppercasing of real layout characters is unit-tested, §9.3); then capture E for jump → `.toy-conflict` visible with the interact name, Cancel leaves `bindings()` unchanged and focus on the jump cell.                                                                                     |
-| 4 | `<toy-glyph action="jump">` switches from a keyboard to a gamepad Glyph within one Frame of gamepad input                         | `ui/src/glyphs/toy_glyph_test.ts` (`bindGlyph` on a fake element; fake gamepad pressed before Frame N's poll → `data-device="gamepad"`, `data-control="Gamepad.South"` after Frame N's flush, one write). `ui.e2e.ts`: keyboard press first (keyboard Glyph), then `__pad.press(0)` from inside a rAF callback while a sampler records `state().frame` at injection and at the first Frame where the element's `data-device` is `gamepad`: difference ≤ 1.                                                                                                                                                                                                                                                                                                                                                   |
-| 5 | `en` and `de` string tables with plurals and fallback pass unit tests; switching locale re-renders visible text                   | `message_format_test.ts`, `localization_test.ts` (en/de plural 0/1/2/5, `de-AT` → `de`, key missing in `de` → `en`, engine fallback, TAE9502 once), `apps/demo/src/strings_test.ts`; `localize_tree_test.ts` (one re-write per element after `setLocale`); `ui.e2e.ts` (pause open, `setLocale("de")`, Resume reads "Weiter" and the gear counter reformats within 2 Frames); `demo.e2e.ts` (Deutsch via the pause menu's Language Choice Stepper with ArrowRight, Resume reads "Weiter").                                                                                                                                                                                                                                                                                                                   |
-| 6 | Overlay Slots respect safe-area insets at 360 × 640; touch targets ≥ 44 px                                                        | `ui.e2e.ts` in a 360 × 640 `isMobile`/`hasTouch` context with `Emulation.setSafeAreaInsetsOverride({ top: 47, bottom: 34 })`: `top-left` slot top ≥ 47, `bottom` slot bottom ≤ 606, no slot overflows the viewport, the touch stick and buttons lie inside the insets and overlap no slot's content box; landscape 640 × 360 with `{ left: 59, right: 59 }`; with the HUD and the pause menu open, every `button, [role=button], [role=slider], a[href], input, select` has `min(width, height) ≥ 44`; the same pause menu in German has `scrollWidth ≤ clientWidth` for every element of the Screen and the HUD; the touch pause button is visible. `index_html_test.ts` (both apps) for `viewport-fit=cover`.                                                                                              |
-| 7 | axe-core (or equivalent) check of the pause menu reports no violations                                                            | `ui.e2e.ts` and `demo.e2e.ts`: open the pause menu, `runAxe(page, { include: "[data-toy-slot='modal']", tags: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"] })` → `violations.length === 0` **and** no `color-contrast` entry in `incomplete` (the content-sized toast and dev layers leave the menu text uncovered, §4.1, so contrast is decided, not skipped); helper `apps/sandbox/e2e/axe.ts`, `axe-core` 4.14.0 text import. The sandbox runs it twice, in the Diorama and the Storybook UI Theme (`setStyle storybook`), so both palettes are checked.                                                                                                                                                                                                                     |
+| # | Exit criterion                                                                                                                    | Proof                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| - | --------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1 | A bound counter updates the DOM at most once per Frame even when its value changes every Tick (mutation-count test)               | Headless `ui/src/bindings/flush_test.ts`: a Resource incremented every Tick, `game.step(3)` × 20 → the fake Text node has exactly 20 `data` writes with the per-Frame values; an unchanged Bound has 0. Browser `ui.e2e.ts`: `runCommand("coinStress on")`, a `MutationObserver` on `[data-toy-hud="gears"] .toy-counter__value` and a sampler of `__toyart.state().frame` over 120 rAF Frames: records ≤ Frames elapsed and ≥ 60 (it really updates), `boundWrites("sandbox.gears")` (the `label` option of the sandbox `hudCounter`, §16.6) equals the records.                                                                                                                                                                                                                                               |
+| 2 | Esc / gamepad Start pushes the pause screen, switches to `menu` and releases held gameplay Actions; keyboard-only Playwright walk | Headless `apps/sandbox/src/ui/pause_screen_test.ts` (`ui: { document }` fake, so the Overlay is attached; fake keyboard): hold Space (jump held), press Escape → `ui.screens.names == ["pause"]`, `input.contexts.stack == ["gameplay", "menu"]`, Frame view `released("jump")`, `held("jump") === false`, `time.holds` contains `"ui.screen:pause"`; release Space, press Enter on Resume → stack empty, next Ticks never report `pressed("jump")`. `ui.e2e.ts`: (a) gamepad stub presses Start → pause open; (b) keyboard only: Escape opens, ArrowDown/ArrowUp walk every item (focused key sequence asserted through `ui().focused.key`), ArrowRight on a button does nothing, Enter opens Controls, ArrowDown, Escape back, Enter on Resume closes; no `page.click` and no `page.mouse` call in this step. |
+| 3 | Rebinding `jump` persists across a reload; binding a used key shows a conflict                                                    | `input/src/bindings/rebinding_test.ts` (KeyE on jump → conflict with interact; refuse changes nothing; swap); `engine/src/settings/settings_bindings_test.ts` (memory storage shared by two Games = reload: the second Game's `of("jump")[0] === "KeyK"`). `ui.e2e.ts`: open Controls, activate the jump keyboard cell, press K, `page.reload()` in the same context, `bindings().jump[0] === "KeyK"` and `glyph("jump").label === "K"` (the headless shell's layout map is empty, so this is the code fallback; uppercasing of real layout characters is unit-tested, §9.3); then capture E for jump → `.toy-conflict` visible with the interact name, Cancel leaves `bindings()` unchanged and focus on the jump cell.                                                                                        |
+| 4 | `<toy-glyph action="jump">` switches from a keyboard to a gamepad Glyph within one Frame of gamepad input                         | `ui/src/glyphs/toy_glyph_test.ts` (`bindGlyph` on a fake element; fake gamepad pressed before Frame N's poll → `data-device="gamepad"`, `data-control="Gamepad.South"` after Frame N's flush, one write). `ui.e2e.ts`: keyboard press first (keyboard Glyph), then `__pad.press(0)` from inside a rAF callback while a sampler records `state().frame` at injection and at the first Frame where the element's `data-device` is `gamepad`: difference ≤ 1.                                                                                                                                                                                                                                                                                                                                                      |
+| 5 | `en` and `de` string tables with plurals and fallback pass unit tests; switching locale re-renders visible text                   | `message_format_test.ts`, `localization_test.ts` (en/de plural 0/1/2/5, `de-AT` → `de`, key missing in `de` → `en`, engine fallback, TAE9502 once), `apps/demo/src/strings_test.ts`; `localize_tree_test.ts` (one re-write per element after `setLocale`); `ui.e2e.ts` (pause open, `setLocale("de")`, Resume reads "Weiter" and the gear counter reformats within 2 Frames); `demo.e2e.ts` (Deutsch via the pause menu's Language Choice Stepper with ArrowRight, Resume reads "Weiter").                                                                                                                                                                                                                                                                                                                      |
+| 6 | Overlay Slots respect safe-area insets at 360 × 640; touch targets ≥ 44 px                                                        | `ui.e2e.ts` in a 360 × 640 `isMobile`/`hasTouch` context with `Emulation.setSafeAreaInsetsOverride({ top: 47, bottom: 34 })`: `top-left` slot top ≥ 47, `bottom` slot bottom ≤ 606, no slot overflows the viewport, the touch stick and buttons lie inside the insets and overlap no slot's content box; landscape 640 × 360 with `{ left: 59, right: 59 }`; with the HUD and the pause menu open, every `button, [role=button], [role=slider], a[href], input, select` has `min(width, height) ≥ 44`; the same pause menu in German has `scrollWidth ≤ clientWidth` for every element of the Screen and the HUD; the touch pause button is visible. `index_html_test.ts` (both apps) for `viewport-fit=cover`.                                                                                                 |
+| 7 | axe-core (or equivalent) check of the pause menu reports no violations                                                            | `ui.e2e.ts` and `demo.e2e.ts`: open the pause menu, `runAxe(page, { include: "[data-toy-slot='modal']", tags: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"] })` → `violations.length === 0` **and** no `color-contrast` entry in `incomplete` (the content-sized toast and dev layers leave the menu text uncovered, §4.1, so contrast is decided, not skipped); helper `apps/sandbox/e2e/axe.ts`, `axe-core` 4.14.0 text import. The sandbox runs it twice, in the Diorama and the Storybook UI Theme (`setStyle storybook`), so both palettes are checked.                                                                                                                                                                                                                        |
+
+Implementation note (integration, exit 7): axe leaves `color-contrast` "incomplete" for the SVG
+`<text>` of keycap Glyphs and cannot decide it for any text drawn over SVG (a probe with axe 4.14.0:
+over a `<path>` it reports an overlap, over an `<svg>` background or an HTML label laid over the SVG
+it reports an "image node"). Only an HTML keycap would be measurable, which would change `<toy-glyph>`
+and `ui.glyphs.svg` (§9.4). Both pause-menu checks therefore ignore undecided `color-contrast`
+nodes that are `<text>` inside `<toy-glyph>`, and every other undecided contrast still fails.
+The keycap contrast is held by unit tests instead: `glyph_templates_test.ts` (labels fill
+`currentColor` over `--toy-glyph-bg`, which equals `--toy-color-panel` in both presets) and
+`theme_variables_test.ts` (text on panel ≥ 4.5:1).
 
 ### 19.3 Other tests per package (beyond §19.1)
 
@@ -3536,6 +3916,15 @@ sandbox preview build with automation,
 `apps/sandbox/e2e/dev_server.e2e.ts` (shard `ui`, ≈ 10 s): starts the sandbox dev server, loads the
 page and the lazy Controls `.tsx`, and fails on "Failed to run dependency scan" in the server log.
 
+Implementation note (stream G): the steps are split over `ui.e2e.ts` (exits 1, 2, 7, 3, 5) and
+`ui_devices.e2e.ts` (exits 4, 6 and the dev tools), with shared helpers in `ui_page.ts`; both
+match the shard prefix `ui`. Exit 7's axe runs in its own step (a fresh page) after the
+keyboard walk. Exit 4 mounts a probe `<toy-glyph action="jump">` through `game.ui.mount` (the
+sandbox exposes `game` in automation builds) and times the switch with a MutationObserver. Exit 6
+allows one pixel in `scrollWidth ≤ clientWidth`, because the two are rounded separately.
+`visual.e2e.ts` passes `ui=0` as well. The whole shard (build, both files, dev server) took about
+45 s locally.
+
 Helpers: `apps/sandbox/e2e/axe.ts` (`runAxe(page, { include, tags })`), `gamepad_stub.ts`
 (`installGamepadStub(page)`: `addInitScript` defining `Navigator.prototype.getGamepads` and
 `window.__pad.press(i)/release(i)/axis(i, v)`). `demo.e2e.ts` gains: title → Play with Enter;
@@ -3582,6 +3971,25 @@ the merge until explained in the PR or fixed:
   `axe-core` (tests only). Eager: the ui core, because the Overlay, Screens and loading screen are
   needed on the first Frame.
 
+Implementation note (stream E): `M04_EAGER_GZIP_BYTES` = sandbox 268,866 B, demo 258,038 B
+(plain `deno task build` of commit 675541c, the M04 merge plus docs, measured with `gzipSize`
+over the eager chunks). `checkApp(app, distDir?)` is exported, and `check_production_bundle_test.ts`
+also runs the dev-gate and Preact rules on the real build in `apps/*/dist` when that is a plain
+production build (skipped without one or after the automation build of `deno task e2e`).
+
+Implementation note (integration): the plain builds grew 53.8 kB (sandbox) and 54.7 kB (demo) gzip
+over `M04_EAGER_GZIP_BYTES`, not ≈ 16 kB. A source-map breakdown of the sandbox's eager chunks
+(each package's minified code gzipped on its own) gives ui ≈ 33 kB (97 kB minified: Screens and
+navigation, localization and the message parser, the Glyph shapes, widgets, `BASE_CSS` and the
+error catalog), input ≈ +8 kB (contexts, routing, rebinding, capture, presets), engine ≈ +8 kB
+(settings, the command registry, automation and wiring) and both engine String Tables ≈ 3 kB.
+The ui core alone is above the 25 kB cap, and this section keeps it eager (the Overlay, Screens
+and loading screen serve the first Frame), so the cap could not be met by moving dialogs, speech,
+capture or presets behind `import()` (together ≈ 4 kB, and `ui.speech`, `input.bindings.rebind`
+and `captureNext` are synchronous APIs). `ENTRY_GROWTH_BUDGET_BYTES` is now 58,000 (warning) and
+`ENTRY_GROWTH_CAP_BYTES` 62,000 (failure), so the check guards the measured size plus a little
+room for fixes; M06 measures a new base on the M05 merge.
+
 ### 19.6 PERF-05 allocation gates (appended to `deno task test:alloc`)
 
 `packages/ui/src/bindings/flush_alloc_test.ts` (1,000 unchanged primitive Bound Values, a still
@@ -3590,6 +3998,11 @@ moving Entities, fake projector: 0 B per Frame), `packages/input/src/contexts/co
 (with `menu` and a `pass` context pushed: `glyphControl` and the routing of 20 keys through
 `setButton`, `input.poll` and `input.latch`: 0 B; `contexts.push` itself is exempt because it returns
 a fresh release function, I14).
+
+Implementation note (stream F): the full-flush gates found per-flush allocations in stream C's
+parts with nothing open: copies of the toast list (`[...toasts]`) and `realDelta` passed as a
+double argument (boxed) to the speech and Screen evaluate hooks. Both now loop by index and take
+the Frame info object, and both gates pass.
 
 ### 19.7 Layering test additions
 
@@ -3640,7 +4053,7 @@ formats.
 | **D Localization and Glyphs**                 | `packages/ui/src/localization/**`, `src/glyphs/**` (incl. `bind_glyph.ts`, `keyboard_labels.ts`), `packages/ui/strings/*.strings.json`, `vendor_terms_scan_test.ts`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | **E Settings, console registry, CI plumbing** | `packages/engine/src/settings/**` (except the format file after 0), `src/dev/console/**`, `apps/sandbox/check_production_bundle.ts` (+ test, base measurement, dev-gate rules), root `deno.json` (`test:alloc` list, import map `axe-core`; nobody else edits it), `deno.lock`, `.github/workflows/ci.yml`, `apps/sandbox/e2e/e2e_shards_test.ts`, `tools/assets/import_documents.ts` (String Table check)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | **F Engine integration, Preact, dev panels**  | `packages/engine/src/**` except settings, console, format and catalog files (`create_game.ts`, `browser_game_handle.ts`, `glue/ui_*.ts`, `automation_ui.ts`, `automation.ts`, `automation_style.ts` (`RenderInfo.wireframe`), `dev/debug_overlay.ts` mount target, `dev/debug_handle.ts`, `glue/level_fade.ts`, `dev/panels/**`, `resolve_options.ts`, `engine_preact_export_test.ts`, `ui_state_hash_test.ts`), `packages/engine/mod.ts`, `packages/ui/preact/**`, `packages/engine/README.md`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
-| **G Sandbox**                                 | `apps/sandbox/**` except `check_production_bundle.ts` and `e2e_shards_test.ts` (`index.html`, `vite.config.ts`, `main.ts`, `toyart.project.ts`, `src/ui/**`, `src/split_view.ts`, `content/strings/**`, `e2e/ui.e2e.ts`, `e2e/dev_server.e2e.ts`, `e2e/capture.e2e.ts` (`ui=0`), `axe.ts`, `gamepad_stub.ts`, `pause_screen_test.ts`, `index_html_test.ts`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| **G Sandbox**                                 | `apps/sandbox/**` except `check_production_bundle.ts` and `e2e_shards_test.ts` (`index.html`, `vite.config.ts`, `main.ts`, `toyart.project.ts`, `src/ui/**`, `src/split_view.ts`, `content/strings/**`, `e2e/ui.e2e.ts`, `e2e/dev_server.e2e.ts`, `e2e/capture.e2e.ts` (`ui=0`), `axe.ts`, `gamepad_stub.ts`, `src/ui/pause_screen_test.ts`, `index_html_test.ts`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | **H Demo**                                    | `apps/demo/**` (title, HUD, pause, Glyph Set, strings, tests, `demo.e2e.ts`, `demo_imports_test.ts` allow-list, `index.html` splash)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | **I Docs and ADRs**                           | §20.3 (ADRs) and the §20.4 files not owned above: `CONTEXT.md`, `docs/features.md`, `docs/roadmap/m05-ui-layer.md` + `README.md` (feature status, exit-criterion proof links, CI durations), `docs/architecture/overview.md`, `docs/demo-game.md`, `docs/art-style/style-system.md`, `principles.md`, `packages/ui/README.md`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 
@@ -3674,6 +4087,21 @@ factories' signatures are fixed by stream 0 in §20.2, so C and D need no compos
   classList, style properties, children, `inert`, `focus`, `closest`, `writes` counters per kind),
   `FakeUiText` (`data`, `writes`) — every stream's tests use it from day 1; `ui_test_kit.ts`
   `advanceFrames` (§3.4).
+
+Implementation note (stream 0): `UiPartDeps` also carries `options` (the resolved `UiOptions`:
+`defaultLocale`, `locale`, `loadingScreen`, ...) and `ui` (the composed runtime, late-bound: parts
+call it from methods and flush hooks, never in a factory body, e.g. a toast announcing or a Screen
+localizing its root). `createOverlay` takes `UiCoreDeps = Omit<UiPartDeps, "overlay">`, and A's
+writers are one more factory, `createWriters`. Parts join the flush through `UiFramePart`
+(`evaluate(frame)`, `read()`, `write()`, `dispose()`, `bindings/flush.ts`), walked in the order
+the composition lists them. `attachOverlay`'s `window` may be null (the headless fake root defines
+no custom element); the engine reaches the seams through `uiRuntimeInternal(ui)`, exported from
+`@toyart/ui` with the `UiRuntimeInternal` type (which adds `flushFrame`, `navigateFrame`,
+`boundWrites` and `dispose` for the Systems, automation and teardown). On the input side
+`endCapture(binding)` resolves the pending capture with the pressed control,
+`setDefaultDevice(device)` is the attachDevices entry for `defaultDevice`, `ResolvedInputOptions`
+carries the resolved `contexts` and `presets`, and `CaptureOptions.pointerTarget` is typed
+`EventTargetLike` (input never imports ui; a `UiElement` satisfies it).
 
 ### 20.3 New ADRs (next free number 0051)
 
@@ -3751,20 +4179,20 @@ factories' signatures are fixed by stream 0 in §20.2, so C and D need no compos
 
 ## 21. Deferred to later milestones
 
-| Item                                                                                                                                   | Milestone                                 | Seam left in M05                                                                                         |
-| -------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------- | -------------------------------------------------------------------------------------------------------- |
-| Account mirroring of settings and Bindings (SRV-09, A11Y-11 "before the first Frame" from the Account)                                 | M06                                       | `SettingsStore` + `SettingsStorage`; settings already load before the first Frame locally                |
-| Connection status screens (UI-17), `net.json` command, Net JSON toggle                                                                 | M09                                       | Screen Stack, reserved command name, disabled panel row                                                  |
-| Editor UI on the Overlay (ADR 0022)                                                                                                    | M08                                       | `@toyart/ui/preact`, `editor` context reserved, `dev` layer, scoped `BASE_CSS`                           |
-| Audio volumes in settings, UI sounds (`uiClick`, `plink`, `paperRustle`), menu music lift                                              | M14                                       | `settings` formatVersion 2 migration; Screen push/pop and button activation are the hook points          |
-| Subtitles (A11Y-05)                                                                                                                    | M14                                       | String Tables, `toast`/`modal` slots                                                                     |
-| Default screens (UI-04) and settings screens (UI-15)                                                                                   | M16                                       | sandbox/demo screens are the groundwork; `ui.dialog`, focus groups                                       |
-| On-screen touch controls restyled by the UI Theme (INP-10), touch layout customization (INP-15), touch rebinding (the rest of A11Y-01) | M18                                       | `touch` layer, `Touch.*` Glyphs, safe-area positions                                                     |
-| Text scaling (A11Y-03), high contrast (A11Y-08), colorblind palettes (A11Y-02), the in-game reduced-motion toggle UI (A11Y-04)         | M18                                       | `settings.accessibility` (reduceMotion already persisted), theme variables, rem-based text tokens (§4.3) |
-| A start-up loading screen (visible during `start()`)                                                                                   | with a start() order change, if needed    | `setLoadingSource`, queued Screens; a static `index.html` splash today (§12.5)                           |
-| Self-hosted Fredoka / Nunito / Atkinson Hyperlegible fonts                                                                             | M16 (with UI-04)                          | `--toy-font-*` variables with `system-ui` fallbacks                                                      |
-| Right-to-left localization                                                                                                             | out of scope (features.md)                | `lang` on the Overlay root                                                                               |
-| Spatial navigation between arbitrary elements                                                                                          | later, if focus groups prove insufficient | `FocusGroup.move`                                                                                        |
-| Per-Player Binding Contexts for local multiplayer                                                                                      | not planned                               | one `input` Resource                                                                                     |
-| DEV-08 frame-time graph, network stats, Chunk states                                                                                   | with their features                       | `dev` layer                                                                                              |
-| A default occlusion test for anchors                                                                                                   | later                                     | `AnchorOptions.occluded` callback                                                                        |
+| Item                                                                                                                                         | Milestone                                 | Seam left in M05                                                                                                                                                                                                                                               |
+| -------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Account mirroring of settings and Bindings (SRV-09, A11Y-11 "before the first Frame" from the Account)                                       | M06                                       | `SettingsStore` + `SettingsStorage`; settings already load before the first Frame locally                                                                                                                                                                      |
+| Connection status screens (UI-17), `net.json` command, Net JSON toggle                                                                       | M09                                       | Screen Stack, reserved command name, disabled panel row                                                                                                                                                                                                        |
+| Editor UI on the Overlay (ADR 0022)                                                                                                          | M08                                       | `@toyart/ui/preact`, `editor` context reserved, `dev` layer, scoped `BASE_CSS`                                                                                                                                                                                 |
+| Audio volumes in settings, UI sounds (`uiClick`, `plink`, `paperRustle`), menu music lift                                                    | M14                                       | `settings` formatVersion 2 migration; Screen push/pop and button activation are the hook points                                                                                                                                                                |
+| Subtitles (A11Y-05)                                                                                                                          | M14                                       | String Tables, `toast`/`modal` slots                                                                                                                                                                                                                           |
+| Default screens (UI-04) and settings screens (UI-15)                                                                                         | M16                                       | sandbox/demo screens are the groundwork; `ui.dialog`, focus groups                                                                                                                                                                                             |
+| On-screen touch controls restyled by the UI Theme (INP-10), touch layout customization (INP-15), touch rebinding (the rest of A11Y-01)       | M18                                       | `touch` layer, `Touch.*` Glyphs, safe-area positions                                                                                                                                                                                                           |
+| Text scaling (A11Y-03), high contrast (A11Y-08), colorblind palettes (A11Y-02), the in-game reduced-motion toggle UI (A11Y-04)               | M18                                       | `settings.accessibility` (reduceMotion already persisted), theme variables, rem-based text tokens (§4.3)                                                                                                                                                       |
+| A start-up loading screen (visible during `start()`)                                                                                         | with a start() order change, if needed    | `setLoadingSource`, queued Screens; a static `index.html` splash today (§12.5)                                                                                                                                                                                 |
+| Self-hosted Fredoka / Nunito / Atkinson Hyperlegible fonts                                                                                   | M16 (with UI-04)                          | `--toy-font-*` variables with `system-ui` fallbacks                                                                                                                                                                                                            |
+| Right-to-left localization                                                                                                                   | out of scope (features.md)                | `lang` on the Overlay root                                                                                                                                                                                                                                     |
+| Spatial navigation between arbitrary elements                                                                                                | later, if focus groups prove insufficient | `FocusGroup.move`                                                                                                                                                                                                                                              |
+| Per-Player input and Binding Contexts for local co-op on one shared camera (several Players on one device; true split-screen is not planned) | M20                                       | `GamepadAdapterOptions.acceptPad` (one adapter per Player reads only its pads; default all pads, §8.6); `@toyart/ui` reads input only through `resolveUiInput(world)` (`packages/ui/src/ui_input.ts`), so menus and Glyphs can follow the Player who owns them |
+| DEV-08 frame-time graph, network stats, Chunk states                                                                                         | with their features                       | `dev` layer                                                                                                                                                                                                                                                    |
+| A default occlusion test for anchors                                                                                                         | later                                     | `AnchorOptions.occluded` callback                                                                                                                                                                                                                              |

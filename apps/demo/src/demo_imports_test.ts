@@ -1,9 +1,10 @@
 /**
- * The demo's import rule (M02 contract §11.3, M04 §2): the demo is built the way a Game Developer
- * builds a game, so every import is `@toyart/engine` or one of its public subpaths
- * (`@toyart/engine/vite` in `vite.config.ts`), a relative path inside `apps/demo/`, `@std/assert`
- * (tests) or build/test tooling (Vite, its Deno plugin, Playwright). Never a package's `src/`, never
- * another `@toyart/*` package, never `apps/sandbox`.
+ * The demo's import rule (M02 contract §11.3, M04 §2, M05 §2): the demo is built the way a Game
+ * Developer builds a game, so every import is `@toyart/engine` or one of its public subpaths
+ * (`@toyart/engine/vite` in `vite.config.ts`, `@toyart/engine/preact` for Preact components), a
+ * relative path inside `apps/demo/`, `@std/assert` (tests) or build/test tooling (Vite, its Deno
+ * plugin, Playwright, axe-core in the e2e test). Never a package's `src/`, never another
+ * `@toyart/*` package, never `apps/sandbox`. `.ts` and `.tsx` files are scanned.
  *
  * @module
  */
@@ -16,12 +17,14 @@ const demoRoot = new URL("../", import.meta.url);
 const ALLOWED = new Set([
   "@toyart/engine",
   "@toyart/engine/vite",
+  "@toyart/engine/preact",
   "@std/assert",
   "vite",
   "npm:vite",
   "@deno/vite-plugin",
   "playwright",
   "npm:playwright",
+  "axe-core/axe.min.js",
 ]);
 
 /** `from "..."`, `import "..."` and `import("...")` specifiers of one source file. */
@@ -32,7 +35,7 @@ async function* sourceFiles(dir: URL): AsyncGenerator<URL> {
     if (entry.name === "node_modules" || entry.name === "dist") continue;
     const url = new URL(entry.name + (entry.isDirectory ? "/" : ""), dir);
     if (entry.isDirectory) yield* sourceFiles(url);
-    else if (entry.name.endsWith(".ts")) yield url;
+    else if (entry.name.endsWith(".ts") || entry.name.endsWith(".tsx")) yield url;
   }
 }
 

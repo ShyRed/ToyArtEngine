@@ -2,7 +2,8 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <!-- viewport-fit=cover: the engine pads its Overlay Slots by the safe-area insets itself. -->
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Windup Playroom (ToyArtEngine demo)</title>
     <!-- No favicon file: an empty data URL keeps browsers from requesting /favicon.ico (a 404). -->
     <link rel="icon" href="data:," />
@@ -22,60 +23,91 @@
       overflow: hidden;
     }
 
-    /* HUD: HTML over the canvas, never drawn into it. Top right, because the engine's dev overlay
-       (F3) sits in the top-left corner. */
-    #hud {
-      position: absolute;
-      top: 16px;
-      right: 16px;
-      z-index: 10;
-      display: flex;
-      gap: 10px;
-      align-items: center;
-      pointer-events: none;
+    /* Static splash while start() loads the renderer, physics and the first Level: no Frame runs
+       before that, so nothing of the engine's UI can show yet. main.ts removes it. */
+    #splash {
+      position: fixed;
+      inset: 0;
+      z-index: 20;
+      display: grid;
+      place-content: center;
+      gap: 18px;
+      background: #f3ead8;
+      color: #3b3552;
+      text-align: center;
     }
 
-    #gear-counter {
-      display: inline-block;
-      padding: 6px 14px;
-      border-radius: 999px;
-      background: #fff7ea;
-      color: #3b3552;
-      font-size: 18px;
+    #splash h1 {
+      margin: 0;
+      font-size: clamp(28px, 6vw, 48px);
+      font-weight: 800;
+    }
+
+    /* A wind-up key turning: decorative. */
+    #splash .key {
+      justify-self: center;
+      width: 44px;
+      height: 44px;
+      border: 6px solid #3b3552;
+      border-radius: 50% 50% 8px 8px;
+      animation: wind 1.6s ease-in-out infinite;
+    }
+
+    @keyframes wind {
+      50% {
+        transform: rotate(180deg);
+      }
+      100% {
+        transform: rotate(360deg);
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      #splash .key {
+        animation: none;
+      }
+    }
+
+    /* Demo additions to the engine's UI classes (the UI Theme colours come from the Style Preset). */
+    #game .demo-title {
+      font-size: max(32px, 2rem);
+    }
+
+    #game .demo-subheading {
+      margin: 1rem 0 0.5rem;
       font-weight: 700;
-      box-shadow: 0 2px 0 #b8a99a;
     }
 
-    #quality-menu {
-      pointer-events: auto;
-      padding: 6px 10px;
-      border: none;
-      border-radius: 999px;
-      background: #fff7ea;
-      color: #3b3552;
-      font: inherit;
-      font-size: 15px;
-      font-weight: 600;
-      box-shadow: 0 2px 0 #b8a99a;
-      cursor: pointer;
+    #game .demo-controls {
+      gap: 0.25rem;
+      margin-bottom: 1rem;
     }
 
-    #quality-menu:disabled {
-      opacity: 0.6;
-      cursor: progress;
+    #game .demo-control,
+    #game .demo-play-hint__part {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+    }
+
+    #game .demo-play-hint {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.75rem 1.25rem;
+      margin: 0;
+    }
+
+    #game .demo-play-hint[hidden],
+    #game .demo-play-hint__part[hidden] {
+      display: none;
     }
     </style>
   </head>
   <body>
-    <div id="game">
-      <div id="hud">
-        <select id="quality-menu" aria-label="Quality">
-          <option value="low">Low</option>
-          <option value="medium">Medium</option>
-          <option value="high">High</option>
-        </select>
-        <span id="gear-counter" aria-live="polite">Gears 0</span>
-      </div>
+    <div id="game"></div>
+    <div id="splash" aria-busy="true">
+      <h1>Windup Playroom</h1>
+      <div class="key" aria-hidden="true"></div>
     </div>
     <script type="module" src="./main.ts"></script>
   </body>

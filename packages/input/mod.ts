@@ -6,8 +6,11 @@
  * - Injection (`press`, `setAxis`, ...) for tests, automation and AI agents.
  * - DOM device adapters that load only in browser Games.
  *
+ * - Binding Contexts, rebinding, Binding Presets, control capture and the Active Device (M05).
+ *
  * The binding API contract is docs/architecture/m01-runtime-api.md §5, with the M02 modifiers,
- * Tick device, haptics and recording/replay in docs/architecture/m02-runtime-api.md §9.
+ * Tick device, haptics and recording/replay in docs/architecture/m02-runtime-api.md §9 and the M05
+ * additions in docs/architecture/m05-runtime-api.md §8.
  *
  * @module
  */
@@ -19,14 +22,39 @@ export type {
   InputActions,
   InputAxes,
 } from "./src/input_names.ts";
-export type { Binding, KeyCode } from "./src/bindings.ts";
-export { bindingDimension, parseBinding } from "./src/bindings.ts";
+export type { Binding, BindingDeviceKind, KeyCode } from "./src/bindings.ts";
+export {
+  bindingDevice,
+  bindingDimension,
+  formatBinding,
+  parseBinding,
+  parseBindingString,
+} from "./src/bindings.ts";
 export type { InputOptions } from "./src/default_bindings.ts";
 export { defaultInputOptions } from "./src/default_bindings.ts";
+export type { BindingContextDefinition } from "./src/contexts/context_definitions.ts";
+export type { BindingContexts } from "./src/contexts/binding_contexts.ts";
+export type {
+  BindingConflict,
+  BindingsControl,
+  BindingTarget,
+  RebindOptions,
+  RebindResult,
+} from "./src/bindings/bindings_control.ts";
+export type { BindingPreset } from "./src/bindings/binding_presets.ts";
+export { BINDING_PRESETS } from "./src/bindings/binding_presets.ts";
+export type { CaptureOptions } from "./src/bindings/capture.ts";
 export type { GameInput, InjectOptions, Input, InputDevice } from "./src/input_state.ts";
 export { getGameInput } from "./src/input_state.ts";
 export { createInputPlugin } from "./src/input_plugin.ts";
-export type { DeviceTargets, EventTargetLike, GamepadLike } from "./src/devices/device_targets.ts";
+export type {
+  DeviceTargets,
+  EventTargetLike,
+  GamepadLike,
+  KeyboardScope,
+} from "./src/devices/device_targets.ts";
+export { isTextEntryTarget } from "./src/devices/device_targets.ts";
+export { isEditableTarget } from "./src/devices/keyboard.ts";
 export { attachDevices } from "./src/devices/attach_devices.ts";
 export type { HapticPattern, HapticPreset, Haptics } from "./src/haptics.ts";
 export { HAPTIC_PRESETS } from "./src/haptics.ts";

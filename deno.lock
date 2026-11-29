@@ -11,6 +11,7 @@
     "npm:@msgpack/msgpack@3.1.3": "3.1.3",
     "npm:@preact/signals@2.11.4": "2.11.4_preact@11.2.0",
     "npm:ajv@8.20.0": "8.20.0",
+    "npm:axe-core@4.14.0": "4.14.0",
     "npm:draco3dgltf@1.5.9": "1.5.9",
     "npm:ktx-parse@1.1.0": "1.1.0",
     "npm:ktx2-encoder@0.6.0": "0.6.0",
@@ -230,6 +231,9 @@
         "json-schema-traverse",
         "require-from-string"
       ]
+    },
+    "axe-core@4.14.0": {
+      "integrity": "sha512-9WTZxEjsZ7b13TH8JPmbV2z8CHbl80/2hm3XPEG4JgNdQLK81IBRXmSxHfMAOkSqQeRxT/0dwNDz2GOm3zzpcQ=="
     },
     "detect-libc@2.1.2": {
       "integrity": "sha512-Btj2BOOO83o3WyH59e8MgXsxEQVcarkUOpEYrubB0urwnN10yQ364rsiByU11nZlqWYZm05i/of7io4mzihBtQ=="
@@ -451,6 +455,7 @@
       "npm:@msgpack/msgpack@3.1.3",
       "npm:@preact/signals@2.11.4",
       "npm:ajv@8.20.0",
+      "npm:axe-core@4.14.0",
       "npm:draco3dgltf@1.5.9",
       "npm:ktx-parse@1.1.0",
       "npm:ktx2-encoder@0.6.0",

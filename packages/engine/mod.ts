@@ -271,6 +271,28 @@ export {
   inputInfo,
   parseInputRecording,
 } from "@toyart/input";
+// input additions (M05 §8)
+export type {
+  BindingConflict,
+  BindingContextDefinition,
+  BindingContexts,
+  BindingDeviceKind,
+  BindingPreset,
+  BindingsControl,
+  BindingTarget,
+  RebindOptions,
+  RebindResult,
+} from "@toyart/input";
+// Render's CaptureOptions (capturePixels) owns the plain name (M05 §16.5 implementation note).
+export type { CaptureOptions as ControlCaptureOptions } from "@toyart/input";
+export {
+  BINDING_PRESETS,
+  bindingDevice,
+  formatBinding,
+  isEditableTarget,
+  isTextEntryTarget,
+  parseBindingString,
+} from "@toyart/input";
 
 // animation
 export type {
@@ -559,4 +581,99 @@ export { Model } from "@toyart/render";
 export { audioInfo } from "@toyart/audio";
 export { netInfo } from "@toyart/net";
 export { procgenInfo } from "@toyart/procgen";
-export { uiInfo } from "@toyart/ui";
+
+// ui (M05 §16.5)
+export type {
+  Anchor,
+  AnchorOptions,
+  BindOptions,
+  Bound,
+  ChoiceStepperOptions,
+  CompiledMessage,
+  DialogAction,
+  DialogOptions,
+  Equality,
+  FocusGroup,
+  FocusGroupOptions,
+  GamepadGlyphStyle,
+  GlyphDescription,
+  GlyphSetDocument,
+  HudWidget,
+  HudWidgetOptions,
+  LoadingScreenFactory,
+  LoadingView,
+  Localization,
+  MessageArgs,
+  MessageArgSelectors,
+  OpenOnOptions,
+  OverlayLayerName,
+  OverlayPoint,
+  OverlaySlotName,
+  QuerySelector,
+  ScreenDefinition,
+  ScreenHandle,
+  ScreenHost,
+  ScreenStack,
+  ScreenView,
+  Selector,
+  SpeechHandle,
+  SpeechOptions,
+  StringTableDocument,
+  StringTableReport,
+  TextTarget,
+  ToastHandle,
+  ToastOptions,
+  UiCell,
+  UiDocument,
+  UiElement,
+  UiGlyphs,
+  UiNode,
+  UiOptions,
+  UiProjector,
+  UiRuntime,
+  UiSchedule,
+  UiText,
+  UiTheme,
+  UiToasts,
+} from "@toyart/ui";
+export {
+  choiceStepper,
+  compareStringTables,
+  compileMessage,
+  defineScreen,
+  glyphSetFormat,
+  hudBar,
+  hudCounter,
+  hudHearts,
+  hudMinimap,
+  hudObjective,
+  hudTimer,
+  OVERLAY_SLOTS,
+  resolveLocale,
+  shallowEqual,
+  stringTableFormat,
+  themeVariables,
+  UI_THEME_VARIABLES,
+  uiInfo,
+} from "@toyart/ui";
+
+// engine additions (M05 §16.5)
+export type {
+  ConsoleArg,
+  ConsoleArgKind,
+  ConsoleCommand,
+  ConsoleCommands,
+  ConsoleContext,
+  ConsoleResult,
+} from "./src/dev/console/console_commands.ts";
+export type { SettingsDocument } from "./src/settings/settings_format.ts";
+// DeepPartial is core's (exported above, same shape; M05 §16.5 implementation note).
+export type {
+  SettingsPatch,
+  SettingsStorage,
+  SettingsStore,
+} from "./src/settings/settings_store.ts";
+export type { SettingsOptions } from "./src/game_options.ts";
+export type { UiAutomation } from "./src/automation_ui.ts";
+export { settingsFormat } from "./src/settings/settings_format.ts";
+export { localSettingsStorage, memorySettingsStorage } from "./src/settings/settings_store.ts";

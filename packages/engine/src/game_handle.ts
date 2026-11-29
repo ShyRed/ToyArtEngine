@@ -44,6 +44,9 @@ import {
   type WorldDumpDocument,
 } from "@toyart/world";
 import type { LogBook } from "./log_book.ts";
+import { type UiRuntime, uiRuntimeInternal } from "@toyart/ui";
+import type { SettingsStore, SettingsStoreInternal } from "./settings/settings_store.ts";
+import type { ConsoleCommands, ConsoleCommandsInternal } from "./dev/console/console_commands.ts";
 
 /** What both kinds of Game share: lifecycle, stepping, Levels and automation. */
 export abstract class GameHandle implements GameBase {
@@ -60,6 +63,9 @@ export abstract class GameHandle implements GameBase {
   readonly haptics: Haptics;
   readonly generators: GeneratorRegistry;
   readonly assets: AssetRegistry;
+  readonly ui: UiRuntime;
+  readonly settings: SettingsStore;
+  readonly commands: ConsoleCommands;
 
   protected readonly simulation: Simulation;
   protected readonly logBook: LogBook;
@@ -94,6 +100,10 @@ export abstract class GameHandle implements GameBase {
     this.generators = this.world.resource("generators");
     this.assets = this.world.resource("assets");
     this.assetSeams = assetRegistrySeams(this.assets);
+    this.ui = this.world.resource("ui");
+    this.settings = this.world.resource("settings");
+    this.commands = this.world.resource("consoleCommands");
+    (this.commands as ConsoleCommandsInternal).attachGame(this);
     const host: AutomationHost = {
       game: this,
       renderer,
@@ -219,11 +229,18 @@ export abstract class GameHandle implements GameBase {
     this.#finishStop();
   }
 
-  /** Loads options.level, if any (with physics reset and settle, M02 contract §10.3). */
+  /**
+   * Loads options.level, if any (with physics reset and settle, M02 contract §10.3), then feeds the
+   * loading screen: Level loads after start() show it, the start-up load never does (M05 §12.5).
+   */
   protected async loadInitialLevel(): Promise<void> {
-    if (this.level === undefined) return;
-    if (isLevelDefinition(this.level)) loadLevel(this.world, this.level);
-    else await this.loadLevel(this.level);
+    if (this.level !== undefined) {
+      if (isLevelDefinition(this.level)) loadLevel(this.world, this.level);
+      else await this.loadLevel(this.level);
+    }
+    if (this.isStopped) return;
+    const level = this.world.resource("level");
+    uiRuntimeInternal(this.ui).setLoadingSource(() => level.progress);
   }
 
   /** Everything start() does for this kind of Game (§8.3 steps 5 and 6). */
@@ -239,6 +256,9 @@ export abstract class GameHandle implements GameBase {
     this.#ready = false;
     try {
       this.stopPlatform();
+      const settings = this.settings as SettingsStoreInternal;
+      settings.flushToStorage(); // a change made in the last Frame still reaches storage
+      settings.dispose();
       this.simulation.dispose();
     } finally {
       this.logBook.dispose();

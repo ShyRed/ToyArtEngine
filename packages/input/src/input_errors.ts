@@ -101,6 +101,93 @@ export const inputErrorTemplates = {
     why: () => "Consuming changes Tick-latched state; doing it per Frame would break replay.",
     fix: () => "Call consume from a preTick, tick or postTick System.",
   }),
+  unknownBindingContext: errorTemplate<{ name: string; candidates: readonly string[] }>()({
+    code: "TAE3010",
+    title: "Unknown Binding Context",
+    level: "error",
+    what: (p) => `input.contexts.push("${p.name}").`,
+    why: (p) =>
+      `No pushable Binding Context has this name ("gameplay" is always the bottom of the stack and cannot be pushed).${
+        hint(p.candidates)
+      }`,
+    fix: () =>
+      "Define the context in createGame({ input: { contexts } }) or push one of its names.",
+  }),
+  invalidBindingContexts: errorTemplate<{ count: number }>()({
+    code: "TAE3011",
+    title: "Invalid Binding Contexts",
+    level: "error",
+    what: (p) => `The Binding Context definitions have ${p.count} problem(s).`,
+    why: () =>
+      'Every Action and Axis belongs to exactly one context; names must be camelCase and known, "gameplay" may only set doc, "editor" is reserved and "over" must name a context.',
+    fix: () => "Give each Action and Axis one context and fix every problem listed below.",
+  }),
+  invalidBindingString: errorTemplate<{ text: string; candidates: readonly string[] }>()({
+    code: "TAE3012",
+    title: "Invalid Binding string",
+    level: "error",
+    what: (p) => `"${p.text}" is not a Binding string.`,
+    why: (p) =>
+      `Binding strings are control ids, "2d:up/down/left/right" or "1d:negative/positive" with KeyCode keys.${
+        hint(p.candidates)
+      }`,
+    fix: () =>
+      'Use formatBinding output, for example "KeyK", "2d:KeyI/KeyK/KeyJ/KeyL" or "1d:Minus/Equal".',
+  }),
+  captureInProgress: errorTemplate<Record<string, never>>()({
+    code: "TAE3013",
+    title: "Capture in progress",
+    level: "error",
+    what: () => "input.captureNext() was called while another capture is pending.",
+    why: () => "Only one control capture can wait for the Player at a time.",
+    fix: () => "Await the first capture or abort it (its signal) before starting another.",
+  }),
+  unknownBindingPreset: errorTemplate<{ name: string; names: readonly string[] }>()({
+    code: "TAE3014",
+    title: "Unknown Binding Preset",
+    level: "error",
+    what: (p) => `input.bindings.applyPreset("${p.name}").`,
+    why: (p) => `No Binding Preset has this name. Presets: ${p.names.join(", ")}.`,
+    fix: () =>
+      "Apply one of the listed presets or define it in createGame({ input: { presets } }).",
+  }),
+  staleBindingOverride: errorTemplate<{ target: string }>()({
+    code: "TAE3015",
+    title: "Stale Binding override",
+    level: "warn",
+    what: (p) => `Stored Bindings name the target "${p.target}", which this Game does not have.`,
+    why: () =>
+      "The override was saved by an older version of the Game (or edited by hand); it is skipped.",
+    fix: () => "Reset the Bindings (input.bindings.reset()) or let the next settings save drop it.",
+  }),
+  invalidRebind: errorTemplate<{ target: string; reason: string }>()({
+    code: "TAE3016",
+    title: "Invalid rebind",
+    level: "error",
+    what: (p) => `Rebinding "${p.target}" was refused: ${p.reason}.`,
+    why: () =>
+      "A part needs a keyboard composite, the Binding must match the target's dimension, and menuConfirm, menuBack, menuUp and menuDown keep a Binding on every device kind that had one (the menu safeguard).",
+    fix: () =>
+      "Pass a part, a Binding of the right dimension, or keep one menu Binding per device kind.",
+  }),
+  inputChangeInsideTick: errorTemplate<{ operation: string; phase: string }>()({
+    code: "TAE3017",
+    title: "Input change inside Tick",
+    level: "error",
+    what: (p) => `${p.operation} ran in phase ${p.phase}.`,
+    why: () =>
+      "Binding Context and Binding changes recompile routing; a mid-Tick switch would make Tick reads depend on System order.",
+    fix: () => "Do it from a frame-phase System, a DOM handler or outside phases.",
+  }),
+  bindingConflictDetected: errorTemplate<{ control: string; targets: readonly string[] }>()({
+    code: "TAE3018",
+    title: "Binding conflict detected",
+    level: "warn",
+    what: (p) => `${p.control}: ${p.targets.join(" and ")}.`,
+    why: () => "Two targets in one conflict scope share a control after loading stored overrides.",
+    fix: () =>
+      "List input.bindings.allConflicts() in a settings UI and let the Player resolve them.",
+  }),
 } as const;
 
 /** Typed factories for every input error. */

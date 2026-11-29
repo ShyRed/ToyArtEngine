@@ -12,7 +12,13 @@
  * @module
  */
 
-import { type AnySystemDefinition, definePlugin, type Plugin } from "@toyart/core";
+import {
+  type AnySystemDefinition,
+  definePlugin,
+  defineResource,
+  defineSystem,
+  type Plugin,
+} from "@toyart/core";
 import { defaultPhysicsOptions } from "@toyart/physics";
 import type { GameOptionsBase } from "./game_options.ts";
 import { cameraControlSystem } from "./glue/camera_control_system.ts";
@@ -33,6 +39,22 @@ import { installAnimatorLint } from "./glue/animator_lint.ts";
 import { installLevelWiring } from "./level_wiring.ts";
 import { createLevelPrewarm, type LevelPrewarm } from "./level_prewarm.ts";
 import { PlayerInput } from "./player_input.ts";
+import {
+  createSettingsStore,
+  localSettingsStorage,
+  memorySettingsStorage,
+  type SettingsStorage,
+  type SettingsStore,
+  type SettingsStoreInternal,
+} from "./settings/settings_store.ts";
+import { type ConsoleCommands, createConsoleCommands } from "./dev/console/console_commands.ts";
+
+declare module "@toyart/core" {
+  interface ResourceTypes {
+    settings: SettingsStore;
+    consoleCommands: ConsoleCommands;
+  }
+}
 
 const ENGINE_PLUGIN_DOC =
   "Engine wiring: playerInput, Camera Zones, Level requests, the glue between Actions, cameras and Character Controllers, and the debug overlay (browser Games).";
@@ -47,11 +69,32 @@ export interface EngineWiring {
   readonly prewarm: LevelPrewarm;
   /** Code Levels by name (`createGame({ levels })`): portals and `toyart.loadLevel` may name them. */
   readonly levels: Readonly<Record<string, LevelDefinition>>;
+  /** Where the `settings` Resource stores Local Settings (M05 §13.2). */
+  readonly settings: { readonly storage: SettingsStorage; readonly key: string };
+}
+
+/** The settings storage of a Game: `options.settings.storage`, else local in browsers, memory headless. */
+function resolveSettings(
+  options: GameOptionsBase,
+  kind: "browser" | "headless",
+): EngineWiring["settings"] {
+  const choice = options.settings?.storage ?? (kind === "browser" ? "local" : "memory");
+  const storage = choice === "local"
+    ? localSettingsStorage()
+    : choice === "memory"
+    ? memorySettingsStorage()
+    : choice;
+  const key = options.settings?.key ?? `toyart.${options.project?.name ?? "game"}.settings`;
+  return { storage, key };
 }
 
 /** The seam (blocking layers from `options.physics`) and the late Tick-boundary scheduler of one Game. */
-export function createEngineWiring(options: GameOptionsBase): EngineWiring {
+export function createEngineWiring(
+  options: GameOptionsBase,
+  kind: "browser" | "headless" = "headless",
+): EngineWiring {
   return {
+    settings: resolveSettings(options, kind),
     cameraPhysics: createCameraPhysicsSeam(
       options.physics?.cameraBlockingLayers ?? defaultPhysicsOptions.cameraBlockingLayers,
     ),
@@ -73,15 +116,34 @@ export function createWorldPluginFor(wiring: EngineWiring, options: GameOptionsB
   });
 }
 
+/** System `engine.settingsSave`: writes pending Local Settings at most once per Frame (M05 §13.2). */
+const settingsSaveSystem = defineSystem({
+  phase: "postRender",
+  doc: "Writes changed Local Settings to storage, at most once per Frame (after the UI flush).",
+  after: ["ui.flush"],
+  run(world) {
+    (world.resource("settings") as SettingsStoreInternal).flushToStorage();
+  },
+});
+
 /** Plugin "engine" for one Game, with `extraSystems` (the browser overlay) after the glue Systems. */
 export function createEnginePlugin(
   wiring: EngineWiring,
   extraSystems: Readonly<Record<string, AnySystemDefinition>> = {},
 ): Plugin {
+  const SettingsResource = defineResource("settings", {
+    doc: "The Player's Local Settings (a settings Data Document in localStorage, M05 §13).",
+    create: () => createSettingsStore(wiring.settings),
+  });
+  const ConsoleCommandsResource = defineResource("consoleCommands", {
+    doc: "The Console Commands registry behind game.commands and the dev console (M05 §15.1).",
+    create: (world) => createConsoleCommands(world),
+  });
   return definePlugin({
     name: "engine",
     doc: ENGINE_PLUGIN_DOC,
     components: [PlayerInput, CameraZone],
+    resources: [SettingsResource, ConsoleCommandsResource],
     systems: {
       cameraControl: cameraControlSystem,
       playerIntent: playerIntentSystem,
@@ -89,6 +151,7 @@ export function createEnginePlugin(
       levelPortals: createLevelPortalsSystem(wiring.levels),
       feelTriggers: feelTriggersSystem,
       ...extraSystems,
+      settingsSave: settingsSaveSystem,
     },
     setup(world) {
       if (world.registry.resources().some((resource) => resource.name === "assets")) {

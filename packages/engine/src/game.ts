@@ -21,6 +21,9 @@ import type { Renderer } from "@toyart/render";
 import type { GeneratorRegistry } from "@toyart/procgen";
 import type { StyleState } from "@toyart/style";
 import type { ToyArtAutomation } from "./automation.ts";
+import type { UiRuntime } from "@toyart/ui";
+import type { SettingsStore } from "./settings/settings_store.ts";
+import type { ConsoleCommands } from "./dev/console/console_commands.ts";
 import type { AssetRegistry } from "@toyart/assets";
 import type {
   DumpWorldOptions,
@@ -60,6 +63,12 @@ export interface GameBase {
   readonly generators: GeneratorRegistry;
   /** Resource "assets": the Asset registry (M04 §10.5). */
   readonly assets: AssetRegistry;
+  /** Resource "ui": Overlay Slots, Bound Values, Screens, theme, localization, Glyphs (M05). */
+  readonly ui: UiRuntime;
+  /** Resource "settings": the Player's Local Settings (M05 §13). */
+  readonly settings: SettingsStore;
+  /** Resource "consoleCommands": the Console Command registry (M05 §15.1). */
+  readonly commands: ConsoleCommands;
   /** hashWorld(world, options) (core §3.5 of the M02 contract): the State Hash. */
   stateHash(options?: HashWorldOptions): number;
   readonly state: GameState;
@@ -120,9 +129,15 @@ export interface BrowserGame extends GameBase {
   readonly renderer: Renderer;
   /**
    * `overlay`: the F3 debug panel is shown (setting it shows/hides it). `physics` mirrors
-   * physics.debugView (F4 toggles it when `debug` is on). `draw`: debug drawing.
+   * physics.debugView (F4 toggles it when `debug` is on). `wireframe` (since M05, DEV-20):
+   * wireframe on every toy material. `draw`: debug drawing.
    */
-  readonly debug: { overlay: boolean; physics: boolean; readonly draw: DebugDraw };
+  readonly debug: {
+    overlay: boolean;
+    physics: boolean;
+    wireframe: boolean;
+    readonly draw: DebugDraw;
+  };
   /** Dynamic import of @toyart/editor. TAE9002 when options.editor is false. */
   openEditor(): Promise<void>;
 }

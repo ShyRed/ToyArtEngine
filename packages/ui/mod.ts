@@ -1,23 +1,87 @@
 /**
- * @toyart/ui: Framework-agnostic HTML/CSS overlay layer for game UI.
+ * @toyart/ui: the HTML/CSS game UI layer over the canvas (UI-01..UI-16, M05).
  *
- * Responsibilities:
- * - Overlay root on top of the canvas with named slots (for example `hud-top`, `hud-bottom`,
- *   `center`, `modal`).
- * - Mount any DOM node into a slot; reactive bindings from game state to DOM.
- * - On-screen touch controls.
- * - An optional Preact binding (subpath export, added later) so game UIs can use Preact components.
+ * - The Overlay with its eleven Overlay Slots and fixed layers (`ui.mount`).
+ * - Bound Values: selectors over the World pulled once per Frame by `ui.flush` (`ui.bind`), UI
+ *   cells, DOM writers and localized text that write only on change.
+ * - The UI Theme (`--toy-*` custom properties from the Style Vector), world-anchored elements and
+ *   speech bubbles, Screens with focus groups and menu navigation, dialogs, toasts, HUD widgets,
+ *   the Choice Stepper and the loading screen.
+ * - String Tables with an ICU message subset, Glyph Sets and the `<toy-glyph>` element.
+ * - The optional Preact binding as the subpath `@toyart/ui/preact` (Games use
+ *   `@toyart/engine/preact`).
  *
- * Status: stub. See README.md for what this package must not do.
+ * The binding API contract is docs/architecture/m05-runtime-api.md §3–§12 and §14.
  *
  * @module
  */
 
 import type { PackageInfo } from "@toyart/core";
 
-/** Placeholder describing this package until real features land. */
+export type {
+  BindOptions,
+  Bound,
+  Equality,
+  QuerySelector,
+  Selector,
+} from "./src/bindings/bound.ts";
+export { shallowEqual } from "./src/bindings/bound.ts";
+export type { UiCell } from "./src/bindings/cell.ts";
+export type { UiSchedule } from "./src/bindings/schedule.ts";
+export type {
+  UiBaseElement,
+  UiDocument,
+  UiElement,
+  UiNode,
+  UiRect,
+  UiText,
+} from "./src/dom/ui_dom.ts";
+export type { TextTarget } from "./src/dom/writers.ts";
+export type { OverlayLayerName, OverlaySlotName } from "./src/overlay/slot_names.ts";
+export { OVERLAY_SLOTS } from "./src/overlay/slot_names.ts";
+export type { UiTheme } from "./src/theme/theme_writer.ts";
+export { themeVariables, UI_THEME_VARIABLES } from "./src/theme/theme_variables.ts";
+export type { Anchor, AnchorOptions, OverlayPoint, UiProjector } from "./src/anchors/anchors.ts";
+export type { ScreenDefinition, ScreenHost, ScreenView } from "./src/screens/define_screen.ts";
+export { defineScreen } from "./src/screens/define_screen.ts";
+export type { OpenOnOptions, ScreenHandle, ScreenStack } from "./src/screens/screen_stack.ts";
+export type { FocusGroup, FocusGroupOptions } from "./src/screens/focus_group.ts";
+export type { DialogAction, DialogOptions } from "./src/widgets/dialog.ts";
+export type { SpeechHandle, SpeechOptions } from "./src/widgets/speech.ts";
+export type { ToastHandle, ToastOptions, UiToasts } from "./src/widgets/toasts.ts";
+export type { LoadingScreenFactory, LoadingView } from "./src/widgets/loading_screen.ts";
+export type { HudWidget, HudWidgetOptions } from "./src/widgets/hud/hud_widget.ts";
+export { hudCounter } from "./src/widgets/hud/hud_counter.ts";
+export { hudHearts } from "./src/widgets/hud/hud_hearts.ts";
+export { hudBar } from "./src/widgets/hud/hud_bar.ts";
+export { hudTimer } from "./src/widgets/hud/hud_timer.ts";
+export { hudObjective } from "./src/widgets/hud/hud_objective.ts";
+export { hudMinimap } from "./src/widgets/hud/hud_minimap.ts";
+export type { ChoiceStepperOptions } from "./src/widgets/choice_stepper.ts";
+export { choiceStepper } from "./src/widgets/choice_stepper.ts";
+export type { CompiledMessage, MessageArgs } from "./src/localization/message_format.ts";
+export { compileMessage } from "./src/localization/message_format.ts";
+export type { StringTableDocument } from "./src/localization/string_table_format.ts";
+export { stringTableFormat } from "./src/localization/string_table_format.ts";
+export type { Localization, MessageArgSelectors } from "./src/localization/localization.ts";
+export { resolveLocale } from "./src/localization/resolve_locale.ts";
+export type { StringTableReport } from "./src/localization/compare_tables.ts";
+export { compareStringTables } from "./src/localization/compare_tables.ts";
+export type { GlyphDescription, GlyphSetDocument } from "./src/glyphs/glyph_set_format.ts";
+export { glyphSetFormat } from "./src/glyphs/glyph_set_format.ts";
+export type { GamepadGlyphStyle, UiGlyphs } from "./src/glyphs/ui_glyphs.ts";
+export { defaultGlyph } from "./src/glyphs/default_glyphs.ts";
+export { defineToyGlyphElement } from "./src/glyphs/toy_glyph_element.ts";
+export type { UiRuntime, UiRuntimeInternal } from "./src/ui_runtime.ts";
+export { uiRuntimeInternal } from "./src/ui_runtime.ts";
+export type { UiOptions, UiPluginOptions } from "./src/ui_plugin.ts";
+export { createUiPlugin, getUi } from "./src/ui_plugin.ts";
+/** The ui error catalog (TAE94xx, TAE95xx), for sibling engine packages and tools. */
+export { uiErrors } from "./src/ui_errors.ts";
+
+/** Describes `@toyart/ui`. */
 export const uiInfo: PackageInfo = {
   name: "@toyart/ui",
   version: "0.0.0",
-  dependsOn: ["@toyart/core"],
+  dependsOn: ["@toyart/core", "@toyart/input", "@toyart/style", "@toyart/assets"],
 };

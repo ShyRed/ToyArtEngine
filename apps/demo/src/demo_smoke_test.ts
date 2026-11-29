@@ -2,13 +2,16 @@
  * Headless smoke tests of the demo (M02 contract §15.2 "demo", M04 §14.7): both Level documents
  * load through the demo project, the Player is driven with injected input, gears are collected,
  * gear-gated portals switch Levels at Tick boundaries (with their fade and the documents' load) and
- * collected gears stay collected.
+ * collected gears stay collected. M05 §16.7: with the UI on a fake document, the title Screen holds
+ * Ticks until Play and the HUD parts counter follows a collected gear.
  *
  * @module
  */
 
 import { assert, assertAlmostEquals, assertEquals } from "@std/assert";
 import { captureLogs, teleport, type Vec3 } from "@toyart/engine";
+import { byId, startDemoUi, tap } from "./testing/demo_ui_test_kit.ts";
+import { TITLE_SCREEN } from "./ui/title_screen.ts";
 import {
   collectedGears,
   entityByUid,
@@ -164,4 +167,28 @@ Deno.test("Shelf 1: falling through a book gap respawns the Player at the start"
   assertAlmostEquals(playerPosition(game).y, 0.5, 0.01);
   assert(playerOf(game).characterState!.grounded, "back on the start floor");
   game.stop();
+});
+
+Deno.test("UI: the title Screen holds Ticks until Play; the parts counter follows a collected gear", async () => {
+  const { game, document } = await startDemoUi();
+  try {
+    assert(game.time.holds.includes(`ui.screen:${TITLE_SCREEN}`));
+    const tick = game.time.tick;
+    game.advance(0.5); // real time passes, but the title holds the simulation
+    assertEquals(game.time.tick, tick, "no Tick under the title Screen");
+    tap(game, "menuConfirm"); // Play
+    assertEquals(game.time.holds, []);
+    game.advance(1 / 20);
+    assert(game.time.tick > tick, "Ticks run after Play");
+
+    const counter = byId(document, "parts-counter");
+    assertEquals(counter.textContent, "0 parts of 11");
+    game.input.setAxis("move", { x: 0, y: 1 }); // north: the first gear is on the table
+    await stepUntil(game, () => collectedGears(game).length === 1, 240, "the first gear");
+    game.input.clear();
+    game.step(1); // the Frame's flush writes the counter
+    assertEquals(counter.textContent, "1 part of 11");
+  } finally {
+    game.stop();
+  }
 });

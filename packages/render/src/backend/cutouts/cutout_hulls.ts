@@ -25,6 +25,7 @@ import type { MultiMaterialMesh } from "../particles/three_extras.ts";
 import type { StyleUniformsApi } from "../seams.ts";
 import type { Material, Mesh, ThreeModule } from "../three_types.ts";
 import type { CutoutOutlines } from "./cutout_meshes.ts";
+import { setMaterialWireframe } from "../wireframe.ts";
 
 /** The linear base color of a card's front material (its toy material's `baseColor` uniform). */
 export type FrontColorOf = (front: Material) => Readonly<LinearColorTarget> | undefined;
@@ -64,6 +65,8 @@ export class CutoutHulls implements CutoutOutlines {
   #appliedRevision = -1;
   /** A hull was attached since the last style write. */
   #unstyled = false;
+  /** Debug wireframe on every cutout hull (DEV-20); new hulls inherit it. */
+  #wireframe = false;
 
   constructor(three: ThreeModule, frontColorOf: FrontColorOf) {
     this.#three = three;
@@ -89,6 +92,7 @@ export class CutoutHulls implements CutoutOutlines {
     if (!(outlinePx > 0) || this.#byMesh.has(mesh)) return;
     const handle = this.#factoryFor(outlinePx)();
     handle.material.name = `cutoutHull:${outlinePx}`;
+    if (this.#wireframe) setMaterialWireframe(handle.material, true);
     const hull = new this.#three.Mesh(mesh.geometry, handle.material);
     hull.name = `hull:${mesh.name}`;
     hull.castShadow = false;
@@ -142,6 +146,12 @@ export class CutoutHulls implements CutoutOutlines {
       }
       record.handle.opacity.value = opacity;
     }
+  }
+
+  /** DEV-20: sets `wireframe` on every cutout hull material and on hulls attached later. */
+  setWireframe(on: boolean): void {
+    this.#wireframe = on;
+    for (const record of this.#list) setMaterialWireframe(record.handle.material, on);
   }
 
   /** Removes every hull and disposes its material. */

@@ -1,37 +1,46 @@
 /**
- * The browser Level fade (WLD-14, M04 §6.7, §14.5): the `engine-fade` Overlay slot, a full-screen
- * `div` (`pointer-events: none`, background `var(--toyart-fade, #1b1a2a)`) whose opacity follows
- * `level.fade`. LevelControl counts the fade in Ticks; the slot interpolates between the last two
- * Ticks' values by the Frame alpha, so the fade is smooth at any frame rate. UI is HTML/CSS, never
- * drawn into the canvas.
+ * The browser Level fade (WLD-14, M04 §6.7, §14.5; M05 §4.1): the Overlay's `fade` layer, a
+ * full-screen, non-interactive element marked `data-toyart-slot="engine-fade"` (background
+ * `var(--toy-fade, #1b1a2a)`), whose opacity follows `level.fade`. LevelControl counts the fade in
+ * Ticks; the layer interpolates between the last two Ticks' values by the Frame alpha, so the fade
+ * is smooth at any frame rate. UI is HTML/CSS, never drawn into the canvas.
  *
- * Internal module: the browser Game handle creates one and updates it once per Frame.
+ * Internal module: the browser Game handle creates one on the ui runtime's `fade` layer and updates
+ * it once per Frame.
  *
  * @module
  */
 
 import type { World } from "@toyart/core";
 
-/** The Overlay slot name (its `data-toyart-slot` attribute). */
+/** The Overlay slot name (the `data-toyart-slot` attribute of the fade layer). */
 export const LEVEL_FADE_SLOT = "engine-fade";
 
-/** One Game's fade slot. */
+/** The part of the fade layer element the fade writes. */
+export interface FadeElement {
+  setAttribute(name: string, value: string): void;
+  readonly style: { opacity: string; visibility: string; background: string };
+}
+
+/** One Game's Level fade. */
 export interface LevelFade {
-  /** The slot element. */
-  readonly element: HTMLElement;
+  /** The fade layer element. */
+  readonly element: FadeElement;
   /** Read `level.fade` and set the opacity (once per Frame, after the Ticks of the Frame). */
   update(): void;
-  /** Remove the slot. */
+  /** Stop driving the layer and clear what the fade wrote (the Overlay removes the layer itself). */
   dispose(): void;
 }
 
-/** Create the slot as the last child of `overlayRoot` (above the other Overlay UI). */
-export function createLevelFade(world: World, overlayRoot: HTMLElement): LevelFade {
-  const element = overlayRoot.ownerDocument.createElement("div");
-  element.setAttribute("data-toyart-slot", LEVEL_FADE_SLOT);
-  element.style.cssText =
-    "position:absolute;inset:0;pointer-events:none;background:var(--toyart-fade, #1b1a2a);opacity:0;";
-  overlayRoot.append(element);
+/**
+ * Drive `layer` (the ui runtime's `fade` layer, which covers the Overlay above the HUD and below
+ * Screens) from `level.fade`.
+ */
+export function createLevelFade(world: World, layer: FadeElement): LevelFade {
+  layer.setAttribute("data-toyart-slot", LEVEL_FADE_SLOT);
+  layer.style.background = "var(--toy-fade, #1b1a2a)";
+  layer.style.opacity = "0";
+  layer.style.visibility = "hidden";
   const time = world.resource("time");
   const level = world.resource("level");
   let tick = time.tick;
@@ -39,7 +48,7 @@ export function createLevelFade(world: World, overlayRoot: HTMLElement): LevelFa
   let current = level.fade;
   let shown = -1;
   return {
-    element,
+    element: layer,
     update() {
       if (time.tick !== tick) {
         tick = time.tick;
@@ -51,11 +60,12 @@ export function createLevelFade(world: World, overlayRoot: HTMLElement): LevelFa
       const opacity = interpolateFade(previous, current, time.alpha);
       if (opacity === shown) return;
       shown = opacity;
-      element.style.opacity = String(opacity);
-      element.style.visibility = opacity === 0 ? "hidden" : "visible";
+      layer.style.opacity = String(opacity);
+      layer.style.visibility = opacity === 0 ? "hidden" : "visible";
     },
     dispose() {
-      element.remove();
+      layer.style.opacity = "0";
+      layer.style.visibility = "hidden";
     },
   };
 }

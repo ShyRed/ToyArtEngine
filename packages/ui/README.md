@@ -1,23 +1,345 @@
 # @toyart/ui
 
-Framework-agnostic HTML/CSS overlay layer for game UI.
+The HTML/CSS game UI layer over the canvas: the Overlay with its Overlay Slots, Bound Values that
+pull game state into the DOM once per Frame, Screens with Focus Groups and menu navigation, the UI
+Theme, String Tables, Glyphs, dialogs, toasts, HUD widgets and the loading screen. Nothing is drawn
+into the canvas, and Preact is optional.
 
-Status: stub. No engine features yet; the placeholder export is `uiInfo`.
+Status: M05 (UI-01, UI-02, UI-03, UI-05 to UI-14, UI-16, with INP-08 and A11Y-06). The binding API
+contract is [docs/architecture/m05-runtime-api.md §3–§14](../../docs/architecture/m05-runtime-api.md);
+decisions in [ADR 0051](../../docs/adr/0051-ui-state-is-pulled-once-per-frame.md) (pull once per
+Frame, the Preact adapter), [ADR 0054](../../docs/adr/0054-string-tables-and-an-icu-subset.md)
+(String Tables) and [ADR 0055](../../docs/adr/0055-error-codes-for-toyart-ui.md) (TAE94xx–95xx).
 
-## Responsibilities
+Game code imports everything from `@toyart/engine` (the ui Plugin is part of every Game; the
+Resource `ui` is `game.ui`) and Preact helpers from `@toyart/engine/preact`, never from
+`@toyart/ui` directly.
 
-- Overlay root on top of the canvas with named slots (for example `hud-top`, `hud-bottom`, `center`, `modal`).
-- Mount any DOM node into a slot; reactive bindings from game state to DOM.
-- On-screen touch controls.
-- An optional Preact binding (subpath export, added later) so game UIs can use Preact components.
+## Usage
+
+A Plugin mounts a HUD counter and opens a pause Screen on Escape or gamepad Start:
+
+```ts
+import { definePlugin, hudCounter } from "@toyart/engine";
+import { pauseScreen } from "./pause_screen.ts";
+
+export const hudPlugin = definePlugin({
+  name: "myHud",
+  doc: "Parts counter and the pause menu.",
+  setup(world) {
+    const ui = world.resource("ui");
+    const parts = hudCounter(ui, {
+      key: "hud.parts", // "{count, plural, one {# part} other {# parts}} of {max}"
+      count: (w) => w.resource("progress").collected.size,
+      max: () => 11,
+    });
+    const unmount = ui.mount("top-right", parts.element);
+    const stopPause = ui.screens.openOn("pause", pauseScreen);
+    return () => {
+      stopPause();
+      unmount();
+      parts.dispose();
+    };
+  },
+});
+```
+
+String Tables are listed in the Project Definition (`ui: { strings: ["data.strings-en",
+"data.strings-de"] }`). Without more code a Game gets the UI Theme from its Style Preset, the
+default loading screen on Level loads, Glyphs that follow the Active Device, keyboard and gamepad
+menu navigation, toasts and the engine's `en`/`de` strings.
+
+| You want                        | You write                                                                    |
+| ------------------------------- | ---------------------------------------------------------------------------- |
+| A value from the World as text  | `ui.text(target, (world) => world.resource("progress").collected.size)`      |
+| Text that follows the language  | `ui.message(target, "hud.parts", { count: (w) => …, max: () => 11 })`        |
+| Static translated markup        | `data-toy-text="menu.resume"` on an element you mount                        |
+| A value for your own code       | `const b = ui.bind((world) => …)`, then `b.value` / `b.watch(apply)`         |
+| UI-local state (a selected tab) | `const tab = ui.cell("controls")`; selectors read `tab.value`                |
+| Something on screen             | `ui.mount(slot, element)`                                                    |
+| A menu                          | `defineScreen({ name, doc, mount })`, then `ui.screens.push(screen)`         |
+| A choice in a menu              | `choiceStepper(ui, { labelKey, choices, value, onChange })`                  |
+| A button prompt                 | `<toy-glyph action="jump">` (`label="none"` next to visible words)           |
+| A notification                  | `ui.toasts.show({ key: "toast.saved", kind: "success" })`                    |
+| A yes/no question               | `if (await ui.confirm({ titleKey: "quit.title" })) …`                        |
+| A label over an Entity          | `ui.anchor(element, { entity, offset })` (or `{ position }` for a hit point) |
+| Something read aloud            | `ui.announce(text)`                                                          |
+
+## The Overlay
+
+`@toyart/ui` takes over the engine's Overlay root (`div[data-toyart-overlay]`) and builds fixed
+layers in z-order: `world` (Anchors) < `hud` (a 3 × 3 grid of nine slots) < `touch` (touch controls)
+< `fade` (Level fade) < `modal` (Screens, dialogs, loading screen) < `toast` < `dev` (F3 panel, dev
+console, Dev Tools Panel). The `toast` and `dev` layers are sized to their content, so they never
+cover a menu.
+
+The eleven **Overlay Slots** (`OVERLAY_SLOTS`) are `top-left`, `top`, `top-right`, `left`,
+`center`, `right`, `bottom-left`, `bottom`, `bottom-right`, `modal` and `toast`. `ui.mount(slot,
+node)` works before `start()` (queued, attached with the Overlay) and returns an unmount function;
+an unknown slot throws TAE9404. The root carries `lang`, `data-toy-device` (the Active Device),
+`data-toy-touch-controls` and `data-toy-reduce-motion`.
+
+**Safe Area.** The root defines `--toy-safe-top/right/bottom/left` from `env(safe-area-inset-*)`;
+the `hud`, `modal` and `toast` layers pad by `max(var(--toy-gutter), var(--toy-safe-*))`, and the
+HUD keeps the touch-control area free while touch controls are shown. Both apps' `index.html` use
+`<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">`; a Game
+should too. Buttons are at least 44 × 44 CSS px (`--toy-touch-min`, 48 px).
+
+## Bound Values
+
+A **Bound Value** is a selector over the World plus its last result. The System `ui.flush`
+(postRender, once per Frame, after render) evaluates every live selector, compares with `Object.is`
+(or `equals`, for example `shallowEqual`) and only then runs watchers: all DOM reads first
+(`ui.schedule.read`), all DOM writes second (`ui.schedule.write`, watchers), so a Frame never
+interleaves layout reads and writes. A value that changes every Tick writes the DOM at most once
+per Frame; an unchanged value writes nothing.
+
+- `ui.bind(selector, options?)`, `ui.bind(query, selector, options?)` → `Bound<T>` (`value`,
+  `watch(apply, { immediate })`, `dispose()`); `options.label` names it for `boundWrites`.
+- `ui.cell(initial)` → `UiCell<T>` (`value`, `set`, `update`, `version`) for UI-owned state.
+- Writers that bind and write in one call: `ui.text`, `ui.message`, `ui.attribute`,
+  `ui.toggleClass`, `ui.styleVariable`, `ui.hidden`. They write `Text.data`, attributes, classes
+  and style properties only, and only on change.
+- Selectors are pure reads. A selector that throws or changes the World keeps its last value and
+  logs TAE9401. UI changes the Game only through public APIs (`input`, `time`, `style`, `level`,
+  `commands`, `settings`).
+
+## Screens, Focus Groups and navigation
+
+```ts
+import { defineScreen, type UiDocument, type UiElement, type UiRuntime } from "@toyart/engine";
+
+/** Elements come from `ui.document` (a fake one in headless tests), never the global document. */
+function uiDocument(ui: UiRuntime): UiDocument {
+  if (ui.document === null) throw new Error("headless tests pass createGame({ ui: { document } })");
+  return ui.document;
+}
+
+/** An element with classes and the String Table key of its text. */
+function textElement(document: UiDocument, tag: string, className: string, key: string): UiElement {
+  const element = document.createElement(tag);
+  element.setAttribute("class", className);
+  element.setAttribute("data-toy-text", key);
+  return element;
+}
+
+export const pauseScreen = defineScreen({
+  name: "pause",
+  doc: "Pause menu: resume and language.",
+  holdTicks: true, // single player: Ticks stop while the menu is open
+  mount(host) {
+    const document = uiDocument(host.ui);
+    const title = textElement(document, "h1", "toy-heading", "menu.paused");
+    title.setAttribute("data-toy-screen-title", ""); // the Screen's accessible name
+    const resume = textElement(document, "button", "toy-button toy-button--primary", "menu.resume");
+    resume.setAttribute("type", "button");
+    resume.addEventListener("click", () => host.close());
+    const item = document.createElement("li");
+    item.append(resume);
+    const list = document.createElement("ul");
+    list.setAttribute("class", "toy-list");
+    list.setAttribute("role", "list");
+    list.append(item);
+    host.element.append(title, list);
+    host.focusGroup(list); // arrows, D-pad and left stick move focus; Enter / south button clicks
+  },
+});
+```
+
+- **The Screen Stack** (`ui.screens`: `push`, `pop`, `replace`, `clear`, `isOpen`, `openOn`). A modal
+  Screen (the default) renders `role="dialog" aria-modal="true"` over a `.toy-backdrop`, makes every
+  lower layer and Screen `inert`, contains Tab, exits pointer lock, pushes its Binding Context
+  (default `menu`, which releases held gameplay Actions), optionally holds Ticks, restores focus on
+  pop and plays enter/leave transitions (fades with reduced motion). `push` before `start()` takes
+  the context and hold at once. Screen changes inside Tick phases throw TAE9408.
+- `ui.screens.openOn("pause", screen)` opens the Screen on a `pause` press (Escape, gamepad Start)
+  while no modal Screen is open, also when the Player leaves pointer lock or fullscreen, and mounts a
+  touch pause button for touch Players. The engine ships no pause screen; Games build their own.
+- `dismissible: false` makes `menuBack` do nothing (a title Screen); `onBack` in the returned view
+  handles Back itself.
+- **Focus Groups** (`host.focusGroup(container, { orientation, columns, wrap })`) use a roving
+  tabindex. The menu Actions move focus inside a group, cross to the next or previous group at its
+  edges and wrap at Screen level; holding repeats after 400 ms, then every 120 ms. `menuConfirm`
+  clicks the focused item. There is no spatial navigation between arbitrary elements.
+- **Choice Stepper** (`choiceStepper(ui, { labelKey, choices, value, onChange, wrap })`): a
+  `role="slider"` item with `aria-valuetext` that `menuLeft`/`menuRight` change. Its previous and
+  next buttons sit beside the slider inside `.toy-stepper` (never inside it: a slider holds no
+  interactive content) and are never focus group items. Use it instead of a native `<select>` in
+  Game menus, which would trap the arrow keys and open a popup gamepads cannot drive.
+- **Gamepad activation.** `ui.lastActivation` is `"keyboard"`, `"gamepad"` or `"pointer"`. A
+  gamepad press is never a user activation in browsers, so a click handler that needs one
+  (`requestPointerLock`, `requestFullscreen`, `AudioContext.resume`, clipboard writes) fails when
+  the south face button activated the button: check `ui.lastActivation === "gamepad"` and defer the
+  call to the next pointer or key event.
+- Accessible menus (A11Y-06): real `h1`/`h2`, `ul role="list"`, `<button type="button">`, no
+  positive `tabindex`, panel backgrounds behind all text. The sandbox and demo pause menus are the
+  reference implementations checked with axe.
+
+## Widgets
+
+- `ui.dialog({ titleKey, bodyKey, actions, cancelId })` resolves with the chosen action id;
+  `ui.confirm(...)` resolves `true`/`false`. The first non-danger action is focused and is the
+  default cancel.
+- `ui.toasts.show({ key | text, kind, durationS })`: a queue with at most 3 visible, timers on real
+  time, paused while hovered, each announced once (danger toasts assertively).
+- `ui.announce(text, { assertive })` speaks through the Overlay's two persistent live regions.
+- `ui.speech(entity, { key | text })`: an anchored speech bubble with typewriter text.
+- `ui.anchor(element, { entity | position, offset, clamp, hideBehindCamera, occluded })` follows the
+  rendered (interpolated) transform of an Entity or a World Position; it writes `transform` only when
+  the rounded position changes.
+- HUD factories return `{ element, dispose }`: `hudCounter`, `hudHearts`, `hudBar`, `hudTimer`,
+  `hudObjective`, `hudMinimap`. They take String Table keys and selectors.
+- The default **loading screen** appears for Level loads after `start()`: shown after 200 ms, kept for
+  at least 300 ms, above every Screen, with input blocked. Replace it with
+  `createGame({ ui: { loadingScreen } })` or turn it off with `false`. The start-up load shows none;
+  put a static splash in `index.html`.
+
+## UI Theme
+
+`ui.flush` writes the `--toy-*` custom properties on the Overlay root from the evaluated Style
+Vector: `--toy-color-<key>` for the preset's `ui.colors`, radii, border width and depth, fonts, and
+derived tokens (`--toy-color-<key>-depth`, `--toy-color-on-danger|success|warning`,
+`--toy-shadow-soft`, `--toy-glyph-bg`, `--toy-glyph-accent`). Only changed variables are written. The
+full list is `UI_THEME_VARIABLES`; `themeVariables(tokens)` computes them without a Game.
+`ui.theme.setSource("storybook")` pins the UI Theme to one Style Preset; `"style"` follows the world.
+`ui.theme.readableFont` swaps in `--toy-font-readable`. Token defaults and contrast rules:
+[principles.md §11](../../docs/art-style/principles.md#11-ui-htmlcss).
+
+Public class names (stable API): `.toy-panel`, `.toy-button` with `--primary`, `--secondary`,
+`--danger`, `.toy-icon-button`, `.toy-heading`, `.toy-text`, `.toy-hud-text`, `.toy-list`,
+`.toy-screen`, `.toy-backdrop`, `.toy-dialog`, `.toy-toast`, `.toy-bubble`, the HUD widget classes
+(`.toy-counter`, `.toy-hearts`, `.toy-bar`, `.toy-timer`, `.toy-objective`, `.toy-minimap`),
+`.toy-stepper`, `.toy-loading`, `.toy-hint--keyboard`, `.toy-hint--gamepad`, `.toy-hint--touch`
+(shown only on that device), `.toy-focus-ring` and `.toy-visually-hidden`. Every rule is scoped to
+`[data-toyart-overlay]`, so nothing leaks into the host page or the editor.
+
+## String Tables
+
+A **String Table** is a `stringTable` Data Document per locale in the Content Folder
+(`*.strings.json`, Asset ID `data.strings-<locale>`):
+
+```json
+{
+  "type": "stringTable",
+  "formatVersion": 1,
+  "id": "data.strings-en",
+  "locale": "en",
+  "strings": {
+    "hud.parts": "{count, plural, one {# part} other {# parts}} of {max}",
+    "menu.paused": "Paused",
+    "menu.resume": "Resume"
+  }
+}
+```
+
+- Messages use an ICU subset: `{arg}`, `{arg, number[, integer|percent]}`,
+  `{arg, date, short|medium|long}`, `plural` (with `=N`, the plural categories and `#`),
+  `selectordinal`, `select`, nesting and `'` quoting. As in ICU, `#` is the number only in a
+  plural's own case bodies, not inside a `select` nested in one. A syntax error is TAE9501 with the offset.
+- Fallback per key: the resolved locale (`de-AT`), its language (`de`), the project's
+  `defaultLocale`, then the engine tables. A key missing everywhere shows the key (TAE9502; for a
+  key looked up before the ui Plugin's `strings` have loaded, only once they are in and the key is
+  still missing).
+- `ui.localization`: `locale`, `locales`, `setLocale(locale | null)` (null follows the browser
+  again), `t(key, args)`, `formatNumber`, `formatDate`. Every `Intl` call uses the resolved locale.
+- Declarative markup, translated now and after every locale switch: `data-toy-text`,
+  `data-toy-label` (`aria-label`), `data-toy-title`, `data-toy-args='{"total": 11}'` and
+  `data-toy-glyph-<arg>="<action>"` (renders that argument as a Glyph).
+- `compareStringTables` reports keys and arguments that differ from the default locale (TAE9504);
+  `deno task assets:check` runs it. Engine keys (`engine.*`) live in `strings/en.strings.json` and
+  `strings/de.strings.json`; a Game table may override them.
+- Offer language names as endonyms (`language.de` = "Deutsch" in every table) with `lang` set.
+
+## Glyphs
+
+`<toy-glyph action="jump">` shows the control bound to an Action on the Active Device and switches
+in the same Frame as the device. Attributes: `action` (or `control`), `device` (force one) and
+`label`: `full` ("Jump: Space", default), `control` ("Space", next to a visible Action name) or
+`none` (decorative, next to visible words). An unbound Action shows a "?" keycap (TAE9506); on the
+touch device a target without a Touch Binding hides instead, so pair such hints with a
+`.toy-hint--touch` line.
+
+Engine default Glyphs are generated in code and vendor-neutral: keycaps with layout-aware labels, a
+four-dot face-button diamond with the pressed position filled, bumpers, triggers, sticks, D-pad,
+center pills, mouse and touch. `ui.glyphs.gamepadStyle = "numbered"` numbers the face buttons by
+position. A Game replaces any of them with a **Glyph Set**, a `glyphSet` Data Document
+(`*.glyphs.json`) of structured descriptions (`key` labels, `face` positions, `shape` path data) that
+is rendered with `createElementNS`, never as markup; list it as `ui: { glyphs: "data.glyphs-…" }`.
+`ui.glyphs.render(control, document)` gives a detached `<svg>` for custom widgets.
+
+## Preact binding
+
+`@toyart/ui/preact` (for Games: **`@toyart/engine/preact`**) exports `UiProvider`, `useUi`,
+`useBound`, `boundSignal` and `mountPreact`, plus a JSX type for `<toy-glyph>`. A Bound Value's
+watcher sets a signal inside the flush, so components re-render at most once per Frame.
+
+```tsx
+import { mountPreact, useBound } from "@toyart/engine/preact";
+
+function Timer() {
+  const seconds = useBound((world) => Math.floor(world.resource("time").elapsed));
+  return <p class="toy-panel toy-hud-text">{seconds}</p>;
+}
+mountPreact(game.ui, "top", <Timer />); // in a Screen: mountPreact(host.ui, host.element, <Content />)
+```
+
+A Game that never imports the subpath ships no Preact. App-local `.tsx` files need both of these in
+the app's `vite.config.ts`; the first alone makes Vite's dependency scan fail on
+`react/jsx-runtime`, which silently turns off pre-bundling for the whole dev server:
+
+```ts
+export default defineConfig({
+  oxc: { jsx: { importSource: "preact" } },
+  optimizeDeps: {
+    rolldownOptions: { transform: { jsx: { importSource: "preact" } } },
+    // Lazy .tsx chunks are not followed by the scan; list Preact so a cold cache never reloads.
+    include: ["preact", "preact/hooks", "@preact/signals"],
+  },
+});
+```
+
+Exactly one copy of `preact` and `@preact/signals` may reach the page; a second copy crashes at
+the first hook (`reading '__H'`). Keep both versions pinned in the import map and import Preact only
+through `@toyart/engine/preact` or those pinned names.
+
+## Headless tests
+
+The whole package runs under `deno test` without a DOM shim. A headless Game given
+`ui: { document }` (the test-only `FakeUiDocument` from `src/testing/fake_dom.ts`, which counts writes
+per node) builds the full Overlay on a fake root, so Screens, Focus Groups, `inert` and localization
+behave as in a browser; without a document Screens stay queued and mounts are no-ops. `step(n)`
+Frames have no real time, so drive toasts, typewriter text, transitions, the loading screen and
+navigation repeat with `game.advance(seconds)` or `advanceFrames` from `src/testing/ui_test_kit.ts`.
+
+## Rules
+
+- At most one DOM write per target per Frame, only on change; one flush per Frame, after render; all
+  reads before writes.
+- No `requestAnimationFrame`, `queueMicrotask`, `setTimeout`, `setInterval` or `innerHTML` under
+  `src/` (the Glyph template cache is the listed exception for SVG building), and no `Intl`
+  constructor without a locale (scan tests).
+- No module-level mutable state except the `customElements` registration of `toy-glyph` and the
+  `WeakMap` from Overlay roots to runtimes; several Games on one page keep separate UI.
+- Engine widgets and built-in Screens take String Table keys only (`engine.*`), never literal
+  English.
+- String Tables and Glyph Sets never become markup.
 
 ## Must NOT
 
 - Render UI into the canvas.
-- Require Preact for the core API.
+- Require Preact for the core API, or import Preact outside `preact/`.
+- Import `@toyart/render` or `@toyart/world`: the screen projection arrives through the `UiProjector`
+  seam and loading progress through `setLoadingSource`, both set by engine glue.
+- Use `<dialog>.showModal()`: the top layer would cover the `dev` layer.
+- Name any console vendor, product or button legend in Glyphs, String Tables or docs.
+
+## Errors
+
+TAE94xx (Overlay, Bound Values, Screens, widgets) and TAE95xx (localization, Glyphs, theme) in the
+`uiErrors` catalog; every code is documented in [docs/errors.md](../../docs/errors.md).
 
 ## Dependencies
 
-- `@toyart/core`
+- `@toyart/core`, `@toyart/input`, `@toyart/style`, `@toyart/assets`
 
-npm: `preact (optional binding only)`, `@preact/signals (optional binding only)`.
+npm: `preact` and `@preact/signals` (only under `preact/`).

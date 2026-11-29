@@ -2,7 +2,8 @@
  * U9 "what players see is what QA-04 captures" (M03 contract §11.6, §16.3): on `referenceDiorama`
  * at 640 × 360, after 30 Ticks and two rendered Frames, a Playwright screenshot of the canvas and a
  * non-deterministic `capturePixels` of the same size (the current Frame) pass the QA-04 comparator
- * with the manifest thresholds.
+ * with the manifest thresholds. The page passes `ui=0` (M05 §16.6): an element screenshot of the
+ * canvas includes Overlay DOM painted over it, while `capturePixels` reads the canvas only.
  *
  * @module
  */
@@ -32,7 +33,7 @@ Deno.test({
       const { width, height } = manifest.capture;
       const { page, consoleErrors } = await openSandbox(
         browser,
-        "level=referenceDiorama&quality=high&renderer=webgl2&automation=1&paused=1",
+        "level=referenceDiorama&quality=high&renderer=webgl2&automation=1&paused=1&ui=0",
         { width, height },
       );
       // deno-lint-ignore no-window

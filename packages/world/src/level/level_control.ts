@@ -52,6 +52,13 @@ export interface LevelControl {
   readonly phase: LevelPhase;
   /** 0 = fully visible, 1 = fully faded (render's fade overlay reads it; Tick-counted). */
   readonly fade: number;
+  /**
+   * Progress of the preload of the pending Level while phase === "loading"; null otherwise (M05
+   * §12.5). Filled from the same `onProgress` stream as `LevelRequestOptions.onProgress`, for every
+   * request after `start()` (Level Portals included); all zeros until the first report. Engine glue
+   * feeds it to the ui loading screen.
+   */
+  readonly progress: Readonly<LoadProgress> | null;
   /** Resolves after the requested Level is live (rejects with the load error). */
   readonly ready: Promise<void>;
   /**

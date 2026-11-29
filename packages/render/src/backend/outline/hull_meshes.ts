@@ -33,6 +33,7 @@ import {
   type HullMaterialHandle,
 } from "./hull_material.ts";
 import { createSkinnedHull, skinnedHullGeometry } from "./skinned_hulls.ts";
+import { setMaterialWireframe } from "../wireframe.ts";
 
 /** What hulls need to know about a drawn Entity (render sync's slot satisfies it). */
 export interface HullTarget {
@@ -116,6 +117,8 @@ export class Hulls implements HullsApi {
   #appliedRevision = -1;
   /** A hull material was created since the last style write. */
   #unstyled = false;
+  /** Debug wireframe on every hull material (DEV-20); new materials inherit it. */
+  #wireframe = false;
 
   constructor(three: ThreeModule, roles: readonly ReadabilityRole[]) {
     this.#three = three;
@@ -220,6 +223,12 @@ export class Hulls implements HullsApi {
     }
   }
 
+  /** DEV-20: sets `wireframe` on every hull material and on materials created later. */
+  setWireframe(on: boolean): void {
+    this.#wireframe = on;
+    for (const record of this.#materialList) setMaterialWireframe(record.handle.material, on);
+  }
+
   /** Removes every hull and disposes every hull material. */
   dispose(): void {
     for (const [id, record] of this.#hulls) this.#removeHull(id, record);
@@ -260,6 +269,7 @@ export class Hulls implements HullsApi {
     if (record === undefined) {
       const handle = this.#createMaterial(skinned);
       handle.material.name = `hull:${key}`;
+      if (this.#wireframe) setMaterialWireframe(handle.material, true);
       record = { key, handle, toy, role, always, skinned, references: 0 };
       this.#materials.set(key, record);
       this.#materialList.push(record);

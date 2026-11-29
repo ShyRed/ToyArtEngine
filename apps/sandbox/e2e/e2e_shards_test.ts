@@ -109,3 +109,26 @@ Deno.test("M04 §17.8: assets.e2e.ts has its own shard, and the rest shard skips
   assert(matchesFilter("assets.e2e.ts", assets!), "assets.e2e.ts runs in the assets shard");
   assert(!matchesFilter("assets.e2e.ts", rest!), "and not in rest");
 });
+
+Deno.test("M05 §19.8: ui.e2e.ts and dev_server.e2e.ts run in the ui shard, and rest skips them", async () => {
+  const shards = await ciShards();
+  const ui = shards.find((shard) => shard.name === "ui");
+  assertEquals(ui?.only, ["ui", "dev_server"]);
+  const rest = shards.find((shard) => shard.name === "rest");
+  for (const file of ["ui.e2e.ts", "dev_server.e2e.ts"]) {
+    const runIn = shards.filter((shard) => matchesFilter(file, shard)).map((shard) => shard.name);
+    assertEquals(runIn, ["ui"], `${file} runs in ${JSON.stringify(runIn)}`);
+  }
+  assert(matchesFilter("demo.e2e.ts", rest!), "demo.e2e.ts stays in rest");
+});
+
+Deno.test("M05 §19.8: every CI job has a 10-minute timeout", async () => {
+  const workflow = await Deno.readTextFile(
+    new URL("../../../.github/workflows/ci.yml", import.meta.url),
+  );
+  const jobs = workflow.match(/^\s+runs-on:/gm)?.length ?? 0;
+  const timeouts = [...workflow.matchAll(/^\s+timeout-minutes: (\d+)$/gm)].map((m) => Number(m[1]));
+  assert(jobs > 0, "no jobs found");
+  assertEquals(timeouts.length, jobs, "one timeout per job");
+  assertEquals(timeouts.filter((minutes) => minutes > 10), []);
+});

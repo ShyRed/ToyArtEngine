@@ -6,11 +6,16 @@
  *   button while the first is down fires only `pointermove`) are never missed.
  * - `Mouse.Delta` is `movementX`/`movementY` in pixels with y+ = up; it also works under pointer lock.
  * - `Mouse.Wheel` is in notches, positive when the wheel turns away from the Player (zoom in).
+ * - Active Device (INP-09, M05 §8.7): clicks and the wheel switch to "keyboardMouse" at once;
+ *   motion only after {@link MOUSE_DEVICE_SWITCH_PX} px accumulated within one Frame, so a bumped
+ *   desk does not flip a gamepad Player's Glyphs back to the keyboard.
+ * - Pointer lock (`pointerLock: "onClick"`) is requested only while the `gameplay` Binding Context
+ *   is active, so a click under or beside an open menu never re-locks the pointer.
  *
  * @module
  */
 
-import type { InputRuntime } from "../input_state.ts";
+import type { InputRuntime } from "../input_runtime.ts";
 import type { DeviceTargets } from "./device_targets.ts";
 
 /** The part of a PointerEvent the mouse adapter reads. */
@@ -39,6 +44,8 @@ const BUTTON_BITS: readonly (readonly [number, string])[] = [
   [2, "Mouse.Right"],
   [4, "Mouse.Middle"],
 ];
+/** Accumulated mouse motion within one Frame (px) that switches the Active Device (TUNED). */
+export const MOUSE_DEVICE_SWITCH_PX = 6;
 /** Wheel units per notch, by deltaMode (pixels, lines, pages). */
 const WHEEL_UNITS_PER_NOTCH = [100, 3, 1];
 
@@ -60,12 +67,20 @@ export function attachMouse(
   const applyButtons = (buttons: number): void => {
     for (const [bit, id] of BUTTON_BITS) input.setButton(id, (buttons & bit) !== 0);
   };
+  // Motion accumulated since the last input.poll [x, y]; a typed array, so no boxing per event.
+  const motion = new Float64Array(2);
+  const removePoller = input.addPoller(() => {
+    motion[0] = 0;
+    motion[1] = 0;
+  });
   const onPointerDown = (event: Event): void => {
     const pointer = event as unknown as MousePointerEventLike;
     if (pointer.pointerType === "touch") return;
     input.noteDevice("keyboardMouse");
     applyButtons(pointer.buttons);
-    if (options.pointerLock === "onClick") target.requestPointerLock?.();
+    if (options.pointerLock === "onClick" && input.contexts.isActive("gameplay")) {
+      target.requestPointerLock?.();
+    }
   };
   const onPointerMove = (event: Event): void => {
     const pointer = event as unknown as MousePointerEventLike;
@@ -74,8 +89,13 @@ export function attachMouse(
     const dx = pointer.movementX ?? 0;
     const dy = pointer.movementY ?? 0;
     if (dx !== 0 || dy !== 0) {
-      input.noteDevice("keyboardMouse");
       input.addDelta2d("Mouse.Delta", dx, -dy);
+      motion[0] += dx;
+      motion[1] += dy;
+      const limit = MOUSE_DEVICE_SWITCH_PX * MOUSE_DEVICE_SWITCH_PX;
+      if (motion[0] * motion[0] + motion[1] * motion[1] >= limit) {
+        input.noteDevice("keyboardMouse");
+      }
     }
   };
   const onPointerUp = (event: Event): void => {
@@ -100,6 +120,7 @@ export function attachMouse(
   target.addEventListener("wheel", onWheel, { passive: false });
   target.addEventListener("contextmenu", onContextMenu);
   return () => {
+    removePoller();
     target.removeEventListener("pointerdown", onPointerDown);
     target.removeEventListener("pointermove", onPointerMove);
     target.removeEventListener("pointerup", onPointerUp);

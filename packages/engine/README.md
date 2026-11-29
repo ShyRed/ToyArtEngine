@@ -9,8 +9,11 @@ for the M02 additions
 [docs/architecture/m02-runtime-api.md §10](../../docs/architecture/m02-runtime-api.md#10-toyartengine-wiring-glue-systems-level-requests-replay-helper-automation),
 for the M03 additions
 [docs/architecture/m03-runtime-api.md §12](../../docs/architecture/m03-runtime-api.md#12-toyartengine-wiring-options-level-style-glue-automation-overlay-exports),
-and for the M04 additions (projects, options, automation, catalog, exports)
-[docs/architecture/m04-runtime-api.md §14](../../docs/architecture/m04-runtime-api.md#14-engine-wiring-projects-options-automation-exports-sandbox-and-demo-content).
+for the M04 additions (projects, options, automation, catalog, exports)
+[docs/architecture/m04-runtime-api.md §14](../../docs/architecture/m04-runtime-api.md#14-engine-wiring-projects-options-automation-exports-sandbox-and-demo-content),
+and for the M05 additions (UI wiring, Local Settings, Console Commands, dev panels, the Preact
+subpath)
+[docs/architecture/m05-runtime-api.md §13–§16](../../docs/architecture/m05-runtime-api.md#16-engine-wiring-options-schedule-automation-exports-sandbox-and-demo-content).
 
 Status: M04. Browser and headless Games, Levels with a Perspective and a style, Level requests at
 Tick boundaries, the physics wiring, the glue between Actions, cameras, Character Controllers and
@@ -18,14 +21,16 @@ feel, the replay helper, the Overlay root, the debug overlay and the automation 
 Quality Preset and capture methods. M04 adds Project Definitions, the assets and world Plugins,
 Levels by Asset ID with Tick holds and `stepAsync`, Level Portals with fades, the dev content
 channel, World Dumps, the `toyart` console, the engine catalog and the `@toyart/engine/vite`
-subpath.
+subpath. M05 adds the ui Plugin and its wiring (`game.ui`), Local Settings (`game.settings`),
+Console Commands (`game.commands`), the dev console and Dev Tools Panel, `game.debug.wireframe`,
+the UI automation members and the `@toyart/engine/preact` subpath.
 
 ## Responsibilities
 
 - **`createGame(options)`** returns a `BrowserGame` or, with `headless: true`, a `HeadlessGame` (no
   `renderer` property, no DOM, devices or loop; time advances only through `step`/`advance`). It
   registers the engine Plugins first (style, procgen, input, assets, animation, physics, render,
-  world, engine), then the project's Plugins, then `options.plugins`, and creates the Simulation
+  world, ui, engine), then the project's Plugins, then `options.plugins`, and creates the Simulation
   synchronously. `options.perspective` (default
   `"full3d"`) seeds core's `perspective` Resource; `options.physics` configures Rapier (gravity,
   Collision Layers, ignored pairs, camera-blocking layers, event cap, solver iterations).
@@ -142,6 +147,56 @@ subpath.
   gains `models` (skinned, loading, placeholder counts). `window.toyart` is the same object as
   `window.__toyart` (same gating), so `toyart.inspect("player")` works in the browser console.
   Playwright (`apps/sandbox/e2e`) and AI agents drive Games through it.
+- **UI (M05).** `game.ui` is the Resource `ui` of `@toyart/ui` (Overlay Slots, Bound Values,
+  Screens, theme, String Tables, Glyphs, toasts, dialogs). `options.ui` (`defaultLocale`,
+  `locale`, `strings`, `glyphs`, `loadingScreen`; headless tests also `document`) is merged over
+  `project.ui` per field. Browser Games create elements in the container's document from
+  `createGame` on, so widgets and Screens can be set up before `start()` (mounts and pushes are
+  queued). Right after the Overlay root exists, `start()` attaches the ui runtime's layers into it,
+  sets the `UiProjector` over the renderer (world-anchored UI), passes the `touch` layer and a
+  `KeyboardScope` over the `modal` and `dev` layers to the devices, mounts the F3 panel in `dev`
+  and drives the Level fade on the `fade` layer (`--toy-fade`). F3/F4 are reserved in
+  `input.bindings` while `debug` is on (F1 with `editor`), and pointer-lock exits the Player
+  caused, fullscreen exits and window blur feed `ui.screens.openOn`. Level loads after `start()`
+  show the loading screen (`level.progress`); the start-up load never does. Schedule: `ui.flush`
+  (postRender, after `input.haptics`) and `engine.settingsSave` after it; browser Games run
+  `engine.overlay` before `ui.flush`.
+- **Local Settings (M05, CORE-18).** `game.settings` holds the Player's choices (locale, Quality
+  Preset, UI Theme, Binding overrides and preset, gamepad Glyph style, haptics, reduced motion,
+  readable font, camera shake, Game values) as one `settings` Data Document under
+  `localStorage["toyart.<project>.settings"]` (`options.settings`: `storage` `"local"` |
+  `"memory"` | a `SettingsStorage`, `key`). It is loaded and applied in `createGame`, before the
+  first Frame; a broken or newer stored document never stops the Game (defaults per failing unit,
+  TAE9014). Quality precedence: URL `?quality=` > stored choice > `createGame({ quality })`.
+  Rebinding through `input.bindings` and `localization.setLocale` are written back automatically;
+  the canonical text is written at most once per Frame (`engine.settingsSave`), on `pagehide` and
+  on `stop()`. Headless Games and `storage: "memory"` (split-view panes) keep settings in memory.
+  **Several tabs:** a change another tab writes is re-read and applied through the `storage` event;
+  this tab's next save writes its whole document again, so the last writer wins.
+- **Console Commands (M05, DEV-13).** `game.commands` (`register`, `run(line)`, `list`) parses and
+  runs commands headless too; errors are results (TAE9016–TAE9018), never throws. The built-ins
+  (`help`, `spawn`, `teleport`, `setStyle`, `quality`, `timeScale`, `pause`, `resume`, `step`,
+  `level`, `physicsDebug`, `wireframe`, `locale`, `bind`, `resetBindings`, `toast`) are registered
+  behind the literal dev gate `import.meta.env?.DEV !== false || import.meta.env?.VITE_TOYART_AUTOMATION === "true"`,
+  so dev and automation builds and Deno tests have them and a plain production build ships none.
+- **Dev console and Dev Tools Panel (M05, DEV-13, DEV-20).** With `debug` on, Backquote opens the
+  console (it holds the `blocked` Binding Context, exits pointer lock without opening a pause
+  Screen and restores focus when closed) and F2 the Dev Tools Panel (pause/resume/step, time scale,
+  Quality Preset, Style Preset with a 2 s transition, physics debug, wireframe, F3 overlay, locale,
+  UI Theme, gamepad Glyph style; every control carries `data-toyart-dev-tool="<name>"`). Both are
+  Preact components under `src/dev/panels/`, loaded by one dynamic import behind the same literal
+  gate the first time a dev key is pressed, mounted in the Overlay's `dev` layer and labelled
+  through `engine.dev.*` String Table keys. `game.debug.wireframe` switches the renderer's
+  wireframe mode (`renderInfo().wireframe`).
+- **`@toyart/engine/preact`** (M05, UI-03): the subpath Games import for the Preact binding
+  (`UiProvider`, `useUi`, `useBound`, `boundSignal`, `mountPreact`, the `<toy-glyph>` JSX type),
+  re-exported unchanged from `@toyart/ui/preact`. `mod.ts` never imports it, so a Game that does
+  not use it ships no Preact.
+- **UI automation (M05).** `__toyart.ui()` (Screens, Binding Contexts, the focused element's
+  Screen, id, String Table key, role and text, locale, device, theme, Glyph Set, flushes, toasts),
+  `setLocale`, `glyph(target)`, `bindings()`, `rebind` (conflicts as JSON), `resetBindings`,
+  `applyBindingPreset`, `settings`/`updateSettings`, `boundWrites(label)`, `popScreen` and
+  `runCommand(line)`.
 - **Gating.** `window.__toyart`, `?debug` and `?automation` are honored only in dev builds or builds
   with `VITE_TOYART_AUTOMATION=true` (the e2e build); production builds ignore them unless the Game
   passes `debug`/`automation` explicitly.
@@ -170,10 +225,14 @@ subpath.
   main bundle; `openEditor()` uses a dynamic `import()`, render and physics load theirs).
 - Switch Levels between Frames: requests run at Tick boundaries only.
 - Touch `window`/`document` at module evaluation (headless Games and tests import it in Deno).
+- Import Preact or `src/dev/panels/` statically, or guard a dev-only import or the built-in
+  Console Commands with anything but the inline literal dev gate (`devToolsAllowed()` is not folded
+  by the bundler, so the panels would ship in production).
 
 ## Dependencies
 
 - `@toyart/core`, `@toyart/style`, `@toyart/input`, `@toyart/assets`, `@toyart/animation`,
   `@toyart/physics`, `@toyart/render`, `@toyart/procgen`, `@toyart/world`
-- `@toyart/audio`, `@toyart/net`, `@toyart/ui` (package info only until their milestones)
-- `@toyart/editor` via dynamic `import()` only.
+- `@toyart/ui` (since M05)
+- `@toyart/audio`, `@toyart/net` (package info only until their milestones)
+- `@toyart/editor`, `@toyart/ui/preact` and `preact` (dev panels) via dynamic `import()` only.

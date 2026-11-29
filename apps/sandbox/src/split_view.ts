@@ -11,7 +11,10 @@
  * `automation`/`debug` defaults and URL options (so `window.__toyart`, the F3/F4 dev keys and the
  * debug overlay belong to it); panes 1 and 2 run with `automation: false`, `debug: false`,
  * `urlOptions: false` and receive the page's `?renderer=` and `?quality=` explicitly, so all three
- * draw on the same backend; without `?quality=` every pane uses {@link PANE_QUALITY}. Public engine API only.
+ * draw on the same backend; without `?quality=` every pane uses {@link PANE_QUALITY}. Panes 1 and 2
+ * keep their Local Settings in memory (M05 §16.6), so only pane 3 reads and writes the page's
+ * stored settings; no pane gets the sandbox UI Plugin (no HUD, no pause Screen). Public engine API
+ * only.
  *
  * @module
  */
@@ -46,6 +49,8 @@ export interface SplitPaneSpec {
   readonly urlOptions?: boolean;
   readonly renderer?: RendererPreference;
   readonly quality?: "auto" | "low" | "medium" | "high";
+  /** Where the pane keeps its Local Settings; undefined: the page default (pane 3 only). */
+  readonly settings?: { readonly storage: "memory" };
 }
 
 /**
@@ -61,6 +66,7 @@ export function splitViewPanes(page: SplitViewPageOptions): readonly SplitPaneSp
     automation: false,
     debug: false,
     urlOptions: false,
+    settings: { storage: "memory" } as const,
     ...(page.renderer === undefined ? {} : { renderer: page.renderer }),
     quality: page.quality ?? PANE_QUALITY,
   };

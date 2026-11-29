@@ -14,20 +14,20 @@ it; nothing else hard-codes look values.
 `@toyart/style` owns the data types, the two shipped presets, mixing and runtime blending. It depends only on
 `@toyart/core`. Other packages consume the resolved style; they never import each other's style code.
 
-| Style section    | Defined in      | Applied by                                           | What it drives                                                  |
-| ---------------- | --------------- | ---------------------------------------------------- | --------------------------------------------------------------- |
-| `palette`        | `@toyart/style` | `render`, `procgen`, `ui`                            | Material colors, recipe color slots, CSS variables              |
-| `lighting`       | `@toyart/style` | `@toyart/render`                                     | Key/hemisphere/ambient lights, shadow settings, shadow/AO tint  |
-| `shading`        | `@toyart/style` | `@toyart/render`                                     | `soft` vs `toon` node materials, ramp bands, wrap               |
-| `materials`      | `@toyart/style` | `@toyart/render` (+ `assets` importer)               | Per-family PBR ranges, micro-detail recipes                     |
-| `outline`, `rim` | `@toyart/style` | `@toyart/render`                                     | Inverted hull, fresnel rim                                      |
-| `post`           | `@toyart/style` | `@toyart/render`                                     | AO, bloom, DoF/tilt-shift, grade, vignette, grain, AA           |
-| `camera`         | `@toyart/style` | `@toyart/render` camera rigs                         | Pitch, FOV, distance, follow springs, look-ahead                |
-| `animation`      | `@toyart/style` | `@toyart/animation`                                  | Exaggeration multiplier, squash clamps, springs, idle life      |
-| `living`         | `@toyart/style` | `@toyart/animation` (+ `audio` beat events)          | Faces, blinking, beat bop groups                                |
-| `vfx`            | `@toyart/style` | `@toyart/render` particles, `@toyart/procgen` shapes | Particle presets, gravity scale, palette mapping                |
-| `audio`          | `@toyart/style` | `@toyart/audio`, `@toyart/procgen`                   | Reverb, bus levels, SFX family defaults, music mood/style rules |
-| `ui`             | `@toyart/style` | `@toyart/ui`                                         | `--toy-*` CSS custom properties on the overlay root             |
+| Style section    | Defined in      | Applied by                                           | What it drives                                                    |
+| ---------------- | --------------- | ---------------------------------------------------- | ----------------------------------------------------------------- |
+| `palette`        | `@toyart/style` | `render`, `procgen`, `ui`                            | Material colors, recipe color slots, CSS variables                |
+| `lighting`       | `@toyart/style` | `@toyart/render`                                     | Key/hemisphere/ambient lights, shadow settings, shadow/AO tint    |
+| `shading`        | `@toyart/style` | `@toyart/render`                                     | `soft` vs `toon` node materials, ramp bands, wrap                 |
+| `materials`      | `@toyart/style` | `@toyart/render` (+ `assets` importer)               | Per-family PBR ranges, micro-detail recipes                       |
+| `outline`, `rim` | `@toyart/style` | `@toyart/render`                                     | Inverted hull, fresnel rim                                        |
+| `post`           | `@toyart/style` | `@toyart/render`                                     | AO, bloom, DoF/tilt-shift, grade, vignette, grain, AA             |
+| `camera`         | `@toyart/style` | `@toyart/render` camera rigs                         | Pitch, FOV, distance, follow springs, look-ahead                  |
+| `animation`      | `@toyart/style` | `@toyart/animation`                                  | Exaggeration multiplier, squash clamps, springs, idle life        |
+| `living`         | `@toyart/style` | `@toyart/animation` (+ `audio` beat events)          | Faces, blinking, beat bop groups                                  |
+| `vfx`            | `@toyart/style` | `@toyart/render` particles, `@toyart/procgen` shapes | Particle presets, gravity scale, palette mapping                  |
+| `audio`          | `@toyart/style` | `@toyart/audio`, `@toyart/procgen`                   | Reverb, bus levels, SFX family defaults, music mood/style rules   |
+| `ui`             | `@toyart/style` | `@toyart/ui` (`ui.flush`, since M05)                 | The UI Theme: `--toy-*` CSS custom properties on the Overlay root |
 
 The style lives in the ECS world as a **resource** (singleton, `style`), not a component, because it is global.
 Per-entity deviations use a small `styleOverride` Visual Component (`{ family: "ceramic", tint: "coral",
@@ -388,12 +388,51 @@ URLs accept `?quality=low|medium|high|auto`.
 
 Accessibility settings are ordinary style layers with high priority, so they work with every preset, mix and event:
 
-| Layer id       | Setting                                                 | Override                                                                                                                   |
-| -------------- | ------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| `colorAssist`  | "Color assist"                                          | outlines on `characters`, `interactive`, `collectibles`, `hazards` at 2 px, opacity 1.0; hazard stripes at double contrast |
-| `reduceFlash`  | "Reduce flashing"                                       | transformation-event flashes become a ring wipe; bloom strength × 0.5                                                      |
-| `reduceMotion` | "Reduce motion" (also on with `prefers-reduced-motion`) | camera roll clamped to ±15°, screen shake × 0, idle sway × 0.5, UI bounces become fades                                    |
-| `readableFont` | "Readable font"                                         | `ui.fontBody` and `ui.fontDisplay` become Atkinson Hyperlegible                                                            |
+| Layer id       | Setting                                                                                         | Override                                                                                                                         |
+| -------------- | ----------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `colorAssist`  | "Color assist"                                                                                  | outlines on `characters`, `interactive`, `collectibles`, `hazards` at 2 px, opacity 1.0; hazard stripes at double contrast       |
+| `reduceFlash`  | "Reduce flashing"                                                                               | transformation-event flashes become a ring wipe; bloom strength × 0.5                                                            |
+| `reduceMotion` | "Reduce motion" (Local Settings `system`/`on`/`off`; `system` follows `prefers-reduced-motion`) | camera roll clamped to ±15°, screen shake × 0, idle sway × 0.5, UI bounces become fades                                          |
+| `readableFont` | "Readable font"                                                                                 | Since M05 a UI Theme switch, not a style layer (see [UI Theme](#ui-theme-m05)): both font variables become `--toy-font-readable` |
+
+Reduce motion also sets `data-toy-reduce-motion="true"` on every Overlay root, where the base CSS replaces UI scale
+and bounce with 120 ms opacity fades (M05). The setting lives in Local Settings (`accessibility.reduceMotion`).
+
+## UI Theme (M05)
+
+The **UI Theme** is the set of `--toy-*` CSS custom properties on each Game's Overlay root. `@toyart/ui` writes it in
+`ui.flush` (postRender, once per Frame), so menus, HUD and dialogs follow the art style and a Diorama ↔ Storybook
+switch or Style Transition re-themes the UI live. Binding API: [m05-runtime-api.md](../architecture/m05-runtime-api.md)
+§6; the names are listed in `UI_THEME_VARIABLES`, and `themeVariables(tokens)` computes them for any `UiTokens`.
+
+| Variables                                                                                     | Source                                                                                                                        |
+| --------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `--toy-color-<key>` for the eleven `ui.colors` keys                                           | Style Vector `ui.colors.*` (OKLab), interpolated between the last two Ticks by `time.alpha`, written as `#rrggbb`             |
+| `--toy-radius-s/m/l`, `--toy-border-width`, `--toy-depth`                                     | Style Vector `ui.radius.*`, `ui.borderWidth`, `ui.depth` (px, rounded to 0.5)                                                 |
+| `--toy-font-display`, `--toy-font-body`                                                       | The materialized preset's `ui.fontDisplay` / `ui.fontBody` (discrete: the heaviest contributor wins)                          |
+| `--toy-color-<key>-depth` for `panel`, `primary`, `secondary`, `success`, `warning`, `danger` | Derived: OKLCH lightness −0.12 with the hue kept and chroma reduced until inside sRGB (gamut mapping, never channel clipping) |
+| `--toy-color-on-danger`, `--toy-color-on-success`, `--toy-color-on-warning`                   | Derived: whichever of `text` and `panel` has the higher WCAG contrast on that fill (ties: `text`)                             |
+| `--toy-shadow-soft`                                                                           | Derived: `0 8px 20px rgb(<text> / 0.18)`, ink-tinted, never black                                                             |
+| `--toy-glyph-bg`, `--toy-glyph-accent`                                                        | Derived: `panel` and `primary`, for Glyph keycaps and face-button dots                                                        |
+| `--toy-letter-spacing`, `--toy-text-boost`                                                    | `normal` / `0px`; `0.02em` / `2px` with the readable font                                                                     |
+
+Static tokens (`--toy-font-readable`, `--toy-text-min`, `--toy-touch-min`, `--toy-gutter`, `--toy-safe-*`,
+`--toy-fade`) live in the base CSS; [principles.md §11.1](principles.md#111-tokens-css-custom-properties-written-by-the-style-system)
+lists every token with its default.
+
+- **Write rule.** Each variable string is computed in the evaluate pass and written with `style.setProperty` only
+  when it differs from the last written value. A still style writes nothing; a Style Transition writes each changing
+  variable once per Frame. Colour strings are cached per variable, so a steady value allocates nothing.
+- **Pinning.** `ui.theme.setSource("storybook")` pins the UI Theme to one Style Preset whatever the world shows;
+  `"style"` (the default) follows the evaluated Style Vector. The Player's choice is stored in Local Settings
+  (`theme`); an unknown preset name falls back to `"style"` with TAE9020.
+- **Readable font.** `ui.theme.readableFont` (Local Settings `accessibility.readableFont`) swaps both font variables
+  for `--toy-font-readable`, widens letter spacing to 0.02em and raises `--toy-text-min` by 2 px, so the toggle is
+  visible even before the font files ship (M16).
+- **Contrast is tested.** For both shipped presets `theme_variables_test.ts` asserts border on panel ≥ 3:1, every
+  button label token on its fill ≥ 3:1 (labels are bold ≥ 20 px, i.e. large text), `text` on `panel` ≥ 4.5:1, every
+  depth colour inside sRGB, and that the depth hexes in [diorama.md](diorama.md) and [storybook.md](storybook.md) agree
+  with the derived values (OKLab ΔE ≤ 0.02).
 
 ## Mobile considerations
 

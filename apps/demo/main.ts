@@ -7,44 +7,51 @@
  *
  * M03 slice: the Tabletop has the Diorama look and the shelf the Storybook look (each Level sets its
  * style), toy materials, outlines and blob shadows, squash and pickup bursts, a parallax paper
- * backdrop on Shelf 1, and a Quality Preset menu in the HUD (or `?quality=low|medium|high|auto`;
- * default `auto`: low on a coarse pointer, else high, with an automatic step-down).
+ * backdrop on Shelf 1, and Quality Presets (`?quality=low|medium|high|auto`; default `auto`: low on
+ * a coarse pointer, else high, with an automatic step-down).
  *
  * M04 slice: both Levels and every piece in them are JSON documents in `content/` (Level and Prefab
  * files referenced by Asset ID), the Player is the skinned, animated wind-up toy, and wind-up mice
  * patrol both Levels. The Project Definition (`toyart.project.ts`) brings the Plugin, the Level
- * Scripts and the first Level (`level.tabletop`); in dev, saving a file in `content/` updates the
- * running Game without a reload.
+ * Scripts, the first Level (`level.tabletop`), and since M05 the String Tables and the Glyph Set;
+ * in dev, saving a file in `content/` updates the running Game without a reload.
+ *
+ * M05 slice: a title Screen (Play, language), the HUD parts counter, a pause menu on Escape /
+ * gamepad Start (graphics quality, language, controls, back to title), input Glyphs that follow the
+ * Player's device, and English and German texts. The static splash in `index.html` covers the
+ * start-up load and is removed once the Game runs.
  *
  * Controls: WASD / arrows / left stick move, Space / South jumps (Shelf 1), Shift / R1 dashes
- * (Tabletop). F3 toggles the debug overlay and F4 the physics debug view in dev builds.
+ * (Tabletop), Escape / Start pauses. F3 toggles the debug overlay and F4 the physics debug view in
+ * dev builds.
  *
  * @module
  */
 
-import { createGame, isToyArtError, type Plugin } from "@toyart/engine";
+import { createGame, isToyArtError } from "@toyart/engine";
 import { demoProject } from "./toyart.project.ts";
-import { createGearCounterPlugin } from "./src/hud/gear_counter.ts";
-import { createQualityMenu, type QualitySelect } from "./src/hud/quality_menu.ts";
-
-// HUD Plugins exist only on the page (they write HTML), so they are added here, not in the project.
-const plugins: Plugin[] = [];
-const gearCounter = document.querySelector<HTMLElement>("#gear-counter");
-if (gearCounter !== null) plugins.push(createGearCounterPlugin(gearCounter));
-const qualitySelect: QualitySelect | null = document.querySelector<HTMLSelectElement>(
-  "#quality-menu",
-);
-const qualityMenu = qualitySelect === null ? null : createQualityMenu(qualitySelect);
-if (qualityMenu !== null) plugins.push(qualityMenu.plugin);
+import { createDemoUiPlugin } from "./src/ui/demo_ui_plugin.ts";
+import type { QualityChoice } from "./src/ui/pause_menu.ts";
+import { titleScreen } from "./src/ui/title_screen.ts";
 
 const game = createGame({
   container: "#game",
-  project: demoProject, // Plugin "demo", Level Scripts, content folder, first Level
+  project: demoProject, // Plugin "demo", Level Scripts, content folder, first Level, strings, Glyphs
   perspective: "topDown",
   style: "diorama", // the first Level sets its own style too
-  plugins,
+  // The HUD and the pause menu exist only on the page (they create HTML), so they are added here.
+  plugins: [
+    createDemoUiPlugin({
+      // What the Graphics stepper shows while the Player has not picked a quality.
+      currentQuality: (): QualityChoice =>
+        game.renderer.autoQuality ? "auto" : game.renderer.quality,
+    }),
+  ],
 });
-qualityMenu?.connect(game.renderer);
+
+// Pushed before start(): Ticks hold from the first Frame on, and the title appears over the loaded
+// Tabletop as soon as start() resolves.
+game.ui.screens.push(titleScreen);
 
 try {
   await game.start();
@@ -54,4 +61,6 @@ try {
       ? error
       : `The demo failed to start: ${error instanceof Error ? error.message : String(error)}`,
   );
+} finally {
+  document.querySelector("#splash")?.remove();
 }

@@ -4,6 +4,8 @@
  *
  * - `schemas/level|prefab|world-dump|asset-manifest|asset-sidecar|animation-graph.schema.json`
  * - `schemas/style-preset.schema.json` (moved from `packages/style/presets/`)
+ * - `schemas/string-table|glyph-set.schema.json` (the ui Plugin's formats) and
+ *   `schemas/settings.schema.json` (Local Settings, never an Asset; M05 §10.1, §9.2, §13.1)
  * - `schemas/components/<name>.schema.json`, one per engine Component
  * - `<project contentDir>/schemas/level.schema.json` and `prefab.schema.json` for every Project
  *   `findProjects()` returns: engine and project Components, every Component inlined under `$defs`,
@@ -21,7 +23,7 @@
 import { animationGraphJsonSchema } from "@toyart/animation";
 import { type DocumentFormat, formatDocument } from "@toyart/assets";
 import { fieldsJsonSchema, type RegistryView } from "@toyart/core";
-import { createGame, type HeadlessGame } from "@toyart/engine";
+import { createGame, type HeadlessGame, settingsFormat } from "@toyart/engine";
 import { stylePresetFields } from "@toyart/style";
 import {
   componentJsonSchema,
@@ -49,8 +51,11 @@ export const FORMAT_SCHEMA_FILES: Readonly<Record<string, string>> = {
   animationGraph: "animation-graph.schema.json",
   assetManifest: "asset-manifest.schema.json",
   assetSidecar: "asset-sidecar.schema.json",
+  glyphSet: "glyph-set.schema.json",
   level: "level.schema.json",
   prefab: "prefab.schema.json",
+  settings: "settings.schema.json",
+  stringTable: "string-table.schema.json",
   worldDump: "world-dump.schema.json",
 };
 
@@ -120,6 +125,11 @@ export function engineSchemaFiles(
   files.push({
     url: new URL("style-preset.schema.json", schemas),
     text: schemaText(stylePresetSchema()),
+  });
+  // Local Settings are not registered in assets.formats (never an Asset), so they are added here.
+  files.push({
+    url: new URL(FORMAT_SCHEMA_FILES.settings, schemas),
+    text: schemaText(formatSchema(settingsFormat as DocumentFormat<unknown>, game.registry)),
   });
   for (const component of game.registry.components()) {
     files.push({

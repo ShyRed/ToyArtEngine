@@ -14,7 +14,9 @@
  *    current format and Component versions with former IDs rewritten to current ones. A document at
  *    an older `formatVersion` warns (run `--migrate`). A changed text is a rewrite (TAE7105 under
  *    `--check`); the manifest hash is that of the written text;
- * 5. the cross-document check over every loaded document (`document_cross_check.ts`, TAE7108).
+ * 5. the cross-document check over every loaded document (`document_cross_check.ts`, TAE7108);
+ * 6. the String Table check (M05 §10.4, `string_table_check.ts`): TAE9504 for mismatched message
+ *    arguments, TAE9502 warnings for missing keys and incomplete plurals.
  *
  * @module
  */
@@ -38,7 +40,9 @@ import {
 import { createGame, type HeadlessGame, type ProjectDefinition } from "@toyart/engine";
 import { migrateEntityEntries } from "../../packages/world/src/entities/migrate_entity_entries.ts";
 import { entryMode } from "../../packages/world/src/entities/validate_entries.ts";
+import type { StringTableDocument } from "@toyart/ui";
 import { sha256 } from "./content_files.ts";
+import { checkStringTables } from "./string_table_check.ts";
 import { type CheckedDocument, crossCheckDocuments } from "./document_cross_check.ts";
 import {
   type AliasMap,
@@ -314,5 +318,10 @@ async function runStep(state: StepState): Promise<DocumentImportResult> {
     failed: state.failed,
   });
   if (crossCheck !== null) state.errors.push(crossCheck);
+  const tables = loadedDocuments.filter((document) => document.format.type === "stringTable")
+    .map((document) => document.loaded as unknown as StringTableDocument);
+  const strings = checkStringTables(tables, options.project.ui?.defaultLocale ?? "en");
+  state.warnings.push(...strings.warnings);
+  state.errors.push(...strings.errors);
   return { entries, rewrites, warnings: state.warnings, errors: state.errors };
 }

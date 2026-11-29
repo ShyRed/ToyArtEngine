@@ -40,6 +40,65 @@
     },
     {
       "bindings": [
+        "Escape",
+        "Backspace",
+        "Gamepad.East",
+        "Gamepad.Start"
+      ],
+      "kind": "button",
+      "name": "menuBack"
+    },
+    {
+      "bindings": [
+        "Enter",
+        "Space",
+        "Gamepad.South"
+      ],
+      "kind": "button",
+      "name": "menuConfirm"
+    },
+    {
+      "bindings": [
+        "ArrowDown",
+        "KeyS",
+        "Gamepad.DPadDown",
+        "Gamepad.LeftStickDown"
+      ],
+      "kind": "button",
+      "name": "menuDown"
+    },
+    {
+      "bindings": [
+        "ArrowLeft",
+        "KeyA",
+        "Gamepad.DPadLeft",
+        "Gamepad.LeftStickLeft"
+      ],
+      "kind": "button",
+      "name": "menuLeft"
+    },
+    {
+      "bindings": [
+        "ArrowRight",
+        "KeyD",
+        "Gamepad.DPadRight",
+        "Gamepad.LeftStickRight"
+      ],
+      "kind": "button",
+      "name": "menuRight"
+    },
+    {
+      "bindings": [
+        "ArrowUp",
+        "KeyW",
+        "Gamepad.DPadUp",
+        "Gamepad.LeftStickUp"
+      ],
+      "kind": "button",
+      "name": "menuUp"
+    },
+    {
+      "bindings": [
         "WASD",
         "Arrows",
         "Gamepad.LeftStick",
@@ -48,6 +107,14 @@
       ],
       "kind": "axis2",
       "name": "move"
+    },
+    {
+      "bindings": [
+        "Escape",
+        "Gamepad.Start"
+      ],
+      "kind": "button",
+      "name": "pause"
     },
     {
       "bindings": [
@@ -69,7 +136,10 @@
     },
     {
       "type": "data",
-      "extensions": [],
+      "extensions": [
+        ".glyphs.json",
+        ".strings.json"
+      ],
       "idPrefix": "data"
     },
     {
@@ -647,6 +717,14 @@
       "schema": null
     },
     {
+      "type": "glyphSet",
+      "formatVersion": 1,
+      "assetType": "data",
+      "fileSuffix": ".glyphs.json",
+      "migrations": [],
+      "schema": null
+    },
+    {
       "type": "level",
       "formatVersion": 2,
       "assetType": "level",
@@ -663,6 +741,14 @@
       "fileSuffix": ".prefab.json",
       "migrations": [],
       "schema": "prefab.schema.json"
+    },
+    {
+      "type": "stringTable",
+      "formatVersion": 1,
+      "assetType": "data",
+      "fileSuffix": ".strings.json",
+      "migrations": [],
+      "schema": null
     },
     {
       "type": "worldDump",
@@ -1015,6 +1101,60 @@
       "level": "error",
       "package": "input",
       "title": "Input consume outside Tick"
+    },
+    {
+      "code": "TAE3010",
+      "level": "error",
+      "package": "input",
+      "title": "Unknown Binding Context"
+    },
+    {
+      "code": "TAE3011",
+      "level": "error",
+      "package": "input",
+      "title": "Invalid Binding Contexts"
+    },
+    {
+      "code": "TAE3012",
+      "level": "error",
+      "package": "input",
+      "title": "Invalid Binding string"
+    },
+    {
+      "code": "TAE3013",
+      "level": "error",
+      "package": "input",
+      "title": "Capture in progress"
+    },
+    {
+      "code": "TAE3014",
+      "level": "error",
+      "package": "input",
+      "title": "Unknown Binding Preset"
+    },
+    {
+      "code": "TAE3015",
+      "level": "warn",
+      "package": "input",
+      "title": "Stale Binding override"
+    },
+    {
+      "code": "TAE3016",
+      "level": "error",
+      "package": "input",
+      "title": "Invalid rebind"
+    },
+    {
+      "code": "TAE3017",
+      "level": "error",
+      "package": "input",
+      "title": "Input change inside Tick"
+    },
+    {
+      "code": "TAE3018",
+      "level": "warn",
+      "package": "input",
+      "title": "Binding conflict detected"
     },
     {
       "code": "TAE4001",
@@ -1687,6 +1827,156 @@
       "level": "error",
       "package": "engine",
       "title": "Invalid project"
+    },
+    {
+      "code": "TAE9013",
+      "level": "error",
+      "package": "engine",
+      "title": "Invalid settings"
+    },
+    {
+      "code": "TAE9014",
+      "level": "warn",
+      "package": "engine",
+      "title": "Stored settings rejected"
+    },
+    {
+      "code": "TAE9015",
+      "level": "warn",
+      "package": "engine",
+      "title": "Settings storage unavailable"
+    },
+    {
+      "code": "TAE9016",
+      "level": "error",
+      "package": "engine",
+      "title": "Unknown Console Command"
+    },
+    {
+      "code": "TAE9017",
+      "level": "error",
+      "package": "engine",
+      "title": "Invalid console arguments"
+    },
+    {
+      "code": "TAE9018",
+      "level": "error",
+      "package": "engine",
+      "title": "Console Command failed"
+    },
+    {
+      "code": "TAE9019",
+      "level": "error",
+      "package": "engine",
+      "title": "Duplicate Console Command"
+    },
+    {
+      "code": "TAE9020",
+      "level": "warn",
+      "package": "engine",
+      "title": "Stale settings value"
+    },
+    {
+      "code": "TAE9401",
+      "level": "warn",
+      "package": "ui",
+      "title": "UI selector failed"
+    },
+    {
+      "code": "TAE9402",
+      "level": "error",
+      "package": "ui",
+      "title": "Invalid Screen name"
+    },
+    {
+      "code": "TAE9403",
+      "level": "error",
+      "package": "ui",
+      "title": "UI needs a document"
+    },
+    {
+      "code": "TAE9404",
+      "level": "error",
+      "package": "ui",
+      "title": "Unknown Overlay Slot"
+    },
+    {
+      "code": "TAE9405",
+      "level": "error",
+      "package": "ui",
+      "title": "Invalid UI arguments"
+    },
+    {
+      "code": "TAE9406",
+      "level": "error",
+      "package": "ui",
+      "title": "Screen mount failed"
+    },
+    {
+      "code": "TAE9407",
+      "level": "warn",
+      "package": "ui",
+      "title": "Empty focus group"
+    },
+    {
+      "code": "TAE9408",
+      "level": "error",
+      "package": "ui",
+      "title": "Screen change inside Tick"
+    },
+    {
+      "code": "TAE9409",
+      "level": "error",
+      "package": "ui",
+      "title": "Missing UI provider"
+    },
+    {
+      "code": "TAE9501",
+      "level": "error",
+      "package": "ui",
+      "title": "Invalid message"
+    },
+    {
+      "code": "TAE9502",
+      "level": "warn",
+      "package": "ui",
+      "title": "Missing string"
+    },
+    {
+      "code": "TAE9503",
+      "level": "warn",
+      "package": "ui",
+      "title": "Unknown locale"
+    },
+    {
+      "code": "TAE9504",
+      "level": "error",
+      "package": "ui",
+      "title": "String Table mismatch"
+    },
+    {
+      "code": "TAE9505",
+      "level": "warn",
+      "package": "ui",
+      "title": "Missing message argument"
+    },
+    {
+      "code": "TAE9506",
+      "level": "warn",
+      "package": "ui",
+      "title": "Unbound Glyph"
+    },
+    {
+      "code": "TAE9507",
+      "level": "warn",
+      "package": "ui",
+      "title": "Glyph outside Overlay"
+    },
+    {
+      "code": "TAE9508",
+      "level": "warn",
+      "package": "ui",
+      "title": "Invalid static arguments"
     }
   ],
   "events": [
@@ -2079,6 +2369,11 @@
     },
     {
       "dependsOn": [],
+      "doc": "HTML/CSS game UI over the canvas: Overlay, Bound Values, Screens, localization, Glyphs.",
+      "name": "ui"
+    },
+    {
+      "dependsOn": [],
       "doc": "Levels, Level Scripts, Prefabs, Spawn Points and portals, persistence flags, World dumps and the Level/Prefab document formats.",
       "name": "world"
     }
@@ -2093,6 +2388,11 @@
       "doc": "The Asset registry: acquire/preload Assets by Asset ID, read documents, dependencies and usages, register loaders.",
       "name": "assets",
       "plugin": "assets"
+    },
+    {
+      "doc": "The Console Commands registry behind game.commands and the dev console (M05 §15.1).",
+      "name": "consoleCommands",
+      "plugin": "engine"
     },
     {
       "doc": "Immediate-mode debug shapes; a no-op unless debug drawing is on.",
@@ -2145,6 +2445,11 @@
       "plugin": "world"
     },
     {
+      "doc": "The Player's Local Settings (a settings Data Document in localStorage, M05 §13).",
+      "name": "settings",
+      "plugin": "engine"
+    },
+    {
       "doc": "The index of live Entities by Stable ID (the uid Component): get(uid), uidOf(entity).",
       "name": "stableIds",
       "plugin": "core"
@@ -2158,6 +2463,11 @@
       "doc": "Simulation time: Ticks, Frames, interpolation alpha, time scale and pause.",
       "name": "time",
       "plugin": "core"
+    },
+    {
+      "doc": "The Game's UI: Overlay Slots, Bound Values, Screens, theme, localization, Glyphs, toasts and dialogs.",
+      "name": "ui",
+      "plugin": "ui"
     }
   ],
   "systems": [
@@ -2169,6 +2479,17 @@
       "order": 1,
       "phase": "input",
       "plugin": "input"
+    },
+    {
+      "after": [
+        "input.poll"
+      ],
+      "before": [],
+      "doc": "Menu navigation of the top modal Screen (menu Actions, repeat, confirm, back) and openOn triggers.",
+      "name": "ui.navigation",
+      "order": 2,
+      "phase": "input",
+      "plugin": "ui"
     },
     {
       "after": [],
@@ -2365,6 +2686,28 @@
       "order": 1,
       "phase": "postRender",
       "plugin": "input"
+    },
+    {
+      "after": [
+        "input.haptics"
+      ],
+      "before": [],
+      "doc": "The UI flush: evaluates every Bound Value, then runs DOM reads, then DOM writes (at most one write per target per Frame).",
+      "name": "ui.flush",
+      "order": 2,
+      "phase": "postRender",
+      "plugin": "ui"
+    },
+    {
+      "after": [
+        "ui.flush"
+      ],
+      "before": [],
+      "doc": "Writes changed Local Settings to storage, at most once per Frame (after the UI flush).",
+      "name": "engine.settingsSave",
+      "order": 3,
+      "phase": "postRender",
+      "plugin": "engine"
     }
   ]
 }

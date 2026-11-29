@@ -21,6 +21,27 @@
       "hash": "sha256-60eec5d38d394d940560a40a78d5e2b10be5be1257bec547d79802ed6af9803b",
       "size": 3662
     },
+    "data.glyphs-felt": {
+      "type": "data",
+      "deps": [],
+      "file": "glyphs/felt.glyphs.json",
+      "hash": "sha256-5d9e49071501edb5185a4642ce955a28146d6aa12822f93d4a4cec8e722d1e7d",
+      "size": 2885
+    },
+    "data.strings-de": {
+      "type": "data",
+      "deps": [],
+      "file": "strings/de.strings.json",
+      "hash": "sha256-a8d3dbfc386353ce1215d1face072c22f74e693cb88ad662b668e6d3afd1e0c7",
+      "size": 896
+    },
+    "data.strings-en": {
+      "type": "data",
+      "deps": [],
+      "file": "strings/en.strings.json",
+      "hash": "sha256-b0dc6553b950b7f7f62725e73438050392bcc4ba47f18fd7ca4e934fa48c4c65",
+      "size": 863
+    },
     "level.shelf-one": {
       "type": "level",
       "deps": [

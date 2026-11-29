@@ -1,14 +1,17 @@
 # @toyart/input
 
-Device-independent, action-based input for keyboard + mouse, gamepad and touch (INP-01..05,
-INP-11, INP-12). The binding API contracts are
-[docs/architecture/m01-runtime-api.md §5](../../docs/architecture/m01-runtime-api.md#5-toyartinput-inp-0104)
-and, for the M02 additions,
-[docs/architecture/m02-runtime-api.md §9](../../docs/architecture/m02-runtime-api.md).
+Device-independent, action-based input for keyboard + mouse, gamepad and touch (INP-01..09,
+INP-11..13, A11Y-01). The binding API contracts are
+[docs/architecture/m01-runtime-api.md §5](../../docs/architecture/m01-runtime-api.md#5-toyartinput-inp-0104),
+for the M02 additions
+[docs/architecture/m02-runtime-api.md §9](../../docs/architecture/m02-runtime-api.md), and for the
+M05 additions [docs/architecture/m05-runtime-api.md §8](../../docs/architecture/m05-runtime-api.md).
 
-Status: M02. Actions, Axes, default Bindings (including `dash`), Tick latching, injection,
-keyboard/mouse/gamepad/touch adapters, on-screen touch controls, interaction modifiers, the
-Tick-latched device, haptics, and Input Recording with replay.
+Status: M05. Actions, Axes, default Bindings (including `dash`, `pause` and the six menu Actions),
+Tick latching, injection, keyboard/mouse/gamepad/touch adapters, on-screen touch controls inside
+the safe areas, interaction modifiers, the Tick-latched device, haptics, Input Recording with
+replay, Binding Contexts, runtime rebinding with conflicts as data, Binding Presets, control
+capture, the Active Device and focus capture.
 
 ## Responsibilities
 
@@ -63,11 +66,55 @@ Units of the relative controls: `Mouse.Delta` and `Touch.Drag` are pixels per Fr
 everything accumulated since the previous latch. Sticks, D-pad, key composites and `Touch.Stick`
 have length <= 1; injected values are used as given.
 
+- **Binding Contexts** (INP-06, `input.contexts`): every Action and Axis belongs to exactly one
+  context (`gameplay` owns everything unclaimed; `menu` owns `menuUp/Down/Left/Right/Confirm/Back`;
+  `blocked` owns nothing; `editor` is reserved for M08; Games add their own with
+  `createGame({ input: { contexts } })`, TAE3011 lists every inconsistency). `push(name)` returns
+  a release (any order, twice is a no-op). The highest active context that binds a control consumes
+  it, per (target, control); `below: "block"` hides the contexts below, `below: "pass"` lets the
+  controls it does not bind through (a world prompt that claims Space while the Player keeps
+  moving). A switch releases every Action that loses its context (one `released` edge per view,
+  pending edges dropped) and suppresses every held control whose targets changed until it goes up,
+  so the Space that confirmed "Resume" never jumps, while W held through a pass prompt keeps moving. Pushes, releases, `releaseAll` and Binding changes throw
+  TAE3017 inside Tick phases, so the routing a Tick sees is fixed for the whole Tick. Injections and
+  replays ignore contexts; recordings store Action results, so they replay identically.
+- **Rebinding** (INP-07, `input.bindings`): `of`, `defaults`, `contextOf`, `set`,
+  `rebind(target, binding, { part, onConflict })`, `conflicts`, `allConflicts`, `reset`,
+  `applyPreset`, `overrides` / `load(overrides, { preset })` (canonical Binding strings and the
+  preset name for settings), `reserve`
+  (engine dev keys), `glyphControl` (allocation-free Glyph lookup), `version` and `onChange`.
+  Conflicts are data: the default `onConflict: "refuse"` changes nothing and returns them;
+  `"swap"` hands the other target the previous Binding (same dimension only, else it falls back to
+  `"unbind"`); reserved controls are never resolved. The menu safeguard keeps `menuConfirm`,
+  `menuBack`, `menuUp` and `menuDown` bound on every device kind that had a Binding (TAE3016; for
+  keyboard and mouse only keys count, since mouse buttons never reach a modal menu).
+- **Binding Presets** (A11Y-01, `BINDING_PRESETS`): `keyboardLeftHand`, `keyboardRightHand`
+  (both keep mouse look and the wheel) and `gamepadLeftHalf`; Games add presets through
+  `createGame({ input: { presets } })`.
+- **Binding strings**: `formatBinding` / `parseBindingString` (`"KeyK"`, `"2d:KeyI/KeyK/KeyJ/KeyL"`,
+  `"1d:Minus/Equal"`), `bindingDevice`.
+- **Capture** (`input.captureNext(options)`): the next key, gamepad button (D-pad arms and left-stick
+  half-axes included) or mouse button on `pointerTarget`, with `blocked` pushed while it waits.
+  Modifiers resolve on keyup when pressed alone; Escape, gamepad Start, touch or pen pointers, a
+  pointer elsewhere, blur, a hidden page, the signal and the timeout (real time, 8 s) cancel (an
+  abort inside a Tick ends the capture at the next `input.poll`).
+- **Active Device** (INP-09): `device` is the Active Device, `deviceVersion` counts its changes and
+  `defaultDevice` ("touch" while the touch controls show, else "keyboardMouse") stands in while
+  it is "none". Mouse motion counts only after 6 px within one Frame. Pointer use on the Overlay
+  (`DeviceTargets.uiPointer`: clicks and taps in menus) switches it too. Pointer lock is requested
+  only while `gameplay` is active.
+- **Focus capture** (INP-13, `KeyboardScope`, `isTextEntryTarget`): inside the Game's modal layer
+  only text entry owns its keys (range inputs, checkboxes and buttons stay navigable by menu
+  Actions); the dev layer and every form control elsewhere keep their keys (M01); focus moving to
+  such an element calls `releaseAll()`. Window blur and a hidden page set keys, mouse and touch
+  buttons up and suppress gamepad controls, so no key sticks after Alt+Tab. Keys are
+  `preventDefault`ed only while an active context binds them.
+
 ## Must NOT
 
 - Contain gameplay logic; Systems read Actions and Axes, never raw keys or devices.
-- Draw touch controls into the canvas (on-screen controls are HTML in the Overlay; M05's
-  `@toyart/ui` takes the Overlay over).
+- Draw touch controls into the canvas (on-screen controls are HTML in the Overlay's `touch` layer).
+- Change routing inside a Tick phase (TAE3017), or let a held control leak across a context switch.
 - Touch the DOM at module evaluation, or load device adapters' targets in headless Games
   (`devices: "none"`: only injection drives input).
 - Allocate in hot paths: reads, modifiers, `input.poll`, `input.latch`, the empty haptics
@@ -78,9 +125,10 @@ have length <= 1; injected values are used as given.
 
 ## Later milestones
 
-- Stacked Binding Contexts (`gameplay`, `menu`, `editor`) and runtime rebinding (M05).
-- Device-aware Glyphs from `Input.device`.
-- Persisted haptics intensity (M05 settings).
+- Done in M05: stacked Binding Contexts and runtime rebinding; the Active Device for device-aware
+  Glyphs (rendered by `@toyart/ui`); persisted Bindings and haptics intensity (engine settings).
+- The `editor` context's shortcut Actions (M08); touch rebinding and touch layout customization
+  (INP-15, M18); Account persistence of Bindings (M06).
 
 ## Dependencies
 

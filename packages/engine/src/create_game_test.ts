@@ -69,6 +69,7 @@ Deno.test("engine Plugins register first, in order, then the Game's Plugins", ()
       "physics",
       "render",
       "world",
+      "ui",
       "engine",
       "engineTest",
     ]);

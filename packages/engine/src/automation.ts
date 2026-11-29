@@ -38,6 +38,7 @@ import {
 } from "@toyart/render";
 import { createStyleAutomation, type StyleAutomation } from "./automation_style.ts";
 import { createWorldAutomation, type WorldAutomation } from "./automation_world.ts";
+import { createUiAutomation, type UiAutomation } from "./automation_ui.ts";
 import { engineErrors } from "./engine_errors.ts";
 import type { GameBase, GameState } from "./game.ts";
 import type { LogBook } from "./log_book.ts";
@@ -73,7 +74,7 @@ export interface CaptureResult {
  * The automation API. Entity ids are plain numbers; every result is a copy. The M03 additions
  * (style, quality, renderInfo, capturePixels, frameTimes, screenRect) live in automation_style.ts.
  */
-export interface ToyArtAutomation extends StyleAutomation, WorldAutomation {
+export interface ToyArtAutomation extends StyleAutomation, WorldAutomation, UiAutomation {
   /** API version; bumps on breaking changes. */
   readonly version: 1;
   /** A JSON snapshot: ready, lifecycle state, paused, Tick, Frame, time scale, backend, Entity count, fps. */
@@ -352,6 +353,7 @@ export function createAutomation(host: AutomationHost): ToyArtAutomation {
     setLogLevel: (category, level) => guard("setLogLevel", () => setLogLevel(category, level)),
     ...createStyleAutomation(host, guard),
     ...createWorldAutomation(host, guard),
+    ...createUiAutomation(host, guard),
   };
   return automation;
 }

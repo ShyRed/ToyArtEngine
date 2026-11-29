@@ -1,10 +1,11 @@
 # Demo game: "Windup Playroom" (working title)
 
-**Status:** accepted (owner, 2026-11-27); M04 slice playable · **Code:** `apps/demo/` · grows with every milestone from M02
+**Status:** accepted (owner, 2026-11-27); M05 slice playable · **Code:** `apps/demo/` · grows with every milestone from M02
 
 The demo is a small, complete, original game built on ToyArtEngine the way a Game Developer would
 build one: it imports only the public engine API, `@toyart/engine` and its public subpaths
-(`@toyart/engine/vite` in `vite.config.ts`), never another package or a package's `src/`. It shows what the engine can do, and it is the first real user of every new
+(`@toyart/engine/vite` in `vite.config.ts`, `@toyart/engine/preact` for Preact UI), never another
+package or a package's `src/`. It shows what the engine can do, and it is the first real user of every new
 feature, so API friction shows up in the demo before it reaches Game Developers.
 
 The sandbox (`apps/sandbox/`) stays what it is: a feature playground and the target of engine tests
@@ -53,7 +54,7 @@ shapes, flat colors) until the milestone that brings the matching feature.
 | M02       | `apps/demo/` exists. Graybox Tabletop (top-down controller, dash, ramps) and Shelf 1 (platformer controller: gaps, slopes, moving and one-way platforms); gears as trigger pickups; a three-quarter camera following the player and the side-scroller camera; rumble on landing |
 | M03       | Done: Diorama look for the Tabletop, Storybook look for the shelves; toy materials (lacquered wood, felt, vinyl); outlines; Quality Presets                                                                                                                                     |
 | M04       | Done: Tabletop and Shelf 1 as Level and Prefab JSON referenced by Asset ID; the animated wind-up toy as the Player; wind-up mice that patrol and bonk; engine Level Portals with Spawn Points                                                                                   |
-| M05       | Title screen, HUD (parts counter), pause menu, input glyphs, two languages                                                                                                                                                                                                      |
+| M05       | Done: title screen, HUD (parts counter), pause menu, input glyphs, two languages                                                                                                                                                                                                |
 | M06       | Progress stored on the server (guest account) through the dev host                                                                                                                                                                                                              |
 | M07       | The demo runs against packed engine packages, as a template game does                                                                                                                                                                                                           |
 | M08       | Shelf 2 authored in the F1 editor; existing levels tuned there                                                                                                                                                                                                                  |
@@ -85,7 +86,8 @@ shapes, flat colors) until the milestone that brings the matching feature.
   layer `pickup` remembered in the `progress` Resource (by Stable ID since M04), so collected gears
   stay collected across Level loads; portals request their target Level at the next Tick boundary; a landing faster than
   3 m/s plays the `thud` Haptic Preset and adds Trauma to the camera; a pickup plays `tick`.
-- **HUD**: an HTML gear counter over the canvas (`src/hud/gear_counter.ts`).
+- **HUD**: an HTML gear counter over the canvas (`src/hud/gear_counter.ts`; replaced in M05 by the
+  parts counter in an Overlay Slot).
 - **Tests**: headless smoke tests (`src/demo_smoke_test.ts` and friends) and the Playwright route
   `e2e/demo.e2e.ts` (dash, three gears, portal, a shelf gear), whose route also runs headless
   (`src/demo_route_test.ts`).
@@ -103,7 +105,8 @@ shapes, flat colors) until the milestone that brings the matching feature.
   `interactive`. The toy squashes on landing with the active preset's amounts and hops when it walks;
   a collected gear squashes, bursts and then despawns; fast landings puff.
 - **Shelves backdrop:** Paper Cutout stars, clouds and a paper window with hills on Parallax Layers.
-- **HUD:** an HTML Quality Preset menu (Low/Medium/High) next to the gear counter.
+- **HUD:** an HTML Quality Preset menu (Low/Medium/High) next to the gear counter (replaced in M05 by
+  the Graphics stepper of the pause menu).
 
 ## M04 additions: content as data
 
@@ -132,15 +135,46 @@ shapes, flat colors) until the milestone that brings the matching feature.
   save them back; `demo_mouse_test.ts` covers patrol and bonk; the route test runs with
   `stepAsync`; `demo.e2e.ts` asserts two skinned models and reaches Shelf 1 through the Level Portal.
 
+## M05 additions: menus, HUD and languages
+
+- **Title screen** (`src/ui/title_screen.ts`, Screen `demo.title`): `main.ts` pushes it before
+  `start()`, so its `menu` Binding Context and Tick Hold apply at once and the loaded Tabletop stays
+  frozen behind it until Play. It shows the game name, Play (focused), a language Choice Stepper and
+  "Press <Glyph> to start" (touch Players read "Tap Play"). Escape and gamepad Start do nothing there
+  (`dismissible: false`). `index.html` keeps a static splash until `start()` resolves.
+- **HUD** (`src/ui/demo_ui_plugin.ts`): the parts counter `#parts-counter` (`hudCounter`, top right,
+  with plural text in both languages) and a controls hint at the bottom for the first 10 s of play:
+  move and dash on the Tabletop, move and jump on the shelves. The M02 gear counter and the M03
+  Quality menu are gone.
+- **Pause menu** (`src/ui/pause_menu.ts`, Screen `demo.pause`, opened with
+  `ui.screens.openOn("pause", …)` by Escape or gamepad Start): Resume, a Graphics Choice Stepper
+  (Automatic / Low / Medium / High, saved in Local Settings), the language stepper (System language /
+  English / Deutsch), a read-only Controls list with Glyphs and Back to title. One Focus Group, no
+  native select; phone Players open it with the touch pause button that `openOn` mounts.
+- **Input glyphs**: every hint uses `<toy-glyph>` and switches with the Active Device; the demo
+  ships its own felt-patch Glyph Set `content/glyphs/felt.glyphs.json` (`data.glyphs-felt`, path
+  data only, self-made) over the engine defaults.
+- **Two languages**: `content/strings/en.strings.json` and `de.strings.json`, listed in
+  `toyart.project.ts` (`ui: { strings, glyphs }`); the choice persists across reloads.
+- **Tests**: `title_screen_test.ts`, `pause_menu_test.ts`, `play_hint_test.ts`, `strings_test.ts`
+  (tables agree, plurals for 0, 1 and 2 parts) and `index_html_test.ts`; `demo_smoke_test.ts` checks
+  that the title Screen holds Ticks and that the counter follows a gear; `demo.e2e.ts` plays title →
+  Play with Enter, the route, Escape to pause, axe on the pause menu, the Graphics stepper and German
+  ("Weiter"), keyboard only.
+
 ## Controls (keyboard / gamepad)
 
-| Action     | Keyboard      | Gamepad         | Notes                                     |
-| ---------- | ------------- | --------------- | ----------------------------------------- |
-| `move`     | WASD / arrows | left stick      | Top-down: 2D move; side-scroller: X only  |
-| `jump`     | Space         | `Gamepad.South` | Hold for full height, tap for a short hop |
-| `dash`     | Shift         | `Gamepad.R1`    | Top-down only                             |
-| `interact` | E             | `Gamepad.West`  | Wind up a toy, open a lid                 |
-| `pause`    | Escape        | `Gamepad.Start` | From M05                                  |
+| Action     | Keyboard      | Gamepad         | Notes                                          |
+| ---------- | ------------- | --------------- | ---------------------------------------------- |
+| `move`     | WASD / arrows | left stick      | Top-down: 2D move; side-scroller: X only       |
+| `jump`     | Space         | `Gamepad.South` | Hold for full height, tap for a short hop      |
+| `dash`     | Shift         | `Gamepad.R1`    | Top-down only                                  |
+| `interact` | E             | `Gamepad.West`  | Wind up a toy, open a lid                      |
+| `pause`    | Escape        | `Gamepad.Start` | Engine default since M05; opens the pause menu |
 
-`move`, `jump`, `interact` and `dash` are the input defaults of `@toyart/input` (`dash` is an input
-default since M02); the demo adds `pause` when M05 brings it.
+`move`, `jump`, `interact`, `dash` and `pause` are the input defaults of `@toyart/input` (`dash` since
+M02, `pause` since M05), so the demo binds nothing itself. In menus the engine's `menu` Binding
+Context applies: arrows or WASD, D-pad or left stick move focus; Enter, Space or `Gamepad.South`
+confirm; Escape, Backspace, `Gamepad.East` or `Gamepad.Start` go back. The demo has no rebinding
+screen yet (the sandbox has one); Bindings changed through `input.bindings` persist in Local
+Settings.

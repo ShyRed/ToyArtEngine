@@ -8,7 +8,8 @@
 import type { Phase } from "@toyart/core";
 import type { InputOptions } from "../default_bindings.ts";
 import type { GamepadLike } from "../devices/device_targets.ts";
-import { type InputClock, InputRuntime } from "../input_state.ts";
+import { InputRuntime } from "../input_runtime.ts";
+import type { InputClock } from "../input_state.ts";
 import { resolveInputOptions } from "../resolve_input_options.ts";
 
 /** A dispatched fake event: the init fields plus a preventDefault spy. */

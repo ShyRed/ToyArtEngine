@@ -9,7 +9,8 @@
  * 2. One Chromium, one page per case, device scale 1. The page's canvas is tiny (160 × 90): captures
  *    render into their own 640 × 360 target, so a small canvas only makes the page's regular Frames
  *    between captures cheap.
- * 3. `/?level=&quality=&renderer=webgl2&automation=1&paused=1&seed=1`, wait until ready.
+ * 3. `/?level=&quality=&renderer=webgl2&automation=1&paused=1&seed=1&ui=0` (no sandbox UI, M05 §16.6),
+ *    wait until ready.
  * 4. The case's `style` through `__toyart.setStyle` (instant).
  * 5. `step(30)`, then `capturePixels({ deterministic: true })` twice: byte-identical (U6, U12);
  *    then one capture at the art-style reference size (1920×1080) for the readability probes.
@@ -139,7 +140,7 @@ Deno.test({
     try {
       for (const visualCase of selectedCases) {
         const query =
-          `level=${visualCase.level}&quality=${visualCase.quality}&renderer=webgl2&automation=1&paused=1&seed=1`;
+          `level=${visualCase.level}&quality=${visualCase.quality}&renderer=webgl2&automation=1&paused=1&seed=1&ui=0`;
         const opening = performance.now();
         const { page, consoleErrors } = await openSandbox(browser, query, PAGE_VIEWPORT);
         const openMs = Math.round(performance.now() - opening);

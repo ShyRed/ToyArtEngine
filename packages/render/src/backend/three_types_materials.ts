@@ -34,6 +34,8 @@ export interface Material {
   polygonOffset: boolean;
   polygonOffsetFactor: number;
   polygonOffsetUnits: number;
+  /** Draw triangle edges only (DEV-20 debug wireframe). */
+  wireframe: boolean;
   readonly userData: Record<string, unknown>;
   dispose(): void;
 }

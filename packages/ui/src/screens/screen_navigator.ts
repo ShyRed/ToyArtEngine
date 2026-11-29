@@ -1,0 +1,110 @@
+/**
+ * One Frame of `ui.navigation` (M05 contract §11.5): first the `openOn` triggers (only while the
+ * stack is empty or its top is non-modal), then, when a modal Screen is on top, attached, its
+ * Binding Context is active and no loading screen is visible: directions with hold-to-repeat,
+ * `menuConfirm` (steps a Choice Stepper, else clicks the focused item after setting
+ * `lastActivation`), and `menuBack` (the view's `onBack`, else a pop when dismissible).
+ *
+ * @module
+ */
+
+import type { Input } from "@toyart/input";
+import type { UiDocument } from "../dom/ui_dom.ts";
+import {
+  focusedItem,
+  isChoiceStepper,
+  MenuRepeat,
+  moveFocus,
+  stepValueControl,
+} from "./navigation.ts";
+import type { OpenOnTrigger } from "./open_on.ts";
+import type { ScreenEntry } from "./screen_entry.ts";
+
+/** How the last menu activation happened. */
+export type ActivationSource = "pointer" | "keyboard" | "gamepad";
+
+/** What the navigator needs from the Screens part. */
+export interface ScreenNavigatorDeps {
+  readonly input: Input;
+  /** The top Screen, or null. */
+  top(): ScreenEntry | null;
+  /** The document while the Overlay is attached, else null. */
+  document(): UiDocument | null;
+  /** True while the loading screen blocks menus. */
+  blocked(): boolean;
+  /** menuBack on the top Screen. */
+  back(entry: ScreenEntry): void;
+  /** The openOn trigger pressed this Frame when one may open, else null. */
+  pressedTrigger(): OpenOnTrigger | null;
+  open(trigger: OpenOnTrigger): void;
+}
+
+/** The navigation state of one runtime. */
+export class ScreenNavigator {
+  /** `ui.lastActivation`. */
+  lastActivation: ActivationSource | null = null;
+  readonly #deps: ScreenNavigatorDeps;
+  readonly #repeat = new MenuRepeat();
+
+  constructor(deps: ScreenNavigatorDeps) {
+    this.#deps = deps;
+  }
+
+  /** Forgets a held direction (Screen changes). */
+  reset(): void {
+    this.#repeat.reset();
+  }
+
+  /** Runs one Frame of navigation. */
+  frame(frame: { readonly realDelta: number }): void {
+    const deps = this.#deps;
+    const trigger = deps.pressedTrigger();
+    if (trigger !== null) {
+      this.lastActivation = this.#source();
+      deps.open(trigger);
+      return;
+    }
+    const top = deps.top();
+    const document = deps.document();
+    if (
+      top === null || !top.modal || top.root === null || top.state === "leaving" ||
+      document === null || deps.blocked() || !deps.input.contexts.isActive(top.navigationContext)
+    ) {
+      this.#repeat.reset();
+      return;
+    }
+    const repeat = this.#repeat;
+    repeat.update(deps.input, frame);
+    const direction = repeat.direction;
+    if (direction !== null) {
+      for (let i = 0; i < repeat.moves && deps.top() === top; i++) {
+        const item = focusedItem(document, top.root);
+        const horizontal = direction === "left" || direction === "right";
+        if (horizontal && item !== null && stepValueControl(item, direction === "left" ? -1 : 1)) {
+          continue;
+        }
+        moveFocus(top, item, direction);
+      }
+    }
+    if (deps.top() !== top || top.root === null) return;
+    if (deps.input.pressed("menuConfirm")) {
+      const item = focusedItem(document, top.root);
+      if (item !== null && isChoiceStepper(item)) {
+        stepValueControl(item, 1);
+      } else if (item !== null) {
+        this.lastActivation = this.#source();
+        item.click?.();
+      }
+      return;
+    }
+    if (deps.input.pressed("menuBack")) {
+      this.#repeat.reset();
+      deps.back(top);
+    }
+  }
+
+  /** The source of a menu Action this Frame: the Active Device. */
+  #source(): ActivationSource {
+    return this.#deps.input.device === "gamepad" ? "gamepad" : "keyboard";
+  }
+}

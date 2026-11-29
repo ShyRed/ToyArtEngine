@@ -1,12 +1,30 @@
 /**
- * Keyboard adapter (INP-01): keydown/keyup by KeyboardEvent.code; blur releases everything. No
+ * Keyboard adapter (INP-01, INP-13): keydown/keyup by KeyboardEvent.code on the window. No
  * top-level DOM access: it listens on DeviceTargets so tests can pass fakes.
+ *
+ * **Who owns a keydown** (M05 contract §8.7), in this order:
+ *
+ * 1. a reserved dev key (`input.bindings.reserve`, e.g. Backquote, F2, F3, F4) → the engine,
+ *    wherever focus is (no Action, no `preventDefault`);
+ * 2. a target inside the Game's dev layer → the element (console input, panel sliders, selects);
+ * 3. a target inside the Game's modal (menu) layer → the element only for text entry
+ *    ({@link isTextEntryTarget}); range, checkbox and button inputs there stay navigable by menu
+ *    Actions;
+ * 4. any other target → the element when {@link isEditableTarget} (the M01 rule for host-page and
+ *    editor form controls); otherwise the Game (body, document, canvas).
+ *
+ * Bound keys are `preventDefault`ed only when an active Binding Context binds them. A `focusin` on
+ * an element the Game does not own calls `input.releaseAll()`; window blur and a hidden page set
+ * keys and mouse buttons up (`releaseForBlur`) and cancel a pending capture. While `captureNext`
+ * waits, keys go to the capture (its resolving or cancelling event is `preventDefault`ed) and window
+ * pointer downs outside the capture's target cancel it.
  *
  * @module
  */
 
-import type { InputRuntime } from "../input_state.ts";
-import type { EventTargetLike } from "./device_targets.ts";
+import type { InputRuntime } from "../input_runtime.ts";
+import type { CapturePointerEvent } from "../bindings/capture.ts";
+import { type EventTargetLike, isTextEntryTarget, type KeyboardScope } from "./device_targets.ts";
 
 /** The part of a KeyboardEvent the adapter reads. */
 interface KeyEventLike {
@@ -16,9 +34,16 @@ interface KeyEventLike {
   preventDefault(): void;
 }
 
+/** Keyboard adapter options. */
+export interface KeyboardAdapterOptions {
+  /** This Game's modal and dev layers (M05 §8.7). Absent: the M01 rule everywhere. */
+  readonly scope?: KeyboardScope;
+}
+
 /**
- * True for text fields and other editable elements. Keys typed there belong to the field, not to
- * the Game (an Overlay form must not make the toy jump).
+ * True for text fields and other editable elements: any `input`, `textarea`, `select` or
+ * contentEditable. Unchanged M01 rule: keys typed there belong to the field, not to the Game (an
+ * Overlay form must not make the toy jump).
  */
 export function isEditableTarget(target: unknown): boolean {
   if (typeof target !== "object" || target === null) return false;
@@ -28,35 +53,84 @@ export function isEditableTarget(target: unknown): boolean {
   return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT";
 }
 
+/** True when `layer` exists and contains `target` (a node; anything else is never inside). */
+function inside(layer: Element | null, target: unknown): boolean {
+  if (layer === null || typeof target !== "object" || target === null) return false;
+  return layer === target || layer.contains(target as Node);
+}
+
+/** True when the Game owns keys typed while `target` has focus (rows 2–4 of the table above). */
+export function gameOwnsKeys(target: unknown, scope: KeyboardScope | undefined): boolean {
+  if (scope !== undefined) {
+    if (inside(scope.devLayer(), target)) return false;
+    if (inside(scope.menuLayer(), target)) return !isTextEntryTarget(target);
+  }
+  return !isEditableTarget(target);
+}
+
 /**
- * Listen for keys on `target` (the window). Bound keys call preventDefault so Space and the arrows
- * do not scroll the page. Returns the detach function.
+ * Listen for keys, focus, blur, page visibility and (for captures) pointer downs on `target` (the
+ * window). Returns the detach function.
  */
-export function attachKeyboard(input: InputRuntime, target: EventTargetLike): () => void {
+export function attachKeyboard(
+  input: InputRuntime,
+  target: EventTargetLike,
+  options: KeyboardAdapterOptions = {},
+): () => void {
+  const scope = options.scope;
   const onKeyDown = (event: Event): void => {
     const key = event as unknown as KeyEventLike;
-    if (isEditableTarget(key.target)) return;
+    const code = key.code;
+    if (input.bindings.reserved.has(code)) return;
+    const repeat = key.repeat === true;
+    const capture = input.capture;
+    if (capture !== null) {
+      input.noteDevice("keyboardMouse");
+      // Track the key first: when the capture ends (and releases `blocked`) it is suppressed.
+      if (!repeat) input.setButton(code, true);
+      if (capture.keyDown(code, repeat)) key.preventDefault();
+      return;
+    }
+    if (!gameOwnsKeys(key.target, scope)) return;
     input.noteDevice("keyboardMouse");
-    if (!input.hasButton(key.code)) return;
-    key.preventDefault();
-    if (key.repeat === true) return;
-    input.setButton(key.code, true);
+    if (!input.hasButton(code)) return;
+    if (input.isRouted(code)) key.preventDefault();
+    if (repeat) return;
+    input.setButton(code, true);
   };
   const onKeyUp = (event: Event): void => {
     const key = event as unknown as KeyEventLike;
-    if (!input.hasButton(key.code)) return;
-    if (!isEditableTarget(key.target)) key.preventDefault();
-    input.setButton(key.code, false);
+    const code = key.code;
+    if (input.capture?.keyUp(code) === true) key.preventDefault();
+    if (!input.hasButton(code)) return;
+    if (input.isRouted(code) && gameOwnsKeys(key.target, scope)) key.preventDefault();
+    input.setButton(code, false);
+  };
+  const onFocusIn = (event: Event): void => {
+    if (gameOwnsKeys(event.target, scope)) return;
+    // Focus moved by Tick code cannot change routing mid-Tick (TAE3017); it is rare and harmless.
+    if (input.routingChangeAllowed()) input.releaseAll();
   };
   const onBlur = (): void => {
-    input.releaseNonGamepadButtons();
+    input.releaseForBlur();
   };
-  target.addEventListener("keydown", onKeyDown);
-  target.addEventListener("keyup", onKeyUp);
-  target.addEventListener("blur", onBlur);
+  const onVisibilityChange = (event: Event): void => {
+    const document = event.target as { readonly visibilityState?: string } | null;
+    if (document?.visibilityState === "hidden") input.releaseForBlur();
+  };
+  const onPointerDown = (event: Event): void => {
+    input.capture?.pointerDownElsewhere(event as unknown as CapturePointerEvent);
+  };
+  const listeners: readonly (readonly [string, (event: Event) => void])[] = [
+    ["keydown", onKeyDown],
+    ["keyup", onKeyUp],
+    ["focusin", onFocusIn],
+    ["blur", onBlur],
+    ["visibilitychange", onVisibilityChange],
+    ["pointerdown", onPointerDown],
+  ];
+  for (const [type, listener] of listeners) target.addEventListener(type, listener);
   return () => {
-    target.removeEventListener("keydown", onKeyDown);
-    target.removeEventListener("keyup", onKeyUp);
-    target.removeEventListener("blur", onBlur);
+    for (const [type, listener] of listeners) target.removeEventListener(type, listener);
   };
 }

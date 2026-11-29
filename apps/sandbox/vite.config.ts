@@ -8,10 +8,21 @@
  * `toyartContentPlugin` (M04 §10.9) serves `content/` at `/content/` in dev with hot reload (a
  * changed Level, Prefab, Animation Graph, mesh or texture reaches the running page without a reload)
  * and copies the committed manifest plus every file it lists into `dist/content/` on build.
+ *
+ * App-local `.tsx` (the Preact Controls Screen, M05 §14) needs Preact as its JSX import source twice:
+ * `oxc` for the build and the dev transform, and `optimizeDeps.rolldownOptions` for
+ * the dev server's dependency scan, which otherwise fails on `react/jsx-runtime` and silently
+ * turns pre-bundling off (`e2e/dev_server.e2e.ts` fails on that log line).
  */
 import { defineConfig, type Plugin } from "vite";
 import deno from "@deno/vite-plugin";
 import { toyartContentPlugin } from "@toyart/engine/vite";
+
+/** JSX of app-local `.tsx` files compiles against Preact (`@toyart/engine/preact`). */
+const PREACT_JSX = { importSource: "preact" } as const;
+
+/** The Preact modules the dev server pre-bundles up front (see `optimizeDeps.include`). */
+const PREACT_DEPENDENCIES = ["preact", "preact/hooks", "@preact/signals"];
 
 /** A Windows path with backslashes, e.g. "C:\\repo\\packages\\core\\mod.ts". */
 const WINDOWS_PATH = /^[A-Za-z]:\\/;
@@ -49,6 +60,14 @@ function withPosixPaths(plugins: Plugin[]): Plugin[] {
 
 export default defineConfig({
   plugins: [withPosixPaths(deno()), toyartContentPlugin({ root: "content" })],
+  oxc: { jsx: PREACT_JSX },
+  optimizeDeps: {
+    rolldownOptions: { transform: { jsx: PREACT_JSX } },
+    // Reached only through dynamic imports of workspace modules (the Controls Screen and the dev
+    // panels), which the dependency scan does not follow: without this the first lazy load in dev
+    // optimizes them late and reloads the page.
+    include: PREACT_DEPENDENCIES,
+  },
   // Keep the dependency cache inside the (git-ignored) root node_modules folder.
   cacheDir: "../../node_modules/.vite/sandbox",
   server: {

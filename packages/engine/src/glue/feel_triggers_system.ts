@@ -55,9 +55,10 @@ export const feelTriggersSystem = defineSystem({
     const fullSpeed = vector[LAND_FULL_SPEED];
     const landed = ctx.events.read("characterLanded");
     const jumped = ctx.events.read("characterJumped");
-    // One loop and one `squash` call site for landings, then jumps: a second call site keeps V8
-    // from inlining `squash`, and a fractional intensity passed to a call that is not inlined is
-    // boxed (an allocation per landing). A jump counts as a landing at full speed (intensity 1).
+    // A fractional number passed to a call V8 does not inline is boxed (an allocation per
+    // landing), and whether `squash` is inlined depends on when V8 optimizes this System. So
+    // `squash` gets no intensity (default 1) and the fraction, already in (0, 1], is written into
+    // the Component afterwards. A jump counts as a landing at full speed (intensity 1).
     const landings = landed.length;
     const total = landings + jumped.length;
     for (let index = 0; index < total; index++) {
@@ -67,7 +68,9 @@ export const feelTriggersSystem = defineSystem({
       if (entity === undefined) continue;
       const speed = isLanding ? landed[index].speed : fullSpeed;
       const intensity = landingSquashIntensity(speed, minSpeed, fullSpeed);
-      if (intensity > 0) squash(world, entity, isLanding ? "land" : "jump", intensity);
+      if (intensity <= 0) continue;
+      squash(world, entity, isLanding ? "land" : "jump");
+      entity.squash!.intensity = intensity;
     }
   },
 });

@@ -13,12 +13,18 @@ import {
   type Binding,
   type BindingDimension,
   bindingDimension,
-  bindingToString,
+  bindingForLog,
   describeValue,
   parseBinding,
 } from "./bindings.ts";
 import { defaultInputOptions, type InputOptions } from "./default_bindings.ts";
 import { inputErrors } from "./input_errors.ts";
+import type { BindingPreset } from "./bindings/binding_presets.ts";
+import { resolveBindingPresets } from "./bindings/resolve_presets.ts";
+import {
+  resolveBindingContexts,
+  type ResolvedBindingContext,
+} from "./contexts/context_definitions.ts";
 
 /** One Action with its Bindings, in options order. */
 export interface ResolvedAction {
@@ -43,6 +49,10 @@ export interface ResolvedInputOptions {
   readonly tapSeconds: number;
   /** Longest gap between two tap presses that makes a double tap, in seconds. */
   readonly doubleTapSeconds: number;
+  /** Binding Contexts ("gameplay" first), every Action and Axis owned by exactly one (M05 §8.2). */
+  readonly contexts: readonly ResolvedBindingContext[];
+  /** Binding Presets by name: the engine's plus the Game's (M05 §8.5). */
+  readonly presets: Readonly<Record<string, BindingPreset>>;
 }
 
 /** Default stick deadzone (radial, rescaled). */
@@ -96,12 +106,37 @@ export function resolveInputOptions(options: InputOptions): ResolvedInputOptions
     DEFAULT_DOUBLE_TAP_SECONDS,
     findings,
   );
+  const dimensions = new Map<string, BindingDimension>([
+    ...actions.map((action) => [action.name, "button"] as const),
+    ...axes.map((axis) => [axis.name, axis.dimension] as const),
+  ]);
+  const presets = resolveBindingPresets(
+    options.presets,
+    dimensions,
+    (option, value, expected) => invalidOption(findings, option, value, expected),
+  );
   if (findings.length > 0) {
     const first = findings[0].error;
     const problems = findings.map((finding) => finding.problem);
     throw rebuild(first, problems);
   }
-  return { actions, axes, deadzone, touchControls, pointerLock, tapSeconds, doubleTapSeconds };
+  const contexts = resolveBindingContexts(
+    defaultInputOptions.contexts,
+    options.contexts,
+    actions.map((action) => action.name),
+    axes.map((axis) => axis.name),
+  );
+  return {
+    actions,
+    axes,
+    deadzone,
+    touchControls,
+    pointerLock,
+    tapSeconds,
+    doubleTapSeconds,
+    contexts,
+    presets,
+  };
 }
 
 /** The same error, rebuilt with the full problem list. */
@@ -213,7 +248,7 @@ function checkBindings(
     }
     const actual = bindingDimension(binding);
     if (actual !== expected) {
-      const text = bindingToString(binding);
+      const text = bindingForLog(binding);
       add(findings, {
         path: at,
         message: `${text} is a ${actual} Binding; "${name}" needs ${expected} Bindings.`,

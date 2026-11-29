@@ -17,7 +17,7 @@
  */
 
 import type { Vec2 } from "@toyart/core";
-import type { InputRuntime } from "../input_state.ts";
+import type { InputRuntime } from "../input_runtime.ts";
 import type { DeviceTargets } from "./device_targets.ts";
 import { applyRadialDeadzone } from "./radial_deadzone.ts";
 

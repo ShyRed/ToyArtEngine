@@ -2,13 +2,14 @@
 
 ToyArtEngine is a web game engine for 3D and 2.5D games with a handcrafted **toy art** look:
 TypeScript client engine (Deno, three.js WebGPU, Rapier) plus a C# .NET 11 Native AOT server
-(ASP.NET Core, SQLite). Status: pre-alpha, milestone M04 "Assets, Levels and Animation" (Data Documents with
-canonical JSON, MessagePack and migrations, Stable IDs, the Asset registry and manifest, `deno task assets:import`,
-Levels and Prefabs as JSON, Chunk Keys, skinned glTF with Animation Graphs, hot reload, JSON Schemas and the engine
-catalog) on top of M03 "Style System v1", M02 "Physics and Character Controllers" and M01 "Hello Toy World". Binding
-API contracts: `docs/architecture/m04-runtime-api.md`, `docs/architecture/m03-runtime-api.md`,
-`docs/architecture/m02-runtime-api.md` and `docs/architecture/m01-runtime-api.md`; where they disagree, M04 wins,
-then M03, then M02.
+(ASP.NET Core, SQLite). Status: pre-alpha, milestone M05 "UI Layer" (the HTML/CSS Overlay with Overlay Slots and layers, Bound
+Values flushed once per Frame, Screens tied to Binding Contexts, focus navigation, rebinding, device-aware Glyphs,
+String Tables with an ICU subset, the UI Theme from the Style Vector, toasts, dialogs, the loading screen, local
+settings, an optional Preact binding, the dev console and dev tools panel) on top of M04 "Assets, Levels and
+Animation", M03 "Style System v1", M02 "Physics and Character Controllers" and M01 "Hello Toy World". Binding API
+contracts: `docs/architecture/m05-runtime-api.md`, `docs/architecture/m04-runtime-api.md`,
+`docs/architecture/m03-runtime-api.md`, `docs/architecture/m02-runtime-api.md` and
+`docs/architecture/m01-runtime-api.md`; where they disagree, M05 wins, then M04, then M03, then M02.
 Readable code and an API that humans and AI agents can both use without guessing are the top goals.
 
 ## Map
@@ -22,11 +23,13 @@ Readable code and an API that humans and AI agents can both use without guessing
 | `packages/procgen/`                  | `@toyart/procgen`: the Generator contract (PROC-01) and Cosmetic Generators                            |
 | `packages/assets/`                   | `@toyart/assets`: Asset IDs, the registry, the Asset Manifest, Data Documents and migrations           |
 | `packages/world/`                    | `@toyart/world`: Levels, Prefabs, entity documents, Stable ID references, Chunk Keys, World dumps      |
+| `packages/ui/`                       | `@toyart/ui`: Overlay, Bound Values, Screens, widgets, String Tables, Glyphs, UI Theme                 |
 | `apps/sandbox/`                      | Vite app for trying the engine; Input Recordings in `apps/sandbox/recordings/`                         |
 | `apps/sandbox/baselines/`            | QA-04 Visual Baselines and `manifest.json` (cases, thresholds, budgets, browser setup)                 |
 | `apps/demo/`                         | Demo game (public API only, the example Game Developers copy); design in `docs/demo-game.md`           |
 | `apps/*/toyart.project.ts`           | Each app's Project Definition (`defineProject`): content folder, Plugins, Level Scripts, input         |
 | `apps/*/content/`                    | Each app's Content Folder: `source/` (+ `*.asset.json` sidecars), `imported/`, Level/Prefab/graph JSON |
+| `apps/*/content/strings/`            | String Tables (`<locale>.strings.json`); Glyph Sets go in `content/glyphs/`                            |
 | `schemas/`                           | Generated JSON Schemas, `engine-catalog.json` and the test vectors in `schemas/fixtures/`              |
 | `tools/assets/`                      | `deno task assets:import` (WASM encoders, vendored transforms) and the procedural toy generator        |
 | `tools/visual/`                      | In-repo OKLab image comparator, PNG codec and baseline acceptance for visual regression                |

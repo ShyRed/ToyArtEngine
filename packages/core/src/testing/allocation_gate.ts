@@ -30,8 +30,12 @@
  * back-to-back pairs, and subtracted. A window that ends more than {@linkcode CALIBRATION_NOISE_BYTES}
  * below zero was disturbed by something other than the code under test and is measured again too.
  *
- * Needs `--v8-flags=--expose-gc,--min-semi-space-size=64` (the `deno task test:alloc` flags): `gc()`
- * must exist, and a 64 MB young generation keeps a scavenge out of a measured window.
+ * Needs `--v8-flags=--expose-gc,--min-semi-space-size=64`: `gc()` must exist, and a 64 MB young
+ * generation keeps a scavenge out of a measured window. `deno task test:alloc` adds
+ * `--no-concurrent-recompilation`: V8 then optimizes a hot function synchronously, so the warm-up
+ * reliably ends in fully optimized code. With background compilation a slow machine (CI) can still
+ * run mid-tier code in the measured windows, and that code boxes fractional numbers passed as call
+ * arguments, which fails gates by chance.
  *
  * @module
  */

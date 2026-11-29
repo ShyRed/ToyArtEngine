@@ -9,12 +9,13 @@
  * @module
  */
 
-import type { EntityId, World } from "@toyart/core";
+import type { EntityId, Vec3, World } from "@toyart/core";
 import type { StylePreset } from "@toyart/style";
 import { type QualityLevel, qualitySettings } from "../quality.ts";
 import type {
   CapturedPixels,
   CaptureOptions,
+  ProjectedPoint,
   RenderEffects,
   RendererPreference,
   RenderStats,
@@ -101,6 +102,13 @@ export interface RenderBackend {
   /** Projected rectangle of an Entity's render object, with the deterministic capture's camera. */
   screenRect(id: EntityId, width: number, height: number): ScreenRect | null;
   objectOf(id: EntityId): unknown;
+  /** `renderer.projectEntity` (M05 §7.1): the drawn object's position plus `offset`, last drawn camera. */
+  projectEntity(id: EntityId, offset: Readonly<Vec3>, out: ProjectedPoint): boolean;
+  /** `renderer.projectPoint` (M05 §7.1): an absolute World Position, last drawn camera and origin. */
+  projectPoint(position: Readonly<Vec3>, out: ProjectedPoint): boolean;
+  /** DEV-20 debug wireframe on every toy material and hull. */
+  readonly wireframe: boolean;
+  setWireframe(on: boolean): void;
   /** glTF model slot counts (a fresh object; `renderInfo().models`, M04 §12.7). */
   models(): { static: number; skinned: number; placeholders: number; loading: number };
   /** The three module and renderer the Asset loaders use (M04 §12.2). */

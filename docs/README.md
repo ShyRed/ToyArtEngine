@@ -13,15 +13,16 @@ Vocabulary used everywhere: [CONTEXT.md](../CONTEXT.md). Conventions and command
 
 ## Architecture
 
-| Document                                                           | Contents                                                                                                                 |
-| ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------ |
-| [architecture/overview.md](architecture/overview.md)               | Client packages, server modules, data flow and authority (diagrams)                                                      |
-| [adr/README.md](adr/README.md)                                     | Index of architecture decision records (`adr/NNNN-<slug>.md`)                                                            |
-| [architecture/m01-runtime-api.md](architecture/m01-runtime-api.md) | Binding API contract of the M01 runtime (ECS, loop, style, input, render, engine)                                        |
-| [architecture/m02-runtime-api.md](architecture/m02-runtime-api.md) | Binding API contract of M02 (physics, Character Controllers, camera rigs, input feel, replay)                            |
-| [architecture/m03-runtime-api.md](architecture/m03-runtime-api.md) | Binding API contract of M03 (Style Vector, blends, toy materials, outlines, post, Quality Presets, visual regression)    |
-| [architecture/m04-runtime-api.md](architecture/m04-runtime-api.md) | Binding API contract of M04 (Data Documents, Asset registry and import, Levels, Prefabs, Chunk Keys, skeletal animation) |
-| [errors.md](errors.md)                                             | Every `TAE` error code with level and where it is raised                                                                 |
+| Document                                                           | Contents                                                                                                                   |
+| ------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------- |
+| [architecture/overview.md](architecture/overview.md)               | Client packages, server modules, data flow and authority (diagrams)                                                        |
+| [adr/README.md](adr/README.md)                                     | Index of architecture decision records (`adr/NNNN-<slug>.md`)                                                              |
+| [architecture/m01-runtime-api.md](architecture/m01-runtime-api.md) | Binding API contract of the M01 runtime (ECS, loop, style, input, render, engine)                                          |
+| [architecture/m02-runtime-api.md](architecture/m02-runtime-api.md) | Binding API contract of M02 (physics, Character Controllers, camera rigs, input feel, replay)                              |
+| [architecture/m03-runtime-api.md](architecture/m03-runtime-api.md) | Binding API contract of M03 (Style Vector, blends, toy materials, outlines, post, Quality Presets, visual regression)      |
+| [architecture/m04-runtime-api.md](architecture/m04-runtime-api.md) | Binding API contract of M04 (Data Documents, Asset registry and import, Levels, Prefabs, Chunk Keys, skeletal animation)   |
+| [architecture/m05-runtime-api.md](architecture/m05-runtime-api.md) | Binding API contract of M05 (Overlay, Bound Values, Screens, Binding Contexts, rebinding, Glyphs, String Tables, settings) |
+| [errors.md](errors.md)                                             | Every `TAE` error code with level and where it is raised                                                                   |
 
 ## Art style
 

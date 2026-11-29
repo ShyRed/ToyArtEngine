@@ -27,6 +27,7 @@ import { createPhysicsPlugin } from "@toyart/physics";
 import { createProcgenPlugin } from "@toyart/procgen";
 import type { QualityLevel, RendererPreference, RenderPlugin } from "@toyart/render";
 import { createStylePlugin, type StyleSpec } from "@toyart/style";
+import { createUiPlugin, type UiDocument, type UiOptions } from "@toyart/ui";
 import type { LevelScript, LevelSource } from "@toyart/world";
 import { engineErrors } from "./engine_errors.ts";
 import { devToolsAllowed, isDevBuild, viteBaseUrl } from "./build_flags.ts";
@@ -73,8 +74,10 @@ export function resolveCommon(
 }
 
 /**
- * Engine Plugins first (style, procgen, input, assets, animation, physics, render, world, engine),
- * then the project's Plugins, then `options.plugins` (M04 §14.1).
+ * Engine Plugins first (style, procgen, input, assets, animation, physics, render, world, ui,
+ * engine), then the project's Plugins, then `options.plugins` (M04 §14.1, M05 §16.1). Browser Games
+ * pass `uiDocument` (the container's document): the ui runtime then creates elements from it from
+ * createGame on and attaches the Overlay in start(), never on a fake root.
  */
 export function collectPlugins(
   options: GameOptionsBase,
@@ -82,6 +85,7 @@ export function collectPlugins(
   worldPlugin: Plugin,
   enginePlugin: Plugin,
   devices: "browser" | "none",
+  uiDocument: UiDocument | null = null,
 ): Plugin[] {
   return [
     createStylePlugin({
@@ -100,6 +104,9 @@ export function collectPlugins(
     createPhysicsPlugin(options.physics),
     renderPlugin,
     worldPlugin,
+    devices === "browser"
+      ? createUiPlugin(resolveUiOptions(options), { document: uiDocument })
+      : createUiPlugin(resolveUiOptions(options)),
     enginePlugin,
     ...(options.project?.plugins ?? []),
     ...(options.plugins ?? []),
@@ -128,6 +135,15 @@ export function resolveInputOptions(options: GameOptionsBase): InputOptions | un
     merged.axes = { ...base.axes, ...over.axes };
   }
   return merged as InputOptions;
+}
+
+/** The ui options of a Game: `options.ui` over `project.ui` per field (M05 §16.1). */
+export function resolveUiOptions(options: GameOptionsBase): UiOptions {
+  const merged: Record<string, unknown> = { ...options.project?.ui };
+  for (const [key, value] of Object.entries(options.ui ?? {})) {
+    if (value !== undefined) merged[key] = value;
+  }
+  return merged as UiOptions;
 }
 
 /**
@@ -206,6 +222,8 @@ export interface ResolvedBrowser {
   readonly quality: QualityLevel;
   /** The Quality option (or `?quality`) was "auto": the step-down monitor runs (M03 §8.7). */
   readonly autoQuality: boolean;
+  /** The page URL carried a valid `?quality=`, which wins over the stored Player choice (M05 §13.2). */
+  readonly qualityFromUrl: boolean;
   /** `?style` when present and valid (M03 §12.2): replaces options.style, keeps styleOverrides. */
   readonly style?: StyleSpec;
   readonly debug: boolean;
@@ -258,6 +276,7 @@ export function resolveBrowserOptions(
     renderer: url.renderer ?? options.renderer ?? "auto",
     quality: resolveQuality(quality),
     autoQuality: quality === "auto",
+    qualityFromUrl: url.quality !== undefined,
     ...(style === undefined ? {} : { style }),
     debug,
     automation: url.automation ?? options.automation ?? debug,
@@ -301,4 +320,14 @@ function withoutUndefined<T extends object>(value: T): T {
   return Object.fromEntries(
     Object.entries(value).filter(([, entry]) => entry !== undefined),
   ) as T;
+}
+
+/**
+ * The document a browser Game's UI creates elements in, known at createGame (M05 §16.1): the
+ * container's `ownerDocument`, or the page's document for a selector (resolved in start(), where a
+ * missing container still throws TAE9001); null outside a browser.
+ */
+export function containerDocument(container: HTMLElement | string): UiDocument | null {
+  if (typeof container !== "string") return container.ownerDocument as unknown as UiDocument;
+  return typeof document === "undefined" ? null : document as unknown as UiDocument;
 }

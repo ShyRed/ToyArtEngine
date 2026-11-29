@@ -17,10 +17,17 @@
  *    SkeletonUtils) are not in eager chunks; no chunk carries the dev content channel
  *    (`toyart:content-changed`), a `window.toyart =` install, `@gltf-transform` or `ktx2-encoder`;
  * 6. `dist/content/assets.manifest.json` exists, every file it lists exists in `dist/content/` with
- *    its SHA-256, and there is no `dist/content/source/`.
+ *    its SHA-256, and there is no `dist/content/source/`;
+ * 7. M05 §19.5, I13, the dev gate of §15.2: no emitted chunk is named after a dev panel module
+ *    (`mount_dev_panels`, `console_panel`, `dev_tools_panel`) and no chunk carries the panel
+ *    markers or the built-in Console Commands (FORBIDDEN_STRINGS); Preact's marker is in no eager
+ *    chunk of either app and in no chunk of the demo; `@preact/signals-core`'s marker is in at most
+ *    one chunk per app (a second copy crashes).
  *
- * It also reports the gzip size of the eager chunks and their growth over the M03 builds; growth
- * above the M04 budget (45 kB, §17.5) is reported as a warning (a budget for the PR, not a gate).
+ * It also reports the gzip size of the eager chunks and their growth over the M04 builds; growth
+ * above the M05 budget (58 kB) is a warning, growth above the 62 kB cap fails the check (§19.5 and
+ * its implementation note: the contract's 18/25 kB rested on a ui core estimate about three times
+ * too small).
  *
  * Run it right after `deno task build`; `deno task e2e` rebuilds both `dist` folders with
  * automation on, so running this after the e2e build fails on purpose.
@@ -50,14 +57,65 @@ export const ADDON_MARKERS: Readonly<Record<string, string>> = {
   SkeletonUtils: "preserveBonePositions",
 };
 
-/** Strings no production chunk may contain (D15): the dev channel, the console install, the importer. */
+/**
+ * Strings no production chunk may contain: the dev content channel, the console install and the
+ * importer (D15); the dev console and dev tools panel markers and the `teleport` built-in's doc,
+ * which stands for the built-in Console Commands module (M05 §19.5, I13).
+ */
 export const FORBIDDEN_STRINGS: readonly string[] = [
   "toyart:content-changed",
   "window.toyart =",
   "window.toyart=",
   "@gltf-transform",
   "ktx2-encoder",
+  "data-toyart-dev-console",
+  "data-toyart-dev-tools",
+  "Teleports the Player Character",
 ];
+
+/** Module names of the lazily imported dev panels; no plain production chunk is named after one. */
+export const DEV_PANEL_MODULES: readonly string[] = [
+  "mount_dev_panels",
+  "console_panel",
+  "dev_tools_panel",
+];
+
+/** A string Preact's runtime keeps after minification (the JSX prop it special-cases). */
+export const PREACT_MARKER = "dangerouslySetInnerHTML";
+
+/** A string `@preact/signals-core` keeps after minification (its cycle error). */
+export const SIGNALS_MARKER = "Cycle detected";
+
+/** Chunk files named after a dev panel module (the dev gate of §15.2 was not folded). */
+export function devPanelChunkProblems(chunkNames: readonly string[]): string[] {
+  return chunkNames
+    .filter((name) => DEV_PANEL_MODULES.some((module) => name.includes(module)))
+    .map((name) => `${name}: a dev panel chunk was emitted (the literal dev gate was not folded)`);
+}
+
+/**
+ * Preact and signals placement (M05 §19.5): Preact in no eager chunk (and, with `noPreact`, in no
+ * chunk at all: the demo never imports it), the signals runtime in at most one chunk.
+ */
+export function preactProblems(
+  codeOf: ReadonlyMap<string, string>,
+  eager: ReadonlySet<string>,
+  noPreact: boolean,
+): string[] {
+  const problems: string[] = [];
+  const signals: string[] = [];
+  for (const [chunk, code] of codeOf) {
+    if (code.includes(PREACT_MARKER)) {
+      if (noPreact) problems.push(`${chunk}: contains Preact, which this app never imports`);
+      else if (eager.has(chunk)) problems.push(`${chunk}: Preact is in an eager chunk`);
+    }
+    if (code.includes(SIGNALS_MARKER)) signals.push(chunk);
+  }
+  if (signals.length > 1) {
+    problems.push(`@preact/signals-core is bundled ${signals.length} times: ${signals.join(", ")}`);
+  }
+  return problems;
+}
 
 /** True for a chunk that holds Rapier: its inlined WASM and its bindings. */
 export function isRapierChunk(code: string): boolean {
@@ -119,43 +177,44 @@ export async function contentProblems(
 }
 
 /**
- * Eager-chunk gzip bytes of the M03 builds (commit 4b9fada, measured with {@link gzipSize}): the base
- * of the M04 entry-chunk growth budget.
+ * Eager-chunk gzip bytes of the M04 builds (commit 675541c, the M04 merge plus docs, before any M05
+ * code; plain `deno task build` measured with {@link gzipSize}): the base of the M05 growth budget.
  */
-export const M03_EAGER_GZIP_BYTES: Readonly<Record<string, number>> = {
-  "apps/sandbox": 198_822,
-  "apps/demo": 190_159,
+export const M04_EAGER_GZIP_BYTES: Readonly<Record<string, number>> = {
+  "apps/sandbox": 268_866,
+  "apps/demo": 258_038,
 };
 
-/** M04 §17.5: entry chunk growth (gzip) from assets + world + animator code, per app (the target; a warning). */
-export const ENTRY_GROWTH_BUDGET_BYTES = 45_000;
-
 /**
- * The measured cap above the M03 builds that fails the check (M04 §17.5 implementation note: the
- * shipped growth is about 70 kB, over the 45 kB target, so the growth is at least capped).
+ * M05 §19.5 (implementation note): eager growth (gzip) from the ui core, input additions, settings
+ * and commands above which the check warns. Measured at about 55 kB; the contract's 18 kB assumed a
+ * ui core of 11 kB, which is about 30 kB once built.
  */
-export const ENTRY_GROWTH_CAP_BYTES = 75_000;
+export const ENTRY_GROWTH_BUDGET_BYTES = 58_000;
 
-/** A problem when the eager chunks of `app` grew more than the cap since M03; null otherwise. */
+/** M05 §19.5 (implementation note): eager growth above the M04 builds that fails the check. */
+export const ENTRY_GROWTH_CAP_BYTES = 62_000;
+
+/** A problem when the eager chunks of `app` grew more than the cap since M04; null otherwise. */
 export function growthProblem(app: string, eagerGzip: number): string | null {
-  const base = M03_EAGER_GZIP_BYTES[app];
+  const base = M04_EAGER_GZIP_BYTES[app];
   if (base === undefined || eagerGzip - base <= ENTRY_GROWTH_CAP_BYTES) return null;
-  return `${app}: eager chunks grew ${((eagerGzip - base) / 1000).toFixed(1)} kB since M03, ` +
+  return `${app}: eager chunks grew ${((eagerGzip - base) / 1000).toFixed(1)} kB since M04, ` +
     `over the ${
       ENTRY_GROWTH_CAP_BYTES / 1000
-    } kB cap (lazy-load code a Game without documents never runs)`;
+    } kB cap (move dialogs, speech, toasts or the Glyph shapes behind import(), M05 §19.5)`;
 }
 
 /** The growth line of one app, with a warning when it exceeds the budget. */
 export function growthReport(app: string, eagerGzip: number): string {
-  const base = M03_EAGER_GZIP_BYTES[app];
+  const base = M04_EAGER_GZIP_BYTES[app];
   const size = `${app}: ${(eagerGzip / 1000).toFixed(1)} kB`;
   if (base === undefined) return size;
   const growth = eagerGzip - base;
   const over = growth > ENTRY_GROWTH_BUDGET_BYTES
-    ? ` (over the ${ENTRY_GROWTH_BUDGET_BYTES / 1000} kB M04 budget)`
+    ? ` (over the ${ENTRY_GROWTH_BUDGET_BYTES / 1000} kB M05 budget)`
     : "";
-  return `${size}, ${growth >= 0 ? "+" : ""}${(growth / 1000).toFixed(1)} kB since M03${over}`;
+  return `${size}, ${growth >= 0 ? "+" : ""}${(growth / 1000).toFixed(1)} kB since M04${over}`;
 }
 
 /** Gzip size in bytes of the concatenated chunks. */
@@ -251,18 +310,30 @@ async function checkContent(app: string, distDir: URL): Promise<string[]> {
   return problems.map((problem) => `${app}: ${problem}`);
 }
 
-/** Check one app's `dist`; returns its problems, the Rapier chunk names and the eager gzip size. */
-async function checkApp(
+/** What {@link checkApp} found in one app's `dist`. */
+export interface AppCheck {
+  readonly problems: string[];
+  readonly rapier: string[];
+  readonly eagerGzip: number;
+}
+
+/**
+ * Check one app's `dist` (default `<repo>/<app>/dist/`); returns its problems, the Rapier chunk
+ * names and the eager gzip size.
+ */
+export async function checkApp(
   app: string,
-): Promise<{ problems: string[]; rapier: string[]; eagerGzip: number }> {
-  const distDir = new URL(`../../${app}/dist/`, import.meta.url);
+  distDir: URL = new URL(`../../${app}/dist/`, import.meta.url),
+): Promise<AppCheck> {
   const assetsDir = new URL("assets/", distDir);
   const problems: string[] = [];
   const codeOf = new Map<string, string>();
+  const fileNames: string[] = [];
   let sawProductionEnv = false;
   const rapier: string[] = [];
   try {
     for await (const entry of Deno.readDir(assetsDir)) {
+      if (entry.isFile) fileNames.push(entry.name);
       if (!entry.isFile || !entry.name.endsWith(".js")) continue;
       const code = await Deno.readTextFile(new URL(entry.name, assetsDir));
       codeOf.set(entry.name, code);
@@ -283,6 +354,10 @@ async function checkApp(
   const eager = eagerChunks(html, (chunk) => staticImports(codeOf.get(chunk) ?? ""));
   problems.push(...rapierProblems(rapier, eager).map((problem) => `${app}: ${problem}`));
   problems.push(...addonProblems(codeOf, eager).map((problem) => `${app}: ${problem}`));
+  problems.push(...devPanelChunkProblems(fileNames.sort()).map((problem) => `${app}: ${problem}`));
+  problems.push(
+    ...preactProblems(codeOf, eager, app === "apps/demo").map((problem) => `${app}: ${problem}`),
+  );
   problems.push(...await checkContent(app, distDir));
   const eagerGzip = await gzipSize([...eager].sort().map((chunk) => codeOf.get(chunk) ?? ""));
   return { problems, rapier, eagerGzip };
@@ -309,7 +384,8 @@ async function main(): Promise<number> {
     return 1;
   }
   console.log(
-    `Production bundle check passed: no dev tools, no automation, Rapier in its own lazily loaded ` +
+    `Production bundle check passed: no dev tools (no dev panel chunk, no built-in Console Commands), ` +
+      `no automation, Preact never eager, Rapier in its own lazily loaded ` +
       `chunk (${found.join("; ")}); glTF addons lazy; content files match their manifest. ` +
       `Eager chunks (gzip): ${sizes.join("; ")}.`,
   );
