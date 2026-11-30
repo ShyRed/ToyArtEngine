@@ -88,23 +88,23 @@ M06 (hosting library, dev proxy, AOT publish). Engine features from M01-M05 make
 ## Verification record
 
 Local runs on the integration branch, 2026-11-30 (Windows 11, Deno 2.9.5, .NET SDK 11.0.100,
-Playwright headless shell), after all four streams were merged:
+Playwright headless shell), after all four streams were merged and the review fixes landed:
 
-| Command                                          | Result                                                                                                                                                                                                                       |
-| ------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `deno task format`, `fmt:check`, `lint`, `check` | pass (now including the template client; `check` type-checks it with `templates/check.deno.json`)                                                                                                                            |
-| `deno task test`                                 | 2888 passed, 0 failed, 34 ignored (2 min 45 s), then the template client: 2 passed                                                                                                                                           |
-| `deno task test:alloc`                           | 33 passed (19 s)                                                                                                                                                                                                             |
-| `deno task codegen:check`, `assets:check`        | pass (now including `import-map.json`, `templates/check.deno.json` and the template's Content Folder: 4 Assets)                                                                                                              |
-| `deno task build`, `deno task check:bundle`      | pass; eager chunks sandbox 328.4 kB and demo 318.5 kB gzip, unchanged since M06 (+4.4 kB and +4.3 kB since M05; budget 8 kB, cap 12 kB)                                                                                      |
-| `TOYART_E2E=1 deno task e2e`                     | 16 passed, 1 ignored (WebGPU), 7 min 7 s; the demo test failed twice at its pause-menu step in 8 runs on this branch (see Open issues)                                                                                       |
-| `TOYART_E2E=1 deno task verify`                  | pass in 10 min 40 s (`dotnet build -c Release` 0 warnings, `dotnet test` 409 passed)                                                                                                                                         |
-| `dotnet pack -c Release -o artifacts/packages`   | pass, four packages; `ToyArtEngine.Client` 0.1.0 is 1.5 MB (1,554,341 bytes, 784 engine files; **VERIFIED**, no budget yet)                                                                                                  |
-| `deno task doctor`                               | pass in the repo and in a generated Game (Deno 2.9.5, .NET SDK 11.0.100)                                                                                                                                                     |
-| `deno task template:smoke --mode run`            | pass in 41 to 45 s: sync of 784 files and 26 Managed Imports (0 changed against the template's `deno.json`); second build changed none of 806 client files; `deno task check`; first Frame in Chromium; TAE9701 without Deno |
-| `deno task template:smoke --mode aot`            | not run locally (this machine has no Visual Studio C++ tools); runs in the CI `template-aot` job                                                                                                                             |
-| Browser check                                    | the generated Game through its own server and Dev Proxy (smoke step 7, no console errors), the sandbox and the demo through the e2e suite; in the generated Game also `deno task test`, `build`, `fmt --check` and `lint`    |
-| Adversarial review                               | pending                                                                                                                                                                                                                      |
+| Command                                          | Result                                                                                                                                                                                                                             |
+| ------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `deno task format`, `fmt:check`, `lint`, `check` | pass (now including the template client; `check` type-checks it with `templates/check.deno.json`)                                                                                                                                  |
+| `deno task test`                                 | 2892 passed, 0 failed, 34 ignored (2 min 8 s), then the template client: 2 passed                                                                                                                                                  |
+| `deno task test:alloc`                           | 33 passed (19 s)                                                                                                                                                                                                                   |
+| `deno task codegen:check`, `assets:check`        | pass (now including `import-map.json`, `templates/check.deno.json` and the template's Content Folder: 4 Assets)                                                                                                                    |
+| `deno task build`, `deno task check:bundle`      | pass; eager chunks sandbox 328.4 kB and demo 318.5 kB gzip, unchanged since M06 (+4.4 kB and +4.3 kB since M05; budget 8 kB, cap 12 kB)                                                                                            |
+| `TOYART_E2E=1 deno task e2e`                     | 16 passed, 1 ignored (WebGPU), 6 min 54 s; the demo test failed twice at its pause-menu step in 9 runs on this branch (see Open issues)                                                                                            |
+| `TOYART_E2E=1 deno task verify`                  | pass (`dotnet build -c Release` 0 warnings, `dotnet test` 409 passed)                                                                                                                                                              |
+| `dotnet pack -c Release -o artifacts/packages`   | pass, four packages; `ToyArtEngine.Client` 0.1.0 is 1.5 MB (1,554,540 bytes, 784 engine files; **VERIFIED**, no budget yet)                                                                                                        |
+| `deno task doctor`                               | pass in the repo and in a generated Game (Deno 2.9.5, .NET SDK 11.0.100)                                                                                                                                                           |
+| `deno task template:smoke --mode run`            | pass in 19 to 45 s: sync of 784 files and 26 Managed Imports (0 changed against the template's `deno.json`); second build changed none of 806 client files; `deno task check`; first Frame in Chromium; TAE9701 without Deno       |
+| `deno task template:smoke --mode aot`            | not run locally (this machine has no Visual Studio C++ tools); runs in the CI `template-aot` job                                                                                                                                   |
+| Browser check                                    | the generated Game through its own server and Dev Proxy (smoke step 7, no console errors), the sandbox (DevHost) and the demo on their dev servers; in the generated Game also `deno task test`, `build`, `fmt --check` and `lint` |
+| Adversarial review                               | three lenses (packaging, template, smoke and CI), three findings confirmed and fixed: `PrivateAssets="all"` on the Client reference, Games ignore an enclosing repo's MSBuild files, one time budget for the smoke browser step    |
 
 CI (PR pending): the new jobs `template` and `template-aot` have not run yet (each at most
 10 minutes; contract §10.3). Locally the whole `--mode run` smoke takes under a minute with warm
@@ -113,10 +113,10 @@ NuGet restore) come on top, so a few minutes are expected.
 
 ## Open issues
 
-- The demo e2e test (`apps/demo/e2e/demo.e2e.ts`) timed out twice in 8 local runs on this branch
+- The demo e2e test (`apps/demo/e2e/demo.e2e.ts`) timed out twice in 9 local runs on this branch
   waiting for the pause menu after Escape (the route itself passed). Nothing in M07 changes the
   demo's runtime (its eager production chunk is the same size as before), it passed 4 of
-  4 on the base commit and 6 of the last 6 here, so it looks like a load-dependent flake of the
+  4 on the base commit and 7 of the last 7 here (the final verify included), so it looks like a load-dependent flake of the
   key press; watch it in CI.
 - `_IsPublishing` is set early enough on .NET SDK 11.0.100: `dotnet publish` of a Game builds
   the client before resources are collected (contract §0.1; checked by stream A).
