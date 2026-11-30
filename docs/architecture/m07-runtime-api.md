@@ -134,6 +134,7 @@ tools/toolchain/                    new: shared by the doctor, Client Sync and t
 tools/template/
   template_smoke.ts                 `deno task template:smoke` (§10.2)
   template_smoke_checks.ts          pure helpers (+ _test.ts)
+  smoke_output.ts                   live Game server output and the browser-step budget (+ _test.ts)
 templates/content/toyart-game/      the template (§6)
 packages/assets/vite/               + toyart_vite.ts (§7.1)
 packages/engine/vite.ts             + re-export toyartVite
@@ -599,6 +600,13 @@ gets the URL after `--` (`dotnet run --no-launch-profile --project … -- --urls
 npm packages (`nodeModulesDir: auto`). The `aot` mode imports `runNegativeSmoke` and
 `runPositiveSmoke` from `tools/server/aot_smoke.ts` instead of spawning `deno task server:smoke`
 (same checks). In mode `all`, both paths share one generated Game.
+
+Implementation note (review): the browser step has one overall budget of 210 s (`dotnet run`
+start at most 150 s, Vite through the Dev Proxy at most 90 s, `page.goto` and the first Frame at
+most 90 s each, every wait shortened to the time left), so a hang fails in the script, with the
+Game server output, before the 10-minute job limit. The Game server's stdout and stderr are also
+echoed live as `[game] ` lines, so a job GitHub cancels still shows them. The helpers
+(`createLinePrefixer`, `timeoutWithin`) live in `tools/template/smoke_output.ts`.
 
 ### 10.3 CI (`.github/workflows/ci.yml`; every job keeps `timeout-minutes: 10`)
 

@@ -26,6 +26,7 @@ import { chromium } from "playwright";
 import { SWIFTSHADER_FLAGS } from "../../apps/sandbox/e2e/browser_flags.ts";
 import { runNegativeSmoke, runPositiveSmoke } from "../server/aot_smoke.ts";
 import { findFreePort, waitForHttp } from "../server/smoke_checks.ts";
+import { createLinePrefixer, timeoutWithin } from "./smoke_output.ts";
 import {
   describeSnapshotDiff,
   diffSnapshots,
@@ -49,12 +50,18 @@ import {
 
 /** The generated Game's name (`dotnet new -n`). */
 const GAME_NAME = "SmokeGame";
-/** `dotnet run` restores and compiles before `/healthz` answers. */
-const SERVER_TIMEOUT_MS = 240_000;
+/**
+ * The whole browser step (server start, Vite, first Frame). The CI `template` job has 10 minutes
+ * and spends about 5 on setup, pack, builds and `deno task check` before this step, so a hang must
+ * fail here, with the Game server output, before GitHub cancels the job.
+ */
+const BROWSER_BUDGET_MS = 210_000;
+/** `dotnet run` restores and compiles before `/healthz` answers (the Game is already built). */
+const SERVER_TIMEOUT_MS = 150_000;
 /** The Game server starts Vite; its first answer waits for the npm packages and the dep scan. */
-const CLIENT_TIMEOUT_MS = 180_000;
+const CLIENT_TIMEOUT_MS = 90_000;
 /** SwiftShader on a CI runner compiles shaders slowly before the first Frame. */
-const READY_TIMEOUT_MS = 120_000;
+const READY_TIMEOUT_MS = 90_000;
 
 const REPO_ROOT = localPath(new URL("../../", import.meta.url));
 
@@ -217,9 +224,20 @@ async function check(context: SmokeContext): Promise<void> {
   await runOk(context.deno, ["task", "check"], { cwd: context.client, env: context.env });
 }
 
+/**
+ * Reads `stream` into `into` and also echoes it to the console as `[game] ` lines while it runs,
+ * so a job cancelled during a hang still shows what the Game server printed.
+ */
 async function collect(stream: ReadableStream<Uint8Array>, into: string[]): Promise<void> {
   const decoder = new TextDecoder();
-  for await (const chunk of stream) into.push(decoder.decode(chunk, { stream: true }));
+  const encoder = new TextEncoder();
+  const prefixer = createLinePrefixer("[game] ");
+  for await (const chunk of stream) {
+    const text = decoder.decode(chunk, { stream: true });
+    into.push(text);
+    await Deno.stdout.write(encoder.encode(prefixer.push(text)));
+  }
+  await Deno.stdout.write(encoder.encode(prefixer.flush()));
 }
 
 /** Stops `process` and its children (`taskkill /T /F` on Windows, SIGTERM elsewhere). */
@@ -239,6 +257,7 @@ async function stopTree(process: Deno.ChildProcess): Promise<void> {
 
 /** `dotnet run` in Development, then the first Frame in Chromium with no console errors. */
 async function browser(context: SmokeContext): Promise<void> {
+  const deadline = Date.now() + BROWSER_BUDGET_MS;
   const origin = `http://127.0.0.1:${findFreePort()}`;
   const process = new Deno.Command(context.dotnet, {
     args: ["run", "--no-launch-profile", "--project", context.server, "--", "--urls", origin],
@@ -261,16 +280,19 @@ async function browser(context: SmokeContext): Promise<void> {
         await waitForHttp(`${origin}/healthz`, async (response) => {
           await response.body?.cancel();
           return response.status === 200;
-        }, { timeoutMs: SERVER_TIMEOUT_MS, intervalMs: 500 });
+        }, { timeoutMs: timeoutWithin(deadline, Date.now(), SERVER_TIMEOUT_MS), intervalMs: 500 });
         // The Dev Proxy answers 502 until the Vite it started serves index.html.
         await waitForHttp(`${origin}/`, async (response) => {
           const text = await response.text();
           return response.status === 200 && /<html/i.test(text);
-        }, { timeoutMs: CLIENT_TIMEOUT_MS, intervalMs: 1_000 });
+        }, {
+          timeoutMs: timeoutWithin(deadline, Date.now(), CLIENT_TIMEOUT_MS),
+          intervalMs: 1_000,
+        });
       })(),
       exited,
     ]);
-    await Promise.race([firstFrame(origin), exited]);
+    await Promise.race([firstFrame(origin, deadline), exited]);
     console.log("template:smoke: the Game reached its first Frame with no console errors");
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error);
@@ -281,24 +303,29 @@ async function browser(context: SmokeContext): Promise<void> {
   }
 }
 
-/** Opens `origin` in SwiftShader Chromium and waits for `__toyart.state().ready`, failing on errors. */
-async function firstFrame(origin: string): Promise<void> {
+/**
+ * Opens `origin` in SwiftShader Chromium and waits for `__toyart.state().ready`, failing on errors;
+ * every wait ends by `deadline`.
+ */
+async function firstFrame(origin: string, deadline: number): Promise<void> {
   const chrome = await chromium.launch({ args: [...SWIFTSHADER_FLAGS] });
   try {
     const page = await chrome.newPage({ viewport: { width: 640, height: 360 } });
-    page.setDefaultTimeout(READY_TIMEOUT_MS);
+    page.setDefaultTimeout(timeoutWithin(deadline, Date.now(), READY_TIMEOUT_MS));
     const errors: string[] = [];
     page.on("console", (message) => {
       if (message.type() === "error") errors.push(message.text());
     });
     page.on("pageerror", (error) => errors.push(`pageerror: ${error.message}`));
-    await page.goto(`${origin}/`);
+    await page.goto(`${origin}/`, {
+      timeout: timeoutWithin(deadline, Date.now(), READY_TIMEOUT_MS),
+    });
     await page.waitForFunction(
       () =>
         (globalThis as unknown as { __toyart?: { state(): { ready: boolean } } }).__toyart
           ?.state().ready === true,
       undefined,
-      { timeout: READY_TIMEOUT_MS },
+      { timeout: timeoutWithin(deadline, Date.now(), READY_TIMEOUT_MS) },
     );
     if (errors.length > 0) throw new Error(`console errors:\n  ${errors.join("\n  ")}`);
   } finally {
