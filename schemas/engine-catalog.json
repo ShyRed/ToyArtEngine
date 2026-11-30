@@ -2466,6 +2466,11 @@
       "plugin": "world"
     },
     {
+      "doc": "The Game server client behind game.net: Accounts, authenticated HTTP and the Account settings (M06 §13); null when disabled.",
+      "name": "net",
+      "plugin": "engine"
+    },
+    {
       "doc": "The current Perspective (full3d, topDown, sideScroller) and a version that counts changes.",
       "name": "perspective",
       "plugin": "core"

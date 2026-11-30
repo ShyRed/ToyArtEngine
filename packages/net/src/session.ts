@@ -1,0 +1,163 @@
+/**
+ * The session state of one net client (M06 contract §13.1): the access token (in this closure
+ * only, never in storage or a URL, S2), its expiry, the signed-in Account, the change `version`
+ * and listeners, and the single in-flight refresh through the httpOnly refresh cookie.
+ *
+ * Internal module.
+ *
+ * @module
+ */
+
+import { getLogger, isToyArtError } from "@toyart/core";
+import type { Sender, SessionAccess } from "./http_client.ts";
+import { netErrors } from "./net_errors.ts";
+import type { AccountInfo } from "./net_types.ts";
+
+/** The body of every sign-in and refresh answer (`SessionResponse`, §9.7). */
+export interface SessionResponseBody {
+  readonly accessToken: string;
+  /** Seconds until the access token expires. */
+  readonly expiresIn: number;
+  readonly account: AccountInfo;
+}
+
+/** The headers `refresh` and `logout` need besides the cookie (§9.4 CSRF rule). */
+export const CSRF_HEADERS: Readonly<Record<string, string>> = { "X-ToyArt-Csrf": "1" };
+
+/** The session of one net client. */
+export interface Session extends SessionAccess {
+  readonly account: AccountInfo | null;
+  readonly version: number;
+  /** Applies a sign-in answer (guest, register, login, upgrade): always a change. */
+  signIn(body: unknown): AccountInfo;
+  /** Forgets the token and the Account (a change when someone was signed in). */
+  signOut(): void;
+  /**
+   * POST /api/auth/refresh. Resolves to the Account, or null when the server has no session for
+   * this cookie (TAE8608; a signed-in session is signed out locally with one TAE8005 warning).
+   * Network failures (TAE8001) and other problems (TAE8002) reject. Concurrent calls share one
+   * request.
+   */
+  refreshAccount(signal?: AbortSignal): Promise<AccountInfo | null>;
+  onChange(listener: (account: AccountInfo | null) => void): () => void;
+  /** Drops every listener. */
+  dispose(): void;
+}
+
+/** True when two Account descriptions differ in anything but `lastSeenAt`. */
+function accountChanged(a: AccountInfo | null, b: AccountInfo | null): boolean {
+  if (a === null || b === null) return a !== b;
+  return a.id !== b.id || a.displayName !== b.displayName || a.username !== b.username ||
+    a.guest !== b.guest || a.roles.join(",") !== b.roles.join(",");
+}
+
+/** The body as a SessionResponse, or TAE8001 (not a ToyArtEngine answer). */
+function readSessionBody(serverUrl: string, body: unknown): SessionResponseBody {
+  const value = body as Partial<SessionResponseBody> | null;
+  const account = value?.account as Partial<AccountInfo> | undefined;
+  if (
+    typeof value?.accessToken !== "string" || typeof value.expiresIn !== "number" ||
+    typeof account?.id !== "string"
+  ) {
+    throw netErrors.serverUnavailable({ serverUrl, reason: "the session answer is malformed" });
+  }
+  const roles = Array.isArray(account.roles) ? [...account.roles] : ["player"];
+  return {
+    accessToken: value.accessToken,
+    expiresIn: value.expiresIn,
+    account: Object.freeze({
+      id: account.id,
+      displayName: String(account.displayName ?? ""),
+      username: typeof account.username === "string" ? account.username : null,
+      guest: account.guest === true,
+      roles: Object.freeze(roles),
+      createdAt: String(account.createdAt ?? ""),
+      lastSeenAt: String(account.lastSeenAt ?? ""),
+    }),
+  };
+}
+
+/** Creates the session of a client of `serverUrl`; `now` is the clock (tests inject one). */
+export function createSession(
+  send: Sender,
+  serverUrl: string,
+  now: () => number = Date.now,
+): Session {
+  const log = getLogger("net");
+  const listeners = new Set<(account: AccountInfo | null) => void>();
+  let token: string | null = null;
+  let expiresAt = 0;
+  let account: AccountInfo | null = null;
+  let version = 0;
+  let inFlight: Promise<AccountInfo | null> | null = null;
+
+  const notify = () => {
+    version += 1;
+    for (const listener of [...listeners]) listener(account);
+  };
+
+  /** Stores a session answer; `always` makes it a change even for the same Account. */
+  const apply = (body: unknown, always: boolean): AccountInfo => {
+    const session = readSessionBody(serverUrl, body);
+    const previous = account;
+    token = session.accessToken;
+    expiresAt = now() + session.expiresIn * 1000;
+    account = session.account;
+    if (always || accountChanged(previous, account)) notify();
+    return session.account;
+  };
+
+  const signOut = () => {
+    const wasSignedIn = account !== null || token !== null;
+    token = null;
+    expiresAt = 0;
+    account = null;
+    if (wasSignedIn) notify();
+  };
+
+  const doRefresh = async (signal?: AbortSignal): Promise<AccountInfo | null> => {
+    try {
+      const response = await send("POST", "/api/auth/refresh", { headers: CSRF_HEADERS, signal });
+      return apply(response.body, account === null);
+    } catch (error) {
+      if (!isToyArtError(error, "TAE8002") || error.details.code !== "TAE8608") throw error;
+      if (account !== null) log.warn(netErrors.sessionEnded({ serverUrl }));
+      signOut();
+      return null;
+    }
+  };
+
+  const refreshAccount = (signal?: AbortSignal): Promise<AccountInfo | null> => {
+    inFlight ??= doRefresh(signal).finally(() => {
+      inFlight = null;
+    });
+    return inFlight;
+  };
+
+  return {
+    get account() {
+      return account;
+    },
+    get version() {
+      return version;
+    },
+    token: () => token,
+    expiresAt: () => expiresAt,
+    now,
+    async refresh() {
+      const previous = token;
+      const refreshed = await refreshAccount();
+      return refreshed !== null && token !== null && token !== previous;
+    },
+    refreshAccount,
+    signIn: (body) => apply(body, true),
+    signOut,
+    onChange(listener) {
+      listeners.add(listener);
+      return () => void listeners.delete(listener);
+    },
+    dispose() {
+      listeners.clear();
+    },
+  };
+}

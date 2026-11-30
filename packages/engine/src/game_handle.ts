@@ -47,6 +47,8 @@ import type { LogBook } from "./log_book.ts";
 import { type UiRuntime, uiRuntimeInternal } from "@toyart/ui";
 import type { SettingsStore, SettingsStoreInternal } from "./settings/settings_store.ts";
 import type { ConsoleCommands, ConsoleCommandsInternal } from "./dev/console/console_commands.ts";
+import type { NetClient } from "@toyart/net";
+import { netGlueOf } from "./net/net_glue.ts";
 
 /** What both kinds of Game share: lifecycle, stepping, Levels and automation. */
 export abstract class GameHandle implements GameBase {
@@ -66,6 +68,7 @@ export abstract class GameHandle implements GameBase {
   readonly ui: UiRuntime;
   readonly settings: SettingsStore;
   readonly commands: ConsoleCommands;
+  readonly net: NetClient | null;
 
   protected readonly simulation: Simulation;
   protected readonly logBook: LogBook;
@@ -103,6 +106,7 @@ export abstract class GameHandle implements GameBase {
     this.ui = this.world.resource("ui");
     this.settings = this.world.resource("settings");
     this.commands = this.world.resource("consoleCommands");
+    this.net = this.world.resource("net");
     (this.commands as ConsoleCommandsInternal).attachGame(this);
     const host: AutomationHost = {
       game: this,
@@ -123,6 +127,9 @@ export abstract class GameHandle implements GameBase {
     this.assertUsable("start()");
     if (this.#startCalled) throw engineErrors.gameAlreadyStarted({ state: this.#state });
     this.#startCalled = true;
+    // M06 §13.3: the session restore runs alongside the Plugin loads; startPlatform awaits it
+    // (bounded by restoreTimeoutMs) right before the first Frame.
+    netGlueOf(this.world)?.beginRestore();
     try {
       await this.startPlatform();
     } catch (error) {
@@ -243,6 +250,14 @@ export abstract class GameHandle implements GameBase {
     uiRuntimeInternal(this.ui).setLoadingSource(() => level.progress);
   }
 
+  /**
+   * Waits for the session restore and the Account settings (at most `restoreTimeoutMs`, never
+   * throwing, M06 §13.3 and S9). Called by startPlatform right before the first Frame.
+   */
+  protected async awaitAccountRestore(): Promise<void> {
+    await netGlueOf(this.world)?.beforeFirstFrame();
+  }
+
   /** Everything start() does for this kind of Game (§8.3 steps 5 and 6). */
   protected abstract startPlatform(): Promise<void>;
   /** Undo a start that threw. */
@@ -256,6 +271,7 @@ export abstract class GameHandle implements GameBase {
     this.#ready = false;
     try {
       this.stopPlatform();
+      netGlueOf(this.world)?.dispose(); // a pending Account settings upload is sent (keepalive)
       const settings = this.settings as SettingsStoreInternal;
       settings.flushToStorage(); // a change made in the last Frame still reaches storage
       settings.dispose();
@@ -319,6 +335,8 @@ export class HeadlessGameHandle extends GameHandle implements HeadlessGame {
     await this.simulation.load();
     if (this.isStopped) return;
     await this.loadInitialLevel();
+    if (this.isStopped) return;
+    await this.awaitAccountRestore();
   }
 
   protected rollBackStart(): void {}
