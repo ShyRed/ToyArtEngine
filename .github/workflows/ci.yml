@@ -8,7 +8,7 @@
 #             parallel runners by file name prefix (apps/sandbox/e2e/serve_and_test.ts); the
 #             visual shards run the QA-04 cases and upload their actual/diff images (one artifact each)
 #   dotnet  - C# side: format check, build, test (Linux + Windows), pack NuGet packages (artifact)
-#             The e2e shards `server` (M06 §16.3) and `editor` (M08 §21.3) also set up .NET: their
+#             The e2e shards `server` (M06 §16.3) and `editor-server` (M08 §21.3) also set up .NET: their
 #             e2e files run the DevHost.
 #   aot     - Native AOT publish of the DevHost with the embedded sandbox client for win-x64,
 #             linux-x64 and linux-arm64, each on a native runner (zero trim/AOT warnings: warnings
@@ -86,8 +86,10 @@ jobs:
           - { name: ui, only: "ui,dev_server", skip: "", visual: "" }
           # M06 §16.3: server.e2e.ts starts the DevHost (dotnet run) and its own Vite dev server.
           - { name: server, only: server, skip: "", visual: "" }
-          # M08 §21.3: editor.e2e.ts (preview), editor_server.e2e.ts (DevHost) and editor_dev.e2e.ts (Vite dev).
-          - { name: editor, only: editor, skip: "", visual: "" }
+          # M08 §21.3: editor.e2e.ts (preview) and editor_dev.e2e.ts (Vite dev); editor_server.e2e.ts
+          # (DevHost, about 6.5 min on CI) has its own shard to keep each job under 10 min.
+          - { name: editor, only: editor, skip: editor_server, visual: "" }
+          - { name: editor-server, only: editor_server, skip: "", visual: "" }
           - {
               name: rest,
               only: "",
@@ -114,14 +116,14 @@ jobs:
       - name: Install dependencies (lockfile must be up to date)
         run: deno install --frozen
 
-      # Only the server and editor shards run .NET (server.e2e.ts and editor_server.e2e.ts run the DevHost).
+      # Only the server and editor-server shards run .NET (server.e2e.ts and editor_server.e2e.ts run the DevHost).
       - uses: actions/setup-dotnet@v6
-        if: matrix.shard.name == 'server' || matrix.shard.name == 'editor'
+        if: matrix.shard.name == 'server' || matrix.shard.name == 'editor-server'
         with:
           global-json-file: global.json
 
       - name: Cache NuGet packages
-        if: matrix.shard.name == 'server' || matrix.shard.name == 'editor'
+        if: matrix.shard.name == 'server' || matrix.shard.name == 'editor-server'
         uses: actions/cache@v6
         with:
           path: ~/.nuget/packages

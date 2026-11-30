@@ -1913,6 +1913,11 @@ documented in `docs/errors.md` with What / Why / Fix; the errors catalog test le
 - CI shards: new `editor` (`only: editor`, sets up .NET for `editor_server`); `rest.skip` adds
   `editor`; `e2e_shards_test.ts` updated. Every job ≤ 10 minutes; if `editor` exceeds 8 minutes
   locally it splits into `editor` and `editor-server`.
+
+  Implementation note (CI): split on the first CI run, where the shard took 9 min 25 s
+  (`editor_server.e2e.ts` alone about 6.5 min): `editor` runs `editor.e2e.ts` and
+  `editor_dev.e2e.ts` (`skip: editor_server`), `editor-server` runs `editor_server.e2e.ts` and is
+  the shard that sets up .NET.
 - QA-15 / template: `template_smoke.ts` step 7 also presses F1 after the first Frame, waits for
   `[data-toyart-editor]` and `__toyart.state().editor.mode === "edit"`, presses F1 again and
   expects `"play"`, with no console errors (the "editor_e2e against the template Game"

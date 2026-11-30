@@ -56,7 +56,7 @@ ADRs 0063–0066; the user guide is [docs/editor.md](../editor.md).
 - Saving with revision checks, client-side three-way merge and local Drafts
   ([ADR 0066](../adr/0066-editor-saves-with-client-side-merge-and-drafts.md)).
 - Tests: the exit-criteria tests of contract §21.1, the e2e files `editor.e2e.ts`,
-  `editor_server.e2e.ts` and `editor_dev.e2e.ts` in a new CI shard `editor`, `check:bundle`
+  `editor_server.e2e.ts` and `editor_dev.e2e.ts` in new CI shards `editor` and `editor-server`, `check:bundle`
   editor markers, and the F1 step of `deno task template:smoke` in the generated Game.
 - Docs: `docs/editor.md`, the TAE96xx range and TAE1115 in `docs/errors.md`, the CONTEXT.md terms
   (Edit State, Test Run, Editor Command, Selection, Gizmo, View Override, Draft, Editor
