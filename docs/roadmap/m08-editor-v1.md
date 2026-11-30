@@ -1,6 +1,6 @@
 # M08 Editor v1
 
-**Status:** planned · **Depends on:** [M02](m02-physics-and-controllers.md), [M06](m06-server-foundations.md) · **Features:** 22 · [Roadmap](README.md)
+**Status:** in progress · **Depends on:** [M02](m02-physics-and-controllers.md), [M06](m06-server-foundations.md) · **Features:** 22 · [Roadmap](README.md)
 
 ## Goal
 
