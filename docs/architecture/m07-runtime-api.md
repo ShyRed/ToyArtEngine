@@ -351,6 +351,21 @@ from the String Table; a pause Screen (Escape / Start) with Resume using `@toyar
 It MUST expose `window.__toyart` in dev builds like the demo (engine default) so the smoke test
 sees `state().ready`.
 
+**Implementation note (stream B).** Files added to the list above: `.template.config/dotnetcli.host.json`
+(maps the `EngineSource` symbol to the CLI name `--engine-source`; `EngineVersion` keeps
+`--EngineVersion`), a computed symbol `HasEngineSource` that excludes `nuget.config` when the option
+is empty, `.gitattributes` (`* text=auto eol=lf`: the committed manifest records content hashes, which
+a CRLF checkout would break) and `client/content/prefabs/` (`prefab.block`, `prefab.marble`). The
+starter collects marbles: Component `marble`, Resource `marbles` (`collected`, `total`), Level
+Script `playroom` (counts the Level's marbles) and System `game.collectMarbles` in Plugin `game`
+(`src/marbles.ts`, `src/game_plugin.ts`); Plugin `gameUi` (`src/ui/`) adds the HUD counter
+(`hudCounter`, key `hud.marbles`, top-left Slot) and the pause Screen `game.pause`, and only the
+page adds it. Plugin, Screen and export names avoid the `ToyGame` source name, so a generated Game
+does not get them renamed. The Project name is the `lower_safe_name` form, so a Game name must give
+a lower-case kebab name (letters and digits; `.`, `-` or `_` in the name would fail `defineProject`
+with TAE9012). The committed manifest's `$schema` points at the engine repo's `schemas/` folder and
+does not resolve in a generated Game (harmless; the Game-side tools of §12 fix it).
+
 ### 6.3 Client tasks (`client/deno.json`)
 
 | Task       | Command                                                                     |
@@ -360,6 +375,12 @@ sees `state().ready`.
 | `build`    | `deno run -A npm:vite build --configLoader native`                          |
 | `check`    | `deno check main.ts toyart.project.ts vite.config.ts src/`                  |
 | `doctor`   | `deno run --allow-run --allow-env tools/doctor.ts`                          |
+
+**Implementation note (stream B).** One more task, `test`: `deno test --allow-read src/` (the
+headless test of §10.4). The client `deno.json` also carries `fmt` options equal to the repo's
+(`lineWidth` 100; generated documents, the manifest and `content/schemas/` excluded), so a Game's
+`deno fmt` and the repo's agree, and one Game key, `"@std/assert": "jsr:@std/assert@1.0.19"`, after
+the managed entries (the test imports it).
 
 ### 6.4 Template content in the engine repo
 
@@ -374,6 +395,21 @@ sees `state().ready`.
   `node_modules/` excluded).
 - The committed `client/deno.json` managed entries equal a fresh `applyManagedImports` result for
   the current `import-map.json` (tested), so a generated Game's first sync changes no import.
+
+**Implementation note (stream B).** The root `deno.json` `exclude` keeps `templates/` and
+un-excludes the client (`"!templates/content/toyart-game/client/"`), so explicit paths in `fmt`,
+`lint`, `check` and `test` reach it; `templates/content/*/client/content/schemas/` joins the `fmt`
+excludes. Under the root config the client resolves `@toyart/*` through the workspace, so
+`deno task test` also runs `templates/content/toyart-game/client/` (the headless test of §10.4), as
+a second `deno test --allow-read` call: the client is not a workspace member, and type-checked in
+one program with the package tests its `declare module "@toyart/engine"` augmentations break theirs.
+`deno task check` runs `deno check --no-lock --config templates/check.deno.json
+templates/content/toyart-game/client/` (`--no-lock`: no `templates/deno.lock`). That check includes
+`src/*_test.ts`, so `templates/check.deno.json` must also map the client's own (non-managed)
+`imports` keys (`@std/assert`), and it should exclude `**/.toyart/`, `**/dist/`, `**/node_modules/`.
+`tools/assets/projects.ts` lists the template client in `TEMPLATE_PROJECT_FOLDERS`; the tests that
+list every Project (`tools/assets/projects_test.ts`, `tools/assets/import_test.ts`,
+`tools/schemas_test.ts`) now expect `["demo", "sandbox", "toygame"]`.
 
 ---
 

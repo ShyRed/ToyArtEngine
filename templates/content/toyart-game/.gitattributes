@@ -1,0 +1,3 @@
+# Keep text files LF on every platform: client/content/assets.manifest.json records the hash of each
+# content file's bytes, and a CRLF checkout would no longer match it.
+* text=auto eol=lf

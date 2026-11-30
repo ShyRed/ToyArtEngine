@@ -1,0 +1,64 @@
+# AGENTS.md
+
+ToyGame is a game made with ToyArtEngine: a C# server (`Server/`, ASP.NET Core, Native AOT) and a
+TypeScript client (`client/`, Deno + Vite, three.js WebGPU, Rapier physics) with a handcrafted toy
+look. The client uses only the engine's public API: `@toyart/engine`, `@toyart/engine/vite` and
+`@toyart/engine/preact`.
+
+## Map
+
+| Path                       | What lives there                                                                                                        |
+| -------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `client/main.ts`           | The page: `createGame({ container: "#game", project })`, the UI Plugin, `start()`                                       |
+| `client/toyart.project.ts` | The Project Definition (`defineProject`): Plugin, Level Scripts, first Level, strings                                   |
+| `client/src/`              | Gameplay: Components, Resources and Systems (`marbles.ts`) in the Plugin (`game_plugin.ts`)                             |
+| `client/src/ui/`           | HUD (`marble_counter.ts`) and Screens (`pause_screen.ts`) in the UI Plugin                                              |
+| `client/src/*_test.ts`     | Headless tests: `createGame({ headless: true, project })`, injected input, `game.step`                                  |
+| `client/content/`          | Content Folder: `levels/*.level.json`, `prefabs/*.prefab.json`, `strings/<locale>.strings.json`, `assets.manifest.json` |
+| `client/vite.config.ts`    | `plugins: toyartVite()`                                                                                                 |
+| `client/.toyart/engine/`   | Engine source copied by Client Sync. Generated: never edit, never commit                                                |
+| `client/tools/doctor.ts`   | `deno task doctor` (a copy shipped by the engine; do not edit)                                                          |
+| `Server/Program.cs`        | `AddToyArtEngine().UseEmbeddedClient(...)`, `MapToyArtEngine()`                                                         |
+| `Server/appsettings*.json` | Server settings (`ToyArt:*`); Development runs Vite in `client/` through the Dev Proxy                                  |
+
+## Commands
+
+| Goal                          | Command                                                                        |
+| ----------------------------- | ------------------------------------------------------------------------------ |
+| Check the tools are installed | `deno task doctor` (in `client/`)                                              |
+| Run the Game (server + Vite)  | `dotnet run --project Server`, open http://localhost:5000                      |
+| Client only, without a server | `deno task dev:vite` (in `client/`), http://localhost:5173                     |
+| Type-check the client         | `deno task check` (in `client/`)                                               |
+| Headless tests                | `deno task test` (in `client/`)                                                |
+| Format and lint               | `deno fmt` and `deno lint` (in `client/`); `dotnet format` (C#)                |
+| Build the server              | `dotnet build Server` (also runs Client Sync when the engine version changed)  |
+| Publish one binary            | `dotnet publish Server -c Release -r linux-x64` (builds and embeds the client) |
+
+## Rules
+
+- **Data first.** Components are plain serializable data (`defineComponent`), Systems are functions
+  (`defineSystem`), Resources hold shared state (`defineResource`). Register them in a Plugin
+  (`definePlugin`) that the Project Definition lists. three.js objects are derived render state,
+  never the source of truth.
+- **Levels and Prefabs are JSON documents** in `client/content/`. Place Entities there; reference
+  Assets by Asset ID (`prefab.marble`, `level.playroom`), never by path. Keep the canonical form:
+  sorted keys, a complete `componentVersions`, a Stable ID (`id`) on every entry.
+- **Content in dev and in release.** The dev server scans `client/content/` live, so new and edited
+  documents work at once. A release build ships the files listed in the committed
+  `assets.manifest.json`; the tools that regenerate it for Games come with a later engine version.
+- **UI is HTML/CSS** on the engine's Overlay, never drawn into the canvas. Texts come from String
+  Tables: put the key in `data-toy-text` or a HUD widget's `key`, add the English text to
+  `content/strings/en.strings.json`. Create elements through `ui.document`, not the global
+  `document`, so headless tests can use a fake one.
+- **Server authority.** The server owns persistence, Accounts and validation. Anything that affects
+  gameplay across clients belongs on the server; visual variation stays on the client.
+- **Do not edit generated files:** `client/.toyart/`, `client/dist/`, `client/content/schemas/`,
+  `client/content/assets.manifest.json`, and the `@toyart/*` and engine npm entries of
+  `client/deno.json` (Client Sync rewrites them on an engine upgrade; your own entries stay).
+- **Tests.** Every behaviour change gets a headless test next to the code (`*_test.ts`).
+- **Errors** carry a `TAEnnnn` code; the engine's error catalog explains each one and how to fix it.
+
+## Engine upgrade
+
+Change the version of both ToyArtEngine `PackageReference`s in `Server/ToyGame.Server.csproj` and
+run `dotnet build Server`.

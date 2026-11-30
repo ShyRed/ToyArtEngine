@@ -55,7 +55,8 @@
     "**/node_modules/",
     "**/dist/",
     "**/.toyart/",
-    "templates/"
+    "templates/",
+    "!templates/content/toyart-game/client/"
   ],
   "fmt": {
     "lineWidth": 100,
@@ -68,7 +69,8 @@
       "**/*.asset.json",
       "**/assets.manifest.json",
       "schemas/",
-      "apps/*/content/schemas/"
+      "apps/*/content/schemas/",
+      "templates/content/*/client/content/schemas/"
     ]
   },
   "lint": {
@@ -126,12 +128,12 @@
       "command": "deno run --allow-read --allow-write apps/sandbox/recordings/make_recordings.ts"
     },
     "check": {
-      "description": "Type-check all TypeScript (packages, protocol, tools; then apps as a separate program, see M01 contract §16)",
-      "command": "deno check packages/ protocol/ tools/ && deno check apps/"
+      "description": "Type-check all TypeScript (packages, protocol, tools; then apps as a separate program, see M01 contract §16; then the toyart-game template client against the repo source, M07 §6.4)",
+      "command": "deno check packages/ protocol/ tools/ && deno check apps/ && deno check --no-lock --config templates/check.deno.json templates/content/toyart-game/client/"
     },
     "test": {
-      "description": "Run all Deno unit tests (type_maps_test and layering_test run deno subprocesses and write temp files)",
-      "command": "deno test --allow-read --allow-write --allow-run=deno --allow-env packages/ apps/ protocol/ tools/"
+      "description": "Run all Deno unit tests (type_maps_test and layering_test run deno subprocesses and write temp files); then the template client's as a separate program (its Component augmentations of @toyart/engine would clash with the package tests')",
+      "command": "deno test --allow-read --allow-write --allow-run=deno --allow-env packages/ apps/ protocol/ tools/ && deno test --allow-read templates/content/toyart-game/client/"
     },
     "test:alloc": {
       "description": "PERF-05 allocation and heap-growth gates (needs --expose-gc; --allow-read for the render pose sampler fixture)",
@@ -142,16 +144,16 @@
       "command": "deno bench --allow-read packages/ apps/"
     },
     "lint": {
-      "description": "Lint all TypeScript (generated code excluded; toyart lint plugin)",
-      "command": "deno lint packages/ apps/ protocol/ tools/"
+      "description": "Lint all TypeScript, the template client included (generated code excluded; toyart lint plugin)",
+      "command": "deno lint packages/ apps/ protocol/ tools/ templates/content/toyart-game/client/"
     },
     "fmt": {
-      "description": "Format the TypeScript side",
-      "command": "deno fmt deno.json packages/ apps/ protocol/ tools/"
+      "description": "Format the TypeScript side (the template client included)",
+      "command": "deno fmt deno.json packages/ apps/ protocol/ tools/ templates/content/toyart-game/client/"
     },
     "fmt:check": {
       "description": "Check formatting of the TypeScript side",
-      "command": "deno fmt --check deno.json packages/ apps/ protocol/ tools/"
+      "command": "deno fmt --check deno.json packages/ apps/ protocol/ tools/ templates/content/toyart-game/client/"
     },
     "format": {
       "description": "Format everything: TypeScript (deno fmt) and C# (dotnet format)",
