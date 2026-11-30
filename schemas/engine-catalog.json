@@ -2636,8 +2636,12 @@
       "plugin": "physics"
     },
     {
-      "after": [],
-      "before": [],
+      "after": [
+        "physicsWriteback"
+      ],
+      "before": [
+        "core.hierarchy"
+      ],
       "doc": "Applies the current Level's settings: kill plane (back to the spawn point, levelFellOut), camera bounds and the cameraRig used for rig auto.",
       "name": "world.levelSettings",
       "order": 3,
