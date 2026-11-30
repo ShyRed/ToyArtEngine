@@ -18,7 +18,10 @@ A person or AI agent working on ToyArtEngine itself.
 _Avoid_: Contributor (when the distinction matters)
 
 **Player**:
-A person playing a game built with ToyArtEngine, identified by an Account.
+A person playing a game built with ToyArtEngine, identified by an Account. A Player is not an
+Account: the Account is the stored identity, the Player a participant in a running Game (M09), and
+several Local Players may share one connection
+([ADR 0056](docs/adr/0056-accounts-players-and-connections-are-separate.md)).
 _Avoid_: User, client (a client is software)
 
 **Player Character**:
@@ -28,17 +31,25 @@ gear, enters a Camera Zone or is despawned; a Player is the person.
 _Avoid_: Hero, avatar, "the Player" for the Entity
 
 **Account**:
-A Player's identity on a game's server: either a guest or a username/password account.
-_Avoid_: Profile, login
+An identity on a Game server, stored by the server: a Guest Account or a registered one (username
+and password), with a display name, roles (`player`, `editor`, `admin`) and its copy of the
+`settings` document. Access Tokens name Accounts.
+_Avoid_: User, profile, player account, login
+
+**Guest Account**:
+An Account without username and password, kept by its Refresh Token cookie; an upgrade turns it
+into a registered Account with the same id and data.
+_Avoid_: Anonymous user, temporary account
 
 **Game**:
 One product built with ToyArtEngine: a server project plus a client project made from the template.
 _Avoid_: App (reserved for engine-repo hosts such as the sandbox), title
 
 **Project**:
-The editable content of a Game stored by its server: Levels, Prefabs, Recipes and Assets. Before
-server storage (M06) a Project lives in an engine-repo app's content folder and is declared by a
-Project Definition.
+The editable content of a Game: Levels, Prefabs, Recipes and Assets, declared by a Project
+Definition. Stored by the server since M06 (one Project per server, `ToyArt:Project:Id`): in the
+Content Folder in Development (Files Mode), in SQLite over the shipped content in Production
+(Database Mode).
 _Avoid_: Workspace, solution (those are tooling terms)
 
 **Project Definition**:
@@ -563,6 +574,54 @@ _Avoid_: Command, RPC, Action (that is input)
 A Game Developer's C# code on the server that validates and executes one kind of Game Action.
 _Avoid_: Server script, authoritative logic, RPC handler
 
+## Server, accounts and Project storage
+
+**Session**:
+One sign-in of an Account: a Refresh Token family, revoked by sign-out or when a used Refresh Token
+is presented again.
+_Avoid_: Login (as a noun), connection (that is a transport, M09), Room
+
+**Access Token**:
+The short-lived (15 min) HMAC-signed `tae1` token that names an Account and its Session; held only
+in client memory and sent only in the `Authorization` header.
+_Avoid_: JWT, bearer (alone), auth token
+
+**Refresh Token**:
+The long-lived random value in the httpOnly `toyart_refresh` cookie that renews an Access Token;
+stored hashed on the server and rotated on every use.
+_Avoid_: Remember-me token, session token
+
+**Project Document**:
+A Data Document that is an Asset of the server's Project (`level.`, `prefab.`, `anim.` or `data.`
+Asset IDs), read and written through the Project API.
+_Avoid_: File, resource, project file
+
+**Revision**:
+An opaque version token of a Project Document (`sha256-<hex>` or `r<n>`) that a save must name to
+succeed; clients compare it and never parse it.
+_Avoid_: Version (that is `formatVersion`), etag (alone)
+
+**Files Mode**:
+The Project store that reads and writes the Game's Content Folder (the Development default), so
+server-side edits land in git.
+_Avoid_: Dev storage, local mode
+
+**Database Mode**:
+The Project store that keeps Revisions in SQLite over the read-only shipped Content Folder (the
+default outside Development).
+_Avoid_: Production storage, cloud mode
+
+**Dev Proxy**:
+The Development-only part of the server that forwards every request no endpoint handles to the
+Vite dev server (WebSocket HMR included) and starts Vite when nothing answers, so the browser sees
+one origin.
+_Avoid_: Reverse proxy (in general), Vite middleware
+
+**Upload Validation**:
+The checks every uploaded Asset passes before anything is stored: magic-byte sniffing, size, image
+dimensions and glTF structure.
+_Avoid_: Virus scan, file check
+
 ## Input
 
 **Action**:
@@ -739,7 +798,7 @@ _Avoid_: Translation file, language pack, locale file
 **Local Settings**:
 The Player's persistent choices on one device (locale, quality, UI Theme pin, Binding overrides,
 accessibility, Game values): one `settings` Data Document in `localStorage`, the Resource
-`settings`.
+`settings`. Since M06 a signed-in Account keeps a copy that wins at sign-in.
 _Avoid_: Preferences, config, options (as the stored data)
 
 **Console Command**:
@@ -824,7 +883,10 @@ _Avoid_: Vendoring, engine install, copy step
   **Recipe** for procedural parameters.
 - **"Snapshot"** is network state at a Tick; persisted state is a **Save**.
 - **"Ownership"** (who simulates) is not **Authority** (who decides); the server always has final Authority.
-- **"Session"** is not a domain term. Use **Room** for a running Level instance and **Account** for identity.
+- **"Session"** means only a sign-in (a Refresh Token family). Use **Room** for a running Level
+  instance and **Account** for identity.
+- **"Version"** of a document: `formatVersion` is its **Format Version**; a stored state of a
+  Project Document is a **Revision**.
 - **"Behavior"** uses American spelling in code and docs.
 - **"ID"** alone is ambiguous: say **Asset ID** (content), **Stable ID** (persistent Entity identity)
   or EntityId (the in-memory number).
