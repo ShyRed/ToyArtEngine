@@ -66,3 +66,6 @@ Native AOT binary that serves the Game. Outside Development the server needs
 Set the new version in both `PackageReference`s of `Server/ToyGame.Server.csproj`, then run
 `dotnet build Server`. The build copies the new engine into `client/.toyart/engine/` and updates the
 `@toyart/*` and engine npm entries of `client/deno.json`; your own entries there stay as they are.
+
+Keep `PrivateAssets="all"` on the `ToyArtEngine.Client` reference: it keeps Client Sync and the
+client embed out of projects that reference `Server/`, such as a test project.

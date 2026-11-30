@@ -17,7 +17,7 @@ and the MSBuild targets that sync, build and embed a Game's client
 
 ## Targets
 
-Any project that references this package (directly or transitively, usually a Game's
+Any project that references this package (usually a Game's
 `Server/<Game>.Server.csproj`) imports `ToyArtEngine.Client.targets`. In build order:
 
 | Target                     | When                                                      | What                                                                                                                                                                                                                                                                                |
@@ -26,6 +26,13 @@ Any project that references this package (directly or transitively, usually a Ga
 | `ToyArtClientSync`         | After `Restore`, before `BeforeBuild`                     | When `client/.toyart/engine.stamp` (the Engine Stamp) differs from the package version, runs `tools/client_sync.ts`: replaces `client/.toyart/engine/` with `engine/`, rewrites the Managed Imports of `client/deno.json` and writes the stamp last. An unchanged build writes nothing. |
 | `ToyArtBuildClient`        | Before `PrepareForBuild`, while publishing                | Runs `deno task build` in the client folder: TAE9706 when it fails, TAE9707 when `dist/index.html` is missing afterwards.                                                                                                                                                            |
 | `ToyArtEmbedClient`        | Before `PrepareForBuild`, after the client build, Release | Embeds `client/dist/**` as `toyart-client/<path>` resources for `UseEmbeddedClient`. Without `dist/` it prints a message, except while publishing (TAE9707).                                                                                                                         |
+
+Reference the package with `PrivateAssets="all"`, as the template does:
+`<PackageReference Include="ToyArtEngine.Client" Version="..." PrivateAssets="all" />`. The targets
+ship under `buildTransitive/`, which NuGet's default `PrivateAssets` does not cover, so without it
+every project that references the server project (a test project, say) would also run Client Sync
+against a client folder relative to itself (TAE9704) and embed the client. Any other project that
+consumes the package directly sets `ToyArtClientSync=false` and `ToyArtEmbedClient=false`.
 
 Client Sync owns the **Managed Imports** of `client/deno.json`: every `imports` key starting with
 `@toyart/` and every npm name in `import-map.json`, plus `compilerOptions.jsx` and

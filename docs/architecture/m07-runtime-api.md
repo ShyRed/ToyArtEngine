@@ -388,6 +388,13 @@ from the String Table; a pause Screen (Escape / Start) with Resume using `@toyar
 It MUST expose `window.__toyart` in dev builds like the demo (engine default) so the smoke test
 sees `state().ready`.
 
+**Implementation note (review).** The `ToyArtEngine.Client` reference in `<Name>.Server.csproj`
+carries `PrivateAssets="all"`. The targets ship under `buildTransitive/`, which NuGet's default
+`PrivateAssets` (`contentfiles;analyzers;build`) does not cover, so without it every project that
+references `Server/` (a test project) would run Client Sync against a client folder relative to
+itself (TAE9704), race the server's sync on a parallel build and embed `client/dist/` too.
+`tools/template/template_server_project_test.ts` checks the attribute.
+
 **Implementation note (stream B).** Files added to the list above: `.template.config/dotnetcli.host.json`
 (maps the `EngineSource` symbol to the CLI name `--engine-source`; `EngineVersion` keeps
 `--EngineVersion`), a computed symbol `HasEngineSource` that excludes `nuget.config` when the option

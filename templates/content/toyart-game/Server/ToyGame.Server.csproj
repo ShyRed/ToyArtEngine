@@ -15,9 +15,10 @@
       The engine's TypeScript source and build targets: every build checks Deno and, when this
       version differs from client/.toyart/engine.stamp, copies the engine into client/.toyart/engine/
       and updates the @toyart/* and npm entries of client/deno.json (Client Sync). `dotnet publish`
-      builds the client and embeds client/dist/ in the binary.
+      builds the client and embeds client/dist/ in the binary. PrivateAssets="all" keeps these
+      targets out of projects that reference this one (a test project, say): keep it.
     -->
-    <PackageReference Include="ToyArtEngine.Client" Version="TOYART_ENGINE_VERSION" />
+    <PackageReference Include="ToyArtEngine.Client" Version="TOYART_ENGINE_VERSION" PrivateAssets="all" />
   </ItemGroup>
 
 </Project>
