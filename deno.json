@@ -199,6 +199,10 @@
       "description": "DEV-21: check that Deno and the .NET SDK are installed and new enough (TAE9702, TAE9703)",
       "command": "deno run --allow-run --allow-env tools/toolchain/doctor.ts"
     },
+    "template:smoke": {
+      "description": "QA-15: pack the engine, generate a Game with dotnet new toyart-game, build it twice, deno task check, run it to its first Frame in Chromium, build without Deno (TAE9701), publish it with Native AOT and smoke the binary; --mode run|aot|all (default all), --dry-run, --keep",
+      "command": "deno run -A tools/template/template_smoke.ts"
+    },
     "e2e:install": {
       "description": "Install the Playwright Chromium build matching the pinned playwright version",
       "command": "deno run -A npm:playwright@1.63.0 install --with-deps chromium"

@@ -1,0 +1,420 @@
+/**
+ * `deno task template:smoke [--mode run|aot|all]` (QA-15, M07 contract §10.2): makes a Game the
+ * way Game Developers make one and proves it works, in a fresh temp folder.
+ *
+ * 1. `dotnet pack` the engine into `<temp>/feed`, `dotnet new install` the template package into a
+ *    custom hive (the user's template list stays untouched).
+ * 2. `dotnet new toyart-game -n SmokeGame --engine-source <feed>`.
+ * 3. `run`: the first `dotnet build` syncs the client (Engine Stamp, engine copy, Managed Imports
+ *    equal to the engine repo's import maps, I3); a second build changes no file under `client/`
+ *    (I2); `deno task check` in `client/`; `dotnet run` in Development, then Playwright (SwiftShader
+ *    Chromium) waits for `window.__toyart.state().ready` with no console errors; the process tree is
+ *    stopped; a build with Deno removed from PATH (stamp deleted) fails with TAE9701 (DEV-21).
+ * 4. `aot`: `dotnet publish -c Release -r <runner rid>` and the `server:smoke` checks
+ *    (`tools/server/aot_smoke.ts`) on the Game binary.
+ *
+ * Every Game step runs with `NUGET_PACKAGES` and `DOTNET_CLI_HOME` inside the temp folder, so a
+ * repacked 0.1.0 never comes from a stale cache. The repo pack itself uses the normal NuGet cache
+ * (the CI job caches it for that restore). `--dry-run` prints the steps; `--keep` keeps the temp
+ * folder. Not part of `deno task test` or `ci`: it needs the .NET SDK, Playwright's Chromium and
+ * minutes.
+ *
+ * @module
+ */
+
+import { chromium } from "playwright";
+import { SWIFTSHADER_FLAGS } from "../../apps/sandbox/e2e/browser_flags.ts";
+import { runNegativeSmoke, runPositiveSmoke } from "../server/aot_smoke.ts";
+import { findFreePort, waitForHttp } from "../server/smoke_checks.ts";
+import {
+  describeSnapshotDiff,
+  diffSnapshots,
+  expectedFailureProblem,
+  findExecutable,
+  findTemplatePackage,
+  gameBinaryName,
+  managedImportProblems,
+  type PackageImportMapLike,
+  parseTemplateSmokeArguments,
+  pathOf,
+  pathWithout,
+  runnerRid,
+  smokeEnvironment,
+  type SmokeStepId,
+  snapshotMtimes,
+  stepsForMode,
+  treeKillCommand,
+  withPath,
+} from "./template_smoke_checks.ts";
+
+/** The generated Game's name (`dotnet new -n`). */
+const GAME_NAME = "SmokeGame";
+/** `dotnet run` restores and compiles before `/healthz` answers. */
+const SERVER_TIMEOUT_MS = 240_000;
+/** The Game server starts Vite; its first answer waits for the npm packages and the dep scan. */
+const CLIENT_TIMEOUT_MS = 180_000;
+/** SwiftShader on a CI runner compiles shaders slowly before the first Frame. */
+const READY_TIMEOUT_MS = 120_000;
+
+const REPO_ROOT = localPath(new URL("../../", import.meta.url));
+
+/** The local path of a file: URL without a trailing slash ("/D:/repo/" becomes "D:/repo"). */
+function localPath(url: URL): string {
+  return decodeURIComponent(url.pathname).replace(/^\/([A-Za-z]:)/, "$1").replace(/\/$/, "");
+}
+
+/** Everything the steps share. */
+interface SmokeContext {
+  readonly temp: string;
+  readonly feed: string;
+  readonly hive: string;
+  readonly game: string;
+  readonly server: string;
+  readonly client: string;
+  readonly publish: string;
+  /** The parent environment with the isolated NuGet and .NET CLI folders. */
+  readonly env: Record<string, string>;
+  /** Absolute `dotnet` (found on the original PATH, so the Deno-missing PATH still runs it). */
+  readonly dotnet: string;
+  /** The running Deno. */
+  readonly deno: string;
+  /** Set by `pack`: the version of every package in the feed. */
+  packageVersion: string;
+}
+
+function isFile(path: string): boolean {
+  try {
+    return Deno.statSync(path).isFile;
+  } catch {
+    return false;
+  }
+}
+
+/** A finished command: exit code and (when captured) its output. */
+interface CommandResult {
+  readonly code: number;
+  readonly output: string;
+}
+
+/** Runs `command args` in `cwd` with exactly `env`; output goes to the console unless captured. */
+async function run(
+  command: string,
+  args: readonly string[],
+  options: { cwd: string; env: Record<string, string>; capture?: boolean },
+): Promise<CommandResult> {
+  console.log(`$ ${[command, ...args].join(" ")}   (in ${options.cwd})`);
+  const output = await new Deno.Command(command, {
+    args: [...args],
+    cwd: options.cwd,
+    env: options.env,
+    clearEnv: true,
+    stdin: "null",
+    stdout: options.capture ? "piped" : "inherit",
+    stderr: options.capture ? "piped" : "inherit",
+  }).output();
+  const decoder = new TextDecoder();
+  const text = options.capture ? decoder.decode(output.stdout) + decoder.decode(output.stderr) : "";
+  return { code: output.code, output: text };
+}
+
+/** Like {@link run} but throws on a non-zero exit. */
+async function runOk(
+  command: string,
+  args: readonly string[],
+  options: { cwd: string; env: Record<string, string> },
+): Promise<void> {
+  const result = await run(command, args, options);
+  if (result.code !== 0) {
+    throw new Error(`${command} ${args.join(" ")} exited with code ${result.code}`);
+  }
+}
+
+async function readJson<T>(path: string): Promise<T> {
+  return JSON.parse(await Deno.readTextFile(path)) as T;
+}
+
+async function pack(context: SmokeContext): Promise<void> {
+  // The repo restore uses the normal NuGet cache (CI caches it); only the Game is isolated.
+  await runOk(context.dotnet, ["pack", "-c", "Release", "-o", context.feed], {
+    cwd: REPO_ROOT,
+    env: { ...Deno.env.toObject(), DOTNET_NOLOGO: "1", DOTNET_CLI_TELEMETRY_OPTOUT: "1" },
+  });
+  const files: string[] = [];
+  for await (const entry of Deno.readDir(context.feed)) if (entry.isFile) files.push(entry.name);
+  context.packageVersion = findTemplatePackage(files).version;
+}
+
+async function install(context: SmokeContext): Promise<void> {
+  const template = findTemplatePackage(
+    [...Deno.readDirSync(context.feed)].map((entry) => entry.name),
+  );
+  await runOk(context.dotnet, [
+    "new",
+    "install",
+    `${context.feed}/${template.file}`,
+    "--debug:custom-hive",
+    context.hive,
+  ], { cwd: context.temp, env: context.env });
+}
+
+async function generate(context: SmokeContext): Promise<void> {
+  await runOk(context.dotnet, [
+    "new",
+    "toyart-game",
+    "-n",
+    GAME_NAME,
+    "-o",
+    context.game,
+    "--engine-source",
+    context.feed,
+    "--debug:custom-hive",
+    context.hive,
+  ], { cwd: context.temp, env: context.env });
+}
+
+function dotnetBuild(context: SmokeContext, env = context.env, capture = false) {
+  return run(context.dotnet, ["build", context.server], { cwd: context.game, env, capture });
+}
+
+/** First build: Client Sync wrote the stamp, the engine copy and the Managed Imports (§4, I3). */
+async function firstBuild(context: SmokeContext): Promise<void> {
+  const result = await dotnetBuild(context);
+  if (result.code !== 0) throw new Error(`the first dotnet build exited with ${result.code}`);
+  const stamp = (await Deno.readTextFile(`${context.client}/.toyart/engine.stamp`)).trim();
+  if (stamp !== context.packageVersion) {
+    throw new Error(`the Engine Stamp is ${stamp}, the package version ${context.packageVersion}`);
+  }
+  for (const file of ["core/mod.ts", "engine/mod.ts"]) {
+    if (!isFile(`${context.client}/.toyart/engine/${file}`)) {
+      throw new Error(`Client Sync did not copy .toyart/engine/${file}`);
+    }
+  }
+  const mapPath = `${REPO_ROOT}/server/src/ToyArtEngine.Client/import-map.json`;
+  const problems = managedImportProblems(
+    await readJson(`${context.client}/deno.json`),
+    await readJson(`${REPO_ROOT}/deno.json`),
+    await readJson<PackageImportMapLike>(mapPath),
+  );
+  if (problems.length > 0) {
+    throw new Error(`the Managed Imports differ from the engine:\n  ${problems.join("\n  ")}`);
+  }
+  console.log(`template:smoke: Client Sync ${stamp}, Managed Imports equal the engine's`);
+}
+
+/** Second build: no file under `client/` (outside `node_modules/` and `dist/`) changes (I2). */
+async function secondBuild(context: SmokeContext): Promise<void> {
+  const before = await snapshotMtimes(context.client);
+  const result = await dotnetBuild(context);
+  if (result.code !== 0) throw new Error(`the second dotnet build exited with ${result.code}`);
+  const changes = describeSnapshotDiff(diffSnapshots(before, await snapshotMtimes(context.client)));
+  if (changes.length > 0) {
+    throw new Error(`the second build touched client/:\n  ${changes.join("\n  ")}`);
+  }
+  console.log(`template:smoke: the second build changed none of ${before.size} client files`);
+}
+
+async function check(context: SmokeContext): Promise<void> {
+  await runOk(context.deno, ["task", "check"], { cwd: context.client, env: context.env });
+}
+
+async function collect(stream: ReadableStream<Uint8Array>, into: string[]): Promise<void> {
+  const decoder = new TextDecoder();
+  for await (const chunk of stream) into.push(decoder.decode(chunk, { stream: true }));
+}
+
+/** Stops `process` and its children (`taskkill /T /F` on Windows, SIGTERM elsewhere). */
+async function stopTree(process: Deno.ChildProcess): Promise<void> {
+  const kill = treeKillCommand(process.pid, Deno.build.os);
+  if (kill !== null) {
+    await new Deno.Command(kill.command, { args: [...kill.args], stdout: "null", stderr: "null" })
+      .output().catch(() => {});
+  }
+  try {
+    process.kill("SIGTERM");
+  } catch {
+    // already exited
+  }
+  await process.status;
+}
+
+/** `dotnet run` in Development, then the first Frame in Chromium with no console errors. */
+async function browser(context: SmokeContext): Promise<void> {
+  const origin = `http://127.0.0.1:${findFreePort()}`;
+  const process = new Deno.Command(context.dotnet, {
+    args: ["run", "--no-launch-profile", "--project", context.server, "--", "--urls", origin],
+    cwd: context.game,
+    env: { ...context.env, ASPNETCORE_ENVIRONMENT: "Development" },
+    clearEnv: true,
+    stdin: "null",
+    stdout: "piped",
+    stderr: "piped",
+  }).spawn();
+  const log: string[] = [];
+  const reading = Promise.all([collect(process.stdout, log), collect(process.stderr, log)]);
+  const exited = process.status.then((status) => {
+    throw new Error(`the Game server exited early (code ${status.code})`);
+  });
+  exited.catch(() => {}); // observed through the races below
+  try {
+    await Promise.race([
+      (async () => {
+        await waitForHttp(`${origin}/healthz`, async (response) => {
+          await response.body?.cancel();
+          return response.status === 200;
+        }, { timeoutMs: SERVER_TIMEOUT_MS, intervalMs: 500 });
+        // The Dev Proxy answers 502 until the Vite it started serves index.html.
+        await waitForHttp(`${origin}/`, async (response) => {
+          const text = await response.text();
+          return response.status === 200 && /<html/i.test(text);
+        }, { timeoutMs: CLIENT_TIMEOUT_MS, intervalMs: 1_000 });
+      })(),
+      exited,
+    ]);
+    await Promise.race([firstFrame(origin), exited]);
+    console.log("template:smoke: the Game reached its first Frame with no console errors");
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error);
+    throw new Error(`${reason}\n--- Game server output ---\n${log.join("")}`);
+  } finally {
+    await stopTree(process);
+    await reading.catch(() => {});
+  }
+}
+
+/** Opens `origin` in SwiftShader Chromium and waits for `__toyart.state().ready`, failing on errors. */
+async function firstFrame(origin: string): Promise<void> {
+  const chrome = await chromium.launch({ args: [...SWIFTSHADER_FLAGS] });
+  try {
+    const page = await chrome.newPage({ viewport: { width: 640, height: 360 } });
+    page.setDefaultTimeout(READY_TIMEOUT_MS);
+    const errors: string[] = [];
+    page.on("console", (message) => {
+      if (message.type() === "error") errors.push(message.text());
+    });
+    page.on("pageerror", (error) => errors.push(`pageerror: ${error.message}`));
+    await page.goto(`${origin}/`);
+    await page.waitForFunction(
+      () =>
+        (globalThis as unknown as { __toyart?: { state(): { ready: boolean } } }).__toyart
+          ?.state().ready === true,
+      undefined,
+      { timeout: READY_TIMEOUT_MS },
+    );
+    if (errors.length > 0) throw new Error(`console errors:\n  ${errors.join("\n  ")}`);
+  } finally {
+    await chrome.close();
+  }
+}
+
+/** A build with Deno removed from PATH (and no stamp, so Client Sync must run) fails with TAE9701. */
+async function denoMissing(context: SmokeContext): Promise<void> {
+  await Deno.remove(`${context.client}/.toyart/engine.stamp`).catch(() => {});
+  const path = pathWithout("deno", pathOf(context.env), Deno.build.os, isFile);
+  if (findExecutable("deno", path, Deno.build.os, isFile) !== null) {
+    throw new Error("could not remove Deno from PATH");
+  }
+  const result = await dotnetBuild(context, withPath(context.env, path), true);
+  const problem = expectedFailureProblem(result, "TAE9701");
+  if (problem !== null) throw new Error(`${problem}\n--- build output ---\n${result.output}`);
+  console.log("template:smoke: the build without Deno failed early with TAE9701");
+}
+
+async function publish(context: SmokeContext): Promise<void> {
+  const rid = runnerRid(Deno.build.os, Deno.build.arch);
+  await runOk(context.dotnet, [
+    "publish",
+    context.server,
+    "-c",
+    "Release",
+    "-r",
+    rid,
+    "-o",
+    context.publish,
+  ], { cwd: context.game, env: context.env });
+}
+
+async function serverSmoke(context: SmokeContext): Promise<void> {
+  const binary = `${context.publish}/${gameBinaryName(GAME_NAME, Deno.build.os)}`;
+  if (!isFile(binary)) throw new Error(`dotnet publish wrote no ${binary}`);
+  await runNegativeSmoke(binary);
+  await runPositiveSmoke(binary);
+  console.log("template:smoke: the Game binary passed the server:smoke checks");
+}
+
+const STEP_RUNNERS: Readonly<Record<SmokeStepId, (context: SmokeContext) => Promise<void>>> = {
+  "pack": pack,
+  "install": install,
+  "new": generate,
+  "build": firstBuild,
+  "rebuild": secondBuild,
+  "check": check,
+  "browser": browser,
+  "deno-missing": denoMissing,
+  "publish": publish,
+  "server-smoke": serverSmoke,
+};
+
+async function main(args: readonly string[]): Promise<number> {
+  let options;
+  try {
+    options = parseTemplateSmokeArguments(args);
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : error);
+    return 2;
+  }
+  const steps = stepsForMode(options.mode);
+  if (options.dryRun) {
+    console.log(`template:smoke --mode ${options.mode} would run:`);
+    steps.forEach((step, index) => console.log(`  ${index + 1}. ${step.id}: ${step.title}`));
+    return 0;
+  }
+  const parentEnv = Deno.env.toObject();
+  const dotnet = findExecutable("dotnet", pathOf(parentEnv), Deno.build.os, isFile);
+  if (dotnet === null) {
+    console.error("template:smoke needs the .NET SDK (dotnet on PATH)");
+    return 1;
+  }
+  const temp = (await Deno.makeTempDir({ prefix: "toyart-template-smoke-" })).replaceAll("\\", "/");
+  const game = `${temp}/${GAME_NAME}`;
+  const context: SmokeContext = {
+    temp,
+    feed: `${temp}/feed`,
+    hive: `${temp}/hive`,
+    game,
+    server: `${game}/Server`,
+    client: `${game}/client`,
+    publish: `${temp}/publish`,
+    env: smokeEnvironment(parentEnv, temp),
+    dotnet,
+    deno: Deno.execPath(),
+    packageVersion: "",
+  };
+  const started = Date.now();
+  try {
+    for (const [index, step] of steps.entries()) {
+      console.log(`\ntemplate:smoke [${index + 1}/${steps.length}] ${step.title}`);
+      const stepStarted = Date.now();
+      await STEP_RUNNERS[step.id](context);
+      console.log(
+        `template:smoke: ${step.id} took ${Math.round((Date.now() - stepStarted) / 1000)} s`,
+      );
+    }
+    console.log(
+      `\ntemplate:smoke --mode ${options.mode} passed in ${
+        Math.round((Date.now() - started) / 1000)
+      } s`,
+    );
+    return 0;
+  } catch (error) {
+    console.error(`template:smoke failed: ${error instanceof Error ? error.message : error}`);
+    return 1;
+  } finally {
+    if (options.keep) {
+      console.log(`template:smoke: kept ${temp}`);
+    } else {
+      await Deno.remove(temp, { recursive: true }).catch(() => {});
+    }
+  }
+}
+
+if (import.meta.main) Deno.exit(await main(Deno.args));

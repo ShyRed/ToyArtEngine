@@ -562,6 +562,21 @@ Pure helpers (argument parsing, PATH filtering, mtime snapshots and diffs, manag
 comparison) live in `template_smoke_checks.ts` with unit tests (in `deno task test`). The smoke
 itself is not part of `deno task test` or `deno task ci` (it needs the .NET SDK and minutes).
 
+Implementation note (stream C): the repo `dotnet pack` runs with the normal `NUGET_PACKAGES`
+and `DOTNET_CLI_HOME` (the CI jobs cache `~/.nuget/packages` for exactly that restore); every
+step on the generated Game (`dotnet new install` onwards) runs with the isolated folders, which
+is where a stale 0.1.0 could come from. The script adds two debugging flags, `--dry-run` (print the
+steps of the mode, run nothing) and `--keep` (leave the temp folder in place and print its path).
+`dotnet` is resolved to an absolute path from the original PATH, so the Deno-missing build can
+drop every PATH folder that holds a `deno` executable without losing `dotnet`. `dotnet run`
+gets the URL after `--` (`dotnet run --no-launch-profile --project … -- --urls …`) with
+`ASPNETCORE_ENVIRONMENT=Development`, and the browser step first waits for `GET /` to serve
+`index.html` through the Dev Proxy (Vite may still be starting after `/healthz` answers). No
+`deno install` runs in `client/` before `dotnet run`: `deno task check` has already installed the
+npm packages (`nodeModulesDir: auto`). The `aot` mode imports `runNegativeSmoke` and
+`runPositiveSmoke` from `tools/server/aot_smoke.ts` instead of spawning `deno task server:smoke`
+(same checks). In mode `all`, both paths share one generated Game.
+
 ### 10.3 CI (`.github/workflows/ci.yml`; every job keeps `timeout-minutes: 10`)
 
 - New job **`template`** (ubuntu-latest): checkout, setup-deno v2.9.5 (cache), `deno install
