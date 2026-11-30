@@ -1045,6 +1045,20 @@ Implementation note (A2):
   full entries. New Components enter `componentVersions` at the document's version or 1; save
   through the loader, which checks versions.
 
+Implementation note (B2, `src/prefab_editing/`): `prefabDocumentFromWorld` is called with
+`name` = the kebab Prefab name (`"toy-crate"`, not the id). Several selected roots are grouped by
+running a temporary composite (`spawnEntitiesCommand` of the group root + `reparentCommand` per
+root), writing the document, then undoing it; the command the stack runs is
+`compositeCommand([despawnEntitiesCommand(roots), spawnEntitiesCommand([{ id, $prefab, transform }])])`,
+so `spawnEntitiesCommand` must accept instance entries (`$prefab`). Apply leaves the instance's
+`transform` (its placement) out of the Prefab. Revert per instance respawns the instance from its
+Prefab with the same Stable ID and placement (one composite command); revert per field sets the
+value the Prefab chain authors (variants' patch entries over their bases) with `setFieldCommand`.
+Isolation of a non-variant expands its entries into plain Level entries (`root` renamed to the
+Prefab name, `"root"`/`"/x"` references rewritten); a variant is opened as one instance entry of
+itself, so its save writes patches only. Close restores the Level's dump (`restoreDump`, the same
+steps as `restoreWorldDump`).
+
 ---
 
 ## 12. Saving, conflicts and Drafts (EDT-13)
@@ -1205,6 +1219,18 @@ the union of all three sides minus ids still used; neither produces conflicts.
   <time>?" Restore loads it as the Edit State (dirty); Discard deletes it. A successful save
   deletes the Draft. Drafts never reach the server.
 
+Implementation note (B2, `src/save/`): the save flow, conflict model and Drafts report outcomes
+(`{ kind, code, message }`) instead of throwing; the codes are TAE9602, TAE9603 and TAE9606 and the
+messages go to the toasts. A Merge (and a Draft restore) is one command whose `do` dumps the World
+and calls `host.loadEditState(document)` and whose `undo` restores that dump, so the Level stays on
+its server base revision and is dirty. "Take theirs" writes theirs' value at the conflict path
+(removing the key when theirs has none). After a save the session's `base` follows the saved
+document through an optional `session.setBase(document)`; the save controller keeps the saved
+document as its own base until the session loads another one. The editor tells the content tools
+which document and revision the Edit State came from with `trackLevel(context, { id, revision,
+fetchedAt })` (exported from `mod.ts`), which also offers a newer Draft; `ContentDialogs` renders
+the conflict, Draft, New-Level and Create-Prefab dialogs.
+
 ---
 
 ## 13. Level management and Level format v3 (EDT-24)
@@ -1288,6 +1314,16 @@ Implementation note (A2):
 - **Level settings panel**: the v3 settings, with bounds/kill plane drawn as editor lines
   (`debug` layer) while the panel is open; changes are `setLevelSettingsCommand`s.
 
+Implementation note (B2, `src/levels/`): a new Level writes `formatVersion: 3` with
+`settings.spawnPoint: "default"`, a 20 × 20 m ground (`mesh` box + `collider` box) and a spawn
+point 1 m above it; a single-preset blend is written as the preset id. Each settings change is
+checked first (bounds min ≤ max, finite kill plane, spawn point name 1-32 characters, music an
+Asset ID or null) and refused with a message instead of running a command. The panels read the
+working settings from an optional `session.levelSettings` signal, else from the base document.
+Opening a Level uses an optional `session.loadLevel(document, revision)` (sets `base`, clears the
+history), else `host.loadEditState`. Bounds and the kill plane are drawn through the World's
+`debugDraw` Resource every animation frame while the panel is mounted.
+
 ### 13.3 World seams
 
 ```ts
@@ -1325,6 +1361,13 @@ export function runLevelScript(world: World): void;
   is registered in the running registry at once (`assets.mergeManifest`) and appears in the panel.
 - "Find usages" on an Asset: `assets.usages(id)` plus Entities in the Edit State referencing it;
   click selects.
+
+Implementation note (B2, `src/assets_panel/`): a dropped mesh Asset spawns an Entity with
+`model: { asset }` + `transform` (`model` draws mesh Assets; `mesh` is the procedural shape), at
+the picked point, else where the screen ray meets the editing plane, snapped to 0.25 m on every
+axis; in side-scroller Levels the entry is placed on the active layer. Textures show an image only
+for uploads (the blob URL); manifest textures show a type glyph. Uploads are merged with
+`assets.mergeManifest(manifest, httpAssetSource("/"))`.
 
 ### 14.2 Uploads manifest
 
@@ -1395,6 +1438,12 @@ an id outside `data.style-` (TAE7201 when loading). `@toyart/style` also exports
 `STYLE_PRESET_DOCUMENT_PREFIX` and the types `StylePresetDocument` and `StylePresetDocumentFormat`.
 Registering the format and the loaded presets at start is stream C's part.
 
+Implementation note (B2, `src/style_panel/`): one slider per shipped preset plus every preset the
+blend names (the Style registry has no listing). The overrides are edited as a JSON list of Style
+overrides until the inspector's widgets for `stylePresetFields` can be shared. Compare captures at
+192 × 108 px. "Save as Style Preset" stores the resolved blend with `preset.id` = the name and
+document id `data.style-<name>` (create only).
+
 ### 15.2 Physics panel (EDT-17)
 
 - Toggle "Show colliders" (sets `physics.debugView`); while Ticks are held the debug lines are
@@ -1403,6 +1452,13 @@ Registering the format and the loaded presets at start is stream C's part.
   layer dropdown (from the Game's collision layers) and a "Trigger" checkbox (`collider.sensor`).
 - A box/sphere/capsule collider shows size handles in the gizmo layer (an `EditorGizmo`
   dogfooding §10.2).
+
+Implementation note (B2, `src/physics_panel/`): a box face handle moves only its face (the size
+grows by the drag, `collider.offset.position` moves by half of it); sphere and capsule handles
+change the radius, the capsule's top handle its total height (never below 2 × radius); 0.01 m is
+the smallest size. The gizmo is `CONTENT_GIZMOS` in `src/content_panels.ts` (handles
+`data-editor-gizmo="collider-box+x"` …), drawn with `renderer.projectPoint` and dragged with
+`renderer.screenRay`.
 
 ```ts
 // physics control additions (the type of game.physics)
@@ -1445,6 +1501,12 @@ Implementation note (A1): editor hiding is applied by `render.cull` together wit
 and models) and right after it for Paper Cutouts; blob shadows follow one Frame later, as with
 `hidden`. The facade keeps the hidden, locked, selection and override settings made before `start()`
 and applies them when the backend starts.
+
+Implementation note (B2, `src/layers/`): `parallaxLayer.layer` stops at 5, so an Entity placed on
+L6 gets `parallaxLayer: { layer: 5 }` and its layer is told from its depth. Placing on L0 or L1
+removes `parallaxLayer`. The layer of an Entity is its `parallaxLayer.layer`, else the layer whose
+depth is closest to its `transform.position.z`. "Preview" calls an optional
+`session.previewGameCamera(on)`.
 
 ---
 
@@ -1562,6 +1624,14 @@ references to missing Stable IDs (TAE7206), no spawn point named `settings.spawn
 (TAE9609), a spawn point below `killPlaneY` or outside `bounds` (TAE9610), fields removed by a
 hot reload (TAE9607, §18). Clicking a problem selects the Entity, focuses it and scrolls the
 inspector to the field. The toolbar shows the error and warning counts.
+
+Implementation note (B2, `src/problems/`): invalid data reports TAE1003 (the code
+`validateData` problems throw with); only `authored` Components are checked; references are found
+through the schema (`field.assetId`, `field.stableId`, `field.entity`, inside lists, objects,
+records, variants and optionals). Data keys the schema no longer has are TAE9607 (detected in the
+data, so no hot reload report is needed) and not also TAE1003. TAE9607, TAE9609 and TAE9610 are
+warnings, the rest errors; errors are listed first. Clicking calls `selection.set([uid])` and an
+optional `session.focus(uid, component, path)`. `problemCounts` gives the toolbar's counts.
 
 ---
 
@@ -1812,6 +1882,19 @@ Drafts), `ui.problemCounts` (written by the Problems panel), `ui.layerDepth` (th
 `prompt`/`confirm` dialogs, `changes` (bumps after every command) and `perspective()`. The working
 entry order and Level settings that saving writes are per World in
 `src/session/working_document.ts` (`workingDocument(world).order` / `.settings`).
+
+Implementation note (B2): B2's modules read the session, host and clients through structural
+types in `src/save/seams.ts` (subsets of §3.4, §4.1, §5, §6.2, §10.2, §12.1, §13.1; the real
+objects satisfy them), and get the command factories (§5) and the `@toyart/world` functions
+(§5.1, §11, §12.3) from one `ContentTools` object the editor installs once with
+`installContentTools(tools)` (exported through `content_exports.ts`) before mounting the panels;
+flows take them as parameters, so tests pass fakes. `src/content_panels.ts` also exports
+`CONTENT_GIZMOS` (the collider size gizmo) and `CONTENT_COMMANDS` (`editor.save`,
+`editor.newLevel`, `editor.createPrefab`, `editor.closePrefab`, `editor.showColliders`,
+`editor.refreshProblems`); `content_exports.ts` exports `collectProblems`, `EditorProblem`,
+`PROBLEMS_DEBOUNCE_MS`, `LAYER_DEPTHS`, `DRAFT_INTERVAL_MS`, `ContentTools`,
+`installContentTools`, `trackLevel`, `ContentDialogs` and `problemCounts`. The `EditorPhysics`
+host type must carry `debugView`, `layerNames` and `syncNow` (§15.2).
 
 ### 22.2 New ADRs (next free number 0063)
 
