@@ -1,6 +1,6 @@
 # M06 Server Foundations
 
-**Status:** in progress (all streams integrated; waiting for CI) · **Depends on:** [M05](m05-ui-layer.md) · **Features:** 30 · [Roadmap](README.md)
+**Status:** done (CI green on PR #10; the open issues are listed under [Open issues](#open-issues)) · **Depends on:** [M05](m05-ui-layer.md) · **Features:** 30 · [Roadmap](README.md)
 
 ## Goal
 
@@ -115,11 +115,13 @@ Playwright headless shell), after all six streams were merged and the review fin
 | Adversarial review                               | five lenses (security, storage and concurrency, hosting/AOT/CI, TypeScript client, contract and test validity): 10 findings, 6 confirmed and fixed with tests (oversized chunked bodies answered 500 on real Kestrel, a delete racing a same-bytes upload, a files-mode delete race, keepalive settings uploads waiting for a refresh, the template and published-binary run instructions) |
 | Not run locally                                  | Native AOT publish and `server:smoke` (this machine has no Visual Studio C++ tools); they run in the CI `aot` matrix                                                                                                                                                                                                                                                                       |
 
+CI (PR #10, all 18 checks green): the longest job took 4m20s (E2E `ui`). The new jobs: Native AOT
+publish and smoke on native runners, win-x64 2m4s, linux-x64 1m10s and linux-arm64 1m35s, each
+refusing to start in Production without a signing key and then answering `/healthz`, `/readyz` and
+the embedded `index.html` (QA-11, SRV-22); the `server` e2e shard 1m43s.
+
 ## Open issues
 
-- QA-11 and SRV-22 are verified only by CI: the `aot` matrix (win-x64, linux-x64, linux-arm64) and
-  the `server` e2e shard have not run in CI yet, so their durations inside the 10-minute job limit
-  are not measured.
 - The Vite HMR client connects through the DevHost origin in `server.e2e.ts`; contract risk §17.5
   (HMR on 5173 instead of the page origin) did not show up locally, but nothing pins a client port.
 - On Linux the e2e stops `dotnet run` with SIGTERM; if CI shows a leftover DevHost process, run the
