@@ -87,30 +87,30 @@ From the [M08 runtime API contract](../architecture/m08-runtime-api.md), confirm
 merged code and tests at integration (deviations are Implementation notes in the contract, the
 integration ones in §22.6). Deferred parts follow contract §23.
 
-| Feature | Status                                                                                                                                                                              |
-| ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| EDT-01  | Implemented (F1 DOM listener, the editor chunk loaded on first open, Edit Mode holds Ticks; `game.editor`)                                                                          |
-| EDT-02  | Implemented (Test Runs with Pause, Step, time scale and "play from here"; Stop restores the Edit State, checked with `equalWorldDumps`)                                             |
-| EDT-03  | Implemented (click, Shift/Ctrl click, box select, select by name or Component, selection outline)                                                                                   |
-| EDT-04  | Implemented (SVG Gizmos for move, rotate, scale; world/local; 0.25 m, 15°, 0.1 snapping; 2.5D axis lock by Perspective)                                                             |
-| EDT-05  | Implemented (tree with Prefab instances, rename, reorder, reparent, duplicate, delete, search; virtualised)                                                                         |
-| EDT-06  | Implemented (every `FieldDef` kind has a widget; Add/Remove Component with Behaviors first; custom field editors)                                                                   |
-| EDT-07  | Implemented (browse, search, filter, thumbnails, drag into the view, upload by drop, the server's uploads manifest, Find usages)                                                    |
+| Feature | Status                                                                                                                                                                                                                       |
+| ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| EDT-01  | Implemented (F1 DOM listener, the editor chunk loaded on first open, Edit Mode holds Ticks; `game.editor`)                                                                                                                   |
+| EDT-02  | Implemented (Test Runs with Pause, Step, time scale and "play from here"; Stop restores the Edit State, checked with `equalWorldDumps`)                                                                                      |
+| EDT-03  | Implemented (click, Shift/Ctrl click, box select, select by name or Component, selection outline)                                                                                                                            |
+| EDT-04  | Implemented (SVG Gizmos for move, rotate, scale; world/local; 0.25 m, 15°, 0.1 snapping; 2.5D axis lock by Perspective)                                                                                                      |
+| EDT-05  | Implemented (tree with Prefab instances, rename, reorder, reparent, duplicate, delete, search; virtualised)                                                                                                                  |
+| EDT-06  | Implemented (every `FieldDef` kind has a widget; Add/Remove Component with Behaviors first; custom field editors)                                                                                                            |
+| EDT-07  | Implemented (browse, search, filter, thumbnails, drag into the view, upload by drop, the server's uploads manifest, Find usages)                                                                                             |
 | EDT-08  | Partial (create from selection, edit in isolation, variants, apply/revert per instance from the palette; per-field apply/revert and the hierarchy menu not built; removing base entities in a variant deferred, M04 TAE7406) |
-| EDT-12  | Implemented (Editor Commands by Stable ID, gestures, unlimited history that survives saves, Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y)                                                         |
-| EDT-13  | Partial (Levels, Prefabs and Style Presets with If-Match, diff, three-way merge or overwrite, Drafts; Recipes with M11)                                                             |
-| EDT-14  | Implemented (`"dev"`, `"ship"`, `false`; build opt-in `toyartVite({ editor: true })`; `editor`/`admin` role; TAE9601, TAE9611)                                                      |
-| EDT-15  | Implemented (View Override: fly, pan, dolly, orbit, focus; orthographic Top, Side, Front; 2.5D-aware defaults)                                                                      |
-| EDT-16  | Implemented (Preset Blend and overrides live, side-by-side compare, save as a `data.style-<name>` Style Preset document)                                                            |
-| EDT-17  | Implemented (collider display while Ticks are held, layer dropdown, Trigger checkbox, collider size handles)                                                                        |
-| EDT-18  | Implemented (Ctrl+K palette with fuzzy search and recent commands; editor Actions with modifier bindings, rebindable)                                                               |
-| EDT-19  | Implemented (`defineEditorExtension`: panels, field editors, Gizmos, tools, palette commands; lazy loaders in the Project Definition)                                               |
-| EDT-22  | Partial (missing Assets, invalid data, missing Stable ID references, default spawn point, spawn points against bounds and kill plane, hot-reload removals; path reachability later) |
-| EDT-24  | Implemented (Levels panel: open, new, duplicate, rename, delete; new-Level dialog; Level settings panel; Level format v3)                                                           |
-| EDT-25  | Partial (layers L0–L6: active depth, lock, hide, parallax preview; image Paper Cutouts deferred with REN-14)                                                                        |
-| EDT-26  | Implemented (Project Definition HMR, `Simulation.hotReplace`, added fields get defaults, removed fields reported as TAE9607)                                                        |
-| PERF-09 | Implemented (no editor code in a production build without the opt-in, checked by `check:bundle`; decoders, Rapier and dev panels were already lazy)                                 |
-| REN-25  | Partial (CPU ray picking `pick`, `pickRect`, `screenRay`, usable by gameplay; GPU-id picking not built)                                                                             |
+| EDT-12  | Implemented (Editor Commands by Stable ID, gestures, unlimited history that survives saves, Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y)                                                                                                  |
+| EDT-13  | Partial (Levels, Prefabs and Style Presets with If-Match, diff, three-way merge or overwrite, Drafts; Recipes with M11)                                                                                                      |
+| EDT-14  | Implemented (`"dev"`, `"ship"`, `false`; build opt-in `toyartVite({ editor: true })`; `editor`/`admin` role; TAE9601, TAE9611)                                                                                               |
+| EDT-15  | Implemented (View Override: fly, pan, dolly, orbit, focus; orthographic Top, Side, Front; 2.5D-aware defaults)                                                                                                               |
+| EDT-16  | Implemented (Preset Blend and overrides live, side-by-side compare, save as a `data.style-<name>` Style Preset document)                                                                                                     |
+| EDT-17  | Implemented (collider display while Ticks are held, layer dropdown, Trigger checkbox, collider size handles)                                                                                                                 |
+| EDT-18  | Implemented (Ctrl+K palette with fuzzy search and recent commands; editor Actions with modifier bindings, rebindable)                                                                                                        |
+| EDT-19  | Implemented (`defineEditorExtension`: panels, field editors, Gizmos, tools, palette commands; lazy loaders in the Project Definition)                                                                                        |
+| EDT-22  | Partial (missing Assets, invalid data, missing Stable ID references, default spawn point, spawn points against bounds and kill plane, hot-reload removals; path reachability later)                                          |
+| EDT-24  | Implemented (Levels panel: open, new, duplicate, rename, delete; new-Level dialog; Level settings panel; Level format v3)                                                                                                    |
+| EDT-25  | Partial (layers L0–L6: active depth, lock, hide, parallax preview; image Paper Cutouts deferred with REN-14)                                                                                                                 |
+| EDT-26  | Implemented (Project Definition HMR, `Simulation.hotReplace`, added fields get defaults, removed fields reported as TAE9607)                                                                                                 |
+| PERF-09 | Implemented (no editor code in a production build without the opt-in, checked by `check:bundle`; decoders, Rapier and dev panels were already lazy)                                                                          |
+| REN-25  | Partial (CPU ray picking `pick`, `pickRect`, `screenRay`, usable by gameplay; GPU-id picking not built)                                                                                                                      |
 
 Other features this milestone touches: DIST-02 (no prebuilt editor bundle; the editor ships as TS
 source, ADR 0065) and AST-08 (thumbnails are rendered at run time by the asset browser, not by
@@ -123,23 +123,23 @@ Contexts), M04 (Levels, Prefabs, schemas). M07 lets the editor be verified insid
 
 ## Verification record
 
-Local runs on the integration branch (Windows 11, Deno 2.9.5, .NET SDK 11.0.100, Playwright
-Chromium with SwiftShader). CI to follow.
+Local runs at the final state after review fixes (Windows 11, Deno 2.9.5, .NET SDK 11.0.100,
+Playwright Chromium with SwiftShader). CI to follow.
 
-| Command                                          | Result                                                                                                                                    |
-| ------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| `deno task format`, `fmt:check`, `lint`, `check` | Pass                                                                                                                                      |
-| `deno task test`                                 | 3,165 passed, 0 failed, 34 ignored (the allocation gates, run by `test:alloc`), 2 min 11 s; template client 2 passed                      |
-| `deno task test:alloc`                           | 33 passed                                                                                                                                 |
-| `deno task codegen:check`, `assets:check`        | Pass (every Level of the repo is format v3)                                                                                               |
-| `deno task build`, `deno task check:bundle`      | Pass: no editor marker, chunk or flag in either plain build; eager chunks 287.5 kB (sandbox) and 277.1 kB (demo) gzip, −36 kB since M05   |
-| `TOYART_E2E=1 deno task e2e`                     | 19 passed, 1 ignored (WebGPU), 7 min 53 s; `editor.e2e.ts` 13 s, `editor_dev.e2e.ts` 10 s, `editor_server.e2e.ts` 59 s                    |
-| `TOYART_E2E=1 deno task verify`                  | Pass (C#: format check, Release build, 413 tests)                                                                                         |
-| `dotnet pack -c Release -o artifacts/packages`   | Pass (`ToyArtEngine.Client` 1.8 MB with the editor source)                                                                                |
-| `deno task template:smoke --mode run`            | Pass in 42 s, F1 entered and left Edit Mode in the generated Game                                                                         |
-| `deno task template:smoke --mode aot`            | Not run locally (no Visual Studio C++ tools); CI `template-aot`                                                                           |
-| `pick_bench.ts` (500 Entities)                   | 39 µs per pick (budget 2 ms)                                                                                                              |
-| Browser check                                    | The e2e files drive the editor in Chromium: F1, Test Runs, gizmo drags, box select, inspector, palette, save, conflict, New Level, upload |
+| Command                                          | Result                                                                                                                                                                                                                                                                                                                                                                      |
+| ------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `deno task format`, `fmt:check`, `lint`, `check` | Pass                                                                                                                                                                                                                                                                                                                                                                        |
+| `deno task test`                                 | 3,185 passed, 0 failed, 34 ignored (the allocation gates, run by `test:alloc`), 2 min 17 s; template client 2 passed                                                                                                                                                                                                                                                        |
+| `deno task test:alloc`                           | 33 passed                                                                                                                                                                                                                                                                                                                                                                   |
+| `deno task codegen:check`, `assets:check`        | Pass (every Level of the repo is format v3)                                                                                                                                                                                                                                                                                                                                 |
+| `deno task build`, `deno task check:bundle`      | Pass: no editor marker, chunk or flag in either plain build; eager chunks 287.6 kB (sandbox) and 277.2 kB (demo) gzip, −36 kB since M05                                                                                                                                                                                                                                     |
+| `TOYART_E2E=1 deno task e2e`                     | 19 passed, 1 ignored (WebGPU); `editor.e2e.ts` 13 s, `editor_dev.e2e.ts` 10 s, `editor_server.e2e.ts` 59 s (integration run). Final run: the demo test timed out once (see Open issues), then the full e2e passed                                                                                                                                                           |
+| `TOYART_E2E=1 deno task verify`                  | Pass (C#: format check, Release build, 413 tests)                                                                                                                                                                                                                                                                                                                           |
+| `dotnet pack -c Release -o artifacts/packages`   | Pass (`ToyArtEngine.Client` 1.8 MB with the editor source)                                                                                                                                                                                                                                                                                                                  |
+| `deno task template:smoke --mode run`            | Pass in 42 s, F1 entered and left Edit Mode in the generated Game                                                                                                                                                                                                                                                                                                           |
+| `deno task template:smoke --mode aot`            | Not run locally (no Visual Studio C++ tools); CI `template-aot`                                                                                                                                                                                                                                                                                                             |
+| `pick_bench.ts` (500 Entities)                   | 39 µs per pick (budget 2 ms)                                                                                                                                                                                                                                                                                                                                                |
+| Browser check                                    | The e2e files drive the editor in Chromium: F1, Test Runs, gizmo drags, box select, inspector, palette, save, conflict, New Level, upload. By hand: sandbox (`level.assets-demo` on Vite) and demo in Edit Mode, gizmos, Top view, palette, Test Run; no console errors beyond the Level's intended missing Asset. Found and fixed: collider handles lagged one view change |
 
 ### Exit criteria and their tests
 
@@ -161,11 +161,15 @@ Chromium with SwiftShader). CI to follow.
   `script-src 'self' 'wasm-unsafe-eval'` forbids, so a Level with KTX2 textures served by the Game
   server (DevHost or a shipped Game) reports a page error. Pre-existing since M06, found by
   `editor_server.e2e.ts` (the first e2e that loads `level.assets-demo` through the DevHost), which
-  relaxes the CSP for its own run. Needs a decision: `'unsafe-eval'` in the default policy, or a
-  transcoder build without dynamic code.
+  relaxes the CSP for its own run. With `deno task dev` the load of `level.assets-demo` hangs at
+  94% instead of failing. Decided: no `'unsafe-eval'`; a follow-up PR after M08 ships a
+  transcoder build without dynamic code and drops the e2e workaround.
 - Orthographic views: the edge ink and AO stages reconstruct depth as for a perspective camera
-  (approximate), and lights and the shadow fit follow the game camera while a View Override is
-  set.
+  (approximate), so Top, Side and Front views look washed out; lights and the shadow fit follow the
+  game camera while a View Override is set.
+- The Game's HUD stays visible in Edit Mode (the demo's controls hint shows under the editor).
+- The demo e2e failed once in a full local `deno task verify` (Escape did not open the pause menu
+  within 120 s) and passed in the rerun and five runs alone; watch it in CI.
 - The docks cover part of the canvas, so the first Edit Mode view can show the Selection under a
   dock; F frames it at the canvas centre, which the default dock sizes leave free.
 - F frames positions grown by 1 m (render has no bounds seam for the editor).
