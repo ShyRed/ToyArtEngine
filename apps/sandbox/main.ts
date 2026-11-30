@@ -73,6 +73,9 @@ async function startSandbox(): Promise<void> {
     levels: sandboxLevels,
     level: level ?? sandboxLevels.hello,
     plugins: uiPlugins,
+    // F1 opens the in-game editor in dev and automation builds only (M08 §3.1); plain production
+    // builds contain no editor code (check:bundle).
+    editor: "dev",
   });
   if (params.get("paused") === "1") game.time.pause();
   try {

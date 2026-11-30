@@ -22,7 +22,10 @@
  *    (`mount_dev_panels`, `console_panel`, `dev_tools_panel`) and no chunk carries the panel
  *    markers or the built-in Console Commands (FORBIDDEN_STRINGS); Preact's marker is in no eager
  *    chunk of either app and in no chunk of the demo; `@preact/signals-core`'s marker is in at most
- *    one chunk per app (a second copy crashes).
+ *    one chunk per app (a second copy crashes);
+ * 8. M08 E1: no editor without the opt-in: no chunk contains the editor marker
+ *    (`data-toyart-editor`), no chunk is named after an editor module, and the env object does
+ *    not set `VITE_TOYART_EDITOR` to "true".
  *
  * It also reports the gzip size of the eager chunks and their growth over the M05 builds; growth
  * above the M06 budget (8 kB, for `@toyart/net` and its engine glue) is a warning, growth above the
@@ -78,6 +81,58 @@ export const DEV_PANEL_MODULES: readonly string[] = [
   "console_panel",
   "dev_tools_panel",
 ];
+
+/**
+ * M08 E1: the attribute on the editor's root (and every editor CSS selector). The engine never
+ * writes it, so it appears only in editor code.
+ */
+export const EDITOR_MARKER = "data-toyart-editor";
+
+/** Module names of `@toyart/editor` a lazily loaded editor chunk would be named after. */
+export const EDITOR_MODULES: readonly string[] = [
+  "editor_session",
+  "editor_shell",
+  "editor_css",
+  "toyart_editor",
+];
+
+/**
+ * E1 (M08 §1): a plain production build carries no editor: no chunk contains the editor marker and
+ * no chunk is named after an editor module (the literal editor gate was folded).
+ */
+export function editorProblems(
+  codeOf: ReadonlyMap<string, string>,
+  chunkNames: readonly string[],
+): string[] {
+  const problems: string[] = [];
+  for (const [chunk, code] of codeOf) {
+    if (code.includes(EDITOR_MARKER)) {
+      problems.push(
+        `${chunk}: contains "${EDITOR_MARKER}" (editor code in a build without the opt-in)`,
+      );
+    }
+  }
+  for (const name of chunkNames) {
+    if (EDITOR_MODULES.some((module) => name.includes(module))) {
+      problems.push(
+        `${name}: an editor chunk was emitted (the literal editor gate was not folded)`,
+      );
+    }
+  }
+  return problems;
+}
+
+/**
+ * E1 with the opt-in (`toyartVite({ editor: true })`): the editor may be bundled, but only in
+ * chunks the page loads on demand, never in an eager one.
+ */
+export function editorEagerProblems(
+  codeOf: ReadonlyMap<string, string>,
+  eager: ReadonlySet<string>,
+): string[] {
+  return [...eager].filter((chunk) => (codeOf.get(chunk) ?? "").includes(EDITOR_MARKER))
+    .map((chunk) => `${chunk}: the editor is in an eager chunk`);
+}
 
 /** A string Preact's runtime keeps after minification (the JSX prop it special-cases). */
 export const PREACT_MARKER = "dangerouslySetInnerHTML";
@@ -282,6 +337,9 @@ export function problemsIn(name: string, code: string): string[] {
   if (/VITE_TOYART_AUTOMATION:\s*["'`]true["'`]/.test(code)) {
     problems.push(`${name}: VITE_TOYART_AUTOMATION is "true" (an automation build)`);
   }
+  if (/VITE_TOYART_EDITOR["']?:\s*["'`]true["'`]/.test(code)) {
+    problems.push(`${name}: VITE_TOYART_EDITOR is "true" (a build with the editor opt-in)`);
+  }
   return problems;
 }
 
@@ -353,6 +411,7 @@ export async function checkApp(
   problems.push(...rapierProblems(rapier, eager).map((problem) => `${app}: ${problem}`));
   problems.push(...addonProblems(codeOf, eager).map((problem) => `${app}: ${problem}`));
   problems.push(...devPanelChunkProblems(fileNames.sort()).map((problem) => `${app}: ${problem}`));
+  problems.push(...editorProblems(codeOf, fileNames).map((problem) => `${app}: ${problem}`));
   problems.push(
     ...preactProblems(codeOf, eager, app === "apps/demo").map((problem) => `${app}: ${problem}`),
   );
@@ -382,7 +441,7 @@ async function main(): Promise<number> {
     return 1;
   }
   console.log(
-    `Production bundle check passed: no dev tools (no dev panel chunk, no built-in Console Commands), ` +
+    `Production bundle check passed: no dev tools (no dev panel chunk, no built-in Console Commands), no editor, ` +
       `no automation, Preact never eager, Rapier in its own lazily loaded ` +
       `chunk (${found.join("; ")}); glTF addons lazy; content files match their manifest. ` +
       `Eager chunks (gzip): ${sizes.join("; ")}.`,

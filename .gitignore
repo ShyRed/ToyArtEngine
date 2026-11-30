@@ -460,3 +460,6 @@ apps/sandbox/baselines/local/
 
 # Level files the assets e2e test writes for its hot reload check (M04 §14.6)
 apps/sandbox/content/levels/e2e-*.level.json
+
+# The temp sandbox copy of editor_dev.e2e.ts (M08 §21.3), removed after the test
+apps/.e2e-editor-dev-*/

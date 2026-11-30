@@ -20,6 +20,10 @@ import {
   DEV_PANEL_MODULES,
   devPanelChunkProblems,
   eagerChunks,
+  EDITOR_MARKER,
+  EDITOR_MODULES,
+  editorEagerProblems,
+  editorProblems,
   ENTRY_GROWTH_BUDGET_BYTES,
   ENTRY_GROWTH_CAP_BYTES,
   FORBIDDEN_STRINGS,
@@ -30,6 +34,7 @@ import {
   isRapierChunk,
   M05_EAGER_GZIP_BYTES,
   preactProblems,
+  problemsIn,
   rapierProblems,
   staticImports,
 } from "./check_production_bundle.ts";
@@ -190,6 +195,38 @@ Deno.test("Preact: never in an eager chunk, never in the demo; one signals copy"
   ]);
 });
 
+Deno.test("M08 E1: the editor marker and editor chunk names fail a plain build", () => {
+  const clean = new Map([["index-a.js", "const editor=null;"], ["lazy-b.js", "export{}"]]);
+  assertEquals(editorProblems(clean, ["index-a.js", "lazy-b.js"]), []);
+  const marked = new Map([["mod-c.js", `e.setAttribute("${EDITOR_MARKER}","")`]]);
+  assertEquals(editorProblems(marked, ["mod-c.js"]), [
+    `mod-c.js: contains "${EDITOR_MARKER}" (editor code in a build without the opt-in)`,
+  ]);
+  for (const module of EDITOR_MODULES) {
+    assertEquals(editorProblems(new Map(), [`${module}-x.js`]).length, 1, module);
+  }
+});
+
+Deno.test("M08 E1: with the opt-in the editor may be bundled, but never in an eager chunk", () => {
+  const codeOf = new Map([
+    ["index-a.js", "import('./mod-c.js')"],
+    ["mod-c.js", `"${EDITOR_MARKER}"`],
+  ]);
+  assertEquals(editorEagerProblems(codeOf, new Set(["index-a.js"])), []);
+  assertEquals(editorEagerProblems(codeOf, new Set(["index-a.js", "mod-c.js"])), [
+    "mod-c.js: the editor is in an eager chunk",
+  ]);
+});
+
+Deno.test("M08 E1: an env object with VITE_TOYART_EDITOR true is an editor build", () => {
+  assertEquals(
+    problemsIn("x.js", 'const e={DEV:!1,VITE_TOYART_EDITOR:"true"}'),
+    ['x.js: VITE_TOYART_EDITOR is "true" (a build with the editor opt-in)'],
+  );
+  assertEquals(problemsIn("y.js", 'const e={DEV:!1,"VITE_TOYART_EDITOR":"true"}').length, 1);
+  assertEquals(problemsIn("z.js", "const e={DEV:!1}"), []);
+});
+
 /** True when `dist` of `app` holds a plain production build (not the e2e automation build). */
 async function plainBuildIn(app: string): Promise<boolean> {
   const assets = new URL(`../../${app}/dist/assets/`, import.meta.url);
@@ -211,7 +248,9 @@ Deno.test("the dev-gate and Preact rules hold on the real plain production build
     if (!(await plainBuildIn(app))) continue; // no dist, or the automation build of deno task e2e
     const { problems } = await checkApp(app);
     const devGate = problems.filter((problem) =>
-      /dev panel|data-toyart-dev|Teleports the Player Character|Preact|signals-core/.test(problem)
+      /dev panel|data-toyart-dev|Teleports the Player Character|Preact|signals-core|editor/.test(
+        problem,
+      )
     );
     assertEquals(devGate, [], `${app}: ${devGate.join("; ")}`);
   }
