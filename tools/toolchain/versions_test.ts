@@ -42,6 +42,29 @@ Deno.test("MINIMUM_DENO_VERSION equals ToyArtMinimumDenoVersion in the Client ta
   assertEquals(match?.[1], MINIMUM_DENO_VERSION);
 });
 
+Deno.test("the Client targets parse every platform's `deno --version` without backslashes", async () => {
+  const targets = await Deno.readTextFile(
+    new URL("server/src/ToyArtEngine.Client/buildTransitive/ToyArtEngine.Client.targets", ROOT),
+  );
+  // MSBuild on Linux and macOS turns backslashes in property-function arguments into slashes, so
+  // `\d` would stop matching digits there (TAE9701 with Deno installed, seen in CI).
+  const patterns = [...targets.matchAll(/Regex\]::(?:IsMatch|Replace)\('[^']*', '([^']*)'/g)]
+    .map((match) => match[1]);
+  assertEquals(patterns.length, 2);
+  for (const pattern of patterns) assert(!pattern.includes("\\"), pattern);
+  // The output lines are joined by ";" (ConsoleOutput items).
+  for (
+    const output of [
+      "deno 2.9.5 (stable, release, x86_64-unknown-linux-gnu);v8 15.0.245.2-rusty;typescript 6.0.3",
+      "deno 2.9.5 (stable, release, x86_64-pc-windows-msvc);v8 15.0.245.2-rusty;typescript 6.0.3",
+      "deno 2.10.0 (stable, release, aarch64-apple-darwin)",
+    ]
+  ) {
+    assert(new RegExp(patterns[0]).test(output), output);
+    assertEquals(output.replace(new RegExp(patterns[1]), "$1"), /^deno (\S+)/.exec(output)?.[1]);
+  }
+});
+
 Deno.test("MINIMUM_DENO_VERSION equals every deno-version in the CI workflow", async () => {
   const workflow = await Deno.readTextFile(new URL(".github/workflows/ci.yml", ROOT));
   const versions = [...workflow.matchAll(/deno-version:\s*v?(\S+)/g)].map((m) => m[1]);
