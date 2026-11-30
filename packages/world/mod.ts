@@ -51,16 +51,23 @@ export type { SpawnEntityDocumentsOptions } from "./src/entities/spawn_entity_do
 export { spawnEntityDocuments } from "./src/entities/spawn_entity_documents.ts";
 export type { DumpWorldOptions, WorldDumpDocument } from "./src/entities/world_dump.ts";
 export { dumpWorld, loadWorldDump, worldDumpFormat } from "./src/entities/world_dump.ts";
+export { describeWorldDumpDifferences, equalWorldDumps } from "./src/entities/equal_world_dumps.ts";
+export { restoreWorldDump } from "./src/entities/restore_world_dump.ts";
+export { allocateStableId } from "./src/ids/allocate_stable_id.ts";
 export type { LevelContext, LevelDefinition, LevelSource } from "./src/level/level_definition.ts";
 export { defineLevel, isLevelDefinition } from "./src/level/level_definition.ts";
-export type { LevelDocument, LevelSettings } from "./src/level/level_document.ts";
+export type { LevelCameraRig, LevelDocument, LevelSettings } from "./src/level/level_document.ts";
+export { LEVEL_CAMERA_RIGS } from "./src/level/level_document.ts";
 export { levelFormat } from "./src/level/level_format.ts";
+export { LevelFellOut } from "./src/level/level_events.ts";
+export { runLevelScript } from "./src/level/run_level_script.ts";
 export type {
   LateTickBoundaryScheduler,
   LevelControl,
   LevelPhase,
   LevelRequestOptions,
   LevelTransition,
+  LoadLevelOptions,
   TickBoundaryScheduler,
 } from "./src/level/level_control.ts";
 export {
@@ -80,6 +87,13 @@ export { prefabFormat } from "./src/prefabs/prefab_format.ts";
 export type { PrefabLibrary, ResolvedEntry, ResolvedPrefab } from "./src/prefabs/prefab_library.ts";
 export type { SpawnPrefabOptions } from "./src/prefabs/spawn_prefab.ts";
 export { spawnPrefab } from "./src/prefabs/spawn_prefab.ts";
+export type { PrefabSaveOptions } from "./src/prefabs/save_prefab.ts";
+export { prefabDocumentFromWorld } from "./src/prefabs/save_prefab.ts";
+export { applyOverridesToPrefab, instanceOverrides } from "./src/prefabs/prefab_overrides.ts";
+export type { DocumentChange } from "./src/documents/document_diff.ts";
+export { diffDocuments } from "./src/documents/document_diff.ts";
+export type { MergeConflict, MergeResult } from "./src/documents/merge_documents.ts";
+export { mergeDocuments } from "./src/documents/merge_documents.ts";
 export {
   componentJsonSchema,
   levelJsonSchema,

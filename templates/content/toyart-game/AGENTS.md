@@ -3,7 +3,7 @@
 ToyGame is a game made with ToyArtEngine: a C# server (`Server/`, ASP.NET Core, Native AOT) and a
 TypeScript client (`client/`, Deno + Vite, three.js WebGPU, Rapier physics) with a handcrafted toy
 look. The client uses only the engine's public API: `@toyart/engine`, `@toyart/engine/vite` and
-`@toyart/engine/preact`.
+`@toyart/engine/preact`, plus `@toyart/editor` in Editor Extension files only.
 
 ## Map
 
@@ -28,6 +28,7 @@ look. The client uses only the engine's public API: `@toyart/engine`, `@toyart/e
 | Check the tools are installed | `deno task doctor` (in `client/`)                                              |
 | Run the Game (server + Vite)  | `dotnet run --project Server`, open http://localhost:5000                      |
 | Client only, without a server | `deno task dev:vite` (in `client/`), http://localhost:5173                     |
+| Edit the Level in the Game    | F1 in the running Game, Ctrl+S saves (needs the server), Ctrl+K lists commands |
 | Type-check the client         | `deno task check` (in `client/`)                                               |
 | Headless tests                | `deno task test` (in `client/`)                                                |
 | Format and lint               | `deno fmt` and `deno lint` (in `client/`); `dotnet format` (C#)                |
@@ -46,6 +47,20 @@ look. The client uses only the engine's public API: `@toyart/engine`, `@toyart/e
 - **Content in dev and in release.** The dev server scans `client/content/` live, so new and edited
   documents work at once. A release build ships the files listed in the committed
   `assets.manifest.json`; the tools that regenerate it for Games come with a later engine version.
+- **The in-game editor.** F1 in a dev build opens Edit Mode on the current Level (Ticks held,
+  Level Script not run); F1 again starts a Test Run and returns to the edits afterwards. With
+  `dotnet run` (Development) Ctrl+S saves through the Game server into `client/content/` as
+  canonical JSON, so editor saves and hand edits produce the same files; without the server
+  (`deno task dev:vite`) saving is disabled (TAE9606). Prefer the editor or the documents for
+  Level layout; keep the Level documents canonical either way.
+- **Editor Extensions.** Custom panels, field editors, Gizmos, tools and palette commands go in an
+  extension file (for example `client/editor_ext.tsx`) that default-exports
+  `defineEditorExtension(...)` from `@toyart/editor`, listed lazily in the Project Definition:
+  `editor: { extensions: [() => import("./editor_ext.tsx")] }`. Never import `@toyart/editor`
+  from gameplay code or `main.ts`; change the World from an extension only through Editor Commands
+  (`session.commands.run(...)`) and address Entities by Stable ID.
+- **Shipping the editor** needs `toyartVite({ editor: true })`, `createGame({ editor: "ship" })`
+  and Accounts with the `editor` role; by default a published build contains no editor code.
 - **UI is HTML/CSS** on the engine's Overlay, never drawn into the canvas. Texts come from String
   Tables: put the key in `data-toy-text` or a HUD widget's `key`, add the English text to
   `content/strings/en.strings.json`. Create elements through `ui.document`, not the global

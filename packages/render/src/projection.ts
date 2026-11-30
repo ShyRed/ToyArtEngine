@@ -28,6 +28,12 @@ class OriginScratch implements Vec3 {
 export class ProjectionSnapshot {
   /** World (origin-relative) to clip. */
   readonly viewProjection: Float64Array = new Float64Array(16);
+  /**
+   * Row 2 of the view matrix (world to camera; elements 2, 6, 10, 14): the camera-space z of an
+   * origin-relative point is `row · (x, y, z, 1)`, negative in front of the camera. Since M08, so
+   * depths and screen rays work for orthographic views too (M08 §6.1, §8.1).
+   */
+  readonly viewZRow: Float64Array = new Float64Array(4);
   /** The Floating Origin the Frame was drawn with. */
   readonly origin: Vec3 = new OriginScratch();
   /** The canvas size in CSS px. */
@@ -49,6 +55,11 @@ export class ProjectionSnapshot {
     height: number,
   ): void {
     multiplyMatrices(projection, viewInverse, this.viewProjection);
+    const row = this.viewZRow;
+    row[0] = viewInverse[2];
+    row[1] = viewInverse[6];
+    row[2] = viewInverse[10];
+    row[3] = viewInverse[14];
     this.near = near;
     this.far = far;
     this.origin.x = origin.x;
@@ -72,8 +83,12 @@ export class ProjectionSnapshot {
     const ndcY = (m[1] * x + m[5] * y + m[9] * z + m[13]) / w;
     out.x = (ndcX + 1) * 0.5 * this.width;
     out.y = (1 - ndcY) * 0.5 * this.height;
-    // For a perspective camera w is the view-space distance along the view axis.
-    const depth = (w - this.near) / (this.far - this.near);
+    // The view-space distance along the view axis (w itself for a perspective camera; an
+    // orthographic one has w = 1, so the view matrix row gives it, M08 §8.1).
+    const row = this.viewZRow;
+    const distance = -(row[0] * x + row[1] * y + row[2] * z + row[3]);
+    if (!(distance > 0)) return false;
+    const depth = (distance - this.near) / (this.far - this.near);
     out.depth = depth < 0 ? 0 : depth > 1 ? 1 : depth;
     return true;
   }

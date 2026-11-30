@@ -1,22 +1,94 @@
 /**
- * @toyart/editor: The in-game editor, built with Preact + @preact/signals and loaded lazily.
+ * @toyart/editor: the in-game editor (M08, EDT-*), built with Preact + @preact/signals and loaded
+ * lazily: the engine's F1 dynamically imports this module (never in a production build without
+ * the opt-in) and calls {@link startEditor} with an Editor Host.
  *
- * Responsibilities:
- * - Toggle in place with F1 inside the running game: pause simulation, switch to edit mode.
- * - Select, move and edit entities and their component data; undo/redo.
- * - Save levels, prefabs and recipes to the server.
- * - Edit generator parameters: CRITICAL ones are sent to the server, which regenerates affected
- *   chunks and pushes them back; COSMETIC previews run instantly on the client.
- * - On by default only in dev builds; games can opt in to shipping it.
+ * - Edit Mode edits the **Edit State** (the current Level's authored document plus unsaved edits,
+ *   Level Script not run, Ticks held); F1 or Play starts a **Test Run**, stopping restores it.
+ * - Every change is an **Editor Command** on Entities addressed by Stable ID (exact undo/redo,
+ *   one undo step per gesture).
+ * - Selection, screen-space SVG gizmos with snapping and the 2.5D axis lock, the editor camera
+ *   (a render View Override), the hierarchy, the schema-driven inspector, shortcuts and the
+ *   command palette; Game Developers add panels, field editors, gizmos, tools and commands as
+ *   **Editor Extensions**.
  *
- * Status: stub. See README.md for what this package must not do.
+ * Imports core, render (types), input, assets, world, net, ui, style, physics (types), preact and
+ * @preact/signals; never `@toyart/engine`, never `three` (E7). The binding API contract is
+ * docs/architecture/m08-runtime-api.md §3.4–§19.
  *
  * @module
  */
 
 import type { PackageInfo } from "@toyart/core";
+import type { EditorHost } from "./src/host.ts";
+import { createEditorSession, type EditorSession } from "./src/session/editor_session.ts";
+import { mountShell } from "./src/shell/mount_shell.tsx";
 
-/** Placeholder describing this package until real features land. */
+export type {
+  EditorElement,
+  EditorHost,
+  EditorInput,
+  EditorPhysics,
+  EditorRenderSeams,
+  EditorUi,
+  HotReplaceReport,
+  MutableRay,
+  PickHit,
+  PickOptions,
+  ScreenRectLike,
+  ViewOverride,
+} from "./src/host.ts";
+export type { EditorSession } from "./src/session/editor_session.ts";
+export type { TestRunControl } from "./src/session/test_run.ts";
+export type { EditorTestHooks } from "./src/session/test_hooks.ts";
+export { createTestHooks as editorTestHooks } from "./src/session/test_hooks.ts";
+export type { CommandStack, EditorCommand } from "./src/commands/command.ts";
+export { compositeCommand } from "./src/commands/command.ts";
+export { setComponentCommand, setFieldCommand } from "./src/commands/field_commands.ts";
+export {
+  despawnEntitiesCommand,
+  renameCommand,
+  reparentCommand,
+  spawnEntitiesCommand,
+} from "./src/commands/entity_commands.ts";
+export { reorderCommand, setLevelSettingsCommand } from "./src/commands/document_commands.ts";
+export type { Selection } from "./src/selection/selection.ts";
+export type { Axis, GizmoAxes, Ray } from "./src/gizmos/gizmo_math.ts";
+export {
+  axisDragDistance,
+  gizmoAxesFor,
+  planeDragDelta,
+  ringDragAngle,
+  snap,
+} from "./src/gizmos/gizmo_math.ts";
+export { MOVE_SNAP_M, ROTATE_SNAP_DEG, SCALE_SNAP } from "./src/gizmos/snapping.ts";
+export type { FieldWidget, NamedWidget } from "./src/inspector/inspector_model.ts";
+export { inspectorModel } from "./src/inspector/inspector_model.ts";
+export type {
+  EditorContext,
+  EditorExtension,
+  EditorGizmo,
+  EditorPanel,
+  EditorPointerEvent,
+  EditorTool,
+  FieldEditor,
+  FieldEditorRegistry,
+  PaletteCommand,
+} from "./src/extensions/define_extension.ts";
+export { defineEditorExtension } from "./src/extensions/define_extension.ts";
+export { editorErrors, editorErrorTemplates } from "./src/editor_errors.ts";
+export * from "./src/content_exports.ts";
+
+/** Starts the editor in Edit Mode on `host`. Called once by the engine; later toggles reuse it. */
+export function startEditor(host: EditorHost): EditorSession {
+  const session = createEditorSession(host, mountShell);
+  session.enter().catch((error) => {
+    host.log.error("The editor could not enter Edit Mode.", error);
+  });
+  return session;
+}
+
+/** Package metadata. */
 export const editorInfo: PackageInfo = {
   name: "@toyart/editor",
   version: "0.0.0",
@@ -25,9 +97,10 @@ export const editorInfo: PackageInfo = {
     "@toyart/render",
     "@toyart/input",
     "@toyart/assets",
-    "@toyart/procgen",
     "@toyart/world",
     "@toyart/net",
     "@toyart/ui",
+    "@toyart/style",
+    "@toyart/physics",
   ],
 };

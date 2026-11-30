@@ -29,6 +29,7 @@ import { type AssetBudgets, defaultAssetBudgets } from "./budgets.ts";
 import { applyContentChange } from "./content_change.ts";
 import { isDocumentAssetType } from "./document_loader.ts";
 import { loadError } from "./fetch_asset.ts";
+import { mergeManifest } from "./merge_manifest.ts";
 import { preloadAssets } from "./preload.ts";
 import type { LoadProgress } from "./progress.ts";
 import { attachRegistrySeams } from "./registry_seams.ts";
@@ -103,6 +104,13 @@ export interface AssetRegistry {
   registerLoader(loader: AssetLoader): void;
   /** Replace the manifest (hot reload, tests). Changed hashes reload acquired Assets in place. */
   setManifest(manifest: AssetManifestDocument): void;
+  /**
+   * Adds or replaces the entries of a second manifest whose files come from `source` (M08 §14.2:
+   * the Game server's uploads manifest). An ID the base manifest already lists is skipped with one
+   * warning per ID; an ID merged before is replaced. Merged entries survive base manifest
+   * replacements (hot reload). TAE7011 for an invalid manifest.
+   */
+  mergeManifest(manifest: AssetManifestDocument, source: AssetSource): void;
   /** Dev and tests: add or replace one entry (checkSupportedFile, TAE7010). */
   registerEntry(id: AssetId, entry: AssetManifestEntry): void;
   /** Hot reload and manifest changes; called outside phases. */
@@ -170,6 +178,8 @@ export function createAssetRegistry(options: AssetOptions = {}): AssetRegistry {
     : loadConfiguredManifest(store, manifestPath);
   store.manifestReady = ready;
   const acquire = <T>(id: AssetId): AssetHandle<T> => store.acquire<T>(id);
+  /** IDs whose skipped merge was already logged (once per ID). */
+  const warnedMerges = new Set<AssetId>();
 
   const registry: AssetRegistry = {
     formats,
@@ -221,6 +231,21 @@ export function createAssetRegistry(options: AssetOptions = {}): AssetRegistry {
     },
     setManifest(manifest: AssetManifestDocument): void {
       void store.applyManifest(readManifestDocument(manifest, "setManifest()"));
+    },
+    mergeManifest(manifest: AssetManifestDocument, source: AssetSource): void {
+      mergeManifest(
+        {
+          get document() {
+            return store.view.document;
+          },
+          merged: store.merged,
+          apply: (next) => void store.applyManifest(next),
+          warn: (message) => assetsLog.warn(message),
+        },
+        manifest,
+        source,
+        warnedMerges,
+      );
     },
     registerEntry(id: AssetId, entry: AssetManifestEntry): void {
       checkSupportedFile(entry.file);

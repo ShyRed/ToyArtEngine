@@ -53,6 +53,10 @@ import type { RenderAssetContext } from "./assets/mesh_loader.ts";
 import { screenRectOf } from "./screen_rect_of.ts";
 import { SettleWindow } from "./settle_window.ts";
 import type { ThreeModule, Vector2, WebGPURenderer } from "./three_types.ts";
+import { EditorSeams } from "./editor_seams.ts";
+import { EditorPicking } from "./editor_picking.ts";
+import { ThumbnailRenderer } from "./thumbnail_renderer.ts";
+import type { ViewOverride } from "../renderer.ts";
 import type { PostAddons, PostTsl } from "./three_types_post.ts";
 
 /** Longest Frame delta the DoF focus smoothing integrates (a hidden tab). */
@@ -80,6 +84,14 @@ export class BrowserRenderBackend implements RenderBackend {
   readonly #stopWatching: (() => void)[];
   #capturing = false;
   #wireframe = false;
+  /** Since M08: View Override, editor layer, hide/lock, selection outline (`editor_seams.ts`). */
+  readonly editor: EditorSeams;
+  /** Since M08: pick, pickRect and screenRay (`editor_picking.ts`). */
+  readonly picking: EditorPicking;
+  /** Since M08: `renderer.thumbnail` (`thumbnail_renderer.ts`). */
+  readonly thumbnails: ThumbnailRenderer;
+  /** `objectOf` as a stored function (no closure per Frame). */
+  readonly #objectOfId = (id: EntityId): unknown => this.objectOf(id);
   /** The camera of the last drawn Frame (projectEntity / projectPoint, M05 §7.1). */
   readonly #projection = new ProjectionSnapshot();
   readonly #cssSize: Vector2;
@@ -124,13 +136,13 @@ export class BrowserRenderBackend implements RenderBackend {
 
     const floorOutput = createToyFloorOutput(toyThree(three));
     const edgeInk = createEdgeInkStage(three.TSL as unknown as PostTsl);
-    const buildPipeline = (next: QualityLevel) =>
+    const buildPipeline = (next: QualityLevel, camera: unknown = parts.cameraRig.camera) =>
       new PostPipeline({
         three,
         addons,
         renderer,
         scene: parts.scene,
-        camera: parts.cameraRig.camera,
+        camera,
         level: next,
         backend,
         uniforms: parts.postUniforms,
@@ -139,6 +151,14 @@ export class BrowserRenderBackend implements RenderBackend {
         edgeInk,
       });
     this.pipeline = buildPipeline(level);
+    this.editor = new EditorSeams(three, world, parts, buildPipeline, () => this.#settle.begin());
+    this.picking = new EditorPicking(three, world, this.editor, this.#projection);
+    this.thumbnails = new ThumbnailRenderer(
+      three,
+      world,
+      parts,
+      (options) => this.capturePixels(options),
+    );
     this.#quality = new QualityController(
       createQualityTargets({
         three,
@@ -218,7 +238,9 @@ export class BrowserRenderBackend implements RenderBackend {
   }
 
   camera(): void {
-    if (!this.#capturing) this.#work.camera(false);
+    if (this.#capturing) return;
+    this.#work.camera(false);
+    this.editor.applyCamera(); // the View Override (M08 §8.1)
   }
 
   lights(): void {
@@ -226,30 +248,36 @@ export class BrowserRenderBackend implements RenderBackend {
   }
 
   cull(): void {
-    if (!this.#capturing) this.#work.cull();
+    if (this.#capturing) return;
+    this.#work.cull(this.editor.cullState(this.#parts.cameraRig.position));
+    this.editor.hideCutouts();
   }
 
   draw(): void {
     if (this.#capturing || this.#quality.switching) return; // the canvas keeps the last Frame
     const time = this.#world.resource("time");
     const parts = this.#parts;
+    const editor = this.editor;
     this.#work.applyFrameUniforms(
       Math.min(time.realDelta > 0 ? time.realDelta : time.delta, MAX_FOCUS_DT),
       false,
     );
+    editor.afterFrameUniforms();
+    editor.beforeDraw(this.#objectOfId, this.#renderer.getPixelRatio());
     advanceNodeFrame(this.#renderer); // FRAME-updated passes render even in step() Frames
     this.#settle.checkSize(this.#renderer);
     this.#renderer.info.reset();
-    this.pipeline.render();
+    editor.activePipeline(this.pipeline).render();
     this.#settle.frameDrawn();
     this.#captureProjection();
+    editor.recordView();
     drawDebugPass(
       this.#three,
       this.#renderer,
       this.#world,
       parts.debugDraw,
       parts.debugScene,
-      parts.cameraRig.camera,
+      editor.activeCamera(),
       this.#debugPreset,
     );
     this.#stats.update(
@@ -275,6 +303,10 @@ export class BrowserRenderBackend implements RenderBackend {
     // The capture's size is a new variant of every post pass that samples a resized pass texture
     // (three 0.187 builds those quads once per size): exempt from the guard, like a resize.
     parts.counters.beginQualitySwitch();
+    // M08: a thumbnail captures its object alone (`solo`); otherwise the View Override, the editor
+    // layer and editor hiding apply, and `editor: false` leaves the selection outline out.
+    const solo = this.thumbnails.active;
+    const editor = this.editor;
     return capturePipelinePixels(
       {
         three: this.#three,
@@ -282,12 +314,37 @@ export class BrowserRenderBackend implements RenderBackend {
         backend: this.backend,
         targets: parts.captureTargets,
         counters: parts.counters,
-        pipeline: () => this.pipeline,
+        pipeline: () => solo ? this.pipeline : editor.activePipeline(this.pipeline),
         waitForQualitySwitch: () => this.#waitForQualitySwitch(),
-        setCapturing: (capturing) => this.#capturing = capturing,
-        prepareFrame: (deterministic, width, height) =>
-          this.#work.prepareFrame(deterministic, width, height),
-        renderDebug: () => this.#renderer.render(parts.debugScene, parts.cameraRig.camera),
+        setCapturing: (capturing) => {
+          this.#capturing = capturing;
+          if (solo && capturing) this.thumbnails.applySolo();
+          else if (solo) this.thumbnails.restoreSolo();
+        },
+        prepareFrame: (deterministic, width, height) => {
+          const restore = this.#work.prepareFrame(deterministic, width, height);
+          if (solo) {
+            this.thumbnails.applySolo(); // again: a deterministic prepare re-culled everything
+            this.thumbnails.placeSoloCamera();
+          } else {
+            editor.applyCamera();
+            if (deterministic) {
+              this.#work.cull(editor.cullState(parts.cameraRig.position));
+              editor.hideCutouts();
+            }
+            editor.afterFrameUniforms();
+          }
+          const shown = solo || options.editor === false ? editor.outline.setVisible(false) : null;
+          return () => {
+            if (shown !== null) editor.outline.setVisible(shown);
+            restore();
+          };
+        },
+        renderDebug: () =>
+          this.#renderer.render(
+            parts.debugScene,
+            solo ? parts.cameraRig.camera : editor.activeCamera(),
+          ),
       },
       {
         width: options.width ?? Math.max(1, Math.floor(size.x)),
@@ -307,7 +364,9 @@ export class BrowserRenderBackend implements RenderBackend {
     if (object === undefined) return null;
     const restore = this.#work.prepareFrame(true, width, height);
     try {
-      return screenRectOf(object, this.#parts.cameraRig.camera, width, height);
+      // As a capture draws: through the View Override when the editor set one (M08 §8.1).
+      this.editor.applyCamera();
+      return screenRectOf(object, this.editor.activeCamera(), width, height);
     } finally {
       restore();
     }
@@ -329,6 +388,15 @@ export class BrowserRenderBackend implements RenderBackend {
       m[14] + offset.z,
       out,
     );
+  }
+
+  setViewOverride(view: ViewOverride | null): void {
+    this.editor.setOverride(view);
+    if (view === null || this.#capturing) return;
+    // Place the override's camera and record its projection now, so projectPoint, projectEntity
+    // and the gizmos drawn with them follow a view change before the next Frame is drawn.
+    this.editor.applyCamera();
+    this.#captureProjection();
   }
 
   projectPoint(position: Readonly<Vec3>, out: ProjectedPoint): boolean {
@@ -359,6 +427,7 @@ export class BrowserRenderBackend implements RenderBackend {
 
   dispose(): void {
     for (const stop of this.#stopWatching) stop();
+    this.editor.dispose();
     this.pipeline.dispose();
     disposeBackendParts(this.#parts);
     disposeRenderer(this.#renderer);
@@ -366,7 +435,7 @@ export class BrowserRenderBackend implements RenderBackend {
 
   /** Records the camera, Floating Origin and CSS size of the Frame just drawn. Allocation-free. */
   #captureProjection(): void {
-    const camera = this.#parts.cameraRig.camera;
+    const camera = this.editor.activeCamera(); // the View Override when set (M08 §6.1)
     const size = this.#renderer.getSize(this.#cssSize);
     this.#projection.capture(
       camera.projectionMatrix.elements,

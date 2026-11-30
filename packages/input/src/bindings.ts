@@ -11,6 +11,11 @@
 import { didYouMean } from "@toyart/core";
 import { inputErrors } from "./input_errors.ts";
 import { isKeyCode, KEY_CODES, type KeyCode } from "./key_codes.ts";
+import {
+  isModifiedKeyBinding,
+  type ModifiedKeyBinding,
+  shortcutHint,
+} from "./bindings/shortcut.ts";
 
 export { isKeyCode, KEY_CODES, type KeyCode } from "./key_codes.ts";
 
@@ -22,6 +27,8 @@ export { isKeyCode, KEY_CODES, type KeyCode } from "./key_codes.ts";
  */
 export type Binding =
   | KeyCode
+  /** Since M08 (contract §16.1): a key with modifier prefixes, `"Control+Shift+KeyZ"`. */
+  | ModifiedKeyBinding
   | "WASD"
   | "Arrows"
   | `Mouse.${"Left" | "Right" | "Middle" | "Wheel" | "Delta"}`
@@ -113,17 +120,20 @@ const STRING_BINDINGS: readonly string[] = [
 export function bindingDimension(binding: Binding): BindingDimension {
   const parsed = parseBinding(binding);
   if (typeof parsed === "object") return parsed.composite;
-  if (isKeyCode(parsed)) return "button";
+  if (isKeyCode(parsed) || isModifiedKeyBinding(parsed)) return "button";
   return DEVICE_BINDING_DIMENSIONS[parsed];
 }
 
 /** Checks an untyped value (JSON, automation, URL) and returns it as a Binding. Unknown or malformed values throw TAE3002. */
 export function parseBinding(value: unknown): Binding {
   if (typeof value === "string") {
-    if (isKeyCode(value) || Object.hasOwn(DEVICE_BINDING_DIMENSIONS, value)) {
+    if (
+      isKeyCode(value) || isModifiedKeyBinding(value) ||
+      Object.hasOwn(DEVICE_BINDING_DIMENSIONS, value)
+    ) {
       return value as Binding;
     }
-    throw unknownBinding(value, didYouMean(value, STRING_BINDINGS));
+    throw unknownBinding(value, shortcutHint(value) ?? didYouMean(value, STRING_BINDINGS));
   }
   if (typeof value === "object" && value !== null && !Array.isArray(value)) {
     const composite = parseComposite(value as Record<string, unknown>);
@@ -183,7 +193,10 @@ export function formatBinding(binding: Binding): string {
 /** Inverse of {@link formatBinding}; TAE3012 (with did-you-mean) for anything else. */
 export function parseBindingString(text: string): Binding {
   if (typeof text === "string") {
-    if (isKeyCode(text) || Object.hasOwn(DEVICE_BINDING_DIMENSIONS, text)) {
+    if (
+      isKeyCode(text) || isModifiedKeyBinding(text) ||
+      Object.hasOwn(DEVICE_BINDING_DIMENSIONS, text)
+    ) {
       return text as Binding;
     }
     const composite = /^(1d|2d):(.*)$/.exec(text);
@@ -202,7 +215,9 @@ export function parseBindingString(text: string): Binding {
   const shown = typeof text === "string" ? text : describeValue(text);
   throw inputErrors.invalidBindingString({
     text: shown,
-    candidates: typeof text === "string" ? didYouMean(text, STRING_BINDINGS) : [],
+    candidates: typeof text === "string"
+      ? shortcutHint(text) ?? didYouMean(text, STRING_BINDINGS)
+      : [],
   });
 }
 

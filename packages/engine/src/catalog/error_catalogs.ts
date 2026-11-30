@@ -20,6 +20,7 @@ import { styleErrorTemplates } from "../../../style/src/style_errors.ts";
 import { netErrorTemplates } from "../../../net/src/net_errors.ts";
 import { uiErrorTemplates } from "../../../ui/src/ui_errors.ts";
 import { worldErrorTemplates } from "../../../world/src/world_errors.ts";
+import { editorGateErrorTemplates } from "../editor/editor_gate_errors.ts";
 import { engineErrorTemplates } from "../engine_errors.ts";
 
 /** One package's catalog. */
@@ -43,4 +44,6 @@ export const ERROR_CATALOGS: readonly ErrorCatalog[] = [
   { pkg: "net", templates: netErrorTemplates },
   { pkg: "engine", templates: engineErrorTemplates },
   { pkg: "ui", templates: uiErrorTemplates },
+  // TAE9601 and TAE9611: the editor codes the engine raises before the editor loads (M08 §20).
+  { pkg: "editor", templates: editorGateErrorTemplates },
 ];

@@ -823,12 +823,57 @@ inject input and capture images.
 _Avoid_: Debug API, test hooks, backdoor
 
 **Edit Mode**:
-The state where simulation is paused and the in-game editor is active (toggled with F1).
+The state where the in-game editor is active (toggled with F1): Ticks are held and the World shows
+the Edit State ([ADR 0063](docs/adr/0063-edit-mode-edits-the-authored-level.md)).
 _Avoid_: Editor mode, design mode, build mode
 
 **Play Mode**:
-The normal state where simulation runs and the editor is hidden.
+The normal state where Ticks run and the editor's panels are hidden. A Test Run is Play Mode
+started from the editor (`game.editor.mode` is `"play"`), with only the editor's play bar shown.
 _Avoid_: Game mode, runtime mode
+
+**Edit State**:
+The World in Edit Mode: the current Level's authored document plus the unsaved edits, with the
+Level Script not run and Ticks held. Only the Edit State is ever saved; the play state at the
+moment of F1 is discarded.
+_Avoid_: Edit world, scene
+
+**Test Run**:
+Playing from the Edit State inside the editor (F1 or Play): the Edit State is dumped, the Level
+Script runs and Ticks run; stopping restores the Edit State exactly. Unsaved edits survive it.
+_Avoid_: Play-in-editor, preview
+
+**Editor Command**:
+One undoable change made by the editor (`do`/`undo` on Entities addressed by Stable ID); a gizmo
+or slider drag is one undo step.
+_Avoid_: Action (that is input), operation
+
+**Selection**:
+The Stable IDs selected in the editor; the last one is the primary (inspector, gizmo pivot).
+Entities without a Stable ID cannot be selected.
+_Avoid_: Picked Entities, focus
+
+**Gizmo**:
+An on-screen handle for moving, rotating or scaling the Selection, drawn as SVG in the editor's
+Overlay layer ([ADR 0064](docs/adr/0064-screen-space-gizmos-and-a-render-view-override.md)).
+_Avoid_: Manipulator, transform widget
+
+**View Override**:
+A camera pose (perspective or orthographic) render draws, projects and picks through instead of
+the Used Camera while it is set (`renderer.setViewOverride`); the editor camera is one. It is not
+an Entity and is never saved.
+_Avoid_: Editor camera Entity, debug camera
+
+**Draft**:
+Unsaved edits of a document stored locally by the editor (`localStorage`, every 30 s and on page
+hide) and offered on the next Edit Mode; Drafts never reach the server.
+_Avoid_: Autosave (as the stored thing), backup, local revision
+
+**Editor Extension**:
+A named bundle of panels, field editors, Gizmos, tools and palette commands a Game adds to the
+editor (`defineEditorExtension`), loaded lazily from the Project Definition's
+`editor.extensions`.
+_Avoid_: Editor plugin (a Plugin is the ECS bundle), add-on
 
 ## Assets and distribution
 

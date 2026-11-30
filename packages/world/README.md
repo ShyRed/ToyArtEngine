@@ -5,18 +5,31 @@ Data Documents into Entities and back (WLD-01, 02, 03, 04, 05, 08, 12, 14, 15; C
 The binding API contract is
 [docs/architecture/m04-runtime-api.md §5–§9](../../docs/architecture/m04-runtime-api.md#5-entity-documents-references-purposes-and-the-world-dump-toyartworld-wld-04-core-12-dev-16).
 
-Status: M04. Code Levels (`defineLevel`, moved here from `@toyart/engine` with the same signature)
-and Level documents (`level` v2) with loading, Level requests that hold Ticks while a Level loads,
-Level Scripts, Spawn Points, Level Portals, saving and hot apply; Prefabs with instances, overrides,
-variants and nesting, spawned by name; entity documents with Stable ID references, three
-serialization purposes and the World Dump; persistence flags; Chunk Keys shared with C#.
+Status: M04, with the M08 editor seams
+([docs/architecture/m08-runtime-api.md](../../docs/architecture/m08-runtime-api.md) §4.4, §5.1,
+§11, §12.3, §13). Code Levels (`defineLevel`, moved here from `@toyart/engine` with the same
+signature) and Level documents (`level` v3) with loading, Level requests that hold Ticks while a
+Level loads, Level Scripts, Spawn Points, Level Portals, saving and hot apply; Prefabs with
+instances, overrides, variants and nesting, spawned by name and saved from the World; entity
+documents with Stable ID references, three serialization purposes and the World Dump; document
+diffs and three-way merges; persistence flags; Chunk Keys shared with C#.
 
 ## Responsibilities
 
 - **Level documents** (`levelFormat`, `level.*` Assets): `settings` (Perspective, style, transition,
-  reserved `recipe`), `chunk`, `script` (a Level Script name), a complete `componentVersions` and
-  `entities` with a required single-segment `"id"` each. The `formatVersion` 1 shape (the M01–M03
-  `LevelDefinition` data) migrates to 2 with zero dropped fields (`testdata/level-v1.level.json`).
+  reserved `recipe`; from v3 also `bounds`, `killPlaneY`, `cameraRig`, `music` and `spawnPoint`),
+  `chunk`, `script` (a Level Script name), a complete `componentVersions` and `entities` with a
+  required single-segment `"id"` each. The `formatVersion` 1 shape (the M01–M03 `LevelDefinition`
+  data) migrates to 2 with zero dropped fields (`testdata/level-v1.level.json`); 2 → 3 changes only
+  the version (`testdata/level-v2.level.json`).
+- **Level settings at run time** (postTick System `world.levelSettings`): an `atSpawnPoint` Entity
+  below `killPlaneY` is moved to the Level's spawn point and `levelFellOut { entity, spawnPoint }` is
+  emitted (teleport physics bodies from a reader; world does not import physics); `cameraRig` is
+  written into cameras whose `rig` is "auto" and `bounds` into cameras without bounds, both undone
+  when the Level changes; `spawnPoint` is the default Spawn Point of loads that name none.
+- **Loading without the Level Script** (M08 editor): `loadLevel(world, level, spawnPoint, { script:
+  false })` and `level.request(source, { script: false })` skip the script; `runLevelScript(world)`
+  runs it later, once, and places the `atSpawnPoint` Entities it spawned.
 - **Loading** (the `level` Resource, `LevelControl`): `game.loadLevel` and `level.request` take a
   `LevelDefinition`, a `LevelDocument` or a Level Asset ID. By Asset ID the Level and every
   transitive dependency preload first; the switch runs at a Tick boundary, and Ticks are held
@@ -49,7 +62,16 @@ serialization purposes and the World Dump; persistence flags; Chunk Keys shared 
   changed Components are replaced, new IDs spawn, vanished IDs despawn, untouched Components keep
   their runtime state, and `atSpawnPoint` Entities keep their runtime `transform`.
 - **World Dump** (DEV-16): `dumpWorld(world, options)` returns a `worldDump` document (non-finite
-  numbers spelled as strings, `-0` paths in `negativeZero`); `loadWorldDump` spawns it back.
+  numbers spelled as strings, `-0` paths in `negativeZero`); `loadWorldDump` spawns it back;
+  `restoreWorldDump` despawns everything first. `equalWorldDumps(a, b)` compares two dumps by
+  Stable ID (uid-less Entities by dump order, references by target; `tick` and `purpose` ignored)
+  and `describeWorldDumpDifferences` names the differences: the editor's exact restore and undo.
+- **Editor helpers** (M08): `allocateStableId(world, base, reserved?)` (`toy-crate-3`);
+  `prefabDocumentFromWorld(world, rootUid, { base, name })` writes an Entity tree as a Prefab (a
+  variant base gives patches and `$add` entries); `instanceOverrides(world, uid)` and
+  `applyOverridesToPrefab(prefab, overrides)` read and apply an instance's overrides;
+  `diffDocuments(before, after)` lists changes by entry id and path and `mergeDocuments(base, ours,
+  theirs)` merges three-way (conflicts keep ours).
 - **Persistence flags** (WLD-15): `persistence { save, replicate, editorOnly }`; `editorOnly` entries
   stay in the document but are not spawned, `replicate` is carried for M09.
 - **Chunk Keys** (ADR 0048): `chunkKeyOf(p, out?)`, `chunkKeyId` (packed safe integer shared with C#
@@ -78,12 +100,13 @@ await Deno.writeTextFile("content/levels/assets-demo.level.json", formatDocument
 - Import three.js or Rapier.
 - Generate Critical Data (it receives it from the server through `@toyart/net`, M12) or open network
   connections.
-- Auto-generate Stable IDs for entries without one (TAE7301).
+- Auto-generate Stable IDs for entries without one (TAE7301); the editor allocates them explicitly
+  with `allocateStableId`.
 
 ## Later milestones
 
 - Open World Chunk documents, Streaming Rings and the Floating Origin recenter (M13); Saves with
-  Edit Layers (M10); entity removal in Prefab Variants and editor saves (M08); Recipes in
+  Edit Layers (M10); entity removal in Prefab Variants (a format change); Recipes in
   `settings.recipe` (M11).
 
 ## Dependencies

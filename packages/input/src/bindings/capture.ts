@@ -6,8 +6,10 @@
  * control already down is suppressed). It resolves with the first control that goes down next:
  *
  * - any {@link KeyCode} (the keyboard adapter reports unbound keys too); modifiers (Shift, Control,
- *   Alt) resolve on their **keyup** when no other key went down in between, so a Shift+key chord
- *   binds the key and an Alt+Tab binds nothing;
+ *   Alt) resolve on their **keyup** when no other key went down in between. Since M08 (§16.1) a
+ *   non-modifier key that goes down with modifiers held resolves the chord (`"Control+Shift+KeyZ"`,
+ *   the modifiers from the event, else from the modifier keys this capture saw go down); an Alt+Tab
+ *   binds nothing;
  * - any gamepad button id, including the D-pad arms and the left-stick half-axes;
  * - `Mouse.Left|Right|Middle` only for a mouse pointer down on `pointerTarget`.
  *
@@ -27,6 +29,7 @@ import {
   parseBinding,
 } from "../bindings.ts";
 import type { EventTargetLike } from "../devices/device_targets.ts";
+import { formatShortcut, modifierKeyBit } from "./shortcut.ts";
 import { inputErrors } from "../input_errors.ts";
 
 /** Options of captureNext. */
@@ -55,6 +58,13 @@ const MODIFIERS: ReadonlySet<string> = new Set([
   "AltLeft",
   "AltRight",
 ]);
+/** The modifier mask of the held modifier keys. */
+function heldModifierMask(held: ReadonlySet<string>): number {
+  let mask = 0;
+  for (const code of held) mask |= modifierKeyBit(code);
+  return mask;
+}
+
 /** `PointerEvent.button` -> mouse control. */
 const MOUSE_BUTTONS: Readonly<Record<number, Binding>> = {
   0: "Mouse.Left",
@@ -135,6 +145,8 @@ export class PendingCapture {
   readonly #timeout: number;
   #elapsed = 0;
   #pendingModifier: string | null = null;
+  /** Modifier keys seen going down (and not up) during this capture. */
+  readonly #heldModifiers = new Set<string>();
   #done = false;
   #abortRequested = false;
   readonly #onAbort = (): void => {
@@ -168,20 +180,27 @@ export class PendingCapture {
     return this.#done;
   }
 
-  /** A key went down. Returns true when the event resolved or cancelled the capture. */
-  keyDown(code: string, repeat: boolean): boolean {
+  /**
+   * A key went down. `modifiers` is the event's modifier mask (`shortcut.ts` bits; absent: the
+   * modifier keys this capture saw go down and not up). Returns true when the event resolved or
+   * cancelled the capture.
+   */
+  keyDown(code: string, repeat: boolean, modifiers?: number): boolean {
     if (this.#done || repeat || !isKeyCode(code)) return false;
     if (this.#cancel.has(code)) return this.finish(null);
     if (!this.#accepts.has("keyboardMouse")) return false;
     if (MODIFIERS.has(code)) {
       this.#pendingModifier = code;
+      this.#heldModifiers.add(code);
       return false;
     }
-    return this.finish(code);
+    const held = modifiers ?? heldModifierMask(this.#heldModifiers);
+    return this.finish(held === 0 ? code : formatShortcut(held, code) as Binding);
   }
 
   /** A key went up: resolves a lone modifier. Returns true when it resolved the capture. */
   keyUp(code: string): boolean {
+    this.#heldModifiers.delete(code);
     if (this.#done || this.#pendingModifier !== code) return false;
     return this.finish(code as Binding);
   }

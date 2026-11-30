@@ -66,7 +66,7 @@ Deno.test("moving a crate and recoloring an instance child saves exactly those p
   }
 });
 
-Deno.test("editor-only and script-despawned entries survive verbatim; removeMissing retires them", async () => {
+Deno.test("editor-only and script-despawned entries survive verbatim; removeMissing retires the despawned", async () => {
   const level = yardLevel({
     script: "dropFloor",
     componentVersions: { ...yardLevel().componentVersions as object, persistence: 1 },
@@ -90,8 +90,10 @@ Deno.test("editor-only and script-despawned entries survive verbatim; removeMiss
     assertEquals(game.world.resource("stableIds").get("editor-note"), undefined);
     assertEquals(save(), text);
     const removed = JSON.parse(save(true)) as LevelDocument;
-    assertEquals(removed.retiredIds, ["editor-note", "floor"]);
-    assert(!removed.entities.some((entry) => entry.id === "floor" || entry.id === "editor-note"));
+    // An editorOnly entry is absent because a runtime load skips it, not because it was deleted.
+    assertEquals(removed.retiredIds, ["floor"]);
+    assert(!removed.entities.some((entry) => entry.id === "floor"));
+    assert(removed.entities.some((entry) => entry.id === "editor-note"));
   } finally {
     game.stop();
   }
@@ -169,6 +171,57 @@ Deno.test("live Entities with a new uid are appended; uid-less spawns are not wr
       transform: { position: { x: 0, y: 1, z: 0 } },
     });
     assertEquals(saved.entities.length, (yardLevel().entities as unknown[]).length + 1);
+  } finally {
+    game.stop();
+  }
+});
+
+/** The yard with an editorOnly note and an instance whose lid child is editorOnly. */
+function yardWithEditorOnly() {
+  return yardLevel({
+    componentVersions: { ...yardLevel().componentVersions as object, persistence: 1 },
+    entities: [
+      ...(yardLevel().entities as Record<string, unknown>[]).filter((entry) =>
+        entry.id !== "crate-1"
+      ),
+      {
+        id: "crate-1",
+        $prefab: "prefab.toy-crate",
+        transform: { position: { x: 2, y: 0, z: -1 } },
+        $overrides: { lid: { mesh: { color: "collectible" }, persistence: { editorOnly: true } } },
+      },
+      {
+        id: "editor-note",
+        transform: { position: { x: 0, y: 4, z: 0 } },
+        persistence: { editorOnly: true },
+      },
+    ],
+  });
+}
+
+Deno.test("removeMissing keeps editorOnly entries and the overrides of editorOnly instance children", async () => {
+  const { game, text, save } = await loadAndSave(yardWithEditorOnly());
+  try {
+    assertEquals(game.world.resource("stableIds").get("crate-1/lid"), undefined);
+    assertEquals(save(true), text);
+  } finally {
+    game.stop();
+  }
+});
+
+Deno.test("a request with spawnEditorOnly spawns editorOnly entries and instance children", async () => {
+  const { game, text } = await loadAndSave(yardWithEditorOnly());
+  try {
+    const control = game.world.resource("level");
+    const base = control.document!;
+    control.request(base, { script: false, spawnEditorOnly: true });
+    const stableIds = game.world.resource("stableIds");
+    assert(stableIds.get("editor-note") !== undefined);
+    assert(stableIds.get("crate-1/lid") !== undefined);
+    assertEquals(
+      canonical(levelDocumentFromWorld(game.world, { base, removeMissing: true })),
+      text,
+    );
   } finally {
     game.stop();
   }

@@ -78,6 +78,8 @@ game.world.spawn({
   `"storybook/twilight"`. Register more with `registry.registerPalette`.
 - `completeStylePreset(partial)` fills a custom preset from Diorama and validates it;
   `registry.registerPreset` makes it usable in blends.
+- The editor saves custom presets as `stylePreset` Data Documents (`data.style-<name>`,
+  `stylePresetDocumentFormat`); the engine registers each one under its `preset.id` at start.
 
 ## Exports
 
@@ -99,6 +101,7 @@ game.world.spawn({
 | `StyleZone`, `StyleAnchor`, `StyleOverrideComponent` | Components `styleZone`, `styleAnchor`, `styleOverride` (visual).                                          |
 | `StyleTransitionFinished`                            | Event emitted when a transition or a layer fade ends.                                                     |
 | `createStylePlugin`                                  | Plugin `"style"`: the `style` Resource and `style.evaluate`. The engine registers it for you.             |
+| `stylePresetDocumentFormat`                          | Since M08: the `stylePreset` Data Document (`data.style-<name>`, editor "Save as Style Preset"; §15.1).   |
 
 ## Rules
 

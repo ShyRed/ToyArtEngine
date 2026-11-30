@@ -1,7 +1,7 @@
 import { assert, assertEquals, assertThrows } from "@std/assert";
 import { isToyArtError, type ToyArtError } from "@toyart/core";
 import { type Binding, bindingDimension, KEY_CODES, parseBinding } from "./bindings.ts";
-import { defaultInputOptions } from "./default_bindings.ts";
+import { defaultInputOptions, EDITOR_ACTIONS } from "./default_bindings.ts";
 import { resolveInputOptions } from "./resolve_input_options.ts";
 
 function thrown(fn: () => unknown): ToyArtError {
@@ -138,6 +138,7 @@ Deno.test("defaultInputOptions: every default Binding has the dimension of its n
     "menuRight",
     "menuConfirm",
     "menuBack",
+    ...EDITOR_ACTIONS,
   ]);
   assertEquals(resolved.axes.map((a) => [a.name, a.dimension]), [
     ["move", "2d"],
@@ -173,7 +174,7 @@ Deno.test("options merge over the defaults per name; [] unbinds; new names are a
     actions: { crouch: ["KeyC", "Gamepad.East"] } as never,
   });
   assertEquals(withCrouch.actions.map((a) => a.name).at(-1), "crouch");
-  assertEquals(withCrouch.actions.length, 11);
+  assertEquals(withCrouch.actions.length, 11 + EDITOR_ACTIONS.length);
 });
 
 Deno.test("TAE3003: a non-button Binding on an Action, a button or 1d Binding on a 2D Axis", () => {

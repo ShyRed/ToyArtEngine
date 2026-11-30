@@ -11,6 +11,8 @@ import { createHttpClient, createSender, pageOrigin } from "./http_client.ts";
 import { netErrors } from "./net_errors.ts";
 import type { NetClient, NetClientOptions } from "./net_types.ts";
 import { createSession } from "./session.ts";
+import { createProjectAssetsClient } from "./projects/project_assets.ts";
+import { createProjectDocumentsClient } from "./projects/project_documents.ts";
 
 /**
  * The server origin from `serverUrl` (or the page origin): an absolute http(s) URL without a
@@ -47,6 +49,8 @@ export function createNetClient(options: NetClientOptions = {}): NetClient {
     http,
     auth: createNetAuth(send, http, session),
     accountSettings: createAccountSettingsApi(http, () => session.account),
+    projectDocuments: (projectId) => createProjectDocumentsClient(http, projectId),
+    projectAssets: (projectId) => createProjectAssetsClient(http, projectId, serverUrl),
     dispose() {
       session.dispose();
     },

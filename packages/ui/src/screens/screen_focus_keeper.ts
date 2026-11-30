@@ -115,6 +115,10 @@ export class ScreenFocusKeeper {
     if (top === null || !top.modal || top.root === null || document === null || box === null) {
       return false;
     }
+    // M08 §19: focus inside the in-game editor stays there (the editor sits above Game Screens).
+    const editor = this.#deps.overlay.layer("editor");
+    const active = document.activeElement;
+    if (editor !== null && active !== null && editor.contains(active as never)) return false;
     const dev = this.#deps.overlay.layer("dev");
     return needsFocusRecovery(document, box, top.root, dev, document.activeElement);
   }

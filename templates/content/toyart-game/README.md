@@ -26,9 +26,32 @@ Sync) and the server starts the Vite dev server in `client/` and proxies it: sav
 (`Server/Properties/launchSettings.json`): a generated signing key and the Content Folder
 `client/content/` (`Server/appsettings.Development.json`).
 
-Controls: WASD / arrows / left stick move, Escape / Start pauses. F3 toggles the debug overlay in dev builds.
+Controls: WASD / arrows / left stick move, Escape / Start pauses. F1 opens the in-game editor and
+F3 toggles the debug overlay in dev builds.
 
 Without the server (no sign-in): `cd client && deno task dev:vite`, then http://localhost:5173.
+
+## Edit the Level
+
+Press **F1** in the running Game to open the in-game editor: Ticks stop and the Level reloads as
+authored. Select Entities, move them with the Gizmos (W, E, R), change their Components in the
+inspector, then press **Ctrl+S**. With `dotnet run` (Development) saving writes the Level's JSON in
+`client/content/`, so the change shows up in git. Press F1 to play the edited Level and F1 again to
+return to the editor exactly as you left it. Ctrl+K lists every editor command.
+
+Saving needs the Game server: with `deno task dev:vite` the editor opens, but Save is disabled. The
+full guide (keys, panels, conflicts, Drafts, Prefabs, side-scroller layers) is `docs/editor.md` in
+the ToyArtEngine repository.
+
+Add your own editor panels, field editors, Gizmos and commands as Editor Extensions: list them in
+`client/toyart.project.ts` as `editor: { extensions: [() => import("./editor_ext.tsx")] }` and
+default-export `defineEditorExtension({ name, panels, commands, ... })` from `@toyart/editor` in that
+file. Extension code loads with the editor and never reaches the Game's bundle. Changes to your
+Plugins' Systems and Behaviors reload in place while the editor is open; your unsaved edits stay.
+
+The editor is not in a published build. To ship it to trusted Players, build with
+`toyartVite({ editor: true })`, create the Game with `editor: "ship"` in `client/main.ts`, and give
+those Accounts the `editor` role.
 
 ## Check and test
 

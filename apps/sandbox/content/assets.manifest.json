@@ -37,7 +37,7 @@
         "prefab.windup-toy"
       ],
       "file": "levels/assets-demo.level.json",
-      "hash": "sha256-2b2084ccda3b5a51e881bd2af0eabc7413c608bceb91c125fb6e1c966885a198",
+      "hash": "sha256-973c8112db685466990ab2c520b02d06ffedefb97727464cf12add00a4228b7a",
       "size": 6004
     },
     "mesh.char-windup-toy": {

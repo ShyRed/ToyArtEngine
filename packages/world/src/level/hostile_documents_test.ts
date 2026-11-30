@@ -85,7 +85,7 @@ Deno.test("an entity count past maxEntitiesPerDocument is TAE7210, before anythi
     const entities = Array.from({ length: 20_001 }, (_, i) => ({ id: `e${i}` }));
     const error = await game.loadLevel({
       type: "level",
-      formatVersion: 2,
+      formatVersion: 3,
       id: "level.big",
       name: "big",
       componentVersions: {},

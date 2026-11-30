@@ -44,9 +44,19 @@ export { PlayerInput } from "./src/player_input.ts";
 export { CameraZone } from "./src/glue/camera_zones.ts";
 export type { ReplayOptions, ReplayResult } from "./src/replay.ts";
 export { replayRecording } from "./src/replay.ts";
-export type { EngineCatalogDocument } from "./src/catalog/engine_catalog.ts";
+export type { EngineCatalogDocument, EngineCatalogOptions } from "./src/catalog/engine_catalog.ts";
+export type { ErrorCatalog } from "./src/catalog/error_catalogs.ts";
 export type { WorldAutomation } from "./src/automation_world.ts";
-export type { ProjectDefinition } from "./src/project.ts";
+export type {
+  EditorExtensionLike,
+  ProjectDefinition,
+  ProjectEditorOptions,
+} from "./src/project.ts";
+// editor (M08 §3): the policy, game.editor and its automation; the editor itself loads lazily.
+export type { EditorPolicy } from "./src/editor/editor_policy.ts";
+export type { EditorControl, EditorMode } from "./src/editor/editor_control.ts";
+export type { EditorTestState } from "./src/editor/editor_loader.ts";
+export type { EditorAutomation, EditorAutomationState } from "./src/automation_editor.ts";
 export { buildEngineCatalog } from "./src/catalog/engine_catalog.ts";
 export { defineProject, projectContentUrl } from "./src/project.ts";
 

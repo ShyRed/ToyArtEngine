@@ -6,7 +6,13 @@
  * @module
  */
 
-import type { Color, Object3D, PerspectiveCamera, Vector2 } from "./three_types_core.ts";
+import type {
+  Color,
+  Object3D,
+  OrthographicCamera,
+  PerspectiveCamera,
+  Vector2,
+} from "./three_types_core.ts";
 import type { RendererPostMembers } from "./three_types_post.ts";
 
 /** `THREE.RenderTarget`. */
@@ -56,7 +62,8 @@ export interface WebGPURenderer extends RendererPostMembers {
   /** The canvas size in CSS px (what setSize was given), written into `target`. */
   getSize(target: Vector2): Vector2;
   setClearColor(color: Color, alpha?: number): void;
-  render(scene: Object3D, camera: PerspectiveCamera): void;
+  render(scene: Object3D, camera: PerspectiveCamera | OrthographicCamera): void;
+  getPixelRatio(): number;
   setRenderTarget(target: RenderTarget | null): void;
   setOutputRenderTarget(target: RenderTarget | null): void;
   readRenderTargetPixelsAsync(

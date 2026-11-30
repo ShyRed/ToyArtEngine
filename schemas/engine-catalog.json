@@ -13,6 +13,133 @@
     },
     {
       "bindings": [
+        "Delete"
+      ],
+      "kind": "button",
+      "name": "editorDelete"
+    },
+    {
+      "bindings": [
+        "Escape"
+      ],
+      "kind": "button",
+      "name": "editorDeselect"
+    },
+    {
+      "bindings": [
+        "Control+KeyD"
+      ],
+      "kind": "button",
+      "name": "editorDuplicate"
+    },
+    {
+      "bindings": [
+        "KeyF"
+      ],
+      "kind": "button",
+      "name": "editorFocus"
+    },
+    {
+      "bindings": [
+        "Control+KeyK"
+      ],
+      "kind": "button",
+      "name": "editorPalette"
+    },
+    {
+      "bindings": [
+        "Control+KeyP"
+      ],
+      "kind": "button",
+      "name": "editorPlay"
+    },
+    {
+      "bindings": [
+        "Control+Shift+KeyP"
+      ],
+      "kind": "button",
+      "name": "editorPlayHere"
+    },
+    {
+      "bindings": [
+        "Control+Shift+KeyZ",
+        "Control+KeyY"
+      ],
+      "kind": "button",
+      "name": "editorRedo"
+    },
+    {
+      "bindings": [
+        "F2"
+      ],
+      "kind": "button",
+      "name": "editorRename"
+    },
+    {
+      "bindings": [
+        "Control+KeyS"
+      ],
+      "kind": "button",
+      "name": "editorSave"
+    },
+    {
+      "bindings": [
+        "Control+KeyA"
+      ],
+      "kind": "button",
+      "name": "editorSelectAll"
+    },
+    {
+      "bindings": [
+        "KeyG"
+      ],
+      "kind": "button",
+      "name": "editorToggleSnap"
+    },
+    {
+      "bindings": [
+        "KeyX"
+      ],
+      "kind": "button",
+      "name": "editorToggleSpace"
+    },
+    {
+      "bindings": [
+        "KeyW"
+      ],
+      "kind": "button",
+      "name": "editorToolMove"
+    },
+    {
+      "bindings": [
+        "KeyE"
+      ],
+      "kind": "button",
+      "name": "editorToolRotate"
+    },
+    {
+      "bindings": [
+        "KeyR"
+      ],
+      "kind": "button",
+      "name": "editorToolScale"
+    },
+    {
+      "bindings": [
+        "KeyQ"
+      ],
+      "kind": "button",
+      "name": "editorToolSelect"
+    },
+    {
+      "bindings": [
+        "Control+KeyZ"
+      ],
+      "kind": "button",
+      "name": "editorUndo"
+    },
+    {
+      "bindings": [
         "KeyE",
         "Gamepad.West",
         "Touch.ButtonB"
@@ -138,7 +265,8 @@
       "type": "data",
       "extensions": [
         ".glyphs.json",
-        ".strings.json"
+        ".strings.json",
+        ".stylepreset.json"
       ],
       "idPrefix": "data"
     },
@@ -726,11 +854,12 @@
     },
     {
       "type": "level",
-      "formatVersion": 2,
+      "formatVersion": 3,
       "assetType": "level",
       "fileSuffix": ".level.json",
       "migrations": [
-        "Level-wide values move into settings; ids for the Level and every Entity"
+        "Level-wide values move into settings; ids for the Level and every Entity",
+        "Level settings gain bounds, killPlaneY, cameraRig, music and spawnPoint (all optional)"
       ],
       "schema": "level.schema.json"
     },
@@ -747,6 +876,14 @@
       "formatVersion": 1,
       "assetType": "data",
       "fileSuffix": ".strings.json",
+      "migrations": [],
+      "schema": null
+    },
+    {
+      "type": "stylePreset",
+      "formatVersion": 1,
+      "assetType": "data",
+      "fileSuffix": ".stylepreset.json",
       "migrations": [],
       "schema": null
     },
@@ -909,6 +1046,12 @@
       "level": "error",
       "package": "core",
       "title": "Invalid Perspective"
+    },
+    {
+      "code": "TAE1115",
+      "level": "error",
+      "package": "core",
+      "title": "Hot replace outside dev builds"
     },
     {
       "code": "TAE1201",
@@ -2013,6 +2156,72 @@
       "level": "warn",
       "package": "ui",
       "title": "Invalid static arguments"
+    },
+    {
+      "code": "TAE9601",
+      "level": "error",
+      "package": "editor",
+      "title": "Editor role required"
+    },
+    {
+      "code": "TAE9602",
+      "level": "warn",
+      "package": "editor",
+      "title": "Save conflict"
+    },
+    {
+      "code": "TAE9603",
+      "level": "error",
+      "package": "editor",
+      "title": "Save failed"
+    },
+    {
+      "code": "TAE9604",
+      "level": "error",
+      "package": "editor",
+      "title": "Duplicate editor extension or panel"
+    },
+    {
+      "code": "TAE9605",
+      "level": "error",
+      "package": "editor",
+      "title": "Editor command failed"
+    },
+    {
+      "code": "TAE9606",
+      "level": "warn",
+      "package": "editor",
+      "title": "No Game server or document"
+    },
+    {
+      "code": "TAE9607",
+      "level": "warn",
+      "package": "editor",
+      "title": "Field removed by hot reload"
+    },
+    {
+      "code": "TAE9608",
+      "level": "error",
+      "package": "editor",
+      "title": "Upload failed"
+    },
+    {
+      "code": "TAE9609",
+      "level": "warn",
+      "package": "editor",
+      "title": "Default spawn point missing"
+    },
+    {
+      "code": "TAE9610",
+      "level": "warn",
+      "package": "editor",
+      "title": "Spawn point out of bounds"
+    },
+    {
+      "code": "TAE9611",
+      "level": "error",
+      "package": "editor",
+      "title": "Editor not in this build"
     }
   ],
   "events": [
@@ -2144,6 +2353,22 @@
       },
       "name": "contactStarted",
       "plugin": "physics"
+    },
+    {
+      "doc": "An atSpawnPoint Entity fell below the Level's killPlaneY and was moved to its spawn point (its transform is written; teleport physics bodies from here).",
+      "fields": {
+        "entity": {
+          "kind": "entity"
+        },
+        "spawnPoint": {
+          "default": "",
+          "doc": "Name of the spawn point it returned to.",
+          "kind": "string",
+          "maxLength": 64
+        }
+      },
+      "name": "levelFellOut",
+      "plugin": "world"
     },
     {
       "doc": "Spawn one burst of a particle preset at a World Position (visual only).",
@@ -2616,10 +2841,23 @@
       "after": [
         "physicsWriteback"
       ],
+      "before": [
+        "core.hierarchy"
+      ],
+      "doc": "Applies the current Level's settings: kill plane (back to the spawn point, levelFellOut), camera bounds and the cameraRig used for rig auto.",
+      "name": "world.levelSettings",
+      "order": 3,
+      "phase": "postTick",
+      "plugin": "world"
+    },
+    {
+      "after": [
+        "physicsWriteback"
+      ],
       "before": [],
       "doc": "Counts Player Characters inside each Camera Zone from trigger events; the zone's camera is active while the count is above 0.",
       "name": "engine.cameraZones",
-      "order": 3,
+      "order": 4,
       "phase": "postTick",
       "plugin": "engine"
     },
@@ -2632,7 +2870,7 @@
       ],
       "doc": "Turns triggerEntered on an enabled levelPortal by an atSpawnPoint Entity (the Player) into one level.request per Tick.",
       "name": "engine.levelPortals",
-      "order": 4,
+      "order": 5,
       "phase": "postTick",
       "plugin": "engine"
     },
@@ -2645,7 +2883,7 @@
       ],
       "doc": "Landing and jumping Character Controllers squash Entities that have a squash Component.",
       "name": "engine.feelTriggers",
-      "order": 5,
+      "order": 6,
       "phase": "postTick",
       "plugin": "engine"
     },
@@ -2658,7 +2896,7 @@
       ],
       "doc": "Evaluates the style stack for this Tick: transitions, layer fades, Style Zones.",
       "name": "style.evaluate",
-      "order": 6,
+      "order": 7,
       "phase": "postTick",
       "plugin": "style"
     },
@@ -2671,7 +2909,7 @@
       ],
       "doc": "Advances every running tween by one Tick and writes the eased values.",
       "name": "animation.tweens",
-      "order": 7,
+      "order": 8,
       "phase": "postTick",
       "plugin": "animation"
     },
@@ -2684,7 +2922,7 @@
       ],
       "doc": "Advances every animator's Animation Graph by one Tick (params, transitions, blends, events, blink, stepping) into animatorPose.",
       "name": "animation.animator",
-      "order": 8,
+      "order": 9,
       "phase": "postTick",
       "plugin": "animation"
     },
@@ -2697,16 +2935,29 @@
       ],
       "doc": "Evaluates squash, lean, jiggle, idle motion, follow-through, toy locomotion and cutout motion into feelPose.",
       "name": "animation.feel",
-      "order": 9,
+      "order": 10,
       "phase": "postTick",
       "plugin": "animation"
+    },
+    {
+      "after": [
+        "world.levelSettings"
+      ],
+      "before": [
+        "core.hierarchy"
+      ],
+      "doc": "Teleports the physics body of an Entity that fell below the Level's kill plane to the spawn point world.levelSettings moved it to.",
+      "name": "engine.levelFellOut",
+      "order": 11,
+      "phase": "postTick",
+      "plugin": "engine"
     },
     {
       "after": [],
       "before": [],
       "doc": "Computes child transforms from their parent's transform and local offsets.",
       "name": "core.hierarchy",
-      "order": 10,
+      "order": 12,
       "phase": "postTick",
       "plugin": "core"
     },
@@ -2718,6 +2969,15 @@
       "order": 1,
       "phase": "preRender",
       "plugin": "style"
+    },
+    {
+      "after": [],
+      "before": [],
+      "doc": "While Ticks are held, applies collider and transform edits to the physics world without stepping and redraws the physics debug view every Frame.",
+      "name": "physics.debugHeld",
+      "order": 2,
+      "phase": "preRender",
+      "plugin": "physics"
     },
     {
       "after": [],

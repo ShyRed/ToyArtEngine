@@ -39,6 +39,7 @@ const game = createGame({
   project: demoProject, // Plugin "demo", Level Scripts, content folder, first Level, strings, Glyphs
   perspective: "topDown",
   style: "diorama", // the first Level sets its own style too
+  // No `editor` option: the default policy "dev" opens the in-game editor with F1 in dev builds.
   // The HUD and the pause menu exist only on the page (they create HTML), so they are added here.
   plugins: [
     createDemoUiPlugin({

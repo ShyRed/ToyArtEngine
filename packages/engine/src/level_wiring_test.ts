@@ -161,3 +161,27 @@ Deno.test("a changed Animation Graph resets the animators that play it", async (
     game.stop();
   }
 });
+
+Deno.test("hot reload: a Level the editor skips is not applied; removing the filter applies again", async () => {
+  const content = await memoryContent([testLevel("start", 0, [CRATE])]);
+  const game = createGame({ headless: true, assets: content.assets, level: "level.start" });
+  await game.start();
+  try {
+    const wiring = levelWiringOf(game.world)!;
+    wiring.skipLevelChanges((id) => id === "level.start");
+    const moved = (x: number) =>
+      testLevel("start", 0, [{ ...CRATE, transform: { position: { x, y: 0.5, z: 3 } } }]);
+    const hot = fakeHot(game);
+    hot.send(await content.rewrite(moved(4)));
+    await stepUntil(game, () => false);
+    assertEquals(game.automation.lastHotReload(), null, "skipped while edited");
+    assertEquals(xOf(game, "crate"), 2);
+
+    wiring.skipLevelChanges(null);
+    hot.send(await content.rewrite(moved(5)));
+    await stepUntil(game, () => game.automation.lastHotReload() !== null);
+    assertEquals(xOf(game, "crate"), 5);
+  } finally {
+    game.stop();
+  }
+});

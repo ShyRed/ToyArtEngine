@@ -22,10 +22,27 @@ import { loadLevelNow } from "./load_level.ts";
 
 export { LevelControlState } from "./level_control_state.ts";
 
+/** Options of {@link loadLevel} (M08 §13.3). */
+export interface LoadLevelOptions {
+  /**
+   * Default true. false: the Level Script (a document's `script`, a code Level's `setup`) does not
+   * run; the editor loads its Edit State this way and runs it later with `runLevelScript`.
+   */
+  readonly script?: boolean;
+}
+
 /** Options of {@link LevelControl.request} and game.loadLevel. */
-export interface LevelRequestOptions {
-  /** Spawn Point to place atSpawnPoint Entities at (default "default"; a missing name keeps authored positions, TAE7306 warning when not "default"). */
+export interface LevelRequestOptions extends LoadLevelOptions {
+  /**
+   * Spawn Point to place atSpawnPoint Entities at (default: the document's `settings.spawnPoint`,
+   * else "default"; a missing name keeps authored positions, TAE7306 warning when not "default").
+   */
   readonly spawnPoint?: string;
+  /**
+   * Default false. true: Level entries (and Prefab instance children) with
+   * `persistence.editorOnly` spawn too; the M08 editor loads its Edit State this way (M04 WLD-15).
+   */
+  readonly spawnEditorOnly?: boolean;
   /** Default { kind: "cut" }. */
   readonly transition?: LevelTransition;
   /** Progress of the asset preload (AST-12). */
@@ -120,13 +137,19 @@ export function createLateTickBoundaryScheduler(): LateTickBoundaryScheduler {
  * Internal: load a code Level now (outside phases, TAE1110), with every step of §10.3, and record
  * it as `level.current` (which also clears the request pending before the load; a request made
  * during the load, from `level.setup`, stays pending). The previous Level's Asset lease is released.
+ * With `{ script: false }` the Level's `setup` does not run (M08 §13.3).
  */
-export function loadLevel(world: World, level: LevelDefinition, spawnPoint = "default"): void {
+export function loadLevel(
+  world: World,
+  level: LevelDefinition,
+  spawnPoint = "default",
+  options: LoadLevelOptions = {},
+): void {
   const control = world.resource("level");
   const state = control instanceof LevelControlState ? control : null;
   const pendingBeforeLoad = state?.pendingRequest ?? null;
-  loadLevelNow(world, level, spawnPoint);
-  state?.noteLoaded(level, pendingBeforeLoad);
+  loadLevelNow(world, level, spawnPoint, options.script !== false);
+  state?.noteLoaded(level, pendingBeforeLoad, spawnPoint);
 }
 
 /**

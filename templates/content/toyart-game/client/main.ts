@@ -18,6 +18,8 @@ const game = createGame({
   project: gameProject, // the Plugin, Level Scripts, content folder, first Level and strings
   // The HUD and the pause Screen create HTML, so the page adds them (not the Project Definition).
   plugins: [gameUiPlugin],
+  // F1 opens the in-game editor in dev builds (the default `editor: "dev"`); to ship it, pass
+  // `editor: "ship"` here and `toyartVite({ editor: true })` in vite.config.ts.
 });
 
 try {

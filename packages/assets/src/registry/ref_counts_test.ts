@@ -82,8 +82,9 @@ Deno.test("a Level switch acquires the new group before releasing the old: share
   const newLevel = await registry.preload(["mesh.b", "mesh.c"]);
   oldLevel.release();
   seams.endFrame();
-  assertEquals(loader.loaded, ["mesh.a", "mesh.b", "mesh.c"]); // b loaded once
-  assertEquals(loader.disposed, [1]); // only a
+  // b loaded once; a and b load concurrently, so their order is not fixed.
+  assertEquals([...loader.loaded].sort(), ["mesh.a", "mesh.b", "mesh.c"]);
+  assertEquals(loader.disposed, [loader.loaded.indexOf("mesh.a") + 1]); // only a (serials count loads)
   assertEquals([refsOf(seams, "mesh.a"), refsOf(seams, "mesh.b"), refsOf(seams, "mesh.c")], [
     0,
     1,

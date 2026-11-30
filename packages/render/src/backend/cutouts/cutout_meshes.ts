@@ -184,6 +184,11 @@ export class CutoutMeshes {
     return this.#byId.get(id)?.mesh;
   }
 
+  /** Since M08 (§6.1, picking): every drawn cutout Entity id with its mesh. */
+  *drawn(): IterableIterator<{ readonly id: EntityId; readonly mesh: MultiMaterialMesh }> {
+    for (const slot of this.#slots) yield { id: slot.entity.id, mesh: slot.mesh };
+  }
+
   /** Cutouts drawn. */
   get size(): number {
     return this.#slots.length;

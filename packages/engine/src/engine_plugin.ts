@@ -20,11 +20,13 @@ import {
   type Plugin,
 } from "@toyart/core";
 import { defaultPhysicsOptions } from "@toyart/physics";
+import { stylePresetDocumentFormat } from "@toyart/style";
 import type { GameOptionsBase } from "./game_options.ts";
 import { cameraControlSystem } from "./glue/camera_control_system.ts";
 import { type CameraPhysicsSeam, createCameraPhysicsSeam } from "./glue/camera_physics_seam.ts";
 import { CameraZone, createCameraZonesSystem } from "./glue/camera_zones.ts";
 import { feelTriggersSystem } from "./glue/feel_triggers_system.ts";
+import { levelFellOutSystem } from "./glue/level_fell_out.ts";
 import { playerIntentSystem } from "./glue/player_intent_system.ts";
 import {
   createLateTickBoundaryScheduler,
@@ -50,6 +52,9 @@ import {
 import { type ConsoleCommands, createConsoleCommands } from "./dev/console/console_commands.ts";
 import type { NetClient } from "@toyart/net";
 import { createGameNetClient } from "./net/net_glue.ts";
+import { createHotLevelScripts, type HotLevelScripts } from "./hot/hot_level_scripts.ts";
+import { watchStyleDocuments } from "./glue/style_documents.ts";
+import { isDevBuild } from "./build_flags.ts";
 
 declare module "@toyart/core" {
   interface ResourceTypes {
@@ -77,6 +82,8 @@ export interface EngineWiring {
   readonly settings: { readonly storage: SettingsStorage; readonly key: string };
   /** The `net` Resource's client (M06 §13.2), or null when disabled. */
   readonly net: NetClient | null;
+  /** The Project's Level Scripts, hot-replaceable in browser dev builds (M08 §18). */
+  readonly hotScripts: HotLevelScripts;
 }
 
 /** The settings storage of a Game: `options.settings.storage`, else local in browsers, memory headless. */
@@ -108,6 +115,10 @@ export function createEngineWiring(
     tickBoundary: createLateTickBoundaryScheduler(),
     prewarm: createLevelPrewarm(),
     levels: options.levels ?? {},
+    hotScripts: createHotLevelScripts(
+      options.project?.levelScripts,
+      kind === "browser" && isDevBuild(),
+    ),
   };
 }
 
@@ -119,7 +130,7 @@ export function createWorldPluginFor(wiring: EngineWiring, options: GameOptionsB
   return createWorldPlugin({
     tickBoundary: wiring.tickBoundary,
     onLevelLoaded: wiring.prewarm.levelLoaded,
-    levelScripts: resolveLevelScripts(options),
+    levelScripts: resolveLevelScripts(options, wiring.hotScripts.scripts),
   });
 }
 
@@ -162,17 +173,27 @@ export function createEnginePlugin(
       cameraZones: createCameraZonesSystem(),
       levelPortals: createLevelPortalsSystem(wiring.levels),
       feelTriggers: feelTriggersSystem,
+      levelFellOut: levelFellOutSystem,
       ...extraSystems,
       settingsSave: settingsSaveSystem,
     },
     setup(world) {
+      let unwatchStyles = () => {};
       if (world.registry.resources().some((resource) => resource.name === "assets")) {
-        world.resource("assets").formats.register(engineCatalogFormat);
+        const assets = world.resource("assets");
+        assets.formats.register(engineCatalogFormat);
+        // M08 §15.1: Style Presets saved by the editor ("data.style-<name>").
+        assets.formats.register(stylePresetDocumentFormat);
+        // M08 §15.1: saved Style Presets (data.style-*) are registered again when they change.
+        if (world.registry.resources().some((resource) => resource.name === "style")) {
+          unwatchStyles = watchStyleDocuments(assets, world.resource("style").registry);
+        }
       }
       wiring.cameraPhysics.bind(world);
       const removeLint = installAnimatorLint(world);
       const content = installLevelWiring(world);
       return () => {
+        unwatchStyles();
         wiring.cameraPhysics.unbind();
         removeLint();
         content.dispose();

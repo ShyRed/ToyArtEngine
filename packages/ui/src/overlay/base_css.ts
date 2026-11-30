@@ -72,6 +72,8 @@ ${O} [data-toy-layer="dev"] {
   max-height: 100%; overflow-y: auto; display: flex; flex-direction: column; gap: 8px;
 }
 ${O} [data-toy-layer="dev"]:empty { display: none; }
+${O} [data-toy-layer="editor"] { z-index: 8; }
+${O} [data-toy-layer="editor"]:empty { display: none; }
 ${O} [data-toy-slot] > * { pointer-events: auto; }
 ${O} .toy-slots, ${O} [data-toy-layer="modal"], ${O} [data-toy-layer="toast"] {
   box-sizing: border-box;

@@ -8,8 +8,9 @@
  * 3. `run`: the first `dotnet build` syncs the client (Engine Stamp, engine copy, Managed Imports
  *    equal to the engine repo's import maps, I3); a second build changes no file under `client/`
  *    (I2); `deno task check` in `client/`; `dotnet run` in Development, then Playwright (SwiftShader
- *    Chromium) waits for `window.__toyart.state().ready` with no console errors; the process tree is
- *    stopped; a build with Deno removed from PATH (stamp deleted) fails with TAE9701 (DEV-21).
+ *    Chromium) waits for `window.__toyart.state().ready`, then F1 enters Edit Mode
+ *    (`[data-toyart-editor]`, M08 §21.3) and F1 again leaves it, with no console errors; the
+ *    process tree is stopped; a build with Deno removed from PATH (stamp deleted) fails with TAE9701 (DEV-21).
  * 4. `aot`: `dotnet publish -c Release -r <runner rid>` and the `server:smoke` checks
  *    (`tools/server/aot_smoke.ts`) on the Game binary.
  *
@@ -22,7 +23,7 @@
  * @module
  */
 
-import { chromium } from "playwright";
+import { chromium, type Page } from "playwright";
 import { SWIFTSHADER_FLAGS } from "../../apps/sandbox/e2e/browser_flags.ts";
 import { runNegativeSmoke, runPositiveSmoke } from "../server/aot_smoke.ts";
 import { findFreePort, waitForHttp } from "../server/smoke_checks.ts";
@@ -327,10 +328,37 @@ async function firstFrame(origin: string, deadline: number): Promise<void> {
       undefined,
       { timeout: timeoutWithin(deadline, Date.now(), READY_TIMEOUT_MS) },
     );
+    await editorRoundTrip(page, deadline);
     if (errors.length > 0) throw new Error(`console errors:\n  ${errors.join("\n  ")}`);
   } finally {
     await chrome.close();
   }
+}
+
+/** `__toyart.state().editor.mode` of the page. */
+type EditorModeProbe = { __toyart?: { state(): { editor?: { mode: string } } } };
+
+/**
+ * M08 §21.3 (the editor e2e against the template Game): F1 after the first Frame mounts
+ * `[data-toyart-editor]` and enters Edit Mode (the template keeps the default policy "dev"); F1
+ * again leaves it.
+ */
+async function editorRoundTrip(page: Page, deadline: number): Promise<void> {
+  const timeout = () => timeoutWithin(deadline, Date.now(), READY_TIMEOUT_MS);
+  const waitForMode = (mode: string) =>
+    page.waitForFunction(
+      (wanted) =>
+        (globalThis as unknown as EditorModeProbe).__toyart?.state().editor?.mode === wanted,
+      mode,
+      { timeout: timeout() },
+    );
+  await page.locator("canvas").first().focus().catch(() => {});
+  await page.keyboard.press("F1");
+  await page.locator("[data-toyart-editor]").waitFor({ timeout: timeout() });
+  await waitForMode("edit");
+  await page.keyboard.press("F1");
+  await waitForMode("play");
+  console.log("template:smoke: F1 entered and left Edit Mode");
 }
 
 /** A build with Deno removed from PATH (and no stamp, so Client Sync must run) fails with TAE9701. */

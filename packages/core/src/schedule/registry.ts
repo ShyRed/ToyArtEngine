@@ -29,6 +29,8 @@ import { assertValidName } from "../ecs/names.ts";
 import type { Phase } from "./phase.ts";
 import type { AnySystemDefinition, Plugin } from "./plugin.ts";
 import type { SystemFunction } from "./system.ts";
+import { isDevBuild } from "../build_env.ts";
+import { hotReplaceRegistry, type HotReplaceReport } from "./hot_replace.ts";
 
 /** One registered Component. */
 export interface RegisteredComponent {
@@ -123,8 +125,8 @@ export interface SystemRecord extends RegisteredSystem {
   readonly key: string;
   /** Position in registration order (Plugin order, then key insertion order). */
   readonly index: number;
-  /** The run function. */
-  readonly run: AnySystemDefinition["run"];
+  /** The run function; behavior hot reload (M08 §18) swaps it in place. */
+  run: AnySystemDefinition["run"];
   /** Declared queries by local name. */
   readonly querySpecs: Readonly<Record<string, QuerySpec>>;
   /** Declared ordering references, as written. */
@@ -142,6 +144,27 @@ export interface PluginRecord {
 
 const NO_STRINGS: readonly string[] = Object.freeze([]);
 const NO_MIGRATIONS: readonly ComponentMigration[] = Object.freeze([]);
+
+/** The registered form of a Component definition. */
+function componentRecord(
+  definition: ComponentDefinition,
+  plugin: string,
+  behavior: boolean,
+): RegisteredComponent {
+  return {
+    name: definition.name as ComponentName,
+    plugin,
+    doc: definition.doc,
+    fields: definition.fields,
+    behavior,
+    visual: definition.visual === true,
+    version: definition.version ?? 1,
+    migrations: definition.migrations ?? NO_MIGRATIONS,
+    authored: definition.authored ?? true,
+    persist: definition.persist ?? true,
+    formerNames: definition.formerNames ?? NO_STRINGS,
+  };
+}
 
 /**
  * Internal registry. createSimulation registers every Plugin, then freezes it; the public side is
@@ -268,6 +291,38 @@ export class Registry implements RegistryView {
     return this.#plugins;
   }
 
+  /** Internal: one Plugin by name. */
+  pluginRecord(name: string): PluginRecord | undefined {
+    return this.#pluginByName.get(name);
+  }
+
+  /**
+   * Replaces registered Plugins by name with new definitions (M08 §18, dev builds only): System
+   * functions and Component schemas. Structural changes are skipped and reported. Throws TAE1115
+   * outside dev builds.
+   */
+  hotReplace(plugins: readonly Plugin[]): HotReplaceReport {
+    return hotReplaceRegistry(this, plugins, isDevBuild());
+  }
+
+  /** Internal (hot replace): the Plugin `name` is now `plugin`. */
+  replacePluginDefinition(name: string, plugin: Plugin): void {
+    const index = this.#plugins.findIndex((record) => record.name === name);
+    if (index === -1) return;
+    const record: PluginRecord = { name, doc: plugin.doc ?? "", plugin };
+    this.#plugins[index] = record;
+    this.#pluginByName.set(name, record);
+  }
+
+  /** Internal (hot replace): swaps a registered Component's schema, doc and flags. */
+  replaceComponentDefinition(definition: ComponentDefinition): void {
+    const existing = this.#componentByName.get(definition.name);
+    if (existing === undefined) return;
+    const record = componentRecord(definition, existing.plugin, existing.behavior);
+    this.#components[this.#components.indexOf(existing)] = record;
+    this.#componentByName.set(definition.name, record);
+  }
+
   /** Internal: Resources in registration order, with their definitions. */
   resourceRecords(): readonly ResourceRecord[] {
     return this.#resources;
@@ -348,19 +403,7 @@ export class Registry implements RegistryView {
         secondPlugin: plugin,
       });
     }
-    const record: RegisteredComponent = {
-      name: definition.name as ComponentName,
-      plugin,
-      doc: definition.doc,
-      fields: definition.fields,
-      behavior,
-      visual: definition.visual === true,
-      version: definition.version ?? 1,
-      migrations: definition.migrations ?? NO_MIGRATIONS,
-      authored: definition.authored ?? true,
-      persist: definition.persist ?? true,
-      formerNames: definition.formerNames ?? NO_STRINGS,
-    };
+    const record = componentRecord(definition, plugin, behavior);
     this.#components.push(record);
     this.#componentByName.set(definition.name, record);
   }

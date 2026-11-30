@@ -20,7 +20,13 @@
  */
 
 import { type AssetManifestDocument, formatDocument } from "@toyart/assets";
-import { buildEngineCatalog, createGame, type EngineCatalogDocument } from "@toyart/engine";
+import {
+  buildEngineCatalog,
+  createGame,
+  type EngineCatalogDocument,
+  type EngineCatalogOptions,
+} from "@toyart/engine";
+import { editorErrorTemplates } from "../packages/editor/src/editor_errors.ts";
 import { MANIFEST_FILE, readFileOrNull } from "./assets/content_files.ts";
 import { parseManifest } from "./assets/manifest_writer.ts";
 import {
@@ -29,6 +35,14 @@ import {
   projectArgument,
   REPOSITORY_ROOT,
 } from "./assets/projects.ts";
+
+/**
+ * The error catalogs the engine cannot import statically: the editor's TAE96xx (M08 §20; the
+ * engine loads the editor through a dynamic import only).
+ */
+const CATALOG_OPTIONS: EngineCatalogOptions = {
+  errorCatalogs: [{ pkg: "editor", templates: editorErrorTemplates }],
+};
 
 /** Output file of the engine catalog, relative to the repository root. */
 export const ENGINE_CATALOG_OUTPUT = "schemas/engine-catalog.json";
@@ -45,7 +59,7 @@ export interface ProjectCatalogDocument extends EngineCatalogDocument {
 export function engineCatalogText(): string {
   const game = createGame({ headless: true });
   try {
-    return formatDocument(buildEngineCatalog(game));
+    return formatDocument(buildEngineCatalog(game, CATALOG_OPTIONS));
   } finally {
     game.stop();
   }
@@ -65,7 +79,7 @@ export async function projectCatalog(project: FoundProject): Promise<ProjectCata
   try {
     const assets = manifest === null ? {} : manifest.assets;
     return {
-      ...buildEngineCatalog(game),
+      ...buildEngineCatalog(game, CATALOG_OPTIONS),
       levelScripts: [...game.world.resource("levelScripts").names()],
       assets: Object.keys(assets).sort().map((id) => ({ id, type: assets[id].type })),
     };

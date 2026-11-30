@@ -1,5 +1,5 @@
 /**
- * The `level` format (v2, WLD-01, M04 §6.1) and its migration list.
+ * The `level` format (v3, WLD-01, M04 §6.1, M08 §13.1) and its migration list.
  *
  * `fields` holds the body keys core Fields can express. `settings` (a Style spec is a union) and
  * `entities` (Component keys come from the registry) are checked by `validate`, which also reports
@@ -13,8 +13,9 @@ import { field, PERSPECTIVES, type ValidationProblem } from "@toyart/core";
 import { isRecord } from "../entities/document_data.ts";
 import { validateEntityEntries } from "../entities/validate_entries.ts";
 import { documentEntryDependencies } from "./level_dependencies.ts";
-import type { LevelDocument } from "./level_document.ts";
+import { LEVEL_CAMERA_RIGS, type LevelDocument } from "./level_document.ts";
 import { levelV1ToV2 } from "./level_v1_to_v2.ts";
+import { levelV2ToV3 } from "./level_v2_to_v3.ts";
 
 /** Body keys outside `fields`, checked by `validate`. */
 const VALIDATED_KEYS = new Set(["settings", "entities"]);
@@ -22,10 +23,10 @@ const VALIDATED_KEYS = new Set(["settings", "entities"]);
 /** camelCase names (Level and Level Script names). */
 const CAMEL_CASE = /^[a-z][a-zA-Z0-9]*$/;
 
-/** The `level` format (v2). */
+/** The `level` format (v3). */
 export const levelFormat: DocumentFormat<LevelDocument> = defineDocumentFormat<LevelDocument>({
   type: "level",
-  formatVersion: 2,
+  formatVersion: 3,
   doc:
     "A Level: settings, Chunk Key, Level Script and the entity entries it spawns (Chunk Content).",
   assetType: "level",
@@ -59,7 +60,7 @@ export const levelFormat: DocumentFormat<LevelDocument> = defineDocumentFormat<L
       }),
     ),
   },
-  migrations: [levelV1ToV2],
+  migrations: [levelV1ToV2, levelV2ToV3],
   validate(body, ctx, problems) {
     const record = body as unknown as Record<string, unknown>;
     for (const key of Object.keys(record)) {
@@ -100,7 +101,10 @@ export const levelFormat: DocumentFormat<LevelDocument> = defineDocumentFormat<L
   },
 });
 
-/** `settings`: Perspective, style, styleTransition and the reserved `recipe`. */
+/**
+ * `settings`: Perspective, style, styleTransition, the reserved `recipe`, and (v3) bounds,
+ * killPlaneY, cameraRig, music and spawnPoint.
+ */
 function checkSettings(settings: unknown, problems: ValidationProblem[]): void {
   if (settings === undefined) return;
   if (!isRecord(settings)) {
@@ -138,6 +142,32 @@ function checkSettings(settings: unknown, problems: ValidationProblem[]): void {
           });
         }
         break;
+      case "bounds":
+        checkBounds(value, path, problems);
+        break;
+      case "killPlaneY":
+        if (typeof value !== "number" || !Number.isFinite(value)) {
+          problems.push({ path, message: "TAE7201: killPlaneY must be a finite number" });
+        }
+        break;
+      case "cameraRig":
+        if (!(LEVEL_CAMERA_RIGS as readonly unknown[]).includes(value)) {
+          problems.push({
+            path,
+            message: `TAE7201: cameraRig must be one of ${LEVEL_CAMERA_RIGS.join(", ")}`,
+          });
+        }
+        break;
+      case "music":
+        if (value !== null && (typeof value !== "string" || value.length > 96)) {
+          problems.push({ path, message: "TAE7201: music is an Asset ID or null" });
+        }
+        break;
+      case "spawnPoint":
+        if (typeof value !== "string" || value === "" || value.length > 64) {
+          problems.push({ path, message: "TAE7201: spawnPoint is a spawn point name" });
+        }
+        break;
       default:
         problems.push({ path, message: `TAE7201: unknown key "${key}"` });
     }
@@ -163,6 +193,23 @@ function checkStyleTransition(value: unknown, path: string, problems: Validation
     } else {
       problems.push({ path: `${path}.${key}`, message: `TAE7201: unknown key "${key}"` });
     }
+  }
+}
+
+/** `{ min: Vec3, max: Vec3 }` with finite numbers and min <= max per axis. */
+function checkBounds(value: unknown, path: string, problems: ValidationProblem[]): void {
+  const isVec3 = (vector: unknown): vector is Record<"x" | "y" | "z", number> =>
+    isRecord(vector) && Object.keys(vector).length === 3 &&
+    ["x", "y", "z"].every((axis) => Number.isFinite(vector[axis]));
+  if (
+    !isRecord(value) || Object.keys(value).length !== 2 || !isVec3(value.min) || !isVec3(value.max)
+  ) {
+    problems.push({ path, message: "TAE7201: bounds must be { min: {x,y,z}, max: {x,y,z} }" });
+    return;
+  }
+  const { min, max } = value;
+  if (min.x > max.x || min.y > max.y || min.z > max.z) {
+    problems.push({ path, message: "TAE7201: bounds.min must not exceed bounds.max" });
   }
 }
 

@@ -66,7 +66,7 @@ export function styleProblems(input: unknown): ValidationProblem[] {
       received: describe(value),
     }];
   }
-  return [...validateData(stylePresetFields, value), ...ruleProblems(value)];
+  return [...validateData(stylePresetFields, value), ...styleRuleProblems(value)];
 }
 
 /** `value` without a top-level `"$schema"` string (a shallow copy), else `value` itself. */
@@ -76,8 +76,11 @@ function withoutSchemaKey(value: unknown): unknown {
   return rest;
 }
 
-/** Problems a field schema cannot express. Reads defensively: the schema layer reports bad shapes. */
-function ruleProblems(preset: Record<string, unknown>): ValidationProblem[] {
+/**
+ * Problems a field schema cannot express (layer 2 above). Reads defensively: the schema layer
+ * reports bad shapes. Exported for formats that embed a preset (`stylePresetDocumentFormat`).
+ */
+export function styleRuleProblems(preset: Record<string, unknown>): ValidationProblem[] {
   const problems: ValidationProblem[] = [];
   shadingRules(field(preset, "shading"), problems);
   cameraRules(field(preset, "camera"), problems);

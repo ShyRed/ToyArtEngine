@@ -7,7 +7,8 @@ clay, felt, lacquered wood and paper-craft, lit softly and animated with snap an
   level-based scenarios or large streamed open worlds.
 - **Procedural everything**: meshes and building blocks, textures, sound effects and music, plus
   import of glTF meshes, textures, audio and MIDI.
-- **In-game editor**: press F1 inside the running game to edit levels; changes save to the server.
+- **In-game editor**: press F1 inside the running game to edit levels; changes save to the server
+  ([guide](docs/editor.md)).
 - **Multiplayer built in**: a C# .NET Native AOT server handles Rooms, Open Worlds, persistence,
   accounts and asset storage, with distributed authority over a MessagePack protocol.
 - **Readable by design**: a small data-first ECS and a plain API that humans and AI agents can use
@@ -18,16 +19,28 @@ Server: C# .NET 11, ASP.NET Core, SQLite. Distributed as NuGet packages, with a 
 
 ## Status
 
-**Pre-alpha, milestone M07 "First Game Template".** The ECS core, game loop, input, toon renderer
+**Pre-alpha, milestone M08 "Editor v1".** Press F1 in a running Game to open the in-game editor:
+Ticks stop and the Level reloads as authored; select Entities by clicking or box select, move,
+rotate and scale them with snapping Gizmos that respect the Level's 2.5D Perspective, edit any
+Component in the schema-driven inspector, make and edit Prefabs, and undo every change. Play
+starts a Test Run from the edited Level and Stop restores it exactly. Saving goes through the Game
+server with revision checks (a conflict shows a diff and offers merge or overwrite, Drafts keep
+unsaved edits); in Development it writes the Content Folder, so edits land in git. Level
+management, an asset browser with upload, Style and physics panels, side-scroller layer tools, a
+problems panel, a command palette, Editor Extensions and Behavior hot reload complete it. A
+production build contains no editor unless the Game opts in, and then only Accounts with the
+`editor` role may use it. Guide: [docs/editor.md](docs/editor.md).
+
+Before M08: the ECS core, game loop, input, toon renderer
 (WebGPU with WebGL2 fallback), Rapier physics with Character Controllers and camera rigs, the Style
 System with its Diorama and Storybook presets, Assets, Levels and skeletal animation, and the HTML/CSS
 UI layer run in the sandbox and the demo game. The C# server hosts the built client, proxies Vite in
 development, stores guest and password Accounts, Project content and uploaded Assets in SQLite and
-on disk, and publishes as a Native AOT binary for win-x64, linux-x64 and linux-arm64. M07 adds
+on disk, and publishes as a Native AOT binary for win-x64, linux-x64 and linux-arm64. M07 added
 `dotnet new toyart-game`: a small playable Game that builds against the packed engine packages, syncs
 the engine source and its npm versions into `client/` on `dotnet build`, runs with one command and
-publishes as one binary; CI generates and runs such a Game on every change. Multiplayer and the
-editor come in later milestones. See the [roadmap](docs/roadmap/README.md).
+publishes as one binary; CI generates and runs such a Game on every change. Multiplayer comes
+in later milestones. See the [roadmap](docs/roadmap/README.md).
 
 ## Make a Game
 

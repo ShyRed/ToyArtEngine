@@ -49,3 +49,23 @@ export function placeAtSpawnPoint(world: World, name: string): number {
   }
   return moved;
 }
+
+/**
+ * Internal (M08 §13.1 kill plane, §13.3 Level Scripts): writes the Spawn Point's position and
+ * rotation into one Entity's `transform` in place (allowed inside a phase). Returns false when no
+ * Spawn Point has the name or the Entity has no `transform`.
+ */
+export function moveToSpawnPoint(world: World, entity: EntityId, name: string): boolean {
+  const point = findSpawnPoint(world, name);
+  const source = point === null ? undefined : world.get(point)?.transform;
+  const target = world.get(entity)?.transform;
+  if (source === undefined || target === undefined || point === entity) return false;
+  target.position.x = source.position.x;
+  target.position.y = source.position.y;
+  target.position.z = source.position.z;
+  target.rotation.x = source.rotation.x;
+  target.rotation.y = source.rotation.y;
+  target.rotation.z = source.rotation.z;
+  target.rotation.w = source.rotation.w;
+  return true;
+}

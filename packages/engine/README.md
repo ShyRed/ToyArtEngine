@@ -103,6 +103,9 @@ and the net automation members.
     `characterJumped` become `squash(world, entity, "land" | "jump", intensity)` for Entities with a
     `squash` Component; landing intensity `clamp((speed − minSpeed) / (fullSpeed − minSpeed), 0, 1)`
     from the Animation Feel Profile (Diorama lands at a Y scale of 0.82, Storybook 0.70).
+  - `engine.levelFellOut` (postTick, M08 §13.1, after `world.levelSettings`): teleports the
+    physics body of an Entity `levelFellOut` names (it fell below the Level's `killPlaneY` and was
+    moved to its spawn point), so the body does not pull it back below the plane.
   - `engine.levelPortals` (postTick, M04): a `levelPortal` sensor entered by an `atSpawnPoint`
     Entity requests its Level (Asset ID or code Level, Spawn Point, cut or fade); browsers draw the
     fade in the `engine-fade` overlay slot (`--toyart-fade` color).

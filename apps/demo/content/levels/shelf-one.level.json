@@ -1,7 +1,7 @@
 {
   "$schema": "../schemas/level.schema.json",
   "type": "level",
-  "formatVersion": 2,
+  "formatVersion": 3,
   "id": "level.shelf-one",
   "chunk": {
     "x": 0,

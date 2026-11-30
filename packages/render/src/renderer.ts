@@ -5,7 +5,8 @@
  * @module
  */
 
-import type { Entity, Vec3 } from "@toyart/core";
+import type { ComponentData, Entity, Vec3 } from "@toyart/core";
+import type { Mesh } from "./components/mesh.ts";
 import type { QualityLevel } from "./quality.ts";
 
 /** Which backend to use: "auto" lets three.js fall back from WebGPU to WebGL2. */
@@ -36,7 +37,68 @@ export interface CaptureOptions {
   readonly debug?: boolean;
   /** Deterministic capture mode (§11.6); default false. QA-04 always sets it. */
   readonly deterministic?: boolean;
+  /**
+   * Since M08 (§6.3): include the editor's derived state (the selection outline). Default true;
+   * `false` captures what the Game shows without the editor highlight.
+   */
+  readonly editor?: boolean;
 }
+
+/** Since M08 (§6.1): the `mesh.layer` values (culling classes) picking can be limited to. */
+export type MeshLayer = ComponentData<typeof Mesh>["layer"];
+
+/** Options of `renderer.pick` and `renderer.pickRect` (M08 §6.1). */
+export interface PickOptions {
+  /** Mesh layers to consider (default: every layer drawn in this Frame). */
+  readonly layers?: readonly MeshLayer[];
+  /** Skip an Entity (for example the dragged ones). */
+  readonly ignore?: (entity: Entity) => boolean;
+}
+
+/** The closest Entity under a canvas point (M08 §6.1). */
+export interface PickHit {
+  readonly entity: Entity;
+  /** World-space hit point (absolute, not origin-relative). */
+  readonly point: Vec3;
+  /** Unit World-space surface normal at the hit. */
+  readonly normal: Vec3;
+  /** Metres from the ray origin (the near plane under the point). */
+  readonly distance: number;
+}
+
+/** A rectangle in CSS px of the canvas (top-left origin). */
+export interface ScreenRectLike {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+/** A World-space ray written in place (`renderer.screenRay`). */
+export interface MutableRay {
+  origin: { x: number; y: number; z: number };
+  direction: { x: number; y: number; z: number };
+}
+
+/** A camera pose render draws through instead of the used camera (M08 §8.1, the editor camera). */
+export interface ViewOverride {
+  /** Absolute World Position. */
+  readonly position: Vec3;
+  /** Core yaw convention: 0 looks toward −Z, positive turns counterclockwise seen from above. */
+  readonly yawDeg: number;
+  /** Angle of the view direction below the horizon (90 looks straight down). */
+  readonly pitchDeg: number;
+  readonly projection: "perspective" | "orthographic";
+  /** Vertical field of view (perspective). */
+  readonly fovDeg: number;
+  /** Visible height in metres (orthographic). */
+  readonly orthoHeight: number;
+  readonly near: number;
+  readonly far: number;
+}
+
+/** What `renderer.thumbnail` draws (M08 §14.3): a mesh Asset or a Prefab, by Asset ID. */
+export type ThumbnailTarget = { readonly mesh: string } | { readonly prefab: string };
 /** Raw pixels of a capture. */
 export interface CapturedPixels {
   readonly width: number;
@@ -162,4 +224,35 @@ export interface Renderer {
     readonly placeholders: number;
     readonly loading: number;
   };
+
+  // Since M08 (§6, §8.1, §14.3, §15.3): editor seams, usable by gameplay too (click-to-move).
+  // Optional because Renderer test doubles and backend "none" lack them; the browser render
+  // Plugin's Renderer always has them.
+
+  /**
+   * Closest Entity under a canvas point (CSS px from the canvas' top-left), through the view of
+   * the last drawn Frame (the View Override when set). Outline hulls, the selection outline, debug
+   * lines and editor-hidden or editor-locked Entities are never hit; a child mesh maps to its
+   * owning Entity. Null before the first Frame or when nothing is hit.
+   */
+  pick?(x: number, y: number, options?: PickOptions): PickHit | null;
+  /** Entities whose projected bounds intersect the rectangle (CSS px), nearest first. */
+  pickRect?(rect: ScreenRectLike, options?: PickOptions): readonly Entity[];
+  /** World-space ray through a canvas point; false before the first Frame. Allocation-free. */
+  screenRay?(x: number, y: number, out: MutableRay): boolean;
+  /** Editor highlight (2 px accent outline); replaces the previous set; [] clears (§6.3). */
+  setSelectionOutline?(entities: readonly Entity[]): void;
+  /** Draws through `view` instead of the used camera while set; null returns to the game camera. */
+  setViewOverride?(view: ViewOverride | null): void;
+  /** The view of the last drawn Frame (the game camera or the override); null before it. */
+  currentView?(): ViewOverride | null;
+  /** Entities not drawn and not pickable while set (editor hide); [] clears. */
+  setEditorHidden?(entities: readonly Entity[]): void;
+  /** Entities drawn but not pickable while set (editor lock); [] clears. */
+  setEditorLocked?(entities: readonly Entity[]): void;
+  /**
+   * A PNG data URL of a mesh Asset or a Prefab rendered alone (three-quarter view, Style lighting),
+   * `size` × `size` px (default 96). At most one renders at a time; later calls queue.
+   */
+  thumbnail?(target: ThumbnailTarget, size?: number): Promise<string>;
 }

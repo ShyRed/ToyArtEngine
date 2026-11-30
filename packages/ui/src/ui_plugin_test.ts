@@ -70,7 +70,7 @@ Deno.test("headless with a fake document: the Overlay structure exists from crea
     const root = document!.querySelectorAll("[data-toyart-overlay]")[0];
     assertEquals(
       root.children.map((child) => child.getAttribute("data-toy-layer") ?? child.tagName),
-      ["STYLE", "world", "hud", "touch", "fade", "modal", "toast", "dev"],
+      ["STYLE", "world", "hud", "touch", "fade", "modal", "toast", "dev", "editor"],
     );
     for (const slot of OVERLAY_SLOTS) assert(ui.slot(slot) !== null, slot);
     const node = document!.createElement("span");

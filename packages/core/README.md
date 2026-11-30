@@ -53,6 +53,12 @@ JSON Schema generation and Tick holds.
   `save`, `dump` choose what is written; `rebaseTickFields` for Saves). `fieldsJsonSchema` turns
   `Fields` into a JSON Schema (used by `deno task schemas`). `applyHierarchy(world)` runs the
   `core.hierarchy` body outside phases.
+- **Editor seams (M08).** `syncHierarchy(world)` (the editor's name for `applyHierarchy`, so
+  children follow their parents while Ticks are held). Behavior hot reload, dev builds only
+  (TAE1115 otherwise): `simulation.hotReplace(plugins)` swaps the System functions and Component
+  schemas of registered Plugins by name, fills added fields with defaults in live Entities, keeps
+  removed fields in the data and returns a `HotReplaceReport` (structural changes are skipped and
+  listed); `simulation.replaceSystems({ "plugin.key": fn })` swaps functions only.
 - **Tick holds (M04).** `time.hold(reason)` returns a release function; while any hold is active
   (`time.holds`) Ticks stop and Frames keep running; the last release clears the accumulator; holds
   are separate from `pause()` and ignored by `step()` (ADR 0050).

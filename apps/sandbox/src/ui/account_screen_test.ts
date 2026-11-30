@@ -79,6 +79,12 @@ function fakeNet() {
     },
     http: { request: () => Promise.reject(new Error("not used")) },
     accountSettings: { get: () => Promise.resolve(null), put: () => Promise.resolve() },
+    projectDocuments: () => {
+      throw new Error("not used");
+    },
+    projectAssets: () => {
+      throw new Error("not used");
+    },
     dispose() {},
   };
   return { net, calls, failNext: (error: Error) => (failure = error) };

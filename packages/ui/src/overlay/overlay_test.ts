@@ -26,7 +26,7 @@ Deno.test("structure: style first, then the seven layers in z-order with the slo
     const root = rootOf(document!);
     assertEquals(
       root.children.map((child) => child.getAttribute("data-toy-layer") ?? child.tagName),
-      ["STYLE", "world", "hud", "touch", "fade", "modal", "toast", "dev"],
+      ["STYLE", "world", "hud", "touch", "fade", "modal", "toast", "dev", "editor"],
     );
     assertEquals(root.children[0].getAttribute("data-toyart-ui"), "");
     assertEquals(root.children[0].textContent, BASE_CSS);
@@ -81,10 +81,10 @@ Deno.test("the toast and dev layers are content-sized stacks in BASE_CSS; the ot
     BASE_CSS.includes('[data-toyart-overlay] [data-toy-layer="dev"]:empty { display: none; }'),
   );
   assert(rule("[data-toyart-overlay] [data-toy-layer]").includes("inset: 0"));
-  const zIndex = ["world", "hud", "touch", "fade", "modal", "toast", "dev"].map((layer) =>
+  const zIndex = ["world", "hud", "touch", "fade", "modal", "toast", "dev", "editor"].map((layer) =>
     Number(/z-index: (\d+)/.exec(rule(`[data-toyart-overlay] [data-toy-layer="${layer}"]`))![1])
   );
-  assertEquals(zIndex, [1, 2, 3, 4, 5, 6, 7]);
+  assertEquals(zIndex, [1, 2, 3, 4, 5, 6, 7, 8]);
 });
 
 Deno.test("root attributes: written at attach, then updated in the write pass only on change", () => {

@@ -58,6 +58,14 @@ export { SHARED_PALETTE_SLOTS, WHITE_SLOTS } from "./src/presets/shared_slots.ts
 export { getStylePreset, resolveStyle } from "./src/resolve_style.ts";
 export { stylePresetFields } from "./src/style_preset_schema.ts";
 export { REQUIRED_PALETTE_SLOTS, validateStylePreset } from "./src/validate_style_preset.ts";
+export type {
+  StylePresetDocument,
+  StylePresetDocumentFormat,
+} from "./src/style_preset_document.ts";
+export {
+  STYLE_PRESET_DOCUMENT_PREFIX,
+  stylePresetDocumentFormat,
+} from "./src/style_preset_document.ts";
 export { resolveColor } from "./src/resolve_color.ts";
 export type { StyleCheckIssue } from "./src/checks/check_style_preset.ts";
 export { checkStylePreset, oklchLightness } from "./src/checks/check_style_preset.ts";

@@ -23,6 +23,8 @@ import { procgenErrorTemplates } from "../../procgen/src/procgen_errors.ts";
 import { renderErrorTemplates } from "../../render/src/render_errors.ts";
 import { styleErrorTemplates } from "../../style/src/style_errors.ts";
 import { engineErrorTemplates } from "./engine_errors.ts";
+import { editorGateErrorTemplates } from "./editor/editor_gate_errors.ts";
+import { editorErrorTemplates } from "../../editor/src/editor_errors.ts";
 import { uiErrorTemplates } from "../../ui/src/ui_errors.ts";
 import { netErrorTemplates } from "../../net/src/net_errors.ts";
 import { toolchainErrorTemplates } from "../../../tools/toolchain/toolchain_errors.ts";
@@ -47,15 +49,18 @@ const CATALOGS: readonly {
   { pkg: "procgen", prefix: /^TAE79\d{2}$/, templates: procgenErrorTemplates },
   // M06 §15: TAE80xx-84xx belong to the TS net client; 85xx-89xx are C# server codes (below).
   { pkg: "net", prefix: /^TAE8[0-4]\d\d$/, templates: netErrorTemplates },
-  // ADR 0055: TAE94xx-95xx belong to ui (96xx reserved for the editor; M07 gave 97xx to the
+  // ADR 0055: TAE94xx-95xx belong to ui (96xx is the editor's; M07 gave 97xx to the
   // tooling, below); engine keeps 90xx-93xx.
   { pkg: "engine", prefix: /^TAE9[0-3]\d\d$/, templates: engineErrorTemplates },
   { pkg: "ui", prefix: /^TAE9[45]\d\d$/, templates: uiErrorTemplates },
+  // M08 §20: the editor codes the engine raises before the editor loads (TAE9601, TAE9611).
+  { pkg: "editor", prefix: /^TAE96(01|11)$/, templates: editorGateErrorTemplates },
 ];
 
 /**
- * Catalogs outside the engine packages (not in `ERROR_CATALOGS`, so not in the engine catalog):
- * the tooling range TAE97xx of `tools/toolchain/` (M07 §8), raised by the Deno tools and, with the
+ * Catalogs outside `ERROR_CATALOGS`: the editor's own TAE96xx (M08 §20; the engine loads the
+ * editor only through a dynamic import, so the catalog tool adds it to the engine catalog) and the
+ * tooling range TAE97xx of `tools/toolchain/` (M07 §8), raised by the Deno tools and, with the
  * same titles, by the `ToyArtEngine.Client` MSBuild targets.
  */
 const TOOL_CATALOGS: readonly {
@@ -63,6 +68,7 @@ const TOOL_CATALOGS: readonly {
   readonly prefix: RegExp;
   readonly templates: Record<string, { code: string; title: string; level: string }>;
 }[] = [
+  { pkg: "editor/catalog", prefix: /^TAE96\d\d$/, templates: editorErrorTemplates },
   { pkg: "tools/toolchain", prefix: /^TAE97\d\d$/, templates: toolchainErrorTemplates },
 ];
 

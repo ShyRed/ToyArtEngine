@@ -33,6 +33,26 @@ function throwsCode(fn: () => unknown, code: "TAE9011" | "TAE9012"): ToyArtError
   return error;
 }
 
+Deno.test("defineProject accepts editor extension loaders and rejects anything else (M08 §3.1)", () => {
+  const loader = () =>
+    Promise.resolve({ default: { kind: "editorExtension", name: "x" } as const });
+  const project = defineProject({
+    name: "app",
+    projectUrl: PROJECT_URL,
+    editor: { extensions: [loader] },
+  });
+  assertEquals(project.editor?.extensions, [loader]);
+  throwsCode(
+    () =>
+      defineProject({
+        name: "app",
+        projectUrl: PROJECT_URL,
+        editor: { extensions: ["./ext.ts"] as never },
+      }),
+    "TAE9012",
+  );
+});
+
 Deno.test("defineProject validates the name, startLevel and Level Script names (TAE9012)", () => {
   const project = defineProject({
     name: "my-game",

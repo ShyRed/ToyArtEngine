@@ -3,8 +3,8 @@
  *
  * Every Action and Axis belongs to exactly one Binding Context: the six menu Actions to "menu",
  * everything no other context lists to "gameplay" (the bottom of the stack). "blocked" owns
- * nothing and hides everything below it (dev console, Binding capture); "editor" is reserved for
- * the M08 editor.
+ * nothing and hides everything below it (dev console, Binding capture); "editor" (reserved: a Game
+ * may not define it) owns the editor Actions of M08 §16.2.
  *
  * @module
  */
@@ -55,6 +55,55 @@ export const MENU_ACTIONS = [
   "menuBack",
 ] as const;
 
+/**
+ * The editor Actions and their default Bindings (M08 contract §16.2), context "editor". Modifier
+ * prefixes follow §16.1 (`bindings/shortcut.ts`).
+ */
+export const EDITOR_DEFAULT_BINDINGS: {
+  readonly editorUndo: ["Control+KeyZ"];
+  readonly editorRedo: ["Control+Shift+KeyZ", "Control+KeyY"];
+  readonly editorSave: ["Control+KeyS"];
+  readonly editorDelete: ["Delete"];
+  readonly editorDuplicate: ["Control+KeyD"];
+  readonly editorFocus: ["KeyF"];
+  readonly editorPalette: ["Control+KeyK"];
+  readonly editorSelectAll: ["Control+KeyA"];
+  readonly editorPlay: ["Control+KeyP"];
+  readonly editorPlayHere: ["Control+Shift+KeyP"];
+  readonly editorToolSelect: ["KeyQ"];
+  readonly editorToolMove: ["KeyW"];
+  readonly editorToolRotate: ["KeyE"];
+  readonly editorToolScale: ["KeyR"];
+  readonly editorToggleSpace: ["KeyX"];
+  readonly editorToggleSnap: ["KeyG"];
+  readonly editorRename: ["F2"];
+  readonly editorDeselect: ["Escape"];
+} = {
+  editorUndo: ["Control+KeyZ"],
+  editorRedo: ["Control+Shift+KeyZ", "Control+KeyY"],
+  editorSave: ["Control+KeyS"],
+  editorDelete: ["Delete"],
+  editorDuplicate: ["Control+KeyD"],
+  editorFocus: ["KeyF"],
+  editorPalette: ["Control+KeyK"],
+  editorSelectAll: ["Control+KeyA"],
+  editorPlay: ["Control+KeyP"],
+  editorPlayHere: ["Control+Shift+KeyP"],
+  editorToolSelect: ["KeyQ"],
+  editorToolMove: ["KeyW"],
+  editorToolRotate: ["KeyE"],
+  editorToolScale: ["KeyR"],
+  editorToggleSpace: ["KeyX"],
+  editorToggleSnap: ["KeyG"],
+  editorRename: ["F2"],
+  editorDeselect: ["Escape"],
+};
+
+/** The editor Action names, in the order of {@link EDITOR_DEFAULT_BINDINGS} (context "editor"). */
+export const EDITOR_ACTIONS: readonly (keyof typeof EDITOR_DEFAULT_BINDINGS)[] = Object.freeze(
+  Object.keys(EDITOR_DEFAULT_BINDINGS) as (keyof typeof EDITOR_DEFAULT_BINDINGS)[],
+);
+
 /** The built-in Binding Contexts (M05 §8.2); a Game's `contexts` merge over them per name. */
 export const DEFAULT_BINDING_CONTEXTS: Readonly<Record<string, BindingContextDefinition>> = {
   gameplay: {
@@ -71,18 +120,19 @@ export const DEFAULT_BINDING_CONTEXTS: Readonly<Record<string, BindingContextDef
   },
   editor: {
     doc:
-      "Reserved for the M08 editor while edit mode has keyboard focus; a Game may not define it.",
+      "The editor Actions while Edit Mode is active (M08 §16.2); reserved, a Game may not define it.",
+    actions: EDITOR_ACTIONS,
     below: "block",
   },
 };
 
 /**
  * The default Bindings for `jump`, `interact`, `dash` (since M02), `pause` and the six menu
- * Actions (since M05), `move`, `look` and `zoom`, plus the built-in contexts and the Binding
- * Presets.
+ * Actions (since M05), the editor Actions (since M08), `move`, `look` and `zoom`, plus the
+ * built-in contexts and the Binding Presets.
  */
 export const defaultInputOptions: {
-  readonly actions: {
+  readonly actions: typeof EDITOR_DEFAULT_BINDINGS & {
     jump: ["Space", "Gamepad.South", "Touch.ButtonA"];
     interact: ["KeyE", "Gamepad.West", "Touch.ButtonB"];
     dash: ["ShiftLeft", "ShiftRight", "Gamepad.R1"];
@@ -123,6 +173,7 @@ export const defaultInputOptions: {
     menuRight: ["ArrowRight", "KeyD", "Gamepad.DPadRight", "Gamepad.LeftStickRight"],
     menuConfirm: ["Enter", "Space", "Gamepad.South"],
     menuBack: ["Escape", "Backspace", "Gamepad.East", "Gamepad.Start"],
+    ...EDITOR_DEFAULT_BINDINGS,
   },
   axes: {
     move: {
