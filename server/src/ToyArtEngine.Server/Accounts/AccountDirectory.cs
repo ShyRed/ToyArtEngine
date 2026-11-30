@@ -9,15 +9,6 @@ internal sealed class AccountDirectory(AccountRepository accounts) : IAccountDir
     public async ValueTask<AccountInfo?> FindAsync(string accountId, CancellationToken cancellationToken)
     {
         var account = await accounts.FindByIdAsync(accountId, cancellationToken).ConfigureAwait(false);
-        return account is null
-            ? null
-            : new AccountInfo(
-                account.Id,
-                account.DisplayName,
-                account.Username,
-                account.Username is null,
-                account.Roles,
-                account.CreatedAt,
-                account.LastSeenAt);
+        return account is null ? null : AccountRules.ToInfo(account);
     }
 }
