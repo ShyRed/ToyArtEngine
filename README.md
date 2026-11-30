@@ -18,11 +18,13 @@ Server: C# .NET 11, ASP.NET Core, SQLite. Distributed as NuGet packages, with a 
 
 ## Status
 
-**Pre-alpha, milestone M02 "Physics and Character Controllers".** The ECS core, game loop, input,
-tweens, toon renderer (WebGPU with WebGL2 fallback), Rapier physics with platformer, top-down and
-third-person Character Controllers, camera rigs and the automation API run in the sandbox and in the
-first slice of the demo game; networking and the editor come in later milestones. See the
-[roadmap](docs/roadmap/README.md).
+**Pre-alpha, milestone M06 "Server Foundations".** The ECS core, game loop, input, toon renderer
+(WebGPU with WebGL2 fallback), Rapier physics with Character Controllers and camera rigs, the Style
+System with its Diorama and Storybook presets, Assets, Levels and skeletal animation, and the HTML/CSS
+UI layer run in the sandbox and the demo game. The C# server hosts the built client, proxies Vite in
+development, stores guest and password Accounts, Project content and uploaded Assets in SQLite and
+on disk, and publishes as a Native AOT binary for win-x64, linux-x64 and linux-arm64. Multiplayer
+and the editor come in later milestones. See the [roadmap](docs/roadmap/README.md).
 
 ## Quick start (engine development)
 
