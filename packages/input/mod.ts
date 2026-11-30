@@ -7,10 +7,12 @@
  * - DOM device adapters that load only in browser Games.
  *
  * - Binding Contexts, rebinding, Binding Presets, control capture and the Active Device (M05).
+ * - Keyboard Bindings with modifier prefixes, `matchesShortcut` and the editor Actions (M08).
  *
  * The binding API contract is docs/architecture/m01-runtime-api.md §5, with the M02 modifiers,
  * Tick device, haptics and recording/replay in docs/architecture/m02-runtime-api.md §9 and the M05
- * additions in docs/architecture/m05-runtime-api.md §8.
+ * additions in docs/architecture/m05-runtime-api.md §8 and the M08 ones in
+ * docs/architecture/m08-runtime-api.md §16.
  *
  * @module
  */
@@ -31,7 +33,11 @@ export {
   parseBindingString,
 } from "./src/bindings.ts";
 export type { InputOptions } from "./src/default_bindings.ts";
-export { defaultInputOptions } from "./src/default_bindings.ts";
+export {
+  defaultInputOptions,
+  EDITOR_ACTIONS,
+  EDITOR_DEFAULT_BINDINGS,
+} from "./src/default_bindings.ts";
 export type { BindingContextDefinition } from "./src/contexts/context_definitions.ts";
 export type { BindingContexts } from "./src/contexts/binding_contexts.ts";
 export type {
@@ -44,6 +50,13 @@ export type {
 export type { BindingPreset } from "./src/bindings/binding_presets.ts";
 export { BINDING_PRESETS } from "./src/bindings/binding_presets.ts";
 export type { CaptureOptions } from "./src/bindings/capture.ts";
+export type {
+  KeyEventLike,
+  ModifiedKeyBinding,
+  ShortcutModifier,
+  ShortcutPrefix,
+} from "./src/bindings/shortcut.ts";
+export { matchesShortcut, SHORTCUT_MODIFIERS, shortcutLabel } from "./src/bindings/shortcut.ts";
 export type { GameInput, InjectOptions, Input, InputDevice } from "./src/input_state.ts";
 export { getGameInput } from "./src/input_state.ts";
 export { createInputPlugin } from "./src/input_plugin.ts";

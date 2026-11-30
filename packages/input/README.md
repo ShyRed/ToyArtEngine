@@ -68,7 +68,8 @@ have length <= 1; injected values are used as given.
 
 - **Binding Contexts** (INP-06, `input.contexts`): every Action and Axis belongs to exactly one
   context (`gameplay` owns everything unclaimed; `menu` owns `menuUp/Down/Left/Right/Confirm/Back`;
-  `blocked` owns nothing; `editor` is reserved for M08; Games add their own with
+  `blocked` owns nothing; `editor` (reserved, M08 §16.2) owns the 18 editor Actions with their
+  default Bindings (`EDITOR_DEFAULT_BINDINGS`); Games add their own with
   `createGame({ input: { contexts } })`, TAE3011 lists every inconsistency). `push(name)` returns
   a release (any order, twice is a no-op). The highest active context that binds a control consumes
   it, per (target, control); `below: "block"` hides the contexts below, `below: "pass"` lets the
@@ -93,9 +94,17 @@ have length <= 1; injected values are used as given.
   `createGame({ input: { presets } })`.
 - **Binding strings**: `formatBinding` / `parseBindingString` (`"KeyK"`, `"2d:KeyI/KeyK/KeyJ/KeyL"`,
   `"1d:Minus/Equal"`), `bindingDevice`.
+- **Modifier prefixes** (M08 §16.1, `bindings/shortcut.ts`): a key Binding may carry `Control+`,
+  `Alt+`, `Shift+`, `Meta+` in this order (`"Control+Shift+KeyZ"`; another order is TAE3002 with
+  the canonical spelling as hint). It is pressed when its key goes down with exactly those
+  modifiers held (left or right; the keyboard adapter reports the chord as its own control);
+  unprefixed keys keep the M05 behaviour. `matchesShortcut(event, binding)` is the exact matcher
+  for DOM key events (the editor runs its shortcuts this way while Ticks are held);
+  `shortcutLabel("Control+Shift+KeyZ")` gives `"Ctrl+Shift+Z"`.
 - **Capture** (`input.captureNext(options)`): the next key, gamepad button (D-pad arms and left-stick
   half-axes included) or mouse button on `pointerTarget`, with `blocked` pushed while it waits.
-  Modifiers resolve on keyup when pressed alone; Escape, gamepad Start, touch or pen pointers, a
+  Modifiers resolve on keyup when pressed alone; a key pressed with modifiers held resolves the
+  chord (`"Control+KeyJ"`, M08); Escape, gamepad Start, touch or pen pointers, a
   pointer elsewhere, blur, a hidden page, the signal and the timeout (real time, 8 s) cancel (an
   abort inside a Tick ends the capture at the next `input.poll`).
 - **Active Device** (INP-09): `device` is the Active Device, `deviceVersion` counts its changes and
@@ -127,7 +136,7 @@ have length <= 1; injected values are used as given.
 
 - Done in M05: stacked Binding Contexts and runtime rebinding; the Active Device for device-aware
   Glyphs (rendered by `@toyart/ui`); persisted Bindings and haptics intensity (engine settings).
-- The `editor` context's shortcut Actions (M08); touch rebinding and touch layout customization
+- Done in M08: modifier prefixes and the `editor` context's Actions. Touch rebinding and touch layout customization
   (INP-15, M18); Account persistence of Bindings (M06).
 
 ## Dependencies

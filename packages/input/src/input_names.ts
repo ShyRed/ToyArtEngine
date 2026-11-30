@@ -26,6 +26,44 @@ export interface InputActions {
   menuConfirm: true;
   /** Since M05: back / close the Screen (context "menu"). */
   menuBack: true;
+  // Since M08 (contract §16.2): the editor Actions, context "editor". The editor matches DOM key
+  // events against their current Bindings (`matchesShortcut`), because Ticks are held in Edit Mode.
+  /** Undo the last Editor Command. */
+  editorUndo: true;
+  /** Redo the last undone Editor Command. */
+  editorRedo: true;
+  /** Save the Edit State's Level. */
+  editorSave: true;
+  /** Delete the Selection. */
+  editorDelete: true;
+  /** Duplicate the Selection. */
+  editorDuplicate: true;
+  /** Frame the Selection in the editor camera. */
+  editorFocus: true;
+  /** Open the command palette. */
+  editorPalette: true;
+  /** Select every selectable Entity. */
+  editorSelectAll: true;
+  /** Start a Test Run. */
+  editorPlay: true;
+  /** Start a Test Run "from here": `atSpawnPoint` Entities at the point under the view centre. */
+  editorPlayHere: true;
+  /** Select tool. */
+  editorToolSelect: true;
+  /** Move tool. */
+  editorToolMove: true;
+  /** Rotate tool. */
+  editorToolRotate: true;
+  /** Scale tool. */
+  editorToolScale: true;
+  /** Toggle the gizmo space (world or local). */
+  editorToggleSpace: true;
+  /** Toggle snapping by default. */
+  editorToggleSnap: true;
+  /** Rename the primary selected Entity. */
+  editorRename: true;
+  /** Clear the Selection. */
+  editorDeselect: true;
 }
 /** Axis names with their dimension. */
 export interface InputAxes {
