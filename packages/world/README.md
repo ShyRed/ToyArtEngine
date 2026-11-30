@@ -21,7 +21,7 @@ diffs and three-way merges; persistence flags; Chunk Keys shared with C#.
   `chunk`, `script` (a Level Script name), a complete `componentVersions` and `entities` with a
   required single-segment `"id"` each. The `formatVersion` 1 shape (the M01–M03 `LevelDefinition`
   data) migrates to 2 with zero dropped fields (`testdata/level-v1.level.json`); 2 → 3 changes only
-  the version (`src/level/fixtures/level_v2.level.json`).
+  the version (`testdata/level-v2.level.json`).
 - **Level settings at run time** (postTick System `world.levelSettings`): an `atSpawnPoint` Entity
   below `killPlaneY` is moved to the Level's spawn point and `levelFellOut { entity, spawnPoint }` is
   emitted (teleport physics bodies from a reader; world does not import physics); `cameraRig` is

@@ -27,6 +27,8 @@ export interface RequestOptions {
   readonly headers?: Readonly<Record<string, string>>;
   readonly signal?: AbortSignal;
   readonly keepalive?: boolean;
+  /** Read a successful non-JSON answer as bytes (`NetResponse.bytes`). */
+  readonly binary?: boolean;
 }
 
 /** A request option set plus the access token to send (null: none). */
@@ -121,6 +123,10 @@ export function createSender(serverUrl: string, fetchFn: typeof fetch): Sender {
       throw unavailable(error instanceof Error ? error.message : String(error));
     }
     const contentType = response.headers.get("Content-Type") ?? "";
+    if (options.binary === true && response.ok && !isJsonType(contentType)) {
+      const bytes = await response.arrayBuffer();
+      return { status: response.status, body: null, headers: response.headers, text: "", bytes };
+    }
     const text = await response.text().catch(() => "");
     const json = isJsonType(contentType) && text !== "" ? parseJson(text) : undefined;
     if (!response.ok) {
@@ -137,16 +143,16 @@ export function createSender(serverUrl: string, fetchFn: typeof fetch): Sender {
       throw unavailable(`${method} ${path} answered ${response.status} without a problem body`);
     }
     if (response.status === 204 || text === "") {
-      return { status: response.status, body: null, headers: response.headers };
+      return { status: response.status, body: null, headers: response.headers, text };
     }
     if (isJsonType(contentType)) {
       if (json === undefined) throw unavailable(`${method} ${path} answered malformed JSON`);
-      return { status: response.status, body: json as T, headers: response.headers };
+      return { status: response.status, body: json as T, headers: response.headers, text };
     }
     if (/^text\/html\b/i.test(contentType)) {
       throw unavailable(`${method} ${path} answered HTML, not a ToyArtEngine server`);
     }
-    return { status: response.status, body: null, headers: response.headers };
+    return { status: response.status, body: null, headers: response.headers, text };
   };
 }
 

@@ -1,8 +1,11 @@
 /**
- * Public types of the Game server client (M06 contract §13.1).
+ * Public types of the Game server client (M06 contract §13.1; M08 §12.1 adds the Project clients).
  *
  * @module
  */
+
+import type { ProjectAssetsClient } from "./projects/project_assets.ts";
+import type { ProjectDocumentsClient } from "./projects/project_documents.ts";
 
 /** An Account as the server describes it (AccountDto, §9.7). */
 export interface AccountInfo {
@@ -33,6 +36,10 @@ export interface NetResponse<T> {
   /** The parsed JSON body, or null for an empty answer (204). */
   readonly body: T | null;
   readonly headers: Headers;
+  /** The body text exactly as received ("" for an empty answer); project documents read it (M08). */
+  readonly text: string;
+  /** With the `binary` option: the bytes of a successful non-JSON answer (blobs, M08). */
+  readonly bytes?: ArrayBuffer;
 }
 
 /** Authenticated HTTP requests to the Game server. */
@@ -53,6 +60,8 @@ export interface NetHttp {
       readonly headers?: Readonly<Record<string, string>>;
       readonly signal?: AbortSignal;
       readonly keepalive?: boolean;
+      /** Read a successful non-JSON answer as bytes (`NetResponse.bytes`) instead of text. */
+      readonly binary?: boolean;
     },
   ): Promise<NetResponse<T>>;
 }
@@ -108,6 +117,10 @@ export interface NetClient {
   readonly auth: NetAuth;
   readonly http: NetHttp;
   readonly accountSettings: AccountSettingsApi;
+  /** The documents of a Project (M08 §12.1): Levels, Prefabs and data documents with Revision checks. */
+  projectDocuments(projectId: string): ProjectDocumentsClient;
+  /** The uploads of a Project (M08 §12.1, §14.2): list, upload, delete, the uploads manifest. */
+  projectAssets(projectId: string): ProjectAssetsClient;
   /** Stops timers and listeners; does not sign out. */
   dispose(): void;
 }

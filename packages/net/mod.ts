@@ -1,7 +1,8 @@
 /**
  * @toyart/net: the client of the Game server. Since M06: Accounts (guest, register, login,
  * upgrade, logout, session restore through the refresh cookie), authenticated HTTP and the
- * Account's copy of the `settings` document. Later: WebSocket transport, replication,
+ * Account's copy of the `settings` document. Since M08: the Project documents and uploads clients
+ * (`projectDocuments`, `projectAssets`) the editor saves through. Later: WebSocket transport, replication,
  * prediction and interpolation (M09).
  *
  * Imports only `@toyart/core`. The access token lives only in memory (never in storage or a URL);
@@ -29,6 +30,19 @@ export type {
   NetResponse,
 } from "./src/net_types.ts";
 export { createNetClient } from "./src/net_client.ts";
+export type {
+  DocumentRevisionInfo,
+  FetchedDocument,
+  ProjectDocumentInfo,
+  ProjectDocumentsClient,
+  PutResult,
+} from "./src/projects/project_documents.ts";
+export type {
+  ProjectAssetsClient,
+  UploadedAssetInfo,
+  UploadsManifestDocument,
+  UploadsManifestEntry,
+} from "./src/projects/project_assets.ts";
 export { netErrors } from "./src/net_errors.ts";
 
 // Generated wire protocol: message types plus encodeMessage/decodeMessage.

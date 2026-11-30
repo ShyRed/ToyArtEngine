@@ -13,13 +13,13 @@ import {
   ToyArtError,
   type ValidationProblem,
 } from "@toyart/core";
+import { testdataUrl } from "../test_support.ts";
 import type { LevelDocument } from "./level_document.ts";
 import { levelFormat } from "./level_format.ts";
 import { levelV2ToV3 } from "./level_v2_to_v3.ts";
 
-const fixtures = new URL("./fixtures/", import.meta.url);
-const v2 = JSON.parse(await Deno.readTextFile(new URL("level_v2.level.json", fixtures)));
-const expectedText = await Deno.readTextFile(new URL("level_v3.level.json", fixtures));
+const v2 = JSON.parse(await Deno.readTextFile(testdataUrl("level-v2.level.json")));
+const expectedText = await Deno.readTextFile(testdataUrl("level-v2-migrated.level.json"));
 
 Deno.test("the v2 fixture migrates to the committed v3 file, dropping nothing", () => {
   assertEquals(v2.formatVersion, 2);

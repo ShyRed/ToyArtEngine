@@ -1,8 +1,9 @@
 /**
  * An in-memory fake of the Game server's auth and Account routes (M06 contract §9.7, §13.1):
  * guest, register, login, refresh with rotation and reuse detection, logout, upgrade, the Account
- * and its settings document, with problem bodies (§4.4). Every TS test of `@toyart/net` and the
- * engine's settings mirror runs against it.
+ * and its settings document, with problem bodies (§4.4); since M08 also the Project documents,
+ * uploads, uploads manifest and blob routes (`fake_project_routes.ts`). Every TS test of
+ * `@toyart/net`, the engine's settings mirror and the editor's save flow runs against it.
  *
  * `browser()` returns a fetch with its own cookie jar (the httpOnly `toyart_refresh` cookie, sent
  * only to `/api/auth/*`), so two browsers can share one fake server. `intercept` answers requests
@@ -13,7 +14,13 @@
  * @module
  */
 
-import { fakeRoutes, type FakeState, type RouteAnswer } from "./fake_routes.ts";
+import { fakeRoutes, type FakeState, problem, type RouteAnswer } from "./fake_routes.ts";
+import {
+  createFakeProjectState,
+  isProjectRoute,
+  projectRoute,
+  storeDocument,
+} from "./fake_project_routes.ts";
 
 /** One request the fake server received (headers lower-cased). */
 export interface FakeRequest {
@@ -22,6 +29,8 @@ export interface FakeRequest {
   readonly path: string;
   readonly headers: Readonly<Record<string, string>>;
   readonly body: string | null;
+  /** The body bytes (uploads); null without a body. */
+  readonly bytes: Uint8Array | null;
   readonly keepalive: boolean;
 }
 
@@ -66,6 +75,16 @@ export interface FakeServer {
   expireAccessTokens(): void;
   /** Requests whose path starts with `prefix`. */
   requestsTo(prefix: string): FakeRequest[];
+  /**
+   * Stores a Project document directly, as another editor's save would (M08 §12.3 tests): a new
+   * Revision `r<n>`, returned. null deletes it.
+   */
+  putDocument(projectId: string, id: string, text: string | null): string;
+  /** A stored Project document's text and Revision, or null. */
+  document(
+    projectId: string,
+    id: string,
+  ): { readonly text: string; readonly revision: string } | null;
 }
 
 /** Lower-cased header record of a Headers-like value. */
@@ -77,10 +96,10 @@ function headerRecord(headers: HeadersInit | undefined): Record<string, string> 
   return record;
 }
 
-/** The request body as text (strings and JSON text only; tests send nothing else). */
-async function bodyText(body: BodyInit | null | undefined): Promise<string | null> {
+/** The request body as bytes (strings, JSON text and Blobs). */
+async function bodyBytes(body: BodyInit | null | undefined): Promise<Uint8Array | null> {
   if (body === undefined || body === null) return null;
-  return await new Response(body).text();
+  return new Uint8Array(await new Response(body).arrayBuffer());
 }
 
 /** Creates a fake Game server. */
@@ -97,17 +116,30 @@ export function createFakeServer(options: FakeServerOptions = {}): FakeServer {
     issued: [],
   };
   const routes = fakeRoutes(state);
+  const projects = createFakeProjectState();
+
+  /** The Account of a valid `Authorization: Bearer` token, or null. */
+  const accountOf = (request: FakeRequest): string | null => {
+    const header = request.headers["authorization"] ?? "";
+    const sessionId = header.startsWith("Bearer ")
+      ? state.accessTokens.get(header.slice(7))
+      : undefined;
+    const session = sessionId === undefined ? undefined : state.sessions.get(sessionId);
+    return session === undefined || session.revoked ? null : session.accountId;
+  };
 
   const browser = (): FakeBrowser => {
     let cookie: string | null = null;
     const fetchFn = async (input: RequestInfo | URL, init: RequestInit = {}) => {
       const target = new URL(input instanceof Request ? input.url : String(input));
+      const bytes = await bodyBytes(init.body);
       const request: FakeRequest = {
         method: (init.method ?? "GET").toUpperCase(),
         url: target.href,
         path: target.pathname,
         headers: headerRecord(init.headers),
-        body: await bodyText(init.body),
+        body: bytes === null ? null : new TextDecoder().decode(bytes),
+        bytes,
         keepalive: init.keepalive === true,
       };
       requests.push(request);
@@ -116,6 +148,11 @@ export function createFakeServer(options: FakeServerOptions = {}): FakeServer {
       if (target.origin !== url) throw new TypeError(`fetch failed: ${target.origin} is offline`);
       // The cookie is Path=/api/auth and SameSite=Strict: sent only to those routes.
       const sendCookie = request.path.startsWith("/api/auth/") && init.credentials !== "omit";
+      if (isProjectRoute(request.path)) {
+        const accountId = accountOf(request);
+        if (accountId === null) return problem(401, "TAE8606");
+        return await projectRoute(projects, request, accountId);
+      }
       const answer: RouteAnswer = routes(request, sendCookie ? cookie : null);
       if (answer.cookie !== undefined) cookie = answer.cookie;
       return answer.response;
@@ -140,6 +177,13 @@ export function createFakeServer(options: FakeServerOptions = {}): FakeServer {
       state.accessTokens.clear();
     },
     requestsTo: (prefix) => requests.filter((request) => request.path.startsWith(prefix)),
+    putDocument: (projectId, id, text) => storeDocument(projects, projectId, id, text),
+    document(projectId, id) {
+      const stored = projects.documents.get(projectId)?.get(id);
+      return stored === undefined || stored.text === null
+        ? null
+        : { text: stored.text, revision: stored.revision };
+    },
   };
   return server;
 }
