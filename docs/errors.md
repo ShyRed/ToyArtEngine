@@ -39,7 +39,7 @@ level "warn" are logged with their code (`getLogger(category).warn(error)`) inst
 | TAE90xx | engine (90xx–93xx): `createGame`, automation, dev tools    |
 | TAE94xx | ui: Overlay, bindings, Screens, widgets (ADR 0055)         |
 | TAE95xx | ui: localization, Glyphs, theme (ADR 0055)                 |
-| TAE96xx | editor (reserved for M08)                                  |
+| TAE96xx | editor                                                     |
 | TAE97xx | tooling: prerequisites, Client Sync, Game build (M07)      |
 
 `packages/engine/src/errors_catalog_test.ts` keeps this file and the catalogs in sync: every code has
@@ -309,6 +309,21 @@ defineSystem({
 - Raised by: `perspective.set()` and the Level validation of `loadLevel`/`level.request` with a value
   that is not one of `PERSPECTIVES` (did-you-mean); an unknown `SimulationOptions.perspective`
   is a TAE1112 problem instead (M02 contract §3.2)
+
+<a id="tae1115"></a>
+
+## TAE1115 Hot replace outside dev builds
+
+- Level: error (thrown)
+- Factory: in `coreErrors` of `@toyart/core`
+- Raised by: `Registry.hotReplace` in a production build (Behavior hot reload, EDT-26, M08
+  contract §18)
+- What: the engine was asked to replace Plugins' Systems and Behavior schemas in a build that is
+  not a dev build.
+- Why: replacing code while the Game runs is a development tool; a shipped Game never changes its
+  Systems at run time.
+- Fix: call `hotReplace` only from the dev-build path (the engine's `__toyartHot.projectChanged`,
+  which `toyartVite()` wires up in dev); in a production build, reload the page to run new code.
 
 <a id="tae1201"></a>
 
@@ -2155,6 +2170,161 @@ and text.
 - Level: warn (once per element)
 - Factory: `uiErrors.invalidStaticArguments` in `@toyart/ui`
 - Raised by: an element whose `data-toy-args` is not a JSON object of strings and numbers
+
+<a id="tae9601"></a>
+
+## TAE9601 Editor role required
+
+- Level: error (`game.editor.open()` rejects; logged once, the Game stays in Play Mode)
+- Catalog: `packages/editor/src/editor_errors.ts` (`@toyart/editor`)
+- Raised by: `game.editor.open()` and F1 with the policy `"ship"` in a production build
+- What: the signed-in Account (or no Account) lacks the `editor` or `admin` role.
+- Why: a shipped editor is for trusted Accounts only (EDT-14); the server also checks every write
+  (`ProjectEditor`), so the role check in the client only hides the editor.
+- Fix: sign in with an Account that has the `editor` or `admin` role, or give the Account the role
+  on the server. A Game that should never ship the editor uses the default policy `"dev"`.
+
+<a id="tae9602"></a>
+
+## TAE9602 Save conflict
+
+- Level: warn (logged; the conflict dialog opens)
+- Catalog: `packages/editor/src/editor_errors.ts` (`@toyart/editor`)
+- Raised by: Save (Ctrl+S) when the server answers 409: the document changed since the editor
+  loaded it
+- What: the message names the document id, the revision the editor loaded and the current one.
+- Why: saves send the loaded revision (`If-Match`), so nobody overwrites a change they have not
+  seen ([ADR 0066](adr/0066-editor-saves-with-client-side-merge-and-drafts.md)).
+- Fix: in the conflict dialog, choose Merge (three-way, by entry and Component path; overlapping
+  changes are listed with "keep mine" / "take theirs"), Overwrite (your version wins) or Cancel
+  (nothing changes; the Level stays unsaved).
+
+<a id="tae9603"></a>
+
+## TAE9603 Save failed
+
+- Level: error (logged; shown as a Toast)
+- Catalog: `packages/editor/src/editor_errors.ts` (`@toyart/editor`)
+- Raised by: Save, Prefab save, Style Preset save and Level management for any error other than a
+  conflict
+- What: the message names the document id and wraps the cause, such as TAE8002 (the server's
+  problem answer) or TAE7311 (data a document cannot express).
+- Why: nothing was written; the Edit State and its unsaved edits are unchanged, and the Draft
+  keeps them.
+- Fix: read the wrapped code's entry in this file, fix the cause (sign in again, fix the field
+  the problem names, start the Game server) and save again.
+
+<a id="tae9604"></a>
+
+## TAE9604 Duplicate editor extension or panel
+
+- Level: error (thrown when the editor first opens)
+- Catalog: `packages/editor/src/editor_errors.ts` (`@toyart/editor`)
+- Raised by: loading the Project's Editor Extensions when an extension, panel, tool, Gizmo or
+  field editor name is used twice, or reuses a built-in panel name (`hierarchy`, `inspector`,
+  `assets`, `problems`, `style`, `physics`, `levelSettings`, `levels`, `layers`)
+- What: the message names the duplicate and both owners.
+- Why: names address panels, layouts and DOM attributes (`data-editor-panel`); a duplicate would
+  silently hide one of them.
+- Fix: rename one of them (names are camelCase and unique per kind).
+
+<a id="tae9605"></a>
+
+## TAE9605 Editor command failed
+
+- Level: error (logged; shown as a Toast)
+- Catalog: `packages/editor/src/editor_errors.ts` (`@toyart/editor`)
+- Raised by: the command stack when an Editor Command's `do` or `undo` throws (a built-in command
+  or one from an Editor Extension)
+- What: the message names the command's label and wraps the thrown error.
+- Why: the undo history must stay exact, so the stack is left unchanged and the World is
+  restored to the state before the command.
+- Fix: read the wrapped error. In an extension's command, capture the replaced state in `do` (not
+  at creation) and address Entities by Stable ID.
+
+<a id="tae9606"></a>
+
+## TAE9606 No Game server or document
+
+- Level: warn (the control is disabled and shows this code)
+- Catalog: `packages/editor/src/editor_errors.ts` (`@toyart/editor`)
+- Raised by: Save, Level management and Asset upload when the Game runs without a Game server
+  (`game.net === null`, for example `deno task dev:vite`), or Save for a Level defined in code
+  instead of a Level document
+- What: the message says which of the two is missing.
+- Why: the editor writes only through the Game server's documents and assets API; Vite never
+  writes files.
+- Fix: run the Game with its server (`dotnet run --project Server` in a Game, `deno task dev` in
+  the engine repo), and author the Level as a document in the Content Folder.
+
+<a id="tae9607"></a>
+
+## TAE9607 Field removed by hot reload
+
+- Level: warning (Problems panel)
+- Catalog: `packages/editor/src/editor_errors.ts` (`@toyart/editor`)
+- Raised by: the Problems panel after Behavior hot reload (EDT-26) when Component data still holds
+  a field the reloaded schema no longer has
+- What: the problem names the Entity (Stable ID), the Component and the field.
+- Why: hot reload keeps removed fields in the data so nothing is lost by accident; the next save
+  drops them, because a document only stores known fields.
+- Fix: save to drop the field, or restore it in the Component's schema if the removal was a
+  mistake.
+
+<a id="tae9608"></a>
+
+## TAE9608 Upload failed
+
+- Level: error (logged; shown in the asset browser)
+- Catalog: `packages/editor/src/editor_errors.ts` (`@toyart/editor`)
+- Raised by: dropping files on the asset browser or the viewport when the server rejects the
+  upload
+- What: the message names the file and wraps the server's TAE88xx code (for example an
+  unsupported media type or a file that is too large).
+- Why: the server validates every upload (type sniffing, size limits) before storing it.
+- Fix: read the wrapped code's entry in this file; convert or shrink the file and drop it again.
+
+<a id="tae9609"></a>
+
+## TAE9609 Default spawn point missing
+
+- Level: error (Problems panel)
+- Catalog: `packages/editor/src/editor_errors.ts` (`@toyart/editor`)
+- Raised by: the Problems panel when no `spawnPoint` Entity is named like the Level's
+  `settings.spawnPoint` (default `"default"`)
+- What: the problem names the expected spawn point name.
+- Why: loading the Level without a spawn point name uses that one; without it, Entities with
+  `atSpawnPoint` stay where they are authored.
+- Fix: add a spawn point with that name, rename an existing one, or change the default spawn
+  point in the Level settings panel.
+
+<a id="tae9610"></a>
+
+## TAE9610 Spawn point out of bounds
+
+- Level: warning (Problems panel)
+- Catalog: `packages/editor/src/editor_errors.ts` (`@toyart/editor`)
+- Raised by: the Problems panel when a spawn point lies below the Level's `killPlaneY` or outside
+  its `bounds`
+- What: the problem names the spawn point and the limit it breaks.
+- Why: an Entity placed there falls out of the Level at once and is placed back at the same spawn
+  point, again and again.
+- Fix: move the spawn point inside the bounds and above the kill plane, or adjust them in the
+  Level settings panel.
+
+<a id="tae9611"></a>
+
+## TAE9611 Editor not in this build
+
+- Level: error (`game.editor.open()` rejects)
+- Catalog: `packages/editor/src/editor_errors.ts` (`@toyart/editor`)
+- Raised by: `game.editor.open()` (and F1) with the policy `"ship"` in a production build made
+  without the build opt-in
+- What: the policy allows the editor, but the build contains no editor code.
+- Why: production builds contain the editor only when built with `toyartVite({ editor: true })`
+  (PERF-09, [ADR 0065](adr/0065-editor-ships-as-ts-source-behind-a-build-opt-in.md)).
+- Fix: build with `toyartVite({ editor: true })` in `vite.config.ts`, or use the policy `"dev"`
+  if the shipped Game should not contain the editor.
 
 <a id="tae9701"></a>
 

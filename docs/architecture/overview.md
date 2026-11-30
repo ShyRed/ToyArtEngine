@@ -17,7 +17,10 @@ limits, security headers, Native AOT, and the `@toyart/net` client) adds
 [m06-runtime-api.md](m06-runtime-api.md), and M07 (the first Game template: the
 `ToyArtEngine.Client` build targets, Client Sync with Managed Imports, the doctor, `dotnet new
 toyart-game`, `toyartVite` and the generated-Game smoke test) adds
-[m07-runtime-api.md](m07-runtime-api.md); the later contract wins where they disagree.
+[m07-runtime-api.md](m07-runtime-api.md), and M08 (the in-game editor: Edit State and Test Runs,
+Editor Commands, picking, Gizmos, the View Override, the inspector, Editor Extensions, saving with
+conflicts and Drafts, Level format v3, Behavior hot reload) adds
+[m08-runtime-api.md](m08-runtime-api.md); the later contract wins where they disagree.
 
 ## 1. Big picture
 
@@ -60,7 +63,7 @@ flowchart BT
   world["world<br/>Levels, Prefabs, entity documents,<br/>Chunk Keys, World dumps; later streaming,<br/>Floating Origin"]
   net["net<br/>Accounts, HTTP, settings mirror;<br/>later WebSocket client, replication,<br/>prediction; generated protocol"]
   ui["ui<br/>Overlay Slots, Bound Values, Screens,<br/>UI Theme, String Tables, Glyphs;<br/>optional Preact binding"]
-  editor["editor<br/>Preact + signals<br/>lazily loaded"]
+  editor["editor<br/>Preact + signals, lazily loaded:<br/>Edit State, commands, Gizmos,<br/>inspector, saving, extensions"]
   engine["engine<br/>createGame, public API re-exports"]
 
   render --> core
@@ -95,6 +98,10 @@ flowchart BT
   editor --> ui
   editor --> input
   editor --> style
+  editor --> assets
+  editor --> core
+  editor -. "types + seams via the Editor Host" .-> render
+  editor -. "types" .-> physics
   engine --> style
   engine --> world
   engine --> net
@@ -150,6 +157,14 @@ Rules:
   `net`: engine glue (`engine/src/net/`) restores the Session and mirrors the `settings` document
   before the first Frame. The Access Token lives only in the closure of `createNetClient`, never in
   storage or a URL ([ADR 0057](../adr/0057-hmac-access-tokens-and-rotating-refresh-cookies.md)).
+- Since M08 the editor sits beside the engine, not below it: `@toyart/editor` imports core,
+  input, assets, world, net, ui (with `@toyart/ui/preact`), style, Preact and `@preact/signals`,
+  and render and physics for types only. It **never imports `@toyart/engine` and never imports
+  three.js** (the layering test enforces both): the engine hands it an **Editor Host** with the
+  World, the registry, time, input, UI, style, assets, the renderer seams, physics, the net client
+  and a few callbacks, and the editor reaches render only through those seams. The engine imports
+  the editor only through one dynamic `import()` behind a build-time literal, so its static graph
+  never reaches the editor ([ADR 0065](../adr/0065-editor-ships-as-ts-source-behind-a-build-opt-in.md)).
 - Game code imports only from `@toyart/engine` and its public subpaths: `@toyart/engine/vite` in
   `vite.config.ts` and, optionally, `@toyart/engine/preact` for Preact UI (the same module as
   `@toyart/ui/preact`, which engine packages and the editor use).
@@ -391,6 +406,59 @@ flowchart LR
   chunks imported behind an inline build-time gate, so a plain production build ships neither.
 - **Errors.** `@toyart/ui` owns TAE94xx–95xx ([ADR 0055](../adr/0055-error-codes-for-toyart-ui.md)).
 
+### Editor (M08)
+
+The editor runs inside the Game page and edits the same Component data the Game runs
+([ADR 0022](../adr/0022-in-place-lazy-loaded-editor.md)); the user guide is
+[docs/editor.md](../editor.md).
+
+- **Loading.** `createGame({ editor })` takes `"dev"` (default: dev and automation builds),
+  `"ship"` (also production builds made with `toyartVite({ editor: true })`, for Accounts with the
+  `editor` or `admin` role) or `false`. F1 is a DOM key listener of the engine (Ticks may be held,
+  so it cannot be an Action read in a Tick); the first F1 imports the editor chunk, Editor
+  Extensions listed in the Project Definition load with it, and the engine calls
+  `startEditor(host)` once. Without the build opt-in a production build contains no editor code
+  (`check:bundle`, PERF-09, [ADR 0065](../adr/0065-editor-ships-as-ts-source-behind-a-build-opt-in.md)).
+- **Edit State and Test Runs.** Entering Edit Mode reloads the current Level from its authored
+  document (Level Script not run) and holds Ticks: that World is the **Edit State**. A **Test Run**
+  dumps it, runs the Level Script and releases the hold; stopping restores the dump exactly
+  ([ADR 0063](../adr/0063-edit-mode-edits-the-authored-level.md)). Frames keep rendering while
+  Ticks are held, so every edit shows in the next Frame.
+- **Editor Commands.** Every change is an undoable command on Entities addressed by Stable ID;
+  after each one the editor recomputes the hierarchy (`syncHierarchy`) and syncs physics
+  (`syncNow`) because no Tick runs. A gizmo or slider drag is one undo step.
+- **Render seams, not three.js.** Picking (`pick`, `pickRect`, `screenRay`, also for gameplay,
+  REN-25), the selection outline, editor hide and lock, thumbnails and the **View Override** (the
+  editor camera: a perspective or orthographic pose render draws through instead of the Used
+  Camera) are optional `Renderer` members. Gizmos are SVG in the editor's Overlay layer, placed with
+  render's projection ([ADR 0064](../adr/0064-screen-space-gizmos-and-a-render-view-override.md)).
+- **UI.** The editor mounts with Preact into its own Overlay layer `editor`, above `dev`; its root
+  carries `data-toyart-editor`, every CSS selector is scoped to it, and it lets pointer events
+  through to the canvas outside its panels. The inspector is generated from Component schemas;
+  Editor Extensions add panels, field editors, Gizmos, tools and palette commands through the same
+  interfaces the built-in panels use. Shortcuts are Actions of the `editor` Binding Context,
+  matched against DOM key events.
+- **Saving.** Save writes the Edit State onto its base document (`levelDocumentFromWorld` with
+  `removeMissing`) through the typed `projectDocuments` client of `@toyart/net`, with the loaded
+  revision as `If-Match`. A 409 opens a diff with a client-side three-way merge or overwrite;
+  Drafts keep unsaved edits in `localStorage`
+  ([ADR 0066](../adr/0066-editor-saves-with-client-side-merge-and-drafts.md)). In Development the
+  server writes the Content Folder, so saves land in git (SRV-31). Uploaded Assets reach the running
+  registry through the server's uploads manifest.
+- **Hot reload.** In dev, `toyartVite()` makes the Project Definition module accept HMR; the engine
+  replaces changed Plugins' Systems and Behavior schemas in place at a Frame boundary
+  (`Registry.hotReplace`), so the Edit State and unsaved edits survive.
+
+```mermaid
+flowchart LR
+  F1["F1 (DOM key listener)"] --> Control["game.editor<br/>policy, role check"]
+  Control -- "dynamic import()" --> Editor["@toyart/editor<br/>startEditor(host)"]
+  Engine["@toyart/engine"] -- "Editor Host:<br/>World, registry, time, input,<br/>ui, assets, renderer seams, net" --> Editor
+  Editor -- "Editor Commands" --> World["World<br/>(Edit State)"]
+  Editor -- "pick, View Override,<br/>outline, thumbnails" --> Render["@toyart/render"]
+  Editor -- "projectDocuments.put<br/>If-Match" --> Server["Game server<br/>documents API"]
+```
+
 ## 5. Network replication
 
 ```mermaid
@@ -559,8 +627,9 @@ MyGame/
 
 In Development the server's Project and Asset storage read and write `client/content/` directly, so
 editor saves land in git (SRV-31). In Production the shipped content is the read-only base and edits
-made through a shipped editor are stored in SQLite as newer revisions. Until Games get the asset
-import tools (with the editor, M08 or later), the template ships its content already imported.
+made through a shipped editor are stored in SQLite as newer revisions. Games do not run the asset
+import tools yet (M08 contract §23): the template ships its content already imported, and textures
+and meshes uploaded through the editor load through the server's uploads manifest.
 
 `dotnet build` of `Server/` runs the `ToyArtEngine.Client` targets: the Deno prerequisite check, then
 Client Sync (only when the Engine Stamp differs). `dotnet publish` also runs `deno task build` in

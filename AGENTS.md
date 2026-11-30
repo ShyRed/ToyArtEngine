@@ -2,53 +2,56 @@
 
 ToyArtEngine is a web game engine for 3D and 2.5D games with a handcrafted **toy art** look:
 TypeScript client engine (Deno, three.js WebGPU, Rapier) plus a C# .NET 11 Native AOT server
-(ASP.NET Core, SQLite). Status: pre-alpha, milestone M07 "First Game Template" (`dotnet new
-toyart-game` generates a playable Game against packed engine packages; the `ToyArtEngine.Client`
-targets check Deno, run Client Sync with Managed Imports only when the Engine Stamp changes, build
-and embed the client on publish; `deno task doctor`; `toyartVite()`; the generated-Game smoke test
-in CI) on top of M06 "Server Foundations", M05 "UI Layer", M04 "Assets, Levels and Animation", M03
-"Style System v1", M02 "Physics and Character Controllers" and M01 "Hello Toy World". Binding API
-contracts: `docs/architecture/m07-runtime-api.md`, `docs/architecture/m06-runtime-api.md`,
-`docs/architecture/m05-runtime-api.md`, `docs/architecture/m04-runtime-api.md`,
-`docs/architecture/m03-runtime-api.md`, `docs/architecture/m02-runtime-api.md` and
-`docs/architecture/m01-runtime-api.md`; where they disagree, M07 wins, then M06, then M05, then
-M04, then M03, then M02.
+(ASP.NET Core, SQLite). Status: pre-alpha, milestone M08 "Editor v1" (F1 lazily loads
+`@toyart/editor` into the running Game: Edit State and Test Runs that restore exactly, Editor
+Commands with undo, picking, SVG Gizmos with 2.5D snapping, a View Override camera, the
+schema-driven inspector, Prefab editing, saving through the Game server with conflict merge and
+Drafts, Level format v3 and Level management, Editor Extensions, Behavior hot reload; no editor in
+a production build without the opt-in) on top of M07 "First Game Template", M06 "Server
+Foundations", M05 "UI Layer", M04 "Assets, Levels and Animation", M03 "Style System v1", M02
+"Physics and Character Controllers" and M01 "Hello Toy World". Binding API contracts:
+`docs/architecture/m08-runtime-api.md`, `docs/architecture/m07-runtime-api.md`,
+`docs/architecture/m06-runtime-api.md`, `docs/architecture/m05-runtime-api.md`,
+`docs/architecture/m04-runtime-api.md`, `docs/architecture/m03-runtime-api.md`,
+`docs/architecture/m02-runtime-api.md` and `docs/architecture/m01-runtime-api.md`; where they
+disagree, M08 wins, then M07, then M06, then M05, then M04, then M03, then M02.
 
 Readable code and an API that humans and AI agents can both use without guessing are the top goals.
 
 ## Map
 
-| Path                                 | What lives there                                                                                       |
-| ------------------------------------ | ------------------------------------------------------------------------------------------------------ |
-| `packages/<name>/`                   | TS engine packages `@toyart/<name>` (`mod.ts` = public API, `src/` = internals)                        |
-| `packages/engine/`                   | Umbrella package: `createGame()` and the public re-exports                                             |
-| `packages/physics/`                  | `@toyart/physics`: Rapier bodies, colliders, queries, events, Character Controllers                    |
-| `packages/style/`                    | `@toyart/style`: Style Presets (`presets/*.style.json`), Style Vector, blends, layers, zones           |
-| `packages/procgen/`                  | `@toyart/procgen`: the Generator contract (PROC-01) and Cosmetic Generators                            |
-| `packages/assets/`                   | `@toyart/assets`: Asset IDs, the registry, the Asset Manifest, Data Documents and migrations           |
-| `packages/world/`                    | `@toyart/world`: Levels, Prefabs, entity documents, Stable ID references, Chunk Keys, World dumps      |
-| `packages/ui/`                       | `@toyart/ui`: Overlay, Bound Values, Screens, widgets, String Tables, Glyphs, UI Theme                 |
-| `packages/net/`                      | `@toyart/net`: the Game server client (Accounts, authenticated HTTP, the Account copy of the settings) |
-| `apps/sandbox/`                      | Vite app for trying the engine; Input Recordings in `apps/sandbox/recordings/`                         |
-| `apps/sandbox/baselines/`            | QA-04 Visual Baselines and `manifest.json` (cases, thresholds, budgets, browser setup)                 |
-| `apps/demo/`                         | Demo game (public API only, the example Game Developers copy); design in `docs/demo-game.md`           |
-| `apps/*/toyart.project.ts`           | Each app's Project Definition (`defineProject`): content folder, Plugins, Level Scripts, input         |
-| `apps/*/content/`                    | Each app's Content Folder: `source/` (+ `*.asset.json` sidecars), `imported/`, Level/Prefab/graph JSON |
-| `apps/*/content/strings/`            | String Tables (`<locale>.strings.json`); Glyph Sets go in `content/glyphs/`                            |
-| `schemas/`                           | Generated JSON Schemas, `engine-catalog.json` and the test vectors in `schemas/fixtures/`              |
-| `tools/assets/`                      | `deno task assets:import` (WASM encoders, vendored transforms) and the procedural toy generator        |
-| `tools/visual/`                      | In-repo OKLab image comparator, PNG codec and baseline acceptance for visual regression                |
-| `tools/server/`                      | `deno task server:smoke`: the Native AOT smoke test of a published DevHost (QA-11)                     |
-| `tools/toolchain/`                   | Client Sync script, `import-map.json` codegen, `deno task doctor`, minimum versions, TAE97xx errors    |
-| `tools/template/`                    | `deno task template:smoke`: generate, build, run and publish a Game from the template (QA-15)          |
-| `protocol/schema.ts`                 | Wire messages (single source of truth); `protocol/codegen.ts` emits `*.g.ts` and `*.g.cs`              |
-| `server/src/`                        | NuGet projects: `ToyArtEngine.Server`, `.Protocol` (generated), `.Client` (packs TS)                   |
-| `server/src/ToyArtEngine.Client/`    | `buildTransitive/` targets every Game build runs (DEV-21 check, Client Sync, client build, embed)      |
-| `server/hosts/ToyArtEngine.DevHost/` | Native AOT executable hosting the engine server during engine development                              |
-| `server/tests/`                      | xUnit v3 tests                                                                                         |
-| `templates/`                         | `dotnet new toyart-game` template (`Server/` C# + `client/` Deno, a Project of this repo)              |
-| `docs/`                              | Vision, architecture, art style, features, roadmap, ADRs; index in `docs/README.md`                    |
-| `CONTEXT.md`                         | Glossary: the vocabulary for code, docs and commits                                                    |
+| Path                                 | What lives there                                                                                          |
+| ------------------------------------ | --------------------------------------------------------------------------------------------------------- |
+| `packages/<name>/`                   | TS engine packages `@toyart/<name>` (`mod.ts` = public API, `src/` = internals)                           |
+| `packages/engine/`                   | Umbrella package: `createGame()` and the public re-exports                                                |
+| `packages/physics/`                  | `@toyart/physics`: Rapier bodies, colliders, queries, events, Character Controllers                       |
+| `packages/style/`                    | `@toyart/style`: Style Presets (`presets/*.style.json`), Style Vector, blends, layers, zones              |
+| `packages/procgen/`                  | `@toyart/procgen`: the Generator contract (PROC-01) and Cosmetic Generators                               |
+| `packages/assets/`                   | `@toyart/assets`: Asset IDs, the registry, the Asset Manifest, Data Documents and migrations              |
+| `packages/world/`                    | `@toyart/world`: Levels, Prefabs, entity documents, Stable ID references, Chunk Keys, World dumps         |
+| `packages/ui/`                       | `@toyart/ui`: Overlay, Bound Values, Screens, widgets, String Tables, Glyphs, UI Theme                    |
+| `packages/net/`                      | `@toyart/net`: the Game server client (Accounts, authenticated HTTP, the Account copy of the settings)    |
+| `packages/editor/`                   | `@toyart/editor`: the F1 editor (Preact); never imports `@toyart/engine` or three; guide `docs/editor.md` |
+| `apps/sandbox/`                      | Vite app for trying the engine; Input Recordings in `apps/sandbox/recordings/`                            |
+| `apps/sandbox/baselines/`            | QA-04 Visual Baselines and `manifest.json` (cases, thresholds, budgets, browser setup)                    |
+| `apps/demo/`                         | Demo game (public API only, the example Game Developers copy); design in `docs/demo-game.md`              |
+| `apps/*/toyart.project.ts`           | Each app's Project Definition (`defineProject`): content folder, Plugins, Level Scripts, input            |
+| `apps/*/content/`                    | Each app's Content Folder: `source/` (+ `*.asset.json` sidecars), `imported/`, Level/Prefab/graph JSON    |
+| `apps/*/content/strings/`            | String Tables (`<locale>.strings.json`); Glyph Sets go in `content/glyphs/`                               |
+| `schemas/`                           | Generated JSON Schemas, `engine-catalog.json` and the test vectors in `schemas/fixtures/`                 |
+| `tools/assets/`                      | `deno task assets:import` (WASM encoders, vendored transforms) and the procedural toy generator           |
+| `tools/visual/`                      | In-repo OKLab image comparator, PNG codec and baseline acceptance for visual regression                   |
+| `tools/server/`                      | `deno task server:smoke`: the Native AOT smoke test of a published DevHost (QA-11)                        |
+| `tools/toolchain/`                   | Client Sync script, `import-map.json` codegen, `deno task doctor`, minimum versions, TAE97xx errors       |
+| `tools/template/`                    | `deno task template:smoke`: generate, build, run and publish a Game from the template (QA-15)             |
+| `protocol/schema.ts`                 | Wire messages (single source of truth); `protocol/codegen.ts` emits `*.g.ts` and `*.g.cs`                 |
+| `server/src/`                        | NuGet projects: `ToyArtEngine.Server`, `.Protocol` (generated), `.Client` (packs TS)                      |
+| `server/src/ToyArtEngine.Client/`    | `buildTransitive/` targets every Game build runs (DEV-21 check, Client Sync, client build, embed)         |
+| `server/hosts/ToyArtEngine.DevHost/` | Native AOT executable hosting the engine server during engine development                                 |
+| `server/tests/`                      | xUnit v3 tests                                                                                            |
+| `templates/`                         | `dotnet new toyart-game` template (`Server/` C# + `client/` Deno, a Project of this repo)                 |
+| `docs/`                              | Vision, architecture, art style, features, roadmap, ADRs; index in `docs/README.md`                       |
+| `CONTEXT.md`                         | Glossary: the vocabulary for code, docs and commits                                                       |
 
 ## Commands
 
