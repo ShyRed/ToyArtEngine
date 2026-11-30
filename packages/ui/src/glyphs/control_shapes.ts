@@ -8,10 +8,13 @@
  * @module
  */
 
-import type { Binding } from "@toyart/input";
+import type { Binding, ModifiedKeyBinding } from "@toyart/input";
 
-/** Every non-composite control id. */
-export type ControlId = Extract<Binding, string>;
+/**
+ * Every non-composite control id. Modifier chords (`"Control+KeyZ"`, M08 §16.1) are a key plus
+ * modifiers, not a control of their own: menus show them with `shortcutLabel`.
+ */
+export type ControlId = Exclude<Extract<Binding, string>, ModifiedKeyBinding>;
 /** A face-button position. */
 export type FacePosition = "south" | "east" | "west" | "north";
 /** A direction of an arm, a stick half or an arrow key. */

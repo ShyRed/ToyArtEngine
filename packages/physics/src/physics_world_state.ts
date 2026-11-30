@@ -70,6 +70,7 @@ const direction: Vec3 = { x: 0, y: 0, z: 0 };
 export class PhysicsWorldState implements PhysicsWorld {
   readonly options: ResolvedPhysicsOptions;
   readonly layers: readonly CollisionLayer[];
+  readonly layerNames: readonly string[];
   readonly layerTable: LayerTable;
   readonly gravity: Vec3;
   debugView = false;
@@ -104,6 +105,7 @@ export class PhysicsWorldState implements PhysicsWorld {
   constructor(options: ResolvedPhysicsOptions, world: World) {
     this.options = options;
     this.layers = options.layers;
+    this.layerNames = options.layers;
     this.layerTable = new LayerTable(options.layers, options.ignoredLayerPairs);
     this.gravity = { x: options.gravity.x, y: options.gravity.y, z: options.gravity.z };
     this.#world = world;
@@ -236,6 +238,29 @@ export class PhysicsWorldState implements PhysicsWorld {
     if (backend === null) return;
     try {
       this.#settleNow(backend);
+    } catch (cause) {
+      this.handleFailure(this.#world.resource("time").tick, cause);
+    }
+    this.copyStats();
+  }
+
+  syncNow(): void {
+    this.#outsidePhases("physics.syncNow()");
+    this.applyComponentsNow();
+  }
+
+  /**
+   * The comparison of `physics.sync` (Floating Origin shift, body and collider rebuilds,
+   * teleports, one-way tops) without stepping and without the phase check: `syncNow()` and the
+   * held-Ticks debug view (`debug/debug_while_held.ts`) call it. No-op before ready.
+   */
+  applyComponentsNow(): void {
+    const backend = this.backend;
+    if (backend === null) return;
+    try {
+      this.origin.shiftIfChanged(this.#world.resource("floatingOrigin"), backend);
+      syncAllEntities(this.queries, backend);
+      backend.refreshOneWayTops();
     } catch (cause) {
       this.handleFailure(this.#world.resource("time").tick, cause);
     }

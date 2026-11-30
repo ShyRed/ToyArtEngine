@@ -77,6 +77,7 @@ Deno.test("headless printSystems() matches the M05 §16.2 table", () => {
       "postTick    10  animation.feel        animation  after animation.tweens, before core.hierarchy",
       "postTick    11  core.hierarchy        core",
       "preRender   1   style.debugDraw       style",
+      "preRender   2   physics.debugHeld     physics",
       "postRender  1   input.haptics         input",
       "postRender  2   ui.flush              ui         after input.haptics",
       "postRender  3   engine.settingsSave   engine     after ui.flush",

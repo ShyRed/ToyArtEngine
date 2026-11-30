@@ -13,6 +13,10 @@
  * 4. any other target → the element when {@link isEditableTarget} (the M01 rule for host-page and
  *    editor form controls); otherwise the Game (body, document, canvas).
  *
+ * Since M08 (§16.1) a keydown with modifiers held also presses the chord control
+ * (`"Control+KeyZ"`, `shortcut.ts`) when some Binding reads it; its keyup releases it. The plain key
+ * is reported as before, so unprefixed Bindings keep their M05 behaviour.
+ *
  * Bound keys are `preventDefault`ed only when an active Binding Context binds them. A `focusin` on
  * an element the Game does not own calls `input.releaseAll()`; window blur and a hidden page set
  * keys and mouse buttons up (`releaseForBlur`) and cancel a pending capture. While `captureNext`
@@ -24,6 +28,12 @@
 
 import type { InputRuntime } from "../input_runtime.ts";
 import type { CapturePointerEvent } from "../bindings/capture.ts";
+import {
+  eventModifiers,
+  formatShortcut,
+  type KeyEventLike as ShortcutKeyEvent,
+} from "../bindings/shortcut.ts";
+import { isKeyCode } from "../key_codes.ts";
 import { type EventTargetLike, isTextEntryTarget, type KeyboardScope } from "./device_targets.ts";
 
 /** The part of a KeyboardEvent the adapter reads. */
@@ -31,6 +41,10 @@ interface KeyEventLike {
   readonly code: string;
   readonly repeat?: boolean;
   readonly target?: unknown;
+  readonly ctrlKey?: boolean;
+  readonly altKey?: boolean;
+  readonly shiftKey?: boolean;
+  readonly metaKey?: boolean;
   preventDefault(): void;
 }
 
@@ -68,6 +82,11 @@ export function gameOwnsKeys(target: unknown, scope: KeyboardScope | undefined):
   return !isEditableTarget(target);
 }
 
+/** The modifier mask of a key event (missing flags read as up; allocation-free). */
+function modifiersOf(key: KeyEventLike): number {
+  return eventModifiers(key as ShortcutKeyEvent);
+}
+
 /**
  * Listen for keys, focus, blur, page visibility and (for captures) pointer downs on `target` (the
  * window). Returns the detach function.
@@ -78,6 +97,8 @@ export function attachKeyboard(
   options: KeyboardAdapterOptions = {},
 ): () => void {
   const scope = options.scope;
+  /** Key code -> the modifier chord control (`"Control+KeyZ"`) its keydown pressed (M08 §16.1). */
+  const chords = new Map<string, string>();
   const onKeyDown = (event: Event): void => {
     const key = event as unknown as KeyEventLike;
     const code = key.code;
@@ -88,20 +109,40 @@ export function attachKeyboard(
       input.noteDevice("keyboardMouse");
       // Track the key first: when the capture ends (and releases `blocked`) it is suppressed.
       if (!repeat) input.setButton(code, true);
-      if (capture.keyDown(code, repeat)) key.preventDefault();
+      if (capture.keyDown(code, repeat, key.ctrlKey === undefined ? undefined : modifiersOf(key))) {
+        key.preventDefault();
+      }
       return;
     }
     if (!gameOwnsKeys(key.target, scope)) return;
     input.noteDevice("keyboardMouse");
+    pressChord(key, repeat);
     if (!input.hasButton(code)) return;
     if (input.isRouted(code)) key.preventDefault();
     if (repeat) return;
     input.setButton(code, true);
   };
+  /** A key down with modifiers held presses the chord control when some Binding reads it. */
+  const pressChord = (key: KeyEventLike, repeat: boolean): void => {
+    const modifiers = modifiersOf(key);
+    if (modifiers === 0 || !isKeyCode(key.code)) return;
+    const chord = formatShortcut(modifiers, key.code);
+    if (!input.hasButton(chord)) return;
+    if (input.isRouted(chord)) key.preventDefault();
+    if (repeat) return;
+    chords.set(key.code, chord);
+    input.setButton(chord, true);
+  };
   const onKeyUp = (event: Event): void => {
     const key = event as unknown as KeyEventLike;
     const code = key.code;
     if (input.capture?.keyUp(code) === true) key.preventDefault();
+    const chord = chords.get(code);
+    if (chord !== undefined) {
+      chords.delete(code);
+      if (input.isRouted(chord) && gameOwnsKeys(key.target, scope)) key.preventDefault();
+      input.setButton(chord, false);
+    }
     if (!input.hasButton(code)) return;
     if (input.isRouted(code) && gameOwnsKeys(key.target, scope)) key.preventDefault();
     input.setButton(code, false);

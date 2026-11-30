@@ -15,7 +15,12 @@ impulses, teleport and the physics debug view. The binding API is §4–§7 of t
   colliders, joints and character controllers are derived state, rebuilt from the Components and
   compared every Tick. No Rapier handle ever appears in Component data, events or query results.
 - **Resource `physics`** (`game.physics`): `raycast`, `shapeCast`, `overlap`, gravity, Collision
-  Layers, stats, `settle()` and `reset()`, and the `debugView` flag (F4 in a debug build).
+  Layers (`layers`, and `layerNames` since M08), stats, `settle()` and `reset()`, and the
+  `debugView` flag (F4 in a debug build).
+- **Editor support (M08 §15.2).** `syncNow()` applies transform and collider edits to Rapier without
+  stepping (outside phases; scene queries see them after the next step). While Ticks are held
+  (Edit Mode, a Level load) the System `physics.debugHeld` (preRender, last) applies the edits and
+  redraws the debug view every Frame, so moved colliders show at once; in Play Mode it does nothing.
 - **Events**: `triggerEntered`/`triggerExited`, `contactStarted`/`contactEnded`, `contactImpact`,
   `characterLanded`, `characterJumped`.
 - **Helpers**: `applyImpulse`, `applyKnockback`, `explode`, `teleport`, `jumpPhysics`,

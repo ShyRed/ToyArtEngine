@@ -551,6 +551,18 @@ export interface MutableRay { origin: { x: number; y: number; z: number }; direc
   (three `Raycaster`). Budget: ≤ 2 ms for 500 Entities on the reference machine (TUNED
   `PICK_BUDGET_MS`, bench in `packages/render/src/picking/pick_bench.ts`).
 
+Implementation note (A1): §0.1 is confirmed: three 0.187's `Raycaster` intersects `three/webgpu`
+meshes on the CPU (`pick_test.ts` uses the real module; the bench measures about 0.04 ms for 500
+boxes), so no bounding-box fallback was needed. Candidates are the drawn mesh slots, glTF model slots
+(every descendant mesh; skinned meshes with their current CPU bone pose) and Paper Cutouts (layer
+`"props"`); children named `hull:` or `selection:` and invisible objects are skipped. `PickHit.distance`
+is measured from the ray origin, which `screenRay` puts on the near plane (orthographic rays are
+parallel). `pickRect` uses the projected corners of every mesh's geometry box and sorts by the
+nearest corner's depth; a drag in any direction works. `MeshLayer` (the `mesh.layer` values) is
+exported from `@toyart/render` for `PickOptions.layers`. Before `start()` the facade answers null, `[]`
+and false. `ProjectionSnapshot` now keeps the view matrix's z row, so depths and rays are right for
+orthographic views too.
+
 ### 6.2 Selection
 
 ```ts
@@ -579,6 +591,13 @@ Render draws the selected Entities with a screen-constant outline of 2 px (TUNED
 `SELECTION_OUTLINE_PX`) in the editor accent `#FFB020` (TUNED `SELECTION_OUTLINE_COLOR`), for
 meshes and Paper Cutouts, independent of Style outlines and Quality. It is editor-only derived
 state: never in captures with `capture({ editor: false })` (default true while set), never saved.
+
+Implementation note (A1): `CaptureOptions` gains `editor?: boolean` (default true). The outline is
+one `selection:<id>` child per mesh of the render object sharing its geometry, an inverted hull
+extruded in clip space by `SELECTION_OUTLINE_PX` × the pixel ratio (so 2 CSS px), along
+`outlineNormal` when the geometry has it, else `normalLocal`; skinned primitives get a `SkinnedMesh`
+bound to their skeleton (`createSkinnedHull`). It is re-attached every Frame when render sync replaced
+the render object. Thumbnails always capture without it.
 
 ---
 
@@ -651,6 +670,21 @@ export interface ViewOverride {
 While a View Override is set, render also draws the `editor` mesh layer (M01 §7.2). Orthographic
 uses a real `OrthographicCamera`; the Style post chain runs unchanged (DoF is skipped in
 orthographic).
+
+Implementation note (A1): yaw and pitch follow the camera rigs (core yaw convention: yaw 0 looks
+toward −Z, positive turns counterclockwise seen from above; pitch is the angle below the horizon, so
+Top is pitch 90, Side yaw 0 pitch 0, Front yaw 90 pitch 0); the orientation is built from yaw and
+pitch, not `lookAt`, so straight-down views have no singularity. `viewDirection(out, yaw, pitch)` is
+exported for the editor camera. A perspective override overwrites the game camera after
+`render.camera` (the rig re-applies its own projection once the override is cleared). Orthographic
+views draw through their own camera and a second `PostPipeline` built for it on first use and after a
+Quality switch (the scene pass and GTAO bind their camera at build time); DoF is skipped by zeroing
+its weights each Frame. Edge ink and AO keep their perspective depth reconstruction in orthographic
+views (an approximation). Lights, the light pool and the shadow fit keep following the game camera's
+aim; layer culling measures from the override. Numbers are sanitized (finite, near > 0, far > near,
+fov 1..170, height > 0). `currentView()` is null before the first Frame; for the game camera it gives
+the rig's yaw and pitch, the camera's fov, near and far, and as `orthoHeight` the visible height at
+the look-at distance. A new override projection opens a recompile-guard settle window.
 
 ### 8.2 Controller
 
@@ -1149,6 +1183,16 @@ thumbnail?(target: { readonly mesh: string } | { readonly prefab: string }, size
 
 Size default 96 px (TUNED). Rendered offscreen with the active Style; at most one in flight.
 
+Implementation note (A1): render does not import `@toyart/world`, so `thumbnails/thumbnail_parts.ts`
+reads Prefab documents itself (through `assets.document`): entries placed through `parent`, nested
+`$prefab` instances with their Components and `$overrides`, Prefab Variants as their base with patch
+and `$add` entries; only `mesh` and `model` entries are drawn (Paper Cutouts, lights and particles are
+left out), and missing mesh Assets are skipped. The thumbnail is a deterministic capture in which its
+group is alone in the scene (lights kept) at the game camera's aim point, seen from a three-quarter
+View Override (yaw 35°, pitch 28°, fov 30°, 15 % margin, TUNED in `thumbnail.ts`); later calls queue.
+The type `ThumbnailTarget` is exported. Before `start()`: TAE2002; without an Asset registry:
+TAE2005.
+
 ---
 
 ## 15. Style editor, physics editing, side-scroller layer tools (EDT-16, EDT-17, EDT-25)
@@ -1167,6 +1211,14 @@ Size default 96 px (TUNED). Rendered offscreen with the active Style; at most on
   and on document change the engine registers every loaded `data.style-*` document's preset by
   its `preset.id`, so Levels can name it.
 
+Implementation note (A1): style imports only core (layering), so `stylePresetDocumentFormat` is a
+structural `DocumentFormat<StylePresetDocument>` (no `defineDocumentFormat` call; the style test runs
+it through `defineDocumentFormat` and `loadDocument`). Asset type `data`, file suffix
+`.stylepreset.json`; `validate` reports the style rules the schema cannot express under `preset.` and
+an id outside `data.style-` (TAE7201 when loading). `@toyart/style` also exports
+`STYLE_PRESET_DOCUMENT_PREFIX` and the types `StylePresetDocument` and `StylePresetDocumentFormat`.
+Registering the format and the loaded presets at start is stream C's part.
+
 ### 15.2 Physics panel (EDT-17)
 
 - Toggle "Show colliders" (sets `physics.debugView`); while Ticks are held the debug lines are
@@ -1183,6 +1235,17 @@ syncNow(): void;
 /** Collision layer names in bit order. */
 readonly layerNames: readonly string[];
 ```
+
+Implementation note (A1): the System is `physics.debugHeld` (preRender, label `phaseEnd`, so it runs
+last in preRender and the M05 schedule numbers stay); it does nothing unless `time.holds` is not
+empty, `debugDraw.enabled` and `physics.debugView`. Each Frame it applies the Component changes
+without stepping (the body of `syncNow()`) and draws the view in the Frame lifetime. Once per hold it
+clears the Tick-lifetime shapes of the last Tick (they show where colliders were before the hold)
+through the recorder's `clear("tick")`, which `DebugDraw` does not declare: core could expose that
+seam. `syncNow()` is refused inside phases (TAE1110); Rapier 0.21 updates its scene-query structure
+only in a step, so queries see the new poses after the next step (the debug view and the next step
+see them at once). `layerNames` is the same list as `layers`. The sandbox's schedule table test
+(`hello_level_test.ts`) gains the `physics.debugHeld` row.
 
 ### 15.3 Side-scroller layer tools (EDT-25)
 
@@ -1201,6 +1264,11 @@ readonly layerNames: readonly string[];
 setEditorHidden?(entities: readonly Entity[]): void;
 setEditorLocked?(entities: readonly Entity[]): void;   // drawn, not pickable
 ```
+
+Implementation note (A1): editor hiding is applied by `render.cull` together with `hidden` (meshes
+and models) and right after it for Paper Cutouts; blob shadows follow one Frame later, as with
+`hidden`. The facade keeps the hidden, locked, selection and override settings made before `start()`
+and applies them when the backend starts.
 
 ---
 
@@ -1229,6 +1297,16 @@ export function matchesShortcut(event: KeyEventLike, binding: string): boolean;
 export function shortcutLabel(binding: string): string;
 ```
 
+Implementation note (A1): `Binding` gains `ModifiedKeyBinding` (`${prefix}${KeyCode}`); a prefix in
+another order or repeated is TAE3002 (TAE3012 for binding strings) with the canonical spelling as the
+hint. The keyboard adapter reports a chord as its own button control (id = the binding string) on the
+keydown of the key with exactly those modifiers held and releases it on that key's keyup; the plain
+key is reported as before. `matchesShortcut` is exact for unprefixed bindings too (`"KeyS"` does not
+match Ctrl+S), and ignores a modifier key's own flag. Capture takes the modifiers from the event's
+flags, else from the modifier keys it saw go down. `@toyart/input` also exports `SHORTCUT_MODIFIERS`
+and the types `ModifiedKeyBinding`, `ShortcutModifier`, `ShortcutPrefix`. `@toyart/ui`'s Glyph
+`ControlId` excludes chords (a chord is a key plus modifiers; menus show it with `shortcutLabel`).
+
 ### 16.2 Editor Actions
 
 The `editor` Binding Context (M05, reserved) gets these Actions and default bindings
@@ -1252,6 +1330,13 @@ The `editor` Binding Context (M05, reserved) gets these Actions and default bind
   except `Escape`, `Control+KeyS` and `Control+KeyZ`/`Y` outside native undo fields.
 - Rebinding uses `input.bindings.rebind` on the `editor` context; overrides persist like M05
   bindings (the Account copy of the settings when signed in).
+
+Implementation note (A1): the defaults are exported as `EDITOR_DEFAULT_BINDINGS` and the names in
+order as `EDITOR_ACTIONS` (the `editor` context's `actions`); the engine String Tables name every
+editor Action (`engine.action.editor*`, en and de). In dev builds F2 is reserved for the dev tools
+(`input.bindings.reserve("F2", "devTools")`), so the keyboard adapter never presses `editorRename`
+there; the editor's own `keydown` matching still sees F2, and the engine's F2 handler toggles the dev
+tools too unless the editor stops the event.
 
 ### 16.3 Palette
 

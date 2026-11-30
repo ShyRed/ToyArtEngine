@@ -9,7 +9,13 @@
 import type { World } from "@toyart/core";
 import type { StylePreset } from "@toyart/style";
 import type { DebugDrawLayer } from "./debug_draw_three.ts";
-import type { PerspectiveCamera, Scene, ThreeModule, WebGPURenderer } from "./three_types.ts";
+import type {
+  OrthographicCamera,
+  PerspectiveCamera,
+  Scene,
+  ThreeModule,
+  WebGPURenderer,
+} from "./three_types.ts";
 
 /** Draws the debug scene over the canvas when debug drawing is on. */
 export function drawDebugPass(
@@ -18,7 +24,7 @@ export function drawDebugPass(
   world: World,
   layer: DebugDrawLayer,
   debugScene: Scene,
-  camera: PerspectiveCamera,
+  camera: PerspectiveCamera | OrthographicCamera,
   debugPreset: () => Readonly<StylePreset>,
 ): void {
   const debugDraw = world.resource("debugDraw");

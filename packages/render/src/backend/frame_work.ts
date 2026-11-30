@@ -13,6 +13,7 @@ import type { QualitySettings } from "../quality.ts";
 import type { BackendParts } from "./backend_parts.ts";
 import type { CameraFrame } from "./camera_rig.ts";
 import { cullByLayer } from "./culling.ts";
+import type { EditorCullState } from "./editor_seams.ts";
 import type { SyncFrame } from "./render_sync.ts";
 
 /** A frame-input object refilled every Frame instead of allocating a new one. */
@@ -126,13 +127,20 @@ export class FrameWork {
     this.#parts.lighting.update(frame);
   }
 
-  /** `render.cull`: layer distances (decor scaled by the Quality Preset) and `hidden`. */
-  cull(): void {
+  /**
+   * `render.cull`: layer distances (decor scaled by the Quality Preset) and `hidden`. Since M08 the
+   * editor's state (`editor_seams.ts`): distances from the View Override, the editor layer while
+   * it is set, and editor-hidden Entities.
+   */
+  cull(editor?: EditorCullState): void {
     const showDebug = this.#world.resource("debugDraw").enabled;
     const decorScale = this.#settings().drawDistanceScale;
-    const camera = this.#parts.cameraRig.position;
-    this.visibleObjects = cullByLayer(this.#parts.sync.slots, camera, showDebug, decorScale) +
-      cullByLayer(this.#parts.sync.models.slots, camera, showDebug, decorScale);
+    const camera = editor?.cameraPosition ?? this.#parts.cameraRig.position;
+    const showEditor = editor?.showEditorLayer ?? showDebug;
+    const hidden = editor?.hidden;
+    const { slots, models } = this.#parts.sync;
+    this.visibleObjects = cullByLayer(slots, camera, showDebug, decorScale, showEditor, hidden) +
+      cullByLayer(models.slots, camera, showDebug, decorScale, showEditor, hidden);
   }
 
   /**

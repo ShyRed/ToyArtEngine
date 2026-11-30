@@ -33,6 +33,7 @@ import { type PhysicsOptions, resolvePhysicsOptions } from "./physics_options.ts
 import { PhysicsWorldState } from "./physics_world_state.ts";
 import { controllerSystem } from "./systems/controller_system.ts";
 import { debugSystem } from "./systems/debug_system.ts";
+import { debugWhileHeldSystem } from "./debug/debug_while_held.ts";
 import { stepSystem } from "./systems/step_system.ts";
 import { syncSystem } from "./systems/sync_system.ts";
 import { writebackSystem } from "./systems/writeback_system.ts";
@@ -92,6 +93,7 @@ export function createPhysicsPluginWithBackend(
       step: stepSystem,
       writeback: writebackSystem,
       debugDraw: debugSystem,
+      debugHeld: debugWhileHeldSystem,
     },
     setup(world, ctx) {
       const state = physicsState(world);

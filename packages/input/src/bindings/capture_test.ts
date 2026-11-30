@@ -52,7 +52,7 @@ Deno.test("capture: unbound keys count; keys outside KeyCode and auto-repeats ar
   assertEquals(result.value, "Numpad7");
 });
 
-Deno.test("capture: a lone modifier resolves on keyup; a modifier chord binds the other key", async () => {
+Deno.test("capture: a lone modifier resolves on keyup; a modifier chord binds the chord (M08 §16.1)", async () => {
   const t = setup();
   const lone = capture(t);
   t.window.dispatch("keydown", { code: "ShiftLeft" });
@@ -66,7 +66,17 @@ Deno.test("capture: a lone modifier resolves on keyup; a modifier chord binds th
   t.window.dispatch("keydown", { code: "KeyJ" });
   t.window.dispatch("keyup", { code: "ControlLeft" });
   await Promise.resolve();
-  assertEquals(chord.value, "KeyJ");
+  assertEquals(chord.value, "Control+KeyJ");
+  const flagged = capture(t);
+  t.window.dispatch("keydown", {
+    code: "KeyZ",
+    ctrlKey: true,
+    altKey: false,
+    shiftKey: true,
+    metaKey: false,
+  });
+  await Promise.resolve();
+  assertEquals(flagged.value, "Control+Shift+KeyZ", "the event's modifier flags win");
 });
 
 Deno.test("capture: every cancel path resolves null", async () => {

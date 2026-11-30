@@ -13,6 +13,133 @@
     },
     {
       "bindings": [
+        "Delete"
+      ],
+      "kind": "button",
+      "name": "editorDelete"
+    },
+    {
+      "bindings": [
+        "Escape"
+      ],
+      "kind": "button",
+      "name": "editorDeselect"
+    },
+    {
+      "bindings": [
+        "Control+KeyD"
+      ],
+      "kind": "button",
+      "name": "editorDuplicate"
+    },
+    {
+      "bindings": [
+        "KeyF"
+      ],
+      "kind": "button",
+      "name": "editorFocus"
+    },
+    {
+      "bindings": [
+        "Control+KeyK"
+      ],
+      "kind": "button",
+      "name": "editorPalette"
+    },
+    {
+      "bindings": [
+        "Control+KeyP"
+      ],
+      "kind": "button",
+      "name": "editorPlay"
+    },
+    {
+      "bindings": [
+        "Control+Shift+KeyP"
+      ],
+      "kind": "button",
+      "name": "editorPlayHere"
+    },
+    {
+      "bindings": [
+        "Control+Shift+KeyZ",
+        "Control+KeyY"
+      ],
+      "kind": "button",
+      "name": "editorRedo"
+    },
+    {
+      "bindings": [
+        "F2"
+      ],
+      "kind": "button",
+      "name": "editorRename"
+    },
+    {
+      "bindings": [
+        "Control+KeyS"
+      ],
+      "kind": "button",
+      "name": "editorSave"
+    },
+    {
+      "bindings": [
+        "Control+KeyA"
+      ],
+      "kind": "button",
+      "name": "editorSelectAll"
+    },
+    {
+      "bindings": [
+        "KeyG"
+      ],
+      "kind": "button",
+      "name": "editorToggleSnap"
+    },
+    {
+      "bindings": [
+        "KeyX"
+      ],
+      "kind": "button",
+      "name": "editorToggleSpace"
+    },
+    {
+      "bindings": [
+        "KeyW"
+      ],
+      "kind": "button",
+      "name": "editorToolMove"
+    },
+    {
+      "bindings": [
+        "KeyE"
+      ],
+      "kind": "button",
+      "name": "editorToolRotate"
+    },
+    {
+      "bindings": [
+        "KeyR"
+      ],
+      "kind": "button",
+      "name": "editorToolScale"
+    },
+    {
+      "bindings": [
+        "KeyQ"
+      ],
+      "kind": "button",
+      "name": "editorToolSelect"
+    },
+    {
+      "bindings": [
+        "Control+KeyZ"
+      ],
+      "kind": "button",
+      "name": "editorUndo"
+    },
+    {
+      "bindings": [
         "KeyE",
         "Gamepad.West",
         "Touch.ButtonB"
@@ -2718,6 +2845,15 @@
       "order": 1,
       "phase": "preRender",
       "plugin": "style"
+    },
+    {
+      "after": [],
+      "before": [],
+      "doc": "While Ticks are held, applies collider and transform edits to the physics world without stepping and redraws the physics debug view every Frame.",
+      "name": "physics.debugHeld",
+      "order": 2,
+      "phase": "preRender",
+      "plugin": "physics"
     },
     {
       "after": [],
