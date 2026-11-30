@@ -1,6 +1,6 @@
 # M06 Server Foundations
 
-**Status:** planned · **Depends on:** [M05](m05-ui-layer.md) · **Features:** 30 · [Roadmap](README.md)
+**Status:** in progress · **Depends on:** [M05](m05-ui-layer.md) · **Features:** 30 · [Roadmap](README.md)
 
 ## Goal
 
