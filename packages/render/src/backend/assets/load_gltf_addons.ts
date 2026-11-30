@@ -8,12 +8,13 @@
  *
  * A file's `extensionsUsed` decides which decoders it gets: `EXT_meshopt_compression` → Meshopt,
  * `KHR_draco_mesh_compression` → Draco, `KHR_texture_basisu` → KTX2 (needs the renderer for
- * `detectSupport`, called once).
+ * `detectSupport`, called once; its Basis transcoder is the engine's vendored build).
  *
  * @module
  */
 
 import type { Gltf } from "../three_types_skinning.ts";
+import { basisTranscoderUrl } from "./basis_transcoder_files.ts";
 import { gltfExtensionsUsed } from "./glb_extensions.ts";
 
 /** The extension names that need a decoder. */
@@ -44,6 +45,11 @@ export interface Ktx2Loader {
   ): void;
 }
 
+/** `LoadingManager` (the member used). */
+export interface LoadingManagerLike {
+  setURLModifier(modifier: (url: string) => string): this;
+}
+
 /** One dynamic import per addon (a test seam: tests pass recording fakes). */
 export interface GltfAddonImports {
   gltfLoader(): Promise<{ readonly GLTFLoader: new () => GltfLoader }>;
@@ -52,7 +58,11 @@ export interface GltfAddonImports {
     readonly DRACOLoader: new () => DracoLoader;
     readonly DRACO_GLTF_CONFIG: { readonly js: string; readonly wasm: string };
   }>;
-  ktx2Loader(): Promise<{ readonly KTX2Loader: new () => Ktx2Loader }>;
+  /** `KTX2Loader` and the `LoadingManager` that sends its transcoder requests to the vendored build. */
+  ktx2Loader(): Promise<{
+    readonly KTX2Loader: new (manager?: unknown) => Ktx2Loader;
+    readonly LoadingManager: new () => LoadingManagerLike;
+  }>;
   skeletonUtils(): Promise<{ readonly clone: (source: object) => unknown }>;
 }
 
@@ -70,10 +80,15 @@ export const THREE_GLTF_ADDON_IMPORTS: GltfAddonImports = {
     import("three/addons/loaders/DRACOLoader.js") as unknown as ReturnType<
       GltfAddonImports["dracoLoader"]
     >,
-  ktx2Loader: () =>
-    import("three/addons/loaders/KTX2Loader.js") as unknown as ReturnType<
-      GltfAddonImports["ktx2Loader"]
-    >,
+  ktx2Loader: async () => {
+    const [{ KTX2Loader }, { LoadingManager }] = await Promise.all([
+      import("three/addons/loaders/KTX2Loader.js"),
+      import("three/webgpu"),
+    ]);
+    return { KTX2Loader, LoadingManager } as unknown as Awaited<
+      ReturnType<GltfAddonImports["ktx2Loader"]>
+    >;
+  },
   skeletonUtils: () =>
     import("three/addons/utils/SkeletonUtils.js") as unknown as ReturnType<
       GltfAddonImports["skeletonUtils"]
@@ -103,11 +118,16 @@ export class GltfAddons {
     return await loader.parseAsync(bytes, "");
   }
 
-  /** The KTX2 loader, created and given `detectSupport(renderer)` once. */
+  /**
+   * The KTX2 loader, created and given `detectSupport(renderer)` once. Its transcoder is the
+   * engine's build without runtime code generation (`basis_transcoder_files.ts`), so KTX2 works
+   * under the Game server's Content-Security-Policy.
+   */
   ktx2Loader(renderer: unknown): Promise<Ktx2Loader> {
-    this.#ktx2 ??= this.#imports.ktx2Loader().then(({ KTX2Loader }) =>
-      new KTX2Loader().detectSupport(renderer)
-    );
+    this.#ktx2 ??= this.#imports.ktx2Loader().then(({ KTX2Loader, LoadingManager }) => {
+      const manager = new LoadingManager().setURLModifier(basisTranscoderUrl);
+      return new KTX2Loader(manager).detectSupport(renderer);
+    });
     return this.#ktx2;
   }
 

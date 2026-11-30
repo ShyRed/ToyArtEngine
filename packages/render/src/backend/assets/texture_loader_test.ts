@@ -12,6 +12,7 @@ import { isToyArtError } from "@toyart/core";
 import { three } from "../models/model_test_kit.ts";
 import { type LoadedTexture, skinningThree } from "../three_types_skinning.ts";
 import { type GltfAddonImports, GltfAddons } from "./load_gltf_addons.ts";
+import { BASIS_TRANSCODER_WASM_URL } from "./basis_transcoder_files.ts";
 import { createTextureLoader, textureMimeType } from "./texture_loader.ts";
 
 const t = skinningThree(three);
@@ -74,10 +75,22 @@ Deno.test("textureMimeType by meta format, then extension", () => {
 
 Deno.test("KTX2 whose data format disagrees with the manifest color space fails with TAE7003", async () => {
   const detected: unknown[] = [];
+  const managers: unknown[] = [];
+  class LoadingManager {
+    modifier: ((url: string) => string) | null = null;
+    setURLModifier(modifier: (url: string) => string) {
+      this.modifier = modifier;
+      return this;
+    }
+  }
   const imports = {
     ktx2Loader: () =>
       Promise.resolve({
+        LoadingManager,
         KTX2Loader: class {
+          constructor(manager: unknown) {
+            managers.push(manager);
+          }
           detectSupport(renderer: unknown) {
             detected.push(renderer);
             return this;
@@ -101,4 +114,11 @@ Deno.test("KTX2 whose data format disagrees with the manifest color space fails 
   );
   assert(isToyArtError(error, "TAE7003"));
   assertEquals(detected, [renderer], "detectSupport(renderer) once");
+  // The transcoder requests go to the engine's build without runtime code generation.
+  const manager = managers[0] as LoadingManager;
+  assertEquals(
+    manager.modifier?.("https://x/three/libs/basis/basis_transcoder.wasm"),
+    BASIS_TRANSCODER_WASM_URL,
+  );
+  assertEquals(manager.modifier?.("https://x/rug.ktx2"), "https://x/rug.ktx2");
 });

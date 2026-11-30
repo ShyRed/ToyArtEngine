@@ -45,18 +45,6 @@ const MOVE_M = 2;
 const NEW_LEVEL = "e2e-new";
 const UPLOAD_NAME = "e2e-dot.png";
 
-/**
- * The Development CSP plus `'unsafe-eval'` in `script-src`: `level.assets-demo` has KTX2 textures,
- * and three's Basis transcoder (an Emscripten embind build, run in the KTX2Loader worker) creates
- * functions with `new Function`, which the engine default CSP blocks. Open problem of M08: the
- * default CSP and the KTX2 transcoder disagree (decide the policy or ship a CSP-safe transcoder);
- * until then this test, which needs the textured Level, relaxes it for its DevHost only.
- */
-const KTX2_DEV_CSP = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval' 'unsafe-eval'; " +
-  "style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; " +
-  "connect-src 'self' data: blob: ws: wss:; worker-src 'self' blob:; media-src 'self' blob:; " +
-  "object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'";
-
 /** Opens the sandbox through the DevHost and waits until ready; console errors are collected. */
 async function openPage(browser: Browser, host: DevHost, expectConflict = false) {
   const context = await browser.newContext({ viewport: VIEWPORT, deviceScaleFactor: 1 });
@@ -277,9 +265,9 @@ Deno.test({
     let host: DevHost | null = null;
     let browser: Browser | null = null;
     try {
-      host = await startDevHost(roots, `http://localhost:${vitePort}`, {
-        TOYART__SECURITY__CONTENTSECURITYPOLICY: KTX2_DEV_CSP,
-      });
+      // The engine's default CSP: `level.assets-demo` has KTX2 textures, and a transcoder that
+      // generated code at run time would fail the console-error check (render's vendored build).
+      host = await startDevHost(roots, `http://localhost:${vitePort}`);
       browser = await launchSwiftShader();
       await moveSaveReloadAndConflict(browser, host, roots.content);
       await newLevelAndUpload(browser, host, roots.content);

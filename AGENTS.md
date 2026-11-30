@@ -40,6 +40,7 @@ Readable code and an API that humans and AI agents can both use without guessing
 | `apps/*/content/strings/`            | String Tables (`<locale>.strings.json`); Glyph Sets go in `content/glyphs/`                               |
 | `schemas/`                           | Generated JSON Schemas, `engine-catalog.json` and the test vectors in `schemas/fixtures/`                 |
 | `tools/assets/`                      | `deno task assets:import` (WASM encoders, vendored transforms) and the procedural toy generator           |
+| `tools/basis/`                       | `deno task basis:build`: the vendored Basis transcoder in `packages/render/vendor/basis/` (ADR 0067)      |
 | `tools/visual/`                      | In-repo OKLab image comparator, PNG codec and baseline acceptance for visual regression                   |
 | `tools/server/`                      | `deno task server:smoke`: the Native AOT smoke test of a published DevHost (QA-11)                        |
 | `tools/toolchain/`                   | Client Sync script, `import-map.json` codegen, `deno task doctor`, minimum versions, TAE97xx errors       |
