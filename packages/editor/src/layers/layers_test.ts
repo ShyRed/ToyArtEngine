@@ -5,12 +5,14 @@
  * @module
  */
 
+import { signal } from "@preact/signals";
 import { assertEquals, assertThrows } from "@std/assert";
 import { defineComponent, definePlugin, type Entity, field } from "@toyart/core";
 import type { EntityDocument } from "@toyart/world";
 import { loadTestLevel, testLevel, testWorld } from "../save/test_world.ts";
 import { LAYER_DEPTHS, layerOfDepth, placeOnLayer } from "./layer_depths.ts";
 import { applyLayerVisibility, createLayerTools, entitiesOnLayers } from "./layer_tools.ts";
+import { connectLayerVisibility } from "./layer_wiring.ts";
 
 /** The render Component's schema, registered alone (no renderer in these tests). */
 const ParallaxLayer = defineComponent("parallaxLayer", {
@@ -75,5 +77,60 @@ Deno.test("hidden and locked layers' Entities go to the renderer seams; off clea
   assertEquals(uids(calls.hidden), ["hills"]);
   assertEquals(uids(calls.locked), ["hero"]);
   applyLayerVisibility(renderer, world, tools, false);
+  assertEquals([calls.hidden.length, calls.locked.length], [0, 0]);
+});
+
+Deno.test("the session wiring keeps hide and lock applied to spawned and moved Entities", () => {
+  const world = testWorld([definePlugin({ name: "layerTest", components: [ParallaxLayer] })]);
+  loadTestLevel(
+    world,
+    testLevel(world, [
+      { id: "hero", transform: { position: { x: 0, y: 0, z: 0 } } },
+      { id: "hills", transform: { position: { x: 0, y: 0, z: -80 } }, parallaxLayer: { layer: 4 } },
+    ] as unknown as EntityDocument[]),
+  );
+  const uids = (entities: readonly Entity[]) => entities.map((entity) => entity.uid?.value);
+  const calls: Record<string, readonly Entity[]> = {};
+  const renderer = {
+    setEditorHidden: (entities: readonly Entity[]) => void (calls.hidden = entities),
+    setEditorLocked: (entities: readonly Entity[]) => void (calls.locked = entities),
+  };
+  const tools = createLayerTools();
+  const mode = signal<"edit" | "testRun">("edit");
+  const changes = signal(0);
+  const sideScroller = signal(true);
+  const stop = connectLayerVisibility({
+    renderer,
+    world,
+    tools,
+    mode,
+    changes,
+    sideScroller: () => sideScroller.value,
+  });
+  tools.toggleHidden(4);
+  tools.toggleLocked(1);
+  assertEquals([uids(calls.hidden), uids(calls.locked)], [["hills"], ["hero"]]);
+
+  // An undo of a delete respawns the Entity under a new EntityId; a command moves one off L1.
+  world.despawn(world.entities.find((entity) => entity.uid?.value === "hills")!);
+  world.spawn(
+    {
+      uid: { value: "hills" },
+      transform: { position: { x: 0, y: 0, z: -80 } },
+      parallaxLayer: { layer: 4 },
+    } as unknown as Parameters<typeof world.spawn>[0],
+  );
+  world.entities.find((entity) => entity.uid?.value === "hero")!.transform!.position.z = -80;
+  changes.value++;
+  assertEquals([uids(calls.hidden).sort(), uids(calls.locked)], [["hero", "hills"], []]);
+
+  mode.value = "testRun";
+  assertEquals([calls.hidden.length, calls.locked.length], [0, 0]);
+  mode.value = "edit";
+  assertEquals(uids(calls.hidden).sort(), ["hero", "hills"]);
+  sideScroller.value = false;
+  assertEquals(calls.hidden.length, 0);
+  sideScroller.value = true;
+  stop();
   assertEquals([calls.hidden.length, calls.locked.length], [0, 0]);
 });

@@ -12,8 +12,9 @@
  *   else along `normalLocal`; a skinned primitive gets a `SkinnedMesh` bound to its skeleton
  *   (`createSkinnedHull`), so the outline follows the bones.
  * - Render objects are replaced on restyles and rebuilds, so {@link SelectionOutline.update} runs
- *   every Frame: it re-attaches outlines whose object changed and is allocation-free while nothing
- *   is selected.
+ *   every Frame: it re-attaches outlines whose object changed, whose meshes left the object (a
+ *   model replacing its placeholder) or got a new geometry (a restyled shape), and an empty
+ *   attachment once the object has meshes. It allocates only when it re-attaches.
  *
  * @module
  */
@@ -37,6 +38,10 @@ export const SELECTION_CHILD_PREFIX = "selection:";
 interface Attached {
   readonly object: Object3D;
   readonly children: Object3D[];
+  /** The mesh each child outlines (same index). */
+  readonly sources: Mesh[];
+  /** The geometry each source had when its child was built (same index). */
+  readonly geometries: unknown[];
 }
 
 /** The two outline materials and the shared width uniform. */
@@ -107,6 +112,16 @@ function outlinedMeshes(object: Object3D, out: Mesh[]): void {
   for (const child of object.children) outlinedMeshes(child, out);
 }
 
+/** True when `node` is `root` or hangs (at any depth) under it. */
+function isDescendant(node: Object3D, root: Object3D): boolean {
+  let current: Object3D | null = node;
+  while (current !== null && current !== undefined) {
+    if (current === root) return true;
+    current = (current as { readonly parent?: Object3D | null }).parent ?? null;
+  }
+  return false;
+}
+
 /** The selection outline of one backend (see the module doc). */
 export class SelectionOutline {
   readonly #three: ThreeModule;
@@ -114,6 +129,8 @@ export class SelectionOutline {
   #selected: readonly EntityId[] = [];
   readonly #attached = new Map<EntityId, Attached>();
   #visible = true;
+  /** Scratch list of {@link #intact} (no per-Frame allocation). */
+  readonly #scratch: Mesh[] = [];
 
   constructor(three: ThreeModule) {
     this.#three = three;
@@ -180,10 +197,25 @@ export class SelectionOutline {
     }
   }
 
-  /** True while every outline child still hangs under its mesh. */
+  /**
+   * True while every outline child still hangs under its mesh, every mesh is still part of the
+   * render object with the geometry it was outlined with, and an empty attachment still has no
+   * meshes to outline.
+   */
   #intact(attached: Attached): boolean {
-    for (const child of attached.children) {
-      if ((child as { readonly parent?: unknown }).parent == null) return false;
+    const { object, children, sources, geometries } = attached;
+    if (children.length === 0) {
+      const scratch = this.#scratch;
+      scratch.length = 0;
+      outlinedMeshes(object, scratch);
+      const empty = scratch.length === 0;
+      scratch.length = 0;
+      return empty;
+    }
+    for (let i = 0; i < children.length; i++) {
+      if ((children[i] as { readonly parent?: unknown }).parent == null) return false;
+      const source = sources[i];
+      if (source.geometry !== geometries[i] || !isDescendant(source, object)) return false;
     }
     return true;
   }
@@ -192,7 +224,9 @@ export class SelectionOutline {
     const meshes: Mesh[] = [];
     outlinedMeshes(object, meshes);
     const children: Object3D[] = [];
+    const geometries: unknown[] = [];
     for (const mesh of meshes) {
+      geometries.push(mesh.geometry);
       const child = isSkinnedMesh(mesh)
         ? createSkinnedHull(this.#three, mesh, materials.local)
         : new this.#three.Mesh(
@@ -206,7 +240,7 @@ export class SelectionOutline {
       mesh.add(child);
       children.push(child);
     }
-    return { object, children };
+    return { object, children, sources: meshes, geometries };
   }
 
   #detach(attached: Attached): void {

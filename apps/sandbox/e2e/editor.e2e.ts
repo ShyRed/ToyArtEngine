@@ -9,7 +9,8 @@
  * 3. Selection through the hooks and through a hierarchy row.
  * 4. A Move gizmo drag is one undo step; Ctrl+Z restores the position, Ctrl+Shift+Z redoes it (E5).
  * 5. The inspector renders a section for every Component of every selectable Entity, with field
- *    rows for every Component that has fields.
+ *    rows for every Component that has fields; every other authored built-in Component is added
+ *    to one Entity through Add Component, inspected the same way and removed.
  * 6. Ctrl+K opens the command palette; Escape closes it.
  * 7. The hierarchy lists every Entity with a Stable ID.
  * 8. Without a Game server, Save reports TAE9606 (E9).
@@ -184,6 +185,29 @@ Deno.test({
         }
       }
       assert(seen.has("transform") && seen.has("mesh"), `inspected ${[...seen].join(", ")}`);
+      // Every other authored built-in is added to one crate through Add Component, inspected and
+      // removed again, so each Component's widgets render in a browser at least once (§21.1).
+      const host = "crate-2";
+      await select(page, [host]);
+      for (const component of Object.keys(fieldsOf)) {
+        if (seen.has(component) || component === "uid") continue;
+        const inspector = page.locator('[data-editor-panel="inspector"]');
+        await inspector.locator('[data-editor-action="editor.addComponent"]').dispatchEvent(
+          "click",
+        );
+        await inspector.locator(`[data-editor-action="editor.addComponent.${component}"]`)
+          .dispatchEvent("click");
+        const section = page.locator(`[data-editor-component="${component}"]`);
+        await section.waitFor();
+        if (fieldsOf[component] > 0) {
+          assert(await inspectorRows(page, component) > 0, `added ${component} has rows`);
+        }
+        seen.add(component);
+        await section.locator(`[data-editor-action="editor.removeComponent.${component}"]`)
+          .dispatchEvent("click");
+        await section.waitFor({ state: "detached" });
+      }
+      assertEquals([...seen].sort(), Object.keys(fieldsOf).filter((name) => name !== "uid").sort());
 
       // 6. The command palette.
       await pressShortcut(page, "Control+KeyK");

@@ -58,17 +58,18 @@ const KTX2_DEV_CSP = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval' '
   "object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'";
 
 /** Opens the sandbox through the DevHost and waits until ready; console errors are collected. */
-async function openPage(browser: Browser, host: DevHost) {
+async function openPage(browser: Browser, host: DevHost, expectConflict = false) {
   const context = await browser.newContext({ viewport: VIEWPORT, deviceScaleFactor: 1 });
   const page = await context.newPage();
   page.setDefaultTimeout(120_000);
   const consoleErrors: string[] = [];
   page.on("console", (m) => {
-    // The Level's missing pedestal Asset and the conflict of step 2 (TAE9602, and the browser's own
-    // log line of the 409 answer to the stale save) are intended.
+    // The Level's missing pedestal Asset is intended; so is the conflict of step 2 (TAE9602, and
+    // the browser's own log line of the 409 answer to the stale save), only where it is expected.
     if (
       m.type() === "error" && !EXPECTED_CONSOLE_ERROR.test(m.text()) &&
-      !m.text().includes("TAE9602") && !m.text().includes("status of 409 (Conflict)")
+      !(expectConflict &&
+        (m.text().includes("TAE9602") || m.text().includes("status of 409 (Conflict)")))
     ) {
       consoleErrors.push(m.text());
     }
@@ -128,7 +129,7 @@ async function fileX(file: string, uid: string): Promise<number | undefined> {
 /** Steps 1 and 2. */
 async function moveSaveReloadAndConflict(browser: Browser, host: DevHost, content: string) {
   const levelFile = `${content}/levels/assets-demo.level.json`;
-  const { context, page, consoleErrors } = await openPage(browser, host);
+  const { context, page, consoleErrors } = await openPage(browser, host, true);
   try {
     await page.evaluate(() =>
       // deno-lint-ignore no-window
@@ -220,7 +221,22 @@ async function newLevelAndUpload(browser: Browser, host: DevHost, content: strin
     if (await expand.count() > 0) await expand.click();
     const panel = page.locator('[data-editor-panel="assets"]');
     await panel.waitFor();
-    await panel.evaluate((element, [name, bytes]) => {
+    // Every upload POST is counted: one drop must upload once (the panel and the viewport both
+    // listen for drops, and the panel is inside the viewport's container).
+    const uploadPosts = { sent: 0, settled: 0 };
+    const isUpload = (request: { method(): string; url(): string }) =>
+      request.method() === "POST" && /\/api\/projects\/[^/]+\/assets$/.test(request.url());
+    page.on("request", (request) => {
+      if (isUpload(request)) uploadPosts.sent++;
+    });
+    page.on("requestfinished", (request) => {
+      if (isUpload(request)) uploadPosts.settled++;
+    });
+    page.on("requestfailed", (request) => {
+      if (isUpload(request)) uploadPosts.settled++;
+    });
+    // Dropped on the panel's own section, so the event bubbles through the panel's drop handler.
+    await panel.locator('section[aria-label="Assets"]').evaluate((element, [name, bytes]) => {
       const file = new File([new Uint8Array(bytes as number[])], name as string, {
         type: "image/png",
       });
@@ -234,6 +250,11 @@ async function newLevelAndUpload(browser: Browser, host: DevHost, content: strin
     }, [UPLOAD_NAME, [...png]] as const);
     const uploaded = panel.getByText(/e2e-dot/);
     await uploaded.first().waitFor();
+    // Wait for every upload answer, so a second (rejected) upload would have toasted by now.
+    while (uploadPosts.settled < uploadPosts.sent) await page.waitForTimeout(50);
+    await page.waitForTimeout(200);
+    assertEquals(uploadPosts.sent, 1);
+    assertEquals(await page.getByText(/Upload failed/).count(), 0);
     await reload(page, consoleErrors);
     await openEditor(page);
     await page.locator('[data-editor-panel="assets"]').getByText(/e2e-dot/).first().waitFor();

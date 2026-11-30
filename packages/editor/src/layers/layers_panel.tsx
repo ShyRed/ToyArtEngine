@@ -7,12 +7,11 @@
  */
 
 import type { VNode } from "preact";
-import { useEffect, useState } from "preact/hooks";
+import { useState } from "preact/hooks";
 import { workingSettings } from "../levels/level_settings_panel.tsx";
 import { contentStateOf } from "../save/content_state.ts";
 import type { ContentContext, ContentPanel } from "../save/seams.ts";
 import { LAYER_DEPTHS } from "./layer_depths.ts";
-import { applyLayerVisibility } from "./layer_tools.ts";
 
 /** The session's optional seam that previews the game camera framing while editing. */
 type PreviewSeam = { previewGameCamera?(on: boolean): void };
@@ -25,10 +24,8 @@ function LayersView(props: { readonly context: ContentContext }): VNode {
   const active = layers.active.value;
   const locked = layers.locked.value;
   const hidden = layers.hidden.value;
-  useEffect(() => {
-    applyLayerVisibility(context.host.renderer, context.host.world, layers, sideScroller);
-    return () => applyLayerVisibility(context.host.renderer, context.host.world, layers, false);
-  }, [locked, hidden, sideScroller]);
+  // The hide and lock reach the renderer through connectLayerVisibility (session wiring), so they
+  // stay applied when another tab of this dock is shown.
   if (!sideScroller) {
     return (
       <section aria-label="Layers">

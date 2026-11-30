@@ -152,6 +152,8 @@ function AssetsView(props: { readonly context: ContentContext }): VNode {
       onDragOver={(event) => event.preventDefault()}
       onDrop={(event) => {
         event.preventDefault();
+        // The viewport drop handler on the Game container (an ancestor) would upload it again.
+        event.stopPropagation();
         void uploadDropped(context, event.dataTransfer?.files);
       }}
     >

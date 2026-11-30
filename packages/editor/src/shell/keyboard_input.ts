@@ -2,7 +2,8 @@
  * Editor keyboard input (M08 §16.2): matches DOM key events against the current bindings of the
  * editor Actions, palette command shortcuts and extension tool shortcuts, and runs the command.
  * Fly keys go to the camera while looking; Esc first cancels a gizmo drag. Keys in Game text
- * fields outside the editor and F1 (the engine's toggle) are left alone.
+ * fields outside the editor and F1 (the engine's toggle) are left alone. A key the editor runs a
+ * command for stops propagating, so the engine's dev keys (F2) never see it.
  *
  * @module
  */
@@ -64,6 +65,9 @@ export function installKeyboardInput(
     const command = findShortcut(event, editorShortcutBindings(internals), textField);
     if (command === null) return;
     event.preventDefault();
+    // The editor consumed the key: the engine's dev keys on `window` (F2 toggles the dev tools)
+    // must not see it too.
+    event.stopPropagation();
     if (command.startsWith("tool:")) {
       const name = command.slice(5);
       ui.extensionTool.value = ui.extensionTool.value === name ? null : name;

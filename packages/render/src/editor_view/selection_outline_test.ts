@@ -75,3 +75,47 @@ Deno.test("setVisible hides every outline and reports the previous state", () =>
   outline.dispose();
   assertEquals(outlinesOf(mesh).length, 0);
 });
+
+Deno.test("a mesh given a new geometry in place gets an outline of the new shape", () => {
+  const mesh = box({ x: 0, y: 0, z: 0 });
+  const outline = new SelectionOutline(three);
+  outline.set([ID]);
+  outline.update(() => mesh, 1);
+  const sphere = new three.SphereGeometry(0.5, 8, 6);
+  (mesh as unknown as { geometry: unknown }).geometry = sphere;
+  outline.update(() => mesh, 1);
+  const children = outlinesOf(mesh);
+  assertEquals(children.length, 1);
+  assert((children[0] as unknown as { geometry: unknown }).geometry === sphere);
+  outline.dispose();
+});
+
+Deno.test("a root that swaps its drawn child (placeholder to model) is outlined again", () => {
+  const root = new three.Group();
+  const placeholder = box({ x: 0, y: 0, z: 0 });
+  root.add(placeholder);
+  const outline = new SelectionOutline(three);
+  outline.set([ID]);
+  outline.update(() => root, 1);
+  assertEquals(outlinesOf(root).length, 1);
+  placeholder.removeFromParent();
+  const model = box({ x: 0, y: 0, z: 0 });
+  root.add(model);
+  outline.update(() => root, 1);
+  assertEquals(outlinesOf(root).length, 1);
+  assertEquals(outlinesOf(model).length, 1);
+  assertEquals(outlinesOf(placeholder).length, 0);
+  outline.dispose();
+});
+
+Deno.test("an object selected before it had meshes is outlined once they appear", () => {
+  const root = new three.Group();
+  const outline = new SelectionOutline(three);
+  outline.set([ID]);
+  outline.update(() => root, 1);
+  assertEquals(outlinesOf(root).length, 0);
+  root.add(box({ x: 0, y: 0, z: 0 }));
+  outline.update(() => root, 1);
+  assertEquals(outlinesOf(root).length, 1);
+  outline.dispose();
+});
