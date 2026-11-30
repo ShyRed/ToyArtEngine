@@ -87,6 +87,13 @@ export { prefabFormat } from "./src/prefabs/prefab_format.ts";
 export type { PrefabLibrary, ResolvedEntry, ResolvedPrefab } from "./src/prefabs/prefab_library.ts";
 export type { SpawnPrefabOptions } from "./src/prefabs/spawn_prefab.ts";
 export { spawnPrefab } from "./src/prefabs/spawn_prefab.ts";
+export type { PrefabSaveOptions } from "./src/prefabs/save_prefab.ts";
+export { prefabDocumentFromWorld } from "./src/prefabs/save_prefab.ts";
+export { applyOverridesToPrefab, instanceOverrides } from "./src/prefabs/prefab_overrides.ts";
+export type { DocumentChange } from "./src/documents/document_diff.ts";
+export { diffDocuments } from "./src/documents/document_diff.ts";
+export type { MergeConflict, MergeResult } from "./src/documents/merge_documents.ts";
+export { mergeDocuments } from "./src/documents/merge_documents.ts";
 export {
   componentJsonSchema,
   levelJsonSchema,
