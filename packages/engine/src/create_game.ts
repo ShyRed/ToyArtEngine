@@ -80,7 +80,13 @@ function createHeadlessGame(options: HeadlessGameOptions): HeadlessGame {
   wiring.tickBoundary.attach(simulation);
   installLevelStepGuard(simulation); // TAE7305 while a Level switch holds Ticks (M04 §6.6)
   attachGameServices(simulation, undefined, false, options.account);
-  return new HeadlessGameHandle(simulation, logBook, resolveStartLevel(options), wiring.levels);
+  return new HeadlessGameHandle(
+    simulation,
+    logBook,
+    resolveStartLevel(options),
+    wiring.levels,
+    options.project?.name ?? null,
+  );
 }
 
 function createBrowserGame(options: BrowserGameOptions): BrowserGame {
@@ -138,6 +144,7 @@ function createBrowserGame(options: BrowserGameOptions): BrowserGame {
     renderPlugin,
     overlayRef,
     wiring.prewarm,
+    wiring.hotScripts,
   );
 }
 

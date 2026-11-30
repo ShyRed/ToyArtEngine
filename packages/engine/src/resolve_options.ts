@@ -148,13 +148,15 @@ export function resolveUiOptions(options: GameOptionsBase): UiOptions {
 
 /**
  * The Level Scripts registered at creation, in order: the project's, then `options.levelScripts`
- * (a duplicate name throws TAE7303 when the `levelScripts` Resource is created).
+ * (a duplicate name throws TAE7303 when the `levelScripts` Resource is created). `projectScripts`
+ * replaces the project's (the hot-replaceable forwarders of M08 §18).
  */
 export function resolveLevelScripts(
   options: GameOptionsBase,
+  projectScripts: Readonly<Record<string, LevelScript>> | undefined = options.project?.levelScripts,
 ): readonly Readonly<Record<string, LevelScript>>[] {
   const groups: Readonly<Record<string, LevelScript>>[] = [];
-  if (options.project?.levelScripts !== undefined) groups.push(options.project.levelScripts);
+  if (projectScripts !== undefined) groups.push(projectScripts);
   if (options.levelScripts !== undefined) groups.push(options.levelScripts);
   return groups;
 }

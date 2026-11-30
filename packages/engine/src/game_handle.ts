@@ -49,6 +49,9 @@ import type { SettingsStore, SettingsStoreInternal } from "./settings/settings_s
 import type { ConsoleCommands, ConsoleCommandsInternal } from "./dev/console/console_commands.ts";
 import type { NetClient } from "@toyart/net";
 import { netGlueOf } from "./net/net_glue.ts";
+import { type UploadsManifestWatch, watchUploadsManifest } from "./net/uploads_manifest.ts";
+import { registerStyleDocuments } from "./glue/style_documents.ts";
+import type { EditorControlInternal } from "./editor/editor_control.ts";
 
 /** What both kinds of Game share: lifecycle, stepping, Levels and automation. */
 export abstract class GameHandle implements GameBase {
@@ -80,6 +83,10 @@ export abstract class GameHandle implements GameBase {
   #ready = false;
   /** stop() was called inside a phase; it finishes when the running step()/advance() returns. */
   #stopRequested = false;
+  /** The Project Definition's name: the documents and uploads API's project id (M08), or null. */
+  readonly #projectId: string | null;
+  /** The uploads manifest watcher (M08 §14.2), from start() while a Game server is present. */
+  #uploads: UploadsManifestWatch | null = null;
 
   constructor(
     simulation: Simulation,
@@ -87,7 +94,9 @@ export abstract class GameHandle implements GameBase {
     level: LevelSource | undefined,
     renderer: Renderer | undefined,
     levels: Readonly<Record<string, LevelDefinition>> = {},
+    projectId: string | null = null,
   ) {
+    this.#projectId = projectId;
     this.simulation = simulation;
     this.logBook = logBook;
     this.level = level;
@@ -113,6 +122,7 @@ export abstract class GameHandle implements GameBase {
       renderer,
       levels,
       isReady: () => this.#ready,
+      editor: () => this.editorControl(),
       assertUsable: (method) => this.assertUsable(method),
       logBook,
     };
@@ -130,6 +140,10 @@ export abstract class GameHandle implements GameBase {
     // M06 §13.3: the session restore runs alongside the Plugin loads; startPlatform awaits it
     // (bounded by restoreTimeoutMs) right before the first Frame.
     netGlueOf(this.world)?.beginRestore();
+    // M08 §14.2: the uploads manifest merges once an Account is signed in (the restore included).
+    if (this.net !== null && this.#projectId !== null && this.#uploads === null) {
+      this.#uploads = watchUploadsManifest(this.assets, this.net, this.#projectId);
+    }
     try {
       await this.startPlatform();
     } catch (error) {
@@ -217,6 +231,11 @@ export abstract class GameHandle implements GameBase {
     return this.simulation.describeSchedule();
   }
 
+  /** The in-game editor of this Game (browser Games override it); null without one. */
+  protected editorControl(): EditorControlInternal | null {
+    return null;
+  }
+
   /** TAE9003 once stopped. */
   protected assertUsable(method: string): void {
     if (this.#state === "stopped") throw engineErrors.gameStopped({ method });
@@ -241,6 +260,11 @@ export abstract class GameHandle implements GameBase {
    * loading screen: Level loads after start() show it, the start-up load never does (M05 §12.5).
    */
   protected async loadInitialLevel(): Promise<void> {
+    // M08 §15.1, §14.2: saved Style Presets and a running uploads merge are in place before the
+    // start Level resolves (it may name either).
+    await registerStyleDocuments(this.assets, this.style.registry);
+    await this.#uploads?.latest();
+    if (this.isStopped) return;
     if (this.level !== undefined) {
       if (isLevelDefinition(this.level)) loadLevel(this.world, this.level);
       else await this.loadLevel(this.level);
@@ -271,6 +295,8 @@ export abstract class GameHandle implements GameBase {
     this.#ready = false;
     try {
       this.stopPlatform();
+      this.#uploads?.dispose();
+      this.#uploads = null;
       netGlueOf(this.world)?.dispose(); // a pending Account settings upload is sent (keepalive)
       const settings = this.settings as SettingsStoreInternal;
       settings.flushToStorage(); // a change made in the last Frame still reaches storage
@@ -291,8 +317,9 @@ export class HeadlessGameHandle extends GameHandle implements HeadlessGame {
     logBook: LogBook,
     level: LevelSource | undefined,
     levels: Readonly<Record<string, LevelDefinition>> = {},
+    projectId: string | null = null,
   ) {
-    super(simulation, logBook, level, undefined, levels);
+    super(simulation, logBook, level, undefined, levels, projectId);
   }
 
   /**

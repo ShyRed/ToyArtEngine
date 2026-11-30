@@ -15,6 +15,7 @@ import type { LevelDefinition, LevelScript, LevelSource } from "@toyart/world";
 import type { UiOptions } from "@toyart/ui";
 import type { ProjectDefinition } from "./project.ts";
 import type { SettingsStorage } from "./settings/settings_store.ts";
+import type { EditorPolicy } from "./editor/editor_policy.ts";
 
 /** Where Local Settings live (M05 §13.2). */
 export interface SettingsOptions {
@@ -116,8 +117,13 @@ export interface BrowserGameOptions extends GameOptionsBase {
   readonly urlOptions?: boolean;
   /** Asset ID of the first Level (live since M04). TAE9011 when `level` is also set. Default: project.startLevel. */
   readonly startLevel?: string;
-  /** Allow F1 Edit Mode (dynamic import). Default false until the editor exists. */
-  readonly editor?: boolean;
+  /**
+   * Who may open the in-game editor (F1). "dev" (default): dev builds and automation builds only.
+   * "ship": also production builds made with `toyartVite({ editor: true })`; entering Edit Mode then
+   * needs the `editor` or `admin` role on the signed-in Account (EDT-14). false: never.
+   * `true` is accepted as "dev" (M01 compatibility).
+   */
+  readonly editor?: EditorPolicy | boolean;
 }
 
 /** Options of a headless Game. */

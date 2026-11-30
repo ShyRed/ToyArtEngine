@@ -63,6 +63,7 @@ Deno.test("state, pause, resume, setTimeScale and step", async () => {
       backend: "none",
       entityCount: 3,
       fps: 0,
+      editor: { available: false, mode: "play", loaded: false },
     });
     t.pause();
     assertEquals(t.state().paused, true);

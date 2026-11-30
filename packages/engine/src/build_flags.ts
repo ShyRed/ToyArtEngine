@@ -17,6 +17,8 @@
 export interface BuildEnv {
   readonly DEV?: boolean;
   readonly VITE_TOYART_AUTOMATION?: string;
+  /** "true" in production builds made with `toyartVite({ editor: true })` (M08 §3.2). */
+  readonly VITE_TOYART_EDITOR?: string;
   /** Vite's base URL ("/" by default); the browser content source resolves against it (M04 §14.1). */
   readonly BASE_URL?: string;
 }
@@ -50,6 +52,22 @@ export function isDevBuild(): boolean {
  */
 export function devToolsAllowed(): boolean {
   return buildFlagsFromEnv(buildEnv).devToolsAllowed;
+}
+
+/**
+ * True when `env` describes a build that may contain the editor (M08 §3.2, PERF-09): a dev build,
+ * an automation build, or a production build with `VITE_TOYART_EDITOR=true`.
+ */
+export function editorInBuildFromEnv(env: BuildEnv | undefined): boolean {
+  return buildFlagsFromEnv(env).devToolsAllowed || env?.VITE_TOYART_EDITOR === "true";
+}
+
+/**
+ * True when this build may contain the editor: dev, automation, or `VITE_TOYART_EDITOR=true`
+ * (M08 §3.2). The editor chunk itself is gated by the literal condition in `editor_loader.ts`.
+ */
+export function editorInBuild(): boolean {
+  return editorInBuildFromEnv(buildEnv);
 }
 
 /** Vite's `BASE_URL` ("/" outside Vite): browser Games fetch content from `BASE_URL + contentUrl` (M04 §14.1). */

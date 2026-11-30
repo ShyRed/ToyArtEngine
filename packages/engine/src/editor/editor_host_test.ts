@@ -1,0 +1,103 @@
+/**
+ * The Editor Host (M08 §3.4): Editor Extensions load once with broken loaders skipped, the host
+ * carries the Game's parts, and `loadEditState` requests the document with the Level Script off
+ * and holds Ticks ("editor") until the engine releases the hold.
+ *
+ * @module
+ */
+
+import { assertEquals } from "@std/assert";
+import { captureLogs } from "@toyart/core";
+import type { LevelDocument } from "@toyart/world";
+import type { BrowserGame } from "../game.ts";
+import type { EditorExtensionLike } from "../project.ts";
+import { createEditorHost, EDITOR_HOLD_REASON, loadEditorExtensions } from "./editor_host.ts";
+
+const extension: EditorExtensionLike = { kind: "editorExtension", name: "doors" };
+
+Deno.test("loadEditorExtensions: each loader once, in order; broken ones are logged and skipped", async () => {
+  let calls = 0;
+  const logs = captureLogs();
+  let loaded: EditorExtensionLike[];
+  try {
+    loaded = await loadEditorExtensions([
+      () => {
+        calls++;
+        return Promise.resolve({ default: extension });
+      },
+      () => Promise.reject(new Error("syntax error")),
+      () => Promise.resolve({ default: { kind: "other", name: "x" } as never }),
+    ]);
+    assertEquals(logs.records.map((record) => record.level), ["error", "warn"]);
+  } finally {
+    logs.dispose();
+  }
+  assertEquals([loaded, calls], [[extension], 1]);
+  assertEquals(await loadEditorExtensions(undefined), []);
+});
+
+/** A fake browser Game: enough for the host (time holds, the level Resource, step). */
+function fakeGame() {
+  const holds: string[] = [];
+  const requests: { document: unknown; options: unknown }[] = [];
+  const steps: (number | undefined)[] = [];
+  const game = {
+    world: {
+      resource: (name: string) => {
+        if (name !== "level") throw new Error(name);
+        return {
+          request: (document: unknown, options: unknown) => requests.push({ document, options }),
+        };
+      },
+    },
+    registry: { resources: () => [{ name: "physics" }] },
+    time: {
+      hold(reason: string) {
+        holds.push(reason);
+        return () => holds.splice(holds.indexOf(reason), 1);
+      },
+    },
+    physics: "physics",
+    net: null,
+    step: (ticks?: number) => steps.push(ticks),
+  };
+  return { game: game as unknown as BrowserGame, holds, requests, steps };
+}
+
+Deno.test("loadEditState requests the document without its Level Script and holds Ticks", async () => {
+  const fake = fakeGame();
+  const container = {} as HTMLElement;
+  const handle = await createEditorHost({
+    game: fake.game,
+    container,
+    project: {
+      name: "sandbox",
+      projectUrl: "file:///sandbox/toyart.project.ts",
+      editor: { extensions: [() => Promise.resolve({ default: extension })] },
+    },
+    hot: null,
+    devBuild: true,
+  });
+  const { host } = handle;
+  assertEquals([host.projectId, host.container, host.physics, host.devBuild], [
+    "sandbox",
+    container,
+    "physics",
+    true,
+  ]);
+  assertEquals(host.extensions, [extension]);
+
+  const document = { type: "level", id: "level.hello" } as unknown as LevelDocument;
+  host.loadEditState(document);
+  host.loadEditState(document); // loading another Level keeps the one hold
+  assertEquals(fake.holds, [EDITOR_HOLD_REASON]);
+  assertEquals(fake.requests.length, 2);
+  assertEquals(fake.requests[0], { document, options: { script: false } });
+  assertEquals(handle.holding, true);
+
+  handle.releaseEditHold();
+  assertEquals([fake.holds, handle.holding], [[], false]);
+  host.step(3);
+  assertEquals(fake.steps, [3]);
+  assertEquals(typeof host.onHotReplace(() => {}), "function", "no-op without a dev server");
+});

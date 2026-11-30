@@ -156,6 +156,22 @@ Deno.test("focus in the dev layer is left alone; when the console closes the Scr
   }
 });
 
+Deno.test("focus in the editor layer is left alone while a modal Screen is open (M08 §19)", () => {
+  const test = createScreenTestUi();
+  try {
+    const { ui, document, game } = test;
+    ui.screens.push(menu);
+    const field = document.createElement("input");
+    field.id = "inspector-field";
+    (ui.layer("editor") as FakeUiElement).append(field);
+    field.focus();
+    game.step(2);
+    assertEquals(focusedId(document), "inspector-field");
+  } finally {
+    test.game.stop();
+  }
+});
+
 Deno.test("pop of the last Screen with nothing to restore blurs the leaving item", () => {
   const test = createScreenTestUi();
   try {

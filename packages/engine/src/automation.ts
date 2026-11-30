@@ -40,6 +40,13 @@ import { createStyleAutomation, type StyleAutomation } from "./automation_style.
 import { createWorldAutomation, type WorldAutomation } from "./automation_world.ts";
 import { createUiAutomation, type UiAutomation } from "./automation_ui.ts";
 import { createNetAutomation, type NetAutomation } from "./automation_net.ts";
+import {
+  createEditorAutomation,
+  type EditorAutomationMember,
+  type EditorAutomationState,
+  editorAutomationState,
+} from "./automation_editor.ts";
+import type { EditorControlInternal } from "./editor/editor_control.ts";
 import { engineErrors } from "./engine_errors.ts";
 import type { GameBase, GameState } from "./game.ts";
 import type { LogBook } from "./log_book.ts";
@@ -57,6 +64,8 @@ export interface AutomationState {
   readonly backend: "webgpu" | "webgl2" | "none";
   readonly entityCount: number;
   readonly fps: number;
+  /** The in-game editor (M08 §3.3): policy and build allow it, Edit Mode or not, chunk loaded. */
+  readonly editor: EditorAutomationState;
 }
 /** A capture as a data URL plus pixel statistics. */
 export interface CaptureResult {
@@ -76,7 +85,7 @@ export interface CaptureResult {
  * (style, quality, renderInfo, capturePixels, frameTimes, screenRect) live in automation_style.ts.
  */
 export interface ToyArtAutomation
-  extends StyleAutomation, WorldAutomation, UiAutomation, NetAutomation {
+  extends StyleAutomation, WorldAutomation, UiAutomation, NetAutomation, EditorAutomationMember {
   /** API version; bumps on breaking changes. */
   readonly version: 1;
   /** A JSON snapshot: ready, lifecycle state, paused, Tick, Frame, time scale, backend, Entity count, fps. */
@@ -191,6 +200,8 @@ export interface AutomationHost {
   readonly logBook: LogBook;
   /** Code Levels by name (`createGame({ levels })`), for `loadLevel(name)`. */
   readonly levels?: Readonly<Record<string, LevelDefinition>>;
+  /** Browser Games: `game.editor` (M08 §3.3); absent or null without an editor. */
+  readonly editor?: () => EditorControlInternal | null;
 }
 
 const LEVEL_RANK: Readonly<Record<LogLevel, number>> = {
@@ -231,6 +242,7 @@ export function createAutomation(host: AutomationHost): ToyArtAutomation {
       backend: renderer?.backend ?? "none",
       entityCount: world.size,
       fps: renderer?.stats.fps ?? 0,
+      editor: editorAutomationState(host),
     };
   };
 
@@ -357,6 +369,7 @@ export function createAutomation(host: AutomationHost): ToyArtAutomation {
     ...createWorldAutomation(host, guard),
     ...createUiAutomation(host, guard),
     ...createNetAutomation(host),
+    ...createEditorAutomation(host),
   };
   return automation;
 }

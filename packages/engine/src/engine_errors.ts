@@ -23,8 +23,10 @@ export const engineErrorTemplates = {
     title: "Editor disabled",
     level: "error",
     what: (p) => `${p.method} was called, but the editor is disabled.`,
-    why: () => "createGame({ editor }) is false (the default until the editor exists).",
-    fix: () => "Pass createGame({ editor: true }) in dev builds.",
+    why: () =>
+      'createGame({ editor }) is false, or the policy is "dev" (the default) in a production build, or the Game is headless.',
+    fix: () =>
+      'Use a dev or automation build, or ship the editor: createGame({ editor: "ship" }) and toyartVite({ editor: true }).',
   }),
   gameStopped: errorTemplate<{ method: string }>()({
     code: "TAE9003",
