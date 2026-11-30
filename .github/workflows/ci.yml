@@ -1,4 +1,4 @@
-# CI for ToyArtEngine. Four independent jobs:
+# CI for ToyArtEngine. Six independent jobs:
 #   deno    - TypeScript side: fmt, lint, type-check, tests, allocation gates, codegen check
 #             (protocol, JSON Schemas, engine catalog), the asset checks (assets:check and
 #             assets:generate --check: on this Linux runner they also prove the importer and the toy
@@ -12,6 +12,10 @@
 #   aot     - Native AOT publish of the DevHost with the embedded sandbox client for win-x64,
 #             linux-x64 and linux-arm64, each on a native runner (zero trim/AOT warnings: warnings
 #             are errors), then the QA-11 smoke test `deno task server:smoke` (M06 §16.4)
+#   template, template-aot - QA-15 (M07 §10.3): pack the engine into a local feed, generate a Game
+#             with `dotnet new toyart-game` and run `deno task template:smoke --mode run` (builds,
+#             deno task check, first Frame in Chromium, Deno-missing build) or `--mode aot`
+#             (Native AOT publish of the Game and the server:smoke checks on its binary)
 # Every job stays under 10 minutes (M04 §17.8); a job that nears it is split, not given more time.
 # Run the same commands locally: see AGENTS.md ("Commands").
 
@@ -246,3 +250,75 @@ jobs:
           path: publish/
           if-no-files-found: error
           retention-days: 7
+
+  template:
+    name: Game template (dotnet run)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.9.5
+          cache: true
+          cache-hash: ${{ hashFiles('deno.lock') }}
+
+      - name: Install dependencies (lockfile must be up to date)
+        run: deno install --frozen
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      # Only the repo restore of `dotnet pack` uses this cache; the generated Game restores into an
+      # isolated NUGET_PACKAGES folder inside the smoke test's temp folder (M07 §10.2).
+      - name: Cache NuGet packages
+        uses: actions/cache@v6
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('global.json', 'Directory.Packages.props', '**/*.csproj') }}
+          restore-keys: nuget-${{ runner.os }}-
+
+      - name: Install the Playwright Chromium build (and its system libraries)
+        run: deno task e2e:install
+
+      # QA-15: pack, dotnet new toyart-game, two builds (the second changes no client file),
+      # deno task check, dotnet run to the first Frame, and the Deno-missing build (TAE9701).
+      - name: deno task template:smoke --mode run
+        run: deno task template:smoke --mode run
+
+  template-aot:
+    name: Game template (Native AOT publish)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.9.5
+          cache: true
+          cache-hash: ${{ hashFiles('deno.lock') }}
+
+      - name: Install dependencies (lockfile must be up to date)
+        run: deno install --frozen
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      - name: Cache NuGet packages
+        uses: actions/cache@v6
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('global.json', 'Directory.Packages.props', '**/*.csproj') }}
+          restore-keys: nuget-${{ runner.os }}-
+
+      - name: Install Native AOT prerequisites
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends clang zlib1g-dev
+
+      # QA-15: pack, dotnet new toyart-game, dotnet publish -r linux-x64 (the publish builds the
+      # client and embeds it), then the server:smoke checks on the Game binary.
+      - name: deno task template:smoke --mode aot
+        run: deno task template:smoke --mode aot
