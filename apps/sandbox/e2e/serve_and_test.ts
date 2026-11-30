@@ -9,7 +9,8 @@
  * 2. `deno task build` (both apps) with `VITE_TOYART_AUTOMATION=true`, so the production builds
  *    honor `?automation=1` and `?debug=1` (owner decision, M01 §8.5).
  * 3. `vite preview --port <port> --strictPort` for each app that has tests to run, then wait until
- *    they answer.
+ *    they answer. Steps 2 and 3 skip an app whose selected files are all self-served
+ *    ({@link SELF_SERVED_E2E}: they start their own Vite dev server or the DevHost).
  * 4. `deno test -A` with every `*.e2e.ts` file listed explicitly (a directory argument would match
  *    none, because `deno test` only collects `*_test.ts` / `*.test.ts`). The tests read the base
  *    URLs from `TOYART_E2E_URL` (sandbox) and `TOYART_E2E_DEMO_URL` (demo).
@@ -168,6 +169,23 @@ export async function e2eFiles(app: ServedApp, filter: E2eFilter = {}): Promise<
   return files.sort();
 }
 
+/**
+ * E2e files that start every server they need themselves (a Vite dev server, the DevHost) and
+ * never read `TOYART_E2E_URL` or `TOYART_E2E_DEMO_URL`: an app whose selected files are all
+ * self-served is neither built nor previewed (M06 §16.3: the `server` shard runs no `deno task
+ * build`, which keeps it inside its budget with the .NET build).
+ */
+export const SELF_SERVED_E2E: readonly string[] = [
+  "assets.e2e.ts",
+  "dev_server.e2e.ts",
+  "server.e2e.ts",
+];
+
+/** Whether an e2e file (name or repo-relative path) starts its own servers. */
+export function isSelfServed(file: string): boolean {
+  return SELF_SERVED_E2E.includes(file.slice(file.lastIndexOf("/") + 1));
+}
+
 /** Steps 1 to 5; returns the exit code. */
 async function main(args: readonly string[]): Promise<number> {
   if (Deno.env.get("TOYART_E2E") !== "1") {
@@ -186,13 +204,16 @@ async function main(args: readonly string[]): Promise<number> {
     console.error(`e2e: no *.e2e.ts file matches ${JSON.stringify(filter)}`);
     return 1;
   }
-  const buildCode = await buildApps(apps.length === 1 ? apps[0].app.name : undefined);
-  if (buildCode !== 0) {
-    console.error(`e2e: the build failed (code ${buildCode})`);
-    return buildCode;
+  const served = apps.filter((entry) => entry.files.some((file) => !isSelfServed(file)));
+  if (served.length > 0) {
+    const buildCode = await buildApps(served.length === 1 ? served[0].app.name : undefined);
+    if (buildCode !== 0) {
+      console.error(`e2e: the build failed (code ${buildCode})`);
+      return buildCode;
+    }
   }
 
-  const servers = apps.map(({ app }) => ({ app, server: startPreview(app) }));
+  const servers = served.map(({ app }) => ({ app, server: startPreview(app) }));
   let testCode = 1;
   try {
     for (const { app, server } of servers) await waitForServer(app, server);
