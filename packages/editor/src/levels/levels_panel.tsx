@@ -17,6 +17,7 @@ import {
   duplicateLevel,
   type LevelOperationOutcome,
   listLevels,
+  renamedLevel,
   renameLevel,
 } from "./level_management.ts";
 import { levelNameOf } from "./new_level.ts";
@@ -35,7 +36,7 @@ export async function openLevel(context: ContentContext, id: string): Promise<bo
   const session = context.session as typeof context.session & LevelLoader;
   if (session.loadLevel !== undefined) session.loadLevel(document, fetched.revision);
   else context.host.loadEditState(document);
-  trackLevel(context, { id, revision: fetched.revision, fetchedAt: Date.now() });
+  trackLevel(context, { id, revision: fetched.revision });
   return true;
 }
 
@@ -195,9 +196,8 @@ function LevelQuestion(props: {
   }
   const rename = async () => {
     const isOpen = state.save.target.value?.id === question.info.id;
-    const text = isOpen
-      ? state.save.currentText()?.text
-      : (await documents.get(question.info.id))?.text;
+    const openSave = isOpen ? state.save.currentText() : null;
+    const text = isOpen ? openSave?.text : (await documents.get(question.info.id))?.text;
     if (text === undefined) return;
     const outcome = await renameLevel(documents, {
       id: question.info.id,
@@ -205,8 +205,9 @@ function LevelQuestion(props: {
       text,
       newName: name,
     });
-    if (outcome.ok && isOpen) {
-      state.save.track({ id: outcome.id, revision: outcome.revision });
+    if (outcome.ok && openSave !== null) {
+      // Later saves write the new id and name (the server checks the id against the route).
+      state.save.moved(renamedLevel(openSave.document, name), outcome.revision);
     }
     await props.onAnswer(outcome);
   };

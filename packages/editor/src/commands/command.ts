@@ -33,6 +33,12 @@ export interface CommandStack {
   readonly sinceSave: ReadonlySignal<number>;
   markSaved(): void;
   clear(): void;
+  /**
+   * Sets the history aside (an open gesture ends first): the stack is empty and saved until the
+   * returned function is called, which drops what ran meanwhile and brings back the undo and redo
+   * history and the saved point. A Prefab edited in isolation uses it (M08 §11).
+   */
+  stash(): () => void;
 }
 
 /**

@@ -11,6 +11,9 @@ import { assert, assertEquals } from "@std/assert";
 import { formatDocument } from "@toyart/assets";
 import type { World } from "@toyart/core";
 import type { LevelDocument } from "@toyart/world";
+import { renamedLevel, renameLevel } from "../levels/level_management.ts";
+import { resetWorkingDocument, workingDocument } from "../session/working_document.ts";
+import { contentTools } from "./content_tools.ts";
 import { createDraftStore } from "./drafts.ts";
 import { fakeHost, fakeSession, simpleDocumentTools } from "./fake_tools.ts";
 import { createMemoryDocuments } from "./memory_documents.ts";
@@ -153,4 +156,63 @@ Deno.test("saving without a Game server reports TAE9606 and writes nothing", asy
   const result = await controller.save();
   assertEquals(result.kind, "unavailable");
   assert(controller.toasts.value[0].startsWith("TAE9606"));
+});
+
+Deno.test("after a Merge the working settings follow the merged document; the next save keeps theirs", async () => {
+  const world = testWorld();
+  const level = JSON.parse(formatDocument(testLevel(world, [
+    { id: "crate-1", transform: { position: { x: 1, y: 0, z: 0 } } },
+    { id: "crate-2", transform: { position: { x: 2, y: 0, z: 0 } } },
+  ], { settings: { killPlaneY: -5 } }))) as LevelDocument;
+  loadTestLevel(world, level);
+  resetWorkingDocument(world, level);
+  const documents = createMemoryDocuments({ [ID]: formatDocument(level) });
+  const session = fakeSession(world, level);
+  const host = fakeHost(world, { loadEditState: (document) => reload(world, document) });
+  const controller = createSaveController({
+    host,
+    session,
+    tools: contentTools(),
+    documents,
+    drafts: createDraftStore("p", null),
+    entryOrder: () => workingDocument(world).order,
+    settings: () => workingDocument(world).settings,
+  });
+  controller.track({ id: ID, revision: (await documents.get(ID))!.revision });
+  documents.writeBehind(
+    ID,
+    formatDocument({ ...level, settings: { killPlaneY: -20 } } as LevelDocument),
+  );
+  world.add(entityOf(world, "crate-1"), "transform", { position: { x: 5, y: 0, z: 0 } });
+  world.flush();
+  assertEquals((await controller.save()).kind, "conflict");
+  assertEquals((await controller.merge()).kind, "saved");
+  assertEquals(workingDocument(world).settings, { killPlaneY: -20 });
+
+  world.add(entityOf(world, "crate-2"), "transform", { position: { x: 3, y: 0, z: 0 } });
+  world.flush();
+  assertEquals((await controller.save()).kind, "saved");
+  const stored = JSON.parse((await documents.get(ID))!.text) as LevelDocument;
+  assertEquals(stored.settings, { killPlaneY: -20 }, "their setting survives the next save");
+  assertEquals(await storedX(documents, "crate-2"), 3);
+
+  session.undo(); // the merge command
+  assertEquals(workingDocument(world).settings, { killPlaneY: -5 }, "undo restores ours");
+});
+
+Deno.test("after renaming the open Level, saves write the new id and name", async () => {
+  const { documents, controller } = await editedYard();
+  const open = controller.currentText()!;
+  const outcome = await renameLevel(documents, {
+    id: ID,
+    revision: (await documents.get(ID))!.revision,
+    text: open.text,
+    newName: "garden",
+  });
+  assert(outcome.ok);
+  controller.moved(renamedLevel(open.document, "garden"), outcome.revision);
+  assertEquals(controller.target.value, { id: "level.garden", revision: outcome.revision });
+  assertEquals((await controller.save()).kind, "saved");
+  const stored = JSON.parse((await documents.get("level.garden"))!.text) as LevelDocument;
+  assertEquals([stored.id, stored.name], ["level.garden", "garden"]);
 });

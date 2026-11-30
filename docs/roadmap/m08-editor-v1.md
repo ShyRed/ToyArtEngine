@@ -96,7 +96,7 @@ integration ones in §22.6). Deferred parts follow contract §23.
 | EDT-05  | Implemented (tree with Prefab instances, rename, reorder, reparent, duplicate, delete, search; virtualised)                                                                         |
 | EDT-06  | Implemented (every `FieldDef` kind has a widget; Add/Remove Component with Behaviors first; custom field editors)                                                                   |
 | EDT-07  | Implemented (browse, search, filter, thumbnails, drag into the view, upload by drop, the server's uploads manifest, Find usages)                                                    |
-| EDT-08  | Partial (create from selection, edit in isolation, apply/revert overrides, variants; removing base entities in a variant deferred, M04 TAE7406)                                     |
+| EDT-08  | Partial (create from selection, edit in isolation, variants, apply/revert per instance from the palette; per-field apply/revert and the hierarchy menu not built; removing base entities in a variant deferred, M04 TAE7406) |
 | EDT-12  | Implemented (Editor Commands by Stable ID, gestures, unlimited history that survives saves, Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y)                                                         |
 | EDT-13  | Partial (Levels, Prefabs and Style Presets with If-Match, diff, three-way merge or overwrite, Drafts; Recipes with M11)                                                             |
 | EDT-14  | Implemented (`"dev"`, `"ship"`, `false`; build opt-in `toyartVite({ editor: true })`; `editor`/`admin` role; TAE9601, TAE9611)                                                      |
@@ -169,6 +169,9 @@ Chromium with SwiftShader). CI to follow.
 - The docks cover part of the canvas, so the first Edit Mode view can show the Selection under a
   dock; F frames it at the canvas centre, which the default dock sizes leave free.
 - F frames positions grown by 1 m (render has no bounds seam for the editor).
+- Apply and revert of Prefab overrides are palette commands on the selected instance only
+  (`editor.applyOverrides`, `editor.revertOverrides`); per-field apply/revert in the inspector
+  and an instance entry in a hierarchy context menu (contract §11) are not built yet.
 - Prefab variant saves write patches for single-segment base paths only; edits below a nested
   instance of the base are not saved.
 - The uploads manifest marks KTX2 uploads as `ktx2-uastc` and every texture as sRGB; a linear

@@ -137,8 +137,12 @@ export async function createEditorHost(source: EditorHostSource): Promise<Editor
     step: (ticks) => game.step(ticks),
     loadEditState(document) {
       release ??= game.time.hold(EDITOR_HOLD_REASON);
-      // M08 §4.1: the authored Level, its Level Script not run (§13.3 `script: false`).
-      const options: LevelRequestOptions & { readonly script: false } = { script: false };
+      // M08 §4.1: the authored Level, its Level Script not run (§13.3 `script: false`), with its
+      // `persistence.editorOnly` entries spawned so the editor shows and saves them (M04 WLD-15).
+      const options: LevelRequestOptions & { readonly script: false } = {
+        script: false,
+        spawnEditorOnly: true,
+      };
       game.world.resource("level").request(document, options);
     },
     extensions,

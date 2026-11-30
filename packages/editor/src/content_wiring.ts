@@ -16,8 +16,7 @@ import type { SessionInternals } from "./session/editor_state.ts";
 export function connectContent(internals: SessionInternals): () => void {
   const { context, loader, ui, host } = internals;
   const state = contentStateOf(context);
-  const track = (id: string) =>
-    trackLevel(context, { id, revision: loader.baseRevision.peek(), fetchedAt: Date.now() });
+  const track = (id: string) => trackLevel(context, { id, revision: loader.baseRevision.peek() });
   const current = context.session.base.peek();
   if (current !== null) track(current.id);
   const stopLoaded = loader.onLoaded((document) => {

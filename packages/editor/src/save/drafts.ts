@@ -101,16 +101,31 @@ function parseDraft(raw: string, documentId: string): Draft | null {
 }
 
 /**
- * The Draft to offer on enter: a stored Draft saved after the loaded document was fetched
- * (`fetchedAt`, ms). Older Drafts are stale and not offered.
+ * The Draft to offer when `documentId` is loaded: any stored Draft for it (a successful save
+ * deletes the Draft, so a stored one holds edits that were never saved, from before a reload or a
+ * crash). A Draft whose text equals `loadedText` (the loaded document as a save would write it)
+ * holds nothing new: it is deleted and not offered.
  */
 export function draftToOffer(
   store: DraftStore,
   documentId: string,
-  fetchedAt: number,
+  loadedText: string | null = null,
 ): Draft | null {
   const draft = store.read(documentId);
-  return draft !== null && draft.savedAt > fetchedAt ? draft : null;
+  if (draft === null) return null;
+  if (loadedText !== null && draft.text === loadedText) {
+    store.delete(documentId);
+    return null;
+  }
+  return draft;
+}
+
+/**
+ * True when `draft` was made on another revision than the one loaded (`revision`): restoring it
+ * replaces what changed on the server since, so the offer says so.
+ */
+export function draftIsStale(draft: Draft, revision: string | null): boolean {
+  return draft.baseRevision !== revision;
 }
 
 /** The timer and page-lifecycle seams of {@link startDraftAutosave} (tests pass fakes). */

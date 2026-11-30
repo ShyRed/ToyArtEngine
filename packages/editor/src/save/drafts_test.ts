@@ -8,6 +8,7 @@ import { assertEquals } from "@std/assert";
 import {
   createDraftStore,
   DRAFT_INTERVAL_MS,
+  draftIsStale,
   draftKey,
   type DraftScheduler,
   type DraftStorage,
@@ -93,11 +94,17 @@ Deno.test("storage that throws or holds garbage disables Drafts instead of faili
   assertEquals(createDraftStore("p", null).read("level.a"), null);
 });
 
-Deno.test("only a Draft newer than the document fetch is offered", () => {
+Deno.test("a stored Draft is offered after a reload; one equal to the loaded text is dropped", () => {
   const store = createDraftStore("p", mapStorage());
-  store.write({ id: "level.a", baseRevision: "r1", savedAt: 500, text: "{}" });
-  assertEquals(draftToOffer(store, "level.a", 400)?.savedAt, 500);
-  assertEquals(draftToOffer(store, "level.a", 600), null);
+  // Written before the reload: older than any fetch after it, offered all the same.
+  store.write({ id: "level.a", baseRevision: "r1", savedAt: 500, text: '{"edited":1}' });
+  const offered = draftToOffer(store, "level.a", "{}");
+  assertEquals(offered?.savedAt, 500);
+  assertEquals(draftIsStale(offered!, "r1"), false);
+  assertEquals(draftIsStale(offered!, "r2"), true, "the server moved on since the Draft");
+  assertEquals(draftToOffer(store, "level.a", '{"edited":1}'), null, "nothing new in it");
+  assertEquals(store.read("level.a"), null);
+  assertEquals(draftToOffer(store, "level.b"), null);
 });
 
 Deno.test("autosave stores every 30 s while dirty and on pagehide, and stops cleanly", () => {

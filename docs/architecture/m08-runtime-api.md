@@ -474,6 +474,20 @@ field makes E4 fail by exactly N there, which the B1 test should treat as expect
 `-0` and non-finite values are compared through `negativeZero` / `nonFinite`, rewritten from
 `entities[i]` to the entry's Stable ID (or dump position) so entry order does not matter.
 
+Implementation note (review fixes, §4.1–§4.4): `host.loadEditState` requests the document with
+`{ script: false, spawnEditorOnly: true }` (§13.3), so `persistence.editorOnly` entries and Prefab
+instance children are part of the Edit State and are saved back; `testRun.start()` despawns them
+after taking its dump (they never exist at runtime) and `stop()` brings them back with it. A Level
+without a document that is a code Level is loaded again with `loadLevel(world, definition,
+spawnPoint, { script: false })` on the first enter, so a Test Run runs its `setup` once; other
+in-place Edit States are edited as they are. `start()` is all or nothing: a Level Script that
+throws restores the dump and the time scale, leaves no Test Run active and rethrows. `stop()`
+compares the `level` Resource with the Level remembered at `start()` and, when gameplay switched
+Levels or a request is pending, loads the Edit State's Level again (the base document through
+`host.loadEditState`, or the code Level with `script: false`) before restoring the dump, because a
+dump restores Entities only; when that load finishes later (Assets loading) the dump is restored
+once more then.
+
 ---
 
 ## 5. Editor Commands and undo (EDT-12)
@@ -565,6 +579,11 @@ counts too; after the saved state left the redo branch it stays > 0). Until stre
 `describeWorldDumpDifferences` and `runLevelScript` are local versions with the contract's
 signatures in `packages/editor/src/session/world_seams.ts` (the only place the editor reaches them;
 the local `runLevelScript` takes the Edit State's document and runs its `script`).
+
+Implementation note (review fixes): `CommandStack` also has `stash(): () => void`, which sets the
+history aside (an open gesture ends first; the stack is empty and saved) until the returned
+function brings back the undo and redo history and the saved point, dropping what ran meanwhile.
+A Prefab edited in isolation (§11) uses it.
 
 ### 5.1 Core and world helpers
 
@@ -1091,6 +1110,19 @@ Prefab name, `"root"`/`"/x"` references rewritten); a variant is opened as one i
 itself, so its save writes patches only. Close restores the Level's dump (`restoreDump`, the same
 steps as `restoreWorldDump`).
 
+Implementation note (review fixes, §11): isolation has its own undo history: opening it calls
+`commands.stash()` and Close brings the Level's history back, so isolation edits never reach the
+Level's stack or its `sinceSave`. Close loads the Level document again through
+`host.loadEditState` before restoring the dump (`reloadEditState` in `src/save/restore_dump.ts`),
+so the `level` Resource names the Level, not the temporary `level.<root>` document. While a Prefab
+is isolated, `editor.save` (Ctrl+S, the toolbar's Save) saves the Prefab like the bar's Save, the
+save controller refuses a Level save with TAE9603, and no Draft is stored. Apply and revert per
+instance are the palette commands `editor.applyOverrides` (after a confirmation that says the
+Prefab save is not undoable) and `editor.revertOverrides`, on the instance the primary selection
+belongs to; Apply writes the Prefab and leaves the instance as it is until the Prefab hot-applies.
+Per-field apply/revert in the inspector and a hierarchy context menu are not built (roadmap Open
+issues).
+
 ---
 
 ## 12. Saving, conflicts and Drafts (EDT-13)
@@ -1263,6 +1295,26 @@ which document and revision the Edit State came from with `trackLevel(context, {
 fetchedAt })` (exported from `mod.ts`), which also offers a newer Draft; `ContentDialogs` renders
 the conflict, Draft, New-Level and Create-Prefab dialogs.
 
+Implementation note (review fixes, §12.2–§12.4):
+
+- A Draft is offered whenever one is stored for the loaded document, not by comparing `savedAt`
+  with the fetch time (every Draft written before a reload or a crash is older than the next
+  fetch); `fetchedAt` is optional and unused. A Draft whose text equals the loaded Edit State's
+  save text is deleted instead. One whose `baseRevision` differs from the loaded revision is
+  offered with a note that saving it replaces the server's newer changes (`draftIsStale`).
+- The Merge and Draft-restore command also resets the working document (entry order and Level
+  settings) to the loaded document, and its undo puts the previous ones back, so later saves keep
+  the merged settings and order.
+- "Take theirs" on a whole-entry conflict (path "") removes the entry when theirs removed it, and
+  restores their entry when we removed it, after the entry that precedes it in theirs' order.
+- `SaveController.moved(document, revision)`: after the open Level is renamed (§13.2) the base,
+  the target and the stack's saved point follow the renamed document, so later saves write the
+  new id and name.
+- `levelDocumentFromWorld` with `removeMissing` keeps a base entry that writes
+  `persistence.editorOnly: true` when its Entity is absent, and an instance keeps the authored
+  `$overrides` of a child that is not spawned (a safety net for Edit States loaded without
+  editorOnly Entities).
+
 ---
 
 ## 13. Level management and Level format v3 (EDT-24)
@@ -1374,6 +1426,11 @@ export function loadLevel(
 /** Runs the current Level's Level Script once now (what loadLevel does at load). */
 export function runLevelScript(world: World): void;
 ```
+
+Implementation note (review fixes): `LevelRequestOptions.spawnEditorOnly` (default false) spawns
+`persistence.editorOnly` entries and Prefab instance children too; the Editor Host passes true
+(M04's "the M08 editor passes false" for `skipEditorOnly` is this switch). `spawnPrefab` takes
+`skipEditorOnly` (default true); the editor's instance spawns pass false.
 
 ---
 
@@ -1955,7 +2012,7 @@ objects satisfy them), and get the command factories (§5) and the `@toyart/worl
 `installContentTools(tools)` (exported through `content_exports.ts`) before mounting the panels;
 flows take them as parameters, so tests pass fakes. `src/content_panels.ts` also exports
 `CONTENT_GIZMOS` (the collider size gizmo) and `CONTENT_COMMANDS` (`editor.save`,
-`editor.newLevel`, `editor.createPrefab`, `editor.closePrefab`, `editor.showColliders`,
+`editor.newLevel`, `editor.createPrefab`, `editor.closePrefab`, `editor.applyOverrides`, `editor.revertOverrides`, `editor.showColliders`,
 `editor.refreshProblems`); `content_exports.ts` exports `collectProblems`, `EditorProblem`,
 `PROBLEMS_DEBOUNCE_MS`, `LAYER_DEPTHS`, `DRAFT_INTERVAL_MS`, `ContentTools`,
 `installContentTools`, `trackLevel`, `ContentDialogs` and `problemCounts`. The `EditorPhysics`

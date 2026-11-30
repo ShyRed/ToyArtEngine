@@ -38,6 +38,11 @@ export interface LevelRequestOptions extends LoadLevelOptions {
    * else "default"; a missing name keeps authored positions, TAE7306 warning when not "default").
    */
   readonly spawnPoint?: string;
+  /**
+   * Default false. true: Level entries (and Prefab instance children) with
+   * `persistence.editorOnly` spawn too; the M08 editor loads its Edit State this way (M04 WLD-15).
+   */
+  readonly spawnEditorOnly?: boolean;
   /** Default { kind: "cut" }. */
   readonly transition?: LevelTransition;
   /** Progress of the asset preload (AST-12). */

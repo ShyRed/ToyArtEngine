@@ -1,8 +1,10 @@
 /**
  * Test Runs (EDT-02, M08 §4.2): play from the Edit State. `start` dumps the Edit State, places
- * `atSpawnPoint` Entities for "play from here", runs the Level Script and releases the editor
- * hold; `stop` holds Ticks again and restores the dump exactly (E4). A paused Test Run uses
- * `time.pause()` so Step works (holds stop Ticks, `step()` ignores them).
+ * `atSpawnPoint` Entities for "play from here", despawns `persistence.editorOnly` Entities (they
+ * never exist at runtime), runs the Level Script and releases the editor hold; it is all or
+ * nothing: a Level Script that throws restores the Edit State. `stop` holds Ticks again, puts the
+ * Edit State's Level back when gameplay switched Levels, and restores the dump exactly (E4). A
+ * paused Test Run uses `time.pause()` so Step works (holds stop Ticks, `step()` ignores them).
  *
  * @module
  */
@@ -51,6 +53,13 @@ export interface TestRunDeps {
   enterEdit(): void;
   /** Called after the Edit State was restored. */
   restored?(): void;
+  /**
+   * Called by `start` before the Level Script runs: remembers the Edit State's Level. `stop` calls
+   * the returned function before it restores the dump; it reloads the Edit State's Level (Level
+   * Script not run) when gameplay switched Levels during the Test Run, and returns a promise when
+   * that reload finishes later (Assets loading; the dump is restored again then), else null.
+   */
+  rememberLevel?(): () => Promise<void> | null;
 }
 
 /** A Test Run control over `deps`. */
@@ -62,6 +71,7 @@ export function createTestRunControl(deps: TestRunDeps): TestRunControl & {
   const paused = signal(false);
   const scale = signal(1);
   let scaleBefore = 1;
+  let restoreLevel: (() => Promise<void> | null) | null = null;
   const active = computed(() => dump.value !== null);
 
   return {
@@ -81,10 +91,27 @@ export function createTestRunControl(deps: TestRunDeps): TestRunControl & {
           entity.transform.position.z = point.z;
         }
       }
-      dump.value = snapshot;
-      scaleBefore = time.scale;
+      const editorOnly = world.entities.filter((entity) =>
+        (entity as { readonly persistence?: { readonly editorOnly?: boolean } }).persistence
+          ?.editorOnly === true
+      );
+      for (const entity of editorOnly) world.despawn(entity);
+      world.flush();
+      const before = time.scale;
       time.setScale(scale.value);
-      deps.runLevelScript();
+      try {
+        restoreLevel = deps.rememberLevel?.() ?? null;
+        deps.runLevelScript();
+      } catch (error) {
+        // All or nothing: the Edit State and the time scale come back, no Test Run is active.
+        restoreLevel = null;
+        restoreWorldDump(world, snapshot);
+        time.setScale(before);
+        deps.restored?.();
+        throw error;
+      }
+      scaleBefore = before;
+      dump.value = snapshot;
       deps.leaveEdit();
     },
     stop() {
@@ -94,10 +121,19 @@ export function createTestRunControl(deps: TestRunDeps): TestRunControl & {
       deps.enterEdit();
       if (time.paused) time.resume();
       paused.value = false;
+      const reloading = restoreLevel?.() ?? null;
+      restoreLevel = null;
       restoreWorldDump(world, snapshot);
       time.setScale(scaleBefore);
       dump.value = null;
       deps.restored?.();
+      void reloading?.then(() => {
+        // The Level finished loading later: put the Edit State back over it once more.
+        if (dump.value === null) {
+          restoreWorldDump(world, snapshot);
+          deps.restored?.();
+        }
+      });
     },
     pause() {
       if (dump.value === null || paused.value) return;

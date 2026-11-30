@@ -92,6 +92,7 @@ export function loadResolvedLevelNow(
   resolved: ResolvedLevel,
   spawnPoint = defaultSpawnPoint(resolved.document),
   runScript = true,
+  spawn: SpawnResolvedOptions = {},
 ): void {
   if (world.phase !== null) {
     throw coreErrors.calledInsidePhase({ method: "loadLevel()", phase: world.phase });
@@ -117,7 +118,7 @@ export function loadResolvedLevelNow(
   levelPhysicsOf(world)?.reset();
   if (settings.perspective !== undefined) world.resource("perspective").set(settings.perspective);
   applyLevelStyle(world, settings);
-  spawnResolvedEntries(world, resolved, document.name);
+  spawnResolvedEntries(world, resolved, document.name, spawn);
   if (runScript) script?.(world, levelContext(world, document.name, spawnPoint));
   placeAtSpawnPoint(world, spawnPoint);
   levelPhysicsOf(world)?.settle();
@@ -138,11 +139,18 @@ export function levelContext(world: World, levelName: string, spawnPoint: string
   };
 }
 
+/** Options of {@link spawnResolvedEntries}. */
+export interface SpawnResolvedOptions {
+  /** Default true: entries with `persistence.editorOnly` are not spawned (false: the editor). */
+  readonly skipEditorOnly?: boolean;
+}
+
 /** Spawns resolved Level entries (or a subset) with their Stable IDs and `prefabInstance`. */
 export function spawnResolvedEntries(
   world: World,
   resolved: Pick<ResolvedLevel, "entries">,
   levelName: string,
+  options: SpawnResolvedOptions = {},
 ): ReturnType<typeof spawnInputs> {
   return spawnInputs(
     world,
@@ -164,7 +172,7 @@ export function spawnResolvedEntries(
     {
       purpose: "authored",
       externalRefs: "live",
-      skipEditorOnly: true,
+      skipEditorOnly: options.skipEditorOnly ?? true,
       rejectRuntimeComponents: true,
       site: "loadLevel()",
       level: levelName,

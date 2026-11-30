@@ -13,7 +13,12 @@ import { LEVEL_SETTINGS_PANEL } from "./levels/level_settings_panel.tsx";
 import { LEVELS_PANEL } from "./levels/levels_panel.tsx";
 import { COLLIDER_SIZE_GIZMO } from "./physics_panel/collider_gizmo.tsx";
 import { PHYSICS_PANEL } from "./physics_panel/physics_panel.tsx";
-import { closeIsolation } from "./prefab_editing/prefab_actions.tsx";
+import {
+  closeIsolation,
+  revertSelectedOverrides,
+  saveIsolatedPrefab,
+  selectedInstance,
+} from "./prefab_editing/prefab_actions.tsx";
 import { PROBLEMS_PANEL } from "./problems/problems_panel.tsx";
 import { contentStateOf } from "./save/content_state.ts";
 import type { ContentContext, ContentGizmo, ContentPanel } from "./save/seams.ts";
@@ -47,7 +52,10 @@ export const CONTENT_COMMANDS: readonly ContentCommand[] = [
     id: "editor.save",
     title: "Save Level",
     async run(context) {
-      await contentStateOf(context).save.save();
+      // While a Prefab is isolated the World holds the Prefab, not the Level: save the Prefab.
+      const state = contentStateOf(context);
+      if (state.isolation.value !== null) await saveIsolatedPrefab(context);
+      else await state.save.save();
     },
   },
   {
@@ -63,6 +71,23 @@ export const CONTENT_COMMANDS: readonly ContentCommand[] = [
     run(context) {
       contentStateOf(context).dialog.value = "createPrefab";
     },
+  },
+  {
+    id: "editor.applyOverrides",
+    title: "Apply the selected instance's overrides to its Prefab",
+    run(context) {
+      const state = contentStateOf(context);
+      if (selectedInstance(context) === null) {
+        state.save.toast("Select a Prefab instance to apply its overrides.");
+      } else {
+        state.dialog.value = "applyOverrides";
+      }
+    },
+  },
+  {
+    id: "editor.revertOverrides",
+    title: "Revert the selected instance's overrides",
+    run: (context) => revertSelectedOverrides(context),
   },
   {
     id: "editor.closePrefab",

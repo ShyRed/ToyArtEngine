@@ -163,7 +163,10 @@ Deno.test("isolation opens from the Prefab document and close restores the Level
   assertEquals(isolation!.rootUid, "lamp");
   for (const entity of [...world.entities]) world.despawn(entity);
   world.flush();
-  closePrefabIsolation(isolation!, world);
+  closePrefabIsolation(isolation!, {
+    world,
+    loadEditState: (document) => void loaded.push(document),
+  });
   assertEquals(uidsOf(world), ["crate-1", "crate-2"]);
 });
 

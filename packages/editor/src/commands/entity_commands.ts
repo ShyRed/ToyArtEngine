@@ -52,6 +52,8 @@ function spawnInstanceEntry(world: World, entry: EntityDocument): void {
   spawnPrefab(world, $prefab, {
     id,
     patch: own as SpawnData,
+    // The Edit State shows editorOnly children, like the Level load (M04 WLD-15).
+    skipEditorOnly: false,
     ...($overrides === undefined ? {} : { overrides: $overrides }),
   });
 }

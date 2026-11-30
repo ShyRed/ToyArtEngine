@@ -63,6 +63,8 @@ interface PendingRequest {
   readonly spawnPoint: string | undefined;
   /** False: load without running the Level Script (M08 §13.3). */
   readonly runScript: boolean;
+  /** True: editorOnly entries spawn too (the editor's Edit State). */
+  readonly spawnEditorOnly: boolean;
   readonly code: LevelDefinition | null;
   prepared: PreparedLevel | null;
   error: unknown;
@@ -207,6 +209,7 @@ export class LevelControlState implements LevelControl {
       label,
       spawnPoint: options.spawnPoint,
       runScript: options.script !== false,
+      spawnEditorOnly: options.spawnEditorOnly === true,
       code,
       prepared: null,
       error: undefined,
@@ -389,7 +392,9 @@ export class LevelControlState implements LevelControl {
     const level = prepared.resolution.level;
     const spawnPoint = pending.spawnPoint ?? defaultSpawnPoint(level.document);
     try {
-      loadResolvedLevelNow(this.#world, level, spawnPoint, pending.runScript);
+      loadResolvedLevelNow(this.#world, level, spawnPoint, pending.runScript, {
+        skipEditorOnly: !pending.spawnEditorOnly,
+      });
     } catch (error) {
       prepared.lease.release();
       throw error;

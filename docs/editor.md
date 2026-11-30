@@ -161,7 +161,9 @@ the file) changed the document since, the save stops with [TAE9602](errors.md#ta
 
 While there are unsaved edits, the editor stores a **Draft** in the browser every 30 seconds and
 when the page is hidden or reloaded. The next time you enter Edit Mode on that Level, it offers to
-restore the Draft or discard it. A successful save deletes the Draft. Drafts stay in this browser
+restore the Draft or discard it, also after a reload or a crash; when the Level changed on the
+server since, the offer says that restoring and saving replaces those changes. A successful save
+deletes the Draft. Drafts stay in this browser
 and never reach the server ([ADR 0066](adr/0066-editor-saves-with-client-side-merge-and-drafts.md)).
 
 ## Levels
@@ -184,10 +186,12 @@ camera rig, music and default spawn point. Bounds and kill plane are drawn while
   the Entities; the saved Prefab stays.
 - **Edit in isolation** opens a Prefab on its own with Save and Close; Close returns to the Level
   exactly as you left it, undo history included. After a Prefab save, its instances in the Level
-  update without losing your unsaved Level edits.
-- **Overrides**: an instance's changed fields show in bold. Revert a field or the whole instance,
-  or **Apply to Prefab** to write them into the Prefab (that Prefab save cannot be undone; the
-  dialog says so).
+  update without losing your unsaved Level edits. While a Prefab is open, Ctrl+S saves the Prefab,
+  and undo and redo cover only the Prefab's edits.
+- **Overrides**: select an instance (or a part of it) and run **Revert the selected instance's
+  overrides** or **Apply the selected instance's overrides to its Prefab** from the palette (Apply
+  writes the Prefab, which cannot be undone; the confirmation says so). Per-field apply and revert
+  in the inspector are not built yet.
 - **Create variant** (asset browser) makes a Prefab Variant of a Prefab; editing it saves only the
   differences. Removing an Entity of the base Prefab in a variant is not supported yet.
 

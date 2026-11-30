@@ -149,6 +149,19 @@ export function createCommandStack(world: World, options: CommandStackOptions = 
       savedAt = done.length;
       version.value++;
     },
+    stash() {
+      if (gesture !== null) finishGesture(true);
+      const kept = { done: [...done], undone: [...undone], savedAt };
+      stack.clear();
+      return () => {
+        gesture = null;
+        gestureDepth = 0;
+        done.splice(0, done.length, ...kept.done);
+        undone.splice(0, undone.length, ...kept.undone);
+        savedAt = kept.savedAt;
+        version.value++;
+      };
+    },
     clear() {
       gesture = null;
       gestureDepth = 0;

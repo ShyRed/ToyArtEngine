@@ -7,9 +7,9 @@
  * @module
  */
 
-import { assert, assertEquals } from "@std/assert";
+import { assert, assertEquals, assertThrows } from "@std/assert";
 import { definePlugin, defineSystem } from "@toyart/core";
-import { dumpWorld } from "@toyart/world";
+import { defineLevel, dumpWorld } from "@toyart/world";
 import { headlessGame, testHost } from "../editor_test_support.ts";
 import { setFieldCommand } from "../commands/field_commands.ts";
 import { createEditorSession } from "./editor_session.ts";
@@ -133,6 +133,109 @@ Deno.test("commands sync physics and mark the session dirty; hooks report the st
     await hooks.run("editor.undo");
     assertEquals(hooks.state().selection, ["crate"], "undo brings the selection back");
     assertEquals(hooks.dump().entities.some((entry) => entry.id === "crate"), true);
+  } finally {
+    game.stop();
+  }
+});
+
+/** Live Entities with Stable ID `uid`. */
+const countUid = (
+  game: { world: { entities: readonly { uid?: { value: string } }[] } },
+  uid: string,
+) => game.world.entities.filter((entity) => entity.uid?.value === uid).length;
+
+Deno.test("a code Level edited in place runs its setup once per Test Run", async () => {
+  const game = await headlessGame();
+  try {
+    const course = defineLevel({
+      name: "course",
+      entities: [{ uid: { value: "floor" }, transform: {} }],
+      setup: (world) => void world.spawn({ uid: { value: "player" }, transform: {} }),
+    });
+    await game.loadLevel(course);
+    assertEquals(countUid(game, "player"), 1, "Play Mode ran setup");
+    const session = createEditorSession(testHost(game));
+    await session.enter();
+    assertEquals(countUid(game, "player"), 0, "the Edit State is the Level without its script");
+    assertEquals(countUid(game, "floor"), 1);
+    session.leave();
+    assertEquals(countUid(game, "player"), 1, "setup ran once, not on top of its own Entities");
+    session.testRun.stop();
+    assertEquals(countUid(game, "player"), 0);
+  } finally {
+    game.stop();
+  }
+});
+
+Deno.test("stopping a Test Run that switched Levels puts the Edit State's Level back", async () => {
+  const game = await headlessGame();
+  try {
+    const yard = defineLevel({
+      name: "yard",
+      entities: [{ uid: { value: "crate" }, transform: {} }],
+    });
+    const shelf = defineLevel({
+      name: "shelf",
+      entities: [{ uid: { value: "book" }, transform: {} }],
+    });
+    await game.loadLevel(yard);
+    const session = createEditorSession(testHost(game));
+    await session.enter();
+    const before = dumpWorld(game.world);
+    session.leave();
+    await game.loadLevel(shelf); // a Level Portal during the Test Run
+    assertEquals(game.world.resource("level").current, "shelf");
+    session.testRun.stop();
+    assertEquals(game.world.resource("level").current, "yard");
+    assert(equalWorldDumps(before, dumpWorld(game.world)));
+  } finally {
+    game.stop();
+  }
+});
+
+Deno.test("a Level Script that throws leaves no Test Run behind and keeps later edits", async () => {
+  const game = await headlessGame();
+  try {
+    let broken = true;
+    const yard = defineLevel({
+      name: "yard",
+      entities: [{ uid: { value: "crate" }, transform: {} }],
+      setup: () => {
+        if (broken) throw new Error("TAE7303 unknown Level Script");
+      },
+    });
+    broken = false;
+    await game.loadLevel(yard);
+    broken = true;
+    const session = createEditorSession(testHost(game));
+    await session.enter();
+    assertThrows(() => session.leave(), Error, "TAE7303");
+    assertEquals(session.testRun.active.value, false);
+    assertEquals(session.mode.value, "edit");
+    assertEquals(game.time.scale, 1);
+    session.commands.run(setFieldCommand("crate", "transform", "position.x", 3));
+    broken = false;
+    await session.enter(); // F1 again: nothing to stop, the edit stays
+    assertEquals(game.world.entities[0].transform!.position.x, 3);
+    session.leave();
+    assertEquals(session.testRun.active.value, true);
+    session.testRun.stop();
+    assertEquals(game.world.entities[0].transform!.position.x, 3);
+  } finally {
+    game.stop();
+  }
+});
+
+Deno.test("editorOnly Entities are left out of a Test Run and come back on stop", async () => {
+  const game = await headlessGame();
+  try {
+    game.world.spawn({ uid: { value: "note" }, transform: {}, persistence: { editorOnly: true } });
+    const session = createEditorSession(testHost(game));
+    await session.enter();
+    session.leave();
+    assertEquals(countUid(game, "note"), 0);
+    session.testRun.stop();
+    assertEquals(countUid(game, "note"), 1);
   } finally {
     game.stop();
   }

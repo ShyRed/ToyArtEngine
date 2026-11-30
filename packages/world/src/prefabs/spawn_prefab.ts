@@ -27,6 +27,8 @@ export interface SpawnPrefabOptions {
   readonly patch?: SpawnData;
   /** Child path -> runtime-form patch. */
   readonly overrides?: Readonly<Record<string, SpawnData>>;
+  /** Default true: entries with `persistence.editorOnly` are not spawned (false: the editor). */
+  readonly skipEditorOnly?: boolean;
 }
 
 /**
@@ -71,7 +73,7 @@ export function spawnPrefab(
   const ids = spawnInputs(world, inputs, {
     purpose: "authored",
     externalRefs: "error",
-    skipEditorOnly: true,
+    skipEditorOnly: options.skipEditorOnly ?? true,
     rejectRuntimeComponents: false,
     site: `spawnPrefab("${prefab}")`,
   });

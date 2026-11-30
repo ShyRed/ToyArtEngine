@@ -7,7 +7,8 @@
 
 import { assert, assertEquals } from "@std/assert";
 import { formatDocument } from "@toyart/assets";
-import type { LevelDocument } from "@toyart/world";
+import { definePlugin } from "@toyart/core";
+import { type LevelDocument, Persistence } from "@toyart/world";
 import { createMemoryDocuments } from "./memory_documents.ts";
 import { applyEntryOrder, levelSaveText, writeDocument } from "./save_flow.ts";
 import { entityOf, loadTestLevel, testLevel, testWorld } from "./test_world.ts";
@@ -88,4 +89,18 @@ Deno.test("a new Level saves with revision null and cannot overwrite an existing
     (await writeDocument({ documents, id: "level.taken", text: "{}\n", revision: null })).kind,
     "conflict",
   );
+});
+
+Deno.test("an editorOnly entry that was not spawned survives a save (not retired)", () => {
+  const world = testWorld([definePlugin({ name: "persistenceTest", components: [Persistence] })]);
+  const level = JSON.parse(formatDocument(testLevel(world, [
+    { id: "crate-1", transform: { position: { x: 1, y: 0, z: 0 } } },
+    { id: "note", transform: {}, persistence: { editorOnly: true } },
+  ] as never, { componentVersions: { transform: 1, persistence: 1 } }))) as LevelDocument;
+  loadTestLevel(world, level); // a runtime-style load: the note is not spawned
+  world.add(entityOf(world, "crate-1"), "transform", { position: { x: 4, y: 0, z: 0 } });
+  world.flush();
+  const { document } = levelSaveText(world, level);
+  assertEquals(document.entities.map((entry) => entry.id), ["crate-1", "note"]);
+  assertEquals(document.retiredIds, undefined);
 });

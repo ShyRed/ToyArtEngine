@@ -36,6 +36,7 @@ import {
 } from "./working_document.ts";
 import { syncHierarchy } from "@toyart/core";
 import { runLevelScript } from "@toyart/world";
+import { editLevelInPlace, rememberEditLevel } from "./edit_level.ts";
 import { createSessionLoader, type SessionLoader } from "./session_loader.ts";
 import { createTestHooks, type EditorTestHooks } from "./test_hooks.ts";
 
@@ -138,6 +139,7 @@ export function createEditorSession(host: EditorHost, mount?: SessionMount): Edi
       selection.refresh();
       changes.value = changes.peek() + 1;
     },
+    rememberLevel: () => rememberEditLevel(host, base.peek()),
   });
 
   let unmount: (() => void) | null = null;
@@ -150,6 +152,7 @@ export function createEditorSession(host: EditorHost, mount?: SessionMount): Edi
     load: (target) => loadBaseDocument(target),
     begin(document) {
       if (document !== null) host.loadEditState(document);
+      else editLevelInPlace(world);
       resetWorkingDocument(world, document);
       commands.clear();
       selection.clear();

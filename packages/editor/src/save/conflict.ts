@@ -82,7 +82,10 @@ export function resolveMerge(
 ): LevelDocument {
   let document = model.merge.merged;
   model.merge.conflicts.forEach((conflict, index) => {
-    if (choices.get(index) === "theirs") document = withConflictValue(document, conflict);
+    if (choices.get(index) !== "theirs") return;
+    document = conflict.id !== null && conflict.path === ""
+      ? withTheirEntry(document, conflict, model.theirs)
+      : withConflictValue(document, conflict);
   });
   return document;
 }
@@ -101,6 +104,37 @@ export function pathSegments(path: string): readonly (string | number)[] {
     for (const index of match[2].matchAll(/\[(\d+)\]/g)) segments.push(Number(index[1]));
   }
   return segments;
+}
+
+/**
+ * `document` with theirs taken for a whole-entry conflict (path "", one side removed the entry,
+ * the other changed it): theirs removed it, so it goes; or theirs kept it, so their entry comes
+ * back (replacing ours when present), placed after the entry that precedes it in theirs' order,
+ * first when nothing does.
+ */
+function withTheirEntry(
+  document: LevelDocument,
+  conflict: MergeConflict,
+  theirs: LevelDocument | undefined,
+): LevelDocument {
+  const id = conflict.id;
+  const rest = document.entities.filter((entry) => entry.id !== id);
+  if (conflict.theirs === undefined) return { ...document, entities: rest };
+  const entry = conflict.theirs as LevelDocument["entities"][number];
+  const theirOrder = theirs?.entities.map((candidate) => candidate.id) ?? [];
+  const at = theirOrder.indexOf(id!);
+  let insertAt = rest.length;
+  if (at >= 0) {
+    insertAt = 0;
+    for (let i = at - 1; i >= 0; i--) {
+      const previous = rest.findIndex((candidate) => candidate.id === theirOrder[i]);
+      if (previous >= 0) {
+        insertAt = previous + 1;
+        break;
+      }
+    }
+  }
+  return { ...document, entities: [...rest.slice(0, insertAt), entry, ...rest.slice(insertAt)] };
 }
 
 /** `document` with theirs written at the conflict's path (undefined removes the key). */

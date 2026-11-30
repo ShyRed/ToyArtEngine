@@ -86,6 +86,31 @@ Deno.test("sinceSave counts steps away from the saved state", async () => {
   }
 });
 
+Deno.test("stash sets the history aside; its restore brings back undo, redo and the saved point", async () => {
+  const game = await headlessGame();
+  try {
+    game.world.spawn({ uid: { value: "crate" }, transform: {} });
+    const stack = createCommandStack(game.world);
+    stack.run(setFieldCommand("crate", "transform", "position.x", 1));
+    stack.markSaved();
+    stack.run(setFieldCommand("crate", "transform", "position.x", 2));
+    stack.run(setFieldCommand("crate", "transform", "position.x", 3));
+    stack.undo();
+    const restore = stack.stash();
+    assertEquals([stack.history(), stack.sinceSave.value, stack.canRedo.value], [[], 0, false]);
+    stack.run(setFieldCommand("crate", "transform", "position.y", 4));
+    assertEquals(stack.sinceSave.value, 1);
+    restore();
+    assertEquals(stack.history().length, 2);
+    assertEquals([stack.sinceSave.value, stack.canRedo.value], [1, true]);
+    stack.undo();
+    assertEquals(game.world.entities[0].transform!.position.x, 1);
+    assertEquals(stack.sinceSave.value, 0);
+  } finally {
+    game.stop();
+  }
+});
+
 Deno.test("a throwing command fails with TAE9605 and leaves the history unchanged", async () => {
   const game = await headlessGame();
   try {

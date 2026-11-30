@@ -47,7 +47,7 @@ export interface ContentState {
   /** The Prefab edited in isolation, or null. */
   readonly isolation: Signal<PrefabIsolation | null>;
   /** The content dialog asked for by a palette command, or null. */
-  readonly dialog: Signal<"newLevel" | "createPrefab" | null>;
+  readonly dialog: Signal<"newLevel" | "createPrefab" | "applyOverrides" | null>;
   /** The Draft offered on enter ("Restore unsaved edits from <time>?"), or null. */
   readonly draft: Signal<Draft | null>;
   /** The Level settings of the Edit State (the working document's, §13.2). */
@@ -71,11 +71,13 @@ export function contentStateOf(context: ContentContext): ContentState {
 
 /**
  * Tells the content tools which document the Edit State came from (on enter and when a Level
- * opens) and offers a newer Draft. `fetchedAt` is when the document was fetched (ms).
+ * opens) and offers the stored Draft of that document, if any (one written before a reload or a
+ * crash included). `fetchedAt` is accepted for compatibility and not used: a Draft is never
+ * compared with the client's fetch time (M08 §12.4 implementation note).
  */
 export function trackLevel(
   context: ContentContext,
-  target: { readonly id: string; readonly revision: string | null; readonly fetchedAt: number },
+  target: { readonly id: string; readonly revision: string | null; readonly fetchedAt?: number },
 ): void {
   const state = contentStateOf(context);
   state.save.track({ id: target.id, revision: target.revision });
@@ -84,11 +86,13 @@ export function trackLevel(
     projectId ?? "",
     projectId === null ? null : browserDraftStorage(),
   );
-  state.draft.value = draftToOffer(
-    drafts,
-    target.id,
-    target.fetchedAt,
-  );
+  let loadedText: string | null = null;
+  try {
+    loadedText = state.save.currentText()?.text ?? null;
+  } catch {
+    // An Edit State that cannot be written yet: offer the Draft without the comparison.
+  }
+  state.draft.value = draftToOffer(drafts, target.id, loadedText);
 }
 
 function createContentState(context: ContentContext): ContentState {
@@ -103,12 +107,14 @@ function createContentState(context: ContentContext): ContentState {
     projectId ?? "",
     projectId === null ? null : browserDraftStorage(),
   );
+  const isolation = signal<PrefabIsolation | null>(null);
   const save = createSaveController({
     host,
     session,
     tools: contentTools(),
     documents,
     drafts,
+    isolated: () => isolation.peek() !== null,
     entryOrder: () => workingDocument(host.world).order,
     settings: () => workingDocument(host.world).settings,
   });
@@ -132,6 +138,8 @@ function createContentState(context: ContentContext): ContentState {
     startDraftAutosave(drafts, {
       isDirty: () => session.dirty.value,
       snapshot: () => {
+        // An isolated Prefab is not the Level: no Draft of it under the Level's id.
+        if (isolation.peek() !== null) return null;
         const target = save.target.value;
         const current = save.currentText();
         return target === null || current === null
@@ -152,8 +160,8 @@ function createContentState(context: ContentContext): ContentState {
       return accountSignedIn(host) ? uploadsClient : null;
     },
     problems,
-    isolation: signal<PrefabIsolation | null>(null),
-    dialog: signal<"newLevel" | "createPrefab" | null>(null),
+    isolation,
+    dialog: signal<"newLevel" | "createPrefab" | "applyOverrides" | null>(null),
     draft,
     settings,
     refreshProblems,

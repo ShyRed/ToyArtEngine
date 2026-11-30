@@ -92,7 +92,7 @@ Deno.test("loadEditState requests the document without its Level Script and hold
   host.loadEditState(document); // loading another Level keeps the one hold
   assertEquals(fake.holds, [EDITOR_HOLD_REASON]);
   assertEquals(fake.requests.length, 2);
-  assertEquals(fake.requests[0], { document, options: { script: false } });
+  assertEquals(fake.requests[0], { document, options: { script: false, spawnEditorOnly: true } });
   assertEquals(handle.holding, true);
 
   handle.releaseEditHold();

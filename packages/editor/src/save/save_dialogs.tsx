@@ -11,10 +11,12 @@ import type { VNode } from "preact";
 import type { DocumentChange } from "./content_tools.ts";
 import type { ChangeGroup, ConflictChoice, ConflictModel } from "./conflict.ts";
 import { contentStateOf } from "./content_state.ts";
+import { draftIsStale } from "./drafts.ts";
 import type { ContentContext } from "./seams.ts";
 import { openLevel } from "../levels/levels_panel.tsx";
 import { NewLevelDialog } from "../levels/new_level_dialog.tsx";
 import { CreatePrefabDialog } from "../prefab_editing/create_prefab_dialog.tsx";
+import { ApplyOverridesDialog } from "../prefab_editing/prefab_actions.tsx";
 
 /** Short JSON of a value for the diff view. */
 function short(value: unknown): string {
@@ -156,6 +158,12 @@ export function DraftDialog(props: { readonly context: ContentContext }): VNode 
   return (
     <div class="toyart-editor-dialog" role="dialog" aria-modal="true" data-editor-dialog="draft">
       <p>Restore unsaved edits from {new Date(draft.savedAt).toLocaleString()}?</p>
+      {draftIsStale(draft, state.save.target.value?.revision ?? null) && (
+        <p role="note" data-editor-draft="stale">
+          The Level changed on the server since these edits were made; saving them replaces those
+          changes.
+        </p>
+      )}
       <div class="toyart-editor-dialog-actions">
         <button
           type="button"
@@ -191,8 +199,8 @@ export function SaveDialogs(props: { readonly context: ContentContext }): VNode 
 }
 
 /**
- * Every content dialog that is open: the save dialogs plus the New-Level and Create-Prefab dialogs
- * palette commands open. The shell mounts this once in the editor root.
+ * Every content dialog that is open: the save dialogs plus the New-Level, Create-Prefab and
+ * Apply-overrides dialogs palette commands open. The shell mounts this once in the editor root.
  */
 export function ContentDialogs(props: { readonly context: ContentContext }): VNode {
   const state = contentStateOf(props.context);
@@ -219,6 +227,9 @@ export function ContentDialogs(props: { readonly context: ContentContext }): VNo
         />
       )}
       {dialog === "createPrefab" && <CreatePrefabDialog context={props.context} onDone={close} />}
+      {dialog === "applyOverrides" && (
+        <ApplyOverridesDialog context={props.context} onDone={close} />
+      )}
     </>
   );
 }

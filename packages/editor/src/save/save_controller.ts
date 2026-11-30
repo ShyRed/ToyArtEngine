@@ -15,6 +15,11 @@ import { formatDocument } from "@toyart/assets";
 import type { World } from "@toyart/core";
 import { dumpWorld, type LevelDocument, type LevelSettings } from "@toyart/world";
 import { editorErrors } from "../editor_errors.ts";
+import {
+  resetWorkingDocument,
+  touchWorkingDocument,
+  workingDocument,
+} from "../session/working_document.ts";
 import type { DocumentTools } from "./content_tools.ts";
 import {
   type ConflictChoice,
@@ -79,6 +84,12 @@ export interface SaveController {
   cancel(): void;
   /** Adds a toast message. */
   toast(message: string): void;
+  /**
+   * The open document was written under another id with the Edit State's text (a rename, §13.2):
+   * `document` (new id and name) becomes the base saves merge onto, the target moves to its id at
+   * `revision`, the command stack is marked saved and the old id's Draft is deleted.
+   */
+  moved(document: LevelDocument, revision: string): void;
 }
 
 /** What the controller works with. */
@@ -93,6 +104,11 @@ export interface SaveControllerOptions {
   readonly entryOrder?: () => readonly string[] | undefined;
   /** The working Level settings (§13.2), when settings commands changed them. */
   readonly settings?: () => LevelSettings;
+  /**
+   * True while a Prefab is edited in isolation (§11): the World holds the Prefab, so a Level save
+   * is refused (TAE9603) instead of writing the Prefab's Entities over the Level.
+   */
+  readonly isolated?: () => boolean;
 }
 
 /** Creates the save state of one editor session. */
@@ -198,6 +214,12 @@ export function createSaveController(options: SaveControllerOptions): SaveContro
     async save() {
       const current = target.value;
       const from = base();
+      if (options.isolated?.() === true) {
+        const message =
+          `${SAVE_FAILED_CODE} Save failed: a Prefab is open in isolation; save it from its bar or close it first.`;
+        toast(message);
+        return { kind: "failed", code: SAVE_FAILED_CODE, message, cause: null };
+      }
       if (documentsNow() === null) {
         return unavailable("saving needs a Game server and a signed-in Account.", "noServer");
       }
@@ -233,6 +255,15 @@ export function createSaveController(options: SaveControllerOptions): SaveContro
     cancel() {
       conflict.value = null;
     },
+    moved(document, revision) {
+      const previous = target.value?.id;
+      session.setBase?.(document);
+      savedBase = { from: session.base.value, document };
+      target.value = { id: document.id, revision };
+      conflict.value = null;
+      session.commands.markSaved();
+      if (previous !== undefined && previous !== document.id) drafts.delete(previous);
+    },
   };
 }
 
@@ -248,21 +279,33 @@ function failed(reason: string): SaveResult {
 
 /**
  * One command that loads `document` as the Edit State; undo restores the World captured at `do`
- * time (every Entity despawned, then the dump loaded).
+ * time (every Entity despawned, then the dump loaded). The working document (entry order and Level
+ * settings, §9, §13.2) follows `document` too, so later saves keep its settings and order; undo
+ * puts the previous ones back.
  */
 export function loadDocumentCommand(
   host: Pick<EditorHostLike, "loadEditState">,
   document: LevelDocument,
 ): EditorCommandLike {
   let before: ReturnType<typeof dumpWorld> | null = null;
+  let working: { readonly order: string[]; readonly settings: LevelSettings } | null = null;
   return {
     label: `Merge ${document.id}`,
     do(world: World) {
       before = dumpWorld(world, { purpose: "dump" });
+      const current = workingDocument(world);
+      working = { order: [...current.order], settings: current.settings };
       host.loadEditState(document);
+      resetWorkingDocument(world, document);
     },
     undo(world: World) {
       if (before !== null) restoreDump(world, before);
+      if (working !== null) {
+        const current = workingDocument(world);
+        current.order.splice(0, current.order.length, ...working.order);
+        current.settings = working.settings;
+        touchWorkingDocument(world);
+      }
     },
   };
 }

@@ -42,6 +42,8 @@ export interface CommandStackLike {
   run(command: EditorCommandLike): void;
   beginGesture(label: string): { end(): void; cancel(): void };
   markSaved(): void;
+  /** Sets the history aside until the returned function is called (§5 `CommandStack.stash`). */
+  stash?(): () => void;
 }
 
 /** The parts of the Selection (§6.2) the content tools use. */
