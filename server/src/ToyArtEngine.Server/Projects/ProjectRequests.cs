@@ -99,21 +99,47 @@ internal static class ProjectRequests
             return null;
         }
 
-        AllowBodySize(context, maxBytes + 1);
+        AllowBodySize(context, maxBytes + BodySizeHeadroom);
         using var buffer = new MemoryStream();
         var chunk = new byte[81920];
-        int read;
-        while ((read = await context.Request.Body.ReadAsync(chunk, context.RequestAborted).ConfigureAwait(false)) > 0)
+        try
         {
-            if (buffer.Length + read > maxBytes)
+            int read;
+            while ((read = await context.Request.Body.ReadAsync(chunk, context.RequestAborted).ConfigureAwait(false)) > 0)
             {
-                return null;
-            }
+                if (buffer.Length + read > maxBytes)
+                {
+                    return null;
+                }
 
-            buffer.Write(chunk, 0, read);
+                buffer.Write(chunk, 0, read);
+            }
+        }
+        catch (BadHttpRequestException exception) when (IsBodyTooLarge(exception))
+        {
+            return null;
         }
 
         return buffer.ToArray();
+    }
+
+    /// <summary>
+    /// How far above an endpoint's own limit the server's request body limit is raised, so the
+    /// endpoint's byte counter trips first. Kestrel counts chunked bodies including what its body pump
+    /// has read ahead of the endpoint; without headroom it would reject an over-limit body itself.
+    /// </summary>
+    public const long BodySizeHeadroom = 1024 * 1024;
+
+    /// <summary>
+    /// True when the server rejected the body as larger than its request body limit (Kestrel throws
+    /// this from <c>Request.Body.ReadAsync</c>); callers answer it like their own size limit.
+    /// </summary>
+    /// <param name="exception">The exception a body read threw.</param>
+    /// <returns>Whether it means "body too large".</returns>
+    public static bool IsBodyTooLarge(BadHttpRequestException exception)
+    {
+        ArgumentNullException.ThrowIfNull(exception);
+        return exception.StatusCode == StatusCodes.Status413PayloadTooLarge;
     }
 
     /// <summary>Sets the server's request body limit of this request (when it can still change).</summary>

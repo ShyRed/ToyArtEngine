@@ -103,6 +103,33 @@ public sealed class AssetEndpointsTests(ContentTestHost host) : IClassFixture<Co
     }
 
     [Fact]
+    public async Task ADeleteRacingAnUploadOfTheSameBytesKeepsTheNewAssetsBlob()
+    {
+        using var session = await host.SignedInClientAsync();
+        for (var round = 0; round < 25; round++)
+        {
+            var bytes = Png(1024, (uint)(300 + round));
+            using var existing = await UploadAsync(session.Client, NewFileName("png"), bytes);
+            Assert.Equal(201, (int)existing.StatusCode);
+            var existingId = (await JsonAsync(existing)).GetProperty("id").GetString();
+
+            var upload = UploadAsync(session.Client, NewFileName("png"), bytes);
+            var delete = session.Client.DeleteAsync(new Uri(AssetsRoute + "/" + existingId, UriKind.Relative), TestContext.Current.CancellationToken);
+            using var uploaded = await upload;
+            using var deleted = await delete;
+            Assert.Equal(201, (int)uploaded.StatusCode);
+            Assert.Equal(204, (int)deleted.StatusCode);
+
+            var body = await JsonAsync(uploaded);
+            var sha = body.GetProperty("sha256").GetString()!;
+            Assert.True(File.Exists(Path.Combine(host.DataRoot, "blobs", sha[..2], sha)), $"round {round}: the new Asset's blob was deleted");
+            using var download = await session.Client.GetAsync(
+                new Uri(AssetsRoute + "/" + body.GetProperty("id").GetString(), UriKind.Relative), TestContext.Current.CancellationToken);
+            Assert.Equal(200, (int)download.StatusCode);
+        }
+    }
+
+    [Fact]
     public async Task RoutesCheckTheProjectAndTheSignIn()
     {
         using var session = await host.SignedInClientAsync();

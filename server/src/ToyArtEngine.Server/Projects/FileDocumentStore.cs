@@ -40,7 +40,12 @@ internal sealed class FileDocumentStore : IDocumentStore, IDisposable
         {
             if (DocumentIds.IsDocumentId(file.Id) && (prefix is null || file.Id.StartsWith(prefix, StringComparison.Ordinal)))
             {
-                var bytes = await File.ReadAllBytesAsync(file.FullPath, cancellationToken).ConfigureAwait(false);
+                var bytes = await ReadIfPresentAsync(file.FullPath, cancellationToken).ConfigureAwait(false);
+                if (bytes is null)
+                {
+                    continue; // Deleted since the index listed it.
+                }
+
                 documents.Add(new DocumentSummary(file.Id, file.Type, CanonicalMessagePack.HashOf(bytes), DocumentSources.Files));
             }
         }
@@ -57,7 +62,12 @@ internal sealed class FileDocumentStore : IDocumentStore, IDisposable
             return null;
         }
 
-        var bytes = await File.ReadAllBytesAsync(file.FullPath, cancellationToken).ConfigureAwait(false);
+        var bytes = await ReadIfPresentAsync(file.FullPath, cancellationToken).ConfigureAwait(false);
+        if (bytes is null)
+        {
+            return null; // Deleted since the index found it.
+        }
+
         return new StoredDocument(file.Id, file.Type, Encoding.UTF8.GetString(bytes), CanonicalMessagePack.HashOf(bytes), DocumentSources.Files);
     }
 
@@ -170,6 +180,22 @@ internal sealed class FileDocumentStore : IDocumentStore, IDisposable
             {
                 File.Delete(temp);
             }
+        }
+    }
+
+    /// <summary>The file's bytes, or null when it was deleted after the index listed it.</summary>
+    /// <param name="path">The file.</param>
+    /// <param name="cancellationToken">Aborts the read.</param>
+    /// <returns>The bytes, or null.</returns>
+    internal static async Task<byte[]?> ReadIfPresentAsync(string path, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await File.ReadAllBytesAsync(path, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is FileNotFoundException or DirectoryNotFoundException)
+        {
+            return null;
         }
     }
 

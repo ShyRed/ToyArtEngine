@@ -140,7 +140,14 @@ internal sealed class ContentFolderIndex
             var name = Path.GetFileName(directory);
             if (!ExcludedFolders.Contains(name) && !name.StartsWith('.'))
             {
-                ScanFolder(directory, seen);
+                try
+                {
+                    ScanFolder(directory, seen);
+                }
+                catch (DirectoryNotFoundException)
+                {
+                    // Deleted while being scanned: its files are gone too.
+                }
             }
         }
 
@@ -152,14 +159,42 @@ internal sealed class ContentFolderIndex
                 continue;
             }
 
-            seen.Add(path);
-            var info = new FileInfo(path);
-            if (_files.TryGetValue(path, out var known) && known.LastWriteUtc == info.LastWriteTimeUtc && known.Length == info.Length)
+            var scanned = ScanFile(path, _files.GetValueOrDefault(path));
+            if (scanned is not null)
             {
-                continue;
+                seen.Add(path);
+                _files[path] = scanned;
+            }
+        }
+    }
+
+    /// <summary>
+    /// The scan of one file: <paramref name="known"/> when its time and size are unchanged, else a
+    /// fresh read; null when the file is gone (deleted by a request, git or hand since it was listed).
+    /// </summary>
+    /// <param name="path">The file.</param>
+    /// <param name="known">The previous scan of it, if any.</param>
+    /// <returns>The scan, or null for a missing file.</returns>
+    internal ScannedFile? ScanFile(string path, ScannedFile? known)
+    {
+        try
+        {
+            var info = new FileInfo(path);
+            if (!info.Exists)
+            {
+                return null;
             }
 
-            _files[path] = new ScannedFile(info.LastWriteTimeUtc, info.Length, ReadEnvelope(path, info.Length));
+            if (known is not null && known.LastWriteUtc == info.LastWriteTimeUtc && known.Length == info.Length)
+            {
+                return known;
+            }
+
+            return new ScannedFile(info.LastWriteTimeUtc, info.Length, ReadEnvelope(path, info.Length));
+        }
+        catch (Exception exception) when (exception is FileNotFoundException or DirectoryNotFoundException)
+        {
+            return null;
         }
     }
 
@@ -190,5 +225,6 @@ internal sealed class ContentFolderIndex
         return null;
     }
 
-    private sealed record ScannedFile(DateTime LastWriteUtc, long Length, ContentFile? File);
+    /// <summary>One scanned file: its time and size when read, and its envelope (null when it is not a document).</summary>
+    internal sealed record ScannedFile(DateTime LastWriteUtc, long Length, ContentFile? File);
 }

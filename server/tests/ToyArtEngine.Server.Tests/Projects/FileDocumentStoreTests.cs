@@ -132,6 +132,29 @@ public sealed class FileDocumentStoreTests : IDisposable
         Assert.Throws<ArgumentException>(() => DocumentIds.NewDocumentPath("texture.wood"));
     }
 
+    [Fact]
+    public async Task AFileDeletedAfterTheIndexListedItReadsAsMissing()
+    {
+        var path = Path.Combine(_root, "levels", "gone.level.json");
+        Assert.Null(await FileDocumentStore.ReadIfPresentAsync(path, TestContext.Current.CancellationToken));
+        Assert.Null(await FileDocumentStore.ReadIfPresentAsync(Path.Combine(_root, "no-folder", "gone.json"), TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task AFileDeletedDuringAScanIsSkipped()
+    {
+        await _store.SaveAsync("level.brief", Canonical("level.brief", 1), null, "author", TestContext.Current.CancellationToken);
+        var file = _index.Find("level.brief")!;
+        var scanned = _index.ScanFile(file.FullPath, null);
+        Assert.Equal("level.brief", scanned?.File?.Id);
+
+        File.Delete(file.FullPath);
+        Assert.Null(_index.ScanFile(file.FullPath, scanned));
+        Assert.Null(_index.ScanFile(file.FullPath, null));
+        Assert.Null(_index.Find("level.brief"));
+        Assert.Null(await _store.GetAsync("level.brief", TestContext.Current.CancellationToken));
+    }
+
     public void Dispose()
     {
         _store.Dispose();

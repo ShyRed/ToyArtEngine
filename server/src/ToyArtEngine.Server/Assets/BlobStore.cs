@@ -17,6 +17,10 @@ internal sealed record TempUpload(string Path, long Length, string Sha256);
 /// </summary>
 internal sealed partial class BlobStore
 {
+    private const int LockStripes = 64;
+
+    private readonly SemaphoreSlim[] _hashLocks = Enumerable.Range(0, LockStripes).Select(_ => new SemaphoreSlim(1, 1)).ToArray();
+
     /// <summary>A store under the database's data root.</summary>
     /// <param name="database">The database (its <see cref="SqliteDatabase.DataRoot"/> is the data root).</param>
     public BlobStore(SqliteDatabase database)
@@ -125,6 +129,39 @@ internal sealed partial class BlobStore
     /// <param name="sha256">Lower-case hex SHA-256.</param>
     public void Delete(string sha256) => File.Delete(PathOf(sha256));
 
+    /// <summary>
+    /// Takes the lock of a hash. Blobs are shared by every row with the same bytes, so the steps that
+    /// decide whether a blob stays (an upload's <see cref="Commit"/> through its row insert, a delete's
+    /// reference check through <see cref="Delete"/>) run under it. Hashes share 64 striped locks.
+    /// </summary>
+    /// <param name="sha256">Lower-case hex SHA-256 (<see cref="IsSha256Hex"/>).</param>
+    /// <param name="cancellationToken">Aborts the wait.</param>
+    /// <returns>The held lock; dispose it to release.</returns>
+    public async Task<IDisposable> LockAsync(string sha256, CancellationToken cancellationToken)
+    {
+        if (!IsSha256Hex(sha256))
+        {
+            throw new ArgumentException("Not a lower-case hex SHA-256.", nameof(sha256));
+        }
+
+        var gate = _hashLocks[Convert.ToInt32(sha256[..2], 16) % LockStripes];
+        await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        return new Release(gate);
+    }
+
     [GeneratedRegex("^[0-9a-f]{64}$")]
     private static partial Regex Sha256Pattern();
+
+    private sealed class Release(SemaphoreSlim gate) : IDisposable
+    {
+        private int _released;
+
+        public void Dispose()
+        {
+            if (Interlocked.Exchange(ref _released, 1) == 0)
+            {
+                gate.Release();
+            }
+        }
+    }
 }

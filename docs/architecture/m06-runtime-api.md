@@ -1183,6 +1183,17 @@ Asset ID is TAE8808 before the body is read; its prefix is checked against the s
 validation. Validation reads headers only: a PNG or JPEG with a valid header and arbitrary
 trailing bytes is accepted; pixel data is never decoded.
 
+Implementation note (review fixes): Kestrel's `MaxRequestBodySize` for uploads and document `PUT`s
+is the endpoint's limit plus 1 MiB, not `MaxBytes + 1`. Kestrel counts chunked bodies including
+what its body pump reads ahead, so with `+ 1` it rejected a chunked body itself (an unhandled
+`BadHttpRequestException`, 500 TAE8504) before the endpoint's own counter ran. The endpoint still
+counts the bytes and rejects at `MaxBytes + 1`; a `BadHttpRequestException` with status 413 from a
+body read is answered like the endpoint's own limit (413 TAE8801 for uploads, 422 TAE8806 for
+documents). Blobs are shared by every row with the same hash, so step 5 (blob commit through the
+row insert) and a delete's reference check through the blob delete hold a per-hash lock in
+`BlobStore`; a delete can no longer remove the blob a concurrent upload of the same bytes is about
+to reference.
+
 ### 11.3 Files mode (SRV-31)
 
 In files mode a stored upload is also written to `<ContentRoot>/source/uploads/<file name>` plus

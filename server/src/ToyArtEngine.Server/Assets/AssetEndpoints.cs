@@ -80,9 +80,14 @@ internal static class AssetEndpoints
         var repository = context.RequestServices.GetRequiredService<AssetRepository>();
         if (await repository.DeleteAsync(project.ProjectId, asset.AssetId, context.RequestAborted).ConfigureAwait(false))
         {
-            if (!await repository.IsHashReferencedAsync(asset.Sha256, context.RequestAborted).ConfigureAwait(false))
+            // Under the hash lock, so an upload of the same bytes cannot commit between the check and the delete.
+            var blobs = context.RequestServices.GetRequiredService<BlobStore>();
+            using (await blobs.LockAsync(asset.Sha256, CancellationToken.None).ConfigureAwait(false))
             {
-                context.RequestServices.GetRequiredService<BlobStore>().Delete(asset.Sha256);
+                if (!await repository.IsHashReferencedAsync(asset.Sha256, CancellationToken.None).ConfigureAwait(false))
+                {
+                    blobs.Delete(asset.Sha256);
+                }
             }
 
             context.RequestServices.GetRequiredService<ContentUploadWriter>().Delete(asset.FileName);

@@ -70,10 +70,19 @@ internal static class AssetUploads
             throw new UploadRejectedException(ServerErrors.UploadTooLarge(limits.MaxBytes));
         }
 
-        ProjectRequests.AllowBodySize(context, limits.MaxBytes + 1);
+        ProjectRequests.AllowBodySize(context, limits.MaxBytes + ProjectRequests.BodySizeHeadroom);
         var blobs = services.GetRequiredService<BlobStore>();
-        var upload = await blobs.ReceiveAsync(context.Request.Body, limits.MaxBytes, context.RequestAborted).ConfigureAwait(false)
-            ?? throw new UploadRejectedException(ServerErrors.UploadTooLarge(limits.MaxBytes));
+        TempUpload? received;
+        try
+        {
+            received = await blobs.ReceiveAsync(context.Request.Body, limits.MaxBytes, context.RequestAborted).ConfigureAwait(false);
+        }
+        catch (BadHttpRequestException exception) when (ProjectRequests.IsBodyTooLarge(exception))
+        {
+            received = null; // The server's own body limit tripped first; ReceiveAsync deleted the temp file.
+        }
+
+        var upload = received ?? throw new UploadRejectedException(ServerErrors.UploadTooLarge(limits.MaxBytes));
         try
         {
             // Steps 2-4: sniffing, extension, image dimensions, glTF structure.
@@ -97,19 +106,23 @@ internal static class AssetUploads
                 throw new UploadRejectedException(ServerErrors.AssetExists(ContentUploadWriter.UploadsFolder + "/" + fileName));
             }
 
-            // Step 5: the blob, then the row (and the content files in files mode).
-            blobs.Commit(upload);
+            // Step 5: the blob, then the row (and the content files in files mode). The hash lock keeps a
+            // concurrent delete of another Asset with these bytes from removing the blob before the row exists.
             var record = new AssetRecord(
                 project.ProjectId, assetId, validated.Format.Kind, validated.Format.MediaType, fileName, upload.Sha256, upload.Length,
                 validated.Width, validated.Height, ProjectRequests.AccountId(context), services.GetRequiredService<TimeProvider>().GetUtcNow());
-            if (!await repository.InsertAsync(record, context.RequestAborted).ConfigureAwait(false))
+            using (await blobs.LockAsync(upload.Sha256, context.RequestAborted).ConfigureAwait(false))
             {
-                if (!await repository.IsHashReferencedAsync(upload.Sha256, context.RequestAborted).ConfigureAwait(false))
+                blobs.Commit(upload);
+                if (!await repository.InsertAsync(record, context.RequestAborted).ConfigureAwait(false))
                 {
-                    blobs.Delete(upload.Sha256);
-                }
+                    if (!await repository.IsHashReferencedAsync(upload.Sha256, CancellationToken.None).ConfigureAwait(false))
+                    {
+                        blobs.Delete(upload.Sha256);
+                    }
 
-                throw new UploadRejectedException(ServerErrors.AssetExists(assetId));
+                    throw new UploadRejectedException(ServerErrors.AssetExists(assetId));
+                }
             }
 
             await writer.WriteAsync(fileName, blobs.PathOf(upload.Sha256), assetId, context.RequestAborted).ConfigureAwait(false);
