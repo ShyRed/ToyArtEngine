@@ -25,11 +25,12 @@ import { testdataUrl } from "../test_support.ts";
 import type { LevelDocument } from "./level_document.ts";
 import { levelFormat } from "./level_format.ts";
 import { kebabId, levelV1ToV2 } from "./level_v1_to_v2.ts";
+import { levelV2ToV3 } from "./level_v2_to_v3.ts";
 
 const v1 = JSON.parse(await Deno.readTextFile(testdataUrl("level-v1.level.json")));
 const expectedText = await Deno.readTextFile(testdataUrl("level-v1-migrated.level.json"));
 
-Deno.test("the v1 fixture migrates with zero dropped leaves and equals the committed v2 file", () => {
+Deno.test("the v1 fixture migrates with zero dropped leaves and equals the committed current file", () => {
   assertEquals(v1.formatVersion, 1);
   assertEquals(v1.entities.length, 42);
   const problems: ValidationProblem[] = [];
@@ -38,7 +39,7 @@ Deno.test("the v1 fixture migrates with zero dropped leaves and equals the commi
   assertEquals(problems, []);
   const result = migrateDocument(levelFormat, v1, { checkLeaves: true });
   assertEquals(result.fromVersion, 1);
-  assertEquals(result.steps, [levelV1ToV2.doc]);
+  assertEquals(result.steps, [levelV1ToV2.doc, levelV2ToV3.doc]);
   assertEquals(formatDocument(result.body as LevelDocument), expectedText);
 });
 
@@ -89,7 +90,7 @@ Deno.test("a broken step that forgets styleTransition fails with TAE7204 naming 
   const format = defineDocumentFormat({
     ...levelFormat,
     type: "brokenLevel",
-    migrations: [broken],
+    migrations: [broken, levelV2ToV3],
   });
   const error = assertThrows(
     () => migrateDocument(format, { ...v1, type: "brokenLevel" }),
@@ -103,7 +104,7 @@ Deno.test("the migrated Level loads against the Game's registry and spawns", asy
   await game.start();
   try {
     const document = loadDocument(levelFormat, v1, { registry: game.world.registry });
-    assertEquals(document.formatVersion, 2);
+    assertEquals(document.formatVersion, 3);
     await game.loadLevel(document);
     assertEquals(game.world.size, 42);
     const ids = game.world.resource("stableIds");

@@ -18,12 +18,21 @@ import {
   type RegisteredComponent,
   type RegistryView,
 } from "@toyart/core";
+import { LEVEL_CAMERA_RIGS } from "../level/level_document.ts";
 
 /** The JSON Schema dialect every generated schema declares. */
 const DIALECT = "https://json-schema.org/draft/2020-12/schema";
 
 /** Base that inlines Component schemas into the document schema's `$defs`. */
 const INLINE_BASE = "#/$defs/";
+
+/** A World Position or extent `{ x, y, z }` (Level `settings.bounds`). */
+const VEC3_SCHEMA = {
+  type: "object",
+  additionalProperties: false,
+  required: ["x", "y", "z"],
+  properties: { x: { type: "number" }, y: { type: "number" }, z: { type: "number" } },
+};
 
 /** A child path or Stable ID ("lid", "gear/arm", "crate-1/lid"). */
 const PATH_PATTERN = "^[a-z0-9][a-z0-9-]{0,39}(/[a-z0-9][a-z0-9-]{0,39})*$";
@@ -160,12 +169,12 @@ export function levelJsonSchema(
     $id: "level.schema.json",
     $schema: DIALECT,
     description:
-      "A Level document (level v2): settings, Chunk Key, Level Script and entity entries.",
+      "A Level document (level v3): settings, Chunk Key, Level Script and entity entries.",
     type: "object",
     additionalProperties: false,
     required: ["type", "formatVersion", "id", "name", "componentVersions", "entities"],
     properties: {
-      ...envelope("level", 2, "level"),
+      ...envelope("level", 3, "level"),
       name: { type: "string", pattern: "^[a-z][a-zA-Z0-9]*$", maxLength: 64 },
       doc: { type: "string", maxLength: 1000 },
       settings: {
@@ -180,6 +189,16 @@ export function levelJsonSchema(
             properties: { durationS: { type: "number", minimum: 0 }, ease: { type: "string" } },
           },
           recipe: { type: "null" },
+          bounds: {
+            type: "object",
+            additionalProperties: false,
+            required: ["min", "max"],
+            properties: { min: VEC3_SCHEMA, max: VEC3_SCHEMA },
+          },
+          killPlaneY: { type: "number" },
+          cameraRig: { enum: [...LEVEL_CAMERA_RIGS] },
+          music: { type: ["string", "null"], maxLength: 96 },
+          spawnPoint: { type: "string", minLength: 1, maxLength: 64 },
         },
       },
       chunk: {

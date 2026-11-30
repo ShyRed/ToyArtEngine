@@ -51,16 +51,23 @@ export type { SpawnEntityDocumentsOptions } from "./src/entities/spawn_entity_do
 export { spawnEntityDocuments } from "./src/entities/spawn_entity_documents.ts";
 export type { DumpWorldOptions, WorldDumpDocument } from "./src/entities/world_dump.ts";
 export { dumpWorld, loadWorldDump, worldDumpFormat } from "./src/entities/world_dump.ts";
+export { describeWorldDumpDifferences, equalWorldDumps } from "./src/entities/equal_world_dumps.ts";
+export { restoreWorldDump } from "./src/entities/restore_world_dump.ts";
+export { allocateStableId } from "./src/ids/allocate_stable_id.ts";
 export type { LevelContext, LevelDefinition, LevelSource } from "./src/level/level_definition.ts";
 export { defineLevel, isLevelDefinition } from "./src/level/level_definition.ts";
-export type { LevelDocument, LevelSettings } from "./src/level/level_document.ts";
+export type { LevelCameraRig, LevelDocument, LevelSettings } from "./src/level/level_document.ts";
+export { LEVEL_CAMERA_RIGS } from "./src/level/level_document.ts";
 export { levelFormat } from "./src/level/level_format.ts";
+export { LevelFellOut } from "./src/level/level_events.ts";
+export { runLevelScript } from "./src/level/run_level_script.ts";
 export type {
   LateTickBoundaryScheduler,
   LevelControl,
   LevelPhase,
   LevelRequestOptions,
   LevelTransition,
+  LoadLevelOptions,
   TickBoundaryScheduler,
 } from "./src/level/level_control.ts";
 export {

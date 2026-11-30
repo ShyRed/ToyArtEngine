@@ -109,7 +109,7 @@ Deno.test("invalid documents are rejected by both", () => {
   const cases: unknown[] = [
     {
       type: "level",
-      formatVersion: 2,
+      formatVersion: 3,
       id: "level.x",
       name: "x",
       componentVersions: {},
@@ -117,7 +117,7 @@ Deno.test("invalid documents are rejected by both", () => {
     },
     {
       type: "level",
-      formatVersion: 2,
+      formatVersion: 3,
       id: "level.x",
       name: "x",
       componentVersions: { mesh: 1 },
@@ -125,16 +125,16 @@ Deno.test("invalid documents are rejected by both", () => {
     },
     {
       type: "level",
-      formatVersion: 2,
+      formatVersion: 3,
       id: "level.x",
       name: "x",
       componentVersions: { mesh: 1 },
       entities: [{ id: "a", mesh: { shape: "blob" } }],
     },
-    { type: "level", formatVersion: 2, id: "level.x", name: "x", entities: [] },
+    { type: "level", formatVersion: 3, id: "level.x", name: "x", entities: [] },
     {
       type: "level",
-      formatVersion: 2,
+      formatVersion: 3,
       id: "level.x",
       name: "x",
       componentVersions: {},
@@ -148,7 +148,7 @@ Deno.test("invalid documents are rejected by both", () => {
   }
   const instancePatch = {
     type: "level",
-    formatVersion: 2,
+    formatVersion: 3,
     id: "level.x",
     name: "x",
     componentVersions: { model: 1 },

@@ -28,7 +28,8 @@ import {
 import { resolveStyleSpec, styleErrors } from "@toyart/style";
 import { spawnInputs } from "../entities/spawn_entries.ts";
 import type { ResolvedLevel } from "../seams.ts";
-import type { LevelDefinition } from "./level_definition.ts";
+import type { LevelContext, LevelDefinition } from "./level_definition.ts";
+import type { LevelDocument } from "./level_document.ts";
 import { levelPhysicsOf } from "./level_physics.ts";
 import { placeAtSpawnPoint } from "./spawn_points.ts";
 
@@ -55,7 +56,12 @@ const levelLog = getLogger("level");
  * Resources and unread events stay as they are. Physics' reset and settle are no-ops before the
  * physics Plugin finished loading.
  */
-export function loadLevelNow(world: World, level: LevelDefinition, spawnPoint = "default"): void {
+export function loadLevelNow(
+  world: World,
+  level: LevelDefinition,
+  spawnPoint = "default",
+  runScript = true,
+): void {
   if (world.phase !== null) {
     throw coreErrors.calledInsidePhase({ method: "loadLevel()", phase: world.phase });
   }
@@ -69,11 +75,7 @@ export function loadLevelNow(world: World, level: LevelDefinition, spawnPoint = 
   applyLevelStyle(world, level);
 
   for (const data of level.entities ?? []) world.spawn(data);
-  level.setup?.(world, {
-    random: new SeededRandom(deriveSeed(world.seed, "level", level.name)),
-    log: levelLog,
-    spawnPoint,
-  });
+  if (runScript) level.setup?.(world, levelContext(world, level.name, spawnPoint));
   placeAtSpawnPoint(world, spawnPoint);
   levelPhysicsOf(world)?.settle();
   levelLog.debug(`Level "${level.name}" loaded`, { entities: world.size });
@@ -88,7 +90,8 @@ export function loadLevelNow(world: World, level: LevelDefinition, spawnPoint = 
 export function loadResolvedLevelNow(
   world: World,
   resolved: ResolvedLevel,
-  spawnPoint = "default",
+  spawnPoint = defaultSpawnPoint(resolved.document),
+  runScript = true,
 ): void {
   if (world.phase !== null) {
     throw coreErrors.calledInsidePhase({ method: "loadLevel()", phase: world.phase });
@@ -115,14 +118,24 @@ export function loadResolvedLevelNow(
   if (settings.perspective !== undefined) world.resource("perspective").set(settings.perspective);
   applyLevelStyle(world, settings);
   spawnResolvedEntries(world, resolved, document.name);
-  script?.(world, {
-    random: new SeededRandom(deriveSeed(world.seed, "level", document.name)),
-    log: levelLog,
-    spawnPoint,
-  });
+  if (runScript) script?.(world, levelContext(world, document.name, spawnPoint));
   placeAtSpawnPoint(world, spawnPoint);
   levelPhysicsOf(world)?.settle();
   levelLog.debug(`Level "${document.name}" loaded`, { entities: world.size });
+}
+
+/** The spawn point a Level document loads at when the caller names none (M08 §13.1). */
+export function defaultSpawnPoint(document: Readonly<LevelDocument> | null | undefined): string {
+  return document?.settings?.spawnPoint ?? "default";
+}
+
+/** What a Level Script (or `setup`) receives for the Level `levelName`. */
+export function levelContext(world: World, levelName: string, spawnPoint: string): LevelContext {
+  return {
+    random: new SeededRandom(deriveSeed(world.seed, "level", levelName)),
+    log: levelLog,
+    spawnPoint,
+  };
 }
 
 /** Spawns resolved Level entries (or a subset) with their Stable IDs and `prefabInstance`. */
