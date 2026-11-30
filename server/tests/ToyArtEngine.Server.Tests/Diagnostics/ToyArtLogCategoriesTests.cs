@@ -20,12 +20,20 @@ public sealed class ToyArtLogCategoriesTests
     public void EngineCategoriesMatchTheTsLogger()
     {
         // The engine categories of getLogger() in @toyart/core, plus the server-side ones.
-        string[] tsCategories = ["core", "events", "render", "input", "style", "animation", "engine", "game", "level", "net", "generation"];
+        string[] tsCategories =
+        [
+            "core", "events", "render", "input", "style", "animation", "engine", "game", "level", "net", "generation",
+            "server", "auth", "storage", "assets",
+        ];
 
         Assert.Equal(tsCategories.Order(StringComparer.Ordinal), ToyArtLogCategories.All.Keys.Order(StringComparer.Ordinal));
         Assert.Equal("ToyArtEngine.Render", ToyArtLogCategories.Render);
         Assert.Equal("ToyArtEngine.Net", ToyArtLogCategories.Net);
         Assert.Equal("ToyArtEngine.Generation", ToyArtLogCategories.Generation);
+        Assert.Equal("ToyArtEngine.Server", ToyArtLogCategories.Server);
+        Assert.Equal("ToyArtEngine.Auth", ToyArtLogCategories.Auth);
+        Assert.Equal("ToyArtEngine.Storage", ToyArtLogCategories.Storage);
+        Assert.Equal("ToyArtEngine.Assets", ToyArtLogCategories.Assets);
     }
 
     [Fact]

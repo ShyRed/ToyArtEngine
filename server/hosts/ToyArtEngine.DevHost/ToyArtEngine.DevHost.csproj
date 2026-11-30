@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
 
-  <!-- Development host for the engine repo: runs ToyArtEngine.Server and (later) serves apps/sandbox. -->
+  <!-- Development host for the engine repo: runs ToyArtEngine.Server and serves apps/sandbox (M06 contract section 14.1). -->
 
   <PropertyGroup>
     <RootNamespace>ToyArtEngine.DevHost</RootNamespace>
@@ -10,10 +10,28 @@
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
     <!-- Not a NuGet package; stay quiet when `dotnet pack` runs on the whole solution. -->
     <WarnOnPackingNonPackableProject>false</WarnOnPackingNonPackableProject>
+    <!-- The built sandbox client embedded in Release (section 5.1); `deno task build` writes it. -->
+    <ToyArtClientDist Condition="'$(ToyArtClientDist)' == ''">$(MSBuildThisFileDirectory)../../../apps/sandbox/dist/</ToyArtClientDist>
   </PropertyGroup>
 
   <ItemGroup>
     <ProjectReference Include="../../src/ToyArtEngine.Server/ToyArtEngine.Server.csproj" />
   </ItemGroup>
+
+  <!--
+    Embeds every file of the built client as "toyart-client/<path>" (forward slashes), served by
+    UseEmbeddedClient. Release only: Development proxies to Vite instead. Without dist/ nothing is
+    embedded and the build says so (a message, not a warning: the API still works without a client).
+  -->
+  <Target Name="ToyArtEmbedClient" BeforeTargets="PrepareForBuild" Condition="'$(Configuration)' == 'Release'">
+    <ItemGroup Condition="Exists('$(ToyArtClientDist)')">
+      <_ToyArtClientFile Include="$(ToyArtClientDist)**/*" />
+      <EmbeddedResource Include="@(_ToyArtClientFile)" ToyArtClient="true" Type="Non-Resx" WithCulture="false" LogicalName="toyart-client/%(RecursiveDir)%(Filename)%(Extension)" />
+      <EmbeddedResource Condition="'%(EmbeddedResource.ToyArtClient)' == 'true'">
+        <LogicalName>$([System.String]::Copy('%(EmbeddedResource.LogicalName)').Replace('\', '/'))</LogicalName>
+      </EmbeddedResource>
+    </ItemGroup>
+    <Message Condition="!Exists('$(ToyArtClientDist)')" Importance="high" Text="ToyArtEngine: apps/sandbox/dist not found; run `deno task build` first to embed the client" />
+  </Target>
 
 </Project>
