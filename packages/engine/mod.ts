@@ -593,6 +593,8 @@ export type {
 } from "@toyart/net";
 export { createNetClient } from "@toyart/net";
 export type { AccountOptions } from "./src/game_options.ts";
+export type { NetAuthArgs, NetAuthMethod, NetAutomation } from "./src/automation_net.ts";
+export type { NetStatus } from "./src/net/net_glue.ts";
 
 // ui (M05 §16.5)
 export type {

@@ -23,7 +23,10 @@ Levels by Asset ID with Tick holds and `stepAsync`, Level Portals with fades, th
 channel, World Dumps, the `toyart` console, the engine catalog and the `@toyart/engine/vite`
 subpath. M05 adds the ui Plugin and its wiring (`game.ui`), Local Settings (`game.settings`),
 Console Commands (`game.commands`), the dev console and Dev Tools Panel, `game.debug.wireframe`,
-the UI automation members and the `@toyart/engine/preact` subpath.
+the UI automation members and the `@toyart/engine/preact` subpath. M06 adds `game.net` (Accounts,
+session restore before the first Frame, the Account settings mirror; contract
+[m06-runtime-api.md §13](../../docs/architecture/m06-runtime-api.md#13-the-client-toyartnet-and-engine-wiring-a11y-11-core-18-mirror))
+and the net automation members.
 
 ## Responsibilities
 
@@ -197,6 +200,22 @@ the UI automation members and the `@toyart/engine/preact` subpath.
   `setLocale`, `glyph(target)`, `bindings()`, `rebind` (conflicts as JSON), `resetBindings`,
   `applyBindingPreset`, `settings`/`updateSettings`, `boundWrites(label)`, `popScreen` and
   `runCommand(line)`.
+- **Accounts and the settings mirror (M06, A11Y-11).** `game.net` (Resource `net`) is the
+  `@toyart/net` client of the Game server, or null: browser Games create it by default (same
+  origin, or `serverUrl`), headless Games only with `account: { enabled: true }` and a `serverUrl`
+  (`net: { fetch }` injects a fetch for tests). `account` takes `enabled`, `restore` (default
+  true), `syncSettings` (default true) and `restoreTimeoutMs` (default 1500). `start()` restores
+  the session through the refresh cookie alongside the Plugin loads and waits for it, at most
+  `restoreTimeoutMs`, right before the first Frame. At every sign-in the Account's copy of the
+  `settings` document wins when it exists (`SettingsStoreInternal.adopt`: the local read pipeline;
+  invalid units keep their local values; unusable text logs TAE8004 and changes nothing),
+  otherwise the local document is uploaded. Later changes upload 1,000 ms after the last one
+  (`ACCOUNT_SETTINGS_DEBOUNCE_MS`) and on `pagehide` or `stop()` with `keepalive`. An unreachable
+  server, a problem answer or a timeout leaves the local settings with one warning (S9). The code
+  lives in `src/net/` (`net_glue.ts`, `settings_mirror.ts`).
+- **Net automation (M06).** `__toyart.net()` returns `{ serverUrl, account, settingsSource,
+  appliedBeforeFirstFrame, pendingSettingsUpload }` (null without a client) and
+  `__toyart.netAuth(method, args)` calls `guest`, `register`, `login`, `upgrade` or `logout`.
 - **Gating.** `window.__toyart`, `?debug` and `?automation` are honored only in dev builds or builds
   with `VITE_TOYART_AUTOMATION=true` (the e2e build); production builds ignore them unless the Game
   passes `debug`/`automation` explicitly.
@@ -233,6 +252,6 @@ the UI automation members and the `@toyart/engine/preact` subpath.
 
 - `@toyart/core`, `@toyart/style`, `@toyart/input`, `@toyart/assets`, `@toyart/animation`,
   `@toyart/physics`, `@toyart/render`, `@toyart/procgen`, `@toyart/world`
-- `@toyart/ui` (since M05)
-- `@toyart/audio`, `@toyart/net` (package info only until their milestones)
+- `@toyart/ui` (since M05), `@toyart/net` (since M06)
+- `@toyart/audio` (package info only until its milestone)
 - `@toyart/editor`, `@toyart/ui/preact` and `preact` (dev panels) via dynamic `import()` only.

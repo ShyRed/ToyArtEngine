@@ -6,7 +6,8 @@
  * attaches devices (touch controls in the `touch` layer, vibration included), mounts the F3 panel
  * in the `dev` layer, registers render's Asset loaders, connects the dev content channel (M04
  * §10.9), installs `window.__toyart` and `window.toyart` when allowed, runs the animation-frame
- * loop (Level fade in the `fade` layer, end-of-Frame Asset disposal) and prewarms the renderer
+ * loop (after the M06 session restore and Account settings, bounded by `restoreTimeoutMs`; Level
+ * fade in the `fade` layer, end-of-Frame Asset disposal) and prewarms the renderer
  * after Level loads (M03 §11.4; start() resolves once the first Level is compiled).
  *
  * Internal module.
@@ -207,6 +208,9 @@ export class BrowserGameHandle extends GameHandle implements BrowserGame {
     const renderer = this.renderer;
     this.#prewarm.attach(() => renderer.prewarm());
     await this.loadInitialLevel();
+    // M06 §13.3: the Account's settings apply before Frame 1 (bounded by restoreTimeoutMs).
+    await this.awaitAccountRestore();
+    if (this.isStopped) return;
     this.#startLoop(view.document);
     // The first Level compiles through the scene pass before start() resolves (M03 §11.4).
     await this.#prewarm.idle();

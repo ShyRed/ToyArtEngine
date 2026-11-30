@@ -1,21 +1,16 @@
 /**
- * `createNetClient` (M06 contract §13.1). Until the HTTP client lands, every server call rejects
- * with TAE8001 (server unavailable), which callers already treat as "keep running offline" (S9);
- * `logout` resolves, as it does offline.
+ * `createNetClient` (M06 contract §13.1): composes the sender, the session, the authorized HTTP
+ * client, `NetAuth` and the Account settings API for one Game server.
  *
  * @module
  */
 
+import { createAccountSettingsApi } from "./account_settings.ts";
+import { createNetAuth } from "./auth.ts";
+import { createHttpClient, createSender, pageOrigin } from "./http_client.ts";
 import { netErrors } from "./net_errors.ts";
-import type { AccountInfo, NetClient, NetClientOptions, NetResponse } from "./net_types.ts";
-
-/** The page origin in browsers, or undefined (Deno, workers without a location). */
-function pageOrigin(): string | undefined {
-  const location = (globalThis as { location?: { origin?: string } }).location;
-  return typeof location?.origin === "string" && location.origin !== "null"
-    ? location.origin
-    : undefined;
-}
+import type { NetClient, NetClientOptions } from "./net_types.ts";
+import { createSession } from "./session.ts";
 
 /**
  * The server origin from `serverUrl` (or the page origin): an absolute http(s) URL without a
@@ -36,31 +31,24 @@ export function resolveServerUrl(serverUrl: string | undefined): string {
   return url.href.replace(/\/+$/, "");
 }
 
-/** Creates the client of one Game server. Throws TAE8006 for a missing or invalid `serverUrl`. */
+/**
+ * Creates the client of one Game server. Throws TAE8006 for a missing or invalid `serverUrl`.
+ * Nothing is sent until a method is called; `dispose()` drops the listeners and keeps the session
+ * on the server.
+ */
 export function createNetClient(options: NetClientOptions = {}): NetClient {
   const serverUrl = resolveServerUrl(options.serverUrl);
-  const unavailable = <T>(): Promise<T> =>
-    Promise.reject(
-      netErrors.serverUnavailable({ serverUrl, reason: "the HTTP client is not available yet" }),
-    );
+  const fetchFn = options.fetch ?? ((input, init) => globalThis.fetch(input, init));
+  const send = createSender(serverUrl, fetchFn);
+  const session = createSession(send, serverUrl);
+  const http = createHttpClient(send, session);
   return {
     serverUrl,
-    auth: {
-      account: null,
-      version: 0,
-      restore: () => unavailable<AccountInfo | null>(),
-      guest: () => unavailable<AccountInfo>(),
-      register: () => unavailable<AccountInfo>(),
-      login: () => unavailable<AccountInfo>(),
-      upgrade: () => unavailable<AccountInfo>(),
-      logout: () => Promise.resolve(),
-      onChange: () => () => {},
+    http,
+    auth: createNetAuth(send, http, session),
+    accountSettings: createAccountSettingsApi(http, () => session.account),
+    dispose() {
+      session.dispose();
     },
-    http: { request: <T>() => unavailable<NetResponse<T>>() },
-    accountSettings: {
-      get: () => unavailable<string | null>(),
-      put: () => unavailable<void>(),
-    },
-    dispose() {},
   };
 }

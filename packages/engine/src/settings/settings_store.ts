@@ -22,6 +22,8 @@ import {
 } from "./apply_settings.ts";
 import { DEFAULT_SETTINGS, type SettingsDocument } from "./settings_format.ts";
 import { checkSettingsDocument, readSettingsText } from "./settings_read.ts";
+import { readAccountSettings } from "./settings_adopt.ts";
+import { netErrors } from "@toyart/net";
 import type { SettingsStorage } from "./settings_storage.ts";
 
 export type { SettingsStorage } from "./settings_storage.ts";
@@ -253,8 +255,15 @@ export function createSettingsStore(options: SettingsStoreOptions): SettingsStor
       }
     },
     flushToStorage,
-    // Seam for the Account settings mirror; adopts nothing until the mirror lands (M06 §13.3).
-    adopt: () => false,
+    adopt(text) {
+      const read = readAccountSettings(text, value);
+      if ("reason" in read) {
+        log.warn(netErrors.accountSettingsRejected({ reason: read.reason }, [...read.problems]));
+        return false;
+      }
+      commit(read.document, { apply: true, save: true });
+      return true;
+    },
     dispose() {
       applier?.dispose();
       applier = null;
