@@ -145,6 +145,12 @@ server/hosts/ToyArtEngine.DevHost/ToyArtEngine.DevHost.csproj   imports the Clie
 import only each other (relative paths) and Deno built-ins: in a Game there is no import map for
 them.
 
+Implementation note (stream A): `tools/toolchain/jsonc.ts` (`parseJsonc`, `JsoncSyntaxError`: JSON
+with comments and trailing commas, errors with line and column) is a fourth shipped file, because
+`client_sync.ts` must read JSONC without `@std/jsonc`; it is packed as `tools/jsonc.ts`. The
+packaging test (§10.4) is `tools/toolchain/client_package_test.ts`; it also asserts that the packed
+`tools/` files are exactly `client_sync.ts`, what it imports, and `versions.ts`.
+
 ---
 
 ## 3. `ToyArtEngine.Client` (DIST-02, DIST-03, DIST-09, DEV-21)
@@ -206,6 +212,21 @@ Targets, in order:
 
 Target names, property names and TAE codes are public (Game Developers may set or call them).
 
+Implementation note (stream A): the source targets file sets
+`<ToyArtEnginePackageVersion>0.0.0-source</ToyArtEnginePackageVersion>`; the csproj target
+`_ToyArtWriteVersionedTargets` (before `_GetPackageFiles`/`GenerateNuspec`) writes a copy with
+`$(Version)` in its place to `obj/` and packs that copy as `buildTransitive/` (it fails when the
+placeholder is missing). The package root is the internal property `ToyArtPackageRoot`. The client
+folder is passed to the script as an absolute path plus `.` so a trailing backslash cannot escape
+the closing quote. TAE9701 is also raised when `deno --version` succeeds but prints no
+`deno X.Y.Z` line. `ToyArtClientSync` runs the script only when the stamp differs, but the
+script repeats the check (an equal stamp returns zero counts and writes nothing), so running it by
+hand is idempotent too. **VERIFIED** on .NET SDK 11.0.100 (Windows): `dotnet publish` sets
+`_IsPublishing` at evaluation, so `ToyArtBuildClient` runs before `PrepareForBuild` and the embed
+picks up the fresh `dist/`; a packed 0.1.0 package is 1.5 MB with 783 engine files. The DevHost now
+fails a **publish** without `apps/sandbox/dist/index.html` with TAE9707 (M06: a message), as the
+embed rule above says for every project; plain builds still only print the message.
+
 ---
 
 ## 4. Client Sync script and the managed import map (DIST-03, DIST-12)
@@ -249,6 +270,14 @@ build retries):
 4. Write `<client>/.toyart/engine.stamp` (the version, one line, `\n`) **last**.
 5. Print one line: `ToyArt Client Sync: <version>, <n> files, <m> managed imports (<k> changed)`.
 
+Implementation note (stream A): `PackageImportMap` (§4.2) is declared in `client_sync.ts`. The
+module also exports `isManagedKey(key, importMap)`, `parseClientSyncArguments(args)` and the
+constants `ENGINE_STAMP_FILE` and `ENGINE_FOLDER` (for the smoke test). `applyManagedImports` runs
+before the copy, so an unparseable `deno.json` fails before any file changes. JSONC comments are
+accepted on read but **not kept** when the file is rewritten (it is written as `deno fmt`-style
+JSON); a file that needs no change keeps its comments. Copies are written with
+`readFile`/`writeFile`, so they never inherit a read-only attribute.
+
 ### 4.2 `import-map.json` (generated)
 
 ```ts
@@ -267,6 +296,14 @@ export interface PackageImportMap {
 `tools/toolchain/client_import_map.ts` generates it; `deno task codegen` runs it and
 `codegen:check` fails when it is stale. Test-only imports (`@std/assert`, `playwright`) never
 appear. The file is canonical JSON (sorted keys, two-space indent, trailing newline).
+
+Implementation note (stream A): the packed engine files are read from the csproj's `EngineFile`
+`Include`/`Exclude` globs (one source). `dependencies` also always contains the
+`jsxImportSource` package (`preact`); a packed file importing a name the root import map lacks, or
+a test-only name, fails the codegen. `templates/check.deno.json` holds `imports` (engine entries
+mapped to `../packages/…`, the same `dependencies`, and the template client's own non-managed
+`imports`, relative ones rebased onto `templates/`), the root `compilerOptions` and `"lock": false`
+(no lockfile next to it).
 
 ### 4.3 Managed entries
 
@@ -430,6 +467,15 @@ New range row in `docs/errors.md`: `TAE97xx | tooling: prerequisites, Client Syn
 Every code has a `docs/errors.md` heading with What / Why / Fix (ADR 0027). The TS catalog lives
 in `tools/toolchain/toolchain_errors.ts`; `packages/engine/src/errors_catalog_test.ts` learns the
 tools catalog and checks that every `Code="TAE97nn"` in the targets file has a heading.
+
+Implementation note (stream A): `toolchain_errors.ts` cannot import `@toyart/core` (it ships in
+the package), so it has its own `defineErrors` with the same message shape, returning
+`ToolchainError` (`code`, `title`, `docs`). The catalog `toolchainErrorTemplates` lists all seven
+codes (also the four only MSBuild raises), so the docs headings and the catalog stay one-to-one;
+the catalog test checks that every `Code="TAE97nn"` in the targets file has the catalog's title as
+its message prefix. The ADR 0055 note "96xx–97xx reserved for the editor" now reads 96xx only.
+`doctor.ts` also exports `runDoctor(environment)`, `checkDeno`, `checkDotnet`, `parseDotnetSdks` and
+`SYSTEM_ENVIRONMENT` (the testable seams of §5).
 
 ---
 

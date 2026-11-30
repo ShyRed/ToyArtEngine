@@ -10,28 +10,25 @@
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
     <!-- Not a NuGet package; stay quiet when `dotnet pack` runs on the whole solution. -->
     <WarnOnPackingNonPackableProject>false</WarnOnPackingNonPackableProject>
-    <!-- The built sandbox client embedded in Release (section 5.1); `deno task build` writes it. -->
-    <ToyArtClientDist Condition="'$(ToyArtClientDist)' == ''">$(MSBuildThisFileDirectory)../../../apps/sandbox/dist/</ToyArtClientDist>
+  </PropertyGroup>
+
+  <!--
+    The Game build targets of ToyArtEngine.Client, imported from source (DIST-10, M07 contract
+    section 7.3, ADR 0062): the DevHost embeds the built sandbox in Release exactly like a Game embeds
+    its client. Client Sync and the Deno check are off (the sandbox builds against packages/ through
+    the Deno workspace), and so is the client build: CI and developers run `deno task build` first.
+  -->
+  <PropertyGroup>
+    <ToyArtClientDirectory>$(MSBuildThisFileDirectory)../../../apps/sandbox/</ToyArtClientDirectory>
+    <ToyArtClientSync>false</ToyArtClientSync>
+    <ToyArtCheckPrerequisites>false</ToyArtCheckPrerequisites>
+    <ToyArtBuildClient>false</ToyArtBuildClient>
   </PropertyGroup>
 
   <ItemGroup>
     <ProjectReference Include="../../src/ToyArtEngine.Server/ToyArtEngine.Server.csproj" />
   </ItemGroup>
 
-  <!--
-    Embeds every file of the built client as "toyart-client/<path>" (forward slashes), served by
-    UseEmbeddedClient. Release only: Development proxies to Vite instead. Without dist/ nothing is
-    embedded and the build says so (a message, not a warning: the API still works without a client).
-  -->
-  <Target Name="ToyArtEmbedClient" BeforeTargets="PrepareForBuild" Condition="'$(Configuration)' == 'Release'">
-    <ItemGroup Condition="Exists('$(ToyArtClientDist)')">
-      <_ToyArtClientFile Include="$(ToyArtClientDist)**/*" />
-      <EmbeddedResource Include="@(_ToyArtClientFile)" ToyArtClient="true" Type="Non-Resx" WithCulture="false" LogicalName="toyart-client/%(RecursiveDir)%(Filename)%(Extension)" />
-      <EmbeddedResource Condition="'%(EmbeddedResource.ToyArtClient)' == 'true'">
-        <LogicalName>$([System.String]::Copy('%(EmbeddedResource.LogicalName)').Replace('\', '/'))</LogicalName>
-      </EmbeddedResource>
-    </ItemGroup>
-    <Message Condition="!Exists('$(ToyArtClientDist)')" Importance="high" Text="ToyArtEngine: apps/sandbox/dist not found; run `deno task build` first to embed the client" />
-  </Target>
+  <Import Project="../../src/ToyArtEngine.Client/buildTransitive/ToyArtEngine.Client.targets" />
 
 </Project>
