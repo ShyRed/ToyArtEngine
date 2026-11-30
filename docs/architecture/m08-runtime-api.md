@@ -1429,6 +1429,50 @@ documented in `docs/errors.md` with What / Why / Fix; the errors catalog test le
   expects `"play"`, with no console errors (the "editor_e2e against the template Game"
   deliverable). The template's `main.ts` keeps the default policy (`"dev"`).
 
+### 21.4 Test hooks and DOM attributes (shared by B1, B2 and C)
+
+The editor's DOM carries stable attributes for e2e tests and Editor Extensions; class names are
+not API.
+
+| Attribute                        | On                                                                                                                                                  |
+| -------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `data-toyart-editor`             | the editor root (one element)                                                                                                                       |
+| `data-editor-action="<id>"`      | every toolbar button and menu item (`id` = the palette command id, §16.3)                                                                           |
+| `data-editor-panel="<name>"`     | every panel's root (`hierarchy`, `inspector`, `assets`, `problems`, `style`, `physics`, `levelSettings`, `levels`, `layers`, extension panel names) |
+| `data-editor-uid="<stable id>"`  | hierarchy rows                                                                                                                                      |
+| `data-editor-component="<name>"` | inspector Component sections; fields carry `data-editor-field="<path>"`                                                                             |
+| `data-editor-dialog="<name>"`    | dialogs (`conflict`, `newLevel`, `draft`, `confirm`, `prompt`, `palette`)                                                                           |
+| `data-editor-gizmo="<handle>"`   | gizmo handles (`move-x`, `move-y`, `move-z`, `move-plane`, `rotate-x`…, `scale-x`…)                                                                 |
+
+Built-in palette command ids: `editor.<camelCase>` (for example `editor.save`, `editor.undo`,
+`editor.play`, `editor.newLevel`, `editor.createPrefab`, `editor.viewTop`).
+
+```ts
+// __toyart.editor after the editor loaded (engine wires the session's hooks; dev/automation only)
+interface EditorTestHooks {
+  open(): Promise<void>;
+  close(): void;
+  toggle(): Promise<void>;
+  state(): {
+    readonly mode: "play" | "edit";
+    readonly testRun: boolean;
+    readonly level: string | null; // Level document id of the Edit State
+    readonly selection: readonly string[];
+    readonly tool: "select" | "move" | "rotate" | "scale";
+    readonly dirty: boolean;
+    readonly canUndo: boolean;
+    readonly canRedo: boolean;
+    readonly history: readonly string[];
+    readonly problems: { readonly errors: number; readonly warnings: number };
+  };
+  select(uids: readonly string[]): void;
+  /** Runs a palette command by id; resolves when it finished. */
+  run(commandId: string): Promise<void>;
+  /** The Edit State's dump (for equalWorldDumps checks in e2e). */
+  dump(): WorldDumpDocument;
+}
+```
+
 ---
 
 ## 22. Implementation streams; ADRs; doc updates; terms; risks
