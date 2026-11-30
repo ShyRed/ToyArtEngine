@@ -1,8 +1,9 @@
 /**
  * Project discovery for the tools (M04 §11.1): `findProjects` imports every
- * `apps/<app>/toyart.project.ts` (or the one folder given with `--project <dir>`), takes its single
- * exported Project Definition (TAE9012 when there is none or more than one) and returns them sorted
- * by name. Used by `assets:import`, `tools/schemas.ts` and `tools/catalog.ts --project`.
+ * `apps/<app>/toyart.project.ts` and the `toyart-game` template client's (M07 §6.4), or the one folder
+ * given with `--project <dir>`, takes its single exported Project Definition (TAE9012 when there is
+ * none or more than one) and returns them sorted by name. Used by `assets:import`, `tools/schemas.ts`
+ * and `tools/catalog.ts --project`.
  *
  * @module
  */
@@ -25,9 +26,9 @@ export interface FoundProject {
 
 /** Options of {@link findProjects}. */
 export interface FindProjectsOptions {
-  /** One project folder (relative to the working directory, or absolute); default: every app. */
+  /** One project folder (relative to the working directory, or absolute); default: every Project. */
   readonly project?: string;
-  /** Repository root holding `apps/` (default: this repository). */
+  /** Repository root holding `apps/` and `templates/` (default: this repository). */
   readonly root?: URL;
 }
 
@@ -81,6 +82,37 @@ export async function loadProjectModule(moduleUrl: URL): Promise<FoundProject> {
   return { definition, moduleUrl, contentRoot: projectContentUrl(definition) };
 }
 
+/**
+ * Project folders outside `apps/` (relative to the repository root): the `toyart-game` template's
+ * client (M07 §6.4), so its committed content is imported and checked like an app's.
+ */
+export const TEMPLATE_PROJECT_FOLDERS: readonly string[] = [
+  "templates/content/toyart-game/client/",
+];
+
+/**
+ * The app folders under `root/apps/` that hold a toyart.project.ts, sorted, then the template
+ * Project folders that hold one.
+ */
+async function repositoryProjectModules(root: URL): Promise<URL[]> {
+  const modules = await appProjectModules(root);
+  for (const folder of TEMPLATE_PROJECT_FOLDERS) {
+    const moduleUrl = new URL(`${folder}${PROJECT_MODULE}`, root);
+    if (await isFile(moduleUrl)) modules.push(moduleUrl);
+  }
+  return modules;
+}
+
+/** True when `url` names an existing file. */
+async function isFile(url: URL): Promise<boolean> {
+  try {
+    return (await Deno.stat(url)).isFile;
+  } catch (error) {
+    if (!(error instanceof Deno.errors.NotFound)) throw error;
+    return false;
+  }
+}
+
 /** The app folders under `root/apps/` that hold a toyart.project.ts, sorted. */
 async function appProjectModules(root: URL): Promise<URL[]> {
   const apps = new URL("apps/", root);
@@ -101,7 +133,7 @@ async function appProjectModules(root: URL): Promise<URL[]> {
 export async function findProjects(options: FindProjectsOptions = {}): Promise<FoundProject[]> {
   const modules = options.project !== undefined
     ? [new URL(PROJECT_MODULE, directoryUrl(options.project))]
-    : await appProjectModules(options.root ?? REPOSITORY_ROOT);
+    : await repositoryProjectModules(options.root ?? REPOSITORY_ROOT);
   const projects: FoundProject[] = [];
   for (const moduleUrl of modules) projects.push(await loadProjectModule(moduleUrl));
   const names = new Set<string>();
@@ -109,7 +141,7 @@ export async function findProjects(options: FindProjectsOptions = {}): Promise<F
     if (names.has(project.definition.name)) {
       throw engineErrors.invalidProject({
         project: project.definition.name,
-        reason: "two apps declare a Project with this name",
+        reason: "two Projects declare this name",
       });
     }
     names.add(project.definition.name);

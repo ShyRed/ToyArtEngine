@@ -9,9 +9,14 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <!-- Server runtime: hosting, WebSockets, rooms/worlds, persistence, auth, asset API. -->
+    <!-- Server runtime: hosting, Accounts, persistence, Project Documents, Assets, health checks. -->
     <PackageReference Include="ToyArtEngine.Server" Version="TOYART_ENGINE_VERSION" />
-    <!-- TS engine sources, synced into ../client/.toyart/engine/ on restore and build. -->
+    <!--
+      The engine's TypeScript source and build targets: every build checks Deno and, when this
+      version differs from client/.toyart/engine.stamp, copies the engine into client/.toyart/engine/
+      and updates the @toyart/* and npm entries of client/deno.json (Client Sync). `dotnet publish`
+      builds the client and embeds client/dist/ in the binary.
+    -->
     <PackageReference Include="ToyArtEngine.Client" Version="TOYART_ENGINE_VERSION" />
   </ItemGroup>
 

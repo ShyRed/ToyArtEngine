@@ -110,7 +110,7 @@ Deno.test("every engine Component has an authored-form schema without runtime fi
 
 Deno.test("project schemas are self-contained and include the project's Components", async () => {
   const projects = await findProjects({ root });
-  assertEquals(projects.map((project) => project.definition.name), ["demo", "sandbox"]);
+  assertEquals(projects.map((project) => project.definition.name), ["demo", "sandbox", "toygame"]);
   for (const project of projects) {
     for (const file of projectSchemaFiles(project)) {
       const schema = JSON.parse(file.text);

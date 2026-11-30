@@ -1,11 +1,20 @@
 {
+  "nodeModulesDir": "auto",
   "imports": {
+    "@deno/vite-plugin": "npm:@deno/vite-plugin@2.0.4",
+    "@dimforge/rapier3d-compat": "npm:@dimforge/rapier3d-compat@0.21.0",
+    "@msgpack/msgpack": "npm:@msgpack/msgpack@3.1.3",
+    "@preact/signals": "npm:@preact/signals@2.11.4",
     "@toyart/animation": "./.toyart/engine/animation/mod.ts",
     "@toyart/assets": "./.toyart/engine/assets/mod.ts",
+    "@toyart/assets/vite": "./.toyart/engine/assets/vite/content_plugin.ts",
     "@toyart/audio": "./.toyart/engine/audio/mod.ts",
     "@toyart/core": "./.toyart/engine/core/mod.ts",
+    "@toyart/core/testing": "./.toyart/engine/core/testing.ts",
     "@toyart/editor": "./.toyart/engine/editor/mod.ts",
     "@toyart/engine": "./.toyart/engine/engine/mod.ts",
+    "@toyart/engine/preact": "./.toyart/engine/engine/preact.ts",
+    "@toyart/engine/vite": "./.toyart/engine/engine/vite.ts",
     "@toyart/input": "./.toyart/engine/input/mod.ts",
     "@toyart/net": "./.toyart/engine/net/mod.ts",
     "@toyart/physics": "./.toyart/engine/physics/mod.ts",
@@ -13,14 +22,36 @@
     "@toyart/render": "./.toyart/engine/render/mod.ts",
     "@toyart/style": "./.toyart/engine/style/mod.ts",
     "@toyart/ui": "./.toyart/engine/ui/mod.ts",
-    "@toyart/world": "./.toyart/engine/world/mod.ts"
+    "@toyart/ui/preact": "./.toyart/engine/ui/preact/mod.ts",
+    "@toyart/world": "./.toyart/engine/world/mod.ts",
+    "preact": "npm:preact@11.2.0",
+    "three": "npm:three@0.187.0",
+    "vite": "npm:vite@8.3.8",
+    "@std/assert": "jsr:@std/assert@1.0.19"
   },
   "compilerOptions": {
     "strict": true,
-    "lib": ["deno.ns", "dom", "dom.iterable", "esnext"]
+    "lib": ["deno.ns", "dom", "dom.iterable", "esnext"],
+    "jsx": "react-jsx",
+    "jsxImportSource": "preact"
   },
   "exclude": [".toyart/", "dist/", "node_modules/"],
+  "fmt": {
+    "lineWidth": 100,
+    "exclude": [
+      "**/*.level.json",
+      "**/*.prefab.json",
+      "**/*.asset.json",
+      "**/assets.manifest.json",
+      "content/schemas/"
+    ]
+  },
   "tasks": {
-    "check": "deno check main.ts"
+    "dev": "dotnet run --project ../Server",
+    "dev:vite": "deno run -A npm:vite --configLoader native",
+    "build": "deno run -A npm:vite build --configLoader native",
+    "check": "deno check main.ts toyart.project.ts vite.config.ts src/",
+    "test": "deno test --allow-read src/",
+    "doctor": "deno run --allow-run --allow-env tools/doctor.ts"
   }
 }
