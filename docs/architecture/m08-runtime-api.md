@@ -321,6 +321,14 @@ export function startEditor(host: EditorHost): EditorSession;
 the members the editor uses (Stream B1 writes them; the engine's objects MUST satisfy them, which
 the engine's `await import("@toyart/editor")` call type-checks).
 
+Implementation note (B1): `EditorInput` is `{ contexts.push(name, { reason }), bindings.of(target) }`;
+`EditorUi` is `{ layer(name), toasts.show({ text }) }`; `EditorPhysics` is
+`{ debugView, syncNow(), layerNames }`. `renderer` is typed `Renderer & EditorRenderSeams`, where
+`EditorRenderSeams` (exported with `PickHit`, `PickOptions`, `ScreenRectLike`, `MutableRay` and
+`ViewOverride`) lists the M08 render seams as optional members with the §6.1/§8.1/§14.3/§15.3
+signatures, Entities written structurally as `{ id }`; stream A1's `Renderer` satisfies it and the
+intersection can drop once A1 lands. `HotReplaceReport` is a structural copy of core's (§18).
+
 ---
 
 ## 4. Edit State, Test Runs and play controls (EDT-02)
@@ -393,6 +401,15 @@ export interface TestRunControl {
 The toolbar (§19) shows Play, Play from here, and, during a Test Run, Pause/Resume, Step, the
 time-scale slider (0.1, 0.25, 0.5, 1, 2, 4) and Stop. Edit Mode itself has no Step (it would
 change the Edit State).
+
+Implementation note (B1, §4.1–§4.3): `enter()` is idempotent (a second call during the first load
+returns the same promise) and `startEditor` calls it, so the engine may await `session.enter()`
+right after `startEditor`. Before the first enter `mode` reads `"testRun"` (no hold yet). With a
+Game server and a Project id the document comes from `net.projectDocuments(projectId).get(id)`
+through `loadDocument(levelFormat, …)` (migrated), keeping the revision for saves; otherwise from
+`assets.document(id)`; a missing `level` Resource or `currentId` edits the running World in place
+(`base` null). The editor pushes the `editor` Binding Context with the hold and releases both when
+a Test Run starts. Stopping a paused Test Run resumes the clock before the hold is taken again.
 
 ### 4.4 World dump equality and restore
 
@@ -491,6 +508,24 @@ export function compositeCommand(label: string, commands: readonly EditorCommand
 - Ctrl+Z / Ctrl+Shift+Z (and Ctrl+Y) are the default bindings of `editorUndo` / `editorRedo`
   (§16).
 
+Implementation note (B1): commands are all-or-nothing instead of restoring the World after a
+throw: built-in commands validate before they change anything, and `compositeCommand` undoes its
+finished parts when one throws; the stack then reports TAE9605 (the cause attached) with the
+history unchanged. `setFieldCommand` accepts a Stable ID string as the value of an `entity` field
+(resolved at `do` time); captured values keep Entity references by Stable ID, so undo after a
+respawn points at the respawned Entity. It rejects `uid` (the Stable ID is not edited through
+fields). `spawnEntitiesCommand` spawns complete entries (no `$prefab`; instances are spawned by
+§11/§14 flows) and fails when an id is live; its undo also removes the ids it appended to the
+working order. `despawnEntitiesCommand` also captures references other Entities hold to the
+despawned ones and restores them on undo. A gesture's step is labelled with the gesture label;
+consecutive writes of the same field inside a gesture merge into one entry that keeps the first
+capture. `sinceSave` is the distance from the saved position in the history (undoing past a save
+counts too; after the saved state left the redo branch it stays > 0). Until stream A2 lands,
+`syncHierarchy`, `allocateStableId`, `restoreWorldDump`, `equalWorldDumps`,
+`describeWorldDumpDifferences` and `runLevelScript` are local versions with the contract's
+signatures in `packages/editor/src/session/world_seams.ts` (the only place the editor reaches them;
+the local `runLevelScript` takes the Edit State's document and runs its `script`).
+
 ### 5.1 Core and world helpers
 
 ```ts
@@ -573,6 +608,10 @@ export interface Selection {
   name…" and "Select with Component…".
 - Selection is not an undo step. Despawned uids drop out of the Selection; undo restores them.
 
+Implementation note (B1): `pick`/`pickRect` hits map back through `world.get(id)`; a hit on an
+Entity without a Stable ID selects nothing (E6). The selection outline is set from an effect over
+the Selection and cleared during Test Runs.
+
 ### 6.3 Selection outline
 
 Render draws the selected Entities with a screen-constant outline of 2 px (TUNED
@@ -620,6 +659,14 @@ export type Axis = "x" | "y" | "z";
 /** The axis lock of a Perspective. */
 export function gizmoAxesFor(perspective: Perspective): GizmoAxes;
 ```
+
+Implementation note (B1): `Ray` is `{ origin: Vec3; direction: Vec3 }` (direction need not be
+normalised) and is exported from `mod.ts` with the functions and the three snap constants. In
+local space, Move snaps the dragged distance (not the world position). Scale divides the axis
+drag by the handle's world length (`GIZMO_HANDLE_PX` projected at the pivot). `topDown` scales on
+all three axes. An Entity with `parent` gets its local offsets (`parent.position`/`rotation`/
+`scale`) written, since the hierarchy derives its `transform`. The gizmo is drawn from the
+renderer's existing `projectPoint`; without it (backend "none") nothing is drawn.
 
 ---
 
@@ -669,6 +716,15 @@ then:
   the game camera's pose, perspective.
 - The override is cleared when a Test Run starts and restored when it stops.
 
+Implementation note (B1): the editor assumes this View Override convention, which stream A1's
+`setViewOverride`/`currentView` MUST match: yaw 0 looks along −Z, positive yaw turns toward −X
+(counter-clockwise seen from +Y), positive pitch looks up; forward =
+`(−sin yaw · cos pitch, sin pitch, −cos yaw · cos pitch)`. Without `currentView()` the first pose is
+`FALLBACK_VIEW` (`camera_math.ts`). Data has no mesh bounds, so F frames the selected positions
+each grown by 1 m (with the 20 % margin); "Frame Level" uses `settings.bounds` when set. Look is
+0.2°/px (TUNED `LOOK_DEG_PER_PX`); a wheel step dollies 15 % of the distance to the picked point
+(perspective) or zooms the orthographic height by 13 %.
+
 ---
 
 ## 9. Hierarchy panel (EDT-05)
@@ -685,6 +741,12 @@ then:
 - Delete (Delete `editorDelete`): `despawnEntitiesCommand` (children included).
 - Search: filters by name, Stable ID or Component name (`c:transform`), highlights matches.
 - Virtualised list: 10 000 Entities scroll without frame drops (TUNED `HIERARCHY_ROW_PX = 24`).
+
+Implementation note (B1): the working-document order lists every entry id, as the Level's
+`entities` do (children included); the hierarchy sorts roots by it and children by EntityId.
+Reorder drops onto the upper half of a root row, reparent onto the lower half, Alt+drop
+unparents. Duplicate serializes the copies with purpose "authored", so a copied Prefab instance
+becomes plain Entities (instancing belongs to §11).
 
 ---
 
@@ -848,6 +910,19 @@ export type FieldEditorRegistry = ReadonlyMap<string, FieldEditor>;
 The built-in panels (hierarchy, inspector, assets, problems, style, physics, Level settings,
 layers) are written with the same `EditorPanel` interface (E: dogfooding); names are reserved
 (TAE9604 when an extension reuses one).
+
+Implementation note (B1, §10.1–§10.2): `hex` fields (Style Preset colours) map to
+`{ kind: "color", paletteSlots: false }`; `tick` and `runtime: true` fields are omitted. Widgets of
+list items and record values use the path placeholder `[]` (`items[]`, `items[].value`); the view
+substitutes the index or key. Custom field editors match `"<component>.<path>"`, then
+`"kind:<format>"` for `assetId`/`stableId` strings, then `"kind:<kind>"`; two field editors for the
+same `appliesTo` are TAE9604. Validation runs `validateData` on a copy of the Component data with
+the new value (core's `validateFieldValue` is not exported); messages without a code get
+`TAE1003:`. The exit-criterion test builds the model for every authored Component of a full engine
+Game (`createGame({ headless: true })`); the sandbox-registry variant belongs in `apps/sandbox`
+(packages and apps type-check as separate programs). An `entity` field takes a Stable ID typed in
+or the "use selected Entity" button; `assetId` is a text field until B2's asset picker registers a
+`kind:assetId` field editor.
 
 ---
 
@@ -1261,6 +1336,17 @@ first. Enter runs, Esc closes. Built-ins include every toolbar action, every pan
 "Select by name…", "Select with Component…", "Create Prefab from selection", "New Level", "Open
 Level…", "Frame Level", and the views.
 
+Implementation note (B1, §16.1–§16.3): until stream A1 adds them to `@toyart/input`,
+`matchesShortcut`, `shortcutLabel` and `KeyEventLike` live in
+`packages/editor/src/shortcuts/shortcut_match.ts` with the contract's signatures; the editor
+imports them only from there, so switching to `@toyart/input` changes one file. The editor reads
+each Action's bindings with `input.bindings.of(action)` and falls back to the §16.2 defaults when
+the runtime does not know the Action. The keydown listener sits on the Game's document (not only
+the root and the canvas), ignores F1 (the engine's toggle) and keys typed into Game text fields
+outside the editor. Ties in the palette ranking (equal start + gaps) keep the earliest match;
+then recency, then title. The view keys (Numpad 7/1/3/5) are palette command shortcuts
+(`editor.viewTop`, `editor.viewSide`, `editor.viewFront`, `editor.toggleProjection`), not Actions.
+
 ---
 
 ## 17. Problems panel (EDT-22)
@@ -1350,6 +1436,13 @@ replaceSystems(systems: readonly SystemDefinition[]): void;
   (keyboard reachable, `aria-*` on custom widgets).
 - Game UI stays visible under the editor in Edit Mode; Game Screens do not receive input while
   the `editor` context is on top.
+
+Implementation note (B1): the `<style data-toyart-editor>` element is the first child of the
+editor root, so the root is still the first element matching `[data-toyart-editor]` in document
+order. When `ui.layer("editor")` returns null (before stream C adds the layer) the root mounts into
+the Game container. The shell renders with Preact's `render` into the root instead of
+`mountPreact`, because the host's `EditorUi` is a structural subset of `UiRuntime`. A dock shows its
+visible panels as tabs; only the active tab's panel is in the DOM.
 
 ---
 
@@ -1473,6 +1566,17 @@ interface EditorTestHooks {
 }
 ```
 
+Implementation note (B1): the session's hooks come from
+`editorTestHooks(session): EditorTestHooks` (exported from `@toyart/editor` with the type);
+`open`/`close`/`toggle` default to `session.enter()`/`leave()` and the engine may replace them
+with `game.editor`'s. `dump()` returns `dumpWorld` of the World now (during a Test Run that is the
+play state). Gizmo handles are drawn by the SVG with `data-editor-gizmo`, but the SVG takes no
+pointer events: the viewport input hit-tests the same layout on the canvas, so `dragGizmo` drags
+at the handle's on-screen position. Inspector fields inside lists and records carry their concrete
+path (`items[2].value`); the Add Component menu items carry
+`data-editor-action="editor.addComponent.<name>"` and Remove buttons
+`editor.removeComponent.<name>`.
+
 ---
 
 ## 22. Implementation streams; ADRs; doc updates; terms; risks
@@ -1493,6 +1597,17 @@ modules by the paths in §2 and the signatures above. B2 MUST NOT edit `mod.ts`;
 in `src/content_exports.ts`, which B1's `mod.ts` re-exports (`export * from "./src/content_exports.ts"`).
 B1 creates that file empty. The shell (B1) mounts B2's panels from `src/content_panels.ts`
 (B2 exports `CONTENT_PANELS: readonly EditorPanel[]`; B1 creates a stub exporting `[]`).
+
+Implementation note (B1): `src/content_panels.ts` also exports
+`CONTENT_COMMANDS: readonly PaletteCommand[]` (stub `[]`), so B2's palette commands (`editor.save`,
+`editor.newLevel`, `editor.openLevel`, `editor.createPrefab`, …) reach the palette, the toolbar
+and the shortcut dispatch without editing B1 files. B2 reaches the session's shared state through
+`sessionInternals(session)` (`src/session/editor_state.ts`): `loader` (`baseRevision`,
+`loadEditState(document, revision)`, `setBase(document, revision)` after a save, `onLoaded` for
+Drafts), `ui.problemCounts` (written by the Problems panel), `ui.layerDepth` (the active layer's Z),
+`prompt`/`confirm` dialogs, `changes` (bumps after every command) and `perspective()`. The working
+entry order and Level settings that saving writes are per World in
+`src/session/working_document.ts` (`workingDocument(world).order` / `.settings`).
 
 ### 22.2 New ADRs (next free number 0063)
 
