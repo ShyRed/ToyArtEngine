@@ -113,6 +113,23 @@ Deno.test("logout resolves offline and still forgets the session", async () => {
   assertEquals(client.auth.account, null);
 });
 
+Deno.test("restore without a refresh cookie is a quiet 204: null, no warning", async () => {
+  const logs = captureLogs();
+  try {
+    const server = createFakeServer();
+    const client = createNetClient({ serverUrl: server.url, fetch: server.fetch });
+    assertEquals(await client.auth.restore(), null);
+    assertEquals(client.auth.account, null);
+    assertEquals(
+      logs.records.filter((record) => record.level === "warn" || record.level === "error"),
+      [],
+    );
+    assertEquals(server.requestsTo("/api/auth/refresh").length, 1);
+  } finally {
+    logs.dispose();
+  }
+});
+
 Deno.test("an unreachable server rejects sign-ins with TAE8001", async () => {
   const logs = captureLogs();
   try {

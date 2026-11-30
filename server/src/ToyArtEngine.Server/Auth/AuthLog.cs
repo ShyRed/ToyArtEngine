@@ -16,7 +16,7 @@ internal static partial class AuthLog
     public static ILogger Create(ILoggerFactory loggerFactory)
     {
         ArgumentNullException.ThrowIfNull(loggerFactory);
-        return loggerFactory.CreateLogger(ToyArtLogCategories.ForCategory("auth"));
+        return loggerFactory.CreateLogger(ToyArtLogCategories.Auth);
     }
 
     /// <summary>A successful sign-in.</summary>
@@ -35,7 +35,4 @@ internal static partial class AuthLog
     [LoggerMessage(Level = LogLevel.Information, Message = "Session {SessionId} signed out")]
     public static partial void SignedOut(ILogger logger, string sessionId);
 
-    /// <summary>The ephemeral signing key of Development and Testing.</summary>
-    [LoggerMessage(Level = LogLevel.Warning, Message = "ToyArt:Auth:SigningKey is not set; using a random key for this process: access tokens do not survive a restart; refresh cookies do.")]
-    public static partial void EphemeralSigningKey(ILogger logger);
 }

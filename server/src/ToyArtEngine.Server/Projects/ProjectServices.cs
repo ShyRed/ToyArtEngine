@@ -19,7 +19,6 @@ internal static class ProjectServices
         services.TryAddSingleton(TimeProvider.System);
         services.AddSingleton(DocumentLimits.Default);
         services.AddSingleton<ProjectContent>();
-        services.AddSingleton<ContentMetrics>();
         services.AddSingleton(CreateDocumentStore);
     }
 
@@ -27,7 +26,7 @@ internal static class ProjectServices
     private static IDocumentStore CreateDocumentStore(IServiceProvider services)
     {
         var project = services.GetRequiredService<ProjectContent>();
-        var logger = services.GetRequiredService<ILoggerFactory>().CreateLogger(ToyArtLogCategories.ForCategory("assets"));
+        var logger = services.GetRequiredService<ILoggerFactory>().CreateLogger(ToyArtLogCategories.Assets);
         var index = project.ContentRoot is null ? null : new ContentFolderIndex(project.ContentRoot, logger);
         if (project.IsFilesMode)
         {

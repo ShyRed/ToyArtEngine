@@ -96,7 +96,7 @@ public sealed class RefreshTokenTests(FakeClockHost host) : IClassFixture<FakeCl
     }
 
     [Fact]
-    public async Task UnknownAndMissingTokensAreRejectedAndTheCookieCleared()
+    public async Task AnUnknownTokenIsRejectedAndAMissingOneFindsNoSession()
     {
         using var client = AuthApi.RawClient(host);
 
@@ -106,8 +106,9 @@ public sealed class RefreshTokenTests(FakeClockHost host) : IClassFixture<FakeCl
         Assert.Equal(HttpStatusCode.Unauthorized, unknown.StatusCode);
         Assert.Equal("TAE8608", await AuthApi.CodeAsync(unknown));
         Assert.Equal("", AuthApi.RefreshCookie(unknown));
-        Assert.Equal(HttpStatusCode.Unauthorized, missing.StatusCode);
-        Assert.Equal("TAE8608", await AuthApi.CodeAsync(missing));
+        // No cookie at all: nothing to restore, answered 204 so an anonymous page load logs no failed request.
+        Assert.Equal(HttpStatusCode.NoContent, missing.StatusCode);
+        Assert.Null(AuthApi.RefreshSetCookie(missing));
     }
 
     [Fact]

@@ -33,10 +33,11 @@ Node.js is not needed.
 deno task verify                                           # everything: TS checks + C# format check, build, tests
 deno task format                                           # format TS (deno fmt) and C# (dotnet format)
 deno task ci                                               # TS: format, lint, type-check, test, codegen check, build
-deno task dev                                              # sandbox at http://localhost:5173
+deno task dev                                              # sandbox through the DevHost at http://localhost:5080
+deno task dev:vite                                         # sandbox on Vite alone at http://localhost:5173
 deno task dev:demo                                         # demo game at http://localhost:5174
 dotnet build -c Release && dotnet test -c Release          # C# build + tests
-dotnet run --project server/hosts/ToyArtEngine.DevHost     # server at http://localhost:5080/api/health
+dotnet run --project server/hosts/ToyArtEngine.DevHost     # server alone; health at http://localhost:5080/healthz
 dotnet pack -c Release -o artifacts/packages               # NuGet packages
 ```
 

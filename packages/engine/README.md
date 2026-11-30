@@ -223,8 +223,10 @@ and the net automation members.
   Plugin (Plugins, Components with flags, versions and schemas, Systems, Resources, events, Behaviors,
   Generators, default Actions, document formats, asset types, error codes); `deno task catalog`
   writes it to `schemas/engine-catalog.json`.
-- **`@toyart/engine/vite`** (M04): the public subpath that re-exports `toyartContentPlugin` for an
-  app's `vite.config.ts`; never imported by browser code (`mod.ts` does not export it).
+- **`@toyart/engine/vite`** (M04): the public subpath that re-exports `toyartContentPlugin` and (M06)
+  `toyartNoGameServerPlugin` for an app's `vite.config.ts`; never imported by browser code (`mod.ts`
+  does not export it). The second answers the session restore (`POST /api/auth/refresh`) with 204
+  when Vite serves the page without a Game server, so the page starts with no failed request.
 - **Repository checks** that span packages: `errors_catalog_test.ts` (every TAE code once, in range,
   with a heading in `docs/errors.md`), `layering_test.ts` (no three.js, Rapier or editor in the
   static import graph; core imports only core; style, procgen and assets only core; animation only

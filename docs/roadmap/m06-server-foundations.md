@@ -1,6 +1,6 @@
 # M06 Server Foundations
 
-**Status:** in progress · **Depends on:** [M05](m05-ui-layer.md) · **Features:** 30 · [Roadmap](README.md)
+**Status:** in progress (all streams integrated; waiting for CI) · **Depends on:** [M05](m05-ui-layer.md) · **Features:** 30 · [Roadmap](README.md)
 
 ## Goal
 
@@ -49,8 +49,9 @@ get right before any gameplay traffic exists.
 
 ## Feature status
 
-Draft from the [M06 runtime API contract](../architecture/m06-runtime-api.md); the integration
-step confirms each row against the merged code and tests. Deferred parts follow contract §18.
+From the [M06 runtime API contract](../architecture/m06-runtime-api.md), confirmed against the
+merged code and tests at integration (deviations are Implementation notes in the contract).
+Deferred parts follow contract §18.
 
 | Feature | Status                                                                                                                                                                                                                                                                                         |
 | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -94,15 +95,52 @@ then run the published single binary and play the sandbox from it.
 
 M05 (client settings storage mirrored to Accounts). M04 (asset manifest, data asset formats).
 
+## Verification record
+
+Local runs on the integration branch, 2026-11-30 (Windows 11, Deno 2.9.5, .NET SDK 11.0.100,
+Playwright headless shell), after all six streams were merged:
+
+| Command                                          | Result                                                                                                                                                                                             |
+| ------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `deno task format`, `fmt:check`, `lint`, `check` | clean                                                                                                                                                                                              |
+| `deno task test`                                 | 2822 passed, 0 failed, 34 ignored (the allocation gates, run by `test:alloc`), 2 min 1 s                                                                                                           |
+| `deno task test:alloc`                           | 33 passed in each of three runs                                                                                                                                                                    |
+| `deno task codegen:check`, `assets:check`        | clean (protocol, 56 JSON Schemas, engine catalog; sandbox 15 Assets, demo 18); `assets:generate --check` clean                                                                                     |
+| `deno task build`, `deno task check:bundle`      | pass; eager chunks sandbox 328.2 kB and demo 318.3 kB, each +4.2 kB since M05 (budget 8 kB, cap 12 kB)                                                                                             |
+| `TOYART_E2E=1 deno task e2e`                     | 16 passed (9 steps), 1 ignored (WebGPU), 6 min 33 s; the new `server` shard alone: 1 passed in 15 s, 16 s with its DevHost start (`dotnet run`, Vite in-process)                                   |
+| `TOYART_E2E=1 deno task verify`                  | passes in 9 min 15 s (the TypeScript side above, `dotnet format --verify-no-changes`, a build with 0 warnings, 397 C# tests in about 5 s)                                                          |
+| `dotnet pack -c Release -o artifacts/packages`   | passes (Protocol, Server, Client and Templates packages)                                                                                                                                           |
+| Server walk-through                              | the README's curl steps against a Development DevHost on a temp content copy: guest 201, upgrade 200, PNG upload 201 with `source/uploads/wood-crate.png` and its sidecar, refresh 200, logout 204 |
+| Not run locally                                  | Native AOT publish and `server:smoke` (this machine has no Visual Studio C++ tools); they run in the CI `aot` matrix                                                                               |
+
+## Open issues
+
+- QA-11 and SRV-22 are verified only by CI: the `aot` matrix (win-x64, linux-x64, linux-arm64) and
+  the `server` e2e shard have not run in CI yet, so their durations inside the 10-minute job limit
+  are not measured.
+- The Vite HMR client connects through the DevHost origin in `server.e2e.ts`; contract risk §17.5
+  (HMR on 5173 instead of the page origin) did not show up locally, but nothing pins a client port.
+- On Linux the e2e stops `dotnet run` with SIGTERM; if CI shows a leftover DevHost process, run the
+  built dll directly.
+
 ## Risks / open questions
 
-- Naming: the scaffold exposes `AddToyArt`/`MapToyArt` and `GET /api/health`; SRV-01/SRV-30 specify
-  `AddToyArtEngine`/`MapToyArtEngine` and `/healthz` + `/readyz`. Rename here.
-- AOT-safe token signing: hand-written HMAC tokens vs an AOT-compatible JWT library; record in an ADR.
-- Dev proxy: YARP (check AOT compatibility) or a small hand-written proxy including WebSocket HMR.
-- `Microsoft.Data.Sqlite` native bundle on linux-arm64 under Native AOT needs an early CI check.
+Resolved by the contract and its ADRs:
+
+- Naming: `AddToyArt`/`MapToyArt` and `GET /api/health` were renamed to
+  `AddToyArtEngine`/`MapToyArtEngine` and `/healthz` + `/readyz` (contract §0, no shim).
+- AOT-safe token signing: hand-written `tae1` HMAC-SHA256 access tokens
+  ([ADR 0057](../adr/0057-hmac-access-tokens-and-rotating-refresh-cookies.md)).
+- Dev proxy: a small hand-written HTTP and WebSocket proxy instead of YARP
+  ([ADR 0058](../adr/0058-hand-written-dev-proxy-that-starts-vite.md)).
+- `Microsoft.Data.Sqlite` under Native AOT on linux-arm64: published on a native arm64 runner with
+  `e_sqlite3` beside the binary and smoke-tested in CI
+  ([ADR 0059](../adr/0059-native-aot-deployment-embedded-client-and-sqlite-beside.md)).
 
 ## Related ADRs
 
 [0009](../adr/0009-csharp-native-aot-backend.md), [0011](../adr/0011-sqlite-with-handwritten-repositories.md),
-[0021](../adr/0021-server-always-present-and-csharp-rule-handlers.md), [0003](../adr/0003-deno-frontend-toolchain.md)
+[0021](../adr/0021-server-always-present-and-csharp-rule-handlers.md), [0003](../adr/0003-deno-frontend-toolchain.md),
+[0056](../adr/0056-accounts-players-and-connections-are-separate.md), [0057](../adr/0057-hmac-access-tokens-and-rotating-refresh-cookies.md),
+[0058](../adr/0058-hand-written-dev-proxy-that-starts-vite.md), [0059](../adr/0059-native-aot-deployment-embedded-client-and-sqlite-beside.md),
+[0060](../adr/0060-project-content-files-in-development-revisions-in-production.md)

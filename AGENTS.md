@@ -2,14 +2,18 @@
 
 ToyArtEngine is a web game engine for 3D and 2.5D games with a handcrafted **toy art** look:
 TypeScript client engine (Deno, three.js WebGPU, Rapier) plus a C# .NET 11 Native AOT server
-(ASP.NET Core, SQLite). Status: pre-alpha, milestone M05 "UI Layer" (the HTML/CSS Overlay with Overlay Slots and layers, Bound
-Values flushed once per Frame, Screens tied to Binding Contexts, focus navigation, rebinding, device-aware Glyphs,
-String Tables with an ICU subset, the UI Theme from the Style Vector, toasts, dialogs, the loading screen, local
-settings, an optional Preact binding, the dev console and dev tools panel) on top of M04 "Assets, Levels and
-Animation", M03 "Style System v1", M02 "Physics and Character Controllers" and M01 "Hello Toy World". Binding API
-contracts: `docs/architecture/m05-runtime-api.md`, `docs/architecture/m04-runtime-api.md`,
-`docs/architecture/m03-runtime-api.md`, `docs/architecture/m02-runtime-api.md` and
-`docs/architecture/m01-runtime-api.md`; where they disagree, M05 wins, then M04, then M03, then M02.
+(ASP.NET Core, SQLite). Status: pre-alpha, milestone M06 "Server Foundations" (`AddToyArtEngine`/
+`MapToyArtEngine` hosting with the embedded client and a Dev Proxy to Vite, guest and password
+Accounts with rotating refresh cookies, SQLite migrations and repositories, Project Documents in
+Files Mode or Database Mode, validated Asset uploads, rate limits, security headers, health checks,
+the `@toyart/net` client with the Account copy of the settings, Native AOT binaries for three RIDs)
+on top of M05 "UI Layer", M04 "Assets, Levels and Animation", M03 "Style System v1", M02 "Physics
+and Character Controllers" and M01 "Hello Toy World". Binding API contracts:
+`docs/architecture/m06-runtime-api.md`, `docs/architecture/m05-runtime-api.md`,
+`docs/architecture/m04-runtime-api.md`, `docs/architecture/m03-runtime-api.md`,
+`docs/architecture/m02-runtime-api.md` and `docs/architecture/m01-runtime-api.md`; where they
+disagree, M06 wins, then M05, then M04, then M03, then M02.
+
 Readable code and an API that humans and AI agents can both use without guessing are the top goals.
 
 ## Map
@@ -24,6 +28,7 @@ Readable code and an API that humans and AI agents can both use without guessing
 | `packages/assets/`                   | `@toyart/assets`: Asset IDs, the registry, the Asset Manifest, Data Documents and migrations           |
 | `packages/world/`                    | `@toyart/world`: Levels, Prefabs, entity documents, Stable ID references, Chunk Keys, World dumps      |
 | `packages/ui/`                       | `@toyart/ui`: Overlay, Bound Values, Screens, widgets, String Tables, Glyphs, UI Theme                 |
+| `packages/net/`                      | `@toyart/net`: the Game server client (Accounts, authenticated HTTP, the Account copy of the settings) |
 | `apps/sandbox/`                      | Vite app for trying the engine; Input Recordings in `apps/sandbox/recordings/`                         |
 | `apps/sandbox/baselines/`            | QA-04 Visual Baselines and `manifest.json` (cases, thresholds, budgets, browser setup)                 |
 | `apps/demo/`                         | Demo game (public API only, the example Game Developers copy); design in `docs/demo-game.md`           |
@@ -33,6 +38,7 @@ Readable code and an API that humans and AI agents can both use without guessing
 | `schemas/`                           | Generated JSON Schemas, `engine-catalog.json` and the test vectors in `schemas/fixtures/`              |
 | `tools/assets/`                      | `deno task assets:import` (WASM encoders, vendored transforms) and the procedural toy generator        |
 | `tools/visual/`                      | In-repo OKLab image comparator, PNG codec and baseline acceptance for visual regression                |
+| `tools/server/`                      | `deno task server:smoke`: the Native AOT smoke test of a published DevHost (QA-11)                     |
 | `protocol/schema.ts`                 | Wire messages (single source of truth); `protocol/codegen.ts` emits `*.g.ts` and `*.g.cs`              |
 | `server/src/`                        | NuGet projects: `ToyArtEngine.Server`, `.Protocol` (generated), `.Client` (packs TS)                   |
 | `server/hosts/ToyArtEngine.DevHost/` | Native AOT executable hosting the engine server during engine development                              |
@@ -46,33 +52,35 @@ Readable code and an API that humans and AI agents can both use without guessing
 Toolchain: Deno 2.9.5, .NET SDK 11.0.100 (`global.json`). Node.js is not used; run every JS tool
 through Deno (`deno task`, `npm:` specifiers).
 
-| Goal                                | Command                                                                                                                                                                                                                     |
-| ----------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Verify everything (TS + C#)         | `deno task verify` (`ci` + `dotnet format --verify-no-changes` + `dotnet build` + `dotnet test`)                                                                                                                            |
-| Everything CI runs for TypeScript   | `deno task ci` (fmt:check, lint, check, test, test:alloc, codegen:check, build, check:bundle, e2e)                                                                                                                          |
-| Unit tests only                     | `deno task test` (narrow permissions: read, write, `run=deno`, env)                                                                                                                                                         |
-| PERF-05 allocation gates            | `deno task test:alloc` (`--expose-gc`); benches: `deno task bench` (`packages/` and `apps/`)                                                                                                                                |
-| Browser e2e (Playwright)            | `TOYART_E2E=1 deno task e2e` (builds and tests sandbox and demo; skipped without it); once: `deno task e2e:install`; subset: `TOYART_E2E_ONLY=` / `TOYART_E2E_SKIP=` (comma-separated file name prefixes, how CI shards it) |
-| Production bundle gating check      | `deno task check:bundle`, right after `deno task build`                                                                                                                                                                     |
-| Format everything (TS + C#)         | `deno task format` (`deno fmt` + `dotnet format`); check only: `deno task format:check`                                                                                                                                     |
-| Format one side                     | `deno task fmt` (TypeScript) / `dotnet format` (C#, rules from `.editorconfig`)                                                                                                                                             |
-| Sandbox dev server (port 5173)      | `deno task dev`                                                                                                                                                                                                             |
-| Demo game dev server (port 5174)    | `deno task dev:demo`                                                                                                                                                                                                        |
-| Visual regression (QA-04)           | `deno task visual` (`-- --local` for local baselines of your backend in `apps/sandbox/baselines/local/`)                                                                                                                    |
-| Accept CI baselines                 | `deno task visual:accept <artifact dir>` (the unpacked `visual-regression` CI artifact)                                                                                                                                     |
-| Frame-rate probe (real GPU, headed) | `deno task probe:fps` (`TOYART_E2E_CHANNEL=chrome` by default, or `msedge`)                                                                                                                                                 |
-| Regenerate Input Recordings         | `deno task recordings` (after a change that moves a recorded run; review the expect diffs)                                                                                                                                  |
-| Regenerate generated code           | `deno task codegen` (after every edit to `protocol/schema.ts`, a Component schema, a document format or the Style Preset schema; also regenerates `schemas/`, every `content/schemas/` and the engine catalog)              |
-| Import content (Assets, manifests)  | `deno task assets:import` (every Project; `--project <dir>` for one; `--migrate` rewrites documents to the current versions); check only: `deno task assets:check` (in `ci`)                                                |
-| Regenerate the procedural toys      | `deno task assets:generate` (source GLBs and PNGs under `apps/*/content/source/`; `--check` in `ci`), then `deno task assets:import`                                                                                        |
-| Engine catalog / JSON Schemas       | `deno task catalog` (`schemas/engine-catalog.json`; `--project <dir>` prints a project catalog) / `deno task schemas`; both also run by `codegen`                                                                           |
-| Build / test C#                     | `dotnet build -c Release` / `dotnet test -c Release`                                                                                                                                                                        |
-| NuGet packages                      | `dotnet pack -c Release -o artifacts/packages`                                                                                                                                                                              |
-| Run the server                      | `dotnet run --project server/hosts/ToyArtEngine.DevHost` (`/api/health`)                                                                                                                                                    |
-| Native AOT binary                   | `dotnet publish server/hosts/ToyArtEngine.DevHost -c Release -r linux-x64`                                                                                                                                                  |
+| Goal                                | Command                                                                                                                                                                                                                                                                    |
+| ----------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Verify everything (TS + C#)         | `deno task verify` (`ci` + `dotnet format --verify-no-changes` + `dotnet build` + `dotnet test`)                                                                                                                                                                           |
+| Everything CI runs for TypeScript   | `deno task ci` (fmt:check, lint, check, test, test:alloc, codegen:check, build, check:bundle, e2e)                                                                                                                                                                         |
+| Unit tests only                     | `deno task test` (narrow permissions: read, write, `run=deno`, env)                                                                                                                                                                                                        |
+| PERF-05 allocation gates            | `deno task test:alloc` (`--expose-gc`); benches: `deno task bench` (`packages/` and `apps/`)                                                                                                                                                                               |
+| Browser e2e (Playwright)            | `TOYART_E2E=1 deno task e2e` (builds and tests sandbox and demo; skipped without it); once: `deno task e2e:install`; subset: `TOYART_E2E_ONLY=` / `TOYART_E2E_SKIP=` (comma-separated file name prefixes, how CI shards it; `server` runs the DevHost, needs the .NET SDK) |
+| Production bundle gating check      | `deno task check:bundle`, right after `deno task build`                                                                                                                                                                                                                    |
+| Format everything (TS + C#)         | `deno task format` (`deno fmt` + `dotnet format`); check only: `deno task format:check`                                                                                                                                                                                    |
+| Format one side                     | `deno task fmt` (TypeScript) / `dotnet format` (C#, rules from `.editorconfig`)                                                                                                                                                                                            |
+| Sandbox through the DevHost (5080)  | `deno task dev` (DevHost on http://localhost:5080; it starts Vite on 5173 when nothing answers there and proxies it, HMR included)                                                                                                                                         |
+| Sandbox with Vite alone (port 5173) | `deno task dev:vite` (no Game server: sign-in needs `deno task dev`)                                                                                                                                                                                                       |
+| Demo game dev server (port 5174)    | `deno task dev:demo`                                                                                                                                                                                                                                                       |
+| Visual regression (QA-04)           | `deno task visual` (`-- --local` for local baselines of your backend in `apps/sandbox/baselines/local/`)                                                                                                                                                                   |
+| Accept CI baselines                 | `deno task visual:accept <artifact dir>` (the unpacked `visual-regression` CI artifact)                                                                                                                                                                                    |
+| Frame-rate probe (real GPU, headed) | `deno task probe:fps` (`TOYART_E2E_CHANNEL=chrome` by default, or `msedge`)                                                                                                                                                                                                |
+| Regenerate Input Recordings         | `deno task recordings` (after a change that moves a recorded run; review the expect diffs)                                                                                                                                                                                 |
+| Regenerate generated code           | `deno task codegen` (after every edit to `protocol/schema.ts`, a Component schema, a document format or the Style Preset schema; also regenerates `schemas/`, every `content/schemas/` and the engine catalog)                                                             |
+| Import content (Assets, manifests)  | `deno task assets:import` (every Project; `--project <dir>` for one; `--migrate` rewrites documents to the current versions); check only: `deno task assets:check` (in `ci`)                                                                                               |
+| Regenerate the procedural toys      | `deno task assets:generate` (source GLBs and PNGs under `apps/*/content/source/`; `--check` in `ci`), then `deno task assets:import`                                                                                                                                       |
+| Engine catalog / JSON Schemas       | `deno task catalog` (`schemas/engine-catalog.json`; `--project <dir>` prints a project catalog) / `deno task schemas`; both also run by `codegen`                                                                                                                          |
+| Build / test C#                     | `dotnet build -c Release` / `dotnet test -c Release`                                                                                                                                                                                                                       |
+| NuGet packages                      | `dotnet pack -c Release -o artifacts/packages`                                                                                                                                                                                                                             |
+| Run the server                      | `dotnet run --project server/hosts/ToyArtEngine.DevHost` (`/healthz`, `/readyz`; Development, port 5080)                                                                                                                                                                   |
+| Native AOT binary                   | `dotnet publish server/hosts/ToyArtEngine.DevHost -c Release -r linux-x64` (`deno task --cwd apps/sandbox build` first embeds the client); smoke test: `deno task server:smoke <binary>`                                                                                   |
 
 `deno task` with no arguments lists every task. CI (`.github/workflows/ci.yml`) runs the same
-commands; Native AOT publish on Windows needs the Visual Studio C++ workload, so CI does it on Linux.
+commands; Native AOT publish on Windows needs the Visual Studio C++ workload (CI publishes win-x64,
+linux-x64 and linux-arm64 on native runners).
 
 ## Conventions
 

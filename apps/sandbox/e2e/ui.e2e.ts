@@ -125,7 +125,7 @@ Deno.test({
             );
             const walked: (string | null)[] = [];
             const stepperTexts: string[] = [];
-            for (const key of ["ArrowDown", "ArrowDown", "ArrowDown", "ArrowDown", "ArrowDown"]) {
+            for (const key of Array<string>(6).fill("ArrowDown")) {
               await tap(page, key);
               const state = await uiState(page);
               walked.push(state.focused?.key ?? null);
@@ -144,17 +144,19 @@ Deno.test({
               "menu.controls",
               "menu.language",
               "menu.theme",
+              "sandbox.account.title",
               "menu.restart",
               "menu.resume",
             ]);
             assertEquals(stepperTexts.length, 2, stepperTexts.join(" | "));
             const walkedUp: (string | null)[] = [];
-            for (let i = 0; i < 5; i++) {
+            for (let i = 0; i < 6; i++) {
               await tap(page, "ArrowUp");
               walkedUp.push(await focusedKey(page));
             }
             assertEquals(walkedUp, [
               "menu.restart",
+              "sandbox.account.title",
               "menu.theme",
               "menu.language",
               "menu.controls",

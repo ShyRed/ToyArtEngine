@@ -90,6 +90,23 @@ public sealed class LoginThrottleTests(FakeClockHost host) : IClassFixture<FakeC
         Assert.Equal("TAE8601", await AuthApi.CodeAsync(unknownUser));
     }
 
+    [Fact]
+    public async Task ConcurrentFailuresEachCount()
+    {
+        var username = AuthApi.NewUsername();
+        await host.RegisterAsync(username, AuthApi.GoodPassword, cancellationToken: TestContext.Current.CancellationToken);
+
+        var failures = await Task.WhenAll(Enumerable.Range(0, 5).Select(_ => LoginAsync(username, WrongPassword)));
+        foreach (var failure in failures)
+        {
+            failure.Dispose();
+        }
+
+        using var locked = await LoginAsync(username, AuthApi.GoodPassword);
+        Assert.Equal(HttpStatusCode.TooManyRequests, locked.StatusCode);
+        Assert.Equal("TAE8602", await AuthApi.CodeAsync(locked));
+    }
+
     private async Task<HttpResponseMessage> LoginAsync(string username, string password)
     {
         using var client = AuthApi.RawClient(host);

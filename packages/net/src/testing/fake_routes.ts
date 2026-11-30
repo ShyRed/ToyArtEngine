@@ -235,7 +235,9 @@ export function fakeRoutes(
       }
       case "POST /api/auth/refresh": {
         if (!csrf) return { response: problem(403, "TAE8613") };
-        const record = cookie === null ? undefined : state.refreshTokens.get(cookie);
+        // No cookie: no session to restore (204, as the server answers).
+        if (cookie === null) return { response: new Response(null, { status: 204 }) };
+        const record = state.refreshTokens.get(cookie);
         const session = record === undefined ? undefined : state.sessions.get(record.sessionId);
         if (record === undefined || session === undefined || session.revoked) {
           return { response: problem(401, "TAE8608"), cookie: null };

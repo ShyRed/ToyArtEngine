@@ -27,13 +27,13 @@ internal static class AssetUploads
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(project);
         var services = context.RequestServices;
-        var metrics = services.GetRequiredService<ContentMetrics>();
-        var logger = services.GetRequiredService<ILoggerFactory>().CreateLogger(ToyArtLogCategories.ForCategory("assets"));
+        var metrics = services.GetRequiredService<ToyArtMetrics>();
+        var logger = services.GetRequiredService<ILoggerFactory>().CreateLogger(ToyArtLogCategories.Assets);
         var fileName = context.Request.Headers[AssetEndpoints.FileNameHeader].ToString();
         try
         {
             var stored = await StoreAsync(context, project, fileName).ConfigureAwait(false);
-            metrics.UploadStored(stored.Size);
+            metrics.RecordUploadBytes(stored.Size);
             var accountId = ProjectRequests.AccountId(context);
             ContentLog.UploadStored(logger, stored.AssetId, stored.Size, accountId);
             context.Response.StatusCode = StatusCodes.Status201Created;
@@ -43,7 +43,7 @@ internal static class AssetUploads
         }
         catch (UploadRejectedException rejection)
         {
-            metrics.UploadRejected(rejection.Error.Code);
+            metrics.RecordUploadRejected(rejection.Error.Code);
             ContentLog.UploadRejected(logger, rejection.Error.Code, fileName);
             await ProblemResults.WriteAsync(context, rejection.Error, rejection.Problems).ConfigureAwait(false);
         }

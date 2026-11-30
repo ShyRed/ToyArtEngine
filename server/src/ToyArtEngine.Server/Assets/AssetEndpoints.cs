@@ -7,6 +7,7 @@ using ToyArtEngine.Server.Auth;
 using ToyArtEngine.Server.Diagnostics;
 using ToyArtEngine.Server.Hosting;
 using ToyArtEngine.Server.Projects;
+using ToyArtEngine.Server.Security;
 using ToyArtEngine.Server.Storage;
 
 namespace ToyArtEngine.Server.Assets;
@@ -14,9 +15,6 @@ namespace ToyArtEngine.Server.Assets;
 /// <summary>Maps <c>/api/projects/{projectId}/assets*</c> and <c>…/blobs/*</c> (§11.1). Called by MapToyArtEngine.</summary>
 internal static class AssetEndpoints
 {
-    /// <summary>The rate-limit policy of uploads (§6.2), defined by the hosting setup.</summary>
-    public const string UploadRateLimitPolicy = "toyart-upload";
-
     /// <summary>The header naming the uploaded file.</summary>
     public const string FileNameHeader = "X-ToyArt-File-Name";
 
@@ -31,7 +29,7 @@ internal static class AssetEndpoints
         const string Assets = ProjectRequests.RoutePrefix + "/assets";
         endpoints.MapPost(Assets, ProjectRequests.Handle(AssetUploads.UploadAsync))
             .RequireAuthorization(ToyArtPolicies.ProjectEditor)
-            .RequireRateLimiting(UploadRateLimitPolicy);
+            .RequireRateLimiting(RateLimitSetup.UploadPolicy);
         endpoints.MapGet(Assets, ProjectRequests.Handle(ListAsync)).RequireAuthorization(ToyArtPolicies.ProjectViewer);
         endpoints.MapGet(Assets + "/{assetId}", ProjectRequests.Handle(DownloadAsync)).RequireAuthorization(ToyArtPolicies.ProjectViewer);
         endpoints.MapDelete(Assets + "/{assetId}", ProjectRequests.Handle(DeleteAsync)).RequireAuthorization(ToyArtPolicies.ProjectEditor);

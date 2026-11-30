@@ -52,6 +52,10 @@ progress, budgets and hot reload, HTTP and file sources, and the Vite content pl
   emits the committed manifest and every listed file to `dist/content/` and never `source/`. The
   browser side (`connectContentChanges`) is wired by engine behind `import.meta.hot`, so production
   builds carry none of it.
+- **Without a Game server (M06).** `toyartNoGameServerPlugin()`, from the same subpath, answers
+  `POST /api/auth/refresh` with 204 in Vite's dev and preview servers, so a browser Game served by
+  Vite alone restores "no session" instead of logging a failed request. It lives here because Vite
+  code stays in `packages/assets/vite/` (layering rule); it has nothing to do with Assets otherwise.
 
 ```ts
 import { createGame } from "@toyart/engine";

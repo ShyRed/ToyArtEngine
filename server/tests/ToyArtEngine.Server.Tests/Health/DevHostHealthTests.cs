@@ -3,24 +3,11 @@ using System.Text.Json;
 using ToyArtEngine.Server.Tests.TestServer;
 using Xunit;
 
-namespace ToyArtEngine.Server.Tests;
+namespace ToyArtEngine.Server.Tests.Health;
 
-/// <summary>Smoke test: the DevHost starts through AddToyArtEngine/MapToyArtEngine, migrates and answers health checks.</summary>
-public sealed class HealthEndpointTests(ToyArtTestHost host) : IClassFixture<ToyArtTestHost>
+/// <summary>The DevHost (through AddToyArtEngine/MapToyArtEngine) migrates its database, reports it ready and no longer maps the old route.</summary>
+public sealed class DevHostHealthTests(ToyArtTestHost host) : IClassFixture<ToyArtTestHost>
 {
-    [Fact]
-    public async Task HealthzAnswersOk()
-    {
-        using var client = host.CreateClient();
-        var cancellationToken = TestContext.Current.CancellationToken;
-
-        using var response = await client.GetAsync(new Uri("/healthz", UriKind.Relative), cancellationToken);
-
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
-        Assert.Equal("ok", json.RootElement.GetProperty("status").GetString());
-    }
-
     [Fact]
     public async Task ReadyzReportsTheMigratedDatabase()
     {

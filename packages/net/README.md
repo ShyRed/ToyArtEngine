@@ -45,8 +45,10 @@ net.dispose();
   defaults to `location.origin` and is TAE8006 where there is none (Deno, workers). Nothing is sent
   until a method is called.
 - **`auth`**: `version` bumps on every sign-in, sign-out and Account change; `restore()` resolves
-  null when the cookie names no session (it never throws for that); `upgrade()` needs a signed-in
-  guest; `logout()` resolves offline too.
+  null when there is no session (it never throws for that: the server answers 204 when no refresh
+  cookie arrives, 401 TAE8608 for an unusable one); `upgrade()` needs a signed-in guest; `logout()`
+  resolves offline too. A page served by Vite alone gets the same 204 from
+  `toyartNoGameServerPlugin` (`@toyart/engine/vite`).
 - **`http.request(method, path, { json, body, headers, signal, keepalive })`**: adds
   `Authorization: Bearer <access token>` when signed in, refreshes proactively when the token
   expires within 60 s, and on a 401 TAE8606 refreshes once and retries once. Concurrent requests
@@ -58,14 +60,14 @@ net.dispose();
 
 ## Errors
 
-| Code    | Name                    | Level | Meaning                                                                                                     |
-| ------- | ----------------------- | ----- | ----------------------------------------------------------------------------------------------------------- |
-| TAE8001 | serverUnavailable       | warn  | The server could not be reached, or the answer was not from a ToyArtEngine server (HTML, no problem body).  |
-| TAE8002 | requestFailed           | error | The server answered with a problem; `details` carry `status`, `code` (TAE85xx–88xx), `title`, `problems`.   |
-| TAE8003 | notSignedIn             | error | A call that needs a session while signed out.                                                               |
-| TAE8004 | accountSettingsRejected | warn  | The Account's settings document could not be used (logged by `@toyart/engine`; local settings stay).        |
-| TAE8005 | sessionEnded            | warn  | A refresh was rejected with TAE8608 (expired, revoked or reused token); the client signed out locally.      |
-| TAE8006 | invalidServerUrl        | error | `serverUrl` is not an absolute http(s) URL, or there is no page origin.                                     |
+| Code    | Name                    | Level | Meaning                                                                                                    |
+| ------- | ----------------------- | ----- | ---------------------------------------------------------------------------------------------------------- |
+| TAE8001 | serverUnavailable       | warn  | The server could not be reached, or the answer was not from a ToyArtEngine server (HTML, no problem body). |
+| TAE8002 | requestFailed           | error | The server answered with a problem; `details` carry `status`, `code` (TAE85xx–88xx), `title`, `problems`.  |
+| TAE8003 | notSignedIn             | error | A call that needs a session while signed out.                                                              |
+| TAE8004 | accountSettingsRejected | warn  | The Account's settings document could not be used (logged by `@toyart/engine`; local settings stay).       |
+| TAE8005 | sessionEnded            | warn  | A refresh was rejected with TAE8608 (expired, revoked or reused token); the client signed out locally.     |
+| TAE8006 | invalidServerUrl        | error | `serverUrl` is not an absolute http(s) URL, or there is no page origin.                                    |
 
 ## Security rules (invariant S2)
 

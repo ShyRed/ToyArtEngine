@@ -172,15 +172,33 @@ internal sealed class AccountRepository(SqliteDatabase database)
             SqliteValues.Add(command, "$now", SqliteValues.FormatTime(now));
         }, cancellationToken);
 
-    /// <summary>A failed password sign-in: stores the new counter and lockout end (§9.5).</summary>
-    public Task<bool> RecordFailedLoginAsync(string id, int failedLogins, DateTimeOffset? lockedUntil, CancellationToken cancellationToken) =>
+    /// <summary>
+    /// A failed password sign-in (§9.5): increments the counter in one statement, so concurrent
+    /// failures each count, and returns the new count (0 when the Account does not exist).
+    /// </summary>
+    public async Task<int> IncrementFailedLoginsAsync(string id, CancellationToken cancellationToken)
+    {
+        await using var connection = await database.OpenAsync(cancellationToken).ConfigureAwait(false);
+        await using var command = connection.CreateCommand();
+        command.CommandText = "UPDATE accounts SET failed_logins = failed_logins + 1 WHERE id = $id RETURNING failed_logins;";
+        SqliteValues.Add(command, "$id", id);
+        var count = await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false);
+        return count is long value ? (int)value : 0;
+    }
+
+    /// <summary>
+    /// Stores the lockout end that belongs to <paramref name="failedLogins"/> failures; skipped when a
+    /// concurrent failure has moved the counter on (that one stores its own, longer lockout).
+    /// </summary>
+    public Task<bool> SetLockedUntilAsync(string id, int failedLogins, DateTimeOffset lockedUntil, CancellationToken cancellationToken) =>
         ExecuteUpdateAsync(command =>
         {
-            command.CommandText = "UPDATE accounts SET failed_logins = $failed, locked_until = $lockedUntil WHERE id = $id;";
+            command.CommandText = "UPDATE accounts SET locked_until = $lockedUntil WHERE id = $id AND failed_logins = $failed;";
             SqliteValues.Add(command, "$id", id);
             SqliteValues.Add(command, "$failed", failedLogins);
-            SqliteValues.Add(command, "$lockedUntil", lockedUntil is { } until ? SqliteValues.FormatTime(until) : null);
+            SqliteValues.Add(command, "$lockedUntil", SqliteValues.FormatTime(lockedUntil));
         }, cancellationToken);
+
 
     /// <summary>The Account linked to (provider, externalId), or null.</summary>
     public async Task<string?> FindExternalLoginAsync(string provider, string externalId, CancellationToken cancellationToken)

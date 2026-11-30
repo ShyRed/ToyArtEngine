@@ -115,15 +115,22 @@ export function createSession(
     if (wasSignedIn) notify();
   };
 
+  /** The server has no session for this browser: sign out locally (TAE8005 when one was signed in). */
+  const endSession = (): null => {
+    if (account !== null) log.warn(netErrors.sessionEnded({ serverUrl }));
+    signOut();
+    return null;
+  };
+
   const doRefresh = async (signal?: AbortSignal): Promise<AccountInfo | null> => {
     try {
       const response = await send("POST", "/api/auth/refresh", { headers: CSRF_HEADERS, signal });
+      // 204: no refresh cookie reached the server, so there is no session (anonymous page load).
+      if (response.status === 204) return endSession();
       return apply(response.body, account === null);
     } catch (error) {
       if (!isToyArtError(error, "TAE8002") || error.details.code !== "TAE8608") throw error;
-      if (account !== null) log.warn(netErrors.sessionEnded({ serverUrl }));
-      signOut();
-      return null;
+      return endSession();
     }
   };
 

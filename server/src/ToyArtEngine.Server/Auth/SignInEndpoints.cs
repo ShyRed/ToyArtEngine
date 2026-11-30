@@ -40,7 +40,7 @@ internal static class SignInEndpoints
             ? await password.SignInWithDetailsAsync(request, cancellationToken).ConfigureAwait(false)
             : new PasswordSignIn(await provider.SignInAsync(request, cancellationToken).ConfigureAwait(false), null);
 
-        var metrics = services.GetRequiredService<AuthMetrics>();
+        var metrics = services.GetRequiredService<ToyArtMetrics>();
         var logger = Logger(services);
         var account = result.AccountId is { } accountId
             ? await services.GetRequiredService<AccountRepository>().FindByIdAsync(accountId, cancellationToken).ConfigureAwait(false)
@@ -49,7 +49,7 @@ internal static class SignInEndpoints
         {
             var code = result.ErrorCode ?? ToyArtErrorCodes.InvalidCredentials;
             var locked = code == ToyArtErrorCodes.AccountLocked;
-            metrics.SignIn(provider.Name, locked ? AuthMetrics.Locked : AuthMetrics.Failure);
+            metrics.RecordSignIn(provider.Name, locked ? AuthMetrics.Locked : AuthMetrics.Failure);
             AuthLog.SignInFailed(logger, code, provider.Name);
             await ProblemResults.WriteAsync(context, ErrorOf(code, retryAfter), retryAfterSeconds: locked ? retryAfter ?? 1 : null)
                 .ConfigureAwait(false);
@@ -59,7 +59,7 @@ internal static class SignInEndpoints
         var sessions = services.GetRequiredService<AuthSessions>();
         account = await sessions.RecordSignInAsync(account, cancellationToken).ConfigureAwait(false);
         var session = await sessions.StartAsync(context, account, cancellationToken).ConfigureAwait(false);
-        metrics.SignIn(provider.Name, AuthMetrics.Success);
+        metrics.RecordSignIn(provider.Name, AuthMetrics.Success);
         AuthLog.SignedIn(logger, account.Id, provider.Name);
         await AuthEndpoints.WriteSessionAsync(context, StatusCodes.Status200OK, session).ConfigureAwait(false);
     }
@@ -79,16 +79,23 @@ internal static class SignInEndpoints
         var services = context.RequestServices;
         var cancellationToken = context.RequestAborted;
         var cookies = services.GetRequiredService<RefreshTokens>();
-        var metrics = services.GetRequiredService<AuthMetrics>();
+        var metrics = services.GetRequiredService<ToyArtMetrics>();
         var presented = RefreshTokens.Read(context.Request);
+        if (presented is null)
+        {
+            // No cookie: there is no session to restore. A 204 (not 401) keeps an anonymous page load
+            // free of failed requests; a presented but unusable token is still 401 TAE8608.
+            context.Response.StatusCode = StatusCodes.Status204NoContent;
+            context.Response.Headers.CacheControl = "no-store";
+            return;
+        }
+
         var now = services.GetRequiredService<TimeProvider>().GetUtcNow();
         var lifetime = services.GetRequiredService<IOptions<ToyArtOptions>>().Value.Auth.RefreshTokenLifetime;
         var replacement = RefreshTokens.NewToken();
-        var rotation = presented is null
-            ? new RefreshRotation(RefreshRotationOutcome.Unknown, null)
-            : await services.GetRequiredService<RefreshTokenRepository>()
-                .RotateAsync(RefreshTokens.Hash(presented), RefreshTokens.Hash(replacement), now, now + lifetime, cancellationToken)
-                .ConfigureAwait(false);
+        var rotation = await services.GetRequiredService<RefreshTokenRepository>()
+            .RotateAsync(RefreshTokens.Hash(presented), RefreshTokens.Hash(replacement), now, now + lifetime, cancellationToken)
+            .ConfigureAwait(false);
 
         var accounts = services.GetRequiredService<AccountRepository>();
         var account = rotation is { Outcome: RefreshRotationOutcome.Rotated, Session: { } active }
@@ -97,7 +104,7 @@ internal static class SignInEndpoints
         if (account is null)
         {
             var reused = rotation.Outcome == RefreshRotationOutcome.Reused;
-            metrics.Refresh(reused ? AuthMetrics.Reused : AuthMetrics.Rejected);
+            metrics.RecordRefresh(reused ? AuthMetrics.Reused : AuthMetrics.Rejected);
             if (reused)
             {
                 var logger = Logger(services);
@@ -111,7 +118,7 @@ internal static class SignInEndpoints
 
         await accounts.TouchAsync(account.Id, now, cancellationToken).ConfigureAwait(false);
         cookies.Write(context, replacement);
-        metrics.Refresh(AuthMetrics.Rotated);
+        metrics.RecordRefresh(AuthMetrics.Rotated);
         var session = services.GetRequiredService<AuthSessions>().Respond(account with { LastSeenAt = now }, rotation.Session!.Id, now);
         await AuthEndpoints.WriteSessionAsync(context, StatusCodes.Status200OK, session).ConfigureAwait(false);
     }

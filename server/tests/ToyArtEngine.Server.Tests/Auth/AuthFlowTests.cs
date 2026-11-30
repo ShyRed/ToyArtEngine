@@ -162,16 +162,20 @@ public sealed partial class AuthFlowTests(FakeProviderHost host) : IClassFixture
     [Fact]
     public async Task LogoutRevokesTheSessionAndClearsTheCookie()
     {
-        var session = await host.GuestAsync(cancellationToken: TestContext.Current.CancellationToken);
+        using var raw = AuthApi.RawClient(host);
+        using var guest = await AuthApi.PostAsync(raw, "/api/auth/guest");
+        var token = AuthApi.RefreshCookie(guest)!;
+        var accessToken = (await AuthApi.JsonAsync(guest)).GetProperty("accessToken").GetString()!;
 
-        using var logout = await AuthApi.CookieCallAsync(session.Client, "/api/auth/logout");
-        using var refresh = await AuthApi.CookieCallAsync(session.Client, "/api/auth/refresh");
-        using var client = host.AuthorizedClient(session.AccessToken);
+        using var logout = await AuthApi.CookieCallAsync(raw, "/api/auth/logout", token);
+        using var refresh = await AuthApi.CookieCallAsync(raw, "/api/auth/refresh", token);
+        using var client = host.AuthorizedClient(accessToken);
         using var account = await AuthApi.GetAsync(client, "/api/account");
 
         Assert.Equal(HttpStatusCode.NoContent, logout.StatusCode);
         Assert.Equal("", AuthApi.RefreshCookie(logout));
         Assert.Equal(HttpStatusCode.Unauthorized, refresh.StatusCode);
+        Assert.Equal("TAE8608", await AuthApi.CodeAsync(refresh));
         Assert.Equal(HttpStatusCode.Unauthorized, account.StatusCode);
     }
 

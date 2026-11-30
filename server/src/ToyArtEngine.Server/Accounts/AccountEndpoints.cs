@@ -89,15 +89,16 @@ internal static class AccountEndpoints
     {
         var services = context.RequestServices;
         var body = await RequestBodies.ReadBytesAsync(context.Request, AccountSettingsCheck.MaxBytes).ConfigureAwait(false);
-        if (AccountSettingsCheck.Reject(body) is { } reason)
+        var check = AccountSettingsCheck.Check(body);
+        if (check.CanonicalText is not { } canonicalText)
         {
-            await ProblemResults.WriteAsync(context, ServerErrors.InvalidAccountSettings(reason)).ConfigureAwait(false);
+            await ProblemResults.WriteAsync(context, ServerErrors.InvalidAccountSettings(check.Reason!)).ConfigureAwait(false);
             return;
         }
 
         var projectId = services.GetRequiredService<IOptions<ToyArtOptions>>().Value.Project.Id;
         var now = services.GetRequiredService<TimeProvider>().GetUtcNow();
-        var record = new AccountSettingsRecord(ToyArtClaims.AccountId(context.User), projectId, AccountSettingsCheck.Text(body!), now);
+        var record = new AccountSettingsRecord(ToyArtClaims.AccountId(context.User), projectId, canonicalText, now);
         await services.GetRequiredService<AccountSettingsRepository>().PutAsync(record, context.RequestAborted).ConfigureAwait(false);
         context.Response.StatusCode = StatusCodes.Status204NoContent;
     }

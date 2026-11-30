@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using ToyArtEngine.Server.Accounts;
+using ToyArtEngine.Server.Configuration;
 
 namespace ToyArtEngine.Server.Auth;
 
@@ -20,12 +21,11 @@ internal static class AuthServices
         ArgumentNullException.ThrowIfNull(engine);
         var services = engine.Services;
         services.TryAddSingleton(TimeProvider.System);
-        services.AddSingleton<SigningKeys>();
+        services.AddSingleton(provider => new SigningKeys(provider.GetRequiredService<SigningKeyResolver>()));
         services.AddSingleton<AccessTokens>();
         services.AddSingleton<RefreshTokens>();
         services.AddSingleton<LoginThrottle>();
         services.AddSingleton<PasswordPolicy>();
-        services.AddSingleton<AuthMetrics>();
         services.AddSingleton<AuthSessions>();
         services.AddSingleton<IAccountLinks, AccountLinks>();
         services.AddSingleton<PasswordAuthProvider>();

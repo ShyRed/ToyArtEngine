@@ -111,10 +111,12 @@ warning (access tokens do not survive a restart; refresh cookies do). Generate a
 `MapToyArtEngine` builds this order: migrations (a failure stops startup with **TAE8701**, a
 database newer than the server with **TAE8702**), forwarded headers when
 `ASPNETCORE_FORWARDEDHEADERS_ENABLED` is set, the exception handler (500 **TAE8504**), security
-headers, HSTS (HTTPS outside Development), Brotli and gzip compression, the rate limiter,
-authentication and authorization, the endpoints, and last the client fallback: the dev proxy in
-Development, otherwise client files with an SPA fallback. Unknown `/api/*` paths always answer a 404
-problem (**TAE8505**).
+headers, HSTS (HTTPS outside Development), Brotli and gzip compression, routing, WebSockets
+(Development only, for the HMR socket), authentication, the rate limiter (after authentication,
+because the per-Account limits need the Account), authorization, the client fallback and the
+endpoints. The client fallback acts only on requests that matched no endpoint (Game endpoints
+mapped after `MapToyArtEngine` included): the dev proxy in Development, otherwise client files with
+an SPA fallback. Unknown `/api/*` paths always answer a 404 problem (**TAE8505**).
 
 Every error answer is `application/problem+json` with a stable `code`:
 
@@ -140,7 +142,7 @@ The codes TAE8501–TAE8814 are listed in [docs/errors.md](../../../docs/errors.
 | `POST /api/auth/guest`                                       | anonymous            | `{ displayName? }` → 201 session + refresh cookie                                         |
 | `POST /api/auth/register`                                    | anonymous            | `{ username, password, displayName? }` → 201 session + cookie                             |
 | `POST /api/auth/login`                                       | anonymous            | `{ provider? = "password", username, password }` → 200 session + cookie                   |
-| `POST /api/auth/refresh`                                     | cookie + CSRF header | → 200 session + rotated cookie                                                            |
+| `POST /api/auth/refresh`                                     | cookie + CSRF header | → 200 session + rotated cookie; 204 without a cookie (no session)                         |
 | `POST /api/auth/logout`                                      | cookie + CSRF header | → 204, session revoked, cookie cleared                                                    |
 | `POST /api/auth/upgrade`                                     | `Player` (guests)    | `{ username, password, displayName? }` → 200 session; keeps the Account id and its data   |
 | `GET`, `PATCH /api/account`                                  | `Player`             | the Account (`PATCH { displayName }`)                                                     |

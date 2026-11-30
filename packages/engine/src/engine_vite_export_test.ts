@@ -9,12 +9,14 @@
 import { assertEquals, assertStrictEquals } from "@std/assert";
 import * as engine from "../mod.ts";
 import * as engineVite from "../vite.ts";
-import { toyartContentPlugin } from "@toyart/assets/vite";
+import { toyartContentPlugin, toyartNoGameServerPlugin } from "@toyart/assets/vite";
 
-Deno.test("@toyart/engine/vite re-exports toyartContentPlugin; mod.ts does not", async () => {
+Deno.test("@toyart/engine/vite re-exports the two Vite plugins; mod.ts does not", async () => {
   assertStrictEquals(engineVite.toyartContentPlugin, toyartContentPlugin);
-  assertEquals(Object.keys(engineVite), ["toyartContentPlugin"]);
+  assertStrictEquals(engineVite.toyartNoGameServerPlugin, toyartNoGameServerPlugin);
+  assertEquals(Object.keys(engineVite).sort(), ["toyartContentPlugin", "toyartNoGameServerPlugin"]);
   assertEquals("toyartContentPlugin" in engine, false);
+  assertEquals("toyartNoGameServerPlugin" in engine, false);
   const config = JSON.parse(await Deno.readTextFile(new URL("../deno.json", import.meta.url)));
   assertEquals(config.exports["./vite"], "./vite.ts");
 });

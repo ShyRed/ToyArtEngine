@@ -29,13 +29,6 @@ import {
 } from "@toyart/engine";
 import { listItem, menuButton, uiDocument } from "./pause_screen.ts";
 
-declare module "@toyart/engine" {
-  interface ResourceTypes {
-    /** The Game's net client (M06 §13.2); null when Accounts are disabled. */
-    net: NetClient | null;
-  }
-}
-
 /** Props of the Account Screen. */
 export interface AccountScreenProps {
   /** The Game's net client, or null (the Screen then only says it needs the server). */

@@ -1,4 +1,6 @@
 using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
@@ -59,6 +61,20 @@ public sealed class HostingExtensionsTests
         var endpoints = app.App.Services.GetRequiredService<Microsoft.AspNetCore.Routing.EndpointDataSource>().Endpoints;
         var me = Assert.Single(endpoints, endpoint => endpoint.DisplayName?.Contains("/api/game/me", StringComparison.Ordinal) == true);
         Assert.Equal(ToyArtPolicies.Player, me.Metadata.GetMetadata<IAuthorizeData>()?.Policy);
+
+        // The engine's scheme and policy guard the Game's endpoint: 401 TAE8606 without a token, 200 with one.
+        using var anonymous = await client.GetAsync(new Uri("/api/game/me", UriKind.Relative), TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.Unauthorized, anonymous.StatusCode);
+        using var problem = JsonDocument.Parse(await anonymous.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        Assert.Equal("TAE8606", problem.RootElement.GetProperty("code").GetString());
+
+        using var guest = await client.PostAsync(new Uri("/api/auth/guest", UriKind.Relative), JsonContent.Create(new { }), TestContext.Current.CancellationToken);
+        using var session = JsonDocument.Parse(await guest.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        using var request = new HttpRequestMessage(HttpMethod.Get, new Uri("/api/game/me", UriKind.Relative));
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", session.RootElement.GetProperty("accessToken").GetString());
+        using var signedIn = await client.SendAsync(request, TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.OK, signedIn.StatusCode);
+        Assert.Equal("me", await signedIn.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
     }
 
     [Fact]

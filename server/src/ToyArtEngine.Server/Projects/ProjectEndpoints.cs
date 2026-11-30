@@ -76,7 +76,7 @@ internal static class ProjectEndpoints
             return;
         }
 
-        context.RequestServices.GetRequiredService<ContentMetrics>().DocumentSaved(store.Mode);
+        context.RequestServices.GetRequiredService<ToyArtMetrics>().RecordDocumentSaved(store.Mode);
         context.Response.StatusCode = result.Status == SaveStatus.Created ? StatusCodes.Status201Created : StatusCodes.Status200OK;
         context.Response.Headers.ETag = ProjectRequests.Quote(result.Revision!);
         if (result.Status == SaveStatus.Created)
@@ -100,7 +100,7 @@ internal static class ProjectEndpoints
             return;
         }
 
-        context.RequestServices.GetRequiredService<ContentMetrics>().DocumentSaved(store.Mode);
+        context.RequestServices.GetRequiredService<ToyArtMetrics>().RecordDocumentSaved(store.Mode);
         context.Response.StatusCode = StatusCodes.Status204NoContent;
     }
 

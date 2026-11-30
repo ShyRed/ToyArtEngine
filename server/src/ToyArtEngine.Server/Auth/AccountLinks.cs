@@ -1,4 +1,5 @@
 using ToyArtEngine.Server.Accounts;
+using ToyArtEngine.Server.Diagnostics;
 using ToyArtEngine.Server.Storage;
 
 namespace ToyArtEngine.Server.Auth;
@@ -8,7 +9,7 @@ namespace ToyArtEngine.Server.Auth;
 /// <c>external_logins</c>, or creates a registered Account without password and the link in one
 /// transaction.
 /// </summary>
-internal sealed class AccountLinks(AccountRepository accounts, AuthMetrics metrics, TimeProvider time) : IAccountLinks
+internal sealed class AccountLinks(AccountRepository accounts, ToyArtMetrics metrics, TimeProvider time) : IAccountLinks
 {
     /// <inheritdoc/>
     public async ValueTask<string> FindOrCreateAsync(
@@ -37,7 +38,7 @@ internal sealed class AccountLinks(AccountRepository accounts, AuthMetrics metri
         var id = await accounts.FindOrCreateExternalAsync(provider, externalId, account, cancellationToken).ConfigureAwait(false);
         if (id == account.Id)
         {
-            metrics.AccountCreated(AuthMetrics.Registered);
+            metrics.RecordAccountCreated(AuthMetrics.Registered);
         }
 
         return id;

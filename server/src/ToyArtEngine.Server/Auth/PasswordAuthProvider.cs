@@ -57,9 +57,11 @@ internal sealed class PasswordAuthProvider(
         var verification = PasswordHasher.Verify(password, storedHash, iterations);
         if (!verification.Matches)
         {
-            var failures = account.FailedLogins + 1;
-            await accounts.RecordFailedLoginAsync(account.Id, failures, throttle.LockedUntilAfterFailure(failures, now), cancellationToken)
-                .ConfigureAwait(false);
+            var failures = await accounts.IncrementFailedLoginsAsync(account.Id, cancellationToken).ConfigureAwait(false);
+            if (throttle.LockedUntilAfterFailure(failures, now) is { } lockedUntil)
+            {
+                await accounts.SetLockedUntilAsync(account.Id, failures, lockedUntil, cancellationToken).ConfigureAwait(false);
+            }
             return Failed(ToyArtErrorCodes.InvalidCredentials);
         }
 

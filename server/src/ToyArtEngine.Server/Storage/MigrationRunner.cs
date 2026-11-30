@@ -40,7 +40,7 @@ internal sealed partial class MigrationRunner
         ArgumentNullException.ThrowIfNull(loggerFactory);
         _database = database;
         _metrics = metrics;
-        _logger = loggerFactory.CreateLogger(ToyArtLogCategories.ForCategory("storage"));
+        _logger = loggerFactory.CreateLogger(ToyArtLogCategories.Storage);
         _migrations = [.. migrations.OrderBy(migration => migration.Version)];
     }
 

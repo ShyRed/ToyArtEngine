@@ -3,7 +3,9 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.Data.Sqlite;
+using Microsoft.Extensions.Logging.Console;
 
 namespace ToyArtEngine.Server.Tests.TestServer;
 
@@ -55,6 +57,13 @@ public class ToyArtTestHost : WebApplicationFactory<Program>
             ["ToyArt:Project:Id"] = ProjectId,
             ["ToyArt:Project:ContentRoot"] = ContentRoot,
             ["ToyArt:Auth:SigningKey"] = SigningKey,
+
+            // Every TestServer request comes from one IP, and a test class shares one host: limits high
+            // enough that no test meets them by accident. RateLimitTests sets its own low limits.
+            ["ToyArt:RateLimits:PerIpPerMinute"] = "100000",
+            ["ToyArt:RateLimits:AuthPerIpPerMinute"] = "100000",
+            ["ToyArt:RateLimits:PerAccountPerMinute"] = "100000",
+            ["ToyArt:RateLimits:UploadsPerAccountPerMinute"] = "100000",
         };
         foreach (var (key, value) in settings ?? new Dictionary<string, string?>())
         {
@@ -140,6 +149,13 @@ public class ToyArtTestHost : WebApplicationFactory<Program>
         {
             builder.UseSetting(key, value);
         }
+
+        // Keep test output readable: Testing writes JSON console logs (§6.3); only the console provider goes.
+        builder.ConfigureTestServices(services =>
+        {
+            var console = services.Where(service => service.ImplementationType == typeof(ConsoleLoggerProvider)).ToList();
+            console.ForEach(service => services.Remove(service));
+        });
     }
 
     /// <inheritdoc/>

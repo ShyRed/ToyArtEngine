@@ -219,6 +219,23 @@ entry `engine → net`).
 `tools/server/aot_smoke.ts` (+ test), `tools/server/dev.ts` is **not** added (the DevHost starts
 Vite itself), `deno.json` tasks (§14.2).
 
+Implementation note (stream A): internal types the tree above does not name:
+`Configuration/ProjectStorageModes` (the files/database default rule),
+`Hosting/ClientFallbackMiddleware`, `Hosting/UnhandledExceptionMiddleware` and
+`Hosting/ToyArtLogging`. `Hosting/EndpointPolicies` is a static class holding the S4 allow-list and
+a `Violations()` check.
+
+Implementation note (stream E): the engine wiring also touches `engine_plugin.ts` (the `net`
+Resource and `EngineWiring.net`), `game.ts` (`GameBase.net`), `game_handle.ts` (restore at the top
+of `start()`, `awaitAccountRestore()` before the first Frame, glue disposal in `stop()`) and
+`automation.ts` (`ToyArtAutomation` extends `NetAutomation`), and adds the internal files
+`engine/src/net/settings_mirror.ts`, `engine/src/settings/settings_adopt.ts`,
+`net/src/session.ts` and `net/src/testing/fake_routes.ts`.
+
+Implementation note (integration): the Vite side of the client gains
+`packages/assets/vite/no_game_server_plugin.ts` (`toyartNoGameServerPlugin`, re-exported by
+`@toyart/engine/vite`; see §13.3).
+
 ---
 
 ## 3. Configuration and options (SRV-20, SEC-10)
@@ -352,6 +369,21 @@ missing in `Development` or `Testing` → a random 32-byte key per process plus 
 **TAE8501** at startup (Fix names `TOYART__AUTH__SIGNINGKEY` and `openssl rand -base64 32`). The
 key is never logged (S2).
 
+Implementation note (stream A): `ToyArtOptionsValidator` (an `IValidateOptions`, no data
+annotations, registered with `ValidateOnStart`) collects every problem and throws one TAE8503
+`ToyArtException` made of `- path: message` lines itself, instead of returning a failed
+`ValidateOptionsResult`, so startup fails with the TAE code (S6). `MapToyArtEngine` reads the
+options and resolves `SigningKeyResolver` before it runs migrations, so TAE8503 and TAE8501 come
+first. Rules beyond the table: Storage paths must not be empty; `LockoutBase`, `LockoutMax` and
+`LockoutThreshold` must be positive; `PreviousSigningKey` gets the same base64/32-byte check as
+`SigningKey`; a whitespace-only `Security:ContentSecurityPolicy` is rejected; a whitespace
+`SigningKey` counts as missing.
+
+Implementation note (stream C, integration): stream C resolved the keys a second time in
+`Auth/SigningKeys` (with its own warning). At integration `SigningKeys` became a holder that takes
+`CurrentKey` and `PreviousKey` from `SigningKeyResolver`, which alone owns TAE8501, the format
+checks (through the validator) and the one warning about a generated key.
+
 ---
 
 ## 4. Hosting (SRV-01, SRV-28)
@@ -399,6 +431,11 @@ public sealed class ToyArtEngineBuilder
 leaves out: routing, authentication and authorization, the rate limiter, response compression).
 A second call throws `InvalidOperationException` ("AddToyArtEngine was already called").
 
+Implementation note (stream A): `AddToyArtEngine` invokes the `configure` callback twice: once on
+the bound options (as usual) and once on a snapshot that picks the console log format before the
+container exists. `ToyArtEngineHostingExtensions` is `public static partial class` (for
+`[LoggerMessage]`); its public members are unchanged.
+
 ### 4.2 Pipeline order (`MapToyArtEngine`)
 
 1. Run migrations synchronously (§8.2); a failure throws (S6).
@@ -420,6 +457,16 @@ Endpoints are minimal APIs compiled by the Request Delegate Generator
 (`<EnableRequestDelegateGenerator>true</EnableRequestDelegateGenerator>` in the library) or plain
 `RequestDelegate`s; no reflection-based binding. Every endpoint declares a policy (S4):
 `AllowAnonymous()` or one of `ToyArtPolicies.*` (§9.6).
+
+Implementation note (stream A): the order is forwarded headers, exception handler, security
+headers, HSTS, compression, `UseRouting`, `UseWebSockets` (Development only), `UseAuthentication`,
+`UseRateLimiter`, `UseAuthorization`, client fallback, endpoints. Authentication runs before the
+rate limiter because `toyart-account` and `toyart-upload` partition by Account id, which is known
+only after authentication; `UseRouting` is explicit so the limiter policies and the fallback see
+the matched endpoint. The client fallback (`ClientFallbackMiddleware`) sits before endpoint
+execution but acts only when `context.GetEndpoint()` is null, because `WebApplication` runs the
+endpoints at the end of the pipeline; Game endpoints mapped after `MapToyArtEngine` still match
+first. A path that exists with another method gets ASP.NET's 405, not TAE8505.
 
 ### 4.3 Extension points (SRV-28)
 
@@ -496,6 +543,9 @@ build without `dist/` embeds nothing and prints an MSBuild message (importance h
 warning): "ToyArtEngine: apps/sandbox/dist not found; run `deno task build` first to embed the
 client".
 
+Implementation note (stream A): when `ToyArt:Client:Directory` names a folder that does not exist,
+the server treats it as "no client" and logs TAE8506 once; it does not fail startup.
+
 ### 5.2 Static serving and caching (SRV-02, AST-15)
 
 `ClientFilesMiddleware` handles GET and HEAD:
@@ -566,6 +616,11 @@ styles by three.js, the Overlay and Vite's style injection (scripts stay strict)
 or demo needs more, the stream widens the default here with a reason; the `server` e2e (§16.3)
 fails on any `securitypolicyviolation` event.
 
+Implementation note (stream A): in Development the default CSP gains `ws: wss:` in `connect-src`
+(Vite's HMR socket) only when `Security:ContentSecurityPolicy` is unset; a configured CSP is used
+exactly as written in every environment. On non-HTML answers a `Content-Security-Policy` header
+that came from upstream (Vite) is removed.
+
 ### 6.2 Rate limits (SRV-21, SEC-04)
 
 ASP.NET Core's rate limiter, fixed one-minute windows, `QueueLimit = 0`:
@@ -580,6 +635,14 @@ ASP.NET Core's rate limiter, fixed one-minute windows, `QueueLimit = 0`:
 A rejection is a 429 problem **TAE8502** with `Retry-After` (seconds to the end of the window).
 WebSocket message limits come with M09 (§18).
 
+Implementation note (stream A): `toyart-account` is not a named policy but the second half of a
+chained global limiter: per Account id (per IP when anonymous) on every `/api` endpoint without
+`IAllowAnonymous` metadata, so every authenticated `/api` endpoint, the Game's included, is covered
+without `RequireRateLimiting`. `toyart-auth` and `toyart-upload` are named policies
+(`RateLimitSetup.AuthPolicy`, `RateLimitSetup.UploadPolicy`); the auth and upload routes use these
+constants. The global per-IP limit exempts health (`DisableRateLimiting`) and dev-proxy requests
+(Development, no endpoint, not `/api`).
+
 ### 6.3 Logging (SRV-19)
 
 New `ILogger` categories in `ToyArtLogCategories`: `Server` (`ToyArtEngine.Server`: hosting, dev
@@ -587,6 +650,11 @@ proxy, Vite), `Auth`, `Storage`, `Assets` (TS names `server`, `auth`, `storage`,
 grows). JSON console (`AddJsonConsole`, UTC ISO timestamps) when `Logging.Json` is true or null
 outside Development; the simple console otherwise. Messages use structured values (`{AccountId}`,
 `{AssetId}`, `{Code}`) and never secrets (S2). A logged `ToyArtException` puts its code first.
+
+Implementation note (integration): stream C logged under `ForCategory("auth")` and stream D under
+`ForCategory("assets")` before stream A added `ToyArtLogCategories.Server`, `Auth`, `Storage` and
+`Assets`; every call site now uses the constants (same values). The TS side keeps no list of
+categories that mirrors C#, so nothing changed there.
 
 ### 6.4 Metrics (SRV-19)
 
@@ -608,6 +676,12 @@ Instrument names are API: `toyart.accounts.created` (counter, tag `kind`: `guest
 (its own exporter packages plus `AddMeter(ToyArtMetrics.MeterName)`), documented in the server
 README; the engine references no OpenTelemetry package. Tick, Player and generation instruments
 arrive with M09 and M12.
+
+Implementation note (streams A, C, D, integration): the instrument-name constants of
+`ToyArtMetrics` are internal (the public API stays `MeterName`), and features record through
+internal `Record…` methods. Streams C and D first created their instruments in their own classes
+(`AuthMetrics`, `ContentMetrics`) on the same meter; at integration every instrument moved into
+`ToyArtMetrics` so each exists once, and `AuthMetrics` kept only the tag values.
 
 ---
 
@@ -837,6 +911,15 @@ names throw at startup (TAE8503). The built-in `PasswordAuthProvider` reads
 wrong username or password (same answer, same work: an unknown username verifies against a fixed
 dummy hash, so timing does not reveal which part was wrong).
 
+Implementation note (stream C): an Account created through `IAccountLinks` gets a generated
+username `<provider (at most 20 chars)>.<8 hex>`, for example `fake.3f9a0c1d`: a NULL username
+marks a guest (§8.3) and these Accounts are registered. No password is stored, so nobody can sign
+in to them with a password.
+
+Implementation note (stream C): an `IAuthProvider` returns only an error code, so the login endpoint
+takes `Retry-After` for TAE8602 from an internal `PasswordAuthProvider.SignInWithDetailsAsync` for
+the built-in provider; a custom provider that returns TAE8602 gets `Retry-After: 1`.
+
 ### 9.4 Tokens (SEC-01, ADR 0057)
 
 **Access token** (`AccessTokens`): `tae1.<payload>.<mac>` where `payload` is base64url (no padding)
@@ -861,6 +944,9 @@ is cleared.
 **CSRF:** `refresh` and `logout` require the header `X-ToyArt-Csrf: 1` (403 **TAE8613** without
 it). The server sends no CORS headers (S7), so other sites cannot add it.
 
+Implementation note (integration): signing keys come from `SigningKeyResolver` (§3 note); the
+authentication handler looks up the Session on every request, so sign-out takes effect at once.
+
 ### 9.5 Login throttling (SEC-02)
 
 Per Account: each failed password sign-in increments `failed_logins`; at `LockoutThreshold`
@@ -868,6 +954,11 @@ Per Account: each failed password sign-in increments `failed_logins`; at `Lockou
 LockoutMax)` (30 s, 60 s, 120 s … 15 min). While locked, sign-in answers 429 **TAE8602** with
 `Retry-After` without checking the password (no oracle). A successful sign-in resets the counter.
 Per IP the `toyart-auth` rate limit (§6.2) applies on top.
+
+Implementation note (integration): a failure increments `failed_logins` in one SQL statement
+(`UPDATE … SET failed_logins = failed_logins + 1 … RETURNING`) and stores the lockout end only while
+the counter still has that value, so concurrent wrong passwords each count and a later, longer
+lockout is never overwritten by a shorter one (`LoginThrottleTests.ConcurrentFailuresEachCount`).
 
 ### 9.6 Authorization (SEC-06)
 
@@ -901,7 +992,7 @@ Bodies are JSON; `SessionResponse` = `{ "accessToken": string, "expiresIn": numb
 | `POST /api/auth/guest`                                       | anonymous (auth limit)                           | `{ displayName? }` → 201 `SessionResponse` + refresh cookie                                                                       |
 | `POST /api/auth/register`                                    | anonymous (auth limit)                           | `{ username, password, displayName? }` → 201 `SessionResponse` + cookie; 409 TAE8604, 422 TAE8603/TAE8605                         |
 | `POST /api/auth/login`                                       | anonymous (auth limit)                           | `{ provider? = "password", … }` → 200 `SessionResponse` + cookie; 401 TAE8601, 429 TAE8602, 404 TAE8611 (no provider)             |
-| `POST /api/auth/refresh`                                     | anonymous (auth limit, cookie + `X-ToyArt-Csrf`) | → 200 `SessionResponse` + rotated cookie; 401 TAE8608                                                                             |
+| `POST /api/auth/refresh`                                     | anonymous (auth limit, cookie + `X-ToyArt-Csrf`) | → 200 `SessionResponse` + rotated cookie; 401 TAE8608; 204 without a cookie (note)                                                |
 | `POST /api/auth/logout`                                      | anonymous (cookie + `X-ToyArt-Csrf`)             | → 204, session revoked, cookie cleared (also 204 without a cookie)                                                                |
 | `POST /api/auth/upgrade`                                     | `Player` (guest only)                            | `{ username, password, displayName? }` → 200 `SessionResponse` + cookie; 409 TAE8609 when not a guest                             |
 | `GET /api/account`                                           | `Player`                                         | → 200 `AccountDto`                                                                                                                |
@@ -914,6 +1005,28 @@ Bodies are JSON; `SessionResponse` = `{ "accessToken": string, "expiresIn": numb
 
 The server stores the settings document as canonical JSON (§12) and never interprets its units:
 validation of its body stays in `@toyart/engine` (ADR 0053), which also migrates older versions.
+
+Implementation note (stream C, integration): `PUT /api/account/settings` checks the body with
+`DocumentNormalizer` (16 KiB, the M04 normalization: unsafe integers, lone surrogates, banned keys,
+depth and count limits) plus the envelope (`type` `"settings"`, integer `formatVersion` ≥ 1) and
+stores `CanonicalJson.Format` of it. Stream C stored the text as sent because the Documents code
+was stream D's; the integration wired it in.
+
+Implementation note (stream C): status codes the table leaves open: an invalid role in
+`PUT /api/admin/accounts/{id}/roles` (anything but editor/admin/player) and an invalid member role
+answer 422 TAE8605 with path `roles` or `role`. A missing or malformed JSON body (or one over
+64 KiB) is read as an empty body, so each route answers its own validation problem (TAE8605 for
+register, TAE8601 for login) instead of a framework 400. Session answers carry
+`Cache-Control: no-store`. Upgrade revokes the guest's current Session and starts a new one (new
+cookie and access token, same Account id), so the guest's old access token stops working at once;
+register and upgrade without `displayName` default it to the username.
+
+Implementation note (integration): `POST /api/auth/refresh` without any `toyart_refresh` cookie
+answers **204** (no session to restore, `Cache-Control: no-store`) instead of 401 TAE8608. Every
+browser Game restores its session in `start()`, and browsers log every 4xx answer as a console
+error, so an anonymous page load would otherwise always log one; a presented token that is
+unknown, expired, revoked or reused is still 401 TAE8608. `@toyart/net` and the fake server treat
+204 as "no session" (§13.1).
 
 ---
 
@@ -945,6 +1058,10 @@ internal interface IDocumentStore   // FileDocumentStore, DatabaseDocumentStore
 }
 ```
 
+Implementation note (stream D): `IDocumentStore` has two internal members beyond the interface
+above: `Mode` (`"files"`/`"database"`, the `toyart.documents.saved` tag) and `HistorySource`
+(`"git"`/`"database"`, the history answer's `source`).
+
 ### 10.2 Files mode (Development default, SRV-31)
 
 - **Index:** the store scans `ContentRoot` for `*.json` files (excluding `imported/`, `schemas/`,
@@ -961,6 +1078,11 @@ internal interface IDocumentStore   // FileDocumentStore, DatabaseDocumentStore
   reloads the document in place (the Development half of AST-09 "server-side edits").
 - **Deletes** remove the file. Files are never written outside `ContentRoot` (resolved path check).
 
+Implementation note (stream D): files-mode history answers `{ source: "git", revisions: [] }`; a
+missing document's history is 404 TAE8807. A new document whose target path is already taken by
+another file (with no id or another id) is a 409 TAE8805 conflict naming that file's revision; the
+file is never overwritten.
+
 ### 10.3 Database mode (Production default)
 
 Reads return the newest `document_revisions` row (404 when its `text` is NULL), else the base file
@@ -968,6 +1090,10 @@ from `ContentRoot` when configured (read-only), else 404 **TAE8807**. Saves appe
 `n + 1` with the canonical text and its content hash (§12) in one transaction; deletes append a
 revision with NULL text. Saving an unchanged document (same content hash) appends nothing and
 returns the current revision.
+
+Implementation note (stream D): in database mode a base-only document returns an empty history.
+Deletion Revisions store the content hash of no bytes (`DatabaseDocumentStore.DeletedContentHash`)
+because `content_hash` is NOT NULL.
 
 ### 10.4 Validation (S5)
 
@@ -978,6 +1104,12 @@ rules of M04 §3 (no unsafe integers, no lone surrogates, no `__proto__`/`constr
 keys, depth and count limits). Every failure is one problem of 422 **TAE8806**. Component bodies
 are not validated here (§0).
 
+Implementation note (stream D): `DocumentLimits.MaxBytes` is 8 MiB, not 4 MiB: the server mirrors
+`DEFAULT_DOCUMENT_LIMITS` of `@toyart/assets` (`maxBytes: 8 * 1024 * 1024`), so it accepts every
+document a client can load. `type` must be a non-empty string. `NormalizationResult` carries a
+third field, `Partial` (the root object minus rejected values), so one TAE8806 answer lists the
+envelope problems together with the normalization problems.
+
 ### 10.5 HTTP API (projects)
 
 | Method and route                                            | Policy          | Answer                                                                                                                                                                                                 |
@@ -987,6 +1119,10 @@ are not validated here (§0).
 | `PUT /api/projects/{projectId}/documents/{assetId}`         | `ProjectEditor` | create: `If-None-Match: *`; update: `If-Match: "<revision>"`; neither → 428 **TAE8813**. → 201/200 `{ "id", "revision" }` + `ETag`; stale → 409 **TAE8805** with `{ "currentRevision" }` in `problems` |
 | `DELETE /api/projects/{projectId}/documents/{assetId}`      | `ProjectEditor` | `If-Match` required → 204; stale → 409 TAE8805                                                                                                                                                         |
 | `GET /api/projects/{projectId}/documents/{assetId}/history` | `ProjectViewer` | 200 `{ "source": "git" \| "database", "revisions": [{ "revision", "authorId", "createdAt", "contentHash", "deleted" }] }` newest first                                                                 |
+
+Implementation note (stream D): an `If-Match` on a document that does not exist is 404 TAE8807,
+not 409. The routes check `{projectId}` themselves (404 TAE8809) as well as the auth handler, so
+the check holds whatever policy a route carries.
 
 ---
 
@@ -1010,6 +1146,10 @@ are not validated here (§0).
   `texture.` or `mesh.`, kebab name, M04 rules; else 422 TAE8808), otherwise derived like the M04
   importer: kind prefix + the file stem in kebab case (`Wood_Crate.png` is rejected by the name
   rule; `wood-crate.png` → `texture.wood-crate`).
+
+Implementation note (stream D): the blob route answers 404 TAE8811 for unknown or malformed hashes
+and serves the media type of the first Asset row with that hash in this Project
+(`AssetRepository` gained no hash lookup).
 
 ### 11.2 Validation order (S5)
 
@@ -1037,6 +1177,12 @@ are not validated here (§0).
 
 A rejection deletes the temp file and increments `toyart.uploads.rejected{code}`.
 
+Implementation note (stream D): upload file names are not lower-cased; they must already be lower
+case (`Wood_Crate.png` breaks the name rule, TAE8814). An `X-ToyArt-Asset-Id` that is not a valid
+Asset ID is TAE8808 before the body is read; its prefix is checked against the sniffed kind after
+validation. Validation reads headers only: a PNG or JPEG with a valid header and arbitrary
+trailing bytes is accepted; pixel data is never decoded.
+
 ### 11.3 Files mode (SRV-31)
 
 In files mode a stored upload is also written to `<ContentRoot>/source/uploads/<file name>` plus
@@ -1045,6 +1191,10 @@ the Asset ID; exact fields from `@toyart/assets`), so `deno task assets:import` 
 artist file and it lands in git. An existing file of that name with other bytes is 409 TAE8812.
 Delete removes both files. The server-generated manifest part of SRV-13 (AST-02 "generated by the
 server") is deferred to M08, which is the first consumer of uploaded Assets at runtime (§18).
+
+Implementation note (stream D): in files mode a sidecar that names another Asset ID also blocks an
+upload (409 TAE8812), not only a source file with other bytes; an existing source with identical
+bytes is adopted.
 
 ---
 
@@ -1074,6 +1224,18 @@ key order with head keys and `$overrides`, non-BMP vs BMP keys, escapes, `1e21`,
 (`packages/assets/src/documents/canonical_json_vectors_test.ts`) asserts every case equals
 `formatDocument(input)` so the fixture cannot drift; `Documents/CanonicalDocumentTests.cs` reads
 both fixtures (linked like `chunk-keys.json`).
+
+Implementation note (stream D): `schemas/fixtures/canonical-json.json` cannot hold an accepted
+`1e21` case: every number from 2^53 up is an unsafe integer, so `formatDocument` throws TAE7208
+and canonical output never contains exponent notation for large numbers. Rejected cases carry
+`{ name, note, inputText, error }` (the input as JSON text, because `binary_document_test` D1
+encodes every JSON file under `schemas/`); accepted cases carry `{ name, note, input, text }`.
+`JavaScriptNumberFormat` still writes `1e+21` and is unit-tested for it.
+
+Implementation note (stream D): `CanonicalMessagePack` sorts map keys by plain UTF-16 code units
+(`string.CompareOrdinal`), not `compareDocumentKeys`: that is what `encodeDocumentBinary` does
+(msgpack `sortKeys`), and the `document-binary.json` vectors require it (`formatVersion` before
+`type`). "Keys in canonical order" above means that order for the binary form.
 
 ---
 
@@ -1186,6 +1348,13 @@ with TAE8608 signs out locally and logs **TAE8005** (warn). `fake_server.ts` imp
 of §9.7 (guest, register, login, refresh with rotation, logout, upgrade, account settings) in
 memory for tests, including problem bodies.
 
+Implementation note (stream E): `AccountSettingsApi.get()` returns `JSON.stringify` of the parsed
+body, not the raw response text; the server stores canonical JSON and `adopt` parses it again.
+
+Implementation note (integration): a `POST /api/auth/refresh` answered 204 (no refresh cookie,
+§9.7 note) resolves `restore()` to null; when an Account was signed in it signs out locally with
+the TAE8005 warning, like TAE8608.
+
 ### 13.2 Engine options and the `net` Resource
 
 ```ts
@@ -1212,6 +1381,14 @@ The Resource **`net`** (`game.net: NetClient | null`, null when disabled) is cre
 `createNetClient` options; the engine accepts `net?: { fetch?: typeof fetch }` in
 `HeadlessGameOptions` for that).
 
+Implementation note (stream E): the `net` Resource is registered by the engine Plugin
+(`engine_plugin.ts`: `EngineWiring.net`, created by `createGameNetClient` in
+`createEngineWiring`), not by a separate Plugin, which would have changed the Plugin order that
+`create_game_test` and `project_test` pin. A browser Game with neither `account.enabled` nor
+`serverUrl` and no page origin (a Deno test DOM) gets `game.net = null` instead of TAE8006;
+explicit requests (`account.enabled: true`, or any `serverUrl`) still throw TAE8006 for a missing
+or invalid URL.
+
 ### 13.3 Session restore and the settings mirror (`engine/src/net/net_glue.ts`)
 
 - **`game.start()`**, before the first Frame and after the start-up preload, when enabled and
@@ -1235,6 +1412,22 @@ The Resource **`net`** (`game.net: NetClient | null`, null when disabled) is cre
   `appliedBeforeFirstFrame` is true when the Account settings were adopted before Frame 1 ran.
   If M05's automation has no settings setter, `__toyart.updateSettings(patch)` is added (calls
   `settings.update`).
+
+Implementation note (stream E): the restore starts at the top of `start()`, in parallel with the
+Plugin loads and the start-up preload, not after the preload; it is awaited right before the first
+Frame and `restoreTimeoutMs` counts from `start()`. The guarantee (settings applied before Frame 1,
+first Frame delayed by at most `restoreTimeoutMs`) holds with less added latency. `settingsSource`
+returns to `"local"` on sign-out (local values stay, no longer mirrored). `__toyart.netAuth`
+rejects with TAE8001 when `game.net` is null and resolves before the sign-in's settings sync ends
+(poll `__toyart.net()`).
+
+Implementation note (integration): a page served by Vite alone (`dev:vite`, `dev:demo`,
+`vite preview` in the e2e shards) has no Game server, so the restore's `POST /api/auth/refresh`
+used to get a 404, which the browser logs as a console error (the e2e shards fail on those) and
+the engine as TAE8001. Both apps' `vite.config.ts` add `toyartNoGameServerPlugin()` (from
+`@toyart/engine/vite`), which answers only that route with 204 ("no session", what the server
+answers without a cookie), in dev and preview. Signing in still needs the server (TAE8001); behind
+the DevHost's Dev Proxy the server answers `/api/*` and the plugin is never reached.
 
 ### 13.4 `@toyart/engine` exports (additions)
 
@@ -1275,6 +1468,9 @@ git-ignored). `appsettings.Development.json`: `Project:ContentRoot` `"../../../a
 | `dev:demo`     | unchanged (Vite only, port 5174; the demo moves behind a server in M07's template)                                 |
 | `server:smoke` | `deno run --allow-run --allow-net --allow-read --allow-env tools/server/aot_smoke.ts <binary>` (§16.4)             |
 
+Implementation note (stream F): `server:smoke` also passes `--allow-write`; the smoke test creates
+temp working directories.
+
 ### 14.3 Sandbox
 
 `apps/sandbox/src/ui/account_screen.ts`: an **Account** Screen reachable from the pause menu
@@ -1284,6 +1480,15 @@ and username/password fields (text-entry targets, so typing drives no Actions). 
 `content/strings/en|de.strings.json` (`sandbox.account.*`). Errors from `game.net` show as toasts
 with the problem title. The demo gets no account UI in M06 (its settings mirror works unchanged
 when it is served by a server).
+
+Implementation note (stream F): the Account Screen gets its `NetClient` as Screen props
+(`{ net }`, read through `accountNet(world)` = `world.resource("net")`), so headless tests pass a
+fake client. The pause-menu item uses the key `sandbox.account.title`, the Back button the existing
+`hint.back`. The String Tables changed, so the sandbox manifest was regenerated.
+
+Implementation note (stream G): the demo's M06 slice in `docs/demo-game.md` is narrower than first
+planned: its settings mirror to the Account only when a server serves it, there is no account UI,
+`dev:demo` stays Vite-only until M07 and progress on the server waits for Saves (M10).
 
 ---
 
@@ -1357,6 +1562,17 @@ Options are overridden through `UseSetting`/in-memory configuration, never by ed
 `appsettings.json`. PBKDF2 keeps 600,000 iterations in tests (S3); each test class shares one host
 to bound the hashing cost.
 
+Implementation note (stream D): the Project content endpoint tests run on `Projects/ContentTestHost`,
+which adds a header test scheme (`X-Test-Account`) and redefines the Player, ProjectViewer and
+ProjectEditor policies to require only an Account row, so they test the routes independently of
+the sign-in flow. The real policies are tested end to end by `Projects/ProjectAuthorizationTests`
+(integration: 403 TAE8607, 404 TAE8809, 401 TAE8606, viewer and editor membership).
+
+Implementation note (integration): every TestServer request comes from one IP and a test class
+shares one host, so `ToyArtTestHost` sets the four `ToyArt:RateLimits:*` limits to 100,000 by
+default (`RateLimitTests` uses its own low limits), and it removes the console logger provider
+(Testing writes JSON console logs, §6.3) to keep test output readable.
+
 ### 16.2 Feature and exit criteria → tests
 
 | Feature / exit criterion                                                        | Tests                                                                                                                                                                                                                                                                                        |
@@ -1404,6 +1620,16 @@ and data root, `Dev:ViteUrl` pointing at a Vite dev server the test starts itsel
 Budget: ≤ 4 min for the shard including the .NET build (the `server` shard installs .NET 11 and
 Deno; `e2e_shards_test.ts` lists it).
 
+Implementation note (stream F): the e2e does not unset `Dev:ViteCommand`: it starts Vite first and
+points `Dev:ViteUrl` at it, so `ViteProcess` finds a server answering and starts nothing (§5.3). It
+runs `dotnet run -c Debug --no-launch-profile` with a free `--urls` port and sets the ToyArt keys
+through `TOYART__*` environment variables (ContentRoot = the temp copy, Storage = files). To make
+Vite watch the temp content copy (step 4) it starts Vite in-process from the sandbox
+`vite.config.ts`, replacing only its `toyart-content` plugin. `accessibility.reduceMotion` is set
+to `"on"` (the M05 unit is `"system" | "on" | "off"`), and "reduce motion at the first Frame" is
+sampled by an init script at the first animation frame with `__toyart.state().frame >= 1`; the
+precise check is `appliedBeforeFirstFrame`.
+
 ### 16.4 CI changes (`.github/workflows/ci.yml`; every job keeps `timeout-minutes: 10`)
 
 - **`aot` job → matrix** `{ rid: win-x64, os: windows-latest }`, `{ rid: linux-x64, os: ubuntu-latest }`,
@@ -1421,6 +1647,12 @@ Deno; `e2e_shards_test.ts` lists it).
 - `dotnet` jobs unchanged (more tests; PBKDF2 cost bounded by shared hosts, §16.1).
 - `check:bundle`: M06 measures its base on the M05 merge; budget for the eager growth of M06
   (`@toyart/net` + glue): 8,000 bytes warning, 12,000 bytes cap (TUNED).
+
+Implementation note (stream F): `aot_smoke` passes the URL both as `ASPNETCORE_URLS` and as
+`--urls`, because a `Urls` key in `appsettings.json` outranks `ASPNETCORE_URLS` and the command line
+outranks both. `serve_and_test.ts` skips the build and preview when every selected file starts its
+own servers (`assets.e2e.ts`, `dev_server.e2e.ts`, `server.e2e.ts`), so the `assets` shard no longer
+builds either. The aot job publishes win-x64 on `windows-latest` too.
 
 ### 16.5 TS tests (beyond §16.2)
 
@@ -1455,6 +1687,10 @@ feature's `Map…` method (empty in stream 0) so later streams never edit it.
 
 Cross-stream rule: a stream changes only its files; a needed change elsewhere goes to the
 integration step with a note. ADRs 0056–0060 are written before stream 0 starts (main session).
+
+Implementation note (stream E, stream G): stream E also touched the engine files named in the §2
+note; `packages/net/README.md` was rewritten by both streams E and G (both rows claim it) and
+merged at integration.
 
 ### 17.2 New ADRs (next free number 0056)
 

@@ -45,7 +45,11 @@ public sealed class AccountEndpointsTests(AdminHost host) : IClassFixture<AdminH
     private static readonly string[] EditorRoles = ["editor"];
     private static readonly string[] InvalidRoles = ["god"];
 
-    private const string Settings = """{"type":"settings","formatVersion":1,"id":"settings","units":{"accessibility":{"reduceMotion":true}}}""";
+    // Sent with its keys out of order; stored and returned as canonical JSON (§9.7, §12).
+    private const string Settings = """{"units":{"accessibility":{"reduceMotion":true}},"id":"settings","formatVersion":1,"type":"settings"}""";
+
+    private const string StoredSettings =
+        "{\n  \"type\": \"settings\",\n  \"formatVersion\": 1,\n  \"id\": \"settings\",\n  \"units\": {\n    \"accessibility\": {\n      \"reduceMotion\": true\n    }\n  }\n}\n";
 
     [Fact]
     public async Task UpgradeKeepsTheAccountIdAndItsSettings()
@@ -67,7 +71,7 @@ public sealed class AccountEndpointsTests(AdminHost host) : IClassFixture<AdminH
         Assert.False(body.GetProperty("account").GetProperty("guest").GetBoolean());
         Assert.Equal(username, body.GetProperty("account").GetProperty("username").GetString());
         Assert.Equal("Pilot", body.GetProperty("account").GetProperty("displayName").GetString());
-        Assert.Equal(Settings, await settings.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        Assert.Equal(StoredSettings, await settings.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
         Assert.Equal(HttpStatusCode.Unauthorized, oldToken.StatusCode);
         var login = await host.LoginAsync(username, AuthApi.GoodPassword, cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(guest.AccountId, login.AccountId);
@@ -110,7 +114,7 @@ public sealed class AccountEndpointsTests(AdminHost host) : IClassFixture<AdminH
     }
 
     [Fact]
-    public async Task SettingsAreEmptyUntilStoredAndThenReturnedAsStored()
+    public async Task SettingsAreEmptyUntilStoredAndThenReturnedAsCanonicalJson()
     {
         var guest = await host.GuestAsync(cancellationToken: TestContext.Current.CancellationToken);
         using var client = host.AuthorizedClient(guest.AccessToken);
@@ -123,7 +127,7 @@ public sealed class AccountEndpointsTests(AdminHost host) : IClassFixture<AdminH
         Assert.Equal(HttpStatusCode.NoContent, put.StatusCode);
         Assert.Equal(HttpStatusCode.OK, stored.StatusCode);
         Assert.Equal("application/json", stored.Content.Headers.ContentType?.MediaType);
-        Assert.Equal(Settings, await stored.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        Assert.Equal(StoredSettings, await stored.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
     }
 
     [Theory]

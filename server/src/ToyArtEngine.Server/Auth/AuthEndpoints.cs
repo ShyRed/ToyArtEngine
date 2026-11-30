@@ -6,6 +6,7 @@ using Microsoft.Extensions.Options;
 using ToyArtEngine.Server.Accounts;
 using ToyArtEngine.Server.Diagnostics;
 using ToyArtEngine.Server.Hosting;
+using ToyArtEngine.Server.Security;
 using ToyArtEngine.Server.Storage;
 
 namespace ToyArtEngine.Server.Auth;
@@ -17,9 +18,6 @@ namespace ToyArtEngine.Server.Auth;
 /// </summary>
 internal static class AuthEndpoints
 {
-    /// <summary>The rate-limit policy of guest, register, login and refresh (§6.2).</summary>
-    public const string AuthRateLimitPolicy = "toyart-auth";
-
     /// <summary>Maps the routes of this feature and resolves the signing keys and providers (startup errors, S6).</summary>
     /// <param name="endpoints">The application's endpoint route builder.</param>
     public static void Map(IEndpointRouteBuilder endpoints)
@@ -31,10 +29,10 @@ internal static class AuthEndpoints
         endpoints.ServiceProvider.GetRequiredService<AuthProviderRegistry>();
 
         var auth = endpoints.MapGroup("/api/auth");
-        auth.MapPost("/guest", GuestAsync).AllowAnonymous().RequireRateLimiting(AuthRateLimitPolicy);
-        auth.MapPost("/register", RegisterAsync).AllowAnonymous().RequireRateLimiting(AuthRateLimitPolicy);
-        auth.MapPost("/login", SignInEndpoints.LoginAsync).AllowAnonymous().RequireRateLimiting(AuthRateLimitPolicy);
-        auth.MapPost("/refresh", SignInEndpoints.RefreshAsync).AllowAnonymous().RequireRateLimiting(AuthRateLimitPolicy);
+        auth.MapPost("/guest", GuestAsync).AllowAnonymous().RequireRateLimiting(RateLimitSetup.AuthPolicy);
+        auth.MapPost("/register", RegisterAsync).AllowAnonymous().RequireRateLimiting(RateLimitSetup.AuthPolicy);
+        auth.MapPost("/login", SignInEndpoints.LoginAsync).AllowAnonymous().RequireRateLimiting(RateLimitSetup.AuthPolicy);
+        auth.MapPost("/refresh", SignInEndpoints.RefreshAsync).AllowAnonymous().RequireRateLimiting(RateLimitSetup.AuthPolicy);
         auth.MapPost("/logout", SignInEndpoints.LogoutAsync).AllowAnonymous();
         auth.MapPost("/upgrade", UpgradeAsync).RequireAuthorization(ToyArtPolicies.Player);
     }
@@ -67,7 +65,7 @@ internal static class AuthEndpoints
         var now = services.GetRequiredService<TimeProvider>().GetUtcNow();
         var account = new AccountRecord(AccountRules.NewAccountId(), null, displayName, null, [AccountRules.PlayerRole], now, now);
         await services.GetRequiredService<AccountRepository>().InsertAsync(account, cancellationToken).ConfigureAwait(false);
-        services.GetRequiredService<AuthMetrics>().AccountCreated(AuthMetrics.Guest);
+        services.GetRequiredService<ToyArtMetrics>().RecordAccountCreated(AuthMetrics.Guest);
         var session = await services.GetRequiredService<AuthSessions>().StartAsync(context, account, cancellationToken).ConfigureAwait(false);
         await WriteSessionAsync(context, StatusCodes.Status201Created, session).ConfigureAwait(false);
     }
@@ -96,7 +94,7 @@ internal static class AuthEndpoints
             return;
         }
 
-        services.GetRequiredService<AuthMetrics>().AccountCreated(AuthMetrics.Registered);
+        services.GetRequiredService<ToyArtMetrics>().RecordAccountCreated(AuthMetrics.Registered);
         var sessions = services.GetRequiredService<AuthSessions>();
         account = await sessions.RecordSignInAsync(account, cancellationToken).ConfigureAwait(false);
         var session = await sessions.StartAsync(context, account, cancellationToken).ConfigureAwait(false);

@@ -1,6 +1,9 @@
 using System.Diagnostics.Metrics;
 using Microsoft.Extensions.DependencyInjection;
 using ToyArtEngine.Server.Diagnostics;
+using ToyArtEngine.Server.Tests.Accounts;
+using ToyArtEngine.Server.Tests.Assets;
+using ToyArtEngine.Server.Tests.Auth;
 using ToyArtEngine.Server.Tests.Hosting;
 using Xunit;
 
@@ -78,6 +81,43 @@ public sealed class MetricsTests
         }
 
         Assert.Same(app.Service<ToyArtMetrics>(), app.Service<ToyArtMetrics>());
+    }
+
+    [Fact]
+    public async Task ASignInAndAnUploadRecordTheirInstruments()
+    {
+        using var host = new AdminHost();
+        var factory = host.Services.GetRequiredService<IMeterFactory>();
+        var measurements = new List<(string Name, string Tags)>();
+        using var listener = new MeterListener();
+        listener.InstrumentPublished = (instrument, meterListener) =>
+        {
+            if (ReferenceEquals(instrument.Meter.Scope, factory) && instrument.Meter.Name == ToyArtMetrics.MeterName)
+            {
+                meterListener.EnableMeasurementEvents(instrument);
+            }
+        };
+        listener.SetMeasurementEventCallback<long>((instrument, _, tags, _) =>
+        {
+            lock (measurements)
+            {
+                measurements.Add((instrument.Name, Format(tags)));
+            }
+        });
+        listener.Start();
+
+        await host.RegisterAsync("chief", AuthApi.GoodPassword, cancellationToken: TestContext.Current.CancellationToken);
+        var admin = await host.LoginAsync("chief", AuthApi.GoodPassword, cancellationToken: TestContext.Current.CancellationToken);
+        using var client = host.AuthorizedClient(admin.AccessToken);
+        using var upload = await TestFiles.UploadAsync(client, TestFiles.NewFileName("png"), TestFiles.Png(4, 4));
+
+        Assert.Equal(201, (int)upload.StatusCode);
+        lock (measurements)
+        {
+            Assert.Contains(("toyart.accounts.created", "kind=registered"), measurements);
+            Assert.Contains(("toyart.auth.signins", "provider=password,result=success"), measurements);
+            Assert.Contains(measurements, measurement => measurement.Name == "toyart.uploads.bytes");
+        }
     }
 
     private static string Format(ReadOnlySpan<KeyValuePair<string, object?>> tags)
