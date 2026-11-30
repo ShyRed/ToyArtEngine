@@ -2006,7 +2006,6 @@ verification, open issues); `AGENTS.md` status line and map; root `README.md` St
   survives.
 - e2e time: three editor e2e files must fit one 10-minute shard; split if not.
 
-
 ### 22.6 Integration notes
 
 Implementation notes of the integration (the six streams merged on `feat/m08-editor-v1`). Where

@@ -32,7 +32,9 @@ draw and deterministic capture. M04 adds the `model` Component for imported glTF
   (`render.snapshot` in postTick, `render.style/sync/camera/lights/cull` in preRender, `render.draw`
   in render), and `start(world, container)`, which creates the canvas and loads three.js through the
   one dynamic `import("three/webgpu")` in `src/backend/load_backend.ts`. The Perspective comes from
-  the core `perspective` Resource; `cameraPhysics` is the injected physics seam (below).
+  the core `perspective` Resource; `cameraPhysics` is the injected physics seam (below). The
+  backend module itself (`src/backend/browser_render_backend.ts`: scene parts, post pipeline, editor
+  seams) is a lazy chunk too, fetched while the renderer initialises (M08 §22.6).
 - **`Renderer`** (`game.renderer`): active backend, canvas, per-Frame stats, `capture()` (PNG Blob),
   `capturePixels()` at a fixed size (REN-27), and `shakeScale` (accessibility: multiplies shake and
   zoom punch; 0 when `prefers-reduced-motion` is set when `createGame` runs).
