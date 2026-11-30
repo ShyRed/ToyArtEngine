@@ -132,3 +132,32 @@ Deno.test("a rejected refresh signs out locally with one TAE8005 warning", async
     logs.dispose();
   }
 });
+
+Deno.test("a keepalive request with an expired token is sent at once, without a refresh", async () => {
+  // Lifetime 0: the client sees the token as expired; the fake server still accepts it, as the
+  // real one does for a token the session's refresh timer has just renewed.
+  const server = createFakeServer({ accessTokenLifetimeSeconds: 0 });
+  const client = await signedIn(server);
+  const settings = '{"type":"settings","formatVersion":1}';
+  await client.accountSettings.put(settings, { keepalive: true });
+  const paths = server.requests.map((request) => `${request.method} ${request.path}`);
+  assertEquals(paths, ["POST /api/auth/guest", "PUT /api/account/settings"]);
+  assertEquals(server.requestsTo("/api/account/settings")[0].keepalive, true);
+  assertEquals(server.accountSettings(client.auth.account!.id), settings);
+});
+
+Deno.test("a keepalive request answered 401 TAE8606 is not refreshed and retried", async () => {
+  const server = createFakeServer();
+  const client = await signedIn(server);
+  server.expireAccessTokens();
+  const error = await assertRejects(() =>
+    client.http.request("PUT", "/api/account/settings", {
+      json: { type: "settings", formatVersion: 1 },
+      keepalive: true,
+    })
+  );
+  assert(isToyArtError(error, "TAE8002"));
+  assertEquals(error.details.code, "TAE8606");
+  assertEquals(server.requestsTo("/api/auth/refresh").length, 0);
+  assertEquals(server.requestsTo("/api/account/settings").length, 1);
+});

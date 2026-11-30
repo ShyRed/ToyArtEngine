@@ -1,7 +1,8 @@
 /**
  * HTTP to the Game server (M06 contract §13.1): `createSender` sends one request and turns the
  * answer into a `NetResponse` or a ToyArtError; `createHttpClient` adds the access token, the
- * proactive refresh and the one refresh-and-retry on a 401 TAE8606.
+ * proactive refresh and the one refresh-and-retry on a 401 TAE8606 (neither for `keepalive`
+ * requests, which must leave before the page unloads).
  *
  * Problem answers (`application/problem+json` with a `code`) throw TAE8002; network failures and
  * answers that are not from a ToyArtEngine server (HTML, a 404 without a problem body) throw
@@ -174,14 +175,21 @@ export function createHttpClient(send: Sender, session: SessionAccess): NetHttp 
       path: string,
       options: RequestOptions = {},
     ): Promise<NetResponse<T>> {
-      if (session.token() !== null && session.expiresAt() - session.now() < PROACTIVE_REFRESH_MS) {
+      // A keepalive request (pagehide) is sent at once: a refresh fetch first would be cancelled
+      // by the unload and the request never sent. The session's refresh timer keeps its token
+      // valid; a 401 is not retried either, because the page is gone.
+      const keepalive = options.keepalive === true;
+      if (
+        !keepalive && session.token() !== null &&
+        session.expiresAt() - session.now() < PROACTIVE_REFRESH_MS
+      ) {
         await session.refresh();
       }
       const token = session.token();
       try {
         return await send<T>(method, path, { ...options, accessToken: token });
       } catch (error) {
-        if (token === null || !isNotAuthenticated(error)) throw error;
+        if (keepalive || token === null || !isNotAuthenticated(error)) throw error;
         // Another request may have refreshed meanwhile; refresh only when the token is unchanged.
         const current = session.token();
         const refreshed = current !== null && current !== token ? true : await session.refresh();

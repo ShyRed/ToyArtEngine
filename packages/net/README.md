@@ -52,7 +52,8 @@ net.dispose();
 - **`http.request(method, path, { json, body, headers, signal, keepalive })`**: adds
   `Authorization: Bearer <access token>` when signed in, refreshes proactively when the token
   expires within 60 s, and on a 401 TAE8606 refreshes once and retries once. Concurrent requests
-  share one in-flight refresh.
+  share one in-flight refresh. A `keepalive` request (pagehide) skips both and is sent at once;
+  the session refreshes the token 60 s before it expires so that request still has a valid one.
 - **`accountSettings`**: the Account's settings document for this server's Project; TAE8003 when
   signed out.
 

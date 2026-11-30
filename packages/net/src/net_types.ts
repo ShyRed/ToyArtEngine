@@ -40,7 +40,8 @@ export interface NetHttp {
   /**
    * Sends a request to `serverUrl + path` with `Authorization: Bearer <access token>` when signed
    * in. A 401 TAE8606 triggers one refresh and one retry. Proactively refreshes when the token
-   * expires within 60 s. Problem answers throw TAE8002 (details: status, code, title, problems);
+   * expires within 60 s. A `keepalive` request (pagehide) gets neither: it is sent at once.
+   * Problem answers throw TAE8002 (details: status, code, title, problems);
    * network failures and non-JSON answers from a non-server origin throw TAE8001.
    */
   request<T>(

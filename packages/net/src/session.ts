@@ -1,7 +1,9 @@
 /**
  * The session state of one net client (M06 contract §13.1): the access token (in this closure
  * only, never in storage or a URL, S2), its expiry, the signed-in Account, the change `version`
- * and listeners, and the single in-flight refresh through the httpOnly refresh cookie.
+ * and listeners, and the single in-flight refresh through the httpOnly refresh cookie. A timer
+ * refreshes the token `PROACTIVE_REFRESH_MS` before it expires, so a `keepalive` request (which
+ * cannot wait for a refresh on `pagehide`) always has a valid token.
  *
  * Internal module.
  *
@@ -9,7 +11,7 @@
  */
 
 import { getLogger, isToyArtError } from "@toyart/core";
-import type { Sender, SessionAccess } from "./http_client.ts";
+import { PROACTIVE_REFRESH_MS, type Sender, type SessionAccess } from "./http_client.ts";
 import { netErrors } from "./net_errors.ts";
 import type { AccountInfo } from "./net_types.ts";
 
@@ -40,9 +42,30 @@ export interface Session extends SessionAccess {
    */
   refreshAccount(signal?: AbortSignal): Promise<AccountInfo | null>;
   onChange(listener: (account: AccountInfo | null) => void): () => void;
-  /** Drops every listener. */
+  /** Drops every listener and stops the refresh timer. */
   dispose(): void;
 }
+
+/** The timer the session schedules its background refresh with (tests inject one). */
+export interface SessionTimers {
+  /** Calls `callback` once after `delayMs`; returns a handle for `clear`. */
+  set(callback: () => void, delayMs: number): unknown;
+  /** Cancels a pending `set`. */
+  clear(handle: unknown): void;
+}
+
+/**
+ * `setTimeout`, unreferenced under Deno so a pending refresh never keeps a process (or a test)
+ * alive.
+ */
+export const defaultSessionTimers: SessionTimers = {
+  set(callback, delayMs) {
+    const id = setTimeout(callback, delayMs);
+    (globalThis as { Deno?: { unrefTimer(id: unknown): void } }).Deno?.unrefTimer(id);
+    return id;
+  },
+  clear: (handle) => clearTimeout(handle as number),
+};
 
 /** True when two Account descriptions differ in anything but `lastSeenAt`. */
 function accountChanged(a: AccountInfo | null, b: AccountInfo | null): boolean {
@@ -77,11 +100,15 @@ function readSessionBody(serverUrl: string, body: unknown): SessionResponseBody 
   };
 }
 
-/** Creates the session of a client of `serverUrl`; `now` is the clock (tests inject one). */
+/**
+ * Creates the session of a client of `serverUrl`; `now` is the clock and `timers` schedule the
+ * background refresh (tests inject both).
+ */
 export function createSession(
   send: Sender,
   serverUrl: string,
   now: () => number = Date.now,
+  timers: SessionTimers = defaultSessionTimers,
 ): Session {
   const log = getLogger("net");
   const listeners = new Set<(account: AccountInfo | null) => void>();
@@ -90,6 +117,12 @@ export function createSession(
   let account: AccountInfo | null = null;
   let version = 0;
   let inFlight: Promise<AccountInfo | null> | null = null;
+  let refreshTimer: unknown = null;
+
+  const stopRefreshTimer = () => {
+    if (refreshTimer !== null) timers.clear(refreshTimer);
+    refreshTimer = null;
+  };
 
   const notify = () => {
     version += 1;
@@ -103,11 +136,13 @@ export function createSession(
     token = session.accessToken;
     expiresAt = now() + session.expiresIn * 1000;
     account = session.account;
+    scheduleRefresh(session.expiresIn * 1000);
     if (always || accountChanged(previous, account)) notify();
     return session.account;
   };
 
   const signOut = () => {
+    stopRefreshTimer();
     const wasSignedIn = account !== null || token !== null;
     token = null;
     expiresAt = 0;
@@ -141,6 +176,20 @@ export function createSession(
     return inFlight;
   };
 
+  /**
+   * Refreshes `PROACTIVE_REFRESH_MS` before a token of `lifetimeMs` expires. A token that short
+   * is not scheduled (it would refresh in a loop); requests refresh it on demand instead.
+   */
+  function scheduleRefresh(lifetimeMs: number): void {
+    stopRefreshTimer();
+    if (lifetimeMs <= PROACTIVE_REFRESH_MS) return;
+    refreshTimer = timers.set(() => {
+      refreshTimer = null;
+      // A failed refresh (offline) is retried on demand by the next request.
+      refreshAccount().catch((error) => log.debug("background refresh failed", error));
+    }, lifetimeMs - PROACTIVE_REFRESH_MS);
+  }
+
   return {
     get account() {
       return account;
@@ -164,6 +213,7 @@ export function createSession(
       return () => void listeners.delete(listener);
     },
     dispose() {
+      stopRefreshTimer();
       listeners.clear();
     },
   };

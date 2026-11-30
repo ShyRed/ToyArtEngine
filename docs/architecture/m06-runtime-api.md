@@ -1366,6 +1366,13 @@ Implementation note (integration): a `POST /api/auth/refresh` answered 204 (no r
 §9.7 note) resolves `restore()` to null; when an Account was signed in it signs out locally with
 the TAE8005 warning, like TAE8608.
 
+Implementation note (review): a `keepalive` request (the `pagehide` settings upload, §13.3) skips
+the proactive refresh and the 401 refresh-and-retry and is sent at once: a refresh fetch first is
+cancelled by the unload, so the upload would never leave the page (and a rotation whose answer is
+dropped can trip reuse detection on the next load). To keep its token valid, the session schedules
+a refresh 60 s before the access token expires (none for tokens living 60 s or less); `signOut`
+and `dispose` stop that timer.
+
 ### 13.2 Engine options and the `net` Resource
 
 ```ts
