@@ -135,6 +135,8 @@ export type {
 export { createSimulation } from "./src/loop/simulation.ts";
 export { corePlugin } from "./src/core_plugin.ts";
 export { applyHierarchy } from "./src/ecs/hierarchy_system.ts";
+export { syncHierarchy } from "./src/ecs/sync_hierarchy.ts";
+export type { HotReplaceReport } from "./src/schedule/hot_replace.ts";
 export type { Perspective, PerspectiveState } from "./src/perspective.ts";
 export { PERSPECTIVES } from "./src/perspective.ts";
 export type { FloatingOrigin } from "./src/ecs/builtin_components.ts";

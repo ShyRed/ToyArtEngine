@@ -281,6 +281,16 @@ export const coreErrorTemplates = {
       `A Perspective is one of "full3d", "topDown" or "sideScroller".${hint(p.candidates)}`,
     fix: () => 'Use "full3d", "topDown" or "sideScroller".',
   }),
+  hotReplaceOutsideDev: errorTemplate<{ method: string }>()({
+    code: "TAE1115",
+    title: "Hot replace outside dev builds",
+    level: "error",
+    what: (p) => `${p.method} was called in a production build.`,
+    why: () =>
+      "Replacing Systems and Component schemas in place is a dev-build tool (behavior hot reload, M08 §18); production builds never change code at run time.",
+    fix: () =>
+      "Call it only in dev builds (the Vite dev server); reload the page to pick up new code elsewhere.",
+  }),
   duplicateName: errorTemplate<
     { kind: string; name: string; firstPlugin: string; secondPlugin: string }
   >()({
