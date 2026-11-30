@@ -1,6 +1,6 @@
 # M07 First Game Template
 
-**Status:** planned · **Depends on:** [M06](m06-server-foundations.md) · **Features:** 8 · [Roadmap](README.md)
+**Status:** in progress · **Depends on:** [M06](m06-server-foundations.md) · **Features:** 8 · [Roadmap](README.md)
 
 ## Goal
 
