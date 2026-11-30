@@ -1,15 +1,31 @@
 /**
- * The Level document (`level` v2, WLD-01, M04 §6.1): settings, Chunk Key, Level Script, complete
- * componentVersions and the entity entries (Chunk Content, absolute World Positions).
+ * The Level document (`level` v3, WLD-01, M04 §6.1, M08 §13.1): settings, Chunk Key, Level
+ * Script, complete componentVersions and the entity entries (Chunk Content, absolute World
+ * Positions).
  *
  * @module
  */
 
 import type { DocumentEnvelope } from "@toyart/assets";
-import type { Perspective } from "@toyart/core";
+import type { Perspective, Vec3 } from "@toyart/core";
 import type { StyleSpec, StyleTransitionOptions } from "@toyart/style";
 import type { ChunkKey } from "../chunks/chunk_key.ts";
 import type { EntityDocument } from "../entities/entity_document.ts";
+
+/**
+ * A resolved Camera Rig name, as `settings.cameraRig` stores it: the same values as render's
+ * `CameraRigName` (world does not import render).
+ */
+export type LevelCameraRig = "threeQuarter" | "sideScroller" | "follow" | "orbit" | "free";
+
+/** The Camera Rig names `settings.cameraRig` accepts. */
+export const LEVEL_CAMERA_RIGS: readonly LevelCameraRig[] = Object.freeze([
+  "threeQuarter",
+  "sideScroller",
+  "follow",
+  "orbit",
+  "free",
+]);
 
 /** Level-wide values, applied before the Level's Entities spawn. */
 export interface LevelSettings {
@@ -20,12 +36,22 @@ export interface LevelSettings {
   readonly styleTransition?: StyleTransitionOptions;
   /** Recipe Asset ID; reserved until M11: must be absent or null (TAE7304). */
   readonly recipe?: string | null;
+  /** World-space box the camera and the editor's "frame Level" use (M08). */
+  readonly bounds?: { readonly min: Vec3; readonly max: Vec3 };
+  /** Entities with `atSpawnPoint` falling below this Y return to their spawn point (M08). */
+  readonly killPlaneY?: number;
+  /** Rig used where a camera's `rig` is "auto" (M08). */
+  readonly cameraRig?: LevelCameraRig;
+  /** Music Asset ID; stored now, played from M14 (AUD). */
+  readonly music?: string | null;
+  /** Name of the default spawn point (`spawnPoint.name`), default "default" (M08). */
+  readonly spawnPoint?: string;
 }
 
 /** A Level document. */
 export interface LevelDocument extends DocumentEnvelope {
   readonly type: "level";
-  readonly formatVersion: 2;
+  readonly formatVersion: 3;
   /** "level.<name>". */
   readonly id: string;
   /** camelCase; what LevelControl.current, recordings and logs show. */

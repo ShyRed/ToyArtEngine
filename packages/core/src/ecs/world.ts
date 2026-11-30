@@ -131,6 +131,8 @@ export interface WorldInternals extends World {
   setResource(name: string, value: unknown): void;
   /** Attach the event bus when it is created after the World. */
   setEvents(events: EventBus): void;
+  /** Drop the cached Component schemas (after a hot replace swapped them in the registry, M08 §18). */
+  forgetSchemas(): void;
 }
 
 /** Internal: create the World implementation. createSimulation is the only caller outside tests. */
@@ -417,6 +419,10 @@ class WorldImpl implements WorldInternals {
 
   setEvents(events: EventBus): void {
     this.#events = events;
+  }
+
+  forgetSchemas(): void {
+    this.#fieldsByName.clear();
   }
 
   // --- private helpers -----------------------------------------------------------------------

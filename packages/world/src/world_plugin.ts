@@ -1,7 +1,8 @@
 /**
  * Plugin "world" (M04 §14.1): the world Components (`spawnPoint`, `atSpawnPoint`, `levelPortal`,
- * `prefabInstance`, `persistence`), the Resources `level`, `levelScripts` and `prefabs`, and the
- * document formats `level`, `prefab` and `worldDump` (registered on the `assets` Resource).
+ * `prefabInstance`, `persistence`), the Resources `level`, `levelScripts` and `prefabs`, the
+ * `levelFellOut` event and the `world.levelSettings` System (Level settings v3, M08 §13.1), and
+ * the document formats `level`, `prefab` and `worldDump` (registered on the `assets` Resource).
  *
  * Physics, render and the Perspective are reached by Resource name, never imported.
  *
@@ -21,6 +22,8 @@ import {
   type TickBoundaryScheduler,
 } from "./level/level_control.ts";
 import { levelFormat } from "./level/level_format.ts";
+import { LevelFellOut } from "./level/level_events.ts";
+import { levelSettingsSystem } from "./level/level_settings_runtime.ts";
 import { createLevelScriptsResource, type LevelScript } from "./level/level_scripts.ts";
 import { prefabFormat } from "./prefabs/prefab_format.ts";
 import { PrefabsResource } from "./prefabs/prefab_library.ts";
@@ -45,6 +48,8 @@ export function createWorldPlugin(options: WorldPluginOptions = {}): Plugin {
     doc:
       "Levels, Level Scripts, Prefabs, Spawn Points and portals, persistence flags, World dumps and the Level/Prefab document formats.",
     components: [SpawnPoint, AtSpawnPoint, LevelPortal, PrefabInstance, Persistence],
+    events: [LevelFellOut],
+    systems: { levelSettings: levelSettingsSystem },
     resources: [
       createLevelControlResource(
         options.tickBoundary ?? createLateTickBoundaryScheduler(),

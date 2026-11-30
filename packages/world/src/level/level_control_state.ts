@@ -31,7 +31,12 @@ import {
   prepareLevelAsync,
   prepareLevelNow,
 } from "./level_request.ts";
-import { loadLevelNow, loadResolvedLevelNow, validateLevel } from "./load_level.ts";
+import {
+  defaultSpawnPoint,
+  loadLevelNow,
+  loadResolvedLevelNow,
+  validateLevel,
+} from "./load_level.ts";
 import { type HotReloadRecord, LevelHotReload } from "./level_hot_reload.ts";
 
 const levelLog = getLogger("level");
@@ -54,7 +59,10 @@ const DEFAULT_FADE_S = 0.35;
 /** One request waiting for its switch. */
 interface PendingRequest {
   readonly label: string;
-  readonly spawnPoint: string;
+  /** The requested Spawn Point; undefined = the document's default (`settings.spawnPoint`). */
+  readonly spawnPoint: string | undefined;
+  /** False: load without running the Level Script (M08 §13.3). */
+  readonly runScript: boolean;
   readonly code: LevelDefinition | null;
   prepared: PreparedLevel | null;
   error: unknown;
@@ -67,6 +75,10 @@ export class LevelControlState implements LevelControl {
   readonly #onLoaded: () => void;
   #current: string | null = null;
   #currentId: string | null = null;
+  /** The current code Level (null for documents and before the first load). */
+  #currentCode: LevelDefinition | null = null;
+  /** The Spawn Point the current Level was loaded at. */
+  #currentSpawnPoint = "default";
   #codePending: LevelDefinition | null = null;
   #pending: PendingRequest | null = null;
   #ready: Promise<void> = SETTLED;
@@ -145,6 +157,16 @@ export class LevelControlState implements LevelControl {
     return this.#resolved;
   }
 
+  /** Internal seam (`runLevelScript`, M08 §13.3): the current code Level, or null for documents. */
+  get currentDefinition(): LevelDefinition | null {
+    return this.#currentCode;
+  }
+
+  /** Internal seam (M08 §13.1, §13.3): the Spawn Point the current Level was loaded at. */
+  get currentSpawnPoint(): string {
+    return this.#currentSpawnPoint;
+  }
+
   /** Internal seam (automation `lastHotReload()`): the last applied hot reload, or null. */
   get lastHotReload(): HotReloadRecord | null {
     return this.#hotReload.last;
@@ -183,7 +205,8 @@ export class LevelControlState implements LevelControl {
     }
     const pending: PendingRequest = {
       label,
-      spawnPoint: options.spawnPoint ?? "default",
+      spawnPoint: options.spawnPoint,
+      runScript: options.script !== false,
       code,
       prepared: null,
       error: undefined,
@@ -219,9 +242,15 @@ export class LevelControlState implements LevelControl {
    * `level.setup`), which still switches at the next Tick boundary. Releases the previous Level's
    * Asset lease, then notifies the Level-loaded listener (the renderer prewarm, M03 §11.4).
    */
-  noteLoaded(level: LevelDefinition, pendingBeforeLoad: LevelDefinition | null): void {
+  noteLoaded(
+    level: LevelDefinition,
+    pendingBeforeLoad: LevelDefinition | null,
+    spawnPoint = "default",
+  ): void {
     this.#current = level.name;
     this.#currentId = level.id ?? null;
+    this.#currentCode = level;
+    this.#currentSpawnPoint = spawnPoint;
     this.#resolved = null;
     this.#swapLease(null);
     if (this.#codePending === pendingBeforeLoad && this.#pending?.code === pendingBeforeLoad) {
@@ -339,8 +368,9 @@ export class LevelControlState implements LevelControl {
     try {
       if (pending.code !== null) {
         const before = this.#codePending;
-        loadLevelNow(this.#world, pending.code, pending.spawnPoint);
-        this.noteLoaded(pending.code, before);
+        const spawnPoint = pending.spawnPoint ?? "default";
+        loadLevelNow(this.#world, pending.code, spawnPoint, pending.runScript);
+        this.noteLoaded(pending.code, before, spawnPoint);
       } else if (pending.error !== undefined) {
         this.#fail(pending, pending.error);
       } else {
@@ -357,14 +387,17 @@ export class LevelControlState implements LevelControl {
 
   #switchToDocument(pending: PendingRequest, prepared: PreparedLevel): void {
     const level = prepared.resolution.level;
+    const spawnPoint = pending.spawnPoint ?? defaultSpawnPoint(level.document);
     try {
-      loadResolvedLevelNow(this.#world, level, pending.spawnPoint);
+      loadResolvedLevelNow(this.#world, level, spawnPoint, pending.runScript);
     } catch (error) {
       prepared.lease.release();
       throw error;
     }
     this.#current = level.document.name;
     this.#currentId = level.document.id;
+    this.#currentCode = null;
+    this.#currentSpawnPoint = spawnPoint;
     this.#resolved = level;
     this.#hotReload.source = prepared.source;
     this.#swapLease(prepared.lease);

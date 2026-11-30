@@ -31,6 +31,7 @@ internal static class AssetEndpoints
             .RequireAuthorization(ToyArtPolicies.ProjectEditor)
             .RequireRateLimiting(RateLimitSetup.UploadPolicy);
         endpoints.MapGet(Assets, ProjectRequests.Handle(ListAsync)).RequireAuthorization(ToyArtPolicies.ProjectViewer);
+        AssetManifestEndpoint.Map(endpoints); // literal "manifest" wins over the {assetId} route below
         endpoints.MapGet(Assets + "/{assetId}", ProjectRequests.Handle(DownloadAsync)).RequireAuthorization(ToyArtPolicies.ProjectViewer);
         endpoints.MapDelete(Assets + "/{assetId}", ProjectRequests.Handle(DeleteAsync)).RequireAuthorization(ToyArtPolicies.ProjectEditor);
         endpoints.MapGet(ProjectRequests.RoutePrefix + "/blobs/sha256-{hex}", ProjectRequests.Handle(BlobAsync))

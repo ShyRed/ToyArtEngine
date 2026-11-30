@@ -895,7 +895,7 @@
   },
   "$id": "level.schema.json",
   "additionalProperties": false,
-  "description": "A Level document (level v2): settings, Chunk Key, Level Script and entity entries.",
+  "description": "A Level document (level v3): settings, Chunk Key, Level Script and entity entries.",
   "properties": {
     "$schema": {
       "type": "string"
@@ -904,7 +904,7 @@
       "const": "level"
     },
     "formatVersion": {
-      "const": 2
+      "const": 3
     },
     "id": {
       "type": "string",
@@ -973,6 +973,75 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
+        "bounds": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "max": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "x": {
+                  "type": "number"
+                },
+                "y": {
+                  "type": "number"
+                },
+                "z": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "x",
+                "y",
+                "z"
+              ]
+            },
+            "min": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "x": {
+                  "type": "number"
+                },
+                "y": {
+                  "type": "number"
+                },
+                "z": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "x",
+                "y",
+                "z"
+              ]
+            }
+          },
+          "required": [
+            "min",
+            "max"
+          ]
+        },
+        "cameraRig": {
+          "enum": [
+            "threeQuarter",
+            "sideScroller",
+            "follow",
+            "orbit",
+            "free"
+          ]
+        },
+        "killPlaneY": {
+          "type": "number"
+        },
+        "music": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 96
+        },
         "perspective": {
           "enum": [
             "full3d",
@@ -982,6 +1051,11 @@
         },
         "recipe": {
           "type": "null"
+        },
+        "spawnPoint": {
+          "type": "string",
+          "maxLength": 64,
+          "minLength": 1
         },
         "style": {
           "type": [

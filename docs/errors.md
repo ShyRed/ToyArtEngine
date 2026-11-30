@@ -310,6 +310,16 @@ defineSystem({
   that is not one of `PERSPECTIVES` (did-you-mean); an unknown `SimulationOptions.perspective`
   is a TAE1112 problem instead (M02 contract §3.2)
 
+<a id="tae1115"></a>
+
+## TAE1115 Hot replace outside dev builds
+
+- Level: error (thrown)
+- Factory: `coreErrors.hotReplaceOutsideDev` in `@toyart/core`
+- Raised by: `Simulation.hotReplace()` and `Simulation.replaceSystems()` (behavior hot reload,
+  M08 contract §18) in a production build (`import.meta.env.DEV === false`)
+- Fix: hot reload is a dev-server tool; reload the page to pick up new code in other builds
+
 <a id="tae1201"></a>
 
 ## TAE1201 Duplicate name

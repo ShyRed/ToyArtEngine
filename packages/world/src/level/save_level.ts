@@ -118,8 +118,8 @@ export function levelDocumentFromWorld(world: World, options: LevelSaveOptions):
   return document as unknown as LevelDocument;
 }
 
-/** A plain entry from the live Entity, with the base entry's keys pinned. */
-function plainEntry(
+/** Internal (also Prefab saves): a plain entry from the live Entity, with the base entry's keys pinned. */
+export function plainEntry(
   encoder: LiveEncoder,
   id: string,
   live: Entity,
@@ -148,8 +148,8 @@ function plainEntry(
   return out as EntityDocument;
 }
 
-/** An instance entry from its live Entities; undefined when its Prefab cannot be resolved. */
-function instanceEntry(
+/** Internal (also Prefab saves): an instance entry from its live Entities; undefined when its Prefab cannot be resolved. */
+export function instanceEntry(
   world: World,
   encoder: LiveEncoder,
   entry: Readonly<Record<string, unknown>>,

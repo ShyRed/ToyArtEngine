@@ -36,7 +36,9 @@ net.dispose();
 | `NetHttp.request(method, path, options)` | Sends a request with the access token; one refresh and retry on 401 TAE8606; proactive refresh.             |
 | `AccountSettingsApi`                     | `get()` the Account's settings text (null when none), `put(text, { keepalive })`.                           |
 | `AccountInfo`                            | An Account as the server describes it: id, display name, username (null for guests), roles, times.          |
-| `NetResponse<T>`                         | `status`, parsed JSON `body` (null for an empty answer), `headers`.                                         |
+| `NetResponse<T>`                         | `status`, parsed JSON `body` (null for an empty answer), `headers`, raw `text`; `bytes` with `binary`.      |
+| `NetClient.projectDocuments(projectId)`  | M08: `list(prefix?)`, `get(id)` (text exactly as stored), `put(id, text, revision)`, `delete`, `history`.   |
+| `NetClient.projectAssets(projectId)`     | M08: `list()`, `upload(blob, fileName, assetId?)`, `delete(id)`, `manifest()`, `fetchFile(file)`.           |
 | `netErrors`                              | The error catalog TAE8001–TAE8006.                                                                          |
 | `netInfo`                                | Package info.                                                                                               |
 | generated protocol                       | Message types plus `encodeMessage`/`decodeMessage` (`src/generated/protocol.g.ts`).                         |
@@ -56,6 +58,14 @@ net.dispose();
   the session refreshes the token 60 s before it expires so that request still has a valid one.
 - **`accountSettings`**: the Account's settings document for this server's Project; TAE8003 when
   signed out.
+- **`projectDocuments(projectId)`** (M08 §12.1, the editor's saves): `put(id, text, null)` creates
+  (`If-None-Match: *`), `put(id, text, revision)` updates (`If-Match`); a 409 TAE8805 resolves to
+  `{ ok: false, conflict: true, currentRevision }` instead of throwing, `get` resolves null for 404
+  TAE8807; other problems throw TAE8002.
+- **`projectAssets(projectId)`** (M08 §12.1, §14.2): uploads send `X-ToyArt-File-Name` lower-cased;
+  `manifest()` is the uploads manifest (`assetManifest`, entries with `file: "blobs/sha256-<hex>"`
+  relative to `/api/projects/{projectId}/`), and `fetchFile(file)` reads such a blob with the
+  access token, so `{ description, fetch: (file) => assets.fetchFile(file) }` is its Asset source.
 
 `@toyart/engine` re-exports the types, `createNetClient` and `AccountOptions`.
 
@@ -87,7 +97,8 @@ net.dispose();
 
 `src/testing/fake_server.ts` is an in-memory fake of the §9.7 routes (guest, register, login,
 refresh with rotation and reuse detection, logout, upgrade, the Account and its settings) with
-problem bodies. `createFakeServer().fetch` is one browser; `browser()` gives another cookie jar;
+problem bodies, plus (M08) the Project documents with Revisions `r<n>`, uploads, the uploads
+manifest and blobs; `putDocument(projectId, id, text)` changes a document behind a client's back. `createFakeServer().fetch` is one browser; `browser()` gives another cookie jar;
 `intercept` answers first (outages, delays, HTML from another origin). Pass its `fetch` to
 `createNetClient`, or to a headless Game through
 `createGame({ headless: true, serverUrl, account: { enabled: true }, net: { fetch } })`.

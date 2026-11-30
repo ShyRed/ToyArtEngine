@@ -60,7 +60,8 @@ function checkKnownLevel(assets: AssetRegistry, id: string): void {
 export function loadGivenLevel(world: World, document: unknown): Readonly<LevelDocument> {
   if (isRecord(document) && Array.isArray(document.entities)) {
     const missing = document.entities.filter((entry) => isRecord(entry) && entry.id === undefined);
-    if (missing.length > 0 && document.formatVersion === 2) {
+    // Entry ids are required from format v2 on (v1 documents get them from the migration).
+    if (missing.length > 0 && Number(document.formatVersion) >= 2) {
       throw worldErrors.levelEntityWithoutId({
         level: String(document.name ?? document.id ?? "?"),
         count: missing.length,

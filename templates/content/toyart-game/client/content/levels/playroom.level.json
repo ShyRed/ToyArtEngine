@@ -1,7 +1,7 @@
 {
   "$schema": "../schemas/level.schema.json",
   "type": "level",
-  "formatVersion": 2,
+  "formatVersion": 3,
   "id": "level.playroom",
   "chunk": {
     "x": 0,

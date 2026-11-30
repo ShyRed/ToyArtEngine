@@ -18,6 +18,7 @@ import { type AssetManifestView, createManifestView } from "../manifest/manifest
 import type { AssetSource } from "../sources/asset_source.ts";
 import type { AssetHandle } from "./asset_handle.ts";
 import type { AssetLoader, AssetLoadResult } from "./asset_loader.ts";
+import { type MergedEntry, sourceOf, withMergedEntries } from "./merge_manifest.ts";
 import {
   type AssetRecord,
   createHandle,
@@ -56,6 +57,8 @@ export class AssetStore {
   readonly records = new Map<AssetId, AssetRecord>();
   readonly budget: BudgetTracker;
   readonly documentTexts = new Map<string, string>();
+  /** Entries added by `mergeManifest` with their sources (M08 §14.2); kept across base replacements. */
+  readonly merged = new Map<AssetId, MergedEntry>();
   /** Called with every manifest change once its reload (if any) settled. */
   onEntryChange: (change: ManifestEntryChange) => void = () => {};
   componentRegistry: RegistryView | null = null;
@@ -173,7 +176,7 @@ export class AssetStore {
     let failure: ToyArtError | undefined;
     try {
       const bytes = await fetchAssetBytes(record.id, entry, {
-        source: this.options.source,
+        source: sourceOf(this.merged, record.id, entry, this.options.source),
         verifyHashes: this.options.verifyHashes,
         documentTexts: this.documentTexts,
       });
@@ -264,7 +267,9 @@ export class AssetStore {
    * or changed its file or hash reload in place (the old value stays until the new one is ready);
    * `onEntryChange` runs per change after that reload settled. Resolves when every reload settled.
    */
-  applyManifest(next: Readonly<AssetManifestDocument> | null): Promise<void> {
+  applyManifest(base: Readonly<AssetManifestDocument> | null): Promise<void> {
+    // Merged entries (uploads) survive a replaced base manifest unless the base now lists the ID.
+    const next = withMergedEntries(base, this.merged);
     const changes = diffManifests(this.view.document, next);
     this.view = createManifestView(next);
     const reloads: Promise<void>[] = [];

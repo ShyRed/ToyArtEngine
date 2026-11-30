@@ -43,7 +43,7 @@ Deno.test("the hello Level spawns the §13 Entities", async () => {
   game.stop();
 });
 
-// The M05 §16.2 headless table: the M04 §14.2 table (the M03 §11.1 table plus engine.levelPortals
+// The M05 §16.2 headless table plus world.levelSettings (M08 §13.1): the M04 §14.2 table (the M03 §11.1 table plus engine.levelPortals
 // and animation.animator) plus ui.navigation, ui.flush and engine.settingsSave, without the browser
 // rows (render.*, engine.overlay). The table's sandboxReference.scheduledBursts
 // row belongs to the sandboxReference Plugin (stream Q), which this Game does not register;
@@ -67,15 +67,16 @@ Deno.test("headless printSystems() matches the M05 §16.2 table", () => {
       "tick        8   physics.step          physics    after physics.controllers",
       "postTick    1   physics.writeback     physics",
       "postTick    2   physics.debugDraw     physics    after physics.writeback",
-      "postTick    3   engine.cameraZones    engine     after physicsWriteback",
-      "postTick    4   engine.levelPortals   engine     after physicsWriteback, before engine.feelTriggers",
-      "postTick    5   engine.feelTriggers   engine     after physicsWriteback, before style.evaluate",
-      "postTick    6   style.evaluate        style      after physicsWriteback, before animation",
-      "postTick    7   hello.squashOnBump    hello      before animation.tweens",
-      "postTick    8   animation.tweens      animation  after physicsWriteback, before core.hierarchy",
-      "postTick    9   animation.animator    animation  after animation.tweens, before animation.feel",
-      "postTick    10  animation.feel        animation  after animation.tweens, before core.hierarchy",
-      "postTick    11  core.hierarchy        core",
+      "postTick    3   world.levelSettings   world      after physicsWriteback, before core.hierarchy",
+      "postTick    4   engine.cameraZones    engine     after physicsWriteback",
+      "postTick    5   engine.levelPortals   engine     after physicsWriteback, before engine.feelTriggers",
+      "postTick    6   engine.feelTriggers   engine     after physicsWriteback, before style.evaluate",
+      "postTick    7   style.evaluate        style      after physicsWriteback, before animation",
+      "postTick    8   hello.squashOnBump    hello      before animation.tweens",
+      "postTick    9   animation.tweens      animation  after physicsWriteback, before core.hierarchy",
+      "postTick    10  animation.animator    animation  after animation.tweens, before animation.feel",
+      "postTick    11  animation.feel        animation  after animation.tweens, before core.hierarchy",
+      "postTick    12  core.hierarchy        core",
       "preRender   1   style.debugDraw       style",
       "preRender   2   physics.debugHeld     physics",
       "postRender  1   input.haptics         input",

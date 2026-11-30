@@ -19,10 +19,16 @@ import { getLogger } from "../log/logger.ts";
 import { deriveSeed, type Seed } from "../random/derive_seed.ts";
 import { SeededRandom } from "../random/seeded_random.ts";
 import { type Phase, PHASES } from "../schedule/phase.ts";
-import type { Plugin, PluginContext } from "../schedule/plugin.ts";
+import type { AnySystemDefinition, Plugin, PluginContext } from "../schedule/plugin.ts";
+import { isDevBuild } from "../build_env.ts";
+import {
+  fillAddedFields,
+  type HotReplaceReport,
+  replaceSystemFunctions,
+} from "../schedule/hot_replace.ts";
 import { Registry, type RegistryView, type SystemRecord } from "../schedule/registry.ts";
 import { describeSchedule as formatSchedule, resolveSchedule } from "../schedule/scheduler.ts";
-import type { SystemContext } from "../schedule/system.ts";
+import type { SystemContext, SystemFunction } from "../schedule/system.ts";
 import type { DebugDraw } from "../debug/debug_draw.ts";
 import type { Logger } from "../log/logger.ts";
 import type { ComponentName } from "../../mod.ts";
@@ -115,6 +121,18 @@ export interface Simulation {
    * uses it for TAE7305 while a Level switch holds Ticks). null removes it.
    */
   setStepGuard(guard: (() => void) | null): void;
+  /**
+   * Behavior hot reload (M08 §18, dev builds only): `Registry.hotReplace(plugins)`, then every
+   * Entity with a changed Component gets the added fields' defaults (removed fields stay in its
+   * data and are reported). Outside phases only (TAE1110); TAE1115 outside dev builds.
+   */
+  hotReplace(plugins: readonly Plugin[]): HotReplaceReport;
+  /**
+   * Swaps System functions in place, keyed by full System name ("hello.move"); phases, queries,
+   * reads and order stay as registered. Unknown names throw TAE1113 (nothing is replaced);
+   * TAE1115 outside dev builds.
+   */
+  replaceSystems(systems: Readonly<Record<string, SystemFunction | AnySystemDefinition>>): void;
 }
 
 /** Defaults of {@link SimulationOptions}. */
@@ -522,6 +540,22 @@ class Loop implements Simulation {
 
   setStepGuard(guard: (() => void) | null): void {
     this.#stepGuard = guard;
+  }
+
+  hotReplace(plugins: readonly Plugin[]): HotReplaceReport {
+    this.#assertUsable("hotReplace()");
+    this.#assertOutsidePhase("hotReplace()");
+    const report = this.#parts.registry.hotReplace(plugins);
+    if (report.components.length > 0) {
+      this.#parts.world.forgetSchemas();
+      fillAddedFields(this.world, report);
+    }
+    return report;
+  }
+
+  replaceSystems(systems: Readonly<Record<string, SystemFunction | AnySystemDefinition>>): void {
+    this.#assertUsable("replaceSystems()");
+    replaceSystemFunctions(this.#parts.registry, systems, isDevBuild());
   }
 
   dispose(): void {

@@ -65,7 +65,7 @@ Deno.test("the catalog lists the engine document formats, asset types and every 
       ],
     );
     const level = catalog.documentFormats.find((format) => format.type === "level");
-    assertEquals([level?.formatVersion, level?.schema], [2, "level.schema.json"]);
+    assertEquals([level?.formatVersion, level?.schema], [3, "level.schema.json"]);
     assertEquals(catalog.assetTypes.find((t) => t.type === "animationGraph")?.idPrefix, "anim");
     const codes = ERROR_CATALOGS.flatMap(({ templates }) =>
       Object.values(templates).map((t) => t.code)

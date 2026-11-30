@@ -39,6 +39,9 @@ progress, budgets and hot reload, HTTP and file sources, and the Vite content pl
   type, `stats()` reports bytes per category against `AssetBudgets` (TAE7008), `onChange` reports
   manifest and hot-reload changes. An unknown ID gives a failed handle with did-you-mean (TAE7001); an
   alias (former ID) maps to the current one with a deprecation warning (TAE7013).
+  `mergeManifest(manifest, source)` (M08 §14.2) adds a second manifest whose files come from another
+  source, the Game server's uploads manifest: an ID the base manifest lists is skipped with one
+  warning, merged entries survive base manifest replacements (hot reload).
 - **Loaders.** Levels, Prefabs, Animation Graphs and `data` documents load through the built-in
   document loader. Render registers the `mesh` and `texture` loaders after renderer init; types
   without a loader resolve to their manifest entry, so headless Games run every Level, Prefab and
