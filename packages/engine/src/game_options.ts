@@ -24,6 +24,18 @@ export interface SettingsOptions {
   readonly key?: string;
 }
 
+/** Accounts on the Game server (M06 §13.2): session restore and the settings mirror. */
+export interface AccountOptions {
+  /** Create the net client. Default: true for browser Games, false for headless Games. */
+  readonly enabled?: boolean;
+  /** Restore the session through the refresh cookie in start(). Default true. */
+  readonly restore?: boolean;
+  /** Mirror the settings document to the Account. Default true. */
+  readonly syncSettings?: boolean;
+  /** Longest wait in start() for restore + Account settings. Default 1500 (TUNED). */
+  readonly restoreTimeoutMs?: number;
+}
+
 /** Options shared by browser and headless Games. */
 export interface GameOptionsBase {
   /** Your Plugins. Engine Plugins are always registered first, then the project's Plugins. */
@@ -75,6 +87,10 @@ export interface GameOptionsBase {
   readonly ui?: UiOptions;
   /** Local Settings storage (M05 §13.2). */
   readonly settings?: SettingsOptions;
+  /** Game server origin (since M01, live since M06). Default: same origin. */
+  readonly serverUrl?: string;
+  /** Accounts on the Game server (M06): session restore and the settings mirror. */
+  readonly account?: AccountOptions;
 }
 
 /** Options of a browser Game. */
@@ -98,8 +114,6 @@ export interface BrowserGameOptions extends GameOptionsBase {
   readonly automation?: boolean;
   /** Read ?renderer ?seed ?log ?debug ?automation. Default true. */
   readonly urlOptions?: boolean;
-  /** Game server URL; unused until M06. Default: same origin. */
-  readonly serverUrl?: string;
   /** Asset ID of the first Level (live since M04). TAE9011 when `level` is also set. Default: project.startLevel. */
   readonly startLevel?: string;
   /** Allow F1 Edit Mode (dynamic import). Default false until the editor exists. */
@@ -110,4 +124,6 @@ export interface BrowserGameOptions extends GameOptionsBase {
 export interface HeadlessGameOptions extends GameOptionsBase {
   /** No DOM, renderer, devices or animation frame: deno test, workers, tools and AI agents. */
   readonly headless: true;
+  /** Net client options of a headless Game with `account: { enabled: true }` (tests pass the fake server's fetch). */
+  readonly net?: { readonly fetch?: typeof fetch };
 }

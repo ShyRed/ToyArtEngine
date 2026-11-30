@@ -84,6 +84,12 @@ export interface SettingsStoreInternal extends SettingsStore {
    * too, so two Games sharing one memory storage behave like a reload.
    */
   flushToStorage(): void;
+  /**
+   * Applies the Account's copy of the settings document (M06 §13.3): the same read pipeline as a
+   * local load, then applied and marked for local write-back; true when adopted. Unusable text
+   * changes nothing, logs TAE8004 and returns false.
+   */
+  adopt(text: string, source: "account"): boolean;
   /** Teardown: write-back listeners, the reduced-motion layer, the storage watch and `pagehide`. */
   dispose(): void;
 }
@@ -247,6 +253,8 @@ export function createSettingsStore(options: SettingsStoreOptions): SettingsStor
       }
     },
     flushToStorage,
+    // Seam for the Account settings mirror; adopts nothing until the mirror lands (M06 §13.3).
+    adopt: () => false,
     dispose() {
       applier?.dispose();
       applier = null;

@@ -1511,6 +1511,350 @@ tween(world, toy, "mesh.offset.rotationDeg.y", { by: 90, duration: 1 }); // Afte
 - Factory: `procgenErrors.duplicateGenerator` in `@toyart/procgen`
 - Raised by: `generators.register` with a taken name and a different Generator object
 
+<a id="tae8001"></a>
+
+## TAE8001 Server unavailable
+
+- Level: warn (logged once; the Game continues with local settings)
+- Factory: `netErrors.serverUnavailable` in `@toyart/net`
+- Raised by: a network failure, or an answer that is not from a ToyArtEngine server (for example HTML from a static host); start the server with `deno task dev`
+
+<a id="tae8002"></a>
+
+## TAE8002 Request failed
+
+- Level: error (thrown)
+- Factory: `netErrors.requestFailed` in `@toyart/net`
+- Raised by: a problem answer from the server; the details carry its status, code, title and problems, so read that code's entry here
+
+<a id="tae8003"></a>
+
+## TAE8003 Not signed in
+
+- Level: error (thrown)
+- Factory: `netErrors.notSignedIn` in `@toyart/net`
+- Raised by: a call that needs a session while signed out; sign in first with `game.net.auth.guest()` or `login`
+
+<a id="tae8004"></a>
+
+## TAE8004 Account settings rejected
+
+- Level: warn (logged; local settings kept)
+- Factory: `netErrors.accountSettingsRejected` in `@toyart/net`
+- Raised by: the Account's settings document cannot be used (parse error, newer `formatVersion`, no valid unit)
+
+<a id="tae8005"></a>
+
+## TAE8005 Session ended
+
+- Level: warn (logged; signed out locally)
+- Factory: `netErrors.sessionEnded` in `@toyart/net`
+- Raised by: a refresh answered TAE8608 (expired, revoked or reused refresh token)
+
+<a id="tae8006"></a>
+
+## TAE8006 Invalid server URL
+
+- Level: error (thrown)
+- Factory: `netErrors.invalidServerUrl` in `@toyart/net`
+- Raised by: `serverUrl` is not an absolute http(s) URL, or there is no page origin; pass `createGame({ serverUrl })`
+
+<a id="tae8501"></a>
+
+## TAE8501 Missing signing key
+
+- Level: startup (the server does not start)
+- Factory: `ServerErrors.MissingSigningKey` in `ToyArtEngine.Server`
+- Raised by: no `ToyArt:Auth:SigningKey` outside Development/Testing; set `TOYART__AUTH__SIGNINGKEY` to the output of `openssl rand -base64 32`
+
+<a id="tae8502"></a>
+
+## TAE8502 Rate limited
+
+- Level: 429 problem with `Retry-After`
+- Factory: `ServerErrors.RateLimited` in `ToyArtEngine.Server`
+- Raised by: too many requests for one rate-limit policy (per IP, per Account, auth, uploads)
+
+<a id="tae8503"></a>
+
+## TAE8503 Invalid server options
+
+- Level: startup (the server does not start)
+- Factory: `ServerErrors.InvalidServerOptions` in `ToyArtEngine.Server`
+- Raised by: invalid `ToyArt` options; every problem is listed with its configuration path
+
+<a id="tae8504"></a>
+
+## TAE8504 Unhandled server error
+
+- Level: 500 problem
+- Factory: `ServerErrors.UnhandledServerError` in `ToyArtEngine.Server`
+- Raised by: an unexpected exception; details only in the server log, under the trace id of the answer
+
+<a id="tae8505"></a>
+
+## TAE8505 Unknown API route
+
+- Level: 404 problem
+- Factory: `ServerErrors.UnknownApiRoute` in `ToyArtEngine.Server`
+- Raised by: an `/api` path and method no engine or Game endpoint handles (never the client page or the dev proxy)
+
+<a id="tae8506"></a>
+
+## TAE8506 No client files
+
+- Level: warn (logged once at startup)
+- Factory: `ServerErrors.NoClientFiles` in `ToyArtEngine.Server`
+- Raised by: no client directory and no embedded client outside Development; run `deno task build` before publishing, or set `ToyArt:Client:Directory`
+
+<a id="tae8507"></a>
+
+## TAE8507 Vite unreachable
+
+- Level: 502 page and a warning per outage
+- Factory: `ServerErrors.ViteUnreachable` in `ToyArtEngine.Server`
+- Raised by: the Development proxy cannot reach Vite at `Dev:ViteUrl`; start it with `deno task dev:vite` or set `Dev:ViteCommand`
+
+<a id="tae8601"></a>
+
+## TAE8601 Invalid credentials
+
+- Level: 401 problem
+- Factory: `ServerErrors.InvalidCredentials` in `ToyArtEngine.Server`
+- Raised by: a wrong username or password (one answer for both)
+
+<a id="tae8602"></a>
+
+## TAE8602 Account locked
+
+- Level: 429 problem with `Retry-After`
+- Factory: `ServerErrors.AccountLocked` in `ToyArtEngine.Server`
+- Raised by: too many failed sign-ins; the lockout doubles per further failure up to `Auth:LockoutMax`
+
+<a id="tae8603"></a>
+
+## TAE8603 Weak password
+
+- Level: 422 problem with problems
+- Factory: `ServerErrors.WeakPassword` in `ToyArtEngine.Server`
+- Raised by: a password that breaks the policy (length, equal to the username, breached)
+
+<a id="tae8604"></a>
+
+## TAE8604 Username taken
+
+- Level: 409 problem
+- Factory: `ServerErrors.UsernameTaken` in `ToyArtEngine.Server`
+- Raised by: register or upgrade with a username another Account has
+
+<a id="tae8605"></a>
+
+## TAE8605 Invalid Account field
+
+- Level: 422 problem with problems
+- Factory: `ServerErrors.InvalidAccountField` in `ToyArtEngine.Server`
+- Raised by: a username or display name that breaks its rule
+
+<a id="tae8606"></a>
+
+## TAE8606 Not authenticated
+
+- Level: 401 problem with `WWW-Authenticate: Bearer`
+- Factory: `ServerErrors.NotAuthenticated` in `ToyArtEngine.Server`
+- Raised by: a missing, invalid, expired or revoked access token; refresh or sign in
+
+<a id="tae8607"></a>
+
+## TAE8607 Forbidden
+
+- Level: 403 problem
+- Factory: `ServerErrors.Forbidden` in `ToyArtEngine.Server`
+- Raised by: the Account lacks the role or Project permission; an admin grants it
+
+<a id="tae8608"></a>
+
+## TAE8608 Refresh rejected
+
+- Level: 401 problem, cookie cleared
+- Factory: `ServerErrors.RefreshRejected` in `ToyArtEngine.Server`
+- Raised by: an unknown, expired, revoked or reused refresh token; a reused token revokes its Session
+
+<a id="tae8609"></a>
+
+## TAE8609 Not a guest
+
+- Level: 409 problem
+- Factory: `ServerErrors.NotAGuest` in `ToyArtEngine.Server`
+- Raised by: `POST /api/auth/upgrade` by an Account that already has a username
+
+<a id="tae8610"></a>
+
+## TAE8610 Invalid Account settings
+
+- Level: 422 problem
+- Factory: `ServerErrors.InvalidAccountSettings` in `ToyArtEngine.Server`
+- Raised by: a settings body that is not a `settings` document envelope or exceeds 16 KiB
+
+<a id="tae8611"></a>
+
+## TAE8611 Unknown auth provider
+
+- Level: 404 problem
+- Factory: `ServerErrors.UnknownAuthProvider` in `ToyArtEngine.Server`
+- Raised by: `POST /api/auth/login` naming no registered sign-in provider; lists the registered names
+
+<a id="tae8612"></a>
+
+## TAE8612 Account not found
+
+- Level: 404 problem
+- Factory: `ServerErrors.AccountNotFound` in `ToyArtEngine.Server`
+- Raised by: an admin route naming an Account id that does not exist
+
+<a id="tae8613"></a>
+
+## TAE8613 Missing CSRF header
+
+- Level: 403 problem
+- Factory: `ServerErrors.MissingCsrfHeader` in `ToyArtEngine.Server`
+- Raised by: `refresh` or `logout` without `X-ToyArt-Csrf: 1`; `@toyart/net` sends it
+
+<a id="tae8701"></a>
+
+## TAE8701 Migration failed
+
+- Level: startup (the server does not start)
+- Factory: `ServerErrors.MigrationFailed` in `ToyArtEngine.Server`
+- Raised by: a migration that failed and was rolled back; names the file and the SQLite message
+
+<a id="tae8702"></a>
+
+## TAE8702 Database newer than server
+
+- Level: startup (the server does not start)
+- Factory: `ServerErrors.DatabaseNewerThanServer` in `ToyArtEngine.Server`
+- Raised by: a database with migrations this server does not know; run the newer server or restore a backup
+
+<a id="tae8703"></a>
+
+## TAE8703 Storage unavailable
+
+- Level: startup (the server does not start)
+- Factory: `ServerErrors.StorageUnavailable` in `ToyArtEngine.Server`
+- Raised by: a database file or data folder that cannot be created or opened; names the paths and the OS message
+
+<a id="tae8801"></a>
+
+## TAE8801 Upload too large
+
+- Level: 413 problem
+- Factory: `ServerErrors.UploadTooLarge` in `ToyArtEngine.Server`
+- Raised by: an upload above `Uploads:MaxBytes` (50 MB), by `Content-Length` or while streaming
+
+<a id="tae8802"></a>
+
+## TAE8802 Upload format rejected
+
+- Level: 415 problem
+- Factory: `ServerErrors.UploadFormatRejected` in `ToyArtEngine.Server`
+- Raised by: a format other than PNG, JPEG, WebP, KTX2, GLB or glTF, or an extension that does not match the content; names what was detected
+
+<a id="tae8803"></a>
+
+## TAE8803 Image dimensions rejected
+
+- Level: 422 problem
+- Factory: `ServerErrors.ImageDimensionsRejected` in `ToyArtEngine.Server`
+- Raised by: an image side of 0 or above `Uploads:MaxImageDimension` (8192), or an unreadable header
+
+<a id="tae8804"></a>
+
+## TAE8804 Invalid glTF
+
+- Level: 422 problem with problems
+- Factory: `ServerErrors.InvalidGltf` in `ToyArtEngine.Server`
+- Raised by: glTF structure problems: lengths, chunks, external URIs, out-of-range views
+
+<a id="tae8805"></a>
+
+## TAE8805 Revision conflict
+
+- Level: 409 problem (`currentRevision` in problems)
+- Factory: `ServerErrors.RevisionConflict` in `ToyArtEngine.Server`
+- Raised by: a document write whose `If-Match` Revision is stale; reload and merge
+
+<a id="tae8806"></a>
+
+## TAE8806 Invalid document
+
+- Level: 422 problem with problems
+- Factory: `ServerErrors.InvalidDocument` in `ToyArtEngine.Server`
+- Raised by: a document body with envelope, id or normalization problems
+
+<a id="tae8807"></a>
+
+## TAE8807 Document not found
+
+- Level: 404 problem
+- Factory: `ServerErrors.DocumentNotFound` in `ToyArtEngine.Server`
+- Raised by: no Project Document with that Asset ID
+
+<a id="tae8808"></a>
+
+## TAE8808 Invalid Asset ID
+
+- Level: 422 problem
+- Factory: `ServerErrors.InvalidAssetId` in `ToyArtEngine.Server`
+- Raised by: an Asset ID that breaks the M04 rules or has a prefix the route does not store
+
+<a id="tae8809"></a>
+
+## TAE8809 Unknown Project
+
+- Level: 404 problem
+- Factory: `ServerErrors.UnknownProject` in `ToyArtEngine.Server`
+- Raised by: a `{projectId}` other than `ToyArt:Project:Id`
+
+<a id="tae8810"></a>
+
+## TAE8810 Duplicate document id
+
+- Level: 500 problem and an error log
+- Factory: `ServerErrors.DuplicateDocumentId` in `ToyArtEngine.Server`
+- Raised by: two files in `content/` declaring the same id; both paths are logged
+
+<a id="tae8811"></a>
+
+## TAE8811 Asset not found
+
+- Level: 404 problem
+- Factory: `ServerErrors.AssetNotFound` in `ToyArtEngine.Server`
+- Raised by: no uploaded Asset with that id
+
+<a id="tae8812"></a>
+
+## TAE8812 Asset exists
+
+- Level: 409 problem
+- Factory: `ServerErrors.AssetExists` in `ToyArtEngine.Server`
+- Raised by: an upload whose Asset ID or file name already exists; delete it first
+
+<a id="tae8813"></a>
+
+## TAE8813 Precondition required
+
+- Level: 428 problem
+- Factory: `ServerErrors.PreconditionRequired` in `ToyArtEngine.Server`
+- Raised by: a document write without `If-Match: "<revision>"` (update, delete) or `If-None-Match: *` (create)
+
+<a id="tae8814"></a>
+
+## TAE8814 Invalid file name
+
+- Level: 422 problem
+- Factory: `ServerErrors.InvalidFileName` in `ToyArtEngine.Server`
+- Raised by: a missing `X-ToyArt-File-Name` header or a name that breaks the file-name rule
+
 <a id="tae9001"></a>
 
 ## TAE9001 Container not found

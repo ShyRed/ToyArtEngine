@@ -17,6 +17,7 @@ import { physicsErrorTemplates } from "../../../physics/src/physics_errors.ts";
 import { procgenErrorTemplates } from "../../../procgen/src/procgen_errors.ts";
 import { renderErrorTemplates } from "../../../render/src/render_errors.ts";
 import { styleErrorTemplates } from "../../../style/src/style_errors.ts";
+import { netErrorTemplates } from "../../../net/src/net_errors.ts";
 import { uiErrorTemplates } from "../../../ui/src/ui_errors.ts";
 import { worldErrorTemplates } from "../../../world/src/world_errors.ts";
 import { engineErrorTemplates } from "../engine_errors.ts";
@@ -39,6 +40,7 @@ export const ERROR_CATALOGS: readonly ErrorCatalog[] = [
   { pkg: "assets", templates: assetsErrorTemplates },
   { pkg: "world", templates: worldErrorTemplates },
   { pkg: "procgen", templates: procgenErrorTemplates },
+  { pkg: "net", templates: netErrorTemplates },
   { pkg: "engine", templates: engineErrorTemplates },
   { pkg: "ui", templates: uiErrorTemplates },
 ];

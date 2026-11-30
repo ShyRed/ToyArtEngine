@@ -10,7 +10,7 @@ A game built with ToyArtEngine.
 
 ```sh
 dotnet build Server            # restores packages and syncs client/.toyart/engine/
-dotnet run --project Server    # http://localhost:5000/api/health
+dotnet run --project Server    # http://localhost:5000/healthz
 ```
 
 Later engine versions add a one-command dev loop (server proxies to the Vite dev server) and

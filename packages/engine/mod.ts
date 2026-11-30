@@ -582,6 +582,18 @@ export { audioInfo } from "@toyart/audio";
 export { netInfo } from "@toyart/net";
 export { procgenInfo } from "@toyart/procgen";
 
+// net: the Game server client (M06 §13.4); Game code reaches it through game.net.
+export type {
+  AccountInfo,
+  AccountSettingsApi,
+  NetAuth,
+  NetClient,
+  NetHttp,
+  NetResponse,
+} from "@toyart/net";
+export { createNetClient } from "@toyart/net";
+export type { AccountOptions } from "./src/game_options.ts";
+
 // ui (M05 §16.5)
 export type {
   Anchor,

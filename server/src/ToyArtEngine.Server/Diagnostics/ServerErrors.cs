@@ -1,0 +1,141 @@
+using System.Globalization;
+
+namespace ToyArtEngine.Server.Diagnostics;
+
+/// <summary>
+/// Factories for every server error (TAE85xx–88xx, M06 contract §15) and the HTTP status each code
+/// answers. Titles match the headings in docs/errors.md. Messages never contain secrets (S2).
+/// This file: hosting (85xx) and storage (87xx); auth in <c>ServerErrors.Auth.cs</c>, Projects and
+/// Assets in <c>ServerErrors.Content.cs</c>.
+/// </summary>
+internal static partial class ServerErrors
+{
+    private static readonly Dictionary<string, int> StatusCodeByCode = new(StringComparer.Ordinal)
+    {
+        [ToyArtErrorCodes.MissingSigningKey] = 500,
+        [ToyArtErrorCodes.RateLimited] = 429,
+        [ToyArtErrorCodes.InvalidServerOptions] = 500,
+        [ToyArtErrorCodes.UnhandledServerError] = 500,
+        [ToyArtErrorCodes.UnknownApiRoute] = 404,
+        [ToyArtErrorCodes.NoClientFiles] = 404,
+        [ToyArtErrorCodes.ViteUnreachable] = 502,
+        [ToyArtErrorCodes.InvalidCredentials] = 401,
+        [ToyArtErrorCodes.AccountLocked] = 429,
+        [ToyArtErrorCodes.WeakPassword] = 422,
+        [ToyArtErrorCodes.UsernameTaken] = 409,
+        [ToyArtErrorCodes.InvalidAccountField] = 422,
+        [ToyArtErrorCodes.NotAuthenticated] = 401,
+        [ToyArtErrorCodes.Forbidden] = 403,
+        [ToyArtErrorCodes.RefreshRejected] = 401,
+        [ToyArtErrorCodes.NotAGuest] = 409,
+        [ToyArtErrorCodes.InvalidAccountSettings] = 422,
+        [ToyArtErrorCodes.UnknownAuthProvider] = 404,
+        [ToyArtErrorCodes.AccountNotFound] = 404,
+        [ToyArtErrorCodes.MissingCsrfHeader] = 403,
+        [ToyArtErrorCodes.MigrationFailed] = 500,
+        [ToyArtErrorCodes.DatabaseNewerThanServer] = 500,
+        [ToyArtErrorCodes.StorageUnavailable] = 500,
+        [ToyArtErrorCodes.UploadTooLarge] = 413,
+        [ToyArtErrorCodes.UploadFormatRejected] = 415,
+        [ToyArtErrorCodes.ImageDimensionsRejected] = 422,
+        [ToyArtErrorCodes.InvalidGltf] = 422,
+        [ToyArtErrorCodes.RevisionConflict] = 409,
+        [ToyArtErrorCodes.InvalidDocument] = 422,
+        [ToyArtErrorCodes.DocumentNotFound] = 404,
+        [ToyArtErrorCodes.InvalidAssetId] = 422,
+        [ToyArtErrorCodes.UnknownProject] = 404,
+        [ToyArtErrorCodes.DuplicateDocumentId] = 500,
+        [ToyArtErrorCodes.AssetNotFound] = 404,
+        [ToyArtErrorCodes.AssetExists] = 409,
+        [ToyArtErrorCodes.PreconditionRequired] = 428,
+        [ToyArtErrorCodes.InvalidFileName] = 422,
+    };
+
+    /// <summary>The HTTP status a code answers (§15); 500 for codes without one (startup-only codes).</summary>
+    /// <param name="code">A TAE code.</param>
+    /// <returns>The status code.</returns>
+    public static int StatusCodeOf(string code) => StatusCodeByCode.GetValueOrDefault(code, 500);
+
+    /// <summary>Every code that has a status (one per server code); tests compare it with <see cref="ToyArtErrorCodes"/>.</summary>
+    public static IReadOnlyCollection<string> CodesWithStatus => StatusCodeByCode.Keys;
+
+    /// <summary>TAE8501: no signing key outside Development/Testing.</summary>
+    public static ToyArtException MissingSigningKey(string environment) => new(
+        ToyArtErrorCodes.MissingSigningKey,
+        "Missing signing key",
+        $"ToyArt:Auth:SigningKey is not set and the environment is \"{environment}\".",
+        "Access tokens are signed with this key; a random key per process would sign everyone out on every restart, so it is generated only in Development and Testing.",
+        "Set TOYART__AUTH__SIGNINGKEY to the output of `openssl rand -base64 32` (or ToyArt:Auth:SigningKey in a secret store).");
+
+    /// <summary>TAE8502: a rate-limit rejection.</summary>
+    public static ToyArtException RateLimited(string policy, int retryAfterSeconds) => new(
+        ToyArtErrorCodes.RateLimited,
+        "Rate limited",
+        string.Create(CultureInfo.InvariantCulture, $"Too many requests for the \"{policy}\" limit."),
+        "The server limits requests per client and per Account to protect itself and other Players.",
+        string.Create(CultureInfo.InvariantCulture, $"Retry after {retryAfterSeconds} seconds (the Retry-After header)."));
+
+    /// <summary>TAE8503: invalid options; <paramref name="problems"/> are <c>- path: message</c> lines.</summary>
+    public static ToyArtException InvalidServerOptions(IEnumerable<string> problems) => new(
+        ToyArtErrorCodes.InvalidServerOptions,
+        "Invalid server options",
+        "The \"ToyArt\" configuration section is invalid:\n" + string.Join('\n', problems),
+        "The server stops at startup rather than run half-configured (S6).",
+        "Fix every listed key in appsettings.json, environment variables (TOYART__…) or the AddToyArtEngine callback.");
+
+    /// <summary>TAE8504: an unexpected server error (details only in the server log).</summary>
+    public static ToyArtException UnhandledServerError(string traceId) => new(
+        ToyArtErrorCodes.UnhandledServerError,
+        "Unhandled server error",
+        $"The server failed to handle the request (trace {traceId}).",
+        "An unexpected exception escaped an endpoint; its details are logged on the server only.",
+        "Look up the trace id in the server log.");
+
+    /// <summary>TAE8505: an <c>/api</c> path no endpoint handles.</summary>
+    public static ToyArtException UnknownApiRoute(string method, string path) => new(
+        ToyArtErrorCodes.UnknownApiRoute,
+        "Unknown API route",
+        $"{method} {path} matches no engine or Game endpoint.",
+        "Paths under /api never fall back to the client page or the dev proxy.",
+        "Check the method and path against the server README; Game endpoints belong under /api/game/.");
+
+    /// <summary>TAE8506: no client to serve.</summary>
+    public static ToyArtException NoClientFiles() => new(
+        ToyArtErrorCodes.NoClientFiles,
+        "No client files",
+        "There is no client directory and no embedded client; \"/\" answers 404.",
+        "Outside Development the server serves the built client itself.",
+        "Run `deno task build` before publishing (the client is embedded in Release), or set ToyArt:Client:Directory.");
+
+    /// <summary>TAE8507: the dev proxy cannot reach Vite.</summary>
+    public static ToyArtException ViteUnreachable(string viteUrl) => new(
+        ToyArtErrorCodes.ViteUnreachable,
+        "Vite unreachable",
+        $"The Development proxy cannot reach Vite at {viteUrl}.",
+        "In Development every client request is forwarded to the Vite dev server.",
+        "Start it (`deno task dev:vite`) or set ToyArt:Dev:ViteCommand so the server starts it.");
+
+    /// <summary>TAE8701: a migration failed and was rolled back.</summary>
+    public static ToyArtException MigrationFailed(string fileName, string sqliteMessage) => new(
+        ToyArtErrorCodes.MigrationFailed,
+        "Migration failed",
+        $"Migration {fileName} failed and was rolled back: {sqliteMessage}",
+        "Each migration runs in its own transaction; the server does not start on a partly migrated database.",
+        "Fix the migration (a new numbered file, never an edit of a shipped one) or restore the database from a backup.");
+
+    /// <summary>TAE8702: the database knows migrations this server does not.</summary>
+    public static ToyArtException DatabaseNewerThanServer(IReadOnlyList<int> unknownVersions, int newestKnown) => new(
+        ToyArtErrorCodes.DatabaseNewerThanServer,
+        "Database newer than server",
+        string.Create(CultureInfo.InvariantCulture, $"The database has migrations {string.Join(", ", unknownVersions)}; this server knows up to {newestKnown}."),
+        "An older server cannot know what a newer schema means, so it refuses to touch it.",
+        "Run the newer server version, or restore a backup taken before the upgrade.");
+
+    /// <summary>TAE8703: the database or data folder cannot be created or opened.</summary>
+    public static ToyArtException StorageUnavailable(string databasePath, string dataRoot, string osMessage) => new(
+        ToyArtErrorCodes.StorageUnavailable,
+        "Storage unavailable",
+        $"Cannot create or open the database \"{databasePath}\" or the data folder \"{dataRoot}\": {osMessage}",
+        "The server keeps Accounts, settings and uploads in these places and cannot run without them.",
+        "Check the paths (ToyArt:Storage:DatabasePath, ToyArt:Storage:DataRoot), their permissions and free disk space.");
+}

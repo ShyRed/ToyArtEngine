@@ -6,10 +6,24 @@
     <IsPackable>true</IsPackable>
     <Description>ToyArtEngine server library for ASP.NET Core: hosting, WebSockets, rooms and worlds, persistence, auth, asset API and the critical-generator framework.</Description>
     <PackageReadmeFile>README.md</PackageReadmeFile>
+    <!-- Native AOT: options binding and minimal-API endpoints are compiled by source generators, never reflection. -->
+    <EnableConfigurationBindingGenerator>true</EnableConfigurationBindingGenerator>
+    <EnableRequestDelegateGenerator>true</EnableRequestDelegateGenerator>
   </PropertyGroup>
 
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="Microsoft.Data.Sqlite" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Repositories, stores and the migration runner stay internal; the tests reach them directly. -->
+    <InternalsVisibleTo Include="ToyArtEngine.Server.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Plain-SQL migrations (M06 contract section 8.2), read by MigrationRunner under a stable resource name. -->
+    <EmbeddedResource Include="Storage/Migrations/*.sql" LogicalName="ToyArtEngine.Server.Storage.Migrations.%(Filename)%(Extension)" />
   </ItemGroup>
 
   <ItemGroup>

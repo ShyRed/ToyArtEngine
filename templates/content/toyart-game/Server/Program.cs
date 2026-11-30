@@ -1,12 +1,5 @@
-using ToyArtEngine.Server;
-
 var builder = WebApplication.CreateSlimBuilder(args);
-
-builder.Services.AddToyArt(options =>
-    builder.Configuration.GetSection(ToyArtOptions.SectionName).Bind(options));
-
+builder.AddToyArtEngine();
 var app = builder.Build();
-
-app.MapToyArt();
-
+app.MapToyArtEngine();
 app.Run();
