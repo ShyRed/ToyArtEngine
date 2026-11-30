@@ -448,6 +448,12 @@ templates/content/toyart-game/client/` (`--no-lock`: no `templates/deno.lock`). 
 list every Project (`tools/assets/projects_test.ts`, `tools/assets/import_test.ts`,
 `tools/schemas_test.ts`) now expect `["demo", "sandbox", "toygame"]`.
 
+**Implementation note (integration).** The "tested" equality above and the copies of §5 live in
+`tools/toolchain/template_client_test.ts`: `client/tools/doctor.ts`, `versions.ts` and
+`toolchain_errors.ts` are byte copies of `tools/toolchain/`, and the committed `client/deno.json`
+is exactly `applyManagedImports(<file>, import-map.json)`, formatting included (Client Sync writes
+arrays one item per line, which `deno fmt` keeps), so a Game's first sync rewrites nothing.
+
 ---
 
 ## 7. Engine changes for Games

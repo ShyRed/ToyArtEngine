@@ -227,6 +227,9 @@ and the net automation members.
   `toyartNoGameServerPlugin` for an app's `vite.config.ts`; never imported by browser code (`mod.ts`
   does not export it). The second answers the session restore (`POST /api/auth/refresh`) with 204
   when Vite serves the page without a Game server, so the page starts with no failed request.
+  (M07) `toyartVite({ content })` returns the whole plugin list a Game needs, in order: Deno
+  resolution, the content plugin and the no-Game-server plugin, so a `vite.config.ts` is
+  `defineConfig({ plugins: toyartVite() })`.
 - **Repository checks** that span packages: `errors_catalog_test.ts` (every TAE code once, in range,
   with a heading in `docs/errors.md`), `layering_test.ts` (no three.js, Rapier or editor in the
   static import graph; core imports only core; style, procgen and assets only core; animation only

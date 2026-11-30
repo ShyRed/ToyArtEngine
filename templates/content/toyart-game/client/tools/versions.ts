@@ -1,35 +1,68 @@
 /**
- * The minimum tool versions a Game needs (DEV-21) and a version comparison. A committed copy of the
- * engine repository's `tools/toolchain/versions.ts`; do not edit it here (an engine upgrade
- * replaces it). Relative imports and Deno built-ins only.
+ * The minimum tool versions a Game and the engine repo need (DEV-21, M07 §5), in one place.
+ *
+ * Shipped in the `ToyArtEngine.Client` package under `tools/` and copied into the template's
+ * `client/tools/`: this file imports nothing (a Game has no import map for it).
+ * `versions_test.ts` keeps `MINIMUM_DENO_VERSION` equal to `ToyArtMinimumDenoVersion` in the
+ * Client targets and the CI `deno-version`, and `MINIMUM_DOTNET_SDK_VERSION` equal to
+ * `global.json`.
  *
  * @module
  */
 
-/** Oldest Deno that runs the engine's tools and the client build. */
+/** Lowest Deno version the engine supports (`deno --version`). */
 export const MINIMUM_DENO_VERSION = "2.9.5";
 
-/** Oldest .NET SDK that builds the server. */
+/** Lowest .NET SDK version the engine supports (`dotnet --list-sdks`). */
 export const MINIMUM_DOTNET_SDK_VERSION = "11.0.100";
 
-/** `major.minor.patch` and an optional pre-release tag, e.g. "11.0.100-rc.1". */
-const VERSION = /^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?/;
-
-/** Numeric SemVer comparison of `major.minor.patch` (pre-release tags sort before the release). */
+/**
+ * Numeric SemVer comparison of `major.minor.patch` (pre-release tags sort before the release).
+ *
+ * Returns a negative number when `a < b`, 0 when equal and a positive number when `a > b`.
+ * Missing parts count as 0 (`"2.9"` equals `"2.9.0"`); a leading `v` and build metadata
+ * (`+...`) are ignored. Pre-release identifiers compare like SemVer: numeric ones numerically,
+ * others as text, numeric before text, and a shorter list of equal identifiers first.
+ */
 export function compareVersions(a: string, b: string): number {
-  const left = VERSION.exec(a.trim());
-  const right = VERSION.exec(b.trim());
-  if (left === null || right === null) {
-    throw new Error(`not a version: "${left === null ? a : b}" (expected major.minor.patch)`);
-  }
-  for (let part = 1; part <= 3; part++) {
-    const difference = Number(left[part]) - Number(right[part]);
+  const left = parseVersion(a);
+  const right = parseVersion(b);
+  for (let i = 0; i < 3; i++) {
+    const difference = left.numbers[i] - right.numbers[i];
     if (difference !== 0) return Math.sign(difference);
   }
-  const leftTag = left[4];
-  const rightTag = right[4];
-  if (leftTag === rightTag) return 0;
-  if (leftTag === undefined) return 1;
-  if (rightTag === undefined) return -1;
-  return leftTag < rightTag ? -1 : 1;
+  return comparePreRelease(left.preRelease, right.preRelease);
+}
+
+interface ParsedVersion {
+  readonly numbers: readonly [number, number, number];
+  readonly preRelease: readonly string[];
+}
+
+function parseVersion(text: string): ParsedVersion {
+  const withoutBuild = text.trim().replace(/^v/i, "").split("+")[0];
+  const dash = withoutBuild.indexOf("-");
+  const core = dash === -1 ? withoutBuild : withoutBuild.slice(0, dash);
+  const preRelease = dash === -1 ? [] : withoutBuild.slice(dash + 1).split(".");
+  const parts = core.split(".").map((part) => Number.parseInt(part, 10));
+  const number = (index: number) => Number.isFinite(parts[index]) ? parts[index] : 0;
+  return { numbers: [number(0), number(1), number(2)], preRelease };
+}
+
+function comparePreRelease(a: readonly string[], b: readonly string[]): number {
+  // A release (no pre-release tag) sorts after every pre-release of the same version.
+  if (a.length === 0 || b.length === 0) return Math.sign(b.length - a.length);
+  for (let i = 0; i < Math.min(a.length, b.length); i++) {
+    const difference = compareIdentifier(a[i], b[i]);
+    if (difference !== 0) return difference;
+  }
+  return Math.sign(a.length - b.length);
+}
+
+function compareIdentifier(a: string, b: string): number {
+  const aNumeric = /^\d+$/.test(a);
+  const bNumeric = /^\d+$/.test(b);
+  if (aNumeric && bNumeric) return Math.sign(Number(a) - Number(b));
+  if (aNumeric !== bNumeric) return aNumeric ? -1 : 1;
+  return a < b ? -1 : a > b ? 1 : 0;
 }

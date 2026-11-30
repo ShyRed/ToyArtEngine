@@ -66,8 +66,8 @@ by the Game's own server with Vite behind its Dev Proxy.
 
 ## Feature status
 
-From the [M07 runtime API contract](../architecture/m07-runtime-api.md), to be confirmed against the
-merged code and tests at integration (deviations are Implementation notes in the contract).
+From the [M07 runtime API contract](../architecture/m07-runtime-api.md), confirmed against the
+merged code and tests at integration on 2026-11-30 (deviations are Implementation notes in the contract).
 Deferred parts follow contract §12.
 
 | Feature | Status                                                                                                                                                                                                                                                             |
@@ -87,34 +87,46 @@ M06 (hosting library, dev proxy, AOT publish). Engine features from M01-M05 make
 
 ## Verification record
 
-Local runs on the integration branch, YYYY-MM-DD (Windows 11, Deno 2.9.5, .NET SDK 11.0.100,
-Playwright headless shell), after all four streams were merged and the review findings were fixed:
+Local runs on the integration branch, 2026-11-30 (Windows 11, Deno 2.9.5, .NET SDK 11.0.100,
+Playwright headless shell), after all four streams were merged:
 
-| Command                                          | Result                                                                                                                             |
-| ------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------- |
-| `deno task format`, `fmt:check`, `lint`, `check` | _TBD_ (now includes the template client)                                                                                           |
-| `deno task test`                                 | _TBD_ passed, _TBD_ failed, _TBD_ ignored, _TBD_ min                                                                               |
-| `deno task test:alloc`                           | _TBD_                                                                                                                              |
-| `deno task codegen:check`, `assets:check`        | _TBD_ (now includes `import-map.json`, `templates/check.deno.json` and the template's Content Folder)                              |
-| `deno task build`, `deno task check:bundle`      | _TBD_; eager chunks sandbox _TBD_ kB and demo _TBD_ kB (budget 8 kB, cap 12 kB)                                                    |
-| `TOYART_E2E=1 deno task e2e`                     | _TBD_                                                                                                                              |
-| `TOYART_E2E=1 deno task verify`                  | _TBD_                                                                                                                              |
-| `dotnet pack -c Release -o artifacts/packages`   | _TBD_; `ToyArtEngine.Client` package size _TBD_ MB (**VERIFIED**, no budget yet)                                                   |
-| `deno task doctor`                               | _TBD_                                                                                                                              |
-| `deno task template:smoke --mode run`            | _TBD_ (sync of _TBD_ files and _TBD_ Managed Imports; second build unchanged; check; first Frame; TAE9701 without Deno), _TBD_ min |
-| `deno task template:smoke --mode aot`            | _TBD_ (not run locally if this machine has no Visual Studio C++ tools; runs in the CI `template-aot` job)                          |
-| Browser check                                    | _TBD_ (the generated Game through its server on port 5000, the sandbox and the demo on their dev servers; no console errors)       |
-| Adversarial review                               | _TBD_                                                                                                                              |
+| Command                                          | Result                                                                                                                                                                                                                       |
+| ------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `deno task format`, `fmt:check`, `lint`, `check` | pass (now including the template client; `check` type-checks it with `templates/check.deno.json`)                                                                                                                            |
+| `deno task test`                                 | 2888 passed, 0 failed, 34 ignored (2 min 45 s), then the template client: 2 passed                                                                                                                                           |
+| `deno task test:alloc`                           | 33 passed (19 s)                                                                                                                                                                                                             |
+| `deno task codegen:check`, `assets:check`        | pass (now including `import-map.json`, `templates/check.deno.json` and the template's Content Folder: 4 Assets)                                                                                                              |
+| `deno task build`, `deno task check:bundle`      | pass; eager chunks sandbox 328.4 kB and demo 318.5 kB gzip, unchanged since M06 (+4.4 kB and +4.3 kB since M05; budget 8 kB, cap 12 kB)                                                                                      |
+| `TOYART_E2E=1 deno task e2e`                     | 16 passed, 1 ignored (WebGPU), 7 min 7 s; the demo test failed twice at its pause-menu step in 8 runs on this branch (see Open issues)                                                                                       |
+| `TOYART_E2E=1 deno task verify`                  | pass in 10 min 40 s (`dotnet build -c Release` 0 warnings, `dotnet test` 409 passed)                                                                                                                                         |
+| `dotnet pack -c Release -o artifacts/packages`   | pass, four packages; `ToyArtEngine.Client` 0.1.0 is 1.5 MB (1,554,341 bytes, 784 engine files; **VERIFIED**, no budget yet)                                                                                                  |
+| `deno task doctor`                               | pass in the repo and in a generated Game (Deno 2.9.5, .NET SDK 11.0.100)                                                                                                                                                     |
+| `deno task template:smoke --mode run`            | pass in 41 to 45 s: sync of 784 files and 26 Managed Imports (0 changed against the template's `deno.json`); second build changed none of 806 client files; `deno task check`; first Frame in Chromium; TAE9701 without Deno |
+| `deno task template:smoke --mode aot`            | not run locally (this machine has no Visual Studio C++ tools); runs in the CI `template-aot` job                                                                                                                             |
+| Browser check                                    | the generated Game through its own server and Dev Proxy (smoke step 7, no console errors), the sandbox and the demo through the e2e suite; in the generated Game also `deno task test`, `build`, `fmt --check` and `lint`    |
+| Adversarial review                               | pending                                                                                                                                                                                                                      |
 
-CI (PR #_TBD_): the new jobs `template` _TBD_ and `template-aot` _TBD_ (each at most 10 minutes;
-contract §10.3).
+CI (PR pending): the new jobs `template` and `template-aot` have not run yet (each at most
+10 minutes; contract §10.3). Locally the whole `--mode run` smoke takes under a minute with warm
+caches; in CI the setup steps (Deno and npm install, Playwright with its system packages, a cold
+NuGet restore) come on top, so a few minutes are expected.
 
 ## Open issues
 
-- _TBD at integration._ Candidates from the contract's risks (§11.5): whether `_IsPublishing` is set
-  early enough on .NET SDK 11.0.100 for `ToyArtBuildClient` (else `PrepareForPublish` plus a second
-  compile); whether the first `dotnet run` needed a `deno install` in `client/` before Vite became
-  ready; whether the `template` job stayed under 10 minutes or its browser run got its own job.
+- The demo e2e test (`apps/demo/e2e/demo.e2e.ts`) timed out twice in 8 local runs on this branch
+  waiting for the pause menu after Escape (the route itself passed). Nothing in M07 changes the
+  demo's runtime (its eager production chunk is the same size as before), it passed 4 of
+  4 on the base commit and 6 of the last 6 here, so it looks like a load-dependent flake of the
+  key press; watch it in CI.
+- `_IsPublishing` is set early enough on .NET SDK 11.0.100: `dotnet publish` of a Game builds
+  the client before resources are collected (contract §0.1; checked by stream A).
+- The first `dotnet run` needed no `deno install` in `client/`: `deno task check` (smoke step 6)
+  installs the npm packages and Vite answered within the readiness timeout.
+- Whether the `template` job stays under 10 minutes is settled by its first CI run; if not, its
+  browser run moves to its own job (contract §11.5).
+- Not verified locally: the Native AOT publish of a Game and `server:smoke` of its binary (the
+  binary starts in a temporary folder without `appsettings.json`, so the Project Id falls back to
+  the server default); the `template-aot` CI job covers both.
 - Games cannot run `deno task assets:import` yet: the template ships its content already imported,
   and the import tools reach Games with the editor (M08 or later, contract §12).
 - Packages stay at `VersionPrefix` 0.1.0: a repacked 0.1.0 is only picked up through the isolated

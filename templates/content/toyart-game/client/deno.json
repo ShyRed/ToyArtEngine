@@ -31,11 +31,20 @@
   },
   "compilerOptions": {
     "strict": true,
-    "lib": ["deno.ns", "dom", "dom.iterable", "esnext"],
+    "lib": [
+      "deno.ns",
+      "dom",
+      "dom.iterable",
+      "esnext"
+    ],
     "jsx": "react-jsx",
     "jsxImportSource": "preact"
   },
-  "exclude": [".toyart/", "dist/", "node_modules/"],
+  "exclude": [
+    ".toyart/",
+    "dist/",
+    "node_modules/"
+  ],
   "fmt": {
     "lineWidth": 100,
     "exclude": [
