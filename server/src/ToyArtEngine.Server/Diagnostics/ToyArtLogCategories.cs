@@ -44,6 +44,18 @@ public static class ToyArtLogCategories
     /// <summary>TS <c>"generation"</c>: seeded critical generators.</summary>
     public const string Generation = Prefix + "Generation";
 
+    /// <summary>TS <c>"server"</c>: hosting, the dev proxy and the Vite child process.</summary>
+    public const string Server = Prefix + "Server";
+
+    /// <summary>TS <c>"auth"</c>: sign-in, tokens and authorization.</summary>
+    public const string Auth = Prefix + "Auth";
+
+    /// <summary>TS <c>"storage"</c>: SQLite, migrations and repositories.</summary>
+    public const string Storage = Prefix + "Storage";
+
+    /// <summary>TS <c>"assets"</c>: uploads, validation and blobs.</summary>
+    public const string Assets = Prefix + "Assets";
+
     /// <summary>Every engine category, keyed by its TS category name.</summary>
     public static IReadOnlyDictionary<string, string> All { get; } = new Dictionary<string, string>(StringComparer.Ordinal)
     {
@@ -58,6 +70,10 @@ public static class ToyArtLogCategories
         ["level"] = Level,
         ["net"] = Net,
         ["generation"] = Generation,
+        ["server"] = Server,
+        ["auth"] = Auth,
+        ["storage"] = Storage,
+        ["assets"] = Assets,
     };
 
     /// <summary>
