@@ -1,0 +1,6 @@
+<Project>
+  <!--
+    The root of this Game's MSBuild targets. Its presence stops MSBuild from importing a
+    Directory.Build.targets from a folder above the Game.
+  -->
+</Project>

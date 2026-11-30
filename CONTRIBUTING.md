@@ -19,15 +19,27 @@ You need [Deno](https://deno.com) 2.9.5+ and the [.NET SDK](https://dotnet.micro
 Node.js is not used.
 
 ```sh
-deno task verify    # everything: TS checks + C# format check, build, tests
-deno task format    # format TypeScript (deno fmt) and C# (dotnet format)
-deno task dev       # sandbox at http://localhost:5173
+deno task doctor            # checks the Deno and .NET SDK versions, with install instructions
+deno task verify            # everything: TS checks + C# format check, build, tests
+deno task format            # format TypeScript (deno fmt) and C# (dotnet format)
+deno task dev               # sandbox through the DevHost at http://localhost:5080
+deno task template:smoke    # packs the engine, generates a Game and builds, runs and publishes it
 ```
+
+`deno task template:smoke` is how a change is checked the way Game Developers use the engine: it
+packs every package into a temporary feed, runs `dotnet new toyart-game`, builds the Game twice
+(the second build must copy nothing), runs `deno task check` in its `client/`, starts it with
+`dotnet run` and waits for the first Frame in a browser, then publishes it as a Native AOT binary.
+It needs the .NET SDK and a few minutes, so it is not part of `deno task verify`. The `aot` part
+needs the platform's C++ toolchain (on Windows the Visual Studio C++ workload); without it, run
+`deno task template:smoke --mode run`.
 
 ## Pull requests
 
 - Keep a pull request to one concern, with tests for every behaviour change.
-- `deno task verify` must pass; CI runs the same checks on Linux and Windows.
+- `deno task verify` must pass; CI runs the same checks on Linux and Windows. A change to the
+  packages, the `ToyArtEngine.Client` targets or the template also needs `deno task template:smoke`
+  (CI runs it in the `template` and `template-aot` jobs).
 - Update the docs that describe the changed behaviour (package `README.md`, `docs/features.md`
   status, `CONTEXT.md` for new terms, a new ADR for a decision that is costly to reverse).
 - Describe the look of anything visual in the neutral terms of [docs/art-style/](docs/art-style/README.md).

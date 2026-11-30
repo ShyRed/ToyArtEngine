@@ -14,7 +14,10 @@ Values, Screens, Binding Contexts, rebinding, Glyphs, String Tables, Local Setti
 adds [m05-runtime-api.md](m05-runtime-api.md), and M06 (the Game server: hosting, the dev proxy,
 SQLite storage and migrations, Accounts and tokens, Project documents and uploads, health, rate
 limits, security headers, Native AOT, and the `@toyart/net` client) adds
-[m06-runtime-api.md](m06-runtime-api.md); the later contract wins where they disagree.
+[m06-runtime-api.md](m06-runtime-api.md), and M07 (the first Game template: the
+`ToyArtEngine.Client` build targets, Client Sync with Managed Imports, the doctor, `dotnet new
+toyart-game`, `toyartVite` and the generated-Game smoke test) adds
+[m07-runtime-api.md](m07-runtime-api.md); the later contract wins where they disagree.
 
 ## 1. Big picture
 
@@ -475,9 +478,16 @@ flowchart LR
   proxies Vite on port 5173; `@toyart/*` resolve to `packages/` through the Deno workspace.
   `deno task dev` runs the DevHost, which starts Vite (`deno task dev:vite`) itself when nothing
   answers on 5173; `deno task dev:vite` alone still runs Vite without a server. The demo
-  (`deno task dev:demo`, port 5174) stays Vite-only until M07.
-- **Game repo:** `Server/` serves `client/`; `@toyart/*` resolve to `client/.toyart/engine/` (Client
-  Sync).
+  (`deno task dev:demo`, port 5174) stays Vite-only. The DevHost imports the same
+  `ToyArtEngine.Client` targets a Game uses, with Client Sync off and its client folder set to
+  `apps/sandbox`, so the engine repo never packs to build or run (DIST-10,
+  [ADR 0062](../adr/0062-games-build-and-publish-through-the-client-targets.md)).
+- **Game repo:** `dotnet run --project Server` (or `deno task dev` in `client/`) starts the Game
+  server on port 5000, which starts Vite in `client/` on 5173 and proxies it, exactly like the
+  DevHost. `@toyart/*` resolve to `client/.toyart/engine/` through the Managed Imports of
+  `client/deno.json`; Client Sync refreshes both on `dotnet build` when the Engine Stamp differs
+  from the package version. Before that, the build checks that Deno is installed and new enough
+  (TAE9701/TAE9702, DEV-21).
 - Ports are configuration (`Urls`, `ToyArt:Dev:ViteUrl`). The Dev Proxy, the Vite child process,
   the ephemeral signing key and the implicit editor permission exist only in Development.
 - Production: `deno task build` emits static files that the Release build embeds in the Native AOT
@@ -500,8 +510,11 @@ ToyArtEngine/
   protocol/                  schema.ts (DSL), codegen.ts
   schemas/                   generated JSON Schemas, engine-catalog.json, fixtures/ (test vectors)
   tools/                     JSON Schema and catalog generators, asset importer and toy generator
-                             (tools/assets/), visual regression comparator (tools/visual/), lint and doc checks
-  server/src/                ToyArtEngine.Server, .Protocol, .Client (packaging only)
+                             (tools/assets/), visual regression comparator (tools/visual/), Client Sync,
+                             doctor and import-map codegen (tools/toolchain/), the generated-Game smoke
+                             test (tools/template/), the AOT server smoke test (tools/server/)
+  server/src/                ToyArtEngine.Server, .Protocol, .Client (engine source, import-map.json,
+                             Client Sync and build targets)
   server/hosts/              ToyArtEngine.DevHost (PublishAot)
   server/tests/              ToyArtEngine.Server.Tests (xUnit v3)
   templates/                 ToyArtEngine.Templates (dotnet new toyart-game)
@@ -510,35 +523,58 @@ ToyArtEngine/
 
 ## 10. A Game project (from `dotnet new toyart-game`)
 
+The layout is fixed by the [M07 runtime API contract](m07-runtime-api.md) §6.2. Files marked
+_(later)_ arrive with the milestones named.
+
 ```text
 MyGame/
-  MyGame.slnx
+  MyGame.slnx                the Server project
+  global.json                .NET SDK 11.0.100, rollForward latestFeature
+  nuget.config               only with --engine-source <folder> (a local package feed)
+  .gitignore                 bin/, obj/, client/.toyart/, client/dist/, client/node_modules/, databases
+  AGENTS.md, CLAUDE.md       instructions for AI agents working on the Game (CLAUDE.md = "@AGENTS.md")
+  README.md                  doctor, run, publish, layout, upgrading the engine
   Server/
-    MyGame.Server.csproj     references ToyArtEngine.Server + ToyArtEngine.Client (NuGet)
-    Program.cs               builds the host, registers generators and rule handlers
-    Generators/              Critical Generators (C#)
-    Rules/                   Rule Handlers for Game Actions (C#)
-    appsettings.json         ports, player limits, database path
+    MyGame.Server.csproj     references ToyArtEngine.Server + ToyArtEngine.Client (NuGet), PublishAot
+    Program.cs               AddToyArtEngine().UseEmbeddedClient(...), MapToyArtEngine()
+    appsettings.json         URL (http://localhost:5000), Project id, storage paths
+    appsettings.Development.json  Content Folder ../client/content, Vite command for the Dev Proxy
+    Properties/launchSettings.json  Development profile
+    Generators/              (later, M12) Critical Generators (C#)
+    Rules/                   (later, M10) Rule Handlers for Game Actions (C#)
   client/
-    deno.json                tasks + import map: "@toyart/*" -> ./.toyart/engine/*
-    index.html
-    vite.config.ts
-    src/main.ts              createGame({ ... })
-    src/behaviors/           custom Components and Systems (TS)
-    .toyart/engine/          Client Sync output (gitignored, rewritten on dotnet build)
-  content/                   the Project: imported meshes, textures, audio; Levels, Prefabs, Recipes (JSON)
+    deno.json                tasks (dev, dev:vite, build, check, doctor) + imports: the Managed
+                             Imports ("@toyart/*" -> ./.toyart/engine/..., engine npm pins) and the
+                             Game's own entries
+    index.html, main.ts      createGame({ container: "#game", project })
+    toyart.project.ts        defineProject: Content Folder, Plugins, start Level, String Tables
+    vite.config.ts           plugins: toyartVite() from @toyart/engine/vite
+    src/                     the starter Plugin (player, HUD, pause Screen) and its headless test
+    content/                 the Project: Levels, strings/, imported/ + assets.manifest.json (committed)
+    tools/doctor.ts          `deno task doctor` (runs before the first dotnet build)
+    .toyart/engine/          Client Sync output (gitignored, replaced when the version changes)
+    .toyart/engine.stamp     the Engine Stamp
+    dist/                    `deno task build` output, embedded by a Release build (gitignored)
 ```
 
-In Development the server's Project and Asset storage read and write `content/` directly, so editor saves
-land in git (SRV-31). In Production the shipped `content/` is the read-only base and edits made through a
-shipped editor are stored in SQLite as newer revisions.
+In Development the server's Project and Asset storage read and write `client/content/` directly, so
+editor saves land in git (SRV-31). In Production the shipped content is the read-only base and edits
+made through a shipped editor are stored in SQLite as newer revisions. Until Games get the asset
+import tools (with the editor, M08 or later), the template ships its content already imported.
+
+`dotnet build` of `Server/` runs the `ToyArtEngine.Client` targets: the Deno prerequisite check, then
+Client Sync (only when the Engine Stamp differs). `dotnet publish` also runs `deno task build` in
+`client/` and embeds `client/dist/` in the Native AOT binary (DIST-09,
+[ADR 0062](../adr/0062-games-build-and-publish-through-the-client-targets.md)). Upgrading the engine
+means changing the engine package version in `Server/MyGame.Server.csproj` and building once.
 
 ```mermaid
 flowchart LR
   NuGet["NuGet packages<br/>lockstep version"] --> ServerProj["Server/ csproj"]
-  ServerProj -- "dotnet restore/build<br/>Client Sync" --> Synced["client/.toyart/engine/"]
+  ServerProj -- "dotnet build:<br/>Deno check, Client Sync<br/>(Engine Stamp differs)" --> Synced["client/.toyart/engine/<br/>+ Managed Imports"]
   Synced --> ClientProj["client/ deno.json<br/>import map @toyart/*"]
-  ServerProj -- "serves + proxies" --> ClientProj
+  ServerProj -- "Development: starts + proxies Vite" --> ClientProj
+  ClientProj -- "dotnet publish:<br/>deno task build" --> Dist["client/dist/ embedded<br/>in the AOT binary"]
 ```
 
 ## Open questions

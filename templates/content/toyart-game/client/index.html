@@ -1,9 +1,28 @@
 <!doctype html>
 <html lang="en">
   <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta charset="UTF-8" />
+    <!-- viewport-fit=cover: the engine pads its Overlay Slots by the safe-area insets itself. -->
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>ToyGame</title>
+    <!-- No favicon file: an empty data URL keeps browsers from requesting /favicon.ico (a 404). -->
+    <link rel="icon" href="data:," />
+    <style>
+    html,
+    body {
+      margin: 0;
+      height: 100%;
+      background: #f3ead8;
+      font-family: system-ui, sans-serif;
+    }
+
+    #game {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+    }
+    </style>
   </head>
   <body>
     <div id="game"></div>

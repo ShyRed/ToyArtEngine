@@ -39,9 +39,11 @@ used.
    run in parallel only on disjoint files (`isolation: "worktree"` when they write). Record each
    deviation from the contract in the contract as an "Implementation note". Done when every
    confirmed finding is fixed and every exit criterion has a test.
-5. **Verify.** The Definition of done in `AGENTS.md`, with `TOYART_E2E=1 deno task verify`; then a
-   browser check of the sandbox and the demo on their dev servers with no console errors, and
-   screenshots sent to the user. Keep every CI job at 10 minutes or less: a slow new e2e file gets
+5. **Verify.** The Definition of done in `AGENTS.md`, with `TOYART_E2E=1 deno task verify`; then
+   `deno task template:smoke`, so the milestone is also verified inside a freshly generated Game
+   (`--mode run` on a machine without the C++ toolchain for Native AOT; CI's `template-aot` job
+   covers the publish); then a browser check of the sandbox and the demo on their dev servers with
+   no console errors, and screenshots sent to the user. Keep every CI job at 10 minutes or less: a slow new e2e file gets
    its own shard in `.github/workflows/ci.yml`. Done when all of it is green.
 6. **Record.** The milestone page gets its status, deliverables and open issues; `AGENTS.md` names
    the new milestone in its status line and map; the "Status" section of the root `README.md`

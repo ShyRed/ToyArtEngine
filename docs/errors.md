@@ -39,7 +39,8 @@ level "warn" are logged with their code (`getLogger(category).warn(error)`) inst
 | TAE90xx | engine (90xx–93xx): `createGame`, automation, dev tools    |
 | TAE94xx | ui: Overlay, bindings, Screens, widgets (ADR 0055)         |
 | TAE95xx | ui: localization, Glyphs, theme (ADR 0055)                 |
-| TAE96xx | editor (reserved for M08, with TAE97xx)                    |
+| TAE96xx | editor (reserved for M08)                                  |
+| TAE97xx | tooling: prerequisites, Client Sync, Game build (M07)      |
 
 `packages/engine/src/errors_catalog_test.ts` keeps this file and the catalogs in sync: every code has
 exactly one `## <code> <title>` heading with its anchor, and every heading has a code.
@@ -2154,3 +2155,76 @@ and text.
 - Level: warn (once per element)
 - Factory: `uiErrors.invalidStaticArguments` in `@toyart/ui`
 - Raised by: an element whose `data-toy-args` is not a JSON object of strings and numbers
+
+<a id="tae9701"></a>
+
+## TAE9701 Deno not found
+
+- Level: error (the build stops)
+- Raised by: the `ToyArtCheckPrerequisites` MSBuild target of `ToyArtEngine.Client` (`dotnet build`, `dotnet publish` of a Game) when `deno --version` fails; the factory `toolchainErrors.denoNotFound` in `tools/toolchain/toolchain_errors.ts` carries the same text
+- What: `deno` (or the command in `ToyArtDenoCommand`) was not found on PATH.
+- Why: a Game's client is synced and built with Deno (DEV-21), so the build checks for it before Client Sync.
+- Fix: install Deno at the minimum version or newer (<https://docs.deno.com/runtime/getting_started/installation/>), open a new terminal, and build again. `deno task doctor` in `client/` checks both tools. A server-only build can set `<ToyArtCheckPrerequisites>false</ToyArtCheckPrerequisites>` and `<ToyArtClientSync>false</ToyArtClientSync>`.
+
+<a id="tae9702"></a>
+
+## TAE9702 Deno too old
+
+- Level: error (the build stops; the doctor exits 1)
+- Factory: `toolchainErrors.denoTooOld` in `tools/toolchain/toolchain_errors.ts`
+- Raised by: the `ToyArtCheckPrerequisites` MSBuild target and `deno task doctor` when the installed Deno is older than `ToyArtMinimumDenoVersion` (`MINIMUM_DENO_VERSION`)
+- What: the message names the found and the minimum version.
+- Why: the engine's TypeScript and tasks rely on features of the minimum Deno version.
+- Fix: run `deno upgrade` (or reinstall Deno from the install page) and build again.
+
+<a id="tae9703"></a>
+
+## TAE9703 .NET SDK missing or old
+
+- Level: error (the doctor exits 1)
+- Factory: `toolchainErrors.dotnetSdkMissing` in `tools/toolchain/toolchain_errors.ts`
+- Raised by: `deno task doctor` when `dotnet --list-sdks` fails or lists no SDK at `MINIMUM_DOTNET_SDK_VERSION` or newer
+- What: the message lists the found SDKs and the minimum version.
+- Why: the Game server builds with the .NET SDK pinned in `global.json`.
+- Fix: install the .NET SDK at the minimum version or newer (<https://dotnet.microsoft.com/download>).
+
+<a id="tae9704"></a>
+
+## TAE9704 Client folder not found
+
+- Level: error (the build stops)
+- Raised by: the `ToyArtClientSync` MSBuild target when `$(ToyArtClientDirectory)deno.json` does not exist; the factory `toolchainErrors.clientFolderNotFound` carries the same text
+- What: the message names the resolved client folder.
+- Why: Client Sync copies the engine into the Game's client folder and rewrites its `deno.json`.
+- Fix: keep the client in `../client/` next to the `Server/` folder, or set `<ToyArtClientDirectory>path/to/client/</ToyArtClientDirectory>` in the server `.csproj`.
+
+<a id="tae9705"></a>
+
+## TAE9705 Client Sync failed
+
+- Level: error (the build stops)
+- Factory: `toolchainErrors.clientSyncFailed` in `tools/toolchain/toolchain_errors.ts`
+- Raised by: the Client Sync script (`<package>/tools/client_sync.ts`) and the `ToyArtClientSync` MSBuild target when the script exits non-zero
+- What: the step that failed (read `deno.json`, copy the engine, write `deno.json` or the Engine Stamp) and the cause; a `deno.json` syntax error names its line and column.
+- Why: the Engine Stamp is written last, so a failed sync is retried by the next build.
+- Fix: fix the cause (the `deno.json` syntax, a file locked by an editor, a full disk) and build again.
+
+<a id="tae9706"></a>
+
+## TAE9706 Client build failed
+
+- Level: error (the publish stops)
+- Raised by: the `ToyArtBuildClient` MSBuild target (`dotnet publish`) when `deno task build` exits non-zero; the factory `toolchainErrors.clientBuildFailed` carries the same text
+- What: the message names the command and the client folder.
+- Why: a published Game embeds its built client, so the client build must succeed.
+- Fix: run `deno task build` in `client/` to see the error.
+
+<a id="tae9707"></a>
+
+## TAE9707 Built client missing
+
+- Level: error (the publish stops)
+- Raised by: the `ToyArtBuildClient` and `ToyArtEmbedClient` MSBuild targets while publishing when `$(ToyArtClientDist)index.html` does not exist; the factory `toolchainErrors.builtClientMissing` carries the same text
+- What: the message names the expected `index.html` path.
+- Why: a published Game serves its embedded client; without `index.html` it has none.
+- Fix: run `deno task build` in `client/`, or point `build.outDir` in `vite.config.ts` (or `ToyArtClientDist`) at the same folder.

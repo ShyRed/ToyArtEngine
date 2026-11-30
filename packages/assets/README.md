@@ -56,6 +56,10 @@ progress, budgets and hot reload, HTTP and file sources, and the Vite content pl
   `POST /api/auth/refresh` with 204 in Vite's dev and preview servers, so a browser Game served by
   Vite alone restores "no session" instead of logging a failed request. It lives here because Vite
   code stays in `packages/assets/vite/` (layering rule); it has nothing to do with Assets otherwise.
+- **One call per Game (M07).** `toyartVite({ content? })`, from the same subpath, returns every
+  Vite plugin a Game needs, in order: `@deno/vite-plugin` (with POSIX paths on Windows),
+  `toyartContentPlugin({ root: content ?? "content" })` and `toyartNoGameServerPlugin()`. A Game's
+  `vite.config.ts` passes it as is: `defineConfig({ plugins: toyartVite() })`.
 
 ```ts
 import { createGame } from "@toyart/engine";

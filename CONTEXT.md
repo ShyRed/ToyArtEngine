@@ -867,9 +867,24 @@ with the Asset ID and the Entity; also the stand-in Entity of a missing Prefab I
 _Avoid_: Fallback mesh, error mesh, missing texture
 
 **Client Sync**:
-The MSBuild step that copies the engine's TS source from the `ToyArtEngine.Client` NuGet package into a
-Game's `client/.toyart/engine/` folder on restore/build.
+The build step of a Game's `dotnet build` (from the `ToyArtEngine.Client` NuGet package) that copies
+the engine's TS source into the Game's `client/.toyart/engine/` folder and rewrites the Managed
+Imports of `client/deno.json`. It runs only when the Engine Stamp differs from the package version,
+so a build without a version change touches no file
+([ADR 0061](docs/adr/0061-client-sync-by-a-deno-script-with-managed-imports.md)).
 _Avoid_: Vendoring, engine install, copy step
+
+**Managed Imports**:
+The entries of a Game's `client/deno.json` that Client Sync owns: every `@toyart/*` key and the
+engine's npm pins (three.js, Rapier, MessagePack, Preact, Vite), plus `compilerOptions.jsx` and
+`jsxImportSource`. Client Sync rewrites exactly these; every other key stays as the Game Developer
+wrote it.
+_Avoid_: Managed block, generated imports
+
+**Engine Stamp**:
+The file `client/.toyart/engine.stamp` holding the `ToyArtEngine.Client` package version of the
+last successful Client Sync; written last, so a failed sync is retried on the next build.
+_Avoid_: Version file, sync marker
 
 ## Flagged ambiguities (resolved)
 

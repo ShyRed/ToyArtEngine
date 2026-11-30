@@ -4,7 +4,7 @@
   "classifications": ["Game", "Web", "ToyArtEngine"],
   "identity": "ToyArtEngine.Templates.Game",
   "name": "ToyArtEngine Game",
-  "description": "A ToyArtEngine game: C# server (Server/) and Deno + Vite TypeScript client (client/).",
+  "description": "A ToyArtEngine game: C# server (Server/) and Deno + Vite TypeScript client (client/) with a small playable starter.",
   "shortName": "toyart-game",
   "sourceName": "ToyGame",
   "preferNameDirectory": true,
@@ -19,13 +19,35 @@
       "description": "Version of the ToyArtEngine NuGet packages to reference.",
       "replaces": "TOYART_ENGINE_VERSION",
       "defaultValue": "0.1.0"
+    },
+    "EngineSource": {
+      "type": "parameter",
+      "datatype": "text",
+      "description": "A local folder (or feed URL) with the ToyArtEngine packages. When set, the Game gets a nuget.config that lists it before nuget.org.",
+      "replaces": "TOYART_ENGINE_SOURCE",
+      "defaultValue": ""
+    },
+    "HasEngineSource": {
+      "type": "computed",
+      "value": "(EngineSource != \"\")"
     }
   },
   "sources": [
     {
       "modifiers": [
         {
-          "exclude": ["**/bin/**", "**/obj/**", "**/.toyart/**", "**/node_modules/**"]
+          "exclude": [
+            "**/bin/**",
+            "**/obj/**",
+            "**/.toyart/**",
+            "**/node_modules/**",
+            "client/dist/**",
+            "**/deno.lock"
+          ]
+        },
+        {
+          "condition": "(!HasEngineSource)",
+          "exclude": ["nuget.config"]
         }
       ]
     }

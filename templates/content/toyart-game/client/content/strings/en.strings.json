@@ -1,0 +1,12 @@
+{
+  "type": "stringTable",
+  "formatVersion": 1,
+  "id": "data.strings-en",
+  "doc": "English texts of the Game. Add a <locale>.strings.json next to it for another language.",
+  "locale": "en",
+  "strings": {
+    "hud.marbles": "{count, plural, one {# marble} other {# marbles}} of {max}",
+    "menu.paused": "Paused",
+    "menu.resume": "Resume"
+  }
+}

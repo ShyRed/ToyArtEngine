@@ -1,0 +1,10 @@
+<Project>
+  <!--
+    This Game pins package versions in each PackageReference. This file stops NuGet from picking
+    up the central package management of a folder above the Game, which would reject those
+    versions with NU1008. Switch to central package management here when the Game wants it.
+  -->
+  <PropertyGroup>
+    <ManagePackageVersionsCentrally>false</ManagePackageVersionsCentrally>
+  </PropertyGroup>
+</Project>
