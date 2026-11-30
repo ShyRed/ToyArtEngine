@@ -24,6 +24,7 @@ import { renderErrorTemplates } from "../../render/src/render_errors.ts";
 import { styleErrorTemplates } from "../../style/src/style_errors.ts";
 import { engineErrorTemplates } from "./engine_errors.ts";
 import { uiErrorTemplates } from "../../ui/src/ui_errors.ts";
+import { netErrorTemplates } from "../../net/src/net_errors.ts";
 
 /** Package -> its catalog and the code prefix its codes must start with. */
 const CATALOGS: readonly {
@@ -43,6 +44,8 @@ const CATALOGS: readonly {
   { pkg: "world", prefix: /^TAE7[3-5]\d\d$/, templates: worldErrorTemplates },
   // ADR 0038: TAE79xx belongs to procgen (the M04 world catalog keeps 7000-7899).
   { pkg: "procgen", prefix: /^TAE79\d{2}$/, templates: procgenErrorTemplates },
+  // M06 §15: TAE80xx-84xx belong to the TS net client; 85xx-89xx are C# server codes (below).
+  { pkg: "net", prefix: /^TAE8[0-4]\d\d$/, templates: netErrorTemplates },
   // ADR 0055: TAE94xx-95xx belong to ui (96xx-97xx reserved for the editor); engine keeps 90xx-93xx.
   { pkg: "engine", prefix: /^TAE9[0-3]\d\d$/, templates: engineErrorTemplates },
   { pkg: "ui", prefix: /^TAE9[45]\d\d$/, templates: uiErrorTemplates },
@@ -57,6 +60,20 @@ const RETIRED: readonly { readonly code: string; readonly title: string }[] = [
   { code: "TAE9007", title: "Level request replaced (retired)" },
   { code: "TAE9010", title: "Level request before the Simulation exists (retired)" },
 ];
+
+/**
+ * The C# server's codes (TAE85xx-89xx, M06 §15): constants of `ToyArtErrorCodes`, whose own test
+ * (`ErrorCodeDocsTests.cs`) checks their titles. Here they only have to own their headings.
+ */
+async function serverCodes(): Promise<string[]> {
+  const source = await Deno.readTextFile(
+    new URL(
+      "../../../server/src/ToyArtEngine.Server/Diagnostics/ToyArtErrorCodes.cs",
+      import.meta.url,
+    ),
+  );
+  return [...source.matchAll(/= "(TAE8[5-9]\d\d)";/g)].map((m) => m[1]);
+}
 
 Deno.test("the engine catalog lists exactly the catalogs this test checks", () => {
   assertEquals(
@@ -92,15 +109,21 @@ Deno.test("docs/errors.md has exactly one heading and anchor per code, and no ot
     code: m[1],
     title: m[2].trim(),
   }));
+  const server = new Set(await serverCodes());
+  assert(server.size > 0, "ToyArtErrorCodes.cs lists the server codes");
   const expected = [
     ...allTemplates.map(({ template }) => ({ code: template.code, title: template.title })),
     ...RETIRED,
   ];
   assertEquals(
-    [...headings].sort((a, b) => a.code.localeCompare(b.code)),
+    headings.filter(({ code }) => !server.has(code)).sort((a, b) => a.code.localeCompare(b.code)),
     [...expected].sort((a, b) => a.code.localeCompare(b.code)),
   );
-  for (const { code } of expected) {
+  assertEquals(
+    headings.filter(({ code }) => server.has(code)).map(({ code }) => code).sort(),
+    [...server].sort(),
+  );
+  for (const { code } of [...expected, ...[...server].map((code) => ({ code }))]) {
     assert(docs.includes(`<a id="${code.toLowerCase()}"></a>`), `anchor for ${code}`);
   }
 });

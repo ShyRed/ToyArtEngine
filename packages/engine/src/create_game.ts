@@ -17,7 +17,8 @@ import { BrowserGameHandle } from "./browser_game_handle.ts";
 import type { DebugOverlay } from "./dev/debug_overlay.ts";
 import type { BrowserGame, HeadlessGame } from "./game.ts";
 import { HeadlessGameHandle } from "./game_handle.ts";
-import type { BrowserGameOptions, HeadlessGameOptions } from "./game_options.ts";
+import type { AccountOptions, BrowserGameOptions, HeadlessGameOptions } from "./game_options.ts";
+import { installNetGlue } from "./net/net_glue.ts";
 import { createEnginePlugin, createEngineWiring, createWorldPluginFor } from "./engine_plugin.ts";
 import { installLevelStepGuard } from "./glue/level_step_guard.ts";
 import { createLogBook, type LogBook } from "./log_book.ts";
@@ -78,7 +79,7 @@ function createHeadlessGame(options: HeadlessGameOptions): HeadlessGame {
   const { simulation, logBook } = createSimulationWithLogs(plugins, common, false);
   wiring.tickBoundary.attach(simulation);
   installLevelStepGuard(simulation); // TAE7305 while a Level switch holds Ticks (M04 §6.6)
-  attachGameServices(simulation, undefined, false);
+  attachGameServices(simulation, undefined, false, options.account);
   return new HeadlessGameHandle(simulation, logBook, resolveStartLevel(options), wiring.levels);
 }
 
@@ -128,7 +129,7 @@ function createBrowserGame(options: BrowserGameOptions): BrowserGame {
   wiring.tickBoundary.attach(simulation);
   installLevelStepGuard(simulation);
   // Settings drive reduced motion now (M05 §13.2): the store pushes the M03 "reduceMotion" layer.
-  attachGameServices(simulation, renderPlugin.renderer, resolved.qualityFromUrl);
+  attachGameServices(simulation, renderPlugin.renderer, resolved.qualityFromUrl, options.account);
   return new BrowserGameHandle(
     simulation,
     logBook,
@@ -142,16 +143,19 @@ function createBrowserGame(options: BrowserGameOptions): BrowserGame {
 
 /**
  * Attaches the `settings` Resource to the Game (M05 §13.2: locale, theme, quality, Bindings,
- * haptics, reduced motion and the rest apply before the first Frame; write-back starts) and
- * registers the built-in Console Commands behind the literal dev gate (§15.2).
+ * haptics, reduced motion and the rest apply before the first Frame; write-back starts), wires
+ * `game.net` to it (M06 §13.3: session restore in start(), the settings mirror) and registers the
+ * built-in Console Commands behind the literal dev gate (§15.2).
  */
 function attachGameServices(
   simulation: Simulation,
   renderer: Renderer | undefined,
   qualityFromUrl: boolean,
+  account: AccountOptions | undefined,
 ): void {
   const world = simulation.world;
-  (world.resource("settings") as SettingsStoreInternal).attach({
+  const settings = world.resource("settings") as SettingsStoreInternal;
+  settings.attach({
     ui: world.resource("ui"),
     input: world.resource("input"),
     haptics: world.resource("haptics"),
@@ -159,6 +163,8 @@ function attachGameServices(
     renderer,
     qualityFromUrl,
   });
+  const net = world.resource("net");
+  if (net !== null) installNetGlue(world, net, settings, account);
   registerDevCommands(world.resource("consoleCommands"));
 }
 

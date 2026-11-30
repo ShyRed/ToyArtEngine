@@ -11,7 +11,10 @@ pipeline, Quality Presets, Paper Cutouts, particles, feel, visual regression) ad
 tooling, Levels, Prefabs, Stable IDs, Chunk Keys, skeletal animation, JSON Schemas and the engine
 catalog) adds [m04-runtime-api.md](m04-runtime-api.md), and M05 (the UI layer: Overlay Slots, Bound
 Values, Screens, Binding Contexts, rebinding, Glyphs, String Tables, Local Settings, the dev console)
-adds [m05-runtime-api.md](m05-runtime-api.md); the later contract wins where they disagree.
+adds [m05-runtime-api.md](m05-runtime-api.md), and M06 (the Game server: hosting, the dev proxy,
+SQLite storage and migrations, Accounts and tokens, Project documents and uploads, health, rate
+limits, security headers, Native AOT, and the `@toyart/net` client) adds
+[m06-runtime-api.md](m06-runtime-api.md); the later contract wins where they disagree.
 
 ## 1. Big picture
 
@@ -52,7 +55,7 @@ flowchart BT
   style["style<br/>Style Presets, Style Vector,<br/>blends, layers, zones"]
   procgen["procgen<br/>Generator contract, cosmetic meshes,<br/>SFX synth, music sequencer"]
   world["world<br/>Levels, Prefabs, entity documents,<br/>Chunk Keys, World dumps; later streaming,<br/>Floating Origin"]
-  net["net<br/>WebSocket client, replication,<br/>prediction, generated protocol"]
+  net["net<br/>Accounts, HTTP, settings mirror;<br/>later WebSocket client, replication,<br/>prediction; generated protocol"]
   ui["ui<br/>Overlay Slots, Bound Values, Screens,<br/>UI Theme, String Tables, Glyphs;<br/>optional Preact binding"]
   editor["editor<br/>Preact + signals<br/>lazily loaded"]
   engine["engine<br/>createGame, public API re-exports"]
@@ -82,7 +85,8 @@ flowchart BT
   world -. "by Resource name" .-> render
   world -. "by Resource name" .-> physics
   world -. "M12" .-> procgen
-  net --> world
+  net --> core
+  net -. "M09" .-> world
   editor --> world
   editor --> net
   editor --> ui
@@ -139,44 +143,83 @@ Rules:
   ([ADR 0051](../adr/0051-ui-state-is-pulled-once-per-frame.md)). Every Action and Axis belongs to one
   Binding Context in `input`, and Screens push those contexts
   ([ADR 0052](../adr/0052-binding-contexts-own-their-actions.md)).
+- Since M06 `net` imports only `core` (replication reaches `world` with M09), and `engine` imports
+  `net`: engine glue (`engine/src/net/`) restores the Session and mirrors the `settings` document
+  before the first Frame. The Access Token lives only in the closure of `createNetClient`, never in
+  storage or a URL ([ADR 0057](../adr/0057-hmac-access-tokens-and-rotating-refresh-cookies.md)).
 - Game code imports only from `@toyart/engine` and its public subpaths: `@toyart/engine/vite` in
   `vite.config.ts` and, optionally, `@toyart/engine/preact` for Preact UI (the same module as
   `@toyart/ui/preact`, which engine packages and the editor use).
 
 ## 3. Server modules
 
-`ToyArtEngine.Server` is one ASP.NET Core library organized by feature folder. A Game's `Server/` project
-adds its own Critical Generators and Rule Handlers through registration calls.
+`ToyArtEngine.Server` is one ASP.NET Core library organized by feature folder (namespaces follow
+folders). A Game's `Server/` project is a few lines: `builder.AddToyArtEngine()` and
+`app.MapToyArtEngine()`, then its own services, `/api/game/` endpoints, sign-in methods
+(`IAuthProvider`) and readiness checks through standard DI; Critical Generators and Rule Handlers
+register the same way from M10 and M12. Solid boxes exist since M06, dashed ones arrive later.
 
 ```mermaid
 flowchart TB
   subgraph Lib["ToyArtEngine.Server"]
-    Hosting["Hosting<br/>Kestrel, static files,<br/>dev proxy to Vite, config"]
-    Auth["Auth and Accounts<br/>guest, username/password,<br/>tokens, IAuthProvider"]
-    Realtime["Realtime<br/>WebSocket connections,<br/>20 Hz tick loop"]
-    Rooms["Rooms<br/>Level instances, player limits"]
-    Worlds["Game Worlds<br/>chunks, ownership,<br/>interest management"]
-    Gen["Generation<br/>Critical Generator registry,<br/>Critical Data cache"]
-    Rules["Rules<br/>Game Action dispatch<br/>to Rule Handlers"]
-    AssetsApi["Projects and Assets<br/>HTTP API, editor saves"]
-    Storage["Storage<br/>SQLite repositories,<br/>SQL migrations"]
+    Hosting["Hosting + Configuration<br/>AddToyArtEngine, MapToyArtEngine,<br/>options, problems"]
+    Client["Client<br/>embedded or folder client files,<br/>immutable assets/, SPA fallback"]
+    Dev["Dev<br/>Dev Proxy to Vite (HTTP + HMR),<br/>Vite child process"]
+    Security["Security<br/>headers, CSP, rate limits"]
+    Health["Health<br/>/healthz, /readyz"]
+    Auth["Auth and Accounts<br/>guest, password, IAuthProvider,<br/>Access + Refresh Tokens, roles"]
+    Projects["Projects<br/>Project Documents, Revisions,<br/>Files Mode / Database Mode"]
+    AssetsApi["Assets<br/>uploads, Upload Validation,<br/>content-addressed blobs"]
+    Docs["Documents<br/>canonical JSON + MessagePack"]
+    Storage["Storage<br/>SQLite (WAL), SQL migrations,<br/>hand-written repositories"]
+    Realtime["Realtime (M09)<br/>WebSocket connections,<br/>20 Hz tick loop"]
+    Rooms["Rooms (M09)<br/>Level instances, player limits"]
+    Worlds["Game Worlds (M10, M13)<br/>chunks, ownership,<br/>interest management"]
+    Gen["Generation (M12)<br/>Critical Generator registry,<br/>Critical Data cache"]
+    Rules["Rules (M10)<br/>Game Action dispatch<br/>to Rule Handlers"]
   end
   Protocol["ToyArtEngine.Protocol<br/>generated message types"]
 
+  Hosting --> Security
+  Hosting --> Health
   Hosting --> Auth
-  Hosting --> Realtime
+  Hosting --> Projects
   Hosting --> AssetsApi
-  Realtime --> Rooms
-  Realtime --> Worlds
-  Rooms --> Worlds
-  Worlds --> Gen
-  Worlds --> Rules
-  Worlds --> Storage
-  Gen --> Storage
+  Hosting --> Client
+  Hosting --> Dev
+  Health --> Storage
   Auth --> Storage
+  Projects --> Docs
+  Projects --> Storage
   AssetsApi --> Storage
-  Realtime --> Protocol
+  Hosting -.-> Realtime
+  Realtime -.-> Rooms
+  Realtime -.-> Worlds
+  Rooms -.-> Worlds
+  Worlds -.-> Gen
+  Worlds -.-> Rules
+  Worlds -.-> Storage
+  Gen -.-> Storage
+  Realtime -.-> Protocol
 ```
+
+- **Storage.** One SQLite file (WAL, `busy_timeout`) plus a blob folder. Migrations are embedded
+  `Storage/Migrations/NNNN_<slug>.sql` files, each applied in its own transaction at startup and
+  pinned by hash; only `Storage/` touches SQL, always with parameters
+  ([ADR 0011](../adr/0011-sqlite-with-handwritten-repositories.md)).
+- **Accounts and tokens.** Accounts are separate from Players and connections
+  ([ADR 0056](../adr/0056-accounts-players-and-connections-are-separate.md)). Passwords use
+  PBKDF2-HMAC-SHA256 with 600,000 iterations; the server issues `tae1` HMAC Access Tokens (15 min)
+  and rotating Refresh Tokens in an httpOnly `SameSite=Strict` cookie, stored hashed, with reuse
+  detection per Session ([ADR 0057](../adr/0057-hmac-access-tokens-and-rotating-refresh-cookies.md)).
+- **Project content.** One Project per server. Files Mode (Development) reads and writes the Game's
+  Content Folder, so edits land in git and Vite reloads them; Database Mode (Production) keeps
+  Revisions in SQLite over the shipped content. The server writes canonical JSON computed in C#,
+  byte-identical to `@toyart/assets`, and never validates Component bodies
+  ([ADR 0060](../adr/0060-project-content-files-in-development-revisions-in-production.md)).
+- **Deployment.** The built client is embedded in the Native AOT executable; `e_sqlite3` ships
+  beside it ([ADR 0059](../adr/0059-native-aot-deployment-embedded-client-and-sqlite-beside.md)).
+  Client files, API and health share one origin; the server sends no CORS headers.
 
 A Room is a Game World that is one Level; an Open World process hosts one large Game World. Both use the
 same Game World module, so Chunk persistence, ownership and Interest Management are written once.
@@ -412,25 +455,35 @@ same flow once.
 
 ## 8. Dev-time topology
 
-One command starts everything. The server listens on one port and reverse-proxies everything that is not
-an API or WebSocket route to the Vite dev server, so the browser sees a single origin.
+One command starts everything. The server listens on one port and forwards every request no
+endpoint handles to the Vite dev server through the Dev Proxy, so the browser sees a single origin
+([ADR 0058](../adr/0058-hand-written-dev-proxy-that-starts-vite.md)).
 
 ```mermaid
 flowchart LR
-  Browser["Browser<br/>http://localhost:5000"] --> Kestrel["Server / DevHost<br/>dotnet run"]
-  Kestrel -- "/api/*, /ws" --> Handlers["ToyArtEngine.Server<br/>endpoints"]
-  Kestrel -- "everything else<br/>proxy, incl. HMR" --> Vite["Vite dev server<br/>run through Deno"]
+  Browser["Browser<br/>http://localhost:5080"] --> Kestrel["DevHost<br/>deno task dev = dotnet run"]
+  Kestrel -- "/healthz, /readyz, /api/*<br/>(/ws from M09)" --> Handlers["ToyArtEngine.Server<br/>endpoints"]
+  Kestrel -- "everything else: Dev Proxy,<br/>HTTP + HMR WebSocket" --> Vite["Vite dev server<br/>http://localhost:5173"]
+  Kestrel -. "starts when 5173<br/>does not answer" .-> Vite
   Vite --> Src["client source +<br/>@toyart/* packages"]
-  Handlers --> DB[("dev SQLite file")]
+  Handlers --> DB[("toyart-dev.db +<br/>toyart-dev-data/")]
+  Handlers -- "Files Mode writes" --> Content["apps/sandbox/content/"]
+  Content -. "toyart:content-changed" .-> Vite
 ```
 
-- **Engine repo:** `server/hosts/ToyArtEngine.DevHost` serves `apps/sandbox`; `@toyart/*` resolve to
-  `packages/` through the Deno workspace.
-- **Game repo:** `Server/` serves `client/`; `@toyart/*` resolve to `client/.toyart/engine/` (Client Sync).
-- `deno task dev` and `dotnet run` are equivalent entry points; either starts the other process.
-  Port numbers are set in configuration; `5000` above is illustrative.
-- Production: `deno task build` emits static files; the Native AOT server serves them directly
-  (no proxy). One binary per platform (`win-x64`, `linux-x64`, `linux-arm64`) plus a Dockerfile.
+- **Engine repo:** `server/hosts/ToyArtEngine.DevHost` serves `apps/sandbox` on port 5080 and
+  proxies Vite on port 5173; `@toyart/*` resolve to `packages/` through the Deno workspace.
+  `deno task dev` runs the DevHost, which starts Vite (`deno task dev:vite`) itself when nothing
+  answers on 5173; `deno task dev:vite` alone still runs Vite without a server. The demo
+  (`deno task dev:demo`, port 5174) stays Vite-only until M07.
+- **Game repo:** `Server/` serves `client/`; `@toyart/*` resolve to `client/.toyart/engine/` (Client
+  Sync).
+- Ports are configuration (`Urls`, `ToyArt:Dev:ViteUrl`). The Dev Proxy, the Vite child process,
+  the ephemeral signing key and the implicit editor permission exist only in Development.
+- Production: `deno task build` emits static files that the Release build embeds in the Native AOT
+  server, which serves them directly (no proxy), immutable under `assets/`. One binary per platform
+  (`win-x64`, `linux-x64`, `linux-arm64`) plus the `e_sqlite3` library beside it; a Dockerfile
+  follows in M17.
 
 ## 9. Engine repository layout
 

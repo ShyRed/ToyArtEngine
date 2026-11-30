@@ -8,7 +8,10 @@
 #             parallel runners by file name prefix (apps/sandbox/e2e/serve_and_test.ts); the
 #             visual shards run the QA-04 cases and upload their actual/diff images (one artifact each)
 #   dotnet  - C# side: format check, build, test (Linux + Windows), pack NuGet packages (artifact)
-#   aot     - Native AOT publish of the DevHost for linux-x64 (proves the server stays AOT-clean)
+#             The e2e shard `server` (M06 §16.3) also sets up .NET: server.e2e.ts runs the DevHost.
+#   aot     - Native AOT publish of the DevHost with the embedded sandbox client for win-x64,
+#             linux-x64 and linux-arm64, each on a native runner (zero trim/AOT warnings: warnings
+#             are errors), then the QA-11 smoke test `deno task server:smoke` (M06 §16.4)
 # Every job stays under 10 minutes (M04 §17.8); a job that nears it is split, not given more time.
 # Run the same commands locally: see AGENTS.md ("Commands").
 
@@ -76,10 +79,12 @@ jobs:
           - { name: assets, only: assets, skip: "", visual: "" }
           # M05 §19.8: ui.e2e.ts (UI exit criteria) and dev_server.e2e.ts (the dev server's dependency scan).
           - { name: ui, only: "ui,dev_server", skip: "", visual: "" }
+          # M06 §16.3: server.e2e.ts starts the DevHost (dotnet run) and its own Vite dev server.
+          - { name: server, only: server, skip: "", visual: "" }
           - {
               name: rest,
               only: "",
-              skip: "visual,style_transition,capture,hello,quality,platformer,assets,ui,dev_server",
+              skip: "visual,style_transition,capture,hello,quality,platformer,assets,ui,dev_server,server",
               visual: "",
             }
     env:
@@ -101,6 +106,20 @@ jobs:
 
       - name: Install dependencies (lockfile must be up to date)
         run: deno install --frozen
+
+      # Only the server shard runs .NET (server.e2e.ts builds and runs the DevHost).
+      - uses: actions/setup-dotnet@v6
+        if: matrix.shard.name == 'server'
+        with:
+          global-json-file: global.json
+
+      - name: Cache NuGet packages
+        if: matrix.shard.name == 'server'
+        uses: actions/cache@v6
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('global.json', 'Directory.Packages.props', '**/*.csproj') }}
+          restore-keys: nuget-${{ runner.os }}-
 
       - name: Install the Playwright Chromium build (and its system libraries)
         run: deno task e2e:install
@@ -167,11 +186,32 @@ jobs:
           if-no-files-found: error
 
   aot:
-    name: Native AOT publish (linux-x64)
-    runs-on: ubuntu-latest
+    name: Native AOT publish and smoke (${{ matrix.rid }})
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        # M06 §16.4, ADR 0059: each RID publishes on a native runner (no cross-compilation).
+        include:
+          - { rid: win-x64, os: windows-latest, binary: ToyArtEngine.DevHost.exe }
+          - { rid: linux-x64, os: ubuntu-latest, binary: ToyArtEngine.DevHost }
+          - { rid: linux-arm64, os: ubuntu-24.04-arm, binary: ToyArtEngine.DevHost }
     steps:
       - uses: actions/checkout@v7
+
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.9.5
+          cache: true
+          cache-hash: ${{ hashFiles('deno.lock') }}
+
+      - name: Install dependencies (lockfile must be up to date)
+        run: deno install --frozen
+
+      # The Release DevHost embeds apps/sandbox/dist (M06 §5.1): a plain production build.
+      - name: Build the sandbox client
+        run: deno task --cwd apps/sandbox build
 
       - uses: actions/setup-dotnet@v6
         with:
@@ -181,23 +221,28 @@ jobs:
         uses: actions/cache@v6
         with:
           path: ~/.nuget/packages
-          key: nuget-aot-${{ runner.os }}-${{ hashFiles('global.json', 'Directory.Packages.props', '**/*.csproj') }}
-          restore-keys: nuget-aot-${{ runner.os }}-
+          key: nuget-aot-${{ matrix.rid }}-${{ hashFiles('global.json', 'Directory.Packages.props', '**/*.csproj') }}
+          restore-keys: nuget-aot-${{ matrix.rid }}-
 
       - name: Install Native AOT prerequisites
+        if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends clang zlib1g-dev
 
+      # Warnings are errors (Directory.Build.props), so a trim or AOT warning fails the publish (S8).
       - name: Publish DevHost with Native AOT
         run: >-
           dotnet publish server/hosts/ToyArtEngine.DevHost/ToyArtEngine.DevHost.csproj
-          -c Release -r linux-x64 -o artifacts/publish/linux-x64
+          -c Release -r ${{ matrix.rid }} -o publish
 
-      - name: Check the native binary exists
-        run: test -x artifacts/publish/linux-x64/ToyArtEngine.DevHost && ls -lh artifacts/publish/linux-x64
+      # QA-11: TAE8501 without a signing key in Production; then health, readiness, the embedded
+      # index.html with its security headers and a guest sign-in (tools/server/aot_smoke.ts).
+      - name: Smoke test the published binary
+        run: deno task server:smoke publish/${{ matrix.binary }}
 
       - name: Upload DevHost binary
         uses: actions/upload-artifact@v7
         with:
-          name: devhost-linux-x64
-          path: artifacts/publish/linux-x64/
+          name: devhost-${{ matrix.rid }}
+          path: publish/
           if-no-files-found: error
+          retention-days: 7

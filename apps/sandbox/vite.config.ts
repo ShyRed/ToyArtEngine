@@ -16,7 +16,7 @@
  */
 import { defineConfig, type Plugin } from "vite";
 import deno from "@deno/vite-plugin";
-import { toyartContentPlugin } from "@toyart/engine/vite";
+import { toyartContentPlugin, toyartNoGameServerPlugin } from "@toyart/engine/vite";
 
 /** JSX of app-local `.tsx` files compiles against Preact (`@toyart/engine/preact`). */
 const PREACT_JSX = { importSource: "preact" } as const;
@@ -59,7 +59,12 @@ function withPosixPaths(plugins: Plugin[]): Plugin[] {
 }
 
 export default defineConfig({
-  plugins: [withPosixPaths(deno()), toyartContentPlugin({ root: "content" })],
+  plugins: [
+    withPosixPaths(deno()),
+    toyartContentPlugin({ root: "content" }),
+    // Vite alone (dev:vite, vite preview) has no Game server: the session restore finds no session.
+    toyartNoGameServerPlugin(),
+  ],
   oxc: { jsx: PREACT_JSX },
   optimizeDeps: {
     rolldownOptions: { transform: { jsx: PREACT_JSX } },

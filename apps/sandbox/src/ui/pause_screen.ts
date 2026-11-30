@@ -5,9 +5,10 @@
  * held gameplay Action.
  *
  * Content: the heading "Paused", one vertical focus group (Resume, Controls, a Language Choice
- * Stepper, a UI Theme Choice Stepper, Restart Level) and a Glyph hint row. No native `select`
- * (Choice Steppers instead, I12). Controls loads the Preact Controls Screen on demand
- * (`import("./rebinding_screen.tsx")`), so Preact is not part of the eager bundle.
+ * Stepper, a UI Theme Choice Stepper, Account, Restart Level) and a Glyph hint row. No native
+ * `select` (Choice Steppers instead, I12). Controls loads the Preact Controls Screen on demand
+ * (`import("./rebinding_screen.tsx")`), so Preact is not part of the eager bundle; Account loads
+ * the Account Screen the same way (`import("./account_screen.ts")`, M06 §14.3).
  *
  * Built with `host.ui.document`, so the same Screen runs on the fake document of headless tests.
  * The Choice Steppers are built through `host.ui`, so they are disposed with the Screen.
@@ -138,6 +139,14 @@ async function openControls(host: ScreenHost<void>): Promise<void> {
   if (host.ui.screens.top === "pause") host.ui.screens.push(controlsScreen);
 }
 
+/** Loads the Account Screen (M06 §14.3) and pushes it over the pause Screen with the Game's net client. */
+async function openAccount(host: ScreenHost<void>): Promise<void> {
+  const { accountNet, accountScreen } = await import("./account_screen.ts");
+  if (host.ui.screens.top === "pause") {
+    host.ui.screens.push(accountScreen, { net: accountNet(host.world) });
+  }
+}
+
 /** The pause Screen (`openOn("pause", pauseScreen)`): holds Ticks while open. */
 export const pauseScreen = defineScreen({
   name: "pause",
@@ -162,6 +171,10 @@ export const pauseScreen = defineScreen({
       ),
       listItem(document, language.element),
       listItem(document, theme.element),
+      listItem(
+        document,
+        menuButton(document, "sandbox.account.title", "secondary", () => void openAccount(host)),
+      ),
       listItem(
         document,
         menuButton(document, "menu.restart", "secondary", () => restartLevel(host)),

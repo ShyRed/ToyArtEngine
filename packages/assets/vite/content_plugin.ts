@@ -88,3 +88,6 @@ export function devContentBase(viteBase: string | undefined, base: string): stri
   const prefix = viteBase !== undefined && viteBase.startsWith("/") ? viteBase : "/";
   return normalizeBase(`${prefix.replace(/\/+$/, "")}${base}`);
 }
+
+// The other Vite plugin of a Project's vite.config.ts (M06 §13.3): the session restore without a Game server.
+export { toyartNoGameServerPlugin } from "./no_game_server_plugin.ts";

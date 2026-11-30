@@ -9,7 +9,8 @@ client/.toyart/
 client/dist/
 client/node_modules/
 
-# Local SQLite databases
+# Local SQLite databases and the upload blob folder (ToyArt:Storage:DataRoot)
 *.db
 *.db-shm
 *.db-wal
+toyart-data/

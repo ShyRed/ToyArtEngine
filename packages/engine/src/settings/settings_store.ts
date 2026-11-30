@@ -22,6 +22,8 @@ import {
 } from "./apply_settings.ts";
 import { DEFAULT_SETTINGS, type SettingsDocument } from "./settings_format.ts";
 import { checkSettingsDocument, readSettingsText } from "./settings_read.ts";
+import { readAccountSettings } from "./settings_adopt.ts";
+import { netErrors } from "@toyart/net";
 import type { SettingsStorage } from "./settings_storage.ts";
 
 export type { SettingsStorage } from "./settings_storage.ts";
@@ -84,6 +86,12 @@ export interface SettingsStoreInternal extends SettingsStore {
    * too, so two Games sharing one memory storage behave like a reload.
    */
   flushToStorage(): void;
+  /**
+   * Applies the Account's copy of the settings document (M06 §13.3): the same read pipeline as a
+   * local load, then applied and marked for local write-back; true when adopted. Unusable text
+   * changes nothing, logs TAE8004 and returns false.
+   */
+  adopt(text: string, source: "account"): boolean;
   /** Teardown: write-back listeners, the reduced-motion layer, the storage watch and `pagehide`. */
   dispose(): void;
 }
@@ -247,6 +255,15 @@ export function createSettingsStore(options: SettingsStoreOptions): SettingsStor
       }
     },
     flushToStorage,
+    adopt(text) {
+      const read = readAccountSettings(text, value);
+      if ("reason" in read) {
+        log.warn(netErrors.accountSettingsRejected({ reason: read.reason }, [...read.problems]));
+        return false;
+      }
+      commit(read.document, { apply: true, save: true });
+      return true;
+    },
     dispose() {
       applier?.dispose();
       applier = null;

@@ -39,7 +39,7 @@ Deno.test("every String Table key named in the sandbox UI code exists in en", as
     const source = await Deno.readTextFile(new URL(entry.name, import.meta.url));
     for (
       const match of source.matchAll(
-        /"((?:menu|hud|hint|theme|rebind|prompt|speech|preset|language)\.[A-Za-z.]+)"/g,
+        /"((?:menu|hud|hint|theme|rebind|prompt|speech|preset|language|sandbox\.account)\.[A-Za-z.]+)"/g,
       )
     ) {
       keys.add(match[1]);

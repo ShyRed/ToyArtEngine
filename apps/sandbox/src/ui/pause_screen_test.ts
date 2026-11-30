@@ -154,7 +154,7 @@ Deno.test("a Space still held after Resume drives no jump until it goes up and d
   }
 });
 
-Deno.test("the pause menu: heading, five items in one focus group, Choice Steppers, no native select", async () => {
+Deno.test("the pause menu: heading, six items in one focus group, Choice Steppers, no native select", async () => {
   const { game, document, keyboard, stop } = await startPausable();
   try {
     keyboard.dispatch("keydown", { code: "Escape" });
@@ -163,7 +163,7 @@ Deno.test("the pause menu: heading, five items in one focus group, Choice Steppe
     assertEquals(root.getAttribute("role"), "dialog");
     assertEquals(root.querySelector("h1")?.textContent, "Paused");
     const items = root.querySelectorAll("li");
-    assertEquals(items.length, 5);
+    assertEquals(items.length, 6);
     const keys = items.map((item) =>
       (item.querySelector("[data-toy-text]") ?? item).getAttribute("data-toy-text")
     );
@@ -172,6 +172,7 @@ Deno.test("the pause menu: heading, five items in one focus group, Choice Steppe
       "menu.controls",
       "menu.language",
       "menu.theme",
+      "sandbox.account.title",
       "menu.restart",
     ]);
     assertEquals(root.querySelectorAll('[role="slider"]').length, 2);

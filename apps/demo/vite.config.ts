@@ -12,7 +12,7 @@
  */
 import { defineConfig, type Plugin } from "vite";
 import deno from "@deno/vite-plugin";
-import { toyartContentPlugin } from "@toyart/engine/vite";
+import { toyartContentPlugin, toyartNoGameServerPlugin } from "@toyart/engine/vite";
 
 /** A Windows path with backslashes, e.g. "C:\\repo\\packages\\core\\mod.ts". */
 const WINDOWS_PATH = /^[A-Za-z]:\\/;
@@ -53,7 +53,12 @@ function withPosixPaths(plugins: Plugin[]): Plugin[] {
 }
 
 export default defineConfig({
-  plugins: [withPosixPaths(deno()), toyartContentPlugin({ root: "content" })],
+  plugins: [
+    withPosixPaths(deno()),
+    toyartContentPlugin({ root: "content" }),
+    // Vite alone (dev:vite, vite preview) has no Game server: the session restore finds no session.
+    toyartNoGameServerPlugin(),
+  ],
   // Keep the dependency cache inside the (git-ignored) root node_modules folder.
   cacheDir: "../../node_modules/.vite/demo",
   server: {

@@ -1769,6 +1769,42 @@
       "title": "Duplicate Generator"
     },
     {
+      "code": "TAE8001",
+      "level": "warn",
+      "package": "net",
+      "title": "Server unavailable"
+    },
+    {
+      "code": "TAE8002",
+      "level": "error",
+      "package": "net",
+      "title": "Request failed"
+    },
+    {
+      "code": "TAE8003",
+      "level": "error",
+      "package": "net",
+      "title": "Not signed in"
+    },
+    {
+      "code": "TAE8004",
+      "level": "warn",
+      "package": "net",
+      "title": "Account settings rejected"
+    },
+    {
+      "code": "TAE8005",
+      "level": "warn",
+      "package": "net",
+      "title": "Session ended"
+    },
+    {
+      "code": "TAE8006",
+      "level": "error",
+      "package": "net",
+      "title": "Invalid server URL"
+    },
+    {
       "code": "TAE9001",
       "level": "error",
       "package": "engine",
@@ -2428,6 +2464,11 @@
       "doc": "Level Scripts by name: the code a Level document's `script` runs after its Entities spawn.",
       "name": "levelScripts",
       "plugin": "world"
+    },
+    {
+      "doc": "The Game server client behind game.net: Accounts, authenticated HTTP and the Account settings (M06 §13); null when disabled.",
+      "name": "net",
+      "plugin": "engine"
     },
     {
       "doc": "The current Perspective (full3d, topDown, sideScroller) and a version that counts changes.",

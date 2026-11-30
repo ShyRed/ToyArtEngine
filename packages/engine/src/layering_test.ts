@@ -4,8 +4,8 @@
  * `@toyart/editor`; core imports only core; style, input and physics import only core (physics no
  * npm, jsr or https module either: Rapier is loaded dynamically); procgen imports only core;
  * animation imports only core and style; render imports only core, style and procgen (M03 §16.4);
- * ui imports only core, input, style and assets, and neither engine's nor ui's static graph reaches
- * Preact (M05 §2, §19.7). Dynamic imports (`isDynamic` in `deno info`) are allowed:
+ * ui imports only core, input, style and assets, net only core (M06 §2), and neither engine's nor
+ * ui's static graph reaches Preact (M05 §2, §19.7). Dynamic imports (`isDynamic` in `deno info`) are allowed:
  * that is how render loads three.js, physics loads Rapier and engine loads the editor. A source scan
  * keeps every Rapier specifier in `packages/physics/` inside the one dynamic `import()` of
  * `src/backend/load_rapier.ts`, so not even a type-only edge can appear.
@@ -59,6 +59,8 @@ const ALLOWED_PACKAGE_IMPORTS: Readonly<Record<string, readonly string[]>> = {
   render: ["core", "style", "procgen", "assets"],
   // M05 §2: ui reaches render through the UiProjector seam and Levels through setLoadingSource.
   ui: ["core", "input", "style", "assets"],
+  // M06 §2: net (the Game server client) imports only core; engine imports net.
+  net: ["core"],
 };
 
 /** `deno info --json` for a module (default: the engine's public module). */

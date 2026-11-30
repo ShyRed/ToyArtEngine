@@ -5,8 +5,8 @@
  * bindings. M04 §17.5, D15: glTF addons stay out of eager chunks, no chunk carries dev content
  * machinery, and the shipped content matches its manifest. M05 §19.5, I13: the dev gate (no dev
  * panel chunk, no panel markers or built-in Console Commands), Preact never eager (never at all in
- * the demo), one signals copy, and the eager growth over the measured M04 builds (18 kB warning,
- * 25 kB cap); the dev-gate rules also run on the real plain production build when one is in dist.
+ * the demo), one signals copy. M06 §16.4: the eager growth over the measured M05 builds (8 kB
+ * warning, 12 kB cap). The dev-gate rules also run on the real plain production build when one is in dist.
  *
  * @module
  */
@@ -28,7 +28,7 @@ import {
   growthReport,
   gzipSize,
   isRapierChunk,
-  M04_EAGER_GZIP_BYTES,
+  M05_EAGER_GZIP_BYTES,
   preactProblems,
   rapierProblems,
   staticImports,
@@ -129,26 +129,26 @@ Deno.test("gzipSize measures the concatenated chunks", async () => {
   assertEquals(size > 0 && size < 1_000, true);
 });
 
-Deno.test("growthReport compares with the M04 builds and flags growth above the 58 kB budget", () => {
-  const demo = M04_EAGER_GZIP_BYTES["apps/demo"];
-  assertEquals(demo, 258_038);
-  assertEquals(M04_EAGER_GZIP_BYTES["apps/sandbox"], 268_866);
-  assertEquals(ENTRY_GROWTH_BUDGET_BYTES, 58_000);
-  assertEquals(growthReport("apps/demo", demo + 10_000), "apps/demo: 268.0 kB, +10.0 kB since M04");
+Deno.test("growthReport compares with the M05 builds and flags growth above the 8 kB budget", () => {
+  const demo = M05_EAGER_GZIP_BYTES["apps/demo"];
+  assertEquals(demo, 314_135);
+  assertEquals(M05_EAGER_GZIP_BYTES["apps/sandbox"], 323_989);
+  assertEquals(ENTRY_GROWTH_BUDGET_BYTES, 8_000);
+  assertEquals(growthReport("apps/demo", demo + 5_000), "apps/demo: 319.1 kB, +5.0 kB since M05");
   assertEquals(
     growthReport("apps/demo", demo + ENTRY_GROWTH_BUDGET_BYTES + 1),
-    "apps/demo: 316.0 kB, +58.0 kB since M04 (over the 58 kB M05 budget)",
+    "apps/demo: 322.1 kB, +8.0 kB since M05 (over the 8 kB M06 budget)",
   );
   assertEquals(growthReport("apps/other", 1_000), "apps/other: 1.0 kB");
 });
 
-Deno.test("growth above the 62 kB cap fails the check; growth up to it does not", () => {
-  const demo = M04_EAGER_GZIP_BYTES["apps/demo"];
-  assertEquals(ENTRY_GROWTH_CAP_BYTES, 62_000);
+Deno.test("growth above the 12 kB cap fails the check; growth up to it does not", () => {
+  const demo = M05_EAGER_GZIP_BYTES["apps/demo"];
+  assertEquals(ENTRY_GROWTH_CAP_BYTES, 12_000);
   assertEquals(growthProblem("apps/demo", demo + ENTRY_GROWTH_CAP_BYTES), null);
   const problem = growthProblem("apps/demo", demo + ENTRY_GROWTH_CAP_BYTES + 1);
   assertEquals(
-    problem?.startsWith("apps/demo: eager chunks grew 62.0 kB since M04, over the 62 kB cap"),
+    problem?.startsWith("apps/demo: eager chunks grew 12.0 kB since M05, over the 12 kB cap"),
     true,
     problem ?? "",
   );

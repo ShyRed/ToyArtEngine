@@ -1,0 +1,27 @@
+using System.Security.Cryptography;
+using System.Text;
+
+namespace ToyArtEngine.Server.Storage;
+
+/// <summary>
+/// The pinned SHA-256 of every shipped migration (§8.2): a shipped migration is never edited, and
+/// <c>MigrationHashesTests</c> fails when a file's text no longer matches. Add one entry per new
+/// migration file; never change an existing one.
+/// </summary>
+internal static class MigrationHashes
+{
+    /// <summary>File name → lower-case hex SHA-256 of its UTF-8 text with LF line endings.</summary>
+    public static IReadOnlyDictionary<string, string> Expected { get; } = new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        ["0001_init.sql"] = "b2de6131915a6251a621bd2aed419b269208b271467ec34472ddf9160bfad4d4",
+    };
+
+    /// <summary>The hash of a migration's text as pinned in <see cref="Expected"/>.</summary>
+    /// <param name="sql">The migration text (line endings are normalized to LF first).</param>
+    /// <returns>Lower-case hex SHA-256.</returns>
+    public static string Compute(string sql)
+    {
+        ArgumentNullException.ThrowIfNull(sql);
+        return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(sql.ReplaceLineEndings("\n"))));
+    }
+}

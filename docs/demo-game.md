@@ -55,7 +55,7 @@ shapes, flat colors) until the milestone that brings the matching feature.
 | M03       | Done: Diorama look for the Tabletop, Storybook look for the shelves; toy materials (lacquered wood, felt, vinyl); outlines; Quality Presets                                                                                                                                     |
 | M04       | Done: Tabletop and Shelf 1 as Level and Prefab JSON referenced by Asset ID; the animated wind-up toy as the Player; wind-up mice that patrol and bonk; engine Level Portals with Spawn Points                                                                                   |
 | M05       | Done: title screen, HUD (parts counter), pause menu, input glyphs, two languages                                                                                                                                                                                                |
-| M06       | Progress stored on the server (guest account) through the dev host                                                                                                                                                                                                              |
+| M06       | The demo's Local Settings mirror to the Account whenever a server serves it (no account UI); the demo stays Vite-only (`dev:demo`) until M07 puts it behind a server. Progress on the server waits for Saves (M10)                                                              |
 | M07       | The demo runs against packed engine packages, as a template game does                                                                                                                                                                                                           |
 | M08       | Shelf 2 authored in the F1 editor; existing levels tuned there                                                                                                                                                                                                                  |
 | M09       | Drop-in co-op for 2 to 4 players in a Room                                                                                                                                                                                                                                      |
@@ -162,6 +162,15 @@ shapes, flat colors) until the milestone that brings the matching feature.
   that the title Screen holds Ticks and that the counter follows a gear; `demo.e2e.ts` plays title →
   Play with Enter, the route, Escape to pause, axe on the pause menu, the Graphics stepper and German
   ("Weiter"), keyboard only.
+
+## M06 notes: the server
+
+M06 changes no demo code. The engine's settings mirror (`createGame({ account })`, on by default
+in the browser) restores a Session through the refresh cookie and keeps the Graphics and language
+choices on the Account whenever the demo is served by a ToyArtEngine server. Under
+`deno task dev:demo` there is no server: the restore finds nothing (TAE8001, one warning) and the
+demo runs on its Local Settings as before. The account Screen lives in the sandbox; the demo gets
+its first server (and the Guest Account flow) with M07's template and its Saves with M10.
 
 ## Controls (keyboard / gamepad)
 

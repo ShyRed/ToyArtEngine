@@ -25,6 +25,7 @@ import type { UiRuntime } from "@toyart/ui";
 import type { SettingsStore } from "./settings/settings_store.ts";
 import type { ConsoleCommands } from "./dev/console/console_commands.ts";
 import type { AssetRegistry } from "@toyart/assets";
+import type { NetClient } from "@toyart/net";
 import type {
   DumpWorldOptions,
   LevelRequestOptions,
@@ -69,6 +70,11 @@ export interface GameBase {
   readonly settings: SettingsStore;
   /** Resource "consoleCommands": the Console Command registry (M05 §15.1). */
   readonly commands: ConsoleCommands;
+  /**
+   * Resource "net": the Game server client (Accounts, authenticated HTTP, the Account settings;
+   * M06 §13), or null when `account.enabled` is false (the headless default).
+   */
+  readonly net: NetClient | null;
   /** hashWorld(world, options) (core §3.5 of the M02 contract): the State Hash. */
   stateHash(options?: HashWorldOptions): number;
   readonly state: GameState;

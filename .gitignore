@@ -445,10 +445,11 @@ dist/
 # Local build output (dotnet pack/publish -o artifacts/...)
 artifacts/
 
-# Local SQLite databases
+# Local SQLite databases and the DevHost's upload blobs (M06 contract section 14.1)
 *.db
 *.db-shm
 *.db-wal
+toyart-dev-data/
 
 # Test coverage
 coverage/

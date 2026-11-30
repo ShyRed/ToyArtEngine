@@ -48,11 +48,15 @@ import {
   type SettingsStoreInternal,
 } from "./settings/settings_store.ts";
 import { type ConsoleCommands, createConsoleCommands } from "./dev/console/console_commands.ts";
+import type { NetClient } from "@toyart/net";
+import { createGameNetClient } from "./net/net_glue.ts";
 
 declare module "@toyart/core" {
   interface ResourceTypes {
     settings: SettingsStore;
     consoleCommands: ConsoleCommands;
+    /** The Game server client (M06 §13.2); null when `account.enabled` is false. */
+    net: NetClient | null;
   }
 }
 
@@ -71,6 +75,8 @@ export interface EngineWiring {
   readonly levels: Readonly<Record<string, LevelDefinition>>;
   /** Where the `settings` Resource stores Local Settings (M05 §13.2). */
   readonly settings: { readonly storage: SettingsStorage; readonly key: string };
+  /** The `net` Resource's client (M06 §13.2), or null when disabled. */
+  readonly net: NetClient | null;
 }
 
 /** The settings storage of a Game: `options.settings.storage`, else local in browsers, memory headless. */
@@ -95,6 +101,7 @@ export function createEngineWiring(
 ): EngineWiring {
   return {
     settings: resolveSettings(options, kind),
+    net: createGameNetClient(options, kind),
     cameraPhysics: createCameraPhysicsSeam(
       options.physics?.cameraBlockingLayers ?? defaultPhysicsOptions.cameraBlockingLayers,
     ),
@@ -139,11 +146,16 @@ export function createEnginePlugin(
     doc: "The Console Commands registry behind game.commands and the dev console (M05 §15.1).",
     create: (world) => createConsoleCommands(world),
   });
+  const NetResource = defineResource("net", {
+    doc:
+      "The Game server client behind game.net: Accounts, authenticated HTTP and the Account settings (M06 §13); null when disabled.",
+    create: () => wiring.net,
+  });
   return definePlugin({
     name: "engine",
     doc: ENGINE_PLUGIN_DOC,
     components: [PlayerInput, CameraZone],
-    resources: [SettingsResource, ConsoleCommandsResource],
+    resources: [SettingsResource, ConsoleCommandsResource, NetResource],
     systems: {
       cameraControl: cameraControlSystem,
       playerIntent: playerIntentSystem,

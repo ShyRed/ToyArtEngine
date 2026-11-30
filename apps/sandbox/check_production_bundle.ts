@@ -24,10 +24,9 @@
  *    chunk of either app and in no chunk of the demo; `@preact/signals-core`'s marker is in at most
  *    one chunk per app (a second copy crashes).
  *
- * It also reports the gzip size of the eager chunks and their growth over the M04 builds; growth
- * above the M05 budget (58 kB) is a warning, growth above the 62 kB cap fails the check (§19.5 and
- * its implementation note: the contract's 18/25 kB rested on a ui core estimate about three times
- * too small).
+ * It also reports the gzip size of the eager chunks and their growth over the M05 builds; growth
+ * above the M06 budget (8 kB, for `@toyart/net` and its engine glue) is a warning, growth above the
+ * 12 kB cap fails the check (M06 contract §16.4).
  *
  * Run it right after `deno task build`; `deno task e2e` rebuilds both `dist` folders with
  * automation on, so running this after the e2e build fails on purpose.
@@ -177,44 +176,43 @@ export async function contentProblems(
 }
 
 /**
- * Eager-chunk gzip bytes of the M04 builds (commit 675541c, the M04 merge plus docs, before any M05
- * code; plain `deno task build` measured with {@link gzipSize}): the base of the M05 growth budget.
+ * Eager-chunk gzip bytes of the M05 builds (commit 24b538d, the M05 merge, before any M06 code;
+ * plain `deno task build` measured with {@link gzipSize}): the base of the M06 growth budget.
  */
-export const M04_EAGER_GZIP_BYTES: Readonly<Record<string, number>> = {
-  "apps/sandbox": 268_866,
-  "apps/demo": 258_038,
+export const M05_EAGER_GZIP_BYTES: Readonly<Record<string, number>> = {
+  "apps/sandbox": 323_989,
+  "apps/demo": 314_135,
 };
 
 /**
- * M05 §19.5 (implementation note): eager growth (gzip) from the ui core, input additions, settings
- * and commands above which the check warns. Measured at about 55 kB; the contract's 18 kB assumed a
- * ui core of 11 kB, which is about 30 kB once built.
+ * M06 §16.4: eager growth (gzip) from `@toyart/net` and its engine glue (session restore, the
+ * settings mirror) above which the check warns (TUNED).
  */
-export const ENTRY_GROWTH_BUDGET_BYTES = 58_000;
+export const ENTRY_GROWTH_BUDGET_BYTES = 8_000;
 
-/** M05 §19.5 (implementation note): eager growth above the M04 builds that fails the check. */
-export const ENTRY_GROWTH_CAP_BYTES = 62_000;
+/** M06 §16.4: eager growth above the M05 builds that fails the check (TUNED). */
+export const ENTRY_GROWTH_CAP_BYTES = 12_000;
 
-/** A problem when the eager chunks of `app` grew more than the cap since M04; null otherwise. */
+/** A problem when the eager chunks of `app` grew more than the cap since M05; null otherwise. */
 export function growthProblem(app: string, eagerGzip: number): string | null {
-  const base = M04_EAGER_GZIP_BYTES[app];
+  const base = M05_EAGER_GZIP_BYTES[app];
   if (base === undefined || eagerGzip - base <= ENTRY_GROWTH_CAP_BYTES) return null;
-  return `${app}: eager chunks grew ${((eagerGzip - base) / 1000).toFixed(1)} kB since M04, ` +
+  return `${app}: eager chunks grew ${((eagerGzip - base) / 1000).toFixed(1)} kB since M05, ` +
     `over the ${
       ENTRY_GROWTH_CAP_BYTES / 1000
-    } kB cap (move dialogs, speech, toasts or the Glyph shapes behind import(), M05 §19.5)`;
+    } kB cap (move account UI or rarely used net code behind import(), M06 §16.4)`;
 }
 
 /** The growth line of one app, with a warning when it exceeds the budget. */
 export function growthReport(app: string, eagerGzip: number): string {
-  const base = M04_EAGER_GZIP_BYTES[app];
+  const base = M05_EAGER_GZIP_BYTES[app];
   const size = `${app}: ${(eagerGzip / 1000).toFixed(1)} kB`;
   if (base === undefined) return size;
   const growth = eagerGzip - base;
   const over = growth > ENTRY_GROWTH_BUDGET_BYTES
-    ? ` (over the ${ENTRY_GROWTH_BUDGET_BYTES / 1000} kB M05 budget)`
+    ? ` (over the ${ENTRY_GROWTH_BUDGET_BYTES / 1000} kB M06 budget)`
     : "";
-  return `${size}, ${growth >= 0 ? "+" : ""}${(growth / 1000).toFixed(1)} kB since M04${over}`;
+  return `${size}, ${growth >= 0 ? "+" : ""}${(growth / 1000).toFixed(1)} kB since M05${over}`;
 }
 
 /** Gzip size in bytes of the concatenated chunks. */
