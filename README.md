@@ -18,13 +18,37 @@ Server: C# .NET 11, ASP.NET Core, SQLite. Distributed as NuGet packages, with a 
 
 ## Status
 
-**Pre-alpha, milestone M06 "Server Foundations".** The ECS core, game loop, input, toon renderer
+**Pre-alpha, milestone M07 "First Game Template".** The ECS core, game loop, input, toon renderer
 (WebGPU with WebGL2 fallback), Rapier physics with Character Controllers and camera rigs, the Style
 System with its Diorama and Storybook presets, Assets, Levels and skeletal animation, and the HTML/CSS
 UI layer run in the sandbox and the demo game. The C# server hosts the built client, proxies Vite in
 development, stores guest and password Accounts, Project content and uploaded Assets in SQLite and
-on disk, and publishes as a Native AOT binary for win-x64, linux-x64 and linux-arm64. Multiplayer
-and the editor come in later milestones. See the [roadmap](docs/roadmap/README.md).
+on disk, and publishes as a Native AOT binary for win-x64, linux-x64 and linux-arm64. M07 adds
+`dotnet new toyart-game`: a small playable Game that builds against the packed engine packages, syncs
+the engine source and its npm versions into `client/` on `dotnet build`, runs with one command and
+publishes as one binary; CI generates and runs such a Game on every change. Multiplayer and the
+editor come in later milestones. See the [roadmap](docs/roadmap/README.md).
+
+## Make a Game
+
+Requirements: [Deno](https://deno.com) 2.9.5+ and the [.NET SDK](https://dotnet.microsoft.com)
+11.0.100+. The packages are not on nuget.org yet, so pack them from a clone of this repository
+first and point the template at that folder:
+
+```sh
+dotnet pack -c Release -o artifacts/packages                                # in this repository
+dotnet new install artifacts/packages/ToyArtEngine.Templates.0.1.0.nupkg
+dotnet new toyart-game -n MyGame --engine-source "$(pwd)/artifacts/packages"
+cd MyGame
+deno task --cwd client doctor                                               # checks Deno and the .NET SDK
+dotnet run --project Server                                                 # http://localhost:5000
+```
+
+The first build copies the engine into `client/.toyart/engine/` (Client Sync); the server then
+starts Vite in `client/` and serves the Game on one port. `dotnet publish Server -c Release -r
+linux-x64` builds the client and embeds it in one Native AOT binary. The Game's `README.md` and
+`AGENTS.md` explain the layout. Once the packages are published, the first step becomes
+`dotnet new install ToyArtEngine.Templates`.
 
 ## Quick start (engine development)
 
@@ -41,18 +65,13 @@ deno task dev:demo                                         # demo game at http:/
 dotnet build -c Release && dotnet test -c Release          # C# build + tests
 dotnet run --project server/hosts/ToyArtEngine.DevHost     # server alone; health at http://localhost:5080/healthz
 dotnet pack -c Release -o artifacts/packages               # NuGet packages
+deno task doctor                                           # checks the Deno and .NET SDK versions
+deno task template:smoke                                   # generates, builds, runs and publishes a Game
 ```
 
 The sandbox's start Level comes from `?level=`: `hello` (default), `platformerCourse`,
 `topdownYard` or `thirdpersonPark` (spelled exactly so; Digit1..Digit4 switch Levels while
 playing).
-
-Making a game (once packages are published):
-
-```sh
-dotnet new install ToyArtEngine.Templates
-dotnet new toyart-game -n MyGame
-```
 
 ## Repository layout
 
