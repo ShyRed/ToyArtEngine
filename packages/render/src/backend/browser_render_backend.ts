@@ -56,6 +56,7 @@ import type { ThreeModule, Vector2, WebGPURenderer } from "./three_types.ts";
 import { EditorSeams } from "./editor_seams.ts";
 import { EditorPicking } from "./editor_picking.ts";
 import { ThumbnailRenderer } from "./thumbnail_renderer.ts";
+import type { ViewOverride } from "../renderer.ts";
 import type { PostAddons, PostTsl } from "./three_types_post.ts";
 
 /** Longest Frame delta the DoF focus smoothing integrates (a hidden tab). */
@@ -387,6 +388,15 @@ export class BrowserRenderBackend implements RenderBackend {
       m[14] + offset.z,
       out,
     );
+  }
+
+  setViewOverride(view: ViewOverride | null): void {
+    this.editor.setOverride(view);
+    if (view === null || this.#capturing) return;
+    // Place the override's camera and record its projection now, so projectPoint, projectEntity
+    // and the gizmos drawn with them follow a view change before the next Frame is drawn.
+    this.editor.applyCamera();
+    this.#captureProjection();
   }
 
   projectPoint(position: Readonly<Vec3>, out: ProjectedPoint): boolean {

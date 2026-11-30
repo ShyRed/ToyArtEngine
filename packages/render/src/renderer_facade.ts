@@ -188,7 +188,7 @@ export class RendererFacade implements Renderer {
 
   setViewOverride(view: ViewOverride | null): void {
     this.editorPreference.view = view;
-    this.backendInstance?.editor.setOverride(view);
+    this.backendInstance?.setViewOverride(view);
   }
 
   currentView(): ViewOverride | null {
@@ -218,7 +218,7 @@ export class RendererFacade implements Renderer {
   applyEditorPreference(backend: RenderBackend): void {
     const preference = this.editorPreference;
     backend.editor.outline.set(preference.selection);
-    backend.editor.setOverride(preference.view);
+    backend.setViewOverride(preference.view);
     backend.editor.visibility.setHidden(preference.hidden);
     backend.editor.visibility.setLocked(preference.locked);
   }

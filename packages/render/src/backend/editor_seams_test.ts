@@ -6,6 +6,7 @@
  */
 
 import { assert, assertEquals } from "@std/assert";
+import { OrthographicCamera, PerspectiveCamera } from "three";
 import { createSimulation, type Simulation } from "@toyart/core";
 import { createStylePlugin } from "@toyart/style";
 import { createRenderPlugin } from "../render_plugin.ts";
@@ -142,6 +143,57 @@ Deno.test("the facade keeps editor settings made before start and answers 'nothi
   assertEquals(backend.editor.override?.projection, "orthographic");
   assertEquals([...backend.editor.visibility.hidden], [entity.id]);
   assertEquals(backend.editor.outline.selected, [entity.id]);
+  backend.dispose();
+  sim.dispose();
+});
+
+Deno.test("setViewOverride projects through the new view before the next Frame (gizmos follow at once)", async () => {
+  const sim = simulation();
+  const stats: MutableRenderStats = {
+    fps: 0,
+    frameMs: 0,
+    drawCalls: 0,
+    triangles: 0,
+    objects: 0,
+    programs: 0,
+    nodeBuilds: 0,
+    pipelinesCreated: 0,
+    materials: 0,
+  };
+  const { three, members } = standInThree();
+  // Real cameras, so the projection has real matrices.
+  members.PerspectiveCamera = PerspectiveCamera;
+  members.OrthographicCamera = OrthographicCamera;
+  // A renderer stand-in with a real CSS size (the projection needs one).
+  members.WebGPURenderer = function standInRenderer() {
+    const renderer = standIn();
+    renderer.getSize = (target: { x: number; y: number }) => {
+      target.x = 800;
+      target.y = 600;
+      return target;
+    };
+    return renderer;
+  };
+  const backend = await createRenderBackend({
+    three,
+    world: sim.world,
+    container: { clientWidth: 800, clientHeight: 600 } as HTMLElement,
+    canvas: new EventTarget() as HTMLCanvasElement,
+    preference: "auto",
+    quality: "high",
+    stats,
+    addons: standIn() as unknown as PostAddons,
+    debugPreset: () => sim.world.resource("style").preset,
+  });
+  frame(sim, backend);
+  const out = { x: 0, y: 0, depth: 0 };
+  // Yaw 0 looks toward -Z: a point 10 m in front of the view lands in the canvas centre.
+  for (const projection of ["orthographic", "perspective"] as const) {
+    const view: ViewOverride = { ...ORTHO, projection, position: { x: 3, y: 2, z: 30 } };
+    backend.setViewOverride(view);
+    assert(backend.projectPoint({ x: 3, y: 2, z: 20 }, out), projection);
+    assertEquals([Math.round(out.x), Math.round(out.y)], [400, 300], projection);
+  }
   backend.dispose();
   sim.dispose();
 });

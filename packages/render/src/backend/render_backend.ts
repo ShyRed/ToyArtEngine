@@ -32,6 +32,7 @@ import type { PostAddons } from "./three_types_post.ts";
 import type { EditorPicking } from "./editor_picking.ts";
 import type { EditorSeams } from "./editor_seams.ts";
 import type { ThumbnailRenderer } from "./thumbnail_renderer.ts";
+import type { ViewOverride } from "../renderer.ts";
 
 /** Render statistics the backend updates in place (exposed read-only as `Renderer.stats`). */
 export type MutableRenderStats = { -readonly [K in keyof RenderStats]: RenderStats[K] };
@@ -118,6 +119,11 @@ export interface RenderBackend {
   assetContext(): RenderAssetContext;
   /** Since M08: View Override, editor layer, hide and lock, selection outline (§6.3, §8.1, §15.3). */
   readonly editor: EditorSeams;
+  /**
+   * `renderer.setViewOverride` (M08 §8.1): sets the View Override and, when one is set, projects
+   * through it at once (`projectPoint` and `projectEntity` do not wait for the next Frame).
+   */
+  setViewOverride(view: ViewOverride | null): void;
   /** Since M08: `pick`, `pickRect` and `screenRay` (§6.1). */
   readonly picking: EditorPicking;
   /** Since M08: `thumbnail` (§14.3). */

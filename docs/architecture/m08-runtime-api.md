@@ -2137,6 +2137,10 @@ current state.
   Preact as the JSX source; `jsx_pragma_test.ts`). The DevHost's files mode retries the atomic
   rename longer (8 attempts, growing delay): on Windows the rename fails while Vite still reads the
   file a test changed.
+- **Fix from the browser check.** `renderer.setViewOverride(view)` places the override's camera
+  and records its projection at once, so `projectPoint` and `projectEntity` follow a view change
+  before the next Frame. Before, the collider size handles (and any extension gizmo drawn with
+  `projectPoint`) stayed one camera move behind the editor's own gizmos.
 
 ---
 
