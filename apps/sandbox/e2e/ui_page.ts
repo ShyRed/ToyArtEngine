@@ -64,12 +64,18 @@ export function frames(page: Page, count: number): Promise<void> {
   return renderFrames(page, count);
 }
 
-/** Holds `key` down for two Frames, then releases it for two (one clean pressed edge). */
+/**
+ * Taps `key` the way a Player does: down and straight up again, then waits four Frames. The input
+ * layer counts edges, so the next Frame sees exactly one press even when the key is already up.
+ *
+ * The key is never held across Frames on purpose: on a slow runner (SwiftShader, a GC pause) whole
+ * Frames last long, and a key held for two of them plus the CDP round trips can stay down for
+ * 400 ms of real time, which starts the menu hold-to-repeat (M05 contract §11.5) and moves focus a
+ * second time.
+ */
 export async function tap(page: Page, key: string): Promise<void> {
-  await page.keyboard.down(key);
-  await frames(page, 2);
-  await page.keyboard.up(key);
-  await frames(page, 2);
+  await page.keyboard.press(key);
+  await frames(page, 4);
 }
 
 /** `__toyart.ui()`. */
