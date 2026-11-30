@@ -1,0 +1,68 @@
+/**
+ * Palette ranking (M08 §16.3): subsequence matching, earlier and tighter matches first, recent
+ * commands first on ties and for the empty query; the built-in command ids follow
+ * `editor.<camelCase>` and include every editor Action's command.
+ *
+ * @module
+ */
+
+import { assert, assertEquals } from "@std/assert";
+import { EDITOR_ACTIONS } from "../shortcuts/editor_actions.ts";
+import { builtInCommands } from "./builtin_commands.ts";
+import { fuzzyMatch, rankCommands, RECENT_COMMANDS, rememberCommand } from "./palette_ranking.ts";
+
+Deno.test("fuzzyMatch finds subsequences and scores start plus gaps", () => {
+  assertEquals(fuzzyMatch("sv", "Save"), { positions: [0, 2], score: 1 });
+  assertEquals(fuzzyMatch("xyz", "Save"), null);
+  assertEquals(fuzzyMatch("", "Anything")?.score, 0);
+  // Equal scores keep the earliest start (start 0 + gap 7 = start 7 + no gap).
+  assertEquals(fuzzyMatch("top", "To the top")?.positions, [0, 1, 9]);
+  assertEquals(fuzzyMatch("ab", "a_b ab")?.score, 1);
+});
+
+Deno.test("rankCommands orders by score, then recency, then title", () => {
+  const commands = [
+    { id: "a", title: "Toggle snapping" },
+    { id: "b", title: "Top view" },
+    { id: "c", title: "Stop Test Run" },
+  ];
+  assertEquals(rankCommands(commands, "top").map((r) => r.command.id), ["b", "c", "a"]);
+  assertEquals(rankCommands(commands, "", ["c"]).map((r) => r.command.id), ["c", "a", "b"]);
+  assertEquals(rankCommands(commands, "zzz"), []);
+});
+
+Deno.test("rememberCommand keeps the most recent first, bounded", () => {
+  let recent: string[] = [];
+  for (let i = 0; i < 12; i++) recent = rememberCommand(recent, `c${i % 10}`);
+  assertEquals(recent.length, RECENT_COMMANDS);
+  assertEquals(recent[0], "c1");
+  assertEquals(new Set(recent).size, recent.length);
+});
+
+Deno.test("built-in commands: editor.<camelCase> ids, unique, cover every editor Action", () => {
+  const commands = builtInCommands([{
+    name: "hierarchy",
+    title: "Hierarchy",
+    dock: "left",
+    render: () => null as never,
+  }]);
+  const ids = commands.map((command) => command.id);
+  assertEquals(new Set(ids).size, ids.length);
+  for (const id of ids) assert(/^editor\.[a-z][a-zA-Z0-9]*$/.test(id), id);
+  for (const action of EDITOR_ACTIONS) {
+    if (action.command === "editor.save") continue; // B2's CONTENT_COMMANDS
+    assert(ids.includes(action.command), action.command);
+  }
+  for (
+    const id of [
+      "editor.viewTop",
+      "editor.frameLevel",
+      "editor.selectByName",
+      "editor.showHierarchy",
+    ]
+  ) {
+    assert(ids.includes(id), id);
+  }
+  assertEquals(commands.find((command) => command.id === "editor.undo")?.shortcut, "Control+KeyZ");
+  assertEquals(commands.find((command) => command.id === "editor.viewTop")?.shortcut, "Numpad7");
+});

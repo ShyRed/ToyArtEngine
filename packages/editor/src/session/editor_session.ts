@@ -1,0 +1,223 @@
+/**
+ * The editor session (EDT-02, M08 §4): Edit Mode on one Game. The first `enter()` loads the
+ * current Level's authored document as the Edit State (Level Script not run) and holds Ticks
+ * (E2); `leave()` starts a Test Run; F1 during a Test Run (`enter()`) stops it and restores the
+ * Edit State. Every command runs through `commands`, followed by `syncHierarchy` and
+ * `physics.syncNow()` so children and colliders follow while Ticks are held.
+ *
+ * @module
+ */
+
+import { computed, type ReadonlySignal, signal } from "@preact/signals";
+import type { Perspective, Vec3 } from "@toyart/core";
+import type { LevelDocument } from "@toyart/world";
+import { createEditorCamera } from "../camera/editor_camera.ts";
+import type { CommandStack } from "../commands/command.ts";
+import { createCommandStack } from "../commands/command_stack.ts";
+import { entityByUid } from "../commands/entity_values.ts";
+import { buildExtensionRegistry } from "../extensions/extension_registry.ts";
+import type { EditorHost } from "../host.ts";
+import { createSelection, type Selection } from "../selection/selection.ts";
+import { CONTENT_COMMANDS, CONTENT_PANELS } from "../content_panels.ts";
+import { builtInCommands } from "../palette/builtin_commands.ts";
+import { builtInPanels } from "../shell/builtin_panels.tsx";
+import {
+  createEditorUiState,
+  registerSessionInternals,
+  type SessionInternals,
+} from "./editor_state.ts";
+import { loadBaseDocument } from "./mode.ts";
+import { createTestRunControl, type TestRunControl } from "./test_run.ts";
+import { resetWorkingDocument, workingDocument } from "./working_document.ts";
+import { runLevelScript, syncHierarchy } from "./world_seams.ts";
+import { createSessionLoader, type SessionLoader } from "./session_loader.ts";
+
+/** Edit Mode on one Game. */
+export interface EditorSession {
+  readonly mode: ReadonlySignal<"edit" | "testRun">;
+  /** The Level document the Edit State was loaded from, with unsaved edits applied on save. */
+  readonly base: ReadonlySignal<LevelDocument | null>;
+  /** True when the Edit State differs from `base` (commands since the last load or save). */
+  readonly dirty: ReadonlySignal<boolean>;
+  readonly commands: CommandStack;
+  readonly selection: Selection;
+  readonly testRun: TestRunControl;
+  /** Enters Edit Mode (called by the engine on open/toggle). */
+  enter(): Promise<void>;
+  /** Leaves Edit Mode into a Test Run. */
+  leave(): void;
+  /** Unmounts the shell and releases holds; the engine calls it on game.stop(). */
+  dispose(): void;
+}
+
+/** Hooks the shell installs when it mounts (kept out of the pure session for headless tests). */
+export interface SessionMount {
+  /** Mounts the shell; returns its unmount. */
+  (internals: SessionInternals): () => void;
+}
+
+/** Creates a session on `host` (not entered yet). `mount` draws the shell when a DOM exists. */
+export function createEditorSession(host: EditorHost, mount?: SessionMount): EditorSession {
+  const { world } = host;
+  const base = signal<LevelDocument | null>(null);
+  const inEdit = signal(false);
+  let releaseHold: (() => void) | null = null;
+  let releaseContext: (() => void) | null = null;
+  const changes = signal(0);
+  const afterChange = () => {
+    syncHierarchy(world);
+    host.physics?.syncNow();
+    selection.refresh();
+    changes.value = changes.peek() + 1;
+  };
+  const commands = createCommandStack(world, { afterChange });
+  const selection = createSelection((uid) => entityByUid(world, uid) !== undefined);
+  const ui = createEditorUiState();
+  const camera = createEditorCamera({
+    renderer: host.renderer,
+    viewportHeight: () => host.renderer.canvas?.clientHeight ?? host.container.clientHeight ?? 1,
+    pivot: () => internals.selectionCenter(),
+  });
+
+  const holdEdit = () => {
+    releaseHold ??= host.time.hold("editor");
+    releaseContext ??= host.input.contexts.push("editor", { reason: "editor" });
+    inEdit.value = true;
+  };
+  const releaseEdit = () => {
+    releaseContext?.();
+    releaseContext = null;
+    releaseHold?.();
+    releaseHold = null;
+    inEdit.value = false;
+  };
+  const perspective = (): Perspective => {
+    const setting = workingDocument(world).settings.perspective;
+    if (setting !== undefined) return setting;
+    const has = host.registry.resources().some((resource) => resource.name === "perspective");
+    return has ? world.resource("perspective").current : "full3d";
+  };
+
+  const testRun = createTestRunControl({
+    world,
+    time: host.time,
+    step: (ticks) => host.step(ticks),
+    runLevelScript: () => runLevelScript(world, base.value),
+    leaveEdit: () => {
+      camera.suspend();
+      releaseEdit();
+    },
+    enterEdit: () => {
+      holdEdit();
+      camera.activate(perspective());
+    },
+    restored: () => {
+      selection.refresh();
+      changes.value = changes.peek() + 1;
+    },
+  });
+
+  let unmount: (() => void) | null = null;
+  const loader: SessionLoader = createSessionLoader({
+    host,
+    base,
+    isEditing: () => inEdit.value,
+    testRun,
+    load: (target) => loadBaseDocument(target),
+    begin(document) {
+      if (document !== null) host.loadEditState(document);
+      resetWorkingDocument(world, document);
+      commands.clear();
+      selection.clear();
+      holdEdit();
+      camera.activate(perspective());
+      changes.value = changes.peek() + 1;
+      if (unmount === null && mount !== undefined) unmount = mount(internals);
+    },
+  });
+  const session: EditorSession = {
+    mode: computed(() => (inEdit.value ? "edit" : "testRun")),
+    base,
+    dirty: computed(() => commands.sinceSave.value > 0),
+    commands,
+    selection,
+    testRun,
+    enter: () => loader.enter(),
+    leave() {
+      if (inEdit.value && !testRun.active.value) testRun.start();
+    },
+    dispose() {
+      unmount?.();
+      unmount = null;
+      if (testRun.active.value) testRun.stop();
+      camera.suspend();
+      releaseEdit();
+    },
+  };
+
+  const panels = [...builtInPanels(), ...CONTENT_PANELS];
+  const everyPanel = [...panels, ...host.extensions.flatMap((extension) => extension.panels ?? [])];
+  const extensions = buildExtensionRegistry(
+    { panels, commands: [...builtInCommands(everyPanel), ...CONTENT_COMMANDS] },
+    host.extensions,
+  );
+  const internals: SessionInternals = {
+    host,
+    session,
+    context: { host, session },
+    ui,
+    camera,
+    extensions,
+    loader,
+    changes,
+    commands: () => extensions.commands,
+    async runCommand(id) {
+      const command = extensions.commands.find((candidate) => candidate.id === id);
+      if (command === undefined) throw new Error(`No editor command "${id}".`);
+      try {
+        await command.run(internals.context);
+      } catch (error) {
+        host.log.error(error instanceof Error ? error.message : String(error), error);
+      }
+    },
+    perspective,
+    selectionCenter(): Vec3 | null {
+      const points = selection.uids.value
+        .map((uid) => entityByUid(world, uid)?.transform?.position)
+        .filter((point) => point !== undefined);
+      if (points.length === 0) return null;
+      const sum = points.reduce((a, p) => ({ x: a.x + p.x, y: a.y + p.y, z: a.z + p.z }), {
+        x: 0,
+        y: 0,
+        z: 0,
+      });
+      return { x: sum.x / points.length, y: sum.y / points.length, z: sum.z / points.length };
+    },
+    prompt: (title, initial = "") =>
+      new Promise((resolve) => {
+        ui.dialog.value = {
+          name: "prompt",
+          title,
+          initial,
+          resolve: (value) => {
+            ui.dialog.value = null;
+            resolve(value);
+          },
+        };
+      }),
+    confirm: (title, message) =>
+      new Promise((resolve) => {
+        ui.dialog.value = {
+          name: "confirm",
+          title,
+          message,
+          resolve: (value) => {
+            ui.dialog.value = null;
+            resolve(value);
+          },
+        };
+      }),
+  };
+  registerSessionInternals(session, internals);
+  return session;
+}
