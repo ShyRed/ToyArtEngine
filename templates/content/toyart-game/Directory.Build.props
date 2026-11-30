@@ -1,0 +1,7 @@
+<Project>
+  <!--
+    The root of this Game's MSBuild settings. Its presence stops MSBuild from importing a
+    Directory.Build.props from a folder above the Game (a ToyArtEngine clone, a monorepo).
+    Put settings shared by every project of the Game here.
+  -->
+</Project>

@@ -38,11 +38,14 @@ first and point the template at that folder:
 ```sh
 dotnet pack -c Release -o artifacts/packages                                # in this repository
 dotnet new install artifacts/packages/ToyArtEngine.Templates.0.1.0.nupkg
-dotnet new toyart-game -n MyGame --engine-source "$(pwd)/artifacts/packages"
-cd MyGame
+dotnet new toyart-game -n MyGame -o ../MyGame --engine-source "$(pwd)/artifacts/packages"
+cd ../MyGame
 deno task --cwd client doctor                                               # checks Deno and the .NET SDK
 dotnet run --project Server                                                 # http://localhost:5000
 ```
+
+Generate the Game outside the engine repository, as `-o ../MyGame` does: inside it, the Game
+would pick up the repo's Deno workspace.
 
 The first build copies the engine into `client/.toyart/engine/` (Client Sync); the server then
 starts Vite in `client/` and serves the Game on one port. `dotnet publish Server -c Release -r

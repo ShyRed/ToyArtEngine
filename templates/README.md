@@ -25,8 +25,12 @@ the template at the folder:
 ```sh
 dotnet pack -c Release -o artifacts/packages
 dotnet new install artifacts/packages/ToyArtEngine.Templates.0.1.0.nupkg
-dotnet new toyart-game -n MyGame --engine-source "$(pwd)/artifacts/packages"
+dotnet new toyart-game -n MyGame -o ../MyGame --engine-source "$(pwd)/artifacts/packages"
 ```
+
+The `-o ../MyGame` keeps the Game outside the engine repository; inside it, the Game would pick up
+the repo's Deno workspace (and, without the Game's own `Directory.*.props` files, its MSBuild
+settings and central package management).
 
 A repacked package with an unchanged version is not picked up while NuGet has the old one in its
 cache; `deno task template:smoke` avoids that with its own `NUGET_PACKAGES` folder.

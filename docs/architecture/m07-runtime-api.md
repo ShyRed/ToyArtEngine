@@ -362,6 +362,8 @@ A test asserts `MINIMUM_DENO_VERSION` equals `ToyArtMinimumDenoVersion` in the t
 <Name>/
   <Name>.slnx                      Server project only
   global.json                      sdk 11.0.100, rollForward latestFeature
+  Directory.Build.props/.targets   empty roots: no MSBuild settings inherited from folders above the Game
+  Directory.Packages.props         ManagePackageVersionsCentrally false (versions stay in the csproj)
   nuget.config                     only with --engine-source
   .gitignore                       bin/, obj/, client/.toyart/, client/dist/, client/node_modules/, *.db*, toyart-data/
   AGENTS.md, CLAUDE.md             Game Developer instructions for agents (CLAUDE.md = "@AGENTS.md")
@@ -394,6 +396,14 @@ carries `PrivateAssets="all"`. The targets ship under `buildTransitive/`, which 
 references `Server/` (a test project) would run Client Sync against a client folder relative to
 itself (TAE9704), race the server's sync on a parallel build and embed `client/dist/` too.
 `tools/template/template_server_project_test.ts` checks the attribute.
+
+**Implementation note (review).** `Directory.Build.props`, `Directory.Build.targets` and
+`Directory.Packages.props` at the Game root stop MSBuild and NuGet from walking up into an
+enclosing repository. Without them a Game generated inside an engine clone inherited its
+`TreatWarningsAsErrors` and central package management, and restore failed with NU1008 on the
+csproj's versioned `PackageReference` items. The root `README.md` and `templates/README.md`
+generate the Game with `-o ../MyGame` anyway (the Deno workspace of the repo still applies inside
+it). `tools/template/template_server_project_test.ts` checks the three files.
 
 **Implementation note (stream B).** Files added to the list above: `.template.config/dotnetcli.host.json`
 (maps the `EngineSource` symbol to the CLI name `--engine-source`; `EngineVersion` keeps
