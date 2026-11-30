@@ -1,6 +1,6 @@
 # M07 First Game Template
 
-**Status:** in progress · **Depends on:** [M06](m06-server-foundations.md) · **Features:** 8 · [Roadmap](README.md)
+**Status:** done (CI green on PR #14; merged 2026-11-30) · **Depends on:** [M06](m06-server-foundations.md) · **Features:** 8 · [Roadmap](README.md)
 
 ## Goal
 
@@ -102,31 +102,30 @@ Playwright headless shell), after all four streams were merged and the review fi
 | `dotnet pack -c Release -o artifacts/packages`   | pass, four packages; `ToyArtEngine.Client` 0.1.0 is 1.5 MB (1,554,540 bytes, 784 engine files; **VERIFIED**, no budget yet)                                                                                                        |
 | `deno task doctor`                               | pass in the repo and in a generated Game (Deno 2.9.5, .NET SDK 11.0.100)                                                                                                                                                           |
 | `deno task template:smoke --mode run`            | pass in 19 to 45 s: sync of 784 files and 26 Managed Imports (0 changed against the template's `deno.json`); second build changed none of 806 client files; `deno task check`; first Frame in Chromium; TAE9701 without Deno       |
-| `deno task template:smoke --mode aot`            | not run locally (this machine has no Visual Studio C++ tools); runs in the CI `template-aot` job                                                                                                                                   |
+| `deno task template:smoke --mode aot`            | not run locally (this machine has no Visual Studio C++ tools); passed in the CI `template-aot` job (see the CI record below)                                                                                                       |
 | Browser check                                    | the generated Game through its own server and Dev Proxy (smoke step 7, no console errors), the sandbox (DevHost) and the demo on their dev servers; in the generated Game also `deno task test`, `build`, `fmt --check` and `lint` |
 | Adversarial review                               | three lenses (packaging, template, smoke and CI), three findings confirmed and fixed: `PrivateAssets="all"` on the Client reference, Games ignore an enclosing repo's MSBuild files, one time budget for the smoke browser step    |
 
-CI (PR pending): the new jobs `template` and `template-aot` have not run yet (each at most
-10 minutes; contract §10.3). Locally the whole `--mode run` smoke takes under a minute with warm
-caches; in CI the setup steps (Deno and npm install, Playwright with its system packages, a cold
-NuGet restore) come on top, so a few minutes are expected.
+CI record (PR #14, ubuntu-latest): `template` (`--mode run`) 1 min 55 s and `template-aot`
+(Native AOT publish of a generated Game plus `server:smoke` of its binary) 1 min 6 s, both well
+under the 10-minute limit; the longest job was `Deno (TypeScript)` at 4 min 47 s. The first CI run
+found one Linux-only bug the Windows runs could not: MSBuild on Linux turns backslashes in
+property-function arguments into slashes, so the Deno version regex in the Client targets never
+matched and every Game build failed with TAE9701. The regex now uses character classes, and
+`tools/toolchain/versions_test.ts` runs it on the version output of each platform.
 
 ## Open issues
 
 - The demo e2e test (`apps/demo/e2e/demo.e2e.ts`) timed out twice in 9 local runs on this branch
   waiting for the pause menu after Escape (the route itself passed). Nothing in M07 changes the
-  demo's runtime (its eager production chunk is the same size as before), it passed 4 of
-  4 on the base commit and 7 of the last 7 here (the final verify included), so it looks like a load-dependent flake of the
-  key press; watch it in CI.
+  demo's runtime (its eager production chunk is the same size as before), it passed 4 of 4 on the
+  base commit and 7 of the last 7 here (the final verify included), so it looks like a
+  load-dependent flake of the key press. It passed in both CI runs of PR #14; watch it in later
+  runs.
 - `_IsPublishing` is set early enough on .NET SDK 11.0.100: `dotnet publish` of a Game builds
   the client before resources are collected (contract §0.1; checked by stream A).
 - The first `dotnet run` needed no `deno install` in `client/`: `deno task check` (smoke step 6)
   installs the npm packages and Vite answered within the readiness timeout.
-- Whether the `template` job stays under 10 minutes is settled by its first CI run; if not, its
-  browser run moves to its own job (contract §11.5).
-- Not verified locally: the Native AOT publish of a Game and `server:smoke` of its binary (the
-  binary starts in a temporary folder without `appsettings.json`, so the Project Id falls back to
-  the server default); the `template-aot` CI job covers both.
 - Games cannot run `deno task assets:import` yet: the template ships its content already imported,
   and the import tools reach Games with the editor (M08 or later, contract §12).
 - Packages stay at `VersionPrefix` 0.1.0: a repacked 0.1.0 is only picked up through the isolated
