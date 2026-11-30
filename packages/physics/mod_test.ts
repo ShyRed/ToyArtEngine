@@ -61,6 +61,8 @@ Deno.test("the physics Systems are in their final §4.9 schedule", async () => {
     "tick physics.step physics after physics.controllers",
     "postTick physics.writeback physics",
     "postTick physics.debugDraw physics after physics.writeback",
+    // Since M08 (§15.2): the debug view while Ticks are held.
+    "preRender physics.debugHeld physics",
   ]);
   simulation.dispose();
 });

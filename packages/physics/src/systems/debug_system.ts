@@ -155,22 +155,37 @@ export const debugSystem = defineSystem({
   doc: "Draws the physics debug view (colliders, sensors, rays, contacts) while it is on.",
   run: (world, ctx) => {
     const state = world.resource("physics") as PhysicsWorldState;
-    const backend = state.backend;
-    if (backend === null || !state.debugView || !ctx.debug.enabled) return;
-    target.debug = ctx.debug;
-    target.origin = state.origin.position;
-    try {
-      backend.visitDebug(visitor, MAX_DEBUG_CONTACTS);
-    } catch (cause) {
-      state.handleFailure(ctx.time.tick, cause); // reads Rapier colliders: §7.5 recovery
-    } finally {
-      target.debug = null;
-      target.origin = null;
-    }
-    drawCharacters(world, state, ctx.debug);
-    drawPathsAndJoints(world, state, ctx.debug);
+    if (state.backend === null || !state.debugView || !ctx.debug.enabled) return;
+    drawPhysicsDebug(world, state, ctx.debug, ctx.time.tick);
   },
 });
+
+/**
+ * Draws the whole debug view into `debug` (the lifetime of the calling phase): colliders, sensors,
+ * one-way arrows and contacts from the backend, character rays, platform paths and joints. Shared
+ * by `physics.debugDraw` and `physics.debugHeld` (M08 §15.2). No-op before ready.
+ */
+export function drawPhysicsDebug(
+  world: World,
+  state: PhysicsWorldState,
+  debug: DebugDraw,
+  tick: number,
+): void {
+  const backend = state.backend;
+  if (backend === null) return;
+  target.debug = debug;
+  target.origin = state.origin.position;
+  try {
+    backend.visitDebug(visitor, MAX_DEBUG_CONTACTS);
+  } catch (cause) {
+    state.handleFailure(tick, cause); // reads Rapier colliders: §7.5 recovery
+  } finally {
+    target.debug = null;
+    target.origin = null;
+  }
+  drawCharacters(world, state, debug);
+  drawPathsAndJoints(world, state, debug);
+}
 
 /** Ground ray from the feet down snapDistance (green grounded, red airborne); platformer wall rays. */
 function drawCharacters(world: World, state: PhysicsWorldState, debug: DebugDraw): void {

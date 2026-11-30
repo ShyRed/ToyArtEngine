@@ -75,6 +75,11 @@ export interface PhysicsWorld {
   readonly ready: boolean;
   /** Layer names in bit order. */
   readonly layers: readonly CollisionLayer[];
+  /**
+   * Since M08 (§15.2): the collision layer names in bit order as plain strings (the same list as
+   * {@link layers}), for the editor's layer dropdown.
+   */
+  readonly layerNames: readonly string[];
   /** Rigid-body gravity (m/s²). setGravity applies from the next step. */
   readonly gravity: Readonly<Vec3>;
   setGravity(gravity: Readonly<Vec3>): void;
@@ -110,6 +115,14 @@ export interface PhysicsWorld {
    * stepping. No-op before ready.
    */
   settle(): void;
+  /**
+   * Since M08 (§15.2, editor use): applies transform and collider changes to the physics world now,
+   * without stepping: the comparison of `physics.sync` (rebuilds, teleports, the Floating Origin
+   * shift, one-way tops), no step, no events, no writeback. The debug view and the next step see
+   * the new poses; scene queries see them after the next step. Outside phases (TAE1110). No-op
+   * before ready.
+   */
+  syncNow(): void;
   /**
    * Free the Rapier World and create an empty one (fresh handle space, so a Level loaded twice
    * behaves identically). Outside phases (TAE1110); TAE6005 while any physics Entity exists.
