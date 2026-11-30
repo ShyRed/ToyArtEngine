@@ -1,3 +1,4 @@
+/** @jsxImportSource preact */
 /**
  * The New-Level dialog (EDT-24, M08 §13.2): name, Perspective and Preset Blend; creates the Level
  * with revision null and reports the outcome.

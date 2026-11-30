@@ -83,35 +83,34 @@ cutout background layers, tweak the Style Preset Blend, save, press F1 and play 
 
 ## Feature status
 
-From the [M08 runtime API contract](../architecture/m08-runtime-api.md). **Draft:** the statuses
-below are the contract's planned scope and are confirmed against the merged code and tests at
-integration (deviations are Implementation notes in the contract). Deferred parts follow contract
-§23.
+From the [M08 runtime API contract](../architecture/m08-runtime-api.md), confirmed against the
+merged code and tests at integration (deviations are Implementation notes in the contract, the
+integration ones in §22.6). Deferred parts follow contract §23.
 
 | Feature | Status                                                                                                                                                                                       |
 | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| EDT-01  | Planned: implemented (F1 DOM listener, the editor chunk loaded on first open, Edit Mode holds Ticks; `game.editor`)                                                                          |
-| EDT-02  | Planned: implemented (Test Runs with Pause, Step, time scale and "play from here"; Stop restores the Edit State, checked with `equalWorldDumps`)                                             |
-| EDT-03  | Planned: implemented (click, Shift/Ctrl click, box select, select by name or Component, selection outline)                                                                                   |
-| EDT-04  | Planned: implemented (SVG Gizmos for move, rotate, scale; world/local; 0.25 m, 15°, 0.1 snapping; 2.5D axis lock by Perspective)                                                             |
-| EDT-05  | Planned: implemented (tree with Prefab instances, rename, reorder, reparent, duplicate, delete, search; virtualised)                                                                         |
-| EDT-06  | Planned: implemented (every `FieldDef` kind has a widget; Add/Remove Component with Behaviors first; custom field editors)                                                                   |
-| EDT-07  | Planned: implemented (browse, search, filter, thumbnails, drag into the view, upload by drop, the server's uploads manifest, Find usages)                                                    |
-| EDT-08  | Planned: partial (create from selection, edit in isolation, apply/revert overrides, variants; removing base entities in a variant deferred, M04 TAE7406)                                     |
-| EDT-12  | Planned: implemented (Editor Commands by Stable ID, gestures, unlimited history that survives saves, Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y)                                                         |
-| EDT-13  | Planned: partial (Levels, Prefabs and Style Presets with If-Match, diff, three-way merge or overwrite, Drafts; Recipes with M11)                                                             |
-| EDT-14  | Planned: implemented (`"dev"`, `"ship"`, `false`; build opt-in `toyartVite({ editor: true })`; `editor`/`admin` role; TAE9601, TAE9611)                                                      |
-| EDT-15  | Planned: implemented (View Override: fly, pan, dolly, orbit, focus; orthographic Top, Side, Front; 2.5D-aware defaults)                                                                      |
-| EDT-16  | Planned: implemented (Preset Blend and overrides live, side-by-side compare, save as a `data.style-<name>` Style Preset document)                                                            |
-| EDT-17  | Planned: implemented (collider display while Ticks are held, layer dropdown, Trigger checkbox, collider size handles)                                                                        |
-| EDT-18  | Planned: implemented (Ctrl+K palette with fuzzy search and recent commands; editor Actions with modifier bindings, rebindable)                                                               |
-| EDT-19  | Planned: implemented (`defineEditorExtension`: panels, field editors, Gizmos, tools, palette commands; lazy loaders in the Project Definition)                                               |
-| EDT-22  | Planned: partial (missing Assets, invalid data, missing Stable ID references, default spawn point, spawn points against bounds and kill plane, hot-reload removals; path reachability later) |
-| EDT-24  | Planned: implemented (Levels panel: open, new, duplicate, rename, delete; new-Level dialog; Level settings panel; Level format v3)                                                           |
-| EDT-25  | Planned: partial (layers L0–L6: active depth, lock, hide, parallax preview; image Paper Cutouts deferred with REN-14)                                                                        |
-| EDT-26  | Planned: implemented (Project Definition HMR, `Registry.hotReplace`, added fields get defaults, removed fields reported as TAE9607)                                                          |
-| PERF-09 | Planned: implemented (no editor code in a production build without the opt-in, checked by `check:bundle`; decoders, Rapier and dev panels were already lazy)                                 |
-| REN-25  | Planned: partial (CPU ray picking `pick`, `pickRect`, `screenRay`, usable by gameplay; GPU-id picking not built)                                                                             |
+| EDT-01 | Implemented (F1 DOM listener, the editor chunk loaded on first open, Edit Mode holds Ticks; `game.editor`)                                                                          |
+| EDT-02 | Implemented (Test Runs with Pause, Step, time scale and "play from here"; Stop restores the Edit State, checked with `equalWorldDumps`)                                             |
+| EDT-03 | Implemented (click, Shift/Ctrl click, box select, select by name or Component, selection outline)                                                                                   |
+| EDT-04 | Implemented (SVG Gizmos for move, rotate, scale; world/local; 0.25 m, 15°, 0.1 snapping; 2.5D axis lock by Perspective)                                                             |
+| EDT-05 | Implemented (tree with Prefab instances, rename, reorder, reparent, duplicate, delete, search; virtualised)                                                                         |
+| EDT-06 | Implemented (every `FieldDef` kind has a widget; Add/Remove Component with Behaviors first; custom field editors)                                                                   |
+| EDT-07 | Implemented (browse, search, filter, thumbnails, drag into the view, upload by drop, the server's uploads manifest, Find usages)                                                    |
+| EDT-08 | Partial (create from selection, edit in isolation, apply/revert overrides, variants; removing base entities in a variant deferred, M04 TAE7406)                                     |
+| EDT-12 | Implemented (Editor Commands by Stable ID, gestures, unlimited history that survives saves, Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y)                                                         |
+| EDT-13 | Partial (Levels, Prefabs and Style Presets with If-Match, diff, three-way merge or overwrite, Drafts; Recipes with M11)                                                             |
+| EDT-14 | Implemented (`"dev"`, `"ship"`, `false`; build opt-in `toyartVite({ editor: true })`; `editor`/`admin` role; TAE9601, TAE9611)                                                      |
+| EDT-15 | Implemented (View Override: fly, pan, dolly, orbit, focus; orthographic Top, Side, Front; 2.5D-aware defaults)                                                                      |
+| EDT-16 | Implemented (Preset Blend and overrides live, side-by-side compare, save as a `data.style-<name>` Style Preset document)                                                            |
+| EDT-17 | Implemented (collider display while Ticks are held, layer dropdown, Trigger checkbox, collider size handles)                                                                        |
+| EDT-18 | Implemented (Ctrl+K palette with fuzzy search and recent commands; editor Actions with modifier bindings, rebindable)                                                               |
+| EDT-19 | Implemented (`defineEditorExtension`: panels, field editors, Gizmos, tools, palette commands; lazy loaders in the Project Definition)                                               |
+| EDT-22 | Partial (missing Assets, invalid data, missing Stable ID references, default spawn point, spawn points against bounds and kill plane, hot-reload removals; path reachability later) |
+| EDT-24 | Implemented (Levels panel: open, new, duplicate, rename, delete; new-Level dialog; Level settings panel; Level format v3)                                                           |
+| EDT-25 | Partial (layers L0–L6: active depth, lock, hide, parallax preview; image Paper Cutouts deferred with REN-14)                                                                        |
+| EDT-26 | Implemented (Project Definition HMR, `Simulation.hotReplace`, added fields get defaults, removed fields reported as TAE9607)                                                          |
+| PERF-09 | Implemented (no editor code in a production build without the opt-in, checked by `check:bundle`; decoders, Rapier and dev panels were already lazy)                                 |
+| REN-25 | Partial (CPU ray picking `pick`, `pickRect`, `screenRay`, usable by gameplay; GPU-id picking not built)                                                                             |
 
 Other features this milestone touches: DIST-02 (no prebuilt editor bundle; the editor ships as TS
 source, ADR 0065) and AST-08 (thumbnails are rendered at run time by the asset browser, not by

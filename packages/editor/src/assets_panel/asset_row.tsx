@@ -1,3 +1,4 @@
+/** @jsxImportSource preact */
 /**
  * One row of the asset browser: thumbnail, id, and the row's actions (find usages; for Prefabs
  * edit in isolation and create variant). Rows of placeable Assets are draggable into the viewport.

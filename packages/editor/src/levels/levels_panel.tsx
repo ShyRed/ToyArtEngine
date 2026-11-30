@@ -1,3 +1,4 @@
+/** @jsxImportSource preact */
 /**
  * The Levels panel (EDT-24, M08 §13.2): the Project's Levels with Open, New, Duplicate, Rename and
  * Delete. Open asks to save a dirty Level first; Delete and Rename ask for confirmation and a name.

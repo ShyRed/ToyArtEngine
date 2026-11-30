@@ -14,8 +14,10 @@ the Game's own bundle stays small), then the Game enters **Edit Mode**.
 
 - F1 works everywhere in the editor except the command palette's text field. In Play Mode it is
   ignored while a Game text field has focus.
-- Without a Game server (for example `deno task dev:vite`) the editor opens, but Save, Level
-  management and upload are disabled and show [TAE9606](errors.md#tae9606).
+- Without a Game server (for example `deno task dev:vite`), or while nobody is signed in, the editor
+  opens on the Level document the Game loaded, but Save, Level management and upload are
+  disabled and show [TAE9606](errors.md#tae9606). The documents and uploads routes need a signed-in
+  Account (in Development every Account, guests included, may edit).
 - Code can do the same: `game.editor.open()`, `close()`, `toggle()`, and `game.editor.mode`
   (`"play"` or `"edit"`).
 
@@ -131,8 +133,8 @@ unlimited until you open another Level or reload the page, and saving does not c
 ## Save
 
 **Ctrl+S** (or Save) writes the Edit State as the Level document through the Game server. It
-needs the Game server and a Level that comes from a document (not one defined in code). Saving
-keeps you in Edit Mode and keeps the undo history.
+needs the Game server, a signed-in Account and a Level that comes from a document (not one
+defined in code). Saving keeps you in Edit Mode and keeps the undo history.
 
 - **In Development** the server writes the Game's Content Folder (`client/content/` in a Game,
   `apps/sandbox/content/` in the engine repo), so a save changes the JSON file and shows up in

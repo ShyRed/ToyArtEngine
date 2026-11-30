@@ -1,3 +1,4 @@
+/** @jsxImportSource preact */
 /**
  * The asset browser (EDT-07, M08 §14.1): manifest Assets and uploads grouped by type, search and
  * type filter, thumbnails, drag into the viewport, file drops uploaded to the Game server, and

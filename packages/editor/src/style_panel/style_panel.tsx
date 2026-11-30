@@ -1,3 +1,4 @@
+/** @jsxImportSource preact */
 /**
  * The style panel (EDT-16, M08 §15.1): Preset Blend sliders and overrides of the Level's Style,
  * applied live and recorded as one `setLevelSettingsCommand` gesture per drag; side-by-side

@@ -1,3 +1,4 @@
+/** @jsxImportSource preact */
 /**
  * The Level settings panel (EDT-24, M08 §13.2): the v3 settings of the Edit State, each change one
  * `setLevelSettingsCommand`; bounds and the kill plane are drawn as editor lines while it is open.

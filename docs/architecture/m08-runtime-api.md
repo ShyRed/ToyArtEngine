@@ -2006,6 +2006,82 @@ verification, open issues); `AGENTS.md` status line and map; root `README.md` St
   survives.
 - e2e time: three editor e2e files must fit one 10-minute shard; split if not.
 
+
+### 22.6 Integration notes
+
+Implementation notes of the integration (the six streams merged on `feat/m08-editor-v1`). Where
+a stream note above says "until stream X lands" or names a local stand-in, this section is the
+current state.
+
+- **Real seams.** The editor imports `syncHierarchy` (core), `restoreWorldDump`,
+  `equalWorldDumps`, `describeWorldDumpDifferences`, `allocateStableId` and `runLevelScript`
+  (world, which reads the current Level) and `matchesShortcut`/`shortcutLabel` (input) directly;
+  the local copies are gone. `EditorHost.renderer` is render's `Renderer` (its M08 members are
+  optional); `EditorRenderSeams` is `Pick<Renderer, …>` and the render types (`PickHit`,
+  `ViewOverride`, …) and core's `HotReplaceReport` are re-exported. `EditorInput.bindings.of`
+  returns input's `Binding[]`; shortcuts use the keyboard string Bindings only. The engine's
+  `loadEditorModule` wraps `startEditor`, so `EngineEditorHost` is type-checked against
+  `EditorHost` (no cast through `unknown`).
+- **View convention.** The editor camera uses render's convention (pitch below the horizon, §8.2
+  note); gizmos are projected through the editor camera's View Override in the editor
+  (`projectThroughView`), so they follow a camera move in the same Frame instead of render's
+  previous projection snapshot. `renderer.screenRect` projects through the View Override when one
+  is set, like captures.
+- **Session members** added for the content tools: `testHooks` (§21.4, without
+  open/close/toggle), `levelSettings` (the working settings), `setBase(document, revision?)`,
+  `loadLevel(document, revision)`, `focus(uid, component?, path?)` (selects, frames, shows the
+  inspector and scrolls to the field) and `previewGameCamera(on)`. Docks keep their active tab in
+  the UI state, so `editor.openLevel` (toolbar "Level ▾") shows the Levels panel.
+- **Content tools.** `contentTools()` returns the real factories and world functions
+  (`EDITOR_CONTENT_TOOLS`); `installContentTools` only replaces them in tests. The shell mounts
+  `ContentDialogs`, registers `CONTENT_GIZMOS` and `CONTENT_COMMANDS`, tracks every loaded Edit
+  State as the save target (`content_wiring.ts`), feeds the toolbar's problem counts and shows
+  save, upload and Level toasts as Game toasts. Saving writes the working Level settings and entry
+  order. `spawnEntitiesCommand` accepts Prefab instance entries (`$prefab`, own Components patch
+  the root, `$overrides` the children); undo removes the instance's children too. A New Level
+  opens after it is created unless the current Level has unsaved edits.
+- **No Game server.** The documents and uploads routes need a signed-in Account, so the editor
+  asks the server only while one is signed in; otherwise (and when the documents route is not
+  answered, TAE8001 under Vite alone) it edits the Asset registry's document and Save logs
+  TAE9606 (`editorErrors.noServerOrDocument`, a warning).
+- **Uploads.** Merged with the uploads client's `fetchFile` as the Asset source (the blob route
+  needs the token), by the engine at sign-in and by the editor after an upload; uploaded images
+  in the asset browser are object URLs of `fetchFile` bytes.
+- **Edited Level and hot reload.** Once the editor host exists, content changes of the current
+  Level's own document do not hot-reload into the World (`LevelWiring.skipLevelChanges`): the
+  Edit State is the source, and the editor's own saves would come back as a reload. Prefabs and
+  other dependencies still hot-apply. Behavior hot reload goes through `Simulation.hotReplace`.
+- **Kill plane.** A new postTick System `engine.levelFellOut` (after `world.levelSettings`,
+  before `core.hierarchy`) teleports the physics body of an Entity `levelFellOut` names, so a body
+  does not pull it back below the plane.
+- **Errors.** TAE9601 and TAE9611 are only in the engine's gate catalog (listed under package
+  `editor` in the engine catalog); the editor's catalog has TAE9602–TAE9610. The catalog tool
+  passes it with `buildEngineCatalog(game, { errorCatalogs })`, because the engine's static graph
+  must not reach the editor. The engine registers `stylePresetDocumentFormat`.
+- **DOM.** `data-toyart-editor` is on the root only (not on its `<style>`); `data-editor-panel` is
+  on the dock's tab panel only (panels do not repeat it). The content tools' classes
+  (`toyart-editor-*`) got rules in `EDITOR_CSS`. The palette focuses its field on commit, and
+  Escape closes it wherever focus is.
+- **Bundle.** The render backend module (`browser_render_backend.ts` and what only it imports)
+  is a lazy chunk fetched while the renderer initialises: the M08 seams had grown the eager chunks
+  to 20.7 kB over M05, above the 12 kB cap of `check:bundle`.
+- **Layering test.** E7 follows the editor's runtime imports: type-only imports of render and
+  physics load nothing, so render's own lazy three.js imports are not editor edges.
+- **e2e.** The tests frame the Selection (F) before a gizmo drag, because the docks can cover
+  where the first view shows it; the hierarchy check searches each Stable ID (the tree is
+  virtualised and Prefab instances start collapsed); the inspector check skips runtime-derived
+  Components; the server test selects so that the gizmo pivot sits on the snapping grid and
+  expands the bottom dock before the upload drop. `editor_server.e2e.ts` relaxes the DevHost CSP
+  with `'unsafe-eval'` for its run only: three's Basis transcoder (KTX2 textures of
+  `level.assets-demo`) builds functions with `new Function`, which the engine's default CSP
+  blocks (an open problem of M08, see the roadmap).
+- **Fixes from the full e2e run.** The empty `editor` Overlay layer is `display: none` like the
+  `dev` layer, so axe can decide the contrast of Game Screens under it. Every editor `.tsx` file
+  carries the `@jsxImportSource preact` pragma (a Game's Vite config, the demo's, does not set
+  Preact as the JSX source; `jsx_pragma_test.ts`). The DevHost's files mode retries the atomic
+  rename longer (8 attempts, growing delay): on Windows the rename fails while Vite still reads the
+  file a test changed.
+
 ---
 
 ## 23. Deferred to later milestones

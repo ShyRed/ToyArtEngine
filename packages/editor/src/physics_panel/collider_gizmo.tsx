@@ -1,3 +1,4 @@
+/** @jsxImportSource preact */
 /**
  * The collider size gizmo (EDT-17, M08 §15.2): square handles on a selected box, sphere or capsule
  * collider, drawn as SVG in the gizmo layer (an `EditorGizmo`, dogfooding §10.2). A drag is one

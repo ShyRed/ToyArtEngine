@@ -1,3 +1,4 @@
+/** @jsxImportSource preact */
 /**
  * The save dialogs (EDT-13, M08 §12.3, §12.4): the conflict dialog with both diffs and the merge,
  * overwrite and cancel choices, and the Draft offer. Rendered by the shell above the panels.

@@ -1,3 +1,4 @@
+/** @jsxImportSource preact */
 /**
  * The Layers panel (EDT-25, M08 §15.3): side-scroller depth layers L0-L6 with their depth, the
  * active layer, lock and hide, and the game camera preview. Only shown for `sideScroller` Levels.

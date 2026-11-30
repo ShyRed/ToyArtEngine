@@ -12,7 +12,9 @@ namespace ToyArtEngine.Server.Projects;
 /// </summary>
 internal sealed class FileDocumentStore : IDocumentStore, IDisposable
 {
-    private const int RenameAttempts = 3;
+    // On Windows the rename fails while another process (the Vite watcher reading the changed file,
+    // a virus scanner) has the target open; attempt n waits n × the delay, about 0.9 s in all.
+    private const int RenameAttempts = 8;
     private static readonly TimeSpan RenameRetryDelay = TimeSpan.FromMilliseconds(33);
 
     private readonly ContentFolderIndex _index;
@@ -170,7 +172,7 @@ internal sealed class FileDocumentStore : IDocumentStore, IDisposable
                 }
                 catch (Exception exception) when (attempt < RenameAttempts && exception is IOException or UnauthorizedAccessException)
                 {
-                    await Task.Delay(RenameRetryDelay, cancellationToken).ConfigureAwait(false);
+                    await Task.Delay(RenameRetryDelay * attempt, cancellationToken).ConfigureAwait(false);
                 }
             }
         }

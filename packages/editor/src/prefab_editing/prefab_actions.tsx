@@ -1,3 +1,4 @@
+/** @jsxImportSource preact */
 /**
  * The Prefab actions the editor's UI calls (EDT-08, M08 §11): create from the selection, edit in
  * isolation with its "Editing prefab.<name>" bar (Save, Close), and create a variant.

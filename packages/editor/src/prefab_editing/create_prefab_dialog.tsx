@@ -1,3 +1,4 @@
+/** @jsxImportSource preact */
 /**
  * The name prompt of "Create Prefab from selection" (EDT-08, M08 §11).
  *

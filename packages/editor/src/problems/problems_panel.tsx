@@ -1,3 +1,4 @@
+/** @jsxImportSource preact */
 /**
  * The Problems panel (EDT-22, M08 §17): the Edit State's problems, errors first. Clicking a problem
  * selects its Entity and asks the session to focus it and the inspector field.

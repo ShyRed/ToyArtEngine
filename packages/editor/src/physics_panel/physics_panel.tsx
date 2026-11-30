@@ -1,3 +1,4 @@
+/** @jsxImportSource preact */
 /**
  * The physics panel (EDT-17, M08 §15.2): "Show colliders", and for the primary selected Entity's
  * collider the collision layer and the Trigger checkbox. The rest of `collider` and `rigidBody` is
