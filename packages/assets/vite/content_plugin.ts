@@ -91,3 +91,6 @@ export function devContentBase(viteBase: string | undefined, base: string): stri
 
 // The other Vite plugin of a Project's vite.config.ts (M06 §13.3): the session restore without a Game server.
 export { toyartNoGameServerPlugin } from "./no_game_server_plugin.ts";
+
+// Every plugin a Game's vite.config.ts needs, in one call (M07 §7.1).
+export { toyartVite, type ToyartViteOptions } from "./toyart_vite.ts";
