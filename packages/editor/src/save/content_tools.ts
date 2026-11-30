@@ -66,6 +66,7 @@ export interface CommandFactories {
   setComponentCommand(uid: string, component: string, data: unknown | undefined): EditorCommandLike;
   spawnEntitiesCommand(entries: readonly EntityDocument[], label?: string): EditorCommandLike;
   despawnEntitiesCommand(uids: readonly string[]): EditorCommandLike;
+  reparentCommand(uid: string, parentUid: string | null): EditorCommandLike;
   setLevelSettingsCommand(patch: Partial<LevelSettingsV3>): EditorCommandLike;
   compositeCommand(label: string, commands: readonly EditorCommandLike[]): EditorCommandLike;
 }

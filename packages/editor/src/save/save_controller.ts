@@ -13,7 +13,7 @@
 import { type ReadonlySignal, signal } from "@preact/signals";
 import { formatDocument } from "@toyart/assets";
 import type { World } from "@toyart/core";
-import { dumpWorld, type LevelDocument, loadWorldDump } from "@toyart/world";
+import { dumpWorld, type LevelDocument } from "@toyart/world";
 import type { DocumentTools } from "./content_tools.ts";
 import {
   type ConflictChoice,
@@ -22,6 +22,7 @@ import {
   resolveMerge,
 } from "./conflict.ts";
 import type { DraftStore } from "./drafts.ts";
+import { restoreDump } from "./restore_dump.ts";
 import {
   levelSaveText,
   NO_SERVER_CODE,
@@ -244,10 +245,7 @@ export function loadDocumentCommand(
       host.loadEditState(document);
     },
     undo(world: World) {
-      if (before === null) return;
-      for (const entity of [...world.entities]) world.despawn(entity);
-      world.flush();
-      loadWorldDump(world, before);
+      if (before !== null) restoreDump(world, before);
     },
   };
 }
