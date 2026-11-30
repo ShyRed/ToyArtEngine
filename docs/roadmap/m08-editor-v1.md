@@ -1,6 +1,6 @@
 # M08 Editor v1
 
-**Status:** in progress (integrated on `feat/m08-editor-v1`; CI pending) · **Depends on:** [M02](m02-physics-and-controllers.md), [M06](m06-server-foundations.md) · **Features:** 22 · [Roadmap](README.md)
+**Status:** done (CI green on PR #16; merged 2026-11-30) · **Depends on:** [M02](m02-physics-and-controllers.md), [M06](m06-server-foundations.md) · **Features:** 22 · [Roadmap](README.md)
 
 ## Goal
 
@@ -124,7 +124,7 @@ Contexts), M04 (Levels, Prefabs, schemas). M07 lets the editor be verified insid
 ## Verification record
 
 Local runs at the final state after review fixes (Windows 11, Deno 2.9.5, .NET SDK 11.0.100,
-Playwright Chromium with SwiftShader). CI to follow.
+Playwright Chromium with SwiftShader); the CI record follows the table.
 
 | Command                                          | Result                                                                                                                                                                                                                                                                                                                                                                      |
 | ------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -137,7 +137,7 @@ Playwright Chromium with SwiftShader). CI to follow.
 | `TOYART_E2E=1 deno task verify`                  | Pass (C#: format check, Release build, 413 tests)                                                                                                                                                                                                                                                                                                                           |
 | `dotnet pack -c Release -o artifacts/packages`   | Pass (`ToyArtEngine.Client` 1.8 MB with the editor source)                                                                                                                                                                                                                                                                                                                  |
 | `deno task template:smoke --mode run`            | Pass in 42 s, F1 entered and left Edit Mode in the generated Game                                                                                                                                                                                                                                                                                                           |
-| `deno task template:smoke --mode aot`            | Not run locally (no Visual Studio C++ tools); CI `template-aot`                                                                                                                                                                                                                                                                                                             |
+| `deno task template:smoke --mode aot`            | Not run locally (no Visual Studio C++ tools); passed in the CI `template-aot` job                                                                                                                                                                                                                                                                                           |
 | `pick_bench.ts` (500 Entities)                   | 39 µs per pick (budget 2 ms)                                                                                                                                                                                                                                                                                                                                                |
 | Browser check                                    | The e2e files drive the editor in Chromium: F1, Test Runs, gizmo drags, box select, inspector, palette, save, conflict, New Level, upload. By hand: sandbox (`level.assets-demo` on Vite) and demo in Edit Mode, gizmos, Top view, palette, Test Run; no console errors beyond the Level's intended missing Asset. Found and fixed: collider handles lagged one view change |
 
@@ -154,6 +154,13 @@ Playwright Chromium with SwiftShader). CI to follow.
 | A Behavior edit re-registers without losing unsaved Level edits        | `editor_dev.e2e.ts`; `project_hot_reload_test.ts` (real Simulation); `hot_replace_test.ts` (core)                                                       |
 | The inspector renders every built-in Component without custom code     | `inspector_model_test.ts` (every authored engine Component), `apps/sandbox/src/editor_inspector_test.ts` (the sandbox registry), `editor.e2e.ts` step 5 |
 
+CI record (PR #16, ubuntu-latest): every job passed in at most 5 min 29 s (`Deno (TypeScript)`).
+The first run had the editor e2e shard at 9 min 25 s, with `editor_server.e2e.ts` alone about
+6.5 min, so it was split: `editor` (`editor.e2e.ts`, `editor_dev.e2e.ts`) 2 min 19 s and
+`editor-server` 5 min 20 s. Game template 1 min 51 s, template Native AOT 1 min 30 s. The first
+run also found an order-dependent assertion in `ref_counts_test.ts` (two concurrent mesh loads
+finished in the other order on Linux), fixed in the test.
+
 ## Open issues
 
 - **The Game server's default CSP blocks KTX2 textures.** three's Basis transcoder (an Emscripten
@@ -168,8 +175,9 @@ Playwright Chromium with SwiftShader). CI to follow.
   (approximate), so Top, Side and Front views look washed out; lights and the shadow fit follow the
   game camera while a View Override is set.
 - The Game's HUD stays visible in Edit Mode (the demo's controls hint shows under the editor).
-- The demo e2e failed once in a full local `deno task verify` (Escape did not open the pause menu
-  within 120 s) and passed in the rerun and five runs alone; watch it in CI.
+- The demo e2e (`apps/demo/e2e/demo.e2e.ts`) can time out locally waiting for the pause menu
+  after Escape (once in this milestone's full runs; also seen in M07). It passed on CI and in
+  every rerun; the cause is not found yet.
 - The docks cover part of the canvas, so the first Edit Mode view can show the Selection under a
   dock; F frames it at the canvas centre, which the default dock sizes leave free.
 - F frames positions grown by 1 m (render has no bounds seam for the editor).
