@@ -1,0 +1,59 @@
+{
+  "description": "Canonical JSON vectors for Data Documents (M04 §3.3 rule R1, M06 §12). Each case: an input document and the exact canonical text formatDocument writes for it, or (for inputs that must be rejected) the input as JSON text and the error code formatDocument throws. The C# server's CanonicalJson must reproduce every text and reject every error case.",
+  "cases": [
+    {
+      "name": "head keys and $overrides",
+      "note": "Envelope head keys in their fixed order, $overrides last, the rest by UTF-16 code units.",
+      "input": {"zeta": 1, "$overrides": {"b": 1, "a": 2}, "alpha": true, "$add": [], "id": "level.key-order", "Beta": null, "formatVersion": 1, "$prefab": "prefab.toy", "type": "keyOrderTest", "$schema": "../schemas/x.schema.json"},
+      "text": "{\n  \"$schema\": \"../schemas/x.schema.json\",\n  \"type\": \"keyOrderTest\",\n  \"formatVersion\": 1,\n  \"id\": \"level.key-order\",\n  \"$prefab\": \"prefab.toy\",\n  \"$add\": [],\n  \"Beta\": null,\n  \"alpha\": true,\n  \"zeta\": 1,\n  \"$overrides\": {\n    \"a\": 2,\n    \"b\": 1\n  }\n}\n"
+    },
+    {
+      "name": "entity entry keys",
+      "note": "Inside entity entries id, $prefab, $add come first and $overrides last.",
+      "input": {"type": "keyOrderTest", "formatVersion": 1, "entities": [{"$overrides": {"b": {"y": 1, "x": 2}}, "name": "a", "$add": {"z": 1}, "$prefab": "prefab.toy", "id": "toy-1"}]},
+      "text": "{\n  \"type\": \"keyOrderTest\",\n  \"formatVersion\": 1,\n  \"entities\": [\n    {\n      \"id\": \"toy-1\",\n      \"$prefab\": \"prefab.toy\",\n      \"$add\": {\n        \"z\": 1\n      },\n      \"name\": \"a\",\n      \"$overrides\": {\n        \"b\": {\n          \"x\": 2,\n          \"y\": 1\n        }\n      }\n    }\n  ]\n}\n"
+    },
+    {
+      "name": "non-BMP vs BMP keys",
+      "note": "A non-BMP key (surrogate pair 0xD83D...) sorts before a BMP key above 0xD83D (U+FF5A), as UTF-16 code units do.",
+      "input": {"type": "keyOrderTest", "formatVersion": 1, "\uff5a": 1, "\ud83d\ude00": 2, "a": 3, "Z": 4, "\u00e9": 5, "": 6, "aa": 7, "a ": 8},
+      "text": "{\n  \"type\": \"keyOrderTest\",\n  \"formatVersion\": 1,\n  \"\": 6,\n  \"Z\": 4,\n  \"a\": 3,\n  \"a \": 8,\n  \"aa\": 7,\n  \"é\": 5,\n  \"😀\": 2,\n  \"ｚ\": 1\n}\n"
+    },
+    {
+      "name": "string escapes",
+      "note": "Only the quote, the backslash and U+0000 to U+001F are escaped (short forms where they exist, lower-case hex otherwise); DEL, U+2028, non-ASCII and the slash stay literal.",
+      "input": {"type": "escapeTest", "formatVersion": 1, "text": "quote \" backslash \\ slash / tab \t newline \n return \r backspace \b formfeed \f nul \u0000 unit \u001f del \u007f sep \u2028 e \u00e9 smile \ud83d\ude00", "key\nwith\ttabs": "\u0001"},
+      "text": "{\n  \"type\": \"escapeTest\",\n  \"formatVersion\": 1,\n  \"key\\nwith\\ttabs\": \"\\u0001\",\n  \"text\": \"quote \\\" backslash \\\\ slash / tab \\t newline \\n return \\r backspace \\b formfeed \\f nul \\u0000 unit \\u001f del  sep   e é smile 😀\"\n}\n"
+    },
+    {
+      "name": "numbers",
+      "note": "JavaScript Number.prototype.toString text: shortest round trip, exponent form below 1e-6, -0 becomes 0, 2.0 is the integer 2.",
+      "input": {"type": "numberTest", "formatVersion": 1, "tenth": 0.1, "sum": 0.30000000000000004, "small": 0.000001, "smaller": 1e-7, "smallMantissa": 1.2345e-7, "tiny": 5e-324, "minNormal": 2.2250738585072014e-308, "negativeZero": -0, "two": 2.0, "maxSafe": 9007199254740991, "minSafe": -9007199254740991, "sevenAndATenth": 10000000.1, "half": 4503599627370495.5, "negative": -1.5, "big": 123456789.125, "exponentInput": 1.5e3, "zero": 0},
+      "text": "{\n  \"type\": \"numberTest\",\n  \"formatVersion\": 1,\n  \"big\": 123456789.125,\n  \"exponentInput\": 1500,\n  \"half\": 4503599627370495.5,\n  \"maxSafe\": 9007199254740991,\n  \"minNormal\": 2.2250738585072014e-308,\n  \"minSafe\": -9007199254740991,\n  \"negative\": -1.5,\n  \"negativeZero\": 0,\n  \"sevenAndATenth\": 10000000.1,\n  \"small\": 0.000001,\n  \"smallMantissa\": 1.2345e-7,\n  \"smaller\": 1e-7,\n  \"sum\": 0.30000000000000004,\n  \"tenth\": 0.1,\n  \"tiny\": 5e-324,\n  \"two\": 2,\n  \"zero\": 0\n}\n"
+    },
+    {
+      "name": "empty containers",
+      "note": "Empty objects and arrays stay on one line; non-empty ones are expanded.",
+      "input": {"type": "emptyTest", "formatVersion": 1, "object": {}, "array": [], "nestedArray": [[]], "objectInArray": [{}], "arrayInObject": {"a": []}},
+      "text": "{\n  \"type\": \"emptyTest\",\n  \"formatVersion\": 1,\n  \"array\": [],\n  \"arrayInObject\": {\n    \"a\": []\n  },\n  \"nestedArray\": [\n    []\n  ],\n  \"object\": {},\n  \"objectInArray\": [\n    {}\n  ]\n}\n"
+    },
+    {
+      "name": "nested arrays",
+      "note": "Arrays keep their order and nest with two spaces per level.",
+      "input": {"type": "arrayTest", "formatVersion": 1, "values": [1, [2, [3, [true, false, null]]], "four", {"b": 1, "a": [5]}]},
+      "text": "{\n  \"type\": \"arrayTest\",\n  \"formatVersion\": 1,\n  \"values\": [\n    1,\n    [\n      2,\n      [\n        3,\n        [\n          true,\n          false,\n          null\n        ]\n      ]\n    ],\n    \"four\",\n    {\n      \"a\": [\n        5\n      ],\n      \"b\": 1\n    }\n  ]\n}\n"
+    },
+    {
+      "name": "1e21 is an unsafe integer",
+      "note": "Every number from 2^53 up is an integer outside +-(2^53 - 1), so 1e21 is rejected (TAE7208) instead of written as 1e+21.",
+      "inputText": "{\"type\": \"numberTest\", \"formatVersion\": 1, \"big\": 1e21}",
+      "error": "TAE7208"
+    },
+    {
+      "name": "banned key",
+      "note": "The keys __proto__, constructor and prototype are rejected (TAE7208).",
+      "inputText": "{\"type\": \"keyTest\", \"formatVersion\": 1, \"nested\": {\"constructor\": 1}}",
+      "error": "TAE7208"
+    }
+  ]
+}
