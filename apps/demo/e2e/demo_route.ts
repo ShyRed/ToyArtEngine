@@ -11,8 +11,11 @@
  *
  * Level switches are Tick-deterministic (M04 D10): when the switch Tick arrives before Shelf 1's
  * documents have loaded, the Game holds its Ticks (`level().phase === "loading"`) and a `step()`
- * would throw TAE7305. The route therefore steps one Tick at a time while a switch is pending and
- * waits while it loads. Headless, `step` may also be `game.stepAsync`, which waits by itself.
+ * would throw TAE7305. The route therefore steps one Tick at a time while a switch is pending and,
+ * when a Tick ends with Ticks held, waits for the load before it looks at the World again. Whether
+ * that happens depends on I/O timing (only `loadWaits` shows it): with or without the wait, the
+ * route sees the new Level after the same Tick, so it changes its input on the same Tick and runs
+ * the same Ticks. Headless, `step` may also be `game.stepAsync`.
  *
  * `runDemoRoute` is passed to the page as source text, so it must stay self-contained: no imports
  * used inside it, no references to anything outside its body (types are erased).
@@ -44,7 +47,10 @@ export interface DemoRouteResult {
   readonly shelfGearsLeft: number;
   /** Ticks the route ran. */
   readonly ticks: number;
-  /** Times the route found a Level switch holding Ticks while its documents loaded, and waited. */
+  /**
+   * Times the route found a Level switch holding Ticks while its documents loaded, and waited.
+   * Depends on load timing (0 when the documents loaded before the switch Tick); nothing else does.
+   */
   readonly loadWaits: number;
 }
 
@@ -70,17 +76,20 @@ export async function runDemoRoute(t: RouteAutomation): Promise<DemoRouteResult>
       await new Promise((resolve) => setTimeout(resolve, 10));
     }
   };
-  /** Runs exactly `count` Ticks; one at a time while a Level switch is pending. */
+  /**
+   * Runs exactly `count` Ticks; one at a time while a Level switch is pending. A Tick that ends
+   * with the switch holding Ticks is followed by the wait, so the caller never sees the hold: it
+   * sees the switched Level after the same Tick as when the documents had loaded in time, and its
+   * next input lands on the same Tick whatever the load took.
+   */
   const run = async (count: number): Promise<void> => {
     for (let ran = 0; ran < count;) {
-      if (t.level().phase === "loading") {
-        await waitForLevelLoad();
-        continue;
-      }
+      if (t.level().phase === "loading") await waitForLevelLoad();
       const chunk = t.level().pending === null ? count - ran : 1;
       await t.step(chunk);
       ran += chunk;
       ticks += chunk;
+      if (t.level().phase === "loading") await waitForLevelLoad();
     }
   };
   /** Step `chunk` Ticks at a time until `done()`; throw after `maxTicks`. */

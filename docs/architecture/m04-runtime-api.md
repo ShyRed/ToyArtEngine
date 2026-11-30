@@ -4240,8 +4240,11 @@ runtime fields `returning` (boolean) and `pauseEndTick` (tick); `demo.mouseBonk`
 Gears are remembered by Stable ID (ids unique across the demo, `tabletop-gear-1`), which replaces
 M03's `name`. (7) The trigger `won` fires when the last gear of a Level is collected. (8) The
 browser automation has no `stepAsync`, so `demo_route.ts` steps one Tick at a time while
-`level().pending` is set and waits while `phase === "loading"`; `demo_route_test.ts` runs it with
-`stepAsync` and again with `automation.step` and asserts equal results. (9) `levelDocumentFromWorld`
+`level().pending` is set and, when a Tick ends with `phase === "loading"`, waits before it looks
+at the World again (so its next input lands on the same Tick whatever the load took);
+`demo_route_test.ts` runs it with `stepAsync` and with `automation.step`, each with Shelf 1 loaded
+before the switch Tick and while Ticks hold, and asserts equal results and State Hashes (only
+`loadWaits` differs). (9) `levelDocumentFromWorld`
 writes a variant field whose tag an instance patch changed as the whole variant (the Tabletop
 Player's `characterController.movement` becomes every `topDown` knob instead of `{ "mode":
 "topDown" }`), so `demo_levels_save_test.ts` checks that one patch by its mode and the rest byte
