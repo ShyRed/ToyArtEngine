@@ -5,11 +5,12 @@ Vocabulary used everywhere: [CONTEXT.md](../CONTEXT.md). Conventions and command
 
 ## Product
 
-| Document                     | Contents                                                              |
-| ---------------------------- | --------------------------------------------------------------------- |
-| [vision.md](vision.md)       | Goals, non-goals, target users (human Game Developers and AI agents)  |
-| [features.md](features.md)   | Complete feature overview with stable feature IDs (e.g. `PHY-10`)     |
-| [demo-game.md](demo-game.md) | The demo game (`apps/demo/`): concept, scope, one slice per milestone |
+| Document                     | Contents                                                                |
+| ---------------------------- | ----------------------------------------------------------------------- |
+| [vision.md](vision.md)       | Goals, non-goals, target users (human Game Developers and AI agents)    |
+| [features.md](features.md)   | Complete feature overview with stable feature IDs (e.g. `PHY-10`)       |
+| [demo-game.md](demo-game.md) | The demo game (`apps/demo/`): concept, scope, one slice per milestone   |
+| [editor.md](editor.md)       | User guide of the in-game editor (F1): keys, panels, saving, Extensions |
 
 ## Architecture
 
@@ -23,6 +24,8 @@ Vocabulary used everywhere: [CONTEXT.md](../CONTEXT.md). Conventions and command
 | [architecture/m04-runtime-api.md](architecture/m04-runtime-api.md) | Binding API contract of M04 (Data Documents, Asset registry and import, Levels, Prefabs, Chunk Keys, skeletal animation)                                 |
 | [architecture/m05-runtime-api.md](architecture/m05-runtime-api.md) | Binding API contract of M05 (Overlay, Bound Values, Screens, Binding Contexts, rebinding, Glyphs, String Tables, settings)                               |
 | [architecture/m06-runtime-api.md](architecture/m06-runtime-api.md) | Binding API contract of M06 (hosting, dev proxy, Accounts and tokens, SQLite storage, Project Documents, Asset uploads, security headers, `@toyart/net`) |
+| [architecture/m07-runtime-api.md](architecture/m07-runtime-api.md) | Binding API contract of M07 (the Game template, Client build targets, Client Sync and Managed Imports, doctor, `toyartVite`, template smoke test)        |
+| [architecture/m08-runtime-api.md](architecture/m08-runtime-api.md) | Binding API contract of M08 (the in-game editor: Edit State, Test Runs, commands, picking, Gizmos, View Override, inspector, saving, Level format v3)    |
 | [errors.md](errors.md)                                             | Every `TAE` error code with level and where it is raised                                                                                                 |
 
 ## Art style
