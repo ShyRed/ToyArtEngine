@@ -162,12 +162,12 @@
       "command": "deno task fmt:check && dotnet format --verify-no-changes"
     },
     "codegen": {
-      "description": "Generate protocol code from protocol/schema.ts (TS + C#), the JSON Schemas under schemas/ and every Project's content/schemas/, and the engine catalog",
-      "command": "deno run --allow-read --allow-write --allow-run protocol/codegen.ts && deno run --allow-read --allow-write tools/schemas.ts && deno run --allow-read --allow-write tools/catalog.ts"
+      "description": "Generate protocol code from protocol/schema.ts (TS + C#), the JSON Schemas under schemas/ and every Project's content/schemas/, the engine catalog, and the Client package import map with templates/check.deno.json",
+      "command": "deno run --allow-read --allow-write --allow-run protocol/codegen.ts && deno run --allow-read --allow-write tools/schemas.ts && deno run --allow-read --allow-write tools/catalog.ts && deno run --allow-read --allow-write tools/toolchain/client_import_map.ts"
     },
     "codegen:check": {
-      "description": "Fail if generated protocol files, JSON Schemas or the engine catalog are out of date",
-      "command": "deno run --allow-read --allow-run protocol/codegen.ts --check && deno run --allow-read tools/schemas.ts --check && deno run --allow-read tools/catalog.ts --check"
+      "description": "Fail if generated protocol files, JSON Schemas, the engine catalog or the Client package import maps are out of date",
+      "command": "deno run --allow-read --allow-run protocol/codegen.ts --check && deno run --allow-read tools/schemas.ts --check && deno run --allow-read tools/catalog.ts --check && deno run --allow-read tools/toolchain/client_import_map.ts --check"
     },
     "check:bundle": {
       "description": "Verify the plain production builds in apps/sandbox/dist and apps/demo/dist have no dev tools or automation and load Rapier lazily (run right after build)",
@@ -192,6 +192,10 @@
     "server:smoke": {
       "description": "QA-11 smoke test of a published DevHost binary: fails without a signing key in Production (TAE8501), then health, readiness, index.html headers and a guest sign-in",
       "command": "deno run --allow-run --allow-net --allow-read --allow-env --allow-write tools/server/aot_smoke.ts"
+    },
+    "doctor": {
+      "description": "DEV-21: check that Deno and the .NET SDK are installed and new enough (TAE9702, TAE9703)",
+      "command": "deno run --allow-run --allow-env tools/toolchain/doctor.ts"
     },
     "e2e:install": {
       "description": "Install the Playwright Chromium build matching the pinned playwright version",

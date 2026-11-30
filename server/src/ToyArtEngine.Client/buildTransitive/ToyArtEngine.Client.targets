@@ -1,46 +1,148 @@
 <Project>
 
   <!--
-    Imported automatically into every project that references the ToyArtEngine.Client package
-    (directly or transitively). Copies the packaged TypeScript engine into the game's client folder:
+    ToyArtEngine.Client targets (M07 contract section 3.2, ADR 0061, ADR 0062). Imported automatically
+    into every project that references the ToyArtEngine.Client package (directly or transitively,
+    usually a Game's Server/<Game>.Server.csproj); the engine repo's DevHost imports this file from
+    source with Client Sync and the prerequisite check off.
 
-      <package>/engine/**  ->  $(ToyArtClientDirectory)/.toyart/engine/**
+    Targets, in build order:
+      ToyArtCheckPrerequisites  asks Deno for its version: TAE9701 when Deno is missing, TAE9702 when too old
+      ToyArtClientSync          when client/.toyart/engine.stamp differs from the package version, runs
+                                <package>/tools/client_sync.ts (copies engine/ into client/.toyart/engine/
+                                and rewrites the Managed Imports of client/deno.json); TAE9704, TAE9705
+      ToyArtBuildClient         while publishing: `deno task build` in the client folder; TAE9706, TAE9707
+      ToyArtEmbedClient         in Release: embeds client/dist/** as toyart-client/... resources
 
-    Properties a game project can set:
-      ToyArtClientDirectory   Deno client project folder. Default: $(MSBuildProjectDirectory)/../client
-      ToyArtSyncClientEngine  Set to false to disable the sync.
+    Every property below can be set in the project; defaults apply only when it is empty.
+    Target names, property names and TAE codes are public (docs/errors.md#tae9701 and following).
   -->
 
   <PropertyGroup>
-    <ToyArtClientDirectory Condition="'$(ToyArtClientDirectory)' == ''">$(MSBuildProjectDirectory)/../client</ToyArtClientDirectory>
-    <ToyArtSyncClientEngine Condition="'$(ToyArtSyncClientEngine)' == ''">true</ToyArtSyncClientEngine>
-    <ToyArtPackagedEngineDirectory>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)../engine/'))</ToyArtPackagedEngineDirectory>
-    <ToyArtEngineOutputDirectory>$([MSBuild]::EnsureTrailingSlash('$(ToyArtClientDirectory)')).toyart/engine/</ToyArtEngineOutputDirectory>
+    <!-- The package version these targets belong to; `dotnet pack` replaces the placeholder. -->
+    <ToyArtEnginePackageVersion>0.0.0-source</ToyArtEnginePackageVersion>
+    <ToyArtPackageRoot>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..'))</ToyArtPackageRoot>
+
+    <ToyArtClientDirectory Condition="'$(ToyArtClientDirectory)' == ''">$(MSBuildProjectDirectory)/../client/</ToyArtClientDirectory>
+    <ToyArtClientDirectory>$([MSBuild]::EnsureTrailingSlash('$(ToyArtClientDirectory)'))</ToyArtClientDirectory>
+    <ToyArtDenoCommand Condition="'$(ToyArtDenoCommand)' == ''">deno</ToyArtDenoCommand>
+    <ToyArtMinimumDenoVersion Condition="'$(ToyArtMinimumDenoVersion)' == ''">2.9.5</ToyArtMinimumDenoVersion>
+    <ToyArtCheckPrerequisites Condition="'$(ToyArtCheckPrerequisites)' == ''">true</ToyArtCheckPrerequisites>
+    <ToyArtClientSync Condition="'$(ToyArtClientSync)' == ''">true</ToyArtClientSync>
+    <ToyArtBuildClient Condition="'$(ToyArtBuildClient)' == '' And '$(_IsPublishing)' == 'true'">true</ToyArtBuildClient>
+    <ToyArtBuildClient Condition="'$(ToyArtBuildClient)' == ''">false</ToyArtBuildClient>
+    <ToyArtEmbedClient Condition="'$(ToyArtEmbedClient)' == '' And '$(Configuration)' == 'Release'">true</ToyArtEmbedClient>
+    <ToyArtEmbedClient Condition="'$(ToyArtEmbedClient)' == ''">false</ToyArtEmbedClient>
+    <ToyArtClientDist Condition="'$(ToyArtClientDist)' == ''">$(ToyArtClientDirectory)dist/</ToyArtClientDist>
+    <ToyArtClientDist>$([MSBuild]::EnsureTrailingSlash('$(ToyArtClientDist)'))</ToyArtClientDist>
   </PropertyGroup>
 
   <!--
-    Runs after restore (when the package becomes available) and before every build.
-    Inputs/Outputs plus SkipUnchangedFiles make the copy incremental: unchanged files are not touched.
+    DEV-21: fail early, with install instructions, when Deno is missing or older than
+    $(ToyArtMinimumDenoVersion). Runs once per build, before any target that starts Deno.
   -->
-  <Target Name="ToyArtSyncClientEngine"
-          AfterTargets="Restore"
-          BeforeTargets="BeforeBuild"
-          Condition="'$(ToyArtSyncClientEngine)' == 'true' And Exists('$(ToyArtPackagedEngineDirectory)')"
-          Inputs="@(_ToyArtEngineFile)"
-          Outputs="@(_ToyArtEngineFile->'$(ToyArtEngineOutputDirectory)%(RecursiveDir)%(Filename)%(Extension)')"
-          DependsOnTargets="_ToyArtCollectEngineFiles">
-
-    <Copy SourceFiles="@(_ToyArtEngineFile)"
-          DestinationFiles="@(_ToyArtEngineFile->'$(ToyArtEngineOutputDirectory)%(RecursiveDir)%(Filename)%(Extension)')"
-          SkipUnchangedFiles="true" />
-
-    <Message Importance="normal" Text="ToyArtEngine: synced client engine into $(ToyArtEngineOutputDirectory)" />
+  <Target Name="ToyArtCheckPrerequisites"
+          BeforeTargets="ToyArtClientSync;ToyArtBuildClient"
+          Condition="'$(ToyArtCheckPrerequisites)' == 'true' And '$(_ToyArtPrerequisitesChecked)' != 'true'">
+    <Exec Command="&quot;$(ToyArtDenoCommand)&quot; --version"
+          IgnoreExitCode="true"
+          ConsoleToMSBuild="true"
+          EchoOff="true"
+          StandardOutputImportance="low"
+          StandardErrorImportance="low"
+          IgnoreStandardErrorWarningFormat="true">
+      <Output TaskParameter="ExitCode" PropertyName="_ToyArtDenoExitCode" />
+      <Output TaskParameter="ConsoleOutput" ItemName="_ToyArtDenoVersionLine" />
+    </Exec>
+    <Error Condition="'$(_ToyArtDenoExitCode)' != '0'"
+           Code="TAE9701"
+           Text="Deno not found: &quot;$(ToyArtDenoCommand)&quot; was not found on PATH (or ToyArtDenoCommand). A Game's client is built and synced with Deno. Install Deno $(ToyArtMinimumDenoVersion) or newer: https://docs.deno.com/runtime/getting_started/installation/ (docs/errors.md#tae9701)" />
+    <PropertyGroup>
+      <!-- The output lines joined by ";"; the first one is "deno X.Y.Z (...)". -->
+      <_ToyArtDenoFirstLine>@(_ToyArtDenoVersionLine)</_ToyArtDenoFirstLine>
+      <_ToyArtDenoVersion Condition="$([System.Text.RegularExpressions.Regex]::IsMatch('$(_ToyArtDenoFirstLine)', '^deno \d+\.\d+\.\d+'))">$([System.Text.RegularExpressions.Regex]::Replace('$(_ToyArtDenoFirstLine)', '^deno (\d+\.\d+\.\d+).*$', '$1'))</_ToyArtDenoVersion>
+    </PropertyGroup>
+    <Error Condition="'$(_ToyArtDenoVersion)' == ''"
+           Code="TAE9701"
+           Text="Deno not found: &quot;$(ToyArtDenoCommand) --version&quot; printed &quot;$(_ToyArtDenoFirstLine)&quot;, not a Deno version. Install Deno $(ToyArtMinimumDenoVersion) or newer: https://docs.deno.com/runtime/getting_started/installation/ (docs/errors.md#tae9701)" />
+    <Error Condition="$([MSBuild]::VersionLessThan('$(_ToyArtDenoVersion)', '$(ToyArtMinimumDenoVersion)'))"
+           Code="TAE9702"
+           Text="Deno too old: Deno $(_ToyArtDenoVersion) is installed; the engine needs $(ToyArtMinimumDenoVersion) or newer. Run `deno upgrade` (or install it: https://docs.deno.com/runtime/getting_started/installation/) (docs/errors.md#tae9702)" />
+    <PropertyGroup>
+      <_ToyArtPrerequisitesChecked>true</_ToyArtPrerequisitesChecked>
+    </PropertyGroup>
   </Target>
 
-  <Target Name="_ToyArtCollectEngineFiles">
-    <ItemGroup>
-      <_ToyArtEngineFile Include="$(ToyArtPackagedEngineDirectory)**/*" />
+  <!--
+    DIST-03, DIST-12: copies the packaged engine into the client folder and rewrites the Managed
+    Imports, only when the Engine Stamp differs from the package version (an unchanged build starts
+    no Deno process and writes no file).
+  -->
+  <Target Name="ToyArtClientSync"
+          AfterTargets="Restore"
+          BeforeTargets="BeforeBuild"
+          Condition="'$(ToyArtClientSync)' == 'true'">
+    <Error Condition="!Exists('$(ToyArtClientDirectory)deno.json')"
+           Code="TAE9704"
+           Text="Client folder not found: no deno.json in the client folder $([System.IO.Path]::GetFullPath('$(ToyArtClientDirectory)')). Keep the client next to the server (../client/) or set &lt;ToyArtClientDirectory&gt; in the server .csproj. (docs/errors.md#tae9704)" />
+    <ReadLinesFromFile Condition="Exists('$(ToyArtClientDirectory).toyart/engine.stamp')" File="$(ToyArtClientDirectory).toyart/engine.stamp">
+      <Output TaskParameter="Lines" PropertyName="_ToyArtEngineStamp" />
+    </ReadLinesFromFile>
+    <!-- The "." after the client folder keeps its trailing slash from escaping the closing quote. -->
+    <Exec Condition="'$(_ToyArtEngineStamp.Trim())' != '$(ToyArtEnginePackageVersion)'"
+          Command="&quot;$(ToyArtDenoCommand)&quot; run --allow-read --allow-write &quot;$(ToyArtPackageRoot)/tools/client_sync.ts&quot; --package &quot;$(ToyArtPackageRoot)&quot; --client &quot;$([System.IO.Path]::GetFullPath('$(ToyArtClientDirectory)')).&quot; --version &quot;$(ToyArtEnginePackageVersion)&quot;"
+          IgnoreExitCode="true"
+          StandardOutputImportance="high"
+          StandardErrorImportance="high"
+          IgnoreStandardErrorWarningFormat="true">
+      <Output TaskParameter="ExitCode" PropertyName="_ToyArtClientSyncExitCode" />
+    </Exec>
+    <Error Condition="'$(_ToyArtClientSyncExitCode)' != '' And '$(_ToyArtClientSyncExitCode)' != '0'"
+           Code="TAE9705"
+           Text="Client Sync failed: the script exited with code $(_ToyArtClientSyncExitCode); the lines above name the step and the cause. The Engine Stamp was not written, so the next build retries. (docs/errors.md#tae9705)" />
+  </Target>
+
+  <!-- DIST-09: builds the client (Vite) while publishing, so the embed below picks up a fresh dist/. -->
+  <Target Name="ToyArtBuildClient"
+          BeforeTargets="PrepareForBuild"
+          Condition="'$(ToyArtBuildClient)' == 'true'">
+    <Exec Command="&quot;$(ToyArtDenoCommand)&quot; task build"
+          WorkingDirectory="$(ToyArtClientDirectory)"
+          IgnoreExitCode="true"
+          IgnoreStandardErrorWarningFormat="true">
+      <Output TaskParameter="ExitCode" PropertyName="_ToyArtBuildClientExitCode" />
+    </Exec>
+    <Error Condition="'$(_ToyArtBuildClientExitCode)' != '0'"
+           Code="TAE9706"
+           Text="Client build failed: `$(ToyArtDenoCommand) task build` failed in $([System.IO.Path]::GetFullPath('$(ToyArtClientDirectory)')). Run `deno task build` in client/ to see the error. (docs/errors.md#tae9706)" />
+    <Error Condition="!Exists('$(ToyArtClientDist)index.html')"
+           Code="TAE9707"
+           Text="Built client missing: $([System.IO.Path]::GetFullPath('$(ToyArtClientDist)index.html')) does not exist. Run `deno task build` in client/ (or check build.outDir in vite.config.ts). (docs/errors.md#tae9707)" />
+  </Target>
+
+  <!--
+    DIST-09: embeds every file of the built client as "toyart-client/<path>" (forward slashes),
+    served by UseEmbeddedClient. Release only by default: Development proxies to Vite instead.
+    Without dist/ nothing is embedded and the build says so (a message: the API works without a
+    client), except while publishing, where a published Game without its client is an error.
+  -->
+  <Target Name="ToyArtEmbedClient"
+          BeforeTargets="PrepareForBuild"
+          AfterTargets="ToyArtBuildClient"
+          Condition="'$(ToyArtEmbedClient)' == 'true'">
+    <ItemGroup Condition="Exists('$(ToyArtClientDist)')">
+      <_ToyArtClientFile Include="$(ToyArtClientDist)**/*" />
+      <EmbeddedResource Include="@(_ToyArtClientFile)" ToyArtClient="true" Type="Non-Resx" WithCulture="false" LogicalName="toyart-client/%(RecursiveDir)%(Filename)%(Extension)" />
+      <EmbeddedResource Condition="'%(EmbeddedResource.ToyArtClient)' == 'true'">
+        <LogicalName>$([System.String]::Copy('%(EmbeddedResource.LogicalName)').Replace('\', '/'))</LogicalName>
+      </EmbeddedResource>
     </ItemGroup>
+    <Error Condition="!Exists('$(ToyArtClientDist)index.html') And '$(_IsPublishing)' == 'true'"
+           Code="TAE9707"
+           Text="Built client missing: $([System.IO.Path]::GetFullPath('$(ToyArtClientDist)index.html')) does not exist. Run `deno task build` in client/ (or check build.outDir in vite.config.ts). (docs/errors.md#tae9707)" />
+    <Message Condition="!Exists('$(ToyArtClientDist)')"
+             Importance="high"
+             Text="ToyArtEngine: $([System.IO.Path]::GetFullPath('$(ToyArtClientDist)')) not found; run `deno task build` in the client folder first to embed the client" />
   </Target>
 
 </Project>

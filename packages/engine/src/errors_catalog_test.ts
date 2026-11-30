@@ -25,6 +25,7 @@ import { styleErrorTemplates } from "../../style/src/style_errors.ts";
 import { engineErrorTemplates } from "./engine_errors.ts";
 import { uiErrorTemplates } from "../../ui/src/ui_errors.ts";
 import { netErrorTemplates } from "../../net/src/net_errors.ts";
+import { toolchainErrorTemplates } from "../../../tools/toolchain/toolchain_errors.ts";
 
 /** Package -> its catalog and the code prefix its codes must start with. */
 const CATALOGS: readonly {
@@ -46,12 +47,26 @@ const CATALOGS: readonly {
   { pkg: "procgen", prefix: /^TAE79\d{2}$/, templates: procgenErrorTemplates },
   // M06 §15: TAE80xx-84xx belong to the TS net client; 85xx-89xx are C# server codes (below).
   { pkg: "net", prefix: /^TAE8[0-4]\d\d$/, templates: netErrorTemplates },
-  // ADR 0055: TAE94xx-95xx belong to ui (96xx-97xx reserved for the editor); engine keeps 90xx-93xx.
+  // ADR 0055: TAE94xx-95xx belong to ui (96xx reserved for the editor; M07 gave 97xx to the
+  // tooling, below); engine keeps 90xx-93xx.
   { pkg: "engine", prefix: /^TAE9[0-3]\d\d$/, templates: engineErrorTemplates },
   { pkg: "ui", prefix: /^TAE9[45]\d\d$/, templates: uiErrorTemplates },
 ];
 
-const allTemplates = CATALOGS.flatMap(({ pkg, templates }) =>
+/**
+ * Catalogs outside the engine packages (not in `ERROR_CATALOGS`, so not in the engine catalog):
+ * the tooling range TAE97xx of `tools/toolchain/` (M07 §8), raised by the Deno tools and, with the
+ * same titles, by the `ToyArtEngine.Client` MSBuild targets.
+ */
+const TOOL_CATALOGS: readonly {
+  readonly pkg: string;
+  readonly prefix: RegExp;
+  readonly templates: Record<string, { code: string; title: string; level: string }>;
+}[] = [
+  { pkg: "tools/toolchain", prefix: /^TAE97\d\d$/, templates: toolchainErrorTemplates },
+];
+
+const allTemplates = [...CATALOGS, ...TOOL_CATALOGS].flatMap(({ pkg, templates }) =>
   Object.entries(templates).map(([key, template]) => ({ pkg, key, template }))
 );
 
@@ -94,7 +109,7 @@ Deno.test("error codes are unique across every catalog", () => {
 });
 
 Deno.test("every code is TAE plus 4 digits inside its package's range", () => {
-  for (const { pkg, prefix, templates } of CATALOGS) {
+  for (const { pkg, prefix, templates } of [...CATALOGS, ...TOOL_CATALOGS]) {
     for (const [key, template] of Object.entries(templates)) {
       assertMatch(template.code, prefix, `${pkg}.${key}: ${template.code}`);
       assert(template.title.length > 0, `${template.code} has a title`);
@@ -126,6 +141,22 @@ Deno.test("docs/errors.md has exactly one heading and anchor per code, and no ot
   for (const { code } of [...expected, ...[...server].map((code) => ({ code }))]) {
     assert(docs.includes(`<a id="${code.toLowerCase()}"></a>`), `anchor for ${code}`);
   }
+});
+
+Deno.test("every TAE97xx code of the Client targets is in the tooling catalog with its title", async () => {
+  const targets = await Deno.readTextFile(
+    new URL(
+      "../../../server/src/ToyArtEngine.Client/buildTransitive/ToyArtEngine.Client.targets",
+      import.meta.url,
+    ),
+  );
+  const raised = [...targets.matchAll(/Code="(TAE97\d\d)"\s+Text="([^:"]+):/g)];
+  assertEquals(raised.length, [...targets.matchAll(/Code="TAE97/g)].length, "Code then Text");
+  assert(raised.length > 0, "the targets raise TAE97xx codes");
+  const titles = new Map<string, string>(
+    Object.values(toolchainErrorTemplates).map((template) => [template.code, template.title]),
+  );
+  for (const [, code, title] of raised) assertEquals(title, titles.get(code), code);
 });
 
 Deno.test("factories build ToyArtErrors whose docs link points at the anchor", () => {
