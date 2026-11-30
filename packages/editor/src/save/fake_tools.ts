@@ -156,6 +156,9 @@ export function fakeHost(
     net: options.net ?? null,
     log: getLogger("editor"),
     projectId: "test-project",
+    renderer: {},
+    style: { set() {} },
+    physics: null,
     loaded,
     loadEditState(document) {
       loaded.push(document);

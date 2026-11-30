@@ -13,6 +13,7 @@
 import type { ReadonlySignal } from "@preact/signals";
 import type { AssetManifestDocument, AssetRegistry } from "@toyart/assets";
 import type { Entity, Logger, RegistryView, Vec3, World } from "@toyart/core";
+import type { StyleSpec } from "@toyart/style";
 import type { LevelDocument, LevelSettings } from "@toyart/world";
 import type { VNode } from "preact";
 
@@ -114,7 +115,21 @@ export interface ContentRendererLike {
     target: { readonly mesh: string } | { readonly prefab: string },
     size?: number,
   ): Promise<string>;
-  capture?(options?: { readonly editor?: boolean }): Promise<string> | string;
+  capture?(
+    options?: { readonly width?: number; readonly height?: number; readonly editor?: boolean },
+  ): Promise<Blob>;
+  projectPoint?(
+    position: Readonly<Vec3>,
+    out: { x: number; y: number; depth: number },
+  ): boolean;
+  screenRay?(
+    x: number,
+    y: number,
+    out: {
+      origin: { x: number; y: number; z: number };
+      direction: { x: number; y: number; z: number };
+    },
+  ): boolean;
   setEditorHidden?(entities: readonly Entity[]): void;
   setEditorLocked?(entities: readonly Entity[]): void;
 }
@@ -127,7 +142,21 @@ export interface EditorHostLike {
   readonly net: unknown;
   readonly log: Logger;
   readonly projectId: string | null;
+  readonly renderer: ContentRendererLike;
+  /** The type of game.style (the members the style panel uses). */
+  readonly style: { set(spec: StyleSpec): void };
+  /** The type of game.physics (§15.2 members), or null without physics. */
+  readonly physics: EditorPhysicsLike | null;
   loadEditState(document: LevelDocument): void;
+}
+
+/** The physics control members the physics panel uses (§15.2). */
+export interface EditorPhysicsLike {
+  debugView: boolean;
+  /** Collision layer names in bit order. */
+  readonly layerNames: readonly string[];
+  /** Applies transform and collider changes now, without stepping. */
+  syncNow(): void;
 }
 
 /** `EditorContext` (§10.2) as the content panels see it. */
