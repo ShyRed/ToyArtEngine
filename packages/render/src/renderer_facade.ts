@@ -8,7 +8,7 @@
  * @module
  */
 
-import type { Entity, Vec3 } from "@toyart/core";
+import type { Entity, EntityId, Vec3 } from "@toyart/core";
 import type { MutableRenderStats, RenderBackend } from "./backend/render_backend.ts";
 import { encodePng } from "./encode_png.ts";
 import { type QualityLevel, qualitySettings } from "./quality.ts";
@@ -16,10 +16,16 @@ import { renderErrors } from "./render_errors.ts";
 import type {
   CapturedPixels,
   CaptureOptions,
+  MutableRay,
+  PickHit,
+  PickOptions,
   ProjectedPoint,
   RenderEffects,
   Renderer,
   ScreenRect,
+  ScreenRectLike,
+  ThumbnailTarget,
+  ViewOverride,
 } from "./renderer.ts";
 
 /** The model counts before start. */
@@ -57,6 +63,13 @@ export class RendererFacade implements Renderer {
   autoQualityPreference = false;
   /** The debug wireframe setting the backend starts with (`setWireframe` before start). */
   wireframePreference = false;
+  /** The editor settings (M08) the backend starts with and keeps across a restart. */
+  readonly editorPreference: {
+    selection: readonly EntityId[];
+    view: ViewOverride | null;
+    hidden: readonly EntityId[];
+    locked: readonly EntityId[];
+  } = { selection: [], view: null, hidden: [], locked: [] };
   readonly stats: MutableRenderStats = emptyStats();
   shakeScale: number;
 
@@ -151,6 +164,63 @@ export class RendererFacade implements Renderer {
 
   prewarm(): Promise<void> {
     return this.backendInstance?.prewarm() ?? Promise.resolve();
+  }
+
+  // M08 editor seams (§6.1, §6.3, §8.1, §14.3, §15.3). Before start they answer "nothing drawn";
+  // the selection, override, hide and lock settings are kept and applied when the backend starts.
+
+  pick(x: number, y: number, options?: PickOptions): PickHit | null {
+    return this.backendInstance?.picking.pick(x, y, options) ?? null;
+  }
+
+  pickRect(rect: ScreenRectLike, options?: PickOptions): readonly Entity[] {
+    return this.backendInstance?.picking.pickRect(rect, options) ?? [];
+  }
+
+  screenRay(x: number, y: number, out: MutableRay): boolean {
+    return this.backendInstance?.picking.screenRay(x, y, out) ?? false;
+  }
+
+  setSelectionOutline(entities: readonly Entity[]): void {
+    this.editorPreference.selection = entities.map((entity) => entity.id);
+    this.backendInstance?.editor.outline.set(this.editorPreference.selection);
+  }
+
+  setViewOverride(view: ViewOverride | null): void {
+    this.editorPreference.view = view;
+    this.backendInstance?.editor.setOverride(view);
+  }
+
+  currentView(): ViewOverride | null {
+    return this.backendInstance?.editor.lastView ?? null;
+  }
+
+  setEditorHidden(entities: readonly Entity[]): void {
+    this.editorPreference.hidden = entities.map((entity) => entity.id);
+    this.backendInstance?.editor.visibility.setHidden(this.editorPreference.hidden);
+  }
+
+  setEditorLocked(entities: readonly Entity[]): void {
+    this.editorPreference.locked = entities.map((entity) => entity.id);
+    this.backendInstance?.editor.visibility.setLocked(this.editorPreference.locked);
+  }
+
+  thumbnail(target: ThumbnailTarget, size?: number): Promise<string> {
+    if (this.backendInstance === null) {
+      return Promise.reject(
+        renderErrors.rendererUnavailable({ method: "renderer.thumbnail", reason: "notStarted" }),
+      );
+    }
+    return this.backendInstance.thumbnails.thumbnail(target, size);
+  }
+
+  /** Applies the editor settings made before start to a new backend (the Plugin's start()). */
+  applyEditorPreference(backend: RenderBackend): void {
+    const preference = this.editorPreference;
+    backend.editor.outline.set(preference.selection);
+    backend.editor.setOverride(preference.view);
+    backend.editor.visibility.setHidden(preference.hidden);
+    backend.editor.visibility.setLocked(preference.locked);
   }
 
   #capturePixels(method: string, options?: CaptureOptions): Promise<CapturedPixels> {

@@ -10,7 +10,9 @@
  * shake, blends and the CameraPhysics seam in docs/architecture/m02-runtime-api.md §8, and the M03
  * toy uber-material, outlines, post pipeline, Quality Presets, Paper Cutouts, particles and felt
  * tufts in docs/architecture/m03-runtime-api.md §6–§9, and the M04 `model` Component, glTF loaders
- * and skinning in docs/architecture/m04-runtime-api.md §12.
+ * and skinning in docs/architecture/m04-runtime-api.md §12, and the M08 editor seams (picking, the
+ * View Override, the selection outline, editor hide and lock, thumbnails) in
+ * docs/architecture/m08-runtime-api.md §6, §8.1, §14.3 and §15.3.
  *
  * @module
  */
@@ -34,13 +36,21 @@ export { emitParticles, ParticleBurst } from "./src/particles/particle_burst.ts"
 export type {
   CapturedPixels,
   CaptureOptions,
+  MeshLayer,
+  MutableRay,
+  PickHit,
+  PickOptions,
   ProjectedPoint,
   RenderEffects,
   Renderer,
   RendererPreference,
   RenderStats,
   ScreenRect,
+  ScreenRectLike,
+  ThumbnailTarget,
+  ViewOverride,
 } from "./src/renderer.ts";
+export { viewDirection } from "./src/editor_view/view_override.ts";
 export { encodePng } from "./src/encode_png.ts";
 export type { ToonParams } from "./src/materials/toon_params.ts";
 export { toonParamsFromStyle, toonSurfaceFromStyle } from "./src/materials/toon_params.ts";

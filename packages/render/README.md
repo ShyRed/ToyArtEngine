@@ -167,6 +167,31 @@ Rig state (springs, framing, avoidance distance, blends, shake noise) is derived
 Component data written only in Tick phases (invariant P9, ADR 0032). Review rule for
 `src/backend/rigs/`: a rig reads Component data and never writes it.
 
+## Editor seams (M08)
+
+Small, optional `Renderer` members the editor uses (contract `docs/architecture/m08-runtime-api.md`
+§6.1, §6.3, §8.1, §14.3, §15.3); gameplay may use the picking ones too (click-to-move). All of it is
+derived render state: nothing is written to Components and nothing is saved.
+
+- **Picking** (REN-25): `pick(x, y, options)` is CPU ray picking with three's `Raycaster` on the
+  derived meshes, glTF models and Paper Cutouts of the last drawn Frame (bounding spheres, then
+  triangles; a child mesh maps to its Entity; hulls, the selection outline, debug lines and
+  editor-hidden or editor-locked Entities are never hit). `pickRect(rect)` returns the Entities whose
+  projected bounds touch a CSS-px rectangle, nearest first; `screenRay(x, y, out)` writes the
+  World-space ray through a canvas point (allocation-free). `PickOptions` limit to mesh layers or
+  skip Entities. Budget ≤ 2 ms for 500 Entities (`src/picking/pick_bench.ts`).
+- **View Override** (`setViewOverride(view)`, `currentView()`): draws through an editor camera pose
+  instead of the used camera, perspective or a real `OrthographicCamera` (its own post pipeline;
+  DoF off). While set, the `editor` mesh layer is drawn and layer distances are measured from it.
+  `currentView()` is the view of the last drawn Frame, the game camera's included.
+- **Selection outline** (`setSelectionOutline(entities)`): a screen-constant 2 px outline in the
+  editor accent `#FFB020` for meshes, models and Paper Cutouts, independent of Style outlines and
+  Quality; `capture({ editor: false })` leaves it out.
+- **Editor hide and lock** (`setEditorHidden`, `setEditorLocked`): hidden Entities are neither drawn
+  nor pickable; locked ones are drawn but not pickable (side-scroller layer tools).
+- **Thumbnails** (`thumbnail({ mesh } | { prefab }, size = 96)`): a PNG data URL of a mesh Asset or
+  a Prefab rendered alone in a three-quarter view with the active Style; one at a time.
+
 ## Must NOT
 
 - Import three.js statically from `mod.ts` (engine's static import graph stays three-free; checked

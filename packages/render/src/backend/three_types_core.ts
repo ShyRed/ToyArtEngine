@@ -126,7 +126,7 @@ export interface PerspectiveCamera extends Object3D {
   updateProjectionMatrix(): void;
 }
 
-/** `THREE.OrthographicCamera` (shadow cameras). */
+/** `THREE.OrthographicCamera` (shadow cameras; since M08 the editor's orthographic views). */
 export interface OrthographicCamera extends Object3D {
   left: number;
   right: number;
@@ -134,7 +134,31 @@ export interface OrthographicCamera extends Object3D {
   bottom: number;
   near: number;
   far: number;
+  readonly projectionMatrix: Matrix4;
+  /** World to camera; current after `updateMatrixWorld()`. */
+  readonly matrixWorldInverse: Matrix4;
   updateProjectionMatrix(): void;
+}
+
+/** One `THREE.Raycaster` hit (the members picking reads). */
+export interface Intersection {
+  readonly distance: number;
+  /** Origin-relative hit point. */
+  readonly point: Vector3;
+  /** The hit triangle's normal in the object's local space (null for points and lines). */
+  readonly face?: { readonly normal: Vector3 } | null;
+  readonly object: Object3D;
+}
+
+/** `THREE.Raycaster` (CPU picking, M08 §6.1). */
+export interface Raycaster {
+  near: number;
+  far: number;
+  readonly ray: {
+    readonly origin: Vector3;
+    readonly direction: Vector3;
+  };
+  intersectObject(object: Object3D, recursive?: boolean, out?: Intersection[]): Intersection[];
 }
 
 /** `THREE.Mesh`. */
@@ -258,6 +282,15 @@ export interface ThreeModule extends ThreeModulePostMembers {
     near: number,
     far: number,
   ) => PerspectiveCamera;
+  readonly OrthographicCamera: new (
+    left: number,
+    right: number,
+    top: number,
+    bottom: number,
+    near: number,
+    far: number,
+  ) => OrthographicCamera;
+  readonly Raycaster: new () => Raycaster;
   readonly Mesh: new (geometry: BufferGeometry, material: Material) => Mesh;
   readonly LineSegments: new (geometry: BufferGeometry, material: Material) => LineSegments;
   readonly Sprite: new (material: SpriteMaterial) => Sprite;

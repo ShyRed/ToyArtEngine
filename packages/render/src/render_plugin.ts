@@ -165,6 +165,7 @@ function createBrowserRenderPlugin(options: RenderPluginOptions): RenderPlugin {
       renderer.backendInstance = created;
       renderer.canvasElement = element;
       if (renderer.wireframePreference) created.setWireframe(true);
+      renderer.applyEditorPreference(created); // M08: settings made before start
     } catch (error) {
       element.remove();
       if (isToyArtError(error)) throw error;
