@@ -51,7 +51,8 @@ Environment variables override any key in the double-underscore form, for exampl
 ```sh
 deno task --cwd apps/sandbox build                         # apps/sandbox/dist, embedded in Release
 dotnet publish server/hosts/ToyArtEngine.DevHost -c Release -r linux-x64 -o publish   # also win-x64, linux-arm64
-TOYART__AUTH__SIGNINGKEY=$(openssl rand -base64 32) ./publish/ToyArtEngine.DevHost
+cd publish   # the binary reads appsettings.json from its working directory (Urls, Project id, paths)
+TOYART__AUTH__SIGNINGKEY=$(openssl rand -base64 32) ./ToyArtEngine.DevHost
 ```
 
 A Release build embeds `apps/sandbox/dist/**` (as `toyart-client/…` resources) when the folder

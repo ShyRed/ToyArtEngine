@@ -244,7 +244,8 @@ it, the built sandbox embedded):
 ```sh
 deno task --cwd apps/sandbox build
 dotnet publish server/hosts/ToyArtEngine.DevHost -c Release -r linux-x64 -o publish
-TOYART__AUTH__SIGNINGKEY=$(openssl rand -base64 32) ./publish/ToyArtEngine.DevHost
+cd publish   # the binary reads appsettings.json from its working directory (Urls, Project id, paths)
+TOYART__AUTH__SIGNINGKEY=$(openssl rand -base64 32) ./ToyArtEngine.DevHost
 # open http://localhost:5080 and play the sandbox; /healthz and /readyz answer 200
 ```
 
