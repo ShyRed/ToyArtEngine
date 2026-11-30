@@ -2,17 +2,17 @@
 
 ToyArtEngine is a web game engine for 3D and 2.5D games with a handcrafted **toy art** look:
 TypeScript client engine (Deno, three.js WebGPU, Rapier) plus a C# .NET 11 Native AOT server
-(ASP.NET Core, SQLite). Status: pre-alpha, milestone M06 "Server Foundations" (`AddToyArtEngine`/
-`MapToyArtEngine` hosting with the embedded client and a Dev Proxy to Vite, guest and password
-Accounts with rotating refresh cookies, SQLite migrations and repositories, Project Documents in
-Files Mode or Database Mode, validated Asset uploads, rate limits, security headers, health checks,
-the `@toyart/net` client with the Account copy of the settings, Native AOT binaries for three RIDs)
-on top of M05 "UI Layer", M04 "Assets, Levels and Animation", M03 "Style System v1", M02 "Physics
-and Character Controllers" and M01 "Hello Toy World". Binding API contracts:
-`docs/architecture/m06-runtime-api.md`, `docs/architecture/m05-runtime-api.md`,
-`docs/architecture/m04-runtime-api.md`, `docs/architecture/m03-runtime-api.md`,
-`docs/architecture/m02-runtime-api.md` and `docs/architecture/m01-runtime-api.md`; where they
-disagree, M06 wins, then M05, then M04, then M03, then M02.
+(ASP.NET Core, SQLite). Status: pre-alpha, milestone M07 "First Game Template" (`dotnet new
+toyart-game` generates a playable Game against packed engine packages; the `ToyArtEngine.Client`
+targets check Deno, run Client Sync with Managed Imports only when the Engine Stamp changes, build
+and embed the client on publish; `deno task doctor`; `toyartVite()`; the generated-Game smoke test
+in CI) on top of M06 "Server Foundations", M05 "UI Layer", M04 "Assets, Levels and Animation", M03
+"Style System v1", M02 "Physics and Character Controllers" and M01 "Hello Toy World". Binding API
+contracts: `docs/architecture/m07-runtime-api.md`, `docs/architecture/m06-runtime-api.md`,
+`docs/architecture/m05-runtime-api.md`, `docs/architecture/m04-runtime-api.md`,
+`docs/architecture/m03-runtime-api.md`, `docs/architecture/m02-runtime-api.md` and
+`docs/architecture/m01-runtime-api.md`; where they disagree, M07 wins, then M06, then M05, then
+M04, then M03, then M02.
 
 Readable code and an API that humans and AI agents can both use without guessing are the top goals.
 
@@ -39,11 +39,14 @@ Readable code and an API that humans and AI agents can both use without guessing
 | `tools/assets/`                      | `deno task assets:import` (WASM encoders, vendored transforms) and the procedural toy generator        |
 | `tools/visual/`                      | In-repo OKLab image comparator, PNG codec and baseline acceptance for visual regression                |
 | `tools/server/`                      | `deno task server:smoke`: the Native AOT smoke test of a published DevHost (QA-11)                     |
+| `tools/toolchain/`                   | Client Sync script, `import-map.json` codegen, `deno task doctor`, minimum versions, TAE97xx errors    |
+| `tools/template/`                    | `deno task template:smoke`: generate, build, run and publish a Game from the template (QA-15)          |
 | `protocol/schema.ts`                 | Wire messages (single source of truth); `protocol/codegen.ts` emits `*.g.ts` and `*.g.cs`              |
 | `server/src/`                        | NuGet projects: `ToyArtEngine.Server`, `.Protocol` (generated), `.Client` (packs TS)                   |
+| `server/src/ToyArtEngine.Client/`    | `buildTransitive/` targets every Game build runs (DEV-21 check, Client Sync, client build, embed)      |
 | `server/hosts/ToyArtEngine.DevHost/` | Native AOT executable hosting the engine server during engine development                              |
 | `server/tests/`                      | xUnit v3 tests                                                                                         |
-| `templates/`                         | `dotnet new toyart-game` template (`Server/` C# + `client/` Deno)                                      |
+| `templates/`                         | `dotnet new toyart-game` template (`Server/` C# + `client/` Deno, a Project of this repo)              |
 | `docs/`                              | Vision, architecture, art style, features, roadmap, ADRs; index in `docs/README.md`                    |
 | `CONTEXT.md`                         | Glossary: the vocabulary for code, docs and commits                                                    |
 
@@ -77,6 +80,8 @@ through Deno (`deno task`, `npm:` specifiers).
 | NuGet packages                      | `dotnet pack -c Release -o artifacts/packages`                                                                                                                                                                                                                             |
 | Run the server                      | `dotnet run --project server/hosts/ToyArtEngine.DevHost` (`/healthz`, `/readyz`; Development, port 5080)                                                                                                                                                                   |
 | Native AOT binary                   | `dotnet publish server/hosts/ToyArtEngine.DevHost -c Release -r linux-x64` (`deno task --cwd apps/sandbox build` first embeds the client); smoke test: `deno task server:smoke <binary>`                                                                                   |
+| Check the toolchain (DEV-21)        | `deno task doctor` (Deno and .NET SDK against the minimum versions, with install instructions; exits 1 on a failure)                                                                                                                                                       |
+| Generated-Game smoke test (QA-15)   | `deno task template:smoke` (packs to a temp feed, `dotnet new toyart-game`, builds twice, `deno task check`, `dotnet run` + first Frame, build without Deno, AOT publish + `server:smoke`); `--mode run` or `--mode aot` for one half; `aot` needs the C++ toolchain       |
 
 `deno task` with no arguments lists every task. CI (`.github/workflows/ci.yml`) runs the same
 commands; Native AOT publish on Windows needs the Visual Studio C++ workload (CI publishes win-x64,
@@ -133,8 +138,12 @@ linux-x64 and linux-arm64 on native runners).
 ## Definition of done
 
 1. `deno task verify` passes (TS checks + C# format check, build and tests); run `deno task format` first.
-2. `dotnet pack -c Release -o artifacts/packages` passes.
-3. Generated files are up to date (`deno task codegen:check`: protocol, JSON Schemas, engine catalog;
+2. `dotnet pack -c Release -o artifacts/packages` passes, and `deno task template:smoke` passes: a
+   freshly generated Game builds, checks, runs and publishes against the packed engine. Native AOT
+   publish needs the C++ toolchain, which Windows machines often lack (the Visual Studio C++
+   workload); run `deno task template:smoke --mode run` there and leave `aot` to CI.
+3. Generated files are up to date (`deno task codegen:check`: protocol, JSON Schemas, engine catalog,
+   the Client package's `import-map.json` and `templates/check.deno.json`;
    `deno task assets:check`: imported content and manifests).
 4. New public APIs have doc comments; new behaviour has tests.
 5. Docs that describe the changed behaviour are updated: package `README.md`, `docs/features.md`
