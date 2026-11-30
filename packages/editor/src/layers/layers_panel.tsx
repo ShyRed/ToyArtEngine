@@ -30,13 +30,13 @@ function LayersView(props: { readonly context: ContentContext }): VNode {
   }, [locked, hidden, sideScroller]);
   if (!sideScroller) {
     return (
-      <section data-editor-panel="layers" aria-label="Layers">
+      <section aria-label="Layers">
         <p>Depth layers are available in side-scroller Levels.</p>
       </section>
     );
   }
   return (
-    <section data-editor-panel="layers" aria-label="Layers">
+    <section aria-label="Layers">
       <table>
         <thead>
           <tr>

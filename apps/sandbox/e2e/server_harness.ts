@@ -159,8 +159,15 @@ async function killTree(process: Deno.ChildProcess): Promise<void> {
   await process.status;
 }
 
-/** Starts the DevHost in Development and waits until `/healthz` answers. */
-export async function startDevHost(roots: TempRoots, viteUrl: string): Promise<DevHost> {
+/**
+ * Starts the DevHost in Development and waits until `/healthz` answers. `env` adds configuration
+ * (`TOYART__...` variables) for one test.
+ */
+export async function startDevHost(
+  roots: TempRoots,
+  viteUrl: string,
+  env: Readonly<Record<string, string>> = {},
+): Promise<DevHost> {
   const origin = `http://127.0.0.1:${findFreePort()}`;
   const process = new Deno.Command("dotnet", {
     args: [
@@ -183,6 +190,7 @@ export async function startDevHost(roots: TempRoots, viteUrl: string): Promise<D
       TOYART__STORAGE__DATABASEPATH: roots.database,
       TOYART__STORAGE__DATAROOT: roots.dataRoot,
       TOYART__DEV__VITEURL: viteUrl,
+      ...env,
     },
     stdin: "null",
     stdout: "piped",

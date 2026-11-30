@@ -7,14 +7,10 @@
  */
 
 import { assertEquals } from "@std/assert";
+import type { Binding } from "@toyart/input";
 import { actionBindings, EDITOR_ACTIONS } from "./editor_actions.ts";
 import { findShortcut, isTextField } from "./shortcut_dispatch.ts";
-import {
-  type KeyEventLike,
-  matchesShortcut,
-  parseShortcut,
-  shortcutLabel,
-} from "./shortcut_match.ts";
+import { type KeyEventLike, matchesShortcut, shortcutLabel } from "@toyart/input";
 
 const key = (code: string, mods: Partial<KeyEventLike> = {}): KeyEventLike => ({
   code,
@@ -37,7 +33,6 @@ Deno.test("matchesShortcut needs exactly the listed modifiers", () => {
   );
   assertEquals(matchesShortcut(key("KeyW"), "KeyW"), true);
   assertEquals(matchesShortcut(key("KeyW", { ctrlKey: true }), "KeyW"), false);
-  assertEquals(parseShortcut("Shift+Control+KeyZ"), null, "prefixes must be in order");
 });
 
 Deno.test("shortcutLabel is platform-neutral", () => {
@@ -49,7 +44,7 @@ Deno.test("shortcutLabel is platform-neutral", () => {
 
 Deno.test("dispatch uses current bindings, falls back to defaults, and guards text fields", () => {
   const bindings = {
-    of: (target: string) => {
+    of: (target: string): readonly Binding[] => {
       if (target === "editorUndo") return ["Control+KeyU"];
       throw new Error("unknown Action");
     },

@@ -33,7 +33,7 @@ function ProblemsView(props: { readonly context: ContentContext }): VNode {
   const problems = state.problems.value;
   const counts = problemCounts(problems);
   return (
-    <section data-editor-panel="problems" aria-label="Problems">
+    <section aria-label="Problems">
       <p role="status">
         {counts.errors} errors, {counts.warnings} warnings
         <button

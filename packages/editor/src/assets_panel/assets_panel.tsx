@@ -6,12 +6,7 @@
  * @module
  */
 
-import {
-  type AssetManifestDocument,
-  type AssetSource,
-  type AssetType,
-  httpAssetSource,
-} from "@toyart/assets";
+import { type AssetType } from "@toyart/assets";
 import type { VNode } from "preact";
 import { useEffect, useState } from "preact/hooks";
 import { workingSettings } from "../levels/level_settings_panel.tsx";
@@ -35,22 +30,18 @@ import { ASSET_GROUP_ORDER, assetListItems, filterAssets, groupAssets } from "./
 import { ASSET_DRAG_TYPE, AssetRow } from "./asset_row.tsx";
 import { dropPoint, editingPlane } from "./viewport_drop.ts";
 
-/** The registry's uploads merge (§14.2), read structurally until every registry has it. */
-type MergingRegistry = {
-  mergeManifest?(manifest: AssetManifestDocument, source: AssetSource): void;
-};
-
 /** Uploads one drop's files and reports the result as toasts. */
 async function uploadDropped(context: ContentContext, files: FileList | undefined): Promise<void> {
   const state = contentStateOf(context);
   if (files === undefined || files.length === 0) return;
   if (state.uploads === null) return state.save.toast("TAE9606 Uploads need a Game server.");
+  const uploads = state.uploads;
   const report = await uploadFiles({
-    client: state.uploads,
+    client: uploads,
     files: [...files].map((file) => ({ blob: file, name: file.name })),
-    registry: context.host.assets as unknown as MergingRegistry,
-    // Upload manifest entries name server paths ("api/projects/<id>/blobs/..."), from the origin.
-    source: httpAssetSource("/"),
+    registry: context.host.assets,
+    // Manifest files are blob paths of the Project ("blobs/sha256-<hex>"), fetched with the token.
+    source: { description: "uploads", fetch: (file) => uploads.fetchFile(file) },
   });
   for (const error of report.errors) state.save.toast(error);
   for (const uploaded of report.uploaded) state.save.toast(`Uploaded ${uploaded.id}`);
@@ -117,12 +108,33 @@ function AssetsView(props: { readonly context: ContentContext }): VNode {
     void state.uploads?.list().then(setUploads, () => setUploads([]));
   }, [state.save.toasts.value.length]); // refetch after each toast (uploads report one)
   const items = filterAssets(assetListItems(context.host.assets.manifest, uploads), query, type);
-  const uploadUrl = (id: string) => {
-    const upload = uploads.find((info) => info.id === id && info.kind === "texture");
-    return upload === undefined || context.host.projectId === null
-      ? null
-      : `/api/projects/${context.host.projectId}/blobs/sha256-${upload.sha256}`;
-  };
+  // Uploaded images load through the uploads client (the blob route needs the access token), as
+  // object URLs revoked when the list changes or the panel closes.
+  const [imageUrls, setImageUrls] = useState<ReadonlyMap<string, string>>(new Map());
+  useEffect(() => {
+    const client = state.uploads;
+    if (client === null) return;
+    let live = true;
+    const created: string[] = [];
+    const textures = uploads.filter((info) => info.kind === "texture");
+    void Promise.all(textures.map(async (info) => {
+      try {
+        const bytes = await client.fetchFile(`blobs/sha256-${info.sha256}`);
+        const url = URL.createObjectURL(new Blob([bytes], { type: info.mediaType }));
+        created.push(url);
+        return [info.id, url] as const;
+      } catch {
+        return null; // the row shows its type glyph
+      }
+    })).then((entries) => {
+      if (live) setImageUrls(new Map(entries.filter((entry) => entry !== null)));
+    });
+    return () => {
+      live = false;
+      for (const url of created) URL.revokeObjectURL(url);
+    };
+  }, [uploads]);
+  const uploadUrl = (id: string) => imageUrls.get(id) ?? null;
   const findUsages = (id: string) =>
     setUsages({
       id,
@@ -135,7 +147,6 @@ function AssetsView(props: { readonly context: ContentContext }): VNode {
     });
   return (
     <section
-      data-editor-panel="assets"
       aria-label="Assets"
       onDragOver={(event) => event.preventDefault()}
       onDrop={(event) => {

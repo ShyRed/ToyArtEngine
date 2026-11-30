@@ -265,7 +265,8 @@
       "type": "data",
       "extensions": [
         ".glyphs.json",
-        ".strings.json"
+        ".strings.json",
+        ".stylepreset.json"
       ],
       "idPrefix": "data"
     },
@@ -875,6 +876,14 @@
       "formatVersion": 1,
       "assetType": "data",
       "fileSuffix": ".strings.json",
+      "migrations": [],
+      "schema": null
+    },
+    {
+      "type": "stylePreset",
+      "formatVersion": 1,
+      "assetType": "data",
+      "fileSuffix": ".stylepreset.json",
       "migrations": [],
       "schema": null
     },
@@ -2147,6 +2156,72 @@
       "level": "warn",
       "package": "ui",
       "title": "Invalid static arguments"
+    },
+    {
+      "code": "TAE9601",
+      "level": "error",
+      "package": "editor",
+      "title": "Editor role required"
+    },
+    {
+      "code": "TAE9602",
+      "level": "warn",
+      "package": "editor",
+      "title": "Save conflict"
+    },
+    {
+      "code": "TAE9603",
+      "level": "error",
+      "package": "editor",
+      "title": "Save failed"
+    },
+    {
+      "code": "TAE9604",
+      "level": "error",
+      "package": "editor",
+      "title": "Duplicate editor extension or panel"
+    },
+    {
+      "code": "TAE9605",
+      "level": "error",
+      "package": "editor",
+      "title": "Editor command failed"
+    },
+    {
+      "code": "TAE9606",
+      "level": "warn",
+      "package": "editor",
+      "title": "No Game server or document"
+    },
+    {
+      "code": "TAE9607",
+      "level": "warn",
+      "package": "editor",
+      "title": "Field removed by hot reload"
+    },
+    {
+      "code": "TAE9608",
+      "level": "error",
+      "package": "editor",
+      "title": "Upload failed"
+    },
+    {
+      "code": "TAE9609",
+      "level": "warn",
+      "package": "editor",
+      "title": "Default spawn point missing"
+    },
+    {
+      "code": "TAE9610",
+      "level": "warn",
+      "package": "editor",
+      "title": "Spawn point out of bounds"
+    },
+    {
+      "code": "TAE9611",
+      "level": "error",
+      "package": "editor",
+      "title": "Editor not in this build"
     }
   ],
   "events": [
@@ -2865,11 +2940,24 @@
       "plugin": "animation"
     },
     {
+      "after": [
+        "world.levelSettings"
+      ],
+      "before": [
+        "core.hierarchy"
+      ],
+      "doc": "Teleports the physics body of an Entity that fell below the Level's kill plane to the spawn point world.levelSettings moved it to.",
+      "name": "engine.levelFellOut",
+      "order": 11,
+      "phase": "postTick",
+      "plugin": "engine"
+    },
+    {
       "after": [],
       "before": [],
       "doc": "Computes child transforms from their parent's transform and local offsets.",
       "name": "core.hierarchy",
-      "order": 11,
+      "order": 12,
       "phase": "postTick",
       "plugin": "core"
     },

@@ -5,7 +5,8 @@
  * reload without `deno task assets:import`. Failures are logged (TAE8002) and the Game goes on.
  *
  * The route needs a signed-in Account (ProjectViewer), so the merge runs once the session restore
- * finished with an Account, and again whenever an Account signs in later.
+ * finished with an Account, and again whenever an Account signs in later. The blob route needs the
+ * access token too, so the bytes come from the uploads client's `fetchFile`.
  *
  * Internal module.
  *
@@ -14,50 +15,24 @@
 
 import { getLogger, isToyArtError, type Logger } from "@toyart/core";
 import type { AssetManifestDocument, AssetRegistry, AssetSource } from "@toyart/assets";
-import type { NetClient } from "@toyart/net";
-
-/** The part of `net.projectAssets(projectId)` (M08 §12.1) the merge uses. */
-export interface UploadsClientLike {
-  manifest(): Promise<AssetManifestDocument>;
-  /** Where the uploaded bytes come from (with the Account's access token), when the client offers it. */
-  readonly source?: AssetSource;
-}
-
-/** `game.net` with the M08 project clients (structural until every Game server client has them). */
-interface NetWithProjectAssets {
-  readonly serverUrl: string;
-  projectAssets?(projectId: string): UploadsClientLike;
-}
-
-/** The registry with M08's `mergeManifest` (structural, same reason). */
-interface MergeableRegistry {
-  mergeManifest?(manifest: AssetManifestDocument, source: AssetSource): void;
-}
+import type { NetClient, ProjectAssetsClient } from "@toyart/net";
 
 const log = getLogger("engine");
 
-/**
- * Plain `fetch(serverUrl + "/" + file)` for uploaded blobs, used when the client offers no source
- * of its own. `file` is the entry's server path (`api/projects/<id>/blobs/sha256-<hex>`).
- */
-export function uploadsSource(serverUrl: string, fetchFn: typeof fetch = fetch): AssetSource {
-  const base = serverUrl.endsWith("/") ? serverUrl : `${serverUrl}/`;
+/** The Asset source of a Project's uploads: manifest files fetched with the access token. */
+export function uploadsSource(
+  client: Pick<ProjectAssetsClient, "fetchFile">,
+  projectId: string,
+): AssetSource {
   return {
-    description: `uploads ${base}`,
-    async fetch(file: string): Promise<ArrayBuffer> {
-      const response = await fetchFn(`${base}${file.replace(/^\/+/, "")}`);
-      if (!response.ok) {
-        await response.body?.cancel();
-        throw new Error(`GET ${file} answered ${response.status}`);
-      }
-      return await response.arrayBuffer();
-    },
+    description: `uploads of ${projectId}`,
+    fetch: (file) => client.fetchFile(file),
   };
 }
 
 /**
  * Fetches the uploads manifest of `projectId` and merges it into `assets`. Resolves true when it
- * merged; false when the client or the registry lacks the M08 seams or the request failed (logged).
+ * merged; false when the request failed (logged).
  */
 export async function mergeUploadsManifest(
   assets: AssetRegistry,
@@ -65,12 +40,11 @@ export async function mergeUploadsManifest(
   projectId: string,
   logger: Logger = log,
 ): Promise<boolean> {
-  const client = (net as unknown as NetWithProjectAssets).projectAssets?.(projectId);
-  const registry = assets as unknown as MergeableRegistry;
-  if (client === undefined || typeof registry.mergeManifest !== "function") return false;
+  const client = net.projectAssets(projectId);
   try {
-    const manifest = await client.manifest();
-    registry.mergeManifest(manifest, client.source ?? uploadsSource(net.serverUrl));
+    // The uploads manifest has the AssetManifestDocument shape (net imports only core).
+    const manifest: AssetManifestDocument = await client.manifest();
+    assets.mergeManifest(manifest, uploadsSource(client, projectId));
     return true;
   } catch (error) {
     logger.warn(

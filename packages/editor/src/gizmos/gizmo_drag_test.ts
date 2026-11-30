@@ -11,7 +11,7 @@ import { assertAlmostEquals, assertEquals } from "@std/assert";
 import { headlessGame } from "../editor_test_support.ts";
 import { createCommandStack } from "../commands/command_stack.ts";
 import { entityByUid } from "../commands/entity_values.ts";
-import { syncHierarchy } from "../session/world_seams.ts";
+import { syncHierarchy } from "@toyart/core";
 import type { Ray } from "./gizmo_math.ts";
 import { startGizmoDrag } from "./gizmo_drag.ts";
 

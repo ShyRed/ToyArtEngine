@@ -10,7 +10,7 @@
 import { computed, type ReadonlySignal, signal } from "@preact/signals";
 import type { TimeControl, Vec3, World } from "@toyart/core";
 import { dumpWorld, type WorldDumpDocument } from "@toyart/world";
-import { restoreWorldDump } from "./world_seams.ts";
+import { restoreWorldDump } from "@toyart/world";
 
 /** The play controls of a Test Run. */
 export interface TestRunControl {

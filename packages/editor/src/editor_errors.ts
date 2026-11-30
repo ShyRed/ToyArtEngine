@@ -2,6 +2,8 @@
  * The editor error catalog (M08 §20): TAE96xx. Docs: docs/errors.md.
  *
  * TAE1115 (hot replace outside dev builds) belongs to the core range and lives in core's catalog.
+ * TAE9601 (editor role required) and TAE9611 (editor not in this build) are raised by the engine
+ * before the editor loads, so their templates live in the engine (`editor_gate_errors.ts`).
  *
  * @module
  */
@@ -10,19 +12,6 @@ import { defineErrors, errorTemplate } from "@toyart/core";
 
 /** The catalog templates (code, title, level, text). Tests and docs read these. */
 export const editorErrorTemplates = {
-  editorRoleRequired: errorTemplate<{ account: string | null }>()({
-    code: "TAE9601",
-    title: "Editor role required",
-    level: "error",
-    what: (p) =>
-      p.account === null
-        ? "Opening the editor needs a signed-in Account with the `editor` or `admin` role."
-        : `Account "${p.account}" has neither the \`editor\` nor the \`admin\` role.`,
-    why: () =>
-      'With the editor policy "ship", a production build only lets editors and admins enter Edit Mode.',
-    fix: () =>
-      "Sign in with an Account that has the `editor` or `admin` role, or grant the role on the server.",
-  }),
   saveConflict: errorTemplate<{ document: string; revision: string; currentRevision: string }>()({
     code: "TAE9602",
     title: "Save conflict",
@@ -102,15 +91,6 @@ export const editorErrorTemplates = {
     what: (p) => `Spawn point "${p.uid}" lies below \`killPlaneY\` or outside \`bounds\`.`,
     why: () => "An Entity placed there falls out of the Level at once.",
     fix: () => "Move the spawn point inside the bounds and above the kill plane.",
-  }),
-  editorNotInBuild: errorTemplate<Record<string, never>>()({
-    code: "TAE9611",
-    title: "Editor not in this build",
-    level: "error",
-    what: () => "This production build does not contain the editor.",
-    why: () =>
-      'The editor policy is "ship", but the build was made without `toyartVite({ editor: true })`.',
-    fix: () => "Build with `toyartVite({ editor: true })` to ship the editor.",
   }),
 } as const;
 

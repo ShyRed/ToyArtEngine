@@ -46,6 +46,12 @@ export function installKeyboardInput(
     const insideEditor = element !== null && root.contains(element);
     const textField = isTextField(element);
     if (textField && !insideEditor) return; // a Game text field
+    if (ui.paletteOpen.value && event.code === "Escape") {
+      // The palette's field handles its own keys; Escape closes it wherever focus is.
+      event.preventDefault();
+      ui.paletteOpen.value = false;
+      return;
+    }
     if (ui.paletteOpen.value || ui.dialog.value !== null) return; // they handle their own keys
     if (!textField && camera.key(event.code, true, event.shiftKey)) {
       event.preventDefault();

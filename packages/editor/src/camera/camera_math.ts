@@ -1,7 +1,8 @@
 /**
  * Editor camera math (EDT-15, M08 §8.2): pure functions on a View Override pose. Angles follow
  * the View Override convention: yaw 0 looks along −Z, positive yaw turns toward −X (counter-
- * clockwise seen from +Y), positive pitch looks up.
+ * clockwise seen from +Y), pitch is the angle below the horizon (90 looks straight down), as in
+ * render's `viewDirection`.
  *
  * @module
  */
@@ -31,7 +32,7 @@ export function forwardOf(view: Pick<ViewOverride, "yawDeg" | "pitchDeg">): Vec3
   const pitch = view.pitchDeg * RAD;
   return {
     x: -Math.sin(yaw) * Math.cos(pitch),
-    y: Math.sin(pitch),
+    y: -Math.sin(pitch),
     z: -Math.cos(yaw) * Math.cos(pitch),
   };
 }
@@ -52,7 +53,7 @@ export function upOf(view: Pick<ViewOverride, "yawDeg" | "pitchDeg">): Vec3 {
 /** Yaw and pitch (degrees) of a direction. */
 export function anglesOf(direction: Vec3): { readonly yawDeg: number; readonly pitchDeg: number } {
   const length = Math.hypot(direction.x, direction.y, direction.z) || 1;
-  const pitch = Math.asin(Math.max(-1, Math.min(1, direction.y / length)));
+  const pitch = Math.asin(Math.max(-1, Math.min(1, -direction.y / length)));
   const yaw = Math.atan2(-direction.x, -direction.z);
   return { yawDeg: yaw / RAD + 0, pitchDeg: pitch / RAD + 0 };
 }
@@ -64,7 +65,7 @@ export function look(view: ViewOverride, dx: number, dy: number): ViewOverride {
   return {
     ...view,
     yawDeg: view.yawDeg - dx * LOOK_DEG_PER_PX,
-    pitchDeg: clampPitch(view.pitchDeg - dy * LOOK_DEG_PER_PX),
+    pitchDeg: clampPitch(view.pitchDeg + dy * LOOK_DEG_PER_PX),
   };
 }
 
@@ -201,7 +202,7 @@ export function presetView(
 ): ViewOverride {
   if (preset === "perspective") return { ...view, projection: "perspective" };
   const pose = preset === "top"
-    ? { yawDeg: 0, pitchDeg: -90, offset: { x: 0, y: PRESET_DISTANCE_M, z: 0 } }
+    ? { yawDeg: 0, pitchDeg: 90, offset: { x: 0, y: PRESET_DISTANCE_M, z: 0 } }
     : preset === "side"
     ? { yawDeg: 0, pitchDeg: 0, offset: { x: 0, y: 0, z: PRESET_DISTANCE_M } }
     : { yawDeg: 90, pitchDeg: 0, offset: { x: PRESET_DISTANCE_M, y: 0, z: 0 } };
@@ -256,10 +257,45 @@ export function initialView(gameView: ViewOverride, perspective: Perspective): V
 export const FALLBACK_VIEW: ViewOverride = {
   position: { x: 0, y: 8, z: 14 },
   yawDeg: 0,
-  pitchDeg: -30,
+  pitchDeg: 30,
   projection: "perspective",
   fovDeg: 50,
   orthoHeight: 10,
   near: 0.1,
   far: 1000,
 };
+
+/**
+ * Projects a World point through `view` onto a `width` × `height` CSS px viewport (top-left origin),
+ * as render draws the View Override; null behind the camera (perspective) or for an empty viewport.
+ * The editor draws its gizmos with this, so they follow a camera move in the same Frame instead of
+ * waiting for render's next projection snapshot.
+ */
+export function projectThroughView(
+  view: ViewOverride,
+  point: Vec3,
+  width: number,
+  height: number,
+): { readonly x: number; readonly y: number } | null {
+  if (!(width > 0) || !(height > 0)) return null;
+  const f = forwardOf(view);
+  const r = rightOf(view);
+  const u = upOf(view);
+  const dx = point.x - view.position.x;
+  const dy = point.y - view.position.y;
+  const dz = point.z - view.position.z;
+  const right = dx * r.x + dy * r.y + dz * r.z;
+  const up = dx * u.x + dy * u.y + dz * u.z;
+  const depth = dx * f.x + dy * f.y + dz * f.z;
+  const aspect = width / height;
+  let halfHeight: number;
+  if (view.projection === "orthographic") {
+    halfHeight = view.orthoHeight / 2;
+  } else {
+    if (depth <= view.near) return null;
+    halfHeight = depth * Math.tan((view.fovDeg * RAD) / 2);
+  }
+  const ndcX = right / (halfHeight * aspect);
+  const ndcY = up / halfHeight;
+  return { x: ((ndcX + 1) / 2) * width, y: ((1 - ndcY) / 2) * height };
+}

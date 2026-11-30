@@ -45,12 +45,18 @@ export interface EditorUiState {
   readonly snap: Signal<boolean>;
   readonly paletteOpen: Signal<boolean>;
   readonly dialog: Signal<DialogRequest | null>;
+  /** The active tab per dock (panel names); a dock without one shows its first panel. */
+  readonly activePanels: Signal<Readonly<Partial<Record<"left" | "right" | "bottom", string>>>>;
   /** Panel name -> visible. Missing names are visible. */
   readonly panels: Signal<Readonly<Record<string, boolean>>>;
   /** Written by the Problems panel (B2); read by the toolbar and the test hooks. */
   readonly problemCounts: Signal<{ readonly errors: number; readonly warnings: number }>;
   /** Z of the editing plane in side-scroller Levels (the active layer's depth, §15.3). */
   readonly layerDepth: Signal<number>;
+  /** The inspector field a Problem asked to show (scrolled into view and focused once), or null. */
+  readonly focusField: Signal<
+    { readonly uid: string; readonly component: string; readonly path: string } | null
+  >;
   /** Recently run palette command ids, most recent first. */
   readonly recentCommands: Signal<readonly string[]>;
 }
@@ -92,9 +98,11 @@ export function createEditorUiState(): EditorUiState {
     snap: signal(true),
     paletteOpen: signal(false),
     dialog: signal<DialogRequest | null>(null),
+    activePanels: signal<Readonly<Partial<Record<"left" | "right" | "bottom", string>>>>({}),
     panels: signal<Readonly<Record<string, boolean>>>({}),
     problemCounts: signal({ errors: 0, warnings: 0 }),
     layerDepth: signal(0),
+    focusField: signal<{ uid: string; component: string; path: string } | null>(null),
     recentCommands: signal<readonly string[]>([]),
   };
 }
@@ -111,4 +119,13 @@ export function sessionInternals(session: EditorSession): SessionInternals {
   const value = internals.get(session);
   if (value === undefined) throw new Error("This EditorSession was not created by startEditor.");
   return value;
+}
+
+/** Makes panel `name` visible and the active tab of its dock (no-op for an unknown name). */
+export function showPanel(internals: SessionInternals, name: string): void {
+  const panel = internals.extensions.panels.find((candidate) => candidate.name === name);
+  if (panel === undefined) return;
+  const { ui } = internals;
+  if (ui.panels.peek()[name] !== true) ui.panels.value = { ...ui.panels.peek(), [name]: true };
+  ui.activePanels.value = { ...ui.activePanels.peek(), [panel.dock]: name };
 }

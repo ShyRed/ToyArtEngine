@@ -1,8 +1,9 @@
 /**
  * Editor Extensions (EDT-19, M08 §10.2): named bundles of panels, field editors, gizmos, tools
- * and palette commands a Game adds to the editor. A Project lists lazy loaders
- * (`editor: { extensions: [() => import("./editor_ext.ts")] }`), so extension code stays out of
- * the Game bundle. The built-in panels use the same {@link EditorPanel} interface.
+ * and palette commands a Game adds to the editor. A Project lists lazy loaders in
+ * `editor.extensions` (functions returning a dynamic import of the extension module), so
+ * extension code stays out of the Game bundle. The built-in panels use the same
+ * {@link EditorPanel} interface.
  *
  * @module
  */

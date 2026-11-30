@@ -24,7 +24,7 @@ function PhysicsView(props: { readonly context: ContentContext }): VNode {
   const [showColliders, setShowColliders] = useState(physics?.debugView ?? false);
   if (physics === null) {
     return (
-      <section data-editor-panel="physics" aria-label="Physics">
+      <section aria-label="Physics">
         <p>This Game has no physics.</p>
       </section>
     );
@@ -37,7 +37,7 @@ function PhysicsView(props: { readonly context: ContentContext }): VNode {
     context.session.commands.run(contentTools().setFieldCommand(uid, "collider", path, value));
   };
   return (
-    <section data-editor-panel="physics" aria-label="Physics">
+    <section aria-label="Physics">
       <label>
         <input
           type="checkbox"

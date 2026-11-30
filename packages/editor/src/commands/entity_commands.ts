@@ -6,12 +6,21 @@
  * @module
  */
 
-import { type Entity, type EntityId, type Fields, quat, vec3, type World } from "@toyart/core";
+import {
+  type Entity,
+  type EntityId,
+  type Fields,
+  quat,
+  type SpawnData,
+  vec3,
+  type World,
+} from "@toyart/core";
 import {
   dumpWorld,
   type EntityDocument,
   loadWorldDump,
   spawnEntityDocuments,
+  spawnPrefab,
   type WorldDumpDocument,
 } from "@toyart/world";
 import type { EditorCommand } from "./command.ts";
@@ -22,14 +31,52 @@ import {
   touchWorkingDocument,
   workingDocument,
 } from "../session/working_document.ts";
-import { syncHierarchy } from "../session/world_seams.ts";
+import { syncHierarchy } from "@toyart/core";
 
-/** Spawns entity documents (Stable IDs already allocated); undo despawns them. */
+/** An instance entry (`{ id, $prefab, ...own Components, $overrides? }`) of a Level document. */
+function isInstanceEntry(entry: EntityDocument): boolean {
+  return typeof (entry as { $prefab?: unknown }).$prefab === "string";
+}
+
+/**
+ * Spawns one instance entry with `spawnPrefab`: the entry's own Components patch the root and
+ * `$overrides` patch the children (`<id>/<path>` Stable IDs). Values are taken as written (Stable
+ * ID strings inside them are not resolved; instance entries the editor writes carry transforms).
+ */
+function spawnInstanceEntry(world: World, entry: EntityDocument): void {
+  const { id, $prefab, $overrides, ...own } = entry as unknown as {
+    id: string;
+    $prefab: string;
+    $overrides?: Record<string, SpawnData>;
+  } & Record<string, unknown>;
+  spawnPrefab(world, $prefab, {
+    id,
+    patch: own as SpawnData,
+    ...($overrides === undefined ? {} : { overrides: $overrides }),
+  });
+}
+
+/** The live Entities of an instance root `uid` and its children (`<uid>/<path>`). */
+function instanceEntities(world: World, uid: string): Entity[] {
+  const prefix = `${uid}/`;
+  return world.entities.filter((entity) => {
+    const value = entity.uid?.value;
+    return value === uid || (value !== undefined && value.startsWith(prefix));
+  });
+}
+
+/**
+ * Spawns entity documents (Stable IDs already allocated); undo despawns them. Entries may be Prefab
+ * instance entries (`$prefab`), which spawn the Prefab with their Stable ID (the Prefab must be
+ * loaded, TAE7402 otherwise).
+ */
 export function spawnEntitiesCommand(
   entries: readonly EntityDocument[],
   label?: string,
 ): EditorCommand {
   const documents = entries.map((entry) => copy(entry) as EntityDocument);
+  const plain = documents.filter((entry) => !isInstanceEntry(entry));
+  const instances = documents.filter(isInstanceEntry);
   const uids = documents.map((entry) => entry.id);
   let appended: string[] = [];
   return {
@@ -41,28 +88,33 @@ export function spawnEntitiesCommand(
         }
       }
       const componentVersions: Record<string, number> = {};
-      for (const entry of documents) {
+      for (const entry of plain) {
         for (const key of Object.keys(entry)) {
           const component = world.registry.component(key);
           if (component !== undefined) componentVersions[key] = component.version;
         }
       }
-      spawnEntityDocuments(world, documents, {
-        purpose: "authored",
-        componentVersions,
-        externalRefs: "live",
-        skipEditorOnly: false,
-      });
+      if (plain.length > 0) {
+        spawnEntityDocuments(world, plain, {
+          purpose: "authored",
+          componentVersions,
+          externalRefs: "live",
+          skipEditorOnly: false,
+        });
+      }
+      try {
+        for (const entry of instances) spawnInstanceEntry(world, entry);
+      } catch (error) {
+        despawnUids(world, uids);
+        throw error;
+      }
       const order = workingDocument(world).order;
       appended = uids.filter((uid) => !uid.includes("/") && !order.includes(uid));
       appendToOrder(world, appended);
       touchWorkingDocument(world);
     },
     undo(world) {
-      for (const uid of uids) {
-        const entity = entityByUid(world, uid);
-        if (entity !== undefined && world.isAlive(entity)) world.despawn(entity);
-      }
+      despawnUids(world, uids);
       const order = workingDocument(world).order;
       for (const uid of appended) {
         const at = order.indexOf(uid);
@@ -71,6 +123,15 @@ export function spawnEntitiesCommand(
       touchWorkingDocument(world);
     },
   };
+}
+
+/** Despawns the Entities of `uids`, instance children included. */
+function despawnUids(world: World, uids: readonly string[]): void {
+  for (const uid of uids) {
+    for (const entity of instanceEntities(world, uid)) {
+      if (world.isAlive(entity)) world.despawn(entity);
+    }
+  }
 }
 
 /** One reference into a despawned set, held by an Entity outside it. */

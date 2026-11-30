@@ -61,6 +61,7 @@ Deno.test("the catalog lists the engine document formats, asset types and every 
         "level",
         "prefab",
         "stringTable",
+        "stylePreset",
         "worldDump",
       ],
     );

@@ -13,13 +13,13 @@ import { setFieldCommand } from "../commands/field_commands.ts";
 import { createEditorSession } from "./editor_session.ts";
 import { sessionInternals } from "./editor_state.ts";
 import { createSessionLoader } from "./session_loader.ts";
-import { allocateStableId, describeWorldDumpDifferences, equalWorldDumps } from "./world_seams.ts";
+import { allocateStableId, describeWorldDumpDifferences, equalWorldDumps } from "@toyart/world";
 import { signal } from "@preact/signals";
 import { createTestRunControl } from "./test_run.ts";
 
 const level = (name: string): LevelDocument => ({
   type: "level",
-  formatVersion: 2,
+  formatVersion: 3,
   id: `level.${name}`,
   name,
   componentVersions: {},

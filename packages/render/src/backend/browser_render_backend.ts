@@ -363,7 +363,9 @@ export class BrowserRenderBackend implements RenderBackend {
     if (object === undefined) return null;
     const restore = this.#work.prepareFrame(true, width, height);
     try {
-      return screenRectOf(object, this.#parts.cameraRig.camera, width, height);
+      // As a capture draws: through the View Override when the editor set one (M08 §8.1).
+      this.editor.applyCamera();
+      return screenRectOf(object, this.editor.activeCamera(), width, height);
     } finally {
       restore();
     }

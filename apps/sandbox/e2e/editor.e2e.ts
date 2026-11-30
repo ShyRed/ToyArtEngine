@@ -29,6 +29,7 @@ import {
   EDITOR_ROOT,
   editorState,
   editorSummary,
+  frameSelection,
   inspectorRows,
   openEditor,
   positionOf,
@@ -132,6 +133,7 @@ Deno.test({
       // 4. Gizmo drag = one undo step; undo and redo are exact.
       await select(page, ["crate-1"]);
       await pressShortcut(page, "KeyW");
+      await frameSelection(page); // the docks may cover where the Edit State's view shows it
       assertEquals((await editorState(page)).tool, "move");
       const start = await positionOf(page, "crate-1");
       const historyBefore = (await editorState(page)).history.length;
@@ -151,10 +153,17 @@ Deno.test({
       const fieldsOf = await page.evaluate(() => {
         // deno-lint-ignore no-window
         const registry = window.__toyart!.registry() as {
-          components: readonly { name: string; fields?: Record<string, unknown> }[];
+          components: readonly {
+            name: string;
+            authored?: boolean;
+            fields?: Record<string, unknown>;
+          }[];
         };
         return Object.fromEntries(
-          registry.components.map((c) => [c.name, Object.keys(c.fields ?? {}).length]),
+          // Runtime-derived Components (prefabInstance, characterState) are not edited (§10.1).
+          registry.components
+            .filter((c) => c.authored !== false)
+            .map((c) => [c.name, Object.keys(c.fields ?? {}).length]),
         );
       });
       const uids = await stableIds(page);
@@ -184,9 +193,19 @@ Deno.test({
       await page.keyboard.press("Escape");
       await palette.waitFor({ state: "detached" });
 
-      // 7. The hierarchy lists every Entity with a Stable ID.
-      const rows = page.locator('[data-editor-panel="hierarchy"] [data-editor-uid]');
-      assertEquals(await rows.count(), uids.length);
+      // 7. The hierarchy lists every Entity with a Stable ID (Prefab instances start collapsed and
+      // the list is virtualised, so each one is found through the search, which expands matches).
+      const hierarchy = page.locator('[data-editor-panel="hierarchy"]');
+      const search = hierarchy.getByRole("searchbox");
+      for (const uid of uids) {
+        await search.fill(uid);
+        assertEquals(
+          await hierarchy.locator(`[data-editor-uid="${uid}"]`).count(),
+          1,
+          `the hierarchy lists ${uid}`,
+        );
+      }
+      await search.fill("");
 
       // 8. No Game server: Save is disabled with TAE9606.
       await runCommand(page, "editor.save").catch(() => {});

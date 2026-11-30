@@ -17,7 +17,7 @@ import {
 import { PHASES, type Plugin, type RegisteredSystem } from "@toyart/core";
 import type { Binding } from "@toyart/input";
 import type { HeadlessGame } from "../game.ts";
-import { ERROR_CATALOGS } from "./error_catalogs.ts";
+import { ERROR_CATALOGS, type ErrorCatalog } from "./error_catalogs.ts";
 
 /** The `engineCatalog` document (v1). */
 export interface EngineCatalogDocument extends DocumentEnvelope {
@@ -144,8 +144,21 @@ function systemRows(systems: readonly RegisteredSystem[]): EngineCatalogDocument
   return rows;
 }
 
+/** Options of {@link buildEngineCatalog}. */
+export interface EngineCatalogOptions {
+  /**
+   * Error catalogs of packages outside the engine's static import graph, listed with the engine's:
+   * the catalog tool passes the editor's TAE96xx catalog (M08 §20), which the engine only loads
+   * through a dynamic import.
+   */
+  readonly errorCatalogs?: readonly ErrorCatalog[];
+}
+
 /** The engine catalog of `game` (engine Plugins plus the Game's own). Read-only. */
-export function buildEngineCatalog(game: HeadlessGame): EngineCatalogDocument {
+export function buildEngineCatalog(
+  game: HeadlessGame,
+  options: EngineCatalogOptions = {},
+): EngineCatalogDocument {
   const registry = game.registry;
   const formats = game.assets.formats.list();
   const input = (game.input as unknown as InputOptionsRow).options;
@@ -216,7 +229,7 @@ export function buildEngineCatalog(game: HeadlessGame): EngineCatalogDocument {
       idPrefix: ASSET_ID_PREFIX[type],
       extensions: type === "data" ? dataSuffixes : [...ASSET_EXTENSIONS[type]],
     })).sort((a, b) => (a.type < b.type ? -1 : a.type > b.type ? 1 : 0)),
-    errors: ERROR_CATALOGS.flatMap(({ pkg, templates }) =>
+    errors: [...ERROR_CATALOGS, ...(options.errorCatalogs ?? [])].flatMap(({ pkg, templates }) =>
       Object.values(templates).map((template) => ({
         code: template.code,
         title: template.title,

@@ -795,10 +795,11 @@ then:
   the game camera's pose, perspective.
 - The override is cleared when a Test Run starts and restored when it stops.
 
-Implementation note (B1): the editor assumes this View Override convention, which stream A1's
-`setViewOverride`/`currentView` MUST match: yaw 0 looks along −Z, positive yaw turns toward −X
-(counter-clockwise seen from +Y), positive pitch looks up; forward =
-`(−sin yaw · cos pitch, sin pitch, −cos yaw · cos pitch)`. Without `currentView()` the first pose is
+Implementation note (B1, corrected at integration): the editor uses render's View Override
+convention (`viewDirection`, §8.1): yaw 0 looks along −Z, positive yaw turns toward −X
+(counter-clockwise seen from +Y), pitch is the angle below the horizon (Top is pitch 90); forward =
+`(−sin yaw · cos pitch, −sin pitch, −cos yaw · cos pitch)` (`camera_math_test.ts` checks it against
+`viewDirection`). Without `currentView()` the first pose is
 `FALLBACK_VIEW` (`camera_math.ts`). Data has no mesh bounds, so F frames the selected positions
 each grown by 1 m (with the 20 % margin); "Frame Level" uses `settings.bounds` when set. Look is
 0.2°/px (TUNED `LOOK_DEG_PER_PX`); a wheel step dollies 15 % of the distance to the picked point

@@ -10,7 +10,8 @@ import { assertEquals } from "@std/assert";
 import { SeededRandom, type World } from "@toyart/core";
 import { dumpWorld } from "@toyart/world";
 import { headlessGame } from "../editor_test_support.ts";
-import { describeWorldDumpDifferences, syncHierarchy } from "../session/world_seams.ts";
+import { syncHierarchy } from "@toyart/core";
+import { describeWorldDumpDifferences } from "@toyart/world";
 import { resetWorkingDocument, workingDocument } from "../session/working_document.ts";
 import { compositeCommand, type EditorCommand } from "./command.ts";
 import { createCommandStack } from "./command_stack.ts";
@@ -120,7 +121,7 @@ async function fuzz(seed: number): Promise<readonly string[]> {
     world.spawn({ uid: { value: "eye" }, transform: {}, camera: { follow: anchor.id } });
     resetWorkingDocument(world, {
       type: "level",
-      formatVersion: 2,
+      formatVersion: 3,
       id: "level.fuzz",
       name: "fuzz",
       componentVersions: {},

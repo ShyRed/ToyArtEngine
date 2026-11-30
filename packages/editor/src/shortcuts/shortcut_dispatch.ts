@@ -7,7 +7,7 @@
  * @module
  */
 
-import { type KeyEventLike, matchesShortcut } from "./shortcut_match.ts";
+import { type KeyEventLike, matchesShortcut } from "@toyart/input";
 
 /** A command with the bindings that run it. */
 export interface ShortcutBinding {

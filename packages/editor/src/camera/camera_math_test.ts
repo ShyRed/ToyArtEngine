@@ -7,6 +7,7 @@
  */
 
 import { assertAlmostEquals, assertEquals } from "@std/assert";
+import { viewDirection } from "@toyart/render";
 import type { ViewOverride } from "../host.ts";
 import {
   anglesOf,
@@ -21,6 +22,7 @@ import {
   orbit,
   pan,
   presetView,
+  projectThroughView,
 } from "./camera_math.ts";
 import { createEditorCamera } from "./editor_camera.ts";
 
@@ -31,18 +33,18 @@ const level: ViewOverride = {
   yawDeg: 0,
 };
 
-Deno.test("yaw 0 looks along -Z, yaw 90 along -X, pitch -90 down; anglesOf inverts", () => {
+Deno.test("yaw 0 looks along -Z, yaw 90 along -X, pitch 90 down; anglesOf inverts", () => {
   const f0 = forwardOf({ yawDeg: 0, pitchDeg: 0 });
   assertAlmostEquals(f0.z, -1);
   assertAlmostEquals(forwardOf({ yawDeg: 90, pitchDeg: 0 }).x, -1);
-  assertAlmostEquals(forwardOf({ yawDeg: 0, pitchDeg: -90 }).y, -1);
+  assertAlmostEquals(forwardOf({ yawDeg: 0, pitchDeg: 90 }).y, -1);
   const angles = anglesOf(forwardOf({ yawDeg: 30, pitchDeg: -20 }));
   assertAlmostEquals(angles.yawDeg, 30, 1e-9);
   assertAlmostEquals(angles.pitchDeg, -20, 1e-9);
 });
 
 Deno.test("look turns and clamps pitch; fly moves at 8 m/s, ×3 with Shift", () => {
-  const turned = look(level, -50, 1000);
+  const turned = look(level, -50, -1000);
   assertAlmostEquals(turned.yawDeg, 10);
   assertAlmostEquals(turned.pitchDeg, -89.9);
   assertAlmostEquals(
@@ -77,7 +79,7 @@ Deno.test("frameBounds fits the box with a margin; presets look down the axes", 
   const framed = frameBounds(ortho, { x: -1, y: -1, z: -1 }, { x: 1, y: 1, z: 1 });
   assertAlmostEquals(framed.orthoHeight, Math.sqrt(3) * 2 * 1.2);
   const top = presetView(level, "top", { x: 1, y: 0, z: 2 }, 12);
-  assertEquals([top.projection, top.pitchDeg, top.orthoHeight], ["orthographic", -90, 12]);
+  assertEquals([top.projection, top.pitchDeg, top.orthoHeight], ["orthographic", 90, 12]);
   assertEquals([top.position.x, top.position.z], [1, 2]);
   const front = presetView(level, "front", { x: 0, y: 0, z: 0 }, 5);
   assertAlmostEquals(forwardOf(front).x, -1);
@@ -118,4 +120,30 @@ Deno.test("the controller applies the override and clears it while suspended", (
   camera.suspend();
   assertEquals(applied.at(-1), null);
   assertEquals(camera.pointerDown({ x: 0, y: 0, button: 2, altKey: false }), false);
+});
+
+Deno.test("forwardOf matches render's View Override direction (§8.1 angle convention)", () => {
+  for (const [yawDeg, pitchDeg] of [[0, 0], [90, 0], [35, 28], [-120, 90], [200, -45]]) {
+    const expected = viewDirection({ x: 0, y: 0, z: 0 }, yawDeg, pitchDeg);
+    const actual = forwardOf({ yawDeg, pitchDeg });
+    assertAlmostEquals(actual.x, expected.x, 1e-12);
+    assertAlmostEquals(actual.y, expected.y, 1e-12);
+    assertAlmostEquals(actual.z, expected.z, 1e-12);
+  }
+});
+
+Deno.test("projectThroughView: the view centre is the viewport centre; right and up move as expected", () => {
+  const view: ViewOverride = { ...level, position: { x: 0, y: 0, z: 10 }, fovDeg: 90 };
+  const centre = projectThroughView(view, { x: 0, y: 0, z: 0 }, 200, 100)!;
+  assertAlmostEquals(centre.x, 100, 1e-9);
+  assertAlmostEquals(centre.y, 50, 1e-9);
+  // fov 90 at depth 10: half height 10 m, half width 20 m (aspect 2).
+  const corner = projectThroughView(view, { x: 20, y: 10, z: 0 }, 200, 100)!;
+  assertAlmostEquals(corner.x, 200, 1e-9);
+  assertAlmostEquals(corner.y, 0, 1e-9);
+  assertEquals(projectThroughView(view, { x: 0, y: 0, z: 20 }, 200, 100), null, "behind");
+  const top = presetView(view, "top", { x: 0, y: 0, z: 0 }, 10);
+  const east = projectThroughView(top, { x: 5, y: 0, z: 0 }, 100, 100)!;
+  assertAlmostEquals(east.x, 100, 1e-9);
+  assertAlmostEquals(east.y, 50, 1e-9);
 });

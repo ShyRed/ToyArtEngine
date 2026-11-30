@@ -10,8 +10,7 @@
 import { isAssetId } from "@toyart/assets";
 import type { Perspective, RegistryView } from "@toyart/core";
 import type { StylePresetId, StyleSpec } from "@toyart/style";
-import type { EntityDocument, LevelDocument } from "@toyart/world";
-import type { LevelSettingsV3 } from "../save/seams.ts";
+import type { EntityDocument, LevelDocument, LevelSettings } from "@toyart/world";
 
 /** The Level format version the editor writes (Level format v3, §13.1). */
 export const LEVEL_FORMAT_VERSION = 3;
@@ -87,7 +86,7 @@ export function newLevelDocument(options: NewLevelOptions, registry: RegistryVie
   const problem = levelNameProblem(options.name);
   if (problem !== null) throw new RangeError(`Invalid Level name "${options.name}": ${problem}`);
   const style = styleOfBlend(options.blend);
-  const settings: LevelSettingsV3 = {
+  const settings: LevelSettings = {
     perspective: options.perspective,
     ...(style === null ? {} : { style }),
     spawnPoint: "default",

@@ -9,6 +9,7 @@
 
 import { useSignal } from "@preact/signals";
 import type { VNode } from "preact";
+import { useEffect } from "preact/hooks";
 import { setComponentCommand } from "../commands/field_commands.ts";
 import { entityByUid } from "../commands/entity_values.ts";
 import type { EditorContext } from "../extensions/define_extension.ts";
@@ -27,6 +28,7 @@ export function InspectorPanel({ context }: { readonly context: EditorContext })
   const internals = sessionInternals(session);
   const adding = useSignal(false);
   const search = useSignal("");
+  useFieldFocus(context);
   void internals.changes.value;
   const uid = session.selection.primary.value;
   const entity = uid === null ? undefined : entityByUid(host.world, uid);
@@ -116,4 +118,24 @@ export function InspectorPanel({ context }: { readonly context: EditorContext })
         )}
     </div>
   );
+}
+
+/** Scrolls the inspector to the field a Problem asked for (`ui.focusField`) and focuses it. */
+function useFieldFocus(context: EditorContext): void {
+  const internals = sessionInternals(context.session);
+  const target = internals.ui.focusField.value;
+  useEffect(() => {
+    if (target === null) return;
+    internals.ui.focusField.value = null;
+    const root = context.host.container?.ownerDocument;
+    const section = root?.querySelector<HTMLElement>(
+      `[data-editor-component="${CSS.escape(target.component)}"]`,
+    );
+    const field = target.path === ""
+      ? null
+      : section?.querySelector<HTMLElement>(`[data-editor-field="${CSS.escape(target.path)}"]`);
+    const element = field ?? section;
+    element?.scrollIntoView({ block: "nearest" });
+    element?.querySelector<HTMLElement>("input, select, textarea, button")?.focus();
+  }, [target]);
 }

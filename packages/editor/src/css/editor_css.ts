@@ -178,6 +178,56 @@ export const EDITOR_CSS = `
 [data-toyart-editor] .tae-mark { color: var(--editor-accent); font-weight: 600; }
 [data-toyart-editor] .tae-menu { display: flex; flex-direction: column; gap: 2px; max-height: 240px; overflow: auto; }
 [data-toyart-editor] .tae-hidden { display: none; }
+[data-toyart-editor] .toyart-editor-dialog {
+  pointer-events: auto;
+  position: absolute;
+  top: 12vh;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 2;
+  width: min(560px, 90%);
+  max-height: 76vh;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  background: var(--editor-panel);
+  border: 1px solid var(--editor-border);
+  border-radius: 6px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+}
+[data-toyart-editor] .toyart-editor-dialog-actions { display: flex; gap: 6px; justify-content: flex-end; flex-wrap: wrap; }
+[data-toyart-editor] .toyart-editor-conflict-title,
+[data-toyart-editor] .toyart-editor-new-level-title { font-weight: 600; margin: 0; }
+[data-toyart-editor] .toyart-editor-diff { margin: 0; padding: 0 0 0 16px; max-height: 30vh; overflow: auto; }
+[data-toyart-editor] .toyart-editor-list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 2px; }
+[data-toyart-editor] .toyart-editor-list li { display: flex; gap: 4px; align-items: center; flex-wrap: wrap; }
+[data-toyart-editor] .toyart-editor-list li[aria-current="true"] { color: var(--editor-accent); }
+[data-toyart-editor] .toyart-editor-list li[data-severity="error"] .toyart-editor-code { color: var(--editor-error); }
+[data-toyart-editor] .toyart-editor-list li[data-severity="warning"] .toyart-editor-code { color: var(--editor-warning); }
+[data-toyart-editor] .toyart-editor-code { font-family: ui-monospace, monospace; }
+[data-toyart-editor] .toyart-editor-toolbar-row { display: flex; gap: 4px; align-items: center; flex-wrap: wrap; margin-bottom: 4px; }
+[data-toyart-editor] .toyart-editor-badge { padding: 0 4px; border-radius: 3px; background: var(--editor-raised); color: var(--editor-muted); }
+[data-toyart-editor] .toyart-editor-active-layer { color: var(--editor-accent); }
+[data-toyart-editor] .toyart-editor-thumbnail,
+[data-toyart-editor] .toyart-editor-glyph { width: 32px; height: 32px; object-fit: contain; flex: none; }
+[data-toyart-editor] .toyart-editor-compare { display: flex; gap: 4px; flex-wrap: wrap; }
+[data-toyart-editor] .toyart-editor-compare img { width: 96px; height: auto; }
+[data-toyart-editor] .toyart-editor-isolation-bar {
+  pointer-events: auto;
+  position: absolute;
+  top: 36px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  padding: 4px 8px;
+  background: var(--editor-bg);
+  border: 1px solid var(--editor-accent);
+  border-radius: 6px;
+}
 `;
 
 /** Every selector of {@link EDITOR_CSS} (tests check the E8 prefix). */

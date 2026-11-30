@@ -10,6 +10,7 @@
  */
 
 import { getLogger } from "@toyart/core";
+import { levelWiringOf } from "../level_wiring.ts";
 import { devToolsAllowed, editorInBuild, isDevBuild } from "../build_flags.ts";
 import type { BrowserGame } from "../game.ts";
 import type { BrowserGameOptions } from "../game_options.ts";
@@ -63,7 +64,7 @@ export function createBrowserEditor(
   const control = createEditorControl<EngineEditorHost>({
     gate: editorGate(resolveEditorPolicy(options.editor), flags),
     roles: () => game.net?.auth.account?.roles ?? null,
-    load: () => loadEditorModule<EngineEditorHost>(),
+    load: () => loadEditorModule(),
     async createHost() {
       if (container === null) {
         throw new Error("game.editor.open() needs a started Game (await game.start() first)");
@@ -75,6 +76,11 @@ export function createBrowserEditor(
         hot: hot(),
         devBuild: flags.isDevBuild,
       });
+      // M08 §12.2: the edited Level is the Edit State's; its file changes (the editor's own saves
+      // included) do not hot-reload into the World.
+      levelWiringOf(game.world)?.skipLevelChanges((id) =>
+        id === game.world.resource("level").document?.id
+      );
       return hostHandle.host;
     },
     log,
@@ -104,6 +110,7 @@ export function createBrowserEditor(
         control.dispose();
       } finally {
         hostHandle?.releaseEditHold();
+        levelWiringOf(game.world)?.skipLevelChanges(null);
       }
     },
   };

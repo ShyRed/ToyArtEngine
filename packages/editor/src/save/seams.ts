@@ -11,11 +11,24 @@
  */
 
 import type { ReadonlySignal } from "@preact/signals";
-import type { AssetManifestDocument, AssetRegistry } from "@toyart/assets";
+import type { AssetRegistry } from "@toyart/assets";
 import type { Entity, Logger, RegistryView, Vec3, World } from "@toyart/core";
 import type { StyleSpec } from "@toyart/style";
-import type { LevelDocument, LevelSettings } from "@toyart/world";
+import type {
+  NetClient,
+  ProjectAssetsClient as NetProjectAssetsClient,
+  ProjectDocumentsClient as NetProjectDocumentsClient,
+} from "@toyart/net";
+import type { LevelDocument } from "@toyart/world";
 import type { VNode } from "preact";
+import { gameServerUnavailable } from "../session/mode.ts";
+
+export type {
+  FetchedDocument,
+  ProjectDocumentInfo,
+  PutResult,
+  UploadedAssetInfo,
+} from "@toyart/net";
 
 /** One undoable change (contract §5 `EditorCommand`). */
 export interface EditorCommandLike {
@@ -46,67 +59,20 @@ export interface EditorSessionLike {
   readonly selection: SelectionLike;
 }
 
-/** `@toyart/net` §12.1: one document of a Project. */
-export interface ProjectDocumentInfo {
-  readonly id: string;
-  readonly type: string;
-  readonly revision: string;
-  readonly source: "files" | "database" | "base";
-}
+/** The documents client members the editor uses (§12.1; tests pass an in-memory store). */
+export type ProjectDocumentsClient = Pick<
+  NetProjectDocumentsClient,
+  "list" | "get" | "put" | "delete"
+>;
 
-/** `@toyart/net` §12.1: a fetched document with its revision. */
-export interface FetchedDocument {
-  readonly id: string;
-  readonly revision: string;
-  /** Canonical JSON text, exactly as stored. */
-  readonly text: string;
-}
-
-/** `@toyart/net` §12.1: the answer to a revision-checked write. */
-export type PutResult =
-  | { readonly ok: true; readonly revision: string }
-  | { readonly ok: false; readonly conflict: true; readonly currentRevision: string };
-
-/** `@toyart/net` §12.1: the typed documents client (the parts the editor uses). */
-export interface ProjectDocumentsClient {
-  list(prefix?: string): Promise<readonly ProjectDocumentInfo[]>;
-  get(id: string): Promise<FetchedDocument | null>;
-  put(id: string, text: string, revision: string | null): Promise<PutResult>;
-  delete(id: string, revision: string): Promise<PutResult>;
-}
-
-/** `@toyart/net` §12.1: one uploaded Asset. */
-export interface UploadedAssetInfo {
-  readonly id: string;
-  readonly kind: "texture" | "mesh";
-  readonly mediaType: string;
-  readonly fileName: string;
-  readonly sha256: string;
-  readonly size: number;
-  readonly createdAt: string;
-}
-
-/** `@toyart/net` §12.1: the uploads client (the parts the editor uses). */
-export interface ProjectAssetsClient {
-  list(): Promise<readonly UploadedAssetInfo[]>;
-  upload(file: Blob, fileName: string, assetId?: string): Promise<UploadedAssetInfo>;
-  manifest(): Promise<AssetManifestDocument>;
-}
+/** The uploads client members the editor uses (§12.1). */
+export type ProjectAssetsClient = Pick<
+  NetProjectAssetsClient,
+  "list" | "upload" | "manifest" | "fetchFile"
+>;
 
 /** The NetClient members M08 adds (§12.1). */
-export interface ProjectNetLike {
-  projectDocuments(projectId: string): ProjectDocumentsClient;
-  projectAssets(projectId: string): ProjectAssetsClient;
-}
-
-/** Level format v3 settings (§13.1); equal to `LevelSettings` once the v3 type lands. */
-export interface LevelSettingsV3 extends LevelSettings {
-  readonly bounds?: { readonly min: Vec3; readonly max: Vec3 };
-  readonly killPlaneY?: number;
-  readonly cameraRig?: string;
-  readonly music?: string | null;
-  readonly spawnPoint?: string;
-}
+export type ProjectNetLike = Pick<NetClient, "projectDocuments" | "projectAssets">;
 
 /** The renderer seams (§6.1, §14.3, §15.3) the content tools use; all optional (backend "none"). */
 export interface ContentRendererLike {
@@ -184,6 +150,7 @@ export interface ContentGizmo {
 
 /** The documents client of the host's Game server, or null without one (E9, TAE9606). */
 export function projectDocumentsOf(host: EditorHostLike): ProjectDocumentsClient | null {
+  if (gameServerUnavailable(host)) return null;
   const net = host.net as Partial<ProjectNetLike> | null;
   if (net === null || host.projectId === null || typeof net.projectDocuments !== "function") {
     return null;
@@ -193,6 +160,7 @@ export function projectDocumentsOf(host: EditorHostLike): ProjectDocumentsClient
 
 /** The uploads client of the host's Game server, or null without one (E9, TAE9606). */
 export function projectAssetsOf(host: EditorHostLike): ProjectAssetsClient | null {
+  if (gameServerUnavailable(host)) return null;
   const net = host.net as Partial<ProjectNetLike> | null;
   if (net === null || host.projectId === null || typeof net.projectAssets !== "function") {
     return null;

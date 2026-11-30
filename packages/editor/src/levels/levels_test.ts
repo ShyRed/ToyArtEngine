@@ -7,9 +7,9 @@
 
 import { assert, assertEquals } from "@std/assert";
 import type { Vec3 } from "@toyart/core";
-import type { LevelDocument } from "@toyart/world";
+import type { LevelDocument, LevelSettings } from "@toyart/world";
 import { createMemoryDocuments } from "../save/memory_documents.ts";
-import type { EditorCommandLike, LevelSettingsV3 } from "../save/seams.ts";
+import type { EditorCommandLike } from "../save/seams.ts";
 import { testWorld } from "../save/test_world.ts";
 import {
   copyNameOf,
@@ -115,9 +115,9 @@ Deno.test("copyNameOf skips taken copies", () => {
 });
 
 Deno.test("a valid settings patch becomes one setLevelSettingsCommand; invalid ones do not", () => {
-  const patches: Partial<LevelSettingsV3>[] = [];
+  const patches: Partial<LevelSettings>[] = [];
   const factories = {
-    setLevelSettingsCommand(patch: Partial<LevelSettingsV3>): EditorCommandLike {
+    setLevelSettingsCommand(patch: Partial<LevelSettings>): EditorCommandLike {
       patches.push(patch);
       return { label: "Level settings", do() {}, undo() {} };
     },

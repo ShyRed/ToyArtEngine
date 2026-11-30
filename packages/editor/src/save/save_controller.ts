@@ -13,7 +13,8 @@
 import { type ReadonlySignal, signal } from "@preact/signals";
 import { formatDocument } from "@toyart/assets";
 import type { World } from "@toyart/core";
-import { dumpWorld, type LevelDocument } from "@toyart/world";
+import { dumpWorld, type LevelDocument, type LevelSettings } from "@toyart/world";
+import { editorErrors } from "../editor_errors.ts";
 import type { DocumentTools } from "./content_tools.ts";
 import {
   type ConflictChoice,
@@ -86,15 +87,20 @@ export interface SaveControllerOptions {
   readonly session: EditorSessionLike & { setBase?(document: LevelDocument): void };
   readonly tools: DocumentTools;
   /** Null without a Game server (E9): saving reports TAE9606. */
-  readonly documents: ProjectDocumentsClient | null;
+  readonly documents: ProjectDocumentsClient | null | (() => ProjectDocumentsClient | null);
   readonly drafts: DraftStore;
   /** The working entry order (§9), when the hierarchy reordered entries. */
   readonly entryOrder?: () => readonly string[] | undefined;
+  /** The working Level settings (§13.2), when settings commands changed them. */
+  readonly settings?: () => LevelSettings;
 }
 
 /** Creates the save state of one editor session. */
 export function createSaveController(options: SaveControllerOptions): SaveController {
-  const { host, session, documents, drafts, tools } = options;
+  const { host, session, drafts, tools } = options;
+  /** The documents client now (null while signed out or without a server). */
+  const documentsNow = () =>
+    typeof options.documents === "function" ? options.documents() : options.documents;
   const target = signal<SaveTarget | null>(null);
   const conflict = signal<ConflictModel | null>(null);
   const toasts = signal<readonly string[]>([]);
@@ -113,11 +119,15 @@ export function createSaveController(options: SaveControllerOptions): SaveContro
   };
   const currentText = () => {
     const document = base();
-    return document === null ? null : levelSaveText(host.world, document, options.entryOrder?.());
+    return document === null
+      ? null
+      : levelSaveText(host.world, document, options.entryOrder?.(), options.settings?.());
   };
-  const unavailable = (reason: string): SaveResult => {
+  const unavailable = (reason: string, kind: "noServer" | "noDocument"): SaveResult => {
     const message = `${NO_SERVER_CODE} No Game server or document: ${reason}`;
     toast(message);
+    // Logged too, so the Game's error list (automation `errors()`) shows TAE9606 (E9).
+    host.log.warn(editorErrors.noServerOrDocument({ action: "Save", reason: kind }));
     return { kind: "unavailable", code: NO_SERVER_CODE, message };
   };
   const succeeded = (id: string, revision: string, document: LevelDocument) => {
@@ -137,7 +147,7 @@ export function createSaveController(options: SaveControllerOptions): SaveContro
   ): Promise<SaveResult> => {
     busy.value = true;
     try {
-      const outcome = await writeDocument({ documents: documents!, id, text, revision });
+      const outcome = await writeDocument({ documents: documentsNow()!, id, text, revision });
       if (outcome.kind === "saved") succeeded(id, outcome.revision, document);
       return outcome;
     } finally {
@@ -150,7 +160,7 @@ export function createSaveController(options: SaveControllerOptions): SaveContro
     text: string,
     from: LevelDocument,
   ): Promise<SaveResult> => {
-    const theirs = await documents!.get(id);
+    const theirs = await documentsNow()!.get(id);
     if (theirs === null) {
       // Deleted on the server: saving again creates it.
       return await write(id, document, text, null);
@@ -188,11 +198,18 @@ export function createSaveController(options: SaveControllerOptions): SaveContro
     async save() {
       const current = target.value;
       const from = base();
-      if (documents === null) return unavailable("saving needs a Game server.");
-      if (current === null || from === null) {
-        return unavailable("this Level has no document (it is defined in code).");
+      if (documentsNow() === null) {
+        return unavailable("saving needs a Game server and a signed-in Account.", "noServer");
       }
-      const { document, text } = levelSaveText(host.world, from, options.entryOrder?.());
+      if (current === null || from === null) {
+        return unavailable("this Level has no document (it is defined in code).", "noDocument");
+      }
+      const { document, text } = levelSaveText(
+        host.world,
+        from,
+        options.entryOrder?.(),
+        options.settings?.(),
+      );
       const outcome = await write(current.id, document, text, current.revision);
       if (outcome.kind === "conflict") return await openConflict(current.id, document, text, from);
       if (outcome.kind === "failed") {
@@ -203,14 +220,14 @@ export function createSaveController(options: SaveControllerOptions): SaveContro
     },
     async merge(choices = new Map()) {
       const model = conflict.value;
-      if (model === null || documents === null) return failed("no conflict is open");
+      if (model === null || documentsNow() === null) return failed("no conflict is open");
       const merged = resolveMerge(model, choices);
       session.commands.run(loadDocumentCommand(host, merged));
       return await write(model.documentId, merged, formatDocument(merged), model.theirsRevision);
     },
     async overwrite() {
       const model = conflict.value;
-      if (model === null || documents === null) return failed("no conflict is open");
+      if (model === null || documentsNow() === null) return failed("no conflict is open");
       return await write(model.documentId, model.ours, model.oursText, model.theirsRevision);
     },
     cancel() {

@@ -230,7 +230,7 @@ export class BrowserGameHandle extends GameHandle implements BrowserGame {
       // M08 §18: the Project Definition's HMR update arrives through globalThis.__toyartHot.
       const reload = await import("./hot/project_hot_reload.ts");
       if (!this.isStopped) {
-        this.#hot = reload.createProjectHotReload(this.registry, this.#hotScripts);
+        this.#hot = reload.createProjectHotReload(this.simulation, this.#hotScripts);
         this.#removeHotGlobal = reload.installToyartHot(view as HotGlobals, this.#hot);
       }
     }

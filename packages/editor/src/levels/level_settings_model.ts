@@ -8,7 +8,8 @@
 import { isAssetId } from "@toyart/assets";
 import type { ColorRef, DebugDraw, Vec3 } from "@toyart/core";
 import type { CommandFactories } from "../save/content_tools.ts";
-import type { EditorCommandLike, LevelSettingsV3 } from "../save/seams.ts";
+import type { LevelSettings } from "@toyart/world";
+import type { EditorCommandLike } from "../save/seams.ts";
 
 /** Longest spawn point name (the `spawnPoint.name` field's limit). */
 const MAX_SPAWN_POINT_NAME = 32;
@@ -22,7 +23,7 @@ export const KILL_PLANE_COLOR: ColorRef = "#E5484D";
 
 /** Problems of a settings patch, by setting name; empty when the patch can be applied. */
 export function settingsPatchProblems(
-  patch: Partial<LevelSettingsV3>,
+  patch: Partial<LevelSettings>,
 ): Readonly<Record<string, string>> {
   const problems: Record<string, string> = {};
   const bounds = patch.bounds;
@@ -54,7 +55,7 @@ export function settingsPatchProblems(
  */
 export function levelSettingsCommand(
   factories: Pick<CommandFactories, "setLevelSettingsCommand">,
-  patch: Partial<LevelSettingsV3>,
+  patch: Partial<LevelSettings>,
 ):
   | { readonly ok: true; readonly command: EditorCommandLike }
   | { readonly ok: false; readonly problems: Readonly<Record<string, string>> } {
@@ -66,7 +67,7 @@ export function levelSettingsCommand(
 /** Draws the Level bounds box and the kill plane (a square at killPlaneY) as debug lines. */
 export function drawLevelSettings(
   debug: Pick<DebugDraw, "box" | "line">,
-  settings: LevelSettingsV3,
+  settings: LevelSettings,
 ): void {
   const bounds = settings.bounds;
   if (bounds !== undefined) {

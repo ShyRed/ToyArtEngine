@@ -20,11 +20,13 @@ import {
   type Plugin,
 } from "@toyart/core";
 import { defaultPhysicsOptions } from "@toyart/physics";
+import { stylePresetDocumentFormat } from "@toyart/style";
 import type { GameOptionsBase } from "./game_options.ts";
 import { cameraControlSystem } from "./glue/camera_control_system.ts";
 import { type CameraPhysicsSeam, createCameraPhysicsSeam } from "./glue/camera_physics_seam.ts";
 import { CameraZone, createCameraZonesSystem } from "./glue/camera_zones.ts";
 import { feelTriggersSystem } from "./glue/feel_triggers_system.ts";
+import { levelFellOutSystem } from "./glue/level_fell_out.ts";
 import { playerIntentSystem } from "./glue/player_intent_system.ts";
 import {
   createLateTickBoundaryScheduler,
@@ -171,6 +173,7 @@ export function createEnginePlugin(
       cameraZones: createCameraZonesSystem(),
       levelPortals: createLevelPortalsSystem(wiring.levels),
       feelTriggers: feelTriggersSystem,
+      levelFellOut: levelFellOutSystem,
       ...extraSystems,
       settingsSave: settingsSaveSystem,
     },
@@ -179,6 +182,8 @@ export function createEnginePlugin(
       if (world.registry.resources().some((resource) => resource.name === "assets")) {
         const assets = world.resource("assets");
         assets.formats.register(engineCatalogFormat);
+        // M08 §15.1: Style Presets saved by the editor ("data.style-<name>").
+        assets.formats.register(stylePresetDocumentFormat);
         // M08 §15.1: saved Style Presets (data.style-*) are registered again when they change.
         if (world.registry.resources().some((resource) => resource.name === "style")) {
           unwatchStyles = watchStyleDocuments(assets, world.resource("style").registry);

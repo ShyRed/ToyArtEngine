@@ -11,13 +11,14 @@ import type { VNode } from "preact";
 import { useEffect, useState } from "preact/hooks";
 import { contentStateOf } from "../save/content_state.ts";
 import { contentTools } from "../save/content_tools.ts";
-import type { ContentContext, ContentPanel, LevelSettingsV3 } from "../save/seams.ts";
+import { LEVEL_CAMERA_RIGS, type LevelCameraRig, type LevelSettings } from "@toyart/world";
+import type { ContentContext, ContentPanel } from "../save/seams.ts";
 import { drawLevelSettings, levelSettingsCommand } from "./level_settings_model.ts";
 import { NEW_LEVEL_PERSPECTIVES } from "./new_level.ts";
 
 /** The working settings: the session's when it tracks them, else the base document's. */
-export function workingSettings(context: ContentContext): LevelSettingsV3 {
-  const session = context.session as { levelSettings?: ReadonlySignal<LevelSettingsV3> };
+export function workingSettings(context: ContentContext): LevelSettings {
+  const session = context.session as { levelSettings?: ReadonlySignal<LevelSettings> };
   return session.levelSettings?.value ?? contentStateOf(context).settings();
 }
 
@@ -49,7 +50,7 @@ function LevelSettingsView(props: { readonly context: ContentContext }): VNode {
   const { context } = props;
   const settings = workingSettings(context);
   const [problems, setProblems] = useState<Readonly<Record<string, string>>>({});
-  const apply = (patch: Partial<LevelSettingsV3>) => {
+  const apply = (patch: Partial<LevelSettings>) => {
     const result = levelSettingsCommand(contentTools(), patch);
     if (result.ok) {
       setProblems({});
@@ -75,7 +76,7 @@ function LevelSettingsView(props: { readonly context: ContentContext }): VNode {
     apply({ bounds: { ...current, [end]: { ...current[end], [axis]: value ?? 0 } } });
   };
   return (
-    <section data-editor-panel="levelSettings" aria-label="Level settings">
+    <section aria-label="Level settings">
       <label>
         Perspective
         <select
@@ -116,11 +117,16 @@ function LevelSettingsView(props: { readonly context: ContentContext }): VNode {
       </fieldset>
       <label>
         Camera rig
-        <input
-          type="text"
+        <select
           value={settings.cameraRig ?? ""}
-          onChange={(event) => apply({ cameraRig: event.currentTarget.value || undefined })}
-        />
+          onChange={(event) =>
+            apply({
+              cameraRig: (event.currentTarget.value || undefined) as LevelCameraRig | undefined,
+            })}
+        >
+          <option value="">(camera's own)</option>
+          {LEVEL_CAMERA_RIGS.map((value) => <option key={value} value={value}>{value}</option>)}
+        </select>
       </label>
       <label>
         Music (Asset ID)

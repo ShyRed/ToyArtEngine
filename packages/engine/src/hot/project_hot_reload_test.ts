@@ -1,13 +1,24 @@
 /**
  * Behavior hot reload, engine side (M08 §18): a Project Definition update is queued and applied at
- * the next Frame boundary through `registry.hotReplace`; Level Scripts swap their functions behind
+ * the next Frame boundary through `simulation.hotReplace` (a real Simulation included); Level Scripts swap their functions behind
  * forwarders; listeners get the report; `__toyartHot` is installed and removed per Game.
  *
  * @module
  */
 
 import { assert, assertEquals } from "@std/assert";
-import { captureLogs, definePlugin, type Plugin, type World } from "@toyart/core";
+import {
+  captureLogs,
+  type ComponentName,
+  createSimulation,
+  defineBehavior,
+  defineComponent,
+  definePlugin,
+  defineSystem,
+  field,
+  type Plugin,
+  type World,
+} from "@toyart/core";
 import type { LevelContext, LevelScript } from "@toyart/world";
 import type { ProjectDefinition } from "../project.ts";
 import { createHotLevelScripts } from "./hot_level_scripts.ts";
@@ -110,16 +121,53 @@ Deno.test("outside dev builds Level Scripts are registered as they are and never
   assertEquals(scripts.update({ intro: () => {} }), { replaced: [], skipped: [] });
 });
 
-Deno.test("a registry without hotReplace reports the Plugins as skipped", () => {
-  const hot = createProjectHotReload({}, createHotLevelScripts(undefined, true));
-  hot.projectChanged(project([]));
+/** A Plugin with one Behavior `hotCounter` whose System adds `step` every Tick. */
+function counterPlugin(step: number, extraField: boolean): Plugin {
+  const component = defineComponent("hotCounter", {
+    doc: "Counts.",
+    fields: {
+      count: field.number({ default: 0 }),
+      ...(extraField ? { label: field.string({ default: "new" }) } : {}),
+    },
+  });
+  return definePlugin({
+    name: "hotGame",
+    behaviors: [
+      defineBehavior({
+        component,
+        systems: {
+          countUp: defineSystem({
+            queries: { counters: { with: ["hotCounter" as ComponentName] } },
+            run(_world, ctx) {
+              for (const entity of ctx.queries.counters.entities) {
+                (entity as unknown as Record<string, { count: number }>).hotCounter.count += step;
+              }
+            },
+          }),
+        },
+      }),
+    ],
+  });
+}
+
+Deno.test("with a real Simulation the new System runs and added fields get their defaults", () => {
+  const simulation = createSimulation({ plugins: [counterPlugin(1, false)] });
+  const entity = simulation.world.spawn({ hotCounter: {} } as never) as unknown as {
+    hotCounter: { count: number; label?: string };
+  };
+  simulation.step(2);
+  const hot = createProjectHotReload(simulation, createHotLevelScripts(undefined, true));
+  hot.projectChanged(project([counterPlugin(10, true)]));
   const logs = captureLogs();
+  let report: HotReplaceReportLike | null;
   try {
-    const report = hot.applyPending();
-    assert(report!.skipped[0].startsWith("plugins:"));
+    report = hot.applyPending();
   } finally {
     logs.dispose();
   }
+  assertEquals(report?.components, [{ name: "hotCounter", added: ["label"], removed: [] }]);
+  simulation.step(1);
+  assertEquals(entity.hotCounter, { count: 12, label: "new" });
 });
 
 Deno.test("an update without a project is ignored with a warning; a throwing replace is logged", () => {

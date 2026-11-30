@@ -75,7 +75,7 @@ function StyleView(props: { readonly context: ContentContext }): VNode {
   };
 
   return (
-    <section data-editor-panel="style" aria-label="Style">
+    <section aria-label="Style">
       <fieldset>
         <legend>Preset Blend</legend>
         {sliderPresetIds(weights).map((id) => (

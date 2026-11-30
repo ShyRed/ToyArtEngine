@@ -175,3 +175,16 @@ export function editDump(page: Page): Promise<string> {
 export function inspectorRows(page: Page, component: string): Promise<number> {
   return page.locator(`[data-editor-component="${component}"] [data-editor-field]`).count();
 }
+
+/**
+ * Frames the Selection (`editorFocus`, KeyF) and waits two animation frames, so render draws the
+ * new view before a test reads screen positions or drags a gizmo.
+ */
+export async function frameSelection(page: Page): Promise<void> {
+  await pressShortcut(page, "KeyF");
+  await page.evaluate(() =>
+    new Promise<void>((resolve) =>
+      requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+    )
+  );
+}

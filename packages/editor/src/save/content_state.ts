@@ -7,8 +7,10 @@
  */
 
 import { effect, type ReadonlySignal, type Signal, signal } from "@preact/signals";
-import type { LevelDocument } from "@toyart/world";
+import type { LevelDocument, LevelSettings } from "@toyart/world";
 import { createLayerTools, type LayerTools } from "../layers/layer_tools.ts";
+import { accountSignedIn } from "../session/mode.ts";
+import { workingDocument } from "../session/working_document.ts";
 import type { PrefabIsolation } from "../prefab_editing/prefab_isolation.ts";
 import { collectProblems, type EditorProblem, PROBLEMS_DEBOUNCE_MS } from "../problems/problems.ts";
 import { contentTools } from "./content_tools.ts";
@@ -27,7 +29,6 @@ import {
 } from "./save_controller.ts";
 import {
   type ContentContext,
-  type LevelSettingsV3,
   type ProjectAssetsClient,
   projectAssetsOf,
   type ProjectDocumentsClient,
@@ -49,8 +50,8 @@ export interface ContentState {
   readonly dialog: Signal<"newLevel" | "createPrefab" | null>;
   /** The Draft offered on enter ("Restore unsaved edits from <time>?"), or null. */
   readonly draft: Signal<Draft | null>;
-  /** The Level settings of the Edit State's base document. */
-  settings(): LevelSettingsV3;
+  /** The Level settings of the Edit State (the working document's, §13.2). */
+  settings(): LevelSettings;
   /** Collects problems now (the panel also reruns it after commands, debounced). */
   refreshProblems(): void;
   restoreDraft(): void;
@@ -92,16 +93,28 @@ export function trackLevel(
 
 function createContentState(context: ContentContext): ContentState {
   const { host, session } = context;
-  const documents = projectDocumentsOf(host);
+  // Created once (panels compare them); offered only while an Account is signed in (the routes
+  // need ProjectViewer), so a signed-out editor makes no request.
+  const documentsClient = projectDocumentsOf(host);
+  const uploadsClient = projectAssetsOf(host);
+  const documents = () => (accountSignedIn(host) ? documentsClient : null);
   const projectId = host.projectId;
   const drafts = createDraftStore(
     projectId ?? "",
     projectId === null ? null : browserDraftStorage(),
   );
-  const save = createSaveController({ host, session, tools: contentTools(), documents, drafts });
+  const save = createSaveController({
+    host,
+    session,
+    tools: contentTools(),
+    documents,
+    drafts,
+    entryOrder: () => workingDocument(host.world).order,
+    settings: () => workingDocument(host.world).settings,
+  });
   const problems = signal<readonly EditorProblem[]>([]);
   const draft = signal<Draft | null>(null);
-  const settings = () => (save.base()?.settings ?? {}) as LevelSettingsV3;
+  const settings = (): LevelSettings => workingDocument(host.world).settings;
   const refreshProblems = () => {
     problems.value = collectProblems(host.world, host.registry, host.assets, settings());
   };
@@ -115,7 +128,7 @@ function createContentState(context: ContentContext): ContentState {
     clearTimeout(timer);
     timer = setTimeout(refreshProblems, PROBLEMS_DEBOUNCE_MS);
   });
-  if (documents !== null && projectId !== null) {
+  if (documentsClient !== null && projectId !== null) {
     startDraftAutosave(drafts, {
       isDirty: () => session.dirty.value,
       snapshot: () => {
@@ -132,8 +145,12 @@ function createContentState(context: ContentContext): ContentState {
     context,
     save,
     layers: createLayerTools(),
-    documents,
-    uploads: projectAssetsOf(host),
+    get documents() {
+      return documents();
+    },
+    get uploads() {
+      return accountSignedIn(host) ? uploadsClient : null;
+    },
     problems,
     isolation: signal<PrefabIsolation | null>(null),
     dialog: signal<"newLevel" | "createPrefab" | null>(null),

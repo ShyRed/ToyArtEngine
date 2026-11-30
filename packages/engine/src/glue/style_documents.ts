@@ -12,16 +12,16 @@
  */
 
 import { getLogger, isToyArtError, type Unsubscribe } from "@toyart/core";
-import type { AssetRegistry, DocumentEnvelope } from "@toyart/assets";
-import type { StylePreset, StyleRegistry } from "@toyart/style";
+import type { AssetRegistry } from "@toyart/assets";
+import {
+  STYLE_PRESET_DOCUMENT_PREFIX,
+  type StylePreset,
+  type StylePresetDocument,
+  type StyleRegistry,
+} from "@toyart/style";
 
 /** Asset ID prefix of Style Preset documents. */
-export const STYLE_DOCUMENT_PREFIX = "data.style-";
-
-/** A `stylePreset` Data Document (the format `@toyart/style` defines). */
-interface StylePresetDocumentLike extends DocumentEnvelope {
-  readonly preset?: StylePreset;
-}
+export const STYLE_DOCUMENT_PREFIX = STYLE_PRESET_DOCUMENT_PREFIX;
 
 const log = getLogger("engine");
 
@@ -32,7 +32,7 @@ async function registerOne(
   id: string,
 ): Promise<void> {
   try {
-    const document = await assets.document<StylePresetDocumentLike>(id);
+    const document = await assets.document<StylePresetDocument>(id);
     if (document.type !== "stylePreset" || document.preset === undefined) {
       log.warn(`${id} is not a stylePreset document; it was not registered as a Style Preset.`);
       return;

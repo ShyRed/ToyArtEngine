@@ -44,7 +44,8 @@ export { PlayerInput } from "./src/player_input.ts";
 export { CameraZone } from "./src/glue/camera_zones.ts";
 export type { ReplayOptions, ReplayResult } from "./src/replay.ts";
 export { replayRecording } from "./src/replay.ts";
-export type { EngineCatalogDocument } from "./src/catalog/engine_catalog.ts";
+export type { EngineCatalogDocument, EngineCatalogOptions } from "./src/catalog/engine_catalog.ts";
+export type { ErrorCatalog } from "./src/catalog/error_catalogs.ts";
 export type { WorldAutomation } from "./src/automation_world.ts";
 export type {
   EditorExtensionLike,

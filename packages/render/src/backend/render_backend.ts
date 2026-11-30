@@ -28,7 +28,7 @@ import { createRenderer, disposeRenderer } from "./create_renderer.ts";
 import { loadPostAddons } from "./post/load_post_addons.ts";
 import type { ThreeModule } from "./three_types.ts";
 import type { PostAddons } from "./three_types_post.ts";
-import { BrowserRenderBackend } from "./browser_render_backend.ts";
+
 import type { EditorPicking } from "./editor_picking.ts";
 import type { EditorSeams } from "./editor_seams.ts";
 import type { ThumbnailRenderer } from "./thumbnail_renderer.ts";
@@ -125,8 +125,14 @@ export interface RenderBackend {
   dispose(): void;
 }
 
-/** Creates the renderer (TAE2001 if no backend works) and everything that draws with it. */
+/**
+ * Creates the renderer (TAE2001 if no backend works) and everything that draws with it. The
+ * backend module (scene parts, post pipeline, editor seams) is a lazy chunk like three.js itself,
+ * fetched while the renderer initialises, so the eager bundle stays small (M06 §16.4).
+ */
 export async function createRenderBackend(options: RenderBackendOptions): Promise<RenderBackend> {
+  const backendModule = import("./browser_render_backend.ts");
+  backendModule.catch(() => {}); // awaited below; a failed renderer must not leave it unhandled
   const addons = options.addons ?? await loadPostAddons();
   const { renderer, backend } = await createRenderer(
     options.three,
@@ -136,6 +142,7 @@ export async function createRenderBackend(options: RenderBackendOptions): Promis
   );
   try {
     const adapter = await readAdapterClass(renderer as unknown as AdapterSource, backend);
+    const { BrowserRenderBackend } = await backendModule;
     return new BrowserRenderBackend(options, renderer, backend, adapter, addons);
   } catch (error) {
     disposeRenderer(renderer);

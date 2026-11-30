@@ -14,7 +14,7 @@ import { headlessGame, testHost } from "../editor_test_support.ts";
 import { setFieldCommand } from "../commands/field_commands.ts";
 import { createEditorSession } from "./editor_session.ts";
 import { createTestHooks } from "./test_hooks.ts";
-import { equalWorldDumps } from "./world_seams.ts";
+import { equalWorldDumps } from "@toyart/world";
 
 /** Moves every `atSpawnPoint` Entity 1 m along +X per Tick (so Test Runs change the World). */
 const walker = definePlugin({

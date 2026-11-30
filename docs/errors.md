@@ -2176,7 +2176,7 @@ and text.
 ## TAE9601 Editor role required
 
 - Level: error (`game.editor.open()` rejects; logged once, the Game stays in Play Mode)
-- Catalog: `packages/editor/src/editor_errors.ts` (`@toyart/editor`)
+- Factory: `editorGateErrors.editorRoleRequired` (engine internal, `packages/engine/src/editor/editor_gate_errors.ts`)
 - Raised by: `game.editor.open()` and F1 with the policy `"ship"` in a production build
 - What: the signed-in Account (or no Account) lacks the `editor` or `admin` role.
 - Why: a shipped editor is for trusted Accounts only (EDT-14); the server also checks every write
@@ -2189,7 +2189,7 @@ and text.
 ## TAE9602 Save conflict
 
 - Level: warn (logged; the conflict dialog opens)
-- Catalog: `packages/editor/src/editor_errors.ts` (`@toyart/editor`)
+- Factory: `editorErrors.saveConflict` in `@toyart/editor`
 - Raised by: Save (Ctrl+S) when the server answers 409: the document changed since the editor
   loaded it
 - What: the message names the document id, the revision the editor loaded and the current one.
@@ -2204,7 +2204,7 @@ and text.
 ## TAE9603 Save failed
 
 - Level: error (logged; shown as a Toast)
-- Catalog: `packages/editor/src/editor_errors.ts` (`@toyart/editor`)
+- Factory: `editorErrors.saveFailed` in `@toyart/editor`
 - Raised by: Save, Prefab save, Style Preset save and Level management for any error other than a
   conflict
 - What: the message names the document id and wraps the cause, such as TAE8002 (the server's
@@ -2219,7 +2219,7 @@ and text.
 ## TAE9604 Duplicate editor extension or panel
 
 - Level: error (thrown when the editor first opens)
-- Catalog: `packages/editor/src/editor_errors.ts` (`@toyart/editor`)
+- Factory: `editorErrors.duplicateExtensionName` in `@toyart/editor`
 - Raised by: loading the Project's Editor Extensions when an extension, panel, tool, Gizmo or
   field editor name is used twice, or reuses a built-in panel name (`hierarchy`, `inspector`,
   `assets`, `problems`, `style`, `physics`, `levelSettings`, `levels`, `layers`)
@@ -2233,7 +2233,7 @@ and text.
 ## TAE9605 Editor command failed
 
 - Level: error (logged; shown as a Toast)
-- Catalog: `packages/editor/src/editor_errors.ts` (`@toyart/editor`)
+- Factory: `editorErrors.commandFailed` in `@toyart/editor`
 - Raised by: the command stack when an Editor Command's `do` or `undo` throws (a built-in command
   or one from an Editor Extension)
 - What: the message names the command's label and wraps the thrown error.
@@ -2247,7 +2247,7 @@ and text.
 ## TAE9606 No Game server or document
 
 - Level: warn (the control is disabled and shows this code)
-- Catalog: `packages/editor/src/editor_errors.ts` (`@toyart/editor`)
+- Factory: `editorErrors.noServerOrDocument` in `@toyart/editor`
 - Raised by: Save, Level management and Asset upload when the Game runs without a Game server
   (`game.net === null`, for example `deno task dev:vite`), or Save for a Level defined in code
   instead of a Level document
@@ -2262,7 +2262,7 @@ and text.
 ## TAE9607 Field removed by hot reload
 
 - Level: warning (Problems panel)
-- Catalog: `packages/editor/src/editor_errors.ts` (`@toyart/editor`)
+- Factory: `editorErrors.fieldRemovedByHotReload` in `@toyart/editor`
 - Raised by: the Problems panel after Behavior hot reload (EDT-26) when Component data still holds
   a field the reloaded schema no longer has
 - What: the problem names the Entity (Stable ID), the Component and the field.
@@ -2276,7 +2276,7 @@ and text.
 ## TAE9608 Upload failed
 
 - Level: error (logged; shown in the asset browser)
-- Catalog: `packages/editor/src/editor_errors.ts` (`@toyart/editor`)
+- Factory: `editorErrors.uploadFailed` in `@toyart/editor`
 - Raised by: dropping files on the asset browser or the viewport when the server rejects the
   upload
 - What: the message names the file and wraps the server's TAE88xx code (for example an
@@ -2289,7 +2289,7 @@ and text.
 ## TAE9609 Default spawn point missing
 
 - Level: error (Problems panel)
-- Catalog: `packages/editor/src/editor_errors.ts` (`@toyart/editor`)
+- Factory: `editorErrors.defaultSpawnPointMissing` in `@toyart/editor`
 - Raised by: the Problems panel when no `spawnPoint` Entity is named like the Level's
   `settings.spawnPoint` (default `"default"`)
 - What: the problem names the expected spawn point name.
@@ -2303,7 +2303,7 @@ and text.
 ## TAE9610 Spawn point out of bounds
 
 - Level: warning (Problems panel)
-- Catalog: `packages/editor/src/editor_errors.ts` (`@toyart/editor`)
+- Factory: `editorErrors.spawnPointOutOfBounds` in `@toyart/editor`
 - Raised by: the Problems panel when a spawn point lies below the Level's `killPlaneY` or outside
   its `bounds`
 - What: the problem names the spawn point and the limit it breaks.
@@ -2317,7 +2317,7 @@ and text.
 ## TAE9611 Editor not in this build
 
 - Level: error (`game.editor.open()` rejects)
-- Catalog: `packages/editor/src/editor_errors.ts` (`@toyart/editor`)
+- Factory: `editorGateErrors.editorNotInBuild` (engine internal, `packages/engine/src/editor/editor_gate_errors.ts`)
 - Raised by: `game.editor.open()` (and F1) with the policy `"ship"` in a production build made
   without the build opt-in
 - What: the policy allows the editor, but the build contains no editor code.

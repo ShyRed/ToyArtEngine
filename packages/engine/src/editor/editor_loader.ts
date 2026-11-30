@@ -9,6 +9,8 @@
  * @module
  */
 
+import type { EngineEditorHost } from "./editor_host.ts";
+
 /** The part of a `@preact/signals` ReadonlySignal the engine reads. */
 export interface SignalLike<T> {
   readonly value: T;
@@ -61,9 +63,11 @@ export interface EditorModuleLike<Host> {
 /**
  * Loads the editor module, or null in a build without the editor. The condition is the literal
  * form Vite replaces (same pattern as `loadDevPanels`): in a production build without the
- * automation or editor flag it is `false`, and the `import()` with its chunk is removed.
+ * automation or editor flag it is `false`, and the `import()` with its chunk is removed. The
+ * returned `startEditor` passes the engine's host to the editor's, so `EngineEditorHost` is
+ * type-checked against the editor's `EditorHost` here.
  */
-export async function loadEditorModule<Host>(): Promise<EditorModuleLike<Host> | null> {
+export async function loadEditorModule(): Promise<EditorModuleLike<EngineEditorHost> | null> {
   if (
     // @ts-expect-error: Vite replaces import.meta.env at build time; Deno does not declare it.
     import.meta.env?.DEV !== false ||
@@ -72,8 +76,12 @@ export async function loadEditorModule<Host>(): Promise<EditorModuleLike<Host> |
     // @ts-expect-error: as above.
     import.meta.env?.VITE_TOYART_EDITOR === "true"
   ) {
-    const editor: unknown = await import("@toyart/editor");
-    return editor as EditorModuleLike<Host>;
+    const editor = await import("@toyart/editor");
+    return {
+      startEditor(host: EngineEditorHost): EditorSessionLike {
+        return editor.startEditor(host);
+      },
+    };
   }
   return null;
 }

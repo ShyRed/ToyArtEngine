@@ -17,7 +17,7 @@ import { entityByUid } from "../commands/entity_values.ts";
 import { planDuplicate } from "../hierarchy/duplicate.ts";
 import { matchesSearch } from "../hierarchy/hierarchy_model.ts";
 import { EDITOR_ACTIONS, VIEW_SHORTCUTS } from "../shortcuts/editor_actions.ts";
-import { sessionInternals } from "../session/editor_state.ts";
+import { sessionInternals, showPanel } from "../session/editor_state.ts";
 import { levelBounds, playFromHerePoint, selectionBounds } from "../session/play_controls.ts";
 import { workingDocument } from "../session/working_document.ts";
 import type { GizmoTool } from "../gizmos/gizmo_drag.ts";
@@ -98,6 +98,10 @@ export function builtInCommands(panels: readonly EditorPanel[] = []): PaletteCom
       };
       const bounds = levelBounds(context.host.world, settings.bounds);
       if (bounds !== null) internalsOf(context).camera.frame(bounds.min, bounds.max);
+    }),
+    command("editor.openLevel", "Open Level…", (context) => {
+      // Levels are listed, opened and created in the Levels panel (B2, §13).
+      showPanel(internalsOf(context), "levels");
     }),
     command("editor.palette", "Command palette", (context) => {
       internalsOf(context).ui.paletteOpen.value = true;

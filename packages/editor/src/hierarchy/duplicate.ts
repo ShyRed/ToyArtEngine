@@ -14,7 +14,7 @@ import { type EntityDocument, serializeEntities } from "@toyart/world";
 import { entityByUid } from "../commands/entity_values.ts";
 import { gizmoAxesFor } from "../gizmos/gizmo_math.ts";
 import { MOVE_SNAP_M } from "../gizmos/snapping.ts";
-import { allocateStableId } from "../session/world_seams.ts";
+import { allocateStableId } from "@toyart/world";
 
 /** The entries of the copies (roots first, in selection order) and the new root ids. */
 export interface DuplicatePlan {

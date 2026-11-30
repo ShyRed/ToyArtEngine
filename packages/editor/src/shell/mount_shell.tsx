@@ -13,6 +13,7 @@ import { render } from "preact";
 import { entityByUid } from "../commands/entity_values.ts";
 import { EDITOR_CSS } from "../css/editor_css.ts";
 import type { SessionInternals } from "../session/editor_state.ts";
+import { connectContent } from "../content_wiring.ts";
 import { EditorShell } from "./editor_shell.tsx";
 import { installKeyboardInput } from "./keyboard_input.ts";
 import { installViewportInput } from "./viewport_input.ts";
@@ -27,14 +28,13 @@ export function mountShell(internals: SessionInternals): () => void {
   const root = document.createElement("div");
   root.setAttribute("data-toyart-editor", "");
   const style = document.createElement("style");
-  style.setAttribute("data-toyart-editor", "");
   style.textContent = EDITOR_CSS;
   const app = document.createElement("div");
   root.append(style, app);
   parent.append(root);
   render(<EditorShell internals={internals} />, app);
 
-  const cleanups: (() => void)[] = [];
+  const cleanups: (() => void)[] = [connectContent(internals)];
   const canvas = host.renderer.canvas;
   const viewport = canvas === null ? null : installViewportInput(internals, canvas);
   if (viewport !== null) cleanups.push(() => viewport.dispose());

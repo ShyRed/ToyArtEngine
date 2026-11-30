@@ -2,7 +2,7 @@
  * Behavior hot reload, engine side (M08 §18, EDT-26). In dev builds `toyartVite()` makes the
  * Project Definition module accept HMR and call `globalThis.__toyartHot?.projectChanged(project)`
  * with the new definition. The engine queues it and applies it at the next Frame boundary (never
- * inside a Tick): `registry.hotReplace(project.plugins)` swaps System functions and Behavior
+ * inside a Tick): `simulation.hotReplace(project.plugins)` swaps System functions and Behavior
  * schemas in place, and the Project's Level Scripts get their new functions. The World, the Edit
  * State, the Selection and the undo history are untouched; listeners (the editor's Problems panel)
  * get the report.
@@ -12,27 +12,19 @@
  * @module
  */
 
-import { getLogger, isToyArtError, type Plugin } from "@toyart/core";
+import { getLogger, type HotReplaceReport, isToyArtError, type Plugin } from "@toyart/core";
 import type { ProjectDefinition } from "../project.ts";
 import type { HotLevelScripts } from "./hot_level_scripts.ts";
 
-/** The report of one hot replace (the shape of core's `HotReplaceReport`, M08 §18). */
-export interface HotReplaceReportLike {
-  /** Plugins whose Systems were replaced. */
-  readonly plugins: readonly string[];
-  /** Components whose schema changed: fields added (filled with defaults) and removed (reported). */
-  readonly components: readonly {
-    readonly name: string;
-    readonly added: readonly string[];
-    readonly removed: readonly string[];
-  }[];
-  /** Plugins, Components or Level Scripts that could not be replaced (a reload is needed). */
-  readonly skipped: readonly string[];
-}
+/** The report of one hot replace (core's `HotReplaceReport`, M08 §18). */
+export type HotReplaceReportLike = HotReplaceReport;
 
-/** The part of the Registry the bridge calls (core's `Registry.hotReplace`, dev builds only). */
+/**
+ * The part of the Simulation the bridge calls (core's `Simulation.hotReplace`, dev builds only):
+ * it swaps System functions and Component schemas and fills added fields with defaults.
+ */
 export interface HotReplaceTarget {
-  hotReplace?(plugins: readonly Plugin[]): HotReplaceReportLike;
+  hotReplace(plugins: readonly Plugin[]): HotReplaceReport;
 }
 
 /** The global the Vite transform calls. */
@@ -58,25 +50,19 @@ function isProjectDefinition(value: unknown): value is ProjectDefinition {
 }
 
 /**
- * Creates the bridge of one Game: its registry (core's `Registry`, read as a
- * {@link HotReplaceTarget}) and the Game's hot Level Scripts.
+ * Creates the bridge of one Game: its Simulation (the hot replace target) and the Game's hot
+ * Level Scripts.
  */
 export function createProjectHotReload(
-  registryObject: object,
+  target: HotReplaceTarget,
   levelScripts: HotLevelScripts,
 ): ProjectHotReload {
-  const registry = registryObject as HotReplaceTarget;
   const listeners = new Set<(report: HotReplaceReportLike) => void>();
   let pending: ProjectDefinition | null = null;
 
   const apply = (project: ProjectDefinition): HotReplaceReportLike => {
     const scripts = levelScripts.update(project.levelScripts);
-    let core: HotReplaceReportLike = { plugins: [], components: [], skipped: [] };
-    if (typeof registry.hotReplace === "function") {
-      core = registry.hotReplace(project.plugins ?? []);
-    } else {
-      core = { ...core, skipped: ["plugins: this registry cannot hot replace (reload the page)"] };
-    }
+    const core = target.hotReplace(project.plugins ?? []);
     return { ...core, skipped: [...core.skipped, ...scripts.skipped] };
   };
 

@@ -10,13 +10,23 @@
  * @module
  */
 
-import type { Logger, RegistryView, TimeControl, Vec3, World } from "@toyart/core";
+import type { HotReplaceReport, Logger, RegistryView, TimeControl, World } from "@toyart/core";
 import type { AssetRegistry } from "@toyart/assets";
+import type { Binding } from "@toyart/input";
 import type { NetClient } from "@toyart/net";
 import type { Renderer } from "@toyart/render";
 import type { StyleState } from "@toyart/style";
 import type { LevelDocument } from "@toyart/world";
 import type { EditorExtension } from "./extensions/define_extension.ts";
+
+export type { HotReplaceReport } from "@toyart/core";
+export type {
+  MutableRay,
+  PickHit,
+  PickOptions,
+  ScreenRectLike,
+  ViewOverride,
+} from "@toyart/render";
 
 /** The input members the editor uses (the type of `game.input` satisfies it). */
 export interface EditorInput {
@@ -26,7 +36,7 @@ export interface EditorInput {
   };
   /** Current Bindings per Action, read for shortcut matching and labels (§16.2). */
   readonly bindings: {
-    of(target: string): readonly string[];
+    of(target: string): readonly Binding[];
   };
 }
 
@@ -53,73 +63,22 @@ export interface EditorPhysics {
   readonly layerNames: readonly string[];
 }
 
-/** A world-space hit of `renderer.pick` (§6.1). */
-export interface PickHit {
-  readonly entity: { readonly id: number };
-  readonly point: Vec3;
-  readonly normal: Vec3;
-  readonly distance: number;
-}
-
-/** Options of the picking seams (§6.1). */
-export interface PickOptions {
-  readonly ignore?: (entity: { readonly id: number }) => boolean;
-}
-
-/** A screen rectangle in CSS px from the canvas' top-left. */
-export interface ScreenRectLike {
-  readonly x: number;
-  readonly y: number;
-  readonly width: number;
-  readonly height: number;
-}
-
-/** A ray filled by `screenRay`. */
-export interface MutableRay {
-  origin: { x: number; y: number; z: number };
-  direction: { x: number; y: number; z: number };
-}
-
-/** A camera pose render draws through instead of the used camera (§8.1). */
-export interface ViewOverride {
-  readonly position: Vec3;
-  readonly yawDeg: number;
-  readonly pitchDeg: number;
-  readonly projection: "perspective" | "orthographic";
-  /** Vertical field of view (perspective). */
-  readonly fovDeg: number;
-  /** Visible height in metres (orthographic). */
-  readonly orthoHeight: number;
-  readonly near: number;
-  readonly far: number;
-}
-
-/** The M08 render seams (§6.1, §8.1, §14.3, §15.3); optional because backend "none" lacks them. */
-export interface EditorRenderSeams {
-  pick?(x: number, y: number, options?: PickOptions): PickHit | null;
-  pickRect?(rect: ScreenRectLike, options?: PickOptions): readonly { readonly id: number }[];
-  screenRay?(x: number, y: number, out: MutableRay): boolean;
-  setSelectionOutline?(entities: readonly { readonly id: number }[]): void;
-  setViewOverride?(view: ViewOverride | null): void;
-  currentView?(): ViewOverride | null;
-  thumbnail?(
-    target: { readonly mesh: string } | { readonly prefab: string },
-    size?: number,
-  ): Promise<string>;
-  setEditorHidden?(entities: readonly { readonly id: number }[]): void;
-  setEditorLocked?(entities: readonly { readonly id: number }[]): void;
-}
-
-/** What a hot reload changed (§18; the type of core's `HotReplaceReport`). */
-export interface HotReplaceReport {
-  readonly plugins: readonly string[];
-  readonly components: readonly {
-    readonly name: string;
-    readonly added: readonly string[];
-    readonly removed: readonly string[];
-  }[];
-  readonly skipped: readonly string[];
-}
+/**
+ * The M08 render seams the editor calls (§6.1, §8.1, §14.3, §15.3). They are optional members of
+ * `Renderer` because backend "none" (headless tests) lacks them; the editor checks each before use.
+ */
+export type EditorRenderSeams = Pick<
+  Renderer,
+  | "pick"
+  | "pickRect"
+  | "screenRay"
+  | "setSelectionOutline"
+  | "setViewOverride"
+  | "currentView"
+  | "thumbnail"
+  | "setEditorHidden"
+  | "setEditorLocked"
+>;
 
 /** What the engine passes to {@link startEditor}. */
 export interface EditorHost {
@@ -136,7 +95,7 @@ export interface EditorHost {
   /** The type of game.assets. */
   readonly assets: AssetRegistry;
   /** The type of game.renderer (with the M08 seams, §6.1, §8.1, §14.3, §15.3). */
-  readonly renderer: Renderer & EditorRenderSeams;
+  readonly renderer: Renderer;
   /** The type of game.physics, or null when the Game has no physics. */
   readonly physics: EditorPhysics | null;
   readonly net: NetClient | null;

@@ -1,7 +1,7 @@
 /**
  * The uploads manifest at start (M08 §14.2): merged once an Account is signed in and after every
- * later sign-in; failures are logged and the Game goes on; the fallback source fetches blobs from
- * the Game server.
+ * later sign-in; failures are logged and the Game goes on; the uploads source fetches blobs
+ * through the uploads client (with the access token).
  *
  * @module
  */
@@ -10,7 +10,7 @@ import { assertEquals } from "@std/assert";
 import { captureLogs } from "@toyart/core";
 import type { AssetManifestDocument, AssetRegistry, AssetSource } from "@toyart/assets";
 import type { AccountInfo, NetClient } from "@toyart/net";
-import { mergeUploadsManifest, uploadsSource, watchUploadsManifest } from "./uploads_manifest.ts";
+import { mergeUploadsManifest, watchUploadsManifest } from "./uploads_manifest.ts";
 
 const manifest = {
   type: "assetManifest",
@@ -39,6 +39,9 @@ function fakeNet(fail = false) {
     },
     projectAssets(projectId: string) {
       return {
+        fetchFile(file: string) {
+          return Promise.resolve(new TextEncoder().encode(file).buffer);
+        },
         manifest() {
           requested.push(projectId);
           return fail ? Promise.reject(new Error("401")) : Promise.resolve(manifest);
@@ -81,7 +84,9 @@ Deno.test("nobody signed in: no request; a sign-in merges; sign-out and in again
   await watch.latest();
   assertEquals(requested, ["sandbox", "sandbox"]);
   assertEquals(merged.length, 2);
-  assertEquals(merged[0].source.description, "uploads http://server.test/");
+  assertEquals(merged[0].source.description, "uploads of sandbox");
+  const bytes = await merged[0].source.fetch("blobs/sha256-ab");
+  assertEquals(new TextDecoder().decode(bytes), "blobs/sha256-ab");
   watch.dispose();
 });
 
@@ -96,21 +101,4 @@ Deno.test("a failed request is logged as a warning and the Game goes on", async 
     logs.dispose();
   }
   assertEquals(merged, []);
-});
-
-Deno.test("without the M08 seams nothing is requested", async () => {
-  const { net, requested } = fakeNet();
-  assertEquals(await mergeUploadsManifest({} as AssetRegistry, net, "sandbox"), false);
-  assertEquals(requested, []);
-});
-
-Deno.test("the fallback source fetches the blob path from the Game server", async () => {
-  const urls: string[] = [];
-  const source = uploadsSource("http://server.test", (input) => {
-    urls.push(String(input));
-    return Promise.resolve(new Response(new Uint8Array([1, 2, 3])));
-  });
-  const bytes = await source.fetch("/api/projects/sandbox/blobs/sha256-ab");
-  assertEquals(new Uint8Array(bytes), new Uint8Array([1, 2, 3]));
-  assertEquals(urls, ["http://server.test/api/projects/sandbox/blobs/sha256-ab"]);
 });

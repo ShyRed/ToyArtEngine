@@ -18,6 +18,7 @@ import { EXPECTED_CONSOLE_ERROR, waitUntilReady } from "./assets_page.ts";
 import {
   dragGizmo,
   editorState,
+  frameSelection,
   openEditor,
   positionOf,
   pressShortcut,
@@ -38,6 +39,9 @@ const SKIPPED = new Set([
   "baselines",
   "node_modules",
   "source",
+  // The copy must not declare its own Deno config: without one it resolves through the root
+  // workspace (`@toyart/*`, the import map), which a non-member folder with a deno.json does not.
+  "deno.json",
 ]);
 const BEHAVIOR_FILE = "src/e2e_hot_behavior.ts";
 
@@ -172,6 +176,7 @@ Deno.test({
       await select(page, ["crate-1"]);
       const before = (await positionOf(page, "crate-1"))!;
       await pressShortcut(page, "KeyW");
+      await frameSelection(page); // the docks may cover where the Edit State's view shows it
       await dragGizmo(page, "move-x", 60, 0);
       const editedX = (await positionOf(page, "crate-1"))!.x;
       assert(editedX !== before.x, "the drag moved crate-1");

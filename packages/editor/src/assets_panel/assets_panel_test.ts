@@ -121,8 +121,9 @@ Deno.test("uploads continue past a rejected file and merge the uploads manifest"
           formatVersion: 1,
           importer: 1,
           assets: {},
-        } as AssetManifestDocument,
+        } as const,
       ),
+    fetchFile: () => Promise.resolve(new ArrayBuffer(0)),
   };
   const report = await uploadFiles({
     client,

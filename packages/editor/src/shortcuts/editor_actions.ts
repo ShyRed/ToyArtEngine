@@ -7,6 +7,8 @@
  * @module
  */
 
+import type { Binding } from "@toyart/input";
+
 /** One editor Action. */
 export interface EditorActionDefinition {
   /** The Action name (`editorUndo`). */
@@ -51,16 +53,21 @@ export const VIEW_SHORTCUTS = {
   "editor.toggleProjection": "Numpad5",
 } as const;
 
-/** The current bindings of an editor Action: the input runtime's, else the defaults. */
+/** The current key bindings of an editor Action: the input runtime's, else the defaults. */
 export function actionBindings(
-  bindings: { of(target: string): readonly string[] },
+  bindings: { of(target: string): readonly Binding[] },
   definition: EditorActionDefinition,
 ): readonly string[] {
+  let current: readonly Binding[];
   try {
-    const current = bindings.of(definition.action);
-    return current.length > 0 ? current : definition.defaults;
+    current = bindings.of(definition.action);
   } catch {
-    // The Action is not declared in this input runtime (before stream A1): use the defaults.
+    // The Action is not declared in this input runtime (a Game without the editor context).
     return definition.defaults;
   }
+  // Shortcuts are keyboard Bindings (strings); composites and other devices never match a key.
+  const keys = current.filter((binding): binding is Extract<Binding, string> =>
+    typeof binding === "string"
+  );
+  return keys.length > 0 ? keys : definition.defaults;
 }

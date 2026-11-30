@@ -7,6 +7,7 @@
  */
 
 import type { Quat, Vec3 } from "@toyart/core";
+import { projectThroughView } from "../camera/camera_math.ts";
 import { entityByUid } from "../commands/entity_values.ts";
 import type { SessionInternals } from "../session/editor_state.ts";
 import { gizmoAxesFor } from "./gizmo_math.ts";
@@ -24,9 +25,20 @@ export function rotateByQuat(v: Vec3, q: Quat): Vec3 {
   };
 }
 
-/** The renderer's projection as a {@link Project} function (null without the seam). */
+/**
+ * The projection the gizmos are drawn with. In Edit Mode render draws through the editor camera's
+ * View Override, so the gizmos project through that view themselves (they follow a camera move in
+ * the same Frame); otherwise render's `projectPoint` (null without the seam).
+ */
 export function rendererProjection(internals: SessionInternals): Project | null {
   const renderer = internals.host.renderer;
+  const canvas = renderer.canvas;
+  if (canvas !== null && internals.session.mode.value === "edit") {
+    const view = internals.camera.view.value;
+    const width = canvas.clientWidth;
+    const height = canvas.clientHeight;
+    return (point) => projectThroughView(view, point, width, height);
+  }
   if (renderer.projectPoint === undefined) return null;
   const out = { x: 0, y: 0, depth: 0 };
   return (point) => (renderer.projectPoint!(point, out) ? { x: out.x, y: out.y } : null);

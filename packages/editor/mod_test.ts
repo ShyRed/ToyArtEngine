@@ -51,7 +51,8 @@ Deno.test("the TAE96xx catalog: unique codes in range with full texts", () => {
   assertEquals(new Set(codes).size, codes.length);
   assertEquals(
     codes.sort(),
-    Array.from({ length: 11 }, (_, i) => `TAE96${String(i + 1).padStart(2, "0")}`),
+    // TAE9601 and TAE9611 are raised by the engine before the editor loads (its gate catalog).
+    Array.from({ length: 9 }, (_, i) => `TAE96${String(i + 2).padStart(2, "0")}`),
   );
   for (const template of templates) {
     const params = {
@@ -67,12 +68,15 @@ Deno.test("the TAE96xx catalog: unique codes in range with full texts", () => {
   }
 });
 
-Deno.test("mod.ts exports the contract's entry points and starts B2's seams empty", () => {
+Deno.test("mod.ts exports the contract's entry points; the shell gets B2's panels", () => {
   assertEquals(typeof editor.startEditor, "function");
   assertEquals(typeof editor.defineEditorExtension, "function");
   assertEquals(typeof editor.inspectorModel, "function");
   assertEquals(typeof editor.setFieldCommand, "function");
   assertEquals(typeof editor.editorTestHooks, "function");
-  assertEquals(CONTENT_PANELS, []);
-  assertEquals(CONTENT_COMMANDS, []);
+  assertEquals(
+    CONTENT_PANELS.map((panel) => panel.name).sort(),
+    ["assets", "layers", "levelSettings", "levels", "physics", "problems", "style"],
+  );
+  assert(CONTENT_COMMANDS.some((command) => command.id === "editor.save"));
 });

@@ -6,7 +6,6 @@
  * @module
  */
 
-import { useSignal } from "@preact/signals";
 import type { VNode } from "preact";
 import type { EditorContext, EditorPanel } from "../extensions/define_extension.ts";
 import { clampDockSize, type DockLayout } from "./layout_store.ts";
@@ -18,14 +17,16 @@ export interface DockProps {
   readonly layout: DockLayout;
   readonly onLayout: (layout: DockLayout) => void;
   readonly onHide: (panel: string) => void;
+  /** The active tab's panel name (null: the first panel). */
+  readonly active: string | null;
+  readonly onActivate: (panel: string) => void;
   readonly context: EditorContext;
 }
 
 /** One dock with its panels as tabs. */
 export function Dock(props: DockProps): VNode | null {
-  const active = useSignal<string | null>(null);
   if (props.panels.length === 0) return null;
-  const current = props.panels.find((panel) => panel.name === active.value) ?? props.panels[0];
+  const current = props.panels.find((panel) => panel.name === props.active) ?? props.panels[0];
   const { side, layout } = props;
   const sizeStyle = side === "bottom" ? `height:${layout.size}px` : `width:${layout.size}px`;
   const startResize = (event: PointerEvent) => {
@@ -71,7 +72,7 @@ export function Dock(props: DockProps): VNode | null {
             role="tab"
             aria-selected={panel === current}
             onClick={() => {
-              active.value = panel.name;
+              props.onActivate(panel.name);
               if (layout.collapsed) props.onLayout({ ...layout, collapsed: false });
             }}
           >

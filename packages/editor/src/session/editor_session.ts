@@ -10,7 +10,7 @@
 
 import { computed, type ReadonlySignal, signal } from "@preact/signals";
 import type { Perspective, Vec3 } from "@toyart/core";
-import type { LevelDocument } from "@toyart/world";
+import type { LevelDocument, LevelSettings } from "@toyart/world";
 import { createEditorCamera } from "../camera/editor_camera.ts";
 import type { CommandStack } from "../commands/command.ts";
 import { createCommandStack } from "../commands/command_stack.ts";
@@ -18,19 +18,26 @@ import { entityByUid } from "../commands/entity_values.ts";
 import { buildExtensionRegistry } from "../extensions/extension_registry.ts";
 import type { EditorHost } from "../host.ts";
 import { createSelection, type Selection } from "../selection/selection.ts";
-import { CONTENT_COMMANDS, CONTENT_PANELS } from "../content_panels.ts";
+import { CONTENT_COMMANDS, CONTENT_GIZMOS, CONTENT_PANELS } from "../content_panels.ts";
 import { builtInCommands } from "../palette/builtin_commands.ts";
 import { builtInPanels } from "../shell/builtin_panels.tsx";
 import {
   createEditorUiState,
   registerSessionInternals,
   type SessionInternals,
+  showPanel,
 } from "./editor_state.ts";
 import { loadBaseDocument } from "./mode.ts";
 import { createTestRunControl, type TestRunControl } from "./test_run.ts";
-import { resetWorkingDocument, workingDocument } from "./working_document.ts";
-import { runLevelScript, syncHierarchy } from "./world_seams.ts";
+import {
+  onWorkingDocumentChange,
+  resetWorkingDocument,
+  workingDocument,
+} from "./working_document.ts";
+import { syncHierarchy } from "@toyart/core";
+import { runLevelScript } from "@toyart/world";
 import { createSessionLoader, type SessionLoader } from "./session_loader.ts";
+import { createTestHooks, type EditorTestHooks } from "./test_hooks.ts";
 
 /** Edit Mode on one Game. */
 export interface EditorSession {
@@ -42,6 +49,18 @@ export interface EditorSession {
   readonly commands: CommandStack;
   readonly selection: Selection;
   readonly testRun: TestRunControl;
+  /** The Edit State's Level settings (base settings plus `setLevelSettingsCommand`s, §13.2). */
+  readonly levelSettings: ReadonlySignal<LevelSettings>;
+  /** After a save: `base` becomes `document` (the Edit State and the undo history stay). */
+  setBase(document: LevelDocument, revision?: string | null): void;
+  /** Opens another Level document as the Edit State (clears history and Selection, §13). */
+  loadLevel(document: LevelDocument, revision: string | null): void;
+  /** Selects `uid`, frames it and asks the inspector to show `component`/`path` (Problems panel). */
+  focus(uid: string, component?: string, path?: string): void;
+  /** Shows the game camera's view instead of the editor camera while `on` (layers "Preview"). */
+  previewGameCamera(on: boolean): void;
+  /** The §21.4 test hooks (`__toyart.editor` after load; the engine supplies open/close/toggle). */
+  readonly testHooks: EditorTestHooks;
   /** Enters Edit Mode (called by the engine on open/toggle). */
   enter(): Promise<void>;
   /** Leaves Edit Mode into a Test Run. */
@@ -64,6 +83,10 @@ export function createEditorSession(host: EditorHost, mount?: SessionMount): Edi
   let releaseHold: (() => void) | null = null;
   let releaseContext: (() => void) | null = null;
   const changes = signal(0);
+  const workingVersion = signal(0);
+  onWorkingDocumentChange(world, (document) => {
+    workingVersion.value = document.version;
+  });
   const afterChange = () => {
     syncHierarchy(world);
     host.physics?.syncNow();
@@ -102,7 +125,7 @@ export function createEditorSession(host: EditorHost, mount?: SessionMount): Edi
     world,
     time: host.time,
     step: (ticks) => host.step(ticks),
-    runLevelScript: () => runLevelScript(world, base.value),
+    runLevelScript: () => runLevelScript(world),
     leaveEdit: () => {
       camera.suspend();
       releaseEdit();
@@ -118,6 +141,7 @@ export function createEditorSession(host: EditorHost, mount?: SessionMount): Edi
   });
 
   let unmount: (() => void) | null = null;
+  let hooks: EditorTestHooks | null = null;
   const loader: SessionLoader = createSessionLoader({
     host,
     base,
@@ -142,6 +166,31 @@ export function createEditorSession(host: EditorHost, mount?: SessionMount): Edi
     commands,
     selection,
     testRun,
+    levelSettings: computed(() => {
+      void changes.value;
+      void workingVersion.value;
+      return workingDocument(world).settings;
+    }),
+    setBase(document, revision) {
+      loader.setBase(document, revision === undefined ? loader.baseRevision.peek() : revision);
+    },
+    loadLevel(document, revision) {
+      loader.loadEditState(document, revision);
+    },
+    focus(uid, component, path) {
+      selection.set([uid]);
+      showPanel(internals, "inspector");
+      ui.focusField.value = component === undefined ? null : { uid, component, path: path ?? "" };
+      void internals.runCommand("editor.focus");
+    },
+    previewGameCamera(on) {
+      if (on) camera.suspend();
+      else if (inEdit.value) camera.activate(perspective());
+    },
+    get testHooks(): EditorTestHooks {
+      hooks ??= createTestHooks(session);
+      return hooks;
+    },
     enter: () => loader.enter(),
     leave() {
       if (inEdit.value && !testRun.active.value) testRun.start();
@@ -158,7 +207,11 @@ export function createEditorSession(host: EditorHost, mount?: SessionMount): Edi
   const panels = [...builtInPanels(), ...CONTENT_PANELS];
   const everyPanel = [...panels, ...host.extensions.flatMap((extension) => extension.panels ?? [])];
   const extensions = buildExtensionRegistry(
-    { panels, commands: [...builtInCommands(everyPanel), ...CONTENT_COMMANDS] },
+    {
+      panels,
+      gizmos: CONTENT_GIZMOS,
+      commands: [...builtInCommands(everyPanel), ...CONTENT_COMMANDS],
+    },
     host.extensions,
   );
   const internals: SessionInternals = {

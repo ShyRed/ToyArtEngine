@@ -16,7 +16,7 @@ import {
   type Vec3,
   type World,
 } from "@toyart/core";
-import type { LevelSettingsV3 } from "../save/seams.ts";
+import type { LevelSettings } from "@toyart/world";
 import { findReferences, unknownKeys } from "./field_walk.ts";
 
 /** Delay between the last command and the next collection (TUNED). */
@@ -42,7 +42,7 @@ export function collectProblems(
   world: World,
   registry: RegistryView,
   assets: Pick<AssetRegistry, "has">,
-  settings: LevelSettingsV3,
+  settings: LevelSettings,
 ): readonly EditorProblem[] {
   const problems: EditorProblem[] = [];
   const stableIds = world.resource("stableIds");
@@ -127,7 +127,7 @@ function checkEntity(
 /** TAE9609 (no default spawn point) and TAE9610 (a spawn point below the kill plane or out of bounds). */
 function checkSpawnPoints(
   world: World,
-  settings: LevelSettingsV3,
+  settings: LevelSettings,
   problems: EditorProblem[],
 ): void {
   const wanted = settings.spawnPoint ?? DEFAULT_SPAWN_POINT;
@@ -161,7 +161,7 @@ function checkSpawnPoints(
 }
 
 /** Why a spawn point position is outside the Level, or null when it is inside. */
-function outsideReason(position: Vec3, settings: LevelSettingsV3): string | null {
+function outsideReason(position: Vec3, settings: LevelSettings): string | null {
   if (settings.killPlaneY !== undefined && position.y < settings.killPlaneY) {
     return `lies below the kill plane (y ${position.y} < ${settings.killPlaneY})`;
   }

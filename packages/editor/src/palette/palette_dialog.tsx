@@ -8,9 +8,9 @@
 
 import { useSignal } from "@preact/signals";
 import type { VNode } from "preact";
-import { useEffect, useRef } from "preact/hooks";
+import { useLayoutEffect, useRef } from "preact/hooks";
 import type { SessionInternals } from "../session/editor_state.ts";
-import { shortcutLabel } from "../shortcuts/shortcut_match.ts";
+import { shortcutLabel } from "@toyart/input";
 import { rankCommands, rememberCommand } from "./palette_ranking.ts";
 
 /** The palette (rendered while `ui.paletteOpen`). */
@@ -19,7 +19,8 @@ export function PaletteDialog({ internals }: { readonly internals: SessionIntern
   const query = useSignal("");
   const active = useSignal(0);
   const input = useRef<HTMLInputElement>(null);
-  useEffect(() => input.current?.focus(), []);
+  // On commit, not after paint: keys typed right after the shortcut must reach the search field.
+  useLayoutEffect(() => input.current?.focus(), []);
   const ranked = rankCommands(internals.commands(), query.value, ui.recentCommands.value);
   const close = () => {
     ui.paletteOpen.value = false;

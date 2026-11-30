@@ -46,14 +46,42 @@ function isThree(specifier: string): boolean {
     /\/node_modules\/(\.deno\/)?three[@/]/.test(specifier);
 }
 
+/**
+ * The modules the editor loads at run time: everything reachable from its public module through
+ * code imports (static and dynamic). Type-only imports (`import type` of `@toyart/render` and
+ * `@toyart/physics`) are erased and load nothing.
+ */
+function runtimeModules(info: Info, root: string): Set<string> {
+  const bySpecifier = new Map(info.modules.map((module) => [module.specifier, module]));
+  const reached = new Set<string>([root]);
+  const queue = [root];
+  while (queue.length > 0) {
+    const module = bySpecifier.get(queue.pop()!);
+    for (const dependency of module?.dependencies ?? []) {
+      const target = dependency.code?.specifier;
+      if (target === undefined || reached.has(target)) continue;
+      reached.add(target);
+      queue.push(target);
+    }
+  }
+  return reached;
+}
+
 Deno.test("E7: the editor's import graph (dynamic imports too) has no engine and no three.js", async () => {
   const info = await editorInfo();
   const fromEditor = info.modules.filter((module) => module.specifier.startsWith(editorDirHref));
   assert(fromEditor.length > 0, "the editor's modules were listed");
+  const loaded = runtimeModules(info, new URL("mod.ts", editorDirHref).href);
   const violations: string[] = [];
   for (const module of info.modules) {
+    const ownModule = module.specifier.startsWith(editorDirHref);
+    if (!ownModule && !loaded.has(module.specifier)) continue;
     for (const dependency of module.dependencies ?? []) {
-      for (const target of [dependency.code?.specifier, dependency.type?.specifier]) {
+      // The editor's own files name neither, not even as types; loaded modules never load them.
+      const targets = ownModule
+        ? [dependency.code?.specifier, dependency.type?.specifier]
+        : [dependency.code?.specifier];
+      for (const target of targets) {
         if (target === undefined) continue;
         if (target.startsWith(engineDirHref)) violations.push(`${module.specifier} -> ${target}`);
         if (isThree(target)) violations.push(`${module.specifier} -> ${target} (three.js)`);
@@ -61,6 +89,10 @@ Deno.test("E7: the editor's import graph (dynamic imports too) has no engine and
     }
   }
   assertEquals(violations, []);
+  assert(
+    [...loaded].every((specifier) => !specifier.includes("/packages/render/")),
+    "render is imported for types only",
+  );
 });
 
 /** The literal gate of `loadEditorModule` (comments removed, whitespace collapsed). */

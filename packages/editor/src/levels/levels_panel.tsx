@@ -56,7 +56,7 @@ function LevelsPanelView(props: { readonly context: ContentContext }): VNode {
   useEffect(() => void refresh(), [documents]);
   if (documents === null) {
     return (
-      <section data-editor-panel="levels" aria-label="Levels">
+      <section aria-label="Levels">
         <p role="status">
           TAE9606 Level management needs a Game server (run the Game with its server).
         </p>
@@ -78,7 +78,7 @@ function LevelsPanelView(props: { readonly context: ContentContext }): VNode {
   };
   const current = state.save.target.value?.id ?? null;
   return (
-    <section data-editor-panel="levels" aria-label="Levels">
+    <section aria-label="Levels">
       <div class="toyart-editor-toolbar-row">
         <button
           type="button"

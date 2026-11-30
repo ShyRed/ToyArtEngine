@@ -10,7 +10,7 @@
 
 import { formatDocument } from "@toyart/assets";
 import type { World } from "@toyart/core";
-import { type LevelDocument, levelDocumentFromWorld } from "@toyart/world";
+import { type LevelDocument, levelDocumentFromWorld, type LevelSettings } from "@toyart/world";
 import type { ProjectDocumentsClient } from "./seams.ts";
 
 /** The save error codes the flow reports (catalog: `src/editor_errors.ts`). */
@@ -54,16 +54,25 @@ export interface LevelSaveText {
 
 /**
  * `formatDocument(levelDocumentFromWorld(world, { base, removeMissing: true }))` with the working
- * entry order applied (§12.2). Entities deleted in the editor retire their ids.
+ * entry order and Level settings applied (§12.2, §13.2). Entities deleted in the editor retire
+ * their ids.
  */
 export function levelSaveText(
   world: World,
   base: LevelDocument,
   entryOrder?: readonly string[],
+  settings?: LevelSettings,
 ): LevelSaveText {
   const saved = levelDocumentFromWorld(world, { base, removeMissing: true });
-  const document = applyEntryOrder(saved, entryOrder);
+  const ordered = applyEntryOrder(saved, entryOrder);
+  const document = settings === undefined ? ordered : withSettings(ordered, settings);
   return { document, text: formatDocument(document) };
+}
+
+/** `document` with `settings` (none when empty). */
+function withSettings(document: LevelDocument, settings: LevelSettings): LevelDocument {
+  const { settings: _old, ...rest } = document;
+  return Object.keys(settings).length === 0 ? rest as LevelDocument : { ...rest, settings };
 }
 
 /** What a save asks for. */

@@ -11,6 +11,7 @@ import type { DocumentChange } from "./content_tools.ts";
 import type { ChangeGroup, ConflictChoice, ConflictModel } from "./conflict.ts";
 import { contentStateOf } from "./content_state.ts";
 import type { ContentContext } from "./seams.ts";
+import { openLevel } from "../levels/levels_panel.tsx";
 import { NewLevelDialog } from "../levels/new_level_dialog.tsx";
 import { CreatePrefabDialog } from "../prefab_editing/create_prefab_dialog.tsx";
 
@@ -204,7 +205,15 @@ export function ContentDialogs(props: { readonly context: ContentContext }): VNo
           state={state}
           onDone={(outcome) => {
             close();
-            if (outcome !== null) state.save.toast(outcome.message);
+            if (outcome === null) return;
+            state.save.toast(outcome.message);
+            // A created Level opens at once, unless that would drop unsaved edits (§13.2).
+            if (!outcome.ok) return;
+            if (props.context.session.dirty.value) {
+              state.save.toast(`Save this Level, then open ${outcome.id} in the Levels panel.`);
+            } else {
+              void openLevel(props.context, outcome.id);
+            }
           }}
         />
       )}

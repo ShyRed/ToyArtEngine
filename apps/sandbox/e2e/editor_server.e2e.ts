@@ -27,6 +27,7 @@ import {
   EDITOR_ROOT,
   editorState,
   enclosingRect,
+  frameSelection,
   openEditor,
   positionOf,
   pressShortcut,
@@ -44,6 +45,18 @@ const MOVE_M = 2;
 const NEW_LEVEL = "e2e-new";
 const UPLOAD_NAME = "e2e-dot.png";
 
+/**
+ * The Development CSP plus `'unsafe-eval'` in `script-src`: `level.assets-demo` has KTX2 textures,
+ * and three's Basis transcoder (an Emscripten embind build, run in the KTX2Loader worker) creates
+ * functions with `new Function`, which the engine default CSP blocks. Open problem of M08: the
+ * default CSP and the KTX2 transcoder disagree (decide the policy or ship a CSP-safe transcoder);
+ * until then this test, which needs the textured Level, relaxes it for its DevHost only.
+ */
+const KTX2_DEV_CSP = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval' 'unsafe-eval'; " +
+  "style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; " +
+  "connect-src 'self' data: blob: ws: wss:; worker-src 'self' blob:; media-src 'self' blob:; " +
+  "object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'";
+
 /** Opens the sandbox through the DevHost and waits until ready; console errors are collected. */
 async function openPage(browser: Browser, host: DevHost) {
   const context = await browser.newContext({ viewport: VIEWPORT, deviceScaleFactor: 1 });
@@ -51,10 +64,11 @@ async function openPage(browser: Browser, host: DevHost) {
   page.setDefaultTimeout(120_000);
   const consoleErrors: string[] = [];
   page.on("console", (m) => {
-    // The Level's missing pedestal Asset and the conflict (TAE9602) of step 2 are intended.
+    // The Level's missing pedestal Asset and the conflict of step 2 (TAE9602, and the browser's own
+    // log line of the 409 answer to the stale save) are intended.
     if (
       m.type() === "error" && !EXPECTED_CONSOLE_ERROR.test(m.text()) &&
-      !m.text().includes("TAE9602")
+      !m.text().includes("TAE9602") && !m.text().includes("status of 409 (Conflict)")
     ) {
       consoleErrors.push(m.text());
     }
@@ -124,12 +138,19 @@ async function moveSaveReloadAndConflict(browser: Browser, host: DevHost, conten
     const before = await Promise.all(CRATES.map((uid) => positionOf(page, uid)));
 
     // 1. Box select, snapped 2 m move, save, reload.
+    // Frame both crates (the docks may cover them in the first view), then select by box.
+    await select(page, CRATES);
+    await frameSelection(page);
+    await select(page, []);
     const rect = await enclosingRect(page, CRATES);
     await boxSelect(page, rect.from, rect.to);
     const selected = (await editorState(page)).selection;
     for (const uid of CRATES) assert(selected.includes(uid), `${uid} in ${selected.join(", ")}`);
-    await select(page, CRATES); // move exactly the two crates
+    // Move exactly the two crates; the last one is the primary (the gizmo pivot), and crate-1 sits
+    // on the 0.25 m snapping grid, so a snapped drag moves both by exactly 2 m.
+    await select(page, [CRATES[1], CRATES[0]]);
     await pressShortcut(page, "KeyW");
+    await frameSelection(page);
     await dragMoveX(page, CRATES[0], MOVE_M);
     assertEquals((await editorState(page)).dirty, true);
     await pressShortcut(page, "Control+KeyS");
@@ -144,19 +165,20 @@ async function moveSaveReloadAndConflict(browser: Browser, host: DevHost, conten
 
     // 2. A stale revision opens the conflict dialog; Overwrite saves ours.
     await openEditor(page);
-    await select(page, [CRATES[1]]);
+    await select(page, [CRATES[0]]); // on the grid: a snapped 1 m drag is exact
     await pressShortcut(page, "KeyW");
-    await dragMoveX(page, CRATES[1], 1);
+    await frameSelection(page);
+    await dragMoveX(page, CRATES[0], 1);
     const theirs = JSON.parse(await Deno.readTextFile(levelFile)) as { doc?: string };
     theirs.doc = "Changed on disk behind the editor (editor_server.e2e.ts).";
     await Deno.writeTextFile(levelFile, JSON.stringify(theirs, null, 2) + "\n");
     await pressShortcut(page, "Control+KeyS");
     const dialog = page.locator('[data-editor-dialog="conflict"]');
     await dialog.waitFor();
-    assert((await dialog.innerText()).includes(CRATES[1]), "the diff names the moved crate");
+    assert((await dialog.innerText()).includes(CRATES[0]), "the diff names the moved crate");
     await dialog.getByRole("button", { name: /overwrite/i }).click();
     await waitForSaved(page);
-    assertEquals(await fileX(levelFile, CRATES[1]), before[1]!.x + MOVE_M + 1);
+    assertEquals(await fileX(levelFile, CRATES[0]), before[0]!.x + MOVE_M + 1);
     assertEquals(consoleErrors, []);
   } finally {
     await context.close();
@@ -193,6 +215,9 @@ async function newLevelAndUpload(browser: Browser, host: DevHost, content: strin
 
     // 4. Upload a PNG by dropping it on the assets panel.
     const png = await encodePng({ width: 2, height: 2, rgba: new Uint8Array(16).fill(200) });
+    // The bottom dock (assets, problems) starts collapsed: expand it, as a user would.
+    const expand = page.getByRole("button", { name: "Expand bottom dock" });
+    if (await expand.count() > 0) await expand.click();
     const panel = page.locator('[data-editor-panel="assets"]');
     await panel.waitFor();
     await panel.evaluate((element, [name, bytes]) => {
@@ -231,12 +256,14 @@ Deno.test({
     let host: DevHost | null = null;
     let browser: Browser | null = null;
     try {
-      host = await startDevHost(roots, `http://localhost:${vitePort}`);
+      host = await startDevHost(roots, `http://localhost:${vitePort}`, {
+        TOYART__SECURITY__CONTENTSECURITYPOLICY: KTX2_DEV_CSP,
+      });
       browser = await launchSwiftShader();
       await moveSaveReloadAndConflict(browser, host, roots.content);
       await newLevelAndUpload(browser, host, roots.content);
     } catch (error) {
-      const reason = error instanceof Error ? error.message : String(error);
+      const reason = error instanceof Error ? error.stack ?? error.message : String(error);
       throw new Error(`${reason}\n--- DevHost output ---\n${host?.log.join("") ?? ""}`);
     } finally {
       await browser?.close();

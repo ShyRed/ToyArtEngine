@@ -9,7 +9,7 @@
 import type { VNode } from "preact";
 import type { SessionInternals } from "../session/editor_state.ts";
 import { TEST_RUN_SCALES } from "../session/test_run.ts";
-import { shortcutLabel } from "../shortcuts/shortcut_match.ts";
+import { shortcutLabel } from "@toyart/input";
 
 /** One command button. */
 function ActionButton(

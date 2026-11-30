@@ -10,6 +10,7 @@ import { useSignal } from "@preact/signals";
 import type { VNode } from "preact";
 import { GizmoView } from "../gizmos/gizmo_view.tsx";
 import { PaletteDialog } from "../palette/palette_dialog.tsx";
+import { ContentDialogs } from "../save/save_dialogs.tsx";
 import type { SessionInternals } from "../session/editor_state.ts";
 import { EditorDialog } from "./dialogs.tsx";
 import { Dock } from "./dock.tsx";
@@ -46,9 +47,14 @@ export function EditorShell({ internals }: { readonly internals: SessionInternal
           layout={layout.value[side]}
           onLayout={(dock) => setLayout({ ...layout.value, [side]: dock })}
           onHide={hide}
+          active={ui.activePanels.value[side] ?? null}
+          onActivate={(name) => {
+            ui.activePanels.value = { ...ui.activePanels.value, [side]: name };
+          }}
           context={internals.context}
         />
       ))}
+      <ContentDialogs context={internals.context} />
       {ui.paletteOpen.value ? <PaletteDialog internals={internals} /> : null}
       {ui.dialog.value === null
         ? null
