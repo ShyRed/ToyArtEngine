@@ -5,7 +5,7 @@
       "name": "sandbox",
       "runtimeExecutable": "deno",
       "runtimeArgs": ["task", "dev"],
-      "port": 5173
+      "port": 5080
     },
     {
       "name": "demo",
