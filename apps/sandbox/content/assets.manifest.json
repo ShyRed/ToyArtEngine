@@ -16,15 +16,15 @@
       "type": "data",
       "deps": [],
       "file": "strings/de.strings.json",
-      "hash": "sha256-0c32f790681cdd4742f1b307685e2a630bc86333ab26a43bf5821e9caa7cd35a",
-      "size": 1809
+      "hash": "sha256-72980f2c5b36c6a8b2013f847d696e82196e7060cd486747c66328935ac454d8",
+      "size": 2464
     },
     "data.strings-en": {
       "type": "data",
       "deps": [],
       "file": "strings/en.strings.json",
-      "hash": "sha256-e3344adc5e6a496b5567832aee37ca6e1d6a8d334d36cc5ecf52a785c892e22d",
-      "size": 1722
+      "hash": "sha256-ce454c163d166acf79c435c6f6f520d0e505e09d1d86ebd56e6aeed0577a0563",
+      "size": 2359
     },
     "level.assets-demo": {
       "type": "level",

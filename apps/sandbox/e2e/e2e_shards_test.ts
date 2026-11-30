@@ -9,7 +9,14 @@
 
 import { assert, assertEquals } from "@std/assert";
 import { readVisualManifest } from "../../../tools/visual/visual_manifest.ts";
-import { e2eFiles, matchesFilter, parsePrefixes, SERVED_APPS } from "./serve_and_test.ts";
+import {
+  e2eFiles,
+  isSelfServed,
+  matchesFilter,
+  parsePrefixes,
+  SELF_SERVED_E2E,
+  SERVED_APPS,
+} from "./serve_and_test.ts";
 import { parseVisualShard, shardCases, type VisualShard } from "./visual_runner.ts";
 
 Deno.test("parsePrefixes splits a comma list and treats empty as unset", () => {
@@ -120,6 +127,35 @@ Deno.test("M05 §19.8: ui.e2e.ts and dev_server.e2e.ts run in the ui shard, and 
     assertEquals(runIn, ["ui"], `${file} runs in ${JSON.stringify(runIn)}`);
   }
   assert(matchesFilter("demo.e2e.ts", rest!), "demo.e2e.ts stays in rest");
+});
+
+Deno.test("M06 §16.3: server.e2e.ts runs in the server shard only, and rest skips it", async () => {
+  const shards = await ciShards();
+  const server = shards.find((shard) => shard.name === "server");
+  assertEquals(server?.only, ["server"]);
+  const runIn = shards.filter((shard) => matchesFilter("server.e2e.ts", shard)).map((s) => s.name);
+  assertEquals(runIn, ["server"]);
+  const files = (await Promise.all(SERVED_APPS.map((app) => e2eFiles(app, server!)))).flat();
+  assertEquals(files, ["apps/sandbox/e2e/server.e2e.ts"]);
+});
+
+Deno.test("M06 §16.3: the server shard builds nothing; preview-served files still build", () => {
+  assert(isSelfServed("apps/sandbox/e2e/server.e2e.ts"), "the DevHost and Vite are its own");
+  assert(isSelfServed("assets.e2e.ts"));
+  assert(isSelfServed("dev_server.e2e.ts"));
+  assert(!isSelfServed("ui.e2e.ts"), "ui.e2e.ts reads the preview of the production build");
+  assert(!isSelfServed("apps/sandbox/e2e/hello.e2e.ts"));
+  for (const name of SELF_SERVED_E2E) assert(name.endsWith(".e2e.ts"), name);
+});
+
+Deno.test("M06 §16.3: the server shard sets up .NET (its e2e runs the DevHost)", async () => {
+  const workflow = await Deno.readTextFile(
+    new URL("../../../.github/workflows/ci.yml", import.meta.url),
+  );
+  assert(
+    /- uses: actions\/setup-dotnet@v\d+\s+if: matrix\.shard\.name == 'server'/.test(workflow),
+    "the e2e job sets up .NET for the server shard",
+  );
 });
 
 Deno.test("M05 §19.8: every CI job has a 10-minute timeout", async () => {

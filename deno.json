@@ -86,7 +86,11 @@
   },
   "tasks": {
     "dev": {
-      "description": "Start the sandbox Vite dev server",
+      "description": "Start the DevHost (DEV-07): the server starts the sandbox Vite dev server itself and proxies it with HMR; open http://localhost:5080",
+      "command": "dotnet run --project server/hosts/ToyArtEngine.DevHost"
+    },
+    "dev:vite": {
+      "description": "Start only the sandbox Vite dev server (port 5173), without the server",
       "command": "deno task --cwd apps/sandbox dev"
     },
     "dev:demo": {
@@ -170,7 +174,7 @@
       "command": "deno run --allow-read=apps/sandbox/dist,apps/demo/dist apps/sandbox/check_production_bundle.ts"
     },
     "e2e": {
-      "description": "Playwright e2e tests of the sandbox and the demo game (skipped unless TOYART_E2E=1)",
+      "description": "Playwright e2e tests of the sandbox, the demo game and the DevHost (server.e2e.ts needs .NET; skipped unless TOYART_E2E=1)",
       "command": "deno run -A apps/sandbox/e2e/serve_and_test.ts"
     },
     "visual": {
@@ -184,6 +188,10 @@
     "probe:fps": {
       "description": "Exit criterion 5: headed real-GPU Chromium fps probe on referenceDiorama at high (not part of ci)",
       "command": "deno run -A apps/sandbox/perf/fps_probe.ts"
+    },
+    "server:smoke": {
+      "description": "QA-11 smoke test of a published DevHost binary: fails without a signing key in Production (TAE8501), then health, readiness, index.html headers and a guest sign-in",
+      "command": "deno run --allow-run --allow-net --allow-read --allow-env --allow-write tools/server/aot_smoke.ts"
     },
     "e2e:install": {
       "description": "Install the Playwright Chromium build matching the pinned playwright version",
