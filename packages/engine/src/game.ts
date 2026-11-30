@@ -21,6 +21,7 @@ import type { Renderer } from "@toyart/render";
 import type { GeneratorRegistry } from "@toyart/procgen";
 import type { StyleState } from "@toyart/style";
 import type { ToyArtAutomation } from "./automation.ts";
+import type { EditorControl } from "./editor/editor_control.ts";
 import type { UiRuntime } from "@toyart/ui";
 import type { SettingsStore } from "./settings/settings_store.ts";
 import type { ConsoleCommands } from "./dev/console/console_commands.ts";
@@ -144,7 +145,12 @@ export interface BrowserGame extends GameBase {
     wireframe: boolean;
     readonly draw: DebugDraw;
   };
-  /** Dynamic import of @toyart/editor. TAE9002 when options.editor is false. */
+  /**
+   * The in-game editor (M08 §3.3): F1 or `open()` enters Edit Mode, loading the editor chunk on
+   * first use; `available` says whether the policy and the build allow it.
+   */
+  readonly editor: EditorControl;
+  /** Same as `editor.open()` (kept from M01): TAE9002 when the editor is not available. */
   openEditor(): Promise<void>;
 }
 /** Any Game. */

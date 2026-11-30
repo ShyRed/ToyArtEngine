@@ -72,6 +72,8 @@ export function buildOverlayStructure(document: UiDocument, css: string): Overla
   toastLayer.append(toast, politeRegion, assertiveRegion);
   layers.set("toast", toastLayer);
   layers.set("dev", element("div", { "data-toy-layer": "dev" }));
+  // M08 §19: the in-game editor mounts here, above everything else (its root sets pointer events).
+  layers.set("editor", element("div", { "data-toy-layer": "editor" }));
 
   const created = [style, ...OVERLAY_LAYERS.map((name) => layers.get(name)!)];
   return { created, layers, slots, politeRegion, assertiveRegion };

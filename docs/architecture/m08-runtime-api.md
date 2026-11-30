@@ -271,6 +271,21 @@ export interface EditorControl {
   `__toyart.editor` exposes `open()`, `close()`, `toggle()` and, after load, the session's test
   hooks (§21.3).
 
+Implementation note (stream C): TAE9601 and TAE9611 are raised by the engine before the editor
+loads, or in builds that do not contain it, so their templates live in
+`packages/engine/src/editor/editor_gate_errors.ts`. The editor's catalog does not define them
+again. The policy is pure (`editor/editor_policy.ts`: `resolveEditorPolicy`, `editorGate`,
+`assertEditorMayOpen`). A headless Game has no `game.editor`, and its `state().editor` is
+`{ available: false, mode: "play", loaded: false }`. TAE9002 is also raised after `game.stop()`.
+`__toyart.editor` is an `EditorAutomation` (`automation_editor.ts`): `open`, `close` and `toggle`
+always work. Before the editor loaded, `state()` returns Play Mode defaults, `run()` opens the
+editor first, and `select()` and `dump()` throw TAE9002. After loading, the hooks are the
+session's `testHooks` member, a §21.4 `EditorTestHooks` object without open, close and toggle,
+which stream B1 adds to `EditorSession`. An F1 with Ctrl, Alt, Shift or Meta held is not a toggle.
+In a text field outside the `editor` layer, F1 is ignored. Inside it, F1 is ignored only under
+`[data-editor-dialog="palette"]`. The engine itself never writes `data-toyart-editor`
+(`check:bundle`).
+
 ### 3.4 The Editor Host
 
 The engine passes a host object to the editor; the editor never imports the engine.
@@ -328,6 +343,22 @@ Implementation note (B1): `EditorInput` is `{ contexts.push(name, { reason }), b
 `ViewOverride`) lists the M08 render seams as optional members with the §6.1/§8.1/§14.3/§15.3
 signatures, Entities written structurally as `{ id }`; stream A1's `Renderer` satisfies it and the
 intersection can drop once A1 lands. `HotReplaceReport` is a structural copy of core's (§18).
+
+Implementation note (stream C): the engine builds the host in `editor/editor_host.ts`
+(`EngineEditorHost`, its structural twin), with `extensions` typed as `EditorExtensionLike[]`.
+Each loader runs once; one that fails or does not default-export an Editor Extension is logged and
+skipped. `loadEditState(document)` requests the document through the `level` Resource as a cut
+with `{ script: false }` (`LevelRequestOptions.script`, which stream A2 or integration adds and
+passes on to the document switch). Outside phases, a document whose Assets are loaded switches
+synchronously (M04 §6.6); otherwise it switches once they are loaded. The call then takes the Tick
+hold `"editor"` once. The engine releases that hold when the session's mode turns `"testRun"`
+(`game.editor.mode` → `"play"`) and on `game.stop()`. When a Test Run stops, the editor holds
+Ticks with its own `time.hold("editor")`. On the first open the engine calls `startEditor(host)`
+and then `await session.enter()`, and every later open calls only `enter()`, so `enter()` must be
+safe to call right after `startEditor`. `loadEditorModule` returns the structural
+`EditorModuleLike<Host>` (the import is cast through `unknown` while the editor package is a
+stub); integration replaces the cast with a typed assignment so the host is checked against
+`EditorHost`.
 
 ---
 
@@ -1392,6 +1423,15 @@ base ID is logged as a plain warning naming the ID (TAE7013's template describes
 entries survive base manifest replacements (hot reload) and are dropped when the base gains the
 ID. The source for the merge is the net client's `fetchFile` (§12.1 note).
 
+Implementation note (stream C, engine side): the route needs ProjectViewer, i.e. a signed-in
+Account, so the engine merges when an Account is signed in: after the session restore and after
+every later sign-in (`net/uploads_manifest.ts`, `watchUploadsManifest`). Without a session no
+request is made (Vite alone logs nothing). The start Level waits for a merge already running.
+Uploaded bytes come from `projectAssets(id).source` when the client offers an `AssetSource` that
+sends the access token; otherwise from a plain `fetch(serverUrl + "/" + file)`, which only works if
+the blob route answers without a token (stream A2 decides; see the handoffs). The client and
+`mergeManifest` are read structurally until A2's members exist.
+
 ### 14.3 Thumbnails
 
 ```ts
@@ -1443,6 +1483,13 @@ blend names (the Style registry has no listing). The overrides are edited as a J
 overrides until the inspector's widgets for `stylePresetFields` can be shared. Compare captures at
 192 × 108 px. "Save as Style Preset" stores the resolved blend with `preset.id` = the name and
 document id `data.style-<name>` (create only).
+
+Implementation note (stream C): `glue/style_documents.ts` registers every `data.style-*` manifest
+document before the start Level loads and again on each `assets.onChange` (added or changed); a
+changed preset whose id is already registered with another value logs TAE4013 and applies after
+a reload (the style registry has no replace). Registering `stylePresetDocumentFormat` in
+`assets.formats` (one line in the engine Plugin's setup, next to `engineCatalogFormat`) is left to
+integration, because the format comes from stream A1.
 
 ### 15.2 Physics panel (EDT-17)
 
@@ -1691,6 +1738,19 @@ Implementation note (A2, core part):
   changed when its `fields` differ as JSON; `added`/`removed` are dotted field paths through
   `object` fields ("look.tint"). Docs, defaults, versions and flags are replaced too.
 
+Implementation note (stream C): the transform (`project_hmr.ts`, plugin `toyart-project-hmr`,
+`apply: "serve"`) marks the Game module that calls `defineProject({` in code (comments ignored,
+engine sources and dependencies never); the footer passes `newModule.default` when it is a
+Project Definition, else the first export shaped like one (the sandbox exports `sandboxProject`
+by name). The engine installs `__toyartHot` only under `import.meta.hot` (dynamic import of
+`hot/project_hot_reload.ts`, so production chunks never carry it) and applies a queued update
+after the Frame (`applyPending`, the newest update wins). Level Scripts are swapped without
+re-registering names: in browser dev builds the Project's Level Scripts are registered as
+forwarders to a table (`hot/hot_level_scripts.ts`); new names are reported in `skipped`. Filling
+added fields with defaults on live Entities is `Registry.hotReplace`'s job (core); the engine adds
+nothing there. The report's type is the structural `HotReplaceReportLike` until core exports
+`HotReplaceReport`.
+
 ---
 
 ## 19. Editor shell, layout and CSS
@@ -1717,6 +1777,10 @@ order. When `ui.layer("editor")` returns null (before stream C adds the layer) t
 the Game container. The shell renders with Preact's `render` into the root instead of
 `mountPreact`, because the host's `EditorUi` is a structural subset of `UiRuntime`. A dock shows its
 visible panels as tabs; only the active tab's panel is in the DOM.
+
+Implementation note (stream C): the `editor` layer has `z-index: 8` (above `dev`), and the ui
+focus keeper leaves focus inside the `editor` layer alone while a modal Game Screen is open
+(`screen_focus_keeper.ts`), so editor fields keep focus above a Game menu.
 
 ---
 

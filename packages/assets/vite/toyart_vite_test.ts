@@ -27,14 +27,28 @@ function resolve(plugin: Plugin, specifier: string): Promise<unknown> {
   return hook.call({}, specifier);
 }
 
-Deno.test("toyartVite: Deno resolution first, then the content and no-Game-server plugins", () => {
+Deno.test("toyartVite: Deno resolution first, then content, no-Game-server and Project HMR", () => {
   const plugins = toyartVite();
   const names = plugins.map((plugin) => plugin.name);
-  assert(plugins.length >= 3, `expected the Deno plugins plus two, got ${names.join(", ")}`);
-  assertEquals(names.slice(-2), ["toyart-content", "toyart-no-game-server"]);
-  for (const name of names.slice(0, -2)) {
+  assert(plugins.length >= 4, `expected the Deno plugins plus three, got ${names.join(", ")}`);
+  assertEquals(names.slice(-3), ["toyart-content", "toyart-no-game-server", "toyart-project-hmr"]);
+  for (const name of names.slice(0, -3)) {
     assert(name.startsWith("deno"), `${name} comes from @deno/vite-plugin`);
   }
+});
+
+Deno.test("toyartVite({ editor: true }) defines VITE_TOYART_EDITOR for builds only (M08 §3.2)", () => {
+  assertEquals(
+    toyartVite().some((plugin) => plugin.name === "toyart-editor-build"),
+    false,
+    "no editor flag by default",
+  );
+  const editor = toyartVite({ editor: true }).find((plugin) =>
+    plugin.name === "toyart-editor-build"
+  )!;
+  assertEquals(editor.apply, "build");
+  const config = (editor.config as () => { define: Record<string, string> })();
+  assertEquals(config.define, { "import.meta.env.VITE_TOYART_EDITOR": '"true"' });
 });
 
 Deno.test("toyartVite: the content plugin serves the Content Folder, 'content' by default", () => {

@@ -158,6 +158,36 @@ Deno.test("M06 §16.3: the server shard sets up .NET (its e2e runs the DevHost)"
   );
 });
 
+Deno.test("M08 §21.3: the editor e2e files run in the editor shard only, and rest skips them", async () => {
+  const shards = await ciShards();
+  const editor = shards.find((shard) => shard.name === "editor");
+  assertEquals(editor?.only, ["editor"]);
+  const rest = shards.find((shard) => shard.name === "rest");
+  assert(rest?.skip?.includes("editor"), `rest skips ${JSON.stringify(rest?.skip)}`);
+  const files = (await Promise.all(SERVED_APPS.map((app) => e2eFiles(app, editor!)))).flat();
+  assertEquals(files, [
+    "apps/sandbox/e2e/editor.e2e.ts",
+    "apps/sandbox/e2e/editor_dev.e2e.ts",
+    "apps/sandbox/e2e/editor_server.e2e.ts",
+  ]);
+});
+
+Deno.test("M08 §21.3: editor_server and editor_dev serve themselves; editor.e2e.ts uses the preview", () => {
+  assert(isSelfServed("apps/sandbox/e2e/editor_server.e2e.ts"), "the DevHost on a temp copy");
+  assert(isSelfServed("apps/sandbox/e2e/editor_dev.e2e.ts"), "Vite dev on a temp copy");
+  assert(!isSelfServed("apps/sandbox/e2e/editor.e2e.ts"), "the automation build's preview");
+});
+
+Deno.test("M08 §21.3: the editor shard sets up .NET (editor_server.e2e.ts runs the DevHost)", async () => {
+  const workflow = await Deno.readTextFile(
+    new URL("../../../.github/workflows/ci.yml", import.meta.url),
+  );
+  assert(
+    /- uses: actions\/setup-dotnet@v\d+\s+if: [^\n]*matrix\.shard\.name == 'editor'/.test(workflow),
+    "the e2e job sets up .NET for the editor shard",
+  );
+});
+
 Deno.test("M05 §19.8: every CI job has a 10-minute timeout", async () => {
   const workflow = await Deno.readTextFile(
     new URL("../../../.github/workflows/ci.yml", import.meta.url),

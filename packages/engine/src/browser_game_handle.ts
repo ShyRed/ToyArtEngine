@@ -33,6 +33,10 @@ import { attachUiWiring, type DevKeys, installDevKeys, type UiWiring } from "./g
 import { installToyartGlobals, removeToyartGlobals } from "./toyart_global.ts";
 import type { LogBook } from "./log_book.ts";
 import { isTouchDevice, type ResolvedBrowser, resolveStartLevel } from "./resolve_options.ts";
+import { type BrowserEditor, createBrowserEditor } from "./editor/browser_editor.ts";
+import type { EditorControl, EditorControlInternal } from "./editor/editor_control.ts";
+import type { HotLevelScripts } from "./hot/hot_level_scripts.ts";
+import type { HotGlobals, ProjectHotReload } from "./hot/project_hot_reload.ts";
 
 const engineLog = getLogger("engine");
 
@@ -48,6 +52,7 @@ export class BrowserGameHandle extends GameHandle implements BrowserGame {
   readonly kind = "browser" as const;
   readonly renderer: Renderer;
   readonly debug: DebugHandle;
+  readonly editor: EditorControl;
 
   readonly #options: BrowserGameOptions;
   readonly #resolved: ResolvedBrowser;
@@ -67,6 +72,12 @@ export class BrowserGameHandle extends GameHandle implements BrowserGame {
   #frameRequest: number | null = null;
   #lastFrameTime: number | null = null;
   #stopWatchingVisibility: (() => void) | null = null;
+  /** The in-game editor wiring (M08 §3). */
+  readonly #editor: BrowserEditor;
+  /** Behavior hot reload (M08 §18), dev server only. */
+  #hot: ProjectHotReload | null = null;
+  #removeHotGlobal: (() => void) | null = null;
+  readonly #hotScripts: HotLevelScripts;
 
   constructor(
     simulation: Simulation,
@@ -76,16 +87,25 @@ export class BrowserGameHandle extends GameHandle implements BrowserGame {
     renderPlugin: RenderPlugin,
     overlayRef: { current: DebugOverlay | null },
     prewarm: LevelPrewarm,
+    hotScripts: HotLevelScripts,
   ) {
     const renderer = renderPlugin.renderer;
     if (renderer === undefined) throw new Error("render Plugin in browser mode has no renderer");
-    super(simulation, logBook, resolveStartLevel(options), renderer, options.levels);
+    super(
+      simulation,
+      logBook,
+      resolveStartLevel(options),
+      renderer,
+      options.levels,
+      options.project?.name ?? null,
+    );
     this.renderer = renderer;
     this.#options = options;
     this.#resolved = resolved;
     this.#renderPlugin = renderPlugin;
     this.#overlayRef = overlayRef;
     this.#prewarm = prewarm;
+    this.#hotScripts = hotScripts;
     this.debug = createDebugHandle(
       overlayRef,
       resolved.debug,
@@ -93,15 +113,21 @@ export class BrowserGameHandle extends GameHandle implements BrowserGame {
       this.world.resource("physics"),
       this.renderer,
     );
+    this.#editor = createBrowserEditor(this, options, () => this.#hot);
+    this.editor = this.#editor.control;
   }
 
-  async openEditor(): Promise<void> {
-    this.assertUsable("openEditor()");
-    if (this.#options.editor !== true) {
-      throw engineErrors.editorDisabled({ method: "openEditor()" });
+  openEditor(): Promise<void> {
+    try {
+      this.assertUsable("openEditor()");
+    } catch (error) {
+      return Promise.reject(error);
     }
-    const editor = await import("@toyart/editor");
-    engineLog.info(`${editor.editorInfo.name} has no Edit Mode yet (EDT features arrive in M08).`);
+    return this.editor.open();
+  }
+
+  protected override editorControl(): EditorControlInternal {
+    return this.#editor.control;
   }
 
   protected async startPlatform(): Promise<void> {
@@ -145,7 +171,7 @@ export class BrowserGameHandle extends GameHandle implements BrowserGame {
       document: view.document,
       projector: createUiProjector(this.renderer),
       debugKeys: this.#resolved.debug,
-      editor: this.#options.editor === true,
+      editor: this.editor.available,
     });
     this.#uiWiring = ui;
 
@@ -201,7 +227,15 @@ export class BrowserGameHandle extends GameHandle implements BrowserGame {
         const hot = import.meta.hot as ContentHotChannel;
         this.#disconnectContent = connectContentChannel(this.world, hot, wiring);
       }
+      // M08 §18: the Project Definition's HMR update arrives through globalThis.__toyartHot.
+      const reload = await import("./hot/project_hot_reload.ts");
+      if (!this.isStopped) {
+        this.#hot = reload.createProjectHotReload(this.registry, this.#hotScripts);
+        this.#removeHotGlobal = reload.installToyartHot(view as HotGlobals, this.#hot);
+      }
     }
+    // M08 §3.3: F1 toggles the editor through a DOM listener (Ticks may be held in Edit Mode).
+    this.#editor.attach({ keyboard: view, container, editorLayer: () => ui.layer("editor") });
 
     if (this.#resolved.automation) installToyartGlobals(view, this.automation);
 
@@ -223,13 +257,15 @@ export class BrowserGameHandle extends GameHandle implements BrowserGame {
   }
 
   protected stopPlatform(): void {
+    this.#editor.dispose(); // the session unmounts before the Overlay goes away
     this.#teardown();
     this.#renderPlugin.stop?.();
   }
 
   /**
-   * Cancel the loop, detach devices and the content channel, remove the globals, the dev keys and
-   * panels, the fade, the debug overlay, the ui wiring (Overlay layers) and the Overlay root.
+   * Cancel the loop, detach devices and the content channel, remove the globals, F1, the hot
+   * reload global, the dev keys and panels, the fade, the debug overlay, the ui wiring (Overlay
+   * layers) and the Overlay root.
    */
   #teardown(): void {
     this.#prewarm.attach(null);
@@ -237,6 +273,10 @@ export class BrowserGameHandle extends GameHandle implements BrowserGame {
     this.#frameRequest = null;
     this.#stopWatchingVisibility?.();
     this.#stopWatchingVisibility = null;
+    this.#editor.detach();
+    this.#removeHotGlobal?.();
+    this.#removeHotGlobal = null;
+    this.#hot = null;
     this.#devKeys?.dispose();
     this.#devKeys = null;
     this.#detachDevices?.();
@@ -279,6 +319,7 @@ export class BrowserGameHandle extends GameHandle implements BrowserGame {
         this.simulation.advance(delta);
         this.assetSeams.endFrame(); // AST-10: after render.draw
         this.#fade?.update();
+        this.#hot?.applyPending(); // M08 §18: at a Frame boundary, never inside a Tick
       } catch (error) {
         // Only the "throw" policy gets here (the browser default is "pause"): stop looping.
         failed = true;

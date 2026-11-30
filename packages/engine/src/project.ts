@@ -43,6 +43,20 @@ export interface ProjectDefinition {
   readonly assets?: Omit<AssetOptions, "manifest" | "source">;
   /** UI options (String Tables, default locale, Glyph Set; M05 §16.1); createGame({ ui }) wins per field. */
   readonly ui?: UiOptions;
+  /** Editor settings of this Project (EDT-19). */
+  readonly editor?: ProjectEditorOptions;
+}
+
+/** Editor settings of a Project (M08 §3.1). */
+export interface ProjectEditorOptions {
+  /** Lazy loaders of Editor Extensions; called once, when the editor first opens. */
+  readonly extensions?: readonly (() => Promise<{ readonly default: EditorExtensionLike }>)[];
+}
+
+/** Structural type of `defineEditorExtension(...)`'s result (the engine never imports the editor). */
+export interface EditorExtensionLike {
+  readonly kind: "editorExtension";
+  readonly name: string;
 }
 
 /** Lower-case kebab project names. */
@@ -75,10 +89,16 @@ function projectProblem(definition: ProjectDefinition): string | undefined {
       return `Level Script "${name}" must be a function`;
     }
   }
+  const extensions = definition.editor?.extensions;
+  if (extensions !== undefined) {
+    if (!Array.isArray(extensions) || extensions.some((loader) => typeof loader !== "function")) {
+      return "editor.extensions must be a list of loaders, each a function returning a dynamic import of an Editor Extension module";
+    }
+  }
   return undefined;
 }
 
-/** Validates (TAE9012: name pattern, startLevel prefix, levelScripts names) and returns the definition frozen. */
+/** Validates (TAE9012: name pattern, startLevel prefix, levelScripts names, editor loaders) and returns the definition frozen. */
 export function defineProject(definition: ProjectDefinition): ProjectDefinition {
   const reason = projectProblem(definition);
   if (reason !== undefined) {

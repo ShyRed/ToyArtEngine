@@ -9,11 +9,19 @@ import deno from "@deno/vite-plugin";
 import type { Plugin } from "vite";
 import { toyartContentPlugin } from "./content_plugin.ts";
 import { toyartNoGameServerPlugin } from "./no_game_server_plugin.ts";
+import { toyartProjectHmrPlugin } from "./project_hmr.ts";
 
 /** Options of {@link toyartVite}. */
 export interface ToyartViteOptions {
   /** Content Folder relative to the Vite root. Default "content". */
   readonly content?: string;
+  /**
+   * Ship the in-game editor in production builds (M08 §3.2, PERF-09): defines
+   * `import.meta.env.VITE_TOYART_EDITOR` as "true", so the editor's lazy chunk is built. Opening it
+   * also needs `createGame({ editor: "ship" })` and the `editor` or `admin` role. Default false: a
+   * production build contains no editor code.
+   */
+  readonly editor?: boolean;
 }
 
 /** The Content Folder {@link toyartVite} serves when no `content` option is given. */
@@ -21,7 +29,8 @@ export const DEFAULT_CONTENT_FOLDER = "content";
 
 /**
  * Every Vite plugin a Game needs, in order: Deno resolution (`@deno/vite-plugin`, with POSIX
- * paths on Windows), the content plugin (M04) and the no-Game-server plugin (M06).
+ * paths on Windows), the content plugin (M04), the no-Game-server plugin (M06), the Project
+ * Definition hot update (M08 §18, dev server only) and, with `editor: true`, the editor build flag.
  *
  * A Game's `vite.config.ts` imports it from `@toyart/engine/vite` and passes the list as is:
  * `defineConfig({ plugins: toyartVite() })`.
@@ -33,7 +42,22 @@ export function toyartVite(options: ToyartViteOptions = {}): Plugin[] {
     toyartContentPlugin({ root: options.content ?? DEFAULT_CONTENT_FOLDER }),
     // Vite alone (dev:vite, vite preview) has no Game server: the session restore finds no session.
     toyartNoGameServerPlugin(),
+    // Dev server: a changed Behavior reaches the running Game without a page reload (EDT-26).
+    toyartProjectHmrPlugin(),
+    ...(options.editor === true ? [toyartEditorBuildPlugin()] : []),
   ];
+}
+
+/**
+ * Production builds with the editor (M08 §3.2): `import.meta.env.VITE_TOYART_EDITOR` is "true",
+ * so the engine's literal editor gate keeps the dynamic `import("@toyart/editor")` and its chunk.
+ */
+export function toyartEditorBuildPlugin(): Plugin {
+  return {
+    name: "toyart-editor-build",
+    apply: "build",
+    config: () => ({ define: { "import.meta.env.VITE_TOYART_EDITOR": JSON.stringify("true") } }),
+  };
 }
 
 /** A Windows path with backslashes, e.g. "C:\\repo\\packages\\core\\mod.ts". */

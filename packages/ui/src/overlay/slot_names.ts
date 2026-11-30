@@ -34,8 +34,16 @@ export const OVERLAY_SLOTS: readonly [
 /** One of the eleven Overlay Slot names. */
 export type OverlaySlotName = (typeof OVERLAY_SLOTS)[number];
 
-/** Fixed Overlay layers (z-order bottom to top). */
-export type OverlayLayerName = "world" | "hud" | "touch" | "fade" | "modal" | "toast" | "dev";
+/** Fixed Overlay layers (z-order bottom to top); `editor` (M08 §19) holds the in-game editor. */
+export type OverlayLayerName =
+  | "world"
+  | "hud"
+  | "touch"
+  | "fade"
+  | "modal"
+  | "toast"
+  | "dev"
+  | "editor";
 
 /** Every layer, bottom to top. */
 export const OVERLAY_LAYERS: readonly OverlayLayerName[] = [
@@ -46,6 +54,7 @@ export const OVERLAY_LAYERS: readonly OverlayLayerName[] = [
   "modal",
   "toast",
   "dev",
+  "editor",
 ];
 
 /** True for one of the eleven slot names. */

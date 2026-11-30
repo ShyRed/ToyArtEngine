@@ -279,7 +279,12 @@ Deno.test("a browser Game is created without touching the DOM; start needs a con
     // No document in Deno: the container cannot be found. A failed start may be retried.
     assert(isToyArtError(await assertRejects(() => game.start()), "TAE9001"));
     assert(isToyArtError(await assertRejects(() => game.start()), "TAE9001"));
-    assert(isToyArtError(await assertRejects(() => game.openEditor()), "TAE9002"));
+    // M08 §3.1: the default policy "dev" allows the editor in dev builds (Deno counts as one).
+    assertEquals([game.editor.available, game.editor.mode, game.editor.loaded], [
+      true,
+      "play",
+      false,
+    ]);
   } finally {
     game.stop();
   }
