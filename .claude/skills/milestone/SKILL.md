@@ -44,7 +44,8 @@ used.
    screenshots sent to the user. Keep every CI job at 10 minutes or less: a slow new e2e file gets
    its own shard in `.github/workflows/ci.yml`. Done when all of it is green.
 6. **Record.** The milestone page gets its status, deliverables and open issues; `AGENTS.md` names
-   the new milestone in its status line and map. Done when the docs describe what was built.
+   the new milestone in its status line and map; the "Status" section of the root `README.md`
+   names it and summarizes what it added. Done when the docs describe what was built.
 7. **PR.** Scan the diff for private data, local paths and names of commercial games, franchises,
    publishers or characters; push; open the PR with a title of at most 65 characters and the
    sections Summary, Decisions made for you, Manual checks for you, Verification. Bind it to the
