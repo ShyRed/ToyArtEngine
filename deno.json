@@ -70,7 +70,8 @@
       "**/assets.manifest.json",
       "schemas/",
       "apps/*/content/schemas/",
-      "templates/content/*/client/content/schemas/"
+      "templates/content/*/client/content/schemas/",
+      "packages/render/vendor/"
     ]
   },
   "lint": {
@@ -78,7 +79,8 @@
       "./tools/lint/no_nondeterminism_in_tick.ts"
     ],
     "exclude": [
-      "packages/net/src/generated/"
+      "packages/net/src/generated/",
+      "packages/render/vendor/"
     ],
     "rules": {
       "tags": [
@@ -114,6 +116,10 @@
     "assets:generate": {
       "description": "Generate the procedural wind-up toy source GLBs and PNGs (tools/assets/toys/); --check compares bytes",
       "command": "deno run --allow-read --allow-write --allow-env tools/assets/toys/generate_toys.ts"
+    },
+    "basis:build": {
+      "description": "Rebuild the vendored Basis transcoder without runtime code generation (packages/render/vendor/basis/; needs an emsdk and a basis_universal checkout: -- --source <dir> --emsdk <dir>)",
+      "command": "deno run --allow-read --allow-write --allow-run --allow-env tools/basis/build_transcoder.ts"
     },
     "schemas": {
       "description": "Write the generated JSON Schemas under schemas/ and every Project's content/schemas/ (--check: fail when stale)",

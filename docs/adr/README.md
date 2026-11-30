@@ -71,3 +71,4 @@ Glossary: [CONTEXT.md](../../CONTEXT.md). To change a decision, add a new ADR th
 | [0064](0064-screen-space-gizmos-and-a-render-view-override.md)               | Screen-space SVG gizmos and a render View Override for the editor camera | Accepted                                                          |
 | [0065](0065-editor-ships-as-ts-source-behind-a-build-opt-in.md)              | The editor ships as TS source behind a build-time opt-in                 | Accepted                                                          |
 | [0066](0066-editor-saves-with-client-side-merge-and-drafts.md)               | Editor saves: revision checks, client-side three-way merge, local Drafts | Accepted                                                          |
+| [0067](0067-a-basis-transcoder-without-runtime-code-generation.md)           | KTX2 uses a Basis transcoder built without runtime code generation       | Accepted                                                          |

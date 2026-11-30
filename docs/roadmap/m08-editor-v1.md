@@ -163,14 +163,9 @@ finished in the other order on Linux), fixed in the test.
 
 ## Open issues
 
-- **The Game server's default CSP blocks KTX2 textures.** three's Basis transcoder (an Emscripten
-  embind build in the KTX2Loader worker) creates functions with `new Function`, which
-  `script-src 'self' 'wasm-unsafe-eval'` forbids, so a Level with KTX2 textures served by the Game
-  server (DevHost or a shipped Game) reports a page error. Pre-existing since M06, found by
-  `editor_server.e2e.ts` (the first e2e that loads `level.assets-demo` through the DevHost), which
-  relaxes the CSP for its own run. With `deno task dev` the load of `level.assets-demo` hangs at
-  94% instead of failing. Decided: no `'unsafe-eval'`; a follow-up PR after M08 ships a
-  transcoder build without dynamic code and drops the e2e workaround.
+- ~~The Game server's default CSP blocks KTX2 textures.~~ Fixed after M08 by a Basis transcoder
+  built without runtime code generation ([ADR 0067](../adr/0067-a-basis-transcoder-without-runtime-code-generation.md));
+  `editor_server.e2e.ts` runs under the default policy again.
 - Orthographic views: the edge ink and AO stages reconstruct depth as for a perspective camera
   (approximate), so Top, Side and Front views look washed out; lights and the shadow fit follow the
   game camera while a View Override is set.

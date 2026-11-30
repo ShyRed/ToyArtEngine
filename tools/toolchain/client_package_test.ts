@@ -42,6 +42,23 @@ Deno.test("every relative import of a packed engine file is packed", async () =>
   assertEquals(dangling, []);
 });
 
+Deno.test("every file a packed engine file loads with new URL(…, import.meta.url) is packed", async () => {
+  const dangling: string[] = [];
+  const urls: string[] = [];
+  const pattern = /new URL\(\s*"(\.{1,2}\/[^"]+)",\s*import\.meta\.url,?\s*\)/g;
+  for (const file of packed.filter((path) => /.tsx?$/.test(path))) {
+    const source = await Deno.readTextFile(new URL(`packages/${file}`, REPOSITORY_ROOT));
+    for (const match of source.matchAll(pattern)) {
+      const target = resolveRelative(file, match[1]);
+      urls.push(target);
+      if (!packedSet.has(target)) dangling.push(`${file} -> ${match[1]}`);
+    }
+  }
+  assertEquals(dangling, []);
+  // The Basis transcoder render runs for KTX2 textures (packages/render/vendor/basis/).
+  assert(urls.includes("render/vendor/basis/basis_transcoder.wasm"), JSON.stringify(urls));
+});
+
 Deno.test("the package includes .tsx files and every package's deno.json, but no tests", () => {
   assert(packed.some((path) => path.endsWith(".tsx")), "a .tsx file is packed");
   assert(packed.includes("engine/deno.json"));

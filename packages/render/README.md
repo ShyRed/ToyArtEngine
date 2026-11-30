@@ -57,7 +57,10 @@ draw and deterministic capture. M04 adds the `model` Component for imported glTF
 - **Loaders.** `registerRenderAssetLoaders(assets, renderer)` registers the `mesh` loader
   (`GLTFLoader` with `MeshoptDecoder` and three's glTF-only Draco decoder through
   `setDecoderPath(DRACO_GLTF_CONFIG)`) and the `texture` loader (`KTX2Loader` with
-  `detectSupport` after renderer init, PNG, JPG, WebP; color space from the manifest). All addons load
+  `detectSupport` after renderer init, PNG, JPG, WebP; color space from the manifest). KTX2 runs the
+  engine's own Basis transcoder build from `vendor/basis/`, which generates no code at run time, so
+  it works under the Game server's Content-Security-Policy (ADR 0067; rebuild with
+  `deno task basis:build`). All addons load
   through the one dynamic import in `src/backend/assets/load_gltf_addons.ts`, on the first acquire;
   none is in the entry chunk. The mesh loader de-interleaves quantized morph attributes once per
   Asset (three's WebGPU morph path ignores interleaved ones) and adds `outlineNormal` and
