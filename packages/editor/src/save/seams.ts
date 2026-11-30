@@ -142,6 +142,8 @@ export interface EditorHostLike {
   readonly net: unknown;
   readonly log: Logger;
   readonly projectId: string | null;
+  /** The Game's container element (drops onto the viewport land here). */
+  readonly container: HTMLElement;
   readonly renderer: ContentRendererLike;
   /** The type of game.style (the members the style panel uses). */
   readonly style: { set(spec: StyleSpec): void };

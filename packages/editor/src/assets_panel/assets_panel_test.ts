@@ -14,6 +14,7 @@ import type { ProjectAssetsClient, UploadedAssetInfo } from "../save/seams.ts";
 import { loadTestLevel, testLevel, testWorld } from "../save/test_world.ts";
 import { dropAssetCommand, droppedEntry, findAssetUsages, uploadFiles } from "./asset_actions.ts";
 import { assetListItems, filterAssets, groupAssets, thumbnailKind } from "./asset_list.ts";
+import { dropPoint, editingPlane, rayPlanePoint } from "./viewport_drop.ts";
 
 const entries: Record<string, Partial<AssetManifestEntry>> = {
   "mesh.toy-car": { type: "mesh", file: "imported/mesh.toy-car.glb", hash: "sha256-a" },
@@ -132,4 +133,26 @@ Deno.test("uploads continue past a rejected file and merge the uploads manifest"
   assertEquals(report.uploaded.map((info) => info.fileName), ["a.png"]);
   assertEquals(report.errors, ["TAE9608 Upload failed: bad.bmp: TAE8810 unsupported media type"]);
   assertEquals(merged.length, 1);
+});
+
+Deno.test("drops land on the picked point, else on the editing plane", () => {
+  const down = { origin: { x: 1, y: 10, z: 2 }, direction: { x: 0, y: -1, z: 0 } };
+  const renderer = {
+    screenRay: (_x: number, _y: number, out: typeof down) => {
+      out.origin = { ...down.origin };
+      out.direction = { ...down.direction };
+      return true;
+    },
+  };
+  assertEquals(dropPoint(renderer, 0, 0, editingPlane(false, 0)), { x: 1, y: 0, z: 2 });
+  assertEquals(dropPoint(renderer, 0, 0, editingPlane(true, -6)), null, "parallel to XY");
+  const picked = { ...renderer, pick: () => ({ point: { x: 5, y: 1, z: 5 } }) };
+  assertEquals(dropPoint(picked, 0, 0, editingPlane(false, 0)), { x: 5, y: 1, z: 5 });
+  assertEquals(
+    rayPlanePoint(
+      { origin: { x: 0, y: 0, z: 10 }, direction: { x: 0, y: 0, z: -1 } },
+      editingPlane(true, -6),
+    ),
+    { x: 0, y: 0, z: -6 },
+  );
 });

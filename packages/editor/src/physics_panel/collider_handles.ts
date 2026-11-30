@@ -134,3 +134,25 @@ export function resizeCollider(
   }
   return { shape, offset };
 }
+
+/**
+ * Where along the line `origin + t * direction` (unit direction) the ray comes closest: t in
+ * metres. Null when the ray is parallel to the line.
+ */
+export function closestAlongLine(
+  origin: Vec3,
+  direction: Vec3,
+  rayOrigin: Vec3,
+  rayDirection: Vec3,
+): number | null {
+  const dot = (a: Vec3, b: Vec3) => a.x * b.x + a.y * b.y + a.z * b.z;
+  const w = { x: origin.x - rayOrigin.x, y: origin.y - rayOrigin.y, z: origin.z - rayOrigin.z };
+  const b = dot(direction, rayDirection);
+  const c = dot(rayDirection, rayDirection);
+  const a = dot(direction, direction);
+  const denominator = a * c - b * b;
+  if (Math.abs(denominator) < 1e-9) return null;
+  const d = dot(direction, w);
+  const e = dot(rayDirection, w);
+  return (b * e - c * d) / denominator;
+}

@@ -1,0 +1,100 @@
+/**
+ * One row of the asset browser: thumbnail, id, and the row's actions (find usages; for Prefabs
+ * edit in isolation and create variant). Rows of placeable Assets are draggable into the viewport.
+ *
+ * @module
+ */
+
+import type { VNode } from "preact";
+import { useEffect, useState } from "preact/hooks";
+import type { ContentRendererLike } from "../save/seams.ts";
+import { isPlaceable } from "./asset_actions.ts";
+import { type AssetListItem, thumbnailKind } from "./asset_list.ts";
+
+/** The drag data type of an Asset dragged from the browser. */
+export const ASSET_DRAG_TYPE = "application/x-toyart-asset";
+
+/** Rendered thumbnails for the session, by Asset hash. */
+const thumbnails = new Map<string, Promise<string>>();
+
+/** Short type glyphs for Assets without a picture. */
+const GLYPHS: Readonly<Record<string, string>> = {
+  level: "LV",
+  animationGraph: "AN",
+  data: "{}",
+  texture: "TX",
+  mesh: "M",
+  prefab: "P",
+};
+
+/** The row's picture: an uploaded image, a rendered thumbnail (cached by hash), or a glyph. */
+function Thumbnail(props: {
+  readonly item: AssetListItem;
+  readonly renderer: ContentRendererLike;
+  readonly imageUrl: string | null;
+}): VNode {
+  const { item, renderer } = props;
+  const [url, setUrl] = useState<string | null>(null);
+  const kind = thumbnailKind(item);
+  useEffect(() => {
+    if (kind !== "render" || renderer.thumbnail === undefined) return;
+    let cached = thumbnails.get(item.hash);
+    if (cached === undefined) {
+      const target = item.type === "prefab" ? { prefab: item.id } : { mesh: item.id };
+      cached = renderer.thumbnail(target);
+      thumbnails.set(item.hash, cached);
+    }
+    let live = true;
+    cached.then((value) => live && setUrl(value), () => thumbnails.delete(item.hash));
+    return () => void (live = false);
+  }, [item.hash]);
+  const src = kind === "image" ? props.imageUrl : url;
+  return src === null
+    ? <span class="toyart-editor-glyph" aria-hidden="true">{GLYPHS[item.type] ?? "?"}</span>
+    : <img class="toyart-editor-thumbnail" src={src} alt="" width={48} height={48} />;
+}
+
+/** A row; `actions` adds the row's buttons. */
+export function AssetRow(props: {
+  readonly item: AssetListItem;
+  readonly renderer: ContentRendererLike;
+  /** Image URL of an uploaded texture, else null. */
+  readonly imageUrl: string | null;
+  readonly onFindUsages: () => void;
+  readonly onEditPrefab: () => void;
+  readonly onCreateVariant: () => void;
+}): VNode {
+  const { item } = props;
+  return (
+    <li
+      draggable={isPlaceable(item.type)}
+      onDragStart={(event) =>
+        event.dataTransfer?.setData(
+          ASSET_DRAG_TYPE,
+          JSON.stringify({ id: item.id, type: item.type }),
+        )}
+      title={item.fileName}
+    >
+      <Thumbnail item={item} renderer={props.renderer} imageUrl={props.imageUrl} />
+      <span>{item.id}</span>
+      {item.uploaded && <span class="toyart-editor-badge">uploaded</span>}
+      <button type="button" data-editor-action="editor.findUsages" onClick={props.onFindUsages}>
+        Find usages
+      </button>
+      {item.type === "prefab" && (
+        <>
+          <button type="button" data-editor-action="editor.editPrefab" onClick={props.onEditPrefab}>
+            Edit
+          </button>
+          <button
+            type="button"
+            data-editor-action="editor.createVariant"
+            onClick={props.onCreateVariant}
+          >
+            Create variant
+          </button>
+        </>
+      )}
+    </li>
+  );
+}

@@ -156,6 +156,7 @@ export function fakeHost(
     net: options.net ?? null,
     log: getLogger("editor"),
     projectId: "test-project",
+    container: undefined as never,
     renderer: {},
     style: { set() {} },
     physics: null,

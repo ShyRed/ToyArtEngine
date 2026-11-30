@@ -6,7 +6,7 @@
 
 import { assertAlmostEquals, assertEquals } from "@std/assert";
 import { quat } from "@toyart/core";
-import { colliderHandles, resizeCollider, rotate } from "./collider_handles.ts";
+import { closestAlongLine, colliderHandles, resizeCollider, rotate } from "./collider_handles.ts";
 
 const pose = {
   position: { x: 10, y: 0, z: 0 },
@@ -66,4 +66,22 @@ Deno.test("sphere and capsule handles resize with limits", () => {
   const capsule = { kind: "capsule", height: 2, radius: 0.5 } as const;
   assertEquals(resizeCollider(capsule, zero, one, "height", 0.5).shape, { ...capsule, height: 3 });
   assertEquals(resizeCollider(capsule, zero, one, "height", -2).shape, { ...capsule, height: 1 });
+});
+
+Deno.test("closestAlongLine finds the point of a line nearest to a ray", () => {
+  const t = closestAlongLine(
+    { x: 0, y: 0, z: 0 },
+    { x: 1, y: 0, z: 0 },
+    { x: 3, y: 5, z: 0 },
+    { x: 0, y: -1, z: 0 },
+  );
+  assertAlmostEquals(t!, 3, 1e-9);
+  assertEquals(
+    closestAlongLine({ x: 0, y: 0, z: 0 }, { x: 1, y: 0, z: 0 }, { x: 0, y: 1, z: 0 }, {
+      x: 1,
+      y: 0,
+      z: 0,
+    }),
+    null,
+  );
 });
