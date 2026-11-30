@@ -417,6 +417,15 @@ export function describeWorldDumpDifferences(
 export function restoreWorldDump(world: World, dump: WorldDumpDocument): void;
 ```
 
+Implementation note (A2): `restoreWorldDump` inside a phase throws TAE1110. `loadWorldDump` rebases
+`tick` field values ≥ 0 by `world tick − dump.tick` (M04 §5.5, the time left on timers is kept), so
+after a Test Run that advanced N Ticks, those values in a new dump are N higher than in the dump
+taken at its start; `equalWorldDumps` compares them as written. Edit States hold `-1` ("none") in
+most tick fields (no Tick ran); a Component whose spawn hook writes the current Tick into a tick
+field makes E4 fail by exactly N there, which the B1 test should treat as expected or avoid.
+`-0` and non-finite values are compared through `negativeZero` / `nonFinite`, rewritten from
+`entities[i]` to the entry's Stable ID (or dump position) so entry order does not matter.
+
 ---
 
 ## 5. Editor Commands and undo (EDT-12)
@@ -510,6 +519,11 @@ export function allocateStableId(
   reserved?: ReadonlySet<string>,
 ): string;
 ```
+
+Implementation note (A2): `syncHierarchy` is the existing `applyHierarchy` (M04 §2) under the
+editor's name. `allocateStableId` counts an id as used when it is the first segment of any live
+Stable ID (so `crate-2` is taken while only `crate-2/lid` lives); a base without usable characters
+becomes `entity`, and kebab-casing is the Level v1→v2 `kebabId` rule.
 
 ---
 
@@ -900,6 +914,28 @@ export function applyOverridesToPrefab(
 - After a Prefab save, Prefab instances in the Edit State refresh through the existing hot-apply
   path (`diffResolvedLevels` / `applyLevelDiff`, M04 §6.9) without losing unsaved Level edits.
 
+Implementation note (A2):
+
+- `prefabDocumentFromWorld` walks the tree through `parent` from the root. Entry ids: "root" for
+  the root; for descendants the Stable ID after `<rootUid>/` ("lid"), else their own Stable ID,
+  kebab-cased with "/" as "-" and suffixed `-2`… when taken. The root's `transform.position` is
+  not written (instances place the Prefab; rotation and scale stay). References inside the tree
+  become entry ids, references outside it absolute ("/<id>"). A descendant that is an instance
+  root (`prefabInstance.path` "", or a base entry with `$prefab`) is written as an instance entry
+  and covers its own children. A root that is an instance of `base.id` itself is written as plain
+  Entities (never an instance of itself), so an unchanged Prefab spawned with `spawnPrefab(…, { id })`
+  saves back byte for byte. Base entries whose Entity is gone move to `retiredIds`. A missing root
+  is TAE1002.
+- Variants: patches are written for the base's single-segment paths only; an edit below a nested
+  instance of the base ("gear/arm") is not written (deeper paths belong to that instance's entry).
+  `$add` entries are written for new single-segment paths.
+- `instanceOverrides` is the instance entry `levelDocumentFromWorld` writes with no pins (TAE1002
+  for an unknown uid, TAE7401 when the Entity is not a resolved instance root).
+- `applyOverridesToPrefab` merges schema-free (objects key-wise, other values replace); `null` is
+  kept in patch entries (instance entries, variant patches, `$overrides`) and deletes the key in
+  full entries. New Components enter `componentVersions` at the document's version or 1; save
+  through the loader, which checks versions.
+
 ---
 
 ## 12. Saving, conflicts and Drafts (EDT-13)
@@ -963,6 +999,23 @@ projectAssets(projectId: string): ProjectAssetsClient;
 Other problem answers throw TAE8002 as in M06. `packages/net/src/testing/fake_server.ts` gains
 the documents and assets routes (in-memory revisions `r<n>`, 409 with `currentRevision`).
 
+Implementation note (A2):
+
+- `manifest()` returns `UploadsManifestDocument` (exported from `@toyart/net`), the same shape as
+  `AssetManifestDocument` written out in net, because net imports only core (layering test). It is
+  structurally assignable to `AssetManifestDocument`.
+- `ProjectAssetsClient` adds `fetchFile(file): Promise<ArrayBuffer>`: the bytes of an uploads
+  manifest `file` (`blobs/sha256-<hex>`, TAE8001 for any other path) fetched **with the access
+  token** (the blob route is ProjectViewer, so a plain `httpAssetSource` gets 401). The engine's
+  uploads source is `{ description, fetch: (file) => projectAssets(id).fetchFile(file) }`.
+- `NetResponse` gains `text` (the body exactly as received; `get` returns it) and, with the new
+  request option `binary: true`, `bytes`.
+- `delete` succeeds with `{ ok: true, revision: "" }`; the server's 409 carries the current
+  Revision as the problem item `{ path: "currentRevision", message: <revision> }`.
+- The fake server keeps one Revision counter for every Project; `putDocument(projectId, id, text)`
+  and `document(projectId, id)` change and read documents behind a client's back (conflict tests).
+  Upload rules there are simplified (extension decides the kind, no image checks).
+
 ### 12.2 Save flow
 
 - Save (Ctrl+S `editorSave`): text = `formatDocument(levelDocumentFromWorld(world, { base,
@@ -1025,6 +1078,14 @@ and three choices:
 - **Overwrite**: `put` with the current revision and our text.
 - **Cancel**: nothing changes; the Level stays dirty.
 
+Implementation note (A2): diffs and merges work on leaf paths: a primitive, an array (compared
+whole) or an empty object is a leaf, so `transform: {}` becoming `{ position: … }` is the leaf
+`transform` removed plus the new `transform.position.*` leaves. `entryMoved` lists the fewest
+moves that explain the new order (entries outside a longest increasing subsequence). An entry one
+side removed and the other changed is a conflict on path "" (ours wins: removed or kept).
+`componentVersions` merges to the union with the higher version per Component and `retiredIds` to
+the union of all three sides minus ids still used; neither produces conflicts.
+
 ### 12.4 Drafts
 
 - Every 30 s (TUNED `DRAFT_INTERVAL_MS`) while dirty and on `pagehide`, the editor stores a
@@ -1074,6 +1135,35 @@ Runtime (`level_settings_runtime.ts`, a postTick System `world.levelSettings`):
   point) is emitted.
 - `cameraRig`: replaces the Perspective-based resolution of `rig: "auto"`.
 - `spawnPoint`: the default spawn point name for `loadLevel` when the caller passes none.
+
+Implementation note (A2):
+
+- The fixtures are `packages/world/testdata/level-v2.level.json` and its migrated form
+  `level-v2-migrated.level.json` (the QA-09 fixture scan reads only `packages/<name>/testdata/`).
+  `level-v1-migrated.level.json` now holds the current (v3) form of the v1 fixture.
+- `cameraRig` is the world type `LevelCameraRig` (same values as render's `CameraRigName`; world
+  does not import render), exported with `LEVEL_CAMERA_RIGS`. `music` is an Asset ID up to 96
+  characters or null; `spawnPoint` 1–64 characters; `bounds` needs min ≤ max per axis.
+- The System runs `after: ["physicsWriteback"], before: ["core.hierarchy"]`; the headless and
+  browser schedule tables (`apps/sandbox/src/hello_level_test.ts`, `create_game_test.ts`) gain
+  the row `postTick 3 world.levelSettings`. It does nothing (and allocates nothing) without v3
+  settings, so recordings and `stateHash` tests are unchanged.
+- World cannot change render's rig resolution, so the System (key `levelSettings`, postTick)
+  writes `settings.cameraRig` into every camera whose `rig` is "auto" and `settings.bounds` into
+  every camera without `bounds` (all cameras, not only the used one: render picks the used one),
+  and undoes both when the Level document changes. Edit Mode runs no Tick, so Edit States and
+  saves never see these writes.
+- `killPlaneY` moves the Entity's `transform` in place to the Spawn Point the Level was loaded at
+  (`level` resource; default `settings.spawnPoint`) and emits `levelFellOut { entity, spawnPoint }`
+  (event `LevelFellOut`, exported). World does not import physics: a body follows only when a
+  reader calls `teleport` (engine glue, stream C), otherwise physics writes its pose back.
+- `spawnPoint` applies to Level documents only (code Levels keep "default"); an explicit
+  `spawnPoint` option wins.
+- `LevelRequestOptions` extends `LoadLevelOptions`, so `level.request(source, { script: false })`
+  and `game.loadLevel(document, { script: false })` load a document without its Level Script too
+  (the engine's `loadEditState` needs a document load). `runLevelScript` also places the
+  `atSpawnPoint` Entities the script spawned (as a load does), leaves the others where they are,
+  is a no-op before the first Level, and throws TAE1110 inside a phase.
 
 ### 13.2 Level management UI
 
@@ -1138,6 +1228,17 @@ export function runLevelScript(world: World): void;
   is skipped with TAE7013 logged once). The engine merges the uploads manifest after the base
   manifest at start when `game.net` is present and the Project has an id; failures log TAE8002
   and continue.
+
+Implementation note (A2): manifest entries must pass the `assetManifest` format, so the server
+writes `{ type, file: "blobs/sha256-<hex>", hash, size, deps: [] }` with `file` **relative to
+`/api/projects/{projectId}/`** (absolute paths are TAE7011) and, for textures, `meta { width,
+height, colorSpace: "srgb", mipmaps: true, format }` (`png`, `jpg`, `webp`, `ktx2-uastc`; render
+picks the decoder from `meta.format`); meshes have no `meta` (GLB and glTF JSON are told apart by
+their bytes). `importer` is 0. The body is canonical JSON (2-space indent, ids sorted, trailing
+newline); the ETag is `"sha256-<hex of the body>"`, `Cache-Control: private, no-cache`. A skipped
+base ID is logged as a plain warning naming the ID (TAE7013's template describes aliases); merged
+entries survive base manifest replacements (hot reload) and are dropped when the base gains the
+ID. The source for the merge is the net client's `fetchFile` (§12.1 note).
 
 ### 14.3 Thumbnails
 
@@ -1330,6 +1431,24 @@ replaceSystems(systems: readonly SystemDefinition[]): void;
   continues with the new code.
 - Modules that are not reachable from the Project Definition keep Vite's default (full reload,
   which loses unsaved edits; the Draft (§12.4) is written on `pagehide` first).
+
+Implementation note (A2, core part):
+
+- `Registry` is internal (`game.registry` is a `RegistryView`), so the engine calls
+  **`Simulation.hotReplace(plugins): HotReplaceReport`** (new): `Registry.hotReplace`, then it drops
+  the World's cached schemas and fills the added fields' defaults into every Entity with a changed
+  Component (removed fields stay in the data). Outside phases only (TAE1110). `HotReplaceReport`
+  is exported from `@toyart/core`. The engine does not need its own `mergeData` pass.
+- `replaceSystems` takes `Readonly<Record<string, SystemFunction | AnySystemDefinition>>` keyed by
+  full System name ("hello.move"), because a `SystemDefinition` carries no name; only `run` is
+  used, unknown names throw TAE1113 before anything changes. Both methods throw TAE1115 outside
+  dev builds (core reads `import.meta.env.DEV` like assets does).
+- Plugins are matched by name, depth-first through their `plugins`; an already registered Plugin
+  object is left alone. Structural (skipped, reason in `skipped`): a Plugin not registered yet,
+  Components/Behaviors, Resources or events added, removed or renamed, Systems added or removed,
+  or a System's phase, queries, reads, after/before or labels changed. A Component counts as
+  changed when its `fields` differ as JSON; `added`/`removed` are dotted field paths through
+  `object` fields ("look.tint"). Docs, defaults, versions and flags are replaced too.
 
 ---
 

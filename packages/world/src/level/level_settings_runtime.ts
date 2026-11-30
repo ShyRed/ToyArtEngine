@@ -55,6 +55,9 @@ export const levelSettingsSystem = defineSystem({
   phase: "postTick",
   doc:
     "Applies the current Level's settings: kill plane (back to the spawn point, levelFellOut), camera bounds and the cameraRig used for rig auto.",
+  // After physics wrote this Tick's poses, before children follow their parents.
+  after: ["physicsWriteback"],
+  before: ["core.hierarchy"],
   queries: { fallers: { with: [AtSpawnPoint.name as ComponentName, "transform"] } },
   run(world, ctx) {
     const control = world.resource("level");
