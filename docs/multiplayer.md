@@ -71,7 +71,7 @@ export const project = defineProject({
 | `replicate`            | `[]`               | Replicated Component names besides `transform` and `characterState`                      |
 | `remoteStrip`          | `[]`               | Components removed from Remote Copies, besides the defaults (see below)                  |
 | `spawnRemote`          | built in           | `(world, spawn) => EntityId`: build Remote Copies yourself                               |
-| `screens`              | engine Screens     | Replace connection Screens by name (`{ roomFull: "my.roomFull" }`), or `false` for none  |
+| `screens`              | engine Screens     | Replace connection Screens with your own (`{ roomFull: myRoomFullScreen }`), or `false`  |
 | `interpolationDelayMs` | `100`              | How far behind the server Remote Copies are shown                                        |
 | `extrapolationLimitMs` | `250`              | How long a Remote Copy keeps moving by its last velocity when Snapshots are late         |
 
@@ -95,6 +95,9 @@ const off = game.room.onChange((room) => console.log(room.status, room.info?.joi
 - A **Join Code** has 4 characters (letters and digits without look-alikes) and is
   case-insensitive. Share a Room as a link with the fragment `#join=CODE`: with `join: "quick"` the
   Game joins that Room instead of quick joining.
+- The current Level, the default of `create` and `quickJoin`, is named by its Level key: a Level
+  Asset ID as it is, a code Level name in kebab case (`platformerCourse` joins
+  `platformer-course`). `game.room.info.level` carries that key.
 - A Room holds up to `ToyArt:MaxPlayersPerRoom` Players (default 8). Empty Rooms close after 60 s.
 - Requests reject with [TAE8104](errors.md#tae8104) (`details.reason`: `notFound`, `full`,
   `roomLimit`, `singlePlayer`, `invalidLevel`, `timeout` or `connectionLost`), and with
@@ -142,6 +145,12 @@ else as a clone of the local Player Character's Components. Then it:
 - replaces a removed Character Controller with a kinematic rigid body and a capsule collider of the
   same height, radius and layer, so the copy still blocks and triggers;
 - adds `netEntity` (net id, Owner, Prefab) and the marker `netRemote`.
+
+Every Tick moves a Remote Copy to the Owner's state at that Tick's time, `interpolationDelayMs`
+behind the server clock. The Ticks of one Frame stand for consecutive moments, the way the
+fixed-step loop runs them (`maxCatchUpTicks` of `createGame` included), and the Frame's server time
+advances with the Frame's real time while it follows the estimated server clock gradually, so a
+copy moves one Tick of the Owner's motion per Tick however unevenly the Frames come.
 
 Both `netEntity` and `netRemote` are never saved in a Level, a Prefab, a Save or a World dump. Write
 gameplay Systems that react to the Player so they skip Remote Copies, either by requiring
@@ -234,9 +243,13 @@ The engine shows five default modal Screens (texts in the engine String Tables, 
 | `engine.net.versionMismatch` | the server speaks another protocol version | Reload              |
 | `engine.net.kicked`          | kicked, or replaced by another tab         | Reconnect           |
 
-Each closes itself when its condition ends. Replace one with your own Screen by name
-(`multiplayer.screens: { versionMismatch: "game.updateScreen" }`) or turn them all off with
-`screens: false` and show `game.room.status` yourself.
+Each closes itself when its condition ends. Replace one with your own Screen: a
+`ScreenDefinition<ConnectionScreenProps>` from `defineScreen` (`multiplayer.screens: {
+versionMismatch: updateScreen }`). The engine pushes it with `{ kind, room, reason, actions }`:
+`room` carries `status`, `info`, `attempt` and `nextAttemptInMs`, `reason` the kick reason
+(`kicked` or `replaced`), and `actions` the buttons' behaviour (`retryNow`, `tryAgain`, `newRoom`,
+`reload`, `reconnect`). Or turn them all off with `screens: false` and show `game.room.status`
+yourself.
 
 ## Single-player
 

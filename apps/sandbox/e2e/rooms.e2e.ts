@@ -39,7 +39,6 @@ import {
 } from "./server_harness.ts";
 import {
   entityX,
-  jitterProblems,
   openRoomsPage,
   ownPlayerCharacter,
   remoteCopyOf,
@@ -52,6 +51,7 @@ import {
   teleportOwn,
   waitForRoom,
 } from "./rooms_page.ts";
+import { jitterProblems } from "./rooms_jitter.ts";
 
 /** Steps 1–4 on two tab-scoped guests. */
 async function twoTabs(browser: Browser, host: DevHost): Promise<void> {

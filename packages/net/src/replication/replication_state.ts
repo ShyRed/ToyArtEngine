@@ -24,6 +24,7 @@ import {
   DEFAULT_CORRECTION_SNAP_DISTANCE,
   DEFAULT_EXTRAPOLATION_LIMIT_MS,
   DEFAULT_INTERPOLATION_DELAY_MS,
+  DEFAULT_MAX_CATCH_UP_TICKS,
   DEFAULT_REMOTE_STRIP,
   type RemoteSpawn,
   type ReplicatedEntityInfo,
@@ -105,6 +106,7 @@ export interface ResolvedReplicationOptions {
   readonly extrapolationLimitMs: number;
   readonly correctionSmoothingMs: number;
   readonly correctionSnapDistance: number;
+  readonly maxCatchUpTicks: number;
 }
 
 /** Fills the defaults of {@link ReplicationOptions}. */
@@ -122,6 +124,7 @@ export function resolveReplicationOptions(options: ReplicationOptions): Resolved
     extrapolationLimitMs: options.extrapolationLimitMs ?? DEFAULT_EXTRAPOLATION_LIMIT_MS,
     correctionSmoothingMs: options.correctionSmoothingMs ?? DEFAULT_CORRECTION_SMOOTHING_MS,
     correctionSnapDistance: options.correctionSnapDistance ?? DEFAULT_CORRECTION_SNAP_DISTANCE,
+    maxCatchUpTicks: options.maxCatchUpTicks ?? DEFAULT_MAX_CATCH_UP_TICKS,
   };
 }
 
@@ -156,6 +159,10 @@ export class ReplicationState {
   active = false;
   /** `time.tick` when this Frame's `net.clock` ran: the in-Frame progress of interpolation. */
   frameStartTick = 0;
+  /** The server time of the last Frame (`followServerClock`); NaN outside a Room. */
+  frameServerNowMs = NaN;
+  /** Ms from `netTime.renderTimeMs` to this Frame's first Tick (`tick_render_time.ts`). */
+  frameFirstTickOffsetMs = 0;
   /** Simulated ms since the last OwnedUpdate (send rate limit). */
   sendAccumulatorMs = 0;
   clientSeq = 0;

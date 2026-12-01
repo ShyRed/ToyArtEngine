@@ -242,6 +242,23 @@ Deno.test("#join=CODE joins that Room; a full Room sets roomFull until Try again
   }
 });
 
+Deno.test("#join=CODE of a Room that is gone falls back to a quick join of the current Level", async () => {
+  const rig = createFakeRealtimeRig();
+  const { client, room } = roomOver(rig, { joinCode: "ZZZZ" });
+  try {
+    void client.connect();
+    await rig.clock.advance(0);
+    await rig.clock.advance(0);
+    await rig.clock.advance(0);
+    assertEquals(rig.server.receivedOf("JoinRoom").map((join) => join.joinCode), ["ZZZZ"]);
+    assertEquals(room.info?.level, "level.room");
+    assertEquals(rig.server.receivedOf("QuickJoin").length, 1);
+    assertEquals(room.connectionState().roomFull, false);
+  } finally {
+    room.dispose();
+  }
+});
+
 Deno.test("a kick closes the connection (TAE8106); Reconnect connects again and rejoins the Room", async () => {
   const rig = createFakeRealtimeRig();
   const { client, room } = roomOver(rig);

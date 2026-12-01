@@ -36,6 +36,7 @@ import {
 } from "./replication_state.ts";
 import type { ReplicationOptions } from "./replication_types.ts";
 import { applySnapshot } from "./snapshot_apply.ts";
+import { firstTickOffsetMs, followServerClock } from "./tick_render_time.ts";
 
 /** Plugin "net" with the replication Systems of §10.5 for one realtime client. */
 export function createReplicationPlugin(options: ReplicationOptions): Plugin {
@@ -104,13 +105,20 @@ const clockSystem = defineSystem({
     const time = world.resource("netTime");
     if (client.room === null || client.welcome === null) {
       if (time.connected) time.connected = false;
+      state.frameServerNowMs = NaN;
       return;
     }
-    const now = client.clock.serverNow();
+    const now = followServerClock(
+      state.frameServerNowMs,
+      ctx.time.realDelta,
+      client.clock.serverNow(),
+    );
+    state.frameServerNowMs = now;
     time.serverNowMs = now;
     time.renderTimeMs = now - state.options.interpolationDelayMs;
     time.connected = client.status === "connected";
     state.frameStartTick = ctx.time.tick;
+    state.frameFirstTickOffsetMs = firstTickOffsetMs(ctx.time, state.options.maxCatchUpTicks);
   },
 });
 
@@ -163,7 +171,7 @@ const interpolateSystem = defineSystem({
       return;
     }
     const time = world.resource("netTime");
-    const renderTimeMs = time.renderTimeMs +
+    const renderTimeMs = time.renderTimeMs + state.frameFirstTickOffsetMs +
       (ctx.time.tick - state.frameStartTick) * ctx.time.fixedDelta * 1000;
     const limit = state.options.extrapolationLimitMs;
     for (const record of state.remotes.values()) {

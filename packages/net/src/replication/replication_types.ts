@@ -48,6 +48,11 @@ export interface ReplicationOptions {
   readonly correctionSmoothingMs?: number;
   /** Metres; default {@link DEFAULT_CORRECTION_SNAP_DISTANCE}. */
   readonly correctionSnapDistance?: number;
+  /**
+   * The Simulation's `maxCatchUpTicks` (default {@link DEFAULT_MAX_CATCH_UP_TICKS}, the core
+   * default): with it each Tick of a catch-up Frame shows Remote Copies at the time it stands for.
+   */
+  readonly maxCatchUpTicks?: number;
 }
 
 /** The replication state of a World (engine glue, the diagnostics overlay, automation). */
@@ -93,5 +98,7 @@ export const DEFAULT_CORRECTION_SMOOTHING_MS = 100;
 export const DEFAULT_CORRECTION_SNAP_DISTANCE = 2;
 /** TUNED: an owned Entity that moved farther than this (m) since the last update is flagged `teleport`. */
 export const TELEPORT_HINT_DISTANCE_M = 5;
+/** The core Simulation's default `maxCatchUpTicks` (Ticks a Frame runs at most). */
+export const DEFAULT_MAX_CATCH_UP_TICKS = 5;
 /** States kept per Remote Copy for interpolation. */
 export const INTERPOLATION_BUFFER_SIZE = 32;

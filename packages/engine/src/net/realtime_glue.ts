@@ -79,7 +79,16 @@ export class RealtimeGlue {
   #world: World | null = null;
   #begun = false;
 
-  constructor(options: ResolvedMultiplayer, net: NetClient, seams: RealtimeGlueSeams) {
+  /**
+   * `maxCatchUpTicks` is the Game's Simulation option (undefined: the core default), which places
+   * the Ticks of a catch-up Frame on the clock for interpolation.
+   */
+  constructor(
+    options: ResolvedMultiplayer,
+    net: NetClient,
+    seams: RealtimeGlueSeams,
+    maxCatchUpTicks?: number,
+  ) {
     this.options = options;
     this.#net = net;
     const tracker = accessTokenTrackerOf(net);
@@ -102,6 +111,7 @@ export class RealtimeGlue {
       applyCorrection,
       interpolationDelayMs: options.interpolationDelayMs,
       extrapolationLimitMs: options.extrapolationLimitMs,
+      maxCatchUpTicks,
     });
     this.room = new RealtimeGameRoom({
       client: this.client,
@@ -144,7 +154,7 @@ export function createRealtimeGlue(
 ): RealtimeGlue | null {
   const resolved = resolveMultiplayer(options.project?.multiplayer, options.multiplayer, kind);
   if (resolved.mode === "off" || net === null) return null;
-  return new RealtimeGlue(resolved, net, seams);
+  return new RealtimeGlue(resolved, net, seams, options.maxCatchUpTicks);
 }
 
 const glues = new WeakMap<World, RealtimeGlue>();

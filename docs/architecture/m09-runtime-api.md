@@ -57,29 +57,29 @@ How to read the signatures (same rules as M01–M08):
 
 ## 0. Decisions at a glance
 
-| Question                         | Decision                                                                                                                                                                              |
-| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Codec                            | Generated, typed MessagePack writer/reader in TS (in-repo, `packages/net/src/wire/`); MessagePack-CSharp source-generated formatters + a generated envelope codec in C# (ADR 0068)     |
-| Versioning                       | `protocolVersion` integer in `schema.ts` + `protocol/protocol.lock.json`; codegen fails on a breaking change at the same version (TAE8201); handshake compares versions only          |
-| JSON debug mode                  | A second generated codec (named fields, enum names, base64 bytes) chosen per connection by subprotocol; server allows it in Development by default                                   |
-| Transport                        | One WebSocket at `/ws`, one message per frame, `Hello` first (token never in the URL), Resume Tokens, origin allowlist (ADR 0069)                                                    |
-| Reconnect                        | 1, 2, 4, 8, 16 s then every 30 s; resume within the 60 s grace window; full Snapshot after resume                                                                                    |
-| Loss simulation                  | Delay, not drop: a "lost" message arrives 200 ms late and holds back later ones (TCP behaviour)                                                                                       |
-| Rooms                            | Create / list / join by Room id or Join Code / quick join; one Room = one Level; seats counted in Players; empty Rooms close after 60 s                                                 |
-| Single-player                    | `ToyArt:Realtime:Mode = SinglePlayer`: create and quick join make a private one-Player Room; listing and joining by code are refused; same client code                                |
-| Server threading                 | One tick loop task per Room with an inbox; Room state single-threaded; absolute deadlines (ADR 0070)                                                                                  |
-| Snapshots                        | Per connection delta against the last enqueued state; full on join/resume; skipped (not dropped) under backpressure; no acks                                                         |
-| Positions                        | Chunk Key + Chunk-local mm (int32), `y` absolute mm; rotation smallest-three 3×10 bits in a uint32; velocity mm/s (ADR 0071)                                                         |
-| Components                       | `transform` typed; everything else in `multiplayer.replicate` (default `characterState`) is an opaque blob ≤ 4 KB keyed by a per-Room name table                                     |
-| Player spawn                     | Server creates the Player Character record on join (net id, Owner, no position); the Owner's first owned update places it                                                            |
-| Remote copies                    | `spawnRemote` hook; default: the reported Prefab, else a clone of the local Player Character, with local-only Components stripped and the controller replaced by a kinematic capsule |
-| Validation                       | Non-owned updates dropped and logged (TAE8906); speed and teleport checks send a Correction with the last accepted state (TAE8907)                                                   |
-| Prediction                       | Owner simulates at once (no input replay: the server does not simulate); Corrections snap beyond 2 m, otherwise spread over 100 ms through the physics teleport                       |
-| Interpolation                    | Remote copies at estimated server time − 100 ms; extrapolation by velocity up to 250 ms, then hold                                                                                    |
-| Engine surface                   | `game.room` (status, Room, join methods, the realtime client); `multiplayer` options in `defineProject` and `createGame`; auto-join when a Game server answered                      |
-| Connection UI                    | Five default, replaceable Screens: connecting, reconnecting, Room full, version mismatch (reload), kicked                                                                             |
-| Dev tooling                      | F3 overlay net rows; F2 "Network" panel (simulation, JSON toggle, bytes/s per type); `deno task dev --clients N` with tab-scoped guests                                               |
-| Headless                         | `createRealtimeClient` runs in Deno (global `WebSocket`); unit tests use an in-memory fake Room server; e2e runs headless clients against the DevHost                                |
+| Question         | Decision                                                                                                                                                                             |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Codec            | Generated, typed MessagePack writer/reader in TS (in-repo, `packages/net/src/wire/`); MessagePack-CSharp source-generated formatters + a generated envelope codec in C# (ADR 0068)   |
+| Versioning       | `protocolVersion` integer in `schema.ts` + `protocol/protocol.lock.json`; codegen fails on a breaking change at the same version (TAE8201); handshake compares versions only         |
+| JSON debug mode  | A second generated codec (named fields, enum names, base64 bytes) chosen per connection by subprotocol; server allows it in Development by default                                   |
+| Transport        | One WebSocket at `/ws`, one message per frame, `Hello` first (token never in the URL), Resume Tokens, origin allowlist (ADR 0069)                                                    |
+| Reconnect        | 1, 2, 4, 8, 16 s then every 30 s; resume within the 60 s grace window; full Snapshot after resume                                                                                    |
+| Loss simulation  | Delay, not drop: a "lost" message arrives 200 ms late and holds back later ones (TCP behaviour)                                                                                      |
+| Rooms            | Create / list / join by Room id or Join Code / quick join; one Room = one Level; seats counted in Players; empty Rooms close after 60 s                                              |
+| Single-player    | `ToyArt:Realtime:Mode = SinglePlayer`: create and quick join make a private one-Player Room; listing and joining by code are refused; same client code                               |
+| Server threading | One tick loop task per Room with an inbox; Room state single-threaded; absolute deadlines (ADR 0070)                                                                                 |
+| Snapshots        | Per connection delta against the last enqueued state; full on join/resume; skipped (not dropped) under backpressure; no acks                                                         |
+| Positions        | Chunk Key + Chunk-local mm (int32), `y` absolute mm; rotation smallest-three 3×10 bits in a uint32; velocity mm/s (ADR 0071)                                                         |
+| Components       | `transform` typed; everything else in `multiplayer.replicate` (default `characterState`) is an opaque blob ≤ 4 KB keyed by a per-Room name table                                     |
+| Player spawn     | Server creates the Player Character record on join (net id, Owner, no position); the Owner's first owned update places it                                                            |
+| Remote copies    | `spawnRemote` hook; default: the reported Prefab, else a clone of the local Player Character, with local-only Components stripped and the controller replaced by a kinematic capsule |
+| Validation       | Non-owned updates dropped and logged (TAE8906); speed and teleport checks send a Correction with the last accepted state (TAE8907)                                                   |
+| Prediction       | Owner simulates at once (no input replay: the server does not simulate); Corrections snap beyond 2 m, otherwise spread over 100 ms through the physics teleport                      |
+| Interpolation    | Remote copies at estimated server time − 100 ms; extrapolation by velocity up to 250 ms, then hold                                                                                   |
+| Engine surface   | `game.room` (status, Room, join methods, the realtime client); `multiplayer` options in `defineProject` and `createGame`; auto-join when a Game server answered                      |
+| Connection UI    | Five default, replaceable Screens: connecting, reconnecting, Room full, version mismatch (reload), kicked                                                                            |
+| Dev tooling      | F3 overlay net rows; F2 "Network" panel (simulation, JSON toggle, bytes/s per type); `deno task dev --clients N` with tab-scoped guests                                              |
+| Headless         | `createRealtimeClient` runs in Deno (global `WebSocket`); unit tests use an in-memory fake Room server; e2e runs headless clients against the DevHost                                |
 
 ### 0.1 Checks the design rests on
 
@@ -129,37 +129,37 @@ How to read the signatures (same rules as M01–M08):
 
 ## 2. Packages and file layout
 
-| Path                                                       | Owner (§16.1) | Content                                                                         |
-| ---------------------------------------------------------- | ------------- | ------------------------------------------------------------------------------- |
-| `protocol/dsl.ts`                                          | A             | DSL types and builders (§3.1)                                                   |
-| `protocol/schema.ts`                                       | A             | `protocolVersion`, enums, structs, messages (§5)                                |
-| `protocol/codegen.ts`, `protocol/codegen/*.ts`             | A             | Entry point; `ts_codegen.ts`, `cs_codegen.ts`, `fixtures.ts`, `lock.ts`         |
-| `protocol/protocol.lock.json`                              | A (generated) | Shipped layout at `protocolVersion` (§3.3)                                      |
-| `schemas/fixtures/protocol/messages.json`                  | A (generated) | QA-06 fixtures (§3.4)                                                           |
-| `schemas/fixtures/net-quantization.json`                   | A             | Quantization vectors (§6), hand-written                                         |
-| `packages/net/src/wire/*.ts`                               | A             | `MessagePackWriter`, `MessagePackReader`, `WireLimits`, value codec (§4)        |
-| `packages/net/src/generated/protocol.g.ts`                 | A (generated) | Types, ids, codecs, validators (§3.2)                                           |
-| `packages/net/src/replication/quantize.ts`                 | A             | §6 (TS)                                                                         |
-| `server/src/ToyArtEngine.Protocol/Generated/Protocol.g.cs` | A (generated) | Types, ids, envelope codec, JSON codec, validators                              |
-| `server/src/ToyArtEngine.Protocol/Quantization.cs`         | A             | §6 (C#)                                                                         |
-| `packages/net/src/realtime/*.ts`                           | C1            | Realtime client (§7, §8 client side)                                            |
-| `packages/net/src/auth.ts`, `session.ts`                   | C1            | `guest({ persistent: false })` (§12)                                            |
-| `packages/net/src/testing/fake_realtime_*.ts`              | C1            | In-memory fake Room server and fake WebSocket (§15)                             |
-| `packages/net/mod.ts`                                      | C1            | Exports; re-exports `src/replication/exports.ts`                                |
-| `packages/net/src/replication/*.ts` (except quantize)      | C2            | §10                                                                             |
-| `server/src/ToyArtEngine.Server/Realtime/`                 | B             | Endpoint, origin policy, connections, handshake, resume registry (§9.1–§9.3)    |
-| `server/src/ToyArtEngine.Server/Rooms/`                    | B             | Room manager, Room, tick loop, Entity store, Snapshots, sanity checks (§8, §9)  |
-| `server/src/ToyArtEngine.Server/Configuration/*`           | B             | `ToyArtOptions.Realtime` (§9.4) and validation                                  |
-| `server/src/ToyArtEngine.Server/Auth/*`                    | B             | Non-persistent guests (§12)                                                     |
-| `server/tests/ToyArtEngine.Server.Tests/Realtime/`         | B             | Integration tests (§15)                                                         |
-| `tools/server/aot_smoke.ts`                                | B             | AOT smoke also joins a Room over `/ws`                                          |
-| `packages/engine/src/net/realtime_*.ts`, `game_room.ts`    | D             | §11                                                                             |
-| `packages/engine/src/net/connection_screens.ts`            | D             | UI-17                                                                           |
-| `packages/engine/src/dev/*`                                | D             | Overlay rows, Network panel                                                     |
-| `packages/ui/strings/*.strings.json`                       | D             | `engine.net.*` keys                                                             |
-| `tools/dev/dev.ts`, root `deno.json` `dev` task            | D             | DEV-22                                                                          |
-| `apps/sandbox`, `apps/demo`, template client               | D             | `multiplayer` config, replicated sample Component, e2e, CI shard                |
-| `docs/**`, `CONTEXT.md`, package READMEs                   | E             | §16.3                                                                           |
+| Path                                                       | Owner (§16.1) | Content                                                                        |
+| ---------------------------------------------------------- | ------------- | ------------------------------------------------------------------------------ |
+| `protocol/dsl.ts`                                          | A             | DSL types and builders (§3.1)                                                  |
+| `protocol/schema.ts`                                       | A             | `protocolVersion`, enums, structs, messages (§5)                               |
+| `protocol/codegen.ts`, `protocol/codegen/*.ts`             | A             | Entry point; `ts_codegen.ts`, `cs_codegen.ts`, `fixtures.ts`, `lock.ts`        |
+| `protocol/protocol.lock.json`                              | A (generated) | Shipped layout at `protocolVersion` (§3.3)                                     |
+| `schemas/fixtures/protocol/messages.json`                  | A (generated) | QA-06 fixtures (§3.4)                                                          |
+| `schemas/fixtures/net-quantization.json`                   | A             | Quantization vectors (§6), hand-written                                        |
+| `packages/net/src/wire/*.ts`                               | A             | `MessagePackWriter`, `MessagePackReader`, `WireLimits`, value codec (§4)       |
+| `packages/net/src/generated/protocol.g.ts`                 | A (generated) | Types, ids, codecs, validators (§3.2)                                          |
+| `packages/net/src/replication/quantize.ts`                 | A             | §6 (TS)                                                                        |
+| `server/src/ToyArtEngine.Protocol/Generated/Protocol.g.cs` | A (generated) | Types, ids, envelope codec, JSON codec, validators                             |
+| `server/src/ToyArtEngine.Protocol/Quantization.cs`         | A             | §6 (C#)                                                                        |
+| `packages/net/src/realtime/*.ts`                           | C1            | Realtime client (§7, §8 client side)                                           |
+| `packages/net/src/auth.ts`, `session.ts`                   | C1            | `guest({ persistent: false })` (§12)                                           |
+| `packages/net/src/testing/fake_realtime_*.ts`              | C1            | In-memory fake Room server and fake WebSocket (§15)                            |
+| `packages/net/mod.ts`                                      | C1            | Exports; re-exports `src/replication/exports.ts`                               |
+| `packages/net/src/replication/*.ts` (except quantize)      | C2            | §10                                                                            |
+| `server/src/ToyArtEngine.Server/Realtime/`                 | B             | Endpoint, origin policy, connections, handshake, resume registry (§9.1–§9.3)   |
+| `server/src/ToyArtEngine.Server/Rooms/`                    | B             | Room manager, Room, tick loop, Entity store, Snapshots, sanity checks (§8, §9) |
+| `server/src/ToyArtEngine.Server/Configuration/*`           | B             | `ToyArtOptions.Realtime` (§9.4) and validation                                 |
+| `server/src/ToyArtEngine.Server/Auth/*`                    | B             | Non-persistent guests (§12)                                                    |
+| `server/tests/ToyArtEngine.Server.Tests/Realtime/`         | B             | Integration tests (§15)                                                        |
+| `tools/server/aot_smoke.ts`                                | B             | AOT smoke also joins a Room over `/ws`                                         |
+| `packages/engine/src/net/realtime_*.ts`, `game_room.ts`    | D             | §11                                                                            |
+| `packages/engine/src/net/connection_screens.ts`            | D             | UI-17                                                                          |
+| `packages/engine/src/dev/*`                                | D             | Overlay rows, Network panel                                                    |
+| `packages/ui/strings/*.strings.json`                       | D             | `engine.net.*` keys                                                            |
+| `tools/dev/dev.ts`, root `deno.json` `dev` task            | D             | DEV-22                                                                         |
+| `apps/sandbox`, `apps/demo`, template client               | D             | `multiplayer` config, replicated sample Component, e2e, CI shard               |
+| `docs/**`, `CONTEXT.md`, package READMEs                   | E             | §16.3                                                                          |
 
 `@toyart/net` imports `@toyart/core` and `@toyart/world` (replication spawns Prefabs) and nothing
 else; it never imports physics, render, ui or engine. The engine wires physics (Correction
@@ -268,21 +268,47 @@ The ui `README.md` (stream E) should mention the `engine.` namespace rule.
 ```ts
 /** Scalar shorthands, accepted wherever a FieldType is (defaults of §3.1 limits apply). */
 export type ScalarName =
-  | "bool" | "int32" | "uint32" | "int64" | "float32" | "float64" | "string" | "bytes";
+  | "bool"
+  | "int32"
+  | "uint32"
+  | "int64"
+  | "float32"
+  | "float64"
+  | "string"
+  | "bytes";
 
 export type FieldType =
   | ScalarName
-  | IntType | StringType | BytesType | ArrayType | OptionalType | EnumDef | StructDef;
+  | IntType
+  | StringType
+  | BytesType
+  | ArrayType
+  | OptionalType
+  | EnumDef
+  | StructDef;
 
 export interface IntType {
   readonly kind: "int32" | "uint32" | "int64";
   readonly min?: number;
   readonly max?: number;
 }
-export interface StringType { readonly kind: "string"; readonly maxLength: number }
-export interface BytesType { readonly kind: "bytes"; readonly maxBytes: number }
-export interface ArrayType { readonly kind: "array"; readonly item: FieldType; readonly maxItems: number }
-export interface OptionalType { readonly kind: "optional"; readonly value: FieldType }
+export interface StringType {
+  readonly kind: "string";
+  readonly maxLength: number;
+}
+export interface BytesType {
+  readonly kind: "bytes";
+  readonly maxBytes: number;
+}
+export interface ArrayType {
+  readonly kind: "array";
+  readonly item: FieldType;
+  readonly maxItems: number;
+}
+export interface OptionalType {
+  readonly kind: "optional";
+  readonly value: FieldType;
+}
 
 /** Ordered map of camelCase field name to type. Order is the wire layout. */
 export type FieldMap = Readonly<Record<string, FieldType>>;
@@ -321,7 +347,11 @@ export const t: {
 export function enumType(name: string, doc: string, values: readonly string[]): EnumDef;
 export function struct(name: string, doc: string, fields: FieldMap): StructDef;
 export function message(
-  id: number, name: string, doc: string, direction: Direction, fields: FieldMap,
+  id: number,
+  name: string,
+  doc: string,
+  direction: Direction,
+  fields: FieldMap,
 ): MessageDef;
 ```
 
@@ -411,10 +441,10 @@ Codegen writes `schemas/fixtures/protocol/messages.json`:
   "protocolVersion": 1,
   "cases": [
     {
-      "name": "Snapshot",            // "<Message>" or "<Message>.<variant>"
+      "name": "Snapshot", // "<Message>" or "<Message>.<variant>"
       "id": 15,
-      "json": { "type": "Snapshot", "data": { /* … */ } },  // the JSON debug form
-      "msgpack": "92 0f 98 …"        // lowercase hex, single spaces
+      "json": { "type": "Snapshot", "data": {/* … */} }, // the JSON debug form
+      "msgpack": "92 0f 98 …" // lowercase hex, single spaces
     }
   ]
 }
@@ -469,8 +499,8 @@ export class MessagePackWriter {
 }
 
 export interface WireLimits {
-  readonly maxBytes: number;  // whole message
-  readonly maxDepth: number;  // nested arrays/maps, envelope included
+  readonly maxBytes: number; // whole message
+  readonly maxDepth: number; // nested arrays/maps, envelope included
 }
 export const CLIENT_DECODE_LIMITS: WireLimits; // { maxBytes: 4 * 1024 * 1024, maxDepth: 16 } TUNED
 
@@ -480,14 +510,14 @@ export class MessagePackReader {
   peekType(): "nil" | "bool" | "int" | "float" | "string" | "bytes" | "array" | "map";
   readNil(): void;
   readBool(): boolean;
-  readInt(): number;      // any integer form; throws beyond ±2^53−1
-  readNumber(): number;   // integer or float form
+  readInt(): number; // any integer form; throws beyond ±2^53−1
+  readNumber(): number; // integer or float form
   readString(): string;
   readBytes(): Uint8Array; // copy
   readArrayHeader(): number; // counts depth
   readMapHeader(): number;
-  endContainer(): void;      // pops depth
-  skip(): void;              // skips one value (extra trailing fields)
+  endContainer(): void; // pops depth
+  skip(): void; // skips one value (extra trailing fields)
   isAtEnd(): boolean;
 }
 
@@ -745,9 +775,17 @@ near-identity; velocities and clamping).
 export const POSITION_UNIT_M = 0.001;
 export const ROTATION_BITS = 10;
 /** World Position (m) → NetTransform position fields; chunkSize from Welcome.chunkSizeMeters. */
-export function quantizePosition(position: Readonly<Vec3>, chunkSizeMeters: number, out: NetTransform): NetTransform;
-export function dequantizePosition(transform: Readonly<NetTransform>, chunkSizeMeters: number, out: Vec3): Vec3;
-export function quantizeRotation(rotation: Readonly<Quat>): number;  // uint32
+export function quantizePosition(
+  position: Readonly<Vec3>,
+  chunkSizeMeters: number,
+  out: NetTransform,
+): NetTransform;
+export function dequantizePosition(
+  transform: Readonly<NetTransform>,
+  chunkSizeMeters: number,
+  out: Vec3,
+): Vec3;
+export function quantizeRotation(rotation: Readonly<Quat>): number; // uint32
 export function dequantizeRotation(packed: number, out: Quat): Quat;
 export function quantizeVelocity(velocity: Readonly<Vec3>, out: NetVector): NetVector;
 export function dequantizeVelocity(velocity: Readonly<NetVector>, out: Vec3): Vec3;
@@ -813,15 +851,15 @@ export interface RealtimeClientOptions {
   readonly serverUrl?: string;
   /** Current Access Token or null. Called before every connect; null still allows a resume. */
   readonly accessToken: () => string | null | Promise<string | null>;
-  readonly encoding?: RealtimeEncoding;       // default "msgpack"
-  readonly webSocket?: WebSocketFactory;      // default globalThis.WebSocket
-  readonly now?: () => number;                // monotonic ms; default performance.now
-  readonly wallClock?: () => number;          // Unix ms for clientTimeMs; default Date.now
-  readonly timers?: RealtimeTimers;           // default globalThis timers
-  readonly engineVersion?: string;            // sent in Hello, logged by the server
+  readonly encoding?: RealtimeEncoding; // default "msgpack"
+  readonly webSocket?: WebSocketFactory; // default globalThis.WebSocket
+  readonly now?: () => number; // monotonic ms; default performance.now
+  readonly wallClock?: () => number; // Unix ms for clientTimeMs; default Date.now
+  readonly timers?: RealtimeTimers; // default globalThis timers
+  readonly engineVersion?: string; // sent in Hello, logged by the server
   readonly reconnectDelaysMs?: readonly number[]; // default [1000, 2000, 4000, 8000, 16000]
-  readonly maxReconnectDelayMs?: number;      // default 30000 (used after the list)
-  readonly requestTimeoutMs?: number;         // default 10000 (room requests)
+  readonly maxReconnectDelayMs?: number; // default 30000 (used after the list)
+  readonly requestTimeoutMs?: number; // default 10000 (room requests)
   readonly simulation?: Partial<NetworkSimulationSettings>;
 }
 
@@ -869,7 +907,7 @@ export interface NetTypeStats {
   readonly totalBytes: number;
 }
 export interface NetStats {
-  readonly inBytesPerSecond: number;   // over the last 2 s window, TUNED
+  readonly inBytesPerSecond: number; // over the last 2 s window, TUNED
   readonly outBytesPerSecond: number;
   /** Percentage of messages the simulator marked lost over the last 10 s (0 without simulation). */
   readonly lossPercent: number;
@@ -878,13 +916,13 @@ export interface NetStats {
 }
 
 export interface NetworkSimulationSettings {
-  readonly latencyMs: number;  // added one way, each direction (RTT + 2×latency)
-  readonly jitterMs: number;   // uniform 0..jitter extra, order kept
+  readonly latencyMs: number; // added one way, each direction (RTT + 2×latency)
+  readonly jitterMs: number; // uniform 0..jitter extra, order kept
   readonly lossPercent: number; // 0..100: share of messages delayed by LOSS_RETRANSMIT_MS
 }
 export interface NetworkSimulation {
   readonly settings: NetworkSimulationSettings;
-  readonly enabled: boolean;   // any setting non-zero
+  readonly enabled: boolean; // any setting non-zero
   set(settings: Partial<NetworkSimulationSettings>): void;
   reset(): void;
 }
@@ -918,15 +956,20 @@ export interface RealtimeClient {
   setDeclaredComponents(names: readonly string[]): void;
 
   listRooms(level?: string): Promise<readonly RoomInfo[]>;
-  createRoom(options: { readonly level: string; readonly isPrivate?: boolean }): Promise<JoinedRoom>;
-  joinRoom(target: { readonly joinCode: string } | { readonly roomId: string }): Promise<JoinedRoom>;
+  createRoom(
+    options: { readonly level: string; readonly isPrivate?: boolean },
+  ): Promise<JoinedRoom>;
+  joinRoom(
+    target: { readonly joinCode: string } | { readonly roomId: string },
+  ): Promise<JoinedRoom>;
   quickJoin(level: string): Promise<JoinedRoom>;
   leaveRoom(): Promise<void>;
 
   /** Queues a toServer message (TAE8111 when not connected; refuses toClient types). */
   send(message: ToServerMessage): void;
   on<T extends ProtocolMessageType>(
-    type: T, handler: (data: Extract<ProtocolMessage, { type: T }>["data"]) => void,
+    type: T,
+    handler: (data: Extract<ProtocolMessage, { type: T }>["data"]) => void,
   ): () => void;
   onStatus(listener: (client: RealtimeClient) => void): () => void;
 }
@@ -963,14 +1006,14 @@ dropped with it.
 
 1. Open the socket with the subprotocol. 2. Send `Hello{ protocolVersion: PROTOCOL_VERSION,
 schemaHash, engineVersion, accessToken: await accessToken() ?? "", resumeToken, clientTimeMs }`.
-3. Wait for `Welcome` (timeout 10 s → TAE8101 and reconnect path) or `Refused`:
+2. Wait for `Welcome` (timeout 10 s → TAE8101 and reconnect path) or `Refused`:
 
-| `Refused.reason`    | Client                                                                                |
-| ------------------- | ------------------------------------------------------------------------------------- |
-| `versionMismatch`   | status `closed`, `lastError` TAE8102 (`details.serverProtocolVersion`); no reconnect  |
-| `unauthorized`      | when a resume token was sent: drop it and retry once without; else `closed`, TAE8103  |
-| `jsonDebugDisabled` | switch to msgpack and reconnect at once                                               |
-| others              | reconnect path                                                                        |
+| `Refused.reason`    | Client                                                                               |
+| ------------------- | ------------------------------------------------------------------------------------ |
+| `versionMismatch`   | status `closed`, `lastError` TAE8102 (`details.serverProtocolVersion`); no reconnect |
+| `unauthorized`      | when a resume token was sent: drop it and retry once without; else `closed`, TAE8103 |
+| `jsonDebugDisabled` | switch to msgpack and reconnect at once                                              |
+| others              | reconnect path                                                                       |
 
 `Welcome.resumed` true: the client keeps its Room (`Welcome.room`, `playerNetId`) and expects a
 full Snapshot. A Welcome with `resumed: false` while the client was in a Room means the grace window
@@ -988,7 +1031,7 @@ socket's creation, so a socket that never opens fails the attempt too.
 
 - `Ping` five times at connect 200 ms apart (TUNED), then every `Welcome.heartbeatMs` (default
   5000). Every Pong is a clock sample: `rtt = now − sentAt`, `offset = serverTimeMs − (wallAtSend
-  + rtt / 2)`.
+  - rtt / 2)`.
 - No message for `Welcome.timeoutMs` (default 15 000) → the client closes (4001) and reconnects.
 - `serverNow()` = `wallClock() + offsetMs`, monotonic: it never decreases between calls (a negative
   offset change is applied as a slew of at most 10 % of elapsed time, TUNED).
@@ -1073,13 +1116,13 @@ the delay line still uses `max(previousDue, now)`.
 
 ### 8.1 Behaviour
 
-| Request      | Rooms mode                                                                                                       | SinglePlayer mode                                       |
-| ------------ | ---------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
-| `ListRooms`  | open, non-private Rooms (optionally of one Level), most Players first, at most 256                              | `RoomList` empty (listing disabled); not an error       |
-| `CreateRoom` | new Room (`MaxRooms`, TAE8910 `roomLimit`), the Player joins                                                     | new private Room with `maxPlayers` 1                    |
-| `JoinRoom`   | by `roomId` or `joinCode` (TAE8909 `notFound`, TAE8908 `full`)                                                   | refused: `singlePlayer` (TAE8911)                       |
-| `QuickJoin`  | the open non-private Room of that Level with the most Players and a free seat, else a new public Room           | like `CreateRoom`                                       |
-| `LeaveRoom`  | Player removed now, its Entities despawned; `RoomLeft{ reason: "left" }`                                         | same                                                    |
+| Request      | Rooms mode                                                                                            | SinglePlayer mode                                 |
+| ------------ | ----------------------------------------------------------------------------------------------------- | ------------------------------------------------- |
+| `ListRooms`  | open, non-private Rooms (optionally of one Level), most Players first, at most 256                    | `RoomList` empty (listing disabled); not an error |
+| `CreateRoom` | new Room (`MaxRooms`, TAE8910 `roomLimit`), the Player joins                                          | new private Room with `maxPlayers` 1              |
+| `JoinRoom`   | by `roomId` or `joinCode` (TAE8909 `notFound`, TAE8908 `full`)                                        | refused: `singlePlayer` (TAE8911)                 |
+| `QuickJoin`  | the open non-private Room of that Level with the most Players and a free seat, else a new public Room | like `CreateRoom`                                 |
+| `LeaveRoom`  | Player removed now, its Entities despawned; `RoomLeft{ reason: "left" }`                              | same                                              |
 
 - A connection is in at most one Room. A create/join while in a Room leaves the old one first.
 - Seat reservation happens under the Room manager's lock, so concurrent quick joins never exceed
@@ -1237,30 +1280,30 @@ accepted with `toyart-json`, `Refused jsonDebugDisabled` is sent as JSON text, t
 
 ### 9.4 Options (`ToyArt:Realtime`)
 
-| Key                                  | Default            | Meaning                                                                     |
-| ------------------------------------ | ------------------ | --------------------------------------------------------------------------- |
-| `Mode`                               | `Rooms`            | `Rooms` or `SinglePlayer` (SRV-29)                                          |
-| `MaxRooms`                           | `100`              | Open Rooms per process                                                      |
-| `MaxConnections`                     | `1000`             | Open realtime connections                                                   |
-| `EmptyRoomTimeout`                   | `00:01:00`         | Close a Room with no Players after this                                     |
-| `ResumeGrace`                        | `00:01:00`         | Keep a dropped Player this long                                             |
-| `HelloTimeout`                       | `00:00:05`         |                                                                             |
-| `HeartbeatInterval`                  | `00:00:05`         | Sent to clients in Welcome                                                  |
-| `Timeout`                            | `00:00:15`         | Silence before either side closes                                           |
-| `MaxMessageBytes`                    | `65536`            | Largest client message                                                      |
-| `MaxMessageDepth`                    | `12`               | Nesting limit                                                               |
-| `MaxMessagesPerSecond`               | `120`              | Per connection (burst twice that)                                           |
-| `MaxComponentBytes`                  | `4096`             | Largest opaque Component blob (SRV-34)                                      |
-| `AllowedOrigins`                     | `[]`               | Extra browser origins for `/ws`                                             |
-| `AllowJsonDebug`                     | null               | null: Development only                                                      |
-| `SlowConsumerTimeout`                | `00:00:05`         | Skipped Snapshots for this long → disconnect                                |
-| `Validation:MaxSpeed`                | `50`               | m/s, before tolerance (TUNED; falls and dashes stay under)                  |
-| `Validation:SpeedTolerance`          | `1.25`             | factor                                                                      |
-| `Validation:SpeedSlack`              | `0.5`              | m added per update                                                          |
-| `Validation:TeleportDistance`        | `10`               | m in one update that counts as a teleport                                   |
-| `Validation:ClientTeleports`         | `Allow`            | `Allow` (rate-limited) or `Deny`                                            |
-| `Validation:TeleportCooldown`        | `00:00:01`         | Minimum time between flagged teleports                                      |
-| `Validation:MaxAltitude`             | `2000000`          | m; `|y|` beyond → `outOfBounds`                                             |
+| Key                           | Default    | Meaning                                                    |
+| ----------------------------- | ---------- | ---------------------------------------------------------- |
+| `Mode`                        | `Rooms`    | `Rooms` or `SinglePlayer` (SRV-29)                         |
+| `MaxRooms`                    | `100`      | Open Rooms per process                                     |
+| `MaxConnections`              | `1000`     | Open realtime connections                                  |
+| `EmptyRoomTimeout`            | `00:01:00` | Close a Room with no Players after this                    |
+| `ResumeGrace`                 | `00:01:00` | Keep a dropped Player this long                            |
+| `HelloTimeout`                | `00:00:05` |                                                            |
+| `HeartbeatInterval`           | `00:00:05` | Sent to clients in Welcome                                 |
+| `Timeout`                     | `00:00:15` | Silence before either side closes                          |
+| `MaxMessageBytes`             | `65536`    | Largest client message                                     |
+| `MaxMessageDepth`             | `12`       | Nesting limit                                              |
+| `MaxMessagesPerSecond`        | `120`      | Per connection (burst twice that)                          |
+| `MaxComponentBytes`           | `4096`     | Largest opaque Component blob (SRV-34)                     |
+| `AllowedOrigins`              | `[]`       | Extra browser origins for `/ws`                            |
+| `AllowJsonDebug`              | null       | null: Development only                                     |
+| `SlowConsumerTimeout`         | `00:00:05` | Skipped Snapshots for this long → disconnect               |
+| `Validation:MaxSpeed`         | `50`       | m/s, before tolerance (TUNED; falls and dashes stay under) |
+| `Validation:SpeedTolerance`   | `1.25`     | factor                                                     |
+| `Validation:SpeedSlack`       | `0.5`      | m added per update                                         |
+| `Validation:TeleportDistance` | `10`       | m in one update that counts as a teleport                  |
+| `Validation:ClientTeleports`  | `Allow`    | `Allow` (rate-limited) or `Deny`                           |
+| `Validation:TeleportCooldown` | `00:00:01` | Minimum time between flagged teleports                     |
+| `Validation:MaxAltitude`      | `2000000`  | m; `                                                       |
 
 The existing `MaxPlayersPerRoom`, `TickRateHz` and `ChunkSizeMeters` are used as documented since
 M00. The validator adds every problem to TAE8503 (non-positive numbers and spans, unknown `Mode`,
@@ -1387,7 +1430,7 @@ per Room member, so it survives a resume of the same Player.
 export const NetEntity: ComponentDefinition; // "netEntity": { netId: integer ≥ 1, owner: integer ≥ 0, prefab: string }
 export const NetRemote: ComponentDefinition; // "netRemote": {} marker on copies this client does not own
 // both: authored: false, persist: false
-export const NetTime: ResourceDefinition;    // "netTime": { serverNowMs: number, renderTimeMs: number, connected: boolean }
+export const NetTime: ResourceDefinition; // "netTime": { serverNowMs: number, renderTimeMs: number, connected: boolean }
 ```
 
 Module augmentation adds `netEntity`, `netRemote` to `ComponentTypes` and `netTime` to
@@ -1410,7 +1453,7 @@ fail validation when `ensure` creates it); `owner` defaults to 0, `prefab` to ""
 export interface RemoteSpawn {
   readonly netId: number;
   readonly ownerPlayerId: number;
-  readonly prefab: string;           // "" when the Owner reported none
+  readonly prefab: string; // "" when the Owner reported none
   readonly level: string;
   readonly position: Readonly<Vec3>;
   readonly rotation: Readonly<Quat>;
@@ -1431,15 +1474,20 @@ export interface ReplicationOptions {
   /** Components removed from default remote copies, added to the defaults (§10.3). */
   readonly remoteStrip?: readonly string[];
   /** Moves an owned Entity to a corrected pose (engine: physics teleport). Default: writes transform. */
-  readonly applyCorrection?: (world: World, entity: EntityId, position: Vec3, rotation: Quat) => void;
-  readonly interpolationDelayMs?: number;   // default 100 (TUNED, two server Ticks at 20 Hz)
-  readonly extrapolationLimitMs?: number;   // default 250
-  readonly correctionSmoothingMs?: number;  // default 100
+  readonly applyCorrection?: (
+    world: World,
+    entity: EntityId,
+    position: Vec3,
+    rotation: Quat,
+  ) => void;
+  readonly interpolationDelayMs?: number; // default 100 (TUNED, two server Ticks at 20 Hz)
+  readonly extrapolationLimitMs?: number; // default 250
+  readonly correctionSmoothingMs?: number; // default 100
   readonly correctionSnapDistance?: number; // default 2 m
 }
 
 export const DEFAULT_REMOTE_STRIP: readonly string[]; // ["playerInput", "characterIntent", "characterController", "atSpawnPoint"]
-export const DEFAULT_REPLICATED: readonly string[];   // ["characterState"]
+export const DEFAULT_REPLICATED: readonly string[]; // ["characterState"]
 
 /** Plugin "net" with the Systems of §10.5. */
 export function createReplicationPlugin(options: ReplicationOptions): Plugin;
@@ -1455,7 +1503,7 @@ export interface ReplicatedEntityInfo {
   readonly netId: number;
   readonly owner: number;
   readonly remote: boolean;
-  readonly entity: EntityId | null;    // null while not materialized (other Level)
+  readonly entity: EntityId | null; // null while not materialized (other Level)
   readonly level: string;
   readonly position: Vec3;
   readonly rotation: Quat;
@@ -1536,13 +1584,13 @@ Component name per owned Entity record. A replicated Component name missing from
 
 ### 10.5 Systems (plugin `net`)
 
-| System            | Phase       | Order                                                       | Work                                                                                                                         |
-| ----------------- | ----------- | ----------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| `net.clock`       | `input`     | first                                                       | `netTime.serverNowMs = clock.serverNow()`, `renderTimeMs = serverNow − interpolationDelayMs`, `connected`                     |
-| `net.receive`     | `preTick`   | Label `netReceive`                                          | Applies queued Snapshots and Corrections (in arrival order); registers the local Player Character (`netEntity` with `playerNetId`) |
-| `net.interpolate` | `preTick`   | after `net.receive`                                         | Writes remote copies' `transform` at `renderTimeMs` (+ `ctx.time` progress inside the Frame)                                 |
-| `net.correct`     | `preTick`   | after `net.interpolate`                                     | Applies pending Correction smoothing steps through `applyCorrection`                                                         |
-| `net.send`        | `postTick`  | Label `netSend`, after every other `postTick` System         | At most `tickRateHz` per second: one `OwnedUpdate` for every owned Entity (reused writer)                                     |
+| System            | Phase      | Order                                                | Work                                                                                                                               |
+| ----------------- | ---------- | ---------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `net.clock`       | `input`    | first                                                | `netTime.serverNowMs = clock.serverNow()`, `renderTimeMs = serverNow − interpolationDelayMs`, `connected`                          |
+| `net.receive`     | `preTick`  | Label `netReceive`                                   | Applies queued Snapshots and Corrections (in arrival order); registers the local Player Character (`netEntity` with `playerNetId`) |
+| `net.interpolate` | `preTick`  | after `net.receive`                                  | Writes remote copies' `transform` at `renderTimeMs` (+ `ctx.time` progress inside the Frame)                                       |
+| `net.correct`     | `preTick`  | after `net.interpolate`                              | Applies pending Correction smoothing steps through `applyCorrection`                                                               |
+| `net.send`        | `postTick` | Label `netSend`, after every other `postTick` System | At most `tickRateHz` per second: one `OwnedUpdate` for every owned Entity (reused writer)                                          |
 
 Received messages are queued by the client callbacks and consumed only by `net.receive`, so World
 changes happen inside Ticks. All of them return at once when the client is not in a Room.
@@ -1629,7 +1677,7 @@ export interface MultiplayerOptions {
   readonly join?: "quick" | "manual";
   readonly encoding?: RealtimeEncoding;
   readonly playerPrefab?: string;
-  readonly replicate?: readonly string[];       // added to DEFAULT_REPLICATED
+  readonly replicate?: readonly string[]; // added to DEFAULT_REPLICATED
   readonly remoteStrip?: readonly string[];
   readonly spawnRemote?: (world: World, spawn: RemoteSpawn) => EntityId;
   /** Replace default connection Screens by name, or false for none. */
@@ -1637,7 +1685,12 @@ export interface MultiplayerOptions {
   readonly interpolationDelayMs?: number;
   readonly extrapolationLimitMs?: number;
 }
-export type ConnectionScreenKind = "connecting" | "reconnecting" | "roomFull" | "versionMismatch" | "kicked";
+export type ConnectionScreenKind =
+  | "connecting"
+  | "reconnecting"
+  | "roomFull"
+  | "versionMismatch"
+  | "kicked";
 ```
 
 - `defineProject({ multiplayer })` and `createGame({ multiplayer })`; the Game option wins key by
@@ -1658,7 +1711,7 @@ export interface GameRoom {
   list(level?: string): Promise<readonly RoomInfo[]>;
   create(options?: { readonly level?: string; readonly isPrivate?: boolean }): Promise<RoomInfo>;
   join(target: { readonly joinCode: string } | { readonly roomId: string }): Promise<RoomInfo>;
-  quickJoin(level?: string): Promise<RoomInfo>;  // default: the current Level
+  quickJoin(level?: string): Promise<RoomInfo>; // default: the current Level
   leave(): Promise<void>;
   onChange(listener: (room: GameRoom) => void): () => void;
 }
@@ -1685,13 +1738,13 @@ to go "offline" the engine calls `close()`. The "Retry now" button can call `con
 Default Screens registered by the engine, named `engine.net.<kind>`, `modal: true`, no Tick hold,
 text from the engine String Tables (`engine.net.*` keys in en and de):
 
-| Kind              | Shown                                                            | Content and buttons                                                       |
-| ----------------- | ---------------------------------------------------------------- | ------------------------------------------------------------------------- |
-| `connecting`      | `connecting` for more than 750 ms (TUNED) at start               | "Connecting…"                                                             |
-| `reconnecting`    | `reconnecting`                                                   | "Connection lost. Reconnecting (attempt N) in S s…"; button Retry now     |
-| `roomFull`        | an auto-join was refused with `full`                             | "This Room is full."; buttons Try again, New Room                         |
-| `versionMismatch` | TAE8102                                                          | "This Game was updated. Reload to continue."; button Reload               |
-| `kicked`          | TAE8106                                                          | reason text (`kicked`/`replaced`); button Reconnect                       |
+| Kind              | Shown                                              | Content and buttons                                                   |
+| ----------------- | -------------------------------------------------- | --------------------------------------------------------------------- |
+| `connecting`      | `connecting` for more than 750 ms (TUNED) at start | "Connecting…"                                                         |
+| `reconnecting`    | `reconnecting`                                     | "Connection lost. Reconnecting (attempt N) in S s…"; button Retry now |
+| `roomFull`        | an auto-join was refused with `full`               | "This Room is full."; buttons Try again, New Room                     |
+| `versionMismatch` | TAE8102                                            | "This Game was updated. Reload to continue."; button Reload           |
+| `kicked`          | TAE8106                                            | reason text (`kicked`/`replaced`); button Reconnect                   |
 
 Screens close themselves when the condition ends. A Game replaces one by name in
 `multiplayer.screens` (the engine pushes the Game's Screen instead) or turns all off with `false`.
@@ -1712,7 +1765,16 @@ Reload calls `location.reload()`; Reconnect calls `connect()` and rejoins.
 
 ```ts
 interface RoomAutomation {
-  state(): { status: string; encoding: string; roomId: string | null; joinCode: string | null; playerId: number | null; players: number; rttMs: number; snapshots: number };
+  state(): {
+    status: string;
+    encoding: string;
+    roomId: string | null;
+    joinCode: string | null;
+    playerId: number | null;
+    players: number;
+    rttMs: number;
+    snapshots: number;
+  };
   entities(): readonly ReplicatedEntityInfo[];
   simulate(settings: Partial<NetworkSimulationSettings>): void;
   setEncoding(encoding: RealtimeEncoding): Promise<void>;
@@ -1852,43 +1914,43 @@ with `account.restore: false`.
 
 TS realtime (`realtimeErrors`, `packages/net/src/realtime/realtime_errors.ts`), in `docs/errors.md`:
 
-| Code    | Title                                  | Raised when                                                                    |
-| ------- | -------------------------------------- | ------------------------------------------------------------------------------ |
-| TAE8101 | Realtime connection failed             | the socket cannot open or no Welcome arrives                                   |
-| TAE8102 | Protocol version mismatch              | `Refused{ versionMismatch }`                                                   |
-| TAE8103 | Realtime handshake refused             | `Refused{ unauthorized }` without a resume to retry                            |
-| TAE8104 | Room request failed                    | `RoomRefused` or a request timeout (`details.reason`)                          |
-| TAE8105 | Resume window missed                   | Welcome `resumed: false` after a drop while in a Room                          |
-| TAE8106 | Disconnected by the server             | `Disconnect{ kicked | replaced }`                                              |
-| TAE8107 | Invalid protocol message               | decode or validation failure (either direction in TS)                          |
-| TAE8108 | Unknown replicated Component           | a `replicate` name is not registered                                           |
-| TAE8109 | Component cannot be replicated         | blob over `maxComponentBytes` or not encodable                                 |
-| TAE8110 | No way to show a remote Player Character | no Prefab, no local Player Character to clone and no `spawnRemote`           |
-| TAE8111 | Not connected                          | a Room request or send without a connection                                    |
+| Code    | Title                                    | Raised when                                                        |
+| ------- | ---------------------------------------- | ------------------------------------------------------------------ |
+| TAE8101 | Realtime connection failed               | the socket cannot open or no Welcome arrives                       |
+| TAE8102 | Protocol version mismatch                | `Refused{ versionMismatch }`                                       |
+| TAE8103 | Realtime handshake refused               | `Refused{ unauthorized }` without a resume to retry                |
+| TAE8104 | Room request failed                      | `RoomRefused` or a request timeout (`details.reason`)              |
+| TAE8105 | Resume window missed                     | Welcome `resumed: false` after a drop while in a Room              |
+| TAE8106 | Disconnected by the server               | `Disconnect{ kicked                                                |
+| TAE8107 | Invalid protocol message                 | decode or validation failure (either direction in TS)              |
+| TAE8108 | Unknown replicated Component             | a `replicate` name is not registered                               |
+| TAE8109 | Component cannot be replicated           | blob over `maxComponentBytes` or not encodable                     |
+| TAE8110 | No way to show a remote Player Character | no Prefab, no local Player Character to clone and no `spawnRemote` |
+| TAE8111 | Not connected                            | a Room request or send without a connection                        |
 
 Codegen: **TAE8201** Breaking protocol change without a version bump (printed by
 `protocol/codegen.ts`; listed under net/protocol in `docs/errors.md`).
 
 C# server (`ServerErrors.Realtime.cs`, `ToyArtErrorCodes`):
 
-| Code    | Title                            |
-| ------- | -------------------------------- |
-| TAE8901 | WebSocket origin refused         |
-| TAE8902 | Protocol version mismatch        |
-| TAE8903 | Realtime handshake failed        |
-| TAE8904 | Message too large                |
-| TAE8905 | Message rejected                 |
-| TAE8906 | Update for a non-owned Entity    |
-| TAE8907 | Owned update corrected           |
-| TAE8908 | Room full                        |
-| TAE8909 | Room not found or invalid Level  |
-| TAE8910 | Room limit reached               |
-| TAE8911 | Not available in single-player   |
-| TAE8912 | Component blob rejected          |
-| TAE8913 | Message rate limit exceeded      |
-| TAE8914 | Slow consumer disconnected       |
-| TAE8915 | JSON debug mode disabled         |
-| TAE8916 | Player replaced                  |
+| Code    | Title                           |
+| ------- | ------------------------------- |
+| TAE8901 | WebSocket origin refused        |
+| TAE8902 | Protocol version mismatch       |
+| TAE8903 | Realtime handshake failed       |
+| TAE8904 | Message too large               |
+| TAE8905 | Message rejected                |
+| TAE8906 | Update for a non-owned Entity   |
+| TAE8907 | Owned update corrected          |
+| TAE8908 | Room full                       |
+| TAE8909 | Room not found or invalid Level |
+| TAE8910 | Room limit reached              |
+| TAE8911 | Not available in single-player  |
+| TAE8912 | Component blob rejected         |
+| TAE8913 | Message rate limit exceeded     |
+| TAE8914 | Slow consumer disconnected      |
+| TAE8915 | JSON debug mode disabled        |
+| TAE8916 | Player replaced                 |
 
 Tooling: **TAE9708** Invalid `--clients` value (next free TAE97xx; the stream uses the next free
 number if 9708 is taken and records it here).
@@ -1963,16 +2025,16 @@ categories yet; the C#-to-TS naming rule still holds).
 
 ### 15.1 Exit criteria → tests
 
-| Exit criterion                                                                                       | Test                                                                                                                                                                                                                                                                                                                                                       |
-| ---------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| QA-06: every message encodes in TS and decodes in C# and back, with generated fixtures              | `protocol_fixtures_test.ts` + `ProtocolFixtureTests.cs` (§3.4); `codegen:check` keeps fixtures current                                                                                                                                                                                                                                                     |
-| `--clients 2`: two tabs, separate guests, one Room; each sees the other move without jitter at 20 Hz | `rooms.e2e.ts` (DevHost): two browser contexts open `/#tab-guest`; both report the same `roomId`, different `playerId`; page A walks right 2 s (held key); page B samples A's remote copy every Frame: x never decreases by more than 1 mm, and no Tick step exceeds 3× the median step after the first 300 ms (TUNED). `tools/dev/dev_test.ts` covers the task |
-| With 150 ms RTT and 2 % loss the own character responds on the next frame                            | `rooms.e2e.ts`: `simulate({ latencyMs: 75, lossPercent: 2 })` on A; key down; A's own Player Character's x changes within 2 animation frames                                                                                                                                                                                                              |
+| Exit criterion                                                                                                    | Test                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| ----------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| QA-06: every message encodes in TS and decodes in C# and back, with generated fixtures                            | `protocol_fixtures_test.ts` + `ProtocolFixtureTests.cs` (§3.4); `codegen:check` keeps fixtures current                                                                                                                                                                                                                                                                                                                                             |
+| `--clients 2`: two tabs, separate guests, one Room; each sees the other move without jitter at 20 Hz              | `rooms.e2e.ts` (DevHost): two browser contexts open `/#tab-guest`; both report the same `roomId`, different `playerId`; page A walks right 2 s (held key); page B samples A's remote copy every Frame: x never decreases by more than 1 mm, and no Tick step exceeds 3× the median step after the first 300 ms (TUNED). `tools/dev/dev_test.ts` covers the task                                                                                    |
+| With 150 ms RTT and 2 % loss the own character responds on the next frame                                         | `rooms.e2e.ts`: `simulate({ latencyMs: 75, lossPercent: 2 })` on A; key down; A's own Player Character's x changes within 2 animation frames                                                                                                                                                                                                                                                                                                       |
 | Non-owned updates dropped and logged; teleport corrected; oversized and too-deep rejected; foreign Origin refused | xUnit `Realtime/OwnershipValidationTests` (two clients; B sends A's net id → A's state unchanged, log TAE8906 captured, counter), `SanityCheckTests` (20 m jump in one update → Correction `teleport` with the old position; speed case), `DecodeLimitTests` (65 537-byte message → close 1009, TAE8904; depth 13 → close 1008, TAE8905; no Room command), `OriginTests` (403 TAE8901; same origin and listed origin accepted; no Origin accepted) |
-| Closing a socket triggers reconnect with backoff and resumes within the 60 s grace window           | `reconnect_test.ts` (fake timers + fake Room server: delays 1, 2, 4… s, resume keeps the Player, full Snapshot applied); xUnit `ResumeTests` (resume keeps Player id and Entity; after grace the Entity despawns); `rooms.e2e.ts` `dropConnection()` → same `playerId` and Room within 5 s                                                                  |
-| A protocol version mismatch shows the version screen with a reload button                           | `rooms.e2e.ts`: `page.routeWebSocket("**/ws")` answers Hello with an encoded `Refused{ versionMismatch }`; `[data-toy-screen="engine.net.versionMismatch"]` visible with a Reload button; xUnit `HandshakeTests` (Hello with version 999 → Refused TAE8902)                                                                                            |
-| A Game-defined Component with no C# type replicates as an opaque blob (≤ 4 KB)                      | `rooms.e2e.ts`: the sandbox Component `toyBadge` (§16.1 D) set on A's Player Character appears on B's copy; xUnit `ComponentBlobTests` (4096 bytes forwarded byte-identical; 4097 rejected, TAE8912)                                                                                                                                                     |
-| A headless `@toyart/net` client in `deno test` joins a Room and receives Snapshots                  | `packages/net/src/realtime/headless_client_test.ts` (fake WebSocket + in-memory fake Room server: connect, quick join, ≥ 3 Snapshots); `rooms.e2e.ts` also runs two headless `createRealtimeClient`s against the DevHost (Deno `WebSocket`)                                                                                                                 |
+| Closing a socket triggers reconnect with backoff and resumes within the 60 s grace window                         | `reconnect_test.ts` (fake timers + fake Room server: delays 1, 2, 4… s, resume keeps the Player, full Snapshot applied); xUnit `ResumeTests` (resume keeps Player id and Entity; after grace the Entity despawns); `rooms.e2e.ts` `dropConnection()` → same `playerId` and Room within 5 s                                                                                                                                                         |
+| A protocol version mismatch shows the version screen with a reload button                                         | `rooms.e2e.ts`: `page.routeWebSocket("**/ws")` answers Hello with an encoded `Refused{ versionMismatch }`; `[data-toy-screen="engine.net.versionMismatch"]` visible with a Reload button; xUnit `HandshakeTests` (Hello with version 999 → Refused TAE8902)                                                                                                                                                                                        |
+| A Game-defined Component with no C# type replicates as an opaque blob (≤ 4 KB)                                    | `rooms.e2e.ts`: the sandbox Component `toyBadge` (§16.1 D) set on A's Player Character appears on B's copy; xUnit `ComponentBlobTests` (4096 bytes forwarded byte-identical; 4097 rejected, TAE8912)                                                                                                                                                                                                                                               |
+| A headless `@toyart/net` client in `deno test` joins a Room and receives Snapshots                                | `packages/net/src/realtime/headless_client_test.ts` (fake WebSocket + in-memory fake Room server: connect, quick join, ≥ 3 Snapshots); `rooms.e2e.ts` also runs two headless `createRealtimeClient`s against the DevHost (Deno `WebSocket`)                                                                                                                                                                                                        |
 
 Screen roots carry `data-toy-screen="<name>"` (M05, `screen_root.ts`).
 
@@ -1981,7 +2043,7 @@ Screen roots carry `data-toy-screen="<name>"` (M05, `screen_root.ts`).
 - A: `msgpack_writer_test.ts`, `msgpack_reader_test.ts` (every form, limits, depth, skip),
   `value_codec_test.ts`, `codegen_test.ts` (DSL validation errors, lock: breaking change at the same
   version → TAE8201, append allowed, version bump rewrites, lower version fails), `quantize_test.ts`
-  + C# `QuantizationTests.cs` on the shared vectors, `ProtocolValidation` tests.
+  - C# `QuantizationTests.cs` on the shared vectors, `ProtocolValidation` tests.
 - B (xUnit): `RoomManagerTests` (create/list/join/quick join, private, limits, concurrent quick
   joins, empty timeout, single-player mode), `RoomTickTests` (deterministic `Tick()`, Snapshots:
   full on join, deltas, despawns, table entries, Owners excluded), `SnapshotBackpressureTests`,
@@ -2042,14 +2104,14 @@ join `level.headless-e2e`. Locally (Windows) the file takes about 20 s after the
 Stage 1 runs **A** alone (everything else uses its generated types). Stage 2 runs **B**, **C1**,
 **C2**, **D** and **E** in parallel on disjoint files (§2).
 
-| Stream | Owns                                                                                                                                                                                                                                                                                         |
-| ------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Stream | Owns                                                                                                                                                                                                                                                                                                                                                       |
+| ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | A      | `protocol/**`, `packages/net/src/wire/**`, `packages/net/src/generated/**` (+ fixture test), `packages/net/src/replication/quantize*.ts`, `schemas/fixtures/protocol/**`, `schemas/fixtures/net-quantization.json`, `server/src/ToyArtEngine.Protocol/**`, `server/tests/…/Protocol/**` + `ProtocolRoundTripTests.cs`, `deno.json` codegen tasks if needed |
-| B      | `server/src/ToyArtEngine.Server/**` (Realtime, Rooms, options, hosting, auth guest, metrics, errors), `server/tests/…/Realtime/**` and other server tests it changes, `server/hosts/**`, `tools/server/**`                                                                                     |
-| C1     | `packages/net/mod.ts`, `packages/net/src/realtime/**`, `packages/net/src/auth.ts`, `session.ts`, `net_types.ts`, `packages/net/src/testing/fake_realtime_*.ts`, `packages/net/README.md`                                                                                                     |
-| C2     | `packages/net/src/replication/**` (except quantize), exported through `packages/net/src/replication/exports.ts` which C1's `mod.ts` re-exports (`export * from "./src/replication/exports.ts"`; C1 creates the file empty)                                                                   |
-| D      | `packages/engine/**`, `packages/ui/strings/**`, `tools/dev/**`, root `deno.json` (`dev` task only), `apps/sandbox/**`, `apps/demo/**`, `templates/content/toyart-game/client/**`, `tools/template/**`, `.github/workflows/ci.yml`                                                              |
-| E      | `docs/**` except the ADRs and this contract, `CONTEXT.md`, root `README.md`, `AGENTS.md`, package READMEs other than net, `server/src/ToyArtEngine.Server/README.md`                                                                                                                          |
+| B      | `server/src/ToyArtEngine.Server/**` (Realtime, Rooms, options, hosting, auth guest, metrics, errors), `server/tests/…/Realtime/**` and other server tests it changes, `server/hosts/**`, `tools/server/**`                                                                                                                                                 |
+| C1     | `packages/net/mod.ts`, `packages/net/src/realtime/**`, `packages/net/src/auth.ts`, `session.ts`, `net_types.ts`, `packages/net/src/testing/fake_realtime_*.ts`, `packages/net/README.md`                                                                                                                                                                   |
+| C2     | `packages/net/src/replication/**` (except quantize), exported through `packages/net/src/replication/exports.ts` which C1's `mod.ts` re-exports (`export * from "./src/replication/exports.ts"`; C1 creates the file empty)                                                                                                                                 |
+| D      | `packages/engine/**`, `packages/ui/strings/**`, `tools/dev/**`, root `deno.json` (`dev` task only), `apps/sandbox/**`, `apps/demo/**`, `templates/content/toyart-game/client/**`, `tools/template/**`, `.github/workflows/ci.yml`                                                                                                                          |
+| E      | `docs/**` except the ADRs and this contract, `CONTEXT.md`, root `README.md`, `AGENTS.md`, package READMEs other than net, `server/src/ToyArtEngine.Server/README.md`                                                                                                                                                                                       |
 
 D adds to the sandbox a replicated Game Component `toyBadge { label: string (max 16), hue: number
 0..360 }` on the Player Character (shown above it as a small colored marker or label is optional),
@@ -2192,6 +2254,51 @@ Implementation note (integration): `nextAttemptInMs` is milliseconds, as its nam
 
 Implementation note (integration): `deno task codegen` found the generated protocol up to date
 after the merge; only `schemas/engine-catalog.json` changed (the TAE81xx entries).
+
+What the integration check after stream D changed or decided. Every exit criterion has the test
+§15.1 names, and every test passes (TS checks, `test:alloc`, `codegen:check`, `assets:check`,
+build, `check:bundle`, `dotnet build`/`test`/`format`, the `rooms` and `server` e2e shards).
+
+Implementation note (integration): the Tick render time. `rooms.e2e.ts` failed about one run in
+five: B's copy of A went back 5 mm, or a single Tick step was more than 3× the median. Two causes,
+both in `net.clock`/`net.interpolate` (§10.7), and a unit test reproduces each
+(`replication/tick_render_time_test.ts`). (1) Tick `i` of a Frame was shown at the Frame's clock
+reading plus `i` Ticks, so after a Frame of several Ticks the copy stood up to a whole Frame ahead
+and moved back on the next Frame. Now Tick `i` ends where the fixed-step accumulator puts it: the
+Ticks run cover the owed time (the previous Frame's leftover `alpha × fixedDelta` plus this
+Frame's real time; after `step(n)`, alpha 1, nothing is left over), the last Tick that runs ends at
+the Frame's time minus the new leftover, and Ticks beyond `maxCatchUpTicks` are dropped before the
+ones that run (`firstTickOffsetMs` in `replication/tick_render_time.ts`). `ReplicationOptions`
+gains `maxCatchUpTicks` (default 5, the core default); the engine passes the Game's option. (2)
+The Frame's clock reading (`Date.now()` plus the offset, read at a moment that varies inside a
+loaded Frame, and moved forward at once by a Pong) jittered against the Frame's real time, by which
+the Ticks are counted. Now the Frame's server time advances by `realDelta` and closes 10 % of the
+gap to `clock.serverNow()` per Frame (TUNED `SERVER_CLOCK_FOLLOW`), never backwards; a gap over
+250 ms (TUNED `SERVER_CLOCK_SNAP_MS`), the first Frame in a Room and `step(n)` take the estimate as
+it is (`followServerClock`). `netTime.serverNowMs` and `renderTimeMs` carry that Frame time. With
+both, a copy advances exactly one Tick of server time per Tick. The e2e's rules stay as D wrote
+them; their judging moved into the pure module `apps/sandbox/e2e/rooms_jitter.ts` with a unit test
+(`rooms_jitter_test.ts`). Twelve local runs of the `rooms` shard after the change passed.
+
+Implementation note (integration): reviewed D's two changes outside its files. The §10.7 hold state
+only after a copy that stood still (`snapshot_apply.ts`) stays: an Owner that stops sends velocity
+0 first, so the C2 case it was made for still holds, and both cases have tests. The ui
+`SCREEN_NAME` rule accepting `engine.<area>.<name>` stays; the ui `README.md` now says that the
+`engine.` namespace names the engine's own Screens.
+
+Implementation note (integration): docs brought in line with the code, as D's notes asked:
+`docs/multiplayer.md` and the engine `README.md` describe `multiplayer.screens` as a
+`ScreenDefinition<ConnectionScreenProps>` per kind (with the props) instead of a Screen name, and
+the current Level as its Level key (an Asset ID as it is, a code Level name in kebab case).
+
+Implementation note (integration): `game_room_test.ts` adds the §11.3 rule that had no test:
+`#join=CODE` of a Room that is gone (`notFound`) falls back to a quick join of the current Level.
+
+Implementation note (integration): left as they are. The access-token `fetch` wrapper
+(`realtime_token.ts`) works; a `NetAuth.accessToken()` in `@toyart/net` would replace it and is
+left to a later change. `game_room.ts` is 416 lines (start-up, rejoin and the request methods in
+one class); a split is not needed for M09. `rooms.e2e.ts` has run only on Windows so far; the
+first CI run of the `rooms` shard (Linux, SwiftShader) is the check of its TUNED thresholds.
 
 ---
 
