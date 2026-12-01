@@ -21,6 +21,12 @@ internal sealed partial class RoomMember
     /// <summary>The state of the last Player save handed to the writer; null when none was (the save is dirty once placed).</summary>
     public SaveFingerprint? QueuedSave { get; set; }
 
+    /// <summary>
+    /// True when the member's Player save of the current Game World failed to load (TAE8938): it plays
+    /// on without it, and its save is never written in that World, so the stored one survives.
+    /// </summary>
+    public bool SaveLoadFailed { get; set; }
+
     /// <summary>True once the member got the Game World's <c>EditOps{full}</c>; live ops go only to synced members.</summary>
     public bool EditOpsSynced { get; set; }
 }

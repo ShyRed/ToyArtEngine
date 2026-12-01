@@ -115,6 +115,12 @@ internal sealed class FakeRoomClient : IRoomClient
     /// <summary>False makes <see cref="TryEnqueueSnapshot"/> refuse (a full send queue).</summary>
     public bool AcceptSnapshots { get; set; } = true;
 
+    /// <summary>What <see cref="PendingMessages"/> reports (a send queue that is not drained).</summary>
+    public int Pending { get; set; }
+
+    /// <inheritdoc/>
+    public int PendingMessages => Pending;
+
     /// <summary>The Disconnect reason, once disconnected.</summary>
     public DisconnectReason? DisconnectedWith { get; private set; }
 

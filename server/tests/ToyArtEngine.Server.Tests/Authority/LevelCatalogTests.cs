@@ -85,6 +85,36 @@ public sealed class LevelCatalogTests
     }
 
     [Fact]
+    public void NetworkedNullOnAnInstanceOrAVariantRemovesTheComponent()
+    {
+        const string PlainCrate = """
+            {"type":"prefab","formatVersion":1,"id":"prefab.crate-plain","base":"prefab.crate","componentVersions":{},"entities":[
+              {"id":"root","networked":null}
+            ]}
+            """;
+        const string Level = """
+            {"type":"level","formatVersion":3,"id":"level.opt-out","componentVersions":{},"entities":[
+              {"id":"crate-1","$prefab":"prefab.crate"},
+              {"id":"crate-2","$prefab":"prefab.crate","networked":null},
+              {"id":"crate-3","$prefab":"prefab.crate-plain"},
+              {"id":"bad","networked":5}
+            ]}
+            """;
+        var content = new MemoryContent { ["level.opt-out"] = Level, ["prefab.crate"] = Crate, ["prefab.crate-plain"] = PlainCrate };
+        var logs = new CapturingLoggerProvider();
+        var catalog = new LevelCatalog(content, logs.CreateLogger("test"));
+
+        Assert.False(catalog.Get("level.opt-out").FromDocument); // networked: 5 is malformed.
+
+        content["level.opt-out"] = Level.Replace("\"networked\":5", "\"name\":\"fine\"", StringComparison.Ordinal);
+        var info = catalog.Get("level.opt-out");
+
+        Assert.True(info.FromDocument);
+        Assert.Equal(["crate-1"], info.NetworkedEntities.Select(entity => entity.StableId));
+        Assert.Null(catalog.PrefabNetworking("prefab.crate-plain"));
+    }
+
+    [Fact]
     public void TheCacheFollowsDocumentRevisions()
     {
         var content = new MemoryContent { ["level.yard"] = Yard, ["prefab.crate"] = Crate };

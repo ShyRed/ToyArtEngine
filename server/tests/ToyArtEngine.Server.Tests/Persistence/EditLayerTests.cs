@@ -57,6 +57,31 @@ public sealed class EditLayerTests
     }
 
     [Fact]
+    public async Task AnEntityMovedToAnotherChunkAndRemovedStaysRemovedAfterAReload()
+    {
+        await using var kit = new Authority.AuthorityKit();
+        kit.Levels.Prefabs["prefab.crate"] = new NetworkedSettings(Delegated: true, Transferable: true, Persist: false);
+        var (_, _, room, _) = kit.Join();
+        var stableId = room.EditLayers.Place("prefab.crate", new Vector3d(1, 0, 1));
+        var crate = room.EntityByStableId(stableId)!;
+        var moved = Quantization.QuantizePosition(-10, 0, 1, kit.Kit.Settings.ChunkSizeMeters); // Carried into Chunk (-1, 0).
+        moved.Rotation = Quantization.QuantizeRotation(0, 0, 0, 1);
+        crate.Transform = TransformState.From(moved);
+
+        Assert.True(room.EditLayers.Remove(stableId));
+
+        Assert.All(room.EditLayers.All, op => Assert.Equal(new ChunkKey(0, 0), op.Chunk)); // One Chunk per Entity: replayed in the order made.
+        kit.Worlds.Worlds[Authority.AuthorityKit.Yard] = new GameWorldData(Authority.AuthorityKit.Yard, [.. room.EditLayers.All], []);
+        var (other, otherClient) = kit.Kit.Connect();
+        Assert.Null(kit.Kit.Manager.Create(other, otherClient, new CreateRoom { RequestId = 1, Level = Authority.AuthorityKit.Yard, IsPrivate = true }));
+        var reloaded = other.Room!;
+        kit.Tick(reloaded);
+
+        Assert.NotSame(room, reloaded);
+        Assert.Null(reloaded.EntityByStableId(stableId));
+    }
+
+    [Fact]
     public async Task ModifySetsTheBlobsOfANetworkedEntity()
     {
         await using var kit = new RoomTestKit(services: PersistenceTestKit.Services(new RecordingWriter()));

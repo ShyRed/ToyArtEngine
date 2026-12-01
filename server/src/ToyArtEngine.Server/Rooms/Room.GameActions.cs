@@ -22,7 +22,7 @@ internal sealed partial class Room
     private IServiceScope? _gameplayScope;
     private GameRoomView? _gameRoom;
     private IItemCatalog? _itemCatalog;
-    private (string Level, uint ChangeId)? _levelStartedHooksRan;
+    private uint _levelStartedHooksRan;
 
     /// <summary>The action name logs and metrics use for a tag without a handler.</summary>
     private const string UnknownActionName = "unknown";
@@ -40,7 +40,7 @@ internal sealed partial class Room
     /// <summary>The server's Unix ms of the Tick being applied (the last one seen by a gameplay hook).</summary>
     internal long GameplayTimeMs { get; private set; }
 
-    /// <summary>The services Rule Handlers are resolved from: one scope per Room while it has members.</summary>
+    /// <summary>The services Rule Handlers are resolved from: one scope for the Room's life, disposed once it closed.</summary>
     private IServiceProvider GameplayServices => (_gameplayScope ??= Services.Provider.CreateScope()).ServiceProvider;
 
     private Dictionary<int, GameActionEntry> GameActions => _gameActions ??= GameActionTable.Build(Services.Gameplay, BuiltInActions.For(this));
@@ -143,7 +143,11 @@ internal sealed partial class Room
         GameplayTimeMs = nowMs;
         var player = GameplayFor(member);
         SendInventory(player);
-        NotifyLevelStarted();
+        if (LevelFlow == LevelFlowPhase.Idle)
+        {
+            NotifyLevelStarted(); // During a change the first LevelStart runs it (§17.6).
+        }
+
         using (SyncContext.Enter())
         {
             foreach (var hook in GameplayServices.GetServices<IRoomHooks>())
@@ -154,17 +158,18 @@ internal sealed partial class Room
     }
 
     /// <summary>
-    /// Runs the Game's <c>IRoomHooks.OnLevelStartedAsync</c> once per Level and Level change id: on the
-    /// first join, and when the Level flow calls it after <c>LevelStart</c> (§11.1).
+    /// Runs the Game's <c>IRoomHooks.OnLevelStartedAsync</c> once per Level activation (the Room's
+    /// first Level, then each switch): on the first join while no change runs, and when the Level flow
+    /// calls it after the first <c>LevelStart</c> of a change (§11.1).
     /// </summary>
     internal void NotifyLevelStarted()
     {
-        if (_levelStartedHooksRan == (Level, LevelChangeId))
+        if (_levelStartedHooksRan == LevelActivation)
         {
             return;
         }
 
-        _levelStartedHooksRan = (Level, LevelChangeId);
+        _levelStartedHooksRan = LevelActivation;
         using (SyncContext.Enter())
         {
             foreach (var hook in GameplayServices.GetServices<IRoomHooks>())
@@ -177,7 +182,7 @@ internal sealed partial class Room
     partial void OnMemberLeavingGameplay(RoomMember member, long nowMs)
     {
         GameplayTimeMs = nowMs;
-        if (!_gameplayPlayers.Remove(member.Player.PlayerId, out var player))
+        if (!_gameplayPlayers.TryGetValue(member.Player.PlayerId, out var player) || !ReferenceEquals(player.Member, member))
         {
             return;
         }
@@ -197,11 +202,21 @@ internal sealed partial class Room
             }
         }
 
-        if (_members.Count <= 1)
+    }
+
+    /// <summary>Disposes the Rule Handlers' scope (the closed Room's last Tick); Scoped handlers end with the Room.</summary>
+    private void EndGameplayScope()
+    {
+        _gameplayScope?.Dispose();
+        _gameplayScope = null;
+    }
+
+    /// <summary>Drops the leaving member's gameplay state, after the persistence side saved it (<see cref="OnMemberLeaving"/>).</summary>
+    private void ForgetGameplay(RoomMember member)
+    {
+        if (_gameplayPlayers.TryGetValue(member.Player.PlayerId, out var player) && ReferenceEquals(player.Member, member))
         {
-            // The last member leaves: scoped handlers end with it (a later member gets a new scope).
-            _gameplayScope?.Dispose();
-            _gameplayScope = null;
+            _gameplayPlayers.Remove(member.Player.PlayerId);
         }
     }
 
@@ -230,10 +245,22 @@ internal sealed partial class Room
 
     private async Task RunGameActionAsync(PendingGameAction pending, GameActionContext context, byte[] payload)
     {
+        try
+        {
+            await RunAndAnswerAsync(pending, context, payload).ConfigureAwait(true);
+        }
+        finally
+        {
+            pending.Dispose(); // The handler is over on every path (answered, timed out or its caller left).
+        }
+    }
+
+    private async Task RunAndAnswerAsync(PendingGameAction pending, GameActionContext context, byte[] payload)
+    {
         GameActionRun run;
         try
         {
-            run = await pending.Entry.RunAsync(GameplayServices, context, payload, PayloadCodec<object>.DefaultMaxDepth).ConfigureAwait(true);
+            run = await pending.Entry.RunAsync(GameplayServices, context, payload, _settings.MaxPayloadDepth).ConfigureAwait(true);
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
@@ -258,8 +285,9 @@ internal sealed partial class Room
             return;
         }
 
-        Finish(pending, outcome.Ok, outcome.Payload, outcome.Error);
-        pending.Dispose();
+        // A handler that returned default(GameActionOutcome<T>) failed without saying why: TAE8923.
+        var error = !outcome.Ok && outcome.Error is null ? EngineGameErrors.Failed : outcome.Error;
+        Finish(pending, outcome.Ok, outcome.Payload, error);
     }
 
     private void Finish(PendingGameAction pending, bool ok, byte[] payload, GameError? error)
@@ -271,11 +299,13 @@ internal sealed partial class Room
         {
             GameplayLog.ActionResultInvalid(_logger, ToyArtErrorCodes.GameActionFailed, pending.Entry.Name, pending.RequestId, pending.Player.Member.Player.PlayerId, Id, problem);
             result = Result(pending.RequestId, pending.Entry.Tag, false, [], EngineGameErrors.Failed);
+            ok = false;
             error = EngineGameErrors.Failed;
         }
 
         pending.Client.Send(result);
-        _metrics.RecordGameAction(pending.Entry.Name, ok && error is null ? "ok" : error!.Code, GameplayTimeMs - pending.StartedMs);
+        var outcomeLabel = ok && error is null ? "ok" : (error ?? EngineGameErrors.Failed).Code;
+        _metrics.RecordGameAction(pending.Entry.Name, outcomeLabel, GameplayTimeMs - pending.StartedMs);
     }
 
     private void ExpireGameActions(long nowMs)

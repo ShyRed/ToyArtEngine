@@ -36,6 +36,20 @@ public sealed class PersistenceRepositoryTests
     }
 
     [Fact]
+    public async Task AnEntityRemovedAndPlacedAgainInOneBatchKeepsItsNewState()
+    {
+        using var temp = Migrated();
+        var entity = new PersistedEntity("crate-1", "prefab.crate", default, new Vector3d(1, 0, 1), QuaternionD.Identity, new Dictionary<string, byte[]>());
+        await CommitAsync(temp, Batch(entities: [entity]));
+
+        // Remove("crate-1") then Place(stableId: "crate-1") within one flush interval.
+        await CommitAsync(temp, Batch(entities: [entity with { Position = new Vector3d(5, 0, 5) }], removed: ["crate-1"]));
+
+        var stored = Assert.Single(await new WorldEntityRepository(temp.Database).ListAsync("level.yard", Token));
+        Assert.Equal(5, stored.Position.X);
+    }
+
+    [Fact]
     public async Task EditOpsComeBackInChunkThenSeqOrder()
     {
         using var temp = Migrated();

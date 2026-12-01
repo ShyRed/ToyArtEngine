@@ -29,7 +29,8 @@ public sealed class EntityMessageTests
             Payload = GameProtocol.Bump.Payload.Encode(bump),
         }));
 
-    private static (AuthorityKit Kit, Room Room, (Player P, FakeRoomClient C) Owner, (Player P, FakeRoomClient C) Other) TwoPlayers(BumpHandler? handler = null)
+    private static (AuthorityKit Kit, Room Room, (Player P, FakeRoomClient C) Owner, (Player P, FakeRoomClient C) Other) TwoPlayers(
+        BumpHandler? handler = null, Action<ToyArtOptions>? configure = null)
     {
         GameplayRegistry? registry = null;
         IServiceProvider? provider = null;
@@ -40,7 +41,7 @@ public sealed class EntityMessageTests
             provider = new ServiceCollection().AddSingleton(handler).BuildServiceProvider();
         }
 
-        var kit = new AuthorityKit(Yard, gameplay: registry, provider: provider);
+        var kit = new AuthorityKit(Yard, configure, registry, provider);
         var (a, clientA, room, _) = kit.Join();
         var (b, clientB, _, _) = kit.Join();
         kit.Place(room, a, clientA, 0, 0); // A gets the car (first placed member).
@@ -117,6 +118,45 @@ public sealed class EntityMessageTests
         Assert.All(handler.Seen, seen => Assert.Equal((other.P.PlayerId, car, "car"), (seen.Sender, seen.Target.NetId, seen.Target.StableId)));
         Assert.Equal(1, kit.Kit.Metrics.Sum("toyart.realtime.entity_messages", "outcome=consumed"));
         Assert.Equal(2, kit.Kit.Metrics.Sum("toyart.realtime.entity_messages", "outcome=dropped")); // The Drop verdict and the malformed payload.
+    }
+
+    [Fact]
+    public async Task OneSenderGetsABudgetPerTickAndAFullOwnerQueueDropsDeliveries()
+    {
+        var (kit, room, owner, other) = TwoPlayers();
+        await using var _ = kit;
+        var car = AuthorityKit.NetIdOf(room, "car");
+
+        for (var i = 0; i < Room.MaxEntityMessagesPerTick + 3; i++)
+        {
+            Send(other.P, other.C, car, new BumpMessage { X = i });
+        }
+
+        kit.Tick(room);
+        Assert.Equal(Room.MaxEntityMessagesPerTick, owner.C.Messages.OfType<EntityMessageDelivery>().Count());
+        Assert.Equal(3, kit.Kit.Metrics.Sum("toyart.realtime.entity_messages", "outcome=dropped"));
+
+        // The next Tick has a fresh budget, but the Owner's send queue is backed up: nothing more is queued for it.
+        owner.C.Pending = Room.EntityMessageQueueLimit;
+        Send(other.P, other.C, car, new BumpMessage());
+        kit.Tick(room);
+        Assert.Equal(Room.MaxEntityMessagesPerTick, owner.C.Messages.OfType<EntityMessageDelivery>().Count());
+        Assert.Equal(4, kit.Kit.Metrics.Sum("toyart.realtime.entity_messages", "outcome=dropped"));
+        Assert.Contains(kit.Kit.Logs.Lines, line => line.Message.Contains("send queue is full", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task PayloadsDecodeWithTheConfiguredMessageDepth()
+    {
+        var handler = new BumpHandler();
+        var (kit, room, _, other) = TwoPlayers(handler, options => options.Realtime.MaxMessageDepth = 0);
+        await using var _ = kit;
+
+        Send(other.P, other.C, AuthorityKit.NetIdOf(room, "car"), new BumpMessage { X = 1 });
+        kit.Tick(room);
+
+        Assert.Empty(handler.Seen);
+        Assert.Contains(kit.Kit.Logs.Lines, line => line.Message.Contains("nesting deeper than 0", StringComparison.Ordinal));
     }
 
     /// <summary>A Bump handler with a settable verdict that records what it saw.</summary>

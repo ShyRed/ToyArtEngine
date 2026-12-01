@@ -114,6 +114,7 @@ internal sealed partial class Room
         if (_closed)
         {
             DrainLeavesAfterClose(serverTimeMs);
+            EndGameplayScope(); // Scoped Rule Handlers live as long as the Room (§8.2).
             return;
         }
 
@@ -206,7 +207,7 @@ internal sealed partial class Room
 
                 break;
             case ResumedCommand resumed:
-                ApplyResume(resumed);
+                ApplyResume(resumed, nowMs);
                 break;
             case GameActionCommand action:
                 ApplyGameAction(action, nowMs);
@@ -310,11 +311,17 @@ internal sealed partial class Room
     /// <summary>B1: reassigns what a dropped member simulated.</summary>
     partial void OnMemberDisconnected(RoomMember member, long nowMs);
 
+    /// <summary>
+    /// The leave hooks: authority, gameplay, persistence, then the member's gameplay state goes. The
+    /// persistence hook builds the departure save from the live inventory, so that state may only be
+    /// dropped after it ran.
+    /// </summary>
     private void OnMemberLeaving(RoomMember member, long nowMs)
     {
         OnMemberLeavingAuthority(member, nowMs);
         OnMemberLeavingGameplay(member, nowMs);
         OnMemberLeavingPersistence(member, nowMs);
+        ForgetGameplay(member);
     }
 
     /// <summary>
@@ -332,6 +339,8 @@ internal sealed partial class Room
     private void CommitJoin(JoinCommand join, long nowMs)
     {
         var player = join.Player;
+        var save = join.Save;
+        var saveFailed = join.SaveLoadFailed;
         DeclareComponents(player.AccountId, join.Components);
         if (_members.TryGetValue(player.PlayerId, out var existing))
         {
@@ -355,15 +364,37 @@ internal sealed partial class Room
             RoomsLog.PlayerReplaced(_logger, error.Code, player.PlayerId, replaced.Player.PlayerId, Id);
         }
 
+        // The save loaded for another Game World (the Room changed Level since) is not this World's.
+        var reload = WorldId.Length > 0 && join.SaveWorldId is { } loadedFor && loadedFor != WorldId;
+        if (reload)
+        {
+            (save, saveFailed) = (null, false);
+        }
+
+        var carried = CarriedSave(player.AccountId, join.SaveClock); // Newer than the database read (a replaced or just departed member).
+        if (carried is not null)
+        {
+            (save, saveFailed, reload) = (carried.Save, false, false);
+        }
+
         var netId = _nextNetId++;
         _entities[netId] = new ServerEntity(netId, player.PlayerId, ServerTick) { IsPlayerCharacter = true };
-        var member = new RoomMember(player, join.Client, netId, synced: !join.FromAnotherRoom) { JoinedSave = join.Save, JoinedAtMs = nowMs };
+        var member = new RoomMember(player, join.Client, netId, synced: !join.FromAnotherRoom) { JoinedSave = save, SaveLoadFailed = saveFailed, JoinedAtMs = nowMs };
         _members[player.PlayerId] = member;
         player.NetId = netId;
         OnMemberJoinedAuthority(member, nowMs); // Places the Player Character: RoomJoined.spawn carries it.
+        if (reload && member.SaveLoaded)
+        {
+            LoadSaveIfNeeded(member); // This World's save follows; the member's save is not written until it is in.
+        }
         join.Client.Send(Joined(join.RequestId, player, netId));
         OnMemberJoinedGameplay(member, nowMs); // After RoomJoined: messages for the Room follow it.
         OnMemberJoinedPersistence(member, nowMs);
+        if (carried is { Unwritten: true })
+        {
+            member.QueuedSave = null; // The carried state may not reach the database yet: written with the next flush.
+        }
+
         RoomsLog.PlayerJoined(_logger, player.PlayerId, Id, join.Client.ConnectionId, netId);
     }
 
@@ -400,7 +431,7 @@ internal sealed partial class Room
         }
     }
 
-    private void ApplyResume(ResumedCommand resumed)
+    private void ApplyResume(ResumedCommand resumed, long nowMs)
     {
         if (!_members.TryGetValue(resumed.Player.PlayerId, out var member))
         {
@@ -413,7 +444,7 @@ internal sealed partial class Room
         member.Client = resumed.Client;
         member.DisconnectedAtMs = null;
         member.ResetBaseline();
-        ResendLevelChange(member); // It missed the LevelChange while it was away (§11.1).
+        ResumeLevelFlow(member, nowMs); // It missed the LevelChange or its LevelStart while it was away (§11.1).
     }
 
     private void ExpireGraceWindows(long nowMs)

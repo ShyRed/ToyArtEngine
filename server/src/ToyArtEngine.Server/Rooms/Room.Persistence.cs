@@ -52,7 +52,7 @@ internal sealed partial class Room
         _editLayer = new EditLayerState(_settings.MaxEditOpsPerChunk);
         _queuedEntityTicks.Clear();
         _unsavedRemovals.Clear();
-        _retrySaves.Clear();
+        ForgetDepartures(worldId); // Failed saves of departed Players (_retrySaves) carry their World and stay.
         if (world is not null)
         {
             EditLayerData.Load(world.EditOps);
@@ -91,6 +91,11 @@ internal sealed partial class Room
     internal Task<bool> SaveNowAsync(RoomMember member)
     {
         ArgumentNullException.ThrowIfNull(member);
+        if (member.SaveLoadFailed)
+        {
+            return Task.FromResult(false); // Its stored save could not be read: writing would overwrite it.
+        }
+
         var completion = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         Flush(allSaves: false, forced: member, completion);
         return completion.Task;
@@ -159,6 +164,7 @@ internal sealed partial class Room
         if (PersistenceWritable)
         {
             QueueDepartureSave(member);
+            RememberDeparture(member);
             _flushWhenEmpty = true;
         }
     }
@@ -176,6 +182,7 @@ internal sealed partial class Room
         }
 
         member.JoinedSave = command.Save;
+        member.SaveLoadFailed = command.Failed; // A failed load is not "no save": nothing is written over the stored one.
         member.PlayerData.Load(command.Save?.Data);
         member.SavedInventory = command.Save?.Inventory ?? [];
         member.QueuedSave = CurrentSaveFingerprint(member);
@@ -194,6 +201,7 @@ internal sealed partial class Room
         }
 
         flight.Completion?.TrySetResult(command.Succeeded);
+        StampWrittenDepartures();
     }
 
     /// <summary>

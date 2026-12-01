@@ -52,6 +52,20 @@ public sealed class GameActionDispatchTests
     }
 
     [Fact]
+    public async Task AHandlerReturningTheDefaultOutcomeAnswersTae8923()
+    {
+        await using var kit = new GameplayTestKit((kit, services) =>
+            kit.Handle(services, GameProtocol.CollectMarble, (context, _) => ValueTask.FromResult(default(GameActionOutcome<CollectMarbleResult>))));
+        var (player, client, room) = kit.Join();
+
+        Call(player, client, GameProtocol.CollectMarble, Collect(), 3);
+        room.Tick(1100);
+
+        Assert.Equal(ToyArtErrorCodes.GameActionFailed, ErrorOf(client, 3).Code);
+        Assert.Equal(1, kit.Rooms.Metrics.Sum("toyart.gameplay.actions", "outcome=" + ToyArtErrorCodes.GameActionFailed));
+    }
+
+    [Fact]
     public async Task AnUnknownTagIsRefusedWithTae8919()
     {
         await using var kit = new GameplayTestKit();

@@ -28,6 +28,12 @@ internal sealed partial class RoomMember
     /// <summary>The Owner each baselined Entity was last sent with, so an owner change becomes <c>EntityUpdate.owner</c>.</summary>
     public Dictionary<uint, int> SentOwners { get; } = [];
 
+    /// <summary>The server Tick <see cref="EntityMessagesInTick"/> counts for.</summary>
+    public uint EntityMessagesTick { get; set; }
+
+    /// <summary>Entity messages this member sent in <see cref="EntityMessagesTick"/> (the per-Tick budget, §6.5).</summary>
+    public int EntityMessagesInTick { get; set; }
+
     /// <summary>This member's interest in the current Tick.</summary>
     public InterestScope Interest { get; } = new();
 }

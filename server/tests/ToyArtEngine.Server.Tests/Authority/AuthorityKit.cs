@@ -47,15 +47,28 @@ internal sealed class FakeWorlds : IWorldStore
     }
 }
 
-/// <summary>A Player save store of fixed saves by (Account, World).</summary>
+/// <summary>A Player save store of fixed saves by (Account, World); loads can fail or wait per Account.</summary>
 internal sealed class FakeSaves : IPlayerSaveStore
 {
     /// <summary>Saves by "account|world".</summary>
     public Dictionary<string, PlayerSave> Saves { get; } = new(StringComparer.Ordinal);
 
+    /// <summary>Accounts whose loads throw (a database error).</summary>
+    public HashSet<string> Failing { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>Gates by Account: a load of that Account waits for its gate first.</summary>
+    public Dictionary<string, Task> Gates { get; } = new(StringComparer.Ordinal);
+
     /// <inheritdoc/>
-    public Task<PlayerSave?> LoadAsync(string accountId, string worldId, CancellationToken cancellationToken) =>
-        Task.FromResult(Saves.GetValueOrDefault(accountId + "|" + worldId));
+    public async Task<PlayerSave?> LoadAsync(string accountId, string worldId, CancellationToken cancellationToken)
+    {
+        if (Gates.GetValueOrDefault(accountId) is { } gate)
+        {
+            await gate.ConfigureAwait(false);
+        }
+
+        return Failing.Contains(accountId) ? throw new InvalidOperationException("database is locked") : Saves.GetValueOrDefault(accountId + "|" + worldId);
+    }
 }
 
 /// <summary>

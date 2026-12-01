@@ -18,27 +18,31 @@ internal sealed partial class Room
     /// <summary>True when the current Game World failed to load (TAE8938): nothing may be written for it.</summary>
     internal bool WorldLoadFailed { get; private set; }
 
+    /// <summary>Makes every command wait for the first Level and Game World (the Room manager, when it opens the Room).</summary>
+    internal void MarkStarting() => _startPending = true;
+
     /// <summary>
-    /// Loads the first Level and Game World (the Room manager calls this when it opens the Room, on the
-    /// creating connection's task). A load that completes synchronously applies at once; otherwise
-    /// every command waits until the <see cref="LevelLoadedCommand"/> arrives.
+    /// Loads the first Level and Game World (the Room manager calls this after it opened the Room and
+    /// released its lock, on the creating connection's task). The result always reaches the Room as a
+    /// <see cref="LevelLoadedCommand"/>, so only the tick thread changes Room state; every command
+    /// waits until it is applied.
     /// </summary>
-    /// <param name="nowMs">The server time.</param>
-    internal void Start(long nowMs)
+    internal void Start()
     {
-        var info = Services.Levels.Get(Level);
-        var worldId = WorldIdOf(info);
-        var load = LoadWorldAsync(worldId);
-        if (load.IsCompleted)
+        var level = Level;
+        LevelInfo info;
+        try
         {
-            var (world, failed) = load.Result;
-            SwitchWorld(WithEditPrefabs(info, world), worldId, world, failed, nowMs);
-            return;
+            info = Services.Levels.Get(level);
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            AuthorityLog.LevelUnreadable(_logger, ToyArtErrorCodes.LevelUnreadable, ServerErrors.LevelUnreadable(level, exception.Message).What);
+            info = LevelInfo.Code(level);
         }
 
-        _startPending = true;
-        var level = Level;
-        _ = load.ContinueWith(
+        var worldId = WorldIdOf(info);
+        _ = LoadWorldAsync(worldId).ContinueWith(
             done => Post(new LevelLoadedCommand(level, LevelChangeReason.Change, WithEditPrefabs(info, done.Result.World), worldId, done.Result.World, done.Result.Failed, null)),
             CancellationToken.None,
             TaskContinuationOptions.ExecuteSynchronously,
@@ -93,8 +97,12 @@ internal sealed partial class Room
         return prefabs is null ? info : info with { Prefabs = prefabs };
     }
 
+    /// <summary>Counts the Levels the Room ran (its first one, then each switch); 0 before the first is loaded.</summary>
+    internal uint LevelActivation { get; private set; }
+
     private void SwitchWorld(LevelInfo info, string worldId, GameWorldData? world, bool failed, long nowMs)
     {
+        LevelActivation++;
         LevelInfo = info;
         WorldId = worldId;
         WorldLoadFailed = failed;

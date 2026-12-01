@@ -183,6 +183,19 @@ public sealed class SynchronizationContextTests
     }
 
     [Fact]
+    public async Task EditLayersOffTheRoomThreadFailWithTae8923InDevelopment()
+    {
+        await using var kit = new GameplayTestKit(development: true);
+        var (_, _, room) = kit.Join();
+
+        var place = Assert.Throws<InvalidOperationException>(() => room.EditLayers.Place("prefab.crate", default));
+        Assert.StartsWith(ToyArtErrorCodes.GameActionFailed, place.Message, StringComparison.Ordinal);
+        Assert.Throws<InvalidOperationException>(() => room.EditLayers.All);
+        Assert.Throws<InvalidOperationException>(() => room.EditLayers.Remove("crate"));
+        Assert.Throws<InvalidOperationException>(() => room.EditLayers.Modify("crate", new Dictionary<string, byte[]>()));
+    }
+
+    [Fact]
     public async Task TheRoomContextRefusesSendOffTheRoomThread()
     {
         await using var kit = new GameplayTestKit();

@@ -9,10 +9,19 @@ namespace ToyArtEngine.Server.Rooms;
 /// registered <see cref="IEntityMessageHandler{T}"/> for the tag decides (Deliver, Drop, Consumed);
 /// an unregistered tag is delivered unchanged. Delivery goes to the connected Owner in the Tick the
 /// Room applied the message, before the Snapshot; Owner 0 or a dropped Owner drops it (TAE8931).
-/// A message to an Entity the sender owns is delivered back to the sender (<c>local</c>).
+/// A message to an Entity the sender owns is delivered back to the sender (<c>local</c>). Entity
+/// messages are droppable: past <see cref="MaxEntityMessagesPerTick"/> from one sender in one Tick,
+/// or while the Owner's send queue holds <see cref="EntityMessageQueueLimit"/> messages, they are
+/// dropped (TAE8931), so no member can flood another into a slow-consumer disconnect.
 /// </summary>
 internal sealed partial class Room
 {
+    /// <summary>The most Entity messages one member sends in one Tick; later ones in that Tick are dropped.</summary>
+    public const int MaxEntityMessagesPerTick = 8;
+
+    /// <summary>Queued messages on the Owner's connection at which a delivery is dropped (a quarter of the 64-message send queue).</summary>
+    public const int EntityMessageQueueLimit = 16;
+
     private Dictionary<int, EntityMessageRegistration>? _messageHandlers;
 
     /// <summary>A member as Rule Handlers see it (its gameplay view: inventory, data, character).</summary>
@@ -47,6 +56,18 @@ internal sealed partial class Room
             return;
         }
 
+        if (sender.EntityMessagesTick != ServerTick)
+        {
+            sender.EntityMessagesTick = ServerTick;
+            sender.EntityMessagesInTick = 0;
+        }
+
+        if (++sender.EntityMessagesInTick > MaxEntityMessagesPerTick)
+        {
+            DropMessage(message, senderId, $"more than {MaxEntityMessagesPerTick} Entity messages from the sender in one Tick");
+            return;
+        }
+
         if (!_entities.TryGetValue(message.NetId, out var target))
         {
             DropMessage(message, senderId, "unknown Net Id");
@@ -61,7 +82,7 @@ internal sealed partial class Room
                 var context = new EntityMessageContext(GameRoom, PlayerView(sender), InfoOf(target));
                 using (EnterRoomThread())
                 {
-                    verdict = handler.Handle(GameplayServices, context, message.Payload, PayloadCodec<int>.DefaultMaxDepth);
+                    verdict = handler.Handle(GameplayServices, context, message.Payload, _settings.MaxPayloadDepth);
                 }
             }
             catch (ProtocolMessageException exception)
@@ -92,6 +113,12 @@ internal sealed partial class Room
         if (target.OwnerPlayerId == 0 || !_members.TryGetValue(target.OwnerPlayerId, out var owner) || owner.Client is not { } client)
         {
             DropMessage(message, senderId, target.OwnerPlayerId == 0 ? "the Entity has no Player Owner" : "its Owner is not connected");
+            return;
+        }
+
+        if (client.PendingMessages >= EntityMessageQueueLimit)
+        {
+            DropMessage(message, senderId, "the Owner's send queue is full");
             return;
         }
 

@@ -62,7 +62,9 @@ internal sealed partial class Room
         }
 
         var id = stableId ?? EditLayerData.NewStableId(IsKnownStableId);
-        var op = AppendEdit(ChunkKey.FromPosition(position.X, position.Z), EditOpKind.Place, id, prefab, position, rotation ?? QuaternionD.Identity, components ?? NoComponents);
+        var chunk = EditLayerData.TryGetHomeChunk(id, out var home) ? home : ChunkKey.FromPosition(position.X, position.Z);
+        var op = AppendEdit(chunk, EditOpKind.Place, id, prefab, position, rotation ?? QuaternionD.Identity, components ?? NoComponents);
+        _queuedEntityTicks.Remove(id); // A Stable ID placed again after a remove: its new state is dirty from the start.
         ApplyEditOp(op);
         BroadcastEditOp(op);
         return id;
@@ -153,16 +155,26 @@ internal sealed partial class Room
         }
     }
 
-    /// <summary>The Chunk of an Entity's ops: where it is now, else where it was placed, else the origin Chunk (unplaced).</summary>
+    /// <summary>
+    /// The Chunk of an Entity's next op: its home Chunk once it has an op (every op of one Stable ID
+    /// shares a Chunk, so they replay in the order they were made), else where it is now, else the
+    /// origin Chunk (unplaced). False when no Entity has the Stable ID.
+    /// </summary>
     private bool TryFindEditTarget(string stableId, out ChunkKey chunk)
     {
-        if (FindByStableId(stableId) is { } entity)
+        var entity = FindByStableId(stableId);
+        if (entity is null && !EditLayerData.TryGetPlaced(stableId, out _))
         {
-            chunk = entity.Transform is { } transform ? ChunkOf(transform) : default;
-            return true;
+            chunk = default;
+            return false;
         }
 
-        return EditLayerData.TryGetPlaced(stableId, out chunk);
+        if (!EditLayerData.TryGetHomeChunk(stableId, out chunk))
+        {
+            chunk = entity?.Transform is { } transform ? ChunkOf(transform) : default;
+        }
+
+        return true;
     }
 
     private ChunkKey ChunkOf(TransformState transform)
@@ -247,17 +259,35 @@ internal sealed partial class Room
         }
     }
 
-    /// <summary><see cref="IEditLayers"/> over the Room (Room thread only).</summary>
+    /// <summary><see cref="IEditLayers"/> over the Room (Room thread only; checked in Development, TAE8923, §8.3).</summary>
     /// <param name="room">The Room.</param>
     private sealed class EditLayersView(Room room) : IEditLayers
     {
-        public IReadOnlyList<EditOperation> All => room.EditLayerData.All;
+        public IReadOnlyList<EditOperation> All
+        {
+            get
+            {
+                room.SyncContext.CheckOnRoomThread();
+                return room.EditLayerData.All;
+            }
+        }
 
-        public string Place(string prefab, Vector3d position, QuaternionD? rotation = null, string? stableId = null, IReadOnlyDictionary<string, byte[]>? components = null) =>
-            room.PlaceEdit(prefab, position, rotation, stableId, components);
+        public string Place(string prefab, Vector3d position, QuaternionD? rotation = null, string? stableId = null, IReadOnlyDictionary<string, byte[]>? components = null)
+        {
+            room.SyncContext.CheckOnRoomThread();
+            return room.PlaceEdit(prefab, position, rotation, stableId, components);
+        }
 
-        public bool Remove(string stableId) => room.RemoveEdit(stableId);
+        public bool Remove(string stableId)
+        {
+            room.SyncContext.CheckOnRoomThread();
+            return room.RemoveEdit(stableId);
+        }
 
-        public bool Modify(string stableId, IReadOnlyDictionary<string, byte[]> components) => room.ModifyEdit(stableId, components);
+        public bool Modify(string stableId, IReadOnlyDictionary<string, byte[]> components)
+        {
+            room.SyncContext.CheckOnRoomThread();
+            return room.ModifyEdit(stableId, components);
+        }
     }
 }

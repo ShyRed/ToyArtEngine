@@ -25,7 +25,20 @@ internal abstract record PlayerCommand(Player Player) : RoomCommand;
 /// still be in flight, so the member ignores updates until the client reports its new Net Id in this Room's Level.
 /// </param>
 /// <param name="Save">The Player save of (Account, Game World), loaded on the connection task before posting (M10 §10.3); null when none or persistence is off.</param>
-internal sealed record JoinCommand(Player Player, IRoomClient Client, uint RequestId, string[] Components, int Epoch, bool FromAnotherRoom, Persistence.PlayerSave? Save = null) : PlayerCommand(Player);
+/// <param name="SaveLoadFailed">True when that load failed (TAE8938): the member's save is never written in that World, so the real one is not overwritten.</param>
+/// <param name="SaveWorldId">The Game World the save was loaded for ("" for none); null when unknown (taken as the Room's).</param>
+/// <param name="SaveClock">The <see cref="Room.SaveClock"/> before the load read the database: Player saves the Room queued later are newer than <paramref name="Save"/>.</param>
+internal sealed record JoinCommand(
+    Player Player,
+    IRoomClient Client,
+    uint RequestId,
+    string[] Components,
+    int Epoch,
+    bool FromAnotherRoom,
+    Persistence.PlayerSave? Save = null,
+    bool SaveLoadFailed = false,
+    string? SaveWorldId = null,
+    long SaveClock = 0) : PlayerCommand(Player);
 
 /// <summary>The Player leaves: its Entities despawn now.</summary>
 /// <param name="Player">The leaving Player.</param>

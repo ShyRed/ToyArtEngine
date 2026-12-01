@@ -127,6 +127,31 @@ public sealed class RoomAdapterTests
         Assert.Equal(["level level.test", $"joined {player.PlayerId}", $"joined {other.PlayerId}", $"left {other.PlayerId}"], hooks.Calls);
     }
 
+    [Fact]
+    public async Task ScopedServicesLiveAsLongAsTheRoomEvenWhileItIsEmpty()
+    {
+        var seen = new List<ScopedHooks>();
+        await using var kit = new GameplayTestKit((_, services) => services.AddScoped<IRoomHooks>(_ => new ScopedHooks(seen)));
+        var (first, _, room) = kit.Join();
+        var (second, secondClient) = kit.Rooms.Connect();
+        kit.Rooms.QuickJoin(second, secondClient, nowMs: 1100);
+
+        foreach (var player in new[] { first, second })
+        {
+            Assert.Null(kit.Rooms.Manager.Leave(player, new LeaveRoom { RequestId = 9 }));
+        }
+
+        room.Tick(1200);
+        Assert.Empty(room.Members);
+        var (third, thirdClient) = kit.Rooms.Connect();
+        kit.Rooms.QuickJoin(third, thirdClient, nowMs: 1300);
+
+        Assert.Same(room, third.Room);
+        Assert.Equal(3, seen.Count);
+        Assert.Single(seen.Distinct());
+        Assert.False(seen[0].Disposed);
+    }
+
     private static byte[] WindUpBlob()
     {
         var buffer = new ArrayBufferWriter<byte>();
@@ -140,6 +165,20 @@ public sealed class RoomAdapterTests
         writer.Write(true);
         writer.Flush();
         return buffer.WrittenSpan.ToArray();
+    }
+
+    /// <summary>A scoped Room hook that records which instance saw each join.</summary>
+    private sealed class ScopedHooks(List<ScopedHooks> seen) : IRoomHooks, IDisposable
+    {
+        public bool Disposed { get; private set; }
+
+        public ValueTask OnPlayerJoinedAsync(IGameRoom room, IRoomPlayer player)
+        {
+            seen.Add(this);
+            return ValueTask.CompletedTask;
+        }
+
+        public void Dispose() => Disposed = true;
     }
 
     private sealed class RecordingHooks : IRoomHooks

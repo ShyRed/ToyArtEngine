@@ -61,23 +61,7 @@ internal sealed partial class Room
 
         LevelFlow = LevelFlowPhase.Loading;
         AuthorityLog.LevelChangeStarted(_logger, Id, level, reason);
-        _ = Task.Run(async () =>
-        {
-            LevelInfo info;
-            try
-            {
-                info = Services.Levels.Get(level);
-            }
-            catch (Exception exception) when (exception is not OutOfMemoryException)
-            {
-                AuthorityLog.LevelUnreadable(_logger, ToyArtErrorCodes.LevelUnreadable, ServerErrors.LevelUnreadable(level, exception.Message).What);
-                info = LevelInfo.Code(level);
-            }
-
-            var worldId = WorldIdOf(info);
-            var (world, failed) = await LoadWorldAsync(worldId).ConfigureAwait(false);
-            Post(new LevelLoadedCommand(level, reason, WithEditPrefabs(info, world), worldId, world, failed, completion));
-        });
+        QueueLevelLoad(level, reason, completion);
         return null;
     }
 
@@ -155,9 +139,15 @@ internal sealed partial class Room
         }
 
         FlushPersistence(); // The final batch of the old Game World (§11.1 step 3).
+        var reused = command.ReuseWorld && command.WorldId == WorldId && PersistenceWritable ? CaptureWorld() : null;
         DespawnLevel();
         Level = command.Level;
-        SwitchWorld(command.Info, command.WorldId, command.World, command.WorldLoadFailed, nowMs);
+        SwitchWorld(command.Info, command.WorldId, reused?.World ?? command.World, reused is null && command.WorldLoadFailed, nowMs);
+        if (reused is not null)
+        {
+            KeepUnsaved(reused);
+        }
+
         _changeCounter = _changeCounter == uint.MaxValue ? 1 : _changeCounter + 1;
         LevelChangeId = _changeCounter;
         LevelFlow = LevelFlowPhase.Waiting;
@@ -168,9 +158,8 @@ internal sealed partial class Room
             member.AwaitingLevelStart = true;
             member.LevelReady = false;
             member.Synced = false; // Owned updates sent for the old Level are dropped until one names the new Level.
-            member.JoinedSave = null;
             member.ResetBaseline();
-            LoadSaveIfNeeded(member);
+            PrepareSave(member, reused);
             ResendLevelChange(member);
         }
 
@@ -212,6 +201,7 @@ internal sealed partial class Room
     /// <summary>Step 4: start everyone ready once all connected members are, or at the timeout (TAE8941 names the rest).</summary>
     private void TickLevelFlow(long nowMs)
     {
+        StartLevelLoadWhenWritten(nowMs);
         if (LevelFlow == LevelFlowPhase.Waiting)
         {
             var allReady = _members.Values.All(member => !member.AwaitingLevelStart || member.Client is null || (member.LevelReady && member.SaveLoaded));
@@ -242,9 +232,9 @@ internal sealed partial class Room
 
     private void TryStartMember(RoomMember member, long nowMs)
     {
-        if (!member.AwaitingLevelStart || !member.LevelReady || !member.SaveLoaded)
+        if (!member.AwaitingLevelStart || !member.LevelReady || !member.SaveLoaded || member.Client is null)
         {
-            return;
+            return; // A dropped member starts when it resumes: LevelStart, its inventory and EditOps{full} must reach it.
         }
 
         member.AwaitingLevelStart = false;
@@ -261,6 +251,16 @@ internal sealed partial class Room
         member.ResetBaseline();
         OnMemberLevelStartedGameplay(member, nowMs);
         OnMemberLevelStartedPersistence(member, nowMs);
+    }
+
+    /// <summary>A member resumed: it gets the running change again, or its <c>LevelStart</c> when it was ready before it dropped.</summary>
+    private void ResumeLevelFlow(RoomMember member, long nowMs)
+    {
+        ResendLevelChange(member);
+        if (LevelFlow == LevelFlowPhase.Started)
+        {
+            TryStartMember(member, nowMs);
+        }
     }
 
     /// <summary>Sends the running change's <c>LevelChange</c> to a member that still has to load it (after a switch or a resume).</summary>

@@ -20,6 +20,7 @@ internal sealed partial class EditLayerState(int maxOpsPerChunk)
 
     private readonly SortedDictionary<ChunkKey, List<EditOperation>> _chunks = new(ChunkOrder.Instance);
     private readonly Dictionary<string, ChunkKey> _placed = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, ChunkKey> _homes = new(StringComparer.Ordinal);
     private readonly List<EditOperation> _unsaved = [];
     private List<EditOperation>? _all;
 
@@ -37,6 +38,16 @@ internal sealed partial class EditLayerState(int maxOpsPerChunk)
     {
         return _placed.TryGetValue(stableId, out chunk);
     }
+
+    /// <summary>
+    /// The Chunk every op of <paramref name="stableId"/> is filed under: the Chunk of its first op in
+    /// this Game World. Ops are ordered only within a Chunk (seq), so keeping all ops of one Entity in
+    /// one Chunk replays them in the order they were made, wherever the Entity moved in between.
+    /// </summary>
+    /// <param name="stableId">The Stable ID.</param>
+    /// <param name="chunk">Its home Chunk.</param>
+    /// <returns>False when no op names it yet.</returns>
+    public bool TryGetHomeChunk(string stableId, out ChunkKey chunk) => _homes.TryGetValue(stableId, out chunk);
 
     /// <summary>Adds stored ops (a Game World load); they count as saved.</summary>
     /// <param name="ops">The ops in Chunk, then seq order.</param>
@@ -118,6 +129,7 @@ internal sealed partial class EditLayerState(int maxOpsPerChunk)
         }
 
         ops.Add(op);
+        _homes.TryAdd(op.StableId, op.Chunk);
         _all = null;
         switch (op.Kind)
         {

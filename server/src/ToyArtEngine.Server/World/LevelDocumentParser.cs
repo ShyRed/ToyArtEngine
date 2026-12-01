@@ -10,11 +10,12 @@ namespace ToyArtEngine.Server.World;
 /// <param name="Delegated">simulation is "delegated" (true) or "server" (false); null when unset.</param>
 /// <param name="Transferable">transferable; null when unset.</param>
 /// <param name="Persist">persist; null when unset.</param>
-internal readonly record struct NetworkedFields(bool Present, bool? Delegated, bool? Transferable, bool? Persist)
+/// <param name="Removed">True when the entry sets <c>networked: null</c>, an instance patch that removes the Component: not networked, whatever the layers below say.</param>
+internal readonly record struct NetworkedFields(bool Present, bool? Delegated, bool? Transferable, bool? Persist, bool Removed = false)
 {
-    /// <summary>These fields over <paramref name="under"/>: each set field wins.</summary>
+    /// <summary>These fields over <paramref name="under"/>: each set field wins, and a removal wins over everything below.</summary>
     public NetworkedFields Over(NetworkedFields under) =>
-        new(Present || under.Present, Delegated ?? under.Delegated, Transferable ?? under.Transferable, Persist ?? under.Persist);
+        Removed ? this : new(Present || under.Present, Delegated ?? under.Delegated, Transferable ?? under.Transferable, Persist ?? under.Persist);
 
     /// <summary>The final settings with the Component defaults (delegated, not transferable, not persisted).</summary>
     public NetworkedSettings ToSettings() => new(Delegated ?? true, Transferable ?? false, Persist ?? false);
@@ -158,7 +159,7 @@ internal sealed class LevelDocumentParser(IContentSource content)
                         rootData = rootData.Value.Over(innerRoot);
                     }
                 }
-                else if (entry.TryGetProperty("networked", out _))
+                else if (entry.TryGetProperty("networked", out var nested) && nested.ValueKind != JsonValueKind.Null)
                 {
                     Problems.Add((prefab, document.Revision, $"Prefab {prefab}: entry \"{String(entry, "id")}\" has networked, but only a Prefab root can be networked in M10"));
                 }
@@ -185,9 +186,13 @@ internal sealed class LevelDocumentParser(IContentSource content)
     private static EntryData ReadEntry(JsonElement entry)
     {
         var fields = default(NetworkedFields);
-        if (entry.TryGetProperty("networked", out var networked))
+        if (entry.TryGetProperty("networked", out var networked) && networked.ValueKind == JsonValueKind.Null)
         {
-            Require(networked.ValueKind == JsonValueKind.Object, "networked is not an object");
+            fields = new NetworkedFields(false, null, null, null, Removed: true); // A ComponentPatchDocument removal.
+        }
+        else if (networked.ValueKind != JsonValueKind.Undefined)
+        {
+            Require(networked.ValueKind == JsonValueKind.Object, "networked is not an object or null");
             var simulation = String(networked, "simulation");
             Require(simulation is null or "delegated" or "server", $"networked.simulation \"{simulation}\" is not delegated or server");
             fields = new NetworkedFields(true, simulation is null ? null : simulation == "delegated", Bool(networked, "transferable"), Bool(networked, "persist"));

@@ -77,6 +77,9 @@ internal sealed record RoomSettings
     /// <summary>Most Edit ops per Chunk.</summary>
     public int MaxEditOpsPerChunk { get; init; } = 4096;
 
+    /// <summary>The nesting depth Game Action and Entity message payloads decode with (<c>Realtime:MaxMessageDepth</c>, invariant 3).</summary>
+    public int MaxPayloadDepth { get; init; } = 12;
+
     /// <summary>Inventory slots.</summary>
     public int InventorySlots { get; init; } = 24;
 
@@ -112,6 +115,7 @@ internal sealed record RoomSettings
             LevelChange = GameplayOptionsValidation.ParseLevelChange(realtime.LevelChange) ?? LevelChangePolicy.Host,
             GameActionTimeoutMs = (long)realtime.GameActionTimeout.TotalMilliseconds,
             MaxPendingActionsPerPlayer = realtime.MaxPendingActionsPerPlayer,
+            MaxPayloadDepth = realtime.MaxMessageDepth,
             PersistenceEnabled = GameplayOptionsValidation.ParseScope(options.Persistence.Scope) ?? true,
             FlushIntervalMs = (long)options.Persistence.FlushInterval.TotalMilliseconds,
             MaxEditOpsPerChunk = options.Persistence.MaxEditOpsPerChunk,

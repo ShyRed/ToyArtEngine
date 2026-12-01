@@ -738,6 +738,17 @@ splits it into per-stream hooks (`OnMemberJoinedAuthority`, `OnMemberJoinedGamep
   earliest `JoinedAtMs` (ties: lowest Player id); 0 when the Room is empty. In single-player mode
   the only Player is the host, so `hostPlayerId` is that Player's id, not 0.
 
+- Implementation note (review): `RoomManager.OpenRoom` (under the manager's lock) only marks the
+  Room as starting; `Create` and `QuickJoin` call `Room.Start()` after releasing the lock, so a
+  large Game World no longer stalls every connection's Room requests. The start's result always
+  arrives as a `LevelLoadedCommand` (a synchronous load posts it at once), so only the tick thread
+  changes Room state; the creating connection's own join waits for it like every other command.
+- Implementation note (review): `networked: null` on a Level entry or a Prefab Variant root is an
+  instance patch that removes the Component: that Entity is not networked, whatever the Prefab root
+  says, and the Level stays a document Level. Any other non-object value is still malformed
+  (TAE8918). A networked entry with a `parent` still uses its parent-local `transform` as the world
+  position (not composed in M10).
+
 ---
 
 ## 6. Ownership Transfer, delegated simulation, Owner-routed messages (NET-09, NET-25, NET-26)
@@ -842,6 +853,12 @@ Messages are delivered in the order the Room applied them.
   handler that throws is logged as an error and its message dropped.
 - Implementation note (B1): a message to an Entity the sender owns is delivered back to the sender
   (metric outcome `local`). Clients normally deliver these locally without sending.
+
+- Implementation note (review): Entity messages are droppable. A sender gets at most
+  `Room.MaxEntityMessagesPerTick` (8) per Tick, and a delivery is dropped while the Owner's send
+  queue holds `Room.EntityMessageQueueLimit` (16) messages (`IRoomClient.PendingMessages`); both
+  drop with TAE8931 and the `dropped` metric, so no member can flood another into a slow-consumer
+  disconnect. Payloads decode with `Realtime:MaxMessageDepth` (invariant 3), not a fixed 12.
 
 ---
 
@@ -1207,6 +1224,17 @@ Character. Helpers for preconditions inside handlers: `context.Player.CharacterP
 - Implementation note (B2): `IGameTables.Get` of a table that was not registered or not loaded
   throws TAE8925 (`ToyArtException`) at call time.
 
+- Implementation note (review): handlers resolve from one DI scope for the Room's whole life (an
+  emptied Room that is joined again keeps it); the closed Room's last Tick disposes it. This
+  supersedes the B2 note above and matches "one scope per Room".
+- Implementation note (review): a handler that returns `default(GameActionOutcome<T>)` (not ok, no
+  error) answers TAE8923 (`EngineGameErrors.Failed`). Game Action payloads decode with
+  `Realtime:MaxMessageDepth`. `IGameRoom.Edits` checks the Room thread like the other context APIs
+  (TAE8923 in Development).
+- Implementation note (review): `OnLevelStartedAsync` runs once per Level activation (the Room's
+  first Level, then each switch): on a join only while no Level change runs, else after the first
+  `LevelStart` of the change. A join after a finished change does not run it again.
+
 ---
 
 ## 9. Inventory (GPK-08)
@@ -1255,6 +1283,11 @@ public interface IItemCatalog
   the change after it resumes), and the whole inventory right after `RoomJoined`.
 - Implementation note (B2): without an `IItemCatalog` in the Room's provider (tests with
   `RoomServices.Empty`), Rooms use `DefaultItemCatalog` with `Inventory:DefaultMaxStack`.
+
+- Implementation note (review): the engine never answers TAE8936. `Add` of an unknown item reports
+  the count as `Overflow` and no built-in action adds items; `EngineGameErrors.UnknownItem` is there
+  for Rule Handlers to return when `IItemCatalog.Exists` is false. The `Add` line above is read
+  that way.
 
 ---
 
@@ -1512,6 +1545,29 @@ same Level (M09 §11.3), which spawns it at its saved position.
   step 2). Connections not in a Room get it from the hub afterwards as in M09. The Room then marks
   itself closed and stops ticking.
 
+- Implementation note (review): every op of one Stable ID is filed under one Chunk, the Chunk of
+  its first op in the Game World (`EditLayerState.TryGetHomeChunk`), wherever the Entity moved
+  since. Sequences are per Chunk, so this replays an Entity's ops in the order they were made (a
+  placed Entity carried to another Chunk and removed stays removed after a reload). An op's Chunk is
+  therefore not always the Chunk of the Entity's position.
+- Implementation note (review): the leave hooks run authority, gameplay, persistence, then drop the
+  member's gameplay state, so a departure save (leave, grace end, solo-Room drain, replacement)
+  carries the live inventory, not the one loaded at join.
+- Implementation note (review): a failed Player save load (join or Level change) is not "no save":
+  the member gets `SaveLoadFailed`, plays on with an empty inventory and data, and its save is never
+  written in that Game World (`SaveNow` answers false), so the stored save survives.
+- Implementation note (review): a join of an Account continues from the newer state when there is
+  one: the live state of a same-Account member it replaces, a departure save of this Game World the
+  writer has not committed (or committed after the join's database read began, tracked by
+  `Room.SaveClock`), or a failed departure save; that state is then written again. A join that
+  loaded the save of a Game World the Room left meanwhile drops it and loads the current World's
+  save (its inventory and data; the character keeps the spawn-point placement).
+- Implementation note (review): a failed batch of a Game World the Room left is enqueued whole once
+  more, and failed saves of departed Players carry their World across a Level change, so they are
+  written with a later batch.
+- Implementation note (review): the committer applies a batch's removals before its upserts: an
+  Entity removed and placed again with the same Stable ID within one flush keeps its new state.
+
 ---
 
 ## 11. Room Level flow and invite links (NET-28, NET-29)
@@ -1587,6 +1643,15 @@ same Level (M09 §11.3), which spawns it at its saved position.
   own code, after the join succeeded or failed with `notFound`; a full Room keeps `join=`. Headless
   Games have no page location, so their `inviteLink()` is null. Guest sign-in without a Session was
   already the M09 start-up (`begin()` signs in a guest after `/healthz`), so it needed no change.
+
+- Implementation note (review): a change to the Game World the Room runs (a restart) reads nothing
+  from the database: it keeps the in-memory Edit Layers, persisted states and unsaved records, and
+  each member keeps its live inventory and data (its live position is its save), because the final
+  batch is newer than the database until committed. A change to another Game World starts its load
+  once no batch the Room queued for that World is in flight (at most `LevelReadyTimeout`).
+- Implementation note (review): a member that drops after `LevelReady` is not started while it has
+  no connection; it gets `LevelStart`, its inventory and `EditOps{full}` when it resumes (or by the
+  normal ready check after the resent `LevelChange`).
 
 ---
 

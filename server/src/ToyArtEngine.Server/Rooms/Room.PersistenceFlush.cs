@@ -115,7 +115,14 @@ internal sealed partial class Room
     {
         if (flight.Batch.WorldId != WorldId)
         {
-            return; // The Room switched Game World since: the records belong to the old one.
+            // The Room switched Game World since: the records belong to the old one and are no longer
+            // tracked, so the whole batch goes to the writer once more (its Player saves included).
+            if (!flight.FromPreviousWorld)
+            {
+                Enqueue(new InFlightBatch(flight.Batch with { Id = PersistenceBatch.NextId() }, ServerTick, [], [], null, FromPreviousWorld: true));
+            }
+
+            return;
         }
 
         foreach (var (stableId, previous) in flight.Entities)
@@ -153,9 +160,18 @@ internal sealed partial class Room
         }
     }
 
-    /// <summary>The member's Player save when it is due (dirty or <paramref name="force"/>); null while the Player Character is unplaced.</summary>
+    /// <summary>
+    /// The member's Player save when it is due (dirty or <paramref name="force"/>); null while the
+    /// Player Character is unplaced, while its stored save is loading, or when that load failed
+    /// (the stored save must not be overwritten with an empty one).
+    /// </summary>
     private QueuedSave? BuildSave(RoomMember member, bool force)
     {
+        if (!member.SaveLoaded || member.SaveLoadFailed)
+        {
+            return null;
+        }
+
         if (!_entities.TryGetValue(member.NetId, out var character) || character.Transform is not { } transform)
         {
             return null;
@@ -252,6 +268,12 @@ internal sealed partial class Room
     /// <param name="Entities">Each Entity's Stable ID and the Tick it was queued in before (null when never).</param>
     /// <param name="Saves">The Player saves.</param>
     /// <param name="Completion">Completed with the outcome (<c>SaveNow</c>); null when nobody waits.</param>
+    /// <param name="FromPreviousWorld">True for the retry of a failed batch of a Game World the Room left: not retried again.</param>
     private sealed record InFlightBatch(
-        PersistenceBatch Batch, uint Tick, IReadOnlyList<(string StableId, uint? Previous)> Entities, IReadOnlyList<QueuedSave> Saves, TaskCompletionSource<bool>? Completion);
+        PersistenceBatch Batch,
+        uint Tick,
+        IReadOnlyList<(string StableId, uint? Previous)> Entities,
+        IReadOnlyList<QueuedSave> Saves,
+        TaskCompletionSource<bool>? Completion,
+        bool FromPreviousWorld = false);
 }

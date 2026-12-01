@@ -2483,10 +2483,14 @@ tween(world, toy, "mesh.offset.rotationDeg.y", { by: 90, duration: 1 }); // Afte
 
 ## TAE8936 Unknown item
 
-- Level: `GameActionResult{ ok: false }` (key `engine.errors.unknownItem`) from the built-in actions
-- Factory: `ServerErrors.UnknownItem` in `ToyArtEngine.Server`
-- Raised by: an inventory change of an item the `IItemCatalog` does not know (the default catalog
-  knows every non-empty id of at most 64 characters)
+- Level: `GameActionResult{ ok: false }` (key `engine.errors.unknownItem`) from a Rule Handler
+- Factory: `EngineGameErrors.UnknownItem` (the Game error) and `ServerErrors.UnknownItem` in
+  `ToyArtEngine.Server`
+- Raised by: a Rule Handler that returns `EngineGameErrors.UnknownItem` for an item the
+  `IItemCatalog` does not know (check `IItemCatalog.Exists` before `IInventory.Add`). The engine
+  itself does not answer it: `IInventory.Add` of an unknown item changes nothing and reports the whole
+  count as `Overflow`, and no built-in action adds items. The default catalog knows every non-empty id
+  of at most 64 characters.
 - Fix: add the item to the Game's catalog (`AddItemCatalog`), or fix the id.
 
 <a id="tae8937"></a>
