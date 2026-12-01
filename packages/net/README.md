@@ -4,8 +4,8 @@ The client of the Game server. Since M06: Accounts (guest, register, login, upgr
 session restore through the refresh cookie), authenticated HTTP to the server's API with problem
 parsing, and the Account's copy of the `settings` Data Document. Since M09: the generated realtime
 protocol and the realtime client (`createRealtimeClient`: WebSocket transport, handshake, heartbeat
-and clock sync, reconnect and resume, Rooms, the network simulator); replication, prediction and
-interpolation follow in the same milestone. Binding contracts:
+and clock sync, reconnect and resume, Rooms, the network simulator) and replication with
+prediction and interpolation (the `net` Plugin). Binding contracts:
 [docs/architecture/m06-runtime-api.md §13](../../docs/architecture/m06-runtime-api.md#13-the-client-toyartnet-and-engine-wiring-a11y-11-core-18-mirror)
 and [docs/architecture/m09-runtime-api.md §7](../../docs/architecture/m09-runtime-api.md).
 
