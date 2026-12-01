@@ -1904,6 +1904,13 @@ export const EditPlaced: ComponentDefinition; // "editPlaced": {}
 - Implementation note (review): when ownership arrives with a non-zero velocity on a `dynamic`
   body, `rigidBody.startAsleep` is cleared: the kind change rebuilds the physics body, which reads
   `startAsleep` at creation, so a thrown prop keeps moving on its new Owner.
+- Implementation note (review): the editor despawns only real Remote Copies (`netRemote` with no
+  `uid` or no `networked`) when Edit Mode or a Test Run begins. A held or bound networked Level or
+  Edit Layer Entity stays in the Edit State and becomes local again through the new export
+  `makeNetworkedLocal(world, entity)` of `@toyart/net`: the body kind of `netRemote.restoreKind`
+  comes back, `netRemote` and `netEntity` go, and a remote record bound to it is unbound, so
+  replication holds and binds it again at its next Tick (in the Test Run). Without the `net`
+  Plugin only the Components change.
 
 ---
 

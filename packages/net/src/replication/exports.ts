@@ -26,6 +26,7 @@ export {
   Networked,
   type NetworkedSimulation,
 } from "./networked_component.ts";
+export { makeNetworkedLocal } from "./networked_local.ts";
 export { ownershipOf } from "./ownership_of.ts";
 export { createReplicationPlugin } from "./replication_plugin.ts";
 export { MAX_OWNED_PER_UPDATE } from "./owned_updates.ts";
