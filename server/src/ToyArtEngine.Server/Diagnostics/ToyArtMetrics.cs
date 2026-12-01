@@ -8,7 +8,7 @@ namespace ToyArtEngine.Server.Diagnostics;
 /// <c>AddMeter(ToyArtMetrics.MeterName)</c>; the engine itself references no OpenTelemetry package.
 /// The engine's features record through the internal <c>Record…</c> methods.
 /// </remarks>
-public sealed class ToyArtMetrics
+public sealed partial class ToyArtMetrics
 {
     /// <summary>The meter name; pass it to an OpenTelemetry <c>AddMeter</c> to export the engine's instruments.</summary>
     public const string MeterName = "ToyArtEngine";
@@ -95,6 +95,7 @@ public sealed class ToyArtMetrics
         _roomsOpen = meter.CreateUpDownCounter<long>(RoomsOpen, "{room}", "Open Rooms.");
         _roomTickDuration = meter.CreateHistogram<double>(RoomTickDuration, "ms", "Duration of one Room Tick.");
         _roomTickLate = meter.CreateCounter<long>(RoomTickLate, "{reset}", "Room tick schedules reset after falling behind.");
+        _gameplay = new GameplayInstruments(meter);
     }
 
     /// <summary>Records <c>toyart.accounts.created</c>.</summary>

@@ -2014,6 +2014,48 @@
       "title": "Not connected"
     },
     {
+      "code": "TAE8112",
+      "level": "error",
+      "package": "net",
+      "title": "Game Action failed"
+    },
+    {
+      "code": "TAE8113",
+      "level": "error",
+      "package": "net",
+      "title": "Game Action timed out"
+    },
+    {
+      "code": "TAE8114",
+      "level": "error",
+      "package": "net",
+      "title": "Game payload invalid"
+    },
+    {
+      "code": "TAE8115",
+      "level": "warn",
+      "package": "net",
+      "title": "Networked Entity missing"
+    },
+    {
+      "code": "TAE8116",
+      "level": "warn",
+      "package": "net",
+      "title": "Edit op failed"
+    },
+    {
+      "code": "TAE8117",
+      "level": "error",
+      "package": "net",
+      "title": "Level change failed"
+    },
+    {
+      "code": "TAE8118",
+      "level": "error",
+      "package": "net",
+      "title": "Data table invalid"
+    },
+    {
       "code": "TAE9001",
       "level": "error",
       "package": "engine",
