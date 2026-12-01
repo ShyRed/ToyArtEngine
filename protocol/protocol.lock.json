@@ -1,0 +1,315 @@
+{
+  "protocolVersion": 1,
+  "schemaHash": "1c322d7d4c338c8c",
+  "messages": [
+    {
+      "id": 1,
+      "name": "Ping",
+      "direction": "toServer",
+      "fields": [{ "name": "clientTimeMs", "type": "int64" }]
+    },
+    {
+      "id": 2,
+      "name": "Pong",
+      "direction": "toClient",
+      "fields": [
+        { "name": "clientTimeMs", "type": "int64" },
+        { "name": "serverTimeMs", "type": "int64" }
+      ]
+    },
+    {
+      "id": 3,
+      "name": "Hello",
+      "direction": "toServer",
+      "fields": [
+        { "name": "protocolVersion", "type": "int32" },
+        { "name": "schemaHash", "type": "string" },
+        { "name": "engineVersion", "type": "string" },
+        { "name": "accessToken", "type": "string" },
+        { "name": "resumeToken", "type": "string" },
+        { "name": "clientTimeMs", "type": "int64" }
+      ]
+    },
+    {
+      "id": 4,
+      "name": "Welcome",
+      "direction": "toClient",
+      "fields": [
+        { "name": "connectionId", "type": "string" },
+        { "name": "playerId", "type": "int32" },
+        { "name": "accountId", "type": "string" },
+        { "name": "displayName", "type": "string" },
+        { "name": "mode", "type": "enum:ServerMode" },
+        { "name": "protocolVersion", "type": "int32" },
+        { "name": "engineVersion", "type": "string" },
+        { "name": "serverTimeMs", "type": "int64" },
+        { "name": "tickRateHz", "type": "int32" },
+        { "name": "chunkSizeMeters", "type": "int32" },
+        { "name": "heartbeatMs", "type": "int32" },
+        { "name": "timeoutMs", "type": "int32" },
+        { "name": "resumeToken", "type": "string" },
+        { "name": "resumeGraceMs", "type": "int32" },
+        { "name": "resumed", "type": "bool" },
+        { "name": "room", "type": "optional<struct:RoomInfo>" },
+        { "name": "playerNetId", "type": "uint32" },
+        { "name": "maxMessageBytes", "type": "int32" },
+        { "name": "maxComponentBytes", "type": "int32" }
+      ]
+    },
+    {
+      "id": 5,
+      "name": "Refused",
+      "direction": "toClient",
+      "fields": [
+        { "name": "reason", "type": "enum:RefusalReason" },
+        { "name": "code", "type": "string" },
+        { "name": "serverProtocolVersion", "type": "int32" },
+        { "name": "message", "type": "string" }
+      ]
+    },
+    {
+      "id": 6,
+      "name": "ListRooms",
+      "direction": "toServer",
+      "fields": [{ "name": "requestId", "type": "uint32" }, { "name": "level", "type": "string" }]
+    },
+    {
+      "id": 7,
+      "name": "RoomList",
+      "direction": "toClient",
+      "fields": [
+        { "name": "requestId", "type": "uint32" },
+        { "name": "rooms", "type": "array<struct:RoomInfo>" }
+      ]
+    },
+    {
+      "id": 8,
+      "name": "CreateRoom",
+      "direction": "toServer",
+      "fields": [
+        { "name": "requestId", "type": "uint32" },
+        { "name": "level", "type": "string" },
+        { "name": "isPrivate", "type": "bool" },
+        { "name": "components", "type": "array<string>" }
+      ]
+    },
+    {
+      "id": 9,
+      "name": "JoinRoom",
+      "direction": "toServer",
+      "fields": [
+        { "name": "requestId", "type": "uint32" },
+        { "name": "roomId", "type": "string" },
+        { "name": "joinCode", "type": "string" },
+        { "name": "components", "type": "array<string>" }
+      ]
+    },
+    {
+      "id": 10,
+      "name": "QuickJoin",
+      "direction": "toServer",
+      "fields": [
+        { "name": "requestId", "type": "uint32" },
+        { "name": "level", "type": "string" },
+        { "name": "components", "type": "array<string>" }
+      ]
+    },
+    {
+      "id": 11,
+      "name": "RoomJoined",
+      "direction": "toClient",
+      "fields": [
+        { "name": "requestId", "type": "uint32" },
+        { "name": "room", "type": "struct:RoomInfo" },
+        { "name": "playerId", "type": "int32" },
+        { "name": "playerNetId", "type": "uint32" },
+        { "name": "serverTick", "type": "uint32" },
+        { "name": "componentNames", "type": "array<struct:ComponentName>" }
+      ]
+    },
+    {
+      "id": 12,
+      "name": "RoomRefused",
+      "direction": "toClient",
+      "fields": [
+        { "name": "requestId", "type": "uint32" },
+        { "name": "reason", "type": "enum:RoomRefusalReason" },
+        { "name": "code", "type": "string" }
+      ]
+    },
+    {
+      "id": 13,
+      "name": "LeaveRoom",
+      "direction": "toServer",
+      "fields": [{ "name": "requestId", "type": "uint32" }]
+    },
+    {
+      "id": 14,
+      "name": "RoomLeft",
+      "direction": "toClient",
+      "fields": [
+        { "name": "requestId", "type": "uint32" },
+        { "name": "reason", "type": "enum:LeaveReason" },
+        { "name": "code", "type": "string" }
+      ]
+    },
+    {
+      "id": 15,
+      "name": "Snapshot",
+      "direction": "toClient",
+      "fields": [
+        { "name": "serverTick", "type": "uint32" },
+        { "name": "serverTimeMs", "type": "int64" },
+        { "name": "full", "type": "bool" },
+        { "name": "players", "type": "int32" },
+        { "name": "componentNames", "type": "array<struct:ComponentName>" },
+        { "name": "spawns", "type": "array<struct:EntitySpawn>" },
+        { "name": "updates", "type": "array<struct:EntityUpdate>" },
+        { "name": "despawns", "type": "array<uint32>" }
+      ]
+    },
+    {
+      "id": 16,
+      "name": "OwnedUpdate",
+      "direction": "toServer",
+      "fields": [
+        { "name": "clientSeq", "type": "uint32" },
+        { "name": "playerId", "type": "int32" },
+        { "name": "entities", "type": "array<struct:OwnedEntityState>" }
+      ]
+    },
+    {
+      "id": 17,
+      "name": "Correction",
+      "direction": "toClient",
+      "fields": [
+        { "name": "netId", "type": "uint32" },
+        { "name": "clientSeq", "type": "uint32" },
+        { "name": "reason", "type": "enum:CorrectionReason" },
+        { "name": "transform", "type": "struct:NetTransform" },
+        { "name": "velocity", "type": "struct:NetVector" }
+      ]
+    },
+    {
+      "id": 18,
+      "name": "Disconnect",
+      "direction": "toClient",
+      "fields": [
+        { "name": "reason", "type": "enum:DisconnectReason" },
+        { "name": "code", "type": "string" },
+        { "name": "message", "type": "string" }
+      ]
+    }
+  ],
+  "structs": [
+    {
+      "name": "RoomInfo",
+      "fields": [
+        { "name": "roomId", "type": "string" },
+        { "name": "joinCode", "type": "string" },
+        { "name": "level", "type": "string" },
+        { "name": "players", "type": "int32" },
+        { "name": "maxPlayers", "type": "int32" },
+        { "name": "isPrivate", "type": "bool" }
+      ]
+    },
+    {
+      "name": "ComponentName",
+      "fields": [{ "name": "componentId", "type": "int32" }, { "name": "name", "type": "string" }]
+    },
+    {
+      "name": "EntitySpawn",
+      "fields": [
+        { "name": "netId", "type": "uint32" },
+        { "name": "ownerPlayerId", "type": "int32" },
+        { "name": "prefab", "type": "string" },
+        { "name": "level", "type": "string" },
+        { "name": "transform", "type": "struct:NetTransform" },
+        { "name": "velocity", "type": "struct:NetVector" },
+        { "name": "components", "type": "array<struct:ComponentBlob>" }
+      ]
+    },
+    {
+      "name": "NetTransform",
+      "fields": [
+        { "name": "chunkX", "type": "int32" },
+        { "name": "chunkZ", "type": "int32" },
+        { "name": "x", "type": "int32" },
+        { "name": "y", "type": "int32" },
+        { "name": "z", "type": "int32" },
+        { "name": "rotation", "type": "uint32" }
+      ]
+    },
+    {
+      "name": "NetVector",
+      "fields": [
+        { "name": "x", "type": "int32" },
+        { "name": "y", "type": "int32" },
+        { "name": "z", "type": "int32" }
+      ]
+    },
+    {
+      "name": "ComponentBlob",
+      "fields": [{ "name": "componentId", "type": "int32" }, { "name": "data", "type": "bytes" }]
+    },
+    {
+      "name": "EntityUpdate",
+      "fields": [
+        { "name": "netId", "type": "uint32" },
+        { "name": "transform", "type": "optional<struct:NetTransform>" },
+        { "name": "velocity", "type": "optional<struct:NetVector>" },
+        { "name": "level", "type": "optional<string>" },
+        { "name": "components", "type": "array<struct:ComponentBlob>" },
+        { "name": "removedComponents", "type": "array<int32>" }
+      ]
+    },
+    {
+      "name": "OwnedEntityState",
+      "fields": [
+        { "name": "netId", "type": "uint32" },
+        { "name": "transform", "type": "struct:NetTransform" },
+        { "name": "velocity", "type": "struct:NetVector" },
+        { "name": "teleport", "type": "bool" },
+        { "name": "level", "type": "optional<string>" },
+        { "name": "prefab", "type": "optional<string>" },
+        { "name": "components", "type": "array<struct:ComponentBlob>" },
+        { "name": "removedComponents", "type": "array<int32>" }
+      ]
+    }
+  ],
+  "enums": [
+    { "name": "ServerMode", "values": ["rooms", "singlePlayer"] },
+    {
+      "name": "RefusalReason",
+      "values": [
+        "versionMismatch",
+        "unauthorized",
+        "jsonDebugDisabled",
+        "helloTimeout",
+        "serverFull",
+        "malformed"
+      ]
+    },
+    {
+      "name": "RoomRefusalReason",
+      "values": ["notFound", "full", "roomLimit", "singlePlayer", "invalidLevel", "busy"]
+    },
+    {
+      "name": "LeaveReason",
+      "values": ["left", "kicked", "replaced", "roomClosed", "graceExpired"]
+    },
+    { "name": "CorrectionReason", "values": ["speed", "teleport", "outOfBounds"] },
+    {
+      "name": "DisconnectReason",
+      "values": [
+        "kicked",
+        "replaced",
+        "rateLimited",
+        "slowConsumer",
+        "malformedMessage",
+        "timeout",
+        "serverShutdown"
+      ]
+    }
+  ]
+}

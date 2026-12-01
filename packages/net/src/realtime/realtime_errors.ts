@@ -1,0 +1,134 @@
+/**
+ * The realtime error catalog: TAE81xx (the realtime client, the wire codec and replication, M09
+ * contract §13). The C# server's realtime codes are TAE89xx (`ToyArtErrorCodes`); the protocol
+ * codegen's TAE8201 lives in `protocol/codegen/codegen_errors.ts`. Docs: docs/errors.md.
+ *
+ * @module
+ */
+
+import { defineErrors, errorTemplate } from "@toyart/core";
+
+/** The catalog templates (code, title, level, text). Tests and docs read these. */
+export const realtimeErrorTemplates = {
+  connectionFailed: errorTemplate<{ url: string; reason: string }>()({
+    code: "TAE8101",
+    title: "Realtime connection failed",
+    level: "error",
+    what: (p) => `The realtime connection to ${p.url} failed: ${p.reason}.`,
+    why: () =>
+      "The WebSocket could not open, or the server sent no Welcome in time; the client keeps retrying with backoff.",
+    fix: () =>
+      "Start the Game server (`deno task dev`) and check that serverUrl points at it and that its origin allowlist accepts this page.",
+  }),
+  versionMismatch: errorTemplate<
+    { clientProtocolVersion: number; serverProtocolVersion: number }
+  >()(
+    {
+      code: "TAE8102",
+      title: "Protocol version mismatch",
+      level: "error",
+      what: (p) =>
+        `This client speaks protocol version ${p.clientProtocolVersion}, the server ${p.serverProtocolVersion}.`,
+      why: () =>
+        "The Game was updated on one side only; the two builds cannot understand each other's messages.",
+      fix: () => "Reload the page to get the current build, or deploy client and server together.",
+    },
+  ),
+  handshakeRefused: errorTemplate<{ reason: string; message: string }>()({
+    code: "TAE8103",
+    title: "Realtime handshake refused",
+    level: "error",
+    what: (p) => `The server refused the realtime handshake (${p.reason}): ${p.message}`,
+    why: () => "The Hello carried no valid Access Token and no Resume Token the server still knew.",
+    fix: () => "Sign in again (game.net.auth.guest() or login), then reconnect.",
+  }),
+  roomRequestFailed: errorTemplate<{ request: string; reason: string; code: string }>()({
+    code: "TAE8104",
+    title: "Room request failed",
+    level: "error",
+    what: (p) =>
+      `${p.request} failed: ${p.reason}${p.code === "" ? "" : ` (server code ${p.code})`}.`,
+    why: () =>
+      "The server refused the Room request (not found, full, Room limit, single-player mode, invalid Level, busy) or did not answer in time.",
+    fix: (p) =>
+      p.reason === "timeout"
+        ? "Check the connection and retry."
+        : "Read details.reason: join another Room, create a new one, or check the Level key.",
+  }),
+  resumeMissed: errorTemplate<{ roomId: string; graceMs: number }>()({
+    code: "TAE8105",
+    title: "Resume window missed",
+    level: "warn",
+    what: (p) =>
+      `The connection came back after the ${p.graceMs} ms grace window; the Player left Room ${p.roomId}.`,
+    why: () => "The server keeps a dropped Player only for the resume grace window.",
+    fix: () => "Nothing to do: the engine rejoins the Room (or quick joins) automatically.",
+  }),
+  disconnected: errorTemplate<{ reason: string; code: string; message: string }>()({
+    code: "TAE8106",
+    title: "Disconnected by the server",
+    level: "error",
+    what: (p) =>
+      `The server closed the connection (${p.reason}${p.code === "" ? "" : `, ${p.code}`})${
+        p.message === "" ? "" : `: ${p.message}`
+      }.`,
+    why: () =>
+      "The Player was kicked, or the same Account joined from another tab or device and replaced this connection.",
+    fix: () => "Reconnect explicitly (RealtimeClient.connect()) if this tab should play again.",
+  }),
+  invalidMessage: errorTemplate<{ path: string; offset: number | null; reason: string }>()({
+    code: "TAE8107",
+    title: "Invalid protocol message",
+    level: "error",
+    what: (p) =>
+      `Protocol message invalid${p.path === "" ? "" : ` at ${p.path}`}${
+        p.offset === null ? "" : ` (byte ${p.offset})`
+      }: ${p.reason}.`,
+    why: () =>
+      "A message did not match protocol/schema.ts (wrong type, value outside its limits, too large or too deep), or the bytes are not MessagePack.",
+    fix: () =>
+      "Run `deno task codegen` and rebuild both sides; if the server sent it, update the client to the server's build.",
+  }),
+  unknownReplicatedComponent: errorTemplate<{ name: string; known: readonly string[] }>()({
+    code: "TAE8108",
+    title: "Unknown replicated Component",
+    level: "error",
+    what: (p) => `"${p.name}" in multiplayer.replicate is not a registered Component.`,
+    why: () => "Only registered Components can be encoded and sent to other clients.",
+    fix: (p) =>
+      `Register the Component (defineComponent in a Plugin) or fix the name. Known: ${
+        p.known.slice(0, 12).join(", ")
+      }${p.known.length > 12 ? ", …" : ""}.`,
+  }),
+  componentNotReplicable: errorTemplate<{ component: string; netId: number; reason: string }>()({
+    code: "TAE8109",
+    title: "Component cannot be replicated",
+    level: "warn",
+    what: (p) => `Component "${p.component}" of net id ${p.netId} was not sent: ${p.reason}.`,
+    why: () =>
+      "Replicated Components travel as blobs of at most Welcome.maxComponentBytes and must hold plain data.",
+    fix: () =>
+      "Keep the replicated data small and JSON-like (no undefined, functions or class instances), or stop replicating this Component.",
+  }),
+  noRemoteAppearance: errorTemplate<{ netId: number }>()({
+    code: "TAE8110",
+    title: "No way to show a remote Player Character",
+    level: "warn",
+    what: (p) =>
+      `Net id ${p.netId} has no Prefab and there is no local Player Character to clone; it is shown as a bare transform.`,
+    why: () =>
+      "Remote copies are built from the Owner's reported Prefab, else from a clone of the local Player Character.",
+    fix: () => "Set multiplayer.playerPrefab, or pass multiplayer.spawnRemote.",
+  }),
+  notConnected: errorTemplate<{ site: string; status: string }>()({
+    code: "TAE8111",
+    title: "Not connected",
+    level: "error",
+    what: (p) => `${p.site} needs a realtime connection; the status is "${p.status}".`,
+    why: () => "Room requests and messages can only be sent over an open, welcomed connection.",
+    fix: () => 'Await connect() first, or wait until game.room.status is "connected".',
+  }),
+} as const;
+
+/** Typed factories for every realtime error. */
+export const realtimeErrors = defineErrors(realtimeErrorTemplates);

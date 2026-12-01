@@ -9,9 +9,9 @@
     <RootNamespace>ToyArtEngine.Protocol</RootNamespace>
     <IsAotCompatible>true</IsAotCompatible>
     <IsPackable>true</IsPackable>
-    <Description>ToyArtEngine wire protocol: MessagePack message types generated from the shared protocol schema.</Description>
+    <Description>ToyArtEngine wire protocol: MessagePack message types, codecs and validators generated from the shared protocol schema, plus transform quantization.</Description>
     <PackageReadmeFile>README.md</PackageReadmeFile>
-    <!-- Only generated sources are compiled; the folder may still be empty. -->
+    <!-- Generated sources plus the hand-written Quantization.cs (the shared NET-10 math). -->
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
     <!-- Generated members only carry docs when the schema has a description; do not fail the build on that. -->
     <NoWarn>$(NoWarn);CS1591</NoWarn>
@@ -19,6 +19,7 @@
 
   <ItemGroup>
     <Compile Include="Generated/**/*.cs" />
+    <Compile Include="Quantization.cs" />
   </ItemGroup>
 
   <ItemGroup>

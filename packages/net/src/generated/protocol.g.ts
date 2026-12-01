@@ -3,77 +3,3839 @@
 // Run `deno task codegen` to regenerate.
 
 /**
- * Wire protocol types and MessagePack helpers.
+ * The realtime wire protocol: types, the MessagePack codec, the JSON debug codec and the
+ * validators, generated from `protocol/schema.ts` (M09 contract §3.2).
  *
- * Envelope: `[messageId, [field0, field1, ...]]`, fields in schema order.
+ * Envelope: `[messageId, [field0, field1, …]]`; structs are arrays in field order; enums are
+ * their member index; an absent optional is `nil`. Decoders accept fewer fields (defaults) and
+ * more fields (ignored); every failure is a ToyArtError TAE8107 with the field path.
  *
  * @module
  */
 
-import { decode, encode } from "@msgpack/msgpack";
+import { encodeBase64 } from "../wire/base64.ts";
+import { MessagePackReader } from "../wire/msgpack_reader.ts";
+import { MessagePackWriter, utf8Length } from "../wire/msgpack_writer.ts";
+import { resolveWireLimits, type WireLimits } from "../wire/wire_limits.ts";
+import { invalidMessage, withPathSegment } from "../wire/wire_path.ts";
+import {
+  checkArray,
+  checkBool,
+  checkBytes,
+  checkEnum,
+  checkInt,
+  checkNumber,
+  checkObject,
+  checkString,
+  jsonArray,
+  jsonBool,
+  jsonBytes,
+  jsonDepthWithin,
+  jsonEnum,
+  jsonField,
+  jsonNumber,
+  jsonObject,
+  jsonString,
+  readArrayLength,
+  readEnum,
+  requireStruct,
+  takeNil,
+} from "../wire/protocol_runtime.ts";
+
+/** The protocol version the handshake compares (`protocolVersion` in protocol/schema.ts). */
+export const PROTOCOL_VERSION = 1;
+
+/** First 16 hex chars of SHA-256 over the canonical schema description (diagnostics only). */
+export const PROTOCOL_SCHEMA_HASH = "1c322d7d4c338c8c";
 
 /** Stable numeric message ids. */
 export const MessageId = {
   Ping: 1,
   Pong: 2,
+  Hello: 3,
+  Welcome: 4,
+  Refused: 5,
+  ListRooms: 6,
+  RoomList: 7,
+  CreateRoom: 8,
+  JoinRoom: 9,
+  QuickJoin: 10,
+  RoomJoined: 11,
+  RoomRefused: 12,
+  LeaveRoom: 13,
+  RoomLeft: 14,
+  Snapshot: 15,
+  OwnedUpdate: 16,
+  Correction: 17,
+  Disconnect: 18,
 } as const;
 
-/** Client to server: latency probe. */
+/** How the server hosts Rooms. */
+export type ServerMode = "rooms" | "singlePlayer";
+
+const serverModeValues: readonly ServerMode[] = ["rooms", "singlePlayer"];
+const serverModeIndex: Readonly<Record<ServerMode, number>> = {
+  rooms: 0,
+  singlePlayer: 1,
+};
+
+/** Why the server refused a Hello. */
+export type RefusalReason =
+  | "versionMismatch"
+  | "unauthorized"
+  | "jsonDebugDisabled"
+  | "helloTimeout"
+  | "serverFull"
+  | "malformed";
+
+const refusalReasonValues: readonly RefusalReason[] = [
+  "versionMismatch",
+  "unauthorized",
+  "jsonDebugDisabled",
+  "helloTimeout",
+  "serverFull",
+  "malformed",
+];
+const refusalReasonIndex: Readonly<Record<RefusalReason, number>> = {
+  versionMismatch: 0,
+  unauthorized: 1,
+  jsonDebugDisabled: 2,
+  helloTimeout: 3,
+  serverFull: 4,
+  malformed: 5,
+};
+
+/** Why a create or join failed. */
+export type RoomRefusalReason =
+  | "notFound"
+  | "full"
+  | "roomLimit"
+  | "singlePlayer"
+  | "invalidLevel"
+  | "busy";
+
+const roomRefusalReasonValues: readonly RoomRefusalReason[] = [
+  "notFound",
+  "full",
+  "roomLimit",
+  "singlePlayer",
+  "invalidLevel",
+  "busy",
+];
+const roomRefusalReasonIndex: Readonly<Record<RoomRefusalReason, number>> = {
+  notFound: 0,
+  full: 1,
+  roomLimit: 2,
+  singlePlayer: 3,
+  invalidLevel: 4,
+  busy: 5,
+};
+
+/** Why a Player left a Room. */
+export type LeaveReason = "left" | "kicked" | "replaced" | "roomClosed" | "graceExpired";
+
+const leaveReasonValues: readonly LeaveReason[] = [
+  "left",
+  "kicked",
+  "replaced",
+  "roomClosed",
+  "graceExpired",
+];
+const leaveReasonIndex: Readonly<Record<LeaveReason, number>> = {
+  left: 0,
+  kicked: 1,
+  replaced: 2,
+  roomClosed: 3,
+  graceExpired: 4,
+};
+
+/** Which sanity check corrected an owned update. */
+export type CorrectionReason = "speed" | "teleport" | "outOfBounds";
+
+const correctionReasonValues: readonly CorrectionReason[] = ["speed", "teleport", "outOfBounds"];
+const correctionReasonIndex: Readonly<Record<CorrectionReason, number>> = {
+  speed: 0,
+  teleport: 1,
+  outOfBounds: 2,
+};
+
+/** Why the server is closing the connection. */
+export type DisconnectReason =
+  | "kicked"
+  | "replaced"
+  | "rateLimited"
+  | "slowConsumer"
+  | "malformedMessage"
+  | "timeout"
+  | "serverShutdown";
+
+const disconnectReasonValues: readonly DisconnectReason[] = [
+  "kicked",
+  "replaced",
+  "rateLimited",
+  "slowConsumer",
+  "malformedMessage",
+  "timeout",
+  "serverShutdown",
+];
+const disconnectReasonIndex: Readonly<Record<DisconnectReason, number>> = {
+  kicked: 0,
+  replaced: 1,
+  rateLimited: 2,
+  slowConsumer: 3,
+  malformedMessage: 4,
+  timeout: 5,
+  serverShutdown: 6,
+};
+
+/** A Room as clients see it. */
+export interface RoomInfo {
+  roomId: string;
+  joinCode: string;
+  level: string;
+  players: number;
+  maxPlayers: number;
+  isPrivate: boolean;
+}
+
+/** One entry of a Room's Component name table. */
+export interface ComponentName {
+  componentId: number;
+  name: string;
+}
+
+/** A replicated Entity new to this connection. */
+export interface EntitySpawn {
+  netId: number;
+  ownerPlayerId: number;
+  prefab: string;
+  level: string;
+  transform: NetTransform;
+  velocity: NetVector;
+  components: ComponentBlob[];
+}
+
+/** Quantized transform: Chunk Key, Chunk-local x and z in mm, absolute y in mm, smallest-three rotation. */
+export interface NetTransform {
+  chunkX: number;
+  chunkZ: number;
+  x: number;
+  y: number;
+  z: number;
+  rotation: number;
+}
+
+/** Velocity in mm/s. */
+export interface NetVector {
+  x: number;
+  y: number;
+  z: number;
+}
+
+/** One opaque replicated Component. */
+export interface ComponentBlob {
+  componentId: number;
+  data: Uint8Array;
+}
+
+/** Changes of a known replicated Entity. */
+export interface EntityUpdate {
+  netId: number;
+  transform: NetTransform | null;
+  velocity: NetVector | null;
+  level: string | null;
+  components: ComponentBlob[];
+  removedComponents: number[];
+}
+
+/** An Owner's state of one owned Entity. */
+export interface OwnedEntityState {
+  netId: number;
+  transform: NetTransform;
+  velocity: NetVector;
+  teleport: boolean;
+  level: string | null;
+  prefab: string | null;
+  components: ComponentBlob[];
+  removedComponents: number[];
+}
+
+/** Latency probe and heartbeat. */
 export interface Ping {
   clientTimeMs: number;
 }
 
-/** Server to client: reply to a Ping, echoing the client time. */
+/** Reply to a Ping. */
 export interface Pong {
   clientTimeMs: number;
   serverTimeMs: number;
 }
 
+/** First message of a connection. */
+export interface Hello {
+  protocolVersion: number;
+  schemaHash: string;
+  engineVersion: string;
+  accessToken: string;
+  resumeToken: string;
+  clientTimeMs: number;
+}
+
+/** The server accepted the Hello. */
+export interface Welcome {
+  connectionId: string;
+  playerId: number;
+  accountId: string;
+  displayName: string;
+  mode: ServerMode;
+  protocolVersion: number;
+  engineVersion: string;
+  serverTimeMs: number;
+  tickRateHz: number;
+  chunkSizeMeters: number;
+  heartbeatMs: number;
+  timeoutMs: number;
+  resumeToken: string;
+  resumeGraceMs: number;
+  resumed: boolean;
+  room: RoomInfo | null;
+  playerNetId: number;
+  maxMessageBytes: number;
+  maxComponentBytes: number;
+}
+
+/** The server refused the Hello and closes. */
+export interface Refused {
+  reason: RefusalReason;
+  code: string;
+  serverProtocolVersion: number;
+  message: string;
+}
+
+/** List open public Rooms. */
+export interface ListRooms {
+  requestId: number;
+  level: string;
+}
+
+/** Answer to ListRooms. */
+export interface RoomList {
+  requestId: number;
+  rooms: RoomInfo[];
+}
+
+/** Create a Room and join it. */
+export interface CreateRoom {
+  requestId: number;
+  level: string;
+  isPrivate: boolean;
+  components: string[];
+}
+
+/** Join a Room by id or Join Code. */
+export interface JoinRoom {
+  requestId: number;
+  roomId: string;
+  joinCode: string;
+  components: string[];
+}
+
+/** Join the fullest open public Room of a Level, or create one. */
+export interface QuickJoin {
+  requestId: number;
+  level: string;
+  components: string[];
+}
+
+/** The Player is in the Room. */
+export interface RoomJoined {
+  requestId: number;
+  room: RoomInfo;
+  playerId: number;
+  playerNetId: number;
+  serverTick: number;
+  componentNames: ComponentName[];
+}
+
+/** A create, join or quick join failed. */
+export interface RoomRefused {
+  requestId: number;
+  reason: RoomRefusalReason;
+  code: string;
+}
+
+/** Leave the current Room. */
+export interface LeaveRoom {
+  requestId: number;
+}
+
+/** The Player is no longer in the Room. */
+export interface RoomLeft {
+  requestId: number;
+  reason: LeaveReason;
+  code: string;
+}
+
+/** Replicated state at one server Tick (delta unless full). */
+export interface Snapshot {
+  serverTick: number;
+  serverTimeMs: number;
+  full: boolean;
+  players: number;
+  componentNames: ComponentName[];
+  spawns: EntitySpawn[];
+  updates: EntityUpdate[];
+  despawns: number[];
+}
+
+/** The Owner's state of its Entities. */
+export interface OwnedUpdate {
+  clientSeq: number;
+  playerId: number;
+  entities: OwnedEntityState[];
+}
+
+/** The server rejected an owned update; here is the accepted state. */
+export interface Correction {
+  netId: number;
+  clientSeq: number;
+  reason: CorrectionReason;
+  transform: NetTransform;
+  velocity: NetVector;
+}
+
+/** The server closes the connection after this message. */
+export interface Disconnect {
+  reason: DisconnectReason;
+  code: string;
+  message: string;
+}
+
 /** Any protocol message, tagged by `type`. */
 export type ProtocolMessage =
   | { type: "Ping"; data: Ping }
-  | { type: "Pong"; data: Pong };
+  | { type: "Pong"; data: Pong }
+  | { type: "Hello"; data: Hello }
+  | { type: "Welcome"; data: Welcome }
+  | { type: "Refused"; data: Refused }
+  | { type: "ListRooms"; data: ListRooms }
+  | { type: "RoomList"; data: RoomList }
+  | { type: "CreateRoom"; data: CreateRoom }
+  | { type: "JoinRoom"; data: JoinRoom }
+  | { type: "QuickJoin"; data: QuickJoin }
+  | { type: "RoomJoined"; data: RoomJoined }
+  | { type: "RoomRefused"; data: RoomRefused }
+  | { type: "LeaveRoom"; data: LeaveRoom }
+  | { type: "RoomLeft"; data: RoomLeft }
+  | { type: "Snapshot"; data: Snapshot }
+  | { type: "OwnedUpdate"; data: OwnedUpdate }
+  | { type: "Correction"; data: Correction }
+  | { type: "Disconnect"; data: Disconnect };
 
-/** Encode a message as MessagePack bytes: `[id, [fields...]]`. */
-export function encodeMessage(message: ProtocolMessage): Uint8Array {
+/** The name of a message type. */
+export type ProtocolMessageType = ProtocolMessage["type"];
+
+/** A message clients send. */
+export type ToServerMessage = Extract<
+  ProtocolMessage,
+  {
+    type:
+      | "Ping"
+      | "Hello"
+      | "ListRooms"
+      | "CreateRoom"
+      | "JoinRoom"
+      | "QuickJoin"
+      | "LeaveRoom"
+      | "OwnedUpdate";
+  }
+>;
+
+/** A message the server sends. */
+export type ToClientMessage = Extract<
+  ProtocolMessage,
+  {
+    type:
+      | "Pong"
+      | "Welcome"
+      | "Refused"
+      | "RoomList"
+      | "RoomJoined"
+      | "RoomRefused"
+      | "RoomLeft"
+      | "Snapshot"
+      | "Correction"
+      | "Disconnect";
+  }
+>;
+
+const messageDirections: Readonly<Record<ProtocolMessageType, "toServer" | "toClient">> = {
+  Ping: "toServer",
+  Pong: "toClient",
+  Hello: "toServer",
+  Welcome: "toClient",
+  Refused: "toClient",
+  ListRooms: "toServer",
+  RoomList: "toClient",
+  CreateRoom: "toServer",
+  JoinRoom: "toServer",
+  QuickJoin: "toServer",
+  RoomJoined: "toClient",
+  RoomRefused: "toClient",
+  LeaveRoom: "toServer",
+  RoomLeft: "toClient",
+  Snapshot: "toClient",
+  OwnedUpdate: "toServer",
+  Correction: "toClient",
+  Disconnect: "toClient",
+};
+
+const messageTypeById: ReadonlyMap<number, ProtocolMessageType> = new Map([
+  [1, "Ping"],
+  [2, "Pong"],
+  [3, "Hello"],
+  [4, "Welcome"],
+  [5, "Refused"],
+  [6, "ListRooms"],
+  [7, "RoomList"],
+  [8, "CreateRoom"],
+  [9, "JoinRoom"],
+  [10, "QuickJoin"],
+  [11, "RoomJoined"],
+  [12, "RoomRefused"],
+  [13, "LeaveRoom"],
+  [14, "RoomLeft"],
+  [15, "Snapshot"],
+  [16, "OwnedUpdate"],
+  [17, "Correction"],
+  [18, "Disconnect"],
+]);
+
+/** The message's direction from the schema. */
+export function messageDirection(type: ProtocolMessageType): "toServer" | "toClient" {
+  return messageDirections[type];
+}
+
+/**
+ * MessagePack `[id, [fields…]]`. Validates first (TAE8107). With a `writer` the writer is reset
+ * and reused, and the result is a view of its buffer, valid until the writer's next use.
+ */
+export function encodeMessage(message: ProtocolMessage, writer?: MessagePackWriter): Uint8Array {
+  checkMessage(message);
+  const target = writer ?? new MessagePackWriter(256);
+  target.reset();
+  target.writeArrayHeader(2);
   switch (message.type) {
     case "Ping":
-      return encode([MessageId.Ping, [message.data.clientTimeMs]]);
+      target.writeInt(1);
+      writePing(target, message.data);
+      break;
     case "Pong":
-      return encode([MessageId.Pong, [message.data.clientTimeMs, message.data.serverTimeMs]]);
+      target.writeInt(2);
+      writePong(target, message.data);
+      break;
+    case "Hello":
+      target.writeInt(3);
+      writeHello(target, message.data);
+      break;
+    case "Welcome":
+      target.writeInt(4);
+      writeWelcome(target, message.data);
+      break;
+    case "Refused":
+      target.writeInt(5);
+      writeRefused(target, message.data);
+      break;
+    case "ListRooms":
+      target.writeInt(6);
+      writeListRooms(target, message.data);
+      break;
+    case "RoomList":
+      target.writeInt(7);
+      writeRoomList(target, message.data);
+      break;
+    case "CreateRoom":
+      target.writeInt(8);
+      writeCreateRoom(target, message.data);
+      break;
+    case "JoinRoom":
+      target.writeInt(9);
+      writeJoinRoom(target, message.data);
+      break;
+    case "QuickJoin":
+      target.writeInt(10);
+      writeQuickJoin(target, message.data);
+      break;
+    case "RoomJoined":
+      target.writeInt(11);
+      writeRoomJoined(target, message.data);
+      break;
+    case "RoomRefused":
+      target.writeInt(12);
+      writeRoomRefused(target, message.data);
+      break;
+    case "LeaveRoom":
+      target.writeInt(13);
+      writeLeaveRoom(target, message.data);
+      break;
+    case "RoomLeft":
+      target.writeInt(14);
+      writeRoomLeft(target, message.data);
+      break;
+    case "Snapshot":
+      target.writeInt(15);
+      writeSnapshot(target, message.data);
+      break;
+    case "OwnedUpdate":
+      target.writeInt(16);
+      writeOwnedUpdate(target, message.data);
+      break;
+    case "Correction":
+      target.writeInt(17);
+      writeCorrection(target, message.data);
+      break;
+    case "Disconnect":
+      target.writeInt(18);
+      writeDisconnect(target, message.data);
+      break;
+  }
+  return target.view();
+}
+
+/** Decodes and validates; throws ToyArtError TAE8107 with the field path on any problem. */
+export function decodeMessage(bytes: Uint8Array, limits?: Partial<WireLimits>): ProtocolMessage {
+  const reader = new MessagePackReader(bytes, resolveWireLimits(limits));
+  if (reader.readArrayHeader() !== 2) {
+    throw invalidMessage("", 0, "expected a [messageId, fields] envelope");
+  }
+  const idOffset = reader.offset;
+  const id = reader.readInt();
+  const type = messageTypeById.get(id);
+  if (type === undefined) throw invalidMessage("", idOffset, `unknown message id ${id}`);
+  let message: ProtocolMessage;
+  try {
+    switch (type) {
+      case "Ping":
+        message = { type, data: readPing(reader) };
+        break;
+      case "Pong":
+        message = { type, data: readPong(reader) };
+        break;
+      case "Hello":
+        message = { type, data: readHello(reader) };
+        break;
+      case "Welcome":
+        message = { type, data: readWelcome(reader) };
+        break;
+      case "Refused":
+        message = { type, data: readRefused(reader) };
+        break;
+      case "ListRooms":
+        message = { type, data: readListRooms(reader) };
+        break;
+      case "RoomList":
+        message = { type, data: readRoomList(reader) };
+        break;
+      case "CreateRoom":
+        message = { type, data: readCreateRoom(reader) };
+        break;
+      case "JoinRoom":
+        message = { type, data: readJoinRoom(reader) };
+        break;
+      case "QuickJoin":
+        message = { type, data: readQuickJoin(reader) };
+        break;
+      case "RoomJoined":
+        message = { type, data: readRoomJoined(reader) };
+        break;
+      case "RoomRefused":
+        message = { type, data: readRoomRefused(reader) };
+        break;
+      case "LeaveRoom":
+        message = { type, data: readLeaveRoom(reader) };
+        break;
+      case "RoomLeft":
+        message = { type, data: readRoomLeft(reader) };
+        break;
+      case "Snapshot":
+        message = { type, data: readSnapshot(reader) };
+        break;
+      case "OwnedUpdate":
+        message = { type, data: readOwnedUpdate(reader) };
+        break;
+      case "Correction":
+        message = { type, data: readCorrection(reader) };
+        break;
+      case "Disconnect":
+        message = { type, data: readDisconnect(reader) };
+        break;
+    }
+  } catch (error) {
+    throw withPathSegment(error, type);
+  }
+  reader.endContainer();
+  if (!reader.isAtEnd()) {
+    throw invalidMessage("", reader.offset, "trailing bytes after the message");
+  }
+  checkMessage(message);
+  return message;
+}
+
+/** JSON debug form: `{"type":"Snapshot","data":{…}}` (named fields, enum names, base64 bytes). */
+export function encodeMessageJson(message: ProtocolMessage): string {
+  checkMessage(message);
+  let data: Record<string, unknown>;
+  switch (message.type) {
+    case "Ping":
+      data = toJsonPing(message.data);
+      break;
+    case "Pong":
+      data = toJsonPong(message.data);
+      break;
+    case "Hello":
+      data = toJsonHello(message.data);
+      break;
+    case "Welcome":
+      data = toJsonWelcome(message.data);
+      break;
+    case "Refused":
+      data = toJsonRefused(message.data);
+      break;
+    case "ListRooms":
+      data = toJsonListRooms(message.data);
+      break;
+    case "RoomList":
+      data = toJsonRoomList(message.data);
+      break;
+    case "CreateRoom":
+      data = toJsonCreateRoom(message.data);
+      break;
+    case "JoinRoom":
+      data = toJsonJoinRoom(message.data);
+      break;
+    case "QuickJoin":
+      data = toJsonQuickJoin(message.data);
+      break;
+    case "RoomJoined":
+      data = toJsonRoomJoined(message.data);
+      break;
+    case "RoomRefused":
+      data = toJsonRoomRefused(message.data);
+      break;
+    case "LeaveRoom":
+      data = toJsonLeaveRoom(message.data);
+      break;
+    case "RoomLeft":
+      data = toJsonRoomLeft(message.data);
+      break;
+    case "Snapshot":
+      data = toJsonSnapshot(message.data);
+      break;
+    case "OwnedUpdate":
+      data = toJsonOwnedUpdate(message.data);
+      break;
+    case "Correction":
+      data = toJsonCorrection(message.data);
+      break;
+    case "Disconnect":
+      data = toJsonDisconnect(message.data);
+      break;
+  }
+  return JSON.stringify({ type: message.type, data });
+}
+
+/** Decodes and validates the JSON debug form; throws ToyArtError TAE8107 on any problem. */
+export function decodeMessageJson(text: string, limits?: Partial<WireLimits>): ProtocolMessage {
+  const resolved = resolveWireLimits(limits);
+  const byteLength = utf8Length(text);
+  if (byteLength > resolved.maxBytes) {
+    throw invalidMessage("", null, `${byteLength} bytes exceed the limit of ${resolved.maxBytes}`);
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    throw invalidMessage("", null, "not valid JSON");
+  }
+  if (!jsonDepthWithin(parsed, resolved.maxDepth)) {
+    throw invalidMessage("", null, `nesting deeper than ${resolved.maxDepth}`);
+  }
+  const root = jsonObject(parsed);
+  const type = jsonField(root, "type");
+  if (typeof type !== "string" || !Object.hasOwn(messageDirections, type)) {
+    throw invalidMessage("type", null, `unknown message type ${JSON.stringify(type)}`);
+  }
+  const data = jsonField(root, "data") ?? {};
+  let message: ProtocolMessage;
+  try {
+    switch (type as ProtocolMessageType) {
+      case "Ping":
+        message = { type: "Ping", data: fromJsonPing(data) };
+        break;
+      case "Pong":
+        message = { type: "Pong", data: fromJsonPong(data) };
+        break;
+      case "Hello":
+        message = { type: "Hello", data: fromJsonHello(data) };
+        break;
+      case "Welcome":
+        message = { type: "Welcome", data: fromJsonWelcome(data) };
+        break;
+      case "Refused":
+        message = { type: "Refused", data: fromJsonRefused(data) };
+        break;
+      case "ListRooms":
+        message = { type: "ListRooms", data: fromJsonListRooms(data) };
+        break;
+      case "RoomList":
+        message = { type: "RoomList", data: fromJsonRoomList(data) };
+        break;
+      case "CreateRoom":
+        message = { type: "CreateRoom", data: fromJsonCreateRoom(data) };
+        break;
+      case "JoinRoom":
+        message = { type: "JoinRoom", data: fromJsonJoinRoom(data) };
+        break;
+      case "QuickJoin":
+        message = { type: "QuickJoin", data: fromJsonQuickJoin(data) };
+        break;
+      case "RoomJoined":
+        message = { type: "RoomJoined", data: fromJsonRoomJoined(data) };
+        break;
+      case "RoomRefused":
+        message = { type: "RoomRefused", data: fromJsonRoomRefused(data) };
+        break;
+      case "LeaveRoom":
+        message = { type: "LeaveRoom", data: fromJsonLeaveRoom(data) };
+        break;
+      case "RoomLeft":
+        message = { type: "RoomLeft", data: fromJsonRoomLeft(data) };
+        break;
+      case "Snapshot":
+        message = { type: "Snapshot", data: fromJsonSnapshot(data) };
+        break;
+      case "OwnedUpdate":
+        message = { type: "OwnedUpdate", data: fromJsonOwnedUpdate(data) };
+        break;
+      case "Correction":
+        message = { type: "Correction", data: fromJsonCorrection(data) };
+        break;
+      case "Disconnect":
+        message = { type: "Disconnect", data: fromJsonDisconnect(data) };
+        break;
+    }
+  } catch (error) {
+    throw withPathSegment(error, type);
+  }
+  checkMessage(message);
+  return message;
+}
+
+function checkMessage(message: ProtocolMessage): void {
+  checkObject(message);
+  const type = message.type;
+  try {
+    switch (type) {
+      case "Ping":
+        checkPing(message.data);
+        return;
+      case "Pong":
+        checkPong(message.data);
+        return;
+      case "Hello":
+        checkHello(message.data);
+        return;
+      case "Welcome":
+        checkWelcome(message.data);
+        return;
+      case "Refused":
+        checkRefused(message.data);
+        return;
+      case "ListRooms":
+        checkListRooms(message.data);
+        return;
+      case "RoomList":
+        checkRoomList(message.data);
+        return;
+      case "CreateRoom":
+        checkCreateRoom(message.data);
+        return;
+      case "JoinRoom":
+        checkJoinRoom(message.data);
+        return;
+      case "QuickJoin":
+        checkQuickJoin(message.data);
+        return;
+      case "RoomJoined":
+        checkRoomJoined(message.data);
+        return;
+      case "RoomRefused":
+        checkRoomRefused(message.data);
+        return;
+      case "LeaveRoom":
+        checkLeaveRoom(message.data);
+        return;
+      case "RoomLeft":
+        checkRoomLeft(message.data);
+        return;
+      case "Snapshot":
+        checkSnapshot(message.data);
+        return;
+      case "OwnedUpdate":
+        checkOwnedUpdate(message.data);
+        return;
+      case "Correction":
+        checkCorrection(message.data);
+        return;
+      case "Disconnect":
+        checkDisconnect(message.data);
+        return;
+      default:
+        throw invalidMessage("", null, `unknown message type ${JSON.stringify(type)}`);
+    }
+  } catch (error) {
+    throw withPathSegment(error, typeof type === "string" ? type : "");
   }
 }
 
-/** Decode MessagePack bytes produced by `encodeMessage` or the C# server. */
-export function decodeMessage(bytes: Uint8Array): ProtocolMessage {
-  const envelope = decode(bytes);
-  if (!Array.isArray(envelope) || envelope.length !== 2 || !Array.isArray(envelope[1])) {
-    throw new Error("Protocol: expected a [messageId, fields] envelope.");
-  }
-  const [id, fields] = envelope as [unknown, unknown[]];
-  switch (id) {
-    case MessageId.Ping:
-      return {
-        type: "Ping",
-        data: {
-          clientTimeMs: readNumber(fields, 0, "Ping.clientTimeMs"),
-        },
-      };
-    case MessageId.Pong:
-      return {
-        type: "Pong",
-        data: {
-          clientTimeMs: readNumber(fields, 0, "Pong.clientTimeMs"),
-          serverTimeMs: readNumber(fields, 1, "Pong.serverTimeMs"),
-        },
-      };
-    default:
-      throw new Error(`Protocol: unknown message id ${String(id)}.`);
+function writeRoomInfo(writer: MessagePackWriter, value: RoomInfo): void {
+  writer.writeArrayHeader(6);
+  writer.writeString(value.roomId);
+  writer.writeString(value.joinCode);
+  writer.writeString(value.level);
+  writer.writeInt(value.players);
+  writer.writeInt(value.maxPlayers);
+  writer.writeBool(value.isPrivate);
+}
+
+function readRoomInfo(reader: MessagePackReader): RoomInfo {
+  const count = reader.readArrayHeader();
+  let at = "";
+  try {
+    at = "roomId";
+    const v0 = count > 0 ? reader.readString() : "";
+    at = "joinCode";
+    const v1 = count > 1 ? reader.readString() : "";
+    at = "level";
+    const v2 = count > 2 ? reader.readString() : "";
+    at = "players";
+    const v3 = count > 3 ? reader.readInt() : 0;
+    at = "maxPlayers";
+    const v4 = count > 4 ? reader.readInt() : 0;
+    at = "isPrivate";
+    const v5 = count > 5 ? reader.readBool() : false;
+    at = "";
+    for (let extra = 6; extra < count; extra++) reader.skip();
+    reader.endContainer();
+    return {
+      roomId: v0,
+      joinCode: v1,
+      level: v2,
+      players: v3,
+      maxPlayers: v4,
+      isPrivate: v5,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
   }
 }
 
-function readNumber(fields: readonly unknown[], index: number, name: string): number {
-  const value = fields[index];
-  if (typeof value !== "number") throw new Error(`Protocol: ${name} must be a number.`);
-  return value;
+function checkRoomInfo(value: RoomInfo): void {
+  checkObject(value);
+  let at = "";
+  try {
+    at = "roomId";
+    checkString(value.roomId, 32);
+    at = "joinCode";
+    checkString(value.joinCode, 8);
+    at = "level";
+    checkString(value.level, 128);
+    at = "players";
+    checkInt(value.players, 0, 2147483647);
+    at = "maxPlayers";
+    checkInt(value.maxPlayers, 1, 2147483647);
+    at = "isPrivate";
+    checkBool(value.isPrivate);
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function toJsonRoomInfo(value: RoomInfo): Record<string, unknown> {
+  return {
+    roomId: value.roomId,
+    joinCode: value.joinCode,
+    level: value.level,
+    players: value.players,
+    maxPlayers: value.maxPlayers,
+    isPrivate: value.isPrivate,
+  };
+}
+
+function fromJsonRoomInfo(json: unknown): RoomInfo {
+  const object = jsonObject(json);
+  let at = "";
+  try {
+    at = "roomId";
+    const j0 = jsonField(object, "roomId");
+    const v0 = j0 === undefined ? "" : jsonString(j0);
+    at = "joinCode";
+    const j1 = jsonField(object, "joinCode");
+    const v1 = j1 === undefined ? "" : jsonString(j1);
+    at = "level";
+    const j2 = jsonField(object, "level");
+    const v2 = j2 === undefined ? "" : jsonString(j2);
+    at = "players";
+    const j3 = jsonField(object, "players");
+    const v3 = j3 === undefined ? 0 : jsonNumber(j3);
+    at = "maxPlayers";
+    const j4 = jsonField(object, "maxPlayers");
+    const v4 = j4 === undefined ? 0 : jsonNumber(j4);
+    at = "isPrivate";
+    const j5 = jsonField(object, "isPrivate");
+    const v5 = j5 === undefined ? false : jsonBool(j5);
+    return {
+      roomId: v0,
+      joinCode: v1,
+      level: v2,
+      players: v3,
+      maxPlayers: v4,
+      isPrivate: v5,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function writeComponentName(writer: MessagePackWriter, value: ComponentName): void {
+  writer.writeArrayHeader(2);
+  writer.writeInt(value.componentId);
+  writer.writeString(value.name);
+}
+
+function readComponentName(reader: MessagePackReader): ComponentName {
+  const count = reader.readArrayHeader();
+  let at = "";
+  try {
+    at = "componentId";
+    const v0 = count > 0 ? reader.readInt() : 0;
+    at = "name";
+    const v1 = count > 1 ? reader.readString() : "";
+    at = "";
+    for (let extra = 2; extra < count; extra++) reader.skip();
+    reader.endContainer();
+    return {
+      componentId: v0,
+      name: v1,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function checkComponentName(value: ComponentName): void {
+  checkObject(value);
+  let at = "";
+  try {
+    at = "componentId";
+    checkInt(value.componentId, 1, 4096);
+    at = "name";
+    checkString(value.name, 64);
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function toJsonComponentName(value: ComponentName): Record<string, unknown> {
+  return {
+    componentId: value.componentId,
+    name: value.name,
+  };
+}
+
+function fromJsonComponentName(json: unknown): ComponentName {
+  const object = jsonObject(json);
+  let at = "";
+  try {
+    at = "componentId";
+    const j0 = jsonField(object, "componentId");
+    const v0 = j0 === undefined ? 0 : jsonNumber(j0);
+    at = "name";
+    const j1 = jsonField(object, "name");
+    const v1 = j1 === undefined ? "" : jsonString(j1);
+    return {
+      componentId: v0,
+      name: v1,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function writeEntitySpawn(writer: MessagePackWriter, value: EntitySpawn): void {
+  writer.writeArrayHeader(7);
+  writer.writeInt(value.netId);
+  writer.writeInt(value.ownerPlayerId);
+  writer.writeString(value.prefab);
+  writer.writeString(value.level);
+  writeNetTransform(writer, value.transform);
+  writeNetVector(writer, value.velocity);
+  {
+    const items0 = value.components;
+    writer.writeArrayHeader(items0.length);
+    for (let i0 = 0; i0 < items0.length; i0++) {
+      writeComponentBlob(writer, items0[i0]);
+    }
+  }
+}
+
+function readEntitySpawn(reader: MessagePackReader): EntitySpawn {
+  const count = reader.readArrayHeader();
+  let at = "";
+  try {
+    at = "netId";
+    const v0 = count > 0 ? reader.readInt() : 0;
+    at = "ownerPlayerId";
+    const v1 = count > 1 ? reader.readInt() : 0;
+    at = "prefab";
+    const v2 = count > 2 ? reader.readString() : "";
+    at = "level";
+    const v3 = count > 3 ? reader.readString() : "";
+    at = "transform";
+    const v4 = count > 4 ? readNetTransform(reader) : requireStruct(reader.offset);
+    at = "velocity";
+    const v5 = count > 5 ? readNetVector(reader) : requireStruct(reader.offset);
+    at = "components";
+    const v6 = count > 6 ? readComponentBlobArray64(reader) : [];
+    at = "";
+    for (let extra = 7; extra < count; extra++) reader.skip();
+    reader.endContainer();
+    return {
+      netId: v0,
+      ownerPlayerId: v1,
+      prefab: v2,
+      level: v3,
+      transform: v4,
+      velocity: v5,
+      components: v6,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function checkEntitySpawn(value: EntitySpawn): void {
+  checkObject(value);
+  let at = "";
+  try {
+    at = "netId";
+    checkInt(value.netId, 1, 4294967295);
+    at = "ownerPlayerId";
+    checkInt(value.ownerPlayerId, 0, 2147483647);
+    at = "prefab";
+    checkString(value.prefab, 128);
+    at = "level";
+    checkString(value.level, 128);
+    at = "transform";
+    checkNetTransform(value.transform);
+    at = "velocity";
+    checkNetVector(value.velocity);
+    at = "components";
+    {
+      const items0 = value.components;
+      const length0 = checkArray(items0, 64);
+      for (let i0 = 0; i0 < length0; i0++) {
+        try {
+          checkComponentBlob(items0[i0]);
+        } catch (error) {
+          throw withPathSegment(error, i0);
+        }
+      }
+    }
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function toJsonEntitySpawn(value: EntitySpawn): Record<string, unknown> {
+  return {
+    netId: value.netId,
+    ownerPlayerId: value.ownerPlayerId,
+    prefab: value.prefab,
+    level: value.level,
+    transform: toJsonNetTransform(value.transform),
+    velocity: toJsonNetVector(value.velocity),
+    components: value.components.map((item) => toJsonComponentBlob(item)),
+  };
+}
+
+function fromJsonEntitySpawn(json: unknown): EntitySpawn {
+  const object = jsonObject(json);
+  let at = "";
+  try {
+    at = "netId";
+    const j0 = jsonField(object, "netId");
+    const v0 = j0 === undefined ? 0 : jsonNumber(j0);
+    at = "ownerPlayerId";
+    const j1 = jsonField(object, "ownerPlayerId");
+    const v1 = j1 === undefined ? 0 : jsonNumber(j1);
+    at = "prefab";
+    const j2 = jsonField(object, "prefab");
+    const v2 = j2 === undefined ? "" : jsonString(j2);
+    at = "level";
+    const j3 = jsonField(object, "level");
+    const v3 = j3 === undefined ? "" : jsonString(j3);
+    at = "transform";
+    const j4 = jsonField(object, "transform");
+    const v4 = j4 === undefined ? requireStruct(null) : fromJsonNetTransform(j4);
+    at = "velocity";
+    const j5 = jsonField(object, "velocity");
+    const v5 = j5 === undefined ? requireStruct(null) : fromJsonNetVector(j5);
+    at = "components";
+    const j6 = jsonField(object, "components");
+    const v6 = j6 === undefined ? [] : fromJsonComponentBlobArray64(j6);
+    return {
+      netId: v0,
+      ownerPlayerId: v1,
+      prefab: v2,
+      level: v3,
+      transform: v4,
+      velocity: v5,
+      components: v6,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function writeNetTransform(writer: MessagePackWriter, value: NetTransform): void {
+  writer.writeArrayHeader(6);
+  writer.writeInt(value.chunkX);
+  writer.writeInt(value.chunkZ);
+  writer.writeInt(value.x);
+  writer.writeInt(value.y);
+  writer.writeInt(value.z);
+  writer.writeInt(value.rotation);
+}
+
+function readNetTransform(reader: MessagePackReader): NetTransform {
+  const count = reader.readArrayHeader();
+  let at = "";
+  try {
+    at = "chunkX";
+    const v0 = count > 0 ? reader.readInt() : 0;
+    at = "chunkZ";
+    const v1 = count > 1 ? reader.readInt() : 0;
+    at = "x";
+    const v2 = count > 2 ? reader.readInt() : 0;
+    at = "y";
+    const v3 = count > 3 ? reader.readInt() : 0;
+    at = "z";
+    const v4 = count > 4 ? reader.readInt() : 0;
+    at = "rotation";
+    const v5 = count > 5 ? reader.readInt() : 0;
+    at = "";
+    for (let extra = 6; extra < count; extra++) reader.skip();
+    reader.endContainer();
+    return {
+      chunkX: v0,
+      chunkZ: v1,
+      x: v2,
+      y: v3,
+      z: v4,
+      rotation: v5,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function checkNetTransform(value: NetTransform): void {
+  checkObject(value);
+  let at = "";
+  try {
+    at = "chunkX";
+    checkInt(value.chunkX, -2147483648, 2147483647);
+    at = "chunkZ";
+    checkInt(value.chunkZ, -2147483648, 2147483647);
+    at = "x";
+    checkInt(value.x, -2147483648, 2147483647);
+    at = "y";
+    checkInt(value.y, -2147483648, 2147483647);
+    at = "z";
+    checkInt(value.z, -2147483648, 2147483647);
+    at = "rotation";
+    checkInt(value.rotation, 0, 4294967295);
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function toJsonNetTransform(value: NetTransform): Record<string, unknown> {
+  return {
+    chunkX: value.chunkX,
+    chunkZ: value.chunkZ,
+    x: value.x,
+    y: value.y,
+    z: value.z,
+    rotation: value.rotation,
+  };
+}
+
+function fromJsonNetTransform(json: unknown): NetTransform {
+  const object = jsonObject(json);
+  let at = "";
+  try {
+    at = "chunkX";
+    const j0 = jsonField(object, "chunkX");
+    const v0 = j0 === undefined ? 0 : jsonNumber(j0);
+    at = "chunkZ";
+    const j1 = jsonField(object, "chunkZ");
+    const v1 = j1 === undefined ? 0 : jsonNumber(j1);
+    at = "x";
+    const j2 = jsonField(object, "x");
+    const v2 = j2 === undefined ? 0 : jsonNumber(j2);
+    at = "y";
+    const j3 = jsonField(object, "y");
+    const v3 = j3 === undefined ? 0 : jsonNumber(j3);
+    at = "z";
+    const j4 = jsonField(object, "z");
+    const v4 = j4 === undefined ? 0 : jsonNumber(j4);
+    at = "rotation";
+    const j5 = jsonField(object, "rotation");
+    const v5 = j5 === undefined ? 0 : jsonNumber(j5);
+    return {
+      chunkX: v0,
+      chunkZ: v1,
+      x: v2,
+      y: v3,
+      z: v4,
+      rotation: v5,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function writeNetVector(writer: MessagePackWriter, value: NetVector): void {
+  writer.writeArrayHeader(3);
+  writer.writeInt(value.x);
+  writer.writeInt(value.y);
+  writer.writeInt(value.z);
+}
+
+function readNetVector(reader: MessagePackReader): NetVector {
+  const count = reader.readArrayHeader();
+  let at = "";
+  try {
+    at = "x";
+    const v0 = count > 0 ? reader.readInt() : 0;
+    at = "y";
+    const v1 = count > 1 ? reader.readInt() : 0;
+    at = "z";
+    const v2 = count > 2 ? reader.readInt() : 0;
+    at = "";
+    for (let extra = 3; extra < count; extra++) reader.skip();
+    reader.endContainer();
+    return {
+      x: v0,
+      y: v1,
+      z: v2,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function checkNetVector(value: NetVector): void {
+  checkObject(value);
+  let at = "";
+  try {
+    at = "x";
+    checkInt(value.x, -2147483648, 2147483647);
+    at = "y";
+    checkInt(value.y, -2147483648, 2147483647);
+    at = "z";
+    checkInt(value.z, -2147483648, 2147483647);
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function toJsonNetVector(value: NetVector): Record<string, unknown> {
+  return {
+    x: value.x,
+    y: value.y,
+    z: value.z,
+  };
+}
+
+function fromJsonNetVector(json: unknown): NetVector {
+  const object = jsonObject(json);
+  let at = "";
+  try {
+    at = "x";
+    const j0 = jsonField(object, "x");
+    const v0 = j0 === undefined ? 0 : jsonNumber(j0);
+    at = "y";
+    const j1 = jsonField(object, "y");
+    const v1 = j1 === undefined ? 0 : jsonNumber(j1);
+    at = "z";
+    const j2 = jsonField(object, "z");
+    const v2 = j2 === undefined ? 0 : jsonNumber(j2);
+    return {
+      x: v0,
+      y: v1,
+      z: v2,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function writeComponentBlob(writer: MessagePackWriter, value: ComponentBlob): void {
+  writer.writeArrayHeader(2);
+  writer.writeInt(value.componentId);
+  writer.writeBytes(value.data);
+}
+
+function readComponentBlob(reader: MessagePackReader): ComponentBlob {
+  const count = reader.readArrayHeader();
+  let at = "";
+  try {
+    at = "componentId";
+    const v0 = count > 0 ? reader.readInt() : 0;
+    at = "data";
+    const v1 = count > 1 ? reader.readBytes() : new Uint8Array(0);
+    at = "";
+    for (let extra = 2; extra < count; extra++) reader.skip();
+    reader.endContainer();
+    return {
+      componentId: v0,
+      data: v1,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function checkComponentBlob(value: ComponentBlob): void {
+  checkObject(value);
+  let at = "";
+  try {
+    at = "componentId";
+    checkInt(value.componentId, 1, 4096);
+    at = "data";
+    checkBytes(value.data, 4096);
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function toJsonComponentBlob(value: ComponentBlob): Record<string, unknown> {
+  return {
+    componentId: value.componentId,
+    data: encodeBase64(value.data),
+  };
+}
+
+function fromJsonComponentBlob(json: unknown): ComponentBlob {
+  const object = jsonObject(json);
+  let at = "";
+  try {
+    at = "componentId";
+    const j0 = jsonField(object, "componentId");
+    const v0 = j0 === undefined ? 0 : jsonNumber(j0);
+    at = "data";
+    const j1 = jsonField(object, "data");
+    const v1 = j1 === undefined ? new Uint8Array(0) : jsonBytes(j1);
+    return {
+      componentId: v0,
+      data: v1,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function writeEntityUpdate(writer: MessagePackWriter, value: EntityUpdate): void {
+  writer.writeArrayHeader(6);
+  writer.writeInt(value.netId);
+  if (value.transform == null) writer.writeNil();
+  else {
+    writeNetTransform(writer, value.transform);
+  }
+  if (value.velocity == null) writer.writeNil();
+  else {
+    writeNetVector(writer, value.velocity);
+  }
+  if (value.level == null) writer.writeNil();
+  else {
+    writer.writeString(value.level);
+  }
+  {
+    const items0 = value.components;
+    writer.writeArrayHeader(items0.length);
+    for (let i0 = 0; i0 < items0.length; i0++) {
+      writeComponentBlob(writer, items0[i0]);
+    }
+  }
+  {
+    const items0 = value.removedComponents;
+    writer.writeArrayHeader(items0.length);
+    for (let i0 = 0; i0 < items0.length; i0++) {
+      writer.writeInt(items0[i0]);
+    }
+  }
+}
+
+function readEntityUpdate(reader: MessagePackReader): EntityUpdate {
+  const count = reader.readArrayHeader();
+  let at = "";
+  try {
+    at = "netId";
+    const v0 = count > 0 ? reader.readInt() : 0;
+    at = "transform";
+    const v1 = count > 1 ? (takeNil(reader) ? null : readNetTransform(reader)) : null;
+    at = "velocity";
+    const v2 = count > 2 ? (takeNil(reader) ? null : readNetVector(reader)) : null;
+    at = "level";
+    const v3 = count > 3 ? (takeNil(reader) ? null : reader.readString()) : null;
+    at = "components";
+    const v4 = count > 4 ? readComponentBlobArray64(reader) : [];
+    at = "removedComponents";
+    const v5 = count > 5 ? readInt32Array64(reader) : [];
+    at = "";
+    for (let extra = 6; extra < count; extra++) reader.skip();
+    reader.endContainer();
+    return {
+      netId: v0,
+      transform: v1,
+      velocity: v2,
+      level: v3,
+      components: v4,
+      removedComponents: v5,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function checkEntityUpdate(value: EntityUpdate): void {
+  checkObject(value);
+  let at = "";
+  try {
+    at = "netId";
+    checkInt(value.netId, 1, 4294967295);
+    at = "transform";
+    if (value.transform != null) {
+      checkNetTransform(value.transform);
+    }
+    at = "velocity";
+    if (value.velocity != null) {
+      checkNetVector(value.velocity);
+    }
+    at = "level";
+    if (value.level != null) {
+      checkString(value.level, 128);
+    }
+    at = "components";
+    {
+      const items0 = value.components;
+      const length0 = checkArray(items0, 64);
+      for (let i0 = 0; i0 < length0; i0++) {
+        try {
+          checkComponentBlob(items0[i0]);
+        } catch (error) {
+          throw withPathSegment(error, i0);
+        }
+      }
+    }
+    at = "removedComponents";
+    {
+      const items0 = value.removedComponents;
+      const length0 = checkArray(items0, 64);
+      for (let i0 = 0; i0 < length0; i0++) {
+        try {
+          checkInt(items0[i0], 1, 4096);
+        } catch (error) {
+          throw withPathSegment(error, i0);
+        }
+      }
+    }
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function toJsonEntityUpdate(value: EntityUpdate): Record<string, unknown> {
+  return {
+    netId: value.netId,
+    transform: value.transform == null ? null : toJsonNetTransform(value.transform),
+    velocity: value.velocity == null ? null : toJsonNetVector(value.velocity),
+    level: value.level == null ? null : value.level,
+    components: value.components.map((item) => toJsonComponentBlob(item)),
+    removedComponents: [...value.removedComponents],
+  };
+}
+
+function fromJsonEntityUpdate(json: unknown): EntityUpdate {
+  const object = jsonObject(json);
+  let at = "";
+  try {
+    at = "netId";
+    const j0 = jsonField(object, "netId");
+    const v0 = j0 === undefined ? 0 : jsonNumber(j0);
+    at = "transform";
+    const j1 = jsonField(object, "transform");
+    const v1 = j1 === undefined ? null : (j1 === null ? null : fromJsonNetTransform(j1));
+    at = "velocity";
+    const j2 = jsonField(object, "velocity");
+    const v2 = j2 === undefined ? null : (j2 === null ? null : fromJsonNetVector(j2));
+    at = "level";
+    const j3 = jsonField(object, "level");
+    const v3 = j3 === undefined ? null : (j3 === null ? null : jsonString(j3));
+    at = "components";
+    const j4 = jsonField(object, "components");
+    const v4 = j4 === undefined ? [] : fromJsonComponentBlobArray64(j4);
+    at = "removedComponents";
+    const j5 = jsonField(object, "removedComponents");
+    const v5 = j5 === undefined ? [] : fromJsonInt32Array64(j5);
+    return {
+      netId: v0,
+      transform: v1,
+      velocity: v2,
+      level: v3,
+      components: v4,
+      removedComponents: v5,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function writeOwnedEntityState(writer: MessagePackWriter, value: OwnedEntityState): void {
+  writer.writeArrayHeader(8);
+  writer.writeInt(value.netId);
+  writeNetTransform(writer, value.transform);
+  writeNetVector(writer, value.velocity);
+  writer.writeBool(value.teleport);
+  if (value.level == null) writer.writeNil();
+  else {
+    writer.writeString(value.level);
+  }
+  if (value.prefab == null) writer.writeNil();
+  else {
+    writer.writeString(value.prefab);
+  }
+  {
+    const items0 = value.components;
+    writer.writeArrayHeader(items0.length);
+    for (let i0 = 0; i0 < items0.length; i0++) {
+      writeComponentBlob(writer, items0[i0]);
+    }
+  }
+  {
+    const items0 = value.removedComponents;
+    writer.writeArrayHeader(items0.length);
+    for (let i0 = 0; i0 < items0.length; i0++) {
+      writer.writeInt(items0[i0]);
+    }
+  }
+}
+
+function readOwnedEntityState(reader: MessagePackReader): OwnedEntityState {
+  const count = reader.readArrayHeader();
+  let at = "";
+  try {
+    at = "netId";
+    const v0 = count > 0 ? reader.readInt() : 0;
+    at = "transform";
+    const v1 = count > 1 ? readNetTransform(reader) : requireStruct(reader.offset);
+    at = "velocity";
+    const v2 = count > 2 ? readNetVector(reader) : requireStruct(reader.offset);
+    at = "teleport";
+    const v3 = count > 3 ? reader.readBool() : false;
+    at = "level";
+    const v4 = count > 4 ? (takeNil(reader) ? null : reader.readString()) : null;
+    at = "prefab";
+    const v5 = count > 5 ? (takeNil(reader) ? null : reader.readString()) : null;
+    at = "components";
+    const v6 = count > 6 ? readComponentBlobArray64(reader) : [];
+    at = "removedComponents";
+    const v7 = count > 7 ? readInt32Array64(reader) : [];
+    at = "";
+    for (let extra = 8; extra < count; extra++) reader.skip();
+    reader.endContainer();
+    return {
+      netId: v0,
+      transform: v1,
+      velocity: v2,
+      teleport: v3,
+      level: v4,
+      prefab: v5,
+      components: v6,
+      removedComponents: v7,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function checkOwnedEntityState(value: OwnedEntityState): void {
+  checkObject(value);
+  let at = "";
+  try {
+    at = "netId";
+    checkInt(value.netId, 1, 4294967295);
+    at = "transform";
+    checkNetTransform(value.transform);
+    at = "velocity";
+    checkNetVector(value.velocity);
+    at = "teleport";
+    checkBool(value.teleport);
+    at = "level";
+    if (value.level != null) {
+      checkString(value.level, 128);
+    }
+    at = "prefab";
+    if (value.prefab != null) {
+      checkString(value.prefab, 128);
+    }
+    at = "components";
+    {
+      const items0 = value.components;
+      const length0 = checkArray(items0, 64);
+      for (let i0 = 0; i0 < length0; i0++) {
+        try {
+          checkComponentBlob(items0[i0]);
+        } catch (error) {
+          throw withPathSegment(error, i0);
+        }
+      }
+    }
+    at = "removedComponents";
+    {
+      const items0 = value.removedComponents;
+      const length0 = checkArray(items0, 64);
+      for (let i0 = 0; i0 < length0; i0++) {
+        try {
+          checkInt(items0[i0], 1, 4096);
+        } catch (error) {
+          throw withPathSegment(error, i0);
+        }
+      }
+    }
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function toJsonOwnedEntityState(value: OwnedEntityState): Record<string, unknown> {
+  return {
+    netId: value.netId,
+    transform: toJsonNetTransform(value.transform),
+    velocity: toJsonNetVector(value.velocity),
+    teleport: value.teleport,
+    level: value.level == null ? null : value.level,
+    prefab: value.prefab == null ? null : value.prefab,
+    components: value.components.map((item) => toJsonComponentBlob(item)),
+    removedComponents: [...value.removedComponents],
+  };
+}
+
+function fromJsonOwnedEntityState(json: unknown): OwnedEntityState {
+  const object = jsonObject(json);
+  let at = "";
+  try {
+    at = "netId";
+    const j0 = jsonField(object, "netId");
+    const v0 = j0 === undefined ? 0 : jsonNumber(j0);
+    at = "transform";
+    const j1 = jsonField(object, "transform");
+    const v1 = j1 === undefined ? requireStruct(null) : fromJsonNetTransform(j1);
+    at = "velocity";
+    const j2 = jsonField(object, "velocity");
+    const v2 = j2 === undefined ? requireStruct(null) : fromJsonNetVector(j2);
+    at = "teleport";
+    const j3 = jsonField(object, "teleport");
+    const v3 = j3 === undefined ? false : jsonBool(j3);
+    at = "level";
+    const j4 = jsonField(object, "level");
+    const v4 = j4 === undefined ? null : (j4 === null ? null : jsonString(j4));
+    at = "prefab";
+    const j5 = jsonField(object, "prefab");
+    const v5 = j5 === undefined ? null : (j5 === null ? null : jsonString(j5));
+    at = "components";
+    const j6 = jsonField(object, "components");
+    const v6 = j6 === undefined ? [] : fromJsonComponentBlobArray64(j6);
+    at = "removedComponents";
+    const j7 = jsonField(object, "removedComponents");
+    const v7 = j7 === undefined ? [] : fromJsonInt32Array64(j7);
+    return {
+      netId: v0,
+      transform: v1,
+      velocity: v2,
+      teleport: v3,
+      level: v4,
+      prefab: v5,
+      components: v6,
+      removedComponents: v7,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function writePing(writer: MessagePackWriter, value: Ping): void {
+  writer.writeArrayHeader(1);
+  writer.writeInt(value.clientTimeMs);
+}
+
+function readPing(reader: MessagePackReader): Ping {
+  const count = reader.readArrayHeader();
+  let at = "";
+  try {
+    at = "clientTimeMs";
+    const v0 = count > 0 ? reader.readInt() : 0;
+    at = "";
+    for (let extra = 1; extra < count; extra++) reader.skip();
+    reader.endContainer();
+    return {
+      clientTimeMs: v0,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function checkPing(value: Ping): void {
+  checkObject(value);
+  let at = "";
+  try {
+    at = "clientTimeMs";
+    checkInt(value.clientTimeMs, -9007199254740991, 9007199254740991);
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function toJsonPing(value: Ping): Record<string, unknown> {
+  return {
+    clientTimeMs: value.clientTimeMs,
+  };
+}
+
+function fromJsonPing(json: unknown): Ping {
+  const object = jsonObject(json);
+  let at = "";
+  try {
+    at = "clientTimeMs";
+    const j0 = jsonField(object, "clientTimeMs");
+    const v0 = j0 === undefined ? 0 : jsonNumber(j0);
+    return {
+      clientTimeMs: v0,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function writePong(writer: MessagePackWriter, value: Pong): void {
+  writer.writeArrayHeader(2);
+  writer.writeInt(value.clientTimeMs);
+  writer.writeInt(value.serverTimeMs);
+}
+
+function readPong(reader: MessagePackReader): Pong {
+  const count = reader.readArrayHeader();
+  let at = "";
+  try {
+    at = "clientTimeMs";
+    const v0 = count > 0 ? reader.readInt() : 0;
+    at = "serverTimeMs";
+    const v1 = count > 1 ? reader.readInt() : 0;
+    at = "";
+    for (let extra = 2; extra < count; extra++) reader.skip();
+    reader.endContainer();
+    return {
+      clientTimeMs: v0,
+      serverTimeMs: v1,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function checkPong(value: Pong): void {
+  checkObject(value);
+  let at = "";
+  try {
+    at = "clientTimeMs";
+    checkInt(value.clientTimeMs, -9007199254740991, 9007199254740991);
+    at = "serverTimeMs";
+    checkInt(value.serverTimeMs, -9007199254740991, 9007199254740991);
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function toJsonPong(value: Pong): Record<string, unknown> {
+  return {
+    clientTimeMs: value.clientTimeMs,
+    serverTimeMs: value.serverTimeMs,
+  };
+}
+
+function fromJsonPong(json: unknown): Pong {
+  const object = jsonObject(json);
+  let at = "";
+  try {
+    at = "clientTimeMs";
+    const j0 = jsonField(object, "clientTimeMs");
+    const v0 = j0 === undefined ? 0 : jsonNumber(j0);
+    at = "serverTimeMs";
+    const j1 = jsonField(object, "serverTimeMs");
+    const v1 = j1 === undefined ? 0 : jsonNumber(j1);
+    return {
+      clientTimeMs: v0,
+      serverTimeMs: v1,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function writeHello(writer: MessagePackWriter, value: Hello): void {
+  writer.writeArrayHeader(6);
+  writer.writeInt(value.protocolVersion);
+  writer.writeString(value.schemaHash);
+  writer.writeString(value.engineVersion);
+  writer.writeString(value.accessToken);
+  writer.writeString(value.resumeToken);
+  writer.writeInt(value.clientTimeMs);
+}
+
+function readHello(reader: MessagePackReader): Hello {
+  const count = reader.readArrayHeader();
+  let at = "";
+  try {
+    at = "protocolVersion";
+    const v0 = count > 0 ? reader.readInt() : 0;
+    at = "schemaHash";
+    const v1 = count > 1 ? reader.readString() : "";
+    at = "engineVersion";
+    const v2 = count > 2 ? reader.readString() : "";
+    at = "accessToken";
+    const v3 = count > 3 ? reader.readString() : "";
+    at = "resumeToken";
+    const v4 = count > 4 ? reader.readString() : "";
+    at = "clientTimeMs";
+    const v5 = count > 5 ? reader.readInt() : 0;
+    at = "";
+    for (let extra = 6; extra < count; extra++) reader.skip();
+    reader.endContainer();
+    return {
+      protocolVersion: v0,
+      schemaHash: v1,
+      engineVersion: v2,
+      accessToken: v3,
+      resumeToken: v4,
+      clientTimeMs: v5,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function checkHello(value: Hello): void {
+  checkObject(value);
+  let at = "";
+  try {
+    at = "protocolVersion";
+    checkInt(value.protocolVersion, -2147483648, 2147483647);
+    at = "schemaHash";
+    checkString(value.schemaHash, 32);
+    at = "engineVersion";
+    checkString(value.engineVersion, 64);
+    at = "accessToken";
+    checkString(value.accessToken, 2048);
+    at = "resumeToken";
+    checkString(value.resumeToken, 128);
+    at = "clientTimeMs";
+    checkInt(value.clientTimeMs, -9007199254740991, 9007199254740991);
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function toJsonHello(value: Hello): Record<string, unknown> {
+  return {
+    protocolVersion: value.protocolVersion,
+    schemaHash: value.schemaHash,
+    engineVersion: value.engineVersion,
+    accessToken: value.accessToken,
+    resumeToken: value.resumeToken,
+    clientTimeMs: value.clientTimeMs,
+  };
+}
+
+function fromJsonHello(json: unknown): Hello {
+  const object = jsonObject(json);
+  let at = "";
+  try {
+    at = "protocolVersion";
+    const j0 = jsonField(object, "protocolVersion");
+    const v0 = j0 === undefined ? 0 : jsonNumber(j0);
+    at = "schemaHash";
+    const j1 = jsonField(object, "schemaHash");
+    const v1 = j1 === undefined ? "" : jsonString(j1);
+    at = "engineVersion";
+    const j2 = jsonField(object, "engineVersion");
+    const v2 = j2 === undefined ? "" : jsonString(j2);
+    at = "accessToken";
+    const j3 = jsonField(object, "accessToken");
+    const v3 = j3 === undefined ? "" : jsonString(j3);
+    at = "resumeToken";
+    const j4 = jsonField(object, "resumeToken");
+    const v4 = j4 === undefined ? "" : jsonString(j4);
+    at = "clientTimeMs";
+    const j5 = jsonField(object, "clientTimeMs");
+    const v5 = j5 === undefined ? 0 : jsonNumber(j5);
+    return {
+      protocolVersion: v0,
+      schemaHash: v1,
+      engineVersion: v2,
+      accessToken: v3,
+      resumeToken: v4,
+      clientTimeMs: v5,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function writeWelcome(writer: MessagePackWriter, value: Welcome): void {
+  writer.writeArrayHeader(19);
+  writer.writeString(value.connectionId);
+  writer.writeInt(value.playerId);
+  writer.writeString(value.accountId);
+  writer.writeString(value.displayName);
+  writer.writeInt(serverModeIndex[value.mode]);
+  writer.writeInt(value.protocolVersion);
+  writer.writeString(value.engineVersion);
+  writer.writeInt(value.serverTimeMs);
+  writer.writeInt(value.tickRateHz);
+  writer.writeInt(value.chunkSizeMeters);
+  writer.writeInt(value.heartbeatMs);
+  writer.writeInt(value.timeoutMs);
+  writer.writeString(value.resumeToken);
+  writer.writeInt(value.resumeGraceMs);
+  writer.writeBool(value.resumed);
+  if (value.room == null) writer.writeNil();
+  else {
+    writeRoomInfo(writer, value.room);
+  }
+  writer.writeInt(value.playerNetId);
+  writer.writeInt(value.maxMessageBytes);
+  writer.writeInt(value.maxComponentBytes);
+}
+
+function readWelcome(reader: MessagePackReader): Welcome {
+  const count = reader.readArrayHeader();
+  let at = "";
+  try {
+    at = "connectionId";
+    const v0 = count > 0 ? reader.readString() : "";
+    at = "playerId";
+    const v1 = count > 1 ? reader.readInt() : 0;
+    at = "accountId";
+    const v2 = count > 2 ? reader.readString() : "";
+    at = "displayName";
+    const v3 = count > 3 ? reader.readString() : "";
+    at = "mode";
+    const v4 = count > 4 ? readEnum(reader, serverModeValues) : serverModeValues[0];
+    at = "protocolVersion";
+    const v5 = count > 5 ? reader.readInt() : 0;
+    at = "engineVersion";
+    const v6 = count > 6 ? reader.readString() : "";
+    at = "serverTimeMs";
+    const v7 = count > 7 ? reader.readInt() : 0;
+    at = "tickRateHz";
+    const v8 = count > 8 ? reader.readInt() : 0;
+    at = "chunkSizeMeters";
+    const v9 = count > 9 ? reader.readInt() : 0;
+    at = "heartbeatMs";
+    const v10 = count > 10 ? reader.readInt() : 0;
+    at = "timeoutMs";
+    const v11 = count > 11 ? reader.readInt() : 0;
+    at = "resumeToken";
+    const v12 = count > 12 ? reader.readString() : "";
+    at = "resumeGraceMs";
+    const v13 = count > 13 ? reader.readInt() : 0;
+    at = "resumed";
+    const v14 = count > 14 ? reader.readBool() : false;
+    at = "room";
+    const v15 = count > 15 ? (takeNil(reader) ? null : readRoomInfo(reader)) : null;
+    at = "playerNetId";
+    const v16 = count > 16 ? reader.readInt() : 0;
+    at = "maxMessageBytes";
+    const v17 = count > 17 ? reader.readInt() : 0;
+    at = "maxComponentBytes";
+    const v18 = count > 18 ? reader.readInt() : 0;
+    at = "";
+    for (let extra = 19; extra < count; extra++) reader.skip();
+    reader.endContainer();
+    return {
+      connectionId: v0,
+      playerId: v1,
+      accountId: v2,
+      displayName: v3,
+      mode: v4,
+      protocolVersion: v5,
+      engineVersion: v6,
+      serverTimeMs: v7,
+      tickRateHz: v8,
+      chunkSizeMeters: v9,
+      heartbeatMs: v10,
+      timeoutMs: v11,
+      resumeToken: v12,
+      resumeGraceMs: v13,
+      resumed: v14,
+      room: v15,
+      playerNetId: v16,
+      maxMessageBytes: v17,
+      maxComponentBytes: v18,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function checkWelcome(value: Welcome): void {
+  checkObject(value);
+  let at = "";
+  try {
+    at = "connectionId";
+    checkString(value.connectionId, 64);
+    at = "playerId";
+    checkInt(value.playerId, 1, 2147483647);
+    at = "accountId";
+    checkString(value.accountId, 64);
+    at = "displayName";
+    checkString(value.displayName, 64);
+    at = "mode";
+    checkEnum(value.mode, serverModeIndex);
+    at = "protocolVersion";
+    checkInt(value.protocolVersion, -2147483648, 2147483647);
+    at = "engineVersion";
+    checkString(value.engineVersion, 64);
+    at = "serverTimeMs";
+    checkInt(value.serverTimeMs, -9007199254740991, 9007199254740991);
+    at = "tickRateHz";
+    checkInt(value.tickRateHz, 1, 240);
+    at = "chunkSizeMeters";
+    checkInt(value.chunkSizeMeters, 1, 2147483647);
+    at = "heartbeatMs";
+    checkInt(value.heartbeatMs, 100, 2147483647);
+    at = "timeoutMs";
+    checkInt(value.timeoutMs, 1000, 2147483647);
+    at = "resumeToken";
+    checkString(value.resumeToken, 128);
+    at = "resumeGraceMs";
+    checkInt(value.resumeGraceMs, 0, 2147483647);
+    at = "resumed";
+    checkBool(value.resumed);
+    at = "room";
+    if (value.room != null) {
+      checkRoomInfo(value.room);
+    }
+    at = "playerNetId";
+    checkInt(value.playerNetId, 0, 4294967295);
+    at = "maxMessageBytes";
+    checkInt(value.maxMessageBytes, 1024, 2147483647);
+    at = "maxComponentBytes";
+    checkInt(value.maxComponentBytes, 1, 2147483647);
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function toJsonWelcome(value: Welcome): Record<string, unknown> {
+  return {
+    connectionId: value.connectionId,
+    playerId: value.playerId,
+    accountId: value.accountId,
+    displayName: value.displayName,
+    mode: value.mode,
+    protocolVersion: value.protocolVersion,
+    engineVersion: value.engineVersion,
+    serverTimeMs: value.serverTimeMs,
+    tickRateHz: value.tickRateHz,
+    chunkSizeMeters: value.chunkSizeMeters,
+    heartbeatMs: value.heartbeatMs,
+    timeoutMs: value.timeoutMs,
+    resumeToken: value.resumeToken,
+    resumeGraceMs: value.resumeGraceMs,
+    resumed: value.resumed,
+    room: value.room == null ? null : toJsonRoomInfo(value.room),
+    playerNetId: value.playerNetId,
+    maxMessageBytes: value.maxMessageBytes,
+    maxComponentBytes: value.maxComponentBytes,
+  };
+}
+
+function fromJsonWelcome(json: unknown): Welcome {
+  const object = jsonObject(json);
+  let at = "";
+  try {
+    at = "connectionId";
+    const j0 = jsonField(object, "connectionId");
+    const v0 = j0 === undefined ? "" : jsonString(j0);
+    at = "playerId";
+    const j1 = jsonField(object, "playerId");
+    const v1 = j1 === undefined ? 0 : jsonNumber(j1);
+    at = "accountId";
+    const j2 = jsonField(object, "accountId");
+    const v2 = j2 === undefined ? "" : jsonString(j2);
+    at = "displayName";
+    const j3 = jsonField(object, "displayName");
+    const v3 = j3 === undefined ? "" : jsonString(j3);
+    at = "mode";
+    const j4 = jsonField(object, "mode");
+    const v4 = j4 === undefined ? serverModeValues[0] : jsonEnum(j4, serverModeValues);
+    at = "protocolVersion";
+    const j5 = jsonField(object, "protocolVersion");
+    const v5 = j5 === undefined ? 0 : jsonNumber(j5);
+    at = "engineVersion";
+    const j6 = jsonField(object, "engineVersion");
+    const v6 = j6 === undefined ? "" : jsonString(j6);
+    at = "serverTimeMs";
+    const j7 = jsonField(object, "serverTimeMs");
+    const v7 = j7 === undefined ? 0 : jsonNumber(j7);
+    at = "tickRateHz";
+    const j8 = jsonField(object, "tickRateHz");
+    const v8 = j8 === undefined ? 0 : jsonNumber(j8);
+    at = "chunkSizeMeters";
+    const j9 = jsonField(object, "chunkSizeMeters");
+    const v9 = j9 === undefined ? 0 : jsonNumber(j9);
+    at = "heartbeatMs";
+    const j10 = jsonField(object, "heartbeatMs");
+    const v10 = j10 === undefined ? 0 : jsonNumber(j10);
+    at = "timeoutMs";
+    const j11 = jsonField(object, "timeoutMs");
+    const v11 = j11 === undefined ? 0 : jsonNumber(j11);
+    at = "resumeToken";
+    const j12 = jsonField(object, "resumeToken");
+    const v12 = j12 === undefined ? "" : jsonString(j12);
+    at = "resumeGraceMs";
+    const j13 = jsonField(object, "resumeGraceMs");
+    const v13 = j13 === undefined ? 0 : jsonNumber(j13);
+    at = "resumed";
+    const j14 = jsonField(object, "resumed");
+    const v14 = j14 === undefined ? false : jsonBool(j14);
+    at = "room";
+    const j15 = jsonField(object, "room");
+    const v15 = j15 === undefined ? null : (j15 === null ? null : fromJsonRoomInfo(j15));
+    at = "playerNetId";
+    const j16 = jsonField(object, "playerNetId");
+    const v16 = j16 === undefined ? 0 : jsonNumber(j16);
+    at = "maxMessageBytes";
+    const j17 = jsonField(object, "maxMessageBytes");
+    const v17 = j17 === undefined ? 0 : jsonNumber(j17);
+    at = "maxComponentBytes";
+    const j18 = jsonField(object, "maxComponentBytes");
+    const v18 = j18 === undefined ? 0 : jsonNumber(j18);
+    return {
+      connectionId: v0,
+      playerId: v1,
+      accountId: v2,
+      displayName: v3,
+      mode: v4,
+      protocolVersion: v5,
+      engineVersion: v6,
+      serverTimeMs: v7,
+      tickRateHz: v8,
+      chunkSizeMeters: v9,
+      heartbeatMs: v10,
+      timeoutMs: v11,
+      resumeToken: v12,
+      resumeGraceMs: v13,
+      resumed: v14,
+      room: v15,
+      playerNetId: v16,
+      maxMessageBytes: v17,
+      maxComponentBytes: v18,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function writeRefused(writer: MessagePackWriter, value: Refused): void {
+  writer.writeArrayHeader(4);
+  writer.writeInt(refusalReasonIndex[value.reason]);
+  writer.writeString(value.code);
+  writer.writeInt(value.serverProtocolVersion);
+  writer.writeString(value.message);
+}
+
+function readRefused(reader: MessagePackReader): Refused {
+  const count = reader.readArrayHeader();
+  let at = "";
+  try {
+    at = "reason";
+    const v0 = count > 0 ? readEnum(reader, refusalReasonValues) : refusalReasonValues[0];
+    at = "code";
+    const v1 = count > 1 ? reader.readString() : "";
+    at = "serverProtocolVersion";
+    const v2 = count > 2 ? reader.readInt() : 0;
+    at = "message";
+    const v3 = count > 3 ? reader.readString() : "";
+    at = "";
+    for (let extra = 4; extra < count; extra++) reader.skip();
+    reader.endContainer();
+    return {
+      reason: v0,
+      code: v1,
+      serverProtocolVersion: v2,
+      message: v3,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function checkRefused(value: Refused): void {
+  checkObject(value);
+  let at = "";
+  try {
+    at = "reason";
+    checkEnum(value.reason, refusalReasonIndex);
+    at = "code";
+    checkString(value.code, 16);
+    at = "serverProtocolVersion";
+    checkInt(value.serverProtocolVersion, -2147483648, 2147483647);
+    at = "message";
+    checkString(value.message, 512);
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function toJsonRefused(value: Refused): Record<string, unknown> {
+  return {
+    reason: value.reason,
+    code: value.code,
+    serverProtocolVersion: value.serverProtocolVersion,
+    message: value.message,
+  };
+}
+
+function fromJsonRefused(json: unknown): Refused {
+  const object = jsonObject(json);
+  let at = "";
+  try {
+    at = "reason";
+    const j0 = jsonField(object, "reason");
+    const v0 = j0 === undefined ? refusalReasonValues[0] : jsonEnum(j0, refusalReasonValues);
+    at = "code";
+    const j1 = jsonField(object, "code");
+    const v1 = j1 === undefined ? "" : jsonString(j1);
+    at = "serverProtocolVersion";
+    const j2 = jsonField(object, "serverProtocolVersion");
+    const v2 = j2 === undefined ? 0 : jsonNumber(j2);
+    at = "message";
+    const j3 = jsonField(object, "message");
+    const v3 = j3 === undefined ? "" : jsonString(j3);
+    return {
+      reason: v0,
+      code: v1,
+      serverProtocolVersion: v2,
+      message: v3,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function writeListRooms(writer: MessagePackWriter, value: ListRooms): void {
+  writer.writeArrayHeader(2);
+  writer.writeInt(value.requestId);
+  writer.writeString(value.level);
+}
+
+function readListRooms(reader: MessagePackReader): ListRooms {
+  const count = reader.readArrayHeader();
+  let at = "";
+  try {
+    at = "requestId";
+    const v0 = count > 0 ? reader.readInt() : 0;
+    at = "level";
+    const v1 = count > 1 ? reader.readString() : "";
+    at = "";
+    for (let extra = 2; extra < count; extra++) reader.skip();
+    reader.endContainer();
+    return {
+      requestId: v0,
+      level: v1,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function checkListRooms(value: ListRooms): void {
+  checkObject(value);
+  let at = "";
+  try {
+    at = "requestId";
+    checkInt(value.requestId, 0, 4294967295);
+    at = "level";
+    checkString(value.level, 128);
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function toJsonListRooms(value: ListRooms): Record<string, unknown> {
+  return {
+    requestId: value.requestId,
+    level: value.level,
+  };
+}
+
+function fromJsonListRooms(json: unknown): ListRooms {
+  const object = jsonObject(json);
+  let at = "";
+  try {
+    at = "requestId";
+    const j0 = jsonField(object, "requestId");
+    const v0 = j0 === undefined ? 0 : jsonNumber(j0);
+    at = "level";
+    const j1 = jsonField(object, "level");
+    const v1 = j1 === undefined ? "" : jsonString(j1);
+    return {
+      requestId: v0,
+      level: v1,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function writeRoomList(writer: MessagePackWriter, value: RoomList): void {
+  writer.writeArrayHeader(2);
+  writer.writeInt(value.requestId);
+  {
+    const items0 = value.rooms;
+    writer.writeArrayHeader(items0.length);
+    for (let i0 = 0; i0 < items0.length; i0++) {
+      writeRoomInfo(writer, items0[i0]);
+    }
+  }
+}
+
+function readRoomList(reader: MessagePackReader): RoomList {
+  const count = reader.readArrayHeader();
+  let at = "";
+  try {
+    at = "requestId";
+    const v0 = count > 0 ? reader.readInt() : 0;
+    at = "rooms";
+    const v1 = count > 1 ? readRoomInfoArray256(reader) : [];
+    at = "";
+    for (let extra = 2; extra < count; extra++) reader.skip();
+    reader.endContainer();
+    return {
+      requestId: v0,
+      rooms: v1,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function checkRoomList(value: RoomList): void {
+  checkObject(value);
+  let at = "";
+  try {
+    at = "requestId";
+    checkInt(value.requestId, 0, 4294967295);
+    at = "rooms";
+    {
+      const items0 = value.rooms;
+      const length0 = checkArray(items0, 256);
+      for (let i0 = 0; i0 < length0; i0++) {
+        try {
+          checkRoomInfo(items0[i0]);
+        } catch (error) {
+          throw withPathSegment(error, i0);
+        }
+      }
+    }
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function toJsonRoomList(value: RoomList): Record<string, unknown> {
+  return {
+    requestId: value.requestId,
+    rooms: value.rooms.map((item) => toJsonRoomInfo(item)),
+  };
+}
+
+function fromJsonRoomList(json: unknown): RoomList {
+  const object = jsonObject(json);
+  let at = "";
+  try {
+    at = "requestId";
+    const j0 = jsonField(object, "requestId");
+    const v0 = j0 === undefined ? 0 : jsonNumber(j0);
+    at = "rooms";
+    const j1 = jsonField(object, "rooms");
+    const v1 = j1 === undefined ? [] : fromJsonRoomInfoArray256(j1);
+    return {
+      requestId: v0,
+      rooms: v1,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function writeCreateRoom(writer: MessagePackWriter, value: CreateRoom): void {
+  writer.writeArrayHeader(4);
+  writer.writeInt(value.requestId);
+  writer.writeString(value.level);
+  writer.writeBool(value.isPrivate);
+  {
+    const items0 = value.components;
+    writer.writeArrayHeader(items0.length);
+    for (let i0 = 0; i0 < items0.length; i0++) {
+      writer.writeString(items0[i0]);
+    }
+  }
+}
+
+function readCreateRoom(reader: MessagePackReader): CreateRoom {
+  const count = reader.readArrayHeader();
+  let at = "";
+  try {
+    at = "requestId";
+    const v0 = count > 0 ? reader.readInt() : 0;
+    at = "level";
+    const v1 = count > 1 ? reader.readString() : "";
+    at = "isPrivate";
+    const v2 = count > 2 ? reader.readBool() : false;
+    at = "components";
+    const v3 = count > 3 ? readStringArray64(reader) : [];
+    at = "";
+    for (let extra = 4; extra < count; extra++) reader.skip();
+    reader.endContainer();
+    return {
+      requestId: v0,
+      level: v1,
+      isPrivate: v2,
+      components: v3,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function checkCreateRoom(value: CreateRoom): void {
+  checkObject(value);
+  let at = "";
+  try {
+    at = "requestId";
+    checkInt(value.requestId, 0, 4294967295);
+    at = "level";
+    checkString(value.level, 128);
+    at = "isPrivate";
+    checkBool(value.isPrivate);
+    at = "components";
+    {
+      const items0 = value.components;
+      const length0 = checkArray(items0, 64);
+      for (let i0 = 0; i0 < length0; i0++) {
+        try {
+          checkString(items0[i0], 64);
+        } catch (error) {
+          throw withPathSegment(error, i0);
+        }
+      }
+    }
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function toJsonCreateRoom(value: CreateRoom): Record<string, unknown> {
+  return {
+    requestId: value.requestId,
+    level: value.level,
+    isPrivate: value.isPrivate,
+    components: [...value.components],
+  };
+}
+
+function fromJsonCreateRoom(json: unknown): CreateRoom {
+  const object = jsonObject(json);
+  let at = "";
+  try {
+    at = "requestId";
+    const j0 = jsonField(object, "requestId");
+    const v0 = j0 === undefined ? 0 : jsonNumber(j0);
+    at = "level";
+    const j1 = jsonField(object, "level");
+    const v1 = j1 === undefined ? "" : jsonString(j1);
+    at = "isPrivate";
+    const j2 = jsonField(object, "isPrivate");
+    const v2 = j2 === undefined ? false : jsonBool(j2);
+    at = "components";
+    const j3 = jsonField(object, "components");
+    const v3 = j3 === undefined ? [] : fromJsonStringArray64(j3);
+    return {
+      requestId: v0,
+      level: v1,
+      isPrivate: v2,
+      components: v3,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function writeJoinRoom(writer: MessagePackWriter, value: JoinRoom): void {
+  writer.writeArrayHeader(4);
+  writer.writeInt(value.requestId);
+  writer.writeString(value.roomId);
+  writer.writeString(value.joinCode);
+  {
+    const items0 = value.components;
+    writer.writeArrayHeader(items0.length);
+    for (let i0 = 0; i0 < items0.length; i0++) {
+      writer.writeString(items0[i0]);
+    }
+  }
+}
+
+function readJoinRoom(reader: MessagePackReader): JoinRoom {
+  const count = reader.readArrayHeader();
+  let at = "";
+  try {
+    at = "requestId";
+    const v0 = count > 0 ? reader.readInt() : 0;
+    at = "roomId";
+    const v1 = count > 1 ? reader.readString() : "";
+    at = "joinCode";
+    const v2 = count > 2 ? reader.readString() : "";
+    at = "components";
+    const v3 = count > 3 ? readStringArray64(reader) : [];
+    at = "";
+    for (let extra = 4; extra < count; extra++) reader.skip();
+    reader.endContainer();
+    return {
+      requestId: v0,
+      roomId: v1,
+      joinCode: v2,
+      components: v3,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function checkJoinRoom(value: JoinRoom): void {
+  checkObject(value);
+  let at = "";
+  try {
+    at = "requestId";
+    checkInt(value.requestId, 0, 4294967295);
+    at = "roomId";
+    checkString(value.roomId, 32);
+    at = "joinCode";
+    checkString(value.joinCode, 8);
+    at = "components";
+    {
+      const items0 = value.components;
+      const length0 = checkArray(items0, 64);
+      for (let i0 = 0; i0 < length0; i0++) {
+        try {
+          checkString(items0[i0], 64);
+        } catch (error) {
+          throw withPathSegment(error, i0);
+        }
+      }
+    }
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function toJsonJoinRoom(value: JoinRoom): Record<string, unknown> {
+  return {
+    requestId: value.requestId,
+    roomId: value.roomId,
+    joinCode: value.joinCode,
+    components: [...value.components],
+  };
+}
+
+function fromJsonJoinRoom(json: unknown): JoinRoom {
+  const object = jsonObject(json);
+  let at = "";
+  try {
+    at = "requestId";
+    const j0 = jsonField(object, "requestId");
+    const v0 = j0 === undefined ? 0 : jsonNumber(j0);
+    at = "roomId";
+    const j1 = jsonField(object, "roomId");
+    const v1 = j1 === undefined ? "" : jsonString(j1);
+    at = "joinCode";
+    const j2 = jsonField(object, "joinCode");
+    const v2 = j2 === undefined ? "" : jsonString(j2);
+    at = "components";
+    const j3 = jsonField(object, "components");
+    const v3 = j3 === undefined ? [] : fromJsonStringArray64(j3);
+    return {
+      requestId: v0,
+      roomId: v1,
+      joinCode: v2,
+      components: v3,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function writeQuickJoin(writer: MessagePackWriter, value: QuickJoin): void {
+  writer.writeArrayHeader(3);
+  writer.writeInt(value.requestId);
+  writer.writeString(value.level);
+  {
+    const items0 = value.components;
+    writer.writeArrayHeader(items0.length);
+    for (let i0 = 0; i0 < items0.length; i0++) {
+      writer.writeString(items0[i0]);
+    }
+  }
+}
+
+function readQuickJoin(reader: MessagePackReader): QuickJoin {
+  const count = reader.readArrayHeader();
+  let at = "";
+  try {
+    at = "requestId";
+    const v0 = count > 0 ? reader.readInt() : 0;
+    at = "level";
+    const v1 = count > 1 ? reader.readString() : "";
+    at = "components";
+    const v2 = count > 2 ? readStringArray64(reader) : [];
+    at = "";
+    for (let extra = 3; extra < count; extra++) reader.skip();
+    reader.endContainer();
+    return {
+      requestId: v0,
+      level: v1,
+      components: v2,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function checkQuickJoin(value: QuickJoin): void {
+  checkObject(value);
+  let at = "";
+  try {
+    at = "requestId";
+    checkInt(value.requestId, 0, 4294967295);
+    at = "level";
+    checkString(value.level, 128);
+    at = "components";
+    {
+      const items0 = value.components;
+      const length0 = checkArray(items0, 64);
+      for (let i0 = 0; i0 < length0; i0++) {
+        try {
+          checkString(items0[i0], 64);
+        } catch (error) {
+          throw withPathSegment(error, i0);
+        }
+      }
+    }
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function toJsonQuickJoin(value: QuickJoin): Record<string, unknown> {
+  return {
+    requestId: value.requestId,
+    level: value.level,
+    components: [...value.components],
+  };
+}
+
+function fromJsonQuickJoin(json: unknown): QuickJoin {
+  const object = jsonObject(json);
+  let at = "";
+  try {
+    at = "requestId";
+    const j0 = jsonField(object, "requestId");
+    const v0 = j0 === undefined ? 0 : jsonNumber(j0);
+    at = "level";
+    const j1 = jsonField(object, "level");
+    const v1 = j1 === undefined ? "" : jsonString(j1);
+    at = "components";
+    const j2 = jsonField(object, "components");
+    const v2 = j2 === undefined ? [] : fromJsonStringArray64(j2);
+    return {
+      requestId: v0,
+      level: v1,
+      components: v2,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function writeRoomJoined(writer: MessagePackWriter, value: RoomJoined): void {
+  writer.writeArrayHeader(6);
+  writer.writeInt(value.requestId);
+  writeRoomInfo(writer, value.room);
+  writer.writeInt(value.playerId);
+  writer.writeInt(value.playerNetId);
+  writer.writeInt(value.serverTick);
+  {
+    const items0 = value.componentNames;
+    writer.writeArrayHeader(items0.length);
+    for (let i0 = 0; i0 < items0.length; i0++) {
+      writeComponentName(writer, items0[i0]);
+    }
+  }
+}
+
+function readRoomJoined(reader: MessagePackReader): RoomJoined {
+  const count = reader.readArrayHeader();
+  let at = "";
+  try {
+    at = "requestId";
+    const v0 = count > 0 ? reader.readInt() : 0;
+    at = "room";
+    const v1 = count > 1 ? readRoomInfo(reader) : requireStruct(reader.offset);
+    at = "playerId";
+    const v2 = count > 2 ? reader.readInt() : 0;
+    at = "playerNetId";
+    const v3 = count > 3 ? reader.readInt() : 0;
+    at = "serverTick";
+    const v4 = count > 4 ? reader.readInt() : 0;
+    at = "componentNames";
+    const v5 = count > 5 ? readComponentNameArray4096(reader) : [];
+    at = "";
+    for (let extra = 6; extra < count; extra++) reader.skip();
+    reader.endContainer();
+    return {
+      requestId: v0,
+      room: v1,
+      playerId: v2,
+      playerNetId: v3,
+      serverTick: v4,
+      componentNames: v5,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function checkRoomJoined(value: RoomJoined): void {
+  checkObject(value);
+  let at = "";
+  try {
+    at = "requestId";
+    checkInt(value.requestId, 0, 4294967295);
+    at = "room";
+    checkRoomInfo(value.room);
+    at = "playerId";
+    checkInt(value.playerId, 1, 2147483647);
+    at = "playerNetId";
+    checkInt(value.playerNetId, 1, 4294967295);
+    at = "serverTick";
+    checkInt(value.serverTick, 0, 4294967295);
+    at = "componentNames";
+    {
+      const items0 = value.componentNames;
+      const length0 = checkArray(items0, 4096);
+      for (let i0 = 0; i0 < length0; i0++) {
+        try {
+          checkComponentName(items0[i0]);
+        } catch (error) {
+          throw withPathSegment(error, i0);
+        }
+      }
+    }
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function toJsonRoomJoined(value: RoomJoined): Record<string, unknown> {
+  return {
+    requestId: value.requestId,
+    room: toJsonRoomInfo(value.room),
+    playerId: value.playerId,
+    playerNetId: value.playerNetId,
+    serverTick: value.serverTick,
+    componentNames: value.componentNames.map((item) => toJsonComponentName(item)),
+  };
+}
+
+function fromJsonRoomJoined(json: unknown): RoomJoined {
+  const object = jsonObject(json);
+  let at = "";
+  try {
+    at = "requestId";
+    const j0 = jsonField(object, "requestId");
+    const v0 = j0 === undefined ? 0 : jsonNumber(j0);
+    at = "room";
+    const j1 = jsonField(object, "room");
+    const v1 = j1 === undefined ? requireStruct(null) : fromJsonRoomInfo(j1);
+    at = "playerId";
+    const j2 = jsonField(object, "playerId");
+    const v2 = j2 === undefined ? 0 : jsonNumber(j2);
+    at = "playerNetId";
+    const j3 = jsonField(object, "playerNetId");
+    const v3 = j3 === undefined ? 0 : jsonNumber(j3);
+    at = "serverTick";
+    const j4 = jsonField(object, "serverTick");
+    const v4 = j4 === undefined ? 0 : jsonNumber(j4);
+    at = "componentNames";
+    const j5 = jsonField(object, "componentNames");
+    const v5 = j5 === undefined ? [] : fromJsonComponentNameArray4096(j5);
+    return {
+      requestId: v0,
+      room: v1,
+      playerId: v2,
+      playerNetId: v3,
+      serverTick: v4,
+      componentNames: v5,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function writeRoomRefused(writer: MessagePackWriter, value: RoomRefused): void {
+  writer.writeArrayHeader(3);
+  writer.writeInt(value.requestId);
+  writer.writeInt(roomRefusalReasonIndex[value.reason]);
+  writer.writeString(value.code);
+}
+
+function readRoomRefused(reader: MessagePackReader): RoomRefused {
+  const count = reader.readArrayHeader();
+  let at = "";
+  try {
+    at = "requestId";
+    const v0 = count > 0 ? reader.readInt() : 0;
+    at = "reason";
+    const v1 = count > 1 ? readEnum(reader, roomRefusalReasonValues) : roomRefusalReasonValues[0];
+    at = "code";
+    const v2 = count > 2 ? reader.readString() : "";
+    at = "";
+    for (let extra = 3; extra < count; extra++) reader.skip();
+    reader.endContainer();
+    return {
+      requestId: v0,
+      reason: v1,
+      code: v2,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function checkRoomRefused(value: RoomRefused): void {
+  checkObject(value);
+  let at = "";
+  try {
+    at = "requestId";
+    checkInt(value.requestId, 0, 4294967295);
+    at = "reason";
+    checkEnum(value.reason, roomRefusalReasonIndex);
+    at = "code";
+    checkString(value.code, 16);
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function toJsonRoomRefused(value: RoomRefused): Record<string, unknown> {
+  return {
+    requestId: value.requestId,
+    reason: value.reason,
+    code: value.code,
+  };
+}
+
+function fromJsonRoomRefused(json: unknown): RoomRefused {
+  const object = jsonObject(json);
+  let at = "";
+  try {
+    at = "requestId";
+    const j0 = jsonField(object, "requestId");
+    const v0 = j0 === undefined ? 0 : jsonNumber(j0);
+    at = "reason";
+    const j1 = jsonField(object, "reason");
+    const v1 = j1 === undefined
+      ? roomRefusalReasonValues[0]
+      : jsonEnum(j1, roomRefusalReasonValues);
+    at = "code";
+    const j2 = jsonField(object, "code");
+    const v2 = j2 === undefined ? "" : jsonString(j2);
+    return {
+      requestId: v0,
+      reason: v1,
+      code: v2,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function writeLeaveRoom(writer: MessagePackWriter, value: LeaveRoom): void {
+  writer.writeArrayHeader(1);
+  writer.writeInt(value.requestId);
+}
+
+function readLeaveRoom(reader: MessagePackReader): LeaveRoom {
+  const count = reader.readArrayHeader();
+  let at = "";
+  try {
+    at = "requestId";
+    const v0 = count > 0 ? reader.readInt() : 0;
+    at = "";
+    for (let extra = 1; extra < count; extra++) reader.skip();
+    reader.endContainer();
+    return {
+      requestId: v0,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function checkLeaveRoom(value: LeaveRoom): void {
+  checkObject(value);
+  let at = "";
+  try {
+    at = "requestId";
+    checkInt(value.requestId, 0, 4294967295);
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function toJsonLeaveRoom(value: LeaveRoom): Record<string, unknown> {
+  return {
+    requestId: value.requestId,
+  };
+}
+
+function fromJsonLeaveRoom(json: unknown): LeaveRoom {
+  const object = jsonObject(json);
+  let at = "";
+  try {
+    at = "requestId";
+    const j0 = jsonField(object, "requestId");
+    const v0 = j0 === undefined ? 0 : jsonNumber(j0);
+    return {
+      requestId: v0,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function writeRoomLeft(writer: MessagePackWriter, value: RoomLeft): void {
+  writer.writeArrayHeader(3);
+  writer.writeInt(value.requestId);
+  writer.writeInt(leaveReasonIndex[value.reason]);
+  writer.writeString(value.code);
+}
+
+function readRoomLeft(reader: MessagePackReader): RoomLeft {
+  const count = reader.readArrayHeader();
+  let at = "";
+  try {
+    at = "requestId";
+    const v0 = count > 0 ? reader.readInt() : 0;
+    at = "reason";
+    const v1 = count > 1 ? readEnum(reader, leaveReasonValues) : leaveReasonValues[0];
+    at = "code";
+    const v2 = count > 2 ? reader.readString() : "";
+    at = "";
+    for (let extra = 3; extra < count; extra++) reader.skip();
+    reader.endContainer();
+    return {
+      requestId: v0,
+      reason: v1,
+      code: v2,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function checkRoomLeft(value: RoomLeft): void {
+  checkObject(value);
+  let at = "";
+  try {
+    at = "requestId";
+    checkInt(value.requestId, 0, 4294967295);
+    at = "reason";
+    checkEnum(value.reason, leaveReasonIndex);
+    at = "code";
+    checkString(value.code, 16);
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function toJsonRoomLeft(value: RoomLeft): Record<string, unknown> {
+  return {
+    requestId: value.requestId,
+    reason: value.reason,
+    code: value.code,
+  };
+}
+
+function fromJsonRoomLeft(json: unknown): RoomLeft {
+  const object = jsonObject(json);
+  let at = "";
+  try {
+    at = "requestId";
+    const j0 = jsonField(object, "requestId");
+    const v0 = j0 === undefined ? 0 : jsonNumber(j0);
+    at = "reason";
+    const j1 = jsonField(object, "reason");
+    const v1 = j1 === undefined ? leaveReasonValues[0] : jsonEnum(j1, leaveReasonValues);
+    at = "code";
+    const j2 = jsonField(object, "code");
+    const v2 = j2 === undefined ? "" : jsonString(j2);
+    return {
+      requestId: v0,
+      reason: v1,
+      code: v2,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function writeSnapshot(writer: MessagePackWriter, value: Snapshot): void {
+  writer.writeArrayHeader(8);
+  writer.writeInt(value.serverTick);
+  writer.writeInt(value.serverTimeMs);
+  writer.writeBool(value.full);
+  writer.writeInt(value.players);
+  {
+    const items0 = value.componentNames;
+    writer.writeArrayHeader(items0.length);
+    for (let i0 = 0; i0 < items0.length; i0++) {
+      writeComponentName(writer, items0[i0]);
+    }
+  }
+  {
+    const items0 = value.spawns;
+    writer.writeArrayHeader(items0.length);
+    for (let i0 = 0; i0 < items0.length; i0++) {
+      writeEntitySpawn(writer, items0[i0]);
+    }
+  }
+  {
+    const items0 = value.updates;
+    writer.writeArrayHeader(items0.length);
+    for (let i0 = 0; i0 < items0.length; i0++) {
+      writeEntityUpdate(writer, items0[i0]);
+    }
+  }
+  {
+    const items0 = value.despawns;
+    writer.writeArrayHeader(items0.length);
+    for (let i0 = 0; i0 < items0.length; i0++) {
+      writer.writeInt(items0[i0]);
+    }
+  }
+}
+
+function readSnapshot(reader: MessagePackReader): Snapshot {
+  const count = reader.readArrayHeader();
+  let at = "";
+  try {
+    at = "serverTick";
+    const v0 = count > 0 ? reader.readInt() : 0;
+    at = "serverTimeMs";
+    const v1 = count > 1 ? reader.readInt() : 0;
+    at = "full";
+    const v2 = count > 2 ? reader.readBool() : false;
+    at = "players";
+    const v3 = count > 3 ? reader.readInt() : 0;
+    at = "componentNames";
+    const v4 = count > 4 ? readComponentNameArray4096(reader) : [];
+    at = "spawns";
+    const v5 = count > 5 ? readEntitySpawnArray4096(reader) : [];
+    at = "updates";
+    const v6 = count > 6 ? readEntityUpdateArray4096(reader) : [];
+    at = "despawns";
+    const v7 = count > 7 ? readUint32Array4096(reader) : [];
+    at = "";
+    for (let extra = 8; extra < count; extra++) reader.skip();
+    reader.endContainer();
+    return {
+      serverTick: v0,
+      serverTimeMs: v1,
+      full: v2,
+      players: v3,
+      componentNames: v4,
+      spawns: v5,
+      updates: v6,
+      despawns: v7,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function checkSnapshot(value: Snapshot): void {
+  checkObject(value);
+  let at = "";
+  try {
+    at = "serverTick";
+    checkInt(value.serverTick, 0, 4294967295);
+    at = "serverTimeMs";
+    checkInt(value.serverTimeMs, -9007199254740991, 9007199254740991);
+    at = "full";
+    checkBool(value.full);
+    at = "players";
+    checkInt(value.players, 0, 2147483647);
+    at = "componentNames";
+    {
+      const items0 = value.componentNames;
+      const length0 = checkArray(items0, 4096);
+      for (let i0 = 0; i0 < length0; i0++) {
+        try {
+          checkComponentName(items0[i0]);
+        } catch (error) {
+          throw withPathSegment(error, i0);
+        }
+      }
+    }
+    at = "spawns";
+    {
+      const items0 = value.spawns;
+      const length0 = checkArray(items0, 4096);
+      for (let i0 = 0; i0 < length0; i0++) {
+        try {
+          checkEntitySpawn(items0[i0]);
+        } catch (error) {
+          throw withPathSegment(error, i0);
+        }
+      }
+    }
+    at = "updates";
+    {
+      const items0 = value.updates;
+      const length0 = checkArray(items0, 4096);
+      for (let i0 = 0; i0 < length0; i0++) {
+        try {
+          checkEntityUpdate(items0[i0]);
+        } catch (error) {
+          throw withPathSegment(error, i0);
+        }
+      }
+    }
+    at = "despawns";
+    {
+      const items0 = value.despawns;
+      const length0 = checkArray(items0, 4096);
+      for (let i0 = 0; i0 < length0; i0++) {
+        try {
+          checkInt(items0[i0], 1, 4294967295);
+        } catch (error) {
+          throw withPathSegment(error, i0);
+        }
+      }
+    }
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function toJsonSnapshot(value: Snapshot): Record<string, unknown> {
+  return {
+    serverTick: value.serverTick,
+    serverTimeMs: value.serverTimeMs,
+    full: value.full,
+    players: value.players,
+    componentNames: value.componentNames.map((item) => toJsonComponentName(item)),
+    spawns: value.spawns.map((item) => toJsonEntitySpawn(item)),
+    updates: value.updates.map((item) => toJsonEntityUpdate(item)),
+    despawns: [...value.despawns],
+  };
+}
+
+function fromJsonSnapshot(json: unknown): Snapshot {
+  const object = jsonObject(json);
+  let at = "";
+  try {
+    at = "serverTick";
+    const j0 = jsonField(object, "serverTick");
+    const v0 = j0 === undefined ? 0 : jsonNumber(j0);
+    at = "serverTimeMs";
+    const j1 = jsonField(object, "serverTimeMs");
+    const v1 = j1 === undefined ? 0 : jsonNumber(j1);
+    at = "full";
+    const j2 = jsonField(object, "full");
+    const v2 = j2 === undefined ? false : jsonBool(j2);
+    at = "players";
+    const j3 = jsonField(object, "players");
+    const v3 = j3 === undefined ? 0 : jsonNumber(j3);
+    at = "componentNames";
+    const j4 = jsonField(object, "componentNames");
+    const v4 = j4 === undefined ? [] : fromJsonComponentNameArray4096(j4);
+    at = "spawns";
+    const j5 = jsonField(object, "spawns");
+    const v5 = j5 === undefined ? [] : fromJsonEntitySpawnArray4096(j5);
+    at = "updates";
+    const j6 = jsonField(object, "updates");
+    const v6 = j6 === undefined ? [] : fromJsonEntityUpdateArray4096(j6);
+    at = "despawns";
+    const j7 = jsonField(object, "despawns");
+    const v7 = j7 === undefined ? [] : fromJsonUint32Array4096(j7);
+    return {
+      serverTick: v0,
+      serverTimeMs: v1,
+      full: v2,
+      players: v3,
+      componentNames: v4,
+      spawns: v5,
+      updates: v6,
+      despawns: v7,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function writeOwnedUpdate(writer: MessagePackWriter, value: OwnedUpdate): void {
+  writer.writeArrayHeader(3);
+  writer.writeInt(value.clientSeq);
+  writer.writeInt(value.playerId);
+  {
+    const items0 = value.entities;
+    writer.writeArrayHeader(items0.length);
+    for (let i0 = 0; i0 < items0.length; i0++) {
+      writeOwnedEntityState(writer, items0[i0]);
+    }
+  }
+}
+
+function readOwnedUpdate(reader: MessagePackReader): OwnedUpdate {
+  const count = reader.readArrayHeader();
+  let at = "";
+  try {
+    at = "clientSeq";
+    const v0 = count > 0 ? reader.readInt() : 0;
+    at = "playerId";
+    const v1 = count > 1 ? reader.readInt() : 0;
+    at = "entities";
+    const v2 = count > 2 ? readOwnedEntityStateArray32(reader) : [];
+    at = "";
+    for (let extra = 3; extra < count; extra++) reader.skip();
+    reader.endContainer();
+    return {
+      clientSeq: v0,
+      playerId: v1,
+      entities: v2,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function checkOwnedUpdate(value: OwnedUpdate): void {
+  checkObject(value);
+  let at = "";
+  try {
+    at = "clientSeq";
+    checkInt(value.clientSeq, 0, 4294967295);
+    at = "playerId";
+    checkInt(value.playerId, 1, 2147483647);
+    at = "entities";
+    {
+      const items0 = value.entities;
+      const length0 = checkArray(items0, 32);
+      for (let i0 = 0; i0 < length0; i0++) {
+        try {
+          checkOwnedEntityState(items0[i0]);
+        } catch (error) {
+          throw withPathSegment(error, i0);
+        }
+      }
+    }
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function toJsonOwnedUpdate(value: OwnedUpdate): Record<string, unknown> {
+  return {
+    clientSeq: value.clientSeq,
+    playerId: value.playerId,
+    entities: value.entities.map((item) => toJsonOwnedEntityState(item)),
+  };
+}
+
+function fromJsonOwnedUpdate(json: unknown): OwnedUpdate {
+  const object = jsonObject(json);
+  let at = "";
+  try {
+    at = "clientSeq";
+    const j0 = jsonField(object, "clientSeq");
+    const v0 = j0 === undefined ? 0 : jsonNumber(j0);
+    at = "playerId";
+    const j1 = jsonField(object, "playerId");
+    const v1 = j1 === undefined ? 0 : jsonNumber(j1);
+    at = "entities";
+    const j2 = jsonField(object, "entities");
+    const v2 = j2 === undefined ? [] : fromJsonOwnedEntityStateArray32(j2);
+    return {
+      clientSeq: v0,
+      playerId: v1,
+      entities: v2,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function writeCorrection(writer: MessagePackWriter, value: Correction): void {
+  writer.writeArrayHeader(5);
+  writer.writeInt(value.netId);
+  writer.writeInt(value.clientSeq);
+  writer.writeInt(correctionReasonIndex[value.reason]);
+  writeNetTransform(writer, value.transform);
+  writeNetVector(writer, value.velocity);
+}
+
+function readCorrection(reader: MessagePackReader): Correction {
+  const count = reader.readArrayHeader();
+  let at = "";
+  try {
+    at = "netId";
+    const v0 = count > 0 ? reader.readInt() : 0;
+    at = "clientSeq";
+    const v1 = count > 1 ? reader.readInt() : 0;
+    at = "reason";
+    const v2 = count > 2 ? readEnum(reader, correctionReasonValues) : correctionReasonValues[0];
+    at = "transform";
+    const v3 = count > 3 ? readNetTransform(reader) : requireStruct(reader.offset);
+    at = "velocity";
+    const v4 = count > 4 ? readNetVector(reader) : requireStruct(reader.offset);
+    at = "";
+    for (let extra = 5; extra < count; extra++) reader.skip();
+    reader.endContainer();
+    return {
+      netId: v0,
+      clientSeq: v1,
+      reason: v2,
+      transform: v3,
+      velocity: v4,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function checkCorrection(value: Correction): void {
+  checkObject(value);
+  let at = "";
+  try {
+    at = "netId";
+    checkInt(value.netId, 1, 4294967295);
+    at = "clientSeq";
+    checkInt(value.clientSeq, 0, 4294967295);
+    at = "reason";
+    checkEnum(value.reason, correctionReasonIndex);
+    at = "transform";
+    checkNetTransform(value.transform);
+    at = "velocity";
+    checkNetVector(value.velocity);
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function toJsonCorrection(value: Correction): Record<string, unknown> {
+  return {
+    netId: value.netId,
+    clientSeq: value.clientSeq,
+    reason: value.reason,
+    transform: toJsonNetTransform(value.transform),
+    velocity: toJsonNetVector(value.velocity),
+  };
+}
+
+function fromJsonCorrection(json: unknown): Correction {
+  const object = jsonObject(json);
+  let at = "";
+  try {
+    at = "netId";
+    const j0 = jsonField(object, "netId");
+    const v0 = j0 === undefined ? 0 : jsonNumber(j0);
+    at = "clientSeq";
+    const j1 = jsonField(object, "clientSeq");
+    const v1 = j1 === undefined ? 0 : jsonNumber(j1);
+    at = "reason";
+    const j2 = jsonField(object, "reason");
+    const v2 = j2 === undefined ? correctionReasonValues[0] : jsonEnum(j2, correctionReasonValues);
+    at = "transform";
+    const j3 = jsonField(object, "transform");
+    const v3 = j3 === undefined ? requireStruct(null) : fromJsonNetTransform(j3);
+    at = "velocity";
+    const j4 = jsonField(object, "velocity");
+    const v4 = j4 === undefined ? requireStruct(null) : fromJsonNetVector(j4);
+    return {
+      netId: v0,
+      clientSeq: v1,
+      reason: v2,
+      transform: v3,
+      velocity: v4,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function writeDisconnect(writer: MessagePackWriter, value: Disconnect): void {
+  writer.writeArrayHeader(3);
+  writer.writeInt(disconnectReasonIndex[value.reason]);
+  writer.writeString(value.code);
+  writer.writeString(value.message);
+}
+
+function readDisconnect(reader: MessagePackReader): Disconnect {
+  const count = reader.readArrayHeader();
+  let at = "";
+  try {
+    at = "reason";
+    const v0 = count > 0 ? readEnum(reader, disconnectReasonValues) : disconnectReasonValues[0];
+    at = "code";
+    const v1 = count > 1 ? reader.readString() : "";
+    at = "message";
+    const v2 = count > 2 ? reader.readString() : "";
+    at = "";
+    for (let extra = 3; extra < count; extra++) reader.skip();
+    reader.endContainer();
+    return {
+      reason: v0,
+      code: v1,
+      message: v2,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function checkDisconnect(value: Disconnect): void {
+  checkObject(value);
+  let at = "";
+  try {
+    at = "reason";
+    checkEnum(value.reason, disconnectReasonIndex);
+    at = "code";
+    checkString(value.code, 16);
+    at = "message";
+    checkString(value.message, 512);
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function toJsonDisconnect(value: Disconnect): Record<string, unknown> {
+  return {
+    reason: value.reason,
+    code: value.code,
+    message: value.message,
+  };
+}
+
+function fromJsonDisconnect(json: unknown): Disconnect {
+  const object = jsonObject(json);
+  let at = "";
+  try {
+    at = "reason";
+    const j0 = jsonField(object, "reason");
+    const v0 = j0 === undefined ? disconnectReasonValues[0] : jsonEnum(j0, disconnectReasonValues);
+    at = "code";
+    const j1 = jsonField(object, "code");
+    const v1 = j1 === undefined ? "" : jsonString(j1);
+    at = "message";
+    const j2 = jsonField(object, "message");
+    const v2 = j2 === undefined ? "" : jsonString(j2);
+    return {
+      reason: v0,
+      code: v1,
+      message: v2,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function readComponentBlobArray64(reader: MessagePackReader): ComponentBlob[] {
+  const length = readArrayLength(reader, 64);
+  const items: ComponentBlob[] = [];
+  for (let i = 0; i < length; i++) {
+    try {
+      items.push(readComponentBlob(reader));
+    } catch (error) {
+      throw withPathSegment(error, i);
+    }
+  }
+  reader.endContainer();
+  return items;
+}
+
+function fromJsonComponentBlobArray64(json: unknown): ComponentBlob[] {
+  const items = jsonArray(json, 64);
+  const out: ComponentBlob[] = [];
+  for (let i = 0; i < items.length; i++) {
+    try {
+      out.push(fromJsonComponentBlob(items[i]));
+    } catch (error) {
+      throw withPathSegment(error, i);
+    }
+  }
+  return out;
+}
+
+function readInt32Array64(reader: MessagePackReader): number[] {
+  const length = readArrayLength(reader, 64);
+  const items: number[] = [];
+  for (let i = 0; i < length; i++) {
+    try {
+      items.push(reader.readInt());
+    } catch (error) {
+      throw withPathSegment(error, i);
+    }
+  }
+  reader.endContainer();
+  return items;
+}
+
+function fromJsonInt32Array64(json: unknown): number[] {
+  const items = jsonArray(json, 64);
+  const out: number[] = [];
+  for (let i = 0; i < items.length; i++) {
+    try {
+      out.push(jsonNumber(items[i]));
+    } catch (error) {
+      throw withPathSegment(error, i);
+    }
+  }
+  return out;
+}
+
+function readRoomInfoArray256(reader: MessagePackReader): RoomInfo[] {
+  const length = readArrayLength(reader, 256);
+  const items: RoomInfo[] = [];
+  for (let i = 0; i < length; i++) {
+    try {
+      items.push(readRoomInfo(reader));
+    } catch (error) {
+      throw withPathSegment(error, i);
+    }
+  }
+  reader.endContainer();
+  return items;
+}
+
+function fromJsonRoomInfoArray256(json: unknown): RoomInfo[] {
+  const items = jsonArray(json, 256);
+  const out: RoomInfo[] = [];
+  for (let i = 0; i < items.length; i++) {
+    try {
+      out.push(fromJsonRoomInfo(items[i]));
+    } catch (error) {
+      throw withPathSegment(error, i);
+    }
+  }
+  return out;
+}
+
+function readStringArray64(reader: MessagePackReader): string[] {
+  const length = readArrayLength(reader, 64);
+  const items: string[] = [];
+  for (let i = 0; i < length; i++) {
+    try {
+      items.push(reader.readString());
+    } catch (error) {
+      throw withPathSegment(error, i);
+    }
+  }
+  reader.endContainer();
+  return items;
+}
+
+function fromJsonStringArray64(json: unknown): string[] {
+  const items = jsonArray(json, 64);
+  const out: string[] = [];
+  for (let i = 0; i < items.length; i++) {
+    try {
+      out.push(jsonString(items[i]));
+    } catch (error) {
+      throw withPathSegment(error, i);
+    }
+  }
+  return out;
+}
+
+function readComponentNameArray4096(reader: MessagePackReader): ComponentName[] {
+  const length = readArrayLength(reader, 4096);
+  const items: ComponentName[] = [];
+  for (let i = 0; i < length; i++) {
+    try {
+      items.push(readComponentName(reader));
+    } catch (error) {
+      throw withPathSegment(error, i);
+    }
+  }
+  reader.endContainer();
+  return items;
+}
+
+function fromJsonComponentNameArray4096(json: unknown): ComponentName[] {
+  const items = jsonArray(json, 4096);
+  const out: ComponentName[] = [];
+  for (let i = 0; i < items.length; i++) {
+    try {
+      out.push(fromJsonComponentName(items[i]));
+    } catch (error) {
+      throw withPathSegment(error, i);
+    }
+  }
+  return out;
+}
+
+function readEntitySpawnArray4096(reader: MessagePackReader): EntitySpawn[] {
+  const length = readArrayLength(reader, 4096);
+  const items: EntitySpawn[] = [];
+  for (let i = 0; i < length; i++) {
+    try {
+      items.push(readEntitySpawn(reader));
+    } catch (error) {
+      throw withPathSegment(error, i);
+    }
+  }
+  reader.endContainer();
+  return items;
+}
+
+function readEntityUpdateArray4096(reader: MessagePackReader): EntityUpdate[] {
+  const length = readArrayLength(reader, 4096);
+  const items: EntityUpdate[] = [];
+  for (let i = 0; i < length; i++) {
+    try {
+      items.push(readEntityUpdate(reader));
+    } catch (error) {
+      throw withPathSegment(error, i);
+    }
+  }
+  reader.endContainer();
+  return items;
+}
+
+function readUint32Array4096(reader: MessagePackReader): number[] {
+  const length = readArrayLength(reader, 4096);
+  const items: number[] = [];
+  for (let i = 0; i < length; i++) {
+    try {
+      items.push(reader.readInt());
+    } catch (error) {
+      throw withPathSegment(error, i);
+    }
+  }
+  reader.endContainer();
+  return items;
+}
+
+function fromJsonEntitySpawnArray4096(json: unknown): EntitySpawn[] {
+  const items = jsonArray(json, 4096);
+  const out: EntitySpawn[] = [];
+  for (let i = 0; i < items.length; i++) {
+    try {
+      out.push(fromJsonEntitySpawn(items[i]));
+    } catch (error) {
+      throw withPathSegment(error, i);
+    }
+  }
+  return out;
+}
+
+function fromJsonEntityUpdateArray4096(json: unknown): EntityUpdate[] {
+  const items = jsonArray(json, 4096);
+  const out: EntityUpdate[] = [];
+  for (let i = 0; i < items.length; i++) {
+    try {
+      out.push(fromJsonEntityUpdate(items[i]));
+    } catch (error) {
+      throw withPathSegment(error, i);
+    }
+  }
+  return out;
+}
+
+function fromJsonUint32Array4096(json: unknown): number[] {
+  const items = jsonArray(json, 4096);
+  const out: number[] = [];
+  for (let i = 0; i < items.length; i++) {
+    try {
+      out.push(jsonNumber(items[i]));
+    } catch (error) {
+      throw withPathSegment(error, i);
+    }
+  }
+  return out;
+}
+
+function readOwnedEntityStateArray32(reader: MessagePackReader): OwnedEntityState[] {
+  const length = readArrayLength(reader, 32);
+  const items: OwnedEntityState[] = [];
+  for (let i = 0; i < length; i++) {
+    try {
+      items.push(readOwnedEntityState(reader));
+    } catch (error) {
+      throw withPathSegment(error, i);
+    }
+  }
+  reader.endContainer();
+  return items;
+}
+
+function fromJsonOwnedEntityStateArray32(json: unknown): OwnedEntityState[] {
+  const items = jsonArray(json, 32);
+  const out: OwnedEntityState[] = [];
+  for (let i = 0; i < items.length; i++) {
+    try {
+      out.push(fromJsonOwnedEntityState(items[i]));
+    } catch (error) {
+      throw withPathSegment(error, i);
+    }
+  }
+  return out;
 }
