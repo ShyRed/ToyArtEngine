@@ -102,6 +102,12 @@ Rules; codegen lists every broken one in one [TAE8202](errors.md#tae8202):
   The lock `protocol/protocol.lock.json` records what was released, and codegen refuses a breaking
   change at the same version ([TAE8201](errors.md#tae8201)). Clients and servers of one Game are
   built together, so a higher version simply ships with the next release.
+- **No runtime version check.** The `Hello` handshake compares only the engine protocol; the
+  server never compares the Game protocol's `protocolVersion` or `schemaHash` with the client's.
+  A client still open from an older release (an open tab, a cached bundle) keeps sending the old
+  layout: a changed field type fails to decode (TAE8920), but a reorder or rename between fields
+  of the same type is read silently. The lock protects the release, not a running client, so after
+  a breaking release make Players reload (the embedded client is served with the new server).
 
 ## Codegen
 

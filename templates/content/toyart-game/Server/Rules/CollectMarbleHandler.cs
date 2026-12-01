@@ -1,4 +1,5 @@
 using System.Globalization;
+using ToyArtEngine.Server.Diagnostics;
 using ToyArtEngine.Server.Gameplay;
 using ToyGame.Server.Generated;
 
@@ -11,7 +12,8 @@ namespace ToyGame.Server.Rules;
 /// enough. It is removed through the Game World's Edit Layer, so it stays gone after a restart, and
 /// every Player in the Room hears <c>MarbleCollected</c>.
 /// </summary>
-public sealed class CollectMarbleHandler : IGameActionHandler<CollectMarbleRequest, CollectMarbleResult>
+/// <param name="catalog">The item catalog, to check that the inventory has room before anything changes.</param>
+public sealed class CollectMarbleHandler(IItemCatalog catalog) : IGameActionHandler<CollectMarbleRequest, CollectMarbleResult>
 {
     /// <summary>How far from the Player Character a marble can be collected, in metres.</summary>
     public const double Reach = 1.5;
@@ -27,7 +29,7 @@ public sealed class CollectMarbleHandler : IGameActionHandler<CollectMarbleReque
         return ValueTask.FromResult(Collect(context.Room, context.Player, request.StableId));
     }
 
-    private static GameActionOutcome<CollectMarbleResult> Collect(IGameRoom room, IRoomPlayer player, string stableId)
+    private GameActionOutcome<CollectMarbleResult> Collect(IGameRoom room, IRoomPlayer player, string stableId)
     {
         if (!room.Entities.TryGetByStableId(stableId, out var marble) || marble.Prefab != Marbles.Prefab)
         {
@@ -39,15 +41,47 @@ public sealed class CollectMarbleHandler : IGameActionHandler<CollectMarbleReque
             return GameError.From(GameProtocol.CollectMarbleErrors.NotInReach, ("reach", Reach.ToString(CultureInfo.InvariantCulture)));
         }
 
-        if (player.Inventory.Add(Marbles.Item, 1).Added == 0)
+        // Check for room first, remove second, give last: a refused remove (TAE8940, the Chunk's op
+        // limit) must neither hand out a marble nor leave the inventory changed.
+        if (!HasRoomForOne(player.Inventory, Marbles.Item))
         {
             return Marbles.InventoryFull;
         }
 
-        room.Edits.Remove(stableId);
+        if (!TryRemove(room, stableId))
+        {
+            return GameError.From(GameProtocol.CollectMarbleErrors.Gone);
+        }
+
+        player.Inventory.Add(Marbles.Item, 1);
         var total = player.Inventory.Count(Marbles.Item);
         var name = player.DisplayName.Length <= MaxPlayerName ? player.DisplayName : player.DisplayName[..MaxPlayerName];
         room.SendEvent(GameProtocol.MarbleCollected, new MarbleCollectedEvent { PlayerName = name, Total = total });
         return new CollectMarbleResult { ItemId = Marbles.Item, Count = total };
+    }
+
+    /// <summary>True when <see cref="IInventory.Add"/> would take one <paramref name="itemId"/> (same rules, nothing changed).</summary>
+    private bool HasRoomForOne(IInventory inventory, string itemId)
+    {
+        if (!catalog.Exists(itemId))
+        {
+            return false;
+        }
+
+        var maxStack = Math.Max(catalog.MaxStack(itemId), 1);
+        return inventory.Slots.Any(slot => slot.IsEmpty || (slot.ItemId == itemId && slot.Count < maxStack));
+    }
+
+    /// <summary>Removes the marble through the Edit Layer; false when it is unknown or its Chunk is full.</summary>
+    private static bool TryRemove(IGameRoom room, string stableId)
+    {
+        try
+        {
+            return room.Edits.Remove(stableId);
+        }
+        catch (ToyArtException exception) when (exception.Code == ToyArtErrorCodes.EditLayerLimit)
+        {
+            return false;
+        }
     }
 }

@@ -1,4 +1,5 @@
 using ToyArtEngine.Protocol;
+using ToyArtEngine.Server.Rooms;
 using ToyArtEngine.Server.Tests.Realtime;
 using ToyGame.Server.Generated;
 using ToyGame.Server.Rules;
@@ -79,6 +80,30 @@ public sealed class TemplateRuleHandlerTests
         Assert.Equal("prefab.marble", placed.Ops.Single(op => op.StableId == stableId).Prefab);
         var collectedAgain = await TemplateGame.CallAsync(client, GameProtocol.CollectMarble, new CollectMarbleRequest { StableId = stableId }, 4);
         Assert.True(collectedAgain.Ok, collectedAgain.Error?.Code);
+    }
+
+    [Fact]
+    public async Task ARemoveTheEditLayerRefusesHandsOutNoMarbleAndKeepsTheMarble()
+    {
+        // Two ops fill the Chunk of marble-1 and the spawn point: collecting marble-1, dropping it again.
+        var limit = new Dictionary<string, string?> { ["ToyArt:Persistence:MaxEditOpsPerChunk"] = "2" };
+        await using var app = await TemplateGame.StartAsync(extraSettings: limit);
+        var (client, welcome, joined) = await TemplateGame.JoinAsync(app);
+        await using var _ = client;
+        await TemplateGame.MoveAsync(app, client, welcome, joined, 1, 2.5, 0.5);
+        Assert.True((await TemplateGame.CallAsync(client, GameProtocol.CollectMarble, MarbleOne, 1)).Ok);
+        var dropped = await TemplateGame.CallAsync(client, GameProtocol.DropMarble, new DropMarbleRequest(), 2);
+        Assert.True(dropped.Ok, dropped.Error?.Code);
+        var stableId = GameProtocol.DropMarble.Result.Decode(dropped.Payload).StableId;
+
+        var refused = await TemplateGame.CallAsync(client, GameProtocol.CollectMarble, new CollectMarbleRequest { StableId = stableId }, 3);
+
+        Assert.Equal("TOY1002", refused.Error!.Code);
+        var room = Assert.Single(app.Service<RoomManager>().Rooms);
+        Assert.Contains(room.Entities.Values, entity => entity.StableId == stableId);
+        // The inventory is still empty: dropping answers "no marbles" (TOY1003), not an Edit Layer refusal.
+        var empty = await TemplateGame.CallAsync(client, GameProtocol.DropMarble, new DropMarbleRequest(), 4);
+        Assert.Equal("TOY1003", empty.Error!.Code);
     }
 
     [Fact]

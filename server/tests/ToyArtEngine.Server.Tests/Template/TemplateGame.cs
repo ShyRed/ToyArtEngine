@@ -29,10 +29,16 @@ internal static class TemplateGame
 
     /// <summary>Starts the template Game; <paramref name="databaseFolder"/> keeps the database across starts.</summary>
     /// <param name="databaseFolder">A folder for the database and the data root, or null for the app's temp folder.</param>
+    /// <param name="extraSettings">More configuration (for example a small <c>ToyArt:Persistence:MaxEditOpsPerChunk</c>), or null.</param>
     /// <returns>The started app.</returns>
-    public static Task<EngineApp> StartAsync(string? databaseFolder = null)
+    public static Task<EngineApp> StartAsync(string? databaseFolder = null, IReadOnlyDictionary<string, string?>? extraSettings = null)
     {
         var settings = new Dictionary<string, string?> { ["ToyArt:Persistence:Scope"] = "Level" };
+        foreach (var (key, value) in extraSettings ?? new Dictionary<string, string?>())
+        {
+            settings[key] = value;
+        }
+
         if (databaseFolder is not null)
         {
             settings["ToyArt:Storage:DatabasePath"] = Path.Combine(databaseFolder, "toygame.db");

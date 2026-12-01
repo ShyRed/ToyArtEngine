@@ -28,17 +28,20 @@ public interface IEditLayers
     /// <param name="stableId">The Stable ID to use, or null for a new one.</param>
     /// <param name="components">Component blobs (save encoding) by name.</param>
     /// <returns>The Stable ID.</returns>
+    /// <exception cref="ToyArtEngine.Server.Diagnostics.ToyArtException">TAE8940 when the op's Chunk already holds <c>Persistence:MaxEditOpsPerChunk</c> ops; nothing changed.</exception>
     string Place(string prefab, Vector3d position, QuaternionD? rotation = null, string? stableId = null, IReadOnlyDictionary<string, byte[]>? components = null);
 
     /// <summary>Removes a Level or placed Entity by Stable ID.</summary>
     /// <param name="stableId">The Stable ID.</param>
     /// <returns>False when unknown.</returns>
+    /// <exception cref="ToyArtEngine.Server.Diagnostics.ToyArtException">TAE8940 when the op's Chunk already holds <c>Persistence:MaxEditOpsPerChunk</c> ops; nothing changed.</exception>
     bool Remove(string stableId);
 
     /// <summary>Sets Component blobs (save encoding) on a Level or placed Entity.</summary>
     /// <param name="stableId">The Stable ID.</param>
     /// <param name="components">Blobs by Component name.</param>
     /// <returns>False when unknown.</returns>
+    /// <exception cref="ToyArtEngine.Server.Diagnostics.ToyArtException">TAE8940 when the op's Chunk already holds <c>Persistence:MaxEditOpsPerChunk</c> ops; nothing changed.</exception>
     bool Modify(string stableId, IReadOnlyDictionary<string, byte[]> components);
 
     /// <summary>Every op in Chunk, then seq order.</summary>

@@ -16,7 +16,11 @@
 
 import { dataTable, entityMessage, gameAction, gameEvent, struct, t } from "@toyart/protocol";
 
-/** The Game protocol's version: raise it for a change the lock refuses (old clients are refused). */
+/**
+ * The Game protocol's version: raise it for a change the lock refuses. The server does not compare
+ * it with the client's at runtime; the client and the server ship together, so reload open tabs
+ * after a breaking release.
+ */
 export const protocolVersion = 1;
 
 /** One item a Player can carry: a row of the `items` data table. */
