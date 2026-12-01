@@ -3,13 +3,14 @@
  * realtime server. `game.actions` calls Game Actions and counts them as pending, localizes Game
  * errors; `game.room.inventory` follows `InventoryChanged`; `saveNow` and `changeLevel` call the
  * built-in actions; a server Level change loads the new Level, answers `LevelReady`, shows the
- * flow as loading/waiting and returns to idle at `LevelStart`; ownership needs a replicated Entity.
+ * flow as loading/waiting and returns to idle at `LevelStart`; a change to a Level the Game does
+ * not have is TAE8117 and leaves the Room; ownership needs a replicated Entity.
  *
  * @module
  */
 
 import { assert, assertEquals, assertRejects } from "@std/assert";
-import { isToyArtError } from "@toyart/core";
+import { captureLogs, isToyArtError } from "@toyart/core";
 import {
   ChangeLevel,
   decodePayload,
@@ -164,6 +165,23 @@ Deno.test("a server Level change loads the Level, answers LevelReady and ends at
     assertEquals(game.automation.room.levelFlow(), { phase: "idle", changeId: 0 });
   } finally {
     game.stop();
+  }
+});
+
+Deno.test("a server Level change to a Level the Game does not have is TAE8117 and leaves the Room", async () => {
+  const logs = captureLogs();
+  const { game, realtime } = await joinedGame();
+  try {
+    realtime.authority.changeLevel(realtime.rooms[0], "nowhere-level");
+    await until(() => game.room.info === null);
+    for (let i = 0; i < 5; i++) await game.stepAsync(1);
+    assertEquals(logs.records.filter((record) => record.code === "TAE8117").length, 1);
+    assertEquals(realtime.receivedOf("LevelReady"), []);
+    assertEquals(game.room.levelFlow, { phase: "idle", changeId: 0 });
+    assertEquals(game.world.resource("level").current, "authorityFirst");
+  } finally {
+    game.stop();
+    logs.dispose();
   }
 });
 

@@ -1652,6 +1652,12 @@ same Level (M09 §11.3), which spawns it at its saved position.
 - Implementation note (review): a member that drops after `LevelReady` is not started while it has
   no connection; it gets `LevelStart`, its inventory and `EditOps{full}` when it resumes (or by the
   normal ready check after the resent `LevelChange`).
+- Implementation note (review): the client treats a `LevelChange` for the change it already
+  reported ready (`LevelReady` sent, no `LevelStart` yet) as a resend when the loaded Level is that
+  change's Level: it sends `LevelReady` again and does not request the Level. A reload there would
+  run its fade after the `LevelStart` spawn and `EditOps{full}` the server may already send (it
+  counts the member as ready) and wipe them. A resend while that change's load still runs waits for
+  the load. A `LevelChange` with a new change id always loads, even for the loaded Level.
 
 ---
 

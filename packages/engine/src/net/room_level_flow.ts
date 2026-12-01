@@ -11,6 +11,11 @@
  *   like after a `LevelChange`. `RoomJoined` for a Level other than the loaded one (an invite link,
  *   a Room id): load the Room's Level first (a cut).
  *
+ * A `LevelChange` the server resends (after a resumed connection, `Room.ApplyResume`) for the change
+ * this client already loaded and reported is not loaded again: reloading would wipe the Player
+ * Character's spawn and the `EditOps{full}` that may already have arrived for it. The flow answers
+ * with `LevelReady` again instead; a resend while the load still runs waits for that load.
+ *
  * A Level that cannot be resolved or loaded during a change is TAE8117: logged as an error, and the
  * client leaves the Room. Room Levels are Level keys (`levelKeyOf`): Asset IDs load as they are,
  * code Levels by matching the key of a `createGame({ levels })` entry.
@@ -63,6 +68,10 @@ export function installRoomLevelFlow(options: RoomLevelFlowOptions): () => void 
   const log = getLogger("net");
   /** The change the engine loads for, so a newer change wins over an older load. */
   let loadingChange = 0;
+  /** The change a load runs for right now (0: none). */
+  let runningLoad = 0;
+  /** The change whose `LevelReady` went out and whose `LevelStart` has not come (0: none). */
+  let reportedChange = 0;
 
   const failChange = (level: string, reason: string) => {
     log.error(realtimeErrors.levelChangeFailed({ level, reason }));
@@ -81,17 +90,26 @@ export function installRoomLevelFlow(options: RoomLevelFlowOptions): () => void 
       failChange(key, "this Game has no Level with that key");
       return;
     }
+    runningLoad = changeId;
     try {
       await requestLevel(world, source, transition);
     } catch (error) {
       if (loadingChange !== changeId) return;
       failChange(key, isToyArtError(error) ? `${error.code}: ${error.what}` : String(error));
       return;
+    } finally {
+      if (runningLoad === changeId) runningLoad = 0;
     }
     const flow = client.levelFlow;
     if (loadingChange !== changeId || flow.phase !== "loading" || flow.changeId !== changeId) {
       return; // a newer change, a LevelStart or a leave came first
     }
+    reportReady(changeId, key);
+  };
+
+  /** Sends `LevelReady` for a change whose Level is live. */
+  const reportReady = (changeId: number, key: string) => {
+    reportedChange = changeId;
     try {
       client.sendLevelReady(changeId, key);
     } catch (error) {
@@ -100,16 +118,39 @@ export function installRoomLevelFlow(options: RoomLevelFlowOptions): () => void 
     options.notify();
   };
 
+  /** True when `LevelChange` repeats the change this client loads or already reported ready. */
+  const isResend = (changeId: number, key: string): boolean => {
+    if (changeId === runningLoad) return true; // the running load reports ready when it ends
+    const world = options.world();
+    return changeId === reportedChange && world !== null && options.currentLevel(world) === key;
+  };
+
+  const forgetChange = () => {
+    loadingChange = 0;
+    reportedChange = 0;
+  };
+
   const unsubscribe = [
     client.on("LevelChange", (change) => {
-      options.notify();
-      void loadForChange(change.changeId, change.level, fadeTransition());
+      if (!isResend(change.changeId, change.level)) {
+        options.notify();
+        void loadForChange(change.changeId, change.level, fadeTransition());
+      } else if (change.changeId === runningLoad) {
+        options.notify();
+      } else {
+        reportReady(change.changeId, change.level);
+      }
     }),
     client.on("LevelStart", () => {
-      loadingChange = 0;
+      forgetChange();
       options.notify();
     }),
+    client.on("RoomLeft", forgetChange),
+    client.on("Welcome", (welcome) => {
+      if (!welcome.resumed || welcome.room === null) forgetChange();
+    }),
     client.on("RoomJoined", (joined) => {
+      reportedChange = 0;
       const flow = client.levelFlow;
       if (flow.phase === "loading") {
         void loadForChange(flow.changeId, flow.level, { kind: "cut" });
