@@ -3,8 +3,8 @@
  * it. The engine comes from `@toyart/engine` (`./.toyart/engine/`, see `deno.json`), which the
  * ToyArtEngine.Client package copies there on `dotnet build`.
  *
- * Controls: WASD / arrows / left stick move, Escape / Start pauses. F3 toggles the debug overlay
- * in dev builds.
+ * Controls: WASD / arrows / left stick move, E grabs or puts down a toy box, Q throws it, R drops a
+ * marble (in a Room), Escape / Start pauses. F3 toggles the debug overlay in dev builds.
  *
  * @module
  */
@@ -12,6 +12,7 @@
 import { createGame, isToyArtError } from "@toyart/engine";
 import { gameProject } from "./toyart.project.ts";
 import { gameUiPlugin } from "./src/ui/game_ui_plugin.ts";
+import { connectOnline } from "./src/online.ts";
 
 const game = createGame({
   container: "#game",
@@ -21,6 +22,8 @@ const game = createGame({
   // F1 opens the in-game editor in dev builds (the default `editor: "dev"`); to ship it, pass
   // `editor: "ship"` here and `toyartVite({ editor: true })` in vite.config.ts.
 });
+// The Systems reach the Room (game.room) and the Game Actions (game.actions) through this link.
+connectOnline(game);
 
 try {
   await game.start();

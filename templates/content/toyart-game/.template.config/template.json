@@ -34,6 +34,7 @@
   },
   "sources": [
     {
+      "exclude": [".template.config/**/*", "**/*.filelist", "**/*.user"],
       "modifiers": [
         {
           "exclude": [

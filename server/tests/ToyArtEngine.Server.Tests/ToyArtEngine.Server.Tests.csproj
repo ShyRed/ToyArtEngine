@@ -27,6 +27,12 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- The template Game's Rule Handlers and generated Game protocol (M10 contract §14.1, §16.1 rows 1 and 6): compiled here, never copied. -->
+    <Compile Include="..\..\..\templates\content\toyart-game\Server\Rules\*.cs" Link="Template\Game\Rules\%(Filename)%(Extension)" />
+    <Compile Include="..\..\..\templates\content\toyart-game\Server\Generated\*.cs" Link="Template\Game\Generated\%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="../../hosts/ToyArtEngine.DevHost/ToyArtEngine.DevHost.csproj" />
     <!-- Direct reference: the tests reach the server's internals (InternalsVisibleTo). -->
     <ProjectReference Include="../../src/ToyArtEngine.Server/ToyArtEngine.Server.csproj" />

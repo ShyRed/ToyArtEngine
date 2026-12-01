@@ -68,6 +68,7 @@ export type SmokeStepId =
   | "build"
   | "rebuild"
   | "check"
+  | "codegen"
   | "browser"
   | "deno-missing"
   | "publish"
@@ -100,6 +101,11 @@ export const SMOKE_STEPS: readonly SmokeStep[] = [
   },
   { id: "rebuild", title: "second dotnet build changes no file under client/", modes: ["run"] },
   { id: "check", title: "deno task check in client/", modes: ["run"] },
+  {
+    id: "codegen",
+    title: "deno task codegen:check in client/ (the Game protocol files match protocol/schema.ts)",
+    modes: ["run"],
+  },
   {
     id: "browser",
     title: "dotnet run + Playwright: __toyart.state().ready, no console errors",
