@@ -3,9 +3,10 @@
  * (`dotnet run --project server/hosts/ToyArtEngine.DevHost`, standard streams inherited; the DevHost
  * starts the sandbox's Vite dev server itself and proxies it). With `--clients N` (1..8, otherwise
  * TAE9708 and exit 1) it waits for `http://localhost:5080/readyz` (at most 180 s) and opens N
- * browser tabs at `http://localhost:5080/#tab-guest`, 750 ms apart, with the platform's opener
+ * browser tabs at `http://localhost:5080/?level=platformerCourse#tab-guest`, 750 ms apart, with the platform's opener
  * (`cmd /c start ""` on Windows, `open` on macOS, `xdg-open` elsewhere). Each tab signs in as its
- * own guest and quick joins the start Level, so all of them share one Room.
+ * own guest and quick joins the platformer course, a Level with a Player Character, so all of them
+ * share one Room and each sees the others move.
  *
  * Ctrl+C (SIGINT, and SIGBREAK on Windows) stops the DevHost with its child processes (Vite); the
  * task exits with the DevHost's exit code.
@@ -60,9 +61,15 @@ export function parseDevArgs(args: readonly string[]): DevArgs {
   return { clients, hostArgs: [] };
 }
 
-/** The N tab URLs: every tab is its own tab-scoped guest (§12). */
+/**
+ * The Level the tabs open: the sandbox's start Level (`hello`) has no Player Character, so tabs
+ * on it would share a Room with nothing to see moving.
+ */
+export const CLIENTS_LEVEL = "platformerCourse";
+
+/** The N tab URLs: every tab is its own tab-scoped guest on {@link CLIENTS_LEVEL} (§12). */
 export function clientUrls(count: number, origin: string = DEV_HOST_ORIGIN): string[] {
-  return Array.from({ length: count }, () => `${origin}/#tab-guest`);
+  return Array.from({ length: count }, () => `${origin}/?level=${CLIENTS_LEVEL}#tab-guest`);
 }
 
 /** The command that opens `url` in the default browser on `os`. */

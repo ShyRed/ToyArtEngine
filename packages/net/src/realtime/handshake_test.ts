@@ -112,6 +112,7 @@ Deno.test("other refusals take the reconnect path", async () => {
   const realtime = rig.client();
   const error = await connectOutcome(rig, realtime);
   assertEquals(error?.code, "TAE8101");
+  assertEquals(error?.details.stage, "handshake", "the socket opened, then the Hello was refused");
   assertEquals(realtime.status, "reconnecting");
   rig.server.refuse = null;
   await rig.clock.advance(1000);

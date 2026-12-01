@@ -1,8 +1,11 @@
 import { assert, assertEquals, assertRejects, assertThrows } from "@std/assert";
-import { isToyArtError } from "@toyart/core";
+import { isToyArtError, type World } from "@toyart/core";
+import { type NetClient, netErrors } from "@toyart/net";
 import { createFakeServer } from "../../../net/src/testing/fake_server.ts";
 import { createGame } from "../create_game.ts";
-import { createGameNetClient } from "./net_glue.ts";
+import type { SettingsStoreInternal } from "../settings/settings_store.ts";
+import { createGameNetClient, installNetGlue } from "./net_glue.ts";
+import { effectiveNetFragment } from "./realtime_glue.ts";
 
 Deno.test("createGameNetClient: browser on by default, headless only on request", () => {
   // Deno has no page origin: a default browser client cannot exist and is null, not TAE8006.
@@ -103,4 +106,92 @@ Deno.test("stop() sends a pending upload with keepalive and keeps the session", 
   assert(puts[1].keepalive);
   assertEquals(JSON.parse(server.accountSettings(account!.id)!).accessibility.cameraShake, 0.5);
   assertEquals(server.requestsTo("/api/auth/logout"), []);
+});
+
+/** A NetClient stand-in whose `auth.restore` and `auth.guest` record their calls. */
+function spyNetClient(answer: () => Promise<null>) {
+  const calls: string[] = [];
+  const client = {
+    serverUrl: "http://localhost:5080",
+    auth: {
+      account: null,
+      onChange: () => () => {},
+      restore: () => {
+        calls.push("restore");
+        return answer();
+      },
+      guest: (options?: unknown) => {
+        calls.push(`guest ${JSON.stringify(options ?? {})}`);
+        return answer();
+      },
+    },
+    dispose: () => {},
+  } as unknown as NetClient;
+  return { client, calls };
+}
+
+/** Installs the glue on a throwaway world key (the glue only keys its registry by it). */
+function spyGlue(
+  answer: () => Promise<null>,
+  account: { readonly restore?: boolean },
+  startup: { readonly tabGuest?: boolean },
+) {
+  const spy = spyNetClient(answer);
+  const glue = installNetGlue(
+    {} as World,
+    spy.client,
+    {} as SettingsStoreInternal,
+    { ...account, syncSettings: false },
+    undefined,
+    startup,
+  );
+  return { ...spy, glue };
+}
+
+Deno.test("#tab-guest: beginRestore signs in a non-persistent guest instead of the cookie restore", async () => {
+  const { glue, calls } = spyGlue(() => Promise.resolve(null), {}, { tabGuest: true });
+  glue.beginRestore();
+  assertEquals(await glue.restoreOutcome(), "answered");
+  assertEquals(calls, ['guest {"persistent":false}']);
+  glue.dispose();
+});
+
+Deno.test("#tab-guest without a Game server (TAE8001) is unavailable", async () => {
+  const unreachable = () =>
+    Promise.reject(netErrors.serverUnavailable({ serverUrl: "x", reason: "y" }));
+  const { glue, calls } = spyGlue(unreachable, {}, { tabGuest: true });
+  glue.beginRestore();
+  assertEquals(await glue.restoreOutcome(), "unavailable");
+  assertEquals(calls, ['guest {"persistent":false}']);
+  glue.dispose();
+});
+
+Deno.test("account.restore false: #tab-guest still signs in, without it the restore is skipped", async () => {
+  const tab = spyGlue(() => Promise.resolve(null), { restore: false }, { tabGuest: true });
+  tab.glue.beginRestore();
+  assertEquals(await tab.glue.restoreOutcome(), "answered");
+  assertEquals(tab.calls, ['guest {"persistent":false}']);
+  tab.glue.dispose();
+  const plain = spyGlue(() => Promise.resolve(null), { restore: false }, {});
+  plain.glue.beginRestore();
+  assertEquals(await plain.glue.restoreOutcome(), "skipped");
+  assertEquals(plain.calls, []);
+  plain.glue.dispose();
+  const cookie = spyGlue(() => Promise.resolve(null), {}, {});
+  cookie.glue.beginRestore();
+  assertEquals(await cookie.glue.restoreOutcome(), "answered");
+  assertEquals(cookie.calls, ["restore"]);
+  cookie.glue.dispose();
+});
+
+Deno.test("effectiveNetFragment: a production build ignores #tab-guest but keeps #join=CODE", () => {
+  assertEquals(effectiveNetFragment("#tab-guest&join=ab2c", true), {
+    tabGuest: true,
+    joinCode: "AB2C",
+  });
+  assertEquals(effectiveNetFragment("#tab-guest&join=ab2c", false), {
+    tabGuest: false,
+    joinCode: "AB2C",
+  });
+  assertEquals(effectiveNetFragment("", false), { tabGuest: false, joinCode: null });
 });

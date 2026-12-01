@@ -189,10 +189,11 @@ deno task dev --clients 2    # 1 to 8 tabs
 ```
 
 This starts the DevHost as `deno task dev` does, waits until `http://localhost:5080/readyz`
-answers, and opens the given number of tabs at `http://localhost:5080/#tab-guest`. In a dev or
-automation build the `#tab-guest` fragment skips the stored session and signs the tab in as its own
-non-persistent guest, so every tab is a different Player; all of them quick join the start Level and
-share one Room. `#tab-guest&join=CODE` joins a given Room. A value outside 1 to 8 exits with
+answers, and opens the given number of tabs at
+`http://localhost:5080/?level=platformerCourse#tab-guest`. In a dev or automation build the
+`#tab-guest` fragment skips the stored session and signs the tab in as its own non-persistent guest,
+so every tab is a different Player; all of them quick join the platformer course (a Level with a
+Player Character, so each tab sees the others move) and share one Room. `#tab-guest&join=CODE` joins a given Room. A value outside 1 to 8 exits with
 [TAE9708](errors.md#tae9708).
 
 In a generated Game, run `dotnet run --project Server` and open `http://localhost:5000/#tab-guest`

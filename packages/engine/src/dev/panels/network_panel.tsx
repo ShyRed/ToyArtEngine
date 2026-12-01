@@ -14,6 +14,7 @@
 
 import type { NetworkSimulationSettings, RealtimeClient } from "@toyart/net";
 import { useBound, useUi } from "@toyart/ui/preact";
+import { useState } from "preact/hooks";
 import type { BrowserGame } from "../../game.ts";
 
 /** Inline layout (the dev layer has no stylesheet of its own). */
@@ -54,6 +55,46 @@ function trafficText(client: RealtimeClient): string {
   return JSON.stringify(rows);
 }
 
+/** Props of {@link SimulationInput}. */
+interface SimulationInputProps {
+  readonly client: RealtimeClient;
+  readonly field: (typeof SIMULATION_FIELDS)[number];
+  readonly label: string;
+  readonly value: number;
+}
+
+/**
+ * One simulator input. It applies every valid number as it is typed (`input`), and keeps what the
+ * Player typed while it has focus: the panel re-renders on every traffic change, and a value
+ * written back from the settings would otherwise overwrite a half-typed number before `change`.
+ */
+function SimulationInput({ client, field, label, value }: SimulationInputProps) {
+  const [draft, setDraft] = useState<string | null>(null);
+  return (
+    <label style={ROW_STYLE}>
+      <span>{label}</span>
+      <input
+        type="number"
+        min="0"
+        max={String(field.max)}
+        step="1"
+        style={NUMBER_STYLE}
+        value={draft ?? String(value)}
+        data-toyart-net-sim={field.key}
+        onInput={(event) => {
+          const text = (event.currentTarget as HTMLInputElement).value;
+          setDraft(text);
+          const number = Number(text);
+          if (text.trim() !== "" && Number.isFinite(number)) {
+            client.simulation.set({ [field.key]: number });
+          }
+        }}
+        onBlur={() => setDraft(null)}
+      />
+    </label>
+  );
+}
+
 /** Props of {@link NetworkPanel}. */
 export interface NetworkPanelProps {
   readonly game: BrowserGame;
@@ -89,22 +130,13 @@ export function NetworkPanel({ game }: NetworkPanelProps) {
         : (
           <>
             {SIMULATION_FIELDS.map((field) => (
-              <label key={field.key} style={ROW_STYLE}>
-                <span>{t(field.labelKey)}</span>
-                <input
-                  type="number"
-                  min="0"
-                  max={String(field.max)}
-                  step="1"
-                  style={NUMBER_STYLE}
-                  value={String(simulation[field.key] ?? 0)}
-                  data-toyart-net-sim={field.key}
-                  onChange={(event) =>
-                    client.simulation.set({
-                      [field.key]: Number((event.currentTarget as HTMLInputElement).value),
-                    })}
-                />
-              </label>
+              <SimulationInput
+                key={field.key}
+                client={client}
+                field={field}
+                label={t(field.labelKey)}
+                value={simulation[field.key] ?? 0}
+              />
             ))}
             <label style={ROW_STYLE}>
               <span>{t("engine.net.panel.json")}</span>

@@ -1582,6 +1582,9 @@ tween(world, toy, "mesh.offset.rotationDeg.y", { by: 90, duration: 1 }); // Afte
 - Level: error (`connect()` rejects; `game.room` shows the reconnecting Screen and keeps retrying)
 - Factory: `realtimeErrors.connectionFailed` in `@toyart/net`
 - Raised by: the WebSocket to `/ws` cannot open, or no `Welcome` arrives within 10 s of the `Hello`
+- Details: `stage` is `"open"` when the socket never opened and `"handshake"` when it opened and
+  then failed (a refusal such as `serverFull`, no Welcome, a drop). A first connection failing at
+  `"open"` makes `game.room` "offline"; at `"handshake"` it keeps reconnecting.
 - Fix: start the Game server (`deno task dev`; Vite alone has no `/ws`), check that `serverUrl`
   points at it, and add the page's origin to `ToyArt:Realtime:AllowedOrigins` when the page is
   served from another origin (the server then logs TAE8901).

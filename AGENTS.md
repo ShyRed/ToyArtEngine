@@ -2,19 +2,18 @@
 
 ToyArtEngine is a web game engine for 3D and 2.5D games with a handcrafted **toy art** look:
 TypeScript client engine (Deno, three.js WebGPU, Rapier) plus a C# .NET 11 Native AOT server
-(ASP.NET Core, SQLite). Status: pre-alpha, milestone M08 "Editor v1" (F1 lazily loads
-`@toyart/editor` into the running Game: Edit State and Test Runs that restore exactly, Editor
-Commands with undo, picking, SVG Gizmos with 2.5D snapping, a View Override camera, the
-schema-driven inspector, Prefab editing, saving through the Game server with conflict merge and
-Drafts, Level format v3 and Level management, Editor Extensions, Behavior hot reload; no editor in
-a production build without the opt-in) on top of M07 "First Game Template", M06 "Server
-Foundations", M05 "UI Layer", M04 "Assets, Levels and Animation", M03 "Style System v1", M02
+(ASP.NET Core, SQLite). Status: pre-alpha, milestone M09 "Protocol and Rooms" (one WebSocket per
+client with MessagePack or JSON debug messages from `protocol/schema.ts`, Rooms with Join Codes and
+quick join, owned-Entity replication validated by the server, Remote Copies interpolated on a
+shared clock, prediction of the own Player Character, resume after a drop, `game.room` with
+auto-join and connection Screens, the F2 Network panel, `deno task dev --clients N`) on top of M08
+"Editor v1", M07 "First Game Template", M06 "Server Foundations", M05 "UI Layer", M04 "Assets, Levels and Animation", M03 "Style System v1", M02
 "Physics and Character Controllers" and M01 "Hello Toy World". Binding API contracts:
-`docs/architecture/m08-runtime-api.md`, `docs/architecture/m07-runtime-api.md`,
+`docs/architecture/m09-runtime-api.md`, `docs/architecture/m08-runtime-api.md`, `docs/architecture/m07-runtime-api.md`,
 `docs/architecture/m06-runtime-api.md`, `docs/architecture/m05-runtime-api.md`,
 `docs/architecture/m04-runtime-api.md`, `docs/architecture/m03-runtime-api.md`,
 `docs/architecture/m02-runtime-api.md` and `docs/architecture/m01-runtime-api.md`; where they
-disagree, M08 wins, then M07, then M06, then M05, then M04, then M03, then M02.
+disagree, M09 wins, then M08, then M07, then M06, then M05, then M04, then M03, then M02.
 
 Readable code and an API that humans and AI agents can both use without guessing are the top goals.
 
@@ -43,6 +42,7 @@ Readable code and an API that humans and AI agents can both use without guessing
 | `tools/basis/`                       | `deno task basis:build`: the vendored Basis transcoder in `packages/render/vendor/basis/` (ADR 0067)      |
 | `tools/visual/`                      | In-repo OKLab image comparator, PNG codec and baseline acceptance for visual regression                   |
 | `tools/server/`                      | `deno task server:smoke`: the Native AOT smoke test of a published DevHost (QA-11)                        |
+| `tools/dev/`                         | `deno task dev` launcher: the DevHost, and `--clients N` guest tabs in one Room (DEV-22)                  |
 | `tools/toolchain/`                   | Client Sync script, `import-map.json` codegen, `deno task doctor`, minimum versions, TAE97xx errors       |
 | `tools/template/`                    | `deno task template:smoke`: generate, build, run and publish a Game from the template (QA-15)             |
 | `protocol/schema.ts`                 | Wire messages (single source of truth); `protocol/codegen.ts` emits `*.g.ts` and `*.g.cs`                 |
@@ -69,7 +69,7 @@ through Deno (`deno task`, `npm:` specifiers).
 | Production bundle gating check      | `deno task check:bundle`, right after `deno task build`                                                                                                                                                                                                                    |
 | Format everything (TS + C#)         | `deno task format` (`deno fmt` + `dotnet format`); check only: `deno task format:check`                                                                                                                                                                                    |
 | Format one side                     | `deno task fmt` (TypeScript) / `dotnet format` (C#, rules from `.editorconfig`)                                                                                                                                                                                            |
-| Sandbox through the DevHost (5080)  | `deno task dev` (DevHost on http://localhost:5080; it starts Vite on 5173 when nothing answers there and proxies it, HMR included)                                                                                                                                         |
+| Sandbox through the DevHost (5080)  | `deno task dev` (DevHost on http://localhost:5080; it starts Vite on 5173 when nothing answers there and proxies it, HMR included); `--clients N` (1-8) also opens N guest tabs in one Room                                                                                |
 | Sandbox with Vite alone (port 5173) | `deno task dev:vite` (no Game server: sign-in needs `deno task dev`)                                                                                                                                                                                                       |
 | Demo game dev server (port 5174)    | `deno task dev:demo`                                                                                                                                                                                                                                                       |
 | Visual regression (QA-04)           | `deno task visual` (`-- --local` for local baselines of your backend in `apps/sandbox/baselines/local/`)                                                                                                                                                                   |

@@ -59,6 +59,15 @@ export function parseNetFragment(hash: string): NetFragment {
   return { tabGuest: params.has("tab-guest"), joinCode: code === "" ? null : code };
 }
 
+/**
+ * The fragment the net glue honors (§11.1, §12): `#join=CODE` always, `#tab-guest` only when
+ * `devAllowed` (dev and automation builds; a production build ignores it).
+ */
+export function effectiveNetFragment(hash: string, devAllowed: boolean): NetFragment {
+  const fragment = parseNetFragment(hash);
+  return fragment.tabGuest && !devAllowed ? { ...fragment, tabGuest: false } : fragment;
+}
+
 /** Options `createRealtimeGlue` reads besides the Game options. */
 export interface RealtimeGlueSeams {
   /** The URL fragment (browser Games: `location.hash`). */

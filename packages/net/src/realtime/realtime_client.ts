@@ -31,7 +31,7 @@ import { MutableComponentNameTable } from "./component_name_table.ts";
 import { Heartbeat } from "./heartbeat.ts";
 import { NetStatsRecorder } from "./net_stats.ts";
 import { NetworkSimulator } from "./network_simulation.ts";
-import { realtimeErrors } from "./realtime_errors.ts";
+import { type RealtimeConnectionStage, realtimeErrors } from "./realtime_errors.ts";
 import { RealtimeRooms } from "./realtime_rooms.ts";
 import type {
   ClockSync,
@@ -178,6 +178,7 @@ class RealtimeClientImpl implements RealtimeClient {
   }
 
   close(): void {
+    const stage = this.#stage();
     this.#teardown();
     this.#clearReconnect();
     this.#resumeToken = "";
@@ -189,7 +190,7 @@ class RealtimeClientImpl implements RealtimeClient {
       realtimeErrors.notConnected({ site: `${kind}()`, status: "closed" })
     );
     this.#rejectConnect(
-      realtimeErrors.connectionFailed({ url: this.#url, reason: "close() was called" }),
+      realtimeErrors.connectionFailed({ url: this.#url, reason: "close() was called", stage }),
     );
     this.#setStatus("closed");
   }
@@ -216,7 +217,11 @@ class RealtimeClientImpl implements RealtimeClient {
     if (this.#transport === null) return;
     this.#transport.close(CLIENT_CLOSE_CODES.dropped, "dropped");
     this.#connectionLost(
-      realtimeErrors.connectionFailed({ url: this.#url, reason: "dropConnection() was called" }),
+      realtimeErrors.connectionFailed({
+        url: this.#url,
+        reason: "dropConnection() was called",
+        stage: this.#stage(),
+      }),
     );
   }
 
@@ -281,6 +286,7 @@ class RealtimeClientImpl implements RealtimeClient {
       this.#connectionLost(realtimeErrors.connectionFailed({
         url: this.#url,
         reason: error instanceof Error ? error.message : String(error),
+        stage: "open",
       }));
       return;
     }
@@ -303,15 +309,18 @@ class RealtimeClientImpl implements RealtimeClient {
         this.#connectionLost(realtimeErrors.connectionFailed({
           url: this.#url,
           reason: `the socket closed (${code}${reason === "" ? "" : ` ${reason}`})`,
+          stage: transport.opened ? "handshake" : "open",
         })),
     });
     this.#transport = transport;
     this.#handshakeTimer = this.#timers.setTimeout(() => {
       this.#handshakeTimer = null;
+      const stage = transport.opened ? "handshake" : "open";
       transport.close(CLIENT_CLOSE_CODES.timeout, "no Welcome");
       this.#connectionLost(realtimeErrors.connectionFailed({
         url: this.#url,
         reason: `no Welcome within ${HANDSHAKE_TIMEOUT_MS} ms`,
+        stage,
       }));
     }, HANDSHAKE_TIMEOUT_MS);
     this.#notify();
@@ -345,8 +354,14 @@ class RealtimeClientImpl implements RealtimeClient {
       this.#connectionLost(realtimeErrors.connectionFailed({
         url: this.#url,
         reason: error instanceof Error ? error.message : String(error),
+        stage: "handshake",
       }));
     }
+  }
+
+  /** TAE8101's `stage` for the current socket: "handshake" once it opened, else "open". */
+  #stage(): RealtimeConnectionStage {
+    return this.#transport?.opened === true ? "handshake" : "open";
   }
 
   /** Closes the current socket (if any) and stops its timers. */
@@ -455,6 +470,7 @@ class RealtimeClientImpl implements RealtimeClient {
           this.#connectionLost(realtimeErrors.connectionFailed({
             url: this.#url,
             reason: `the server disconnected (${message.data.reason})`,
+            stage: "handshake",
           }));
         }
         break;
@@ -504,6 +520,7 @@ class RealtimeClientImpl implements RealtimeClient {
           this.#connectionLost(realtimeErrors.connectionFailed({
             url: this.#url,
             reason: `no message for ${Math.round(silentMs)} ms`,
+            stage: "handshake",
           }));
         },
       },
@@ -552,6 +569,7 @@ class RealtimeClientImpl implements RealtimeClient {
           reason: `the server refused the Hello (${refused.reason}${
             refused.message === "" ? "" : `: ${refused.message}`
           })`,
+          stage: "handshake",
         }));
     }
   }

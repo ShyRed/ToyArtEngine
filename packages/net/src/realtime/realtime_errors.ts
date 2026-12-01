@@ -8,9 +8,19 @@
 
 import { defineErrors, errorTemplate } from "@toyart/core";
 
+/** Where a TAE8101 connection failure happened (`details.stage`). */
+export type RealtimeConnectionStage = "open" | "handshake";
+
 /** The catalog templates (code, title, level, text). Tests and docs read these. */
 export const realtimeErrorTemplates = {
-  connectionFailed: errorTemplate<{ url: string; reason: string }>()({
+  /**
+   * `stage` is "open" when the socket never opened (the factory threw, or it closed or timed out
+   * before `open`: a server without `/ws`) and "handshake" when it opened and then failed (a
+   * non-final `Refused`, no Welcome in time, a close or a drop after open).
+   */
+  connectionFailed: errorTemplate<
+    { url: string; reason: string; stage: RealtimeConnectionStage }
+  >()({
     code: "TAE8101",
     title: "Realtime connection failed",
     level: "error",

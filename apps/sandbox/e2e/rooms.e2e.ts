@@ -3,8 +3,9 @@
  * on a temp copy of the sandbox content (with the sandbox Vite dev server, as `server.e2e.ts`
  * starts them), then:
  *
- * 1. `--clients 2`: two browser contexts open `/?level=platformerCourse…#tab-guest`; both are
- *    separate guests (different `playerId`) in one Room (same `roomId`). Page A walks right for 2 s
+ * 1. `--clients 2`: two pages of one browser context (shared cookies, like two tabs) open
+ *    `/?level=platformerCourse…#tab-guest`; both are separate guests (different `playerId`) in one
+ *    Room (same `roomId`). Page A walks right for 2 s
  *    (held key); page B samples A's Remote Copy every Frame: x never decreases by more than 1 mm,
  *    and no Tick step exceeds 3× the median step after the first 300 ms.
  * 2. The sandbox Component `toyBadge` set on A's Player Character appears on B's copy (an opaque
@@ -12,7 +13,8 @@
  * 3. With `simulate({ latencyMs: 75, lossPercent: 2 })` on A (150 ms RTT, 2 % loss), A's own
  *    Player Character moves within 2 animation frames of a key press (Prediction).
  * 4. `dropConnection()` on A: the client reconnects and resumes, same `playerId` and Room, within
- *    5 s.
+ *    5 s. Then the F2 Network panel on A: simulator inputs, JSON toggle, traffic rows, Drop
+ *    connection (`rooms_network_panel.ts`).
  * 5. Version mismatch: `routeWebSocket("**\/ws")` answers the Hello with an encoded
  *    `Refused{ versionMismatch }`; `[data-toy-screen="engine.net.versionMismatch"]` shows a Reload
  *    button.
@@ -52,6 +54,7 @@ import {
   waitForRoom,
 } from "./rooms_page.ts";
 import { jitterProblems } from "./rooms_jitter.ts";
+import { checkNetworkPanel } from "./rooms_network_panel.ts";
 
 /** Steps 1–4 on two tab-scoped guests. */
 async function twoTabs(browser: Browser, host: DevHost): Promise<void> {
@@ -60,7 +63,8 @@ async function twoTabs(browser: Browser, host: DevHost): Promise<void> {
   let b: RoomsPage | null = null;
   try {
     const stateA = await waitForRoom(a.page);
-    b = await openRoomsPage(browser, url);
+    // A second tab of the same browser: without #tab-guest it would restore A's session cookie.
+    b = await openRoomsPage(browser, url, { context: a.context });
     const stateB = await waitForRoom(b.page);
     // 1. Separate guests, one Room of the course.
     assertEquals(stateB.roomId, stateA.roomId, "both tabs share one Room");
@@ -177,11 +181,11 @@ async function twoTabs(browser: Browser, host: DevHost): Promise<void> {
       { playerId: before.playerId, roomId: before.roomId },
       { timeout: 5_000 },
     );
+    await checkNetworkPanel(a.page);
     assertEquals(a.consoleErrors, []);
     assertEquals(b.consoleErrors, []);
   } finally {
-    await b?.context.close();
-    await a.context.close();
+    await a.context.close(); // b's page lives in the same context
   }
 }
 

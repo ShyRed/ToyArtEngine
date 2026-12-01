@@ -19,7 +19,17 @@ Server: C# .NET 11, ASP.NET Core, SQLite. Distributed as NuGet packages, with a 
 
 ## Status
 
-**Pre-alpha, milestone M08 "Editor v1".** Press F1 in a running Game to open the in-game editor:
+**Pre-alpha, milestone M09 "Protocol and Rooms".** Two browser tabs join the same Room and see
+each other's characters move smoothly. Messages come from one shared schema and travel as
+MessagePack (or JSON for debugging) over one WebSocket per client; Rooms are listed, created, joined
+by Join Code or quick joined. Each client simulates the Entities it owns and the server validates
+their updates (speed limits, Corrections); Remote Copies are interpolated on a shared clock, the
+own Player Character is predicted, and a dropped connection resumes into the same Room. A Game
+joins a Room of its Level by itself, single-player included (a one-Player Room); the F2 Network
+panel simulates latency and loss, and `deno task dev --clients 2` opens two guest tabs in one Room.
+Guide: [docs/multiplayer.md](docs/multiplayer.md).
+
+M08 added the in-game editor: press F1 in a running Game to open it:
 Ticks stop and the Level reloads as authored; select Entities by clicking or box select, move,
 rotate and scale them with snapping Gizmos that respect the Level's 2.5D Perspective, edit any
 Component in the schema-driven inspector, make and edit Prefabs, and undo every change. Play
@@ -39,8 +49,7 @@ development, stores guest and password Accounts, Project content and uploaded As
 on disk, and publishes as a Native AOT binary for win-x64, linux-x64 and linux-arm64. M07 added
 `dotnet new toyart-game`: a small playable Game that builds against the packed engine packages, syncs
 the engine source and its npm versions into `client/` on `dotnet build`, runs with one command and
-publishes as one binary; CI generates and runs such a Game on every change. Multiplayer comes
-in later milestones. See the [roadmap](docs/roadmap/README.md).
+publishes as one binary; CI generates and runs such a Game on every change. See the [roadmap](docs/roadmap/README.md).
 
 ## Make a Game
 

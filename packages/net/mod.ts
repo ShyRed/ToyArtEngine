@@ -79,7 +79,7 @@ export type {
   WebSocketLike,
   WelcomeInfo,
 } from "./src/realtime/realtime_types.ts";
-export { realtimeErrors } from "./src/realtime/realtime_errors.ts";
+export { type RealtimeConnectionStage, realtimeErrors } from "./src/realtime/realtime_errors.ts";
 export { createRealtimeClient } from "./src/realtime/realtime_client.ts";
 export { LOSS_RETRANSMIT_MS } from "./src/realtime/network_simulation.ts";
 export { REALTIME_PATH, REALTIME_SUBPROTOCOLS } from "./src/realtime/realtime_url.ts";

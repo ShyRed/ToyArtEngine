@@ -126,6 +126,7 @@ Deno.test("no Game server: the room is offline and its methods reject with TAE81
     await game.start();
     await until(() => game.room.status === "offline");
     assertEquals(game.room.info, null);
+    assertEquals(game.room.realtime, null, "no realtime client offline");
     const error = await assertRejects(() => game.room.quickJoin());
     assert(isToyArtError(error, "TAE8111"));
     assertEquals(game.automation.state().room.status, "offline");
@@ -160,6 +161,7 @@ Deno.test("a server that answers the restore with 204 but /healthz with HTML is 
     await until(() => game.room.status === "offline");
     assertEquals(requests.includes("POST /api/auth/guest"), false, "no guest sign-in");
     assertEquals(requests.includes("GET /healthz"), true);
+    assertEquals(game.room.realtime, null, "no realtime client offline");
   } finally {
     game.stop();
   }
@@ -178,6 +180,25 @@ Deno.test("multiplayer off (the headless default): no net Plugin, room offline",
     game.stop();
   }
 });
+
+/** How many JoinRoom and QuickJoin requests the fake server received so far. */
+function requestMark(rig: ReturnType<typeof createFakeRealtimeRig>) {
+  return {
+    joinRooms: rig.server.receivedOf("JoinRoom").length,
+    quickJoins: rig.server.receivedOf("QuickJoin").length,
+  };
+}
+
+/** The Room ids of the JoinRoom requests and the number of QuickJoins after `mark`. */
+function requestsSince(
+  rig: ReturnType<typeof createFakeRealtimeRig>,
+  mark: ReturnType<typeof requestMark>,
+) {
+  return {
+    joinRoomIds: rig.server.receivedOf("JoinRoom").slice(mark.joinRooms).map((join) => join.roomId),
+    quickJoins: rig.server.receivedOf("QuickJoin").length - mark.quickJoins,
+  };
+}
 
 /** A room over a rig client with fake timers (the Welcome handler joins; no begin()). */
 function roomOver(
@@ -205,6 +226,7 @@ Deno.test("a Welcome without resume after a missed grace window rejoins the same
     const first = room.info;
     assert(first !== null, "auto-joined");
     await other.joinRoom({ roomId: first.roomId }); // keeps the Room open
+    const before = requestMark(rig);
     rig.server.dropAll();
     await rig.clock.advance(600);
     rig.server.tick(); // the grace window expires on the server
@@ -212,8 +234,10 @@ Deno.test("a Welcome without resume after a missed grace window rejoins the same
     await rig.clock.advance(0);
     assertEquals(client.status, "connected");
     assertEquals(room.info?.roomId, first.roomId);
-    const joins = rig.server.receivedOf("JoinRoom").filter((join) => join.roomId === first.roomId);
-    assert(joins.length >= 1, "rejoined by Room id");
+    assertEquals(requestsSince(rig, before), {
+      joinRoomIds: [first.roomId],
+      quickJoins: 0,
+    }, "one JoinRoom by Room id, no QuickJoin");
   } finally {
     room.dispose();
     other.close();
@@ -270,6 +294,7 @@ Deno.test("a kick closes the connection (TAE8106); Reconnect connects again and 
     assert(first !== null);
     const stay = await rig.connected();
     await stay.joinRoom({ roomId: first.roomId });
+    const before = requestMark(rig);
     rig.server.disconnect(room.playerId!, "kicked");
     await rig.clock.advance(0);
     assertEquals(room.status, "closed");
@@ -280,8 +305,64 @@ Deno.test("a kick closes the connection (TAE8106); Reconnect connects again and 
     await rig.clock.advance(0);
     assertEquals(room.status, "connected");
     assertEquals(room.info?.roomId, first.roomId);
+    assertEquals(requestsSince(rig, before), {
+      joinRoomIds: [first.roomId],
+      quickJoins: 0,
+    }, "one JoinRoom by Room id, no QuickJoin");
     stay.close();
   } finally {
     room.dispose();
+  }
+});
+
+Deno.test("a first Hello refused with serverFull keeps reconnecting; a later Welcome auto-joins", async () => {
+  const http = createFakeServer();
+  const realtime = createFakeRealtimeServer();
+  realtime.refuse = "serverFull";
+  const game = createGame({
+    headless: true,
+    serverUrl: http.url,
+    account: { enabled: true },
+    net: { fetch: withHealth(http.fetch), webSocket: realtime.webSocket },
+    multiplayer: { mode: "auto" },
+    level: ROOM_TEST,
+  });
+  try {
+    await game.start();
+    await until(() => game.room.status === "reconnecting");
+    await new Promise((resolve) => setTimeout(resolve, 20)); // the rejected connect() settles
+    assertEquals(game.room.status, "reconnecting", "a refusal after open is not offline");
+    assert(game.room.realtime !== null);
+    realtime.refuse = null;
+    void game.room.realtime.connect().catch(() => {}); // "Retry now"
+    await until(() => game.room.info !== null);
+    assertEquals(game.room.status, "connected");
+    assertEquals(game.room.info?.level, "room-test");
+  } finally {
+    game.stop();
+  }
+});
+
+Deno.test("a first socket that never opens (a server without /ws) makes the room offline", async () => {
+  const http = createFakeServer();
+  const game = createGame({
+    headless: true,
+    serverUrl: http.url,
+    account: { enabled: true },
+    net: {
+      fetch: withHealth(http.fetch),
+      webSocket: () => {
+        throw new Error("no /ws here");
+      },
+    },
+    multiplayer: { mode: "auto" },
+    level: ROOM_TEST,
+  });
+  try {
+    await game.start();
+    await until(() => game.room.status === "offline");
+    assertEquals(game.room.realtime, null);
+  } finally {
+    game.stop();
   }
 });

@@ -74,7 +74,8 @@ look. The client uses only the engine's public API: `@toyart/engine`, `@toyart/e
   to the Player require `playerInput` or exclude `netRemote`. To share a Component of the Player
   Character with other Players, list it in `multiplayer.replicate` and keep it small plain data
   (at most 4 KB). Test with several tabs at `http://localhost:5000/#tab-guest`; headless tests run
-  offline (`multiplayer.mode` defaults to `"off"` there).
+  offline: a headless Game has no server connection unless `account.enabled` is set; then pass
+  `multiplayer: { mode: "off" }` to `createGame` (this Project sets `mode: "auto"`).
 - **Do not edit generated files:** `client/.toyart/`, `client/dist/`, `client/content/schemas/`,
   `client/content/assets.manifest.json`, and the `@toyart/*` and engine npm entries of
   `client/deno.json` (Client Sync rewrites them on an engine upgrade; your own entries stay).

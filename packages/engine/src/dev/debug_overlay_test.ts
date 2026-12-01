@@ -7,11 +7,15 @@
  * @module
  */
 
-import { assertEquals } from "@std/assert";
+import { assert, assertEquals } from "@std/assert";
+import type { NetClient } from "@toyart/net";
+import { createFakeRealtimeRig } from "../../../net/src/testing/fake_realtime_rig.ts";
+import { offlineGameRoom, RealtimeGameRoom } from "../net/game_room.ts";
 import {
   backendLabel,
   debugKey,
   netRows,
+  overlayNet,
   overlayRows,
   type OverlaySnapshot,
   qualityLabel,
@@ -133,4 +137,22 @@ Deno.test("M09 §11.5: the net rows follow the M03 rows only with a realtime cli
     ["connecting · msgpack · no Room", "–"],
   );
   assertEquals(netRows({ ...net, players: 1 })[0].value, "connected · msgpack · AB2C · 1 Player");
+});
+
+Deno.test("M09 §11.5: an offline game.room has no realtime client, so no net rows", async () => {
+  assertEquals(overlayNet(undefined), null);
+  assertEquals(overlayNet(offlineGameRoom()), null);
+  const room = new RealtimeGameRoom({
+    client: createFakeRealtimeRig().client(),
+    join: "manual",
+    joinCode: null,
+    currentLevel: () => "level.room",
+  });
+  assert(overlayNet(room) !== null, "rows while the client may still connect");
+  // No Game server answered the restore: the room goes offline (begin() reads no net then).
+  await room.begin({} as NetClient, Promise.resolve("unavailable"));
+  assertEquals(room.status, "offline");
+  assertEquals(room.realtime, null);
+  assertEquals(overlayNet(room), null);
+  room.dispose();
 });

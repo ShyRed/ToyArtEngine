@@ -7,7 +7,8 @@
  * information log). With one, an Account must be signed in: the restore's, else a guest the engine
  * signs in once `/healthz` proved a Game server (a restore turned off waits for the Game's own
  * sign-in). Then the client connects; a
- * first connection that fails (a server without `/ws`) is closed and the room goes "offline".
+ * first connection whose socket never opens (a server without `/ws`, TAE8101 with
+ * `details.stage: "open"`) is closed and the room goes "offline" (`realtime` becomes null).
  * After the first Welcome, `join: "quick"` joins `#join=CODE` or quick joins the current Level. A
  * Welcome with `resumed: false` after a drop (or a reconnect after a kick, or a sign-in as another
  * Account) rejoins the last Room by id, falling back to a quick join.
@@ -120,7 +121,8 @@ export interface RealtimeGameRoomOptions {
 
 /** `game.room` of a Game with a realtime client. */
 export class RealtimeGameRoom implements GameRoom {
-  readonly realtime: RealtimeClient;
+  /** The realtime client; kept (closed) after the room went offline. */
+  readonly #client: RealtimeClient;
   readonly #options: RealtimeGameRoomOptions;
   readonly #log = getLogger("net");
   readonly #listeners = new Set<(room: GameRoom) => void>();
@@ -137,7 +139,7 @@ export class RealtimeGameRoom implements GameRoom {
   #disposed = false;
 
   constructor(options: RealtimeGameRoomOptions) {
-    this.realtime = options.client;
+    this.#client = options.client;
     this.#options = options;
     const client = options.client;
     this.#unsubscribe.push(
@@ -158,31 +160,36 @@ export class RealtimeGameRoom implements GameRoom {
     );
   }
 
+  /** The realtime client, or null once the room is offline (§11.2). */
+  get realtime(): RealtimeClient | null {
+    return this.#offline ? null : this.#client;
+  }
+
   get status(): RealtimeStatus | "offline" {
-    return this.#offline ? "offline" : this.realtime.status;
+    return this.#offline ? "offline" : this.#client.status;
   }
 
   get info(): RoomInfo | null {
-    return this.#offline ? null : this.realtime.room?.info ?? null;
+    return this.#offline ? null : this.#client.room?.info ?? null;
   }
 
   get playerId(): number | null {
-    return this.#offline ? null : this.realtime.room?.playerId ?? null;
+    return this.#offline ? null : this.#client.room?.playerId ?? null;
   }
 
   /** Reconnect attempts since the drop (the `reconnecting` Screen). */
   get attempt(): number {
-    return this.realtime.attempt;
+    return this.#client.attempt;
   }
 
   /** Milliseconds until the next reconnect attempt, or null (the `reconnecting` Screen). */
   get nextAttemptInMs(): number | null {
-    return this.realtime.nextAttemptInMs;
+    return this.#client.nextAttemptInMs;
   }
 
   /** What the connection Screens read. */
   connectionState(): ConnectionState {
-    const client = this.realtime;
+    const client = this.#client;
     const error: ToyArtError | null = client.lastError;
     const reason = error !== null && error.code === "TAE8106" ? error.details.reason : "";
     return {
@@ -197,30 +204,30 @@ export class RealtimeGameRoom implements GameRoom {
   }
 
   list(level?: string): Promise<readonly RoomInfo[]> {
-    return this.#request("list", () => this.realtime.listRooms(level));
+    return this.#request("list", () => this.#client.listRooms(level));
   }
 
   create(options: { readonly level?: string; readonly isPrivate?: boolean } = {}) {
     return this.#request("create", async () => {
       const level = options.level ?? this.#options.currentLevel();
-      return (await this.realtime.createRoom({ level, isPrivate: options.isPrivate })).info;
+      return (await this.#client.createRoom({ level, isPrivate: options.isPrivate })).info;
     });
   }
 
   join(target: { readonly joinCode: string } | { readonly roomId: string }) {
-    return this.#request("join", async () => (await this.realtime.joinRoom(target)).info);
+    return this.#request("join", async () => (await this.#client.joinRoom(target)).info);
   }
 
   quickJoin(level?: string) {
     return this.#request("quickJoin", async () => {
-      return (await this.realtime.quickJoin(level ?? this.#options.currentLevel())).info;
+      return (await this.#client.quickJoin(level ?? this.#options.currentLevel())).info;
     });
   }
 
   leave(): Promise<void> {
     return this.#request("leave", () => {
       this.#lastRoomId = null;
-      return this.realtime.leaveRoom();
+      return this.#client.leaveRoom();
     });
   }
 
@@ -279,7 +286,7 @@ export class RealtimeGameRoom implements GameRoom {
   /** `kicked` "Reconnect" and `reconnecting` "Retry now": connect (the Welcome rejoins). */
   reconnect(): void {
     if (this.#offline || this.#disposed) return;
-    this.realtime.connect().catch(() => {
+    this.#client.connect().catch(() => {
       // The status (reconnecting, closed) and the Screens tell the Player.
     });
   }
@@ -289,7 +296,7 @@ export class RealtimeGameRoom implements GameRoom {
     this.#disposed = true;
     for (const unsubscribe of this.#unsubscribe.splice(0)) unsubscribe();
     this.#listeners.clear();
-    this.realtime.close();
+    this.#client.close();
   }
 
   /** A signed-in Account appeared or changed: (re)connect for it; signed out: close. */
@@ -297,25 +304,27 @@ export class RealtimeGameRoom implements GameRoom {
     if (this.#disposed || this.#offline) return;
     if (account === null) {
       this.#accountId = null;
-      if (this.realtime.status !== "idle") this.realtime.close();
+      if (this.#client.status !== "idle") this.#client.close();
       return;
     }
     if (account.id === this.#accountId) return; // a refresh or an upgrade: the same Account
     const switching = this.#accountId !== null;
     this.#accountId = account.id;
-    if (switching && this.realtime.status !== "idle") this.realtime.close();
+    if (switching && this.#client.status !== "idle") this.#client.close();
     void this.#connect();
   }
 
   async #connect(): Promise<void> {
     try {
-      await this.realtime.connect();
+      await this.#client.connect();
     } catch (error) {
       if (this.#disposed) return;
-      // The first connection never got a Welcome and keeps retrying: a server without /ws.
+      // The first connection never got a Welcome, its socket never opened and it keeps
+      // retrying: a server without /ws. A refusal or a handshake timeout after the socket opened
+      // (stage "handshake": server full, slow) keeps reconnecting with backoff (§7.3, §7.5).
       if (
-        !this.#everWelcomed && this.realtime.status === "reconnecting" &&
-        isToyArtError(error, "TAE8101")
+        !this.#everWelcomed && this.#client.status === "reconnecting" &&
+        isToyArtError(error, "TAE8101") && error.details.stage === "open"
       ) {
         this.#goOffline(`the realtime connection failed (${error.message})`);
       }
@@ -343,13 +352,13 @@ export class RealtimeGameRoom implements GameRoom {
     try {
       switch (target.kind) {
         case "quick":
-          await this.realtime.quickJoin(target.level);
+          await this.#client.quickJoin(target.level);
           break;
         case "code":
-          await this.realtime.joinRoom({ joinCode: target.joinCode });
+          await this.#client.joinRoom({ joinCode: target.joinCode });
           break;
         case "id":
-          await this.realtime.joinRoom({ roomId: target.roomId });
+          await this.#client.joinRoom({ roomId: target.roomId });
           break;
       }
       this.#setFull(null);
@@ -377,7 +386,7 @@ export class RealtimeGameRoom implements GameRoom {
     if (this.#offline) return;
     this.#offline = true;
     this.#log.info(`No realtime connection: ${reason}; the Game runs offline.`);
-    this.realtime.close();
+    this.#client.close();
     this.#notify();
   }
 

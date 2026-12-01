@@ -38,12 +38,14 @@ Deno.test("parseDevArgs: anything but a whole number from 1 to 8 is TAE9708", ()
   assert(error.message.includes("`--clients 9`"), error.message);
 });
 
-Deno.test("clientUrls: one tab-scoped guest URL per client on the DevHost", () => {
+Deno.test("clientUrls: one tab-scoped guest URL per client on a Level with a Player Character", () => {
   assertEquals(clientUrls(2), [
-    "http://localhost:5080/#tab-guest",
-    "http://localhost:5080/#tab-guest",
+    "http://localhost:5080/?level=platformerCourse#tab-guest",
+    "http://localhost:5080/?level=platformerCourse#tab-guest",
   ]);
-  assertEquals(clientUrls(1, "http://127.0.0.1:6000"), ["http://127.0.0.1:6000/#tab-guest"]);
+  assertEquals(clientUrls(1, "http://127.0.0.1:6000"), [
+    "http://127.0.0.1:6000/?level=platformerCourse#tab-guest",
+  ]);
 });
 
 Deno.test("openerCommand: cmd /c start on Windows, open on macOS, xdg-open elsewhere", () => {

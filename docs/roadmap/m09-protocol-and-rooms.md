@@ -1,6 +1,6 @@
 # M09 Protocol and Rooms
 
-**Status:** planned · **Depends on:** [M06](m06-server-foundations.md) · **Features:** 28 · [Roadmap](README.md)
+**Status:** done (branch `feat/m09-protocol-and-rooms`; CI and merge pending) · **Depends on:** [M06](m06-server-foundations.md) · **Features:** 28 · [Roadmap](README.md)
 
 ## Goal
 

@@ -21,8 +21,8 @@ import type { AccountOptions, BrowserGameOptions, HeadlessGameOptions } from "./
 import { installNetGlue } from "./net/net_glue.ts";
 import {
   createRealtimeGlue,
+  effectiveNetFragment,
   type NetFragment,
-  parseNetFragment,
   type RealtimeGlue,
 } from "./net/realtime_glue.ts";
 import { devToolsAllowed } from "./build_flags.ts";
@@ -210,8 +210,7 @@ const NO_FRAGMENT: NetFragment = Object.freeze({ tabGuest: false, joinCode: null
  */
 function pageFragment(): NetFragment {
   const hash = (globalThis as { location?: { hash?: string } }).location?.hash ?? "";
-  const fragment = parseNetFragment(hash);
-  return fragment.tabGuest && !devToolsAllowed() ? { ...fragment, tabGuest: false } : fragment;
+  return effectiveNetFragment(hash, devToolsAllowed());
 }
 
 /**

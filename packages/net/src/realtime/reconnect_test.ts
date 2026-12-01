@@ -1,5 +1,5 @@
 import { assert, assertEquals, assertRejects } from "@std/assert";
-import { captureLogs } from "@toyart/core";
+import { captureLogs, type ToyArtError } from "@toyart/core";
 import { PROTOCOL_VERSION, type Snapshot } from "../generated/protocol.g.ts";
 import { createFakeRealtimeRig } from "../testing/fake_realtime_rig.ts";
 
@@ -210,6 +210,7 @@ Deno.test("the first failed attempt rejects connect() with TAE8101 and keeps ret
   await rig.clock.advance(10_000); // no Welcome within 10 s
   const error = await rejected;
   assertEquals((error as { code?: string }).code, "TAE8101");
+  assertEquals((error as ToyArtError).details.stage, "open", "the socket never opened");
   assertEquals(realtime.status, "reconnecting");
   assertEquals(rig.server.sockets[0].closeEvent?.code, 4001);
   await rig.clock.advance(1000);
@@ -270,4 +271,32 @@ Deno.test("with simulated latency a Refused versionMismatch before the close is 
   assertEquals(realtime.lastError?.code, "TAE8102");
   await rig.clock.advance(120_000);
   assertEquals(rig.server.sockets.length, 1, "no reconnect");
+});
+
+Deno.test("TAE8101 stage: open when the socket closes or the factory throws before open", async () => {
+  const rig = createFakeRealtimeRig({ autoAccept: false });
+  const realtime = rig.client();
+  const rejected = assertRejects(() => realtime.connect());
+  await rig.clock.advance(0);
+  rig.server.sockets[0].server.fail(); // 1006 before open
+  await rig.clock.advance(0);
+  assertEquals(((await rejected) as ToyArtError).details.stage, "open");
+  realtime.close();
+
+  const throwing = rig.client({
+    webSocket: () => {
+      throw new Error("no socket");
+    },
+  });
+  const thrown = await assertRejects(() => throwing.connect());
+  assertEquals((thrown as ToyArtError).details.stage, "open");
+  throwing.close();
+});
+
+Deno.test("TAE8101 stage: handshake when a connected socket drops", async () => {
+  const rig = createFakeRealtimeRig();
+  const realtime = await rig.connected();
+  realtime.dropConnection();
+  assertEquals(realtime.lastError?.details.stage, "handshake");
+  realtime.close();
 });

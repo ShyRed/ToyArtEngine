@@ -621,8 +621,8 @@ flowchart LR
   (`deno task dev:vite`) itself when nothing answers on 5173; `deno task dev:vite` alone still runs
   Vite without a server (and without `/ws`: the Game runs offline).
   `deno task dev --clients N` (1 to 8) waits for `/readyz` and opens N tabs at
-  `http://localhost:5080/#tab-guest`; each tab signs in as its own guest and quick joins the
-  start Level, so all of them share one Room (DEV-22). The demo
+  `http://localhost:5080/?level=platformerCourse#tab-guest`; each tab signs in as its own guest
+  and quick joins the platformer course, so all of them share one Room (DEV-22). The demo
   (`deno task dev:demo`, port 5174) stays Vite-only. The DevHost imports the same
   `ToyArtEngine.Client` targets a Game uses, with Client Sync off and its client folder set to
   `apps/sandbox`, so the engine repo never packs to build or run (DIST-10,

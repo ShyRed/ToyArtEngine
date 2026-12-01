@@ -24,18 +24,20 @@ export interface RoomsPage {
 }
 
 /**
- * A new context (its own storage, so its own guest) with one page at `url`; waits until the Game is
- * ready unless `ready` is false.
+ * One page at `url`, in `options.context` when given (tabs of one browser: shared cookies, as
+ * `deno task dev --clients` opens them) or else in a new context; waits until the Game is ready
+ * unless `ready` is false.
  */
 export async function openRoomsPage(
   browser: Browser,
   url: string,
   options: {
     readonly ready?: boolean;
+    readonly context?: BrowserContext;
     readonly setup?: (context: BrowserContext) => Promise<void>;
   } = {},
 ): Promise<RoomsPage> {
-  const context = await browser.newContext({
+  const context = options.context ?? await browser.newContext({
     // Small: two SwiftShader pages share the CPU with the DevHost; the test reads state, not pixels.
     viewport: { width: 320, height: 180 },
     deviceScaleFactor: 1,

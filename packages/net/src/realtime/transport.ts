@@ -115,6 +115,7 @@ export class RealtimeTransport {
   #outTimer: number | null = null;
   #inTimer: number | null = null;
   #closed = false;
+  #opened = false;
   /** The socket closed while received frames still waited for their simulated delay. */
   #socketGone = false;
   /** The close event held back until those frames are delivered. */
@@ -127,6 +128,7 @@ export class RealtimeTransport {
     socket.binaryType = "arraybuffer";
     socket.onopen = () => {
       if (this.#closed) return;
+      this.#opened = true;
       this.#hooks.onOpen();
       this.#flushOutgoing();
     };
@@ -148,6 +150,11 @@ export class RealtimeTransport {
     socket.onerror = () => {
       // A close event always follows an error; the reconnect path runs from there.
     };
+  }
+
+  /** True once the socket opened (TAE8101's `stage` tells a missing `/ws` from a refusal). */
+  get opened(): boolean {
+    return this.#opened;
   }
 
   /** True once `close()` ran or the socket closed. */

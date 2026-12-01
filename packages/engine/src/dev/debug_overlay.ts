@@ -336,8 +336,11 @@ export function createDebugOverlay(
   };
 }
 
-/** The network part of a refresh, or null without a realtime client. */
-function overlayNet(room: GameRoom | undefined): OverlayNet | null {
+/**
+ * The network part of a refresh, or null without a realtime client (an offline `game.room` has
+ * none, so the overlay shows no net rows then).
+ */
+export function overlayNet(room: GameRoom | undefined): OverlayNet | null {
   const client = room?.realtime ?? null;
   if (room === undefined || client === null) return null;
   const info = room.info;

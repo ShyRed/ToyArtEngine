@@ -1104,6 +1104,12 @@ reconnecting** (`status` "reconnecting"). A caller that wants to stop calls `clo
 `unauthorized` (retry without the Resume Token) and `jsonDebugDisabled` (switch to MessagePack)
 continue the same `connect()`.
 
+Implementation note (review): TAE8101 carries `details.stage` (`RealtimeConnectionStage`,
+exported by `@toyart/net`): "open" when the socket never opened (the factory threw, or it closed
+or the 10 s handshake timer fired before `open`), "handshake" when it opened and then failed (a
+non-final `Refused`, no Welcome in time, a close, a server `Disconnect`, a heartbeat timeout or
+`dropConnection()`). The transport's `opened` flag tells them apart.
+
 Implementation note (C1): `lastError` is set on every non-final drop (TAE8101, or TAE8107 for
 an undecodable message), cleared by a Welcome (except the TAE8105 of a missed resume), and
 cleared by `close()`. `welcome` stays set while "reconnecting" and becomes null on `close()` and
@@ -1981,7 +1987,13 @@ own sign-in. A sign-in as
 another Account closes the connection and connects again for the new one (the Welcome then
 rejoins the Room); a sign-out closes it. A first `connect()` that fails with TAE8101 while the
 client keeps reconnecting and never got a Welcome (a server without `/ws`) is closed and the room
-goes "offline" with one information line. The quick join: `#join=CODE` refused with `notFound`
+goes "offline" with one information line.
+
+Implementation note (review): only a first failure whose socket never opened (TAE8101 with
+`details.stage: "open"`) makes the room "offline". A refusal after open (`serverFull`,
+`helloTimeout`, ...) or a handshake timeout after open keeps the room "reconnecting" with backoff
+(§7.3, §7.5), so a full or slow server at page load does not turn multiplayer off. Once offline,
+`game.room.realtime` is null (the closed client stays private), as §11.2 says. The quick join: `#join=CODE` refused with `notFound`
 falls back to a quick join of the current Level; `full` shows `roomFull`; other refusals log a
 warning. The rejoin target is the last joined Room; it is forgotten on `leave()` and on `RoomLeft`
 with reason `left` or `roomClosed`, and kept on `kicked`, `replaced` and `graceExpired`, so
@@ -2059,6 +2071,11 @@ DevHost's process tree (`taskkill /T` on Windows); the task exits with the DevHo
 Implementation note (D): `#tab-guest` is read once in `createGame` (`location.hash`, honored in
 dev and automation builds only) and becomes the default of `NetGlue.beginRestore()`; it also works
 with `account.restore: false`.
+
+Implementation note (review): `--clients N` opens `http://localhost:5080/?level=platformerCourse#tab-guest`
+instead of `/#tab-guest`. The sandbox's start Level (`hello`) has no Player Character, so tabs on it
+would share a Room with nothing moving; the platformer course is the Level `rooms.e2e.ts` covers
+(`CLIENTS_LEVEL` in `tools/dev/dev.ts`).
 
 ---
 
@@ -2247,6 +2264,17 @@ state, may overshoot by a few mm). A Tick step counts the Ticks the sampling pag
 (`time.droppedTicks`): an overloaded page runs fewer Ticks than its clock while the copy follows
 the server clock. The version mismatch uses `context.routeWebSocket`; the headless clients quick
 join `level.headless-e2e`. Locally (Windows) the file takes about 20 s after the DevHost build.
+
+Implementation note (review): the two tabs of step 1 are two pages of **one** browser context
+(shared cookies, as `deno task dev --clients` opens them), not two contexts, so different
+`playerId`s prove that `#tab-guest` skips the cookie restore. After step 4 the test drives the F2
+Network panel on A (`rooms_network_panel.ts`): the three simulator inputs set
+`simulation.settings`, the JSON toggle switches to "json" and back, the traffic table has rows and
+Drop connection reconnects. That test found the inputs losing typed values: the panel re-renders
+on every traffic change and wrote the stored setting back over a half-typed number before
+`change`. Each input now applies every valid number on `input` and keeps its typed text while
+focused (`SimulationInput` in `network_panel.tsx`). The `#tab-guest` glue and its production gate
+(`effectiveNetFragment` in `realtime_glue.ts`) have unit tests in `net_glue_test.ts`.
 
 ---
 
