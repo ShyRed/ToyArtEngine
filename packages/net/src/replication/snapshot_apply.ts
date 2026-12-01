@@ -21,6 +21,8 @@ import type { RemoteRecord, ReplicationState } from "./replication_state.ts";
 
 /** Holds longer than 1.5 server Ticks without a transform count as standing still. */
 const HOLD_GAP_TICKS = 1.5;
+/** Squared speed (m²/s²) below which a copy's last velocity counts as standing still (1 cm/s). */
+const STILL_SPEED_SQ = 0.01 * 0.01;
 
 /** Applies one Snapshot to the remote records (and the data of materialized copies). */
 export function applySnapshot(world: World, state: ReplicationState, snapshot: Snapshot): void {
@@ -94,6 +96,11 @@ function applyUpdate(
 ): void {
   if (update.level !== null) record.level = update.level;
   if (update.transform !== null || update.velocity !== null) {
+    // Only a copy that stood still (its last velocity was zero) gets the hold state: a moving
+    // Owner whose update missed a server Tick (a slow Frame) is still moving, and its
+    // extrapolation must not be pulled back to the old pose.
+    const v = record.velocity;
+    const stoodStill = v.x * v.x + v.y * v.y + v.z * v.z < STILL_SPEED_SQ;
     if (update.transform !== null) {
       const chunkSize = state.options.client.welcome!.chunkSizeMeters;
       dequantizePosition(update.transform, chunkSize, record.position);
@@ -105,7 +112,7 @@ function applyUpdate(
       record.position,
       record.rotation,
       record.velocity,
-      holdGapMs,
+      stoodStill ? holdGapMs : Infinity,
     );
   }
   applyBlobs(world, state, record, update.components, update.removedComponents);

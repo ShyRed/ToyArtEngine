@@ -128,3 +128,39 @@ Deno.test("Remote Copies are shown at server time − 100 ms, advancing with the
     game.dispose();
   }
 });
+
+Deno.test("a moving copy whose update missed server Ticks keeps moving (no hold state)", async () => {
+  const game = await createReplicationTestGame();
+  try {
+    const { world, client, simulation } = game;
+    client.enterRoom(1, 1);
+    client.deliver(
+      "Snapshot",
+      testSnapshot({
+        full: true,
+        serverTimeMs: 1000,
+        spawns: [testSpawn({
+          netId: 4,
+          transform: netTransformAt({ x: 0, y: 1, z: 0 }),
+          velocity: { x: 7000, y: 0, z: 0 },
+        })],
+      }),
+    );
+    // The Owner's next update missed two server Ticks (a slow Frame on its side).
+    client.deliver(
+      "Snapshot",
+      testSnapshot({
+        serverTimeMs: 1150,
+        updates: [testUpdate({ netId: 4, transform: netTransformAt({ x: 1.05, y: 1, z: 0 }) })],
+      }),
+    );
+    client.serverNowMs = 1175; // render time 1075: halfway between the two states
+    simulation.step(1);
+    simulation.step(1);
+    const copy = replicationOf(world)!.entities()[0].entity!;
+    const position = (componentsOf(world, copy).transform as { position: Vec3 }).position;
+    assertAlmostEquals(position.x, 0.525, 1e-3);
+  } finally {
+    game.dispose();
+  }
+});

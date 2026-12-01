@@ -1,6 +1,7 @@
 /**
  * The debug overlay's rows (DEV-08, §8.4 of the M01 contract, §10.4 of the M02 contract) and its
- * keys (F3 overlay, F4 physics debug view), plus the M03 rows (quality, style, programs; §12.6). The DOM part is covered by
+ * keys (F3 overlay, F4 physics debug view), plus the M03 rows (quality, style, programs; §12.6)
+ * and the M09 network rows (§11.5). The DOM part is covered by
  * `apps/sandbox/e2e/hello.e2e.ts`, which reads `[data-toyart-overlay-backend]`.
  *
  * @module
@@ -10,6 +11,7 @@ import { assertEquals } from "@std/assert";
 import {
   backendLabel,
   debugKey,
+  netRows,
   overlayRows,
   type OverlaySnapshot,
   qualityLabel,
@@ -31,6 +33,7 @@ const snapshot: OverlaySnapshot = {
   style: { blend: { diorama: 0.7, storybook: 0.3 }, layers: 2, transitioning: true },
   programs: 38,
   rebuilds: 0,
+  net: null,
 };
 
 Deno.test("the overlay shows the §8.4 values in order", () => {
@@ -102,4 +105,32 @@ Deno.test("backend labels", () => {
   assertEquals(backendLabel("webgpu"), "WebGPU");
   assertEquals(backendLabel("webgl2"), "WebGL2");
   assertEquals(backendLabel("none"), "none");
+});
+
+Deno.test("M09 §11.5: the net rows follow the M03 rows only with a realtime client", () => {
+  assertEquals(overlayRows(snapshot).some((row) => row.key === "net"), false);
+  const net = {
+    status: "connected",
+    encoding: "msgpack",
+    joinCode: "AB2C",
+    players: 2,
+    rttMs: 34.4,
+    jitterMs: 3.2,
+    inBytesPerSecond: 1234,
+    outBytesPerSecond: 812,
+    lossPercent: 2,
+  };
+  const rows = overlayRows({ ...snapshot, net });
+  assertEquals(rows.slice(-4), [
+    { key: "net", label: "Net", value: "connected · msgpack · AB2C · 2 Players" },
+    { key: "rtt", label: "RTT", value: "34 ± 3 ms" },
+    { key: "bandwidth", label: "Bandwidth", value: "1.2 in / 0.8 out kB/s" },
+    { key: "loss", label: "Loss", value: "2.0 %" },
+  ]);
+  assertEquals(
+    netRows({ ...net, status: "connecting", joinCode: null, players: 0, rttMs: Number.NaN })
+      .slice(0, 2).map((row) => row.value),
+    ["connecting · msgpack · no Room", "–"],
+  );
+  assertEquals(netRows({ ...net, players: 1 })[0].value, "connected · msgpack · AB2C · 1 Player");
 });

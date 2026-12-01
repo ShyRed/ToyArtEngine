@@ -1,0 +1,170 @@
+/**
+ * Engine wiring of realtime multiplayer (M09 contract §11): one realtime client per Game, the
+ * replication Plugin ("net") over it, `game.room` and the connection Screens.
+ *
+ * `createRealtimeGlue` runs in `createGame` before the Simulation exists (Plugins are fixed then):
+ * a Game with `multiplayer.mode` "auto" (the browser default) and a net client gets a realtime
+ * client that stays idle, and the replication Plugin, whose Systems return at once until a Room is
+ * joined (invariant 8). `game.start()` calls `begin()` once the first Level is loaded (§11.3).
+ *
+ * The engine's choices for the replication seams (§11.1): `findPlayerCharacter` is the first Entity
+ * with `playerInput` and `transform`, `currentLevel` the Level key of `realtime_options.ts`, and
+ * `applyCorrection` the physics `teleport` (keeping the velocity the Correction set).
+ *
+ * The URL fragment (§11.1, §12): `#join=CODE` names the Room a quick-joining Game joins first;
+ * `#tab-guest` (dev and automation builds only) signs each tab in as its own non-persistent guest.
+ *
+ * Internal module.
+ *
+ * @module
+ */
+
+import type { EntityId, Plugin, Quat, Vec3, World } from "@toyart/core";
+import {
+  createRealtimeClient,
+  createReplicationPlugin,
+  DEFAULT_REPLICATED,
+  type NetClient,
+  type RealtimeClient,
+  type WebSocketFactory,
+} from "@toyart/net";
+import { teleport } from "@toyart/physics";
+import type { GameOptionsBase } from "../game_options.ts";
+import { engineInfo } from "../package_info.ts";
+import type {} from "../player_input.ts";
+import { RealtimeGameRoom } from "./game_room.ts";
+import { accessTokenTrackerOf, type RestoreOutcome } from "./net_glue.ts";
+import { realtimeAccessToken } from "./realtime_token.ts";
+import {
+  createCurrentLevelKey,
+  type ResolvedMultiplayer,
+  resolveMultiplayer,
+} from "./realtime_options.ts";
+
+/** What the URL fragment asks of the net glue (§11.1, §12). */
+export interface NetFragment {
+  /** `#tab-guest`: sign in a tab-scoped guest instead of the cookie restore. */
+  readonly tabGuest: boolean;
+  /** `#join=CODE` (trimmed, upper case), or null. */
+  readonly joinCode: string | null;
+}
+
+/**
+ * Parses a URL fragment such as `#tab-guest&join=ab12`: `&`-separated parameters, `tab-guest`
+ * without a value, `join=` with a Join Code. Unrelated parameters are ignored.
+ */
+export function parseNetFragment(hash: string): NetFragment {
+  const params = new URLSearchParams(hash.replace(/^#/, ""));
+  const code = params.get("join")?.trim().toUpperCase() ?? "";
+  return { tabGuest: params.has("tab-guest"), joinCode: code === "" ? null : code };
+}
+
+/** Options `createRealtimeGlue` reads besides the Game options. */
+export interface RealtimeGlueSeams {
+  /** The URL fragment (browser Games: `location.hash`). */
+  readonly fragment?: NetFragment;
+  /** Headless Games: `HeadlessGameOptions.net.webSocket`. */
+  readonly webSocket?: WebSocketFactory;
+}
+
+/** One Game's realtime wiring. */
+export class RealtimeGlue {
+  readonly options: ResolvedMultiplayer;
+  readonly client: RealtimeClient;
+  /** Plugin "net" (replication), appended to the Game's Plugins. */
+  readonly plugin: Plugin;
+  /** `game.room`. */
+  readonly room: RealtimeGameRoom;
+  readonly #net: NetClient;
+  #world: World | null = null;
+  #begun = false;
+
+  constructor(options: ResolvedMultiplayer, net: NetClient, seams: RealtimeGlueSeams) {
+    this.options = options;
+    this.#net = net;
+    const tracker = accessTokenTrackerOf(net);
+    this.client = createRealtimeClient({
+      serverUrl: net.serverUrl,
+      accessToken: tracker === undefined ? () => null : realtimeAccessToken(net, tracker),
+      encoding: options.encoding,
+      webSocket: seams.webSocket,
+      engineVersion: engineInfo.version,
+    });
+    const currentLevel = createCurrentLevelKey();
+    this.plugin = createReplicationPlugin({
+      client: this.client,
+      replicate: [...DEFAULT_REPLICATED, ...options.replicate],
+      findPlayerCharacter,
+      currentLevel,
+      playerPrefab: options.playerPrefab,
+      spawnRemote: options.spawnRemote,
+      remoteStrip: options.remoteStrip,
+      applyCorrection,
+      interpolationDelayMs: options.interpolationDelayMs,
+      extrapolationLimitMs: options.extrapolationLimitMs,
+    });
+    this.room = new RealtimeGameRoom({
+      client: this.client,
+      join: options.join,
+      joinCode: seams.fragment?.joinCode ?? null,
+      currentLevel: () => (this.#world === null ? "" : currentLevel(this.#world)),
+    });
+  }
+
+  /** Binds the glue to its Game's World (createGame, once the Simulation exists). */
+  attach(world: World): void {
+    this.#world = world;
+    glues.set(world, this);
+  }
+
+  /** §11.3 step 1, after `game.start()`; once. */
+  begin(outcome: Promise<RestoreOutcome>): void {
+    if (this.#begun) return;
+    this.#begun = true;
+    void this.room.begin(this.#net, outcome);
+  }
+
+  /** Closes the connection and forgets the World (game.stop()). */
+  dispose(): void {
+    this.room.dispose();
+    if (this.#world !== null) glues.delete(this.#world);
+    this.#world = null;
+  }
+}
+
+/**
+ * The realtime wiring of a Game, or null when it has none: `multiplayer.mode` "off" (the headless
+ * default), or no net client (`account.enabled` false, no page origin).
+ */
+export function createRealtimeGlue(
+  options: GameOptionsBase,
+  kind: "browser" | "headless",
+  net: NetClient | null,
+  seams: RealtimeGlueSeams = {},
+): RealtimeGlue | null {
+  const resolved = resolveMultiplayer(options.project?.multiplayer, options.multiplayer, kind);
+  if (resolved.mode === "off" || net === null) return null;
+  return new RealtimeGlue(resolved, net, seams);
+}
+
+const glues = new WeakMap<World, RealtimeGlue>();
+
+/** The realtime wiring of `world`'s Game, or undefined without one. */
+export function realtimeGlueOf(world: World): RealtimeGlue | undefined {
+  return glues.get(world);
+}
+
+/** §11.1: the first Entity (lowest id) with `playerInput` and `transform`, or null. */
+export function findPlayerCharacter(world: World): EntityId | null {
+  let found: EntityId | null = null;
+  for (const entity of world.entities) {
+    if (entity.playerInput === undefined || entity.transform === undefined) continue;
+    if (found === null || entity.id < found) found = entity.id;
+  }
+  return found;
+}
+
+/** §11.1: Corrections move the owned Entity through the physics teleport, keeping its velocity. */
+function applyCorrection(world: World, entity: EntityId, position: Vec3, rotation: Quat): void {
+  teleport(world, entity, position, { rotation, keepVelocity: true });
+}

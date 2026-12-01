@@ -27,6 +27,7 @@ import type { SettingsStore } from "./settings/settings_store.ts";
 import type { ConsoleCommands } from "./dev/console/console_commands.ts";
 import type { AssetRegistry } from "@toyart/assets";
 import type { NetClient } from "@toyart/net";
+import type { GameRoom } from "./net/game_room.ts";
 import type {
   DumpWorldOptions,
   LevelRequestOptions,
@@ -76,6 +77,11 @@ export interface GameBase {
    * M06 §13), or null when `account.enabled` is false (the headless default).
    */
   readonly net: NetClient | null;
+  /**
+   * The Game's Room (M09 §11.2): status, the joined Room, the realtime client and the join methods.
+   * Status "offline" without realtime (`multiplayer.mode` "off", no Game server, headless default).
+   */
+  readonly room: GameRoom;
   /** hashWorld(world, options) (core §3.5 of the M02 contract): the State Hash. */
   stateHash(options?: HashWorldOptions): number;
   readonly state: GameState;

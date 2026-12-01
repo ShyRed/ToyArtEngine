@@ -1,7 +1,8 @@
 /**
  * I15 (M05 §1): visible engine text is localized. No string literal is assigned to `textContent`,
  * a `label:` / `text:` / `title:` property, or an `aria-label` / `title` attribute (DOM or JSX)
- * under `packages/ui/src/widgets/` and `packages/engine/src/dev/`; those places take String Table
+ * under `packages/ui/src/widgets/`, `packages/engine/src/dev/` and `packages/engine/src/net/` (the
+ * M09 connection Screens); those places take String Table
  * keys (`engine.*`) instead. Tests and benches are excluded; Console Command `doc` strings are API
  * documentation and are not matched. A template literal that starts with an interpolation (a
  * Bound's debug label such as `${label}.fill`) is computed, not literal text.
@@ -15,7 +16,12 @@
 import { assertEquals } from "@std/assert";
 
 const repoRoot = new URL("../../../", import.meta.url);
-const SCANNED = ["packages/ui/src/widgets/", "packages/engine/src/dev/"];
+const SCANNED = [
+  "packages/ui/src/widgets/",
+  "packages/engine/src/dev/",
+  // M09 §11.4: the connection Screens.
+  "packages/engine/src/net/",
+];
 const EXCLUDED = /(_test|_bench|_kit|test_support)\.tsx?$/;
 const EXEMPT = new Set(["packages/engine/src/dev/debug_overlay.ts"]);
 

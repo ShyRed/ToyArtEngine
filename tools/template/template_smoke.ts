@@ -8,7 +8,9 @@
  * 3. `run`: the first `dotnet build` syncs the client (Engine Stamp, engine copy, Managed Imports
  *    equal to the engine repo's import maps, I3); a second build changes no file under `client/`
  *    (I2); `deno task check` in `client/`; `dotnet run` in Development, then Playwright (SwiftShader
- *    Chromium) waits for `window.__toyart.state().ready`, then F1 enters Edit Mode
+ *    Chromium) waits for `window.__toyart.state().ready`, then for the automatic Room join
+ *    (`__toyart.state().room.status === "connected"` with a Room id within 10 s, M09 §15.3), then
+ *    F1 enters Edit Mode
  *    (`[data-toyart-editor]`, M08 §21.3) and F1 again leaves it, with no console errors; the
  *    process tree is stopped; a build with Deno removed from PATH (stamp deleted) fails with TAE9701 (DEV-21).
  * 4. `aot`: `dotnet publish -c Release -r <runner rid>` and the `server:smoke` checks
@@ -63,6 +65,8 @@ const SERVER_TIMEOUT_MS = 150_000;
 const CLIENT_TIMEOUT_MS = 90_000;
 /** SwiftShader on a CI runner compiles shaders slowly before the first Frame. */
 const READY_TIMEOUT_MS = 90_000;
+/** M09 §15.3: the Game auto-joins a Room this soon after its first Frame. */
+const ROOM_TIMEOUT_MS = 10_000;
 
 const REPO_ROOT = localPath(new URL("../../", import.meta.url));
 
@@ -328,11 +332,31 @@ async function firstFrame(origin: string, deadline: number): Promise<void> {
       undefined,
       { timeout: timeoutWithin(deadline, Date.now(), READY_TIMEOUT_MS) },
     );
+    await roomJoined(page, deadline);
     await editorRoundTrip(page, deadline);
     if (errors.length > 0) throw new Error(`console errors:\n  ${errors.join("\n  ")}`);
   } finally {
     await chrome.close();
   }
+}
+
+/** `__toyart.state().room` of the page (M09 §11.6). */
+type RoomProbe = { __toyart?: { state(): { room?: { status: string; roomId: string | null } } } };
+
+/**
+ * M09 §15.3: after the first Frame the template Game signs in, connects to `/ws` and quick joins a
+ * Room of its start Level by itself, within {@link ROOM_TIMEOUT_MS}.
+ */
+async function roomJoined(page: Page, deadline: number): Promise<void> {
+  await page.waitForFunction(
+    () => {
+      const room = (globalThis as unknown as RoomProbe).__toyart?.state().room;
+      return room?.status === "connected" && room.roomId !== null;
+    },
+    undefined,
+    { timeout: timeoutWithin(deadline, Date.now(), ROOM_TIMEOUT_MS) },
+  );
+  console.log("template:smoke: the Game auto-joined a Room");
 }
 
 /** `__toyart.state().editor.mode` of the page. */

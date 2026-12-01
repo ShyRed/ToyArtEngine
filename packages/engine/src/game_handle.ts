@@ -49,6 +49,8 @@ import type { SettingsStore, SettingsStoreInternal } from "./settings/settings_s
 import type { ConsoleCommands, ConsoleCommandsInternal } from "./dev/console/console_commands.ts";
 import type { NetClient } from "@toyart/net";
 import { netGlueOf } from "./net/net_glue.ts";
+import { type GameRoom, offlineGameRoom } from "./net/game_room.ts";
+import { realtimeGlueOf } from "./net/realtime_glue.ts";
 import { type UploadsManifestWatch, watchUploadsManifest } from "./net/uploads_manifest.ts";
 import { registerStyleDocuments } from "./glue/style_documents.ts";
 import type { EditorControlInternal } from "./editor/editor_control.ts";
@@ -72,6 +74,7 @@ export abstract class GameHandle implements GameBase {
   readonly settings: SettingsStore;
   readonly commands: ConsoleCommands;
   readonly net: NetClient | null;
+  readonly room: GameRoom;
 
   protected readonly simulation: Simulation;
   protected readonly logBook: LogBook;
@@ -116,6 +119,7 @@ export abstract class GameHandle implements GameBase {
     this.settings = this.world.resource("settings");
     this.commands = this.world.resource("consoleCommands");
     this.net = this.world.resource("net");
+    this.room = realtimeGlueOf(this.world)?.room ?? offlineGameRoom();
     (this.commands as ConsoleCommandsInternal).attachGame(this);
     const host: AutomationHost = {
       game: this,
@@ -156,6 +160,9 @@ export abstract class GameHandle implements GameBase {
     if (this.#state === "stopped") return; // stop() was called while starting
     this.#state = "running";
     this.#ready = true;
+    // M09 §11.3: realtime starts once the first Level is loaded and the restore has answered.
+    const outcome = netGlueOf(this.world)?.restoreOutcome() ?? Promise.resolve("skipped" as const);
+    realtimeGlueOf(this.world)?.begin(outcome);
   }
 
   /**
@@ -297,6 +304,7 @@ export abstract class GameHandle implements GameBase {
       this.stopPlatform();
       this.#uploads?.dispose();
       this.#uploads = null;
+      realtimeGlueOf(this.world)?.dispose(); // closes the realtime connection
       netGlueOf(this.world)?.dispose(); // a pending Account settings upload is sent (keepalive)
       const settings = this.settings as SettingsStoreInternal;
       settings.flushToStorage(); // a change made in the last Frame still reaches storage

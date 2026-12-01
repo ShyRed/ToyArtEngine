@@ -19,6 +19,7 @@
 import { getLogger, isToyArtError, type World } from "@toyart/core";
 import { type AccountInfo, createNetClient, type NetClient } from "@toyart/net";
 import type { AccountOptions, GameOptionsBase, HeadlessGameOptions } from "../game_options.ts";
+import { type AccessTokenTracker, createAccessTokenTracker } from "./realtime_token.ts";
 import type { SettingsStoreInternal } from "../settings/settings_store.ts";
 import {
   createSettingsMirror,
@@ -39,11 +40,24 @@ export interface NetStatus {
   readonly pendingSettingsUpload: boolean;
 }
 
+/**
+ * How the start-up sign-in ended (M09 §11.3): "answered" (the Game server answered, with or
+ * without a session), "unavailable" (no Game server: TAE8001, e.g. Vite alone) or "skipped"
+ * (`account.restore` is false).
+ */
+export type RestoreOutcome = "answered" | "unavailable" | "skipped";
+
 /** The net wiring of one Game. */
 export interface NetGlue {
   readonly client: NetClient;
-  /** Starts restore → Account settings (start(), before the Plugins load). Once per Game. */
-  beginRestore(): void;
+  /**
+   * Starts restore → Account settings (start(), before the Plugins load). Once per Game. With
+   * `tabGuest` (M09 §12, `#tab-guest` in dev and automation builds) it skips the cookie restore and
+   * signs in a tab-scoped guest (`guest({ persistent: false })`) instead.
+   */
+  beginRestore(options?: { readonly tabGuest?: boolean }): void;
+  /** How the start-up sign-in ended; "skipped" when it never began. Never rejects. */
+  restoreOutcome(): Promise<RestoreOutcome>;
   /** Waits for the restore, at most `restoreTimeoutMs` after it began; never rejects. */
   beforeFirstFrame(): Promise<void>;
   /** The automation snapshot. */
@@ -66,7 +80,10 @@ export function createGameNetClient(
   const fetch = kind === "headless" ? (options as HeadlessGameOptions).net?.fetch : undefined;
   const explicit = options.account?.enabled === true || options.serverUrl !== undefined;
   try {
-    return createNetClient({ serverUrl: options.serverUrl, fetch });
+    const tracker = createAccessTokenTracker(fetch);
+    const client = createNetClient({ serverUrl: options.serverUrl, fetch: tracker.fetch });
+    trackers.set(client, tracker);
+    return client;
   } catch (error) {
     if (!explicit && isToyArtError(error, "TAE8006")) return null;
     throw error;
@@ -74,19 +91,29 @@ export function createGameNetClient(
 }
 
 const glues = new WeakMap<World, NetGlue>();
+const trackers = new WeakMap<NetClient, AccessTokenTracker>();
+
+/** The access tokens seen by a client `createGameNetClient` made (M09 §11.3), else undefined. */
+export function accessTokenTrackerOf(client: NetClient): AccessTokenTracker | undefined {
+  return trackers.get(client);
+}
 
 /** The net wiring of `world`'s Game, or undefined when `game.net` is null. */
 export function netGlueOf(world: World): NetGlue | undefined {
   return glues.get(world);
 }
 
-/** Wires `client` to the Game of `world` (createGame, after the settings store is attached). */
+/**
+ * Wires `client` to the Game of `world` (createGame, after the settings store is attached).
+ * `startup.tabGuest` (M09 §12) is what `beginRestore()` does without options.
+ */
 export function installNetGlue(
   world: World,
   client: NetClient,
   settings: SettingsStoreInternal,
   account: AccountOptions = {},
   page?: Partial<PageHideTarget>,
+  startup: { readonly tabGuest?: boolean } = {},
 ): NetGlue {
   const log = getLogger("net");
   const restoreTimeoutMs = account.restoreTimeoutMs ?? DEFAULT_RESTORE_TIMEOUT_MS;
@@ -96,6 +123,7 @@ export function installNetGlue(
   let lastAccountId: string | null = null;
   let sync: Promise<void> = Promise.resolve();
   let restore: Promise<void> | null = null;
+  let outcome: RestoreOutcome = "skipped";
   let restoreStartedAt = 0;
   let restoreDone = false;
   let restoreLate = false;
@@ -113,14 +141,22 @@ export function installNetGlue(
 
   const glue: NetGlue = {
     client,
-    beginRestore() {
-      if (account.restore === false || restore !== null) return;
+    beginRestore(options = startup) {
+      const tabGuest = options.tabGuest === true;
+      if ((account.restore === false && !tabGuest) || restore !== null) return;
       restoreStartedAt = performance.now();
       restore = (async () => {
         try {
-          const restored = await client.auth.restore();
+          const restored = tabGuest
+            ? await client.auth.guest({ persistent: false })
+            : await client.auth.restore();
+          outcome = "answered";
           if (restored !== null) await sync;
         } catch (error) {
+          // TAE8001: no Game server answered; any other error is an answer (a problem).
+          if (outcome !== "answered") {
+            outcome = isToyArtError(error, "TAE8001") ? "unavailable" : "answered";
+          }
           if (mirror !== null) mirror.reportFailure(error);
           else if (isToyArtError(error)) log.warn(error);
         } finally {
@@ -130,6 +166,10 @@ export function installNetGlue(
           }
         }
       })();
+    },
+    async restoreOutcome() {
+      if (restore !== null) await restore;
+      return outcome;
     },
     async beforeFirstFrame() {
       if (restore !== null && !restoreDone) {

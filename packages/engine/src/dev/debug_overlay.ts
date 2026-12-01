@@ -5,11 +5,13 @@
  * physics bodies (awake / total), Character Controllers and the last physics step's ms, JS heap
  * MB (where `performance.memory` exists), and M03's rows (§12.6): the Quality Preset, the style
  * (base blend, layer count, a running transition) and the live GPU programs with the recompile
- * guard's rebuild count (TAE2013). It writes the DOM at most 4 times per second. F4 toggles
+ * guard's rebuild count (TAE2013), and M09's network rows (§11.5) while the Game has a realtime
+ * client: `net` (status, encoding, Join Code, Players), `rtt` (RTT ± jitter), `bandwidth` (in / out
+ * kB/s) and `loss` (the simulated loss). It writes the DOM at most 4 times per second. F4 toggles
  * the physics debug view (`physics.debugView`, also `game.debug.physics`).
  *
- * The frame-time graph, network stats and Chunk states arrive with the features they display (owner
- * decision, §17).
+ * The frame-time graph and Chunk states arrive with the features they display (owner decision,
+ * §17).
  *
  * Internal module: engine's `engine.overlay` System (postRender) calls `update()` every Frame.
  *
@@ -20,6 +22,7 @@ import type { TimeControl, World } from "@toyart/core";
 import type { PhysicsWorld } from "@toyart/physics";
 import type { QualityLevel, Renderer } from "@toyart/render";
 import type { StyleState } from "@toyart/style";
+import type { GameRoom } from "../net/game_room.ts";
 
 /** What one overlay refresh shows. */
 export interface OverlaySnapshot {
@@ -56,6 +59,25 @@ export interface OverlaySnapshot {
   readonly programs: number;
   /** Recompile-guard warnings (TAE2013) since the Game was created. */
   readonly rebuilds: number;
+  /** The realtime connection (M09 §11.5), or null without a realtime client. */
+  readonly net: OverlayNet | null;
+}
+
+/** The network part of an overlay refresh (M09 §11.5). */
+export interface OverlayNet {
+  /** `game.room.status`. */
+  readonly status: string;
+  readonly encoding: string;
+  /** The Room's Join Code, or null outside a Room. */
+  readonly joinCode: string | null;
+  readonly players: number;
+  /** NaN before the first Pong. */
+  readonly rttMs: number;
+  readonly jitterMs: number;
+  readonly inBytesPerSecond: number;
+  readonly outBytesPerSecond: number;
+  /** The simulator's loss over the last 10 s, percent. */
+  readonly lossPercent: number;
 }
 
 /** One labelled row; `key` names the value element (`data-toyart-overlay-<key>`). */
@@ -115,7 +137,29 @@ export function overlayRows(snapshot: OverlaySnapshot): OverlayRow[] {
     label: "Programs",
     value: `${snapshot.programs} programs · ${snapshot.rebuilds} rebuilds`,
   });
+  if (snapshot.net !== null) rows.push(...netRows(snapshot.net));
   return rows;
+}
+
+/** The M09 rows `net`, `rtt`, `bandwidth` and `loss` (§11.5). */
+export function netRows(net: OverlayNet): OverlayRow[] {
+  const room = net.joinCode === null
+    ? "no Room"
+    : `${net.joinCode} · ${net.players} ${net.players === 1 ? "Player" : "Players"}`;
+  const rtt = Number.isFinite(net.rttMs)
+    ? `${net.rttMs.toFixed(0)} ± ${net.jitterMs.toFixed(0)} ms`
+    : "–";
+  const kb = (bytes: number) => (bytes / 1000).toFixed(1);
+  return [
+    { key: "net", label: "Net", value: `${net.status} · ${net.encoding} · ${room}` },
+    { key: "rtt", label: "RTT", value: rtt },
+    {
+      key: "bandwidth",
+      label: "Bandwidth",
+      value: `${kb(net.inBytesPerSecond)} in / ${kb(net.outBytesPerSecond)} out kB/s`,
+    },
+    { key: "loss", label: "Loss", value: `${net.lossPercent.toFixed(1)} %` },
+  ];
 }
 
 /** "high (auto)", "medium · switching". */
@@ -163,6 +207,8 @@ export interface OverlaySource {
   readonly style?: StyleState;
   /** Recompile-guard warnings (TAE2013) so far; 0 without it. */
   readonly rebuilds?: () => number;
+  /** `game.room` (M09 §11.5); the network rows show while it has a realtime client. */
+  readonly room?: GameRoom;
 }
 
 /**
@@ -222,6 +268,7 @@ export function createDebugOverlay(
       },
       programs: stats.programs,
       rebuilds: source.rebuilds?.() ?? 0,
+      net: overlayNet(source.room),
     };
   };
 
@@ -286,6 +333,24 @@ export function createDebugOverlay(
       if (options.bindDebugKeys) view?.removeEventListener("keydown", onKeyDown);
       panel.remove();
     },
+  };
+}
+
+/** The network part of a refresh, or null without a realtime client. */
+function overlayNet(room: GameRoom | undefined): OverlayNet | null {
+  const client = room?.realtime ?? null;
+  if (room === undefined || client === null) return null;
+  const info = room.info;
+  return {
+    status: room.status,
+    encoding: client.encoding,
+    joinCode: info?.joinCode ?? null,
+    players: info?.players ?? 0,
+    rttMs: client.clock.rttMs,
+    jitterMs: client.clock.jitterMs,
+    inBytesPerSecond: client.stats.inBytesPerSecond,
+    outBytesPerSecond: client.stats.outBytesPerSecond,
+    lossPercent: client.stats.lossPercent,
   };
 }
 

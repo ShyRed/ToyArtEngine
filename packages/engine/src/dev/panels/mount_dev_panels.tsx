@@ -1,7 +1,8 @@
 /** @jsxImportSource preact */
 /**
  * The lazy entry of the dev panels (M05 §15.2, DEV-13, DEV-20): mounts the dev console (Backquote)
- * and the dev tools panel (F2) into the ui runtime's `dev` layer with Preact. Loaded only by the
+ * and the dev tools panel (F2, with the M09 Network panel below it) into the ui runtime's `dev`
+ * layer with Preact. Loaded only by the
  * gated dynamic import in `glue/ui_wiring.ts`, so neither Preact nor these components reach a
  * plain production build (`check:bundle` forbids this chunk and the panel markers there).
  *
@@ -18,6 +19,7 @@ import type { UiElement } from "@toyart/ui";
 import type { DevPanels, DevPanelsHost } from "../dev_panels_host.ts";
 import { ConsolePanel, createConsoleState } from "./console_panel.tsx";
 import { DevToolsPanel } from "./dev_tools_panel.tsx";
+import { NetworkPanel } from "./network_panel.tsx";
 
 /** A panel's host element in the dev layer, and the Preact unmount of its content. */
 interface MountedPanel {
@@ -99,8 +101,12 @@ export function mountDevPanels(host: DevPanelsHost): DevPanels {
         toolsPanel = null;
         return;
       }
+      // M09 §11.5: the Network panel sits below the dev tools, in the same docked host.
       toolsPanel = mount(
-        <DevToolsPanel game={game} stylePresets={host.stylePresets} />,
+        <>
+          <DevToolsPanel game={game} stylePresets={host.stylePresets} />
+          <NetworkPanel game={game} />
+        </>,
         "first",
       );
     },

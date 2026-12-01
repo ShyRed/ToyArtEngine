@@ -606,6 +606,43 @@ export type { AccountOptions } from "./src/game_options.ts";
 export type { NetAuthArgs, NetAuthMethod, NetAutomation } from "./src/automation_net.ts";
 export type { NetStatus } from "./src/net/net_glue.ts";
 
+// net, M09 §11: game.room, the multiplayer options, replication and the realtime client's types.
+export type { GameRoom } from "./src/net/game_room.ts";
+export type {
+  ConnectionScreenActions,
+  ConnectionScreenKind,
+  ConnectionScreenProps,
+  ConnectionScreenRoom,
+  MultiplayerOptions,
+} from "./src/net/realtime_options.ts";
+export type { RoomAutomation, RoomAutomationState } from "./src/automation_room.ts";
+export type {
+  ClockSync,
+  JoinedRoom,
+  NetStats,
+  NetTypeStats,
+  NetworkSimulation,
+  NetworkSimulationSettings,
+  RealtimeClient,
+  RealtimeEncoding,
+  RealtimeStatus,
+  RemoteSpawn,
+  ReplicatedEntityInfo,
+  ReplicationView,
+  RoomInfo,
+  WebSocketFactory,
+  WebSocketLike,
+  WelcomeInfo,
+} from "@toyart/net";
+export {
+  DEFAULT_REMOTE_STRIP,
+  DEFAULT_REPLICATED,
+  NetEntity,
+  NetRemote,
+  NetTime,
+  replicationOf,
+} from "@toyart/net";
+
 // ui (M05 §16.5)
 export type {
   Anchor,

@@ -64,6 +64,16 @@ Deno.test("state, pause, resume, setTimeScale and step", async () => {
       entityCount: 3,
       fps: 0,
       editor: { available: false, mode: "play", loaded: false },
+      room: {
+        status: "offline",
+        encoding: "msgpack",
+        roomId: null,
+        joinCode: null,
+        playerId: null,
+        players: 0,
+        rttMs: 0,
+        snapshots: 0,
+      },
     });
     t.pause();
     assertEquals(t.state().paused, true);

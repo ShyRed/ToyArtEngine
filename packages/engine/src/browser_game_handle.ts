@@ -37,6 +37,8 @@ import { type BrowserEditor, createBrowserEditor } from "./editor/browser_editor
 import type { EditorControl, EditorControlInternal } from "./editor/editor_control.ts";
 import type { HotLevelScripts } from "./hot/hot_level_scripts.ts";
 import type { HotGlobals, ProjectHotReload } from "./hot/project_hot_reload.ts";
+import { type ConnectionScreens, installConnectionScreens } from "./net/connection_screens.ts";
+import { realtimeGlueOf } from "./net/realtime_glue.ts";
 
 const engineLog = getLogger("engine");
 
@@ -78,6 +80,8 @@ export class BrowserGameHandle extends GameHandle implements BrowserGame {
   #hot: ProjectHotReload | null = null;
   #removeHotGlobal: (() => void) | null = null;
   readonly #hotScripts: HotLevelScripts;
+  /** The connection Screens (M09 §11.4), while the Game has realtime and they are not off. */
+  #connectionScreens: ConnectionScreens | null = null;
 
   constructor(
     simulation: Simulation,
@@ -199,11 +203,20 @@ export class BrowserGameHandle extends GameHandle implements BrowserGame {
         physics: this.physics,
         style: this.style,
         rebuilds: () => this.logBook.codeCount("TAE2013"),
+        room: this.room,
       },
       { visible: this.debug.overlay, bindDebugKeys: this.#resolved.debug },
     );
 
     this.#fade = createLevelFade(this.world, ui.layer("fade") as unknown as FadeElement);
+    const realtime = realtimeGlueOf(this.world);
+    if (realtime !== undefined && realtime.options.screens !== false) {
+      this.#connectionScreens = installConnectionScreens(
+        this.ui,
+        realtime.room,
+        realtime.options.screens,
+      );
+    }
     if (this.#resolved.debug) {
       // Backquote and F2; the panels load on the first press (gated inside, §15.2).
       this.#devKeys = installDevKeys(this.world, {
@@ -285,6 +298,8 @@ export class BrowserGameHandle extends GameHandle implements BrowserGame {
     this.#disconnectContent = null;
     this.#fade?.dispose();
     this.#fade = null;
+    this.#connectionScreens?.dispose();
+    this.#connectionScreens = null;
     if (this.#view !== null) removeToyartGlobals(this.#view, this.automation);
     void this.debug.overlay; // remember an F3 toggle before the overlay goes away
     this.#overlayRef.current?.dispose();

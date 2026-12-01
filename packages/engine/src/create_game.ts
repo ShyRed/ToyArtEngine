@@ -19,6 +19,13 @@ import type { BrowserGame, HeadlessGame } from "./game.ts";
 import { HeadlessGameHandle } from "./game_handle.ts";
 import type { AccountOptions, BrowserGameOptions, HeadlessGameOptions } from "./game_options.ts";
 import { installNetGlue } from "./net/net_glue.ts";
+import {
+  createRealtimeGlue,
+  type NetFragment,
+  parseNetFragment,
+  type RealtimeGlue,
+} from "./net/realtime_glue.ts";
+import { devToolsAllowed } from "./build_flags.ts";
 import { createEnginePlugin, createEngineWiring, createWorldPluginFor } from "./engine_plugin.ts";
 import { installLevelStepGuard } from "./glue/level_step_guard.ts";
 import { createLogBook, type LogBook } from "./log_book.ts";
@@ -76,10 +83,14 @@ function createHeadlessGame(options: HeadlessGameOptions): HeadlessGame {
   const enginePlugin = createEnginePlugin(wiring);
   const worldPlugin = createWorldPluginFor(wiring, options);
   const plugins = collectPlugins(options, renderPlugin, worldPlugin, enginePlugin, "none");
+  const realtime = createRealtimeGlue(options, "headless", wiring.net, {
+    webSocket: options.net?.webSocket,
+  });
+  if (realtime !== null) plugins.push(realtime.plugin);
   const { simulation, logBook } = createSimulationWithLogs(plugins, common, false);
   wiring.tickBoundary.attach(simulation);
   installLevelStepGuard(simulation); // TAE7305 while a Level switch holds Ticks (M04 §6.6)
-  attachGameServices(simulation, undefined, false, options.account);
+  attachGameServices(simulation, undefined, false, options.account, realtime, NO_FRAGMENT);
   return new HeadlessGameHandle(
     simulation,
     logBook,
@@ -127,6 +138,9 @@ function createBrowserGame(options: BrowserGameOptions): BrowserGame {
     "browser",
     containerDocument(options.container),
   );
+  const fragment = pageFragment();
+  const realtime = createRealtimeGlue(options, "browser", wiring.net, { fragment });
+  if (realtime !== null) plugins.push(realtime.plugin);
   const { simulation, logBook } = createSimulationWithLogs(
     plugins,
     resolved.common,
@@ -135,7 +149,14 @@ function createBrowserGame(options: BrowserGameOptions): BrowserGame {
   wiring.tickBoundary.attach(simulation);
   installLevelStepGuard(simulation);
   // Settings drive reduced motion now (M05 §13.2): the store pushes the M03 "reduceMotion" layer.
-  attachGameServices(simulation, renderPlugin.renderer, resolved.qualityFromUrl, options.account);
+  attachGameServices(
+    simulation,
+    renderPlugin.renderer,
+    resolved.qualityFromUrl,
+    options.account,
+    realtime,
+    fragment,
+  );
   return new BrowserGameHandle(
     simulation,
     logBook,
@@ -159,6 +180,8 @@ function attachGameServices(
   renderer: Renderer | undefined,
   qualityFromUrl: boolean,
   account: AccountOptions | undefined,
+  realtime: RealtimeGlue | null,
+  fragment: NetFragment,
 ): void {
   const world = simulation.world;
   const settings = world.resource("settings") as SettingsStoreInternal;
@@ -171,8 +194,24 @@ function attachGameServices(
     qualityFromUrl,
   });
   const net = world.resource("net");
-  if (net !== null) installNetGlue(world, net, settings, account);
+  if (net !== null) {
+    installNetGlue(world, net, settings, account, undefined, { tabGuest: fragment.tabGuest });
+  }
+  realtime?.attach(world); // M09 §11: game.room and start-up after start()
   registerDevCommands(world.resource("consoleCommands"));
+}
+
+/** No URL fragment: headless Games and pages without one. */
+const NO_FRAGMENT: NetFragment = Object.freeze({ tabGuest: false, joinCode: null });
+
+/**
+ * The page's URL fragment for the net glue (M09 §11.1, §12): `#join=CODE` always, `#tab-guest`
+ * only in dev and automation builds (a production build ignores it).
+ */
+function pageFragment(): NetFragment {
+  const hash = (globalThis as { location?: { hash?: string } }).location?.hash ?? "";
+  const fragment = parseNetFragment(hash);
+  return fragment.tabGuest && !devToolsAllowed() ? { ...fragment, tabGuest: false } : fragment;
 }
 
 /**

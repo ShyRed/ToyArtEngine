@@ -203,3 +203,23 @@ Deno.test("M05 §19.8: every CI job has a 10-minute timeout", async () => {
   assertEquals(timeouts.length, jobs, "one timeout per job");
   assertEquals(timeouts.filter((minutes) => minutes > 10), []);
 });
+
+Deno.test("M09 §15.3: rooms.e2e.ts runs in the rooms shard only, serves itself and gets .NET", async () => {
+  const shards = await ciShards();
+  const rooms = shards.find((shard) => shard.name === "rooms");
+  assertEquals(rooms?.only, ["rooms"]);
+  const runIn = shards.filter((shard) => matchesFilter("rooms.e2e.ts", shard)).map((s) => s.name);
+  assertEquals(runIn, ["rooms"]);
+  const rest = shards.find((shard) => shard.name === "rest");
+  assert(rest?.skip?.includes("rooms"), `rest skips ${JSON.stringify(rest?.skip)}`);
+  const files = (await Promise.all(SERVED_APPS.map((app) => e2eFiles(app, rooms!)))).flat();
+  assertEquals(files, ["apps/sandbox/e2e/rooms.e2e.ts"]);
+  assert(isSelfServed("apps/sandbox/e2e/rooms.e2e.ts"), "the DevHost and Vite are its own");
+  const workflow = await Deno.readTextFile(
+    new URL("../../../.github/workflows/ci.yml", import.meta.url),
+  );
+  assert(
+    /- uses: actions\/setup-dotnet@v\d+\s+if: [^\n]*matrix\.shard\.name == 'rooms'/.test(workflow),
+    "the e2e job sets up .NET for the rooms shard",
+  );
+});

@@ -3,8 +3,8 @@
  * The dev tools panel (M05 §15.2, DEV-20): a docked `.toy-panel` in the `dev` layer (top right,
  * below the safe area) that pushes no Binding Context. Rows: pause / resume / step 1, a time scale
  * slider 0–4, the Quality Preset, the Style Preset with a "transition 2 s" checkbox, toggles for
- * physics debug, wireframe and the F3 overlay, the locale, the UI Theme, the gamepad Glyph style,
- * and a disabled "Net JSON" row (M09). Every label comes from an `engine.dev.*` String Table key
+ * physics debug, wireframe and the F3 overlay, the locale, the UI Theme and the gamepad Glyph style
+ * (M09's JSON debug toggle lives in the Network panel, `network_panel.tsx`). Every label comes from an `engine.dev.*` String Table key
  * (I15); every control carries `data-toyart-dev-tool="<name>"` for tests. It is mouse-driven, so
  * native `select` elements are fine here (I12 covers Game menus only). Marker attribute
  * `data-toyart-dev-tools` (a `check:bundle` forbidden string).
@@ -201,9 +201,6 @@ export function DevToolsPanel({ game, stylePresets }: DevToolsPanelProps) {
         >
           {GLYPH_STYLES.map((id) => <option key={id} value={id}>{id}</option>)}
         </select>
-      </Row>
-      <Row label={t("engine.dev.netJson")}>
-        <input type="checkbox" disabled data-toyart-dev-tool="netJson" />
       </Row>
     </section>
   );

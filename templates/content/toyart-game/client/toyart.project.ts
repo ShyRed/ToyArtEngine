@@ -24,4 +24,9 @@ export const gameProject = defineProject({
     strings: ["data.strings-en"],
     defaultLocale: "en",
   },
+  // Multiplayer: once the Game server answers, the page signs in (a guest unless an Account is
+  // signed in), connects to /ws and quick joins a Room of the current Level, or the Room of
+  // `#join=CODE`. Other Players appear as Remote Copies of your Player Character. List your own
+  // replicated Components in `replicate`, local-only ones in `remoteStrip`; mode "off" plays alone.
+  multiplayer: { mode: "auto", join: "quick", replicate: [], remoteStrip: [] },
 });

@@ -243,6 +243,22 @@ Two files outside C2 must follow: `packages/engine/src/layering_test.ts` (stream
 -> world/mod.ts (net imports only core)"), and `netInfo.dependsOn` in `packages/net/mod.ts`
 (stream C1) should list `"@toyart/world"`.
 
+Implementation note (D): stream D's files besides the ones §2 names: in `packages/engine/src/net/`
+`realtime_options.ts` (the `multiplayer` options, their resolution and the Level key),
+`realtime_glue.ts` (client, replication Plugin, `game.room` and the URL fragment per Game),
+`realtime_token.ts` (the Hello's Access Token, §11.3 note), `game_room.ts` (`GameRoom`, start-up,
+auto-join, rejoin) and `connection_screens.ts`; `packages/engine/src/automation_room.ts`
+(`__toyart.room`); `packages/engine/src/dev/panels/network_panel.tsx`;
+`apps/sandbox/src/multiplayer.ts` (Plugin `sandboxMultiplayer` with `toyBadge`);
+`apps/sandbox/e2e/rooms.e2e.ts` and `rooms_page.ts`.
+
+Implementation note (D): two files outside stream D changed, because the M09 behaviour needs them
+and their streams were finished: `packages/ui/src/screens/define_screen.ts` (`SCREEN_NAME` also
+accepts `engine.<area>.<name>`, so the §11.4 names `engine.net.<kind>` pass the Screen Stack's
+check; + a case in `screen_errors_test.ts`) and `packages/net/src/replication/snapshot_apply.ts`
+(the §10.7 hold state only after a copy that stood still; + a case in `interpolation_test.ts`).
+The ui `README.md` (stream E) should mention the `engine.` namespace rule.
+
 ---
 
 ## 3. Protocol DSL, codegen, versioning and fixtures (NET-02, NET-21, QA-06)
@@ -1592,6 +1608,13 @@ Implementation note (C2): interpolation adds a hold state when the newest state 
 still): a copy of the newest pose at `newTime − 1.5 Ticks` with zero velocity, so motion after an
 idle period starts when it really started instead of being spread over the whole gap.
 
+Implementation note (D): the hold state is added only when the copy's last velocity was below
+1 cm/s (`STILL_SPEED_SQ` in `snapshot_apply.ts`). A moving Owner whose updates miss a server Tick
+(an Owner Frame longer than 50 ms sends two updates into one server Tick, so the next Snapshot has
+no transform) is still moving; with the hold the copy jumped back to the old pose by up to 0.4 m
+in `rooms.e2e.ts`. An Owner that stops sends velocity 0 first, so a later start still begins where
+it really began.
+
 ---
 
 ## 11. Engine (UI-17, NET-20)
@@ -1700,6 +1723,89 @@ interface RoomAutomation {
 
 `__toyart.state().room` carries `state()`.
 
+Implementation note (D): `multiplayer.screens` maps a kind to a
+`ScreenDefinition<ConnectionScreenProps>` (the Game's Screen itself), not to a name: the ui has no
+registry of Screens by name, so the engine could not push a Screen it only knows by name. `false`
+turns all off as specified. `ConnectionScreenProps` is `{ kind, room: { status, info, attempt,
+nextAttemptInMs }, reason, actions: { retryNow, tryAgain, newRoom, reload, reconnect } }`.
+`@toyart/engine` exports it with `ConnectionScreenKind`, `ConnectionScreenActions`,
+`ConnectionScreenRoom`, `MultiplayerOptions`, `GameRoom`, `RoomAutomation`, `RoomAutomationState`,
+the realtime and replication types (`RealtimeClient`, `RealtimeStatus`, `RealtimeEncoding`,
+`RoomInfo`, `JoinedRoom`, `WelcomeInfo`, `ClockSync`, `NetStats`, `NetTypeStats`,
+`NetworkSimulation`, `NetworkSimulationSettings`, `WebSocketFactory`, `WebSocketLike`,
+`RemoteSpawn`, `ReplicatedEntityInfo`, `ReplicationView`) and `NetEntity`, `NetRemote`, `NetTime`,
+`replicationOf`, `DEFAULT_REPLICATED`, `DEFAULT_REMOTE_STRIP`. `docs/multiplayer.md` (stream E)
+still shows the name form and should show a ScreenDefinition.
+
+Implementation note (D): Plugins are fixed once the Simulation exists, so `createGame` creates the
+realtime client (idle) and appends the replication Plugin "net" (after the Game's Plugins, so their
+replicated Components are registered) whenever `multiplayer.mode` resolves to "auto" and the Game
+has a net client: every browser Game with a page origin, and headless Games with `account.enabled`
+and `multiplayer.mode: "auto"` (`net.webSocket`, else the global WebSocket). The net Systems stay
+no-ops until a Room is joined (invariant 8), so offline Games (every vite-preview e2e) behave as
+before. `game.room.status` is "idle" until §11.3 decides, "offline" afterwards without a server.
+
+Implementation note (D): `currentLevel` (and the default Level of create and quick join) is the
+Level key `levelKeyOf(level.currentId ?? level.current)`: an Asset ID unchanged, a code Level name
+in kebab case (`platformerCourse` becomes `platformer-course`), characters outside the server's
+pattern dropped. `level.current` alone is a name such as `platformerCourse`, which the server
+refuses (`^[a-z0-9][a-z0-9._/-]{0,127}$`, TAE8909 `invalidLevel`). The engine README's sentence
+"`currentLevel` = `world.resource("level").current`" (stream E) should say this.
+
+Implementation note (D): `applyCorrection` is `teleport(world, entity, position, { rotation,
+keepVelocity: true })`, so the velocity a Correction sets (§10.6) survives the smoothing steps.
+
+Implementation note (D): §11.3 in detail (`game_room.ts`). `begin()` runs right after `start()`
+resolved (the first Level is loaded and compiled) and does not delay it. It awaits the restore's
+outcome, which `NetGlue.restoreOutcome()` now reports: "answered" (204, an Account, or a problem
+answer), "unavailable" (TAE8001) or "skipped" (`account.restore: false`). "unavailable": offline
+with one information line. "answered" without a session: the engine first asks `GET /healthz`
+(Accept JSON or HTML), because "no session" (204) is also what `vite preview` answers to any POST:
+an HTML page or no answer (TAE8001) means offline, JSON or a problem means a Game server; then it
+signs in a guest (`guest()`, persistent) so the Hello has a token. "skipped" waits for the Game's
+own sign-in. A sign-in as
+another Account closes the connection and connects again for the new one (the Welcome then
+rejoins the Room); a sign-out closes it. A first `connect()` that fails with TAE8101 while the
+client keeps reconnecting and never got a Welcome (a server without `/ws`) is closed and the room
+goes "offline" with one information line. The quick join: `#join=CODE` refused with `notFound`
+falls back to a quick join of the current Level; `full` shows `roomFull`; other refusals log a
+warning. The rejoin target is the last joined Room; it is forgotten on `leave()` and on `RoomLeft`
+with reason `left` or `roomClosed`, and kept on `kicked`, `replaced` and `graceExpired`, so
+"Reconnect" after TAE8106 rejoins too.
+
+Implementation note (D): the Access Token. `@toyart/net` keeps the token inside its session and
+exposes no accessor, so `createGameNetClient` passes the net client a `fetch` wrapper
+(`realtime_token.ts`) that reads `accessToken` and `expiresIn` of every `/api/auth/*` session
+answer and the bearer token of every authorized request (memory only). A token expiring within
+60 s is refreshed by one `GET /api/account` (the HTTP client's proactive refresh). A
+`NetAuth.accessToken()` in `@toyart/net` (stream C1) would replace the wrapper.
+
+Implementation note (D): §11.4 details (`connection_screens.ts`). The Screens are `defineScreen`s
+named `engine.net.<kind>` (see the §2 note on `SCREEN_NAME`), modal, context "menu",
+`holdTicks: false`, `dismissible: false`, buttons with `data-toy-action` (`retryNow`, `tryAgain`,
+`newRoom`, `reload`, `reconnect`). `reconnecting` shows only after the client had a Welcome (a
+failing first connection goes offline instead); `roomFull` only while connected. Changes are
+applied in a microtask (never inside a Tick phase). Headless Games show none. String keys:
+`engine.net.connecting.title`, `engine.net.reconnecting.{title,body,retryNow}` (the body
+"Reconnecting (attempt {attempt}) in {seconds} s…" is live), `engine.net.roomFull.{title,
+tryAgain,newRoom}`, `engine.net.versionMismatch.{title,reload}`, `engine.net.kicked.{title,kicked,
+replaced,reconnect}` and the panel's `engine.net.panel.*`; `engine.dev.netJson` (the M05
+placeholder row of the dev tools panel) is gone.
+
+Implementation note (D): §11.5 details. Overlay labels and values: `Net` "connected · msgpack ·
+AB2C · 2 Players" ("no Room" outside one), `RTT` "34 ± 3 ms" ("–" before the first Pong),
+`Bandwidth` "1.2 in / 0.8 out kB/s", `Loss` "2.0 %". The Network panel is mounted below the dev
+tools panel in the same F2 host; besides the specified attributes it has `data-toyart-net-status`,
+`data-toyart-net-drop` (the Drop connection button) and `data-toyart-net-traffic` (the table).
+`check:bundle` forbids the module name `network_panel` and the marker `data-toyart-dev-panel`.
+The eager chunks grew about 23 kB (gzip) with the realtime client, the protocol codec and
+replication; they stay 4 kB under the M05 builds.
+
+Implementation note (D): `__toyart.room.state().rttMs` is 0 before the first Pong (JSON has no
+NaN); `encoding` is "msgpack" while offline. `simulate`, `setEncoding` and `dropConnection` throw
+(or reject with) TAE8111 while the room is offline. `AutomationState.room` is always present
+(status "offline" without realtime).
+
 ---
 
 ## 12. Tab-scoped guests and `deno task dev --clients N` (DEV-22)
@@ -1729,6 +1835,16 @@ refreshable again. `Session` gained `refreshable` and `signIn(body, { refreshabl
 Implementation note (C1): `packages/net/src/testing/fake_routes.ts` (M06 fake HTTP server, no
 M09 owner) ignores `persistent: false` and still issues a refresh cookie; a test that needs the
 server side of §12 must use the C# tests (stream B).
+
+Implementation note (D): `deno task dev` is `deno run --allow-run --allow-net=localhost
+--allow-env tools/dev/dev.ts`. Arguments after `--` go to the DevHost; `--clients=N` is accepted
+too; any other argument is TAE9708 as well (`toolchainErrors.invalidClientCount`, see the
+integration note in §16.6). Ctrl+C: SIGINT and SIGBREAK (Windows) or SIGTERM (elsewhere) stop the
+DevHost's process tree (`taskkill /T` on Windows); the task exits with the DevHost's code.
+
+Implementation note (D): `#tab-guest` is read once in `createGame` (`location.hash`, honored in
+dev and automation builds only) and becomes the default of `NetGlue.beginRestore()`; it also works
+with `account.restore: false`.
 
 ---
 
@@ -1905,6 +2021,18 @@ registered without the physics Plugin, and stand-ins `playerInput` / `toyBadge`)
 - `template_smoke.ts`: the template Game auto-joins a Room after the first Frame (`__toyart.state()
   .room.status === "connected"` and a Room id within 10 s), with no console errors.
 
+Implementation note (D): `rooms.e2e.ts` opens
+`/?level=platformerCourse&quality=low&renderer=webgl2#tab-guest` (the course has a Player
+Character; its Room key is `platformer-course`) at 320 × 180. Before the walk B teleports to
+x = 18 and A to x = −5 (Console Command `teleport`), so A's 2 s walk (ArrowRight held) neither
+crosses B's capsule nor reaches the first gap, and A waits 1.5 s after it sees B's copy (a first
+copy compiles shaders under SwiftShader). The smoothness rules are judged while A walks: up to A's
+key release plus the 100 ms interpolation delay (the stop itself, extrapolated from the last moving
+state, may overshoot by a few mm). A Tick step counts the Ticks the sampling page dropped too
+(`time.droppedTicks`): an overloaded page runs fewer Ticks than its clock while the copy follows
+the server clock. The version mismatch uses `context.routeWebSocket`; the headless clients quick
+join `level.headless-e2e`. Locally (Windows) the file takes about 20 s after the DevHost build.
+
 ---
 
 ## 16. Streams, ADRs, doc updates, terms, risks
@@ -1928,6 +2056,14 @@ D adds to the sandbox a replicated Game Component `toyBadge { label: string (max
 settable through the sandbox's console or automation, and `multiplayer: { replicate: ["toyBadge"]
 }`; the demo sets `multiplayer.playerPrefab: "prefab.windup-player"` and strips its
 `fallRespawn` from remote copies.
+
+Implementation note (D): `toyBadge` is `{ label: string (max 16), hue: number 0..360 (deg) }`,
+`visual: true` (outside the State Hash, so the Input Recordings stay valid), in the new Plugin
+`sandboxMultiplayer` of `sandboxPlugins`; set it with `toyart.set(id, "toyBadge", …)`. No marker
+is drawn. The sandbox also strips its `respawn` from Remote Copies. The demo strips `fallRespawn`
+and `styleAnchor` (only the local Player Character drives the Style Zones); `playerInput`, the
+Character Controller and `atSpawnPoint` are stripped by default. The template's client declares
+`multiplayer: { mode: "auto", join: "quick", replicate: [], remoteStrip: [] }` with a comment.
 
 ### 16.2 New ADRs
 

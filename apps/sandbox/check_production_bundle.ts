@@ -19,8 +19,8 @@
  * 6. `dist/content/assets.manifest.json` exists, every file it lists exists in `dist/content/` with
  *    its SHA-256, and there is no `dist/content/source/`;
  * 7. M05 §19.5, I13, the dev gate of §15.2: no emitted chunk is named after a dev panel module
- *    (`mount_dev_panels`, `console_panel`, `dev_tools_panel`) and no chunk carries the panel
- *    markers or the built-in Console Commands (FORBIDDEN_STRINGS); Preact's marker is in no eager
+ *    (`mount_dev_panels`, `console_panel`, `dev_tools_panel`, M09's `network_panel`) and no chunk
+ *    carries the panel markers or the built-in Console Commands (FORBIDDEN_STRINGS); Preact's marker is in no eager
  *    chunk of either app and in no chunk of the demo; `@preact/signals-core`'s marker is in at most
  *    one chunk per app (a second copy crashes);
  * 8. M08 E1: no editor without the opt-in: no chunk contains the editor marker
@@ -61,8 +61,8 @@ export const ADDON_MARKERS: Readonly<Record<string, string>> = {
 
 /**
  * Strings no production chunk may contain: the dev content channel, the console install and the
- * importer (D15); the dev console and dev tools panel markers and the `teleport` built-in's doc,
- * which stands for the built-in Console Commands module (M05 §19.5, I13).
+ * importer (D15); the dev console, dev tools panel and M09 Network panel markers and the `teleport`
+ * built-in's doc, which stands for the built-in Console Commands module (M05 §19.5, I13).
  */
 export const FORBIDDEN_STRINGS: readonly string[] = [
   "toyart:content-changed",
@@ -72,6 +72,7 @@ export const FORBIDDEN_STRINGS: readonly string[] = [
   "ktx2-encoder",
   "data-toyart-dev-console",
   "data-toyart-dev-tools",
+  "data-toyart-dev-panel",
   "Teleports the Player Character",
 ];
 
@@ -80,6 +81,7 @@ export const DEV_PANEL_MODULES: readonly string[] = [
   "mount_dev_panels",
   "console_panel",
   "dev_tools_panel",
+  "network_panel",
 ];
 
 /**
