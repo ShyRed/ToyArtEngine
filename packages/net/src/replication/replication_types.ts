@@ -33,6 +33,11 @@ export interface ReplicationOptions {
   readonly spawnRemote?: (world: World, spawn: RemoteSpawn) => EntityId;
   /** Components removed from default Remote Copies, added to {@link DEFAULT_REMOTE_STRIP}. */
   readonly remoteStrip?: readonly string[];
+  /**
+   * M10 §13.4: Components removed from bound remote networked Entities besides the body switch to
+   * kinematic (`multiplayer.networkedStrip`). Default none.
+   */
+  readonly networkedStrip?: readonly string[];
   /** Moves an owned Entity to a corrected pose (engine: physics teleport). Default: writes transform. */
   readonly applyCorrection?: (
     world: World,
