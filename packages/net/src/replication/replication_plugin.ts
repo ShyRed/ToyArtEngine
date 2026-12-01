@@ -20,17 +20,19 @@
  * @module
  */
 
-import { definePlugin, defineSystem, type Plugin, type World } from "@toyart/core";
-import { realtimeErrors } from "../realtime/realtime_errors.ts";
-import { beginCorrection, stepCorrection } from "./corrections.ts";
-import { NetEntity, NetRemote, NetTime } from "./net_components.ts";
 import {
-  clearOwned,
-  registerPlayerCharacter,
-  resetOwnedBaseline,
-  sendOwnedUpdate,
-} from "./owned_updates.ts";
-import { reconcileRemoteCopies, removeRemoteCopy, stripRemoteCopy } from "./remote_copies.ts";
+  type ComponentName,
+  definePlugin,
+  defineSystem,
+  type Plugin,
+  type World,
+} from "@toyart/core";
+import { realtimeErrors } from "../realtime/realtime_errors.ts";
+import { stepCorrection } from "./corrections.ts";
+import { NetEntity, NetRemote, NetTime } from "./net_components.ts";
+import { sendOwnedUpdate } from "./owned_updates.ts";
+import { stripRemoteCopy } from "./remote_copies.ts";
+import { receiveSystem, subscribeToClient } from "./replication_receive.ts";
 import {
   attachReplicationState,
   ReplicationState,
@@ -38,13 +40,9 @@ import {
   resolveReplicationOptions,
 } from "./replication_state.ts";
 import type { ReplicationOptions } from "./replication_types.ts";
-import { applySnapshot } from "./snapshot_apply.ts";
 import { firstTickOffsetMs, followServerClock } from "./tick_render_time.ts";
 
-/**
- * Seconds of Snapshots (at `Welcome.tickRateHz`) the queue holds while no Tick drains it (TUNED 2 s).
- */
-export const MAX_QUEUED_SNAPSHOT_SECONDS = 2;
+export { MAX_QUEUED_SNAPSHOT_SECONDS } from "./replication_receive.ts";
 
 /** Plugin "net" with the replication Systems of §10.5 for one realtime client. */
 export function createReplicationPlugin(options: ReplicationOptions): Plugin {
@@ -75,25 +73,11 @@ export function createReplicationPlugin(options: ReplicationOptions): Plugin {
         return component;
       });
       state.hasPrefabs = world.registry.resources().some((entry) => entry.name === "prefabs");
+      attachQueries(world, state);
       attachReplicationState(world, state);
       resolved.client.setDeclaredComponents(resolved.replicate);
       const unsubscribers = [
-        resolved.client.on("Snapshot", (snapshot) => {
-          if (state.needsResync) return;
-          const tickRateHz = resolved.client.welcome?.tickRateHz ?? 20;
-          if (state.queuedSnapshots >= MAX_QUEUED_SNAPSHOT_SECONDS * tickRateHz) {
-            state.needsResync = true; // the next Tick asks for a full Snapshot
-            return;
-          }
-          state.queuedSnapshots += 1;
-          state.queue.push({ kind: "snapshot", snapshot });
-        }),
-        resolved.client.on("Correction", (correction) => {
-          if (!state.needsResync) state.queue.push({ kind: "correction", correction });
-        }),
-        resolved.client.on("RoomJoined", () => state.queue.push({ kind: "roomChanged" })),
-        resolved.client.on("RoomLeft", () => state.queue.push({ kind: "roomChanged" })),
-        resolved.client.on("Welcome", () => state.queue.push({ kind: "welcome" })),
+        ...subscribeToClient(resolved.client, state),
         world.query({ with: ["netRemote"] }).onEntityAdded(
           (entity) => stripRemoteCopy(world, state, entity),
           { existing: "skip" },
@@ -105,6 +89,23 @@ export function createReplicationPlugin(options: ReplicationOptions): Plugin {
       };
     },
   });
+}
+
+/**
+ * The queries over the M10 Components (`networked`, `editPlaced`, registered by the `netSchema`
+ * Plugin); null when a Game does not register them.
+ */
+function attachQueries(world: World, state: ReplicationState): void {
+  const has = (name: string) => world.registry.component(name) !== undefined;
+  if (has("networked")) {
+    const networked = "networked" as ComponentName;
+    state.unheldNetworked = world.query({
+      with: [networked],
+      without: ["netEntity", "netRemote"],
+    });
+    state.heldNetworked = world.query({ with: [networked, "netRemote"] });
+  }
+  if (has("editPlaced")) state.editPlaced = world.query({ with: ["editPlaced" as ComponentName] });
 }
 
 /** `net.clock`: the estimated server clock into `netTime`, once per Frame. */
@@ -132,49 +133,6 @@ const clockSystem = defineSystem({
     time.connected = client.status === "connected";
     state.frameStartTick = ctx.time.tick;
     state.frameFirstTickOffsetMs = firstTickOffsetMs(ctx.time, state.options.maxCatchUpTicks);
-  },
-});
-
-/** `net.receive`: queued Snapshots and Corrections in arrival order, then registration and Levels. */
-const receiveSystem = defineSystem({
-  phase: "preTick",
-  labels: ["netReceive"],
-  doc:
-    "Applies queued Snapshots and Corrections, registers the local Player Character and keeps Remote Copies in step with the Level.",
-  run(world, ctx) {
-    const state = replicationStateOf(world);
-    if (state === undefined) return;
-    if (state.options.client.room === null) {
-      if (state.active || state.queue.length > 0) endRoom(world, state);
-      return;
-    }
-    state.active = true;
-    const queue = state.queue;
-    const resync = state.needsResync;
-    for (let i = 0; i < queue.length; i++) {
-      const message = queue[i];
-      switch (message.kind) {
-        case "snapshot":
-          if (!resync) applySnapshot(world, state, message.snapshot);
-          break;
-        case "correction":
-          if (!resync) {
-            beginCorrection(world, state, message.correction, ctx.time.fixedDelta * 1000);
-          }
-          break;
-        case "roomChanged":
-          forgetRoom(world, state);
-          break;
-        case "welcome":
-          resetOwnedBaseline(state);
-          break;
-      }
-    }
-    queue.length = 0;
-    state.queuedSnapshots = 0;
-    if (resync) resyncRemotes(world, state);
-    registerPlayerCharacter(world, state);
-    reconcileRemoteCopies(world, state);
   },
 });
 
@@ -220,40 +178,9 @@ const sendSystem = defineSystem({
   doc: "Sends the owned Entities' state at the server's tick rate (OwnedUpdate).",
   run(world, ctx) {
     const state = replicationStateOf(world);
-    if (state === undefined || state.owned === null || state.options.client.room === null) return;
+    if (state === undefined || state.owned.size === 0 || state.options.client.room === null) {
+      return;
+    }
     sendOwnedUpdate(world, state, ctx.time.elapsed, ctx.dt * 1000);
   },
 });
-
-/** Everything of the old Room goes: copies, records, the owned registration, pending work. */
-function forgetRoom(world: World, state: ReplicationState): void {
-  forgetRemotes(world, state);
-  clearOwned(world, state);
-  state.correction = null;
-}
-
-/** The Remote Copies and their records go; the owned registration stays. */
-function forgetRemotes(world: World, state: ReplicationState): void {
-  for (const record of state.remotes.values()) removeRemoteCopy(world, state, record);
-  state.remotes.clear();
-  state.remotesByEntity.clear();
-}
-
-/**
- * Snapshots were dropped (the queue was full while no Tick ran): the remote state is unknown.
- * Drop it and resume the connection, which brings a Welcome and then a full Snapshot.
- */
-function resyncRemotes(world: World, state: ReplicationState): void {
-  state.needsResync = false;
-  forgetRemotes(world, state);
-  state.options.client.dropConnection();
-}
-
-/** The client left its Room (or the connection closed for good): clean up once. */
-function endRoom(world: World, state: ReplicationState): void {
-  state.queue.length = 0;
-  state.queuedSnapshots = 0;
-  state.needsResync = false;
-  forgetRoom(world, state);
-  state.active = false;
-}

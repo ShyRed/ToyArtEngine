@@ -4,7 +4,10 @@
  * unauthorized, JSON refusal, Resume Tokens with a grace window), Pings, Rooms (list, create, join
  * by Room id or Join Code, quick join, full, single-player mode, leave, replaced), owned updates
  * with the ownership check, Corrections, Disconnects and Snapshots that the test drives with
- * `tick()` (one 20 Hz server Tick per call).
+ * `tick()` (one 20 Hz server Tick per call). Since M10 (`server.authority`,
+ * `fake_realtime_authority.ts`): networked Entities with ownership requests, releases and
+ * delegation by RTT, Entity messages, Game Actions with a pluggable handler, Edit ops, the Level
+ * flow, and `RoomJoined.spawn` from `FakeRoom.spawnPoint`.
  *
  * Pass `server.webSocket` as `createRealtimeClient({ webSocket })` and the same fake clock to both.
  * No network permission is needed.
@@ -33,6 +36,7 @@ import {
   type Welcome,
 } from "../generated/protocol.g.ts";
 import type { WebSocketFactory } from "../realtime/realtime_types.ts";
+import { FakeAuthority } from "./fake_realtime_authority.ts";
 import { type FakePlayer, FakeRoom, type FakeValidator } from "./fake_realtime_room.ts";
 import {
   createFakeWebSocketFactory,
@@ -41,7 +45,13 @@ import {
 } from "./fake_websocket.ts";
 
 export { FakeRoom } from "./fake_realtime_room.ts";
-export type { FakeEntity, FakePlayer, FakeValidator } from "./fake_realtime_room.ts";
+export type { FakeEntity, FakeNetworked, FakePlayer, FakeValidator } from "./fake_realtime_room.ts";
+export { FakeAuthority } from "./fake_realtime_authority.ts";
+export type {
+  FakeEntityMessageVerdict,
+  FakeGameActionAnswer,
+  FakeGameActionHandler,
+} from "./fake_realtime_authority.ts";
 
 /** Options of `createFakeRealtimeServer`. */
 export interface FakeRealtimeServerOptions {
@@ -103,7 +113,15 @@ export interface FakeRealtimeServer {
   intercept: ((connection: FakeConnection, message: ToServerMessage) => boolean | void) | null;
   /** Opens sockets held by `autoAccept: false`. */
   acceptPending(): void;
-  /** One server Tick: expires grace windows, then sends every connected member its Snapshot. */
+  /**
+   * M10: ownership, delegation, Entity messages, Game Actions (`authority.onGameAction`), Edit ops
+   * (`authority.addEditOp`) and the Level flow (`authority.changeLevel`).
+   */
+  readonly authority: FakeAuthority;
+  /**
+   * One server Tick: expires grace windows, delegates networked Entities (M10), then sends every
+   * connected member its Snapshot.
+   */
   tick(): void;
   /** Sends a message on a Player's open connection. */
   send(playerId: number, message: ToClientMessage): void;
@@ -167,6 +185,19 @@ export function createFakeRealtimeServer(
   let nextConnection = 1;
   let nextToken = 1;
   let roomCount = 0;
+
+  const openConnection = (playerId: number): FakeConnection | null => {
+    const connection = sessions.get(playerId)?.connection;
+    return connection === null || connection === undefined || connection.closed ? null : connection;
+  };
+  const authority = new FakeAuthority({
+    send: (playerId, message) => {
+      const connection = openConnection(playerId);
+      if (connection !== null) write(connection, message);
+    },
+    connected: (playerId) => openConnection(playerId) !== null,
+    serverTick: (room) => room.serverTick,
+  });
 
   const write = (connection: FakeConnection, message: ToClientMessage) => {
     if (connection.closed) return;
@@ -323,6 +354,9 @@ export function createFakeRealtimeServer(
     }
     room.declare(components);
     room.join(player);
+    // M10 §5.4: the server places the Player Character at the Room's spawn point.
+    const spawn = room.levelChanging ? null : room.spawnPoint;
+    if (spawn !== null) room.move(player.netId, spawn);
     write(connection, {
       type: "RoomJoined",
       data: {
@@ -332,12 +366,13 @@ export function createFakeRealtimeServer(
         playerNetId: player.netId,
         serverTick: room.serverTick,
         componentNames: room.componentNames(),
-        spawn: null,
-        worldId: "",
-        hostPlayerId: 0,
-        levelChangeId: 0,
+        spawn: spawn === null ? null : { ...spawn },
+        worldId: room.worldId,
+        hostPlayerId: room.members[0]?.playerId ?? 0,
+        levelChangeId: room.levelChanging ? room.levelChangeId : 0,
       },
     });
+    if (!room.levelChanging && room.editOps.length > 0) authority.sendFullEditOps(room, player);
   };
 
   const openRooms = (level: string) =>
@@ -354,6 +389,7 @@ export function createFakeRealtimeServer(
     const player = connection.player;
     switch (message.type) {
       case "Ping":
+        authority.rtt.set(player.playerId, message.data.rttMs);
         return write(connection, {
           type: "Pong",
           data: {
@@ -420,6 +456,20 @@ export function createFakeRealtimeServer(
         }
         return;
       }
+      default:
+        if (player.room !== null) authority.handle(player, message);
+        else if (message.type === "GameAction") {
+          write(connection, {
+            type: "GameActionResult",
+            data: {
+              requestId: message.data.requestId,
+              actionTag: message.data.actionTag,
+              ok: false,
+              payload: new Uint8Array(0),
+              error: { code: "TAE8919", key: "engine.errors.notInRoom", params: [] },
+            },
+          });
+        }
     }
   };
 
@@ -497,9 +547,11 @@ export function createFakeRealtimeServer(
     acceptPending() {
       for (const socket of held.splice(0)) socket.accept();
     },
+    authority,
     tick() {
       expireGrace();
       for (const room of rooms) {
+        authority.delegate(room);
         for (const player of room.members) {
           const connection = sessions.get(player.playerId)?.connection;
           if (connection === null || connection === undefined) continue;

@@ -75,7 +75,9 @@ export interface ReplicatedEntityInfo {
   readonly netId: number;
   readonly owner: number;
   readonly remote: boolean;
-  /** null while not materialized (another Level). */
+  /** M10: the Stable ID of a bound networked Entity ("" for Player Characters and unbound copies). */
+  readonly stableId: string;
+  /** null while not materialized (another Level) or not bound. */
   readonly entity: EntityId | null;
   readonly level: string;
   readonly position: Vec3;

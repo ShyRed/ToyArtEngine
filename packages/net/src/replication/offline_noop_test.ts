@@ -11,7 +11,7 @@ import { assertEquals } from "@std/assert";
 import { createSimulation, defineComponent, definePlugin } from "@toyart/core";
 import { assertNoAllocation, canMeasureAllocation } from "@toyart/core/testing";
 import { createReplicationPlugin } from "./replication_plugin.ts";
-import { replicationOf } from "./replication_state.ts";
+import { replicationOf } from "./replication_view.ts";
 import { FakeRealtimeClient } from "./testing_fake_client.ts";
 import {
   componentsOf,

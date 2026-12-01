@@ -1,7 +1,8 @@
 /**
  * Plugin "world" (M04 §14.1): the world Components (`spawnPoint`, `atSpawnPoint`, `levelPortal`,
- * `prefabInstance`, `persistence`), the Resources `level`, `levelScripts` and `prefabs`, the
- * `levelFellOut` event and the `world.levelSettings` System (Level settings v3, M08 §13.1), and
+ * `prefabInstance`, `persistence`), the Resources `level`, `levelScripts`, `prefabs` and
+ * `spatialIndex` (M10 §7.2), the `levelFellOut` event, the Systems `world.levelSettings` (Level
+ * settings v3, M08 §13.1) and `world.spatialIndex`, and
  * the document formats `level`, `prefab` and `worldDump` (registered on the `assets` Resource).
  *
  * Physics, render and the Perspective are reached by Resource name, never imported.
@@ -27,6 +28,7 @@ import { levelSettingsSystem } from "./level/level_settings_runtime.ts";
 import { createLevelScriptsResource, type LevelScript } from "./level/level_scripts.ts";
 import { prefabFormat } from "./prefabs/prefab_format.ts";
 import { PrefabsResource } from "./prefabs/prefab_library.ts";
+import { SpatialIndexResource, spatialIndexSystem } from "./spatial/spatial_index_system.ts";
 
 /** Options of {@link createWorldPlugin}; createGame passes its wiring and the Level Scripts. */
 export interface WorldPluginOptions {
@@ -49,7 +51,7 @@ export function createWorldPlugin(options: WorldPluginOptions = {}): Plugin {
       "Levels, Level Scripts, Prefabs, Spawn Points and portals, persistence flags, World dumps and the Level/Prefab document formats.",
     components: [SpawnPoint, AtSpawnPoint, LevelPortal, PrefabInstance, Persistence],
     events: [LevelFellOut],
-    systems: { levelSettings: levelSettingsSystem },
+    systems: { levelSettings: levelSettingsSystem, spatialIndex: spatialIndexSystem },
     resources: [
       createLevelControlResource(
         options.tickBoundary ?? createLateTickBoundaryScheduler(),
@@ -57,6 +59,7 @@ export function createWorldPlugin(options: WorldPluginOptions = {}): Plugin {
       ),
       createLevelScriptsResource(options.levelScripts),
       PrefabsResource,
+      SpatialIndexResource,
     ],
     setup(world) {
       const formats = world.resource("assets").formats;

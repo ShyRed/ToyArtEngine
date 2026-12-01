@@ -28,7 +28,9 @@ export {
 } from "./networked_component.ts";
 export { ownershipOf } from "./ownership_of.ts";
 export { createReplicationPlugin } from "./replication_plugin.ts";
-export { replicationOf } from "./replication_state.ts";
+export { replicationOf } from "./replication_view.ts";
+// M10 §12.3: Entity message handlers (run inside net.receive).
+export { onEntityMessage } from "./entity_messages.ts";
 export {
   DEFAULT_REMOTE_STRIP,
   DEFAULT_REPLICATED,

@@ -10,7 +10,7 @@
 
 import { assert, assertAlmostEquals, assertEquals } from "@std/assert";
 import { createFakeRealtimeRig } from "../testing/fake_realtime_rig.ts";
-import { replicationOf } from "./replication_state.ts";
+import { replicationOf } from "./replication_view.ts";
 import {
   componentsOf,
   createReplicationTestGameWith,

@@ -259,7 +259,7 @@ Deno.test("a browser Game is created without touching the DOM; start needs a con
     const systems = game.printSystems();
     for (
       const line of [
-        "postTick    13  render.snapshot       render      after core.hierarchy",
+        "postTick    14  render.snapshot       render      after core.hierarchy",
         "preRender   1   render.quality        render",
         "preRender   2   render.style          render      after render.quality",
         "preRender   4   render.skinning       render      after render.sync, before render.particles",

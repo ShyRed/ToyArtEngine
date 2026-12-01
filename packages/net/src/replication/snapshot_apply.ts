@@ -1,8 +1,13 @@
 /**
- * Applying a Snapshot to the remote records (M09 contract §9.7, §10.5 `net.receive`): spawns create
- * records, updates add interpolation states, Level changes and Component blobs, despawns remove
- * records and their copies. A full Snapshot (join, resume) also drops every record it does not
- * list. The copies themselves are (re)built by `reconcileRemoteCopies` afterwards.
+ * Applying a Snapshot to the remote records (M09 contract §9.7, §10.5 `net.receive`; M10 §12.3):
+ * spawns create records, updates add interpolation states, Level changes, Component blobs and
+ * Owner changes, despawns remove records and their copies. A full Snapshot (join, resume) also
+ * drops every record it does not list. The copies themselves are (re)built, and networked Entities
+ * bound by Stable ID, by `reconcileRemoteCopies` afterwards.
+ *
+ * M10: a spawn or update naming this Player as the Owner of a networked Entity hands it over
+ * (`ownership_changes.ts`); a despawn of a bound Entity unbinds it instead of despawning it (it
+ * left this client's interest and holds still); Entities this client owns ignore their updates.
  *
  * @module
  */
@@ -15,6 +20,8 @@ import type {
   Snapshot,
 } from "../generated/protocol.g.ts";
 import { decodeComponentBlob, writeComponentData } from "./component_blobs.ts";
+import { unbindRemote } from "./networked_entities.ts";
+import { loseOwnership, setRemoteOwner, takeOwnership } from "./ownership_changes.ts";
 import { dequantizePosition, dequantizeRotation, dequantizeVelocity } from "./quantize.ts";
 import { removeRemoteCopy } from "./remote_copies.ts";
 import type { RemoteRecord, ReplicationState } from "./replication_state.ts";
@@ -36,7 +43,7 @@ export function applySnapshot(world: World, state: ReplicationState, snapshot: S
   for (const spawn of snapshot.spawns) {
     if (spawn.netId === room.playerNetId) continue;
     listed?.add(spawn.netId);
-    applySpawn(world, state, spawn, snapshot.serverTimeMs, holdGapMs);
+    applySpawn(world, state, spawn, snapshot.serverTimeMs, holdGapMs, room.playerId);
   }
   if (listed !== null) {
     for (const record of [...state.remotes.values()]) {
@@ -44,18 +51,29 @@ export function applySnapshot(world: World, state: ReplicationState, snapshot: S
     }
   }
   for (const update of snapshot.updates) {
+    if (update.owner !== null && update.owner !== room.playerId) {
+      const owned = state.owned.get(update.netId);
+      if (owned !== undefined && owned !== state.character) {
+        loseOwnership(world, state, owned, update.owner);
+      }
+    }
     const record = state.remotes.get(update.netId);
     if (record !== undefined) applyUpdate(world, state, record, update, snapshot, holdGapMs);
   }
   for (const netId of snapshot.despawns) {
     const record = state.remotes.get(netId);
     if (record !== undefined) forgetRemote(world, state, record);
+    state.pendingOwnership.delete(netId);
   }
 }
 
-/** Despawns the copy of a record and forgets the record. */
+/**
+ * Forgets a record: a Remote Copy is despawned; a bound networked Entity is unbound and keeps
+ * `netRemote`, so it holds still (M10 §12.3: leaving interest).
+ */
 export function forgetRemote(world: World, state: ReplicationState, record: RemoteRecord): void {
-  removeRemoteCopy(world, state, record);
+  if (record.stableId === "") removeRemoteCopy(world, state, record);
+  else unbindRemote(world, state, record);
   state.remotes.delete(record.netId);
 }
 
@@ -65,17 +83,25 @@ function applySpawn(
   spawn: EntitySpawn,
   timeMs: number,
   holdGapMs: number,
+  me: number,
 ): void {
+  if (state.owned.has(spawn.netId)) {
+    if (spawn.ownerPlayerId === me) return; // ours: its state is what this client sends
+    loseOwnership(world, state, state.owned.get(spawn.netId)!, spawn.ownerPlayerId);
+  }
   let record = state.remotes.get(spawn.netId);
   if (
-    record !== undefined && (record.owner !== spawn.ownerPlayerId || record.prefab !== spawn.prefab)
+    record !== undefined &&
+    (record.stableId !== spawn.stableId ||
+      (record.stableId === "" &&
+        (record.owner !== spawn.ownerPlayerId || record.prefab !== spawn.prefab)))
   ) {
     // Another Entity under a reused Net Id, or a different appearance: build it again.
     forgetRemote(world, state, record);
     record = undefined;
   }
-  if (record === undefined) record = state.createRemote(spawn.netId);
-  record.owner = spawn.ownerPlayerId;
+  if (record === undefined) record = state.createRemote(spawn.netId, spawn.stableId);
+  if (record.owner !== spawn.ownerPlayerId) setRemoteOwner(world, record, spawn.ownerPlayerId);
   record.prefab = spawn.prefab;
   record.level = spawn.level;
   const chunkSize = state.options.client.welcome!.chunkSizeMeters;
@@ -84,6 +110,20 @@ function applySpawn(
   dequantizeVelocity(spawn.velocity, record.velocity);
   record.buffer.push(timeMs, record.position, record.rotation, record.velocity, holdGapMs);
   applyBlobs(world, state, record, spawn.components, []);
+  if (spawn.stableId === "") return;
+  const pending = state.pendingOwnership.get(spawn.netId);
+  if (spawn.ownerPlayerId === me || pending !== undefined) {
+    takeOwnership(
+      world,
+      state,
+      record,
+      pending?.state ?? {
+        transform: spawn.transform,
+        velocity: spawn.velocity,
+        components: spawn.components,
+      },
+    );
+  }
 }
 
 function applyUpdate(
@@ -94,6 +134,9 @@ function applyUpdate(
   snapshot: Snapshot,
   holdGapMs: number,
 ): void {
+  // An update naming this Player waits for its OwnershipChanged (which carries the state).
+  const me = state.options.client.room?.playerId;
+  if (update.owner !== null && update.owner !== me) setRemoteOwner(world, record, update.owner);
   if (update.level !== null) record.level = update.level;
   if (update.transform !== null || update.velocity !== null) {
     // Only a copy that stood still (its last velocity was zero) gets the hold state: a moving

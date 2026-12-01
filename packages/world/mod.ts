@@ -104,3 +104,12 @@ export type { WorldPluginOptions } from "./src/world_plugin.ts";
 export { createWorldPlugin } from "./src/world_plugin.ts";
 export { worldErrors } from "./src/world_errors.ts";
 export { worldInfo } from "./src/package_info.ts";
+
+// M10 §7.2 (WLD-13): the spatial index of networked and replicated Entities.
+export type { SpatialEntry } from "./src/spatial/spatial_index.ts";
+export { DEFAULT_SPATIAL_CELL_SIZE_M, SpatialIndex } from "./src/spatial/spatial_index.ts";
+export {
+  SPATIAL_INDEX_COMPONENTS,
+  SpatialIndexResource,
+  spatialIndexSystem,
+} from "./src/spatial/spatial_index_system.ts";

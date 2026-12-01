@@ -11,7 +11,7 @@
 import { assertAlmostEquals, assertEquals } from "@std/assert";
 import { type Quat, quat, type Vec3 } from "@toyart/core";
 import { InterpolationBuffer } from "./interpolation_buffer.ts";
-import { replicationOf } from "./replication_state.ts";
+import { replicationOf } from "./replication_view.ts";
 import {
   componentsOf,
   createReplicationTestGame,

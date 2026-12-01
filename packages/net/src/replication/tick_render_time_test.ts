@@ -8,7 +8,7 @@
 
 import { assert, assertAlmostEquals, assertEquals } from "@std/assert";
 import type { Vec3 } from "@toyart/core";
-import { replicationOf } from "./replication_state.ts";
+import { replicationOf } from "./replication_view.ts";
 import {
   componentsOf,
   createReplicationTestGame,

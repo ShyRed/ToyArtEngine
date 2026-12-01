@@ -100,6 +100,26 @@ export interface JoinedRoom {
   readonly playerId: number;
   readonly playerNetId: number;
   readonly joinedServerTick: number;
+  /**
+   * M10: the Room's Game World id ("" when persistence is off); from `RoomJoined`, then each
+   * `LevelStart`. A resume keeps the last value.
+   */
+  readonly worldId: string;
+  /** M10 §11.1: the host's Player id from `RoomJoined` (0 when none). */
+  readonly hostPlayerId: number;
+}
+
+/**
+ * Where the Room's Level flow stands for this client (M10 §11): "idle" (playing), "loading"
+ * (a `LevelChange` arrived; the Level is loading) or "waiting" (`LevelReady` sent, waiting for
+ * `LevelStart`).
+ */
+export interface RealtimeLevelFlow {
+  readonly phase: "idle" | "loading" | "waiting";
+  /** The running change's id (0 while idle). */
+  readonly changeId: number;
+  /** The Level the running change loads ("" while idle). */
+  readonly level: string;
 }
 
 /** The client's estimate of the server clock (NET-14). */
@@ -229,6 +249,23 @@ export interface RealtimeClient {
   requestOwnership(netId: number): Promise<OwnershipOutcome>;
   /** Gives an owned Entity back to its default authority. */
   releaseOwnership(netId: number): Promise<OwnershipOutcome>;
+  /**
+   * True when this client owns `netId` by the server's messages: its Player Character, granted
+   * and delegated Entities (ownership answers, Snapshot spawns and `EntityUpdate.owner`).
+   */
+  ownsNetId(netId: number): boolean;
+
+  // ---- M10 §11: the Room's Level flow ---------------------------------------------------------
+
+  /**
+   * The Level flow (M10 §11): a `LevelChange` makes it "loading" (owned updates stop until
+   * `LevelStart`), `sendLevelReady` "waiting", `LevelStart` "idle" again. A `RoomJoined` with a
+   * `levelChangeId` starts as "loading". The engine listens with `on("LevelChange")` and
+   * `on("LevelStart")`.
+   */
+  readonly levelFlow: RealtimeLevelFlow;
+  /** Tells the server this client loaded the Level of change `changeId` (`LevelReady`); TAE8111 when not connected. */
+  sendLevelReady(changeId: number, level: string): void;
 }
 
 /** The server's answer to an ownership request or release (M10 §12.2). */
