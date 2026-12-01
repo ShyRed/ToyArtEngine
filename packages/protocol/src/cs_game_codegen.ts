@@ -138,7 +138,7 @@ function recordType(name: string, doc: string, fields: readonly ResolvedField[])
     if (index > 0) lines.push("");
     const init = field.type.kind === "enum"
       ? ` = ${defaultExpression(field.type)};`
-      : initializer(field.type).replace(/;$/, ";");
+      : initializer(field.type);
     lines.push(
       `    /// <summary>The <c>${field.name}</c> field.</summary>`,
       `    public ${csType(field.type)} ${pascalCase(field.name)} { get; init; }${init}`,

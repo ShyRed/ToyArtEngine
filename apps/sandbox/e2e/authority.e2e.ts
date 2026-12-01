@@ -28,6 +28,7 @@ import type { Browser, BrowserContext } from "playwright";
 import { findFreePort } from "../../../tools/server/smoke_checks.ts";
 import { launchSwiftShader } from "./sandbox_page.ts";
 import { createTempRoots, type DevHost, startDevHost, startVite } from "./server_harness.ts";
+import type { RoomAutomationState } from "@toyart/engine";
 import { openRoomsPage, type RoomsPage, roomState, waitForRoom } from "./rooms_page.ts";
 import {
   loadedLevel,
@@ -148,11 +149,32 @@ async function joinRaceAndSave(browser: Browser, host: DevHost): Promise<[RoomsP
   return [a, b];
 }
 
+/**
+ * Waits until `page` is connected to a Room other than `before`: Rooms do not survive a restart, so
+ * a page that still names the old Room has not noticed the restart yet (its state is stale).
+ */
+async function waitForNewRoom(page: RoomsPage, before: string): Promise<RoomAutomationState> {
+  await page.page.waitForFunction(
+    (old) => {
+      // deno-lint-ignore no-window
+      const state = window.__toyart?.room.state();
+      return state?.status === "connected" && state.roomId !== null && state.roomId !== old &&
+        state.playerId !== null;
+    },
+    before,
+    { timeout: 120_000 },
+  ).catch(async (error) => {
+    const seen = JSON.stringify(await roomState(page.page));
+    throw new Error(`${error instanceof Error ? error.message : error}; the page shows ${seen}`);
+  });
+  return await roomState(page.page);
+}
+
 /** Step 4: after the restart both pages are back in one Room, with the saved state. */
-async function checkRestart(a: RoomsPage, b: RoomsPage): Promise<void> {
+async function checkRestart(a: RoomsPage, b: RoomsPage, before: string): Promise<void> {
   for (const page of [a, b]) await reconnectNow(page.page);
-  const stateA = await waitForRoom(a.page, 120_000);
-  const stateB = await waitForRoom(b.page, 120_000);
+  const stateA = await waitForNewRoom(a, before);
+  const stateB = await waitForNewRoom(b, before);
   assertEquals(stateB.roomId, stateA.roomId, "both quick join the yard's new Room");
   for (const page of [a, b]) {
     assertEquals(await loadedLevel(page.page), YARD);
@@ -227,10 +249,11 @@ Deno.test({
       browser = await launchSwiftShader();
       pages = await joinRaceAndSave(browser, host);
       const [a, b] = pages;
-      logs.push(...host.log);
+      const before = (await roomState(a.page)).roomId!;
       await host.stop();
+      logs.push(...host.log); // after stop(): the graceful shutdown's output too
       host = await startDevHost(roots, viteUrl, env, host.origin);
-      await checkRestart(a, b);
+      await checkRestart(a, b, before);
       await changeLevel(a, b);
       assertEquals(unexpected(a.consoleErrors), []);
       assertEquals(unexpected(b.consoleErrors), []);
