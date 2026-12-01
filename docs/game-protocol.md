@@ -166,8 +166,12 @@ try {
 | ---------------------------- | -------------------------------------------------------------------------------- |
 | [TAE8112](errors.md#tae8112) | The server answered `ok: false`; `error.gameError` holds `code`, `key`, `params` |
 | [TAE8113](errors.md#tae8113) | No answer within `timeoutMs` (default 15 s)                                      |
-| [TAE8111](errors.md#tae8111) | Not connected (offline, or no Room)                                              |
+| [TAE8111](errors.md#tae8111) | Not connected (`game.room.status` is `"offline"`)                                |
 | [TAE8114](errors.md#tae8114) | The request or the result does not fit its codec                                 |
+
+Connected but outside a Room (before the first join, or after leaving), the server answers
+`ok: false`, so `call` rejects with TAE8112 whose `gameError.code` is
+[TAE8919](errors.md#tae8919) (key `engine.errors.notInRoom`), not with TAE8111.
 
 A lost connection rejects pending actions like any other Room request. A Game that also runs
 offline keeps its own local path (the template counts marbles locally while
