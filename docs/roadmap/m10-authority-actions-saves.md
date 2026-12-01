@@ -1,6 +1,6 @@
 # M10 Authority, Game Actions and Saves
 
-**Status:** planned · **Depends on:** [M07](m07-first-game-template.md), [M09](m09-protocol-and-rooms.md) · **Features:** 19 · [Roadmap](README.md)
+**Status:** done (on branch `feat/m10-authority-actions-saves`; merge reference added at merge) · **Depends on:** [M07](m07-first-game-template.md), [M09](m09-protocol-and-rooms.md) · **Features:** 19 · [Roadmap](README.md)
 
 ## Goal
 
