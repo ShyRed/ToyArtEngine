@@ -55,7 +55,12 @@ internal sealed partial class Room
             {
                 loser.Client?.Send(new OwnershipChanged
                 {
-                    RequestId = 0, NetId = entity.NetId, OwnerPlayerId = playerId, Granted = false, Reason = OwnershipReason.Revoked, Code = "",
+                    RequestId = 0,
+                    NetId = entity.NetId,
+                    OwnerPlayerId = playerId,
+                    Granted = false,
+                    Reason = OwnershipReason.Revoked,
+                    Code = "",
                 });
             }
         }
@@ -64,7 +69,13 @@ internal sealed partial class Room
         entity.LastOwnedUpdateMs = nowMs;
         command.Client.Send(new OwnershipChanged
         {
-            RequestId = command.RequestId, NetId = entity.NetId, OwnerPlayerId = playerId, Granted = true, Reason = OwnershipReason.Requested, Code = "", State = entity.State(),
+            RequestId = command.RequestId,
+            NetId = entity.NetId,
+            OwnerPlayerId = playerId,
+            Granted = true,
+            Reason = OwnershipReason.Requested,
+            Code = "",
+            State = entity.State(),
         });
         _metrics.RecordOwnership("granted");
         AuthorityLog.Ownership(_logger, Id, playerId, "requested", entity.NetId, "granted");
@@ -98,7 +109,12 @@ internal sealed partial class Room
         {
             loser.Client?.Send(new OwnershipChanged
             {
-                RequestId = 0, NetId = netId, OwnerPlayerId = ownerPlayerId, Granted = false, Reason = OwnershipReason.Revoked, Code = "",
+                RequestId = 0,
+                NetId = netId,
+                OwnerPlayerId = ownerPlayerId,
+                Granted = false,
+                Reason = OwnershipReason.Revoked,
+                Code = "",
             });
         }
 
@@ -122,7 +138,12 @@ internal sealed partial class Room
         var next = ReturnToDefaultAuthority(entity, playerId, nowMs);
         command.Client.Send(new OwnershipChanged
         {
-            RequestId = command.RequestId, NetId = entity.NetId, OwnerPlayerId = next, Granted = true, Reason = OwnershipReason.Released, Code = "",
+            RequestId = command.RequestId,
+            NetId = entity.NetId,
+            OwnerPlayerId = next,
+            Granted = true,
+            Reason = OwnershipReason.Released,
+            Code = "",
         });
         _metrics.RecordOwnership("released");
         AuthorityLog.Ownership(_logger, Id, playerId, "released", entity.NetId, "granted");
@@ -168,7 +189,12 @@ internal sealed partial class Room
             {
                 member.Client?.Send(new OwnershipChanged
                 {
-                    RequestId = 0, NetId = entity.NetId, OwnerPlayerId = next, Granted = next == holder, Reason = OwnershipReason.Idle, Code = "",
+                    RequestId = 0,
+                    NetId = entity.NetId,
+                    OwnerPlayerId = next,
+                    Granted = next == holder,
+                    Reason = OwnershipReason.Idle,
+                    Code = "",
                 });
             }
 
@@ -239,14 +265,25 @@ internal sealed partial class Room
     private static void SendAssignment(RoomMember member, ServerEntity entity, OwnershipReason reason) =>
         member.Client?.Send(new OwnershipChanged
         {
-            RequestId = 0, NetId = entity.NetId, OwnerPlayerId = member.Player.PlayerId, Granted = true, Reason = reason, Code = "", State = entity.State(),
+            RequestId = 0,
+            NetId = entity.NetId,
+            OwnerPlayerId = member.Player.PlayerId,
+            Granted = true,
+            Reason = reason,
+            Code = "",
+            State = entity.State(),
         });
 
     private void Deny(OwnershipCommand command, ServerEntity? entity, string code)
     {
         command.Client.Send(new OwnershipChanged
         {
-            RequestId = command.RequestId, NetId = command.NetId, OwnerPlayerId = entity?.OwnerPlayerId ?? 0, Granted = false, Reason = OwnershipReason.Denied, Code = code,
+            RequestId = command.RequestId,
+            NetId = command.NetId,
+            OwnerPlayerId = entity?.OwnerPlayerId ?? 0,
+            Granted = false,
+            Reason = OwnershipReason.Denied,
+            Code = code,
         });
         _metrics.RecordOwnership(code);
         AuthorityLog.Ownership(_logger, Id, command.Player.PlayerId, command.Release ? "released" : "requested", command.NetId, code);
