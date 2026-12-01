@@ -79,6 +79,9 @@ internal sealed partial class Room
     /// <summary>The current server Tick (bumped at the end of every <see cref="Tick"/>).</summary>
     public uint ServerTick { get; private set; }
 
+    /// <summary>The server Unix ms of the current (or last) Tick.</summary>
+    internal long CurrentTimeMs { get; private set; }
+
     /// <summary>Reserved seats by Account id; guarded by the Room manager's lock.</summary>
     internal Dictionary<string, Player> Seats { get; } = new(StringComparer.Ordinal);
 
@@ -112,6 +115,7 @@ internal sealed partial class Room
             return;
         }
 
+        CurrentTimeMs = serverTimeMs;
         while (_inbox.TryDequeue(out var command))
         {
             Apply(command, serverTimeMs);
@@ -144,6 +148,11 @@ internal sealed partial class Room
 
     private void Apply(RoomCommand command, long nowMs)
     {
+        if (DeferWhileStarting(command))
+        {
+            return; // The first Level and Game World are still loading (§5.3): applied in order once they are in.
+        }
+
         switch (command)
         {
             case JoinCommand join:
@@ -195,6 +204,7 @@ internal sealed partial class Room
                 break;
             case PlayerSaveLoadedCommand saveLoaded:
                 ApplyPlayerSaveLoaded(saveLoaded, nowMs);
+                OnPlayerSaveLoadedAuthority(saveLoaded, nowMs); // After B3 took the inventory and data: the spawn may follow.
                 break;
             case PersistenceCommittedCommand committed:
                 ApplyPersistenceCommitted(committed, nowMs);
@@ -370,6 +380,7 @@ internal sealed partial class Room
         member.Client = resumed.Client;
         member.DisconnectedAtMs = null;
         member.ResetBaseline();
+        ResendLevelChange(member); // It missed the LevelChange while it was away (§11.1).
     }
 
     private void ExpireGraceWindows(long nowMs)
@@ -391,6 +402,7 @@ internal sealed partial class Room
 
     private void SendSnapshots(long nowMs)
     {
+        SyncChunkIndex();
         foreach (var member in _members.Values)
         {
             if (member.Client is not { } client || !ReferenceEquals(member.Player.Room, this))
@@ -398,7 +410,7 @@ internal sealed partial class Room
                 continue; // Disconnected, or already reserved elsewhere: a late Snapshot would land in the new Room.
             }
 
-            var snapshot = SnapshotBuilder.Build(member, _entities, _names, ServerTick, nowMs, _members.Count);
+            var snapshot = SnapshotBuilder.Build(member, _entities, _names, ServerTick, nowMs, _members.Count, InterestOf(member));
             if (ProtocolValidation.Validate(snapshot) is { } problem)
             {
                 // A Snapshot that cannot be encoded never becomes the baseline: the member gets a
@@ -447,7 +459,7 @@ internal sealed partial class Room
     {
         OnMemberLeaving(member, nowMs);
         _members.Remove(member.Player.PlayerId);
-        var owned = _entities.Values.Where(entity => entity.OwnerPlayerId == member.Player.PlayerId).Select(entity => entity.NetId).ToList();
+        var owned = _entities.Values.Where(entity => entity.OwnerPlayerId == member.Player.PlayerId && !entity.IsLevelBound).Select(entity => entity.NetId).ToList();
         foreach (var netId in owned)
         {
             _entities.Remove(netId);

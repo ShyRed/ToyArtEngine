@@ -51,6 +51,14 @@ internal interface ILevelCatalog
     /// <param name="levelKey">The Level key.</param>
     /// <returns>The Level info.</returns>
     LevelInfo Get(string levelKey);
+
+    /// <summary>
+    /// The merged <c>networked</c> fields of a Prefab's root, or null when the root is not networked or
+    /// the Prefab cannot be read: an Edit Layer <c>place</c> of such a Prefab creates a networked Entity (§10.4).
+    /// </summary>
+    /// <param name="prefab">The Prefab's Asset ID.</param>
+    /// <returns>The settings, or null.</returns>
+    NetworkedSettings? PrefabNetworking(string prefab) => null;
 }
 
 /// <summary>The catalog until the Project content reader is wired: every Level is a code Level.</summary>

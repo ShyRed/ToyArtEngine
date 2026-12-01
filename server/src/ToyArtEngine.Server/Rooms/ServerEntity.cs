@@ -98,6 +98,23 @@ internal sealed class ServerEntity
     /// <summary>The packed Chunk Key of the Entity's Chunk (<c>ChunkKey.Id</c>) for the Chunk index; 0 while unplaced.</summary>
     public long ChunkKeyId { get; set; }
 
+    /// <summary>True for a networked Level or Edit Layer Entity: bound by Stable ID, its Prefab and Level fixed (M10 §6.4).</summary>
+    public bool IsLevelBound => StableId.Length > 0;
+
+    /// <summary>
+    /// The reason the next delegation of this Entity reports (§6.3): <see cref="OwnershipReason.OwnerLeft"/>
+    /// after its Owner left or dropped, else <see cref="OwnershipReason.Delegated"/>.
+    /// </summary>
+    public OwnershipReason AssignReason { get; set; } = OwnershipReason.Delegated;
+
+    /// <summary>The last accepted state as handed to a new Owner (<c>OwnershipChanged.state</c>).</summary>
+    public EntityState State() => new()
+    {
+        Transform = Transform?.ToNet() ?? new NetTransform(),
+        Velocity = Velocity.ToNet(),
+        Components = AllBlobs(),
+    };
+
     /// <summary>The Prefab the Owner reported on its first update ("" when none).</summary>
     public string Prefab { get; set; } = "";
 

@@ -121,13 +121,13 @@ internal sealed partial class Room
         }
 
         entity.Velocity = VelocityState.From(state.Velocity);
-        if (state.Level is { } level && !string.Equals(level, entity.Level, StringComparison.Ordinal))
+        if (!entity.IsLevelBound && state.Level is { } level && !string.Equals(level, entity.Level, StringComparison.Ordinal))
         {
             entity.Level = level;
             entity.LevelChangedTick = ServerTick;
         }
 
-        if (entity.Prefab.Length == 0 && state.Prefab is { Length: > 0 } prefab)
+        if (!entity.IsLevelBound && entity.Prefab.Length == 0 && state.Prefab is { Length: > 0 } prefab)
         {
             entity.Prefab = prefab;
         }
@@ -143,6 +143,7 @@ internal sealed partial class Room
         }
 
         entity.LastAcceptedTimeMs = nowMs;
+        entity.LastOwnedUpdateMs = nowMs; // The held idle timeout (M10 §6.2).
     }
 
     private void StoreBlob(OwnedUpdateCommand command, RoomMember member, ServerEntity entity, ComponentBlob blob, long nowMs)

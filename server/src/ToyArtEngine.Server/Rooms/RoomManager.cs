@@ -104,6 +104,7 @@ internal sealed class RoomManager : IAsyncDisposable
             return Refuse(player, request.RequestId, RoomRefusalReason.InvalidLevel, ServerErrors.RoomNotFound($"\"{request.Level}\" is not a Level key."));
         }
 
+        var save = LoadSave(player, request.Level);
         lock (_gate)
         {
             if (HoldsASoloRoom(player))
@@ -117,7 +118,7 @@ internal sealed class RoomManager : IAsyncDisposable
                 return Refuse(player, request.RequestId, RoomRefusalReason.RoomLimit, ServerErrors.RoomLimitReached(Settings.MaxRooms));
             }
 
-            Reserve(room, player, client, request.RequestId, request.Components);
+            Reserve(room, player, client, request.RequestId, request.Components, save);
             return null;
         }
     }
@@ -134,12 +135,16 @@ internal sealed class RoomManager : IAsyncDisposable
             return Refuse(player, request.RequestId, RoomRefusalReason.SinglePlayer, ServerErrors.SinglePlayerOnly());
         }
 
+        string? level;
         lock (_gate)
         {
-            var code = RoomIds.NormalizeJoinCode(request.JoinCode);
-            var room = request.RoomId.Length > 0
-                ? _rooms.Find(candidate => candidate.Id == request.RoomId)
-                : code.Length > 0 ? _rooms.Find(candidate => candidate.JoinCode == code) : null;
+            level = FindRoom(request)?.Level;
+        }
+
+        var save = level is null ? null : LoadSave(player, level);
+        lock (_gate)
+        {
+            var room = FindRoom(request);
             if (room is null)
             {
                 return Refuse(player, request.RequestId, RoomRefusalReason.NotFound, ServerErrors.RoomNotFound("No open Room has that id or Join Code."));
@@ -150,7 +155,7 @@ internal sealed class RoomManager : IAsyncDisposable
                 return Refuse(player, request.RequestId, RoomRefusalReason.Full, ServerErrors.RoomFull(room.MaxPlayers));
             }
 
-            Reserve(room, player, client, request.RequestId, request.Components);
+            Reserve(room, player, client, request.RequestId, request.Components, save);
             return null;
         }
     }
@@ -172,6 +177,7 @@ internal sealed class RoomManager : IAsyncDisposable
             return Refuse(player, request.RequestId, RoomRefusalReason.InvalidLevel, ServerErrors.RoomNotFound($"\"{request.Level}\" is not a Level key."));
         }
 
+        var save = LoadSave(player, request.Level);
         lock (_gate)
         {
             Room? best = null;
@@ -194,7 +200,7 @@ internal sealed class RoomManager : IAsyncDisposable
                 return Refuse(player, request.RequestId, RoomRefusalReason.RoomLimit, ServerErrors.RoomLimitReached(Settings.MaxRooms));
             }
 
-            Reserve(best, player, client, request.RequestId, request.Components);
+            Reserve(best, player, client, request.RequestId, request.Components, save);
             return null;
         }
     }
@@ -307,6 +313,39 @@ internal sealed class RoomManager : IAsyncDisposable
         _stopping.Dispose();
     }
 
+    /// <summary>The open Room a <c>JoinRoom</c> names (by id when given, else by Join Code), or null; under the lock.</summary>
+    private Room? FindRoom(JoinRoom request)
+    {
+        var code = RoomIds.NormalizeJoinCode(request.JoinCode);
+        return request.RoomId.Length > 0
+            ? _rooms.Find(candidate => candidate.Id == request.RoomId)
+            : code.Length > 0 ? _rooms.Find(candidate => candidate.JoinCode == code) : null;
+    }
+
+    /// <summary>
+    /// The Player save of (Account, Game World of <paramref name="level"/>), loaded on the connection's
+    /// task before the join is posted (M10 §10.3); null when persistence is off, the Level is a code
+    /// Level, there is none, or the load failed (TAE8938: the Player joins without its save). Reading
+    /// the Level here, outside the manager's lock, also warms the catalog for the Room's start.
+    /// </summary>
+    private Persistence.PlayerSave? LoadSave(Player player, string level)
+    {
+        if (!Services.Levels.Get(level).FromDocument || !Settings.PersistenceEnabled)
+        {
+            return null; // A code Level has no Game World (M10 invariant 8).
+        }
+
+        try
+        {
+            return Services.Saves.LoadAsync(player.AccountId, level, CancellationToken.None).GetAwaiter().GetResult();
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            AuthorityLog.SaveLoadFailed(_logger, exception, ToyArtErrorCodes.PersistenceLoadFailed, ServerErrors.PersistenceLoadFailed($"The Player save of {player.AccountId} in {level}", exception.Message).What);
+            return null;
+        }
+    }
+
     private static bool HasSeatFor(Room room, Player player) =>
         room.Seats.Count < room.MaxPlayers || room.Seats.ContainsKey(player.AccountId) || ReferenceEquals(player.Room, room);
 
@@ -342,6 +381,7 @@ internal sealed class RoomManager : IAsyncDisposable
         _rooms.Add(created);
         _metrics.RecordRoomsOpen(1);
         RoomsLog.RoomOpened(_logger, created.Id, created.JoinCode, level, privateRoom, maxPlayers);
+        created.Start(_time.GetUtcNow().ToUnixTimeMilliseconds()); // The Level and Game World before the first Tick (M10 §5.3).
         if (_runTickLoops)
         {
             _loops.RemoveAll(loop => loop.IsCompleted);
@@ -351,7 +391,7 @@ internal sealed class RoomManager : IAsyncDisposable
         return created;
     }
 
-    private void Reserve(Room room, Player player, IRoomClient client, uint requestId, string[] components)
+    private void Reserve(Room room, Player player, IRoomClient client, uint requestId, string[] components, Persistence.PlayerSave? save)
     {
         var fromAnotherRoom = false;
         if (player.Room is { } current && !ReferenceEquals(current, room))
@@ -376,7 +416,7 @@ internal sealed class RoomManager : IAsyncDisposable
 
         player.Room = room;
         player.JoinEpoch++;
-        room.Post(new JoinCommand(player, client, requestId, components, player.JoinEpoch, fromAnotherRoom));
+        room.Post(new JoinCommand(player, client, requestId, components, player.JoinEpoch, fromAnotherRoom, save));
     }
 
     /// <summary>
