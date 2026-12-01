@@ -13,9 +13,11 @@
     "collider": 1,
     "mesh": 1,
     "playerInput": 1,
+    "spawnPoint": 1,
+    "toyCar": 1,
     "transform": 1
   },
-  "doc": "The starter Level (top-down, Diorama): a felt floor fenced by wooden blocks, three toy blocks to walk around and five marbles to collect.",
+  "doc": "The starter Level (top-down, Diorama): a felt floor fenced by wooden blocks, three toy blocks to walk around, five marbles to collect, two toy boxes to carry and throw, and a toy car driving a loop. The spawn point is where the server places Players in a Room.",
   "entities": [
     {
       "id": "floor",
@@ -268,6 +270,59 @@
           "x": -4,
           "y": 0.5,
           "z": 3
+        }
+      }
+    },
+    {
+      "id": "toy-box-1",
+      "$prefab": "prefab.toy-box",
+      "transform": {
+        "position": {
+          "x": -1,
+          "y": 0.3,
+          "z": -2.5
+        }
+      }
+    },
+    {
+      "id": "toy-box-2",
+      "$prefab": "prefab.toy-box",
+      "mesh": {
+        "color": "mint"
+      },
+      "transform": {
+        "position": {
+          "x": 1.5,
+          "y": 0.3,
+          "z": 0.5
+        }
+      }
+    },
+    {
+      "id": "toy-car",
+      "$prefab": "prefab.toy-car",
+      "toyCar": {
+        "centerX": -2,
+        "centerZ": 1.5,
+        "radius": 1.5,
+        "speed": 1.5
+      },
+      "transform": {
+        "position": {
+          "x": -0.5,
+          "y": 0.2,
+          "z": 1.5
+        }
+      }
+    },
+    {
+      "id": "spawn",
+      "spawnPoint": {},
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 0.5,
+          "z": 2.5
         }
       }
     },

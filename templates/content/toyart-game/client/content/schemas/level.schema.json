@@ -2678,6 +2678,36 @@
         }
       }
     },
+    "component.toyBox": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A toy box the Player can grab (E), carry, put down (E) and throw (Q). Needs a dynamic body.",
+      "properties": {}
+    },
+    "component.toyCar": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A toy car driving around a circle (System game.roamCars). Needs a kinematicPosition body.",
+      "properties": {
+        "centerX": {
+          "type": "number",
+          "description": "x of the circle's centre. Unit: m."
+        },
+        "centerZ": {
+          "type": "number",
+          "description": "z of the circle's centre. Unit: m."
+        },
+        "radius": {
+          "type": "number",
+          "description": "The circle's radius. Unit: m.",
+          "minimum": 0.1
+        },
+        "speed": {
+          "type": "number",
+          "description": "Driving speed; negative drives clockwise (seen from above). Unit: m/s."
+        }
+      }
+    },
     "component.toyLocomotion": {
       "type": "object",
       "additionalProperties": false,
@@ -3253,6 +3283,26 @@
           "anyOf": [
             {
               "$ref": "#/$defs/patch.styleZone"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "toyBox": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.toyBox"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "toyCar": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.toyCar"
             },
             {
               "type": "null"
@@ -5980,6 +6030,36 @@
         }
       }
     },
+    "patch.toyBox": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A toy box the Player can grab (E), carry, put down (E) and throw (Q). Needs a dynamic body.",
+      "properties": {}
+    },
+    "patch.toyCar": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A toy car driving around a circle (System game.roamCars). Needs a kinematicPosition body.",
+      "properties": {
+        "centerX": {
+          "type": "number",
+          "description": "x of the circle's centre. Unit: m."
+        },
+        "centerZ": {
+          "type": "number",
+          "description": "z of the circle's centre. Unit: m."
+        },
+        "radius": {
+          "type": "number",
+          "description": "The circle's radius. Unit: m.",
+          "minimum": 0.1
+        },
+        "speed": {
+          "type": "number",
+          "description": "Driving speed; negative drives clockwise (seen from above). Unit: m/s."
+        }
+      }
+    },
     "patch.toyLocomotion": {
       "type": "object",
       "additionalProperties": false,
@@ -6538,6 +6618,26 @@
             }
           ]
         },
+        "toyBox": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.toyBox"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "toyCar": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.toyCar"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "toyLocomotion": {
           "anyOf": [
             {
@@ -6682,6 +6782,12 @@
         },
         "styleZone": {
           "$ref": "#/$defs/component.styleZone"
+        },
+        "toyBox": {
+          "$ref": "#/$defs/component.toyBox"
+        },
+        "toyCar": {
+          "$ref": "#/$defs/component.toyCar"
         },
         "toyLocomotion": {
           "$ref": "#/$defs/component.toyLocomotion"

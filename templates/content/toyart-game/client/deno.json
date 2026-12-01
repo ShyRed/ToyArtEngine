@@ -60,8 +60,10 @@
     "dev": "dotnet run --project ../Server",
     "dev:vite": "deno run -A npm:vite --configLoader native",
     "build": "deno run -A npm:vite build --configLoader native",
-    "check": "deno check main.ts toyart.project.ts vite.config.ts src/",
+    "check": "deno check main.ts toyart.project.ts vite.config.ts src/ ../protocol/schema.ts",
     "test": "deno test --allow-read src/",
+    "codegen": "deno run --allow-read --allow-write --config deno.json .toyart/engine/protocol/game_codegen.ts --schema ../protocol/schema.ts --ts src/generated --cs ../Server/Generated --namespace ToyGame.Server.Generated --lock ../protocol/protocol.lock.json",
+    "codegen:check": "deno run --allow-read --config deno.json .toyart/engine/protocol/game_codegen.ts --schema ../protocol/schema.ts --ts src/generated --cs ../Server/Generated --namespace ToyGame.Server.Generated --lock ../protocol/protocol.lock.json --check",
     "doctor": "deno run --allow-run --allow-env tools/doctor.ts"
   }
 }

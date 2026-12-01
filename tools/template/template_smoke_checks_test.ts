@@ -57,6 +57,7 @@ Deno.test("stepsForMode: run and aot share pack/install/new; all runs every step
     "build",
     "rebuild",
     "check",
+    "codegen",
     "browser",
     "deno-missing",
   ]);

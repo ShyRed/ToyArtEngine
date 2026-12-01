@@ -30,7 +30,8 @@ Deno.test("the playroom Level loads with the Player and five marbles", async () 
   const game = await startGame();
   assertEquals(game.world.resource("level").currentId, "level.playroom");
   assert(entityByUid(game, "player").characterController !== undefined);
-  assertEquals(game.world.resource("marbles"), { collected: 0, total: 5 });
+  const marbles = game.world.resource("marbles");
+  assertEquals({ collected: marbles.collected, total: marbles.total }, { collected: 0, total: 5 });
   game.step(10);
   game.stop();
 });

@@ -7,18 +7,20 @@
       "type": "data",
       "deps": [],
       "file": "strings/en.strings.json",
-      "hash": "sha256-6cef76a7db5e88ad370a325be0c530c2c486fa9224356f5ea8f9cc8724714cb7",
-      "size": 353
+      "hash": "sha256-42e81e774f6ee14a47a637c76bc9af62d266660c2cd12ae08cab2792bf182a2b",
+      "size": 599
     },
     "level.playroom": {
       "type": "level",
       "deps": [
         "prefab.block",
-        "prefab.marble"
+        "prefab.marble",
+        "prefab.toy-box",
+        "prefab.toy-car"
       ],
       "file": "levels/playroom.level.json",
-      "hash": "sha256-8fbd0480d2e91f71ddd08e465462d71152c9301935fffc77e85d4342f7f382e1",
-      "size": 5546
+      "hash": "sha256-c1e1316a5719d6040331d9394e809ffa4b1bc7c79ef282f99fdf2e54a80deed4",
+      "size": 6628
     },
     "prefab.block": {
       "type": "prefab",
@@ -31,8 +33,22 @@
       "type": "prefab",
       "deps": [],
       "file": "prefabs/marble.prefab.json",
-      "hash": "sha256-b85189417b5cf85db49f03c68de70a364c35f260e46dc4e2aceea6a2c85b3c58",
-      "size": 833
+      "hash": "sha256-885f7c96b007d89129e4bff312486b16cf2cadf7360796a7fe13fff1ef39b373",
+      "size": 1042
+    },
+    "prefab.toy-box": {
+      "type": "prefab",
+      "deps": [],
+      "file": "prefabs/toy-box.prefab.json",
+      "hash": "sha256-28c407f19b479f89bcb6cf74d826d7e9cf96994c81b6390d14b43055fc2b49c1",
+      "size": 1221
+    },
+    "prefab.toy-car": {
+      "type": "prefab",
+      "deps": [],
+      "file": "prefabs/toy-car.prefab.json",
+      "hash": "sha256-6657b412b8d127e7ddd2eeb7af728198a0296096d4ece4d0ae594579836b48d7",
+      "size": 1149
     }
   },
   "importer": 2
