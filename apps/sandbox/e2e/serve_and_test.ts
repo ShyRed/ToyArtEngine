@@ -180,6 +180,7 @@ export const SELF_SERVED_E2E: readonly string[] = [
   "dev_server.e2e.ts",
   "editor_dev.e2e.ts",
   "editor_server.e2e.ts",
+  "rooms.e2e.ts",
   "server.e2e.ts",
 ];
 

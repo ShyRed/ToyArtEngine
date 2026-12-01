@@ -57,4 +57,7 @@ public sealed class ToyArtOptions
 
     /// <summary>Console log format.</summary>
     public LoggingOptions Logging { get; set; } = new();
+
+    /// <summary>The realtime endpoint, Rooms and the sanity checks of owned updates (M09).</summary>
+    public RealtimeOptions Realtime { get; set; } = new();
 }

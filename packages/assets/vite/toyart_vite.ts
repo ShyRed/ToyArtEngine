@@ -30,7 +30,8 @@ export const DEFAULT_CONTENT_FOLDER = "content";
 /**
  * Every Vite plugin a Game needs, in order: Deno resolution (`@deno/vite-plugin`, with POSIX
  * paths on Windows), the content plugin (M04), the no-Game-server plugin (M06), the Project
- * Definition hot update (M08 §18, dev server only) and, with `editor: true`, the editor build flag.
+ * Definition hot update (M08 §18, dev server only), the pre-bundle of lazy dependencies (dev server only) and,
+ * with `editor: true`, the editor build flag.
  *
  * A Game's `vite.config.ts` imports it from `@toyart/engine/vite` and passes the list as is:
  * `defineConfig({ plugins: toyartVite() })`.
@@ -44,8 +45,50 @@ export function toyartVite(options: ToyartViteOptions = {}): Plugin[] {
     toyartNoGameServerPlugin(),
     // Dev server: a changed Behavior reaches the running Game without a page reload (EDT-26).
     toyartProjectHmrPlugin(),
+    // Dev server: the engine's lazily loaded packages are pre-bundled up front, so neither the first
+    // load nor the first F1 reloads the page.
+    toyartPrebundlePlugin(),
     ...(options.editor === true ? [toyartEditorBuildPlugin()] : []),
   ];
+}
+
+/**
+ * The packages the engine imports lazily (dynamic imports) or that a Game's first page load needs,
+ * which the dev server pre-bundles up front ({@link toyartPrebundlePlugin}). `toyart_vite_test.ts`
+ * fails when an engine package adds a dynamic import of a package missing here.
+ */
+export const PREBUNDLED_DEPENDENCIES: readonly string[] = [
+  "@dimforge/rapier3d-compat",
+  "@msgpack/msgpack",
+  "@preact/signals",
+  "preact",
+  "preact/hooks",
+  "preact/jsx-dev-runtime",
+  "three/webgpu",
+  "three/addons/libs/meshopt_decoder.module.js",
+  "three/addons/loaders/DRACOLoader.js",
+  "three/addons/loaders/GLTFLoader.js",
+  "three/addons/loaders/KTX2Loader.js",
+  "three/addons/tsl/display/BloomNode.js",
+  "three/addons/tsl/display/FXAANode.js",
+  "three/addons/tsl/display/GTAONode.js",
+  "three/addons/tsl/display/GaussianBlurNode.js",
+  "three/addons/utils/SkeletonUtils.js",
+];
+
+/**
+ * Dev server only: adds {@link PREBUNDLED_DEPENDENCIES} to `optimizeDeps.include`. In a Game the
+ * engine is resolved by the Deno plugin, so Vite's dependency scan does not reach the engine's
+ * dynamic imports: without this the dev server optimizes Rapier and the post-processing nodes after
+ * the first load started (the page reloads and in-flight requests get 504) and Preact on the first
+ * F1 (the reload closes the editor that was opening).
+ */
+export function toyartPrebundlePlugin(): Plugin {
+  return {
+    name: "toyart-prebundle",
+    apply: "serve",
+    config: () => ({ optimizeDeps: { include: [...PREBUNDLED_DEPENDENCIES] } }),
+  };
 }
 
 /**

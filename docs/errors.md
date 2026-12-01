@@ -1575,6 +1575,145 @@ tween(world, toy, "mesh.offset.rotationDeg.y", { by: 90, duration: 1 }); // Afte
 - Factory: `netErrors.invalidServerUrl` in `@toyart/net`
 - Raised by: `serverUrl` is not an absolute http(s) URL, or there is no page origin; pass `createGame({ serverUrl })`
 
+<a id="tae8101"></a>
+
+## TAE8101 Realtime connection failed
+
+- Level: error (`connect()` rejects; `game.room` shows the reconnecting Screen and keeps retrying)
+- Factory: `realtimeErrors.connectionFailed` in `@toyart/net`
+- Raised by: the WebSocket to `/ws` cannot open, or no `Welcome` arrives within 10 s of the `Hello`
+- Details: `stage` is `"open"` when the socket never opened and `"handshake"` when it opened and
+  then failed (a refusal such as `serverFull`, no Welcome, a drop). A first connection failing at
+  `"open"` makes `game.room` "offline"; at `"handshake"` it keeps reconnecting.
+- Fix: start the Game server (`deno task dev`; Vite alone has no `/ws`), check that `serverUrl`
+  points at it, and add the page's origin to `ToyArt:Realtime:AllowedOrigins` when the page is
+  served from another origin (the server then logs TAE8901).
+
+<a id="tae8102"></a>
+
+## TAE8102 Protocol version mismatch
+
+- Level: error (status `closed`, no reconnect; the `versionMismatch` Screen offers Reload)
+- Factory: `realtimeErrors.versionMismatch` in `@toyart/net`
+- Raised by: `Refused{ reason: "versionMismatch" }`: the client's `PROTOCOL_VERSION` differs from
+  the server's (`details.serverProtocolVersion`); the server logs TAE8902
+- Fix: reload the page to get the current build, or deploy client and server together.
+
+<a id="tae8103"></a>
+
+## TAE8103 Realtime handshake refused
+
+- Level: error (status `closed`)
+- Factory: `realtimeErrors.handshakeRefused` in `@toyart/net`
+- Raised by: `Refused{ reason: "unauthorized" }` when no Resume Token is left to retry without: the
+  Access Token is missing, expired or its Account no longer exists
+- Fix: sign in again (`game.net.auth.guest()` or `login`), then `game.room.realtime.connect()`.
+
+<a id="tae8104"></a>
+
+## TAE8104 Room request failed
+
+- Level: error (the Room method rejects)
+- Factory: `realtimeErrors.roomRequestFailed` in `@toyart/net`
+- Raised by: `RoomRefused` for a create, join or quick join (`details.reason`: `notFound`, `full`,
+  `roomLimit`, `singlePlayer`, `invalidLevel`, `busy`, with the server's code TAE8908-TAE8911), or no
+  answer within 10 s (`details.reason: "timeout"`), or the connection dropped while the request
+  waited (`details.reason: "connectionLost"`; the client reconnects, the request is not resent)
+- Fix: read `details.reason`: join another Room, create a new one, check the Join Code or the Level
+  key, or retry after a timeout.
+
+<a id="tae8105"></a>
+
+## TAE8105 Resume window missed
+
+- Level: warn (logged; the engine rejoins the same Room by id, else quick joins)
+- Factory: `realtimeErrors.resumeMissed` in `@toyart/net`
+- Raised by: a `Welcome` with `resumed: false` after a dropped connection while the client was in a
+  Room: the connection came back after the resume grace window (`ToyArt:Realtime:ResumeGrace`,
+  default 60 s)
+- Fix: nothing for Players; a Game that joins Rooms itself (`join: "manual"`) rejoins on this error.
+
+<a id="tae8106"></a>
+
+## TAE8106 Disconnected by the server
+
+- Level: error (status `closed`, no reconnect; the `kicked` Screen offers Reconnect)
+- Factory: `realtimeErrors.disconnected` in `@toyart/net`
+- Raised by: `Disconnect{ reason: "kicked" }`, or `Disconnect{ reason: "replaced" }` when the same
+  Account joined the Room from another tab or device (TAE8916)
+- Fix: close the other tab, or reconnect explicitly (`game.room.realtime.connect()`).
+
+<a id="tae8107"></a>
+
+## TAE8107 Invalid protocol message
+
+- Level: error (thrown by the generated decoders; a received message is logged and the socket is
+  closed with code 4002, which runs the reconnect path)
+- Factory: `realtimeErrors.invalidMessage` in `@toyart/net`
+- Raised by: `decodeMessage`, `decodeMessageJson`, `MessagePackReader` and the generated validators:
+  bytes that are not MessagePack, an unknown message id, a wrong field type, a value outside its
+  limits, or a message over `CLIENT_DECODE_LIMITS` (4 MB, depth 16); the details carry the field
+  path and the byte offset
+- Fix: run `deno task codegen` and rebuild both sides; when the server sent it, update the client to
+  the server's build.
+
+<a id="tae8108"></a>
+
+## TAE8108 Unknown replicated Component
+
+- Level: error (thrown when the replication Plugin is installed)
+- Factory: `realtimeErrors.unknownReplicatedComponent` in `@toyart/net`
+- Raised by: a name in `multiplayer.replicate` that is not a registered Component
+- Fix: register the Component in a Plugin (`defineComponent`) or fix the name.
+
+<a id="tae8109"></a>
+
+## TAE8109 Component cannot be replicated
+
+- Level: warn (once per Component name and Entity; the Component is not sent)
+- Factory: `realtimeErrors.componentNotReplicable` in `@toyart/net`
+- Raised by: a replicated Component whose encoded data is larger than `Welcome.maxComponentBytes`
+  (`ToyArt:Realtime:MaxComponentBytes`, default 4096) or holds data the value codec refuses
+  (`undefined`, functions, class instances)
+- Fix: keep replicated data small and JSON-like, or stop replicating the Component.
+
+<a id="tae8110"></a>
+
+## TAE8110 No way to show a remote Player Character
+
+- Level: warn (once; the Remote Copy is a `transform`-only Entity)
+- Factory: `realtimeErrors.noRemoteAppearance` in `@toyart/net`
+- Raised by: the default `spawnRemote` when the Owner reported no Prefab and there is no local
+  Player Character to clone
+- Fix: set `multiplayer.playerPrefab`, or pass `multiplayer.spawnRemote`.
+
+<a id="tae8111"></a>
+
+## TAE8111 Not connected
+
+- Level: error (thrown, or the Room method rejects)
+- Factory: `realtimeErrors.notConnected` in `@toyart/net`
+- Raised by: `RealtimeClient.send` or a Room request without a welcomed connection, and every
+  `game.room` method while `game.room.status` is `"offline"`
+- Fix: await `connect()` first, or wait until `game.room.status` is `"connected"`
+  (`game.room.onChange`).
+
+<a id="tae8201"></a>
+
+## TAE8201 Breaking protocol change without a version bump
+
+- Level: error (`deno task codegen` and `codegen:check` exit 1)
+- Factory: `codegenErrors.breakingProtocolChange` in `protocol/codegen/codegen_errors.ts`
+- Raised by: `protocol/codegen.ts` when `protocol/schema.ts` differs from
+  `protocol/protocol.lock.json` at the same `protocolVersion` by a removed, renamed, reordered or
+  retyped field (a limit change is not a type change), a changed message id, a removed message or
+  struct, or a removed or reordered enum value; also when `protocolVersion` is lower than the lock's
+- Why: clients and servers of the same `protocolVersion` must understand each other; appending
+  fields, messages, structs and enum values keeps that true
+  ([ADR 0068](adr/0068-typed-messagepack-codec-and-a-protocol-lock.md)).
+- Fix: undo the change, or bump `protocolVersion` in `protocol/schema.ts` and run
+  `deno task codegen` (a higher version rewrites the lock).
+
 <a id="tae8501"></a>
 
 ## TAE8501 Missing signing key
@@ -1870,6 +2009,193 @@ tween(world, toy, "mesh.offset.rotationDeg.y", { by: 90, duration: 1 }); // Afte
 - Level: 422 problem
 - Factory: `ServerErrors.InvalidFileName` in `ToyArtEngine.Server`
 - Raised by: a missing `X-ToyArt-File-Name` header or a name that breaks the file-name rule
+
+<a id="tae8901"></a>
+
+## TAE8901 WebSocket origin refused
+
+- Level: 403 problem (logged, before the upgrade)
+- Factory: `ServerErrors.WebSocketOriginRefused` in `ToyArtEngine.Server`
+- Raised by: a `/ws` upgrade whose `Origin` header is neither the request's own origin nor listed in
+  `ToyArt:Realtime:AllowedOrigins` (in Development, `Dev:ViteUrl`'s origin is also allowed); a
+  request without `Origin` is allowed
+- Fix: serve the page from the Game server's origin, or add the page's exact origin
+  (`https://host[:port]`) to `ToyArt:Realtime:AllowedOrigins`.
+
+<a id="tae8902"></a>
+
+## TAE8902 Protocol version mismatch
+
+- Level: information log; `Refused{ reason: "versionMismatch" }`, close 1008
+- Factory: `ServerErrors.ProtocolVersionMismatch` in `ToyArtEngine.Server`
+- Raised by: a `Hello` whose `protocolVersion` differs from `ProtocolInfo.Version` (an old tab is
+  normal after a deploy); the client reports TAE8102
+- Fix: reload the client; deploy client and server from the same build.
+
+<a id="tae8903"></a>
+
+## TAE8903 Realtime handshake failed
+
+- Level: 400 problem before the upgrade, or `Refused` after it
+- Factory: `ServerErrors.RealtimeHandshakeFailed` in `ToyArtEngine.Server`
+- Raised by: a non-upgrade request to `/ws`, no `toyart-msgpack` or `toyart-json` subprotocol, no
+  `Hello` within `ToyArt:Realtime:HelloTimeout` (5 s, `helloTimeout`), or a `Hello` with neither a
+  valid Access Token nor a live Resume Token (`unauthorized`; the client reports TAE8103)
+- Fix: connect with `createRealtimeClient` (or `game.room`), which sends `Hello` first; sign in
+  before connecting.
+
+<a id="tae8904"></a>
+
+## TAE8904 Message too large
+
+- Level: warning log; close 1009, nothing decoded
+- Factory: `ServerErrors.MessageTooLarge` in `ToyArtEngine.Server`
+- Raised by: a client message larger than `ToyArt:Realtime:MaxMessageBytes` (default 65 536 bytes),
+  detected while its frames are received
+- Fix: send less per message (Owned Updates carry only changed Component blobs), or raise
+  `MaxMessageBytes` for the Game.
+
+<a id="tae8905"></a>
+
+## TAE8905 Message rejected
+
+- Level: warning log with the field path; `Disconnect{ reason: "malformedMessage" }`, close 1008
+- Factory: `ServerErrors.MessageRejected` in `ToyArtEngine.Server`
+- Raised by: a client message deeper than `ToyArt:Realtime:MaxMessageDepth` (default 12), not valid
+  MessagePack or JSON, with an unknown id or a `toClient` id, an unknown enum value, an integer
+  outside its limits, a string, bytes or array over its limit, anything but `Hello` before the
+  handshake, or an `OwnedUpdate` for another connection's Player id; no Room command is posted
+- Fix: build client and server from the same `protocol/schema.ts` (`deno task codegen`); only the
+  generated codec writes messages.
+
+<a id="tae8906"></a>
+
+## TAE8906 Update for a non-owned Entity
+
+- Level: warning log (at most one line per connection and net id per 10 s; counter
+  `toyart.realtime.rejected`, reason `notOwner`); the state is dropped
+- Factory: `ServerErrors.NotOwner` in `ToyArtEngine.Server`
+- Raised by: an `OwnedUpdate` entry for a known net id whose Owner is another Player (SEC-07)
+- Fix: send Owned Updates only for Entities this client owns (`netEntity.owner` equals the Player
+  id); the replication Plugin does this already, so the warning points at a modified or hostile
+  client.
+
+<a id="tae8907"></a>
+
+## TAE8907 Owned update corrected
+
+- Level: information log (rate-limited like TAE8906; counter `toyart.realtime.corrections` by
+  reason); the Owner gets a `Correction` with the last accepted state
+- Factory: `ServerErrors.OwnedUpdateCorrected` in `ToyArtEngine.Server`
+- Raised by: a sanity check of an Owned Update (SRV-17): `speed` (faster than
+  `Validation:MaxSpeed` × `SpeedTolerance` plus `SpeedSlack`), `teleport` (a jump beyond
+  `Validation:TeleportDistance` without an allowed teleport flag) or `outOfBounds` (`|y|` beyond
+  `Validation:MaxAltitude`)
+- Fix: for a deliberate teleport, move the Player Character through the physics teleport (the
+  replication Plugin flags it) and keep `Validation:ClientTeleports` at `Allow`; for a faster
+  Game, raise `Validation:MaxSpeed`.
+
+<a id="tae8908"></a>
+
+## TAE8908 Room full
+
+- Level: `RoomRefused{ reason: "full" }` (the client reports TAE8104; the `roomFull` Screen opens)
+- Factory: `ServerErrors.RoomFull` in `ToyArtEngine.Server`
+- Raised by: a join of a Room that has `ToyArt:MaxPlayersPerRoom` Players (default 8; Players in
+  the grace window count)
+- Fix: join another Room, quick join (it picks a Room with a free seat), or raise
+  `MaxPlayersPerRoom`.
+
+<a id="tae8909"></a>
+
+## TAE8909 Room not found or invalid Level
+
+- Level: `RoomRefused{ reason: "notFound" | "invalidLevel" }` (the client reports TAE8104)
+- Factory: `ServerErrors.RoomNotFound` in `ToyArtEngine.Server`
+- Raised by: a join by a Room id or Join Code that names no open Room, or a create or quick join
+  whose Level key does not match `^[a-z0-9][a-z0-9._/-]{0,127}$`
+- Fix: check the Join Code (4 characters, case-insensitive) or the Level key
+  (`world.resource("level").current`).
+
+<a id="tae8910"></a>
+
+## TAE8910 Room limit reached
+
+- Level: `RoomRefused{ reason: "roomLimit" }` (the client reports TAE8104)
+- Factory: `ServerErrors.RoomLimitReached` in `ToyArtEngine.Server`
+- Raised by: a create or quick join that needs a new Room while `ToyArt:Realtime:MaxRooms` (default
+  100) Rooms are open
+- Fix: join an open Room, wait for empty Rooms to close (`EmptyRoomTimeout`, 60 s), or raise
+  `MaxRooms`.
+
+<a id="tae8911"></a>
+
+## TAE8911 Not available in single-player
+
+- Level: `RoomRefused{ reason: "singlePlayer" }` (the client reports TAE8104)
+- Factory: `ServerErrors.SinglePlayerOnly` in `ToyArtEngine.Server`
+- Raised by: a join by Room id or Join Code while `ToyArt:Realtime:Mode` is `SinglePlayer` (listing
+  answers an empty list instead)
+- Fix: use create or quick join in single-player mode, or set `Mode` to `Rooms`.
+
+<a id="tae8912"></a>
+
+## TAE8912 Component blob rejected
+
+- Level: warning log, at most once per 10 s per Player, Net Id and code (counter
+  `toyart.realtime.rejected`, reason `componentTooLarge` or `tooManyComponents`); the blob is
+  dropped, the rest of the update applies
+- Factory: `ServerErrors.ComponentBlobRejected` in `ToyArtEngine.Server`
+- Raised by: an opaque Component blob larger than `ToyArt:Realtime:MaxComponentBytes` (default 4096,
+  also the hard limit), a Component id that is not in the Room's Component name table, or a new
+  Component id on an Entity that already holds 64 Components
+- Fix: keep replicated Components small (the client warns with TAE8109 first), replicate at most 64
+  Components per Entity, and declare every replicated Component name when joining (the engine
+  does).
+
+<a id="tae8913"></a>
+
+## TAE8913 Message rate limit exceeded
+
+- Level: warning log; `Disconnect{ reason: "rateLimited" }`
+- Factory: `ServerErrors.MessageRateLimited` in `ToyArtEngine.Server`
+- Raised by: a connection over `ToyArt:Realtime:MaxMessagesPerSecond` (120/s, burst 240) for 2 s
+  straight; single excess messages are dropped and counted first
+- Fix: send Owned Updates at the server's tick rate (the replication Plugin does), or raise
+  `MaxMessagesPerSecond`.
+
+<a id="tae8914"></a>
+
+## TAE8914 Slow consumer disconnected
+
+- Level: warning log; `Disconnect{ reason: "slowConsumer" }`
+- Factory: `ServerErrors.SlowConsumer` in `ToyArtEngine.Server`
+- Raised by: a connection whose send queue stayed past half full, so its Snapshots were skipped, for
+  `ToyArt:Realtime:SlowConsumerTimeout` (default 5 s)
+- Fix: nothing on the server; the client reconnects and resumes with a full Snapshot. Frequent
+  cases point at a slow network or a client that stops reading (a background tab).
+
+<a id="tae8915"></a>
+
+## TAE8915 JSON debug mode disabled
+
+- Level: `Refused{ reason: "jsonDebugDisabled" }` sent as JSON, then close
+- Factory: `ServerErrors.JsonDebugDisabled` in `ToyArtEngine.Server`
+- Raised by: a `toyart-json` connection while `ToyArt:Realtime:AllowJsonDebug` is `false`, or `null`
+  (the default) outside Development; the client switches back to MessagePack and reconnects
+- Fix: use the JSON debug mode against a Development server, or set `AllowJsonDebug` to `true`.
+
+<a id="tae8916"></a>
+
+## TAE8916 Player replaced
+
+- Level: information log; the older connection gets `RoomLeft{ reason: "replaced" }` and
+  `Disconnect{ reason: "replaced" }` (the client reports TAE8106)
+- Factory: `ServerErrors.PlayerReplaced` in `ToyArtEngine.Server`
+- Raised by: the same Account joining a Room it is already in from another connection (another tab
+  or device)
+- Fix: play one tab per Account; to test several Players in one browser use
+  `deno task dev --clients N`, where every tab is its own guest.
 
 <a id="tae9001"></a>
 
@@ -2398,3 +2724,15 @@ and text.
 - What: the message names the expected `index.html` path.
 - Why: a published Game serves its embedded client; without `index.html` it has none.
 - Fix: run `deno task build` in `client/`, or point `build.outDir` in `vite.config.ts` (or `ToyArtClientDist`) at the same folder.
+
+<a id="tae9708"></a>
+
+## TAE9708 Invalid `--clients` value
+
+- Level: error (`deno task dev` exits 1 before starting the DevHost)
+- Raised by: `deno task dev --clients N` (`tools/dev/dev.ts`) when `N` is not a whole number from 1
+  to 8
+- What: the message names the value given.
+- Why: each client is a browser tab with its own guest Account in one Room, and a Room holds at most
+  8 Players by default (DEV-22).
+- Fix: pass a number from 1 to 8, for example `deno task dev --clients 2`.

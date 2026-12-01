@@ -28,7 +28,7 @@ import {
   showPanel,
 } from "./editor_state.ts";
 import { loadBaseDocument } from "./mode.ts";
-import { createTestRunControl, type TestRunControl } from "./test_run.ts";
+import { createTestRunControl, despawnRemoteCopies, type TestRunControl } from "./test_run.ts";
 import {
   onWorkingDocumentChange,
   resetWorkingDocument,
@@ -153,6 +153,7 @@ export function createEditorSession(host: EditorHost, mount?: SessionMount): Edi
     begin(document) {
       if (document !== null) host.loadEditState(document);
       else editLevelInPlace(world);
+      despawnRemoteCopies(world); // a World edited in place may still hold them
       resetWorkingDocument(world, document);
       commands.clear();
       selection.clear();

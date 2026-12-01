@@ -90,8 +90,8 @@
   },
   "tasks": {
     "dev": {
-      "description": "Start the DevHost (DEV-07): the server starts the sandbox Vite dev server itself and proxies it with HMR; open http://localhost:5080",
-      "command": "dotnet run --project server/hosts/ToyArtEngine.DevHost"
+      "description": "Start the DevHost (DEV-07): the server starts the sandbox Vite dev server itself and proxies it with HMR; open http://localhost:5080. --clients N (1-8, DEV-22) also opens N browser tabs, each its own guest, in one Room",
+      "command": "deno run --allow-run --allow-net=localhost --allow-env tools/dev/dev.ts"
     },
     "dev:vite": {
       "description": "Start only the sandbox Vite dev server (port 5173), without the server",
@@ -143,7 +143,7 @@
     },
     "test:alloc": {
       "description": "PERF-05 allocation and heap-growth gates (needs --expose-gc; --allow-read for the render pose sampler fixture)",
-      "command": "deno test --allow-read --v8-flags=--expose-gc,--min-semi-space-size=64,--no-concurrent-recompilation packages/core/src/ecs/query_alloc_test.ts packages/input/src/input_alloc_test.ts packages/animation/src/tween_alloc_test.ts packages/core/src/testing/allocation_gate_test.ts packages/core/src/ecs/hash_world_alloc_test.ts packages/physics/src/physics_alloc_test.ts packages/physics/src/physics_leak_test.ts packages/core/src/debug/debug_draw_alloc_test.ts packages/core/src/ecs/vector_values_alloc_test.ts packages/style/src/style_evaluate_alloc_test.ts packages/style/src/vector/blend_vectors_alloc_test.ts packages/animation/src/feel/feel_system_alloc_test.ts packages/render/src/backend/style_uniforms_alloc_test.ts packages/render/src/backend/particles/particle_spawn_alloc_test.ts packages/engine/src/glue/feel_triggers_alloc_test.ts packages/animation/src/animator/animator_system_alloc_test.ts packages/render/src/backend/skinning/pose_sampler_alloc_test.ts packages/core/src/ecs/stable_ids_alloc_test.ts packages/world/src/chunks/chunk_key_alloc_test.ts packages/ui/src/bindings/flush_alloc_test.ts packages/ui/src/anchors/anchors_alloc_test.ts packages/input/src/contexts/contexts_alloc_test.ts"
+      "command": "deno test --allow-read --v8-flags=--expose-gc,--min-semi-space-size=64,--no-concurrent-recompilation packages/core/src/ecs/query_alloc_test.ts packages/input/src/input_alloc_test.ts packages/animation/src/tween_alloc_test.ts packages/core/src/testing/allocation_gate_test.ts packages/core/src/ecs/hash_world_alloc_test.ts packages/physics/src/physics_alloc_test.ts packages/physics/src/physics_leak_test.ts packages/core/src/debug/debug_draw_alloc_test.ts packages/core/src/ecs/vector_values_alloc_test.ts packages/style/src/style_evaluate_alloc_test.ts packages/style/src/vector/blend_vectors_alloc_test.ts packages/animation/src/feel/feel_system_alloc_test.ts packages/render/src/backend/style_uniforms_alloc_test.ts packages/render/src/backend/particles/particle_spawn_alloc_test.ts packages/engine/src/glue/feel_triggers_alloc_test.ts packages/animation/src/animator/animator_system_alloc_test.ts packages/render/src/backend/skinning/pose_sampler_alloc_test.ts packages/core/src/ecs/stable_ids_alloc_test.ts packages/world/src/chunks/chunk_key_alloc_test.ts packages/ui/src/bindings/flush_alloc_test.ts packages/ui/src/anchors/anchors_alloc_test.ts packages/input/src/contexts/contexts_alloc_test.ts packages/net/src/replication/offline_noop_test.ts"
     },
     "bench": {
       "description": "PERF-05 benches (report only, not part of ci), engine packages and apps (--allow-read for the M04 fixture GLBs and documents)",
@@ -198,7 +198,7 @@
       "command": "deno run -A apps/sandbox/perf/fps_probe.ts"
     },
     "server:smoke": {
-      "description": "QA-11 smoke test of a published DevHost binary: fails without a signing key in Production (TAE8501), then health, readiness, index.html headers and a guest sign-in",
+      "description": "QA-11 smoke test of a published DevHost binary: fails without a signing key in Production (TAE8501), then health, readiness, index.html headers, a guest sign-in and a quick join of a Room over /ws",
       "command": "deno run --allow-run --allow-net --allow-read --allow-env --allow-write tools/server/aot_smoke.ts"
     },
     "doctor": {

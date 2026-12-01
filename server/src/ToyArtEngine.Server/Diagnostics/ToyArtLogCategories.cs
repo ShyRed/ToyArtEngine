@@ -56,6 +56,12 @@ public static class ToyArtLogCategories
     /// <summary>TS <c>"assets"</c>: uploads, validation and blobs.</summary>
     public const string Assets = Prefix + "Assets";
 
+    /// <summary>TS <c>"realtime"</c>: realtime connections, the handshake and the decode limits (M09).</summary>
+    public const string Realtime = Prefix + "Realtime";
+
+    /// <summary>TS <c>"rooms"</c>: Rooms, their tick loops and owned-update validation (M09).</summary>
+    public const string Rooms = Prefix + "Rooms";
+
     /// <summary>Every engine category, keyed by its TS category name.</summary>
     public static IReadOnlyDictionary<string, string> All { get; } = new Dictionary<string, string>(StringComparer.Ordinal)
     {
@@ -74,6 +80,8 @@ public static class ToyArtLogCategories
         ["auth"] = Auth,
         ["storage"] = Storage,
         ["assets"] = Assets,
+        ["realtime"] = Realtime,
+        ["rooms"] = Rooms,
     };
 
     /// <summary>

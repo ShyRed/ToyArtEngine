@@ -34,6 +34,30 @@ public sealed class ToyArtMetrics
     /// <summary><c>toyart.storage.migration.duration</c>: duration of one database migration, in ms.</summary>
     internal const string MigrationDuration = "toyart.storage.migration.duration";
 
+    /// <summary><c>toyart.realtime.connections</c>: open realtime connections (up-down counter).</summary>
+    internal const string RealtimeConnections = "toyart.realtime.connections";
+
+    /// <summary><c>toyart.realtime.messages</c>: realtime messages (tags <c>direction</c>: <c>in</c>/<c>out</c>, <c>type</c>: the message name).</summary>
+    internal const string RealtimeMessages = "toyart.realtime.messages";
+
+    /// <summary><c>toyart.realtime.bytes</c>: realtime message bytes (tags <c>direction</c>, <c>type</c>).</summary>
+    internal const string RealtimeBytes = "toyart.realtime.bytes";
+
+    /// <summary><c>toyart.realtime.rejected</c>: rejected messages or parts (tag <c>reason</c>: <c>tooLarge</c>, <c>malformed</c>, <c>notOwner</c>, <c>rateLimited</c>, <c>componentTooLarge</c>, <c>tooManyComponents</c>).</summary>
+    internal const string RealtimeRejected = "toyart.realtime.rejected";
+
+    /// <summary><c>toyart.realtime.corrections</c>: Corrections sent (tag <c>reason</c>: <c>speed</c>, <c>teleport</c>, <c>outOfBounds</c>).</summary>
+    internal const string RealtimeCorrections = "toyart.realtime.corrections";
+
+    /// <summary><c>toyart.rooms.open</c>: open Rooms (up-down counter).</summary>
+    internal const string RoomsOpen = "toyart.rooms.open";
+
+    /// <summary><c>toyart.room.tick.duration</c>: duration of one Room Tick, in ms.</summary>
+    internal const string RoomTickDuration = "toyart.room.tick.duration";
+
+    /// <summary><c>toyart.room.tick.late</c>: tick schedules reset because a Room fell more than 5 periods behind.</summary>
+    internal const string RoomTickLate = "toyart.room.tick.late";
+
     private readonly Counter<long> _accountsCreated;
     private readonly Counter<long> _signIns;
     private readonly Counter<long> _refreshes;
@@ -41,6 +65,14 @@ public sealed class ToyArtMetrics
     private readonly Counter<long> _uploadsRejected;
     private readonly Counter<long> _documentsSaved;
     private readonly Histogram<double> _migrationDuration;
+    private readonly UpDownCounter<long> _realtimeConnections;
+    private readonly Counter<long> _realtimeMessages;
+    private readonly Counter<long> _realtimeBytes;
+    private readonly Counter<long> _realtimeRejected;
+    private readonly Counter<long> _realtimeCorrections;
+    private readonly UpDownCounter<long> _roomsOpen;
+    private readonly Histogram<double> _roomTickDuration;
+    private readonly Counter<long> _roomTickLate;
 
     /// <summary>Creates the meter and its instruments.</summary>
     /// <param name="meterFactory">The host's meter factory.</param>
@@ -55,6 +87,14 @@ public sealed class ToyArtMetrics
         _uploadsRejected = meter.CreateCounter<long>(UploadsRejected, "{upload}", "Rejected uploads.");
         _documentsSaved = meter.CreateCounter<long>(DocumentsSaved, "{document}", "Project Documents saved.");
         _migrationDuration = meter.CreateHistogram<double>(MigrationDuration, "ms", "Duration of one database migration.");
+        _realtimeConnections = meter.CreateUpDownCounter<long>(RealtimeConnections, "{connection}", "Open realtime connections.");
+        _realtimeMessages = meter.CreateCounter<long>(RealtimeMessages, "{message}", "Realtime messages.");
+        _realtimeBytes = meter.CreateCounter<long>(RealtimeBytes, "By", "Bytes of realtime messages.");
+        _realtimeRejected = meter.CreateCounter<long>(RealtimeRejected, "{message}", "Rejected realtime messages and parts.");
+        _realtimeCorrections = meter.CreateCounter<long>(RealtimeCorrections, "{correction}", "Corrections of owned updates.");
+        _roomsOpen = meter.CreateUpDownCounter<long>(RoomsOpen, "{room}", "Open Rooms.");
+        _roomTickDuration = meter.CreateHistogram<double>(RoomTickDuration, "ms", "Duration of one Room Tick.");
+        _roomTickLate = meter.CreateCounter<long>(RoomTickLate, "{reset}", "Room tick schedules reset after falling behind.");
     }
 
     /// <summary>Records <c>toyart.accounts.created</c>.</summary>
@@ -90,4 +130,41 @@ public sealed class ToyArtMetrics
     /// <summary>Records <c>toyart.storage.migration.duration</c>.</summary>
     /// <param name="milliseconds">How long the migration took.</param>
     internal void RecordMigrationDuration(double milliseconds) => _migrationDuration.Record(milliseconds);
+
+    /// <summary>Records <c>toyart.realtime.connections</c>.</summary>
+    /// <param name="delta">+1 when a connection opens, -1 when it closes.</param>
+    internal void RecordRealtimeConnections(int delta) => _realtimeConnections.Add(delta);
+
+    /// <summary>Records one message on <c>toyart.realtime.messages</c> and its size on <c>toyart.realtime.bytes</c>.</summary>
+    /// <param name="direction"><c>"in"</c> or <c>"out"</c>.</param>
+    /// <param name="type">The message name, e.g. <c>"Snapshot"</c>.</param>
+    /// <param name="bytes">The encoded size.</param>
+    internal void RecordRealtimeMessage(string direction, string type, long bytes)
+    {
+        var directionTag = new KeyValuePair<string, object?>("direction", direction);
+        var typeTag = new KeyValuePair<string, object?>("type", type);
+        _realtimeMessages.Add(1, directionTag, typeTag);
+        _realtimeBytes.Add(bytes, directionTag, typeTag);
+    }
+
+    /// <summary>Records <c>toyart.realtime.rejected</c>.</summary>
+    /// <param name="reason"><c>"tooLarge"</c>, <c>"malformed"</c>, <c>"notOwner"</c>, <c>"rateLimited"</c>, <c>"componentTooLarge"</c> or <c>"tooManyComponents"</c>.</param>
+    internal void RecordRealtimeRejected(string reason) =>
+        _realtimeRejected.Add(1, new KeyValuePair<string, object?>("reason", reason));
+
+    /// <summary>Records <c>toyart.realtime.corrections</c>.</summary>
+    /// <param name="reason"><c>"speed"</c>, <c>"teleport"</c> or <c>"outOfBounds"</c>.</param>
+    internal void RecordCorrection(string reason) =>
+        _realtimeCorrections.Add(1, new KeyValuePair<string, object?>("reason", reason));
+
+    /// <summary>Records <c>toyart.rooms.open</c>.</summary>
+    /// <param name="delta">+1 when a Room opens, -1 when it closes.</param>
+    internal void RecordRoomsOpen(int delta) => _roomsOpen.Add(delta);
+
+    /// <summary>Records <c>toyart.room.tick.duration</c>.</summary>
+    /// <param name="milliseconds">How long the Tick took.</param>
+    internal void RecordRoomTickDuration(double milliseconds) => _roomTickDuration.Record(milliseconds);
+
+    /// <summary>Records <c>toyart.room.tick.late</c>.</summary>
+    internal void RecordRoomTickLate() => _roomTickLate.Add(1);
 }

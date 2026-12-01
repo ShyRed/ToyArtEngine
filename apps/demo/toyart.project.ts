@@ -1,6 +1,7 @@
 /**
  * The demo Project Definition (M04 §11.1, §14.7; M05 §16.7): the demo's content folder
  * (`content/`), its Plugin, Level Scripts, first Level, String Tables and Glyph Set in one object.
+ * Since M09 (§16.1) it names the Player Character's Prefab for Remote Copies.
  *
  * @module
  */
@@ -22,5 +23,13 @@ export const demoProject = defineProject({
     defaultLocale: "en",
     // The demo's own felt Glyphs (content/glyphs/felt.glyphs.json) over the engine defaults.
     glyphs: "data.glyphs-felt",
+  },
+  multiplayer: {
+    // Remote Copies of other Players are spawned from the same Prefab as the local one.
+    playerPrefab: "prefab.windup-player",
+    // Local-only parts of that Prefab: each client respawns its own Player Character, and only
+    // the local one drives the Style Zones (playerInput, the Character Controller and
+    // atSpawnPoint are stripped by default).
+    remoteStrip: ["fallRespawn", "styleAnchor"],
   },
 });

@@ -12,7 +12,7 @@ namespace ToyArtEngine.Server.Hosting;
 /// </summary>
 internal static class EndpointPolicies
 {
-    /// <summary>The engine routes that may be anonymous: health and the five session routes (S4).</summary>
+    /// <summary>The engine routes that may be anonymous: health, the five session routes (S4) and <c>/ws</c>, whose Hello authenticates (M09).</summary>
     public static readonly IReadOnlySet<string> AnonymousRoutes = new HashSet<string>(StringComparer.Ordinal)
     {
         "/healthz",
@@ -22,6 +22,7 @@ internal static class EndpointPolicies
         "/api/auth/login",
         "/api/auth/refresh",
         "/api/auth/logout",
+        "/ws",
     };
 
     /// <summary>Every engine policy name an endpoint may require.</summary>

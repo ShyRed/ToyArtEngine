@@ -41,6 +41,12 @@ import { createWorldAutomation, type WorldAutomation } from "./automation_world.
 import { createUiAutomation, type UiAutomation } from "./automation_ui.ts";
 import { createNetAutomation, type NetAutomation } from "./automation_net.ts";
 import {
+  createRoomAutomation,
+  type RoomAutomationMember,
+  type RoomAutomationState,
+  roomAutomationState,
+} from "./automation_room.ts";
+import {
   createEditorAutomation,
   type EditorAutomationMember,
   type EditorAutomationState,
@@ -66,6 +72,8 @@ export interface AutomationState {
   readonly fps: number;
   /** The in-game editor (M08 §3.3): policy and build allow it, Edit Mode or not, chunk loaded. */
   readonly editor: EditorAutomationState;
+  /** The Game's Room and realtime connection (M09 §11.6): `__toyart.room.state()`. */
+  readonly room: RoomAutomationState;
 }
 /** A capture as a data URL plus pixel statistics. */
 export interface CaptureResult {
@@ -85,7 +93,13 @@ export interface CaptureResult {
  * (style, quality, renderInfo, capturePixels, frameTimes, screenRect) live in automation_style.ts.
  */
 export interface ToyArtAutomation
-  extends StyleAutomation, WorldAutomation, UiAutomation, NetAutomation, EditorAutomationMember {
+  extends
+    StyleAutomation,
+    WorldAutomation,
+    UiAutomation,
+    NetAutomation,
+    RoomAutomationMember,
+    EditorAutomationMember {
   /** API version; bumps on breaking changes. */
   readonly version: 1;
   /** A JSON snapshot: ready, lifecycle state, paused, Tick, Frame, time scale, backend, Entity count, fps. */
@@ -243,6 +257,7 @@ export function createAutomation(host: AutomationHost): ToyArtAutomation {
       entityCount: world.size,
       fps: renderer?.stats.fps ?? 0,
       editor: editorAutomationState(host),
+      room: roomAutomationState(host),
     };
   };
 
@@ -369,6 +384,7 @@ export function createAutomation(host: AutomationHost): ToyArtAutomation {
     ...createWorldAutomation(host, guard),
     ...createUiAutomation(host, guard),
     ...createNetAutomation(host),
+    ...createRoomAutomation(host),
     ...createEditorAutomation(host),
   };
   return automation;

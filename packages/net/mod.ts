@@ -2,11 +2,14 @@
  * @toyart/net: the client of the Game server. Since M06: Accounts (guest, register, login,
  * upgrade, logout, session restore through the refresh cookie), authenticated HTTP and the
  * Account's copy of the `settings` document. Since M08: the Project documents and uploads clients
- * (`projectDocuments`, `projectAssets`) the editor saves through. Later: WebSocket transport, replication,
- * prediction and interpolation (M09).
+ * (`projectDocuments`, `projectAssets`) the editor saves through. Since M09: the realtime wire
+ * protocol (generated codec, MessagePack writer and reader, quantization), the realtime client
+ * (`createRealtimeClient`: WebSocket transport, handshake, heartbeat and clock sync, reconnect and
+ * resume, Rooms, the network simulator) and replication.
  *
- * Imports only `@toyart/core`. The access token lives only in memory (never in storage or a URL);
- * the refresh token only in an httpOnly cookie the server sets.
+ * Imports only `@toyart/core` and `@toyart/world` (replication spawns Prefabs). The access token
+ * lives only in memory (never in storage or a URL); the refresh token only in an httpOnly cookie
+ * the server sets.
  *
  * @module
  */
@@ -17,12 +20,13 @@ import type { PackageInfo } from "@toyart/core";
 export const netInfo: PackageInfo = {
   name: "@toyart/net",
   version: "0.0.0",
-  dependsOn: ["@toyart/core"],
+  dependsOn: ["@toyart/core", "@toyart/world"],
 };
 
 export type {
   AccountInfo,
   AccountSettingsApi,
+  GuestOptions,
   NetAuth,
   NetClient,
   NetClientOptions,
@@ -45,5 +49,40 @@ export type {
 } from "./src/projects/project_assets.ts";
 export { netErrors } from "./src/net_errors.ts";
 
-// Generated wire protocol: message types plus encodeMessage/decodeMessage.
+// Generated wire protocol (M09 §3.2): types, MessageId, encode/decode, the JSON debug codec,
+// PROTOCOL_VERSION, PROTOCOL_SCHEMA_HASH and messageDirection.
 export * from "./src/generated/protocol.g.ts";
+
+// Wire codec (M09 §4.1).
+export { MessagePackWriter } from "./src/wire/msgpack_writer.ts";
+export { MessagePackReader } from "./src/wire/msgpack_reader.ts";
+export type { MessagePackType } from "./src/wire/msgpack_reader.ts";
+export { CLIENT_DECODE_LIMITS } from "./src/wire/wire_limits.ts";
+export type { WireLimits } from "./src/wire/wire_limits.ts";
+export { decodeValue, encodeValue } from "./src/wire/value_codec.ts";
+
+// Realtime client (M09 §7.1, §13).
+export type {
+  ClockSync,
+  ComponentNameTable,
+  JoinedRoom,
+  NetStats,
+  NetTypeStats,
+  NetworkSimulation,
+  NetworkSimulationSettings,
+  RealtimeClient,
+  RealtimeClientOptions,
+  RealtimeEncoding,
+  RealtimeStatus,
+  RealtimeTimers,
+  WebSocketFactory,
+  WebSocketLike,
+  WelcomeInfo,
+} from "./src/realtime/realtime_types.ts";
+export { type RealtimeConnectionStage, realtimeErrors } from "./src/realtime/realtime_errors.ts";
+export { createRealtimeClient } from "./src/realtime/realtime_client.ts";
+export { LOSS_RETRANSMIT_MS } from "./src/realtime/network_simulation.ts";
+export { REALTIME_PATH, REALTIME_SUBPROTOCOLS } from "./src/realtime/realtime_url.ts";
+
+// Replication (M09 §6, §10).
+export * from "./src/replication/exports.ts";

@@ -59,8 +59,8 @@ const ALLOWED_PACKAGE_IMPORTS: Readonly<Record<string, readonly string[]>> = {
   render: ["core", "style", "procgen", "assets"],
   // M05 §2: ui reaches render through the UiProjector seam and Levels through setLoadingSource.
   ui: ["core", "input", "style", "assets"],
-  // M06 §2: net (the Game server client) imports only core; engine imports net.
-  net: ["core"],
+  // M06 §2: net imports core; M09 §2 adds world (replication spawns Prefabs); engine imports net.
+  net: ["core", "world"],
 };
 
 /** `deno info --json` for a module (default: the engine's public module). */

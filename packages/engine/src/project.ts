@@ -13,6 +13,7 @@ import type { InputOptions } from "@toyart/input";
 import type { LevelScript } from "@toyart/world";
 import type { UiOptions } from "@toyart/ui";
 import { engineErrors } from "./engine_errors.ts";
+import type { MultiplayerOptions } from "./net/realtime_options.ts";
 
 /** An app's Project Definition: content location, Plugins, Level Scripts, input and start Level. */
 export interface ProjectDefinition {
@@ -45,6 +46,8 @@ export interface ProjectDefinition {
   readonly ui?: UiOptions;
   /** Editor settings of this Project (EDT-19). */
   readonly editor?: ProjectEditorOptions;
+  /** Realtime multiplayer defaults (M09 §11.1); createGame({ multiplayer }) wins key by key. */
+  readonly multiplayer?: MultiplayerOptions;
 }
 
 /** Editor settings of a Project (M08 §3.1). */

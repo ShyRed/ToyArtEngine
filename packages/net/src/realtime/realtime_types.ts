@@ -1,0 +1,207 @@
+/**
+ * Types of the realtime client (M09 contract §7.1); `createRealtimeClient` in
+ * `realtime_client.ts` implements them.
+ *
+ * @module
+ */
+
+import type { ToyArtError } from "@toyart/core";
+import type {
+  ProtocolMessage,
+  ProtocolMessageType,
+  RoomInfo,
+  ServerMode,
+  ToServerMessage,
+} from "../generated/protocol.g.ts";
+
+/** The connection state of a {@link RealtimeClient}. */
+export type RealtimeStatus = "idle" | "connecting" | "connected" | "reconnecting" | "closed";
+
+/** The wire encoding: MessagePack (default) or the JSON debug form (NET-04). */
+export type RealtimeEncoding = "msgpack" | "json";
+
+/** The minimal WebSocket the client needs (browser and Deno globals satisfy it). */
+export interface WebSocketLike {
+  binaryType: "arraybuffer" | "blob";
+  readonly readyState: number;
+  readonly protocol: string;
+  readonly bufferedAmount: number;
+  onopen: ((event: unknown) => void) | null;
+  onmessage: ((event: { data: unknown }) => void) | null;
+  onclose: ((event: { code: number; reason: string }) => void) | null;
+  onerror: ((event: unknown) => void) | null;
+  send(data: string | Uint8Array): void;
+  close(code?: number, reason?: string): void;
+}
+
+/** Opens a WebSocket with exactly one subprotocol. */
+export type WebSocketFactory = (url: string, protocols: string) => WebSocketLike;
+
+/** The timers the client uses (fake timers in tests). */
+export interface RealtimeTimers {
+  setTimeout(callback: () => void, ms: number): number;
+  clearTimeout(handle: number): void;
+}
+
+/** Options of `createRealtimeClient`. */
+export interface RealtimeClientOptions {
+  /** Game server origin (http/https) or the ws/wss URL of `/ws`. Default: the page origin. TAE8006 if invalid. */
+  readonly serverUrl?: string;
+  /** Current Access Token or null. Called before every connect; null still allows a resume. */
+  readonly accessToken: () => string | null | Promise<string | null>;
+  /** Default "msgpack". */
+  readonly encoding?: RealtimeEncoding;
+  /** Default `globalThis.WebSocket`. */
+  readonly webSocket?: WebSocketFactory;
+  /** Monotonic ms; default `performance.now`. */
+  readonly now?: () => number;
+  /** Unix ms for `clientTimeMs`; default `Date.now`. */
+  readonly wallClock?: () => number;
+  /** Default: the global timers. */
+  readonly timers?: RealtimeTimers;
+  /** Sent in Hello, logged by the server. */
+  readonly engineVersion?: string;
+  /** Default [1000, 2000, 4000, 8000, 16000]. */
+  readonly reconnectDelaysMs?: readonly number[];
+  /** Default 30000 (used after the list). */
+  readonly maxReconnectDelayMs?: number;
+  /** Default 10000 (Room requests). */
+  readonly requestTimeoutMs?: number;
+  readonly simulation?: Partial<NetworkSimulationSettings>;
+}
+
+/** What the server said in its Welcome. */
+export interface WelcomeInfo {
+  readonly connectionId: string;
+  readonly playerId: number;
+  readonly accountId: string;
+  readonly displayName: string;
+  readonly mode: ServerMode;
+  readonly serverEngineVersion: string;
+  readonly tickRateHz: number;
+  readonly chunkSizeMeters: number;
+  readonly heartbeatMs: number;
+  readonly timeoutMs: number;
+  readonly resumeGraceMs: number;
+  readonly resumed: boolean;
+  readonly maxMessageBytes: number;
+  readonly maxComponentBytes: number;
+}
+
+/** The Room the client is in. */
+export interface JoinedRoom {
+  readonly info: RoomInfo;
+  readonly playerId: number;
+  readonly playerNetId: number;
+  readonly joinedServerTick: number;
+}
+
+/** The client's estimate of the server clock (NET-14). */
+export interface ClockSync {
+  /** Smoothed round-trip time (EWMA α = 1/8 over samples), ms; NaN before the first Pong. */
+  readonly rttMs: number;
+  /** Smoothed |rtt − srtt| (EWMA α = 1/4), ms. */
+  readonly jitterMs: number;
+  /** serverTime − localTime estimate, ms (median of the 3 lowest-RTT of the last 8 samples). */
+  readonly offsetMs: number;
+  readonly samples: number;
+  /** Estimated server Unix ms now. */
+  serverNow(): number;
+}
+
+/** Traffic of one message type in one direction. */
+export interface NetTypeStats {
+  readonly type: ProtocolMessageType;
+  readonly direction: "in" | "out";
+  readonly messagesPerSecond: number;
+  readonly bytesPerSecond: number;
+  readonly totalBytes: number;
+}
+
+/** Traffic counters of the client (before the simulator). */
+export interface NetStats {
+  /** Over the last 2 s window, TUNED. */
+  readonly inBytesPerSecond: number;
+  readonly outBytesPerSecond: number;
+  /** Percentage of messages the simulator marked lost over the last 10 s (0 without simulation). */
+  readonly lossPercent: number;
+  readonly snapshotsPerSecond: number;
+  byType(): readonly NetTypeStats[];
+}
+
+/** Settings of the development network simulator (NET-20). */
+export interface NetworkSimulationSettings {
+  /** Added one way, each direction (RTT + 2×latency). */
+  readonly latencyMs: number;
+  /** Uniform 0..jitter extra, order kept. */
+  readonly jitterMs: number;
+  /** 0..100: share of messages delayed by LOSS_RETRANSMIT_MS. */
+  readonly lossPercent: number;
+}
+
+/** The development network simulator of a client. */
+export interface NetworkSimulation {
+  readonly settings: NetworkSimulationSettings;
+  /** Any setting non-zero. */
+  readonly enabled: boolean;
+  set(settings: Partial<NetworkSimulationSettings>): void;
+  reset(): void;
+}
+
+/** The realtime client: one WebSocket to the Game server, Rooms, typed messages. */
+export interface RealtimeClient {
+  readonly status: RealtimeStatus;
+  readonly encoding: RealtimeEncoding;
+  readonly welcome: WelcomeInfo | null;
+  readonly room: JoinedRoom | null;
+  readonly clock: ClockSync;
+  readonly stats: NetStats;
+  readonly simulation: NetworkSimulation;
+  /** The Room's Component name table (id ↔ name), from RoomJoined and Snapshots. */
+  readonly components: ComponentNameTable;
+  /** Last error that changed the status (refusal, kick, failed resume), else null. */
+  readonly lastError: ToyArtError | null;
+  /** Milliseconds until the next reconnect attempt while "reconnecting" and waiting, else null. */
+  readonly nextAttemptInMs: number | null;
+  /** Reconnect attempts since the last Welcome (0 while connected). */
+  readonly attempt: number;
+
+  /**
+   * Opens the socket and completes the handshake. Rejects with TAE8101/8102/8103. A TAE8101
+   * leaves the client "reconnecting" (it keeps trying); while "reconnecting" it retries at once.
+   */
+  connect(): Promise<WelcomeInfo>;
+  /** Closes for good (status "closed"); no reconnect. */
+  close(): void;
+  /** Reconnects with the other subprotocol and resumes. */
+  setEncoding(encoding: RealtimeEncoding): Promise<void>;
+  /** Development/tests: closes the socket abruptly (code 4000) so the reconnect path runs. */
+  dropConnection(): void;
+  /** Names sent with create/join/quick join (the replicated Components this client knows). */
+  setDeclaredComponents(names: readonly string[]): void;
+
+  listRooms(level?: string): Promise<readonly RoomInfo[]>;
+  createRoom(
+    options: { readonly level: string; readonly isPrivate?: boolean },
+  ): Promise<JoinedRoom>;
+  joinRoom(
+    target: { readonly joinCode: string } | { readonly roomId: string },
+  ): Promise<JoinedRoom>;
+  quickJoin(level: string): Promise<JoinedRoom>;
+  leaveRoom(): Promise<void>;
+
+  /** Queues a toServer message (TAE8111 when not connected; refuses toClient types). */
+  send(message: ToServerMessage): void;
+  on<T extends ProtocolMessageType>(
+    type: T,
+    handler: (data: Extract<ProtocolMessage, { type: T }>["data"]) => void,
+  ): () => void;
+  onStatus(listener: (client: RealtimeClient) => void): () => void;
+}
+
+/** A Room's Component name table. */
+export interface ComponentNameTable {
+  idOf(name: string): number | undefined;
+  nameOf(id: number): string | undefined;
+  readonly size: number;
+}

@@ -38,6 +38,13 @@ public sealed class MetricsTests
         metrics.RecordUploadRejected("TAE8802");
         metrics.RecordDocumentSaved("files");
         metrics.RecordMigrationDuration(12.5);
+        metrics.RecordRealtimeConnections(1);
+        metrics.RecordRealtimeMessage("in", "Ping", 12);
+        metrics.RecordRealtimeRejected("notOwner");
+        metrics.RecordCorrection("teleport");
+        metrics.RecordRoomsOpen(1);
+        metrics.RecordRoomTickDuration(0.75);
+        metrics.RecordRoomTickLate();
 
         Assert.Equal(
             [
@@ -48,6 +55,14 @@ public sealed class MetricsTests
                 ("toyart.uploads.rejected", 1d, "code=TAE8802"),
                 ("toyart.documents.saved", 1d, "mode=files"),
                 ("toyart.storage.migration.duration", 12.5d, ""),
+                ("toyart.realtime.connections", 1d, ""),
+                ("toyart.realtime.messages", 1d, "direction=in,type=Ping"),
+                ("toyart.realtime.bytes", 12d, "direction=in,type=Ping"),
+                ("toyart.realtime.rejected", 1d, "reason=notOwner"),
+                ("toyart.realtime.corrections", 1d, "reason=teleport"),
+                ("toyart.rooms.open", 1d, ""),
+                ("toyart.room.tick.duration", 0.75d, ""),
+                ("toyart.room.tick.late", 1d, ""),
             ],
             measurements);
     }

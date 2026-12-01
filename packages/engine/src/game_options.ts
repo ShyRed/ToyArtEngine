@@ -16,6 +16,8 @@ import type { UiOptions } from "@toyart/ui";
 import type { ProjectDefinition } from "./project.ts";
 import type { SettingsStorage } from "./settings/settings_store.ts";
 import type { EditorPolicy } from "./editor/editor_policy.ts";
+import type { WebSocketFactory } from "@toyart/net";
+import type { MultiplayerOptions } from "./net/realtime_options.ts";
 
 /** Where Local Settings live (M05 §13.2). */
 export interface SettingsOptions {
@@ -92,6 +94,12 @@ export interface GameOptionsBase {
   readonly serverUrl?: string;
   /** Accounts on the Game server (M06): session restore and the settings mirror. */
   readonly account?: AccountOptions;
+  /**
+   * Realtime multiplayer (M09 §11.1): Rooms, replication, connection Screens. Merged over
+   * `project.multiplayer` key by key (these win). Default mode: "auto" in browser Games (start once
+   * the Game server answered), "off" headless.
+   */
+  readonly multiplayer?: MultiplayerOptions;
 }
 
 /** Options of a browser Game. */
@@ -130,6 +138,10 @@ export interface BrowserGameOptions extends GameOptionsBase {
 export interface HeadlessGameOptions extends GameOptionsBase {
   /** No DOM, renderer, devices or animation frame: deno test, workers, tools and AI agents. */
   readonly headless: true;
-  /** Net client options of a headless Game with `account: { enabled: true }` (tests pass the fake server's fetch). */
-  readonly net?: { readonly fetch?: typeof fetch };
+  /**
+   * Net client options of a headless Game with `account: { enabled: true }`: `fetch` (tests pass
+   * the fake server's) and, with `multiplayer.mode` "auto", the realtime `webSocket` factory
+   * (default: the global WebSocket; M09 §11.1).
+   */
+  readonly net?: { readonly fetch?: typeof fetch; readonly webSocket?: WebSocketFactory };
 }

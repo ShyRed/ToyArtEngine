@@ -11,12 +11,18 @@ import { hello } from "./hello_plugin.ts";
 import { assetsDemoScript } from "./levels/assets_demo_script.ts";
 import { sandboxReference } from "./levels/reference/reference_plugin.ts";
 import { sandboxPhysics } from "./sandbox_physics_plugin.ts";
+import { sandboxMultiplayer } from "./multiplayer.ts";
 
 /**
- * Plugin "hello" (the M01 board), "sandboxReference" (Reference Level helpers) and
- * "sandboxPhysics" (the physics Levels).
+ * Plugin "hello" (the M01 board), "sandboxReference" (Reference Level helpers), "sandboxPhysics"
+ * (the physics Levels) and "sandboxMultiplayer" (the replicated sample Component `toyBadge`, M09).
  */
-export const sandboxPlugins: readonly Plugin[] = [hello, sandboxReference, sandboxPhysics];
+export const sandboxPlugins: readonly Plugin[] = [
+  hello,
+  sandboxReference,
+  sandboxPhysics,
+  sandboxMultiplayer,
+];
 
 /**
  * The sandbox Level Scripts (M04 §6.4), registered through the sandbox Project Definition: Level

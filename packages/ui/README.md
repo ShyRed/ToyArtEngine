@@ -157,6 +157,10 @@ export const pauseScreen = defineScreen({
   touch pause button for touch Players. The engine ships no pause screen; Games build their own.
 - `dismissible: false` makes `menuBack` do nothing (a title Screen); `onBack` in the returned view
   handles Back itself.
+- Screen names are camelCase with at most one dotted prefix (`pause`, `shop.confirm`; TAE9402
+  otherwise). The `engine.` namespace is the engine's own: `engine.<area>.<name>` names its built-in
+  Screens, such as the M09 connection Screens `engine.net.roomFull`. The Screen root carries the
+  name as `data-toy-screen`.
 - **Focus Groups** (`host.focusGroup(container, { orientation, columns, wrap })`) use a roving
   tabindex. The menu Actions move focus inside a group, cross to the next or previous group at its
   edges and wrap at Screen level; holding repeats after 400 ms, then every 120 ms. `menuConfirm`

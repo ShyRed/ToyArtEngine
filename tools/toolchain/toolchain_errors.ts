@@ -1,6 +1,6 @@
 /**
- * Error catalog of the tooling range TAE97xx (M07 §8): prerequisites, Client Sync and the Game
- * build. The MSBuild targets raise TAE9701, TAE9704, TAE9706 and TAE9707 themselves (with the
+ * Error catalog of the tooling range TAE97xx (M07 §8): prerequisites, Client Sync, the Game
+ * build and `deno task dev --clients` (TAE9708, M09 §12). The MSBuild targets raise TAE9701, TAE9704, TAE9706 and TAE9707 themselves (with the
  * same titles); the Deno tools raise the rest through the factories below.
  *
  * Shipped in the `ToyArtEngine.Client` package under `tools/` and copied into the template's
@@ -142,6 +142,15 @@ export const toolchainErrorTemplates = {
     what: (p) => `${p.indexHtml} does not exist.`,
     why: () => "A published Game serves its embedded client; without index.html it has none.",
     fix: () => "Run `deno task build` in client/ (or check build.outDir in vite.config.ts).",
+  }),
+  invalidClientCount: entry<{ value: string }>({
+    code: "TAE9708",
+    title: "Invalid `--clients` value",
+    level: "error",
+    what: (p) => `\`--clients ${p.value}\` is not a whole number from 1 to 8.`,
+    why: () =>
+      "Each client is a browser tab with its own guest Account in one Room, and a Room holds at most 8 Players by default.",
+    fix: () => "Pass a number from 1 to 8, for example `deno task dev --clients 2`.",
   }),
 };
 

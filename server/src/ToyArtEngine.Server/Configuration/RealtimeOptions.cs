@@ -1,0 +1,97 @@
+namespace ToyArtEngine.Server;
+
+/// <summary>
+/// <c>ToyArt:Realtime</c>: the realtime endpoint <c>/ws</c>, Rooms and the sanity checks of owned
+/// updates (M09 contract §9.4). Every number and span must be positive; the validator reports every
+/// problem in one TAE8503.
+/// </summary>
+public sealed class RealtimeOptions
+{
+    /// <summary>The <see cref="Mode"/> value that hosts shared Rooms.</summary>
+    public const string RoomsMode = "Rooms";
+
+    /// <summary>The <see cref="Mode"/> value that gives every Player a private one-Player Room (SRV-29).</summary>
+    public const string SinglePlayerMode = "SinglePlayer";
+
+    /// <summary>The largest opaque Component blob the protocol allows (the schema's hard limit).</summary>
+    public const int ComponentBytesLimit = 4096;
+
+    /// <summary><c>Rooms</c> (default) or <c>SinglePlayer</c>, case-insensitive. A string so an unknown value is a TAE8503 problem, not a binder exception.</summary>
+    public string Mode { get; set; } = RoomsMode;
+
+    /// <summary>Open Rooms per process. Default 100.</summary>
+    public int MaxRooms { get; set; } = 100;
+
+    /// <summary>Open realtime connections per process. Default 1000.</summary>
+    public int MaxConnections { get; set; } = 1000;
+
+    /// <summary>A Room with no Players (connected or in the grace window) closes after this. Default 1 minute.</summary>
+    public TimeSpan EmptyRoomTimeout { get; set; } = TimeSpan.FromMinutes(1);
+
+    /// <summary>How long a dropped Player keeps its Room seat and Entities for a resume. Default 1 minute.</summary>
+    public TimeSpan ResumeGrace { get; set; } = TimeSpan.FromMinutes(1);
+
+    /// <summary>A connection that sends no <c>Hello</c> within this is refused. Default 5 seconds.</summary>
+    public TimeSpan HelloTimeout { get; set; } = TimeSpan.FromSeconds(5);
+
+    /// <summary>The Ping interval sent to clients in <c>Welcome</c>. Default 5 seconds.</summary>
+    public TimeSpan HeartbeatInterval { get; set; } = TimeSpan.FromSeconds(5);
+
+    /// <summary>Silence before either side closes the connection. Default 15 seconds.</summary>
+    public TimeSpan Timeout { get; set; } = TimeSpan.FromSeconds(15);
+
+    /// <summary>Largest client message in bytes (SEC-03); larger ones close the connection with 1009. Default 65 536.</summary>
+    public int MaxMessageBytes { get; set; } = 65_536;
+
+    /// <summary>Deepest nesting of a client message, the envelope included. Default 12.</summary>
+    public int MaxMessageDepth { get; set; } = 12;
+
+    /// <summary>Messages per second per connection (token bucket; the burst is twice this). Default 120.</summary>
+    public int MaxMessagesPerSecond { get; set; } = 120;
+
+    /// <summary>Largest opaque Component blob in bytes (SRV-34); at most <see cref="ComponentBytesLimit"/>. Default 4096.</summary>
+    public int MaxComponentBytes { get; set; } = ComponentBytesLimit;
+
+    /// <summary>Extra browser origins allowed to open <c>/ws</c> (exact <c>http(s)://host[:port]</c>, case-insensitive). Default empty.</summary>
+    public List<string> AllowedOrigins { get; set; } = [];
+
+    /// <summary>Allow the <c>toyart-json</c> debug subprotocol; null (default) = in Development only.</summary>
+    public bool? AllowJsonDebug { get; set; }
+
+    /// <summary>A connection whose Snapshots are skipped for this long is disconnected. Default 5 seconds.</summary>
+    public TimeSpan SlowConsumerTimeout { get; set; } = TimeSpan.FromSeconds(5);
+
+    /// <summary>The sanity checks of owned updates (SRV-17).</summary>
+    public RealtimeValidationOptions Validation { get; set; } = new();
+}
+
+/// <summary><c>ToyArt:Realtime:Validation</c>: speed, teleport and altitude checks of owned updates (§9.8).</summary>
+public sealed class RealtimeValidationOptions
+{
+    /// <summary>The <see cref="ClientTeleports"/> value that accepts teleport-flagged updates (rate-limited).</summary>
+    public const string AllowTeleports = "Allow";
+
+    /// <summary>The <see cref="ClientTeleports"/> value that checks teleport-flagged updates like any other.</summary>
+    public const string DenyTeleports = "Deny";
+
+    /// <summary>Highest plausible speed in m/s before the tolerance. TUNED 50.</summary>
+    public double MaxSpeed { get; set; } = 50;
+
+    /// <summary>Factor applied to <see cref="MaxSpeed"/>. TUNED 1.25.</summary>
+    public double SpeedTolerance { get; set; } = 1.25;
+
+    /// <summary>Metres added to the allowed distance of every update. TUNED 0.5.</summary>
+    public double SpeedSlack { get; set; } = 0.5;
+
+    /// <summary>A jump longer than this (m) in one update counts as a teleport. TUNED 10.</summary>
+    public double TeleportDistance { get; set; } = 10;
+
+    /// <summary><c>Allow</c> (default) or <c>Deny</c>, case-insensitive.</summary>
+    public string ClientTeleports { get; set; } = AllowTeleports;
+
+    /// <summary>Minimum time between accepted teleport-flagged updates of one Entity. Default 1 second.</summary>
+    public TimeSpan TeleportCooldown { get; set; } = TimeSpan.FromSeconds(1);
+
+    /// <summary>Largest <c>|y|</c> in metres; beyond it an update is corrected as <c>outOfBounds</c>. Default 2 000 000.</summary>
+    public double MaxAltitude { get; set; } = 2_000_000;
+}

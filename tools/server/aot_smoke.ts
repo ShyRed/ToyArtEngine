@@ -7,7 +7,10 @@
  * 2. **Positive:** started with a random `TOYART__AUTH__SIGNINGKEY`, a temp working directory and
  *    `ASPNETCORE_URLS=http://127.0.0.1:<free port>`, `/healthz` answers 200 and `/readyz` 200 with
  *    the `database` check ready within 30 s; `GET /` returns the embedded `index.html` with the
- *    three security headers; `POST /api/auth/guest` returns 201. Then the process is stopped.
+ *    three security headers; `POST /api/auth/guest` returns 201; then, with that guest's Access
+ *    Token, `/ws` answers `Hello` with `Welcome`, and a `QuickJoin` with `RoomJoined` and one
+ *    `Snapshot` (M09 §15.3, `realtime_smoke.ts`: the source-generated MessagePack formatters work
+ *    under Native AOT). Then the process is stopped.
  *
  * The URL is also passed as `--urls`, because a `Urls` key in an `appsettings.json` next to the
  * binary outranks `ASPNETCORE_URLS` in ASP.NET Core's configuration order; the command line
@@ -32,6 +35,7 @@ import {
   SIGNING_KEY_VARIABLE,
   waitForHttp,
 } from "./smoke_checks.ts";
+import { runRealtimeSmoke } from "./realtime_smoke.ts";
 
 /** A started server process with its output collected as text. */
 interface RunningServer {
@@ -124,7 +128,7 @@ export async function runNegativeSmoke(binary: string): Promise<void> {
   }
 }
 
-/** Step 2: health, readiness, the embedded `index.html` with its headers, and a guest sign-in. */
+/** Step 2: health, readiness, the embedded `index.html` with its headers, a guest sign-in and a Room over `/ws`. */
 export async function runPositiveSmoke(binary: string): Promise<void> {
   const cwd = await Deno.makeTempDir({ prefix: "toyart-smoke-positive-" });
   const origin = `http://127.0.0.1:${findFreePort()}`;
@@ -151,7 +155,8 @@ export async function runPositiveSmoke(binary: string): Promise<void> {
     };
     await Promise.race([ready(), exited]);
     await checkIndexHtml(origin);
-    await checkGuestSignIn(origin);
+    const accessToken = await checkGuestSignIn(origin);
+    await runRealtimeSmoke(origin, accessToken);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     throw new Error(message.includes("--- stdout ---") ? message : message + outputOf(server));
@@ -172,8 +177,8 @@ async function checkIndexHtml(origin: string): Promise<void> {
   if (problems.length > 0) throw new Error(`GET / headers: ${problems.join("; ")}`);
 }
 
-/** `POST /api/auth/guest` creates a guest Account (201). */
-async function checkGuestSignIn(origin: string): Promise<void> {
+/** `POST /api/auth/guest` creates a guest Account (201); returns its Access Token. */
+async function checkGuestSignIn(origin: string): Promise<string> {
   const response = await fetch(`${origin}/api/auth/guest`, {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -183,6 +188,11 @@ async function checkGuestSignIn(origin: string): Promise<void> {
   if (response.status !== 201) {
     throw new Error(`POST /api/auth/guest answered ${response.status}: ${text}`);
   }
+  const accessToken = (JSON.parse(text) as { accessToken?: unknown }).accessToken;
+  if (typeof accessToken !== "string" || accessToken.length === 0) {
+    throw new Error("POST /api/auth/guest answered without an accessToken");
+  }
+  return accessToken;
 }
 
 async function main(args: readonly string[]): Promise<number> {
@@ -197,7 +207,9 @@ async function main(args: readonly string[]): Promise<number> {
     await runNegativeSmoke(binary);
     console.log(`server:smoke: the negative run failed with ${MISSING_SIGNING_KEY} as expected`);
     await runPositiveSmoke(binary);
-    console.log("server:smoke: the positive run passed (health, readiness, index.html, guest)");
+    console.log(
+      "server:smoke: the positive run passed (health, readiness, index.html, guest, realtime Room)",
+    );
     return 0;
   } catch (error) {
     console.error(`server:smoke failed: ${error instanceof Error ? error.message : error}`);

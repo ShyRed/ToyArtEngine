@@ -1,0 +1,461 @@
+{
+  "description": "Shared TS/C# quantization vectors (M09 contract section 6). Inputs are chosen by hand; quantized values are exact, dequantized values compare within 1e-9.",
+  "positions": [
+    {
+      "name": "origin",
+      "chunkSizeMeters": 64,
+      "position": [
+        0,
+        0,
+        0
+      ],
+      "quantized": {
+        "chunkX": 0,
+        "chunkZ": 0,
+        "x": 0,
+        "y": 0,
+        "z": 0
+      },
+      "dequantized": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "name": "near zero, half millimetres round away from zero",
+      "chunkSizeMeters": 64,
+      "position": [
+        0.0004,
+        0.0005,
+        -0.0005
+      ],
+      "quantized": {
+        "chunkX": 0,
+        "chunkZ": -1,
+        "x": 0,
+        "y": 1,
+        "z": 64000
+      },
+      "dequantized": [
+        0,
+        0.001,
+        0
+      ]
+    },
+    {
+      "name": "negative",
+      "chunkSizeMeters": 64,
+      "position": [
+        -1.25,
+        -3.5,
+        -130.0011
+      ],
+      "quantized": {
+        "chunkX": -1,
+        "chunkZ": -3,
+        "x": 62750,
+        "y": -3500,
+        "z": 61999
+      },
+      "dequantized": [
+        -1.25,
+        -3.5,
+        -130.001
+      ]
+    },
+    {
+      "name": "exactly on a Chunk border",
+      "chunkSizeMeters": 64,
+      "position": [
+        64,
+        10,
+        128
+      ],
+      "quantized": {
+        "chunkX": 1,
+        "chunkZ": 2,
+        "x": 0,
+        "y": 10000,
+        "z": 0
+      },
+      "dequantized": [
+        64,
+        10,
+        128
+      ]
+    },
+    {
+      "name": "just below a Chunk border rounds to the full Chunk size",
+      "chunkSizeMeters": 64,
+      "position": [
+        63.9999996,
+        0,
+        -64
+      ],
+      "quantized": {
+        "chunkX": 0,
+        "chunkZ": -1,
+        "x": 64000,
+        "y": 0,
+        "z": 0
+      },
+      "dequantized": [
+        64,
+        0,
+        -64
+      ]
+    },
+    {
+      "name": "20,000 km out",
+      "chunkSizeMeters": 64,
+      "position": [
+        20000000,
+        0,
+        -20000000
+      ],
+      "quantized": {
+        "chunkX": 312500,
+        "chunkZ": -312500,
+        "x": 0,
+        "y": 0,
+        "z": 0
+      },
+      "dequantized": [
+        20000000,
+        0,
+        -20000000
+      ]
+    },
+    {
+      "name": "y beyond int32 clamps (up)",
+      "chunkSizeMeters": 64,
+      "position": [
+        0,
+        20000000,
+        0
+      ],
+      "quantized": {
+        "chunkX": 0,
+        "chunkZ": 0,
+        "x": 0,
+        "y": 2147483647,
+        "z": 0
+      },
+      "dequantized": [
+        0,
+        2147483.647,
+        0
+      ]
+    },
+    {
+      "name": "y beyond int32 clamps (down)",
+      "chunkSizeMeters": 64,
+      "position": [
+        0,
+        -3000000,
+        0
+      ],
+      "quantized": {
+        "chunkX": 0,
+        "chunkZ": 0,
+        "x": 0,
+        "y": -2147483648,
+        "z": 0
+      },
+      "dequantized": [
+        0,
+        -2147483.648,
+        0
+      ]
+    },
+    {
+      "name": "Chunk size 32",
+      "chunkSizeMeters": 32,
+      "position": [
+        100.0105,
+        1.0015,
+        -0.0015
+      ],
+      "quantized": {
+        "chunkX": 3,
+        "chunkZ": -1,
+        "x": 4010,
+        "y": 1002,
+        "z": 31999
+      },
+      "dequantized": [
+        100.01,
+        1.002,
+        -0.0010000000000012221
+      ]
+    },
+    {
+      "name": "exact halves",
+      "chunkSizeMeters": 16,
+      "position": [
+        0.0025,
+        -0.0025,
+        1.0025
+      ],
+      "quantized": {
+        "chunkX": 0,
+        "chunkZ": 0,
+        "x": 3,
+        "y": -3,
+        "z": 1003
+      },
+      "dequantized": [
+        0.003,
+        -0.003,
+        1.003
+      ]
+    }
+  ],
+  "rotations": [
+    {
+      "name": "identity",
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "packed": 3758621184,
+      "largestIndex": 3,
+      "dequantized": [
+        0.0006912089747669079,
+        0.0006912089747669079,
+        0.0006912089747669079,
+        0.999999283344973
+      ]
+    },
+    {
+      "name": "negative identity (same rotation)",
+      "rotation": [
+        0,
+        0,
+        0,
+        -1
+      ],
+      "packed": 3758621184,
+      "largestIndex": 3,
+      "dequantized": [
+        0.0006912089747669079,
+        0.0006912089747669079,
+        0.0006912089747669079,
+        0.999999283344973
+      ]
+    },
+    {
+      "name": "zero quaternion counts as identity",
+      "rotation": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "packed": 3758621184,
+      "largestIndex": 3,
+      "dequantized": [
+        0.0006912089747669079,
+        0.0006912089747669079,
+        0.0006912089747669079,
+        0.999999283344973
+      ]
+    },
+    {
+      "name": "largest x, not normalized",
+      "rotation": [
+        0.9,
+        0.1,
+        -0.2,
+        0.3
+      ],
+      "packed": 614837982,
+      "largestIndex": 0,
+      "dequantized": [
+        0.9233845663117615,
+        0.10299013724026944,
+        -0.20528906550577183,
+        0.3075879937712744
+      ]
+    },
+    {
+      "name": "largest y negative: sign flip",
+      "rotation": [
+        0.1,
+        -0.95,
+        0.2,
+        0.1
+      ],
+      "packed": 1533391286,
+      "largestIndex": 1,
+      "dequantized": [
+        -0.10160771929073555,
+        0.9683872272203131,
+        -0.203906647556238,
+        -0.10160771929073555
+      ]
+    },
+    {
+      "name": "largest z",
+      "rotation": [
+        0.2,
+        0.1,
+        0.9,
+        -0.3
+      ],
+      "packed": 2840144161,
+      "largestIndex": 2,
+      "dequantized": [
+        0.20528906550577183,
+        0.10299013724026944,
+        0.9233845663117615,
+        -0.30758799377127427
+      ]
+    },
+    {
+      "name": "largest w negative: sign flip",
+      "rotation": [
+        0.01,
+        0.02,
+        0.03,
+        -0.99
+      ],
+      "packed": 3750217194,
+      "largestIndex": 3,
+      "dequantized": [
+        -0.010368134621503619,
+        -0.020045060268240333,
+        -0.02972198591497704,
+        0.9993034078279645
+      ]
+    },
+    {
+      "name": "four-way tie: lowest index wins",
+      "rotation": [
+        0.5,
+        0.5,
+        0.5,
+        0.5
+      ],
+      "packed": 916301673,
+      "largestIndex": 0,
+      "dequantized": [
+        0.5007669490480394,
+        0.4997440887564749,
+        0.4997440887564749,
+        0.4997440887564749
+      ]
+    },
+    {
+      "name": "y and w tie (90 degrees about y)",
+      "rotation": [
+        0,
+        0.7071067811865476,
+        0,
+        0.7071067811865476
+      ],
+      "packed": 1611138047,
+      "largestIndex": 1,
+      "dequantized": [
+        0.0006912089747669079,
+        0.7071061055176278,
+        0.0006912089747669079,
+        0.7071067811865475
+      ]
+    },
+    {
+      "name": "near identity",
+      "rotation": [
+        0.001,
+        -0.0005,
+        0.0002,
+        0.99999
+      ],
+      "packed": 3758620160,
+      "largestIndex": 3,
+      "dequantized": [
+        0.0006912089747669079,
+        -0.0006912089747669079,
+        0.0006912089747669079,
+        0.999999283344973
+      ]
+    }
+  ],
+  "velocities": [
+    {
+      "name": "zero",
+      "velocity": [
+        0,
+        0,
+        0
+      ],
+      "quantized": {
+        "x": 0,
+        "y": 0,
+        "z": 0
+      },
+      "dequantized": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "name": "half millimetres",
+      "velocity": [
+        1.2345,
+        -0.0005,
+        0.0015
+      ],
+      "quantized": {
+        "x": 1235,
+        "y": -1,
+        "z": 2
+      },
+      "dequantized": [
+        1.235,
+        -0.001,
+        0.002
+      ]
+    },
+    {
+      "name": "clamped to int32",
+      "velocity": [
+        3000000,
+        -3000000,
+        0.5
+      ],
+      "quantized": {
+        "x": 2147483647,
+        "y": -2147483648,
+        "z": 500
+      },
+      "dequantized": [
+        2147483.647,
+        -2147483.648,
+        0.5
+      ]
+    },
+    {
+      "name": "falling",
+      "velocity": [
+        -2.5005,
+        -9.81,
+        -0.001
+      ],
+      "quantized": {
+        "x": -2501,
+        "y": -9810,
+        "z": -1
+      },
+      "dequantized": [
+        -2.501,
+        -9.81,
+        -0.001
+      ]
+    }
+  ]
+}

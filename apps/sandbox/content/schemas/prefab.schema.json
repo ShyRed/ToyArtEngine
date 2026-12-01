@@ -140,6 +140,9 @@
         "styleZone": {
           "$ref": "#/$defs/component.styleZone"
         },
+        "toyBadge": {
+          "$ref": "#/$defs/component.toyBadge"
+        },
         "toyLocomotion": {
           "$ref": "#/$defs/component.toyLocomotion"
         },
@@ -2960,6 +2963,24 @@
         }
       }
     },
+    "component.toyBadge": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A name tag on a Player Character (label and hue); replicated to the other clients of the Room as an opaque blob.",
+      "properties": {
+        "hue": {
+          "type": "number",
+          "description": "The tag's color hue. Unit: deg.",
+          "maximum": 360,
+          "minimum": 0
+        },
+        "label": {
+          "type": "string",
+          "description": "The tag's text.",
+          "maxLength": 16
+        }
+      }
+    },
     "component.toyLocomotion": {
       "type": "object",
       "additionalProperties": false,
@@ -3605,6 +3626,16 @@
           "anyOf": [
             {
               "$ref": "#/$defs/patch.styleZone"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "toyBadge": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.toyBadge"
             },
             {
               "type": "null"
@@ -6462,6 +6493,24 @@
         }
       }
     },
+    "patch.toyBadge": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A name tag on a Player Character (label and hue); replicated to the other clients of the Room as an opaque blob.",
+      "properties": {
+        "hue": {
+          "type": "number",
+          "description": "The tag's color hue. Unit: deg.",
+          "maximum": 360,
+          "minimum": 0
+        },
+        "label": {
+          "type": "string",
+          "description": "The tag's text.",
+          "maxLength": 16
+        }
+      }
+    },
     "patch.toyLocomotion": {
       "type": "object",
       "additionalProperties": false,
@@ -7094,6 +7143,16 @@
             }
           ]
         },
+        "toyBadge": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.toyBadge"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "toyLocomotion": {
           "anyOf": [
             {
@@ -7553,6 +7612,16 @@
             }
           ]
         },
+        "toyBadge": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.toyBadge"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "toyLocomotion": {
           "anyOf": [
             {
@@ -7718,6 +7787,9 @@
         },
         "styleZone": {
           "$ref": "#/$defs/component.styleZone"
+        },
+        "toyBadge": {
+          "$ref": "#/$defs/component.toyBadge"
         },
         "toyLocomotion": {
           "$ref": "#/$defs/component.toyLocomotion"
@@ -8188,6 +8260,16 @@
           "anyOf": [
             {
               "$ref": "#/$defs/patch.styleZone"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "toyBadge": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.toyBadge"
             },
             {
               "type": "null"

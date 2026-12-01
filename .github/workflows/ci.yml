@@ -8,8 +8,8 @@
 #             parallel runners by file name prefix (apps/sandbox/e2e/serve_and_test.ts); the
 #             visual shards run the QA-04 cases and upload their actual/diff images (one artifact each)
 #   dotnet  - C# side: format check, build, test (Linux + Windows), pack NuGet packages (artifact)
-#             The e2e shards `server` (M06 §16.3) and `editor-server` (M08 §21.3) also set up .NET: their
-#             e2e files run the DevHost.
+#             The e2e shards `server` (M06 §16.3), `editor-server` (M08 §21.3) and `rooms` (M09 §15.3)
+#             also set up .NET: their e2e files run the DevHost.
 #   aot     - Native AOT publish of the DevHost with the embedded sandbox client for win-x64,
 #             linux-x64 and linux-arm64, each on a native runner (zero trim/AOT warnings: warnings
 #             are errors), then the QA-11 smoke test `deno task server:smoke` (M06 §16.4)
@@ -90,10 +90,12 @@ jobs:
           # (DevHost, about 6.5 min on CI) has its own shard to keep each job under 10 min.
           - { name: editor, only: editor, skip: editor_server, visual: "" }
           - { name: editor-server, only: editor_server, skip: "", visual: "" }
+          # M09 §15.3: rooms.e2e.ts starts the DevHost and two browser contexts in one Room.
+          - { name: rooms, only: rooms, skip: "", visual: "" }
           - {
               name: rest,
               only: "",
-              skip: "visual,style_transition,capture,hello,quality,platformer,assets,ui,dev_server,server,editor",
+              skip: "visual,style_transition,capture,hello,quality,platformer,assets,ui,dev_server,server,editor,rooms",
               visual: "",
             }
     env:
@@ -116,14 +118,14 @@ jobs:
       - name: Install dependencies (lockfile must be up to date)
         run: deno install --frozen
 
-      # Only the server and editor-server shards run .NET (server.e2e.ts and editor_server.e2e.ts run the DevHost).
+      # Only the server, editor-server and rooms shards run .NET (their e2e files run the DevHost).
       - uses: actions/setup-dotnet@v6
-        if: matrix.shard.name == 'server' || matrix.shard.name == 'editor-server'
+        if: matrix.shard.name == 'server' || matrix.shard.name == 'editor-server' || matrix.shard.name == 'rooms'
         with:
           global-json-file: global.json
 
       - name: Cache NuGet packages
-        if: matrix.shard.name == 'server' || matrix.shard.name == 'editor-server'
+        if: matrix.shard.name == 'server' || matrix.shard.name == 'editor-server' || matrix.shard.name == 'rooms'
         uses: actions/cache@v6
         with:
           path: ~/.nuget/packages

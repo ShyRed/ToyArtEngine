@@ -87,11 +87,8 @@ async function copySandbox(): Promise<string> {
       'import { hello } from "./hello_plugin.ts";',
       'import { hello } from "./hello_plugin.ts";\nimport { e2eHot } from "./e2e_hot_behavior.ts";',
     )
-    .replace(
-      "[hello, sandboxReference, sandboxPhysics]",
-      "[hello, sandboxReference, sandboxPhysics, e2eHot]",
-    );
-  assert(patched.includes("e2eHot]"), "the sandbox Plugin list was patched");
+    .replace("  sandboxMultiplayer,\n];", "  sandboxMultiplayer,\n  e2eHot,\n];");
+  assert(patched.includes("e2eHot,\n];"), "the sandbox Plugin list was patched");
   await Deno.writeTextFile(plugins, patched);
   return target;
 }

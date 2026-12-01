@@ -1948,6 +1948,72 @@
       "title": "Invalid server URL"
     },
     {
+      "code": "TAE8101",
+      "level": "error",
+      "package": "net",
+      "title": "Realtime connection failed"
+    },
+    {
+      "code": "TAE8102",
+      "level": "error",
+      "package": "net",
+      "title": "Protocol version mismatch"
+    },
+    {
+      "code": "TAE8103",
+      "level": "error",
+      "package": "net",
+      "title": "Realtime handshake refused"
+    },
+    {
+      "code": "TAE8104",
+      "level": "error",
+      "package": "net",
+      "title": "Room request failed"
+    },
+    {
+      "code": "TAE8105",
+      "level": "warn",
+      "package": "net",
+      "title": "Resume window missed"
+    },
+    {
+      "code": "TAE8106",
+      "level": "error",
+      "package": "net",
+      "title": "Disconnected by the server"
+    },
+    {
+      "code": "TAE8107",
+      "level": "error",
+      "package": "net",
+      "title": "Invalid protocol message"
+    },
+    {
+      "code": "TAE8108",
+      "level": "error",
+      "package": "net",
+      "title": "Unknown replicated Component"
+    },
+    {
+      "code": "TAE8109",
+      "level": "warn",
+      "package": "net",
+      "title": "Component cannot be replicated"
+    },
+    {
+      "code": "TAE8110",
+      "level": "warn",
+      "package": "net",
+      "title": "No way to show a remote Player Character"
+    },
+    {
+      "code": "TAE8111",
+      "level": "error",
+      "package": "net",
+      "title": "Not connected"
+    },
+    {
       "code": "TAE9001",
       "level": "error",
       "package": "engine",

@@ -161,7 +161,12 @@ Deno.test("growth above the 12 kB cap fails the check; growth up to it does not"
 });
 
 Deno.test("dev gate: a chunk named after a dev panel module is a problem", () => {
-  assertEquals(DEV_PANEL_MODULES, ["mount_dev_panels", "console_panel", "dev_tools_panel"]);
+  assertEquals(DEV_PANEL_MODULES, [
+    "mount_dev_panels",
+    "console_panel",
+    "dev_tools_panel",
+    "network_panel",
+  ]);
   assertEquals(devPanelChunkProblems(["index-a.js", "rapier-r.js", "three.core-c.js"]), []);
   assertEquals(devPanelChunkProblems(["index-a.js", "mount_dev_panels-x1.js"]), [
     "mount_dev_panels-x1.js: a dev panel chunk was emitted (the literal dev gate was not folded)",
@@ -170,7 +175,9 @@ Deno.test("dev gate: a chunk named after a dev panel module is a problem", () =>
 });
 
 Deno.test("dev gate: panel markers and the built-in Console Commands are forbidden in every chunk", () => {
-  for (const marker of ["data-toyart-dev-console", "data-toyart-dev-tools"]) {
+  for (
+    const marker of ["data-toyart-dev-console", "data-toyart-dev-tools", "data-toyart-dev-panel"]
+  ) {
     assert(FORBIDDEN_STRINGS.includes(marker));
     assertEquals(forbiddenStringProblems("lazy-l.js", `e.setAttribute("${marker}","")`).length, 1);
   }

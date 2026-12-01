@@ -17,6 +17,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- The generated realtime protocol (M09): message classes, the envelope and JSON codecs, quantization. -->
+    <ProjectReference Include="../ToyArtEngine.Protocol/ToyArtEngine.Protocol.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
     <!-- Repositories, stores and the migration runner stay internal; the tests reach them directly. -->
     <InternalsVisibleTo Include="ToyArtEngine.Server.Tests" />
   </ItemGroup>

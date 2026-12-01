@@ -21,18 +21,12 @@ import { toyartVite } from "@toyart/engine/vite";
 /** JSX of app-local `.tsx` files compiles against Preact (`@toyart/engine/preact`). */
 const PREACT_JSX = { importSource: "preact" } as const;
 
-/** The Preact modules the dev server pre-bundles up front (see `optimizeDeps.include`). */
-const PREACT_DEPENDENCIES = ["preact", "preact/hooks", "@preact/signals"];
-
 export default defineConfig({
   plugins: toyartVite(),
   oxc: { jsx: PREACT_JSX },
   optimizeDeps: {
+    // Preact and the engine's other lazy dependencies are pre-bundled by toyartVite() (dev only).
     rolldownOptions: { transform: { jsx: PREACT_JSX } },
-    // Reached only through dynamic imports of workspace modules (the Controls Screen and the dev
-    // panels), which the dependency scan does not follow: without this the first lazy load in dev
-    // optimizes them late and reloads the page.
-    include: PREACT_DEPENDENCIES,
   },
   // Keep the dependency cache inside the (git-ignored) root node_modules folder.
   cacheDir: "../../node_modules/.vite/sandbox",

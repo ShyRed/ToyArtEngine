@@ -57,6 +57,13 @@ Deno.test("TAE9402 for a bad name and TAE3010 for an unknown context leave the s
       Error,
       "TAE9402",
     );
+    assertThrows(
+      () => defineScreen({ name: "game.net.full", doc: "", mount() {} }),
+      Error,
+      "TAE9402",
+    );
+    // M09 §11.4: only the engine's namespace has a second dot (engine.net.<kind>).
+    defineScreen({ name: "engine.net.connecting", doc: "", mount() {} });
     const unknown = defineScreen({ name: "lost", doc: "", context: "nowhere", mount() {} });
     assertThrows(() => test.ui.screens.push(unknown));
     assertEquals(test.ui.screens.names, []);

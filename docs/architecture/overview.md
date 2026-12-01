@@ -20,7 +20,10 @@ toyart-game`, `toyartVite` and the generated-Game smoke test) adds
 [m07-runtime-api.md](m07-runtime-api.md), and M08 (the in-game editor: Edit State and Test Runs,
 Editor Commands, picking, Gizmos, the View Override, the inspector, Editor Extensions, saving with
 conflicts and Drafts, Level format v3, Behavior hot reload) adds
-[m08-runtime-api.md](m08-runtime-api.md); the later contract wins where they disagree.
+[m08-runtime-api.md](m08-runtime-api.md), and M09 (the realtime protocol: the protocol DSL and its
+generated codecs, the WebSocket at `/ws`, Rooms, single-player, the Entity store, replication with
+Prediction and Interpolation, `game.room`, network diagnostics) adds
+[m09-runtime-api.md](m09-runtime-api.md); the later contract wins where they disagree.
 
 ## 1. Big picture
 
@@ -61,7 +64,7 @@ flowchart BT
   style["style<br/>Style Presets, Style Vector,<br/>blends, layers, zones"]
   procgen["procgen<br/>Generator contract, cosmetic meshes,<br/>SFX synth, music sequencer"]
   world["world<br/>Levels, Prefabs, entity documents,<br/>Chunk Keys, World dumps; later streaming,<br/>Floating Origin"]
-  net["net<br/>Accounts, HTTP, settings mirror;<br/>later WebSocket client, replication,<br/>prediction; generated protocol"]
+  net["net<br/>Accounts, HTTP, settings mirror,<br/>realtime client, Rooms, replication,<br/>prediction; generated protocol"]
   ui["ui<br/>Overlay Slots, Bound Values, Screens,<br/>UI Theme, String Tables, Glyphs;<br/>optional Preact binding"]
   editor["editor<br/>Preact + signals, lazily loaded:<br/>Edit State, commands, Gizmos,<br/>inspector, saving, extensions"]
   engine["engine<br/>createGame, public API re-exports"]
@@ -92,7 +95,7 @@ flowchart BT
   world -. "by Resource name" .-> physics
   world -. "M12" .-> procgen
   net --> core
-  net -. "M09" .-> world
+  net --> world
   editor --> world
   editor --> net
   editor --> ui
@@ -153,10 +156,15 @@ Rules:
   ([ADR 0051](../adr/0051-ui-state-is-pulled-once-per-frame.md)). Every Action and Axis belongs to one
   Binding Context in `input`, and Screens push those contexts
   ([ADR 0052](../adr/0052-binding-contexts-own-their-actions.md)).
-- Since M06 `net` imports only `core` (replication reaches `world` with M09), and `engine` imports
-  `net`: engine glue (`engine/src/net/`) restores the Session and mirrors the `settings` document
-  before the first Frame. The Access Token lives only in the closure of `createNetClient`, never in
-  storage or a URL ([ADR 0057](../adr/0057-hmac-access-tokens-and-rotating-refresh-cookies.md)).
+- Since M06 `engine` imports `net`: engine glue (`engine/src/net/`) restores the Session and
+  mirrors the `settings` document before the first Frame. The Access Token lives only in the
+  closure of `createNetClient`, never in storage or a URL
+  ([ADR 0057](../adr/0057-hmac-access-tokens-and-rotating-refresh-cookies.md)). Since M09 `net`
+  imports `core` and `world` (replication spawns Prefabs for Remote Copies) and nothing else; it
+  never imports physics, render, ui or engine. The engine wires physics (Correction smoothing
+  through the physics teleport), ui (connection Screens) and the Player Character lookup into the
+  replication Plugin through its options
+  ([M09 contract §2](m09-runtime-api.md#2-packages-and-file-layout)).
 - Since M08 the editor sits beside the engine, not below it: `@toyart/editor` imports core,
   input, assets, world, net, ui (with `@toyart/ui/preact`), style, Preact and `@preact/signals`,
   and render and physics for types only. It **never imports `@toyart/engine` and never imports
@@ -175,7 +183,8 @@ Rules:
 folders). A Game's `Server/` project is a few lines: `builder.AddToyArtEngine()` and
 `app.MapToyArtEngine()`, then its own services, `/api/game/` endpoints, sign-in methods
 (`IAuthProvider`) and readiness checks through standard DI; Critical Generators and Rule Handlers
-register the same way from M10 and M12. Solid boxes exist since M06, dashed ones arrive later.
+register the same way from M10 and M12. Solid links exist since M06 (Realtime and Rooms since
+M09); dashed ones arrive later.
 
 ```mermaid
 flowchart TB
@@ -190,8 +199,8 @@ flowchart TB
     AssetsApi["Assets<br/>uploads, Upload Validation,<br/>content-addressed blobs"]
     Docs["Documents<br/>canonical JSON + MessagePack"]
     Storage["Storage<br/>SQLite (WAL), SQL migrations,<br/>hand-written repositories"]
-    Realtime["Realtime (M09)<br/>WebSocket connections,<br/>20 Hz tick loop"]
-    Rooms["Rooms (M09)<br/>Level instances, player limits"]
+    Realtime["Realtime<br/>/ws endpoint, origin check,<br/>handshake, Resume Tokens,<br/>decode limits, rate limits"]
+    Rooms["Rooms<br/>Room manager, Join Codes,<br/>20 Hz tick loop per Room,<br/>Entity store, Snapshots,<br/>sanity checks"]
     Worlds["Game Worlds (M10, M13)<br/>chunks, ownership,<br/>interest management"]
     Gen["Generation (M12)<br/>Critical Generator registry,<br/>Critical Data cache"]
     Rules["Rules (M10)<br/>Game Action dispatch<br/>to Rule Handlers"]
@@ -210,15 +219,17 @@ flowchart TB
   Projects --> Docs
   Projects --> Storage
   AssetsApi --> Storage
-  Hosting -.-> Realtime
-  Realtime -.-> Rooms
+  Hosting --> Realtime
+  Realtime --> Auth
+  Realtime --> Rooms
+  Realtime --> Protocol
+  Rooms --> Protocol
   Realtime -.-> Worlds
   Rooms -.-> Worlds
   Worlds -.-> Gen
   Worlds -.-> Rules
   Worlds -.-> Storage
   Gen -.-> Storage
-  Realtime -.-> Protocol
 ```
 
 - **Storage.** One SQLite file (WAL, `busy_timeout`) plus a blob folder. Migrations are embedded
@@ -238,6 +249,21 @@ flowchart TB
 - **Deployment.** The built client is embedded in the Native AOT executable; `e_sqlite3` ships
   beside it ([ADR 0059](../adr/0059-native-aot-deployment-embedded-client-and-sqlite-beside.md)).
   Client files, API and health share one origin; the server sends no CORS headers.
+- **Realtime.** One WebSocket per client at `GET /ws`, one message per frame, subprotocol
+  `toyart-msgpack` (or `toyart-json` for the JSON debug mode). The upgrade checks the `Origin`
+  against the request's own origin and `ToyArt:Realtime:AllowedOrigins` (TAE8901). The first
+  message is `Hello` with the Access Token (never in the URL) or a Resume Token; the server answers
+  `Welcome` or `Refused`. Every client message is decoded with the byte and depth limits and the
+  schema's field limits before a Room sees it (TAE8904, TAE8905); a token bucket limits messages
+  per connection ([ADR 0069](../adr/0069-realtime-connections-handshake-and-resume.md)).
+- **Rooms.** One Room is one running Level. Each Room runs its own tick loop task (20 Hz, absolute
+  deadlines) with an inbox; only that loop changes the Room's state. The Entity store keeps plain
+  data (net id, Owner, Prefab, Level, quantized transform, velocity and opaque Component blobs) and
+  never simulates physics. Snapshots are deltas per connection against what was last enqueued,
+  with no acks on the ordered transport
+  ([ADR 0070](../adr/0070-rooms-tick-on-one-thread-and-send-deltas-without-acks.md)).
+  `ToyArt:Realtime:Mode = SinglePlayer` turns create and quick join into a private one-Player Room
+  on the same code path.
 
 A Room is a Game World that is one Level; an Open World process hosts one large Game World. Both use the
 same Game World module, so Chunk persistence, ownership and Interest Management are written once.
@@ -461,6 +487,53 @@ flowchart LR
 
 ## 5. Network replication
 
+Since M09 a Room replicates every placed Entity to every Player (Interest Management by Chunk comes
+later). The flow of one Room, as the engine runs it with `multiplayer.mode: "auto"`:
+
+```mermaid
+sequenceDiagram
+  participant A as Client A (owns Player Character A)
+  participant S as Server Room (20 Hz tick loop)
+  participant B as Client B
+  A->>S: Hello (Access Token or Resume Token)
+  S->>A: Welcome (Player id, Resume Token, tick rate)
+  A->>S: QuickJoin (Level key, replicated Component names)
+  S->>A: RoomJoined (Room, Join Code, net id of Player Character A)
+  S->>A: Snapshot (full)
+  loop every Tick
+    A->>A: Simulate Player Character A at once (Prediction)
+    A->>S: OwnedUpdate (quantized transform, velocity, changed blobs)
+    S->>S: Ownership and sanity checks (speed, teleport, altitude)
+    S->>B: Snapshot (delta against B's last Snapshot)
+    B->>B: Interpolate the Remote Copy of A 100 ms behind server time
+  end
+  opt a check failed
+    S->>A: Correction (last accepted state)
+    A->>A: Snap beyond 2 m, else smooth over 100 ms
+  end
+```
+
+- **Client side.** The replication Plugin `net` adds `net.clock` (`input`, fills the `netTime`
+  Resource once per Frame), `net.receive` (`preTick`, Label `netReceive`: applies queued Snapshots
+  and Corrections), `net.interpolate` and `net.correct` (`preTick`), and `net.send` (`postTick`,
+  Label `netSend`, last: one `OwnedUpdate` per server Tick). Messages are queued by the realtime
+  client's callbacks and applied only inside Ticks. With no Room the Systems return at once and
+  allocate nothing ([M09 contract §10](m09-runtime-api.md#10-client-replication-net-08-net-10-net-12-net-13)).
+- **On the wire.** Positions travel as Chunk Key plus Chunk-local millimetres (`y` absolute),
+  rotations as smallest-three in 32 bits, velocities in mm/s. `transform` is typed; every other
+  replicated Component (`multiplayer.replicate`, default `characterState`) is an opaque blob of at
+  most 4 KB that the server stores and forwards without decoding
+  ([ADR 0071](../adr/0071-replication-quantized-transforms-and-opaque-components.md)).
+- **Remote Copies.** A client shows another Owner's Entity as a Remote Copy marked `netRemote`:
+  the reported Prefab, else a clone of the local Player Character, with input and controller
+  Components stripped and a kinematic capsule in place of the Character Controller.
+- **Codec.** Every message is defined once in `protocol/schema.ts`; codegen writes a typed
+  MessagePack codec for TS and C# plus a JSON debug codec, and refuses a breaking change without a
+  `protocolVersion` bump (TAE8201,
+  [ADR 0068](../adr/0068-typed-messagepack-codec-and-a-protocol-lock.md)).
+
+The target flow, with Game Actions (M10) and Interest Management (later):
+
 ```mermaid
 sequenceDiagram
   participant A as Client A (owns Player A)
@@ -532,8 +605,8 @@ endpoint handles to the Vite dev server through the Dev Proxy, so the browser se
 
 ```mermaid
 flowchart LR
-  Browser["Browser<br/>http://localhost:5080"] --> Kestrel["DevHost<br/>deno task dev = dotnet run"]
-  Kestrel -- "/healthz, /readyz, /api/*<br/>(/ws from M09)" --> Handlers["ToyArtEngine.Server<br/>endpoints"]
+  Browser["Browser tabs<br/>http://localhost:5080"] --> Kestrel["DevHost<br/>deno task dev (tools/dev/dev.ts)"]
+  Kestrel -- "/healthz, /readyz, /api/*,<br/>/ws (realtime, Rooms)" --> Handlers["ToyArtEngine.Server<br/>endpoints"]
   Kestrel -- "everything else: Dev Proxy,<br/>HTTP + HMR WebSocket" --> Vite["Vite dev server<br/>http://localhost:5173"]
   Kestrel -. "starts when 5173<br/>does not answer" .-> Vite
   Vite --> Src["client source +<br/>@toyart/* packages"]
@@ -544,8 +617,12 @@ flowchart LR
 
 - **Engine repo:** `server/hosts/ToyArtEngine.DevHost` serves `apps/sandbox` on port 5080 and
   proxies Vite on port 5173; `@toyart/*` resolve to `packages/` through the Deno workspace.
-  `deno task dev` runs the DevHost, which starts Vite (`deno task dev:vite`) itself when nothing
-  answers on 5173; `deno task dev:vite` alone still runs Vite without a server. The demo
+  `deno task dev` runs the DevHost (through `tools/dev/dev.ts` since M09), which starts Vite
+  (`deno task dev:vite`) itself when nothing answers on 5173; `deno task dev:vite` alone still runs
+  Vite without a server (and without `/ws`: the Game runs offline).
+  `deno task dev --clients N` (1 to 8) waits for `/readyz` and opens N tabs at
+  `http://localhost:5080/?level=platformerCourse#tab-guest`; each tab signs in as its own guest
+  and quick joins the platformer course, so all of them share one Room (DEV-22). The demo
   (`deno task dev:demo`, port 5174) stays Vite-only. The DevHost imports the same
   `ToyArtEngine.Client` targets a Game uses, with Client Sync off and its client folder set to
   `apps/sandbox`, so the engine repo never packs to build or run (DIST-10,

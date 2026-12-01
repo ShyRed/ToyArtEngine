@@ -67,8 +67,12 @@ export interface ScreenView {
   dispose?(): void;
 }
 
-/** Screen names: camelCase with at most one dotted prefix. */
-export const SCREEN_NAME: RegExp = /^[a-z][a-zA-Z0-9]*(\.[a-z][a-zA-Z0-9]*)?$/;
+/**
+ * Screen names: camelCase with at most one dotted prefix. The engine's own Screens may also use
+ * `engine.<area>.<name>` (the M09 connection Screens `engine.net.<kind>`, M09 §11.4).
+ */
+export const SCREEN_NAME: RegExp =
+  /^(?:[a-z][a-zA-Z0-9]*(\.[a-z][a-zA-Z0-9]*)?|engine\.[a-z][a-zA-Z0-9]*\.[a-z][a-zA-Z0-9]*)$/;
 
 /** Validates the name (TAE9402) and returns the definition frozen. */
 export function defineScreen<P = void>(definition: ScreenDefinition<P>): ScreenDefinition<P> {
