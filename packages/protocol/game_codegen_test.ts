@@ -1,7 +1,7 @@
 /**
- * Game codegen (M10 contract §4.2, §16.1 row 1): the committed outputs of the test Game schema (and
- * of the template's schema, once it has one) equal what the generator writes; `generateGameProtocol`
- * writes, checks and refuses (TAE8202); the CLI parses its arguments.
+ * Game codegen (M10 contract §4.2, §16.1 row 1): the template's schema defines its Game Actions; the
+ * committed outputs of the test Game schema and of the template's schema equal what the generator
+ * writes; `generateGameProtocol` writes, checks and refuses (TAE8202); the CLI parses its arguments.
  */
 
 import { assert, assertEquals, assertRejects, assertStringIncludes } from "@std/assert";
@@ -38,14 +38,16 @@ Deno.test("the test Game schema's committed outputs equal the generated ones", a
   assertEquals(out.lock, await text("packages/protocol/testdata/protocol.lock.json"));
 });
 
-Deno.test("the template's Game protocol is generated from its schema when it has one", async () => {
+Deno.test("the template's schema defines its Game Actions and its committed outputs are generated", async () => {
   const schema = new URL("templates/content/toyart-game/protocol/schema.ts", repo);
-  try {
-    await Deno.stat(schema);
-  } catch {
-    return; // Stream D2 adds the template's schema.
-  }
   const model = buildGameModel(await import(schema.href), "template");
+  const collect = model.actions.find((action) => action.name === "CollectMarble");
+  assertEquals(collect?.tag, 10001);
+  assertEquals(collect?.errors.map((error) => [error.code, error.key]), [
+    ["TOY1001", "game.errors.notInReach"],
+    ["TOY1002", "game.errors.alreadyCollected"],
+  ]);
+  assertEquals(model.tables.map((table) => table.assetId), ["table.items"]);
   const lock = JSON.parse(await text("templates/content/toyart-game/protocol/protocol.lock.json"));
   const out = await renderGameProtocol(model, "ToyGame.Server.Generated", lock);
   assertEquals(
@@ -56,6 +58,7 @@ Deno.test("the template's Game protocol is generated from its schema when it has
     out.cs,
     await text("templates/content/toyart-game/Server/Generated/GameProtocol.g.cs"),
   );
+  assertEquals(out.lock, await text("templates/content/toyart-game/protocol/protocol.lock.json"));
 });
 
 Deno.test("the generated TS declares descriptors, errors, tables and struct codecs", async () => {

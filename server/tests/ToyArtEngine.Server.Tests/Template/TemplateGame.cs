@@ -1,4 +1,3 @@
-using System.Text.Json.Nodes;
 using ToyArtEngine.Protocol;
 using ToyArtEngine.Server.Gameplay;
 using ToyArtEngine.Server.Rooms;
@@ -113,11 +112,7 @@ internal static class TemplateGame
         return Math.Abs(atX - x) < 0.01 && Math.Abs(atZ - z) < 0.01;
     }
 
-    /// <summary>
-    /// Copies the template's Content Folder into the app's. The template's manifest does not list the
-    /// items data table yet (the asset importer skips <c>*.table.json</c>, TAE7106), so the copy adds
-    /// its <c>table.items</c> entry, which is all the server reads.
-    /// </summary>
+    /// <summary>Copies the template's Content Folder (its manifest lists the items data table) into the app's.</summary>
     private static void CopyContent(string tempRoot)
     {
         var source = RepoPaths.Combine(ContentFolder);
@@ -128,16 +123,5 @@ internal static class TemplateGame
             Directory.CreateDirectory(Path.GetDirectoryName(copy)!);
             File.Copy(file, copy, overwrite: true);
         }
-
-        var manifestPath = Path.Combine(target, "assets.manifest.json");
-        var manifest = JsonNode.Parse(File.ReadAllText(manifestPath))!.AsObject();
-        var assets = manifest["assets"]!.AsObject();
-        if (!assets.ContainsKey(GameplayTableId))
-        {
-            assets[GameplayTableId] = new JsonObject { ["file"] = "tables/items.table.json" };
-            File.WriteAllText(manifestPath, manifest.ToJsonString());
-        }
     }
-
-    private static string GameplayTableId => ToyGame.Server.Generated.GameProtocol.ItemsTable.AssetId;
 }

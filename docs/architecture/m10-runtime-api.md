@@ -1570,6 +1570,23 @@ same Level (M09 §11.3), which spawns it at its saved position.
   without a spawn. It follows step 4 like everyone else, and its save of the new World loads first.
 - Implementation note (B1): when a Room closes during a load, the `ChangeLevelAsync` task stays
   pending. Nothing waits on it after the Room closed.
+- Implementation note (D1): the Level flow lives in `packages/engine/src/net/room_level_flow.ts`.
+  Room Level keys resolve to code Levels of `createGame({ levels })` whose `levelKeyOf(id ?? name)`
+  or record key matches, else to the key itself when it is an Asset ID. A `LevelChange` loads with
+  a 0.35 s fade (`LEVEL_CHANGE_FADE_S`, TUNED, the portal default); `RoomJoined` during a change and
+  `RoomJoined` for another Level load with a cut. A Level that cannot be resolved or loaded during
+  a change logs TAE8117 and leaves the Room; for a plain `RoomJoined` of an unknown Level it only
+  warns (M09: the Player Character is not placed). `LevelReady` is sent only while the client's
+  flow is still "loading" for that change id.
+- Implementation note (D1): the `waitingForPlayers` Screen shows while connected, in a Room, and
+  the client's flow is "loading" or "waiting" (`ConnectionState.levelChanging`); a drop during a
+  change shows `reconnecting` instead. `RealtimeGameRoom` gained `setExtras` and `changed()` for
+  the glue.
+- Implementation note (D1): invite fragment removal is a `joinCodeUsed` callback of
+  `RealtimeGameRoom` (browser glue: `removeJoinFromPageFragment`), called only for the fragment's
+  own code, after the join succeeded or failed with `notFound`; a full Room keeps `join=`. Headless
+  Games have no page location, so their `inviteLink()` is null. Guest sign-in without a Session was
+  already the M09 start-up (`begin()` signs in a guest after `/healthz`), so it needed no change.
 
 ---
 
@@ -1897,6 +1914,56 @@ Adds: `inviteLink()`, `changeLevel(level)`, `ownerOf(stableId): number | null`,
   `hostPlayerId` can read `client.room`; `game.room.onEntityMessage` can call
   `onEntityMessage(world, ...)`; `game.room.requestOwnership(entity)` maps the Entity to its
   `netEntity.netId`; `ReplicationOptions.networkedStrip` is read by the `net` Plugin.
+- Implementation note (D1): the `dataTable` Asset kind needed changes outside D1's folders, because
+  Asset types and ID prefixes are fixed lists: `packages/core/src/ecs/schema.ts` (`AssetTypeName`
+  gains `"dataTable"`), `packages/core/src/ecs/{string_formats,json_schema}.ts` and
+  `packages/assets/src/asset_id.ts` (prefix `table`, extension `.table.json`, the Asset ID
+  pattern), `packages/assets/src/registry/document_loader.ts` (`dataTable` is a document type) and
+  `packages/editor/src/assets_panel/{asset_list.ts,asset_row.tsx}` (group order and glyph "TB").
+  `deno task codegen` regenerated `schemas/asset-manifest.schema.json`,
+  `schemas/asset-sidecar.schema.json` and `schemas/engine-catalog.json`. `tools/assets` needed no
+  change: the importer picks up every registered document format with an `assetType`. Two list
+  tests follow: `packages/assets/src/registry/asset_registry_test.ts` (loaders) and
+  `packages/engine/src/catalog/engine_catalog_test.ts` (formats, the `table` prefix).
+- Implementation note (D1): the table document format is `table` v1 (`packages/engine/src/net/
+  table_format.ts`, exported as `tableFormat` with `TableDocument`), registered by the engine
+  Plugin: `{ type: "table", formatVersion: 1, id: "table.<kebab>", table: "<camelName>", doc?,
+  rows: [...] }` (the shape `docs/game-protocol.md` shows). The format checks the envelope, the
+  table name and that `rows` holds objects (at most 10 000, TUNED); the row fields are checked by
+  the descriptor's `parseRow` when `game.tables.get` reads the table.
+- Implementation note (D1): `game.tables.get` caches per Asset ID and drops the entry when the
+  Asset changes (hot reload) or the load fails (the next call retries). A key field that is not a
+  string and a repeated key are TAE8118 problems besides the row problems.
+- Implementation note (D1): `game.actions.pending` counts the calls made through `game.actions`
+  and the engine's own built-in calls of `game.room` (`changeLevel`, `saveNow`, inventory `move` and
+  `discard`); calls made directly on `game.room.realtime.callAction` are not counted (there is no
+  client-side pending event, C1's note). `game.actions` of a Game without realtime is the offline
+  one; its `localize` also reads the String Tables with the engine fallbacks.
+- Implementation note (D1): `localize` fallbacks for `engine.errors.levelChangeRefused` pick a text
+  by the `reason` parameter (`engine.errors.levelChangeRefused.<reason>` in `ENGINE_STRINGS`, the
+  five reasons of §17.6) before the general text; `engine.errors.persistenceWriteFailed` has an
+  English fallback. `ENGINE_STRINGS` is exported from `@toyart/engine`. Rule I15 (every `engine.*`
+  key used in engine code exists in the engine String Tables, `engine_strings_test.ts` of the ui
+  package) required adding the 18 keys to `packages/ui/strings/{en,de}.strings.json` (outside D1's
+  folders; German texts written by D1). The `<key>.<reason>` lookup is tried in the String Tables
+  first as well, so the fallback text only matters without the ui Plugin.
+- Implementation note (D1): `game.room.isHost` is true when `RoomJoined.hostPlayerId` is not 0 and
+  equals this connection's Player id; the host is not updated when the host leaves until the next
+  `RoomJoined` (the protocol has no host-changed message).
+- Implementation note (D1): `game.room.requestOwnership`/`releaseOwnership`/`sendEntityMessage` of
+  an Entity without `netEntity` (not networked, or not bound yet) fail with TAE8111 whose `status`
+  says "not replicated"; no new error code. `onEntityMessage` registered before the World exists
+  (during `createGame`) registers once the glue attaches the World.
+- Implementation note (D1): `__toyart.room.callAction(tag, payloadBase64)` resolves with the result
+  payload as base64; the raw codec copies one MessagePack value, so float32 values are re-encoded
+  as float64 (every reader accepts both). `ownerOf(stableId)` reads `replicationOf(world)`;
+  `requestOwnership`/`releaseOwnership(stableId)` find the Entity by `uid` (TAE9005 when none).
+- Implementation note (D1): `@toyart/engine` re-exports what E's guide imports: `GameActionError`,
+  `GameErrorInfo`, `ownershipOf`, `Networked`, `EditPlaced`, the built-in descriptors (`ChangeLevel`,
+  `SaveNow`, `InventoryMove`, `InventoryDiscard`, `Saved`, `InventoryChanged`) and the descriptor
+  types (`GameActionDescriptor`, `GameEventDescriptor`, `EntityMessageDescriptor`,
+  `DataTableDescriptor`, `GameErrorDef`, `PayloadCodec`, `InventorySlot`, `OwnershipOutcome`, …),
+  plus `RoomAuthorityAutomation`.
 
 ---
 
@@ -1941,6 +2008,99 @@ Adds: `inviteLink()`, `changeLevel(level)`, `ownerOf(stableId): number | null`,
 - Demo: unchanged gameplay; its Behaviors already ignore Entities they do not own only where they
   touch the Player; no networked Entities (single-player continues offline and in a one-Player
   Room).
+
+### 14.3 Implementation notes
+
+- Implementation note (D1): sandbox. `level.net-yard` has two spawn points named `default` (so two
+  Players do not start inside each other), the wind-up toy Player, `crate-a`/`crate-b`
+  (`prefab.net-crate`) and `bot` (`prefab.net-bot`). The patrol is the sandbox Component
+  `netPatrol` (center, radius, angular speed, angle) and the System `sandboxMultiplayer.netPatrol`;
+  it checks `netRemote` per Entity instead of a `without` query, because `netRemote` is registered
+  only with the `net` Plugin (offline Games and the importer's headless Game do not have it).
+  `netPatrol` is in `multiplayer.replicate`, so a new Delegate continues at the replicated angle.
+- Implementation note (D1): the platformer course's portal (`netYardPortal`, x = 140, before the end
+  wall) needs `atSpawnPoint` on the course's Player; both change the course's State Hash, so
+  `platformer-course.input.json` was regenerated (`deno task recordings`: same end position, new
+  hash; the tool also writes the empty Action lists added since M05). In a Room the portal is a
+  local Level switch as in M09 (the Room does not follow); a Game that wants the Room to follow
+  calls `game.room.changeLevel` instead.
+- Implementation note (D2): **blocking engine gap: data tables are not Assets yet.** §8.5 says the
+  Asset kind `dataTable` joins the Asset Manifest and `assets:import` handles `*.table.json`, but no
+  stream implemented it: `table.` is not an Asset ID prefix (`packages/assets/src/asset_id.ts`,
+  core's `AssetTypeName`), the importer skips `content/tables/items.table.json` with TAE7106, so
+  the template's `assets.manifest.json` has no `table.items` entry. The server finds data tables
+  only through the manifest (§17.6), so the template server (which registers the `items` table as
+  §14.1 asks) stops at startup with TAE8925 "the content has no document table.items", and
+  `deno task template:smoke --mode run` fails at its browser step (every step before it passes,
+  `codegen` included). Needed outside D2: the `dataTable` asset type with prefix `table` and
+  extension `.table.json` in `@toyart/core`/`@toyart/assets` (ID pattern, manifest rules, JSON
+  Schemas), an importer document format for `type: "table"` documents (envelope check; rows are
+  validated by the Game's descriptor at load), and `deno task assets:import` to regenerate the
+  template manifest. `game.tables.get` (D1) needs the same entry. Nothing in the template changes
+  once the importer writes the entry. The engine-repo tests (`Template/TemplateGame.cs`) add the
+  `table.items` entry to their copy of the manifest until then. _(Resolved in integration, §17.6.)_
+- Implementation note (D2): **`IGameTables` is not a DI service**, so an `IItemCatalog` (a DI
+  singleton) cannot read the table "from the table" (§14.1) directly. The template's `ItemCatalog`
+  is filled by a Room hook (`ItemTableLoader : IRoomHooks`, `OnPlayerJoinedAsync` →
+  `room.Tables.Get(GameProtocol.ItemsTable)`), which runs before any Game Action of the joining
+  Player; inventory restores do not consult the catalog. A later engine change could register the
+  loaded `GameTables` as `IGameTables`, and the loader would go away.
+- Implementation note (D2): **marbles are networked** (`networked { simulation: "server" }` on the
+  `prefab.marble` root). The server knows only networked Level Entities (§5.2, B3's note on
+  `Remove` of non-networked Entities), so this is how `CollectMarbleHandler` finds a marble's
+  position by Stable ID and removes it through the Edit Layer, and how a dropped marble (an Edit
+  Layer `place` of a networked Prefab) becomes collectable again, also after a restart. Offline
+  nothing changes (invariant 7).
+- Implementation note (D2): **`CollectMarble` details.** "Gone" (TOY1002) also answers a Stable ID
+  that is not a `prefab.marble` Entity; "not in reach" (TOY1001) carries the parameter `reach`
+  (`1.5`, used by the String Table text); reach is the 3D distance between the Player Character
+  and the marble. A full inventory answers the engine's `TAE8935 engine.inventory.full` (the
+  contract defines no template error for it). The result's `count` is the number of marbles the
+  Player holds afterwards; `MarbleCollected.total` is the same number.
+- Implementation note (D2): **`DropMarble`** places `prefab.marble` at the Player Character's
+  position (its x, y, z; the Level's marbles also float at y 0.5), places before removing the
+  item so an Edit Layer refusal (TAE8940) keeps the marble in the inventory.
+- Implementation note (D2): **Server files beyond §14.1:** `Server/Rules/Marbles.cs` (shared names)
+  and `Server/Rules/ToyGameRules.cs` (`AddToyGameRules()`, every registration in one place, so
+  `Program.cs` and the engine-repo tests register the same set). `Program.cs` calls
+  `builder.AddToyArtEngine().UseEmbeddedClient(...).AddToyGameRules()`.
+- Implementation note (D2): **client link to the Room.** Systems only receive the World, so the
+  template adds Resource `online` (`client/src/online.ts`): `connectOnline(game)` (called in
+  `main.ts` after `createGame`) stores `game.room`, `game.actions` and the logger and registers the
+  `Bump` handler with `game.room.onEntityMessage`; `joinedRoom(world)` returns them while
+  `room.info` is set, else null (offline play). A later engine Resource for `game.room` /
+  `game.actions` would replace it.
+- Implementation note (D2): **client gameplay files:** `marbles.ts` (offline count unchanged; in a
+  Room `CollectMarble` once per Stable ID, the marble despawns through the server's Edit Layer op),
+  `marble_drops.ts` (`R` → `DropMarble`; the new marble is not collected again until the Player is
+  1 m away), `toy_boxes.ts` (`E` grab / put down, `Q` throw at 6 m/s plus 1.5 m/s up; in a Room
+  `requestOwnership`, and `releaseOwnership` 3 Ticks after letting go so the owned update with the
+  throw velocity reaches the server first; offline grabs at once), `toy_cars.ts` (`roamCars`
+  derives the angle from the position every Tick, so a new Owner continues the loop),
+  `toy_bumps.ts` (in a Room, walking into a remote box or car sends `Bump`, at most 3 m/s, every
+  0.5 s; the Owner adds it to a box's velocity or reverses a car), `game_input.ts` (Actions
+  `throwToy` on Q / gamepad North and `dropMarble` on R / gamepad L1; E is the engine's
+  `interact`). The HUD counter shows the inventory's marbles in a Room and "of" held plus lying
+  marbles.
+- Implementation note (D2): `netRemote` is a Component of the `net` Plugin, which headless Games
+  do not register, so the template's Systems check `entity.netRemote` instead of a static
+  `without: ["netRemote"]` query (that query throws TAE1001 headless).
+- Implementation note (D2): **template packaging.** `dotnet new` excludes `**/*.lock.json` by
+  default, which dropped `protocol/protocol.lock.json` from generated Games (their
+  `codegen:check` then failed). `.template.config/template.json` now sets the source's `exclude`
+  explicitly (`.template.config/**/*`, `**/*.filelist`, `**/*.user`); `deno.lock` stays excluded by
+  the existing modifier.
+- Implementation note (D2): **the client `codegen` tasks** run
+  `.toyart/engine/protocol/game_codegen.ts` with `--config deno.json` (so `@toyart/protocol` in the
+  schema outside `client/` resolves through the Game's import map); `check` also type-checks
+  `../protocol/schema.ts`. In the engine repo the schema is checked only when imported (codegen,
+  `game_codegen_test.ts`): `deno task check` covers `templates/.../client/` only.
+- Implementation note (D2): **outside D2's files:** `server/tests/ToyArtEngine.Server.Tests/ToyArtEngine.Server.Tests.csproj`
+  gained two linked `Compile` items (the template's `Server/Rules/*.cs` and
+  `Server/Generated/*.cs`), as the task asked; `tools/template/template_smoke_checks.ts` gained the
+  step id `codegen` (D2 owns `tools/template/`). The template content's JSON Schemas
+  (`client/content/schemas/`) were regenerated by `deno task codegen` for the new `toyBox` and
+  `toyCar` Components.
 
 ---
 
@@ -2079,6 +2239,41 @@ New e2e shard `authority` (`authority.e2e.ts`; starts the DevHost, so the shard 
   `networked`, `heldBy`, `ownerRevision`. Snapshots now include owned non-character Entities and
   carry `EntityUpdate.owner` on Owner changes; a leaving member's networked Entities go to Owner 0.
   `fake_game_protocol.ts` is a small hand-written Game protocol for tests.
+- Implementation note (D1): production bundle size. The M10 engine glue first grew the eager chunks
+  by 5.4 kB gzip over the M09 integration build (sandbox +15.8 kB since M05, over the M06 cap of 12
+  kB). The Room extras, the Level flow and the inventory view (`realtime_authority.ts`, imported in
+  `RealtimeGlue.begin()` before the first connection; until then `game.room`'s M10 members answer
+  like offline, and `onEntityMessage` registrations wait in `EntityMessageHandlers`), the table
+  loader (`game_table_rows.ts`, on the first `game.tables.get`) and the raw automation codec now
+  load behind `import()`, which leaves +4.3 kB (sandbox +14.7 kB, demo +13.3 kB since M05). The
+  rest is eager by design: `game.actions`, the table format (registered in the engine Plugin's
+  setup, which the importer's headless Game needs), the Game error texts in both engine String
+  Tables (I15) and their English fallbacks, the `__toyart.room` additions and the sandbox's patrol
+  bot. `ENTRY_GROWTH_CAP_BYTES` in `apps/sandbox/check_production_bundle.ts` is raised from 12 kB to
+  16 kB (TUNED; its test follows). Integrator: if the cap must stay, other eager code has to move
+  behind `import()` (the M09 note compensated the same way), for example the JSON debug codec of
+  `@toyart/net`. _(Accepted in integration, §17.6.)_
+- Implementation note (D1): `authority.e2e.ts` mocks the Vite client's HMR socket (`/?token=…`) in
+  both browser contexts: the socket is proxied through the DevHost, and when it drops at the
+  restart the Vite client polls and reloads the page once the DevHost answers again, which ended
+  the Room in the first runs. The test passes the reconnect and the Level change in about 25 s on
+  Windows.
+- Implementation note (D1): `authority.e2e.ts` starts the DevHost with a fixed
+  `Auth:SigningKey` (a random key per run), so access tokens and refresh cookies stay valid across
+  the restart, and restarts it on the same address (`startDevHost` gained an `origin` parameter).
+  Before the restart both pages call `saveNow`, because on Windows the harness stops the DevHost
+  with `taskkill /F` (no graceful shutdown); on Linux CI `SIGTERM` runs the graceful path as well.
+  The pages reconnect through the "Retry now" path (`game.room.reconnect()`) instead of waiting for
+  the backoff.
+- Implementation note (D2): engine-repo tests: `Template/TemplateGame.cs` starts an `EngineApp`
+  with `AddToyGameRules()` and a copy of the template's Content Folder; players move with one owned
+  update after a 400 ms pause (the speed check), not a teleport. `Template/TemplateRuleHandlerTests`
+  covers TOY1001 (with `reach`), a valid collect (result, Edit op `remove`, `MarbleCollected`,
+  `InventoryChanged`), TOY1002, TOY1003, a drop and re-collect, a non-marble Stable ID and the
+  `Bump` speed rule. `Persistence/RestartTests` collects two marbles, drops one, stops (asserting
+  `Disconnect{serverShutdown}` and < 10 s), restarts on the same database and checks the spawn at
+  the saved position, one marble in the inventory, both `remove` ops and the `place` op, and that
+  the dropped marble can be collected again.
 
 ---
 
@@ -2213,12 +2408,42 @@ replaced.
   rules and the `SetOwner` limits; the server README lists the `Content/` module; the
   `docs/features.md` rows NET-08, SRV-29 and SRV-34 now say what M10 shipped. The stream notes
   folder `docs/architecture/m10-notes/` is folded into this document and deleted.
-- Integration note: **left for D1, D2 and the milestone close.** `@toyart/engine` re-exports of
-  `GameActionError`, `GameErrorInfo`, `ownershipOf` and the built-in descriptors (E); the English
-  fallback for `engine.errors.persistenceWriteFailed` and the new `reason` values (B2); the client
-  wiring of C1's `levelFlow`, `sendLevelReady` and `onEntityMessage` (C1); the roadmap page, the
+- Integration note: **left for D1, D2 and the milestone close.** D1 did the first three (§13.6:
+  the `@toyart/engine` re-exports, the English fallbacks with the `reason` values, the client wiring
+  of `levelFlow`, `sendLevelReady` and `onEntityMessage`). Still open: the roadmap page, the
   `AGENTS.md` status and the root `README.md` status when M10 is done. Player save loads still block
   the joining connection's receive loop (B1 suggests an async dispatch later).
+
+Second integration pass: streams D1 and D2 merged onto the integrated branch.
+
+- Integration note: **data tables are Assets (D2's blocker, §14.3).** D1's `dataTable` Asset kind
+  (prefix `table`, `.table.json`, document format `table` v1, §13.6) is exactly what D2 found
+  missing. After the merge `deno task assets:import` writes `table.items` into the template's
+  `assets.manifest.json`, so the template server finds its items table at startup (no TAE8925) and
+  `template:smoke --mode run` passes its browser step. `Template/TemplateGame.cs` no longer adds the
+  manifest entry to its content copy: the engine-repo tests read the committed manifest, so they
+  fail if the importer stops listing the table.
+- Integration note: **bundle cap accepted at 16 kB.** `ENTRY_GROWTH_CAP_BYTES` stays at D1's 16 kB
+  (sandbox +14.7 kB, demo +13.3 kB gzip since M05; the 8 kB warning still prints). The candidate
+  D1 named, `@toyart/net`'s JSON debug codec (`encodeMessageJson`/`decodeMessageJson`, about 51 kB
+  of source), is generated into the same `protocol.g.ts` as the binary codec, which Rollup cannot
+  split. Moving it needs a second generated TS module from `protocol/codegen/ts_codegen.ts` and a
+  transport that loads it before connecting with `encoding: "json"`: a protocol codegen change
+  outside M10's scope, left as the follow-up that can bring the cap back to 12 kB.
+- Integration note: **exit criterion 1 test.** `packages/protocol/game_codegen_test.ts` no longer
+  returns early when the template has no schema (D2 added it). It now also asserts that the schema
+  defines `CollectMarble` (tag 10001, `TOY1001`/`TOY1002` with their keys) and the `table.items`
+  table, and compares the generated lock with the committed one. The other §16.1 tests were checked
+  against their exit criteria: each runs (no skips: 858 C# tests passed, 0 skipped) and asserts
+  the outcome next to a control case (the in-reach collect, the near Chunks, the saved position
+  rather than the spawn point).
+- Integration note: **the template's `protocol/schema.ts`** is outside the root `fmt`, `lint` and
+  `check` (the root `deno.json` excludes `templates/` except the client). The Game codegen test,
+  `codegen:check` and the generated Game's `deno task check` (run by `template:smoke`) cover it.
+- Integration note: **e2e.** D1 saw the Remote Copy jitter assertion of `rooms.e2e.ts` fail once,
+  right after `authority.e2e.ts`. In the integration run the `authority`, `rooms` and `server`
+  shards passed together (authority 29 s, rooms 21 s, server 19 s). The `rooms` shard needs watching
+  in CI.
 
 ### 17.7 Implementation notes
 
@@ -2239,7 +2464,7 @@ replaced.
   `@toyart/engine`, because Game code imports only the engine. Today only `@toyart/net` exports it;
   D1 should re-export `GameActionError`, `GameErrorInfo`, `ownershipOf` and the built-in descriptors
   (`ChangeLevel`, `SaveNow`, `InventoryMove`, `InventoryDiscard`, `Saved`, `InventoryChanged`) from
-  `@toyart/engine`, or the guide must change.
+  `@toyart/engine`, or the guide must change. _(Resolved by D1, §13.6.)_
 - Implementation note (E): per-Room handler lifetime. The contract says "a Game may register them
   scoped to the Room by lifetime `Scoped`". Stream A's `AddGameActionHandler` calls
   `TryAddSingleton<THandler>()`, so the guide documents registering the type first with

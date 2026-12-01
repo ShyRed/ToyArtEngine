@@ -49,6 +49,13 @@
       "file": "prefabs/toy-car.prefab.json",
       "hash": "sha256-6657b412b8d127e7ddd2eeb7af728198a0296096d4ece4d0ae594579836b48d7",
       "size": 1149
+    },
+    "table.items": {
+      "type": "dataTable",
+      "deps": [],
+      "file": "tables/items.table.json",
+      "hash": "sha256-9f79a6dbbc133ae599fbbafced57d837f7d2a8049060be248a9f856574170de6",
+      "size": 322
     }
   },
   "importer": 2
