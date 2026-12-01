@@ -24,6 +24,7 @@ import {
   createFakeRealtimeServer,
   type FakeRealtimeServer,
 } from "../../../net/src/testing/fake_realtime_server.ts";
+import { TestBump } from "../../../net/src/testing/fake_game_protocol.ts";
 import { createGame } from "../create_game.ts";
 import type { HeadlessGame } from "../game.ts";
 import { platformerPlayer } from "../testing/test_levels.ts";
@@ -161,6 +162,45 @@ Deno.test("a server Level change loads the Level, answers LevelReady and ends at
     await until(() => game.room.levelFlow.phase === "idle");
     assertEquals(game.room.info?.level, "authority-second");
     assertEquals(game.automation.room.levelFlow(), { phase: "idle", changeId: 0 });
+  } finally {
+    game.stop();
+  }
+});
+
+Deno.test("game.room.onEntityMessage registered before start() runs for a delivery to an owned Entity", async () => {
+  const http = createFakeServer();
+  const realtime = createFakeRealtimeServer();
+  const game = createGame({
+    headless: true,
+    serverUrl: http.url,
+    account: { enabled: true },
+    net: { fetch: withHealth(http.fetch), webSocket: realtime.webSocket },
+    multiplayer: { mode: "auto" },
+    level: FIRST,
+  });
+  const received: { x: number; from: number }[] = [];
+  game.room.onEntityMessage(TestBump, (_world, _entity, payload, from) => {
+    received.push({ x: payload.x, from });
+  });
+  try {
+    await game.start();
+    await until(() => game.room.info !== null);
+    const playerNetId = game.room.realtime!.room!.playerNetId;
+    realtime.send(game.room.playerId!, {
+      type: "EntityMessageDelivery",
+      data: {
+        serverTick: 1,
+        fromPlayerId: 9,
+        netId: playerNetId,
+        messageTag: TestBump.tag,
+        payload: encodePayload(TestBump.payload, { x: 2, z: 0 }),
+      },
+    });
+    for (let i = 0; i < 50 && received.length === 0; i++) {
+      game.step(1);
+      await new Promise((resolve) => setTimeout(resolve, 2));
+    }
+    assertEquals(received, [{ x: 2, from: 9 }]);
   } finally {
     game.stop();
   }

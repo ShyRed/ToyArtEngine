@@ -10,7 +10,6 @@
 import type { EntityId } from "@toyart/core";
 import { type InventorySlot, replicationOf } from "@toyart/net";
 import type { AutomationHost } from "./automation.ts";
-import { fromBase64, rawGameAction, toBase64 } from "./automation_raw_action.ts";
 import type { LevelFlowState } from "./net/room_extras.ts";
 import { engineErrors } from "./engine_errors.ts";
 
@@ -103,6 +102,8 @@ export function createRoomAuthorityAutomation(host: AutomationHost): RoomAuthori
     callAction(tag, payloadBase64) {
       return run(async () => {
         site("callAction");
+        // Loaded on use: the raw codec stays out of the eager chunk of production builds.
+        const { fromBase64, rawGameAction, toBase64 } = await import("./automation_raw_action.ts");
         const result = await game.actions.call(rawGameAction(tag), {
           bytes: fromBase64(payloadBase64),
         });

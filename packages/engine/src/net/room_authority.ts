@@ -16,7 +16,6 @@ import type { EntityId, World } from "@toyart/core";
 import {
   ChangeLevel,
   type EntityMessageDescriptor,
-  onEntityMessage,
   type RealtimeClient,
   realtimeErrors,
   SaveNow,
@@ -42,6 +41,8 @@ export interface RealtimeRoomExtrasOptions {
   readonly actions: GameActions;
   /** The page's origin and path for invite links (null outside a page). */
   readonly location: () => InviteLocation | null;
+  /** Registers an Entity message handler (the glue's, which waits for the World). */
+  readonly onEntityMessage: GameRoomExtras["onEntityMessage"];
 }
 
 const IDLE_FLOW: LevelFlowState = Object.freeze({ phase: "idle", changeId: 0 });
@@ -51,8 +52,6 @@ export class RealtimeRoomExtras implements GameRoomExtras {
   readonly #options: RealtimeRoomExtrasOptions;
   readonly #offline = offlineRoomExtras();
   readonly #inventory: RealtimeInventoryView;
-  /** Entity message handlers registered before the World was attached. */
-  readonly #pendingHandlers: (() => void)[] = [];
   #lastFlow: LevelFlowState = IDLE_FLOW;
 
   constructor(options: RealtimeRoomExtrasOptions) {
@@ -128,27 +127,7 @@ export class RealtimeRoomExtras implements GameRoomExtras {
     message: EntityMessageDescriptor<T>,
     handler: (world: World, entity: EntityId, payload: T, fromPlayerId: number) => void,
   ): () => void {
-    const world = this.#options.world();
-    if (world !== null) return onEntityMessage(world, message, handler);
-    // Registered during createGame, before the World is attached: register on attach.
-    let unsubscribe: (() => void) | null = null;
-    let cancelled = false;
-    const register = () => {
-      const attached = this.#options.world();
-      if (!cancelled && attached !== null) {
-        unsubscribe = onEntityMessage(attached, message, handler);
-      }
-    };
-    this.#pendingHandlers.push(register);
-    return () => {
-      cancelled = true;
-      unsubscribe?.();
-    };
-  }
-
-  /** Registers the Entity message handlers that waited for the World (the glue's attach). */
-  worldAttached(): void {
-    for (const register of this.#pendingHandlers.splice(0)) register();
+    return this.#options.onEntityMessage(message, handler);
   }
 
   /** Stops listening to the client. */

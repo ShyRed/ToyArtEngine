@@ -19,7 +19,14 @@
  * @module
  */
 
-import type { EntityId, Plugin, Quat, Vec3, World } from "@toyart/core";
+import {
+  type EntityId,
+  getLogger,
+  type Plugin,
+  type Quat,
+  type Vec3,
+  type World,
+} from "@toyart/core";
 import {
   createRealtimeClient,
   createReplicationPlugin,
@@ -36,9 +43,9 @@ import type { LevelDefinition } from "@toyart/world";
 import type { GameErrorStrings } from "./engine_strings.ts";
 import { RealtimeGameRoom } from "./game_room.ts";
 import type { InviteLocation } from "./invite_link.ts";
+import { EntityMessageHandlers } from "./entity_message_handlers.ts";
 import { RealtimeGameActions } from "./realtime_actions.ts";
-import { RealtimeRoomExtras } from "./room_authority.ts";
-import { installRoomLevelFlow, resolveRoomLevel } from "./room_level_flow.ts";
+import { offlineRoomExtras } from "./room_extras.ts";
 import { accessTokenTrackerOf, type RestoreOutcome } from "./net_glue.ts";
 import { realtimeAccessToken } from "./realtime_token.ts";
 import {
@@ -98,11 +105,14 @@ export class RealtimeGlue {
   readonly room: RealtimeGameRoom;
   /** `game.actions` (M10 §13.2). */
   readonly actions: RealtimeGameActions;
-  readonly #extras: RealtimeRoomExtras;
-  readonly #stopLevelFlow: () => void;
+  readonly #entityMessages = new EntityMessageHandlers();
+  readonly #currentLevel: (world: World) => string;
+  readonly #seams: RealtimeGlueSeams;
   readonly #net: NetClient;
+  #stopAuthority: () => void = () => {};
   #world: World | null = null;
   #begun = false;
+  #disposed = false;
 
   /**
    * `maxCatchUpTicks` is the Game's Simulation option (undefined: the core default), which places
@@ -146,37 +156,52 @@ export class RealtimeGlue {
       currentLevel: () => (this.#world === null ? "" : currentLevel(this.#world)),
       joinCodeUsed: seams.joinCodeUsed,
     });
-    // M10 §13.1, §13.2: game.actions and the M10 members of game.room.
-    const online = () => this.room.status !== "offline";
+    // M10 §13.2: game.actions. The M10 members of game.room and the Level flow load in begin()
+    // (realtime_authority.ts); until then only onEntityMessage works (it waits for the World).
     this.actions = new RealtimeGameActions({
       client: this.client,
-      online,
+      online: () => this.room.status !== "offline",
       strings: () => this.#strings(),
     });
-    this.#extras = new RealtimeRoomExtras({
-      client: this.client,
-      online,
-      world: () => this.#world,
-      actions: this.actions,
-      location: seams.location ?? (() => null),
+    const handlers = this.#entityMessages;
+    this.room.setExtras({
+      ...offlineRoomExtras(),
+      onEntityMessage: (message, handler) => handlers.register(message, handler),
     });
-    this.room.setExtras(this.#extras);
-    // M10 §11.2: the Room's Level flow.
-    this.#stopLevelFlow = installRoomLevelFlow({
-      client: this.client,
-      world: () => this.#world,
-      currentLevel,
-      resolveLevel: (key) => resolveRoomLevel(key, seams.levels),
-      notify: () => this.room.changed(),
-      leaveRoom: () => this.room.leave(),
-    });
+    this.#currentLevel = currentLevel;
+    this.#seams = seams;
   }
 
   /** Binds the glue to its Game's World (createGame, once the Simulation exists). */
   attach(world: World): void {
     this.#world = world;
     glues.set(world, this);
-    this.#extras.worldAttached();
+    this.#entityMessages.attach(world);
+  }
+
+  /** Loads and installs the M10 members of `game.room` and the Level flow (before connecting). */
+  async #loadAuthority(): Promise<void> {
+    try {
+      const { installRealtimeAuthority } = await import("./realtime_authority.ts");
+      if (this.#disposed) return;
+      const handlers = this.#entityMessages;
+      this.#stopAuthority = installRealtimeAuthority({
+        client: this.client,
+        room: this.room,
+        actions: this.actions,
+        world: () => this.#world,
+        currentLevel: this.#currentLevel,
+        levels: this.#seams.levels,
+        location: this.#seams.location ?? (() => null),
+        onEntityMessage: (message, handler) => handlers.register(message, handler),
+      });
+    } catch (error) {
+      getLogger("net").error(
+        `The M10 realtime wiring did not load: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+      );
+    }
   }
 
   /** The ui String Tables, or null without the ui Plugin. */
@@ -191,13 +216,15 @@ export class RealtimeGlue {
   begin(outcome: Promise<RestoreOutcome>): void {
     if (this.#begun) return;
     this.#begun = true;
-    void this.room.begin(this.#net, outcome);
+    void this.#loadAuthority().then(() => {
+      if (!this.#disposed) void this.room.begin(this.#net, outcome);
+    });
   }
 
   /** Closes the connection and forgets the World (game.stop()). */
   dispose(): void {
-    this.#stopLevelFlow();
-    this.#extras.dispose();
+    this.#disposed = true;
+    this.#stopAuthority();
     this.room.dispose();
     if (this.#world !== null) glues.delete(this.#world);
     this.#world = null;
