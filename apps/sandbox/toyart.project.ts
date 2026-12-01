@@ -21,5 +21,5 @@ export const sandboxProject = defineProject({
   levelScripts: sandboxLevelScripts,
   input: sandboxInputOptions,
   ui: { strings: SANDBOX_STRINGS, defaultLocale: "en" },
-  multiplayer: { replicate: ["toyBadge"], remoteStrip: ["respawn"] },
+  multiplayer: { replicate: ["toyBadge", "netPatrol"], remoteStrip: ["respawn"] },
 });

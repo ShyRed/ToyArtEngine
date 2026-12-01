@@ -271,6 +271,13 @@
       "idPrefix": "data"
     },
     {
+      "type": "dataTable",
+      "extensions": [
+        ".table.json"
+      ],
+      "idPrefix": "table"
+    },
+    {
       "type": "level",
       "extensions": [
         ".level.json"
@@ -908,6 +915,14 @@
       "formatVersion": 1,
       "assetType": "data",
       "fileSuffix": ".stylepreset.json",
+      "migrations": [],
+      "schema": null
+    },
+    {
+      "type": "table",
+      "formatVersion": 1,
+      "assetType": "dataTable",
+      "fileSuffix": ".table.json",
       "migrations": [],
       "schema": null
     },

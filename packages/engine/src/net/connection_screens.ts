@@ -10,6 +10,7 @@
  * | `roomFull`        | the engine's own join was refused with `full`            | Try again, New Room |
  * | `versionMismatch` | TAE8102                                                  | Reload              |
  * | `kicked`          | TAE8106 (`kicked` or `replaced`)                         | Reconnect           |
+ * | `waitingForPlayers` | M10: a Level change runs, until `LevelStart`           | none                |
  *
  * The engine's Screens are named `engine.net.<kind>` (the `engine.` namespace is the only one whose
  * Screen names may have two dots). Every text comes from the engine String Tables
@@ -74,6 +75,7 @@ export function connectionScreenKind(
   ) {
     return "connecting";
   }
+  if (state.status === "connected" && state.levelChanging) return "waitingForPlayers";
   return null;
 }
 

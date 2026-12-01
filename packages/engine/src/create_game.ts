@@ -19,6 +19,7 @@ import type { BrowserGame, HeadlessGame } from "./game.ts";
 import { HeadlessGameHandle } from "./game_handle.ts";
 import type { AccountOptions, BrowserGameOptions, HeadlessGameOptions } from "./game_options.ts";
 import { installNetGlue } from "./net/net_glue.ts";
+import { pageInviteLocation, removeJoinFromPageFragment } from "./net/invite_link.ts";
 import {
   createRealtimeGlue,
   effectiveNetFragment,
@@ -85,6 +86,7 @@ function createHeadlessGame(options: HeadlessGameOptions): HeadlessGame {
   const plugins = collectPlugins(options, renderPlugin, worldPlugin, enginePlugin, "none");
   const realtime = createRealtimeGlue(options, "headless", wiring.net, {
     webSocket: options.net?.webSocket,
+    levels: options.levels,
   });
   if (realtime !== null) plugins.push(realtime.plugin);
   const { simulation, logBook } = createSimulationWithLogs(plugins, common, false);
@@ -139,7 +141,12 @@ function createBrowserGame(options: BrowserGameOptions): BrowserGame {
     containerDocument(options.container),
   );
   const fragment = pageFragment();
-  const realtime = createRealtimeGlue(options, "browser", wiring.net, { fragment });
+  const realtime = createRealtimeGlue(options, "browser", wiring.net, {
+    fragment,
+    levels: options.levels,
+    location: () => pageInviteLocation(),
+    joinCodeUsed: () => removeJoinFromPageFragment(),
+  });
   if (realtime !== null) plugins.push(realtime.plugin);
   const { simulation, logBook } = createSimulationWithLogs(
     plugins,

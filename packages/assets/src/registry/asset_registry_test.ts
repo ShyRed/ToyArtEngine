@@ -125,7 +125,14 @@ Deno.test("registerLoader: TAE7006 for a type that has a loader (documents inclu
   assert(
     isToyArtError(assertThrows(() => registry.registerLoader(recordingLoader("level"))), "TAE7006"),
   );
-  assertEquals(registry.stats().loaders, ["animationGraph", "data", "level", "mesh", "prefab"]);
+  assertEquals(registry.stats().loaders, [
+    "animationGraph",
+    "data",
+    "dataTable",
+    "level",
+    "mesh",
+    "prefab",
+  ]);
 });
 
 Deno.test("a registered loader loads bytes from the source; it takes over entry-valued handles", async () => {

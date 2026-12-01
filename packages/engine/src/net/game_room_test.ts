@@ -203,7 +203,7 @@ function requestsSince(
 /** A room over a rig client with fake timers (the Welcome handler joins; no begin()). */
 function roomOver(
   rig: ReturnType<typeof createFakeRealtimeRig>,
-  options: { readonly joinCode?: string } = {},
+  options: { readonly joinCode?: string; readonly joinCodeUsed?: () => void } = {},
 ) {
   const client = rig.client();
   const room = new RealtimeGameRoom({
@@ -211,6 +211,7 @@ function roomOver(
     join: "quick",
     joinCode: options.joinCode ?? null,
     currentLevel: () => "level.room",
+    joinCodeUsed: options.joinCodeUsed,
   });
   return { client, room };
 }
@@ -248,17 +249,23 @@ Deno.test("#join=CODE joins that Room; a full Room sets roomFull until Try again
   const rig = createFakeRealtimeRig({ maxPlayers: 1 });
   const owner = await rig.connected();
   const joined = await owner.createRoom({ level: "level.room" });
-  const { client, room } = roomOver(rig, { joinCode: joined.info.joinCode });
+  let used = 0;
+  const { client, room } = roomOver(rig, {
+    joinCode: joined.info.joinCode,
+    joinCodeUsed: () => used++,
+  });
   try {
     void client.connect();
     await rig.clock.advance(0);
     await rig.clock.advance(0);
     assertEquals(room.info, null);
     assertEquals(room.connectionState().roomFull, true);
+    assertEquals(used, 0, "a full Room keeps join= in the fragment");
     await owner.leaveRoom();
     room.retryJoin();
     await rig.clock.advance(0);
     assertEquals(room.info?.roomId, joined.info.roomId);
+    assertEquals(used, 1, "the join removes join= from the fragment (§11.3)");
     assertEquals(room.connectionState().roomFull, false);
   } finally {
     room.dispose();
@@ -268,7 +275,8 @@ Deno.test("#join=CODE joins that Room; a full Room sets roomFull until Try again
 
 Deno.test("#join=CODE of a Room that is gone falls back to a quick join of the current Level", async () => {
   const rig = createFakeRealtimeRig();
-  const { client, room } = roomOver(rig, { joinCode: "ZZZZ" });
+  let used = 0;
+  const { client, room } = roomOver(rig, { joinCode: "ZZZZ", joinCodeUsed: () => used++ });
   try {
     void client.connect();
     await rig.clock.advance(0);
@@ -277,6 +285,7 @@ Deno.test("#join=CODE of a Room that is gone falls back to a quick join of the c
     assertEquals(rig.server.receivedOf("JoinRoom").map((join) => join.joinCode), ["ZZZZ"]);
     assertEquals(room.info?.level, "level.room");
     assertEquals(rig.server.receivedOf("QuickJoin").length, 1);
+    assertEquals(used, 1, "a Room that is gone also removes join=");
     assertEquals(room.connectionState().roomFull, false);
   } finally {
     room.dispose();

@@ -1,6 +1,6 @@
 /**
- * M10 contract §13.1-§13.3 offline: the Room extras, `game.actions` and `game.tables` reject with
- * TAE8111 (TAE8118 for tables until the loader is wired), except `inviteLink()` (null) and
+ * M10 contract §13.1, §13.2 offline: the Room extras and `game.actions` reject with
+ * TAE8111, except `inviteLink()` (null) and
  * `onEntityMessage` (registers, never called); the inventory is empty.
  */
 
@@ -9,11 +9,11 @@ import type { EntityId } from "@toyart/core";
 import { isToyArtError } from "@toyart/core";
 import { ChangeLevel, GameActionError, InventoryChanged } from "@toyart/net";
 import { offlineGameRoom } from "./game_room.ts";
-import { offlineGameActions, unavailableGameTables } from "./game_actions.ts";
+import { offlineGameActions } from "./game_actions.ts";
 
 const entity = 1 as EntityId;
 
-async function assertCode(promise: Promise<unknown>, code: "TAE8111" | "TAE8118"): Promise<void> {
+async function assertCode(promise: Promise<unknown>, code: "TAE8111"): Promise<void> {
   const error = await assertRejects(() => promise);
   assertEquals(isToyArtError(error, code), true, String(error));
 }
@@ -38,7 +38,7 @@ Deno.test("offline, the Room extras reject with TAE8111 except inviteLink and on
   off();
 });
 
-Deno.test("offline, game.actions calls reject with TAE8111 and localize falls back to the code", async () => {
+Deno.test("offline, game.actions calls reject with TAE8111 and localize uses the engine fallbacks", async () => {
   const actions = offlineGameActions();
   await assertCode(actions.call(ChangeLevel, { level: "level.next", reason: "change" }), "TAE8111");
   assertEquals(actions.pending, 0);
@@ -52,21 +52,7 @@ Deno.test("offline, game.actions calls reject with TAE8111 and localize falls ba
     key: "engine.errors.levelChangeRefused",
     params: {},
   });
-  assertEquals(actions.localize(error), "TAE8932");
-});
-
-Deno.test("game.tables rejects with TAE8118 until the loader is wired", async () => {
-  const tables = unavailableGameTables();
-  await assertCode(
-    tables.get({
-      kind: "dataTable",
-      name: "items",
-      assetId: "table.items",
-      key: "id",
-      parseRow: () => null,
-    }),
-    "TAE8118",
-  );
+  assertEquals(actions.localize(error), "The Level cannot change now.");
 });
 
 const unknownMessage = {

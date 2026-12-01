@@ -1,13 +1,12 @@
 /**
  * `game.actions` and `game.tables` (M10 contract §13.2, §13.3): the Game's Game Actions, events
- * and data tables. This file holds the types and the implementations a Game has before the realtime
- * side is wired: offline every call rejects with TAE8111, events never fire, and `localize` uses the
- * code.
+ * and data tables. This file holds the types and the offline implementation: every call rejects
+ * with TAE8111, events never fire, and `localize` reads the String Tables with the engine's
+ * fallbacks. `realtime_actions.ts` is the online one, `game_tables.ts` the Asset-backed tables.
  *
  * @module
  */
 
-import type { ValidationProblem } from "@toyart/core";
 import {
   type DataTableDescriptor,
   type GameActionDescriptor,
@@ -16,6 +15,7 @@ import {
   type GameEventDescriptor,
   realtimeErrors,
 } from "@toyart/net";
+import { type GameErrorStrings, localizeGameError } from "./engine_strings.ts";
 
 /** `game.actions`: call Game Actions, listen to Game events, localize Game errors. */
 export interface GameActions {
@@ -47,8 +47,13 @@ export interface GameTables {
   get<Row>(table: DataTableDescriptor<Row>): Promise<ReadonlyMap<string, Row>>;
 }
 
-/** `game.actions` without a realtime connection: calls reject with TAE8111. */
-export function offlineGameActions(): GameActions {
+/**
+ * `game.actions` without a realtime connection: calls reject with TAE8111; `localize` reads
+ * `strings` (the ui String Tables) with the engine's fallbacks.
+ */
+export function offlineGameActions(
+  strings: () => GameErrorStrings | null = () => null,
+): GameActions {
   const actions: GameActions = {
     call: (action) =>
       Promise.reject(
@@ -59,24 +64,9 @@ export function offlineGameActions(): GameActions {
       ),
     pending: 0,
     onEvent: () => () => {},
-    localize: (error) => (error instanceof GameActionError ? error.gameError : error).code,
+    localize: (error) =>
+      localizeGameError(strings(), error instanceof GameActionError ? error.gameError : error),
     onChange: () => () => {},
   };
   return actions;
-}
-
-/**
- * `game.tables` before the Asset-backed loader is wired: every table rejects with TAE8118. The
- * rows of a table never depend on the connection; the loader replaces this.
- */
-export function unavailableGameTables(): GameTables {
-  return {
-    get: (table) =>
-      Promise.reject(
-        realtimeErrors.dataTableInvalid(
-          { table: table.name, assetId: table.assetId, reason: "tables are not loaded yet" },
-          [] as ValidationProblem[],
-        ),
-      ),
-  };
 }

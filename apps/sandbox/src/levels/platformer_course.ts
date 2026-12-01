@@ -12,6 +12,7 @@
  * | 110 .. 113.5 | wall-jump shaft (two 10 m walls 2.5 m apart) with a camera zone | PHY-10, REN-06 |
  * | 116        | goal flag | |
  * | 117.5 .. 130 | bumper and toy bin with `blocks` sleeping toy blocks | PHY-02, PHY-18 |
+ * | 140        | Level portal to `level.net-yard` | WLD-14, M10 |
  *
  * Gears (sensor pickups) sit along the way. {@link COURSE} names the coordinates the scripted
  * recordings and the tests use.
@@ -75,6 +76,8 @@ export const COURSE = {
   bumperX: 117.5,
   binFrom: 119.5,
   binTo: 129.5,
+  /** The Level portal to `level.net-yard` (M10 §14.2), in front of the end wall. */
+  portalX: 140,
   /** Right end of the course (the end wall). */
   endX: 144,
 } as const;
@@ -215,6 +218,16 @@ function pickupsAndTriggers(): SpawnData[] {
     gear("courseGear6", { x: c.capX, y: c.capTops[2] + 0.6, z: 0 }),
     gear("courseGear7", { x: (c.wallLeftInner + c.wallRightInner) / 2, y: 4, z: 0 }),
     ...goalFlag({ x: c.goalX, y: 0, z: 0 }),
+    // M10 §14.2: the way into the authority yard (a Level document); sends the atSpawnPoint Player.
+    triggerZone("netYardPortal", { x: c.portalX, y: 1, z: 0 }, { x: 1, y: 2, z: 3 }, {
+      levelPortal: { level: "level.net-yard" },
+      mesh: {
+        shape: "roundedBox",
+        size: { x: 0.3, y: 2, z: 2 },
+        color: "lavender",
+        family: "vinyl",
+      },
+    }),
     triggerZone("bumper", { x: c.bumperX, y: 0.2, z: 0 }, { x: 1, y: 0.4, z: 3 }, {
       bumper: { center: { x: (c.binFrom + c.binTo) / 2, y: 0.3, z: 0 }, radius: 6, impulse: 3 },
       mesh: {
@@ -267,6 +280,8 @@ export function platformerCourse(options: PlatformerCourseOptions = {}): LevelDe
         },
         characterController: { movement: { mode: "platformer" } },
         playerInput: {},
+        // M10 §14.2: the net-yard portal sends this Entity (a code Level without Spawn Points keeps it).
+        atSpawnPoint: {},
         // Visual Components only (M03 §13.2): outside the State Hash, so the M02 recordings stay valid.
         squash: {},
         lean: {},

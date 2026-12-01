@@ -113,6 +113,7 @@ export interface ResolvedMultiplayer {
   readonly playerPrefab: string | undefined;
   readonly replicate: readonly string[];
   readonly remoteStrip: readonly string[];
+  readonly networkedStrip: readonly string[];
   readonly spawnRemote: MultiplayerOptions["spawnRemote"];
   readonly screens: MultiplayerOptions["screens"];
   readonly interpolationDelayMs: number | undefined;
@@ -137,6 +138,7 @@ export function resolveMultiplayer(
     playerPrefab: pick("playerPrefab"),
     replicate: pick("replicate") ?? [],
     remoteStrip: pick("remoteStrip") ?? [],
+    networkedStrip: pick("networkedStrip") ?? [],
     spawnRemote: pick("spawnRemote"),
     screens: pick("screens"),
     interpolationDelayMs: pick("interpolationDelayMs"),

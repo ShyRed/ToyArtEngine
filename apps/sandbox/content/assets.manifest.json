@@ -40,6 +40,17 @@
       "hash": "sha256-973c8112db685466990ab2c520b02d06ffedefb97727464cf12add00a4228b7a",
       "size": 6004
     },
+    "level.net-yard": {
+      "type": "level",
+      "deps": [
+        "prefab.net-bot",
+        "prefab.net-crate",
+        "prefab.windup-toy"
+      ],
+      "file": "levels/net-yard.level.json",
+      "hash": "sha256-4f49e2b758bb723e9cef8d3eeb9c911c791cfe80e99ae65dc50fdd550516e7b5",
+      "size": 5203
+    },
     "mesh.char-windup-toy": {
       "type": "mesh",
       "deps": [],
@@ -274,6 +285,20 @@
       "file": "prefabs/gear.prefab.json",
       "hash": "sha256-84bf35c9d2ff0a51588a5ebb9407687ad49763ce06a0440404b17a6e503419b2",
       "size": 918
+    },
+    "prefab.net-bot": {
+      "type": "prefab",
+      "deps": [],
+      "file": "prefabs/net-bot.prefab.json",
+      "hash": "sha256-d8d9f33b12626963bfc58965457bd39820812202389fee83faf80fa15ce29f88",
+      "size": 970
+    },
+    "prefab.net-crate": {
+      "type": "prefab",
+      "deps": [],
+      "file": "prefabs/net-crate.prefab.json",
+      "hash": "sha256-2851764f5b7d974309f3307f5311f643016d943d28965721a6bd722ab15f2d95",
+      "size": 994
     },
     "prefab.toy-crate": {
       "type": "prefab",

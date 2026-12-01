@@ -223,3 +223,27 @@ Deno.test("M09 §15.3: rooms.e2e.ts runs in the rooms shard only, serves itself 
     "the e2e job sets up .NET for the rooms shard",
   );
 });
+
+Deno.test("M10 §16.3: authority.e2e.ts runs in the authority shard only, serves itself and gets .NET", async () => {
+  const shards = await ciShards();
+  const authority = shards.find((shard) => shard.name === "authority");
+  assertEquals(authority?.only, ["authority"]);
+  const runIn = shards.filter((shard) => matchesFilter("authority.e2e.ts", shard)).map((s) =>
+    s.name
+  );
+  assertEquals(runIn, ["authority"]);
+  const rest = shards.find((shard) => shard.name === "rest");
+  assert(rest?.skip?.includes("authority"), `rest skips ${JSON.stringify(rest?.skip)}`);
+  const files = (await Promise.all(SERVED_APPS.map((app) => e2eFiles(app, authority!)))).flat();
+  assertEquals(files, ["apps/sandbox/e2e/authority.e2e.ts"]);
+  assert(isSelfServed("apps/sandbox/e2e/authority.e2e.ts"), "the DevHost and Vite are its own");
+  const workflow = await Deno.readTextFile(
+    new URL("../../../.github/workflows/ci.yml", import.meta.url),
+  );
+  assert(
+    /- uses: actions\/setup-dotnet@v\d+\s+if: [^\n]*matrix\.shard\.name == 'authority'/.test(
+      workflow,
+    ),
+    "the e2e job sets up .NET for the authority shard",
+  );
+});

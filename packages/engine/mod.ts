@@ -611,6 +611,37 @@ export type { GameRoom } from "./src/net/game_room.ts";
 // M10 §13: the Room extras, Game Actions and data tables.
 export type { GameRoomExtras, InventoryView, LevelFlowState } from "./src/net/room_extras.ts";
 export type { GameActions, GameTables } from "./src/net/game_actions.ts";
+export type { RoomAuthorityAutomation } from "./src/automation_room_authority.ts";
+export { ENGINE_STRINGS } from "./src/net/engine_strings.ts";
+export { type TableDocument, tableFormat } from "./src/net/table_format.ts";
+// M10 §12: Game protocol descriptors, Game errors, ownership and the built-in actions and events,
+// so Game code imports only the engine.
+export type {
+  ChangeLevelRequest,
+  DataTableDescriptor,
+  EntityMessageDescriptor,
+  GameActionDescriptor,
+  GameErrorDef,
+  GameErrorInfo,
+  GameEventDescriptor,
+  InventoryChangedEvent,
+  InventorySlot,
+  OwnershipOutcome,
+  PayloadCodec,
+  SavedEvent,
+} from "@toyart/net";
+export {
+  ChangeLevel,
+  EditPlaced,
+  GameActionError,
+  InventoryChanged,
+  InventoryDiscard,
+  InventoryMove,
+  Networked,
+  ownershipOf,
+  Saved,
+  SaveNow,
+} from "@toyart/net";
 export type {
   ConnectionScreenActions,
   ConnectionScreenKind,

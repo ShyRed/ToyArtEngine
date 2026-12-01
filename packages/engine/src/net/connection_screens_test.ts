@@ -26,6 +26,7 @@ const CONNECTED: ConnectionState = {
   kickedReason: "",
   attempt: 0,
   nextAttemptInMs: null,
+  levelChanging: false,
 };
 
 Deno.test("connectionScreenKind maps each condition of §11.4 to its Screen", () => {
@@ -58,6 +59,15 @@ Deno.test("connectionScreenKind maps each condition of §11.4 to its Screen", ()
     "kicked",
   );
   assertEquals(connectionScreenKind({ ...CONNECTED, status: "closed" }, 0), null);
+  // M10 §13.4: a Level change waits for the others; a drop during it shows "reconnecting".
+  assertEquals(
+    connectionScreenKind({ ...CONNECTED, levelChanging: true }, 0),
+    "waitingForPlayers",
+  );
+  assertEquals(
+    connectionScreenKind({ ...CONNECTED, status: "reconnecting", levelChanging: true }, 0),
+    "reconnecting",
+  );
 });
 
 Deno.test("the engine Screens are named engine.net.<kind>, modal, never hold Ticks", () => {
