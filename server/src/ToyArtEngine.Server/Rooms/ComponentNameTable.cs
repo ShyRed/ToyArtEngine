@@ -30,13 +30,16 @@ internal sealed partial class ComponentNameTable
     /// <returns>The id, or null when the name is not in the table.</returns>
     public int? IdOf(string name) => _ids.TryGetValue(name, out var id) ? id : null;
 
-    /// <summary>Adds the names not in the table yet, in order.</summary>
+    /// <summary>Adds the names not in the table yet, in order, at most <paramref name="maxNew"/> of them.</summary>
     /// <param name="names">Declared names.</param>
     /// <param name="rejected">Names that break the name rule or no longer fit; each is reported once per call.</param>
-    public void Declare(IEnumerable<string> names, List<string> rejected)
+    /// <param name="maxNew">The most new entries this call may add (names already in the table cost nothing).</param>
+    /// <returns>How many entries were added.</returns>
+    public int Declare(IEnumerable<string> names, List<string> rejected, int maxNew = MaxEntries)
     {
         ArgumentNullException.ThrowIfNull(names);
         ArgumentNullException.ThrowIfNull(rejected);
+        var added = 0;
         foreach (var name in names)
         {
             if (_ids.ContainsKey(name))
@@ -44,7 +47,7 @@ internal sealed partial class ComponentNameTable
                 continue;
             }
 
-            if (!NamePattern().IsMatch(name) || _names.Count >= MaxEntries)
+            if (!NamePattern().IsMatch(name) || _names.Count >= MaxEntries || added >= maxNew)
             {
                 rejected.Add(name);
                 continue;
@@ -52,7 +55,10 @@ internal sealed partial class ComponentNameTable
 
             _names.Add(name);
             _ids[name] = _names.Count;
+            added++;
         }
+
+        return added;
     }
 
     /// <summary>The entries from index <paramref name="from"/> on (0 = the whole table), as wire values.</summary>

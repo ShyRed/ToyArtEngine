@@ -101,7 +101,8 @@ public sealed class ComponentBlobTests
         var entity = room.Entities[joined.PlayerNetId];
         Assert.Empty(entity.Components);
         Assert.NotNull(entity.Transform);
-        Assert.Equal(2, kit.Logs.Lines.Count(line => line.Message.StartsWith("TAE8912", StringComparison.Ordinal)));
+        // Both drops are TAE8912 for the same Net Id: one log line inside the log window.
+        Assert.Equal(1, kit.Logs.Lines.Count(line => line.Message.StartsWith("TAE8912", StringComparison.Ordinal)));
         Assert.Equal(1, kit.Metrics.Sum("toyart.realtime.rejected", "reason=componentTooLarge"));
     }
 

@@ -50,8 +50,12 @@ internal static partial class RoomsLog
     public static partial void ComponentRejected(ILogger logger, string code, string roomId, int playerId, uint netId, int componentId, int bytes, string reason);
 
     /// <summary>A declared Component name breaks the name rule or does not fit the table.</summary>
-    [LoggerMessage(Level = LogLevel.Warning, Message = "Room {RoomId}: Component name \"{Name}\" skipped (must match ^[a-z][A-Za-z0-9]{{0,63}}$, at most 4096 names)")]
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Room {RoomId}: Component name \"{Name}\" skipped (must match ^[a-z][A-Za-z0-9]{{0,63}}$, at most 4096 names and 64 per Account)")]
     public static partial void InvalidComponentName(ILogger logger, string roomId, string name);
+
+    /// <summary>A built Snapshot broke the schema's limits; it was not sent and the member's baseline was reset.</summary>
+    [LoggerMessage(Level = LogLevel.Error, Message = "Room {RoomId}: Snapshot for connection {ConnectionId} not sent: {Problem}")]
+    public static partial void SnapshotInvalid(ILogger logger, string roomId, string connectionId, string problem);
 
     /// <summary>TAE8914: a slow consumer was disconnected.</summary>
     [LoggerMessage(Level = LogLevel.Warning, Message = "{Code} connection {ConnectionId} skipped Snapshots for {Milliseconds} ms; disconnected")]

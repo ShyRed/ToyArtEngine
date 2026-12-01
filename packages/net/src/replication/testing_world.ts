@@ -146,6 +146,8 @@ export interface ReplicationTestGameOptions {
   readonly preloadHero?: boolean;
   /** Tick rate (default 60). */
   readonly tickRate?: number;
+  /** More Component definitions to register (for example large Game Components). */
+  readonly components?: Plugin["components"];
 }
 
 /** A started headless Simulation with the `net` Plugin over a {@link FakeRealtimeClient}. */
@@ -171,6 +173,11 @@ export async function createReplicationTestGameWith<Client extends RealtimeClien
       createAssetsPlugin({ ...assets, verifyHashes: true }),
       createWorldPlugin(),
       testComponentsPlugin,
+      ...(options.components === undefined ? [] : [definePlugin({
+        name: "replicationTestExtra",
+        doc: "Extra Component definitions of one replication test.",
+        components: options.components,
+      })]),
       createReplicationPlugin({
         client,
         replicate: ["characterState", "toyBadge"],

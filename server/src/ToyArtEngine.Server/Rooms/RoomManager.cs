@@ -101,7 +101,12 @@ internal sealed class RoomManager : IAsyncDisposable
 
         lock (_gate)
         {
-            var room = OpenRoom(request.Level, request.IsPrivate);
+            if (HoldsASoloRoom(player))
+            {
+                return Refuse(player, request.RequestId, RoomRefusalReason.RoomLimit, ServerErrors.RoomLimitReached(Settings.MaxRooms));
+            }
+
+            var room = OpenRoom(request.Level, request.IsPrivate, player.AccountId);
             if (room is null)
             {
                 return Refuse(player, request.RequestId, RoomRefusalReason.RoomLimit, ServerErrors.RoomLimitReached(Settings.MaxRooms));
@@ -174,7 +179,11 @@ internal sealed class RoomManager : IAsyncDisposable
                 }
             }
 
-            best ??= OpenRoom(request.Level, isPrivate: false);
+            if (best is null && !HoldsASoloRoom(player))
+            {
+                best = OpenRoom(request.Level, isPrivate: false, player.AccountId);
+            }
+
             if (best is null)
             {
                 return Refuse(player, request.RequestId, RoomRefusalReason.RoomLimit, ServerErrors.RoomLimitReached(Settings.MaxRooms));
@@ -198,7 +207,12 @@ internal sealed class RoomManager : IAsyncDisposable
                 return new RoomLeft { RequestId = request.RequestId, Reason = LeaveReason.Left, Code = "" };
             }
 
-            ReleaseSeatLocked(room, player);
+            if (ReleaseSeatLocked(room, player))
+            {
+                // The Room closed with the seat (nobody else ever joined it): answer here.
+                return new RoomLeft { RequestId = request.RequestId, Reason = LeaveReason.Left, Code = "" };
+            }
+
             room.Post(new LeaveCommand(player, request.RequestId, Silent: false));
             return null;
         }
@@ -275,7 +289,19 @@ internal sealed class RoomManager : IAsyncDisposable
     private static bool HasSeatFor(Room room, Player player) =>
         room.Seats.Count < room.MaxPlayers || room.Seats.ContainsKey(player.AccountId) || ReferenceEquals(player.Room, room);
 
-    private Room? OpenRoom(string level, bool isPrivate)
+    /// <summary>
+    /// True when another Room created by the Player's Account is open, no other Account ever held a
+    /// seat in it, and a connected Player of the Account still sits in it. Such an Account may not
+    /// open another Room, so one Account cannot take every Room slot. The Room the Player is in does
+    /// not count: the new Room's reservation leaves it, and it closes at once.
+    /// </summary>
+    private bool HoldsASoloRoom(Player player) => _rooms.Exists(room =>
+        !ReferenceEquals(room, player.Room) &&
+        !room.HadOtherMember &&
+        string.Equals(room.CreatedBy, player.AccountId, StringComparison.Ordinal) &&
+        room.Seats.Values.Any(seated => seated.Client is not null));
+
+    private Room? OpenRoom(string level, bool isPrivate, string createdBy)
     {
         if (_rooms.Count >= Settings.MaxRooms)
         {
@@ -291,7 +317,7 @@ internal sealed class RoomManager : IAsyncDisposable
 
         var privateRoom = isPrivate || Settings.SinglePlayer;
         var maxPlayers = Settings.SinglePlayer ? 1 : Settings.MaxPlayersPerRoom;
-        var created = new Room(this, RoomIds.NewRoomId(), joinCode, level, maxPlayers, privateRoom, Settings, _logger, _metrics);
+        var created = new Room(this, RoomIds.NewRoomId(), joinCode, level, maxPlayers, privateRoom, Settings, _logger, _metrics) { CreatedBy = createdBy };
         _rooms.Add(created);
         _metrics.RecordRoomsOpen(1);
         RoomsLog.RoomOpened(_logger, created.Id, created.JoinCode, level, privateRoom, maxPlayers);
@@ -304,7 +330,7 @@ internal sealed class RoomManager : IAsyncDisposable
         return created;
     }
 
-    private static void Reserve(Room room, Player player, IRoomClient client, uint requestId, string[] components)
+    private void Reserve(Room room, Player player, IRoomClient client, uint requestId, string[] components)
     {
         if (player.Room is { } current && !ReferenceEquals(current, room))
         {
@@ -320,11 +346,21 @@ internal sealed class RoomManager : IAsyncDisposable
         }
 
         room.Seats[player.AccountId] = player;
+        if (!string.Equals(player.AccountId, room.CreatedBy, StringComparison.Ordinal))
+        {
+            room.HadOtherMember = true;
+        }
+
         player.Room = room;
         room.Post(new JoinCommand(player, client, requestId, components));
     }
 
-    private static void ReleaseSeatLocked(Room room, Player player)
+    /// <summary>
+    /// Releases the Player's seat. A Room left with no seat that no other Account ever joined closes
+    /// at once instead of after <c>EmptyRoomTimeout</c>, so abandoned solo Rooms do not hold Room slots.
+    /// </summary>
+    /// <returns>True when the Room closed.</returns>
+    private bool ReleaseSeatLocked(Room room, Player player)
     {
         if (room.Seats.TryGetValue(player.AccountId, out var seated) && ReferenceEquals(seated, player))
         {
@@ -335,6 +371,16 @@ internal sealed class RoomManager : IAsyncDisposable
         {
             player.Room = null;
         }
+
+        if (room.Seats.Count > 0 || room.HadOtherMember || !_rooms.Remove(room))
+        {
+            return false;
+        }
+
+        room.MarkClosed();
+        _metrics.RecordRoomsOpen(-1);
+        RoomsLog.RoomClosed(_logger, room.Id);
+        return true;
     }
 
     private RoomRefused Refuse(Player player, uint requestId, RoomRefusalReason reason, ToyArtException error)

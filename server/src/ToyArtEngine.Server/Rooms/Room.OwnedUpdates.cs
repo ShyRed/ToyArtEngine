@@ -6,8 +6,13 @@ namespace ToyArtEngine.Server.Rooms;
 /// <summary>Owned updates: ownership, sanity checks, Corrections and storing the accepted state (M09 contract §9.6, §9.8).</summary>
 internal sealed partial class Room
 {
-    /// <summary>TAE8906 and TAE8907 are logged at most once per connection, Net Id and code in this window.</summary>
+    /// <summary>TAE8906, TAE8907 and TAE8912 are logged at most once per connection, Net Id and code in this window.</summary>
     public const long RejectLogIntervalMs = 10_000;
+
+    /// <summary>The most Components one Entity holds: the schema's item limit of <c>EntitySpawn.components</c>.</summary>
+    public const int MaxComponentsPerEntity = 64;
+
+    private readonly HashSet<uint> _seenNetIds = [];
 
     private void ApplyOwnedUpdate(OwnedUpdateCommand command, long nowMs)
     {
@@ -18,8 +23,14 @@ internal sealed partial class Room
         }
 
         var update = command.Update;
+        _seenNetIds.Clear();
         foreach (var state in update.Entities)
         {
+            if (!_seenNetIds.Add(state.NetId))
+            {
+                continue; // A Net Id repeated in one message is applied once.
+            }
+
             if (!_entities.TryGetValue(state.NetId, out var entity))
             {
                 continue; // Step 2: unknown, maybe just despawned.
@@ -49,7 +60,7 @@ internal sealed partial class Room
                 RoomsLog.Teleported(_logger, command.Player.PlayerId, entity.NetId);
             }
 
-            Store(command, entity, state, nowMs);
+            Store(command, member, entity, state, nowMs);
         }
     }
 
@@ -71,7 +82,7 @@ internal sealed partial class Room
         }
     }
 
-    private void Store(OwnedUpdateCommand command, ServerEntity entity, OwnedEntityState state, long nowMs)
+    private void Store(OwnedUpdateCommand command, RoomMember member, ServerEntity entity, OwnedEntityState state, long nowMs)
     {
         var transform = TransformState.From(state.Transform);
         if (entity.Transform != transform)
@@ -94,7 +105,7 @@ internal sealed partial class Room
 
         foreach (var blob in state.Components)
         {
-            StoreBlob(command, entity, blob);
+            StoreBlob(command, member, entity, blob, nowMs);
         }
 
         foreach (var componentId in state.RemovedComponents)
@@ -105,7 +116,7 @@ internal sealed partial class Room
         entity.LastAcceptedTimeMs = nowMs;
     }
 
-    private void StoreBlob(OwnedUpdateCommand command, ServerEntity entity, ComponentBlob blob)
+    private void StoreBlob(OwnedUpdateCommand command, RoomMember member, ServerEntity entity, ComponentBlob blob, long nowMs)
     {
         string? problem = null;
         if (blob.Data.Length > _settings.MaxComponentBytes)
@@ -117,11 +128,19 @@ internal sealed partial class Room
         {
             problem = "the id is not in the Room's Component name table";
         }
+        else if (entity.Components.Count >= MaxComponentsPerEntity && !entity.Components.ContainsKey(blob.ComponentId))
+        {
+            problem = $"the Entity already holds {MaxComponentsPerEntity} Components";
+        }
 
         if (problem is not null)
         {
-            RoomsLog.ComponentRejected(
-                _logger, ToyArtErrorCodes.ComponentBlobRejected, Id, command.Player.PlayerId, entity.NetId, blob.ComponentId, blob.Data.Length, problem);
+            if (ShouldLog(member, ToyArtErrorCodes.ComponentBlobRejected, entity.NetId, nowMs))
+            {
+                RoomsLog.ComponentRejected(
+                    _logger, ToyArtErrorCodes.ComponentBlobRejected, Id, command.Player.PlayerId, entity.NetId, blob.ComponentId, blob.Data.Length, problem);
+            }
+
             return;
         }
 

@@ -7,7 +7,7 @@ import { assert, assertEquals, assertThrows } from "@std/assert";
 import { isToyArtError } from "@toyart/core";
 import { enumType, message, struct, t } from "../dsl.ts";
 import * as schema from "../schema.ts";
-import { generateFixtures } from "./fixtures.ts";
+import { cutString, generateFixtures } from "./fixtures.ts";
 import { breakingChanges, lockOf, type ProtocolLock, resolveLock } from "./lock.ts";
 import { buildModel, ProtocolSchemaError, type SchemaModule } from "./model.ts";
 
@@ -240,12 +240,21 @@ Deno.test("lock: a higher version rewrites the lock, a lower one fails", () => {
 
 Deno.test("fixtures cover every integer width, exact floats, strings and bytes sizes", () => {
   const file = generateFixtures(buildModel(schema));
-  const hex = file.cases.map((c) => c.msgpack).join(" ");
-  for (const code of ["cc", "cd", "ce", "cf", "d0", "d1", "d2", "d3", "c4", "c5"]) {
-    assert(hex.split(" ").includes(code), `no ${code} in the fixtures`);
+  // Walk the values structurally: a raw byte search would also match blob payload bytes.
+  const codes = new Set<number>();
+  for (const fixture of file.cases) {
+    const bytes = Uint8Array.from(fixture.msgpack.split(" "), (pair) => parseInt(pair, 16));
+    assertEquals(walkMessagePack(bytes, 0, codes), bytes.length, fixture.name);
+  }
+  const wanted = [0xcc, 0xcd, 0xce, 0xcf, 0xd0, 0xd1, 0xd2, 0xd3, 0xc4, 0xc5, 0xd9, 0xda];
+  for (const code of wanted) {
+    assert(codes.has(code), `no value of type code ${code.toString(16)} in the fixtures`);
   }
   const json = JSON.stringify(file.cases);
   assert(json.includes("toy-ä✓"));
+  const hello = file.cases.find((c) => c.name === "Hello")!.json.data;
+  const tokenBytes = new TextEncoder().encode(String(hello.accessToken)).length;
+  assert(tokenBytes >= 256, `the Hello access token is ${tokenBytes} bytes, not str16`);
   assert(json.includes('"data":""'), "no 0-byte blob");
   assertEquals(file.cases.length, 36);
   assert(file.cases.some((c) => c.name === "Snapshot.empty"));
@@ -261,3 +270,77 @@ Deno.test("fixtures with a float field use exact floats", () => {
   const json = JSON.stringify(generateFixtures(model).cases[0].json);
   assert(json.includes("0.5") && json.includes("-2.25") && json.includes("1024.125"), json);
 });
+
+Deno.test("cutString never splits a surrogate pair", () => {
+  assertEquals(cutString("ab\u{1F9F8}c", 3), "ab");
+  assertEquals(cutString("ab\u{1F9F8}c", 4), "ab\u{1F9F8}");
+  assertEquals(cutString("toy", 8), "toy");
+});
+
+/**
+ * Walks one MessagePack value at `offset` and adds the type code of every value to `codes` (the
+ * fixed families by their first code: fixint 0x00, fixmap 0x80, fixarray 0x90, fixstr 0xa0,
+ * negative fixint 0xe0). Returns the offset after the value.
+ */
+function walkMessagePack(bytes: Uint8Array, offset: number, codes: Set<number>): number {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const code = bytes[offset];
+  if (code <= 0x7f) return mark(codes, 0x00, offset + 1);
+  if (code >= 0xe0) return mark(codes, 0xe0, offset + 1);
+  if (code <= 0x8f) {
+    return walkItems(bytes, mark(codes, 0x80, offset + 1), (code & 0x0f) * 2, codes);
+  }
+  if (code <= 0x9f) return walkItems(bytes, mark(codes, 0x90, offset + 1), code & 0x0f, codes);
+  if (code <= 0xbf) return mark(codes, 0xa0, offset + 1 + (code & 0x1f));
+  codes.add(code);
+  switch (code) {
+    case 0xc0:
+    case 0xc2:
+    case 0xc3:
+      return offset + 1;
+    case 0xcc:
+    case 0xd0:
+      return offset + 2;
+    case 0xcd:
+    case 0xd1:
+      return offset + 3;
+    case 0xca:
+    case 0xce:
+    case 0xd2:
+      return offset + 5;
+    case 0xcb:
+    case 0xcf:
+    case 0xd3:
+      return offset + 9;
+    case 0xc4:
+    case 0xd9:
+      return offset + 2 + view.getUint8(offset + 1);
+    case 0xc5:
+    case 0xda:
+      return offset + 3 + view.getUint16(offset + 1);
+    case 0xc6:
+    case 0xdb:
+      return offset + 5 + view.getUint32(offset + 1);
+    case 0xdc:
+      return walkItems(bytes, offset + 3, view.getUint16(offset + 1), codes);
+    case 0xdd:
+      return walkItems(bytes, offset + 5, view.getUint32(offset + 1), codes);
+    case 0xde:
+      return walkItems(bytes, offset + 3, view.getUint16(offset + 1) * 2, codes);
+    case 0xdf:
+      return walkItems(bytes, offset + 5, view.getUint32(offset + 1) * 2, codes);
+    default:
+      throw new Error(`unexpected MessagePack type code ${code.toString(16)} at ${offset}`);
+  }
+}
+
+function walkItems(bytes: Uint8Array, offset: number, count: number, codes: Set<number>): number {
+  let next = offset;
+  for (let index = 0; index < count; index++) next = walkMessagePack(bytes, next, codes);
+  return next;
+}
+
+function mark(codes: Set<number>, code: number, next: number): number {
+  codes.add(code);
+  return next;
+}

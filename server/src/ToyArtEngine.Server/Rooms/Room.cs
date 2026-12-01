@@ -18,6 +18,7 @@ internal sealed partial class Room
     private readonly Dictionary<int, RoomMember> _members = [];
     private readonly Dictionary<uint, ServerEntity> _entities = [];
     private readonly ComponentNameTable _names = new();
+    private readonly Dictionary<string, int> _namesAddedByAccount = new(StringComparer.Ordinal);
     private readonly RoomManager _manager;
     private readonly RoomSettings _settings;
     private readonly ILogger _logger;
@@ -25,6 +26,9 @@ internal sealed partial class Room
     private uint _nextNetId = 1;
     private long? _emptySinceMs;
     private volatile bool _closed;
+
+    /// <summary>The most Component name table entries one Account adds to a Room: what one join request can carry.</summary>
+    public const int MaxNamesPerAccount = 64;
 
     /// <summary>Creates an open Room; the Room manager does this.</summary>
     internal Room(
@@ -55,6 +59,12 @@ internal sealed partial class Room
 
     /// <summary>Private Rooms are not listed and not quick-joined; they are joined by id or Join Code.</summary>
     public bool IsPrivate { get; }
+
+    /// <summary>The Account that created the Room; set by the Room manager.</summary>
+    public string CreatedBy { get; init; } = "";
+
+    /// <summary>True once an Account other than <see cref="CreatedBy"/> held a seat; guarded by the Room manager's lock.</summary>
+    internal bool HadOtherMember { get; set; }
 
     /// <summary>True once the Room closed; its tick loop stops and nothing joins it any more.</summary>
     public bool IsClosed => _closed;
@@ -152,7 +162,7 @@ internal sealed partial class Room
     private void ApplyJoin(JoinCommand join)
     {
         var player = join.Player;
-        DeclareComponents(join.Components);
+        DeclareComponents(player.AccountId, join.Components);
         if (_members.TryGetValue(player.PlayerId, out var existing))
         {
             // The Player asked for the Room it is in: answer again and start over with a full Snapshot.
@@ -247,6 +257,15 @@ internal sealed partial class Room
             }
 
             var snapshot = SnapshotBuilder.Build(member, _entities, _names, ServerTick, nowMs, _members.Count);
+            if (ProtocolValidation.Validate(snapshot) is { } problem)
+            {
+                // A Snapshot that cannot be encoded never becomes the baseline: the member gets a
+                // full Snapshot once the store is valid again.
+                RoomsLog.SnapshotInvalid(_logger, Id, client.ConnectionId, problem);
+                member.ResetBaseline();
+                continue;
+            }
+
             if (client.TryEnqueueSnapshot(snapshot))
             {
                 SnapshotBuilder.Commit(member, snapshot, _entities, _names);
@@ -298,10 +317,21 @@ internal sealed partial class Room
         RoomsLog.PlayerLeft(_logger, member.Player.PlayerId, Id, reason);
     }
 
-    private void DeclareComponents(string[] names)
+    /// <summary>
+    /// Adds an Account's declared names to the table. Each Account adds at most
+    /// <see cref="MaxNamesPerAccount"/> entries over the Room's life (leaving and joining again
+    /// included), so one member cannot fill the table for everyone else.
+    /// </summary>
+    private void DeclareComponents(string accountId, string[] names)
     {
         var rejected = new List<string>();
-        _names.Declare(names, rejected);
+        var addedBefore = _namesAddedByAccount.GetValueOrDefault(accountId);
+        var added = _names.Declare(names, rejected, MaxNamesPerAccount - addedBefore);
+        if (added > 0)
+        {
+            _namesAddedByAccount[accountId] = addedBefore + added;
+        }
+
         foreach (var name in rejected)
         {
             RoomsLog.InvalidComponentName(_logger, Id, name);

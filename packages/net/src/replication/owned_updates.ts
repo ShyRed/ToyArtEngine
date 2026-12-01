@@ -20,6 +20,20 @@ import { quantizePosition, quantizeRotation, quantizeVelocity } from "./quantize
 import type { OwnedRecord, ReplicationState } from "./replication_state.ts";
 import { TELEPORT_HINT_DISTANCE_M } from "./replication_types.ts";
 
+/**
+ * Bytes an OwnedUpdate needs besides its blobs and removed ids, as an upper bound: the envelope,
+ * `clientSeq`, `playerId`, the one entity's Net Id, transform, velocity, teleport flag, Level and
+ * Prefab strings (128 code units each) and the array headers. The JSON debug form spells field
+ * names and may escape every string character.
+ */
+const OWNED_UPDATE_HEADER_BYTES = { msgpack: 1024, json: 2048 } as const;
+
+/** Upper bound of one blob's bytes besides its data: array header, id and bin header, or the JSON object. */
+const BLOB_OVERHEAD_BYTES = { msgpack: 16, json: 48 } as const;
+
+/** Upper bound of one removed Component id. */
+const REMOVED_ID_BYTES = { msgpack: 6, json: 8 } as const;
+
 /** Untyped Component access for names this package does not import (physics, world). */
 type ComponentBag = Record<string, unknown>;
 
@@ -151,7 +165,12 @@ function velocityOf(
   return vec3.scale(out, out, 1 / seconds);
 }
 
-/** Changed blobs into `components`, Components gone since the last send into `removed`. */
+/**
+ * Changed blobs into `components`, Components gone since the last send into `removed`, within the
+ * byte budget of one message (`Welcome.maxMessageBytes`): a server closes a larger message with
+ * 1009. A changed blob or removal that does not fit is neither sent nor recorded, so it still
+ * counts as changed and goes out with a later send.
+ */
 function collectBlobs(
   world: World,
   state: ReplicationState,
@@ -162,15 +181,26 @@ function collectBlobs(
 ): void {
   const client = state.options.client;
   const maxBytes = client.welcome?.maxComponentBytes ?? 4096;
+  const encoding = client.encoding;
+  let budget = (client.welcome?.maxMessageBytes ?? 65536) - OWNED_UPDATE_HEADER_BYTES[encoding];
+  let full = false;
   const bag = entity as unknown as ComponentBag;
   for (const component of state.replicated) {
     const componentId = client.components.idOf(component.name);
     if (componentId === undefined) continue; // not in the Room's table
     const data = bag[component.name];
     if (data === undefined) {
-      if (owned.blobs.delete(component.name)) removed.push(componentId);
+      if (!owned.blobs.has(component.name) || full) continue;
+      if (budget < REMOVED_ID_BYTES[encoding]) {
+        full = true;
+        continue;
+      }
+      budget -= REMOVED_ID_BYTES[encoding];
+      owned.blobs.delete(component.name);
+      removed.push(componentId);
       continue;
     }
+    if (full) continue;
     const bytes = encodeComponentBlob(world, component, data, state.writer, maxBytes);
     if (typeof bytes === "string") {
       if (!owned.warned.has(component.name)) {
@@ -185,10 +215,33 @@ function collectBlobs(
     }
     const last = owned.blobs.get(component.name);
     if (last !== undefined && equalBytes(last, bytes)) continue;
+    const cost = blobBytes(bytes.length, encoding);
+    if (cost > budget) {
+      if (components.length > 0 || removed.length > 0) {
+        full = true; // the rest waits for the next send
+      } else if (!owned.warned.has(component.name)) {
+        // Even an otherwise empty update cannot carry it.
+        owned.warned.add(component.name);
+        state.log.warn(realtimeErrors.componentNotReplicable({
+          component: component.name,
+          netId: owned.netId,
+          reason:
+            `the blob does not fit in one message of ${client.welcome?.maxMessageBytes} bytes`,
+        }));
+      }
+      continue;
+    }
+    budget -= cost;
     const copy = bytes.slice();
     owned.blobs.set(component.name, copy);
     components.push({ componentId, data: copy });
   }
+}
+
+/** Upper bound of a blob's bytes in an OwnedUpdate (base64 in the JSON debug form). */
+function blobBytes(dataBytes: number, encoding: "msgpack" | "json"): number {
+  const data = encoding === "json" ? Math.ceil(dataBytes / 3) * 4 : dataBytes;
+  return data + BLOB_OVERHEAD_BYTES[encoding];
 }
 
 /** The Prefab reported for the Player Character: its Prefab instance root, else the option. */

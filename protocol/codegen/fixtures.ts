@@ -5,8 +5,8 @@
  * and the MessagePack bytes as lowercase hex.
  *
  * Sample values come from one deterministic counter over the whole file. They rotate through every
- * integer width a field's limits allow, exact floats, ASCII and non-ASCII strings, and bytes of 0,
- * 1 and 300. The bytes are written by a schema interpreter on the in-repo `MessagePackWriter`,
+ * integer width a field's limits allow, exact floats, ASCII and non-ASCII strings of every
+ * MessagePack string form (fixstr, str8, str16), and bytes of 0, 1 and 300. The bytes are written by a schema interpreter on the in-repo `MessagePackWriter`,
  * independently of the generated codec, so the fixture test compares two implementations.
  *
  * @module
@@ -50,8 +50,22 @@ const INT_SAMPLES = [
   -5000000000,
 ];
 const FLOAT_SAMPLES = [0.5, -2.25, 1024.125];
-const STRING_SAMPLES = ["toy", "toy-ä✓", "level.tabletop"];
+/**
+ * String samples in rotation: short ASCII and non-ASCII (fixstr) and 40 UTF-8 bytes (str8 where the
+ * field allows 28 code units), each cut to the field's limit. A field that allows the 300-byte
+ * {@link LONG_STRING_SAMPLE} (210 code units) always gets it, so str16 is always covered.
+ */
+const STRING_SAMPLES = ["toy", "toy-ä✓", "level.tabletop", "toy-ä✓-".repeat(4)];
+const LONG_STRING_SAMPLE = "toy-ä✓-".repeat(30);
 const BYTES_LENGTHS = [1, 300, 0];
+
+/** `text` cut to at most `maxLength` UTF-16 code units, never splitting a surrogate pair. */
+export function cutString(text: string, maxLength: number): string {
+  if (text.length <= maxLength) return text;
+  const last = text.charCodeAt(maxLength - 1);
+  const end = last >= 0xd800 && last <= 0xdbff ? maxLength - 1 : maxLength;
+  return text.slice(0, end);
+}
 
 /** Builds every fixture case of `model`. */
 export function generateFixtures(model: ProtocolModel): FixtureFile {
@@ -114,8 +128,10 @@ class SampleSource {
       case "float64":
         return FLOAT_SAMPLES[this.#floats++ % FLOAT_SAMPLES.length];
       case "string": {
-        const text = STRING_SAMPLES[this.#strings++ % STRING_SAMPLES.length];
-        return text.slice(0, type.maxLength);
+        const text = type.maxLength >= LONG_STRING_SAMPLE.length
+          ? LONG_STRING_SAMPLE
+          : STRING_SAMPLES[this.#strings++ % STRING_SAMPLES.length];
+        return cutString(text, type.maxLength);
       }
       case "bytes": {
         const length = Math.min(type.maxBytes, BYTES_LENGTHS[this.#bytes % BYTES_LENGTHS.length]);

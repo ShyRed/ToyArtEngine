@@ -472,6 +472,14 @@ Implementation note (A): the fixture sample values rotate through 5, 200, 40 000
 schema has no float field; codegen's float samples (0.5, −2.25, 1024.125) are covered by a
 codegen test with a test schema.
 
+Implementation note (review): the string samples also include `"toy-ä✓-"` repeated 4 times (40
+UTF-8 bytes, str8 where a field allows 28 code units), and every field that allows 210 code units
+(the Hello `accessToken`, the `message` strings) gets `"toy-ä✓-"` repeated 30 times (300 UTF-8
+bytes, str16), so the C# fixture test cross-checks the str8 and str16 headers. Samples are cut to
+the field's limit without splitting a surrogate pair (`cutString`). The codegen test walks the
+fixture MessagePack structurally and requires value type codes `cc`–`cf`, `d0`–`d3`, `c4`, `c5`,
+`d9` and `da` (a raw byte search also matched blob payload bytes).
+
 ---
 
 ## 4. Wire codec, JSON debug mode and limits (NET-03, NET-04, SEC-03)
@@ -546,6 +554,12 @@ an unknown id or a non-array field list are TAE8107 (C#: `ProtocolMessageExcepti
 
 Implementation note (A): decoders check an array's item count against `maxItems` before reading
 any item, and every container's count against the remaining bytes.
+
+Implementation note (review): the `maxItems`-before-items guarantee holds for the TypeScript
+decoder only. `ProtocolCodec.Decode` in C# deserializes with MessagePack-CSharp's array formatters
+and checks `maxItems` in `ProtocolValidation` afterwards; there `MaxMessageBytes` bounds every
+array count (at most one item per remaining byte), so a message before `Hello` can make the server
+build at most about 65 000 empty items before it is refused with TAE8905.
 
 Implementation note (A): string limits count UTF-16 code units on both sides (`string.length`,
 C# `string.Length`).
@@ -1146,6 +1160,17 @@ the new connection.
 
 Implementation note (B): `RoomRefusalReason.busy` is never sent in M09.
 
+Implementation note (B): one Account cannot hold many Rooms. Each Room records the Account that
+created it and whether any other Account ever held a seat. `CreateRoom`, and `QuickJoin` when it
+would open a Room, are refused with `roomLimit` (TAE8910) while another open Room created by the
+same Account has had no other Account and still seats a connected Player of that Account (a second
+tab). The Room the requesting Player is in does not count. A Room whose seats become empty and that
+no other Account ever joined closes at once (leave, or moving to another Room), without waiting
+for `EmptyRoomTimeout`; a `LeaveRoom` that closes it is answered by the Room manager directly.
+Rooms that had other members, and Players in the grace window (who keep their seat), keep the 60 s
+timeout. A Player in the grace window does not block its Account from opening a new Room, so a
+reload without resume still works.
+
 Implementation note (B): `RoomInfo.players` in `RoomList`, `Welcome` and quick-join ranking counts
 reserved seats; `Snapshot.players` and `RoomJoined.room.players` count the Room's members (Players
 in the grace window included). They differ only while a join or leave is in the inbox.
@@ -1238,6 +1263,12 @@ Implementation note (B): close statuses: refusals, `malformedMessage`, `rateLimi
 `slowConsumer` 1008; too large 1009 (no `Disconnect` message, nothing decoded); `timeout`,
 `kicked`, `replaced` 1000; `serverShutdown` 1001. After the close frame the peer gets 2 s to answer
 before the socket is aborted.
+
+Implementation note (review): queuing a close also arms the abort at `CloseDeadline` (2 × 2 s:
+flushing the queue, then the handshake), and the watchdog keeps running while closing and aborts
+at the same deadline. A peer that stops reading blocks `SendAsync`; without the deadline the close
+entry waited behind that send forever and the connection kept its `MaxConnections` slot and its
+Player. Cancelling the abort token unblocks the send and the receive.
 
 Implementation note (B): the rate limit runs after decoding (contract order) and counts every
 message, `Hello` and `Ping` included. "Over the limit for 2 s straight" means: from the first
@@ -1366,6 +1397,18 @@ Implementation note (B): `ServerEntity` stores the transform and velocity as val
 (`TransformState?`, `VelocityState`) instead of the generated `NetTransform`/`NetVector` classes,
 so baselines compare by value; the component map is `Dictionary<int, ComponentState>` as specified.
 
+Implementation note (review): an Entity holds at most 64 Components (`Room.MaxComponentsPerEntity`,
+the item limit of `EntitySpawn.components` and `EntityUpdate.components`). A blob for a new id on
+an Entity that already holds 64 is dropped with TAE8912 ("the Entity already holds 64
+Components"); a stored id can still change. Without the cap one member made every Snapshot that
+spawned its Entity unencodable for everyone else.
+
+Implementation note (B): each Account adds at most 64 entries to a Room's Component name table
+(`Room.MaxNamesPerAccount`, the most one join request carries), counted over the Room's whole life,
+leaving and joining again included. Names already in the table cost nothing; names over the cap are
+skipped with the invalid-name warning. Without it one member filled the 4096 entries by joining
+its own Room again.
+
 ### 9.7 Snapshots
 
 Per member connection the Room keeps the baseline it last enqueued: known net ids with their
@@ -1382,6 +1425,11 @@ join and resume. If `TryEnqueueSnapshot` fails the baseline is kept; skips for
 Implementation note (B): a full Snapshot carries the whole Component name table (as
 `RoomJoined` does), so a client can rebuild its table after a resume; deltas carry only new
 entries.
+
+Implementation note (review): the Room validates every built Snapshot with
+`ProtocolValidation.Validate` before `TryEnqueueSnapshot`. A Snapshot that breaks the schema is
+logged (error), not sent and not committed; the member's baseline is reset, so it gets a full
+Snapshot once the store is valid again. A Snapshot that cannot be encoded never becomes a baseline.
 
 ### 9.8 Validation (SRV-17, SEC-07)
 
@@ -1419,6 +1467,11 @@ distance checks; the first placement (step 3) is not altitude-checked, following
 
 Implementation note (B): the TAE8906/TAE8907 log limit (once per 10 s per code and Net Id) is kept
 per Room member, so it survives a resume of the same Player.
+
+Implementation note (review): TAE8912 uses the same log limit (once per 10 s per member, code and
+Net Id; the counter still counts every oversized blob, and unknown ids stay uncounted as above). A
+Net Id that appears more than once in one `OwnedUpdate` is applied once (its first state); the
+repeats are skipped silently.
 
 ---
 
@@ -1581,6 +1634,14 @@ Implementation note (C2): a blob that cannot be encoded (schema problems such as
 `encodeValue` refuses, or bytes over `Welcome.maxComponentBytes`) is skipped with TAE8109 once per
 Component name per owned Entity record. A replicated Component name missing from the Room's table
 (`components.idOf` undefined) is skipped silently.
+
+Implementation note (C2): an `OwnedUpdate` stays within `Welcome.maxMessageBytes` (the server
+closes a larger one with 1009). Blobs and removed ids are added against a byte budget: the limit
+minus an upper bound for the rest of the message (1024 bytes for MessagePack, 2048 for JSON), each
+blob costing its data plus 16 bytes (JSON: base64 plus 48), each removed id 6 bytes (JSON 8). The
+first changed blob or removal that does not fit ends the collection for this send; it is not
+recorded as sent, so it goes out with a later send. A blob that does not fit even an otherwise
+empty update is skipped with TAE8109 once per Component name.
 
 ### 10.5 Systems (plugin `net`)
 

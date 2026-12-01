@@ -12,7 +12,8 @@ namespace ToyArtEngine.Server.Realtime;
 /// the decode limits (TAE8905, close 1008), applies the rate limit (TAE8913) and dispatches: <c>Hello</c>
 /// to the handshake, <c>Ping</c> answered at once, Room requests to the Room manager, owned updates to
 /// the Player's Room. The send loop (<c>RealtimeConnection.Send.cs</c>) drains one queue in order. A
-/// watchdog refuses a missing <c>Hello</c> and closes silent connections.
+/// watchdog refuses a missing <c>Hello</c>, closes silent connections and aborts a close that
+/// outlives <see cref="CloseDeadline"/>.
 /// </summary>
 internal sealed partial class RealtimeConnection : IRoomClient
 {
@@ -261,11 +262,19 @@ internal sealed partial class RealtimeConnection : IRoomClient
         var interval = TimeSpan.FromMilliseconds(Math.Clamp(shortest.TotalMilliseconds / 5, 10, 1000));
         try
         {
-            while (!_abort.IsCancellationRequested && !_closeQueued)
+            while (!_abort.IsCancellationRequested)
             {
                 await Task.Delay(interval, _hub.Time, _abort.Token).ConfigureAwait(false);
                 var now = NowMs();
-                if (_player is null && now >= realtime.HelloTimeout.TotalMilliseconds)
+                if (_closeQueued)
+                {
+                    // Closing: enforce the close deadline here too, so the abort timer is not the only way out.
+                    if (now - Volatile.Read(ref _closeQueuedMs) >= CloseDeadline.TotalMilliseconds)
+                    {
+                        CancelQuietly();
+                    }
+                }
+                else if (_player is null && now >= realtime.HelloTimeout.TotalMilliseconds)
                 {
                     var error = ServerErrors.RealtimeHandshakeFailed("no Hello within the Hello timeout");
                     RealtimeLog.Refused(_hub.Logger, error.Code, ConnectionId, RefusalReason.HelloTimeout);

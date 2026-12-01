@@ -10,7 +10,9 @@ namespace ToyArtEngine.Server.Realtime;
 /// connection's encoding. Snapshots are refused once <see cref="SnapshotQueueLimit"/> messages wait
 /// (the Room keeps its baseline and skips); control messages are never dropped and never block the
 /// Room's tick loop. A close entry sends its message, then the close frame, then gives the peer
-/// <see cref="CloseHandshakeTimeout"/> to answer before the socket is aborted.
+/// <see cref="CloseHandshakeTimeout"/> to answer before the socket is aborted; a connection whose
+/// sends are blocked (a peer that stops reading) is aborted <see cref="CloseDeadline"/> after the
+/// close was queued.
 /// </summary>
 internal sealed partial class RealtimeConnection
 {
@@ -23,9 +25,13 @@ internal sealed partial class RealtimeConnection
     /// <summary>How long the peer gets to answer the close frame.</summary>
     public static readonly TimeSpan CloseHandshakeTimeout = TimeSpan.FromSeconds(2);
 
+    /// <summary>The longest a connection lives after its close was queued: flushing the queue, then the close handshake.</summary>
+    public static readonly TimeSpan CloseDeadline = CloseHandshakeTimeout + CloseHandshakeTimeout;
+
     private readonly Channel<Outgoing> _outgoing = Channel.CreateUnbounded<Outgoing>(new UnboundedChannelOptions { SingleReader = true });
     private int _pending;
     private volatile bool _closeQueued;
+    private long _closeQueuedMs;
 
     /// <summary>Messages waiting in the send queue.</summary>
     public int PendingMessages => Volatile.Read(ref _pending);
@@ -79,6 +85,20 @@ internal sealed partial class RealtimeConnection
         }
 
         _closeQueued = true;
+        Volatile.Write(ref _closeQueuedMs, NowMs());
+
+        // Arm the abort now: a send blocked on a peer that stops reading would otherwise keep the
+        // close entry (and the 2 s handshake timer behind it) waiting forever. The budget covers
+        // flushing the queue plus the handshake; the send loop shortens it once the close frame is out.
+        try
+        {
+            _abort.CancelAfter(CloseDeadline);
+        }
+        catch (ObjectDisposedException)
+        {
+            // Already finished.
+        }
+
         Interlocked.Increment(ref _pending);
         _outgoing.Writer.TryWrite(new Outgoing(last, status));
     }

@@ -8,8 +8,8 @@
  */
 
 import { assert, assertEquals, assertThrows } from "@std/assert";
-import { createSimulation, isToyArtError } from "@toyart/core";
-import type { OwnedUpdate } from "../generated/protocol.g.ts";
+import { createSimulation, defineComponent, field, isToyArtError } from "@toyart/core";
+import { encodeMessage, encodeMessageJson, type OwnedUpdate } from "../generated/protocol.g.ts";
 import { MessagePackReader } from "../wire/msgpack_reader.ts";
 import { decodeValue } from "../wire/value_codec.ts";
 import { CLIENT_DECODE_LIMITS } from "../wire/wire_limits.ts";
@@ -244,3 +244,51 @@ Deno.test("dispose unsubscribes from the client and detaches the view", async ()
   assertEquals(client.handlerCount, 0);
   assertEquals(replicationOf(world), null);
 });
+
+/** A Game Component holding one long string (a blob of about `text.length` bytes). */
+function bigComponent(name: string) {
+  return defineComponent(name, {
+    doc: "Test Game Component with a long string.",
+    fields: { text: field.string({ maxLength: 4000 }) },
+  });
+}
+
+for (const encoding of ["msgpack", "json"] as const) {
+  Deno.test(`owned updates stay within maxMessageBytes and deliver every blob later (${encoding})`, async () => {
+    const names = ["bigA", "bigB", "bigC", "bigD", "bigE"];
+    const game = await createReplicationTestGame({
+      components: names.map(bigComponent),
+      replication: { replicate: ["characterState", "toyBadge", ...names] },
+    });
+    try {
+      const { world, client } = game;
+      client.encoding = encoding;
+      const player = spawnLocalPlayer(world);
+      for (const name of names) {
+        world.add(world.get(player)!, name as never, { text: name.repeat(750) } as never);
+      }
+      client.connectNow({ maxMessageBytes: 8192 });
+      client.enterRoom();
+      game.simulation.step(3 * 8);
+      const updates = client.ownedUpdates();
+      const delivered = new Set<string>();
+      for (const update of updates) {
+        const size = encoding === "json"
+          ? new TextEncoder().encode(encodeMessageJson({ type: "OwnedUpdate", data: update }))
+            .length
+          : encodeMessage({ type: "OwnedUpdate", data: update }).length;
+        assert(size <= 8192, `an OwnedUpdate of ${size} bytes`);
+        for (const blob of only(update).components) {
+          delivered.add(client.components.nameOf(blob.componentId)!);
+        }
+      }
+      assert(
+        only(updates[0]).components.length < names.length + 2,
+        "the first update carried everything",
+      );
+      assertEquals([...delivered].sort(), ["characterState", "toyBadge", ...names].sort());
+    } finally {
+      game.dispose();
+    }
+  });
+}

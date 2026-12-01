@@ -197,9 +197,9 @@ public sealed class RoomManagerTests
         next.Tick(2000);
 
         Assert.NotSame(old, next);
-        Assert.Empty(old.Members);
-        Assert.Empty(old.Entities);
         Assert.Empty(old.Seats);
+        Assert.True(old.IsClosed); // Nobody else ever joined it: it closes at once.
+        Assert.Same(next, Assert.Single(kit.Manager.Rooms));
         Assert.DoesNotContain(ca.Messages, message => message is RoomLeft);
         Assert.Equal(2u, ca.Single<RoomJoined>().RequestId);
         Assert.Equal(1u, joined.PlayerNetId);
@@ -210,17 +210,20 @@ public sealed class RoomManagerTests
     {
         await using var kit = new RoomTestKit();
         var (a, ca) = kit.Connect();
+        var (b, cb) = kit.Connect();
         var (room, joined) = kit.QuickJoin(a, ca);
+        kit.Manager.Join(b, cb, new JoinRoom { RequestId = 1, RoomId = room.Id });
+        room.Tick(1020);
 
         Assert.Null(kit.Manager.Leave(a, new LeaveRoom { RequestId = 9 }));
         Assert.Null(a.Room);
-        Assert.Empty(room.Seats);
+        Assert.Equal([b.AccountId], room.Seats.Keys);
         room.Tick(1050);
 
         var left = ca.Single<RoomLeft>();
         Assert.Equal((9u, LeaveReason.Left), (left.RequestId, left.Reason));
-        Assert.Empty(room.Entities);
         Assert.False(room.Entities.ContainsKey(joined.PlayerNetId));
+        Assert.Equal(b.PlayerId, Assert.Single(room.Entities).Value.OwnerPlayerId);
 
         var again = kit.Manager.Leave(a, new LeaveRoom { RequestId = 10 });
         Assert.Equal((10u, LeaveReason.Left), (again!.RequestId, again.Reason));
@@ -253,7 +256,10 @@ public sealed class RoomManagerTests
     {
         await using var kit = new RoomTestKit(options => options.Realtime.EmptyRoomTimeout = TimeSpan.FromSeconds(60));
         var (a, ca) = kit.Connect();
+        var (other, otherClient) = kit.Connect();
         var (room, _) = kit.QuickJoin(a, ca, nowMs: 0);
+        kit.Manager.Join(other, otherClient, new JoinRoom { RequestId = 1, RoomId = room.Id });
+        kit.Manager.Leave(other, new LeaveRoom { RequestId = 2 });
         kit.Manager.Leave(a, new LeaveRoom { RequestId = 2 });
 
         room.Tick(1000);
@@ -274,7 +280,10 @@ public sealed class RoomManagerTests
     {
         await using var kit = new RoomTestKit(options => options.Realtime.EmptyRoomTimeout = TimeSpan.FromMilliseconds(100));
         var (a, ca) = kit.Connect();
+        var (other, otherClient) = kit.Connect();
         var (room, _) = kit.QuickJoin(a, ca, nowMs: 0);
+        kit.Manager.Join(other, otherClient, new JoinRoom { RequestId = 1, RoomId = room.Id });
+        kit.Manager.Leave(other, new LeaveRoom { RequestId = 2 });
         kit.Manager.Leave(a, new LeaveRoom { RequestId = 2 });
         room.Tick(10);
         var (b, cb) = kit.Connect();
@@ -304,5 +313,88 @@ public sealed class RoomManagerTests
         Assert.Equal((RoomRefusalReason.SinglePlayer, "TAE8911"), (join!.Reason, join.Code));
         Assert.Empty(list.Rooms);
         Assert.Equal(3u, list.RequestId);
+    }
+
+    [Fact]
+    public async Task OnePlayerCreatingRoomsOverAndOverKeepsAtMostOneOpen()
+    {
+        await using var kit = new RoomTestKit();
+        var (a, ca) = kit.Connect();
+
+        for (var request = 1u; request <= 101; request++)
+        {
+            Assert.Null(kit.Manager.Create(a, ca, new CreateRoom { RequestId = request, Level = "level.test", IsPrivate = true }));
+        }
+
+        Assert.Same(a.Room, Assert.Single(kit.Manager.Rooms));
+        Assert.Equal(1, kit.Metrics.Sum("toyart.rooms.open"));
+    }
+
+    [Fact]
+    public async Task ASecondPlayerCanStillCreateAndQuickJoin()
+    {
+        await using var kit = new RoomTestKit(options => options.Realtime.MaxRooms = 3);
+        var (a, ca) = kit.Connect();
+        var (b, cb) = kit.Connect();
+        var (c, cc) = kit.Connect();
+        for (var request = 1u; request <= 101; request++)
+        {
+            kit.Manager.Create(a, ca, new CreateRoom { RequestId = request, Level = "level.test", IsPrivate = true });
+        }
+
+        Assert.Null(kit.Manager.Create(b, cb, new CreateRoom { RequestId = 1, Level = "level.test", IsPrivate = true }));
+        Assert.Null(kit.Manager.QuickJoin(c, cc, new QuickJoin { RequestId = 1, Level = "level.test" }));
+
+        Assert.Equal(3, kit.Manager.Rooms.Count);
+        Assert.NotSame(a.Room, b.Room);
+        Assert.NotNull(c.Room);
+    }
+
+    [Fact]
+    public async Task AnotherConnectedPlayerOfTheAccountCannotOpenASecondSoloRoom()
+    {
+        await using var kit = new RoomTestKit();
+        var (first, firstClient) = kit.Connect("account-1");
+        var (second, secondClient) = kit.Connect("account-1");
+        kit.Manager.Create(first, firstClient, new CreateRoom { RequestId = 1, Level = "level.test", IsPrivate = true });
+
+        var created = kit.Manager.Create(second, secondClient, new CreateRoom { RequestId = 2, Level = "level.test", IsPrivate = true });
+        var quick = kit.Manager.QuickJoin(second, secondClient, new QuickJoin { RequestId = 3, Level = "level.other" });
+
+        Assert.Equal((RoomRefusalReason.RoomLimit, "TAE8910"), (created!.Reason, created.Code));
+        Assert.Equal(RoomRefusalReason.RoomLimit, quick!.Reason);
+        Assert.Single(kit.Manager.Rooms);
+    }
+
+    [Fact]
+    public async Task LeavingASoloRoomClosesItAtOnceAndAnswersDirectly()
+    {
+        await using var kit = new RoomTestKit();
+        var (a, ca) = kit.Connect();
+        var (room, _) = kit.QuickJoin(a, ca);
+
+        var left = kit.Manager.Leave(a, new LeaveRoom { RequestId = 4 });
+
+        Assert.Equal((4u, LeaveReason.Left), (left!.RequestId, left.Reason));
+        Assert.True(room.IsClosed);
+        Assert.Empty(kit.Manager.Rooms);
+        Assert.Equal(0, kit.Metrics.Sum("toyart.rooms.open"));
+    }
+
+    [Fact]
+    public async Task ARoomIsKeptWhenItsCreatorLeavesAfterAnotherAccountJoined()
+    {
+        await using var kit = new RoomTestKit();
+        var (a, ca) = kit.Connect();
+        var (b, cb) = kit.Connect();
+        kit.Manager.Create(a, ca, new CreateRoom { RequestId = 1, Level = "level.test" });
+        var room = a.Room!;
+        kit.Manager.Join(b, cb, new JoinRoom { RequestId = 2, RoomId = room.Id });
+        kit.Manager.Leave(b, new LeaveRoom { RequestId = 3 });
+
+        Assert.Null(kit.Manager.Leave(a, new LeaveRoom { RequestId = 4 }));
+
+        Assert.False(room.IsClosed);
+        Assert.Same(room, Assert.Single(kit.Manager.Rooms));
     }
 }

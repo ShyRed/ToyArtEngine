@@ -57,7 +57,7 @@ internal sealed class RoomMember
     /// <summary>Server Unix ms of the first skipped Snapshot of the current run of skips; null when the last one was enqueued.</summary>
     public long? SkippingSinceMs { get; set; }
 
-    /// <summary>When TAE8906/TAE8907 were last logged per (code, Net Id), for the 10 s log limit.</summary>
+    /// <summary>When TAE8906, TAE8907 and TAE8912 were last logged per (code, Net Id), for the 10 s log limit.</summary>
     public Dictionary<(string Code, uint NetId), long> LastLogMs { get; } = [];
 
     /// <summary>Forgets the baseline so the next Snapshot is full.</summary>
