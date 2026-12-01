@@ -53,6 +53,21 @@ The editor is not in a published build. To ship it to trusted Players, build wit
 `toyartVite({ editor: true })`, create the Game with `editor: "ship"` in `client/main.ts`, and give
 those Accounts the `editor` role.
 
+## Multiplayer
+
+With the Game server running, every tab joins a Room of the current Level on its own: each Player
+moves their own toy at once, and the other Players' toys follow smoothly. To try it, open
+http://localhost:5000/#tab-guest in two tabs: `#tab-guest` signs each tab in as its own guest (dev
+builds only; two plain tabs share one Account and the second replaces the first). F3 shows the
+connection rows (status, Join Code, round-trip time, bytes/s); F2 → Network simulates latency and
+loss and switches to readable JSON messages. `#join=CODE` in the URL joins a given Room.
+
+Without the server (`deno task dev:vite`) the Game runs offline. Settings live in the Project
+Definition (`multiplayer: { mode, join, replicate, playerPrefab, ... }`; `mode: "off"` disables
+it), in `game.room` for code (`list`, `create`, `join`, `quickJoin`, `leave`), and on the server
+under `ToyArt:Realtime` (`Mode: "SinglePlayer"` for one-Player Rooms). The guide is
+`docs/multiplayer.md` in the ToyArtEngine repository.
+
 ## Check and test
 
 ```sh

@@ -550,6 +550,19 @@ _Avoid_: Handoff, possession, migration
 One running instance of a Level with its connected Players (default limit 8, configurable).
 _Avoid_: Lobby, match, session, server instance
 
+**Join Code**:
+The short code (4 characters) that names an open Room for joining.
+_Avoid_: Room password, lobby code
+
+**Realtime Connection**:
+The WebSocket between a client and the Game server (`/ws`).
+_Avoid_: Socket (for the concept), session (that is a sign-in)
+
+**Resume Token**:
+The single-use secret a client sends to take its Player back after a dropped connection, within the
+grace window.
+_Avoid_: Session token, reconnect key
+
 **Snapshot**:
 The server's state of the replicated Entities a client is interested in, at one Tick.
 _Avoid_: Save, frame, state dump
@@ -566,6 +579,22 @@ _Avoid_: Client-side guessing, extrapolation
 A client smoothing Entities it does not own between received Snapshots.
 _Avoid_: Extrapolation, lerping (as a name for the feature)
 
+**Net Id**:
+The per-Room integer that names a replicated Entity on the wire.
+_Avoid_: Network entity id, Stable ID (that is the document identity)
+
+**Owned Update**:
+An Owner's state of the Entities it simulates, sent at the server's tick rate.
+_Avoid_: Input packet, client snapshot
+
+**Correction**:
+The server's answer to an Owned Update that failed a sanity check, carrying the last accepted state.
+_Avoid_: Rollback, reconciliation (that is the client's handling)
+
+**Remote Copy**:
+The Entity a client shows for a replicated Entity it does not own (marked `netRemote`).
+_Avoid_: Ghost, proxy, puppet
+
 **Game Action**:
 A request from a client for the server to validate and execute a rule (craft, trade, pick up loot).
 _Avoid_: Command, RPC, Action (that is input)
@@ -579,11 +608,12 @@ _Avoid_: Server script, authoritative logic, RPC handler
 **Session**:
 One sign-in of an Account: a Refresh Token family, revoked by sign-out or when a used Refresh Token
 is presented again.
-_Avoid_: Login (as a noun), connection (that is a transport, M09), Room
+_Avoid_: Login (as a noun), connection (that is a Realtime Connection), Room
 
 **Access Token**:
 The short-lived (15 min) HMAC-signed `tae1` token that names an Account and its Session; held only
-in client memory and sent only in the `Authorization` header.
+in client memory and sent only in the `Authorization` header and in the `Hello` of a Realtime
+Connection.
 _Avoid_: JWT, bearer (alone), auth token
 
 **Refresh Token**:
