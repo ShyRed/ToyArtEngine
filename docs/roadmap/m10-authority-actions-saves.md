@@ -1,6 +1,6 @@
 # M10 Authority, Game Actions and Saves
 
-**Status:** done (on branch `feat/m10-authority-actions-saves`; merge reference added at merge) · **Depends on:** [M07](m07-first-game-template.md), [M09](m09-protocol-and-rooms.md) · **Features:** 19 · [Roadmap](README.md)
+**Status:** done (CI green on PR #20; merged 2026-12-01) · **Depends on:** [M07](m07-first-game-template.md), [M09](m09-protocol-and-rooms.md) · **Features:** 19 · [Roadmap](README.md)
 
 ## Goal
 
@@ -203,13 +203,28 @@ On Windows the e2e harness stops the DevHost with `taskkill /F`, so `authority.e
 `saveNow` on both pages before the restart; the graceful path (SIGTERM) runs there only on Linux
 CI and in the xUnit restart tests (contract §16.4).
 
-CI record: TBD.
+CI record: PR #20, 28 checks green, longest job 8m32s (`editor-server`, its test 4m13s). Three
+runs before that failed on Linux only:
+
+- `authority`: after the DevHost restart one page still named the old Room when the test read it;
+  the test now waits for a Room created after the restart.
+- `authority`, once: the other page did not see the moved crate within the wait.
+- `editor-server`, once: the page sent nothing on its Room connection in Edit Mode, the server
+  closed it for silence every 15 s, the test ran 8m23s and its drag moved 0 m. The same steps
+  keep sending Pings on Windows, even with an 8× CPU throttle, and the next run passed in 4m13s
+  (M09: 4m17s).
+
+CodeQL found a no-op `replace` in the Game C# codegen; it is removed.
 
 ## Open issues
 
 - The eager production chunks grew by about 4.3 kB gzip in M10; `ENTRY_GROWTH_CAP_BYTES` in
   `apps/sandbox/check_production_bundle.ts` is raised from 12 kB to 16 kB (TUNED). Going back to
   12 kB needs the JSON debug codec in its own generated module, loaded only for `encoding: "json"`.
+- `authority.e2e.ts` and `editor_server.e2e.ts` each failed once on Linux CI with a page that
+  stopped updating (no crate update; no Pings on the Room connection in Edit Mode), and neither
+  reproduces on Windows. Both now print a per-page realtime trace (`apps/sandbox/e2e/net_trace.ts`)
+  when they fail; the next failure shows whether the page itself stopped sending.
 - The Remote Copy jitter check of `rooms.e2e.ts` failed once locally right after
   `authority.e2e.ts`; the `rooms` CI shard needs watching.
 - The Game protocol has no runtime version check: `Hello` carries only the engine protocol's
