@@ -5,8 +5,13 @@
  * @module
  */
 
-import { INT_RANGES, pascalCase, type ProtocolModel, type ResolvedType } from "./model.ts";
-import { type CsRecord, trimBlank } from "./cs_shared.ts";
+import {
+  INT_RANGES,
+  pascalCase,
+  type ProtocolModel,
+  type ResolvedType,
+} from "../../packages/protocol/src/model.ts";
+import { type CsRecord, trimBlank } from "../../packages/protocol/src/cs_shared.ts";
 
 /** Writes `ProtocolValidation`. */
 export class CsValidationGenerator {

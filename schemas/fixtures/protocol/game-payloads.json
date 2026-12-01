@@ -1,0 +1,232 @@
+{
+  "protocolVersion": 1,
+  "cases": [
+    {
+      "name": "CollectMarble.request",
+      "kind": "gameAction",
+      "tag": 10001,
+      "type": "CollectMarbleRequest",
+      "json": {
+        "stableId": "toy",
+        "at": {
+          "x": 0.5,
+          "z": -2.25
+        }
+      },
+      "msgpack": "92 a3 74 6f 79 92 ca 3f 00 00 00 cb c0 02 00 00 00 00 00 00"
+    },
+    {
+      "name": "CollectMarble.request.empty",
+      "kind": "gameAction",
+      "tag": 10001,
+      "type": "CollectMarbleRequest",
+      "json": {
+        "stableId": "toy-ä✓",
+        "at": null
+      },
+      "msgpack": "92 a9 74 6f 79 2d c3 a4 e2 9c 93 c0"
+    },
+    {
+      "name": "CollectMarble.result",
+      "kind": "gameAction",
+      "tag": 10001,
+      "type": "CollectMarbleResult",
+      "json": {
+        "itemId": "level.tabletop",
+        "count": 5,
+        "total": 5000000000
+      },
+      "msgpack": "93 ae 6c 65 76 65 6c 2e 74 61 62 6c 65 74 6f 70 05 cf 00 00 00 01 2a 05 f2 00"
+    },
+    {
+      "name": "CollectMarble.result.empty",
+      "kind": "gameAction",
+      "tag": 10001,
+      "type": "CollectMarbleResult",
+      "json": {
+        "itemId": "toy-ä✓-toy-ä✓-toy-ä✓-toy-ä✓-",
+        "count": 200,
+        "total": -5000000000
+      },
+      "msgpack": "93 d9 28 74 6f 79 2d c3 a4 e2 9c 93 2d 74 6f 79 2d c3 a4 e2 9c 93 2d 74 6f 79 2d c3 a4 e2 9c 93 2d 74 6f 79 2d c3 a4 e2 9c 93 2d cc c8 d3 ff ff ff fe d5 fa 0e 00"
+    },
+    {
+      "name": "StoreBlob.request",
+      "kind": "gameAction",
+      "tag": 10002,
+      "type": "StoreBlobRequest",
+      "json": {
+        "data": "AA==",
+        "tags": [
+          "toy",
+          "toy-ä✓"
+        ],
+        "points": [
+          {
+            "x": 1024.125,
+            "z": 0.5
+          },
+          {
+            "x": -2.25,
+            "z": 1024.125
+          }
+        ],
+        "seq": 40000,
+        "flag": true
+      },
+      "msgpack": "95 c4 01 00 92 a3 74 6f 79 a9 74 6f 79 2d c3 a4 e2 9c 93 92 92 ca 44 80 04 00 cb 3f e0 00 00 00 00 00 00 92 ca c0 10 00 00 cb 40 90 00 80 00 00 00 00 cd 9c 40 c3"
+    },
+    {
+      "name": "StoreBlob.request.empty",
+      "kind": "gameAction",
+      "tag": 10002,
+      "type": "StoreBlobRequest",
+      "json": {
+        "data": "DRQbIikwNz5FTFNaYWhvdn2Ei5KZoKeutbzDytHY3+bt9PsCCRAXHiUsMzpBSE9WXWRrcnmAh46VnKOqsbi/xg==",
+        "tags": [],
+        "points": [],
+        "seq": 3000000000,
+        "flag": false
+      },
+      "msgpack": "95 c4 40 0d 14 1b 22 29 30 37 3e 45 4c 53 5a 61 68 6f 76 7d 84 8b 92 99 a0 a7 ae b5 bc c3 ca d1 d8 df e6 ed f4 fb 02 09 10 17 1e 25 2c 33 3a 41 48 4f 56 5d 64 6b 72 79 80 87 8e 95 9c a3 aa b1 b8 bf c6 90 90 ce b2 d0 5e 00 c2"
+    },
+    {
+      "name": "StoreBlob.result",
+      "kind": "gameAction",
+      "tag": 10002,
+      "type": "StoreBlobResult",
+      "json": {},
+      "msgpack": "90"
+    },
+    {
+      "name": "StoreBlob.result.empty",
+      "kind": "gameAction",
+      "tag": 10002,
+      "type": "StoreBlobResult",
+      "json": {},
+      "msgpack": "90"
+    },
+    {
+      "name": "MarbleCollected.payload",
+      "kind": "gameEvent",
+      "tag": 10200,
+      "type": "MarbleCollectedEvent",
+      "json": {
+        "playerName": "level.tabletop",
+        "total": -7,
+        "color": "red"
+      },
+      "msgpack": "93 ae 6c 65 76 65 6c 2e 74 61 62 6c 65 74 6f 70 f9 00"
+    },
+    {
+      "name": "MarbleCollected.payload.empty",
+      "kind": "gameEvent",
+      "tag": 10200,
+      "type": "MarbleCollectedEvent",
+      "json": {
+        "playerName": "toy-ä✓-toy-ä✓-toy-ä✓-toy-ä✓-",
+        "total": -100,
+        "color": "green"
+      },
+      "msgpack": "93 d9 28 74 6f 79 2d c3 a4 e2 9c 93 2d 74 6f 79 2d c3 a4 e2 9c 93 2d 74 6f 79 2d c3 a4 e2 9c 93 2d 74 6f 79 2d c3 a4 e2 9c 93 2d d0 9c 01"
+    },
+    {
+      "name": "Bump.payload",
+      "kind": "entityMessage",
+      "tag": 10100,
+      "type": "BumpMessage",
+      "json": {
+        "x": 0.5,
+        "z": -2.25
+      },
+      "msgpack": "92 ca 3f 00 00 00 ca c0 10 00 00"
+    },
+    {
+      "name": "Bump.payload.empty",
+      "kind": "entityMessage",
+      "tag": 10100,
+      "type": "BumpMessage",
+      "json": {
+        "x": 1024.125,
+        "z": 0.5
+      },
+      "msgpack": "92 ca 44 80 04 00 ca 3f 00 00 00"
+    },
+    {
+      "name": "TablePoint",
+      "kind": "struct",
+      "tag": 0,
+      "type": "TablePoint",
+      "json": {
+        "x": -2.25,
+        "z": 1024.125
+      },
+      "msgpack": "92 ca c0 10 00 00 cb 40 90 00 80 00 00 00 00"
+    },
+    {
+      "name": "TablePoint.empty",
+      "kind": "struct",
+      "tag": 0,
+      "type": "TablePoint",
+      "json": {
+        "x": 0.5,
+        "z": -2.25
+      },
+      "msgpack": "92 ca 3f 00 00 00 cb c0 02 00 00 00 00 00 00"
+    },
+    {
+      "name": "ItemDef",
+      "kind": "struct",
+      "tag": 0,
+      "type": "ItemDef",
+      "json": {
+        "id": "toy",
+        "nameKey": "toy-ä✓",
+        "maxStack": 5,
+        "color": "blue",
+        "icon": "level.tabletop"
+      },
+      "msgpack": "95 a3 74 6f 79 a9 74 6f 79 2d c3 a4 e2 9c 93 05 02 ae 6c 65 76 65 6c 2e 74 61 62 6c 65 74 6f 70"
+    },
+    {
+      "name": "ItemDef.empty",
+      "kind": "struct",
+      "tag": 0,
+      "type": "ItemDef",
+      "json": {
+        "id": "toy-ä✓-toy-ä✓-toy-ä✓-toy-ä✓-",
+        "nameKey": "toy",
+        "maxStack": 200,
+        "color": "red",
+        "icon": null
+      },
+      "msgpack": "95 d9 28 74 6f 79 2d c3 a4 e2 9c 93 2d 74 6f 79 2d c3 a4 e2 9c 93 2d 74 6f 79 2d c3 a4 e2 9c 93 2d 74 6f 79 2d c3 a4 e2 9c 93 2d a3 74 6f 79 cc c8 00 c0"
+    },
+    {
+      "name": "windUp.blob",
+      "kind": "serverComponent",
+      "tag": 0,
+      "type": "WindUpComponentData",
+      "json": {
+        "turns": 5,
+        "speed": 1024.125,
+        "label": "toy-ä✓",
+        "locked": true
+      },
+      "msgpack": "85 a5 74 75 72 6e 73 05 a5 73 70 65 65 64 cb 40 90 00 80 00 00 00 00 a5 6c 61 62 65 6c a9 74 6f 79 2d c3 a4 e2 9c 93 a6 6c 6f 63 6b 65 64 c3 ac 75 6e 6b 6e 6f 77 6e 45 78 74 72 61 92 01 a7 73 6b 69 70 70 65 64"
+    },
+    {
+      "name": "windUp.blob.empty",
+      "kind": "serverComponent",
+      "tag": 0,
+      "type": "WindUpComponentData",
+      "json": {
+        "turns": 5,
+        "speed": 0.5,
+        "label": null,
+        "locked": false
+      },
+      "msgpack": "84 a5 74 75 72 6e 73 05 a5 73 70 65 65 64 cb 3f e0 00 00 00 00 00 00 a6 6c 6f 63 6b 65 64 c2 ac 75 6e 6b 6e 6f 77 6e 45 78 74 72 61 92 01 a7 73 6b 69 70 70 65 64"
+    }
+  ]
+}

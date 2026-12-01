@@ -128,6 +128,7 @@ const REFUSAL_CODES: Readonly<Record<RoomRefusalReason, string>> = {
   singlePlayer: "TAE8911",
   invalidLevel: "TAE8909",
   busy: "TAE8910",
+  levelUnavailable: "TAE8909",
 };
 
 /** The Join Code of the n-th Room (deterministic for tests). */
@@ -331,6 +332,10 @@ export function createFakeRealtimeServer(
         playerNetId: player.netId,
         serverTick: room.serverTick,
         componentNames: room.componentNames(),
+        spawn: null,
+        worldId: "",
+        hostPlayerId: 0,
+        levelChangeId: 0,
       },
     });
   };

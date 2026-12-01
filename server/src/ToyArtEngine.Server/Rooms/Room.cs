@@ -32,8 +32,9 @@ internal sealed partial class Room
 
     /// <summary>Creates an open Room; the Room manager does this.</summary>
     internal Room(
-        RoomManager manager, string id, string joinCode, string level, int maxPlayers, bool isPrivate, RoomSettings settings, ILogger logger, ToyArtMetrics metrics)
+        RoomManager manager, string id, string joinCode, string level, int maxPlayers, bool isPrivate, RoomSettings settings, ILogger logger, ToyArtMetrics metrics, RoomServices? services = null)
     {
+        Services = services ?? RoomServices.Empty;
         _manager = manager;
         Id = id;
         JoinCode = joinCode;
@@ -51,8 +52,14 @@ internal sealed partial class Room
     /// <summary>The Join Code (4 characters, unique among open Rooms).</summary>
     public string JoinCode { get; }
 
-    /// <summary>The Level key this Room runs.</summary>
-    public string Level { get; }
+    /// <summary>The Level key this Room runs (changed only by a Level change on the tick thread, M10 §11.1).</summary>
+    public string Level { get; private set; }
+
+    /// <summary>The Game World id of the current Level ("" when persistence is off, M10 §10.1).</summary>
+    public string WorldId { get; private set; } = "";
+
+    /// <summary>The services this Room shares with the others of its manager (M10).</summary>
+    internal RoomServices Services { get; }
 
     /// <summary>Seats.</summary>
     public int MaxPlayers { get; }
@@ -93,9 +100,9 @@ internal sealed partial class Room
     }
 
     /// <summary>
-    /// One Tick, in this order: drain the inbox (joins, leaves, owned updates, disconnects, resumes in
-    /// arrival order), expire grace windows, build and enqueue Snapshots, bump the tick counter, and
-    /// close the Room when it has been empty for <c>EmptyRoomTimeout</c>.
+    /// One Tick, in this order: drain the inbox (every command in arrival order), expire grace windows,
+    /// the M10 Tick hooks (authority, gameplay, persistence; §5.5), build and enqueue Snapshots, bump
+    /// the tick counter, and close the Room when it has been empty for <c>EmptyRoomTimeout</c>.
     /// </summary>
     /// <param name="serverTimeMs">The server's Unix ms for this Tick.</param>
     public void Tick(long serverTimeMs)
@@ -111,6 +118,9 @@ internal sealed partial class Room
         }
 
         ExpireGraceWindows(serverTimeMs);
+        TickAuthority(serverTimeMs);
+        TickGameplay(serverTimeMs);
+        TickPersistence(serverTimeMs);
         SendSnapshots(serverTimeMs);
         ServerTick++;
         CloseWhenEmpty(serverTimeMs);
@@ -137,10 +147,10 @@ internal sealed partial class Room
         switch (command)
         {
             case JoinCommand join:
-                ApplyJoin(join);
+                ApplyJoin(join, nowMs);
                 break;
             case LeaveCommand leave:
-                ApplyLeave(leave);
+                ApplyLeave(leave, nowMs);
                 break;
             case OwnedUpdateCommand update:
                 ApplyOwnedUpdate(update, nowMs);
@@ -150,28 +160,133 @@ internal sealed partial class Room
                 {
                     member.Client = null;
                     member.DisconnectedAtMs = nowMs;
+                    OnMemberDisconnected(member, nowMs);
                 }
 
                 break;
             case ResumedCommand resumed:
                 ApplyResume(resumed);
                 break;
+            case GameActionCommand action:
+                ApplyGameAction(action, nowMs);
+                break;
+            case GameContinuationCommand continuation:
+                ApplyGameContinuation(continuation, nowMs);
+                break;
+            case EntityMessageCommand entityMessage:
+                ApplyEntityMessage(entityMessage, nowMs);
+                break;
+            case OwnershipCommand ownership:
+                ApplyOwnershipRequest(ownership, nowMs);
+                break;
+            case LevelReadyCommand ready:
+                ApplyLevelReady(ready, nowMs);
+                break;
+            case LevelLoadedCommand loaded:
+                ApplyLevelLoaded(loaded, nowMs);
+                break;
+            case PingCommand ping:
+                if (_members.TryGetValue(ping.Player.PlayerId, out var pinging))
+                {
+                    pinging.RttMs = ping.RttMs;
+                }
+
+                ApplyPing(ping, nowMs);
+                break;
+            case PlayerSaveLoadedCommand saveLoaded:
+                ApplyPlayerSaveLoaded(saveLoaded, nowMs);
+                break;
+            case PersistenceCommittedCommand committed:
+                ApplyPersistenceCommitted(committed, nowMs);
+                break;
+            case ShutdownCommand shutdown:
+                ApplyShutdown(shutdown, nowMs);
+                break;
         }
+    }
+
+    // ---- M10 seams (§5.5): each stream implements its hooks in its own partial file ----------
+
+    /// <summary>B2 (<c>Room.GameActions.cs</c>): a Game Action request.</summary>
+    partial void ApplyGameAction(GameActionCommand command, long nowMs);
+
+    /// <summary>B2: a continuation of a Rule Handler on the Room thread.</summary>
+    partial void ApplyGameContinuation(GameContinuationCommand command, long nowMs);
+
+    /// <summary>B1 (<c>Room.EntityMessages.cs</c>): an Entity message to route.</summary>
+    partial void ApplyEntityMessage(EntityMessageCommand command, long nowMs);
+
+    /// <summary>B1 (<c>Room.Ownership.cs</c>): an ownership request or release.</summary>
+    partial void ApplyOwnershipRequest(OwnershipCommand command, long nowMs);
+
+    /// <summary>B1 (<c>Room.LevelFlow.cs</c>): a member loaded the new Level.</summary>
+    partial void ApplyLevelReady(LevelReadyCommand command, long nowMs);
+
+    /// <summary>B1: the new Level and Game World of a Level change loaded.</summary>
+    partial void ApplyLevelLoaded(LevelLoadedCommand command, long nowMs);
+
+    /// <summary>B1 (<c>Room.Delegation.cs</c>): an RTT report (the member's <c>RttMs</c> is already set).</summary>
+    partial void ApplyPing(PingCommand command, long nowMs);
+
+    /// <summary>B3 (<c>Room.Persistence.cs</c>): a Player save the Room asked for loaded.</summary>
+    partial void ApplyPlayerSaveLoaded(PlayerSaveLoadedCommand command, long nowMs);
+
+    /// <summary>B3: the writer committed a batch.</summary>
+    partial void ApplyPersistenceCommitted(PersistenceCommittedCommand command, long nowMs);
+
+    /// <summary>B3: graceful shutdown (final batch, saves, <c>Disconnect{serverShutdown}</c>).</summary>
+    partial void ApplyShutdown(ShutdownCommand command, long nowMs);
+
+    /// <summary>B1: delegation, idle releases, Level flow timeouts.</summary>
+    partial void TickAuthority(long nowMs);
+
+    /// <summary>B2: Game Action timeouts, inventory events.</summary>
+    partial void TickGameplay(long nowMs);
+
+    /// <summary>B3: flush dirty state when due.</summary>
+    partial void TickPersistence(long nowMs);
+
+    /// <summary>B1: spawn placement of a new member (before <c>RoomJoined</c>, which carries the spawn).</summary>
+    partial void OnMemberJoinedAuthority(RoomMember member, long nowMs);
+
+    /// <summary>B2: the new member's inventory (<c>InventoryChanged</c>); after <c>RoomJoined</c> was sent.</summary>
+    partial void OnMemberJoinedGameplay(RoomMember member, long nowMs);
+
+    /// <summary>B3: <c>EditOps{full}</c> for the new member.</summary>
+    partial void OnMemberJoinedPersistence(RoomMember member, long nowMs);
+
+    /// <summary>B1: releases what the leaving member owns or holds.</summary>
+    partial void OnMemberLeavingAuthority(RoomMember member, long nowMs);
+
+    /// <summary>B2: cancels the leaving member's pending Game Actions.</summary>
+    partial void OnMemberLeavingGameplay(RoomMember member, long nowMs);
+
+    /// <summary>B3: the leaving member's Player save.</summary>
+    partial void OnMemberLeavingPersistence(RoomMember member, long nowMs);
+
+    /// <summary>B1: reassigns what a dropped member simulated.</summary>
+    partial void OnMemberDisconnected(RoomMember member, long nowMs);
+
+    private void OnMemberLeaving(RoomMember member, long nowMs)
+    {
+        OnMemberLeavingAuthority(member, nowMs);
+        OnMemberLeavingGameplay(member, nowMs);
+        OnMemberLeavingPersistence(member, nowMs);
     }
 
     /// <summary>
     /// Applies a join unless a newer reservation of the Player superseded it (another join before
     /// this Tick): then nothing happens here, and the Leave queued behind it cleans up.
     /// </summary>
-    private void ApplyJoin(JoinCommand join)
+    private void ApplyJoin(JoinCommand join, long nowMs)
     {
-        if (!_manager.TryCommitJoin(join, () => CommitJoin(join)))
+        if (!_manager.TryCommitJoin(join, () => CommitJoin(join, nowMs)))
         {
             RoomsLog.JoinSuperseded(_logger, join.Player.PlayerId, Id, join.RequestId);
         }
     }
 
-    private void CommitJoin(JoinCommand join)
+    private void CommitJoin(JoinCommand join, long nowMs)
     {
         var player = join.Player;
         DeclareComponents(player.AccountId, join.Components);
@@ -193,15 +308,19 @@ internal sealed partial class Room
             replaced.Client?.Send(new RoomLeft { RequestId = 0, Reason = LeaveReason.Replaced, Code = error.Code });
             replaced.Client?.Disconnect(DisconnectReason.Replaced, error);
             replaced.Player.Expire();
-            RemoveMember(replaced, "replaced", releaseSeat: false);
+            RemoveMember(replaced, "replaced", releaseSeat: false, nowMs);
             RoomsLog.PlayerReplaced(_logger, error.Code, player.PlayerId, replaced.Player.PlayerId, Id);
         }
 
         var netId = _nextNetId++;
-        _entities[netId] = new ServerEntity(netId, player.PlayerId, ServerTick);
-        _members[player.PlayerId] = new RoomMember(player, join.Client, netId, synced: !join.FromAnotherRoom);
+        _entities[netId] = new ServerEntity(netId, player.PlayerId, ServerTick) { IsPlayerCharacter = true };
+        var member = new RoomMember(player, join.Client, netId, synced: !join.FromAnotherRoom) { JoinedSave = join.Save, JoinedAtMs = nowMs };
+        _members[player.PlayerId] = member;
         player.NetId = netId;
+        OnMemberJoinedAuthority(member, nowMs); // Places the Player Character: RoomJoined.spawn carries it.
         join.Client.Send(Joined(join.RequestId, player, netId));
+        OnMemberJoinedGameplay(member, nowMs); // After RoomJoined: messages for the Room follow it.
+        OnMemberJoinedPersistence(member, nowMs);
         RoomsLog.PlayerJoined(_logger, player.PlayerId, Id, join.Client.ConnectionId, netId);
     }
 
@@ -213,9 +332,19 @@ internal sealed partial class Room
         PlayerNetId = netId,
         ServerTick = ServerTick,
         ComponentNames = _names.EntriesFrom(0),
+        Spawn = _entities.TryGetValue(netId, out var character) ? character.Transform?.ToNet() : null,
+        WorldId = WorldId,
+        HostPlayerId = HostPlayerId,
+        LevelChangeId = LevelChangeId,
     };
 
-    private void ApplyLeave(LeaveCommand leave)
+    /// <summary>The Room's host (M10 §11.1): set by the Level flow (B1); 0 until then.</summary>
+    internal int HostPlayerId { get; private set; }
+
+    /// <summary>The running Level change's id (M10 §11.1); 0 when none runs.</summary>
+    internal uint LevelChangeId { get; private set; }
+
+    private void ApplyLeave(LeaveCommand leave, long nowMs)
     {
         if (!leave.Silent)
         {
@@ -224,7 +353,7 @@ internal sealed partial class Room
 
         if (_members.TryGetValue(leave.Player.PlayerId, out var member))
         {
-            RemoveMember(member, "left", releaseSeat: false);
+            RemoveMember(member, "left", releaseSeat: false, nowMs);
         }
     }
 
@@ -256,7 +385,7 @@ internal sealed partial class Room
 
         foreach (var member in expired ?? [])
         {
-            RemoveMember(member, "graceExpired", releaseSeat: true);
+            RemoveMember(member, "graceExpired", releaseSeat: true, nowMs);
         }
     }
 
@@ -294,6 +423,7 @@ internal sealed partial class Room
                 client.Disconnect(DisconnectReason.SlowConsumer, error);
                 member.Client = null;
                 member.DisconnectedAtMs = nowMs;
+                OnMemberDisconnected(member, nowMs);
             }
         }
     }
@@ -313,8 +443,9 @@ internal sealed partial class Room
         }
     }
 
-    private void RemoveMember(RoomMember member, string reason, bool releaseSeat)
+    private void RemoveMember(RoomMember member, string reason, bool releaseSeat, long nowMs)
     {
+        OnMemberLeaving(member, nowMs);
         _members.Remove(member.Player.PlayerId);
         var owned = _entities.Values.Where(entity => entity.OwnerPlayerId == member.Player.PlayerId).Select(entity => entity.NetId).ToList();
         foreach (var netId in owned)

@@ -64,10 +64,10 @@ for (const fixture of fixtures.cases) {
 
 Deno.test("encodeMessage reuses a supplied writer and returns a view of it", () => {
   const writer = new MessagePackWriter(16);
-  const first = encodeMessage({ type: "Ping", data: { clientTimeMs: 1234 } }, writer);
-  assertEquals(toHex(first), "92 01 91 cd 04 d2");
-  const second = encodeMessage({ type: "Ping", data: { clientTimeMs: 5 } }, writer);
-  assertEquals(toHex(second), "92 01 91 05");
+  const first = encodeMessage({ type: "Ping", data: { clientTimeMs: 1234, rttMs: 0 } }, writer);
+  assertEquals(toHex(first), "92 01 92 cd 04 d2 00");
+  const second = encodeMessage({ type: "Ping", data: { clientTimeMs: 5, rttMs: 9 } }, writer);
+  assertEquals(toHex(second), "92 01 92 05 09");
   assertEquals(second.buffer, first.buffer);
 });
 
@@ -78,9 +78,9 @@ Deno.test("decoders fill missing trailing fields with defaults and skip extra on
     data: { clientTimeMs: 5, serverTimeMs: 0 },
   });
   // Ping with two extra trailing elements (an int and a nested array).
-  assertEquals(decodeMessage(fromHex("92 01 93 05 07 92 01 02")), {
+  assertEquals(decodeMessage(fromHex("92 01 94 05 07 09 92 01 02")), {
     type: "Ping",
-    data: { clientTimeMs: 5 },
+    data: { clientTimeMs: 5, rttMs: 7 },
   });
   // RoomRefused with no fields: the first enum member, "".
   assertEquals(decodeMessage(fromHex("92 0c 90")), {
@@ -146,7 +146,7 @@ Deno.test("limits, enums and envelopes are enforced with the field path", () => 
 Deno.test("decode limits: size and depth", () => {
   assertInvalid(() => decodeMessage(fromHex("92 01 91 05"), { maxBytes: 3 }), "");
   // Envelope (1) + fields (2) + extra nested arrays: depth 4 refused with maxDepth 3.
-  assertInvalid(() => decodeMessage(fromHex("92 01 92 05 91 91 01"), { maxDepth: 3 }), "Ping");
+  assertInvalid(() => decodeMessage(fromHex("92 01 93 05 00 91 91 01"), { maxDepth: 3 }), "Ping");
   assertInvalid(() => decodeMessageJson('{"type":"Ping","data":{"x":[[1]]}}', { maxDepth: 3 }), "");
 });
 
@@ -167,7 +167,7 @@ Deno.test("the JSON codec refuses unknown types, wrong types and bad base64", ()
   // Missing fields default; extra fields are ignored.
   assertEquals(decodeMessageJson('{"type":"Ping","data":{"extra":1}}'), {
     type: "Ping",
-    data: { clientTimeMs: 0 },
+    data: { clientTimeMs: 0, rttMs: 0 },
   });
 });
 

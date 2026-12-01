@@ -61,6 +61,30 @@ export { CLIENT_DECODE_LIMITS } from "./src/wire/wire_limits.ts";
 export type { WireLimits } from "./src/wire/wire_limits.ts";
 export { decodeValue, encodeValue } from "./src/wire/value_codec.ts";
 
+// Game protocols (M10 §12.1): descriptors, payload codecs, Game errors. The built-in descriptors
+// (ChangeLevel, SaveNow, InventoryMove, InventoryDiscard, Saved, InventoryChanged) come with the
+// generated protocol above.
+export type {
+  DataTableDescriptor,
+  EntityMessageDescriptor,
+  GameActionDescriptor,
+  GameErrorDef,
+  GameEventDescriptor,
+  PayloadCodec,
+} from "./src/game/descriptors.ts";
+export {
+  decodePayload,
+  defineDataTable,
+  defineEntityMessage,
+  defineGameAction,
+  defineGameEvent,
+  encodePayload,
+  payloadCodec,
+} from "./src/game/descriptors.ts";
+export { GameActionError, type GameErrorInfo, gameErrorInfoOf } from "./src/game/game_errors.ts";
+/** Helpers for generated Game protocol code only (`game_protocol.g.ts`). */
+export * as protocolRuntime from "./src/game/protocol_runtime.ts";
+
 // Realtime client (M09 §7.1, §13).
 export type {
   ClockSync,

@@ -24,9 +24,9 @@ internal sealed class RoomManager : IAsyncDisposable
     private readonly bool _runTickLoops;
     private int _disposed;
 
-    /// <summary>The DI constructor: settings from the options, a tick loop per Room.</summary>
-    public RoomManager(IOptions<ToyArtOptions> options, TimeProvider time, ILoggerFactory loggers, ToyArtMetrics metrics)
-        : this(RoomSettings.From(options.Value), time, loggers, metrics, runTickLoops: true)
+    /// <summary>The DI constructor: settings from the options, a tick loop per Room, the registered Room services.</summary>
+    public RoomManager(IOptions<ToyArtOptions> options, TimeProvider time, ILoggerFactory loggers, ToyArtMetrics metrics, IServiceProvider provider)
+        : this(RoomSettings.From(options.Value), time, loggers, metrics, runTickLoops: true, RoomServices.From(provider))
     {
     }
 
@@ -36,7 +36,8 @@ internal sealed class RoomManager : IAsyncDisposable
     /// <param name="loggers">The logger factory (category <c>ToyArtEngine.Rooms</c>).</param>
     /// <param name="metrics">The engine's instruments.</param>
     /// <param name="runTickLoops">Start a tick loop for each new Room.</param>
-    public RoomManager(RoomSettings settings, TimeProvider time, ILoggerFactory loggers, ToyArtMetrics metrics, bool runTickLoops)
+    /// <param name="services">The services Rooms share (M10); null for <see cref="RoomServices.Empty"/>.</param>
+    public RoomManager(RoomSettings settings, TimeProvider time, ILoggerFactory loggers, ToyArtMetrics metrics, bool runTickLoops, RoomServices? services = null)
     {
         ArgumentNullException.ThrowIfNull(settings);
         ArgumentNullException.ThrowIfNull(time);
@@ -47,10 +48,14 @@ internal sealed class RoomManager : IAsyncDisposable
         _logger = loggers.CreateLogger(ToyArtLogCategories.Rooms);
         _metrics = metrics;
         _runTickLoops = runTickLoops;
+        Services = services ?? RoomServices.Empty;
     }
 
     /// <summary>The Room settings.</summary>
     public RoomSettings Settings { get; }
+
+    /// <summary>The services every Room shares (M10).</summary>
+    public RoomServices Services { get; }
 
     /// <summary>The open Rooms in creation order (a copy).</summary>
     public IReadOnlyList<Room> Rooms
@@ -225,6 +230,22 @@ internal sealed class RoomManager : IAsyncDisposable
         player.Room?.Post(new OwnedUpdateCommand(player, client, update));
     }
 
+    /// <summary>Posts a command about <paramref name="player"/> to its Room; false when it is in none (M10 dispatch).</summary>
+    /// <param name="player">The Player.</param>
+    /// <param name="command">The command.</param>
+    /// <returns>True when posted.</returns>
+    public static bool PostToRoom(Player player, PlayerCommand command)
+    {
+        ArgumentNullException.ThrowIfNull(player);
+        if (player.Room is not { } room)
+        {
+            return false;
+        }
+
+        room.Post(command);
+        return true;
+    }
+
     /// <summary>The Player's connection closed: its Room starts the grace window.</summary>
     public static void OnDisconnected(Player player, IRoomClient client)
     {
@@ -317,7 +338,7 @@ internal sealed class RoomManager : IAsyncDisposable
 
         var privateRoom = isPrivate || Settings.SinglePlayer;
         var maxPlayers = Settings.SinglePlayer ? 1 : Settings.MaxPlayersPerRoom;
-        var created = new Room(this, RoomIds.NewRoomId(), joinCode, level, maxPlayers, privateRoom, Settings, _logger, _metrics) { CreatedBy = createdBy };
+        var created = new Room(this, RoomIds.NewRoomId(), joinCode, level, maxPlayers, privateRoom, Settings, _logger, _metrics, Services) { CreatedBy = createdBy };
         _rooms.Add(created);
         _metrics.RecordRoomsOpen(1);
         RoomsLog.RoomOpened(_logger, created.Id, created.JoinCode, level, privateRoom, maxPlayers);

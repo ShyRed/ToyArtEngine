@@ -48,6 +48,7 @@ Deno.test("Edit Mode and a Test Run keep exactly one Remote Copy per remote reco
         transform: { chunkX: 0, chunkZ: 0, x: 0, y: 0, z: 0, rotation: identity },
         velocity: { x: 0, y: 0, z: 0 },
         components: [],
+        stableId: "",
       }],
       updates: [],
       despawns: [],

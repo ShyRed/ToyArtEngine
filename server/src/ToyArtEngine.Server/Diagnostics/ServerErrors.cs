@@ -6,7 +6,9 @@ namespace ToyArtEngine.Server.Diagnostics;
 /// Factories for every server error (TAE85xx–89xx, M06 contract §15) and the HTTP status each code
 /// answers. Titles match the headings in docs/errors.md. Messages never contain secrets (S2).
 /// This file: hosting (85xx) and storage (87xx); auth in <c>ServerErrors.Auth.cs</c>, Projects and
-/// Assets in <c>ServerErrors.Content.cs</c>, realtime and Rooms in <c>ServerErrors.Realtime.cs</c>.
+/// Assets in <c>ServerErrors.Content.cs</c>, realtime and Rooms in <c>ServerErrors.Realtime.cs</c>,
+/// Game Actions, ownership, Level flow and inventories in <c>ServerErrors.Gameplay.cs</c>, persistence
+/// and shutdown in <c>ServerErrors.Persistence.cs</c>.
 /// </summary>
 internal static partial class ServerErrors
 {
@@ -65,6 +67,31 @@ internal static partial class ServerErrors
         [ToyArtErrorCodes.SlowConsumer] = 503,
         [ToyArtErrorCodes.JsonDebugDisabled] = 403,
         [ToyArtErrorCodes.PlayerReplaced] = 409,
+        [ToyArtErrorCodes.ShuttingDown] = 503,
+        [ToyArtErrorCodes.LevelUnreadable] = 422,
+        [ToyArtErrorCodes.UnknownGameTag] = 404,
+        [ToyArtErrorCodes.GamePayloadMalformed] = 400,
+        [ToyArtErrorCodes.GameActionRefused] = 429,
+        [ToyArtErrorCodes.GameActionTimeout] = 504,
+        [ToyArtErrorCodes.GameActionFailed] = 500,
+        [ToyArtErrorCodes.TooManyPendingActions] = 429,
+        [ToyArtErrorCodes.GameSetupInvalid] = 500,
+        [ToyArtErrorCodes.NotTransferable] = 409,
+        [ToyArtErrorCodes.OwnershipHeld] = 409,
+        [ToyArtErrorCodes.OwnershipTooFar] = 422,
+        [ToyArtErrorCodes.OwnershipCooldown] = 429,
+        [ToyArtErrorCodes.ReleaseNotOwner] = 403,
+        [ToyArtErrorCodes.EntityMessageDropped] = 404,
+        [ToyArtErrorCodes.LevelChangeRefused] = 409,
+        [ToyArtErrorCodes.InventoryInvalidSlot] = 422,
+        [ToyArtErrorCodes.InventoryNotEnough] = 409,
+        [ToyArtErrorCodes.InventoryFull] = 409,
+        [ToyArtErrorCodes.UnknownItem] = 422,
+        [ToyArtErrorCodes.PersistenceWriteFailed] = 500,
+        [ToyArtErrorCodes.PersistenceLoadFailed] = 500,
+        [ToyArtErrorCodes.ShutdownIncomplete] = 500,
+        [ToyArtErrorCodes.EditLayerLimit] = 413,
+        [ToyArtErrorCodes.LevelReadyTimeout] = 408,
     };
 
     /// <summary>The HTTP status a code answers (§15); 500 for codes without one (startup-only codes).</summary>

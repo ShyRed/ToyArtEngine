@@ -18,9 +18,10 @@ internal sealed class EntityBaseline
 
 /// <summary>
 /// A Player in a Room, owned by the Room's tick loop: its connection (null in the grace window), its
-/// Player Character record and the per-connection Snapshot baseline (§9.7).
+/// Player Character record and the per-connection Snapshot baseline (§9.7). Partial (M10): the
+/// authority, gameplay and persistence streams add their per-member state in their own files.
 /// </summary>
-internal sealed class RoomMember
+internal sealed partial class RoomMember
 {
     /// <summary>Creates a member that needs a full Snapshot.</summary>
     /// <param name="player">The Player.</param>
@@ -64,6 +65,15 @@ internal sealed class RoomMember
 
     /// <summary>Server Unix ms of the first skipped Snapshot of the current run of skips; null when the last one was enqueued.</summary>
     public long? SkippingSinceMs { get; set; }
+
+    /// <summary>The client's reported RTT in ms (<c>Ping.rttMs</c>; 0 = unknown, ranked after every known value, M10 §6.3).</summary>
+    public int RttMs { get; set; }
+
+    /// <summary>Server Unix ms of the join (the host fallback: the member who joined earliest, §11.1).</summary>
+    public long JoinedAtMs { get; set; }
+
+    /// <summary>The Player save loaded for the join (§10.3), or null; the streams read it in their join hooks.</summary>
+    public Persistence.PlayerSave? JoinedSave { get; set; }
 
     /// <summary>When TAE8906, TAE8907 and TAE8912 were last logged per (code, Net Id), for the 10 s log limit.</summary>
     public Dictionary<(string Code, uint NetId), long> LastLogMs { get; } = [];

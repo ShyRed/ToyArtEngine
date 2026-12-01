@@ -63,6 +63,52 @@ public sealed class RealtimeOptions
 
     /// <summary>The sanity checks of owned updates (SRV-17).</summary>
     public RealtimeValidationOptions Validation { get; set; } = new();
+
+    /// <summary>The <see cref="LevelChange"/> value that lets the Room's host change Level.</summary>
+    public const string HostLevelChange = "Host";
+
+    /// <summary>The <see cref="LevelChange"/> value that lets every Player change Level.</summary>
+    public const string AnyPlayerLevelChange = "AnyPlayer";
+
+    /// <summary>The <see cref="LevelChange"/> value that lets only Rule Handlers change Level.</summary>
+    public const string ServerOnlyLevelChange = "ServerOnly";
+
+    /// <summary>Chebyshev Chunk radius of Interest Management (ADR 0076). TUNED 2.</summary>
+    public int InterestRadius { get; set; } = 2;
+
+    /// <summary>Entities at Chunk distance 2 or more are sent every this many Ticks. TUNED 2.</summary>
+    public int FarUpdateInterval { get; set; } = 2;
+
+    /// <summary>Interest Management (<c>Enabled = false</c> sends everything to everyone, as in M09).</summary>
+    public RealtimeInterestOptions Interest { get; set; } = new();
+
+    /// <summary>Farthest a requester's Player Character may be from an Entity it asks to own (m). TUNED 4.</summary>
+    public double MaxOwnershipDistance { get; set; } = 4;
+
+    /// <summary>Minimum time between two owner changes of one Entity. TUNED 250 ms.</summary>
+    public TimeSpan OwnershipCooldown { get; set; } = TimeSpan.FromMilliseconds(250);
+
+    /// <summary>A held Entity without owned state for this long is released (<c>idle</c>). TUNED 30 s.</summary>
+    public TimeSpan HeldIdleTimeout { get; set; } = TimeSpan.FromSeconds(30);
+
+    /// <summary>How long a Level change waits for every member to load. TUNED 30 s.</summary>
+    public TimeSpan LevelReadyTimeout { get; set; } = TimeSpan.FromSeconds(30);
+
+    /// <summary>Who may call <c>ChangeLevel</c>: <c>Host</c> (default), <c>AnyPlayer</c> or <c>ServerOnly</c>, case-insensitive.</summary>
+    public string LevelChange { get; set; } = HostLevelChange;
+
+    /// <summary>A Rule Handler not done after this answers TAE8922. Default 10 s.</summary>
+    public TimeSpan GameActionTimeout { get; set; } = TimeSpan.FromSeconds(10);
+
+    /// <summary>Game Actions one Player may have running; more answer TAE8924. Default 8.</summary>
+    public int MaxPendingActionsPerPlayer { get; set; } = 8;
+}
+
+/// <summary><c>ToyArt:Realtime:Interest</c>: Interest Management (NET-11, ADR 0076).</summary>
+public sealed class RealtimeInterestOptions
+{
+    /// <summary>False sends every Entity to every member (M09). Default true.</summary>
+    public bool Enabled { get; set; } = true;
 }
 
 /// <summary><c>ToyArt:Realtime:Validation</c>: speed, teleport and altitude checks of owned updates (§9.8).</summary>

@@ -60,4 +60,10 @@ public sealed class ToyArtOptions
 
     /// <summary>The realtime endpoint, Rooms and the sanity checks of owned updates (M09).</summary>
     public RealtimeOptions Realtime { get; set; } = new();
+
+    /// <summary>Game World persistence, Player saves and graceful shutdown (M10).</summary>
+    public PersistenceOptions Persistence { get; set; } = new();
+
+    /// <summary>Player inventories (M10).</summary>
+    public InventoryOptions Inventory { get; set; } = new();
 }

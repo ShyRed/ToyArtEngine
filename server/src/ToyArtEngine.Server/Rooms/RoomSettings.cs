@@ -38,6 +38,51 @@ internal sealed record RoomSettings
     /// <summary>The sanity checks of owned updates.</summary>
     public required SanityCheckSettings Checks { get; init; }
 
+    /// <summary>Interest Management on (M10 §7.1); false sends everything to everyone.</summary>
+    public bool InterestEnabled { get; init; } = true;
+
+    /// <summary>Chebyshev Chunk radius of Interest Management.</summary>
+    public int InterestRadius { get; init; } = 2;
+
+    /// <summary>Far Entities (Chunk distance ≥ 2) are sent every this many Ticks.</summary>
+    public int FarUpdateInterval { get; init; } = 2;
+
+    /// <summary>Farthest a requester may be from an Entity it asks to own (m).</summary>
+    public double MaxOwnershipDistance { get; init; } = 4;
+
+    /// <summary>Minimum ms between two owner changes of one Entity.</summary>
+    public long OwnershipCooldownMs { get; init; } = 250;
+
+    /// <summary>A held Entity without owned state for this many ms is released.</summary>
+    public long HeldIdleTimeoutMs { get; init; } = 30_000;
+
+    /// <summary>How long a Level change waits for every member, in ms.</summary>
+    public long LevelReadyTimeoutMs { get; init; } = 30_000;
+
+    /// <summary>Who may call <c>ChangeLevel</c>.</summary>
+    public LevelChangePolicy LevelChange { get; init; } = LevelChangePolicy.Host;
+
+    /// <summary>A Rule Handler not done after this many ms answers TAE8922.</summary>
+    public long GameActionTimeoutMs { get; init; } = 10_000;
+
+    /// <summary>Game Actions one Player may have running.</summary>
+    public int MaxPendingActionsPerPlayer { get; init; } = 8;
+
+    /// <summary>True when Game Worlds persist (<c>Persistence:Scope = Level</c>).</summary>
+    public bool PersistenceEnabled { get; init; } = true;
+
+    /// <summary>The flush period in ms.</summary>
+    public long FlushIntervalMs { get; init; } = 10_000;
+
+    /// <summary>Most Edit ops per Chunk.</summary>
+    public int MaxEditOpsPerChunk { get; init; } = 4096;
+
+    /// <summary>Inventory slots.</summary>
+    public int InventorySlots { get; init; } = 24;
+
+    /// <summary>The default item catalog's max stack.</summary>
+    public int DefaultMaxStack { get; init; } = 99;
+
     /// <summary>The settings of <paramref name="options"/> (already validated at startup).</summary>
     /// <param name="options">The bound options.</param>
     /// <returns>The Room settings.</returns>
@@ -57,6 +102,21 @@ internal sealed record RoomSettings
             EmptyRoomTimeoutMs = (long)realtime.EmptyRoomTimeout.TotalMilliseconds,
             ResumeGraceMs = (long)realtime.ResumeGrace.TotalMilliseconds,
             SlowConsumerTimeoutMs = (long)realtime.SlowConsumerTimeout.TotalMilliseconds,
+            InterestEnabled = realtime.Interest.Enabled,
+            InterestRadius = realtime.InterestRadius,
+            FarUpdateInterval = realtime.FarUpdateInterval,
+            MaxOwnershipDistance = realtime.MaxOwnershipDistance,
+            OwnershipCooldownMs = (long)realtime.OwnershipCooldown.TotalMilliseconds,
+            HeldIdleTimeoutMs = (long)realtime.HeldIdleTimeout.TotalMilliseconds,
+            LevelReadyTimeoutMs = (long)realtime.LevelReadyTimeout.TotalMilliseconds,
+            LevelChange = GameplayOptionsValidation.ParseLevelChange(realtime.LevelChange) ?? LevelChangePolicy.Host,
+            GameActionTimeoutMs = (long)realtime.GameActionTimeout.TotalMilliseconds,
+            MaxPendingActionsPerPlayer = realtime.MaxPendingActionsPerPlayer,
+            PersistenceEnabled = GameplayOptionsValidation.ParseScope(options.Persistence.Scope) ?? true,
+            FlushIntervalMs = (long)options.Persistence.FlushInterval.TotalMilliseconds,
+            MaxEditOpsPerChunk = options.Persistence.MaxEditOpsPerChunk,
+            InventorySlots = options.Inventory.Slots,
+            DefaultMaxStack = options.Inventory.DefaultMaxStack,
             Checks = new SanityCheckSettings
             {
                 MaxSpeed = validation.MaxSpeed,

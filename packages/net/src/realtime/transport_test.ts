@@ -173,7 +173,7 @@ Deno.test("a toServer message from the server is TAE8107", async () => {
   const realtime = await rig.connected();
   const logs = captureLogs();
   rig.server.connections[0].socket.send(
-    encodeMessage({ type: "Ping", data: { clientTimeMs: 1 } }).slice(),
+    encodeMessage({ type: "Ping", data: { clientTimeMs: 1, rttMs: 0 } }).slice(),
   );
   await rig.clock.advance(0);
   logs.dispose();

@@ -266,6 +266,7 @@ export function testSpawn(fields: Partial<EntitySpawn> & { readonly netId: numbe
     transform: netTransformAt({ x: 0, y: 1, z: 0 }),
     velocity: { x: 0, y: 0, z: 0 },
     components: [],
+    stableId: "",
     ...fields,
   };
 }
@@ -280,6 +281,7 @@ export function testUpdate(
     level: null,
     components: [],
     removedComponents: [],
+    owner: null,
     ...fields,
   };
 }

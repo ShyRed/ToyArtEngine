@@ -11,6 +11,7 @@
     "./packages/procgen",
     "./packages/world",
     "./packages/net",
+    "./packages/protocol",
     "./packages/ui",
     "./packages/editor",
     "./packages/engine",

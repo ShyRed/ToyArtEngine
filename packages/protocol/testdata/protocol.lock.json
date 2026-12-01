@@ -1,0 +1,148 @@
+{
+  "protocolVersion": 1,
+  "schemaHash": "2893da418ee6eac6",
+  "messages": [],
+  "structs": [
+    {
+      "name": "TablePoint",
+      "fields": [
+        {
+          "name": "x",
+          "type": "float32"
+        },
+        {
+          "name": "z",
+          "type": "float64"
+        }
+      ]
+    },
+    {
+      "name": "ItemDef",
+      "fields": [
+        {
+          "name": "id",
+          "type": "string"
+        },
+        {
+          "name": "nameKey",
+          "type": "string"
+        },
+        {
+          "name": "maxStack",
+          "type": "int32"
+        },
+        {
+          "name": "color",
+          "type": "enum:ToyColor"
+        },
+        {
+          "name": "icon",
+          "type": "optional<string>"
+        }
+      ]
+    }
+  ],
+  "enums": [
+    {
+      "name": "ToyColor",
+      "values": [
+        "red",
+        "green",
+        "blue"
+      ]
+    }
+  ],
+  "gameActions": [
+    {
+      "tag": 10001,
+      "name": "CollectMarble",
+      "request": [
+        {
+          "name": "stableId",
+          "type": "string"
+        },
+        {
+          "name": "at",
+          "type": "optional<struct:TablePoint>"
+        }
+      ],
+      "result": [
+        {
+          "name": "itemId",
+          "type": "string"
+        },
+        {
+          "name": "count",
+          "type": "int32"
+        },
+        {
+          "name": "total",
+          "type": "int64"
+        }
+      ]
+    },
+    {
+      "tag": 10002,
+      "name": "StoreBlob",
+      "request": [
+        {
+          "name": "data",
+          "type": "bytes"
+        },
+        {
+          "name": "tags",
+          "type": "array<string>"
+        },
+        {
+          "name": "points",
+          "type": "array<struct:TablePoint>"
+        },
+        {
+          "name": "seq",
+          "type": "uint32"
+        },
+        {
+          "name": "flag",
+          "type": "bool"
+        }
+      ],
+      "result": []
+    }
+  ],
+  "gameEvents": [
+    {
+      "tag": 10200,
+      "name": "MarbleCollected",
+      "fields": [
+        {
+          "name": "playerName",
+          "type": "string"
+        },
+        {
+          "name": "total",
+          "type": "int32"
+        },
+        {
+          "name": "color",
+          "type": "enum:ToyColor"
+        }
+      ]
+    }
+  ],
+  "entityMessages": [
+    {
+      "tag": 10100,
+      "name": "Bump",
+      "fields": [
+        {
+          "name": "x",
+          "type": "float32"
+        },
+        {
+          "name": "z",
+          "type": "float32"
+        }
+      ]
+    }
+  ]
+}

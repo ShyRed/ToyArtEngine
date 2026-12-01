@@ -287,6 +287,7 @@ function spawnOf(entity: FakeEntity): EntitySpawn {
       componentId,
       data: blob.data,
     })),
+    stableId: "",
   };
 }
 
@@ -306,5 +307,6 @@ function updateOf(entity: FakeEntity, sentAt: number): EntityUpdate | null {
     level: moved ? entity.level : null,
     components,
     removedComponents,
+    owner: null,
   };
 }

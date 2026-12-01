@@ -10,6 +10,10 @@
  * their member index; an absent optional is `nil`. Decoders accept fewer fields (defaults) and
  * more fields (ignored); every failure is a ToyArtError TAE8107 with the field path.
  *
+ * Also the descriptors of the engine's built-in Game Actions and events (M10 contract §3, §12.1),
+ * whose payloads travel as bytes inside the `GameAction`, `GameActionResult` and `GameEvent`
+ * envelopes.
+ *
  * @module
  */
 
@@ -41,12 +45,19 @@ import {
   requireStruct,
   takeNil,
 } from "../wire/protocol_runtime.ts";
+import {
+  defineGameAction,
+  defineGameEvent,
+  type GameActionDescriptor,
+  type GameEventDescriptor,
+  payloadCodec,
+} from "../game/descriptors.ts";
 
 /** The protocol version the handshake compares (`protocolVersion` in protocol/schema.ts). */
-export const PROTOCOL_VERSION = 1;
+export const PROTOCOL_VERSION = 2;
 
 /** First 16 hex chars of SHA-256 over the canonical schema description (diagnostics only). */
-export const PROTOCOL_SCHEMA_HASH = "1c322d7d4c338c8c";
+export const PROTOCOL_SCHEMA_HASH = "7246472f9a239428";
 
 /** Stable numeric message ids. */
 export const MessageId = {
@@ -68,6 +79,18 @@ export const MessageId = {
   OwnedUpdate: 16,
   Correction: 17,
   Disconnect: 18,
+  GameAction: 19,
+  GameActionResult: 20,
+  GameEvent: 21,
+  EntityMessage: 22,
+  EntityMessageDelivery: 23,
+  RequestOwnership: 24,
+  ReleaseOwnership: 25,
+  OwnershipChanged: 26,
+  EditOps: 27,
+  LevelChange: 28,
+  LevelReady: 29,
+  LevelStart: 30,
 } as const;
 
 /** How the server hosts Rooms. */
@@ -86,7 +109,8 @@ export type RefusalReason =
   | "jsonDebugDisabled"
   | "helloTimeout"
   | "serverFull"
-  | "malformed";
+  | "malformed"
+  | "shuttingDown";
 
 const refusalReasonValues: readonly RefusalReason[] = [
   "versionMismatch",
@@ -95,6 +119,7 @@ const refusalReasonValues: readonly RefusalReason[] = [
   "helloTimeout",
   "serverFull",
   "malformed",
+  "shuttingDown",
 ];
 const refusalReasonIndex: Readonly<Record<RefusalReason, number>> = {
   versionMismatch: 0,
@@ -103,6 +128,7 @@ const refusalReasonIndex: Readonly<Record<RefusalReason, number>> = {
   helloTimeout: 3,
   serverFull: 4,
   malformed: 5,
+  shuttingDown: 6,
 };
 
 /** Why a create or join failed. */
@@ -112,7 +138,8 @@ export type RoomRefusalReason =
   | "roomLimit"
   | "singlePlayer"
   | "invalidLevel"
-  | "busy";
+  | "busy"
+  | "levelUnavailable";
 
 const roomRefusalReasonValues: readonly RoomRefusalReason[] = [
   "notFound",
@@ -121,6 +148,7 @@ const roomRefusalReasonValues: readonly RoomRefusalReason[] = [
   "singlePlayer",
   "invalidLevel",
   "busy",
+  "levelUnavailable",
 ];
 const roomRefusalReasonIndex: Readonly<Record<RoomRefusalReason, number>> = {
   notFound: 0,
@@ -129,6 +157,7 @@ const roomRefusalReasonIndex: Readonly<Record<RoomRefusalReason, number>> = {
   singlePlayer: 3,
   invalidLevel: 4,
   busy: 5,
+  levelUnavailable: 6,
 };
 
 /** Why a Player left a Room. */
@@ -188,6 +217,66 @@ const disconnectReasonIndex: Readonly<Record<DisconnectReason, number>> = {
   serverShutdown: 6,
 };
 
+/** Why an Entity's Owner changed or did not. */
+export type OwnershipReason =
+  | "requested"
+  | "denied"
+  | "released"
+  | "delegated"
+  | "ownerLeft"
+  | "revoked"
+  | "levelChange"
+  | "idle";
+
+const ownershipReasonValues: readonly OwnershipReason[] = [
+  "requested",
+  "denied",
+  "released",
+  "delegated",
+  "ownerLeft",
+  "revoked",
+  "levelChange",
+  "idle",
+];
+const ownershipReasonIndex: Readonly<Record<OwnershipReason, number>> = {
+  requested: 0,
+  denied: 1,
+  released: 2,
+  delegated: 3,
+  ownerLeft: 4,
+  revoked: 5,
+  levelChange: 6,
+  idle: 7,
+};
+
+/** One Edit Layer operation. */
+export type EditOpKind = "place" | "remove" | "modify" | "terrain" | "kitPiece";
+
+const editOpKindValues: readonly EditOpKind[] = [
+  "place",
+  "remove",
+  "modify",
+  "terrain",
+  "kitPiece",
+];
+const editOpKindIndex: Readonly<Record<EditOpKind, number>> = {
+  place: 0,
+  remove: 1,
+  modify: 2,
+  terrain: 3,
+  kitPiece: 4,
+};
+
+/** Why the Room changes Level. */
+export type LevelChangeReason = "change" | "restart" | "roundEnd";
+
+const levelChangeReasonValues: readonly LevelChangeReason[] = ["change", "restart", "roundEnd"];
+const levelChangeReasonIndex: Readonly<Record<LevelChangeReason, number>> = {
+  change: 0,
+  restart: 1,
+  roundEnd: 2,
+};
+
 /** A Room as clients see it. */
 export interface RoomInfo {
   roomId: string;
@@ -204,6 +293,16 @@ export interface ComponentName {
   name: string;
 }
 
+/** Quantized transform: Chunk Key, Chunk-local x and z in mm, absolute y in mm, smallest-three rotation. */
+export interface NetTransform {
+  chunkX: number;
+  chunkZ: number;
+  x: number;
+  y: number;
+  z: number;
+  rotation: number;
+}
+
 /** A replicated Entity new to this connection. */
 export interface EntitySpawn {
   netId: number;
@@ -213,16 +312,7 @@ export interface EntitySpawn {
   transform: NetTransform;
   velocity: NetVector;
   components: ComponentBlob[];
-}
-
-/** Quantized transform: Chunk Key, Chunk-local x and z in mm, absolute y in mm, smallest-three rotation. */
-export interface NetTransform {
-  chunkX: number;
-  chunkZ: number;
-  x: number;
-  y: number;
-  z: number;
-  rotation: number;
+  stableId: string;
 }
 
 /** Velocity in mm/s. */
@@ -246,6 +336,7 @@ export interface EntityUpdate {
   level: string | null;
   components: ComponentBlob[];
   removedComponents: number[];
+  owner: number | null;
 }
 
 /** An Owner's state of one owned Entity. */
@@ -260,9 +351,48 @@ export interface OwnedEntityState {
   removedComponents: number[];
 }
 
+/** A failure: stable code, String Table key, parameters. */
+export interface GameError {
+  code: string;
+  key: string;
+  params: GameErrorParam[];
+}
+
+/** One named parameter of a Game error. */
+export interface GameErrorParam {
+  name: string;
+  value: string;
+}
+
+/** The last accepted state handed to a new Owner. */
+export interface EntityState {
+  transform: NetTransform;
+  velocity: NetVector;
+  components: ComponentBlob[];
+}
+
+/** One Edit Layer operation in a Chunk. */
+export interface EditOp {
+  chunkX: number;
+  chunkZ: number;
+  seq: number;
+  kind: EditOpKind;
+  stableId: string;
+  prefab: string;
+  transform: NetTransform | null;
+  components: ComponentBlob[];
+}
+
+/** One inventory slot (empty: itemId ""). */
+export interface InventorySlot {
+  itemId: string;
+  count: number;
+}
+
 /** Latency probe and heartbeat. */
 export interface Ping {
   clientTimeMs: number;
+  rttMs: number;
 }
 
 /** Reply to a Ping. */
@@ -355,6 +485,10 @@ export interface RoomJoined {
   playerNetId: number;
   serverTick: number;
   componentNames: ComponentName[];
+  spawn: NetTransform | null;
+  worldId: string;
+  hostPlayerId: number;
+  levelChangeId: number;
 }
 
 /** A create, join or quick join failed. */
@@ -411,6 +545,149 @@ export interface Disconnect {
   message: string;
 }
 
+/** A Game Action request. */
+export interface GameAction {
+  requestId: number;
+  actionTag: number;
+  payload: Uint8Array;
+}
+
+/** The answer to a Game Action. */
+export interface GameActionResult {
+  requestId: number;
+  actionTag: number;
+  ok: boolean;
+  payload: Uint8Array;
+  error: GameError | null;
+}
+
+/** A server push of a Game event. */
+export interface GameEvent {
+  serverTick: number;
+  eventTag: number;
+  payload: Uint8Array;
+}
+
+/** A typed message to whoever owns an Entity. */
+export interface EntityMessage {
+  netId: number;
+  messageTag: number;
+  payload: Uint8Array;
+}
+
+/** An Entity message routed to its Owner. */
+export interface EntityMessageDelivery {
+  serverTick: number;
+  fromPlayerId: number;
+  netId: number;
+  messageTag: number;
+  payload: Uint8Array;
+}
+
+/** Ask to own an Entity. */
+export interface RequestOwnership {
+  requestId: number;
+  netId: number;
+}
+
+/** Give an owned Entity back to its default authority. */
+export interface ReleaseOwnership {
+  requestId: number;
+  netId: number;
+}
+
+/** An ownership answer or an assignment to this client. */
+export interface OwnershipChanged {
+  requestId: number;
+  netId: number;
+  ownerPlayerId: number;
+  granted: boolean;
+  reason: OwnershipReason;
+  code: string;
+  state: EntityState | null;
+}
+
+/** Edit Layer operations of the Room's Game World. */
+export interface EditOps {
+  worldId: string;
+  full: boolean;
+  ops: EditOp[];
+}
+
+/** The Room changes Level; load it and answer LevelReady. */
+export interface LevelChange {
+  changeId: number;
+  level: string;
+  reason: LevelChangeReason;
+  readyTimeoutMs: number;
+}
+
+/** This client loaded the Level of a Level change. */
+export interface LevelReady {
+  changeId: number;
+  level: string;
+}
+
+/** Play starts on the new Level; place the Player Character. */
+export interface LevelStart {
+  changeId: number;
+  level: string;
+  worldId: string;
+  spawn: NetTransform | null;
+  serverTick: number;
+}
+
+/** The request of the Game Action ChangeLevel. */
+export interface ChangeLevelRequest {
+  level: string;
+  reason: LevelChangeReason;
+}
+
+/** The result of the Game Action ChangeLevel. */
+export interface ChangeLevelResult {
+}
+
+/** The request of the Game Action SaveNow. */
+export interface SaveNowRequest {
+}
+
+/** The result of the Game Action SaveNow. */
+export interface SaveNowResult {
+  savedAtMs: number;
+}
+
+/** The request of the Game Action InventoryMove. */
+export interface InventoryMoveRequest {
+  fromSlot: number;
+  toSlot: number;
+  count: number;
+}
+
+/** The result of the Game Action InventoryMove. */
+export interface InventoryMoveResult {
+}
+
+/** The request of the Game Action InventoryDiscard. */
+export interface InventoryDiscardRequest {
+  slot: number;
+  count: number;
+}
+
+/** The result of the Game Action InventoryDiscard. */
+export interface InventoryDiscardResult {
+}
+
+/** The payload of the Game event Saved. */
+export interface SavedEvent {
+  savedAtMs: number;
+}
+
+/** The payload of the Game event InventoryChanged. */
+export interface InventoryChangedEvent {
+  revision: number;
+  slots: InventorySlot[];
+}
+
 /** Any protocol message, tagged by `type`. */
 export type ProtocolMessage =
   | { type: "Ping"; data: Ping }
@@ -430,7 +707,19 @@ export type ProtocolMessage =
   | { type: "Snapshot"; data: Snapshot }
   | { type: "OwnedUpdate"; data: OwnedUpdate }
   | { type: "Correction"; data: Correction }
-  | { type: "Disconnect"; data: Disconnect };
+  | { type: "Disconnect"; data: Disconnect }
+  | { type: "GameAction"; data: GameAction }
+  | { type: "GameActionResult"; data: GameActionResult }
+  | { type: "GameEvent"; data: GameEvent }
+  | { type: "EntityMessage"; data: EntityMessage }
+  | { type: "EntityMessageDelivery"; data: EntityMessageDelivery }
+  | { type: "RequestOwnership"; data: RequestOwnership }
+  | { type: "ReleaseOwnership"; data: ReleaseOwnership }
+  | { type: "OwnershipChanged"; data: OwnershipChanged }
+  | { type: "EditOps"; data: EditOps }
+  | { type: "LevelChange"; data: LevelChange }
+  | { type: "LevelReady"; data: LevelReady }
+  | { type: "LevelStart"; data: LevelStart };
 
 /** The name of a message type. */
 export type ProtocolMessageType = ProtocolMessage["type"];
@@ -447,7 +736,12 @@ export type ToServerMessage = Extract<
       | "JoinRoom"
       | "QuickJoin"
       | "LeaveRoom"
-      | "OwnedUpdate";
+      | "OwnedUpdate"
+      | "GameAction"
+      | "EntityMessage"
+      | "RequestOwnership"
+      | "ReleaseOwnership"
+      | "LevelReady";
   }
 >;
 
@@ -465,7 +759,14 @@ export type ToClientMessage = Extract<
       | "RoomLeft"
       | "Snapshot"
       | "Correction"
-      | "Disconnect";
+      | "Disconnect"
+      | "GameActionResult"
+      | "GameEvent"
+      | "EntityMessageDelivery"
+      | "OwnershipChanged"
+      | "EditOps"
+      | "LevelChange"
+      | "LevelStart";
   }
 >;
 
@@ -488,6 +789,18 @@ const messageDirections: Readonly<Record<ProtocolMessageType, "toServer" | "toCl
   OwnedUpdate: "toServer",
   Correction: "toClient",
   Disconnect: "toClient",
+  GameAction: "toServer",
+  GameActionResult: "toClient",
+  GameEvent: "toClient",
+  EntityMessage: "toServer",
+  EntityMessageDelivery: "toClient",
+  RequestOwnership: "toServer",
+  ReleaseOwnership: "toServer",
+  OwnershipChanged: "toClient",
+  EditOps: "toClient",
+  LevelChange: "toClient",
+  LevelReady: "toServer",
+  LevelStart: "toClient",
 };
 
 const messageTypeById: ReadonlyMap<number, ProtocolMessageType> = new Map([
@@ -509,6 +822,18 @@ const messageTypeById: ReadonlyMap<number, ProtocolMessageType> = new Map([
   [16, "OwnedUpdate"],
   [17, "Correction"],
   [18, "Disconnect"],
+  [19, "GameAction"],
+  [20, "GameActionResult"],
+  [21, "GameEvent"],
+  [22, "EntityMessage"],
+  [23, "EntityMessageDelivery"],
+  [24, "RequestOwnership"],
+  [25, "ReleaseOwnership"],
+  [26, "OwnershipChanged"],
+  [27, "EditOps"],
+  [28, "LevelChange"],
+  [29, "LevelReady"],
+  [30, "LevelStart"],
 ]);
 
 /** The message's direction from the schema. */
@@ -598,6 +923,54 @@ export function encodeMessage(message: ProtocolMessage, writer?: MessagePackWrit
       target.writeInt(18);
       writeDisconnect(target, message.data);
       break;
+    case "GameAction":
+      target.writeInt(19);
+      writeGameAction(target, message.data);
+      break;
+    case "GameActionResult":
+      target.writeInt(20);
+      writeGameActionResult(target, message.data);
+      break;
+    case "GameEvent":
+      target.writeInt(21);
+      writeGameEvent(target, message.data);
+      break;
+    case "EntityMessage":
+      target.writeInt(22);
+      writeEntityMessage(target, message.data);
+      break;
+    case "EntityMessageDelivery":
+      target.writeInt(23);
+      writeEntityMessageDelivery(target, message.data);
+      break;
+    case "RequestOwnership":
+      target.writeInt(24);
+      writeRequestOwnership(target, message.data);
+      break;
+    case "ReleaseOwnership":
+      target.writeInt(25);
+      writeReleaseOwnership(target, message.data);
+      break;
+    case "OwnershipChanged":
+      target.writeInt(26);
+      writeOwnershipChanged(target, message.data);
+      break;
+    case "EditOps":
+      target.writeInt(27);
+      writeEditOps(target, message.data);
+      break;
+    case "LevelChange":
+      target.writeInt(28);
+      writeLevelChange(target, message.data);
+      break;
+    case "LevelReady":
+      target.writeInt(29);
+      writeLevelReady(target, message.data);
+      break;
+    case "LevelStart":
+      target.writeInt(30);
+      writeLevelStart(target, message.data);
+      break;
   }
   return target.view();
 }
@@ -669,6 +1042,42 @@ export function decodeMessage(bytes: Uint8Array, limits?: Partial<WireLimits>): 
       case "Disconnect":
         message = { type, data: readDisconnect(reader) };
         break;
+      case "GameAction":
+        message = { type, data: readGameAction(reader) };
+        break;
+      case "GameActionResult":
+        message = { type, data: readGameActionResult(reader) };
+        break;
+      case "GameEvent":
+        message = { type, data: readGameEvent(reader) };
+        break;
+      case "EntityMessage":
+        message = { type, data: readEntityMessage(reader) };
+        break;
+      case "EntityMessageDelivery":
+        message = { type, data: readEntityMessageDelivery(reader) };
+        break;
+      case "RequestOwnership":
+        message = { type, data: readRequestOwnership(reader) };
+        break;
+      case "ReleaseOwnership":
+        message = { type, data: readReleaseOwnership(reader) };
+        break;
+      case "OwnershipChanged":
+        message = { type, data: readOwnershipChanged(reader) };
+        break;
+      case "EditOps":
+        message = { type, data: readEditOps(reader) };
+        break;
+      case "LevelChange":
+        message = { type, data: readLevelChange(reader) };
+        break;
+      case "LevelReady":
+        message = { type, data: readLevelReady(reader) };
+        break;
+      case "LevelStart":
+        message = { type, data: readLevelStart(reader) };
+        break;
     }
   } catch (error) {
     throw withPathSegment(error, type);
@@ -739,6 +1148,42 @@ export function encodeMessageJson(message: ProtocolMessage): string {
       break;
     case "Disconnect":
       data = toJsonDisconnect(message.data);
+      break;
+    case "GameAction":
+      data = toJsonGameAction(message.data);
+      break;
+    case "GameActionResult":
+      data = toJsonGameActionResult(message.data);
+      break;
+    case "GameEvent":
+      data = toJsonGameEvent(message.data);
+      break;
+    case "EntityMessage":
+      data = toJsonEntityMessage(message.data);
+      break;
+    case "EntityMessageDelivery":
+      data = toJsonEntityMessageDelivery(message.data);
+      break;
+    case "RequestOwnership":
+      data = toJsonRequestOwnership(message.data);
+      break;
+    case "ReleaseOwnership":
+      data = toJsonReleaseOwnership(message.data);
+      break;
+    case "OwnershipChanged":
+      data = toJsonOwnershipChanged(message.data);
+      break;
+    case "EditOps":
+      data = toJsonEditOps(message.data);
+      break;
+    case "LevelChange":
+      data = toJsonLevelChange(message.data);
+      break;
+    case "LevelReady":
+      data = toJsonLevelReady(message.data);
+      break;
+    case "LevelStart":
+      data = toJsonLevelStart(message.data);
       break;
   }
   return JSON.stringify({ type: message.type, data });
@@ -823,6 +1268,42 @@ export function decodeMessageJson(text: string, limits?: Partial<WireLimits>): P
       case "Disconnect":
         message = { type: "Disconnect", data: fromJsonDisconnect(data) };
         break;
+      case "GameAction":
+        message = { type: "GameAction", data: fromJsonGameAction(data) };
+        break;
+      case "GameActionResult":
+        message = { type: "GameActionResult", data: fromJsonGameActionResult(data) };
+        break;
+      case "GameEvent":
+        message = { type: "GameEvent", data: fromJsonGameEvent(data) };
+        break;
+      case "EntityMessage":
+        message = { type: "EntityMessage", data: fromJsonEntityMessage(data) };
+        break;
+      case "EntityMessageDelivery":
+        message = { type: "EntityMessageDelivery", data: fromJsonEntityMessageDelivery(data) };
+        break;
+      case "RequestOwnership":
+        message = { type: "RequestOwnership", data: fromJsonRequestOwnership(data) };
+        break;
+      case "ReleaseOwnership":
+        message = { type: "ReleaseOwnership", data: fromJsonReleaseOwnership(data) };
+        break;
+      case "OwnershipChanged":
+        message = { type: "OwnershipChanged", data: fromJsonOwnershipChanged(data) };
+        break;
+      case "EditOps":
+        message = { type: "EditOps", data: fromJsonEditOps(data) };
+        break;
+      case "LevelChange":
+        message = { type: "LevelChange", data: fromJsonLevelChange(data) };
+        break;
+      case "LevelReady":
+        message = { type: "LevelReady", data: fromJsonLevelReady(data) };
+        break;
+      case "LevelStart":
+        message = { type: "LevelStart", data: fromJsonLevelStart(data) };
+        break;
     }
   } catch (error) {
     throw withPathSegment(error, type);
@@ -889,6 +1370,42 @@ function checkMessage(message: ProtocolMessage): void {
         return;
       case "Disconnect":
         checkDisconnect(message.data);
+        return;
+      case "GameAction":
+        checkGameAction(message.data);
+        return;
+      case "GameActionResult":
+        checkGameActionResult(message.data);
+        return;
+      case "GameEvent":
+        checkGameEvent(message.data);
+        return;
+      case "EntityMessage":
+        checkEntityMessage(message.data);
+        return;
+      case "EntityMessageDelivery":
+        checkEntityMessageDelivery(message.data);
+        return;
+      case "RequestOwnership":
+        checkRequestOwnership(message.data);
+        return;
+      case "ReleaseOwnership":
+        checkReleaseOwnership(message.data);
+        return;
+      case "OwnershipChanged":
+        checkOwnershipChanged(message.data);
+        return;
+      case "EditOps":
+        checkEditOps(message.data);
+        return;
+      case "LevelChange":
+        checkLevelChange(message.data);
+        return;
+      case "LevelReady":
+        checkLevelReady(message.data);
+        return;
+      case "LevelStart":
+        checkLevelStart(message.data);
         return;
       default:
         throw invalidMessage("", null, `unknown message type ${JSON.stringify(type)}`);
@@ -1072,142 +1589,6 @@ function fromJsonComponentName(json: unknown): ComponentName {
   }
 }
 
-function writeEntitySpawn(writer: MessagePackWriter, value: EntitySpawn): void {
-  writer.writeArrayHeader(7);
-  writer.writeInt(value.netId);
-  writer.writeInt(value.ownerPlayerId);
-  writer.writeString(value.prefab);
-  writer.writeString(value.level);
-  writeNetTransform(writer, value.transform);
-  writeNetVector(writer, value.velocity);
-  {
-    const items0 = value.components;
-    writer.writeArrayHeader(items0.length);
-    for (let i0 = 0; i0 < items0.length; i0++) {
-      writeComponentBlob(writer, items0[i0]);
-    }
-  }
-}
-
-function readEntitySpawn(reader: MessagePackReader): EntitySpawn {
-  const count = reader.readArrayHeader();
-  let at = "";
-  try {
-    at = "netId";
-    const v0 = count > 0 ? reader.readInt() : 0;
-    at = "ownerPlayerId";
-    const v1 = count > 1 ? reader.readInt() : 0;
-    at = "prefab";
-    const v2 = count > 2 ? reader.readString() : "";
-    at = "level";
-    const v3 = count > 3 ? reader.readString() : "";
-    at = "transform";
-    const v4 = count > 4 ? readNetTransform(reader) : requireStruct(reader.offset);
-    at = "velocity";
-    const v5 = count > 5 ? readNetVector(reader) : requireStruct(reader.offset);
-    at = "components";
-    const v6 = count > 6 ? readComponentBlobArray64(reader) : [];
-    at = "";
-    for (let extra = 7; extra < count; extra++) reader.skip();
-    reader.endContainer();
-    return {
-      netId: v0,
-      ownerPlayerId: v1,
-      prefab: v2,
-      level: v3,
-      transform: v4,
-      velocity: v5,
-      components: v6,
-    };
-  } catch (error) {
-    throw withPathSegment(error, at);
-  }
-}
-
-function checkEntitySpawn(value: EntitySpawn): void {
-  checkObject(value);
-  let at = "";
-  try {
-    at = "netId";
-    checkInt(value.netId, 1, 4294967295);
-    at = "ownerPlayerId";
-    checkInt(value.ownerPlayerId, 0, 2147483647);
-    at = "prefab";
-    checkString(value.prefab, 128);
-    at = "level";
-    checkString(value.level, 128);
-    at = "transform";
-    checkNetTransform(value.transform);
-    at = "velocity";
-    checkNetVector(value.velocity);
-    at = "components";
-    {
-      const items0 = value.components;
-      const length0 = checkArray(items0, 64);
-      for (let i0 = 0; i0 < length0; i0++) {
-        try {
-          checkComponentBlob(items0[i0]);
-        } catch (error) {
-          throw withPathSegment(error, i0);
-        }
-      }
-    }
-  } catch (error) {
-    throw withPathSegment(error, at);
-  }
-}
-
-function toJsonEntitySpawn(value: EntitySpawn): Record<string, unknown> {
-  return {
-    netId: value.netId,
-    ownerPlayerId: value.ownerPlayerId,
-    prefab: value.prefab,
-    level: value.level,
-    transform: toJsonNetTransform(value.transform),
-    velocity: toJsonNetVector(value.velocity),
-    components: value.components.map((item) => toJsonComponentBlob(item)),
-  };
-}
-
-function fromJsonEntitySpawn(json: unknown): EntitySpawn {
-  const object = jsonObject(json);
-  let at = "";
-  try {
-    at = "netId";
-    const j0 = jsonField(object, "netId");
-    const v0 = j0 === undefined ? 0 : jsonNumber(j0);
-    at = "ownerPlayerId";
-    const j1 = jsonField(object, "ownerPlayerId");
-    const v1 = j1 === undefined ? 0 : jsonNumber(j1);
-    at = "prefab";
-    const j2 = jsonField(object, "prefab");
-    const v2 = j2 === undefined ? "" : jsonString(j2);
-    at = "level";
-    const j3 = jsonField(object, "level");
-    const v3 = j3 === undefined ? "" : jsonString(j3);
-    at = "transform";
-    const j4 = jsonField(object, "transform");
-    const v4 = j4 === undefined ? requireStruct(null) : fromJsonNetTransform(j4);
-    at = "velocity";
-    const j5 = jsonField(object, "velocity");
-    const v5 = j5 === undefined ? requireStruct(null) : fromJsonNetVector(j5);
-    at = "components";
-    const j6 = jsonField(object, "components");
-    const v6 = j6 === undefined ? [] : fromJsonComponentBlobArray64(j6);
-    return {
-      netId: v0,
-      ownerPlayerId: v1,
-      prefab: v2,
-      level: v3,
-      transform: v4,
-      velocity: v5,
-      components: v6,
-    };
-  } catch (error) {
-    throw withPathSegment(error, at);
-  }
-}
-
 function writeNetTransform(writer: MessagePackWriter, value: NetTransform): void {
   writer.writeArrayHeader(6);
   writer.writeInt(value.chunkX);
@@ -1311,6 +1692,153 @@ function fromJsonNetTransform(json: unknown): NetTransform {
       y: v3,
       z: v4,
       rotation: v5,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function writeEntitySpawn(writer: MessagePackWriter, value: EntitySpawn): void {
+  writer.writeArrayHeader(8);
+  writer.writeInt(value.netId);
+  writer.writeInt(value.ownerPlayerId);
+  writer.writeString(value.prefab);
+  writer.writeString(value.level);
+  writeNetTransform(writer, value.transform);
+  writeNetVector(writer, value.velocity);
+  {
+    const items0 = value.components;
+    writer.writeArrayHeader(items0.length);
+    for (let i0 = 0; i0 < items0.length; i0++) {
+      writeComponentBlob(writer, items0[i0]);
+    }
+  }
+  writer.writeString(value.stableId);
+}
+
+function readEntitySpawn(reader: MessagePackReader): EntitySpawn {
+  const count = reader.readArrayHeader();
+  let at = "";
+  try {
+    at = "netId";
+    const v0 = count > 0 ? reader.readInt() : 0;
+    at = "ownerPlayerId";
+    const v1 = count > 1 ? reader.readInt() : 0;
+    at = "prefab";
+    const v2 = count > 2 ? reader.readString() : "";
+    at = "level";
+    const v3 = count > 3 ? reader.readString() : "";
+    at = "transform";
+    const v4 = count > 4 ? readNetTransform(reader) : requireStruct(reader.offset);
+    at = "velocity";
+    const v5 = count > 5 ? readNetVector(reader) : requireStruct(reader.offset);
+    at = "components";
+    const v6 = count > 6 ? readComponentBlobArray64(reader) : [];
+    at = "stableId";
+    const v7 = count > 7 ? reader.readString() : "";
+    at = "";
+    for (let extra = 8; extra < count; extra++) reader.skip();
+    reader.endContainer();
+    return {
+      netId: v0,
+      ownerPlayerId: v1,
+      prefab: v2,
+      level: v3,
+      transform: v4,
+      velocity: v5,
+      components: v6,
+      stableId: v7,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function checkEntitySpawn(value: EntitySpawn): void {
+  checkObject(value);
+  let at = "";
+  try {
+    at = "netId";
+    checkInt(value.netId, 1, 4294967295);
+    at = "ownerPlayerId";
+    checkInt(value.ownerPlayerId, 0, 2147483647);
+    at = "prefab";
+    checkString(value.prefab, 128);
+    at = "level";
+    checkString(value.level, 128);
+    at = "transform";
+    checkNetTransform(value.transform);
+    at = "velocity";
+    checkNetVector(value.velocity);
+    at = "components";
+    {
+      const items0 = value.components;
+      const length0 = checkArray(items0, 64);
+      for (let i0 = 0; i0 < length0; i0++) {
+        try {
+          checkComponentBlob(items0[i0]);
+        } catch (error) {
+          throw withPathSegment(error, i0);
+        }
+      }
+    }
+    at = "stableId";
+    checkString(value.stableId, 128);
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function toJsonEntitySpawn(value: EntitySpawn): Record<string, unknown> {
+  return {
+    netId: value.netId,
+    ownerPlayerId: value.ownerPlayerId,
+    prefab: value.prefab,
+    level: value.level,
+    transform: toJsonNetTransform(value.transform),
+    velocity: toJsonNetVector(value.velocity),
+    components: value.components.map((item) => toJsonComponentBlob(item)),
+    stableId: value.stableId,
+  };
+}
+
+function fromJsonEntitySpawn(json: unknown): EntitySpawn {
+  const object = jsonObject(json);
+  let at = "";
+  try {
+    at = "netId";
+    const j0 = jsonField(object, "netId");
+    const v0 = j0 === undefined ? 0 : jsonNumber(j0);
+    at = "ownerPlayerId";
+    const j1 = jsonField(object, "ownerPlayerId");
+    const v1 = j1 === undefined ? 0 : jsonNumber(j1);
+    at = "prefab";
+    const j2 = jsonField(object, "prefab");
+    const v2 = j2 === undefined ? "" : jsonString(j2);
+    at = "level";
+    const j3 = jsonField(object, "level");
+    const v3 = j3 === undefined ? "" : jsonString(j3);
+    at = "transform";
+    const j4 = jsonField(object, "transform");
+    const v4 = j4 === undefined ? requireStruct(null) : fromJsonNetTransform(j4);
+    at = "velocity";
+    const j5 = jsonField(object, "velocity");
+    const v5 = j5 === undefined ? requireStruct(null) : fromJsonNetVector(j5);
+    at = "components";
+    const j6 = jsonField(object, "components");
+    const v6 = j6 === undefined ? [] : fromJsonComponentBlobArray64(j6);
+    at = "stableId";
+    const j7 = jsonField(object, "stableId");
+    const v7 = j7 === undefined ? "" : jsonString(j7);
+    return {
+      netId: v0,
+      ownerPlayerId: v1,
+      prefab: v2,
+      level: v3,
+      transform: v4,
+      velocity: v5,
+      components: v6,
+      stableId: v7,
     };
   } catch (error) {
     throw withPathSegment(error, at);
@@ -1459,7 +1987,7 @@ function fromJsonComponentBlob(json: unknown): ComponentBlob {
 }
 
 function writeEntityUpdate(writer: MessagePackWriter, value: EntityUpdate): void {
-  writer.writeArrayHeader(6);
+  writer.writeArrayHeader(7);
   writer.writeInt(value.netId);
   if (value.transform == null) writer.writeNil();
   else {
@@ -1487,6 +2015,10 @@ function writeEntityUpdate(writer: MessagePackWriter, value: EntityUpdate): void
       writer.writeInt(items0[i0]);
     }
   }
+  if (value.owner == null) writer.writeNil();
+  else {
+    writer.writeInt(value.owner);
+  }
 }
 
 function readEntityUpdate(reader: MessagePackReader): EntityUpdate {
@@ -1505,8 +2037,10 @@ function readEntityUpdate(reader: MessagePackReader): EntityUpdate {
     const v4 = count > 4 ? readComponentBlobArray64(reader) : [];
     at = "removedComponents";
     const v5 = count > 5 ? readInt32Array64(reader) : [];
+    at = "owner";
+    const v6 = count > 6 ? (takeNil(reader) ? null : reader.readInt()) : null;
     at = "";
-    for (let extra = 6; extra < count; extra++) reader.skip();
+    for (let extra = 7; extra < count; extra++) reader.skip();
     reader.endContainer();
     return {
       netId: v0,
@@ -1515,6 +2049,7 @@ function readEntityUpdate(reader: MessagePackReader): EntityUpdate {
       level: v3,
       components: v4,
       removedComponents: v5,
+      owner: v6,
     };
   } catch (error) {
     throw withPathSegment(error, at);
@@ -1563,6 +2098,10 @@ function checkEntityUpdate(value: EntityUpdate): void {
         }
       }
     }
+    at = "owner";
+    if (value.owner != null) {
+      checkInt(value.owner, 0, 2147483647);
+    }
   } catch (error) {
     throw withPathSegment(error, at);
   }
@@ -1576,6 +2115,7 @@ function toJsonEntityUpdate(value: EntityUpdate): Record<string, unknown> {
     level: value.level == null ? null : value.level,
     components: value.components.map((item) => toJsonComponentBlob(item)),
     removedComponents: [...value.removedComponents],
+    owner: value.owner == null ? null : value.owner,
   };
 }
 
@@ -1601,6 +2141,9 @@ function fromJsonEntityUpdate(json: unknown): EntityUpdate {
     at = "removedComponents";
     const j5 = jsonField(object, "removedComponents");
     const v5 = j5 === undefined ? [] : fromJsonInt32Array64(j5);
+    at = "owner";
+    const j6 = jsonField(object, "owner");
+    const v6 = j6 === undefined ? null : (j6 === null ? null : jsonNumber(j6));
     return {
       netId: v0,
       transform: v1,
@@ -1608,6 +2151,7 @@ function fromJsonEntityUpdate(json: unknown): EntityUpdate {
       level: v3,
       components: v4,
       removedComponents: v5,
+      owner: v6,
     };
   } catch (error) {
     throw withPathSegment(error, at);
@@ -1787,9 +2331,476 @@ function fromJsonOwnedEntityState(json: unknown): OwnedEntityState {
   }
 }
 
+function writeGameError(writer: MessagePackWriter, value: GameError): void {
+  writer.writeArrayHeader(3);
+  writer.writeString(value.code);
+  writer.writeString(value.key);
+  {
+    const items0 = value.params;
+    writer.writeArrayHeader(items0.length);
+    for (let i0 = 0; i0 < items0.length; i0++) {
+      writeGameErrorParam(writer, items0[i0]);
+    }
+  }
+}
+
+function readGameError(reader: MessagePackReader): GameError {
+  const count = reader.readArrayHeader();
+  let at = "";
+  try {
+    at = "code";
+    const v0 = count > 0 ? reader.readString() : "";
+    at = "key";
+    const v1 = count > 1 ? reader.readString() : "";
+    at = "params";
+    const v2 = count > 2 ? readGameErrorParamArray16(reader) : [];
+    at = "";
+    for (let extra = 3; extra < count; extra++) reader.skip();
+    reader.endContainer();
+    return {
+      code: v0,
+      key: v1,
+      params: v2,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function checkGameError(value: GameError): void {
+  checkObject(value);
+  let at = "";
+  try {
+    at = "code";
+    checkString(value.code, 16);
+    at = "key";
+    checkString(value.key, 128);
+    at = "params";
+    {
+      const items0 = value.params;
+      const length0 = checkArray(items0, 16);
+      for (let i0 = 0; i0 < length0; i0++) {
+        try {
+          checkGameErrorParam(items0[i0]);
+        } catch (error) {
+          throw withPathSegment(error, i0);
+        }
+      }
+    }
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function toJsonGameError(value: GameError): Record<string, unknown> {
+  return {
+    code: value.code,
+    key: value.key,
+    params: value.params.map((item) => toJsonGameErrorParam(item)),
+  };
+}
+
+function fromJsonGameError(json: unknown): GameError {
+  const object = jsonObject(json);
+  let at = "";
+  try {
+    at = "code";
+    const j0 = jsonField(object, "code");
+    const v0 = j0 === undefined ? "" : jsonString(j0);
+    at = "key";
+    const j1 = jsonField(object, "key");
+    const v1 = j1 === undefined ? "" : jsonString(j1);
+    at = "params";
+    const j2 = jsonField(object, "params");
+    const v2 = j2 === undefined ? [] : fromJsonGameErrorParamArray16(j2);
+    return {
+      code: v0,
+      key: v1,
+      params: v2,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function writeGameErrorParam(writer: MessagePackWriter, value: GameErrorParam): void {
+  writer.writeArrayHeader(2);
+  writer.writeString(value.name);
+  writer.writeString(value.value);
+}
+
+function readGameErrorParam(reader: MessagePackReader): GameErrorParam {
+  const count = reader.readArrayHeader();
+  let at = "";
+  try {
+    at = "name";
+    const v0 = count > 0 ? reader.readString() : "";
+    at = "value";
+    const v1 = count > 1 ? reader.readString() : "";
+    at = "";
+    for (let extra = 2; extra < count; extra++) reader.skip();
+    reader.endContainer();
+    return {
+      name: v0,
+      value: v1,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function checkGameErrorParam(value: GameErrorParam): void {
+  checkObject(value);
+  let at = "";
+  try {
+    at = "name";
+    checkString(value.name, 32);
+    at = "value";
+    checkString(value.value, 256);
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function toJsonGameErrorParam(value: GameErrorParam): Record<string, unknown> {
+  return {
+    name: value.name,
+    value: value.value,
+  };
+}
+
+function fromJsonGameErrorParam(json: unknown): GameErrorParam {
+  const object = jsonObject(json);
+  let at = "";
+  try {
+    at = "name";
+    const j0 = jsonField(object, "name");
+    const v0 = j0 === undefined ? "" : jsonString(j0);
+    at = "value";
+    const j1 = jsonField(object, "value");
+    const v1 = j1 === undefined ? "" : jsonString(j1);
+    return {
+      name: v0,
+      value: v1,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function writeEntityState(writer: MessagePackWriter, value: EntityState): void {
+  writer.writeArrayHeader(3);
+  writeNetTransform(writer, value.transform);
+  writeNetVector(writer, value.velocity);
+  {
+    const items0 = value.components;
+    writer.writeArrayHeader(items0.length);
+    for (let i0 = 0; i0 < items0.length; i0++) {
+      writeComponentBlob(writer, items0[i0]);
+    }
+  }
+}
+
+function readEntityState(reader: MessagePackReader): EntityState {
+  const count = reader.readArrayHeader();
+  let at = "";
+  try {
+    at = "transform";
+    const v0 = count > 0 ? readNetTransform(reader) : requireStruct(reader.offset);
+    at = "velocity";
+    const v1 = count > 1 ? readNetVector(reader) : requireStruct(reader.offset);
+    at = "components";
+    const v2 = count > 2 ? readComponentBlobArray64(reader) : [];
+    at = "";
+    for (let extra = 3; extra < count; extra++) reader.skip();
+    reader.endContainer();
+    return {
+      transform: v0,
+      velocity: v1,
+      components: v2,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function checkEntityState(value: EntityState): void {
+  checkObject(value);
+  let at = "";
+  try {
+    at = "transform";
+    checkNetTransform(value.transform);
+    at = "velocity";
+    checkNetVector(value.velocity);
+    at = "components";
+    {
+      const items0 = value.components;
+      const length0 = checkArray(items0, 64);
+      for (let i0 = 0; i0 < length0; i0++) {
+        try {
+          checkComponentBlob(items0[i0]);
+        } catch (error) {
+          throw withPathSegment(error, i0);
+        }
+      }
+    }
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function toJsonEntityState(value: EntityState): Record<string, unknown> {
+  return {
+    transform: toJsonNetTransform(value.transform),
+    velocity: toJsonNetVector(value.velocity),
+    components: value.components.map((item) => toJsonComponentBlob(item)),
+  };
+}
+
+function fromJsonEntityState(json: unknown): EntityState {
+  const object = jsonObject(json);
+  let at = "";
+  try {
+    at = "transform";
+    const j0 = jsonField(object, "transform");
+    const v0 = j0 === undefined ? requireStruct(null) : fromJsonNetTransform(j0);
+    at = "velocity";
+    const j1 = jsonField(object, "velocity");
+    const v1 = j1 === undefined ? requireStruct(null) : fromJsonNetVector(j1);
+    at = "components";
+    const j2 = jsonField(object, "components");
+    const v2 = j2 === undefined ? [] : fromJsonComponentBlobArray64(j2);
+    return {
+      transform: v0,
+      velocity: v1,
+      components: v2,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function writeEditOp(writer: MessagePackWriter, value: EditOp): void {
+  writer.writeArrayHeader(8);
+  writer.writeInt(value.chunkX);
+  writer.writeInt(value.chunkZ);
+  writer.writeInt(value.seq);
+  writer.writeInt(editOpKindIndex[value.kind]);
+  writer.writeString(value.stableId);
+  writer.writeString(value.prefab);
+  if (value.transform == null) writer.writeNil();
+  else {
+    writeNetTransform(writer, value.transform);
+  }
+  {
+    const items0 = value.components;
+    writer.writeArrayHeader(items0.length);
+    for (let i0 = 0; i0 < items0.length; i0++) {
+      writeComponentBlob(writer, items0[i0]);
+    }
+  }
+}
+
+function readEditOp(reader: MessagePackReader): EditOp {
+  const count = reader.readArrayHeader();
+  let at = "";
+  try {
+    at = "chunkX";
+    const v0 = count > 0 ? reader.readInt() : 0;
+    at = "chunkZ";
+    const v1 = count > 1 ? reader.readInt() : 0;
+    at = "seq";
+    const v2 = count > 2 ? reader.readInt() : 0;
+    at = "kind";
+    const v3 = count > 3 ? readEnum(reader, editOpKindValues) : editOpKindValues[0];
+    at = "stableId";
+    const v4 = count > 4 ? reader.readString() : "";
+    at = "prefab";
+    const v5 = count > 5 ? reader.readString() : "";
+    at = "transform";
+    const v6 = count > 6 ? (takeNil(reader) ? null : readNetTransform(reader)) : null;
+    at = "components";
+    const v7 = count > 7 ? readComponentBlobArray64(reader) : [];
+    at = "";
+    for (let extra = 8; extra < count; extra++) reader.skip();
+    reader.endContainer();
+    return {
+      chunkX: v0,
+      chunkZ: v1,
+      seq: v2,
+      kind: v3,
+      stableId: v4,
+      prefab: v5,
+      transform: v6,
+      components: v7,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function checkEditOp(value: EditOp): void {
+  checkObject(value);
+  let at = "";
+  try {
+    at = "chunkX";
+    checkInt(value.chunkX, -2147483648, 2147483647);
+    at = "chunkZ";
+    checkInt(value.chunkZ, -2147483648, 2147483647);
+    at = "seq";
+    checkInt(value.seq, 1, 4294967295);
+    at = "kind";
+    checkEnum(value.kind, editOpKindIndex);
+    at = "stableId";
+    checkString(value.stableId, 128);
+    at = "prefab";
+    checkString(value.prefab, 128);
+    at = "transform";
+    if (value.transform != null) {
+      checkNetTransform(value.transform);
+    }
+    at = "components";
+    {
+      const items0 = value.components;
+      const length0 = checkArray(items0, 64);
+      for (let i0 = 0; i0 < length0; i0++) {
+        try {
+          checkComponentBlob(items0[i0]);
+        } catch (error) {
+          throw withPathSegment(error, i0);
+        }
+      }
+    }
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function toJsonEditOp(value: EditOp): Record<string, unknown> {
+  return {
+    chunkX: value.chunkX,
+    chunkZ: value.chunkZ,
+    seq: value.seq,
+    kind: value.kind,
+    stableId: value.stableId,
+    prefab: value.prefab,
+    transform: value.transform == null ? null : toJsonNetTransform(value.transform),
+    components: value.components.map((item) => toJsonComponentBlob(item)),
+  };
+}
+
+function fromJsonEditOp(json: unknown): EditOp {
+  const object = jsonObject(json);
+  let at = "";
+  try {
+    at = "chunkX";
+    const j0 = jsonField(object, "chunkX");
+    const v0 = j0 === undefined ? 0 : jsonNumber(j0);
+    at = "chunkZ";
+    const j1 = jsonField(object, "chunkZ");
+    const v1 = j1 === undefined ? 0 : jsonNumber(j1);
+    at = "seq";
+    const j2 = jsonField(object, "seq");
+    const v2 = j2 === undefined ? 0 : jsonNumber(j2);
+    at = "kind";
+    const j3 = jsonField(object, "kind");
+    const v3 = j3 === undefined ? editOpKindValues[0] : jsonEnum(j3, editOpKindValues);
+    at = "stableId";
+    const j4 = jsonField(object, "stableId");
+    const v4 = j4 === undefined ? "" : jsonString(j4);
+    at = "prefab";
+    const j5 = jsonField(object, "prefab");
+    const v5 = j5 === undefined ? "" : jsonString(j5);
+    at = "transform";
+    const j6 = jsonField(object, "transform");
+    const v6 = j6 === undefined ? null : (j6 === null ? null : fromJsonNetTransform(j6));
+    at = "components";
+    const j7 = jsonField(object, "components");
+    const v7 = j7 === undefined ? [] : fromJsonComponentBlobArray64(j7);
+    return {
+      chunkX: v0,
+      chunkZ: v1,
+      seq: v2,
+      kind: v3,
+      stableId: v4,
+      prefab: v5,
+      transform: v6,
+      components: v7,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function writeInventorySlot(writer: MessagePackWriter, value: InventorySlot): void {
+  writer.writeArrayHeader(2);
+  writer.writeString(value.itemId);
+  writer.writeInt(value.count);
+}
+
+function readInventorySlot(reader: MessagePackReader): InventorySlot {
+  const count = reader.readArrayHeader();
+  let at = "";
+  try {
+    at = "itemId";
+    const v0 = count > 0 ? reader.readString() : "";
+    at = "count";
+    const v1 = count > 1 ? reader.readInt() : 0;
+    at = "";
+    for (let extra = 2; extra < count; extra++) reader.skip();
+    reader.endContainer();
+    return {
+      itemId: v0,
+      count: v1,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function checkInventorySlot(value: InventorySlot): void {
+  checkObject(value);
+  let at = "";
+  try {
+    at = "itemId";
+    checkString(value.itemId, 64);
+    at = "count";
+    checkInt(value.count, 0, 2147483647);
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function toJsonInventorySlot(value: InventorySlot): Record<string, unknown> {
+  return {
+    itemId: value.itemId,
+    count: value.count,
+  };
+}
+
+function fromJsonInventorySlot(json: unknown): InventorySlot {
+  const object = jsonObject(json);
+  let at = "";
+  try {
+    at = "itemId";
+    const j0 = jsonField(object, "itemId");
+    const v0 = j0 === undefined ? "" : jsonString(j0);
+    at = "count";
+    const j1 = jsonField(object, "count");
+    const v1 = j1 === undefined ? 0 : jsonNumber(j1);
+    return {
+      itemId: v0,
+      count: v1,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
 function writePing(writer: MessagePackWriter, value: Ping): void {
-  writer.writeArrayHeader(1);
+  writer.writeArrayHeader(2);
   writer.writeInt(value.clientTimeMs);
+  writer.writeInt(value.rttMs);
 }
 
 function readPing(reader: MessagePackReader): Ping {
@@ -1798,11 +2809,14 @@ function readPing(reader: MessagePackReader): Ping {
   try {
     at = "clientTimeMs";
     const v0 = count > 0 ? reader.readInt() : 0;
+    at = "rttMs";
+    const v1 = count > 1 ? reader.readInt() : 0;
     at = "";
-    for (let extra = 1; extra < count; extra++) reader.skip();
+    for (let extra = 2; extra < count; extra++) reader.skip();
     reader.endContainer();
     return {
       clientTimeMs: v0,
+      rttMs: v1,
     };
   } catch (error) {
     throw withPathSegment(error, at);
@@ -1815,6 +2829,8 @@ function checkPing(value: Ping): void {
   try {
     at = "clientTimeMs";
     checkInt(value.clientTimeMs, -9007199254740991, 9007199254740991);
+    at = "rttMs";
+    checkInt(value.rttMs, 0, 60000);
   } catch (error) {
     throw withPathSegment(error, at);
   }
@@ -1823,6 +2839,7 @@ function checkPing(value: Ping): void {
 function toJsonPing(value: Ping): Record<string, unknown> {
   return {
     clientTimeMs: value.clientTimeMs,
+    rttMs: value.rttMs,
   };
 }
 
@@ -1833,8 +2850,12 @@ function fromJsonPing(json: unknown): Ping {
     at = "clientTimeMs";
     const j0 = jsonField(object, "clientTimeMs");
     const v0 = j0 === undefined ? 0 : jsonNumber(j0);
+    at = "rttMs";
+    const j1 = jsonField(object, "rttMs");
+    const v1 = j1 === undefined ? 0 : jsonNumber(j1);
     return {
       clientTimeMs: v0,
+      rttMs: v1,
     };
   } catch (error) {
     throw withPathSegment(error, at);
@@ -2804,7 +3825,7 @@ function fromJsonQuickJoin(json: unknown): QuickJoin {
 }
 
 function writeRoomJoined(writer: MessagePackWriter, value: RoomJoined): void {
-  writer.writeArrayHeader(6);
+  writer.writeArrayHeader(10);
   writer.writeInt(value.requestId);
   writeRoomInfo(writer, value.room);
   writer.writeInt(value.playerId);
@@ -2817,6 +3838,13 @@ function writeRoomJoined(writer: MessagePackWriter, value: RoomJoined): void {
       writeComponentName(writer, items0[i0]);
     }
   }
+  if (value.spawn == null) writer.writeNil();
+  else {
+    writeNetTransform(writer, value.spawn);
+  }
+  writer.writeString(value.worldId);
+  writer.writeInt(value.hostPlayerId);
+  writer.writeInt(value.levelChangeId);
 }
 
 function readRoomJoined(reader: MessagePackReader): RoomJoined {
@@ -2835,8 +3863,16 @@ function readRoomJoined(reader: MessagePackReader): RoomJoined {
     const v4 = count > 4 ? reader.readInt() : 0;
     at = "componentNames";
     const v5 = count > 5 ? readComponentNameArray4096(reader) : [];
+    at = "spawn";
+    const v6 = count > 6 ? (takeNil(reader) ? null : readNetTransform(reader)) : null;
+    at = "worldId";
+    const v7 = count > 7 ? reader.readString() : "";
+    at = "hostPlayerId";
+    const v8 = count > 8 ? reader.readInt() : 0;
+    at = "levelChangeId";
+    const v9 = count > 9 ? reader.readInt() : 0;
     at = "";
-    for (let extra = 6; extra < count; extra++) reader.skip();
+    for (let extra = 10; extra < count; extra++) reader.skip();
     reader.endContainer();
     return {
       requestId: v0,
@@ -2845,6 +3881,10 @@ function readRoomJoined(reader: MessagePackReader): RoomJoined {
       playerNetId: v3,
       serverTick: v4,
       componentNames: v5,
+      spawn: v6,
+      worldId: v7,
+      hostPlayerId: v8,
+      levelChangeId: v9,
     };
   } catch (error) {
     throw withPathSegment(error, at);
@@ -2877,6 +3917,16 @@ function checkRoomJoined(value: RoomJoined): void {
         }
       }
     }
+    at = "spawn";
+    if (value.spawn != null) {
+      checkNetTransform(value.spawn);
+    }
+    at = "worldId";
+    checkString(value.worldId, 128);
+    at = "hostPlayerId";
+    checkInt(value.hostPlayerId, 0, 2147483647);
+    at = "levelChangeId";
+    checkInt(value.levelChangeId, 0, 4294967295);
   } catch (error) {
     throw withPathSegment(error, at);
   }
@@ -2890,6 +3940,10 @@ function toJsonRoomJoined(value: RoomJoined): Record<string, unknown> {
     playerNetId: value.playerNetId,
     serverTick: value.serverTick,
     componentNames: value.componentNames.map((item) => toJsonComponentName(item)),
+    spawn: value.spawn == null ? null : toJsonNetTransform(value.spawn),
+    worldId: value.worldId,
+    hostPlayerId: value.hostPlayerId,
+    levelChangeId: value.levelChangeId,
   };
 }
 
@@ -2915,6 +3969,18 @@ function fromJsonRoomJoined(json: unknown): RoomJoined {
     at = "componentNames";
     const j5 = jsonField(object, "componentNames");
     const v5 = j5 === undefined ? [] : fromJsonComponentNameArray4096(j5);
+    at = "spawn";
+    const j6 = jsonField(object, "spawn");
+    const v6 = j6 === undefined ? null : (j6 === null ? null : fromJsonNetTransform(j6));
+    at = "worldId";
+    const j7 = jsonField(object, "worldId");
+    const v7 = j7 === undefined ? "" : jsonString(j7);
+    at = "hostPlayerId";
+    const j8 = jsonField(object, "hostPlayerId");
+    const v8 = j8 === undefined ? 0 : jsonNumber(j8);
+    at = "levelChangeId";
+    const j9 = jsonField(object, "levelChangeId");
+    const v9 = j9 === undefined ? 0 : jsonNumber(j9);
     return {
       requestId: v0,
       room: v1,
@@ -2922,6 +3988,10 @@ function fromJsonRoomJoined(json: unknown): RoomJoined {
       playerNetId: v3,
       serverTick: v4,
       componentNames: v5,
+      spawn: v6,
+      worldId: v7,
+      hostPlayerId: v8,
+      levelChangeId: v9,
     };
   } catch (error) {
     throw withPathSegment(error, at);
@@ -3597,6 +4667,1479 @@ function fromJsonDisconnect(json: unknown): Disconnect {
   }
 }
 
+function writeGameAction(writer: MessagePackWriter, value: GameAction): void {
+  writer.writeArrayHeader(3);
+  writer.writeInt(value.requestId);
+  writer.writeInt(value.actionTag);
+  writer.writeBytes(value.payload);
+}
+
+function readGameAction(reader: MessagePackReader): GameAction {
+  const count = reader.readArrayHeader();
+  let at = "";
+  try {
+    at = "requestId";
+    const v0 = count > 0 ? reader.readInt() : 0;
+    at = "actionTag";
+    const v1 = count > 1 ? reader.readInt() : 0;
+    at = "payload";
+    const v2 = count > 2 ? reader.readBytes() : new Uint8Array(0);
+    at = "";
+    for (let extra = 3; extra < count; extra++) reader.skip();
+    reader.endContainer();
+    return {
+      requestId: v0,
+      actionTag: v1,
+      payload: v2,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function checkGameAction(value: GameAction): void {
+  checkObject(value);
+  let at = "";
+  try {
+    at = "requestId";
+    checkInt(value.requestId, 1, 4294967295);
+    at = "actionTag";
+    checkInt(value.actionTag, 1, 2147483647);
+    at = "payload";
+    checkBytes(value.payload, 16384);
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function toJsonGameAction(value: GameAction): Record<string, unknown> {
+  return {
+    requestId: value.requestId,
+    actionTag: value.actionTag,
+    payload: encodeBase64(value.payload),
+  };
+}
+
+function fromJsonGameAction(json: unknown): GameAction {
+  const object = jsonObject(json);
+  let at = "";
+  try {
+    at = "requestId";
+    const j0 = jsonField(object, "requestId");
+    const v0 = j0 === undefined ? 0 : jsonNumber(j0);
+    at = "actionTag";
+    const j1 = jsonField(object, "actionTag");
+    const v1 = j1 === undefined ? 0 : jsonNumber(j1);
+    at = "payload";
+    const j2 = jsonField(object, "payload");
+    const v2 = j2 === undefined ? new Uint8Array(0) : jsonBytes(j2);
+    return {
+      requestId: v0,
+      actionTag: v1,
+      payload: v2,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function writeGameActionResult(writer: MessagePackWriter, value: GameActionResult): void {
+  writer.writeArrayHeader(5);
+  writer.writeInt(value.requestId);
+  writer.writeInt(value.actionTag);
+  writer.writeBool(value.ok);
+  writer.writeBytes(value.payload);
+  if (value.error == null) writer.writeNil();
+  else {
+    writeGameError(writer, value.error);
+  }
+}
+
+function readGameActionResult(reader: MessagePackReader): GameActionResult {
+  const count = reader.readArrayHeader();
+  let at = "";
+  try {
+    at = "requestId";
+    const v0 = count > 0 ? reader.readInt() : 0;
+    at = "actionTag";
+    const v1 = count > 1 ? reader.readInt() : 0;
+    at = "ok";
+    const v2 = count > 2 ? reader.readBool() : false;
+    at = "payload";
+    const v3 = count > 3 ? reader.readBytes() : new Uint8Array(0);
+    at = "error";
+    const v4 = count > 4 ? (takeNil(reader) ? null : readGameError(reader)) : null;
+    at = "";
+    for (let extra = 5; extra < count; extra++) reader.skip();
+    reader.endContainer();
+    return {
+      requestId: v0,
+      actionTag: v1,
+      ok: v2,
+      payload: v3,
+      error: v4,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function checkGameActionResult(value: GameActionResult): void {
+  checkObject(value);
+  let at = "";
+  try {
+    at = "requestId";
+    checkInt(value.requestId, 1, 4294967295);
+    at = "actionTag";
+    checkInt(value.actionTag, 1, 2147483647);
+    at = "ok";
+    checkBool(value.ok);
+    at = "payload";
+    checkBytes(value.payload, 16384);
+    at = "error";
+    if (value.error != null) {
+      checkGameError(value.error);
+    }
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function toJsonGameActionResult(value: GameActionResult): Record<string, unknown> {
+  return {
+    requestId: value.requestId,
+    actionTag: value.actionTag,
+    ok: value.ok,
+    payload: encodeBase64(value.payload),
+    error: value.error == null ? null : toJsonGameError(value.error),
+  };
+}
+
+function fromJsonGameActionResult(json: unknown): GameActionResult {
+  const object = jsonObject(json);
+  let at = "";
+  try {
+    at = "requestId";
+    const j0 = jsonField(object, "requestId");
+    const v0 = j0 === undefined ? 0 : jsonNumber(j0);
+    at = "actionTag";
+    const j1 = jsonField(object, "actionTag");
+    const v1 = j1 === undefined ? 0 : jsonNumber(j1);
+    at = "ok";
+    const j2 = jsonField(object, "ok");
+    const v2 = j2 === undefined ? false : jsonBool(j2);
+    at = "payload";
+    const j3 = jsonField(object, "payload");
+    const v3 = j3 === undefined ? new Uint8Array(0) : jsonBytes(j3);
+    at = "error";
+    const j4 = jsonField(object, "error");
+    const v4 = j4 === undefined ? null : (j4 === null ? null : fromJsonGameError(j4));
+    return {
+      requestId: v0,
+      actionTag: v1,
+      ok: v2,
+      payload: v3,
+      error: v4,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function writeGameEvent(writer: MessagePackWriter, value: GameEvent): void {
+  writer.writeArrayHeader(3);
+  writer.writeInt(value.serverTick);
+  writer.writeInt(value.eventTag);
+  writer.writeBytes(value.payload);
+}
+
+function readGameEvent(reader: MessagePackReader): GameEvent {
+  const count = reader.readArrayHeader();
+  let at = "";
+  try {
+    at = "serverTick";
+    const v0 = count > 0 ? reader.readInt() : 0;
+    at = "eventTag";
+    const v1 = count > 1 ? reader.readInt() : 0;
+    at = "payload";
+    const v2 = count > 2 ? reader.readBytes() : new Uint8Array(0);
+    at = "";
+    for (let extra = 3; extra < count; extra++) reader.skip();
+    reader.endContainer();
+    return {
+      serverTick: v0,
+      eventTag: v1,
+      payload: v2,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function checkGameEvent(value: GameEvent): void {
+  checkObject(value);
+  let at = "";
+  try {
+    at = "serverTick";
+    checkInt(value.serverTick, 0, 4294967295);
+    at = "eventTag";
+    checkInt(value.eventTag, 1, 2147483647);
+    at = "payload";
+    checkBytes(value.payload, 16384);
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function toJsonGameEvent(value: GameEvent): Record<string, unknown> {
+  return {
+    serverTick: value.serverTick,
+    eventTag: value.eventTag,
+    payload: encodeBase64(value.payload),
+  };
+}
+
+function fromJsonGameEvent(json: unknown): GameEvent {
+  const object = jsonObject(json);
+  let at = "";
+  try {
+    at = "serverTick";
+    const j0 = jsonField(object, "serverTick");
+    const v0 = j0 === undefined ? 0 : jsonNumber(j0);
+    at = "eventTag";
+    const j1 = jsonField(object, "eventTag");
+    const v1 = j1 === undefined ? 0 : jsonNumber(j1);
+    at = "payload";
+    const j2 = jsonField(object, "payload");
+    const v2 = j2 === undefined ? new Uint8Array(0) : jsonBytes(j2);
+    return {
+      serverTick: v0,
+      eventTag: v1,
+      payload: v2,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function writeEntityMessage(writer: MessagePackWriter, value: EntityMessage): void {
+  writer.writeArrayHeader(3);
+  writer.writeInt(value.netId);
+  writer.writeInt(value.messageTag);
+  writer.writeBytes(value.payload);
+}
+
+function readEntityMessage(reader: MessagePackReader): EntityMessage {
+  const count = reader.readArrayHeader();
+  let at = "";
+  try {
+    at = "netId";
+    const v0 = count > 0 ? reader.readInt() : 0;
+    at = "messageTag";
+    const v1 = count > 1 ? reader.readInt() : 0;
+    at = "payload";
+    const v2 = count > 2 ? reader.readBytes() : new Uint8Array(0);
+    at = "";
+    for (let extra = 3; extra < count; extra++) reader.skip();
+    reader.endContainer();
+    return {
+      netId: v0,
+      messageTag: v1,
+      payload: v2,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function checkEntityMessage(value: EntityMessage): void {
+  checkObject(value);
+  let at = "";
+  try {
+    at = "netId";
+    checkInt(value.netId, 1, 4294967295);
+    at = "messageTag";
+    checkInt(value.messageTag, 1, 2147483647);
+    at = "payload";
+    checkBytes(value.payload, 4096);
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function toJsonEntityMessage(value: EntityMessage): Record<string, unknown> {
+  return {
+    netId: value.netId,
+    messageTag: value.messageTag,
+    payload: encodeBase64(value.payload),
+  };
+}
+
+function fromJsonEntityMessage(json: unknown): EntityMessage {
+  const object = jsonObject(json);
+  let at = "";
+  try {
+    at = "netId";
+    const j0 = jsonField(object, "netId");
+    const v0 = j0 === undefined ? 0 : jsonNumber(j0);
+    at = "messageTag";
+    const j1 = jsonField(object, "messageTag");
+    const v1 = j1 === undefined ? 0 : jsonNumber(j1);
+    at = "payload";
+    const j2 = jsonField(object, "payload");
+    const v2 = j2 === undefined ? new Uint8Array(0) : jsonBytes(j2);
+    return {
+      netId: v0,
+      messageTag: v1,
+      payload: v2,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function writeEntityMessageDelivery(writer: MessagePackWriter, value: EntityMessageDelivery): void {
+  writer.writeArrayHeader(5);
+  writer.writeInt(value.serverTick);
+  writer.writeInt(value.fromPlayerId);
+  writer.writeInt(value.netId);
+  writer.writeInt(value.messageTag);
+  writer.writeBytes(value.payload);
+}
+
+function readEntityMessageDelivery(reader: MessagePackReader): EntityMessageDelivery {
+  const count = reader.readArrayHeader();
+  let at = "";
+  try {
+    at = "serverTick";
+    const v0 = count > 0 ? reader.readInt() : 0;
+    at = "fromPlayerId";
+    const v1 = count > 1 ? reader.readInt() : 0;
+    at = "netId";
+    const v2 = count > 2 ? reader.readInt() : 0;
+    at = "messageTag";
+    const v3 = count > 3 ? reader.readInt() : 0;
+    at = "payload";
+    const v4 = count > 4 ? reader.readBytes() : new Uint8Array(0);
+    at = "";
+    for (let extra = 5; extra < count; extra++) reader.skip();
+    reader.endContainer();
+    return {
+      serverTick: v0,
+      fromPlayerId: v1,
+      netId: v2,
+      messageTag: v3,
+      payload: v4,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function checkEntityMessageDelivery(value: EntityMessageDelivery): void {
+  checkObject(value);
+  let at = "";
+  try {
+    at = "serverTick";
+    checkInt(value.serverTick, 0, 4294967295);
+    at = "fromPlayerId";
+    checkInt(value.fromPlayerId, 0, 2147483647);
+    at = "netId";
+    checkInt(value.netId, 1, 4294967295);
+    at = "messageTag";
+    checkInt(value.messageTag, 1, 2147483647);
+    at = "payload";
+    checkBytes(value.payload, 4096);
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function toJsonEntityMessageDelivery(value: EntityMessageDelivery): Record<string, unknown> {
+  return {
+    serverTick: value.serverTick,
+    fromPlayerId: value.fromPlayerId,
+    netId: value.netId,
+    messageTag: value.messageTag,
+    payload: encodeBase64(value.payload),
+  };
+}
+
+function fromJsonEntityMessageDelivery(json: unknown): EntityMessageDelivery {
+  const object = jsonObject(json);
+  let at = "";
+  try {
+    at = "serverTick";
+    const j0 = jsonField(object, "serverTick");
+    const v0 = j0 === undefined ? 0 : jsonNumber(j0);
+    at = "fromPlayerId";
+    const j1 = jsonField(object, "fromPlayerId");
+    const v1 = j1 === undefined ? 0 : jsonNumber(j1);
+    at = "netId";
+    const j2 = jsonField(object, "netId");
+    const v2 = j2 === undefined ? 0 : jsonNumber(j2);
+    at = "messageTag";
+    const j3 = jsonField(object, "messageTag");
+    const v3 = j3 === undefined ? 0 : jsonNumber(j3);
+    at = "payload";
+    const j4 = jsonField(object, "payload");
+    const v4 = j4 === undefined ? new Uint8Array(0) : jsonBytes(j4);
+    return {
+      serverTick: v0,
+      fromPlayerId: v1,
+      netId: v2,
+      messageTag: v3,
+      payload: v4,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function writeRequestOwnership(writer: MessagePackWriter, value: RequestOwnership): void {
+  writer.writeArrayHeader(2);
+  writer.writeInt(value.requestId);
+  writer.writeInt(value.netId);
+}
+
+function readRequestOwnership(reader: MessagePackReader): RequestOwnership {
+  const count = reader.readArrayHeader();
+  let at = "";
+  try {
+    at = "requestId";
+    const v0 = count > 0 ? reader.readInt() : 0;
+    at = "netId";
+    const v1 = count > 1 ? reader.readInt() : 0;
+    at = "";
+    for (let extra = 2; extra < count; extra++) reader.skip();
+    reader.endContainer();
+    return {
+      requestId: v0,
+      netId: v1,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function checkRequestOwnership(value: RequestOwnership): void {
+  checkObject(value);
+  let at = "";
+  try {
+    at = "requestId";
+    checkInt(value.requestId, 1, 4294967295);
+    at = "netId";
+    checkInt(value.netId, 1, 4294967295);
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function toJsonRequestOwnership(value: RequestOwnership): Record<string, unknown> {
+  return {
+    requestId: value.requestId,
+    netId: value.netId,
+  };
+}
+
+function fromJsonRequestOwnership(json: unknown): RequestOwnership {
+  const object = jsonObject(json);
+  let at = "";
+  try {
+    at = "requestId";
+    const j0 = jsonField(object, "requestId");
+    const v0 = j0 === undefined ? 0 : jsonNumber(j0);
+    at = "netId";
+    const j1 = jsonField(object, "netId");
+    const v1 = j1 === undefined ? 0 : jsonNumber(j1);
+    return {
+      requestId: v0,
+      netId: v1,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function writeReleaseOwnership(writer: MessagePackWriter, value: ReleaseOwnership): void {
+  writer.writeArrayHeader(2);
+  writer.writeInt(value.requestId);
+  writer.writeInt(value.netId);
+}
+
+function readReleaseOwnership(reader: MessagePackReader): ReleaseOwnership {
+  const count = reader.readArrayHeader();
+  let at = "";
+  try {
+    at = "requestId";
+    const v0 = count > 0 ? reader.readInt() : 0;
+    at = "netId";
+    const v1 = count > 1 ? reader.readInt() : 0;
+    at = "";
+    for (let extra = 2; extra < count; extra++) reader.skip();
+    reader.endContainer();
+    return {
+      requestId: v0,
+      netId: v1,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function checkReleaseOwnership(value: ReleaseOwnership): void {
+  checkObject(value);
+  let at = "";
+  try {
+    at = "requestId";
+    checkInt(value.requestId, 1, 4294967295);
+    at = "netId";
+    checkInt(value.netId, 1, 4294967295);
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function toJsonReleaseOwnership(value: ReleaseOwnership): Record<string, unknown> {
+  return {
+    requestId: value.requestId,
+    netId: value.netId,
+  };
+}
+
+function fromJsonReleaseOwnership(json: unknown): ReleaseOwnership {
+  const object = jsonObject(json);
+  let at = "";
+  try {
+    at = "requestId";
+    const j0 = jsonField(object, "requestId");
+    const v0 = j0 === undefined ? 0 : jsonNumber(j0);
+    at = "netId";
+    const j1 = jsonField(object, "netId");
+    const v1 = j1 === undefined ? 0 : jsonNumber(j1);
+    return {
+      requestId: v0,
+      netId: v1,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function writeOwnershipChanged(writer: MessagePackWriter, value: OwnershipChanged): void {
+  writer.writeArrayHeader(7);
+  writer.writeInt(value.requestId);
+  writer.writeInt(value.netId);
+  writer.writeInt(value.ownerPlayerId);
+  writer.writeBool(value.granted);
+  writer.writeInt(ownershipReasonIndex[value.reason]);
+  writer.writeString(value.code);
+  if (value.state == null) writer.writeNil();
+  else {
+    writeEntityState(writer, value.state);
+  }
+}
+
+function readOwnershipChanged(reader: MessagePackReader): OwnershipChanged {
+  const count = reader.readArrayHeader();
+  let at = "";
+  try {
+    at = "requestId";
+    const v0 = count > 0 ? reader.readInt() : 0;
+    at = "netId";
+    const v1 = count > 1 ? reader.readInt() : 0;
+    at = "ownerPlayerId";
+    const v2 = count > 2 ? reader.readInt() : 0;
+    at = "granted";
+    const v3 = count > 3 ? reader.readBool() : false;
+    at = "reason";
+    const v4 = count > 4 ? readEnum(reader, ownershipReasonValues) : ownershipReasonValues[0];
+    at = "code";
+    const v5 = count > 5 ? reader.readString() : "";
+    at = "state";
+    const v6 = count > 6 ? (takeNil(reader) ? null : readEntityState(reader)) : null;
+    at = "";
+    for (let extra = 7; extra < count; extra++) reader.skip();
+    reader.endContainer();
+    return {
+      requestId: v0,
+      netId: v1,
+      ownerPlayerId: v2,
+      granted: v3,
+      reason: v4,
+      code: v5,
+      state: v6,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function checkOwnershipChanged(value: OwnershipChanged): void {
+  checkObject(value);
+  let at = "";
+  try {
+    at = "requestId";
+    checkInt(value.requestId, 0, 4294967295);
+    at = "netId";
+    checkInt(value.netId, 1, 4294967295);
+    at = "ownerPlayerId";
+    checkInt(value.ownerPlayerId, 0, 2147483647);
+    at = "granted";
+    checkBool(value.granted);
+    at = "reason";
+    checkEnum(value.reason, ownershipReasonIndex);
+    at = "code";
+    checkString(value.code, 16);
+    at = "state";
+    if (value.state != null) {
+      checkEntityState(value.state);
+    }
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function toJsonOwnershipChanged(value: OwnershipChanged): Record<string, unknown> {
+  return {
+    requestId: value.requestId,
+    netId: value.netId,
+    ownerPlayerId: value.ownerPlayerId,
+    granted: value.granted,
+    reason: value.reason,
+    code: value.code,
+    state: value.state == null ? null : toJsonEntityState(value.state),
+  };
+}
+
+function fromJsonOwnershipChanged(json: unknown): OwnershipChanged {
+  const object = jsonObject(json);
+  let at = "";
+  try {
+    at = "requestId";
+    const j0 = jsonField(object, "requestId");
+    const v0 = j0 === undefined ? 0 : jsonNumber(j0);
+    at = "netId";
+    const j1 = jsonField(object, "netId");
+    const v1 = j1 === undefined ? 0 : jsonNumber(j1);
+    at = "ownerPlayerId";
+    const j2 = jsonField(object, "ownerPlayerId");
+    const v2 = j2 === undefined ? 0 : jsonNumber(j2);
+    at = "granted";
+    const j3 = jsonField(object, "granted");
+    const v3 = j3 === undefined ? false : jsonBool(j3);
+    at = "reason";
+    const j4 = jsonField(object, "reason");
+    const v4 = j4 === undefined ? ownershipReasonValues[0] : jsonEnum(j4, ownershipReasonValues);
+    at = "code";
+    const j5 = jsonField(object, "code");
+    const v5 = j5 === undefined ? "" : jsonString(j5);
+    at = "state";
+    const j6 = jsonField(object, "state");
+    const v6 = j6 === undefined ? null : (j6 === null ? null : fromJsonEntityState(j6));
+    return {
+      requestId: v0,
+      netId: v1,
+      ownerPlayerId: v2,
+      granted: v3,
+      reason: v4,
+      code: v5,
+      state: v6,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function writeEditOps(writer: MessagePackWriter, value: EditOps): void {
+  writer.writeArrayHeader(3);
+  writer.writeString(value.worldId);
+  writer.writeBool(value.full);
+  {
+    const items0 = value.ops;
+    writer.writeArrayHeader(items0.length);
+    for (let i0 = 0; i0 < items0.length; i0++) {
+      writeEditOp(writer, items0[i0]);
+    }
+  }
+}
+
+function readEditOps(reader: MessagePackReader): EditOps {
+  const count = reader.readArrayHeader();
+  let at = "";
+  try {
+    at = "worldId";
+    const v0 = count > 0 ? reader.readString() : "";
+    at = "full";
+    const v1 = count > 1 ? reader.readBool() : false;
+    at = "ops";
+    const v2 = count > 2 ? readEditOpArray4096(reader) : [];
+    at = "";
+    for (let extra = 3; extra < count; extra++) reader.skip();
+    reader.endContainer();
+    return {
+      worldId: v0,
+      full: v1,
+      ops: v2,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function checkEditOps(value: EditOps): void {
+  checkObject(value);
+  let at = "";
+  try {
+    at = "worldId";
+    checkString(value.worldId, 128);
+    at = "full";
+    checkBool(value.full);
+    at = "ops";
+    {
+      const items0 = value.ops;
+      const length0 = checkArray(items0, 4096);
+      for (let i0 = 0; i0 < length0; i0++) {
+        try {
+          checkEditOp(items0[i0]);
+        } catch (error) {
+          throw withPathSegment(error, i0);
+        }
+      }
+    }
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function toJsonEditOps(value: EditOps): Record<string, unknown> {
+  return {
+    worldId: value.worldId,
+    full: value.full,
+    ops: value.ops.map((item) => toJsonEditOp(item)),
+  };
+}
+
+function fromJsonEditOps(json: unknown): EditOps {
+  const object = jsonObject(json);
+  let at = "";
+  try {
+    at = "worldId";
+    const j0 = jsonField(object, "worldId");
+    const v0 = j0 === undefined ? "" : jsonString(j0);
+    at = "full";
+    const j1 = jsonField(object, "full");
+    const v1 = j1 === undefined ? false : jsonBool(j1);
+    at = "ops";
+    const j2 = jsonField(object, "ops");
+    const v2 = j2 === undefined ? [] : fromJsonEditOpArray4096(j2);
+    return {
+      worldId: v0,
+      full: v1,
+      ops: v2,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function writeLevelChange(writer: MessagePackWriter, value: LevelChange): void {
+  writer.writeArrayHeader(4);
+  writer.writeInt(value.changeId);
+  writer.writeString(value.level);
+  writer.writeInt(levelChangeReasonIndex[value.reason]);
+  writer.writeInt(value.readyTimeoutMs);
+}
+
+function readLevelChange(reader: MessagePackReader): LevelChange {
+  const count = reader.readArrayHeader();
+  let at = "";
+  try {
+    at = "changeId";
+    const v0 = count > 0 ? reader.readInt() : 0;
+    at = "level";
+    const v1 = count > 1 ? reader.readString() : "";
+    at = "reason";
+    const v2 = count > 2 ? readEnum(reader, levelChangeReasonValues) : levelChangeReasonValues[0];
+    at = "readyTimeoutMs";
+    const v3 = count > 3 ? reader.readInt() : 0;
+    at = "";
+    for (let extra = 4; extra < count; extra++) reader.skip();
+    reader.endContainer();
+    return {
+      changeId: v0,
+      level: v1,
+      reason: v2,
+      readyTimeoutMs: v3,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function checkLevelChange(value: LevelChange): void {
+  checkObject(value);
+  let at = "";
+  try {
+    at = "changeId";
+    checkInt(value.changeId, 1, 4294967295);
+    at = "level";
+    checkString(value.level, 128);
+    at = "reason";
+    checkEnum(value.reason, levelChangeReasonIndex);
+    at = "readyTimeoutMs";
+    checkInt(value.readyTimeoutMs, 0, 2147483647);
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function toJsonLevelChange(value: LevelChange): Record<string, unknown> {
+  return {
+    changeId: value.changeId,
+    level: value.level,
+    reason: value.reason,
+    readyTimeoutMs: value.readyTimeoutMs,
+  };
+}
+
+function fromJsonLevelChange(json: unknown): LevelChange {
+  const object = jsonObject(json);
+  let at = "";
+  try {
+    at = "changeId";
+    const j0 = jsonField(object, "changeId");
+    const v0 = j0 === undefined ? 0 : jsonNumber(j0);
+    at = "level";
+    const j1 = jsonField(object, "level");
+    const v1 = j1 === undefined ? "" : jsonString(j1);
+    at = "reason";
+    const j2 = jsonField(object, "reason");
+    const v2 = j2 === undefined
+      ? levelChangeReasonValues[0]
+      : jsonEnum(j2, levelChangeReasonValues);
+    at = "readyTimeoutMs";
+    const j3 = jsonField(object, "readyTimeoutMs");
+    const v3 = j3 === undefined ? 0 : jsonNumber(j3);
+    return {
+      changeId: v0,
+      level: v1,
+      reason: v2,
+      readyTimeoutMs: v3,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function writeLevelReady(writer: MessagePackWriter, value: LevelReady): void {
+  writer.writeArrayHeader(2);
+  writer.writeInt(value.changeId);
+  writer.writeString(value.level);
+}
+
+function readLevelReady(reader: MessagePackReader): LevelReady {
+  const count = reader.readArrayHeader();
+  let at = "";
+  try {
+    at = "changeId";
+    const v0 = count > 0 ? reader.readInt() : 0;
+    at = "level";
+    const v1 = count > 1 ? reader.readString() : "";
+    at = "";
+    for (let extra = 2; extra < count; extra++) reader.skip();
+    reader.endContainer();
+    return {
+      changeId: v0,
+      level: v1,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function checkLevelReady(value: LevelReady): void {
+  checkObject(value);
+  let at = "";
+  try {
+    at = "changeId";
+    checkInt(value.changeId, 1, 4294967295);
+    at = "level";
+    checkString(value.level, 128);
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function toJsonLevelReady(value: LevelReady): Record<string, unknown> {
+  return {
+    changeId: value.changeId,
+    level: value.level,
+  };
+}
+
+function fromJsonLevelReady(json: unknown): LevelReady {
+  const object = jsonObject(json);
+  let at = "";
+  try {
+    at = "changeId";
+    const j0 = jsonField(object, "changeId");
+    const v0 = j0 === undefined ? 0 : jsonNumber(j0);
+    at = "level";
+    const j1 = jsonField(object, "level");
+    const v1 = j1 === undefined ? "" : jsonString(j1);
+    return {
+      changeId: v0,
+      level: v1,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function writeLevelStart(writer: MessagePackWriter, value: LevelStart): void {
+  writer.writeArrayHeader(5);
+  writer.writeInt(value.changeId);
+  writer.writeString(value.level);
+  writer.writeString(value.worldId);
+  if (value.spawn == null) writer.writeNil();
+  else {
+    writeNetTransform(writer, value.spawn);
+  }
+  writer.writeInt(value.serverTick);
+}
+
+function readLevelStart(reader: MessagePackReader): LevelStart {
+  const count = reader.readArrayHeader();
+  let at = "";
+  try {
+    at = "changeId";
+    const v0 = count > 0 ? reader.readInt() : 0;
+    at = "level";
+    const v1 = count > 1 ? reader.readString() : "";
+    at = "worldId";
+    const v2 = count > 2 ? reader.readString() : "";
+    at = "spawn";
+    const v3 = count > 3 ? (takeNil(reader) ? null : readNetTransform(reader)) : null;
+    at = "serverTick";
+    const v4 = count > 4 ? reader.readInt() : 0;
+    at = "";
+    for (let extra = 5; extra < count; extra++) reader.skip();
+    reader.endContainer();
+    return {
+      changeId: v0,
+      level: v1,
+      worldId: v2,
+      spawn: v3,
+      serverTick: v4,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function checkLevelStart(value: LevelStart): void {
+  checkObject(value);
+  let at = "";
+  try {
+    at = "changeId";
+    checkInt(value.changeId, 1, 4294967295);
+    at = "level";
+    checkString(value.level, 128);
+    at = "worldId";
+    checkString(value.worldId, 128);
+    at = "spawn";
+    if (value.spawn != null) {
+      checkNetTransform(value.spawn);
+    }
+    at = "serverTick";
+    checkInt(value.serverTick, 0, 4294967295);
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function toJsonLevelStart(value: LevelStart): Record<string, unknown> {
+  return {
+    changeId: value.changeId,
+    level: value.level,
+    worldId: value.worldId,
+    spawn: value.spawn == null ? null : toJsonNetTransform(value.spawn),
+    serverTick: value.serverTick,
+  };
+}
+
+function fromJsonLevelStart(json: unknown): LevelStart {
+  const object = jsonObject(json);
+  let at = "";
+  try {
+    at = "changeId";
+    const j0 = jsonField(object, "changeId");
+    const v0 = j0 === undefined ? 0 : jsonNumber(j0);
+    at = "level";
+    const j1 = jsonField(object, "level");
+    const v1 = j1 === undefined ? "" : jsonString(j1);
+    at = "worldId";
+    const j2 = jsonField(object, "worldId");
+    const v2 = j2 === undefined ? "" : jsonString(j2);
+    at = "spawn";
+    const j3 = jsonField(object, "spawn");
+    const v3 = j3 === undefined ? null : (j3 === null ? null : fromJsonNetTransform(j3));
+    at = "serverTick";
+    const j4 = jsonField(object, "serverTick");
+    const v4 = j4 === undefined ? 0 : jsonNumber(j4);
+    return {
+      changeId: v0,
+      level: v1,
+      worldId: v2,
+      spawn: v3,
+      serverTick: v4,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function writeChangeLevelRequest(writer: MessagePackWriter, value: ChangeLevelRequest): void {
+  writer.writeArrayHeader(2);
+  writer.writeString(value.level);
+  writer.writeInt(levelChangeReasonIndex[value.reason]);
+}
+
+function readChangeLevelRequest(reader: MessagePackReader): ChangeLevelRequest {
+  const count = reader.readArrayHeader();
+  let at = "";
+  try {
+    at = "level";
+    const v0 = count > 0 ? reader.readString() : "";
+    at = "reason";
+    const v1 = count > 1 ? readEnum(reader, levelChangeReasonValues) : levelChangeReasonValues[0];
+    at = "";
+    for (let extra = 2; extra < count; extra++) reader.skip();
+    reader.endContainer();
+    return {
+      level: v0,
+      reason: v1,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function checkChangeLevelRequest(value: ChangeLevelRequest): void {
+  checkObject(value);
+  let at = "";
+  try {
+    at = "level";
+    checkString(value.level, 128);
+    at = "reason";
+    checkEnum(value.reason, levelChangeReasonIndex);
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function writeChangeLevelResult(writer: MessagePackWriter, value: ChangeLevelResult): void {
+  writer.writeArrayHeader(0);
+}
+
+function readChangeLevelResult(reader: MessagePackReader): ChangeLevelResult {
+  const count = reader.readArrayHeader();
+  let at = "";
+  try {
+    at = "";
+    for (let extra = 0; extra < count; extra++) reader.skip();
+    reader.endContainer();
+    return {};
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function checkChangeLevelResult(value: ChangeLevelResult): void {
+  checkObject(value);
+  let at = "";
+  try {
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function writeSaveNowRequest(writer: MessagePackWriter, value: SaveNowRequest): void {
+  writer.writeArrayHeader(0);
+}
+
+function readSaveNowRequest(reader: MessagePackReader): SaveNowRequest {
+  const count = reader.readArrayHeader();
+  let at = "";
+  try {
+    at = "";
+    for (let extra = 0; extra < count; extra++) reader.skip();
+    reader.endContainer();
+    return {};
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function checkSaveNowRequest(value: SaveNowRequest): void {
+  checkObject(value);
+  let at = "";
+  try {
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function writeSaveNowResult(writer: MessagePackWriter, value: SaveNowResult): void {
+  writer.writeArrayHeader(1);
+  writer.writeInt(value.savedAtMs);
+}
+
+function readSaveNowResult(reader: MessagePackReader): SaveNowResult {
+  const count = reader.readArrayHeader();
+  let at = "";
+  try {
+    at = "savedAtMs";
+    const v0 = count > 0 ? reader.readInt() : 0;
+    at = "";
+    for (let extra = 1; extra < count; extra++) reader.skip();
+    reader.endContainer();
+    return {
+      savedAtMs: v0,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function checkSaveNowResult(value: SaveNowResult): void {
+  checkObject(value);
+  let at = "";
+  try {
+    at = "savedAtMs";
+    checkInt(value.savedAtMs, -9007199254740991, 9007199254740991);
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function writeInventoryMoveRequest(writer: MessagePackWriter, value: InventoryMoveRequest): void {
+  writer.writeArrayHeader(3);
+  writer.writeInt(value.fromSlot);
+  writer.writeInt(value.toSlot);
+  writer.writeInt(value.count);
+}
+
+function readInventoryMoveRequest(reader: MessagePackReader): InventoryMoveRequest {
+  const count = reader.readArrayHeader();
+  let at = "";
+  try {
+    at = "fromSlot";
+    const v0 = count > 0 ? reader.readInt() : 0;
+    at = "toSlot";
+    const v1 = count > 1 ? reader.readInt() : 0;
+    at = "count";
+    const v2 = count > 2 ? reader.readInt() : 0;
+    at = "";
+    for (let extra = 3; extra < count; extra++) reader.skip();
+    reader.endContainer();
+    return {
+      fromSlot: v0,
+      toSlot: v1,
+      count: v2,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function checkInventoryMoveRequest(value: InventoryMoveRequest): void {
+  checkObject(value);
+  let at = "";
+  try {
+    at = "fromSlot";
+    checkInt(value.fromSlot, 0, 1023);
+    at = "toSlot";
+    checkInt(value.toSlot, 0, 1023);
+    at = "count";
+    checkInt(value.count, 1, 2147483647);
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function writeInventoryMoveResult(writer: MessagePackWriter, value: InventoryMoveResult): void {
+  writer.writeArrayHeader(0);
+}
+
+function readInventoryMoveResult(reader: MessagePackReader): InventoryMoveResult {
+  const count = reader.readArrayHeader();
+  let at = "";
+  try {
+    at = "";
+    for (let extra = 0; extra < count; extra++) reader.skip();
+    reader.endContainer();
+    return {};
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function checkInventoryMoveResult(value: InventoryMoveResult): void {
+  checkObject(value);
+  let at = "";
+  try {
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function writeInventoryDiscardRequest(
+  writer: MessagePackWriter,
+  value: InventoryDiscardRequest,
+): void {
+  writer.writeArrayHeader(2);
+  writer.writeInt(value.slot);
+  writer.writeInt(value.count);
+}
+
+function readInventoryDiscardRequest(reader: MessagePackReader): InventoryDiscardRequest {
+  const count = reader.readArrayHeader();
+  let at = "";
+  try {
+    at = "slot";
+    const v0 = count > 0 ? reader.readInt() : 0;
+    at = "count";
+    const v1 = count > 1 ? reader.readInt() : 0;
+    at = "";
+    for (let extra = 2; extra < count; extra++) reader.skip();
+    reader.endContainer();
+    return {
+      slot: v0,
+      count: v1,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function checkInventoryDiscardRequest(value: InventoryDiscardRequest): void {
+  checkObject(value);
+  let at = "";
+  try {
+    at = "slot";
+    checkInt(value.slot, 0, 1023);
+    at = "count";
+    checkInt(value.count, 1, 2147483647);
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function writeInventoryDiscardResult(
+  writer: MessagePackWriter,
+  value: InventoryDiscardResult,
+): void {
+  writer.writeArrayHeader(0);
+}
+
+function readInventoryDiscardResult(reader: MessagePackReader): InventoryDiscardResult {
+  const count = reader.readArrayHeader();
+  let at = "";
+  try {
+    at = "";
+    for (let extra = 0; extra < count; extra++) reader.skip();
+    reader.endContainer();
+    return {};
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function checkInventoryDiscardResult(value: InventoryDiscardResult): void {
+  checkObject(value);
+  let at = "";
+  try {
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function writeSavedEvent(writer: MessagePackWriter, value: SavedEvent): void {
+  writer.writeArrayHeader(1);
+  writer.writeInt(value.savedAtMs);
+}
+
+function readSavedEvent(reader: MessagePackReader): SavedEvent {
+  const count = reader.readArrayHeader();
+  let at = "";
+  try {
+    at = "savedAtMs";
+    const v0 = count > 0 ? reader.readInt() : 0;
+    at = "";
+    for (let extra = 1; extra < count; extra++) reader.skip();
+    reader.endContainer();
+    return {
+      savedAtMs: v0,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function checkSavedEvent(value: SavedEvent): void {
+  checkObject(value);
+  let at = "";
+  try {
+    at = "savedAtMs";
+    checkInt(value.savedAtMs, -9007199254740991, 9007199254740991);
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function writeInventoryChangedEvent(writer: MessagePackWriter, value: InventoryChangedEvent): void {
+  writer.writeArrayHeader(2);
+  writer.writeInt(value.revision);
+  {
+    const items0 = value.slots;
+    writer.writeArrayHeader(items0.length);
+    for (let i0 = 0; i0 < items0.length; i0++) {
+      writeInventorySlot(writer, items0[i0]);
+    }
+  }
+}
+
+function readInventoryChangedEvent(reader: MessagePackReader): InventoryChangedEvent {
+  const count = reader.readArrayHeader();
+  let at = "";
+  try {
+    at = "revision";
+    const v0 = count > 0 ? reader.readInt() : 0;
+    at = "slots";
+    const v1 = count > 1 ? readInventorySlotArray1024(reader) : [];
+    at = "";
+    for (let extra = 2; extra < count; extra++) reader.skip();
+    reader.endContainer();
+    return {
+      revision: v0,
+      slots: v1,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function checkInventoryChangedEvent(value: InventoryChangedEvent): void {
+  checkObject(value);
+  let at = "";
+  try {
+    at = "revision";
+    checkInt(value.revision, 0, 4294967295);
+    at = "slots";
+    {
+      const items0 = value.slots;
+      const length0 = checkArray(items0, 1024);
+      for (let i0 = 0; i0 < length0; i0++) {
+        try {
+          checkInventorySlot(items0[i0]);
+        } catch (error) {
+          throw withPathSegment(error, i0);
+        }
+      }
+    }
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+/** Change the Room's Level (host or Rule Handler). (Game Action, tag 100) */
+export const ChangeLevel: GameActionDescriptor<ChangeLevelRequest, ChangeLevelResult> =
+  defineGameAction(
+    100,
+    "ChangeLevel",
+    payloadCodec(
+      "ChangeLevelRequest",
+      writeChangeLevelRequest,
+      readChangeLevelRequest,
+      checkChangeLevelRequest,
+    ),
+    payloadCodec(
+      "ChangeLevelResult",
+      writeChangeLevelResult,
+      readChangeLevelResult,
+      checkChangeLevelResult,
+    ),
+  );
+
+/** Save this Player and the Game World now. (Game Action, tag 101) */
+export const SaveNow: GameActionDescriptor<SaveNowRequest, SaveNowResult> = defineGameAction(
+  101,
+  "SaveNow",
+  payloadCodec("SaveNowRequest", writeSaveNowRequest, readSaveNowRequest, checkSaveNowRequest),
+  payloadCodec("SaveNowResult", writeSaveNowResult, readSaveNowResult, checkSaveNowResult),
+);
+
+/** Move, stack, split or swap inventory slots. (Game Action, tag 110) */
+export const InventoryMove: GameActionDescriptor<InventoryMoveRequest, InventoryMoveResult> =
+  defineGameAction(
+    110,
+    "InventoryMove",
+    payloadCodec(
+      "InventoryMoveRequest",
+      writeInventoryMoveRequest,
+      readInventoryMoveRequest,
+      checkInventoryMoveRequest,
+    ),
+    payloadCodec(
+      "InventoryMoveResult",
+      writeInventoryMoveResult,
+      readInventoryMoveResult,
+      checkInventoryMoveResult,
+    ),
+  );
+
+/** Remove items from a slot. (Game Action, tag 111) */
+export const InventoryDiscard: GameActionDescriptor<
+  InventoryDiscardRequest,
+  InventoryDiscardResult
+> = defineGameAction(
+  111,
+  "InventoryDiscard",
+  payloadCodec(
+    "InventoryDiscardRequest",
+    writeInventoryDiscardRequest,
+    readInventoryDiscardRequest,
+    checkInventoryDiscardRequest,
+  ),
+  payloadCodec(
+    "InventoryDiscardResult",
+    writeInventoryDiscardResult,
+    readInventoryDiscardResult,
+    checkInventoryDiscardResult,
+  ),
+);
+
+/** The Player's save and the Game World were written. (Game event, tag 150) */
+export const Saved: GameEventDescriptor<SavedEvent> = defineGameEvent(
+  150,
+  "Saved",
+  payloadCodec("SavedEvent", writeSavedEvent, readSavedEvent, checkSavedEvent),
+);
+
+/** The Player's whole inventory. (Game event, tag 151) */
+export const InventoryChanged: GameEventDescriptor<InventoryChangedEvent> = defineGameEvent(
+  151,
+  "InventoryChanged",
+  payloadCodec(
+    "InventoryChangedEvent",
+    writeInventoryChangedEvent,
+    readInventoryChangedEvent,
+    checkInventoryChangedEvent,
+  ),
+);
+
 function readComponentBlobArray64(reader: MessagePackReader): ComponentBlob[] {
   const length = readArrayLength(reader, 64);
   const items: ComponentBlob[] = [];
@@ -3644,6 +6187,33 @@ function fromJsonInt32Array64(json: unknown): number[] {
   for (let i = 0; i < items.length; i++) {
     try {
       out.push(jsonNumber(items[i]));
+    } catch (error) {
+      throw withPathSegment(error, i);
+    }
+  }
+  return out;
+}
+
+function readGameErrorParamArray16(reader: MessagePackReader): GameErrorParam[] {
+  const length = readArrayLength(reader, 16);
+  const items: GameErrorParam[] = [];
+  for (let i = 0; i < length; i++) {
+    try {
+      items.push(readGameErrorParam(reader));
+    } catch (error) {
+      throw withPathSegment(error, i);
+    }
+  }
+  reader.endContainer();
+  return items;
+}
+
+function fromJsonGameErrorParamArray16(json: unknown): GameErrorParam[] {
+  const items = jsonArray(json, 16);
+  const out: GameErrorParam[] = [];
+  for (let i = 0; i < items.length; i++) {
+    try {
+      out.push(fromJsonGameErrorParam(items[i]));
     } catch (error) {
       throw withPathSegment(error, i);
     }
@@ -3838,4 +6408,45 @@ function fromJsonOwnedEntityStateArray32(json: unknown): OwnedEntityState[] {
     }
   }
   return out;
+}
+
+function readEditOpArray4096(reader: MessagePackReader): EditOp[] {
+  const length = readArrayLength(reader, 4096);
+  const items: EditOp[] = [];
+  for (let i = 0; i < length; i++) {
+    try {
+      items.push(readEditOp(reader));
+    } catch (error) {
+      throw withPathSegment(error, i);
+    }
+  }
+  reader.endContainer();
+  return items;
+}
+
+function fromJsonEditOpArray4096(json: unknown): EditOp[] {
+  const items = jsonArray(json, 4096);
+  const out: EditOp[] = [];
+  for (let i = 0; i < items.length; i++) {
+    try {
+      out.push(fromJsonEditOp(items[i]));
+    } catch (error) {
+      throw withPathSegment(error, i);
+    }
+  }
+  return out;
+}
+
+function readInventorySlotArray1024(reader: MessagePackReader): InventorySlot[] {
+  const length = readArrayLength(reader, 1024);
+  const items: InventorySlot[] = [];
+  for (let i = 0; i < length; i++) {
+    try {
+      items.push(readInventorySlot(reader));
+    } catch (error) {
+      throw withPathSegment(error, i);
+    }
+  }
+  reader.endContainer();
+  return items;
 }

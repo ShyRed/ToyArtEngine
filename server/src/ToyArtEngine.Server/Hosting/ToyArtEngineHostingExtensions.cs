@@ -12,7 +12,9 @@ using ToyArtEngine.Server.Client;
 using ToyArtEngine.Server.Configuration;
 using ToyArtEngine.Server.Dev;
 using ToyArtEngine.Server.Diagnostics;
+using ToyArtEngine.Server.Gameplay;
 using ToyArtEngine.Server.Health;
+using ToyArtEngine.Server.Persistence;
 using ToyArtEngine.Server.Hosting;
 using ToyArtEngine.Server.Projects;
 using ToyArtEngine.Server.Realtime;
@@ -92,6 +94,8 @@ public static partial class ToyArtEngineHostingExtensions
         ProjectServices.Add(engine);
         AssetServices.Add(engine);
         RealtimeServices.Add(engine);
+        GameplayServices.Add(engine);
+        PersistenceServices.Add(engine);
         return engine;
     }
 

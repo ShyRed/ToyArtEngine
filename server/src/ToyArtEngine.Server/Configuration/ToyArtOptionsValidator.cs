@@ -77,6 +77,7 @@ internal sealed partial class ToyArtOptionsValidator(IHostEnvironment environmen
         }
 
         RealtimeOptionsValidation.Collect(problems, options);
+        GameplayOptionsValidation.Collect(problems, options);
         return problems;
     }
 
