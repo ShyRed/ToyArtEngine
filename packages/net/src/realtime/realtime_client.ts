@@ -32,13 +32,14 @@ import type {
   GameEventDescriptor,
 } from "../game/descriptors.ts";
 import { ClockEstimator } from "./clock_sync.ts";
-import { notImplemented } from "./m10_stubs.ts";
 import { MutableComponentNameTable } from "./component_name_table.ts";
 import { Heartbeat } from "./heartbeat.ts";
 import { NetStatsRecorder } from "./net_stats.ts";
 import { NetworkSimulator } from "./network_simulation.ts";
 import { type RealtimeConnectionStage, realtimeErrors } from "./realtime_errors.ts";
+import { RealtimeGameplay } from "./realtime_gameplay.ts";
 import { RealtimeRooms } from "./realtime_rooms.ts";
+import { RequestCounter, type RoomRequestKind } from "./room_requests.ts";
 import type {
   ClockSync,
   ComponentNameTable,
@@ -49,6 +50,7 @@ import type {
   RealtimeClient,
   RealtimeClientOptions,
   RealtimeEncoding,
+  RealtimeLevelFlow,
   RealtimeStatus,
   RealtimeTimers,
   WebSocketFactory,
@@ -89,6 +91,7 @@ class RealtimeClientImpl implements RealtimeClient {
   readonly #simulator: NetworkSimulator;
   readonly #components = new MutableComponentNameTable();
   readonly #rooms: RealtimeRooms;
+  readonly #gameplay: RealtimeGameplay;
   readonly #handlers = new Map<ProtocolMessageType, Set<(data: unknown) => void>>();
   readonly #statusListeners = new Set<(client: RealtimeClient) => void>();
 
@@ -123,12 +126,24 @@ class RealtimeClientImpl implements RealtimeClient {
     this.#clock = new ClockEstimator({ now: this.#now, wallClock: this.#wallClock });
     this.#stats = new NetStatsRecorder(this.#now);
     this.#simulator = new NetworkSimulator(options.simulation);
+    const ids = new RequestCounter();
+    const requestTimeoutMs = options.requestTimeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS;
     this.#rooms = new RealtimeRooms({
       timers: this.#timers,
-      timeoutMs: options.requestTimeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS,
+      timeoutMs: requestTimeoutMs,
+      ids,
       status: () => this.#status,
       room: () => this.#room,
       send: (message) => this.send(message),
+    });
+    this.#gameplay = new RealtimeGameplay({
+      timers: this.#timers,
+      ids,
+      requestTimeoutMs,
+      status: () => this.#status,
+      room: () => this.#room,
+      send: (message) => this.send(message),
+      emit: (message) => this.#emit(message),
     });
   }
 
@@ -193,7 +208,7 @@ class RealtimeClientImpl implements RealtimeClient {
     this.#welcome = null;
     this.#lastError = null;
     this.#components.clear();
-    this.#rooms.rejectAll((kind) =>
+    this.#rejectRequests((kind) =>
       realtimeErrors.notConnected({ site: `${kind}()`, status: "closed" })
     );
     this.#rejectConnect(
@@ -214,7 +229,7 @@ class RealtimeClientImpl implements RealtimeClient {
     // Reconnect at once with the other subprotocol; the Resume Token keeps the Player and Room.
     this.#teardown(CLIENT_CLOSE_CODES.normal, "encoding switch");
     this.#clearReconnect();
-    this.#rooms.rejectAll((kind) => this.#connectionLostError(kind));
+    this.#rejectRequests((kind) => this.#connectionLostError(kind));
     this.#setStatus("reconnecting");
     this.#openAttempt();
     return promise;
@@ -282,37 +297,49 @@ class RealtimeClientImpl implements RealtimeClient {
     return () => void this.#statusListeners.delete(listener);
   }
 
-  // ---- M10 §12.2 (placeholders until the client side lands) ----------------------------------
+  // ---- M10 §11, §12.2 (realtime_gameplay.ts) -------------------------------------------------
 
   callAction<Req, Res>(
-    _action: GameActionDescriptor<Req, Res>,
-    _request: Req,
-    _options?: { readonly timeoutMs?: number },
+    action: GameActionDescriptor<Req, Res>,
+    request: Req,
+    options?: { readonly timeoutMs?: number },
   ): Promise<Res> {
-    return Promise.reject(notImplemented("RealtimeClient.callAction"));
+    return this.#gameplay.callAction(action, request, options);
   }
 
   get pendingActions(): number {
-    return 0;
+    return this.#gameplay.pendingActions;
   }
 
   onEvent<T>(
-    _event: GameEventDescriptor<T>,
-    _handler: (payload: T, serverTick: number) => void,
+    event: GameEventDescriptor<T>,
+    handler: (payload: T, serverTick: number) => void,
   ): () => void {
-    return () => {};
+    return this.#gameplay.onEvent(event, handler);
   }
 
-  sendEntityMessage<T>(_netId: number, _message: EntityMessageDescriptor<T>, _payload: T): void {
-    throw notImplemented("RealtimeClient.sendEntityMessage");
+  sendEntityMessage<T>(netId: number, message: EntityMessageDescriptor<T>, payload: T): void {
+    this.#gameplay.sendEntityMessage(netId, message, payload);
   }
 
-  requestOwnership(_netId: number): Promise<OwnershipOutcome> {
-    return Promise.reject(notImplemented("RealtimeClient.requestOwnership"));
+  requestOwnership(netId: number): Promise<OwnershipOutcome> {
+    return this.#gameplay.requestOwnership(netId);
   }
 
-  releaseOwnership(_netId: number): Promise<OwnershipOutcome> {
-    return Promise.reject(notImplemented("RealtimeClient.releaseOwnership"));
+  releaseOwnership(netId: number): Promise<OwnershipOutcome> {
+    return this.#gameplay.releaseOwnership(netId);
+  }
+
+  ownsNetId(netId: number): boolean {
+    return this.#gameplay.ownsNetId(netId);
+  }
+
+  get levelFlow(): RealtimeLevelFlow {
+    return this.#gameplay.levelFlow;
+  }
+
+  sendLevelReady(changeId: number, level: string): void {
+    this.#gameplay.sendLevelReady(changeId, level);
   }
 
   // ---- Connection attempts -------------------------------------------------------------------
@@ -428,7 +455,7 @@ class RealtimeClientImpl implements RealtimeClient {
   #connectionLost(error: ToyArtError): void {
     if (this.#status === "closed" || this.#status === "idle") return;
     this.#teardown();
-    this.#rooms.rejectAll((kind) => this.#connectionLostError(kind));
+    this.#rejectRequests((kind) => this.#connectionLostError(kind));
     this.#lastError = error;
     this.#rejectConnect(error);
     const delay = this.#attempt < this.#delays.length
@@ -452,13 +479,19 @@ class RealtimeClientImpl implements RealtimeClient {
     this.#room = null;
     this.#welcome = null;
     this.#components.clear();
-    this.#rooms.rejectAll((kind) =>
+    this.#rejectRequests((kind) =>
       realtimeErrors.notConnected({ site: `${kind}()`, status: "closed" })
     );
     this.#lastError = error;
     this.#log.error(error);
     this.#rejectConnect(error);
     this.#setStatus("closed");
+  }
+
+  /** Rejects every waiting Room request, Game Action and ownership request. */
+  #rejectRequests(error: (kind: RoomRequestKind) => ToyArtError): void {
+    this.#rooms.rejectAll(error);
+    this.#gameplay.rejectAll(error);
   }
 
   #rejectConnect(error: ToyArtError): void {
@@ -514,9 +547,21 @@ class RealtimeClientImpl implements RealtimeClient {
           }));
         }
         break;
-      case "Correction":
+      case "LevelChange":
+        this.#room = this.#room === null ? null : Object.freeze({
+          ...this.#room,
+          info: { ...this.#room.info, level: message.data.level },
+        });
+        break;
+      case "LevelStart":
+        this.#room = this.#room === null ? null : Object.freeze({
+          ...this.#room,
+          info: { ...this.#room.info, level: message.data.level },
+          worldId: message.data.worldId,
+        });
         break;
     }
+    this.#gameplay.handle(message);
     this.#emit(message);
   }
 
@@ -535,6 +580,8 @@ class RealtimeClientImpl implements RealtimeClient {
         playerId: welcome.playerId,
         playerNetId: welcome.playerNetId,
         joinedServerTick: previous?.joinedServerTick ?? 0,
+        worldId: previous?.worldId ?? "",
+        hostPlayerId: previous?.hostPlayerId ?? 0,
       });
     } else {
       this.#room = null;

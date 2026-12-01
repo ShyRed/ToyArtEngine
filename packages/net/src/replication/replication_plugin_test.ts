@@ -15,7 +15,7 @@ import { decodeValue } from "../wire/value_codec.ts";
 import { CLIENT_DECODE_LIMITS } from "../wire/wire_limits.ts";
 import { dequantizePosition } from "./quantize.ts";
 import { createReplicationPlugin } from "./replication_plugin.ts";
-import { replicationOf } from "./replication_state.ts";
+import { replicationOf } from "./replication_view.ts";
 import { FakeRealtimeClient } from "./testing_fake_client.ts";
 import {
   componentsOf,

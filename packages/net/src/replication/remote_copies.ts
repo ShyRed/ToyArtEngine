@@ -13,6 +13,8 @@ import type { ComponentName, Entity, EntityId, SpawnData, World } from "@toyart/
 import { spawnPrefab } from "@toyart/world";
 import { realtimeErrors } from "../realtime/realtime_errors.ts";
 import { writeComponentData } from "./component_blobs.ts";
+import { bindRemote, unbindRemote } from "./networked_entities.ts";
+import { bindOwned } from "./ownership_changes.ts";
 import type { RemoteRecord, ReplicationState } from "./replication_state.ts";
 import type { RemoteSpawn } from "./replication_types.ts";
 
@@ -35,10 +37,15 @@ type ComponentBag = Record<string, unknown>;
  * markers to custom copies that became live.
  */
 export function reconcileRemoteCopies(world: World, state: ReplicationState): void {
+  if (state.ownedOthers.length > 0) rebindOwned(world, state);
   if (state.remotes.size === 0) return;
   const level = state.options.currentLevel(world);
   for (const record of state.remotes.values()) {
     const shown = record.level === level;
+    if (record.stableId !== "") {
+      reconcileBound(world, state, record, shown);
+      continue;
+    }
     if (record.entity !== null) {
       const entity = world.get(record.entity);
       if (!shown) {
@@ -56,6 +63,39 @@ export function reconcileRemoteCopies(world: World, state: ReplicationState): vo
       }
     }
     if (shown && record.entity === null) materializeRemoteCopy(world, state, record);
+  }
+}
+
+/**
+ * A record of a networked Entity (M10 §12.3) is bound, never materialized: it binds the Entity
+ * with its Stable ID in the current Level, again after a Level reload despawned it, and lets go of
+ * it when the record's Level is not the current one.
+ */
+function reconcileBound(
+  world: World,
+  state: ReplicationState,
+  record: RemoteRecord,
+  shown: boolean,
+): void {
+  if (record.entity !== null && world.get(record.entity) === undefined) {
+    state.remotesByEntity.delete(record.entity);
+    record.entity = null;
+  }
+  if (!shown) {
+    unbindRemote(world, state, record);
+    return;
+  }
+  if (record.entity === null) bindRemote(world, state, record);
+}
+
+/** Owned networked Entities whose Entity is gone (a Level reload) bind the new one. */
+function rebindOwned(world: World, state: ReplicationState): void {
+  const others = state.ownedOthers;
+  for (let i = 0; i < others.length; i++) {
+    const record = others[i];
+    if (record.entity !== null && world.get(record.entity) !== undefined) continue;
+    if (record.entity !== null) state.setOwnedEntity(record, null);
+    bindOwned(world, state, record);
   }
 }
 
@@ -126,7 +166,7 @@ function writeReplicatedData(
  */
 export function stripRemoteCopy(world: World, state: ReplicationState, entity: Entity): void {
   const record = state.remotesByEntity.get(entity.id);
-  if (record === undefined || record.custom) return;
+  if (record === undefined || record.custom || record.stableId !== "") return;
   const bag = entity as unknown as ComponentBag;
   const controller = bag.characterController as
     | { readonly height?: number; readonly radius?: number; readonly layer?: string }

@@ -9,7 +9,8 @@
 
 import { assert, assertEquals } from "@std/assert";
 import { MAX_QUEUED_SNAPSHOT_SECONDS } from "./replication_plugin.ts";
-import { replicationOf, replicationStateOf } from "./replication_state.ts";
+import { replicationStateOf } from "./replication_state.ts";
+import { replicationOf } from "./replication_view.ts";
 import {
   createReplicationTestGame,
   netTransformAt,

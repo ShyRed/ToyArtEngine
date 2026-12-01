@@ -15,7 +15,8 @@ import { dequantizePosition, dequantizeRotation, dequantizeVelocity } from "./qu
 import type { ReplicationState } from "./replication_state.ts";
 
 /**
- * Starts handling a Correction for the owned Entity (ignored for any other Net Id). `fixedDeltaMs`
+ * Starts handling a Correction for an owned Entity (M10 §6.4: any of them; ignored for other Net
+ * Ids). A Correction for another owned Entity replaces a pending one. `fixedDeltaMs`
  * is the Tick length, which turns `correctionSmoothingMs` into a step count (6 at 60 Hz).
  */
 export function beginCorrection(
@@ -24,9 +25,9 @@ export function beginCorrection(
   correction: Correction,
   fixedDeltaMs: number,
 ): void {
-  const owned = state.owned;
+  const owned = state.owned.get(correction.netId);
   const welcome = state.options.client.welcome;
-  if (owned === null || welcome === null || correction.netId !== owned.netId) return;
+  if (owned === undefined || welcome === null || owned.entity === null) return;
   // The server discarded the corrected update's Level, Prefab and Component deltas: send them again.
   resendOwnedDeltas(owned);
   const entity = world.get(owned.entity);

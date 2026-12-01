@@ -18,12 +18,19 @@ import type {
 } from "../generated/protocol.g.ts";
 import { realtimeErrors } from "./realtime_errors.ts";
 import type { JoinedRoom, RealtimeStatus, RealtimeTimers } from "./realtime_types.ts";
-import { type RoomAnswerType, type RoomRequestKind, RoomRequests } from "./room_requests.ts";
+import {
+  type RequestCounter,
+  type RoomAnswerType,
+  type RoomRequestKind,
+  RoomRequests,
+} from "./room_requests.ts";
 
 /** What the Room methods need from the client. */
 export interface RoomsContext {
   readonly timers: RealtimeTimers;
   readonly timeoutMs: number;
+  /** The client's request id counter (shared with Game Actions and ownership requests). */
+  readonly ids: RequestCounter;
   status(): RealtimeStatus;
   room(): JoinedRoom | null;
   send(message: ToServerMessage): void;
@@ -38,7 +45,7 @@ export class RealtimeRooms {
 
   constructor(context: RoomsContext) {
     this.#context = context;
-    this.#requests = new RoomRequests(context.timers, context.timeoutMs);
+    this.#requests = new RoomRequests(context.timers, context.timeoutMs, context.ids);
   }
 
   /** The public Room of a `RoomJoined`. */
@@ -48,6 +55,8 @@ export class RealtimeRooms {
       playerId: data.playerId,
       playerNetId: data.playerNetId,
       joinedServerTick: data.serverTick,
+      worldId: data.worldId,
+      hostPlayerId: data.hostPlayerId,
     });
   }
 

@@ -4,6 +4,10 @@
  * messages with `deliver`, and read what replication sent from `sent`. The Component name table
  * assigns ids from 1 in the order names are declared, like a Room does.
  *
+ * The M10 surface (Game Actions, events, Entity messages, ownership, Level flow) is the real
+ * client's (`RealtimeGameplay`): delivered messages reach it before the `on` handlers, and its
+ * timers are the fake's manual timers (`advanceTimers`).
+ *
  * @module
  */
 
@@ -12,14 +16,17 @@ import type {
   GameActionDescriptor,
   GameEventDescriptor,
 } from "../game/descriptors.ts";
-import { notImplemented } from "../realtime/m10_stubs.ts";
 import type { ToyArtError } from "@toyart/core";
 import type {
+  NetTransform,
   ProtocolMessage,
   ProtocolMessageType,
   RoomInfo,
+  RoomJoined,
+  ToClientMessage,
   ToServerMessage,
 } from "../generated/protocol.g.ts";
+import { RealtimeGameplay } from "../realtime/realtime_gameplay.ts";
 import type {
   ClockSync,
   ComponentNameTable,
@@ -29,9 +36,12 @@ import type {
   OwnershipOutcome,
   RealtimeClient,
   RealtimeEncoding,
+  RealtimeLevelFlow,
   RealtimeStatus,
+  RealtimeTimers,
   WelcomeInfo,
 } from "../realtime/realtime_types.ts";
+import { RequestCounter } from "../realtime/room_requests.ts";
 
 type Handler = (data: unknown) => void;
 
@@ -63,6 +73,44 @@ export const FAKE_ROOM_INFO: RoomInfo = Object.freeze({
   isPrivate: false,
 });
 
+/** M10 fields of the `RoomJoined` the fake delivers in {@link FakeRealtimeClient.enterRoom}. */
+export interface FakeRoomJoinExtras {
+  readonly spawn?: NetTransform | null;
+  readonly worldId?: string;
+  readonly hostPlayerId?: number;
+  readonly levelChangeId?: number;
+}
+
+/** Manual timers: `advance(ms)` runs what became due, in order. */
+class ManualTimers implements RealtimeTimers {
+  #now = 0;
+  #next = 1;
+  readonly #due = new Map<number, { at: number; callback: () => void }>();
+
+  setTimeout(callback: () => void, ms: number): number {
+    const handle = this.#next++;
+    this.#due.set(handle, { at: this.#now + ms, callback });
+    return handle;
+  }
+  clearTimeout(handle: number): void {
+    this.#due.delete(handle);
+  }
+  advance(ms: number): void {
+    const end = this.#now + ms;
+    for (;;) {
+      let first: [number, { at: number; callback: () => void }] | null = null;
+      for (const entry of this.#due) {
+        if (entry[1].at <= end && (first === null || entry[1].at < first[1].at)) first = entry;
+      }
+      if (first === null) break;
+      this.#due.delete(first[0]);
+      this.#now = first[1].at;
+      first[1].callback();
+    }
+    this.#now = end;
+  }
+}
+
 /** A fake {@link RealtimeClient} driven by the test. */
 export class FakeRealtimeClient implements RealtimeClient {
   status: RealtimeStatus = "idle";
@@ -81,6 +129,20 @@ export class FakeRealtimeClient implements RealtimeClient {
   readonly #handlers = new Map<string, Set<Handler>>();
   readonly #ids = new Map<string, number>();
   readonly #names = new Map<number, string>();
+  readonly #timers = new ManualTimers();
+  readonly #gameplay: RealtimeGameplay;
+
+  constructor() {
+    this.#gameplay = new RealtimeGameplay({
+      timers: this.#timers,
+      ids: new RequestCounter(),
+      requestTimeoutMs: 10_000,
+      status: () => this.status,
+      room: () => this.room,
+      send: (message) => this.send(message),
+      emit: (message) => this.#emit(message.type, message.data),
+    });
+  }
 
   readonly clock: ClockSync = {
     rttMs: NaN,
@@ -117,21 +179,40 @@ export class FakeRealtimeClient implements RealtimeClient {
   connectNow(welcome: Partial<WelcomeInfo> = {}): void {
     this.status = "connected";
     this.welcome = { ...FAKE_WELCOME, ...welcome };
-    this.#emit("Welcome", {});
+    this.#receive("Welcome", { resumed: false, room: null, playerNetId: 0 });
   }
 
   /** Joins a Room as `playerId` with the Player Character record `playerNetId`. */
-  enterRoom(playerId = 1, playerNetId = 1, info: RoomInfo = FAKE_ROOM_INFO): void {
+  enterRoom(
+    playerId = 1,
+    playerNetId = 1,
+    info: RoomInfo = FAKE_ROOM_INFO,
+    extras: FakeRoomJoinExtras = {},
+  ): void {
     if (this.welcome === null) this.connectNow({ playerId });
-    this.room = { info, playerId, playerNetId, joinedServerTick: 0 };
+    const worldId = extras.worldId ?? "";
+    const hostPlayerId = extras.hostPlayerId ?? 0;
+    this.room = { info, playerId, playerNetId, joinedServerTick: 0, worldId, hostPlayerId };
     for (const name of this.declared) this.declareName(name);
-    this.#emit("RoomJoined", {});
+    const joined: RoomJoined = {
+      requestId: 0,
+      room: info,
+      playerId,
+      playerNetId,
+      serverTick: 0,
+      componentNames: [...this.#names].map(([componentId, name]) => ({ componentId, name })),
+      spawn: extras.spawn ?? null,
+      worldId,
+      hostPlayerId,
+      levelChangeId: extras.levelChangeId ?? 0,
+    };
+    this.#receive("RoomJoined", joined);
   }
 
   /** Leaves the Room (server-initiated). */
   leaveRoomNow(): void {
     this.room = null;
-    this.#emit("RoomLeft", {});
+    this.#receive("RoomLeft", { requestId: 0, reason: "left", code: "" });
   }
 
   /** Adds a name to the Room's Component name table (ids from 1 in order). */
@@ -144,17 +225,44 @@ export class FakeRealtimeClient implements RealtimeClient {
     return id;
   }
 
-  /** Delivers a server message to the registered handlers (as the real client does). */
+  /**
+   * Delivers a server message to the M10 state and the registered handlers (as the real client
+   * does). `LevelChange` and `LevelStart` also update `room` like the real client.
+   */
   deliver<T extends ProtocolMessageType>(
     type: T,
     data: Extract<ProtocolMessage, { type: T }>["data"],
   ): void {
-    this.#emit(type, data);
+    const message = { type, data } as ToClientMessage;
+    if (this.room !== null && message.type === "LevelStart") {
+      this.room = {
+        ...this.room,
+        info: { ...this.room.info, level: message.data.level },
+        worldId: message.data.worldId,
+      };
+    } else if (this.room !== null && message.type === "LevelChange") {
+      this.room = { ...this.room, info: { ...this.room.info, level: message.data.level } };
+    }
+    this.#receive(type, data);
+  }
+
+  /** Runs the timers (Game Action and ownership timeouts) that are due within `ms`. */
+  advanceTimers(ms: number): void {
+    this.#timers.advance(ms);
   }
 
   /** The OwnedUpdate messages sent so far. */
   ownedUpdates() {
     return this.sent.flatMap((message) => message.type === "OwnedUpdate" ? [message.data] : []);
+  }
+
+  /** The sent messages of one type. */
+  sentOf<T extends ToServerMessage["type"]>(
+    type: T,
+  ): Extract<ToServerMessage, { type: T }>["data"][] {
+    return this.sent.filter((message) => message.type === type).map((message) =>
+      message.data as never
+    );
   }
 
   connect(): Promise<WelcomeInfo> {
@@ -211,37 +319,49 @@ export class FakeRealtimeClient implements RealtimeClient {
     return () => {};
   }
 
-  // ---- M10 §12.2 (placeholders until the client side lands) ----------------------------------
+  // ---- M10 §11, §12.2: the real client's implementation ---------------------------------------
 
   callAction<Req, Res>(
-    _action: GameActionDescriptor<Req, Res>,
-    _request: Req,
-    _options?: { readonly timeoutMs?: number },
+    action: GameActionDescriptor<Req, Res>,
+    request: Req,
+    options?: { readonly timeoutMs?: number },
   ): Promise<Res> {
-    return Promise.reject(notImplemented("FakeRealtimeClient.callAction"));
+    return this.#gameplay.callAction(action, request, options);
   }
 
   get pendingActions(): number {
-    return 0;
+    return this.#gameplay.pendingActions;
   }
 
   onEvent<T>(
-    _event: GameEventDescriptor<T>,
-    _handler: (payload: T, serverTick: number) => void,
+    event: GameEventDescriptor<T>,
+    handler: (payload: T, serverTick: number) => void,
   ): () => void {
-    return () => {};
+    return this.#gameplay.onEvent(event, handler);
   }
 
-  sendEntityMessage<T>(_netId: number, _message: EntityMessageDescriptor<T>, _payload: T): void {
-    throw notImplemented("FakeRealtimeClient.sendEntityMessage");
+  sendEntityMessage<T>(netId: number, message: EntityMessageDescriptor<T>, payload: T): void {
+    this.#gameplay.sendEntityMessage(netId, message, payload);
   }
 
-  requestOwnership(_netId: number): Promise<OwnershipOutcome> {
-    return Promise.reject(notImplemented("FakeRealtimeClient.requestOwnership"));
+  requestOwnership(netId: number): Promise<OwnershipOutcome> {
+    return this.#gameplay.requestOwnership(netId);
   }
 
-  releaseOwnership(_netId: number): Promise<OwnershipOutcome> {
-    return Promise.reject(notImplemented("FakeRealtimeClient.releaseOwnership"));
+  releaseOwnership(netId: number): Promise<OwnershipOutcome> {
+    return this.#gameplay.releaseOwnership(netId);
+  }
+
+  ownsNetId(netId: number): boolean {
+    return this.#gameplay.ownsNetId(netId);
+  }
+
+  get levelFlow(): RealtimeLevelFlow {
+    return this.#gameplay.levelFlow;
+  }
+
+  sendLevelReady(changeId: number, level: string): void {
+    this.#gameplay.sendLevelReady(changeId, level);
   }
 
   /** Number of handlers registered (dispose test). */
@@ -251,7 +371,12 @@ export class FakeRealtimeClient implements RealtimeClient {
     return count;
   }
 
+  #receive(type: string, data: unknown): void {
+    this.#gameplay.handle({ type, data } as ToClientMessage);
+    this.#emit(type, data);
+  }
+
   #emit(type: string, data: unknown): void {
-    for (const handler of this.#handlers.get(type) ?? []) handler(data);
+    for (const handler of [...(this.#handlers.get(type) ?? [])]) handler(data);
   }
 }

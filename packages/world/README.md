@@ -93,6 +93,23 @@ const doc = levelDocumentFromWorld(game.world, { base: level.document! });
 await Deno.writeTextFile("content/levels/assets-demo.level.json", formatDocument(doc));
 ```
 
+## Spatial index (M10, WLD-13)
+
+```ts
+const index = world.resource("spatialIndex"); // kept up to date by world.spatialIndex (postTick)
+const close = index.near(player.transform.position, 2, scratch); // nearest first, exact distance
+const inChunk = index.inChunk({ x: 0, z: 0 });
+```
+
+- `SpatialIndex` keeps Entities by position on a horizontal grid of cells (default 8 m, TUNED) and
+  by Chunk: `set` (insert or move; TAE7501 outside the Chunk Key range), `delete`, `retainWhere`,
+  `near(position, radius, out?)` (exact 3D distance, nearest first), `inChunk(key, out?)`, `get`,
+  `has`, `size`. Moving within known cells and Chunks allocates nothing.
+- The Resource `spatialIndex` holds every root Entity (no `parent`) with `networked` or `netEntity`
+  (by name: world does not import net); the postTick System `world.spatialIndex` (after
+  `physicsWriteback`) updates it and drops Entities that lost them or despawned. A Game without
+  those Components has an empty index. An alloc gate in `deno task test:alloc` covers the System.
+
 ## Must NOT
 
 - Import `@toyart/physics`, `@toyart/render` or `@toyart/engine`: physics, render and the

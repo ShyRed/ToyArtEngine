@@ -9,7 +9,7 @@
 
 import { assert, assertEquals } from "@std/assert";
 import { captureLogs, type EntityId, type World } from "@toyart/core";
-import { replicationOf } from "./replication_state.ts";
+import { replicationOf } from "./replication_view.ts";
 import {
   blobBytes,
   componentsOf,
