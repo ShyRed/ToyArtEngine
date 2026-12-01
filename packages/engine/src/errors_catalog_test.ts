@@ -27,6 +27,8 @@ import { editorGateErrorTemplates } from "./editor/editor_gate_errors.ts";
 import { editorErrorTemplates } from "../../editor/src/editor_errors.ts";
 import { uiErrorTemplates } from "../../ui/src/ui_errors.ts";
 import { netErrorTemplates } from "../../net/src/net_errors.ts";
+import { realtimeErrorTemplates } from "../../net/src/realtime/realtime_errors.ts";
+import { codegenErrorTemplates } from "../../../protocol/codegen/codegen_errors.ts";
 import { toolchainErrorTemplates } from "../../../tools/toolchain/toolchain_errors.ts";
 
 /** Package -> its catalog and the code prefix its codes must start with. */
@@ -48,7 +50,9 @@ const CATALOGS: readonly {
   // ADR 0038: TAE79xx belongs to procgen (the M04 world catalog keeps 7000-7899).
   { pkg: "procgen", prefix: /^TAE79\d{2}$/, templates: procgenErrorTemplates },
   // M06 §15: TAE80xx-84xx belong to the TS net client; 85xx-89xx are C# server codes (below).
-  { pkg: "net", prefix: /^TAE8[0-4]\d\d$/, templates: netErrorTemplates },
+  { pkg: "net", prefix: /^TAE80\d\d$/, templates: netErrorTemplates },
+  // M09 §13: TAE81xx is the realtime client and replication (82xx is the protocol codegen's).
+  { pkg: "net", prefix: /^TAE81\d\d$/, templates: realtimeErrorTemplates },
   // ADR 0055: TAE94xx-95xx belong to ui (96xx is the editor's; M07 gave 97xx to the
   // tooling, below); engine keeps 90xx-93xx.
   { pkg: "engine", prefix: /^TAE9[0-3]\d\d$/, templates: engineErrorTemplates },
@@ -70,6 +74,8 @@ const TOOL_CATALOGS: readonly {
 }[] = [
   { pkg: "editor/catalog", prefix: /^TAE96\d\d$/, templates: editorErrorTemplates },
   { pkg: "tools/toolchain", prefix: /^TAE97\d\d$/, templates: toolchainErrorTemplates },
+  // M09 §13: the protocol codegen's TAE8201, printed by `protocol/codegen.ts`.
+  { pkg: "protocol/codegen", prefix: /^TAE82\d\d$/, templates: codegenErrorTemplates },
 ];
 
 const allTemplates = [...CATALOGS, ...TOOL_CATALOGS].flatMap(({ pkg, templates }) =>

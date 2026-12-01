@@ -165,6 +165,84 @@ How to read the signatures (same rules as M01–M08):
 else; it never imports physics, render, ui or engine. The engine wires physics (Correction
 smoothing), ui (Screens) and the Player Character lookup through the options of §10.
 
+Implementation note (A): besides the files of §2, stream A added private helpers inside its own
+folders: `protocol/codegen/model.ts` (the resolved schema model, DSL validation, canonical types,
+schema hash), `protocol/codegen/codegen_errors.ts` (TAE8201), `protocol/codegen/cs_shared.ts`,
+`cs_validation_codegen.ts` and `cs_json_codegen.ts` (the C# generator split along its sections,
+DEV-06), `packages/net/src/wire/wire_path.ts` (TAE8107 with field paths), `base64.ts` and
+`protocol_runtime.ts` (helpers the generated TS calls; not exported from `mod.ts`).
+
+Implementation note (A): `protocol/codegen/ts_codegen.ts` is one generator class of about 690
+lines (the DEV-06 "one cohesive class" exception, ~700); split it along its section dividers
+before it grows.
+
+Implementation note (A): per the stream A task, A edited `packages/net/mod.ts` (owned by C1 from
+now on): it exports the generated protocol, the wire API (`MessagePackWriter`,
+`MessagePackReader`, the `MessagePackType` union `peekType()` returns, `WireLimits`,
+`CLIENT_DECODE_LIMITS`, `encodeValue`, `decodeValue`), the §7.1 realtime types (skeleton in
+`src/realtime/realtime_types.ts`), `realtimeErrors`, and `export * from
+"./src/replication/exports.ts"` (currently only the quantize functions and constants).
+`netInfo.dependsOn` is unchanged: nothing of stream A imports `@toyart/world`.
+
+Implementation note (A): `server/tests/ToyArtEngine.Server.Tests/ToyArtEngine.Server.Tests.csproj`
+(no listed owner) now links `schemas/fixtures/protocol/messages.json` and
+`schemas/fixtures/net-quantization.json` to `TestData/`, like `chunk-keys.json`.
+`server/src/ToyArtEngine.Protocol/ToyArtEngine.Protocol.csproj` compiles `Quantization.cs`
+explicitly (`EnableDefaultCompileItems` stays false).
+
+Implementation note (A): `deno.json` codegen tasks are unchanged (their permissions suffice; the
+lock and fixtures are written by the same `protocol/codegen.ts`). `@msgpack/msgpack` stays in
+the import map (`@toyart/assets` binary documents use it); the protocol no longer imports it.
+
+Implementation note (B): the stream B worktree started at `58e46c6` without stream A's commit;
+it was fast-forwarded to `76bf9c2` before any work.
+
+Implementation note (B): per the stream B task, B updated `server/src/ToyArtEngine.Server/README.md`
+(contract §16.1 lists it under E): public API, the `ToyArt:Realtime` table, the pipeline order,
+`/ws` and `persistent` in the endpoint table, log categories, metrics and modules.
+
+Implementation note (B): `ToyArtEngine.Server.csproj` now references `ToyArtEngine.Protocol`, so the
+Server NuGet package depends on the Protocol package (same lockstep version).
+
+Implementation note (B): new folders `Realtime/` (`RealtimeEndpoints`, `RealtimeOriginPolicy`,
+`RealtimeConnection` + `.Send.cs`, `RealtimeHandshake`, `RealtimeHub`, `PlayerRegistry`,
+`MessageRateLimiter`, `RealtimeCodec`, `RealtimeLog`, `RealtimeServices`) and `Rooms/`
+(`RoomManager`, `Room` + `.OwnedUpdates.cs`, `RoomCommand`, `RoomMember`, `ServerEntity`,
+`ComponentNameTable`, `SnapshotBuilder`, `SanityChecks`, `RoomSettings`, `RoomTickLoop` with
+`TickSchedule`, `RoomIds`, `IRoomClient`, `Player`, `RoomsLog`). Only `RealtimeEndpoints`
+(`Path`), `RealtimeOptions` and `RealtimeValidationOptions` are public.
+
+Implementation note (B): `tools/server/realtime_smoke.ts` (+ `realtime_smoke_test.ts` with a fake
+socket) holds the `/ws` step of `server:smoke`; `aot_smoke.ts` calls it after the guest sign-in. It
+imports `packages/net/src/generated/protocol.g.ts` directly (not `mod.ts`) and quick joins
+`level.smoke`. Verified locally against a running (non-AOT) DevHost over Deno's `WebSocket`.
+
+Implementation note (C1): `packages/net/src/realtime/` is split by concept: `realtime_client.ts`
+(the state machine), `realtime_client_support.ts` (defaults, close codes, default timers and
+WebSocket factory, the WelcomeInfo shape), `transport.ts` (one socket: send queue, decode,
+stats, delay lines), `heartbeat.ts`, `clock_sync.ts`, `net_stats.ts`, `network_simulation.ts`,
+`realtime_rooms.ts` + `room_requests.ts`, `component_name_table.ts`, `realtime_url.ts`.
+`realtime_client.ts` is one class of about 590 lines (the DEV-06 "one cohesive class"
+exception); split the incoming-message handling into its own module before it grows.
+
+Implementation note (C1): test helpers besides the two the contract names, all under the
+`fake_realtime_*.ts` pattern: `fake_realtime_clock.ts` (fake `now`, `wallClock`, `timers`,
+`await advance(ms)`), `fake_realtime_room.ts` (the fake server's Room, Entity store and
+Snapshots), `fake_realtime_rig.ts` (`createFakeRealtimeRig()`: clock + server + client
+factory; the easiest entry point for C2 and D tests). `fake_websocket.ts` delivers frames,
+opens and closes through microtasks; `advance()` and `settle()` let them run.
+
+Implementation note (C1): `mod.ts` additionally exports `REALTIME_PATH` (§7.2) and
+`REALTIME_SUBPROTOCOLS` (`{ msgpack: "toyart-msgpack", json: "toyart-json" }`) and the
+`GuestOptions` type; the tuned defaults (`DEFAULT_RECONNECT_DELAYS_MS`, `HANDSHAKE_TIMEOUT_MS`,
+`CLIENT_CLOSE_CODES`, `BACKPRESSURE_BYTES`, …) stay module exports, not package exports.
+
+Implementation note (C2): `@toyart/net` now imports `@toyart/world` (`spawnPrefab`, as §2 says).
+Two files outside C2 must follow: `packages/engine/src/layering_test.ts` (stream D) must allow
+`net: ["core", "world"]` in `ALLOWED_PACKAGE_IMPORTS` (it fails until then with "remote_copies.ts
+-> world/mod.ts (net imports only core)"), and `netInfo.dependsOn` in `packages/net/mod.ts`
+(stream C1) should list `"@toyart/world"`.
+
 ---
 
 ## 3. Protocol DSL, codegen, versioning and fixtures (NET-02, NET-21, QA-06)
@@ -281,6 +359,11 @@ export function messageDirection(type: ProtocolMessageType): "toServer" | "toCli
 - `encodeMessage` with a supplied writer allocates only the returned subarray view; the replication
   send path reuses one writer (§10.5).
 
+Implementation note (A): the generated protocol exports an interface `ComponentName` (the
+struct of §5), and `@toyart/core` exports a type `ComponentName` (the Component type-map key).
+`@toyart/engine` re-exports net names one by one, so nothing clashes today; stream D must not
+re-export the struct under that name (alias it, e.g. `NetComponentName`, if it is needed).
+
 ### 3.3 Versioning (NET-21)
 
 - `schema.ts` exports `protocolVersion = 1` (M09 is the first real version; M00's Ping/Pong had
@@ -295,6 +378,13 @@ export function messageDirection(type: ProtocolMessageType): "toServer" | "toCli
 - `codegen:check` fails when the lock, either generated file or the fixtures are stale.
 - The handshake compares `protocolVersion` only (§7.3). `PROTOCOL_SCHEMA_HASH` is sent and logged
   for diagnostics; a hash difference at the same version is normal (additive change).
+
+Implementation note (A): the lock records each message's `direction` too; changing it at the
+same version is a breaking change (TAE8201). Struct and enum names are compared by name, so a
+rename reads as "removed or renamed".
+
+Implementation note (A): `PROTOCOL_SCHEMA_HASH` covers the version, enums, structs and messages
+with their limits (not the doc strings).
 
 ### 3.4 Fixtures (QA-06)
 
@@ -329,6 +419,12 @@ Codegen writes `schemas/fixtures/protocol/messages.json`:
   `ProtocolJson.Read(json)` encodes to the same bytes. A further test decodes a case with two extra
   trailing elements and one with the last field missing.
 - `ProtocolRoundTripTests` (Ping bytes) stays as it is.
+
+Implementation note (A): the fixture sample values rotate through 5, 200, 40 000, 3·10^9, 5·10^9,
+−7, −100, −30 000, −2·10^9, −5·10^9 (skipping those outside a field's limits), strings `"toy"`,
+`"toy-ä✓"`, `"level.tabletop"` (cut to the field's limit) and bytes of 1, 300 and 0 bytes. The
+schema has no float field; codegen's float samples (0.5, −2.25, 1024.125) are covered by a
+codegen test with a test schema.
 
 ---
 
@@ -392,6 +488,38 @@ export function decodeValue(bytes: Uint8Array, limits: WireLimits): unknown;
 - Reader errors are `ToyArtError` TAE8107 with the byte offset and the message/field path the
   generated decoder adds.
 
+Implementation note (A): `encodeMessage` and `encodeMessageJson` validate the message first and
+throw TAE8107 with the path (`OwnedUpdate.entities[0].components[0].componentId`). Field paths
+start with the message name; array items are `[i]`.
+
+Implementation note (A): `encodeMessage(message, writer)` resets the supplied writer; with or
+without one it returns `writer.view()` (no copy), valid until the writer's next use.
+
+Implementation note (A): the envelope must be exactly `[id, fields]`; trailing bytes after it,
+an unknown id or a non-array field list are TAE8107 (C#: `ProtocolMessageException`).
+
+Implementation note (A): decoders check an array's item count against `maxItems` before reading
+any item, and every container's count against the remaining bytes.
+
+Implementation note (A): string limits count UTF-16 code units on both sides (`string.length`,
+C# `string.Length`).
+
+Implementation note (A): the TAE8107 parameters are `{ path, offset, reason }` (`offset` null for
+JSON); the other TAE81xx parameter shapes are in `realtime_errors.ts` (C1 may extend them).
+
+Implementation note (A): `encodeValue` refuses `undefined`, functions, symbols, bigints, class
+instances (anything but plain objects, arrays and `Uint8Array`) and nesting deeper than 64 (a
+cycle) with TAE8107 and the path in `details.path`; the replication layer reports TAE8109.
+`decodeValue` keeps a `__proto__` key as an own data property.
+
+Implementation note (A): the JSON debug form writes an absent optional as `null`; on read a
+missing field gets its default, `null` for a non-optional field is TAE8107, a missing `data` is
+`{}`, unknown fields are ignored. Bytes are standard base64 with padding. JSON depth counts the
+root object as 1, like the MessagePack envelope.
+
+Implementation note (A): enum value lists and name→index tables in the generated TS are module
+private; only the §3.2 names are exported.
+
 ### 4.2 JSON debug mode (NET-04)
 
 - Subprotocols: `toyart-msgpack` (binary frames, default) and `toyart-json` (text frames). The
@@ -421,6 +549,30 @@ export function decodeValue(bytes: Uint8Array, limits: WireLimits): unknown;
   `ProtocolInfo.Version`, `ProtocolInfo.SchemaHash`, `ProtocolInfo.DirectionOf(int id)`. Every
   message class implements `IProtocolMessage { int MessageId { get; } }`. The resolver used is the
   source-generated one (no `DynamicObjectResolver`); `server:smoke` proves it under Native AOT.
+
+Implementation note (A): additions to the §4.3 C# surface: `ProtocolDirection` (the return type
+of `ProtocolInfo.DirectionOf`, which throws `ArgumentOutOfRangeException` for an unknown id),
+`ProtocolInfo.NameOf(id)` (null when unknown), `ProtocolMessageException` (`Path`, `Rule`; thrown
+by `Decode`, `Read` and by `Encode`/`Write` on an invalid message), `ProtocolLimits` as a class
+`(maxBytes, maxDepth)` with `ProtocolLimits.ServerDefault` (65 536, 12), `ProtocolCodec.Options`,
+`ProtocolCodec.Encode(message) → byte[]`, `ProtocolJson.Write(message) → string`,
+`ProtocolValidation.ThrowIfInvalid`, and the internal source-generated `ProtocolResolver`
+(`CompositeResolver(ProtocolResolver, BuiltinResolver)`, no dynamic resolver).
+
+Implementation note (A): `ProtocolCodec.Decode` first walks the whole message once with a
+MessagePack reader and an explicit depth stack, so the depth limit also covers skipped extra
+fields (MessagePack-CSharp's own depth check only sees what its formatters read); then it
+deserializes with `UntrustedData.WithMaximumObjectGraphDepth(MaxDepth)` and the reader depth
+starting at 1 for the envelope; then validates. Extension types are refused.
+
+Implementation note (A): non-optional struct properties are initialized `= null!`, so a missing
+struct is rejected by validation like in TS (`Correction.transform`); server code must set every
+struct field when it builds a message. Strings, bytes and arrays default to empty, so a missing
+trailing field of those types decodes like TS. Verified: MessagePack-CSharp v3's generated
+formatters keep these initializers for missing trailing fields.
+
+Implementation note (A): `ProtocolValidation` also checks `int64` fields against ±2^53−1 (TS
+cannot represent more), and null strings, bytes and arrays (`"required"`).
 
 ---
 
@@ -595,6 +747,20 @@ export function dequantizeVelocity(velocity: Readonly<NetVector>, out: Vec3): Ve
   [−1/√2, 1/√2] to 0..1023 by `round((v·√2 + 1)/2 · 1023)`, clamped; pack `index << 30 | a << 20 | b
   << 10 | c` as an unsigned 32-bit value. Decoding reconstructs the largest as `√(1 − a² − b² − c²)`.
 - Velocity: `round(v·1000)` per axis, clamped to int32.
+
+Implementation note (A): the C# quantization API uses doubles and tuples:
+`QuantizePosition(x, y, z, chunkSizeMeters) → NetTransform` (rotation 0),
+`DequantizePosition(transform, size) → (X, Y, Z)`, `QuantizeRotation(x, y, z, w) → uint`,
+`DequantizeRotation(packed) → (X, Y, Z, W)`, `QuantizeVelocity(x, y, z) → NetVector`,
+`DequantizeVelocity(velocity) → (X, Y, Z)`; constants `PositionUnitMeters`, `RotationBits`.
+`quantizePosition` (TS) leaves `out.rotation` untouched.
+
+Implementation note (A): a zero or non-finite quaternion quantizes as identity. Chunk coordinates
+are clamped to int32 like the other position fields.
+
+Implementation note (A): the inputs of `schemas/fixtures/net-quantization.json` are hand-chosen;
+the expected quantized integers were computed once with the TS implementation and spot-checked by
+hand (identity packs to 3 758 621 184); dequantized values compare within 1e-9 on both sides.
 
 ---
 
@@ -772,6 +938,11 @@ TAE8104 with `reason: "timeout"`; a request while not connected → TAE8111.
   closes the socket (code 4002), which runs the reconnect path.
 - Bytes are counted per message type in both directions (`stats`), before the simulator.
 
+Implementation note (C1): while the socket holds more than `BACKPRESSURE_BYTES` (1 MB) unsent,
+the send queue holds every message and re-checks every `BACKPRESSURE_POLL_MS` (50 ms, TUNED);
+queuing an `OwnedUpdate` in that state removes the queued older ones. Queues are per socket and
+dropped with it.
+
 ### 7.3 Handshake (NET-05)
 
 1. Open the socket with the subprotocol. 2. Send `Hello{ protocolVersion: PROTOCOL_VERSION,
@@ -789,6 +960,14 @@ schemaHash, engineVersion, accessToken: await accessToken() ?? "", resumeToken, 
 full Snapshot. A Welcome with `resumed: false` while the client was in a Room means the grace window
 was missed: `room` becomes null, `lastError` TAE8105, and the engine rejoins (§11.3).
 
+Implementation note (C1): close codes the client uses: 1000 for `close()`, encoding switches
+and after a `Refused`; 4000 `dropConnection()`; 4001 for both the handshake timeout and the
+heartbeat timeout; 4002 for an undecodable message. The client does not wait for the socket's
+close event after it closes a socket itself: it detaches the handlers and continues at once.
+
+Implementation note (C1): the handshake timeout (10 s, `HANDSHAKE_TIMEOUT_MS`) runs from the
+socket's creation, so a socket that never opens fails the attempt too.
+
 ### 7.4 Heartbeat and clock (NET-14)
 
 - `Ping` five times at connect 200 ms apart (TUNED), then every `Welcome.heartbeatMs` (default
@@ -797,6 +976,23 @@ was missed: `room` becomes null, `lastError` TAE8105, and the engine rejoins (§
 - No message for `Welcome.timeoutMs` (default 15 000) → the client closes (4001) and reconnects.
 - `serverNow()` = `wallClock() + offsetMs`, monotonic: it never decreases between calls (a negative
   offset change is applied as a slew of at most 10 % of elapsed time, TUNED).
+
+Implementation note (C1): the first of the five startup Pings is sent with the Welcome, then
+four more 200 ms apart, then one every `heartbeatMs` after the fifth. `clientTimeMs` is the
+rounded wall clock; Pongs are matched by `clientTimeMs` (oldest first; at most 16 Pings wait).
+
+Implementation note (C1): the Welcome's `serverTimeMs` against the Hello's send time seeds
+`offsetMs` before the first Pong; it is not a sample (`samples` stays 0, `rttMs` NaN).
+
+Implementation note (C1): the first sample sets `rttMs` to its RTT and `jitterMs` to 0; later
+samples update the jitter against the previous smoothed RTT, then the RTT. With fewer than three
+samples the offset is the median of those there are (the mean of two).
+
+Implementation note (C1): `serverNow()` also holds its last value when the wall clock steps
+back; the slew is measured on the monotonic clock (`now`).
+
+Implementation note (C1): liveness counts frames at socket receipt (before the simulator's
+delay), so a large simulated latency does not trip the 15 s timeout.
 
 ### 7.5 Reconnect and resume (NET-15)
 
@@ -808,6 +1004,37 @@ was missed: `room` becomes null, `lastError` TAE8105, and the engine rejoins (§
 - `Disconnect{ reason: "kicked" | "replaced" }`: status `closed`, `lastError` TAE8106, no reconnect.
   `Disconnect` with other reasons: reconnect path.
 
+Implementation note (C1): `connect()` rejects with TAE8101 when the attempt it started fails
+(socket closed, no Welcome within 10 s, a non-final refusal) **and the client keeps
+reconnecting** (`status` "reconnecting"). A caller that wants to stop calls `close()`.
+`connect()` while "reconnecting" and waiting for the backoff timer starts an attempt at once
+(the reconnecting Screen's "Retry now"); while an attempt is in flight it waits for it.
+`unauthorized` (retry without the Resume Token) and `jsonDebugDisabled` (switch to MessagePack)
+continue the same `connect()`.
+
+Implementation note (C1): `lastError` is set on every non-final drop (TAE8101, or TAE8107 for
+an undecodable message), cleared by a Welcome (except the TAE8105 of a missed resume), and
+cleared by `close()`. `welcome` stays set while "reconnecting" and becomes null on `close()` and
+on a final failure; both also forget the Resume Token, the Room and the name table.
+
+Implementation note (C1): `nextAttemptInMs` is milliseconds (the contract's comment says
+"Seconds"); it is null while an attempt is in flight. `attempt` counts the scheduled attempts
+since the last Welcome (1 for the first after a drop).
+
+Implementation note (C1): if the `accessToken` callback throws, the client logs a warning and
+sends the Hello with an empty token (a resume can still succeed). The token is read after the
+socket opened, right before the Hello.
+
+Implementation note (C1): `onStatus` listeners run on every observable change: status, `room`,
+`welcome`, `encoding`, `lastError` and the start of each attempt, not only on status changes.
+`on()` handlers run after the client applied a message to its own state (so a `RoomJoined`
+handler sees `client.room`); a throwing handler or listener is logged and does not stop the
+others.
+
+Implementation note (C1): incoming frames are decoded by frame type (binary → MessagePack, text
+→ JSON), not by the connection's encoding, so the JSON `Refused{ jsonDebugDisabled }` of §4.2 is
+read on any connection. A `toServer` message from the server is TAE8107.
+
 ### 7.6 Network simulation (NET-20, development)
 
 Outgoing and incoming messages pass a delay line: `due = max(previousDue, now + latency +
@@ -815,6 +1042,14 @@ uniform(0, jitter) + (lost ? LOSS_RETRANSMIT_MS : 0))`, `lost` with probability 
 from a `SeededRandom` (seed 0x7e7, so tests are repeatable). Order is always kept; nothing is
 dropped. The simulator never delays the local simulation: Prediction (§10.6) makes the own Player
 Character respond on the next Frame regardless.
+
+Implementation note (C1): the simulator clamps `latencyMs` and `jitterMs` to 0..60 000 and
+`lossPercent` to 0..100 (non-finite → 0); it draws a random number only for a non-zero jitter
+or loss; `reset()` restarts the seeded sequence. Both directions share one generator. Loss is
+counted in `stats.lossPercent` for messages of both directions while the simulator is enabled.
+
+Implementation note (C1): turning the simulation off never reorders messages already delayed:
+the delay line still uses `max(previousDue, now)`.
 
 ---
 
@@ -840,6 +1075,40 @@ Character respond on the next Frame regardless.
   `Realtime:EmptyRoomTimeout` (60 s) closes.
 - `maxPlayers` = `ToyArt:MaxPlayersPerRoom` (default 8; NET-16).
 - RoomJoined comes from the Room's next Tick (≤ one period after the request).
+
+Implementation note (B): joining another Room while in one leaves the old Room silently (no
+`RoomLeft`): the old and new Rooms tick on different threads, so a `RoomLeft` could arrive after
+the new `RoomJoined`. A join of the Room the Player is already in answers `RoomJoined` again and
+sends a full Snapshot.
+
+Implementation note (B): when a resume races the end of the grace window in the Room (the Room
+already removed the member), the Room answers `RoomLeft{ requestId: 0, reason: graceExpired }` to
+the new connection.
+
+Implementation note (B): `RoomRefusalReason.busy` is never sent in M09.
+
+Implementation note (B): `RoomInfo.players` in `RoomList`, `Welcome` and quick-join ranking counts
+reserved seats; `Snapshot.players` and `RoomJoined.room.players` count the Room's members (Players
+in the grace window included). They differ only while a join or leave is in the inbox.
+
+Implementation note (B): `RoomManager.PostOwnedUpdate`, `OnDisconnected` and `OnResumed` are
+static (they only post to the Player's Room).
+
+Implementation note (C1): requests waiting when the connection drops (or when `setEncoding`
+reconnects) are rejected with TAE8104 `details.reason: "connectionLost"` (a reason value the
+contract does not list); on `close()` and final failures they are rejected with TAE8111.
+
+Implementation note (C1): `joinRoom({ joinCode })` trims and upper-cases the code before
+sending. `leaveRoom()` while connected and not in a Room resolves without a request.
+
+Implementation note (C1): `RoomJoined` and `RoomLeft` change `room` also when their
+`requestId` is 0 or unknown (server-initiated). The name table is cleared on `RoomJoined`
+(then filled from it), `RoomLeft`, a Welcome that does not resume, `close()` and final
+failures; a resumed Welcome keeps it (the full Snapshot resends the entries, which are
+idempotent). An id seen again takes the new name.
+
+Implementation note (C1): a resumed Welcome keeps `room.joinedServerTick` from the original
+join.
 
 ### 8.2 Player and Player Character records (NET-27 groundwork)
 
@@ -867,6 +1136,10 @@ once). On `LeaveRoom` it is despawned at once; on a dropped connection after the
 - Subprotocol: `toyart-msgpack` or `toyart-json` must be offered (400 TAE8903 otherwise); the
   server accepts with the offered one.
 
+Implementation note (B): the origin check runs before the upgrade check, so a plain `GET /ws`
+from a foreign origin answers 403 TAE8901 (not 400). Origins compare scheme, host and port with
+default ports made explicit (`https://localhost` equals `https://localhost:443`).
+
 ### 9.2 Connections
 
 ```csharp
@@ -893,6 +1166,29 @@ sealed class RealtimeConnection
   no message for `Timeout` (15 s) → `Disconnect{ timeout }` and close.
 - Close: the Player enters the grace window (§8.2); the Room marks it disconnected.
 
+Implementation note (B): `Disconnect` for `timeout` and `serverShutdown` carries an empty `code`
+(the contract names no code for them). `Refused serverFull` uses TAE8903 and is sent right after
+the upgrade (before `Hello`), when the connection count is over `MaxConnections`.
+
+Implementation note (B): the send queue is one unbounded channel with a pending counter instead
+of a bounded channel of 64: `TryEnqueueSnapshot` refuses at 32 pending (half of the TUNED 64), and
+control messages are always queued, so a Room's tick thread never blocks and nothing but Snapshots
+is ever skipped. A stuck client is caught by the slow-consumer timeout.
+
+Implementation note (B): close statuses: refusals, `malformedMessage`, `rateLimited` and
+`slowConsumer` 1008; too large 1009 (no `Disconnect` message, nothing decoded); `timeout`,
+`kicked`, `replaced` 1000; `serverShutdown` 1001. After the close frame the peer gets 2 s to answer
+before the socket is aborted.
+
+Implementation note (B): the rate limit runs after decoding (contract order) and counts every
+message, `Hello` and `Ping` included. "Over the limit for 2 s straight" means: from the first
+dropped message until an accepted message leaves the bucket at least half full (a client that
+keeps sending faster than the rate never refills to half).
+
+Implementation note (B): also malformed (TAE8905, close 1008): a second `Hello`, a `toClient`
+message, and an `OwnedUpdate` whose `playerId` is not the connection's Player (path
+`OwnedUpdate.playerId`, §9.8 step 1). Decode failures of the JSON form use the same handling.
+
 ### 9.3 Handshake and resume
 
 - Version: `Hello.protocolVersion != ProtocolInfo.Version` → `Refused{ versionMismatch, "TAE8902",
@@ -908,6 +1204,20 @@ sealed class RealtimeConnection
   resumed into a Room.
 - Server full: more than `Realtime:MaxConnections` (default 1000) open connections → `Refused{
   serverFull }`.
+
+Implementation note (B): the handshake also refuses an Access Token whose Session is revoked (the
+same check as the HTTP authentication handler), besides `AccessTokens.Validate` and the Account.
+A non-empty but dead Resume Token falls back to the Access Token (a new Player, `resumed: false`).
+
+Implementation note (B): a resume onto a Player whose old connection is still open (half-open
+socket) aborts the old connection without a message; its close does not start a grace window.
+
+Implementation note (B): resume tokens of Players outside any Room expire by wall time in the
+registry; Players in a Room expire on the Room's Tick clock (`Player.TryExpire` under a lock
+decides races with a concurrent resume). The registry sweeps dead tokens at most once a second.
+
+Implementation note (B): `toyart-json` on a server without JSON debug mode: the upgrade is
+accepted with `toyart-json`, `Refused jsonDebugDisabled` is sent as JSON text, then close 1008.
 
 ### 9.4 Options (`ToyArt:Realtime`)
 
@@ -940,6 +1250,16 @@ The existing `MaxPlayersPerRoom`, `TickRateHz` and `ChunkSizeMeters` are used as
 M00. The validator adds every problem to TAE8503 (non-positive numbers and spans, unknown `Mode`,
 `AllowedOrigins` entries that are not absolute `http(s)://host[:port]` origins).
 
+Implementation note (B): `Realtime:Mode` and `Realtime:Validation:ClientTeleports` are strings
+(`RealtimeOptions.RoomsMode`/`SinglePlayerMode`, `RealtimeValidationOptions.AllowTeleports`/
+`DenyTeleports`, case-insensitive), not enums, so an unknown value is a TAE8503 problem instead of
+a configuration binder exception.
+
+Implementation note (B): extra TAE8503 rules so `Welcome` can always carry the values:
+`TickRateHz` at most 240, `ChunkSizeMeters` a whole number (sent as int32),
+`MaxMessageBytes` at least 1024, `MaxMessageDepth` 2–256 (`ProtocolLimits`' range),
+`MaxComponentBytes` 1–4096, `HeartbeatInterval` at least 100 ms, `Timeout` at least 1 s.
+
 ### 9.5 Tick loop (SRV-05, NET-18)
 
 ```csharp
@@ -957,6 +1277,10 @@ more than 5 periods late resets the schedule and increments the late-tick counte
 the `toyart.room.tick.duration` histogram. A Room's loop stops when the Room closes or the host
 stops (every connected client gets `Disconnect{ serverShutdown }` on host stop, best effort within
 2 s).
+
+Implementation note (B): `TickSchedule` (internal) holds the absolute-deadline arithmetic, so
+`TickLoopTests` cover it without timers; the loop itself is tested with a manual `TimeProvider`.
+A Tick that throws is logged (error) and the loop goes on.
 
 ### 9.6 Entity store (SRV-27, SRV-34)
 
@@ -979,6 +1303,10 @@ internal sealed class ServerEntity
   `JoinRoom`/`QuickJoin` `components`), at most 4096 names; names follow `^[a-z][A-Za-z0-9]{0,63}$`
   (invalid names are skipped with a warning).
 
+Implementation note (B): `ServerEntity` stores the transform and velocity as value records
+(`TransformState?`, `VelocityState`) instead of the generated `NetTransform`/`NetVector` classes,
+so baselines compare by value; the component map is `Dictionary<int, ComponentState>` as specified.
+
 ### 9.7 Snapshots
 
 Per member connection the Room keeps the baseline it last enqueued: known net ids with their
@@ -991,6 +1319,10 @@ Snapshot with nothing in it is still sent (clock and
 interpolation timing), at the tick rate. `full: true` (spawns for everything, no baseline) after
 join and resume. If `TryEnqueueSnapshot` fails the baseline is kept; skips for
 `SlowConsumerTimeout` → `Disconnect{ slowConsumer, TAE8914 }`.
+
+Implementation note (B): a full Snapshot carries the whole Component name table (as
+`RoomJoined` does), so a client can rebuild its table after a resume; deltas carry only new
+entries.
 
 ### 9.8 Validation (SRV-17, SEC-07)
 
@@ -1014,6 +1346,21 @@ For each `OwnedEntityState` of an `OwnedUpdate` (in order):
    message. Accepted updates set the transform, velocity, level, prefab (first time only), blobs and
    `LastAcceptedTimeMs`.
 
+Implementation note (B): blobs over `MaxComponentBytes` are counted as
+`toyart.realtime.rejected{reason=componentTooLarge}`; blobs with an id outside the Room's table are
+logged (TAE8912) but not counted, because the contract's tag list has no value for them.
+
+Implementation note (B): a 4097-byte blob never reaches a Room: the schema's `bytes(4096)` makes
+the decoder refuse the whole message (TAE8905). TAE8912 for size happens when `MaxComponentBytes`
+is below 4096; `ComponentBlobTests` covers the wire case, the option case and the in-Room case.
+
+Implementation note (B): the sanity checks use the Tick's server time for `dt` (deterministic and
+testable through `Room.Tick`), clamped to 50 ms–1 s. A teleport-flagged update is judged before the
+distance checks; the first placement (step 3) is not altitude-checked, following the step order.
+
+Implementation note (B): the TAE8906/TAE8907 log limit (once per 10 s per code and Net Id) is kept
+per Room member, so it survives a resume of the same Player.
+
 ---
 
 ## 10. Client replication (NET-08, NET-10, NET-12, NET-13)
@@ -1029,6 +1376,17 @@ export const NetTime: ResourceDefinition;    // "netTime": { serverNowMs: number
 
 Module augmentation adds `netEntity`, `netRemote` to `ComponentTypes` and `netTime` to
 `ResourceTypes`.
+
+Implementation note (C2): `exports.ts` exports exactly the §10 names plus
+`TELEPORT_HINT_DISTANCE_M` (named in §10.6). The other TUNED defaults
+(`DEFAULT_INTERPOLATION_DELAY_MS`, `DEFAULT_EXTRAPOLATION_LIMIT_MS`,
+`DEFAULT_CORRECTION_SMOOTHING_MS`, `DEFAULT_CORRECTION_SNAP_DISTANCE`,
+`INTERPOLATION_BUFFER_SIZE` = 32) live as named constants in `replication_types.ts` but are not
+exported. The `netTime` value type (`NetTimeState`) is not exported either; `ResourceTypes.netTime`
+carries it.
+
+Implementation note (C2): `netEntity.netId` has `default: 1` (the field's `min` is 1; `0` would
+fail validation when `ensure` creates it); `owner` defaults to 0, `prefab` to "" (max 128).
 
 ### 10.2 Plugin
 
@@ -1088,6 +1446,16 @@ export interface ReplicatedEntityInfo {
 }
 ```
 
+Implementation note (C2): replication relies on the realtime client (C1) dispatching
+`Welcome`, `RoomJoined`, `RoomLeft`, `Snapshot` and `Correction` to `on(...)` handlers, setting
+`room` before or when it dispatches `RoomJoined`, and on `components.idOf`/`nameOf` covering the
+table entries of `RoomJoined.componentNames` and every Snapshot's `componentNames`.
+
+Implementation note (C2): while writing the fake client, a class _method_ `on<T>(...)` was not
+assignable to `RealtimeClient["on"]` (TS2416: the `Extract<…>["data"]` handler parameter does not
+relate across the two generic signatures). The fake declares `readonly on: RealtimeClient["on"] =
+(type, handler) => …` instead; C1's real client may hit the same error.
+
 ### 10.3 Remote copies
 
 - Default `spawnRemote`: if `prefab` is non-empty and loaded → `spawnPrefab(world, prefab, { at:
@@ -1103,6 +1471,34 @@ export interface ReplicatedEntityInfo {
   re-materialized at the next Tick from the last state while its Level matches (in Edit Mode Ticks
   are held, so the Edit State never contains copies).
 
+Implementation note (C2): the strip and the kinematic capsule are applied by a query hook on
+`netRemote` (`onEntityAdded`, at the phase-end flush), because the default copy is spawned inside
+`net.receive` and is pending until the flush (`spawnPrefab` returns only an EntityId). The
+Prefab path passes `netEntity`, `netRemote` and the last received replicated Component data as
+the root `patch`; the clone and bare paths put them in the spawn data. Physics Components are
+added only when registered (`rigidBody`, `collider`); the capsule takes `height`, `radius` and
+`layer` from the removed `characterController`.
+
+Implementation note (C2): a clone of the local Player Character copies every root Component
+except `uid` (Stable IDs must stay unique), `name` (so `findByName` keeps finding the local one),
+`parent`, `prefabInstance`, `netEntity` and `netRemote`; then the strip removes
+`DEFAULT_REMOTE_STRIP` + `remoteStrip`.
+
+Implementation note (C2): a custom `spawnRemote` copy gets `netEntity`/`netRemote` and the last
+received replicated data at the next Tick (when it is live), and is never stripped.
+
+Implementation note (C2): "loaded" Prefab (§10.3) means `world.resource("prefabs").has(prefab)`;
+without the world Plugin (no `prefabs` Resource) the Prefab path is skipped.
+
+Implementation note (C2): a copy is materialized when the record's Level equals
+`currentLevel(world)` exactly ("" matches only ""). Received blobs are applied only for names in
+`replicate` (a Remote Copy never takes a Component this Game does not replicate); a blob that
+does not decode is logged as a warning (no TAE code: TAE8109 is about sending) and ignored.
+
+Implementation note (C2): a full Snapshot (join, resume) drops records it does not list. A spawn
+for a known Net Id with a different Owner or Prefab rebuilds the copy. The own `playerNetId` in a
+Snapshot is ignored (Owners never get their own Entity, §9.7; this is defensive).
+
 ### 10.4 Component blobs
 
 `encodeComponentData(def, data, { purpose: "save", refOf: uid-or-null }, problems)` →
@@ -1110,6 +1506,17 @@ export interface ReplicatedEntityInfo {
 warning TAE8109 (once per Component name per Entity). Receivers decode with `decodeComponentData`
 (references resolved through `uid`; unknown references become `null`) and write the data with
 `world.ensure`. Owners send a blob when its bytes differ from the last sent bytes.
+
+Implementation note (C2): "reused writer" (§10.5): one `MessagePackWriter` per World encodes
+every blob, and a blob's bytes are copied only when they differ from the last sent bytes. The
+`OwnedUpdate` message objects themselves are new per send, because the realtime client may queue
+them (simulator delay, coalescing); allocation while in a Room is allowed (invariant 8 covers
+offline only).
+
+Implementation note (C2): a blob that cannot be encoded (schema problems such as NaN, a value
+`encodeValue` refuses, or bytes over `Welcome.maxComponentBytes`) is skipped with TAE8109 once per
+Component name per owned Entity record. A replicated Component name missing from the Room's table
+(`components.idOf` undefined) is skipped silently.
 
 ### 10.5 Systems (plugin `net`)
 
@@ -1124,6 +1531,39 @@ warning TAE8109 (once per Component name per Entity). Receivers decode with `dec
 Received messages are queued by the client callbacks and consumed only by `net.receive`, so World
 changes happen inside Ticks. All of them return at once when the client is not in a Room.
 
+Implementation note (C2): `net.clock` (phase `input`) is not ordered before the other `input`
+Systems: only Tick Systems read `netTime`, so its place inside `input` does not matter, and core
+has no "first" label. `net.send` carries the labels `netSend` and `phaseEnd` (core's trailing
+label), so it runs after every postTick System that is not itself `phaseEnd` (render's snapshot
+is; their relative order is registration order and does not matter).
+
+Implementation note (C2): `netTime.connected` is `status === "connected"` while in a Room. Outside
+a Room `net.clock` only clears `connected` and leaves the two times as they were.
+
+Implementation note (C2): "+ `ctx.time` progress inside the Frame" (§10.5 `net.interpolate`):
+`net.clock` records `time.tick` at the start of the Frame (private replication state, written in
+the frame phase), and each Tick samples at `renderTimeMs + (tick − frameStartTick) ×
+fixedDelta`. The first Tick of a Frame shows `renderTimeMs` itself.
+
+Implementation note (C2): the send rate ("at most `tickRateHz` per second") is measured in
+simulated time: an accumulator of `ctx.dt` per postTick, one update per `1000 / tickRateHz` ms
+(every 3rd Tick at 60 Hz / 20 Hz), so it is deterministic and reads no clock. The first update
+after registration goes out at once. Nothing is sent while `status !== "connected"`.
+
+Implementation note (C2): received messages are queued by the client callbacks with two extra
+markers in the same queue: `RoomJoined`/`RoomLeft` (drop everything of the old Room: copies,
+records, the owned registration, a pending Correction) and `Welcome` (send Level, Prefab and
+every blob again, since the server's baseline was reset). With no Room, `net.receive` drops the
+queue and cleans up once. The queue is not capped: while Ticks are held (Edit Mode, a Level
+switch) Snapshots accumulate (20 per second) and are applied in order at the next Tick.
+
+Implementation note (C2): the velocity sent is `characterState.velocity` when the Entity has
+`characterState`, else `rigidBody.velocity`, else derived from the position change since the last
+update (zero on the first update and on a teleport hint).
+
+Implementation note (C2): the reported Prefab is `prefabInstance.prefab` only for an instance
+root (`path === ""`), else `playerPrefab`, else "". It is also stored in the local `netEntity`.
+
 ### 10.6 Prediction and reconciliation (NET-12)
 
 - The Owner simulates its Entities with the normal Systems; nothing waits for the server.
@@ -1135,6 +1575,9 @@ changes happen inside Ticks. All of them return at once when the client is not i
   current position plus the step. Velocity is set from the Correction when the Entity has
   `characterState`. A newer Correction replaces a pending one.
 
+Implementation note (C2): after a Correction the corrected position becomes the reference for the
+teleport hint, so a snap back does not flag the next update as a teleport.
+
 ### 10.7 Interpolation (NET-13)
 
 - Per remote Entity: a ring buffer of the last 32 states (server time, position, rotation,
@@ -1143,6 +1586,11 @@ changes happen inside Ticks. All of them return at once when the client is not i
   hold. Before the oldest: hold the oldest.
 - The rendered motion is the Tick transform plus render's existing between-Tick interpolation; the
   e2e jitter check (§15.1) measures the Tick transforms.
+
+Implementation note (C2): interpolation adds a hold state when the newest state is more than
+1.5 server Ticks older than a new one (the server sends no transform while an Entity stands
+still): a copy of the newest pose at `newTime − 1.5 Ticks` with zero velocity, so motion after an
+idle period starts when it really started instead of being spread over the whole gap.
 
 ---
 
@@ -1206,6 +1654,9 @@ export interface GameRoom {
    fragment if present, else QuickJoin the current Level. Room full → the `roomFull` Screen.
 3. A Welcome with `resumed: false` after a drop rejoins the same Room by id (fallback: QuickJoin).
 
+Implementation note (C1): stream D: a failed first `connect()` leaves the client reconnecting;
+to go "offline" the engine calls `close()`. The "Retry now" button can call `connect()`.
+
 ### 11.4 Connection Screens (UI-17)
 
 Default Screens registered by the engine, named `engine.net.<kind>`, `modal: true`, no Tick hold,
@@ -1267,6 +1718,18 @@ interface RoomAutomation {
   `open`, `xdg-open`). All tabs quick join the start Level, so they share one Room. Testable parts
   (argument parsing, URLs, opener command) are pure functions with a test.
 
+Implementation note (C1): `NetAuth.guest(options?: GuestOptions)`; the body carries
+`"persistent": false` only for a tab-scoped guest (the default body stays `{}` or
+`{ displayName }`). The session of such a sign-in is not `refreshable`: no refresh timer, and
+`refresh()` (the HTTP client's proactive refresh and 401 retry) resolves false without a
+request, because the refresh cookie may belong to another tab's Account. `restore()` still uses
+the cookie when called explicitly. A later persistent sign-in or a sign-out makes the session
+refreshable again. `Session` gained `refreshable` and `signIn(body, { refreshable })`.
+
+Implementation note (C1): `packages/net/src/testing/fake_routes.ts` (M06 fake HTTP server, no
+M09 owner) ignores `persistent: false` and still issues a refresh cookie; a test that needs the
+server side of §12 must use the C# tests (stream B).
+
 ---
 
 ## 13. Errors
@@ -1314,6 +1777,53 @@ C# server (`ServerErrors.Realtime.cs`, `ToyArtErrorCodes`):
 Tooling: **TAE9708** Invalid `--clients` value (next free TAE97xx; the stream uses the next free
 number if 9708 is taken and records it here).
 
+Implementation note (A): the engine's error catalog list (`packages/engine/src/catalog/error_catalogs.ts`,
+stream D) and `packages/engine/src/errors_catalog_test.ts` should register
+`realtimeErrorTemplates` (TAE81xx, `packages/net/src/realtime/realtime_errors.ts`) and
+`codegenErrorTemplates` (TAE8201, `protocol/codegen/codegen_errors.ts`); `docs/errors.md`
+(stream E) needs their entries.
+
+Implementation note (B): `ErrorCodeDocsTests.EveryCodeHasAHeadingAndAnAnchor` fails until
+`docs/errors.md` (stream E) has a `## TAE89nn <title>` heading and `<a id="tae89nn"></a>` anchor for
+TAE8901–TAE8916, titles as in §13 (`WebSocket origin refused`, `Protocol version mismatch`,
+`Realtime handshake failed`, `Message too large`, `Message rejected`, `Update for a non-owned
+Entity`, `Owned update corrected`, `Room full`, `Room not found or invalid Level`, `Room limit
+reached`, `Not available in single-player`, `Component blob rejected`, `Message rate limit
+exceeded`, `Slow consumer disconnected`, `JSON debug mode disabled`, `Player replaced`). Every
+other server test passes.
+
+Implementation note (B): the root `deno.json` `server:smoke` description (stream D owns the file)
+should mention the realtime Room step; its permissions already suffice.
+
+Implementation note (B): `docs/errors.md` should give the HTTP status B assigned to each TAE89xx
+(`ServerErrors.StatusCodeOf`, required by `EveryServerCodeAnswersAStatus`): 8901 403, 8902 400,
+8903 400, 8904 413, 8905 400, 8906 403, 8907 422, 8908 409, 8909 404, 8910 503, 8911 409, 8912 413,
+8913 429, 8914 503, 8915 403, 8916 409. Only 8901 and 8903 are real HTTP answers (before the
+upgrade); the others are codes of protocol messages and log lines.
+
+Implementation note (C1): `docs/errors.md` (stream E) should list `connectionLost` among the
+TAE8104 `details.reason` values, and the realtime client's close codes 4000–4002.
+
+Implementation note (E): `docs/errors.md` now has headings for TAE8101-TAE8111 and TAE8201 (TS,
+titles copied from `realtime_errors.ts` and `codegen_errors.ts`), TAE8901-TAE8916 (C#, titles
+from contract §13) and TAE9708. The TAE8xxx range row stays as it was (its text "80xx-84xx TS
+client" already covers 81xx and 82xx).
+
+Implementation note (E): `packages/engine/src/errors_catalog_test.ts` (stream D) fails on this
+stream's commit alone until the other streams land: it must register `realtimeErrorTemplates`
+(net catalog, TAE81xx) and `codegenErrorTemplates` (TAE8201, outside the engine catalog, like
+`TOOL_CATALOGS`; its prefix `^TAE82\d\d$`), stream D must add TAE9708 to a TAE97xx tool catalog
+with the exact title ``Invalid `--clients` value`` (the heading text after the code), and stream
+B must add the TAE89xx constants to `ToyArtErrorCodes.cs` (the test reads `= "TAE89nn";`) with the
+titles of contract §13 (`ErrorCodeDocsTests.cs` compares them with the headings).
+
+Implementation note (E): the server entries name `ServerErrors.Realtime.cs` (the file contract
+§13 fixes) as "Source" instead of a factory name, because stream B chooses the factory names. If
+B's names exist when integrating, the lines may switch to the `Factory:` form of TAE85xx-88xx.
+
+Implementation note (E): TAE8905 also lists "an `OwnedUpdate` for another connection's Player
+id" (contract §9.8 step 1 calls the whole message malformed, §4.3).
+
 ---
 
 ## 14. Logging and metrics
@@ -1326,6 +1836,10 @@ number if 9708 is taken and records it here).
   tag `reason`: `tooLarge`, `malformed`, `notOwner`, `rateLimited`, `componentTooLarge`),
   `toyart.realtime.corrections` (Counter, tag `reason`), `toyart.rooms.open` (UpDownCounter),
   `toyart.room.tick.duration` (Histogram, ms), `toyart.room.tick.late` (Counter).
+
+Implementation note (B): log categories `ToyArtEngine.Realtime` and `ToyArtEngine.Rooms` are in
+`ToyArtLogCategories.All` under the keys `realtime` and `rooms` (the TS logger has no such
+categories yet; the C#-to-TS naming rule still holds).
 
 ---
 
@@ -1368,6 +1882,17 @@ Screen roots carry `data-toy-screen="<name>"` (M05, `screen_root.ts`).
 - D: `game_room_test.ts` (headless Game with the fake client: auto join, rejoin after
   `resumed: false`, offline), `connection_screens_test.ts` (status → Screen model), overlay rows
   test, `tools/dev/dev_test.ts`, engine strings scan updated.
+
+Implementation note (C2): the PERF-05 gate `packages/net/src/replication/offline_noop_test.ts`
+("step(1) with the net Plugin and no Room allocates nothing") only measures under
+`--expose-gc`; the root `deno.json` `test:alloc` file list (not owned by C2) should add it.
+Under plain `deno test` it is ignored; the functional half of the file always runs.
+
+Implementation note (C2): §15.2 lists `replication_plugin_test.ts` for both sides; the Remote
+Copy cases live in `remote_copies_test.ts` (file size). Test support files:
+`testing_fake_client.ts` (fake `RealtimeClient`) and `testing_world.ts` (a Simulation with the
+assets and world Plugins over an in-memory manifest, the real physics Component definitions
+registered without the physics Plugin, and stand-ins `playerInput` / `toyBadge`).
 
 ### 15.3 E2E and CI
 
@@ -1420,6 +1945,36 @@ Components, `netRemote`, testing with `--clients`, the diagnostics panel); templ
 `AGENTS.md`; `docs/roadmap/m09-protocol-and-rooms.md`; `AGENTS.md` status and map; root
 `README.md` Status.
 
+Implementation note (E): per the stream E task, E did not edit the root `AGENTS.md`, the root
+`README.md`, `docs/roadmap/m09-protocol-and-rooms.md`, `packages/net/README.md` or
+`server/src/ToyArtEngine.Server/README.md` (§16.3 lists them; other owners update them). E wrote
+the docs against the contract while the code was written in parallel; the integrator should
+re-read `docs/multiplayer.md`, the `game.room` section of `packages/engine/README.md` and the
+template's `README.md`/`AGENTS.md` against the merged code.
+
+Implementation note (E): `docs/features.md` keeps no status column (status lives on the roadmap
+page); following M04-M08, E appended short "M09 ..." notes to the descriptions of the M09
+features where the shipped scope differs from or narrows the description (NET-01, NET-03, NET-04,
+NET-05, NET-06, NET-08, NET-10, NET-12, NET-15, NET-18, NET-20, NET-21, NET-30, QA-06, SEC-03,
+SEC-13, SRV-04, SRV-05, SRV-17, SRV-27, SRV-29, SRV-34, DEV-22) and rewrote DEV-08's "network
+stats come with their features" into the M09 network rows. NET-13, NET-14, SRV-06, SEC-07 and
+UI-17 ship as described and got no note.
+
+Implementation note (E): ADR 0010's status reads "Accepted (TS codec superseded by 0068)" in the
+ADR index and in the ADR file's Status line only (the rest of the accepted ADR is unchanged).
+
+Implementation note (E): `docs/architecture/overview.md` makes the Realtime and Rooms links
+solid (Realtime also links to Auth, which validates Access Tokens, and Rooms to Protocol), adds
+an M09 replication sequence above the target one, and adds `/ws` and `--clients` to the dev
+topology. The section text "Solid boxes exist since M06" became "Solid links", which is what the
+diagram actually distinguishes.
+
+Implementation note (E): `docs/multiplayer.md` documents testing a generated Game with tabs at
+`http://localhost:5000/#tab-guest` (contract §12 makes `#tab-guest` engine behaviour in every
+dev build; `--clients` stays engine-only per §17). Its `toyBadge` example uses the field builders
+(`field.string({ maxLength: 16 })`, `field.number({ min: 0, max: 360 })`) as §16.1 describes the
+sandbox Component; stream D's actual definition may differ in detail.
+
 ### 16.4 New terms (`CONTEXT.md`)
 
 - **Join Code**: the short code (4 characters) that names an open Room for joining. _Avoid_: room
@@ -1437,6 +1992,10 @@ Components, `netRemote`, testing with `--clients`, the diagnostics panel); templ
 - **Realtime Connection**: the WebSocket between a client and the Game server. _Avoid_: socket
   (for the concept), session (that is a sign-in).
 
+Implementation note (E): `CONTEXT.md` adds the seven §16.4 terms in "Multiplayer and authority"
+and updates two existing entries: the Access Token is now also sent in the realtime `Hello`, and
+Session's _Avoid_ points at the new term Realtime Connection instead of "a transport, M09".
+
 ### 16.5 Risks carried into implementation
 
 - MessagePack-CSharp v3 source generation of nested `[MessagePackObject]` classes, nullable struct
@@ -1450,6 +2009,53 @@ Components, `netRemote`, testing with `--clients`, the diagnostics panel); templ
   tree); covered manually and by stopping the child on `SIGINT`/`SIGBREAK`.
 - e2e time: `rooms.e2e.ts` with a DevHost start and two contexts must stay inside one 10-minute
   shard.
+
+### 16.6 Integration notes
+
+What the integration of stage 2 changed or decided, after merging streams B, C1, C2 and E onto
+stream A's commit. The streams touched disjoint files and merged without conflicts.
+
+Implementation note (integration): stream D is not part of this integration. The engine surface of
+§11 (`game.room`, the `multiplayer` options, connection Screens, the diagnostics rows and panel,
+`__toyart.room`), `tools/dev/dev.ts` (`deno task dev --clients N`), the sandbox, demo and template
+client configuration, the M09 e2e and the CI shard are not built yet. `docs/multiplayer.md`, the
+`game.room` section of `packages/engine/README.md` and the template's `README.md` and `AGENTS.md`
+(stream E) describe that surface from this contract, ahead of the code.
+
+Implementation note (integration): the error catalogs. `packages/engine/src/catalog/error_catalogs.ts`
+lists `realtimeErrorTemplates` as a second catalog of the package `net`, so the engine catalog
+(`schemas/engine-catalog.json`, regenerated) lists TAE81xx with `package: "net"`.
+`errors_catalog_test.ts` checks the net catalogs as two ranges (`^TAE80\d\d$` and `^TAE81\d\d$`)
+and adds `codegenErrorTemplates` as the tool catalog `protocol/codegen` (`^TAE82\d\d$`). TAE9708 is
+defined now as `toolchainErrors.invalidClientCount` in `tools/toolchain/toolchain_errors.ts` (and
+its byte copy in the template's `client/tools/`), with the §13 title, so the catalogs and
+`docs/errors.md` stay in step; `tools/dev/dev.ts` raises it when it exists.
+
+Implementation note (integration): the requests of the notes above are done: the layering test
+allows `net: ["core", "world"]` and `netInfo.dependsOn` lists `@toyart/world` (C2); `test:alloc`
+runs `packages/net/src/replication/offline_noop_test.ts` (C2); the `server:smoke` description names
+the Room step (B); `docs/errors.md` names the `ServerErrors` factory of each TAE89xx instead of the
+file, and TAE8104 and `docs/multiplayer.md` list `details.reason: "connectionLost"` (C1). The HTTP
+statuses of `ServerErrors.StatusCodeOf` are not copied into `docs/errors.md`: only TAE8901 and
+TAE8903 are real HTTP answers, and each entry's Level line says how the code really surfaces.
+
+Implementation note (integration): one `RealtimeClient` interface. C2's `FakeRealtimeClient`
+(`replication/testing_fake_client.ts`) and C1's `createRealtimeClient` both type-check against
+`RealtimeClient`; the TS2416 C2 met with a generic class method did not occur in C1's client. The
+assumptions C2 recorded (dispatch of Welcome, RoomJoined, RoomLeft, Snapshot and Correction to
+`on()` after the client applied them; `room` set on RoomJoined; the name table filled from
+RoomJoined and every Snapshot) hold in C1's client and are now covered end to end by
+`replication/replication_over_fake_server_test.ts`: two headless Games with the `net` Plugin over
+real clients of C1's fake Room server see each other's Player Character, transform and `toyBadge`.
+`testing_world.ts` gained `createReplicationTestGameWith(client)` for it. The fake client stays (it
+is the unit-level driver that sets status and Room directly, not a second fake server); the
+`playerInput` and `toyBadge` stand-ins stay because `@toyart/net` tests cannot import the engine.
+
+Implementation note (integration): `nextAttemptInMs` is milliseconds, as its name says (C1); the
+"Seconds" in the §7.1 comment is a slip of this document.
+
+Implementation note (integration): `deno task codegen` found the generated protocol up to date
+after the merge; only `schemas/engine-catalog.json` changed (the TAE81xx entries).
 
 ---
 

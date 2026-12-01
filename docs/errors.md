@@ -1614,7 +1614,8 @@ tween(world, toy, "mesh.offset.rotationDeg.y", { by: 90, duration: 1 }); // Afte
 - Factory: `realtimeErrors.roomRequestFailed` in `@toyart/net`
 - Raised by: `RoomRefused` for a create, join or quick join (`details.reason`: `notFound`, `full`,
   `roomLimit`, `singlePlayer`, `invalidLevel`, `busy`, with the server's code TAE8908-TAE8911), or no
-  answer within 10 s (`details.reason: "timeout"`)
+  answer within 10 s (`details.reason: "timeout"`), or the connection dropped while the request
+  waited (`details.reason: "connectionLost"`; the client reconnects, the request is not resent)
 - Fix: read `details.reason`: join another Room, create a new one, check the Join Code or the Level
   key, or retry after a timeout.
 
@@ -2011,7 +2012,7 @@ tween(world, toy, "mesh.offset.rotationDeg.y", { by: 90, duration: 1 }); // Afte
 ## TAE8901 WebSocket origin refused
 
 - Level: 403 problem (logged, before the upgrade)
-- Source: `ServerErrors.Realtime.cs` in `ToyArtEngine.Server`
+- Factory: `ServerErrors.WebSocketOriginRefused` in `ToyArtEngine.Server`
 - Raised by: a `/ws` upgrade whose `Origin` header is neither the request's own origin nor listed in
   `ToyArt:Realtime:AllowedOrigins` (in Development, `Dev:ViteUrl`'s origin is also allowed); a
   request without `Origin` is allowed
@@ -2023,7 +2024,7 @@ tween(world, toy, "mesh.offset.rotationDeg.y", { by: 90, duration: 1 }); // Afte
 ## TAE8902 Protocol version mismatch
 
 - Level: information log; `Refused{ reason: "versionMismatch" }`, close 1008
-- Source: `ServerErrors.Realtime.cs` in `ToyArtEngine.Server`
+- Factory: `ServerErrors.ProtocolVersionMismatch` in `ToyArtEngine.Server`
 - Raised by: a `Hello` whose `protocolVersion` differs from `ProtocolInfo.Version` (an old tab is
   normal after a deploy); the client reports TAE8102
 - Fix: reload the client; deploy client and server from the same build.
@@ -2033,7 +2034,7 @@ tween(world, toy, "mesh.offset.rotationDeg.y", { by: 90, duration: 1 }); // Afte
 ## TAE8903 Realtime handshake failed
 
 - Level: 400 problem before the upgrade, or `Refused` after it
-- Source: `ServerErrors.Realtime.cs` in `ToyArtEngine.Server`
+- Factory: `ServerErrors.RealtimeHandshakeFailed` in `ToyArtEngine.Server`
 - Raised by: a non-upgrade request to `/ws`, no `toyart-msgpack` or `toyart-json` subprotocol, no
   `Hello` within `ToyArt:Realtime:HelloTimeout` (5 s, `helloTimeout`), or a `Hello` with neither a
   valid Access Token nor a live Resume Token (`unauthorized`; the client reports TAE8103)
@@ -2045,7 +2046,7 @@ tween(world, toy, "mesh.offset.rotationDeg.y", { by: 90, duration: 1 }); // Afte
 ## TAE8904 Message too large
 
 - Level: warning log; close 1009, nothing decoded
-- Source: `ServerErrors.Realtime.cs` in `ToyArtEngine.Server`
+- Factory: `ServerErrors.MessageTooLarge` in `ToyArtEngine.Server`
 - Raised by: a client message larger than `ToyArt:Realtime:MaxMessageBytes` (default 65 536 bytes),
   detected while its frames are received
 - Fix: send less per message (Owned Updates carry only changed Component blobs), or raise
@@ -2056,7 +2057,7 @@ tween(world, toy, "mesh.offset.rotationDeg.y", { by: 90, duration: 1 }); // Afte
 ## TAE8905 Message rejected
 
 - Level: warning log with the field path; `Disconnect{ reason: "malformedMessage" }`, close 1008
-- Source: `ServerErrors.Realtime.cs` in `ToyArtEngine.Server`
+- Factory: `ServerErrors.MessageRejected` in `ToyArtEngine.Server`
 - Raised by: a client message deeper than `ToyArt:Realtime:MaxMessageDepth` (default 12), not valid
   MessagePack or JSON, with an unknown id or a `toClient` id, an unknown enum value, an integer
   outside its limits, a string, bytes or array over its limit, anything but `Hello` before the
@@ -2070,7 +2071,7 @@ tween(world, toy, "mesh.offset.rotationDeg.y", { by: 90, duration: 1 }); // Afte
 
 - Level: warning log (at most one line per connection and net id per 10 s; counter
   `toyart.realtime.rejected`, reason `notOwner`); the state is dropped
-- Source: `ServerErrors.Realtime.cs` in `ToyArtEngine.Server`
+- Factory: `ServerErrors.NotOwner` in `ToyArtEngine.Server`
 - Raised by: an `OwnedUpdate` entry for a known net id whose Owner is another Player (SEC-07)
 - Fix: send Owned Updates only for Entities this client owns (`netEntity.owner` equals the Player
   id); the replication Plugin does this already, so the warning points at a modified or hostile
@@ -2082,7 +2083,7 @@ tween(world, toy, "mesh.offset.rotationDeg.y", { by: 90, duration: 1 }); // Afte
 
 - Level: information log (rate-limited like TAE8906; counter `toyart.realtime.corrections` by
   reason); the Owner gets a `Correction` with the last accepted state
-- Source: `ServerErrors.Realtime.cs` in `ToyArtEngine.Server`
+- Factory: `ServerErrors.OwnedUpdateCorrected` in `ToyArtEngine.Server`
 - Raised by: a sanity check of an Owned Update (SRV-17): `speed` (faster than
   `Validation:MaxSpeed` × `SpeedTolerance` plus `SpeedSlack`), `teleport` (a jump beyond
   `Validation:TeleportDistance` without an allowed teleport flag) or `outOfBounds` (`|y|` beyond
@@ -2096,7 +2097,7 @@ tween(world, toy, "mesh.offset.rotationDeg.y", { by: 90, duration: 1 }); // Afte
 ## TAE8908 Room full
 
 - Level: `RoomRefused{ reason: "full" }` (the client reports TAE8104; the `roomFull` Screen opens)
-- Source: `ServerErrors.Realtime.cs` in `ToyArtEngine.Server`
+- Factory: `ServerErrors.RoomFull` in `ToyArtEngine.Server`
 - Raised by: a join of a Room that has `ToyArt:MaxPlayersPerRoom` Players (default 8; Players in
   the grace window count)
 - Fix: join another Room, quick join (it picks a Room with a free seat), or raise
@@ -2107,7 +2108,7 @@ tween(world, toy, "mesh.offset.rotationDeg.y", { by: 90, duration: 1 }); // Afte
 ## TAE8909 Room not found or invalid Level
 
 - Level: `RoomRefused{ reason: "notFound" | "invalidLevel" }` (the client reports TAE8104)
-- Source: `ServerErrors.Realtime.cs` in `ToyArtEngine.Server`
+- Factory: `ServerErrors.RoomNotFound` in `ToyArtEngine.Server`
 - Raised by: a join by a Room id or Join Code that names no open Room, or a create or quick join
   whose Level key does not match `^[a-z0-9][a-z0-9._/-]{0,127}$`
 - Fix: check the Join Code (4 characters, case-insensitive) or the Level key
@@ -2118,7 +2119,7 @@ tween(world, toy, "mesh.offset.rotationDeg.y", { by: 90, duration: 1 }); // Afte
 ## TAE8910 Room limit reached
 
 - Level: `RoomRefused{ reason: "roomLimit" }` (the client reports TAE8104)
-- Source: `ServerErrors.Realtime.cs` in `ToyArtEngine.Server`
+- Factory: `ServerErrors.RoomLimitReached` in `ToyArtEngine.Server`
 - Raised by: a create or quick join that needs a new Room while `ToyArt:Realtime:MaxRooms` (default
   100) Rooms are open
 - Fix: join an open Room, wait for empty Rooms to close (`EmptyRoomTimeout`, 60 s), or raise
@@ -2129,7 +2130,7 @@ tween(world, toy, "mesh.offset.rotationDeg.y", { by: 90, duration: 1 }); // Afte
 ## TAE8911 Not available in single-player
 
 - Level: `RoomRefused{ reason: "singlePlayer" }` (the client reports TAE8104)
-- Source: `ServerErrors.Realtime.cs` in `ToyArtEngine.Server`
+- Factory: `ServerErrors.SinglePlayerOnly` in `ToyArtEngine.Server`
 - Raised by: a join by Room id or Join Code while `ToyArt:Realtime:Mode` is `SinglePlayer` (listing
   answers an empty list instead)
 - Fix: use create or quick join in single-player mode, or set `Mode` to `Rooms`.
@@ -2140,7 +2141,7 @@ tween(world, toy, "mesh.offset.rotationDeg.y", { by: 90, duration: 1 }); // Afte
 
 - Level: warning log (counter `toyart.realtime.rejected`, reason `componentTooLarge`); the blob is
   dropped, the rest of the update applies
-- Source: `ServerErrors.Realtime.cs` in `ToyArtEngine.Server`
+- Factory: `ServerErrors.ComponentBlobRejected` in `ToyArtEngine.Server`
 - Raised by: an opaque Component blob larger than `ToyArt:Realtime:MaxComponentBytes` (default 4096,
   also the hard limit), or a Component id that is not in the Room's Component name table
 - Fix: keep replicated Components small (the client warns with TAE8109 first) and declare every
@@ -2151,7 +2152,7 @@ tween(world, toy, "mesh.offset.rotationDeg.y", { by: 90, duration: 1 }); // Afte
 ## TAE8913 Message rate limit exceeded
 
 - Level: warning log; `Disconnect{ reason: "rateLimited" }`
-- Source: `ServerErrors.Realtime.cs` in `ToyArtEngine.Server`
+- Factory: `ServerErrors.MessageRateLimited` in `ToyArtEngine.Server`
 - Raised by: a connection over `ToyArt:Realtime:MaxMessagesPerSecond` (120/s, burst 240) for 2 s
   straight; single excess messages are dropped and counted first
 - Fix: send Owned Updates at the server's tick rate (the replication Plugin does), or raise
@@ -2162,7 +2163,7 @@ tween(world, toy, "mesh.offset.rotationDeg.y", { by: 90, duration: 1 }); // Afte
 ## TAE8914 Slow consumer disconnected
 
 - Level: warning log; `Disconnect{ reason: "slowConsumer" }`
-- Source: `ServerErrors.Realtime.cs` in `ToyArtEngine.Server`
+- Factory: `ServerErrors.SlowConsumer` in `ToyArtEngine.Server`
 - Raised by: a connection whose send queue stayed past half full, so its Snapshots were skipped, for
   `ToyArt:Realtime:SlowConsumerTimeout` (default 5 s)
 - Fix: nothing on the server; the client reconnects and resumes with a full Snapshot. Frequent
@@ -2173,7 +2174,7 @@ tween(world, toy, "mesh.offset.rotationDeg.y", { by: 90, duration: 1 }); // Afte
 ## TAE8915 JSON debug mode disabled
 
 - Level: `Refused{ reason: "jsonDebugDisabled" }` sent as JSON, then close
-- Source: `ServerErrors.Realtime.cs` in `ToyArtEngine.Server`
+- Factory: `ServerErrors.JsonDebugDisabled` in `ToyArtEngine.Server`
 - Raised by: a `toyart-json` connection while `ToyArt:Realtime:AllowJsonDebug` is `false`, or `null`
   (the default) outside Development; the client switches back to MessagePack and reconnects
 - Fix: use the JSON debug mode against a Development server, or set `AllowJsonDebug` to `true`.
@@ -2184,7 +2185,7 @@ tween(world, toy, "mesh.offset.rotationDeg.y", { by: 90, duration: 1 }); // Afte
 
 - Level: information log; the older connection gets `RoomLeft{ reason: "replaced" }` and
   `Disconnect{ reason: "replaced" }` (the client reports TAE8106)
-- Source: `ServerErrors.Realtime.cs` in `ToyArtEngine.Server`
+- Factory: `ServerErrors.PlayerReplaced` in `ToyArtEngine.Server`
 - Raised by: the same Account joining a Room it is already in from another connection (another tab
   or device)
 - Fix: play one tab per Account; to test several Players in one browser use

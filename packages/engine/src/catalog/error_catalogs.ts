@@ -18,6 +18,7 @@ import { procgenErrorTemplates } from "../../../procgen/src/procgen_errors.ts";
 import { renderErrorTemplates } from "../../../render/src/render_errors.ts";
 import { styleErrorTemplates } from "../../../style/src/style_errors.ts";
 import { netErrorTemplates } from "../../../net/src/net_errors.ts";
+import { realtimeErrorTemplates } from "../../../net/src/realtime/realtime_errors.ts";
 import { uiErrorTemplates } from "../../../ui/src/ui_errors.ts";
 import { worldErrorTemplates } from "../../../world/src/world_errors.ts";
 import { editorGateErrorTemplates } from "../editor/editor_gate_errors.ts";
@@ -42,6 +43,8 @@ export const ERROR_CATALOGS: readonly ErrorCatalog[] = [
   { pkg: "world", templates: worldErrorTemplates },
   { pkg: "procgen", templates: procgenErrorTemplates },
   { pkg: "net", templates: netErrorTemplates },
+  // M09 §13: the realtime client and replication (TAE81xx), a second catalog of the net package.
+  { pkg: "net", templates: realtimeErrorTemplates },
   { pkg: "engine", templates: engineErrorTemplates },
   { pkg: "ui", templates: uiErrorTemplates },
   // TAE9601 and TAE9611: the editor codes the engine raises before the editor loads (M08 §20).

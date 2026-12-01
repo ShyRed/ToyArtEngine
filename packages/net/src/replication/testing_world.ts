@@ -35,6 +35,7 @@ import { encodeValue } from "../wire/value_codec.ts";
 import { quantizePosition, quantizeRotation } from "./quantize.ts";
 import { createReplicationPlugin } from "./replication_plugin.ts";
 import type { ReplicationOptions } from "./replication_types.ts";
+import type { RealtimeClient } from "../realtime/realtime_types.ts";
 import { FakeRealtimeClient } from "./testing_fake_client.ts";
 
 /** Stand-in for the engine's `playerInput` marker (the engine package is not imported here). */
@@ -128,11 +129,11 @@ async function testAssets(): Promise<{ manifest: AssetManifestDocument; source: 
   };
 }
 
-/** One headless test Game: Simulation, fake client, the Level key it reports. */
-export interface ReplicationTestGame {
+/** One headless test Game: Simulation, its realtime client, the Level key it reports. */
+export interface ReplicationTestGame<Client extends RealtimeClient = FakeRealtimeClient> {
   readonly simulation: Simulation;
   readonly world: World;
-  readonly client: FakeRealtimeClient;
+  readonly client: Client;
   /** The current Level key `currentLevel` returns; tests change it. */
   level: string;
   dispose(): void;
@@ -148,10 +149,20 @@ export interface ReplicationTestGameOptions {
 }
 
 /** A started headless Simulation with the `net` Plugin over a {@link FakeRealtimeClient}. */
-export async function createReplicationTestGame(
+export function createReplicationTestGame(
   options: ReplicationTestGameOptions = {},
 ): Promise<ReplicationTestGame> {
-  const client = new FakeRealtimeClient();
+  return createReplicationTestGameWith(new FakeRealtimeClient(), options);
+}
+
+/**
+ * A started headless Simulation with the `net` Plugin over a given realtime client (for example a
+ * real client of the fake realtime server, `src/testing/fake_realtime_rig.ts`).
+ */
+export async function createReplicationTestGameWith<Client extends RealtimeClient>(
+  client: Client,
+  options: ReplicationTestGameOptions = {},
+): Promise<ReplicationTestGame<Client>> {
   const holder = { level: TEST_LEVEL };
   const assets = await testAssets();
   const simulation = createSimulation({

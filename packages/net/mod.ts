@@ -7,8 +7,9 @@
  * (`createRealtimeClient`: WebSocket transport, handshake, heartbeat and clock sync, reconnect and
  * resume, Rooms, the network simulator) and replication.
  *
- * Imports only `@toyart/core`. The access token lives only in memory (never in storage or a URL);
- * the refresh token only in an httpOnly cookie the server sets.
+ * Imports only `@toyart/core` and `@toyart/world` (replication spawns Prefabs). The access token
+ * lives only in memory (never in storage or a URL); the refresh token only in an httpOnly cookie
+ * the server sets.
  *
  * @module
  */
@@ -19,7 +20,7 @@ import type { PackageInfo } from "@toyart/core";
 export const netInfo: PackageInfo = {
   name: "@toyart/net",
   version: "0.0.0",
-  dependsOn: ["@toyart/core"],
+  dependsOn: ["@toyart/core", "@toyart/world"],
 };
 
 export type {

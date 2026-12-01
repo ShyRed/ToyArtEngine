@@ -97,7 +97,7 @@ const off = game.room.onChange((room) => console.log(room.status, room.info?.joi
   Game joins that Room instead of quick joining.
 - A Room holds up to `ToyArt:MaxPlayersPerRoom` Players (default 8). Empty Rooms close after 60 s.
 - Requests reject with [TAE8104](errors.md#tae8104) (`details.reason`: `notFound`, `full`,
-  `roomLimit`, `singlePlayer`, `invalidLevel`, `busy` or `timeout`), and with
+  `roomLimit`, `singlePlayer`, `invalidLevel`, `timeout` or `connectionLost`), and with
   [TAE8111](errors.md#tae8111) while the status is `"offline"`.
 - `game.room.realtime` is the underlying `RealtimeClient` of `@toyart/net` (clock, stats, the
   network simulation, `send` and `on` for raw protocol messages), or null offline.
