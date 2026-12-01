@@ -28,6 +28,7 @@ export {
 } from "./networked_component.ts";
 export { ownershipOf } from "./ownership_of.ts";
 export { createReplicationPlugin } from "./replication_plugin.ts";
+export { MAX_OWNED_PER_UPDATE } from "./owned_updates.ts";
 export { replicationOf } from "./replication_view.ts";
 // M10 §12.3: Entity message handlers (run inside net.receive).
 export { onEntityMessage } from "./entity_messages.ts";

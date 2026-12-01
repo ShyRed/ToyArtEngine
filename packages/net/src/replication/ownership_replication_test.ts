@@ -209,3 +209,18 @@ Deno.test("more than 32 owned Entities are sent in turn across OwnedUpdates", as
     game.dispose();
   }
 });
+
+Deno.test("a despawn of an owned networked Entity drops it; it is held again", async () => {
+  const { game, world, client, simulation, crate } = await boundCrate();
+  try {
+    client.deliver("OwnershipChanged", changed({ netId: 5, state: stateAt(3) }));
+    simulation.step(1);
+    client.deliver("Snapshot", testSnapshot({ serverTick: 2, despawns: [5] }));
+    simulation.step(2);
+    assertEquals(replicationOf(world)!.ownedNetIds, [1]);
+    assertEquals(componentsOf(world, crate).netEntity, undefined);
+    assertEquals(componentsOf(world, crate).netRemote, { restoreKind: "dynamic" });
+  } finally {
+    game.dispose();
+  }
+});

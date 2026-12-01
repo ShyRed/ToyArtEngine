@@ -7,7 +7,8 @@
  *
  * M10: a spawn or update naming this Player as the Owner of a networked Entity hands it over
  * (`ownership_changes.ts`); a despawn of a bound Entity unbinds it instead of despawning it (it
- * left this client's interest and holds still); Entities this client owns ignore their updates.
+ * left this client's interest and holds still); Entities this client owns ignore their updates
+ * except an Owner change, and a despawn drops them (an Edit op or a Level change removed them).
  *
  * @module
  */
@@ -20,7 +21,7 @@ import type {
   Snapshot,
 } from "../generated/protocol.g.ts";
 import { decodeComponentBlob, writeComponentData } from "./component_blobs.ts";
-import { unbindRemote } from "./networked_entities.ts";
+import { removeNetEntity, unbindRemote } from "./networked_entities.ts";
 import { loseOwnership, setRemoteOwner, takeOwnership } from "./ownership_changes.ts";
 import { dequantizePosition, dequantizeRotation, dequantizeVelocity } from "./quantize.ts";
 import { removeRemoteCopy } from "./remote_copies.ts";
@@ -64,6 +65,12 @@ export function applySnapshot(world: World, state: ReplicationState, snapshot: S
     const record = state.remotes.get(netId);
     if (record !== undefined) forgetRemote(world, state, record);
     state.pendingOwnership.delete(netId);
+    // An owned networked Entity the server despawned is gone (an Edit op, a Level change).
+    const owned = state.owned.get(netId);
+    if (owned !== undefined && owned !== state.character) {
+      removeNetEntity(world, owned.entity);
+      state.removeOwned(netId);
+    }
   }
 }
 
