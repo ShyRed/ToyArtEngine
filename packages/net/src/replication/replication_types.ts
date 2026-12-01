@@ -1,0 +1,97 @@
+/**
+ * Public types and tuned constants of client replication (M09 contract §10.2, §10.6, §10.7).
+ *
+ * @module
+ */
+
+import type { EntityId, Quat, Vec3, World } from "@toyart/core";
+import type { RealtimeClient } from "../realtime/realtime_types.ts";
+
+/** What the default or a custom `spawnRemote` gets for a new Remote Copy. */
+export interface RemoteSpawn {
+  readonly netId: number;
+  readonly ownerPlayerId: number;
+  /** "" when the Owner reported none. */
+  readonly prefab: string;
+  readonly level: string;
+  readonly position: Readonly<Vec3>;
+  readonly rotation: Readonly<Quat>;
+}
+
+/** Options of {@link createReplicationPlugin}. */
+export interface ReplicationOptions {
+  readonly client: RealtimeClient;
+  /** Replicated Component names besides `transform` (each must be registered: TAE8108). */
+  readonly replicate: readonly string[];
+  /** The local Player Character, or null (engine: the Entity with `playerInput` and `transform`). */
+  readonly findPlayerCharacter: (world: World) => EntityId | null;
+  /** The current Level key ("" when none). */
+  readonly currentLevel: (world: World) => string;
+  /** Prefab reported for the Player Character: its `prefabInstance.prefab`, else this, else "". */
+  readonly playerPrefab?: string;
+  /** Builds a Remote Copy; default: §10.3 (Prefab, else a clone of the local Player Character). */
+  readonly spawnRemote?: (world: World, spawn: RemoteSpawn) => EntityId;
+  /** Components removed from default Remote Copies, added to {@link DEFAULT_REMOTE_STRIP}. */
+  readonly remoteStrip?: readonly string[];
+  /** Moves an owned Entity to a corrected pose (engine: physics teleport). Default: writes transform. */
+  readonly applyCorrection?: (
+    world: World,
+    entity: EntityId,
+    position: Vec3,
+    rotation: Quat,
+  ) => void;
+  /** Default {@link DEFAULT_INTERPOLATION_DELAY_MS}. */
+  readonly interpolationDelayMs?: number;
+  /** Default {@link DEFAULT_EXTRAPOLATION_LIMIT_MS}. */
+  readonly extrapolationLimitMs?: number;
+  /** Default {@link DEFAULT_CORRECTION_SMOOTHING_MS}. */
+  readonly correctionSmoothingMs?: number;
+  /** Metres; default {@link DEFAULT_CORRECTION_SNAP_DISTANCE}. */
+  readonly correctionSnapDistance?: number;
+}
+
+/** The replication state of a World (engine glue, the diagnostics overlay, automation). */
+export interface ReplicationView {
+  /** Net Ids of the Entities this client owns and sends. */
+  readonly ownedNetIds: readonly number[];
+  /** Remote replicated Entities known (materialized or not). */
+  readonly remoteCount: number;
+  /** Every owned and remote replicated Entity, newly built on each call. */
+  entities(): readonly ReplicatedEntityInfo[];
+}
+
+/** One replicated Entity as {@link ReplicationView.entities} reports it. */
+export interface ReplicatedEntityInfo {
+  readonly netId: number;
+  readonly owner: number;
+  readonly remote: boolean;
+  /** null while not materialized (another Level). */
+  readonly entity: EntityId | null;
+  readonly level: string;
+  readonly position: Vec3;
+  readonly rotation: Quat;
+}
+
+/** Components removed from default Remote Copies (local-only control and spawn placement). */
+export const DEFAULT_REMOTE_STRIP: readonly string[] = Object.freeze([
+  "playerInput",
+  "characterIntent",
+  "characterController",
+  "atSpawnPoint",
+]);
+
+/** Components replicated by default besides `transform`. */
+export const DEFAULT_REPLICATED: readonly string[] = Object.freeze(["characterState"]);
+
+/** TUNED: Remote Copies are shown this far behind the estimated server time (two Ticks at 20 Hz). */
+export const DEFAULT_INTERPOLATION_DELAY_MS = 100;
+/** TUNED: extrapolation by velocity past the newest sample stops after this long, then holds. */
+export const DEFAULT_EXTRAPOLATION_LIMIT_MS = 250;
+/** TUNED: a small Correction is spread over this much time worth of Ticks. */
+export const DEFAULT_CORRECTION_SMOOTHING_MS = 100;
+/** TUNED: a Correction farther than this (m) snaps at once. */
+export const DEFAULT_CORRECTION_SNAP_DISTANCE = 2;
+/** TUNED: an owned Entity that moved farther than this (m) since the last update is flagged `teleport`. */
+export const TELEPORT_HINT_DISTANCE_M = 5;
+/** States kept per Remote Copy for interpolation. */
+export const INTERPOLATION_BUFFER_SIZE = 32;

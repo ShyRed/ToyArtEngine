@@ -1,0 +1,151 @@
+/**
+ * Applying a Snapshot to the remote records (M09 contract §9.7, §10.5 `net.receive`): spawns create
+ * records, updates add interpolation states, Level changes and Component blobs, despawns remove
+ * records and their copies. A full Snapshot (join, resume) also drops every record it does not
+ * list. The copies themselves are (re)built by `reconcileRemoteCopies` afterwards.
+ *
+ * @module
+ */
+
+import type { World } from "@toyart/core";
+import type {
+  ComponentBlob,
+  EntitySpawn,
+  EntityUpdate,
+  Snapshot,
+} from "../generated/protocol.g.ts";
+import { decodeComponentBlob, writeComponentData } from "./component_blobs.ts";
+import { dequantizePosition, dequantizeRotation, dequantizeVelocity } from "./quantize.ts";
+import { removeRemoteCopy } from "./remote_copies.ts";
+import type { RemoteRecord, ReplicationState } from "./replication_state.ts";
+
+/** Holds longer than 1.5 server Ticks without a transform count as standing still. */
+const HOLD_GAP_TICKS = 1.5;
+
+/** Applies one Snapshot to the remote records (and the data of materialized copies). */
+export function applySnapshot(world: World, state: ReplicationState, snapshot: Snapshot): void {
+  const client = state.options.client;
+  const welcome = client.welcome;
+  const room = client.room;
+  if (welcome === null || room === null) return;
+  const holdGapMs = HOLD_GAP_TICKS * 1000 / welcome.tickRateHz;
+  let listed: Set<number> | null = null;
+  if (snapshot.full) listed = new Set();
+  for (const spawn of snapshot.spawns) {
+    if (spawn.netId === room.playerNetId) continue;
+    listed?.add(spawn.netId);
+    applySpawn(world, state, spawn, snapshot.serverTimeMs, holdGapMs);
+  }
+  if (listed !== null) {
+    for (const record of [...state.remotes.values()]) {
+      if (!listed.has(record.netId)) forgetRemote(world, state, record);
+    }
+  }
+  for (const update of snapshot.updates) {
+    const record = state.remotes.get(update.netId);
+    if (record !== undefined) applyUpdate(world, state, record, update, snapshot, holdGapMs);
+  }
+  for (const netId of snapshot.despawns) {
+    const record = state.remotes.get(netId);
+    if (record !== undefined) forgetRemote(world, state, record);
+  }
+}
+
+/** Despawns the copy of a record and forgets the record. */
+export function forgetRemote(world: World, state: ReplicationState, record: RemoteRecord): void {
+  removeRemoteCopy(world, state, record);
+  state.remotes.delete(record.netId);
+}
+
+function applySpawn(
+  world: World,
+  state: ReplicationState,
+  spawn: EntitySpawn,
+  timeMs: number,
+  holdGapMs: number,
+): void {
+  let record = state.remotes.get(spawn.netId);
+  if (
+    record !== undefined && (record.owner !== spawn.ownerPlayerId || record.prefab !== spawn.prefab)
+  ) {
+    // Another Entity under a reused Net Id, or a different appearance: build it again.
+    forgetRemote(world, state, record);
+    record = undefined;
+  }
+  if (record === undefined) record = state.createRemote(spawn.netId);
+  record.owner = spawn.ownerPlayerId;
+  record.prefab = spawn.prefab;
+  record.level = spawn.level;
+  const chunkSize = state.options.client.welcome!.chunkSizeMeters;
+  dequantizePosition(spawn.transform, chunkSize, record.position);
+  dequantizeRotation(spawn.transform.rotation, record.rotation);
+  dequantizeVelocity(spawn.velocity, record.velocity);
+  record.buffer.push(timeMs, record.position, record.rotation, record.velocity, holdGapMs);
+  applyBlobs(world, state, record, spawn.components, []);
+}
+
+function applyUpdate(
+  world: World,
+  state: ReplicationState,
+  record: RemoteRecord,
+  update: EntityUpdate,
+  snapshot: Snapshot,
+  holdGapMs: number,
+): void {
+  if (update.level !== null) record.level = update.level;
+  if (update.transform !== null || update.velocity !== null) {
+    if (update.transform !== null) {
+      const chunkSize = state.options.client.welcome!.chunkSizeMeters;
+      dequantizePosition(update.transform, chunkSize, record.position);
+      dequantizeRotation(update.transform.rotation, record.rotation);
+    }
+    if (update.velocity !== null) dequantizeVelocity(update.velocity, record.velocity);
+    record.buffer.push(
+      snapshot.serverTimeMs,
+      record.position,
+      record.rotation,
+      record.velocity,
+      holdGapMs,
+    );
+  }
+  applyBlobs(world, state, record, update.components, update.removedComponents);
+}
+
+/** Decodes blobs into the record (and its copy) and removes the removed Components. */
+function applyBlobs(
+  world: World,
+  state: ReplicationState,
+  record: RemoteRecord,
+  blobs: readonly ComponentBlob[],
+  removed: readonly number[],
+): void {
+  const table = state.options.client.components;
+  for (const blob of blobs) {
+    const name = table.nameOf(blob.componentId);
+    const component = name === undefined ? undefined : replicatedComponent(state, name);
+    if (component === undefined) continue; // not replicated by this Game
+    const data = decodeComponentBlob(world, component, blob.data);
+    if (typeof data === "string") {
+      state.log.warn(`Replicated "${component.name}" of net id ${record.netId} ignored: ${data}`);
+      continue;
+    }
+    record.components.set(component.name, data);
+    if (record.entity !== null) writeComponentData(world, record.entity, component, data);
+  }
+  for (const componentId of removed) {
+    const name = table.nameOf(componentId);
+    if (name === undefined || !record.components.delete(name)) continue;
+    const entity = record.entity === null ? undefined : world.get(record.entity);
+    if (entity !== undefined && replicatedComponent(state, name) !== undefined) {
+      world.remove(entity, name as never);
+    }
+  }
+}
+
+/** The registered definition of a replicated Component name, or undefined. */
+function replicatedComponent(state: ReplicationState, name: string) {
+  for (const component of state.replicated) {
+    if (component.name === name) return component;
+  }
+  return undefined;
+}
