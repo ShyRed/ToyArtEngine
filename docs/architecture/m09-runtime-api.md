@@ -1016,6 +1016,20 @@ the send queue holds every message and re-checks every `BACKPRESSURE_POLL_MS` (5
 queuing an `OwnedUpdate` in that state removes the queued older ones. Queues are per socket and
 dropped with it.
 
+Implementation note (review): "only the newest is kept" would lose deltas, since every
+`OwnedUpdate` is a delta (§10.5: Level and Prefab on change, blobs on change, removals and the
+teleport hint once) and nothing is acknowledged (ADR 0070). Coalescing therefore merges the
+removed updates into the kept one (`mergeOwnedUpdates`, `realtime/owned_update_merge.ts`), per
+Net Id: the newest transform and velocity; `teleport` if any had it; the newest non-null Level and
+Prefab; the union of blobs, the newest per Component id winning and an older blob dropped when a
+newer update removes that Component; the older removals not sent again later plus the newest
+removals; entities only in older updates are carried over. One `OwnedUpdate` stays queued, with
+the newest `clientSeq`; the traffic counters record the merged bytes. A merge of several partial
+updates may exceed the byte budget `net.send` keeps per update; under 1 MB of backpressure that
+is accepted. A smaller alternative was considered: report each coalesce to replication, which
+would then resend Level, Prefab and every blob (`resetOwnedBaseline`) and force the teleport hint
+on its next update.
+
 ### 7.3 Handshake (NET-05)
 
 1. Open the socket with the subprotocol. 2. Send `Hello{ protocolVersion: PROTOCOL_VERSION,
@@ -1063,6 +1077,11 @@ samples the offset is the median of those there are (the mean of two).
 
 Implementation note (C1): `serverNow()` also holds its last value when the wall clock steps
 back; the slew is measured on the monotonic clock (`now`).
+
+Implementation note (review): the slew applies only after `serverNow()` has returned a value. Its
+first call takes the current offset at once, also a negative one (a client clock ahead of the
+server's); before, it started at offset 0 and needed about ten times the skew to converge, with
+Remote Copies extrapolated in the meantime.
 
 Implementation note (C1): liveness counts frames at socket receipt (before the simulator's
 delay), so a large simulated latency does not trip the 15 s timeout.
@@ -1123,6 +1142,11 @@ counted in `stats.lossPercent` for messages of both directions while the simulat
 
 Implementation note (C1): turning the simulation off never reorders messages already delayed:
 the delay line still uses `max(previousDue, now)`.
+
+Implementation note (review): a socket that closes while received frames still wait in the delay
+line does not drop them: the transport detaches the socket and its send queue, keeps delivering
+the waiting frames when due, and reports the close after the last one, unless a handler already
+closed the transport (a `Disconnect{kicked}` or `Refused` sent right before the close).
 
 ---
 
@@ -1623,6 +1647,13 @@ relate across the two generic signatures). The fake declares `readonly on: Realt
   re-materialized at the next Tick from the last state while its Level matches (in Edit Mode Ticks
   are held, so the Edit State never contains copies).
 
+Implementation note (review): a World the editor edits in place (no Level, or a document it could
+not fetch) is not reloaded at Edit Mode entry, so the editor despawns every `netRemote` Entity
+itself (`despawnRemoteCopies` in `packages/editor/src/session/test_run.ts`) when Edit Mode begins
+and again before a Test Run dumps the World. A dump would drop the `persist: false` markers and
+restore the copies as plain Entities next to fresh ones. The replication records stay; the next
+Tick materializes one copy per record again.
+
 Implementation note (C2): the strip and the kinematic capsule are applied by a query hook on
 `netRemote` (`onEntityAdded`, at the phase-end flush), because the default copy is spawned inside
 `net.receive` and is pending until the flush (`spawnPrefab` returns only an EntityId). The
@@ -1716,6 +1747,31 @@ records, the owned registration, a pending Correction) and `Welcome` (send Level
 every blob again, since the server's baseline was reset). With no Room, `net.receive` drops the
 queue and cleans up once. The queue is not capped: while Ticks are held (Edit Mode, a Level
 switch) Snapshots accumulate (20 per second) and are applied in order at the next Tick.
+
+Implementation note (review): the queue is capped after all. It holds at most
+`MAX_QUEUED_SNAPSHOT_SECONDS` (2 s, TUNED) × `tickRateHz` Snapshots; a background tab (no
+`requestAnimationFrame`, so no Ticks), Edit Mode or a pause would otherwise grow it without bound
+(about 72 000 Snapshots per hour) and apply all of them in one Frame. Past the cap Snapshots and
+Corrections are dropped and `needsResync` is set; the markers still queue in order. The next
+`net.receive` handles only the markers, removes the Remote Copies and their records (the owned
+registration stays) and calls `client.dropConnection()`: the resume brings a Welcome and then a
+full Snapshot, which rebuilds the copies at the latest state. The reconnect takes the first
+backoff step (1 s) and sets `lastError` to TAE8101. The lighter alternative, folding older delta
+Snapshots into the records without World writes, was not taken.
+
+Implementation note (review): after a Correction the server has discarded the corrected update's
+Level, Prefab, blobs and removals, so `beginCorrection` marks them unsent (`sentOnce = false`,
+the blob baseline cleared) while keeping the corrected position as the teleport reference. The
+next update carries Level, Prefab, every current blob, and every replicated Component of the
+Room table the Entity lacks in `removedComponents` (`OwnedRecord.resendRemovals`; the server
+ignores ids it does not store). A Welcome and a new Player Character under the same Net Id set
+`resendRemovals` too.
+
+Implementation note (review): when the Player Character is a new Entity under the same Net Id
+(a Level reload or switch despawns the old one), the new owned record takes over the old one's
+position reference (`hasLastPosition`, `lastPosition`, `lastSentElapsed`), so the first update
+from a far spawn point carries the teleport hint instead of earning a Teleport Correction. Level,
+Prefab and every blob are sent again; a Welcome still clears the reference.
 
 Implementation note (C2): the velocity sent is `characterState.velocity` when the Entity has
 `characterState`, else `rigidBody.velocity`, else derived from the position change since the last

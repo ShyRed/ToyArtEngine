@@ -133,6 +133,34 @@ Deno.test("a move of more than 5 m between updates sets the teleport hint", asyn
   }
 });
 
+Deno.test("a new Player Character far away under the same Net Id carries the teleport hint", async () => {
+  const game = await createReplicationTestGame();
+  try {
+    const { world, client } = game;
+    const first = spawnLocalPlayer(world, 0);
+    client.enterRoom(3, 7);
+    game.simulation.step(3);
+    assertEquals(client.ownedUpdates().length, 1);
+    // A Level reload: the old Player Character goes, a new one spawns 20 m away in another Level.
+    world.despawn(world.get(first)!);
+    const second = spawnLocalPlayer(world, 20);
+    world.remove(world.get(second)!, "toyBadge" as never);
+    game.level = "level.b";
+    game.simulation.step(1);
+    const updates = client.ownedUpdates();
+    assertEquals(updates.length, 2);
+    const next = only(updates[1]);
+    assertEquals(next.netId, 7);
+    assertEquals(next.teleport, true);
+    assertEquals(next.level, "level.b");
+    assertEquals(next.velocity, { x: 0, y: 0, z: 0 });
+    assertEquals(next.removedComponents, [client.components.idOf("toyBadge")]);
+    assertEquals(componentsOf(world, second).netEntity, { netId: 7, owner: 3, prefab: "" });
+  } finally {
+    game.dispose();
+  }
+});
+
 Deno.test("blobs are sent when their bytes change, and removals are listed", async () => {
   const game = await createReplicationTestGame();
   try {

@@ -4,8 +4,9 @@
  * and its jitter are smoothed (EWMA α = 1/8 and 1/4); the offset is the median of the offsets of the
  * three lowest-RTT samples among the last eight, which ignores samples delayed by a busy network.
  *
- * `serverNow()` never decreases: an offset that drops is applied as a slew of at most
- * `CLOCK_SLEW_RATE` of the elapsed time (TUNED), and a wall clock that steps back is held.
+ * `serverNow()` never decreases: once it has returned a value, an offset that drops is applied as a
+ * slew of at most `CLOCK_SLEW_RATE` of the elapsed time (TUNED), and a wall clock that steps back
+ * is held. Its first value takes the offset at once.
  *
  * Internal module.
  *
@@ -77,7 +78,10 @@ export class ClockEstimator implements ClockSync {
     const now = this.#sources.now();
     const elapsed = Number.isNaN(this.#lastCallAt) ? 0 : Math.max(0, now - this.#lastCallAt);
     this.#lastCallAt = now;
-    if (this.#offsetMs >= this.#appliedOffsetMs) {
+    // The first value takes the offset at once: there is no earlier value to stay above.
+    if (
+      this.#lastServerNow === Number.NEGATIVE_INFINITY || this.#offsetMs >= this.#appliedOffsetMs
+    ) {
       this.#appliedOffsetMs = this.#offsetMs;
     } else {
       this.#appliedOffsetMs = Math.max(

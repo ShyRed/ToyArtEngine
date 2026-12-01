@@ -5,7 +5,8 @@
  * simulator) and the simulator's delay lines in both directions.
  *
  * A transport lives for one socket; the client makes a new one for every connection attempt.
- * `close()` detaches it: after that no hook is called.
+ * `close()` detaches it: after that no hook is called. When the socket closes while the simulator
+ * still holds received frames, they are delivered first and `onClose` follows the last one.
  *
  * Internal module.
  *
@@ -19,6 +20,7 @@ import {
   encodeMessage,
   encodeMessageJson,
   messageDirection,
+  type OwnedUpdate,
   type ProtocolMessage,
   type ProtocolMessageType,
   type ToClientMessage,
@@ -26,6 +28,7 @@ import {
 import { MessagePackWriter } from "../wire/msgpack_writer.ts";
 import { CLIENT_DECODE_LIMITS } from "../wire/wire_limits.ts";
 import type { NetStatsRecorder } from "./net_stats.ts";
+import { mergeOwnedUpdates } from "./owned_update_merge.ts";
 import type { NetworkSimulator, SimulatedDelay } from "./network_simulation.ts";
 import { realtimeErrors } from "./realtime_errors.ts";
 import type { RealtimeEncoding, RealtimeTimers, WebSocketLike } from "./realtime_types.ts";
@@ -63,6 +66,8 @@ export interface TransportContext {
 
 interface OutgoingEntry {
   readonly type: ProtocolMessageType;
+  /** The unencoded message (queued OwnedUpdates are merged under backpressure). */
+  readonly message: ProtocolMessage;
   readonly payload: Uint8Array | string;
   readonly due: number;
 }
@@ -110,6 +115,10 @@ export class RealtimeTransport {
   #outTimer: number | null = null;
   #inTimer: number | null = null;
   #closed = false;
+  /** The socket closed while received frames still waited for their simulated delay. */
+  #socketGone = false;
+  /** The close event held back until those frames are delivered. */
+  #pendingClose: { readonly code: number; readonly reason: string } | null = null;
 
   constructor(socket: WebSocketLike, context: TransportContext, hooks: TransportHooks) {
     this.#socket = socket;
@@ -124,6 +133,15 @@ export class RealtimeTransport {
     socket.onmessage = (event) => this.#receive(event.data);
     socket.onclose = (event) => {
       if (this.#closed) return;
+      if (this.#incoming.length > 0) {
+        // Frames still in the simulator's delay line (for example a Disconnect or Refused sent
+        // right before the close) are delivered first; onClose follows the last of them.
+        this.#socketGone = true;
+        this.#pendingClose = { code: event.code, reason: event.reason };
+        this.#detachSocket();
+        this.#flushIncoming();
+        return;
+      }
       this.#detach();
       this.#hooks.onClose(event.code, event.reason);
     };
@@ -134,7 +152,7 @@ export class RealtimeTransport {
 
   /** True once `close()` ran or the socket closed. */
   get closed(): boolean {
-    return this.#closed;
+    return this.#closed || this.#socketGone;
   }
 
   /** Messages queued and not yet handed to the socket. */
@@ -144,23 +162,22 @@ export class RealtimeTransport {
 
   /**
    * Encodes and queues a message, then flushes what is due. Throws TAE8107 for an invalid
-   * message. Under backpressure a queued `OwnedUpdate` is replaced by a newer one.
+   * message. Under backpressure the queued `OwnedUpdate`s are merged into a newer one
+   * (`mergeOwnedUpdates`), so only one stays queued and none of their deltas is lost.
    */
   send(message: ProtocolMessage): void {
-    if (this.#closed) return;
+    if (this.#closed || this.#socketGone) return;
+    if (message.type === "OwnedUpdate" && this.#socket.bufferedAmount > BACKPRESSURE_BYTES) {
+      message = { type: "OwnedUpdate", data: this.#coalesceOwnedUpdates(message.data) };
+    }
     const payload = this.#context.encoding === "json"
       ? encodeMessageJson(message)
       : encodeMessage(message, this.#writer).slice();
     const bytes = typeof payload === "string" ? utf8Length(payload) : payload.byteLength;
     this.#context.stats.record("out", message.type, bytes);
-    if (message.type === "OwnedUpdate" && this.#socket.bufferedAmount > BACKPRESSURE_BYTES) {
-      for (let i = this.#outgoing.length - 1; i >= 0; i--) {
-        if (this.#outgoing[i].type === "OwnedUpdate") this.#outgoing.splice(i, 1);
-      }
-    }
     const due = this.#simulate(this.#lastOutDue);
     this.#lastOutDue = due;
-    this.#outgoing.push({ type: message.type, payload, due });
+    this.#outgoing.push({ type: message.type, message, payload, due });
     this.#flushOutgoing();
   }
 
@@ -175,18 +192,36 @@ export class RealtimeTransport {
     }
   }
 
+  /** Removes the queued OwnedUpdates and returns `newest` with their deltas merged in. */
+  #coalesceOwnedUpdates(newest: OwnedUpdate): OwnedUpdate {
+    let merged: OwnedUpdate | null = null;
+    for (let i = 0; i < this.#outgoing.length; i++) {
+      const entry = this.#outgoing[i];
+      if (entry.message.type !== "OwnedUpdate") continue;
+      merged = merged === null ? entry.message.data : mergeOwnedUpdates(merged, entry.message.data);
+      this.#outgoing.splice(i, 1);
+      i -= 1;
+    }
+    return merged === null ? newest : mergeOwnedUpdates(merged, newest);
+  }
+
   #detach(): void {
     this.#closed = true;
+    this.#detachSocket();
+    if (this.#inTimer !== null) this.#context.timers.clearTimeout(this.#inTimer);
+    this.#inTimer = null;
+    this.#incoming.length = 0;
+  }
+
+  /** Drops the socket's handlers and the send queue; received frames stay queued. */
+  #detachSocket(): void {
     this.#socket.onopen = null;
     this.#socket.onmessage = null;
     this.#socket.onclose = null;
     this.#socket.onerror = null;
     if (this.#outTimer !== null) this.#context.timers.clearTimeout(this.#outTimer);
-    if (this.#inTimer !== null) this.#context.timers.clearTimeout(this.#inTimer);
     this.#outTimer = null;
-    this.#inTimer = null;
     this.#outgoing.length = 0;
-    this.#incoming.length = 0;
   }
 
   /** The due time of the next message on a delay line; counts simulated loss. */
@@ -199,7 +234,7 @@ export class RealtimeTransport {
   }
 
   #flushOutgoing(): void {
-    if (this.#closed || this.#outTimer !== null) return;
+    if (this.#closed || this.#socketGone || this.#outTimer !== null) return;
     if (this.#socket.readyState !== OPEN) return; // onopen flushes
     const now = this.#context.now();
     while (this.#outgoing.length > 0) {
@@ -225,7 +260,7 @@ export class RealtimeTransport {
   }
 
   #receive(data: unknown): void {
-    if (this.#closed) return;
+    if (this.#closed || this.#socketGone) return;
     let message: ProtocolMessage;
     let bytes: number;
     try {
@@ -287,6 +322,14 @@ export class RealtimeTransport {
       }
       this.#incoming.shift();
       this.#hooks.onMessage(head.message);
+    }
+    const pendingClose = this.#pendingClose;
+    if (pendingClose !== null && this.#incoming.length === 0) {
+      this.#pendingClose = null;
+      // A handler that already called close() (for example after Disconnect{kicked}) wins.
+      if (this.#closed) return;
+      this.#detach();
+      this.#hooks.onClose(pendingClose.code, pendingClose.reason);
     }
   }
 }

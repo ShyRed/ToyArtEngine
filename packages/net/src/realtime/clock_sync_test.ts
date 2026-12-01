@@ -41,6 +41,21 @@ Deno.test("the offset is the median of the three lowest-RTT of the last eight sa
   assertEquals(clock.offsetMs, 300);
 });
 
+Deno.test("a client ahead of the server takes the seeded offset at the first serverNow", () => {
+  const { clock, time } = estimator();
+  clock.seed(time.wall - 5000, time.wall, 0);
+  assertEquals(clock.serverNow(), time.wall - 5000);
+  time.now += 10;
+  time.wall += 10;
+  assertEquals(clock.serverNow(), time.wall - 5000);
+});
+
+Deno.test("a negative first sample offset applies at once without a seed", () => {
+  const { clock, time } = estimator();
+  clock.addSample(0, time.wall - 750, time.wall); // offset -750
+  assertEquals(clock.serverNow(), time.wall - 750);
+});
+
 Deno.test("serverNow never decreases: a lower offset is slewed at 10 % of elapsed time", () => {
   const { clock, time } = estimator();
   clock.addSample(0, time.wall + 1000, time.wall); // offset +1000

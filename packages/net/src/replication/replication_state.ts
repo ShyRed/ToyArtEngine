@@ -75,6 +75,11 @@ export interface OwnedRecord {
   lastSentElapsed: number;
   /** Last sent bytes per replicated Component name. */
   readonly blobs: Map<string, Uint8Array>;
+  /**
+   * The next update lists every replicated Component the Entity lacks as removed (after a
+   * Correction, a Welcome or a new Player Character, when the server may have missed a removal).
+   */
+  resendRemovals: boolean;
   /** Component names already warned about (TAE8109 once per Component and Entity). */
   readonly warned: Set<string>;
 }
@@ -150,6 +155,10 @@ export class ReplicationState {
   /** True when the `prefabs` Resource exists (the world Plugin is installed). */
   hasPrefabs = false;
   readonly queue: QueuedMessage[] = [];
+  /** Snapshots in {@link queue} (capped while no Tick drains it). */
+  queuedSnapshots = 0;
+  /** Snapshots were dropped: the next `net.receive` drops the remote state and resumes. */
+  needsResync = false;
   readonly remotes = new Map<number, RemoteRecord>();
   readonly remotesByEntity = new Map<EntityId, RemoteRecord>();
   owned: OwnedRecord | null = null;

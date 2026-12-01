@@ -1,6 +1,6 @@
 import { assert, assertEquals, assertRejects } from "@std/assert";
 import { captureLogs } from "@toyart/core";
-import type { Snapshot } from "../generated/protocol.g.ts";
+import { PROTOCOL_VERSION, type Snapshot } from "../generated/protocol.g.ts";
 import { createFakeRealtimeRig } from "../testing/fake_realtime_rig.ts";
 
 const PLACED = { chunkX: 0, chunkZ: 0, x: 100, y: 0, z: 100, rotation: 3_758_621_184 };
@@ -234,4 +234,40 @@ Deno.test("setEncoding switches live by reconnecting with the other subprotocol 
   await realtime.setEncoding("json"); // no change: resolves at once
   assertEquals(server.sockets.length, 2);
   realtime.close();
+});
+
+Deno.test("with simulated latency a Disconnect kicked sent right before the close still closes for good", async () => {
+  const rig = createFakeRealtimeRig();
+  const realtime = rig.client({ simulation: { latencyMs: 100 } });
+  const connecting = realtime.connect();
+  await rig.clock.advance(1000);
+  await connecting;
+  const joining = realtime.quickJoin("level.tabletop");
+  await rig.clock.advance(1000);
+  const joined = await joining;
+  const logs = captureLogs();
+  rig.server.disconnect(joined.playerId, "kicked"); // Disconnect, then the socket closes at once
+  await rig.clock.advance(0);
+  assertEquals(realtime.status, "connected", "the Disconnect is still in the delay line");
+  await rig.clock.advance(200);
+  logs.dispose();
+  assertEquals(realtime.status, "closed");
+  assertEquals(realtime.lastError?.code, "TAE8106");
+  const sockets = rig.server.sockets.length;
+  await rig.clock.advance(60_000);
+  assertEquals(rig.server.sockets.length, sockets, "no reconnect");
+});
+
+Deno.test("with simulated latency a Refused versionMismatch before the close is not lost", async () => {
+  const rig = createFakeRealtimeRig({ protocolVersion: PROTOCOL_VERSION + 1 });
+  const realtime = rig.client({ simulation: { latencyMs: 100 } });
+  const logs = captureLogs();
+  const outcome = realtime.connect().then(() => null, (error) => error);
+  await rig.clock.advance(1000);
+  logs.dispose();
+  assertEquals((await outcome)?.code, "TAE8102");
+  assertEquals(realtime.status, "closed");
+  assertEquals(realtime.lastError?.code, "TAE8102");
+  await rig.clock.advance(120_000);
+  assertEquals(rig.server.sockets.length, 1, "no reconnect");
 });

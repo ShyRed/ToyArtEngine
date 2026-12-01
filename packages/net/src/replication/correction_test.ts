@@ -13,6 +13,7 @@ import type { Correction } from "../generated/protocol.g.ts";
 import {
   componentsOf,
   createReplicationTestGame,
+  HERO_PREFAB,
   netTransformAt,
   spawnLocalPlayer,
 } from "./testing_world.ts";
@@ -132,6 +133,52 @@ Deno.test("after a snap the next owned update carries no teleport hint", async (
     const updates = client.ownedUpdates();
     assertEquals(updates.length, 3);
     assertEquals(updates.map((update) => update.entities[0].teleport), [false, false, false]);
+  } finally {
+    game.dispose();
+  }
+});
+
+Deno.test("after a Correction the next update sends Level, Prefab, blobs and removals again", async () => {
+  const game = await createReplicationTestGame({ replication: { playerPrefab: HERO_PREFAB } });
+  try {
+    const { world, client, simulation } = game;
+    const player = spawnLocalPlayer(world, 0);
+    client.enterRoom(1, 7);
+    simulation.step(3); // first update: the full baseline
+    const entity = world.get(player)!;
+    (componentsOf(world, player).characterState as { velocity: Vec3 }).velocity.x = 1.5;
+    world.remove(entity, "toyBadge" as never);
+    game.level = "level.b";
+    simulation.step(3);
+    const badgeId = client.components.idOf("toyBadge")!;
+    const stateId = client.components.idOf("characterState")!;
+    const corrected = client.ownedUpdates()[1].entities[0];
+    assertEquals(corrected.level, "level.b");
+    assertEquals(corrected.components.map((blob) => blob.componentId), [stateId]);
+    assertEquals(corrected.removedComponents, [badgeId]);
+    // The server rejects that update (its deltas are discarded) and corrects the pose.
+    client.deliver(
+      "Correction",
+      correctionTo({ x: 0, y: 1, z: 0 }, { clientSeq: 2, velocity: { x: 1500, y: 0, z: 0 } }),
+    );
+    simulation.step(3);
+    const resent = client.ownedUpdates()[2].entities[0];
+    assertEquals(resent.netId, 7);
+    assertEquals(resent.teleport, false);
+    assertEquals(resent.level, "level.b");
+    assertEquals(resent.prefab, HERO_PREFAB);
+    assertEquals(resent.components.map((blob) => blob.componentId), [stateId]);
+    assertEquals(resent.components[0].data, corrected.components[0].data);
+    assertEquals(resent.removedComponents, [badgeId]);
+    // Once sent, the deltas are not repeated.
+    simulation.step(3);
+    const after = client.ownedUpdates()[3].entities[0];
+    assertEquals([after.level, after.prefab, after.components, after.removedComponents], [
+      null,
+      null,
+      [],
+      [],
+    ]);
   } finally {
     game.dispose();
   }

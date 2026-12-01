@@ -4,6 +4,7 @@ import {
   decodeMessage,
   decodeMessageJson,
   encodeMessage,
+  type OwnedEntityState,
   type OwnedUpdate,
 } from "../generated/protocol.g.ts";
 import { createFakeRealtimeRig } from "../testing/fake_realtime_rig.ts";
@@ -58,16 +59,64 @@ Deno.test("an invalid message is TAE8107 and never leaves the client", async () 
   realtime.close();
 });
 
-Deno.test("under backpressure only the newest queued OwnedUpdate is kept", async () => {
+Deno.test("under backpressure the queued OwnedUpdates are merged into the newest", async () => {
   const rig = createFakeRealtimeRig();
   const realtime = await rig.connected();
   await rig.clock.advance(1000);
   const socket = rig.server.sockets[0];
   socket.bufferedAmount = BACKPRESSURE_BYTES + 1;
-  realtime.send(ownedUpdate(1));
+  const pose = { chunkX: 0, chunkZ: 0, x: 0, y: 0, z: 0, rotation: 0 };
+  const still = { x: 0, y: 0, z: 0 };
+  const state = (fields: Partial<OwnedEntityState>): OwnedEntityState => ({
+    netId: 7,
+    transform: pose,
+    velocity: still,
+    teleport: false,
+    level: null,
+    prefab: null,
+    components: [],
+    removedComponents: [],
+    ...fields,
+  });
+  // The older update carries one-shot deltas a newer one does not repeat.
+  realtime.send({
+    type: "OwnedUpdate",
+    data: {
+      clientSeq: 1,
+      playerId: 1,
+      entities: [state({
+        teleport: true,
+        level: "level.b",
+        prefab: "prefab.hero",
+        components: [{ componentId: 1, data: new Uint8Array([1]) }, {
+          componentId: 2,
+          data: new Uint8Array([2]),
+        }],
+        removedComponents: [3, 4],
+      })],
+    },
+  });
   realtime.send({ type: "ListRooms", data: { requestId: 99, level: "" } });
-  realtime.send(ownedUpdate(2));
-  realtime.send(ownedUpdate(3));
+  realtime.send({
+    type: "OwnedUpdate",
+    data: {
+      clientSeq: 2,
+      playerId: 1,
+      entities: [state({ components: [{ componentId: 4, data: new Uint8Array([9]) }] })],
+    },
+  });
+  realtime.send({
+    type: "OwnedUpdate",
+    data: {
+      clientSeq: 3,
+      playerId: 1,
+      entities: [state({
+        transform: { ...pose, x: 500 },
+        components: [{ componentId: 2, data: new Uint8Array([5]) }],
+        removedComponents: [1],
+      })],
+    },
+  });
   const sentBefore = socket.sent.length;
   await rig.clock.advance(200);
   assertEquals(socket.sent.length, sentBefore, "nothing is sent while backpressured");
@@ -75,7 +124,20 @@ Deno.test("under backpressure only the newest queued OwnedUpdate is kept", async
   await rig.clock.advance(50);
   const types = socket.sent.slice(sentBefore).map((frame) => decodeMessage(frame as Uint8Array));
   assertEquals(types.map((m) => m.type), ["ListRooms", "OwnedUpdate"]);
-  assertEquals((types[1].data as OwnedUpdate).clientSeq, 3);
+  const kept = types[1].data as OwnedUpdate;
+  assertEquals(kept.clientSeq, 3);
+  assertEquals(kept.entities.length, 1);
+  const merged = kept.entities[0];
+  assertEquals(merged.transform.x, 500, "the newest pose");
+  assertEquals(merged.teleport, true);
+  assertEquals(merged.level, "level.b");
+  assertEquals(merged.prefab, "prefab.hero");
+  assertEquals(
+    merged.components.map((blob) => [blob.componentId, [...blob.data]]),
+    [[4, [9]], [2, [5]]],
+    "1 was removed later, 2 was replaced by a newer blob",
+  );
+  assertEquals(merged.removedComponents, [3, 1], "4 was sent again later");
   realtime.close();
 });
 

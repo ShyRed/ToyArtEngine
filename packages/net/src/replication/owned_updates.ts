@@ -50,7 +50,17 @@ export function registerPlayerCharacter(world: World, state: ReplicationState): 
   const owned = state.owned;
   if (owned === null || owned.entity !== entity.id || owned.netId !== room.playerNetId) {
     if (owned !== null && owned.entity !== entity.id) releaseOwned(world, owned.entity);
-    state.owned = createOwned(room.playerNetId, entity.id);
+    const next = createOwned(room.playerNetId, entity.id);
+    if (owned !== null && owned.netId === room.playerNetId) {
+      // A new Player Character under the same Net Id (Level reload or switch): the server still
+      // holds the old one's pose and Components. Keep the position reference so a jump to a far
+      // spawn point carries the teleport hint, and list every absent Component as removed.
+      next.hasLastPosition = owned.hasLastPosition;
+      vec3.copy(next.lastPosition, owned.lastPosition);
+      next.lastSentElapsed = owned.lastSentElapsed;
+      next.resendRemovals = true;
+    }
+    state.owned = next;
     state.ownedNetIds.length = 0;
     state.ownedNetIds.push(room.playerNetId);
     state.sendAccumulatorMs = Infinity; // send at the next postTick
@@ -76,13 +86,23 @@ export function clearOwned(world: World, state: ReplicationState): void {
   state.ownedNetIds.length = 0;
 }
 
-/** Sends again what a fresh server baseline needs: Level, Prefab and every blob. */
+/** Sends again what a fresh server baseline needs: Level, Prefab, every blob and every removal. */
 export function resetOwnedBaseline(state: ReplicationState): void {
   const owned = state.owned;
   if (owned === null) return;
-  owned.sentOnce = false;
   owned.hasLastPosition = false;
+  resendOwnedDeltas(owned);
+}
+
+/**
+ * Marks every delta as unsent, keeping the position reference of the teleport hint: the next
+ * update carries Level, Prefab, every current blob and every absent replicated Component as
+ * removed. Used after a Correction, because the server discards a corrected update's deltas.
+ */
+export function resendOwnedDeltas(owned: OwnedRecord): void {
+  owned.sentOnce = false;
   owned.blobs.clear();
+  owned.resendRemovals = true;
 }
 
 /**
@@ -121,7 +141,9 @@ export function sendOwnedUpdate(
   const level = state.options.currentLevel(world);
   const components: ComponentBlob[] = [];
   const removedComponents: number[] = [];
-  collectBlobs(world, state, owned, entity, components, removedComponents);
+  if (collectBlobs(world, state, owned, entity, components, removedComponents)) {
+    owned.resendRemovals = false;
+  }
 
   const entityState: OwnedEntityState = {
     netId: owned.netId,
@@ -169,7 +191,9 @@ function velocityOf(
  * Changed blobs into `components`, Components gone since the last send into `removed`, within the
  * byte budget of one message (`Welcome.maxMessageBytes`): a server closes a larger message with
  * 1009. A changed blob or removal that does not fit is neither sent nor recorded, so it still
- * counts as changed and goes out with a later send.
+ * counts as changed and goes out with a later send. With `owned.resendRemovals` every replicated
+ * Component the Entity lacks is listed as removed (the server ignores ids it does not store).
+ * Returns false when something did not fit.
  */
 function collectBlobs(
   world: World,
@@ -178,7 +202,7 @@ function collectBlobs(
   entity: Entity,
   components: ComponentBlob[],
   removed: number[],
-): void {
+): boolean {
   const client = state.options.client;
   const maxBytes = client.welcome?.maxComponentBytes ?? 4096;
   const encoding = client.encoding;
@@ -190,7 +214,7 @@ function collectBlobs(
     if (componentId === undefined) continue; // not in the Room's table
     const data = bag[component.name];
     if (data === undefined) {
-      if (!owned.blobs.has(component.name) || full) continue;
+      if ((!owned.resendRemovals && !owned.blobs.has(component.name)) || full) continue;
       if (budget < REMOVED_ID_BYTES[encoding]) {
         full = true;
         continue;
@@ -236,6 +260,7 @@ function collectBlobs(
     owned.blobs.set(component.name, copy);
     components.push({ componentId, data: copy });
   }
+  return !full;
 }
 
 /** Upper bound of a blob's bytes in an OwnedUpdate (base64 in the JSON debug form). */
@@ -265,6 +290,7 @@ function createOwned(netId: number, entity: EntityId): OwnedRecord {
     lastPosition: { x: 0, y: 0, z: 0 },
     lastSentElapsed: 0,
     blobs: new Map(),
+    resendRemovals: false,
     warned: new Set(),
   };
 }

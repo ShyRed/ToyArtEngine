@@ -10,6 +10,7 @@
 
 import { vec3, type World } from "@toyart/core";
 import type { Correction } from "../generated/protocol.g.ts";
+import { resendOwnedDeltas } from "./owned_updates.ts";
 import { dequantizePosition, dequantizeRotation, dequantizeVelocity } from "./quantize.ts";
 import type { ReplicationState } from "./replication_state.ts";
 
@@ -26,6 +27,8 @@ export function beginCorrection(
   const owned = state.owned;
   const welcome = state.options.client.welcome;
   if (owned === null || welcome === null || correction.netId !== owned.netId) return;
+  // The server discarded the corrected update's Level, Prefab and Component deltas: send them again.
+  resendOwnedDeltas(owned);
   const entity = world.get(owned.entity);
   const transform = entity?.transform;
   if (entity === undefined || transform === undefined) return;
