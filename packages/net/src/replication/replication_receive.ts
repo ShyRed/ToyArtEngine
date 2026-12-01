@@ -154,15 +154,19 @@ export const receiveSystem = defineSystem({
 /**
  * `RoomJoined.spawn` / `LevelStart.spawn` (M10 §5.4, §12.3): the Player Character is teleported
  * there (`applyCorrection`) before it sends its first update, which then starts from the server's
- * placement without a teleport hint. Waits while there is no Player Character (a Level loading).
+ * placement without a teleport hint. Waits while there is no Player Character, and while the
+ * current Level is not the Room's (a `RoomJoined` into a Room on another Level, a Level change
+ * loading): the spawn belongs to the Player Character of the Room's Level.
  */
 function applyPendingSpawn(world: World, state: ReplicationState): void {
   const spawn = state.pendingSpawn;
   const character = state.character;
   const welcome = state.options.client.welcome;
+  const room = state.options.client.room;
   if (spawn === null || character === null || character.entity === null || welcome === null) {
     return;
   }
+  if (room === null || state.options.currentLevel(world) !== room.info.level) return;
   state.pendingSpawn = null;
   const position = dequantizePosition(spawn, welcome.chunkSizeMeters, { x: 0, y: 0, z: 0 });
   const rotation = dequantizeRotation(spawn.rotation, { x: 0, y: 0, z: 0, w: 1 });

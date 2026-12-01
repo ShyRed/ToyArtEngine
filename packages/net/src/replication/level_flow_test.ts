@@ -112,3 +112,84 @@ Deno.test("a join during a Level change sends nothing until LevelStart", async (
     game.dispose();
   }
 });
+
+/** A Level load: the old Player Character goes and the new Level's one stands at `x`. */
+function replacePlayerCharacter(world: World, old: EntityId, x: number): EntityId {
+  world.despawn(world.get(old)!);
+  return spawnLocalPlayer(world, x);
+}
+
+Deno.test("RoomJoined for another Level places the Player Character of that Level", async () => {
+  const game = await createReplicationTestGame();
+  try {
+    const { world, client, simulation } = game;
+    const old = spawnLocalPlayer(world, 0);
+    client.enterRoom(1, 7, { ...FAKE_ROOM_INFO, level: "level.two" }, {
+      spawn: netTransformAt({ x: 20, y: 1, z: 4 }),
+      worldId: "level.two",
+    });
+    simulation.step(2);
+    assertAlmostEquals(positionOf(world, old).x, 0, 1e-3, "the old Level's one stays put");
+
+    game.level = "level.two";
+    const player = replacePlayerCharacter(world, old, -5);
+    client.sent.length = 0;
+    simulation.step(3);
+    assertAlmostEquals(positionOf(world, player).x, 20, 1e-3);
+    const [first] = client.ownedUpdates();
+    const sent = dequantizePosition(first.entities[0].transform, 64, { x: 0, y: 0, z: 0 });
+    assertAlmostEquals(sent.x, 20, 1e-3, "the server's spawn is kept");
+    assertEquals(first.entities[0].teleport, false);
+  } finally {
+    game.dispose();
+  }
+});
+
+Deno.test("a Level change that replaces the Player Character, with a resume during it", async () => {
+  const game = await createReplicationTestGame();
+  try {
+    const { world, client, simulation } = game;
+    const old = spawnLocalPlayer(world, 0);
+    client.enterRoom(1, 7);
+    simulation.step(6);
+    const change = {
+      changeId: 2,
+      level: "level.next",
+      reason: "change" as const,
+      readyTimeoutMs: 30_000,
+    };
+    client.deliver("LevelChange", change);
+    simulation.step(2);
+    // The connection resumes mid-change; the server sends the LevelChange again.
+    client.connectNow();
+    client.deliver("LevelChange", change);
+    simulation.step(2);
+    const before = client.ownedUpdates().length;
+
+    game.level = "level.next";
+    const player = replacePlayerCharacter(world, old, 3);
+    simulation.step(2);
+    assertEquals(client.ownedUpdates().length, before, "nothing leaves before LevelStart");
+    client.deliver("LevelStart", {
+      changeId: 2,
+      level: "level.next",
+      worldId: "level.next",
+      spawn: netTransformAt({ x: -30, y: 1, z: 2 }),
+      serverTick: 80,
+    });
+    simulation.step(3);
+    assertAlmostEquals(positionOf(world, player).x, -30, 1e-3);
+    const updates = client.ownedUpdates();
+    assertEquals(updates.length, before + 1);
+    const resumed = updates[updates.length - 1].entities[0];
+    assertEquals(resumed.level, "level.next");
+    assertEquals(resumed.teleport, false);
+    assertAlmostEquals(
+      dequantizePosition(resumed.transform, 64, { x: 0, y: 0, z: 0 }).x,
+      -30,
+      1e-3,
+    );
+  } finally {
+    game.dispose();
+  }
+});

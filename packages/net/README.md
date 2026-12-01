@@ -159,14 +159,15 @@ ownershipOf(world, entity); // "local" | "remote" | "none"
   `LevelChange` and `LevelStart`. A Snapshot spawn with a `stableId` binds the Level or Edit Layer
   Entity with that `uid` (`netEntity`, `netRemote`, its body made `kinematicPosition` with the old
   kind in `netRemote.restoreKind`, `networkedStrip` removed) instead of building a copy; a missing
-  one warns TAE8115 once. While in a Room every unbound `networked` Entity is held the same way;
-  offline nothing changes. Ownership arriving restores the body kind, teleports to the server's
+  one warns TAE8115 once. While in a Room whose Level is loaded every unbound `networked` Entity is
+  held the same way; in another Level, and offline, they simulate locally. Ownership arriving restores the body kind, teleports to the server's
   state with its velocity and blobs, and the next update carries the teleport hint; ownership
   leaving makes the Entity remote again. Leaving interest unbinds a bound Entity and keeps it
-  frozen. `RoomJoined.spawn` and `LevelStart.spawn` teleport the Player Character before its first
-  update. `EditOps` of the Room's Game World are applied in order once the Room's Level is loaded
+  frozen. `RoomJoined.spawn` and `LevelStart.spawn` teleport the Player Character of the Room's
+  Level before its first update. `EditOps` of the Room's Game World are applied in order once the Room's Level is loaded
   (`place` spawns the Prefab with the op's Stable ID and `editPlaced`, TAE8116 when it is not
-  loaded; `remove`; `modify`; `full` replaces earlier placed Entities). Entity message handlers
+  loaded; `remove`; `modify`; `full` replaces earlier placed Entities; ops on one Stable ID within
+  one Tick apply in order). Entity message handlers
   (`onEntityMessage`) run inside `net.receive` with the bound Entity.
 
 ## Errors

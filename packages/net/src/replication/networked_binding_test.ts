@@ -161,3 +161,30 @@ Deno.test("networkedStrip removes Components from bound remote Entities", async 
     game.dispose();
   }
 });
+
+Deno.test("in a Level the Room does not play, networked Entities simulate locally", async () => {
+  const game = await createReplicationTestGame();
+  try {
+    const { world, client, simulation } = game;
+    spawnLocalPlayer(world);
+    const held = spawnNetworked(world, "crate-1", 3);
+    client.enterRoom(1, 1);
+    simulation.step(1);
+    assertEquals(bodyKind(world, held), "kinematicPosition");
+
+    // A Level portal into a code Level while the Room plays level.test.
+    game.level = "level.code";
+    const fresh = spawnNetworked(world, "crate-2", 5);
+    simulation.step(2);
+    for (const crate of [held, fresh]) {
+      assertEquals(componentsOf(world, crate).netRemote, undefined);
+      assertEquals(bodyKind(world, crate), "dynamic");
+    }
+
+    game.level = "level.test";
+    simulation.step(1);
+    assertEquals(bodyKind(world, fresh), "kinematicPosition", "the Room's Level holds again");
+  } finally {
+    game.dispose();
+  }
+});

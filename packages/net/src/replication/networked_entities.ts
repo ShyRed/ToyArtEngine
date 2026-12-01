@@ -23,6 +23,8 @@ import type { RemoteRecord, ReplicationState } from "./replication_state.ts";
 interface BodyData {
   kind: string;
   velocity?: { x: number; y: number; z: number };
+  /** Read by physics when it builds the body (a kind change rebuilds it). */
+  startAsleep?: boolean;
 }
 
 /** Body kinds a remote copy keeps as they are (they do not simulate on their own). */
@@ -35,29 +37,48 @@ export function bodyOf(entity: Entity): BodyData | undefined {
 
 /**
  * Makes an Entity remote: `netRemote` (keeping the first `restoreKind`), a `kinematicPosition`
- * body when it simulated on its own, and the `networkedStrip` Components removed. Works inside
- * phases: a second call before the flush sees the pending `netRemote` and keeps its kind.
+ * body when it simulated on its own, and the `networkedStrip` Components removed.
+ *
+ * Works inside phases, where structural changes wait for the flush: whether the Entity is remote
+ * and the kind to restore are kept in `state.remoteKinds`, not read from `netRemote`, so a second
+ * call keeps the first kind and a `makeLocal` earlier in the same phase (its `netRemote` removal
+ * still queued) is followed by an add that the flush applies after the removal.
  */
 export function makeRemote(world: World, state: ReplicationState, entity: Entity): void {
-  const remote = world.ensure(entity, "netRemote");
+  const strip = () => {
+    const bag = entity as unknown as Record<string, unknown>;
+    for (const name of state.options.networkedStrip) {
+      if (bag[name] !== undefined) world.remove(entity, name as ComponentName);
+    }
+  };
+  if (state.remoteKinds.has(entity.id)) {
+    strip();
+    return;
+  }
   const body = bodyOf(entity);
+  let restoreKind = "";
   if (body !== undefined && !KEPT_KINDS.has(body.kind)) {
-    remote.restoreKind = body.kind;
+    restoreKind = body.kind;
     body.kind = "kinematicPosition";
+  } else if (body !== undefined && entity.netRemote !== undefined) {
+    // Already remote before this World tracked it (for example a held Entity of an older Room).
+    restoreKind = entity.netRemote.restoreKind;
   }
-  const bag = entity as unknown as Record<string, unknown>;
-  for (const name of state.options.networkedStrip) {
-    if (bag[name] !== undefined) world.remove(entity, name as ComponentName);
-  }
+  state.remoteKinds.set(entity.id, restoreKind);
+  world.add(entity, "netRemote", { restoreKind });
+  strip();
 }
 
-/** Makes an Entity local: the body kind in `netRemote.restoreKind` comes back, `netRemote` goes. */
-export function makeLocal(world: World, entity: Entity): void {
-  const remote = entity.netRemote;
+/**
+ * Makes an Entity local: the body kind it had before `makeRemote` comes back, `netRemote` goes.
+ * Works inside phases like {@link makeRemote}.
+ */
+export function makeLocal(world: World, state: ReplicationState, entity: Entity): void {
+  const tracked = state.remoteKinds.get(entity.id);
+  state.remoteKinds.delete(entity.id);
+  const restoreKind = tracked ?? entity.netRemote?.restoreKind ?? "";
   const body = bodyOf(entity);
-  if (remote !== undefined && remote.restoreKind !== "" && body !== undefined) {
-    body.kind = remote.restoreKind;
-  }
+  if (restoreKind !== "" && body !== undefined) body.kind = restoreKind;
   world.remove(entity, "netRemote");
 }
 
@@ -115,17 +136,38 @@ export function unbindRemote(world: World, state: ReplicationState, record: Remo
 }
 
 /**
- * Holding (M10 §12.3): while in a Room, every networked Entity that is neither bound nor held gets
- * `netRemote` and a kinematic body, so it does not simulate before the server binds it.
+ * Holding (M10 §12.3): while in a Room and its Level is the current one, every networked Entity
+ * that is neither bound nor held gets `netRemote` and a kinematic body, so it does not simulate
+ * before the server binds it. In a Level the Room does not play nothing ever binds, so held
+ * Entities that are not bound simulate locally again (a code Level behaves as in M09); the old
+ * Level of a Level change (`levelPaused`) is left as it is.
  */
 export function holdNetworked(world: World, state: ReplicationState): void {
+  const room = state.options.client.room;
+  if (room === null) return;
+  if (state.options.currentLevel(world) !== room.info.level) {
+    // During a Level change the old Level is still loaded: it goes soon, nothing changes.
+    if (!state.levelPaused) releaseUnbound(world, state);
+    return;
+  }
   const query = state.unheldNetworked;
   if (query === null || query.size === 0) return;
   const entities = query.entities;
   for (let i = 0; i < entities.length; i++) {
     const entity = entities[i];
     if (state.remotesByEntity.has(entity.id) || state.ownedByEntity.has(entity.id)) continue;
+    if (state.remoteKinds.has(entity.id)) continue; // made remote earlier in this phase
     makeRemote(world, state, entity);
+  }
+}
+
+/** Held networked Entities no remote record binds simulate locally again. */
+function releaseUnbound(world: World, state: ReplicationState): void {
+  const query = state.heldNetworked;
+  if (query === null || query.size === 0) return;
+  for (const entity of query.entities) {
+    if (state.remotesByEntity.has(entity.id) || !state.remoteKinds.has(entity.id)) continue;
+    makeLocal(world, state, entity);
   }
 }
 
@@ -135,11 +177,13 @@ export function holdNetworked(world: World, state: ReplicationState): void {
  */
 export function releaseNetworked(world: World, state: ReplicationState): void {
   const query = state.heldNetworked;
-  if (query === null || query.size === 0) return;
-  for (const entity of query.entities) {
-    makeLocal(world, entity);
-    if (entity.netEntity !== undefined) world.remove(entity, "netEntity");
+  if (query !== null && query.size > 0) {
+    for (const entity of query.entities) {
+      makeLocal(world, state, entity);
+      if (entity.netEntity !== undefined) world.remove(entity, "netEntity");
+    }
   }
+  state.remoteKinds.clear();
 }
 
 /** Removes `netEntity` from an Entity when it is still alive. */

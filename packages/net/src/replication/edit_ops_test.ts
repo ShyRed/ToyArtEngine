@@ -135,3 +135,48 @@ Deno.test("ops wait for the Room's Level; a Prefab not loaded warns TAE8116 once
     game.dispose();
   }
 });
+
+Deno.test("a full replay with place then remove or modify of one Stable ID applies in one Tick", async () => {
+  const game = await roomGame();
+  const logs = captureLogs();
+  try {
+    const { world, client, simulation } = game;
+    const place = (seq: number, stableId: string) =>
+      op({ kind: "place", seq, stableId, prefab: CRATE_PREFAB, components: [badge(client, "a")] });
+    client.deliver(
+      "EditOps",
+      editOps([
+        place(1, "e-gone"),
+        place(2, "e-kept"),
+        op({ kind: "modify", seq: 3, stableId: "e-kept", components: [badge(client, "b")] }),
+        op({ kind: "remove", seq: 4, stableId: "e-gone" }),
+      ], true),
+    );
+    // A second full message queued in the same Tick places the same Stable IDs again.
+    client.deliver("EditOps", editOps([place(1, "e-gone"), place(2, "e-kept")], true));
+    client.deliver("EditOps", editOps([op({ kind: "remove", seq: 3, stableId: "e-gone" })]));
+    simulation.step(1);
+    assertEquals(entityOf(world, "e-gone"), undefined, "no ghost of the removed Entity");
+    const kept = entityOf(world, "e-kept");
+    assert(kept !== undefined);
+    assertEquals((componentsOf(world, kept.id).toyBadge as { label: string }).label, "a");
+    assertEquals(logs.records.filter((record) => record.code === "TAE8116").length, 0);
+    assertEquals(logs.records.filter((record) => record.code === "TAE1009").length, 0);
+
+    client.deliver(
+      "EditOps",
+      editOps([
+        place(5, "e-new"),
+        op({ kind: "modify", seq: 6, stableId: "e-new", components: [badge(client, "c")] }),
+      ]),
+    );
+    simulation.step(1);
+    const placed = entityOf(world, "e-new");
+    assert(placed !== undefined);
+    assertEquals((componentsOf(world, placed.id).toyBadge as { label: string }).label, "c");
+    assertEquals(componentsOf(world, placed.id).editPlaced, {});
+  } finally {
+    logs.dispose();
+    game.dispose();
+  }
+});

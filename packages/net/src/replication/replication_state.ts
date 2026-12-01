@@ -202,6 +202,12 @@ export class ReplicationState {
   unheldNetworked: Query<ComponentName> | null = null;
   /** Networked Entities with `netRemote`: held or bound remote (released when the Room ends). */
   heldNetworked: Query<ComponentName> | null = null;
+  /**
+   * Networked Entities made remote by `makeRemote`, with the body kind `makeLocal` restores ("" to
+   * keep the kind). Kept here, not read from `netRemote`, because inside a phase the Component's
+   * presence lags behind queued adds and removals.
+   */
+  readonly remoteKinds = new Map<EntityId, string>();
   /** Entities an Edit op placed (null when `editPlaced` is not registered). */
   editPlaced: Query<ComponentName> | null = null;
   readonly queue: QueuedMessage[] = [];

@@ -11,6 +11,12 @@
  *
  * `terrain` and `kitPiece` are reserved (M12/M13) and skipped with TAE8116.
  *
+ * Spawns inside a phase stay pending until the phase-end flush, where the `stableIds` index
+ * learns them, so places are collected and spawned once every queued message was applied: a
+ * `remove` or `modify` of a Stable ID placed earlier in the same `net.receive` drops the place or
+ * merges into its patch, and a second place of that Stable ID is skipped. (A full replay of the
+ * append-only Edit Layer carries `[place X, ..., remove X]` in one message.)
+ *
  * @module
  */
 
@@ -22,6 +28,25 @@ import { decodeComponentBlob, writeComponentData } from "./component_blobs.ts";
 import { entityByStableId } from "./networked_entities.ts";
 import { dequantizePosition, dequantizeRotation } from "./quantize.ts";
 import type { ReplicationState } from "./replication_state.ts";
+
+/** A `place` collected in this `net.receive`, spawned after the last message. */
+interface PendingPlace {
+  readonly op: EditOp;
+  /** The Game World of the message (for the TAE8116 key). */
+  readonly worldId: string;
+  /** Decoded Component data by name: the op's blobs, then those of later `modify` ops. */
+  readonly patch: Record<string, unknown>;
+  /** Problems decoding the blobs (warned once the place is spawned). */
+  problem: string | null;
+}
+
+/** What the ops of one `net.receive` changed that the World does not show before the flush. */
+interface EditBatch {
+  /** Places by Stable ID, in op order. */
+  readonly places: Map<string, PendingPlace>;
+  /** Stable IDs of live Entities despawned in this call (the despawn is still queued). */
+  readonly removed: Set<string>;
+}
 
 /**
  * Applies the queued EditOps whose Level is loaded. Messages for another Game World are dropped;
@@ -36,6 +61,7 @@ export function applyPendingEditOps(world: World, state: ReplicationState): void
     return;
   }
   if (state.options.currentLevel(world) !== room.info.level) return;
+  const batch: EditBatch = { places: new Map(), removed: new Set() };
   for (const editOps of pending) {
     if (editOps.worldId !== room.worldId) {
       state.log.debug(
@@ -43,66 +69,102 @@ export function applyPendingEditOps(world: World, state: ReplicationState): void
       );
       continue;
     }
-    applyEditOps(world, state, editOps);
+    applyEditOps(world, state, editOps, batch);
   }
   pending.length = 0;
+  spawnPlaces(world, state, batch);
 }
 
 /** Applies one EditOps message in order. */
-function applyEditOps(world: World, state: ReplicationState, editOps: EditOps): void {
+function applyEditOps(
+  world: World,
+  state: ReplicationState,
+  editOps: EditOps,
+  batch: EditBatch,
+): void {
   // A full message replaces the Layer: Entities earlier ops placed go, unless an op of this
   // message places the same Stable ID again (then the Entity stays and takes the op's state).
+  // Places collected from earlier messages of this call are replaced too.
   const replaced = new Map<string, Entity>();
-  if (editOps.full && state.editPlaced !== null) {
-    const stableIds = world.resource("stableIds");
-    for (const entity of state.editPlaced.entities) {
-      const uid = stableIds.uidOf(entity.id);
-      if (uid === undefined) world.despawn(entity);
-      else replaced.set(uid, entity);
+  if (editOps.full) {
+    batch.places.clear();
+    if (state.editPlaced !== null) {
+      const stableIds = world.resource("stableIds");
+      for (const entity of state.editPlaced.entities) {
+        const uid = stableIds.uidOf(entity.id);
+        if (uid === undefined) world.despawn(entity);
+        else if (!batch.removed.has(uid)) replaced.set(uid, entity);
+      }
     }
   }
   for (const op of editOps.ops) {
-    const problem = applyOp(world, state, op, replaced);
+    const problem = applyOp(world, state, editOps.worldId, op, replaced, batch);
     if (problem !== null) warnOnce(state, editOps.worldId, op, problem);
   }
-  for (const entity of replaced.values()) world.despawn(entity);
+  for (const [uid, entity] of replaced) despawnLive(world, batch, uid, entity);
 }
 
 /** Applies one op; returns why it could not be applied, or null. */
 function applyOp(
   world: World,
   state: ReplicationState,
+  worldId: string,
   op: EditOp,
   replaced: Map<string, Entity>,
+  batch: EditBatch,
 ): string | null {
   switch (op.kind) {
     case "place":
-      return place(world, state, op, replaced);
+      return place(world, state, worldId, op, replaced, batch);
     case "remove": {
-      const entity = entityByStableId(world, op.stableId);
+      if (batch.places.delete(op.stableId)) return null;
+      const entity = liveEntity(world, batch, op.stableId);
       if (entity === undefined) return `no Entity has the Stable ID "${op.stableId}"`;
-      world.despawn(entity);
+      replaced.delete(op.stableId);
+      despawnLive(world, batch, op.stableId, entity);
       return null;
     }
     case "modify": {
-      const entity = entityByStableId(world, op.stableId);
+      const pending = batch.places.get(op.stableId);
+      if (pending !== undefined) {
+        return decodeBlobs(world, state, op.components, (component, data) => {
+          pending.patch[component.name] = data;
+        });
+      }
+      const entity = liveEntity(world, batch, op.stableId);
       if (entity === undefined) return `no Entity has the Stable ID "${op.stableId}"`;
-      const problem = decodeBlobs(world, state, op.components, (component, data) => {
+      return decodeBlobs(world, state, op.components, (component, data) => {
         writeComponentData(world, entity.id, component, data);
       });
-      return problem;
     }
     default:
       return `"${op.kind}" ops are not supported yet`;
   }
 }
 
+/** The live Entity with the Stable ID, unless this call despawned it already. */
+function liveEntity(world: World, batch: EditBatch, stableId: string): Entity | undefined {
+  return batch.removed.has(stableId) ? undefined : entityByStableId(world, stableId);
+}
+
+function despawnLive(world: World, batch: EditBatch, stableId: string, entity: Entity): void {
+  batch.removed.add(stableId);
+  world.despawn(entity);
+}
+
 function place(
   world: World,
   state: ReplicationState,
+  worldId: string,
   op: EditOp,
   replaced: Map<string, Entity>,
+  batch: EditBatch,
 ): string | null {
+  if (batch.places.has(op.stableId)) return null; // placed earlier in this call
+  if (batch.removed.has(op.stableId)) {
+    // The old Entity's despawn is still queued: its Stable ID stays taken until the flush.
+    return `the Entity with the Stable ID "${op.stableId}" was removed in the same Tick`;
+  }
   const existing = entityByStableId(world, op.stableId);
   if (existing !== undefined) {
     if (!replaced.delete(op.stableId)) return null; // already placed
@@ -115,22 +177,33 @@ function place(
   const problem = decodeBlobs(world, state, op.components, (component, data) => {
     patch[component.name] = data;
   });
-  if (world.registry.component("editPlaced") !== undefined) patch.editPlaced = {};
-  const welcome = state.options.client.welcome;
-  const chunkSize = welcome?.chunkSizeMeters ?? 64;
-  try {
-    spawnPrefab(world, op.prefab, {
-      id: op.stableId,
-      ...(op.transform === null ? {} : {
-        at: dequantizePosition(op.transform, chunkSize, { x: 0, y: 0, z: 0 }),
-        rotation: dequantizeRotation(op.transform.rotation, { x: 0, y: 0, z: 0, w: 1 }),
-      }),
-      patch: patch as SpawnData,
-    });
-  } catch (error) {
-    return error instanceof Error ? error.message : String(error);
+  batch.places.set(op.stableId, { op, worldId, patch, problem });
+  return null;
+}
+
+/** Spawns the collected places in op order (TAE8116 once for a place that fails). */
+function spawnPlaces(world: World, state: ReplicationState, batch: EditBatch): void {
+  if (batch.places.size === 0) return;
+  const marked = world.registry.component("editPlaced") !== undefined;
+  const chunkSize = state.options.client.welcome?.chunkSizeMeters ?? 64;
+  for (const pending of batch.places.values()) {
+    const { op, patch } = pending;
+    if (marked) patch.editPlaced = {};
+    let problem = pending.problem;
+    try {
+      spawnPrefab(world, op.prefab, {
+        id: op.stableId,
+        ...(op.transform === null ? {} : {
+          at: dequantizePosition(op.transform, chunkSize, { x: 0, y: 0, z: 0 }),
+          rotation: dequantizeRotation(op.transform.rotation, { x: 0, y: 0, z: 0, w: 1 }),
+        }),
+        patch: patch as SpawnData,
+      });
+    } catch (error) {
+      problem = error instanceof Error ? error.message : String(error);
+    }
+    if (problem !== null) warnOnce(state, pending.worldId, op, problem);
   }
-  return problem;
 }
 
 /** A full message places an Entity that is already there: it takes the op's pose and blobs. */

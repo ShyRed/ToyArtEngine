@@ -103,12 +103,25 @@ function adoptOwned(
 ): void {
   const room = state.options.client.room;
   state.setOwnedEntity(record, entity.id);
-  makeLocal(world, entity);
+  makeLocal(world, state, entity);
   markNetEntity(world, entity, record.netId, room?.playerId ?? 0, prefab);
   const entityState = record.pendingState;
   record.pendingState = null;
   record.teleportNext = true;
   if (entityState !== null) applyEntityState(world, state, record, entity, entityState);
+  wakeIfMoving(entity);
+}
+
+/**
+ * The kind change rebuilds the physics body, and a body built with `startAsleep` starts asleep:
+ * a moving Entity (a throw reaching its next Owner) clears it so the rebuilt body keeps moving.
+ */
+function wakeIfMoving(entity: Entity): void {
+  const body = bodyOf(entity);
+  if (body === undefined || body.kind !== "dynamic" || body.startAsleep !== true) return;
+  const velocity = body.velocity;
+  if (velocity === undefined) return;
+  if (velocity.x !== 0 || velocity.y !== 0 || velocity.z !== 0) body.startAsleep = false;
 }
 
 /** Teleports the Entity to the server's state, sets the body velocity and writes the blobs. */

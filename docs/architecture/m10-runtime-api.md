@@ -1875,6 +1875,29 @@ export const EditPlaced: ComponentDefinition; // "editPlaced": {}
   table. `remove`/`modify` of an unknown Stable ID, blobs that do not decode, and `terrain` /
   `kitPiece` ops warn TAE8116 once per op (world, Chunk, seq). Ops are not re-applied after a local
   Level reload without a new `EditOps`.
+- Implementation note (review): `place` ops are collected over every `EditOps` message applied in
+  one `net.receive` and spawned after the last one (spawns inside the phase are invisible to
+  `stableIds` until the flush). A `remove` of a Stable ID placed earlier in the same call drops
+  the place, a `modify` merges its blobs into the place's patch, a second `place` is skipped, and
+  a `full` message also replaces the places collected from earlier messages. So a full replay of
+  the append-only Edit Layer (`[place X, ..., remove X]`, sent to late joiners, on `LevelStart` and
+  on resume) leaves no ghost Entity. A `place` of a Stable ID whose live Entity a `remove` of the
+  same call despawned warns TAE8116 and is skipped (its `uid` stays taken until the flush).
+- Implementation note (review): `RoomJoined.spawn` and `LevelStart.spawn` wait while
+  `currentLevel(world)` is not the Room's Level, so a join into a Room on another Level places the
+  Player Character of that Level (the old Level's one is not moved).
+- Implementation note (review): whether a networked Entity is remote, and the body kind to
+  restore, live in `ReplicationState.remoteKinds` (by Entity id), not in the presence of
+  `netRemote`, which lags behind queued changes inside `net.receive`. A grant and a revoke of the
+  same Entity applied in one Tick, in either order, leave the state of the last one.
+- Implementation note (review): Holding applies only while `currentLevel(world)` is the Room's
+  Level. In a Level the Room does not play (a code Level reached through a Level portal), held
+  Entities that no remote record binds simulate locally again (`netRemote` goes, the kind comes
+  back), and new networked Entities are not held; the old Level of a Level change (between
+  `LevelChange` and `LevelStart`) is left as it is.
+- Implementation note (review): when ownership arrives with a non-zero velocity on a `dynamic`
+  body, `rigidBody.startAsleep` is cleared: the kind change rebuilds the physics body, which reads
+  `startAsleep` at creation, so a thrown prop keeps moving on its new Owner.
 
 ---
 
