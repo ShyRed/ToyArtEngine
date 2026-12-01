@@ -1,0 +1,48 @@
+{
+  "$schema": "../schemas/prefab.schema.json",
+  "type": "prefab",
+  "formatVersion": 1,
+  "id": "prefab.net-bot",
+  "componentVersions": {
+    "collider": 1,
+    "mesh": 1,
+    "netPatrol": 1,
+    "networked": 1,
+    "rigidBody": 1,
+    "transform": 1
+  },
+  "doc": "A kinematic patrol bot (netPatrol) simulated by one Delegate in a Room (networked: delegated).",
+  "entities": [
+    {
+      "id": "root",
+      "collider": {
+        "shape": {
+          "kind": "box",
+          "size": {
+            "x": 0.7,
+            "y": 0.7,
+            "z": 0.7
+          }
+        }
+      },
+      "mesh": {
+        "color": "mint",
+        "family": "vinyl",
+        "shape": "roundedBox",
+        "size": {
+          "x": 0.7,
+          "y": 0.7,
+          "z": 0.7
+        }
+      },
+      "netPatrol": {},
+      "networked": {
+        "simulation": "delegated"
+      },
+      "rigidBody": {
+        "kind": "kinematicPosition"
+      },
+      "transform": {}
+    }
+  ]
+}

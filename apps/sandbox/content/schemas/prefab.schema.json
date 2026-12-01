@@ -83,6 +83,9 @@
         "name": {
           "$ref": "#/$defs/component.name"
         },
+        "netPatrol": {
+          "$ref": "#/$defs/component.netPatrol"
+        },
         "networked": {
           "$ref": "#/$defs/component.networked"
         },
@@ -2233,6 +2236,50 @@
         }
       }
     },
+    "component.netPatrol": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A patrol around a circle: the System netPatrol moves the Entity's transform (kinematic body) unless it is a Remote Copy (netRemote).",
+      "properties": {
+        "angle": {
+          "type": "number",
+          "description": "The current angle in radians (advanced by the System)."
+        },
+        "angularSpeed": {
+          "type": "number",
+          "description": "Radians per second; negative circles clockwise.",
+          "maximum": 10,
+          "minimum": -10
+        },
+        "center": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "The circle's center (World Position). Unit: m.",
+          "properties": {
+            "x": {
+              "type": "number"
+            },
+            "y": {
+              "type": "number"
+            },
+            "z": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "x",
+            "y",
+            "z"
+          ]
+        },
+        "radius": {
+          "type": "number",
+          "description": "The circle's radius. Unit: m.",
+          "maximum": 50,
+          "minimum": 0
+        }
+      }
+    },
     "component.networked": {
       "type": "object",
       "additionalProperties": false,
@@ -3461,6 +3508,16 @@
           "anyOf": [
             {
               "$ref": "#/$defs/patch.name"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "netPatrol": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.netPatrol"
             },
             {
               "type": "null"
@@ -5781,6 +5838,50 @@
         }
       }
     },
+    "patch.netPatrol": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A patrol around a circle: the System netPatrol moves the Entity's transform (kinematic body) unless it is a Remote Copy (netRemote).",
+      "properties": {
+        "angle": {
+          "type": "number",
+          "description": "The current angle in radians (advanced by the System)."
+        },
+        "angularSpeed": {
+          "type": "number",
+          "description": "Radians per second; negative circles clockwise.",
+          "maximum": 10,
+          "minimum": -10
+        },
+        "center": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "The circle's center (World Position). Unit: m.",
+          "properties": {
+            "x": {
+              "type": "number"
+            },
+            "y": {
+              "type": "number"
+            },
+            "z": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "x",
+            "y",
+            "z"
+          ]
+        },
+        "radius": {
+          "type": "number",
+          "description": "The circle's radius. Unit: m.",
+          "maximum": 50,
+          "minimum": 0
+        }
+      }
+    },
     "patch.networked": {
       "type": "object",
       "additionalProperties": false,
@@ -7010,6 +7111,16 @@
             }
           ]
         },
+        "netPatrol": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.netPatrol"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "networked": {
           "anyOf": [
             {
@@ -7489,6 +7600,16 @@
             }
           ]
         },
+        "netPatrol": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.netPatrol"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "networked": {
           "anyOf": [
             {
@@ -7807,6 +7928,9 @@
         },
         "name": {
           "$ref": "#/$defs/component.name"
+        },
+        "netPatrol": {
+          "$ref": "#/$defs/component.netPatrol"
         },
         "networked": {
           "$ref": "#/$defs/component.networked"
@@ -8150,6 +8274,16 @@
           "anyOf": [
             {
               "$ref": "#/$defs/patch.name"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "netPatrol": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.netPatrol"
             },
             {
               "type": "null"

@@ -1,0 +1,293 @@
+{
+  "$schema": "../schemas/level.schema.json",
+  "type": "level",
+  "formatVersion": 3,
+  "id": "level.net-yard",
+  "chunk": {
+    "x": 0,
+    "z": 0
+  },
+  "componentVersions": {
+    "camera": 1,
+    "collider": 1,
+    "light": 1,
+    "mesh": 1,
+    "netPatrol": 1,
+    "rigidBody": 1,
+    "spawnPoint": 1,
+    "transform": 1
+  },
+  "doc": "The M10 authority yard (one Chunk): two spawn points, two networked crates Players can pick up and a patrol bot one Delegate simulates.",
+  "entities": [
+    {
+      "id": "floor",
+      "collider": {
+        "shape": {
+          "kind": "box",
+          "size": {
+            "x": 14,
+            "y": 0.5,
+            "z": 10
+          }
+        }
+      },
+      "mesh": {
+        "color": "felt-grass",
+        "family": "felt",
+        "shape": "roundedBox",
+        "size": {
+          "x": 14,
+          "y": 0.5,
+          "z": 10
+        }
+      },
+      "rigidBody": {
+        "kind": "fixed"
+      },
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": -0.25,
+          "z": 0
+        }
+      }
+    },
+    {
+      "id": "wall-n",
+      "collider": {
+        "shape": {
+          "kind": "box",
+          "size": {
+            "x": 15,
+            "y": 0.8,
+            "z": 0.5
+          }
+        }
+      },
+      "mesh": {
+        "color": "light-wood",
+        "family": "wood",
+        "shape": "roundedBox",
+        "size": {
+          "x": 15,
+          "y": 0.8,
+          "z": 0.5
+        }
+      },
+      "rigidBody": {
+        "kind": "fixed"
+      },
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 0.4,
+          "z": -5.25
+        }
+      }
+    },
+    {
+      "id": "wall-s",
+      "collider": {
+        "shape": {
+          "kind": "box",
+          "size": {
+            "x": 15,
+            "y": 0.8,
+            "z": 0.5
+          }
+        }
+      },
+      "mesh": {
+        "color": "light-wood",
+        "family": "wood",
+        "shape": "roundedBox",
+        "size": {
+          "x": 15,
+          "y": 0.8,
+          "z": 0.5
+        }
+      },
+      "rigidBody": {
+        "kind": "fixed"
+      },
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 0.4,
+          "z": 5.25
+        }
+      }
+    },
+    {
+      "id": "wall-e",
+      "collider": {
+        "shape": {
+          "kind": "box",
+          "size": {
+            "x": 0.5,
+            "y": 0.8,
+            "z": 10
+          }
+        }
+      },
+      "mesh": {
+        "color": "light-wood",
+        "family": "wood",
+        "shape": "roundedBox",
+        "size": {
+          "x": 0.5,
+          "y": 0.8,
+          "z": 10
+        }
+      },
+      "rigidBody": {
+        "kind": "fixed"
+      },
+      "transform": {
+        "position": {
+          "x": 7.25,
+          "y": 0.4,
+          "z": 0
+        }
+      }
+    },
+    {
+      "id": "wall-w",
+      "collider": {
+        "shape": {
+          "kind": "box",
+          "size": {
+            "x": 0.5,
+            "y": 0.8,
+            "z": 10
+          }
+        }
+      },
+      "mesh": {
+        "color": "light-wood",
+        "family": "wood",
+        "shape": "roundedBox",
+        "size": {
+          "x": 0.5,
+          "y": 0.8,
+          "z": 10
+        }
+      },
+      "rigidBody": {
+        "kind": "fixed"
+      },
+      "transform": {
+        "position": {
+          "x": -7.25,
+          "y": 0.4,
+          "z": 0
+        }
+      }
+    },
+    {
+      "id": "spawn-a",
+      "spawnPoint": {
+        "name": "default"
+      },
+      "transform": {
+        "position": {
+          "x": -3,
+          "y": 0.5,
+          "z": -1
+        }
+      }
+    },
+    {
+      "id": "spawn-b",
+      "spawnPoint": {
+        "name": "default"
+      },
+      "transform": {
+        "position": {
+          "x": -3,
+          "y": 0.5,
+          "z": 1
+        }
+      }
+    },
+    {
+      "id": "player",
+      "$prefab": "prefab.windup-toy",
+      "transform": {
+        "position": {
+          "x": -3,
+          "y": 0.5,
+          "z": -1
+        }
+      }
+    },
+    {
+      "id": "camera",
+      "camera": {
+        "follow": "player",
+        "rig": "auto"
+      }
+    },
+    {
+      "id": "crate-a",
+      "$prefab": "prefab.net-crate",
+      "transform": {
+        "position": {
+          "x": -1,
+          "y": 0.3,
+          "z": 0
+        }
+      }
+    },
+    {
+      "id": "crate-b",
+      "$prefab": "prefab.net-crate",
+      "transform": {
+        "position": {
+          "x": 1.5,
+          "y": 0.3,
+          "z": 2
+        }
+      }
+    },
+    {
+      "id": "bot",
+      "$prefab": "prefab.net-bot",
+      "netPatrol": {
+        "center": {
+          "x": 3.5,
+          "y": 0.35,
+          "z": -2
+        },
+        "radius": 1.5
+      },
+      "transform": {
+        "position": {
+          "x": 5,
+          "y": 0.35,
+          "z": -2
+        }
+      }
+    },
+    {
+      "id": "light-key",
+      "light": {
+        "intensity": 6,
+        "kind": "point",
+        "range": 12
+      },
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 3.5,
+          "z": 1
+        }
+      }
+    }
+  ],
+  "name": "netYard",
+  "settings": {
+    "perspective": "full3d",
+    "style": "diorama"
+  }
+}

@@ -12,6 +12,7 @@
  */
 
 import { type ComponentData, defineComponent, definePlugin, field } from "@toyart/engine";
+import { NetPatrol, netPatrol } from "./net_patrol.ts";
 
 /** A small name tag on a Player Character, replicated to the other clients of the Room. */
 export const ToyBadge = defineComponent("toyBadge", {
@@ -30,9 +31,13 @@ declare module "@toyart/engine" {
   }
 }
 
-/** Plugin "sandboxMultiplayer": the replicated sample Component `toyBadge`. */
+/**
+ * Plugin "sandboxMultiplayer": the replicated sample Component `toyBadge` (M09) and the patrol bot
+ * of `level.net-yard` (`netPatrol`, M10).
+ */
 export const sandboxMultiplayer = definePlugin({
   name: "sandboxMultiplayer",
-  doc: "The sandbox's replicated sample Component toyBadge (M09).",
-  components: [ToyBadge],
+  doc: "The sandbox's replicated sample Component toyBadge (M09) and the net-yard patrol bot (M10).",
+  components: [ToyBadge, NetPatrol],
+  systems: { netPatrol },
 });
