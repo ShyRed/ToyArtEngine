@@ -3,8 +3,9 @@
  * upgrade, logout, session restore through the refresh cookie), authenticated HTTP and the
  * Account's copy of the `settings` document. Since M08: the Project documents and uploads clients
  * (`projectDocuments`, `projectAssets`) the editor saves through. Since M09: the realtime wire
- * protocol (generated codec, MessagePack writer and reader, quantization); the realtime client
- * and replication follow in the same milestone.
+ * protocol (generated codec, MessagePack writer and reader, quantization), the realtime client
+ * (`createRealtimeClient`: WebSocket transport, handshake, heartbeat and clock sync, reconnect and
+ * resume, Rooms, the network simulator) and replication.
  *
  * Imports only `@toyart/core`. The access token lives only in memory (never in storage or a URL);
  * the refresh token only in an httpOnly cookie the server sets.
@@ -24,6 +25,7 @@ export const netInfo: PackageInfo = {
 export type {
   AccountInfo,
   AccountSettingsApi,
+  GuestOptions,
   NetAuth,
   NetClient,
   NetClientOptions,
@@ -77,6 +79,9 @@ export type {
   WelcomeInfo,
 } from "./src/realtime/realtime_types.ts";
 export { realtimeErrors } from "./src/realtime/realtime_errors.ts";
+export { createRealtimeClient } from "./src/realtime/realtime_client.ts";
+export { LOSS_RETRANSMIT_MS } from "./src/realtime/network_simulation.ts";
+export { REALTIME_PATH, REALTIME_SUBPROTOCOLS } from "./src/realtime/realtime_url.ts";
 
 // Replication (M09 §6, §10).
 export * from "./src/replication/exports.ts";

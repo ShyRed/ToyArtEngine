@@ -1,6 +1,7 @@
 /**
  * `NetAuth` (M06 contract §13.1, §9.7): guest, register, login, upgrade, logout and session
- * restore through the refresh cookie. Sign-in answers set the cookie on the server's side; this
+ * restore through the refresh cookie. Since M09 (§12) `guest({ persistent: false })` signs in a
+ * tab-scoped guest whose session is never refreshed. Sign-in answers set the cookie on the server's side; this
  * module only keeps the access token in the session closure.
  *
  * Internal module.
@@ -44,9 +45,12 @@ export function createNetAuth(send: Sender, http: NetHttp, session: Session): Ne
       return session.refreshAccount(options.signal);
     },
     async guest(options = {}) {
-      const json = options.displayName === undefined ? {} : { displayName: options.displayName };
+      const json: Record<string, unknown> = {};
+      if (options.displayName !== undefined) json.displayName = options.displayName;
+      // Only a tab-scoped guest says so; the default body stays as in M06.
+      if (options.persistent === false) json.persistent = false;
       const response = await send("POST", "/api/auth/guest", { json });
-      return session.signIn(response.body);
+      return session.signIn(response.body, { refreshable: options.persistent !== false });
     },
     async register(credentials) {
       const response = await send("POST", "/api/auth/register", {

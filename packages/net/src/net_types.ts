@@ -66,6 +66,18 @@ export interface NetHttp {
   ): Promise<NetResponse<T>>;
 }
 
+/** Options of `NetAuth.guest`. */
+export interface GuestOptions {
+  readonly displayName?: string;
+  /**
+   * `false` signs in a tab-scoped guest (M09 contract §12, DEV-22): the server creates the Guest
+   * Account and returns an Access Token without a Refresh Token or cookie, so this session is
+   * never refreshed (it ends when the token expires; realtime connections resume with Resume
+   * Tokens) and other tabs keep their own sign-in. Default `true`.
+   */
+  readonly persistent?: boolean;
+}
+
 /** Sign-in state and the sign-in methods. */
 export interface NetAuth {
   /** The signed-in Account, or null. */
@@ -74,8 +86,8 @@ export interface NetAuth {
   readonly version: number;
   /** Uses the refresh cookie (POST /api/auth/refresh); null when there is no session. Never throws for "no session". */
   restore(options?: { readonly signal?: AbortSignal }): Promise<AccountInfo | null>;
-  /** Signs in as a new Guest Account. */
-  guest(options?: { readonly displayName?: string }): Promise<AccountInfo>;
+  /** Signs in as a new Guest Account (tab-scoped with `persistent: false`). */
+  guest(options?: GuestOptions): Promise<AccountInfo>;
   /** Creates a registered Account and signs in. */
   register(
     credentials: {
