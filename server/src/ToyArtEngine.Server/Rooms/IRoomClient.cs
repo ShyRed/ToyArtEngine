@@ -12,6 +12,9 @@ internal interface IRoomClient
     /// <summary>The connection id ("c" + 12 base32 characters), for logs.</summary>
     string ConnectionId { get; }
 
+    /// <summary>Messages waiting in the send queue (Snapshots and control messages); the Room drops droppable messages past a limit.</summary>
+    int PendingMessages { get; }
+
     /// <summary>Queues a control message (RoomJoined, RoomLeft, Correction, …); never dropped.</summary>
     /// <param name="message">The message.</param>
     void Send(IProtocolMessage message);

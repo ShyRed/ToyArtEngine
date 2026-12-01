@@ -1,7 +1,8 @@
 /**
  * Test Runs (EDT-02, M08 §4.2): play from the Edit State. `start` dumps the Edit State, places
  * `atSpawnPoint` Entities for "play from here", despawns `persistence.editorOnly` Entities (they
- * never exist at runtime) and Remote Copies (derived from the Room, never part of the dump), runs the Level Script and releases the editor hold; it is all or
+ * never exist at runtime) and Remote Copies (derived from the Room, never part of the dump), makes
+ * networked Level Entities local again, runs the Level Script and releases the editor hold; it is all or
  * nothing: a Level Script that throws restores the Edit State. `stop` holds Ticks again, puts the
  * Edit State's Level back when gameplay switched Levels, and restores the dump exactly (E4). A
  * paused Test Run uses `time.pause()` so Step works (holds stop Ticks, `step()` ignores them).
@@ -10,22 +11,33 @@
  */
 
 import { computed, type ReadonlySignal, signal } from "@preact/signals";
-import type { TimeControl, Vec3, World } from "@toyart/core";
+import type { Entity, TimeControl, Vec3, World } from "@toyart/core";
+import { makeNetworkedLocal } from "@toyart/net";
 import { dumpWorld, type WorldDumpDocument } from "@toyart/world";
 import { restoreWorldDump } from "@toyart/world";
 
 /**
- * Despawns every Remote Copy (`netRemote`, M09 contract §10.3). Copies are derived from the Room:
- * an Edit State or a World dump never holds them (a dump would drop their markers and restore them
- * as plain Entities). Replication materializes them again at its next Tick.
+ * Despawns every Remote Copy (`netRemote` with no `uid` or no `networked`, M09 contract �10.3).
+ * Copies are derived from the Room: an Edit State or a World dump never holds them (a dump would
+ * drop their markers and restore them as plain Entities). Replication materializes them again at
+ * its next Tick. Held or bound networked Level and Edit Layer Entities (M10 �12.3) are authored
+ * content: they stay and become local again (`makeNetworkedLocal`: authored body kind, no
+ * `netRemote` or `netEntity`), and replication holds and binds them again in a Test Run.
  */
 export function despawnRemoteCopies(world: World): void {
-  const copies = world.entities.filter((entity) =>
-    (entity as { readonly netRemote?: unknown }).netRemote !== undefined
-  );
-  if (copies.length === 0) return;
-  for (const entity of copies) world.despawn(entity);
+  const marked = world.entities.filter((entity) => entity.netRemote !== undefined);
+  if (marked.length === 0) return;
+  for (const entity of marked) {
+    if (isNetworkedLevelEntity(entity)) makeNetworkedLocal(world, entity);
+    else world.despawn(entity);
+  }
   world.flush();
+}
+
+/** An authored networked Entity: a Stable ID (`uid`) and `networked`. */
+function isNetworkedLevelEntity(entity: Entity): boolean {
+  const bag = entity as unknown as { readonly uid?: unknown; readonly networked?: unknown };
+  return bag.uid !== undefined && bag.networked !== undefined;
 }
 
 /** The play controls of a Test Run. */

@@ -36,6 +36,7 @@ import {
 } from "@toyart/world";
 import { resolveLevelScripts } from "./resolve_options.ts";
 import { engineCatalogFormat } from "./catalog/engine_catalog_format.ts";
+import { tableFormat } from "./net/table_format.ts";
 import { createLevelPortalsSystem } from "./glue/level_portals.ts";
 import { installAnimatorLint } from "./glue/animator_lint.ts";
 import { installLevelWiring } from "./level_wiring.ts";
@@ -184,6 +185,8 @@ export function createEnginePlugin(
         assets.formats.register(engineCatalogFormat);
         // M08 §15.1: Style Presets saved by the editor ("data.style-<name>").
         assets.formats.register(stylePresetDocumentFormat);
+        // M10 §13.3: data tables (`table.*`, `content/tables/*.table.json`).
+        assets.formats.register(tableFormat);
         // M08 §15.1: saved Style Presets (data.style-*) are registered again when they change.
         if (world.registry.resources().some((resource) => resource.name === "style")) {
           unwatchStyles = watchStyleDocuments(assets, world.resource("style").registry);

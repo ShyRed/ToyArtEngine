@@ -12,7 +12,7 @@ import type { StringField } from "./schema.ts";
 import { isStableId } from "./stable_ids.ts";
 
 /** "<prefix>.<kebab-name>" with the M04 prefixes; total length <= 96. */
-const ASSET_ID_RULE = /^(mesh|texture|level|prefab|anim|data)\.[a-z0-9]+(-[a-z0-9]+)*$/;
+const ASSET_ID_RULE = /^(mesh|texture|level|prefab|anim|data|table)\.[a-z0-9]+(-[a-z0-9]+)*$/;
 /** Longest Asset ID. */
 const MAX_ASSET_ID_LENGTH = 96;
 /** ID prefix per asset type name. */
@@ -23,6 +23,7 @@ const PREFIX_OF_TYPE: Readonly<Record<string, string>> = {
   prefab: "prefab",
   animationGraph: "anim",
   data: "data",
+  dataTable: "table",
 };
 
 /**

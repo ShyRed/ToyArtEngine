@@ -19,8 +19,12 @@ internal sealed class RoomTestKit : IAsyncDisposable
     private readonly ILoggerFactory _loggers;
     private int _nextPlayerId;
 
-    /// <summary>Creates the kit; <paramref name="configure"/> changes the default options first.</summary>
-    public RoomTestKit(Action<ToyArtOptions>? configure = null)
+    /// <summary>
+    /// Creates the kit; <paramref name="configure"/> changes the default options first, and
+    /// <paramref name="services"/> gives the Rooms a Level catalog, stores and Game registrations
+    /// (default <see cref="RoomServices.Empty"/>).
+    /// </summary>
+    public RoomTestKit(Action<ToyArtOptions>? configure = null, RoomServices? services = null)
     {
         var options = new ToyArtOptions();
         configure?.Invoke(options);
@@ -28,7 +32,7 @@ internal sealed class RoomTestKit : IAsyncDisposable
         _services = new ServiceCollection().AddMetrics().BuildServiceProvider();
         Metrics = new MetricRecorder(_services.GetRequiredService<IMeterFactory>());
         _loggers = LoggerFactory.Create(builder => builder.AddProvider(Logs).SetMinimumLevel(LogLevel.Trace));
-        Manager = new RoomManager(Settings, TimeProvider.System, _loggers, new ToyArtMetrics(_services.GetRequiredService<IMeterFactory>()), runTickLoops: false);
+        Manager = new RoomManager(Settings, TimeProvider.System, _loggers, new ToyArtMetrics(_services.GetRequiredService<IMeterFactory>()), runTickLoops: false, services);
     }
 
     /// <summary>The settings the manager uses.</summary>
@@ -110,6 +114,12 @@ internal sealed class FakeRoomClient : IRoomClient
 
     /// <summary>False makes <see cref="TryEnqueueSnapshot"/> refuse (a full send queue).</summary>
     public bool AcceptSnapshots { get; set; } = true;
+
+    /// <summary>What <see cref="PendingMessages"/> reports (a send queue that is not drained).</summary>
+    public int Pending { get; set; }
+
+    /// <inheritdoc/>
+    public int PendingMessages => Pending;
 
     /// <summary>The Disconnect reason, once disconnected.</summary>
     public DisconnectReason? DisconnectedWith { get; private set; }

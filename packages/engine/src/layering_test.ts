@@ -61,6 +61,8 @@ const ALLOWED_PACKAGE_IMPORTS: Readonly<Record<string, readonly string[]>> = {
   ui: ["core", "input", "style", "assets"],
   // M06 §2: net imports core; M09 §2 adds world (replication spawns Prefabs); engine imports net.
   net: ["core", "world"],
+  // M10 §2: the protocol DSL and the Game codegen import only core.
+  protocol: ["core"],
 };
 
 /** `deno info --json` for a module (default: the engine's public module). */

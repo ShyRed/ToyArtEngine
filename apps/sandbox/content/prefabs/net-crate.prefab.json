@@ -1,0 +1,48 @@
+{
+  "$schema": "../schemas/prefab.schema.json",
+  "type": "prefab",
+  "formatVersion": 1,
+  "id": "prefab.net-crate",
+  "componentVersions": {
+    "collider": 1,
+    "mesh": 1,
+    "networked": 1,
+    "rigidBody": 1,
+    "transform": 1
+  },
+  "doc": "A dynamic toy crate every Player may pick up (networked: delegated, transferable, saved with the Game World).",
+  "entities": [
+    {
+      "id": "root",
+      "collider": {
+        "shape": {
+          "kind": "box",
+          "size": {
+            "x": 0.6,
+            "y": 0.6,
+            "z": 0.6
+          }
+        }
+      },
+      "mesh": {
+        "color": "light-wood",
+        "family": "wood",
+        "shape": "roundedBox",
+        "size": {
+          "x": 0.6,
+          "y": 0.6,
+          "z": 0.6
+        }
+      },
+      "networked": {
+        "persist": true,
+        "simulation": "delegated",
+        "transferable": true
+      },
+      "rigidBody": {
+        "kind": "dynamic"
+      },
+      "transform": {}
+    }
+  ]
+}

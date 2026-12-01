@@ -34,6 +34,7 @@ import {
   runCommand,
   select,
 } from "./editor_page.ts";
+import { type NetTrace, traceNet } from "./net_trace.ts";
 import { launchSwiftShader } from "./sandbox_page.ts";
 import { createTempRoots, type DevHost, startDevHost, startVite } from "./server_harness.ts";
 
@@ -44,11 +45,14 @@ const CRATES = ["crate-1", "crate-2"] as const;
 const MOVE_M = 2;
 const NEW_LEVEL = "e2e-new";
 const UPLOAD_NAME = "e2e-dot.png";
+/** Realtime traces of every page this test opens, printed when it fails. */
+const traces: NetTrace[] = [];
 
 /** Opens the sandbox through the DevHost and waits until ready; console errors are collected. */
 async function openPage(browser: Browser, host: DevHost, expectConflict = false) {
   const context = await browser.newContext({ viewport: VIEWPORT, deviceScaleFactor: 1 });
   const page = await context.newPage();
+  traces.push(traceNet(page, `page ${traces.length + 1}`));
   page.setDefaultTimeout(120_000);
   const consoleErrors: string[] = [];
   page.on("console", (m) => {
@@ -273,7 +277,8 @@ Deno.test({
       await newLevelAndUpload(browser, host, roots.content);
     } catch (error) {
       const reason = error instanceof Error ? error.stack ?? error.message : String(error);
-      throw new Error(`${reason}\n--- DevHost output ---\n${host?.log.join("") ?? ""}`);
+      const trace = traces.map((entry) => entry.summary()).join("\n");
+      throw new Error(`${reason}\n${trace}\n--- DevHost output ---\n${host?.log.join("") ?? ""}`);
     } finally {
       await browser?.close();
       await host?.stop();

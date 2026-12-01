@@ -247,8 +247,13 @@ export const M05_EAGER_GZIP_BYTES: Readonly<Record<string, number>> = {
  */
 export const ENTRY_GROWTH_BUDGET_BYTES = 8_000;
 
-/** M06 §16.4: eager growth above the M05 builds that fails the check (TUNED). */
-export const ENTRY_GROWTH_CAP_BYTES = 12_000;
+/**
+ * M06 §16.4: eager growth above the M05 builds that fails the check (TUNED). 12 kB until M10; M10
+ * raised it to 16 kB for the client part of Game Actions, `game.room`'s M10 members, data tables
+ * and the engine's Game error texts (about 4.3 kB gzip after the Room extras, the Level flow, the
+ * table loader and the raw automation codec moved behind `import()`).
+ */
+export const ENTRY_GROWTH_CAP_BYTES = 16_000;
 
 /** A problem when the eager chunks of `app` grew more than the cap since M05; null otherwise. */
 export function growthProblem(app: string, eagerGzip: number): string | null {

@@ -5,7 +5,10 @@
  * (`projectDocuments`, `projectAssets`) the editor saves through. Since M09: the realtime wire
  * protocol (generated codec, MessagePack writer and reader, quantization), the realtime client
  * (`createRealtimeClient`: WebSocket transport, handshake, heartbeat and clock sync, reconnect and
- * resume, Rooms, the network simulator) and replication.
+ * resume, Rooms, the network simulator) and replication. Since M10: Game protocol descriptors,
+ * Game Actions, events and Entity messages, ownership requests, the Room Level flow, and
+ * replication of networked Level Entities (binding by Stable ID, holding, many owned Entities,
+ * Edit ops).
  *
  * Imports only `@toyart/core` and `@toyart/world` (replication spawns Prefabs). The access token
  * lives only in memory (never in storage or a URL); the refresh token only in an httpOnly cookie
@@ -61,6 +64,30 @@ export { CLIENT_DECODE_LIMITS } from "./src/wire/wire_limits.ts";
 export type { WireLimits } from "./src/wire/wire_limits.ts";
 export { decodeValue, encodeValue } from "./src/wire/value_codec.ts";
 
+// Game protocols (M10 §12.1): descriptors, payload codecs, Game errors. The built-in descriptors
+// (ChangeLevel, SaveNow, InventoryMove, InventoryDiscard, Saved, InventoryChanged) come with the
+// generated protocol above.
+export type {
+  DataTableDescriptor,
+  EntityMessageDescriptor,
+  GameActionDescriptor,
+  GameErrorDef,
+  GameEventDescriptor,
+  PayloadCodec,
+} from "./src/game/descriptors.ts";
+export {
+  decodePayload,
+  defineDataTable,
+  defineEntityMessage,
+  defineGameAction,
+  defineGameEvent,
+  encodePayload,
+  payloadCodec,
+} from "./src/game/descriptors.ts";
+export { GameActionError, type GameErrorInfo, gameErrorInfoOf } from "./src/game/game_errors.ts";
+/** Helpers for generated Game protocol code only (`game_protocol.g.ts`). */
+export * as protocolRuntime from "./src/game/protocol_runtime.ts";
+
 // Realtime client (M09 §7.1, §13).
 export type {
   ClockSync,
@@ -70,9 +97,11 @@ export type {
   NetTypeStats,
   NetworkSimulation,
   NetworkSimulationSettings,
+  OwnershipOutcome,
   RealtimeClient,
   RealtimeClientOptions,
   RealtimeEncoding,
+  RealtimeLevelFlow,
   RealtimeStatus,
   RealtimeTimers,
   WebSocketFactory,
@@ -81,6 +110,7 @@ export type {
 } from "./src/realtime/realtime_types.ts";
 export { type RealtimeConnectionStage, realtimeErrors } from "./src/realtime/realtime_errors.ts";
 export { createRealtimeClient } from "./src/realtime/realtime_client.ts";
+export { DEFAULT_GAME_ACTION_TIMEOUT_MS } from "./src/realtime/realtime_gameplay.ts";
 export { LOSS_RETRANSMIT_MS } from "./src/realtime/network_simulation.ts";
 export { REALTIME_PATH, REALTIME_SUBPROTOCOLS } from "./src/realtime/realtime_url.ts";
 

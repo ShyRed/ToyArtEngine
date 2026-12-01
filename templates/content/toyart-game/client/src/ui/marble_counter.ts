@@ -1,12 +1,17 @@
 /**
  * The HUD label: "2 marbles of 5" in the top-left Overlay Slot. The text comes from the String
- * Table (`hud.marbles` in `content/strings/en.strings.json`); `hudCounter` re-reads the `marbles`
- * Resource once per Frame and writes the text only when a number or the language changed.
+ * Table (`hud.marbles` in `content/strings/en.strings.json`); `hudCounter` re-reads the numbers once
+ * per Frame and writes the text only when a number or the language changed.
+ *
+ * Offline it counts the marbles collected in this Level; in a Room it shows the marbles in the
+ * Player's inventory (the server's count, kept across restarts) of those held plus still lying
+ * around.
  *
  * @module
  */
 
 import { hudCounter, type UiRuntime } from "@toyart/engine";
+import { heldMarbles, marbleTotal } from "../marbles.ts";
 
 /** Element id of the counter (tests and CSS find it by this id). */
 export const MARBLE_COUNTER_ID = "marble-counter";
@@ -15,8 +20,8 @@ export const MARBLE_COUNTER_ID = "marble-counter";
 export function mountMarbleCounter(ui: UiRuntime): () => void {
   const counter = hudCounter(ui, {
     key: "hud.marbles",
-    count: (world) => world.resource("marbles").collected,
-    max: (world) => world.resource("marbles").total,
+    count: heldMarbles,
+    max: marbleTotal,
     label: "game.marbles", // the name of this binding in logs and automation
   });
   counter.element.id = MARBLE_COUNTER_ID;

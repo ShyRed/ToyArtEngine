@@ -4326,6 +4326,12 @@
               "wobble"
             ]
           },
+          "editPlaced": {
+            "type": "object",
+            "additionalProperties": false,
+            "description": "Marker: placed by an Edit Layer op of the Room's Game World; despawned when a full EditOps message replaces the Layer.",
+            "properties": {}
+          },
           "feelPose": {
             "type": "object",
             "additionalProperties": false,
@@ -6228,6 +6234,33 @@
             },
             "required": [
               "value"
+            ]
+          },
+          "networked": {
+            "type": "object",
+            "additionalProperties": false,
+            "description": "A networked Level Entity: the server binds it to a Net Id by Stable ID and picks its Owner (delegated: the lowest-RTT Player; server: dormant on the server). Offline it simulates like any other Entity.",
+            "properties": {
+              "persist": {
+                "type": "boolean",
+                "description": "Its state (transform and blobs) is saved with the Game World."
+              },
+              "simulation": {
+                "description": "\"delegated\": a Player simulates it (the lowest RTT); \"server\": nobody until a Rule Handler assigns it.",
+                "enum": [
+                  "delegated",
+                  "server"
+                ]
+              },
+              "transferable": {
+                "type": "boolean",
+                "description": "Players may request ownership (grab, carry, throw)."
+              }
+            },
+            "required": [
+              "persist",
+              "simulation",
+              "transferable"
             ]
           },
           "paperCutout": {

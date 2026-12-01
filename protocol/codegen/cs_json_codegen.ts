@@ -5,8 +5,17 @@
  * @module
  */
 
-import { pascalCase, type ProtocolModel, type ResolvedType } from "./model.ts";
-import { arrayAllocation, type CsRecord, csType, helperName } from "./cs_shared.ts";
+import {
+  pascalCase,
+  type ProtocolModel,
+  type ResolvedType,
+} from "../../packages/protocol/src/model.ts";
+import {
+  arrayAllocation,
+  type CsRecord,
+  csType,
+  helperName,
+} from "../../packages/protocol/src/cs_shared.ts";
 
 /** Writes `ProtocolJson`. */
 export class CsJsonGenerator {

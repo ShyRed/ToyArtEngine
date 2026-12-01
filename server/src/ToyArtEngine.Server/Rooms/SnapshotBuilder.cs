@@ -3,11 +3,14 @@ using ToyArtEngine.Protocol;
 namespace ToyArtEngine.Server.Rooms;
 
 /// <summary>
-/// Builds one connection's Snapshot against its baseline (M09 contract §9.7) and commits the baseline
-/// once the Snapshot was enqueued. Spawns: placed Entities new to the connection (every blob);
-/// updates: changed transform, velocity, Level, blobs and removed blob ids; despawns: baseline ids
-/// gone from the store; Component names beyond what the connection has. The member's own Entities
-/// are never included (Owners only get Corrections). A full Snapshot ignores the baseline.
+/// Builds one connection's Snapshot against its baseline (M09 contract §9.7, M10 §7.1) and commits
+/// the baseline once the Snapshot was enqueued. Spawns: placed relevant Entities new to the
+/// connection (every blob, the Stable ID); updates: changed transform, velocity, Level, blobs,
+/// removed blob ids and Owner; despawns: baseline ids gone from the store or out of interest;
+/// Component names beyond what the connection has. The member's own Entities are never included
+/// (Owners only get Corrections). A full Snapshot ignores the baseline. With an
+/// <see cref="InterestScope"/>, only relevant Entities are sent, and far ones only in the Ticks the
+/// far tier is due (an owner change is never delayed).
 /// </summary>
 internal static class SnapshotBuilder
 {
@@ -18,9 +21,10 @@ internal static class SnapshotBuilder
     /// <param name="serverTick">The current Tick.</param>
     /// <param name="serverTimeMs">The server Unix ms of the Tick.</param>
     /// <param name="players">The Room's Players (grace window included).</param>
+    /// <param name="interest">The member's relevant Entities, or null to send everything (interest off, M09).</param>
     /// <returns>The Snapshot to enqueue.</returns>
     public static Snapshot Build(
-        RoomMember member, IReadOnlyDictionary<uint, ServerEntity> entities, ComponentNameTable names, uint serverTick, long serverTimeMs, int players)
+        RoomMember member, IReadOnlyDictionary<uint, ServerEntity> entities, ComponentNameTable names, uint serverTick, long serverTimeMs, int players, InterestScope? interest = null)
     {
         ArgumentNullException.ThrowIfNull(member);
         ArgumentNullException.ThrowIfNull(entities);
@@ -33,7 +37,11 @@ internal static class SnapshotBuilder
 
         foreach (var entity in entities.Values)
         {
-            if (entity.OwnerPlayerId == ownerId || entity.Transform is not { } transform)
+            // The Owner gets its own networked Entities as spawns (so it can bind them by Stable ID)
+            // and as owner changes only; its Player Character and other unbound Entities not at all.
+            var owned = entity.OwnerPlayerId == ownerId;
+            if ((owned && !entity.IsLevelBound) || entity.Transform is not { } transform
+                || (interest is not null && !owned && !interest.Relevant.Contains(entity.NetId)))
             {
                 continue;
             }
@@ -41,8 +49,17 @@ internal static class SnapshotBuilder
             if (full || !member.Baseline.TryGetValue(entity.NetId, out var baseline))
             {
                 spawns.Add(Spawn(entity, transform));
+                continue;
             }
-            else if (Update(entity, transform, baseline) is { } update)
+
+            var ownerChanged = member.SentOwners.TryGetValue(entity.NetId, out var sentOwner) && sentOwner != entity.OwnerPlayerId;
+            if (owned && !ownerChanged)
+            {
+                continue; // The Owner simulates it: its own state needs no echo.
+            }
+
+            var delayed = interest is not null && !interest.SendFar && interest.Far.Contains(entity.NetId);
+            if ((!delayed || ownerChanged) && Update(entity, transform, baseline, ownerChanged) is { } update)
             {
                 updates.Add(update);
             }
@@ -52,7 +69,8 @@ internal static class SnapshotBuilder
         {
             foreach (var netId in member.Baseline.Keys)
             {
-                if (!entities.TryGetValue(netId, out var entity) || entity.Transform is null)
+                if (!entities.TryGetValue(netId, out var entity) || entity.Transform is null
+                    || (interest is not null && entity.OwnerPlayerId != ownerId && !interest.Relevant.Contains(netId)))
                 {
                     despawns.Add(netId);
                 }
@@ -86,21 +104,26 @@ internal static class SnapshotBuilder
         if (snapshot.Full)
         {
             member.Baseline.Clear();
+            member.SentOwners.Clear();
         }
 
         foreach (var netId in snapshot.Despawns)
         {
             member.Baseline.Remove(netId);
+            member.SentOwners.Remove(netId);
         }
 
         foreach (var spawn in snapshot.Spawns)
         {
             member.Baseline[spawn.NetId] = Capture(entities[spawn.NetId]);
+            member.SentOwners[spawn.NetId] = spawn.OwnerPlayerId;
         }
 
         foreach (var update in snapshot.Updates)
         {
-            member.Baseline[update.NetId] = Capture(entities[update.NetId]);
+            var entity = entities[update.NetId];
+            member.Baseline[update.NetId] = Capture(entity);
+            member.SentOwners[update.NetId] = entity.OwnerPlayerId;
         }
 
         member.SentComponentNames = names.Count;
@@ -117,9 +140,10 @@ internal static class SnapshotBuilder
         Transform = transform.ToNet(),
         Velocity = entity.Velocity.ToNet(),
         Components = entity.AllBlobs(),
+        StableId = entity.StableId,
     };
 
-    private static EntityUpdate? Update(ServerEntity entity, TransformState transform, EntityBaseline baseline)
+    private static EntityUpdate? Update(ServerEntity entity, TransformState transform, EntityBaseline baseline, bool ownerChanged)
     {
         var changedBlobs = new List<ComponentBlob>();
         foreach (var (componentId, state) in entity.Components.OrderBy(entry => entry.Key))
@@ -134,7 +158,7 @@ internal static class SnapshotBuilder
         var transformChanged = transform != baseline.Transform;
         var velocityChanged = entity.Velocity != baseline.Velocity;
         var levelChanged = !string.Equals(entity.Level, baseline.Level, StringComparison.Ordinal);
-        if (!transformChanged && !velocityChanged && !levelChanged && changedBlobs.Count == 0 && removed.Length == 0)
+        if (!transformChanged && !velocityChanged && !levelChanged && !ownerChanged && changedBlobs.Count == 0 && removed.Length == 0)
         {
             return null;
         }
@@ -147,6 +171,7 @@ internal static class SnapshotBuilder
             Level = levelChanged ? entity.Level : null,
             Components = [.. changedBlobs],
             RemovedComponents = removed,
+            Owner = ownerChanged ? entity.OwnerPlayerId : null,
         };
     }
 

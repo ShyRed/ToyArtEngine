@@ -19,8 +19,20 @@ export {
 
 // Client replication (M09 §10).
 export { NetEntity, NetRemote, NetTime } from "./net_components.ts";
+// M10 §5.1, §12.3: the authored networked Component, the Edit Layer marker and their Plugin.
+export {
+  EditPlaced,
+  netSchemaPlugin,
+  Networked,
+  type NetworkedSimulation,
+} from "./networked_component.ts";
+export { makeNetworkedLocal } from "./networked_local.ts";
+export { ownershipOf } from "./ownership_of.ts";
 export { createReplicationPlugin } from "./replication_plugin.ts";
-export { replicationOf } from "./replication_state.ts";
+export { MAX_OWNED_PER_UPDATE } from "./owned_updates.ts";
+export { replicationOf } from "./replication_view.ts";
+// M10 §12.3: Entity message handlers (run inside net.receive).
+export { onEntityMessage } from "./entity_messages.ts";
 export {
   DEFAULT_REMOTE_STRIP,
   DEFAULT_REPLICATED,

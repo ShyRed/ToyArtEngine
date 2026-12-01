@@ -9,7 +9,7 @@
 
 import { assert, assertEquals } from "@std/assert";
 import { captureLogs, type EntityId, type World } from "@toyart/core";
-import { replicationOf } from "./replication_state.ts";
+import { replicationOf } from "./replication_view.ts";
 import {
   blobBytes,
   componentsOf,
@@ -51,7 +51,7 @@ Deno.test("a reported Prefab spawns stripped with a kinematic capsule and the ma
     simulation.step(1);
     const copy = componentsOf(world, copyOf(world, 9));
     assertEquals(copy.netEntity, { netId: 9, owner: 2, prefab: HERO_PREFAB });
-    assertEquals(copy.netRemote, {});
+    assertEquals(copy.netRemote, { restoreKind: "" });
     assertEquals((copy.prefabInstance as { prefab: string }).prefab, HERO_PREFAB);
     assertEquals(copy.characterController, undefined);
     assertEquals(copy.playerInput, undefined);
@@ -234,7 +234,7 @@ Deno.test("a custom spawnRemote gets only the markers, from the next Tick", asyn
     assertEquals(spawned, [8]);
     const copy = componentsOf(world, copyOf(world, 8));
     assertEquals(copy.netEntity, { netId: 8, owner: 2, prefab: "" });
-    assertEquals(copy.netRemote, {});
+    assertEquals(copy.netRemote, { restoreKind: "" });
     assertEquals(copy.playerInput, {}, "custom copies are not stripped");
   } finally {
     game.dispose();

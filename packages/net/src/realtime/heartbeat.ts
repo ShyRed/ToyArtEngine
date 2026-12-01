@@ -89,7 +89,7 @@ export class Heartbeat {
     this.#pending.push({ clientTimeMs, sentAt: this.#context.now() });
     if (this.#pending.length > MAX_PENDING_PINGS) this.#pending.shift();
     this.#pingsSent += 1;
-    this.#context.sendPing({ clientTimeMs });
+    this.#context.sendPing({ clientTimeMs, rttMs: pingRttMs(this.#context.clock.rttMs) });
     if (this.#stopped) return;
     const delay = this.#pingsSent < STARTUP_PINGS ? STARTUP_PING_INTERVAL_MS : this.#heartbeatMs;
     this.#pingTimer = this.#context.timers.setTimeout(() => {
@@ -107,4 +107,9 @@ export class Heartbeat {
       else this.#armWatchdog(this.#timeoutMs - silent);
     }, delayMs);
   }
+}
+
+/** `Ping.rttMs` (M10 §12.2): the RTT estimate rounded into 0..60000; 0 before the first sample. */
+export function pingRttMs(rttMs: number): number {
+  return Number.isFinite(rttMs) ? Math.min(60000, Math.max(0, Math.round(rttMs))) : 0;
 }

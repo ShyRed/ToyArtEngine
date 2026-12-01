@@ -1,7 +1,10 @@
 /**
  * One Room of the fake realtime server (M09 contract §8, §9.6–§9.8, simplified): members, the
  * Entity store with a Player Character record per member, the Component name table, owned updates
- * with the ownership check, and delta Snapshots per member against what it was last sent.
+ * with the ownership check, and delta Snapshots per member against what it was last sent. M10:
+ * networked Entities (`stableId`, `networked`, `heldBy`), Owner changes in `EntityUpdate.owner`,
+ * owned non-character Entities in their Owner's Snapshots, the Level, Game World id, spawn point,
+ * Level change state and Edit ops of the Room (`fake_realtime_authority.ts` drives them).
  *
  * Simplifications against the real server: answers come at once (not on the next Tick), there is
  * no speed or teleport check (tests send Corrections through `FakeRealtimeServer.correct` or the
@@ -16,6 +19,7 @@ import type {
   ComponentBlob,
   ComponentName,
   CorrectionReason,
+  EditOp,
   EntitySpawn,
   EntityUpdate,
   NetTransform,
@@ -35,10 +39,24 @@ export interface FakePlayer {
   netId: number;
 }
 
+/** M10 settings of a networked Level Entity in a fake Room (`networked` on the server). */
+export interface FakeNetworked {
+  readonly delegated: boolean;
+  readonly transferable: boolean;
+}
+
 /** A replicated Entity in a fake Room. */
 export interface FakeEntity {
   readonly netId: number;
   ownerPlayerId: number;
+  /** M10: the Stable ID of a networked Entity ("" for Player Characters). */
+  readonly stableId: string;
+  /** M10: networked settings, or null for Player Characters. */
+  readonly networked: FakeNetworked | null;
+  /** M10: the Player holding it by request (0 = none). */
+  heldBy: number;
+  /** Change counter value of the last Owner change. */
+  ownerRevision: number;
   prefab: string;
   level: string;
   /** null: not placed yet (a Player Character before its first owned update). */
@@ -71,7 +89,20 @@ const COMPONENT_NAME = /^[a-z][A-Za-z0-9]{0,63}$/;
 export class FakeRoom {
   readonly roomId: string;
   readonly joinCode: string;
-  readonly level: string;
+  /** The Room's Level (changes with a Level change, M10 §11). */
+  level: string;
+  /** M10: the Game World id (the Level key, as `Persistence:Scope = Level`). */
+  worldId: string;
+  /** M10: the transform `RoomJoined.spawn` / `LevelStart.spawn` carry (null: unplaced). */
+  spawnPoint: NetTransform | null = null;
+  /** M10: the Level change running (0 = none). */
+  levelChangeId = 0;
+  /** M10: a Level change waits for `LevelReady` from every member. */
+  levelChanging = false;
+  /** M10: members that answered `LevelReady` for {@link levelChangeId}. */
+  readonly ready = new Set<number>();
+  /** M10: the Edit Layer ops of the Room's Game World, in order. */
+  readonly editOps: EditOp[] = [];
   readonly isPrivate: boolean;
   readonly maxPlayers: number;
   readonly members: FakePlayer[] = [];
@@ -89,6 +120,7 @@ export class FakeRoom {
     this.roomId = init.roomId;
     this.joinCode = init.joinCode;
     this.level = init.level;
+    this.worldId = init.level;
     this.isPrivate = init.isPrivate;
     this.maxPlayers = init.maxPlayers;
   }
@@ -135,12 +167,19 @@ export class FakeRoom {
     });
   }
 
-  /** Removes a member and despawns its Entities. */
+  /**
+   * Removes a member and despawns its Entities; networked Entities it owned or held go back to the
+   * server (Owner 0) and are delegated again on the next Tick.
+   */
   leave(player: FakePlayer): void {
     const index = this.members.indexOf(player);
     if (index >= 0) this.members.splice(index, 1);
+    this.ready.delete(player.playerId);
     for (const entity of [...this.entities.values()]) {
-      if (entity.ownerPlayerId === player.playerId) this.entities.delete(entity.netId);
+      if (entity.heldBy === player.playerId) entity.heldBy = 0;
+      if (entity.ownerPlayerId !== player.playerId) continue;
+      if (entity.networked === null) this.entities.delete(entity.netId);
+      else this.setOwner(entity.netId, 0);
     }
     this.#baselines.delete(player.playerId);
     player.room = null;
@@ -155,6 +194,8 @@ export class FakeRoom {
   /** Spawns an Entity (default Owner: the server); returns its net id. */
   spawn(init: {
     readonly ownerPlayerId?: number;
+    readonly stableId?: string;
+    readonly networked?: FakeNetworked;
     readonly prefab?: string;
     readonly level?: string;
     readonly transform: NetTransform | null;
@@ -165,6 +206,10 @@ export class FakeRoom {
     const entity: FakeEntity = {
       netId,
       ownerPlayerId: init.ownerPlayerId ?? 0,
+      stableId: init.stableId ?? "",
+      networked: init.networked ?? null,
+      heldBy: 0,
+      ownerRevision: 0,
       prefab: init.prefab ?? "",
       level: init.level ?? this.level,
       transform: init.transform === null ? null : { ...init.transform },
@@ -192,6 +237,22 @@ export class FakeRoom {
   /** Removes an Entity. */
   despawn(netId: number): void {
     this.entities.delete(netId);
+  }
+
+  /** M10: sets an Entity's Owner; members see it as `EntityUpdate.owner` in their next Snapshot. */
+  setOwner(netId: number, ownerPlayerId: number): void {
+    const entity = this.entities.get(netId);
+    if (entity === undefined || entity.ownerPlayerId === ownerPlayerId) return;
+    entity.ownerPlayerId = ownerPlayerId;
+    entity.ownerRevision = ++this.#changes;
+  }
+
+  /** M10: every member's next Snapshot is full (a Level change resets baselines). */
+  resetBaselines(): void {
+    for (const baseline of this.#baselines.values()) {
+      baseline.full = true;
+      baseline.known.clear();
+    }
   }
 
   /**
@@ -244,7 +305,8 @@ export class FakeRoom {
     const despawns: number[] = [];
     const visible = new Set<number>();
     for (const entity of this.entities.values()) {
-      if (entity.transform === null || entity.ownerPlayerId === player.playerId) continue;
+      // Every placed Entity but the member's own Player Character (M10: owned ones included).
+      if (entity.transform === null || entity.netId === player.netId) continue;
       visible.add(entity.netId);
       if (baseline.full || !baseline.known.has(entity.netId)) {
         spawns.push(spawnOf(entity));
@@ -287,6 +349,7 @@ function spawnOf(entity: FakeEntity): EntitySpawn {
       componentId,
       data: blob.data,
     })),
+    stableId: entity.stableId,
   };
 }
 
@@ -298,7 +361,10 @@ function updateOf(entity: FakeEntity, sentAt: number): EntityUpdate | null {
   const removedComponents = [...entity.removed]
     .filter(([, revision]) => revision > sentAt)
     .map(([id]) => id);
-  if (!moved && components.length === 0 && removedComponents.length === 0) return null;
+  const ownerChanged = entity.ownerRevision > sentAt;
+  if (!moved && !ownerChanged && components.length === 0 && removedComponents.length === 0) {
+    return null;
+  }
   return {
     netId: entity.netId,
     transform: moved ? { ...entity.transform! } : null,
@@ -306,5 +372,6 @@ function updateOf(entity: FakeEntity, sentAt: number): EntityUpdate | null {
     level: moved ? entity.level : null,
     components,
     removedComponents,
+    owner: ownerChanged ? entity.ownerPlayerId : null,
   };
 }

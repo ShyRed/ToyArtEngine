@@ -1,7 +1,8 @@
 /**
- * Room requests of the realtime client (M09 contract §7.1, §8): each request gets a `requestId`
- * (from 1, uint32, wrapping to 1) and waits for its answer (`RoomList`, `RoomJoined`,
- * `RoomRefused`, `RoomLeft`) or a timeout (TAE8104 with `reason: "timeout"`).
+ * Room requests of the realtime client (M09 contract §7.1, §8; M10 §3, §12.2): each request gets a
+ * `requestId` from the client's one counter (from 1, uint32, wrapping to 1; Game Actions and
+ * ownership requests share it) and waits for its answer (`RoomList`, `RoomJoined`, `RoomRefused`,
+ * `RoomLeft`, `OwnershipChanged`) or a timeout (TAE8104 with `reason: "timeout"`).
  *
  * Internal module.
  *
@@ -14,10 +15,29 @@ import { realtimeErrors } from "./realtime_errors.ts";
 import type { RealtimeTimers } from "./realtime_types.ts";
 
 /** The public method a request came from (named in TAE8104). */
-export type RoomRequestKind = "listRooms" | "createRoom" | "joinRoom" | "quickJoin" | "leaveRoom";
+export type RoomRequestKind =
+  | "listRooms"
+  | "createRoom"
+  | "joinRoom"
+  | "quickJoin"
+  | "leaveRoom"
+  | "requestOwnership"
+  | "releaseOwnership"
+  | "callAction";
 
 /** The answer messages a request can resolve with. */
-export type RoomAnswerType = "RoomList" | "RoomJoined" | "RoomLeft";
+export type RoomAnswerType = "RoomList" | "RoomJoined" | "RoomLeft" | "OwnershipChanged";
+
+/** The client's one request id counter (M10 §3: Room requests, Game Actions, ownership). */
+export class RequestCounter {
+  #lastId = 0;
+
+  /** The next id: from 1, uint32, wrapping to 1. */
+  next(): number {
+    this.#lastId = this.#lastId >= 0xffffffff ? 1 : this.#lastId + 1;
+    return this.#lastId;
+  }
+}
 
 interface PendingRequest {
   readonly kind: RoomRequestKind;
@@ -32,11 +52,16 @@ export class RoomRequests {
   readonly #pending = new Map<number, PendingRequest>();
   readonly #timers: RealtimeTimers;
   readonly #timeoutMs: number;
-  #lastId = 0;
+  readonly #ids: RequestCounter;
 
-  constructor(timers: RealtimeTimers, timeoutMs: number) {
+  constructor(
+    timers: RealtimeTimers,
+    timeoutMs: number,
+    ids: RequestCounter = new RequestCounter(),
+  ) {
     this.#timers = timers;
     this.#timeoutMs = timeoutMs;
+    this.#ids = ids;
   }
 
   /** Number of requests waiting for an answer. */
@@ -53,8 +78,7 @@ export class RoomRequests {
     answer: RoomAnswerType,
     send: (requestId: number) => void,
   ): Promise<T> {
-    this.#lastId = this.#lastId >= 0xffffffff ? 1 : this.#lastId + 1;
-    const requestId = this.#lastId;
+    const requestId = this.#ids.next();
     return new Promise<T>((resolve, reject) => {
       const timer = this.#timers.setTimeout(() => {
         this.#pending.delete(requestId);

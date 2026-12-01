@@ -33,6 +33,37 @@ public sealed class RoomManagerTests
     }
 
     [Fact]
+    public async Task ASlowGameWorldLoadDoesNotHoldOtherConnectionsRoomRequests()
+    {
+        using var entered = new ManualResetEventSlim();
+        using var release = new ManualResetEventSlim();
+        var worlds = new BlockingWorldStore(entered, release);
+        await using var kit = new RoomTestKit(services: Persistence.PersistenceTestKit.Services(new Persistence.RecordingWriter(), worlds));
+        var (slow, slowClient) = kit.Connect();
+        var creating = Task.Run(() => kit.Manager.Create(slow, slowClient, new CreateRoom { RequestId = 1, Level = "level.big" }), TestContext.Current.CancellationToken);
+        Assert.True(entered.Wait(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken));
+
+        try
+        {
+            var (other, otherClient) = kit.Connect();
+            var others = Task.Run(
+                () =>
+                {
+                    kit.Manager.List(new ListRooms { RequestId = 2 });
+                    return kit.Manager.Create(other, otherClient, new CreateRoom { RequestId = 3, Level = "level.small", IsPrivate = true });
+                },
+                TestContext.Current.CancellationToken);
+            Assert.Null(await others.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken));
+        }
+        finally
+        {
+            release.Set();
+        }
+
+        Assert.Null(await creating);
+    }
+
+    [Fact]
     public async Task ListShowsOpenPublicRoomsMostPlayersFirst()
     {
         await using var kit = new RoomTestKit();
@@ -396,5 +427,20 @@ public sealed class RoomManagerTests
 
         Assert.False(room.IsClosed);
         Assert.Same(room, Assert.Single(kit.Manager.Rooms));
+    }
+
+    /// <summary>A Game World store whose load of "level.big" blocks its caller (a large World read synchronously).</summary>
+    private sealed class BlockingWorldStore(ManualResetEventSlim entered, ManualResetEventSlim release) : ToyArtEngine.Server.Persistence.IWorldStore
+    {
+        public Task<ToyArtEngine.Server.Persistence.GameWorldData> LoadAsync(string worldId, CancellationToken cancellationToken)
+        {
+            if (worldId == "level.big")
+            {
+                entered.Set();
+                release.Wait(TimeSpan.FromSeconds(10), cancellationToken);
+            }
+
+            return Task.FromResult(ToyArtEngine.Server.Persistence.GameWorldData.Empty(worldId));
+        }
     }
 }

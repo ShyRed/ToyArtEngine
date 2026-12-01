@@ -14,13 +14,14 @@
 
 import { MessagePackWriter } from "../../packages/net/src/wire/msgpack_writer.ts";
 import { encodeBase64 } from "../../packages/net/src/wire/base64.ts";
+import { encodeValue } from "../../packages/net/src/wire/value_codec.ts";
 import {
   enumOf,
   type ProtocolModel,
   type ResolvedField,
   type ResolvedType,
   structOf,
-} from "./model.ts";
+} from "../../packages/protocol/src/model.ts";
 
 /** One fixture case. */
 export interface FixtureCase {
@@ -49,6 +50,11 @@ const INT_SAMPLES = [
   -2000000000,
   -5000000000,
 ];
+/**
+ * int64 fields rotate through their own samples (M10): the 64-bit forms (uint64, int64) stay covered
+ * however many fields the schema adds before them.
+ */
+const INT64_SAMPLES = [5000000000, -5000000000, 3000000000, -2000000000, 40000, -30000];
 const FLOAT_SAMPLES = [0.5, -2.25, 1024.125];
 /**
  * String samples in rotation: short ASCII and non-ASCII (fixstr) and 40 UTF-8 bytes (str8 where the
@@ -102,6 +108,7 @@ export function toHex(bytes: Uint8Array): string {
 class SampleSource {
   readonly #model: ProtocolModel;
   #ints = 0;
+  #ints64 = 0;
   #floats = 0;
   #strings = 0;
   #bytes = 0;
@@ -123,7 +130,9 @@ class SampleSource {
       case "bool":
         return this.#bools++ % 2 === 0;
       case "int":
-        return this.#int(type.min, type.max);
+        return type.width === "int64"
+          ? this.#int64(type.min, type.max)
+          : this.#int(type.min, type.max);
       case "float32":
       case "float64":
         return FLOAT_SAMPLES[this.#floats++ % FLOAT_SAMPLES.length];
@@ -152,6 +161,14 @@ class SampleSource {
         return Array.from({ length: count }, () => this.value(type.item, variant));
       }
     }
+  }
+
+  #int64(min: number, max: number): number {
+    for (let tries = 0; tries < INT64_SAMPLES.length; tries++) {
+      const candidate = INT64_SAMPLES[this.#ints64++ % INT64_SAMPLES.length];
+      if (candidate >= min && candidate <= max) return candidate;
+    }
+    return this.#int(min, max);
   }
 
   #int(min: number, max: number): number {
@@ -236,4 +253,113 @@ function jsonValue(model: ProtocolModel, type: ResolvedType, value: unknown): un
     default:
       return value;
   }
+}
+
+// ---- Game payloads (M10 contract §16.2) ----------------------------------------------------------
+
+/** One Game payload case: the payload bytes of a request, result, event, Entity message or struct. */
+export interface GamePayloadCase {
+  /** `<Item>.request`, `<Item>.result`, `<Item>.payload`, `<Struct>` or `<Component>.blob`, plus `.empty`. */
+  readonly name: string;
+  readonly kind: "gameAction" | "gameEvent" | "entityMessage" | "struct" | "serverComponent";
+  /** The Game tag (0 for structs and server Components). */
+  readonly tag: number;
+  /** The payload struct's (or Component data type's) name. */
+  readonly type: string;
+  /** Named fields, enum names, base64 bytes. */
+  readonly json: Record<string, unknown>;
+  /** The payload bytes as lowercase hex. */
+  readonly msgpack: string;
+}
+
+/** The Game payload fixture file. */
+export interface GamePayloadFile {
+  readonly protocolVersion: number;
+  readonly cases: readonly GamePayloadCase[];
+}
+
+/**
+ * Builds the payload fixtures of a Game model: each payload struct and exported struct full and
+ * empty, and each server-visible Component's blob (the `encodeValue` map form) full and empty.
+ */
+export function generateGamePayloadFixtures(model: ProtocolModel): GamePayloadFile {
+  const samples = new SampleSource(model);
+  const cases: GamePayloadCase[] = [];
+  const add = (
+    name: string,
+    kind: GamePayloadCase["kind"],
+    tag: number,
+    type: string,
+    fields: readonly ResolvedField[],
+  ) => {
+    for (const variant of ["full", "empty"] as const) {
+      const data = samples.record(fields, variant);
+      const writer = new MessagePackWriter();
+      writeRecord(model, writer, fields, data);
+      cases.push({
+        name: variant === "full" ? name : `${name}.empty`,
+        kind,
+        tag,
+        type,
+        json: toJson(model, fields, data),
+        msgpack: toHex(writer.view()),
+      });
+    }
+  };
+  for (const action of model.actions) {
+    add(
+      `${action.name}.request`,
+      "gameAction",
+      action.tag,
+      action.request.name,
+      action.request.fields,
+    );
+    add(
+      `${action.name}.result`,
+      "gameAction",
+      action.tag,
+      action.result.name,
+      action.result.fields,
+    );
+  }
+  for (const event of model.events) {
+    add(`${event.name}.payload`, "gameEvent", event.tag, event.payload.name, event.payload.fields);
+  }
+  for (const message of model.entityMessages) {
+    add(
+      `${message.name}.payload`,
+      "entityMessage",
+      message.tag,
+      message.payload.name,
+      message.payload.fields,
+    );
+  }
+  for (const struct of model.structs) add(struct.name, "struct", 0, struct.name, struct.fields);
+  for (const component of model.serverComponents) {
+    for (const variant of ["full", "empty"] as const) {
+      const data = samples.record(component.fields, variant);
+      // The client writes Components as maps; an empty variant omits optional fields entirely.
+      const blob: Record<string, unknown> = {};
+      for (const [key, value] of Object.entries(data)) {
+        if (!(variant === "empty" && value === null)) blob[key] = value;
+      }
+      blob.unknownExtra = [1, "skipped"];
+      const writer = new MessagePackWriter();
+      encodeValue(blob, writer);
+      cases.push({
+        name: variant === "full" ? `${component.name}.blob` : `${component.name}.blob.empty`,
+        kind: "serverComponent",
+        tag: 0,
+        type: `${component.typeBase}ComponentData`,
+        json: toJson(model, component.fields, data),
+        msgpack: toHex(writer.view()),
+      });
+    }
+  }
+  return { protocolVersion: model.version, cases };
+}
+
+/** The Game payload fixture text: two-space JSON, one trailing newline. */
+export function formatGamePayloads(file: GamePayloadFile): string {
+  return JSON.stringify(file, null, 2) + "\n";
 }

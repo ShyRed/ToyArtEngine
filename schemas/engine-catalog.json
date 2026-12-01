@@ -271,6 +271,13 @@
       "idPrefix": "data"
     },
     {
+      "type": "dataTable",
+      "extensions": [
+        ".table.json"
+      ],
+      "idPrefix": "table"
+    },
+    {
       "type": "level",
       "extensions": [
         ".level.json"
@@ -429,6 +436,18 @@
     {
       "authored": false,
       "behavior": false,
+      "doc": "Marker: placed by an Edit Layer op of the Room's Game World; despawned when a full EditOps message replaces the Layer.",
+      "formerNames": [],
+      "name": "editPlaced",
+      "persist": false,
+      "plugin": "netSchema",
+      "schema": "components/editPlaced.schema.json",
+      "version": 1,
+      "visual": false
+    },
+    {
+      "authored": false,
+      "behavior": false,
       "doc": "Derived visual-only pose from the feel Components, written by animation.feel in postTick, read by render (interpolated). Never read by gameplay or physics.",
       "formerNames": [],
       "name": "feelPose",
@@ -579,6 +598,18 @@
       "persist": true,
       "plugin": "core",
       "schema": "components/name.schema.json",
+      "version": 1,
+      "visual": false
+    },
+    {
+      "authored": true,
+      "behavior": false,
+      "doc": "A networked Level Entity: the server binds it to a Net Id by Stable ID and picks its Owner (delegated: the lowest-RTT Player; server: dormant on the server). Offline it simulates like any other Entity.",
+      "formerNames": [],
+      "name": "networked",
+      "persist": true,
+      "plugin": "netSchema",
+      "schema": "components/networked.schema.json",
       "version": 1,
       "visual": false
     },
@@ -884,6 +915,14 @@
       "formatVersion": 1,
       "assetType": "data",
       "fileSuffix": ".stylepreset.json",
+      "migrations": [],
+      "schema": null
+    },
+    {
+      "type": "table",
+      "formatVersion": 1,
+      "assetType": "dataTable",
+      "fileSuffix": ".table.json",
       "migrations": [],
       "schema": null
     },
@@ -2014,6 +2053,48 @@
       "title": "Not connected"
     },
     {
+      "code": "TAE8112",
+      "level": "error",
+      "package": "net",
+      "title": "Game Action failed"
+    },
+    {
+      "code": "TAE8113",
+      "level": "error",
+      "package": "net",
+      "title": "Game Action timed out"
+    },
+    {
+      "code": "TAE8114",
+      "level": "error",
+      "package": "net",
+      "title": "Game payload invalid"
+    },
+    {
+      "code": "TAE8115",
+      "level": "warn",
+      "package": "net",
+      "title": "Networked Entity missing"
+    },
+    {
+      "code": "TAE8116",
+      "level": "warn",
+      "package": "net",
+      "title": "Edit op failed"
+    },
+    {
+      "code": "TAE8117",
+      "level": "error",
+      "package": "net",
+      "title": "Level change failed"
+    },
+    {
+      "code": "TAE8118",
+      "level": "error",
+      "package": "net",
+      "title": "Data table invalid"
+    },
+    {
       "code": "TAE9001",
       "level": "error",
       "package": "engine",
@@ -2676,6 +2757,11 @@
     },
     {
       "dependsOn": [],
+      "doc": "The replication Components a Level or Prefab may carry (networked) and the Edit Layer marker (editPlaced); no Systems.",
+      "name": "netSchema"
+    },
+    {
+      "dependsOn": [],
       "doc": "Rapier 3D physics: rigid bodies, colliders, Collision Layers, queries, trigger and contact events, Character Controllers, moving and one-way platforms, joints.",
       "name": "physics"
     },
@@ -2780,6 +2866,11 @@
       "doc": "The Player's Local Settings (a settings Data Document in localStorage, M05 §13).",
       "name": "settings",
       "plugin": "engine"
+    },
+    {
+      "doc": "Every root Entity with networked or netEntity by position (cells and Chunks), kept up to date in postTick by world.spatialIndex.",
+      "name": "spatialIndex",
+      "plugin": "world"
     },
     {
       "doc": "The index of live Entities by Stable ID (the uid Component): get(uid), uidOf(entity).",
@@ -2921,9 +3012,20 @@
         "physicsWriteback"
       ],
       "before": [],
+      "doc": "Keeps the spatialIndex Resource in step with every root Entity that has networked or netEntity.",
+      "name": "world.spatialIndex",
+      "order": 4,
+      "phase": "postTick",
+      "plugin": "world"
+    },
+    {
+      "after": [
+        "physicsWriteback"
+      ],
+      "before": [],
       "doc": "Counts Player Characters inside each Camera Zone from trigger events; the zone's camera is active while the count is above 0.",
       "name": "engine.cameraZones",
-      "order": 4,
+      "order": 5,
       "phase": "postTick",
       "plugin": "engine"
     },
@@ -2936,7 +3038,7 @@
       ],
       "doc": "Turns triggerEntered on an enabled levelPortal by an atSpawnPoint Entity (the Player) into one level.request per Tick.",
       "name": "engine.levelPortals",
-      "order": 5,
+      "order": 6,
       "phase": "postTick",
       "plugin": "engine"
     },
@@ -2949,7 +3051,7 @@
       ],
       "doc": "Landing and jumping Character Controllers squash Entities that have a squash Component.",
       "name": "engine.feelTriggers",
-      "order": 6,
+      "order": 7,
       "phase": "postTick",
       "plugin": "engine"
     },
@@ -2962,7 +3064,7 @@
       ],
       "doc": "Evaluates the style stack for this Tick: transitions, layer fades, Style Zones.",
       "name": "style.evaluate",
-      "order": 7,
+      "order": 8,
       "phase": "postTick",
       "plugin": "style"
     },
@@ -2975,7 +3077,7 @@
       ],
       "doc": "Advances every running tween by one Tick and writes the eased values.",
       "name": "animation.tweens",
-      "order": 8,
+      "order": 9,
       "phase": "postTick",
       "plugin": "animation"
     },
@@ -2988,7 +3090,7 @@
       ],
       "doc": "Advances every animator's Animation Graph by one Tick (params, transitions, blends, events, blink, stepping) into animatorPose.",
       "name": "animation.animator",
-      "order": 9,
+      "order": 10,
       "phase": "postTick",
       "plugin": "animation"
     },
@@ -3001,7 +3103,7 @@
       ],
       "doc": "Evaluates squash, lean, jiggle, idle motion, follow-through, toy locomotion and cutout motion into feelPose.",
       "name": "animation.feel",
-      "order": 10,
+      "order": 11,
       "phase": "postTick",
       "plugin": "animation"
     },
@@ -3014,7 +3116,7 @@
       ],
       "doc": "Teleports the physics body of an Entity that fell below the Level's kill plane to the spawn point world.levelSettings moved it to.",
       "name": "engine.levelFellOut",
-      "order": 11,
+      "order": 12,
       "phase": "postTick",
       "plugin": "engine"
     },
@@ -3023,7 +3125,7 @@
       "before": [],
       "doc": "Computes child transforms from their parent's transform and local offsets.",
       "name": "core.hierarchy",
-      "order": 12,
+      "order": 13,
       "phase": "postTick",
       "plugin": "core"
     },

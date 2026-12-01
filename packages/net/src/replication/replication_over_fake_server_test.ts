@@ -10,7 +10,7 @@
 
 import { assert, assertAlmostEquals, assertEquals } from "@std/assert";
 import { createFakeRealtimeRig } from "../testing/fake_realtime_rig.ts";
-import { replicationOf } from "./replication_state.ts";
+import { replicationOf } from "./replication_view.ts";
 import {
   componentsOf,
   createReplicationTestGameWith,
@@ -51,7 +51,7 @@ Deno.test("two real clients in one Room see each other's Player Character", asyn
       assert(remote !== undefined && remote.entity !== null, "the Remote Copy is materialized");
       assertEquals(remote.owner, owner.client.welcome!.playerId);
       const copy = componentsOf(viewer.world, remote.entity);
-      assertEquals(copy.netRemote, {});
+      assertEquals(copy.netRemote, { restoreKind: "" });
       const position = (copy.transform as { position: { x: number; y: number } }).position;
       assertAlmostEquals(position.x, x, 1e-3);
       assertAlmostEquals(position.y, 1, 1e-3);

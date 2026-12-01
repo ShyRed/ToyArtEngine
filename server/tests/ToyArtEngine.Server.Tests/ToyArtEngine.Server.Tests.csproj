@@ -20,9 +20,16 @@
     <None Include="..\..\..\schemas\fixtures\chunk-keys.json" Link="TestData\chunk-keys.json" CopyToOutputDirectory="PreserveNewest" />
     <!-- The QA-06 protocol fixtures and the shared quantization vectors (M09 contract sections 3.4 and 6). -->
     <None Include="..\..\..\schemas\fixtures\protocol\messages.json" Link="TestData\protocol-messages.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\..\schemas\fixtures\protocol\game-payloads.json" Link="TestData\game-payloads.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\..\schemas\fixtures\net-quantization.json" Link="TestData\net-quantization.json" CopyToOutputDirectory="PreserveNewest" />
     <!-- QA-09 database fixtures (M06 contract section 8.5): one script per migration level. -->
     <None Include="Fixtures\Database\*.sql" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The template Game's Rule Handlers and generated Game protocol (M10 contract §14.1, §16.1 rows 1 and 6): compiled here, never copied. -->
+    <Compile Include="..\..\..\templates\content\toyart-game\Server\Rules\*.cs" Link="Template\Game\Rules\%(Filename)%(Extension)" />
+    <Compile Include="..\..\..\templates\content\toyart-game\Server\Generated\*.cs" Link="Template\Game\Generated\%(Filename)%(Extension)" />
   </ItemGroup>
 
   <ItemGroup>

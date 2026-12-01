@@ -138,6 +138,77 @@ export const realtimeErrorTemplates = {
     why: () => "Room requests and messages can only be sent over an open, welcomed connection.",
     fix: () => 'Await connect() first, or wait until game.room.status is "connected".',
   }),
+  gameActionFailed: errorTemplate<
+    { action: string; code: string; key: string; params: Readonly<Record<string, string>> }
+  >()({
+    code: "TAE8112",
+    title: "Game Action failed",
+    level: "error",
+    what: (p) => `The Game Action ${p.action} failed on the server with ${p.code} (${p.key}).`,
+    why: () =>
+      "The server's Rule Handler (or the engine's checks before it) refused the request; the code and String Table key say why.",
+    fix: () =>
+      "Show the error to the Player with game.actions.localize(error); fix the request if the code names a precondition.",
+  }),
+  gameActionTimeout: errorTemplate<{ action: string; timeoutMs: number }>()({
+    code: "TAE8113",
+    title: "Game Action timed out",
+    level: "error",
+    what: (p) => `The Game Action ${p.action} got no result within ${p.timeoutMs} ms.`,
+    why: () =>
+      "The server answers every Game Action; no answer means a slow handler, a lost connection or an overloaded server.",
+    fix: () => "Retry later, or pass a longer timeoutMs to callAction for slow actions.",
+  }),
+  gamePayloadInvalid: errorTemplate<{ payload: string; path: string; reason: string }>()({
+    code: "TAE8114",
+    title: "Game payload invalid",
+    level: "error",
+    what: (p) =>
+      `The ${p.payload} payload is invalid${p.path === "" ? "" : ` at ${p.path}`}: ${p.reason}.`,
+    why: () =>
+      "Game payloads are encoded and decoded by the generated codec with the schema's limits on both sides.",
+    fix: () =>
+      "Send values within the schema's limits, and run the Game's codegen so client and server share one schema.",
+  }),
+  networkedEntityMissing: errorTemplate<{ stableId: string; netId: number }>()({
+    code: "TAE8115",
+    title: "Networked Entity missing",
+    level: "warn",
+    what: (p) =>
+      `The server spawned Net Id ${p.netId} for Stable ID "${p.stableId}", but this World has no Entity with that Stable ID.`,
+    why: () =>
+      "Networked Level Entities are bound by Stable ID; the client's Level or Edit Layer differs from the server's.",
+    fix: () => "Deploy client and server with the same Level documents, then reload.",
+  }),
+  editOpFailed: errorTemplate<{ worldId: string; seq: number; kind: string; reason: string }>()({
+    code: "TAE8116",
+    title: "Edit op failed",
+    level: "warn",
+    what: (p) =>
+      `The ${p.kind} Edit op ${p.seq} of Game World "${p.worldId}" could not be applied: ${p.reason}.`,
+    why: () =>
+      "Edit ops name Prefabs and Stable IDs of the Game World; a missing Prefab or Entity leaves the op out.",
+    fix: () => "Ship every Prefab the Game World places with the client (the Asset Manifest).",
+  }),
+  levelChangeFailed: errorTemplate<{ level: string; reason: string }>()({
+    code: "TAE8117",
+    title: "Level change failed",
+    level: "error",
+    what: (p) =>
+      `The Room changed to Level ${p.level}, which this client could not load: ${p.reason}.`,
+    why: () => "A Room plays one Level; a client that cannot load it leaves the Room.",
+    fix: () => "Ship the Level with the client, and change Levels only to Levels every client has.",
+  }),
+  dataTableInvalid: errorTemplate<{ table: string; assetId: string; reason: string }>()({
+    code: "TAE8118",
+    title: "Data table invalid",
+    level: "error",
+    what: (p) => `The data table ${p.table} (${p.assetId}) cannot be used: ${p.reason}.`,
+    why: () =>
+      "A data table is a Data Document whose rows must match the row struct of the Game protocol.",
+    fix: () =>
+      "Fix the listed rows in content/tables/, or update the row struct in protocol/schema.ts and run the codegen.",
+  }),
 } as const;
 
 /** Typed factories for every realtime error. */

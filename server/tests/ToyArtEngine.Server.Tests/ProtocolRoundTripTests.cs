@@ -14,8 +14,8 @@ public sealed class ProtocolRoundTripTests
 
         var bytes = MessagePackSerializer.Serialize(ping, cancellationToken: TestContext.Current.CancellationToken);
 
-        // Fields are a MessagePack array in schema order: [clientTimeMs] -> fixarray(1), uint16 1234.
-        Assert.Equal(new byte[] { 0x91, 0xCD, 0x04, 0xD2 }, bytes);
+        // Fields are a MessagePack array in schema order: [clientTimeMs, rttMs] -> fixarray(2), uint16 1234, 0.
+        Assert.Equal(new byte[] { 0x92, 0xCD, 0x04, 0xD2, 0x00 }, bytes);
         var decoded = MessagePackSerializer.Deserialize<Ping>(bytes, cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(1234, decoded.ClientTimeMs);
     }

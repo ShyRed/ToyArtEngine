@@ -98,6 +98,10 @@ function happyServer(message: ProtocolMessage): ProtocolMessage[] {
             playerNetId: 1,
             serverTick: 7,
             componentNames: [],
+            spawn: null,
+            worldId: "",
+            hostPlayerId: 0,
+            levelChangeId: 0,
           },
         },
         {

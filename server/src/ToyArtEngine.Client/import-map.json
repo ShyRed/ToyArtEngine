@@ -27,6 +27,7 @@
     "@toyart/net": "./.toyart/engine/net/mod.ts",
     "@toyart/physics": "./.toyart/engine/physics/mod.ts",
     "@toyart/procgen": "./.toyart/engine/procgen/mod.ts",
+    "@toyart/protocol": "./.toyart/engine/protocol/mod.ts",
     "@toyart/render": "./.toyart/engine/render/mod.ts",
     "@toyart/style": "./.toyart/engine/style/mod.ts",
     "@toyart/ui": "./.toyart/engine/ui/mod.ts",

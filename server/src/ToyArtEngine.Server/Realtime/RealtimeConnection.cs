@@ -2,6 +2,7 @@ using System.Buffers;
 using System.Net.WebSockets;
 using ToyArtEngine.Protocol;
 using ToyArtEngine.Server.Diagnostics;
+using ToyArtEngine.Server.Gameplay;
 using ToyArtEngine.Server.Rooms;
 
 namespace ToyArtEngine.Server.Realtime;
@@ -10,8 +11,9 @@ namespace ToyArtEngine.Server.Realtime;
 /// One Realtime Connection: a WebSocket at <c>/ws</c> (M09 contract §9.2). The receive loop
 /// accumulates frames up to <c>MaxMessageBytes</c> (TAE8904, close 1009), decodes and validates with
 /// the decode limits (TAE8905, close 1008), applies the rate limit (TAE8913) and dispatches: <c>Hello</c>
-/// to the handshake, <c>Ping</c> answered at once, Room requests to the Room manager, owned updates to
-/// the Player's Room. The send loop (<c>RealtimeConnection.Send.cs</c>) drains one queue in order. A
+/// to the handshake (refused with <c>shuttingDown</c>, TAE8917, while the server stops), <c>Ping</c>
+/// answered at once (its RTT goes to the Room), Room requests to the Room manager, owned updates, Game
+/// Actions, Entity messages, ownership requests and <c>LevelReady</c> to the Player's Room (M10). The send loop (<c>RealtimeConnection.Send.cs</c>) drains one queue in order. A
 /// watchdog refuses a missing <c>Hello</c>, closes silent connections and aborts a close that
 /// outlives <see cref="CloseDeadline"/>.
 /// </summary>
@@ -59,6 +61,12 @@ internal sealed partial class RealtimeConnection : IRoomClient
         var finished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var admitted = _hub.Register(this, finished.Task);
         RealtimeLog.Opened(_hub.Logger, ConnectionId, Encoding == RealtimeEncoding.MessagePack ? RealtimeCodec.MessagePackSubprotocol : RealtimeCodec.JsonSubprotocol);
+        if (refusal is null && _hub.IsShuttingDown)
+        {
+            var error = ServerErrors.ShuttingDown();
+            refusal = new Refused { Reason = RefusalReason.ShuttingDown, Code = error.Code, ServerProtocolVersion = ProtocolInfo.Version, Message = error.What };
+        }
+
         if (refusal is null && !admitted)
         {
             var error = ServerErrors.RealtimeHandshakeFailed("the server has the most realtime connections it accepts");
@@ -186,7 +194,15 @@ internal sealed partial class RealtimeConnection : IRoomClient
         var player = _player;
         if (player is null)
         {
-            if (message is Hello hello)
+            if (message is Hello && _hub.IsShuttingDown)
+            {
+                var error = ServerErrors.ShuttingDown();
+                RealtimeLog.Refused(_hub.Logger, error.Code, ConnectionId, RefusalReason.ShuttingDown);
+                Close(
+                    new Refused { Reason = RefusalReason.ShuttingDown, Code = error.Code, ServerProtocolVersion = ProtocolInfo.Version, Message = error.What },
+                    WebSocketCloseStatus.EndpointUnavailable);
+            }
+            else if (message is Hello hello)
             {
                 await RealtimeHandshake.RunAsync(this, hello, _hub, _abort.Token).ConfigureAwait(false);
             }
@@ -203,6 +219,7 @@ internal sealed partial class RealtimeConnection : IRoomClient
         {
             case Ping ping:
                 Send(new Pong { ClientTimeMs = ping.ClientTimeMs, ServerTimeMs = _hub.Time.GetUtcNow().ToUnixTimeMilliseconds() });
+                RoomManager.PostToRoom(player, new PingCommand(player, ping.RttMs));
                 break;
             case ListRooms list:
                 Send(rooms.List(list));
@@ -225,10 +242,62 @@ internal sealed partial class RealtimeConnection : IRoomClient
             case OwnedUpdate update:
                 RoomManager.PostOwnedUpdate(player, this, update);
                 break;
+            case GameAction action:
+                DispatchGameAction(player, action);
+                break;
+            case EntityMessage entityMessage:
+                RoomManager.PostToRoom(player, new EntityMessageCommand(player, this, entityMessage));
+                break;
+            case RequestOwnership request:
+                DispatchOwnership(player, request.RequestId, request.NetId, release: false);
+                break;
+            case ReleaseOwnership release:
+                DispatchOwnership(player, release.RequestId, release.NetId, release: true);
+                break;
+            case LevelReady ready:
+                RoomManager.PostToRoom(player, new LevelReadyCommand(player, this, ready.ChangeId, ready.Level));
+                break;
             default:
                 Reject(ProtocolInfo.NameOf(message.MessageId)!, "Hello was already accepted on this connection");
                 break;
         }
+    }
+
+    /// <summary>Posts a Game Action to the Player's Room; outside a Room it fails at once (TAE8919, M10 §8.1 step 2).</summary>
+    private void DispatchGameAction(Player player, GameAction action)
+    {
+        if (RoomManager.PostToRoom(player, new GameActionCommand(player, this, action)))
+        {
+            return;
+        }
+
+        Send(new GameActionResult
+        {
+            RequestId = action.RequestId,
+            ActionTag = action.ActionTag,
+            Ok = false,
+            Payload = [],
+            Error = EngineGameErrors.ToWire(EngineGameErrors.NotInRoom),
+        });
+    }
+
+    /// <summary>Posts an ownership request or release; outside a Room it is denied at once (TAE8926).</summary>
+    private void DispatchOwnership(Player player, uint requestId, uint netId, bool release)
+    {
+        if (RoomManager.PostToRoom(player, new OwnershipCommand(player, this, requestId, netId, release)))
+        {
+            return;
+        }
+
+        Send(new OwnershipChanged
+        {
+            RequestId = requestId,
+            NetId = netId,
+            OwnerPlayerId = 0,
+            Granted = false,
+            Reason = OwnershipReason.Denied,
+            Code = release ? ToyArtErrorCodes.ReleaseNotOwner : ToyArtErrorCodes.NotTransferable,
+        });
     }
 
     private void SendIfAny(IProtocolMessage? message)

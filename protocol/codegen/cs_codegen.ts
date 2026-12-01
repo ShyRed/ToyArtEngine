@@ -11,8 +11,13 @@
  */
 
 import { GENERATED_NOTICE } from "./ts_codegen.ts";
-import { pascalCase, type ProtocolModel } from "./model.ts";
-import { type CsRecord, csType, initializer, xmlEscape } from "./cs_shared.ts";
+import { pascalCase, type ProtocolModel } from "../../packages/protocol/src/model.ts";
+import {
+  type CsRecord,
+  csType,
+  initializer,
+  xmlEscape,
+} from "../../packages/protocol/src/cs_shared.ts";
 import { CsValidationGenerator } from "./cs_validation_codegen.ts";
 import { CsJsonGenerator } from "./cs_json_codegen.ts";
 

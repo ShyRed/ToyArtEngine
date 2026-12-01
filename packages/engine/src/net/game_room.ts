@@ -18,9 +18,16 @@
  * @module
  */
 
-import { getLogger, isToyArtError, type ToyArtError } from "@toyart/core";
+import {
+  type EntityId,
+  getLogger,
+  isToyArtError,
+  type ToyArtError,
+  type World,
+} from "@toyart/core";
 import {
   type AccountInfo,
+  type EntityMessageDescriptor,
   type NetClient,
   type RealtimeClient,
   realtimeErrors,
@@ -28,9 +35,15 @@ import {
   type RoomInfo,
 } from "@toyart/net";
 import type { RestoreOutcome } from "./net_glue.ts";
+import {
+  type GameRoomExtras,
+  type InventoryView,
+  type LevelFlowState,
+  offlineRoomExtras,
+} from "./room_extras.ts";
 
-/** `game.room`: the Game's Room (M09 §11.2). */
-export interface GameRoom {
+/** `game.room`: the Game's Room (M09 §11.2; M10 §13.1 adds {@link GameRoomExtras}). */
+export interface GameRoom extends GameRoomExtras {
   /** "offline": no realtime (mode off, no server, or headless without one). */
   readonly status: RealtimeStatus | "offline";
   /** The joined Room, or null. */
@@ -72,6 +85,8 @@ export interface ConnectionState {
   readonly kickedReason: string;
   readonly attempt: number;
   readonly nextAttemptInMs: number | null;
+  /** M10 §11.2: a Level change runs (loading or waiting for `LevelStart`). */
+  readonly levelChanging: boolean;
 }
 
 /**
@@ -95,6 +110,7 @@ export function offlineGameRoom(): GameRoom {
   const offline = <T>(site: string): Promise<T> =>
     Promise.reject(realtimeErrors.notConnected({ site, status: "offline" }));
   return {
+    ...offlineRoomExtras(),
     status: "offline",
     info: null,
     playerId: null,
@@ -117,6 +133,11 @@ export interface RealtimeGameRoomOptions {
   readonly joinCode: string | null;
   /** The current Level's key (the default Level of create and quick join). */
   readonly currentLevel: () => string;
+  /**
+   * M10 §11.3: called once the engine's join through `joinCode` succeeded or found the Room gone
+   * (the browser glue removes `join=…` from the URL fragment).
+   */
+  readonly joinCodeUsed?: () => void;
 }
 
 /** `game.room` of a Game with a realtime client. */
@@ -137,6 +158,8 @@ export class RealtimeGameRoom implements GameRoom {
   /** The Account the connection was opened for. */
   #accountId: string | null = null;
   #disposed = false;
+  /** The M10 members (§13.1): offline until the glue sets the realtime ones. */
+  #extras: GameRoomExtras = offlineRoomExtras();
 
   constructor(options: RealtimeGameRoomOptions) {
     this.#client = options.client;
@@ -200,7 +223,18 @@ export class RealtimeGameRoom implements GameRoom {
       kickedReason: typeof reason === "string" ? reason : "",
       attempt: client.attempt,
       nextAttemptInMs: client.nextAttemptInMs,
+      levelChanging: !this.#offline && client.room !== null && client.levelFlow.phase !== "idle",
     };
+  }
+
+  /** Sets the M10 members (the realtime glue, once; §13.1). */
+  setExtras(extras: GameRoomExtras): void {
+    this.#extras = extras;
+  }
+
+  /** Tells the `onChange` listeners that something they read changed (the Level flow). */
+  changed(): void {
+    this.#notify();
   }
 
   list(level?: string): Promise<readonly RoomInfo[]> {
@@ -234,6 +268,59 @@ export class RealtimeGameRoom implements GameRoom {
   onChange(listener: (room: GameRoom) => void): () => void {
     this.#listeners.add(listener);
     return () => this.#listeners.delete(listener);
+  }
+
+  // ---- M10 §13.1: the extras the realtime glue sets (offline answers before) --------------------
+
+  get worldId(): string | null {
+    return this.#extras.worldId;
+  }
+
+  get hostPlayerId(): number | null {
+    return this.#extras.hostPlayerId;
+  }
+
+  get isHost(): boolean {
+    return this.#extras.isHost;
+  }
+
+  get levelFlow(): LevelFlowState {
+    return this.#extras.levelFlow;
+  }
+
+  get inventory(): InventoryView {
+    return this.#extras.inventory;
+  }
+
+  inviteLink(): string | null {
+    return this.#extras.inviteLink();
+  }
+
+  changeLevel(level: string, reason?: "change" | "restart" | "roundEnd"): Promise<void> {
+    return this.#extras.changeLevel(level, reason);
+  }
+
+  saveNow(): Promise<void> {
+    return this.#extras.saveNow();
+  }
+
+  requestOwnership(entity: EntityId): Promise<boolean> {
+    return this.#extras.requestOwnership(entity);
+  }
+
+  releaseOwnership(entity: EntityId): Promise<void> {
+    return this.#extras.releaseOwnership(entity);
+  }
+
+  sendEntityMessage<T>(entity: EntityId, message: EntityMessageDescriptor<T>, payload: T): void {
+    this.#extras.sendEntityMessage(entity, message, payload);
+  }
+
+  onEntityMessage<T>(
+    message: EntityMessageDescriptor<T>,
+    handler: (world: World, entity: EntityId, payload: T, fromPlayerId: number) => void,
+  ): () => void {
+    return this.#extras.onEntityMessage(message, handler);
   }
 
   /**
@@ -356,6 +443,7 @@ export class RealtimeGameRoom implements GameRoom {
           break;
         case "code":
           await this.#client.joinRoom({ joinCode: target.joinCode });
+          this.#joinCodeUsed(target.joinCode);
           break;
         case "id":
           await this.#client.joinRoom({ roomId: target.roomId });
@@ -368,11 +456,22 @@ export class RealtimeGameRoom implements GameRoom {
       if (reason === "full") {
         this.#setFull(target);
       } else if (reason === "notFound" && target.kind !== "quick") {
+        if (target.kind === "code") this.#joinCodeUsed(target.joinCode);
         this.#log.info(`The Room to join is gone; quick joining the current Level instead.`);
         await this.#engineJoin({ kind: "quick", level: this.#options.currentLevel() });
       } else {
         this.#warn("the automatic join", error);
       }
+    }
+  }
+
+  /** §11.3: the fragment's Join Code did its job (only the fragment's own code counts). */
+  #joinCodeUsed(joinCode: string): void {
+    if (joinCode !== this.#options.joinCode) return;
+    try {
+      this.#options.joinCodeUsed?.();
+    } catch (error) {
+      this.#warn("removing join= from the URL fragment", error);
     }
   }
 

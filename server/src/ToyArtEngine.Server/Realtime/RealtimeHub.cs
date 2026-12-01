@@ -30,6 +30,7 @@ internal sealed class RealtimeHub(
 {
     private readonly ConcurrentDictionary<RealtimeConnection, Task> _open = new();
     private int _count;
+    private volatile bool _shuttingDown;
 
     /// <summary>The root options.</summary>
     public ToyArtOptions Options { get; } = options.Value;
@@ -69,6 +70,12 @@ internal sealed class RealtimeHub(
 
     /// <summary>The <c>ToyArtEngine.Realtime</c> logger.</summary>
     public ILogger Logger { get; } = loggers.CreateLogger(ToyArtLogCategories.Realtime);
+
+    /// <summary>True once the host started stopping: new connections and Hellos are refused (TAE8917, M10 §10.7).</summary>
+    public bool IsShuttingDown => _shuttingDown;
+
+    /// <summary>Starts refusing new connections and Hellos (M10 §10.7 step 1).</summary>
+    public void BeginShutdown() => _shuttingDown = true;
 
     /// <summary>The number of open connections.</summary>
     public int Count => Volatile.Read(ref _count);

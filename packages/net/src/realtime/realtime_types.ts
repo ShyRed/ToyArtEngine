@@ -7,6 +7,12 @@
 
 import type { ToyArtError } from "@toyart/core";
 import type {
+  EntityMessageDescriptor,
+  GameActionDescriptor,
+  GameEventDescriptor,
+} from "../game/descriptors.ts";
+import type {
+  OwnershipReason,
   ProtocolMessage,
   ProtocolMessageType,
   RoomInfo,
@@ -94,6 +100,26 @@ export interface JoinedRoom {
   readonly playerId: number;
   readonly playerNetId: number;
   readonly joinedServerTick: number;
+  /**
+   * M10: the Room's Game World id ("" when persistence is off); from `RoomJoined`, then each
+   * `LevelStart`. A resume keeps the last value.
+   */
+  readonly worldId: string;
+  /** M10 §11.1: the host's Player id from `RoomJoined` (0 when none). */
+  readonly hostPlayerId: number;
+}
+
+/**
+ * Where the Room's Level flow stands for this client (M10 §11): "idle" (playing), "loading"
+ * (a `LevelChange` arrived; the Level is loading) or "waiting" (`LevelReady` sent, waiting for
+ * `LevelStart`).
+ */
+export interface RealtimeLevelFlow {
+  readonly phase: "idle" | "loading" | "waiting";
+  /** The running change's id (0 while idle). */
+  readonly changeId: number;
+  /** The Level the running change loads ("" while idle). */
+  readonly level: string;
 }
 
 /** The client's estimate of the server clock (NET-14). */
@@ -197,6 +223,59 @@ export interface RealtimeClient {
     handler: (data: Extract<ProtocolMessage, { type: T }>["data"]) => void,
   ): () => void;
   onStatus(listener: (client: RealtimeClient) => void): () => void;
+
+  // ---- M10 §12.2: Game Actions, events, Entity messages, ownership ----------------------------
+
+  /**
+   * Calls a Game Action in the current Room. Rejects with `GameActionError` (TAE8112) for
+   * `ok: false`, TAE8113 after `timeoutMs` (default 15 s), TAE8111 when not connected, TAE8114
+   * when the result payload does not decode; a lost connection rejects it like other requests.
+   */
+  callAction<Req, Res>(
+    action: GameActionDescriptor<Req, Res>,
+    request: Req,
+    options?: { readonly timeoutMs?: number },
+  ): Promise<Res>;
+  /** Game Actions waiting for their result. */
+  readonly pendingActions: number;
+  /** Calls `handler` for every `GameEvent` of this tag (unregistered tags are ignored). */
+  onEvent<T>(
+    event: GameEventDescriptor<T>,
+    handler: (payload: T, serverTick: number) => void,
+  ): () => void;
+  /** Sends an Entity message to the Owner of `netId` through the server. */
+  sendEntityMessage<T>(netId: number, message: EntityMessageDescriptor<T>, payload: T): void;
+  /** Asks to own the Entity `netId` (NET-09); resolves with the server's answer. */
+  requestOwnership(netId: number): Promise<OwnershipOutcome>;
+  /** Gives an owned Entity back to its default authority. */
+  releaseOwnership(netId: number): Promise<OwnershipOutcome>;
+  /**
+   * True when this client owns `netId` by the server's messages: its Player Character, granted
+   * and delegated Entities (ownership answers, Snapshot spawns and `EntityUpdate.owner`).
+   */
+  ownsNetId(netId: number): boolean;
+
+  // ---- M10 §11: the Room's Level flow ---------------------------------------------------------
+
+  /**
+   * The Level flow (M10 §11): a `LevelChange` makes it "loading" (owned updates stop until
+   * `LevelStart`), `sendLevelReady` "waiting", `LevelStart` "idle" again. A `RoomJoined` with a
+   * `levelChangeId` starts as "loading". The engine listens with `on("LevelChange")` and
+   * `on("LevelStart")`.
+   */
+  readonly levelFlow: RealtimeLevelFlow;
+  /** Tells the server this client loaded the Level of change `changeId` (`LevelReady`); TAE8111 when not connected. */
+  sendLevelReady(changeId: number, level: string): void;
+}
+
+/** The server's answer to an ownership request or release (M10 §12.2). */
+export interface OwnershipOutcome {
+  readonly granted: boolean;
+  /** The Owner after the answer (a Player id, or 0 for the server). */
+  readonly ownerPlayerId: number;
+  readonly reason: OwnershipReason;
+  /** The denial code (TAE8926-TAE8930); "" when granted. */
+  readonly code: string;
 }
 
 /** A Room's Component name table. */

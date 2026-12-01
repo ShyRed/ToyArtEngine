@@ -178,4 +178,79 @@ public static class ToyArtErrorCodes
 
     /// <summary>The same Account joined the Room from another connection; the older Player was replaced.</summary>
     public const string PlayerReplaced = "TAE8916";
+
+    /// <summary>A <c>Hello</c> or upgrade arrived while the server shuts down (M10 §10.7).</summary>
+    public const string ShuttingDown = "TAE8917";
+
+    /// <summary>A Level or Prefab document failed to parse; the Room runs it as a code Level (warning).</summary>
+    public const string LevelUnreadable = "TAE8918";
+
+    /// <summary>A Game Action tag no registered handler serves, or the Player is in no Room.</summary>
+    public const string UnknownGameTag = "TAE8919";
+
+    /// <summary>A Game payload failed its codec.</summary>
+    public const string GamePayloadMalformed = "TAE8920";
+
+    /// <summary>A Game Action was refused by the rate, cooldown or placed-character check.</summary>
+    public const string GameActionRefused = "TAE8921";
+
+    /// <summary>A Rule Handler did not finish within <c>Realtime:GameActionTimeout</c>.</summary>
+    public const string GameActionTimeout = "TAE8922";
+
+    /// <summary>A Rule Handler threw, or touched Room state off the Room thread.</summary>
+    public const string GameActionFailed = "TAE8923";
+
+    /// <summary>A Player has more than <c>Realtime:MaxPendingActionsPerPlayer</c> Game Actions running.</summary>
+    public const string TooManyPendingActions = "TAE8924";
+
+    /// <summary>The Game's registrations are invalid (startup).</summary>
+    public const string GameSetupInvalid = "TAE8925";
+
+    /// <summary>An ownership request for an unknown, Player Character or non-transferable Entity.</summary>
+    public const string NotTransferable = "TAE8926";
+
+    /// <summary>An ownership request for an Entity another Player holds.</summary>
+    public const string OwnershipHeld = "TAE8927";
+
+    /// <summary>An ownership request from too far away, or with an unplaced Player Character.</summary>
+    public const string OwnershipTooFar = "TAE8928";
+
+    /// <summary>An ownership request within <c>Realtime:OwnershipCooldown</c> of the last owner change.</summary>
+    public const string OwnershipCooldown = "TAE8929";
+
+    /// <summary>A release from a Player that does not own the Entity.</summary>
+    public const string ReleaseNotOwner = "TAE8930";
+
+    /// <summary>An Entity message was dropped (debug).</summary>
+    public const string EntityMessageDropped = "TAE8931";
+
+    /// <summary>A Level change was refused (not allowed, invalid key, change in progress).</summary>
+    public const string LevelChangeRefused = "TAE8932";
+
+    /// <summary>An inventory slot index outside the inventory.</summary>
+    public const string InventoryInvalidSlot = "TAE8933";
+
+    /// <summary>Fewer items than asked for.</summary>
+    public const string InventoryNotEnough = "TAE8934";
+
+    /// <summary>No room in the inventory for a move or split.</summary>
+    public const string InventoryFull = "TAE8935";
+
+    /// <summary>An item the item catalog does not know.</summary>
+    public const string UnknownItem = "TAE8936";
+
+    /// <summary>A persistence batch failed to write (retried once).</summary>
+    public const string PersistenceWriteFailed = "TAE8937";
+
+    /// <summary>A Game World or Player save failed to load; the Room runs without persistence.</summary>
+    public const string PersistenceLoadFailed = "TAE8938";
+
+    /// <summary>The graceful shutdown ran out of <c>Persistence:ShutdownTimeout</c> (warning).</summary>
+    public const string ShutdownIncomplete = "TAE8939";
+
+    /// <summary>A Chunk has <c>Persistence:MaxEditOpsPerChunk</c> Edit ops already.</summary>
+    public const string EditLayerLimit = "TAE8940";
+
+    /// <summary>Members were still loading when a Level change's ready timeout passed (information).</summary>
+    public const string LevelReadyTimeout = "TAE8941";
 }

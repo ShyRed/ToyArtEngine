@@ -1698,21 +1698,108 @@ tween(world, toy, "mesh.offset.rotationDeg.y", { by: 90, duration: 1 }); // Afte
 - Fix: await `connect()` first, or wait until `game.room.status` is `"connected"`
   (`game.room.onChange`).
 
+<a id="tae8112"></a>
+
+## TAE8112 Game Action failed
+
+- Level: error (`callAction` / `game.actions.call` reject with a `GameActionError`)
+- Factory: `GameActionError` in `@toyart/net` (`realtimeErrorTemplates.gameActionFailed`)
+- Raised by: a `GameActionResult{ ok: false }`; `error.gameError` holds the server's code (a Game
+  code such as `TOY1001`, or an engine code TAE8919-TAE8936), String Table key and parameters
+- Fix: show `game.actions.localize(error)` to the Player; when the code names a precondition (out of
+  reach, inventory full, …), fix the request.
+
+<a id="tae8113"></a>
+
+## TAE8113 Game Action timed out
+
+- Level: error (the call rejects)
+- Factory: `realtimeErrors.gameActionTimeout` in `@toyart/net`
+- Raised by: `callAction` when no `GameActionResult` arrived within `timeoutMs` (default 15 s)
+- Fix: retry later; pass a longer `timeoutMs` for actions whose handler is slow on purpose.
+
+<a id="tae8114"></a>
+
+## TAE8114 Game payload invalid
+
+- Level: error (thrown on send; the call rejects or the event is dropped on receive)
+- Factory: `realtimeErrors.gamePayloadInvalid` in `@toyart/net`
+- Raised by: a generated `PayloadCodec` when a request, result, event or Entity message payload
+  breaks the schema's limits, is malformed, or has trailing bytes; `details.path` names the field
+- Fix: send values within the schema's limits, and run the Game's codegen so client and server share
+  one `protocol/schema.ts`.
+
+<a id="tae8115"></a>
+
+## TAE8115 Networked Entity missing
+
+- Level: warn (once per Stable ID; the record is kept, not shown)
+- Factory: `realtimeErrors.networkedEntityMissing` in `@toyart/net`
+- Raised by: replication when an `EntitySpawn.stableId` names no Entity of the loaded World
+- Fix: deploy the client and the server with the same Level documents, then reload.
+
+<a id="tae8116"></a>
+
+## TAE8116 Edit op failed
+
+- Level: warn (once per op; the op is skipped)
+- Factory: `realtimeErrors.editOpFailed` in `@toyart/net`
+- Raised by: replication when an `EditOps` entry cannot be applied (its Prefab is not loaded, its
+  Stable ID names no Entity, a blob does not decode)
+- Fix: ship every Prefab the Game World places with the client (the Asset Manifest).
+
+<a id="tae8117"></a>
+
+## TAE8117 Level change failed
+
+- Level: error (the client leaves the Room)
+- Factory: `realtimeErrors.levelChangeFailed` in `@toyart/net`
+- Raised by: the engine when the Level of a `LevelChange` cannot be loaded
+- Fix: ship the Level with the client; change Levels only to Levels every client has.
+
+<a id="tae8118"></a>
+
+## TAE8118 Data table invalid
+
+- Level: error (`game.tables.get` rejects; `problems` lists the rows)
+- Factory: `realtimeErrors.dataTableInvalid` in `@toyart/net`
+- Raised by: `game.tables.get(descriptor)` when the `dataTable` Asset is missing or a row fails the
+  row struct of the Game protocol
+- Fix: fix the listed rows in `content/tables/<name>.table.json`, or update the row struct in
+  `protocol/schema.ts` and run the codegen.
+
 <a id="tae8201"></a>
 
 ## TAE8201 Breaking protocol change without a version bump
 
 - Level: error (`deno task codegen` and `codegen:check` exit 1)
-- Factory: `codegenErrors.breakingProtocolChange` in `protocol/codegen/codegen_errors.ts`
+- Factory: `codegenErrors.breakingProtocolChange` in `@toyart/protocol`
 - Raised by: `protocol/codegen.ts` when `protocol/schema.ts` differs from
-  `protocol/protocol.lock.json` at the same `protocolVersion` by a removed, renamed, reordered or
-  retyped field (a limit change is not a type change), a changed message id, a removed message or
-  struct, or a removed or reordered enum value; also when `protocolVersion` is lower than the lock's
+  `protocol/protocol.lock.json` (or the Game codegen when a Game's `protocol/schema.ts` differs from
+  its `protocol/protocol.lock.json`) at the same `protocolVersion` by a removed, renamed, reordered or
+  retyped field (a limit change is not a type change), a changed message id or Game tag, a removed
+  message, struct, Game Action, event or Entity message, or a removed or reordered enum value; also when `protocolVersion` is lower than the lock's
 - Why: clients and servers of the same `protocolVersion` must understand each other; appending
   fields, messages, structs and enum values keeps that true
   ([ADR 0068](adr/0068-typed-messagepack-codec-and-a-protocol-lock.md)).
 - Fix: undo the change, or bump `protocolVersion` in `protocol/schema.ts` and run
   `deno task codegen` (a higher version rewrites the lock).
+
+<a id="tae8202"></a>
+
+## TAE8202 Invalid Game protocol
+
+- Level: error (the Game codegen exits 1)
+- Factory: `codegenErrors.gameProtocolInvalid` in `@toyart/protocol`
+- Raised by: `game_codegen.ts` (and `deno task codegen` for the template's Game protocol) when a
+  Game's `protocol/schema.ts` breaks a DSL rule: a tag outside 10000-2147483647 or used twice,
+  `message(...)` or a `messages` export in a Game schema, a data table key that is not a string field
+  of its row, an Asset ID that is not `table.<kebab-name>`, a server-visible Component field that is
+  not a scalar, string or optional of those, an error code longer than 16 or a key longer than 128
+  characters, or any rule of the engine DSL (names, limits, exported types); every problem is listed
+- Why: Game payloads travel as tagged bytes in engine envelopes; tags below 10000 belong to the
+  engine ([ADR 0072](adr/0072-game-protocols-travel-as-tagged-payloads.md)).
+- Fix: fix every listed problem in the Game's `protocol/schema.ts` and run the codegen again.
 
 <a id="tae8501"></a>
 
@@ -2196,6 +2283,266 @@ tween(world, toy, "mesh.offset.rotationDeg.y", { by: 90, duration: 1 }); // Afte
   or device)
 - Fix: play one tab per Account; to test several Players in one browser use
   `deno task dev --clients N`, where every tab is its own guest.
+
+<a id="tae8917"></a>
+
+## TAE8917 Server shutting down
+
+- Level: `Refused{ reason: "shuttingDown" }`, then close (the client reconnects with backoff)
+- Factory: `ServerErrors.ShuttingDown` in `ToyArtEngine.Server`
+- Raised by: a new realtime connection or a `Hello` after the host started stopping (SIGTERM,
+  graceful shutdown, M10 §10.7)
+- Fix: nothing; reconnect after the restart. Players of the Game World rejoin at their saved position.
+
+<a id="tae8918"></a>
+
+## TAE8918 Level unreadable
+
+- Level: warning log (once per key and document revision); the Room runs the Level as a code Level
+- Factory: `ServerErrors.LevelUnreadable` in `ToyArtEngine.Server`
+- Raised by: the Level catalog when a Level or Prefab document fails to parse, or a networked Entity
+  is a nested Prefab instance (not networked in M10)
+- Fix: fix the document (`deno task assets:check`), and keep `networked` on Level entries or Prefab
+  roots.
+
+<a id="tae8919"></a>
+
+## TAE8919 Unknown Game Action
+
+- Level: `GameActionResult{ ok: false }` with key `engine.errors.notInRoom` or
+  `engine.errors.unknownAction` (the client reports TAE8112)
+- Factory: `ServerErrors.UnknownGameTag` in `ToyArtEngine.Server`
+- Raised by: a `GameAction` from a Player in no Room, or with a tag no registered handler serves
+- Fix: join a Room first; register a handler with `AddGameActionHandler` for every action the client
+  calls.
+
+<a id="tae8920"></a>
+
+## TAE8920 Game payload malformed
+
+- Level: `GameActionResult{ ok: false }` (key `engine.errors.gamePayloadMalformed`) or a dropped
+  Entity message; debug log
+- Factory: `ServerErrors.GamePayloadMalformed` in `ToyArtEngine.Server`
+- Raised by: a Game payload that fails the generated codec (limits, types, trailing bytes)
+- Fix: send payloads produced by the Game's generated code of the same schema.
+
+<a id="tae8921"></a>
+
+## TAE8921 Game Action refused
+
+- Level: `GameActionResult{ ok: false }` (key `engine.errors.gameActionRefused`)
+- Factory: `ServerErrors.GameActionRefused` in `ToyArtEngine.Server`
+- Raised by: the engine's checks before a Rule Handler (SEC-08): the per-Player rate
+  (`GameActionOptions.MaxPerSecond`), the cooldown, or an unplaced Player Character
+  (`RequirePlacedCharacter`)
+- Fix: call the action less often, or wait until the Player Character is placed.
+
+<a id="tae8922"></a>
+
+## TAE8922 Game Action timed out
+
+- Level: `GameActionResult{ ok: false }` (key `engine.errors.gameActionTimeout`); warning log
+- Factory: `ServerErrors.GameActionTimeout` in `ToyArtEngine.Server`
+- Raised by: a Rule Handler not completed within `Realtime:GameActionTimeout` (10 s); a later
+  completion is ignored
+- Fix: keep handlers short, or raise `ToyArt:Realtime:GameActionTimeout`.
+
+<a id="tae8923"></a>
+
+## TAE8923 Game Action failed
+
+- Level: `GameActionResult{ ok: false }` (key `engine.errors.gameActionFailed`); error log with the
+  action, the Player and the exception
+- Factory: `ServerErrors.GameActionFailed` in `ToyArtEngine.Server`
+- Raised by: a Rule Handler that threw, or (in Development) touched Room state off the Room thread
+  after `ConfigureAwait(false)` ([ADR 0073](adr/0073-rule-handlers-run-on-the-room-thread.md))
+- Fix: fix the handler; never use `ConfigureAwait(false)` before touching the Room.
+
+<a id="tae8924"></a>
+
+## TAE8924 Too many pending Game Actions
+
+- Level: `GameActionResult{ ok: false }` (key `engine.errors.tooManyPendingActions`)
+- Factory: `ServerErrors.TooManyPendingActions` in `ToyArtEngine.Server`
+- Raised by: a `GameAction` while the Player already has `Realtime:MaxPendingActionsPerPlayer` (8)
+  running
+- Fix: wait for results before calling again, or raise the limit.
+
+<a id="tae8925"></a>
+
+## TAE8925 Game setup invalid
+
+- Level: error; the host fails to start (`MapToyArtEngine`)
+- Factory: `ServerErrors.GameSetupInvalid` in `ToyArtEngine.Server`
+- Raised by: startup validation of the Game's registrations: two handlers for one tag, a handler for
+  a tag no registered protocol defines, a Game protocol with a tag below 10000, two protocols sharing
+  a tag, a registered data table the content does not have or whose rows do not parse (the problem
+  names the row index and field)
+- Fix: fix every listed registration in `Program.cs`, the Game schema or `content/tables/`.
+
+<a id="tae8926"></a>
+
+## TAE8926 Entity not transferable
+
+- Level: `OwnershipChanged{ granted: false, reason: "denied", code }`; debug log
+- Factory: `ServerErrors.NotTransferable` in `ToyArtEngine.Server`
+- Raised by: `RequestOwnership` for an unknown Net Id, a Player Character, an Entity without
+  `networked.transferable`, or from a Player in no Room
+- Fix: set `networked.transferable` on the Entity, or do not request it.
+
+<a id="tae8927"></a>
+
+## TAE8927 Entity held by another Player
+
+- Level: `OwnershipChanged{ granted: false, reason: "denied", code }`
+- Factory: `ServerErrors.OwnershipHeld` in `ToyArtEngine.Server`
+- Raised by: `RequestOwnership` for an Entity another Player holds; the first valid request in a
+  Tick wins, later ones in the same Tick get this code
+- Fix: wait until the holder releases it (or it goes idle, or the holder leaves).
+
+<a id="tae8928"></a>
+
+## TAE8928 Entity too far away
+
+- Level: `OwnershipChanged{ granted: false, reason: "denied", code }`
+- Factory: `ServerErrors.OwnershipTooFar` in `ToyArtEngine.Server`
+- Raised by: `RequestOwnership` when the requester's Player Character is unplaced or farther than
+  `Realtime:MaxOwnershipDistance` (4 m)
+- Fix: move closer before requesting, or raise the distance.
+
+<a id="tae8929"></a>
+
+## TAE8929 Ownership cooldown
+
+- Level: `OwnershipChanged{ granted: false, reason: "denied", code }`
+- Factory: `ServerErrors.OwnershipCooldown` in `ToyArtEngine.Server`
+- Raised by: `RequestOwnership` within `Realtime:OwnershipCooldown` (250 ms) of the Entity's last
+  owner change
+- Fix: retry after the cooldown.
+
+<a id="tae8930"></a>
+
+## TAE8930 Release by a non-Owner
+
+- Level: `OwnershipChanged{ granted: false, reason: "denied", code }`
+- Factory: `ServerErrors.ReleaseNotOwner` in `ToyArtEngine.Server`
+- Raised by: `ReleaseOwnership` from a Player that does not own the Entity (or is in no Room)
+- Fix: release only Entities this client owns (`ownershipOf(world, entity) === "local"`).
+
+<a id="tae8931"></a>
+
+## TAE8931 Entity message dropped
+
+- Level: debug log; counter `toyart.realtime.entity_messages{ outcome }`
+- Factory: `ServerErrors.EntityMessageDropped` in `ToyArtEngine.Server`
+- Raised by: an `EntityMessage` to an unknown Net Id, to an Entity whose Owner is the server or not
+  connected, or one a registered `IEntityMessageHandler` dropped
+- Fix: send messages only to replicated Entities; a handler's `Drop` verdict is intended.
+
+<a id="tae8932"></a>
+
+## TAE8932 Level change refused
+
+- Level: `GameActionResult{ ok: false }` of `ChangeLevel` (key `engine.errors.levelChangeRefused`),
+  or a failed `ChangeLevelAsync`
+- Factory: `ServerErrors.LevelChangeRefused` in `ToyArtEngine.Server`
+- Raised by: a Level change not allowed by `Realtime:LevelChange` (`Host`, `AnyPlayer`,
+  `ServerOnly`), with an invalid Level key, or while another change runs
+- Fix: change Level as the host (or allow `AnyPlayer`), wait for the running change, and use a valid
+  Level key.
+
+<a id="tae8933"></a>
+
+## TAE8933 Invalid inventory slot
+
+- Level: `GameActionResult{ ok: false }` (key `engine.inventory.invalidSlot`)
+- Factory: `ServerErrors.InventoryInvalidSlot` in `ToyArtEngine.Server`
+- Raised by: `InventoryMove`, `InventoryDiscard` or `IInventory.Move`/`RemoveAt` with a slot outside
+  `0..Inventory:Slots - 1`
+- Fix: use a slot index of the inventory.
+
+<a id="tae8934"></a>
+
+## TAE8934 Not enough items
+
+- Level: `GameActionResult{ ok: false }` (key `engine.inventory.notEnough`)
+- Factory: `ServerErrors.InventoryNotEnough` in `ToyArtEngine.Server`
+- Raised by: a move, split or discard of more items than the slot holds
+- Fix: ask for at most the count the inventory shows.
+
+<a id="tae8935"></a>
+
+## TAE8935 Inventory full
+
+- Level: `GameActionResult{ ok: false }` (key `engine.inventory.full`)
+- Factory: `ServerErrors.InventoryFull` in `ToyArtEngine.Server`
+- Raised by: a move or split with no free slot and no stack with room
+- Fix: free a slot first.
+
+<a id="tae8936"></a>
+
+## TAE8936 Unknown item
+
+- Level: `GameActionResult{ ok: false }` (key `engine.errors.unknownItem`) from a Rule Handler
+- Factory: `EngineGameErrors.UnknownItem` (the Game error) and `ServerErrors.UnknownItem` in
+  `ToyArtEngine.Server`
+- Raised by: a Rule Handler that returns `EngineGameErrors.UnknownItem` for an item the
+  `IItemCatalog` does not know (check `IItemCatalog.Exists` before `IInventory.Add`). The engine
+  itself does not answer it: `IInventory.Add` of an unknown item changes nothing and reports the whole
+  count as `Overflow`, and no built-in action adds items. The default catalog knows every non-empty id
+  of at most 64 characters.
+- Fix: add the item to the Game's catalog (`AddItemCatalog`), or fix the id.
+
+<a id="tae8937"></a>
+
+## TAE8937 Persistence write failed
+
+- Level: error log; counter `toyart.persistence.failures`
+- Factory: `ServerErrors.PersistenceWriteFailed` in `ToyArtEngine.Server`
+- Raised by: the persistence writer when a batch fails to commit; it retries once, and the Room keeps
+  the records dirty until a commit succeeds
+- Fix: check the database file's disk and permissions (`ToyArt:Storage:DatabasePath`).
+
+<a id="tae8938"></a>
+
+## TAE8938 Persistence load failed
+
+- Level: error log; the Room runs without persistence for that Game World (nothing is written, so
+  nothing is overwritten)
+- Factory: `ServerErrors.PersistenceLoadFailed` in `ToyArtEngine.Server`
+- Raised by: a Game World or Player save that fails to load when a Room opens, a Player joins or the
+  Level changes ([ADR 0075](adr/0075-game-world-persistence-with-edit-layers.md))
+- Fix: check the database, then restart the server.
+
+<a id="tae8939"></a>
+
+## TAE8939 Shutdown incomplete
+
+- Level: warning log listing what was not written
+- Factory: `ServerErrors.ShutdownIncomplete` in `ToyArtEngine.Server`
+- Raised by: the graceful shutdown when final batches, Player saves or the writer's drain take longer
+  than `ToyArt:Persistence:ShutdownTimeout` (10 s)
+- Fix: raise the timeout, or check why the database is slow.
+
+<a id="tae8940"></a>
+
+## TAE8940 Edit Layer limit reached
+
+- Level: the Edit Layer operation fails (`IEditLayers.Place`/`Remove`/`Modify` throw); warning log
+- Factory: `ServerErrors.EditLayerLimit` in `ToyArtEngine.Server`
+- Raised by: an Edit op in a Chunk that already has `ToyArt:Persistence:MaxEditOpsPerChunk` (4096)
+  ops (Edit Layers are not compacted in M10)
+- Fix: raise the limit, or place fewer Entities in one Chunk.
+
+<a id="tae8941"></a>
+
+## TAE8941 Level ready timeout
+
+- Level: information log listing the members still loading
+- Factory: `ServerErrors.LevelReadyTimeout` in `ToyArtEngine.Server`
+- Raised by: a Level change whose `Realtime:LevelReadyTimeout` (30 s) passed before every connected
+  member sent `LevelReady`; play starts, late members start when they report
+- Fix: nothing for one slow client; lower or raise the timeout for the Game.
 
 <a id="tae9001"></a>
 

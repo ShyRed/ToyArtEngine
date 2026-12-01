@@ -1,12 +1,12 @@
 {
-  "protocolVersion": 1,
-  "schemaHash": "1c322d7d4c338c8c",
+  "protocolVersion": 2,
+  "schemaHash": "7246472f9a239428",
   "messages": [
     {
       "id": 1,
       "name": "Ping",
       "direction": "toServer",
-      "fields": [{ "name": "clientTimeMs", "type": "int64" }]
+      "fields": [{ "name": "clientTimeMs", "type": "int64" }, { "name": "rttMs", "type": "int32" }]
     },
     {
       "id": 2,
@@ -124,7 +124,11 @@
         { "name": "playerId", "type": "int32" },
         { "name": "playerNetId", "type": "uint32" },
         { "name": "serverTick", "type": "uint32" },
-        { "name": "componentNames", "type": "array<struct:ComponentName>" }
+        { "name": "componentNames", "type": "array<struct:ComponentName>" },
+        { "name": "spawn", "type": "optional<struct:NetTransform>" },
+        { "name": "worldId", "type": "string" },
+        { "name": "hostPlayerId", "type": "int32" },
+        { "name": "levelChangeId", "type": "uint32" }
       ]
     },
     {
@@ -199,6 +203,125 @@
         { "name": "code", "type": "string" },
         { "name": "message", "type": "string" }
       ]
+    },
+    {
+      "id": 19,
+      "name": "GameAction",
+      "direction": "toServer",
+      "fields": [
+        { "name": "requestId", "type": "uint32" },
+        { "name": "actionTag", "type": "int32" },
+        { "name": "payload", "type": "bytes" }
+      ]
+    },
+    {
+      "id": 20,
+      "name": "GameActionResult",
+      "direction": "toClient",
+      "fields": [
+        { "name": "requestId", "type": "uint32" },
+        { "name": "actionTag", "type": "int32" },
+        { "name": "ok", "type": "bool" },
+        { "name": "payload", "type": "bytes" },
+        { "name": "error", "type": "optional<struct:GameError>" }
+      ]
+    },
+    {
+      "id": 21,
+      "name": "GameEvent",
+      "direction": "toClient",
+      "fields": [
+        { "name": "serverTick", "type": "uint32" },
+        { "name": "eventTag", "type": "int32" },
+        { "name": "payload", "type": "bytes" }
+      ]
+    },
+    {
+      "id": 22,
+      "name": "EntityMessage",
+      "direction": "toServer",
+      "fields": [
+        { "name": "netId", "type": "uint32" },
+        { "name": "messageTag", "type": "int32" },
+        { "name": "payload", "type": "bytes" }
+      ]
+    },
+    {
+      "id": 23,
+      "name": "EntityMessageDelivery",
+      "direction": "toClient",
+      "fields": [
+        { "name": "serverTick", "type": "uint32" },
+        { "name": "fromPlayerId", "type": "int32" },
+        { "name": "netId", "type": "uint32" },
+        { "name": "messageTag", "type": "int32" },
+        { "name": "payload", "type": "bytes" }
+      ]
+    },
+    {
+      "id": 24,
+      "name": "RequestOwnership",
+      "direction": "toServer",
+      "fields": [{ "name": "requestId", "type": "uint32" }, { "name": "netId", "type": "uint32" }]
+    },
+    {
+      "id": 25,
+      "name": "ReleaseOwnership",
+      "direction": "toServer",
+      "fields": [{ "name": "requestId", "type": "uint32" }, { "name": "netId", "type": "uint32" }]
+    },
+    {
+      "id": 26,
+      "name": "OwnershipChanged",
+      "direction": "toClient",
+      "fields": [
+        { "name": "requestId", "type": "uint32" },
+        { "name": "netId", "type": "uint32" },
+        { "name": "ownerPlayerId", "type": "int32" },
+        { "name": "granted", "type": "bool" },
+        { "name": "reason", "type": "enum:OwnershipReason" },
+        { "name": "code", "type": "string" },
+        { "name": "state", "type": "optional<struct:EntityState>" }
+      ]
+    },
+    {
+      "id": 27,
+      "name": "EditOps",
+      "direction": "toClient",
+      "fields": [
+        { "name": "worldId", "type": "string" },
+        { "name": "full", "type": "bool" },
+        { "name": "ops", "type": "array<struct:EditOp>" }
+      ]
+    },
+    {
+      "id": 28,
+      "name": "LevelChange",
+      "direction": "toClient",
+      "fields": [
+        { "name": "changeId", "type": "uint32" },
+        { "name": "level", "type": "string" },
+        { "name": "reason", "type": "enum:LevelChangeReason" },
+        { "name": "readyTimeoutMs", "type": "int32" }
+      ]
+    },
+    {
+      "id": 29,
+      "name": "LevelReady",
+      "direction": "toServer",
+      "fields": [{ "name": "changeId", "type": "uint32" }, { "name": "level", "type": "string" }]
+    },
+    {
+      "id": 30,
+      "name": "LevelStart",
+      "direction": "toClient",
+      "fields": [
+        { "name": "changeId", "type": "uint32" },
+        { "name": "level", "type": "string" },
+        { "name": "worldId", "type": "string" },
+        { "name": "spawn", "type": "optional<struct:NetTransform>" },
+        { "name": "serverTick", "type": "uint32" }
+      ]
     }
   ],
   "structs": [
@@ -218,18 +341,6 @@
       "fields": [{ "name": "componentId", "type": "int32" }, { "name": "name", "type": "string" }]
     },
     {
-      "name": "EntitySpawn",
-      "fields": [
-        { "name": "netId", "type": "uint32" },
-        { "name": "ownerPlayerId", "type": "int32" },
-        { "name": "prefab", "type": "string" },
-        { "name": "level", "type": "string" },
-        { "name": "transform", "type": "struct:NetTransform" },
-        { "name": "velocity", "type": "struct:NetVector" },
-        { "name": "components", "type": "array<struct:ComponentBlob>" }
-      ]
-    },
-    {
       "name": "NetTransform",
       "fields": [
         { "name": "chunkX", "type": "int32" },
@@ -238,6 +349,19 @@
         { "name": "y", "type": "int32" },
         { "name": "z", "type": "int32" },
         { "name": "rotation", "type": "uint32" }
+      ]
+    },
+    {
+      "name": "EntitySpawn",
+      "fields": [
+        { "name": "netId", "type": "uint32" },
+        { "name": "ownerPlayerId", "type": "int32" },
+        { "name": "prefab", "type": "string" },
+        { "name": "level", "type": "string" },
+        { "name": "transform", "type": "struct:NetTransform" },
+        { "name": "velocity", "type": "struct:NetVector" },
+        { "name": "components", "type": "array<struct:ComponentBlob>" },
+        { "name": "stableId", "type": "string" }
       ]
     },
     {
@@ -260,7 +384,8 @@
         { "name": "velocity", "type": "optional<struct:NetVector>" },
         { "name": "level", "type": "optional<string>" },
         { "name": "components", "type": "array<struct:ComponentBlob>" },
-        { "name": "removedComponents", "type": "array<int32>" }
+        { "name": "removedComponents", "type": "array<int32>" },
+        { "name": "owner", "type": "optional<int32>" }
       ]
     },
     {
@@ -275,6 +400,43 @@
         { "name": "components", "type": "array<struct:ComponentBlob>" },
         { "name": "removedComponents", "type": "array<int32>" }
       ]
+    },
+    {
+      "name": "GameError",
+      "fields": [
+        { "name": "code", "type": "string" },
+        { "name": "key", "type": "string" },
+        { "name": "params", "type": "array<struct:GameErrorParam>" }
+      ]
+    },
+    {
+      "name": "GameErrorParam",
+      "fields": [{ "name": "name", "type": "string" }, { "name": "value", "type": "string" }]
+    },
+    {
+      "name": "EntityState",
+      "fields": [
+        { "name": "transform", "type": "struct:NetTransform" },
+        { "name": "velocity", "type": "struct:NetVector" },
+        { "name": "components", "type": "array<struct:ComponentBlob>" }
+      ]
+    },
+    {
+      "name": "EditOp",
+      "fields": [
+        { "name": "chunkX", "type": "int32" },
+        { "name": "chunkZ", "type": "int32" },
+        { "name": "seq", "type": "uint32" },
+        { "name": "kind", "type": "enum:EditOpKind" },
+        { "name": "stableId", "type": "string" },
+        { "name": "prefab", "type": "string" },
+        { "name": "transform", "type": "optional<struct:NetTransform>" },
+        { "name": "components", "type": "array<struct:ComponentBlob>" }
+      ]
+    },
+    {
+      "name": "InventorySlot",
+      "fields": [{ "name": "itemId", "type": "string" }, { "name": "count", "type": "int32" }]
     }
   ],
   "enums": [
@@ -287,12 +449,21 @@
         "jsonDebugDisabled",
         "helloTimeout",
         "serverFull",
-        "malformed"
+        "malformed",
+        "shuttingDown"
       ]
     },
     {
       "name": "RoomRefusalReason",
-      "values": ["notFound", "full", "roomLimit", "singlePlayer", "invalidLevel", "busy"]
+      "values": [
+        "notFound",
+        "full",
+        "roomLimit",
+        "singlePlayer",
+        "invalidLevel",
+        "busy",
+        "levelUnavailable"
+      ]
     },
     {
       "name": "LeaveReason",
@@ -310,6 +481,66 @@
         "timeout",
         "serverShutdown"
       ]
+    },
+    {
+      "name": "OwnershipReason",
+      "values": [
+        "requested",
+        "denied",
+        "released",
+        "delegated",
+        "ownerLeft",
+        "revoked",
+        "levelChange",
+        "idle"
+      ]
+    },
+    { "name": "EditOpKind", "values": ["place", "remove", "modify", "terrain", "kitPiece"] },
+    { "name": "LevelChangeReason", "values": ["change", "restart", "roundEnd"] }
+  ],
+  "gameActions": [
+    {
+      "tag": 100,
+      "name": "ChangeLevel",
+      "request": [
+        { "name": "level", "type": "string" },
+        { "name": "reason", "type": "enum:LevelChangeReason" }
+      ],
+      "result": []
+    },
+    {
+      "tag": 101,
+      "name": "SaveNow",
+      "request": [],
+      "result": [{ "name": "savedAtMs", "type": "int64" }]
+    },
+    {
+      "tag": 110,
+      "name": "InventoryMove",
+      "request": [
+        { "name": "fromSlot", "type": "int32" },
+        { "name": "toSlot", "type": "int32" },
+        { "name": "count", "type": "int32" }
+      ],
+      "result": []
+    },
+    {
+      "tag": 111,
+      "name": "InventoryDiscard",
+      "request": [{ "name": "slot", "type": "int32" }, { "name": "count", "type": "int32" }],
+      "result": []
     }
-  ]
+  ],
+  "gameEvents": [
+    { "tag": 150, "name": "Saved", "fields": [{ "name": "savedAtMs", "type": "int64" }] },
+    {
+      "tag": 151,
+      "name": "InventoryChanged",
+      "fields": [
+        { "name": "revision", "type": "uint32" },
+        { "name": "slots", "type": "array<struct:InventorySlot>" }
+      ]
+    }
+  ],
+  "entityMessages": []
 }

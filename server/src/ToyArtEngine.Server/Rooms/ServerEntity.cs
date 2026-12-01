@@ -65,8 +65,55 @@ internal sealed class ServerEntity
     /// <summary>The per-Room Net Id.</summary>
     public uint NetId { get; }
 
-    /// <summary>The Owner's Player id (0 = the server).</summary>
-    public int OwnerPlayerId { get; }
+    /// <summary>The Owner's Player id (0 = the server). Changed only through the Room's ownership methods (M10 §6).</summary>
+    public int OwnerPlayerId { get; set; }
+
+    /// <summary>The Stable ID of a networked Level or Edit Layer Entity; "" for Player Characters (M10 §6.1).</summary>
+    public string StableId { get; set; } = "";
+
+    /// <summary>True for <c>networked { simulation: "delegated" }</c>: a Player simulates it (§6.3).</summary>
+    public bool Delegated { get; set; }
+
+    /// <summary>True when Players may request ownership (§6.2).</summary>
+    public bool Transferable { get; set; }
+
+    /// <summary>True when the state is saved with the Game World (§10).</summary>
+    public bool Persist { get; set; }
+
+    /// <summary>The Player that holds it by request (0 = not held).</summary>
+    public int HeldByPlayerId { get; set; }
+
+    /// <summary>The Tick of the last owner change.</summary>
+    public uint OwnerChangedTick { get; set; }
+
+    /// <summary>Server Unix ms of the last owner change (the ownership cooldown); <see cref="long.MinValue"/> when never.</summary>
+    public long LastOwnerChangeMs { get; set; } = long.MinValue;
+
+    /// <summary>Server Unix ms of the last owned state the Owner sent (the held idle timeout).</summary>
+    public long LastOwnedUpdateMs { get; set; }
+
+    /// <summary>True for a Player Character record.</summary>
+    public bool IsPlayerCharacter { get; set; }
+
+    /// <summary>The packed Chunk Key of the Entity's Chunk (<c>ChunkKey.Id</c>) for the Chunk index; 0 while unplaced.</summary>
+    public long ChunkKeyId { get; set; }
+
+    /// <summary>True for a networked Level or Edit Layer Entity: bound by Stable ID, its Prefab and Level fixed (M10 §6.4).</summary>
+    public bool IsLevelBound => StableId.Length > 0;
+
+    /// <summary>
+    /// The reason the next delegation of this Entity reports (§6.3): <see cref="OwnershipReason.OwnerLeft"/>
+    /// after its Owner left or dropped, else <see cref="OwnershipReason.Delegated"/>.
+    /// </summary>
+    public OwnershipReason AssignReason { get; set; } = OwnershipReason.Delegated;
+
+    /// <summary>The last accepted state as handed to a new Owner (<c>OwnershipChanged.state</c>).</summary>
+    public EntityState State() => new()
+    {
+        Transform = Transform?.ToNet() ?? new NetTransform(),
+        Velocity = Velocity.ToNet(),
+        Components = AllBlobs(),
+    };
 
     /// <summary>The Prefab the Owner reported on its first update ("" when none).</summary>
     public string Prefab { get; set; } = "";

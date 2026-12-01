@@ -18,10 +18,10 @@
  * @module
  */
 
-import { enumType, message, type MessageDef, struct, t } from "./dsl.ts";
+import { enumType, gameAction, gameEvent, message, type MessageDef, struct, t } from "./dsl.ts";
 
 /** The protocol version the handshake compares (NET-21). Bump it for a breaking change. */
-export const protocolVersion = 1;
+export const protocolVersion = 2;
 
 // ---- Enums -----------------------------------------------------------------
 
@@ -39,6 +39,7 @@ export const RefusalReason = enumType("RefusalReason", "Why the server refused a
   "helloTimeout",
   "serverFull",
   "malformed",
+  "shuttingDown",
 ]);
 
 /** Why a create or join failed. */
@@ -49,6 +50,7 @@ export const RoomRefusalReason = enumType("RoomRefusalReason", "Why a create or 
   "singlePlayer",
   "invalidLevel",
   "busy",
+  "levelUnavailable",
 ]);
 
 /** Why a Player left a Room. */
@@ -81,6 +83,29 @@ export const CorrectionReason = enumType(
   "Which sanity check corrected an owned update.",
   ["speed", "teleport", "outOfBounds"],
 );
+
+/** Why an Entity's Owner changed or did not (M10 §6). */
+export const OwnershipReason = enumType(
+  "OwnershipReason",
+  "Why an Entity's Owner changed or did not.",
+  ["requested", "denied", "released", "delegated", "ownerLeft", "revoked", "levelChange", "idle"],
+);
+
+/** One Edit Layer operation (M10 §10.4); `terrain` and `kitPiece` are reserved for M12/M13. */
+export const EditOpKind = enumType("EditOpKind", "One Edit Layer operation.", [
+  "place",
+  "remove",
+  "modify",
+  "terrain",
+  "kitPiece",
+]);
+
+/** Why the Room changes Level (M10 §11.1). */
+export const LevelChangeReason = enumType("LevelChangeReason", "Why the Room changes Level.", [
+  "change",
+  "restart",
+  "roundEnd",
+]);
 
 // ---- Structs ---------------------------------------------------------------
 
@@ -140,6 +165,8 @@ export const EntitySpawn = struct("EntitySpawn", "A replicated Entity new to thi
   transform: NetTransform,
   velocity: NetVector,
   components: t.array(ComponentBlob, 64),
+  /** "" = not bound to a Level or Edit Layer Entity (M10 §5.3). */
+  stableId: t.string(128),
 });
 
 /** Changes of a known replicated Entity. */
@@ -150,6 +177,8 @@ export const EntityUpdate = struct("EntityUpdate", "Changes of a known replicate
   level: t.optional(t.string(128)),
   components: t.array(ComponentBlob, 64),
   removedComponents: t.array(t.int32({ min: 1, max: 4096 }), 64),
+  /** Set when the Owner changed (M10 §6). */
+  owner: t.optional(t.int32({ min: 0 })),
 });
 
 /** An Owner's state of one owned Entity. */
@@ -172,11 +201,57 @@ export const OwnedEntityState = struct(
   },
 );
 
+/** The last accepted state handed to a new Owner (M10 §6). */
+export const EntityState = struct("EntityState", "The last accepted state handed to a new Owner.", {
+  transform: NetTransform,
+  velocity: NetVector,
+  components: t.array(ComponentBlob, 64),
+});
+
+/** One named parameter of a Game error. */
+export const GameErrorParam = struct("GameErrorParam", "One named parameter of a Game error.", {
+  name: t.string(32),
+  value: t.string(256),
+});
+
+/** A Game error: stable code, String Table key, parameters (M10 §8). */
+export const GameError = struct(
+  "GameError",
+  "A failure: stable code, String Table key, parameters.",
+  {
+    code: t.string(16),
+    key: t.string(128),
+    params: t.array(GameErrorParam, 16),
+  },
+);
+
+/** One Edit Layer operation in a Chunk (M10 §10.4). */
+export const EditOp = struct("EditOp", "One Edit Layer operation in a Chunk.", {
+  chunkX: "int32",
+  chunkZ: "int32",
+  seq: t.uint32({ min: 1 }),
+  kind: EditOpKind,
+  stableId: t.string(128),
+  prefab: t.string(128),
+  transform: t.optional(NetTransform),
+  components: t.array(ComponentBlob, 64),
+});
+
+/** One inventory slot (M10 §9; empty: itemId ""). */
+export const InventorySlot = struct("InventorySlot", 'One inventory slot (empty: itemId "").', {
+  itemId: t.string(64),
+  count: t.int32({ min: 0 }),
+});
+
 // ---- Messages --------------------------------------------------------------
 
 /** Every protocol message. Codegen validates ids, names and limits. */
 export const messages: readonly MessageDef[] = [
-  message(1, "Ping", "Latency probe and heartbeat.", "toServer", { clientTimeMs: "int64" }),
+  message(1, "Ping", "Latency probe and heartbeat.", "toServer", {
+    clientTimeMs: "int64",
+    /** The client's current RTT estimate in ms; 0 = unknown (M10 §6.3). */
+    rttMs: t.int32({ min: 0, max: 60000 }),
+  }),
   message(2, "Pong", "Reply to a Ping.", "toClient", {
     clientTimeMs: "int64",
     serverTimeMs: "int64",
@@ -255,6 +330,14 @@ export const messages: readonly MessageDef[] = [
     playerNetId: t.uint32({ min: 1 }),
     serverTick: "uint32",
     componentNames: t.array(ComponentName, 4096),
+    /** Where the server placed the Player Character (M10 §5.4); absent = unplaced. */
+    spawn: t.optional(NetTransform),
+    /** The Game World id ("" when persistence is off). */
+    worldId: t.string(128),
+    /** The Room's host (M10 §11.1). */
+    hostPlayerId: t.int32({ min: 0 }),
+    /** 0 = no Level flow running. */
+    levelChangeId: "uint32",
   }),
   message(12, "RoomRefused", "A create, join or quick join failed.", "toClient", {
     requestId: "uint32",
@@ -308,4 +391,144 @@ export const messages: readonly MessageDef[] = [
     code: t.string(16),
     message: t.string(512),
   }),
+  message(19, "GameAction", "A Game Action request.", "toServer", {
+    requestId: t.uint32({ min: 1 }),
+    actionTag: t.int32({ min: 1 }),
+    payload: t.bytes(16384),
+  }),
+  message(20, "GameActionResult", "The answer to a Game Action.", "toClient", {
+    requestId: t.uint32({ min: 1 }),
+    actionTag: t.int32({ min: 1 }),
+    ok: "bool",
+    payload: t.bytes(16384),
+    error: t.optional(GameError),
+  }),
+  message(21, "GameEvent", "A server push of a Game event.", "toClient", {
+    serverTick: "uint32",
+    eventTag: t.int32({ min: 1 }),
+    payload: t.bytes(16384),
+  }),
+  message(22, "EntityMessage", "A typed message to whoever owns an Entity.", "toServer", {
+    netId: t.uint32({ min: 1 }),
+    messageTag: t.int32({ min: 1 }),
+    payload: t.bytes(4096),
+  }),
+  message(23, "EntityMessageDelivery", "An Entity message routed to its Owner.", "toClient", {
+    serverTick: "uint32",
+    fromPlayerId: t.int32({ min: 0 }),
+    netId: t.uint32({ min: 1 }),
+    messageTag: t.int32({ min: 1 }),
+    payload: t.bytes(4096),
+  }),
+  message(24, "RequestOwnership", "Ask to own an Entity.", "toServer", {
+    requestId: t.uint32({ min: 1 }),
+    netId: t.uint32({ min: 1 }),
+  }),
+  message(
+    25,
+    "ReleaseOwnership",
+    "Give an owned Entity back to its default authority.",
+    "toServer",
+    { requestId: t.uint32({ min: 1 }), netId: t.uint32({ min: 1 }) },
+  ),
+  message(
+    26,
+    "OwnershipChanged",
+    "An ownership answer or an assignment to this client.",
+    "toClient",
+    {
+      /** 0 = server-initiated. */
+      requestId: "uint32",
+      netId: t.uint32({ min: 1 }),
+      ownerPlayerId: t.int32({ min: 0 }),
+      granted: "bool",
+      reason: OwnershipReason,
+      code: t.string(16),
+      state: t.optional(EntityState),
+    },
+  ),
+  message(27, "EditOps", "Edit Layer operations of the Room's Game World.", "toClient", {
+    worldId: t.string(128),
+    full: "bool",
+    ops: t.array(EditOp, 4096),
+  }),
+  message(28, "LevelChange", "The Room changes Level; load it and answer LevelReady.", "toClient", {
+    changeId: t.uint32({ min: 1 }),
+    level: t.string(128),
+    reason: LevelChangeReason,
+    readyTimeoutMs: t.int32({ min: 0 }),
+  }),
+  message(29, "LevelReady", "This client loaded the Level of a Level change.", "toServer", {
+    changeId: t.uint32({ min: 1 }),
+    level: t.string(128),
+  }),
+  message(
+    30,
+    "LevelStart",
+    "Play starts on the new Level; place the Player Character.",
+    "toClient",
+    {
+      changeId: t.uint32({ min: 1 }),
+      level: t.string(128),
+      worldId: t.string(128),
+      spawn: t.optional(NetTransform),
+      serverTick: "uint32",
+    },
+  ),
 ];
+
+// ---- Built-in Game Actions and events (engine tags 100–199, M10 §8.6, §9) ----------------
+
+/** Change the Room's Level (the host, or any Player per `Realtime:LevelChange`). */
+export const ChangeLevel = gameAction(
+  100,
+  "ChangeLevel",
+  "Change the Room's Level (host or Rule Handler).",
+  { request: { level: t.string(128), reason: LevelChangeReason }, result: {} },
+);
+
+/** Save this Player and the Game World now. */
+export const SaveNow = gameAction(101, "SaveNow", "Save this Player and the Game World now.", {
+  request: {},
+  result: { savedAtMs: "int64" },
+});
+
+/** Move, stack, split or swap inventory slots. */
+export const InventoryMove = gameAction(
+  110,
+  "InventoryMove",
+  "Move, stack, split or swap inventory slots.",
+  {
+    request: {
+      fromSlot: t.int32({ min: 0, max: 1023 }),
+      toSlot: t.int32({ min: 0, max: 1023 }),
+      count: t.int32({ min: 1 }),
+    },
+    result: {},
+  },
+);
+
+/** Remove items from a slot. */
+export const InventoryDiscard = gameAction(111, "InventoryDiscard", "Remove items from a slot.", {
+  request: { slot: t.int32({ min: 0, max: 1023 }), count: t.int32({ min: 1 }) },
+  result: {},
+});
+
+/** The Player's save and the Game World were written. */
+export const Saved = gameEvent(
+  150,
+  "Saved",
+  "The Player's save and the Game World were written.",
+  { savedAtMs: "int64" },
+);
+
+/** The Player's whole inventory. */
+export const InventoryChanged = gameEvent(
+  151,
+  "InventoryChanged",
+  "The Player's whole inventory.",
+  {
+    revision: "uint32",
+    slots: t.array(InventorySlot, 1024),
+  },
+);

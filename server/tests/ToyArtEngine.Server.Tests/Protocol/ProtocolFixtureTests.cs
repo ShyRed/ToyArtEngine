@@ -39,7 +39,7 @@ public sealed class ProtocolFixtureTests
     public void FixturesAreOfThisProtocolVersion()
     {
         Assert.Equal(ProtocolInfo.Version, Fixture.Value["protocolVersion"]!.GetValue<int>());
-        Assert.Equal(36, Fixture.Value["cases"]!.AsArray().Count);
+        Assert.Equal(60, Fixture.Value["cases"]!.AsArray().Count);
     }
 
     [Theory]
@@ -71,11 +71,11 @@ public sealed class ProtocolFixtureTests
     [Fact]
     public void TwoExtraTrailingElementsAreSkipped()
     {
-        // RoomJoined has 6 fields (fixarray 0x96 at byte 2); append an int and a nested array.
+        // RoomJoined has 10 fields (fixarray 0x9a at byte 2); append an int and a nested array.
         var bytes = FromHex(Case("RoomJoined")["msgpack"]!.GetValue<string>());
-        Assert.Equal(0x96, bytes[2]);
+        Assert.Equal(0x9a, bytes[2]);
         var longer = bytes.ToArray();
-        longer[2] = 0x98;
+        longer[2] = 0x9c;
         longer = [.. longer, 0x05, 0x92, 0x01, 0xA1, 0x78];
 
         var message = ProtocolCodec.Decode(longer, Limits);
@@ -137,13 +137,13 @@ public sealed class ProtocolFixtureTests
     public void NestingDeeperThanTheLimitIsRejectedEvenInSkippedFields()
     {
         // Ping with an extra trailing field nested 13 levels deep in total (envelope included).
-        var bytes = new List<byte> { 0x92, 0x01, 0x92, 0x05 };
+        var bytes = new List<byte> { 0x92, 0x01, 0x93, 0x05, 0x00 };
         bytes.AddRange(Enumerable.Repeat((byte)0x91, 11));
         bytes.Add(0x01);
         Assert.Throws<ProtocolMessageException>(() => ProtocolCodec.Decode(bytes.ToArray(), ProtocolLimits.ServerDefault));
 
         // Twelve levels are allowed.
-        bytes.RemoveAt(4);
+        bytes.RemoveAt(5);
         Assert.IsType<Ping>(ProtocolCodec.Decode(bytes.ToArray(), ProtocolLimits.ServerDefault));
     }
 
@@ -199,7 +199,7 @@ public sealed class ProtocolFixtureTests
     [Fact]
     public void ProtocolInfoDescribesTheSchema()
     {
-        Assert.Equal(1, ProtocolInfo.Version);
+        Assert.Equal(2, ProtocolInfo.Version);
         Assert.Equal(16, ProtocolInfo.SchemaHash.Length);
         Assert.Equal(ProtocolDirection.ToServer, ProtocolInfo.DirectionOf(MessageIds.Hello));
         Assert.Equal(ProtocolDirection.ToClient, ProtocolInfo.DirectionOf(MessageIds.Snapshot));

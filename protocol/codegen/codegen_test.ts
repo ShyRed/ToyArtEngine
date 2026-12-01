@@ -8,8 +8,17 @@ import { isToyArtError } from "@toyart/core";
 import { enumType, message, struct, t } from "../dsl.ts";
 import * as schema from "../schema.ts";
 import { cutString, generateFixtures } from "./fixtures.ts";
-import { breakingChanges, lockOf, type ProtocolLock, resolveLock } from "./lock.ts";
-import { buildModel, ProtocolSchemaError, type SchemaModule } from "./model.ts";
+import {
+  breakingChanges,
+  lockOf,
+  type ProtocolLock,
+  resolveLock,
+} from "../../packages/protocol/src/lock.ts";
+import {
+  buildModel,
+  ProtocolSchemaError,
+  type SchemaModule,
+} from "../../packages/protocol/src/model.ts";
 
 function problemsOf(module: SchemaModule): readonly string[] {
   const error = assertThrows(() => buildModel(module), ProtocolSchemaError);
@@ -23,9 +32,11 @@ function assertProblem(module: SchemaModule, pattern: RegExp): void {
 
 Deno.test("the real schema resolves", () => {
   const model = buildModel(schema);
-  assertEquals(model.version, 1);
-  assertEquals(model.messages.length, 18);
-  assertEquals(model.messages.map((m) => m.id), Array.from({ length: 18 }, (_, i) => i + 1));
+  assertEquals(model.version, 2);
+  assertEquals(model.messages.length, 30);
+  assertEquals(model.messages.map((m) => m.id), Array.from({ length: 30 }, (_, i) => i + 1));
+  assertEquals(model.actions.map((a) => a.tag), [100, 101, 110, 111]);
+  assertEquals(model.events.map((e) => e.tag), [150, 151]);
 });
 
 Deno.test("DSL validation: ids, names, cases and limits", () => {
@@ -136,7 +147,7 @@ function assertBreaking(previous: ProtocolLock, next: ProtocolLock, pattern: Reg
   const error = assertThrows(() => resolveLock(previous, next));
   if (!isToyArtError(error, "TAE8201")) throw error;
   assert(pattern.test(error.message), error.message);
-  assert(error.message.includes("bump protocolVersion in protocol/schema.ts"));
+  assert(error.message.includes("bump protocolVersion in the schema"));
 }
 
 Deno.test("lock: appending fields, messages, structs and enum values is allowed", () => {
@@ -256,7 +267,7 @@ Deno.test("fixtures cover every integer width, exact floats, strings and bytes s
   const tokenBytes = new TextEncoder().encode(String(hello.accessToken)).length;
   assert(tokenBytes >= 256, `the Hello access token is ${tokenBytes} bytes, not str16`);
   assert(json.includes('"data":""'), "no 0-byte blob");
-  assertEquals(file.cases.length, 36);
+  assertEquals(file.cases.length, 60);
   assert(file.cases.some((c) => c.name === "Snapshot.empty"));
 });
 

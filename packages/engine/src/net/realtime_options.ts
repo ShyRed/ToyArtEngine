@@ -16,7 +16,9 @@ export type ConnectionScreenKind =
   | "reconnecting"
   | "roomFull"
   | "versionMismatch"
-  | "kicked";
+  | "kicked"
+  /** M10 §13.4: a Level change waits for the other Players to load (until `LevelStart`). */
+  | "waitingForPlayers";
 
 /** Every connection Screen kind, in the order of §11.4. */
 export const CONNECTION_SCREEN_KINDS: readonly ConnectionScreenKind[] = Object.freeze([
@@ -25,6 +27,7 @@ export const CONNECTION_SCREEN_KINDS: readonly ConnectionScreenKind[] = Object.f
   "roomFull",
   "versionMismatch",
   "kicked",
+  "waitingForPlayers",
 ]);
 
 /** What a connection Screen (the engine's or a Game's replacement) receives as props. */
@@ -82,6 +85,11 @@ export interface MultiplayerOptions {
   readonly replicate?: readonly string[];
   /** Components removed from default Remote Copies, added to DEFAULT_REMOTE_STRIP. */
   readonly remoteStrip?: readonly string[];
+  /**
+   * M10 §13.4: Components removed from bound remote networked Entities besides the body switch to
+   * kinematic. Default none.
+   */
+  readonly networkedStrip?: readonly string[];
   /** Builds Remote Copies yourself instead of the default (Prefab, else a clone of the local one). */
   readonly spawnRemote?: (world: World, spawn: RemoteSpawn) => EntityId;
   /**
@@ -105,6 +113,7 @@ export interface ResolvedMultiplayer {
   readonly playerPrefab: string | undefined;
   readonly replicate: readonly string[];
   readonly remoteStrip: readonly string[];
+  readonly networkedStrip: readonly string[];
   readonly spawnRemote: MultiplayerOptions["spawnRemote"];
   readonly screens: MultiplayerOptions["screens"];
   readonly interpolationDelayMs: number | undefined;
@@ -129,6 +138,7 @@ export function resolveMultiplayer(
     playerPrefab: pick("playerPrefab"),
     replicate: pick("replicate") ?? [],
     remoteStrip: pick("remoteStrip") ?? [],
+    networkedStrip: pick("networkedStrip") ?? [],
     spawnRemote: pick("spawnRemote"),
     screens: pick("screens"),
     interpolationDelayMs: pick("interpolationDelayMs"),

@@ -19,7 +19,19 @@ Server: C# .NET 11, ASP.NET Core, SQLite. Distributed as NuGet packages, with a 
 
 ## Status
 
-**Pre-alpha, milestone M09 "Protocol and Rooms".** Two browser tabs join the same Room and see
+**Pre-alpha, milestone M10 "Authority, Game Actions and Saves".** The server reads each Room's
+Level, binds its networked Entities and places every Player Character itself. Ownership moves by
+request (two Players asking for the same box: exactly one gets it), Entities no Player owns are
+simulated by the nearest Player, Entity messages reach their Owner, and each client receives only
+the Entities within two Chunks of its Player Character. A Game declares its own Game Actions,
+events, Data tables and server-visible Components in its own `protocol/schema.ts`; `deno task
+codegen` writes TypeScript and C#, and C# Rule Handlers answer with results or stable, localizable
+error codes (a built-in inventory included). Player saves and the Game World, with its Edit Layers,
+survive a server restart (flushed every 10 s and on graceful shutdown); the Host changes the Level
+with a ready check, and invite links (`/#join=K7QP`) join a Room directly. Guides:
+[docs/game-protocol.md](docs/game-protocol.md), [docs/multiplayer.md](docs/multiplayer.md).
+
+M09 added Protocol and Rooms: two browser tabs join the same Room and see
 each other's characters move smoothly. Messages come from one shared schema and travel as
 MessagePack (or JSON for debugging) over one WebSocket per client; Rooms are listed, created, joined
 by Join Code or quick joined. Each client simulates the Entities it owns and the server validates

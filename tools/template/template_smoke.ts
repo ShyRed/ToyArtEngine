@@ -7,7 +7,8 @@
  * 2. `dotnet new toyart-game -n SmokeGame --engine-source <feed>`.
  * 3. `run`: the first `dotnet build` syncs the client (Engine Stamp, engine copy, Managed Imports
  *    equal to the engine repo's import maps, I3); a second build changes no file under `client/`
- *    (I2); `deno task check` in `client/`; `dotnet run` in Development, then Playwright (SwiftShader
+ *    (I2); `deno task check` and `deno task codegen:check` (the committed Game protocol matches
+ *    `protocol/schema.ts`, M10 §16.2) in `client/`; `dotnet run` in Development, then Playwright (SwiftShader
  *    Chromium) waits for `window.__toyart.state().ready`, then for the automatic Room join
  *    (`__toyart.state().room.status === "connected"` with a Room id within 10 s, M09 §15.3), then
  *    F1 enters Edit Mode
@@ -229,6 +230,11 @@ async function check(context: SmokeContext): Promise<void> {
   await runOk(context.deno, ["task", "check"], { cwd: context.client, env: context.env });
 }
 
+/** M10 §16.2: the Game's codegen runs from the synced engine and finds its files up to date. */
+async function codegen(context: SmokeContext): Promise<void> {
+  await runOk(context.deno, ["task", "codegen:check"], { cwd: context.client, env: context.env });
+}
+
 /**
  * Reads `stream` into `into` and also echoes it to the console as `[game] ` lines while it runs,
  * so a job cancelled during a hang still shows what the Game server printed.
@@ -427,6 +433,7 @@ const STEP_RUNNERS: Readonly<Record<SmokeStepId, (context: SmokeContext) => Prom
   "build": firstBuild,
   "rebuild": secondBuild,
   "check": check,
+  "codegen": codegen,
   "browser": browser,
   "deno-missing": denoMissing,
   "publish": publish,

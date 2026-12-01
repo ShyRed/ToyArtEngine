@@ -74,6 +74,9 @@
         "name": {
           "$ref": "#/$defs/component.name"
         },
+        "networked": {
+          "$ref": "#/$defs/component.networked"
+        },
         "paperCutout": {
           "$ref": "#/$defs/component.paperCutout"
         },
@@ -115,6 +118,12 @@
         },
         "styleZone": {
           "$ref": "#/$defs/component.styleZone"
+        },
+        "toyBox": {
+          "$ref": "#/$defs/component.toyBox"
+        },
+        "toyCar": {
+          "$ref": "#/$defs/component.toyCar"
         },
         "toyLocomotion": {
           "$ref": "#/$defs/component.toyLocomotion"
@@ -2136,6 +2145,28 @@
         }
       }
     },
+    "component.networked": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A networked Level Entity: the server binds it to a Net Id by Stable ID and picks its Owner (delegated: the lowest-RTT Player; server: dormant on the server). Offline it simulates like any other Entity.",
+      "properties": {
+        "persist": {
+          "type": "boolean",
+          "description": "Its state (transform and blobs) is saved with the Game World."
+        },
+        "simulation": {
+          "description": "\"delegated\": a Player simulates it (the lowest RTT); \"server\": nobody until a Rule Handler assigns it.",
+          "enum": [
+            "delegated",
+            "server"
+          ]
+        },
+        "transferable": {
+          "type": "boolean",
+          "description": "Players may request ownership (grab, carry, throw)."
+        }
+      }
+    },
     "component.paperCutout": {
       "type": "object",
       "additionalProperties": false,
@@ -2784,6 +2815,36 @@
         }
       }
     },
+    "component.toyBox": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A toy box the Player can grab (E), carry, put down (E) and throw (Q). Needs a dynamic body.",
+      "properties": {}
+    },
+    "component.toyCar": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A toy car driving around a circle (System game.roamCars). Needs a kinematicPosition body.",
+      "properties": {
+        "centerX": {
+          "type": "number",
+          "description": "x of the circle's centre. Unit: m."
+        },
+        "centerZ": {
+          "type": "number",
+          "description": "z of the circle's centre. Unit: m."
+        },
+        "radius": {
+          "type": "number",
+          "description": "The circle's radius. Unit: m.",
+          "minimum": 0.1
+        },
+        "speed": {
+          "type": "number",
+          "description": "Driving speed; negative drives clockwise (seen from above). Unit: m/s."
+        }
+      }
+    },
     "component.toyLocomotion": {
       "type": "object",
       "additionalProperties": false,
@@ -3215,6 +3276,16 @@
             }
           ]
         },
+        "networked": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.networked"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "paperCutout": {
           "anyOf": [
             {
@@ -3349,6 +3420,26 @@
           "anyOf": [
             {
               "$ref": "#/$defs/patch.styleZone"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "toyBox": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.toyBox"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "toyCar": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.toyCar"
             },
             {
               "type": "null"
@@ -5392,6 +5483,28 @@
         }
       }
     },
+    "patch.networked": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A networked Level Entity: the server binds it to a Net Id by Stable ID and picks its Owner (delegated: the lowest-RTT Player; server: dormant on the server). Offline it simulates like any other Entity.",
+      "properties": {
+        "persist": {
+          "type": "boolean",
+          "description": "Its state (transform and blobs) is saved with the Game World."
+        },
+        "simulation": {
+          "description": "\"delegated\": a Player simulates it (the lowest RTT); \"server\": nobody until a Rule Handler assigns it.",
+          "enum": [
+            "delegated",
+            "server"
+          ]
+        },
+        "transferable": {
+          "type": "boolean",
+          "description": "Players may request ownership (grab, carry, throw)."
+        }
+      }
+    },
     "patch.paperCutout": {
       "type": "object",
       "additionalProperties": false,
@@ -6054,6 +6167,36 @@
         }
       }
     },
+    "patch.toyBox": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A toy box the Player can grab (E), carry, put down (E) and throw (Q). Needs a dynamic body.",
+      "properties": {}
+    },
+    "patch.toyCar": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A toy car driving around a circle (System game.roamCars). Needs a kinematicPosition body.",
+      "properties": {
+        "centerX": {
+          "type": "number",
+          "description": "x of the circle's centre. Unit: m."
+        },
+        "centerZ": {
+          "type": "number",
+          "description": "z of the circle's centre. Unit: m."
+        },
+        "radius": {
+          "type": "number",
+          "description": "The circle's radius. Unit: m.",
+          "minimum": 0.1
+        },
+        "speed": {
+          "type": "number",
+          "description": "Driving speed; negative drives clockwise (seen from above). Unit: m/s."
+        }
+      }
+    },
     "patch.toyLocomotion": {
       "type": "object",
       "additionalProperties": false,
@@ -6466,6 +6609,16 @@
             }
           ]
         },
+        "networked": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.networked"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "paperCutout": {
           "anyOf": [
             {
@@ -6600,6 +6753,26 @@
           "anyOf": [
             {
               "$ref": "#/$defs/patch.styleZone"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "toyBox": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.toyBox"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "toyCar": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.toyCar"
             },
             {
               "type": "null"
@@ -6845,6 +7018,16 @@
             }
           ]
         },
+        "networked": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.networked"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "paperCutout": {
           "anyOf": [
             {
@@ -6985,6 +7168,26 @@
             }
           ]
         },
+        "toyBox": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.toyBox"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "toyCar": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.toyCar"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "toyLocomotion": {
           "anyOf": [
             {
@@ -7085,6 +7288,9 @@
         "name": {
           "$ref": "#/$defs/component.name"
         },
+        "networked": {
+          "$ref": "#/$defs/component.networked"
+        },
         "paperCutout": {
           "$ref": "#/$defs/component.paperCutout"
         },
@@ -7126,6 +7332,12 @@
         },
         "styleZone": {
           "$ref": "#/$defs/component.styleZone"
+        },
+        "toyBox": {
+          "$ref": "#/$defs/component.toyBox"
+        },
+        "toyCar": {
+          "$ref": "#/$defs/component.toyCar"
         },
         "toyLocomotion": {
           "$ref": "#/$defs/component.toyLocomotion"
@@ -7382,6 +7594,16 @@
             }
           ]
         },
+        "networked": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.networked"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "paperCutout": {
           "anyOf": [
             {
@@ -7516,6 +7738,26 @@
           "anyOf": [
             {
               "$ref": "#/$defs/patch.styleZone"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "toyBox": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.toyBox"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "toyCar": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.toyCar"
             },
             {
               "type": "null"

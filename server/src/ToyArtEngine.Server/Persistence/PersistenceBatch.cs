@@ -1,0 +1,41 @@
+using System.Globalization;
+using ToyArtEngine.Server.Gameplay;
+
+namespace ToyArtEngine.Server.Persistence;
+
+/// <summary>
+/// An immutable copy of a Room's dirty records (M10 contract §10.6, ADR 0075), committed by the
+/// <see cref="PersistenceWriter"/> in one transaction. The Room keeps the records dirty until
+/// <see cref="Committed"/> reports success.
+/// </summary>
+/// <param name="Id">The batch id (unique per process).</param>
+/// <param name="WorldId">The Game World of the Entity states and Edit ops.</param>
+/// <param name="Entities">Persisted networked Entity states to upsert.</param>
+/// <param name="RemovedEntities">Stable IDs whose stored state goes (their Entity was removed by an Edit op).</param>
+/// <param name="EditOps">New Edit ops, in Chunk, then seq order.</param>
+/// <param name="Saves">Player saves to upsert (each names its own Game World).</param>
+/// <param name="Committed">Called by the writer once with (<see cref="Id"/>, succeeded); null when nobody waits.</param>
+internal sealed record PersistenceBatch(
+    long Id,
+    string WorldId,
+    IReadOnlyList<PersistedEntity> Entities,
+    IReadOnlyList<string> RemovedEntities,
+    IReadOnlyList<EditOperation> EditOps,
+    IReadOnlyList<PlayerSave> Saves,
+    Action<long, bool>? Committed)
+{
+    private static long _lastId;
+
+    /// <summary>True when the batch holds nothing to write.</summary>
+    public bool IsEmpty => Entities.Count == 0 && RemovedEntities.Count == 0 && EditOps.Count == 0 && Saves.Count == 0;
+
+    /// <summary>A new process-unique batch id.</summary>
+    /// <returns>The id.</returns>
+    public static long NextId() => Interlocked.Increment(ref _lastId);
+
+    /// <summary>What the batch holds, for log lines (TAE8937, TAE8939).</summary>
+    /// <returns>For example <c>batch 7 of "level.yard" (2 Entities, 1 removal, 3 Edit ops, 1 Player save)</c>.</returns>
+    public string Describe() => string.Create(
+        CultureInfo.InvariantCulture,
+        $"batch {Id} of \"{WorldId}\" ({Entities.Count} Entities, {RemovedEntities.Count} removals, {EditOps.Count} Edit ops, {Saves.Count} Player saves)");
+}

@@ -28,6 +28,7 @@ const ASSET_PREFIXES: Readonly<Record<string, string>> = {
   prefab: "prefab",
   animationGraph: "anim",
   data: "data",
+  dataTable: "table",
 };
 const STABLE_ID = `(?!root(/|$))${STABLE_ID_SEGMENT}(/${STABLE_ID_SEGMENT})*`;
 /**
@@ -195,7 +196,7 @@ function stringRules(def: Extract<FieldDef, { kind: "string" }>): JsonSchema {
   if (def.format === "assetId") {
     const type = def.assetType ?? "";
     const prefix = type === ""
-      ? "(mesh|texture|level|prefab|anim|data)"
+      ? "(mesh|texture|level|prefab|anim|data|table)"
       : (Object.hasOwn(ASSET_PREFIXES, type) ? ASSET_PREFIXES[type] : type);
     rules.pattern = emptyOr(`${prefix}\\.${ASSET_NAME}`);
   }

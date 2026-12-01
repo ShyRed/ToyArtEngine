@@ -24,9 +24,9 @@ internal sealed class RoomManager : IAsyncDisposable
     private readonly bool _runTickLoops;
     private int _disposed;
 
-    /// <summary>The DI constructor: settings from the options, a tick loop per Room.</summary>
-    public RoomManager(IOptions<ToyArtOptions> options, TimeProvider time, ILoggerFactory loggers, ToyArtMetrics metrics)
-        : this(RoomSettings.From(options.Value), time, loggers, metrics, runTickLoops: true)
+    /// <summary>The DI constructor: settings from the options, a tick loop per Room, the registered Room services.</summary>
+    public RoomManager(IOptions<ToyArtOptions> options, TimeProvider time, ILoggerFactory loggers, ToyArtMetrics metrics, IServiceProvider provider)
+        : this(RoomSettings.From(options.Value), time, loggers, metrics, runTickLoops: true, RoomServices.From(provider))
     {
     }
 
@@ -36,7 +36,8 @@ internal sealed class RoomManager : IAsyncDisposable
     /// <param name="loggers">The logger factory (category <c>ToyArtEngine.Rooms</c>).</param>
     /// <param name="metrics">The engine's instruments.</param>
     /// <param name="runTickLoops">Start a tick loop for each new Room.</param>
-    public RoomManager(RoomSettings settings, TimeProvider time, ILoggerFactory loggers, ToyArtMetrics metrics, bool runTickLoops)
+    /// <param name="services">The services Rooms share (M10); null for <see cref="RoomServices.Empty"/>.</param>
+    public RoomManager(RoomSettings settings, TimeProvider time, ILoggerFactory loggers, ToyArtMetrics metrics, bool runTickLoops, RoomServices? services = null)
     {
         ArgumentNullException.ThrowIfNull(settings);
         ArgumentNullException.ThrowIfNull(time);
@@ -47,10 +48,14 @@ internal sealed class RoomManager : IAsyncDisposable
         _logger = loggers.CreateLogger(ToyArtLogCategories.Rooms);
         _metrics = metrics;
         _runTickLoops = runTickLoops;
+        Services = services ?? RoomServices.Empty;
     }
 
     /// <summary>The Room settings.</summary>
     public RoomSettings Settings { get; }
+
+    /// <summary>The services every Room shares (M10).</summary>
+    public RoomServices Services { get; }
 
     /// <summary>The open Rooms in creation order (a copy).</summary>
     public IReadOnlyList<Room> Rooms
@@ -99,6 +104,8 @@ internal sealed class RoomManager : IAsyncDisposable
             return Refuse(player, request.RequestId, RoomRefusalReason.InvalidLevel, ServerErrors.RoomNotFound($"\"{request.Level}\" is not a Level key."));
         }
 
+        var save = LoadSave(player, request.Level);
+        Room? room;
         lock (_gate)
         {
             if (HoldsASoloRoom(player))
@@ -106,15 +113,17 @@ internal sealed class RoomManager : IAsyncDisposable
                 return Refuse(player, request.RequestId, RoomRefusalReason.RoomLimit, ServerErrors.RoomLimitReached(Settings.MaxRooms));
             }
 
-            var room = OpenRoom(request.Level, request.IsPrivate, player.AccountId);
+            room = OpenRoom(request.Level, request.IsPrivate, player.AccountId);
             if (room is null)
             {
                 return Refuse(player, request.RequestId, RoomRefusalReason.RoomLimit, ServerErrors.RoomLimitReached(Settings.MaxRooms));
             }
 
-            Reserve(room, player, client, request.RequestId, request.Components);
-            return null;
+            Reserve(room, player, client, request.RequestId, request.Components, save);
         }
+
+        StartOutsideTheLock(room);
+        return null;
     }
 
     /// <summary>Answers <c>JoinRoom</c>: by Room id (when given) or Join Code; refused in single-player mode.</summary>
@@ -129,12 +138,16 @@ internal sealed class RoomManager : IAsyncDisposable
             return Refuse(player, request.RequestId, RoomRefusalReason.SinglePlayer, ServerErrors.SinglePlayerOnly());
         }
 
+        string? level;
         lock (_gate)
         {
-            var code = RoomIds.NormalizeJoinCode(request.JoinCode);
-            var room = request.RoomId.Length > 0
-                ? _rooms.Find(candidate => candidate.Id == request.RoomId)
-                : code.Length > 0 ? _rooms.Find(candidate => candidate.JoinCode == code) : null;
+            level = FindRoom(request)?.Level;
+        }
+
+        var save = level is null ? LoadedSave.None : LoadSave(player, level);
+        lock (_gate)
+        {
+            var room = FindRoom(request);
             if (room is null)
             {
                 return Refuse(player, request.RequestId, RoomRefusalReason.NotFound, ServerErrors.RoomNotFound("No open Room has that id or Join Code."));
@@ -145,7 +158,7 @@ internal sealed class RoomManager : IAsyncDisposable
                 return Refuse(player, request.RequestId, RoomRefusalReason.Full, ServerErrors.RoomFull(room.MaxPlayers));
             }
 
-            Reserve(room, player, client, request.RequestId, request.Components);
+            Reserve(room, player, client, request.RequestId, request.Components, save);
             return null;
         }
     }
@@ -167,6 +180,8 @@ internal sealed class RoomManager : IAsyncDisposable
             return Refuse(player, request.RequestId, RoomRefusalReason.InvalidLevel, ServerErrors.RoomNotFound($"\"{request.Level}\" is not a Level key."));
         }
 
+        var save = LoadSave(player, request.Level);
+        Room? opened = null;
         lock (_gate)
         {
             Room? best = null;
@@ -181,7 +196,7 @@ internal sealed class RoomManager : IAsyncDisposable
 
             if (best is null && !HoldsASoloRoom(player))
             {
-                best = OpenRoom(request.Level, isPrivate: false, player.AccountId);
+                best = opened = OpenRoom(request.Level, isPrivate: false, player.AccountId);
             }
 
             if (best is null)
@@ -189,9 +204,15 @@ internal sealed class RoomManager : IAsyncDisposable
                 return Refuse(player, request.RequestId, RoomRefusalReason.RoomLimit, ServerErrors.RoomLimitReached(Settings.MaxRooms));
             }
 
-            Reserve(best, player, client, request.RequestId, request.Components);
-            return null;
+            Reserve(best, player, client, request.RequestId, request.Components, save);
         }
+
+        if (opened is not null)
+        {
+            StartOutsideTheLock(opened);
+        }
+
+        return null;
     }
 
     /// <summary>Answers <c>LeaveRoom</c>: the seat is released now and the Room despawns the Player's Entities at its next Tick.</summary>
@@ -223,6 +244,22 @@ internal sealed class RoomManager : IAsyncDisposable
     {
         ArgumentNullException.ThrowIfNull(player);
         player.Room?.Post(new OwnedUpdateCommand(player, client, update));
+    }
+
+    /// <summary>Posts a command about <paramref name="player"/> to its Room; false when it is in none (M10 dispatch).</summary>
+    /// <param name="player">The Player.</param>
+    /// <param name="command">The command.</param>
+    /// <returns>True when posted.</returns>
+    public static bool PostToRoom(Player player, PlayerCommand command)
+    {
+        ArgumentNullException.ThrowIfNull(player);
+        if (player.Room is not { } room)
+        {
+            return false;
+        }
+
+        room.Post(command);
+        return true;
     }
 
     /// <summary>The Player's connection closed: its Room starts the grace window.</summary>
@@ -286,6 +323,41 @@ internal sealed class RoomManager : IAsyncDisposable
         _stopping.Dispose();
     }
 
+    /// <summary>The open Room a <c>JoinRoom</c> names (by id when given, else by Join Code), or null; under the lock.</summary>
+    private Room? FindRoom(JoinRoom request)
+    {
+        var code = RoomIds.NormalizeJoinCode(request.JoinCode);
+        return request.RoomId.Length > 0
+            ? _rooms.Find(candidate => candidate.Id == request.RoomId)
+            : code.Length > 0 ? _rooms.Find(candidate => candidate.JoinCode == code) : null;
+    }
+
+    /// <summary>
+    /// The Player save of (Account, Game World of <paramref name="level"/>), loaded on the connection's
+    /// task before the join is posted (M10 §10.3): null when persistence is off, the Level is a code
+    /// Level, or there is none. A failed load (TAE8938) is reported apart from "none", so the Room
+    /// never writes that member's save over the stored one. Reading the Level here, outside the
+    /// manager's lock, also warms the catalog for the Room's start.
+    /// </summary>
+    private LoadedSave LoadSave(Player player, string level)
+    {
+        var clock = Room.SaveClock; // Before the read: a Room's later departure saves are newer than what it returns.
+        if (!Services.Levels.Get(level).FromDocument || !Settings.PersistenceEnabled)
+        {
+            return new LoadedSave(null, false, "", clock); // A code Level has no Game World (M10 invariant 8).
+        }
+
+        try
+        {
+            return new LoadedSave(Services.Saves.LoadAsync(player.AccountId, level, CancellationToken.None).GetAwaiter().GetResult(), false, level, clock);
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            AuthorityLog.SaveLoadFailed(_logger, exception, ToyArtErrorCodes.PersistenceLoadFailed, ServerErrors.PersistenceLoadFailed($"The Player save of {player.AccountId} in {level}", exception.Message).What);
+            return new LoadedSave(null, true, level, clock);
+        }
+    }
+
     private static bool HasSeatFor(Room room, Player player) =>
         room.Seats.Count < room.MaxPlayers || room.Seats.ContainsKey(player.AccountId) || ReferenceEquals(player.Room, room);
 
@@ -317,10 +389,11 @@ internal sealed class RoomManager : IAsyncDisposable
 
         var privateRoom = isPrivate || Settings.SinglePlayer;
         var maxPlayers = Settings.SinglePlayer ? 1 : Settings.MaxPlayersPerRoom;
-        var created = new Room(this, RoomIds.NewRoomId(), joinCode, level, maxPlayers, privateRoom, Settings, _logger, _metrics) { CreatedBy = createdBy };
+        var created = new Room(this, RoomIds.NewRoomId(), joinCode, level, maxPlayers, privateRoom, Settings, _logger, _metrics, Services) { CreatedBy = createdBy };
         _rooms.Add(created);
         _metrics.RecordRoomsOpen(1);
         RoomsLog.RoomOpened(_logger, created.Id, created.JoinCode, level, privateRoom, maxPlayers);
+        created.MarkStarting(); // Commands wait for the first Level and Game World (M10 §5.3); StartOutsideTheLock loads them.
         if (_runTickLoops)
         {
             _loops.RemoveAll(loop => loop.IsCompleted);
@@ -330,7 +403,13 @@ internal sealed class RoomManager : IAsyncDisposable
         return created;
     }
 
-    private void Reserve(Room room, Player player, IRoomClient client, uint requestId, string[] components)
+    /// <summary>
+    /// Loads a new Room's first Level and Game World after the manager's lock is released: the load
+    /// reads documents and the database, and must not stall every other connection's Room requests.
+    /// </summary>
+    private static void StartOutsideTheLock(Room room) => room.Start();
+
+    private void Reserve(Room room, Player player, IRoomClient client, uint requestId, string[] components, LoadedSave save)
     {
         var fromAnotherRoom = false;
         if (player.Room is { } current && !ReferenceEquals(current, room))
@@ -355,7 +434,7 @@ internal sealed class RoomManager : IAsyncDisposable
 
         player.Room = room;
         player.JoinEpoch++;
-        room.Post(new JoinCommand(player, client, requestId, components, player.JoinEpoch, fromAnotherRoom));
+        room.Post(new JoinCommand(player, client, requestId, components, player.JoinEpoch, fromAnotherRoom, save.Save, save.Failed, save.WorldId, save.Clock));
     }
 
     /// <summary>
@@ -402,7 +481,10 @@ internal sealed class RoomManager : IAsyncDisposable
             return false;
         }
 
-        room.MarkClosed();
+        // The Player still is a member: its leave (and Player save, M10 §10.5) is applied by the Room's
+        // final drain after it closed.
+        room.Post(new LeaveCommand(player, 0, Silent: true));
+        room.MarkClosed(drainLeaves: true);
         _metrics.RecordRoomsOpen(-1);
         RoomsLog.RoomClosed(_logger, room.Id);
         return true;
@@ -412,5 +494,16 @@ internal sealed class RoomManager : IAsyncDisposable
     {
         RoomsLog.RequestRefused(_logger, error.Code, requestId, player.PlayerId, reason);
         return new RoomRefused { RequestId = requestId, Reason = reason, Code = error.Code };
+    }
+
+    /// <summary>A Player save as the connection task loaded it.</summary>
+    /// <param name="Save">The save, or null.</param>
+    /// <param name="Failed">True when the load failed (TAE8938).</param>
+    /// <param name="WorldId">The Game World it was loaded for ("" for none).</param>
+    /// <param name="Clock">The <see cref="Room.SaveClock"/> before the read.</param>
+    private sealed record LoadedSave(Persistence.PlayerSave? Save, bool Failed, string WorldId, long Clock)
+    {
+        /// <summary>Nothing loaded (no Room found to load for).</summary>
+        public static LoadedSave None { get; } = new(null, false, "", 0);
     }
 }

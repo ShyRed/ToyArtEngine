@@ -1,18 +1,27 @@
 /**
- * The protocol lock `protocol/protocol.lock.json` (M09 contract §3.3, NET-21): the shipped layout
- * of every message, struct and enum at `protocolVersion`. At the same version only appending is
- * allowed; anything else fails with TAE8201. A higher version rewrites the lock; a lower one fails.
+ * The protocol lock (M09 contract §3.3, NET-21; M10 §4.2): the shipped layout of every message,
+ * struct, enum, Game Action, event and Entity message at `protocolVersion`. The engine's lives in
+ * `protocol/protocol.lock.json`, a Game's in its `protocol/protocol.lock.json`. At the same version
+ * only appending is allowed; anything else fails with TAE8201. A higher version rewrites the lock; a
+ * lower one fails. Data tables and server-visible Components are not wire items and are not locked.
  *
  * @module
  */
 
 import { canonicalType, type ProtocolModel, type ResolvedField } from "./model.ts";
-import { codegenErrors } from "./codegen_errors.ts";
+import { codegenErrors } from "./protocol_errors.ts";
 
 /** One field: name and canonical type (limits are not part of the type). */
 export interface LockField {
   readonly name: string;
   readonly type: string;
+}
+
+/** One locked Game event or Entity message. */
+export interface LockPayloadItem {
+  readonly tag: number;
+  readonly name: string;
+  readonly fields: readonly LockField[];
 }
 
 /** The lock file. */
@@ -27,6 +36,15 @@ export interface ProtocolLock {
   }[];
   readonly structs: readonly { readonly name: string; readonly fields: readonly LockField[] }[];
   readonly enums: readonly { readonly name: string; readonly values: readonly string[] }[];
+  /** Absent in locks written before M10 (read as empty). */
+  readonly gameActions?: readonly {
+    readonly tag: number;
+    readonly name: string;
+    readonly request: readonly LockField[];
+    readonly result: readonly LockField[];
+  }[];
+  readonly gameEvents?: readonly LockPayloadItem[];
+  readonly entityMessages?: readonly LockPayloadItem[];
 }
 
 /** The lock describing `model`. */
@@ -44,6 +62,22 @@ export function lockOf(model: ProtocolModel, hash: string): ProtocolLock {
     })),
     structs: model.structs.map((s) => ({ name: s.name, fields: fields(s.fields) })),
     enums: model.enums.map((e) => ({ name: e.name, values: [...e.values] })),
+    gameActions: model.actions.map((a) => ({
+      tag: a.tag,
+      name: a.name,
+      request: fields(a.request.fields),
+      result: fields(a.result.fields),
+    })),
+    gameEvents: model.events.map((e) => ({
+      tag: e.tag,
+      name: e.name,
+      fields: fields(e.payload.fields),
+    })),
+    entityMessages: model.entityMessages.map((m) => ({
+      tag: m.tag,
+      name: m.name,
+      fields: fields(m.payload.fields),
+    })),
   };
 }
 
@@ -88,6 +122,40 @@ export function breakingChanges(previous: ProtocolLock, next: ProtocolLock): str
         );
       }
     });
+  }
+  for (const old of previous.gameActions ?? []) {
+    const current = (next.gameActions ?? []).find((a) => a.name === old.name);
+    if (current === undefined) {
+      changes.push(`Game Action ${old.name} was removed or renamed`);
+      continue;
+    }
+    if (current.tag !== old.tag) {
+      changes.push(`Game Action ${old.name} changed its tag from ${old.tag} to ${current.tag}`);
+    }
+    changes.push(...fieldChanges(`Game Action ${old.name} request`, old.request, current.request));
+    changes.push(...fieldChanges(`Game Action ${old.name} result`, old.result, current.result));
+  }
+  changes.push(...payloadChanges("Game event", previous.gameEvents, next.gameEvents));
+  changes.push(...payloadChanges("Entity message", previous.entityMessages, next.entityMessages));
+  return changes;
+}
+
+function payloadChanges(
+  what: string,
+  previous: readonly LockPayloadItem[] | undefined,
+  next: readonly LockPayloadItem[] | undefined,
+): string[] {
+  const changes: string[] = [];
+  for (const old of previous ?? []) {
+    const current = (next ?? []).find((item) => item.name === old.name);
+    if (current === undefined) {
+      changes.push(`${what} ${old.name} was removed or renamed`);
+      continue;
+    }
+    if (current.tag !== old.tag) {
+      changes.push(`${what} ${old.name} changed its tag from ${old.tag} to ${current.tag}`);
+    }
+    changes.push(...fieldChanges(`${what} ${old.name}`, old.fields, current.fields));
   }
   return changes;
 }

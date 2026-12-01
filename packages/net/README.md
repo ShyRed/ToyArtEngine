@@ -125,6 +125,51 @@ realtime.simulation.set({ latencyMs: 75, lossPercent: 2 }); // development only
 - Every timer and clock is injectable (`timers`, `now`, `wallClock`), and so is the socket
   (`webSocket`); the global `WebSocket` of Deno makes the client work headless.
 
+## Authority, Game Actions and Entity messages (M10)
+
+```ts
+import { onEntityMessage, ownershipOf } from "@toyart/net";
+import { Bump, CollectMarble, MarbleCollected } from "./generated/game_protocol.g.ts";
+
+const result = await realtime.callAction(CollectMarble, { stableId: "marble-3" }); // TAE8112/8113/8114
+realtime.onEvent(MarbleCollected, (event, serverTick) => showToast(event.playerName));
+const answer = await realtime.requestOwnership(netId); // { granted, ownerPlayerId, reason, code }
+realtime.sendEntityMessage(netId, Bump, { x: 1, z: 0 }); // to the Owner; locally when this client owns it
+onEntityMessage(world, Bump, (world, entity, push, fromPlayerId) => applyPush(world, entity, push));
+ownershipOf(world, entity); // "local" | "remote" | "none"
+```
+
+- **Game Actions** (`callAction`): the request is encoded by its descriptor (TAE8114 when it breaks
+  the schema) and sent as `GameAction` with a `requestId` from the client's one request counter
+  (shared with Room and ownership requests). The result resolves by `requestId`; `ok: false`
+  rejects with `GameActionError` (TAE8112, `gameError` holds code, key and params); no result
+  within `timeoutMs` (default 15 s) rejects with TAE8113 and a late one is ignored; an undecodable
+  result rejects with TAE8114; a lost connection with TAE8104 `connectionLost`; no connection with
+  TAE8111. `pendingActions` counts the waiting ones. `onEvent` handlers get the `GameEvent`s of
+  their tag; other tags are ignored (debug log).
+- **Ownership** (`requestOwnership`, `releaseOwnership`): resolve with the server's
+  `OwnershipChanged` answer (TAE8104 on timeout). `ownsNetId(netId)` follows every ownership answer,
+  Snapshot spawn and `EntityUpdate.owner`.
+- **Level flow**: `levelFlow` is "loading" after a `LevelChange` (also after a `RoomJoined` with a
+  `levelChangeId`), "waiting" after `sendLevelReady(changeId, level)` and "idle" after
+  `LevelStart`; `room.info.level` and `room.worldId` follow `LevelChange` and `LevelStart`. The
+  engine listens with `on("LevelChange")` and `on("LevelStart")`.
+- **Replication** (the `net` Plugin): every owned Entity (the Player Character, then granted and
+  delegated ones in turn, at most 32 per `OwnedUpdate`) is sent; nothing is sent between
+  `LevelChange` and `LevelStart`. A Snapshot spawn with a `stableId` binds the Level or Edit Layer
+  Entity with that `uid` (`netEntity`, `netRemote`, its body made `kinematicPosition` with the old
+  kind in `netRemote.restoreKind`, `networkedStrip` removed) instead of building a copy; a missing
+  one warns TAE8115 once. While in a Room whose Level is loaded every unbound `networked` Entity is
+  held the same way; in another Level, and offline, they simulate locally. Ownership arriving restores the body kind, teleports to the server's
+  state with its velocity and blobs, and the next update carries the teleport hint; ownership
+  leaving makes the Entity remote again. Leaving interest unbinds a bound Entity and keeps it
+  frozen. `RoomJoined.spawn` and `LevelStart.spawn` teleport the Player Character of the Room's
+  Level before its first update. `EditOps` of the Room's Game World are applied in order once the Room's Level is loaded
+  (`place` spawns the Prefab with the op's Stable ID and `editPlaced`, TAE8116 when it is not
+  loaded; `remove`; `modify`; `full` replaces earlier placed Entities; ops on one Stable ID within
+  one Tick apply in order). Entity message handlers
+  (`onEntityMessage`) run inside `net.receive` with the bound Entity.
+
 ## Errors
 
 | Code    | Name                    | Level | Meaning                                                                                                    |
@@ -136,7 +181,7 @@ realtime.simulation.set({ latencyMs: 75, lossPercent: 2 }); // development only
 | TAE8005 | sessionEnded            | warn  | A refresh was rejected with TAE8608 (expired, revoked or reused token); the client signed out locally.     |
 | TAE8006 | invalidServerUrl        | error | `serverUrl` is not an absolute http(s) URL, or there is no page origin.                                    |
 
-The realtime codes TAE8101–TAE8111 are in `realtimeErrors` (`src/realtime/realtime_errors.ts`)
+The realtime codes TAE8101–TAE8118 are in `realtimeErrors` (`src/realtime/realtime_errors.ts`)
 and `docs/errors.md`.
 
 ## Security rules (invariant S2)
@@ -177,6 +222,16 @@ Realtime tests (M09) run without network permissions:
   updates with the ownership check (`room.rejected`), `validate` and `correct()` for Corrections,
   `disconnect()`, `dropAll()`, and `tick()` for one server Tick of delta Snapshots per member.
   `intercept` swallows client messages (timeouts, silent servers).
+- M10, `server.authority` (`src/testing/fake_realtime_authority.ts`): networked Entities
+  (`room.spawn({ stableId, networked: { delegated, transferable }, transform })`), ownership
+  requests and releases (held and non-transferable denials, `revoked` to the previous Owner),
+  delegation to the lowest reported RTT on `tick()` (`authority.rtt`, filled from `Ping.rttMs`),
+  Entity messages (`authority.onEntityMessage` returns "deliver", "drop" or "consumed"), Game
+  Actions (`authority.onGameAction` returns a result, a Game error, or null for no answer), Edit
+  ops (`authority.addEditOp`, a full `EditOps` on join) and the Level flow
+  (`authority.changeLevel` → `LevelChange`, `LevelReady` from every member → `LevelStart` with
+  `room.spawnPoint`, which also fills `RoomJoined.spawn`). `src/testing/fake_game_protocol.ts` is a
+  small hand-written Game protocol for tests.
 
 ## Responsibilities (M09 onward)
 

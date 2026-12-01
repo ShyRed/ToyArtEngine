@@ -5,18 +5,23 @@ the built client, the HTTP API and the health endpoints; state lives in one SQLi
 content-addressed blob folder. The library is Native AOT compatible (`IsAotCompatible=true`):
 source-generated JSON, the configuration binder source generator, the Request Delegate Generator,
 no reflection and no runtime code generation. The binding contracts are
-[m06-runtime-api.md](../../../docs/architecture/m06-runtime-api.md) and, for the realtime endpoint
-and Rooms, [m09-runtime-api.md](../../../docs/architecture/m09-runtime-api.md); the reasons are in ADRs
+[m06-runtime-api.md](../../../docs/architecture/m06-runtime-api.md), for the realtime endpoint
+and Rooms [m09-runtime-api.md](../../../docs/architecture/m09-runtime-api.md), and for Game
+protocols, Rule Handlers, ownership, Interest Management, persistence and shutdown
+[m10-runtime-api.md](../../../docs/architecture/m10-runtime-api.md); the reasons are in ADRs
 [0056](../../../docs/adr/0056-accounts-players-and-connections-are-separate.md)–[0060](../../../docs/adr/0060-project-content-files-in-development-revisions-in-production.md)
-and [0068](../../../docs/adr/0068-typed-messagepack-codec-and-a-protocol-lock.md)–[0071](../../../docs/adr/0071-replication-quantized-transforms-and-opaque-components.md).
+and [0068](../../../docs/adr/0068-typed-messagepack-codec-and-a-protocol-lock.md)–[0076](../../../docs/adr/0076-interest-management-by-chunk-rings.md).
+The Game-side guide is [docs/game-protocol.md](../../../docs/game-protocol.md).
 
 ```csharp
 var builder = WebApplication.CreateSlimBuilder(args);
 builder.AddToyArtEngine(options => options.MaxPlayersPerRoom = 16)
-    .UseEmbeddedClient(typeof(Program).Assembly);
+    .UseEmbeddedClient(typeof(Program).Assembly)
+    .AddGameProtocol(GameProtocol.Instance) // the Game's generated protocol (M10)
+    .AddGameActionHandler<CollectMarbleRequest, CollectMarbleResult, CollectMarbleHandler>(GameProtocol.CollectMarble);
 
 var app = builder.Build();
-app.MapToyArtEngine(); // migrations, middleware, /healthz, /readyz, /api/..., /ws
+app.MapToyArtEngine(); // migrations, middleware, startup validation, /healthz, /readyz, /api/..., /ws
 app.MapGet("/api/game/hello", () => "hi").RequireAuthorization(ToyArtPolicies.Player);
 app.Run();
 ```
@@ -28,41 +33,65 @@ own endpoints.
 
 ## Public API
 
-| Type or member                                     | Purpose                                                                                                           |
-| -------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| `ToyArtEngineHostingExtensions.AddToyArtEngine`    | Binds and validates `ToyArtOptions`, registers storage, auth, Projects, Assets, health, rate limits, compression. |
-| `ToyArtEngineHostingExtensions.MapToyArtEngine`    | Runs migrations, adds the pipeline (below) and maps the engine endpoints.                                         |
-| `ToyArtEngineBuilder`                              | Returned by `AddToyArtEngine`: `Services`, `Configuration`, `Environment` and the methods below.                  |
-| `ToyArtEngineBuilder.UseEmbeddedClient`            | Serves the client from embedded resources whose names start with a prefix (default `toyart-client/`).             |
-| `ToyArtEngineBuilder.AddAuthProvider<T>`           | Adds a sign-in method (`IAuthProvider`); same as registering it in DI.                                            |
-| `ToyArtEngineBuilder.AddReadinessCheck<T>`         | Adds a `/readyz` check (`IReadinessCheck`); same as registering it in DI.                                         |
-| `ToyArtOptions` and its sub-options                | The `ToyArt` configuration section (keys below), including `RealtimeOptions` and `RealtimeValidationOptions`.     |
-| `Realtime.RealtimeEndpoints.Path`                  | `"/ws"`: the realtime endpoint (WebSocket, `toyart-msgpack` or `toyart-json`).                                    |
-| `Auth.IAuthProvider`, `AuthProviderRequest/Result` | A way to sign in; built in: `password`. `IAccountLinks` finds or creates the Account of an external identity.     |
-| `Auth.IBreachedPasswordCheck`                      | Optional breached-password list; none is registered by default.                                                   |
-| `Auth.ToyArtPolicies`                              | Policy names for `RequireAuthorization`: `Player`, `ProjectViewer`, `ProjectEditor`, `Admin`.                     |
-| `Accounts.IAccountDirectory`, `AccountInfo`        | Read-only Account lookup for Game code.                                                                           |
-| `Health.IReadinessCheck`                           | A condition `/readyz` waits for.                                                                                  |
-| `Hosting.ToyArtProblem`, `ToyArtProblemItem`       | The `application/problem+json` body of every error answer.                                                        |
-| `Diagnostics.ToyArtMetrics`                        | The engine's metric instruments (meter `ToyArtEngine`), a DI singleton.                                           |
-| `Security.ToyArtSecurityDefaults`                  | `ContentSecurityPolicy`: the default CSP of served HTML.                                                          |
-| `EngineVersion.Current`                            | Engine version string without build metadata.                                                                     |
+| Type or member                                       | Purpose                                                                                                                                                                                                       |
+| ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ToyArtEngineHostingExtensions.AddToyArtEngine`      | Binds and validates `ToyArtOptions`, registers storage, auth, Projects, Assets, health, rate limits, compression.                                                                                             |
+| `ToyArtEngineHostingExtensions.MapToyArtEngine`      | Runs migrations, adds the pipeline (below) and maps the engine endpoints.                                                                                                                                     |
+| `ToyArtEngineBuilder`                                | Returned by `AddToyArtEngine`: `Services`, `Configuration`, `Environment` and the methods below.                                                                                                              |
+| `ToyArtEngineBuilder.UseEmbeddedClient`              | Serves the client from embedded resources whose names start with a prefix (default `toyart-client/`).                                                                                                         |
+| `ToyArtEngineBuilder.AddAuthProvider<T>`             | Adds a sign-in method (`IAuthProvider`); same as registering it in DI.                                                                                                                                        |
+| `ToyArtEngineBuilder.AddReadinessCheck<T>`           | Adds a `/readyz` check (`IReadinessCheck`); same as registering it in DI.                                                                                                                                     |
+| `ToyArtOptions` and its sub-options                  | The `ToyArt` configuration section (keys below), including `RealtimeOptions` and `RealtimeValidationOptions`.                                                                                                 |
+| `Realtime.RealtimeEndpoints.Path`                    | `"/ws"`: the realtime endpoint (WebSocket, `toyart-msgpack` or `toyart-json`).                                                                                                                                |
+| `Auth.IAuthProvider`, `AuthProviderRequest/Result`   | A way to sign in; built in: `password`. `IAccountLinks` finds or creates the Account of an external identity.                                                                                                 |
+| `Auth.IBreachedPasswordCheck`                        | Optional breached-password list; none is registered by default.                                                                                                                                               |
+| `Auth.ToyArtPolicies`                                | Policy names for `RequireAuthorization`: `Player`, `ProjectViewer`, `ProjectEditor`, `Admin`.                                                                                                                 |
+| `Accounts.IAccountDirectory`, `AccountInfo`          | Read-only Account lookup for Game code.                                                                                                                                                                       |
+| `Health.IReadinessCheck`                             | A condition `/readyz` waits for.                                                                                                                                                                              |
+| `Hosting.ToyArtProblem`, `ToyArtProblemItem`         | The `application/problem+json` body of every error answer.                                                                                                                                                    |
+| `Diagnostics.ToyArtMetrics`                          | The engine's metric instruments (meter `ToyArtEngine`), a DI singleton.                                                                                                                                       |
+| `Security.ToyArtSecurityDefaults`                    | `ContentSecurityPolicy`: the default CSP of served HTML.                                                                                                                                                      |
+| `EngineVersion.Current`                              | Engine version string without build metadata.                                                                                                                                                                 |
+| `Gameplay.ToyArtGameplayExtensions`                  | `AddGameProtocol`, `AddGameActionHandler`, `AddEntityMessageHandler`, `AddDataTable`, `AddItemCatalog`, `AddRoomHooks` (M10).                                                                                 |
+| `Gameplay.IGameActionHandler<TRequest, TResult>`     | A Rule Handler; answers a `GameActionOutcome<TResult>` (a result or a `GameError`).                                                                                                                           |
+| `Gameplay.GameActionContext`, `GameActionOptions`    | What a handler sees (Room, Player, Tick, `Aborted`) and the engine checks per action (cooldown, rate, placement).                                                                                             |
+| `Gameplay.IGameRoom`, `IRoomPlayer`, `IRoomEntities` | The Room as a handler sees it: Players, Networked Entities, events, Level change.                                                                                                                             |
+| `Gameplay.IEditLayers`, `EditOperation`              | Edit Layer ops of the Room's Game World (`Place`, `Remove`, `Modify`).                                                                                                                                        |
+| `Gameplay.IInventory`, `IItemCatalog`, `IPlayerData` | Server-owned inventories, the item rules, Game data in the Player save.                                                                                                                                       |
+| `Gameplay.IEntityMessageHandler<T>`                  | Checks an Entity message before it reaches the Owner (`Deliver`, `Drop`, `Consumed`).                                                                                                                         |
+| `Gameplay.IRoomHooks`, `IGameTables`                 | Join, leave and Level start hooks; registered data tables by descriptor.                                                                                                                                      |
+| `Gameplay.IGameProtocol` and the descriptor types    | `PayloadCodec<T>`, `GameActionDescriptor`, `GameEventDescriptor`, `EntityMessageDescriptor`, `DataTableDescriptor`, `ServerComponentDescriptor`, `GameErrorDef`: what the generated `GameProtocol.g.cs` uses. |
+| `Gameplay.EngineActions`                             | The built-in actions and events (`ChangeLevel`, `SaveNow`, `InventoryMove`, `InventoryDiscard`, `Saved`, `InventoryChanged`).                                                                                 |
 
 Every JSON DTO is registered in `ToyArtJsonContext` (source-generated). Repositories, stores and
 validators are `internal`; only `Storage/` touches SQL, always with parameters.
 
 ### Extension points
 
-| Extension                          | How                                                                                                                        |
-| ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| Services                           | `builder.Services.Add…` as usual, after `AddToyArtEngine`.                                                                 |
-| HTTP endpoints                     | `app.MapGet("/api/game/…", …).RequireAuthorization(ToyArtPolicies.Player)`; the `/api/game/` prefix is reserved for Games. |
-| Sign-in methods                    | `IAuthProvider` through `AddAuthProvider<T>()` or DI.                                                                      |
-| Readiness                          | `IReadinessCheck` through `AddReadinessCheck<T>()` or DI.                                                                  |
-| Rule Handlers, Critical Generators | Their interfaces arrive with M10 and M12 and register the same way.                                                        |
+| Extension             | How                                                                                                                        |
+| --------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| Services              | `builder.Services.Add…` as usual, after `AddToyArtEngine`.                                                                 |
+| HTTP endpoints        | `app.MapGet("/api/game/…", …).RequireAuthorization(ToyArtPolicies.Player)`; the `/api/game/` prefix is reserved for Games. |
+| Sign-in methods       | `IAuthProvider` through `AddAuthProvider<T>()` or DI.                                                                      |
+| Readiness             | `IReadinessCheck` through `AddReadinessCheck<T>()` or DI.                                                                  |
+| Game protocol         | `AddGameProtocol(GameProtocol.Instance)`: the Game's generated `IGameProtocol` (tags 10000 and up).                        |
+| Rule Handlers         | `AddGameActionHandler<TReq, TRes, THandler>(descriptor, options => ...)`: one handler per Game Action.                     |
+| Entity message checks | `AddEntityMessageHandler<T, THandler>(descriptor)`: drop, consume or deliver an Entity message.                            |
+| Data tables           | `AddDataTable(GameProtocol.ItemsTable)`: loaded and validated at startup from the Project content.                         |
+| Items                 | `AddItemCatalog<TCatalog>()`: replaces the default `IItemCatalog` (which items exist, their stack size).                   |
+| Room lifecycle        | `AddRoomHooks<THooks>()`: `IRoomHooks` for join, leave and Level start (any number).                                       |
+| Critical Generators   | Their interfaces arrive with M12 and register the same way.                                                                |
 
 Every endpoint declares a policy: `AllowAnonymous()` or one of `ToyArtPolicies.*`. A test fails on
 an engine endpoint without one.
+
+Handler, catalog and hooks types are DI singletons unless the Game registers the type itself first
+(`builder.Services.AddScoped<THandler>()` gives one instance per Room). `MapToyArtEngine` validates
+the Game registrations and stops startup with one **TAE8925** listing every problem: two handlers
+for one tag, a handler for a tag no registered protocol defines, a Game protocol tag below 10000,
+two protocols sharing a tag, a registered data table that is missing or does not parse. How to
+write handlers (the Room thread rules, errors, tables, inventory) is in
+[docs/game-protocol.md](../../../docs/game-protocol.md).
 
 ## Configuration
 
@@ -102,36 +131,58 @@ problem is listed in one **TAE8503** (`- <path>: <message>` lines).
 | `Dev:ViteCommand`, `ViteArguments`        | none, `[]`                    | Development: command that starts Vite when nothing answers on `ViteUrl`.                    |
 | `Dev:ViteWorkingDirectory`                | none                          | Working directory of `ViteCommand`, relative to the content root.                           |
 | `Logging:Json`                            | JSON outside Development      | JSON console logs (`true`/`false`).                                                         |
-| `Realtime:*`                              | see below                     | The realtime endpoint, Rooms and the owned-update sanity checks.                            |
+| `Realtime:*`                              | see below                     | The realtime endpoint, Rooms, ownership, Interest Management, Game Actions, Level changes.  |
+| `Persistence:*`, `Inventory:*`            | see below                     | Game World persistence and shutdown; inventories (M10).                                     |
 | `MaxPlayersPerRoom`, `MaxPlayersPerWorld` | `8`, `64`                     | Unchanged since M00; used from M09.                                                         |
 | `TickRateHz`, `ChunkSizeMeters`           | `20`, `64`                    | Room tick rate (at most 240) and Chunk edge in whole metres; sent in `Welcome`.             |
 
 ### Realtime (`ToyArt:Realtime`)
 
-| Key                           | Default    | Meaning                                                                                  |
-| ----------------------------- | ---------- | ---------------------------------------------------------------------------------------- |
-| `Mode`                        | `Rooms`    | `Rooms` or `SinglePlayer` (every Player gets a private one-Player Room; no listing/join) |
-| `MaxRooms`                    | `100`      | Open Rooms per process (**TAE8910** beyond)                                              |
-| `MaxConnections`              | `1000`     | Open realtime connections (`Refused serverFull` beyond)                                  |
-| `EmptyRoomTimeout`            | `00:01:00` | A Room with no Players (connected or in grace) closes after this                         |
-| `ResumeGrace`                 | `00:01:00` | A dropped Player keeps its seat and Entities this long (Resume Tokens)                   |
-| `HelloTimeout`                | `00:00:05` | No `Hello` within this: `Refused helloTimeout` (**TAE8903**)                             |
-| `HeartbeatInterval`           | `00:00:05` | Ping interval sent to clients in `Welcome` (at least 100 ms)                             |
-| `Timeout`                     | `00:00:15` | Silence before either side closes (at least 1 s)                                         |
-| `MaxMessageBytes`             | `65536`    | Largest client message; larger closes with 1009 (**TAE8904**); at least 1024             |
-| `MaxMessageDepth`             | `12`       | Nesting limit, envelope included (2 to 256); deeper is **TAE8905**                       |
-| `MaxMessagesPerSecond`        | `120`      | Per connection, burst twice that; 2 s over the limit disconnects (**TAE8913**)           |
-| `MaxComponentBytes`           | `4096`     | Largest opaque Component blob (1 to 4096, the schema's cap); larger: **TAE8912**         |
-| `AllowedOrigins`              | `[]`       | Extra browser origins for `/ws` (`http(s)://host[:port]`, case-insensitive)              |
-| `AllowJsonDebug`              | null       | `toyart-json` allowed; null = Development only (**TAE8915** otherwise)                   |
-| `SlowConsumerTimeout`         | `00:00:05` | Snapshots skipped this long disconnect the connection (**TAE8914**)                      |
-| `Validation:MaxSpeed`         | `50`       | m/s before the tolerance                                                                 |
-| `Validation:SpeedTolerance`   | `1.25`     | Factor on `MaxSpeed`                                                                     |
-| `Validation:SpeedSlack`       | `0.5`      | Metres added per update                                                                  |
-| `Validation:TeleportDistance` | `10`       | Metres in one update that count as a teleport                                            |
-| `Validation:ClientTeleports`  | `Allow`    | `Allow` (teleport-flagged updates accepted, rate-limited) or `Deny`                      |
-| `Validation:TeleportCooldown` | `00:00:01` | Minimum time between accepted teleports of one Entity                                    |
-| `Validation:MaxAltitude`      | `2000000`  | Metres; a larger absolute height is corrected as `outOfBounds`                           |
+| Key                           | Default        | Meaning                                                                                  |
+| ----------------------------- | -------------- | ---------------------------------------------------------------------------------------- |
+| `Mode`                        | `Rooms`        | `Rooms` or `SinglePlayer` (every Player gets a private one-Player Room; no listing/join) |
+| `MaxRooms`                    | `100`          | Open Rooms per process (**TAE8910** beyond)                                              |
+| `MaxConnections`              | `1000`         | Open realtime connections (`Refused serverFull` beyond)                                  |
+| `EmptyRoomTimeout`            | `00:01:00`     | A Room with no Players (connected or in grace) closes after this                         |
+| `ResumeGrace`                 | `00:01:00`     | A dropped Player keeps its seat and Entities this long (Resume Tokens)                   |
+| `HelloTimeout`                | `00:00:05`     | No `Hello` within this: `Refused helloTimeout` (**TAE8903**)                             |
+| `HeartbeatInterval`           | `00:00:05`     | Ping interval sent to clients in `Welcome` (at least 100 ms)                             |
+| `Timeout`                     | `00:00:15`     | Silence before either side closes (at least 1 s)                                         |
+| `MaxMessageBytes`             | `65536`        | Largest client message; larger closes with 1009 (**TAE8904**); at least 1024             |
+| `MaxMessageDepth`             | `12`           | Nesting limit, envelope included (2 to 256); deeper is **TAE8905**                       |
+| `MaxMessagesPerSecond`        | `120`          | Per connection, burst twice that; 2 s over the limit disconnects (**TAE8913**)           |
+| `MaxComponentBytes`           | `4096`         | Largest opaque Component blob (1 to 4096, the schema's cap); larger: **TAE8912**         |
+| `AllowedOrigins`              | `[]`           | Extra browser origins for `/ws` (`http(s)://host[:port]`, case-insensitive)              |
+| `AllowJsonDebug`              | null           | `toyart-json` allowed; null = Development only (**TAE8915** otherwise)                   |
+| `SlowConsumerTimeout`         | `00:00:05`     | Snapshots skipped this long disconnect the connection (**TAE8914**)                      |
+| `Validation:MaxSpeed`         | `50`           | m/s before the tolerance                                                                 |
+| `Validation:SpeedTolerance`   | `1.25`         | Factor on `MaxSpeed`                                                                     |
+| `Validation:SpeedSlack`       | `0.5`          | Metres added per update                                                                  |
+| `Validation:TeleportDistance` | `10`           | Metres in one update that count as a teleport                                            |
+| `Validation:ClientTeleports`  | `Allow`        | `Allow` (teleport-flagged updates accepted, rate-limited) or `Deny`                      |
+| `Validation:TeleportCooldown` | `00:00:01`     | Minimum time between accepted teleports of one Entity                                    |
+| `Validation:MaxAltitude`      | `2000000`      | Metres; a larger absolute height is corrected as `outOfBounds`                           |
+| `InterestRadius`              | `2`            | Chunks (Chebyshev) around a Player Character whose Entities it receives (1 to 64)        |
+| `FarUpdateInterval`           | `2`            | Entities at distance 2 or more update every Nth Tick (1 to 1000)                         |
+| `Interest:Enabled`            | `true`         | `false`: every Entity to every member (M09 behaviour)                                    |
+| `MaxOwnershipDistance`        | `4`            | Metres between the requester's Player Character and the Entity (**TAE8928** beyond)      |
+| `OwnershipCooldown`           | `00:00:00.250` | Minimum time between owner changes of one Entity (**TAE8929**)                           |
+| `HeldIdleTimeout`             | `00:00:30`     | A held Entity without owned state this long is released (`idle`)                         |
+| `LevelReadyTimeout`           | `00:00:30`     | Ready check of a Level change; then the ready members start (**TAE8941**)                |
+| `LevelChange`                 | `Host`         | Who may call `ChangeLevel`: `Host`, `AnyPlayer` or `ServerOnly` (**TAE8932**)            |
+| `GameActionTimeout`           | `00:00:10`     | A Rule Handler not done by then answers **TAE8922**                                      |
+| `MaxPendingActionsPerPlayer`  | `8`            | Unanswered Game Actions per Player (1 to 1024; **TAE8924** beyond)                       |
+
+### Persistence (`ToyArt:Persistence`) and inventories (`ToyArt:Inventory`)
+
+| Key                              | Default    | Meaning                                                                                    |
+| -------------------------------- | ---------- | ------------------------------------------------------------------------------------------ |
+| `Persistence:Scope`              | `Level`    | `Level`: a Room's Game World id is its Level key; `None`: nothing is persisted             |
+| `Persistence:FlushInterval`      | `00:00:10` | How often a Room writes its changed records (at least 1 s); the worst-case loss on a crash |
+| `Persistence:ShutdownTimeout`    | `00:00:10` | Budget of the graceful shutdown; the host's `ShutdownTimeout` is raised to this plus 5 s   |
+| `Persistence:MaxEditOpsPerChunk` | `4096`     | Edit ops per Chunk of a Game World (**TAE8940** beyond)                                    |
+| `Inventory:Slots`                | `24`       | Slots per Player inventory (1 to 1024)                                                     |
+| `Inventory:DefaultMaxStack`      | `99`       | Stack size of the default item catalog                                                     |
 
 `MaxPlayersPerRoom` is the seat count of a Room in `Rooms` mode. Every problem of this section is
 part of the one **TAE8503** at startup (non-positive numbers and spans, an unknown `Mode` or
@@ -167,7 +218,7 @@ Every error answer is `application/problem+json` with a stable `code`:
 }
 ```
 
-The codes TAE8501–TAE8916 are listed in [docs/errors.md](../../../docs/errors.md).
+The codes TAE8501–TAE8941 are listed in [docs/errors.md](../../../docs/errors.md).
 
 ## Endpoints
 
@@ -227,13 +278,15 @@ half full.
 Rooms (`ListRooms`, `CreateRoom`, `JoinRoom` by id or Join Code, `QuickJoin`, `LeaveRoom`) run one
 Level each. Seats are reserved under one lock; a second Player of the same Account replaces the
 first (**TAE8916**). Each Room ticks on its own loop at `TickRateHz` on absolute deadlines and is
-changed only by its Tick: it drains its inbox, expires grace windows, and sends every member a delta
-Snapshot against what that member was last sent (full after a join or resume). On join the Room
-creates the Player Character record (Net Id, Owner, unplaced); the Owner's first owned update
-places it. Owned updates for Entities the sender does not own are dropped and logged (**TAE8906**);
+changed only by its Tick: it drains its inbox, expires grace windows, runs ownership, Game Action
+and persistence work, and sends every member a delta Snapshot of the Entities relevant to it
+(Interest Management by Chunk rings, ADR 0076) against what that member was last sent (full after
+a join or resume). On join the Room creates the Player Character record and places it at the
+Player's saved position, else at a Spawn Point of the Level document (round robin), else leaves it
+for the Owner's first owned update (code Levels). Owned updates for Entities the sender does not own are dropped and logged (**TAE8906**);
 implausible ones (speed, teleport distance, altitude) get a `Correction` with the last accepted
-state (**TAE8907**). Component blobs are stored opaque, never decoded. On host stop every client
-gets `Disconnect serverShutdown` (best effort within 2 s).
+state (**TAE8907**). Component blobs are stored opaque; only Components a Game declares as
+server-visible are decoded, and only when a Rule Handler reads them.
 
 Project documents are stored in the Game's content folder in **files mode** (the Development
 default: the server writes canonical JSON that `deno task assets:check` accepts, so edits land in
@@ -241,6 +294,82 @@ git) and as SQLite revisions over the shipped content in **database mode** (the 
 Uploads (PNG, JPEG, WebP, KTX2, GLB, self-contained glTF) are sniffed by magic bytes and checked for
 size, image dimensions and glTF structure before anything is stored; in files mode they are also
 written to `content/source/uploads/` with an Asset Sidecar.
+
+## The Level on the server, ownership and interest (M10)
+
+The server reads the Room's Level document (and the Prefabs it uses) through the Project content:
+the Project store first, then the served client's `content/assets.manifest.json`. From it the Room
+takes the Spawn Points and every Entity with `networked`, which becomes a server Entity with a Net
+Id bound by Stable ID. A key that is no readable document (a code Level) behaves as in M09; a
+document that fails to parse is treated the same and warns once (**TAE8918**).
+
+- **Ownership.** `RequestOwnership` and `ReleaseOwnership` are applied in inbox order; the first
+  valid request in a Tick wins (refusals **TAE8926**–**TAE8930**). Delegated Entities that no
+  Player holds go to the connected member with the lowest reported RTT and are reassigned in the
+  Tick their Delegate leaves or drops (ADR 0074).
+- **Entity messages.** Routed to the Owner's connection in Room order, after an optional
+  `IEntityMessageHandler<T>`; undeliverable ones are dropped (**TAE8931**, debug).
+- **Interest.** A `ChunkIndex` maps Chunk Keys to Net Ids; each member receives the Entities within
+  `InterestRadius` Chunks of its Player Character plus what it owns, far ones every
+  `FarUpdateInterval` Ticks.
+- **Level changes.** `ChangeLevel` (or `IGameRoom.ChangeLevelAsync`) loads the next Level and Game
+  World off the Room thread, sends `LevelChange`, waits for `LevelReady` from every member (or
+  `LevelReadyTimeout`) and starts each ready member with `LevelStart` and its spawn.
+
+## Game Actions and Rule Handlers (M10)
+
+A `GameAction` is decoded as an engine envelope on the connection task, then posted to the Player's
+Room as a command (outside a Room it is answered at once: **TAE8919**, `engine.errors.notInRoom`).
+On the Room thread the Room checks the tag, the pending limit, cooldown, rate and the placed Player
+Character, decodes the payload with the generated codec and calls the handler. While a Room ticks,
+`SynchronizationContext.Current` is the Room's context, so `await` inside a handler continues on
+the Room thread in a later Tick; `ConfigureAwait(false)` leaves it and is a programming error (in
+Development the Room APIs throw, **TAE8923**). A handler not done after `GameActionTimeout`
+answers **TAE8922**, a thrown exception **TAE8923**. Every failure carries a code, a String Table
+key and parameters (`GameError`); the client localizes it (ADR 0073).
+
+Inventories, Player data and Edit Layers are changed only on the Room thread and persisted by the
+writer below; handlers never touch SQLite themselves. The Game guide, with examples, is
+[docs/game-protocol.md](../../../docs/game-protocol.md).
+
+## Persistence, Saves and graceful shutdown (M10)
+
+A Room's Game World id is its Level key (`Persistence:Scope = Level`). When a Room opens or changes
+Level, its Game World (Edit Layer ops and persisted Entity states) is loaded before the first Tick,
+off the Room thread; a Player save is loaded on the connection task before the join reaches the
+Room. The Room marks changed records dirty and, every `FlushInterval`, hands an immutable batch to
+the `PersistenceWriter` hosted service (a bounded channel of 1024 batches), which commits each
+batch in one transaction. A failed batch is logged (**TAE8937**) and retried once; the Room keeps
+the records dirty until the commit is confirmed. A load failure (**TAE8938**) runs that Room
+without persistence, so nothing is overwritten. Player saves are also written when a Player leaves
+or its grace window ends, and on `SaveNow` (ADR 0075).
+
+On `ApplicationStopping`:
+
+1. New `/ws` upgrades and `Hello`s are refused (`Refused shuttingDown`, **TAE8917**); HTTP keeps
+   serving until the host stops.
+2. Every Room writes a final batch of its dirty records plus every member's Player save, sends
+   `Disconnect serverShutdown` to its members and stops ticking.
+3. The writer drains every queued batch.
+4. Connections close (1001).
+
+Steps 2–4 run within `Persistence:ShutdownTimeout` (10 s); whatever is not written by then is
+listed in a **TAE8939** warning. Clients reconnect and, after the restart, rejoin at their saved
+positions.
+
+### Tables
+
+Migration `0002_persistence.sql` adds three tables (repositories `WorldEntityRepository`,
+`EditOpRepository`, `PlayerSaveRepository`; only `Storage/` touches SQL):
+
+| Table            | Key                                     | Holds                                                                                                                     |
+| ---------------- | --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `world_entities` | `world_id`, `stable_id`                 | State of `persist: true` Networked Entities: Prefab, Chunk, Chunk-local position, rotation, Component blobs               |
+| `edit_ops`       | `world_id`, `chunk_x`, `chunk_z`, `seq` | The Edit Layer: `place`, `remove`, `modify` (`terrain`, `kitPiece` reserved), Stable ID, Prefab, transform, blobs, author |
+| `player_saves`   | `account_id`, `world_id`                | Level, Chunk and position, rotation, inventory and Game data (`IPlayerData`) of one Account in one Game World             |
+
+Component blobs are stored by Component name as MessagePack arrays of `[name, bytes]`. Removing an
+Account removes its Player saves; Edit ops keep their content with the author cleared.
 
 ## Security headers and rate limits
 
@@ -279,6 +408,15 @@ API:
 | `toyart.rooms.open`                 | up-down        |                                                                                   |
 | `toyart.room.tick.duration`         | histogram (ms) |                                                                                   |
 | `toyart.room.tick.late`             | counter        | schedule resets after a Room fell 5 periods behind                                |
+| `toyart.gameplay.actions`           | counter        | `action`; `outcome`                                                               |
+| `toyart.gameplay.action.duration`   | histogram (ms) | from request to result                                                            |
+| `toyart.realtime.ownership`         | counter        | `outcome`                                                                         |
+| `toyart.realtime.delegations`       | counter        | Delegated Entities assigned to a Player                                           |
+| `toyart.realtime.entity_messages`   | counter        | `outcome`                                                                         |
+| `toyart.realtime.interest.relevant` | histogram      | relevant Entities per member and Tick                                             |
+| `toyart.persistence.flush.duration` | histogram (ms) | one committed batch                                                               |
+| `toyart.persistence.batches`        | counter        | committed batches                                                                 |
+| `toyart.persistence.failures`       | counter        | failed batch writes                                                               |
 
 **OpenTelemetry** is the Game's choice: the engine references no OpenTelemetry package. A Game adds
 its own exporter packages and registers the meter, for example
@@ -336,24 +474,27 @@ native runners and smoke-tests each binary.
 
 Each module is a feature folder with its own namespace (`ToyArtEngine.Server.<Module>`).
 
-| Folder           | Responsibility                                                                                       |
-| ---------------- | ---------------------------------------------------------------------------------------------------- |
-| `Hosting/`       | `AddToyArtEngine`/`MapToyArtEngine`, the builder, problem answers, JSON context.                     |
-| `Configuration/` | `ToyArtOptions`, validation, signing key resolution.                                                 |
-| `Client/`        | Embedded and directory client files, caching (immutable `assets/`, `no-cache` + ETag), SPA fallback. |
-| `Dev/`           | Development only: the HTTP and WebSocket proxy to Vite and the Vite child process.                   |
-| `Security/`      | Security headers and rate limits.                                                                    |
-| `Health/`        | `/healthz`, `/readyz` and readiness checks.                                                          |
-| `Diagnostics/`   | Error codes, `ToyArtException`, log categories, metrics.                                             |
-| `Storage/`       | SQLite connections, embedded `Migrations/NNNN_<slug>.sql`, hand-written repositories (the only SQL). |
-| `Auth/`          | Sign-in providers, password hashing and policy, access and refresh tokens, login throttle, policies. |
-| `Accounts/`      | Account, settings and admin endpoints; `IAccountDirectory`.                                          |
-| `Projects/`      | Project documents and revisions over files mode and database mode.                                   |
-| `Assets/`        | Uploads, upload validation, the blob store, content-folder writes.                                   |
-| `Documents/`     | Canonical JSON and MessagePack in C#, byte-identical to `@toyart/assets`.                            |
-| `Generation/`    | Seeds and deterministic randomness for Critical Generators (the registry arrives with M12).          |
-| `World/`         | Chunk Keys.                                                                                          |
-| `Realtime/`      | `/ws`: origin policy, connections, handshake, Resume Tokens, rate limit, codec choice, shutdown.     |
-| `Rooms/`         | Room manager, Rooms and their tick loops, the Entity store, delta Snapshots, sanity checks.          |
+| Folder           | Responsibility                                                                                                                                            |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Hosting/`       | `AddToyArtEngine`/`MapToyArtEngine`, the builder, problem answers, JSON context.                                                                          |
+| `Configuration/` | `ToyArtOptions`, validation, signing key resolution.                                                                                                      |
+| `Client/`        | Embedded and directory client files, caching (immutable `assets/`, `no-cache` + ETag), SPA fallback.                                                      |
+| `Dev/`           | Development only: the HTTP and WebSocket proxy to Vite and the Vite child process.                                                                        |
+| `Security/`      | Security headers and rate limits.                                                                                                                         |
+| `Health/`        | `/healthz`, `/readyz` and readiness checks.                                                                                                               |
+| `Diagnostics/`   | Error codes, `ToyArtException`, log categories, metrics.                                                                                                  |
+| `Storage/`       | SQLite connections, embedded `Migrations/NNNN_<slug>.sql`, hand-written repositories (the only SQL).                                                      |
+| `Auth/`          | Sign-in providers, password hashing and policy, access and refresh tokens, login throttle, policies.                                                      |
+| `Accounts/`      | Account, settings and admin endpoints; `IAccountDirectory`.                                                                                               |
+| `Projects/`      | Project documents and revisions over files mode and database mode.                                                                                        |
+| `Assets/`        | Uploads, upload validation, the blob store, content-folder writes.                                                                                        |
+| `Documents/`     | Canonical JSON and MessagePack in C#, byte-identical to `@toyart/assets`.                                                                                 |
+| `Generation/`    | Seeds and deterministic randomness for Critical Generators (the registry arrives with M12).                                                               |
+| `Content/`       | The Project content as the server reads it (`ProjectContentReader`): document store, then the served client's Asset Manifest, then `Project:ContentRoot`. |
+| `World/`         | Chunk Keys; the Level catalog (`LevelInfo`: Spawn Points and Networked Entities of a Level document).                                                     |
+| `Gameplay/`      | Public Rule Handler API, Game protocol descriptors, registrations, inventory, Edit Layer and Room views.                                                  |
+| `Persistence/`   | Game World and Player save stores, the persistence writer, graceful shutdown.                                                                             |
+| `Realtime/`      | `/ws`: origin policy, connections, handshake, Resume Tokens, rate limit, codec choice, shutdown.                                                          |
+| `Rooms/`         | Room manager, Rooms and their tick loops, the Entity store, delta Snapshots, sanity checks, ownership, delegation, Interest Management, the Level flow.   |
 
-Later modules: Game Worlds and Rule Handlers (M10), the Critical Generator registry (M12).
+Later modules: Open World hosting (M13), the Critical Generator registry (M12).

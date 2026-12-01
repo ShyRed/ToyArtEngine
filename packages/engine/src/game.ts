@@ -27,6 +27,7 @@ import type { SettingsStore } from "./settings/settings_store.ts";
 import type { ConsoleCommands } from "./dev/console/console_commands.ts";
 import type { AssetRegistry } from "@toyart/assets";
 import type { NetClient } from "@toyart/net";
+import type { GameActions, GameTables } from "./net/game_actions.ts";
 import type { GameRoom } from "./net/game_room.ts";
 import type {
   DumpWorldOptions,
@@ -82,6 +83,10 @@ export interface GameBase {
    * Status "offline" without realtime (`multiplayer.mode` "off", no Game server, headless default).
    */
   readonly room: GameRoom;
+  /** Game Actions, Game events and Game error texts (M10 §13.2); calls reject with TAE8111 offline. */
+  readonly actions: GameActions;
+  /** The Game's data tables (M10 §13.3). */
+  readonly tables: GameTables;
   /** hashWorld(world, options) (core §3.5 of the M02 contract): the State Hash. */
   stateHash(options?: HashWorldOptions): number;
   readonly state: GameState;

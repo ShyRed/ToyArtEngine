@@ -1,21 +1,34 @@
 /**
- * The replication state of one World (M09 contract §10): the queue the client callbacks fill, the
- * records of remote and owned replicated Entities, the pending Correction, and the read-only
- * {@link ReplicationView} that `replicationOf` returns.
+ * The replication state of one World (M09 contract §10, M10 §12.3): the queue the client callbacks
+ * fill, the records of remote and owned replicated Entities (many owned ones since M10), the
+ * pending Correction, Spawn and Edit ops, and the Entity message handlers. `replicationOf`
+ * (`replication_view.ts`) reads it.
  *
  * @module
  */
 
 import {
+  type ComponentName,
   type EntityId,
   getLogger,
   type Logger,
   type Quat,
+  type Query,
   type RegisteredComponent,
   type Vec3,
   type World,
 } from "@toyart/core";
-import type { Correction, Snapshot } from "../generated/protocol.g.ts";
+import type {
+  Correction,
+  EditOps,
+  EntityMessageDelivery,
+  EntityState,
+  LevelStart,
+  NetTransform,
+  OwnershipChanged,
+  Snapshot,
+} from "../generated/protocol.g.ts";
+import type { EntityMessageDescriptor } from "../game/descriptors.ts";
 import type { RealtimeClient } from "../realtime/realtime_types.ts";
 import { MessagePackWriter } from "../wire/msgpack_writer.ts";
 import { InterpolationBuffer } from "./interpolation_buffer.ts";
@@ -27,19 +40,25 @@ import {
   DEFAULT_MAX_CATCH_UP_TICKS,
   DEFAULT_REMOTE_STRIP,
   type RemoteSpawn,
-  type ReplicatedEntityInfo,
   type ReplicationOptions,
-  type ReplicationView,
 } from "./replication_types.ts";
 
 /** A message the client delivered, waiting for `net.receive` (arrival order is kept). */
 export type QueuedMessage =
   | { readonly kind: "snapshot"; readonly snapshot: Snapshot }
   | { readonly kind: "correction"; readonly correction: Correction }
-  /** RoomJoined or RoomLeft: everything replicated so far belongs to the old Room. */
-  | { readonly kind: "roomChanged" }
+  /**
+   * RoomJoined (with its spawn) or RoomLeft (spawn null): everything replicated so far belongs to
+   * the old Room.
+   */
+  | { readonly kind: "roomChanged"; readonly spawn: NetTransform | null }
   /** A Welcome: the server's baseline of this client was reset (resume or new connection). */
-  | { readonly kind: "welcome" };
+  | { readonly kind: "welcome" }
+  | { readonly kind: "ownership"; readonly changed: OwnershipChanged }
+  | { readonly kind: "editOps"; readonly editOps: EditOps }
+  | { readonly kind: "entityMessage"; readonly delivery: EntityMessageDelivery }
+  | { readonly kind: "levelChange" }
+  | { readonly kind: "levelStart"; readonly start: LevelStart };
 
 /** A replicated Entity this client does not own. */
 export interface RemoteRecord {
@@ -47,7 +66,12 @@ export interface RemoteRecord {
   owner: number;
   prefab: string;
   level: string;
-  /** The Remote Copy, or null while not materialized (another Level). */
+  /**
+   * M10: the Stable ID of the networked Level or Edit Layer Entity this record binds ("" for a
+   * Remote Copy built by replication, such as another Player's Character).
+   */
+  stableId: string;
+  /** The Remote Copy (or the bound Entity), or null while not materialized or not bound. */
   entity: EntityId | null;
   /** Built by a custom `spawnRemote`: no strip; markers are added once it is live. */
   custom: boolean;
@@ -62,10 +86,13 @@ export interface RemoteRecord {
   readonly components: Map<string, Record<string, unknown>>;
 }
 
-/** The local Player Character as this client sends it. */
+/** An Entity this client owns and sends: its Player Character, or a granted or delegated Entity. */
 export interface OwnedRecord {
   readonly netId: number;
-  readonly entity: EntityId;
+  /** The Entity, or null while a networked Entity is not bound (another Level, not spawned yet). */
+  entity: EntityId | null;
+  /** "" for the Player Character; else the Stable ID of the networked Entity. */
+  readonly stableId: string;
   /** Level and Prefab were sent since the last Welcome or Room change. */
   sentOnce: boolean;
   lastLevel: string;
@@ -73,6 +100,10 @@ export interface OwnedRecord {
   readonly lastPosition: Vec3;
   /** Simulated seconds of the last send (derived velocity). */
   lastSentElapsed: number;
+  /** The next update carries the teleport hint (M10 §12.3: ownership arrived). */
+  teleportNext: boolean;
+  /** The server's state to apply once the Entity is bound (ownership arrived before binding). */
+  pendingState: EntityState | null;
   /** Last sent bytes per replicated Component name. */
   readonly blobs: Map<string, Uint8Array>;
   /**
@@ -92,6 +123,17 @@ export interface PendingCorrection {
   remaining: number;
 }
 
+/** One registered Entity message handler (M10 §12.3). */
+export interface EntityMessageEntry {
+  readonly message: EntityMessageDescriptor<unknown>;
+  readonly handler: (
+    world: World,
+    entity: EntityId,
+    payload: unknown,
+    fromPlayerId: number,
+  ) => void;
+}
+
 /** Options with every default applied. */
 export interface ResolvedReplicationOptions {
   readonly client: RealtimeClient;
@@ -101,6 +143,7 @@ export interface ResolvedReplicationOptions {
   readonly playerPrefab: string;
   readonly spawnRemote: ((world: World, spawn: RemoteSpawn) => EntityId) | null;
   readonly strip: readonly string[];
+  readonly networkedStrip: readonly string[];
   readonly applyCorrection: (
     world: World,
     entity: EntityId,
@@ -124,6 +167,7 @@ export function resolveReplicationOptions(options: ReplicationOptions): Resolved
     playerPrefab: options.playerPrefab ?? "",
     spawnRemote: options.spawnRemote ?? null,
     strip: [...new Set([...DEFAULT_REMOTE_STRIP, ...(options.remoteStrip ?? [])])],
+    networkedStrip: [...new Set(options.networkedStrip ?? [])],
     applyCorrection: options.applyCorrection ?? writeTransform,
     interpolationDelayMs: options.interpolationDelayMs ?? DEFAULT_INTERPOLATION_DELAY_MS,
     extrapolationLimitMs: options.extrapolationLimitMs ?? DEFAULT_EXTRAPOLATION_LIMIT_MS,
@@ -154,6 +198,18 @@ export class ReplicationState {
   replicated: readonly RegisteredComponent[] = [];
   /** True when the `prefabs` Resource exists (the world Plugin is installed). */
   hasPrefabs = false;
+  /** Networked Entities not bound and not held (null when `networked` is not registered). */
+  unheldNetworked: Query<ComponentName> | null = null;
+  /** Networked Entities with `netRemote`: held or bound remote (released when the Room ends). */
+  heldNetworked: Query<ComponentName> | null = null;
+  /**
+   * Networked Entities made remote by `makeRemote`, with the body kind `makeLocal` restores ("" to
+   * keep the kind). Kept here, not read from `netRemote`, because inside a phase the Component's
+   * presence lags behind queued adds and removals.
+   */
+  readonly remoteKinds = new Map<EntityId, string>();
+  /** Entities an Edit op placed (null when `editPlaced` is not registered). */
+  editPlaced: Query<ComponentName> | null = null;
   readonly queue: QueuedMessage[] = [];
   /** Snapshots in {@link queue} (capped while no Tick drains it). */
   queuedSnapshots = 0;
@@ -161,8 +217,31 @@ export class ReplicationState {
   needsResync = false;
   readonly remotes = new Map<number, RemoteRecord>();
   readonly remotesByEntity = new Map<EntityId, RemoteRecord>();
-  owned: OwnedRecord | null = null;
+  /** Every owned Entity by Net Id (the Player Character included). */
+  readonly owned = new Map<number, OwnedRecord>();
+  /** Owned records by their bound Entity. */
+  readonly ownedByEntity = new Map<EntityId, OwnedRecord>();
+  /** The Player Character's record, or null. */
+  character: OwnedRecord | null = null;
+  /** Owned records besides the Player Character, in the order they are sent in turn. */
+  readonly ownedOthers: OwnedRecord[] = [];
+  /** Where the next OwnedUpdate starts in {@link ownedOthers} (more than fit are sent in turn). */
+  sendCursor = 0;
   readonly ownedNetIds: number[] = [];
+  /** Ownership granted before the Snapshot spawn named the Entity's Stable ID. */
+  readonly pendingOwnership = new Map<number, OwnershipChanged>();
+  /** `RoomJoined.spawn` / `LevelStart.spawn` waiting for the Player Character. */
+  pendingSpawn: NetTransform | null = null;
+  /** Between `LevelChange` and `LevelStart`: no owned updates (M10 §11.2). */
+  levelPaused = false;
+  /** EditOps waiting until the Room's Level is the current one. */
+  readonly pendingEditOps: EditOps[] = [];
+  /** Stable IDs warned about with TAE8115. */
+  readonly warnedStableIds = new Set<string>();
+  /** Edit ops warned about with TAE8116 (world, Chunk and seq). */
+  readonly warnedEditOps = new Set<string>();
+  /** Entity message handlers by message tag. */
+  readonly messageHandlers = new Map<number, Set<EntityMessageEntry>>();
   correction: PendingCorrection | null = null;
   /** True while the World holds replication state of a Room (cleanup pending when it ends). */
   active = false;
@@ -189,12 +268,13 @@ export class ReplicationState {
   }
 
   /** A new record for a remote Net Id. */
-  createRemote(netId: number): RemoteRecord {
+  createRemote(netId: number, stableId = ""): RemoteRecord {
     const record: RemoteRecord = {
       netId,
       owner: 0,
       prefab: "",
       level: "",
+      stableId,
       entity: null,
       custom: false,
       markersPending: false,
@@ -206,6 +286,66 @@ export class ReplicationState {
     };
     this.remotes.set(netId, record);
     return record;
+  }
+
+  /** A new owned record (not yet in the maps: see {@link addOwned}). */
+  createOwned(netId: number, entity: EntityId | null, stableId = ""): OwnedRecord {
+    return {
+      netId,
+      entity,
+      stableId,
+      sentOnce: false,
+      lastLevel: "",
+      hasLastPosition: false,
+      lastPosition: { x: 0, y: 0, z: 0 },
+      lastSentElapsed: 0,
+      teleportNext: false,
+      pendingState: null,
+      blobs: new Map(),
+      resendRemovals: false,
+      warned: new Set(),
+    };
+  }
+
+  /** Adds an owned record (replacing one with the same Net Id); the Player Character's when `character`. */
+  addOwned(record: OwnedRecord, character: boolean): void {
+    this.removeOwned(record.netId);
+    this.owned.set(record.netId, record);
+    if (record.entity !== null) this.ownedByEntity.set(record.entity, record);
+    if (character) this.character = record;
+    else this.ownedOthers.push(record);
+    this.#syncOwnedNetIds();
+  }
+
+  /** Forgets the owned record of `netId` (if any) and returns it. */
+  removeOwned(netId: number): OwnedRecord | undefined {
+    const record = this.owned.get(netId);
+    if (record === undefined) return undefined;
+    this.owned.delete(netId);
+    if (record.entity !== null && this.ownedByEntity.get(record.entity) === record) {
+      this.ownedByEntity.delete(record.entity);
+    }
+    if (this.character === record) this.character = null;
+    const index = this.ownedOthers.indexOf(record);
+    if (index >= 0) this.ownedOthers.splice(index, 1);
+    this.#syncOwnedNetIds();
+    return record;
+  }
+
+  /** Points an owned record at another Entity (or none). */
+  setOwnedEntity(record: OwnedRecord, entity: EntityId | null): void {
+    if (record.entity !== null && this.ownedByEntity.get(record.entity) === record) {
+      this.ownedByEntity.delete(record.entity);
+    }
+    record.entity = entity;
+    if (entity !== null) this.ownedByEntity.set(entity, record);
+  }
+
+  /** The Player Character first, then the others in send order. */
+  #syncOwnedNetIds(): void {
+    this.ownedNetIds.length = 0;
+    if (this.character !== null) this.ownedNetIds.push(this.character.netId);
+    for (const record of this.ownedOthers) this.ownedNetIds.push(record.netId);
   }
 }
 
@@ -220,50 +360,4 @@ export function attachReplicationState(world: World, state: ReplicationState | n
 /** Internal: the state of a World, if replication is installed. */
 export function replicationStateOf(world: World): ReplicationState | undefined {
   return states.get(world);
-}
-
-/** The replication state of a World (for engine glue, overlay and automation), or null. */
-export function replicationOf(world: World): ReplicationView | null {
-  const state = states.get(world);
-  return state === undefined ? null : createView(world, state);
-}
-
-function createView(world: World, state: ReplicationState): ReplicationView {
-  return {
-    get ownedNetIds() {
-      return state.ownedNetIds;
-    },
-    get remoteCount() {
-      return state.remotes.size;
-    },
-    entities(): readonly ReplicatedEntityInfo[] {
-      const result: ReplicatedEntityInfo[] = [];
-      const owned = state.owned;
-      if (owned !== null) {
-        const transform = world.get(owned.entity)?.transform;
-        result.push({
-          netId: owned.netId,
-          owner: state.options.client.room?.playerId ?? 0,
-          remote: false,
-          entity: world.get(owned.entity) === undefined ? null : owned.entity,
-          level: state.options.currentLevel(world),
-          position: { ...(transform?.position ?? owned.lastPosition) },
-          rotation: { ...(transform?.rotation ?? { x: 0, y: 0, z: 0, w: 1 }) },
-        });
-      }
-      for (const record of state.remotes.values()) {
-        const transform = record.entity === null ? undefined : world.get(record.entity)?.transform;
-        result.push({
-          netId: record.netId,
-          owner: record.owner,
-          remote: true,
-          entity: record.entity,
-          level: record.level,
-          position: { ...(transform?.position ?? record.position) },
-          rotation: { ...(transform?.rotation ?? record.rotation) },
-        });
-      }
-      return result;
-    },
-  };
 }

@@ -28,7 +28,7 @@ import { editorErrorTemplates } from "../../editor/src/editor_errors.ts";
 import { uiErrorTemplates } from "../../ui/src/ui_errors.ts";
 import { netErrorTemplates } from "../../net/src/net_errors.ts";
 import { realtimeErrorTemplates } from "../../net/src/realtime/realtime_errors.ts";
-import { codegenErrorTemplates } from "../../../protocol/codegen/codegen_errors.ts";
+import { codegenErrorTemplates } from "../../protocol/src/protocol_errors.ts";
 import { toolchainErrorTemplates } from "../../../tools/toolchain/toolchain_errors.ts";
 
 /** Package -> its catalog and the code prefix its codes must start with. */
@@ -74,7 +74,7 @@ const TOOL_CATALOGS: readonly {
 }[] = [
   { pkg: "editor/catalog", prefix: /^TAE96\d\d$/, templates: editorErrorTemplates },
   { pkg: "tools/toolchain", prefix: /^TAE97\d\d$/, templates: toolchainErrorTemplates },
-  // M09 §13: the protocol codegen's TAE8201, printed by `protocol/codegen.ts`.
+  // M09 §13, M10 §15.1: the protocol codegens' TAE8201 and TAE8202 (`@toyart/protocol`).
   { pkg: "protocol/codegen", prefix: /^TAE82\d\d$/, templates: codegenErrorTemplates },
 ];
 

@@ -10,6 +10,7 @@
  * | `roomFull`        | the engine's own join was refused with `full`            | Try again, New Room |
  * | `versionMismatch` | TAE8102                                                  | Reload              |
  * | `kicked`          | TAE8106 (`kicked` or `replaced`)                         | Reconnect           |
+ * | `waitingForPlayers` | M10: a Level change runs, until `LevelStart`           | none                |
  *
  * The engine's Screens are named `engine.net.<kind>` (the `engine.` namespace is the only one whose
  * Screen names may have two dots). Every text comes from the engine String Tables
@@ -74,6 +75,7 @@ export function connectionScreenKind(
   ) {
     return "connecting";
   }
+  if (state.status === "connected" && state.levelChanging) return "waitingForPlayers";
   return null;
 }
 
@@ -98,6 +100,11 @@ interface ScreenContent {
 
 const CONTENT: Readonly<Record<ConnectionScreenKind, ScreenContent>> = {
   connecting: { titleKey: "engine.net.connecting.title", buttons: [] },
+  waitingForPlayers: {
+    titleKey: "engine.net.waitingForPlayers.title",
+    body: () => ({ key: "engine.net.waitingForPlayers.body" }),
+    buttons: [],
+  },
   reconnecting: {
     titleKey: "engine.net.reconnecting.title",
     body: ({ room }) => ({
@@ -206,7 +213,7 @@ function engineScreen(kind: ConnectionScreenKind): ScreenDefinition<ConnectionSc
   });
 }
 
-/** The five engine Screens by kind. */
+/** The engine Screens by kind. */
 export const ENGINE_CONNECTION_SCREENS: Readonly<
   Record<ConnectionScreenKind, ScreenDefinition<ConnectionScreenProps>>
 > = Object.freeze({
@@ -215,6 +222,7 @@ export const ENGINE_CONNECTION_SCREENS: Readonly<
   roomFull: engineScreen("roomFull"),
   versionMismatch: engineScreen("versionMismatch"),
   kicked: engineScreen("kicked"),
+  waitingForPlayers: engineScreen("waitingForPlayers"),
 });
 
 /** Timers and the clock the controller uses (tests pass fakes). */

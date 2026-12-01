@@ -1,8 +1,10 @@
 # ToyGame
 
 A game built with ToyArtEngine: a C# server and a Deno + Vite TypeScript client. The starter is a
-small top-down toy that collects marbles on a felt playroom floor, with a HUD counter and a pause
-Screen.
+small top-down toy that collects marbles on a felt playroom floor, carries and throws toy boxes and
+dodges a toy car, with a HUD counter and a pause Screen. With the Game server the marbles go into
+a server-side inventory that is saved, like the Player's position and the dropped marbles, across
+server restarts.
 
 ## Before you start
 
@@ -26,8 +28,9 @@ Sync) and the server starts the Vite dev server in `client/` and proxies it: sav
 (`Server/Properties/launchSettings.json`): a generated signing key and the Content Folder
 `client/content/` (`Server/appsettings.Development.json`).
 
-Controls: WASD / arrows / left stick move, Escape / Start pauses. F1 opens the in-game editor and
-F3 toggles the debug overlay in dev builds.
+Controls: WASD / arrows / left stick move, E grabs the nearest toy box (E again puts it down), Q
+throws it, R drops a marble (with the server), Escape / Start pauses. F1 opens the in-game editor
+and F3 toggles the debug overlay in dev builds.
 
 Without the server (no sign-in): `cd client && deno task dev:vite`, then http://localhost:5173.
 
@@ -68,6 +71,48 @@ it), in `game.room` for code (`list`, `create`, `join`, `quickJoin`, `leave`), a
 under `ToyArt:Realtime` (`Mode: "SinglePlayer"` for one-Player Rooms). The guide is
 `docs/multiplayer.md` in the ToyArtEngine repository.
 
+In a Room the server places each Player at the Level's spawn point (or where they left off), and
+hands the toy boxes and the car to Players: the Player who grabs a box owns it until they put it
+down or throw it, and one Player drives the car for everyone (the others see it move).
+
+## Game Actions and Rule Handlers
+
+Gameplay that must be fair (who gets a marble, what is in the world) is decided by the server.
+The Game protocol in `protocol/schema.ts` declares it once for both sides:
+
+- **Game Actions** a client calls and the server answers: `CollectMarble` and `DropMarble`, each
+  with its coded errors (`TOY1001` not in reach, `TOY1002` already collected, `TOY1003` no marbles),
+  whose texts are String Table keys (`game.errors.*` in `client/content/strings/en.strings.json`).
+- an **Entity message** (`Bump`) a client sends to whoever simulates a toy box or the car;
+- a **Game event** (`MarbleCollected`) the server sends to every Player in the Room;
+- a **data table** (`items`, the rows in `client/content/tables/items.table.json`).
+
+After changing the schema, regenerate the code and commit it:
+
+```sh
+cd client
+deno task codegen          # writes src/generated/game_protocol.g.ts, ../Server/Generated/GameProtocol.g.cs
+deno task codegen:check    # fails when a generated file is out of date
+```
+
+`protocol/protocol.lock.json` records what shipped: append fields and new tags (10000 and up),
+never change or reuse one, or raise `protocolVersion`. The client calls an action with
+`game.actions.call(CollectMarble, { stableId })`; the server's **Rule Handlers** live in
+`Server/Rules/` (`CollectMarbleHandler.cs`, `DropMarbleHandler.cs`, `BumpHandler.cs`, the item
+catalog) and are registered in `Server/Rules/ToyGameRules.cs`. A handler runs on its Room's thread,
+checks the request against the server's state (the Player Character's position, the marble still
+there) and answers with a result or a `GameError`; the engine checks rate, cooldown and the
+protocol's limits before it runs. The guide is `docs/game-protocol.md` in the ToyArtEngine
+repository.
+
+## Saves
+
+`ToyArt:Persistence:Scope` is `Level` (`Server/appsettings.json`): each Level is a Game World
+saved in the server's SQLite database. The server writes every 10 s and when it stops (Ctrl+C or
+SIGTERM, within 10 s): each Player's position and inventory, and the Game World's Edit Layer
+(the marbles collected and dropped). Joining the Level again after a restart continues where the
+Player left. `Scope: "None"` turns saving off.
+
 ## Check and test
 
 ```sh
@@ -92,10 +137,13 @@ Native AOT binary that serves the Game. Outside Development the server needs
 | Path                       | Content                                                                                                                                                   |
 | -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `Server/`                  | C# server (`ToyGame.Server.csproj`) on the `ToyArtEngine.Server` and `ToyArtEngine.Client` packages. Critical generators and authoritative rules go here. |
+| `Server/Rules/`            | The Rule Handlers of the Game Actions and Entity messages, the item catalog, and their registration (`ToyGameRules.cs`).                                  |
+| `Server/Generated/`        | `GameProtocol.g.cs`, generated from `protocol/schema.ts` by `deno task codegen`. Do not edit.                                                             |
+| `protocol/`                | The Game protocol: `schema.ts` (actions, events, Entity messages, data tables) and `protocol.lock.json`.                                                  |
 | `client/main.ts`           | The page: creates the Game and adds the HUD and pause Screen.                                                                                             |
 | `client/toyart.project.ts` | The Project Definition: Content Folder, Plugin, Level Scripts, first Level, String Tables.                                                                |
-| `client/src/`              | Gameplay (Components, Resources, Systems in a Plugin) and the UI (`src/ui/`).                                                                             |
-| `client/content/`          | Level and Prefab documents, String Tables, the Asset Manifest. Assets are referenced by Asset ID.                                                         |
+| `client/src/`              | Gameplay (Components, Resources, Systems in a Plugin), the UI (`src/ui/`) and the generated Game protocol (`src/generated/`).                             |
+| `client/content/`          | Level and Prefab documents, data tables, String Tables, the Asset Manifest. Assets are referenced by Asset ID.                                            |
 | `client/vite.config.ts`    | `toyartVite()`: every Vite plugin the Game needs.                                                                                                         |
 | `client/.toyart/engine/`   | Engine source copied by Client Sync on `dotnet build`. Generated: do not edit or commit.                                                                  |
 

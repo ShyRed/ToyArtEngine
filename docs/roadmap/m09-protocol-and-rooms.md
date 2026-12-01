@@ -1,6 +1,6 @@
 # M09 Protocol and Rooms
 
-**Status:** done (branch `feat/m09-protocol-and-rooms`; CI and merge pending) · **Depends on:** [M06](m06-server-foundations.md) · **Features:** 28 · [Roadmap](README.md)
+**Status:** done (CI green on PR #19; merged 2026-12-01) · **Depends on:** [M06](m06-server-foundations.md) · **Features:** 28 · [Roadmap](README.md)
 
 ## Goal
 
@@ -181,7 +181,12 @@ The two tabs of the `--clients` criterion are pages of one browser context opene
 `/?level=platformerCourse&quality=low&renderer=webgl2#tab-guest` (contract §15.3 Implementation
 notes), not two contexts at `/#tab-guest` as §12 and §15.1 first wrote.
 
-CI record: _to be filled at merge_.
+CI record: PR #19, 27 checks green, longest job 5m47s. The first run found two problems, both
+fixed on the branch: the DevHost's Native AOT publish reached MessagePack's reflection-based
+resolvers (the generated codec now calls its formatters directly; the DevHost suppresses
+MessagePack's two summary warnings), and a doc comment broke the client import-map test. Three
+e2e jobs failed while installing Ubuntu packages for Playwright and passed on rerun. The `rooms`
+shard passed on Linux on the first run.
 
 ## Open issues
 

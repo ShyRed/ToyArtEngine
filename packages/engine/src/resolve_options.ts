@@ -23,6 +23,7 @@ import {
   httpAssetSource,
 } from "@toyart/assets";
 import { createInputPlugin, type InputOptions } from "@toyart/input";
+import { netSchemaPlugin } from "@toyart/net";
 import { createPhysicsPlugin } from "@toyart/physics";
 import { createProcgenPlugin } from "@toyart/procgen";
 import type { QualityLevel, RendererPreference, RenderPlugin } from "@toyart/render";
@@ -104,6 +105,8 @@ export function collectPlugins(
     createPhysicsPlugin(options.physics),
     renderPlugin,
     worldPlugin,
+    // M10 §5.1: `networked` and `editPlaced` exist in every Game, so Level documents validate offline.
+    netSchemaPlugin,
     devices === "browser"
       ? createUiPlugin(resolveUiOptions(options), { document: uiDocument })
       : createUiPlugin(resolveUiOptions(options)),
