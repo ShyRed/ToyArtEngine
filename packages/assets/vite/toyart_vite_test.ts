@@ -7,7 +7,7 @@
 
 import { assert, assertEquals } from "@std/assert";
 import type { Plugin } from "vite";
-import { toyartVite, withPosixPaths } from "./toyart_vite.ts";
+import { PREBUNDLED_DEPENDENCIES, toyartVite, withPosixPaths } from "./toyart_vite.ts";
 
 /** Calls a plugin's `handleHotUpdate` the way Vite does for a changed file. */
 function hotUpdate(plugin: Plugin, file: string): unknown {
@@ -27,15 +27,59 @@ function resolve(plugin: Plugin, specifier: string): Promise<unknown> {
   return hook.call({}, specifier);
 }
 
-Deno.test("toyartVite: Deno resolution first, then content, no-Game-server and Project HMR", () => {
+Deno.test("toyartVite: Deno resolution first, then content, no-Game-server, Project HMR, prebundle", () => {
   const plugins = toyartVite();
   const names = plugins.map((plugin) => plugin.name);
-  assert(plugins.length >= 4, `expected the Deno plugins plus three, got ${names.join(", ")}`);
-  assertEquals(names.slice(-3), ["toyart-content", "toyart-no-game-server", "toyart-project-hmr"]);
-  for (const name of names.slice(0, -3)) {
+  assert(plugins.length >= 5, `expected the Deno plugins plus four, got ${names.join(", ")}`);
+  assertEquals(names.slice(-4), [
+    "toyart-content",
+    "toyart-no-game-server",
+    "toyart-project-hmr",
+    "toyart-prebundle",
+  ]);
+  for (const name of names.slice(0, -4)) {
     assert(name.startsWith("deno"), `${name} comes from @deno/vite-plugin`);
   }
 });
+
+Deno.test("toyartVite: the dev server pre-bundles the engine's lazy dependencies", () => {
+  const prebundle = toyartVite().find((plugin) => plugin.name === "toyart-prebundle")!;
+  assertEquals(prebundle.apply, "serve");
+  const config = (prebundle.config as () => { optimizeDeps: { include: string[] } })();
+  assertEquals(config.optimizeDeps.include, [...PREBUNDLED_DEPENDENCIES]);
+  for (const dependency of ["preact", "@dimforge/rapier3d-compat", "three/webgpu"]) {
+    assert(config.optimizeDeps.include.includes(dependency), dependency);
+  }
+});
+
+Deno.test("every package an engine module imports lazily is pre-bundled", async () => {
+  const packages = new URL("../../", import.meta.url);
+  const lazy = new Set<string>();
+  for await (const file of sourceFiles(packages)) {
+    const text = await Deno.readTextFile(file);
+    for (const match of text.matchAll(/import\(\s*"([^"]+)"\s*\)/g)) {
+      const specifier = match[1];
+      if (specifier.startsWith(".") || specifier.startsWith("@toyart/")) continue;
+      lazy.add(specifier);
+    }
+  }
+  assert(lazy.has("@dimforge/rapier3d-compat"), "the scan finds the physics engine's lazy import");
+  const missing = [...lazy].filter((specifier) => !PREBUNDLED_DEPENDENCIES.includes(specifier));
+  assertEquals(missing, [], "add these to PREBUNDLED_DEPENDENCIES in toyart_vite.ts");
+});
+
+/** Every non-test `.ts`/`.tsx` file under `directory`, skipping vendored code. */
+async function* sourceFiles(directory: URL): AsyncGenerator<URL> {
+  for await (const entry of Deno.readDir(directory)) {
+    const url = new URL(entry.name + (entry.isDirectory ? "/" : ""), directory);
+    if (entry.isDirectory) {
+      if (entry.name === "vendor" || entry.name === "node_modules") continue;
+      yield* sourceFiles(url);
+    } else if (/\.tsx?$/.test(entry.name) && !/_test\.tsx?$/.test(entry.name)) {
+      yield url;
+    }
+  }
+}
 
 Deno.test("toyartVite({ editor: true }) defines VITE_TOYART_EDITOR for builds only (M08 §3.2)", () => {
   assertEquals(
