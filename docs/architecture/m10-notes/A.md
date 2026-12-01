@@ -63,6 +63,7 @@ integrator to fold into the contract.
   after the world Plugin in every Game (so the headless catalog and JSON Schemas list them).
   `netRemote` is version 2 with `restoreKind` (string, default "", identity migration from 1).
   `ownershipOf` is implemented (netEntity + netRemote → "remote", netEntity → "local", else "none").
+  `ReplicationOptions.networkedStrip` exists (typed only; C1 reads it).
 
 ## Engine seams (§13), outside stream A's folders
 
