@@ -53,7 +53,7 @@ export function toyartVite(options: ToyartViteOptions = {}): Plugin[] {
 }
 
 /**
- * The packages the engine imports lazily (`import("...")`) or that a Game's first page load needs,
+ * The packages the engine imports lazily (dynamic imports) or that a Game's first page load needs,
  * which the dev server pre-bundles up front ({@link toyartPrebundlePlugin}). `toyart_vite_test.ts`
  * fails when an engine package adds a dynamic import of a package missing here.
  */

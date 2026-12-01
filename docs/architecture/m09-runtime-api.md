@@ -619,6 +619,15 @@ by `Decode`, `Read` and by `Encode`/`Write` on an invalid message), `ProtocolLim
 `ProtocolValidation.ThrowIfInvalid`, and the internal source-generated `ProtocolResolver`
 (`CompositeResolver(ProtocolResolver, BuiltinResolver)`, no dynamic resolver).
 
+Implementation note (CI): the first Native AOT publish of the DevHost failed: MessagePack reported
+AOT and trim warnings (IL3053, IL2104) because `MessagePackSerializerOptions.Standard` and
+`MessagePackSerializer` reach the standard resolver and with it the reflection-based resolvers.
+`ProtocolCodec` now builds its options with `new MessagePackSerializerOptions(resolver)` and calls
+`Resolver.GetFormatterWithVerify<T>()` directly. Two warnings stay inside MessagePack
+(`MessagePackSerializerOptions.LoadType`, `ObjectFallbackEqualityComparer`); the protocol reaches
+neither (no typeless data, no maps), so the DevHost suppresses MessagePack's summary warnings
+(`NoWarn` IL2104 and IL3053, with the reason in `ToyArtEngine.DevHost.csproj`).
+
 Implementation note (A): `ProtocolCodec.Decode` first walks the whole message once with a
 MessagePack reader and an explicit depth stack, so the depth limit also covers skipped extra
 fields (MessagePack-CSharp's own depth check only sees what its formatters read); then it

@@ -782,10 +782,25 @@ internal partial class ProtocolResolver
 /// <summary>The binary envelope <c>[id, [fields…]]</c> with the decode limits (SEC-03).</summary>
 public static class ProtocolCodec
 {
-    /// <summary>The serializer options: the source-generated resolver plus the built-in primitives, no dynamic resolver.</summary>
-    public static MessagePackSerializerOptions Options { get; } = MessagePackSerializerOptions.Standard
-        .WithResolver(CompositeResolver.Create(ProtocolResolver.Instance, BuiltinResolver.Instance))
+    /// <summary>
+    /// The serializer options: the source-generated resolver plus the built-in primitives, no dynamic resolver.
+    /// Built without <c>MessagePackSerializerOptions.Standard</c>, whose standard resolver would root the
+    /// reflection-based resolvers in a Native AOT build.
+    /// </summary>
+    public static MessagePackSerializerOptions Options { get; } = new MessagePackSerializerOptions(
+            CompositeResolver.Create(ProtocolResolver.Instance, BuiltinResolver.Instance))
         .WithSecurity(MessagePackSecurity.UntrustedData);
+
+    /// <summary>
+    /// Writes <paramref name="value"/> with its generated formatter. The codec calls formatters directly, not
+    /// <c>MessagePackSerializer</c>, whose default options reach the reflection-based resolvers (Native AOT).
+    /// </summary>
+    private static void Write<T>(ref MessagePackWriter writer, T value) =>
+        Options.Resolver.GetFormatterWithVerify<T>().Serialize(ref writer, value, Options);
+
+    /// <summary>Reads one <typeparamref name="T"/> with its generated formatter (see <see cref="Write"/>).</summary>
+    private static T Read<T>(ref MessagePackReader reader, MessagePackSerializerOptions options) =>
+        options.Resolver.GetFormatterWithVerify<T>().Deserialize(ref reader, options);
 
     /// <summary>Validates <paramref name="message"/> and writes its envelope to <paramref name="output"/>.</summary>
     public static void Encode(IProtocolMessage message, IBufferWriter<byte> output)
@@ -798,58 +813,58 @@ public static class ProtocolCodec
         switch (message)
         {
             case Ping value:
-                MessagePackSerializer.Serialize(ref writer, value, Options);
+                Write(ref writer, value);
                 break;
             case Pong value:
-                MessagePackSerializer.Serialize(ref writer, value, Options);
+                Write(ref writer, value);
                 break;
             case Hello value:
-                MessagePackSerializer.Serialize(ref writer, value, Options);
+                Write(ref writer, value);
                 break;
             case Welcome value:
-                MessagePackSerializer.Serialize(ref writer, value, Options);
+                Write(ref writer, value);
                 break;
             case Refused value:
-                MessagePackSerializer.Serialize(ref writer, value, Options);
+                Write(ref writer, value);
                 break;
             case ListRooms value:
-                MessagePackSerializer.Serialize(ref writer, value, Options);
+                Write(ref writer, value);
                 break;
             case RoomList value:
-                MessagePackSerializer.Serialize(ref writer, value, Options);
+                Write(ref writer, value);
                 break;
             case CreateRoom value:
-                MessagePackSerializer.Serialize(ref writer, value, Options);
+                Write(ref writer, value);
                 break;
             case JoinRoom value:
-                MessagePackSerializer.Serialize(ref writer, value, Options);
+                Write(ref writer, value);
                 break;
             case QuickJoin value:
-                MessagePackSerializer.Serialize(ref writer, value, Options);
+                Write(ref writer, value);
                 break;
             case RoomJoined value:
-                MessagePackSerializer.Serialize(ref writer, value, Options);
+                Write(ref writer, value);
                 break;
             case RoomRefused value:
-                MessagePackSerializer.Serialize(ref writer, value, Options);
+                Write(ref writer, value);
                 break;
             case LeaveRoom value:
-                MessagePackSerializer.Serialize(ref writer, value, Options);
+                Write(ref writer, value);
                 break;
             case RoomLeft value:
-                MessagePackSerializer.Serialize(ref writer, value, Options);
+                Write(ref writer, value);
                 break;
             case Snapshot value:
-                MessagePackSerializer.Serialize(ref writer, value, Options);
+                Write(ref writer, value);
                 break;
             case OwnedUpdate value:
-                MessagePackSerializer.Serialize(ref writer, value, Options);
+                Write(ref writer, value);
                 break;
             case Correction value:
-                MessagePackSerializer.Serialize(ref writer, value, Options);
+                Write(ref writer, value);
                 break;
             case Disconnect value:
-                MessagePackSerializer.Serialize(ref writer, value, Options);
+                Write(ref writer, value);
                 break;
             default:
                 throw new ArgumentException("Unknown protocol message type " + message.GetType().Name + ".", nameof(message));
@@ -906,24 +921,24 @@ public static class ProtocolCodec
             var options = limits.SerializerOptions;
             message = id switch
             {
-                1 => MessagePackSerializer.Deserialize<Ping>(ref reader, options),
-                2 => MessagePackSerializer.Deserialize<Pong>(ref reader, options),
-                3 => MessagePackSerializer.Deserialize<Hello>(ref reader, options),
-                4 => MessagePackSerializer.Deserialize<Welcome>(ref reader, options),
-                5 => MessagePackSerializer.Deserialize<Refused>(ref reader, options),
-                6 => MessagePackSerializer.Deserialize<ListRooms>(ref reader, options),
-                7 => MessagePackSerializer.Deserialize<RoomList>(ref reader, options),
-                8 => MessagePackSerializer.Deserialize<CreateRoom>(ref reader, options),
-                9 => MessagePackSerializer.Deserialize<JoinRoom>(ref reader, options),
-                10 => MessagePackSerializer.Deserialize<QuickJoin>(ref reader, options),
-                11 => MessagePackSerializer.Deserialize<RoomJoined>(ref reader, options),
-                12 => MessagePackSerializer.Deserialize<RoomRefused>(ref reader, options),
-                13 => MessagePackSerializer.Deserialize<LeaveRoom>(ref reader, options),
-                14 => MessagePackSerializer.Deserialize<RoomLeft>(ref reader, options),
-                15 => MessagePackSerializer.Deserialize<Snapshot>(ref reader, options),
-                16 => MessagePackSerializer.Deserialize<OwnedUpdate>(ref reader, options),
-                17 => MessagePackSerializer.Deserialize<Correction>(ref reader, options),
-                18 => MessagePackSerializer.Deserialize<Disconnect>(ref reader, options),
+                1 => Read<Ping>(ref reader, options),
+                2 => Read<Pong>(ref reader, options),
+                3 => Read<Hello>(ref reader, options),
+                4 => Read<Welcome>(ref reader, options),
+                5 => Read<Refused>(ref reader, options),
+                6 => Read<ListRooms>(ref reader, options),
+                7 => Read<RoomList>(ref reader, options),
+                8 => Read<CreateRoom>(ref reader, options),
+                9 => Read<JoinRoom>(ref reader, options),
+                10 => Read<QuickJoin>(ref reader, options),
+                11 => Read<RoomJoined>(ref reader, options),
+                12 => Read<RoomRefused>(ref reader, options),
+                13 => Read<LeaveRoom>(ref reader, options),
+                14 => Read<RoomLeft>(ref reader, options),
+                15 => Read<Snapshot>(ref reader, options),
+                16 => Read<OwnedUpdate>(ref reader, options),
+                17 => Read<Correction>(ref reader, options),
+                18 => Read<Disconnect>(ref reader, options),
                 _ => null,
             };
         }
