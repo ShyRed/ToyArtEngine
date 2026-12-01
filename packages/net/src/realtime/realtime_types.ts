@@ -1,7 +1,6 @@
 /**
- * Types of the realtime client (M09 contract §7.1). Stream A wrote this skeleton from the contract
- * so the parallel streams compile against one shape; stream C1 owns it and the implementation
- * (`createRealtimeClient`).
+ * Types of the realtime client (M09 contract §7.1); `createRealtimeClient` in
+ * `realtime_client.ts` implements them.
  *
  * @module
  */
@@ -162,11 +161,15 @@ export interface RealtimeClient {
   readonly components: ComponentNameTable;
   /** Last error that changed the status (refusal, kick, failed resume), else null. */
   readonly lastError: ToyArtError | null;
-  /** Time until the next reconnect attempt while "reconnecting", else null. */
+  /** Milliseconds until the next reconnect attempt while "reconnecting" and waiting, else null. */
   readonly nextAttemptInMs: number | null;
+  /** Reconnect attempts since the last Welcome (0 while connected). */
   readonly attempt: number;
 
-  /** Opens the socket and completes the handshake. Rejects with TAE8101/8102/8103. */
+  /**
+   * Opens the socket and completes the handshake. Rejects with TAE8101/8102/8103. A TAE8101
+   * leaves the client "reconnecting" (it keeps trying); while "reconnecting" it retries at once.
+   */
   connect(): Promise<WelcomeInfo>;
   /** Closes for good (status "closed"); no reconnect. */
   close(): void;

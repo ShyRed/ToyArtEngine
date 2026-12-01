@@ -30,8 +30,16 @@ export const CSRF_HEADERS: Readonly<Record<string, string>> = { "X-ToyArt-Csrf":
 export interface Session extends SessionAccess {
   readonly account: AccountInfo | null;
   readonly version: number;
-  /** Applies a sign-in answer (guest, register, login, upgrade): always a change. */
-  signIn(body: unknown): AccountInfo;
+  /**
+   * False for a tab-scoped guest (M09 §12): no Refresh Token exists, so neither the timer nor
+   * `refresh()` calls the server. True otherwise (and while signed out).
+   */
+  readonly refreshable: boolean;
+  /**
+   * Applies a sign-in answer (guest, register, login, upgrade): always a change.
+   * `refreshable: false` (default true) marks a session without a Refresh Token.
+   */
+  signIn(body: unknown, options?: { readonly refreshable?: boolean }): AccountInfo;
   /** Forgets the token and the Account (a change when someone was signed in). */
   signOut(): void;
   /**
@@ -118,6 +126,7 @@ export function createSession(
   let version = 0;
   let inFlight: Promise<AccountInfo | null> | null = null;
   let refreshTimer: unknown = null;
+  let refreshable = true;
 
   const stopRefreshTimer = () => {
     if (refreshTimer !== null) timers.clear(refreshTimer);
@@ -130,13 +139,15 @@ export function createSession(
   };
 
   /** Stores a session answer; `always` makes it a change even for the same Account. */
-  const apply = (body: unknown, always: boolean): AccountInfo => {
+  const apply = (body: unknown, always: boolean, canRefresh = true): AccountInfo => {
     const session = readSessionBody(serverUrl, body);
     const previous = account;
     token = session.accessToken;
     expiresAt = now() + session.expiresIn * 1000;
     account = session.account;
-    scheduleRefresh(session.expiresIn * 1000);
+    refreshable = canRefresh;
+    if (canRefresh) scheduleRefresh(session.expiresIn * 1000);
+    else stopRefreshTimer();
     if (always || accountChanged(previous, account)) notify();
     return session.account;
   };
@@ -147,6 +158,7 @@ export function createSession(
     token = null;
     expiresAt = 0;
     account = null;
+    refreshable = true;
     if (wasSignedIn) notify();
   };
 
@@ -197,16 +209,21 @@ export function createSession(
     get version() {
       return version;
     },
+    get refreshable() {
+      return refreshable;
+    },
     token: () => token,
     expiresAt: () => expiresAt,
     now,
     async refresh() {
+      // A tab-scoped guest has no Refresh Token; a refresh would use another tab's cookie.
+      if (!refreshable) return false;
       const previous = token;
       const refreshed = await refreshAccount();
       return refreshed !== null && token !== null && token !== previous;
     },
     refreshAccount,
-    signIn: (body) => apply(body, true),
+    signIn: (body, options) => apply(body, true, options?.refreshable !== false),
     signOut,
     onChange(listener) {
       listeners.add(listener);
