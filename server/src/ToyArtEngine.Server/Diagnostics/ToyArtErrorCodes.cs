@@ -4,7 +4,7 @@ namespace ToyArtEngine.Server.Diagnostics;
 /// The <c>TAEnnnn</c> codes the C# server raises. The code space is shared with TS (docs/errors.md):
 /// the first digit is the owning package, and codes are never reused or renumbered. Server codes
 /// live in TAE85xx–89xx (85xx hosting, 86xx auth and Accounts, 87xx storage, 88xx Projects and
-/// Assets); factories that build the matching exceptions are in <c>ServerErrors</c>.
+/// Assets, 89xx realtime and Rooms); factories that build the matching exceptions are in <c>ServerErrors</c>.
 /// </summary>
 public static class ToyArtErrorCodes
 {
@@ -130,4 +130,52 @@ public static class ToyArtErrorCodes
 
     /// <summary><c>X-ToyArt-File-Name</c> is missing or breaks the file-name rule (422).</summary>
     public const string InvalidFileName = "TAE8814";
+
+    /// <summary>A browser <c>Origin</c> that is neither the server's own nor in <c>Realtime:AllowedOrigins</c> (403 before the upgrade).</summary>
+    public const string WebSocketOriginRefused = "TAE8901";
+
+    /// <summary>The client's <c>Hello.protocolVersion</c> differs from the server's (<c>Refused versionMismatch</c>).</summary>
+    public const string ProtocolVersionMismatch = "TAE8902";
+
+    /// <summary>The realtime handshake failed: not an upgrade, no known subprotocol, no Hello in time or no valid token.</summary>
+    public const string RealtimeHandshakeFailed = "TAE8903";
+
+    /// <summary>A client message is larger than <c>Realtime:MaxMessageBytes</c> (close 1009).</summary>
+    public const string MessageTooLarge = "TAE8904";
+
+    /// <summary>A client message is malformed, too deep or breaks a schema limit (close 1008).</summary>
+    public const string MessageRejected = "TAE8905";
+
+    /// <summary>An owned update for an Entity the sender does not own (dropped).</summary>
+    public const string NotOwner = "TAE8906";
+
+    /// <summary>An owned update failed a sanity check; the Owner got a Correction.</summary>
+    public const string OwnedUpdateCorrected = "TAE8907";
+
+    /// <summary>The Room has no free seat (<c>RoomRefused full</c>).</summary>
+    public const string RoomFull = "TAE8908";
+
+    /// <summary>No open Room with that id or Join Code, or an invalid Level key.</summary>
+    public const string RoomNotFound = "TAE8909";
+
+    /// <summary><c>Realtime:MaxRooms</c> Rooms are open (<c>RoomRefused roomLimit</c>).</summary>
+    public const string RoomLimitReached = "TAE8910";
+
+    /// <summary>Listing or joining by code in single-player mode (<c>RoomRefused singlePlayer</c>).</summary>
+    public const string SinglePlayerOnly = "TAE8911";
+
+    /// <summary>A Component blob over <c>Realtime:MaxComponentBytes</c> or with an unknown Component id (dropped).</summary>
+    public const string ComponentBlobRejected = "TAE8912";
+
+    /// <summary>A connection exceeded <c>Realtime:MaxMessagesPerSecond</c> for 2 s (disconnected).</summary>
+    public const string MessageRateLimited = "TAE8913";
+
+    /// <summary>A connection's Snapshots were skipped for <c>Realtime:SlowConsumerTimeout</c> (disconnected).</summary>
+    public const string SlowConsumer = "TAE8914";
+
+    /// <summary>The <c>toyart-json</c> subprotocol is disabled on this server.</summary>
+    public const string JsonDebugDisabled = "TAE8915";
+
+    /// <summary>The same Account joined the Room from another connection; the older Player was replaced.</summary>
+    public const string PlayerReplaced = "TAE8916";
 }

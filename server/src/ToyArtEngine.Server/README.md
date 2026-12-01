@@ -4,9 +4,11 @@ ASP.NET Core class library that turns a web app into a ToyArtEngine Game server.
 the built client, the HTTP API and the health endpoints; state lives in one SQLite file plus a
 content-addressed blob folder. The library is Native AOT compatible (`IsAotCompatible=true`):
 source-generated JSON, the configuration binder source generator, the Request Delegate Generator,
-no reflection and no runtime code generation. The binding contract is
-[m06-runtime-api.md](../../../docs/architecture/m06-runtime-api.md); the reasons are in ADRs
-[0056](../../../docs/adr/0056-accounts-players-and-connections-are-separate.md)–[0060](../../../docs/adr/0060-project-content-files-in-development-revisions-in-production.md).
+no reflection and no runtime code generation. The binding contracts are
+[m06-runtime-api.md](../../../docs/architecture/m06-runtime-api.md) and, for the realtime endpoint
+and Rooms, [m09-runtime-api.md](../../../docs/architecture/m09-runtime-api.md); the reasons are in ADRs
+[0056](../../../docs/adr/0056-accounts-players-and-connections-are-separate.md)–[0060](../../../docs/adr/0060-project-content-files-in-development-revisions-in-production.md)
+and [0068](../../../docs/adr/0068-typed-messagepack-codec-and-a-protocol-lock.md)–[0071](../../../docs/adr/0071-replication-quantized-transforms-and-opaque-components.md).
 
 ```csharp
 var builder = WebApplication.CreateSlimBuilder(args);
@@ -14,7 +16,7 @@ builder.AddToyArtEngine(options => options.MaxPlayersPerRoom = 16)
     .UseEmbeddedClient(typeof(Program).Assembly);
 
 var app = builder.Build();
-app.MapToyArtEngine(); // migrations, middleware, /healthz, /readyz, /api/...
+app.MapToyArtEngine(); // migrations, middleware, /healthz, /readyz, /api/..., /ws
 app.MapGet("/api/game/hello", () => "hi").RequireAuthorization(ToyArtPolicies.Player);
 app.Run();
 ```
@@ -34,7 +36,8 @@ own endpoints.
 | `ToyArtEngineBuilder.UseEmbeddedClient`            | Serves the client from embedded resources whose names start with a prefix (default `toyart-client/`).             |
 | `ToyArtEngineBuilder.AddAuthProvider<T>`           | Adds a sign-in method (`IAuthProvider`); same as registering it in DI.                                            |
 | `ToyArtEngineBuilder.AddReadinessCheck<T>`         | Adds a `/readyz` check (`IReadinessCheck`); same as registering it in DI.                                         |
-| `ToyArtOptions` and its sub-options                | The `ToyArt` configuration section (keys below).                                                                  |
+| `ToyArtOptions` and its sub-options                | The `ToyArt` configuration section (keys below), including `RealtimeOptions` and `RealtimeValidationOptions`.     |
+| `Realtime.RealtimeEndpoints.Path`                  | `"/ws"`: the realtime endpoint (WebSocket, `toyart-msgpack` or `toyart-json`).                                    |
 | `Auth.IAuthProvider`, `AuthProviderRequest/Result` | A way to sign in; built in: `password`. `IAccountLinks` finds or creates the Account of an external identity.     |
 | `Auth.IBreachedPasswordCheck`                      | Optional breached-password list; none is registered by default.                                                   |
 | `Auth.ToyArtPolicies`                              | Policy names for `RequireAuthorization`: `Player`, `ProjectViewer`, `ProjectEditor`, `Admin`.                     |
@@ -99,8 +102,40 @@ problem is listed in one **TAE8503** (`- <path>: <message>` lines).
 | `Dev:ViteCommand`, `ViteArguments`        | none, `[]`                    | Development: command that starts Vite when nothing answers on `ViteUrl`.                    |
 | `Dev:ViteWorkingDirectory`                | none                          | Working directory of `ViteCommand`, relative to the content root.                           |
 | `Logging:Json`                            | JSON outside Development      | JSON console logs (`true`/`false`).                                                         |
+| `Realtime:*`                              | see below                     | The realtime endpoint, Rooms and the owned-update sanity checks.                            |
 | `MaxPlayersPerRoom`, `MaxPlayersPerWorld` | `8`, `64`                     | Unchanged since M00; used from M09.                                                         |
-| `TickRateHz`, `ChunkSizeMeters`           | `20`, `64`                    | Unchanged since M00; used from M09.                                                         |
+| `TickRateHz`, `ChunkSizeMeters`           | `20`, `64`                    | Room tick rate (at most 240) and Chunk edge in whole metres; sent in `Welcome`.             |
+
+### Realtime (`ToyArt:Realtime`)
+
+| Key                           | Default    | Meaning                                                                                  |
+| ----------------------------- | ---------- | ---------------------------------------------------------------------------------------- |
+| `Mode`                        | `Rooms`    | `Rooms` or `SinglePlayer` (every Player gets a private one-Player Room; no listing/join) |
+| `MaxRooms`                    | `100`      | Open Rooms per process (**TAE8910** beyond)                                              |
+| `MaxConnections`              | `1000`     | Open realtime connections (`Refused serverFull` beyond)                                  |
+| `EmptyRoomTimeout`            | `00:01:00` | A Room with no Players (connected or in grace) closes after this                         |
+| `ResumeGrace`                 | `00:01:00` | A dropped Player keeps its seat and Entities this long (Resume Tokens)                   |
+| `HelloTimeout`                | `00:00:05` | No `Hello` within this: `Refused helloTimeout` (**TAE8903**)                             |
+| `HeartbeatInterval`           | `00:00:05` | Ping interval sent to clients in `Welcome` (at least 100 ms)                             |
+| `Timeout`                     | `00:00:15` | Silence before either side closes (at least 1 s)                                         |
+| `MaxMessageBytes`             | `65536`    | Largest client message; larger closes with 1009 (**TAE8904**); at least 1024             |
+| `MaxMessageDepth`             | `12`       | Nesting limit, envelope included (2 to 256); deeper is **TAE8905**                       |
+| `MaxMessagesPerSecond`        | `120`      | Per connection, burst twice that; 2 s over the limit disconnects (**TAE8913**)           |
+| `MaxComponentBytes`           | `4096`     | Largest opaque Component blob (1 to 4096, the schema's cap); larger: **TAE8912**         |
+| `AllowedOrigins`              | `[]`       | Extra browser origins for `/ws` (`http(s)://host[:port]`, case-insensitive)              |
+| `AllowJsonDebug`              | null       | `toyart-json` allowed; null = Development only (**TAE8915** otherwise)                   |
+| `SlowConsumerTimeout`         | `00:00:05` | Snapshots skipped this long disconnect the connection (**TAE8914**)                      |
+| `Validation:MaxSpeed`         | `50`       | m/s before the tolerance                                                                 |
+| `Validation:SpeedTolerance`   | `1.25`     | Factor on `MaxSpeed`                                                                     |
+| `Validation:SpeedSlack`       | `0.5`      | Metres added per update                                                                  |
+| `Validation:TeleportDistance` | `10`       | Metres in one update that count as a teleport                                            |
+| `Validation:ClientTeleports`  | `Allow`    | `Allow` (teleport-flagged updates accepted, rate-limited) or `Deny`                      |
+| `Validation:TeleportCooldown` | `00:00:01` | Minimum time between accepted teleports of one Entity                                    |
+| `Validation:MaxAltitude`      | `2000000`  | Metres; a larger absolute height is corrected as `outOfBounds`                           |
+
+`MaxPlayersPerRoom` is the seat count of a Room in `Rooms` mode. Every problem of this section is
+part of the one **TAE8503** at startup (non-positive numbers and spans, an unknown `Mode` or
+`ClientTeleports`, origins that are not `http(s)://host[:port]`).
 
 A missing signing key in Development or Testing generates a random key per process and logs a
 warning (access tokens do not survive a restart; refresh cookies do). Generate a key with
@@ -112,7 +147,8 @@ warning (access tokens do not survive a restart; refresh cookies do). Generate a
 database newer than the server with **TAE8702**), forwarded headers when
 `ASPNETCORE_FORWARDEDHEADERS_ENABLED` is set, the exception handler (500 **TAE8504**), security
 headers, HSTS (HTTPS outside Development), Brotli and gzip compression, routing, WebSockets
-(Development only, for the HMR socket), authentication, the rate limiter (after authentication,
+(every environment: `/ws`, and in Development the HMR socket of the dev proxy), authentication,
+the rate limiter (after authentication,
 because the per-Account limits need the Account), authorization, the client fallback and the
 endpoints. The client fallback acts only on requests that matched no endpoint (Game endpoints
 mapped after `MapToyArtEngine` included): the dev proxy in Development, otherwise client files with
@@ -131,7 +167,7 @@ Every error answer is `application/problem+json` with a stable `code`:
 }
 ```
 
-The codes TAE8501–TAE8814 are listed in [docs/errors.md](../../../docs/errors.md).
+The codes TAE8501–TAE8916 are listed in [docs/errors.md](../../../docs/errors.md).
 
 ## Endpoints
 
@@ -139,7 +175,7 @@ The codes TAE8501–TAE8814 are listed in [docs/errors.md](../../../docs/errors.
 | ------------------------------------------------------------ | -------------------- | ----------------------------------------------------------------------------------------- |
 | `GET/HEAD /healthz`                                          | anonymous            | 200 `{"status":"ok"}` while the process serves requests                                   |
 | `GET/HEAD /readyz`                                           | anonymous            | 200 `{"status":"ready","checks":[…]}` when every check passes, else 503 `"unready"`       |
-| `POST /api/auth/guest`                                       | anonymous            | `{ displayName? }` → 201 session + refresh cookie                                         |
+| `POST /api/auth/guest`                                       | anonymous            | `{ displayName?, persistent? }` → 201 session + refresh cookie (none with `false`)        |
 | `POST /api/auth/register`                                    | anonymous            | `{ username, password, displayName? }` → 201 session + cookie                             |
 | `POST /api/auth/login`                                       | anonymous            | `{ provider? = "password", username, password }` → 200 session + cookie                   |
 | `POST /api/auth/refresh`                                     | cookie + CSRF header | → 200 session + rotated cookie; 204 without a cookie (no session)                         |
@@ -158,6 +194,7 @@ The codes TAE8501–TAE8814 are listed in [docs/errors.md](../../../docs/errors.
 | `GET /api/projects/{projectId}/assets[/{assetId}]`           | `ProjectViewer`      | the Asset list, or one Asset's bytes                                                      |
 | `GET /api/projects/{projectId}/blobs/sha256-{hex}`           | `ProjectViewer`      | content-addressed bytes, cached immutably                                                 |
 | `DELETE /api/projects/{projectId}/assets/{assetId}`          | `ProjectEditor`      | 204; the blob goes when nothing else references it                                        |
+| `GET /ws`                                                    | anonymous (`Hello`)  | WebSocket; foreign `Origin` 403 **TAE8901**; no upgrade or subprotocol 400 **TAE8903**    |
 
 A session answer is `{ "accessToken", "expiresIn", "account": { "id", "displayName", "username",
 "guest", "roles", "createdAt", "lastSeenAt" } }`. Access tokens travel only in
@@ -165,6 +202,38 @@ A session answer is `{ "accessToken", "expiresIn", "account": { "id", "displayNa
 (`SameSite=Strict`, `Path=/api/auth`). `refresh` and `logout` need the header `X-ToyArt-Csrf: 1`.
 Passwords are hashed with PBKDF2-HMAC-SHA256 (600,000 iterations); five failed sign-ins lock an
 Account for 30 s, doubling up to 15 min.
+
+`persistent: false` (tab-scoped guests, `deno task dev --clients N`) creates the guest and answers
+an Access Token without a refresh cookie: the Session cannot be refreshed, and the realtime
+connection resumes with Resume Tokens instead.
+
+## Realtime and Rooms
+
+One WebSocket per client at `/ws` (`RealtimeEndpoints.Path`), one protocol message per frame:
+`toyart-msgpack` (binary frames, the generated `ToyArtEngine.Protocol` codec with its
+source-generated resolver) or `toyart-json` (text frames, the JSON debug form). The endpoint is
+anonymous because the first message, `Hello`, authenticates: a live Resume Token resumes its
+Player, otherwise the Access Token must be valid, its Session not revoked and its Account present.
+`Welcome` answers with the Player id (per process, from 1), a fresh single-use Resume Token (stored
+only hashed) and the server settings; a different `protocolVersion` gets `Refused versionMismatch`
+(**TAE8902**).
+
+Every client message is received with the byte cap, decoded with the depth limit and validated
+against the schema before anything else sees it (SEC-03); then the per-connection rate limit
+applies. `Ping` is answered at once, Room requests go to the Room manager, owned updates to the
+Player's Room. Sends go through one ordered queue; Snapshots are skipped (not dropped) when it is
+half full.
+
+Rooms (`ListRooms`, `CreateRoom`, `JoinRoom` by id or Join Code, `QuickJoin`, `LeaveRoom`) run one
+Level each. Seats are reserved under one lock; a second Player of the same Account replaces the
+first (**TAE8916**). Each Room ticks on its own loop at `TickRateHz` on absolute deadlines and is
+changed only by its Tick: it drains its inbox, expires grace windows, and sends every member a delta
+Snapshot against what that member was last sent (full after a join or resume). On join the Room
+creates the Player Character record (Net Id, Owner, unplaced); the Owner's first owned update
+places it. Owned updates for Entities the sender does not own are dropped and logged (**TAE8906**);
+implausible ones (speed, teleport distance, altitude) get a `Correction` with the last accepted
+state (**TAE8907**). Component blobs are stored opaque, never decoded. On host stop every client
+gets `Disconnect serverShutdown` (best effort within 2 s).
 
 Project documents are stored in the Game's content folder in **files mode** (the Development
 default: the server writes canonical JSON that `deno task assets:check` accepts, so edits land in
@@ -185,21 +254,31 @@ share one origin. Rate limits are fixed one-minute windows (table above); a reje
 ## Logging and metrics
 
 Log categories: `ToyArtEngine.Server` (hosting, dev proxy, Vite), `ToyArtEngine.Auth`,
-`ToyArtEngine.Storage`, `ToyArtEngine.Assets`. Logs are JSON console lines outside Development
+`ToyArtEngine.Storage`, `ToyArtEngine.Assets`, `ToyArtEngine.Realtime` (connections, handshake,
+limits) and `ToyArtEngine.Rooms` (Rooms, validation). Access Tokens and Resume Tokens are never
+logged. Logs are JSON console lines outside Development
 (`Logging:Json` overrides) and never contain secrets.
 
 `ToyArtMetrics` owns the meter **`ToyArtEngine`** (`ToyArtMetrics.MeterName`). Instrument names are
 API:
 
-| Instrument                          | Kind           | Tags                                                 |
-| ----------------------------------- | -------------- | ---------------------------------------------------- |
-| `toyart.accounts.created`           | counter        | `kind`: `guest`, `registered`                        |
-| `toyart.auth.signins`               | counter        | `provider`; `result`: `success`, `failure`, `locked` |
-| `toyart.auth.refreshes`             | counter        | `result`: `rotated`, `rejected`, `reused`            |
-| `toyart.uploads.bytes`              | counter        |                                                      |
-| `toyart.uploads.rejected`           | counter        | `code`                                               |
-| `toyart.documents.saved`            | counter        | `mode`: `files`, `database`                          |
-| `toyart.storage.migration.duration` | histogram (ms) |                                                      |
+| Instrument                          | Kind           | Tags                                                                              |
+| ----------------------------------- | -------------- | --------------------------------------------------------------------------------- |
+| `toyart.accounts.created`           | counter        | `kind`: `guest`, `registered`                                                     |
+| `toyart.auth.signins`               | counter        | `provider`; `result`: `success`, `failure`, `locked`                              |
+| `toyart.auth.refreshes`             | counter        | `result`: `rotated`, `rejected`, `reused`                                         |
+| `toyart.uploads.bytes`              | counter        |                                                                                   |
+| `toyart.uploads.rejected`           | counter        | `code`                                                                            |
+| `toyart.documents.saved`            | counter        | `mode`: `files`, `database`                                                       |
+| `toyart.storage.migration.duration` | histogram (ms) |                                                                                   |
+| `toyart.realtime.connections`       | up-down        |                                                                                   |
+| `toyart.realtime.messages`          | counter        | `direction`: `in`, `out`; `type`: the message name                                |
+| `toyart.realtime.bytes`             | counter        | `direction`, `type`                                                               |
+| `toyart.realtime.rejected`          | counter        | `reason`: `tooLarge`, `malformed`, `notOwner`, `rateLimited`, `componentTooLarge` |
+| `toyart.realtime.corrections`       | counter        | `reason`: `speed`, `teleport`, `outOfBounds`                                      |
+| `toyart.rooms.open`                 | up-down        |                                                                                   |
+| `toyart.room.tick.duration`         | histogram (ms) |                                                                                   |
+| `toyart.room.tick.late`             | counter        | schedule resets after a Room fell 5 periods behind                                |
 
 **OpenTelemetry** is the Game's choice: the engine references no OpenTelemetry package. A Game adds
 its own exporter packages and registers the meter, for example
@@ -274,6 +353,7 @@ Each module is a feature folder with its own namespace (`ToyArtEngine.Server.<Mo
 | `Documents/`     | Canonical JSON and MessagePack in C#, byte-identical to `@toyart/assets`.                            |
 | `Generation/`    | Seeds and deterministic randomness for Critical Generators (the registry arrives with M12).          |
 | `World/`         | Chunk Keys.                                                                                          |
+| `Realtime/`      | `/ws`: origin policy, connections, handshake, Resume Tokens, rate limit, codec choice, shutdown.     |
+| `Rooms/`         | Room manager, Rooms and their tick loops, the Entity store, delta Snapshots, sanity checks.          |
 
-Later modules: `Realtime/` and Rooms (WebSockets, 20 Hz Tick, M09), Game Worlds and Rule Handlers
-(M10), the Critical Generator registry (M12).
+Later modules: Game Worlds and Rule Handlers (M10), the Critical Generator registry (M12).

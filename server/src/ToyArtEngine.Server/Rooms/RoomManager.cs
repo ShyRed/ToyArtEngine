@@ -1,0 +1,345 @@
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+using ToyArtEngine.Protocol;
+using ToyArtEngine.Server.Diagnostics;
+
+namespace ToyArtEngine.Server.Rooms;
+
+/// <summary>
+/// Creates, finds and closes Rooms and reserves their seats (M09 contract §8, NET-06, SRV-06, SRV-29).
+/// Seat reservations happen under one lock, so concurrent quick joins never exceed a Room's seats and
+/// two quick joins of an empty server land in one Room. A reservation posts a <see cref="JoinCommand"/>
+/// to the Room; <c>RoomJoined</c> comes from the Room's next Tick. Requests that fail answer at once
+/// with a <c>RoomRefused</c> for the connection to send.
+/// </summary>
+internal sealed class RoomManager : IAsyncDisposable
+{
+    private readonly Lock _gate = new();
+    private readonly List<Room> _rooms = [];
+    private readonly List<Task> _loops = [];
+    private readonly CancellationTokenSource _stopping = new();
+    private readonly TimeProvider _time;
+    private readonly ILogger _logger;
+    private readonly ToyArtMetrics _metrics;
+    private readonly bool _runTickLoops;
+    private int _disposed;
+
+    /// <summary>The DI constructor: settings from the options, a tick loop per Room.</summary>
+    public RoomManager(IOptions<ToyArtOptions> options, TimeProvider time, ILoggerFactory loggers, ToyArtMetrics metrics)
+        : this(RoomSettings.From(options.Value), time, loggers, metrics, runTickLoops: true)
+    {
+    }
+
+    /// <summary>Creates a manager; tests pass <paramref name="runTickLoops"/> false and call <see cref="Room.Tick"/> themselves.</summary>
+    /// <param name="settings">The Room settings.</param>
+    /// <param name="time">The clock of the tick loops.</param>
+    /// <param name="loggers">The logger factory (category <c>ToyArtEngine.Rooms</c>).</param>
+    /// <param name="metrics">The engine's instruments.</param>
+    /// <param name="runTickLoops">Start a tick loop for each new Room.</param>
+    public RoomManager(RoomSettings settings, TimeProvider time, ILoggerFactory loggers, ToyArtMetrics metrics, bool runTickLoops)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        ArgumentNullException.ThrowIfNull(time);
+        ArgumentNullException.ThrowIfNull(loggers);
+        ArgumentNullException.ThrowIfNull(metrics);
+        Settings = settings;
+        _time = time;
+        _logger = loggers.CreateLogger(ToyArtLogCategories.Rooms);
+        _metrics = metrics;
+        _runTickLoops = runTickLoops;
+    }
+
+    /// <summary>The Room settings.</summary>
+    public RoomSettings Settings { get; }
+
+    /// <summary>The open Rooms in creation order (a copy).</summary>
+    public IReadOnlyList<Room> Rooms
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return [.. _rooms];
+            }
+        }
+    }
+
+    /// <summary>Answers <c>ListRooms</c>: open public Rooms (of one Level when given), most Players first, at most 256; empty in single-player mode.</summary>
+    /// <param name="request">The request.</param>
+    /// <returns>The answer.</returns>
+    public RoomList List(ListRooms request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        if (Settings.SinglePlayer)
+        {
+            return new RoomList { RequestId = request.RequestId };
+        }
+
+        lock (_gate)
+        {
+            var rooms = _rooms
+                .Where(room => !room.IsPrivate && (request.Level.Length == 0 || room.Level == request.Level))
+                .OrderByDescending(room => room.Seats.Count)
+                .Take(256)
+                .Select(room => room.ToInfo(room.Seats.Count))
+                .ToArray();
+            return new RoomList { RequestId = request.RequestId, Rooms = rooms };
+        }
+    }
+
+    /// <summary>Answers <c>CreateRoom</c>: a new Room the Player joins (private with one seat in single-player mode).</summary>
+    /// <returns>Null when the join was posted, else the refusal to send.</returns>
+    public RoomRefused? Create(Player player, IRoomClient client, CreateRoom request)
+    {
+        ArgumentNullException.ThrowIfNull(player);
+        ArgumentNullException.ThrowIfNull(client);
+        ArgumentNullException.ThrowIfNull(request);
+        if (!RoomIds.IsLevelKey(request.Level))
+        {
+            return Refuse(player, request.RequestId, RoomRefusalReason.InvalidLevel, ServerErrors.RoomNotFound($"\"{request.Level}\" is not a Level key."));
+        }
+
+        lock (_gate)
+        {
+            var room = OpenRoom(request.Level, request.IsPrivate);
+            if (room is null)
+            {
+                return Refuse(player, request.RequestId, RoomRefusalReason.RoomLimit, ServerErrors.RoomLimitReached(Settings.MaxRooms));
+            }
+
+            Reserve(room, player, client, request.RequestId, request.Components);
+            return null;
+        }
+    }
+
+    /// <summary>Answers <c>JoinRoom</c>: by Room id (when given) or Join Code; refused in single-player mode.</summary>
+    /// <returns>Null when the join was posted, else the refusal to send.</returns>
+    public RoomRefused? Join(Player player, IRoomClient client, JoinRoom request)
+    {
+        ArgumentNullException.ThrowIfNull(player);
+        ArgumentNullException.ThrowIfNull(client);
+        ArgumentNullException.ThrowIfNull(request);
+        if (Settings.SinglePlayer)
+        {
+            return Refuse(player, request.RequestId, RoomRefusalReason.SinglePlayer, ServerErrors.SinglePlayerOnly());
+        }
+
+        lock (_gate)
+        {
+            var code = RoomIds.NormalizeJoinCode(request.JoinCode);
+            var room = request.RoomId.Length > 0
+                ? _rooms.Find(candidate => candidate.Id == request.RoomId)
+                : code.Length > 0 ? _rooms.Find(candidate => candidate.JoinCode == code) : null;
+            if (room is null)
+            {
+                return Refuse(player, request.RequestId, RoomRefusalReason.NotFound, ServerErrors.RoomNotFound("No open Room has that id or Join Code."));
+            }
+
+            if (!HasSeatFor(room, player))
+            {
+                return Refuse(player, request.RequestId, RoomRefusalReason.Full, ServerErrors.RoomFull(room.MaxPlayers));
+            }
+
+            Reserve(room, player, client, request.RequestId, request.Components);
+            return null;
+        }
+    }
+
+    /// <summary>Answers <c>QuickJoin</c>: the open public Room of the Level with the most Players and a free seat, else a new public Room.</summary>
+    /// <returns>Null when the join was posted, else the refusal to send.</returns>
+    public RoomRefused? QuickJoin(Player player, IRoomClient client, QuickJoin request)
+    {
+        ArgumentNullException.ThrowIfNull(player);
+        ArgumentNullException.ThrowIfNull(client);
+        ArgumentNullException.ThrowIfNull(request);
+        if (Settings.SinglePlayer)
+        {
+            return Create(player, client, new CreateRoom { RequestId = request.RequestId, Level = request.Level, IsPrivate = true, Components = request.Components });
+        }
+
+        if (!RoomIds.IsLevelKey(request.Level))
+        {
+            return Refuse(player, request.RequestId, RoomRefusalReason.InvalidLevel, ServerErrors.RoomNotFound($"\"{request.Level}\" is not a Level key."));
+        }
+
+        lock (_gate)
+        {
+            Room? best = null;
+            foreach (var room in _rooms)
+            {
+                if (!room.IsPrivate && room.Level == request.Level && HasSeatFor(room, player) &&
+                    (best is null || room.Seats.Count > best.Seats.Count))
+                {
+                    best = room;
+                }
+            }
+
+            best ??= OpenRoom(request.Level, isPrivate: false);
+            if (best is null)
+            {
+                return Refuse(player, request.RequestId, RoomRefusalReason.RoomLimit, ServerErrors.RoomLimitReached(Settings.MaxRooms));
+            }
+
+            Reserve(best, player, client, request.RequestId, request.Components);
+            return null;
+        }
+    }
+
+    /// <summary>Answers <c>LeaveRoom</c>: the seat is released now and the Room despawns the Player's Entities at its next Tick.</summary>
+    /// <returns>The <c>RoomLeft</c> to send at once when the Player is in no Room; null when the Room answers.</returns>
+    public RoomLeft? Leave(Player player, LeaveRoom request)
+    {
+        ArgumentNullException.ThrowIfNull(player);
+        ArgumentNullException.ThrowIfNull(request);
+        lock (_gate)
+        {
+            if (player.Room is not { } room)
+            {
+                return new RoomLeft { RequestId = request.RequestId, Reason = LeaveReason.Left, Code = "" };
+            }
+
+            ReleaseSeatLocked(room, player);
+            room.Post(new LeaveCommand(player, request.RequestId, Silent: false));
+            return null;
+        }
+    }
+
+    /// <summary>Posts an owned update to the Player's Room (dropped when it is in none).</summary>
+    public static void PostOwnedUpdate(Player player, IRoomClient client, OwnedUpdate update)
+    {
+        ArgumentNullException.ThrowIfNull(player);
+        player.Room?.Post(new OwnedUpdateCommand(player, client, update));
+    }
+
+    /// <summary>The Player's connection closed: its Room starts the grace window.</summary>
+    public static void OnDisconnected(Player player, IRoomClient client)
+    {
+        ArgumentNullException.ThrowIfNull(player);
+        player.Room?.Post(new DisconnectedCommand(player, client));
+    }
+
+    /// <summary>The Player resumed on a new connection: its Room sends a full Snapshot.</summary>
+    public static void OnResumed(Player player, IRoomClient client)
+    {
+        ArgumentNullException.ThrowIfNull(player);
+        player.Room?.Post(new ResumedCommand(player, client));
+    }
+
+    /// <summary>Releases the Player's seat in <paramref name="room"/> (grace expired); a Room calls it from its Tick.</summary>
+    internal void ReleaseSeat(Room room, Player player)
+    {
+        lock (_gate)
+        {
+            ReleaseSeatLocked(room, player);
+        }
+    }
+
+    /// <summary>Closes <paramref name="room"/> when no seat is reserved (a join may have raced the empty timeout).</summary>
+    /// <returns>True when the Room is closed now.</returns>
+    internal bool TryClose(Room room)
+    {
+        lock (_gate)
+        {
+            if (room.Seats.Count > 0 || !_rooms.Remove(room))
+            {
+                return false;
+            }
+
+            room.MarkClosed();
+        }
+
+        _metrics.RecordRoomsOpen(-1);
+        RoomsLog.RoomClosed(_logger, room.Id);
+        return true;
+    }
+
+    /// <summary>Stops every tick loop (host stop).</summary>
+    public async ValueTask DisposeAsync()
+    {
+        if (Interlocked.Exchange(ref _disposed, 1) != 0)
+        {
+            return;
+        }
+
+        await _stopping.CancelAsync().ConfigureAwait(false);
+        Task[] loops;
+        lock (_gate)
+        {
+            loops = [.. _loops];
+        }
+
+        await Task.WhenAll(loops).ConfigureAwait(false);
+        _stopping.Dispose();
+    }
+
+    private static bool HasSeatFor(Room room, Player player) =>
+        room.Seats.Count < room.MaxPlayers || room.Seats.ContainsKey(player.AccountId) || ReferenceEquals(player.Room, room);
+
+    private Room? OpenRoom(string level, bool isPrivate)
+    {
+        if (_rooms.Count >= Settings.MaxRooms)
+        {
+            return null;
+        }
+
+        string joinCode;
+        do
+        {
+            joinCode = RoomIds.NewJoinCode();
+        }
+        while (_rooms.Exists(room => room.JoinCode == joinCode));
+
+        var privateRoom = isPrivate || Settings.SinglePlayer;
+        var maxPlayers = Settings.SinglePlayer ? 1 : Settings.MaxPlayersPerRoom;
+        var created = new Room(this, RoomIds.NewRoomId(), joinCode, level, maxPlayers, privateRoom, Settings, _logger, _metrics);
+        _rooms.Add(created);
+        _metrics.RecordRoomsOpen(1);
+        RoomsLog.RoomOpened(_logger, created.Id, created.JoinCode, level, privateRoom, maxPlayers);
+        if (_runTickLoops)
+        {
+            _loops.RemoveAll(loop => loop.IsCompleted);
+            _loops.Add(Task.Run(() => RoomTickLoop.RunAsync(created, Settings.TickRateHz, _time, _metrics, _logger, _stopping.Token)));
+        }
+
+        return created;
+    }
+
+    private static void Reserve(Room room, Player player, IRoomClient client, uint requestId, string[] components)
+    {
+        if (player.Room is { } current && !ReferenceEquals(current, room))
+        {
+            // A connection is in at most one Room: leave the old one first, without a RoomLeft that
+            // could arrive after the new Room's RoomJoined.
+            ReleaseSeatLocked(current, player);
+            current.Post(new LeaveCommand(player, 0, Silent: true));
+        }
+
+        if (room.Seats.TryGetValue(player.AccountId, out var other) && !ReferenceEquals(other, player) && ReferenceEquals(other.Room, room))
+        {
+            other.Room = null; // The Room replaces the older Player of this Account when the join applies.
+        }
+
+        room.Seats[player.AccountId] = player;
+        player.Room = room;
+        room.Post(new JoinCommand(player, client, requestId, components));
+    }
+
+    private static void ReleaseSeatLocked(Room room, Player player)
+    {
+        if (room.Seats.TryGetValue(player.AccountId, out var seated) && ReferenceEquals(seated, player))
+        {
+            room.Seats.Remove(player.AccountId);
+        }
+
+        if (ReferenceEquals(player.Room, room))
+        {
+            player.Room = null;
+        }
+    }
+
+    private RoomRefused Refuse(Player player, uint requestId, RoomRefusalReason reason, ToyArtException error)
+    {
+        RoomsLog.RequestRefused(_logger, error.Code, requestId, player.PlayerId, reason);
+        return new RoomRefused { RequestId = requestId, Reason = reason, Code = error.Code };
+    }
+}

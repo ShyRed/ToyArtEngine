@@ -3,10 +3,10 @@ using System.Globalization;
 namespace ToyArtEngine.Server.Diagnostics;
 
 /// <summary>
-/// Factories for every server error (TAE85xx–88xx, M06 contract §15) and the HTTP status each code
+/// Factories for every server error (TAE85xx–89xx, M06 contract §15) and the HTTP status each code
 /// answers. Titles match the headings in docs/errors.md. Messages never contain secrets (S2).
 /// This file: hosting (85xx) and storage (87xx); auth in <c>ServerErrors.Auth.cs</c>, Projects and
-/// Assets in <c>ServerErrors.Content.cs</c>.
+/// Assets in <c>ServerErrors.Content.cs</c>, realtime and Rooms in <c>ServerErrors.Realtime.cs</c>.
 /// </summary>
 internal static partial class ServerErrors
 {
@@ -49,6 +49,22 @@ internal static partial class ServerErrors
         [ToyArtErrorCodes.AssetExists] = 409,
         [ToyArtErrorCodes.PreconditionRequired] = 428,
         [ToyArtErrorCodes.InvalidFileName] = 422,
+        [ToyArtErrorCodes.WebSocketOriginRefused] = 403,
+        [ToyArtErrorCodes.ProtocolVersionMismatch] = 400,
+        [ToyArtErrorCodes.RealtimeHandshakeFailed] = 400,
+        [ToyArtErrorCodes.MessageTooLarge] = 413,
+        [ToyArtErrorCodes.MessageRejected] = 400,
+        [ToyArtErrorCodes.NotOwner] = 403,
+        [ToyArtErrorCodes.OwnedUpdateCorrected] = 422,
+        [ToyArtErrorCodes.RoomFull] = 409,
+        [ToyArtErrorCodes.RoomNotFound] = 404,
+        [ToyArtErrorCodes.RoomLimitReached] = 503,
+        [ToyArtErrorCodes.SinglePlayerOnly] = 409,
+        [ToyArtErrorCodes.ComponentBlobRejected] = 413,
+        [ToyArtErrorCodes.MessageRateLimited] = 429,
+        [ToyArtErrorCodes.SlowConsumer] = 503,
+        [ToyArtErrorCodes.JsonDebugDisabled] = 403,
+        [ToyArtErrorCodes.PlayerReplaced] = 409,
     };
 
     /// <summary>The HTTP status a code answers (§15); 500 for codes without one (startup-only codes).</summary>
