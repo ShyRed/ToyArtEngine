@@ -1,4 +1,3 @@
-using ToyArtEngine.Server.Configuration;
 using ToyArtEngine.Server.Diagnostics;
 using ToyArtEngine.Server.Rooms;
 
@@ -40,18 +39,7 @@ internal static class BuiltInActions
     /// </summary>
     private static async ValueTask<GameActionOutcome<ChangeLevelResult>> ChangeLevelAsync(Room room, GameActionContext context, ChangeLevelRequest request)
     {
-        var refusal = room.GameplaySettings.LevelChange switch
-        {
-            LevelChangePolicy.ServerOnly => "serverOnly",
-            LevelChangePolicy.Host when room.CurrentHostPlayerId() != context.Player.PlayerId => "notHost",
-            _ => null,
-        };
-        if (refusal is not null)
-        {
-            return EngineGameErrors.LevelChangeRefused.With("reason", refusal);
-        }
-
-        if (room.TryStartLevelChange(request.Level, request.Reason, out var loaded) is { } refused)
+        if (room.TryStartLevelChange(context.Player.PlayerId, request.Level, request.Reason, out var loaded) is { } refused)
         {
             return refused;
         }

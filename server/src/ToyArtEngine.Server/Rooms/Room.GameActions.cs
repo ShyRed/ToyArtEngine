@@ -59,128 +59,6 @@ internal sealed partial class Room
     internal IReadOnlyList<IRoomPlayer> GameplayPlayers() =>
         [.. _gameplayPlayers.Values.OrderBy(state => state.Member.Player.PlayerId).Select(state => state.View)];
 
-    /// <summary>The host (§11.1): <see cref="HostPlayerId"/> when that member is here, else the creator's Player, else the earliest member.</summary>
-    /// <returns>The host's Player id, or 0 when the Room is empty.</returns>
-    internal int CurrentHostPlayerId()
-    {
-        if (_settings.SinglePlayer && _members.Count == 1)
-        {
-            return _members.Keys.Single();
-        }
-
-        if (HostPlayerId != 0 && _members.ContainsKey(HostPlayerId))
-        {
-            return HostPlayerId;
-        }
-
-        var host = _members.Values.FirstOrDefault(member => member.Player.AccountId == CreatedBy)
-            ?? _members.Values.OrderBy(member => member.JoinedAtMs).ThenBy(member => member.Player.PlayerId).FirstOrDefault();
-        return host?.Player.PlayerId ?? 0;
-    }
-
-    /// <summary>Sends a Game event to one member, or to every connected member when <paramref name="playerId"/> is null.</summary>
-    /// <param name="tag">The event tag.</param>
-    /// <param name="payload">The encoded payload.</param>
-    /// <param name="playerId">The receiving Player, or null.</param>
-    internal void SendGameEvent(int tag, byte[] payload, int? playerId)
-    {
-        var message = new GameEvent { ServerTick = ServerTick, EventTag = tag, Payload = payload };
-        if (ProtocolValidation.Validate(message) is { } problem)
-        {
-            throw new ArgumentException($"The Game event with tag {tag} breaks the wire limits: {problem}", nameof(payload));
-        }
-
-        foreach (var member in _members.Values)
-        {
-            if (playerId is null || member.Player.PlayerId == playerId)
-            {
-                member.Client?.Send(message);
-            }
-        }
-    }
-
-    /// <summary>
-    /// Starts a Level change (§11.1) through the Level flow; null and <paramref name="loaded"/> when it
-    /// started, else the refusal (TAE8932: invalid key, change in progress, Level flow unavailable).
-    /// </summary>
-    /// <param name="level">The new Level key.</param>
-    /// <param name="reason">Why the Level changes.</param>
-    /// <param name="loaded">Completes when the new Level is loaded on the server.</param>
-    /// <returns>Null when started, else the refusal.</returns>
-    internal GameError? TryStartLevelChange(string level, LevelChangeReason reason, out Task loaded)
-    {
-        loaded = Task.CompletedTask;
-        if (!RoomIds.IsLevelKey(level))
-        {
-            return EngineGameErrors.LevelChangeRefused.With("reason", "invalidLevel");
-        }
-
-        var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        GameError? refused = null;
-        var started = false;
-        BeginLevelChange(level, reason, completion, ref refused, ref started);
-        if (!started)
-        {
-            return refused ?? EngineGameErrors.LevelChangeRefused.With("reason", "unavailable");
-        }
-
-        loaded = completion.Task;
-        return null;
-    }
-
-    /// <summary>Queues a <c>SaveNow</c> of a member through the persistence side; null when nothing is saved.</summary>
-    /// <param name="playerId">The Player.</param>
-    /// <returns>The ticket completed at the commit, or null.</returns>
-    internal SaveNowTicket? QueueSaveNow(int playerId)
-    {
-        if (!_members.TryGetValue(playerId, out var member) || Services.Provider.GetService<IPlayerSaveRequests>() is not { } requests)
-        {
-            return null;
-        }
-
-        var ticket = new SaveNowTicket();
-        return requests.TryQueue(this, member, ticket) ? ticket : null;
-    }
-
-    /// <summary>Moves ownership as a Rule Handler decides (§8.2 <c>SetOwner</c>), through the ownership side when it handles it.</summary>
-    /// <param name="netId">The Entity.</param>
-    /// <param name="ownerPlayerId">The new Owner (0 = the server).</param>
-    internal void SetOwnerByRule(uint netId, int ownerPlayerId)
-    {
-        if (!_entities.TryGetValue(netId, out var entity) || entity.OwnerPlayerId == ownerPlayerId)
-        {
-            return;
-        }
-
-        var handled = false;
-        SetOwnerFromRule(entity, ownerPlayerId, GameplayTimeMs, ref handled);
-        if (!handled)
-        {
-            entity.OwnerPlayerId = ownerPlayerId;
-            entity.HeldByPlayerId = 0;
-            entity.OwnerChangedTick = ServerTick;
-            entity.LastOwnerChangeMs = GameplayTimeMs;
-        }
-    }
-
-    /// <summary>The Game World's Edit Layers from the persistence side, or <see cref="UnavailableEditLayers"/>.</summary>
-    /// <returns>The Edit Layers.</returns>
-    internal IEditLayers EditLayers()
-    {
-        IEditLayers? edits = null;
-        ProvideEditLayers(ref edits);
-        return edits ?? UnavailableEditLayers.Instance;
-    }
-
-    /// <summary>B1 (<c>Room.LevelFlow.cs</c>): starts a Level change; sets <paramref name="started"/>, or <paramref name="refused"/> (TAE8932).</summary>
-    partial void BeginLevelChange(string level, LevelChangeReason reason, TaskCompletionSource loaded, ref GameError? refused, ref bool started);
-
-    /// <summary>B1 (<c>Room.Ownership.cs</c>): moves ownership for a Rule Handler (messages, held state); sets <paramref name="handled"/>.</summary>
-    partial void SetOwnerFromRule(ServerEntity entity, int ownerPlayerId, long nowMs, ref bool handled);
-
-    /// <summary>B3 (<c>Room.Persistence.cs</c>): the Game World's Edit Layers.</summary>
-    partial void ProvideEditLayers(ref IEditLayers? edits);
-
     partial void ApplyGameAction(GameActionCommand command, long nowMs)
     {
         GameplayTimeMs = nowMs;
@@ -338,14 +216,14 @@ internal sealed partial class Room
             ?? new DefaultItemCatalog(Options.Create(new ToyArtOptions { Inventory = { DefaultMaxStack = _settings.DefaultMaxStack } }));
         var check = SyncContext.CheckOnRoomThread;
         var inventory = new PlayerInventory(_settings.InventorySlots, _itemCatalog, check);
-        var data = new PlayerDataStore(check);
+        member.PlayerData.ThreadCheck = check;
         if (member.JoinedSave is { } save)
         {
             inventory.Restore(save.Inventory);
-            data.Restore(save.Data);
+            member.PlayerData.Load(save.Data); // Before the Room hooks run; the persistence join hook loads the same entries.
         }
 
-        var player = new PlayerGameplay(member, inventory, data, state => new RoomPlayerView(this, state));
+        var player = new PlayerGameplay(member, inventory, member.PlayerData, state => new RoomPlayerView(this, state));
         _gameplayPlayers[member.Player.PlayerId] = player;
         return player;
     }

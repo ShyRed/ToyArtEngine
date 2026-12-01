@@ -214,7 +214,7 @@ public sealed class RoomPersistenceTests
     }
 
     [Fact]
-    public async Task APlayerSaveTheRoomLoadsComesBackOnItsThread()
+    public async Task APlayerSaveLoadedForTheRoomFillsTheMembersInventoryAndData()
     {
         var stored = new PlayerSave("x", "level.test", "level.test", new Vector3d(1, 0, 1), QuaternionD.Identity, [new("marble", 2)], new Dictionary<string, byte[]> { ["quest"] = PayloadCodecs.Int32.Encode(9) });
         var saves = new FixedSaveStore(stored);
@@ -222,17 +222,11 @@ public sealed class RoomPersistenceTests
         var (room, _, _, nowMs) = await PersistenceTestKit.JoinPlacedAsync(kit);
         var member = Assert.Single(room.Members.Values);
 
-        room.LoadPlayerSave(member);
-        Assert.True(member.SaveLoading);
-        var deadline = DateTime.UtcNow.AddSeconds(5);
-        while (member.SaveLoading && DateTime.UtcNow < deadline)
-        {
-            nowMs += 50;
-            room.Tick(nowMs);
-            await Task.Delay(5, TestContext.Current.CancellationToken);
-        }
+        var player = member.Player;
+        var loaded = await saves.LoadAsync(player.AccountId, room.WorldId, TestContext.Current.CancellationToken);
+        room.Post(new PlayerSaveLoadedCommand(player, room.WorldId, loaded, Failed: false)); // As the Level flow posts it (§10.3).
+        room.Tick(nowMs + 50);
 
-        Assert.False(member.SaveLoading);
         Assert.Equal([new InventorySlotState("marble", 2)], member.SavedInventory);
         Assert.True(member.PlayerData.TryGet("quest", PayloadCodecs.Int32, out var quest));
         Assert.Equal(9, quest);

@@ -68,17 +68,7 @@ public sealed class PersistenceRestartCoreTests : IDisposable
                 ActionTag = GameProtocol.CollectMarble.Tag,
                 Payload = GameProtocol.CollectMarble.Request.Encode(new CollectMarbleRequest { StableId = "marble-1" }),
             });
-            GameActionResult result;
-            try
-            {
-                result = await client.ExpectAsync<GameActionResult>(timeout: TimeSpan.FromSeconds(5));
-            }
-            catch (Exception exception) when (exception is TimeoutException or OperationCanceledException)
-            {
-                Assert.Skip("Game Actions are not dispatched to Rule Handlers in this build (stream B2); runs once the streams are integrated.");
-                return;
-            }
-
+            var result = await client.ExpectAsync<GameActionResult>(timeout: TimeSpan.FromSeconds(5));
             Assert.True(result.Ok, result.Error?.Code);
             var (elapsed, _, _) = await StopAsync(first, client);
             Assert.True(elapsed < StopBudget, $"The graceful stop took {elapsed}.");
@@ -121,7 +111,18 @@ public sealed class PersistenceRestartCoreTests : IDisposable
         },
         configureBuilder: engine => engine
             .AddGameProtocol(GameProtocol.Instance)
-            .AddGameActionHandler<CollectMarbleRequest, CollectMarbleResult, PlaceAndCollectHandler>(GameProtocol.CollectMarble));
+            .AddGameActionHandler<CollectMarbleRequest, CollectMarbleResult, PlaceAndCollectHandler>(GameProtocol.CollectMarble),
+        prepare: WriteLevel);
+
+    /// <summary>The Level as a document in the Content Folder: only Levels the server reads have a Game World (M10 invariant 8).</summary>
+    private static void WriteLevel(string tempRoot)
+    {
+        var levels = Path.Combine(tempRoot, "content", "levels");
+        Directory.CreateDirectory(levels);
+        File.WriteAllText(Path.Combine(levels, "test.level.json"), """
+            {"type":"level","formatVersion":3,"id":"level.test","componentVersions":{"transform":1},"entities":[]}
+            """);
+    }
 
     /// <summary>Sends the Player Character's first owned state and waits until the Room accepted it.</summary>
     private static async Task PlaceAsync(EngineApp app, RealtimeTestClient client, Welcome welcome, RoomJoined joined, double x, double z)

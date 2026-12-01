@@ -26,6 +26,7 @@ internal sealed partial class Room
     private uint _nextNetId = 1;
     private long? _emptySinceMs;
     private volatile bool _closed;
+    private volatile bool _drainLeaves;
 
     /// <summary>The most Component name table entries one Account adds to a Room: what one join request can carry.</summary>
     public const int MaxNamesPerAccount = 64;
@@ -112,6 +113,7 @@ internal sealed partial class Room
     {
         if (_closed)
         {
+            DrainLeavesAfterClose(serverTimeMs);
             return;
         }
 
@@ -143,8 +145,38 @@ internal sealed partial class Room
         IsPrivate = IsPrivate,
     };
 
-    /// <summary>Marks the Room closed (the Room manager, under its lock).</summary>
-    internal void MarkClosed() => _closed = true;
+    /// <summary>Marks the Room closed (the Room manager, under its lock, or the Room itself at shutdown).</summary>
+    /// <param name="drainLeaves">
+    /// True when the Room closes with a member still in it (a solo Room its only Player left): the next
+    /// <see cref="Tick"/>, which the tick loop runs once after it stops, applies the queued leaves so
+    /// the members' Player saves and the Game World's dirty state still reach the writer.
+    /// </param>
+    internal void MarkClosed(bool drainLeaves = false)
+    {
+        _drainLeaves = drainLeaves;
+        _closed = true;
+    }
+
+    /// <summary>The final drain of a closed Room: applies the queued leaves and flushes the Game World; once.</summary>
+    private void DrainLeavesAfterClose(long nowMs)
+    {
+        if (!_drainLeaves)
+        {
+            return;
+        }
+
+        _drainLeaves = false;
+        CurrentTimeMs = nowMs;
+        while (_inbox.TryDequeue(out var command))
+        {
+            if (command is LeaveCommand leave && _members.TryGetValue(leave.Player.PlayerId, out var member))
+            {
+                RemoveMember(member, "left", releaseSeat: false, nowMs);
+            }
+        }
+
+        FlushPersistence();
+    }
 
     private void Apply(RoomCommand command, long nowMs)
     {
@@ -203,6 +235,7 @@ internal sealed partial class Room
                 ApplyPing(ping, nowMs);
                 break;
             case PlayerSaveLoadedCommand saveLoaded:
+                ApplyPlayerSaveLoadedGameplay(saveLoaded); // The saved inventory first: B3 then records the save as clean.
                 ApplyPlayerSaveLoaded(saveLoaded, nowMs);
                 OnPlayerSaveLoadedAuthority(saveLoaded, nowMs); // After B3 took the inventory and data: the spawn may follow.
                 break;

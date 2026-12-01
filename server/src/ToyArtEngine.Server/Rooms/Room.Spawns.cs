@@ -7,13 +7,14 @@ namespace ToyArtEngine.Server.Rooms;
 
 /// <summary>
 /// Server spawns (M10 contract §5.3, §5.4, NET-27): the networked Entities of the Level (bound by
-/// Stable ID, minus those the Game World's Edit Layer removed, plus networked Prefabs it placed, with
-/// persisted states applied), and the Player Character's placement: a Player save of this Level,
+/// Stable ID; the Game World's Edit ops and persisted states are applied by <c>Room.Persistence.cs</c>
+/// through <see cref="SpawnEditLayerEntity"/> and <see cref="DespawnEditLayerEntity"/>), and the Player Character's placement: a Player save of this Level,
 /// else the Level's spawn points in round-robin order, else unplaced (M09).
 /// </summary>
 internal sealed partial class Room
 {
     private readonly Dictionary<string, uint> _netIdByStableId = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, NetworkedSettings?> _prefabNetworking = new(StringComparer.Ordinal);
     private int _nextSpawnPoint;
 
     /// <summary>The Level as the server read it (code Level until the Room started).</summary>
@@ -97,58 +98,55 @@ internal sealed partial class Room
     }
 
     /// <summary>
-    /// Creates the Level's networked Entities with the Game World applied: Edit ops in order (a
-    /// <c>remove</c> drops a Level Entity, a <c>place</c> of a networked Prefab adds one, a
-    /// <c>modify</c> sets blobs), then persisted states of <c>persist</c> Entities.
+    /// Creates the Level's networked Entities from its document. The Game World is applied after them
+    /// by the persistence side (<see cref="AttachGameWorld"/>): Edit ops in order (a <c>remove</c> drops a
+    /// Level Entity, a <c>place</c> of a networked Prefab adds one, a <c>modify</c> sets blobs), then the
+    /// persisted states of <c>persist</c> Entities.
     /// </summary>
-    private void SpawnLevelEntities(LevelInfo info, GameWorldData? world, long nowMs)
+    private void SpawnLevelEntities(LevelInfo info, long nowMs)
     {
-        var present = new Dictionary<string, (string Prefab, Vector3d Position, QuaternionD Rotation, NetworkedSettings Settings, Dictionary<string, byte[]> Blobs)>(StringComparer.Ordinal);
-        var order = new List<string>();
         foreach (var entry in info.NetworkedEntities)
         {
-            if (present.TryAdd(entry.StableId, (entry.Prefab, entry.Position, entry.Rotation, entry.Settings, new Dictionary<string, byte[]>(StringComparer.Ordinal))))
-            {
-                order.Add(entry.StableId);
-            }
+            SpawnNetworked(entry.StableId, entry.Prefab, entry.Position, entry.Rotation, entry.Settings, null, nowMs);
         }
+    }
 
-        foreach (var op in world?.EditOps ?? [])
+    /// <summary>An Edit Layer <c>place</c> op (§10.4): a Prefab whose root is networked becomes a networked Entity.</summary>
+    partial void SpawnEditLayerEntity(EditOperation op, ref ServerEntity? spawned)
+    {
+        if (PrefabNetworkingOf(op.Prefab) is { } settings)
         {
-            switch (op.Kind)
-            {
-                case EditOpKind.Remove:
-                    present.Remove(op.StableId);
-                    break;
-                case EditOpKind.Place when Services.Levels.PrefabNetworking(op.Prefab) is { } settings:
-                    present[op.StableId] = (op.Prefab, op.Position ?? default, op.Rotation ?? QuaternionD.Identity, settings, new Dictionary<string, byte[]>(op.Components, StringComparer.Ordinal));
-                    order.Add(op.StableId);
-                    break;
-                case EditOpKind.Modify when present.TryGetValue(op.StableId, out var modified):
-                    foreach (var (name, data) in op.Components)
-                    {
-                        modified.Blobs[name] = data;
-                    }
-
-                    break;
-            }
+            spawned = SpawnNetworked(op.StableId, op.Prefab, op.Position ?? default, op.Rotation ?? QuaternionD.Identity, settings, op.Components, CurrentTimeMs);
         }
+    }
 
-        var persisted = (world?.Entities ?? []).ToDictionary(entity => entity.StableId, StringComparer.Ordinal);
-        foreach (var stableId in order.Distinct(StringComparer.Ordinal))
+    /// <summary>An Edit Layer <c>remove</c> op of a networked Entity: members see a despawn.</summary>
+    partial void DespawnEditLayerEntity(ServerEntity entity, ref bool handled) => handled = DespawnNetworked(entity.StableId);
+
+    /// <summary>
+    /// The <c>networked</c> settings of a Prefab's root: from the Level's own read of its Prefabs (made
+    /// off the Room thread with the Level and Game World), else from the catalog, which reads the
+    /// document on first use (a Rule Handler placing a Prefab the Level never uses) and is cached per Room.
+    /// </summary>
+    private NetworkedSettings? PrefabNetworkingOf(string prefab)
+    {
+        if (prefab.Length == 0)
         {
-            if (!present.TryGetValue(stableId, out var entry))
-            {
-                continue;
-            }
-
-            if (entry.Settings.Persist && persisted.TryGetValue(stableId, out var state))
-            {
-                entry = (entry.Prefab, state.Position, state.Rotation, entry.Settings, new Dictionary<string, byte[]>(state.Components, StringComparer.Ordinal));
-            }
-
-            SpawnNetworked(stableId, entry.Prefab, entry.Position, entry.Rotation, entry.Settings, entry.Blobs, nowMs);
+            return null;
         }
+
+        if (LevelInfo.Prefabs.TryGetValue(prefab, out var known))
+        {
+            return known;
+        }
+
+        if (!_prefabNetworking.TryGetValue(prefab, out var read))
+        {
+            read = Services.Levels.PrefabNetworking(prefab);
+            _prefabNetworking[prefab] = read;
+        }
+
+        return read;
     }
 
     /// <summary>Removes every networked Entity and unplaces every Player Character (Level change step 3).</summary>

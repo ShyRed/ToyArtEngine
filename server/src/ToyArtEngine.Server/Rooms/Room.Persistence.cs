@@ -10,41 +10,34 @@ namespace ToyArtEngine.Server.Rooms;
 /// The Room side of persistence (M10 contract §10, ADR 0075): the Game World of the current Level
 /// (loaded off the Room thread), dirty tracking of persisted Entities, Player saves and Edit ops,
 /// a <see cref="PersistenceBatch"/> every <c>FlushInterval</c>, Player saves on leave, and the
-/// graceful shutdown's final batch. The Room thread never touches SQLite: loads run on the thread
-/// pool and come back as finished tasks, writes go through the <see cref="IPersistenceWriter"/>.
+/// graceful shutdown's final batch. The Room thread never touches SQLite: the Level flow loads the
+/// Game World and Player saves off the Room thread (<c>Room.LevelLoading.cs</c>), writes go through
+/// the <see cref="IPersistenceWriter"/>.
 /// </summary>
 internal sealed partial class Room
 {
-    private WorldLoadState _worldState;
+    private bool _worldAttached;
     private string _worldLevel = "";
-    private Task<GameWorldData>? _worldLoad;
     private bool _worldWritable;
     private bool _flushWhenEmpty;
     private long _nextFlushMs = long.MinValue;
     private IPersistenceWriter? _writer;
 
-    private enum WorldLoadState
-    {
-        NotLoaded,
-        Loading,
-        Ready,
-    }
-
     /// <summary>True when the current Game World is loaded and its changes are written (persistence on, load succeeded).</summary>
-    internal bool PersistenceWritable => _worldState == WorldLoadState.Ready && _worldWritable;
+    internal bool PersistenceWritable => !WorldLoading && _worldWritable;
 
     /// <summary>True while the current Level's Game World is still loading (Edit Layer changes throw until it is loaded).</summary>
-    internal bool WorldLoading => _worldState != WorldLoadState.Ready || _worldLevel != Level;
+    internal bool WorldLoading => !_worldAttached || _worldLevel != Level;
 
     private IPersistenceWriter? Writer => _writer ??= Services.Provider.GetService<IPersistenceWriter>();
 
     /// <summary>
     /// Makes <paramref name="world"/> the Room's Game World (M10 §5.3, §10.3): its Edit ops are applied
-    /// to the Entity store, persisted states replace the Level ones, and every member gets the full
-    /// Edit Layers. The Level flow calls this (Room thread, or before the first Tick) once the Level's
-    /// networked Entities exist; without such a call the Room loads the Game World itself in its first
-    /// Ticks. A failed load (<paramref name="loadFailed"/>) runs the World without writes, so nothing
-    /// saved is overwritten.
+    /// to the Entity store, persisted states replace the Level ones, and every member that plays the
+    /// Level gets the full Edit Layers in this Tick's <see cref="TickPersistence"/> (members still
+    /// loading a Level change get them after their <c>LevelStart</c>). The Level flow calls this (Room
+    /// thread, or before the first Tick) once the Level's networked Entities exist. A failed load
+    /// (<paramref name="loadFailed"/>) runs the World without writes, so nothing saved is overwritten.
     /// </summary>
     /// <param name="worldId">The Game World id ("" when persistence is off).</param>
     /// <param name="world">The loaded World, or null when nothing was loaded.</param>
@@ -53,8 +46,7 @@ internal sealed partial class Room
     {
         ArgumentNullException.ThrowIfNull(worldId);
         _worldLevel = Level;
-        _worldLoad = null;
-        _worldState = WorldLoadState.Ready;
+        _worldAttached = true;
         WorldId = worldId;
         _worldWritable = worldId.Length > 0 && !loadFailed && _settings.PersistenceEnabled;
         _editLayer = new EditLayerState(_settings.MaxEditOpsPerChunk);
@@ -84,7 +76,6 @@ internal sealed partial class Room
         foreach (var member in _members.Values)
         {
             member.EditOpsSynced = false;
-            SendFullEditOps(member);
         }
     }
 
@@ -105,53 +96,16 @@ internal sealed partial class Room
         return completion.Task;
     }
 
-    /// <summary>
-    /// Loads the member's Player save of the current Game World off the Room thread (a Level change,
-    /// §10.3); the result comes back as a <see cref="PlayerSaveLoadedCommand"/>, and
-    /// <see cref="RoomMember.SaveLoading"/> is true until it is applied.
-    /// </summary>
-    /// <param name="member">The member.</param>
-    internal void LoadPlayerSave(RoomMember member)
-    {
-        ArgumentNullException.ThrowIfNull(member);
-        var player = member.Player;
-        var worldId = WorldId;
-        if (worldId.Length == 0)
-        {
-            return;
-        }
-
-        member.SaveLoading = true;
-        var saves = Services.Saves;
-        _ = Task.Run(async () =>
-        {
-            try
-            {
-                var save = await saves.LoadAsync(player.AccountId, worldId, CancellationToken.None).ConfigureAwait(false);
-                Post(new PlayerSaveLoadedCommand(player, worldId, save, Failed: false));
-            }
-#pragma warning disable CA1031 // Any load failure leaves the Player without a save (TAE8938), never the Room without an answer.
-            catch (Exception exception)
-#pragma warning restore CA1031
-            {
-                var error = ServerErrors.PersistenceLoadFailed($"The Player save of Account {player.AccountId}", exception.Message);
-                PersistenceLog.LoadFailed(_logger, error.Code, $"The Player save of Account {player.AccountId}", Id, exception.Message, exception);
-                Post(new PlayerSaveLoadedCommand(player, worldId, null, Failed: true));
-            }
-        });
-    }
-
     partial void TickPersistence(long nowMs)
     {
-        AdvanceWorldLoad();
-        if (_worldState != WorldLoadState.Ready)
+        if (WorldLoading)
         {
             return;
         }
 
         foreach (var member in _members.Values)
         {
-            if (!member.EditOpsSynced)
+            if (!member.EditOpsSynced && !member.AwaitingLevelStart)
             {
                 SendFullEditOps(member);
             }
@@ -185,6 +139,15 @@ internal sealed partial class Room
         member.SavedInventory = member.JoinedSave?.Inventory ?? [];
         member.QueuedSave = CurrentSaveFingerprint(member);
         member.EditOpsSynced = false;
+        if (!WorldLoading && !member.AwaitingLevelStart)
+        {
+            SendFullEditOps(member); // A member joining during a Level change gets them after its LevelStart.
+        }
+    }
+
+    partial void OnMemberLevelStartedPersistence(RoomMember member, long nowMs)
+    {
+        member.EditOpsSynced = false;
         if (!WorldLoading)
         {
             SendFullEditOps(member);
@@ -207,7 +170,6 @@ internal sealed partial class Room
             return;
         }
 
-        member.SaveLoading = false;
         if (command.WorldId != WorldId)
         {
             return; // A save of a Game World the Room left meanwhile.
@@ -259,50 +221,6 @@ internal sealed partial class Room
 
         MarkClosed();
         command.Done.TrySetResult();
-    }
-
-    /// <summary>Starts the Game World load of the current Level, or attaches a finished one (the fallback when the Level flow attached none).</summary>
-    private void AdvanceWorldLoad()
-    {
-        if (_worldState == WorldLoadState.Loading && _worldLoad is { IsCompleted: true } load)
-        {
-            if (_worldLevel != Level)
-            {
-                _worldState = WorldLoadState.NotLoaded; // The Level changed while loading: load the new one.
-            }
-            else if (load.IsCompletedSuccessfully)
-            {
-                AttachGameWorld(_worldLevel, load.Result, loadFailed: false);
-            }
-            else
-            {
-                var problem = load.Exception?.GetBaseException() ?? new OperationCanceledException();
-                var error = ServerErrors.PersistenceLoadFailed($"Game World \"{_worldLevel}\"", problem.Message);
-                PersistenceLog.LoadFailed(_logger, error.Code, $"Game World \"{_worldLevel}\"", Id, problem.Message, problem);
-                AttachGameWorld(_worldLevel, null, loadFailed: true);
-            }
-        }
-
-        if (_worldState != WorldLoadState.Loading && _worldLevel != Level)
-        {
-            StartWorldLoad();
-        }
-    }
-
-    private void StartWorldLoad()
-    {
-        if (!_settings.PersistenceEnabled)
-        {
-            AttachGameWorld("", null, loadFailed: false);
-            return;
-        }
-
-        var level = Level;
-        var worlds = Services.Worlds;
-        _worldLevel = level;
-        _worldState = WorldLoadState.Loading;
-        WorldId = level;
-        _worldLoad = Task.Run(() => worlds.LoadAsync(level, CancellationToken.None));
     }
 
     private void SendFullEditOps(RoomMember member)

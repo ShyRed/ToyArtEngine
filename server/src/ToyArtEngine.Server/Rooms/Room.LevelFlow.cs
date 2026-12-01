@@ -55,8 +55,8 @@ internal sealed partial class Room
         ArgumentNullException.ThrowIfNull(level);
         if (RefusalOfLevelChange(requesterPlayerId, level) is { } refusal)
         {
-            AuthorityLog.LevelChangeRefused(_logger, ToyArtErrorCodes.LevelChangeRefused, Id, level, requesterPlayerId, refusal);
-            return EngineGameErrors.LevelChangeRefused.With("level", level.Length > 128 ? level[..128] : level);
+            AuthorityLog.LevelChangeRefused(_logger, ToyArtErrorCodes.LevelChangeRefused, Id, level, requesterPlayerId, refusal.Text);
+            return EngineGameErrors.LevelChangeRefused.With("reason", refusal.Reason).With("level", level.Length > 128 ? level[..128] : level);
         }
 
         LevelFlow = LevelFlowPhase.Loading;
@@ -76,7 +76,7 @@ internal sealed partial class Room
 
             var worldId = WorldIdOf(info);
             var (world, failed) = await LoadWorldAsync(worldId).ConfigureAwait(false);
-            Post(new LevelLoadedCommand(level, reason, info, worldId, world, failed, completion));
+            Post(new LevelLoadedCommand(level, reason, WithEditPrefabs(info, world), worldId, world, failed, completion));
         });
         return null;
     }
@@ -90,8 +90,8 @@ internal sealed partial class Room
         ArgumentNullException.ThrowIfNull(level);
         if (RefusalOfLevelChange(0, level) is { } refusal)
         {
-            AuthorityLog.LevelChangeRefused(_logger, ToyArtErrorCodes.LevelChangeRefused, Id, level, 0, refusal);
-            return Task.FromException(ServerErrors.LevelChangeRefused(level, refusal));
+            AuthorityLog.LevelChangeRefused(_logger, ToyArtErrorCodes.LevelChangeRefused, Id, level, 0, refusal.Text);
+            return Task.FromException(ServerErrors.LevelChangeRefused(level, refusal.Text));
         }
 
         var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -99,32 +99,37 @@ internal sealed partial class Room
         return completion.Task;
     }
 
-    private string? RefusalOfLevelChange(int requesterPlayerId, string level)
+    /// <summary>
+    /// Why a Level change may not start: a reason code (the <c>reason</c> parameter of the TAE8932 Game
+    /// error: <c>notInRoom</c>, <c>serverOnly</c>, <c>notHost</c>, <c>invalidLevel</c>, <c>inProgress</c>) and
+    /// a sentence for the log; null when it may.
+    /// </summary>
+    private (string Reason, string Text)? RefusalOfLevelChange(int requesterPlayerId, string level)
     {
         if (requesterPlayerId != 0)
         {
             if (!_members.ContainsKey(requesterPlayerId))
             {
-                return "the Player is not in the Room";
+                return ("notInRoom", "the Player is not in the Room");
             }
 
             if (_settings.LevelChange == Configuration.LevelChangePolicy.ServerOnly)
             {
-                return "only Rule Handlers may change the Level (Realtime:LevelChange is ServerOnly)";
+                return ("serverOnly", "only Rule Handlers may change the Level (Realtime:LevelChange is ServerOnly)");
             }
 
             if (_settings.LevelChange == Configuration.LevelChangePolicy.Host && requesterPlayerId != HostPlayerId)
             {
-                return "only the host may change the Level (Realtime:LevelChange is Host)";
+                return ("notHost", "only the host may change the Level (Realtime:LevelChange is Host)");
             }
         }
 
         if (!RoomIds.IsLevelKey(level))
         {
-            return "not a Level key";
+            return ("invalidLevel", "not a Level key");
         }
 
-        return _startPending || LevelFlow is LevelFlowPhase.Loading or LevelFlowPhase.Waiting ? "a Level change is already running" : null;
+        return _startPending || LevelFlow is LevelFlowPhase.Loading or LevelFlowPhase.Waiting ? ("inProgress", "a Level change is already running") : null;
     }
 
     partial void ApplyLevelLoaded(LevelLoadedCommand command, long nowMs)
@@ -149,7 +154,7 @@ internal sealed partial class Room
             return;
         }
 
-        BeforeLevelSwitchPersistence(nowMs);
+        FlushPersistence(); // The final batch of the old Game World (§11.1 step 3).
         DespawnLevel();
         Level = command.Level;
         SwitchWorld(command.Info, command.WorldId, command.World, command.WorldLoadFailed, nowMs);
@@ -275,9 +280,9 @@ internal sealed partial class Room
         });
     }
 
-    /// <summary>B2: a member started on the new Level (inventory, Room hooks).</summary>
+    /// <summary>Gameplay: a member started on the new Level (its inventory, the Room hooks; <c>Room.GameplayAccess.cs</c>).</summary>
     partial void OnMemberLevelStartedGameplay(RoomMember member, long nowMs);
 
-    /// <summary>B3: a member started on the new Level: <c>EditOps{full}</c> follows its <c>LevelStart</c>.</summary>
+    /// <summary>Persistence: <c>EditOps{full}</c> of the new Game World follows the member's <c>LevelStart</c> (<c>Room.Persistence.cs</c>).</summary>
     partial void OnMemberLevelStartedPersistence(RoomMember member, long nowMs);
 }

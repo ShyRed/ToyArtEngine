@@ -33,7 +33,7 @@ internal interface IContentSource
 /// (the embedded or configured client), then the manifest of <c>Project:ContentRoot</c>; (3) else not
 /// found. Reads block the calling thread (a connection task or a load task, never a Room thread).
 /// </summary>
-internal sealed class ProjectContentReader : IContentSource
+internal sealed class ProjectContentReader : IContentSource, Gameplay.Internal.IContentDocuments
 {
     /// <summary>The manifest's path inside the served client.</summary>
     public const string ClientManifestPath = "content/assets.manifest.json";

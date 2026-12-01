@@ -37,13 +37,10 @@ internal sealed class RoomEntitiesView(Room room) : IRoomEntities
     {
         room.SyncContext.CheckOnRoomThread();
         ArgumentNullException.ThrowIfNull(stableId);
-        foreach (var stored in room.Entities.Values)
+        if (room.EntityByStableId(stableId) is { } stored)
         {
-            if (stableId.Length > 0 && stored.StableId == stableId)
-            {
-                entity = Info(stored);
-                return true;
-            }
+            entity = Info(stored);
+            return true;
         }
 
         entity = default;

@@ -14,39 +14,11 @@ namespace ToyArtEngine.Server.Rooms;
 internal sealed partial class Room
 {
     private Dictionary<int, EntityMessageRegistration>? _messageHandlers;
-    private IGameRoom? _gameView;
 
-    /// <summary>The Room as Rule Handlers see it: the gameplay stream's view when it supplies one, else <see cref="AuthorityGameRoom"/>.</summary>
-    internal IGameRoom GameView
-    {
-        get
-        {
-            if (_gameView is null)
-            {
-                IGameRoom? provided = null;
-                ProvideGameRoom(ref provided);
-                _gameView = provided ?? new AuthorityGameRoom(this);
-            }
-
-            return _gameView;
-        }
-    }
-
-    /// <summary>A member as Rule Handlers see it (the gameplay stream's view when it supplies one).</summary>
+    /// <summary>A member as Rule Handlers see it (its gameplay view: inventory, data, character).</summary>
     /// <param name="member">The member.</param>
     /// <returns>The view.</returns>
-    internal IRoomPlayer PlayerView(RoomMember member)
-    {
-        IRoomPlayer? provided = null;
-        ProvideRoomPlayer(member, ref provided);
-        return provided ?? new AuthorityRoomPlayer(this, member);
-    }
-
-    /// <summary>B2 may supply the Room's <see cref="IGameRoom"/> (inventories, tables, Edit Layers); authority's view is the fallback.</summary>
-    partial void ProvideGameRoom(ref IGameRoom? room);
-
-    /// <summary>B2 may supply a member's <see cref="IRoomPlayer"/>; authority's view is the fallback.</summary>
-    partial void ProvideRoomPlayer(RoomMember member, ref IRoomPlayer? player);
+    internal IRoomPlayer PlayerView(RoomMember member) => GameplayFor(member).View;
 
     /// <summary>The Entity as Rule Handlers see it.</summary>
     /// <param name="entity">A stored Entity.</param>
@@ -86,8 +58,11 @@ internal sealed partial class Room
             EntityMessageVerdict verdict;
             try
             {
-                var context = new EntityMessageContext(GameView, PlayerView(sender), InfoOf(target));
-                verdict = handler.Handle(Services.Provider, context, message.Payload, PayloadCodec<int>.DefaultMaxDepth);
+                var context = new EntityMessageContext(GameRoom, PlayerView(sender), InfoOf(target));
+                using (EnterRoomThread())
+                {
+                    verdict = handler.Handle(GameplayServices, context, message.Payload, PayloadCodec<int>.DefaultMaxDepth);
+                }
             }
             catch (ProtocolMessageException exception)
             {

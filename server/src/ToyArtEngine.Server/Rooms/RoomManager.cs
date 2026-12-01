@@ -463,7 +463,10 @@ internal sealed class RoomManager : IAsyncDisposable
             return false;
         }
 
-        room.MarkClosed();
+        // The Player still is a member: its leave (and Player save, M10 §10.5) is applied by the Room's
+        // final drain after it closed.
+        room.Post(new LeaveCommand(player, 0, Silent: true));
+        room.MarkClosed(drainLeaves: true);
         _metrics.RecordRoomsOpen(-1);
         RoomsLog.RoomClosed(_logger, room.Id);
         return true;

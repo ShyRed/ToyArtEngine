@@ -20,6 +20,7 @@ using ToyArtEngine.Server.Projects;
 using ToyArtEngine.Server.Realtime;
 using ToyArtEngine.Server.Security;
 using ToyArtEngine.Server.Storage;
+using ToyArtEngine.Server.World;
 
 namespace Microsoft.AspNetCore.Builder;
 
@@ -95,6 +96,7 @@ public static partial class ToyArtEngineHostingExtensions
         AssetServices.Add(engine);
         RealtimeServices.Add(engine);
         GameplayServices.Add(engine);
+        WorldServices.Add(services);
         PersistenceServices.Add(engine);
         return engine;
     }
@@ -126,6 +128,9 @@ public static partial class ToyArtEngineHostingExtensions
 
         // 1. Migrations run synchronously; a failure stops startup (S6).
         app.Services.GetRequiredService<MigrationRunner>().Run();
+
+        // 1b. The Game's handlers, tags and data tables (M10 §8.2); TAE8925 stops startup.
+        GameplayServices.Validate(app.Services);
 
         // 2. Forwarded headers, only when the standard switch is on.
         if (IsForwardedHeadersEnabled(app.Configuration))

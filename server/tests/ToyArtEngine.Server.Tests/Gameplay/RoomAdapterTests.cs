@@ -61,7 +61,7 @@ public sealed class RoomAdapterTests
 
         Assert.Equal(2, GameProtocol.CollectMarble.Result.Decode(ResultOf(client, 2)!.Payload).Total);
         var data = room.GameplayOf(player.PlayerId)!.Data;
-        Assert.Equal(2u, data.Revision);
+        Assert.Equal(2, data.Version);
         Assert.Contains("progress", data.Snapshot().Keys);
         Assert.False(data.TryGet("progress", GameProtocol.ItemDefCodec, out _)); // Another codec does not fit.
         Assert.True(data.Remove("progress"));
@@ -109,7 +109,7 @@ public sealed class RoomAdapterTests
         room.Tick(1100);
 
         Assert.True(ResultOf(client, 1)!.Ok);
-        Assert.Equal(0, room.Entities[player.NetId].OwnerPlayerId);
+        Assert.Equal(player.PlayerId, room.Entities[player.NetId].OwnerPlayerId); // A Player Character's Owner never moves (§6.1).
     }
 
     [Fact]

@@ -31,7 +31,7 @@ public sealed class BuiltInActionTests
         Call(host, hostClient, EngineActions.ChangeLevel, ToYard, 2);
         room.Tick(1200);
 
-        Assert.Equal(host.PlayerId, room.CurrentHostPlayerId());
+        Assert.Equal(host.PlayerId, room.HostPlayerId);
         Assert.Equal(ToyArtErrorCodes.LevelChangeRefused, ErrorOf(guestClient, 1).Code);
         Assert.Equal("engine.errors.levelChangeRefused", ErrorOf(guestClient, 1).Key);
         Assert.Equal("notHost", Param(ErrorOf(guestClient, 1), "reason"));
@@ -50,7 +50,7 @@ public sealed class BuiltInActionTests
         Call(guest, guestClient, EngineActions.ChangeLevel, ToYard, 1);
         room.Tick(1200);
 
-        Assert.Equal(guest.PlayerId, room.CurrentHostPlayerId());
+        Assert.Equal(guest.PlayerId, room.HostPlayerId);
         AssertPermitted(guestClient, 1);
     }
 

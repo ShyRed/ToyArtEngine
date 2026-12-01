@@ -95,7 +95,13 @@ internal sealed class LevelDocumentParser(IContentSource content)
             }
         }
 
-        return new LevelInfo(key, true, chunk, spawnPointName, spawnPoints, networked);
+        var prefabs = new Dictionary<string, NetworkedSettings?>(StringComparer.Ordinal);
+        foreach (var (prefabId, prefabRoot) in _roots)
+        {
+            prefabs[prefabId] = prefabRoot is { Networked.Present: true } rootData ? rootData.Networked.ToSettings() : null;
+        }
+
+        return new LevelInfo(key, true, chunk, spawnPointName, spawnPoints, networked) { Prefabs = prefabs };
     }
 
     /// <summary>The merged root data of <paramref name="prefab"/>, or null when it cannot be read (a problem is recorded).</summary>

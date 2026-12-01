@@ -37,8 +37,11 @@ internal static class SnapshotBuilder
 
         foreach (var entity in entities.Values)
         {
-            if (entity.OwnerPlayerId == ownerId || entity.Transform is not { } transform
-                || (interest is not null && !interest.Relevant.Contains(entity.NetId)))
+            // The Owner gets its own networked Entities as spawns (so it can bind them by Stable ID)
+            // and as owner changes only; its Player Character and other unbound Entities not at all.
+            var owned = entity.OwnerPlayerId == ownerId;
+            if ((owned && !entity.IsLevelBound) || entity.Transform is not { } transform
+                || (interest is not null && !owned && !interest.Relevant.Contains(entity.NetId)))
             {
                 continue;
             }
@@ -50,6 +53,11 @@ internal static class SnapshotBuilder
             }
 
             var ownerChanged = member.SentOwners.TryGetValue(entity.NetId, out var sentOwner) && sentOwner != entity.OwnerPlayerId;
+            if (owned && !ownerChanged)
+            {
+                continue; // The Owner simulates it: its own state needs no echo.
+            }
+
             var delayed = interest is not null && !interest.SendFar && interest.Far.Contains(entity.NetId);
             if ((!delayed || ownerChanged) && Update(entity, transform, baseline, ownerChanged) is { } update)
             {

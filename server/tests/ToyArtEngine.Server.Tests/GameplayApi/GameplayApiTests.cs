@@ -1,8 +1,10 @@
 using System.Diagnostics.Metrics;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
+using ToyArtEngine.Server.Content;
 using ToyArtEngine.Server.Diagnostics;
 using ToyArtEngine.Server.Gameplay;
+using ToyArtEngine.Server.Gameplay.Internal;
 using ToyArtEngine.Server.Persistence;
 using ToyArtEngine.Server.Tests.Hosting;
 using ToyArtEngine.Server.Tests.Protocol.Generated;
@@ -67,7 +69,7 @@ public sealed class GameplayApiTests
             .AddEntityMessageHandler<BumpMessage, BumpHandler>(GameProtocol.Bump)
             .AddDataTable(GameProtocol.ItemsTable)
             .AddItemCatalog<SmallCatalog>()
-            .AddRoomHooks<NoHooks>());
+            .AddRoomHooks<NoHooks>(), prepare: WriteItemsTable);
 
         var registry = app.Service<GameplayRegistry>();
         Assert.Same(GameProtocol.Instance, Assert.Single(registry.Protocols));
@@ -87,13 +89,27 @@ public sealed class GameplayApiTests
         Assert.Equal("m1", GameProtocol.CollectMarble.Result.Decode(outcome.Payload).ItemId);
     }
 
+    /// <summary>
+    /// The items table in the Content Folder with its Asset Manifest entry (tables are found through the
+    /// manifest, §5.2): MapToyArtEngine loads every registered table (TAE8925 when missing).
+    /// </summary>
+    private static void WriteItemsTable(string tempRoot)
+    {
+        var content = Path.Combine(tempRoot, "content");
+        Directory.CreateDirectory(Path.Combine(content, "tables"));
+        File.WriteAllText(Path.Combine(content, "tables", "items.table.json"), Gameplay.StartupValidationTests.ItemsJson);
+        File.WriteAllText(Path.Combine(content, "assets.manifest.json"), """{"assets":{"table.items":{"file":"tables/items.table.json"}}}""");
+    }
+
     [Fact]
     public async Task AddToyArtEngineRegistersTheDefaultsOfEveryM10Seam()
     {
         await using var app = await EngineApp.StartAsync();
 
         Assert.IsType<DefaultItemCatalog>(app.Service<IItemCatalog>());
-        Assert.IsType<CodeLevelCatalog>(app.Service<ILevelCatalog>());
+        Assert.IsType<LevelCatalog>(app.Service<ILevelCatalog>());
+        Assert.IsType<ProjectContentReader>(app.Service<IContentDocuments>());
+        Assert.True(app.Service<GameTables>().Loaded);
         Assert.IsType<DatabaseWorldStore>(app.Service<IWorldStore>());
         Assert.IsType<DatabasePlayerSaveStore>(app.Service<IPlayerSaveStore>());
         Assert.IsType<RoomShutdown>(app.Service<IRoomShutdown>());

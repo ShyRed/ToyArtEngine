@@ -1,5 +1,4 @@
 using System.Globalization;
-using Microsoft.Extensions.Hosting;
 using ToyArtEngine.Server.Diagnostics;
 
 namespace ToyArtEngine.Server.Gameplay.Internal;
@@ -77,24 +76,4 @@ internal static class GameplayStartup
     }
 
     private static string Line(FormattableString text) => text.ToString(CultureInfo.InvariantCulture);
-}
-
-/// <summary>
-/// Runs <see cref="GameplayStartup.Validate"/> when the host starts: a TAE8925 failure stops the
-/// host before it accepts a connection.
-/// </summary>
-/// <param name="registry">The Game's registrations.</param>
-/// <param name="tables">The shared tables to load.</param>
-/// <param name="content">The content documents.</param>
-internal sealed class GameplayStartupCheck(GameplayRegistry registry, GameTables tables, IContentDocuments content) : IHostedService
-{
-    /// <inheritdoc/>
-    public Task StartAsync(CancellationToken cancellationToken)
-    {
-        GameplayStartup.Validate(registry, content, tables);
-        return Task.CompletedTask;
-    }
-
-    /// <inheritdoc/>
-    public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
 }

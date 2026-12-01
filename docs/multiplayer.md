@@ -266,7 +266,9 @@ Entity is then **Held** by that Player. Checks, in order:
   Entity you do not own is denied ([TAE8930](errors.md#tae8930)).
 - A held Entity whose Owner sent no state for it for 30 s is released (`idle`); a Player who leaves
   or drops releases everything it holds at once.
-- A Rule Handler may move ownership itself (`Entities.SetOwner`), bypassing these checks.
+- A Rule Handler may move ownership itself (`Entities.SetOwner`), bypassing these checks. The new
+  Owner must be a member of the Room or 0; a Player Character's Owner never moves (the call does
+  nothing then).
 
 ## Delegated simulation
 
@@ -325,7 +327,10 @@ The server keeps what Players change, in the same SQLite file as Accounts
 
 - A Room's **Game World id** is its Level key (`Persistence:Scope = Level`, the default):
   every Room of one Level shares one Game World. `Scope = None` persists nothing.
-  `game.room.worldId` names it.
+  `game.room.worldId` names it. Only Levels the server reads from a document have a Game World: a
+  code Level behaves as in M09 and persists nothing (its Game World id is `""`).
+- The inventory and Game data belong to the Player save of one Game World: after a Level change
+  the Player has the inventory saved in the new Level's Game World (empty the first time).
 - **Game World state:** the Edit Layer (below) and the state of `persist: true` Networked Entities.
 - **Player save** per Account and Game World: the Level, the Player Character's last accepted
   position, the inventory and the Game's own Player data (`IPlayerData`).

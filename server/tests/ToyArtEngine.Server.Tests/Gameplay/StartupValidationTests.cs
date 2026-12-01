@@ -1,6 +1,7 @@
 using ToyArtEngine.Server.Diagnostics;
 using ToyArtEngine.Server.Gameplay;
 using ToyArtEngine.Server.Gameplay.Internal;
+using ToyArtEngine.Server.Tests.Hosting;
 using ToyArtEngine.Server.Tests.Protocol.Generated;
 using Xunit;
 using static ToyArtEngine.Server.Tests.Gameplay.GameplayTestKit;
@@ -100,16 +101,15 @@ public sealed class StartupValidationTests
     }
 
     [Fact]
-    public async Task TheHostedStartupCheckFailsTheHostStart()
+    public async Task MapToyArtEngineRefusesToStartABrokenGameSetup()
     {
-        var registry = Registry();
-        Handle(registry, GameProtocol.CollectMarble);
-        Handle(registry, GameProtocol.CollectMarble);
-        var check = new GameplayStartupCheck(registry, new GameTables(), new Content());
-
-        var error = await Assert.ThrowsAsync<ToyArtException>(() => check.StartAsync(TestContext.Current.CancellationToken));
+        var error = await Assert.ThrowsAsync<ToyArtException>(() => EngineApp.StartAsync(configureBuilder: engine => engine
+            .AddGameProtocol(GameProtocol.Instance)
+            .AddGameActionHandler<CollectMarbleRequest, CollectMarbleResult, NoMarbles>(GameProtocol.CollectMarble)
+            .AddDataTable(GameProtocol.ItemsTable)));
 
         Assert.Equal(ToyArtErrorCodes.GameSetupInvalid, error.Code);
+        Assert.Contains("table.items", error.What, StringComparison.Ordinal); // The Content Folder has no items table.
     }
 
     private static GameplayRegistry Registry()
@@ -132,10 +132,10 @@ public sealed class StartupValidationTests
     /// <summary>Content documents from memory.</summary>
     internal sealed class Content(params (string AssetId, string Json)[] documents) : IContentDocuments
     {
-        public bool TryRead(string assetId, out string json)
+        public bool TryRead(string assetId, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out string? json)
         {
-            json = documents.FirstOrDefault(document => document.AssetId == assetId).Json ?? "";
-            return documents.Any(document => document.AssetId == assetId);
+            json = documents.FirstOrDefault(document => document.AssetId == assetId).Json;
+            return json is not null;
         }
     }
 
@@ -146,6 +146,12 @@ public sealed class StartupValidationTests
         public string SchemaHash => "fake";
 
         public IReadOnlyList<GameTagInfo> Tags { get; } = tags;
+    }
+
+    private sealed class NoMarbles : IGameActionHandler<CollectMarbleRequest, CollectMarbleResult>
+    {
+        public ValueTask<GameActionOutcome<CollectMarbleResult>> HandleAsync(GameActionContext context, CollectMarbleRequest request) =>
+            ValueTask.FromResult(GameActionOutcome<CollectMarbleResult>.Failure(new GameError("TOY1001", "game.errors.notInReach")));
     }
 
     private sealed class BumpHandler : IEntityMessageHandler<BumpMessage>

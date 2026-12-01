@@ -1,3 +1,4 @@
+using ToyArtEngine.Server.Persistence;
 using ToyArtEngine.Server.Rooms;
 
 namespace ToyArtEngine.Server.Gameplay.Internal;
@@ -12,7 +13,7 @@ internal sealed class PlayerGameplay
     /// <summary>Creates the state of <paramref name="member"/>.</summary>
     /// <param name="member">The member.</param>
     /// <param name="inventory">Its inventory.</param>
-    /// <param name="data">Its Game data.</param>
+    /// <param name="data">Its Game data (the member's <see cref="RoomMember.PlayerData"/>, saved with its Player save).</param>
     /// <param name="view">How Rule Handlers see it.</param>
     public PlayerGameplay(RoomMember member, PlayerInventory inventory, PlayerDataStore data, Func<PlayerGameplay, IRoomPlayer> view)
     {

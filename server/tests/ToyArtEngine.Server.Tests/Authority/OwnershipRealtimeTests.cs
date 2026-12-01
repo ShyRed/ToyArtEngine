@@ -41,7 +41,7 @@ public sealed class OwnershipRealtimeTests
     [Fact]
     public async Task TwoClientsAskForTheSameBoxAndExactlyOneGetsIt()
     {
-        await using var app = await EngineApp.StartAsync(configureBuilder: engine => WorldServices.Add(engine.Services), prepare: WriteContent);
+        await using var app = await EngineApp.StartAsync(prepare: WriteContent);
         var (clientA, _) = await RealtimeTestClient.ConnectGuestAsync(app);
         await using var socketA = clientA;
         var (clientB, _) = await RealtimeTestClient.ConnectGuestAsync(app);

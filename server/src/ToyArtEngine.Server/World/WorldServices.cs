@@ -6,9 +6,8 @@ namespace ToyArtEngine.Server.World;
 
 /// <summary>
 /// Registers the server's view of the Project content (M10 contract §5.2): the
-/// <see cref="ProjectContentReader"/> and the <see cref="LevelCatalog"/> as <see cref="ILevelCatalog"/>,
-/// replacing the code-Level placeholder. Called by AddToyArtEngine (integration: before
-/// <c>PersistenceServices.Add</c>, whose registration is a <c>TryAdd</c>).
+/// <see cref="ProjectContentReader"/> (also the content data tables load from) and the
+/// <see cref="LevelCatalog"/> as <see cref="ILevelCatalog"/>. Called by AddToyArtEngine.
 /// </summary>
 internal static class WorldServices
 {
@@ -24,8 +23,8 @@ internal static class WorldServices
             provider.GetRequiredService<Microsoft.Extensions.Hosting.IHostEnvironment>(),
             provider.GetRequiredService<Microsoft.Extensions.Logging.ILoggerFactory>(),
             provider.GetService<Hosting.EmbeddedClientSource>()));
-        services.RemoveAll<ILevelCatalog>();
-        services.AddSingleton<ILevelCatalog>(provider => new LevelCatalog(
+        services.TryAddSingleton<Gameplay.Internal.IContentDocuments>(provider => provider.GetRequiredService<ProjectContentReader>());
+        services.TryAddSingleton<ILevelCatalog>(provider => new LevelCatalog(
             provider.GetRequiredService<ProjectContentReader>(), provider.GetRequiredService<Microsoft.Extensions.Logging.ILoggerFactory>()));
     }
 }

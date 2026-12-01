@@ -16,7 +16,7 @@ internal static class PersistenceTestKit
     public static RoomServices Services(IPersistenceWriter writer, IWorldStore? worlds = null, IPlayerSaveStore? saves = null)
     {
         var provider = new ServiceCollection().AddSingleton(writer).BuildServiceProvider();
-        return new RoomServices(new CodeLevelCatalog(), worlds ?? new EmptyWorldStore(), saves ?? new EmptyPlayerSaveStore(), new GameplayRegistry(), provider);
+        return new RoomServices(new DocumentLevels(), worlds ?? new EmptyWorldStore(), saves ?? new EmptyPlayerSaveStore(), new GameplayRegistry(), provider);
     }
 
     /// <summary>Ticks the Room (1 Tick per call, 50 ms apart from <paramref name="nowMs"/>) until its Game World is loaded.</summary>
@@ -51,6 +51,13 @@ internal static class PersistenceTestKit
         room.Tick(nowMs);
         return (room, player, client, nowMs);
     }
+}
+
+/// <summary>A Level catalog that reads every key as an empty document Level, so its Rooms have a Game World (M10 invariant 8: code Levels persist nothing).</summary>
+internal sealed class DocumentLevels : ILevelCatalog
+{
+    /// <inheritdoc/>
+    public LevelInfo Get(string levelKey) => new(levelKey, true, default, LevelInfo.DefaultSpawnPointName, [], []);
 }
 
 /// <summary>Records every batch; the test completes each one (or lets <see cref="AutoComplete"/> do it).</summary>

@@ -474,26 +474,27 @@ native runners and smoke-tests each binary.
 
 Each module is a feature folder with its own namespace (`ToyArtEngine.Server.<Module>`).
 
-| Folder           | Responsibility                                                                                                                                          |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `Hosting/`       | `AddToyArtEngine`/`MapToyArtEngine`, the builder, problem answers, JSON context.                                                                        |
-| `Configuration/` | `ToyArtOptions`, validation, signing key resolution.                                                                                                    |
-| `Client/`        | Embedded and directory client files, caching (immutable `assets/`, `no-cache` + ETag), SPA fallback.                                                    |
-| `Dev/`           | Development only: the HTTP and WebSocket proxy to Vite and the Vite child process.                                                                      |
-| `Security/`      | Security headers and rate limits.                                                                                                                       |
-| `Health/`        | `/healthz`, `/readyz` and readiness checks.                                                                                                             |
-| `Diagnostics/`   | Error codes, `ToyArtException`, log categories, metrics.                                                                                                |
-| `Storage/`       | SQLite connections, embedded `Migrations/NNNN_<slug>.sql`, hand-written repositories (the only SQL).                                                    |
-| `Auth/`          | Sign-in providers, password hashing and policy, access and refresh tokens, login throttle, policies.                                                    |
-| `Accounts/`      | Account, settings and admin endpoints; `IAccountDirectory`.                                                                                             |
-| `Projects/`      | Project documents and revisions over files mode and database mode.                                                                                      |
-| `Assets/`        | Uploads, upload validation, the blob store, content-folder writes.                                                                                      |
-| `Documents/`     | Canonical JSON and MessagePack in C#, byte-identical to `@toyart/assets`.                                                                               |
-| `Generation/`    | Seeds and deterministic randomness for Critical Generators (the registry arrives with M12).                                                             |
-| `World/`         | Chunk Keys; the Level catalog (`LevelInfo`: Spawn Points and Networked Entities of a Level document).                                                   |
-| `Gameplay/`      | Public Rule Handler API, Game protocol descriptors, registrations, inventory, Edit Layer and Room views.                                                |
-| `Persistence/`   | Game World and Player save stores, the persistence writer, graceful shutdown.                                                                           |
-| `Realtime/`      | `/ws`: origin policy, connections, handshake, Resume Tokens, rate limit, codec choice, shutdown.                                                        |
-| `Rooms/`         | Room manager, Rooms and their tick loops, the Entity store, delta Snapshots, sanity checks, ownership, delegation, Interest Management, the Level flow. |
+| Folder           | Responsibility                                                                                                                                            |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Hosting/`       | `AddToyArtEngine`/`MapToyArtEngine`, the builder, problem answers, JSON context.                                                                          |
+| `Configuration/` | `ToyArtOptions`, validation, signing key resolution.                                                                                                      |
+| `Client/`        | Embedded and directory client files, caching (immutable `assets/`, `no-cache` + ETag), SPA fallback.                                                      |
+| `Dev/`           | Development only: the HTTP and WebSocket proxy to Vite and the Vite child process.                                                                        |
+| `Security/`      | Security headers and rate limits.                                                                                                                         |
+| `Health/`        | `/healthz`, `/readyz` and readiness checks.                                                                                                               |
+| `Diagnostics/`   | Error codes, `ToyArtException`, log categories, metrics.                                                                                                  |
+| `Storage/`       | SQLite connections, embedded `Migrations/NNNN_<slug>.sql`, hand-written repositories (the only SQL).                                                      |
+| `Auth/`          | Sign-in providers, password hashing and policy, access and refresh tokens, login throttle, policies.                                                      |
+| `Accounts/`      | Account, settings and admin endpoints; `IAccountDirectory`.                                                                                               |
+| `Projects/`      | Project documents and revisions over files mode and database mode.                                                                                        |
+| `Assets/`        | Uploads, upload validation, the blob store, content-folder writes.                                                                                        |
+| `Documents/`     | Canonical JSON and MessagePack in C#, byte-identical to `@toyart/assets`.                                                                                 |
+| `Generation/`    | Seeds and deterministic randomness for Critical Generators (the registry arrives with M12).                                                               |
+| `Content/`       | The Project content as the server reads it (`ProjectContentReader`): document store, then the served client's Asset Manifest, then `Project:ContentRoot`. |
+| `World/`         | Chunk Keys; the Level catalog (`LevelInfo`: Spawn Points and Networked Entities of a Level document).                                                     |
+| `Gameplay/`      | Public Rule Handler API, Game protocol descriptors, registrations, inventory, Edit Layer and Room views.                                                  |
+| `Persistence/`   | Game World and Player save stores, the persistence writer, graceful shutdown.                                                                             |
+| `Realtime/`      | `/ws`: origin policy, connections, handshake, Resume Tokens, rate limit, codec choice, shutdown.                                                          |
+| `Rooms/`         | Room manager, Rooms and their tick loops, the Entity store, delta Snapshots, sanity checks, ownership, delegation, Interest Management, the Level flow.   |
 
 Later modules: Open World hosting (M13), the Critical Generator registry (M12).

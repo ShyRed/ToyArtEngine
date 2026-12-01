@@ -19,6 +19,9 @@ internal sealed class PlayerDataStore : IPlayerData
 
     private readonly Dictionary<string, byte[]> _entries = new(StringComparer.Ordinal);
 
+    /// <summary>Throws off the Room thread (TAE8923 in Development); set by the gameplay side, no check when null.</summary>
+    public Action? ThreadCheck { get; set; }
+
     /// <summary>Bumped by every <see cref="Set{T}"/> and successful <see cref="Remove"/>.</summary>
     public int Version { get; private set; }
 
@@ -40,6 +43,7 @@ internal sealed class PlayerDataStore : IPlayerData
     /// <inheritdoc/>
     public bool TryGet<T>(string key, PayloadCodec<T> codec, [MaybeNullWhen(false)] out T value)
     {
+        ThreadCheck?.Invoke();
         ArgumentNullException.ThrowIfNull(codec);
         if (_entries.TryGetValue(key, out var bytes))
         {
@@ -61,6 +65,7 @@ internal sealed class PlayerDataStore : IPlayerData
     /// <inheritdoc/>
     public void Set<T>(string key, PayloadCodec<T> codec, T value)
     {
+        ThreadCheck?.Invoke();
         ArgumentException.ThrowIfNullOrEmpty(key);
         ArgumentNullException.ThrowIfNull(codec);
         if (key.Length > MaxKeyLength)
@@ -80,6 +85,7 @@ internal sealed class PlayerDataStore : IPlayerData
     /// <inheritdoc/>
     public bool Remove(string key)
     {
+        ThreadCheck?.Invoke();
         if (!_entries.Remove(key))
         {
             return false;

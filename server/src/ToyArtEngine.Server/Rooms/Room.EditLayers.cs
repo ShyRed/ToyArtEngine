@@ -241,7 +241,6 @@ internal sealed partial class Room
 
     private void RequireWorldLoaded()
     {
-        AdvanceWorldLoad();
         if (WorldLoading)
         {
             throw new InvalidOperationException($"The Game World of Room {Id} is still loading; Edit Layers change once it is loaded.");

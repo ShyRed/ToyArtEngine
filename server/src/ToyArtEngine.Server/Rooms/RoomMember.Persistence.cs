@@ -21,9 +21,6 @@ internal sealed partial class RoomMember
     /// <summary>The state of the last Player save handed to the writer; null when none was (the save is dirty once placed).</summary>
     public SaveFingerprint? QueuedSave { get; set; }
 
-    /// <summary>True while a Player save load started by the Room (a Level change) has not come back yet.</summary>
-    public bool SaveLoading { get; set; }
-
     /// <summary>True once the member got the Game World's <c>EditOps{full}</c>; live ops go only to synced members.</summary>
     public bool EditOpsSynced { get; set; }
 }

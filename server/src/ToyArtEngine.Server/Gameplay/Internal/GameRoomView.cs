@@ -39,7 +39,7 @@ internal sealed class GameRoomView(Room room, IGameTables tables) : IGameRoom
     public IRoomEntities Entities => _entities;
 
     /// <inheritdoc/>
-    public IEditLayers Edits => room.EditLayers();
+    public IEditLayers Edits => room.EditLayers;
 
     /// <inheritdoc/>
     public IGameTables Tables => tables;
@@ -57,35 +57,6 @@ internal sealed class GameRoomView(Room room, IGameTables tables) : IGameRoom
     {
         room.SyncContext.CheckOnRoomThread();
         ArgumentNullException.ThrowIfNull(level);
-        if (room.TryStartLevelChange(level, reason, out var loaded) is { } refused)
-        {
-            return Task.FromException(new InvalidOperationException(
-                $"{refused.Code}: the Level change to \"{level}\" was refused ({refused.Params?.GetValueOrDefault("reason") ?? refused.Key})."));
-        }
-
-        return loaded;
+        return room.ChangeLevelAsync(level, reason);
     }
-}
-
-/// <summary>
-/// The Edit Layers of a Room whose persistence side provides none (not wired yet, or no Game World):
-/// nothing can be placed, removed or modified.
-/// </summary>
-internal sealed class UnavailableEditLayers : IEditLayers
-{
-    /// <summary>The one instance.</summary>
-    public static UnavailableEditLayers Instance { get; } = new();
-
-    /// <inheritdoc/>
-    public IReadOnlyList<EditOperation> All => [];
-
-    /// <inheritdoc/>
-    public string Place(string prefab, Vector3d position, QuaternionD? rotation = null, string? stableId = null, IReadOnlyDictionary<string, byte[]>? components = null) =>
-        throw new InvalidOperationException("This Room has no Edit Layers (persistence is not available).");
-
-    /// <inheritdoc/>
-    public bool Remove(string stableId) => false;
-
-    /// <inheritdoc/>
-    public bool Modify(string stableId, IReadOnlyDictionary<string, byte[]> components) => false;
 }

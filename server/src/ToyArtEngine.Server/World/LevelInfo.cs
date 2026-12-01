@@ -15,6 +15,16 @@ namespace ToyArtEngine.Server.World;
 internal sealed record LevelInfo(
     string Key, bool FromDocument, ChunkKey Chunk, string SpawnPointName, IReadOnlyList<SpawnPointInfo> SpawnPoints, IReadOnlyList<NetworkedEntityInfo> NetworkedEntities)
 {
+    /// <summary>No Prefabs read.</summary>
+    private static readonly IReadOnlyDictionary<string, NetworkedSettings?> NoPrefabs = new Dictionary<string, NetworkedSettings?>(StringComparer.Ordinal);
+
+    /// <summary>
+    /// The merged root <c>networked</c> settings (null: not networked or unreadable) of every Prefab
+    /// read with the Level and its Game World, so an Edit Layer <c>place</c> on the Room thread needs
+    /// no document read (invariant 5).
+    /// </summary>
+    public IReadOnlyDictionary<string, NetworkedSettings?> Prefabs { get; init; } = NoPrefabs;
+
     /// <summary>The spawn point name when the Level names none.</summary>
     public const string DefaultSpawnPointName = "default";
 

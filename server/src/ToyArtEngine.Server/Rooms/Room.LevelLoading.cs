@@ -32,14 +32,14 @@ internal sealed partial class Room
         if (load.IsCompleted)
         {
             var (world, failed) = load.Result;
-            SwitchWorld(info, worldId, world, failed, nowMs);
+            SwitchWorld(WithEditPrefabs(info, world), worldId, world, failed, nowMs);
             return;
         }
 
         _startPending = true;
         var level = Level;
         _ = load.ContinueWith(
-            done => Post(new LevelLoadedCommand(level, LevelChangeReason.Change, info, worldId, done.Result.World, done.Result.Failed, null)),
+            done => Post(new LevelLoadedCommand(level, LevelChangeReason.Change, WithEditPrefabs(info, done.Result.World), worldId, done.Result.World, done.Result.Failed, null)),
             CancellationToken.None,
             TaskContinuationOptions.ExecuteSynchronously,
             TaskScheduler.Default);
@@ -75,14 +75,33 @@ internal sealed partial class Room
         });
     }
 
+    /// <summary>
+    /// <paramref name="info"/> plus the <c>networked</c> settings of every Prefab the Game World's
+    /// <c>place</c> ops name, read here (off the Room thread) so applying the ops reads no document.
+    /// </summary>
+    private LevelInfo WithEditPrefabs(LevelInfo info, GameWorldData? world)
+    {
+        Dictionary<string, NetworkedSettings?>? prefabs = null;
+        foreach (var op in world?.EditOps ?? [])
+        {
+            if (op.Kind == EditOpKind.Place && op.Prefab.Length > 0 && !info.Prefabs.ContainsKey(op.Prefab) && prefabs?.ContainsKey(op.Prefab) != true)
+            {
+                (prefabs ??= new Dictionary<string, NetworkedSettings?>(info.Prefabs, StringComparer.Ordinal))[op.Prefab] = Services.Levels.PrefabNetworking(op.Prefab);
+            }
+        }
+
+        return prefabs is null ? info : info with { Prefabs = prefabs };
+    }
+
     private void SwitchWorld(LevelInfo info, string worldId, GameWorldData? world, bool failed, long nowMs)
     {
         LevelInfo = info;
         WorldId = worldId;
         WorldLoadFailed = failed;
         LoadedWorld = failed ? null : world;
-        SpawnLevelEntities(info, LoadedWorld, nowMs);
-        OnGameWorldLoaded(LoadedWorld, failed, nowMs);
+        _prefabNetworking.Clear();
+        SpawnLevelEntities(info, nowMs);
+        AttachGameWorld(worldId, LoadedWorld, failed); // Edit ops, then persisted states (§10.3, §10.4).
     }
 
     /// <summary>
@@ -120,9 +139,4 @@ internal sealed partial class Room
         return true;
     }
 
-    /// <summary>B3: the Game World of the new Level is in (<see cref="LoadedWorld"/>, <see cref="WorldLoadFailed"/>); Edit Layers start from its ops.</summary>
-    partial void OnGameWorldLoaded(GameWorldData? world, bool failed, long nowMs);
-
-    /// <summary>B3: a Level change is about to switch: queue the final batch of the old Game World (§11.1 step 3).</summary>
-    partial void BeforeLevelSwitchPersistence(long nowMs);
 }

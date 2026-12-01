@@ -1,35 +1,21 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Text;
 using ToyArtEngine.Protocol;
 using ToyArtEngine.Server.Diagnostics;
-using ToyArtEngine.Server.Projects;
 
 namespace ToyArtEngine.Server.Gameplay.Internal;
 
 /// <summary>
 /// Reads Project content documents by Asset ID for the server (M10 §8.5): the seam between data tables
-/// and the Project content reader (§5.2, stream B1's <c>ProjectContentReader</c> has the same shape).
+/// and the Project content (§5.2), implemented by <see cref="Content.ProjectContentReader"/>.
 /// </summary>
 internal interface IContentDocuments
 {
     /// <summary>The JSON text of the document <paramref name="assetId"/>.</summary>
     /// <param name="assetId">The Asset ID.</param>
-    /// <param name="json">The text.</param>
+    /// <param name="json">The text when found.</param>
     /// <returns>False when the content has no such document.</returns>
-    bool TryRead(string assetId, out string json);
-}
-
-/// <summary>The content documents of the Project document store (files mode: the Content Folder; database mode: the latest revision).</summary>
-/// <param name="store">The document store.</param>
-internal sealed class DocumentStoreContent(IDocumentStore store) : IContentDocuments
-{
-    /// <inheritdoc/>
-    public bool TryRead(string assetId, out string json)
-    {
-        // Startup only: a blocking read keeps the seam synchronous like the content reader's.
-        var document = store.GetAsync(assetId, CancellationToken.None).AsTask().GetAwaiter().GetResult();
-        json = document?.Text ?? "";
-        return document is not null;
-    }
+    bool TryRead(string assetId, [NotNullWhen(true)] out string? json);
 }
 
 /// <summary>

@@ -107,5 +107,20 @@ internal static class RoomTickLoop
                 break;
             }
         }
+
+        if (room.IsClosed)
+        {
+            // A Room closed with members still in it applies their leaves once more (Player saves).
+            try
+            {
+                room.Tick(time.GetUtcNow().ToUnixTimeMilliseconds());
+            }
+#pragma warning disable CA1031 // The loop never faults; the final drain is logged like any Tick.
+            catch (Exception exception)
+#pragma warning restore CA1031
+            {
+                RoomsLog.TickFailed(logger, exception, room.Id, room.ServerTick);
+            }
+        }
     }
 }
