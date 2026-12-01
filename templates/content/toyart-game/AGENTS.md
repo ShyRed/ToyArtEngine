@@ -67,6 +67,14 @@ look. The client uses only the engine's public API: `@toyart/engine`, `@toyart/e
   `document`, so headless tests can use a fake one.
 - **Server authority.** The server owns persistence, Accounts and validation. Anything that affects
   gameplay across clients belongs on the server; visual variation stays on the client.
+- **Multiplayer.** With the server running, the Game joins a Room of the current Level by itself
+  (`multiplayer` in the Project Definition; `mode: "off"` disables it; `game.room` for code).
+  Each client simulates only its own Player Character; other Players appear as Remote Copies
+  marked `netRemote`, without `playerInput` or a Character Controller. Gameplay Systems that react
+  to the Player require `playerInput` or exclude `netRemote`. To share a Component of the Player
+  Character with other Players, list it in `multiplayer.replicate` and keep it small plain data
+  (at most 4 KB). Test with several tabs at `http://localhost:5000/#tab-guest`; headless tests run
+  offline (`multiplayer.mode` defaults to `"off"` there).
 - **Do not edit generated files:** `client/.toyart/`, `client/dist/`, `client/content/schemas/`,
   `client/content/assets.manifest.json`, and the `@toyart/*` and engine npm entries of
   `client/deno.json` (Client Sync rewrites them on an engine upgrade; your own entries stay).

@@ -1,6 +1,6 @@
 # 0010. Schema-first wire protocol with MessagePack encoding
 
-- Status: Accepted
+- Status: Accepted (TS codec superseded by 0068)
 - Date: 2026-11-27
 
 ## Context

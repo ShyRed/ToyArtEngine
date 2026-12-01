@@ -26,7 +26,10 @@ Console Commands (`game.commands`), the dev console and Dev Tools Panel, `game.d
 the UI automation members and the `@toyart/engine/preact` subpath. M06 adds `game.net` (Accounts,
 session restore before the first Frame, the Account settings mirror; contract
 [m06-runtime-api.md §13](../../docs/architecture/m06-runtime-api.md#13-the-client-toyartnet-and-engine-wiring-a11y-11-core-18-mirror))
-and the net automation members.
+and the net automation members. M09 adds `game.room`, the `multiplayer` options, the replication
+wiring, the connection Screens, the network rows of the debug overlay, the Network dev panel and
+`__toyart.room` (contract
+[m09-runtime-api.md §11](../../docs/architecture/m09-runtime-api.md#11-engine-ui-17-net-20)).
 
 ## Responsibilities
 
@@ -219,6 +222,31 @@ and the net automation members.
 - **Net automation (M06).** `__toyart.net()` returns `{ serverUrl, account, settingsSource,
   appliedBeforeFirstFrame, pendingSettingsUpload }` (null without a client) and
   `__toyart.netAuth(method, args)` calls `guest`, `register`, `login`, `upgrade` or `logout`.
+- **Rooms and multiplayer (M09).** `game.room` (`GameRoom`) is the Game's Room: `status`
+  (`"offline"` without realtime, else the `RealtimeStatus`), `info` (`RoomInfo` or null),
+  `playerId`, `realtime` (the `@toyart/net` `RealtimeClient` or null), `list(level?)`,
+  `create({ level?, isPrivate? })`, `join({ joinCode } | { roomId })`, `quickJoin(level?)` (default:
+  the current Level), `leave()` and `onChange(listener)`; the methods reject with TAE8111 while
+  `"offline"`. The `multiplayer` options (`defineProject` and `createGame`, the Game's value wins
+  key by key) are `mode` (`"auto"`, the default in browser Games: connect once the session restore
+  reached the Game server; `"off"`, the default headless), `join` (`"quick"`: `#join=CODE` from the
+  URL fragment, else quick join the current Level; `"manual"`), `encoding`, `playerPrefab`,
+  `replicate` (added to `["characterState"]`), `remoteStrip`, `spawnRemote`, `screens` and the
+  interpolation timings. The engine creates the realtime client with the Session's Access Token
+  (refreshed first when it expires within 60 s), installs the replication Plugin `net` with
+  `applyCorrection` = the physics teleport, `findPlayerCharacter` = the first Entity with
+  `playerInput` and `transform` and `currentLevel` = `world.resource("level").current`, and after
+  a missed resume window (TAE8105) rejoins the same Room by id, else quick joins. No Game server
+  (TAE8001) → `"offline"` with one information line. `HeadlessGameOptions.net` takes
+  `webSocket` for tests. Five default connection Screens `engine.net.connecting`, `reconnecting`,
+  `roomFull`, `versionMismatch` (Reload) and `kicked` (UI-17) can be replaced by name or turned off.
+  In dev and automation builds `#tab-guest` signs the tab in as a non-persistent guest (DEV-22),
+  F3 adds the rows `net`, `rtt`, `bandwidth` and `loss`, F2 adds the Network panel (simulation,
+  JSON debug toggle, Drop connection, bytes/s per message type; not in production bundles), and
+  `__toyart.room` offers `state()`, `entities()`, `simulate`, `setEncoding`, `dropConnection` and
+  `stats()` (`__toyart.state().room` carries `state()`). Guide:
+  [docs/multiplayer.md](../../docs/multiplayer.md); contract
+  [m09-runtime-api.md §11](../../docs/architecture/m09-runtime-api.md#11-engine-ui-17-net-20).
 - **Gating.** `window.__toyart`, `?debug` and `?automation` are honored only in dev builds or builds
   with `VITE_TOYART_AUTOMATION=true` (the e2e build); production builds ignore them unless the Game
   passes `debug`/`automation` explicitly.
