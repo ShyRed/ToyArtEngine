@@ -45,8 +45,13 @@ internal sealed class AuthSessions(
     /// <param name="context">The current request (receives the cookie).</param>
     /// <param name="account">The signed-in Account.</param>
     /// <param name="cancellationToken">Aborts the insert.</param>
+    /// <param name="persistent">
+    /// False (tab-scoped guests, M09 §12): the Session's first refresh token is never handed out and no
+    /// cookie is set, so the Session lives exactly as long as its Access Token; the Session row still
+    /// exists, so sign-out and revocation checks work as for any other token.
+    /// </param>
     /// <returns>The answer body.</returns>
-    public async Task<SessionResponse> StartAsync(HttpContext context, AccountRecord account, CancellationToken cancellationToken)
+    public async Task<SessionResponse> StartAsync(HttpContext context, AccountRecord account, CancellationToken cancellationToken, bool persistent = true)
     {
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(account);
@@ -55,7 +60,11 @@ internal sealed class AuthSessions(
         var token = RefreshTokens.NewToken();
         var record = new RefreshTokenRecord(RefreshTokens.Hash(token), session.Id, now, now + options.Value.Auth.RefreshTokenLifetime, null);
         await sessions.CreateSessionAsync(session, record, cancellationToken).ConfigureAwait(false);
-        refreshTokens.Write(context, token);
+        if (persistent)
+        {
+            refreshTokens.Write(context, token);
+        }
+
         return Respond(account, session.Id, now);
     }
 

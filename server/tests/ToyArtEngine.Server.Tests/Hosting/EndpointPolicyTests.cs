@@ -1,8 +1,10 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using ToyArtEngine.Server.Auth;
 using ToyArtEngine.Server.Hosting;
+using ToyArtEngine.Server.Realtime;
 using ToyArtEngine.Server.Tests.TestServer;
 using Xunit;
 
@@ -22,6 +24,18 @@ public sealed class EndpointPolicyTests(ToyArtTestHost host) : IClassFixture<Toy
 
         Assert.NotEmpty(endpoints);
         Assert.Empty(EndpointPolicies.Violations(endpoints));
+    }
+
+    [Fact]
+    public void TheRealtimeEndpointIsAnonymousBecauseHelloAuthenticates()
+    {
+        _ = host.Server; // Starts the DevHost.
+        var realtime = host.Services.GetRequiredService<EndpointDataSource>().Endpoints
+            .OfType<RouteEndpoint>()
+            .Single(endpoint => endpoint.RoutePattern.RawText == RealtimeEndpoints.Path);
+
+        Assert.NotNull(realtime.Metadata.GetMetadata<IAllowAnonymous>());
+        Assert.Contains(RealtimeEndpoints.Path, EndpointPolicies.AnonymousRoutes);
     }
 
     [Fact]

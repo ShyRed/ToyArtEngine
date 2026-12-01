@@ -76,6 +76,7 @@ internal sealed partial class ToyArtOptionsValidator(IHostEnvironment environmen
             problems.Add(("Dev:ViteUrl", $"must be an absolute http or https URL, got \"{options.Dev.ViteUrl}\""));
         }
 
+        RealtimeOptionsValidation.Collect(problems, options);
         return problems;
     }
 

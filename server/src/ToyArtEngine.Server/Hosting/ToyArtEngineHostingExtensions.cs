@@ -15,6 +15,7 @@ using ToyArtEngine.Server.Diagnostics;
 using ToyArtEngine.Server.Health;
 using ToyArtEngine.Server.Hosting;
 using ToyArtEngine.Server.Projects;
+using ToyArtEngine.Server.Realtime;
 using ToyArtEngine.Server.Security;
 using ToyArtEngine.Server.Storage;
 
@@ -90,6 +91,7 @@ public static partial class ToyArtEngineHostingExtensions
         AccountServices.Add(engine);
         ProjectServices.Add(engine);
         AssetServices.Add(engine);
+        RealtimeServices.Add(engine);
         return engine;
     }
 
@@ -141,10 +143,9 @@ public static partial class ToyArtEngineHostingExtensions
 
         // Routing runs here, so the steps below see the matched endpoint (rate-limit policies, fallback).
         app.UseRouting();
-        if (development)
-        {
-            app.UseWebSockets();
-        }
+
+        // WebSockets in every environment: /ws (M09) everywhere, the HMR proxy in Development.
+        app.UseWebSockets();
 
         // 8a, 7, 8b. Authentication runs before the rate limiter so toyart-account and toyart-upload
         // partition by Account id; authorization runs after it.
@@ -163,6 +164,7 @@ public static partial class ToyArtEngineHostingExtensions
         AccountEndpoints.Map(app);
         ProjectEndpoints.Map(app);
         AssetEndpoints.Map(app);
+        RealtimeEndpoints.Map(app);
         return app;
     }
 

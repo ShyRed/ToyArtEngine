@@ -10,7 +10,11 @@ internal sealed record SessionResponse(string AccessToken, int ExpiresIn, Accoun
 
 /// <summary>Body of <c>POST /api/auth/guest</c>.</summary>
 /// <param name="DisplayName">Optional display name; default <c>Guest-XXXX</c>.</param>
-internal sealed record GuestRequest(string? DisplayName = null);
+/// <param name="Persistent">
+/// False: the answer carries an Access Token but no refresh cookie, so the Session cannot be
+/// refreshed (tab-scoped guests, M09 §12); null or true: a normal Session.
+/// </param>
+internal sealed record GuestRequest(string? DisplayName = null, bool? Persistent = null);
 
 /// <summary>Body of <c>POST /api/auth/register</c> and <c>POST /api/auth/upgrade</c>.</summary>
 /// <param name="Username">The username (lower-cased on input).</param>

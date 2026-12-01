@@ -66,7 +66,8 @@ internal static class AuthEndpoints
         var account = new AccountRecord(AccountRules.NewAccountId(), null, displayName, null, [AccountRules.PlayerRole], now, now);
         await services.GetRequiredService<AccountRepository>().InsertAsync(account, cancellationToken).ConfigureAwait(false);
         services.GetRequiredService<ToyArtMetrics>().RecordAccountCreated(AuthMetrics.Guest);
-        var session = await services.GetRequiredService<AuthSessions>().StartAsync(context, account, cancellationToken).ConfigureAwait(false);
+        var persistent = body?.Persistent ?? true;
+        var session = await services.GetRequiredService<AuthSessions>().StartAsync(context, account, cancellationToken, persistent).ConfigureAwait(false);
         await WriteSessionAsync(context, StatusCodes.Status201Created, session).ConfigureAwait(false);
     }
 
