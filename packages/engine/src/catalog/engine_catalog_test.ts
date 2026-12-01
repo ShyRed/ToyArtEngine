@@ -62,12 +62,14 @@ Deno.test("the catalog lists the engine document formats, asset types and every 
         "prefab",
         "stringTable",
         "stylePreset",
+        "table",
         "worldDump",
       ],
     );
     const level = catalog.documentFormats.find((format) => format.type === "level");
     assertEquals([level?.formatVersion, level?.schema], [3, "level.schema.json"]);
     assertEquals(catalog.assetTypes.find((t) => t.type === "animationGraph")?.idPrefix, "anim");
+    assertEquals(catalog.assetTypes.find((t) => t.type === "dataTable")?.idPrefix, "table");
     const codes = ERROR_CATALOGS.flatMap(({ templates }) =>
       Object.values(templates).map((t) => t.code)
     );

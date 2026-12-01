@@ -4,9 +4,10 @@
  * Tables do not have the key: engine keys (`engine.errors.*`, `engine.inventory.*`,
  * `engine.net.waitingForPlayers.*`) fall back to the text here, every other key to the error's code.
  *
- * Game error parameters are strings and fill `{name}` placeholders. `engine.errors.levelChangeRefused`
- * picks a text by its `reason` parameter (notInRoom, serverOnly, notHost, invalidLevel,
- * inProgress) before the general one.
+ * Game error parameters are strings and fill `{name}` placeholders. A Game error with a `reason`
+ * parameter first looks for `<key>.<reason>` (`engine.errors.levelChangeRefused.notHost`: notInRoom,
+ * serverOnly, notHost, invalidLevel, inProgress), then the key. The engine String Tables of the ui
+ * package carry the same keys in English and German (I15).
  *
  * @module
  */
@@ -33,7 +34,7 @@ export const ENGINE_STRINGS: Readonly<Record<string, string>> = Object.freeze({
   "engine.inventory.invalidSlot": "That inventory slot does not exist.",
   "engine.inventory.notEnough": "Not enough items.",
   "engine.inventory.full": "The inventory is full.",
-  "engine.net.waitingForPlayers.title": "Loading",
+  "engine.net.waitingForPlayers.title": "Loading the next Level",
   "engine.net.waitingForPlayers.body": "Waiting for other players…",
 });
 
@@ -71,6 +72,11 @@ export function engineFallbackText(error: GameErrorInfo): string | null {
  * error's code.
  */
 export function localizeGameError(strings: GameErrorStrings | null, error: GameErrorInfo): string {
-  if (strings !== null && strings.has(error.key)) return strings.t(error.key, error.params);
+  if (strings !== null) {
+    const reason = error.params.reason;
+    const specific = reason === undefined ? null : `${error.key}.${reason}`;
+    if (specific !== null && strings.has(specific)) return strings.t(specific, error.params);
+    if (strings.has(error.key)) return strings.t(error.key, error.params);
+  }
   return engineFallbackText(error) ?? error.code;
 }
