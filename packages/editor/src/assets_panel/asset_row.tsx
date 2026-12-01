@@ -23,6 +23,7 @@ const GLYPHS: Readonly<Record<string, string>> = {
   level: "LV",
   animationGraph: "AN",
   data: "{}",
+  dataTable: "TB",
   texture: "TX",
   mesh: "M",
   prefab: "P",

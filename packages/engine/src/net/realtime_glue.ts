@@ -32,7 +32,13 @@ import { teleport } from "@toyart/physics";
 import type { GameOptionsBase } from "../game_options.ts";
 import { engineInfo } from "../package_info.ts";
 import type {} from "../player_input.ts";
+import type { LevelDefinition } from "@toyart/world";
+import type { GameErrorStrings } from "./engine_strings.ts";
 import { RealtimeGameRoom } from "./game_room.ts";
+import type { InviteLocation } from "./invite_link.ts";
+import { RealtimeGameActions } from "./realtime_actions.ts";
+import { RealtimeRoomExtras } from "./room_authority.ts";
+import { installRoomLevelFlow, resolveRoomLevel } from "./room_level_flow.ts";
 import { accessTokenTrackerOf, type RestoreOutcome } from "./net_glue.ts";
 import { realtimeAccessToken } from "./realtime_token.ts";
 import {
@@ -74,6 +80,12 @@ export interface RealtimeGlueSeams {
   readonly fragment?: NetFragment;
   /** Headless Games: `HeadlessGameOptions.net.webSocket`. */
   readonly webSocket?: WebSocketFactory;
+  /** The code Levels of `createGame({ levels })` a Room Level key may name (M10 §11.2). */
+  readonly levels?: Readonly<Record<string, LevelDefinition>>;
+  /** The page's origin and path for invite links (browser Games; M10 §11.3). */
+  readonly location?: () => InviteLocation | null;
+  /** Removes `join=…` from the URL fragment after the engine's join used it (M10 §11.3). */
+  readonly joinCodeUsed?: () => void;
 }
 
 /** One Game's realtime wiring. */
@@ -84,6 +96,10 @@ export class RealtimeGlue {
   readonly plugin: Plugin;
   /** `game.room`. */
   readonly room: RealtimeGameRoom;
+  /** `game.actions` (M10 §13.2). */
+  readonly actions: RealtimeGameActions;
+  readonly #extras: RealtimeRoomExtras;
+  readonly #stopLevelFlow: () => void;
   readonly #net: NetClient;
   #world: World | null = null;
   #begun = false;
@@ -117,6 +133,7 @@ export class RealtimeGlue {
       playerPrefab: options.playerPrefab,
       spawnRemote: options.spawnRemote,
       remoteStrip: options.remoteStrip,
+      networkedStrip: options.networkedStrip,
       applyCorrection,
       interpolationDelayMs: options.interpolationDelayMs,
       extrapolationLimitMs: options.extrapolationLimitMs,
@@ -127,6 +144,31 @@ export class RealtimeGlue {
       join: options.join,
       joinCode: seams.fragment?.joinCode ?? null,
       currentLevel: () => (this.#world === null ? "" : currentLevel(this.#world)),
+      joinCodeUsed: seams.joinCodeUsed,
+    });
+    // M10 §13.1, §13.2: game.actions and the M10 members of game.room.
+    const online = () => this.room.status !== "offline";
+    this.actions = new RealtimeGameActions({
+      client: this.client,
+      online,
+      strings: () => this.#strings(),
+    });
+    this.#extras = new RealtimeRoomExtras({
+      client: this.client,
+      online,
+      world: () => this.#world,
+      actions: this.actions,
+      location: seams.location ?? (() => null),
+    });
+    this.room.setExtras(this.#extras);
+    // M10 §11.2: the Room's Level flow.
+    this.#stopLevelFlow = installRoomLevelFlow({
+      client: this.client,
+      world: () => this.#world,
+      currentLevel,
+      resolveLevel: (key) => resolveRoomLevel(key, seams.levels),
+      notify: () => this.room.changed(),
+      leaveRoom: () => this.room.leave(),
     });
   }
 
@@ -134,6 +176,15 @@ export class RealtimeGlue {
   attach(world: World): void {
     this.#world = world;
     glues.set(world, this);
+    this.#extras.worldAttached();
+  }
+
+  /** The ui String Tables, or null without the ui Plugin. */
+  #strings(): GameErrorStrings | null {
+    const world = this.#world;
+    if (world === null) return null;
+    if (!world.registry.resources().some((resource) => resource.name === "ui")) return null;
+    return world.resource("ui").localization;
   }
 
   /** §11.3 step 1, after `game.start()`; once. */
@@ -145,6 +196,8 @@ export class RealtimeGlue {
 
   /** Closes the connection and forgets the World (game.stop()). */
   dispose(): void {
+    this.#stopLevelFlow();
+    this.#extras.dispose();
     this.room.dispose();
     if (this.#world !== null) glues.delete(this.#world);
     this.#world = null;

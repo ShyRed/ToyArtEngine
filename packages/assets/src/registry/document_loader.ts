@@ -24,6 +24,7 @@ export const DOCUMENT_ASSET_TYPES: readonly AssetType[] = Object.freeze([
   "prefab",
   "animationGraph",
   "data",
+  "dataTable",
 ]);
 
 /** True for the asset types the document loader reads. */

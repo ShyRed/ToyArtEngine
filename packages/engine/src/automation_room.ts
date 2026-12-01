@@ -16,6 +16,10 @@ import {
   replicationOf,
 } from "@toyart/net";
 import type { AutomationHost } from "./automation.ts";
+import {
+  createRoomAuthorityAutomation,
+  type RoomAuthorityAutomation,
+} from "./automation_room_authority.ts";
 
 /** `__toyart.room.state()`: the Room and connection in one JSON object. */
 export interface RoomAutomationState {
@@ -34,8 +38,8 @@ export interface RoomAutomationState {
   readonly snapshots: number;
 }
 
-/** `__toyart.room` (M09 §11.6). */
-export interface RoomAutomation {
+/** `__toyart.room` (M09 §11.6; M10 §13.5 adds {@link RoomAuthorityAutomation}). */
+export interface RoomAutomation extends RoomAuthorityAutomation {
   state(): RoomAutomationState;
   /** Every replicated Entity this client knows: its own and Remote Copies (JSON copies). */
   entities(): readonly ReplicatedEntityInfo[];
@@ -89,6 +93,7 @@ export function createRoomAutomation(host: AutomationHost): RoomAutomationMember
     return realtime;
   };
   const room: RoomAutomation = {
+    ...createRoomAuthorityAutomation(host),
     state() {
       host.assertUsable("__toyart.room.state()");
       return roomAutomationState(host);

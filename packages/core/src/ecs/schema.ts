@@ -99,7 +99,14 @@ export interface StringField extends FieldBase {
 }
 
 /** Core's view of asset types (string names; @toyart/assets owns the list and the ID prefixes). */
-export type AssetTypeName = "mesh" | "texture" | "level" | "prefab" | "animationGraph" | "data";
+export type AssetTypeName =
+  | "mesh"
+  | "texture"
+  | "level"
+  | "prefab"
+  | "animationGraph"
+  | "data"
+  | "dataTable";
 /** One of a fixed set of strings. */
 export interface EnumField<V extends string = string> extends FieldBase {
   readonly kind: "enum";
