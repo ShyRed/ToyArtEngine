@@ -5,9 +5,12 @@ every Player in it shares. Each client simulates its own Player Character at onc
 state; the server checks the state and passes it on; every other client shows a **Remote Copy**
 that moves smoothly 100 ms behind. Single-player is the same code path with a private one-Player
 Room. Terms follow [CONTEXT.md](../CONTEXT.md); the binding API is the
-[M09 runtime API contract](architecture/m09-runtime-api.md), the reasons are ADRs
+[M09 runtime API contract](architecture/m09-runtime-api.md) and, for ownership, Networked Entities,
+Interest Management, persistence and the Level flow, the
+[M10 contract](architecture/m10-runtime-api.md); the reasons are ADRs
 [0068](adr/0068-typed-messagepack-codec-and-a-protocol-lock.md) to
-[0071](adr/0071-replication-quantized-transforms-and-opaque-components.md).
+[0076](adr/0076-interest-management-by-chunk-rings.md). Game Actions, Rule Handlers, data tables
+and inventories are in [game-protocol.md](game-protocol.md).
 
 ## How it works
 
@@ -30,8 +33,9 @@ sequenceDiagram
   message carries the Access Token of the signed-in Account (guests included); the server answers
   with a Player id and a **Resume Token**.
 - Each Room runs a 20 Hz tick loop. Every Tick, each client sends one **Owned Update** for the
-  Entities it owns (its Player Character), and the server sends each client a **Snapshot** with
-  what changed since the last one it sent that client.
+  Entities it owns (its Player Character and any Networked Entity it holds or simulates), and the
+  server sends each client a **Snapshot** with what changed near its Player Character since the
+  last one it sent that client.
 - The server never simulates physics. It drops updates for Entities the sender does not own and
   answers an implausible update (too fast, a jump too far, too high) with a **Correction** that
   carries the last accepted state.
@@ -74,6 +78,7 @@ export const project = defineProject({
 | `screens`              | engine Screens     | Replace connection Screens with your own (`{ roomFull: myRoomFullScreen }`), or `false`  |
 | `interpolationDelayMs` | `100`              | How far behind the server Remote Copies are shown                                        |
 | `extrapolationLimitMs` | `250`              | How long a Remote Copy keeps moving by its last velocity when Snapshots are late         |
+| `networkedStrip`       | `[]`               | Components removed from Networked Entities while another Owner simulates them            |
 
 ## Rooms: `game.room`
 
@@ -90,11 +95,21 @@ await game.room.join({ joinCode: room.joinCode });
 await game.room.quickJoin(); // the fullest open public Room of the current Level, or a new one
 await game.room.leave();
 const off = game.room.onChange((room) => console.log(room.status, room.info?.joinCode));
+
+// since M10
+game.room.inviteLink(); // "<origin><path>#join=CODE", or null outside a Room
+game.room.worldId; // the Game World id of the Room, or null
+game.room.isHost; // this Player may change the Level (with the default policy)
+await game.room.changeLevel("level.attic"); // every Player moves, after a ready check
+await game.room.saveNow(); // write this Player's save and the Game World now
+await game.room.requestOwnership(box); // true when granted
+game.room.inventory.count("marble"); // the server-owned inventory
 ```
 
 - A **Join Code** has 4 characters (letters and digits without look-alikes) and is
-  case-insensitive. Share a Room as a link with the fragment `#join=CODE`: with `join: "quick"` the
-  Game joins that Room instead of quick joining.
+  case-insensitive. Share a Room as a link with the fragment `#join=CODE`
+  (`game.room.inviteLink()`, see [Invite links](#invite-links)): with `join: "quick"` the Game
+  joins that Room instead of quick joining.
 - The current Level, the default of `create` and `quickJoin`, is named by its Level key: a Level
   Asset ID as it is, a code Level name in kebab case (`platformerCourse` joins
   `platformer-course`). `game.room.info.level` carries that key.
@@ -130,9 +145,10 @@ export const ToyBadge = defineComponent("toyBadge", {
 // Project Definition: multiplayer: { replicate: ["toyBadge"] }
 ```
 
-Clients own only their Player Character in M09: the Entity with `playerInput` and `transform`.
-Other Entities (pickups, doors, enemies) are not replicated yet; each client simulates its own copy.
-Ownership Transfer, server-owned Entities and Game Actions come with M10.
+Each client owns its Player Character (the Entity with `playerInput` and `transform`). Level
+Entities that every Player must see the same way (a box to throw, a patrolling toy car) are
+**Networked Entities** (below); Entities without `networked` stay local, and each client simulates
+its own copy.
 
 ## Remote Copies and `netRemote`
 
@@ -179,6 +195,231 @@ through the physics teleport, so it does not fight the controller. Corrections h
 update fails a check, so a normal Game never sees one. Teleporting the Player Character more than
 5 m through the physics teleport is flagged and accepted (`Validation:ClientTeleports: Allow`, at
 most once per second).
+
+## Networked Entities
+
+A Level Entity becomes a **Networked Entity** when its Level entry, or the root of its Prefab, has
+the `networked` Component. The server reads the Level document itself, gives each Networked Entity
+a Net Id and binds it to the clients' copies by Stable ID, so every Player sees the same box in the
+same place ([ADR 0074](adr/0074-networked-level-entities-and-delegated-simulation.md)).
+
+```json
+{
+  "id": "toy-box-1",
+  "$prefab": "prefab.toy-box",
+  "networked": { "simulation": "delegated", "transferable": true, "persist": true },
+  "transform": { "position": { "x": 2, "y": 0.5, "z": -1 } }
+}
+```
+
+| Field          | Default       | Meaning                                                                                 |
+| -------------- | ------------- | --------------------------------------------------------------------------------------- |
+| `simulation`   | `"delegated"` | `"delegated"`: a client simulates it (below); `"server"`: Owner 0, it stays where it is |
+| `transferable` | `false`       | Players may request ownership (pick up, throw, push)                                    |
+| `persist`      | `false`       | Its state is saved with the Game World and comes back after a restart                   |
+
+- An entry's fields win over its Prefab root's, field by field. Positions come from the entry's
+  `transform`, else the Prefab root's. Nested Prefab instances inside a Prefab are not networked in
+  M10.
+- Until the server binds it, a client holds a Networked Entity still (kinematic, marked
+  `netRemote`), so nothing simulates before the Room says who owns it. Offline nothing changes:
+  `networked` Entities simulate like any other Entity.
+- While another Player (or nobody) owns it, the client's copy is a Remote Copy: `netRemote`, its
+  dynamic body switched to kinematic, moved by Interpolation; `multiplayer.networkedStrip` names
+  further Components to remove from such copies. When ownership arrives, the body kind comes back,
+  the copy jumps to the last accepted state (velocity included) and this client simulates it.
+- `ownershipOf(world, entity)` from `@toyart/net` answers `"local"`, `"remote"` or `"none"` (not
+  replicated). Gameplay Systems that move Networked Entities skip `netRemote` ones, as the
+  template's roaming car does.
+- A Level written as code (no document the server can read) has no Networked Entities: the Room
+  behaves exactly as in M09. A spawn whose Stable ID has no Entity on a client warns once
+  ([TAE8115](errors.md#tae8115)).
+
+## Ownership: request and release
+
+A Player picks up a transferable Entity by asking for it (NET-09):
+
+```ts
+if (await game.room.requestOwnership(box)) {
+  // this client simulates the box now: carry it
+}
+// … later, throw it: set its velocity, then
+await game.room.releaseOwnership(box);
+```
+
+The server applies requests in the order they arrive and grants the first valid one in a Tick; the
+Entity is then **Held** by that Player. Checks, in order:
+
+| Check                                                       | Denied with                  |
+| ----------------------------------------------------------- | ---------------------------- |
+| Unknown Entity, a Player Character, or not `transferable`   | [TAE8926](errors.md#tae8926) |
+| Held by another Player (also the loser of a same-Tick race) | [TAE8927](errors.md#tae8927) |
+| Requester's Player Character unplaced or farther than 4 m   | [TAE8928](errors.md#tae8928) |
+| Less than 250 ms since the Entity's last owner change       | [TAE8929](errors.md#tae8929) |
+| Requester already owns it                                   | granted again                |
+
+- The new Owner receives the last accepted state; everyone else sees the new Owner in the next
+  Snapshot. A client that was simulating it as a delegate is told it lost it (`revoked`).
+- Releasing hands the Entity back to its default authority: a delegated Entity is assigned again in
+  the same Tick (possibly to the releaser), a server Entity goes to Owner 0. An Owned Update sent
+  before the release is applied first, so a throw's velocity reaches the next Owner. Releasing an
+  Entity you do not own is denied ([TAE8930](errors.md#tae8930)).
+- A held Entity whose Owner sent no state for it for 30 s is released (`idle`); a Player who leaves
+  or drops releases everything it holds at once.
+- A Rule Handler may move ownership itself (`Entities.SetOwner`), bypassing these checks.
+
+## Delegated simulation
+
+The server never simulates physics. A delegated Networked Entity that no Player holds (an NPC, a
+prop, a toy car) is simulated by a **Delegate**: the connected Player with a placed Player Character
+and the lowest round-trip time (ties: lowest Player id; clients report their RTT in every `Ping`).
+The Delegate owns it like any owned Entity: its updates are checked like a Player Character's.
+
+- When the Delegate leaves or its connection drops, the server picks the next one in the same Tick
+  and hands it the last state, so another client takes over within one Tick (well under 1 s).
+- A lower-RTT Player joining later does not move existing assignments.
+- With no connected candidate the Entity is dormant (Owner 0) until someone is.
+
+## Entity messages
+
+Damage, a push or an interaction sent to an Entity reaches whichever client owns it, through the
+server, in the order the Room applied them (`game.room.sendEntityMessage` and
+`game.room.onEntityMessage`). The messages are declared in the Game's own schema and the server can
+check, drop or consume them in C#: see [game-protocol.md](game-protocol.md#entity-messages).
+
+## Interest Management
+
+Each client receives only what is near its Player Character
+([ADR 0076](adr/0076-interest-management-by-chunk-rings.md)):
+
+- Relevant are the Entities in Chunks within Chebyshev distance 2 (`Realtime:InterestRadius`) of
+  the Chunk of the Player's Player Character, plus everything the Player owns. A Player whose
+  Player Character is unplaced receives nothing yet.
+- Entities in the nearest ring (distance 0 or 1) update every Tick; those at distance 2 every 2nd
+  Tick (`Realtime:FarUpdateInterval`). Spawns, despawns and owner changes are never delayed.
+- An Entity leaving relevance is despawned for that client. A bound Networked Entity is not
+  removed: it is unbound and stays frozen where it was last seen until it is relevant again.
+- A Level is one Chunk, so in most Rooms every Player sees everything; Interest Management matters
+  for large Levels and, later, Open Worlds. `Realtime:Interest:Enabled = false` sends everything
+  to everyone, as M09 did.
+- On the client, the Resource `spatialIndex` of `@toyart/world` indexes every Networked or
+  replicated Entity by Chunk and position (`inChunk`, `near(position, radius)`), for gameplay
+  queries such as "the nearest box within 2 m".
+
+## Spawns
+
+The server places each Player Character itself (NET-27), on join and at the start of every Level:
+
+1. at the Player's saved position in this Game World, when the save is for the Room's Level;
+2. else at the Level's Spawn Points of the Level's spawn point name (`settings.spawnPoint`, default
+   `"default"`), in round-robin order per Room;
+3. else it stays unplaced and the Owner's first update places it (code Levels, as in M09).
+
+The client teleports its Player Character to that spot before it sends its first update. When a
+Player leaves a Room, its Player Character is despawned and its Player save written.
+
+## Persistence, Game Worlds and Saves
+
+The server keeps what Players change, in the same SQLite file as Accounts
+([ADR 0075](adr/0075-game-world-persistence-with-edit-layers.md)):
+
+- A Room's **Game World id** is its Level key (`Persistence:Scope = Level`, the default):
+  every Room of one Level shares one Game World. `Scope = None` persists nothing.
+  `game.room.worldId` names it.
+- **Game World state:** the Edit Layer (below) and the state of `persist: true` Networked Entities.
+- **Player save** per Account and Game World: the Level, the Player Character's last accepted
+  position, the inventory and the Game's own Player data (`IPlayerData`).
+- The Room marks what changed and a writer flushes it to SQLite every 10 s
+  (`Persistence:FlushInterval`), when a Player leaves or its reconnect grace ends, on `SaveNow`
+  (`game.room.saveNow()`, at most once per 5 s per Player; the event `Saved` follows the commit) and
+  at shutdown. A crash loses at most the last flush interval.
+- **Continue** is joining the same Game World again: the Player spawns at its saved position with
+  its inventory, and the Game World's edits and persisted Entities are back. Guests are saved like
+  everyone, for as long as their Account exists.
+- A failed write is logged ([TAE8937](errors.md#tae8937)) and retried once; the Room keeps the
+  records until the write succeeds. A Game World that fails to load
+  ([TAE8938](errors.md#tae8938)) runs without persistence rather than overwrite it. Two Rooms of one
+  Level writing the same record: the last flush wins.
+
+Saves without a server (offline single-player) and Save slots come later.
+
+## Edit Layers
+
+An **Edit Layer** is the ordered list of changes made to a Game World on top of its Level: an
+Entity placed, removed or modified. Rule Handlers make them (`context.Room.Edits.Place`, `Remove`,
+`Modify`); the template's `DropMarble` places a marble and `CollectMarble` removes one.
+
+- Each Chunk keeps its own numbered sequence of **Edit ops** (at most 4096 per Chunk,
+  `Persistence:MaxEditOpsPerChunk`, [TAE8940](errors.md#tae8940)). Ops are applied by the Room at
+  once and persisted by the writer.
+- A client receives the whole Edit Layer when it joins or a Level starts, then every new op in the
+  Tick it was made. It applies them in order: `place` spawns the Prefab with the given Stable ID
+  (marked `editPlaced`), `remove` despawns the Entity with that Stable ID (a Level Entity too),
+  `modify` writes Component values. An op that cannot apply warns once
+  ([TAE8116](errors.md#tae8116)).
+- A placed Prefab whose root is `networked` becomes a Networked Entity like a Level one.
+- Terrain and Kit Piece ops, Open World streaming of Edit Layers and compaction come later.
+
+## Graceful shutdown
+
+On SIGTERM (or Ctrl+C) the server shuts down within `Persistence:ShutdownTimeout` (10 s):
+
+1. New connections and `Hello`s are refused ([TAE8917](errors.md#tae8917)); HTTP keeps serving.
+2. Every Room writes its final state and every member's Player save, then tells its members
+   `Disconnect{serverShutdown}`.
+3. The writer commits everything queued; connections close.
+
+Whatever could not be written within the budget is listed in a warning
+([TAE8939](errors.md#tae8939)). Clients treat the shutdown like a dropped connection and reconnect;
+after the restart they rejoin and spawn at their saved positions.
+
+## Level changes
+
+The Room can move all its Players to another Level together (NET-28), with a ready check:
+
+```mermaid
+sequenceDiagram
+  participant H as Host client
+  participant S as Room
+  participant O as Other client
+  H->>S: ChangeLevel "level.attic"
+  S->>S: load the Level and its Game World (off the Room thread)
+  S->>H: LevelChange (changeId, level)
+  S->>O: LevelChange (changeId, level)
+  H->>S: LevelReady
+  O->>S: LevelReady
+  S->>H: LevelStart (spawn)
+  S->>O: LevelStart (spawn)
+```
+
+- Start one with `game.room.changeLevel(level, reason)` (reasons `change`, `restart`, `roundEnd`) or
+  from a Rule Handler with `context.Room.ChangeLevelAsync(level)`. Who may ask is
+  `Realtime:LevelChange`: `Host` (default), `AnyPlayer` or `ServerOnly`; a refused or overlapping
+  request fails with [TAE8932](errors.md#tae8932).
+- The **Host** of a Room is the Player whose Account created it; when that Player leaves, the
+  member who joined earliest. `game.room.isHost` and `game.room.hostPlayerId` tell.
+- Each client loads the Level (with a fade), stops sending updates, answers `LevelReady` and shows
+  the `waitingForPlayers` Screen. When everyone is ready, or after 30 s
+  (`Realtime:LevelReadyTimeout`, [TAE8941](errors.md#tae8941) names who was still loading), every
+  ready Player spawns and play starts; late Players start when they report. `game.room.levelFlow`
+  reports `idle`, `loading` or `waiting`.
+- A client that cannot load the Level leaves the Room ([TAE8117](errors.md#tae8117)).
+- A Player joining a Room whose Level is not the one loaded (an invite link, a Room id) loads the
+  Room's Level first.
+
+## Invite links
+
+`game.room.inviteLink()` answers a link to the current Room, private Rooms included, or null when
+not in a Room:
+
+```ts
+const link = game.room.inviteLink(); // "https://toys.example/#join=K7QP"
+```
+
+Opening the link with `join: "quick"` signs in a guest when there is no Session, joins that Room
+(the Join Code travels in the fragment, never in a query string, so it is not sent to the server
+with the page request) and then removes `join=…` from the address bar, keeping other fragment
+parts. A Room that no longer exists falls back to a quick join of the current Level.
 
 ## Testing with several Players
 
@@ -230,21 +471,25 @@ client.on("Snapshot", (snapshot) => console.log(snapshot.serverTick, snapshot.pl
   (`ToyArt:Realtime:AllowJsonDebug`, [TAE8915](errors.md#tae8915) otherwise).
 - **Automation.** `__toyart.room.state()` (status, encoding, Room id, Join Code, Player id,
   Players, RTT, Snapshots), `entities()`, `simulate({ latencyMs, jitterMs, lossPercent })`,
-  `setEncoding`, `dropConnection()` and `stats()`; `__toyart.state().room` carries `state()`.
+  `setEncoding`, `dropConnection()` and `stats()`; `__toyart.state().room` carries `state()`. Since
+  M10 also `inviteLink()`, `changeLevel(level)`, `ownerOf(stableId)`, `requestOwnership(stableId)`,
+  `releaseOwnership(stableId)`, `inventory()`, `levelFlow()`, `worldId()` and
+  `callAction(tag, payloadBase64)` (a raw Game Action, for tests without generated code).
 
 ## Connection Screens
 
 The engine shows five default modal Screens (texts in the engine String Tables, English and German):
 
-| Screen                       | When                                       | Buttons             |
-| ---------------------------- | ------------------------------------------ | ------------------- |
-| `engine.net.connecting`      | connecting for more than 750 ms at start   | none                |
-| `engine.net.reconnecting`    | the connection dropped                     | Retry now           |
-| `engine.net.roomFull`        | the automatic join found the Room full     | Try again, New Room |
-| `engine.net.versionMismatch` | the server speaks another protocol version | Reload              |
-| `engine.net.kicked`          | kicked, or replaced by another tab         | Reconnect           |
+| Screen                         | When                                       | Buttons             |
+| ------------------------------ | ------------------------------------------ | ------------------- |
+| `engine.net.connecting`        | connecting for more than 750 ms at start   | none                |
+| `engine.net.reconnecting`      | the connection dropped                     | Retry now           |
+| `engine.net.roomFull`          | the automatic join found the Room full     | Try again, New Room |
+| `engine.net.versionMismatch`   | the server speaks another protocol version | Reload              |
+| `engine.net.kicked`            | kicked, or replaced by another tab         | Reconnect           |
+| `engine.net.waitingForPlayers` | a Level change waits for the ready check   | none                |
 
-Each closes itself when its condition ends. Replace one with your own Screen: a
+Each closes itself when its condition ends (`waitingForPlayers` at `LevelStart`). Replace one with your own Screen: a
 `ScreenDefinition<ConnectionScreenProps>` from `defineScreen` (`multiplayer.screens: {
 versionMismatch: updateScreen }`). The engine pushes it with `{ kind, room, reason, actions }`:
 `room` carries `status`, `info`, `attempt` and `nextAttemptInMs`, `reason` the kick reason
@@ -265,23 +510,34 @@ Realtime options live under `ToyArt:Realtime` (environment variables `TOYART__RE
 `ToyArt:MaxPlayersPerRoom` (8), `ToyArt:TickRateHz` (20) and `ToyArt:ChunkSizeMeters` keep their
 M06 meaning. Invalid values stop the server at startup ([TAE8503](errors.md#tae8503)).
 
-| Key                                               | Default                 | Meaning                                                                    |
-| ------------------------------------------------- | ----------------------- | -------------------------------------------------------------------------- |
-| `Mode`                                            | `Rooms`                 | `Rooms` or `SinglePlayer`                                                  |
-| `MaxRooms`                                        | `100`                   | Open Rooms per process ([TAE8910](errors.md#tae8910))                      |
-| `MaxConnections`                                  | `1000`                  | Open Realtime Connections                                                  |
-| `EmptyRoomTimeout`                                | `00:01:00`              | Close a Room with no Players after this                                    |
-| `ResumeGrace`                                     | `00:01:00`              | Keep a dropped Player this long                                            |
-| `HeartbeatInterval` / `Timeout`                   | `00:00:05` / `00:00:15` | Ping interval sent to clients / silence before closing                     |
-| `MaxMessageBytes` / `MaxMessageDepth`             | `65536` / `12`          | Decode limits ([TAE8904](errors.md#tae8904), [TAE8905](errors.md#tae8905)) |
-| `MaxMessagesPerSecond`                            | `120`                   | Per connection, burst twice that ([TAE8913](errors.md#tae8913))            |
-| `MaxComponentBytes`                               | `4096`                  | Largest replicated Component blob ([TAE8912](errors.md#tae8912))           |
-| `AllowedOrigins`                                  | `[]`                    | Extra page origins allowed to open `/ws` ([TAE8901](errors.md#tae8901))    |
-| `AllowJsonDebug`                                  | null                    | null: Development only                                                     |
-| `Validation:MaxSpeed`                             | `50`                    | m/s before `SpeedTolerance` (1.25) and `SpeedSlack` (0.5 m)                |
-| `Validation:TeleportDistance`                     | `10`                    | m in one update that counts as a teleport                                  |
-| `Validation:ClientTeleports` / `TeleportCooldown` | `Allow` / `00:00:01`    | Accept flagged teleports, at most this often                               |
-| `Validation:MaxAltitude`                          | `2000000`               | m; higher is `outOfBounds`                                                 |
+| Key                                                | Default                 | Meaning                                                                    |
+| -------------------------------------------------- | ----------------------- | -------------------------------------------------------------------------- |
+| `Mode`                                             | `Rooms`                 | `Rooms` or `SinglePlayer`                                                  |
+| `MaxRooms`                                         | `100`                   | Open Rooms per process ([TAE8910](errors.md#tae8910))                      |
+| `MaxConnections`                                   | `1000`                  | Open Realtime Connections                                                  |
+| `EmptyRoomTimeout`                                 | `00:01:00`              | Close a Room with no Players after this                                    |
+| `ResumeGrace`                                      | `00:01:00`              | Keep a dropped Player this long                                            |
+| `HeartbeatInterval` / `Timeout`                    | `00:00:05` / `00:00:15` | Ping interval sent to clients / silence before closing                     |
+| `MaxMessageBytes` / `MaxMessageDepth`              | `65536` / `12`          | Decode limits ([TAE8904](errors.md#tae8904), [TAE8905](errors.md#tae8905)) |
+| `MaxMessagesPerSecond`                             | `120`                   | Per connection, burst twice that ([TAE8913](errors.md#tae8913))            |
+| `MaxComponentBytes`                                | `4096`                  | Largest replicated Component blob ([TAE8912](errors.md#tae8912))           |
+| `AllowedOrigins`                                   | `[]`                    | Extra page origins allowed to open `/ws` ([TAE8901](errors.md#tae8901))    |
+| `AllowJsonDebug`                                   | null                    | null: Development only                                                     |
+| `Validation:MaxSpeed`                              | `50`                    | m/s before `SpeedTolerance` (1.25) and `SpeedSlack` (0.5 m)                |
+| `Validation:TeleportDistance`                      | `10`                    | m in one update that counts as a teleport                                  |
+| `Validation:ClientTeleports` / `TeleportCooldown`  | `Allow` / `00:00:01`    | Accept flagged teleports, at most this often                               |
+| `Validation:MaxAltitude`                           | `2000000`               | m; higher is `outOfBounds`                                                 |
+| `InterestRadius` / `FarUpdateInterval`             | `2` / `2`               | Chunks of relevance around a Player Character / Ticks between far updates  |
+| `Interest:Enabled`                                 | `true`                  | `false`: every Entity to every Player (M09)                                |
+| `MaxOwnershipDistance` / `OwnershipCooldown`       | `4` / `00:00:00.250`    | m from the Player Character / time between owner changes of an Entity      |
+| `HeldIdleTimeout`                                  | `00:00:30`              | Release a held Entity whose Owner sent no state for it                     |
+| `LevelChange` / `LevelReadyTimeout`                | `Host` / `00:00:30`     | Who may change the Level (`Host`, `AnyPlayer`, `ServerOnly`) / ready check |
+| `GameActionTimeout` / `MaxPendingActionsPerPlayer` | `00:00:10` / `8`        | Rule Handler time limit / unanswered Game Actions per Player               |
+
+Persistence lives under `ToyArt:Persistence` (`Scope` `Level` or `None`, `FlushInterval`
+`00:00:10`, `ShutdownTimeout` `00:00:10`, `MaxEditOpsPerChunk` `4096`) and inventories under
+`ToyArt:Inventory` (`Slots` `24`, `DefaultMaxStack` `99`); every key is described in the
+[server README](../server/src/ToyArtEngine.Server/README.md#configuration).
 
 A page served from another origin than the Game server (for example Vite on 5173 pointing
 `serverUrl` at the DevHost in Development) must be listed in `AllowedOrigins`; Development already
@@ -292,5 +548,7 @@ allows `Dev:ViteUrl`.
 Engine messages are defined once in `protocol/schema.ts`; `deno task codegen` writes the TS and C#
 codecs and the round-trip fixtures. Appending fields, messages and enum values is compatible;
 anything else needs a higher `protocolVersion`, and codegen refuses it otherwise
-([TAE8201](errors.md#tae8201)). Clients of another version see the version Screen and reload. Game
-messages (ids 10000 and up) come with a later milestone.
+([TAE8201](errors.md#tae8201)). Clients of another version see the version Screen and reload. M10
+raised the engine protocol to version 2. A Game's own Game Actions, events, Entity messages and
+data tables (tags 10000 and up) live in its own `protocol/schema.ts`: see
+[game-protocol.md](game-protocol.md).

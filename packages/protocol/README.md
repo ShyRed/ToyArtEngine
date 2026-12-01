@@ -72,3 +72,11 @@ safe) and the `ToyArtEngine.Server.Gameplay` descriptor types.
 - `src/model.ts`, `src/lock.ts`: the resolved model and the lock, shared with the engine codegen.
 - `src/ts_records.ts`, `src/ts_game_codegen.ts`: TS output; `src/cs_*.ts`: C# output.
 - `testdata/`: the test Game schema, its golden TS output and lock (not shipped).
+
+## Using it in a Game
+
+How a Game calls its actions, writes Rule Handlers in C#, ships data tables
+(`content/tables/<kebab-name>.table.json`, Asset kind `dataTable`) and reads server-visible
+Components is in the guide [docs/game-protocol.md](../../docs/game-protocol.md). Error codes:
+[TAE8201](../../docs/errors.md#tae8201) (breaking change at the same `protocolVersion`) and
+[TAE8202](../../docs/errors.md#tae8202) (invalid Game schema).
