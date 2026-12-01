@@ -21,8 +21,8 @@ used.
 | Implementation streams                                 | workflow agents   | medium       |
 | Integration of the streams                             | one agent         | high         |
 | Adversarial review, one agent per lens                 | workflow agents   | high         |
-| Verify each finding                                    | workflow agents   | high         |
-| Fixes                                                  | workflow agents   | medium       |
+| Verify defects, one agent per area                     | workflow agents   | high         |
+| Fixes, one agent per area                              | workflow agents   | medium       |
 | Verification runs, diff scan, screenshots              | agents or session | low (Sonnet) |
 
 ## Steps
@@ -37,8 +37,17 @@ used.
    milestone page is testable against the contract.
 4. **Build.** One workflow: scout → streams → integrate → review → verify findings → fix. Streams
    run in parallel only on disjoint files (`isolation: "worktree"` when they write). Record each
-   deviation from the contract in the contract as an "Implementation note". Done when every
-   confirmed finding is fixed and every exit criterion has a test.
+   deviation from the contract in the contract as an "Implementation note". Keep the review cheap:
+   - Each reviewer tags a finding `defect` (behaviour that can go wrong at runtime) or `gap` (a
+     missing test, a stale doc, a contract mismatch with no runtime effect).
+   - After all reviewers return, group the findings by area (the package, `server/`, `apps/` or
+     `tools/` folder their files sit in), so the same problem found by two lenses lands in one group.
+   - One verifier per area receives that area's defects, merges duplicates and tries to refute each;
+     never one verifier per finding. Gaps skip verification.
+   - One fix agent per area (disjoint files) fixes the confirmed defects and the gaps, after checking
+     each gap is real, and reports the ones it rejects.
+
+   Done when every confirmed finding is fixed and every exit criterion has a test.
 5. **Verify.** The Definition of done in `AGENTS.md`, with `TOYART_E2E=1 deno task verify`; then
    `deno task template:smoke`, so the milestone is also verified inside a freshly generated Game
    (`--mode run` on a machine without the C++ toolchain for Native AOT; CI's `template-aot` job
