@@ -5,30 +5,32 @@ Vocabulary used everywhere: [CONTEXT.md](../CONTEXT.md). Conventions and command
 
 ## Product
 
-| Document                         | Contents                                                                                                              |
-| -------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| [vision.md](vision.md)           | Goals, non-goals, target users (human Game Developers and AI agents)                                                  |
-| [features.md](features.md)       | Complete feature overview with stable feature IDs (e.g. `PHY-10`)                                                     |
-| [demo-game.md](demo-game.md)     | The demo game (`apps/demo/`): concept, scope, one slice per milestone                                                 |
-| [editor.md](editor.md)           | User guide of the in-game editor (F1): keys, panels, saving, Extensions                                               |
-| [multiplayer.md](multiplayer.md) | Guide to Rooms and multiplayer: options, replicated Components, testing with several tabs, diagnostics, single-player |
+| Document                             | Contents                                                                                                                                                            |
+| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [vision.md](vision.md)               | Goals, non-goals, target users (human Game Developers and AI agents)                                                                                                |
+| [features.md](features.md)           | Complete feature overview with stable feature IDs (e.g. `PHY-10`)                                                                                                   |
+| [demo-game.md](demo-game.md)         | The demo game (`apps/demo/`): concept, scope, one slice per milestone                                                                                               |
+| [editor.md](editor.md)               | User guide of the in-game editor (F1): keys, panels, saving, Extensions                                                                                             |
+| [multiplayer.md](multiplayer.md)     | Guide to Rooms and multiplayer: options, replicated Components, ownership, Networked Entities, Interest Management, Saves, Level changes, invite links, diagnostics |
+| [game-protocol.md](game-protocol.md) | Guide to a Game's own protocol: `protocol/schema.ts`, codegen, Game Actions and C# Rule Handlers, errors, data tables, Entity messages, inventory                   |
 
 ## Architecture
 
-| Document                                                           | Contents                                                                                                                                                                 |
-| ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| [architecture/overview.md](architecture/overview.md)               | Client packages, server modules, data flow and authority (diagrams)                                                                                                      |
-| [adr/README.md](adr/README.md)                                     | Index of architecture decision records (`adr/NNNN-<slug>.md`)                                                                                                            |
-| [architecture/m01-runtime-api.md](architecture/m01-runtime-api.md) | Binding API contract of the M01 runtime (ECS, loop, style, input, render, engine)                                                                                        |
-| [architecture/m02-runtime-api.md](architecture/m02-runtime-api.md) | Binding API contract of M02 (physics, Character Controllers, camera rigs, input feel, replay)                                                                            |
-| [architecture/m03-runtime-api.md](architecture/m03-runtime-api.md) | Binding API contract of M03 (Style Vector, blends, toy materials, outlines, post, Quality Presets, visual regression)                                                    |
-| [architecture/m04-runtime-api.md](architecture/m04-runtime-api.md) | Binding API contract of M04 (Data Documents, Asset registry and import, Levels, Prefabs, Chunk Keys, skeletal animation)                                                 |
-| [architecture/m05-runtime-api.md](architecture/m05-runtime-api.md) | Binding API contract of M05 (Overlay, Bound Values, Screens, Binding Contexts, rebinding, Glyphs, String Tables, settings)                                               |
-| [architecture/m06-runtime-api.md](architecture/m06-runtime-api.md) | Binding API contract of M06 (hosting, dev proxy, Accounts and tokens, SQLite storage, Project Documents, Asset uploads, security headers, `@toyart/net`)                 |
-| [architecture/m07-runtime-api.md](architecture/m07-runtime-api.md) | Binding API contract of M07 (the Game template, Client build targets, Client Sync and Managed Imports, doctor, `toyartVite`, template smoke test)                        |
-| [architecture/m08-runtime-api.md](architecture/m08-runtime-api.md) | Binding API contract of M08 (the in-game editor: Edit State, Test Runs, commands, picking, Gizmos, View Override, inspector, saving, Level format v3)                    |
-| [architecture/m09-runtime-api.md](architecture/m09-runtime-api.md) | Binding API contract of M09 (protocol DSL and codecs, WebSocket handshake and resume, Rooms, single-player, Entity store, replication, `game.room`, network diagnostics) |
-| [errors.md](errors.md)                                             | Every `TAE` error code with level and where it is raised                                                                                                                 |
+| Document                                                           | Contents                                                                                                                                                                                    |
+| ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [architecture/overview.md](architecture/overview.md)               | Client packages, server modules, data flow and authority (diagrams)                                                                                                                         |
+| [adr/README.md](adr/README.md)                                     | Index of architecture decision records (`adr/NNNN-<slug>.md`)                                                                                                                               |
+| [architecture/m01-runtime-api.md](architecture/m01-runtime-api.md) | Binding API contract of the M01 runtime (ECS, loop, style, input, render, engine)                                                                                                           |
+| [architecture/m02-runtime-api.md](architecture/m02-runtime-api.md) | Binding API contract of M02 (physics, Character Controllers, camera rigs, input feel, replay)                                                                                               |
+| [architecture/m03-runtime-api.md](architecture/m03-runtime-api.md) | Binding API contract of M03 (Style Vector, blends, toy materials, outlines, post, Quality Presets, visual regression)                                                                       |
+| [architecture/m04-runtime-api.md](architecture/m04-runtime-api.md) | Binding API contract of M04 (Data Documents, Asset registry and import, Levels, Prefabs, Chunk Keys, skeletal animation)                                                                    |
+| [architecture/m05-runtime-api.md](architecture/m05-runtime-api.md) | Binding API contract of M05 (Overlay, Bound Values, Screens, Binding Contexts, rebinding, Glyphs, String Tables, settings)                                                                  |
+| [architecture/m06-runtime-api.md](architecture/m06-runtime-api.md) | Binding API contract of M06 (hosting, dev proxy, Accounts and tokens, SQLite storage, Project Documents, Asset uploads, security headers, `@toyart/net`)                                    |
+| [architecture/m07-runtime-api.md](architecture/m07-runtime-api.md) | Binding API contract of M07 (the Game template, Client build targets, Client Sync and Managed Imports, doctor, `toyartVite`, template smoke test)                                           |
+| [architecture/m08-runtime-api.md](architecture/m08-runtime-api.md) | Binding API contract of M08 (the in-game editor: Edit State, Test Runs, commands, picking, Gizmos, View Override, inspector, saving, Level format v3)                                       |
+| [architecture/m09-runtime-api.md](architecture/m09-runtime-api.md) | Binding API contract of M09 (protocol DSL and codecs, WebSocket handshake and resume, Rooms, single-player, Entity store, replication, `game.room`, network diagnostics)                    |
+| [architecture/m10-runtime-api.md](architecture/m10-runtime-api.md) | Binding API contract of M10 (Game protocols and codegen, Rule Handlers, ownership, delegated simulation, Interest Management, persistence, Edit Layers, shutdown, Level flow, invite links) |
+| [errors.md](errors.md)                                             | Every `TAE` error code with level and where it is raised                                                                                                                                    |
 
 ## Art style
 

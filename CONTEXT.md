@@ -273,7 +273,8 @@ An Entity's absolute position in a Game World, stored as float64 in the `transfo
 _Avoid_: Global position, absolute coords
 
 **Interest Management**:
-Choosing which Entities each client receives, based on the Chunks near that client's Player.
+Choosing which Entities each client receives, based on the Chunks near that client's Player
+Character (M10: Chunks within Chebyshev distance 2).
 _Avoid_: Culling (that is rendering), area of interest, relevancy
 
 ## Procedural generation
@@ -310,8 +311,14 @@ The compact output of Critical Generators for one Chunk (for example heights, la
 _Avoid_: Server data, map data
 
 **Edit Layer**:
-The ordered list of changes (from Players or the editor) applied on top of a Chunk's generated content.
+The ordered list of changes (from Players or the editor) applied on top of a Chunk's generated
+content, or a Level's authored content.
 _Avoid_: Diff, delta, overrides, mods
+
+**Edit op**:
+One entry of an Edit Layer (`place`, `remove`, `modify`; later terrain and Kit Piece ops), numbered
+by a per-Chunk sequence and applied in that order by the server and every client.
+_Avoid_: Edit, patch, change event
 
 **Kit Piece**:
 A modular procedural building block (wall, floor, roof, fence, path) that snaps to others on a grid.
@@ -571,6 +578,16 @@ _Avoid_: Save, frame, state dump
 Persisted Game World and Player state on the server.
 _Avoid_: Snapshot, checkpoint (unless the game means a checkpoint)
 
+**Player save**:
+The persisted state of one Account in one Game World: Level, Player Character position, inventory
+and the Game's own Player data. Joining that Game World again continues from it.
+_Avoid_: Profile, character save, save slot (slots come later)
+
+**Game World id**:
+The name a Room's persistent state is stored under; in Rooms it is the Room's Level key, so every
+Room of one Level shares one Game World.
+_Avoid_: World id (the ECS World is not persisted), Room id
+
 **Prediction**:
 A client simulating its owned Entities immediately, ahead of the server's confirmation.
 _Avoid_: Client-side guessing, extrapolation
@@ -602,6 +619,64 @@ _Avoid_: Command, RPC, Action (that is input)
 **Rule Handler**:
 A Game Developer's C# code on the server that validates and executes one kind of Game Action.
 _Avoid_: Server script, authoritative logic, RPC handler
+
+**Networked Entity**:
+A Level (or Edit Layer placed) Entity with the `networked` Component, which the server reads from
+the Level document and binds to every client's copy by Stable ID, so all Players share it (M10).
+Its Owner is a Delegate, the Player holding it, or the server.
+_Avoid_: Synced object, replicated prop, network object
+
+**Delegate**:
+The client the server picks to simulate a delegated Networked Entity that no Player holds (NPCs,
+props): the connected Player with the lowest round-trip time. Delegated simulation is the Delegate
+owning such an Entity.
+_Avoid_: Host, master client, simulation owner
+
+**Held**:
+Owned by a Player because that Player requested ownership and was granted it (picked up, carried);
+other Players' requests are denied until it is released or goes idle.
+_Avoid_: Locked, grabbed (as a state name), possessed
+
+**Entity message**:
+A typed message (damage, push, interact) a client sends to an Entity, which the server routes to
+whichever client owns it, optionally checked by C# on the way.
+_Avoid_: RPC, Entity event, remote call
+
+**Game protocol**:
+A Game's own wire vocabulary declared in its `protocol/schema.ts`: Game Actions, Game events, Entity
+messages, data tables and server-visible Components, with its own `protocolVersion` and lock;
+codegen writes the TS and C# for it.
+_Avoid_: Game messages, custom protocol, mod protocol
+
+**Game tag**:
+The integer (10000 or higher) that names one Game Action, Game event or Entity message of a Game
+protocol inside the engine's messages; engine tags are 1–9999.
+_Avoid_: Message id (that names an engine message), opcode
+
+**Data table**:
+Typed rows (items, enemies, loot) declared in a Game protocol and stored as a
+`content/tables/*.table.json` Data Document, read by client code and Rule Handlers alike.
+_Avoid_: Database table (that is SQLite), spreadsheet, config
+
+**Server-visible Component**:
+A replicated Component a Game protocol declares with `serverComponent`, so the server can decode it
+for Rule Handlers; every other Component stays an opaque blob on the server.
+_Avoid_: Server Component, typed Component
+
+**Host**:
+The Player of a Room who may start a Level change: the Player whose Account created the Room, else
+the member who joined earliest. Not an Owner and not the server process.
+_Avoid_: Owner, room admin, server host (for this role)
+
+**Level change**:
+The Room moving all its Players to another Level together: every client loads it and reports
+ready, and play starts when all are ready or the ready check (30 s) times out.
+_Avoid_: Map change, scene switch, Level request (that is one client's local load)
+
+**Invite link**:
+A URL of the Game with the Room's Join Code in the fragment (`#join=CODE`), which signs in a guest
+if needed and joins that Room.
+_Avoid_: Room URL, share code, invite code
 
 ## Server, accounts and Project storage
 
@@ -973,6 +1048,8 @@ _Avoid_: Version file, sync marker
   **Recipe** for procedural parameters.
 - **"Snapshot"** is network state at a Tick; persisted state is a **Save**.
 - **"Ownership"** (who simulates) is not **Authority** (who decides); the server always has final Authority.
+- **"Host"** is only the Room member who may start a Level change. The server process is the Game
+  server; whoever simulates an Entity is its **Owner** (a **Delegate** when assigned by RTT).
 - **"Session"** means only a sign-in (a Refresh Token family). Use **Room** for a running Level
   instance and **Account** for identity.
 - **"Version"** of a document: `formatVersion` is its **Format Version**; a stored state of a
