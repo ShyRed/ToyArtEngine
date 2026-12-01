@@ -94,9 +94,9 @@ public sealed class GameplayApiTests
 
         Assert.IsType<DefaultItemCatalog>(app.Service<IItemCatalog>());
         Assert.IsType<CodeLevelCatalog>(app.Service<ILevelCatalog>());
-        Assert.IsType<EmptyWorldStore>(app.Service<IWorldStore>());
-        Assert.IsType<EmptyPlayerSaveStore>(app.Service<IPlayerSaveStore>());
-        Assert.IsType<NoRoomShutdown>(app.Service<IRoomShutdown>());
+        Assert.IsType<DatabaseWorldStore>(app.Service<IWorldStore>());
+        Assert.IsType<DatabasePlayerSaveStore>(app.Service<IPlayerSaveStore>());
+        Assert.IsType<RoomShutdown>(app.Service<IRoomShutdown>());
         Assert.Empty(app.Service<GameplayRegistry>().Protocols);
     }
 

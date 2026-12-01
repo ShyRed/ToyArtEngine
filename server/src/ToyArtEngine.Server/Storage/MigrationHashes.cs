@@ -14,6 +14,7 @@ internal static class MigrationHashes
     public static IReadOnlyDictionary<string, string> Expected { get; } = new Dictionary<string, string>(StringComparer.Ordinal)
     {
         ["0001_init.sql"] = "b2de6131915a6251a621bd2aed419b269208b271467ec34472ddf9160bfad4d4",
+        ["0002_persistence.sql"] = "4dd7ac89a5cc7ac91c5bc0fe6947935d909bed6a215b4acd234748bae1d38cd7",
     };
 
     /// <summary>The hash of a migration's text as pinned in <see cref="Expected"/>.</summary>
