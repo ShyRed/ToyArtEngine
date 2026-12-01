@@ -26,6 +26,7 @@
 import { assert, assertEquals, assertNotEquals } from "@std/assert";
 import type { Browser, BrowserContext } from "playwright";
 import { findFreePort } from "../../../tools/server/smoke_checks.ts";
+import { type NetTrace, traceNet } from "./net_trace.ts";
 import { launchSwiftShader } from "./sandbox_page.ts";
 import { createTempRoots, type DevHost, startDevHost, startVite } from "./server_harness.ts";
 import type { RoomAutomationState } from "@toyart/engine";
@@ -75,6 +76,15 @@ function unexpected(errors: readonly string[]): string[] {
  * that never closes: otherwise the client sees it drop at the restart, polls, and reloads the page
  * once the DevHost answers again, which would end the test's Room.
  */
+/** Realtime traces of every page this test opens, printed when it fails. */
+const traces: NetTrace[] = [];
+
+/** Traces the context's pages, then mocks its Vite client socket ({@link quietViteClient}). */
+function setupPage(context: BrowserContext): Promise<void> {
+  context.on("page", (page) => traces.push(traceNet(page, `page ${traces.length + 1}`)));
+  return quietViteClient(context);
+}
+
 function quietViteClient(context: BrowserContext): Promise<void> {
   return context.routeWebSocket((url) => url.searchParams.has("token"), () => {});
 }
@@ -101,13 +111,13 @@ async function waitForOwner(pages: readonly RoomsPage[], owner: number): Promise
 /** Steps 1–3; returns the pages. */
 async function joinRaceAndSave(browser: Browser, host: DevHost): Promise<[RoomsPage, RoomsPage]> {
   const a = await openRoomsPage(browser, `${host.origin}/?${YARD_QUERY}#tab-guest`, {
-    setup: quietViteClient,
+    setup: setupPage,
   });
   const stateA = await waitForRoom(a.page, 60_000);
   // 1. The invite link joins the Room from another Level and leaves no join= behind.
   const link = await room<string | null>(a, "window.__toyart.room.inviteLink()");
   assertEquals(link, `${host.origin}/#join=${stateA.joinCode}`);
-  const b = await openRoomsPage(browser, link!, { setup: quietViteClient });
+  const b = await openRoomsPage(browser, link!, { setup: setupPage });
   const stateB = await waitForRoom(b.page, 60_000);
   assertEquals(stateB.roomId, stateA.roomId, "the invite link joins A's Room");
   assertNotEquals(stateB.playerId, stateA.playerId);
@@ -260,7 +270,8 @@ Deno.test({
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error);
       const output = [...logs, "--- after the restart ---\n", ...(host?.log ?? [])].join("");
-      throw new Error(`${reason}\n--- DevHost output ---\n${output}`);
+      const trace = traces.map((entry) => entry.summary()).join("\n");
+      throw new Error(`${reason}\n${trace}\n--- DevHost output ---\n${output}`);
     } finally {
       for (const page of pages) await page.context.close().catch(() => {});
       await browser?.close();
