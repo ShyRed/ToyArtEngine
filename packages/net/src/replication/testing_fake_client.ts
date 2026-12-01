@@ -7,6 +7,12 @@
  * @module
  */
 
+import type {
+  EntityMessageDescriptor,
+  GameActionDescriptor,
+  GameEventDescriptor,
+} from "../game/descriptors.ts";
+import { notImplemented } from "../realtime/m10_stubs.ts";
 import type { ToyArtError } from "@toyart/core";
 import type {
   ProtocolMessage,
@@ -20,6 +26,7 @@ import type {
   JoinedRoom,
   NetStats,
   NetworkSimulation,
+  OwnershipOutcome,
   RealtimeClient,
   RealtimeEncoding,
   RealtimeStatus,
@@ -202,6 +209,39 @@ export class FakeRealtimeClient implements RealtimeClient {
   };
   onStatus(): () => void {
     return () => {};
+  }
+
+  // ---- M10 §12.2 (placeholders until the client side lands) ----------------------------------
+
+  callAction<Req, Res>(
+    _action: GameActionDescriptor<Req, Res>,
+    _request: Req,
+    _options?: { readonly timeoutMs?: number },
+  ): Promise<Res> {
+    return Promise.reject(notImplemented("FakeRealtimeClient.callAction"));
+  }
+
+  get pendingActions(): number {
+    return 0;
+  }
+
+  onEvent<T>(
+    _event: GameEventDescriptor<T>,
+    _handler: (payload: T, serverTick: number) => void,
+  ): () => void {
+    return () => {};
+  }
+
+  sendEntityMessage<T>(_netId: number, _message: EntityMessageDescriptor<T>, _payload: T): void {
+    throw notImplemented("FakeRealtimeClient.sendEntityMessage");
+  }
+
+  requestOwnership(_netId: number): Promise<OwnershipOutcome> {
+    return Promise.reject(notImplemented("FakeRealtimeClient.requestOwnership"));
+  }
+
+  releaseOwnership(_netId: number): Promise<OwnershipOutcome> {
+    return Promise.reject(notImplemented("FakeRealtimeClient.releaseOwnership"));
   }
 
   /** Number of handlers registered (dispose test). */

@@ -94,6 +94,7 @@ export type {
   NetTypeStats,
   NetworkSimulation,
   NetworkSimulationSettings,
+  OwnershipOutcome,
   RealtimeClient,
   RealtimeClientOptions,
   RealtimeEncoding,

@@ -220,6 +220,16 @@
             }
           ]
         },
+        "networked": {
+          "anyOf": [
+            {
+              "$ref": "components/networked.schema.json#/$defs/patch"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "paperCutout": {
           "anyOf": [
             {
@@ -599,6 +609,16 @@
             }
           ]
         },
+        "networked": {
+          "anyOf": [
+            {
+              "$ref": "components/networked.schema.json#/$defs/patch"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "paperCutout": {
           "anyOf": [
             {
@@ -835,6 +855,9 @@
         },
         "name": {
           "$ref": "components/name.schema.json"
+        },
+        "networked": {
+          "$ref": "components/networked.schema.json"
         },
         "paperCutout": {
           "$ref": "components/paperCutout.schema.json"

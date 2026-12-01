@@ -83,6 +83,9 @@
         "name": {
           "$ref": "#/$defs/component.name"
         },
+        "networked": {
+          "$ref": "#/$defs/component.networked"
+        },
         "paperCutout": {
           "$ref": "#/$defs/component.paperCutout"
         },
@@ -2230,6 +2233,28 @@
         }
       }
     },
+    "component.networked": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A networked Level Entity: the server binds it to a Net Id by Stable ID and picks its Owner (delegated: the lowest-RTT Player; server: dormant on the server). Offline it simulates like any other Entity.",
+      "properties": {
+        "persist": {
+          "type": "boolean",
+          "description": "Its state (transform and blobs) is saved with the Game World."
+        },
+        "simulation": {
+          "description": "\"delegated\": a Player simulates it (the lowest RTT); \"server\": nobody until a Rule Handler assigns it.",
+          "enum": [
+            "delegated",
+            "server"
+          ]
+        },
+        "transferable": {
+          "type": "boolean",
+          "description": "Players may request ownership (grab, carry, throw)."
+        }
+      }
+    },
     "component.paperCutout": {
       "type": "object",
       "additionalProperties": false,
@@ -3436,6 +3461,16 @@
           "anyOf": [
             {
               "$ref": "#/$defs/patch.name"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "networked": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.networked"
             },
             {
               "type": "null"
@@ -5746,6 +5781,28 @@
         }
       }
     },
+    "patch.networked": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A networked Level Entity: the server binds it to a Net Id by Stable ID and picks its Owner (delegated: the lowest-RTT Player; server: dormant on the server). Offline it simulates like any other Entity.",
+      "properties": {
+        "persist": {
+          "type": "boolean",
+          "description": "Its state (transform and blobs) is saved with the Game World."
+        },
+        "simulation": {
+          "description": "\"delegated\": a Player simulates it (the lowest RTT); \"server\": nobody until a Rule Handler assigns it.",
+          "enum": [
+            "delegated",
+            "server"
+          ]
+        },
+        "transferable": {
+          "type": "boolean",
+          "description": "Players may request ownership (grab, carry, throw)."
+        }
+      }
+    },
     "patch.paperCutout": {
       "type": "object",
       "additionalProperties": false,
@@ -6953,6 +7010,16 @@
             }
           ]
         },
+        "networked": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.networked"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "paperCutout": {
           "anyOf": [
             {
@@ -7422,6 +7489,16 @@
             }
           ]
         },
+        "networked": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.networked"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "paperCutout": {
           "anyOf": [
             {
@@ -7730,6 +7807,9 @@
         },
         "name": {
           "$ref": "#/$defs/component.name"
+        },
+        "networked": {
+          "$ref": "#/$defs/component.networked"
         },
         "paperCutout": {
           "$ref": "#/$defs/component.paperCutout"
@@ -8070,6 +8150,16 @@
           "anyOf": [
             {
               "$ref": "#/$defs/patch.name"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "networked": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.networked"
             },
             {
               "type": "null"

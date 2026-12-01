@@ -7,6 +7,12 @@
 
 import type { ToyArtError } from "@toyart/core";
 import type {
+  EntityMessageDescriptor,
+  GameActionDescriptor,
+  GameEventDescriptor,
+} from "../game/descriptors.ts";
+import type {
+  OwnershipReason,
   ProtocolMessage,
   ProtocolMessageType,
   RoomInfo,
@@ -197,6 +203,42 @@ export interface RealtimeClient {
     handler: (data: Extract<ProtocolMessage, { type: T }>["data"]) => void,
   ): () => void;
   onStatus(listener: (client: RealtimeClient) => void): () => void;
+
+  // ---- M10 §12.2: Game Actions, events, Entity messages, ownership ----------------------------
+
+  /**
+   * Calls a Game Action in the current Room. Rejects with `GameActionError` (TAE8112) for
+   * `ok: false`, TAE8113 after `timeoutMs` (default 15 s), TAE8111 when not connected, TAE8114
+   * when the result payload does not decode; a lost connection rejects it like other requests.
+   */
+  callAction<Req, Res>(
+    action: GameActionDescriptor<Req, Res>,
+    request: Req,
+    options?: { readonly timeoutMs?: number },
+  ): Promise<Res>;
+  /** Game Actions waiting for their result. */
+  readonly pendingActions: number;
+  /** Calls `handler` for every `GameEvent` of this tag (unregistered tags are ignored). */
+  onEvent<T>(
+    event: GameEventDescriptor<T>,
+    handler: (payload: T, serverTick: number) => void,
+  ): () => void;
+  /** Sends an Entity message to the Owner of `netId` through the server. */
+  sendEntityMessage<T>(netId: number, message: EntityMessageDescriptor<T>, payload: T): void;
+  /** Asks to own the Entity `netId` (NET-09); resolves with the server's answer. */
+  requestOwnership(netId: number): Promise<OwnershipOutcome>;
+  /** Gives an owned Entity back to its default authority. */
+  releaseOwnership(netId: number): Promise<OwnershipOutcome>;
+}
+
+/** The server's answer to an ownership request or release (M10 §12.2). */
+export interface OwnershipOutcome {
+  readonly granted: boolean;
+  /** The Owner after the answer (a Player id, or 0 for the server). */
+  readonly ownerPlayerId: number;
+  readonly reason: OwnershipReason;
+  /** The denial code (TAE8926-TAE8930); "" when granted. */
+  readonly code: string;
 }
 
 /** A Room's Component name table. */

@@ -49,6 +49,12 @@ import type { SettingsStore, SettingsStoreInternal } from "./settings/settings_s
 import type { ConsoleCommands, ConsoleCommandsInternal } from "./dev/console/console_commands.ts";
 import type { NetClient } from "@toyart/net";
 import { netGlueOf } from "./net/net_glue.ts";
+import {
+  type GameActions,
+  type GameTables,
+  offlineGameActions,
+  unavailableGameTables,
+} from "./net/game_actions.ts";
 import { type GameRoom, offlineGameRoom } from "./net/game_room.ts";
 import { realtimeGlueOf } from "./net/realtime_glue.ts";
 import { type UploadsManifestWatch, watchUploadsManifest } from "./net/uploads_manifest.ts";
@@ -75,6 +81,8 @@ export abstract class GameHandle implements GameBase {
   readonly commands: ConsoleCommands;
   readonly net: NetClient | null;
   readonly room: GameRoom;
+  readonly actions: GameActions;
+  readonly tables: GameTables;
 
   protected readonly simulation: Simulation;
   protected readonly logBook: LogBook;
@@ -120,6 +128,8 @@ export abstract class GameHandle implements GameBase {
     this.commands = this.world.resource("consoleCommands");
     this.net = this.world.resource("net");
     this.room = realtimeGlueOf(this.world)?.room ?? offlineGameRoom();
+    this.actions = offlineGameActions();
+    this.tables = unavailableGameTables();
     (this.commands as ConsoleCommandsInternal).attachGame(this);
     const host: AutomationHost = {
       game: this,

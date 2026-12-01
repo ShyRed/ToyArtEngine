@@ -27,13 +27,29 @@ export const NetEntity = defineComponent("netEntity", {
   },
 });
 
-/** "netRemote": marker on Remote Copies (replicated Entities this client does not own). */
+/**
+ * "netRemote": on Remote Copies (replicated Entities this client does not own). Version 2 (M10
+ * §12.3) adds `restoreKind`: the `rigidBody` kind a bound networked Entity had before it was made
+ * kinematic, restored when ownership arrives.
+ */
 export const NetRemote = defineComponent("netRemote", {
   doc:
-    "Marker: a Remote Copy of a replicated Entity this client does not own; replication writes its transform.",
+    "A Remote Copy of a replicated Entity this client does not own; replication writes its transform. restoreKind keeps the body kind of a bound networked Entity made kinematic.",
   authored: false,
   persist: false,
-  fields: {},
+  version: 2,
+  migrations: [{
+    from: 1,
+    doc: 'Adds restoreKind (default "": the body kind was not changed).',
+    migrate: (data) => data,
+  }],
+  fields: {
+    restoreKind: field.string({
+      maxLength: 32,
+      doc:
+        'The rigidBody kind to restore when this client becomes the Owner ("" = not changed by replication).',
+    }),
+  },
 });
 
 /** Value of the `netTime` Resource. Written once per Frame by `net.clock`; read by Tick Systems. */

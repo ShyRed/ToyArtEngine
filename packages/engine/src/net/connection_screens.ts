@@ -98,6 +98,11 @@ interface ScreenContent {
 
 const CONTENT: Readonly<Record<ConnectionScreenKind, ScreenContent>> = {
   connecting: { titleKey: "engine.net.connecting.title", buttons: [] },
+  waitingForPlayers: {
+    titleKey: "engine.net.waitingForPlayers.title",
+    body: () => ({ key: "engine.net.waitingForPlayers.body" }),
+    buttons: [],
+  },
   reconnecting: {
     titleKey: "engine.net.reconnecting.title",
     body: ({ room }) => ({
@@ -206,7 +211,7 @@ function engineScreen(kind: ConnectionScreenKind): ScreenDefinition<ConnectionSc
   });
 }
 
-/** The five engine Screens by kind. */
+/** The engine Screens by kind. */
 export const ENGINE_CONNECTION_SCREENS: Readonly<
   Record<ConnectionScreenKind, ScreenDefinition<ConnectionScreenProps>>
 > = Object.freeze({
@@ -215,6 +220,7 @@ export const ENGINE_CONNECTION_SCREENS: Readonly<
   roomFull: engineScreen("roomFull"),
   versionMismatch: engineScreen("versionMismatch"),
   kicked: engineScreen("kicked"),
+  waitingForPlayers: engineScreen("waitingForPlayers"),
 });
 
 /** Timers and the clock the controller uses (tests pass fakes). */

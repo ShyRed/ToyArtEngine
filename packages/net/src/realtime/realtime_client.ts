@@ -26,7 +26,13 @@ import {
   type ToServerMessage,
   type Welcome,
 } from "../generated/protocol.g.ts";
+import type {
+  EntityMessageDescriptor,
+  GameActionDescriptor,
+  GameEventDescriptor,
+} from "../game/descriptors.ts";
 import { ClockEstimator } from "./clock_sync.ts";
+import { notImplemented } from "./m10_stubs.ts";
 import { MutableComponentNameTable } from "./component_name_table.ts";
 import { Heartbeat } from "./heartbeat.ts";
 import { NetStatsRecorder } from "./net_stats.ts";
@@ -39,6 +45,7 @@ import type {
   JoinedRoom,
   NetStats,
   NetworkSimulation,
+  OwnershipOutcome,
   RealtimeClient,
   RealtimeClientOptions,
   RealtimeEncoding,
@@ -273,6 +280,39 @@ class RealtimeClientImpl implements RealtimeClient {
   onStatus(listener: (client: RealtimeClient) => void): () => void {
     this.#statusListeners.add(listener);
     return () => void this.#statusListeners.delete(listener);
+  }
+
+  // ---- M10 §12.2 (placeholders until the client side lands) ----------------------------------
+
+  callAction<Req, Res>(
+    _action: GameActionDescriptor<Req, Res>,
+    _request: Req,
+    _options?: { readonly timeoutMs?: number },
+  ): Promise<Res> {
+    return Promise.reject(notImplemented("RealtimeClient.callAction"));
+  }
+
+  get pendingActions(): number {
+    return 0;
+  }
+
+  onEvent<T>(
+    _event: GameEventDescriptor<T>,
+    _handler: (payload: T, serverTick: number) => void,
+  ): () => void {
+    return () => {};
+  }
+
+  sendEntityMessage<T>(_netId: number, _message: EntityMessageDescriptor<T>, _payload: T): void {
+    throw notImplemented("RealtimeClient.sendEntityMessage");
+  }
+
+  requestOwnership(_netId: number): Promise<OwnershipOutcome> {
+    return Promise.reject(notImplemented("RealtimeClient.requestOwnership"));
+  }
+
+  releaseOwnership(_netId: number): Promise<OwnershipOutcome> {
+    return Promise.reject(notImplemented("RealtimeClient.releaseOwnership"));
   }
 
   // ---- Connection attempts -------------------------------------------------------------------

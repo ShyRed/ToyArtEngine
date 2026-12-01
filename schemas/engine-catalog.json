@@ -429,6 +429,18 @@
     {
       "authored": false,
       "behavior": false,
+      "doc": "Marker: placed by an Edit Layer op of the Room's Game World; despawned when a full EditOps message replaces the Layer.",
+      "formerNames": [],
+      "name": "editPlaced",
+      "persist": false,
+      "plugin": "netSchema",
+      "schema": "components/editPlaced.schema.json",
+      "version": 1,
+      "visual": false
+    },
+    {
+      "authored": false,
+      "behavior": false,
       "doc": "Derived visual-only pose from the feel Components, written by animation.feel in postTick, read by render (interpolated). Never read by gameplay or physics.",
       "formerNames": [],
       "name": "feelPose",
@@ -579,6 +591,18 @@
       "persist": true,
       "plugin": "core",
       "schema": "components/name.schema.json",
+      "version": 1,
+      "visual": false
+    },
+    {
+      "authored": true,
+      "behavior": false,
+      "doc": "A networked Level Entity: the server binds it to a Net Id by Stable ID and picks its Owner (delegated: the lowest-RTT Player; server: dormant on the server). Offline it simulates like any other Entity.",
+      "formerNames": [],
+      "name": "networked",
+      "persist": true,
+      "plugin": "netSchema",
+      "schema": "components/networked.schema.json",
       "version": 1,
       "visual": false
     },
@@ -2715,6 +2739,11 @@
       "dependsOn": [],
       "doc": "Device-independent Actions and Axes, Tick latching, injection and haptics.",
       "name": "input"
+    },
+    {
+      "dependsOn": [],
+      "doc": "The replication Components a Level or Prefab may carry (networked) and the Edit Layer marker (editPlaced); no Systems.",
+      "name": "netSchema"
     },
     {
       "dependsOn": [],

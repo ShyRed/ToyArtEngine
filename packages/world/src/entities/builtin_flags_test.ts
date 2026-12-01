@@ -80,6 +80,9 @@ const TABLE: Readonly<Record<string, FlagRow>> = {
   levelPortal: plain(false),
   persistence: plain(false),
   prefabInstance: { visual: false, authored: false, persist: true, runtime: [] },
+  // M10 §5.1, §12.3 (the netSchema Plugin of @toyart/net).
+  networked: plain(false),
+  editPlaced: { visual: false, authored: false, persist: false, runtime: [] },
 };
 
 /** Every field of a schema with its path ("a.b", "list[].x", "rec{}.y", variant cases by name). */

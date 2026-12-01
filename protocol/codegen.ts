@@ -66,7 +66,7 @@ export const TEST_GAME_NAMESPACE = "ToyArtEngine.Server.Tests.Protocol.Generated
 /** Every generated file's path and content. Throws TAE8201, TAE8202 or a schema error. */
 export async function generateAll(
   previousLock: ProtocolLock | undefined,
-  readLock: (path: string) => Promise<ProtocolLock | undefined> = async () => undefined,
+  readLock: (path: string) => Promise<ProtocolLock | undefined> = () => Promise.resolve(undefined),
 ): Promise<[string, string][]> {
   const model = buildModel(schema);
   const hash = await schemaHash(model);

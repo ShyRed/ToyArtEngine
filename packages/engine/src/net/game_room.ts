@@ -18,9 +18,16 @@
  * @module
  */
 
-import { getLogger, isToyArtError, type ToyArtError } from "@toyart/core";
+import {
+  type EntityId,
+  getLogger,
+  isToyArtError,
+  type ToyArtError,
+  type World,
+} from "@toyart/core";
 import {
   type AccountInfo,
+  type EntityMessageDescriptor,
   type NetClient,
   type RealtimeClient,
   realtimeErrors,
@@ -28,9 +35,15 @@ import {
   type RoomInfo,
 } from "@toyart/net";
 import type { RestoreOutcome } from "./net_glue.ts";
+import {
+  type GameRoomExtras,
+  type InventoryView,
+  type LevelFlowState,
+  offlineRoomExtras,
+} from "./room_extras.ts";
 
-/** `game.room`: the Game's Room (M09 §11.2). */
-export interface GameRoom {
+/** `game.room`: the Game's Room (M09 §11.2; M10 §13.1 adds {@link GameRoomExtras}). */
+export interface GameRoom extends GameRoomExtras {
   /** "offline": no realtime (mode off, no server, or headless without one). */
   readonly status: RealtimeStatus | "offline";
   /** The joined Room, or null. */
@@ -95,6 +108,7 @@ export function offlineGameRoom(): GameRoom {
   const offline = <T>(site: string): Promise<T> =>
     Promise.reject(realtimeErrors.notConnected({ site, status: "offline" }));
   return {
+    ...offlineRoomExtras(),
     status: "offline",
     info: null,
     playerId: null,
@@ -137,6 +151,7 @@ export class RealtimeGameRoom implements GameRoom {
   /** The Account the connection was opened for. */
   #accountId: string | null = null;
   #disposed = false;
+  readonly #extras: GameRoomExtras = offlineRoomExtras();
 
   constructor(options: RealtimeGameRoomOptions) {
     this.#client = options.client;
@@ -234,6 +249,59 @@ export class RealtimeGameRoom implements GameRoom {
   onChange(listener: (room: GameRoom) => void): () => void {
     this.#listeners.add(listener);
     return () => this.#listeners.delete(listener);
+  }
+
+  // ---- M10 §13.1: answered like offline until the realtime side is wired -----------------------
+
+  get worldId(): string | null {
+    return this.#extras.worldId;
+  }
+
+  get hostPlayerId(): number | null {
+    return this.#extras.hostPlayerId;
+  }
+
+  get isHost(): boolean {
+    return this.#extras.isHost;
+  }
+
+  get levelFlow(): LevelFlowState {
+    return this.#extras.levelFlow;
+  }
+
+  get inventory(): InventoryView {
+    return this.#extras.inventory;
+  }
+
+  inviteLink(): string | null {
+    return this.#extras.inviteLink();
+  }
+
+  changeLevel(level: string, reason?: "change" | "restart" | "roundEnd"): Promise<void> {
+    return this.#extras.changeLevel(level, reason);
+  }
+
+  saveNow(): Promise<void> {
+    return this.#extras.saveNow();
+  }
+
+  requestOwnership(entity: EntityId): Promise<boolean> {
+    return this.#extras.requestOwnership(entity);
+  }
+
+  releaseOwnership(entity: EntityId): Promise<void> {
+    return this.#extras.releaseOwnership(entity);
+  }
+
+  sendEntityMessage<T>(entity: EntityId, message: EntityMessageDescriptor<T>, payload: T): void {
+    this.#extras.sendEntityMessage(entity, message, payload);
+  }
+
+  onEntityMessage<T>(
+    message: EntityMessageDescriptor<T>,
+    handler: (world: World, entity: EntityId, payload: T, fromPlayerId: number) => void,
+  ): () => void {
+    return this.#extras.onEntityMessage(message, handler);
   }
 
   /**
