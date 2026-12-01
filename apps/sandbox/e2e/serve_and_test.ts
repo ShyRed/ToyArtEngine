@@ -177,6 +177,7 @@ export async function e2eFiles(app: ServedApp, filter: E2eFilter = {}): Promise<
  */
 export const SELF_SERVED_E2E: readonly string[] = [
   "assets.e2e.ts",
+  "authority.e2e.ts",
   "dev_server.e2e.ts",
   "editor_dev.e2e.ts",
   "editor_server.e2e.ts",

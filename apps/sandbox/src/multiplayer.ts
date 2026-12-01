@@ -37,7 +37,8 @@ declare module "@toyart/engine" {
  */
 export const sandboxMultiplayer = definePlugin({
   name: "sandboxMultiplayer",
-  doc: "The sandbox's replicated sample Component toyBadge (M09) and the net-yard patrol bot (M10).",
+  doc:
+    "The sandbox's replicated sample Component toyBadge (M09) and the net-yard patrol bot (M10).",
   components: [ToyBadge, NetPatrol],
   systems: { netPatrol },
 });
