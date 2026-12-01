@@ -1,7 +1,10 @@
 /**
  * One Room of the fake realtime server (M09 contract §8, §9.6–§9.8, simplified): members, the
  * Entity store with a Player Character record per member, the Component name table, owned updates
- * with the ownership check, and delta Snapshots per member against what it was last sent.
+ * with the ownership check, and delta Snapshots per member against what it was last sent. M10:
+ * networked Entities (`stableId`, `networked`, `heldBy`), Owner changes in `EntityUpdate.owner`,
+ * owned non-character Entities in their Owner's Snapshots, the Level, Game World id, spawn point,
+ * Level change state and Edit ops of the Room (`fake_realtime_authority.ts` drives them).
  *
  * Simplifications against the real server: answers come at once (not on the next Tick), there is
  * no speed or teleport check (tests send Corrections through `FakeRealtimeServer.correct` or the

@@ -14,7 +14,7 @@
  * @module
  */
 
-import type { RegisteredComponent, SpawnData, World } from "@toyart/core";
+import type { Entity, RegisteredComponent, SpawnData, World } from "@toyart/core";
 import { spawnPrefab } from "@toyart/world";
 import type { ComponentBlob, EditOp, EditOps } from "../generated/protocol.g.ts";
 import { realtimeErrors } from "../realtime/realtime_errors.ts";
@@ -50,19 +50,22 @@ export function applyPendingEditOps(world: World, state: ReplicationState): void
 
 /** Applies one EditOps message in order. */
 function applyEditOps(world: World, state: ReplicationState, editOps: EditOps): void {
-  const replaced = new Set<string>();
+  // A full message replaces the Layer: Entities earlier ops placed go, unless an op of this
+  // message places the same Stable ID again (then the Entity stays and takes the op's state).
+  const replaced = new Map<string, Entity>();
   if (editOps.full && state.editPlaced !== null) {
     const stableIds = world.resource("stableIds");
     for (const entity of state.editPlaced.entities) {
       const uid = stableIds.uidOf(entity.id);
-      if (uid !== undefined) replaced.add(uid);
-      world.despawn(entity);
+      if (uid === undefined) world.despawn(entity);
+      else replaced.set(uid, entity);
     }
   }
   for (const op of editOps.ops) {
     const problem = applyOp(world, state, op, replaced);
     if (problem !== null) warnOnce(state, editOps.worldId, op, problem);
   }
+  for (const entity of replaced.values()) world.despawn(entity);
 }
 
 /** Applies one op; returns why it could not be applied, or null. */
@@ -70,7 +73,7 @@ function applyOp(
   world: World,
   state: ReplicationState,
   op: EditOp,
-  replaced: Set<string>,
+  replaced: Map<string, Entity>,
 ): string | null {
   switch (op.kind) {
     case "place":
@@ -98,10 +101,13 @@ function place(
   world: World,
   state: ReplicationState,
   op: EditOp,
-  replaced: Set<string>,
+  replaced: Map<string, Entity>,
 ): string | null {
   const existing = entityByStableId(world, op.stableId);
-  if (existing !== undefined && !replaced.has(op.stableId)) return null; // already placed
+  if (existing !== undefined) {
+    if (!replaced.delete(op.stableId)) return null; // already placed
+    return placeAgain(world, state, op, existing);
+  }
   if (!state.hasPrefabs || !world.resource("prefabs").has(op.prefab)) {
     return `the Prefab "${op.prefab}" is not loaded`;
   }
@@ -125,6 +131,24 @@ function place(
     return error instanceof Error ? error.message : String(error);
   }
   return problem;
+}
+
+/** A full message places an Entity that is already there: it takes the op's pose and blobs. */
+function placeAgain(
+  world: World,
+  state: ReplicationState,
+  op: EditOp,
+  entity: Entity,
+): string | null {
+  const transform = entity.transform;
+  if (op.transform !== null && transform !== undefined) {
+    const chunkSize = state.options.client.welcome?.chunkSizeMeters ?? 64;
+    dequantizePosition(op.transform, chunkSize, transform.position);
+    dequantizeRotation(op.transform.rotation, transform.rotation);
+  }
+  return decodeBlobs(world, state, op.components, (component, data) => {
+    writeComponentData(world, entity.id, component, data);
+  });
 }
 
 /** Decodes each blob of a registered Component into `use`; returns the problems, or null. */

@@ -1,8 +1,9 @@
 /**
  * Test support for the replication tests (not shipped API, not exported): a headless Simulation
- * with the assets and world Plugins over an in-memory manifest holding one Player Character
- * Prefab, the real physics Component definitions (registered without the physics Plugin, so no
- * Rapier), stand-ins for `playerInput` and a Game Component `toyBadge`, and the `net` Plugin.
+ * with the assets and world Plugins over an in-memory manifest holding a Player Character Prefab
+ * and (M10) a networked crate Prefab, the real physics Component definitions (registered without
+ * the physics Plugin, so no Rapier), stand-ins for `playerInput` and a Game Component `toyBadge`,
+ * the `netSchema` Plugin (`networked`, `editPlaced`) and the `net` Plugin.
  *
  * @module
  */
@@ -33,6 +34,7 @@ import type { EntitySpawn, EntityUpdate, NetTransform, Snapshot } from "../gener
 import { MessagePackWriter } from "../wire/msgpack_writer.ts";
 import { encodeValue } from "../wire/value_codec.ts";
 import { quantizePosition, quantizeRotation } from "./quantize.ts";
+import { netSchemaPlugin, Networked } from "./networked_component.ts";
 import { createReplicationPlugin } from "./replication_plugin.ts";
 import type { ReplicationOptions } from "./replication_types.ts";
 import type { RealtimeClient } from "../realtime/realtime_types.ts";
@@ -56,6 +58,8 @@ export const TestToyBadge = defineComponent("toyBadge", {
 
 /** The Prefab of the test Player Character. */
 export const HERO_PREFAB = "prefab.test-hero";
+/** M10: a dynamic networked crate (not preloaded unless a test asks). */
+export const CRATE_PREFAB = "prefab.test-crate";
 /** The Level key the tests run in. */
 export const TEST_LEVEL = "level.test";
 
@@ -99,30 +103,54 @@ async function sha256(bytes: Uint8Array): Promise<string> {
   return `sha256-${[...digest].map((b) => b.toString(16).padStart(2, "0")).join("")}`;
 }
 
-/** In-memory assets: the hero Prefab only. */
+/** The crate Prefab document (M10): a dynamic networked box. */
+function cratePrefab(): Record<string, unknown> {
+  return {
+    type: "prefab",
+    formatVersion: 1,
+    id: CRATE_PREFAB,
+    componentVersions: { transform: 1, rigidBody: RigidBody.version, networked: Networked.version },
+    doc: "Test crate.",
+    entities: [{
+      id: "root",
+      transform: {},
+      rigidBody: { kind: "dynamic" },
+      networked: { transferable: true, persist: true },
+    }],
+  };
+}
+
+/** In-memory assets: the hero and crate Prefabs. */
 async function testAssets(): Promise<{ manifest: AssetManifestDocument; source: AssetSource }> {
-  const bytes = new TextEncoder().encode(JSON.stringify(heroPrefab()));
-  const file = "prefab-test-hero.json";
-  const manifest: AssetManifestDocument = {
+  const files = new Map<string, Uint8Array>();
+  const assets: Record<string, unknown> = {};
+  for (
+    const [id, document] of [[HERO_PREFAB, heroPrefab()], [CRATE_PREFAB, cratePrefab()]] as const
+  ) {
+    const bytes = new TextEncoder().encode(JSON.stringify(document));
+    const file = `${id.replace(".", "-")}.json`;
+    files.set(file, bytes);
+    assets[id] = {
+      type: "prefab",
+      file,
+      hash: await sha256(bytes),
+      size: bytes.byteLength,
+      deps: [],
+    };
+  }
+  const manifest = {
     type: "assetManifest",
     formatVersion: 1,
     importer: 1,
-    assets: {
-      [HERO_PREFAB]: {
-        type: "prefab",
-        file,
-        hash: await sha256(bytes),
-        size: bytes.byteLength,
-        deps: [],
-      },
-    },
-  } as AssetManifestDocument;
+    assets,
+  } as unknown as AssetManifestDocument;
   return {
     manifest,
     source: {
       description: "memory",
       fetch: (name: string) => {
-        if (name !== file) return Promise.reject(new Error(`no file ${name}`));
+        const bytes = files.get(name);
+        if (bytes === undefined) return Promise.reject(new Error(`no file ${name}`));
         return Promise.resolve(bytes.slice().buffer as ArrayBuffer);
       },
     },
@@ -172,6 +200,7 @@ export async function createReplicationTestGameWith<Client extends RealtimeClien
     plugins: [
       createAssetsPlugin({ ...assets, verifyHashes: true }),
       createWorldPlugin(),
+      netSchemaPlugin,
       testComponentsPlugin,
       ...(options.components === undefined ? [] : [definePlugin({
         name: "replicationTestExtra",
@@ -226,6 +255,26 @@ export function spawnLocalPlayer(world: World, x = 0): EntityId {
       characterState: {},
       playerInput: {},
       toyBadge: { label: "me", hue: 120 },
+    } as never,
+  ).id;
+}
+
+/**
+ * M10: spawns a networked Level Entity (outside phases) with the Stable ID `uid`: a dynamic body
+ * at `x`, `networked` with the given settings.
+ */
+export function spawnNetworked(
+  world: World,
+  uid: string,
+  x = 0,
+  networked: Record<string, unknown> = { transferable: true },
+): EntityId {
+  return world.spawn(
+    {
+      uid: { value: uid },
+      transform: { position: { x, y: 0.5, z: 0 } },
+      rigidBody: { kind: "dynamic" },
+      networked,
     } as never,
   ).id;
 }

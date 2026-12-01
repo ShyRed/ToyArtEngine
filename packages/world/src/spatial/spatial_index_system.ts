@@ -43,7 +43,7 @@ export const SpatialIndexResource: ResourceDefinition<"spatialIndex", SpatialInd
 /** Positions beyond this (m) are outside the Chunk Key range and are not indexed. */
 const MAX_INDEXED_COORDINATE = CHUNK_KEY_LIMIT * CHUNK_SIZE_M;
 
-/** Per-World tracking: the queries (null until the first run, empty when nothing is registered). */
+/** Per-World tracking, built on the first run: the queries (none when nothing is registered). */
 interface Tracking {
   readonly queries: readonly Query<ComponentName>[];
   readonly keep: (entity: EntityId) => boolean;

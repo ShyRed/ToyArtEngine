@@ -43,7 +43,8 @@ Deno.test("the hello Level spawns the §13 Entities", async () => {
   game.stop();
 });
 
-// The M05 §16.2 headless table plus world.levelSettings and engine.levelFellOut (M08 §13.1): the M04 §14.2 table (the M03 §11.1 table plus engine.levelPortals
+// The M05 §16.2 headless table plus world.levelSettings and engine.levelFellOut (M08 §13.1) and
+// world.spatialIndex (M10 §7.2): the M04 §14.2 table (the M03 §11.1 table plus engine.levelPortals
 // and animation.animator) plus ui.navigation, ui.flush and engine.settingsSave, without the browser
 // rows (render.*, engine.overlay). The table's sandboxReference.scheduledBursts
 // row belongs to the sandboxReference Plugin (stream Q), which this Game does not register;
@@ -68,16 +69,17 @@ Deno.test("headless printSystems() matches the M05 §16.2 table", () => {
       "postTick    1   physics.writeback     physics",
       "postTick    2   physics.debugDraw     physics    after physics.writeback",
       "postTick    3   world.levelSettings   world      after physicsWriteback, before core.hierarchy",
-      "postTick    4   engine.cameraZones    engine     after physicsWriteback",
-      "postTick    5   engine.levelPortals   engine     after physicsWriteback, before engine.feelTriggers",
-      "postTick    6   engine.feelTriggers   engine     after physicsWriteback, before style.evaluate",
-      "postTick    7   style.evaluate        style      after physicsWriteback, before animation",
-      "postTick    8   engine.levelFellOut   engine     after world.levelSettings, before core.hierarchy",
-      "postTick    9   hello.squashOnBump    hello      before animation.tweens",
-      "postTick    10  animation.tweens      animation  after physicsWriteback, before core.hierarchy",
-      "postTick    11  animation.animator    animation  after animation.tweens, before animation.feel",
-      "postTick    12  animation.feel        animation  after animation.tweens, before core.hierarchy",
-      "postTick    13  core.hierarchy        core",
+      "postTick    4   world.spatialIndex    world      after physicsWriteback",
+      "postTick    5   engine.cameraZones    engine     after physicsWriteback",
+      "postTick    6   engine.levelPortals   engine     after physicsWriteback, before engine.feelTriggers",
+      "postTick    7   engine.feelTriggers   engine     after physicsWriteback, before style.evaluate",
+      "postTick    8   style.evaluate        style      after physicsWriteback, before animation",
+      "postTick    9   engine.levelFellOut   engine     after world.levelSettings, before core.hierarchy",
+      "postTick    10  hello.squashOnBump    hello      before animation.tweens",
+      "postTick    11  animation.tweens      animation  after physicsWriteback, before core.hierarchy",
+      "postTick    12  animation.animator    animation  after animation.tweens, before animation.feel",
+      "postTick    13  animation.feel        animation  after animation.tweens, before core.hierarchy",
+      "postTick    14  core.hierarchy        core",
       "preRender   1   style.debugDraw       style",
       "preRender   2   physics.debugHeld     physics",
       "postRender  1   input.haptics         input",
