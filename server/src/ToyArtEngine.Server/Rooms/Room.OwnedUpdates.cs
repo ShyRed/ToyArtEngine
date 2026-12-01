@@ -17,12 +17,22 @@ internal sealed partial class Room
     private void ApplyOwnedUpdate(OwnedUpdateCommand command, long nowMs)
     {
         // The connection already checked that the update's playerId is its Player (step 1).
-        if (!_members.TryGetValue(command.Player.PlayerId, out var member))
+        if (!_members.TryGetValue(command.Player.PlayerId, out var member) || !ReferenceEquals(command.Player.Room, this))
         {
-            return;
+            return; // Not a member, or already reserved elsewhere: no Correction may reach the new Room.
         }
 
         var update = command.Update;
+        if (!member.Synced)
+        {
+            if (!NamesThisRoom(update, member))
+            {
+                return; // Sent for the previous Room before RoomJoined arrived: drop it quietly.
+            }
+
+            member.Synced = true;
+        }
+
         _seenNetIds.Clear();
         foreach (var state in update.Entities)
         {
@@ -47,7 +57,7 @@ internal sealed partial class Room
                 continue;
             }
 
-            var verdict = SanityChecks.Check(entity, state, nowMs, _settings.Checks);
+            var verdict = SanityChecks.Check(entity, state, nowMs, ServerTick, _settings.Checks);
             if (verdict is SanityVerdict.OutOfBounds or SanityVerdict.Teleport or SanityVerdict.Speed)
             {
                 Correct(command, member, entity, SanityChecks.ReasonOf(verdict), nowMs);
@@ -60,8 +70,27 @@ internal sealed partial class Room
                 RoomsLog.Teleported(_logger, command.Player.PlayerId, entity.NetId);
             }
 
+            SanityChecks.BeginStep(entity, verdict, TransformState.From(state.Transform), nowMs, ServerTick);
             Store(command, member, entity, state, nowMs);
         }
+    }
+
+    /// <summary>
+    /// True when the update was sent after the client learned of this Room: it carries the member's
+    /// Net Id with this Room's Level. The first update after <c>RoomJoined</c> always reports the Level;
+    /// updates meant for the previous Room carry its Net Id and its Level, or no Level at all.
+    /// </summary>
+    private bool NamesThisRoom(OwnedUpdate update, RoomMember member)
+    {
+        foreach (var state in update.Entities)
+        {
+            if (state.NetId == member.NetId && string.Equals(state.Level, Level, StringComparison.Ordinal))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private void Correct(OwnedUpdateCommand command, RoomMember member, ServerEntity entity, CorrectionReason reason, long nowMs)
@@ -131,6 +160,7 @@ internal sealed partial class Room
         else if (entity.Components.Count >= MaxComponentsPerEntity && !entity.Components.ContainsKey(blob.ComponentId))
         {
             problem = $"the Entity already holds {MaxComponentsPerEntity} Components";
+            _metrics.RecordRealtimeRejected("tooManyComponents");
         }
 
         if (problem is not null)

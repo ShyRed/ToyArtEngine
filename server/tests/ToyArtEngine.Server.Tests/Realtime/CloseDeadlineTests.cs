@@ -3,6 +3,7 @@ using System.Net.WebSockets;
 using ToyArtEngine.Protocol;
 using ToyArtEngine.Server.Diagnostics;
 using ToyArtEngine.Server.Realtime;
+using ToyArtEngine.Server.Rooms;
 using ToyArtEngine.Server.Tests.Hosting;
 using Xunit;
 
@@ -22,6 +23,9 @@ public sealed class CloseDeadlineTests
         var hub = app.Service<RealtimeHub>();
         using var socket = new StalledWebSocket();
         var connection = new RealtimeConnection(socket, RealtimeEncoding.MessagePack, hub, CancellationToken.None);
+        var player = new Player(1, "account-stalled", "Tester");
+        Assert.True(player.TryAttach(connection, out _));
+        connection.Welcomed(player);
         var run = connection.RunAsync(null);
         connection.Send(new Pong { ClientTimeMs = 1, ServerTimeMs = 2 });
         await socket.SendStarted.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
@@ -33,6 +37,8 @@ public sealed class CloseDeadlineTests
 
         Assert.True(clock.Elapsed < RealtimeConnection.CloseDeadline + TimeSpan.FromSeconds(5), $"closed after {clock.Elapsed}");
         Assert.Equal(0, hub.Count);
+        Assert.Null(player.Client); // Detached: the grace window runs and the seat can be released.
+        Assert.False(player.IsExpired);
     }
 
     /// <summary>A socket whose peer never reads: sends and receives block until cancelled, as ManagedWebSocket's do.</summary>

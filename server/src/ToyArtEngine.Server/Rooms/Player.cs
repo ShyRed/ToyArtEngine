@@ -60,6 +60,13 @@ internal sealed class Player
         internal set => Volatile.Write(ref _netId, value);
     }
 
+    /// <summary>
+    /// Counts seat reservations (guarded by the Room manager's lock). A <see cref="JoinCommand"/>
+    /// carries the value of its reservation; a Room applies it only while it is still current, so a
+    /// join superseded by a newer one never answers <c>RoomJoined</c>.
+    /// </summary>
+    internal int JoinEpoch { get; set; }
+
     /// <summary>The SHA-256 of the current Resume Token (hex), or null; managed by the Player registry.</summary>
     internal string? ResumeTokenHash { get; set; }
 

@@ -159,7 +159,19 @@ internal sealed partial class Room
         }
     }
 
+    /// <summary>
+    /// Applies a join unless a newer reservation of the Player superseded it (another join before
+    /// this Tick): then nothing happens here, and the Leave queued behind it cleans up.
+    /// </summary>
     private void ApplyJoin(JoinCommand join)
+    {
+        if (!_manager.TryCommitJoin(join, () => CommitJoin(join)))
+        {
+            RoomsLog.JoinSuperseded(_logger, join.Player.PlayerId, Id, join.RequestId);
+        }
+    }
+
+    private void CommitJoin(JoinCommand join)
     {
         var player = join.Player;
         DeclareComponents(player.AccountId, join.Components);
@@ -169,6 +181,7 @@ internal sealed partial class Room
             existing.Client = join.Client;
             existing.DisconnectedAtMs = null;
             existing.ResetBaseline();
+            player.NetId = existing.NetId;
             join.Client.Send(Joined(join.RequestId, player, existing.NetId));
             return;
         }
@@ -186,7 +199,7 @@ internal sealed partial class Room
 
         var netId = _nextNetId++;
         _entities[netId] = new ServerEntity(netId, player.PlayerId, ServerTick);
-        _members[player.PlayerId] = new RoomMember(player, join.Client, netId);
+        _members[player.PlayerId] = new RoomMember(player, join.Client, netId, synced: !join.FromAnotherRoom);
         player.NetId = netId;
         join.Client.Send(Joined(join.RequestId, player, netId));
         RoomsLog.PlayerJoined(_logger, player.PlayerId, Id, join.Client.ConnectionId, netId);
@@ -251,9 +264,9 @@ internal sealed partial class Room
     {
         foreach (var member in _members.Values)
         {
-            if (member.Client is not { } client)
+            if (member.Client is not { } client || !ReferenceEquals(member.Player.Room, this))
             {
-                continue;
+                continue; // Disconnected, or already reserved elsewhere: a late Snapshot would land in the new Room.
             }
 
             var snapshot = SnapshotBuilder.Build(member, _entities, _names, ServerTick, nowMs, _members.Count);

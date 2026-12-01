@@ -1154,6 +1154,26 @@ Implementation note (B): joining another Room while in one leaves the old Room s
 the new `RoomJoined`. A join of the Room the Player is already in answers `RoomJoined` again and
 sends a full Snapshot.
 
+Implementation note (review): a join applies only while it is the Player's latest reservation.
+Every reservation bumps `Player.JoinEpoch` under the Room manager's lock and the `JoinCommand`
+carries the value; the Room applies the join through `RoomManager.TryCommitJoin`, which checks the
+epoch and runs the Net Id write and the `RoomJoined` under the same lock. A join superseded before
+its Room ticked (JoinRoom A, then QuickJoin B before A's Tick) does nothing: no Entity, no
+`RoomJoined`, no `Player.NetId` write; the client's superseded request times out. Before this, A
+could answer after B and leave the client in A while the server had it in B. A Room also sends no
+Snapshot to, and applies no owned update (so no Correction) from, a member whose `Player.Room` is
+already another Room. A Snapshot built before a reservation can still be enqueued just after it;
+the window is one Snapshot build.
+
+Implementation note (review): after a Room switch the client keeps sending owned updates with the
+old Room's Net Id and Level until `RoomJoined` arrives, and Net Ids restart at 1 in every Room. A
+member that joined from another Room therefore starts unsynced (`RoomMember.Synced` false): its
+owned updates are dropped without TAE8906 or a metric until one carries a state with its own Net
+Id and this Room's Level (the first update after `RoomJoined` always reports the Level). A
+member that joined from no Room is synced at once (nothing can be in flight). Consequence: after a
+switch, the Player Character is placed only once the client reports the new Room's Level; a Game
+that joins a Room of another Level without loading that Level is not placed until it does.
+
 Implementation note (B): when a resume races the end of the grace window in the Room (the Room
 already removed the member), the Room answers `RoomLeft{ requestId: 0, reason: graceExpired }` to
 the new connection.
@@ -1258,6 +1278,8 @@ Implementation note (B): the send queue is one unbounded channel with a pending 
 of a bounded channel of 64: `TryEnqueueSnapshot` refuses at 32 pending (half of the TUNED 64), and
 control messages are always queued, so a Room's tick thread never blocks and nothing but Snapshots
 is ever skipped. A stuck client is caught by the slow-consumer timeout.
+(Review: a client that stops reading blocks the real connection's `SendAsync`; the slow-consumer
+`Disconnect` only queues a close, so the close deadline below is what ends that connection.)
 
 Implementation note (B): close statuses: refusals, `malformedMessage`, `rateLimited` and
 `slowConsumer` 1008; too large 1009 (no `Disconnect` message, nothing decoded); `timeout`,
@@ -1401,7 +1423,10 @@ Implementation note (review): an Entity holds at most 64 Components (`Room.MaxCo
 the item limit of `EntitySpawn.components` and `EntityUpdate.components`). A blob for a new id on
 an Entity that already holds 64 is dropped with TAE8912 ("the Entity already holds 64
 Components"); a stored id can still change. Without the cap one member made every Snapshot that
-spawned its Entity unencodable for everyone else.
+spawned its Entity unencodable for everyone else. Such a drop also counts
+`toyart.realtime.rejected{reason=tooManyComponents}`, a reason added to the §14 tag list. Each
+Snapshot is also checked with `ProtocolValidation.Validate` before it is enqueued; an invalid one
+is logged, not sent, and resets the member's baseline instead of committing it.
 
 Implementation note (B): each Account adds at most 64 entries to a Room's Component name table
 (`Room.MaxNamesPerAccount`, the most one join request carries), counted over the Room's whole life,
@@ -1472,6 +1497,16 @@ Implementation note (review): TAE8912 uses the same log limit (once per 10 s per
 Net Id; the counter still counts every oversized blob, and unknown ids stay uncounted as above). A
 Net Id that appears more than once in one `OwnedUpdate` is applied once (its first state); the
 repeats are skipped silently.
+
+Implementation note (review, §9.8 step 5): the speed allowance is per Entity and Tick, not per
+state. `d` is measured from the step origin (`ServerEntity.StepStartTransform`: the transform
+accepted before the current Tick) and `dt = clamp(now − StepStartTimeMs, 50 ms, 1 s)`, so every
+state accepted for the Entity in one Tick, from any number of messages, shares one 50 ms floor and
+one `Slack`. The first accepted state of a Tick records the origin; a placement or an accepted
+teleport starts a new origin at its target. The teleport check uses the same `d`. Before this,
+each message in a Tick earned 3.625 m on its own, so about six messages per Tick (within the rate
+limit) moved a Player Character about 435 m/s past the 62.5 m/s limit. Two updates in one Tick
+that together move within the allowance still pass.
 
 ---
 
@@ -2072,7 +2107,8 @@ id" (contract §9.8 step 1 calls the whole message malformed, §4.3).
 - Meter `ToyArtEngine` instruments (in `ToyArtMetrics`): `toyart.realtime.connections`
   (UpDownCounter), `toyart.realtime.messages` (Counter, tags `direction`, `type`),
   `toyart.realtime.bytes` (Counter, tags `direction`, `type`), `toyart.realtime.rejected` (Counter,
-  tag `reason`: `tooLarge`, `malformed`, `notOwner`, `rateLimited`, `componentTooLarge`),
+  tag `reason`: `tooLarge`, `malformed`, `notOwner`, `rateLimited`, `componentTooLarge`;
+  review: also `tooManyComponents`, §9.6),
   `toyart.realtime.corrections` (Counter, tag `reason`), `toyart.rooms.open` (UpDownCounter),
   `toyart.room.tick.duration` (Histogram, ms), `toyart.room.tick.late` (Counter).
 

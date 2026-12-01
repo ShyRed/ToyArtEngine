@@ -131,6 +131,70 @@ public sealed class SanityCheckTests
     }
 
     [Fact]
+    public async Task ManyStatesForOneNetIdInOneMessageMoveNoFurtherThanOneStep()
+    {
+        await using var kit = new RoomTestKit(options => options.Realtime.Validation.ClientTeleports = "Deny");
+        var (a, ca, room, netId) = Placed(kit, 0, 0, 0);
+
+        var states = Enumerable.Range(1, 5).Select(step => kit.State(netId, 3.5 * step, 0, 0)).ToArray();
+        RoomTestKit.Post(a, ca, 1, states);
+        room.Tick(1100);
+
+        Assert.True(MetresFromOrigin(room, netId) <= 3.625, $"moved {MetresFromOrigin(room, netId)} m");
+    }
+
+    [Fact]
+    public async Task ManyMessagesInOneTickShareOneSpeedAllowance()
+    {
+        await using var kit = new RoomTestKit(options => options.Realtime.Validation.ClientTeleports = "Deny");
+        var (a, ca, room, netId) = Placed(kit, 0, 0, 0);
+
+        // Each message alone moves 3.5 m (within 3.625 m); together they cover 17.5 m in one 50 ms Tick.
+        for (var step = 1; step <= 5; step++)
+        {
+            RoomTestKit.Post(a, ca, (uint)step, kit.State(netId, 3.5 * step, 0, 0));
+        }
+
+        room.Tick(1100);
+
+        Assert.Contains(ca.Messages.OfType<Correction>(), correction => correction.Reason == CorrectionReason.Speed);
+        Assert.True(MetresFromOrigin(room, netId) <= 3.625, $"moved {MetresFromOrigin(room, netId)} m");
+    }
+
+    [Fact]
+    public async Task TwoMessagesInOneTickBeyondTheAllowanceTogetherAreCorrected()
+    {
+        await using var kit = new RoomTestKit();
+        var (a, ca, room, netId) = Placed(kit, 0, 0, 0);
+
+        RoomTestKit.Post(a, ca, 1, kit.State(netId, 2, 0, 0));
+        RoomTestKit.Post(a, ca, 2, kit.State(netId, 4, 0, 0));
+        room.Tick(1100);
+
+        var correction = ca.Single<Correction>();
+        Assert.Equal((2u, CorrectionReason.Speed), (correction.ClientSeq, correction.Reason));
+        Assert.Equal(2000, room.Entities[netId].Transform!.Value.X);
+    }
+
+    [Fact]
+    public async Task TwoMessagesInOneTickWithinTheAllowanceTogetherAreStored()
+    {
+        await using var kit = new RoomTestKit();
+        var (a, ca, room, netId) = Placed(kit, 0, 0, 0);
+
+        RoomTestKit.Post(a, ca, 1, kit.State(netId, 1.5, 0, 0));
+        RoomTestKit.Post(a, ca, 2, kit.State(netId, 3, 0, 0));
+        room.Tick(1100);
+
+        // The next Tick measures from what the previous Tick accepted.
+        RoomTestKit.Post(a, ca, 3, kit.State(netId, 6.5, 0, 0));
+        room.Tick(1150);
+
+        Assert.Empty(ca.Messages.OfType<Correction>());
+        Assert.Equal(6500, room.Entities[netId].Transform!.Value.X);
+    }
+
+    [Fact]
     public void TheTimeStepIsClampedBetween50MsAnd1S()
     {
         var settings = RoomSettings.From(new ToyArtOptions()).Checks;
@@ -138,12 +202,12 @@ public sealed class SanityCheckTests
         var state = new OwnedEntityState { NetId = 1, Transform = Quantization.QuantizePosition(9, 0, 0, 64), Velocity = new NetVector() };
 
         // 9 m: within 10 m (no teleport), more than 3.625 m (50 ms) but less than 63 m (1 s).
-        Assert.Equal(SanityVerdict.Speed, SanityChecks.Check(entity, state, 0, settings));
-        Assert.Equal(SanityVerdict.Accept, SanityChecks.Check(entity, state, 1000, settings));
-        Assert.Equal(SanityVerdict.Accept, SanityChecks.Check(entity, state, 60_000, settings));
+        Assert.Equal(SanityVerdict.Speed, SanityChecks.Check(entity, state, 0, 1, settings));
+        Assert.Equal(SanityVerdict.Accept, SanityChecks.Check(entity, state, 1000, 1, settings));
+        Assert.Equal(SanityVerdict.Accept, SanityChecks.Check(entity, state, 60_000, 1, settings));
 
         var far = new OwnedEntityState { NetId = 1, Transform = Quantization.QuantizePosition(70, 0, 0, 64), Velocity = new NetVector() };
-        Assert.Equal(SanityVerdict.Teleport, SanityChecks.Check(entity, far, 60_000, settings));
+        Assert.Equal(SanityVerdict.Teleport, SanityChecks.Check(entity, far, 60_000, 1, settings));
     }
 
     [Fact]
@@ -153,7 +217,13 @@ public sealed class SanityCheckTests
         var entity = new ServerEntity(1, 1, 0) { Transform = TransformState.From(Quantization.QuantizePosition(63.9, 0, -0.1, 64)), LastAcceptedTimeMs = 0 };
         var state = new OwnedEntityState { NetId = 1, Transform = Quantization.QuantizePosition(64.1, 0, 0.1, 64), Velocity = new NetVector() };
 
-        Assert.Equal(SanityVerdict.Accept, SanityChecks.Check(entity, state, 50, settings));
+        Assert.Equal(SanityVerdict.Accept, SanityChecks.Check(entity, state, 50, 1, settings));
+    }
+
+    private static double MetresFromOrigin(Room room, uint netId)
+    {
+        var position = Quantization.DequantizePosition(room.Entities[netId].Transform!.Value.ToNet(), 64);
+        return Math.Sqrt((position.X * position.X) + (position.Y * position.Y) + (position.Z * position.Z));
     }
 
     /// <summary>A Player in a Room whose Player Character is placed at (x, y, z) at server time 1050.</summary>

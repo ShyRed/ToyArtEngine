@@ -332,8 +332,10 @@ internal sealed class RoomManager : IAsyncDisposable
 
     private void Reserve(Room room, Player player, IRoomClient client, uint requestId, string[] components)
     {
+        var fromAnotherRoom = false;
         if (player.Room is { } current && !ReferenceEquals(current, room))
         {
+            fromAnotherRoom = true;
             // A connection is in at most one Room: leave the old one first, without a RoomLeft that
             // could arrive after the new Room's RoomJoined.
             ReleaseSeatLocked(current, player);
@@ -352,7 +354,30 @@ internal sealed class RoomManager : IAsyncDisposable
         }
 
         player.Room = room;
-        room.Post(new JoinCommand(player, client, requestId, components));
+        player.JoinEpoch++;
+        room.Post(new JoinCommand(player, client, requestId, components, player.JoinEpoch, fromAnotherRoom));
+    }
+
+    /// <summary>
+    /// Runs <paramref name="commit"/> (the join's Net Id write and its <c>RoomJoined</c>) under the
+    /// manager's lock when <paramref name="join"/> is still the Player's latest reservation, so no
+    /// newer reservation can slip in between the check and the answer.
+    /// </summary>
+    /// <param name="join">The join being applied.</param>
+    /// <param name="commit">What the Room does to apply it.</param>
+    /// <returns>False when a newer reservation superseded the join: nothing ran.</returns>
+    internal bool TryCommitJoin(JoinCommand join, Action commit)
+    {
+        lock (_gate)
+        {
+            if (join.Player.JoinEpoch != join.Epoch)
+            {
+                return false;
+            }
+
+            commit();
+            return true;
+        }
     }
 
     /// <summary>

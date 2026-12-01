@@ -21,6 +21,10 @@ internal static partial class RoomsLog
     [LoggerMessage(Level = LogLevel.Information, Message = "Player {PlayerId} joined Room {RoomId} on {ConnectionId}; Player Character Net Id {NetId}")]
     public static partial void PlayerJoined(ILogger logger, int playerId, string roomId, string connectionId, uint netId);
 
+    /// <summary>A join was superseded by a newer reservation of the same Player before it applied; it was not applied.</summary>
+    [LoggerMessage(Level = LogLevel.Debug, Message = "Player {PlayerId}: join of Room {RoomId} (request {RequestId}) superseded by a newer join; skipped")]
+    public static partial void JoinSuperseded(ILogger logger, int playerId, string roomId, uint requestId);
+
     /// <summary>A Player left a Room.</summary>
     [LoggerMessage(Level = LogLevel.Information, Message = "Player {PlayerId} left Room {RoomId} ({Reason})")]
     public static partial void PlayerLeft(ILogger logger, int playerId, string roomId, string reason);

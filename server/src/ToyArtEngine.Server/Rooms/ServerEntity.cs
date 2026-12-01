@@ -95,6 +95,18 @@ internal sealed class ServerEntity
     /// <summary>Server Unix ms of the last accepted update (the speed check's time base).</summary>
     public long LastAcceptedTimeMs { get; set; }
 
+    /// <summary>
+    /// The transform the speed check measures from in <see cref="StepTick"/>: the one accepted before
+    /// that Tick (or a placement or teleport target in it). Null until the first accepted state.
+    /// </summary>
+    public TransformState? StepStartTransform { get; set; }
+
+    /// <summary>Server Unix ms of <see cref="StepStartTransform"/>.</summary>
+    public long StepStartTimeMs { get; set; }
+
+    /// <summary>The server Tick the step origin belongs to; null before the first accepted state.</summary>
+    public uint? StepTick { get; set; }
+
     /// <summary>Server Unix ms of the last accepted teleport-flagged update; <see cref="long.MinValue"/> when none.</summary>
     public long LastTeleportTimeMs { get; set; } = long.MinValue;
 

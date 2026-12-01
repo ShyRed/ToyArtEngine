@@ -32,6 +32,7 @@ public sealed class ComponentLimitTests
         Assert.False(entity.Components.ContainsKey(65));
         var rejected = Assert.Single(kit.Logs.Lines, line => line.Message.StartsWith("TAE8912", StringComparison.Ordinal));
         Assert.Contains("already holds 64 Components", rejected.Message, StringComparison.Ordinal);
+        Assert.Equal(1, kit.Metrics.Sum("toyart.realtime.rejected", "reason=tooManyComponents"));
 
         var spawn = cb.Snapshots.SelectMany(snapshot => snapshot.Spawns).Single(candidate => candidate.NetId == joined.PlayerNetId);
         Assert.Equal(64, spawn.Components.Length);

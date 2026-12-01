@@ -26,11 +26,13 @@ internal sealed class RoomMember
     /// <param name="player">The Player.</param>
     /// <param name="client">Its connection.</param>
     /// <param name="netId">The Net Id of its Player Character record.</param>
-    public RoomMember(Player player, IRoomClient client, uint netId)
+    /// <param name="synced">False when owned updates meant for the Player's previous Room may still arrive.</param>
+    public RoomMember(Player player, IRoomClient client, uint netId, bool synced)
     {
         Player = player;
         Client = client;
         NetId = netId;
+        Synced = synced;
     }
 
     /// <summary>The Player.</summary>
@@ -41,6 +43,12 @@ internal sealed class RoomMember
 
     /// <summary>The Net Id of the Player Character record.</summary>
     public uint NetId { get; }
+
+    /// <summary>
+    /// False after a Room switch until an owned update names <see cref="NetId"/> in this Room's
+    /// Level: earlier updates were sent for the previous Room and are dropped without a log line.
+    /// </summary>
+    public bool Synced { get; set; }
 
     /// <summary>Server Unix ms when the connection dropped; null while connected.</summary>
     public long? DisconnectedAtMs { get; set; }

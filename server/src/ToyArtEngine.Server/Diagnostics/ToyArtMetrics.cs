@@ -43,7 +43,7 @@ public sealed class ToyArtMetrics
     /// <summary><c>toyart.realtime.bytes</c>: realtime message bytes (tags <c>direction</c>, <c>type</c>).</summary>
     internal const string RealtimeBytes = "toyart.realtime.bytes";
 
-    /// <summary><c>toyart.realtime.rejected</c>: rejected messages or parts (tag <c>reason</c>: <c>tooLarge</c>, <c>malformed</c>, <c>notOwner</c>, <c>rateLimited</c>, <c>componentTooLarge</c>).</summary>
+    /// <summary><c>toyart.realtime.rejected</c>: rejected messages or parts (tag <c>reason</c>: <c>tooLarge</c>, <c>malformed</c>, <c>notOwner</c>, <c>rateLimited</c>, <c>componentTooLarge</c>, <c>tooManyComponents</c>).</summary>
     internal const string RealtimeRejected = "toyart.realtime.rejected";
 
     /// <summary><c>toyart.realtime.corrections</c>: Corrections sent (tag <c>reason</c>: <c>speed</c>, <c>teleport</c>, <c>outOfBounds</c>).</summary>
@@ -148,7 +148,7 @@ public sealed class ToyArtMetrics
     }
 
     /// <summary>Records <c>toyart.realtime.rejected</c>.</summary>
-    /// <param name="reason"><c>"tooLarge"</c>, <c>"malformed"</c>, <c>"notOwner"</c>, <c>"rateLimited"</c> or <c>"componentTooLarge"</c>.</param>
+    /// <param name="reason"><c>"tooLarge"</c>, <c>"malformed"</c>, <c>"notOwner"</c>, <c>"rateLimited"</c>, <c>"componentTooLarge"</c> or <c>"tooManyComponents"</c>.</param>
     internal void RecordRealtimeRejected(string reason) =>
         _realtimeRejected.Add(1, new KeyValuePair<string, object?>("reason", reason));
 

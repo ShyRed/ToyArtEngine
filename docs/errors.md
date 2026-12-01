@@ -2139,13 +2139,16 @@ tween(world, toy, "mesh.offset.rotationDeg.y", { by: 90, duration: 1 }); // Afte
 
 ## TAE8912 Component blob rejected
 
-- Level: warning log (counter `toyart.realtime.rejected`, reason `componentTooLarge`); the blob is
+- Level: warning log, at most once per 10 s per Player, Net Id and code (counter
+  `toyart.realtime.rejected`, reason `componentTooLarge` or `tooManyComponents`); the blob is
   dropped, the rest of the update applies
 - Factory: `ServerErrors.ComponentBlobRejected` in `ToyArtEngine.Server`
 - Raised by: an opaque Component blob larger than `ToyArt:Realtime:MaxComponentBytes` (default 4096,
-  also the hard limit), or a Component id that is not in the Room's Component name table
-- Fix: keep replicated Components small (the client warns with TAE8109 first) and declare every
-  replicated Component name when joining (the engine does).
+  also the hard limit), a Component id that is not in the Room's Component name table, or a new
+  Component id on an Entity that already holds 64 Components
+- Fix: keep replicated Components small (the client warns with TAE8109 first), replicate at most 64
+  Components per Entity, and declare every replicated Component name when joining (the engine
+  does).
 
 <a id="tae8913"></a>
 

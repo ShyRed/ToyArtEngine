@@ -14,7 +14,12 @@ internal abstract record RoomCommand(Player Player);
 /// <param name="Client">Its connection.</param>
 /// <param name="RequestId">The request to answer.</param>
 /// <param name="Components">Replicated Component names the client declared.</param>
-internal sealed record JoinCommand(Player Player, IRoomClient Client, uint RequestId, string[] Components) : RoomCommand(Player);
+/// <param name="Epoch">The Player's join epoch when the seat was reserved; a later reservation supersedes this join.</param>
+/// <param name="FromAnotherRoom">
+/// True when the Player sat in another Room at the reservation: owned updates for the old Room may
+/// still be in flight, so the member ignores updates until the client reports its new Net Id in this Room's Level.
+/// </param>
+internal sealed record JoinCommand(Player Player, IRoomClient Client, uint RequestId, string[] Components, int Epoch, bool FromAnotherRoom) : RoomCommand(Player);
 
 /// <summary>The Player leaves: its Entities despawn now.</summary>
 /// <param name="Player">The leaving Player.</param>
