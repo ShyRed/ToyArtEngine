@@ -10,6 +10,7 @@
 
 import { assert, assertEquals } from "@std/assert";
 import { captureLogs } from "@toyart/core";
+import { teleport } from "@toyart/physics";
 import { defineLevel } from "@toyart/world";
 import { KIT_GRID_COLLIDER_NAME } from "@toyart/procgen";
 import type { HeadlessGame } from "../../mod.ts";
@@ -188,6 +189,29 @@ Deno.test("characters are held until the colliders exist, then whenReady resolve
   }
 });
 
+Deno.test("a held character follows a teleport (the server's spawn) and is held there", async () => {
+  const { game } = await criticalTestGame();
+  try {
+    const character = game.world.spawn({
+      transform: { position: { x: 32, y: 6, z: 32 } },
+      characterController: {},
+    });
+    useSetting(game, testSetting());
+    game.step(2); // holding, the Level position recorded
+    teleport(game.world, character.id, { x: 12, y: 1.5, z: 20 }); // RoomJoined.spawn's correction
+    game.step(1); // the hold adopts the spawn (after this Tick's few millimetres of gravity)
+    const adopted = { ...character.transform.position };
+    game.step(30);
+    const { x, y, z } = character.transform.position;
+    assertEquals({ x, z }, { x: 12, z: 20 }, "held at the spawn, not back at the Level's");
+    assert(Math.abs(adopted.y - 1.5) < 0.05, `adopted y ${adopted.y}`);
+    assertEquals(y, adopted.y, "held against gravity at the spawn");
+    assertEquals(game.critical.stats().held, 1);
+  } finally {
+    game.stop();
+  }
+});
+
 Deno.test("the hold ends after 10 s with TAE9022, and on CriticalUnavailable with TAE9021", async () => {
   const { game, store } = await criticalTestGame();
   const logs = captureLogs();
@@ -228,6 +252,26 @@ Deno.test("after a regeneration, characters below the new terrain are lifted ont
     game.step(1);
     const feet = character.transform.position.y - 0.5;
     assert(feet >= 3, `feet at ${feet}`);
+  } finally {
+    game.stop();
+  }
+});
+
+Deno.test("a character held below the terrain stands on it when the hold ends", async () => {
+  const { game, store } = await criticalTestGame();
+  try {
+    const character = game.world.spawn({
+      transform: { position: { x: 10, y: 2.05, z: 10 } }, // the server's spawn: ground + 0.05 m
+      characterController: { height: 1 },
+    });
+    useSetting(game, testSetting());
+    game.step(2);
+    store.set(testChunk(1, { terrain: testTerrain(2) }));
+    game.step(1);
+    game.step(1);
+    await game.critical.whenReady();
+    const feet = character.transform.position.y - 0.5;
+    assert(Math.abs(feet - 2.05) < 0.02, `feet at ${feet}`);
   } finally {
     game.stop();
   }

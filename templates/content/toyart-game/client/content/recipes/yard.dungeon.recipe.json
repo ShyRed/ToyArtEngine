@@ -59,6 +59,7 @@
         "layout": "maze",
         "objects": [
           {
+            "type": "tree",
             "count": [
               6,
               10
@@ -70,10 +71,10 @@
             },
             "recipe": "tree.round-oak",
             "spacing": 2.5,
-            "type": "tree",
             "where": "outside"
           },
           {
+            "type": "rock",
             "count": [
               6,
               10
@@ -84,10 +85,10 @@
             },
             "recipe": "rock.boulder",
             "spacing": 2,
-            "type": "rock",
             "where": "outside"
           },
           {
+            "type": "chest",
             "count": 3,
             "loot": "chest.common",
             "proxy": {
@@ -100,7 +101,6 @@
             },
             "recipe": "",
             "spacing": 1.5,
-            "type": "chest",
             "where": "rooms"
           }
         ],

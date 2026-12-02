@@ -120,8 +120,11 @@ export const OreVeinsData = criticalData(10400, "OreVeinsData", "Ore nodes of on
 ```
 
 Codegen emits the C# record and a `CriticalDataDescriptor` on both sides
-(`OreVeinsDataDescriptor`); the server registers it for `CriticalPayload.From`/`As`, and the client
-decodes such outputs into `{ kind: "game", tag, name, data }`. The engine's own payloads
+(`OreVeinsDataDescriptor`); the server registers it for `CriticalPayload.From`/`As`. On the client,
+register the descriptor once with `game.room.realtime?.registerCriticalData(OreVeinsDataDescriptor)`
+(it returns a function that unregisters it); outputs then decode into
+`{ kind: "game", tag, name, data }`, while an unregistered tag logs TAE8119 once and keeps
+`data: undefined`. The engine's own payloads
 (`TerrainData` 200, `LayoutData` 201, `PlacementData` 202) use tags 200–299. Writing the Generator:
 [critical-generators.md](critical-generators.md).
 

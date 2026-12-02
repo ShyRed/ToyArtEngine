@@ -13,17 +13,14 @@
  */
 
 import type { CriticalDataStore, Entity, EntityId, Vec3, World } from "@toyart/core";
+import type { LevelRecipeSetting } from "@toyart/world";
 import { realtimeGlueOf } from "../net/realtime_glue.ts";
 
 /**
  * A Level Recipe setting (`settings.recipe`, M12 §5.1): Recipe name, world seed (uint32) and
- * `"<stepId>.<param>"` overrides. Same shape as `@toyart/world`'s `LevelRecipeSetting`.
+ * `"<stepId>.<param>"` overrides; `@toyart/world`'s `LevelRecipeSetting`.
  */
-export interface LevelRecipeSettingData {
-  readonly name: string;
-  readonly seed: number;
-  readonly overrides: Readonly<Record<string, number | string | boolean>>;
-}
+export type LevelRecipeSettingData = LevelRecipeSetting;
 
 /** Hold timeout of §13.4 (TUNED): characters are released after this without Critical Data. */
 export const CRITICAL_HOLD_TIMEOUT_MS = 10_000;

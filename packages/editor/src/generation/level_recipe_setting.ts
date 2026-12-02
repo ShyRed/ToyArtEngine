@@ -6,24 +6,12 @@
  * @module
  */
 
-import type { LevelSettings } from "@toyart/world";
+import type { LevelRecipeSetting, LevelSettings } from "@toyart/world";
+
+export type { LevelRecipeSetting } from "@toyart/world";
 
 /** One override value of a Level Recipe (M11 override keys `<stepId>.<param>`). */
 export type LevelRecipeOverrideValue = number | string | boolean;
-
-/**
- * A Level's `settings.recipe` (M12 §5.1): the Recipe name, the world seed (uint32) and the
- * overrides by `<stepId>.<param>` key. The structural twin of `@toyart/world`'s
- * `LevelRecipeSetting`.
- */
-export interface LevelRecipeSetting {
-  /** A Recipe name (`<kind>.<name>`, M11 §6.1). */
-  readonly name: string;
-  /** World seed, uint32. */
-  readonly seed: number;
-  /** `<stepId>.<param>` → value. */
-  readonly overrides: Readonly<Record<string, LevelRecipeOverrideValue>>;
-}
 
 /** What `game.critical.preview` answers (M12 §13.5). */
 export interface CriticalPreviewResult {
@@ -48,7 +36,7 @@ function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
  * it (TAE7312).
  */
 export function recipeSettingOf(settings: LevelSettings | undefined): LevelRecipeSetting | null {
-  const recipe = (settings as { readonly recipe?: unknown } | undefined)?.recipe;
+  const recipe: unknown = settings?.recipe;
   if (!isRecord(recipe) || typeof recipe.name !== "string" || typeof recipe.seed !== "number") {
     return null;
   }
@@ -68,9 +56,7 @@ export function recipeSettingOf(settings: LevelSettings | undefined): LevelRecip
  * Recipe stays as it was saved before M12).
  */
 export function recipeSettingsPatch(setting: LevelRecipeSetting | null): Partial<LevelSettings> {
-  // `LevelSettings.recipe` becomes `LevelRecipeSetting | null` with Level format v4 (stream D);
-  // the patch is written structurally until then.
-  return { recipe: setting ?? undefined } as unknown as Partial<LevelSettings>;
+  return { recipe: setting ?? undefined };
 }
 
 /** `setting` with override `key` set to `value`, or removed with `undefined`. */

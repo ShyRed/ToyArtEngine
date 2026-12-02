@@ -25,8 +25,9 @@ internal static class CriticalGenerationServices
         services.TryAddSingleton<CriticalGenerationService>();
         services.TryAddSingleton<ICriticalDataProvider>(provider => provider.GetRequiredService<CriticalGenerationService>());
 
-        // The built-in Generators (AddCriticalGenerator<…>) and the built-in ICriticalOutputValidator
-        // (§8, §8.4) register here.
+        // The built-in Generators (§8) and their output validator (§8.4).
+        BuiltInCriticalGenerators.Add(services);
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<ICriticalOutputValidator, BuiltInOutputValidator>());
 
         // Hosted: built (and so the registry checked for TAE8942) at start; stopped before the Rooms.
         services.AddHostedService(provider => provider.GetRequiredService<CriticalGenerationService>());

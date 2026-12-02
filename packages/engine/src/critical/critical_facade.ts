@@ -67,14 +67,6 @@ export interface GameCriticalFacade {
   stats(): CriticalStats;
 }
 
-/** The RealtimeClient method of M12 §11.2 the preview calls. */
-interface CriticalParamsSender {
-  sendCriticalParams(
-    level: string,
-    setting: LevelRecipeSettingData | null,
-  ): Promise<CriticalPreviewResult>;
-}
-
 /** Creates `game.critical` for `world`. */
 export function createCriticalFacade(world: World): GameCriticalFacade {
   const current = (): CriticalChunk | undefined => {
@@ -118,11 +110,8 @@ export function createCriticalFacade(world: World): GameCriticalFacade {
     whenReady: () => whenCriticalReady(world),
     preview(setting) {
       const room = realtimeGlueOf(world)?.room;
-      const client = room?.realtime as unknown as Partial<CriticalParamsSender> | null | undefined;
-      if (
-        criticalConnectivityOf(world) !== "inRoom" || room?.info == null ||
-        typeof client?.sendCriticalParams !== "function"
-      ) {
+      const client = room?.realtime;
+      if (criticalConnectivityOf(world) !== "inRoom" || room?.info == null || client == null) {
         return Promise.reject(engineErrors.previewNeedsRoom({}));
       }
       return client.sendCriticalParams(room.info.level, setting);

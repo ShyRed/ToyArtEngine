@@ -47,7 +47,7 @@ internal sealed record PlacementKind(
     public static long Footprint(ProxyShape proxy) => proxy.Kind switch
     {
         ProxyKind.Sphere or ProxyKind.Capsule => proxy.XMm,
-        ProxyKind.Box => BuiltInMath.CeilDiv(BuiltInMath.Isqrt(((long)proxy.XMm * proxy.XMm) + ((long)proxy.ZMm * proxy.ZMm)) + 1, 2),
+        ProxyKind.Box => BuiltInMath.CeilDiv(IntGeometry.Isqrt(((long)proxy.XMm * proxy.XMm) + ((long)proxy.ZMm * proxy.ZMm)) + 1, 2),
         _ => 0,
     };
 

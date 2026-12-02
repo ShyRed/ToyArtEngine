@@ -1,9 +1,9 @@
 using System.Text;
-using System.Text.Encodings.Web;
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 using ToyArtEngine.Server.Generation.Critical;
 using ToyArtEngine.Server.Generation.Critical.BuiltIn;
+using ToyArtEngine.Server.Generation.Critical.Internal;
 using ToyArtEngine.Server.Tests.TestServer;
 using Xunit;
 
@@ -21,7 +21,7 @@ public sealed class CriticalCatalogTests
     [Fact]
     public void TheCatalogFileMatchesTheBuiltInGenerators()
     {
-        var expected = Catalog(BuiltInCriticalGenerators.Create());
+        var expected = CriticalCatalog.ToJson(BuiltInCriticalGenerators.Create());
         if (CriticalGoldenTests.UpdateMode)
         {
             File.WriteAllText(CatalogPath, expected, new UTF8Encoding(false));
@@ -67,75 +67,5 @@ public sealed class CriticalCatalogTests
                 }
             }
         }
-    }
-
-    /// <summary>The catalog document: generators sorted by name, absent optional fields omitted.</summary>
-    internal static string Catalog(IEnumerable<ICriticalGenerator> generators)
-    {
-        using var stream = new MemoryStream();
-        using (var writer = new Utf8JsonWriter(stream, new JsonWriterOptions { Indented = true, NewLine = "\n", Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping }))
-        {
-            writer.WriteStartObject();
-            writer.WriteStartArray("generators");
-            foreach (var generator in generators.OrderBy(generator => generator.Name, StringComparer.Ordinal))
-            {
-                writer.WriteStartObject();
-                writer.WriteString("name", generator.Name);
-                writer.WriteNumber("version", generator.Version);
-                writer.WriteString("doc", generator.Doc);
-                writer.WriteNumber("dataTag", generator.DataTag);
-                writer.WriteString("output", generator.DataTag switch { 200 => "terrain", 201 => "layout", 202 => "placements", _ => "game" });
-                writer.WriteStartArray("params");
-                foreach (var spec in generator.Params)
-                {
-                    WriteParam(writer, spec);
-                }
-
-                writer.WriteEndArray();
-                writer.WriteEndObject();
-            }
-
-            writer.WriteEndArray();
-            writer.WriteEndObject();
-        }
-
-        return Encoding.UTF8.GetString(stream.ToArray()) + "\n";
-    }
-
-    private static void WriteParam(Utf8JsonWriter writer, CriticalParamSpec spec)
-    {
-        writer.WriteStartObject();
-        writer.WriteString("name", spec.Name);
-        writer.WriteString("kind", spec.Kind.ToString().ToLowerInvariant());
-        writer.WriteString("doc", spec.Doc);
-        writer.WritePropertyName("default");
-        writer.WriteRawValue(spec.Default.Text);
-        if (spec.Min is { } min)
-        {
-            writer.WriteNumber("min", min);
-        }
-
-        if (spec.Max is { } max)
-        {
-            writer.WriteNumber("max", max);
-        }
-
-        if (spec.Unit is { } unit)
-        {
-            writer.WriteString("unit", unit);
-        }
-
-        if (spec.Values is { } values)
-        {
-            writer.WriteStartArray("values");
-            foreach (var value in values)
-            {
-                writer.WriteStringValue(value);
-            }
-
-            writer.WriteEndArray();
-        }
-
-        writer.WriteEndObject();
     }
 }

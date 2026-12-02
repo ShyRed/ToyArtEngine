@@ -76,6 +76,28 @@ public sealed class CriticalOutputValidatorTests
         Assert.Contains("more than the limit of 4", error.Message, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void TheServiceValidatorChecksPlacementsAgainstTheLayoutTheirParamNames()
+    {
+        var layout = CriticalPayload.From(new LayoutData { CellMm = 2000, Columns = 2, Rows = 1, Cells = [LayoutCells.Wall, LayoutCells.Floor] });
+        var placements = CriticalPayload.From(new PlacementData
+        {
+            Objects = [Object(0, "rock", 2200, 1000, new ProxyShape { Kind = ProxyKind.Sphere, XMm = 500 })],
+        });
+        var generator = new PlacementsGenerator();
+        var earlier = new Dictionary<string, CriticalPayload>(StringComparer.Ordinal) { ["rooms"] = layout };
+        var validator = new BuiltInOutputValidator();
+
+        var withLayout = validator.Validate(Context(CriticalHarness.Params(generator, """{ "layout": "rooms" }"""), earlier), placements);
+        var withoutLayout = validator.Validate(Context(CriticalHarness.Params(generator), earlier), placements);
+
+        Assert.Contains(withLayout, problem => problem.Contains("proxy of object 0 overlaps a wall", StringComparison.Ordinal));
+        Assert.Empty(withoutLayout);
+    }
+
+    private static CriticalGenerationContext Context(Server.Generation.Critical.CriticalParams parameters, Dictionary<string, CriticalPayload> earlier) =>
+        new(new Server.World.ChunkKey(0, 0), 1, 2, "placements", parameters, earlier, CancellationToken.None);
+
     private static GameplayObject Object(uint id, string type, int xMm, int zMm, ProxyShape proxy) =>
         new() { Id = id, Type = type, XMm = xMm, ZMm = zMm, Proxy = proxy };
 }

@@ -123,4 +123,9 @@ export interface EditorHost {
    * returns to the document's setting. Optional: absent, the Generation section previews nothing.
    */
   criticalPreview?(setting: LevelRecipeSetting | null): Promise<CriticalPreviewResult>;
+  /**
+   * Tells the engine the Edit State's working Level Recipe setting (M12 §14), so cosmetic override
+   * edits show at once, locally; `undefined` returns to the document's setting. Optional.
+   */
+  setWorkingLevelRecipe?(setting: LevelRecipeSetting | null | undefined): void;
 }

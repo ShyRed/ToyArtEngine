@@ -7421,7 +7421,7 @@
   },
   "$id": "level.schema.json",
   "additionalProperties": false,
-  "description": "A Level document (level v3): settings, Chunk Key, Level Script and entity entries.",
+  "description": "A Level document (level v4): settings, Chunk Key, Level Script and entity entries.",
   "properties": {
     "$schema": {
       "type": "string"
@@ -7430,7 +7430,7 @@
       "const": "level"
     },
     "formatVersion": {
-      "const": 3
+      "const": 4
     },
     "id": {
       "type": "string",
@@ -7576,7 +7576,53 @@
           ]
         },
         "recipe": {
-          "type": "null"
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "maxLength": 128,
+                  "pattern": "^[a-z][a-z0-9-]*(\\.[a-z][a-z0-9-]*)+$"
+                },
+                "overrides": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "oneOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "boolean"
+                      },
+                      {
+                        "type": "string",
+                        "maxLength": 256
+                      }
+                    ]
+                  },
+                  "maxProperties": 256,
+                  "propertyNames": {
+                    "pattern": "^[a-z][A-Za-z0-9]*\\.[a-z][A-Za-z0-9]*$"
+                  }
+                },
+                "seed": {
+                  "type": "integer",
+                  "maximum": 4294967295,
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "name",
+                "seed",
+                "overrides"
+              ]
+            }
+          ]
         },
         "spawnPoint": {
           "type": "string",

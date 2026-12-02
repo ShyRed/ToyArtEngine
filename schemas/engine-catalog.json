@@ -930,12 +930,13 @@
     },
     {
       "type": "level",
-      "formatVersion": 3,
+      "formatVersion": 4,
       "assetType": "level",
       "fileSuffix": ".level.json",
       "migrations": [
         "Level-wide values move into settings; ids for the Level and every Entity",
-        "Level settings gain bounds, killPlaneY, cameraRig, music and spawnPoint (all optional)"
+        "Level settings gain bounds, killPlaneY, cameraRig, music and spawnPoint (all optional)",
+        "Level settings.recipe may hold a Level Recipe { name, seed, overrides } (null stays null)"
       ],
       "schema": "level.schema.json"
     },
@@ -3253,6 +3254,16 @@
           "max": 20,
           "min": 0.1,
           "unit": "m"
+        },
+        "onLayout": {
+          "default": "any",
+          "doc": "With a critical layout: \"avoid\" walkable cells, \"only\" on walkable cells, or \"any\".",
+          "kind": "enum",
+          "values": [
+            "any",
+            "avoid",
+            "only"
+          ]
         }
       },
       "version": 1
@@ -3564,6 +3575,51 @@
       "version": 1
     },
     {
+      "doc": "Dresses a Chunk's critical terrain: a felt grid mesh with material splat and edge skirts.",
+      "name": "terrainDressing",
+      "output": "mesh",
+      "params": {
+        "bevel": {
+          "default": 0.35,
+          "doc": "Blend width between materials, as a fraction of a cell.",
+          "kind": "number",
+          "max": 1,
+          "min": 0
+        },
+        "materials": {
+          "doc": "Palette Slot per terrain material name (grass, soil, sand, rock by default).",
+          "kind": "record",
+          "value": {
+            "default": "",
+            "kind": "string",
+            "maxLength": 64
+          }
+        },
+        "skirt": {
+          "default": 1.5,
+          "doc": "Depth of the edge skirts below the lowest edge sample.",
+          "kind": "number",
+          "max": 20,
+          "min": 0,
+          "unit": "m"
+        },
+        "source": {
+          "default": "",
+          "doc": "Critical step id of a terrain output (\"\": the first terrain output).",
+          "kind": "string",
+          "maxLength": 32
+        },
+        "step": {
+          "default": 1,
+          "doc": "Sample stride (2 = a quarter of the triangles, for low Quality).",
+          "kind": "integer",
+          "max": 4,
+          "min": 1
+        }
+      },
+      "version": 1
+    },
+    {
       "doc": "One toy primitive (rounded box, cylinder, pill, blob, lathe) fitting a size box.",
       "name": "toyPrimitive",
       "output": "mesh",
@@ -3647,7 +3703,7 @@
     },
     {
       "dependsOn": [],
-      "doc": "The replication Components a Level or Prefab may carry (networked) and the Edit Layer marker (editPlaced); no Systems.",
+      "doc": "The replication Components a Level or Prefab may carry (networked), the Edit Layer marker (editPlaced) and the criticalData Resource (empty offline); no Systems.",
       "name": "netSchema"
     },
     {
@@ -3983,6 +4039,11 @@
       "plugin": "engine"
     },
     {
+      "doc": "The decoded Critical Data of the Room's Level by Chunk (terrain, layout, placements, Game outputs); empty offline, cleared on Room leave and Level change.",
+      "name": "criticalData",
+      "plugin": "netSchema"
+    },
+    {
       "doc": "Immediate-mode debug shapes; a no-op unless debug drawing is on.",
       "name": "debugDraw",
       "plugin": "core"
@@ -4306,11 +4367,24 @@
       "plugin": "engine"
     },
     {
+      "after": [
+        "physicsWriteback"
+      ],
+      "before": [
+        "core.hierarchy"
+      ],
+      "doc": "Holds the characters this client simulates until the Level's Critical Data colliders exist, and lifts them out of the ground after a regeneration.",
+      "name": "engine.criticalHold",
+      "order": 13,
+      "phase": "postTick",
+      "plugin": "engine"
+    },
+    {
       "after": [],
       "before": [],
       "doc": "Computes child transforms from their parent's transform and local offsets.",
       "name": "core.hierarchy",
-      "order": 13,
+      "order": 14,
       "phase": "postTick",
       "plugin": "core"
     },
@@ -4367,10 +4441,23 @@
       "after": [
         "engine.settingsSave"
       ],
-      "before": [],
-      "doc": "Keeps runtime fixed box colliders (Entities without a uid, never saved) for the cells of every kitGrid Entity.",
-      "name": "engine.kitColliders",
+      "before": [
+        "engine.kitColliders"
+      ],
+      "doc": "Keeps runtime Entities built from the Level's Critical Data (Level Recipe, terrain and proxy colliders, walls, layout Kit Grids); no uid, never saved.",
+      "name": "engine.criticalContent",
       "order": 4,
+      "phase": "postRender",
+      "plugin": "engine"
+    },
+    {
+      "after": [
+        "engine.settingsSave"
+      ],
+      "before": [],
+      "doc": "Keeps runtime fixed box colliders (Entities without a uid, never saved) for the cells of every kitGrid Entity without criticalInput.",
+      "name": "engine.kitColliders",
+      "order": 5,
       "phase": "postRender",
       "plugin": "engine"
     }

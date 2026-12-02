@@ -80,7 +80,7 @@ internal sealed class TerrainGenerator : ICriticalGenerator
             for (var column = 0; column < samples; column++)
             {
                 var xMm = SampleOffset(column, samples);
-                var noise = BuiltInMath.Fractal(noiseSeed, originX + xMm, originZ + zMm, featureMm, octaves, roughnessPermille);
+                var noise = IntNoise.Fractal(noiseSeed, originX + xMm, originZ + zMm, featureMm, octaves, roughnessPermille).Raw;
                 var height = baseMm + ((noise * amplitudeMm) >> 16);
                 if (layout is not null)
                 {
@@ -108,7 +108,7 @@ internal sealed class TerrainGenerator : ICriticalGenerator
             return layout.FloorMm;
         }
 
-        var distance = BuiltInMath.Isqrt(distanceSquared);
+        var distance = IntGeometry.Isqrt(distanceSquared);
         return layout.FloorMm + ((height - layout.FloorMm) * distance / blendMm);
     }
 
@@ -134,7 +134,7 @@ internal sealed class TerrainGenerator : ICriticalGenerator
                 var index = (row * samples) + column;
                 var xMm = SampleOffset(column, samples);
                 byte material = 0;
-                if (BuiltInMath.ValueNoise(soilSeed, originX + xMm, originZ + zMm, featureMm) * 10L > 7L * BuiltInMath.One)
+                if (IntNoise.Value(soilSeed, originX + xMm, originZ + zMm, featureMm).Raw * 10L > 7L * Fixed16.OneRaw)
                 {
                     material = Soil;
                 }

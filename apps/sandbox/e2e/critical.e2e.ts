@@ -109,21 +109,30 @@ async function walksAndCollides(page: Page): Promise<void> {
         };
       };
     }).game.physics;
-    const top = physics.raycast(
+    // A RaycastHit is reused by the next raycast: copy each point before the next query.
+    const copy = (hit: { point: { x: number; y: number; z: number } } | null) =>
+      hit === null ? null : { ...hit.point };
+    const top = copy(physics.raycast(
       { x: tree.center.x, y: tree.center.y + 10, z: tree.center.z },
       { x: 0, y: -1, z: 0 },
       20,
-    );
-    const side = physics.raycast(
+    ));
+    const side = copy(physics.raycast(
       { x: tree.center.x - 2, y: tree.center.y, z: tree.center.z },
       { x: 1, y: 0, z: 0 },
       4,
-    );
-    return { tree, top: top?.point ?? null, side: side?.point ?? null };
+    ));
+    return { tree, top, side };
   });
   const { tree } = hits;
-  assert(hits.top !== null && Math.abs(hits.top.y - (tree.center.y + tree.size.y / 2)) < 0.05);
-  assert(hits.side !== null && Math.abs(hits.side.x - (tree.center.x - tree.size.x / 2)) < 0.05);
+  assert(
+    hits.top !== null && Math.abs(hits.top.y - (tree.center.y + tree.size.y / 2)) < 0.05,
+    `ray from above: ${JSON.stringify(hits)}`,
+  );
+  assert(
+    hits.side !== null && Math.abs(hits.side.x - (tree.center.x - tree.size.x / 2)) < 0.05,
+    `ray from the side: ${JSON.stringify(hits)}`,
+  );
 }
 
 /** Step 3: a critical change on A reaches B within the budget. */

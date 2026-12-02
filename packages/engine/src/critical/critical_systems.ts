@@ -106,7 +106,10 @@ export function createCriticalHoldSystem(): AnySystemDefinition {
       }
       if (!runtime.holding) return;
       if (runtime.revision > 0 && time.tick >= runtime.builtAtTick) {
-        markCriticalReady(runtime); // the colliders got their bodies in this Tick's physics.sync
+        // The colliders got their bodies in this Tick's physics.sync. A character held below the
+        // terrain (the server's spawn is its feet + 0.05 m, §10.3) is lifted onto it first.
+        liftCharacters(world, runtime, characters);
+        markCriticalReady(runtime);
         return;
       }
       if (runtime.holdStart < 0) runtime.holdStart = time.tick;
@@ -127,6 +130,14 @@ export function createCriticalHoldSystem(): AnySystemDefinition {
   });
 }
 
+/**
+ * A held character found farther than this from its held position (m) was moved by something
+ * else between two held Ticks: the server's spawn (`RoomJoined.spawn`, M12 §10.3) or another
+ * teleport. The hold then keeps it there instead (§13.4 "its spawn (or current) position"). One
+ * Tick from zero velocity moves a character far less (gravity ≈ 3 mm, walking ≈ 0.1 m).
+ */
+export const HOLD_FOLLOW_DISTANCE_M = 0.5;
+
 /** Keeps every simulated character at its held position with zero velocity. */
 function holdCharacters(
   world: World,
@@ -141,6 +152,15 @@ function holdCharacters(
     if (held === undefined) {
       held = { x: position.x, y: position.y, z: position.z };
       runtime.held.set(character.id, held);
+    } else {
+      const dx = position.x - held.x;
+      const dy = position.y - held.y;
+      const dz = position.z - held.z;
+      if (dx * dx + dy * dy + dz * dz > HOLD_FOLLOW_DISTANCE_M * HOLD_FOLLOW_DISTANCE_M) {
+        held.x = position.x;
+        held.y = position.y;
+        held.z = position.z;
+      }
     }
     teleport(world, character.id, held);
   }
