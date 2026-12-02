@@ -23,6 +23,8 @@
     <!-- The QA-06 protocol fixtures and the shared quantization vectors (M09 contract sections 3.4 and 6). -->
     <None Include="..\..\..\schemas\fixtures\protocol\messages.json" Link="TestData\protocol-messages.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\..\schemas\fixtures\protocol\game-payloads.json" Link="TestData\game-payloads.json" CopyToOutputDirectory="PreserveNewest" />
+    <!-- M12 contract section 11.2: one CriticalData message with every built-in payload (written by the TS side). -->
+    <None Include="..\..\..\packages\net\src\critical\testdata\critical-data.json" Link="TestData\critical-data.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\..\schemas\fixtures\net-quantization.json" Link="TestData\net-quantization.json" CopyToOutputDirectory="PreserveNewest" />
     <!-- The TS Asset ID rule (ASSET_ID_PATTERN), so DocumentIds is checked against the one source. -->
     <None Include="..\..\..\packages\assets\src\asset_id.ts" Link="TestData\asset_id.ts" CopyToOutputDirectory="PreserveNewest" />

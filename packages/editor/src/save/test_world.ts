@@ -23,7 +23,7 @@ export function testLevel(
   }
   return {
     type: "level",
-    formatVersion: 3,
+    formatVersion: 4,
     id: "level.test-yard",
     name: "testYard",
     componentVersions: versions,

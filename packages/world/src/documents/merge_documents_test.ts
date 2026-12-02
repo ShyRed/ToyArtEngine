@@ -11,7 +11,7 @@ function level(
 ): LevelDocument {
   return {
     type: "level",
-    formatVersion: 3,
+    formatVersion: 4,
     id: "level.merge",
     name: "merge",
     componentVersions: { mesh: 1, transform: 1 },

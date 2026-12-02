@@ -5,7 +5,12 @@
  * @module
  */
 
-import { deriveSeed, field, SeededRandom } from "@toyart/core";
+import { deriveSeed, field, layoutCellAt, type LayoutGrid, SeededRandom } from "@toyart/core";
+import {
+  CHUNK_CENTRE_OFFSET,
+  firstLayout,
+  isWalkableCell,
+} from "../critical/critical_recipe_input.ts";
 import { defineGenerator } from "../generator.ts";
 import { valueNoise2 } from "../mesh/noise.ts";
 import type { RecipeInput, ScatterPoints } from "../recipes/recipe_document.ts";
@@ -27,7 +32,10 @@ const CLUMP_SOFTNESS = 0.2;
  * [0, 1) from its seed (`objectSeed(seed, generation index)`).
  *
  * Params (default, range): `minDistance` m 0.1..20 (1), `density` 0..1 (1), `clumping` 0..1 (0),
- * `clumpScale` m 1..64 (8), `margin` m 0..10 (0.5), `maxPoints` 1..20000 (5000).
+ * `clumpScale` m 1..64 (8), `margin` m 0..10 (0.5), `maxPoints` 1..20000 (5000), and (M12 §12.2)
+ * `onLayout` ("any"): with a layout in `input.critical`, "avoid" drops points on walkable cells
+ * (floor, corridor, door) and "only" keeps only those; "any" ignores the layout. The check runs
+ * with the avoid shapes, before density and clumping.
  */
 export const decorScatter = defineGenerator({
   name: "decorScatter",
@@ -41,6 +49,10 @@ export const decorScatter = defineGenerator({
     clumpScale: field.number({ default: 8, min: 1, max: 64, unit: "m", doc: "Clump noise size." }),
     margin: field.number({ default: 0.5, min: 0, max: 10, unit: "m", doc: "Border kept empty." }),
     maxPoints: field.integer({ default: 5000, min: 1, max: 20000, doc: "Point budget." }),
+    onLayout: field.enum(["any", "avoid", "only"], {
+      default: "any",
+      doc: 'With a critical layout: "avoid" walkable cells, "only" on walkable cells, or "any".',
+    }),
   },
   run(seed, params, input: Partial<RecipeInput> | undefined): ScatterPoints {
     const size = input?.size ?? DEFAULT_SIZE;
@@ -51,6 +63,7 @@ export const decorScatter = defineGenerator({
       minDistance: params.minDistance,
     });
     const noiseSeed = deriveSeed(seed, "clumping");
+    const layout = params.onLayout === "any" ? undefined : firstLayout(input?.critical);
     const kept: number[] = [];
     const ranks: number[] = [];
     for (let i = 0; i < candidates.length / 2; i++) {
@@ -58,6 +71,7 @@ export const decorScatter = defineGenerator({
       const random = new SeededRandom(objectSeed(seed, i));
       const rank = random.float();
       if (insideAnyAvoidShape(x, z, avoid, params.minDistance / 2)) continue;
+      if (layout !== undefined && !layoutAllows(layout, params.onLayout, x, z)) continue;
       if (params.density < 1 && rank >= params.density) continue;
       if (params.clumping > 0) {
         const noise = (valueNoise2(noiseSeed, x / params.clumpScale, z / params.clumpScale) + 1) /
@@ -79,6 +93,14 @@ export const decorScatter = defineGenerator({
     return { positions, ranks: outRanks };
   },
 });
+
+/** `onLayout` for a Recipe-local point: "only" needs a walkable cell, "avoid" anything else. */
+function layoutAllows(layout: LayoutGrid, onLayout: string, x: number, z: number): boolean {
+  const walkable = isWalkableCell(
+    layoutCellAt(layout, x + CHUNK_CENTRE_OFFSET, z + CHUNK_CENTRE_OFFSET),
+  );
+  return onLayout === "only" ? walkable : !walkable;
+}
 
 /** Indices of the `budget` lowest ranks (ties by index), in their original order. */
 function withinBudget(ranks: readonly number[], budget: number): number[] {

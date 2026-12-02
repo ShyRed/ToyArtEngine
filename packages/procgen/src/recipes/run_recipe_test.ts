@@ -156,7 +156,8 @@ Deno.test("TAE7909 for a critical step without supplied output; supplied output 
   const error = assertThrows(() => runRecipe(ctx, "village.critical", {}));
   assert(isToyArtError(error, "TAE7909"));
   const layout = { positions: new Float32Array([1, 2, 3, 4]), ranks: new Float32Array([0.5, 0.1]) };
-  const output = runRecipe(ctx, "village.critical", { input: { critical: { layout } } });
+  // A supplied output passes through as is (here plain points, not a decoded Critical Data kind).
+  const output = runRecipe(ctx, "village.critical", { input: { critical: { layout } as never } });
   assertEquals(output.batches.length, 1);
   assertEquals([...output.batches[0].ranks], [Math.fround(0.1), 0.5]);
   assertEquals(output.batches[0].transforms[0], 3);

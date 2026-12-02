@@ -25,7 +25,7 @@ export function benchLevel(color = "cream"): Record<string, unknown> {
   }
   return {
     type: "level",
-    formatVersion: 3,
+    formatVersion: 4,
     id: "level.bench",
     name: "bench",
     componentVersions: { mesh: 1, transform: 1 },

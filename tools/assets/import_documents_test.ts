@@ -73,7 +73,7 @@ const crate = {
 
 const room = {
   type: "level",
-  formatVersion: 3,
+  formatVersion: 4,
   id: "level.room",
   name: "room",
   script: "openDoors",
@@ -92,7 +92,7 @@ const room = {
 
 const hall = {
   type: "level",
-  formatVersion: 3,
+  formatVersion: 4,
   id: "level.hall",
   name: "hall",
   componentVersions: {},
@@ -305,7 +305,7 @@ Deno.test("an older formatVersion warns without --migrate; --migrate writes the 
   const migrated = await run([{ file, text: v1Text }], { migrate: true });
   assertEquals([migrated.errors, migrated.warnings], [[], []]);
   const written = JSON.parse(migrated.rewrites[0].text);
-  assertEquals(written.formatVersion, 3);
+  assertEquals(written.formatVersion, 4);
   assertEquals(written.componentVersions.fixtureSpinner, 2);
   const spinner = written.entities.find((entry: Record<string, unknown>) =>
     "fixtureSpinner" in entry

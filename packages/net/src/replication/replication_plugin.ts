@@ -1,6 +1,7 @@
 /**
  * Plugin "net" (M09 contract §10.2, §10.5): Components `netEntity`, `netRemote`, Resource
- * `netTime`, and the Systems
+ * `netTime` (and, M12 §11.2, the `criticalData` Resource reads the client's Critical Data while the
+ * Plugin is set up), and the Systems
  *
  * | System            | Phase      | Order                                    |
  * | ----------------- | ---------- | ---------------------------------------- |
@@ -28,6 +29,7 @@ import {
   type Plugin,
   type World,
 } from "@toyart/core";
+import { CriticalDataView } from "../critical/critical_store.ts";
 import { realtimeErrors } from "../realtime/realtime_errors.ts";
 import { stepCorrection } from "./corrections.ts";
 import { NetEntity, NetRemote, NetTime } from "./net_components.ts";
@@ -81,6 +83,8 @@ export function createReplicationPlugin(options: ReplicationOptions): Plugin {
       attachQueries(world, state);
       attachReplicationState(world, state);
       resolved.client.setDeclaredComponents(resolved.replicate);
+      const critical = criticalViewOf(world);
+      critical?.attach(resolved.client.critical);
       const unsubscribers = [
         ...subscribeToClient(resolved.client, state),
         world.query({ with: ["netRemote"] }).onEntityAdded(
@@ -90,10 +94,18 @@ export function createReplicationPlugin(options: ReplicationOptions): Plugin {
       ];
       return () => {
         for (const unsubscribe of unsubscribers) unsubscribe();
+        critical?.attach(null);
         attachReplicationState(world, null);
       };
     },
   });
+}
+
+/** The `criticalData` Resource (M12 §11.2) when the `netSchema` Plugin registered it, else null. */
+function criticalViewOf(world: World): CriticalDataView | null {
+  if (!world.registry.resources().some((entry) => entry.name === "criticalData")) return null;
+  const value: unknown = world.resource("criticalData");
+  return value instanceof CriticalDataView ? value : null;
 }
 
 /**

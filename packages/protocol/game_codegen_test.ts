@@ -78,6 +78,34 @@ Deno.test("the generated TS declares descriptors, errors, tables and struct code
   }
 });
 
+Deno.test("Critical Data (M12 §3.3): a TS type and descriptor, a C# record registered by AddGameProtocol", async () => {
+  const ts = await text("packages/protocol/testdata/generated/game_protocol.g.ts");
+  for (
+    const line of [
+      "export interface MarbleField {",
+      "export const MarbleFieldDescriptor: CriticalDataDescriptor<MarbleField> = defineCriticalData(",
+      "export const MarbleFieldCodec: PayloadCodec<MarbleField>",
+    ]
+  ) {
+    assertStringIncludes(ts, line);
+  }
+  const cs = await text(
+    "server/tests/ToyArtEngine.Server.Tests/Protocol/Generated/TestGameProtocol.g.cs",
+  );
+  for (
+    const line of [
+      'new(10300, "criticalData", "MarbleField"),',
+      "public static readonly CriticalDataDescriptor<MarbleField> MarbleFieldDescriptor =",
+      "public void RegisterCriticalData()",
+      "global::ToyArtEngine.Server.Generation.Critical.CriticalDataFormats.Register(MarbleFieldDescriptor);",
+    ]
+  ) {
+    assertStringIncludes(cs, line);
+  }
+  const template = await text("templates/content/toyart-game/Server/Generated/GameProtocol.g.cs");
+  assert(!template.includes("RegisterCriticalData"), "no criticalData(): the interface default");
+});
+
 Deno.test("generateGameProtocol writes, then finds nothing stale, then reports a changed file", async () => {
   const dir = await Deno.makeTempDir();
   try {

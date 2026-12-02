@@ -16,6 +16,7 @@ import {
   field,
   type Plugin,
 } from "@toyart/core";
+import { CriticalDataResource } from "../critical/critical_store.ts";
 
 /** Who simulates a networked Entity: a Player (the lowest-RTT one, `delegated`) or the server. */
 export type NetworkedSimulation = "delegated" | "server";
@@ -50,12 +51,17 @@ export const EditPlaced = defineComponent("editPlaced", {
   fields: {},
 });
 
-/** Plugin "netSchema": the authored replication Components, registered in every Game (online or not). */
+/**
+ * Plugin "netSchema": the authored replication Components and the `criticalData` Resource (M12
+ * §11.2), registered in every Game (online or not). Offline the Resource stays empty; the `net`
+ * Plugin points it at its client's Critical Data while it is set up.
+ */
 export const netSchemaPlugin: Plugin = definePlugin({
   name: "netSchema",
   doc:
-    "The replication Components a Level or Prefab may carry (networked) and the Edit Layer marker (editPlaced); no Systems.",
+    "The replication Components a Level or Prefab may carry (networked), the Edit Layer marker (editPlaced) and the criticalData Resource (empty offline); no Systems.",
   components: [Networked, EditPlaced],
+  resources: [CriticalDataResource],
 });
 
 declare module "@toyart/core" {

@@ -23,11 +23,16 @@
  *   ({@link RecipeContent.errorOf}) until a later job succeeds.
  * - The pool is reached only through the `pool` function, first called when a job is submitted
  *   (invariant 7).
+ * - An Entity with `criticalInput` (M12 §12.4) runs with its Chunk's outputs from the
+ *   `criticalData` Resource as `input.critical` (copies, transferred to the worker); without data
+ *   for the Chunk yet it is skipped (no job); a change of `criticalInput` or of the Chunk's
+ *   revision regenerates like a Component change.
  *
  * @module
  */
 
 import {
+  type CriticalDataStore,
   type EntityId,
   type EntityWith,
   equalsData,
@@ -49,6 +54,13 @@ import {
   type KitSetInfo,
   readAvoidSources,
 } from "./avoid_shapes.ts";
+import {
+  criticalJobInput,
+  type CriticalSignature,
+  criticalStoreOf,
+  newCriticalSignature,
+  refreshCriticalSignature,
+} from "./critical_job_input.ts";
 import type { GeneratedSink } from "./generated_types.ts";
 import { DECOR_TAG, groupOf, placementsOf, placesDecor } from "./recipe_placements.ts";
 import { REGENERATE_DEBOUNCE_MS } from "./static_batch_plan.ts";
@@ -58,6 +70,9 @@ export { DECOR_TAG, groupOf, placementsOf };
 
 /** Frames between two avoid-shape checks of an unchanged Recipe Entity (TUNED). */
 export const AVOID_CHECK_FRAMES = 15;
+
+/** The signature of an Entity with `criticalInput` whose Chunk has no Critical Data yet: no job. */
+const AWAITING_CRITICAL = "awaitingCritical";
 
 type RecipeEntity = EntityWith<"transform" | "recipe">;
 type RecipeData = RecipeEntity["recipe"];
@@ -84,6 +99,8 @@ interface Tracked {
   revision: number;
   /** The last job's failure, or null. */
   error: string | null;
+  /** The `criticalInput` part of the signature (M12). */
+  readonly critical: CriticalSignature;
 }
 
 /** What {@link RecipeContent} needs. */
@@ -108,6 +125,8 @@ export class RecipeContent {
   readonly #warned = new Set<string>();
   #inFlight = 0;
   #frame = 0;
+  /** The `criticalData` Resource, looked up once (null: not yet; undefined: not registered). */
+  #critical: CriticalDataStore | undefined | null = null;
   /** The World's avoid sources of the current check Frame (shared by the Entities checking). */
   #sources: { frame: number; list: AvoidSource[] } = { frame: -1, list: [] };
 
@@ -154,6 +173,10 @@ export class RecipeContent {
     for (let index = 0; index < list.length; index++) {
       const tracked = list[index];
       const signature = this.#refresh(tracked);
+      if (signature === AWAITING_CRITICAL) {
+        tracked.dueAt = -1;
+        continue;
+      }
       if (signature === tracked.submitted) {
         tracked.dueAt = -1;
         continue;
@@ -188,6 +211,7 @@ export class RecipeContent {
       inFlight: 0,
       revision: 0,
       error: null,
+      critical: newCriticalSignature(),
     };
     this.#tracked.set(entity.id, tracked);
     this.#list.push(tracked);
@@ -242,10 +266,16 @@ export class RecipeContent {
         changed = true;
       }
     }
-    if (changed) {
+    const critical = refreshCriticalSignature(
+      tracked.critical,
+      tracked.entity.criticalInput,
+      this.#criticalStore(),
+    );
+    if (critical === null) return AWAITING_CRITICAL;
+    if (critical || changed || tracked.signature === AWAITING_CRITICAL) {
       tracked.signature = `${tracked.componentJson}|${closure.json}|${
         avoids ? tracked.avoid : "[]"
-      }`;
+      }${tracked.critical.key}`;
     }
     return tracked.signature;
   }
@@ -281,6 +311,11 @@ export class RecipeContent {
     );
   }
 
+  #criticalStore(): CriticalDataStore | undefined {
+    if (this.#critical === null) this.#critical = criticalStoreOf(this.#context.world);
+    return this.#critical;
+  }
+
   #submit(tracked: Tracked, signature: string): void {
     const { entity } = tracked;
     const id = entity.id;
@@ -299,6 +334,10 @@ export class RecipeContent {
     const pool = this.#context.pool();
     const library = this.#context.recipes;
     const avoids = tracked.closure.avoids && component.avoid === "auto";
+    const marker = entity.criticalInput;
+    const chunk = marker === undefined
+      ? undefined
+      : this.#criticalStore()?.get({ x: marker.chunkX, z: marker.chunkZ });
     const job: GenerationJob = {
       kind: "recipe",
       recipe: component.recipe,
@@ -307,6 +346,7 @@ export class RecipeContent {
       input: {
         size: { x: component.size.x, y: component.size.y },
         avoid: avoids ? JSON.parse(tracked.avoid) : [],
+        ...(chunk === undefined ? {} : { critical: criticalJobInput(chunk) }),
       },
       recipes: this.#closureOf(component),
     };
@@ -314,7 +354,7 @@ export class RecipeContent {
     const revision = ++tracked.revision;
     tracked.inFlight++;
     this.#inFlight++;
-    pool.run(job, { group: groupOf(id) }).then(
+    pool.run(job, { group: groupOf(id), transfer: chunk !== undefined }).then(
       (result) => {
         this.#settle(tracked);
         if (this.#tracked.get(id) !== tracked || tracked.submitted !== signature) return;

@@ -52,6 +52,19 @@ public sealed partial record ItemDef
     public string? Icon { get; init; }
 }
 
+/// <summary>Marbles placed on the table.</summary>
+public sealed partial record MarbleField
+{
+    /// <summary>The <c>cells</c> field.</summary>
+    public byte[] Cells { get; init; } = Array.Empty<byte>();
+
+    /// <summary>The <c>marbles</c> field.</summary>
+    public TablePoint[] Marbles { get; init; } = Array.Empty<TablePoint>();
+
+    /// <summary>The <c>label</c> field.</summary>
+    public string Label { get; init; } = "";
+}
+
 /// <summary>The request of the Game Action CollectMarble.</summary>
 public sealed partial record CollectMarbleRequest
 {
@@ -155,7 +168,7 @@ public sealed class GameProtocol : IGameProtocol
     public const int Version = 1;
 
     /// <summary>First 16 hex chars of SHA-256 over the canonical schema description.</summary>
-    public const string Hash = "2893da418ee6eac6";
+    public const string Hash = "1fc06a5cd7c4f1c9";
 
     /// <inheritdoc/>
     public int ProtocolVersion => Version;
@@ -170,6 +183,7 @@ public sealed class GameProtocol : IGameProtocol
         new(10002, "gameAction", "StoreBlob"),
         new(10100, "entityMessage", "Bump"),
         new(10200, "gameEvent", "MarbleCollected"),
+        new(10300, "criticalData", "MarbleField"),
     ];
 
     /// <summary>Collect a marble. (Game Action, tag 10001)</summary>
@@ -198,6 +212,16 @@ public sealed class GameProtocol : IGameProtocol
     public static readonly EntityMessageDescriptor<BumpMessage> Bump =
         new(10100, "Bump", new PayloadCodec<BumpMessage>(GameProtocolCodecs.ReadBumpMessage, GameProtocolCodecs.WriteBumpMessage));
 
+    /// <summary>Marbles placed on the table. (Critical Data, tag 10300)</summary>
+    public static readonly CriticalDataDescriptor<MarbleField> MarbleFieldDescriptor =
+        new(10300, "MarbleField", new PayloadCodec<MarbleField>(GameProtocolCodecs.ReadMarbleField, GameProtocolCodecs.WriteMarbleField));
+
+    /// <inheritdoc/>
+    public void RegisterCriticalData()
+    {
+        global::ToyArtEngine.Server.Generation.Critical.CriticalDataFormats.Register(MarbleFieldDescriptor);
+    }
+
     /// <summary>The item definitions. (data table, Asset table.items)</summary>
     public static readonly DataTableDescriptor<ItemDef> ItemsTable =
         new("items", "table.items", "id", GameProtocolCodecs.ReadItemDefJson, row => row.Id);
@@ -211,6 +235,9 @@ public sealed class GameProtocol : IGameProtocol
 
     /// <summary>The payload codec of <see cref="ItemDef"/>.</summary>
     public static readonly PayloadCodec<ItemDef> ItemDefCodec = new PayloadCodec<ItemDef>(GameProtocolCodecs.ReadItemDef, GameProtocolCodecs.WriteItemDef);
+
+    /// <summary>The payload codec of <see cref="MarbleField"/>.</summary>
+    public static readonly PayloadCodec<MarbleField> MarbleFieldCodec = new PayloadCodec<MarbleField>(GameProtocolCodecs.ReadMarbleField, GameProtocolCodecs.WriteMarbleField);
 }
 
 /// <summary>The explicit MessagePack, JSON and blob codecs of <see cref="GameProtocol"/> (no reflection).</summary>
@@ -334,6 +361,76 @@ internal static class GameProtocolCodecs
             {
                 writer.WriteNil();
             }
+        }
+        catch (ProtocolMessageException exception)
+        {
+            throw GamePayloadRuntime.Within(exception, at);
+        }
+    }
+
+    /// <summary>Reads one <see cref="MarbleField"/>; fewer fields take defaults, more are skipped.</summary>
+    public static MarbleField ReadMarbleField(ref MessagePackReader reader)
+    {
+        var count = GamePayloadRuntime.ReadFieldCount(ref reader);
+        var at = "";
+        try
+        {
+            at = "cells";
+            var v0 = count > 0 ? GamePayloadRuntime.ReadBytes(ref reader, 64) : Array.Empty<byte>();
+            at = "marbles";
+            var v1 = count > 1 ? ReadTablePointArray8(ref reader) : Array.Empty<TablePoint>();
+            at = "label";
+            var v2 = count > 2 ? GamePayloadRuntime.ReadString(ref reader, 32) : "";
+            at = "";
+            for (var extra = 3; extra < count; extra++)
+            {
+                reader.Skip();
+            }
+
+            return new MarbleField
+            {
+                Cells = v0,
+                Marbles = v1,
+                Label = v2,
+            };
+        }
+        catch (ProtocolMessageException exception)
+        {
+            throw GamePayloadRuntime.Within(exception, at);
+        }
+    }
+
+    /// <summary>Writes <paramref name="value"/> after checking the schema's limits.</summary>
+    public static void WriteMarbleField(ref MessagePackWriter writer, MarbleField value)
+    {
+        GamePayloadRuntime.RequireStruct(value);
+        writer.WriteArrayHeader(3);
+        var at = "";
+        try
+        {
+            at = "cells";
+            GamePayloadRuntime.CheckBytes(value.Cells, 64);
+            writer.Write(value.Cells);
+            at = "marbles";
+            {
+                var items0 = value.Marbles;
+                GamePayloadRuntime.CheckArray(items0, 8);
+                writer.WriteArrayHeader(items0.Length);
+                for (var i0 = 0; i0 < items0.Length; i0++)
+                {
+                    try
+                    {
+                        WriteTablePoint(ref writer, items0[i0]);
+                    }
+                    catch (ProtocolMessageException exception)
+                    {
+                        throw GamePayloadRuntime.Within(exception, i0);
+                    }
+                }
+            }
+            at = "label";
+            GamePayloadRuntime.CheckString(value.Label, 32);
+            writer.Write(value.Label);
         }
         catch (ProtocolMessageException exception)
         {
@@ -784,6 +881,50 @@ internal static class GameProtocolCodecs
         }
     }
 
+    /// <summary>Reads one <see cref="MarbleField"/> from the JSON object at the reader's current token.</summary>
+    public static MarbleField ReadMarbleFieldJson(ref Utf8JsonReader reader)
+    {
+        GamePayloadRuntime.JsonStartObject(ref reader);
+        byte[] v0 = Array.Empty<byte>();
+        TablePoint[] v1 = Array.Empty<TablePoint>();
+        string v2 = "";
+        var at = "";
+        try
+        {
+            while (GamePayloadRuntime.JsonNextProperty(ref reader, out var name))
+            {
+                at = name;
+                switch (name)
+                {
+                    case "cells":
+                        v0 = GamePayloadRuntime.JsonBytes(ref reader, 64);
+                        break;
+                    case "marbles":
+                        v1 = ReadTablePointArray8Json(ref reader);
+                        break;
+                    case "label":
+                        v2 = GamePayloadRuntime.JsonString(ref reader, 32);
+                        break;
+                    default:
+                        reader.Skip();
+                        break;
+                }
+            }
+
+            at = "";
+            return new MarbleField
+            {
+                Cells = v0,
+                Marbles = v1,
+                Label = v2,
+            };
+        }
+        catch (ProtocolMessageException exception)
+        {
+            throw GamePayloadRuntime.Within(exception, at);
+        }
+    }
+
     /// <summary>Reads <see cref="WindUpComponentData"/> from a Component blob (a map by field name).</summary>
     public static WindUpComponentData ReadWindUpComponentDataBlob(ref MessagePackReader reader)
     {
@@ -833,6 +974,25 @@ internal static class GameProtocolCodecs
         }
     }
 
+    private static TablePoint[] ReadTablePointArray8(ref MessagePackReader reader)
+    {
+        var length = GamePayloadRuntime.ReadArrayLength(ref reader, 8);
+        var items = new TablePoint[length];
+        for (var i = 0; i < length; i++)
+        {
+            try
+            {
+                items[i] = ReadTablePoint(ref reader);
+            }
+            catch (ProtocolMessageException exception)
+            {
+                throw GamePayloadRuntime.Within(exception, i);
+            }
+        }
+
+        return items;
+    }
+
     private static string[] ReadStringArray4(ref MessagePackReader reader)
     {
         var length = GamePayloadRuntime.ReadArrayLength(ref reader, 4);
@@ -869,5 +1029,24 @@ internal static class GameProtocolCodecs
         }
 
         return items;
+    }
+
+    private static TablePoint[] ReadTablePointArray8Json(ref Utf8JsonReader reader)
+    {
+        GamePayloadRuntime.JsonStartArray(ref reader);
+        var items = new List<TablePoint>();
+        while (GamePayloadRuntime.JsonNextItem(ref reader, 8, items.Count))
+        {
+            try
+            {
+                items.Add(ReadTablePointJson(ref reader));
+            }
+            catch (ProtocolMessageException exception)
+            {
+                throw GamePayloadRuntime.Within(exception, items.Count);
+            }
+        }
+
+        return [.. items];
     }
 }

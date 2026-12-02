@@ -9,7 +9,7 @@ function level(
 ): LevelDocument {
   return {
     type: "level",
-    formatVersion: 3,
+    formatVersion: 4,
     id: "level.diff",
     name: "diff",
     settings,

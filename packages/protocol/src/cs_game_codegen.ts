@@ -254,6 +254,19 @@ function protocolClass(
       `        new(${critical.tag}, "${critical.name}", ${codec(type)});`,
     );
   }
+  if (model.criticalData.length > 0) {
+    // AddGameProtocol calls it, so CriticalPayload.From finds the Game's formatters (M12 §3.3).
+    lines.push(
+      "",
+      "    /// <inheritdoc/>",
+      "    public void RegisterCriticalData()",
+      "    {",
+      ...model.criticalData.map((critical) =>
+        `        global::ToyArtEngine.Server.Generation.Critical.CriticalDataFormats.Register(${critical.payload.name}Descriptor);`
+      ),
+      "    }",
+    );
+  }
   for (const table of model.tables) {
     const row = structOf(model, table.row).name;
     lines.push(

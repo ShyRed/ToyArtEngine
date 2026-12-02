@@ -203,17 +203,50 @@
       "msgpack": "95 d9 28 74 6f 79 2d c3 a4 e2 9c 93 2d 74 6f 79 2d c3 a4 e2 9c 93 2d 74 6f 79 2d c3 a4 e2 9c 93 2d 74 6f 79 2d c3 a4 e2 9c 93 2d a3 74 6f 79 cc c8 00 c0"
     },
     {
+      "name": "MarbleField",
+      "kind": "struct",
+      "tag": 0,
+      "type": "MarbleField",
+      "json": {
+        "cells": "",
+        "marbles": [
+          {
+            "x": 1024.125,
+            "z": 0.5
+          },
+          {
+            "x": -2.25,
+            "z": 1024.125
+          }
+        ],
+        "label": "toy-ä✓"
+      },
+      "msgpack": "93 c4 00 92 92 ca 44 80 04 00 cb 3f e0 00 00 00 00 00 00 92 ca c0 10 00 00 cb 40 90 00 80 00 00 00 00 a9 74 6f 79 2d c3 a4 e2 9c 93"
+    },
+    {
+      "name": "MarbleField.empty",
+      "kind": "struct",
+      "tag": 0,
+      "type": "MarbleField",
+      "json": {
+        "cells": "Jw==",
+        "marbles": [],
+        "label": "level.tabletop"
+      },
+      "msgpack": "93 c4 01 27 90 ae 6c 65 76 65 6c 2e 74 61 62 6c 65 74 6f 70"
+    },
+    {
       "name": "windUp.blob",
       "kind": "serverComponent",
       "tag": 0,
       "type": "WindUpComponentData",
       "json": {
         "turns": 5,
-        "speed": 1024.125,
-        "label": "toy-ä✓",
+        "speed": 0.5,
+        "label": "toy-ä✓-toy-ä✓-toy-ä✓-toy-ä✓-",
         "locked": true
       },
-      "msgpack": "85 a5 74 75 72 6e 73 05 a5 73 70 65 65 64 cb 40 90 00 80 00 00 00 00 a5 6c 61 62 65 6c a9 74 6f 79 2d c3 a4 e2 9c 93 a6 6c 6f 63 6b 65 64 c3 ac 75 6e 6b 6e 6f 77 6e 45 78 74 72 61 92 01 a7 73 6b 69 70 70 65 64"
+      "msgpack": "85 a5 74 75 72 6e 73 05 a5 73 70 65 65 64 cb 3f e0 00 00 00 00 00 00 a5 6c 61 62 65 6c d9 28 74 6f 79 2d c3 a4 e2 9c 93 2d 74 6f 79 2d c3 a4 e2 9c 93 2d 74 6f 79 2d c3 a4 e2 9c 93 2d 74 6f 79 2d c3 a4 e2 9c 93 2d a6 6c 6f 63 6b 65 64 c3 ac 75 6e 6b 6e 6f 77 6e 45 78 74 72 61 92 01 a7 73 6b 69 70 70 65 64"
     },
     {
       "name": "windUp.blob.empty",
@@ -222,11 +255,11 @@
       "type": "WindUpComponentData",
       "json": {
         "turns": 5,
-        "speed": 0.5,
+        "speed": -2.25,
         "label": null,
         "locked": false
       },
-      "msgpack": "84 a5 74 75 72 6e 73 05 a5 73 70 65 65 64 cb 3f e0 00 00 00 00 00 00 a6 6c 6f 63 6b 65 64 c2 ac 75 6e 6b 6e 6f 77 6e 45 78 74 72 61 92 01 a7 73 6b 69 70 70 65 64"
+      "msgpack": "84 a5 74 75 72 6e 73 05 a5 73 70 65 65 64 cb c0 02 00 00 00 00 00 00 a6 6c 6f 63 6b 65 64 c2 ac 75 6e 6b 6e 6f 77 6e 45 78 74 72 61 92 01 a7 73 6b 69 70 70 65 64"
     }
   ]
 }
