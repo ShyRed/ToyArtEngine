@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using ToyArtEngine.Server.Generation;
 using ToyArtEngine.Server.Generation.Critical;
 using Xunit;
@@ -22,6 +23,20 @@ public sealed class IntNoiseTests
 
         Assert.NotEqual(IntNoise.Lattice(1, 5, 5), IntNoise.Lattice(2, 5, 5));
         Assert.NotEqual(IntNoise.Lattice(1, 5, 6), IntNoise.Lattice(1, 6, 5));
+    }
+
+    [Theory]
+    [InlineData(0u, 0L, 0L)]
+    [InlineData(42u, -1L, 1L)]
+    [InlineData(0x9E3779B9u, long.MinValue, long.MaxValue)]
+    [InlineData(7u, 123_456_789_012L, -98_765L)]
+    public void LatticeMatchesTheByteHash(uint seed, long x, long z)
+    {
+        var bytes = new byte[16];
+        BinaryPrimitives.WriteInt64LittleEndian(bytes, x);
+        BinaryPrimitives.WriteInt64LittleEndian(bytes.AsSpan(8), z);
+
+        Assert.Equal((int)(MurmurHash3.Hash32(bytes, seed) >> 16), IntNoise.Lattice(seed, x, z));
     }
 
     [Fact]

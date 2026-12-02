@@ -140,6 +140,9 @@ internal sealed class CriticalChunkRunner
         }
         catch (Exception exception) when (exception is TimeoutException || (exception is OperationCanceledException && stepCancellation.IsCancellationRequested))
         {
+            // WaitAsync's timer can fire before CancelAfter's; cancel before the source is disposed
+            // so a Generator that watches its token always stops.
+            stepCancellation.Cancel();
             Abandon(runKey, run);
             throw Fail(step, request, chunk, null, ServerErrors.CriticalGenerationTimeout(step.Step.Id, generator.Name, _options.StepTimeout));
         }

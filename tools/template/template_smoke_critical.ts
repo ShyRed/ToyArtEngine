@@ -28,7 +28,11 @@ interface Vec3 {
 /** The automation members the check reads (structural, so the tool needs no engine import). */
 interface CriticalProbe {
   __toyart?: {
-    state(): { ready: boolean; room?: { status: string; roomId: string | null } };
+    state(): {
+      ready: boolean;
+      tick: number;
+      room?: { status: string; roomId: string | null };
+    };
     find(query: { with: readonly string[] }): number[];
     get(id: number, component: string): unknown;
     input: { setAxis(axis: string, value: { x: number; y: number }, options: object): void };
@@ -74,9 +78,14 @@ export async function checkCriticalYard(
       const [id] = toyart.find({ with: ["playerInput", "transform", "characterController"] });
       const { position } = toyart.get(id, "transform") as { position: Vec3 };
       toyart.input.setAxis("move", { x: 0, y: 1 }, { ticks });
-      return { x: position.x, z: position.z };
+      return { x: position.x, z: position.z, tick: toyart.state().tick };
     }, WALK_TICKS);
-    await page.waitForTimeout(2_500);
+    // Wait in simulated time: a slow software renderer stretches the 120 Ticks past 2 s of wall
+    // time (the simulation slows down instead of spiralling, TAE1105).
+    await page.waitForFunction(
+      (until) => (globalThis as unknown as CriticalProbe).__toyart!.state().tick >= until,
+      start.tick + WALK_TICKS + 10,
+    );
     const walk = await page.evaluate(() => {
       const toyart = (globalThis as unknown as CriticalProbe).__toyart!;
       const [id] = toyart.find({ with: ["playerInput", "transform", "characterController"] });

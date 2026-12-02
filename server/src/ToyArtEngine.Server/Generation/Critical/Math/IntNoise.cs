@@ -1,5 +1,3 @@
-using System.Buffers.Binary;
-
 namespace ToyArtEngine.Server.Generation.Critical;
 
 /// <summary>Integer value noise on a world-space lattice (seamless across Chunks; M12 contract §4.5).</summary>
@@ -20,10 +18,16 @@ public static class IntNoise
     /// <returns>The value.</returns>
     public static int Lattice(uint seed, long x, long z)
     {
-        Span<byte> bytes = stackalloc byte[16];
-        BinaryPrimitives.WriteInt64LittleEndian(bytes, x);
-        BinaryPrimitives.WriteInt64LittleEndian(bytes[8..], z);
-        return (int)(MurmurHash3.Hash32(bytes, seed) >> 16);
+        // MurmurHash3.Hash32 of the 16 little-endian bytes, unrolled into its four 4-byte blocks
+        // (the noise's hot path; LatticeMatchesTheByteHash pins the equality).
+        unchecked
+        {
+            var hash = MurmurHash3.MixBlock(seed, (uint)x);
+            hash = MurmurHash3.MixBlock(hash, (uint)(x >> 32));
+            hash = MurmurHash3.MixBlock(hash, (uint)z);
+            hash = MurmurHash3.MixBlock(hash, (uint)(z >> 32));
+            return (int)(MurmurHash3.Finish(hash, 16) >> 16);
+        }
     }
 
     /// <summary>

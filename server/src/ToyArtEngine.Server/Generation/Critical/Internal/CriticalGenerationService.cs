@@ -251,26 +251,26 @@ internal sealed class CriticalGenerationService : ICriticalDataProvider, IHosted
 
     private async Task RunAsync(Flight flight)
     {
+        CriticalChunkResult? result = null;
+        Exception? failure = null;
         try
         {
             flight.Cancel.Token.ThrowIfCancellationRequested();
-            flight.Completion.TrySetResult(await _runner.RunAsync(flight.Request, flight.Cancel.Token).ConfigureAwait(false));
-        }
-        catch (OperationCanceledException exception)
-        {
-            flight.Completion.TrySetCanceled(exception.CancellationToken);
+            result = await _runner.RunAsync(flight.Request, flight.Cancel.Token).ConfigureAwait(false);
         }
         catch (Exception exception)
         {
-            if (exception is not CriticalGenerationException)
+            if (exception is not OperationCanceledException and not CriticalGenerationException)
             {
                 CriticalGenerationLog.RequestFailed(_logger, ToyArtErrorCodes.CriticalGeneratorFailed, flight.Request.Recipe, flight.Request.Chunk.ToString(), exception.Message);
             }
 
-            flight.Completion.TrySetException(exception);
+            failure = exception;
         }
         finally
         {
+            // Leave the in-flight table before completing: a caller resumed by the completion may
+            // send an equal request at once, which must start a new run instead of joining this one.
             lock (_gate)
             {
                 if (_flights.TryGetValue(flight.Key, out var current) && ReferenceEquals(current, flight))
@@ -281,6 +281,19 @@ internal sealed class CriticalGenerationService : ICriticalDataProvider, IHosted
                 flight.Done = true;
                 flight.Cancel.Dispose();
             }
+        }
+
+        if (failure is OperationCanceledException canceled)
+        {
+            flight.Completion.TrySetCanceled(canceled.CancellationToken);
+        }
+        else if (failure is not null)
+        {
+            flight.Completion.TrySetException(failure);
+        }
+        else
+        {
+            flight.Completion.TrySetResult(result!);
         }
     }
 
