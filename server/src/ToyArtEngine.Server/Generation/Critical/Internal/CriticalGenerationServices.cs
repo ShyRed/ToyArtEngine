@@ -1,5 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using ToyArtEngine.Server.Generation.Critical.BuiltIn;
 using ToyArtEngine.Server.Storage;
 
 namespace ToyArtEngine.Server.Generation.Critical.Internal;

@@ -139,7 +139,7 @@ internal sealed class CriticalChunkRunner
             throw Fail(step, request, chunk, exception, ServerErrors.CriticalGeneratorFailed(step.Step.Id, generator.Name, generator.Version, exception.Message));
         }
 
-        var problems = Check(generator, payload);
+        var problems = Check(generator, context, payload);
         if (problems.Count > 0)
         {
             throw Fail(step, request, chunk, null, ServerErrors.InvalidCriticalData(step.Step.Id, generator.Name, string.Join("; ", problems)));
@@ -149,7 +149,7 @@ internal sealed class CriticalChunkRunner
     }
 
     /// <summary>The §8.4 and size problems of a generated payload.</summary>
-    private List<string> Check(ICriticalGenerator generator, CriticalPayload? payload)
+    private List<string> Check(ICriticalGenerator generator, CriticalGenerationContext context, CriticalPayload? payload)
     {
         if (payload is null)
         {
@@ -169,7 +169,7 @@ internal sealed class CriticalChunkRunner
 
         foreach (var validator in _validators)
         {
-            problems.AddRange(validator.Validate(payload));
+            problems.AddRange(validator.Validate(context, payload));
         }
 
         return problems;

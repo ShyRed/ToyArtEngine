@@ -288,6 +288,6 @@ public sealed class CriticalGenerationServiceTests
 
     private sealed class RefuseAll : ICriticalOutputValidator
     {
-        public IReadOnlyList<string> Validate(CriticalPayload payload) => ["no proxies allowed"];
+        public IReadOnlyList<string> Validate(CriticalGenerationContext context, CriticalPayload payload) => ["no proxies allowed"];
     }
 }
