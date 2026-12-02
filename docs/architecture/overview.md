@@ -26,8 +26,12 @@ Prediction and Interpolation, `game.room`, network diagnostics) adds
 [m09-runtime-api.md](m09-runtime-api.md), and M10 (Game protocols and their codegen, Game Actions
 and Rule Handlers, Networked Entities, Ownership Transfer, delegated simulation, Entity messages,
 Interest Management, Game World persistence with Edit Layers and Player saves, graceful shutdown,
-the Room Level flow, invite links) adds [m10-runtime-api.md](m10-runtime-api.md); the later
-contract wins where they disagree.
+the Room Level flow, invite links) adds [m10-runtime-api.md](m10-runtime-api.md), and M11
+(Procedural Building Blocks: Cosmetic Generators and toy meshes, Recipes and Generator Presets,
+the seed hierarchy, the Generation Pool, Kit Pieces and the Kit Grid, instanced and Static Batch
+rendering, `game.generation`, the editor's Kit brush and GLB bake, `procgen:preview` and
+`procgen:bake`) adds [m11-runtime-api.md](m11-runtime-api.md); the later contract wins where they
+disagree.
 
 ## 1. Big picture
 

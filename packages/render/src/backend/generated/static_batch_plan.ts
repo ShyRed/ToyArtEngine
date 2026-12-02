@@ -2,9 +2,10 @@
  * Static Batch planning (M11 contract §11.5, PERF-06), three-free: a mesh drawn exactly once by
  * its owner is not instanced; it joins the Static Batch of the Chunk its instance stands in. Each
  * owner hands its single items over with world matrices; the plan files them by Chunk Key, marks
- * the Chunk dirty and reports it as due {@link REGENERATE_DEBOUNCE_MS} after its last change, when
- * render submits one `{ kind: "merge" }` job for the Chunk (one merged part per Material Family,
- * so one draw per (Chunk, family)).
+ * the Chunk dirty and reports it as due {@link REGENERATE_DEBOUNCE_MS} after its last change, or
+ * at the latest {@link REGENERATE_MAX_WAIT_MS} after its first unbuilt change (so changes that keep
+ * coming never starve a Chunk), when render submits one `{ kind: "merge" }` job for the Chunk (one
+ * merged part per Material Family, so one draw per (Chunk, family)).
  *
  * Render must not import `@toyart/world`, so the Chunk Key is computed here with the same 64 m
  * square cells (`CHUNK_SIZE_M` of world) as `"<x>,<z>"`.
@@ -16,6 +17,8 @@ import type { EntityId } from "@toyart/core";
 
 /** Debounce of regeneration and Static Batch rebuilds, ms (TUNED, §11.1, §11.5). */
 export const REGENERATE_DEBOUNCE_MS = 100;
+/** Longest a dirty Chunk waits for its rebuild while changes keep coming, ms (TUNED, §11.5). */
+export const REGENERATE_MAX_WAIT_MS = 500;
 /** Chunk edge length, meters (world's `CHUNK_SIZE_M`). */
 export const STATIC_CHUNK_SIZE_M = 64;
 
@@ -34,33 +37,45 @@ export function staticChunkKey(x: number, z: number): string {
 }
 
 interface ChunkState<M> {
+  readonly key: string;
   readonly items: Map<EntityId, StaticItem<M>[]>;
   /** Time of the last change; -1 when clean. */
   dirtySince: number;
+  /** Time of the first change since the Chunk was last taken; -1 when clean. */
+  firstDirty: number;
 }
 
 /** The owners' single items by Chunk, with rebuild debouncing (see the module doc). */
 export class StaticBatchPlan<M> {
   readonly #chunks = new Map<string, ChunkState<M>>();
+  /** The values of `#chunks`, walked every Frame. */
+  readonly #chunkList: ChunkState<M>[] = [];
   /** Chunks each owner has items in. */
   readonly #owners = new Map<EntityId, Set<string>>();
   readonly #debounceMs: number;
+  readonly #maxWaitMs: number;
+  readonly #due: string[] = [];
 
-  constructor(debounceMs = REGENERATE_DEBOUNCE_MS) {
+  constructor(debounceMs = REGENERATE_DEBOUNCE_MS, maxWaitMs = REGENERATE_MAX_WAIT_MS) {
     this.#debounceMs = debounceMs;
+    this.#maxWaitMs = maxWaitMs;
   }
 
-  /** Replaces every single item of an owner (empty: removes them); marks touched Chunks dirty. */
-  setOwnerItems(owner: EntityId, items: readonly StaticItem<M>[], now: number): void {
-    this.removeOwner(owner, now);
-    if (items.length === 0) return;
+  /**
+   * Replaces every single item of an owner (empty: removes them); marks touched Chunks dirty.
+   * Returns the touched Chunks (the owner's old and new ones).
+   */
+  setOwnerItems(owner: EntityId, items: readonly StaticItem<M>[], now: number): Set<string> {
+    const touched = this.removeOwner(owner, now);
+    if (items.length === 0) return touched;
     const chunks = new Set<string>();
     for (const item of items) {
       const key = staticChunkKey(item.matrix[12], item.matrix[14]);
       let chunk = this.#chunks.get(key);
       if (chunk === undefined) {
-        chunk = { items: new Map(), dirtySince: now };
+        chunk = { key, items: new Map(), dirtySince: -1, firstDirty: -1 };
         this.#chunks.set(key, chunk);
+        this.#chunkList.push(chunk);
       }
       let list = chunk.items.get(owner);
       if (list === undefined) {
@@ -68,23 +83,26 @@ export class StaticBatchPlan<M> {
         chunk.items.set(owner, list);
       }
       list.push(item);
-      chunk.dirtySince = now;
+      markDirty(chunk, now);
       chunks.add(key);
+      touched.add(key);
     }
     this.#owners.set(owner, chunks);
+    return touched;
   }
 
-  /** Removes an owner's items; their Chunks become dirty. */
-  removeOwner(owner: EntityId, now: number): void {
+  /** Removes an owner's items; their Chunks become dirty. Returns those Chunks. */
+  removeOwner(owner: EntityId, now: number): Set<string> {
     const chunks = this.#owners.get(owner);
-    if (chunks === undefined) return;
+    if (chunks === undefined) return new Set();
     this.#owners.delete(owner);
     for (const key of chunks) {
       const chunk = this.#chunks.get(key);
       if (chunk === undefined) continue;
       chunk.items.delete(owner);
-      chunk.dirtySince = now;
+      markDirty(chunk, now);
     }
+    return new Set(chunks);
   }
 
   /** True when the owner has items. */
@@ -92,14 +110,29 @@ export class StaticBatchPlan<M> {
     return this.#owners.has(owner);
   }
 
-  /** Dirty Chunks whose debounce has passed; each is marked clean as it is returned. */
-  takeDue(now: number): string[] {
-    const due: string[] = [];
-    for (const [key, chunk] of this.#chunks) {
-      if (chunk.dirtySince < 0 || now - chunk.dirtySince < this.#debounceMs) continue;
+  /**
+   * Dirty Chunks whose debounce has passed, or whose first unbuilt change is older than the max
+   * wait; each is marked clean as it is returned. The returned array is reused by the next call
+   * (no allocation per Frame).
+   */
+  takeDue(now: number): readonly string[] {
+    const due = this.#due;
+    due.length = 0;
+    const chunks = this.#chunkList;
+    for (let index = chunks.length - 1; index >= 0; index--) {
+      const chunk = chunks[index];
+      if (chunk.dirtySince < 0) continue;
+      const settled = now - chunk.dirtySince >= this.#debounceMs;
+      const starved = now - chunk.firstDirty >= this.#maxWaitMs;
+      if (!settled && !starved) continue;
       chunk.dirtySince = -1;
-      due.push(key);
-      if (chunk.items.size === 0) this.#chunks.delete(key);
+      chunk.firstDirty = -1;
+      due.push(chunk.key);
+      if (chunk.items.size === 0) {
+        this.#chunks.delete(chunk.key);
+        chunks[index] = chunks[chunks.length - 1];
+        chunks.pop();
+      }
     }
     return due;
   }
@@ -113,9 +146,22 @@ export class StaticBatchPlan<M> {
     return items;
   }
 
+  /** The Chunks an owner has items in (tests, debugging). */
+  chunksOf(owner: EntityId): ReadonlySet<string> {
+    return this.#owners.get(owner) ?? new Set();
+  }
+
   /** True while any Chunk waits for its rebuild. */
   get dirty(): boolean {
-    for (const chunk of this.#chunks.values()) if (chunk.dirtySince >= 0) return true;
+    const chunks = this.#chunkList;
+    for (let index = 0; index < chunks.length; index++) {
+      if (chunks[index].dirtySince >= 0) return true;
+    }
     return false;
   }
+}
+
+function markDirty(chunk: ChunkState<unknown>, now: number): void {
+  if (chunk.firstDirty < 0) chunk.firstDirty = now;
+  chunk.dirtySince = now;
 }

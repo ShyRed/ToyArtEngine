@@ -14,14 +14,17 @@ import { createDefaultGenerationWorker } from "./default_worker_factory.ts";
 import type { GenerationJob, GenerationResult } from "./generation_job.ts";
 import type { GenerationResponse } from "./generation_worker.ts";
 import { describeJob, runGenerationJob, seedOfJob } from "./inline_runner.ts";
+import { checkGenerationPoolSize, MAX_GENERATION_WORKERS } from "./generation_pool_size.ts";
 import { generatorsOfJob } from "./job_generators.ts";
 
-/** Most workers a pool starts. */
-export const MAX_GENERATION_WORKERS = 4;
+export { MAX_GENERATION_WORKERS };
 
 /** Options of {@link createGenerationPool}. */
 export interface GenerationPoolOptions {
-  /** Workers. Default min(4, max(1, hardwareConcurrency − 1)); 0 = run inline (tests, headless). */
+  /**
+   * Workers, an integer in 0..4 (anything else: TAE7916). Default
+   * min(4, max(1, hardwareConcurrency − 1)); 0 = run inline (tests, headless).
+   */
   readonly size?: number;
   /** Creates one worker. Default: the engine's default worker entry (shipped Generators). */
   readonly createWorker?: () => Worker;
@@ -92,9 +95,10 @@ function abortError(): DOMException {
   return new DOMException("The generation job was cancelled.", "AbortError");
 }
 
-/** A pool; workers start on the first job that needs one. */
+/** A pool; workers start on the first job that needs one. A size outside 0..4: TAE7916. */
 export function createGenerationPool(options: GenerationPoolOptions): GenerationPool {
-  const size = Math.min(MAX_GENERATION_WORKERS, options.size ?? defaultGenerationPoolSize());
+  checkGenerationPoolSize(options.size, "createGenerationPool({ size })");
+  const size = options.size ?? defaultGenerationPoolSize();
   const createWorker = options.createWorker ?? createDefaultGenerationWorker;
   const workerGenerators = new Set(
     options.workerGenerators ??
@@ -207,10 +211,19 @@ export function createGenerationPool(options: GenerationPoolOptions): Generation
     };
     slot.worker.onerror = (event: ErrorEvent) => {
       event.preventDefault();
+      // Crashed: terminate and forget the worker (pump starts a replacement on demand). Clearing
+      // `running` keeps a result the worker had already posted from settling the job twice.
       const entry = slot.running;
-      slots.splice(slots.indexOf(slot), 1);
+      slot.running = null;
+      const index = slots.indexOf(slot);
+      if (index < 0) return; // a later error event of a worker already replaced
+      slots.splice(index, 1);
       slot.worker.terminate();
-      if (entry !== null) finish(entry, { error: failure(entry, "", event.message) });
+      if (entry !== null) {
+        finish(entry, { error: failure(entry, "", event.message || "the worker failed") });
+      } else {
+        pump();
+      }
     };
     slots.push(slot);
     return slot;
@@ -237,7 +250,22 @@ export function createGenerationPool(options: GenerationPoolOptions): Generation
       queue.splice(i, 1);
       slot.running = entry;
       running++;
-      slot.worker.postMessage({ id: entry.id, job: entry.job });
+      try {
+        slot.worker.postMessage({ id: entry.id, job: entry.job });
+      } catch (error) {
+        // Settled here rather than through finish(), so pump does not recurse while it iterates.
+        slot.running = null;
+        running--;
+        if (settle(entry)) {
+          entry.reject(failure(
+            entry,
+            "",
+            `the job is not structured-cloneable: ${(error as Error).message}`,
+            error,
+          ));
+        }
+        notifyIdle();
+      }
     }
   }
 

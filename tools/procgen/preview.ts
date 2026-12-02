@@ -21,7 +21,7 @@ import { objectSeed } from "@toyart/procgen";
 import { encodePng } from "../visual/png_encode.ts";
 import { bakeRecipe } from "./bake_recipe.ts";
 import { contactSheet } from "./contact_sheet.ts";
-import { loadProcgenContext } from "./procgen_context.ts";
+import { loadProcgenContext, type ProcgenContext } from "./procgen_context.ts";
 import {
   linearToSrgbByte,
   PREVIEW_STYLES,
@@ -198,7 +198,7 @@ function integerOption(
 ): number {
   const raw = values.get(flag);
   if (raw === undefined) return fallback;
-  const value = Number(raw);
+  const value = /^\d+$/.test(raw) ? Number(raw) : Number.NaN;
   if (!Number.isInteger(value) || value < min || value > max) {
     throw new Error(`${flag} must be an integer from ${min} to ${max}, got "${raw}"`);
   }
@@ -214,15 +214,16 @@ export async function runPreview(args: readonly string[]): Promise<number> {
     console.error(`procgen:preview: ${(error as Error).message}`);
     return 2;
   }
-  const context = await loadProcgenContext(command.project);
+  let context: ProcgenContext | undefined;
   try {
+    context = await loadProcgenContext(command.project);
     await writeSheets(context, command);
     return 0;
   } catch (error) {
     console.error(`procgen:preview: ${(error as Error).message}`);
     return 1;
   } finally {
-    context.dispose();
+    context?.dispose();
   }
 }
 

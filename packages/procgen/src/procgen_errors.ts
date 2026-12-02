@@ -101,6 +101,7 @@ export const procgenErrorTemplates = {
     fix: () => "Bake it again with deno task procgen:bake.",
   }),
   generatorsNotLoaded: startup.generatorsNotLoaded,
+  invalidGenerationPoolSize: startup.invalidGenerationPoolSize,
 } as const;
 
 /** Typed factories for every procgen error. */

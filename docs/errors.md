@@ -1605,7 +1605,7 @@ tween(world, toy, "mesh.offset.rotationDeg.y", { by: 90, duration: 1 }); // Afte
 
 - Level: error (thrown)
 - Factory: `procgenErrors.invalidKitGrid` in `@toyart/procgen/generators`
-- Raised by: Kit Grid checks for duplicate cells, coordinates outside [-4096, 4095], or a `kit` that is not a `kitPiece` Generator Preset
+- Raised by: Kit Grid checks for duplicate cells, cells out of (y, z, x) order, coordinates outside [-4096, 4095], more than 65 536 cells, or a `kit` that is not a `kitPiece` Generator Preset. The editor rejects such cells; render and the Kit Grid colliders log it once per change and use the cells deduplicated and sorted
 
 <a id="tae7914"></a>
 
@@ -1622,6 +1622,14 @@ tween(world, toy, "mesh.offset.rotationDeg.y", { by: 90, duration: 1 }); // Afte
 - Level: error (thrown)
 - Factory: `procgenErrors.generatorsNotLoaded` in `@toyart/procgen/generators`
 - Raised by: `generationPool.get()` before `loadGenerators(world)` resolved; the generation code (`@toyart/procgen/generators`) loads through `import()` and a Game's `start()` awaits it, so only a World that was never started (a test, a tool) sees it: await `loadGenerators(world)` or call `installGenerators(world)` first
+
+<a id="tae7916"></a>
+
+## TAE7916 Invalid Generation Pool size
+
+- Level: error (thrown)
+- Factory: `procgenErrors.invalidGenerationPoolSize` in `@toyart/procgen/generators` (`startupErrors` in the startup part)
+- Raised by: `createProcgenPlugin({ generationWorkers })` / `createGame({ generationWorkers })` and `createGenerationPool({ size })` with anything but an integer in 0..4 (negative, fractional, NaN, more than 4)
 
 <a id="tae8001"></a>
 

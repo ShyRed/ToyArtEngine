@@ -148,3 +148,40 @@ Deno.test("parseBakeArgs reads both forms of §14.2 and refuses the rest", () =>
 Deno.test("a usage error exits 2", async () => {
   assertEquals(await runBake(["--nope"]), 2);
 });
+
+Deno.test("an empty, blank or non-decimal --seed is a usage error, not seed 0", async () => {
+  for (const seed of [["--seed="], ["--seed", " "], ["--seed", "0x10"], ["--seed", "1e3"]]) {
+    const args = ["tree.round-oak", ...seed, "--out", "x.glb"];
+    assertThrows(() => parseBakeArgs(args), Error, "--seed");
+    assertEquals(await runBake(args), 2);
+  }
+});
+
+Deno.test("--verify refuses --out instead of dropping it", async () => {
+  const args = ["--verify", "a.glb", "--out", "x.glb"];
+  assertThrows(() => parseBakeArgs(args), Error, "--verify takes only the GLB path");
+  assertEquals(await runBake(args), 2);
+});
+
+Deno.test("a missing GLB or Project folder exits 1 instead of rejecting", async () => {
+  const folder = await Deno.makeTempDir({ prefix: "toyart-procgen-bake-missing-" });
+  try {
+    assertEquals(await runBake(["--verify", `${folder}/missing.glb`]), 1);
+    const project = `${folder}/no-such-project`;
+    assertEquals(
+      await runBake([
+        "tree.round-oak",
+        "--seed",
+        "1",
+        "--out",
+        `${folder}/x.glb`,
+        "--project",
+        project,
+      ]),
+      1,
+    );
+    assertEquals(await runBake(["--verify", `${folder}/missing.glb`, "--project", project]), 1);
+  } finally {
+    await Deno.remove(folder, { recursive: true });
+  }
+});

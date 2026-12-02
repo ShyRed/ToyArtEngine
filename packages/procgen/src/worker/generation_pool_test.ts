@@ -197,3 +197,117 @@ Deno.test("dispose rejects pending jobs with AbortError; later run() fails with 
   inline.dispose();
   await assertRejects(() => pending, DOMException);
 });
+
+Deno.test("a job that is not structured-cloneable rejects with TAE7911; the slot stays usable", async () => {
+  const pool = workerPool(1);
+  try {
+    const uncloneable: GenerationJob = {
+      kind: "generator",
+      generator: "testSlow",
+      seed: 2,
+      params: {},
+      input: () => 1,
+    };
+    const error = await assertRejects(() => pool.run(uncloneable));
+    assert(isToyArtError(error, "TAE7911"), String(error));
+    assert(error.message.includes("structured-cloneable"), error.message);
+    assertEquals(pool.pending, 0);
+    await pool.whenIdle();
+    const next = await pool.run(slowJob(1, 5));
+    assertEquals((next as { output: { seed: number } }).output.seed, 5);
+    assertEquals(pool.pending, 0);
+  } finally {
+    pool.dispose();
+  }
+});
+
+Deno.test("a worker that crashes is replaced; its job rejects with TAE7911", async () => {
+  let created = 0;
+  const pool = createGenerationPool({
+    size: 1,
+    generators,
+    createWorker: () => {
+      created++;
+      return new Worker(new URL("./test_broken_worker.ts", import.meta.url), { type: "module" });
+    },
+    workerGenerators: WORKER_IDS,
+  });
+  try {
+    const first = await assertRejects(() => pool.run(slowJob(1)));
+    assert(isToyArtError(first, "TAE7911"), String(first));
+    assertEquals(pool.pending, 0);
+    const second = await assertRejects(() => pool.run(slowJob(1)));
+    assert(isToyArtError(second, "TAE7911"), String(second));
+    assertEquals(created, 2, "a replacement worker serves the next job");
+    await pool.whenIdle();
+    assertEquals(pool.pending, 0);
+  } finally {
+    pool.dispose();
+  }
+});
+
+/** A scripted stand-in for a module worker: the test answers and crashes it by hand. */
+class ScriptedWorker {
+  onmessage: ((event: MessageEvent) => void) | null = null;
+  onerror: ((event: ErrorEvent) => void) | null = null;
+  readonly posted: { id: number; job: GenerationJob }[] = [];
+  terminated = false;
+  postMessage(message: { id: number; job: GenerationJob }): void {
+    this.posted.push(message);
+  }
+  terminate(): void {
+    this.terminated = true;
+  }
+  answer(index: number): void {
+    const { id, job } = this.posted[index];
+    const result = { kind: "generator", output: { seed: (job as { seed: number }).seed } };
+    this.onmessage!(new MessageEvent("message", { data: { id, result } }));
+  }
+  crash(message: string): void {
+    this.onerror!(new ErrorEvent("error", { message, cancelable: true }));
+  }
+}
+
+Deno.test("a crashed worker's late result and second error event change nothing", async () => {
+  const workers: ScriptedWorker[] = [];
+  const pool = createGenerationPool({
+    size: 1,
+    generators,
+    createWorker: () => {
+      const worker = new ScriptedWorker();
+      workers.push(worker);
+      return worker as unknown as Worker;
+    },
+    workerGenerators: WORKER_IDS,
+  });
+  const crashed = pool.run(slowJob(1, 1));
+  workers[0].crash("boom");
+  const error = await assertRejects(() => crashed);
+  assert(isToyArtError(error, "TAE7911") && error.message.includes("boom"), String(error));
+  workers[0].answer(0); // a result the crashed worker had already posted
+  assertEquals(pool.pending, 0, "the job is not finished twice");
+
+  const next = pool.run(slowJob(1, 2));
+  assertEquals(workers.length, 2, "a replacement worker takes the next job");
+  workers[0].crash("again"); // a second error event of the worker already replaced
+  workers[1].answer(0);
+  assertEquals(((await next) as { output: { seed: number } }).output.seed, 2);
+  await pool.whenIdle();
+  assertEquals(pool.pending, 0);
+  pool.dispose();
+  assert(workers[1].terminated, "the healthy replacement is still in the pool and disposed");
+});
+
+Deno.test("TAE7916: the pool size is an integer in 0..4", () => {
+  for (const size of [-1, 1.5, Number.NaN, 5, Infinity]) {
+    let thrown: unknown;
+    try {
+      createGenerationPool({ size, generators });
+    } catch (error) {
+      thrown = error;
+    }
+    assert(isToyArtError(thrown, "TAE7916"), `size ${size}: ${thrown}`);
+    assert(thrown.message.includes(String(size)), thrown.message);
+  }
+  for (const size of [0, 1, 4]) createGenerationPool({ size, generators }).dispose();
+});

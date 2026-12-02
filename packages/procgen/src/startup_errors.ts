@@ -1,7 +1,8 @@
 /**
  * The procgen errors the startup part of the package raises (TAE7901–TAE7903, TAE7905, TAE7906,
- * TAE7915): the Generator registry, the Recipe library and the Plugin's lazy loading. They are a
- * separate catalog so a Game's eager chunks carry these few texts only; `procgenErrors`
+ * TAE7915, TAE7916): the Generator registry, the Recipe library, the Plugin's lazy loading and
+ * its pool size. They are a separate catalog so a Game's eager chunks carry these few texts only;
+ * `procgenErrors`
  * (`procgen_errors.ts`, exported by `@toyart/procgen/generators`) holds every TAE79xx code,
  * including these.
  *
@@ -59,6 +60,14 @@ export const startupErrorTemplates = {
     what: (p) => `${p.api} before loadGenerators(world) resolved.`,
     why: () => "The generation code loads lazily; start() awaits it.",
     fix: () => "Await loadGenerators(world) first.",
+  }),
+  invalidGenerationPoolSize: errorTemplate<{ site: string; size: string; max: number }>()({
+    code: "TAE7916",
+    title: "Invalid Generation Pool size",
+    level: "error",
+    what: (p) => `${p.site} got ${p.size} workers.`,
+    why: (p) => `The Generation Pool size is an integer in 0..${p.max}; 0 runs generation inline.`,
+    fix: () => "Pass an integer in range, or omit generationWorkers to use the default.",
   }),
 } as const;
 

@@ -88,3 +88,11 @@ Deno.test("a bare World with the Plugin starts no pool", () => {
   assertEquals(generationPoolOf(bare.world).started, false);
   bare.dispose();
 });
+
+Deno.test("TAE7916: createProcgenPlugin checks generationWorkers at startup", () => {
+  for (const generationWorkers of [-1, 1.5, Number.NaN, 5]) {
+    const error = assertThrows(() => createProcgenPlugin({ generationWorkers }));
+    assert(isToyArtError(error, "TAE7916"), String(error));
+  }
+  createProcgenPlugin({ generationWorkers: 0 });
+});

@@ -17,7 +17,10 @@ export type GenerationJob =
     readonly seed: Seed;
     readonly overrides: Readonly<Record<string, unknown>>;
     readonly input: RecipeInput;
-    /** `library.closure(recipe)`: the worker builds its own library from these. */
+    /**
+     * `library.closure(recipe, { generators, overrides })`: the worker builds its own library
+     * from these, so they include the Recipes that Generator defaults and overrides name.
+     */
     readonly recipes: readonly RecipeDocument[];
   }
   | {

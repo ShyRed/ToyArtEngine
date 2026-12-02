@@ -7,7 +7,10 @@
 
 import { didYouMean } from "@toyart/core";
 import { startupErrors } from "../startup_errors.ts";
+import { recipeClosure, type RecipeClosureOptions } from "./recipe_closure.ts";
 import type { RecipeDocument } from "./recipe_document.ts";
+
+export type { RecipeClosureOptions };
 
 /** Where a Recipe came from. */
 export type RecipeOrigin = "engine" | "project";
@@ -40,11 +43,13 @@ export interface RecipeLibrary {
   /** Sorted by name; `generator` matches single-Generator Recipes only. */
   list(filter?: { readonly generator?: string; readonly tag?: string }): readonly RecipeSummary[];
   /**
-   * The Recipe and every Recipe it reaches (extends, placements and string params naming a
-   * registered Recipe, which covers every Generator's `recipeParams`), sorted by name. A reference
-   * to an unknown Recipe through extends or a placement: TAE7905.
+   * The Recipe and every Recipe a run of it reaches, sorted by name: extends, placements, string
+   * params naming a registered Recipe and, with `options.generators`, every Recipe a Generator's
+   * `recipeParams` param names through its default or `options.overrides` (§7: a generation job's
+   * `recipes` and a bake's Bake Metadata pass both). A reference to an unknown Recipe through
+   * extends or a placement: TAE7905.
    */
-  closure(name: string): readonly RecipeDocument[];
+  closure(name: string, options?: RecipeClosureOptions): readonly RecipeDocument[];
   /** Changes since creation; bumps on register/unregister (render and editor watch it). */
   readonly revision: number;
 }
@@ -69,24 +74,6 @@ function bodyText(document: RecipeDocument): string {
 /** The Asset ID of a Project Recipe, or undefined. */
 function assetIdOf(document: RecipeDocument): string | undefined {
   return (document as { readonly id?: string }).id;
-}
-
-/** Every Recipe name `document` references: extends, placements, string params. */
-export function recipeReferences(
-  document: RecipeDocument,
-): { readonly required: string[]; readonly params: string[] } {
-  const required: string[] = [];
-  const params: string[] = [];
-  if (document.extends !== null) required.push(document.extends);
-  const collectParams = (values: Readonly<Record<string, unknown>>) => {
-    for (const value of Object.values(values)) if (typeof value === "string") params.push(value);
-  };
-  collectParams(document.params);
-  for (const step of document.steps) {
-    collectParams(step.params);
-    for (const placement of step.place) required.push(placement.recipe);
-  }
-  return { required, params };
 }
 
 /** A library holding `documents` (origin "engine"). */
@@ -137,20 +124,7 @@ export function createRecipeLibrary(documents: readonly RecipeDocument[] = []): 
       }
       return rows.sort((a, b) => compareText(a.name, b.name));
     },
-    closure(name) {
-      const reached = new Map<string, RecipeDocument>();
-      const pending = [name];
-      while (pending.length > 0) {
-        const next = pending.pop()!;
-        if (reached.has(next)) continue;
-        const document = library.get(next);
-        reached.set(next, document);
-        const { required, params } = recipeReferences(document);
-        pending.push(...required);
-        for (const param of params) if (byName.has(param)) pending.push(param);
-      }
-      return [...reached.values()].sort((a, b) => compareText(a.name, b.name));
-    },
+    closure: (name, options) => recipeClosure(library, name, options),
     get revision() {
       return revision;
     },

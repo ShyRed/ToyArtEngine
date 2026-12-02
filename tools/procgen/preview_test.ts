@@ -225,3 +225,21 @@ Deno.test("--all writes one PNG and one .json per shipped Recipe", async () => {
     await Deno.remove(out, { recursive: true });
   }
 });
+
+Deno.test("an empty, blank or non-decimal integer option is a usage error", async () => {
+  for (const option of [["--seed="], ["--seed", " "], ["--count=0x4"], ["--size", "1e2"]]) {
+    const args = ["tree.round-oak", ...option];
+    assertThrows(() => parsePreviewArgs(args), Error, "must be an integer");
+    assertEquals(await runPreview(args), 2);
+  }
+});
+
+Deno.test("a missing --project folder exits 1 instead of rejecting", async () => {
+  const folder = await Deno.makeTempDir({ prefix: "toyart-procgen-preview-missing-" });
+  try {
+    const args = ["tree.round-oak", "--out", folder, "--project", `${folder}/no-such-project`];
+    assertEquals(await runPreview(args), 1);
+  } finally {
+    await Deno.remove(folder, { recursive: true });
+  }
+});

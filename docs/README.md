@@ -30,6 +30,7 @@ Vocabulary used everywhere: [CONTEXT.md](../CONTEXT.md). Conventions and command
 | [architecture/m08-runtime-api.md](architecture/m08-runtime-api.md) | Binding API contract of M08 (the in-game editor: Edit State, Test Runs, commands, picking, Gizmos, View Override, inspector, saving, Level format v3)                                       |
 | [architecture/m09-runtime-api.md](architecture/m09-runtime-api.md) | Binding API contract of M09 (protocol DSL and codecs, WebSocket handshake and resume, Rooms, single-player, Entity store, replication, `game.room`, network diagnostics)                    |
 | [architecture/m10-runtime-api.md](architecture/m10-runtime-api.md) | Binding API contract of M10 (Game protocols and codegen, Rule Handlers, ownership, delegated simulation, Interest Management, persistence, Edit Layers, shutdown, Level flow, invite links) |
+| [architecture/m11-runtime-api.md](architecture/m11-runtime-api.md) | Binding API contract of M11 (Generators, meshes, Recipes and Generator Presets, seeds, Generation Pool, Kit Pieces and Kit Grid, rendering, editor, preview and bake)                       |
 | [errors.md](errors.md)                                             | Every `TAE` error code with level and where it is raised                                                                                                                                    |
 
 ## Art style

@@ -66,7 +66,7 @@ export function bakeRecipe(
     generatorVersion: resolved.generatorVersion,
     seed: resolved.seed,
     params: resolved.params,
-    recipes: library.closure(name),
+    recipes: library.closure(name, { generators, overrides }),
     meshHash: hashGeneratedMesh(mesh),
     procgenVersion: procgenInfo.version,
   };

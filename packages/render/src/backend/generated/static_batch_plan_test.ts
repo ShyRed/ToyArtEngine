@@ -5,10 +5,11 @@
  * @module
  */
 
-import { assertEquals } from "@std/assert";
+import { assert, assertEquals } from "@std/assert";
 import type { EntityId } from "@toyart/core";
 import {
   REGENERATE_DEBOUNCE_MS,
+  REGENERATE_MAX_WAIT_MS,
   StaticBatchPlan,
   staticChunkKey,
   type StaticItem,
@@ -55,4 +56,18 @@ Deno.test("static batches: replacing or removing an owner re-dirties its Chunks"
   assertEquals(plan.hasOwner(A), false);
   assertEquals(plan.takeDue(600), ["0,0"], "the emptied Chunk is due so its batch is removed");
   assertEquals(plan.itemsOf("0,0"), []);
+});
+
+Deno.test("static batches: changes every Frame never starve a Chunk past the max wait", () => {
+  assertEquals(REGENERATE_MAX_WAIT_MS, 500);
+  const plan = new StaticBatchPlan<string>();
+  let due: readonly string[] = [];
+  let time = 0;
+  for (; time <= 1000 && due.length === 0; time += 16) {
+    plan.setOwnerItems(A, [item("cart", 1 + time / 100, 1)], time); // moves every Frame
+    due = plan.takeDue(time);
+  }
+  assertEquals(due, ["0,0"]);
+  assert(time - 16 >= 500 && time - 16 < 520, `due at ${time - 16} ms`);
+  assertEquals([...plan.chunksOf(A)], ["0,0"]);
 });

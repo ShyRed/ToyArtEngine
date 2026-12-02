@@ -5,32 +5,62 @@
  *
  * - A change of the `recipe` Component (any field), of a Recipe in its closure (library revision)
  *   or of its avoid shapes cancels the group and resubmits after {@link REGENERATE_DEBOUNCE_MS}.
+ *   The inputs are compared without allocating on steady Frames: the Component against a copy
+ *   (schema-driven `equalsData`), the closure by library revision; the signature string is rebuilt
+ *   only when one of them changed.
+ * - Avoid shapes are read only for Recipes with `avoid: "auto"` that use them: step Recipes and
+ *   single-Generator Recipes whose Generator does not output a mesh (a mesh Generator ignores its
+ *   input's avoid shapes), every {@link AVOID_CHECK_FRAMES} Frames, staggered by Entity id; the World's
+ *   sources are read once per check Frame and shared by the Entities checking in it.
  * - Despawn (or an empty `recipe.recipe`) cancels the group and removes the content.
  * - Transform changes move the draws; they never regenerate.
- * - Instances of step Recipes thin with `decorDensity` (scatter placements, §11.4); the single
- *   instance of a single-Generator Recipe does not.
+ * - Mesh keys are scoped to the owner and to the submission (`entity:<id>@<revision>/<key>`), so a
+ *   regeneration with overrides never shares the previous content's geometry.
+ * - Only decor thins with `decorDensity`, fades with distance and drops its shadow: batches of a
+ *   step Recipe whose placed Recipe is tagged {@link DECOR_TAG} (§11.4). Houses, trees and the
+ *   single instance of a single-Generator Recipe keep every instance, shadows and normal culling.
+ * - A failed job keeps the old content and records the error on the Entity
+ *   ({@link RecipeContent.errorOf}) until a later job succeeds.
  * - The pool is reached only through the `pool` function, first called when a job is submitted
  *   (invariant 7).
  *
  * @module
  */
 
-import { type EntityId, type EntityWith, getLogger, isToyArtError, type World } from "@toyart/core";
+import {
+  type EntityId,
+  type EntityWith,
+  equalsData,
+  getLogger,
+  isToyArtError,
+  type World,
+} from "@toyart/core";
 import {
   type GenerationJob,
   type GenerationPool,
+  type GeneratorRegistry,
+  RecipeComponent,
   type RecipeLibrary,
-  type RecipeOutput,
 } from "@toyart/procgen";
 import { overridesOf } from "@toyart/procgen/generators";
-import { collectAvoidShapes, type KitSetInfo, readAvoidSources } from "./avoid_shapes.ts";
-import type { GeneratedPlacement, GeneratedSink } from "./generated_types.ts";
+import {
+  type AvoidSource,
+  collectAvoidShapes,
+  type KitSetInfo,
+  readAvoidSources,
+} from "./avoid_shapes.ts";
+import type { GeneratedSink } from "./generated_types.ts";
+import { DECOR_TAG, groupOf, placementsOf, placesDecor } from "./recipe_placements.ts";
 import { REGENERATE_DEBOUNCE_MS } from "./static_batch_plan.ts";
+import { swapRemove } from "./swap_remove.ts";
+
+export { DECOR_TAG, groupOf, placementsOf };
 
 /** Frames between two avoid-shape checks of an unchanged Recipe Entity (TUNED). */
 export const AVOID_CHECK_FRAMES = 15;
 
 type RecipeEntity = EntityWith<"transform" | "recipe">;
+type RecipeData = RecipeEntity["recipe"];
 
 interface Tracked {
   readonly entity: RecipeEntity;
@@ -39,11 +69,21 @@ interface Tracked {
   /** Signature waiting for its debounce to pass. */
   waiting: string;
   dueAt: number;
+  /** The current signature (rebuilt only when an input changed). */
+  signature: string;
+  /** A copy of the Component the signature was built from (null before the first Frame). */
+  snapshot: RecipeData | null;
+  componentJson: string;
   avoid: string;
-  closure: { revision: number; recipe: string; json: string };
-  frame: number;
+  /** False until the avoid shapes were read once. */
+  avoidRead: boolean;
+  closure: { revision: number; recipe: string; json: string; steps: boolean; avoids: boolean };
   /** Jobs of this Entity not settled (a cancelled one settles later). */
   inFlight: number;
+  /** Submissions so far: part of the mesh keys. */
+  revision: number;
+  /** The last job's failure, or null. */
+  error: string | null;
 }
 
 /** What {@link RecipeContent} needs. */
@@ -54,15 +94,22 @@ export interface RecipeContentContext {
   readonly recipes: RecipeLibrary;
   readonly kitInfo: (kit: string) => KitSetInfo | null;
   readonly now: () => number;
+  /** The Generators (a single mesh Generator ignores avoid shapes); absent: every Recipe avoids. */
+  readonly generators?: GeneratorRegistry;
 }
 
 /** The Recipe Entities of one backend (see the module doc). */
 export class RecipeContent {
   readonly #context: RecipeContentContext;
   readonly #tracked = new Map<EntityId, Tracked>();
+  /** The values of `#tracked`, walked every Frame. */
+  readonly #list: Tracked[] = [];
   readonly #unsubscribe: (() => void)[] = [];
   readonly #warned = new Set<string>();
   #inFlight = 0;
+  #frame = 0;
+  /** The World's avoid sources of the current check Frame (shared by the Entities checking). */
+  #sources: { frame: number; list: AvoidSource[] } = { frame: -1, list: [] };
 
   constructor(context: RecipeContentContext) {
     this.#context = context;
@@ -85,11 +132,28 @@ export class RecipeContent {
     return false;
   }
 
+  /** The last generation failure of a Recipe Entity (a TAE message), or null. */
+  errorOf(id: EntityId): string | null {
+    return this.#tracked.get(id)?.error ?? null;
+  }
+
+  /** Every Recipe Entity whose last generation failed, with the message. */
+  errors(): Map<EntityId, string> {
+    const errors = new Map<EntityId, string>();
+    for (const [id, tracked] of this.#tracked) {
+      if (tracked.error !== null) errors.set(id, tracked.error);
+    }
+    return errors;
+  }
+
   /** Each Frame: detects changes, debounces, submits. */
   sync(): void {
     const now = this.#context.now();
-    for (const tracked of this.#tracked.values()) {
-      const signature = this.#signature(tracked);
+    this.#frame++;
+    const list = this.#list;
+    for (let index = 0; index < list.length; index++) {
+      const tracked = list[index];
+      const signature = this.#refresh(tracked);
       if (signature === tracked.submitted) {
         tracked.dueAt = -1;
         continue;
@@ -110,52 +174,110 @@ export class RecipeContent {
 
   #add(entity: RecipeEntity): void {
     if (this.#tracked.has(entity.id)) return;
-    this.#tracked.set(entity.id, {
+    const tracked: Tracked = {
       entity,
       submitted: "",
       waiting: "",
       dueAt: -1,
+      signature: "",
+      snapshot: null,
+      componentJson: "",
       avoid: "[]",
-      closure: { revision: -1, recipe: "", json: "" },
-      frame: -1,
+      avoidRead: false,
+      closure: { revision: -1, recipe: "", json: "", steps: false, avoids: false },
       inFlight: 0,
-    });
+      revision: 0,
+      error: null,
+    };
+    this.#tracked.set(entity.id, tracked);
+    this.#list.push(tracked);
   }
 
   #remove(id: EntityId): void {
     const tracked = this.#tracked.get(id);
     if (tracked === undefined) return;
     this.#tracked.delete(id);
+    swapRemove(this.#list, tracked);
     if (tracked.inFlight > 0) this.#context.pool().cancelGroup(groupOf(id));
     this.#context.sink.removeOwner(id);
   }
 
-  #signature(tracked: Tracked): string {
+  /** The Entity's signature, rebuilt only when the Component, closure or avoid shapes changed. */
+  #refresh(tracked: Tracked): string {
     const component = tracked.entity.recipe;
-    if (component.recipe === "") return "empty";
+    let changed = false;
+    if (
+      tracked.snapshot === null || !equalsData(RecipeComponent.fields, tracked.snapshot, component)
+    ) {
+      tracked.snapshot = structuredClone(component);
+      tracked.componentJson = JSON.stringify(component);
+      changed = true;
+    }
+    if (component.recipe === "") {
+      if (changed) tracked.signature = "empty";
+      return tracked.signature;
+    }
     const library = this.#context.recipes;
     const closure = tracked.closure;
-    if (closure.revision !== library.revision || closure.recipe !== component.recipe) {
+    // The closure follows the overrides too (a `recipeParams` override names another Recipe), so a
+    // Component change also recomputes it; Component changes are rare, the check is per Frame.
+    if (changed || closure.revision !== library.revision || closure.recipe !== component.recipe) {
       closure.revision = library.revision;
       closure.recipe = component.recipe;
-      closure.json = library.has(component.recipe)
-        ? JSON.stringify(library.closure(component.recipe))
-        : "missing";
+      const known = library.has(component.recipe);
+      closure.json = known ? JSON.stringify(this.#closureOf(component)) : "missing";
+      closure.steps = known && library.get(component.recipe).steps.length > 0;
+      closure.avoids = known && (closure.steps || !this.#meshGenerator(component.recipe));
+      changed = true;
     }
-    tracked.frame++;
-    if (component.avoid === "auto" && tracked.frame % AVOID_CHECK_FRAMES === 0) {
-      tracked.avoid = JSON.stringify(this.#avoidShapes(tracked.entity));
+    const avoids = closure.avoids && component.avoid === "auto";
+    if (
+      avoids &&
+      (!tracked.avoidRead || (this.#frame + tracked.entity.id) % AVOID_CHECK_FRAMES === 0)
+    ) {
+      tracked.avoidRead = true;
+      const avoid = JSON.stringify(this.#avoidShapes(tracked.entity));
+      if (avoid !== tracked.avoid) {
+        tracked.avoid = avoid;
+        changed = true;
+      }
     }
-    const avoid = component.avoid === "auto" ? tracked.avoid : "[]";
-    return `${JSON.stringify(component)}|${closure.json}|${avoid}`;
+    if (changed) {
+      tracked.signature = `${tracked.componentJson}|${closure.json}|${
+        avoids ? tracked.avoid : "[]"
+      }`;
+    }
+    return tracked.signature;
+  }
+
+  /** The Recipe closure of a run of the Component (its Generators' Recipe params included). */
+  #closureOf(component: RecipeData) {
+    const generators = this.#context.generators;
+    const overrides = overridesOf(component);
+    return this.#context.recipes.closure(
+      component.recipe,
+      generators === undefined ? { overrides } : { generators, overrides },
+    );
+  }
+
+  /** True when a single-Generator Recipe's Generator outputs a mesh (it ignores avoid shapes). */
+  #meshGenerator(recipe: string): boolean {
+    const generator = this.#context.recipes.get(recipe).generator;
+    const generators = this.#context.generators;
+    if (generator === null || generators === undefined || !generators.has(generator)) return false;
+    return generators.get(generator).output === "mesh";
   }
 
   #avoidShapes(entity: RecipeEntity) {
     const { world, kitInfo } = this.#context;
+    if (this.#sources.frame !== this.#frame) {
+      this.#sources = { frame: this.#frame, list: readAvoidSources(world, null, kitInfo) };
+    }
+    const own = entity.id;
     return collectAvoidShapes(
       entity.transform,
       entity.recipe.size,
-      readAvoidSources(world, entity.id, kitInfo),
+      this.#sources.list.filter((source) => source.owner !== own),
     );
   }
 
@@ -167,12 +289,16 @@ export class RecipeContent {
     if (tracked.inFlight > 0) this.#context.pool().cancelGroup(groupOf(id));
     const component = entity.recipe;
     if (component.recipe === "" || !this.#context.recipes.has(component.recipe)) {
-      if (component.recipe !== "") this.#warnOnce(id, `Unknown Recipe "${component.recipe}".`);
+      if (component.recipe !== "") {
+        tracked.error = `Unknown Recipe "${component.recipe}".`;
+        this.#warnOnce(id, tracked.error);
+      } else tracked.error = null;
       this.#context.sink.removeOwner(id);
       return;
     }
     const pool = this.#context.pool();
     const library = this.#context.recipes;
+    const avoids = tracked.closure.avoids && component.avoid === "auto";
     const job: GenerationJob = {
       kind: "recipe",
       recipe: component.recipe,
@@ -180,11 +306,12 @@ export class RecipeContent {
       overrides: overridesOf(component),
       input: {
         size: { x: component.size.x, y: component.size.y },
-        avoid: component.avoid === "auto" ? JSON.parse(tracked.avoid) : [],
+        avoid: avoids ? JSON.parse(tracked.avoid) : [],
       },
-      recipes: library.closure(component.recipe),
+      recipes: this.#closureOf(component),
     };
-    const thins = library.get(component.recipe).steps.length > 0;
+    const steps = library.get(component.recipe).steps.length > 0;
+    const revision = ++tracked.revision;
     tracked.inFlight++;
     this.#inFlight++;
     pool.run(job, { group: groupOf(id) }).then(
@@ -192,12 +319,18 @@ export class RecipeContent {
         this.#settle(tracked);
         if (this.#tracked.get(id) !== tracked || tracked.submitted !== signature) return;
         if (result.kind !== "recipe") return;
-        this.#context.sink.setOwner(entity, placementsOf(id, result.output, thins));
+        tracked.error = null;
+        const isDecor = (meshKey: string) => steps && placesDecor(library, meshKey);
+        this.#context.sink.setOwner(entity, placementsOf(id, revision, result.output, isDecor));
       },
       (error: unknown) => {
         this.#settle(tracked);
         if (error instanceof DOMException && error.name === "AbortError") return;
-        this.#warnOnce(id, isToyArtError(error) ? error.message : String(error));
+        const message = isToyArtError(error) ? error.message : String(error);
+        if (this.#tracked.get(id) === tracked && tracked.submitted === signature) {
+          tracked.error = message;
+        }
+        this.#warnOnce(id, message);
       },
     );
   }
@@ -213,33 +346,4 @@ export class RecipeContent {
     this.#warned.add(key);
     getLogger("render").warn(`Recipe Entity ${id}: ${message}`);
   }
-}
-
-/** The pool group of an Entity's Recipe jobs. */
-export function groupOf(id: EntityId): string {
-  return `entity:${id}`;
-}
-
-/** A Recipe output as placements of an owner (mesh keys scoped to the owner). */
-export function placementsOf(
-  owner: EntityId,
-  output: RecipeOutput,
-  thins: boolean,
-): GeneratedPlacement[] {
-  const meshes = new Map(output.meshes.map((item) => [item.key, item.mesh]));
-  const placements: GeneratedPlacement[] = [];
-  for (const batch of output.batches) {
-    const mesh = meshes.get(batch.meshKey);
-    if (mesh === undefined || batch.ranks.length === 0) continue;
-    placements.push({
-      meshKey: `entity:${owner}/${batch.meshKey}`,
-      mesh,
-      transforms: batch.transforms,
-      tints: batch.tints,
-      ranks: batch.ranks,
-      thins,
-      fades: true,
-    });
-  }
-  return placements;
 }

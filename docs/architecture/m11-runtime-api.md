@@ -792,6 +792,17 @@ export interface GeneratorDefinition<F, I, O> {
   `src/recipes/recipe_overrides.ts`; a key is split at its last dot (Recipe names contain dots,
   params never do).
 
+- Implementation note (review fixes): `closure(name, options?: RecipeClosureOptions)` takes the
+  run's `{ generators?, overrides? }` (`src/recipes/recipe_closure.ts`). With the Generators it
+  walks the run like `runRecipe` (the root gets the plain overrides and the ones scoped to its
+  name, a placed Recipe its `<recipe>.<param>` ones, a Recipe named by a Recipe param none), so a
+  generation job's `recipes` and a bake's Bake Metadata also hold the Recipes that `recipeParams`
+  name through a Generator default or an override (`kit=kit.hedge`, `house.cottage.kit`); without
+  them only the references written in the documents count. `game.generation.run()`, render's
+  Recipe jobs (the closure is recomputed when the Component changes), the editor's bake and
+  `procgen:bake` pass both. A Recipe document without the `generator` key is a TAE7904 problem at
+  path `generator`, not a step Recipe.
+
 ---
 
 ## 7. Generation pool (PROC-04, PERF-07)
@@ -924,6 +935,12 @@ export function serveGenerationWorker(
   Preset (resolved with `resolveRecipe`), 3 seeds each, hash the same inline and through
   `createGenerationPool({ size: 1 })` with the default worker, and so does a recipe job of a small
   step Recipe (trees and rocks, then a meadow avoiding them).
+
+- Implementation note (review fixes): a job whose input is not structured-cloneable (the worker's
+  `postMessage` throws) frees its slot and rejects with TAE7911; a worker error event after its
+  worker was replaced changes nothing. The pool size (`createGenerationPool({ size })`,
+  `createProcgenPlugin({ generationWorkers })`, so also `createGame({ generationWorkers })`) must
+  be an integer in 0..4 (`MAX_GENERATION_WORKERS`), else TAE7916 at creation.
 
 ---
 
@@ -1126,6 +1143,15 @@ in the Level; Edit Layer Kit Piece ops stay deferred (M13).
   the editor and render. `autoTile`'s `xy` plane compares neighbours at the same `z` (always 0 in
   practice); `tileShape` treats `none` like `line`.
 
+- Implementation note (review fixes): cells that break TAE7913 (duplicates, out of (y, z, x)
+  order) outside the editor warn once per change and are used deduplicated and sorted
+  (`sortKitCells`), by render (`checkedKitGrid`) and by the Kit Grid colliders alike. Render
+  resolves a grid's Kit Set with the grid's `seed`, as the colliders do, and its Kit Piece mesh
+  keys carry a hash of the seed-resolved params. A grid `cellSize` outside `kitPiece`'s 0.5..4
+  generates its pieces at the clamped size and draws them with an X/Z footprint scale of
+  `cellSize / clamped` (`GeneratedPlacement.footprintScale`), generating `thickness / scale`, so
+  the drawn footprint and thickness equal the colliders'.
+
 ---
 
 ## 10. Building grammar (PROC-07)
@@ -1327,7 +1353,8 @@ Grid cell of a `line` Kit Set (walls). Its own generated content is never an avo
 - Implementation note (C1): instanced or static is decided per owner and mesh key by the total
   instance count (2 or more: instanced), not per Chunk. `decorDensity` (Quality: `low` 0.25,
   `medium` 0.6, `high` 1; `scatterDensity` unchanged) thins only the instanced batches of step
-  Recipes; Static Batch items are always drawn. Thinned decor casts no shadow, like the felt tufts;
+  Recipes whose placed Recipe is tagged `decor` (revised by the review fixes below); Static Batch
+  items are always drawn. Thinned decor casts no shadow, like the felt tufts;
   Kit Grids, single meshes and Static Batches do. `visibleInstances` counts instances after density,
   before the distance fade.
 - Implementation note (C1): one merge job per Chunk (all its items; `mergeStaticItems` returns one
@@ -1376,6 +1403,44 @@ Grid cell of a `line` Kit Set (walls). Its own generated content is never an avo
   (allocation-free). `@toyart/render` exports `GeneratedContentStats`, `GeneratedContentApi`,
   `GENERATION_APPLY_BUDGET_MS`, `GENERATION_APPLY_VERTICES`, `REGENERATE_DEBOUNCE_MS`,
   `WIND_DEFAULTS` and `generatedSway` (the CPU reference of the TSL sway).
+
+- Implementation note (review fixes, §11.4): only batches whose placed Recipe has the tag `decor`
+  (`DECOR_TAG`) thin with `decorDensity`, fade and cast no shadow: `grass.tuft`, `flower.daisy`,
+  `bush.round` and the three rocks. Other step-Recipe content (houses, trees) keeps every
+  instance, its shadow and normal culling. An instanced batch's bounding sphere covers every
+  instance, not only the thinned count.
+- Implementation note (review fixes, §11.1): Recipe mesh keys are
+  `entity:<id>@<submit revision>/<recipe>#<variant>`, so an override or Recipe edit never draws
+  the previous geometry under a reused key; `GeneratedMeshCache.acquire` throws when a live key
+  would serve a different mesh. Kit Grid content keeps a Kit Piece mesh cached while the grid's
+  drawn tiling uses it, not only while its latest tiling does, so a key that leaves the tiling
+  and comes back before the new tiling shows (a brush stroke) reuses its mesh object; a Kit Piece
+  mesh generated again for a key is drawn under `<key>@<id>`, since the drawables may still hold
+  the earlier object until their swap lands.
+- Implementation note (review fixes, §11.5): a Chunk rebuild is due `REGENERATE_DEBOUNCE_MS` after
+  its last change or `REGENERATE_MAX_WAIT_MS` (500 ms, TUNED) after its first unbuilt one. An
+  owner that moves leaves its Chunks and is drawn by loose meshes that follow its transform; after
+  resting for the debounce it is filed again, and the loose meshes go in the apply step its Chunk
+  rebuild lands. Hidden or editor-hidden owners leave their Chunks.
+- Implementation note (review fixes, atomic swap): an owner's instanced swap runs in the apply step
+  in which every Chunk its single-instance items touched has landed a rebuild that holds them, so
+  a piece moving between instanced and static is drawn exactly once; a newer update cancels the
+  swap. `GeneratedDrawables.sync` applies results first, then places, so new content never draws a
+  Frame at the origin. A recoloring (palette blend) queues at most one recolor task per mesh.
+- Implementation note (review fixes, §11.6): only static geometry avoids: colliders whose
+  `rigidBody` kind is not `fixed` are skipped. Avoid shapes are read only for step Recipes and
+  single Generators whose output is not a mesh, every 15 Frames staggered by Entity id, with the
+  sources read once per check Frame.
+- Implementation note (review fixes): a failed regeneration (or an unknown Recipe) keeps the old
+  content, warns once and is recorded on render's `GeneratedContent` (`generationErrors()`,
+  `RecipeContent.errorOf(id)`), cleared by the next success; these are on the class, not on
+  `GeneratedContentApi`, and the editor does not show them yet. The overrides editor shows the
+  resolution error of the overrides it edits and clamps typed numbers to the param's range.
+  Render's per-Frame change checks compare the Component with `equalsData` and rebuild a
+  signature only on change; `generated_content_alloc_test.ts` is a PERF-05 gate in `test:alloc`.
+- Implementation note (review fixes, editor): generated content follows editor hide and is
+  pickable by its owner (instanced draws plus a bounds-box proxy per Static owner,
+  `GeneratedContent.setEditorHidden` and `pickCandidates`, wired in `editor_seams.ts`).
 
 ---
 
@@ -1492,6 +1557,11 @@ Components only; the physics package is unchanged.
   re-exported: a Game's worker module imports `@toyart/procgen/worker` so it does not pull in the
   engine.
 
+- Implementation note (review fixes): `engine.kitColliders` compares each grid with an exact
+  snapshot (numbers and cells in `Float64Array`s, no string signature), allocation-free on steady
+  Frames (`kit_grid_colliders_alloc_test.ts` in `test:alloc`). Cells breaking TAE7913 warn and
+  build deduplicated and sorted, as render draws them (§9.6).
+
 ---
 
 ## 13. Editor: Kit brush, Recipe drop, overrides, bake (EDT-09)
@@ -1576,6 +1646,16 @@ refused with a hint (bake their placed Recipes one by one).
   `tileShape(autoTile(...))`, erases a row with Alt, restores the 400 cells with one Ctrl+Z,
   removes the grid with a second, and checks redo and the Edit State dump (what Save writes). It
   takes about 3 minutes in SwiftShader (about 440 merged pointer moves).
+
+- Implementation note (D): `procgen_paint.e2e.ts` also checks render. After the stroke, each undo
+  and the redo it compares `renderInfo().generated` (after `generation.whenIdle()`) with the dumped
+  cells grouped as render tiles them (sides mask and variant `objectSeed(seed, "x,y,z") % 4`):
+  each group of 2 or more cells adds one instanced batch with all of its cells visible, single
+  cells raise `staticBatches`, and with the grid removed the counts return to the Level's own. The
+  counts are polled, because Static Batches rebuild after a debounce.
+- Implementation note (review fixes): a Kit brush stroke captures the pointer; a pointer cancel,
+  lost capture, Esc or leaving Edit Mode ends it through the tool's `onPointerUp` (last known
+  position, buttons 0), so the cells painted so far stay one undo step.
 
 ---
 
@@ -1709,20 +1789,21 @@ Project). **Exit criterion 7.**
 Range TAE79xx (ADR 0038). Existing: TAE7901 unknown Generator, TAE7902 invalid Generator or
 params, TAE7903 duplicate Generator. New (templates in `procgen_errors.ts`, docs in `docs/errors.md`):
 
-| Code    | Title                       | When                                                                                         |
-| ------- | --------------------------- | -------------------------------------------------------------------------------------------- |
-| TAE7904 | Invalid Recipe              | Format problems, unknown params, bad ranges, name/file mismatch (all problems listed)        |
-| TAE7905 | Unknown Recipe              | Name not in the library (did-you-mean)                                                       |
-| TAE7906 | Duplicate Recipe            | Same name from two origins or two Project files                                              |
-| TAE7907 | Generator Version mismatch  | Recipe or step written for another Generator Version; fix: review the params, bump the field |
-| TAE7908 | Recipe cycle                | `extends` or placement chain loops (the chain is listed)                                     |
-| TAE7909 | Critical step on the client | A `critical` step without supplied output                                                    |
-| TAE7910 | Invalid mesh data           | `validateMeshData` problems, bad primitive sizes, family mismatch in merge                   |
-| TAE7911 | Generation failed           | A worker job failed or the pool is disposed; carries Generator, seed and the cause           |
-| TAE7912 | Invalid grammar             | Unknown param in a size, non-positive size, depth or shape limit exceeded                    |
-| TAE7913 | Invalid Kit Grid            | Duplicate cell, coordinate out of range, unknown or non-`kitPiece` Kit Set                   |
-| TAE7914 | Invalid Bake Metadata       | Missing or malformed `asset.extras.toyart.bake`, or regeneration differs                     |
-| TAE7915 | Generators not loaded       | `generationPool.get()` before `loadGenerators(world)` resolved (§16.1)                       |
+| Code    | Title                        | When                                                                                         |
+| ------- | ---------------------------- | -------------------------------------------------------------------------------------------- |
+| TAE7904 | Invalid Recipe               | Format problems, unknown params, bad ranges, name/file mismatch (all problems listed)        |
+| TAE7905 | Unknown Recipe               | Name not in the library (did-you-mean)                                                       |
+| TAE7906 | Duplicate Recipe             | Same name from two origins or two Project files                                              |
+| TAE7907 | Generator Version mismatch   | Recipe or step written for another Generator Version; fix: review the params, bump the field |
+| TAE7908 | Recipe cycle                 | `extends` or placement chain loops (the chain is listed)                                     |
+| TAE7909 | Critical step on the client  | A `critical` step without supplied output                                                    |
+| TAE7910 | Invalid mesh data            | `validateMeshData` problems, bad primitive sizes, family mismatch in merge                   |
+| TAE7911 | Generation failed            | A worker job failed or the pool is disposed; carries Generator, seed and the cause           |
+| TAE7912 | Invalid grammar              | Unknown param in a size, non-positive size, depth or shape limit exceeded                    |
+| TAE7913 | Invalid Kit Grid             | Duplicate cell, coordinate out of range, unknown or non-`kitPiece` Kit Set                   |
+| TAE7914 | Invalid Bake Metadata        | Missing or malformed `asset.extras.toyart.bake`, or regeneration differs                     |
+| TAE7915 | Generators not loaded        | `generationPool.get()` before `loadGenerators(world)` resolved (§16.1)                       |
+| TAE7916 | Invalid Generation Pool size | Pool size or `generationWorkers` not an integer in 0..4 (§7.1)                               |
 
 ---
 
@@ -1795,7 +1876,7 @@ CI job stays ≤ 10 minutes.
     once per World and registers the shipped Generators, the shipped Generator Presets (origin
     `"engine"`) and the `recipe` format; `generationPool.get()` before it is TAE7915. A Game
     Generator named like a shipped one is still TAE7903 when the Plugin is created
-    (`SHIPPED_GENERATOR_NAMES`). The startup codes (TAE7901–TAE7903, TAE7905, TAE7906, TAE7915) have
+    (`SHIPPED_GENERATOR_NAMES`). The startup codes (TAE7901–TAE7903, TAE7905, TAE7906, TAE7915, TAE7916) have
     their own catalog (`src/startup_errors.ts`) that `procgenErrors` reuses; the engine's
     `ERROR_CATALOGS` no longer lists procgen, and the catalog tool passes it in `errorCatalogs` as
     it does the editor's.
@@ -1816,7 +1897,9 @@ CI job stays ≤ 10 minutes.
   under the 16 kB cap without changing it. M11's own eager residue is about 3.7 kB gzip (the two
   Components, the Plugin and its Resources, the loaders, the engine's thin callers, render's
   `generatedContent` Resource). `generation_wiring_test.ts` covers the lazy start;
-  `procgen_plugin_test.ts` the loading and TAE7915.
+  `procgen_plugin_test.ts` the loading and TAE7915. After the review fixes (the eager Recipe
+  closure walk, render's generated-content changes) the check reads sandbox 339.6 kB (+15.6 kB
+  since M05) and demo 328.5 kB (+14.4 kB), still under the unchanged cap.
 
 ---
 

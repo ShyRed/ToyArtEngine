@@ -24,6 +24,8 @@
     <None Include="..\..\..\schemas\fixtures\protocol\messages.json" Link="TestData\protocol-messages.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\..\schemas\fixtures\protocol\game-payloads.json" Link="TestData\game-payloads.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\..\schemas\fixtures\net-quantization.json" Link="TestData\net-quantization.json" CopyToOutputDirectory="PreserveNewest" />
+    <!-- The TS Asset ID rule (ASSET_ID_PATTERN), so DocumentIds is checked against the one source. -->
+    <None Include="..\..\..\packages\assets\src\asset_id.ts" Link="TestData\asset_id.ts" CopyToOutputDirectory="PreserveNewest" />
     <!-- QA-09 database fixtures (M06 contract section 8.5): one script per migration level. -->
     <None Include="Fixtures\Database\*.sql" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>

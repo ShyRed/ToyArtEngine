@@ -27,13 +27,14 @@ export async function runGameRecipe(
 ): Promise<RecipeOutput> {
   const recipes = recipesOf(world);
   const document = recipes.get(recipe); // TAE7905 before any job starts
+  const overrides = options.overrides ?? {};
   const job: GenerationJob = {
     kind: "recipe",
     recipe,
     seed: options.seed ?? document.seed ?? 0,
-    overrides: options.overrides ?? {},
+    overrides,
     input: recipeInput(options.input),
-    recipes: recipes.closure(recipe),
+    recipes: recipes.closure(recipe, { generators: world.resource("generators"), overrides }),
   };
   const result = await generationPoolOf(world).get().run(
     job,

@@ -47,6 +47,18 @@ function boundsOf(def: FieldDef): { min: number; max: number } | null {
   return def.min === undefined || def.max === undefined ? null : { min: def.min, max: def.max };
 }
 
+/**
+ * `value` clamped to the field's `min` / `max`: a typed number outside the param's range would make
+ * the Recipe fail to resolve (TAE7904) and the run keep its old content.
+ */
+export function clampToField(def: FieldDef, value: number): number {
+  if (def.kind !== "number" && def.kind !== "integer") return value;
+  let clamped = value;
+  if (def.min !== undefined && clamped < def.min) clamped = def.min;
+  if (def.max !== undefined && clamped > def.max) clamped = def.max;
+  return clamped;
+}
+
 /** The input of one row: slider and number, checkbox, select or text. */
 function RowInput({ row, uid, context }: RowProps): VNode {
   const gesture = useRef<{ end(): void } | null>(null);
@@ -98,7 +110,7 @@ function RowInput({ row, uid, context }: RowProps): VNode {
   const number = (text: string) => {
     const value = Number(text);
     if (text.trim() === "" || !Number.isFinite(value)) return;
-    write(row.def.kind === "integer" ? Math.round(value) : value);
+    write(clampToField(row.def, row.def.kind === "integer" ? Math.round(value) : value));
   };
   return (
     <span class="tae-vector">

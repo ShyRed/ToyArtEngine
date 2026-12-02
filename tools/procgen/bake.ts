@@ -51,15 +51,18 @@ export function parseBakeArgs(args: readonly string[]): BakeCommand {
   const project = values.get("--project");
   const verify = values.get("--verify");
   if (verify !== undefined) {
-    if (positional.length > 0 || overrides.length > 0 || values.has("--seed")) {
+    if (
+      positional.length > 0 || overrides.length > 0 || values.has("--seed") ||
+      values.has("--out")
+    ) {
       throw new Error("--verify takes only the GLB path (and --project)");
     }
     return { kind: "verify", file: verify, project };
   }
   if (positional.length !== 1) throw new Error("give one Recipe name (or --verify <path>.glb)");
   const seedText = values.get("--seed");
-  const seed = Number(seedText);
-  if (seedText === undefined || !Number.isInteger(seed) || seed < 0 || seed > 0xffffffff) {
+  const seed = seedText !== undefined && /^\d+$/.test(seedText) ? Number(seedText) : Number.NaN;
+  if (!Number.isInteger(seed) || seed < 0 || seed > 0xffffffff) {
     throw new Error("--seed N (an integer from 0 to 4294967295) is required");
   }
   const out = values.get("--out");
@@ -113,15 +116,20 @@ export async function runBake(args: readonly string[]): Promise<number> {
     console.error(`procgen:bake: ${(error as Error).message}`);
     return 2;
   }
-  const context = await loadProcgenContext(command.project);
+  let context: ProcgenContext | undefined;
   try {
+    context = await loadProcgenContext(command.project);
     return await executeBake(context, command);
   } catch (error) {
+    if (error instanceof Deno.errors.NotFound) {
+      console.error(`procgen:bake: ${error.message}`);
+      return 1;
+    }
     if (!isToyArtError(error)) throw error;
     console.error(error.message);
     return 1;
   } finally {
-    context.dispose();
+    context?.dispose();
   }
 }
 

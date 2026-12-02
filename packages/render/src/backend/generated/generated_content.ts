@@ -17,14 +17,14 @@
  * @module
  */
 
-import type { Vec3, World } from "@toyart/core";
+import type { EntityId, Vec3, World } from "@toyart/core";
 import { generationPoolOf, recipesOf } from "@toyart/procgen";
 import { LAYER_CULL_DISTANCE } from "../../culling/layer_culling.ts";
 import type { QualitySettings } from "../../quality.ts";
 import type { ColorResolver } from "../color_resolver.ts";
 import type { GeneratedMaterialSource } from "../materials/toy_materials.ts";
 import { generatorsOf } from "../scatter/world_generators.ts";
-import type { Scene, ThreeModule } from "../three_types.ts";
+import type { Object3D, Scene, ThreeModule } from "../three_types.ts";
 import { GeneratedDrawables, type RevisedPaletteFrame } from "./generated_drawables.ts";
 import { EMPTY_GENERATED_STATS, type GeneratedContentStats } from "./generated_types.ts";
 import { addGeneratedWarmUp } from "./generated_warm_up.ts";
@@ -105,13 +105,8 @@ export class GeneratedContent implements GeneratedContentApi {
     this.applyQuality(options.quality);
     if (!hasGenerationSupport(world)) return;
     const recipes = recipesOf(world);
-    const kits = new KitGridContent({
-      world,
-      sink: this.drawables,
-      pool,
-      recipes,
-      generators: generatorsOf(world),
-    });
+    const generators = generatorsOf(world);
+    const kits = new KitGridContent({ world, sink: this.drawables, pool, recipes, generators });
     this.#kits = kits;
     this.#recipes = new RecipeContent({
       world,
@@ -120,6 +115,7 @@ export class GeneratedContent implements GeneratedContentApi {
       recipes,
       kitInfo: (kit) => kits.kitInfo(kit),
       now,
+      generators,
     });
   }
 
@@ -158,6 +154,28 @@ export class GeneratedContent implements GeneratedContentApi {
     for (const _ of world.query({ with: ["recipe"] })) return true;
     for (const _ of world.query({ with: ["kitGrid"] })) return true;
     return false;
+  }
+
+  /** The Entities the editor hides (a live set): their generated content is not drawn. */
+  setEditorHidden(hidden: ReadonlySet<EntityId>): void {
+    this.drawables.setEditorHidden(hidden);
+  }
+
+  /**
+   * Generated content as editor picking candidates, by owner Entity: each instanced draw, and a
+   * bounds box per owner of Static Batch items (layer "props").
+   */
+  *pickCandidates(): IterableIterator<
+    { readonly id: EntityId; readonly object: Object3D; readonly layer: "props" }
+  > {
+    for (const { id, object } of this.drawables.pickCandidates()) {
+      yield { id, object, layer: "props" };
+    }
+  }
+
+  /** Recipe Entities whose last generation failed, with the TAE message (editor problems). */
+  generationErrors(): Map<EntityId, string> {
+    return this.#recipes?.errors() ?? new Map();
   }
 
   /** Quality switch: decor density (counts only) and the fade distance. */

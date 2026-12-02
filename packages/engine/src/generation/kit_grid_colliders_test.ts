@@ -2,14 +2,15 @@
  * Kit Grid colliders in a headless Game (M11 contract §12.4): a `kitGrid` Entity gets runtime
  * child Entities (no `uid`, no `parent`) with a fixed body and a box collider that physics queries hit; they
  * follow cell edits, also while paused (Edit Mode runs no Ticks), go away with the grid, and an
- * unknown or non-`kitPiece` Kit Set logs TAE7905 / TAE7913 and adds none.
+ * unknown or non-`kitPiece` Kit Set logs TAE7905 / TAE7913 and adds none. Steady Frames compare a
+ * snapshot exactly (no hash collisions), so any change rebuilds.
  *
  * @module
  */
 
 import { assert, assertEquals } from "@std/assert";
 import { createGame, type HeadlessGame } from "../../mod.ts";
-import { KIT_GRID_COLLIDER_NAME } from "./kit_grid_colliders.ts";
+import { KIT_GRID_COLLIDER_NAME, sameAsSnapshot, takeSnapshot } from "./kit_grid_colliders.ts";
 
 async function startedGame(): Promise<HeadlessGame> {
   const game = createGame({ headless: true, perspective: "full3d" });
@@ -91,6 +92,23 @@ Deno.test("an unknown or non-kitPiece Kit Set logs and adds no colliders", async
   }
 });
 
+Deno.test("duplicate and unsorted cells log TAE7913 and get one box per cell", async () => {
+  const game = await startedGame();
+  try {
+    const cell = (x: number) => ({ x, y: 0, z: 0, piece: "auto" as const, rotation: 0 });
+    game.world.spawn({
+      transform: { position: { x: 10, y: 0, z: 0 } },
+      kitGrid: { kit: "kit.hedge", cells: [cell(2), cell(0), cell(1), cell(0), cell(3)] },
+    });
+    game.step(1);
+    assertEquals(colliderChildren(game).length, 4, "as the 4-cell hedge, as render draws it");
+    const codes = game.automation.errors().map((entry) => entry.code);
+    assert(codes.includes("TAE7913"), `codes: ${codes.join(", ")}`);
+  } finally {
+    game.stop();
+  }
+});
+
 Deno.test("area Kit Sets merge row runs into one box each", async () => {
   const game = await startedGame();
   try {
@@ -109,4 +127,42 @@ Deno.test("area Kit Sets merge row runs into one box each", async () => {
   } finally {
     game.stop();
   }
+});
+
+Deno.test("the snapshot sees every change exactly, NaN included", () => {
+  const transform = {
+    position: { x: 1, y: 2, z: 3 },
+    rotation: { x: 0, y: 0, z: 0, w: 1 },
+    scale: { x: 1, y: 1, z: 1 },
+  };
+  const kitGrid = {
+    kit: "kit.stone-wall",
+    plane: "xz" as const,
+    cellSize: 1,
+    layerHeight: 0.5,
+    seed: 7,
+    cells: [
+      { x: 0, y: 0, z: 0, piece: "floor" as const, rotation: 0 },
+      { x: 1, y: 0, z: 0, piece: "auto" as const, rotation: 1 },
+    ],
+  };
+  const snapshot = takeSnapshot(transform, kitGrid, 3);
+  assert(sameAsSnapshot(snapshot, transform, kitGrid, 3));
+  assert(!sameAsSnapshot(snapshot, transform, kitGrid, 4), "Recipe library revision");
+  // "floor" and "fence" share their first character, which a first-and-last-char hash would mix.
+  const piece = {
+    ...kitGrid,
+    cells: [{ ...kitGrid.cells[0], piece: "fence" as const }, kitGrid.cells[1]],
+  };
+  assert(!sameAsSnapshot(snapshot, transform, piece, 3), "piece");
+  const rotation = { ...kitGrid, cells: [kitGrid.cells[0], { ...kitGrid.cells[1], rotation: 2 }] };
+  assert(!sameAsSnapshot(snapshot, transform, rotation, 3), "cell rotation");
+  assert(!sameAsSnapshot(snapshot, transform, { ...kitGrid, cells: [kitGrid.cells[0]] }, 3));
+  assert(!sameAsSnapshot(snapshot, transform, { ...kitGrid, kit: "kit.hedge" }, 3), "kit");
+  assert(!sameAsSnapshot(snapshot, transform, { ...kitGrid, plane: "xy" }, 3), "plane");
+  assert(!sameAsSnapshot(snapshot, transform, { ...kitGrid, seed: 8 }, 3), "seed");
+  const moved = { ...transform, position: { x: 1, y: 2, z: 3.000001 } };
+  assert(!sameAsSnapshot(snapshot, moved, kitGrid, 3), "position");
+  const broken = { ...transform, scale: { x: Number.NaN, y: 1, z: 1 } };
+  assert(sameAsSnapshot(takeSnapshot(broken, kitGrid, 3), broken, kitGrid, 3), "NaN is stable");
 });

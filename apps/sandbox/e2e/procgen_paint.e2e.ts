@@ -13,11 +13,18 @@
  *    holds the `kitGrid` Entity with the cells. `topdownYard` is a code Level without a Game server,
  *    so the dump is checked, as `editor.e2e.ts` does.
  *
+ * After the stroke, each undo and the redo, render's own state is checked through
+ * `renderInfo().generated` (§11.7): one instanced batch per Kit Piece mesh key with two or more
+ * cells (sides mask and variant, as render tiles them), every such cell drawn (Kit Grids never
+ * thin), and the single cells in Static Batches; with the grid removed the counts return to the
+ * Level's own.
+ *
  * @module
  */
 
 import { assert, assertEquals } from "@std/assert";
 import type { Page } from "playwright";
+import { objectSeed } from "@toyart/procgen";
 import { autoTile, tileShape } from "@toyart/procgen/generators";
 import { waitUntilReady } from "./assets_page.ts";
 import { baseUrl } from "./hello_scenario.ts";
@@ -43,6 +50,9 @@ const SIDE = 20;
 const MIN_CELL_PX = 8;
 const MAX_CELL_PX = 24;
 
+/** How long render may take to draw a Kit Grid edit, ms. */
+const RENDER_TIMEOUT_MS = 60_000;
+
 /** One painted cell of the dump. */
 interface DumpCell {
   readonly x: number;
@@ -55,18 +65,118 @@ interface DumpCell {
 /** The `kitGrid` Entities of the Edit State's dump (Stable ID, Kit Set, cells). */
 function dumpedGrids(
   page: Page,
-): Promise<{ uid: string; kit: string; cells: DumpCell[] }[]> {
+): Promise<{ uid: string; kit: string; seed: number; cells: DumpCell[] }[]> {
   return page.evaluate(() => {
     // deno-lint-ignore no-window
     const dump = window.__toyart!.editor.dump() as {
-      entities: readonly { id: string; kitGrid?: { kit: string; cells: DumpCell[] } }[];
+      entities: readonly {
+        id: string;
+        kitGrid?: { kit: string; seed?: number; cells: DumpCell[] };
+      }[];
     };
     return dump.entities.flatMap((entry) =>
-      entry.kitGrid === undefined
-        ? []
-        : [{ uid: entry.id, kit: entry.kitGrid.kit, cells: entry.kitGrid.cells }]
+      entry.kitGrid === undefined ? [] : [{
+        uid: entry.id,
+        kit: entry.kitGrid.kit,
+        seed: entry.kitGrid.seed ?? 0,
+        cells: entry.kitGrid.cells,
+      }]
     );
   });
+}
+
+/** Render's counters of generated content this test reads. */
+interface GeneratedCounts {
+  readonly batches: number;
+  readonly instances: number;
+  readonly visibleInstances: number;
+  readonly staticBatches: number;
+}
+
+/**
+ * `renderInfo().generated` after `generation.whenIdle()`, with `pendingJobs`; a whenIdle that does
+ * not resolve within `timeoutMs` reports the counts as they are (`idle: false`), so a stuck render
+ * fails the test with its counts instead of hanging it.
+ */
+function generatedCounts(
+  page: Page,
+  timeoutMs = RENDER_TIMEOUT_MS,
+): Promise<GeneratedCounts & { readonly idle: boolean; readonly pendingJobs: number }> {
+  return page.evaluate(async (timeoutMs) => {
+    // deno-lint-ignore no-window
+    const t = window.__toyart!;
+    const idle = await Promise.race([
+      t.generation.whenIdle().then(() => true),
+      new Promise<boolean>((resolve) => setTimeout(() => resolve(false), timeoutMs)),
+    ]);
+    const { batches, instances, visibleInstances, staticBatches, pendingJobs } =
+      t.renderInfo().generated;
+    return { idle, batches, instances, visibleInstances, staticBatches, pendingJobs };
+  }, timeoutMs);
+}
+
+/**
+ * What render draws for an area Kit Grid on top of `level`: the cells grouped by mesh key (sides
+ * mask and variant `objectSeed(seed, "x,y,z") % 4`, one Kit Piece and cell size per grid); a group
+ * of two or more cells is one instanced batch, a single cell joins a Static Batch.
+ */
+function expectedKitDraws(
+  level: GeneratedCounts,
+  cells: readonly DumpCell[],
+  seed: number,
+): { counts: Omit<GeneratedCounts, "staticBatches">; singles: number } {
+  const sides = autoTile(cells, "xz", "area");
+  const groups = new Map<string, number>();
+  cells.forEach((cell, index) => {
+    const variant = (objectSeed(seed, `${cell.x},${cell.y},${cell.z}`) >>> 0) % 4;
+    const key = `${sides[index]}|${variant}`;
+    groups.set(key, (groups.get(key) ?? 0) + 1);
+  });
+  const instanced = [...groups.values()].filter((count) => count >= 2);
+  const instances = instanced.reduce((sum, count) => sum + count, 0);
+  return {
+    counts: {
+      batches: level.batches + instanced.length,
+      instances: level.instances + instances,
+      visibleInstances: level.visibleInstances + instances,
+    },
+    singles: cells.length - instances,
+  };
+}
+
+/**
+ * Waits until render draws `cells` (or, with `null`, nothing beyond `level`); Static Batches
+ * rebuild after a debounce, so the counts are polled.
+ */
+async function assertRendered(
+  page: Page,
+  level: GeneratedCounts,
+  grid: { seed: number; cells: readonly DumpCell[] } | null,
+  label: string,
+): Promise<void> {
+  const expected = grid === null
+    ? { counts: { ...level }, singles: 0 }
+    : expectedKitDraws(level, grid.cells, grid.seed);
+  const matches = (counts: GeneratedCounts & { readonly idle: boolean }) =>
+    counts.idle &&
+    counts.batches === expected.counts.batches &&
+    counts.instances === expected.counts.instances &&
+    counts.visibleInstances === expected.counts.visibleInstances &&
+    (expected.singles > 0
+      ? counts.staticBatches > level.staticBatches
+      : counts.staticBatches === level.staticBatches);
+  const deadline = Date.now() + RENDER_TIMEOUT_MS;
+  let counts = await generatedCounts(page);
+  while (!matches(counts) && Date.now() < deadline) {
+    await page.waitForTimeout(250);
+    counts = await generatedCounts(page, Math.max(1, deadline - Date.now()));
+  }
+  assert(
+    matches(counts),
+    `${label}: render draws ${JSON.stringify(counts)}, expected ${
+      JSON.stringify(expected.counts)
+    } and ${expected.singles} single cells in Static Batches (Level: ${JSON.stringify(level)})`,
+  );
 }
 
 /** Counts of tileShape(autoTile(cells)) for an area Kit Set. */
@@ -110,6 +220,8 @@ Deno.test({
       page.on("pageerror", (error) => consoleErrors.push(`pageerror: ${error.message}`));
       await page.goto(`${baseUrl}/?${QUERY}`);
       await waitUntilReady(page, consoleErrors);
+      const level = await generatedCounts(page);
+      assert(level.idle, `the Level's generated content settles: ${JSON.stringify(level)}`);
 
       // 1. Pick the Kit Set; the brush becomes the active tool on the xz plane.
       await openEditor(page);
@@ -147,6 +259,7 @@ Deno.test({
       const zs = painted.cells.map((cell) => cell.z);
       assertEquals([Math.min(...xs), Math.min(...zs)], [corner.x, corner.z]);
       assertEquals((await editorState(page)).history.at(-1), "Paint Kit Pieces");
+      await assertRendered(page, level, painted, "after the stroke");
 
       // 3. An Alt drag erases the first row; undo restores the 400 cells in one step.
       const rowStart = cellPoint(grid, corner);
@@ -162,14 +275,17 @@ Deno.test({
       await pressShortcut(page, "Control+KeyZ");
       assertEquals((await editorState(page)).history.length, steps - 1);
       assertEquals((await dumpedGrids(page))[0].cells, painted.cells);
+      await assertRendered(page, level, painted, "after undoing the erase");
       await pressShortcut(page, "Control+KeyZ");
       assertEquals(await dumpedGrids(page), [], "the first stroke created the grid");
+      await assertRendered(page, level, null, "after undoing the stroke");
 
       // 4. Redo; the dump (what Save writes into the Level) holds the cells.
       await pressShortcut(page, "Control+Shift+KeyZ");
       const saved = await dumpedGrids(page);
       assertEquals(saved.map((entry) => entry.uid), [painted.uid]);
       assertEquals(saved[0].cells, painted.cells);
+      await assertRendered(page, level, saved[0], "after the redo");
       assert((await editorState(page)).dirty, "the painted Level has unsaved edits");
       assertEquals(consoleErrors, []);
     } finally {

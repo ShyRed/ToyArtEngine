@@ -5,7 +5,13 @@
  * @module
  */
 
-import { assert, assertAlmostEquals, assertEquals, assertStrictEquals } from "@std/assert";
+import {
+  assert,
+  assertAlmostEquals,
+  assertEquals,
+  assertStrictEquals,
+  assertThrows,
+} from "@std/assert";
 import { createSimulation } from "@toyart/core";
 import { generatedMesh, roundedBox } from "@toyart/procgen/generators";
 import { createStylePlugin } from "@toyart/style";
@@ -111,4 +117,76 @@ Deno.test("instanced batches: one InstancedMesh per part; density sets count onl
   assertEquals(drawn.position.x, -1, "owner transform minus the Floating Origin");
   batches.remove(owner.id);
   assertEquals([scene.children.length, materials.live, cache.size], [0, 0, 0]);
+});
+
+Deno.test("instanced batches: the bounding sphere covers every instance after a density raise", () => {
+  const sim = createSimulation({ plugins: [createStylePlugin({ style: "diorama" })] });
+  const style = sim.world.resource("style");
+  const framePalette = Float64Array.from(style.paletteVector.values);
+  const cache = new GeneratedMeshCache(three, new ColorResolver(), () => ({ style, framePalette }));
+  const batches = new InstancedBatches(
+    three,
+    sim.world,
+    new three.Scene(),
+    recordingGeneratedMaterials(),
+    cache,
+    0.25,
+  );
+  const mesh = generatedMesh([
+    roundedBox({ slot: "cream", family: "felt", size: { x: 1, y: 1, z: 1 } }),
+  ], []);
+  const count = 8;
+  const transforms = new Float32Array(count * 5);
+  const ranks = new Float32Array(count);
+  for (let index = 0; index < count; index++) {
+    transforms[index * 5] = index * 10; // the low-rank instances sit near the origin
+    transforms[index * 5 + 4] = 1;
+    ranks[index] = (index + 0.5) / count;
+  }
+  const owner = sim.world.spawn({ transform: {} });
+  const entry = cache.acquire("row", mesh);
+  cache.advanceColors(entry, 1e9);
+  batches.show(owner, [{
+    entry,
+    placement: { meshKey: "row", mesh, transforms, tints: null, ranks, thins: true, fades: true },
+  }]);
+  const [drawn] = batches.meshesOf(owner.id);
+  assertEquals(drawn.count, 2, "density 0.25");
+  batches.setDecorDensity(1);
+  assertEquals(drawn.count, count);
+  const sphere = (drawn as unknown as {
+    boundingSphere: { center: { x: number; y: number; z: number }; radius: number };
+  }).boundingSphere;
+  for (let index = 0; index < count; index++) {
+    const dx = index * 10 - sphere.center.x;
+    const dy = sphere.center.y;
+    const dz = sphere.center.z;
+    assert(Math.hypot(dx, dy, dz) <= sphere.radius + 1e-6, `instance ${index} inside`);
+  }
+  batches.dispose();
+});
+
+Deno.test("instanced batches: a footprint scale widens X and Z only", () => {
+  const data = instanceArrays(
+    Float32Array.of(0, 0, 0, 0, 1),
+    null,
+    Float32Array.of(0),
+    1.5,
+  );
+  assertEquals([data.matrices[0], data.matrices[5], data.matrices[10]], [1.5, 1, 1.5]);
+});
+
+Deno.test("mesh cache: one key never serves two different meshes", () => {
+  const sim = createSimulation({ plugins: [createStylePlugin({ style: "diorama" })] });
+  const style = sim.world.resource("style");
+  const framePalette = Float64Array.from(style.paletteVector.values);
+  const cache = new GeneratedMeshCache(three, new ColorResolver(), () => ({ style, framePalette }));
+  const box = (size: number) =>
+    generatedMesh([
+      roundedBox({ slot: "cream", family: "clay", size: { x: size, y: size, z: size } }),
+    ], []);
+  const first = box(1);
+  const entry = cache.acquire("same", first);
+  assertStrictEquals(cache.acquire("same", first), entry, "the same mesh shares the entry");
+  assertThrows(() => cache.acquire("same", box(2)), Error, "must identify its content");
 });

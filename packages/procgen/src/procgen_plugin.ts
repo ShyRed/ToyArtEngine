@@ -25,6 +25,7 @@ import { RecipeComponent } from "./recipe_component.ts";
 import { createRecipeLibrary, type RecipeLibrary } from "./recipes/recipe_library.ts";
 import { startupErrors } from "./startup_errors.ts";
 import type { GenerationPool } from "./worker/generation_pool.ts";
+import { checkGenerationPoolSize } from "./worker/generation_pool_size.ts";
 
 /** The Resource `generationPool`: creates the Generation Pool on first use. */
 export interface GenerationPoolHandle {
@@ -51,7 +52,7 @@ export interface ProcgenPluginOptions {
   readonly generators?: readonly Generator[];
   /** Worker factory for Games with their own Generators (a module calling serveGenerationWorker). */
   readonly generationWorker?: () => Worker;
-  /** Pool size override; 0 runs generation inline. */
+  /** Pool size override, an integer in 0..4 (anything else: TAE7916); 0 runs generation inline. */
   readonly generationWorkers?: number;
 }
 
@@ -97,6 +98,7 @@ function loadedRuntime(world: World, api: string): GeneratorsRuntimeModule {
 export function createProcgenPlugin(options: ProcgenPluginOptions = {}): Plugin {
   const extra = options.generators ?? [];
   createGeneratorRegistry(extra); // validate now (TAE7903)
+  checkGenerationPoolSize(options.generationWorkers, "createProcgenPlugin({ generationWorkers })");
   const clash = extra.find((generator) => SHIPPED_GENERATOR_NAMES.includes(generator.name));
   if (clash !== undefined) throw startupErrors.duplicateGenerator({ name: clash.name });
   const generators = defineResource("generators", {

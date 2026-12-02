@@ -7,8 +7,11 @@
  *   `NO_FADE_PHASE` for Kit Grids) and `instanceOrigin` per instance (`instance_data.ts`).
  * - Density: instances are sorted by rank, so `count = densityCount(ranks, decorDensity)`; a
  *   Quality switch changes `count` only (no new buffers, no regeneration).
- * - Each Frame the owner's transform (minus the Floating Origin) places its meshes.
- * - Thinned decor (scatter placements) casts no shadow, like the felt tufts; the rest does.
+ * - Each Frame the owner's transform (minus the Floating Origin) places its meshes; an owner with
+ *   `hidden`, or hidden by the editor, is not drawn.
+ * - Thinned decor casts no shadow, like the felt tufts; the rest does.
+ * - The bounding sphere covers every instance (computed at the full count), so raising the decor
+ *   density never culls instances that came back.
  *
  * @module
  */
@@ -22,6 +25,7 @@ import { disposeDrawGeometry, drawGeometry } from "./generated_geometry.ts";
 import type { GeneratedMeshCache, MeshEntry } from "./generated_mesh_cache.ts";
 import type { GeneratedOwner, GeneratedPlacement } from "./generated_types.ts";
 import { densityCount, instanceArrays } from "./instance_data.ts";
+import { swapRemove } from "./swap_remove.ts";
 import {
   INSTANCE_ORIGIN_ATTRIBUTE,
   INSTANCE_PHASE_ATTRIBUTE,
@@ -58,6 +62,9 @@ export class InstancedBatches {
   readonly #materials: GeneratedMaterialSource;
   readonly #cache: GeneratedMeshCache;
   readonly #owners = new Map<EntityId, OwnerDraws>();
+  /** The values of `#owners`, walked every Frame. */
+  readonly #ownerList: OwnerDraws[] = [];
+  #editorHidden: ReadonlySet<EntityId> = new Set();
   #density: number;
 
   constructor(
@@ -92,7 +99,10 @@ export class InstancedBatches {
       for (const part of entry.parts) draws.push(this.#createDraw(owner, placement, part, entry));
     }
     const entries = ready.map((item) => item.entry);
-    if (entries.length > 0) this.#owners.set(owner.id, { owner, draws, entries });
+    if (entries.length === 0) return;
+    const drawn: OwnerDraws = { owner, draws, entries };
+    this.#owners.set(owner.id, drawn);
+    this.#ownerList.push(drawn);
   }
 
   /** Removes an owner's draws. */
@@ -100,6 +110,7 @@ export class InstancedBatches {
     const drawn = this.#owners.get(owner);
     if (drawn === undefined) return;
     this.#owners.delete(owner);
+    swapRemove(this.#ownerList, drawn);
     for (const draw of drawn.draws) {
       draw.mesh.removeFromParent();
       disposeDrawGeometry(draw.mesh.geometry, draw.entry.users <= 1);
@@ -113,20 +124,44 @@ export class InstancedBatches {
     return this.#owners.get(owner)?.draws.map((draw) => draw.mesh) ?? [];
   }
 
+  /** The cache entries an owner's draws hold, one per placement (tests, debugging). */
+  entriesOf(owner: EntityId): readonly MeshEntry[] {
+    return this.#owners.get(owner)?.entries ?? [];
+  }
+
+  /** True when the owner has instanced draws. */
+  has(owner: EntityId): boolean {
+    return this.#owners.has(owner);
+  }
+
+  /** The Entities the editor hides (a live set, read every Frame). */
+  setEditorHidden(hidden: ReadonlySet<EntityId>): void {
+    this.#editorHidden = hidden;
+  }
+
+  /** Every owner's draws as picking candidates (owner id, the draw). */
+  *pickCandidates(): IterableIterator<{ readonly id: EntityId; readonly object: InstancedMesh }> {
+    for (const [id, { draws }] of this.#owners) {
+      for (const draw of draws) yield { id, object: draw.mesh };
+    }
+  }
+
   /** Quality switch: sets every thinned batch's `count` for a new decor density. */
   setDecorDensity(density: number): void {
     if (density === this.#density) return;
     this.#density = density;
-    for (const { draws } of this.#owners.values()) {
+    for (const { draws } of this.#ownerList) {
       for (const draw of draws) draw.mesh.count = densityCount(draw.ranks, density, draw.thins);
     }
   }
 
   /** Each Frame: places every owner's meshes by its transform, minus the Floating Origin. */
   sync(origin: Readonly<Vec3>): void {
-    for (const { owner, draws } of this.#owners.values()) {
+    const owners = this.#ownerList;
+    for (let o = 0; o < owners.length; o++) {
+      const { owner, draws } = owners[o];
       const { position, rotation, scale } = owner.transform;
-      const hidden = this.#world.has(owner, "hidden");
+      const hidden = this.#world.has(owner, "hidden") || this.#editorHidden.has(owner.id);
       for (let index = 0; index < draws.length; index++) {
         const mesh = draws[index].mesh;
         mesh.position.set(position.x - origin.x, position.y - origin.y, position.z - origin.z);
@@ -140,7 +175,9 @@ export class InstancedBatches {
   /** Writes the batches, instances held and instances drawn after density. Allocation-free. */
   writeCounts(out: { batches: number; instances: number; visibleInstances: number }): void {
     let batches = 0, instances = 0, visibleInstances = 0;
-    for (const { draws } of this.#owners.values()) {
+    const owners = this.#ownerList;
+    for (let o = 0; o < owners.length; o++) {
+      const draws = owners[o].draws;
       for (let index = 0; index < draws.length; index++) {
         const draw = draws[index];
         batches++;
@@ -165,7 +202,12 @@ export class InstancedBatches {
     entry: MeshEntry,
   ): InstancedDraw {
     const three = this.#three;
-    const data = instanceArrays(placement.transforms, placement.tints, placement.ranks);
+    const data = instanceArrays(
+      placement.transforms,
+      placement.tints,
+      placement.ranks,
+      placement.footprintScale ?? 1,
+    );
     if (!placement.fades) data.phases.fill(NO_FADE_PHASE);
     const geometry = drawGeometry(three as unknown as ThreeModule, part, true);
     geometry.setAttribute(
@@ -184,12 +226,14 @@ export class InstancedBatches {
     const mesh = new three.InstancedMesh(geometry, material, Math.max(1, data.count));
     mesh.instanceMatrix.array.set(data.matrices);
     mesh.instanceMatrix.needsUpdate = true;
+    // The sphere over every instance first: three.js computes it over `count` instances only.
+    mesh.count = data.count;
+    mesh.computeBoundingSphere();
     mesh.count = densityCount(placement.ranks, this.#density, placement.thins);
     mesh.name = `generated:${owner.id}:${entry.key}:${part.family}`;
     mesh.userData.entityId = owner.id;
     mesh.castShadow = !placement.thins;
     mesh.receiveShadow = true;
-    mesh.computeBoundingSphere();
     this.#scene.add(mesh as never);
     return { entry, mesh, material, ranks: placement.ranks, thins: placement.thins };
   }

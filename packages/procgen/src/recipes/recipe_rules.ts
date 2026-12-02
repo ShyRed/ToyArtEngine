@@ -77,7 +77,12 @@ export function collectRecipeProblems(
   }
   unknownKeys(body, [...ENVELOPE_KEYS, ...BODY_KEYS], "", out);
   checkHead(body, file, out);
-  const single = body.generator !== null && body.generator !== undefined;
+  // A missing key is a problem of its own (not a step Recipe), like the schema says.
+  const hasGenerator = Object.hasOwn(body, "generator");
+  if (!hasGenerator) {
+    out.push({ path: "generator", message: "expected a camelCase Generator name or null" });
+  }
+  const single = hasGenerator && body.generator !== null;
   const steps = body.steps;
   if (!Array.isArray(steps)) {
     out.push({ path: "steps", message: "expected a list of steps ([] for a single Generator)" });

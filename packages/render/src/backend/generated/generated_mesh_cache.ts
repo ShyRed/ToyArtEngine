@@ -52,9 +52,18 @@ export class GeneratedMeshCache {
     return this.#entries.size;
   }
 
-  /** The entry of `key` (created from `mesh` when new); `release` it when done. */
+  /**
+   * The entry of `key` (created from `mesh` when new); `release` it when done. Equal keys must
+   * mean the same mesh: a live entry of `key` holding another mesh object throws, since sharing it
+   * would draw stale geometry (callers put a content revision into owner-scoped keys).
+   */
   acquire(key: string, mesh: GeneratedMesh): MeshEntry {
     let entry = this.#entries.get(key);
+    if (entry !== undefined && entry.mesh !== mesh) {
+      throw new Error(
+        `Generated mesh key "${key}" is in use by another mesh; a mesh key must identify its content.`,
+      );
+    }
     if (entry === undefined) {
       const { style, framePalette } = this.#palette();
       const parts = mesh.parts.map((part) => {

@@ -1,6 +1,6 @@
 /**
  * Generated content end to end without a GPU (§11.1–§11.7): no pool without `recipe`/`kitGrid`
- * (invariant 7), Kit Grids instanced and shared, step Recipes instanced and thinned by
+ * (invariant 7), Kit Grids instanced and shared, step Recipes instanced and their decor thinned by
  * `decorDensity`, single meshes in Static Batches, regeneration on change, removal on despawn.
  *
  * @module
@@ -32,6 +32,18 @@ const GROVE: RecipeDocument = {
     params: { minDistance: 3, margin: 1 },
     input: { points: null, avoid: [] },
     place: [{ recipe: "tree.lollipop", weight: 1, variants: 1, variation: {} }],
+  }],
+};
+
+/** Daisies on scatter points: decor (the placed Recipe is tagged "decor"). */
+const MEADOW: RecipeDocument = {
+  ...GROVE,
+  name: "meadow.render-test",
+  doc: "Test: a meadow of daisies.",
+  steps: [{
+    ...GROVE.steps[0],
+    id: "flowers",
+    place: [{ recipe: "flower.daisy", weight: 1, variants: 1, variation: {} }],
   }],
 };
 
@@ -79,17 +91,17 @@ Deno.test("generated content: a Kit Grid draws every cell; equal pieces share on
   assertEquals(bench.materials.live, 0, "every material released");
 });
 
-Deno.test("generated content: a step Recipe is instanced and thinned by decorDensity", async () => {
+Deno.test("generated content: a step Recipe's decor is instanced and thinned by decorDensity", async () => {
   const bench = generatedBench("high");
   const world = bench.sim.world;
-  recipesOf(world).register(GROVE, "project");
+  recipesOf(world).register(MEADOW, "project");
   const grove = world.spawn({
     transform: {},
-    recipe: { recipe: GROVE.name, seed: 3, size: { x: 40, y: 40 } },
+    recipe: { recipe: MEADOW.name, seed: 3, size: { x: 40, y: 40 } },
   });
   await bench.settle();
   const high = bench.content.stats();
-  assert(high.instances >= 20, `${high.instances} trees`);
+  assert(high.instances >= 20, `${high.instances} daisies`);
   assertEquals(high.visibleInstances, high.instances);
   const meshes = bench.content.drawables.instanced.meshesOf(grove.id);
   const matrix = meshes[0].instanceMatrix;

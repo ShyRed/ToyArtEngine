@@ -70,13 +70,14 @@ export function generatedBench(level: "low" | "medium" | "high" = "high"): Gener
   const cull: number[] = [];
   const style = sim.world.resource("style");
   const framePalette = Float64Array.from(style.paletteVector.values);
+  const paletteFrame = { style, framePalette, revision: 0 }; // one view, as the backend's
   const content = new GeneratedContent({
     three,
     world: sim.world,
     scene,
     materials,
     colors: new ColorResolver(),
-    palette: () => ({ style, framePalette, revision: 0 }),
+    palette: () => paletteFrame,
     quality: qualitySettings(level),
     setCullDistance: (distance) => cull.push(distance),
     now: () => clock.time,

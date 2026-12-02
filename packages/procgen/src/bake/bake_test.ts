@@ -27,8 +27,9 @@ function bake(
   name: string,
   seed: number,
   library: RecipeLibrary = shipped,
+  overrides: Record<string, unknown> = {},
 ): { glb: Uint8Array; metadata: BakeMetadata; mesh: GeneratedMesh } {
-  const resolved = resolveRecipe(library, generators, name, { seed });
+  const resolved = resolveRecipe(library, generators, name, { seed, overrides });
   const mesh = generators.run<GeneratedMesh>(resolved.generator, seed, resolved.params, {
     size: DEFAULT_RECIPE_SIZE,
     avoid: [],
@@ -40,7 +41,7 @@ function bake(
     generatorVersion: resolved.generatorVersion,
     seed,
     params: resolved.params,
-    recipes: library.closure(name),
+    recipes: library.closure(name, { generators, overrides }),
     meshHash: hashGeneratedMesh(mesh),
     procgenVersion: "0.0.0",
   };
@@ -82,6 +83,26 @@ Deno.test("a building whose Kit Set samples ranges regenerates identically", () 
     hashes.add(result.actual);
   }
   assertEquals(hashes.size, 3, "the sampled Kit Set ranges vary with the seed");
+});
+
+Deno.test("bakes whose Kit Set comes from the Generator default or an override regenerate", () => {
+  const cottage = SHIPPED_RECIPES.find((recipe) => recipe.name === "house.cottage")!;
+  const { kit: _kit, ...params } = cottage.params;
+  const library = createRecipeLibrary([
+    ...SHIPPED_RECIPES,
+    { ...cottage, name: "house.default-kit", params: { ...params, floors: 2 } },
+  ]);
+  const cases = [
+    { name: "house.default-kit", overrides: {}, kit: "kit.cottage" },
+    { name: "house.cottage", overrides: { kit: "kit.hedge" }, kit: "kit.hedge" },
+  ];
+  for (const { name, overrides, kit } of cases) {
+    const { glb, metadata } = bake(name, 11, library, overrides);
+    assertEquals(metadata.params.kit, kit);
+    assert(metadata.recipes.some((recipe) => recipe.name === kit), `${name}: ${kit} is baked in`);
+    const result = verifyBake(glb, generators);
+    assert(result.ok, `${name}: ${result.expected} != ${result.actual}`);
+  }
 });
 
 Deno.test("writeBakedGlb writes the same bytes for the same input", () => {

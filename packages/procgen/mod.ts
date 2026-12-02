@@ -35,7 +35,12 @@ export { createGeneratorRegistry } from "./src/generator_registry.ts";
 export type { GenerationPoolHandle, ProcgenPluginOptions } from "./src/procgen_plugin.ts";
 export { createProcgenPlugin, generationPoolOf, recipesOf } from "./src/procgen_plugin.ts";
 export { generatorsLoaded, loadGenerators } from "./src/generators_loading.ts";
-export type { RecipeLibrary, RecipeOrigin, RecipeSummary } from "./src/recipes/recipe_library.ts";
+export type {
+  RecipeClosureOptions,
+  RecipeLibrary,
+  RecipeOrigin,
+  RecipeSummary,
+} from "./src/recipes/recipe_library.ts";
 export { createRecipeLibrary } from "./src/recipes/recipe_library.ts";
 
 // Components (§6.4, §9.5) and Kit Piece kinds (§9.1).

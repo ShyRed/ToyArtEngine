@@ -26,8 +26,13 @@ export interface GeneratedPlacement {
   readonly ranks: Float32Array;
   /** True when `decorDensity` thins the instances by rank (scatter placements). */
   readonly thins: boolean;
-  /** False for Kit Grids: no distance fade (§11.3). */
+  /** False for Kit Grids and non-decor Recipe content: no distance fade (§11.3). */
   readonly fades: boolean;
+  /**
+   * Scale of every instance along the owner's X and Z only (default 1): a Kit Piece generated at
+   * a clamped cell size is drawn at its grid's cell size (§9.5).
+   */
+  readonly footprintScale?: number;
 }
 
 /** Where the trackers hand their content. */

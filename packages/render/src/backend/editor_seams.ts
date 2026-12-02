@@ -86,6 +86,8 @@ export class EditorSeams {
       showEditorLayer: false,
       hidden: this.visibility.hidden,
     };
+    // Generated content follows the editor's hide state (its Entities have no mesh slot to cull).
+    parts.generated.setEditorHidden(this.visibility.hidden);
   }
 
   /** The override in use (sanitized), or null. */
@@ -198,7 +200,10 @@ export class EditorSeams {
     }, this.#world.resource("floatingOrigin").position);
   }
 
-  /** Every drawn Entity as a picking candidate (mesh slots, model slots, Paper Cutouts). */
+  /**
+   * Every drawn Entity as a picking candidate (mesh slots, model slots, Paper Cutouts, generated
+   * content).
+   */
   *candidates(): IterableIterator<PickCandidate> {
     const sync = this.#parts.sync;
     for (const slot of sync.slots) yield { id: slot.id, object: slot.object, layer: slot.layer };
@@ -208,6 +213,8 @@ export class EditorSeams {
     for (const { id, mesh } of this.#parts.cutouts.drawn()) {
       yield { id, object: mesh as unknown as Object3D, layer: "props" };
     }
+    // Generated content of `recipe` and `kitGrid` Entities (they have no mesh slot).
+    yield* this.#parts.generated.pickCandidates();
   }
 
   /** Frees the orthographic pipeline and the outline. */

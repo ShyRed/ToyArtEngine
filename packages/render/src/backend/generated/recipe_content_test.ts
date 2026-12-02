@@ -7,7 +7,13 @@
  */
 
 import { assert, assertEquals } from "@std/assert";
-import { createSimulation, type EntityId } from "@toyart/core";
+import {
+  createSimulation,
+  defineComponent,
+  definePlugin,
+  type EntityId,
+  field,
+} from "@toyart/core";
 import {
   createProcgenPlugin,
   type GenerationJob,
@@ -23,13 +29,14 @@ import { GeneratedMeshCache } from "./generated_mesh_cache.ts";
 import type { GeneratedSink } from "./generated_types.ts";
 import { groupOf, RecipeContent } from "./recipe_content.ts";
 
-function fakePool() {
+function fakePool(result?: () => Promise<GenerationResult>) {
   const jobs: { job: GenerationJob; group?: string }[] = [];
   const cancelled: string[] = [];
   const pool = {
     run(job: GenerationJob, options?: { group?: string }): Promise<GenerationResult> {
       jobs.push({ job, group: options?.group });
-      return new Promise(() => {}); // never settles: the test inspects submissions only
+      // By default never settles: the test inspects submissions only.
+      return result?.() ?? new Promise(() => {});
     },
     cancelGroup(group: string) {
       cancelled.push(group);
@@ -38,15 +45,29 @@ function fakePool() {
   return { pool, jobs, cancelled };
 }
 
-function setup() {
+/** Stand-ins of the physics Components, read by name like render does. */
+const physicsStandIns = definePlugin({
+  name: "physicsStandIns",
+  doc: "test",
+  components: [
+    defineComponent("collider", { doc: "test", fields: { sensor: field.boolean() } }),
+    defineComponent("rigidBody", {
+      doc: "test",
+      fields: { kind: field.enum(["dynamic", "kinematicPosition", "fixed"]) },
+    }),
+  ],
+});
+
+function setup(result?: () => Promise<GenerationResult>) {
   const sim = createSimulation({
     plugins: [
       createStylePlugin({ style: "diorama" }),
       createProcgenPlugin({ generationWorkers: 0 }),
+      physicsStandIns,
     ],
   });
   installGenerators(sim.world); // the shipped Generator Presets
-  const { pool, jobs, cancelled } = fakePool();
+  const { pool, jobs, cancelled } = fakePool(result);
   const removed: EntityId[] = [];
   const sink: GeneratedSink = { setOwner() {}, removeOwner: (id) => removed.push(id) };
   const clock = { time: 0 };
@@ -115,6 +136,46 @@ Deno.test("recipe content: an empty recipe never reaches the pool", () => {
   sim.world.spawn({ transform: {}, recipe: {} });
   content.sync();
   assertEquals(jobs.length, 0);
+});
+
+Deno.test("recipe content: a moving dynamic body inside the area never regenerates", () => {
+  const { sim, content, jobs, clock } = setup();
+  sim.world.spawn({ transform: {}, recipe: { recipe: "scatter.meadow", size: { x: 20, y: 20 } } });
+  const crate = sim.world.spawn(
+    {
+      transform: { position: { x: 2, y: 1, z: 0 } },
+      collider: {},
+      rigidBody: { kind: "dynamic" },
+    } as never,
+  ) as unknown as { transform: { position: { x: number } } };
+  sim.world.spawn(
+    {
+      transform: { position: { x: -3, y: 1, z: 0 } },
+      collider: {},
+      rigidBody: { kind: "fixed" },
+    } as never,
+  );
+  content.sync();
+  assertEquals(jobs.length, 1);
+  const job = jobs[0].job;
+  assert(job.kind === "recipe");
+  assertEquals(job.input.avoid.length, 1, "only the fixed body avoids");
+  for (let frame = 0; frame < 120; frame++) {
+    crate.transform.position.x += 0.05;
+    clock.time += 16;
+    content.sync();
+  }
+  assertEquals(jobs.length, 1, "no resubmission while the dynamic body moves");
+});
+
+Deno.test("recipe content: a failed job keeps the old content and records the error", async () => {
+  const { sim, content } = setup(() => Promise.reject(new Error("TAE7904: radius 50 > 10")));
+  const entity = sim.world.spawn({ transform: {}, recipe: { recipe: "rock.boulder" } });
+  content.sync();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assertEquals(content.errorOf(entity.id), "Error: TAE7904: radius 50 > 10");
+  assertEquals([...content.errors().keys()], [entity.id]);
+  assertEquals(content.errorOf(-1 as EntityId), null);
 });
 
 Deno.test("mesh cache: a palette change recolors in place (no regeneration)", () => {

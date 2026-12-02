@@ -58,7 +58,10 @@ export function densityCount(
   return upperBound(ranks, density);
 }
 
-/** Writes translate(x, y, z) · rotateY(yaw) · scale(s) at `out[offset..offset+16]`. */
+/**
+ * Writes translate(x, y, z) · rotateY(yaw) · scale(s) · scale(f, 1, f) at `out[offset..offset+16]`
+ * (`footprint` f, default 1, scales X and Z only; it commutes with the yaw).
+ */
 export function writeYawScaleMatrix(
   x: number,
   y: number,
@@ -67,9 +70,10 @@ export function writeYawScaleMatrix(
   scale: number,
   out: Float32Array | Float64Array,
   offset: number,
+  footprint = 1,
 ): void {
-  const c = Math.cos(yaw) * scale;
-  const s = Math.sin(yaw) * scale;
+  const c = Math.cos(yaw) * scale * footprint;
+  const s = Math.sin(yaw) * scale * footprint;
   out[offset] = c;
   out[offset + 1] = 0;
   out[offset + 2] = -s;
@@ -88,11 +92,12 @@ export function writeYawScaleMatrix(
   out[offset + 15] = 1;
 }
 
-/** Builds the per-instance arrays of a batch's transforms, tints and ranks. */
+/** Builds the per-instance arrays of a batch's transforms, tints and ranks (`footprint`: XZ scale). */
 export function instanceArrays(
   transforms: Readonly<Float32Array>,
   tints: Readonly<Float32Array> | null,
   ranks: Readonly<Float32Array>,
+  footprint = 1,
 ): InstanceArrays {
   const count = transforms.length / TRANSFORM_FLOATS;
   const matrices = new Float32Array(count * 16);
@@ -107,6 +112,7 @@ export function instanceArrays(
       transforms[t + 4],
       matrices,
       index * 16,
+      footprint,
     );
     origins[index * 3] = transforms[t];
     origins[index * 3 + 1] = transforms[t + 1];

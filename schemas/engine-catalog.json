@@ -2064,6 +2064,12 @@
       "title": "Generators not loaded"
     },
     {
+      "code": "TAE7916",
+      "level": "error",
+      "package": "procgen",
+      "title": "Invalid Generation Pool size"
+    },
+    {
       "code": "TAE8001",
       "level": "warn",
       "package": "net",
@@ -3632,8 +3638,9 @@
       "steps": 0,
       "tags": [
         "bush",
-        "plant",
-        "foliage"
+        "decor",
+        "foliage",
+        "plant"
       ]
     },
     {

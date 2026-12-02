@@ -7,6 +7,9 @@
  * - `piece: "auto"` uses the Kit Set's piece; `ramp`, `stair` and `roof` ignore sides, as does
  *   `none` tiling (sides 0, so equal pieces share one mesh).
  * - Cell variant: `objectSeed(kitGrid.seed, "x,y,z") mod 4`.
+ * - A grid cell size outside the `kitPiece@1` range ({@link PIECE_CELL_SIZE}) generates the piece
+ *   at the clamped size and draws it with `footprintScale = cellSize / clamped` along X and Z, so
+ *   the drawn footprint is the grid's cell, as the Kit Grid colliders are (§9.5, §12.4).
  * - Cell position in the Entity's frame: `(x·cellSize, y·layerHeight, z·cellSize)` on `xz`,
  *   `(x·cellSize, y·cellSize, 0)` on `xy`; `rotation` quarter turns become a yaw about +Y for
  *   `none` tiling and explicit `ramp`/`stair`/`roof` cells.
@@ -14,9 +17,9 @@
  * @module
  */
 
-import type { ComponentData } from "@toyart/core";
+import { type ComponentData, isToyArtError, type ToyArtError } from "@toyart/core";
 import { type KitGrid, type KitPieceKind, type KitTiling, objectSeed } from "@toyart/procgen";
-import { autoTile } from "@toyart/procgen/generators";
+import { autoTile, sortKitCells, validateKitCells } from "@toyart/procgen/generators";
 
 /** A Kit Set as the tiler needs it (resolved `kitPiece` params). */
 export interface KitSetParams {
@@ -25,17 +28,22 @@ export interface KitSetParams {
   readonly opening: string;
 }
 
+/** Limits of the `kitPiece@1` cellSize param (a grid's own range, 0.25..8, is wider). */
+export const PIECE_CELL_SIZE = { min: 0.5, max: 4 } as const;
+
 /** One distinct Kit Piece mesh of a grid and its instances. */
 export interface KitPieceGroup {
   /** `kit:<kit>|<piece>|<sides>|<opening>|<variant>|<cellSize>`. */
   readonly meshKey: string;
-  /** The kitPiece params that differ from the Kit Set's. */
+  /** The kitPiece params that differ from the Kit Set's (`cellSize` clamped to the param range). */
   readonly overrides: {
     readonly piece: KitPieceKind;
     readonly sides: number;
     readonly variant: number;
     readonly cellSize: number;
   };
+  /** The grid's cell size over the generated one: the X/Z scale every instance is drawn with. */
+  readonly footprintScale: number;
   /** 5 floats per instance (x, y, z, yaw, scale), in cell order. */
   readonly transforms: Float32Array;
 }
@@ -56,6 +64,8 @@ export function tileKitGrid(
   const cells = grid.cells;
   const sides = autoTile(cells, grid.plane, kit.tiling);
   const groups = new Map<string, { overrides: KitPieceGroup["overrides"]; floats: number[] }>();
+  const pieceCellSize = Math.min(PIECE_CELL_SIZE.max, Math.max(PIECE_CELL_SIZE.min, grid.cellSize));
+  const footprintScale = grid.cellSize / pieceCellSize;
   for (let index = 0; index < cells.length; index++) {
     const cell = cells[index];
     const piece: KitPieceKind = cell.piece === "auto" ? kit.piece : cell.piece;
@@ -67,7 +77,7 @@ export function tileKitGrid(
     let group = groups.get(meshKey);
     if (group === undefined) {
       group = {
-        overrides: { piece, sides: cellSides, variant, cellSize: grid.cellSize },
+        overrides: { piece, sides: cellSides, variant, cellSize: pieceCellSize },
         floats: [],
       };
       groups.set(meshKey, group);
@@ -81,6 +91,7 @@ export function tileKitGrid(
   return [...groups].map(([meshKey, group]) => ({
     meshKey,
     overrides: group.overrides,
+    footprintScale,
     transforms: Float32Array.from(group.floats),
   }));
 }
@@ -88,20 +99,50 @@ export function tileKitGrid(
 /** A cheap signature of a grid's data (change detection each Frame, no allocation). */
 export function kitGridSignature(grid: ComponentData<typeof KitGrid>): number {
   let hash = 0x811c9dc5;
-  const mix = (value: number) => {
-    hash = Math.imul(hash ^ (value | 0), 0x01000193);
-  };
-  mix(grid.cells.length);
-  mix(grid.seed);
-  mix(Math.round(grid.cellSize * 1000));
-  mix(Math.round(grid.layerHeight * 1000));
-  mix(grid.plane === "xz" ? 1 : 2);
-  for (const cell of grid.cells) {
-    mix(cell.x);
-    mix(cell.y);
-    mix(cell.z);
-    mix(cell.rotation);
-    mix(cell.piece.charCodeAt(0) * 31 + cell.piece.charCodeAt(cell.piece.length - 1));
+  hash = mix(hash, grid.cells.length);
+  hash = mix(hash, grid.seed);
+  hash = mix(hash, Math.round(grid.cellSize * 1000));
+  hash = mix(hash, Math.round(grid.layerHeight * 1000));
+  hash = mix(hash, grid.plane === "xz" ? 1 : 2);
+  const cells = grid.cells;
+  for (let index = 0; index < cells.length; index++) {
+    const cell = cells[index];
+    hash = mix(hash, cell.x);
+    hash = mix(hash, cell.y);
+    hash = mix(hash, cell.z);
+    hash = mix(hash, cell.rotation);
+    hash = mix(hash, cell.piece.charCodeAt(0) * 31 + cell.piece.charCodeAt(cell.piece.length - 1));
   }
   return hash >>> 0;
+}
+
+/** One FNV-1a step over a 32-bit value. */
+function mix(hash: number, value: number): number {
+  return Math.imul(hash ^ (value | 0), 0x01000193);
+}
+
+/**
+ * The grid as it can be tiled: unchanged when its cells are valid, else with its cells
+ * deduplicated and sorted by (y, z, x), with the TAE7913 problem (§9.5). `entity` names the grid.
+ */
+export function checkedKitGrid(
+  entity: string,
+  grid: ComponentData<typeof KitGrid>,
+): { readonly grid: ComponentData<typeof KitGrid>; readonly problem: ToyArtError | null } {
+  try {
+    validateKitCells(entity, grid.cells);
+    return { grid, problem: null };
+  } catch (error) {
+    if (!isToyArtError(error)) throw error;
+    return { grid: { ...grid, cells: sortKitCells(grid.cells) }, problem: error };
+  }
+}
+
+/** FNV-1a of a string as 8 hex digits. */
+export function hashString(text: string): string {
+  let hash = 0x811c9dc5;
+  for (let index = 0; index < text.length; index++) {
+    hash = Math.imul(hash ^ text.charCodeAt(index), 0x01000193);
+  }
+  return (hash >>> 0).toString(16).padStart(8, "0");
 }

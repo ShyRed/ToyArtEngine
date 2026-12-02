@@ -31,7 +31,7 @@ The package has three entries, so a Game's eager chunks carry only what it needs
   `installGenerators(world)` (synchronous, from the generators entry) or await `loadGenerators`.
 - A Game's own Generator named like a shipped one throws TAE7903 when the Plugin is created, before
   the generation code is loaded.
-- The startup errors (TAE7901–TAE7903, TAE7905, TAE7906, TAE7915) have their own small catalog
+- The startup errors (TAE7901–TAE7903, TAE7905, TAE7906, TAE7915, TAE7916) have their own small catalog
   inside the package; `procgenErrors` from `@toyart/procgen/generators` holds every TAE79xx code.
 
 ## Generator contract (PROC-01)
@@ -150,9 +150,16 @@ points with per-instance variation, and later steps can `avoid` earlier steps' i
 
 `createGenerationPool({ size, generators, createWorker?, workerGenerators? })` runs `recipe`,
 `generator` and `merge` jobs in module workers (default `min(4, max(1, cores − 1))`; `size: 0` runs
-inline). Jobs queue by priority, then FIFO; they cancel by `AbortSignal` or `cancelGroup(group)`, and
-results transfer their typed-array buffers. `whenIdle()` resolves when nothing is pending;
-`dispose()` terminates the workers. A failed job rejects with TAE7911.
+inline; any size but an integer in 0..4 is TAE7916, and `createProcgenPlugin({ generationWorkers })`
+checks it at startup). Jobs queue by priority, then FIFO; they cancel by `AbortSignal` or
+`cancelGroup(group)`, and results transfer their typed-array buffers. `whenIdle()` resolves when
+nothing is pending; `dispose()` terminates the workers. A failed job rejects with TAE7911, as does a
+job that is not structured-cloneable; a worker that crashes is terminated and replaced.
+
+- A recipe job's `recipes` is `library.closure(recipe, { generators, overrides })`: with the
+  Generators and the run's overrides the closure also holds the Recipes that a `recipeParams` param
+  names through its default or an override (a building without `kit`, `kit=kit.hedge`,
+  `house.cottage.kit=...`), so the worker's library and a bake's Bake Metadata are complete.
 
 - The Plugin `procgen` provides the lazy Resource `generationPool` (`generationPoolOf(world).get()`
   creates the pool on first use, once `loadGenerators` installed the generation code; it is

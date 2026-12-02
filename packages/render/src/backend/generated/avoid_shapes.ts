@@ -14,7 +14,10 @@
  * are skipped, and so is the ground the Recipe stands on: a box collider whose top is at or below
  * the Recipe Entity's height (a 64 m ground slab would otherwise cover the whole area). The
  * engine's Kit Grid collider Entities (`KIT_GRID_COLLIDER_NAME`) are skipped too: their grid's
- * cells already are avoid shapes. The geometry ({@link collectAvoidShapes}) is pure.
+ * cells already are avoid shapes. Only static geometry avoids: a collider whose Entity has a
+ * `rigidBody` that is not `fixed` (dynamic and kinematic bodies, Remote Copies) is skipped, so a
+ * moving object never regenerates the Recipe around it. The geometry ({@link collectAvoidShapes})
+ * is pure.
  *
  * @module
  */
@@ -39,6 +42,8 @@ export interface PlainTransform {
 export type AvoidSource =
   | {
     readonly kind: "circle";
+    /** The Entity the shape comes from (so one read can serve every Recipe Entity). */
+    readonly owner?: EntityId;
     readonly x: number;
     readonly z: number;
     readonly radius: number;
@@ -46,7 +51,7 @@ export type AvoidSource =
     readonly top?: number;
   }
   /** Four world XZ corners of a Kit Grid cell. */
-  | { readonly kind: "cell"; readonly corners: readonly Vec2[] };
+  | { readonly kind: "cell"; readonly corners: readonly Vec2[]; readonly owner?: EntityId };
 
 /** Rotates `v` by the unit quaternion `q` (or its inverse) into `out`. */
 function rotate(q: Readonly<Quat>, v: Readonly<Vec3>, inverse: boolean, out: Vec3): Vec3 {
@@ -186,13 +191,21 @@ function hasComponent(world: World, name: string): boolean {
   return world.registry.component(name) !== undefined;
 }
 
+/** True when an Entity's `rigidBody` (read by name) moves: any kind but `fixed`. */
+export function movesByBody(entity: unknown): boolean {
+  const body = (entity as { readonly rigidBody?: { readonly kind?: string } }).rigidBody;
+  return body !== undefined && body.kind !== "fixed";
+}
+
 /**
  * Reads every avoid source of the World by Component name (`collider`, `spawnPoint`, `kitGrid`),
- * skipping `exclude` (the Recipe Entity). `kitInfo` resolves a Kit Set (null: unknown, skipped).
+ * skipping `exclude` (the Recipe Entity; `null` keeps every Entity, for a read shared by several
+ * Recipe Entities that filter by {@link AvoidSource.owner}) and colliders of moving bodies.
+ * `kitInfo` resolves a Kit Set (null: unknown, skipped).
  */
 export function readAvoidSources(
   world: World,
-  exclude: EntityId,
+  exclude: EntityId | null,
   kitInfo: (kit: string) => KitSetInfo | null,
 ): AvoidSource[] {
   const sources: AvoidSource[] = [];
@@ -201,6 +214,7 @@ export function readAvoidSources(
     name: string,
     radiusOf: (entity: Placed) => number | null,
     topOf: (entity: Placed) => number | undefined = () => undefined,
+    skipMoving = false,
   ) => {
     if (!hasComponent(world, name)) return;
     // Components of other packages are read by name (render must not import physics or world).
@@ -208,12 +222,14 @@ export function readAvoidSources(
       if (entity.id === exclude) continue;
       const named = (entity as unknown as { readonly name?: { readonly value?: string } }).name;
       if (named?.value === KIT_GRID_COLLIDER_NAME) continue;
+      if (skipMoving && movesByBody(entity)) continue;
       const radius = radiusOf(entity);
       if (radius === null) continue;
       const { position } = entity.transform;
       const top = topOf(entity);
       sources.push({
         kind: "circle",
+        owner: entity.id,
         x: position.x,
         z: position.z,
         radius,
@@ -226,6 +242,7 @@ export function readAvoidSources(
     "collider",
     (entity) => colliderRadius(colliderOf(entity), entity.transform.scale),
     (entity) => colliderTop(colliderOf(entity), entity.transform.position, entity.transform.scale),
+    true,
   );
   circles("spawnPoint", () => DEFAULT_AVOID_RADIUS_M);
   if (!hasComponent(world, "kitGrid")) return sources;
@@ -249,7 +266,7 @@ export function readAvoidSources(
         });
         corners.push({ x: world.x, y: world.z });
       }
-      sources.push({ kind: "cell", corners });
+      sources.push({ kind: "cell", corners, owner: entity.id });
     }
   }
   return sources;

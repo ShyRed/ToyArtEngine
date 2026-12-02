@@ -73,6 +73,13 @@ Deno.test("TAE7904: exactly one of generator and steps", () => {
   );
 });
 
+Deno.test("TAE7904: the generator key is required, even in a step Recipe", () => {
+  const { generator: _generator, ...withoutGenerator } = stepRecipe("village.sample", [
+    scatterStep(),
+  ]);
+  assertEquals(problemPaths(withoutGenerator), ["generator"]);
+});
+
 Deno.test("TAE7904: versions, seed, extends and unknown keys", () => {
   assertEquals(problemPaths(singleRecipe("a.b", "plant", { generatorVersion: 0 })), [
     "generatorVersion",
