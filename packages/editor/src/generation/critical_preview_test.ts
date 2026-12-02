@@ -132,6 +132,33 @@ Deno.test("a Save ends the preview without a call; no preview means no null", ()
   assertEquals(quiet.calls, []);
 });
 
+Deno.test("opening another Level while a preview runs sends criticalPreview(null) at once", () => {
+  const { timers, calls, follower } = rig();
+  follower.observe(saved, saved, "level.yard");
+  follower.observe(amplitude(3), saved, "level.yard");
+  assertEquals(calls, [amplitude(3)]);
+  // "Discard edits" and open the attic: no Save, so the server would keep the yard's preview.
+  const attic: LevelRecipeSetting = { name: "yard.test", seed: 9, overrides: {} };
+  follower.observe(attic, attic, "level.attic");
+  assertEquals(calls, [amplitude(3), null]);
+  assertEquals(follower.active, false);
+  timers.advance(1000);
+  assertEquals(calls, [amplitude(3), null], "nothing trails");
+  // Without a running preview another Level sends nothing.
+  follower.observe(saved, saved, "level.yard");
+  assertEquals(calls, [amplitude(3), null]);
+});
+
+Deno.test("disposing the follower ends a running preview; an idle one sends nothing", () => {
+  const { calls, follower } = rig();
+  follower.observe(amplitude(3), saved);
+  follower.dispose();
+  assertEquals(calls, [amplitude(3), null]);
+  const idle = rig();
+  idle.follower.dispose();
+  assertEquals(idle.calls, []);
+});
+
 Deno.test("a seam that fails or throws marks the status failed with its code", async () => {
   const timers = manualTimers();
   const follower = createCriticalPreviewFollower({

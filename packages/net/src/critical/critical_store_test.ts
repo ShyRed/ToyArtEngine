@@ -13,6 +13,7 @@ import { FakeRealtimeClient } from "../replication/testing_fake_client.ts";
 import { createReplicationTestGame } from "../replication/testing_world.ts";
 import { criticalOutput, encodeTerrainData } from "./critical_encode.ts";
 import { CriticalChunkStore, CriticalDataView } from "./critical_store.ts";
+import { loadReceiver } from "./realtime_critical.ts";
 
 function chunkAt(x: number, z: number, revision: number): CriticalChunk {
   return {
@@ -69,6 +70,7 @@ Deno.test("offline the criticalData Resource exists and is empty", () => {
 });
 
 Deno.test("with the net Plugin the Resource reads the client's Critical Data", async () => {
+  await loadReceiver(); // the decoder loads with the first Room; deliver() is synchronous
   const game = await createReplicationTestGame();
   const client: FakeRealtimeClient = game.client;
   try {

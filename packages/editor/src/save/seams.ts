@@ -122,7 +122,10 @@ export interface EditorHostLike {
   /** The live preview of the Level Recipe (M12 §14); absent on hosts without it. */
   readonly criticalPreview?: CriticalPreviewSeam;
   /** The engine's working Level Recipe setting (M12 §14); absent on hosts without it. */
-  readonly setWorkingLevelRecipe?: (setting: LevelRecipeSetting | null | undefined) => void;
+  readonly setWorkingLevelRecipe?: (
+    setting: LevelRecipeSetting | null | undefined,
+    levelId?: string,
+  ) => void;
 }
 
 /** The physics control members the physics panel uses (§15.2). */

@@ -93,6 +93,38 @@ Deno.test("step 2 has about a quarter of the surface triangles; output is determ
   assertFrontFacing(dress(field, { bevel: 1, skirt: 0.5 }));
 });
 
+Deno.test("step 2: mixed-cell edges follow the uniform neighbours' straight edges (no cracks)", () => {
+  const samples = 65;
+  const field = terrain(samples);
+  for (let z = 0; z < samples; z++) {
+    for (let x = 0; x < samples; x++) {
+      field.heights[z * samples + x] = Math.sin(x * 1.3) + Math.cos(z * 0.9); // bumpy between samples
+    }
+  }
+  const step = 2;
+  const part = dress(field, { step }).parts[0];
+  const at = (sx: number, sz: number) => field.heights[sz * samples + sx];
+  let checked = 0;
+  for (let v = 0; v < part.slotIndices.length; v++) {
+    if (part.normals[v * 3 + 1] <= 0) continue; // skirt
+    const gx = part.positions[v * 3] + 32, gz = part.positions[v * 3 + 2] + 32;
+    const y = part.positions[v * 3 + 1];
+    const onColumn = Math.abs(gx / step - Math.round(gx / step)) < 1e-6;
+    const onRow = Math.abs(gz / step - Math.round(gz / step)) < 1e-6;
+    if (onColumn && !onRow) {
+      // On a vertical cell edge between two coarse samples: on the segment between them.
+      const sx = Math.round(gx), z0 = Math.floor(gz / step) * step, t = (gz - z0) / step;
+      assertAlmostEquals(y, at(sx, z0) * (1 - t) + at(sx, z0 + step) * t, 1e-4);
+      checked++;
+    } else if (onRow && !onColumn) {
+      const sz = Math.round(gz), x0 = Math.floor(gx / step) * step, t = (gx - x0) / step;
+      assertAlmostEquals(y, at(x0, sz) * (1 - t) + at(x0 + step, sz) * t, 1e-4);
+      checked++;
+    }
+  }
+  assert(checked > 0, "the material border makes mixed cells with edge midpoints");
+});
+
 Deno.test("source picks a terrain step; without terrain it is TAE7917", () => {
   const field = terrain(3);
   dress(field, { source: "hills" }, "hills");

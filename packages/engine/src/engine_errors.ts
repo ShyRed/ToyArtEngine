@@ -194,13 +194,15 @@ export const engineErrorTemplates = {
     fix: () =>
       "Check the server's generation log (slow or failing critical steps) and the connection.",
   }),
-  previewNeedsRoom: errorTemplate<Record<string, never>>()({
+  previewNeedsRoom: errorTemplate<{ reason: string }>()({
     code: "TAE9023",
     title: "Preview needs a Room",
     level: "error",
-    what: () => "game.critical.preview needs a Room; this Game is offline.",
-    why: () => "Critical params regenerate on the Game server, which only a Room reaches.",
-    fix: () => "Join a Room first (deno task dev), then preview the Level Recipe setting.",
+    what: (p) => `game.critical.preview needs a Room on the previewed Level: ${p.reason}.`,
+    why: () =>
+      "Critical params regenerate on the Game server, which only a Room reaches, and a Room regenerates only its own Level.",
+    fix: () =>
+      "Join a Room first (deno task dev) and preview the setting of the Level the Room plays.",
   }),
 } as const;
 

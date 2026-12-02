@@ -146,6 +146,8 @@ export interface NetTypeStats {
   readonly messagesPerSecond: number;
   readonly bytesPerSecond: number;
   readonly totalBytes: number;
+  /** Bytes of the last message of this type and direction (M12 §17: the F2 panel's CriticalData). */
+  readonly lastBytes: number;
 }
 
 /** Traffic counters of the client (before the simulator). */

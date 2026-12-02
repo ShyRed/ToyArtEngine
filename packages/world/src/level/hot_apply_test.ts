@@ -130,10 +130,18 @@ Deno.test("a changed Level document is re-resolved and applied at the next Tick 
         }
       });
     });
+    const serial = (level as unknown as { loadSerial: number }).loadSerial;
+    const documentBefore = game.world.resource("level").document;
     game.assets.setManifest(await manifestFor(content, [...(await prefabFixtures()), moved]));
     await changed;
     const applied = level.applyContentChange({ assetId: "level.yard", receivedAt: Date.now() });
     assertEquals(await stepUntil(game, applied), true);
+    assert(game.world.resource("level").document !== documentBefore, "the document is replaced");
+    assertEquals(
+      (level as unknown as { loadSerial: number }).loadSerial,
+      serial,
+      "a hot reload is not a Level load (M12 §13.1)",
+    );
     assertEquals(entity(game.world, "crate-1")!.transform!.position.x, 5);
     assertEquals(entity(game.world, "crate-1/lid")!.transform!.position.x, 5, "children follow");
     assertEquals(level.lastHotReload?.assetId, "level.yard");

@@ -12,3 +12,4 @@ export { syncKitGridColliders } from "./kit_grid_colliders.ts";
 export { applyRecipeChange, registerProjectRecipes } from "./project_recipes.ts";
 export { runGameRecipe } from "./generation_run.ts";
 export { syncCriticalContent } from "../critical/critical_sync.ts";
+export { holdCriticalCharacters } from "../critical/critical_hold.ts";

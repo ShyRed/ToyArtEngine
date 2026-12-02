@@ -524,10 +524,7 @@ class RealtimeClientImpl implements RealtimeClient {
   #rejectRequests(error: (kind: RoomRequestKind) => ToyArtError): void {
     this.#rooms.rejectAll(error);
     this.#gameplay.rejectAll(error);
-    this.#critical.rejectAll(realtimeErrors.criticalPreviewFailed({
-      level: this.#room?.info.level ?? "",
-      reason: "the connection was lost",
-    }));
+    this.#critical.rejectAll("the connection was lost");
   }
 
   #rejectConnect(error: ToyArtError): void {

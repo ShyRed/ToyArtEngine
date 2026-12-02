@@ -14,6 +14,7 @@ import { defineCriticalData } from "../game/descriptors.ts";
 import { TerrainDataDescriptor } from "../generated/protocol.g.ts";
 import { createFakeRealtimeRig } from "../testing/fake_realtime_rig.ts";
 import { criticalOutput, encodeTerrainData } from "./critical_encode.ts";
+import { realtimeErrors } from "../realtime/realtime_errors.ts";
 import { CRITICAL_PARAMS_TIMEOUT_MS } from "./realtime_critical.ts";
 
 const FLAT = encodeTerrainData({ samples: 2, heights: [1, 1, 1, 1] });
@@ -136,6 +137,33 @@ Deno.test("Game tags decode with registered descriptors; unknown tags keep data 
   } finally {
     client.close();
   }
+});
+
+Deno.test("descriptors registered after the data arrived decode the kept Chunk again", async () => {
+  const rig = createFakeRealtimeRig();
+  const client = await joined(rig);
+  try {
+    rig.server.sendCriticalData({ x: 0, z: 0 }, [criticalOutput("marks", "marks", 10600, FLAT)]);
+    await rig.clock.advance(0);
+    const before = client.critical.revision;
+    assertEquals(client.critical.get({ x: 0, z: 0 })!.outputs[0].output.kind, "game");
+    client.registerCriticalData(
+      defineCriticalData(10600, "LateMarks", TerrainDataDescriptor.payload),
+    );
+    const output = client.critical.get({ x: 0, z: 0 })!.outputs[0].output;
+    assertEquals(output.kind === "game" && output.name, "LateMarks");
+    assertEquals(output.kind === "game" && (output.data as { samples: number }).samples, 2);
+    assert(client.critical.revision > before, "the store tells its readers");
+    assertEquals(client.critical.get({ x: 0, z: 0 })!.revision, 1, "same revision, decoded");
+  } finally {
+    client.close();
+  }
+});
+
+Deno.test("TAE8119 names the real registration API (registerCriticalData)", () => {
+  const error = realtimeErrors.criticalDataInvalid({ level: "l", stepId: "s", reason: "r" });
+  assert(error.fix.includes("game.room.realtime?.registerCriticalData("), error.fix);
+  assert(!error.fix.includes("registerGameProtocol"), error.fix);
 });
 
 Deno.test("an undecodable payload (TAE8119) does not apply the Chunk", async () => {

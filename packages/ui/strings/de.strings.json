@@ -171,6 +171,7 @@
     "engine.net.kicked.replaced": "Dein Konto ist dem Raum in einem anderen Tab oder auf einem anderen Gerät beigetreten.",
     "engine.net.kicked.title": "Verbindung getrennt",
     "engine.net.panel.bytesPerSecond": "Bytes/s",
+    "engine.net.panel.criticalData": "Kritische Daten (Revision, letzte Nachricht)",
     "engine.net.panel.direction": "Richtung",
     "engine.net.panel.drop": "Verbindung trennen",
     "engine.net.panel.in": "ein",

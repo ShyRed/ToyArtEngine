@@ -15,10 +15,12 @@ import {
 } from "@toyart/core";
 import { engineErrors } from "../engine_errors.ts";
 import { realtimeGlueOf } from "../net/realtime_glue.ts";
+import { levelKeyOf } from "../net/realtime_options.ts";
 import {
   criticalConnectivityOf,
   criticalRuntimeOf,
   criticalStoreOf,
+  currentLevelOf,
   type LevelRecipeSettingData,
   whenCriticalReady,
 } from "./critical_runtime.ts";
@@ -61,7 +63,12 @@ export interface GameCriticalFacade {
   spawnPoints(): readonly CriticalSpawnPoint[];
   /** Resolves when the Level's Critical Data is applied and its colliders exist (or it is unavailable). */
   whenReady(): Promise<void>;
-  /** Preview a Level Recipe setting in the Room (editor). Rejects offline with TAE9023. */
+  /**
+   * Preview a Level Recipe setting of the World's current Level in the Room (editor). Rejects
+   * with TAE9023 offline and when the World's Level is not the Room's Level (the editor opened
+   * another Level), so a preview never regenerates another Level. `null` ends the preview of the
+   * Room's Level whatever Level the World shows.
+   */
   preview(setting: LevelRecipeSettingData | null): Promise<CriticalPreviewResult>;
   /** Revision, objects, colliders, held characters and the last build time. */
   stats(): CriticalStats;
@@ -71,7 +78,7 @@ export interface GameCriticalFacade {
 export function createCriticalFacade(world: World): GameCriticalFacade {
   const current = (): CriticalChunk | undefined => {
     const runtime = criticalRuntimeOf(world);
-    if (runtime.setting === null || !runtime.hasCriticalSteps) return undefined;
+    if (runtime.builtData === null && !runtime.hasCriticalSteps) return undefined;
     return criticalStoreOf(world)?.get(runtime.chunk);
   };
   return {
@@ -108,13 +115,21 @@ export function createCriticalFacade(world: World): GameCriticalFacade {
       return points.map(({ position, yaw }) => ({ position, yaw }));
     },
     whenReady: () => whenCriticalReady(world),
-    preview(setting) {
+    async preview(setting) {
       const room = realtimeGlueOf(world)?.room;
       const client = room?.realtime;
+      const level = levelKeyOf(currentLevelOf(world));
       if (criticalConnectivityOf(world) !== "inRoom" || room?.info == null || client == null) {
-        return Promise.reject(engineErrors.previewNeedsRoom({}));
+        throw engineErrors.previewNeedsRoom({ reason: "this Game is offline" });
       }
-      return client.sendCriticalParams(room.info.level, setting);
+      // null ends whatever preview the Room's Level shows (the editor may have opened another).
+      if (setting === null) return await client.sendCriticalParams(room.info.level, null);
+      if (room.info.level !== level) {
+        throw engineErrors.previewNeedsRoom({
+          reason: `the Room plays "${room.info.level}", the World shows "${level || "no Level"}"`,
+        });
+      }
+      return await client.sendCriticalParams(level, setting);
     },
     stats() {
       const runtime = criticalRuntimeOf(world);

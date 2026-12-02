@@ -27,7 +27,7 @@ import {
 import { heightfieldFromTerrain, proxyCollider, wallBoxes } from "@toyart/physics";
 import { recipesOf, variantSeed } from "@toyart/procgen";
 import { procgenErrors, sortKitCells } from "@toyart/procgen/generators";
-import type { CriticalRuntime, LevelRecipeSettingData } from "./critical_runtime.ts";
+import type { CriticalRuntime } from "./critical_runtime.ts";
 
 /** Name prefix of every runtime Entity built from Critical Data. */
 export const CRITICAL_ENTITY_PREFIX = "critical ";
@@ -57,32 +57,40 @@ export function clearCriticalEntities(world: World, runtime: CriticalRuntime): v
   runtime.objects = 0;
 }
 
-/**
- * Builds the runtime Entities of `chunk` for `setting` (after {@link clearCriticalEntities}).
- * `cosmetic` are the checked cosmetic overrides of the Level Recipe Entity.
- */
+/** What the Level Recipe Entity and the object visuals of a build use. */
+export interface CriticalDressing {
+  /** The Level Recipe Entity's Recipe (the data's); null: no Level Recipe Entity. */
+  readonly recipe: string | null;
+  /** World seed of the Level Recipe Entity, the object visuals and the Kit Grids. */
+  readonly seed: number;
+  /** The checked cosmetic overrides of the Level Recipe Entity. */
+  readonly cosmetic: Overrides;
+}
+
+/** Builds the runtime Entities of `chunk` with `dressing` (after {@link clearCriticalEntities}). */
 export function buildCriticalEntities(
   world: World,
   runtime: CriticalRuntime,
   chunk: CriticalChunk,
-  setting: LevelRecipeSettingData,
-  cosmetic: Overrides,
+  dressing: CriticalDressing,
   log: Logger,
 ): void {
   const origin = { x: chunk.chunk.x * 64, y: 0, z: chunk.chunk.z * 64 };
   const centre = { x: origin.x + 32, y: 0, z: origin.z + 32 };
   const input = { chunkX: chunk.chunk.x, chunkZ: chunk.chunk.z, revision: chunk.revision };
-  runtime.recipeEntity = spawn(world, runtime, "levelRecipe", {
-    transform: { position: centre },
-    recipe: {
-      recipe: setting.name,
-      seed: setting.seed,
-      overrides: typedOverrides(cosmetic),
-      size: { x: 64, y: 64 },
-      avoid: "none",
-    },
-    criticalInput: input,
-  });
+  if (dressing.recipe !== null) {
+    runtime.recipeEntity = spawn(world, runtime, "levelRecipe", {
+      transform: { position: centre },
+      recipe: {
+        recipe: dressing.recipe,
+        seed: dressing.seed,
+        overrides: typedOverrides(dressing.cosmetic),
+        size: { x: 64, y: 64 },
+        avoid: "none",
+      },
+      criticalInput: input,
+    });
+  }
   const terrain = findOutput(chunk, "terrain");
   if (terrain !== undefined) {
     spawn(world, runtime, "terrain", {
@@ -95,11 +103,11 @@ export function buildCriticalEntities(
   for (const step of chunk.outputs) {
     if (step.output.kind !== "placements") continue;
     for (const object of step.output.data.objects) {
-      spawnObject(world, runtime, object, origin, setting.seed, log);
+      spawnObject(world, runtime, object, origin, dressing.seed, log);
     }
   }
   const layout = findOutput(chunk, "layout");
-  if (layout !== undefined) spawnLayout(world, runtime, layout.data, origin, setting.seed, input);
+  if (layout !== undefined) spawnLayout(world, runtime, layout.data, origin, dressing.seed, input);
 }
 
 function spawnObject(

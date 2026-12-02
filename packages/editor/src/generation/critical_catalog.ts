@@ -132,7 +132,16 @@ export interface CatalogHost {
   readonly net: unknown;
 }
 
-const catalogs = new WeakMap<object, Signal<CriticalCatalogState>>();
+/** TUNED: an "unavailable" catalog is fetched again when shown at least this long after (ms). */
+export const CRITICAL_CATALOG_RETRY_MS = 5_000;
+
+interface HostCatalog {
+  readonly state: Signal<CriticalCatalogState>;
+  /** When the last attempt started (ms). */
+  attemptMs: number;
+}
+
+const catalogs = new WeakMap<object, HostCatalog>();
 
 function unavailable(reason: string): CriticalCatalogState {
   return { status: "unavailable", error: editorErrors.criticalCatalogUnavailable({ reason }) };
@@ -150,20 +159,41 @@ async function fetchCatalog(http: CatalogHttp): Promise<CriticalCatalogState> {
 /**
  * The critical catalog of `host`: fetched on the first call, then the same signal for the rest of
  * the session. No Game server, no signed-in Account or a failed fetch: "unavailable" with TAE9612
- * (logged once by the caller that shows it).
+ * (logged once by the caller that shows it). An "unavailable" catalog is tried again when it is
+ * asked for {@link CRITICAL_CATALOG_RETRY_MS} or more after the last attempt (the section shows
+ * it again after a sign-in or a restarted Game server), into the same signal.
  */
-export function criticalCatalogOf(host: CatalogHost): Signal<CriticalCatalogState> {
+export function criticalCatalogOf(
+  host: CatalogHost,
+  nowMs: number = Date.now(),
+): Signal<CriticalCatalogState> {
   const known = catalogs.get(host);
-  if (known !== undefined) return known;
-  const state = signal<CriticalCatalogState>({ status: "loading" });
-  catalogs.set(host, state);
+  if (known !== undefined) {
+    if (
+      known.state.value.status === "unavailable" &&
+      nowMs - known.attemptMs >= CRITICAL_CATALOG_RETRY_MS
+    ) attempt(host, known, nowMs);
+    return known.state;
+  }
+  const entry: HostCatalog = {
+    state: signal<CriticalCatalogState>({ status: "loading" }),
+    attemptMs: 0,
+  };
+  catalogs.set(host, entry);
+  attempt(host, entry, nowMs);
+  return entry.state;
+}
+
+/** One fetch of the catalog (or the reason there is none) into `entry.state`. */
+function attempt(host: CatalogHost, entry: HostCatalog, nowMs: number): void {
+  entry.attemptMs = nowMs;
   const http = (host.net as { readonly http?: CatalogHttp } | null)?.http;
   if (host.net === null || http === undefined || gameServerUnavailable(host)) {
-    state.value = unavailable("no Game server");
+    entry.state.value = unavailable("no Game server");
   } else if (!accountSignedIn(host)) {
-    state.value = unavailable("no Account is signed in");
+    entry.state.value = unavailable("no Account is signed in");
   } else {
-    void fetchCatalog(http).then((result) => (state.value = result));
+    if (entry.state.value.status !== "loading") entry.state.value = { status: "loading" };
+    void fetchCatalog(http).then((result) => (entry.state.value = result));
   }
-  return state;
 }

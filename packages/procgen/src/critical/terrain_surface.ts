@@ -2,14 +2,16 @@
  * The top surface of `terrainDressing@1` (M12 §12.1): one vertex per used sample with a smooth
  * normal and its material's Palette Slot; a cell whose corners share one slot is one quad over
  * shared vertices, a mixed cell is split into its corners' regions with a bevelled centre in the
- * cell's most common slot (vertex colors only, no texture).
+ * cell's most common slot (vertex colors only, no texture). A mixed cell's points take their height
+ * and normal from the bilinear blend of the cell's four corner samples, so its edges are the same
+ * straight lines as a neighbouring uniform quad's, at every sampling step (no T-junction cracks).
  *
  * Coordinates are local to the Chunk centre: x, z in [−32, 32]; y is the absolute height.
  *
  * @module
  */
 
-import { CRITICAL_CHUNK_SIZE_M, type TerrainField, terrainHeightAt } from "@toyart/core";
+import { CRITICAL_CHUNK_SIZE_M, type TerrainField } from "@toyart/core";
 import type { MeshBuilder } from "../mesh/mesh_builder.ts";
 
 /** Palette Slot name per material index of the terrain. */
@@ -73,6 +75,8 @@ export function addTerrainSurface(
         z0: indices[j] * spacing - HALF,
         width: (indices[i + 1] - indices[i]) * spacing,
         depth: (indices[j + 1] - indices[j]) * spacing,
+        samples: [indices[i], indices[i + 1], indices[j], indices[j + 1]] as const,
+        spacing,
       };
       addMixedCell(builder, terrain, cell, corners, bevel);
     }
@@ -91,10 +95,26 @@ function addMixedCell(
     readonly z0: number;
     readonly width: number;
     readonly depth: number;
+    /** The corner samples: x of the left and right column, z of the near and far row. */
+    readonly samples: readonly [number, number, number, number];
+    readonly spacing: number;
   },
   corners: readonly number[],
   bevel: number,
 ): void {
+  const [sx0, sx1, sz0, sz1] = cell.samples;
+  const heights = [
+    heightAt(terrain, sx0, sz0),
+    heightAt(terrain, sx1, sz0),
+    heightAt(terrain, sx0, sz1),
+    heightAt(terrain, sx1, sz1),
+  ];
+  const normals = [
+    sampleNormal(terrain, sx0, sz0, cell.spacing),
+    sampleNormal(terrain, sx1, sz0, cell.spacing),
+    sampleNormal(terrain, sx0, sz1, cell.spacing),
+    sampleNormal(terrain, sx1, sz1, cell.spacing),
+  ];
   // bevel 0: every bevel point is the centre (a hard split into quadrants); larger bevels pull
   // them toward their corners, widening the blended middle.
   const toCentre = 1 - MAX_BEVEL_REACH * bevel;
@@ -111,11 +131,16 @@ function addMixedCell(
   const vertex = (point: CellPoint, slot: number) => {
     const x = cell.x0 + point.u * cell.width;
     const z = cell.z0 + point.v * cell.depth;
-    const local = { x: x + HALF, z: z + HALF };
-    const spacing = CRITICAL_CHUNK_SIZE_M / (terrain.samples - 1);
+    const mix = (a: number, b: number, c: number, d: number) =>
+      (a * (1 - point.u) + b * point.u) * (1 - point.v) +
+      (c * (1 - point.u) + d * point.u) * point.v;
+    const nx = mix(normals[0].x, normals[1].x, normals[2].x, normals[3].x);
+    const ny = mix(normals[0].y, normals[1].y, normals[2].y, normals[3].y);
+    const nz = mix(normals[0].z, normals[1].z, normals[2].z, normals[3].z);
+    const length = Math.hypot(nx, ny, nz);
     return builder.vertex(
-      { x, y: terrainHeightAt(terrain, local.x, local.z), z },
-      interpolatedNormal(terrain, local.x / spacing, local.z / spacing, spacing),
+      { x, y: mix(heights[0], heights[1], heights[2], heights[3]), z },
+      { x: nx / length, y: ny / length, z: nz / length },
       { x, y: z },
       slot,
     );
@@ -188,29 +213,4 @@ export function sampleNormal(
   const dz = (heightAt(terrain, sx, z1) - heightAt(terrain, sx, z0)) / ((z1 - z0) * spacing);
   const length = Math.hypot(dx, 1, dz);
   return { x: -dx / length, y: 1 / length, z: -dz / length };
-}
-
-/** The bilinear blend of the four surrounding sample normals at grid coordinates (gx, gz). */
-function interpolatedNormal(
-  terrain: TerrainField,
-  gx: number,
-  gz: number,
-  spacing: number,
-): { x: number; y: number; z: number } {
-  const last = terrain.samples - 1;
-  const x0 = Math.min(Math.max(0, Math.floor(gx)), last - 1);
-  const z0 = Math.min(Math.max(0, Math.floor(gz)), last - 1);
-  const fx = Math.min(1, Math.max(0, gx - x0));
-  const fz = Math.min(1, Math.max(0, gz - z0));
-  const n00 = sampleNormal(terrain, x0, z0, spacing);
-  const n10 = sampleNormal(terrain, x0 + 1, z0, spacing);
-  const n01 = sampleNormal(terrain, x0, z0 + 1, spacing);
-  const n11 = sampleNormal(terrain, x0 + 1, z0 + 1, spacing);
-  const mix = (a: number, b: number, c: number, d: number) =>
-    (a * (1 - fx) + b * fx) * (1 - fz) + (c * (1 - fx) + d * fx) * fz;
-  const x = mix(n00.x, n10.x, n01.x, n11.x);
-  const y = mix(n00.y, n10.y, n01.y, n11.y);
-  const z = mix(n00.z, n10.z, n01.z, n11.z);
-  const length = Math.hypot(x, y, z);
-  return { x: x / length, y: y / length, z: z / length };
 }

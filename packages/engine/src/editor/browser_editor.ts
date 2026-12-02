@@ -10,6 +10,7 @@
  */
 
 import { getLogger } from "@toyart/core";
+import { setWorkingLevelRecipe } from "../critical/critical_runtime.ts";
 import { levelWiringOf } from "../level_wiring.ts";
 import { devToolsAllowed, editorInBuild, isDevBuild } from "../build_flags.ts";
 import type { BrowserGame } from "../game.ts";
@@ -111,6 +112,8 @@ export function createBrowserEditor(
       } finally {
         hostHandle?.releaseEditHold();
         levelWiringOf(game.world)?.skipLevelChanges(null);
+        // M12 §14: the Edit State's working Level Recipe setting ends with the editor.
+        if (hostHandle !== null) setWorkingLevelRecipe(game.world, undefined);
       }
     },
   };

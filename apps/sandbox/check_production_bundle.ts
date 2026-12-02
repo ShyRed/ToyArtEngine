@@ -29,7 +29,7 @@
  *
  * It also reports the gzip size of the eager chunks and their growth over the M05 builds; growth
  * above the M06 budget (8 kB, for `@toyart/net` and its engine glue) is a warning, growth above the
- * 12 kB cap fails the check (M06 contract §16.4).
+ * cap ({@link ENTRY_GROWTH_CAP_BYTES}, 28 kB since M12) fails the check (M06 contract §16.4).
  *
  * Run it right after `deno task build`; `deno task e2e` rebuilds both `dist` folders with
  * automation on, so running this after the e2e build fails on purpose.
@@ -251,9 +251,16 @@ export const ENTRY_GROWTH_BUDGET_BYTES = 8_000;
  * M06 §16.4: eager growth above the M05 builds that fails the check (TUNED). 12 kB until M10; M10
  * raised it to 16 kB for the client part of Game Actions, `game.room`'s M10 members, data tables
  * and the engine's Game error texts (about 4.3 kB gzip after the Room extras, the Level flow, the
- * table loader and the raw automation codec moved behind `import()`).
+ * table loader and the raw automation codec moved behind `import()`). M12 raised it to 28 kB for
+ * Critical Data: the generated codecs of its four messages and the built-in payloads (about 4 kB
+ * gzip of `protocol.g.ts`), the Critical Data store and its receipt checks, `game.critical`, the
+ * dressing and hold Systems' eager checks, the `criticalData` Resource, the Level Recipe setting
+ * format and the critical collider and input Components (about 9.5 kB gzip in all, measured at
+ * 25.3 kB growth for the sandbox and 24.0 kB for the demo), after the Critical Data decoder and
+ * the preview requests (`critical_receiver.ts`), the dressing (`critical_sync.ts`,
+ * `critical_build.ts`) and the ground hold (`critical_hold.ts`) moved behind `import()`.
  */
-export const ENTRY_GROWTH_CAP_BYTES = 16_000;
+export const ENTRY_GROWTH_CAP_BYTES = 28_000;
 
 /** A problem when the eager chunks of `app` grew more than the cap since M05; null otherwise. */
 export function growthProblem(app: string, eagerGzip: number): string | null {
