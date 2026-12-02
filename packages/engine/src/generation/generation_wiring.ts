@@ -1,6 +1,8 @@
 /**
  * The engine's generation wiring (M11 contract §12): what the engine Plugin adds for procedural
- * content. Its System `engine.kitColliders` keeps the Kit Grid colliders (§12.4), and its setup
+ * content. Its System `engine.kitColliders` keeps the Kit Grid colliders (§12.4; M12 §13.3: not of
+ * Kit Grids with `criticalInput`), `engine.criticalContent` and `engine.criticalHold` dress the
+ * Level's Critical Data (M12 §13.1, §13.4), and its setup
  * keeps the Project's Recipes registered while the manifest changes (§12.2). The initial
  * registration runs in `start()` before the first Level loads ({@link registerProjectRecipesOf}),
  * so a Level naming a Project Recipe never sees it missing.
@@ -28,6 +30,10 @@ import {
 import { generatorsLoaded, loadGenerators, recipesOf } from "@toyart/procgen";
 import type * as GenerationGlue from "./generation_glue.ts";
 import type { GridColliders } from "./kit_grid_colliders.ts";
+import {
+  createCriticalContentSystem,
+  createCriticalHoldSystem,
+} from "../critical/critical_systems.ts";
 
 /** The lazily loaded engine generation code. */
 export type GenerationGlueModule = typeof GenerationGlue;
@@ -57,7 +63,7 @@ export function loadedGeneration(world: World): GenerationGlueModule | null {
 const requested = new WeakSet<World>();
 
 /** Starts {@link loadGeneration} for a System that found it missing (once per World). */
-function requestGeneration(world: World, log: Logger): void {
+export function requestGeneration(world: World, log: Logger): void {
   if (requested.has(world)) return;
   requested.add(world);
   loadGeneration(world).catch((error: unknown) =>
@@ -72,7 +78,7 @@ function requestGeneration(world: World, log: Logger): void {
 }
 
 const KIT_COLLIDERS_DOC =
-  "Keeps runtime fixed box colliders (Entities without a uid, never saved) for the cells of every kitGrid Entity.";
+  "Keeps runtime fixed box colliders (Entities without a uid, never saved) for the cells of every kitGrid Entity without criticalInput.";
 
 /** Creates `engine.kitColliders` (the Kit Grid colliders System, §12.4) for one Game. */
 function createKitGridCollidersSystem(): AnySystemDefinition {
@@ -81,7 +87,8 @@ function createKitGridCollidersSystem(): AnySystemDefinition {
     // Last in the Frame: no other System's schedule position moves, and it runs while paused.
     phase: "postRender",
     after: ["engine.settingsSave"],
-    queries: { grids: { with: ["transform", "kitGrid"] } },
+    // M12 §13.3: Kit Grids built from a layout collide through wall boxes only (invariant 6).
+    queries: { grids: { with: ["transform", "kitGrid"], without: ["criticalInput"] } },
     doc: KIT_COLLIDERS_DOC,
     run(world, { queries, log }) {
       const grids = queries.grids.entities;
@@ -96,7 +103,12 @@ function createKitGridCollidersSystem(): AnySystemDefinition {
 /** The engine Plugin's generation Systems, by key (one set per Game). */
 export function createGenerationSystems(): Readonly<Record<string, AnySystemDefinition>> {
   // A short key: the schedule table pads every row to the longest System name.
-  return { kitColliders: createKitGridCollidersSystem() };
+  // M12 §13.1, §13.4: Critical Data dressing before the Kit Grid colliders, and the ground hold.
+  return {
+    criticalContent: createCriticalContentSystem(),
+    criticalHold: createCriticalHoldSystem(),
+    kitColliders: createKitGridCollidersSystem(),
+  };
 }
 
 function hasResource(world: World, name: string): boolean {

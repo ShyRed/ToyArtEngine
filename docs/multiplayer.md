@@ -315,7 +315,20 @@ The server places each Player Character itself (NET-27), on join and at the star
 1. at the Player's saved position in this Game World, when the save is for the Room's Level;
 2. else at the Level's Spawn Points of the Level's spawn point name (`settings.spawnPoint`, default
    `"default"`), in round-robin order per Room;
-3. else it stays unplaced and the Owner's first update places it (code Levels, as in M09).
+3. else, for a Level with a Level Recipe (M12), at the Critical Data's `spawnPoint` objects, in
+   round-robin order per Room;
+4. else it stays unplaced and the Owner's first update places it (code Levels, as in M09).
+
+## Critical Data
+
+A Level whose `settings.recipe` names a Level Recipe with critical steps gets its terrain, layout
+and Gameplay Objects from the server ([critical-generators.md](critical-generators.md)). The Room
+generates them (or reads its cache) before the Level's first Tick and sends `CriticalData` right
+after `RoomJoined` and after each `LevelStart`; a failure sends `CriticalUnavailable` with its TAE
+code. A Live Preview from the editor regenerates and pushes a new revision to every member. On
+the client `game.critical` reads it (`current()`, `heightAt()`, `spawnPoints()`, `whenReady()`),
+and Player Characters are held in place until its colliders exist (at most 10 s, TAE9022). Offline
+such a Level logs TAE9021 and has no generated ground.
 
 The client teleports its Player Character to that spot before it sends its first update. When a
 Player leaves a Room, its Player Character is despawned and its Player save written.

@@ -245,6 +245,29 @@ and overrides into a GLB with Bake Metadata and uploads it as `<recipe name>-<se
 or signed out it reports [TAE9608](errors.md#tae9608). Step Recipes are refused: bake their placed
 Recipes one by one.
 
+## Generation
+
+The Level settings panel has a **Generation** section for the Level's **Level Recipe**
+(`settings.recipe`, M12; guide: [critical-generators.md](critical-generators.md)):
+
+- **Recipe** picks a step Recipe of the Project (or None) and **seed** sets the world seed, with a
+  reroll button. Each change is one undo step and is saved with the Level.
+- **Override rows**, grouped by step: cosmetic steps show the Generator's params (as the Recipe
+  overrides above); critical steps show the params of the server's critical catalog (`GET
+  /api/critical-generators`; sliders for numbers with ranges, booleans, enums and strings). Each
+  row shows the effective value and a reset button. Without a Game server the critical rows are
+  read-only and the section shows [TAE9612](errors.md#tae9612).
+- **Live Preview**: a change of the Recipe, the seed or a critical override is sent to the Room
+  (`game.critical.preview`); the server regenerates 300 ms after the last change and every Player
+  in the Room sees the new terrain, layout and objects, usually within a second. Only Project
+  editors may preview ([TAE8948](errors.md#tae8948)). Cosmetic overrides change only your own view,
+  at once. Saving the Level ends the preview; Revert or Undo back to the saved setting ends it too.
+- The Problems panel lists [TAE7918](errors.md#tae7918) (unknown Recipe) and
+  [TAE7919](errors.md#tae7919) (an override naming no step or param).
+
+The runtime Entities built from Critical Data (terrain, colliders, walls, Kit Grids of a layout)
+are not in the hierarchy and are never saved; edit the Level Recipe instead.
+
 ## Style and physics
 
 The **Style** panel changes the Level's Preset Blend and the Style overrides live, compares the

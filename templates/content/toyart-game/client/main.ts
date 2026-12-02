@@ -14,9 +14,12 @@ import { gameProject } from "./toyart.project.ts";
 import { gameUiPlugin } from "./src/ui/game_ui_plugin.ts";
 import { connectOnline } from "./src/online.ts";
 
+// `?level=level.yard` starts another Level of content/levels/ (default: the Project's start Level).
+const level = new URLSearchParams(location.search).get("level") ?? undefined;
 const game = createGame({
   container: "#game",
   project: gameProject, // the Plugin, Level Scripts, content folder, first Level and strings
+  level,
   // The HUD and the pause Screen create HTML, so the page adds them (not the Project Definition).
   plugins: [gameUiPlugin],
   // F1 opens the in-game editor in dev builds (the default `editor: "dev"`); to ship it, pass

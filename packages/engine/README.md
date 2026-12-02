@@ -301,6 +301,24 @@ wiring, the connection Screens, the network rows of the debug overlay, the Netwo
   `visual_reads_test.ts` (no gameplay Tick code names a Visual Component) and `type_maps_test.ts`
   (declaration merging through `@toyart/engine`, Collision Layers included).
 
+## Critical Data (M12)
+
+- `game.critical` (`GameCriticalFacade`): the Level's decoded Critical Data (`current()`), World
+  heights (`heightAt(x, z)`), spawn points, `whenReady()` (Critical Data applied and its colliders
+  built, or unavailable), `preview(setting)` (the editor's Live Preview through the Room; TAE9023
+  offline) and `stats()`. Automation: `__toyart.critical.*` plus `colliders()` and `setWorking()`.
+- `engine.criticalContent` (`postRender`, before `engine.kitColliders`, also in Edit Mode): runtime
+  Entities named `critical <kind>` without `uid` per Critical Data revision: the Level Recipe Entity
+  (`recipe` with the cosmetic overrides, `criticalInput`), the terrain heightfield, one Entity per
+  Gameplay Object with a Proxy or visual Recipe, wall boxes and the layout's Kit Grids (with
+  `criticalInput`, so `engine.kitColliders` skips them). Steady Frames allocate nothing
+  (`critical_content_alloc_test.ts`). It checks the Level Recipe (TAE7918, TAE7919) and logs
+  TAE9021 offline.
+- `engine.criticalHold` (`postTick`): holds the characters this client simulates until the
+  colliders exist (10 s at most, TAE9022) and lifts them onto the terrain after a regeneration.
+- The Editor Host gains `criticalPreview(setting)` and `setWorkingLevelRecipe(setting)`: the
+  working setting's cosmetic overrides apply to the Level Recipe Entity at once, locally.
+
 ## Must NOT
 
 - Contain feature logic of its own; features live in the specific packages. The glue Systems only

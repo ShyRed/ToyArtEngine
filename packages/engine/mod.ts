@@ -470,6 +470,22 @@ export type {
 } from "./src/generation/generation_facade.ts";
 export type { GenerationAutomation } from "./src/automation_generation.ts";
 
+// Critical Data on the client (M12 §13): game.critical, the editor's working-setting seam and
+// automation types
+export type {
+  CriticalPreviewResult,
+  CriticalSpawnPoint,
+  CriticalStats,
+  GameCriticalFacade,
+} from "./src/critical/critical_facade.ts";
+export type { LevelRecipeSettingData } from "./src/critical/critical_runtime.ts";
+export { CRITICAL_HOLD_TIMEOUT_MS } from "./src/critical/critical_runtime.ts";
+export type {
+  CriticalAutomation,
+  CriticalColliderSummary,
+  CriticalSummary,
+} from "./src/automation_critical.ts";
+
 // world (M04 §14.4)
 export type {
   ChunkKey,

@@ -18,6 +18,11 @@ import type { LevelDocument, LevelRequestOptions } from "@toyart/world";
 import type { BrowserGame } from "../game.ts";
 import type { EditorExtensionLike, ProjectDefinition, ProjectEditorOptions } from "../project.ts";
 import type { HotReplaceReportLike } from "../hot/project_hot_reload.ts";
+import type { CriticalPreviewResult } from "../critical/critical_facade.ts";
+import {
+  type LevelRecipeSettingData,
+  setWorkingLevelRecipe,
+} from "../critical/critical_runtime.ts";
 
 /** The Editor Host as the engine builds it (the editor's `EditorHost` is its structural twin). */
 export interface EngineEditorHost {
@@ -53,6 +58,16 @@ export interface EngineEditorHost {
   onHotReplace(listener: (report: HotReplaceReportLike) => void): () => void;
   /** True in dev builds (Vite dev server). */
   readonly devBuild: boolean;
+  /**
+   * M12 §14: previews a Level Recipe setting in the Room (`game.critical.preview`); rejects
+   * offline with TAE9023. null ends the preview.
+   */
+  criticalPreview(setting: LevelRecipeSettingData | null): Promise<CriticalPreviewResult>;
+  /**
+   * M12 §14: the Edit State's working Level Recipe setting (undefined: the document's). Its
+   * cosmetic overrides reach the Level Recipe Entity at once, locally.
+   */
+  setWorkingLevelRecipe(setting: LevelRecipeSettingData | null | undefined): void;
 }
 
 /** What {@link createEditorHost} builds the host from. */
@@ -137,6 +152,8 @@ export async function createEditorHost(source: EditorHostSource): Promise<Editor
     step: (ticks) => game.step(ticks),
     loadEditState(document) {
       release ??= game.time.hold(EDITOR_HOLD_REASON);
+      setWorkingLevelRecipe(game.world, undefined); // the new document's own setting
+
       // M08 §4.1: the authored Level, its Level Script not run (§13.3 `script: false`), with its
       // `persistence.editorOnly` entries spawned so the editor shows and saves them (M04 WLD-15).
       const options: LevelRequestOptions & { readonly script: false } = {
@@ -148,6 +165,8 @@ export async function createEditorHost(source: EditorHostSource): Promise<Editor
     extensions,
     onHotReplace: (listener) => source.hot?.onHotReplace(listener) ?? (() => {}),
     devBuild: source.devBuild,
+    criticalPreview: (setting) => game.critical.preview(setting),
+    setWorkingLevelRecipe: (setting) => setWorkingLevelRecipe(game.world, setting),
   };
   return {
     host,

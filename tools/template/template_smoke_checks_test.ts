@@ -8,6 +8,7 @@
 
 import { assert, assertEquals, assertThrows } from "@std/assert";
 import {
+  criticalYardProblems,
   describeSnapshotDiff,
   diffSnapshots,
   expectedFailureProblem,
@@ -295,5 +296,20 @@ Deno.test("expectedFailureProblem wants a non-zero exit naming the code", () => 
   assertEquals(
     expectedFailureProblem({ code: 1, output: "error CS1002" }, "TAE9701"),
     "the build failed (exit 1) without naming TAE9701",
+  );
+});
+
+Deno.test("criticalYardProblems passes a walk on the terrain and names every problem", () => {
+  const good = { revision: 1, colliderKinds: ["heightfield", "capsule"], feetY: 1.2, groundY: 1.0 };
+  assertEquals(criticalYardProblems(good), []);
+  assertEquals(criticalYardProblems({ ...good, colliderKinds: ["sphere"] }), []);
+  const bad = criticalYardProblems({ revision: 0, colliderKinds: ["box"], feetY: 2, groundY: 1 });
+  assertEquals(bad.length, 3);
+  assert(bad[0].includes("revision 0"));
+  assert(bad[1].includes("tree or rock"));
+  assert(bad[2].includes("more than 0.3 m"));
+  assertEquals(
+    criticalYardProblems({ ...good, groundY: null }),
+    ["the Player Character is outside the terrain"],
   );
 });

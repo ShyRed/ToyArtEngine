@@ -57,6 +57,7 @@ import { type UploadsManifestWatch, watchUploadsManifest } from "./net/uploads_m
 import { registerStyleDocuments } from "./glue/style_documents.ts";
 import { registerProjectRecipesOf } from "./generation/generation_wiring.ts";
 import { createGenerationFacade, type GenerationFacade } from "./generation/generation_facade.ts";
+import { createCriticalFacade, type GameCriticalFacade } from "./critical/critical_facade.ts";
 import type { EditorControlInternal } from "./editor/editor_control.ts";
 
 /** What both kinds of Game share: lifecycle, stepping, Levels and automation. */
@@ -74,6 +75,7 @@ export abstract class GameHandle implements GameBase {
   readonly haptics: Haptics;
   readonly generators: GeneratorRegistry;
   readonly generation: GenerationFacade;
+  readonly critical: GameCriticalFacade;
   readonly assets: AssetRegistry;
   readonly ui: UiRuntime;
   readonly settings: SettingsStore;
@@ -121,6 +123,7 @@ export abstract class GameHandle implements GameBase {
     this.haptics = this.world.resource("haptics");
     this.generators = this.world.resource("generators");
     this.generation = createGenerationFacade(this.world);
+    this.critical = createCriticalFacade(this.world);
     this.assets = this.world.resource("assets");
     this.assetSeams = assetRegistrySeams(this.assets);
     this.ui = this.world.resource("ui");

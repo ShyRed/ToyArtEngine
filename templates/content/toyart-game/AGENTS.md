@@ -16,7 +16,7 @@ look. The client uses only the engine's public API: `@toyart/engine`, `@toyart/e
 | `client/src/generated/`    | `game_protocol.g.ts`, generated from `protocol/schema.ts` by `deno task codegen`. Never edit                            |
 | `client/src/ui/`           | HUD (`marble_counter.ts`) and Screens (`pause_screen.ts`) in the UI Plugin                                              |
 | `client/src/*_test.ts`     | Headless tests: `createGame({ headless: true, project })`, injected input, `game.step`                                  |
-| `client/content/`          | Content Folder: `levels/*.level.json`, `prefabs/*.prefab.json`, `strings/<locale>.strings.json`, `assets.manifest.json` |
+| `client/content/`          | Content Folder: `levels/*.level.json`, `prefabs/*.prefab.json`, `recipes/*.recipe.json`, `strings/`, `assets.manifest.json` |
 | `client/vite.config.ts`    | `plugins: toyartVite()`                                                                                                 |
 | `client/.toyart/engine/`   | Engine source copied by Client Sync. Generated: never edit, never commit                                                |
 | `client/tools/doctor.ts`   | `deno task doctor` (a copy shipped by the engine; do not edit)                                                          |
@@ -105,6 +105,14 @@ look. The client uses only the engine's public API: `@toyart/engine`, `@toyart/e
   (at most 4 KB). Test with several tabs at `http://localhost:5000/#tab-guest`; headless tests run
   offline: a headless Game has no server connection unless `account.enabled` is set; then pass
   `multiplayer: { mode: "off" }` to `createGame` (this Project sets `mode: "auto"`).
+- **Generated Levels.** A Level may name a Level Recipe in `settings.recipe` (`level.yard` uses
+  `content/recipes/yard.dungeon.recipe.json`). Its `critical` steps (terrain, layout, placements)
+  run on the server in C# and decide collision and spawns; its `cosmetic` steps dress them on each
+  client. Never compute gameplay from cosmetic output, and never add a TS Generator named like a
+  Critical Generator. New Critical Generators implement `ICriticalGenerator` in `Server/` with
+  integer math only and are registered with `AddCriticalGenerator<T>()`. Read the Level's data
+  through `game.critical` (client) and `context.Critical` (Rule Handlers). Such a Level needs the
+  server; offline it has no ground (TAE9021).
 - **Do not edit generated files:** `client/.toyart/`, `client/dist/`, `client/content/schemas/`,
   `client/content/assets.manifest.json`, and the `@toyart/*` and engine npm entries of
   `client/deno.json` (Client Sync rewrites them on an engine upgrade; your own entries stay).

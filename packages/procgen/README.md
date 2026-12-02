@@ -186,6 +186,17 @@ Slot, `extras.toyart` materials) carrying Bake Metadata: the Recipe, Generator V
 resolved params, the Recipe closure and the mesh hash. `readBakeMetadata` reads it (TAE7914 when
 missing or malformed) and `verifyBake(glb, generators)` regenerates the mesh and compares hashes.
 
+## Critical input (M12)
+
+Clients never run a critical step (ADR 0017). A Level Recipe's critical outputs arrive from the
+Game server as Critical Data and reach `runRecipe` as `input.critical` (by step id): a critical step
+with an input is skipped, scatter points get their `y` from the terrain and keep clear of Proxies
+and layout walls, and `decorScatter`'s `onLayout` (`any`, `avoid`, `only`) places points by the
+layout's walkable cells. The cosmetic Generator `terrainDressing@1` builds the felt terrain mesh,
+edge skirts and per-vertex material splat from a terrain output (TAE7917 without one). The
+runtime Component `criticalInput` (`chunkX`, `chunkZ`, `revision`) marks a `recipe` or `kitGrid`
+Entity built from Critical Data. Guide: [docs/critical-generators.md](../../docs/critical-generators.md).
+
 ## Responsibilities
 
 - Building blocks and meshes: kit pieces, rocks, plants and houses via simple grammars.

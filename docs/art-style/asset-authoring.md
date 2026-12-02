@@ -268,6 +268,17 @@ A baked GLB has one material per Material Family and Palette Slot, named `<famil
 `extras.toyart { family, color }`, so the importer's material rules apply to it like to any exported mesh. Name it by
 the naming table (its file-name prefix picks the triangle budget the importer checks).
 
+### Level Recipes (M12)
+
+A Level can name one step Recipe as its **Level Recipe** (`settings.recipe`): its critical steps
+(`terrain`, `layout`, `placements`) run on the Game server and decide gameplay; its cosmetic steps
+dress the result on each client. Dress terrain with `terrainDressing` (felt mesh, skirts, Palette
+Slots per material) and scatter with `decorScatter` (`onLayout: "avoid"` keeps a meadow off the
+paths). Gameplay Objects name their visual Recipe (`tree.round-oak`, `rock.boulder`); collision comes
+from their Proxy, never from the mesh, so a visual Recipe may change freely. Keep a Proxy close to
+the visual's footprint: a tree's capsule about the trunk and lower crown, a rock's sphere its body.
+Guide: [critical-generators.md](../critical-generators.md).
+
 ## Checklists
 
 **Imported mesh**

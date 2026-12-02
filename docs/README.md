@@ -5,14 +5,15 @@ Vocabulary used everywhere: [CONTEXT.md](../CONTEXT.md). Conventions and command
 
 ## Product
 
-| Document                             | Contents                                                                                                                                                            |
-| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [vision.md](vision.md)               | Goals, non-goals, target users (human Game Developers and AI agents)                                                                                                |
-| [features.md](features.md)           | Complete feature overview with stable feature IDs (e.g. `PHY-10`)                                                                                                   |
-| [demo-game.md](demo-game.md)         | The demo game (`apps/demo/`): concept, scope, one slice per milestone                                                                                               |
-| [editor.md](editor.md)               | User guide of the in-game editor (F1): keys, panels, saving, Extensions                                                                                             |
-| [multiplayer.md](multiplayer.md)     | Guide to Rooms and multiplayer: options, replicated Components, ownership, Networked Entities, Interest Management, Saves, Level changes, invite links, diagnostics |
-| [game-protocol.md](game-protocol.md) | Guide to a Game's own protocol: `protocol/schema.ts`, codegen, Game Actions and C# Rule Handlers, errors, data tables, Entity messages, inventory                   |
+| Document                                         | Contents                                                                                                                                                            |
+| ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [vision.md](vision.md)                           | Goals, non-goals, target users (human Game Developers and AI agents)                                                                                                |
+| [features.md](features.md)                       | Complete feature overview with stable feature IDs (e.g. `PHY-10`)                                                                                                   |
+| [demo-game.md](demo-game.md)                     | The demo game (`apps/demo/`): concept, scope, one slice per milestone                                                                                               |
+| [editor.md](editor.md)                           | User guide of the in-game editor (F1): keys, panels, saving, Extensions                                                                                             |
+| [multiplayer.md](multiplayer.md)                 | Guide to Rooms and multiplayer: options, replicated Components, ownership, Networked Entities, Interest Management, Saves, Level changes, invite links, diagnostics |
+| [critical-generators.md](critical-generators.md) | Guide to Critical Generators (C#, determinism, Golden Hashes), Level Recipes, Critical Data on the client and live editing                                          |
+| [game-protocol.md](game-protocol.md)             | Guide to a Game's own protocol: `protocol/schema.ts`, codegen, Game Actions and C# Rule Handlers, errors, data tables, Entity messages, inventory                   |
 
 ## Architecture
 
