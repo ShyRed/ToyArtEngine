@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Data.Common;
 using System.Globalization;
 using Microsoft.Extensions.Logging;
@@ -14,6 +15,10 @@ namespace ToyArtEngine.Server.Generation.Critical.Internal;
 /// </summary>
 internal sealed class CriticalChunkRunner
 {
+    /// <summary>How many given-up runs of one Generator version may still run before new runs are refused (TAE8947).</summary>
+    internal const int MaxAbandonedRuns = 2;
+
+    private readonly ConcurrentDictionary<string, int> _abandoned = new(StringComparer.Ordinal);
     private readonly CriticalGeneratorRegistry _generators;
     private readonly ICriticalRecipeSource _recipes;
     private readonly CriticalDataRepository? _cache;
@@ -110,23 +115,32 @@ internal sealed class CriticalChunkRunner
         PlannedStep step, CriticalChunkRequest request, Dictionary<string, CriticalPayload> earlier, string chunk, CancellationToken cancellation)
     {
         var generator = step.Generator;
+        var runKey = string.Create(CultureInfo.InvariantCulture, $"{generator.Name}@{generator.Version}");
+        if (AbandonedRuns(runKey) is var stuck and >= MaxAbandonedRuns)
+        {
+            throw Fail(step, request, chunk, null, ServerErrors.CriticalGeneratorStuck(step.Step.Id, runKey, stuck));
+        }
+
         using var stepCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
         stepCancellation.CancelAfter(_options.StepTimeout);
         var context = new CriticalGenerationContext(
             request.Chunk, request.WorldSeed, step.Seed, step.Step.Id, step.Params, new Dictionary<string, CriticalPayload>(earlier, StringComparer.Ordinal), stepCancellation.Token);
         CriticalPayload payload;
+
+        // Task.Run keeps a Generator that ignores its token from holding the worker past the timeout.
+        var run = Task.Run(() => generator.Generate(context), CancellationToken.None);
         try
         {
-            // Task.Run keeps a Generator that ignores its token from holding the worker past the timeout.
-            payload = await Task.Run(() => generator.Generate(context), CancellationToken.None)
-                .WaitAsync(_options.StepTimeout, stepCancellation.Token).ConfigureAwait(false);
+            payload = await run.WaitAsync(_options.StepTimeout, stepCancellation.Token).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
         {
+            Abandon(runKey, run);
             throw;
         }
         catch (Exception exception) when (exception is TimeoutException || (exception is OperationCanceledException && stepCancellation.IsCancellationRequested))
         {
+            Abandon(runKey, run);
             throw Fail(step, request, chunk, null, ServerErrors.CriticalGenerationTimeout(step.Step.Id, generator.Name, _options.StepTimeout));
         }
         catch (CriticalGenerationException exception)
@@ -146,6 +160,32 @@ internal sealed class CriticalChunkRunner
         }
 
         return payload;
+    }
+
+    /// <summary>How many given-up runs of <paramref name="runKey"/> (<c>name@version</c>) still run.</summary>
+    /// <param name="runKey">The Generator and version.</param>
+    /// <returns>The count.</returns>
+    internal int AbandonedRuns(string runKey) => _abandoned.TryGetValue(runKey, out var runs) ? runs : 0;
+
+    /// <summary>
+    /// Counts a run that was given up (timeout or superseded) while it still runs, until it ends: a
+    /// Generator that ignores its token keeps a thread-pool thread, so after
+    /// <see cref="MaxAbandonedRuns"/> of them further runs fail at once with TAE8947.
+    /// </summary>
+    private void Abandon(string runKey, Task run)
+    {
+        if (run.IsCompleted)
+        {
+            return;
+        }
+
+        var runs = _abandoned.AddOrUpdate(runKey, 1, (_, count) => count + 1);
+        CriticalGenerationLog.RunAbandoned(_logger, runKey, runs);
+        _ = run.ContinueWith(
+            _ => _abandoned.AddOrUpdate(runKey, 0, (_, count) => Math.Max(0, count - 1)),
+            CancellationToken.None,
+            TaskContinuationOptions.ExecuteSynchronously,
+            TaskScheduler.Default);
     }
 
     /// <summary>The §8.4 and size problems of a generated payload.</summary>
@@ -169,7 +209,15 @@ internal sealed class CriticalChunkRunner
 
         foreach (var validator in _validators)
         {
-            problems.AddRange(validator.Validate(context, payload));
+            try
+            {
+                problems.AddRange(validator.Validate(context, payload));
+            }
+            catch (Exception exception) when (exception is not OutOfMemoryException)
+            {
+                // A validator bug must not escape the request as an unexplained failure.
+                problems.Add($"the output validator {validator.GetType().Name} threw: {exception.Message}");
+            }
         }
 
         return problems;

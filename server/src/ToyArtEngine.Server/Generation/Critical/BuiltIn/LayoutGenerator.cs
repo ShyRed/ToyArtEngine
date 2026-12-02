@@ -13,6 +13,9 @@ internal sealed class LayoutGenerator : ICriticalGenerator
     private const string Id = "layout@1";
     private const int ChunkMm = ChunkKey.ChunkSizeM * 1000;
 
+    /// <summary>The longest floorKit and wallKit (<c>LayoutData.floorKit</c>/<c>wallKit</c> hold 128 characters).</summary>
+    internal const int MaxKitLength = 128;
+
     /// <inheritdoc/>
     public string Name => "layout";
 
@@ -76,7 +79,7 @@ internal sealed class LayoutGenerator : ICriticalGenerator
         });
     }
 
-    /// <summary>TAE8944 when the grid is larger than the Chunk or roomMin exceeds roomMax.</summary>
+    /// <summary>TAE8944 when the grid is larger than the Chunk, roomMin exceeds roomMax or a Kit Set name is longer than <see cref="MaxKitLength"/>.</summary>
     private static void CheckFits(CriticalGenerationContext context, int columns, int rows, int cellMm, int roomMin, int roomMax)
     {
         var problems = new List<string>();
@@ -93,6 +96,14 @@ internal sealed class LayoutGenerator : ICriticalGenerator
         if (roomMin > roomMax)
         {
             problems.Add(string.Create(CultureInfo.InvariantCulture, $"roomMin {roomMin} is greater than roomMax {roomMax}"));
+        }
+
+        foreach (var kit in new[] { "floorKit", "wallKit" })
+        {
+            if (context.Params.String(kit).Length > MaxKitLength)
+            {
+                problems.Add(string.Create(CultureInfo.InvariantCulture, $"{kit} is longer than {MaxKitLength} characters"));
+            }
         }
 
         if (problems.Count > 0)

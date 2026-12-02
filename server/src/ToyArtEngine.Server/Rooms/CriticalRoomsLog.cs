@@ -21,6 +21,10 @@ internal static partial class CriticalRoomsLog
     [LoggerMessage(Level = LogLevel.Information, Message = "Room {RoomId}: the live preview of Level {Level} ended (document revision {Revision})")]
     public static partial void PreviewEnded(ILogger logger, string roomId, string level, string revision);
 
+    /// <summary>A resumed member gets the current Critical Data again in the next Tick.</summary>
+    [LoggerMessage(Level = LogLevel.Debug, Message = "Room {RoomId}: Player {PlayerId} resumed; Critical Data revision {Revision} is sent again")]
+    public static partial void Redeliver(ILogger logger, string roomId, int playerId, uint revision);
+
     /// <summary>A <c>CriticalParams</c> was refused.</summary>
     [LoggerMessage(Level = LogLevel.Information, Message = "{Code} Critical preview request {RequestId} of Player {PlayerId} refused: {Reason}")]
     public static partial void PreviewRefused(ILogger logger, string code, uint requestId, int playerId, string reason);

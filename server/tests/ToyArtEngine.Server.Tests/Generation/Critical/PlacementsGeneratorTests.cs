@@ -87,7 +87,7 @@ public sealed class PlacementsGeneratorTests
 
         foreach (var item in placements.Objects)
         {
-            Assert.Equal(BuiltInMath.SampleHeightMm(heights, terrain.Samples, 64000, item.XMm, item.ZMm), item.YMm);
+            Assert.Equal(IntGeometry.SampleHeightMm(heights, terrain.Samples, 64000, item.XMm, item.ZMm), item.YMm);
             Assert.True(PlacementPlacer.IsClearOfWalls(layout, item.XMm, item.ZMm, PlacementKind.Footprint(item.Proxy)), $"object {item.Id} touches a wall");
         }
 

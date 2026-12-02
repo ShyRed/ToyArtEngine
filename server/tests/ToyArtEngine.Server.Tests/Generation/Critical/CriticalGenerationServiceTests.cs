@@ -158,6 +158,52 @@ public sealed class CriticalGenerationServiceTests
     }
 
     [Fact]
+    public async Task AGeneratorWithTooManyStuckRunsIsRefusedUntilTheyEnd()
+    {
+        var cancellation = TestContext.Current.CancellationToken;
+        using var database = CriticalTestKit.Database();
+        using var gate = new ManualResetEventSlim();
+        var ground = new FakeGenerator("ground")
+        {
+            Body = context =>
+            {
+                gate.Wait(TimeSpan.FromSeconds(20), CancellationToken.None); // Ignores its token.
+                return FakeGenerator.DefaultOutput(context);
+            },
+        };
+        await using var service = CriticalTestKit.Service(database, Content(CriticalTestKit.Step("ground", "ground")), [ground], CriticalTestKit.Options(timeoutMs: 150));
+
+        for (var run = 0; run < CriticalChunkRunner.MaxAbandonedRuns; run++)
+        {
+            var timedOut = await Assert.ThrowsAsync<CriticalGenerationException>(() => service.GetAsync(CriticalTestKit.Request(RecipeName), cancellation));
+            Assert.Equal(ToyArtErrorCodes.CriticalGenerationTimeout, timedOut.Code);
+        }
+
+        var refused = await Assert.ThrowsAsync<CriticalGenerationException>(() => service.GetAsync(CriticalTestKit.Request(RecipeName), cancellation));
+
+        Assert.Equal(ToyArtErrorCodes.CriticalGenerationTimeout, refused.Code);
+        Assert.Contains("timed out and are still running", refused.Message, StringComparison.Ordinal);
+        Assert.Equal(CriticalChunkRunner.MaxAbandonedRuns, ground.Calls); // No third thread was taken.
+
+        gate.Set(); // The stuck runs end, so the Generator runs again.
+        var deadline = DateTime.UtcNow.AddSeconds(5);
+        CriticalChunkResult? result = null;
+        while (result is null)
+        {
+            try
+            {
+                result = await service.GetAsync(CriticalTestKit.Request(RecipeName), cancellation);
+            }
+            catch (CriticalGenerationException) when (DateTime.UtcNow < deadline)
+            {
+                await Task.Delay(10, cancellation);
+            }
+        }
+
+        Assert.Equal(CriticalChunkRunner.MaxAbandonedRuns + 1, ground.Calls);
+    }
+
+    [Fact]
     public async Task AThrowingGeneratorFailsTheWholeRequestWithTae8946()
     {
         using var database = CriticalTestKit.Database();

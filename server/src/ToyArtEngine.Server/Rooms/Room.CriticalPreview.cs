@@ -1,6 +1,7 @@
 using ToyArtEngine.Protocol;
 using ToyArtEngine.Server.Diagnostics;
 using ToyArtEngine.Server.Generation.Critical;
+using ToyArtEngine.Server.Generation.Critical.Internal;
 using ToyArtEngine.Server.World;
 
 namespace ToyArtEngine.Server.Rooms;
@@ -28,6 +29,7 @@ internal sealed partial class Room
     private string _documentRevisionSeen = "";
     private long _nextDocumentCheckMs;
     private bool _documentCheckRunning;
+    private bool _documentBaselinePending;
 
     /// <summary>True while a live preview replaces the Level document's Recipe setting (tick thread and tests).</summary>
     internal bool CriticalPreviewActive => _previewRecipe is not null;
@@ -62,7 +64,9 @@ internal sealed partial class Room
 
         if (recipe is not null && _previewRecipe is null)
         {
-            _nextDocumentCheckMs = nowMs + CriticalDocumentCheckIntervalMs;
+            // A save since the Level loaded must not end the new preview: read the baseline at once.
+            _documentBaselinePending = true;
+            _nextDocumentCheckMs = nowMs;
         }
 
         _previewRecipe = recipe;
@@ -101,7 +105,12 @@ internal sealed partial class Room
 
         if (result.Outputs.Count > 0 || _criticalResult is not null)
         {
-            ApplyCriticalOutputs(result);
+            if (ApplyCriticalOutputs(result) is { } invalid)
+            {
+                requesters.ForEach(requester => Answer(requester, ok: false, invalid.Code));
+                return; // The previous Critical Data stays.
+            }
+
             BroadcastCritical();
             CriticalRoomsLog.Regenerated(_logger, Id, CriticalRevision, Level, requesters.Count);
         }
@@ -132,6 +141,7 @@ internal sealed partial class Room
         _previewRecipe = null;
         _regenerateAtMs = null;
         _documentCheckRunning = false;
+        _documentBaselinePending = false;
     }
 
     /// <summary>Starts the regeneration the debounce allowed: older requests are cancelled and their requesters fold into this one.</summary>
@@ -193,7 +203,7 @@ internal sealed partial class Room
         }
 
         _documentCheckRunning = true;
-        var (level, activation) = (Level, LevelActivation);
+        var (level, activation, baseline) = (Level, LevelActivation, _documentBaselinePending);
         _ = Task.Run(() =>
         {
             string revision;
@@ -206,11 +216,16 @@ internal sealed partial class Room
                 revision = "";
             }
 
-            Post(new CriticalDocumentCheckedCommand(level, activation, revision));
+            Post(new CriticalDocumentCheckedCommand(level, activation, revision, baseline));
         });
     }
 
-    /// <summary>A saved Level document (a new revision) ends the preview silently: the next load uses the saved setting.</summary>
+    /// <summary>
+    /// A saved Level document (a revision other than the preview's baseline) ends the preview
+    /// silently: the next load uses the saved setting. The first read of a preview only takes the
+    /// baseline, so a save before the preview started never ends it; a save while a change waits
+    /// for its regeneration keeps the preview too (that change is newer than the save).
+    /// </summary>
     private void ApplyCriticalDocumentChecked(CriticalDocumentCheckedCommand command)
     {
         if (command.Level != Level || command.Activation != LevelActivation)
@@ -221,13 +236,28 @@ internal sealed partial class Room
         _documentCheckRunning = false;
         _nextDocumentCheckMs = CurrentTimeMs + CriticalDocumentCheckIntervalMs;
         CriticalDocumentChecks++;
+        if (_documentBaselinePending)
+        {
+            if (command.Baseline && command.DocumentRevision.Length > 0)
+            {
+                _documentRevisionSeen = command.DocumentRevision;
+                _documentBaselinePending = false;
+            }
+            else if (!command.Baseline)
+            {
+                _nextDocumentCheckMs = CurrentTimeMs; // A read started for an earlier preview: read the baseline now.
+            }
+
+            return;
+        }
+
         if (command.DocumentRevision.Length == 0 || command.DocumentRevision == _documentRevisionSeen)
         {
             return;
         }
 
         _documentRevisionSeen = command.DocumentRevision;
-        if (_previewRecipe is not null)
+        if (_previewRecipe is not null && _waitingRequesters.Count == 0)
         {
             _previewRecipe = null;
             CriticalRoomsLog.PreviewEnded(_logger, Id, Level, command.DocumentRevision);
@@ -237,7 +267,7 @@ internal sealed partial class Room
     private void Answer(CriticalRequester requester, bool ok, string code)
     {
         var client = _members.TryGetValue(requester.PlayerId, out var member) ? member.Client : requester.Client;
-        client?.Send(new CriticalParamsResult { RequestId = requester.RequestId, Ok = ok, Code = code, Revision = CriticalRevision });
+        client?.Send(new CriticalParamsResult { RequestId = requester.RequestId, Ok = ok, Code = CriticalLimits.WireCode(code), Revision = CriticalRevision });
     }
 
     private void Refuse(CriticalParamsCommand command, string code)

@@ -80,7 +80,7 @@ validators are `internal`; only `Storage/` touches SQL, always with parameters.
 | Data tables           | `AddDataTable(GameProtocol.ItemsTable)`: loaded and validated at startup from the Project content.                         |
 | Items                 | `AddItemCatalog<TCatalog>()`: replaces the default `IItemCatalog` (which items exist, their stack size).                   |
 | Room lifecycle        | `AddRoomHooks<THooks>()`: `IRoomHooks` for join, leave and Level start (any number).                                       |
-| Critical Generators   | Their interfaces arrive with M12 and register the same way.                                                                |
+| Critical Generators   | `AddCriticalGenerator<T>()`: an `ICriticalGenerator` (TAE8942 on a duplicate); inject `ICriticalDataProvider` to read.     |
 
 Every endpoint declares a policy: `AllowAnonymous()` or one of `ToyArtPolicies.*`. A test fails on
 an engine endpoint without one.
@@ -340,10 +340,14 @@ doc, data tag, `CriticalParamSpec` list, `Generate(CriticalGenerationContext)`),
 `AddToyArtEngine`. `ICriticalDataProvider.GetAsync` runs a Level Recipe's critical steps for one
 Chunk on `ToyArt:Generation:Workers` background tasks, cached in `critical_data`; the Room loads the
 Level's Critical Data before its first Tick, sends `CriticalData` after `RoomJoined`, places Players
-at its spawn points and regenerates on a Live Preview (`CriticalParams`, Project editors only,
+at its `spawnPoint` objects (feet 5 cm above, the capsule centre half `Generation:SpawnCharacterHeight`,
+default 1 m, higher) and regenerates on a Live Preview (`CriticalParams`, Project editors only,
 `LiveDebounce` 300 ms). Rule Handlers read it through `context.Critical`. Generators use integer
 and Q16.16 math only (`Fixed16`, `IntNoise`, `IntGeometry`), and `CriticalGoldenSet` checks their
-Golden Hashes. `GET /api/critical-generators` lists the catalog. Guide:
+Golden Hashes. The wire limits of `CriticalData` are checked where the data is made: more than 16
+critical steps or a step id longer than 32 characters is TAE8944, a Generator name must be camelCase
+of at most 64 characters, and a Game error code longer than 16 characters travels as TAE8946 with
+the Game's code in the message. `GET /api/critical-generators` lists the catalog. Guide:
 [docs/critical-generators.md](../../../docs/critical-generators.md).
 
 ## Persistence, Saves and graceful shutdown (M10)
@@ -503,7 +507,7 @@ Each module is a feature folder with its own namespace (`ToyArtEngine.Server.<Mo
 | `Projects/`      | Project documents and revisions over files mode and database mode.                                                                                        |
 | `Assets/`        | Uploads, upload validation, the blob store, content-folder writes.                                                                                        |
 | `Documents/`     | Canonical JSON and MessagePack in C#, byte-identical to `@toyart/assets`.                                                                                 |
-| `Generation/`    | Seeds and deterministic randomness for Critical Generators (the registry arrives with M12).                                                               |
+| `Generation/`    | Seeds and deterministic randomness, and Critical Generators with their registry and generation service (`Generation/Critical/`).                          |
 | `Content/`       | The Project content as the server reads it (`ProjectContentReader`): document store, then the served client's Asset Manifest, then `Project:ContentRoot`. |
 | `World/`         | Chunk Keys; the Level catalog (`LevelInfo`: Spawn Points and Networked Entities of a Level document).                                                     |
 | `Gameplay/`      | Public Rule Handler API, Game protocol descriptors, registrations, inventory, Edit Layer and Room views.                                                  |

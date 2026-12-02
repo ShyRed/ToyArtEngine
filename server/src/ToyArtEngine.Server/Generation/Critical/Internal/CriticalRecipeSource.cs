@@ -38,7 +38,8 @@ internal interface ICriticalRecipeSource
 /// <summary>
 /// Reads the Project Recipe with Asset ID <c>recipe.</c> + name with every <c>.</c> replaced by
 /// <c>-</c> through the Project content reader, checks <c>type</c>, <c>formatVersion</c> 1 and the
-/// name, and caches the result (also a failure) per Asset ID and document revision. Thread-safe;
+/// name, the wire limits of its critical steps (<see cref="CriticalLimits"/>: at most 16, step ids
+/// of at most 32 characters), and caches the result (also a failure) per Asset ID and document revision. Thread-safe;
 /// reads block the calling thread (a generation worker, never a Room thread).
 /// </summary>
 internal sealed partial class CriticalRecipeSource : ICriticalRecipeSource
@@ -173,6 +174,7 @@ internal sealed partial class CriticalRecipeSource : ICriticalRecipeSource
 
         var ids = new HashSet<string>(StringComparer.Ordinal);
         var index = 0;
+        var critical = 0;
         foreach (var step in list.EnumerateArray())
         {
             var at = $"{assetId} steps[{index++}]";
@@ -192,6 +194,17 @@ internal sealed partial class CriticalRecipeSource : ICriticalRecipeSource
             if (StringOf(step, "side") != "critical")
             {
                 cosmetic++;
+                continue;
+            }
+
+            if (++critical == CriticalLimits.MaxCriticalSteps + 1)
+            {
+                problems.Add($"{assetId} has more than {CriticalLimits.MaxCriticalSteps} critical steps (CriticalData holds {CriticalLimits.MaxCriticalSteps} outputs)");
+            }
+
+            if (id.Length > CriticalLimits.MaxStepIdLength)
+            {
+                problems.Add($"the critical step id \"{id}\" is longer than {CriticalLimits.MaxStepIdLength} characters");
                 continue;
             }
 

@@ -18,6 +18,17 @@ public sealed class GenerationOptions
     /// <summary>Larger payloads fail with TAE8945 (1..65536, the <c>CriticalOutput.payload</c> limit). Default 65536.</summary>
     public int MaxPayloadBytes { get; set; } = MaxPayloadLimit;
 
+    /// <summary>
+    /// The Player Character's capsule height in metres (0.2..10, its <c>characterController.height</c>)
+    /// for spawns at Critical Data <c>spawnPoint</c> objects: the server stores the capsule centre,
+    /// so it places it half this height above the object's feet position. Default 1.0, the
+    /// Component's default.
+    /// </summary>
+    public double SpawnCharacterHeight { get; set; } = DefaultSpawnCharacterHeight;
+
+    /// <summary>The default <see cref="SpawnCharacterHeight"/> (the <c>characterController.height</c> default).</summary>
+    public const double DefaultSpawnCharacterHeight = 1.0;
+
     /// <summary>The <c>CriticalOutput.payload</c> limit of the protocol.</summary>
     public const int MaxPayloadLimit = 65536;
 

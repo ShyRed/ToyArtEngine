@@ -28,4 +28,8 @@ internal static partial class CriticalGenerationLog
     /// <summary>The cache could not be read or written; generation goes on without it (Warning).</summary>
     [LoggerMessage(Level = LogLevel.Warning, Message = "The Critical Data cache failed for step {Step} of {Recipe}: {Reason}")]
     public static partial void CacheFailed(ILogger logger, string step, string recipe, string reason);
+
+    /// <summary>A Generator run was given up (timeout or superseded) but still runs on a thread-pool thread (Warning).</summary>
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Critical Generator {Generator} still runs after its step was given up; {Runs} abandoned runs of it are running")]
+    public static partial void RunAbandoned(ILogger logger, string generator, int runs);
 }

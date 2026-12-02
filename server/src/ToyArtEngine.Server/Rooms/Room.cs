@@ -344,6 +344,9 @@ internal sealed partial class Room
     /// <summary>C: forgets the leaving member's pending preview requests.</summary>
     partial void OnMemberLeavingCritical(RoomMember member, long nowMs);
 
+    /// <summary>C: a resumed member gets the current Critical Data again (what was sent on its dead connection may be lost).</summary>
+    partial void OnMemberResumedCritical(RoomMember member, long nowMs);
+
     /// <summary>
     /// The leave hooks: authority, gameplay, persistence, then the member's gameplay state goes. The
     /// persistence hook builds the departure save from the live inventory, so that state may only be
@@ -479,6 +482,7 @@ internal sealed partial class Room
         member.Client = resumed.Client;
         member.DisconnectedAtMs = null;
         member.ResetBaseline();
+        OnMemberResumedCritical(member, nowMs);
         ResumeLevelFlow(member, nowMs); // It missed the LevelChange or its LevelStart while it was away (§11.1).
     }
 

@@ -95,9 +95,9 @@ public sealed class RoomCriticalDeliveryTests
             spawns.Add(kit.Authority.Join(accountId: account).Joined.Spawn!);
         }
 
-        Assert.Equal((1.5, 1.05, 2.5), Rounded(Position(spawns[0]))); // Id order: object 0 first.
-        Assert.Equal((4.0, 2.05, 6.0), Rounded(Position(spawns[1])));
-        Assert.Equal((1.5, 1.05, 2.5), Rounded(Position(spawns[2])));
+        Assert.Equal((1.5, 1.55, 2.5), Rounded(Position(spawns[0]))); // Id order: object 0 first; feet 5 cm up, centre half the 1 m capsule above.
+        Assert.Equal((4.0, 2.55, 6.0), Rounded(Position(spawns[1])));
+        Assert.Equal((1.5, 1.55, 2.5), Rounded(Position(spawns[2])));
         var (_, y, _, w) = Quantization.DequantizeRotation(spawns[0].Rotation);
         Assert.Equal(Math.Sqrt(0.5), y, 3); // 90° about +Y.
         Assert.Equal(Math.Sqrt(0.5), w, 3);

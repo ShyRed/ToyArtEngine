@@ -69,6 +69,10 @@ public sealed partial class DeterminismRulesTests
     [InlineData("await Task.Run(Work);")]
     [InlineData("var seen = new HashSet<int>();")]
     [InlineData("foreach (var key in map.Keys) { }")]
+    [InlineData("var byName = new Dictionary<string, int>(StringComparer.Ordinal);")]
+    [InlineData("IReadOnlyDictionary<string, int> byName = Lookup();")]
+    [InlineData("foreach (var (stepId, payload) in context.Earlier) { }")]
+    [InlineData("var first = context.Earlier.First();")]
     [InlineData("var root = Math.Sqrt(value);")]
     public void TheScannerFindsEachBannedApi(string line)
     {
@@ -82,6 +86,10 @@ public sealed partial class DeterminismRulesTests
     [InlineData("var n = int.Parse(text, CultureInfo.InvariantCulture);")]
     [InlineData("var half = HalfWidth(room);")]
     [InlineData("var m = Math.Max(a, b) + Math.Clamp(c, 0, 9) + Math.Abs(d);")]
+    [InlineData("var sorted = new SortedDictionary<string, int>(StringComparer.Ordinal);")]
+    [InlineData("if (context.Earlier.TryGetValue(stepId, out var payload)) { }")]
+    [InlineData("var layout = context.Earlier[stepId];")]
+    [InlineData("var layout = BuiltInInputs.Earlier<LayoutData>(context, Id, \"layout\", \"a layout step\");")]
     public void TheScannerIgnoresCommentsAndAllowedCalls(string line)
     {
         Assert.Empty(Scan(line, allowSqrt: false));
@@ -136,7 +144,13 @@ public sealed partial class DeterminismRulesTests
     [GeneratedRegex(@"\b(Parallel|Task\.Run|ThreadPool)\b")]
     private static partial Regex Parallelism();
 
-    [GeneratedRegex(@"(\bHashSet\b|\.Keys\b|\.Values\b)")]
+    /// <summary>
+    /// Hash-ordered collections: no HashSet or Dictionary (declared or iterated) at all, no
+    /// <c>.Keys</c>/<c>.Values</c>, and the context's <c>Earlier</c> outputs only by key. A
+    /// <c>foreach</c> over a variable cannot be typed lexically, so the types themselves are banned
+    /// (lookups go through sorted lists or arrays; <c>SortedDictionary</c> is allowed).
+    /// </summary>
+    [GeneratedRegex(@"(\bHashSet\b|\b(I|IReadOnly|Concurrent)?Dictionary\b|\.Keys\b|\.Values\b|\.Earlier\b(?!\s*\.(TryGetValue|ContainsKey)\b|\s*\[|\s*<))")]
     private static partial Regex HashOrder();
 
     [GeneratedRegex(@"\bMath\.Sqrt\b")]
