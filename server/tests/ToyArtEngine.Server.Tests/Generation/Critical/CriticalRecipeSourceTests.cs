@@ -71,6 +71,36 @@ public sealed class CriticalRecipeSourceTests
     }
 
     [Fact]
+    public void SeventeenCriticalStepsOrALongStepIdBreakTheWireLimitsAndAreTae8944()
+    {
+        var content = new MemoryContent();
+        var seventeen = Enumerable.Range(0, 17).Select(index => CriticalTestKit.Step($"step{index}", "terrain"))
+            .Append(CriticalTestKit.Step("grass", "decorScatter", side: "cosmetic"));
+        content.Set("recipe.many-steps", CriticalTestKit.Recipe("many.steps", [.. seventeen]));
+        content.Set("recipe.long-id", CriticalTestKit.Recipe(
+            "long.id", CriticalTestKit.Step("boulderPlacementsAlongTheNorthEdge", "placements"), CriticalTestKit.Step("aCosmeticStepIdThatIsLongerThan32", "decorScatter", side: "cosmetic")));
+        var source = new CriticalRecipeSource(content);
+
+        var many = Assert.Throws<CriticalGenerationException>(() => source.Get("many.steps"));
+        var longId = Assert.Throws<CriticalGenerationException>(() => source.Get("long.id"));
+
+        Assert.Equal(ToyArtErrorCodes.InvalidLevelRecipe, many.Code);
+        Assert.Contains("more than 16 critical steps", many.Message, StringComparison.Ordinal);
+        Assert.Equal(ToyArtErrorCodes.InvalidLevelRecipe, longId.Code);
+        Assert.Contains("\"boulderPlacementsAlongTheNorthEdge\" is longer than 32 characters", longId.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("aCosmeticStepIdThatIsLongerThan32", longId.Message, StringComparison.Ordinal); // Cosmetic ids never travel in CriticalData.
+    }
+
+    [Fact]
+    public void SixteenCriticalStepsAreAllowed()
+    {
+        var content = new MemoryContent();
+        content.Set("recipe.full-house", CriticalTestKit.Recipe("full.house", [.. Enumerable.Range(0, 16).Select(index => CriticalTestKit.Step($"step{index}", "terrain"))]));
+
+        Assert.Equal(16, new CriticalRecipeSource(content).Get("full.house").CriticalSteps.Count);
+    }
+
+    [Fact]
     public void TheParsedRecipeIsCachedUntilItsRevisionChanges()
     {
         var content = new MemoryContent();

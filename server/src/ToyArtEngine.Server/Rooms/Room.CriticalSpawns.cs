@@ -5,15 +5,21 @@ namespace ToyArtEngine.Server.Rooms;
 /// <summary>
 /// Spawns from Critical Data (M12 contract §10.3, the NET-27 extension): a Level without a spawn
 /// point of its spawn point name places Player Characters at the Critical Data's
-/// <c>spawnPoint</c> objects in turn (round robin per Room, in step then id order), 5 cm above the
-/// object, facing its yaw. Player saves still win.
+/// <c>spawnPoint</c> objects in turn (round robin per Room, in step then id order), with the
+/// capsule's feet 5 cm above the object, facing its yaw. Player saves still win.
 /// </summary>
+/// <remarks>
+/// A <c>spawnPoint</c> object's y is the ground (feet) height, but the server's transform of a
+/// Player Character is its capsule centre, so the Room adds half of
+/// <c>Generation:SpawnCharacterHeight</c>: y = yMm/1000 + 0.05 + height/2. Without it the capsule
+/// would start half inside the ground wherever the client cannot lift it (no terrain output).
+/// </remarks>
 internal sealed partial class Room
 {
     /// <summary>The Gameplay Object type Player Characters spawn at.</summary>
     internal const string CriticalSpawnPointType = "spawnPoint";
 
-    /// <summary>How far above a <c>spawnPoint</c> object a Player Character is placed, in metres.</summary>
+    /// <summary>How far above a <c>spawnPoint</c> object a Player Character's feet are placed, in metres.</summary>
     internal const double CriticalSpawnLift = 0.05;
 
     private int _nextCriticalSpawn;
@@ -31,7 +37,7 @@ internal sealed partial class Room
         var size = (double)RoomCriticalWorld.ChunkSizeMeters;
         var position = new Vector3d(
             (size * _criticalChunk.X) + (point.XMm / 1000.0),
-            (point.YMm / 1000.0) + CriticalSpawnLift,
+            (point.YMm / 1000.0) + CriticalSpawnLift + (_settings.CriticalSpawnCharacterHeight / 2),
             (size * _criticalChunk.Z) + (point.ZMm / 1000.0));
         var halfYaw = point.YawMdeg / 1000.0 * Math.PI / 360.0;
         Place(character, Quantize(position, new QuaternionD(0, Math.Sin(halfYaw), 0, Math.Cos(halfYaw))), nowMs);

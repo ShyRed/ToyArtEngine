@@ -42,6 +42,27 @@ public sealed class CriticalRegistryTests
         Assert.Contains(nameof(OtherAlphaGenerator), error.Message, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("BoulderField")]
+    [InlineData("boulder-field")]
+    [InlineData("")]
+    [InlineData("aGeneratorNameThatIsFarLongerThanTheSixtyFourCharactersCriticalOutputHolds")]
+    public void ANameThatIsNotCamelCaseOrTooLongIsRefusedAtStart(string name)
+    {
+        var error = Assert.Throws<ToyArtException>(() => new CriticalGeneratorRegistry([new FakeGenerator(name)]));
+
+        Assert.Equal(ToyArtErrorCodes.DuplicateCriticalGenerator, error.Code);
+        Assert.Contains("camelCase name of at most 64 characters", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ACamelCaseNameOfSixtyFourCharactersIsAccepted()
+    {
+        var name = "a" + new string('b', 63);
+
+        Assert.True(new CriticalGeneratorRegistry([new FakeGenerator(name)]).TryGet(name, out _));
+    }
+
     private sealed class AlphaGenerator() : FakeGenerator("alpha");
 
     private sealed class OtherAlphaGenerator() : FakeGenerator("alpha", version: 2);

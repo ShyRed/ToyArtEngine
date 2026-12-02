@@ -1,5 +1,7 @@
 using ToyArtEngine.Protocol;
+using ToyArtEngine.Server.Diagnostics;
 using ToyArtEngine.Server.Generation.Critical;
+using ToyArtEngine.Server.Generation.Critical.Internal;
 
 namespace ToyArtEngine.Server.Rooms;
 
@@ -15,7 +17,7 @@ namespace ToyArtEngine.Server.Rooms;
 internal sealed partial class Room
 {
     /// <summary>The most critical steps a Level Recipe has (<c>CriticalData.outputs</c> holds 16).</summary>
-    internal const int MaxCriticalSteps = 16;
+    internal const int MaxCriticalSteps = CriticalLimits.MaxCriticalSteps;
 
     private CriticalChunkResult? _criticalResult;
     private (string Code, string Message)? _criticalError;
@@ -46,9 +48,10 @@ internal sealed partial class Room
         _criticalWorldId = command.WorldId; // LevelInfo and WorldId switch right after this hook.
         _criticalChunk = command.Info.Chunk;
         _documentRevisionSeen = command.Info.DocumentRevision;
-        if (command.Critical is { Result: { Outputs.Count: > 0 } result })
+        if (command.Critical is { Result: { Outputs.Count: > 0 } result } && ApplyCriticalOutputs(result) is { } invalid)
         {
-            ApplyCriticalOutputs(result);
+            _criticalError = invalid;
+            _criticalMessage = Unavailable(invalid);
         }
         else if (command.Critical is { Result: null } failed)
         {
@@ -63,15 +66,40 @@ internal sealed partial class Room
 
     partial void OnMemberLevelStartedCritical(RoomMember member, long nowMs) => DeliverCritical(member);
 
-    /// <summary>The next revision of the Critical Data: its outputs replace the current ones (the error is gone).</summary>
-    private void ApplyCriticalOutputs(CriticalChunkResult result)
+    /// <summary>
+    /// A message enqueued on a connection that was already dying is lost, and nothing replays it:
+    /// a resumed member is marked as never sent, so the next Tick's <see cref="BroadcastCritical"/>
+    /// sends the current state again (a duplicate revision is dropped by the client).
+    /// </summary>
+    partial void OnMemberResumedCritical(RoomMember member, long nowMs)
     {
+        member.CriticalDelivery = RoomMember.CriticalNeverDelivered;
+        CriticalRoomsLog.Redeliver(_logger, Id, member.Player.PlayerId, CriticalRevision);
+    }
+
+    /// <summary>
+    /// The next revision of the Critical Data: its outputs replace the current ones (the error is
+    /// gone). A <c>CriticalData</c> that breaks the schema's limits (the encoder would drop it) is not
+    /// applied: the current state stays and the TAE8945 error is returned.
+    /// </summary>
+    /// <returns>Null when applied, else the error.</returns>
+    private (string Code, string Message)? ApplyCriticalOutputs(CriticalChunkResult result)
+    {
+        var data = Data(result, CriticalRevision + 1);
+        if (ProtocolValidation.Validate(data) is { } problem)
+        {
+            var error = ServerErrors.InvalidCriticalData("(every critical step)", result.Recipe, $"its CriticalData breaks the wire limits: {problem}");
+            CriticalRoomsLog.GenerationFailed(_logger, error.Code, Id, result.Recipe, _criticalChunk.X, _criticalChunk.Z, error.What);
+            return (error.Code, error.What);
+        }
+
         CriticalRevision++;
         _criticalResult = result;
         _criticalError = null;
         _criticalWorld = new RoomCriticalWorld(CriticalRevision, _criticalChunk, result);
-        _criticalMessage = Data(result);
+        _criticalMessage = data;
         _criticalDelivery++;
+        return null;
     }
 
     /// <summary>Sends the current Critical Data (or why it is unavailable) to every connected member that has not got it, except members still loading a new Level.</summary>
@@ -100,13 +128,13 @@ internal sealed partial class Room
         }
     }
 
-    private CriticalData Data(CriticalChunkResult result) => new()
+    private CriticalData Data(CriticalChunkResult result, uint revision) => new()
     {
         WorldId = _criticalWorldId,
         Level = Level,
         ChunkX = _criticalChunk.X,
         ChunkZ = _criticalChunk.Z,
-        Revision = CriticalRevision,
+        Revision = revision,
         Recipe = result.Recipe,
         Outputs = [.. result.Outputs.Select(step => new CriticalOutput
         {
@@ -126,7 +154,9 @@ internal sealed partial class Room
         ChunkX = _criticalChunk.X,
         ChunkZ = _criticalChunk.Z,
         Revision = CriticalRevision,
-        Code = error.Code,
-        Message = error.Message.Length > 512 ? error.Message[..512] : error.Message,
+        Code = CriticalLimits.WireCode(error.Code),
+        Message = Truncate(CriticalLimits.WireMessage(error.Code, error.Message), 512),
     };
+
+    private static string Truncate(string text, int length) => text.Length > length ? text[..length] : text;
 }

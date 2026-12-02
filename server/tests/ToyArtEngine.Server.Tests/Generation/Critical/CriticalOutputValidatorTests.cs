@@ -95,6 +95,23 @@ public sealed class CriticalOutputValidatorTests
         Assert.Empty(withoutLayout);
     }
 
+    [Fact]
+    public void AGameGeneratorsIntegerLayoutParamIsNoLayoutStepId()
+    {
+        var placements = CriticalPayload.From(new PlacementData { Objects = [Object(0, "rock", 2200, 1000, new ProxyShape { Kind = ProxyKind.None })] });
+        var generator = new LayoutPresetGenerator();
+
+        var problems = new BuiltInOutputValidator().Validate(Context(CriticalHarness.Params(generator, """{ "layout": 3 }"""), new(StringComparer.Ordinal)), placements);
+
+        Assert.Empty(problems);
+    }
+
+    private sealed class LayoutPresetGenerator() : FakeGenerator("boulders")
+    {
+        public override IReadOnlyList<CriticalParamSpec> Params { get; } =
+            [new("layout", CriticalParamKind.Integer, "Layout preset index.", JsonValueText.Of(0), Min: 0, Max: 9)];
+    }
+
     private static CriticalGenerationContext Context(Server.Generation.Critical.CriticalParams parameters, Dictionary<string, CriticalPayload> earlier) =>
         new(new Server.World.ChunkKey(0, 0), 1, 2, "placements", parameters, earlier, CancellationToken.None);
 

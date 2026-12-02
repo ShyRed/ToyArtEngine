@@ -126,6 +126,28 @@ public sealed class RoomCriticalPreviewTests
     }
 
     [Fact]
+    public async Task ASaveBeforeThePreviewStartedNeitherEndsItNorLosesTheLatestChange()
+    {
+        await using var kit = new CriticalRoomKit();
+        kit.Provider.Produce = request => [Placements(Object(0, "tree", (int)request.WorldSeed, 0, 0))];
+        var (editor, client, room, _) = kit.Authority.Join();
+        kit.Authority.Levels.Levels[AuthorityKit.Yard] = Level(revision: "r2"); // Saved with no preview running.
+
+        Preview(editor, client, Params(1, 77));
+        kit.Authority.Tick(room);
+        await kit.Authority.TickUntilAsync(room, () => room.CriticalDocumentChecks >= 1);
+        kit.Authority.Wait(250);
+        Preview(editor, client, Params(2, 88)); // The slider keeps moving.
+        kit.Authority.Tick(room);
+        kit.Authority.Wait(Room.CriticalDocumentCheckIntervalMs);
+        await kit.Authority.TickUntilAsync(room, () => room.CriticalDocumentChecks >= 3 && client.Messages.OfType<CriticalParamsResult>().Count() == 2);
+
+        Assert.True(room.CriticalPreviewActive);
+        Assert.Equal(88u, kit.Provider.Requests.Last().WorldSeed); // The latest slider value, not the saved setting.
+        Assert.DoesNotContain(kit.Authority.Kit.Logs.Lines, line => line.Message.Contains("live preview of Level level.yard ended", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public async Task ThePreviewOfAnotherLevelOrABrokenSettingIsRefusedByTheRoom()
     {
         await using var kit = new CriticalRoomKit();

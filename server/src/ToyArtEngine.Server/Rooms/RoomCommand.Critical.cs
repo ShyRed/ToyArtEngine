@@ -33,9 +33,11 @@ internal sealed record CriticalLoadResult(CriticalChunkResult? Result, string? E
 
 /// <summary>
 /// The Level document's current revision, read off the Room thread while a live preview runs
-/// (M12 §10.4): a revision other than the loaded one ends the preview silently.
+/// (M12 §10.4): the first read of a preview is its baseline; a later revision other than the
+/// baseline ends the preview silently.
 /// </summary>
 /// <param name="Level">The Level that was read.</param>
 /// <param name="Activation">The Room's <c>LevelActivation</c> when the read started (a Level change since makes it stale).</param>
 /// <param name="DocumentRevision">The document's revision ("" when it could not be read).</param>
-internal sealed record CriticalDocumentCheckedCommand(string Level, uint Activation, string DocumentRevision) : RoomCommand;
+/// <param name="Baseline">True for the read taken when a preview started (it never ends the preview).</param>
+internal sealed record CriticalDocumentCheckedCommand(string Level, uint Activation, string DocumentRevision, bool Baseline) : RoomCommand;

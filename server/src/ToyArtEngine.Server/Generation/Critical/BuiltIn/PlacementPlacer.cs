@@ -134,7 +134,7 @@ internal sealed class PlacementPlacer
     {
         if (_heightsMm is not null)
         {
-            return BuiltInMath.SampleHeightMm(_heightsMm, _samples, ChunkMm, xMm, zMm);
+            return IntGeometry.SampleHeightMm(_heightsMm, _samples, ChunkMm, xMm, zMm);
         }
 
         return _layout?.FloorMm ?? 0;

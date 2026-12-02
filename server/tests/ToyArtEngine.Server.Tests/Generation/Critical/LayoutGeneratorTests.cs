@@ -131,6 +131,18 @@ public sealed class LayoutGeneratorTests
     }
 
     [Fact]
+    public void KitSetNamesLongerThanLayoutDataHoldsAreTae8944()
+    {
+        var kit = new string('k', 200);
+
+        var error = Assert.Throws<CriticalGenerationException>(() => Run(1, $$"""{ "floorKit": "{{kit}}", "wallKit": "{{kit}}" }"""));
+
+        Assert.Equal(ToyArtErrorCodes.InvalidLevelRecipe, error.Code);
+        Assert.Contains("floorKit is longer than 128 characters", error.Message, StringComparison.Ordinal);
+        Assert.Contains("wallKit is longer than 128 characters", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void TheSameInputsGiveTheSameBytesAndAnotherSeedDiffers()
     {
         var first = CriticalHarness.Run(Generator, 5, new ChunkKey(2, -4), "layout");

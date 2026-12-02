@@ -21,6 +21,7 @@ public sealed class GenerationOptionsTests
         Assert.Equal(TimeSpan.FromMilliseconds(300), generation.LiveDebounce);
         Assert.Equal(TimeSpan.FromSeconds(10), generation.StepTimeout);
         Assert.Equal(65536, generation.MaxPayloadBytes);
+        Assert.Equal(1.0, generation.SpawnCharacterHeight);
         Assert.Empty(ToyArtOptionsValidator.Collect(options, new FakeEnvironment()));
     }
 
@@ -35,12 +36,13 @@ public sealed class GenerationOptionsTests
                 LiveDebounce = TimeSpan.FromSeconds(6),
                 StepTimeout = TimeSpan.FromMilliseconds(500),
                 MaxPayloadBytes = 65537,
+                SpawnCharacterHeight = 0.1,
             },
         };
 
         var paths = ToyArtOptionsValidator.Collect(options, new FakeEnvironment()).Select(problem => problem.Path).ToList();
 
-        Assert.Equal(["Generation:Workers", "Generation:LiveDebounce", "Generation:StepTimeout", "Generation:MaxPayloadBytes"], paths);
+        Assert.Equal(["Generation:Workers", "Generation:LiveDebounce", "Generation:StepTimeout", "Generation:MaxPayloadBytes", "Generation:SpawnCharacterHeight"], paths);
     }
 
     [Fact]
@@ -48,7 +50,7 @@ public sealed class GenerationOptionsTests
     {
         var options = new ToyArtOptions
         {
-            Generation = { Workers = 16, LiveDebounce = TimeSpan.Zero, StepTimeout = TimeSpan.FromSeconds(120), MaxPayloadBytes = 1 },
+            Generation = { Workers = 16, LiveDebounce = TimeSpan.Zero, StepTimeout = TimeSpan.FromSeconds(120), MaxPayloadBytes = 1, SpawnCharacterHeight = 10 },
         };
 
         Assert.Empty(ToyArtOptionsValidator.Collect(options, new FakeEnvironment()));

@@ -33,8 +33,19 @@ internal static class CriticalStepPlanner
         var problems = new List<string>();
         var planned = new List<PlannedStep>();
         var chunkSeed = SeedHierarchy.ChunkSeed(request.WorldSeed, request.Chunk.X, request.Chunk.Z);
+        if (recipe.CriticalSteps.Count > CriticalLimits.MaxCriticalSteps)
+        {
+            problems.Add(string.Create(CultureInfo.InvariantCulture, $"the Recipe has {recipe.CriticalSteps.Count} critical steps; CriticalData holds {CriticalLimits.MaxCriticalSteps} outputs"));
+        }
+
         foreach (var step in recipe.CriticalSteps)
         {
+            if (step.Id.Length > CriticalLimits.MaxStepIdLength)
+            {
+                problems.Add($"the critical step id \"{step.Id}\" is longer than {CriticalLimits.MaxStepIdLength} characters");
+                continue;
+            }
+
             if (!generators.TryGet(step.Generator, out var generator))
             {
                 problems.Add($"step \"{step.Id}\": no Critical Generator \"{step.Generator}\" is registered{NameSuggestions.Hint(step.Generator, generators.All.Select(known => known.Name))}");

@@ -1,3 +1,4 @@
+using System.Text.Json;
 using ToyArtEngine.Protocol;
 using ToyArtEngine.Server.Generation.Critical.Internal;
 
@@ -26,16 +27,22 @@ internal sealed class BuiltInOutputValidator : ICriticalOutputValidator
             return null;
         }
 
-        string stepId;
+        JsonElement value;
         try
         {
-            stepId = context.Params.String("layout");
+            value = context.Params.Json("layout");
         }
         catch (KeyNotFoundException)
         {
             return null; // A Game Generator that emits placements without a layout param.
         }
 
+        if (value.ValueKind != JsonValueKind.String)
+        {
+            return null; // A Game Generator whose own "layout" param is no step id (e.g. a preset index).
+        }
+
+        var stepId = value.GetString() ?? "";
         return stepId.Length > 0 && context.Earlier.TryGetValue(stepId, out var earlier) ? earlier.Data as LayoutData : null;
     }
 }

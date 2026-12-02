@@ -14,12 +14,17 @@ internal sealed class CriticalGeneratorRegistry
 
     /// <summary>Creates the registry.</summary>
     /// <param name="generators">The registered Generators.</param>
-    /// <exception cref="ToyArtException">TAE8942: two Generators share a name.</exception>
+    /// <exception cref="ToyArtException">TAE8942: two Generators share a name, or a name is not camelCase of at most 64 characters.</exception>
     public CriticalGeneratorRegistry(IEnumerable<ICriticalGenerator> generators)
     {
         ArgumentNullException.ThrowIfNull(generators);
         foreach (var generator in generators)
         {
+            if (!CriticalLimits.IsGeneratorName(generator.Name))
+            {
+                throw ServerErrors.InvalidCriticalGeneratorName(generator.Name ?? "", Describe(generator), CriticalLimits.MaxGeneratorNameLength);
+            }
+
             if (_byName.TryGetValue(generator.Name, out var first))
             {
                 throw ServerErrors.DuplicateCriticalGenerator(generator.Name, Describe(first), Describe(generator));

@@ -18,6 +18,14 @@ internal static partial class ServerErrors
         "A Recipe step names its Critical Generator by name, so every name is unique per server.",
         "Rename one Generator (its Name property), or register it once.");
 
+    /// <summary>TAE8942: a Critical Generator name that is not camelCase or longer than the wire allows.</summary>
+    public static ToyArtException InvalidCriticalGeneratorName(string name, string generator, int maxLength) => new(
+        ToyArtErrorCodes.DuplicateCriticalGenerator,
+        "Invalid Critical Generator name",
+        $"The Critical Generator name \"{name}\" of {generator} is not a camelCase name of at most {maxLength} characters.",
+        "A Recipe step names its Critical Generator by name, and CriticalData carries the name in 64 characters.",
+        "Rename the Generator (its Name property) to a camelCase name such as \"boulderField\".");
+
     /// <summary>TAE8943: no formatter for a Critical Data type or tag.</summary>
     public static ToyArtException CriticalDataTypeNotRegistered(string what) => new(
         ToyArtErrorCodes.CriticalDataTypeNotRegistered,
@@ -57,6 +65,14 @@ internal static partial class ServerErrors
         string.Create(CultureInfo.InvariantCulture, $"Step \"{step}\" ({generator}) did not finish within {timeout.TotalSeconds} s."),
         "Each critical step runs with ToyArt:Generation:StepTimeout so a stuck Generator cannot hold a Room's Level.",
         "Make the Generator faster or its params smaller, or raise ToyArt:Generation:StepTimeout.");
+
+    /// <summary>TAE8947: a Generator has too many runs that timed out and still run; new runs are refused.</summary>
+    public static ToyArtException CriticalGeneratorStuck(string step, string generator, int runs) => new(
+        ToyArtErrorCodes.CriticalGenerationTimeout,
+        "Critical Generator stuck",
+        string.Create(CultureInfo.InvariantCulture, $"Step \"{step}\" ({generator}) was not started: {runs} earlier runs of {generator} timed out and are still running."),
+        "A run that ignores its cancellation token keeps a thread busy after its timeout, so the server refuses more runs of that Generator until they end.",
+        "Make the Generator observe context.Cancellation and finish within ToyArt:Generation:StepTimeout; the server log names the stuck step.");
 
     /// <summary>TAE8948: CriticalParams without Project editor rights.</summary>
     public static ToyArtException CriticalPreviewForbidden() => new(

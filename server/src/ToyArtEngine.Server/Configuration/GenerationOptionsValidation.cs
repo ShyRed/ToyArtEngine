@@ -35,6 +35,11 @@ internal static class GenerationOptionsValidation
         {
             problems.Add(("Generation:MaxPayloadBytes", Format($"must be between 1 and {GenerationOptions.MaxPayloadLimit}, got {generation.MaxPayloadBytes}")));
         }
+
+        if (!(generation.SpawnCharacterHeight is >= 0.2 and <= 10))
+        {
+            problems.Add(("Generation:SpawnCharacterHeight", Format($"must be between 0.2 and 10 m, got {generation.SpawnCharacterHeight}")));
+        }
     }
 
     private static string Format(FormattableString text) => text.ToString(CultureInfo.InvariantCulture);
