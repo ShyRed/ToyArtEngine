@@ -251,9 +251,11 @@ class ScriptedWorker {
   onmessage: ((event: MessageEvent) => void) | null = null;
   onerror: ((event: ErrorEvent) => void) | null = null;
   readonly posted: { id: number; job: GenerationJob }[] = [];
+  readonly transfers: Transferable[][] = [];
   terminated = false;
-  postMessage(message: { id: number; job: GenerationJob }): void {
+  postMessage(message: { id: number; job: GenerationJob }, transfer: Transferable[] = []): void {
     this.posted.push(message);
+    this.transfers.push(transfer);
   }
   terminate(): void {
     this.terminated = true;
@@ -296,6 +298,37 @@ Deno.test("a crashed worker's late result and second error event change nothing"
   assertEquals(pool.pending, 0);
   pool.dispose();
   assert(workers[1].terminated, "the healthy replacement is still in the pool and disposed");
+});
+
+Deno.test("transfer: true moves the job's buffers to the worker; the default copies", async () => {
+  const workers: ScriptedWorker[] = [];
+  const pool = createGenerationPool({
+    size: 1,
+    generators,
+    createWorker: () => {
+      const worker = new ScriptedWorker();
+      workers.push(worker);
+      return worker as unknown as Worker;
+    },
+    workerGenerators: WORKER_IDS,
+  });
+  const heights = new Float32Array(4);
+  const job = (seed: number): GenerationJob => ({
+    kind: "generator",
+    generator: "testSlow",
+    seed,
+    params: { spins: 1 },
+    input: { heights },
+  });
+  const copied = pool.run(job(1));
+  workers[0].answer(0);
+  await copied;
+  assertEquals(workers[0].transfers[0], []);
+  const moved = pool.run(job(2), { transfer: true });
+  workers[0].answer(1);
+  await moved;
+  assertEquals(workers[0].transfers[1], [heights.buffer]);
+  pool.dispose();
 });
 
 Deno.test("TAE7916: the pool size is an integer in 0..4", () => {
