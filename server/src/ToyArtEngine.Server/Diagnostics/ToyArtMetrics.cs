@@ -96,6 +96,7 @@ public sealed partial class ToyArtMetrics
         _roomTickDuration = meter.CreateHistogram<double>(RoomTickDuration, "ms", "Duration of one Room Tick.");
         _roomTickLate = meter.CreateCounter<long>(RoomTickLate, "{reset}", "Room tick schedules reset after falling behind.");
         _gameplay = new GameplayInstruments(meter);
+        _generation = new GenerationInstruments(meter, CurrentCriticalQueueLength);
     }
 
     /// <summary>Records <c>toyart.accounts.created</c>.</summary>

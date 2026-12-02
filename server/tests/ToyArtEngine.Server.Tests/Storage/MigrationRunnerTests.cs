@@ -18,9 +18,9 @@ public sealed class MigrationRunnerTests
         Assert.True(runner.Completed);
         var tables = temp.Column("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name;");
         Assert.Equal(
-            ["account_settings", "accounts", "assets", "document_revisions", "edit_ops", "external_logins", "player_saves", "project_members", "refresh_tokens", "schema_migrations", "sessions", "world_entities"],
+            ["account_settings", "accounts", "assets", "critical_data", "document_revisions", "edit_ops", "external_logins", "player_saves", "project_members", "refresh_tokens", "schema_migrations", "sessions", "world_entities"],
             tables);
-        Assert.Equal(["1:0001_init.sql", "2:0002_persistence.sql"], temp.Column("SELECT version || ':' || name FROM schema_migrations;"));
+        Assert.Equal(["1:0001_init.sql", "2:0002_persistence.sql", "3:0003_critical_cache.sql"], temp.Column("SELECT version || ':' || name FROM schema_migrations;"));
     }
 
     [Fact]
@@ -41,7 +41,7 @@ public sealed class MigrationRunnerTests
         temp.Runner().Run();
         temp.Runner().Run();
 
-        Assert.Equal(["1", "2"], temp.Column("SELECT version FROM schema_migrations ORDER BY version;"));
+        Assert.Equal(["1", "2", "3"], temp.Column("SELECT version FROM schema_migrations ORDER BY version;"));
     }
 
     [Fact]
