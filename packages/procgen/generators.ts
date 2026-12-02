@@ -31,6 +31,24 @@ export { plant } from "./src/plants/plant_generator.ts";
 export { rock } from "./src/rocks/rock_generator.ts";
 export { decorScatter } from "./src/scatter/decor_scatter_generator.ts";
 
+// Dressing Critical Data (M12 §12.1, §12.2): terrain mesh, the avoid shapes and terrain of input.critical.
+export type { TerrainDressingInput } from "./src/critical/terrain_dressing_generator.ts";
+export {
+  DEFAULT_TERRAIN_MATERIALS,
+  FALLBACK_TERRAIN_SLOT,
+  terrainDressing,
+} from "./src/critical/terrain_dressing_generator.ts";
+export type { CriticalInput } from "./src/critical/critical_recipe_input.ts";
+export {
+  CHUNK_CENTRE_OFFSET,
+  CRITICAL_AVOID_MARGIN,
+  criticalAvoidShapes,
+  firstLayout,
+  firstTerrain,
+  isWalkableCell,
+  proxyFootprintRadius,
+} from "./src/critical/critical_recipe_input.ts";
+
 // Generated meshes (PROC-05, §3).
 export {
   MAX_MESH_PARTS,

@@ -4,7 +4,7 @@
  * @module
  */
 
-import type { Vec2 } from "@toyart/core";
+import type { CriticalOutputData, Vec2 } from "@toyart/core";
 import type { GeneratedMesh } from "../mesh/mesh_data.ts";
 
 /** A `recipe` Data Document (`*.recipe.json`, format version 1). */
@@ -83,8 +83,11 @@ export interface RecipeInput {
   readonly size: Vec2;
   /** Shapes scatter must avoid (gameplay objects, paths, Kit Grid cells). */
   readonly avoid: readonly AvoidShape[];
-  /** Outputs of critical steps supplied by the server (M12), by step id; absent in M11. */
-  readonly critical?: Readonly<Record<string, unknown>>;
+  /**
+   * Outputs of critical steps supplied by the server (M12 §12.2): the Chunk's decoded Critical
+   * Data by step id; absent offline and for Recipes that are not a Level Recipe.
+   */
+  readonly critical?: Readonly<Record<string, CriticalOutputData>>;
 }
 
 /** Output of a `decorScatter` step: Poisson-disc points with a density rank each. */
