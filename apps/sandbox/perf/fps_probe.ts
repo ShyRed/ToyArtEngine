@@ -15,6 +15,11 @@
  * 6. Pass: mean fps ≥ 58 and p95 Frame time ≤ 18.5 ms. Print and write
  *    `apps/sandbox/perf/out/fps-<yyyy-mm-dd>.json` (git-ignored).
  *
+ * Since M11 the probe has cases (`probe_cases.ts`): `--case procgen-grass` opens
+ * `level.procgen-grass` (10,000 instanced grass tufts, M11 exit criterion 4), waits for
+ * `__toyart.generation.whenIdle()` before the warm-up and also records the generated instances;
+ * `--case all` runs every case. Other cases write `fps-<case>-<yyyy-mm-dd>.json`.
+ *
  * @module
  */
 
@@ -29,13 +34,17 @@ import {
 } from "../e2e/serve_and_test.ts";
 import { waitUntilReady } from "../e2e/hello_scenario.ts";
 import { FPS_CRITERION, type FpsRecord, frameStats, meetsCriterion } from "./frame_stats.ts";
+import { PROBE_CASES, type ProbeCase, selectProbeCases } from "./probe_cases.ts";
 
 function delay(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-/** Steps 2 to 5 against a served sandbox. */
-async function measure(url: string): Promise<FpsRecord> {
+/** Steps 2 to 5 against a served sandbox, for one probe case. */
+async function measure(
+  url: string,
+  probe: ProbeCase,
+): Promise<FpsRecord & { readonly generatedInstances?: number }> {
   const browser = await chromium.launch({
     channel: Deno.env.get("TOYART_E2E_CHANNEL") ?? "chrome",
     headless: false,
@@ -47,8 +56,10 @@ async function measure(url: string): Promise<FpsRecord> {
       deviceScaleFactor: 1,
     });
     const consoleErrors: string[] = [];
-    await page.goto(`${url}/?level=referenceDiorama&quality=high&renderer=webgpu&automation=1`);
+    await page.goto(`${url}/?${probe.query}`);
     await waitUntilReady(page, consoleErrors);
+    // deno-lint-ignore no-window
+    if (probe.waitForGeneration) await page.evaluate(() => window.__toyart!.generation.whenIdle());
     // deno-lint-ignore no-window
     const backend = await page.evaluate(() => window.__toyart!.renderInfo().backend);
     if (backend !== "webgpu") {
@@ -74,6 +85,7 @@ async function measure(url: string): Promise<FpsRecord> {
         frameTimes: t.frameTimes(),
         drawCalls: info.drawCalls,
         programs: info.programs,
+        generatedInstances: info.generated.visibleInstances,
       };
     });
     if (result.frameTimes.length === 0) throw new Error("__toyart.frameTimes() is empty");
@@ -84,6 +96,7 @@ async function measure(url: string): Promise<FpsRecord> {
       ...frameStats(result.frameTimes),
       drawCalls: result.drawCalls,
       programs: result.programs,
+      ...(probe.waitForGeneration ? { generatedInstances: result.generatedInstances } : {}),
     };
   } finally {
     await browser.close();
@@ -91,26 +104,40 @@ async function measure(url: string): Promise<FpsRecord> {
 }
 
 async function main(): Promise<number> {
+  let probes: ProbeCase[];
+  try {
+    probes = selectProbeCases(Deno.args);
+  } catch (error) {
+    console.error(`probe:fps: ${error instanceof Error ? error.message : error}`);
+    return 1;
+  }
   const app = SERVED_APPS.find((served) => served.name === "sandbox")!;
   const buildCode = await buildApps("sandbox");
   if (buildCode !== 0) return buildCode;
   const server = startPreview(app);
   try {
     await waitForServer(app, server);
-    const record = await measure(`http://localhost:${app.port}`);
-    const pass = meetsCriterion(record);
-    const json = JSON.stringify(record, null, 2);
-    console.log(json);
-    const outDir = new URL("./out/", import.meta.url);
-    await Deno.mkdir(outDir, { recursive: true });
-    const date = new Date().toISOString().slice(0, 10);
-    await Deno.writeTextFile(new URL(`fps-${date}.json`, outDir), `${json}\n`);
-    console.log(
-      pass
-        ? `PASS: mean ${record.meanFps.toFixed(1)} fps, p95 ${record.p95Ms.toFixed(2)} ms`
-        : `FAIL: need mean >= ${FPS_CRITERION.minMeanFps} fps and p95 <= ${FPS_CRITERION.maxP95Ms} ms`,
-    );
-    return pass ? 0 : 1;
+    let failed = 0;
+    for (const probe of probes) {
+      const record = await measure(`http://localhost:${app.port}`, probe);
+      const pass = meetsCriterion(record);
+      const json = JSON.stringify({ case: probe.name, ...record }, null, 2);
+      console.log(json);
+      const outDir = new URL("./out/", import.meta.url);
+      await Deno.mkdir(outDir, { recursive: true });
+      const date = new Date().toISOString().slice(0, 10);
+      const prefix = probe === PROBE_CASES[0] ? "fps" : `fps-${probe.name}`;
+      await Deno.writeTextFile(new URL(`${prefix}-${date}.json`, outDir), `${json}\n`);
+      console.log(
+        pass
+          ? `PASS ${probe.name}: mean ${record.meanFps.toFixed(1)} fps, p95 ${
+            record.p95Ms.toFixed(2)
+          } ms`
+          : `FAIL ${probe.name}: need mean >= ${FPS_CRITERION.minMeanFps} fps and p95 <= ${FPS_CRITERION.maxP95Ms} ms`,
+      );
+      if (!pass) failed++;
+    }
+    return failed === 0 ? 0 : 1;
   } catch (error) {
     console.error(`probe:fps: ${error instanceof Error ? error.message : error}`);
     return 1;

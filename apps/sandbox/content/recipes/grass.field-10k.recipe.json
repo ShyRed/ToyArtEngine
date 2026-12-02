@@ -1,0 +1,43 @@
+{
+  "$schema": "../schemas/recipe.schema.json",
+  "type": "recipe",
+  "formatVersion": 1,
+  "id": "recipe.grass-field-10k",
+  "doc": "Exactly 10,000 grass tufts: a scatter that yields more points on its area, capped at 10,000 by maxPoints.",
+  "extends": null,
+  "generator": null,
+  "generatorVersion": null,
+  "name": "grass.field-10k",
+  "params": {},
+  "seed": 10,
+  "steps": [
+    {
+      "id": "field",
+      "generator": "decorScatter",
+      "generatorVersion": 1,
+      "input": {
+        "avoid": [],
+        "points": null
+      },
+      "params": {
+        "margin": 0.5,
+        "maxPoints": 10000,
+        "minDistance": 0.3
+      },
+      "place": [
+        {
+          "recipe": "grass.tuft",
+          "variants": 3,
+          "variation": {},
+          "weight": 1
+        }
+      ],
+      "side": "cosmetic"
+    }
+  ],
+  "tags": [
+    "grass",
+    "scatter",
+    "benchmark"
+  ]
+}

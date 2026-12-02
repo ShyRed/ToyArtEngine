@@ -29,7 +29,9 @@ session restore before the first Frame, the Account settings mirror; contract
 and the net automation members. M09 adds `game.room`, the `multiplayer` options, the replication
 wiring, the connection Screens, the network rows of the debug overlay, the Network dev panel and
 `__toyart.room` (contract
-[m09-runtime-api.md §11](../../docs/architecture/m09-runtime-api.md#11-engine-ui-17-net-20)).
+[m09-runtime-api.md §11](../../docs/architecture/m09-runtime-api.md#11-engine-ui-17-net-20)). M11 adds `game.generation`, the generation options, Project Recipes, Kit Grid colliders and
+`__toyart.generation` (contract
+[m11-runtime-api.md §12](../../docs/architecture/m11-runtime-api.md#12-engine-wiring-gamegeneration-kit-grid-colliders)).
 
 ## Responsibilities
 
@@ -250,6 +252,24 @@ wiring, the connection Screens, the network rows of the debug overlay, the Netwo
   `stats()` (`__toyart.state().room` carries `state()`). Guide:
   [docs/multiplayer.md](../../docs/multiplayer.md); contract
   [m09-runtime-api.md §11](../../docs/architecture/m09-runtime-api.md#11-engine-ui-17-net-20).
+- **Procedural generation (M11).** `createGame` passes `generators`, `generationWorker` (a worker
+  factory for Games with their own Generators: a module calling `serveGenerationWorker({
+  generators })` from `@toyart/procgen/worker`) and `generationWorkers` (pool size; headless Games
+  default to 0, inline) to the procgen Plugin. `start()` registers every manifest entry of type
+  `recipe` in the `recipes` Resource with origin `"project"` before the first Level loads (a
+  document that fails validation logs its TAE code and is skipped); in development a content
+  change registers a changed Recipe again and unregisters a removed one. `game.generation` offers
+  `recipes`, `run(recipe, { seed, overrides, input, signal })` (through the Generation Pool),
+  `whenIdle()` (no job pending and, when render provides its `generatedContent` Resource, no result
+  waiting to be applied) and `stats()` (`poolSize`, `pending`, `applied`, `batches`, `instances`);
+  `__toyart.generation.whenIdle()` / `.stats()` mirror it and `renderInfo().generated` carries
+  render's counters. The System `engine.kitColliders` (last in `postRender`, so it also runs in
+  Edit Mode) keeps runtime Entities with `rigidBody { kind: "fixed" }` and box `collider`s for
+  every `kitGrid` Entity: line and `none` pieces one box per arm or cell, `area` cells one box per
+  row run; they have no `uid` (never saved) and no `parent` (physics builds no body for one). The
+  public procgen API Game Developers use (Recipes, the library, `runRecipe`, the seed hierarchy,
+  variation, `MeshBuilder`, the shipped Generators) is re-exported. Contract
+  [m11-runtime-api.md §12](../../docs/architecture/m11-runtime-api.md#12-engine-wiring-gamegeneration-kit-grid-colliders).
 - **Gating.** `window.__toyart`, `?debug` and `?automation` are honored only in dev builds or builds
   with `VITE_TOYART_AUTOMATION=true` (the e2e build); production builds ignore them unless the Game
   passes `debug`/`automation` explicitly.

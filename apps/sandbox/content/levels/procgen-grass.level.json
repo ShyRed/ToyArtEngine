@@ -1,0 +1,94 @@
+{
+  "$schema": "../schemas/level.schema.json",
+  "type": "level",
+  "formatVersion": 3,
+  "id": "level.procgen-grass",
+  "chunk": {
+    "x": 0,
+    "z": 0
+  },
+  "componentVersions": {
+    "camera": 1,
+    "collider": 1,
+    "mesh": 1,
+    "recipe": 1,
+    "rigidBody": 1,
+    "transform": 1
+  },
+  "doc": "M11 grass benchmark: one Recipe Entity with exactly 10,000 instanced grass tufts on a ground slab.",
+  "entities": [
+    {
+      "id": "ground",
+      "collider": {
+        "shape": {
+          "kind": "box",
+          "size": {
+            "x": 48,
+            "y": 0.5,
+            "z": 48
+          }
+        }
+      },
+      "mesh": {
+        "color": "felt-grass",
+        "family": "felt",
+        "shape": "roundedBox",
+        "size": {
+          "x": 48,
+          "y": 0.5,
+          "z": 48
+        }
+      },
+      "rigidBody": {
+        "kind": "fixed"
+      },
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": -0.25,
+          "z": 0
+        }
+      }
+    },
+    {
+      "id": "grass",
+      "recipe": {
+        "recipe": "grass.field-10k",
+        "seed": 10,
+        "size": {
+          "x": 40,
+          "y": 40
+        }
+      },
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        }
+      }
+    },
+    {
+      "id": "camera",
+      "camera": {
+        "pitchDeg": 25,
+        "rig": "orbit",
+        "rigSettings": {
+          "distance": 34
+        }
+      },
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        }
+      }
+    }
+  ],
+  "name": "procgenGrass",
+  "settings": {
+    "perspective": "full3d",
+    "style": "diorama"
+  }
+}

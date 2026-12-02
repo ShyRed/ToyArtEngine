@@ -25,7 +25,7 @@ import {
 import { createInputPlugin, type InputOptions } from "@toyart/input";
 import { netSchemaPlugin } from "@toyart/net";
 import { createPhysicsPlugin } from "@toyart/physics";
-import { createProcgenPlugin } from "@toyart/procgen";
+import { createProcgenPlugin, type ProcgenPluginOptions } from "@toyart/procgen";
 import type { QualityLevel, RendererPreference, RenderPlugin } from "@toyart/render";
 import { createStylePlugin, type StyleSpec } from "@toyart/style";
 import { createUiPlugin, type UiDocument, type UiOptions } from "@toyart/ui";
@@ -96,7 +96,7 @@ export function collectPlugins(
       palettes: options.palettes,
       layers: options.styleLayers,
     }),
-    createProcgenPlugin({ generators: options.generators }),
+    createProcgenPlugin(resolveProcgenOptions(options, devices)),
     createInputPlugin({ ...resolveInputOptions(options), devices }),
     createAssetsPlugin(
       resolveAssetOptions(options, devices === "browser" ? "browser" : "headless"),
@@ -114,6 +114,24 @@ export function collectPlugins(
     ...(options.project?.plugins ?? []),
     ...(options.plugins ?? []),
   ];
+}
+
+/**
+ * The procgen Plugin options of a Game (M11 §12.1): its Generators, worker factory and pool size;
+ * headless Games (`devices` "none") run generation inline unless `generationWorkers` says otherwise.
+ */
+export function resolveProcgenOptions(
+  options: GameOptionsBase,
+  devices: "browser" | "none",
+): ProcgenPluginOptions {
+  const workers = options.generationWorkers ?? (devices === "none" ? 0 : undefined);
+  return {
+    ...(options.generators === undefined ? {} : { generators: options.generators }),
+    ...(options.generationWorker === undefined
+      ? {}
+      : { generationWorker: options.generationWorker }),
+    ...(workers === undefined ? {} : { generationWorkers: workers }),
+  };
 }
 
 /**

@@ -1,0 +1,449 @@
+{
+  "$schema": "../schemas/level.schema.json",
+  "type": "level",
+  "formatVersion": 3,
+  "id": "level.procgen-village",
+  "chunk": {
+    "x": 0,
+    "z": 0
+  },
+  "componentVersions": {
+    "camera": 1,
+    "collider": 1,
+    "kitGrid": 1,
+    "mesh": 1,
+    "recipe": 1,
+    "rigidBody": 1,
+    "transform": 1
+  },
+  "doc": "M11 sample village (64 m): the village.sample Recipe around a walled garden painted with Kit Grids (a kit.hedge outline around a kit.stone-path area); scatter avoids the garden.",
+  "entities": [
+    {
+      "id": "ground",
+      "collider": {
+        "shape": {
+          "kind": "box",
+          "size": {
+            "x": 64,
+            "y": 0.5,
+            "z": 64
+          }
+        }
+      },
+      "mesh": {
+        "color": "felt-grass",
+        "family": "felt",
+        "shape": "roundedBox",
+        "size": {
+          "x": 64,
+          "y": 0.5,
+          "z": 64
+        }
+      },
+      "rigidBody": {
+        "kind": "fixed"
+      },
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": -0.25,
+          "z": 0
+        }
+      }
+    },
+    {
+      "id": "village",
+      "recipe": {
+        "recipe": "village.sample",
+        "seed": 2026,
+        "size": {
+          "x": 64,
+          "y": 64
+        }
+      },
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        }
+      }
+    },
+    {
+      "id": "garden-hedge",
+      "kitGrid": {
+        "cells": [
+          {
+            "x": -4,
+            "z": -4
+          },
+          {
+            "x": -3,
+            "z": -4
+          },
+          {
+            "x": -2,
+            "z": -4
+          },
+          {
+            "x": -1,
+            "z": -4
+          },
+          {
+            "x": 0,
+            "z": -4
+          },
+          {
+            "x": 1,
+            "z": -4
+          },
+          {
+            "x": 2,
+            "z": -4
+          },
+          {
+            "x": 3,
+            "z": -4
+          },
+          {
+            "x": 4,
+            "z": -4
+          },
+          {
+            "x": -4,
+            "z": -3
+          },
+          {
+            "x": 4,
+            "z": -3
+          },
+          {
+            "x": -4,
+            "z": -2
+          },
+          {
+            "x": 4,
+            "z": -2
+          },
+          {
+            "x": -4,
+            "z": -1
+          },
+          {
+            "x": 4,
+            "z": -1
+          },
+          {
+            "x": -4,
+            "z": 0
+          },
+          {
+            "x": 4,
+            "z": 0
+          },
+          {
+            "x": -4,
+            "z": 1
+          },
+          {
+            "x": 4,
+            "z": 1
+          },
+          {
+            "x": -4,
+            "z": 2
+          },
+          {
+            "x": 4,
+            "z": 2
+          },
+          {
+            "x": -4,
+            "z": 3
+          },
+          {
+            "x": 4,
+            "z": 3
+          },
+          {
+            "x": -4,
+            "z": 4
+          },
+          {
+            "x": -3,
+            "z": 4
+          },
+          {
+            "x": -2,
+            "z": 4
+          },
+          {
+            "x": -1,
+            "z": 4
+          },
+          {
+            "x": 0,
+            "z": 4
+          },
+          {
+            "x": 1,
+            "z": 4
+          },
+          {
+            "x": 2,
+            "z": 4
+          },
+          {
+            "x": 3,
+            "z": 4
+          },
+          {
+            "x": 4,
+            "z": 4
+          }
+        ],
+        "kit": "kit.hedge"
+      },
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        }
+      }
+    },
+    {
+      "id": "garden-path",
+      "kitGrid": {
+        "cells": [
+          {
+            "x": -3,
+            "z": -3
+          },
+          {
+            "x": -2,
+            "z": -3
+          },
+          {
+            "x": -1,
+            "z": -3
+          },
+          {
+            "x": 0,
+            "z": -3
+          },
+          {
+            "x": 1,
+            "z": -3
+          },
+          {
+            "x": 2,
+            "z": -3
+          },
+          {
+            "x": 3,
+            "z": -3
+          },
+          {
+            "x": -3,
+            "z": -2
+          },
+          {
+            "x": -2,
+            "z": -2
+          },
+          {
+            "x": -1,
+            "z": -2
+          },
+          {
+            "x": 0,
+            "z": -2
+          },
+          {
+            "x": 1,
+            "z": -2
+          },
+          {
+            "x": 2,
+            "z": -2
+          },
+          {
+            "x": 3,
+            "z": -2
+          },
+          {
+            "x": -3,
+            "z": -1
+          },
+          {
+            "x": -2,
+            "z": -1
+          },
+          {
+            "x": -1,
+            "z": -1
+          },
+          {
+            "x": 0,
+            "z": -1
+          },
+          {
+            "x": 1,
+            "z": -1
+          },
+          {
+            "x": 2,
+            "z": -1
+          },
+          {
+            "x": 3,
+            "z": -1
+          },
+          {
+            "x": -3,
+            "z": 0
+          },
+          {
+            "x": -2,
+            "z": 0
+          },
+          {
+            "x": -1,
+            "z": 0
+          },
+          {
+            "x": 0,
+            "z": 0
+          },
+          {
+            "x": 1,
+            "z": 0
+          },
+          {
+            "x": 2,
+            "z": 0
+          },
+          {
+            "x": 3,
+            "z": 0
+          },
+          {
+            "x": -3,
+            "z": 1
+          },
+          {
+            "x": -2,
+            "z": 1
+          },
+          {
+            "x": -1,
+            "z": 1
+          },
+          {
+            "x": 0,
+            "z": 1
+          },
+          {
+            "x": 1,
+            "z": 1
+          },
+          {
+            "x": 2,
+            "z": 1
+          },
+          {
+            "x": 3,
+            "z": 1
+          },
+          {
+            "x": -3,
+            "z": 2
+          },
+          {
+            "x": -2,
+            "z": 2
+          },
+          {
+            "x": -1,
+            "z": 2
+          },
+          {
+            "x": 0,
+            "z": 2
+          },
+          {
+            "x": 1,
+            "z": 2
+          },
+          {
+            "x": 2,
+            "z": 2
+          },
+          {
+            "x": 3,
+            "z": 2
+          },
+          {
+            "x": -3,
+            "z": 3
+          },
+          {
+            "x": -2,
+            "z": 3
+          },
+          {
+            "x": -1,
+            "z": 3
+          },
+          {
+            "x": 0,
+            "z": 3
+          },
+          {
+            "x": 1,
+            "z": 3
+          },
+          {
+            "x": 2,
+            "z": 3
+          },
+          {
+            "x": 3,
+            "z": 3
+          }
+        ],
+        "kit": "kit.stone-path"
+      },
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        }
+      }
+    },
+    {
+      "id": "camera",
+      "camera": {
+        "pitchDeg": 25,
+        "rig": "orbit",
+        "rigSettings": {
+          "distance": 70
+        }
+      },
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        }
+      }
+    }
+  ],
+  "name": "procgenVillage",
+  "settings": {
+    "perspective": "full3d",
+    "style": "diorama"
+  }
+}

@@ -19,6 +19,7 @@ import type { GameInput, Haptics } from "@toyart/input";
 import type { PhysicsWorld } from "@toyart/physics";
 import type { Renderer } from "@toyart/render";
 import type { GeneratorRegistry } from "@toyart/procgen";
+import type { GenerationFacade } from "./generation/generation_facade.ts";
 import type { StyleState } from "@toyart/style";
 import type { ToyArtAutomation } from "./automation.ts";
 import type { EditorControl } from "./editor/editor_control.ts";
@@ -65,6 +66,11 @@ export interface GameBase {
   readonly haptics: Haptics;
   /** Resource "generators": the Cosmetic Generators (shipped plus createGame({ generators })). */
   readonly generators: GeneratorRegistry;
+  /**
+   * Procedural generation (M11 §12.3): the Recipe library, `run(recipe)` through the Generation
+   * Pool, `whenIdle()` until generated content is applied, and `stats()`.
+   */
+  readonly generation: GenerationFacade;
   /** Resource "assets": the Asset registry (M04 §10.5). */
   readonly assets: AssetRegistry;
   /** Resource "ui": Overlay Slots, Bound Values, Screens, theme, localization, Glyphs (M05). */

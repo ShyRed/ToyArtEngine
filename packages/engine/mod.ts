@@ -417,9 +417,72 @@ export {
   usedCameraYawDeg,
 } from "@toyart/render";
 
-// procgen
-export type { Generator, GeneratorRegistry } from "@toyart/procgen";
-export { cutoutOutline, defineGenerator, scatterPoints } from "@toyart/procgen";
+// procgen (M03 §5; M11 §6–§10: Recipes, Generator Presets, the Generation Pool, generated meshes,
+// Kit Pieces). A Game's own generation worker imports `serveGenerationWorker` from
+// `@toyart/procgen/worker` directly (a worker module must not pull in the engine).
+export type {
+  AvoidShape,
+  GeneratedMesh,
+  GenerationJob,
+  GenerationPool,
+  GenerationPoolHandle,
+  GenerationResult,
+  Generator,
+  GeneratorRegistry,
+  InstanceBatch,
+  InstanceTint,
+  KitPieceKind,
+  KitTiling,
+  MeshBounds,
+  MeshData,
+  MeshSocket,
+  RecipeDocument,
+  RecipeInput,
+  RecipeLibrary,
+  RecipeOrigin,
+  RecipeOutput,
+  RecipePlacement,
+  RecipeStep,
+  RecipeSummary,
+  ResolvedRecipe,
+  ScatterPoints,
+  VariationOptions,
+} from "@toyart/procgen";
+export {
+  autoTile,
+  building,
+  chunkSeed,
+  createRecipeLibrary,
+  cutoutOutline,
+  decorScatter,
+  defineGenerator,
+  generationPoolOf,
+  generatorSeed,
+  instanceVariation,
+  KIT_PIECE_KINDS,
+  kitPiece,
+  MeshBuilder,
+  meshKeyOf,
+  objectSeed,
+  overridesOf,
+  pickVariant,
+  plant,
+  recipesOf,
+  resolveRecipe,
+  rock,
+  runRecipe,
+  scatterPoints,
+  SHIPPED_RECIPES,
+  toyPrimitive,
+  validateGeneratedMesh,
+  validateMeshData,
+} from "@toyart/procgen";
+export type {
+  GameRecipeRunOptions,
+  GenerationFacade,
+  GenerationStats,
+} from "./src/generation/generation_facade.ts";
+export type { GenerationAutomation } from "./src/automation_generation.ts";
 
 // world (M04 §14.4)
 export type {

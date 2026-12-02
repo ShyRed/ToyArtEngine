@@ -89,7 +89,11 @@ export interface RenderInfo {
   };
   /** Since M05 (DEV-20): every toy material draws as wireframe (`game.debug.wireframe`); false headless. */
   readonly wireframe: boolean;
-  /** Since M11 (§11.7): `renderer.stats.generated`; every count 0 headless and before start(). */
+  /**
+   * Since M11 (§11.7): `renderer.stats.generated`, render's counters of generated content (batches,
+   * instances, visibleInstances, staticBatches, pendingJobs, appliedJobs); every count 0 headless
+   * and before start().
+   */
   readonly generated: GeneratedContentStats;
 }
 
