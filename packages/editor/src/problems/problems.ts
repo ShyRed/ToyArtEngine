@@ -18,6 +18,7 @@ import {
 } from "@toyart/core";
 import type { LevelSettings } from "@toyart/world";
 import { findReferences, unknownKeys } from "./field_walk.ts";
+import { levelRecipeProblems } from "../generation/level_recipe_problems.ts";
 
 /** Delay between the last command and the next collection (TUNED). */
 export const PROBLEMS_DEBOUNCE_MS = 250;
@@ -57,6 +58,7 @@ export function collectProblems(
     );
   }
   checkSpawnPoints(world, settings, problems);
+  problems.push(...levelRecipeProblems(world, settings)); // TAE7918, TAE7919 (M12 §14)
   return [
     ...problems.filter((problem) => problem.severity === "error"),
     ...problems.filter((problem) => problem.severity === "warning"),

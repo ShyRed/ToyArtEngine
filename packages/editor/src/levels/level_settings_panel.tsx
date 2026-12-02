@@ -1,7 +1,8 @@
 /** @jsxImportSource preact */
 /**
- * The Level settings panel (EDT-24, M08 §13.2): the v3 settings of the Edit State, each change one
+ * The Level settings panel (EDT-24, M08 §13.2): the settings of the Edit State, each change one
  * `setLevelSettingsCommand`; bounds and the kill plane are drawn as editor lines while it is open.
+ * The Level Recipe has its own Generation section (EDT-11, M12 §14).
  *
  * @module
  */
@@ -16,6 +17,7 @@ import { LEVEL_CAMERA_RIGS, type LevelCameraRig, type LevelSettings } from "@toy
 import type { ContentContext, ContentPanel } from "../save/seams.ts";
 import { drawLevelSettings, levelSettingsCommand } from "./level_settings_model.ts";
 import { NEW_LEVEL_PERSPECTIVES } from "./new_level.ts";
+import { GenerationSection } from "../generation/generation_section.tsx";
 
 /** The working settings: the session's when it tracks them, else the base document's. */
 export function workingSettings(context: ContentContext): LevelSettings {
@@ -138,6 +140,7 @@ function LevelSettingsView(props: { readonly context: ContentContext }): VNode {
           onChange={(event) => apply({ music: event.currentTarget.value || null })}
         />
       </label>
+      <GenerationSection context={context} settings={settings} />
       {Object.entries(problems).map(([key, message]) => <p key={key} role="alert">{message}</p>)}
     </section>
   );

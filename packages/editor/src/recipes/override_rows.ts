@@ -123,6 +123,21 @@ function resolvedParams(
 }
 
 /**
+ * The rows of one Recipe step (keys `<stepId>.<param>`): each value is the override, else the
+ * step's param, else the Generator default (a `[min, max]` range shows its midpoint). Also used by
+ * the Level settings' Generation section (M12 §14) for cosmetic steps.
+ */
+export function stepOverrideRows(
+  fields: Fields,
+  stepParams: Readonly<Record<string, unknown>>,
+  stepId: string,
+  overrides: Readonly<Record<string, TypedOverride>>,
+): OverrideRow[] {
+  const values = { ...createData(fields), ...stepParams, ...scoped(overrides, stepId) };
+  return rowsOf(fields, values, `${stepId}.`, overrides);
+}
+
+/**
  * The groups of tunable params of Recipe `name` with `overrides` applied. Values of step params are
  * their defaults, the step's params and the overrides (a `[min, max]` range shows its midpoint);
  * placed Recipes are resolved with `seed` (each placed variant has its own seed when generated).
@@ -145,10 +160,9 @@ export function overrideGroups(
   const placed: string[] = [];
   for (const step of document.steps) {
     const fields = generators.get(step.generator).params as Fields;
-    const values = { ...createData(fields), ...step.params, ...scoped(overrides, step.id) };
     groups.push({
       title: `Step ${step.id}`,
-      rows: rowsOf(fields, values, `${step.id}.`, overrides),
+      rows: stepOverrideRows(fields, step.params, step.id, overrides),
     });
     for (const placement of step.place) {
       if (!placed.includes(placement.recipe)) placed.push(placement.recipe);
