@@ -1,6 +1,6 @@
 # M12 Critical Generators
 
-**Status:** planned · **Depends on:** [M09](m09-protocol-and-rooms.md), [M11](m11-procedural-building-blocks.md) · **Features:** 15 · [Roadmap](README.md)
+**Status:** in progress · **Depends on:** [M09](m09-protocol-and-rooms.md), [M11](m11-procedural-building-blocks.md) · **Features:** 15 · [Roadmap](README.md)
 
 ## Goal
 
