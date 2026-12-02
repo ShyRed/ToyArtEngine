@@ -2,8 +2,10 @@
 #   deno    - TypeScript side: fmt, lint, type-check, tests, allocation gates, codegen check
 #             (protocol, JSON Schemas, engine catalog), the asset checks (assets:check and
 #             assets:generate --check: on this Linux runner they also prove the importer and the toy
-#             generator are byte-identical across OSes, M04 §11.2, §19.3), sandbox and demo build,
-#             production bundle check (deno task ci; its e2e step skips here: TOYART_E2E is unset)
+#             generator are byte-identical across OSes, M04 §11.2, §19.3), the procgen preview
+#             contact sheets (procgen:preview --all, uploaded as artifact procgen-previews, M11
+#             §14.1), sandbox and demo build, production bundle check (deno task ci; its e2e step
+#             skips here: TOYART_E2E is unset)
 #   e2e     - the Playwright e2e tests (TOYART_E2E=1) in SwiftShader Chromium, sharded over
 #             parallel runners by file name prefix (apps/sandbox/e2e/serve_and_test.ts); the
 #             visual shards run the QA-04 cases and upload their actual/diff images (one artifact each)
@@ -62,6 +64,17 @@ jobs:
       - name: deno task ci
         run: deno task ci
 
+      # M11 §14.1: one contact sheet (PNG + .json) per shipped Generator Preset, written by the
+      # procgen:preview --all step of deno task ci.
+      - name: Upload procgen previews
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: procgen-previews
+          path: apps/sandbox/e2e/out/procgen/
+          if-no-files-found: ignore
+          retention-days: 14
+
   e2e:
     name: E2E (${{ matrix.shard.name }})
     runs-on: ubuntu-latest
@@ -94,10 +107,12 @@ jobs:
           - { name: rooms, only: rooms, skip: "", visual: "" }
           # M10 §16.3: authority.e2e.ts restarts the DevHost under two pages of one Room.
           - { name: authority, only: authority, skip: "", visual: "" }
+          # M11 §16: procgen.e2e.ts (village long tasks, grass draw calls, Kit painting).
+          - { name: procgen, only: procgen, skip: "", visual: "" }
           - {
               name: rest,
               only: "",
-              skip: "visual,style_transition,capture,hello,quality,platformer,assets,ui,dev_server,server,editor,rooms,authority",
+              skip: "visual,style_transition,capture,hello,quality,platformer,assets,ui,dev_server,server,editor,rooms,authority,procgen",
               visual: "",
             }
     env:
