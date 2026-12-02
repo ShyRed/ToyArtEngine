@@ -92,6 +92,15 @@ export const editorErrorTemplates = {
     why: () => "An Entity placed there falls out of the Level at once.",
     fix: () => "Move the spawn point inside the bounds and above the kill plane.",
   }),
+  criticalCatalogUnavailable: errorTemplate<{ reason: string }>()({
+    code: "TAE9612",
+    title: "Critical catalog unavailable",
+    level: "warn",
+    what: (p) => `The critical Generator catalog could not be loaded: ${p.reason}.`,
+    why: () =>
+      "Critical override rows come from the Game server's GET /api/critical-generators; without it they are read-only.",
+    fix: () => "Run the editor through the Game server (deno task dev) and sign in.",
+  }),
 } as const;
 
 /** Typed factories: `throw editorErrors.commandFailed({ label, step, cause })`. */

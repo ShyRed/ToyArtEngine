@@ -126,6 +126,26 @@ public sealed class EntityMessageDescriptor<T>(int tag, string name, PayloadCode
     public PayloadCodec<T> Payload { get; } = payload;
 }
 
+/// <summary>
+/// A Critical Data payload type (M12 contract §3): one tagged output of a Critical Generator, sent
+/// to clients in <c>CriticalData</c>. Built-in tags 200–299, Game tags 10000 and above.
+/// </summary>
+/// <typeparam name="T">The payload type.</typeparam>
+/// <param name="tag">The tag.</param>
+/// <param name="name">The payload type's name.</param>
+/// <param name="payload">The payload codec.</param>
+public sealed class CriticalDataDescriptor<T>(int tag, string name, PayloadCodec<T> payload)
+{
+    /// <summary>The tag.</summary>
+    public int Tag { get; } = tag;
+
+    /// <summary>The payload type's name.</summary>
+    public string Name { get; } = name;
+
+    /// <summary>The payload codec.</summary>
+    public PayloadCodec<T> Payload { get; } = payload;
+}
+
 /// <summary>A data table: rows of a Data Document, keyed by one string field (AST-17).</summary>
 /// <typeparam name="TRow">The row type.</typeparam>
 /// <param name="name">The camelCase table name.</param>
@@ -187,10 +207,20 @@ public interface IGameProtocol
 
     /// <summary>Every tag the protocol defines, with its kind and name (startup validation).</summary>
     IReadOnlyList<GameTagInfo> Tags { get; }
+
+    /// <summary>
+    /// Registers the protocol's Critical Data types with
+    /// <see cref="Generation.Critical.CriticalDataFormats"/> so <c>CriticalPayload.From</c> and
+    /// <c>As</c> find their formatters (M12 §3.3). <c>AddGameProtocol</c> calls it; generated code
+    /// implements it when the schema declares <c>criticalData()</c> items, otherwise it does nothing.
+    /// </summary>
+    void RegisterCriticalData()
+    {
+    }
 }
 
 /// <summary>One tag of a protocol.</summary>
 /// <param name="Tag">The tag.</param>
-/// <param name="Kind"><c>gameAction</c>, <c>gameEvent</c> or <c>entityMessage</c>.</param>
+/// <param name="Kind"><c>gameAction</c>, <c>gameEvent</c>, <c>entityMessage</c> or <c>criticalData</c>.</param>
 /// <param name="Name">The item's name.</param>
 public sealed record GameTagInfo(int Tag, string Kind, string Name);

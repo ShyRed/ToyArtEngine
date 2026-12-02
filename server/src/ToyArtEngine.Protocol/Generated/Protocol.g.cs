@@ -45,6 +45,10 @@ public static class MessageIds
     public const int LevelChange = 28;
     public const int LevelReady = 29;
     public const int LevelStart = 30;
+    public const int CriticalData = 31;
+    public const int CriticalUnavailable = 32;
+    public const int CriticalParams = 33;
+    public const int CriticalParamsResult = 34;
 }
 
 /// <summary>Who sends a message.</summary>
@@ -67,10 +71,10 @@ public interface IProtocolMessage
 public static class ProtocolInfo
 {
     /// <summary>The protocol version the handshake compares.</summary>
-    public const int Version = 2;
+    public const int Version = 3;
 
     /// <summary>First 16 hex chars of SHA-256 over the canonical schema description (diagnostics only).</summary>
-    public const string SchemaHash = "7246472f9a239428";
+    public const string SchemaHash = "7e9c5026a8766b37";
 
     /// <summary>The direction of message <paramref name="id"/>; throws for an unknown id.</summary>
     public static ProtocolDirection DirectionOf(int id) => id switch
@@ -105,6 +109,10 @@ public static class ProtocolInfo
         28 => ProtocolDirection.ToClient,
         29 => ProtocolDirection.ToServer,
         30 => ProtocolDirection.ToClient,
+        31 => ProtocolDirection.ToClient,
+        32 => ProtocolDirection.ToClient,
+        33 => ProtocolDirection.ToServer,
+        34 => ProtocolDirection.ToClient,
         _ => throw new ArgumentOutOfRangeException(nameof(id), id, "Unknown message id."),
     };
 
@@ -141,6 +149,10 @@ public static class ProtocolInfo
         28 => "LevelChange",
         29 => "LevelReady",
         30 => "LevelStart",
+        31 => "CriticalData",
+        32 => "CriticalUnavailable",
+        33 => "CriticalParams",
+        34 => "CriticalParamsResult",
         _ => null,
     };
 }
@@ -281,6 +293,15 @@ public enum LevelChangeReason
     Change = 0,
     Restart = 1,
     RoundEnd = 2,
+}
+
+/// <summary>Collision and interaction shape of a gameplay object.</summary>
+public enum ProxyKind
+{
+    None = 0,
+    Box = 1,
+    Sphere = 2,
+    Capsule = 3,
 }
 
 /// <summary>A Room as clients see it.</summary>
@@ -517,6 +538,54 @@ public sealed partial class EditOp
     public ComponentBlob[] Components { get; set; } = Array.Empty<ComponentBlob>();
 }
 
+/// <summary>One critical step's output in a Chunk.</summary>
+[MessagePackObject]
+public sealed partial class CriticalOutput
+{
+    [Key(0)]
+    public string StepId { get; set; } = "";
+
+    [Key(1)]
+    public string Generator { get; set; } = "";
+
+    [Key(2)]
+    public int GeneratorVersion { get; set; }
+
+    [Key(3)]
+    public uint Seed { get; set; }
+
+    [Key(4)]
+    public int DataTag { get; set; }
+
+    [Key(5)]
+    public byte[] Payload { get; set; } = Array.Empty<byte>();
+}
+
+/// <summary>A Level's settings.recipe.</summary>
+[MessagePackObject]
+public sealed partial class LevelRecipeSetting
+{
+    [Key(0)]
+    public string Name { get; set; } = "";
+
+    [Key(1)]
+    public uint Seed { get; set; }
+
+    [Key(2)]
+    public CriticalOverride[] Overrides { get; set; } = Array.Empty<CriticalOverride>();
+}
+
+/// <summary>One Level Recipe override: key and JSON value.</summary>
+[MessagePackObject]
+public sealed partial class CriticalOverride
+{
+    [Key(0)]
+    public string Key { get; set; } = "";
+
+    [Key(1)]
+    public string Json { get; set; } = "";
+}
+
 /// <summary>One inventory slot (empty: itemId "").</summary>
 [MessagePackObject]
 public sealed partial class InventorySlot
@@ -526,6 +595,150 @@ public sealed partial class InventorySlot
 
     [Key(1)]
     public int Count { get; set; }
+}
+
+/// <summary>A grid layout of rooms and corridors (PROC-22).</summary>
+[MessagePackObject]
+public sealed partial class LayoutData
+{
+    [Key(0)]
+    public int CellMm { get; set; }
+
+    [Key(1)]
+    public int Columns { get; set; }
+
+    [Key(2)]
+    public int Rows { get; set; }
+
+    [Key(3)]
+    public int OriginXMm { get; set; }
+
+    [Key(4)]
+    public int OriginZMm { get; set; }
+
+    [Key(5)]
+    public int FloorMm { get; set; }
+
+    [Key(6)]
+    public int WallHeightMm { get; set; }
+
+    [Key(7)]
+    public byte[] Cells { get; set; } = Array.Empty<byte>();
+
+    [Key(8)]
+    public LayoutRoom[] Rooms { get; set; } = Array.Empty<LayoutRoom>();
+
+    [Key(9)]
+    public string FloorKit { get; set; } = "";
+
+    [Key(10)]
+    public string WallKit { get; set; } = "";
+}
+
+/// <summary>One room of a layout, in cells.</summary>
+[MessagePackObject]
+public sealed partial class LayoutRoom
+{
+    [Key(0)]
+    public int Id { get; set; }
+
+    [Key(1)]
+    public int X { get; set; }
+
+    [Key(2)]
+    public int Z { get; set; }
+
+    [Key(3)]
+    public int Width { get; set; }
+
+    [Key(4)]
+    public int Depth { get; set; }
+
+    [Key(5)]
+    public string Kind { get; set; } = "";
+}
+
+/// <summary>Spawn points, resources, loot and gameplay objects (PROC-24, PROC-30).</summary>
+[MessagePackObject]
+public sealed partial class PlacementData
+{
+    [Key(0)]
+    public GameplayObject[] Objects { get; set; } = Array.Empty<GameplayObject>();
+}
+
+/// <summary>A critical gameplay object (PROC-30).</summary>
+[MessagePackObject]
+public sealed partial class GameplayObject
+{
+    [Key(0)]
+    public uint Id { get; set; }
+
+    [Key(1)]
+    public string Type { get; set; } = "";
+
+    [Key(2)]
+    public string Recipe { get; set; } = "";
+
+    [Key(3)]
+    public int XMm { get; set; }
+
+    [Key(4)]
+    public int YMm { get; set; }
+
+    [Key(5)]
+    public int ZMm { get; set; }
+
+    [Key(6)]
+    public int YawMdeg { get; set; }
+
+    [Key(7)]
+    public uint VariantSeed { get; set; }
+
+    [Key(8)]
+    public ProxyShape Proxy { get; set; } = null!;
+
+    [Key(9)]
+    public string Loot { get; set; } = "";
+}
+
+/// <summary>A proxy in millimetres: box full sizes; sphere radius in x; capsule radius in x, full height in y.</summary>
+[MessagePackObject]
+public sealed partial class ProxyShape
+{
+    [Key(0)]
+    public ProxyKind Kind { get; set; }
+
+    [Key(1)]
+    public int XMm { get; set; }
+
+    [Key(2)]
+    public int YMm { get; set; }
+
+    [Key(3)]
+    public int ZMm { get; set; }
+}
+
+/// <summary>Heights and materials of one Chunk (PROC-21).</summary>
+[MessagePackObject]
+public sealed partial class TerrainData
+{
+    [Key(0)]
+    public int Samples { get; set; }
+
+    [Key(1)]
+    public int BaseMm { get; set; }
+
+    [Key(2)]
+    public int StepMm { get; set; }
+
+    [Key(3)]
+    public byte[] Heights { get; set; } = Array.Empty<byte>();
+
+    [Key(4)]
+    public byte[] Materials { get; set; } = Array.Empty<byte>();
+
+    [Key(5)]
+    public string[] MaterialNames { get; set; } = Array.Empty<string>();
 }
 
 /// <summary>Latency probe and heartbeat.</summary>
@@ -1182,6 +1395,105 @@ public sealed partial class LevelStart : IProtocolMessage
     public uint ServerTick { get; set; }
 }
 
+/// <summary>The Critical Data of one Chunk (all critical steps of the Level Recipe).</summary>
+[MessagePackObject]
+public sealed partial class CriticalData : IProtocolMessage
+{
+    /// <inheritdoc/>
+    [IgnoreMember]
+    public int MessageId => MessageIds.CriticalData;
+
+    [Key(0)]
+    public string WorldId { get; set; } = "";
+
+    [Key(1)]
+    public string Level { get; set; } = "";
+
+    [Key(2)]
+    public int ChunkX { get; set; }
+
+    [Key(3)]
+    public int ChunkZ { get; set; }
+
+    [Key(4)]
+    public uint Revision { get; set; }
+
+    [Key(5)]
+    public string Recipe { get; set; } = "";
+
+    [Key(6)]
+    public CriticalOutput[] Outputs { get; set; } = Array.Empty<CriticalOutput>();
+}
+
+/// <summary>Critical Data for a Chunk could not be produced.</summary>
+[MessagePackObject]
+public sealed partial class CriticalUnavailable : IProtocolMessage
+{
+    /// <inheritdoc/>
+    [IgnoreMember]
+    public int MessageId => MessageIds.CriticalUnavailable;
+
+    [Key(0)]
+    public string WorldId { get; set; } = "";
+
+    [Key(1)]
+    public string Level { get; set; } = "";
+
+    [Key(2)]
+    public int ChunkX { get; set; }
+
+    [Key(3)]
+    public int ChunkZ { get; set; }
+
+    [Key(4)]
+    public uint Revision { get; set; }
+
+    [Key(5)]
+    public string Code { get; set; } = "";
+
+    [Key(6)]
+    public string Message { get; set; } = "";
+}
+
+/// <summary>Preview a Level Recipe setting in this Room (editor).</summary>
+[MessagePackObject]
+public sealed partial class CriticalParams : IProtocolMessage
+{
+    /// <inheritdoc/>
+    [IgnoreMember]
+    public int MessageId => MessageIds.CriticalParams;
+
+    [Key(0)]
+    public uint RequestId { get; set; }
+
+    [Key(1)]
+    public string Level { get; set; } = "";
+
+    [Key(2)]
+    public LevelRecipeSetting? Recipe { get; set; }
+}
+
+/// <summary>The answer to CriticalParams once regenerated or refused.</summary>
+[MessagePackObject]
+public sealed partial class CriticalParamsResult : IProtocolMessage
+{
+    /// <inheritdoc/>
+    [IgnoreMember]
+    public int MessageId => MessageIds.CriticalParamsResult;
+
+    [Key(0)]
+    public uint RequestId { get; set; }
+
+    [Key(1)]
+    public bool Ok { get; set; }
+
+    [Key(2)]
+    public string Code { get; set; } = "";
+
+    [Key(3)]
+    public uint Revision { get; set; }
+}
+
 /// <summary>The source-generated MessagePack resolver of the protocol types (AOT safe).</summary>
 [GeneratedMessagePackResolver]
 internal partial class ProtocolResolver
@@ -1311,6 +1623,18 @@ public static class ProtocolCodec
             case LevelStart value:
                 Write(ref writer, value);
                 break;
+            case CriticalData value:
+                Write(ref writer, value);
+                break;
+            case CriticalUnavailable value:
+                Write(ref writer, value);
+                break;
+            case CriticalParams value:
+                Write(ref writer, value);
+                break;
+            case CriticalParamsResult value:
+                Write(ref writer, value);
+                break;
             default:
                 throw new ArgumentException("Unknown protocol message type " + message.GetType().Name + ".", nameof(message));
         }
@@ -1396,6 +1720,10 @@ public static class ProtocolCodec
                 28 => Read<LevelChange>(ref reader, options),
                 29 => Read<LevelReady>(ref reader, options),
                 30 => Read<LevelStart>(ref reader, options),
+                31 => Read<CriticalData>(ref reader, options),
+                32 => Read<CriticalUnavailable>(ref reader, options),
+                33 => Read<CriticalParams>(ref reader, options),
+                34 => Read<CriticalParamsResult>(ref reader, options),
                 _ => null,
             };
         }
@@ -1505,6 +1833,10 @@ public static class ProtocolValidation
         LevelChange value => Prefix("LevelChange", CheckLevelChange(value)),
         LevelReady value => Prefix("LevelReady", CheckLevelReady(value)),
         LevelStart value => Prefix("LevelStart", CheckLevelStart(value)),
+        CriticalData value => Prefix("CriticalData", CheckCriticalData(value)),
+        CriticalUnavailable value => Prefix("CriticalUnavailable", CheckCriticalUnavailable(value)),
+        CriticalParams value => Prefix("CriticalParams", CheckCriticalParams(value)),
+        CriticalParamsResult value => Prefix("CriticalParamsResult", CheckCriticalParamsResult(value)),
         null => "message: required",
         _ => "message: unknown type " + message.GetType().Name,
     };
@@ -2102,6 +2434,114 @@ public static class ProtocolValidation
         return null;
     }
 
+    private static string? CheckCriticalOutput(CriticalOutput value)
+    {
+        if (value.StepId is null)
+        {
+            return "stepId" + ": " + "required";
+        }
+        
+        if (value.StepId.Length > 32)
+        {
+            return "stepId" + ": " + "string of " + value.StepId.Length + " characters exceeds 32";
+        }
+        
+        if (value.Generator is null)
+        {
+            return "generator" + ": " + "required";
+        }
+        
+        if (value.Generator.Length > 64)
+        {
+            return "generator" + ": " + "string of " + value.Generator.Length + " characters exceeds 64";
+        }
+        
+        if (value.GeneratorVersion < 1 || value.GeneratorVersion > 2147483647)
+        {
+            return "generatorVersion" + ": " + value.GeneratorVersion + " is outside 1..2147483647";
+        }
+        
+        if (value.DataTag < 1 || value.DataTag > 2147483647)
+        {
+            return "dataTag" + ": " + value.DataTag + " is outside 1..2147483647";
+        }
+        
+        if (value.Payload is null)
+        {
+            return "payload" + ": " + "required";
+        }
+        
+        if (value.Payload.Length > 65536)
+        {
+            return "payload" + ": " + value.Payload.Length + " bytes exceed the limit of 65536";
+        }
+        
+        return null;
+    }
+
+    private static string? CheckLevelRecipeSetting(LevelRecipeSetting value)
+    {
+        if (value.Name is null)
+        {
+            return "name" + ": " + "required";
+        }
+        
+        if (value.Name.Length > 128)
+        {
+            return "name" + ": " + "string of " + value.Name.Length + " characters exceeds 128";
+        }
+        
+        if (value.Overrides is null)
+        {
+            return "overrides" + ": " + "required";
+        }
+        
+        if (value.Overrides.Length > 256)
+        {
+            return "overrides" + ": " + value.Overrides.Length + " items exceed the limit of 256";
+        }
+        
+        for (int i0 = 0; i0 < value.Overrides.Length; i0++)
+        {
+            if (value.Overrides[i0] is null)
+            {
+                return "overrides" + "[" + i0 + "]" + ": " + "required struct is missing";
+            }
+        
+            if (CheckCriticalOverride(value.Overrides[i0]) is { } problem22)
+            {
+                return Nest("overrides" + "[" + i0 + "]", problem22);
+            }
+        }
+        
+        return null;
+    }
+
+    private static string? CheckCriticalOverride(CriticalOverride value)
+    {
+        if (value.Key is null)
+        {
+            return "key" + ": " + "required";
+        }
+        
+        if (value.Key.Length > 96)
+        {
+            return "key" + ": " + "string of " + value.Key.Length + " characters exceeds 96";
+        }
+        
+        if (value.Json is null)
+        {
+            return "json" + ": " + "required";
+        }
+        
+        if (value.Json.Length > 1024)
+        {
+            return "json" + ": " + "string of " + value.Json.Length + " characters exceeds 1024";
+        }
+        
+        return null;
+    }
+
     private static string? CheckInventorySlot(InventorySlot value)
     {
         if (value.ItemId is null)
@@ -2117,6 +2557,295 @@ public static class ProtocolValidation
         if (value.Count < 0 || value.Count > 2147483647)
         {
             return "count" + ": " + value.Count + " is outside 0..2147483647";
+        }
+        
+        return null;
+    }
+
+    private static string? CheckLayoutData(LayoutData value)
+    {
+        if (value.CellMm < 250 || value.CellMm > 16000)
+        {
+            return "cellMm" + ": " + value.CellMm + " is outside 250..16000";
+        }
+        
+        if (value.Columns < 1 || value.Columns > 256)
+        {
+            return "columns" + ": " + value.Columns + " is outside 1..256";
+        }
+        
+        if (value.Rows < 1 || value.Rows > 256)
+        {
+            return "rows" + ": " + value.Rows + " is outside 1..256";
+        }
+        
+        if (value.WallHeightMm < 0 || value.WallHeightMm > 64000)
+        {
+            return "wallHeightMm" + ": " + value.WallHeightMm + " is outside 0..64000";
+        }
+        
+        if (value.Cells is null)
+        {
+            return "cells" + ": " + "required";
+        }
+        
+        if (value.Cells.Length > 65536)
+        {
+            return "cells" + ": " + value.Cells.Length + " bytes exceed the limit of 65536";
+        }
+        
+        if (value.Rooms is null)
+        {
+            return "rooms" + ": " + "required";
+        }
+        
+        if (value.Rooms.Length > 256)
+        {
+            return "rooms" + ": " + value.Rooms.Length + " items exceed the limit of 256";
+        }
+        
+        for (int i0 = 0; i0 < value.Rooms.Length; i0++)
+        {
+            if (value.Rooms[i0] is null)
+            {
+                return "rooms" + "[" + i0 + "]" + ": " + "required struct is missing";
+            }
+        
+            if (CheckLayoutRoom(value.Rooms[i0]) is { } problem23)
+            {
+                return Nest("rooms" + "[" + i0 + "]", problem23);
+            }
+        }
+        
+        if (value.FloorKit is null)
+        {
+            return "floorKit" + ": " + "required";
+        }
+        
+        if (value.FloorKit.Length > 128)
+        {
+            return "floorKit" + ": " + "string of " + value.FloorKit.Length + " characters exceeds 128";
+        }
+        
+        if (value.WallKit is null)
+        {
+            return "wallKit" + ": " + "required";
+        }
+        
+        if (value.WallKit.Length > 128)
+        {
+            return "wallKit" + ": " + "string of " + value.WallKit.Length + " characters exceeds 128";
+        }
+        
+        return null;
+    }
+
+    private static string? CheckLayoutRoom(LayoutRoom value)
+    {
+        if (value.Id < 0 || value.Id > 2147483647)
+        {
+            return "id" + ": " + value.Id + " is outside 0..2147483647";
+        }
+        
+        if (value.X < 0 || value.X > 2147483647)
+        {
+            return "x" + ": " + value.X + " is outside 0..2147483647";
+        }
+        
+        if (value.Z < 0 || value.Z > 2147483647)
+        {
+            return "z" + ": " + value.Z + " is outside 0..2147483647";
+        }
+        
+        if (value.Width < 1 || value.Width > 2147483647)
+        {
+            return "width" + ": " + value.Width + " is outside 1..2147483647";
+        }
+        
+        if (value.Depth < 1 || value.Depth > 2147483647)
+        {
+            return "depth" + ": " + value.Depth + " is outside 1..2147483647";
+        }
+        
+        if (value.Kind is null)
+        {
+            return "kind" + ": " + "required";
+        }
+        
+        if (value.Kind.Length > 32)
+        {
+            return "kind" + ": " + "string of " + value.Kind.Length + " characters exceeds 32";
+        }
+        
+        return null;
+    }
+
+    private static string? CheckPlacementData(PlacementData value)
+    {
+        if (value.Objects is null)
+        {
+            return "objects" + ": " + "required";
+        }
+        
+        if (value.Objects.Length > 1024)
+        {
+            return "objects" + ": " + value.Objects.Length + " items exceed the limit of 1024";
+        }
+        
+        for (int i0 = 0; i0 < value.Objects.Length; i0++)
+        {
+            if (value.Objects[i0] is null)
+            {
+                return "objects" + "[" + i0 + "]" + ": " + "required struct is missing";
+            }
+        
+            if (CheckGameplayObject(value.Objects[i0]) is { } problem24)
+            {
+                return Nest("objects" + "[" + i0 + "]", problem24);
+            }
+        }
+        
+        return null;
+    }
+
+    private static string? CheckGameplayObject(GameplayObject value)
+    {
+        if (value.Type is null)
+        {
+            return "type" + ": " + "required";
+        }
+        
+        if (value.Type.Length > 32)
+        {
+            return "type" + ": " + "string of " + value.Type.Length + " characters exceeds 32";
+        }
+        
+        if (value.Recipe is null)
+        {
+            return "recipe" + ": " + "required";
+        }
+        
+        if (value.Recipe.Length > 128)
+        {
+            return "recipe" + ": " + "string of " + value.Recipe.Length + " characters exceeds 128";
+        }
+        
+        if (value.XMm < 0 || value.XMm > 64000)
+        {
+            return "xMm" + ": " + value.XMm + " is outside 0..64000";
+        }
+        
+        if (value.ZMm < 0 || value.ZMm > 64000)
+        {
+            return "zMm" + ": " + value.ZMm + " is outside 0..64000";
+        }
+        
+        if (value.YawMdeg < 0 || value.YawMdeg > 359999)
+        {
+            return "yawMdeg" + ": " + value.YawMdeg + " is outside 0..359999";
+        }
+        
+        if (value.Proxy is null)
+        {
+            return "proxy" + ": " + "required struct is missing";
+        }
+        
+        if (CheckProxyShape(value.Proxy) is { } problem25)
+        {
+            return Nest("proxy", problem25);
+        }
+        
+        if (value.Loot is null)
+        {
+            return "loot" + ": " + "required";
+        }
+        
+        if (value.Loot.Length > 64)
+        {
+            return "loot" + ": " + "string of " + value.Loot.Length + " characters exceeds 64";
+        }
+        
+        return null;
+    }
+
+    private static string? CheckProxyShape(ProxyShape value)
+    {
+        if ((int)value.Kind < 0 || (int)value.Kind > 3)
+        {
+            return "kind" + ": " + (int)value.Kind + " is not a ProxyKind value";
+        }
+        
+        if (value.XMm < 0 || value.XMm > 64000)
+        {
+            return "xMm" + ": " + value.XMm + " is outside 0..64000";
+        }
+        
+        if (value.YMm < 0 || value.YMm > 64000)
+        {
+            return "yMm" + ": " + value.YMm + " is outside 0..64000";
+        }
+        
+        if (value.ZMm < 0 || value.ZMm > 64000)
+        {
+            return "zMm" + ": " + value.ZMm + " is outside 0..64000";
+        }
+        
+        return null;
+    }
+
+    private static string? CheckTerrainData(TerrainData value)
+    {
+        if (value.Samples < 2 || value.Samples > 129)
+        {
+            return "samples" + ": " + value.Samples + " is outside 2..129";
+        }
+        
+        if (value.StepMm < 1 || value.StepMm > 1000)
+        {
+            return "stepMm" + ": " + value.StepMm + " is outside 1..1000";
+        }
+        
+        if (value.Heights is null)
+        {
+            return "heights" + ": " + "required";
+        }
+        
+        if (value.Heights.Length > 33282)
+        {
+            return "heights" + ": " + value.Heights.Length + " bytes exceed the limit of 33282";
+        }
+        
+        if (value.Materials is null)
+        {
+            return "materials" + ": " + "required";
+        }
+        
+        if (value.Materials.Length > 16641)
+        {
+            return "materials" + ": " + value.Materials.Length + " bytes exceed the limit of 16641";
+        }
+        
+        if (value.MaterialNames is null)
+        {
+            return "materialNames" + ": " + "required";
+        }
+        
+        if (value.MaterialNames.Length > 16)
+        {
+            return "materialNames" + ": " + value.MaterialNames.Length + " items exceed the limit of 16";
+        }
+        
+        for (int i0 = 0; i0 < value.MaterialNames.Length; i0++)
+        {
+            if (value.MaterialNames[i0] is null)
+            {
+                return "materialNames" + "[" + i0 + "]" + ": " + "required";
+            }
+        
+            if (value.MaterialNames[i0].Length > 32)
+            {
+                return "materialNames" + "[" + i0 + "]" + ": " + "string of " + value.MaterialNames[i0].Length + " characters exceeds 32";
+            }
         }
         
         return null;
@@ -2294,16 +3023,16 @@ public static class ProtocolValidation
             return "resumeGraceMs" + ": " + value.ResumeGraceMs + " is outside 0..2147483647";
         }
         
-        if (value.Room is { } present22)
+        if (value.Room is { } present26)
         {
-            if (present22 is null)
+            if (present26 is null)
             {
                 return "room" + ": " + "required struct is missing";
             }
             
-            if (CheckRoomInfo(present22) is { } problem23)
+            if (CheckRoomInfo(present26) is { } problem27)
             {
-                return Nest("room", problem23);
+                return Nest("room", problem27);
             }
             
         }
@@ -2385,9 +3114,9 @@ public static class ProtocolValidation
                 return "rooms" + "[" + i0 + "]" + ": " + "required struct is missing";
             }
         
-            if (CheckRoomInfo(value.Rooms[i0]) is { } problem24)
+            if (CheckRoomInfo(value.Rooms[i0]) is { } problem28)
             {
-                return Nest("rooms" + "[" + i0 + "]", problem24);
+                return Nest("rooms" + "[" + i0 + "]", problem28);
             }
         }
         
@@ -2525,9 +3254,9 @@ public static class ProtocolValidation
             return "room" + ": " + "required struct is missing";
         }
         
-        if (CheckRoomInfo(value.Room) is { } problem25)
+        if (CheckRoomInfo(value.Room) is { } problem29)
         {
-            return Nest("room", problem25);
+            return Nest("room", problem29);
         }
         
         if (value.PlayerId < 1 || value.PlayerId > 2147483647)
@@ -2557,22 +3286,22 @@ public static class ProtocolValidation
                 return "componentNames" + "[" + i0 + "]" + ": " + "required struct is missing";
             }
         
-            if (CheckComponentName(value.ComponentNames[i0]) is { } problem26)
+            if (CheckComponentName(value.ComponentNames[i0]) is { } problem30)
             {
-                return Nest("componentNames" + "[" + i0 + "]", problem26);
+                return Nest("componentNames" + "[" + i0 + "]", problem30);
             }
         }
         
-        if (value.Spawn is { } present27)
+        if (value.Spawn is { } present31)
         {
-            if (present27 is null)
+            if (present31 is null)
             {
                 return "spawn" + ": " + "required struct is missing";
             }
             
-            if (CheckNetTransform(present27) is { } problem28)
+            if (CheckNetTransform(present31) is { } problem32)
             {
-                return Nest("spawn", problem28);
+                return Nest("spawn", problem32);
             }
             
         }
@@ -2669,9 +3398,9 @@ public static class ProtocolValidation
                 return "componentNames" + "[" + i0 + "]" + ": " + "required struct is missing";
             }
         
-            if (CheckComponentName(value.ComponentNames[i0]) is { } problem29)
+            if (CheckComponentName(value.ComponentNames[i0]) is { } problem33)
             {
-                return Nest("componentNames" + "[" + i0 + "]", problem29);
+                return Nest("componentNames" + "[" + i0 + "]", problem33);
             }
         }
         
@@ -2692,9 +3421,9 @@ public static class ProtocolValidation
                 return "spawns" + "[" + i0 + "]" + ": " + "required struct is missing";
             }
         
-            if (CheckEntitySpawn(value.Spawns[i0]) is { } problem30)
+            if (CheckEntitySpawn(value.Spawns[i0]) is { } problem34)
             {
-                return Nest("spawns" + "[" + i0 + "]", problem30);
+                return Nest("spawns" + "[" + i0 + "]", problem34);
             }
         }
         
@@ -2715,9 +3444,9 @@ public static class ProtocolValidation
                 return "updates" + "[" + i0 + "]" + ": " + "required struct is missing";
             }
         
-            if (CheckEntityUpdate(value.Updates[i0]) is { } problem31)
+            if (CheckEntityUpdate(value.Updates[i0]) is { } problem35)
             {
-                return Nest("updates" + "[" + i0 + "]", problem31);
+                return Nest("updates" + "[" + i0 + "]", problem35);
             }
         }
         
@@ -2766,9 +3495,9 @@ public static class ProtocolValidation
                 return "entities" + "[" + i0 + "]" + ": " + "required struct is missing";
             }
         
-            if (CheckOwnedEntityState(value.Entities[i0]) is { } problem32)
+            if (CheckOwnedEntityState(value.Entities[i0]) is { } problem36)
             {
-                return Nest("entities" + "[" + i0 + "]", problem32);
+                return Nest("entities" + "[" + i0 + "]", problem36);
             }
         }
         
@@ -2792,9 +3521,9 @@ public static class ProtocolValidation
             return "transform" + ": " + "required struct is missing";
         }
         
-        if (CheckNetTransform(value.Transform) is { } problem33)
+        if (CheckNetTransform(value.Transform) is { } problem37)
         {
-            return Nest("transform", problem33);
+            return Nest("transform", problem37);
         }
         
         if (value.Velocity is null)
@@ -2802,9 +3531,9 @@ public static class ProtocolValidation
             return "velocity" + ": " + "required struct is missing";
         }
         
-        if (CheckNetVector(value.Velocity) is { } problem34)
+        if (CheckNetVector(value.Velocity) is { } problem38)
         {
-            return Nest("velocity", problem34);
+            return Nest("velocity", problem38);
         }
         
         return null;
@@ -2887,16 +3616,16 @@ public static class ProtocolValidation
             return "payload" + ": " + value.Payload.Length + " bytes exceed the limit of 16384";
         }
         
-        if (value.Error is { } present35)
+        if (value.Error is { } present39)
         {
-            if (present35 is null)
+            if (present39 is null)
             {
                 return "error" + ": " + "required struct is missing";
             }
             
-            if (CheckGameError(present35) is { } problem36)
+            if (CheckGameError(present39) is { } problem40)
             {
-                return Nest("error", problem36);
+                return Nest("error", problem40);
             }
             
         }
@@ -3036,16 +3765,16 @@ public static class ProtocolValidation
             return "code" + ": " + "string of " + value.Code.Length + " characters exceeds 16";
         }
         
-        if (value.State is { } present37)
+        if (value.State is { } present41)
         {
-            if (present37 is null)
+            if (present41 is null)
             {
                 return "state" + ": " + "required struct is missing";
             }
             
-            if (CheckEntityState(present37) is { } problem38)
+            if (CheckEntityState(present41) is { } problem42)
             {
-                return Nest("state", problem38);
+                return Nest("state", problem42);
             }
             
         }
@@ -3082,9 +3811,9 @@ public static class ProtocolValidation
                 return "ops" + "[" + i0 + "]" + ": " + "required struct is missing";
             }
         
-            if (CheckEditOp(value.Ops[i0]) is { } problem39)
+            if (CheckEditOp(value.Ops[i0]) is { } problem43)
             {
-                return Nest("ops" + "[" + i0 + "]", problem39);
+                return Nest("ops" + "[" + i0 + "]", problem43);
             }
         }
         
@@ -3168,18 +3897,180 @@ public static class ProtocolValidation
             return "worldId" + ": " + "string of " + value.WorldId.Length + " characters exceeds 128";
         }
         
-        if (value.Spawn is { } present40)
+        if (value.Spawn is { } present44)
         {
-            if (present40 is null)
+            if (present44 is null)
             {
                 return "spawn" + ": " + "required struct is missing";
             }
             
-            if (CheckNetTransform(present40) is { } problem41)
+            if (CheckNetTransform(present44) is { } problem45)
             {
-                return Nest("spawn", problem41);
+                return Nest("spawn", problem45);
             }
             
+        }
+        
+        return null;
+    }
+
+    private static string? CheckCriticalData(CriticalData value)
+    {
+        if (value.WorldId is null)
+        {
+            return "worldId" + ": " + "required";
+        }
+        
+        if (value.WorldId.Length > 128)
+        {
+            return "worldId" + ": " + "string of " + value.WorldId.Length + " characters exceeds 128";
+        }
+        
+        if (value.Level is null)
+        {
+            return "level" + ": " + "required";
+        }
+        
+        if (value.Level.Length > 128)
+        {
+            return "level" + ": " + "string of " + value.Level.Length + " characters exceeds 128";
+        }
+        
+        if (value.Revision < 1u || value.Revision > 4294967295u)
+        {
+            return "revision" + ": " + value.Revision + " is outside 1..4294967295";
+        }
+        
+        if (value.Recipe is null)
+        {
+            return "recipe" + ": " + "required";
+        }
+        
+        if (value.Recipe.Length > 128)
+        {
+            return "recipe" + ": " + "string of " + value.Recipe.Length + " characters exceeds 128";
+        }
+        
+        if (value.Outputs is null)
+        {
+            return "outputs" + ": " + "required";
+        }
+        
+        if (value.Outputs.Length > 16)
+        {
+            return "outputs" + ": " + value.Outputs.Length + " items exceed the limit of 16";
+        }
+        
+        for (int i0 = 0; i0 < value.Outputs.Length; i0++)
+        {
+            if (value.Outputs[i0] is null)
+            {
+                return "outputs" + "[" + i0 + "]" + ": " + "required struct is missing";
+            }
+        
+            if (CheckCriticalOutput(value.Outputs[i0]) is { } problem46)
+            {
+                return Nest("outputs" + "[" + i0 + "]", problem46);
+            }
+        }
+        
+        return null;
+    }
+
+    private static string? CheckCriticalUnavailable(CriticalUnavailable value)
+    {
+        if (value.WorldId is null)
+        {
+            return "worldId" + ": " + "required";
+        }
+        
+        if (value.WorldId.Length > 128)
+        {
+            return "worldId" + ": " + "string of " + value.WorldId.Length + " characters exceeds 128";
+        }
+        
+        if (value.Level is null)
+        {
+            return "level" + ": " + "required";
+        }
+        
+        if (value.Level.Length > 128)
+        {
+            return "level" + ": " + "string of " + value.Level.Length + " characters exceeds 128";
+        }
+        
+        if (value.Code is null)
+        {
+            return "code" + ": " + "required";
+        }
+        
+        if (value.Code.Length > 16)
+        {
+            return "code" + ": " + "string of " + value.Code.Length + " characters exceeds 16";
+        }
+        
+        if (value.Message is null)
+        {
+            return "message" + ": " + "required";
+        }
+        
+        if (value.Message.Length > 512)
+        {
+            return "message" + ": " + "string of " + value.Message.Length + " characters exceeds 512";
+        }
+        
+        return null;
+    }
+
+    private static string? CheckCriticalParams(CriticalParams value)
+    {
+        if (value.RequestId < 1u || value.RequestId > 4294967295u)
+        {
+            return "requestId" + ": " + value.RequestId + " is outside 1..4294967295";
+        }
+        
+        if (value.Level is null)
+        {
+            return "level" + ": " + "required";
+        }
+        
+        if (value.Level.Length > 128)
+        {
+            return "level" + ": " + "string of " + value.Level.Length + " characters exceeds 128";
+        }
+        
+        if (value.Recipe is { } present47)
+        {
+            if (present47 is null)
+            {
+                return "recipe" + ": " + "required struct is missing";
+            }
+            
+            if (CheckLevelRecipeSetting(present47) is { } problem48)
+            {
+                return Nest("recipe", problem48);
+            }
+            
+        }
+        
+        return null;
+    }
+
+    private static string? CheckCriticalParamsResult(CriticalParamsResult value)
+    {
+        if (value.RequestId < 1u || value.RequestId > 4294967295u)
+        {
+            return "requestId" + ": " + value.RequestId + " is outside 1..4294967295";
+        }
+        
+        if (value.Code is null)
+        {
+            return "code" + ": " + "required";
+        }
+        
+        if (value.Code.Length > 16)
+        {
+            return "code" + ": " + "string of " + value.Code.Length + " characters exceeds 16";
         }
         
         return null;
@@ -3348,6 +4239,26 @@ public static class ProtocolJson
                 writer.WritePropertyName("data");
                 WriteLevelStart(writer, value);
                 break;
+            case CriticalData value:
+                writer.WriteString("type", "CriticalData");
+                writer.WritePropertyName("data");
+                WriteCriticalData(writer, value);
+                break;
+            case CriticalUnavailable value:
+                writer.WriteString("type", "CriticalUnavailable");
+                writer.WritePropertyName("data");
+                WriteCriticalUnavailable(writer, value);
+                break;
+            case CriticalParams value:
+                writer.WriteString("type", "CriticalParams");
+                writer.WritePropertyName("data");
+                WriteCriticalParams(writer, value);
+                break;
+            case CriticalParamsResult value:
+                writer.WriteString("type", "CriticalParamsResult");
+                writer.WritePropertyName("data");
+                WriteCriticalParamsResult(writer, value);
+                break;
         }
 
         writer.WriteEndObject();
@@ -3430,6 +4341,10 @@ public static class ProtocolJson
                 "LevelChange" => ReadLevelChange(data, "LevelChange"),
                 "LevelReady" => ReadLevelReady(data, "LevelReady"),
                 "LevelStart" => ReadLevelStart(data, "LevelStart"),
+                "CriticalData" => ReadCriticalData(data, "CriticalData"),
+                "CriticalUnavailable" => ReadCriticalUnavailable(data, "CriticalUnavailable"),
+                "CriticalParams" => ReadCriticalParams(data, "CriticalParams"),
+                "CriticalParamsResult" => ReadCriticalParamsResult(data, "CriticalParamsResult"),
                 _ => throw new ProtocolMessageException("type", "unknown message type \"" + type + "\""),
             };
             ProtocolValidation.ThrowIfInvalid(message);
@@ -3654,6 +4569,28 @@ public static class ProtocolJson
             "restart" => LevelChangeReason.Restart,
             "roundEnd" => LevelChangeReason.RoundEnd,
             _ => throw new ProtocolMessageException(path, "expected a LevelChangeReason name"),
+        };
+    }
+
+    private static string NameOf(ProxyKind value) => value switch
+    {
+        ProxyKind.None => "none",
+        ProxyKind.Box => "box",
+        ProxyKind.Sphere => "sphere",
+        ProxyKind.Capsule => "capsule",
+        _ => ((int)value).ToString(System.Globalization.CultureInfo.InvariantCulture),
+    };
+
+    private static ProxyKind ReadProxyKind(JsonElement element, string path)
+    {
+        string? name = element.ValueKind == JsonValueKind.String ? element.GetString() : null;
+        return name switch
+        {
+            "none" => ProxyKind.None,
+            "box" => ProxyKind.Box,
+            "sphere" => ProxyKind.Sphere,
+            "capsule" => ProxyKind.Capsule,
+            _ => throw new ProtocolMessageException(path, "expected a ProxyKind name"),
         };
     }
 
@@ -4431,6 +5368,155 @@ public static class ProtocolJson
         return value;
     }
 
+    private static void WriteCriticalOutput(Utf8JsonWriter writer, CriticalOutput value)
+    {
+        writer.WriteStartObject();
+        writer.WritePropertyName("stepId");
+        writer.WriteStringValue(value.StepId);
+        writer.WritePropertyName("generator");
+        writer.WriteStringValue(value.Generator);
+        writer.WritePropertyName("generatorVersion");
+        writer.WriteNumberValue(value.GeneratorVersion);
+        writer.WritePropertyName("seed");
+        writer.WriteNumberValue(value.Seed);
+        writer.WritePropertyName("dataTag");
+        writer.WriteNumberValue(value.DataTag);
+        writer.WritePropertyName("payload");
+        writer.WriteBase64StringValue(value.Payload);
+        writer.WriteEndObject();
+    }
+
+    private static CriticalOutput ReadCriticalOutput(JsonElement element, string path)
+    {
+        if (element.ValueKind == JsonValueKind.Undefined)
+        {
+            return new CriticalOutput();
+        }
+
+        if (element.ValueKind != JsonValueKind.Object)
+        {
+            throw new ProtocolMessageException(path, "expected an object");
+        }
+
+        var value = new CriticalOutput();
+        if (element.TryGetProperty("stepId", out var stepIdElement))
+        {
+            value.StepId = ReadString(stepIdElement, path + ".stepId");
+        }
+
+        if (element.TryGetProperty("generator", out var generatorElement))
+        {
+            value.Generator = ReadString(generatorElement, path + ".generator");
+        }
+
+        if (element.TryGetProperty("generatorVersion", out var generatorVersionElement))
+        {
+            value.GeneratorVersion = ReadInt32(generatorVersionElement, path + ".generatorVersion");
+        }
+
+        if (element.TryGetProperty("seed", out var seedElement))
+        {
+            value.Seed = ReadUInt32(seedElement, path + ".seed");
+        }
+
+        if (element.TryGetProperty("dataTag", out var dataTagElement))
+        {
+            value.DataTag = ReadInt32(dataTagElement, path + ".dataTag");
+        }
+
+        if (element.TryGetProperty("payload", out var payloadElement))
+        {
+            value.Payload = ReadBytes(payloadElement, path + ".payload");
+        }
+
+        return value;
+    }
+
+    private static void WriteLevelRecipeSetting(Utf8JsonWriter writer, LevelRecipeSetting value)
+    {
+        writer.WriteStartObject();
+        writer.WritePropertyName("name");
+        writer.WriteStringValue(value.Name);
+        writer.WritePropertyName("seed");
+        writer.WriteNumberValue(value.Seed);
+        writer.WritePropertyName("overrides");
+        writer.WriteStartArray();
+        foreach (var item0 in value.Overrides)
+        {
+            WriteCriticalOverride(writer, item0);
+        }
+        
+        writer.WriteEndArray();
+        writer.WriteEndObject();
+    }
+
+    private static LevelRecipeSetting ReadLevelRecipeSetting(JsonElement element, string path)
+    {
+        if (element.ValueKind == JsonValueKind.Undefined)
+        {
+            return new LevelRecipeSetting();
+        }
+
+        if (element.ValueKind != JsonValueKind.Object)
+        {
+            throw new ProtocolMessageException(path, "expected an object");
+        }
+
+        var value = new LevelRecipeSetting();
+        if (element.TryGetProperty("name", out var nameElement))
+        {
+            value.Name = ReadString(nameElement, path + ".name");
+        }
+
+        if (element.TryGetProperty("seed", out var seedElement))
+        {
+            value.Seed = ReadUInt32(seedElement, path + ".seed");
+        }
+
+        if (element.TryGetProperty("overrides", out var overridesElement))
+        {
+            value.Overrides = ReadCriticalOverrideArray256(overridesElement, path + ".overrides");
+        }
+
+        return value;
+    }
+
+    private static void WriteCriticalOverride(Utf8JsonWriter writer, CriticalOverride value)
+    {
+        writer.WriteStartObject();
+        writer.WritePropertyName("key");
+        writer.WriteStringValue(value.Key);
+        writer.WritePropertyName("json");
+        writer.WriteStringValue(value.Json);
+        writer.WriteEndObject();
+    }
+
+    private static CriticalOverride ReadCriticalOverride(JsonElement element, string path)
+    {
+        if (element.ValueKind == JsonValueKind.Undefined)
+        {
+            return new CriticalOverride();
+        }
+
+        if (element.ValueKind != JsonValueKind.Object)
+        {
+            throw new ProtocolMessageException(path, "expected an object");
+        }
+
+        var value = new CriticalOverride();
+        if (element.TryGetProperty("key", out var keyElement))
+        {
+            value.Key = ReadString(keyElement, path + ".key");
+        }
+
+        if (element.TryGetProperty("json", out var jsonElement))
+        {
+            value.Json = ReadString(jsonElement, path + ".json");
+        }
+
+        return value;
+    }
+
     private static void WriteInventorySlot(Utf8JsonWriter writer, InventorySlot value)
     {
         writer.WriteStartObject();
@@ -4462,6 +5548,422 @@ public static class ProtocolJson
         if (element.TryGetProperty("count", out var countElement))
         {
             value.Count = ReadInt32(countElement, path + ".count");
+        }
+
+        return value;
+    }
+
+    private static void WriteLayoutData(Utf8JsonWriter writer, LayoutData value)
+    {
+        writer.WriteStartObject();
+        writer.WritePropertyName("cellMm");
+        writer.WriteNumberValue(value.CellMm);
+        writer.WritePropertyName("columns");
+        writer.WriteNumberValue(value.Columns);
+        writer.WritePropertyName("rows");
+        writer.WriteNumberValue(value.Rows);
+        writer.WritePropertyName("originXMm");
+        writer.WriteNumberValue(value.OriginXMm);
+        writer.WritePropertyName("originZMm");
+        writer.WriteNumberValue(value.OriginZMm);
+        writer.WritePropertyName("floorMm");
+        writer.WriteNumberValue(value.FloorMm);
+        writer.WritePropertyName("wallHeightMm");
+        writer.WriteNumberValue(value.WallHeightMm);
+        writer.WritePropertyName("cells");
+        writer.WriteBase64StringValue(value.Cells);
+        writer.WritePropertyName("rooms");
+        writer.WriteStartArray();
+        foreach (var item0 in value.Rooms)
+        {
+            WriteLayoutRoom(writer, item0);
+        }
+        
+        writer.WriteEndArray();
+        writer.WritePropertyName("floorKit");
+        writer.WriteStringValue(value.FloorKit);
+        writer.WritePropertyName("wallKit");
+        writer.WriteStringValue(value.WallKit);
+        writer.WriteEndObject();
+    }
+
+    private static LayoutData ReadLayoutData(JsonElement element, string path)
+    {
+        if (element.ValueKind == JsonValueKind.Undefined)
+        {
+            return new LayoutData();
+        }
+
+        if (element.ValueKind != JsonValueKind.Object)
+        {
+            throw new ProtocolMessageException(path, "expected an object");
+        }
+
+        var value = new LayoutData();
+        if (element.TryGetProperty("cellMm", out var cellMmElement))
+        {
+            value.CellMm = ReadInt32(cellMmElement, path + ".cellMm");
+        }
+
+        if (element.TryGetProperty("columns", out var columnsElement))
+        {
+            value.Columns = ReadInt32(columnsElement, path + ".columns");
+        }
+
+        if (element.TryGetProperty("rows", out var rowsElement))
+        {
+            value.Rows = ReadInt32(rowsElement, path + ".rows");
+        }
+
+        if (element.TryGetProperty("originXMm", out var originXMmElement))
+        {
+            value.OriginXMm = ReadInt32(originXMmElement, path + ".originXMm");
+        }
+
+        if (element.TryGetProperty("originZMm", out var originZMmElement))
+        {
+            value.OriginZMm = ReadInt32(originZMmElement, path + ".originZMm");
+        }
+
+        if (element.TryGetProperty("floorMm", out var floorMmElement))
+        {
+            value.FloorMm = ReadInt32(floorMmElement, path + ".floorMm");
+        }
+
+        if (element.TryGetProperty("wallHeightMm", out var wallHeightMmElement))
+        {
+            value.WallHeightMm = ReadInt32(wallHeightMmElement, path + ".wallHeightMm");
+        }
+
+        if (element.TryGetProperty("cells", out var cellsElement))
+        {
+            value.Cells = ReadBytes(cellsElement, path + ".cells");
+        }
+
+        if (element.TryGetProperty("rooms", out var roomsElement))
+        {
+            value.Rooms = ReadLayoutRoomArray256(roomsElement, path + ".rooms");
+        }
+
+        if (element.TryGetProperty("floorKit", out var floorKitElement))
+        {
+            value.FloorKit = ReadString(floorKitElement, path + ".floorKit");
+        }
+
+        if (element.TryGetProperty("wallKit", out var wallKitElement))
+        {
+            value.WallKit = ReadString(wallKitElement, path + ".wallKit");
+        }
+
+        return value;
+    }
+
+    private static void WriteLayoutRoom(Utf8JsonWriter writer, LayoutRoom value)
+    {
+        writer.WriteStartObject();
+        writer.WritePropertyName("id");
+        writer.WriteNumberValue(value.Id);
+        writer.WritePropertyName("x");
+        writer.WriteNumberValue(value.X);
+        writer.WritePropertyName("z");
+        writer.WriteNumberValue(value.Z);
+        writer.WritePropertyName("width");
+        writer.WriteNumberValue(value.Width);
+        writer.WritePropertyName("depth");
+        writer.WriteNumberValue(value.Depth);
+        writer.WritePropertyName("kind");
+        writer.WriteStringValue(value.Kind);
+        writer.WriteEndObject();
+    }
+
+    private static LayoutRoom ReadLayoutRoom(JsonElement element, string path)
+    {
+        if (element.ValueKind == JsonValueKind.Undefined)
+        {
+            return new LayoutRoom();
+        }
+
+        if (element.ValueKind != JsonValueKind.Object)
+        {
+            throw new ProtocolMessageException(path, "expected an object");
+        }
+
+        var value = new LayoutRoom();
+        if (element.TryGetProperty("id", out var idElement))
+        {
+            value.Id = ReadInt32(idElement, path + ".id");
+        }
+
+        if (element.TryGetProperty("x", out var xElement))
+        {
+            value.X = ReadInt32(xElement, path + ".x");
+        }
+
+        if (element.TryGetProperty("z", out var zElement))
+        {
+            value.Z = ReadInt32(zElement, path + ".z");
+        }
+
+        if (element.TryGetProperty("width", out var widthElement))
+        {
+            value.Width = ReadInt32(widthElement, path + ".width");
+        }
+
+        if (element.TryGetProperty("depth", out var depthElement))
+        {
+            value.Depth = ReadInt32(depthElement, path + ".depth");
+        }
+
+        if (element.TryGetProperty("kind", out var kindElement))
+        {
+            value.Kind = ReadString(kindElement, path + ".kind");
+        }
+
+        return value;
+    }
+
+    private static void WritePlacementData(Utf8JsonWriter writer, PlacementData value)
+    {
+        writer.WriteStartObject();
+        writer.WritePropertyName("objects");
+        writer.WriteStartArray();
+        foreach (var item0 in value.Objects)
+        {
+            WriteGameplayObject(writer, item0);
+        }
+        
+        writer.WriteEndArray();
+        writer.WriteEndObject();
+    }
+
+    private static PlacementData ReadPlacementData(JsonElement element, string path)
+    {
+        if (element.ValueKind == JsonValueKind.Undefined)
+        {
+            return new PlacementData();
+        }
+
+        if (element.ValueKind != JsonValueKind.Object)
+        {
+            throw new ProtocolMessageException(path, "expected an object");
+        }
+
+        var value = new PlacementData();
+        if (element.TryGetProperty("objects", out var objectsElement))
+        {
+            value.Objects = ReadGameplayObjectArray1024(objectsElement, path + ".objects");
+        }
+
+        return value;
+    }
+
+    private static void WriteGameplayObject(Utf8JsonWriter writer, GameplayObject value)
+    {
+        writer.WriteStartObject();
+        writer.WritePropertyName("id");
+        writer.WriteNumberValue(value.Id);
+        writer.WritePropertyName("type");
+        writer.WriteStringValue(value.Type);
+        writer.WritePropertyName("recipe");
+        writer.WriteStringValue(value.Recipe);
+        writer.WritePropertyName("xMm");
+        writer.WriteNumberValue(value.XMm);
+        writer.WritePropertyName("yMm");
+        writer.WriteNumberValue(value.YMm);
+        writer.WritePropertyName("zMm");
+        writer.WriteNumberValue(value.ZMm);
+        writer.WritePropertyName("yawMdeg");
+        writer.WriteNumberValue(value.YawMdeg);
+        writer.WritePropertyName("variantSeed");
+        writer.WriteNumberValue(value.VariantSeed);
+        writer.WritePropertyName("proxy");
+        WriteProxyShape(writer, value.Proxy);
+        writer.WritePropertyName("loot");
+        writer.WriteStringValue(value.Loot);
+        writer.WriteEndObject();
+    }
+
+    private static GameplayObject ReadGameplayObject(JsonElement element, string path)
+    {
+        if (element.ValueKind == JsonValueKind.Undefined)
+        {
+            return new GameplayObject();
+        }
+
+        if (element.ValueKind != JsonValueKind.Object)
+        {
+            throw new ProtocolMessageException(path, "expected an object");
+        }
+
+        var value = new GameplayObject();
+        if (element.TryGetProperty("id", out var idElement))
+        {
+            value.Id = ReadUInt32(idElement, path + ".id");
+        }
+
+        if (element.TryGetProperty("type", out var typeElement))
+        {
+            value.Type = ReadString(typeElement, path + ".type");
+        }
+
+        if (element.TryGetProperty("recipe", out var recipeElement))
+        {
+            value.Recipe = ReadString(recipeElement, path + ".recipe");
+        }
+
+        if (element.TryGetProperty("xMm", out var xMmElement))
+        {
+            value.XMm = ReadInt32(xMmElement, path + ".xMm");
+        }
+
+        if (element.TryGetProperty("yMm", out var yMmElement))
+        {
+            value.YMm = ReadInt32(yMmElement, path + ".yMm");
+        }
+
+        if (element.TryGetProperty("zMm", out var zMmElement))
+        {
+            value.ZMm = ReadInt32(zMmElement, path + ".zMm");
+        }
+
+        if (element.TryGetProperty("yawMdeg", out var yawMdegElement))
+        {
+            value.YawMdeg = ReadInt32(yawMdegElement, path + ".yawMdeg");
+        }
+
+        if (element.TryGetProperty("variantSeed", out var variantSeedElement))
+        {
+            value.VariantSeed = ReadUInt32(variantSeedElement, path + ".variantSeed");
+        }
+
+        if (element.TryGetProperty("proxy", out var proxyElement))
+        {
+            value.Proxy = ReadProxyShape(proxyElement, path + ".proxy");
+        }
+
+        if (element.TryGetProperty("loot", out var lootElement))
+        {
+            value.Loot = ReadString(lootElement, path + ".loot");
+        }
+
+        return value;
+    }
+
+    private static void WriteProxyShape(Utf8JsonWriter writer, ProxyShape value)
+    {
+        writer.WriteStartObject();
+        writer.WritePropertyName("kind");
+        writer.WriteStringValue(NameOf(value.Kind));
+        writer.WritePropertyName("xMm");
+        writer.WriteNumberValue(value.XMm);
+        writer.WritePropertyName("yMm");
+        writer.WriteNumberValue(value.YMm);
+        writer.WritePropertyName("zMm");
+        writer.WriteNumberValue(value.ZMm);
+        writer.WriteEndObject();
+    }
+
+    private static ProxyShape ReadProxyShape(JsonElement element, string path)
+    {
+        if (element.ValueKind == JsonValueKind.Undefined)
+        {
+            return new ProxyShape();
+        }
+
+        if (element.ValueKind != JsonValueKind.Object)
+        {
+            throw new ProtocolMessageException(path, "expected an object");
+        }
+
+        var value = new ProxyShape();
+        if (element.TryGetProperty("kind", out var kindElement))
+        {
+            value.Kind = ReadProxyKind(kindElement, path + ".kind");
+        }
+
+        if (element.TryGetProperty("xMm", out var xMmElement))
+        {
+            value.XMm = ReadInt32(xMmElement, path + ".xMm");
+        }
+
+        if (element.TryGetProperty("yMm", out var yMmElement))
+        {
+            value.YMm = ReadInt32(yMmElement, path + ".yMm");
+        }
+
+        if (element.TryGetProperty("zMm", out var zMmElement))
+        {
+            value.ZMm = ReadInt32(zMmElement, path + ".zMm");
+        }
+
+        return value;
+    }
+
+    private static void WriteTerrainData(Utf8JsonWriter writer, TerrainData value)
+    {
+        writer.WriteStartObject();
+        writer.WritePropertyName("samples");
+        writer.WriteNumberValue(value.Samples);
+        writer.WritePropertyName("baseMm");
+        writer.WriteNumberValue(value.BaseMm);
+        writer.WritePropertyName("stepMm");
+        writer.WriteNumberValue(value.StepMm);
+        writer.WritePropertyName("heights");
+        writer.WriteBase64StringValue(value.Heights);
+        writer.WritePropertyName("materials");
+        writer.WriteBase64StringValue(value.Materials);
+        writer.WritePropertyName("materialNames");
+        writer.WriteStartArray();
+        foreach (var item0 in value.MaterialNames)
+        {
+            writer.WriteStringValue(item0);
+        }
+        
+        writer.WriteEndArray();
+        writer.WriteEndObject();
+    }
+
+    private static TerrainData ReadTerrainData(JsonElement element, string path)
+    {
+        if (element.ValueKind == JsonValueKind.Undefined)
+        {
+            return new TerrainData();
+        }
+
+        if (element.ValueKind != JsonValueKind.Object)
+        {
+            throw new ProtocolMessageException(path, "expected an object");
+        }
+
+        var value = new TerrainData();
+        if (element.TryGetProperty("samples", out var samplesElement))
+        {
+            value.Samples = ReadInt32(samplesElement, path + ".samples");
+        }
+
+        if (element.TryGetProperty("baseMm", out var baseMmElement))
+        {
+            value.BaseMm = ReadInt32(baseMmElement, path + ".baseMm");
+        }
+
+        if (element.TryGetProperty("stepMm", out var stepMmElement))
+        {
+            value.StepMm = ReadInt32(stepMmElement, path + ".stepMm");
+        }
+
+        if (element.TryGetProperty("heights", out var heightsElement))
+        {
+            value.Heights = ReadBytes(heightsElement, path + ".heights");
+        }
+
+        if (element.TryGetProperty("materials", out var materialsElement))
+        {
+            value.Materials = ReadBytes(materialsElement, path + ".materials");
+        }
+
+        if (element.TryGetProperty("materialNames", out var materialNamesElement))
+        {
+            value.MaterialNames = ReadStringArray16(materialNamesElement, path + ".materialNames");
         }
 
         return value;
@@ -6129,6 +7631,255 @@ public static class ProtocolJson
         return value;
     }
 
+    private static void WriteCriticalData(Utf8JsonWriter writer, CriticalData value)
+    {
+        writer.WriteStartObject();
+        writer.WritePropertyName("worldId");
+        writer.WriteStringValue(value.WorldId);
+        writer.WritePropertyName("level");
+        writer.WriteStringValue(value.Level);
+        writer.WritePropertyName("chunkX");
+        writer.WriteNumberValue(value.ChunkX);
+        writer.WritePropertyName("chunkZ");
+        writer.WriteNumberValue(value.ChunkZ);
+        writer.WritePropertyName("revision");
+        writer.WriteNumberValue(value.Revision);
+        writer.WritePropertyName("recipe");
+        writer.WriteStringValue(value.Recipe);
+        writer.WritePropertyName("outputs");
+        writer.WriteStartArray();
+        foreach (var item0 in value.Outputs)
+        {
+            WriteCriticalOutput(writer, item0);
+        }
+        
+        writer.WriteEndArray();
+        writer.WriteEndObject();
+    }
+
+    private static CriticalData ReadCriticalData(JsonElement element, string path)
+    {
+        if (element.ValueKind == JsonValueKind.Undefined)
+        {
+            return new CriticalData();
+        }
+
+        if (element.ValueKind != JsonValueKind.Object)
+        {
+            throw new ProtocolMessageException(path, "expected an object");
+        }
+
+        var value = new CriticalData();
+        if (element.TryGetProperty("worldId", out var worldIdElement))
+        {
+            value.WorldId = ReadString(worldIdElement, path + ".worldId");
+        }
+
+        if (element.TryGetProperty("level", out var levelElement))
+        {
+            value.Level = ReadString(levelElement, path + ".level");
+        }
+
+        if (element.TryGetProperty("chunkX", out var chunkXElement))
+        {
+            value.ChunkX = ReadInt32(chunkXElement, path + ".chunkX");
+        }
+
+        if (element.TryGetProperty("chunkZ", out var chunkZElement))
+        {
+            value.ChunkZ = ReadInt32(chunkZElement, path + ".chunkZ");
+        }
+
+        if (element.TryGetProperty("revision", out var revisionElement))
+        {
+            value.Revision = ReadUInt32(revisionElement, path + ".revision");
+        }
+
+        if (element.TryGetProperty("recipe", out var recipeElement))
+        {
+            value.Recipe = ReadString(recipeElement, path + ".recipe");
+        }
+
+        if (element.TryGetProperty("outputs", out var outputsElement))
+        {
+            value.Outputs = ReadCriticalOutputArray16(outputsElement, path + ".outputs");
+        }
+
+        return value;
+    }
+
+    private static void WriteCriticalUnavailable(Utf8JsonWriter writer, CriticalUnavailable value)
+    {
+        writer.WriteStartObject();
+        writer.WritePropertyName("worldId");
+        writer.WriteStringValue(value.WorldId);
+        writer.WritePropertyName("level");
+        writer.WriteStringValue(value.Level);
+        writer.WritePropertyName("chunkX");
+        writer.WriteNumberValue(value.ChunkX);
+        writer.WritePropertyName("chunkZ");
+        writer.WriteNumberValue(value.ChunkZ);
+        writer.WritePropertyName("revision");
+        writer.WriteNumberValue(value.Revision);
+        writer.WritePropertyName("code");
+        writer.WriteStringValue(value.Code);
+        writer.WritePropertyName("message");
+        writer.WriteStringValue(value.Message);
+        writer.WriteEndObject();
+    }
+
+    private static CriticalUnavailable ReadCriticalUnavailable(JsonElement element, string path)
+    {
+        if (element.ValueKind == JsonValueKind.Undefined)
+        {
+            return new CriticalUnavailable();
+        }
+
+        if (element.ValueKind != JsonValueKind.Object)
+        {
+            throw new ProtocolMessageException(path, "expected an object");
+        }
+
+        var value = new CriticalUnavailable();
+        if (element.TryGetProperty("worldId", out var worldIdElement))
+        {
+            value.WorldId = ReadString(worldIdElement, path + ".worldId");
+        }
+
+        if (element.TryGetProperty("level", out var levelElement))
+        {
+            value.Level = ReadString(levelElement, path + ".level");
+        }
+
+        if (element.TryGetProperty("chunkX", out var chunkXElement))
+        {
+            value.ChunkX = ReadInt32(chunkXElement, path + ".chunkX");
+        }
+
+        if (element.TryGetProperty("chunkZ", out var chunkZElement))
+        {
+            value.ChunkZ = ReadInt32(chunkZElement, path + ".chunkZ");
+        }
+
+        if (element.TryGetProperty("revision", out var revisionElement))
+        {
+            value.Revision = ReadUInt32(revisionElement, path + ".revision");
+        }
+
+        if (element.TryGetProperty("code", out var codeElement))
+        {
+            value.Code = ReadString(codeElement, path + ".code");
+        }
+
+        if (element.TryGetProperty("message", out var messageElement))
+        {
+            value.Message = ReadString(messageElement, path + ".message");
+        }
+
+        return value;
+    }
+
+    private static void WriteCriticalParams(Utf8JsonWriter writer, CriticalParams value)
+    {
+        writer.WriteStartObject();
+        writer.WritePropertyName("requestId");
+        writer.WriteNumberValue(value.RequestId);
+        writer.WritePropertyName("level");
+        writer.WriteStringValue(value.Level);
+        writer.WritePropertyName("recipe");
+        if (value.Recipe is { } present12)
+        {
+            WriteLevelRecipeSetting(writer, present12);
+        }
+        else
+        {
+            writer.WriteNullValue();
+        }
+        
+        writer.WriteEndObject();
+    }
+
+    private static CriticalParams ReadCriticalParams(JsonElement element, string path)
+    {
+        if (element.ValueKind == JsonValueKind.Undefined)
+        {
+            return new CriticalParams();
+        }
+
+        if (element.ValueKind != JsonValueKind.Object)
+        {
+            throw new ProtocolMessageException(path, "expected an object");
+        }
+
+        var value = new CriticalParams();
+        if (element.TryGetProperty("requestId", out var requestIdElement))
+        {
+            value.RequestId = ReadUInt32(requestIdElement, path + ".requestId");
+        }
+
+        if (element.TryGetProperty("level", out var levelElement))
+        {
+            value.Level = ReadString(levelElement, path + ".level");
+        }
+
+        if (element.TryGetProperty("recipe", out var recipeElement))
+        {
+            value.Recipe = recipeElement.ValueKind == JsonValueKind.Null ? null : ReadLevelRecipeSetting(recipeElement, path + ".recipe");
+        }
+
+        return value;
+    }
+
+    private static void WriteCriticalParamsResult(Utf8JsonWriter writer, CriticalParamsResult value)
+    {
+        writer.WriteStartObject();
+        writer.WritePropertyName("requestId");
+        writer.WriteNumberValue(value.RequestId);
+        writer.WritePropertyName("ok");
+        writer.WriteBooleanValue(value.Ok);
+        writer.WritePropertyName("code");
+        writer.WriteStringValue(value.Code);
+        writer.WritePropertyName("revision");
+        writer.WriteNumberValue(value.Revision);
+        writer.WriteEndObject();
+    }
+
+    private static CriticalParamsResult ReadCriticalParamsResult(JsonElement element, string path)
+    {
+        if (element.ValueKind == JsonValueKind.Undefined)
+        {
+            return new CriticalParamsResult();
+        }
+
+        if (element.ValueKind != JsonValueKind.Object)
+        {
+            throw new ProtocolMessageException(path, "expected an object");
+        }
+
+        var value = new CriticalParamsResult();
+        if (element.TryGetProperty("requestId", out var requestIdElement))
+        {
+            value.RequestId = ReadUInt32(requestIdElement, path + ".requestId");
+        }
+
+        if (element.TryGetProperty("ok", out var okElement))
+        {
+            value.Ok = ReadBool(okElement, path + ".ok");
+        }
+
+        if (element.TryGetProperty("code", out var codeElement))
+        {
+            value.Code = ReadString(codeElement, path + ".code");
+        }
+
+        if (element.TryGetProperty("revision", out var revisionElement))
+        {
+            value.Revision = ReadUInt32(revisionElement, path + ".revision");
+        }
+
+        return value;
+    }
+
     private static ComponentBlob[] ReadComponentBlobArray64(JsonElement element, string path)
     {
         if (element.ValueKind != JsonValueKind.Array)
@@ -6195,6 +7946,102 @@ public static class ProtocolJson
         foreach (var item in element.EnumerateArray())
         {
             items[index] = ReadGameErrorParam(item, path + "[" + index + "]");
+            index++;
+        }
+
+        return items;
+    }
+
+    private static CriticalOverride[] ReadCriticalOverrideArray256(JsonElement element, string path)
+    {
+        if (element.ValueKind != JsonValueKind.Array)
+        {
+            throw new ProtocolMessageException(path, "expected an array");
+        }
+
+        int length = element.GetArrayLength();
+        if (length > 256)
+        {
+            throw new ProtocolMessageException(path, length + " items exceed the limit of 256");
+        }
+
+        var items = new CriticalOverride[length];
+        int index = 0;
+        foreach (var item in element.EnumerateArray())
+        {
+            items[index] = ReadCriticalOverride(item, path + "[" + index + "]");
+            index++;
+        }
+
+        return items;
+    }
+
+    private static LayoutRoom[] ReadLayoutRoomArray256(JsonElement element, string path)
+    {
+        if (element.ValueKind != JsonValueKind.Array)
+        {
+            throw new ProtocolMessageException(path, "expected an array");
+        }
+
+        int length = element.GetArrayLength();
+        if (length > 256)
+        {
+            throw new ProtocolMessageException(path, length + " items exceed the limit of 256");
+        }
+
+        var items = new LayoutRoom[length];
+        int index = 0;
+        foreach (var item in element.EnumerateArray())
+        {
+            items[index] = ReadLayoutRoom(item, path + "[" + index + "]");
+            index++;
+        }
+
+        return items;
+    }
+
+    private static GameplayObject[] ReadGameplayObjectArray1024(JsonElement element, string path)
+    {
+        if (element.ValueKind != JsonValueKind.Array)
+        {
+            throw new ProtocolMessageException(path, "expected an array");
+        }
+
+        int length = element.GetArrayLength();
+        if (length > 1024)
+        {
+            throw new ProtocolMessageException(path, length + " items exceed the limit of 1024");
+        }
+
+        var items = new GameplayObject[length];
+        int index = 0;
+        foreach (var item in element.EnumerateArray())
+        {
+            items[index] = ReadGameplayObject(item, path + "[" + index + "]");
+            index++;
+        }
+
+        return items;
+    }
+
+    private static string[] ReadStringArray16(JsonElement element, string path)
+    {
+        if (element.ValueKind != JsonValueKind.Array)
+        {
+            throw new ProtocolMessageException(path, "expected an array");
+        }
+
+        int length = element.GetArrayLength();
+        if (length > 16)
+        {
+            throw new ProtocolMessageException(path, length + " items exceed the limit of 16");
+        }
+
+        var items = new string[length];
+        int index = 0;
+        foreach (var item in element.EnumerateArray())
+        {
+            items[index] = ReadString(item, path + "[" + index + "]");
             index++;
         }
 
@@ -6387,6 +8234,30 @@ public static class ProtocolJson
         foreach (var item in element.EnumerateArray())
         {
             items[index] = ReadEditOp(item, path + "[" + index + "]");
+            index++;
+        }
+
+        return items;
+    }
+
+    private static CriticalOutput[] ReadCriticalOutputArray16(JsonElement element, string path)
+    {
+        if (element.ValueKind != JsonValueKind.Array)
+        {
+            throw new ProtocolMessageException(path, "expected an array");
+        }
+
+        int length = element.GetArrayLength();
+        if (length > 16)
+        {
+            throw new ProtocolMessageException(path, length + " items exceed the limit of 16");
+        }
+
+        var items = new CriticalOutput[length];
+        int index = 0;
+        foreach (var item in element.EnumerateArray())
+        {
+            items[index] = ReadCriticalOutput(item, path + "[" + index + "]");
             index++;
         }
 

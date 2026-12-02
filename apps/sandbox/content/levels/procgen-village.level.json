@@ -1,7 +1,7 @@
 {
   "$schema": "../schemas/level.schema.json",
   "type": "level",
-  "formatVersion": 3,
+  "formatVersion": 4,
   "id": "level.procgen-village",
   "chunk": {
     "x": 0,

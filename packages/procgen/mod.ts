@@ -45,6 +45,7 @@ export { createRecipeLibrary } from "./src/recipes/recipe_library.ts";
 
 // Components (§6.4, §9.5) and Kit Piece kinds (§9.1).
 export { RecipeComponent } from "./src/recipe_component.ts";
+export { CriticalInputComponent } from "./src/critical/critical_input_component.ts";
 export {
   KIT_CELL_MAX,
   KIT_CELL_MIN,

@@ -6,7 +6,12 @@
  * @module
  */
 
-import { type Seed, SeededRandom } from "@toyart/core";
+import { type Seed, SeededRandom, type TerrainField, terrainHeightAt } from "@toyart/core";
+import {
+  CHUNK_CENTRE_OFFSET,
+  criticalAvoidShapes,
+  firstTerrain,
+} from "../critical/critical_recipe_input.ts";
 import type { GeneratorRegistry } from "../generator_registry.ts";
 import type { GeneratedMesh } from "../mesh/mesh_data.ts";
 import { procgenErrors } from "../procgen_errors.ts";
@@ -65,6 +70,11 @@ interface Footprint {
  * variation by instanceVariation(objectSeed(stepSeed, i), placement.variation); variant v of Recipe
  * r is generated once with variantSeed(stepSeed, r, v). Critical steps without supplied output:
  * TAE7909.
+ *
+ * With `input.critical` (M12 §12.2): a critical step whose id it holds is skipped (its output is
+ * the supplied one); every step avoids the Gameplay Objects' proxies and the layout walls; with a
+ * terrain output, placed instances sit at the terrain height and points outside the terrain are
+ * dropped.
  */
 export function runRecipe(
   context: RecipeContext,
@@ -127,9 +137,11 @@ function runSteps(
 ): void {
   const outputs = new Map<string, unknown>();
   const footprints = new Map<string, Footprint[]>();
+  const criticalAvoid = criticalAvoidShapes(input.critical);
+  const terrain = firstTerrain(input.critical);
   for (const step of document.steps) {
     const seedOfStep = stepSeed(seed, step.id);
-    const avoid: AvoidShape[] = [...input.avoid];
+    const avoid: AvoidShape[] = [...input.avoid, ...criticalAvoid];
     for (const earlier of step.input.avoid) {
       for (const footprint of footprints.get(earlier) ?? []) {
         avoid.push({
@@ -165,6 +177,7 @@ function runSteps(
         asPoints(document, step, placeOn),
         overrides,
         out,
+        terrain,
       ),
     );
   }
@@ -219,7 +232,10 @@ function asPoints(document: RecipeDocument, step: RecipeStep, value: unknown): S
   });
 }
 
-/** Places the step's Recipes on every point; returns their footprints. */
+/**
+ * Places the step's Recipes on every point (on `terrain` when given, dropping points outside it);
+ * returns their footprints.
+ */
 function placeInstances(
   context: RecipeContext,
   document: RecipeDocument,
@@ -228,6 +244,7 @@ function placeInstances(
   points: ScatterPoints,
   overrides: SplitOverrides,
   out: RecipeOutputBuilder,
+  terrain: TerrainField | undefined,
 ): Footprint[] {
   const weights = step.place.map((placement) => placement.weight);
   const footprints: Footprint[] = [];
@@ -240,7 +257,12 @@ function placeInstances(
     const variation = instanceVariation(seedOfPoint, placement.variation ?? {});
     const x = points.positions[i * 2];
     const z = points.positions[i * 2 + 1];
-    out.addInstance(key, { x, y: 0, z, ...variation, rank: points.ranks[i] });
+    let y = 0;
+    if (terrain !== undefined) {
+      if (Math.abs(x) > CHUNK_CENTRE_OFFSET || Math.abs(z) > CHUNK_CENTRE_OFFSET) continue;
+      y = terrainHeightAt(terrain, x + CHUNK_CENTRE_OFFSET, z + CHUNK_CENTRE_OFFSET);
+    }
+    out.addInstance(key, { x, y, z, ...variation, rank: points.ranks[i] });
     footprints.push({ x, z, radius: footprintRadius(out.mesh(key)) * variation.scale });
   }
   return footprints;

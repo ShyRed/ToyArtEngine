@@ -75,7 +75,7 @@ export function isolationLevel(prefab: PrefabDocument, level: LevelDocument | nu
   };
   return {
     type: "level",
-    formatVersion: 3,
+    formatVersion: 4,
     id: `level.${rootId}`,
     name: "prefabIsolation",
     componentVersions: prefab.componentVersions,

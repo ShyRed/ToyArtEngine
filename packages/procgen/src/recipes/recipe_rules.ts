@@ -22,6 +22,12 @@ export const DEFAULT_PLACEMENT_VARIANTS = 4;
 export const POINTS_GENERATOR = "decorScatter";
 
 const CAMEL_CASE = /^[a-z][a-zA-Z0-9]*$/;
+
+/** Most critical steps one Recipe may have: `CriticalData` carries at most 16 outputs (M12 §5.2). */
+export const MAX_CRITICAL_STEPS = 16;
+
+/** Longest critical step id: `CriticalOutput.stepId` carries at most 32 characters (M12 §5.2). */
+export const MAX_CRITICAL_STEP_ID_LENGTH = 32;
 const UINT32_MAX = 4294967295;
 const ENVELOPE_KEYS = ["$schema", "type", "formatVersion", "id", "formerIds"];
 const BODY_KEYS = [
@@ -170,6 +176,14 @@ function checkSteps(steps: readonly unknown[], out: Problems): void {
     }
     if (step.side !== "cosmetic" && step.side !== "critical") {
       out.push({ path: `${path}.side`, message: 'expected "cosmetic" or "critical"' });
+    } else if (
+      step.side === "critical" && typeof id === "string" &&
+      id.length > MAX_CRITICAL_STEP_ID_LENGTH
+    ) {
+      out.push({
+        path: `${path}.id`,
+        message: `a critical step id has at most ${MAX_CRITICAL_STEP_ID_LENGTH} characters`,
+      });
     }
     if (typeof step.generator !== "string" || !CAMEL_CASE.test(step.generator)) {
       out.push({ path: `${path}.generator`, message: "expected a camelCase Generator name" });
@@ -182,6 +196,13 @@ function checkSteps(steps: readonly unknown[], out: Problems): void {
     checkPlacements(step, points, path, out);
     if (typeof id === "string") earlier.push(id);
   });
+  const critical = steps.filter((step) => isObject(step) && step.side === "critical").length;
+  if (critical > MAX_CRITICAL_STEPS) {
+    out.push({
+      path: "steps",
+      message: `${critical} critical steps; a Recipe has at most ${MAX_CRITICAL_STEPS}`,
+    });
+  }
 }
 
 /** Checks `input`; returns its `points` reference (null when none or invalid). */

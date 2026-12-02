@@ -27,6 +27,7 @@ export const SHIPPED_GENERATOR_NAMES: readonly string[] = [
   "plant",
   "rock",
   "scatterPoints",
+  "terrainDressing",
   "toyPrimitive",
 ];
 

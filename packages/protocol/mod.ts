@@ -1,8 +1,8 @@
 /**
  * @toyart/protocol: the protocol DSL (M09 contract §3.1, M10 contract §4.1). The engine's
  * `protocol/schema.ts` and every Game's own `protocol/schema.ts` declare their enums, structs,
- * messages (engine only), Game Actions, events, Entity messages, data tables and server-visible
- * Components with these builders; the engine codegen (`protocol/codegen.ts`) and the Game codegen
+ * messages (engine only), Game Actions, events, Entity messages, Critical Data payloads, data
+ * tables and server-visible Components with these builders; the engine codegen (`protocol/codegen.ts`) and the Game codegen
  * (`codegen.ts` of this package, CLI `game_codegen.ts`) read the declarations and write the TS and
  * C# code, the lock and the fixtures.
  *
@@ -162,6 +162,21 @@ export interface EntityMessageDef {
   readonly payload: StructDef;
 }
 
+/**
+ * A Critical Data payload type (M12 contract §3.1, §3.3): the output of a Critical Generator (C#),
+ * carried as tagged bytes in `CriticalData` and decoded by clients.
+ */
+export interface CriticalDataDef {
+  readonly kind: "criticalData";
+  /** Engine 200..299, Game ≥ 10000; shares the tag space with Game Actions, events and Entity messages. */
+  readonly tag: number;
+  /** PascalCase. */
+  readonly name: string;
+  readonly doc: string;
+  /** Named `<Name>`; a struct of the schema like any exported one (records in C#, interfaces in TS). */
+  readonly payload: StructDef;
+}
+
 /** A data table: a Data Document of rows both the client and the server read (AST-17). */
 export interface DataTableDef {
   readonly kind: "dataTable";
@@ -282,6 +297,20 @@ export function entityMessage(
     doc,
     payload: struct(`${name}Message`, `The payload of the Entity message ${name}.`, fields),
   };
+}
+
+/**
+ * A Critical Data payload type produced by a Game's own Critical Generator (C#) and decoded by
+ * its clients. Tag ≥ 10000 in a Game schema, 200–299 in the engine schema. The payload struct is
+ * named `name` itself (e.g. `TerrainData`).
+ */
+export function criticalData(
+  tag: number,
+  name: string,
+  doc: string,
+  fields: FieldMap,
+): CriticalDataDef {
+  return { kind: "criticalData", tag, name, doc, payload: struct(name, doc, fields) };
 }
 
 /**

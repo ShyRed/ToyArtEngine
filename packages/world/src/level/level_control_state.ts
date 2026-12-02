@@ -101,6 +101,8 @@ export class LevelControlState implements LevelControl {
   /** The current Level when it came from a document. */
   #resolved: ResolvedLevel | null = null;
   #lease: LevelLease | null = null;
+  /** Bumped by every Level load (code or document), not by a hot reload's in-place replace. */
+  #loadSerial = 0;
   readonly #hotReload: LevelHotReload;
 
   constructor(world: World, scheduler: TickBoundaryScheduler, onLoaded: () => void = () => {}) {
@@ -157,6 +159,15 @@ export class LevelControlState implements LevelControl {
   /** Internal seam (engine hot reload wiring): the current resolved Level, or null for code Levels. */
   get resolvedLevel(): ResolvedLevel | null {
     return this.#resolved;
+  }
+
+  /**
+   * Internal seam (engine Critical Data dressing, M12 §13.1): a number that changes with every
+   * Level load and stays the same across hot reloads of the Level or its Prefabs, which replace
+   * `document` in place. 0 before the first load.
+   */
+  get loadSerial(): number {
+    return this.#loadSerial;
   }
 
   /** Internal seam (`runLevelScript`, M08 §13.3): the current code Level, or null for documents. */
@@ -252,6 +263,7 @@ export class LevelControlState implements LevelControl {
   ): void {
     this.#current = level.name;
     this.#currentId = level.id ?? null;
+    this.#loadSerial++;
     this.#currentCode = level;
     this.#currentSpawnPoint = spawnPoint;
     this.#resolved = null;
@@ -401,6 +413,7 @@ export class LevelControlState implements LevelControl {
     }
     this.#current = level.document.name;
     this.#currentId = level.document.id;
+    this.#loadSerial++;
     this.#currentCode = null;
     this.#currentSpawnPoint = spawnPoint;
     this.#resolved = level;

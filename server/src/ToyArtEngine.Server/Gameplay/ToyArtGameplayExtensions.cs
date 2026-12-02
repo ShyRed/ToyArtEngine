@@ -11,7 +11,10 @@ namespace ToyArtEngine.Server.Gameplay;
 /// </summary>
 public static class ToyArtGameplayExtensions
 {
-    /// <summary>Registers a Game protocol (its generated <c>GameProtocol.Instance</c>).</summary>
+    /// <summary>
+    /// Registers a Game protocol (its generated <c>GameProtocol.Instance</c>), including its Critical
+    /// Data types (<see cref="IGameProtocol.RegisterCriticalData"/>, M12 §3.3).
+    /// </summary>
     /// <param name="builder">The engine builder.</param>
     /// <param name="protocol">The protocol.</param>
     /// <returns>The builder, for chaining.</returns>
@@ -19,6 +22,7 @@ public static class ToyArtGameplayExtensions
     {
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentNullException.ThrowIfNull(protocol);
+        protocol.RegisterCriticalData();
         GameplayRegistry.Of(builder).Protocols.Add(protocol);
         return builder;
     }

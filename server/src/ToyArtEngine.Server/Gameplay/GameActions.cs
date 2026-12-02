@@ -1,5 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
+using ToyArtEngine.Server.Generation.Critical;
 
 namespace ToyArtEngine.Server.Gameplay;
 
@@ -141,14 +142,28 @@ public sealed class GameActionContext
     /// <param name="serverTimeMs">The server's Unix ms at the start.</param>
     /// <param name="aborted">Cancelled at the timeout or when the Room closes.</param>
     public GameActionContext(IGameRoom room, IRoomPlayer player, uint serverTick, long serverTimeMs, CancellationToken aborted)
+        : this(room, player, serverTick, serverTimeMs, EmptyCriticalWorld.Instance, aborted)
+    {
+    }
+
+    /// <summary>Creates a context with the Room's Critical Data (the engine does this for each call).</summary>
+    /// <param name="room">The Room.</param>
+    /// <param name="player">The calling Player.</param>
+    /// <param name="serverTick">The Tick the action started in.</param>
+    /// <param name="serverTimeMs">The server's Unix ms at the start.</param>
+    /// <param name="critical">The Room's current Critical Data.</param>
+    /// <param name="aborted">Cancelled at the timeout or when the Room closes.</param>
+    public GameActionContext(IGameRoom room, IRoomPlayer player, uint serverTick, long serverTimeMs, ICriticalWorld critical, CancellationToken aborted)
     {
         ArgumentNullException.ThrowIfNull(room);
         ArgumentNullException.ThrowIfNull(player);
+        ArgumentNullException.ThrowIfNull(critical);
         Room = room;
         Player = player;
         ServerTick = serverTick;
         ServerTimeMs = serverTimeMs;
         Aborted = aborted;
+        Critical = critical;
     }
 
     /// <summary>The Room the action runs in.</summary>
@@ -165,6 +180,12 @@ public sealed class GameActionContext
 
     /// <summary>Cancelled at <c>GameActionTimeout</c> or when the Room closes.</summary>
     public CancellationToken Aborted { get; }
+
+    /// <summary>
+    /// The Room's current Critical Data (M12 §10.5): terrain heights, layout cells and Gameplay
+    /// Objects. Read on the Room thread only; never blocks. Revision 0 without Critical Data.
+    /// </summary>
+    public ICriticalWorld Critical { get; }
 }
 
 /// <summary>The engine's checks before a Rule Handler runs (SEC-08), per action.</summary>

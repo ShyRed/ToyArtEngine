@@ -37,8 +37,17 @@
         "prefab.windup-toy"
       ],
       "file": "levels/assets-demo.level.json",
-      "hash": "sha256-973c8112db685466990ab2c520b02d06ffedefb97727464cf12add00a4228b7a",
+      "hash": "sha256-447d0ec76b1f91702924f7da70dba1c2c67d68bc4a33cb1e311c63a11bb50499",
       "size": 6004
+    },
+    "level.critical-yard": {
+      "type": "level",
+      "deps": [
+        "prefab.windup-toy"
+      ],
+      "file": "levels/critical-yard.level.json",
+      "hash": "sha256-30e61d1c0dd55ba39ce05fc107de58a1af06996278a89fbc244aa407d3b6de2d",
+      "size": 970
     },
     "level.net-yard": {
       "type": "level",
@@ -48,21 +57,21 @@
         "prefab.windup-toy"
       ],
       "file": "levels/net-yard.level.json",
-      "hash": "sha256-4f49e2b758bb723e9cef8d3eeb9c911c791cfe80e99ae65dc50fdd550516e7b5",
+      "hash": "sha256-63191ab5f400955b95827d7f0e0cde12c73752a3478b6e09b6420bcf3355b41f",
       "size": 5203
     },
     "level.procgen-grass": {
       "type": "level",
       "deps": [],
       "file": "levels/procgen-grass.level.json",
-      "hash": "sha256-3cde665e3229fa5f137f29086e9a73a7a774f061f7e0a99227ba15ef9601f2fd",
+      "hash": "sha256-938d3f3aa9e5a3d0eb7183faa7889bf0fee571c3dc905fd2811f8ee8e71f3a0e",
       "size": 1692
     },
     "level.procgen-village": {
       "type": "level",
       "deps": [],
       "file": "levels/procgen-village.level.json",
-      "hash": "sha256-2c4f8ee326b61288aa78a4689aeeae58097b688637b7d6d949c1315ab0bf545b",
+      "hash": "sha256-7343b02b5f0c1b0560ed06fdfa9c989961b67d39d27d3c022591fd4ec1413ca1",
       "size": 7534
     },
     "mesh.char-windup-toy": {
@@ -361,6 +370,13 @@
       "file": "recipes/village.sample.recipe.json",
       "hash": "sha256-919b1b6723cf0b07e454ad59c1934da6374ec7df8bc2e10aa52f668bc6818ff6",
       "size": 4038
+    },
+    "recipe.yard-sample": {
+      "type": "recipe",
+      "deps": [],
+      "file": "recipes/yard.sample.recipe.json",
+      "hash": "sha256-87214fffed0e49f54a57ec08ca32d055b5f5c2def3893b9ec8942f1330268b49",
+      "size": 3561
     },
     "texture.felt-dots": {
       "type": "texture",

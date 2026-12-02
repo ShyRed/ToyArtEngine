@@ -147,6 +147,18 @@ bench p99 (`apps/sandbox/src/platformer_course_bench.ts`) and the e2e Frame-time
 does not make a body free: keep idle body counts low and remove off-screen props (despawn, or drop
 their `rigidBody`/`collider`) instead of leaving thousands of them asleep in a Level.
 
+## Colliders from Critical Data (PHY-21, PHY-23)
+
+Pure builders over the decoded Critical Data types of `@toyart/core` (M12 §13.2); the engine's
+`engine.criticalContent` spawns runtime Entities with them:
+
+- `heightfieldFromTerrain(terrain, { stride })`: a `heightfield` collider with rows = columns =
+  samples (z rows, x columns), size `{ 64, 1, 64 }`, centred on its Entity (place it at the Chunk
+  centre, y 0). A ray at a sample hits `terrainHeightAt` within 1 mm.
+- `proxyCollider(proxy)`: a Gameplay Object's box, sphere or capsule (full sizes), lifted by half its
+  height to stand on the object's position; `none` gives null.
+- `wallBoxes(layout)`: wall cells merged along x per row, full cell footprints, `wallHeight` tall.
+
 ## Must NOT
 
 - Be the source of truth: Rapier state is derived from Components every Tick.

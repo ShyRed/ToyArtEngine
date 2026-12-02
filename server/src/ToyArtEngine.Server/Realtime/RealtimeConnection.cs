@@ -257,6 +257,9 @@ internal sealed partial class RealtimeConnection : IRoomClient
             case LevelReady ready:
                 RoomManager.PostToRoom(player, new LevelReadyCommand(player, this, ready.ChangeId, ready.Level));
                 break;
+            case CriticalParams criticalParams:
+                await DispatchCriticalParamsAsync(player, criticalParams).ConfigureAwait(false);
+                break;
             default:
                 Reject(ProtocolInfo.NameOf(message.MessageId)!, "Hello was already accepted on this connection");
                 break;

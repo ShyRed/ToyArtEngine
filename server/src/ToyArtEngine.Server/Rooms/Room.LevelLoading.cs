@@ -42,8 +42,10 @@ internal sealed partial class Room
         }
 
         var worldId = WorldIdOf(info);
-        _ = LoadWorldAsync(worldId).ContinueWith(
-            done => Post(new LevelLoadedCommand(level, LevelChangeReason.Change, WithEditPrefabs(info, done.Result.World), worldId, done.Result.World, done.Result.Failed, null)),
+        var world = LoadWorldAsync(worldId);
+        var critical = LoadCriticalAsync(info, worldId); // M12 §10.1: before the first Tick of the Level.
+        _ = Task.WhenAll(world, critical).ContinueWith(
+            _ => Post(new LevelLoadedCommand(level, LevelChangeReason.Change, WithEditPrefabs(info, world.Result.World), worldId, world.Result.World, world.Result.Failed, null, Critical: critical.Result)),
             CancellationToken.None,
             TaskContinuationOptions.ExecuteSynchronously,
             TaskScheduler.Default);

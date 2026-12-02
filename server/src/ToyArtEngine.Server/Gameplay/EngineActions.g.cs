@@ -103,10 +103,10 @@ public sealed class EngineActions : IGameProtocol
     public static EngineActions Instance { get; } = new();
 
     /// <summary>The protocol version (<c>protocolVersion</c> in the schema).</summary>
-    public const int Version = 2;
+    public const int Version = 3;
 
     /// <summary>First 16 hex chars of SHA-256 over the canonical schema description.</summary>
-    public const string Hash = "7246472f9a239428";
+    public const string Hash = "7e9c5026a8766b37";
 
     /// <inheritdoc/>
     public int ProtocolVersion => Version;
@@ -123,6 +123,9 @@ public sealed class EngineActions : IGameProtocol
         new(111, "gameAction", "InventoryDiscard"),
         new(150, "gameEvent", "Saved"),
         new(151, "gameEvent", "InventoryChanged"),
+        new(200, "criticalData", "TerrainData"),
+        new(201, "criticalData", "LayoutData"),
+        new(202, "criticalData", "PlacementData"),
     ];
 
     /// <summary>Change the Room's Level (host or Rule Handler). (Game Action, tag 100)</summary>
@@ -149,8 +152,46 @@ public sealed class EngineActions : IGameProtocol
     public static readonly GameEventDescriptor<InventoryChangedEvent> InventoryChanged =
         new(151, "InventoryChanged", new PayloadCodec<InventoryChangedEvent>(EngineActionsCodecs.ReadInventoryChangedEvent, EngineActionsCodecs.WriteInventoryChangedEvent));
 
+    /// <summary>Heights and materials of one Chunk (PROC-21). (Critical Data, tag 200)</summary>
+    public static readonly CriticalDataDescriptor<TerrainData> TerrainDataDescriptor =
+        new(200, "TerrainData", new PayloadCodec<TerrainData>(EngineActionsCodecs.ReadTerrainData, EngineActionsCodecs.WriteTerrainData));
+
+    /// <summary>A grid layout of rooms and corridors (PROC-22). (Critical Data, tag 201)</summary>
+    public static readonly CriticalDataDescriptor<LayoutData> LayoutDataDescriptor =
+        new(201, "LayoutData", new PayloadCodec<LayoutData>(EngineActionsCodecs.ReadLayoutData, EngineActionsCodecs.WriteLayoutData));
+
+    /// <summary>Spawn points, resources, loot and gameplay objects (PROC-24, PROC-30). (Critical Data, tag 202)</summary>
+    public static readonly CriticalDataDescriptor<PlacementData> PlacementDataDescriptor =
+        new(202, "PlacementData", new PayloadCodec<PlacementData>(EngineActionsCodecs.ReadPlacementData, EngineActionsCodecs.WritePlacementData));
+
+    /// <inheritdoc/>
+    public void RegisterCriticalData()
+    {
+        global::ToyArtEngine.Server.Generation.Critical.CriticalDataFormats.Register(TerrainDataDescriptor);
+        global::ToyArtEngine.Server.Generation.Critical.CriticalDataFormats.Register(LayoutDataDescriptor);
+        global::ToyArtEngine.Server.Generation.Critical.CriticalDataFormats.Register(PlacementDataDescriptor);
+    }
+
     /// <summary>The payload codec of <see cref="InventorySlot"/>.</summary>
     public static readonly PayloadCodec<InventorySlot> InventorySlotCodec = new PayloadCodec<InventorySlot>(EngineActionsCodecs.ReadInventorySlot, EngineActionsCodecs.WriteInventorySlot);
+
+    /// <summary>The payload codec of <see cref="LayoutData"/>.</summary>
+    public static readonly PayloadCodec<LayoutData> LayoutDataCodec = new PayloadCodec<LayoutData>(EngineActionsCodecs.ReadLayoutData, EngineActionsCodecs.WriteLayoutData);
+
+    /// <summary>The payload codec of <see cref="LayoutRoom"/>.</summary>
+    public static readonly PayloadCodec<LayoutRoom> LayoutRoomCodec = new PayloadCodec<LayoutRoom>(EngineActionsCodecs.ReadLayoutRoom, EngineActionsCodecs.WriteLayoutRoom);
+
+    /// <summary>The payload codec of <see cref="PlacementData"/>.</summary>
+    public static readonly PayloadCodec<PlacementData> PlacementDataCodec = new PayloadCodec<PlacementData>(EngineActionsCodecs.ReadPlacementData, EngineActionsCodecs.WritePlacementData);
+
+    /// <summary>The payload codec of <see cref="GameplayObject"/>.</summary>
+    public static readonly PayloadCodec<GameplayObject> GameplayObjectCodec = new PayloadCodec<GameplayObject>(EngineActionsCodecs.ReadGameplayObject, EngineActionsCodecs.WriteGameplayObject);
+
+    /// <summary>The payload codec of <see cref="ProxyShape"/>.</summary>
+    public static readonly PayloadCodec<ProxyShape> ProxyShapeCodec = new PayloadCodec<ProxyShape>(EngineActionsCodecs.ReadProxyShape, EngineActionsCodecs.WriteProxyShape);
+
+    /// <summary>The payload codec of <see cref="TerrainData"/>.</summary>
+    public static readonly PayloadCodec<TerrainData> TerrainDataCodec = new PayloadCodec<TerrainData>(EngineActionsCodecs.ReadTerrainData, EngineActionsCodecs.WriteTerrainData);
 }
 
 /// <summary>The explicit MessagePack, JSON and blob codecs of <see cref="EngineActions"/> (no reflection).</summary>
@@ -165,6 +206,7 @@ internal static class EngineActionsCodecs
     internal static readonly string[] ownershipReasonNames = ["requested", "denied", "released", "delegated", "ownerLeft", "revoked", "levelChange", "idle"];
     internal static readonly string[] editOpKindNames = ["place", "remove", "modify", "terrain", "kitPiece"];
     internal static readonly string[] levelChangeReasonNames = ["change", "restart", "roundEnd"];
+    internal static readonly string[] proxyKindNames = ["none", "box", "sphere", "capsule"];
 
     /// <summary>Reads one <see cref="InventorySlot"/>; fewer fields take defaults, more are skipped.</summary>
     public static InventorySlot ReadInventorySlot(ref MessagePackReader reader)
@@ -209,6 +251,504 @@ internal static class EngineActionsCodecs
             at = "count";
             GamePayloadRuntime.CheckInt(value.Count, 0L, 2147483647L);
             writer.Write(value.Count);
+        }
+        catch (ProtocolMessageException exception)
+        {
+            throw GamePayloadRuntime.Within(exception, at);
+        }
+    }
+
+    /// <summary>Reads one <see cref="LayoutData"/>; fewer fields take defaults, more are skipped.</summary>
+    public static LayoutData ReadLayoutData(ref MessagePackReader reader)
+    {
+        var count = GamePayloadRuntime.ReadFieldCount(ref reader);
+        var at = "";
+        try
+        {
+            at = "cellMm";
+            var v0 = count > 0 ? GamePayloadRuntime.ReadInt32(ref reader, 250L, 16000L) : 0;
+            at = "columns";
+            var v1 = count > 1 ? GamePayloadRuntime.ReadInt32(ref reader, 1L, 256L) : 0;
+            at = "rows";
+            var v2 = count > 2 ? GamePayloadRuntime.ReadInt32(ref reader, 1L, 256L) : 0;
+            at = "originXMm";
+            var v3 = count > 3 ? GamePayloadRuntime.ReadInt32(ref reader, -2147483648L, 2147483647L) : 0;
+            at = "originZMm";
+            var v4 = count > 4 ? GamePayloadRuntime.ReadInt32(ref reader, -2147483648L, 2147483647L) : 0;
+            at = "floorMm";
+            var v5 = count > 5 ? GamePayloadRuntime.ReadInt32(ref reader, -2147483648L, 2147483647L) : 0;
+            at = "wallHeightMm";
+            var v6 = count > 6 ? GamePayloadRuntime.ReadInt32(ref reader, 0L, 64000L) : 0;
+            at = "cells";
+            var v7 = count > 7 ? GamePayloadRuntime.ReadBytes(ref reader, 65536) : Array.Empty<byte>();
+            at = "rooms";
+            var v8 = count > 8 ? ReadLayoutRoomArray256(ref reader) : Array.Empty<LayoutRoom>();
+            at = "floorKit";
+            var v9 = count > 9 ? GamePayloadRuntime.ReadString(ref reader, 128) : "";
+            at = "wallKit";
+            var v10 = count > 10 ? GamePayloadRuntime.ReadString(ref reader, 128) : "";
+            at = "";
+            for (var extra = 11; extra < count; extra++)
+            {
+                reader.Skip();
+            }
+
+            return new LayoutData
+            {
+                CellMm = v0,
+                Columns = v1,
+                Rows = v2,
+                OriginXMm = v3,
+                OriginZMm = v4,
+                FloorMm = v5,
+                WallHeightMm = v6,
+                Cells = v7,
+                Rooms = v8,
+                FloorKit = v9,
+                WallKit = v10,
+            };
+        }
+        catch (ProtocolMessageException exception)
+        {
+            throw GamePayloadRuntime.Within(exception, at);
+        }
+    }
+
+    /// <summary>Writes <paramref name="value"/> after checking the schema's limits.</summary>
+    public static void WriteLayoutData(ref MessagePackWriter writer, LayoutData value)
+    {
+        GamePayloadRuntime.RequireStruct(value);
+        writer.WriteArrayHeader(11);
+        var at = "";
+        try
+        {
+            at = "cellMm";
+            GamePayloadRuntime.CheckInt(value.CellMm, 250L, 16000L);
+            writer.Write(value.CellMm);
+            at = "columns";
+            GamePayloadRuntime.CheckInt(value.Columns, 1L, 256L);
+            writer.Write(value.Columns);
+            at = "rows";
+            GamePayloadRuntime.CheckInt(value.Rows, 1L, 256L);
+            writer.Write(value.Rows);
+            at = "originXMm";
+            GamePayloadRuntime.CheckInt(value.OriginXMm, -2147483648L, 2147483647L);
+            writer.Write(value.OriginXMm);
+            at = "originZMm";
+            GamePayloadRuntime.CheckInt(value.OriginZMm, -2147483648L, 2147483647L);
+            writer.Write(value.OriginZMm);
+            at = "floorMm";
+            GamePayloadRuntime.CheckInt(value.FloorMm, -2147483648L, 2147483647L);
+            writer.Write(value.FloorMm);
+            at = "wallHeightMm";
+            GamePayloadRuntime.CheckInt(value.WallHeightMm, 0L, 64000L);
+            writer.Write(value.WallHeightMm);
+            at = "cells";
+            GamePayloadRuntime.CheckBytes(value.Cells, 65536);
+            writer.Write(value.Cells);
+            at = "rooms";
+            {
+                var items0 = value.Rooms;
+                GamePayloadRuntime.CheckArray(items0, 256);
+                writer.WriteArrayHeader(items0.Length);
+                for (var i0 = 0; i0 < items0.Length; i0++)
+                {
+                    try
+                    {
+                        WriteLayoutRoom(ref writer, items0[i0]);
+                    }
+                    catch (ProtocolMessageException exception)
+                    {
+                        throw GamePayloadRuntime.Within(exception, i0);
+                    }
+                }
+            }
+            at = "floorKit";
+            GamePayloadRuntime.CheckString(value.FloorKit, 128);
+            writer.Write(value.FloorKit);
+            at = "wallKit";
+            GamePayloadRuntime.CheckString(value.WallKit, 128);
+            writer.Write(value.WallKit);
+        }
+        catch (ProtocolMessageException exception)
+        {
+            throw GamePayloadRuntime.Within(exception, at);
+        }
+    }
+
+    /// <summary>Reads one <see cref="LayoutRoom"/>; fewer fields take defaults, more are skipped.</summary>
+    public static LayoutRoom ReadLayoutRoom(ref MessagePackReader reader)
+    {
+        var count = GamePayloadRuntime.ReadFieldCount(ref reader);
+        var at = "";
+        try
+        {
+            at = "id";
+            var v0 = count > 0 ? GamePayloadRuntime.ReadInt32(ref reader, 0L, 2147483647L) : 0;
+            at = "x";
+            var v1 = count > 1 ? GamePayloadRuntime.ReadInt32(ref reader, 0L, 2147483647L) : 0;
+            at = "z";
+            var v2 = count > 2 ? GamePayloadRuntime.ReadInt32(ref reader, 0L, 2147483647L) : 0;
+            at = "width";
+            var v3 = count > 3 ? GamePayloadRuntime.ReadInt32(ref reader, 1L, 2147483647L) : 0;
+            at = "depth";
+            var v4 = count > 4 ? GamePayloadRuntime.ReadInt32(ref reader, 1L, 2147483647L) : 0;
+            at = "kind";
+            var v5 = count > 5 ? GamePayloadRuntime.ReadString(ref reader, 32) : "";
+            at = "";
+            for (var extra = 6; extra < count; extra++)
+            {
+                reader.Skip();
+            }
+
+            return new LayoutRoom
+            {
+                Id = v0,
+                X = v1,
+                Z = v2,
+                Width = v3,
+                Depth = v4,
+                Kind = v5,
+            };
+        }
+        catch (ProtocolMessageException exception)
+        {
+            throw GamePayloadRuntime.Within(exception, at);
+        }
+    }
+
+    /// <summary>Writes <paramref name="value"/> after checking the schema's limits.</summary>
+    public static void WriteLayoutRoom(ref MessagePackWriter writer, LayoutRoom value)
+    {
+        GamePayloadRuntime.RequireStruct(value);
+        writer.WriteArrayHeader(6);
+        var at = "";
+        try
+        {
+            at = "id";
+            GamePayloadRuntime.CheckInt(value.Id, 0L, 2147483647L);
+            writer.Write(value.Id);
+            at = "x";
+            GamePayloadRuntime.CheckInt(value.X, 0L, 2147483647L);
+            writer.Write(value.X);
+            at = "z";
+            GamePayloadRuntime.CheckInt(value.Z, 0L, 2147483647L);
+            writer.Write(value.Z);
+            at = "width";
+            GamePayloadRuntime.CheckInt(value.Width, 1L, 2147483647L);
+            writer.Write(value.Width);
+            at = "depth";
+            GamePayloadRuntime.CheckInt(value.Depth, 1L, 2147483647L);
+            writer.Write(value.Depth);
+            at = "kind";
+            GamePayloadRuntime.CheckString(value.Kind, 32);
+            writer.Write(value.Kind);
+        }
+        catch (ProtocolMessageException exception)
+        {
+            throw GamePayloadRuntime.Within(exception, at);
+        }
+    }
+
+    /// <summary>Reads one <see cref="PlacementData"/>; fewer fields take defaults, more are skipped.</summary>
+    public static PlacementData ReadPlacementData(ref MessagePackReader reader)
+    {
+        var count = GamePayloadRuntime.ReadFieldCount(ref reader);
+        var at = "";
+        try
+        {
+            at = "objects";
+            var v0 = count > 0 ? ReadGameplayObjectArray1024(ref reader) : Array.Empty<GameplayObject>();
+            at = "";
+            for (var extra = 1; extra < count; extra++)
+            {
+                reader.Skip();
+            }
+
+            return new PlacementData
+            {
+                Objects = v0,
+            };
+        }
+        catch (ProtocolMessageException exception)
+        {
+            throw GamePayloadRuntime.Within(exception, at);
+        }
+    }
+
+    /// <summary>Writes <paramref name="value"/> after checking the schema's limits.</summary>
+    public static void WritePlacementData(ref MessagePackWriter writer, PlacementData value)
+    {
+        GamePayloadRuntime.RequireStruct(value);
+        writer.WriteArrayHeader(1);
+        var at = "";
+        try
+        {
+            at = "objects";
+            {
+                var items0 = value.Objects;
+                GamePayloadRuntime.CheckArray(items0, 1024);
+                writer.WriteArrayHeader(items0.Length);
+                for (var i0 = 0; i0 < items0.Length; i0++)
+                {
+                    try
+                    {
+                        WriteGameplayObject(ref writer, items0[i0]);
+                    }
+                    catch (ProtocolMessageException exception)
+                    {
+                        throw GamePayloadRuntime.Within(exception, i0);
+                    }
+                }
+            }
+        }
+        catch (ProtocolMessageException exception)
+        {
+            throw GamePayloadRuntime.Within(exception, at);
+        }
+    }
+
+    /// <summary>Reads one <see cref="GameplayObject"/>; fewer fields take defaults, more are skipped.</summary>
+    public static GameplayObject ReadGameplayObject(ref MessagePackReader reader)
+    {
+        var count = GamePayloadRuntime.ReadFieldCount(ref reader);
+        var at = "";
+        try
+        {
+            at = "id";
+            var v0 = count > 0 ? GamePayloadRuntime.ReadUInt32(ref reader, 0L, 4294967295L) : 0u;
+            at = "type";
+            var v1 = count > 1 ? GamePayloadRuntime.ReadString(ref reader, 32) : "";
+            at = "recipe";
+            var v2 = count > 2 ? GamePayloadRuntime.ReadString(ref reader, 128) : "";
+            at = "xMm";
+            var v3 = count > 3 ? GamePayloadRuntime.ReadInt32(ref reader, 0L, 64000L) : 0;
+            at = "yMm";
+            var v4 = count > 4 ? GamePayloadRuntime.ReadInt32(ref reader, -2147483648L, 2147483647L) : 0;
+            at = "zMm";
+            var v5 = count > 5 ? GamePayloadRuntime.ReadInt32(ref reader, 0L, 64000L) : 0;
+            at = "yawMdeg";
+            var v6 = count > 6 ? GamePayloadRuntime.ReadInt32(ref reader, 0L, 359999L) : 0;
+            at = "variantSeed";
+            var v7 = count > 7 ? GamePayloadRuntime.ReadUInt32(ref reader, 0L, 4294967295L) : 0u;
+            at = "proxy";
+            var v8 = count > 8 ? ReadProxyShape(ref reader) : throw GamePayloadRuntime.MissingStruct();
+            at = "loot";
+            var v9 = count > 9 ? GamePayloadRuntime.ReadString(ref reader, 64) : "";
+            at = "";
+            for (var extra = 10; extra < count; extra++)
+            {
+                reader.Skip();
+            }
+
+            return new GameplayObject
+            {
+                Id = v0,
+                Type = v1,
+                Recipe = v2,
+                XMm = v3,
+                YMm = v4,
+                ZMm = v5,
+                YawMdeg = v6,
+                VariantSeed = v7,
+                Proxy = v8,
+                Loot = v9,
+            };
+        }
+        catch (ProtocolMessageException exception)
+        {
+            throw GamePayloadRuntime.Within(exception, at);
+        }
+    }
+
+    /// <summary>Writes <paramref name="value"/> after checking the schema's limits.</summary>
+    public static void WriteGameplayObject(ref MessagePackWriter writer, GameplayObject value)
+    {
+        GamePayloadRuntime.RequireStruct(value);
+        writer.WriteArrayHeader(10);
+        var at = "";
+        try
+        {
+            at = "id";
+            GamePayloadRuntime.CheckInt(value.Id, 0L, 4294967295L);
+            writer.Write(value.Id);
+            at = "type";
+            GamePayloadRuntime.CheckString(value.Type, 32);
+            writer.Write(value.Type);
+            at = "recipe";
+            GamePayloadRuntime.CheckString(value.Recipe, 128);
+            writer.Write(value.Recipe);
+            at = "xMm";
+            GamePayloadRuntime.CheckInt(value.XMm, 0L, 64000L);
+            writer.Write(value.XMm);
+            at = "yMm";
+            GamePayloadRuntime.CheckInt(value.YMm, -2147483648L, 2147483647L);
+            writer.Write(value.YMm);
+            at = "zMm";
+            GamePayloadRuntime.CheckInt(value.ZMm, 0L, 64000L);
+            writer.Write(value.ZMm);
+            at = "yawMdeg";
+            GamePayloadRuntime.CheckInt(value.YawMdeg, 0L, 359999L);
+            writer.Write(value.YawMdeg);
+            at = "variantSeed";
+            GamePayloadRuntime.CheckInt(value.VariantSeed, 0L, 4294967295L);
+            writer.Write(value.VariantSeed);
+            at = "proxy";
+            WriteProxyShape(ref writer, value.Proxy);
+            at = "loot";
+            GamePayloadRuntime.CheckString(value.Loot, 64);
+            writer.Write(value.Loot);
+        }
+        catch (ProtocolMessageException exception)
+        {
+            throw GamePayloadRuntime.Within(exception, at);
+        }
+    }
+
+    /// <summary>Reads one <see cref="ProxyShape"/>; fewer fields take defaults, more are skipped.</summary>
+    public static ProxyShape ReadProxyShape(ref MessagePackReader reader)
+    {
+        var count = GamePayloadRuntime.ReadFieldCount(ref reader);
+        var at = "";
+        try
+        {
+            at = "kind";
+            var v0 = count > 0 ? (ProxyKind)GamePayloadRuntime.ReadEnum(ref reader, 4) : (ProxyKind)0;
+            at = "xMm";
+            var v1 = count > 1 ? GamePayloadRuntime.ReadInt32(ref reader, 0L, 64000L) : 0;
+            at = "yMm";
+            var v2 = count > 2 ? GamePayloadRuntime.ReadInt32(ref reader, 0L, 64000L) : 0;
+            at = "zMm";
+            var v3 = count > 3 ? GamePayloadRuntime.ReadInt32(ref reader, 0L, 64000L) : 0;
+            at = "";
+            for (var extra = 4; extra < count; extra++)
+            {
+                reader.Skip();
+            }
+
+            return new ProxyShape
+            {
+                Kind = v0,
+                XMm = v1,
+                YMm = v2,
+                ZMm = v3,
+            };
+        }
+        catch (ProtocolMessageException exception)
+        {
+            throw GamePayloadRuntime.Within(exception, at);
+        }
+    }
+
+    /// <summary>Writes <paramref name="value"/> after checking the schema's limits.</summary>
+    public static void WriteProxyShape(ref MessagePackWriter writer, ProxyShape value)
+    {
+        GamePayloadRuntime.RequireStruct(value);
+        writer.WriteArrayHeader(4);
+        var at = "";
+        try
+        {
+            at = "kind";
+            GamePayloadRuntime.CheckEnum((int)value.Kind, 4);
+            writer.Write((int)value.Kind);
+            at = "xMm";
+            GamePayloadRuntime.CheckInt(value.XMm, 0L, 64000L);
+            writer.Write(value.XMm);
+            at = "yMm";
+            GamePayloadRuntime.CheckInt(value.YMm, 0L, 64000L);
+            writer.Write(value.YMm);
+            at = "zMm";
+            GamePayloadRuntime.CheckInt(value.ZMm, 0L, 64000L);
+            writer.Write(value.ZMm);
+        }
+        catch (ProtocolMessageException exception)
+        {
+            throw GamePayloadRuntime.Within(exception, at);
+        }
+    }
+
+    /// <summary>Reads one <see cref="TerrainData"/>; fewer fields take defaults, more are skipped.</summary>
+    public static TerrainData ReadTerrainData(ref MessagePackReader reader)
+    {
+        var count = GamePayloadRuntime.ReadFieldCount(ref reader);
+        var at = "";
+        try
+        {
+            at = "samples";
+            var v0 = count > 0 ? GamePayloadRuntime.ReadInt32(ref reader, 2L, 129L) : 0;
+            at = "baseMm";
+            var v1 = count > 1 ? GamePayloadRuntime.ReadInt32(ref reader, -2147483648L, 2147483647L) : 0;
+            at = "stepMm";
+            var v2 = count > 2 ? GamePayloadRuntime.ReadInt32(ref reader, 1L, 1000L) : 0;
+            at = "heights";
+            var v3 = count > 3 ? GamePayloadRuntime.ReadBytes(ref reader, 33282) : Array.Empty<byte>();
+            at = "materials";
+            var v4 = count > 4 ? GamePayloadRuntime.ReadBytes(ref reader, 16641) : Array.Empty<byte>();
+            at = "materialNames";
+            var v5 = count > 5 ? ReadStringArray16(ref reader) : Array.Empty<string>();
+            at = "";
+            for (var extra = 6; extra < count; extra++)
+            {
+                reader.Skip();
+            }
+
+            return new TerrainData
+            {
+                Samples = v0,
+                BaseMm = v1,
+                StepMm = v2,
+                Heights = v3,
+                Materials = v4,
+                MaterialNames = v5,
+            };
+        }
+        catch (ProtocolMessageException exception)
+        {
+            throw GamePayloadRuntime.Within(exception, at);
+        }
+    }
+
+    /// <summary>Writes <paramref name="value"/> after checking the schema's limits.</summary>
+    public static void WriteTerrainData(ref MessagePackWriter writer, TerrainData value)
+    {
+        GamePayloadRuntime.RequireStruct(value);
+        writer.WriteArrayHeader(6);
+        var at = "";
+        try
+        {
+            at = "samples";
+            GamePayloadRuntime.CheckInt(value.Samples, 2L, 129L);
+            writer.Write(value.Samples);
+            at = "baseMm";
+            GamePayloadRuntime.CheckInt(value.BaseMm, -2147483648L, 2147483647L);
+            writer.Write(value.BaseMm);
+            at = "stepMm";
+            GamePayloadRuntime.CheckInt(value.StepMm, 1L, 1000L);
+            writer.Write(value.StepMm);
+            at = "heights";
+            GamePayloadRuntime.CheckBytes(value.Heights, 33282);
+            writer.Write(value.Heights);
+            at = "materials";
+            GamePayloadRuntime.CheckBytes(value.Materials, 16641);
+            writer.Write(value.Materials);
+            at = "materialNames";
+            {
+                var items0 = value.MaterialNames;
+                GamePayloadRuntime.CheckArray(items0, 16);
+                writer.WriteArrayHeader(items0.Length);
+                for (var i0 = 0; i0 < items0.Length; i0++)
+                {
+                    try
+                    {
+                        GamePayloadRuntime.CheckString(items0[i0], 32);
+                        writer.Write(items0[i0]);
+                    }
+                    catch (ProtocolMessageException exception)
+                    {
+                        throw GamePayloadRuntime.Within(exception, i0);
+                    }
+                }
+            }
         }
         catch (ProtocolMessageException exception)
         {
@@ -715,6 +1255,429 @@ internal static class EngineActionsCodecs
         }
     }
 
+    /// <summary>Reads one <see cref="LayoutData"/> from the JSON object at the reader's current token.</summary>
+    public static LayoutData ReadLayoutDataJson(ref Utf8JsonReader reader)
+    {
+        GamePayloadRuntime.JsonStartObject(ref reader);
+        int v0 = 0;
+        int v1 = 0;
+        int v2 = 0;
+        int v3 = 0;
+        int v4 = 0;
+        int v5 = 0;
+        int v6 = 0;
+        byte[] v7 = Array.Empty<byte>();
+        LayoutRoom[] v8 = Array.Empty<LayoutRoom>();
+        string v9 = "";
+        string v10 = "";
+        var at = "";
+        try
+        {
+            while (GamePayloadRuntime.JsonNextProperty(ref reader, out var name))
+            {
+                at = name;
+                switch (name)
+                {
+                    case "cellMm":
+                        v0 = GamePayloadRuntime.JsonInt32(ref reader, 250L, 16000L);
+                        break;
+                    case "columns":
+                        v1 = GamePayloadRuntime.JsonInt32(ref reader, 1L, 256L);
+                        break;
+                    case "rows":
+                        v2 = GamePayloadRuntime.JsonInt32(ref reader, 1L, 256L);
+                        break;
+                    case "originXMm":
+                        v3 = GamePayloadRuntime.JsonInt32(ref reader, -2147483648L, 2147483647L);
+                        break;
+                    case "originZMm":
+                        v4 = GamePayloadRuntime.JsonInt32(ref reader, -2147483648L, 2147483647L);
+                        break;
+                    case "floorMm":
+                        v5 = GamePayloadRuntime.JsonInt32(ref reader, -2147483648L, 2147483647L);
+                        break;
+                    case "wallHeightMm":
+                        v6 = GamePayloadRuntime.JsonInt32(ref reader, 0L, 64000L);
+                        break;
+                    case "cells":
+                        v7 = GamePayloadRuntime.JsonBytes(ref reader, 65536);
+                        break;
+                    case "rooms":
+                        v8 = ReadLayoutRoomArray256Json(ref reader);
+                        break;
+                    case "floorKit":
+                        v9 = GamePayloadRuntime.JsonString(ref reader, 128);
+                        break;
+                    case "wallKit":
+                        v10 = GamePayloadRuntime.JsonString(ref reader, 128);
+                        break;
+                    default:
+                        reader.Skip();
+                        break;
+                }
+            }
+
+            at = "";
+            return new LayoutData
+            {
+                CellMm = v0,
+                Columns = v1,
+                Rows = v2,
+                OriginXMm = v3,
+                OriginZMm = v4,
+                FloorMm = v5,
+                WallHeightMm = v6,
+                Cells = v7,
+                Rooms = v8,
+                FloorKit = v9,
+                WallKit = v10,
+            };
+        }
+        catch (ProtocolMessageException exception)
+        {
+            throw GamePayloadRuntime.Within(exception, at);
+        }
+    }
+
+    /// <summary>Reads one <see cref="LayoutRoom"/> from the JSON object at the reader's current token.</summary>
+    public static LayoutRoom ReadLayoutRoomJson(ref Utf8JsonReader reader)
+    {
+        GamePayloadRuntime.JsonStartObject(ref reader);
+        int v0 = 0;
+        int v1 = 0;
+        int v2 = 0;
+        int v3 = 0;
+        int v4 = 0;
+        string v5 = "";
+        var at = "";
+        try
+        {
+            while (GamePayloadRuntime.JsonNextProperty(ref reader, out var name))
+            {
+                at = name;
+                switch (name)
+                {
+                    case "id":
+                        v0 = GamePayloadRuntime.JsonInt32(ref reader, 0L, 2147483647L);
+                        break;
+                    case "x":
+                        v1 = GamePayloadRuntime.JsonInt32(ref reader, 0L, 2147483647L);
+                        break;
+                    case "z":
+                        v2 = GamePayloadRuntime.JsonInt32(ref reader, 0L, 2147483647L);
+                        break;
+                    case "width":
+                        v3 = GamePayloadRuntime.JsonInt32(ref reader, 1L, 2147483647L);
+                        break;
+                    case "depth":
+                        v4 = GamePayloadRuntime.JsonInt32(ref reader, 1L, 2147483647L);
+                        break;
+                    case "kind":
+                        v5 = GamePayloadRuntime.JsonString(ref reader, 32);
+                        break;
+                    default:
+                        reader.Skip();
+                        break;
+                }
+            }
+
+            at = "";
+            return new LayoutRoom
+            {
+                Id = v0,
+                X = v1,
+                Z = v2,
+                Width = v3,
+                Depth = v4,
+                Kind = v5,
+            };
+        }
+        catch (ProtocolMessageException exception)
+        {
+            throw GamePayloadRuntime.Within(exception, at);
+        }
+    }
+
+    /// <summary>Reads one <see cref="PlacementData"/> from the JSON object at the reader's current token.</summary>
+    public static PlacementData ReadPlacementDataJson(ref Utf8JsonReader reader)
+    {
+        GamePayloadRuntime.JsonStartObject(ref reader);
+        GameplayObject[] v0 = Array.Empty<GameplayObject>();
+        var at = "";
+        try
+        {
+            while (GamePayloadRuntime.JsonNextProperty(ref reader, out var name))
+            {
+                at = name;
+                switch (name)
+                {
+                    case "objects":
+                        v0 = ReadGameplayObjectArray1024Json(ref reader);
+                        break;
+                    default:
+                        reader.Skip();
+                        break;
+                }
+            }
+
+            at = "";
+            return new PlacementData
+            {
+                Objects = v0,
+            };
+        }
+        catch (ProtocolMessageException exception)
+        {
+            throw GamePayloadRuntime.Within(exception, at);
+        }
+    }
+
+    /// <summary>Reads one <see cref="GameplayObject"/> from the JSON object at the reader's current token.</summary>
+    public static GameplayObject ReadGameplayObjectJson(ref Utf8JsonReader reader)
+    {
+        GamePayloadRuntime.JsonStartObject(ref reader);
+        uint v0 = 0u;
+        string v1 = "";
+        string v2 = "";
+        int v3 = 0;
+        int v4 = 0;
+        int v5 = 0;
+        int v6 = 0;
+        uint v7 = 0u;
+        ProxyShape? v8 = null;
+        string v9 = "";
+        var at = "";
+        try
+        {
+            while (GamePayloadRuntime.JsonNextProperty(ref reader, out var name))
+            {
+                at = name;
+                switch (name)
+                {
+                    case "id":
+                        v0 = GamePayloadRuntime.JsonUInt32(ref reader, 0L, 4294967295L);
+                        break;
+                    case "type":
+                        v1 = GamePayloadRuntime.JsonString(ref reader, 32);
+                        break;
+                    case "recipe":
+                        v2 = GamePayloadRuntime.JsonString(ref reader, 128);
+                        break;
+                    case "xMm":
+                        v3 = GamePayloadRuntime.JsonInt32(ref reader, 0L, 64000L);
+                        break;
+                    case "yMm":
+                        v4 = GamePayloadRuntime.JsonInt32(ref reader, -2147483648L, 2147483647L);
+                        break;
+                    case "zMm":
+                        v5 = GamePayloadRuntime.JsonInt32(ref reader, 0L, 64000L);
+                        break;
+                    case "yawMdeg":
+                        v6 = GamePayloadRuntime.JsonInt32(ref reader, 0L, 359999L);
+                        break;
+                    case "variantSeed":
+                        v7 = GamePayloadRuntime.JsonUInt32(ref reader, 0L, 4294967295L);
+                        break;
+                    case "proxy":
+                        v8 = ReadProxyShapeJson(ref reader);
+                        break;
+                    case "loot":
+                        v9 = GamePayloadRuntime.JsonString(ref reader, 64);
+                        break;
+                    default:
+                        reader.Skip();
+                        break;
+                }
+            }
+
+            at = "proxy";
+            var r8 = v8 ?? throw GamePayloadRuntime.MissingStruct();
+            at = "";
+            return new GameplayObject
+            {
+                Id = v0,
+                Type = v1,
+                Recipe = v2,
+                XMm = v3,
+                YMm = v4,
+                ZMm = v5,
+                YawMdeg = v6,
+                VariantSeed = v7,
+                Proxy = r8,
+                Loot = v9,
+            };
+        }
+        catch (ProtocolMessageException exception)
+        {
+            throw GamePayloadRuntime.Within(exception, at);
+        }
+    }
+
+    /// <summary>Reads one <see cref="ProxyShape"/> from the JSON object at the reader's current token.</summary>
+    public static ProxyShape ReadProxyShapeJson(ref Utf8JsonReader reader)
+    {
+        GamePayloadRuntime.JsonStartObject(ref reader);
+        ProxyKind v0 = (ProxyKind)0;
+        int v1 = 0;
+        int v2 = 0;
+        int v3 = 0;
+        var at = "";
+        try
+        {
+            while (GamePayloadRuntime.JsonNextProperty(ref reader, out var name))
+            {
+                at = name;
+                switch (name)
+                {
+                    case "kind":
+                        v0 = (ProxyKind)GamePayloadRuntime.JsonEnum(ref reader, proxyKindNames);
+                        break;
+                    case "xMm":
+                        v1 = GamePayloadRuntime.JsonInt32(ref reader, 0L, 64000L);
+                        break;
+                    case "yMm":
+                        v2 = GamePayloadRuntime.JsonInt32(ref reader, 0L, 64000L);
+                        break;
+                    case "zMm":
+                        v3 = GamePayloadRuntime.JsonInt32(ref reader, 0L, 64000L);
+                        break;
+                    default:
+                        reader.Skip();
+                        break;
+                }
+            }
+
+            at = "";
+            return new ProxyShape
+            {
+                Kind = v0,
+                XMm = v1,
+                YMm = v2,
+                ZMm = v3,
+            };
+        }
+        catch (ProtocolMessageException exception)
+        {
+            throw GamePayloadRuntime.Within(exception, at);
+        }
+    }
+
+    /// <summary>Reads one <see cref="TerrainData"/> from the JSON object at the reader's current token.</summary>
+    public static TerrainData ReadTerrainDataJson(ref Utf8JsonReader reader)
+    {
+        GamePayloadRuntime.JsonStartObject(ref reader);
+        int v0 = 0;
+        int v1 = 0;
+        int v2 = 0;
+        byte[] v3 = Array.Empty<byte>();
+        byte[] v4 = Array.Empty<byte>();
+        string[] v5 = Array.Empty<string>();
+        var at = "";
+        try
+        {
+            while (GamePayloadRuntime.JsonNextProperty(ref reader, out var name))
+            {
+                at = name;
+                switch (name)
+                {
+                    case "samples":
+                        v0 = GamePayloadRuntime.JsonInt32(ref reader, 2L, 129L);
+                        break;
+                    case "baseMm":
+                        v1 = GamePayloadRuntime.JsonInt32(ref reader, -2147483648L, 2147483647L);
+                        break;
+                    case "stepMm":
+                        v2 = GamePayloadRuntime.JsonInt32(ref reader, 1L, 1000L);
+                        break;
+                    case "heights":
+                        v3 = GamePayloadRuntime.JsonBytes(ref reader, 33282);
+                        break;
+                    case "materials":
+                        v4 = GamePayloadRuntime.JsonBytes(ref reader, 16641);
+                        break;
+                    case "materialNames":
+                        v5 = ReadStringArray16Json(ref reader);
+                        break;
+                    default:
+                        reader.Skip();
+                        break;
+                }
+            }
+
+            at = "";
+            return new TerrainData
+            {
+                Samples = v0,
+                BaseMm = v1,
+                StepMm = v2,
+                Heights = v3,
+                Materials = v4,
+                MaterialNames = v5,
+            };
+        }
+        catch (ProtocolMessageException exception)
+        {
+            throw GamePayloadRuntime.Within(exception, at);
+        }
+    }
+
+    private static LayoutRoom[] ReadLayoutRoomArray256(ref MessagePackReader reader)
+    {
+        var length = GamePayloadRuntime.ReadArrayLength(ref reader, 256);
+        var items = new LayoutRoom[length];
+        for (var i = 0; i < length; i++)
+        {
+            try
+            {
+                items[i] = ReadLayoutRoom(ref reader);
+            }
+            catch (ProtocolMessageException exception)
+            {
+                throw GamePayloadRuntime.Within(exception, i);
+            }
+        }
+
+        return items;
+    }
+
+    private static GameplayObject[] ReadGameplayObjectArray1024(ref MessagePackReader reader)
+    {
+        var length = GamePayloadRuntime.ReadArrayLength(ref reader, 1024);
+        var items = new GameplayObject[length];
+        for (var i = 0; i < length; i++)
+        {
+            try
+            {
+                items[i] = ReadGameplayObject(ref reader);
+            }
+            catch (ProtocolMessageException exception)
+            {
+                throw GamePayloadRuntime.Within(exception, i);
+            }
+        }
+
+        return items;
+    }
+
+    private static string[] ReadStringArray16(ref MessagePackReader reader)
+    {
+        var length = GamePayloadRuntime.ReadArrayLength(ref reader, 16);
+        var items = new string[length];
+        for (var i = 0; i < length; i++)
+        {
+            try
+            {
+                items[i] = GamePayloadRuntime.ReadString(ref reader, 32);
+            }
+            catch (ProtocolMessageException exception)
+            {
+                throw GamePayloadRuntime.Within(exception, i);
+            }
+        }
+
+        return items;
+    }
+
     private static InventorySlot[] ReadInventorySlotArray1024(ref MessagePackReader reader)
     {
         var length = GamePayloadRuntime.ReadArrayLength(ref reader, 1024);
@@ -732,5 +1695,62 @@ internal static class EngineActionsCodecs
         }
 
         return items;
+    }
+
+    private static LayoutRoom[] ReadLayoutRoomArray256Json(ref Utf8JsonReader reader)
+    {
+        GamePayloadRuntime.JsonStartArray(ref reader);
+        var items = new List<LayoutRoom>();
+        while (GamePayloadRuntime.JsonNextItem(ref reader, 256, items.Count))
+        {
+            try
+            {
+                items.Add(ReadLayoutRoomJson(ref reader));
+            }
+            catch (ProtocolMessageException exception)
+            {
+                throw GamePayloadRuntime.Within(exception, items.Count);
+            }
+        }
+
+        return [.. items];
+    }
+
+    private static GameplayObject[] ReadGameplayObjectArray1024Json(ref Utf8JsonReader reader)
+    {
+        GamePayloadRuntime.JsonStartArray(ref reader);
+        var items = new List<GameplayObject>();
+        while (GamePayloadRuntime.JsonNextItem(ref reader, 1024, items.Count))
+        {
+            try
+            {
+                items.Add(ReadGameplayObjectJson(ref reader));
+            }
+            catch (ProtocolMessageException exception)
+            {
+                throw GamePayloadRuntime.Within(exception, items.Count);
+            }
+        }
+
+        return [.. items];
+    }
+
+    private static string[] ReadStringArray16Json(ref Utf8JsonReader reader)
+    {
+        GamePayloadRuntime.JsonStartArray(ref reader);
+        var items = new List<string>();
+        while (GamePayloadRuntime.JsonNextItem(ref reader, 16, items.Count))
+        {
+            try
+            {
+                items.Add(GamePayloadRuntime.JsonString(ref reader, 32));
+            }
+            catch (ProtocolMessageException exception)
+            {
+                throw GamePayloadRuntime.Within(exception, items.Count);
+            }
+        }
+
+        return [.. items];
     }
 }

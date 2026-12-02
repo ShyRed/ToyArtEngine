@@ -8,6 +8,7 @@
  */
 
 import {
+  criticalData,
   dataTable,
   entityMessage,
   enumType,
@@ -70,6 +71,13 @@ export const MarbleCollected = gameEvent(10200, "MarbleCollected", "Someone coll
 
 /** Push a toy. */
 export const Bump = entityMessage(10100, "Bump", "Push a toy.", { x: "float32", z: "float32" });
+
+/** Marbles a Game's own Critical Generator placed on the table (M12 §3.3). */
+export const MarbleField = criticalData(10300, "MarbleField", "Marbles placed on the table.", {
+  cells: t.bytes(64),
+  marbles: t.array(TablePoint, 8),
+  label: t.string(32),
+});
 
 /** The item definitions. */
 export const items = dataTable("items", "The item definitions.", ItemDef, { key: "id" });

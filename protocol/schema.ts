@@ -18,10 +18,23 @@
  * @module
  */
 
-import { enumType, gameAction, gameEvent, message, type MessageDef, struct, t } from "./dsl.ts";
+import {
+  criticalData,
+  enumType,
+  gameAction,
+  gameEvent,
+  message,
+  type MessageDef,
+  struct,
+  t,
+} from "./dsl.ts";
 
-/** The protocol version the handshake compares (NET-21). Bump it for a breaking change. */
-export const protocolVersion = 2;
+/**
+ * The protocol version the handshake compares (NET-21). Bump it for a breaking change. Version 3
+ * (M12) adds Critical Data: `CriticalData`, `CriticalUnavailable`, `CriticalParams`,
+ * `CriticalParamsResult` and the built-in payloads of tags 200–299.
+ */
+export const protocolVersion = 3;
 
 // ---- Enums -----------------------------------------------------------------
 
@@ -241,6 +254,80 @@ export const EditOp = struct("EditOp", "One Edit Layer operation in a Chunk.", {
 export const InventorySlot = struct("InventorySlot", 'One inventory slot (empty: itemId "").', {
   itemId: t.string(64),
   count: t.int32({ min: 0 }),
+});
+
+/** Collision and interaction shape of a Gameplay Object (M12 §3.1). */
+export const ProxyKind = enumType(
+  "ProxyKind",
+  "Collision and interaction shape of a gameplay object.",
+  ["none", "box", "sphere", "capsule"],
+);
+
+/** One critical step's output in a Chunk (M12 §3.1). */
+export const CriticalOutput = struct("CriticalOutput", "One critical step's output in a Chunk.", {
+  stepId: t.string(32),
+  generator: t.string(64),
+  generatorVersion: t.int32({ min: 1 }),
+  seed: "uint32",
+  dataTag: t.int32({ min: 1 }),
+  payload: t.bytes(65536),
+});
+
+/** One Level Recipe override: key and the JSON text of its value (M12 §3.1). */
+export const CriticalOverride = struct(
+  "CriticalOverride",
+  "One Level Recipe override: key and JSON value.",
+  { key: t.string(96), json: t.string(1024) },
+);
+
+/** A Level's `settings.recipe` (M12 §3.1, §5.1). */
+export const LevelRecipeSetting = struct("LevelRecipeSetting", "A Level's settings.recipe.", {
+  name: t.string(128),
+  seed: "uint32",
+  overrides: t.array(CriticalOverride, 256),
+});
+
+/** A proxy in millimetres (M12 §3.1). */
+export const ProxyShape = struct(
+  "ProxyShape",
+  "A proxy in millimetres: box full sizes; sphere radius in x; capsule radius in x, full height in y.",
+  {
+    kind: ProxyKind,
+    xMm: t.int32({ min: 0, max: 64000 }),
+    yMm: t.int32({ min: 0, max: 64000 }),
+    zMm: t.int32({ min: 0, max: 64000 }),
+  },
+);
+
+/** A critical Gameplay Object (PROC-30, M12 §3.1). */
+export const GameplayObject = struct("GameplayObject", "A critical gameplay object (PROC-30).", {
+  /** Index in the step's output, stable for that output. */
+  id: "uint32",
+  /** "spawnPoint", "tree", "rock", "chest", "resource.ore", ... */
+  type: t.string(32),
+  /** Cosmetic visual Recipe ("" = none), echoed from params. */
+  recipe: t.string(128),
+  /** Chunk-local x in mm. */
+  xMm: t.int32({ min: 0, max: 64000 }),
+  /** Absolute y in mm. */
+  yMm: "int32",
+  /** Chunk-local z in mm. */
+  zMm: t.int32({ min: 0, max: 64000 }),
+  yawMdeg: t.int32({ min: 0, max: 359999 }),
+  variantSeed: "uint32",
+  proxy: ProxyShape,
+  /** Loot table id ("" = none). */
+  loot: t.string(64),
+});
+
+/** One room of a layout, in cells (M12 §3.1). */
+export const LayoutRoom = struct("LayoutRoom", "One room of a layout, in cells.", {
+  id: t.int32({ min: 0 }),
+  x: t.int32({ min: 0 }),
+  z: t.int32({ min: 0 }),
+  width: t.int32({ min: 1 }),
+  depth: t.int32({ min: 1 }),
+  kind: t.string(32),
 });
 
 // ---- Messages --------------------------------------------------------------
@@ -475,6 +562,59 @@ export const messages: readonly MessageDef[] = [
       serverTick: "uint32",
     },
   ),
+  message(
+    31,
+    "CriticalData",
+    "The Critical Data of one Chunk (all critical steps of the Level Recipe).",
+    "toClient",
+    {
+      worldId: t.string(128),
+      level: t.string(128),
+      chunkX: "int32",
+      chunkZ: "int32",
+      revision: t.uint32({ min: 1 }),
+      recipe: t.string(128),
+      outputs: t.array(CriticalOutput, 16),
+    },
+  ),
+  message(
+    32,
+    "CriticalUnavailable",
+    "Critical Data for a Chunk could not be produced.",
+    "toClient",
+    {
+      worldId: t.string(128),
+      level: t.string(128),
+      chunkX: "int32",
+      chunkZ: "int32",
+      revision: "uint32",
+      code: t.string(16),
+      message: t.string(512),
+    },
+  ),
+  message(
+    33,
+    "CriticalParams",
+    "Preview a Level Recipe setting in this Room (editor).",
+    "toServer",
+    {
+      requestId: t.uint32({ min: 1 }),
+      level: t.string(128),
+      recipe: t.optional(LevelRecipeSetting),
+    },
+  ),
+  message(
+    34,
+    "CriticalParamsResult",
+    "The answer to CriticalParams once regenerated or refused.",
+    "toClient",
+    {
+      requestId: t.uint32({ min: 1 }),
+      ok: "bool",
+      code: t.string(16),
+      revision: "uint32",
+    },
+  ),
 ];
 
 // ---- Built-in Game Actions and events (engine tags 100–199, M10 §8.6, §9) ----------------
@@ -531,4 +671,57 @@ export const InventoryChanged = gameEvent(
     revision: "uint32",
     slots: t.array(InventorySlot, 1024),
   },
+);
+
+// ---- Built-in Critical Data payloads (engine tags 200–299, M12 §3.1) ----------------------
+
+/** Heights and materials of one Chunk (PROC-21). */
+export const TerrainData = criticalData(
+  200,
+  "TerrainData",
+  "Heights and materials of one Chunk (PROC-21).",
+  {
+    /** Samples per side; 65 for 64 m at 1 m spacing. */
+    samples: t.int32({ min: 2, max: 129 }),
+    baseMm: "int32",
+    stepMm: t.int32({ min: 1, max: 1000 }),
+    /** samples² uint16 little-endian, row-major (z rows, x columns); y = (baseMm + h · stepMm) / 1000. */
+    heights: t.bytes(33282),
+    /** samples² bytes; index into materialNames. */
+    materials: t.bytes(16641),
+    materialNames: t.array(t.string(32), 16),
+  },
+);
+
+/** A grid layout of rooms and corridors (PROC-22). */
+export const LayoutData = criticalData(
+  201,
+  "LayoutData",
+  "A grid layout of rooms and corridors (PROC-22).",
+  {
+    cellMm: t.int32({ min: 250, max: 16000 }),
+    columns: t.int32({ min: 1, max: 256 }),
+    rows: t.int32({ min: 1, max: 256 }),
+    /** Chunk-local min corner x in mm. */
+    originXMm: "int32",
+    /** Chunk-local min corner z in mm. */
+    originZMm: "int32",
+    floorMm: "int32",
+    wallHeightMm: t.int32({ min: 0, max: 64000 }),
+    /** columns · rows, row-major (z rows, x columns); LayoutCell values. */
+    cells: t.bytes(65536),
+    rooms: t.array(LayoutRoom, 256),
+    /** Cosmetic Kit Set for floors, echoed from params. */
+    floorKit: t.string(128),
+    /** Cosmetic Kit Set for walls, echoed from params. */
+    wallKit: t.string(128),
+  },
+);
+
+/** Spawn points, resources, loot and gameplay objects (PROC-24, PROC-30). */
+export const PlacementData = criticalData(
+  202,
+  "PlacementData",
+  "Spawn points, resources, loot and gameplay objects (PROC-24, PROC-30).",
+  { objects: t.array(GameplayObject, 1024) },
 );

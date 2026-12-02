@@ -154,3 +154,17 @@ Deno.test("recipeFormat declares the contract's type, suffix and asset type; the
   assertEquals(recipeNameOfFile("a/b/tree.oak.recipe.json"), "tree.oak");
   assertEquals(recipeNameOfFile("tree.oak.json"), null);
 });
+
+Deno.test("TAE7904: critical step limits of the CriticalData message", () => {
+  const critical = (id: string) =>
+    scatterStep({ id, side: "critical", generator: "layout", place: [] });
+  const longId = "boulderPlacementsAlongTheNorthEdge";
+  assertEquals(problemPaths(stepRecipe("a.b", [critical(longId)])), ["steps[0].id"]);
+  assertEquals(
+    validateRecipeDocument(stepRecipe("a.b", [scatterStep({ id: longId })])).name,
+    "a.b",
+  );
+  const many = Array.from({ length: 17 }, (_, index) => critical(`step${index}`));
+  assertEquals(problemPaths(stepRecipe("a.b", many)), ["steps"]);
+  assertEquals(validateRecipeDocument(stepRecipe("a.b", many.slice(0, 16))).name, "a.b");
+});

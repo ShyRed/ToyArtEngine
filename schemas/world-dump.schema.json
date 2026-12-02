@@ -4269,6 +4269,64 @@
               "shape"
             ]
           },
+          "criticalInput": {
+            "type": "object",
+            "additionalProperties": false,
+            "description": "Runtime only: the Chunk and Critical Data revision this Entity's recipe or Kit Grid uses.",
+            "properties": {
+              "chunkX": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "description": "Chunk Key x of the Critical Data."
+                  },
+                  {
+                    "enum": [
+                      "NaN",
+                      "Infinity",
+                      "-Infinity"
+                    ]
+                  }
+                ]
+              },
+              "chunkZ": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "description": "Chunk Key z of the Critical Data."
+                  },
+                  {
+                    "enum": [
+                      "NaN",
+                      "Infinity",
+                      "-Infinity"
+                    ]
+                  }
+                ]
+              },
+              "revision": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "description": "Critical Data revision it was built from; a change regenerates the content.",
+                    "minimum": 0
+                  },
+                  {
+                    "enum": [
+                      "NaN",
+                      "Infinity",
+                      "-Infinity"
+                    ]
+                  }
+                ]
+              }
+            },
+            "required": [
+              "chunkX",
+              "chunkZ",
+              "revision"
+            ]
+          },
           "cutoutMotion": {
             "type": "object",
             "additionalProperties": false,

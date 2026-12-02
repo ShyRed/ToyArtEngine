@@ -1,6 +1,6 @@
 {
   "type": "level",
-  "formatVersion": 3,
+  "formatVersion": 4,
   "id": "level.fixture-v2",
   "chunk": {
     "x": 0,

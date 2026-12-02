@@ -20,6 +20,7 @@ import type { PhysicsWorld } from "@toyart/physics";
 import type { Renderer } from "@toyart/render";
 import type { GeneratorRegistry } from "@toyart/procgen";
 import type { GenerationFacade } from "./generation/generation_facade.ts";
+import type { GameCriticalFacade } from "./critical/critical_facade.ts";
 import type { StyleState } from "@toyart/style";
 import type { ToyArtAutomation } from "./automation.ts";
 import type { EditorControl } from "./editor/editor_control.ts";
@@ -71,6 +72,11 @@ export interface GameBase {
    * Pool, `whenIdle()` until generated content is applied, and `stats()`.
    */
   readonly generation: GenerationFacade;
+  /**
+   * Critical Data (M12 §13.5): the Level's decoded Critical Data, terrain heights, spawn points,
+   * `whenReady()` until its colliders exist, the editor's `preview()` and `stats()`.
+   */
+  readonly critical: GameCriticalFacade;
   /** Resource "assets": the Asset registry (M04 §10.5). */
   readonly assets: AssetRegistry;
   /** Resource "ui": Overlay Slots, Bound Values, Screens, theme, localization, Glyphs (M05). */

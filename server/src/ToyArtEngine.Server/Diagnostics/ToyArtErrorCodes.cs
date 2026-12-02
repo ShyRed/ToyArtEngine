@@ -253,4 +253,28 @@ public static class ToyArtErrorCodes
 
     /// <summary>Members were still loading when a Level change's ready timeout passed (information).</summary>
     public const string LevelReadyTimeout = "TAE8941";
+
+    /// <summary>Two Critical Generators are registered with one name (M12 §4.1).</summary>
+    public const string DuplicateCriticalGenerator = "TAE8942";
+
+    /// <summary><c>CriticalPayload.From</c>/<c>As</c> for a type or tag without a formatter.</summary>
+    public const string CriticalDataTypeNotRegistered = "TAE8943";
+
+    /// <summary>A Level Recipe that is missing, invalid, for another Generator Version, or has bad params.</summary>
+    public const string InvalidLevelRecipe = "TAE8944";
+
+    /// <summary>A Critical Data payload failed validation or is larger than <c>Generation:MaxPayloadBytes</c>.</summary>
+    public const string InvalidCriticalData = "TAE8945";
+
+    /// <summary>A Critical Generator threw.</summary>
+    public const string CriticalGeneratorFailed = "TAE8946";
+
+    /// <summary>A critical step ran longer than <c>Generation:StepTimeout</c>.</summary>
+    public const string CriticalGenerationTimeout = "TAE8947";
+
+    /// <summary><c>CriticalParams</c> from a connection without Project editor rights.</summary>
+    public const string CriticalPreviewForbidden = "TAE8948";
+
+    /// <summary><c>CriticalParams</c> for a Level other than the Room's.</summary>
+    public const string CriticalPreviewWrongLevel = "TAE8949";
 }

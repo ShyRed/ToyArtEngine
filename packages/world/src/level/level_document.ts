@@ -1,5 +1,5 @@
 /**
- * The Level document (`level` v3, WLD-01, M04 §6.1, M08 §13.1): settings, Chunk Key, Level
+ * The Level document (`level` v4, WLD-01, M04 §6.1, M08 §13.1, M12 §5.1): settings, Chunk Key, Level
  * Script, complete componentVersions and the entity entries (Chunk Content, absolute World
  * Positions).
  *
@@ -11,6 +11,7 @@ import type { Perspective, Vec3 } from "@toyart/core";
 import type { StyleSpec, StyleTransitionOptions } from "@toyart/style";
 import type { ChunkKey } from "../chunks/chunk_key.ts";
 import type { EntityDocument } from "../entities/entity_document.ts";
+import type { LevelRecipeSetting } from "./level_recipe_setting.ts";
 
 /**
  * A resolved Camera Rig name, as `settings.cameraRig` stores it: the same values as render's
@@ -34,8 +35,8 @@ export interface LevelSettings {
   /** M03 §12.3, applied after the Perspective; JSON form of StyleSpec (preset id, full preset, or { blend, overrides }). */
   readonly style?: StyleSpec;
   readonly styleTransition?: StyleTransitionOptions;
-  /** Recipe Asset ID; reserved until M11: must be absent or null (TAE7304). */
-  readonly recipe?: string | null;
+  /** The Level Recipe (M12 §5.1, format v4): Recipe name, world seed, overrides; null or absent: none. */
+  readonly recipe?: LevelRecipeSetting | null;
   /** World-space box the camera and the editor's "frame Level" use (M08). */
   readonly bounds?: { readonly min: Vec3; readonly max: Vec3 };
   /** Entities with `atSpawnPoint` falling below this Y return to their spawn point (M08). */
@@ -51,7 +52,7 @@ export interface LevelSettings {
 /** A Level document. */
 export interface LevelDocument extends DocumentEnvelope {
   readonly type: "level";
-  readonly formatVersion: 3;
+  readonly formatVersion: 4;
   /** "level.<name>". */
   readonly id: string;
   /** camelCase; what LevelControl.current, recordings and logs show. */

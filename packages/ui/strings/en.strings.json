@@ -171,6 +171,7 @@
     "engine.net.kicked.replaced": "Your Account joined the Room from another tab or device.",
     "engine.net.kicked.title": "Disconnected",
     "engine.net.panel.bytesPerSecond": "Bytes/s",
+    "engine.net.panel.criticalData": "Critical Data (revision, last message)",
     "engine.net.panel.direction": "Direction",
     "engine.net.panel.drop": "Drop connection",
     "engine.net.panel.in": "in",

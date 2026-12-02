@@ -16,6 +16,7 @@ import type { GenerationResponse } from "./generation_worker.ts";
 import { describeJob, runGenerationJob, seedOfJob } from "./inline_runner.ts";
 import { checkGenerationPoolSize, MAX_GENERATION_WORKERS } from "./generation_pool_size.ts";
 import { generatorsOfJob } from "./job_generators.ts";
+import { collectTransferables } from "./transferables.ts";
 
 export { MAX_GENERATION_WORKERS };
 
@@ -44,6 +45,11 @@ export interface GenerationRunOptions {
   readonly group?: string;
   /** Higher runs first; FIFO within a priority. Default 0. */
   readonly priority?: number;
+  /**
+   * Moves the job's typed-array buffers to the worker instead of copying them (M12 §12.4): the
+   * caller's arrays are detached afterwards, so pass only arrays made for this job. Default false.
+   */
+  readonly transfer?: boolean;
 }
 
 /** The pool of generation workers. */
@@ -71,6 +77,7 @@ interface Entry {
   readonly priority: number;
   readonly group: string | undefined;
   readonly inline: boolean;
+  readonly transfer: boolean;
   readonly resolve: (result: GenerationResult) => void;
   readonly reject: (error: unknown) => void;
   settled: boolean;
@@ -251,7 +258,8 @@ export function createGenerationPool(options: GenerationPoolOptions): Generation
       slot.running = entry;
       running++;
       try {
-        slot.worker.postMessage({ id: entry.id, job: entry.job });
+        const transfer = entry.transfer ? collectTransferables(entry.job) : [];
+        slot.worker.postMessage({ id: entry.id, job: entry.job }, transfer);
       } catch (error) {
         // Settled here rather than through finish(), so pump does not recurse while it iterates.
         slot.running = null;
@@ -287,6 +295,7 @@ export function createGenerationPool(options: GenerationPoolOptions): Generation
           priority: runOptions.priority ?? 0,
           group: runOptions.group,
           inline: needsInline(job),
+          transfer: runOptions.transfer ?? false,
           resolve,
           reject,
           settled: false,

@@ -37,7 +37,7 @@ Deno.test("pathSegments splits dots and list indexes", () => {
 Deno.test("resolveMerge writes theirs only where chosen; undefined removes the key", () => {
   const merged = {
     type: "level",
-    formatVersion: 3,
+    formatVersion: 4,
     id: "level.a",
     name: "a",
     componentVersions: {},
@@ -76,7 +76,7 @@ function wholeEntryModel(
   const level = (ids: readonly string[]) =>
     ({
       type: "level",
-      formatVersion: 3,
+      formatVersion: 4,
       id: "level.a",
       name: "a",
       componentVersions: {},

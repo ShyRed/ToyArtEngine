@@ -13,6 +13,7 @@ using ToyArtEngine.Server.Configuration;
 using ToyArtEngine.Server.Dev;
 using ToyArtEngine.Server.Diagnostics;
 using ToyArtEngine.Server.Gameplay;
+using ToyArtEngine.Server.Generation.Critical.Internal;
 using ToyArtEngine.Server.Health;
 using ToyArtEngine.Server.Hosting;
 using ToyArtEngine.Server.Persistence;
@@ -98,6 +99,7 @@ public static partial class ToyArtEngineHostingExtensions
         GameplayServices.Add(engine);
         WorldServices.Add(services);
         PersistenceServices.Add(engine);
+        CriticalGenerationServices.Add(engine);
         return engine;
     }
 
@@ -174,6 +176,7 @@ public static partial class ToyArtEngineHostingExtensions
         ProjectEndpoints.Map(app);
         AssetEndpoints.Map(app);
         RealtimeEndpoints.Map(app);
+        CriticalCatalogEndpoint.Map(app);
         return app;
     }
 

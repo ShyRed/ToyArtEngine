@@ -4,14 +4,18 @@
  * messages with `deliver`, and read what replication sent from `sent`. The Component name table
  * assigns ids from 1 in the order names are declared, like a Room does.
  *
- * The M10 surface (Game Actions, events, Entity messages, ownership, Level flow) is the real
- * client's (`RealtimeGameplay`): delivered messages reach it before the `on` handlers, and its
+ * The M10 surface (Game Actions, events, Entity messages, ownership, Level flow) and the M12
+ * Critical Data surface are the real client's (`RealtimeGameplay`, `RealtimeCritical`): delivered messages reach it before the `on` handlers, and its
  * timers are the fake's manual timers (`advanceTimers`).
  *
  * @module
  */
 
+import type { LevelRecipeSetting } from "@toyart/world";
+import type { CriticalDataSource } from "../critical/critical_store.ts";
+import { type CriticalParamsOutcome, RealtimeCritical } from "../critical/realtime_critical.ts";
 import type {
+  CriticalDataDescriptor,
   EntityMessageDescriptor,
   GameActionDescriptor,
   GameEventDescriptor,
@@ -131,6 +135,7 @@ export class FakeRealtimeClient implements RealtimeClient {
   readonly #names = new Map<number, string>();
   readonly #timers = new ManualTimers();
   readonly #gameplay: RealtimeGameplay;
+  readonly #critical: RealtimeCritical;
 
   constructor() {
     this.#gameplay = new RealtimeGameplay({
@@ -141,6 +146,14 @@ export class FakeRealtimeClient implements RealtimeClient {
       room: () => this.room,
       send: (message) => this.send(message),
       emit: (message) => this.#emit(message.type, message.data),
+    });
+    this.#critical = new RealtimeCritical({
+      timers: this.#timers,
+      ids: new RequestCounter(),
+      status: () => this.status,
+      room: () => this.room,
+      levelFlow: () => this.#gameplay.levelFlow,
+      send: (message) => this.send(message),
     });
   }
 
@@ -364,6 +377,23 @@ export class FakeRealtimeClient implements RealtimeClient {
     this.#gameplay.sendLevelReady(changeId, level);
   }
 
+  // ---- M12 §11.2: the real client's implementation ---------------------------------------------
+
+  get critical(): CriticalDataSource {
+    return this.#critical.store;
+  }
+
+  registerCriticalData(...descriptors: readonly CriticalDataDescriptor<unknown>[]): () => void {
+    return this.#critical.registerCriticalData(descriptors);
+  }
+
+  sendCriticalParams(
+    level: string,
+    setting: LevelRecipeSetting | null,
+  ): Promise<CriticalParamsOutcome> {
+    return this.#critical.sendCriticalParams(level, setting);
+  }
+
   /** Number of handlers registered (dispose test). */
   get handlerCount(): number {
     let count = 0;
@@ -373,6 +403,7 @@ export class FakeRealtimeClient implements RealtimeClient {
 
   #receive(type: string, data: unknown): void {
     this.#gameplay.handle({ type, data } as ToClientMessage);
+    this.#critical.handle({ type, data } as ToClientMessage);
     this.#emit(type, data);
   }
 

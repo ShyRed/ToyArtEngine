@@ -6,7 +6,11 @@
  */
 
 import type { ToyArtError } from "@toyart/core";
+import type { LevelRecipeSetting } from "@toyart/world";
+import type { CriticalParamsOutcome } from "../critical/realtime_critical.ts";
+import type { CriticalDataSource } from "../critical/critical_store.ts";
 import type {
+  CriticalDataDescriptor,
   EntityMessageDescriptor,
   GameActionDescriptor,
   GameEventDescriptor,
@@ -142,6 +146,8 @@ export interface NetTypeStats {
   readonly messagesPerSecond: number;
   readonly bytesPerSecond: number;
   readonly totalBytes: number;
+  /** Bytes of the last message of this type and direction (M12 §17: the F2 panel's CriticalData). */
+  readonly lastBytes: number;
 }
 
 /** Traffic counters of the client (before the simulator). */
@@ -266,6 +272,30 @@ export interface RealtimeClient {
   readonly levelFlow: RealtimeLevelFlow;
   /** Tells the server this client loaded the Level of change `changeId` (`LevelReady`); TAE8111 when not connected. */
   sendLevelReady(changeId: number, level: string): void;
+
+  // ---- M12 §11.2: Critical Data -----------------------------------------------------------------
+
+  /**
+   * The decoded Critical Data of the Room's Level (the `criticalData` Resource reads it while the
+   * `net` Plugin is set up). Stale revisions and messages for another Level or Game World are
+   * dropped; cleared on Room join and leave and on `LevelChange`.
+   */
+  readonly critical: CriticalDataSource;
+  /**
+   * Registers a Game's Critical Data descriptors (`<Name>Descriptor` of its `game_protocol.g.ts`)
+   * so their outputs decode; an unknown tag is TAE8119 once and keeps `data: undefined`. Returns
+   * a function that unregisters them.
+   */
+  registerCriticalData(...descriptors: readonly CriticalDataDescriptor<unknown>[]): () => void;
+  /**
+   * Previews a Level Recipe setting in the current Room (`CriticalParams`; null ends the preview).
+   * Resolves with the server's answer (refusals have `ok: false`); rejects with TAE8120 when not in
+   * a Room, after 10 s or when the Room is left.
+   */
+  sendCriticalParams(
+    level: string,
+    setting: LevelRecipeSetting | null,
+  ): Promise<CriticalParamsOutcome>;
 }
 
 /** The server's answer to an ownership request or release (M10 §12.2). */

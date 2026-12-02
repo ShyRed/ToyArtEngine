@@ -19,7 +19,7 @@ import { createTestRunControl } from "./test_run.ts";
 
 const level = (name: string): LevelDocument => ({
   type: "level",
-  formatVersion: 3,
+  formatVersion: 4,
   id: `level.${name}`,
   name,
   componentVersions: {},

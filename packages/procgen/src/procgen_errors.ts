@@ -8,7 +8,7 @@
  * @module
  */
 
-import { defineErrors, errorTemplate } from "@toyart/core";
+import { defineErrors, errorTemplate, formatDidYouMean } from "@toyart/core";
 import { startupErrorTemplates as startup } from "./startup_errors.ts";
 
 /** The catalog templates (code, title, level, text). Tests and docs read these. */
@@ -99,6 +99,40 @@ export const procgenErrorTemplates = {
     why: () =>
       "A baked GLB records its Recipe, Generator Version, seed and mesh hash so it can be regenerated.",
     fix: () => "Bake it again with deno task procgen:bake.",
+  }),
+  terrainInputMissing: errorTemplate<{ step: string; source: string }>()({
+    code: "TAE7917",
+    title: "Terrain input missing",
+    level: "error",
+    what: (p) =>
+      `Step "${p.step}" (terrainDressing) has no terrain output to dress${
+        p.source === "" ? "" : ` (source "${p.source}")`
+      }.`,
+    why: () =>
+      "terrainDressing builds its mesh from a terrain output of the Level's Critical Data (input.critical); the client never generates terrain itself.",
+    fix: () =>
+      "Run the Recipe as a Level Recipe through the Game server, add a critical terrain step before it, or point `source` at the terrain step's id.",
+  }),
+  unknownLevelRecipe: errorTemplate<{ recipe: string; candidates: readonly string[] }>()({
+    code: "TAE7918",
+    title: "Unknown Level Recipe",
+    level: "error",
+    what: (p) => `No Recipe "${p.recipe}" is registered.${formatDidYouMean(p.candidates)}`,
+    why: () =>
+      "A Level's settings.recipe and a Gameplay Object's visual Recipe name Recipes of the recipes Resource (shipped Generator Presets and the Project's content/recipes/).",
+    fix: () =>
+      "Fix the name, or add the Recipe file under content/recipes/ and import the content.",
+  }),
+  unknownLevelRecipeOverride: errorTemplate<
+    { recipe: string; key: string; reason: string }
+  >()({
+    code: "TAE7919",
+    title: "Unknown Level Recipe override",
+    level: "warn",
+    what: (p) => `Level Recipe "${p.recipe}": override "${p.key}" is ignored: ${p.reason}.`,
+    why: () =>
+      'Level Recipe override keys are "<stepId>.<param>": the step must exist in the Recipe and, for cosmetic steps, the param in its Generator\'s schema.',
+    fix: () => "Fix or remove the override in the Level's Generation settings.",
   }),
   generatorsNotLoaded: startup.generatorsNotLoaded,
   invalidGenerationPoolSize: startup.invalidGenerationPoolSize,

@@ -1,7 +1,8 @@
 /**
- * The protocol lock (M09 contract §3.3, NET-21; M10 §4.2): the shipped layout of every message,
- * struct, enum, Game Action, event and Entity message at `protocolVersion`. The engine's lives in
- * `protocol/protocol.lock.json`, a Game's in its `protocol/protocol.lock.json`. At the same version
+ * The protocol lock (M09 contract §3.3, NET-21; M10 §4.2; M12 §3): the shipped layout of every
+ * message, struct, enum, Game Action, event, Entity message and Critical Data payload type at
+ * `protocolVersion`. The engine's lives in `protocol/protocol.lock.json`, a Game's in its
+ * `protocol/protocol.lock.json`. At the same version
  * only appending is allowed; anything else fails with TAE8201. A higher version rewrites the lock; a
  * lower one fails. Data tables and server-visible Components are not wire items and are not locked.
  *
@@ -45,6 +46,8 @@ export interface ProtocolLock {
   }[];
   readonly gameEvents?: readonly LockPayloadItem[];
   readonly entityMessages?: readonly LockPayloadItem[];
+  /** Critical Data payload types (M12); absent in locks written before M12 (read as empty). */
+  readonly criticalData?: readonly LockPayloadItem[];
 }
 
 /** The lock describing `model`. */
@@ -78,6 +81,15 @@ export function lockOf(model: ProtocolModel, hash: string): ProtocolLock {
       name: m.name,
       fields: fields(m.payload.fields),
     })),
+    ...(model.criticalData.length > 0
+      ? {
+        criticalData: model.criticalData.map((c) => ({
+          tag: c.tag,
+          name: c.name,
+          fields: fields(c.payload.fields),
+        })),
+      }
+      : {}),
   };
 }
 
@@ -137,6 +149,7 @@ export function breakingChanges(previous: ProtocolLock, next: ProtocolLock): str
   }
   changes.push(...payloadChanges("Game event", previous.gameEvents, next.gameEvents));
   changes.push(...payloadChanges("Entity message", previous.entityMessages, next.entityMessages));
+  changes.push(...payloadChanges("Critical Data", previous.criticalData, next.criticalData));
   return changes;
 }
 

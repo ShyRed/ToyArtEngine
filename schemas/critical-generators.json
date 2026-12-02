@@ -1,0 +1,245 @@
+{
+  "generators": [
+    {
+      "name": "layout",
+      "version": 1,
+      "doc": "Rooms joined by corridors on a grid, with walls and doors.",
+      "dataTag": 201,
+      "output": "layout",
+      "params": [
+        {
+          "name": "columns",
+          "kind": "integer",
+          "doc": "Grid width in cells.",
+          "default": 24,
+          "min": 4,
+          "max": 128
+        },
+        {
+          "name": "rows",
+          "kind": "integer",
+          "doc": "Grid depth in cells.",
+          "default": 24,
+          "min": 4,
+          "max": 128
+        },
+        {
+          "name": "cellSize",
+          "kind": "number",
+          "doc": "Cell edge; columns · cellSize and rows · cellSize fit in 64 m.",
+          "default": 2,
+          "min": 0.5,
+          "max": 8,
+          "unit": "m"
+        },
+        {
+          "name": "roomCount",
+          "kind": "integer",
+          "doc": "Rooms to place (fewer when they do not fit).",
+          "default": 6,
+          "min": 1,
+          "max": 32
+        },
+        {
+          "name": "roomMin",
+          "kind": "integer",
+          "doc": "Smallest room side in cells.",
+          "default": 3,
+          "min": 2,
+          "max": 32
+        },
+        {
+          "name": "roomMax",
+          "kind": "integer",
+          "doc": "Largest room side in cells (at least roomMin).",
+          "default": 7,
+          "min": 2,
+          "max": 32
+        },
+        {
+          "name": "loops",
+          "kind": "integer",
+          "doc": "Extra corridors beyond the spanning tree.",
+          "default": 1,
+          "min": 0,
+          "max": 8
+        },
+        {
+          "name": "corridorWidth",
+          "kind": "integer",
+          "doc": "Corridor width in cells.",
+          "default": 1,
+          "min": 1,
+          "max": 3
+        },
+        {
+          "name": "floorHeight",
+          "kind": "number",
+          "doc": "Floor height.",
+          "default": 0,
+          "min": -100,
+          "max": 100,
+          "unit": "m"
+        },
+        {
+          "name": "wallHeight",
+          "kind": "number",
+          "doc": "Wall top above the floor.",
+          "default": 2.5,
+          "min": 0.5,
+          "max": 16,
+          "unit": "m"
+        },
+        {
+          "name": "floorKit",
+          "kind": "string",
+          "doc": "Cosmetic Kit Set for floors (echoed only).",
+          "default": "kit.path"
+        },
+        {
+          "name": "wallKit",
+          "kind": "string",
+          "doc": "Cosmetic Kit Set for walls (echoed only).",
+          "default": "kit.hedge"
+        }
+      ]
+    },
+    {
+      "name": "placements",
+      "version": 1,
+      "doc": "Spawn points and gameplay objects with collision proxies, on terrain and inside a layout's rules.",
+      "dataTag": 202,
+      "output": "placements",
+      "params": [
+        {
+          "name": "ground",
+          "kind": "string",
+          "doc": "An earlier terrain step: objects stand on its heights.",
+          "default": ""
+        },
+        {
+          "name": "layout",
+          "kind": "string",
+          "doc": "An earlier layout step: where rules and walls apply.",
+          "default": ""
+        },
+        {
+          "name": "spawns",
+          "kind": "integer",
+          "doc": "Spawn points, in the layout's rooms (start room first) or anywhere.",
+          "default": 4,
+          "min": 0,
+          "max": 16
+        },
+        {
+          "name": "objects",
+          "kind": "json",
+          "doc": "Object kinds: type, recipe, count, proxy, spacing, where, loot.",
+          "default": []
+        },
+        {
+          "name": "margin",
+          "kind": "number",
+          "doc": "Distance kept from the Chunk edge.",
+          "default": 1,
+          "min": 0,
+          "max": 32,
+          "unit": "m"
+        }
+      ]
+    },
+    {
+      "name": "terrain",
+      "version": 1,
+      "doc": "Heights and materials of one Chunk from seamless fractal noise, optionally flattened under a layout.",
+      "dataTag": 200,
+      "output": "terrain",
+      "params": [
+        {
+          "name": "samples",
+          "kind": "integer",
+          "doc": "Samples per side; the spacing is 64 m / (samples − 1).",
+          "default": 65,
+          "min": 2,
+          "max": 129
+        },
+        {
+          "name": "baseHeight",
+          "kind": "number",
+          "doc": "Height of noise value 0.",
+          "default": 0,
+          "min": -100,
+          "max": 100,
+          "unit": "m"
+        },
+        {
+          "name": "amplitude",
+          "kind": "number",
+          "doc": "Height of noise value 1 above baseHeight.",
+          "default": 4,
+          "min": 0,
+          "max": 48,
+          "unit": "m"
+        },
+        {
+          "name": "featureSize",
+          "kind": "number",
+          "doc": "Lattice cell size of the first octave.",
+          "default": 32,
+          "min": 4,
+          "max": 512,
+          "unit": "m"
+        },
+        {
+          "name": "octaves",
+          "kind": "integer",
+          "doc": "Fractal octaves.",
+          "default": 3,
+          "min": 1,
+          "max": 6
+        },
+        {
+          "name": "roughness",
+          "kind": "number",
+          "doc": "Amplitude factor per octave.",
+          "default": 0.5,
+          "min": 0.1,
+          "max": 0.9
+        },
+        {
+          "name": "sandBelow",
+          "kind": "number",
+          "doc": "Samples below this height get sand (−1000: none in range).",
+          "default": -1000,
+          "min": -1000,
+          "max": 100,
+          "unit": "m"
+        },
+        {
+          "name": "rockSlope",
+          "kind": "number",
+          "doc": "Samples whose steepest neighbour rise per run exceeds this get rock.",
+          "default": 60,
+          "min": 0,
+          "max": 1000,
+          "unit": "%"
+        },
+        {
+          "name": "flatten",
+          "kind": "string",
+          "doc": "An earlier layout step: samples under its walkable cells get its floor height.",
+          "default": ""
+        },
+        {
+          "name": "flattenBlend",
+          "kind": "number",
+          "doc": "Distance over which heights blend back from the flattened area.",
+          "default": 2,
+          "min": 0,
+          "max": 16,
+          "unit": "m"
+        }
+      ]
+    }
+  ]
+}

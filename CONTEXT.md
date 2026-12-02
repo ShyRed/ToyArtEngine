@@ -309,8 +309,34 @@ output.
 _Avoid_: Revision, schema version
 
 **Critical Data**:
-The compact output of Critical Generators for one Chunk (for example heights, layout, spawn points).
+The encoded output of a Level Recipe's critical steps for one Chunk (for example heights, layout,
+Gameplay Objects), sent to clients in `CriticalData` messages and dressed there (M12).
 _Avoid_: Server data, map data
+
+**Level Recipe**:
+The Recipe a Level names in `settings.recipe` (name, world seed, overrides); its critical steps run
+on the server for the Level's Chunk, its cosmetic steps on every client (M12).
+_Avoid_: Level generator, map recipe
+
+**Gameplay Object**:
+A Critical Data object with a type, transform, variant seed, Proxy and loot table id, for example a
+tree, rock, chest or spawn point (PROC-30).
+_Avoid_: Prop (a Prop is a Prefab instance), spawnable
+
+**Proxy**:
+The box, sphere or capsule of a Gameplay Object that decides collision, pickup range and server
+checks; never the dressed mesh.
+_Avoid_: Hitbox, collision mesh
+
+**Golden Hash**:
+The recorded SHA-256 of a Critical Generator's output for one Generator Version, Seed, Chunk and
+params; a changed hash without a version bump fails CI (QA-05).
+_Avoid_: Snapshot, checksum
+
+**Live Preview**:
+Critical parameters of a Level Recipe that a Room uses instead of the saved ones until the Level is
+saved or changed; the editor sends them while a Level Recipe is edited (PROC-29).
+_Avoid_: Draft (a Draft is an unsaved editor document), hot reload
 
 **Edit Layer**:
 The ordered list of changes (from Players or the editor) applied on top of a Chunk's generated

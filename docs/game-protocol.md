@@ -109,6 +109,25 @@ Rules; codegen lists every broken one in one [TAE8202](errors.md#tae8202):
   of the same type is read silently. The lock protects the release, not a running client, so after
   a breaking release make Players reload (the embedded client is served with the new server).
 
+### Critical Data (`criticalData`)
+
+A Game's own Critical Generator output is declared like a struct, with a tag of 10000 and up:
+
+```ts
+export const OreVeinsData = criticalData(10400, "OreVeinsData", "Ore nodes of one Chunk.", {
+  nodes: t.array(OreNode, 256),
+});
+```
+
+Codegen emits the C# record and a `CriticalDataDescriptor` on both sides
+(`OreVeinsDataDescriptor`); the server registers it for `CriticalPayload.From`/`As`. On the client,
+register the descriptor once with `game.room.realtime?.registerCriticalData(OreVeinsDataDescriptor)`
+(it returns a function that unregisters it); outputs then decode into
+`{ kind: "game", tag, name, data }`, while an unregistered tag logs TAE8119 once and keeps
+`data: undefined`. The engine's own payloads
+(`TerrainData` 200, `LayoutData` 201, `PlacementData` 202) use tags 200–299. Writing the Generator:
+[critical-generators.md](critical-generators.md).
+
 ## Codegen
 
 In a Game, run from `client/`:

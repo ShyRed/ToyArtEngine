@@ -92,6 +92,14 @@ internal static partial class ServerErrors
         [ToyArtErrorCodes.ShutdownIncomplete] = 500,
         [ToyArtErrorCodes.EditLayerLimit] = 413,
         [ToyArtErrorCodes.LevelReadyTimeout] = 408,
+        [ToyArtErrorCodes.DuplicateCriticalGenerator] = 500,
+        [ToyArtErrorCodes.CriticalDataTypeNotRegistered] = 500,
+        [ToyArtErrorCodes.InvalidLevelRecipe] = 422,
+        [ToyArtErrorCodes.InvalidCriticalData] = 500,
+        [ToyArtErrorCodes.CriticalGeneratorFailed] = 500,
+        [ToyArtErrorCodes.CriticalGenerationTimeout] = 504,
+        [ToyArtErrorCodes.CriticalPreviewForbidden] = 403,
+        [ToyArtErrorCodes.CriticalPreviewWrongLevel] = 409,
     };
 
     /// <summary>The HTTP status a code answers (§15); 500 for codes without one (startup-only codes).</summary>

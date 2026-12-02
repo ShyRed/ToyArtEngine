@@ -4,7 +4,7 @@
  * start of each message): unknown keys, `$children` and unknown `$` keys, multi-segment, "root",
  * retired and duplicate ids, missing ids (TAE7301), incomplete componentVersions, `null` outside an
  * instance (TAE7408), `$overrides` without `$prefab`, `$add` outside a variant, runtime Components,
- * Level Portals with two targets, `settings.recipe` (TAE7304); Prefab roots (TAE7405) and parent
+ * Level Portals with two targets, `settings.recipe` (TAE7312); Prefab roots (TAE7405) and parent
  * chains (TAE7406).
  *
  * @module
@@ -73,7 +73,7 @@ Deno.test("every invalid shape is listed at once with its path", () => {
     ],
   }));
   assertProblem(problems, "extra", "TAE7201");
-  assertProblem(problems, "settings.recipe", "TAE7304");
+  assertProblem(problems, "settings.recipe", "TAE7312");
   assertProblem(problems, "settings.tint", "TAE7201");
   assertProblem(problems, "entities[0].id", "TAE7201");
   assertProblem(problems, "entities[1].id", "TAE7201");
@@ -97,7 +97,7 @@ Deno.test("entries without an id are TAE7301 problems", () => {
 
 Deno.test("a newer formatVersion is TAE7202; an unknown Component suggests a name", () => {
   const error = assertThrows(
-    () => loadDocument(levelFormat, yardLevel({ formatVersion: 4 }), { registry }),
+    () => loadDocument(levelFormat, yardLevel({ formatVersion: 5 }), { registry }),
     ToyArtError,
   );
   assert(isToyArtError(error, "TAE7202"));

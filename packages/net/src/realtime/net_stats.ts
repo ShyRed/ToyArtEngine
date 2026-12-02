@@ -72,6 +72,7 @@ interface TypeCounter {
   readonly direction: "in" | "out";
   readonly ring: BucketRing;
   totalBytes: number;
+  lastBytes: number;
 }
 
 /** The NetStats of a realtime client, plus the recording methods the client calls. */
@@ -98,10 +99,12 @@ export class NetStatsRecorder implements NetStats {
         direction,
         ring: new BucketRing(RATE_BUCKET_MS, RATE_BUCKETS),
         totalBytes: 0,
+        lastBytes: 0,
       };
       this.#counters.set(key, counter);
     }
     counter.totalBytes += bytes;
+    counter.lastBytes = bytes;
     counter.ring.add(now, bytes, 1);
     (direction === "in" ? this.#inRing : this.#outRing).add(now, bytes, 1);
   }
@@ -153,6 +156,7 @@ export class NetStatsRecorder implements NetStats {
           messagesPerSecond: messages * 1000 / STATS_WINDOW_MS,
           bytesPerSecond: bytes * 1000 / STATS_WINDOW_MS,
           totalBytes: counter.totalBytes,
+          lastBytes: counter.lastBytes,
         });
       });
   }

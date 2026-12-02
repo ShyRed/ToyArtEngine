@@ -101,3 +101,27 @@ Deno.test("loadEditState requests the document without its Level Script and hold
   assertEquals(fake.steps, [3]);
   assertEquals(typeof host.onHotReplace(() => {}), "function", "no-op without a dev server");
 });
+
+Deno.test("criticalPreview forwards the setting to game.critical.preview (M12 §14)", async () => {
+  const fake = fakeGame();
+  const previews: unknown[] = [];
+  Object.assign(fake.game, {
+    critical: {
+      preview(setting: unknown) {
+        previews.push(setting);
+        return Promise.resolve({ ok: true, code: "", revision: previews.length });
+      },
+    },
+  });
+  const { host } = await createEditorHost({
+    game: fake.game,
+    container: {} as HTMLElement,
+    project: undefined,
+    hot: null,
+    devBuild: true,
+  });
+  const setting = { name: "yard.sample", seed: 7, overrides: { "ground.amplitude": 3 } };
+  assertEquals(await host.criticalPreview(setting), { ok: true, code: "", revision: 1 });
+  assertEquals(await host.criticalPreview(null), { ok: true, code: "", revision: 2 });
+  assertEquals(previews, [setting, null]);
+});

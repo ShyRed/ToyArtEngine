@@ -8,6 +8,7 @@
  */
 
 import type {
+  CriticalDataDef,
   DataTableDef,
   Direction,
   EntityMessageDef,
@@ -40,6 +41,9 @@ export const TAG_RANGES = {
   engine: { min: 1, max: 9999 },
   game: { min: 10000, max: 2147483647 },
 } as const;
+
+/** Critical Data tags of the engine schema (M12 §3.2); Game schemas use the Game range. */
+export const ENGINE_CRITICAL_DATA_TAGS = { min: 200, max: 299 } as const;
 
 /** Which schema a model is built from: the engine's (messages allowed) or a Game's. */
 export type SchemaTarget = "engine" | "game";
@@ -147,6 +151,8 @@ export interface ProtocolModel {
   readonly actions: readonly ResolvedAction[];
   readonly events: readonly ResolvedPayloadItem[];
   readonly entityMessages: readonly ResolvedPayloadItem[];
+  /** Critical Data payload types by tag; each payload struct is also in `structs` (M12 §3). */
+  readonly criticalData: readonly ResolvedPayloadItem[];
   readonly tables: readonly ResolvedTable[];
   readonly serverComponents: readonly ResolvedServerComponent[];
 }
@@ -217,6 +223,7 @@ class ModelBuilder {
     const actions: ResolvedAction[] = [];
     const events: ResolvedPayloadItem[] = [];
     const entityMessages: ResolvedPayloadItem[] = [];
+    const criticalData: ResolvedPayloadItem[] = [];
     const tables: ResolvedTable[] = [];
     const serverComponents: ResolvedServerComponent[] = [];
     for (const [key, value] of exports) {
@@ -234,6 +241,9 @@ class ModelBuilder {
           break;
         case "entityMessage":
           entityMessages.push(this.#payloadItem(value as EntityMessageDef, "Entity message"));
+          break;
+        case "criticalData":
+          criticalData.push(this.#criticalData(value as CriticalDataDef));
           break;
         case "dataTable":
           tables.push(this.#table(value as DataTableDef));
@@ -261,6 +271,7 @@ class ModelBuilder {
       actions: byTag(actions),
       events: byTag(events),
       entityMessages: byTag(entityMessages),
+      criticalData: byTag(criticalData),
       tables: tables.sort((a, b) => a.name.localeCompare(b.name)),
       serverComponents: serverComponents.sort((a, b) => a.name.localeCompare(b.name)),
     };
@@ -308,8 +319,11 @@ class ModelBuilder {
 
   // ---- Game items --------------------------------------------------------------------------------
 
-  #tag(tag: number, name: string): void {
-    const range = TAG_RANGES[this.#target];
+  #tag(
+    tag: number,
+    name: string,
+    range: { readonly min: number; readonly max: number } = TAG_RANGES[this.#target],
+  ): void {
     if (!Number.isInteger(tag) || tag < range.min || tag > range.max) {
       this.#problems.push(
         `${name}: tag ${tag} must be an integer in ${range.min}..${range.max} (${this.#target} schema).`,
@@ -358,6 +372,25 @@ class ModelBuilder {
     this.#itemName(def.name, what);
     this.#tag(def.tag, def.name);
     return { tag: def.tag, name: def.name, doc: def.doc, payload: this.#payload(def.payload) };
+  }
+
+  /**
+   * A Critical Data payload type: its struct (named like the item) joins the schema's structs, so
+   * it gets the full struct treatment (types, codecs, JSON) without being exported on its own.
+   */
+  #criticalData(def: CriticalDataDef): ResolvedPayloadItem {
+    const range = this.#target === "engine" ? ENGINE_CRITICAL_DATA_TAGS : TAG_RANGES.game;
+    this.#tag(def.tag, def.name, range);
+    if (def.payload?.kind !== "struct" || def.payload.name !== def.name) {
+      this.#problems.push(
+        `Critical Data ${def.name}: the payload must be a struct named ${def.name}.`,
+      );
+    } else {
+      this.#resolveStruct(def.payload, `Critical Data ${def.name}`, true);
+    }
+    const payload = this.#structs.get(def.name)?.resolved ??
+      { name: def.name, doc: def.doc, fields: [] };
+    return { tag: def.tag, name: def.name, doc: def.doc, payload };
   }
 
   /** A payload struct: owned by its item, so it need not be exported. */
@@ -450,7 +483,7 @@ class ModelBuilder {
     return out;
   }
 
-  #resolveStruct(def: StructDef, site: string): void {
+  #resolveStruct(def: StructDef, site: string, owned = false): void {
     const problems = this.#problems;
     const known = this.#structs.get(def.name);
     if (known !== undefined) {
@@ -458,7 +491,9 @@ class ModelBuilder {
       else if (known.resolved === null) problems.push(`Struct ${def.name} contains itself.`);
       return;
     }
-    if (!this.#exported.has(def)) problems.push(`Struct ${def.name} (${site}) is not exported.`);
+    if (!owned && !this.#exported.has(def)) {
+      problems.push(`Struct ${def.name} (${site}) is not exported.`);
+    }
     if (!PASCAL_CASE.test(def.name)) problems.push(`Struct name "${def.name}" must be PascalCase.`);
     const entry: { def: StructDef; resolved: ResolvedStruct | null } = { def, resolved: null };
     this.#structs.set(def.name, entry);
@@ -657,6 +692,9 @@ export function canonicalDescription(model: ProtocolModel): string {
       m.name,
       fields(m.payload.fields),
     ]);
+  }
+  if (model.criticalData.length > 0) {
+    description.criticalData = model.criticalData.map((c) => [c.tag, c.name]);
   }
   if (model.tables.length > 0) {
     description.tables = model.tables.map((t) => [t.name, t.row, t.key, t.assetId]);

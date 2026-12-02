@@ -44,6 +44,7 @@ import { syncHierarchy } from "@toyart/core";
 import { runLevelScript } from "@toyart/world";
 import { editLevelInPlace, rememberEditLevel } from "./edit_level.ts";
 import { createSessionLoader, type SessionLoader } from "./session_loader.ts";
+import { disposePreviewFollower } from "../generation/critical_preview_wiring.ts";
 import { createTestHooks, type EditorTestHooks } from "./test_hooks.ts";
 
 /** Edit Mode on one Game. */
@@ -211,6 +212,8 @@ export function createEditorSession(host: EditorHost, mount?: SessionMount): Edi
       if (testRun.active.value) testRun.stop();
       camera.suspend();
       releaseEdit();
+      // M12 §14: a running live preview ends with the session (nothing else would end it).
+      disposePreviewFollower(internals.context);
     },
   };
 

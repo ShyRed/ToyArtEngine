@@ -19,9 +19,9 @@ public sealed class GamePayloadFixtureTests
     private static readonly Lazy<JsonNode> Fixture = new(() =>
         JsonNode.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "TestData", "game-payloads.json")))!);
 
-    private static readonly int[] GameTags = [10001, 10002, 10100, 10200];
+    private static readonly int[] GameTags = [10001, 10002, 10100, 10200, 10300];
 
-    private static readonly int[] EngineTags = [100, 101, 110, 111, 150, 151];
+    private static readonly int[] EngineTags = [100, 101, 110, 111, 150, 151, 200, 201, 202];
 
     private static readonly Dictionary<string, (Func<byte[], object> Decode, Func<object, byte[]> Encode)> Codecs = new()
     {
@@ -33,6 +33,7 @@ public sealed class GamePayloadFixtureTests
         ["BumpMessage"] = Of(GameProtocol.Bump.Payload),
         ["ItemDef"] = Of(GameProtocol.ItemDefCodec),
         ["TablePoint"] = Of(GameProtocol.TablePointCodec),
+        ["MarbleField"] = Of(GameProtocol.MarbleFieldCodec),
     };
 
     public static TheoryData<string> PayloadCases()

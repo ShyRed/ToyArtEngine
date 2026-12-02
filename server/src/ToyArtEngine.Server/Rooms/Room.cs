@@ -128,6 +128,7 @@ internal sealed partial class Room
         TickAuthority(serverTimeMs);
         TickGameplay(serverTimeMs);
         TickPersistence(serverTimeMs);
+        TickCritical(serverTimeMs);
         SendSnapshots(serverTimeMs);
         ServerTick++;
         CloseWhenEmpty(serverTimeMs);
@@ -246,6 +247,15 @@ internal sealed partial class Room
             case ShutdownCommand shutdown:
                 ApplyShutdown(shutdown, nowMs);
                 break;
+            case CriticalParamsCommand criticalParams:
+                ApplyCriticalParams(criticalParams, nowMs);
+                break;
+            case CriticalResultCommand criticalResult:
+                ApplyCriticalResult(criticalResult, nowMs);
+                break;
+            case CriticalDocumentCheckedCommand documentChecked:
+                ApplyCriticalDocumentChecked(documentChecked);
+                break;
         }
     }
 
@@ -311,6 +321,32 @@ internal sealed partial class Room
     /// <summary>B1: reassigns what a dropped member simulated.</summary>
     partial void OnMemberDisconnected(RoomMember member, long nowMs);
 
+    // ---- M12 seams (§10): stream C implements them in Room.Critical*.cs ---------------------------
+
+    /// <summary>C (<c>Room.Critical*.cs</c>): a live preview of the Level Recipe setting (§10.4); stores it and (re)starts the debounce.</summary>
+    partial void ApplyCriticalParams(CriticalParamsCommand command, long nowMs);
+
+    /// <summary>C: a regeneration finished or failed (§10.4): next revision, <c>CriticalData</c> to every member, <c>CriticalParamsResult</c> to the requesters.</summary>
+    partial void ApplyCriticalResult(CriticalResultCommand command, long nowMs);
+
+    /// <summary>C: the debounce of a live preview (posts the regeneration when it is due).</summary>
+    partial void TickCritical(long nowMs);
+
+    /// <summary>C: the Critical Data of a newly loaded Level (§10.1), before <c>SwitchWorld</c> spawns and places anything.</summary>
+    partial void OnLevelLoadedCritical(LevelLoadedCommand command, long nowMs);
+
+    /// <summary>C: <c>CriticalData</c> or <c>CriticalUnavailable</c> for a new member, after <c>RoomJoined</c> in the same Tick (§10.2).</summary>
+    partial void OnMemberJoinedCritical(RoomMember member, long nowMs);
+
+    /// <summary>C: <c>CriticalData</c> or <c>CriticalUnavailable</c> after a member's <c>LevelStart</c> on a Level change (§10.2).</summary>
+    partial void OnMemberLevelStartedCritical(RoomMember member, long nowMs);
+
+    /// <summary>C: forgets the leaving member's pending preview requests.</summary>
+    partial void OnMemberLeavingCritical(RoomMember member, long nowMs);
+
+    /// <summary>C: a resumed member gets the current Critical Data again (what was sent on its dead connection may be lost).</summary>
+    partial void OnMemberResumedCritical(RoomMember member, long nowMs);
+
     /// <summary>
     /// The leave hooks: authority, gameplay, persistence, then the member's gameplay state goes. The
     /// persistence hook builds the departure save from the live inventory, so that state may only be
@@ -321,6 +357,7 @@ internal sealed partial class Room
         OnMemberLeavingAuthority(member, nowMs);
         OnMemberLeavingGameplay(member, nowMs);
         OnMemberLeavingPersistence(member, nowMs);
+        OnMemberLeavingCritical(member, nowMs);
         ForgetGameplay(member);
     }
 
@@ -390,6 +427,7 @@ internal sealed partial class Room
         join.Client.Send(Joined(join.RequestId, player, netId));
         OnMemberJoinedGameplay(member, nowMs); // After RoomJoined: messages for the Room follow it.
         OnMemberJoinedPersistence(member, nowMs);
+        OnMemberJoinedCritical(member, nowMs); // CriticalData or CriticalUnavailable in the same Tick (M12 §10.2).
         if (carried is { Unwritten: true })
         {
             member.QueuedSave = null; // The carried state may not reach the database yet: written with the next flush.
@@ -444,6 +482,7 @@ internal sealed partial class Room
         member.Client = resumed.Client;
         member.DisconnectedAtMs = null;
         member.ResetBaseline();
+        OnMemberResumedCritical(member, nowMs);
         ResumeLevelFlow(member, nowMs); // It missed the LevelChange or its LevelStart while it was away (§11.1).
     }
 

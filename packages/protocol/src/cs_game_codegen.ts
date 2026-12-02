@@ -120,6 +120,10 @@ function payloadOnlyModel(model: ProtocolModel): ProtocolModel {
     }
   };
   for (const payload of payloadStructs(model)) visit(payload.fields);
+  for (const critical of model.criticalData) {
+    reached.add(critical.payload.name);
+    visit(critical.payload.fields);
+  }
   return {
     ...model,
     structs: model.structs.filter((s) => reached.has(s.name)),
@@ -161,6 +165,7 @@ function protocolClass(
     ...model.actions.map((a) => `new(${a.tag}, "gameAction", "${a.name}")`),
     ...model.events.map((e) => `new(${e.tag}, "gameEvent", "${e.name}")`),
     ...model.entityMessages.map((m) => `new(${m.tag}, "entityMessage", "${m.name}")`),
+    ...model.criticalData.map((c) => `new(${c.tag}, "criticalData", "${c.name}")`),
   ].sort((a, b) => Number(/\d+/.exec(a)![0]) - Number(/\d+/.exec(b)![0]));
   const lines = [
     "/// <summary>",
@@ -238,6 +243,28 @@ function protocolClass(
       `    /// <summary>${xmlEscape(message.doc)} (Entity message, tag ${message.tag})</summary>`,
       `    public static readonly EntityMessageDescriptor<${type}> ${message.name} =`,
       `        new(${message.tag}, "${message.name}", ${codec(type)});`,
+    );
+  }
+  for (const critical of model.criticalData) {
+    const type = critical.payload.name;
+    lines.push(
+      "",
+      `    /// <summary>${xmlEscape(critical.doc)} (Critical Data, tag ${critical.tag})</summary>`,
+      `    public static readonly CriticalDataDescriptor<${type}> ${type}Descriptor =`,
+      `        new(${critical.tag}, "${critical.name}", ${codec(type)});`,
+    );
+  }
+  if (model.criticalData.length > 0) {
+    // AddGameProtocol calls it, so CriticalPayload.From finds the Game's formatters (M12 §3.3).
+    lines.push(
+      "",
+      "    /// <inheritdoc/>",
+      "    public void RegisterCriticalData()",
+      "    {",
+      ...model.criticalData.map((critical) =>
+        `        global::ToyArtEngine.Server.Generation.Critical.CriticalDataFormats.Register(${critical.payload.name}Descriptor);`
+      ),
+      "    }",
     );
   }
   for (const table of model.tables) {

@@ -123,6 +123,7 @@ internal sealed partial class Room
             if (command.Completion is null && command.Level == Level)
             {
                 _startPending = false;
+                OnLevelLoadedCritical(command, nowMs);
                 SwitchWorld(command.Info, command.WorldId, command.World, command.WorldLoadFailed, nowMs);
                 while (_deferred.TryDequeue(out var deferred))
                 {
@@ -142,6 +143,7 @@ internal sealed partial class Room
         var reused = command.ReuseWorld && command.WorldId == WorldId && PersistenceWritable ? CaptureWorld() : null;
         DespawnLevel();
         Level = command.Level;
+        OnLevelLoadedCritical(command, nowMs);
         SwitchWorld(command.Info, command.WorldId, reused?.World ?? command.World, reused is null && command.WorldLoadFailed, nowMs);
         if (reused is not null)
         {
@@ -251,6 +253,7 @@ internal sealed partial class Room
         member.ResetBaseline();
         OnMemberLevelStartedGameplay(member, nowMs);
         OnMemberLevelStartedPersistence(member, nowMs);
+        OnMemberLevelStartedCritical(member, nowMs);
     }
 
     /// <summary>A member resumed: it gets the running change again, or its <c>LevelStart</c> when it was ready before it dropped.</summary>

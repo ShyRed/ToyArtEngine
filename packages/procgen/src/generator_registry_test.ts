@@ -80,6 +80,7 @@ Deno.test("the procgen Plugin provides the Game's own Generators, then loadGener
     "plant",
     "rock",
     "scatterPoints",
+    "terrainDressing",
     "testRing",
     "toyPrimitive",
   ]);

@@ -42,6 +42,10 @@ export type {
   ScreenRectLike,
   ViewOverride,
 } from "./src/host.ts";
+export type {
+  CriticalPreviewResult,
+  LevelRecipeSetting,
+} from "./src/generation/level_recipe_setting.ts";
 export type { EditorSession } from "./src/session/editor_session.ts";
 export type { TestRunControl } from "./src/session/test_run.ts";
 export type { EditorTestHooks } from "./src/session/test_hooks.ts";

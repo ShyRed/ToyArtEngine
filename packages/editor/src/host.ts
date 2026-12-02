@@ -18,6 +18,10 @@ import type { Renderer } from "@toyart/render";
 import type { StyleState } from "@toyart/style";
 import type { LevelDocument } from "@toyart/world";
 import type { EditorExtension } from "./extensions/define_extension.ts";
+import type {
+  CriticalPreviewResult,
+  LevelRecipeSetting,
+} from "./generation/level_recipe_setting.ts";
 
 export type { HotReplaceReport } from "@toyart/core";
 export type {
@@ -114,4 +118,15 @@ export interface EditorHost {
   onHotReplace(listener: (report: HotReplaceReport) => void): () => void;
   /** True in dev builds (Vite dev server). */
   readonly devBuild: boolean;
+  /**
+   * Previews a Level Recipe setting in the Room (M12 §14, wired to `game.critical.preview`); null
+   * returns to the document's setting. Optional: absent, the Generation section previews nothing.
+   */
+  criticalPreview?(setting: LevelRecipeSetting | null): Promise<CriticalPreviewResult>;
+  /**
+   * Tells the engine the Edit State's working Level Recipe setting (M12 §14), so cosmetic override
+   * edits show at once, locally; `undefined` returns to the document's setting. `levelId` is the
+   * Edit State's document id: the setting applies only while that Level is loaded. Optional.
+   */
+  setWorkingLevelRecipe?(setting: LevelRecipeSetting | null | undefined, levelId?: string): void;
 }

@@ -209,6 +209,29 @@ export const realtimeErrorTemplates = {
     fix: () =>
       "Fix the listed rows in content/tables/, or update the row struct in protocol/schema.ts and run the codegen.",
   }),
+  criticalDataInvalid: errorTemplate<{ level: string; stepId: string; reason: string }>()({
+    code: "TAE8119",
+    title: "Critical Data not decodable",
+    level: "error",
+    what: (p) =>
+      `Critical Data of Level ${p.level}${
+        p.stepId === "" ? "" : `, step "${p.stepId}"`
+      }, cannot be decoded: ${p.reason}.`,
+    why: () =>
+      "Each CriticalData output is a tagged payload whose sizes must match its fields (for example samples² heights); unknown tags need the Game protocol that defines them.",
+    fix: () =>
+      "Run the client and server of the same build, and register the Game's Critical Data types: game.room.realtime?.registerCriticalData(...) with the <Name>Descriptor exports of its game_protocol.g.ts (one per criticalData() of protocol/schema.ts).",
+  }),
+  criticalPreviewFailed: errorTemplate<{ level: string; reason: string }>()({
+    code: "TAE8120",
+    title: "Critical preview failed",
+    level: "error",
+    what: (p) => `The Level Recipe preview of ${p.level} failed: ${p.reason}.`,
+    why: () =>
+      "A preview is answered by CriticalParamsResult once the Room regenerated or refused it; it fails on a timeout, a refusal or when the Room is left.",
+    fix: () =>
+      "Stay in the Room, use an Account allowed to edit the Project, and check the server log for the refusal code.",
+  }),
 } as const;
 
 /** Typed factories for every realtime error. */

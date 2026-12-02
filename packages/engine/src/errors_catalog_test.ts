@@ -84,10 +84,12 @@ const allTemplates = [...CATALOGS, ...TOOL_CATALOGS].flatMap(({ pkg, templates }
   Object.entries(templates).map(([key, template]) => ({ pkg, key, template }))
 );
 
-/** Codes retired in M04: their docs heading stays, marked "retired", and no catalog defines them. */
+/** Retired codes (M04, M12): their docs heading stays, marked "retired", and no catalog defines them. */
 const RETIRED: readonly { readonly code: string; readonly title: string }[] = [
   { code: "TAE9007", title: "Level request replaced (retired)" },
   { code: "TAE9010", title: "Level request before the Simulation exists (retired)" },
+  // M12 §5.1: `settings.recipe` is supported (Level format v4); format problems are TAE7312.
+  { code: "TAE7304", title: "Level Recipe not supported (retired)" },
 ];
 
 /**

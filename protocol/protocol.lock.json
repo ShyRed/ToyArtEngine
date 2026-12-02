@@ -1,6 +1,6 @@
 {
-  "protocolVersion": 2,
-  "schemaHash": "7246472f9a239428",
+  "protocolVersion": 3,
+  "schemaHash": "7e9c5026a8766b37",
   "messages": [
     {
       "id": 1,
@@ -322,6 +322,55 @@
         { "name": "spawn", "type": "optional<struct:NetTransform>" },
         { "name": "serverTick", "type": "uint32" }
       ]
+    },
+    {
+      "id": 31,
+      "name": "CriticalData",
+      "direction": "toClient",
+      "fields": [
+        { "name": "worldId", "type": "string" },
+        { "name": "level", "type": "string" },
+        { "name": "chunkX", "type": "int32" },
+        { "name": "chunkZ", "type": "int32" },
+        { "name": "revision", "type": "uint32" },
+        { "name": "recipe", "type": "string" },
+        { "name": "outputs", "type": "array<struct:CriticalOutput>" }
+      ]
+    },
+    {
+      "id": 32,
+      "name": "CriticalUnavailable",
+      "direction": "toClient",
+      "fields": [
+        { "name": "worldId", "type": "string" },
+        { "name": "level", "type": "string" },
+        { "name": "chunkX", "type": "int32" },
+        { "name": "chunkZ", "type": "int32" },
+        { "name": "revision", "type": "uint32" },
+        { "name": "code", "type": "string" },
+        { "name": "message", "type": "string" }
+      ]
+    },
+    {
+      "id": 33,
+      "name": "CriticalParams",
+      "direction": "toServer",
+      "fields": [
+        { "name": "requestId", "type": "uint32" },
+        { "name": "level", "type": "string" },
+        { "name": "recipe", "type": "optional<struct:LevelRecipeSetting>" }
+      ]
+    },
+    {
+      "id": 34,
+      "name": "CriticalParamsResult",
+      "direction": "toClient",
+      "fields": [
+        { "name": "requestId", "type": "uint32" },
+        { "name": "ok", "type": "bool" },
+        { "name": "code", "type": "string" },
+        { "name": "revision", "type": "uint32" }
+      ]
     }
   ],
   "structs": [
@@ -435,8 +484,97 @@
       ]
     },
     {
+      "name": "CriticalOutput",
+      "fields": [
+        { "name": "stepId", "type": "string" },
+        { "name": "generator", "type": "string" },
+        { "name": "generatorVersion", "type": "int32" },
+        { "name": "seed", "type": "uint32" },
+        { "name": "dataTag", "type": "int32" },
+        { "name": "payload", "type": "bytes" }
+      ]
+    },
+    {
+      "name": "LevelRecipeSetting",
+      "fields": [
+        { "name": "name", "type": "string" },
+        { "name": "seed", "type": "uint32" },
+        { "name": "overrides", "type": "array<struct:CriticalOverride>" }
+      ]
+    },
+    {
+      "name": "CriticalOverride",
+      "fields": [{ "name": "key", "type": "string" }, { "name": "json", "type": "string" }]
+    },
+    {
       "name": "InventorySlot",
       "fields": [{ "name": "itemId", "type": "string" }, { "name": "count", "type": "int32" }]
+    },
+    {
+      "name": "LayoutData",
+      "fields": [
+        { "name": "cellMm", "type": "int32" },
+        { "name": "columns", "type": "int32" },
+        { "name": "rows", "type": "int32" },
+        { "name": "originXMm", "type": "int32" },
+        { "name": "originZMm", "type": "int32" },
+        { "name": "floorMm", "type": "int32" },
+        { "name": "wallHeightMm", "type": "int32" },
+        { "name": "cells", "type": "bytes" },
+        { "name": "rooms", "type": "array<struct:LayoutRoom>" },
+        { "name": "floorKit", "type": "string" },
+        { "name": "wallKit", "type": "string" }
+      ]
+    },
+    {
+      "name": "LayoutRoom",
+      "fields": [
+        { "name": "id", "type": "int32" },
+        { "name": "x", "type": "int32" },
+        { "name": "z", "type": "int32" },
+        { "name": "width", "type": "int32" },
+        { "name": "depth", "type": "int32" },
+        { "name": "kind", "type": "string" }
+      ]
+    },
+    {
+      "name": "PlacementData",
+      "fields": [{ "name": "objects", "type": "array<struct:GameplayObject>" }]
+    },
+    {
+      "name": "GameplayObject",
+      "fields": [
+        { "name": "id", "type": "uint32" },
+        { "name": "type", "type": "string" },
+        { "name": "recipe", "type": "string" },
+        { "name": "xMm", "type": "int32" },
+        { "name": "yMm", "type": "int32" },
+        { "name": "zMm", "type": "int32" },
+        { "name": "yawMdeg", "type": "int32" },
+        { "name": "variantSeed", "type": "uint32" },
+        { "name": "proxy", "type": "struct:ProxyShape" },
+        { "name": "loot", "type": "string" }
+      ]
+    },
+    {
+      "name": "ProxyShape",
+      "fields": [
+        { "name": "kind", "type": "enum:ProxyKind" },
+        { "name": "xMm", "type": "int32" },
+        { "name": "yMm", "type": "int32" },
+        { "name": "zMm", "type": "int32" }
+      ]
+    },
+    {
+      "name": "TerrainData",
+      "fields": [
+        { "name": "samples", "type": "int32" },
+        { "name": "baseMm", "type": "int32" },
+        { "name": "stepMm", "type": "int32" },
+        { "name": "heights", "type": "bytes" },
+        { "name": "materials", "type": "bytes" },
+        { "name": "materialNames", "type": "array<string>" }
+      ]
     }
   ],
   "enums": [
@@ -496,7 +634,8 @@
       ]
     },
     { "name": "EditOpKind", "values": ["place", "remove", "modify", "terrain", "kitPiece"] },
-    { "name": "LevelChangeReason", "values": ["change", "restart", "roundEnd"] }
+    { "name": "LevelChangeReason", "values": ["change", "restart", "roundEnd"] },
+    { "name": "ProxyKind", "values": ["none", "box", "sphere", "capsule"] }
   ],
   "gameActions": [
     {
@@ -542,5 +681,41 @@
       ]
     }
   ],
-  "entityMessages": []
+  "entityMessages": [],
+  "criticalData": [
+    {
+      "tag": 200,
+      "name": "TerrainData",
+      "fields": [
+        { "name": "samples", "type": "int32" },
+        { "name": "baseMm", "type": "int32" },
+        { "name": "stepMm", "type": "int32" },
+        { "name": "heights", "type": "bytes" },
+        { "name": "materials", "type": "bytes" },
+        { "name": "materialNames", "type": "array<string>" }
+      ]
+    },
+    {
+      "tag": 201,
+      "name": "LayoutData",
+      "fields": [
+        { "name": "cellMm", "type": "int32" },
+        { "name": "columns", "type": "int32" },
+        { "name": "rows", "type": "int32" },
+        { "name": "originXMm", "type": "int32" },
+        { "name": "originZMm", "type": "int32" },
+        { "name": "floorMm", "type": "int32" },
+        { "name": "wallHeightMm", "type": "int32" },
+        { "name": "cells", "type": "bytes" },
+        { "name": "rooms", "type": "array<struct:LayoutRoom>" },
+        { "name": "floorKit", "type": "string" },
+        { "name": "wallKit", "type": "string" }
+      ]
+    },
+    {
+      "tag": 202,
+      "name": "PlacementData",
+      "fields": [{ "name": "objects", "type": "array<struct:GameplayObject>" }]
+    }
+  ]
 }
