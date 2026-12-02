@@ -11,16 +11,22 @@
  *
  * Render must not import physics or world: their Components are read by name, as plain data
  * ({@link readAvoidSources}). Sensors, heightfields and triangle meshes (triggers and terrain)
- * are skipped. The geometry ({@link collectAvoidShapes}) is pure.
+ * are skipped, and so is the ground the Recipe stands on: a box collider whose top is at or below
+ * the Recipe Entity's height (a 64 m ground slab would otherwise cover the whole area). The
+ * engine's Kit Grid collider Entities (`KIT_GRID_COLLIDER_NAME`) are skipped too: their grid's
+ * cells already are avoid shapes. The geometry ({@link collectAvoidShapes}) is pure.
  *
  * @module
  */
 
 import type { EntityId, EntityWith, Quat, Vec2, Vec3, World } from "@toyart/core";
-import type { AvoidShape } from "@toyart/procgen";
+import { type AvoidShape, KIT_GRID_COLLIDER_NAME } from "@toyart/procgen";
 
 /** Radius of an avoid circle when the collider's size is unknown, and of spawn points, meters. */
 export const DEFAULT_AVOID_RADIUS_M = 1;
+
+/** A collider whose top is at most this far above the Recipe Entity is its ground, meters. */
+export const GROUND_TOLERANCE_M = 0.01;
 
 /** A transform as plain data (position, rotation quaternion, scale). */
 export interface PlainTransform {
@@ -31,7 +37,14 @@ export interface PlainTransform {
 
 /** What may become an avoid shape, in world space. */
 export type AvoidSource =
-  | { readonly kind: "circle"; readonly x: number; readonly z: number; readonly radius: number }
+  | {
+    readonly kind: "circle";
+    readonly x: number;
+    readonly z: number;
+    readonly radius: number;
+    /** World height of the shape's top; absent when unknown (never treated as ground). */
+    readonly top?: number;
+  }
   /** Four world XZ corners of a Kit Grid cell. */
   | { readonly kind: "cell"; readonly corners: readonly Vec2[] };
 
@@ -87,6 +100,9 @@ export function collectAvoidShapes(
   const shapes: AvoidShape[] = [];
   for (const source of sources) {
     if (source.kind === "circle") {
+      if (source.top !== undefined && source.top <= recipe.position.y + GROUND_TOLERANCE_M) {
+        continue;
+      }
       const local = toLocal(recipe, { x: source.x, y: recipe.position.y, z: source.z });
       const radius = source.radius * radiusScale;
       if (Math.abs(local.x) - radius > halfX || Math.abs(local.z) - radius > halfZ) continue;
@@ -138,6 +154,21 @@ export function colliderRadius(collider: unknown, scale: Readonly<Vec3>): number
   }
 }
 
+/**
+ * The world height of a box collider's top (position plus half its scaled height, rotation
+ * ignored), or undefined for other shapes: only boxes are recognised as ground slabs.
+ */
+export function colliderTop(
+  collider: unknown,
+  position: Readonly<Vec3>,
+  scale: Readonly<Vec3>,
+): number | undefined {
+  const shape = (collider as { readonly shape?: { readonly kind?: string; readonly size?: Vec3 } })
+    .shape;
+  if (shape?.kind !== "box" || shape.size === undefined) return undefined;
+  return position.y + (shape.size.y * Math.abs(scale.y)) / 2;
+}
+
 /** What the avoid reader needs to know about a Kit Set: its tiling and default piece. */
 export interface KitSetInfo {
   readonly tiling: string;
@@ -166,24 +197,35 @@ export function readAvoidSources(
 ): AvoidSource[] {
   const sources: AvoidSource[] = [];
   type Placed = EntityWith<"transform">;
-  const circles = (name: string, radiusOf: (entity: Placed) => number | null) => {
+  const circles = (
+    name: string,
+    radiusOf: (entity: Placed) => number | null,
+    topOf: (entity: Placed) => number | undefined = () => undefined,
+  ) => {
     if (!hasComponent(world, name)) return;
     // Components of other packages are read by name (render must not import physics or world).
     for (const entity of world.query({ with: ["transform", name as "transform"] })) {
       if (entity.id === exclude) continue;
+      const named = (entity as unknown as { readonly name?: { readonly value?: string } }).name;
+      if (named?.value === KIT_GRID_COLLIDER_NAME) continue;
       const radius = radiusOf(entity);
       if (radius === null) continue;
       const { position } = entity.transform;
-      sources.push({ kind: "circle", x: position.x, z: position.z, radius });
+      const top = topOf(entity);
+      sources.push({
+        kind: "circle",
+        x: position.x,
+        z: position.z,
+        radius,
+        ...(top === undefined ? {} : { top }),
+      });
     }
   };
+  const colliderOf = (entity: Placed) => (entity as unknown as Record<string, unknown>).collider;
   circles(
     "collider",
-    (entity) =>
-      colliderRadius(
-        (entity as unknown as Record<string, unknown>).collider,
-        entity.transform.scale,
-      ),
+    (entity) => colliderRadius(colliderOf(entity), entity.transform.scale),
+    (entity) => colliderTop(colliderOf(entity), entity.transform.position, entity.transform.scale),
   );
   circles("spawnPoint", () => DEFAULT_AVOID_RADIUS_M);
   if (!hasComponent(world, "kitGrid")) return sources;

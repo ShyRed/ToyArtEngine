@@ -10,6 +10,9 @@
  *   Recipes through `recipesOf(world)`. A World without the procgen Plugin has no generated
  *   content.
  * - Quality switches set the decor density (instance counts only) and the fade distance.
+ * - A Level prewarm with `recipe` or `kitGrid` Entities also compiles every generated material
+ *   variant ({@link GeneratedContent.prewarm}, `generated_warm_up.ts`), so content arriving later
+ *   compiles nothing on the main thread.
  *
  * @module
  */
@@ -24,6 +27,7 @@ import { generatorsOf } from "../scatter/world_generators.ts";
 import type { Scene, ThreeModule } from "../three_types.ts";
 import { GeneratedDrawables, type RevisedPaletteFrame } from "./generated_drawables.ts";
 import { EMPTY_GENERATED_STATS, type GeneratedContentStats } from "./generated_types.ts";
+import { addGeneratedWarmUp } from "./generated_warm_up.ts";
 import { KitGridContent } from "./kit_grid_content.ts";
 import { RecipeContent } from "./recipe_content.ts";
 
@@ -32,6 +36,12 @@ export type MutableGeneratedStats = { -readonly [K in keyof GeneratedContentStat
 
 /** Polling interval of {@link GeneratedContent.whenIdle}, ms. */
 const IDLE_POLL_MS = 16;
+
+/**
+ * Longest wait of {@link GeneratedContent.whenIdle} for the next `render.sync` before it trusts
+ * the counts without one (a hidden page renders no Frames), ms.
+ */
+export const IDLE_SYNC_WAIT_MS = 1_000;
 
 /** What {@link GeneratedContent} needs from the backend. */
 export interface GeneratedContentOptions {
@@ -71,9 +81,13 @@ export class GeneratedContent implements GeneratedContentApi {
   readonly #recipes: RecipeContent | null = null;
   readonly #kits: KitGridContent | null = null;
   readonly #setCullDistance: (cull: number) => void;
+  readonly #options: GeneratedContentOptions;
+  /** `render.sync` calls so far: whenIdle waits for one after it was called. */
+  #syncs = 0;
 
   constructor(options: GeneratedContentOptions) {
     const { world } = options;
+    this.#options = options;
     const now = options.now ?? (() => performance.now());
     const pool = () => generationPoolOf(world).get();
     this.#setCullDistance = options.setCullDistance;
@@ -111,9 +125,39 @@ export class GeneratedContent implements GeneratedContentApi {
 
   /** `render.sync`: re-tiles and regenerates changed Entities, then applies results. */
   sync(origin: Readonly<Vec3>): void {
+    this.#syncs++;
     this.#kits?.sync();
     this.#recipes?.sync();
     this.drawables.sync(origin);
+  }
+
+  /**
+   * Runs `prewarm` (the backend's Level prewarm) with one invisible draw per Material Family and
+   * generated variant in the scene when the World has a `recipe` or `kitGrid` Entity, so their
+   * programs compile now instead of when generated content first draws; a World without either
+   * prewarms unchanged. Returns the number of warm-up draws used.
+   */
+  async prewarm(prewarm: () => Promise<void>): Promise<number> {
+    if (!this.#hasGeneratedEntities()) {
+      await prewarm();
+      return 0;
+    }
+    const { three, scene, materials } = this.#options;
+    const warmUp = addGeneratedWarmUp({ three, scene, materials });
+    try {
+      await prewarm();
+    } finally {
+      warmUp.remove();
+    }
+    return warmUp.draws;
+  }
+
+  #hasGeneratedEntities(): boolean {
+    if (this.#recipes === null) return false;
+    const { world } = this.#options;
+    for (const _ of world.query({ with: ["recipe"] })) return true;
+    for (const _ of world.query({ with: ["kitGrid"] })) return true;
+    return false;
   }
 
   /** Quality switch: decor density (counts only) and the fade distance. */
@@ -144,10 +188,18 @@ export class GeneratedContent implements GeneratedContentApi {
     out.appliedJobs = this.drawables.queue.applied;
   }
 
+  /**
+   * Resolves once a `render.sync` ran after the call (so a Component change made just before it
+   * is seen; at most {@link IDLE_SYNC_WAIT_MS} without Frames) and nothing is pending.
+   */
   whenIdle(): Promise<void> {
+    const syncs = this.#syncs;
+    const now = this.#options.now ?? (() => performance.now());
+    const since = now();
     return new Promise((resolve) => {
       const poll = () => {
-        if (this.pending === 0 && !this.drawables.busy) resolve();
+        const synced = this.#syncs > syncs || now() - since >= IDLE_SYNC_WAIT_MS;
+        if (synced && this.pending === 0 && !this.drawables.busy) resolve();
         else setTimeout(poll, IDLE_POLL_MS);
       };
       poll();

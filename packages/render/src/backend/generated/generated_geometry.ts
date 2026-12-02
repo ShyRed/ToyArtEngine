@@ -7,7 +7,8 @@
  *   `MeshData.sway`; `outlineNormal` is the `normal` attribute itself (M03 attribute set rule).
  * - {@link drawGeometry} gives each draw (an instanced batch or a static batch mesh) its own
  *   `BufferGeometry` over those shared attributes, so per-instance attributes never clash and a
- *   recolor of the shared `color` attribute reaches every draw of the part.
+ *   recolor of the shared `color` attribute reaches every draw of the part. Instanced draws leave
+ *   out `uv` and `outlineNormal` so all instanced batches share their programs.
  *
  * @module
  */
@@ -92,17 +93,35 @@ export function createGeneratedPartGeometry(
   };
 }
 
-/** A new geometry over a part's shared attributes (one per draw). */
+/**
+ * Shared attributes an instanced draw leaves out: the generated graphs read neither, and three.js
+ * shares one node build between instanced meshes only while the geometry's attributes plus the
+ * instance matrix fit in 8 vertex buffers (`canReferenceInstanceData`, three 0.187). With them
+ * (6 shared + 3 per-instance + the matrix) every batch built its own programs: a distinct shader
+ * per instance count, compiled on the main thread when the batch first drew.
+ */
+export const INSTANCED_OMITTED_ATTRIBUTES: readonly string[] = ["uv", "outlineNormal"];
+
+/** Most vertex buffers three.js binds per draw while instanced meshes share builds. */
+export const MAX_SHARED_BUILD_VERTEX_BUFFERS = 8;
+
+/**
+ * A new geometry over a part's shared attributes (one per draw). An `instanced` draw leaves out
+ * {@link INSTANCED_OMITTED_ATTRIBUTES}.
+ */
 export function drawGeometry(
   three: ThreeModule,
   shared: GeneratedPartGeometry,
+  instanced = false,
 ): ExtraBufferGeometry {
   const geometry = new (withExtras(three).BufferGeometry)();
   const a = shared.attributes;
   geometry.setAttribute("position", a.position);
   geometry.setAttribute("normal", a.normal);
-  geometry.setAttribute("outlineNormal", a.normal);
-  geometry.setAttribute("uv", a.uv);
+  if (!instanced) {
+    geometry.setAttribute("outlineNormal", a.normal);
+    geometry.setAttribute("uv", a.uv);
+  }
   geometry.setAttribute("color", a.color);
   geometry.setAttribute(GENERATED_SWAY_ATTRIBUTE, a.sway);
   (geometry as unknown as { setIndex(index: BufferAttribute): void }).setIndex(a.index);

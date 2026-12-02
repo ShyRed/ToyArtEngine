@@ -128,3 +128,45 @@ Deno.test("generated content: a single-Generator Recipe goes to its Chunk's Stat
   assertEquals(bench.content.stats().staticBatches, 0, "despawn removes the batch");
   bench.content.dispose();
 });
+
+Deno.test("generated content: whenIdle waits for a sync to see a change made just before it", async () => {
+  const bench = generatedBench();
+  const world = bench.sim.world;
+  const grove = world.spawn({ transform: {}, recipe: { recipe: "tree.lollipop", seed: 3 } });
+  await bench.settle();
+  assert(bench.content.stats().staticBatches + bench.content.stats().batches > 0);
+  grove.recipe.recipe = "";
+  let idle = false;
+  const waiting = bench.content.whenIdle().then(() => idle = true);
+  await new Promise((resolve) => setTimeout(resolve, 40));
+  assertEquals(idle, false, "no sync has seen the change yet");
+  await bench.settle();
+  await waiting;
+  assertEquals(bench.content.stats().staticBatches + bench.content.stats().batches, 0);
+  bench.content.dispose();
+});
+
+Deno.test("generated content: a prewarm with generated Entities warms every generated variant", async () => {
+  const bench = generatedBench();
+  const world = bench.sim.world;
+  let during = -1;
+  const none = await bench.content.prewarm(() => {
+    during = bench.scene.children.length;
+    return Promise.resolve();
+  });
+  assertEquals([none, during], [0, 0], "no recipe or kitGrid Entity: no warm-up draws");
+  world.spawn({ transform: {}, kitGrid: { kit: "kit.hedge", cells: hedgeCells(2) } });
+  const draws = await bench.content.prewarm(() => {
+    during = bench.scene.children.length;
+    return Promise.resolve();
+  });
+  assert(draws > 0 && draws % 2 === 0, `${draws} warm-up draws (static and instanced per family)`);
+  assertEquals(during, draws);
+  assertEquals(bench.scene.children.length, 0, "removed after the prewarm");
+  assert(
+    bench.materials.acquired.includes("felt:instanced") &&
+      bench.materials.acquired.includes("felt:static"),
+  );
+  bench.content.dispose();
+  assertEquals(bench.materials.live, 0, "every material released");
+});

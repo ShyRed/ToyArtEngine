@@ -9,8 +9,10 @@
  * - `none` tiling and explicit `ramp`, `stair` and `roof` pieces get one box of the cell footprint.
  *
  * Every box is the Kit Set's `height` tall and sits on the cell's layer (pivot bottom center,
- * §9.2). On the `xz` plane height is +Y and north is −Z; on the `xy` plane the cell spans x and y
- * (north is +y, as auto-tiling reads it) and the height extends along +Z.
+ * §9.2), exactly where render draws the piece: at `(x·cellSize, y·layerHeight, z·cellSize)` on the
+ * `xz` plane and at `(x·cellSize, y·cellSize, 0)` on `xy`, upright along +Y in both cases, with
+ * the piece's north towards −Z. On `xy` the cell's `y` is its layer (one cell size per layer) and
+ * auto-tiling's north (+y neighbour) therefore turns into the piece's −Z arm, as in the mesh.
  *
  * Pure; internal module.
  *
@@ -91,7 +93,7 @@ export function kitGridBoxes(grid: KitGridLayout, shape: KitSetShape): KitCollid
 function planeCell(grid: KitGridLayout, cell: KitGridCell): PlaneCell {
   return grid.plane === "xz"
     ? { u: cell.x, v: cell.z, layer: cell.y }
-    : { u: cell.x, v: cell.y, layer: cell.z };
+    : { u: cell.x, v: 0, layer: cell.y };
 }
 
 /**
@@ -111,15 +113,10 @@ function planeBox(
   const uSize = (uSpan[1] - uSpan[0]) * c;
   const vSize = (vSpan[1] - vSpan[0]) * c;
   const h = shape.height;
-  if (grid.plane === "xz") {
-    return {
-      center: { x: uCenter, y: at.layer * grid.layerHeight + h / 2, z: vCenter },
-      size: { x: uSize, y: h, z: vSize },
-    };
-  }
+  const layerStep = grid.plane === "xz" ? grid.layerHeight : c;
   return {
-    center: { x: uCenter, y: vCenter, z: h / 2 },
-    size: { x: uSize, y: vSize, z: h },
+    center: { x: uCenter, y: at.layer * layerStep + h / 2, z: vCenter },
+    size: { x: uSize, y: h, z: vSize },
   };
 }
 
@@ -134,9 +131,9 @@ function lineBoxes(
   const post: [number, number] = [-half, half];
   const east = (sides & SIDE_EAST) !== 0;
   const west = (sides & SIDE_WEST) !== 0;
-  // Grid north is −v on xz (−Z) and +v on xy (+y).
-  const towardMinusV = (sides & (grid.plane === "xz" ? SIDE_NORTH : SIDE_SOUTH)) !== 0;
-  const towardPlusV = (sides & (grid.plane === "xz" ? SIDE_SOUTH : SIDE_NORTH)) !== 0;
+  // The piece's north arm points to −Z on both planes (the mesh is the same).
+  const towardMinusV = (sides & SIDE_NORTH) !== 0;
+  const towardPlusV = (sides & SIDE_SOUTH) !== 0;
   const boxes: KitColliderBox[] = [];
   if (east || west) {
     boxes.push(planeBox(grid, shape, at, [west ? -0.5 : -half, east ? 0.5 : half], post));

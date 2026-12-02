@@ -298,8 +298,9 @@ export class BrowserRenderBackend implements RenderBackend {
     return this.#quality.request(level);
   }
 
-  prewarm(): Promise<void> {
-    return this.#quality.prewarm();
+  async prewarm(): Promise<void> {
+    // Since M11: generated material variants compile with the Level (generated_warm_up.ts).
+    await this.generated.prewarm(() => this.#quality.prewarm());
   }
 
   capturePixels(options: CaptureOptions = {}): Promise<CapturedPixels> {

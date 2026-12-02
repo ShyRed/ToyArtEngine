@@ -2,7 +2,13 @@
 
 ToyArtEngine is a web game engine for 3D and 2.5D games with a handcrafted **toy art** look:
 TypeScript client engine (Deno, three.js WebGPU, Rapier) plus a C# .NET 11 Native AOT server
-(ASP.NET Core, SQLite). Status: pre-alpha, milestone M10 "Authority, Game Actions and Saves" (the
+(ASP.NET Core, SQLite). Status: pre-alpha, milestone M11 "Procedural Building Blocks" (Cosmetic
+Generators in TypeScript for toy meshes, Kit Pieces with auto-tiling, grammar buildings, plants,
+rocks and decor scatter; Recipes and Generator Presets as JSON Data Documents; a seed hierarchy
+shared with C#; a Generation Pool of module workers; instanced and Static Batch rendering with wind
+sway and Quality-scaled decor density; `game.generation`; the editor's Kit brush, Recipe drops,
+overrides and GLB bake; `procgen:preview` contact sheets and `procgen:bake`) on top of M10
+"Authority, Game Actions and Saves" (the
 server reads the Room's Level and binds its networked Entities, Ownership Transfer by request,
 delegated simulation of unowned Entities by the lowest-RTT Player, Entity messages routed to the
 Owner, Interest Management within two Chunks, a Game's own `protocol/schema.ts` with Game Actions,
@@ -15,12 +21,12 @@ shared clock, prediction of the own Player Character, resume after a drop, `game
 auto-join and connection Screens, the F2 Network panel, `deno task dev --clients N`), M08
 "Editor v1", M07 "First Game Template", M06 "Server Foundations", M05 "UI Layer", M04 "Assets, Levels and Animation", M03 "Style System v1", M02
 "Physics and Character Controllers" and M01 "Hello Toy World". Binding API contracts:
-`docs/architecture/m10-runtime-api.md`, `docs/architecture/m09-runtime-api.md`,
+`docs/architecture/m11-runtime-api.md`, `docs/architecture/m10-runtime-api.md`, `docs/architecture/m09-runtime-api.md`,
 `docs/architecture/m08-runtime-api.md`, `docs/architecture/m07-runtime-api.md`,
 `docs/architecture/m06-runtime-api.md`, `docs/architecture/m05-runtime-api.md`,
 `docs/architecture/m04-runtime-api.md`, `docs/architecture/m03-runtime-api.md`,
 `docs/architecture/m02-runtime-api.md` and `docs/architecture/m01-runtime-api.md`; where they
-disagree, M10 wins, then M09, then M08, then M07, then M06, then M05, then M04, then M03, then M02.
+disagree, M11 wins, then M10, then M09, then M08, then M07, then M06, then M05, then M04, then M03, then M02.
 
 Readable code and an API that humans and AI agents can both use without guessing are the top goals.
 
@@ -32,7 +38,7 @@ Readable code and an API that humans and AI agents can both use without guessing
 | `packages/engine/`                   | Umbrella package: `createGame()` and the public re-exports                                                |
 | `packages/physics/`                  | `@toyart/physics`: Rapier bodies, colliders, queries, events, Character Controllers                       |
 | `packages/style/`                    | `@toyart/style`: Style Presets (`presets/*.style.json`), Style Vector, blends, layers, zones              |
-| `packages/procgen/`                  | `@toyart/procgen`: the Generator contract (PROC-01) and Cosmetic Generators                               |
+| `packages/procgen/`                  | `@toyart/procgen`: Generators, meshes, Kit Pieces, Recipes, seeds, the Generation Pool, GLB bake          |
 | `packages/assets/`                   | `@toyart/assets`: Asset IDs, the registry, the Asset Manifest, Data Documents and migrations              |
 | `packages/world/`                    | `@toyart/world`: Levels, Prefabs, entity documents, Stable ID references, Chunk Keys, World dumps         |
 | `packages/ui/`                       | `@toyart/ui`: Overlay, Bound Values, Screens, widgets, String Tables, Glyphs, UI Theme                    |
@@ -46,6 +52,7 @@ Readable code and an API that humans and AI agents can both use without guessing
 | `apps/*/content/strings/`            | String Tables (`<locale>.strings.json`); Glyph Sets go in `content/glyphs/`                               |
 | `schemas/`                           | Generated JSON Schemas, `engine-catalog.json` and the test vectors in `schemas/fixtures/`                 |
 | `tools/assets/`                      | `deno task assets:import` (WASM encoders, vendored transforms) and the procedural toy generator           |
+| `tools/procgen/`                     | `deno task procgen:preview` (CPU rasterizer, contact sheets, ADR 0081) and `deno task procgen:bake`       |
 | `tools/basis/`                       | `deno task basis:build`: the vendored Basis transcoder in `packages/render/vendor/basis/` (ADR 0067)      |
 | `tools/visual/`                      | In-repo OKLab image comparator, PNG codec and baseline acceptance for visual regression                   |
 | `tools/server/`                      | `deno task server:smoke`: the Native AOT smoke test of a published DevHost (QA-11)                        |
@@ -70,7 +77,7 @@ through Deno (`deno task`, `npm:` specifiers).
 | Goal                                | Command                                                                                                                                                                                                                                                                                              |
 | ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Verify everything (TS + C#)         | `deno task verify` (`ci` + `dotnet format --verify-no-changes` + `dotnet build` + `dotnet test`)                                                                                                                                                                                                     |
-| Everything CI runs for TypeScript   | `deno task ci` (fmt:check, lint, check, test, test:alloc, codegen:check, build, check:bundle, e2e)                                                                                                                                                                                                   |
+| Everything CI runs for TypeScript   | `deno task ci` (fmt:check, lint, check, test, test:alloc, codegen:check, assets checks, procgen:preview --all, build, check:bundle, e2e)                                                                                                                                                             |
 | Unit tests only                     | `deno task test` (narrow permissions: read, write, `run=deno`, env)                                                                                                                                                                                                                                  |
 | PERF-05 allocation gates            | `deno task test:alloc` (`--expose-gc`); benches: `deno task bench` (`packages/` and `apps/`)                                                                                                                                                                                                         |
 | Browser e2e (Playwright)            | `TOYART_E2E=1 deno task e2e` (builds and tests sandbox and demo; skipped without it); once: `deno task e2e:install`; subset: `TOYART_E2E_ONLY=` / `TOYART_E2E_SKIP=` (comma-separated file name prefixes, how CI shards it; `server` runs the DevHost, needs the .NET SDK)                           |
@@ -87,6 +94,8 @@ through Deno (`deno task`, `npm:` specifiers).
 | Regenerate generated code           | `deno task codegen` (after every edit to `protocol/schema.ts`, a Component schema, a document format or the Style Preset schema; also regenerates `schemas/`, every `content/schemas/`, the engine catalog and the template's Game protocol from `templates/content/toyart-game/protocol/schema.ts`) |
 | Import content (Assets, manifests)  | `deno task assets:import` (every Project; `--project <dir>` for one; `--migrate` rewrites documents to the current versions); check only: `deno task assets:check` (in `ci`)                                                                                                                         |
 | Regenerate the procedural toys      | `deno task assets:generate` (source GLBs and PNGs under `apps/*/content/source/`; `--check` in `ci`), then `deno task assets:import`                                                                                                                                                                 |
+| Generator contact sheets (DEV-24)   | `deno task procgen:preview <recipe-or-generator> [--seed 42] [--count 9] [--style diorama\|storybook] [--glb] [--project <dir>]` (PNG + `.json` sidecar in `--out`); `--all` for every shipped and Project Recipe                                                                                    |
+| Bake a Recipe to GLB (PROC-17)      | `deno task procgen:bake <recipe> --seed N [--override key=value] --out x.glb [--project <dir>]`; `deno task procgen:bake --verify x.glb` regenerates it from its Bake Metadata                                                                                                                       |
 | Engine catalog / JSON Schemas       | `deno task catalog` (`schemas/engine-catalog.json`; `--project <dir>` prints a project catalog) / `deno task schemas`; both also run by `codegen`                                                                                                                                                    |
 | Build / test C#                     | `dotnet build -c Release` / `dotnet test -c Release`                                                                                                                                                                                                                                                 |
 | NuGet packages                      | `dotnet pack -c Release -o artifacts/packages`                                                                                                                                                                                                                                                       |

@@ -28,11 +28,11 @@ import {
   vec3,
   type World,
 } from "@toyart/core";
-import { procgenErrors, recipesOf, resolveRecipe } from "@toyart/procgen";
+import { KIT_GRID_COLLIDER_NAME, procgenErrors, recipesOf, resolveRecipe } from "@toyart/procgen";
 import { type KitColliderBox, kitGridBoxes, type KitSetShape } from "./kit_grid_boxes.ts";
 
-/** `name.value` of every collider child, for the hierarchy and automation. */
-export const KIT_GRID_COLLIDER_NAME = "kitGrid collider";
+/** `name.value` of every collider Entity, for the hierarchy, automation and render's avoid shapes. */
+export { KIT_GRID_COLLIDER_NAME };
 
 /** The colliders the System keeps for one Kit Grid Entity. */
 interface GridColliders {

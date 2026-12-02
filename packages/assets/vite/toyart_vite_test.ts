@@ -27,17 +27,18 @@ function resolve(plugin: Plugin, specifier: string): Promise<unknown> {
   return hook.call({}, specifier);
 }
 
-Deno.test("toyartVite: Deno resolution first, then content, no-Game-server, Project HMR, prebundle", () => {
+Deno.test("toyartVite: Deno resolution first, then content, no-Game-server, Project HMR, prebundle, worker", () => {
   const plugins = toyartVite();
   const names = plugins.map((plugin) => plugin.name);
-  assert(plugins.length >= 5, `expected the Deno plugins plus four, got ${names.join(", ")}`);
-  assertEquals(names.slice(-4), [
+  assert(plugins.length >= 6, `expected the Deno plugins plus five, got ${names.join(", ")}`);
+  assertEquals(names.slice(-5), [
     "toyart-content",
     "toyart-no-game-server",
     "toyart-project-hmr",
     "toyart-prebundle",
+    "toyart-worker",
   ]);
-  for (const name of names.slice(0, -4)) {
+  for (const name of names.slice(0, -5)) {
     assert(name.startsWith("deno"), `${name} comes from @deno/vite-plugin`);
   }
 });
@@ -50,6 +51,17 @@ Deno.test("toyartVite: the dev server pre-bundles the engine's lazy dependencies
   for (const dependency of ["preact", "@dimforge/rapier3d-compat", "three/webgpu"]) {
     assert(config.optimizeDeps.include.includes(dependency), dependency);
   }
+});
+
+Deno.test("toyartVite: module workers are bundled as ES modules with Deno resolution (M11)", () => {
+  const worker = toyartVite().find((plugin) => plugin.name === "toyart-worker")!;
+  assertEquals(worker.apply, undefined);
+  const config = (worker.config as () => {
+    worker: { format: string; plugins: () => Plugin[] };
+  })();
+  assertEquals(config.worker.format, "es");
+  const names = config.worker.plugins().map((plugin) => plugin.name);
+  assert(names.length > 0 && names.every((name) => name.startsWith("deno")), names.join(", "));
 });
 
 Deno.test("every package an engine module imports lazily is pre-bundled", async () => {

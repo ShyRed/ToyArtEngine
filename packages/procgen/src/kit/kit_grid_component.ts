@@ -15,6 +15,12 @@ export const KIT_CELL_MAX = 4095;
 /** Most cells one Kit Grid may hold. */
 export const KIT_GRID_MAX_CELLS = 65536;
 
+/**
+ * `name.value` of the runtime collider Entities the engine keeps for each Kit Grid (M11 §12.4).
+ * Render skips them as avoid shapes: the Kit Grid's cells already are (§11.6).
+ */
+export const KIT_GRID_COLLIDER_NAME = "kitGrid collider";
+
 /** The painted cells of one Kit Set on one plane in the Entity's local frame. */
 export const KitGrid = defineComponent("kitGrid", {
   doc: "Painted Kit Pieces of one Kit Set on one plane; auto-tiling is derived from the cells.",

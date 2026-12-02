@@ -158,6 +158,7 @@ export { RecipeComponent } from "./src/recipe_component.ts";
 export {
   KIT_CELL_MAX,
   KIT_CELL_MIN,
+  KIT_GRID_COLLIDER_NAME,
   KIT_GRID_MAX_CELLS,
   KitGrid,
 } from "./src/kit/kit_grid_component.ts";

@@ -5,12 +5,16 @@
  * @module
  */
 
-import { assertAlmostEquals, assertEquals, assertStrictEquals } from "@std/assert";
+import { assert, assertAlmostEquals, assertEquals, assertStrictEquals } from "@std/assert";
 import { createSimulation } from "@toyart/core";
 import { generatedMesh, roundedBox } from "@toyart/procgen";
 import { createStylePlugin } from "@toyart/style";
 import { ColorResolver } from "../color_resolver.ts";
 import { three } from "../particles/renderable_test_kit.ts";
+import {
+  INSTANCED_OMITTED_ATTRIBUTES,
+  MAX_SHARED_BUILD_VERTEX_BUFFERS,
+} from "./generated_geometry.ts";
 import { GeneratedMeshCache } from "./generated_mesh_cache.ts";
 import { InstancedBatches } from "./instanced_batches.ts";
 import {
@@ -84,6 +88,18 @@ Deno.test("instanced batches: one InstancedMesh per part; density sets count onl
   assertEquals(scene.children.length, 1);
   assertEquals(drawn.count, 10);
   assertEquals(materials.acquired, ["felt:instanced"]);
+  // three.js shares one build between instanced meshes only while the geometry's attributes plus
+  // the instance matrix fit in 8 vertex buffers; otherwise every batch compiles its own programs.
+  const attributeNames = Object.keys(
+    (drawn.geometry as unknown as { attributes: Record<string, unknown> }).attributes,
+  );
+  assert(
+    attributeNames.length + 1 <= MAX_SHARED_BUILD_VERTEX_BUFFERS,
+    `instanced draw attributes: ${attributeNames.join(", ")}`,
+  );
+  for (const omitted of INSTANCED_OMITTED_ATTRIBUTES) {
+    assertEquals(attributeNames.includes(omitted), false, omitted);
+  }
   const matrix = drawn.instanceMatrix;
   batches.setDecorDensity(0.25);
   assertEquals(drawn.count, 2, "ranks 0.05 and 0.15 are below 0.25");

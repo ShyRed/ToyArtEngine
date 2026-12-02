@@ -225,7 +225,15 @@ Recipes and Kit Grids drawn as derived render state (contract `docs/architecture
   instances, Static Batches, pending and applied jobs.
 - **Avoid shapes** (`recipe.avoid = "auto"`): circles for `collider` and `spawnPoint` Entities, rects
   for path, floor and line Kit Grid cells, read by Component name (render imports neither physics
-  nor world).
+  nor world). The ground under the Recipe (a box whose top is at the Recipe's height) and the
+  engine's Kit Grid collider Entities are skipped.
+- **No compiles while generating.** Instanced draws carry 7 attributes (no `uv`, no
+  `outlineNormal`), so with the instance matrix they fit three.js's 8 vertex buffers and every
+  batch shares its family's program instead of compiling one per instance count. A Level prewarm
+  with `recipe` or `kitGrid` Entities adds one invisible warm-up draw per Material Family and
+  variant (`generated_warm_up.ts`), so those programs compile before the Level is ready.
+  `whenIdle()` waits for one `render.sync` after it was called, so a change made just before it
+  counts.
 
 ## Must NOT
 

@@ -188,6 +188,40 @@ Files over ~300 lines are split (DEV-06). Every public symbol has a doc comment.
   `decorScatter` with exact grid points, for registries without the shipped Generators).
   `worker/generation_pool.ts` is about 307 lines, slightly over the guideline.
 
+- Implementation note (C1, C2, D, E): all four stream branches started from `main` and were reset
+  to this branch's tip (streams A and B integrated) before any change.
+- Implementation note (C1): render helper files beyond the layout, all in
+  `packages/render/src/backend/generated/`: `generated_types.ts` (the tracker and drawables seam),
+  `generated_mesh_cache.ts`, `generated_drawables.ts`, `recipe_content.ts`, `kit_grid_content.ts`,
+  `kit_grid_tiling.ts`, `instance_data.ts`, `static_batch_plan.ts` and the test helper
+  `generated_test_kit.ts`. Pure logic (apply queue, colors, ranks, matrices, Chunk planning,
+  tiling, avoid shapes, the CPU reference of sway and fade) is three-free and unit-tested; three.js
+  stays in `generated_geometry.ts`, `instanced_batches.ts`, `static_batches.ts` and the TSL stage.
+  `materials/toy_materials.ts` grew to about 417 lines.
+- Implementation note (C2): engine files beyond the layout: `generation/kit_grid_boxes.ts` (the
+  pure box layout), `generation/generated_content_seam.ts` (render's `generatedContent` Resource,
+  typed with render's exported `GeneratedContentApi`) and `automation_generation.ts`;
+  `apps/sandbox/perf/probe_cases.ts` holds the `probe:fps` cases.
+- Implementation note (C2): the sandbox Levels follow the sandbox's naming:
+  `apps/sandbox/content/levels/procgen-village.level.json` and `procgen-grass.level.json` (Asset IDs
+  `level.procgen-village`, `level.procgen-grass`); the Recipes are
+  `apps/sandbox/content/recipes/village.sample.recipe.json`, `tree.tall-pine.recipe.json` and
+  `grass.field-10k.recipe.json`.
+- Implementation note (D): editor files beyond the layout: `kit_brush/kit_brush_state.ts`,
+  `recipes/recipe_list.tsx`, `recipes/override_rows.ts` and `src/procgen_contributions.ts` (the
+  built-in tool, panel, field editor and command). The painting e2e is its own file,
+  `apps/sandbox/e2e/procgen_paint.e2e.ts` (it matches the `procgen` shard prefix).
+- Implementation note (E): `tools/procgen/` also holds `preview_view.ts` (cameras, framing),
+  `preview_palette.ts` (Palette Slots as linear RGB, the key light), `preview_scene.ts` (one cell
+  of a sheet), `procgen_context.ts` (shipped or Project Generators and Recipes) and
+  `bake_recipe.ts` (the shared bake and `--override` parsing), to keep files about 300 lines.
+- Implementation note (integration): `toyartVite()` gained the plugin `toyart-worker`: Vite bundles
+  every `new Worker(new URL(..., import.meta.url), { type: "module" })` in a separate build that
+  does not run the app's plugins, so the Generation Pool's default worker could not resolve
+  `@toyart/core` and every app and Game build failed. The plugin sets `worker.format: "es"` and
+  `worker.plugins` to the Deno resolution, so the sandbox, the demo and generated Games all bundle
+  the worker (`toyart_vite_test.ts`).
+
 ---
 
 ## 3. Generated meshes: `MeshData`, builder, primitives, utilities (PROC-05)
@@ -1268,6 +1302,77 @@ Grid cell of a `line` Kit Set (walls). Its own generated content is never an avo
 - `RenderStats` gains `generated: { batches, instances, visibleInstances, staticBatches,
   pendingJobs, appliedJobs }`; `renderInfo()` exposes it.
 
+### 11.8 Implementation notes
+
+- Implementation note (C1): the material's `vertexColors` stays `false` (the M03 recompile
+  matrix): the `generated` graphs read the `color` attribute themselves and multiply it with the
+  base color; with the flag on three.js would multiply it a second time, after the OKLab instance
+  tint. "The Family's tint" is white (`#FFFFFF`): the Style Vector has no per-family tint; the
+  family still sets roughness, sheen, detail and lighting. The generated graphs skip the toy
+  graph's vertical gradient and bottom hue shift (already in the vertex shade, §3.4) and read the
+  detail position from `positionGeometry`. Graph kinds `generated` and `generatedInstanced` (2
+  programs per Material Family and class, `generated_materials_test.ts`);
+  `toyMaterials.generatedMaterials()` hands them out. An unknown `MeshData.family` draws as `clay`
+  and warns once.
+- Implementation note (C1): one more per-instance attribute, `instanceOrigin` (vec3, the pivot in
+  the owner's space): three.js applies the instance matrix before `positionNode`, so the stage
+  could not otherwise reach the pivot the distance fade scales about. The fade distance is measured
+  in view space. Kit Grid instances "do not fade" through `instancePhase = NO_FADE_PHASE` (−1) on
+  the same `generatedInstanced` material, so Kit Grids add no third program per family (Kit Pieces
+  have sway 0). The sway offset runs in the owner's space (world XZ for unrotated owners).
+- Implementation note (C1): instanced or static is decided per owner and mesh key by the total
+  instance count (2 or more: instanced), not per Chunk. `decorDensity` (Quality: `low` 0.25,
+  `medium` 0.6, `high` 1; `scatterDensity` unchanged) thins only the instanced batches of step
+  Recipes; Static Batch items are always drawn. Thinned decor casts no shadow, like the felt tufts;
+  Kit Grids, single meshes and Static Batches do. `visibleInstances` counts instances after density,
+  before the distance fade.
+- Implementation note (C1): one merge job per Chunk (all its items; `mergeStaticItems` returns one
+  part per family), so draws stay one per (Chunk, Material Family). Items are baked in world
+  space; an owner that moves re-files its items (a debounced Chunk rebuild, never a regeneration).
+  The Chunk Key is computed in render as `"<x>,<z>"` over 64 m cells (`STATIC_CHUNK_SIZE_M`, equal
+  to world's `CHUNK_SIZE_M`), because render must not import `@toyart/world`.
+- Implementation note (C1): a Kit Grid edit re-tiles the whole grid (linear in its cells) instead
+  of only the edited cells and their 4 neighbours; only mesh keys not cached yet are generated, and
+  the old content stays drawn until the new tiling's meshes are ready. Kit Piece mesh keys also
+  carry a hash of the Kit Set's resolved params, so editing a Kit Set regenerates its pieces. On the
+  `xy` plane a cell's piece stands upright along +Y at `(x·cellSize, y·cellSize, 0)` and `rotation`
+  is a yaw about +Y (pieces are authored +Y up), not a turn about the plane normal. An unknown Kit
+  Set, or one whose Generator is not `kitPiece`, draws nothing and warns TAE7913 once.
+- Implementation note (C1): the pool group of a Recipe Entity is `entity:<EntityId>`. Avoid shapes
+  of an unchanged Recipe Entity are re-read every 15 Frames (`AVOID_CHECK_FRAMES`); sensors,
+  heightfields and triangle-mesh colliders are skipped (triggers and terrain would cover the whole
+  area); `xy`-plane cells count as a square of the cell size.
+- Implementation note (integration): instanced draws leave out the shared `uv` and `outlineNormal`
+  attributes (`INSTANCED_OMITTED_ATTRIBUTES`; the generated graphs read neither). three.js 0.187
+  shares one node build between `InstancedMesh`es only while the geometry's attributes plus the
+  instance matrix fit in 8 vertex buffers (`canReferenceInstanceData`); with 6 shared plus 3
+  per-instance attributes every batch built its own programs (a different `mat4[count]` uniform
+  array per instance count), compiled on the main thread when it first drew: 60 program links on
+  `level.procgen-village` instead of 31, and up to 1.8 s long tasks in SwiftShader after the Level
+  was ready (`instanced_batches_test.ts` checks the attribute count).
+- Implementation note (integration): a Level prewarm (M03 §11.4) of a World with a `recipe` or
+  `kitGrid` Entity adds one invisible draw per Material Family and generated variant (a degenerate
+  triangle with a real draw's attribute layout, never frustum culled, casting shadows) and removes
+  them when the prewarm settles (`generated_warm_up.ts`, `GeneratedContent.prewarm`), so the
+  generated programs compile before the Level counts as ready, not when the pool's first results
+  draw. A World without generated Entities prewarms unchanged.
+- Implementation note (integration): `recipe.avoid = "auto"` skips the ground the Recipe stands on
+  (a box collider whose top is at most 1 cm above the Recipe Entity, `GROUND_TOLERANCE_M`; a 64 m
+  ground slab was a circle covering the whole area, so `grass.field-10k` placed nothing) and the
+  engine's Kit Grid collider Entities (`KIT_GRID_COLLIDER_NAME`, exported by procgen so render and
+  the engine share it): their grid's cells already are avoid rects.
+- Implementation note (integration): `generatedContent.whenIdle()` resolves only after a
+  `render.sync` ran since the call (or 1 s passed without one, `IDLE_SYNC_WAIT_MS`, for a hidden
+  page): a Component change made right before it is otherwise not yet seen, and the grass e2e
+  read the old instances after clearing the Entity's Recipe.
+- Implementation note (C1): `pendingJobs` counts render's jobs in flight, a change waiting for its
+  debounce and results waiting in the apply queue. The browser render Plugin always declares the
+  Resource `generatedContent`; before `start()` (and after `stop()`) it is idle with every count 0;
+  headless Games do not have it. `RenderStats.generated` is written in place each Frame
+  (allocation-free). `@toyart/render` exports `GeneratedContentStats`, `GeneratedContentApi`,
+  `GENERATION_APPLY_BUDGET_MS`, `GENERATION_APPLY_VERTICES`, `REGENERATE_DEBOUNCE_MS`,
+  `WIND_DEFAULTS` and `generatedSway` (the CPU reference of the TSL sway).
+
 ---
 
 ## 12. Engine wiring, `game.generation`, Kit Grid colliders
@@ -1331,6 +1436,55 @@ piece's footprint and height; `area` cells merge into one box per row run of the
 (greedy along x). Colliders update with the cells; they exist in Edit Mode and Play. Physics
 Components only; the physics package is unchanged.
 
+### 12.5 Implementation notes
+
+- Implementation note (C2): Kit Grid colliders have no `parent`: physics builds no body for an
+  Entity with both `rigidBody` and `parent` (TAE6104), so the System places the runtime collider
+  Entities in World space itself (grid transform × local box center, the grid's rotation, the
+  grid's scale folded into the box size). A change of the grid's transform rebuilds them. They have
+  no `uid` (never saved) and are named `kitGrid collider`; a grid's despawn or a Level switch
+  removes them on the next Frame.
+- Implementation note (C2): collider shapes: `line` pieces (`wall`, `corner`, `fence`) get one box
+  per axis with arms (east–west, north–south) of the Kit Set's `thickness`, from the cell center to
+  each connected edge, and an unconnected piece is a thickness × thickness post: up to two boxes
+  per cell, so an L corner does not fill its inner quadrant. `area` pieces (`floor`, `path`) merge
+  into one box per row run; `none` tiling and explicit `ramp`, `stair` and `roof` pieces get the
+  cell footprint. Heights are the resolved Kit Set `height` (seeded with the grid's `seed`).
+- Implementation note (integration): on the `xy` plane the boxes follow render (§11.8): the piece
+  stands upright along +Y at `(x·cellSize, y·cellSize, 0)`, so a cell's `y` is its layer (one cell
+  size per layer) and auto-tiling's north (the +y neighbour) is the piece's −Z arm, as in the mesh.
+  Stream C2 had put the height along +Z, which did not match what is drawn
+  (`kit_grid_boxes_test.ts`).
+- Implementation note (C2): the System is `engine.kitColliders`, last in `postRender` (after
+  `engine.settingsSave`), so it also runs in Edit Mode and moves no other System; the short key
+  keeps the `printSystems()` column width. Physics builds the bodies on the next Tick, so a Level's
+  Kit Grid colliders exist from its second Tick.
+- Implementation note (C2): `GenerationStats` is `{ poolSize, pending, applied, batches, instances }`
+  (`poolSize` 0 until the pool starts and when it runs inline; `applied`, `batches`, `instances`
+  are render's `appliedJobs`, `batches`, `instances`, 0 without `generatedContent`). The run
+  options type is `GameRecipeRunOptions` (procgen already exports `GenerationRunOptions`).
+  `game.generation.run()` looks the Recipe up first (TAE7905 before a job starts), uses the
+  argument seed, else the Recipe's, else 0, and sends `library.closure(recipe)` with the job.
+  `whenIdle()` awaits the pool (only when started) and `generatedContent.whenIdle()`, repeating (at
+  most 64 rounds) until neither has pending work, since an applied result may queue a merge job.
+  `stats()` and `whenIdle()` never start the pool.
+- Implementation note (C2, integration): `renderInfo().generated` and `game.generation` read the
+  `generatedContent` Resource (`generated_content_seam.ts`, typed with render's
+  `GeneratedContentApi`); its `stats()` is `renderer.stats.generated`, so both report the same
+  counts, and every count is 0 headless.
+- Implementation note (C2): Project Recipes register in `start()` right after the saved Style
+  Presets, before the first Level loads; a manifest watcher in the engine Plugin's setup keeps them
+  in step (added and changed register, removed unregister, a renamed file unregisters its old
+  name). A document equal to the registered one is skipped, so the library's revision (which render
+  watches) moves only on real changes. A file whose name differs from its Recipe's name is TAE7904;
+  load failures arrive as the registry's TAE7201/TAE7003 and are logged again at `warn`.
+- Implementation note (C2): `@toyart/engine` re-exports the Recipe and mesh types, `runRecipe`,
+  `resolveRecipe`, `overridesOf`, `createRecipeLibrary`, `SHIPPED_RECIPES`, `recipesOf`,
+  `generationPoolOf`, the seed hierarchy, `instanceVariation`, `pickVariant`, `MeshBuilder`,
+  `validateMeshData`, `validateGeneratedMesh`, `meshKeyOf`, `autoTile`, `KIT_PIECE_KINDS` and the
+  shipped Generators. `serveGenerationWorker` is not re-exported: a Game's worker module imports
+  `@toyart/procgen/worker` so it does not pull in the engine.
+
 ---
 
 ## 13. Editor: Kit brush, Recipe drop, overrides, bake (EDT-09)
@@ -1379,6 +1533,42 @@ Palette command "Bake Recipe to GLB" for a selected `recipe` Entity with a singl
 runs it, writes the GLB (§14.2) and uploads it with `projectAssets.upload` (M08 §14) as
 `<recipe name>-<seed>.glb`; offline or signed out it shows TAE9608's message. Step Recipes are
 refused with a hint (bake their placed Recipes one by one).
+
+### 13.5 Implementation notes
+
+- Implementation note (D): `EditorTool` gained three optional members (`define_extension.ts`):
+  `capturesAltDrag` (Alt + left drag goes to the tool instead of orbiting the camera),
+  `onKeyDown(event, context)` (keys while the tool is active; true takes the key before any
+  shortcut, so `R` rotates instead of selecting the Scale tool) and `overlay(context)` (SVG drawn
+  in the gizmo layer while the tool is active), with the new type `EditorKeyEvent`.
+  `FieldEditor.render` props gained optional `uid` and `data` (the inspected Entity's Stable ID and
+  Component data), which the overrides editor needs; the inspector's `CustomField` passes both.
+- Implementation note (D): `BuiltInContributions` gained optional `tools` and `fieldEditors`; the
+  session registers the procgen tool, panel, field editor and command from
+  `src/procgen_contributions.ts`. `kitPieces` joins `BUILT_IN_PANEL_NAMES`; extensions reusing
+  `kitBrush`, `kitPieces` or `recipe.overrides` fail with TAE9604. `editorInfo.dependsOn` lists
+  `@toyart/procgen`.
+- Implementation note (D): `__toyart.editor.kitBrush()` also returns `hover` (the hovered cell or
+  null), so e2e tests can map screen points to cells; `lastCells` are the cells the last stroke
+  painted or erased, sorted by (y, z, x). `KitBrushTestState` is exported from `@toyart/engine`.
+- Implementation note (D): the brush honours a grid Entity's translation, not its rotation or
+  scale (it creates grids unrotated at scale 1). A new grid's `cellSize` is the Kit Set's resolved
+  `cellSize` param (1 when it does not resolve), `layerHeight` the default 0.5 m, `seed` 0.
+- Implementation note (D): in the overrides editor a step param written as a `[min, max]` range
+  shows its midpoint (the sampled value depends on the step seed); placed Recipes show values
+  resolved with the Entity's seed. Tunable params are the number, integer, boolean, enum and string
+  fields. Besides the manifest's `recipe` rows (now draggable), the asset panel shows "Project
+  Recipes" and "Engine Recipes" groups from the `recipes` Resource with their tags, filtered by the
+  search text; a dropped Recipe Asset row resolves to its Recipe name through the library.
+- Implementation note (D): the bake runs inline on the main thread (`resolveRecipe` +
+  `generators.run`, the input `regenerate` uses), so `verifyBake` regenerates it identically;
+  Generators whose output is not `mesh` are refused like step Recipes.
+- Implementation note (D): exit criterion 5's painting lives in `procgen_paint.e2e.ts`: on
+  `topdownYard` it picks `kit.stone-path`, switches to the top view, paints 20 × 20 with one real
+  pointer drag and checks 4 `outerCorner`, 72 `edge` and 324 `center` cells through
+  `tileShape(autoTile(...))`, erases a row with Alt, restores the 400 cells with one Ctrl+Z,
+  removes the grid with a second, and checks redo and the Edit State dump (what Save writes). It
+  takes about 3 minutes in SwiftShader (about 440 merged pointer moves).
 
 ---
 
@@ -1476,6 +1666,34 @@ Project). **Exit criterion 7.**
   The catalog lists Recipes without resolving `extends`. Committing
   `apps/sandbox/content/recipes/tree.tall-pine.recipe.json` (it needs `assets:import`) is stream
   C2's, which owns the sandbox content.
+- Implementation note (E): a `kitPiece` Recipe's sheet cell i also overrides `sides` with
+  `KIT_PREVIEW_SIDES[i % 9]` (isolated, straight runs, corners, T, cross, ends), so a Kit Set sheet
+  shows its auto-tiled shapes; the hashes and `--glb` bakes include the override (recorded in the
+  Bake Metadata `params`, so `--verify` passes). A Recipe whose Generator outputs points
+  (`scatter.meadow`) previews as a top view of small `felt-grass` markers on a 16 m area
+  (`POINTS_PREVIEW_AREA`); a Generator whose output is `data` cannot be previewed (TAE7904).
+- Implementation note (E): a Generator name previews through a synthetic seed-less Recipe
+  `generator.<kebab of the name>` with empty params (origin "engine"), so `recipeParams` resolve as
+  in a Recipe run; files are named after the argument. The sidecar's `seeds`, `triangles` and
+  `hashes` have one entry per cell: `hashGeneratedMesh` for mesh Recipes (equal to the Bake
+  Metadata `meshHash`), a block hash over every mesh's bytes plus every batch's transforms for step
+  Recipes, positions plus ranks for points; `generator` and `generatorVersion` are null for step
+  Recipes. `--glb` writes `<out>/<argument>.<seed>.glb` for mesh cells only.
+- Implementation note (E): the key light comes from render's `keyLightDirection`
+  (`packages/render/src/lighting/light_params.ts`, imported by path; it imports no three.js), with
+  two-sided lighting. TUNED: toon bands at N·L ≥ 0.45 (×1), ≥ 0.05 (×0.82), else ×0.64 leaning
+  35 % toward `shadowTint`; edge where a neighbour within one output pixel is background or farther
+  by 4 % of the depth range, mixed 60 % toward `ink`; 2× supersampling; 8 % frame margin; 2 px
+  `warm-gray` gutter. Shading in linear RGB, PNGs are RGB.
+- Implementation note (E): `procgen:bake --verify` also accepts `--project`; missing or malformed
+  metadata prints TAE7914 and exits 1; usage errors exit 2. `--override key=value` values are JSON
+  when they parse, else strings. Only single-Generator Recipes whose Generator outputs a mesh bake
+  (TAE7904 otherwise). Both tasks run with `--allow-read --allow-write` only.
+- Implementation note (E): importing a baked GLB (`tools/procgen/bake_test.ts`, exit criterion 7)
+  reports no errors; the encoder warns once per bake (TAE7110) that it keeps `TEXCOORD_0`
+  unquantized, because generated UVs are in meters (outside [0, 1]); the test allows exactly that
+  warning. `house.cottage` has about 9 100 triangles, inside the building budget but over the
+  `prop-` file-name budget, so baked buildings are named with the `env-` prefix.
 
 ---
 
@@ -1523,6 +1741,43 @@ holds, avoid shapes), `evaluate_grammar_test.ts`, `mesh_ops_test.ts`, primitives
 CI: the new e2e file is the shard `procgen` (`TOYART_E2E_ONLY=procgen`), added to the `rest` skip
 list. `deno task ci` gains `procgen:preview --all`; the `deno` job uploads `procgen-previews`. Every
 CI job stays ≤ 10 minutes.
+
+### 16.1 Implementation notes
+
+- Implementation note (C2, D): exit criteria 3 and 4 live in `apps/sandbox/e2e/procgen.e2e.ts`
+  (village and grass), exit criterion 5's painting in `procgen_paint.e2e.ts` (§13.5); both run in
+  the `procgen` shard. The long-task window starts at the first animation frame in which
+  `__toyart` reports ready (the Level is live, its prewarm done) and ends when
+  `generation.whenIdle()` resolves; the village runs at `quality=low`. Render's stats have no
+  per-Recipe counts, so the page runs the Entity's Recipe again through `game.generation.run()`
+  and counts the `house.*` instances (render must hold at least that many in all).
+- Implementation note (C2): `village.sample` (seed 2026, 64 m) has the steps `lots` (decorScatter,
+  10 m spacing; `house.cottage` ×3 and `house.tower` ×1 weights), `trees` (round oak, lollipop,
+  the Project's `tree.tall-pine`, cone fir), `rocks`, `bushes` and `meadow` (grass tufts and
+  daisies), each avoiding the earlier steps: 20 houses headless, 18 with the Level's walled garden
+  as avoid rects. `grass.field-10k` is one `decorScatter` step (`minDistance` 0.3, `maxPoints`
+  10 000) placing `grass.tuft` in 3 variants on 40 × 40 m: exactly 10 000 tufts in 3 batches.
+  `tree.tall-pine` extends `tree.cone-fir`. Both Levels use an `orbit` camera and no Player
+  Character. The headless counts are `apps/sandbox/src/procgen_village_test.ts`.
+- Implementation note (C2): `deno task probe:fps` gained cases (`apps/sandbox/perf/probe_cases.ts`):
+  `--case procgen-grass` waits for `generation.whenIdle()` and records the generated instances;
+  `--case all`; the default case is unchanged; other cases write `fps-<case>-<date>.json`.
+- Implementation note (E): `deno task ci` runs `procgen:preview --all --out
+  apps/sandbox/e2e/out/procgen` after the asset checks and before the build (about 7 s for the
+  shipped Generator Presets); the `deno` job uploads that folder as `procgen-previews`
+  (`if: always()`, 14 days). `e2e_shards_test.ts` checks the shard, the skip list, the ci step and
+  the upload.
+- Implementation note (integration), open: the production bundle check (M06 §16.4) caps the
+  eager chunks' growth since M05 at 16 kB, and M11 grows them by about 31 kB gzip (sandbox +46.3 kB,
+  demo +45.0 kB at integration; M10 was +15.2 and +13.8), so `deno task check:bundle` fails.
+  `@toyart/procgen`'s Generators, shipped Generator Presets, Recipe validation, pool and Components
+  are statically reachable from `@toyart/engine` (its `mod.ts` and the engine's own imports go
+  through procgen's `mod.ts`, which re-exports every Generator), so the bundler keeps them in the
+  eager chunks even where only a lazily loaded chunk uses them (measured: moving the Plugin's use
+  of the Generators behind `import()` saved about 2 of the 31 kB). Getting under the cap needs
+  procgen's public exports split (for example a subpath for the Generator implementations and the
+  mesh code, loaded by the pool's inline runner and the editor on demand); raising the cap instead
+  is a budget decision for the owner. Neither is done in this integration.
 
 ---
 

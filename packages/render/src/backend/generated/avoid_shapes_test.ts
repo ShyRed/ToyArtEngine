@@ -7,11 +7,13 @@
 
 import { assertAlmostEquals, assertEquals } from "@std/assert";
 import { defineComponent, definePlugin, field } from "@toyart/core";
+import { KIT_GRID_COLLIDER_NAME } from "@toyart/procgen";
 import { renderableSimulation } from "../particles/renderable_test_kit.ts";
 import {
   cellAvoids,
   collectAvoidShapes,
   colliderRadius,
+  colliderTop,
   DEFAULT_AVOID_RADIUS_M,
   type PlainTransform,
   readAvoidSources,
@@ -96,4 +98,49 @@ Deno.test("avoid shapes: read by Component name from the World, never the Recipe
     (kit) => kit === "kit.stone-path" ? { tiling: "area", piece: "path" } : null,
   );
   assertEquals(sources.map((source) => source.kind), ["circle", "cell"]);
+});
+
+Deno.test("avoid shapes: the ground under the Recipe is no avoid shape; a box on it is", () => {
+  const unit = { x: 1, y: 1, z: 1 };
+  const ground = { shape: { kind: "box", size: { x: 64, y: 0.5, z: 64 } } };
+  assertEquals(colliderTop(ground, { x: 0, y: -0.25, z: 0 }, unit), 0);
+  assertEquals(
+    colliderTop({ shape: { kind: "sphere", radius: 1 } }, { x: 0, y: 0, z: 0 }, unit),
+    undefined,
+  );
+  const shapes = collectAvoidShapes(IDENTITY, { x: 64, y: 64 }, [
+    { kind: "circle", x: 0, z: 0, radius: 45, top: 0 },
+    { kind: "circle", x: 2, z: 2, radius: 1, top: 1.5 },
+    { kind: "circle", x: -2, z: 2, radius: 1 },
+  ]);
+  assertEquals(shapes.length, 2, "the ground slab (top at the Recipe's height) is skipped");
+});
+
+Deno.test("avoid shapes: the engine's Kit Grid collider Entities are skipped (their cells count)", () => {
+  const Collider = defineComponent("collider", {
+    doc: "test",
+    fields: { sensor: field.boolean() },
+  });
+  const sim = renderableSimulation([
+    definePlugin({ name: "colliderTest", doc: "test", components: [Collider] }),
+  ]);
+  const world = sim.world;
+  const recipe = world.spawn({ transform: {}, recipe: { recipe: "scatter.meadow" } });
+  world.spawn(
+    {
+      transform: { position: { x: 3, y: 1, z: 0 } },
+      collider: {},
+      name: { value: "crate" },
+    } as never,
+  );
+  world.spawn(
+    {
+      transform: { position: { x: 5, y: 1, z: 0 } },
+      collider: {},
+      name: { value: KIT_GRID_COLLIDER_NAME },
+    } as never,
+  );
+  const sources = readAvoidSources(world, recipe.id, () => null);
+  assertEquals(sources.length, 1);
+  assertEquals(sources[0].kind === "circle" ? sources[0].x : NaN, 3);
 });

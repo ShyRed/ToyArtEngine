@@ -167,7 +167,7 @@ export class InstancedBatches {
     const three = this.#three;
     const data = instanceArrays(placement.transforms, placement.tints, placement.ranks);
     if (!placement.fades) data.phases.fill(NO_FADE_PHASE);
-    const geometry = drawGeometry(three as unknown as ThreeModule, part);
+    const geometry = drawGeometry(three as unknown as ThreeModule, part, true);
     geometry.setAttribute(
       INSTANCE_TINT_ATTRIBUTE,
       new three.InstancedBufferAttribute(data.tints, 2),

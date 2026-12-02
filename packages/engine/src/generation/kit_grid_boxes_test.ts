@@ -87,15 +87,23 @@ Deno.test("none tiling and explicit ramps get one box of the cell footprint", ()
   assertEquals(mixed.length, 2, "the ramp does not join the floor run");
 });
 
-Deno.test("the xy plane spans x and y and puts the height along +Z", () => {
+Deno.test("the xy plane matches render: cells at (x·cellSize, y·cellSize, 0), upright along +Y", () => {
   const boxes = kitGridBoxes(
-    { plane: "xy", cellSize: 0.5, layerHeight: 0.5, cells: [cell(0, 0), cell(1, 0)] },
+    {
+      plane: "xy",
+      cellSize: 0.5,
+      layerHeight: 2,
+      cells: [cell(0, 0), cell(1, 0), cell(0, 0, 2)],
+    },
     PATH,
   );
-  // On xy the cells are (x, y) = (0, 0) and (1, 0): one run of two along x.
-  assertEquals(boxes.length, 1);
+  // (x, y) = (0, 0) and (1, 0): one run of two along x on layer 0; (0, 2) one cell size per layer up.
+  assertEquals(boxes.length, 2);
   assertAlmostEquals(boxes[0].center.x, 0.25);
-  assertEquals(boxes[0].center.y, 0);
-  assertAlmostEquals(boxes[0].center.z, 0.1);
-  assertEquals(boxes[0].size, { x: 1, y: 0.5, z: 0.2 });
+  assertAlmostEquals(boxes[0].center.y, 0.1);
+  assertEquals(boxes[0].center.z, 0);
+  assertEquals(boxes[0].size, { x: 1, y: 0.2, z: 0.5 });
+  assertEquals(boxes[1].center.x, 0);
+  assertAlmostEquals(boxes[1].center.y, 1.1);
+  assertEquals(boxes[1].size, { x: 0.5, y: 0.2, z: 0.5 });
 });
