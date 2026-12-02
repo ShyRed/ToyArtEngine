@@ -1,0 +1,39 @@
+{
+  "type": "recipe",
+  "formatVersion": 1,
+  "doc": "A round oak: thick trunk, one branch pair, a stacked round felt canopy.",
+  "extends": null,
+  "generator": "plant",
+  "generatorVersion": 1,
+  "name": "tree.round-oak",
+  "params": {
+    "accentSlot": "mint",
+    "branchAngle": 40,
+    "branchLevels": 1,
+    "canopyCount": [
+      3,
+      4
+    ],
+    "canopyNoise": 0.08,
+    "canopyRadius": [
+      0.9,
+      1.1
+    ],
+    "canopyShape": "round",
+    "canopySlot": "felt-grass",
+    "form": "tree",
+    "height": [
+      2.8,
+      3.6
+    ],
+    "trunkRadius": 0.2,
+    "trunkSlot": "wood"
+  },
+  "seed": null,
+  "steps": [],
+  "tags": [
+    "tree",
+    "plant",
+    "foliage"
+  ]
+}

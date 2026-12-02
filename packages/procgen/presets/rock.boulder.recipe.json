@@ -1,0 +1,28 @@
+{
+  "type": "recipe",
+  "formatVersion": 1,
+  "doc": "A 1–1.6 m rounded boulder.",
+  "extends": null,
+  "generator": "rock",
+  "generatorVersion": 1,
+  "name": "rock.boulder",
+  "params": {
+    "chunkiness": 0.3,
+    "count": 1,
+    "family": "clay",
+    "flatShaded": false,
+    "noise": 0.15,
+    "size": [
+      1,
+      1.6
+    ],
+    "slot": "pebble-blue-gray",
+    "squash": 0.75
+  },
+  "seed": null,
+  "steps": [],
+  "tags": [
+    "rock",
+    "decor"
+  ]
+}

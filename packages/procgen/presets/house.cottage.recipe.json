@@ -1,0 +1,30 @@
+{
+  "type": "recipe",
+  "formatVersion": 1,
+  "doc": "A 3 × 3 m gable cottage with a door, windows and a chimney.",
+  "extends": null,
+  "generator": "building",
+  "generatorVersion": 1,
+  "name": "house.cottage",
+  "params": {
+    "chimney": true,
+    "depth": 3,
+    "floorHeight": 1.8,
+    "floors": 1,
+    "kit": "kit.cottage",
+    "roof": "gable",
+    "roofPitch": 40,
+    "roofSlot": "tomato",
+    "trimSlot": "wood",
+    "wallSlot": "cream",
+    "width": 3,
+    "windowChance": 0.6
+  },
+  "seed": null,
+  "steps": [],
+  "tags": [
+    "house",
+    "building",
+    "village"
+  ]
+}

@@ -1,0 +1,25 @@
+{
+  "type": "recipe",
+  "formatVersion": 1,
+  "doc": "Kit Set: stepping stones on a soil bed, painted as an area.",
+  "extends": null,
+  "generator": "kitPiece",
+  "generatorVersion": 1,
+  "name": "kit.stone-path",
+  "params": {
+    "bevel": 0.04,
+    "family": "clay",
+    "height": 0.12,
+    "mainSlot": "warm-gray",
+    "piece": "path",
+    "tiling": "area",
+    "trimSlot": "soil"
+  },
+  "seed": null,
+  "steps": [],
+  "tags": [
+    "kit",
+    "path",
+    "area"
+  ]
+}

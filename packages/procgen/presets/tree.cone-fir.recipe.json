@@ -1,0 +1,35 @@
+{
+  "type": "recipe",
+  "formatVersion": 1,
+  "doc": "A fir of three stacked felt cones on a short trunk.",
+  "extends": null,
+  "generator": "plant",
+  "generatorVersion": 1,
+  "name": "tree.cone-fir",
+  "params": {
+    "accentSlot": "mint",
+    "branchLevels": 0,
+    "canopyCount": 3,
+    "canopyNoise": 0,
+    "canopyRadius": [
+      1,
+      1.2
+    ],
+    "canopyShape": "cone",
+    "canopySlot": "felt-grass",
+    "form": "tree",
+    "height": [
+      3.4,
+      4.2
+    ],
+    "trunkRadius": 0.22,
+    "trunkSlot": "wood"
+  },
+  "seed": null,
+  "steps": [],
+  "tags": [
+    "tree",
+    "plant",
+    "foliage"
+  ]
+}

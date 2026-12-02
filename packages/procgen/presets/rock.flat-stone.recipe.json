@@ -1,0 +1,27 @@
+{
+  "type": "recipe",
+  "formatVersion": 1,
+  "doc": "A low flat stepping stone.",
+  "extends": null,
+  "generator": "rock",
+  "generatorVersion": 1,
+  "name": "rock.flat-stone",
+  "params": {
+    "chunkiness": 0.3,
+    "count": 1,
+    "family": "clay",
+    "noise": 0.08,
+    "size": [
+      0.6,
+      0.9
+    ],
+    "slot": "warm-gray",
+    "squash": 0.32
+  },
+  "seed": null,
+  "steps": [],
+  "tags": [
+    "rock",
+    "decor"
+  ]
+}

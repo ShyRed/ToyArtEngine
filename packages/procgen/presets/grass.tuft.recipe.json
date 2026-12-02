@@ -1,0 +1,27 @@
+{
+  "type": "recipe",
+  "formatVersion": 1,
+  "doc": "A 0.18–0.3 m tuft of felt grass blades that sway at the tips.",
+  "extends": null,
+  "generator": "plant",
+  "generatorVersion": 1,
+  "name": "grass.tuft",
+  "params": {
+    "accentSlot": "mint",
+    "canopyCount": 5,
+    "canopySlot": "felt-grass",
+    "form": "tuft",
+    "height": [
+      0.18,
+      0.3
+    ],
+    "trunkSlot": "wood"
+  },
+  "seed": null,
+  "steps": [],
+  "tags": [
+    "grass",
+    "plant",
+    "decor"
+  ]
+}

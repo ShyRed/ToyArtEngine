@@ -20,7 +20,15 @@ export interface GeneratorDefinition<F extends Fields, I, O> {
   /** Pure: no Math.random, Date, performance.now, globals or I/O. Randomness only from
    *  `new SeededRandom(seed)` (core, ADR 0026). `params` arrive validated with defaults filled. */
   run(seed: number, params: Readonly<FieldsData<F>>, input: I): O;
+  /** What run() returns, for runners, render and the catalog (M11 §6.5). Default "data". */
+  readonly output?: GeneratorOutputKind;
+  /** Names of string params whose value is a Recipe name; runners resolve each and pass it in
+   *  `input.recipes` (M11 §6.5). */
+  readonly recipeParams?: readonly string[];
 }
+
+/** What a Generator returns: a GeneratedMesh, ScatterPoints, or other data. */
+export type GeneratorOutputKind = "mesh" | "points" | "data";
 
 /** A defined Generator. */
 export interface Generator<F extends Fields = Fields, I = void, O = unknown>
