@@ -299,11 +299,28 @@ Deno.test("expectedFailureProblem wants a non-zero exit naming the code", () => 
   );
 });
 
+/** A walk on the yard that passes every check. */
+const GOOD_YARD_WALK = {
+  revision: 1,
+  colliderKinds: ["heightfield", "capsule"],
+  feetY: 1.2,
+  groundY: 1.0,
+  walkedM: 3.5,
+  proxyHitErrorM: 0.01,
+  consoleErrors: [],
+};
+
 Deno.test("criticalYardProblems passes a walk on the terrain and names every problem", () => {
-  const good = { revision: 1, colliderKinds: ["heightfield", "capsule"], feetY: 1.2, groundY: 1.0 };
+  const good = GOOD_YARD_WALK;
   assertEquals(criticalYardProblems(good), []);
   assertEquals(criticalYardProblems({ ...good, colliderKinds: ["sphere"] }), []);
-  const bad = criticalYardProblems({ revision: 0, colliderKinds: ["box"], feetY: 2, groundY: 1 });
+  const bad = criticalYardProblems({
+    ...good,
+    revision: 0,
+    colliderKinds: ["box"],
+    feetY: 2,
+    groundY: 1,
+  });
   assertEquals(bad.length, 3);
   assert(bad[0].includes("revision 0"));
   assert(bad[1].includes("tree or rock"));
@@ -312,4 +329,25 @@ Deno.test("criticalYardProblems passes a walk on the terrain and names every pro
     criticalYardProblems({ ...good, groundY: null }),
     ["the Player Character is outside the terrain"],
   );
+});
+
+Deno.test("criticalYardProblems fails a character that did not walk", () => {
+  const problems = criticalYardProblems({ ...GOOD_YARD_WALK, walkedM: 0.02 });
+  assertEquals(problems.length, 1);
+  assert(problems[0].includes("walked 0.020 m"), problems[0]);
+});
+
+Deno.test("criticalYardProblems fails a ray that misses the tree or rock proxy", () => {
+  assertEquals(criticalYardProblems({ ...GOOD_YARD_WALK, proxyHitErrorM: null }), [
+    "a ray aimed at a tree or rock proxy hit nothing",
+  ]);
+  const far = criticalYardProblems({ ...GOOD_YARD_WALK, proxyHitErrorM: 0.4 });
+  assertEquals(far.length, 1);
+  assert(far[0].includes("0.400 m from its surface"), far[0]);
+});
+
+Deno.test("criticalYardProblems fails console errors on the yard page", () => {
+  const problems = criticalYardProblems({ ...GOOD_YARD_WALK, consoleErrors: ["boom"] });
+  assertEquals(problems.length, 1);
+  assert(problems[0].startsWith("console errors:") && problems[0].includes("boom"), problems[0]);
 });

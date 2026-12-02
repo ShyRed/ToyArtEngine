@@ -446,15 +446,32 @@ export interface CriticalYardObservation {
   readonly feetY: number;
   /** `__toyart.critical.heightAt` under the character, or null outside the terrain. */
   readonly groundY: number | null;
+  /** Horizontal distance (m) between the character's position before and after the walk. */
+  readonly walkedM: number;
+  /**
+   * How far (m) from the proxy's surface a horizontal ray aimed at the first tree or rock proxy
+   * hit, or null when the ray hit nothing or there is no proxy to aim at.
+   */
+  readonly proxyHitErrorM: number | null;
+  /** Console errors and page errors the yard page logged. */
+  readonly consoleErrors: readonly string[];
 }
 
 /** How far the feet may be from the terrain (exit criterion 4). */
 export const CRITICAL_YARD_TOLERANCE_M = 0.3;
 
+/** The least horizontal distance the 2 s walk must cover (exit criterion 4: the character moves). */
+export const CRITICAL_YARD_MIN_WALK_M = 1;
+
+/** How far a ray's hit may be from the proxy's surface to count as hitting the proxy. */
+export const CRITICAL_YARD_PROXY_TOLERANCE_M = 0.05;
+
 /**
  * The problems of a walk on the template's generated yard (exit criterion 4): Critical Data
- * revision >= 1, at least one tree or rock collider (capsule or sphere proxy), and the character's
- * feet within {@link CRITICAL_YARD_TOLERANCE_M} of the terrain under it. Empty when it passed.
+ * revision >= 1, at least one tree or rock collider (capsule or sphere proxy) that a ray hits at
+ * its surface, a walk of at least {@link CRITICAL_YARD_MIN_WALK_M}, the character's feet within
+ * {@link CRITICAL_YARD_TOLERANCE_M} of the terrain under it, and no console errors. Empty when it
+ * passed.
  */
 export function criticalYardProblems(observation: CriticalYardObservation): string[] {
   const problems: string[] = [];
@@ -463,6 +480,21 @@ export function criticalYardProblems(observation: CriticalYardObservation): stri
   }
   if (!observation.colliderKinds.some((kind) => kind === "capsule" || kind === "sphere")) {
     problems.push(`no tree or rock collider among [${observation.colliderKinds.join(", ")}]`);
+  } else if (observation.proxyHitErrorM === null) {
+    problems.push("a ray aimed at a tree or rock proxy hit nothing");
+  } else if (observation.proxyHitErrorM > CRITICAL_YARD_PROXY_TOLERANCE_M) {
+    problems.push(
+      `a ray aimed at a tree or rock proxy hit ${
+        observation.proxyHitErrorM.toFixed(3)
+      } m from its surface (more than ${CRITICAL_YARD_PROXY_TOLERANCE_M} m)`,
+    );
+  }
+  if (!(observation.walkedM >= CRITICAL_YARD_MIN_WALK_M)) {
+    problems.push(
+      `the Player Character walked ${
+        observation.walkedM.toFixed(3)
+      } m in 2 s (less than ${CRITICAL_YARD_MIN_WALK_M} m)`,
+    );
   }
   if (observation.groundY === null) {
     problems.push("the Player Character is outside the terrain");
@@ -472,6 +504,9 @@ export function criticalYardProblems(observation: CriticalYardObservation): stri
         observation.groundY.toFixed(3)
       } (more than ${CRITICAL_YARD_TOLERANCE_M} m apart)`,
     );
+  }
+  if (observation.consoleErrors.length > 0) {
+    problems.push(`console errors:\n    ${observation.consoleErrors.join("\n    ")}`);
   }
   return problems;
 }
