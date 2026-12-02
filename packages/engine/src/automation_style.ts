@@ -22,6 +22,10 @@ import {
 } from "@toyart/render";
 import type { StyleLayerInfo, StyleSpec, StyleTransitionOptions } from "@toyart/style";
 import type { AutomationHost } from "./automation.ts";
+import {
+  type GeneratedContentStats,
+  generatedContentStats,
+} from "./generation/generated_content_seam.ts";
 
 /** The M03 automation methods (merged into ToyArtAutomation). */
 export interface StyleAutomation {
@@ -88,6 +92,11 @@ export interface RenderInfo {
   };
   /** Since M05 (DEV-20): every toy material draws as wireframe (`game.debug.wireframe`); false headless. */
   readonly wireframe: boolean;
+  /**
+   * Since M11 (§11.7): `RenderStats.generated`, render's counters of generated content (batches,
+   * instances, visibleInstances, staticBatches, pendingJobs, appliedJobs); all 0 without it.
+   */
+  readonly generated: GeneratedContentStats;
 }
 
 /** Hull roles per `qualitySettings().outlineRoles`. */
@@ -181,6 +190,7 @@ export function createStyleAutomation(
           },
           models: modelCounts(renderer),
           wireframe: renderer?.wireframe ?? false,
+          generated: { ...generatedContentStats(host.game.world) },
         };
       }),
     async capturePixels(options) {

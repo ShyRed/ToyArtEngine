@@ -4283,6 +4283,17 @@
       "order": 3,
       "phase": "postRender",
       "plugin": "engine"
+    },
+    {
+      "after": [
+        "engine.settingsSave"
+      ],
+      "before": [],
+      "doc": "Keeps runtime fixed box colliders (Entities without a uid, never saved) for the cells of every kitGrid Entity.",
+      "name": "engine.kitColliders",
+      "order": 4,
+      "phase": "postRender",
+      "plugin": "engine"
     }
   ]
 }

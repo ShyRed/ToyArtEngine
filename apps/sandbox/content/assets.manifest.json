@@ -51,6 +51,20 @@
       "hash": "sha256-4f49e2b758bb723e9cef8d3eeb9c911c791cfe80e99ae65dc50fdd550516e7b5",
       "size": 5203
     },
+    "level.procgen-grass": {
+      "type": "level",
+      "deps": [],
+      "file": "levels/procgen-grass.level.json",
+      "hash": "sha256-3cde665e3229fa5f137f29086e9a73a7a774f061f7e0a99227ba15ef9601f2fd",
+      "size": 1692
+    },
+    "level.procgen-village": {
+      "type": "level",
+      "deps": [],
+      "file": "levels/procgen-village.level.json",
+      "hash": "sha256-2c4f8ee326b61288aa78a4689aeeae58097b688637b7d6d949c1315ab0bf545b",
+      "size": 7534
+    },
     "mesh.char-windup-toy": {
       "type": "mesh",
       "deps": [],
@@ -326,6 +340,27 @@
       "file": "prefabs/windup-toy.prefab.json",
       "hash": "sha256-c6a495308f1a92d22519436a0052030b6ce65937c120988ab3ddf83478e4f1f2",
       "size": 1167
+    },
+    "recipe.grass-field-10k": {
+      "type": "recipe",
+      "deps": [],
+      "file": "recipes/grass.field-10k.recipe.json",
+      "hash": "sha256-b055de90264d673ebf913c7a50fdc18debb49898b756c971d65f6f6e2f883bc8",
+      "size": 900
+    },
+    "recipe.tree-tall-pine": {
+      "type": "recipe",
+      "deps": [],
+      "file": "recipes/tree.tall-pine.recipe.json",
+      "hash": "sha256-d96294247c96cd83524d76de59395fb1c2cc8e7db231ea1399d9f81247156406",
+      "size": 575
+    },
+    "recipe.village-sample": {
+      "type": "recipe",
+      "deps": [],
+      "file": "recipes/village.sample.recipe.json",
+      "hash": "sha256-919b1b6723cf0b07e454ad59c1934da6374ec7df8bc2e10aa52f668bc6818ff6",
+      "size": 4038
     },
     "texture.felt-dots": {
       "type": "texture",
