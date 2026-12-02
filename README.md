@@ -19,12 +19,13 @@ Server: C# .NET 11, ASP.NET Core, SQLite. Distributed as NuGet packages, with a 
 
 ## Status
 
-**Pre-alpha.** Milestones M00–M11 of the [roadmap](docs/roadmap/README.md) are done: a Game
+**Pre-alpha.** Milestones M00–M12 of the [roadmap](docs/roadmap/README.md) are done: a Game
 built with the engine runs in the browser with toon rendering, physics, Character Controllers,
 Levels, UI and an in-game editor, plays online in server-hosted Rooms with saves, and dresses its
-Levels with procedural toy meshes. `dotnet new toyart-game` creates such a Game and publishes it as
-one Native AOT binary. Next is M12 "Critical Generators": deterministic C# terrain, layouts and
-spawns generated on the server. What each milestone delivered is on its roadmap page.
+Levels with procedural toy meshes on top of terrain, layouts and spawns that the server generates
+deterministically. `dotnet new toyart-game` creates such a Game and publishes it as one Native AOT
+binary. Next is M13 "Open World": streamed Chunks around each Player. What each milestone delivered
+is on its roadmap page.
 
 ## Make a Game
 
