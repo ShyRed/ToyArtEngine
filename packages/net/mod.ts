@@ -68,6 +68,7 @@ export { decodeValue, encodeValue } from "./src/wire/value_codec.ts";
 // (ChangeLevel, SaveNow, InventoryMove, InventoryDiscard, Saved, InventoryChanged) come with the
 // generated protocol above.
 export type {
+  CriticalDataDescriptor,
   DataTableDescriptor,
   EntityMessageDescriptor,
   GameActionDescriptor,
@@ -77,6 +78,7 @@ export type {
 } from "./src/game/descriptors.ts";
 export {
   decodePayload,
+  defineCriticalData,
   defineDataTable,
   defineEntityMessage,
   defineGameAction,

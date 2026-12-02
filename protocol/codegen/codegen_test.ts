@@ -5,7 +5,7 @@
 
 import { assert, assertEquals, assertThrows } from "@std/assert";
 import { isToyArtError } from "@toyart/core";
-import { enumType, message, struct, t } from "../dsl.ts";
+import { criticalData, enumType, message, struct, t } from "../dsl.ts";
 import * as schema from "../schema.ts";
 import { cutString, generateFixtures } from "./fixtures.ts";
 import {
@@ -32,11 +32,45 @@ function assertProblem(module: SchemaModule, pattern: RegExp): void {
 
 Deno.test("the real schema resolves", () => {
   const model = buildModel(schema);
-  assertEquals(model.version, 2);
-  assertEquals(model.messages.length, 30);
-  assertEquals(model.messages.map((m) => m.id), Array.from({ length: 30 }, (_, i) => i + 1));
+  assertEquals(model.version, 3);
+  assertEquals(model.messages.length, 34);
+  assertEquals(model.messages.map((m) => m.id), Array.from({ length: 34 }, (_, i) => i + 1));
   assertEquals(model.actions.map((a) => a.tag), [100, 101, 110, 111]);
   assertEquals(model.events.map((e) => e.tag), [150, 151]);
+  assertEquals(model.criticalData.map((c) => [c.tag, c.name]), [
+    [200, "TerrainData"],
+    [201, "LayoutData"],
+    [202, "PlacementData"],
+  ]);
+  // Critical Data payload structs are schema structs (types and codecs in both languages).
+  assert(model.structs.some((s) => s.name === "TerrainData"));
+});
+
+Deno.test("DSL validation: Critical Data tags and payloads", () => {
+  const ping = message(1, "Ping", "", "toServer", { clientTimeMs: "int64" });
+  const engine = (tag: number) => ({
+    protocolVersion: 1,
+    messages: [ping],
+    Item: criticalData(tag, "ItemData", "", { value: "int32" }),
+  });
+  assertEquals(buildModel(engine(250)).criticalData.map((c) => c.tag), [250]);
+  assertProblem(engine(199), /tag 199 must be an integer in 200\.\.299/);
+  assertProblem(engine(300), /tag 300 must be an integer in 200\.\.299/);
+  const game = { protocolVersion: 1, Item: criticalData(250, "ItemData", "", {}) };
+  const problems = (() => {
+    try {
+      buildModel(game, "game");
+      return [];
+    } catch (error) {
+      return (error as ProtocolSchemaError).problems;
+    }
+  })();
+  assert(problems.some((p) => /10000\.\./.test(p)), String(problems));
+  assertEquals(
+    buildModel({ protocolVersion: 1, Item: criticalData(10000, "ItemData", "", {}) }, "game")
+      .criticalData[0].payload.name,
+    "ItemData",
+  );
 });
 
 Deno.test("DSL validation: ids, names, cases and limits", () => {
@@ -136,6 +170,19 @@ Deno.test("DSL validation: optionals, enums and exports", () => {
     { protocolVersion: 1, messages: [message(1, "Msg", "", "toServer", { messageId: "int32" })] },
     /clashes with a generated C# member/,
   );
+});
+
+Deno.test("lock: Critical Data payload types are locked like Game events", () => {
+  const base = lockOf(buildModel(schema), "hash");
+  assertEquals(base.criticalData?.map((c) => c.tag), [200, 201, 202]);
+  const renamed: ProtocolLock = {
+    ...base,
+    criticalData: base.criticalData!.map((c) => c.tag === 200 ? { ...c, name: "Heights" } : c),
+  };
+  assert(
+    breakingChanges(base, renamed).some((c) => /Critical Data TerrainData was removed/.test(c)),
+  );
+  assertEquals(breakingChanges(base, base), []);
 });
 
 function lock(version: number, edit?: (base: ProtocolLock) => ProtocolLock): ProtocolLock {
@@ -267,7 +314,7 @@ Deno.test("fixtures cover every integer width, exact floats, strings and bytes s
   const tokenBytes = new TextEncoder().encode(String(hello.accessToken)).length;
   assert(tokenBytes >= 256, `the Hello access token is ${tokenBytes} bytes, not str16`);
   assert(json.includes('"data":""'), "no 0-byte blob");
-  assertEquals(file.cases.length, 60);
+  assertEquals(file.cases.length, 68);
   assert(file.cases.some((c) => c.name === "Snapshot.empty"));
 });
 

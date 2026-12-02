@@ -1353,11 +1353,10 @@ tween(world, toy, "mesh.offset.rotationDeg.y", { by: 90, duration: 1 }); // Afte
 
 <a id="tae7304"></a>
 
-## TAE7304 Level Recipe not supported
+## TAE7304 Level Recipe not supported (retired)
 
-- Level: error (thrown)
-- Factory: `worldErrors.levelRecipeNotSupported` in `@toyart/world`
-- Raised by: a Level document with `settings.recipe` set (reserved until M11)
+Retired in M12: `settings.recipe` names the Level Recipe (Level format v4, M12 contract §5.1);
+problems with the setting are [TAE7312](#tae7312). Codes are never renumbered or reused.
 
 <a id="tae7305"></a>
 
@@ -1414,6 +1413,22 @@ tween(world, toy, "mesh.offset.rotationDeg.y", { by: 90, duration: 1 }); // Afte
 - Level: error (thrown)
 - Factory: `worldErrors.unsavableRemoval` in `@toyart/world`
 - Raised by: `levelDocumentFromWorld` when a Prefab instance's live record lost a key the Prefab has and the record's values are not optional, so no instance patch can express the removal (a record patch merges key by key)
+
+<a id="tae7312"></a>
+
+## TAE7312 Invalid Level Recipe setting
+
+- Level: error (a Level format problem; every problem at once)
+- Factory: `worldErrors.invalidLevelRecipe` in `@toyart/world`
+- Raised by: validating a Level document whose `settings.recipe` breaks the format (M12 §5.1): a
+  `name` that is not a Recipe name, a `seed` that is not an integer in 0..4294967295, an override
+  key that is not `<stepId>.<param>`, a value that is not a finite number, a string of at most 256
+  characters or a boolean, or more than 256 overrides
+- Why: the setting names the Level Recipe whose critical steps the server runs for the Level's
+  Chunk; whether the Recipe and its params exist is checked where Recipes are known (TAE7918,
+  TAE7919, TAE8944).
+- Fix: fix every listed problem (the editor's Generation section writes a valid setting), or set
+  `settings.recipe` to null.
 
 <a id="tae7401"></a>
 
@@ -1630,6 +1645,40 @@ tween(world, toy, "mesh.offset.rotationDeg.y", { by: 90, duration: 1 }); // Afte
 - Level: error (thrown)
 - Factory: `procgenErrors.invalidGenerationPoolSize` in `@toyart/procgen/generators` (`startupErrors` in the startup part)
 - Raised by: `createProcgenPlugin({ generationWorkers })` / `createGame({ generationWorkers })` and `createGenerationPool({ size })` with anything but an integer in 0..4 (negative, fractional, NaN, more than 4)
+
+<a id="tae7917"></a>
+
+## TAE7917 Terrain input missing
+
+- Level: error (the Recipe job fails; logged)
+- Factory: `procgenErrors.terrainInputMissing` in `@toyart/procgen/generators`
+- Raised by: the cosmetic Generator `terrainDressing` without a terrain output in
+  `input.critical` (no Critical Data, or `source` names no terrain step)
+- Why: terrain is critical: the server generates it and the client only dresses it (ADR 0017).
+- Fix: run the Level through the Game server (`deno task dev`), add a critical `terrain` step
+  before the dressing step, or point `source` at the terrain step's id.
+
+<a id="tae7918"></a>
+
+## TAE7918 Unknown Level Recipe
+
+- Level: error (logged once per name; nothing is dressed for it)
+- Factory: `procgenErrors.unknownLevelRecipe` in `@toyart/procgen/generators`
+- Raised by: a Level whose `settings.recipe.name`, or a Gameplay Object whose visual Recipe, names
+  no Recipe of the `recipes` Resource; the Problems panel lists it for the Level's Recipe
+- Fix: fix the name (the message suggests close ones), or add the Recipe under `content/recipes/`
+  and import the content.
+
+<a id="tae7919"></a>
+
+## TAE7919 Unknown Level Recipe override
+
+- Level: warn (the override is ignored)
+- Factory: `procgenErrors.unknownLevelRecipeOverride` in `@toyart/procgen/generators`
+- Raised by: a Level Recipe override key whose step does not exist in the Recipe, or (cosmetic
+  steps) whose param is not in the Generator's schema; critical params are checked by the server
+  (TAE8944)
+- Fix: fix or remove the override in the Level's Generation settings.
 
 <a id="tae8001"></a>
 
@@ -1871,6 +1920,29 @@ tween(world, toy, "mesh.offset.rotationDeg.y", { by: 90, duration: 1 }); // Afte
   row struct of the Game protocol
 - Fix: fix the listed rows in `content/tables/<name>.table.json`, or update the row struct in
   `protocol/schema.ts` and run the codegen.
+
+<a id="tae8119"></a>
+
+## TAE8119 Critical Data not decodable
+
+- Level: error (logged; the Chunk's Critical Data is not applied)
+- Factory: `realtimeErrors.criticalDataInvalid` in `@toyart/net`
+- Raised by: a `CriticalData` output whose payload does not decode (sizes that do not match, such
+  as heights that are not samples² values), and once per tag for a tag no registered Game protocol
+  defines (that output is kept as `game` with `data: undefined`)
+- Fix: run client and server of the same build, and register the Game protocol whose
+  `criticalData()` declares the tag (`registerGameProtocol`).
+
+<a id="tae8120"></a>
+
+## TAE8120 Critical preview failed
+
+- Level: error (`sendCriticalParams` and `game.critical.preview` reject)
+- Factory: `realtimeErrors.criticalPreviewFailed` in `@toyart/net`
+- Raised by: a Level Recipe preview that got no `CriticalParamsResult` within 10 s, was refused
+  by the server, or was pending when the Room was left
+- Fix: stay in the Room, use an Account allowed to edit the Project (TAE8948), and check the
+  server log for the refusal code.
 
 <a id="tae8201"></a>
 
@@ -2648,6 +2720,90 @@ tween(world, toy, "mesh.offset.rotationDeg.y", { by: 90, duration: 1 }); // Afte
   member sent `LevelReady`; play starts, late members start when they report
 - Fix: nothing for one slow client; lower or raise the timeout for the Game.
 
+<a id="tae8942"></a>
+
+## TAE8942 Duplicate Critical Generator
+
+- Level: error (the server does not start)
+- Factory: `ServerErrors.DuplicateCriticalGenerator` in `ToyArtEngine.Server`
+- Raised by: start-up when two registered `ICriticalGenerator`s (built-ins included) share a `Name`
+- Fix: rename one Generator, or register it once (`AddCriticalGenerator<T>()`).
+
+<a id="tae8943"></a>
+
+## TAE8943 Critical Data type not registered
+
+- Level: error (`CriticalPayload.From` / `As` throw)
+- Factory: `ServerErrors.CriticalDataTypeNotRegistered` in `ToyArtEngine.Server`
+- Raised by: encoding a payload type, or reading a tag, that no engine or Game codegen formatter
+  was registered for, and `As<T>()` with a type that is not the payload's
+- Fix: declare the payload with `criticalData()` in the Game's `protocol/schema.ts`, run the
+  codegen and register the Game protocol (`AddGameProtocol`).
+
+<a id="tae8944"></a>
+
+## TAE8944 Invalid Level Recipe
+
+- Level: error (the Room sends `CriticalUnavailable`; a preview answers `ok: false`); every problem
+  at once
+- Factory: `ServerErrors.InvalidLevelRecipe` in `ToyArtEngine.Server`
+- Raised by: a Level Recipe that is missing or invalid, a critical step naming an unregistered
+  Generator (with did-you-mean) or another Generator Version than the server's, unknown param
+  names, values outside a param's kind, range or enum values, and bad override JSON
+- Fix: fix every listed problem in the Recipe or in the Level's `settings.recipe` overrides, or
+  register the missing Generator.
+
+<a id="tae8945"></a>
+
+## TAE8945 Invalid Critical Data
+
+- Level: error (the Chunk request fails; logged with the step)
+- Factory: `ServerErrors.InvalidCriticalData` in `ToyArtEngine.Server`
+- Raised by: a built-in payload that fails validation before caching (sizes, cell values, objects
+  outside the Chunk, proxies overlapping walls, duplicate ids), any payload larger than
+  `ToyArt:Generation:MaxPayloadBytes` (65536), and by convention a `CriticalGenerationException`
+  for bad input
+- Fix: fix the Generator's output, or raise `ToyArt:Generation:MaxPayloadBytes` for a valid larger
+  payload.
+
+<a id="tae8946"></a>
+
+## TAE8946 Critical Generator failed
+
+- Level: error (the Chunk request fails; no partial Critical Data is sent)
+- Factory: `ServerErrors.CriticalGeneratorFailed` in `ToyArtEngine.Server`
+- Raised by: any exception other than `CriticalGenerationException` from
+  `ICriticalGenerator.Generate`; the log names the step, Generator, version, seed and Chunk
+- Fix: fix the Generator.
+
+<a id="tae8947"></a>
+
+## TAE8947 Critical generation timed out
+
+- Level: error (the Chunk request fails)
+- Factory: `ServerErrors.CriticalGenerationTimeout` in `ToyArtEngine.Server`
+- Raised by: a critical step running longer than `ToyArt:Generation:StepTimeout` (10 s)
+- Fix: make the Generator faster or its params smaller, or raise the timeout.
+
+<a id="tae8948"></a>
+
+## TAE8948 Not allowed to preview
+
+- Level: refusal (`CriticalParamsResult{ ok: false, code: "TAE8948" }`)
+- Factory: `ServerErrors.CriticalPreviewForbidden` in `ToyArtEngine.Server`
+- Raised by: `CriticalParams` from a connection whose Account may not write Project documents
+  (admin, global editor, Project member `editor`, or Development editors may)
+- Fix: sign in with an Account that may edit the Project.
+
+<a id="tae8949"></a>
+
+## TAE8949 Preview for another Level
+
+- Level: refusal (`CriticalParamsResult{ ok: false, code: "TAE8949" }`)
+- Factory: `ServerErrors.CriticalPreviewWrongLevel` in `ToyArtEngine.Server`
+- Raised by: `CriticalParams` whose `level` is not the Room's Level
+- Fix: preview from the Room that plays the Level.
+
 <a id="tae9001"></a>
 
 ## TAE9001 Container not found
@@ -2811,6 +2967,37 @@ and text.
 - Level: warn (logged with the code)
 - Factory: `engineErrors.staleSettingsValue` in `@toyart/engine`
 - Raised by: applying Local Settings: an unknown Style Preset in `theme`, an unknown `input.preset`, or a field whose apply failed; that field falls back to its default
+
+<a id="tae9021"></a>
+
+## TAE9021 Critical Data unavailable
+
+- Level: warn (logged once per Level load)
+- Factory: `engineErrors.criticalDataUnavailable` in `@toyart/engine`
+- Raised by: a Level whose Recipe has critical steps played offline, a `CriticalUnavailable` from
+  the server, or no Critical Data within the hold timeout; nothing that needs Critical Data is
+  dressed
+- Fix: play the Level in a Room of the Game server (`deno task dev`), or fix the server-side error
+  the `CriticalUnavailable` names.
+
+<a id="tae9022"></a>
+
+## TAE9022 Ground hold timed out
+
+- Level: warn (the characters are released)
+- Factory: `engineErrors.groundHoldTimedOut` in `@toyart/engine`
+- Raised by: Player Characters held for `CRITICAL_HOLD_TIMEOUT_MS` (10 s) without the Level's
+  Critical Data and colliders
+- Fix: check the server's generation log and the connection.
+
+<a id="tae9023"></a>
+
+## TAE9023 Preview needs a Room
+
+- Level: error (`game.critical.preview` rejects)
+- Factory: `engineErrors.previewNeedsRoom` in `@toyart/engine`
+- Raised by: `game.critical.preview(setting)` without a Room
+- Fix: join a Room first (`deno task dev`).
 
 <a id="tae9401"></a>
 
@@ -3102,6 +3289,16 @@ and text.
   (PERF-09, [ADR 0065](adr/0065-editor-ships-as-ts-source-behind-a-build-opt-in.md)).
 - Fix: build with `toyartVite({ editor: true })` in `vite.config.ts`, or use the policy `"dev"`
   if the shipped Game should not contain the editor.
+
+<a id="tae9612"></a>
+
+## TAE9612 Critical catalog unavailable
+
+- Level: warn (shown in the Generation section; critical rows are read-only)
+- Factory: `editorErrors.criticalCatalogUnavailable` in `@toyart/editor`
+- Raised by: the Level settings' Generation section when `GET /api/critical-generators` fails or
+  no Game server is reachable
+- Fix: run the editor through the Game server (`deno task dev`) and sign in.
 
 <a id="tae9701"></a>
 

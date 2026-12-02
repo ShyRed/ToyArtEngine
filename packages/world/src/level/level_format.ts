@@ -3,7 +3,7 @@
  *
  * `fields` holds the body keys core Fields can express. `settings` (a Style spec is a union) and
  * `entities` (Component keys come from the registry) are checked by `validate`, which also reports
- * unknown top-level keys, retired ids, `settings.recipe` (TAE7304) and the entity count limit.
+ * unknown top-level keys, retired ids, `settings.recipe` (TAE7312) and the entity count limit.
  *
  * @module
  */
@@ -135,10 +135,12 @@ function checkSettings(settings: unknown, problems: ValidationProblem[]): void {
         checkStyleTransition(value, path, problems);
         break;
       case "recipe":
+        // TAE7304 is retired (M12): Level format v4 validates the setting itself (§5.1). Until
+        // the v4 format lands, a non-null recipe is still refused, now as TAE7312.
         if (value !== null) {
           problems.push({
             path,
-            message: "TAE7304: `settings.recipe` is reserved until Recipes arrive (M11); remove it",
+            message: "TAE7312: `settings.recipe` needs Level format v4 (M12); set it to null",
           });
         }
         break;

@@ -53,6 +53,19 @@ export interface EntityMessageDescriptor<T> {
   readonly payload: PayloadCodec<T>;
 }
 
+/**
+ * A Critical Data payload type (M12 contract §3.3): the decoder of one tagged output of
+ * `CriticalData`. Built-in tags 200–299, Game tags ≥ 10000.
+ */
+export interface CriticalDataDescriptor<T> {
+  readonly kind: "criticalData";
+  readonly tag: number;
+  readonly name: string;
+  readonly payload: PayloadCodec<T>;
+  /** Decodes payload bytes; TAE8114 when they are malformed, break a limit or have trailing bytes. */
+  decode(bytes: Uint8Array): T;
+}
+
 /** A data table: `game.tables.get(descriptor)`. */
 export interface DataTableDescriptor<Row> {
   readonly kind: "dataTable";
@@ -121,6 +134,21 @@ export function defineEntityMessage<T>(
   payload: PayloadCodec<T>,
 ): EntityMessageDescriptor<T> {
   return Object.freeze({ kind: "entityMessage", tag, name, payload });
+}
+
+/** A Critical Data descriptor (generated code calls this). */
+export function defineCriticalData<T>(
+  tag: number,
+  name: string,
+  payload: PayloadCodec<T>,
+): CriticalDataDescriptor<T> {
+  return Object.freeze({
+    kind: "criticalData",
+    tag,
+    name,
+    payload,
+    decode: (bytes: Uint8Array) => decodePayload(payload, bytes, name),
+  });
 }
 
 /** A data table descriptor (generated code calls this). */

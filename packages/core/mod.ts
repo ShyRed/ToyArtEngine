@@ -14,7 +14,8 @@
  * inclusive timer windows, World hash), the M03 additions in docs/architecture/m03-runtime-api.md
  * §2.1 (visual Components, easing curves) and the M04 additions in
  * docs/architecture/m04-runtime-api.md §4 (serialization flags, versions and migrations, Stable IDs,
- * the document codec, Tick holds).
+ * the document codec, Tick holds) and the M12 additions in docs/architecture/m12-runtime-api.md
+ * §11.1 (decoded Critical Data types and accessors).
  *
  * @module
  */
@@ -172,5 +173,23 @@ export { didYouMean, formatDidYouMean } from "./src/errors/did_you_mean.ts";
 export { coreErrors } from "./src/errors/core_errors.ts";
 export type { Logger, LogLevel, LogRecord } from "./src/log/logger.ts";
 export { addLogSink, captureLogs, getLogger, setLogLevel } from "./src/log/logger.ts";
+// Decoded Critical Data (M12 §11.1): types, the criticalData Resource key, pure accessors.
+export type {
+  CriticalChunk,
+  CriticalDataStore,
+  CriticalOutputData,
+  CriticalStepOutput,
+  GameplayObject,
+  LayoutGrid,
+  LayoutRoomData,
+  ProxyShapeData,
+  TerrainField,
+} from "./src/critical/critical_types.ts";
+export {
+  CRITICAL_CHUNK_SIZE_M,
+  criticalDataKey,
+  LAYOUT_CELL,
+} from "./src/critical/critical_types.ts";
+export { findOutput, layoutCellAt, terrainHeightAt } from "./src/critical/critical_accessors.ts";
 export type { PackageInfo } from "./src/package_info.ts";
 export { coreInfo } from "./src/package_info.ts";

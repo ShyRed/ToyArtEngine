@@ -19,7 +19,6 @@ import { migrateEntityEntries } from "../entities/migrate_entity_entries.ts";
 import { entryMode } from "../entities/validate_entries.ts";
 import { type PrefabSource, resolvePrefab } from "../prefabs/resolve_prefab.ts";
 import type { ResolvedLevel } from "../seams.ts";
-import { worldErrors } from "../world_errors.ts";
 import type { LevelDocument } from "./level_document.ts";
 import { LevelExpander, type PrefabResult } from "./level_expander.ts";
 import type { LevelScripts } from "./level_scripts.ts";
@@ -47,7 +46,7 @@ export interface LevelResolution {
 
 /**
  * Resolve `document` (already loaded: envelope, format migrations and structure checked). Throws
- * TAE7201 (migrations), TAE7303, TAE7304, TAE7407, TAE7409, TAE1001, TAE1003, TAE1009, TAE7206.
+ * TAE7201 (migrations), TAE7303, TAE7407, TAE7409, TAE1001, TAE1003, TAE1009, TAE7206.
  */
 export function resolveLevel(
   document: Readonly<LevelDocument>,
@@ -101,12 +100,8 @@ export function resolveLevel(
   };
 }
 
-/** TAE7304 for a recipe, TAE7303 for an unknown script. */
+/** TAE7303 for an unknown script (a Level Recipe is not refused here: TAE7304 is retired, M12). */
 function checkSettings(document: Readonly<LevelDocument>, ctx: ResolveLevelContext): void {
-  const recipe = document.settings?.recipe;
-  if (recipe !== undefined && recipe !== null) {
-    throw worldErrors.levelRecipeNotSupported({ level: document.name });
-  }
   if (typeof document.script === "string" && ctx.levelScripts !== null) {
     ctx.levelScripts.get(document.script); // TAE7303 with did-you-mean
   }

@@ -12,7 +12,8 @@
  *
  * Also the descriptors of the engine's built-in Game Actions and events (M10 contract §3, §12.1),
  * whose payloads travel as bytes inside the `GameAction`, `GameActionResult` and `GameEvent`
- * envelopes.
+ * envelopes, and of the built-in Critical Data payloads (M12 contract §3.1), which travel as the
+ * `payload` bytes of `CriticalOutput`.
  *
  * @module
  */
@@ -46,6 +47,8 @@ import {
   takeNil,
 } from "../wire/protocol_runtime.ts";
 import {
+  type CriticalDataDescriptor,
+  defineCriticalData,
   defineGameAction,
   defineGameEvent,
   type GameActionDescriptor,
@@ -54,10 +57,10 @@ import {
 } from "../game/descriptors.ts";
 
 /** The protocol version the handshake compares (`protocolVersion` in protocol/schema.ts). */
-export const PROTOCOL_VERSION = 2;
+export const PROTOCOL_VERSION = 3;
 
 /** First 16 hex chars of SHA-256 over the canonical schema description (diagnostics only). */
-export const PROTOCOL_SCHEMA_HASH = "7246472f9a239428";
+export const PROTOCOL_SCHEMA_HASH = "7e9c5026a8766b37";
 
 /** Stable numeric message ids. */
 export const MessageId = {
@@ -91,6 +94,10 @@ export const MessageId = {
   LevelChange: 28,
   LevelReady: 29,
   LevelStart: 30,
+  CriticalData: 31,
+  CriticalUnavailable: 32,
+  CriticalParams: 33,
+  CriticalParamsResult: 34,
 } as const;
 
 /** How the server hosts Rooms. */
@@ -277,6 +284,17 @@ const levelChangeReasonIndex: Readonly<Record<LevelChangeReason, number>> = {
   roundEnd: 2,
 };
 
+/** Collision and interaction shape of a gameplay object. */
+export type ProxyKind = "none" | "box" | "sphere" | "capsule";
+
+const proxyKindValues: readonly ProxyKind[] = ["none", "box", "sphere", "capsule"];
+const proxyKindIndex: Readonly<Record<ProxyKind, number>> = {
+  none: 0,
+  box: 1,
+  sphere: 2,
+  capsule: 3,
+};
+
 /** A Room as clients see it. */
 export interface RoomInfo {
   roomId: string;
@@ -383,10 +401,95 @@ export interface EditOp {
   components: ComponentBlob[];
 }
 
+/** One critical step's output in a Chunk. */
+export interface CriticalOutput {
+  stepId: string;
+  generator: string;
+  generatorVersion: number;
+  seed: number;
+  dataTag: number;
+  payload: Uint8Array;
+}
+
+/** A Level's settings.recipe. */
+export interface LevelRecipeSetting {
+  name: string;
+  seed: number;
+  overrides: CriticalOverride[];
+}
+
+/** One Level Recipe override: key and JSON value. */
+export interface CriticalOverride {
+  key: string;
+  json: string;
+}
+
 /** One inventory slot (empty: itemId ""). */
 export interface InventorySlot {
   itemId: string;
   count: number;
+}
+
+/** A grid layout of rooms and corridors (PROC-22). */
+export interface LayoutData {
+  cellMm: number;
+  columns: number;
+  rows: number;
+  originXMm: number;
+  originZMm: number;
+  floorMm: number;
+  wallHeightMm: number;
+  cells: Uint8Array;
+  rooms: LayoutRoom[];
+  floorKit: string;
+  wallKit: string;
+}
+
+/** One room of a layout, in cells. */
+export interface LayoutRoom {
+  id: number;
+  x: number;
+  z: number;
+  width: number;
+  depth: number;
+  kind: string;
+}
+
+/** Spawn points, resources, loot and gameplay objects (PROC-24, PROC-30). */
+export interface PlacementData {
+  objects: GameplayObject[];
+}
+
+/** A critical gameplay object (PROC-30). */
+export interface GameplayObject {
+  id: number;
+  type: string;
+  recipe: string;
+  xMm: number;
+  yMm: number;
+  zMm: number;
+  yawMdeg: number;
+  variantSeed: number;
+  proxy: ProxyShape;
+  loot: string;
+}
+
+/** A proxy in millimetres: box full sizes; sphere radius in x; capsule radius in x, full height in y. */
+export interface ProxyShape {
+  kind: ProxyKind;
+  xMm: number;
+  yMm: number;
+  zMm: number;
+}
+
+/** Heights and materials of one Chunk (PROC-21). */
+export interface TerrainData {
+  samples: number;
+  baseMm: number;
+  stepMm: number;
+  heights: Uint8Array;
+  materials: Uint8Array;
+  materialNames: string[];
 }
 
 /** Latency probe and heartbeat. */
@@ -637,6 +740,43 @@ export interface LevelStart {
   serverTick: number;
 }
 
+/** The Critical Data of one Chunk (all critical steps of the Level Recipe). */
+export interface CriticalData {
+  worldId: string;
+  level: string;
+  chunkX: number;
+  chunkZ: number;
+  revision: number;
+  recipe: string;
+  outputs: CriticalOutput[];
+}
+
+/** Critical Data for a Chunk could not be produced. */
+export interface CriticalUnavailable {
+  worldId: string;
+  level: string;
+  chunkX: number;
+  chunkZ: number;
+  revision: number;
+  code: string;
+  message: string;
+}
+
+/** Preview a Level Recipe setting in this Room (editor). */
+export interface CriticalParams {
+  requestId: number;
+  level: string;
+  recipe: LevelRecipeSetting | null;
+}
+
+/** The answer to CriticalParams once regenerated or refused. */
+export interface CriticalParamsResult {
+  requestId: number;
+  ok: boolean;
+  code: string;
+  revision: number;
+}
+
 /** The request of the Game Action ChangeLevel. */
 export interface ChangeLevelRequest {
   level: string;
@@ -719,7 +859,11 @@ export type ProtocolMessage =
   | { type: "EditOps"; data: EditOps }
   | { type: "LevelChange"; data: LevelChange }
   | { type: "LevelReady"; data: LevelReady }
-  | { type: "LevelStart"; data: LevelStart };
+  | { type: "LevelStart"; data: LevelStart }
+  | { type: "CriticalData"; data: CriticalData }
+  | { type: "CriticalUnavailable"; data: CriticalUnavailable }
+  | { type: "CriticalParams"; data: CriticalParams }
+  | { type: "CriticalParamsResult"; data: CriticalParamsResult };
 
 /** The name of a message type. */
 export type ProtocolMessageType = ProtocolMessage["type"];
@@ -741,7 +885,8 @@ export type ToServerMessage = Extract<
       | "EntityMessage"
       | "RequestOwnership"
       | "ReleaseOwnership"
-      | "LevelReady";
+      | "LevelReady"
+      | "CriticalParams";
   }
 >;
 
@@ -766,7 +911,10 @@ export type ToClientMessage = Extract<
       | "OwnershipChanged"
       | "EditOps"
       | "LevelChange"
-      | "LevelStart";
+      | "LevelStart"
+      | "CriticalData"
+      | "CriticalUnavailable"
+      | "CriticalParamsResult";
   }
 >;
 
@@ -801,6 +949,10 @@ const messageDirections: Readonly<Record<ProtocolMessageType, "toServer" | "toCl
   LevelChange: "toClient",
   LevelReady: "toServer",
   LevelStart: "toClient",
+  CriticalData: "toClient",
+  CriticalUnavailable: "toClient",
+  CriticalParams: "toServer",
+  CriticalParamsResult: "toClient",
 };
 
 const messageTypeById: ReadonlyMap<number, ProtocolMessageType> = new Map([
@@ -834,6 +986,10 @@ const messageTypeById: ReadonlyMap<number, ProtocolMessageType> = new Map([
   [28, "LevelChange"],
   [29, "LevelReady"],
   [30, "LevelStart"],
+  [31, "CriticalData"],
+  [32, "CriticalUnavailable"],
+  [33, "CriticalParams"],
+  [34, "CriticalParamsResult"],
 ]);
 
 /** The message's direction from the schema. */
@@ -971,6 +1127,22 @@ export function encodeMessage(message: ProtocolMessage, writer?: MessagePackWrit
       target.writeInt(30);
       writeLevelStart(target, message.data);
       break;
+    case "CriticalData":
+      target.writeInt(31);
+      writeCriticalData(target, message.data);
+      break;
+    case "CriticalUnavailable":
+      target.writeInt(32);
+      writeCriticalUnavailable(target, message.data);
+      break;
+    case "CriticalParams":
+      target.writeInt(33);
+      writeCriticalParams(target, message.data);
+      break;
+    case "CriticalParamsResult":
+      target.writeInt(34);
+      writeCriticalParamsResult(target, message.data);
+      break;
   }
   return target.view();
 }
@@ -1078,6 +1250,18 @@ export function decodeMessage(bytes: Uint8Array, limits?: Partial<WireLimits>): 
       case "LevelStart":
         message = { type, data: readLevelStart(reader) };
         break;
+      case "CriticalData":
+        message = { type, data: readCriticalData(reader) };
+        break;
+      case "CriticalUnavailable":
+        message = { type, data: readCriticalUnavailable(reader) };
+        break;
+      case "CriticalParams":
+        message = { type, data: readCriticalParams(reader) };
+        break;
+      case "CriticalParamsResult":
+        message = { type, data: readCriticalParamsResult(reader) };
+        break;
     }
   } catch (error) {
     throw withPathSegment(error, type);
@@ -1184,6 +1368,18 @@ export function encodeMessageJson(message: ProtocolMessage): string {
       break;
     case "LevelStart":
       data = toJsonLevelStart(message.data);
+      break;
+    case "CriticalData":
+      data = toJsonCriticalData(message.data);
+      break;
+    case "CriticalUnavailable":
+      data = toJsonCriticalUnavailable(message.data);
+      break;
+    case "CriticalParams":
+      data = toJsonCriticalParams(message.data);
+      break;
+    case "CriticalParamsResult":
+      data = toJsonCriticalParamsResult(message.data);
       break;
   }
   return JSON.stringify({ type: message.type, data });
@@ -1304,6 +1500,18 @@ export function decodeMessageJson(text: string, limits?: Partial<WireLimits>): P
       case "LevelStart":
         message = { type: "LevelStart", data: fromJsonLevelStart(data) };
         break;
+      case "CriticalData":
+        message = { type: "CriticalData", data: fromJsonCriticalData(data) };
+        break;
+      case "CriticalUnavailable":
+        message = { type: "CriticalUnavailable", data: fromJsonCriticalUnavailable(data) };
+        break;
+      case "CriticalParams":
+        message = { type: "CriticalParams", data: fromJsonCriticalParams(data) };
+        break;
+      case "CriticalParamsResult":
+        message = { type: "CriticalParamsResult", data: fromJsonCriticalParamsResult(data) };
+        break;
     }
   } catch (error) {
     throw withPathSegment(error, type);
@@ -1406,6 +1614,18 @@ function checkMessage(message: ProtocolMessage): void {
         return;
       case "LevelStart":
         checkLevelStart(message.data);
+        return;
+      case "CriticalData":
+        checkCriticalData(message.data);
+        return;
+      case "CriticalUnavailable":
+        checkCriticalUnavailable(message.data);
+        return;
+      case "CriticalParams":
+        checkCriticalParams(message.data);
+        return;
+      case "CriticalParamsResult":
+        checkCriticalParamsResult(message.data);
         return;
       default:
         throw invalidMessage("", null, `unknown message type ${JSON.stringify(type)}`);
@@ -2732,6 +2952,272 @@ function fromJsonEditOp(json: unknown): EditOp {
   }
 }
 
+function writeCriticalOutput(writer: MessagePackWriter, value: CriticalOutput): void {
+  writer.writeArrayHeader(6);
+  writer.writeString(value.stepId);
+  writer.writeString(value.generator);
+  writer.writeInt(value.generatorVersion);
+  writer.writeInt(value.seed);
+  writer.writeInt(value.dataTag);
+  writer.writeBytes(value.payload);
+}
+
+function readCriticalOutput(reader: MessagePackReader): CriticalOutput {
+  const count = reader.readArrayHeader();
+  let at = "";
+  try {
+    at = "stepId";
+    const v0 = count > 0 ? reader.readString() : "";
+    at = "generator";
+    const v1 = count > 1 ? reader.readString() : "";
+    at = "generatorVersion";
+    const v2 = count > 2 ? reader.readInt() : 0;
+    at = "seed";
+    const v3 = count > 3 ? reader.readInt() : 0;
+    at = "dataTag";
+    const v4 = count > 4 ? reader.readInt() : 0;
+    at = "payload";
+    const v5 = count > 5 ? reader.readBytes() : new Uint8Array(0);
+    at = "";
+    for (let extra = 6; extra < count; extra++) reader.skip();
+    reader.endContainer();
+    return {
+      stepId: v0,
+      generator: v1,
+      generatorVersion: v2,
+      seed: v3,
+      dataTag: v4,
+      payload: v5,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function checkCriticalOutput(value: CriticalOutput): void {
+  checkObject(value);
+  let at = "";
+  try {
+    at = "stepId";
+    checkString(value.stepId, 32);
+    at = "generator";
+    checkString(value.generator, 64);
+    at = "generatorVersion";
+    checkInt(value.generatorVersion, 1, 2147483647);
+    at = "seed";
+    checkInt(value.seed, 0, 4294967295);
+    at = "dataTag";
+    checkInt(value.dataTag, 1, 2147483647);
+    at = "payload";
+    checkBytes(value.payload, 65536);
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function toJsonCriticalOutput(value: CriticalOutput): Record<string, unknown> {
+  return {
+    stepId: value.stepId,
+    generator: value.generator,
+    generatorVersion: value.generatorVersion,
+    seed: value.seed,
+    dataTag: value.dataTag,
+    payload: encodeBase64(value.payload),
+  };
+}
+
+function fromJsonCriticalOutput(json: unknown): CriticalOutput {
+  const object = jsonObject(json);
+  let at = "";
+  try {
+    at = "stepId";
+    const j0 = jsonField(object, "stepId");
+    const v0 = j0 === undefined ? "" : jsonString(j0);
+    at = "generator";
+    const j1 = jsonField(object, "generator");
+    const v1 = j1 === undefined ? "" : jsonString(j1);
+    at = "generatorVersion";
+    const j2 = jsonField(object, "generatorVersion");
+    const v2 = j2 === undefined ? 0 : jsonNumber(j2);
+    at = "seed";
+    const j3 = jsonField(object, "seed");
+    const v3 = j3 === undefined ? 0 : jsonNumber(j3);
+    at = "dataTag";
+    const j4 = jsonField(object, "dataTag");
+    const v4 = j4 === undefined ? 0 : jsonNumber(j4);
+    at = "payload";
+    const j5 = jsonField(object, "payload");
+    const v5 = j5 === undefined ? new Uint8Array(0) : jsonBytes(j5);
+    return {
+      stepId: v0,
+      generator: v1,
+      generatorVersion: v2,
+      seed: v3,
+      dataTag: v4,
+      payload: v5,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function writeLevelRecipeSetting(writer: MessagePackWriter, value: LevelRecipeSetting): void {
+  writer.writeArrayHeader(3);
+  writer.writeString(value.name);
+  writer.writeInt(value.seed);
+  {
+    const items0 = value.overrides;
+    writer.writeArrayHeader(items0.length);
+    for (let i0 = 0; i0 < items0.length; i0++) {
+      writeCriticalOverride(writer, items0[i0]);
+    }
+  }
+}
+
+function readLevelRecipeSetting(reader: MessagePackReader): LevelRecipeSetting {
+  const count = reader.readArrayHeader();
+  let at = "";
+  try {
+    at = "name";
+    const v0 = count > 0 ? reader.readString() : "";
+    at = "seed";
+    const v1 = count > 1 ? reader.readInt() : 0;
+    at = "overrides";
+    const v2 = count > 2 ? readCriticalOverrideArray256(reader) : [];
+    at = "";
+    for (let extra = 3; extra < count; extra++) reader.skip();
+    reader.endContainer();
+    return {
+      name: v0,
+      seed: v1,
+      overrides: v2,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function checkLevelRecipeSetting(value: LevelRecipeSetting): void {
+  checkObject(value);
+  let at = "";
+  try {
+    at = "name";
+    checkString(value.name, 128);
+    at = "seed";
+    checkInt(value.seed, 0, 4294967295);
+    at = "overrides";
+    {
+      const items0 = value.overrides;
+      const length0 = checkArray(items0, 256);
+      for (let i0 = 0; i0 < length0; i0++) {
+        try {
+          checkCriticalOverride(items0[i0]);
+        } catch (error) {
+          throw withPathSegment(error, i0);
+        }
+      }
+    }
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function toJsonLevelRecipeSetting(value: LevelRecipeSetting): Record<string, unknown> {
+  return {
+    name: value.name,
+    seed: value.seed,
+    overrides: value.overrides.map((item) => toJsonCriticalOverride(item)),
+  };
+}
+
+function fromJsonLevelRecipeSetting(json: unknown): LevelRecipeSetting {
+  const object = jsonObject(json);
+  let at = "";
+  try {
+    at = "name";
+    const j0 = jsonField(object, "name");
+    const v0 = j0 === undefined ? "" : jsonString(j0);
+    at = "seed";
+    const j1 = jsonField(object, "seed");
+    const v1 = j1 === undefined ? 0 : jsonNumber(j1);
+    at = "overrides";
+    const j2 = jsonField(object, "overrides");
+    const v2 = j2 === undefined ? [] : fromJsonCriticalOverrideArray256(j2);
+    return {
+      name: v0,
+      seed: v1,
+      overrides: v2,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function writeCriticalOverride(writer: MessagePackWriter, value: CriticalOverride): void {
+  writer.writeArrayHeader(2);
+  writer.writeString(value.key);
+  writer.writeString(value.json);
+}
+
+function readCriticalOverride(reader: MessagePackReader): CriticalOverride {
+  const count = reader.readArrayHeader();
+  let at = "";
+  try {
+    at = "key";
+    const v0 = count > 0 ? reader.readString() : "";
+    at = "json";
+    const v1 = count > 1 ? reader.readString() : "";
+    at = "";
+    for (let extra = 2; extra < count; extra++) reader.skip();
+    reader.endContainer();
+    return {
+      key: v0,
+      json: v1,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function checkCriticalOverride(value: CriticalOverride): void {
+  checkObject(value);
+  let at = "";
+  try {
+    at = "key";
+    checkString(value.key, 96);
+    at = "json";
+    checkString(value.json, 1024);
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function toJsonCriticalOverride(value: CriticalOverride): Record<string, unknown> {
+  return {
+    key: value.key,
+    json: value.json,
+  };
+}
+
+function fromJsonCriticalOverride(json: unknown): CriticalOverride {
+  const object = jsonObject(json);
+  let at = "";
+  try {
+    at = "key";
+    const j0 = jsonField(object, "key");
+    const v0 = j0 === undefined ? "" : jsonString(j0);
+    at = "json";
+    const j1 = jsonField(object, "json");
+    const v1 = j1 === undefined ? "" : jsonString(j1);
+    return {
+      key: v0,
+      json: v1,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
 function writeInventorySlot(writer: MessagePackWriter, value: InventorySlot): void {
   writer.writeArrayHeader(2);
   writer.writeString(value.itemId);
@@ -2791,6 +3277,730 @@ function fromJsonInventorySlot(json: unknown): InventorySlot {
     return {
       itemId: v0,
       count: v1,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function writeLayoutData(writer: MessagePackWriter, value: LayoutData): void {
+  writer.writeArrayHeader(11);
+  writer.writeInt(value.cellMm);
+  writer.writeInt(value.columns);
+  writer.writeInt(value.rows);
+  writer.writeInt(value.originXMm);
+  writer.writeInt(value.originZMm);
+  writer.writeInt(value.floorMm);
+  writer.writeInt(value.wallHeightMm);
+  writer.writeBytes(value.cells);
+  {
+    const items0 = value.rooms;
+    writer.writeArrayHeader(items0.length);
+    for (let i0 = 0; i0 < items0.length; i0++) {
+      writeLayoutRoom(writer, items0[i0]);
+    }
+  }
+  writer.writeString(value.floorKit);
+  writer.writeString(value.wallKit);
+}
+
+function readLayoutData(reader: MessagePackReader): LayoutData {
+  const count = reader.readArrayHeader();
+  let at = "";
+  try {
+    at = "cellMm";
+    const v0 = count > 0 ? reader.readInt() : 0;
+    at = "columns";
+    const v1 = count > 1 ? reader.readInt() : 0;
+    at = "rows";
+    const v2 = count > 2 ? reader.readInt() : 0;
+    at = "originXMm";
+    const v3 = count > 3 ? reader.readInt() : 0;
+    at = "originZMm";
+    const v4 = count > 4 ? reader.readInt() : 0;
+    at = "floorMm";
+    const v5 = count > 5 ? reader.readInt() : 0;
+    at = "wallHeightMm";
+    const v6 = count > 6 ? reader.readInt() : 0;
+    at = "cells";
+    const v7 = count > 7 ? reader.readBytes() : new Uint8Array(0);
+    at = "rooms";
+    const v8 = count > 8 ? readLayoutRoomArray256(reader) : [];
+    at = "floorKit";
+    const v9 = count > 9 ? reader.readString() : "";
+    at = "wallKit";
+    const v10 = count > 10 ? reader.readString() : "";
+    at = "";
+    for (let extra = 11; extra < count; extra++) reader.skip();
+    reader.endContainer();
+    return {
+      cellMm: v0,
+      columns: v1,
+      rows: v2,
+      originXMm: v3,
+      originZMm: v4,
+      floorMm: v5,
+      wallHeightMm: v6,
+      cells: v7,
+      rooms: v8,
+      floorKit: v9,
+      wallKit: v10,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function checkLayoutData(value: LayoutData): void {
+  checkObject(value);
+  let at = "";
+  try {
+    at = "cellMm";
+    checkInt(value.cellMm, 250, 16000);
+    at = "columns";
+    checkInt(value.columns, 1, 256);
+    at = "rows";
+    checkInt(value.rows, 1, 256);
+    at = "originXMm";
+    checkInt(value.originXMm, -2147483648, 2147483647);
+    at = "originZMm";
+    checkInt(value.originZMm, -2147483648, 2147483647);
+    at = "floorMm";
+    checkInt(value.floorMm, -2147483648, 2147483647);
+    at = "wallHeightMm";
+    checkInt(value.wallHeightMm, 0, 64000);
+    at = "cells";
+    checkBytes(value.cells, 65536);
+    at = "rooms";
+    {
+      const items0 = value.rooms;
+      const length0 = checkArray(items0, 256);
+      for (let i0 = 0; i0 < length0; i0++) {
+        try {
+          checkLayoutRoom(items0[i0]);
+        } catch (error) {
+          throw withPathSegment(error, i0);
+        }
+      }
+    }
+    at = "floorKit";
+    checkString(value.floorKit, 128);
+    at = "wallKit";
+    checkString(value.wallKit, 128);
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function toJsonLayoutData(value: LayoutData): Record<string, unknown> {
+  return {
+    cellMm: value.cellMm,
+    columns: value.columns,
+    rows: value.rows,
+    originXMm: value.originXMm,
+    originZMm: value.originZMm,
+    floorMm: value.floorMm,
+    wallHeightMm: value.wallHeightMm,
+    cells: encodeBase64(value.cells),
+    rooms: value.rooms.map((item) => toJsonLayoutRoom(item)),
+    floorKit: value.floorKit,
+    wallKit: value.wallKit,
+  };
+}
+
+function fromJsonLayoutData(json: unknown): LayoutData {
+  const object = jsonObject(json);
+  let at = "";
+  try {
+    at = "cellMm";
+    const j0 = jsonField(object, "cellMm");
+    const v0 = j0 === undefined ? 0 : jsonNumber(j0);
+    at = "columns";
+    const j1 = jsonField(object, "columns");
+    const v1 = j1 === undefined ? 0 : jsonNumber(j1);
+    at = "rows";
+    const j2 = jsonField(object, "rows");
+    const v2 = j2 === undefined ? 0 : jsonNumber(j2);
+    at = "originXMm";
+    const j3 = jsonField(object, "originXMm");
+    const v3 = j3 === undefined ? 0 : jsonNumber(j3);
+    at = "originZMm";
+    const j4 = jsonField(object, "originZMm");
+    const v4 = j4 === undefined ? 0 : jsonNumber(j4);
+    at = "floorMm";
+    const j5 = jsonField(object, "floorMm");
+    const v5 = j5 === undefined ? 0 : jsonNumber(j5);
+    at = "wallHeightMm";
+    const j6 = jsonField(object, "wallHeightMm");
+    const v6 = j6 === undefined ? 0 : jsonNumber(j6);
+    at = "cells";
+    const j7 = jsonField(object, "cells");
+    const v7 = j7 === undefined ? new Uint8Array(0) : jsonBytes(j7);
+    at = "rooms";
+    const j8 = jsonField(object, "rooms");
+    const v8 = j8 === undefined ? [] : fromJsonLayoutRoomArray256(j8);
+    at = "floorKit";
+    const j9 = jsonField(object, "floorKit");
+    const v9 = j9 === undefined ? "" : jsonString(j9);
+    at = "wallKit";
+    const j10 = jsonField(object, "wallKit");
+    const v10 = j10 === undefined ? "" : jsonString(j10);
+    return {
+      cellMm: v0,
+      columns: v1,
+      rows: v2,
+      originXMm: v3,
+      originZMm: v4,
+      floorMm: v5,
+      wallHeightMm: v6,
+      cells: v7,
+      rooms: v8,
+      floorKit: v9,
+      wallKit: v10,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function writeLayoutRoom(writer: MessagePackWriter, value: LayoutRoom): void {
+  writer.writeArrayHeader(6);
+  writer.writeInt(value.id);
+  writer.writeInt(value.x);
+  writer.writeInt(value.z);
+  writer.writeInt(value.width);
+  writer.writeInt(value.depth);
+  writer.writeString(value.kind);
+}
+
+function readLayoutRoom(reader: MessagePackReader): LayoutRoom {
+  const count = reader.readArrayHeader();
+  let at = "";
+  try {
+    at = "id";
+    const v0 = count > 0 ? reader.readInt() : 0;
+    at = "x";
+    const v1 = count > 1 ? reader.readInt() : 0;
+    at = "z";
+    const v2 = count > 2 ? reader.readInt() : 0;
+    at = "width";
+    const v3 = count > 3 ? reader.readInt() : 0;
+    at = "depth";
+    const v4 = count > 4 ? reader.readInt() : 0;
+    at = "kind";
+    const v5 = count > 5 ? reader.readString() : "";
+    at = "";
+    for (let extra = 6; extra < count; extra++) reader.skip();
+    reader.endContainer();
+    return {
+      id: v0,
+      x: v1,
+      z: v2,
+      width: v3,
+      depth: v4,
+      kind: v5,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function checkLayoutRoom(value: LayoutRoom): void {
+  checkObject(value);
+  let at = "";
+  try {
+    at = "id";
+    checkInt(value.id, 0, 2147483647);
+    at = "x";
+    checkInt(value.x, 0, 2147483647);
+    at = "z";
+    checkInt(value.z, 0, 2147483647);
+    at = "width";
+    checkInt(value.width, 1, 2147483647);
+    at = "depth";
+    checkInt(value.depth, 1, 2147483647);
+    at = "kind";
+    checkString(value.kind, 32);
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function toJsonLayoutRoom(value: LayoutRoom): Record<string, unknown> {
+  return {
+    id: value.id,
+    x: value.x,
+    z: value.z,
+    width: value.width,
+    depth: value.depth,
+    kind: value.kind,
+  };
+}
+
+function fromJsonLayoutRoom(json: unknown): LayoutRoom {
+  const object = jsonObject(json);
+  let at = "";
+  try {
+    at = "id";
+    const j0 = jsonField(object, "id");
+    const v0 = j0 === undefined ? 0 : jsonNumber(j0);
+    at = "x";
+    const j1 = jsonField(object, "x");
+    const v1 = j1 === undefined ? 0 : jsonNumber(j1);
+    at = "z";
+    const j2 = jsonField(object, "z");
+    const v2 = j2 === undefined ? 0 : jsonNumber(j2);
+    at = "width";
+    const j3 = jsonField(object, "width");
+    const v3 = j3 === undefined ? 0 : jsonNumber(j3);
+    at = "depth";
+    const j4 = jsonField(object, "depth");
+    const v4 = j4 === undefined ? 0 : jsonNumber(j4);
+    at = "kind";
+    const j5 = jsonField(object, "kind");
+    const v5 = j5 === undefined ? "" : jsonString(j5);
+    return {
+      id: v0,
+      x: v1,
+      z: v2,
+      width: v3,
+      depth: v4,
+      kind: v5,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function writePlacementData(writer: MessagePackWriter, value: PlacementData): void {
+  writer.writeArrayHeader(1);
+  {
+    const items0 = value.objects;
+    writer.writeArrayHeader(items0.length);
+    for (let i0 = 0; i0 < items0.length; i0++) {
+      writeGameplayObject(writer, items0[i0]);
+    }
+  }
+}
+
+function readPlacementData(reader: MessagePackReader): PlacementData {
+  const count = reader.readArrayHeader();
+  let at = "";
+  try {
+    at = "objects";
+    const v0 = count > 0 ? readGameplayObjectArray1024(reader) : [];
+    at = "";
+    for (let extra = 1; extra < count; extra++) reader.skip();
+    reader.endContainer();
+    return {
+      objects: v0,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function checkPlacementData(value: PlacementData): void {
+  checkObject(value);
+  let at = "";
+  try {
+    at = "objects";
+    {
+      const items0 = value.objects;
+      const length0 = checkArray(items0, 1024);
+      for (let i0 = 0; i0 < length0; i0++) {
+        try {
+          checkGameplayObject(items0[i0]);
+        } catch (error) {
+          throw withPathSegment(error, i0);
+        }
+      }
+    }
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function toJsonPlacementData(value: PlacementData): Record<string, unknown> {
+  return {
+    objects: value.objects.map((item) => toJsonGameplayObject(item)),
+  };
+}
+
+function fromJsonPlacementData(json: unknown): PlacementData {
+  const object = jsonObject(json);
+  let at = "";
+  try {
+    at = "objects";
+    const j0 = jsonField(object, "objects");
+    const v0 = j0 === undefined ? [] : fromJsonGameplayObjectArray1024(j0);
+    return {
+      objects: v0,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function writeGameplayObject(writer: MessagePackWriter, value: GameplayObject): void {
+  writer.writeArrayHeader(10);
+  writer.writeInt(value.id);
+  writer.writeString(value.type);
+  writer.writeString(value.recipe);
+  writer.writeInt(value.xMm);
+  writer.writeInt(value.yMm);
+  writer.writeInt(value.zMm);
+  writer.writeInt(value.yawMdeg);
+  writer.writeInt(value.variantSeed);
+  writeProxyShape(writer, value.proxy);
+  writer.writeString(value.loot);
+}
+
+function readGameplayObject(reader: MessagePackReader): GameplayObject {
+  const count = reader.readArrayHeader();
+  let at = "";
+  try {
+    at = "id";
+    const v0 = count > 0 ? reader.readInt() : 0;
+    at = "type";
+    const v1 = count > 1 ? reader.readString() : "";
+    at = "recipe";
+    const v2 = count > 2 ? reader.readString() : "";
+    at = "xMm";
+    const v3 = count > 3 ? reader.readInt() : 0;
+    at = "yMm";
+    const v4 = count > 4 ? reader.readInt() : 0;
+    at = "zMm";
+    const v5 = count > 5 ? reader.readInt() : 0;
+    at = "yawMdeg";
+    const v6 = count > 6 ? reader.readInt() : 0;
+    at = "variantSeed";
+    const v7 = count > 7 ? reader.readInt() : 0;
+    at = "proxy";
+    const v8 = count > 8 ? readProxyShape(reader) : requireStruct(reader.offset);
+    at = "loot";
+    const v9 = count > 9 ? reader.readString() : "";
+    at = "";
+    for (let extra = 10; extra < count; extra++) reader.skip();
+    reader.endContainer();
+    return {
+      id: v0,
+      type: v1,
+      recipe: v2,
+      xMm: v3,
+      yMm: v4,
+      zMm: v5,
+      yawMdeg: v6,
+      variantSeed: v7,
+      proxy: v8,
+      loot: v9,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function checkGameplayObject(value: GameplayObject): void {
+  checkObject(value);
+  let at = "";
+  try {
+    at = "id";
+    checkInt(value.id, 0, 4294967295);
+    at = "type";
+    checkString(value.type, 32);
+    at = "recipe";
+    checkString(value.recipe, 128);
+    at = "xMm";
+    checkInt(value.xMm, 0, 64000);
+    at = "yMm";
+    checkInt(value.yMm, -2147483648, 2147483647);
+    at = "zMm";
+    checkInt(value.zMm, 0, 64000);
+    at = "yawMdeg";
+    checkInt(value.yawMdeg, 0, 359999);
+    at = "variantSeed";
+    checkInt(value.variantSeed, 0, 4294967295);
+    at = "proxy";
+    checkProxyShape(value.proxy);
+    at = "loot";
+    checkString(value.loot, 64);
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function toJsonGameplayObject(value: GameplayObject): Record<string, unknown> {
+  return {
+    id: value.id,
+    type: value.type,
+    recipe: value.recipe,
+    xMm: value.xMm,
+    yMm: value.yMm,
+    zMm: value.zMm,
+    yawMdeg: value.yawMdeg,
+    variantSeed: value.variantSeed,
+    proxy: toJsonProxyShape(value.proxy),
+    loot: value.loot,
+  };
+}
+
+function fromJsonGameplayObject(json: unknown): GameplayObject {
+  const object = jsonObject(json);
+  let at = "";
+  try {
+    at = "id";
+    const j0 = jsonField(object, "id");
+    const v0 = j0 === undefined ? 0 : jsonNumber(j0);
+    at = "type";
+    const j1 = jsonField(object, "type");
+    const v1 = j1 === undefined ? "" : jsonString(j1);
+    at = "recipe";
+    const j2 = jsonField(object, "recipe");
+    const v2 = j2 === undefined ? "" : jsonString(j2);
+    at = "xMm";
+    const j3 = jsonField(object, "xMm");
+    const v3 = j3 === undefined ? 0 : jsonNumber(j3);
+    at = "yMm";
+    const j4 = jsonField(object, "yMm");
+    const v4 = j4 === undefined ? 0 : jsonNumber(j4);
+    at = "zMm";
+    const j5 = jsonField(object, "zMm");
+    const v5 = j5 === undefined ? 0 : jsonNumber(j5);
+    at = "yawMdeg";
+    const j6 = jsonField(object, "yawMdeg");
+    const v6 = j6 === undefined ? 0 : jsonNumber(j6);
+    at = "variantSeed";
+    const j7 = jsonField(object, "variantSeed");
+    const v7 = j7 === undefined ? 0 : jsonNumber(j7);
+    at = "proxy";
+    const j8 = jsonField(object, "proxy");
+    const v8 = j8 === undefined ? requireStruct(null) : fromJsonProxyShape(j8);
+    at = "loot";
+    const j9 = jsonField(object, "loot");
+    const v9 = j9 === undefined ? "" : jsonString(j9);
+    return {
+      id: v0,
+      type: v1,
+      recipe: v2,
+      xMm: v3,
+      yMm: v4,
+      zMm: v5,
+      yawMdeg: v6,
+      variantSeed: v7,
+      proxy: v8,
+      loot: v9,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function writeProxyShape(writer: MessagePackWriter, value: ProxyShape): void {
+  writer.writeArrayHeader(4);
+  writer.writeInt(proxyKindIndex[value.kind]);
+  writer.writeInt(value.xMm);
+  writer.writeInt(value.yMm);
+  writer.writeInt(value.zMm);
+}
+
+function readProxyShape(reader: MessagePackReader): ProxyShape {
+  const count = reader.readArrayHeader();
+  let at = "";
+  try {
+    at = "kind";
+    const v0 = count > 0 ? readEnum(reader, proxyKindValues) : proxyKindValues[0];
+    at = "xMm";
+    const v1 = count > 1 ? reader.readInt() : 0;
+    at = "yMm";
+    const v2 = count > 2 ? reader.readInt() : 0;
+    at = "zMm";
+    const v3 = count > 3 ? reader.readInt() : 0;
+    at = "";
+    for (let extra = 4; extra < count; extra++) reader.skip();
+    reader.endContainer();
+    return {
+      kind: v0,
+      xMm: v1,
+      yMm: v2,
+      zMm: v3,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function checkProxyShape(value: ProxyShape): void {
+  checkObject(value);
+  let at = "";
+  try {
+    at = "kind";
+    checkEnum(value.kind, proxyKindIndex);
+    at = "xMm";
+    checkInt(value.xMm, 0, 64000);
+    at = "yMm";
+    checkInt(value.yMm, 0, 64000);
+    at = "zMm";
+    checkInt(value.zMm, 0, 64000);
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function toJsonProxyShape(value: ProxyShape): Record<string, unknown> {
+  return {
+    kind: value.kind,
+    xMm: value.xMm,
+    yMm: value.yMm,
+    zMm: value.zMm,
+  };
+}
+
+function fromJsonProxyShape(json: unknown): ProxyShape {
+  const object = jsonObject(json);
+  let at = "";
+  try {
+    at = "kind";
+    const j0 = jsonField(object, "kind");
+    const v0 = j0 === undefined ? proxyKindValues[0] : jsonEnum(j0, proxyKindValues);
+    at = "xMm";
+    const j1 = jsonField(object, "xMm");
+    const v1 = j1 === undefined ? 0 : jsonNumber(j1);
+    at = "yMm";
+    const j2 = jsonField(object, "yMm");
+    const v2 = j2 === undefined ? 0 : jsonNumber(j2);
+    at = "zMm";
+    const j3 = jsonField(object, "zMm");
+    const v3 = j3 === undefined ? 0 : jsonNumber(j3);
+    return {
+      kind: v0,
+      xMm: v1,
+      yMm: v2,
+      zMm: v3,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function writeTerrainData(writer: MessagePackWriter, value: TerrainData): void {
+  writer.writeArrayHeader(6);
+  writer.writeInt(value.samples);
+  writer.writeInt(value.baseMm);
+  writer.writeInt(value.stepMm);
+  writer.writeBytes(value.heights);
+  writer.writeBytes(value.materials);
+  {
+    const items0 = value.materialNames;
+    writer.writeArrayHeader(items0.length);
+    for (let i0 = 0; i0 < items0.length; i0++) {
+      writer.writeString(items0[i0]);
+    }
+  }
+}
+
+function readTerrainData(reader: MessagePackReader): TerrainData {
+  const count = reader.readArrayHeader();
+  let at = "";
+  try {
+    at = "samples";
+    const v0 = count > 0 ? reader.readInt() : 0;
+    at = "baseMm";
+    const v1 = count > 1 ? reader.readInt() : 0;
+    at = "stepMm";
+    const v2 = count > 2 ? reader.readInt() : 0;
+    at = "heights";
+    const v3 = count > 3 ? reader.readBytes() : new Uint8Array(0);
+    at = "materials";
+    const v4 = count > 4 ? reader.readBytes() : new Uint8Array(0);
+    at = "materialNames";
+    const v5 = count > 5 ? readStringArray16(reader) : [];
+    at = "";
+    for (let extra = 6; extra < count; extra++) reader.skip();
+    reader.endContainer();
+    return {
+      samples: v0,
+      baseMm: v1,
+      stepMm: v2,
+      heights: v3,
+      materials: v4,
+      materialNames: v5,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function checkTerrainData(value: TerrainData): void {
+  checkObject(value);
+  let at = "";
+  try {
+    at = "samples";
+    checkInt(value.samples, 2, 129);
+    at = "baseMm";
+    checkInt(value.baseMm, -2147483648, 2147483647);
+    at = "stepMm";
+    checkInt(value.stepMm, 1, 1000);
+    at = "heights";
+    checkBytes(value.heights, 33282);
+    at = "materials";
+    checkBytes(value.materials, 16641);
+    at = "materialNames";
+    {
+      const items0 = value.materialNames;
+      const length0 = checkArray(items0, 16);
+      for (let i0 = 0; i0 < length0; i0++) {
+        try {
+          checkString(items0[i0], 32);
+        } catch (error) {
+          throw withPathSegment(error, i0);
+        }
+      }
+    }
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function toJsonTerrainData(value: TerrainData): Record<string, unknown> {
+  return {
+    samples: value.samples,
+    baseMm: value.baseMm,
+    stepMm: value.stepMm,
+    heights: encodeBase64(value.heights),
+    materials: encodeBase64(value.materials),
+    materialNames: [...value.materialNames],
+  };
+}
+
+function fromJsonTerrainData(json: unknown): TerrainData {
+  const object = jsonObject(json);
+  let at = "";
+  try {
+    at = "samples";
+    const j0 = jsonField(object, "samples");
+    const v0 = j0 === undefined ? 0 : jsonNumber(j0);
+    at = "baseMm";
+    const j1 = jsonField(object, "baseMm");
+    const v1 = j1 === undefined ? 0 : jsonNumber(j1);
+    at = "stepMm";
+    const j2 = jsonField(object, "stepMm");
+    const v2 = j2 === undefined ? 0 : jsonNumber(j2);
+    at = "heights";
+    const j3 = jsonField(object, "heights");
+    const v3 = j3 === undefined ? new Uint8Array(0) : jsonBytes(j3);
+    at = "materials";
+    const j4 = jsonField(object, "materials");
+    const v4 = j4 === undefined ? new Uint8Array(0) : jsonBytes(j4);
+    at = "materialNames";
+    const j5 = jsonField(object, "materialNames");
+    const v5 = j5 === undefined ? [] : fromJsonStringArray16(j5);
+    return {
+      samples: v0,
+      baseMm: v1,
+      stepMm: v2,
+      heights: v3,
+      materials: v4,
+      materialNames: v5,
     };
   } catch (error) {
     throw withPathSegment(error, at);
@@ -5700,6 +6910,430 @@ function fromJsonLevelStart(json: unknown): LevelStart {
   }
 }
 
+function writeCriticalData(writer: MessagePackWriter, value: CriticalData): void {
+  writer.writeArrayHeader(7);
+  writer.writeString(value.worldId);
+  writer.writeString(value.level);
+  writer.writeInt(value.chunkX);
+  writer.writeInt(value.chunkZ);
+  writer.writeInt(value.revision);
+  writer.writeString(value.recipe);
+  {
+    const items0 = value.outputs;
+    writer.writeArrayHeader(items0.length);
+    for (let i0 = 0; i0 < items0.length; i0++) {
+      writeCriticalOutput(writer, items0[i0]);
+    }
+  }
+}
+
+function readCriticalData(reader: MessagePackReader): CriticalData {
+  const count = reader.readArrayHeader();
+  let at = "";
+  try {
+    at = "worldId";
+    const v0 = count > 0 ? reader.readString() : "";
+    at = "level";
+    const v1 = count > 1 ? reader.readString() : "";
+    at = "chunkX";
+    const v2 = count > 2 ? reader.readInt() : 0;
+    at = "chunkZ";
+    const v3 = count > 3 ? reader.readInt() : 0;
+    at = "revision";
+    const v4 = count > 4 ? reader.readInt() : 0;
+    at = "recipe";
+    const v5 = count > 5 ? reader.readString() : "";
+    at = "outputs";
+    const v6 = count > 6 ? readCriticalOutputArray16(reader) : [];
+    at = "";
+    for (let extra = 7; extra < count; extra++) reader.skip();
+    reader.endContainer();
+    return {
+      worldId: v0,
+      level: v1,
+      chunkX: v2,
+      chunkZ: v3,
+      revision: v4,
+      recipe: v5,
+      outputs: v6,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function checkCriticalData(value: CriticalData): void {
+  checkObject(value);
+  let at = "";
+  try {
+    at = "worldId";
+    checkString(value.worldId, 128);
+    at = "level";
+    checkString(value.level, 128);
+    at = "chunkX";
+    checkInt(value.chunkX, -2147483648, 2147483647);
+    at = "chunkZ";
+    checkInt(value.chunkZ, -2147483648, 2147483647);
+    at = "revision";
+    checkInt(value.revision, 1, 4294967295);
+    at = "recipe";
+    checkString(value.recipe, 128);
+    at = "outputs";
+    {
+      const items0 = value.outputs;
+      const length0 = checkArray(items0, 16);
+      for (let i0 = 0; i0 < length0; i0++) {
+        try {
+          checkCriticalOutput(items0[i0]);
+        } catch (error) {
+          throw withPathSegment(error, i0);
+        }
+      }
+    }
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function toJsonCriticalData(value: CriticalData): Record<string, unknown> {
+  return {
+    worldId: value.worldId,
+    level: value.level,
+    chunkX: value.chunkX,
+    chunkZ: value.chunkZ,
+    revision: value.revision,
+    recipe: value.recipe,
+    outputs: value.outputs.map((item) => toJsonCriticalOutput(item)),
+  };
+}
+
+function fromJsonCriticalData(json: unknown): CriticalData {
+  const object = jsonObject(json);
+  let at = "";
+  try {
+    at = "worldId";
+    const j0 = jsonField(object, "worldId");
+    const v0 = j0 === undefined ? "" : jsonString(j0);
+    at = "level";
+    const j1 = jsonField(object, "level");
+    const v1 = j1 === undefined ? "" : jsonString(j1);
+    at = "chunkX";
+    const j2 = jsonField(object, "chunkX");
+    const v2 = j2 === undefined ? 0 : jsonNumber(j2);
+    at = "chunkZ";
+    const j3 = jsonField(object, "chunkZ");
+    const v3 = j3 === undefined ? 0 : jsonNumber(j3);
+    at = "revision";
+    const j4 = jsonField(object, "revision");
+    const v4 = j4 === undefined ? 0 : jsonNumber(j4);
+    at = "recipe";
+    const j5 = jsonField(object, "recipe");
+    const v5 = j5 === undefined ? "" : jsonString(j5);
+    at = "outputs";
+    const j6 = jsonField(object, "outputs");
+    const v6 = j6 === undefined ? [] : fromJsonCriticalOutputArray16(j6);
+    return {
+      worldId: v0,
+      level: v1,
+      chunkX: v2,
+      chunkZ: v3,
+      revision: v4,
+      recipe: v5,
+      outputs: v6,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function writeCriticalUnavailable(writer: MessagePackWriter, value: CriticalUnavailable): void {
+  writer.writeArrayHeader(7);
+  writer.writeString(value.worldId);
+  writer.writeString(value.level);
+  writer.writeInt(value.chunkX);
+  writer.writeInt(value.chunkZ);
+  writer.writeInt(value.revision);
+  writer.writeString(value.code);
+  writer.writeString(value.message);
+}
+
+function readCriticalUnavailable(reader: MessagePackReader): CriticalUnavailable {
+  const count = reader.readArrayHeader();
+  let at = "";
+  try {
+    at = "worldId";
+    const v0 = count > 0 ? reader.readString() : "";
+    at = "level";
+    const v1 = count > 1 ? reader.readString() : "";
+    at = "chunkX";
+    const v2 = count > 2 ? reader.readInt() : 0;
+    at = "chunkZ";
+    const v3 = count > 3 ? reader.readInt() : 0;
+    at = "revision";
+    const v4 = count > 4 ? reader.readInt() : 0;
+    at = "code";
+    const v5 = count > 5 ? reader.readString() : "";
+    at = "message";
+    const v6 = count > 6 ? reader.readString() : "";
+    at = "";
+    for (let extra = 7; extra < count; extra++) reader.skip();
+    reader.endContainer();
+    return {
+      worldId: v0,
+      level: v1,
+      chunkX: v2,
+      chunkZ: v3,
+      revision: v4,
+      code: v5,
+      message: v6,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function checkCriticalUnavailable(value: CriticalUnavailable): void {
+  checkObject(value);
+  let at = "";
+  try {
+    at = "worldId";
+    checkString(value.worldId, 128);
+    at = "level";
+    checkString(value.level, 128);
+    at = "chunkX";
+    checkInt(value.chunkX, -2147483648, 2147483647);
+    at = "chunkZ";
+    checkInt(value.chunkZ, -2147483648, 2147483647);
+    at = "revision";
+    checkInt(value.revision, 0, 4294967295);
+    at = "code";
+    checkString(value.code, 16);
+    at = "message";
+    checkString(value.message, 512);
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function toJsonCriticalUnavailable(value: CriticalUnavailable): Record<string, unknown> {
+  return {
+    worldId: value.worldId,
+    level: value.level,
+    chunkX: value.chunkX,
+    chunkZ: value.chunkZ,
+    revision: value.revision,
+    code: value.code,
+    message: value.message,
+  };
+}
+
+function fromJsonCriticalUnavailable(json: unknown): CriticalUnavailable {
+  const object = jsonObject(json);
+  let at = "";
+  try {
+    at = "worldId";
+    const j0 = jsonField(object, "worldId");
+    const v0 = j0 === undefined ? "" : jsonString(j0);
+    at = "level";
+    const j1 = jsonField(object, "level");
+    const v1 = j1 === undefined ? "" : jsonString(j1);
+    at = "chunkX";
+    const j2 = jsonField(object, "chunkX");
+    const v2 = j2 === undefined ? 0 : jsonNumber(j2);
+    at = "chunkZ";
+    const j3 = jsonField(object, "chunkZ");
+    const v3 = j3 === undefined ? 0 : jsonNumber(j3);
+    at = "revision";
+    const j4 = jsonField(object, "revision");
+    const v4 = j4 === undefined ? 0 : jsonNumber(j4);
+    at = "code";
+    const j5 = jsonField(object, "code");
+    const v5 = j5 === undefined ? "" : jsonString(j5);
+    at = "message";
+    const j6 = jsonField(object, "message");
+    const v6 = j6 === undefined ? "" : jsonString(j6);
+    return {
+      worldId: v0,
+      level: v1,
+      chunkX: v2,
+      chunkZ: v3,
+      revision: v4,
+      code: v5,
+      message: v6,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function writeCriticalParams(writer: MessagePackWriter, value: CriticalParams): void {
+  writer.writeArrayHeader(3);
+  writer.writeInt(value.requestId);
+  writer.writeString(value.level);
+  if (value.recipe == null) writer.writeNil();
+  else {
+    writeLevelRecipeSetting(writer, value.recipe);
+  }
+}
+
+function readCriticalParams(reader: MessagePackReader): CriticalParams {
+  const count = reader.readArrayHeader();
+  let at = "";
+  try {
+    at = "requestId";
+    const v0 = count > 0 ? reader.readInt() : 0;
+    at = "level";
+    const v1 = count > 1 ? reader.readString() : "";
+    at = "recipe";
+    const v2 = count > 2 ? (takeNil(reader) ? null : readLevelRecipeSetting(reader)) : null;
+    at = "";
+    for (let extra = 3; extra < count; extra++) reader.skip();
+    reader.endContainer();
+    return {
+      requestId: v0,
+      level: v1,
+      recipe: v2,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function checkCriticalParams(value: CriticalParams): void {
+  checkObject(value);
+  let at = "";
+  try {
+    at = "requestId";
+    checkInt(value.requestId, 1, 4294967295);
+    at = "level";
+    checkString(value.level, 128);
+    at = "recipe";
+    if (value.recipe != null) {
+      checkLevelRecipeSetting(value.recipe);
+    }
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function toJsonCriticalParams(value: CriticalParams): Record<string, unknown> {
+  return {
+    requestId: value.requestId,
+    level: value.level,
+    recipe: value.recipe == null ? null : toJsonLevelRecipeSetting(value.recipe),
+  };
+}
+
+function fromJsonCriticalParams(json: unknown): CriticalParams {
+  const object = jsonObject(json);
+  let at = "";
+  try {
+    at = "requestId";
+    const j0 = jsonField(object, "requestId");
+    const v0 = j0 === undefined ? 0 : jsonNumber(j0);
+    at = "level";
+    const j1 = jsonField(object, "level");
+    const v1 = j1 === undefined ? "" : jsonString(j1);
+    at = "recipe";
+    const j2 = jsonField(object, "recipe");
+    const v2 = j2 === undefined ? null : (j2 === null ? null : fromJsonLevelRecipeSetting(j2));
+    return {
+      requestId: v0,
+      level: v1,
+      recipe: v2,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function writeCriticalParamsResult(writer: MessagePackWriter, value: CriticalParamsResult): void {
+  writer.writeArrayHeader(4);
+  writer.writeInt(value.requestId);
+  writer.writeBool(value.ok);
+  writer.writeString(value.code);
+  writer.writeInt(value.revision);
+}
+
+function readCriticalParamsResult(reader: MessagePackReader): CriticalParamsResult {
+  const count = reader.readArrayHeader();
+  let at = "";
+  try {
+    at = "requestId";
+    const v0 = count > 0 ? reader.readInt() : 0;
+    at = "ok";
+    const v1 = count > 1 ? reader.readBool() : false;
+    at = "code";
+    const v2 = count > 2 ? reader.readString() : "";
+    at = "revision";
+    const v3 = count > 3 ? reader.readInt() : 0;
+    at = "";
+    for (let extra = 4; extra < count; extra++) reader.skip();
+    reader.endContainer();
+    return {
+      requestId: v0,
+      ok: v1,
+      code: v2,
+      revision: v3,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function checkCriticalParamsResult(value: CriticalParamsResult): void {
+  checkObject(value);
+  let at = "";
+  try {
+    at = "requestId";
+    checkInt(value.requestId, 1, 4294967295);
+    at = "ok";
+    checkBool(value.ok);
+    at = "code";
+    checkString(value.code, 16);
+    at = "revision";
+    checkInt(value.revision, 0, 4294967295);
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function toJsonCriticalParamsResult(value: CriticalParamsResult): Record<string, unknown> {
+  return {
+    requestId: value.requestId,
+    ok: value.ok,
+    code: value.code,
+    revision: value.revision,
+  };
+}
+
+function fromJsonCriticalParamsResult(json: unknown): CriticalParamsResult {
+  const object = jsonObject(json);
+  let at = "";
+  try {
+    at = "requestId";
+    const j0 = jsonField(object, "requestId");
+    const v0 = j0 === undefined ? 0 : jsonNumber(j0);
+    at = "ok";
+    const j1 = jsonField(object, "ok");
+    const v1 = j1 === undefined ? false : jsonBool(j1);
+    at = "code";
+    const j2 = jsonField(object, "code");
+    const v2 = j2 === undefined ? "" : jsonString(j2);
+    at = "revision";
+    const j3 = jsonField(object, "revision");
+    const v3 = j3 === undefined ? 0 : jsonNumber(j3);
+    return {
+      requestId: v0,
+      ok: v1,
+      code: v2,
+      revision: v3,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
 function writeChangeLevelRequest(writer: MessagePackWriter, value: ChangeLevelRequest): void {
   writer.writeArrayHeader(2);
   writer.writeString(value.level);
@@ -6140,6 +7774,27 @@ export const InventoryChanged: GameEventDescriptor<InventoryChangedEvent> = defi
   ),
 );
 
+/** Heights and materials of one Chunk (PROC-21). (Critical Data, tag 200) */
+export const TerrainDataDescriptor: CriticalDataDescriptor<TerrainData> = defineCriticalData(
+  200,
+  "TerrainData",
+  payloadCodec("TerrainData", writeTerrainData, readTerrainData, checkTerrainData),
+);
+
+/** A grid layout of rooms and corridors (PROC-22). (Critical Data, tag 201) */
+export const LayoutDataDescriptor: CriticalDataDescriptor<LayoutData> = defineCriticalData(
+  201,
+  "LayoutData",
+  payloadCodec("LayoutData", writeLayoutData, readLayoutData, checkLayoutData),
+);
+
+/** Spawn points, resources, loot and gameplay objects (PROC-24, PROC-30). (Critical Data, tag 202) */
+export const PlacementDataDescriptor: CriticalDataDescriptor<PlacementData> = defineCriticalData(
+  202,
+  "PlacementData",
+  payloadCodec("PlacementData", writePlacementData, readPlacementData, checkPlacementData),
+);
+
 function readComponentBlobArray64(reader: MessagePackReader): ComponentBlob[] {
   const length = readArrayLength(reader, 64);
   const items: ComponentBlob[] = [];
@@ -6214,6 +7869,114 @@ function fromJsonGameErrorParamArray16(json: unknown): GameErrorParam[] {
   for (let i = 0; i < items.length; i++) {
     try {
       out.push(fromJsonGameErrorParam(items[i]));
+    } catch (error) {
+      throw withPathSegment(error, i);
+    }
+  }
+  return out;
+}
+
+function readCriticalOverrideArray256(reader: MessagePackReader): CriticalOverride[] {
+  const length = readArrayLength(reader, 256);
+  const items: CriticalOverride[] = [];
+  for (let i = 0; i < length; i++) {
+    try {
+      items.push(readCriticalOverride(reader));
+    } catch (error) {
+      throw withPathSegment(error, i);
+    }
+  }
+  reader.endContainer();
+  return items;
+}
+
+function fromJsonCriticalOverrideArray256(json: unknown): CriticalOverride[] {
+  const items = jsonArray(json, 256);
+  const out: CriticalOverride[] = [];
+  for (let i = 0; i < items.length; i++) {
+    try {
+      out.push(fromJsonCriticalOverride(items[i]));
+    } catch (error) {
+      throw withPathSegment(error, i);
+    }
+  }
+  return out;
+}
+
+function readLayoutRoomArray256(reader: MessagePackReader): LayoutRoom[] {
+  const length = readArrayLength(reader, 256);
+  const items: LayoutRoom[] = [];
+  for (let i = 0; i < length; i++) {
+    try {
+      items.push(readLayoutRoom(reader));
+    } catch (error) {
+      throw withPathSegment(error, i);
+    }
+  }
+  reader.endContainer();
+  return items;
+}
+
+function fromJsonLayoutRoomArray256(json: unknown): LayoutRoom[] {
+  const items = jsonArray(json, 256);
+  const out: LayoutRoom[] = [];
+  for (let i = 0; i < items.length; i++) {
+    try {
+      out.push(fromJsonLayoutRoom(items[i]));
+    } catch (error) {
+      throw withPathSegment(error, i);
+    }
+  }
+  return out;
+}
+
+function readGameplayObjectArray1024(reader: MessagePackReader): GameplayObject[] {
+  const length = readArrayLength(reader, 1024);
+  const items: GameplayObject[] = [];
+  for (let i = 0; i < length; i++) {
+    try {
+      items.push(readGameplayObject(reader));
+    } catch (error) {
+      throw withPathSegment(error, i);
+    }
+  }
+  reader.endContainer();
+  return items;
+}
+
+function fromJsonGameplayObjectArray1024(json: unknown): GameplayObject[] {
+  const items = jsonArray(json, 1024);
+  const out: GameplayObject[] = [];
+  for (let i = 0; i < items.length; i++) {
+    try {
+      out.push(fromJsonGameplayObject(items[i]));
+    } catch (error) {
+      throw withPathSegment(error, i);
+    }
+  }
+  return out;
+}
+
+function readStringArray16(reader: MessagePackReader): string[] {
+  const length = readArrayLength(reader, 16);
+  const items: string[] = [];
+  for (let i = 0; i < length; i++) {
+    try {
+      items.push(reader.readString());
+    } catch (error) {
+      throw withPathSegment(error, i);
+    }
+  }
+  reader.endContainer();
+  return items;
+}
+
+function fromJsonStringArray16(json: unknown): string[] {
+  const items = jsonArray(json, 16);
+  const out: string[] = [];
+  for (let i = 0; i < items.length; i++) {
+    try {
+      out.push(jsonString(items[i]));
     } catch (error) {
       throw withPathSegment(error, i);
     }
@@ -6430,6 +8193,33 @@ function fromJsonEditOpArray4096(json: unknown): EditOp[] {
   for (let i = 0; i < items.length; i++) {
     try {
       out.push(fromJsonEditOp(items[i]));
+    } catch (error) {
+      throw withPathSegment(error, i);
+    }
+  }
+  return out;
+}
+
+function readCriticalOutputArray16(reader: MessagePackReader): CriticalOutput[] {
+  const length = readArrayLength(reader, 16);
+  const items: CriticalOutput[] = [];
+  for (let i = 0; i < length; i++) {
+    try {
+      items.push(readCriticalOutput(reader));
+    } catch (error) {
+      throw withPathSegment(error, i);
+    }
+  }
+  reader.endContainer();
+  return items;
+}
+
+function fromJsonCriticalOutputArray16(json: unknown): CriticalOutput[] {
+  const items = jsonArray(json, 16);
+  const out: CriticalOutput[] = [];
+  for (let i = 0; i < items.length; i++) {
+    try {
+      out.push(fromJsonCriticalOutput(items[i]));
     } catch (error) {
       throw withPathSegment(error, i);
     }

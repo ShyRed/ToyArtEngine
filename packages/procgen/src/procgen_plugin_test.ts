@@ -14,6 +14,7 @@ Deno.test("the Plugin provides recipes, a lazy generationPool and the kitGrid an
   });
   const names = sim.registry.components().map((component) => component.name);
   assert(names.includes("kitGrid") && names.includes("recipe"), names.join(", "));
+  assert(names.includes("criticalInput"), names.join(", "));
   await loadGenerators(sim.world);
   assertEquals(recipesOf(sim.world).list().length, SHIPPED_RECIPES.length);
   const handle = generationPoolOf(sim.world);

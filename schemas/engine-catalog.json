@@ -429,6 +429,18 @@
       "visual": false
     },
     {
+      "authored": false,
+      "behavior": false,
+      "doc": "Runtime only: the Chunk and Critical Data revision this Entity's recipe or Kit Grid uses.",
+      "formerNames": [],
+      "name": "criticalInput",
+      "persist": false,
+      "plugin": "procgen",
+      "schema": "components/criticalInput.schema.json",
+      "version": 1,
+      "visual": false
+    },
+    {
       "authored": true,
       "behavior": false,
       "doc": "Idle wobble plus pop-in/out, flip, fold and flutter for Paper Cutouts (ANI-10).",
@@ -1860,12 +1872,6 @@
       "title": "Unknown Level Script"
     },
     {
-      "code": "TAE7304",
-      "level": "error",
-      "package": "world",
-      "title": "Level Recipe not supported"
-    },
-    {
       "code": "TAE7305",
       "level": "error",
       "package": "world",
@@ -1906,6 +1912,12 @@
       "level": "error",
       "package": "world",
       "title": "Level save cannot write a removal"
+    },
+    {
+      "code": "TAE7312",
+      "level": "error",
+      "package": "world",
+      "title": "Invalid Level Recipe setting"
     },
     {
       "code": "TAE7401",
@@ -2070,6 +2082,24 @@
       "title": "Invalid Generation Pool size"
     },
     {
+      "code": "TAE7917",
+      "level": "error",
+      "package": "procgen",
+      "title": "Terrain input missing"
+    },
+    {
+      "code": "TAE7918",
+      "level": "error",
+      "package": "procgen",
+      "title": "Unknown Level Recipe"
+    },
+    {
+      "code": "TAE7919",
+      "level": "warn",
+      "package": "procgen",
+      "title": "Unknown Level Recipe override"
+    },
+    {
       "code": "TAE8001",
       "level": "warn",
       "package": "net",
@@ -2214,6 +2244,18 @@
       "title": "Data table invalid"
     },
     {
+      "code": "TAE8119",
+      "level": "error",
+      "package": "net",
+      "title": "Critical Data not decodable"
+    },
+    {
+      "code": "TAE8120",
+      "level": "error",
+      "package": "net",
+      "title": "Critical preview failed"
+    },
+    {
       "code": "TAE9001",
       "level": "error",
       "package": "engine",
@@ -2320,6 +2362,24 @@
       "level": "warn",
       "package": "engine",
       "title": "Stale settings value"
+    },
+    {
+      "code": "TAE9021",
+      "level": "warn",
+      "package": "engine",
+      "title": "Critical Data unavailable"
+    },
+    {
+      "code": "TAE9022",
+      "level": "warn",
+      "package": "engine",
+      "title": "Ground hold timed out"
+    },
+    {
+      "code": "TAE9023",
+      "level": "error",
+      "package": "engine",
+      "title": "Preview needs a Room"
     },
     {
       "code": "TAE9401",
@@ -2488,6 +2548,12 @@
       "level": "error",
       "package": "editor",
       "title": "Editor not in this build"
+    },
+    {
+      "code": "TAE9612",
+      "level": "warn",
+      "package": "editor",
+      "title": "Critical catalog unavailable"
     }
   ],
   "events": [

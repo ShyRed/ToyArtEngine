@@ -47,14 +47,6 @@ export const worldErrorTemplates = {
     fix: () =>
       "Register it once in createGame({ levelScripts }) or the Project Definition, or fix the name.",
   }),
-  levelRecipeNotSupported: errorTemplate<{ level: string }>()({
-    code: "TAE7304",
-    title: "Level Recipe not supported",
-    level: "error",
-    what: (p) => `Level "${p.level}" sets \`settings.recipe\`.`,
-    why: () => "`settings.recipe` is reserved until Recipes arrive (M11).",
-    fix: () => "Remove `settings.recipe` (or set it to null).",
-  }),
   levelStillLoading: errorTemplate<{ level: string }>()({
     code: "TAE7305",
     title: "Level still loading",
@@ -123,6 +115,16 @@ export const worldErrorTemplates = {
       "A Prefab instance saves only its differences from the Prefab, and a record in such a patch merges key by key: a key the Prefab has comes back on load unless the patch clears it with null, which only a record of optional values allows.",
     fix: () =>
       "Keep the key in the live record, make the record's values optional in the Component schema, or remove the key in the Prefab itself.",
+  }),
+  invalidLevelRecipe: errorTemplate<{ level: string; problems: readonly string[] }>()({
+    code: "TAE7312",
+    title: "Invalid Level Recipe setting",
+    level: "error",
+    what: (p) => `Level "${p.level}" has an invalid \`settings.recipe\`: ${p.problems.join("; ")}.`,
+    why: () =>
+      "`settings.recipe` names the Level Recipe: a Recipe name, a uint32 world seed and at most 256 overrides `<stepId>.<param>` of numbers, strings (at most 256 characters) or booleans (M12 §5.1).",
+    fix: () =>
+      "Fix every listed problem in the Level's settings (the Generation section of the Level settings writes a valid setting), or set `settings.recipe` to null.",
   }),
   unknownPrefab: errorTemplate<{ prefab: string; candidates: readonly string[] }>()({
     code: "TAE7401",

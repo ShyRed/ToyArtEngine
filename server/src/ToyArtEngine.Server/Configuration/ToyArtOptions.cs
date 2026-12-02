@@ -66,4 +66,7 @@ public sealed class ToyArtOptions
 
     /// <summary>Player inventories (M10).</summary>
     public InventoryOptions Inventory { get; set; } = new();
+
+    /// <summary>Critical Generator hosting: workers, cache, live preview debounce, limits (M12).</summary>
+    public GenerationOptions Generation { get; set; } = new();
 }

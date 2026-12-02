@@ -25,6 +25,12 @@ internal sealed record LevelInfo(
     /// </summary>
     public IReadOnlyDictionary<string, NetworkedSettings?> Prefabs { get; init; } = NoPrefabs;
 
+    /// <summary>
+    /// The Level Recipe (<c>settings.recipe</c>, M12 §5.2); null when the Level names none, which
+    /// behaves exactly as in M11 (invariant 8).
+    /// </summary>
+    public LevelRecipe? Recipe { get; init; }
+
     /// <summary>The spawn point name when the Level names none.</summary>
     public const string DefaultSpawnPointName = "default";
 

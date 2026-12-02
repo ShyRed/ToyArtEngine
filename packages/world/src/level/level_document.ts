@@ -34,7 +34,7 @@ export interface LevelSettings {
   /** M03 §12.3, applied after the Perspective; JSON form of StyleSpec (preset id, full preset, or { blend, overrides }). */
   readonly style?: StyleSpec;
   readonly styleTransition?: StyleTransitionOptions;
-  /** Recipe Asset ID; reserved until M11: must be absent or null (TAE7304). */
+  /** The Level Recipe (M12 §5.1); until Level format v4 lands it must be absent or null (TAE7312). */
   readonly recipe?: string | null;
   /** World-space box the camera and the editor's "frame Level" use (M08). */
   readonly bounds?: { readonly min: Vec3; readonly max: Vec3 };

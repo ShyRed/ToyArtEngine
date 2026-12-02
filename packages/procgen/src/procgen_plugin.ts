@@ -21,6 +21,7 @@ import {
   SHIPPED_GENERATOR_NAMES,
 } from "./generators_loading.ts";
 import { KitGrid } from "./kit/kit_grid_component.ts";
+import { CriticalInputComponent } from "./critical/critical_input_component.ts";
 import { RecipeComponent } from "./recipe_component.ts";
 import { createRecipeLibrary, type RecipeLibrary } from "./recipes/recipe_library.ts";
 import { startupErrors } from "./startup_errors.ts";
@@ -125,7 +126,7 @@ export function createProcgenPlugin(options: ProcgenPluginOptions = {}): Plugin 
   return definePlugin({
     name: "procgen",
     doc: "Cosmetic Generators (PROC-01), Recipes (PROC-02) and the Generation Pool (PROC-04).",
-    components: [KitGrid, RecipeComponent],
+    components: [KitGrid, RecipeComponent, CriticalInputComponent],
     resources: [generators, recipes, generationPool],
     setup(world) {
       const handle = world.resource("generationPool");

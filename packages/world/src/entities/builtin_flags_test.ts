@@ -86,6 +86,8 @@ const TABLE: Readonly<Record<string, FlagRow>> = {
   // M11 §6.4, §9.5 (the procgen Plugin): Recipes and painted Kit Pieces, stored in the Level.
   recipe: plain(false),
   kitGrid: plain(false),
+  // M12 §12.3: runtime only, rebuilt per Critical Data revision.
+  criticalInput: { visual: false, authored: false, persist: false, runtime: [] },
 };
 
 /** Every field of a schema with its path ("a.b", "list[].x", "rec{}.y", variant cases by name). */

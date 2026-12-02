@@ -172,6 +172,36 @@ export const engineErrorTemplates = {
       "That field fell back to its default; usually a Game update renamed or removed the value.",
     fix: () => "Nothing to do; the next save stores the corrected value.",
   }),
+  criticalDataUnavailable: errorTemplate<{ level: string; reason: string }>()({
+    code: "TAE9021",
+    title: "Critical Data unavailable",
+    level: "warn",
+    what: (p) =>
+      `Level \`${p.level}\` uses Critical Generators but has no Critical Data: ${p.reason}. Run it through the Game server (\`deno task dev\`).`,
+    why: () =>
+      "Critical steps of a Level Recipe run only on the server; without a Room (or when the server reports CriticalUnavailable) nothing that needs Critical Data is dressed.",
+    fix: () =>
+      "Play the Level in a Room of the Game server, or fix the server-side error the CriticalUnavailable message names.",
+  }),
+  groundHoldTimedOut: errorTemplate<{ level: string; timeoutMs: number }>()({
+    code: "TAE9022",
+    title: "Ground hold timed out",
+    level: "warn",
+    what: (p) =>
+      `Player Characters were held for ${p.timeoutMs} ms waiting for the Critical Data of Level ${p.level}; they are released now.`,
+    why: () =>
+      "Characters are held in place until the Level's Critical Data and its colliders exist, so nobody falls through missing ground.",
+    fix: () =>
+      "Check the server's generation log (slow or failing critical steps) and the connection.",
+  }),
+  previewNeedsRoom: errorTemplate<Record<string, never>>()({
+    code: "TAE9023",
+    title: "Preview needs a Room",
+    level: "error",
+    what: () => "game.critical.preview needs a Room; this Game is offline.",
+    why: () => "Critical params regenerate on the Game server, which only a Room reaches.",
+    fix: () => "Join a Room first (deno task dev), then preview the Level Recipe setting.",
+  }),
 } as const;
 
 /** Typed factories for every engine error. */

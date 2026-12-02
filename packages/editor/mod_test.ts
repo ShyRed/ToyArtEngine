@@ -51,8 +51,9 @@ Deno.test("the TAE96xx catalog: unique codes in range with full texts", () => {
   assertEquals(new Set(codes).size, codes.length);
   assertEquals(
     codes.sort(),
-    // TAE9601 and TAE9611 are raised by the engine before the editor loads (its gate catalog).
-    Array.from({ length: 9 }, (_, i) => `TAE96${String(i + 2).padStart(2, "0")}`),
+    // TAE9601 and TAE9611 are raised by the engine before the editor loads (its gate catalog);
+    // TAE9612 is the critical catalog (M12).
+    [...Array.from({ length: 9 }, (_, i) => `TAE96${String(i + 2).padStart(2, "0")}`), "TAE9612"],
   );
   for (const template of templates) {
     const params = {

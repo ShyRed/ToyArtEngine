@@ -37,6 +37,9 @@ export function generateGameTypeScript(model: ProtocolModel, hash: string): stri
     " */",
     "",
     "import {",
+    ...(model.criticalData.length > 0
+      ? ["  type CriticalDataDescriptor,", "  defineCriticalData,"]
+      : []),
     "  defineDataTable,",
     "  defineEntityMessage,",
     "  defineGameAction,",
@@ -94,8 +97,8 @@ export function generateGameTypeScript(model: ProtocolModel, hash: string): stri
 }
 
 /**
- * The descriptors of `model`'s Game items: actions (with their errors), events, Entity messages and
- * data tables. Refers to the `write<Payload>`, `read<Payload>` and `check<Payload>` functions of
+ * The descriptors of `model`'s Game items: actions (with their errors), events, Entity messages,
+ * Critical Data payload types (`<Name>Descriptor`) and data tables. Refers to the `write<Payload>`, `read<Payload>` and `check<Payload>` functions of
  * the same file; `rt` is the runtime prefix (data tables use it).
  */
 export function tsDescriptorLines(model: ProtocolModel, rt: string): string[] {
@@ -149,6 +152,18 @@ export function tsDescriptorLines(model: ProtocolModel, rt: string): string[] {
       `export const ${message.name}: EntityMessageDescriptor<${type}> = defineEntityMessage(`,
       `  ${message.tag},`,
       `  "${message.name}",`,
+      ...codec(type),
+      ");",
+      "",
+    );
+  }
+  for (const critical of model.criticalData) {
+    const type = critical.payload.name;
+    out.push(
+      `/** ${critical.doc} (Critical Data, tag ${critical.tag}) */`,
+      `export const ${type}Descriptor: CriticalDataDescriptor<${type}> = defineCriticalData(`,
+      `  ${critical.tag},`,
+      `  "${critical.name}",`,
       ...codec(type),
       ");",
       "",
