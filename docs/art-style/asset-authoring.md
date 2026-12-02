@@ -174,39 +174,99 @@ Inside glTF: node names kebab-case; materials `<family>_<color-or-purpose>` (e.g
 
 ## Procedural recipes
 
-Procedural assets are JSON recipes (written by code or the editor) interpreted by generators. **Critical** generators
-(terrain, layouts, collision, spawns, loot) run in C# on the server; **cosmetic** generators (decor meshes, textures,
-SFX, music variation) run in TS on the client ([ADR 0017](../adr/0017-critical-server-cosmetic-client-generation.md)). Recipes are deterministic for a given `generator`, `version`
-and `seed`.
+Procedural assets are **Recipes**: `recipe` Data Documents (`*.recipe.json`, canonical JSON, written by code, the
+editor or by hand) that name a Generator and its params, or a list of steps. **Critical** generators (terrain, layouts,
+collision, spawns, loot) run in C# on the server; **cosmetic** generators (decor meshes, scatter, Kit Pieces,
+buildings) run in TS on the client, in the Generation Pool
+([ADR 0017](../adr/0017-critical-server-cosmetic-client-generation.md),
+[ADR 0077](../adr/0077-recipes-and-generator-presets-are-data-documents.md)). A Recipe is deterministic for its
+Generator, Generator Version, params and seed. The binding format is
+[m11-runtime-api.md §6.1](../architecture/m11-runtime-api.md); the JSON Schema is `schemas/recipe.schema.json` (each
+Project also gets `content/schemas/recipe.schema.json`).
+
+A single-Generator Recipe (here a Project's own tree that starts from a shipped Generator Preset):
 
 ```jsonc
 {
-  "$type": "toyart.recipe", // fixed marker
-  "generator": "tree-puffy", // registered generator name
-  "version": 1, // bump when output changes for the same params
-  "seed": 4211,
-  "style": { "family": "felt" }, // no palette here: colors resolve against the active preset
+  "$schema": "../schemas/recipe.schema.json",
+  "id": "recipe.tree-tall-pine", // Project Recipes only: the Asset ID, recipe.<kebab of the name>
+  "type": "recipe",
+  "formatVersion": 1,
+  "name": "tree.tall-pine", // <kind>.<name>, equals the file name before ".recipe.json"
+  "doc": "A tall, narrow fir.",
+  "tags": ["tree"],
+  "generator": "plant", // a registered Generator; null for a step Recipe
+  "generatorVersion": 1, // the Generator Version the params were written for (TAE7907 when it differs)
+  "extends": "tree.cone-fir", // start from this Recipe's params (same Generator); null for none
+  "seed": null, // a uint32, or null: whoever places the Recipe supplies the seed
   "params": {
-    "height": [2.5, 4.0], // ranges are sampled with the seed
-    "trunkRadius": [0.18, 0.25],
-    "canopyCount": [2, 4],
-    "canopyRadius": [0.8, 1.3],
-    "canopyNoise": 0.06,
-    "colors": { "trunk": "wood", "canopy": ["canopy-light", "canopy", "canopy-dark"] }
-  }
+    "height": [5, 6], // a [min, max] pair is sampled with the seed (integers inclusive)
+    "canopySlot": "canopy-dark" // colors are Palette Slots, never hex
+  },
+  "steps": []
 }
 ```
 
+Params resolve in this order: the Generator's defaults, the `extends` chain (root first), the Recipe's `params`, then
+the placing Entity's `recipe.overrides`. Unknown params, bad ranges and a name that does not match the file are
+TAE7904; an `extends` loop is TAE7908.
+
+A **step Recipe** has `"generator": null`, `"generatorVersion": null`, `"extends": null`, empty `params` and a
+non-empty `steps` list. Each step runs one Generator (`"side": "cosmetic"`, or `"critical"` for server steps from M12)
+and can place single-Generator Recipes on the points it outputs:
+
+```jsonc
+{
+  "id": "trees", // camelCase, unique in the Recipe
+  "side": "cosmetic",
+  "generator": "decorScatter",
+  "generatorVersion": 1,
+  "params": { "minDistance": 4, "margin": 1 },
+  "input": { "points": null, "avoid": [] }, // earlier steps' points, or footprints to keep clear
+  "place": [
+    { "recipe": "tree.round-oak", "weight": 2, "variants": 3 }, // variants: distinct meshes, shared by instances
+    { "recipe": "rock.boulder", "weight": 1, "variants": 2, "variation": { "scale": 0.25 } }
+  ]
+}
+```
+
+**Generator Presets** are seed-less single-Generator Recipes shipped in `packages/procgen/presets/` and referenced by
+name like Style Presets: trees (`tree.round-oak`, `tree.cone-fir`, `tree.lollipop`), `bush.round`, `flower.daisy`,
+`grass.tuft`, rocks (`rock.boulder`, `rock.flat-stone`, `rock.pebble-cluster`), buildings (`house.cottage`,
+`house.tower`), `bridge.plank`, `scatter.meadow` and the Kit Sets (`kit.*`, Generator Presets of `kitPiece`). A Project
+adds its own Recipes anywhere under its Content Folder; a name used by both is TAE7906. `deno task catalog --project
+
+<dir>` lists them.
+
 Recipe rules:
 
-- Colors reference **palette slot ids** (kebab-case, as listed in the preset palette tables), never raw hex, so recipes
-  follow the active preset and transformation events. A slot missing in the active palette falls back to the
-  nearest slot of the same group and logs a warning.
-- Decor recipes never use the reserved gameplay slots (`hero-primary`, `collectible`, `hazard`, `hazard-stripe`).
-- Every numeric param has a documented default and range in the generator's doc comment; ranges are `[min, max]`.
-- Generators must apply the bevel table, vertical gradient and vertex AO from [principles.md](principles.md).
-- Output names follow the naming table (e.g. a generated tree registers as `env-tree-puffy` with variant = seed).
+- Colors reference **Palette Slot** ids (kebab-case, as listed in the preset palette tables), never raw hex, and there
+  is no style block: render resolves the slots against the active Style Preset, so a palette change recolors without
+  regenerating.
+- Decor Generator Presets never use the reserved gameplay slots (`hero-primary`, `collectible`, `hazard`,
+  `hazard-stripe`).
+- Every numeric param has a default and bounds in the Generator's param schema; a `[min, max]` pair must lie inside
+  them.
+- Generators apply the bevel table, vertical gradient and vertex AO from [principles.md](principles.md).
 - Keep params few (≤ 12) and named for what they look like (`canopyCount`), not how they are computed (`octaves2`).
+- Changing what a Generator outputs for the same inputs bumps its Generator Version; Recipes written for the old one
+  fail with TAE7907 until their params are reviewed and `generatorVersion` is bumped.
+
+Look at a Recipe before placing it, and bake it when a hand-finished mesh is wanted:
+
+```sh
+# Contact sheet PNG (+ .json with seeds, triangles and mesh hashes), drawn without a GPU (ADR 0081)
+deno task procgen:preview tree.round-oak --seed 42 --count 9 --style storybook --project apps/demo
+deno task procgen:preview --all --out apps/sandbox/e2e/out/procgen   # one sheet per Recipe (CI artifact)
+
+# GLB with Bake Metadata (Recipe, Generator Version, seed, params, mesh hash); imports like any source mesh
+deno task procgen:bake house.cottage --seed 7 --override floors=2 --out apps/demo/content/source/env-cottage.glb
+deno task procgen:bake --verify apps/demo/content/source/env-cottage.glb   # exit 1 unless it regenerates identically
+```
+
+A baked GLB has one material per Material Family and Palette Slot, named `<family>_<slot>` with
+`extras.toyart { family, color }`, so the importer's material rules apply to it like to any exported mesh. Name it by
+the naming table (its file-name prefix picks the triangle budget the importer checks).
 
 ## Checklists
 

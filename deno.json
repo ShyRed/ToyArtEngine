@@ -119,6 +119,14 @@
       "description": "Generate the procedural wind-up toy source GLBs and PNGs (tools/assets/toys/); --check compares bytes",
       "command": "deno run --allow-read --allow-write --allow-env tools/assets/toys/generate_toys.ts"
     },
+    "procgen:preview": {
+      "description": "DEV-24: contact sheet PNGs (+ .json) of a Recipe or Generator drawn by the CPU rasterizer: <name> [--seed 42] [--count 9] [--style diorama|storybook] [--size 256] [--out dir] [--glb] [--project dir]; --all: one sheet per shipped (and Project) Recipe",
+      "command": "deno run --allow-read --allow-write tools/procgen/preview.ts"
+    },
+    "procgen:bake": {
+      "description": "PROC-17: bake a Recipe to a GLB with Bake Metadata: <recipe> --seed N [--override key=value ...] --out <path>.glb [--project dir]; --verify <path>.glb exits 1 unless it regenerates identically",
+      "command": "deno run --allow-read --allow-write tools/procgen/bake.ts"
+    },
     "basis:build": {
       "description": "Rebuild the vendored Basis transcoder without runtime code generation (packages/render/vendor/basis/; needs an emsdk and a basis_universal checkout: -- --source <dir> --emsdk <dir>)",
       "command": "deno run --allow-read --allow-write --allow-run --allow-env tools/basis/build_transcoder.ts"
@@ -217,7 +225,7 @@
     },
     "ci": {
       "description": "Everything CI runs for the TypeScript side",
-      "command": "deno task fmt:check && deno task lint && deno task check && deno task test && deno task test:alloc && deno task codegen:check && deno task assets:check && deno task assets:generate --check && deno task build && deno task check:bundle && deno task e2e"
+      "command": "deno task fmt:check && deno task lint && deno task check && deno task test && deno task test:alloc && deno task codegen:check && deno task assets:check && deno task assets:generate --check && deno task procgen:preview --all --out apps/sandbox/e2e/out/procgen && deno task build && deno task check:bundle && deno task e2e"
     },
     "verify": {
       "description": "Full local verification: TS side (ci) plus C# format check, build and tests",
