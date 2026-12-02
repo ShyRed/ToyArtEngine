@@ -1327,8 +1327,9 @@ Grid cell of a `line` Kit Set (walls). Its own generated content is never an avo
 
 - `apply_queue.ts`: results enter a FIFO; each Frame applies results until
   `GENERATION_APPLY_BUDGET_MS` (4 ms, measured with `performance.now()` outside the Simulation)
-  is spent; one result is split into slices of at most `GENERATION_APPLY_VERTICES` (65 536, TUNED)
-  vertices for color computation, so no single slice exceeds the budget by much.
+  is spent; one result is split into slices of at most `GENERATION_APPLY_VERTICES` (16 384, TUNED;
+  65 536 before the CI fix in §16.1) vertices for color computation, so no single slice exceeds
+  the budget by much.
 - `RenderStats` gains `generated: { batches, instances, visibleInstances, staticBatches,
   pendingJobs, appliedJobs }`; `renderInfo()` exposes it.
 
@@ -1840,6 +1841,38 @@ CI job stays ≤ 10 minutes.
   `generation.whenIdle()` resolves; the village runs at `quality=low`. Render's stats have no
   per-Recipe counts, so the page runs the Entity's Recipe again through `game.generation.run()`
   and counts the `house.*` instances (render must hold at least that many in all).
+- Implementation note (CI fix): the `procgen` shard failed on CI (4 vCPU, SwiftShader): the
+  village saw a long task over 50 ms, and `procgen_paint.e2e.ts` still ran when the job hit its
+  10-minute timeout (locally about 2 min 45 s). Profiled under CDP CPU throttling (4-6x, a pool of
+  1), the long tasks were generation's own main-thread work, not the measured window:
+  - Render built every instanced batch of an owner in one apply step (`show`), each draw computed
+    its geometry's bounding sphere over the part's vertices, and the Frame of the swap then made
+    the first draw of all of them (render objects, buffer uploads): 40-50 ms at 4x on the village.
+    Draws are now built one per apply step (`PreparedDraws`, `prepared_draws.ts`) and staged in
+    the scene at instance count 0: three.js creates their render objects and uploads their buffers
+    in the Frames while the rest is built, and draws nothing (no draw parameters for 0
+    instances); the swap only sets the counts. A part's bounding sphere is the sphere around its
+    box, accumulated in the color slices (`accumulatePartBounds`), and every draw gets a copy.
+  - One color slice of 65 536 vertices took about 22 ms at 6x (the budget is checked between
+    slices): `GENERATION_APPLY_VERTICES` is 16 384.
+  - The village test logs the window's long tasks, those of an equally long window once idle and
+    the pool size at once (`deno test` prints failures only at the end, which the cancelled job
+    never reached) and repeats them in the assertion. The window and the 50 ms limit are
+    unchanged. Under 4x throttling locally the idle scene itself sometimes has tasks over 50 ms
+    (base Frames of about 40 ms), so the idle numbers tell a slow runner from a generation spike;
+    on CI both windows had none.
+  - The paint test waited for Frames: the editor's collapsed bottom dock keeps the Assets panel
+    mounted, which rendered every mesh and Prefab thumbnail at once, and `convertToBlob` on an
+    accelerated `OffscreenCanvas` blocked the main thread 1.5-5 s per 96 px thumbnail; between
+    thumbnails SwiftShader drew the editor at 1280 x 800 at about 9 fps, and every pointer move
+    waits for a Frame. Thumbnails now render once their row is on screen (`on_screen.ts`),
+    `encodePng` uses a CPU-backed canvas (`willReadFrequently`), and the test runs at 960 x 600
+    (about 16 fps), paints each row with `STROKE_STEPS` (3) pointer samples (the brush fills the
+    cells between samples), erases with the same, and zooms by a measured per-notch ratio instead
+    of measuring the grid after every wheel notch (17 measurements before). It still paints the
+    20 x 20 area with one real stroke and checks 4/72/324 shapes, the one-step undo, the render
+    counts after each step and the saved dump. Locally about 35-50 s (was about 2 min 45 s); on
+    CI about 100 s, and the whole `procgen` job about 3 minutes.
 - Implementation note (C2): `village.sample` (seed 2026, 64 m) has the steps `lots` (decorScatter,
   10 m spacing; `house.cottage` ×3 and `house.tower` ×1 weights), `trees` (round oak, lollipop,
   the Project's `tree.tall-pine`, cone fir), `rocks`, `bushes` and `meadow` (grass tufts and

@@ -138,8 +138,13 @@ Playwright Chromium with SwiftShader).
   again through `game.generation.run()` (contract §16.1).
 - A Game that is created but not started has no shipped Generators or Generator Presets in its
   Resources until `loadGenerators(world)` resolves; `generationPool.get()` before that is TAE7915.
-- `procgen_paint.e2e.ts` takes about 3 minutes locally (row-by-row strokes with undo checks); the
-  `procgen` shard stays well under 10 minutes.
+- `procgen_paint.e2e.ts` takes about 35-50 s locally and about 100 s on CI (the whole `procgen`
+  job about 3 minutes) since the CI fix (contract §16.1); before it, the job hit its 10-minute
+  timeout.
+- The village's 50 ms long-task gate holds on CI with no long task in the window, but a slower
+  runner whose plain Frames of the village approach 50 ms (as under 4x CPU throttling locally)
+  would fail it without generation being the cause; the test logs an idle window next to the
+  generating one to tell the two apart.
 
 ## Risks / open questions
 

@@ -198,7 +198,8 @@ camera rig, music and default spawn point. Bounds and kill plane are drawn while
 ## Assets
 
 The **Assets** panel lists the Project's Assets and uploads by type, with search and a type
-filter; meshes and Prefabs show rendered thumbnails. Drag a Prefab or mesh into the view to place
+filter; meshes and Prefabs show rendered thumbnails (rendered once their row is on screen, so a
+collapsed dock renders none). Drag a Prefab or mesh into the view to place
 it at the point under the cursor, snapped. Drop image or mesh files from the desktop onto the panel
 or the view to upload them: they appear at once and load after a reload too (upload errors show
 [TAE9608](errors.md#tae9608) with the server's code). "Find usages" lists and selects the Entities

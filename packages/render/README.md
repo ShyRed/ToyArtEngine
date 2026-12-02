@@ -220,7 +220,9 @@ Recipes and Kit Grids drawn as derived render state (contract `docs/architecture
 - **Density.** Scatter instances are sorted by rank; Quality's `decorDensity` (0.25 / 0.6 / 1)
   sets `count` only. Felt tufts keep `scatterDensity`.
 - **Budget and stats.** Results are applied under `GENERATION_APPLY_BUDGET_MS` (4 ms) per Frame,
-  colors in slices of `GENERATION_APPLY_VERTICES`. `renderer.stats.generated` and the browser
+  colors (and each part's bounding sphere) in slices of `GENERATION_APPLY_VERTICES` (16 384), then
+  the instanced draws one per slice, staged in the scene at instance count 0 (they draw nothing,
+  but their first-draw work happens while the rest is built) until the owner's swap. `renderer.stats.generated` and the browser
   Resource `generatedContent` (`whenIdle()`, `stats()`) report batches, instances, visible
   instances, Static Batches, pending and applied jobs.
 - **Avoid shapes** (`recipe.avoid = "auto"`): circles for `collider` and `spawnPoint` Entities, rects
