@@ -1933,6 +1933,31 @@ CI job stays ≤ 10 minutes.
   `procgen_plugin_test.ts` the loading and TAE7915. After the review fixes (the eager Recipe
   closure walk, render's generated-content changes) the check reads sandbox 339.6 kB (+15.6 kB
   since M05) and demo 328.5 kB (+14.4 kB), still under the unchanged cap.
+- Implementation note (CI fix, M10 carry-over): the `authority` e2e shard failed now and then on
+  CI (`crate-a never came within 0.3 m`, or `requestOwnership failed: connectionLost`). Cause: the
+  replication backlog cap of M09 §10.5 (implementation note "the queue is capped after all")
+  counted Snapshots, not time without a Tick. After a main-thread stall (page B's Level load and
+  first SwiftShader Frames) the browser handed over the whole backlog at once, often right after
+  the next Tick, so 40 queued Snapshots looked like 2 s without Ticks: `net.receive` dropped the
+  connection to resynchronize. The server releases what a dropping Player holds (M10 §6.2,
+  `ownerLeft`), so the crate's new Owner lost it, or the race's request failed with the socket.
+  The test made it likelier: its Vite-socket mock used a predicate, so Playwright relayed every
+  realtime message through the test process, in bursts on a busy runner. Now:
+  - `MAX_QUEUED_SNAPSHOT_SECONDS` (2 s) counts the time the page kept dispatching Snapshots without
+    a Tick, measured on `clock.serverNow()` with each arrival gap capped at `BACKLOG_STALL_GAP_MS`
+    (250 ms, TUNED), so a stall counts at most that much; a hidden tab, Edit Mode or a pause still
+    resynchronizes after 2 s. Between `LevelChange` and `LevelStart` (`levelPaused`) no time counts:
+    the Level load holds the Ticks, the server's Level ready timeout bounds it, and a resume in the
+    middle of the change only delays it. `MAX_BACKLOG_SNAPSHOT_SECONDS` (10 s × `tickRateHz`, TUNED)
+    bounds the queue however the Snapshots arrived. The resynchronization logs a `[net]` warning
+    with the count and the time. `snapshot_backlog_test.ts` covers the hidden tab, the stall burst,
+    slow arrivals, the Level change and the memory cap.
+  - `authority.e2e.ts` mocks the Vite socket by a RegExp, so the realtime socket is not relayed;
+    its saved positions lie more than `TELEPORT_HINT_DISTANCE_M` from both spawn points (a shorter
+    `teleport` reached the server as movement and was corrected back, TAE8907 `speed`, when the next
+    owned update came early); and a failure prints each page's Room state, the crate's Owner and
+    position and its own position, and the realtime trace with every `/ws` close (code, reason and
+    the closing call's stack).
 
 ---
 

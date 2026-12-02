@@ -1,16 +1,24 @@
 /**
- * The Snapshot backlog (M09 contract §10.5): while no Tick drains the queue (a hidden tab, Edit
- * Mode, a pause) it holds at most `MAX_QUEUED_SNAPSHOT_SECONDS` of Snapshots; past that the next
- * Tick drops the Remote Copies and resumes the connection, and the full Snapshot of the resume
- * brings them back at the latest state.
+ * The Snapshot backlog (M09 contract §10.5; M11 contract §16.1 note): while the page keeps
+ * receiving Snapshots and no Tick drains the queue (a hidden tab, Edit Mode, a pause) it takes them
+ * for at most `MAX_QUEUED_SNAPSHOT_SECONDS`; past that the next Tick drops the Remote Copies and
+ * resumes the connection, and the full Snapshot of the resume brings them back at the latest state.
+ * A backlog the browser hands over at once after a main-thread stall is applied instead (the stall
+ * counts at most `BACKLOG_STALL_GAP_MS`), and so is one queued while a Level change's load holds
+ * the Ticks; only `MAX_BACKLOG_SNAPSHOT_SECONDS` of Snapshots bound the queue then.
  *
  * @module
  */
 
 import { assert, assertEquals } from "@std/assert";
-import { MAX_QUEUED_SNAPSHOT_SECONDS } from "./replication_plugin.ts";
+import {
+  BACKLOG_STALL_GAP_MS,
+  MAX_BACKLOG_SNAPSHOT_SECONDS,
+  MAX_QUEUED_SNAPSHOT_SECONDS,
+} from "./replication_plugin.ts";
 import { replicationStateOf } from "./replication_state.ts";
 import { replicationOf } from "./replication_view.ts";
+import type { FakeRealtimeClient } from "./testing_fake_client.ts";
 import {
   createReplicationTestGame,
   netTransformAt,
@@ -18,6 +26,22 @@ import {
   testSpawn,
   testUpdate,
 } from "./testing_world.ts";
+
+/** Ms between two Snapshots at the fake's 20 Hz. */
+const SNAPSHOT_INTERVAL_MS = 50;
+
+/** Delivers delta Snapshot `i` (Net Id 3 at x = i); `gapMs` passes on the client clock first. */
+function deliverUpdate(client: FakeRealtimeClient, i: number, gapMs: number): void {
+  client.serverNowMs += gapMs;
+  client.deliver(
+    "Snapshot",
+    testSnapshot({
+      serverTick: 1 + i,
+      serverTimeMs: 1000 + SNAPSHOT_INTERVAL_MS * i,
+      updates: [testUpdate({ netId: 3, transform: netTransformAt({ x: i, y: 1, z: 0 }) })],
+    }),
+  );
+}
 
 Deno.test("a backlog past the cap is dropped and resynchronized through a full Snapshot", async () => {
   const game = await createReplicationTestGame();
@@ -31,13 +55,14 @@ Deno.test("a backlog past the cap is dropped and resynchronized through a full S
     simulation.step(1);
     assertEquals(replicationOf(world)!.remoteCount, 2);
 
-    // No Tick runs (a hidden tab) while the server keeps sending.
+    // No Tick runs (a hidden tab) while the server keeps sending and the page keeps receiving.
     for (let i = 1; i <= 100; i++) {
+      client.serverNowMs += SNAPSHOT_INTERVAL_MS;
       client.deliver(
         "Snapshot",
         testSnapshot({
           serverTick: 1 + i,
-          serverTimeMs: 1000 + 50 * i,
+          serverTimeMs: 1000 + SNAPSHOT_INTERVAL_MS * i,
           updates: [testUpdate({ netId: 3, transform: netTransformAt({ x: i, y: 1, z: 0 }) })],
           despawns: i === 60 ? [4] : [],
         }),
@@ -69,6 +94,109 @@ Deno.test("a backlog past the cap is dropped and resynchronized through a full S
     assertEquals(entities.map((entry) => entry.netId), [3]);
     assert(entities[0].entity !== null);
     assertEquals(entities[0].position.x, 100);
+  } finally {
+    game.dispose();
+  }
+});
+
+Deno.test("a backlog handed over at once after a main-thread stall is applied, not resynchronized", async () => {
+  const game = await createReplicationTestGame();
+  try {
+    const { world, client, simulation } = game;
+    client.enterRoom(1, 1);
+    client.deliver("Snapshot", testSnapshot({ full: true, spawns: [testSpawn({ netId: 3 })] }));
+    simulation.step(1);
+    deliverUpdate(client, 1, SNAPSHOT_INTERVAL_MS);
+
+    // A 5 s stall (a Level load, shader compiles): then 5 s of Snapshots arrive in one burst,
+    // twice the time cap's worth of Snapshots.
+    const burst = 5_000 / SNAPSHOT_INTERVAL_MS;
+    deliverUpdate(client, 2, 5_000);
+    for (let i = 3; i <= burst; i++) deliverUpdate(client, i, 0);
+    const state = replicationStateOf(world)!;
+    assertEquals(state.needsResync, false, "a stall is not a page that stopped ticking");
+    assertEquals(state.queuedSnapshots, burst);
+    assert(
+      state.backlogActiveMs <= SNAPSHOT_INTERVAL_MS + BACKLOG_STALL_GAP_MS,
+      `the stall counted ${state.backlogActiveMs} ms`,
+    );
+
+    simulation.step(1);
+    assertEquals(client.status, "connected", "the connection stays");
+    assertEquals(state.queuedSnapshots, 0);
+    const record = state.remotes.get(3)!;
+    assert(record.entity !== null, "the Remote Copy stays");
+    assertEquals(record.position.x, burst, "the latest Snapshot of the burst is applied");
+  } finally {
+    game.dispose();
+  }
+});
+
+Deno.test("slow arrivals count at most the stall gap each towards the time cap", async () => {
+  const game = await createReplicationTestGame();
+  try {
+    const { world, client, simulation } = game;
+    client.enterRoom(1, 1);
+    client.deliver("Snapshot", testSnapshot({ full: true, spawns: [testSpawn({ netId: 3 })] }));
+    simulation.step(1);
+    const state = replicationStateOf(world)!;
+    // One Snapshot per second without a Tick: each gap counts BACKLOG_STALL_GAP_MS.
+    const arrivals = MAX_QUEUED_SNAPSHOT_SECONDS * 1000 / BACKLOG_STALL_GAP_MS;
+    for (let i = 1; i <= arrivals; i++) deliverUpdate(client, i, 1_000);
+    assertEquals(state.needsResync, false, `after ${arrivals} arrivals`);
+    deliverUpdate(client, arrivals + 1, 1_000);
+    assertEquals(state.needsResync, true);
+  } finally {
+    game.dispose();
+  }
+});
+
+Deno.test("a Level change's load holds Ticks without a resynchronization", async () => {
+  const game = await createReplicationTestGame();
+  try {
+    const { world, client, simulation } = game;
+    client.enterRoom(1, 1);
+    client.deliver("Snapshot", testSnapshot({ full: true, spawns: [testSpawn({ netId: 3 })] }));
+    simulation.step(1);
+    client.deliver("LevelChange", {
+      changeId: 1,
+      level: "level.next",
+      reason: "change",
+      readyTimeoutMs: 30_000,
+    });
+    // The Level loads for 5 s (no Tick) while the page keeps receiving.
+    const loading = 5_000 / SNAPSHOT_INTERVAL_MS;
+    for (let i = 1; i <= loading; i++) deliverUpdate(client, i, SNAPSHOT_INTERVAL_MS);
+    const state = replicationStateOf(world)!;
+    assertEquals(state.needsResync, false, "a Level load is not a page that stopped ticking");
+    assertEquals(state.queuedSnapshots, loading);
+
+    simulation.step(1);
+    assertEquals(client.status, "connected", "the connection stays through the change");
+    assertEquals(state.queuedSnapshots, 0);
+  } finally {
+    game.dispose();
+  }
+});
+
+Deno.test("the queue holds at most MAX_BACKLOG_SNAPSHOT_SECONDS of Snapshots however they arrive", async () => {
+  const game = await createReplicationTestGame();
+  try {
+    const { world, client, simulation } = game;
+    client.enterRoom(1, 1);
+    client.deliver("Snapshot", testSnapshot({ full: true, spawns: [testSpawn({ netId: 3 })] }));
+    simulation.step(1);
+    const state = replicationStateOf(world)!;
+    const cap = MAX_BACKLOG_SNAPSHOT_SECONDS * client.welcome!.tickRateHz;
+    for (let i = 1; i <= cap; i++) deliverUpdate(client, i, 0);
+    assertEquals(state.needsResync, false);
+    assertEquals(state.queuedSnapshots, cap);
+    deliverUpdate(client, cap + 1, 0);
+    assertEquals(state.needsResync, true);
+    assertEquals(state.queuedSnapshots, cap, "the Snapshot past the cap is dropped");
+
+    simulation.step(1);
+    assertEquals(client.status, "reconnecting", "the connection resumes for a full Snapshot");
   } finally {
     game.dispose();
   }

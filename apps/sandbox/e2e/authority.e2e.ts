@@ -26,12 +26,13 @@
 import { assert, assertEquals, assertNotEquals } from "@std/assert";
 import type { Browser, BrowserContext } from "playwright";
 import { findFreePort } from "../../../tools/server/smoke_checks.ts";
-import { type NetTrace, traceNet } from "./net_trace.ts";
+import { type NetTrace, traceNet, traceSocketCloses } from "./net_trace.ts";
 import { launchSwiftShader } from "./sandbox_page.ts";
 import { createTempRoots, type DevHost, startDevHost, startVite } from "./server_harness.ts";
 import type { RoomAutomationState } from "@toyart/engine";
 import { openRoomsPage, type RoomsPage, roomState, waitForRoom } from "./rooms_page.ts";
 import {
+  describeAuthority,
   loadedLevel,
   moveEntity,
   near,
@@ -50,7 +51,12 @@ const NEXT_LEVEL = "level.assets-demo";
 const CRATE = "crate-a";
 /** Where the crate's Owner puts it (1.4 m from its Level position, inside the yard). */
 const CRATE_TARGET: Position = { x: 0, y: 0.3, z: -1 };
-const SAVED_A: Position = { x: -5, y: 0.6, z: 3 };
+/**
+ * Where the Players stand when they save: more than `TELEPORT_HINT_DISTANCE_M` (5 m) from both
+ * spawn points (-3, ±1), so the teleport reaches the server as one, and clear of the crates and the
+ * patrol bot.
+ */
+const SAVED_A: Position = { x: 2, y: 0.6, z: -4 };
 const SAVED_B: Position = { x: 4, y: 0.6, z: 3 };
 
 /** A random 32-byte base64 signing key: tokens stay valid across the restart. */
@@ -71,27 +77,62 @@ function unexpected(errors: readonly string[]): string[] {
   );
 }
 
-/**
- * Mocks the Vite client's HMR socket (`/?token=…`, proxied through the DevHost) as an open socket
- * that never closes: otherwise the client sees it drop at the restart, polls, and reloads the page
- * once the DevHost answers again, which would end the test's Room.
- */
 /** Realtime traces of every page this test opens, printed when it fails. */
 const traces: NetTrace[] = [];
+/** Every Room page this test opened, in order ("page 1" is A): its state is printed on failure. */
+const opened: RoomsPage[] = [];
 
 /** Traces the context's pages, then mocks its Vite client socket ({@link quietViteClient}). */
-function setupPage(context: BrowserContext): Promise<void> {
+async function setupPage(context: BrowserContext): Promise<void> {
   context.on("page", (page) => traces.push(traceNet(page, `page ${traces.length + 1}`)));
-  return quietViteClient(context);
+  await traceSocketCloses(context);
+  await quietViteClient(context);
 }
 
+/**
+ * The Vite client's HMR socket (`/?token=…`, proxied through the DevHost); never the realtime
+ * `/ws` socket.
+ */
+const VITE_CLIENT_SOCKET = /\/\?token=/;
+
+/**
+ * Mocks the Vite client's HMR socket as an open socket that never closes: otherwise the client sees
+ * it drop at the restart, polls, and reloads the page once the DevHost answers again, which would
+ * end the test's Room.
+ *
+ * The URL is a RegExp, not a predicate: Playwright evaluates a predicate in the test process, so
+ * it intercepts every socket of the context and relays each realtime message through this Deno
+ * process. On a busy CI runner that relay delivered Snapshots in bursts of several seconds, which
+ * looked like a stalled page to the replication backlog cap.
+ */
 function quietViteClient(context: BrowserContext): Promise<void> {
-  return context.routeWebSocket((url) => url.searchParams.has("token"), () => {});
+  return context.routeWebSocket(VITE_CLIENT_SOCKET, () => {});
 }
 
 /** Runs `script` in the page (a `__toyart.room` call) and returns its result. */
 function room<T>(page: RoomsPage, script: string): Promise<T> {
   return page.page.evaluate(script) as Promise<T>;
+}
+
+/** {@link room}, but a rejection names the page and its Player, as the server log does. */
+async function roomOf<T>(page: RoomsPage, script: string): Promise<T> {
+  try {
+    return await room<T>(page, script);
+  } catch (error) {
+    const state = await roomState(page.page).catch(() => null);
+    const label = `page ${opened.indexOf(page) + 1} (Player ${state?.playerId ?? "?"})`;
+    throw new Error(`${label}: ${error instanceof Error ? error.message : String(error)}`);
+  }
+}
+
+/** The state of every opened page, one line each, for a failure report. */
+async function describePages(): Promise<string> {
+  const lines = await Promise.all(
+    opened.map(async (page, index) =>
+      `page ${index + 1}: ${await describeAuthority(page.page, CRATE)}`
+    ),
+  );
+  return `--- page state ---\n${lines.join("\n")}`;
 }
 
 /** Waits until both pages agree that `owner` owns the crate. */
@@ -113,11 +154,13 @@ async function joinRaceAndSave(browser: Browser, host: DevHost): Promise<[RoomsP
   const a = await openRoomsPage(browser, `${host.origin}/?${YARD_QUERY}#tab-guest`, {
     setup: setupPage,
   });
+  opened.push(a);
   const stateA = await waitForRoom(a.page, 60_000);
   // 1. The invite link joins the Room from another Level and leaves no join= behind.
   const link = await room<string | null>(a, "window.__toyart.room.inviteLink()");
   assertEquals(link, `${host.origin}/#join=${stateA.joinCode}`);
   const b = await openRoomsPage(browser, link!, { setup: setupPage });
+  opened.push(b);
   const stateB = await waitForRoom(b.page, 60_000);
   assertEquals(stateB.roomId, stateA.roomId, "the invite link joins A's Room");
   assertNotEquals(stateB.playerId, stateA.playerId);
@@ -142,7 +185,7 @@ async function joinRaceAndSave(browser: Browser, host: DevHost): Promise<[RoomsP
     );
   }
   const request = `window.__toyart.room.requestOwnership(${JSON.stringify(CRATE)})`;
-  const grants = await Promise.all([room<boolean>(a, request), room<boolean>(b, request)]);
+  const grants = await Promise.all([roomOf<boolean>(a, request), roomOf<boolean>(b, request)]);
   assertEquals(grants.filter((granted) => granted).length, 1, `grants ${JSON.stringify(grants)}`);
   const [winner, other] = grants[0] ? [a, b] : [b, a];
   const winnerId = grants[0] ? stateA.playerId! : stateB.playerId!;
@@ -271,7 +314,8 @@ Deno.test({
       const reason = error instanceof Error ? error.message : String(error);
       const output = [...logs, "--- after the restart ---\n", ...(host?.log ?? [])].join("");
       const trace = traces.map((entry) => entry.summary()).join("\n");
-      throw new Error(`${reason}\n${trace}\n--- DevHost output ---\n${output}`);
+      const states = await describePages();
+      throw new Error(`${reason}\n${states}\n${trace}\n--- DevHost output ---\n${output}`);
     } finally {
       for (const page of pages) await page.context.close().catch(() => {});
       await browser?.close();

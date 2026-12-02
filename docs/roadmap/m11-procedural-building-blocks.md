@@ -146,6 +146,13 @@ Playwright Chromium with SwiftShader).
   would fail it without generation being the cause; the test logs an idle window next to the
   generating one to tell the two apart.
 
+- The Snapshot backlog still resynchronizes by dropping the connection (M09 §10.5) when a page
+  really stops ticking for 2 s outside a Level change, or after 10 s of backlog. The drop releases
+  what the Player holds and fails its pending Room requests; under 6x CPU throttling a drop during
+  a Level change (before the change was exempted, contract §16.1) also left both pages in the
+  `waiting` phase for over 60 s, which was not investigated further. A protocol message that asks
+  for a full Snapshot without a reconnect would remove these side effects.
+
 ## Risks / open questions
 
 - Mesh boolean union is costly; keep it to simple convex cases or replace with overlapping merges.

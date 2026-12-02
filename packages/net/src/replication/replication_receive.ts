@@ -32,9 +32,28 @@ import { type ReplicationState, replicationStateOf } from "./replication_state.t
 import { applySnapshot } from "./snapshot_apply.ts";
 
 /**
- * Seconds of Snapshots (at `Welcome.tickRateHz`) the queue holds while no Tick drains it (TUNED 2 s).
+ * Seconds the page may keep receiving Snapshots while no Tick drains the queue (a hidden tab, Edit
+ * Mode, a pause) before it drops them and resynchronizes (TUNED 2 s). Only time in which the page
+ * was dispatching messages counts (see {@link BACKLOG_STALL_GAP_MS}), and none between `LevelChange`
+ * and `LevelStart`: the Level load holds the Ticks then, the server's Level ready timeout bounds
+ * that hold, and a resume in the middle of the change would only delay it.
  */
 export const MAX_QUEUED_SNAPSHOT_SECONDS = 2;
+
+/**
+ * Seconds of Snapshots (at `Welcome.tickRateHz`) the queue holds at most, however they arrived
+ * (TUNED 10 s): the memory bound behind {@link MAX_QUEUED_SNAPSHOT_SECONDS}.
+ */
+export const MAX_BACKLOG_SNAPSHOT_SECONDS = 10;
+
+/**
+ * A gap between two Snapshot arrivals longer than this counts as this long (TUNED 250 ms). A
+ * main-thread stall (a Level load, the first Frame's shader compiles) blocks the Ticks and the
+ * message callbacks alike; afterwards the browser hands over the whole backlog at once, often
+ * right after the next Frame's Tick. That backlog is not a page that stopped ticking, so the stall
+ * itself must not count towards {@link MAX_QUEUED_SNAPSHOT_SECONDS}.
+ */
+export const BACKLOG_STALL_GAP_MS = 250;
 
 /** Subscribes the queue to the client's messages; returns the unsubscribe functions. */
 export function subscribeToClient(
@@ -45,8 +64,7 @@ export function subscribeToClient(
   return [
     client.on("Snapshot", (snapshot) => {
       if (state.needsResync) return;
-      const tickRateHz = client.welcome?.tickRateHz ?? 20;
-      if (state.queuedSnapshots >= MAX_QUEUED_SNAPSHOT_SECONDS * tickRateHz) {
+      if (backlogIsFull(client, state)) {
         state.needsResync = true; // the next Tick asks for a full Snapshot
         return;
       }
@@ -78,6 +96,39 @@ export function subscribeToClient(
     }),
     client.on("LevelStart", (start) => queue.push({ kind: "levelStart", start })),
   ];
+}
+
+/**
+ * Counts one arriving Snapshot towards the backlog; true when the queue must not take it: the page
+ * kept dispatching Snapshots for {@link MAX_QUEUED_SNAPSHOT_SECONDS} without a Tick (outside a
+ * Level change), or the queue holds {@link MAX_BACKLOG_SNAPSHOT_SECONDS} of them. Logs a warning
+ * then.
+ */
+function backlogIsFull(client: RealtimeClient, state: ReplicationState): boolean {
+  const now = client.clock.serverNow();
+  const gap = Number.isNaN(state.backlogLastArrivalMs) ? 0 : now - state.backlogLastArrivalMs;
+  state.backlogLastArrivalMs = now;
+  if (!state.levelPaused) {
+    state.backlogActiveMs += Math.min(Math.max(gap, 0), BACKLOG_STALL_GAP_MS);
+  }
+  const tickRateHz = client.welcome?.tickRateHz ?? 20;
+  const full = state.backlogActiveMs >= MAX_QUEUED_SNAPSHOT_SECONDS * 1000 ||
+    state.queuedSnapshots >= MAX_BACKLOG_SNAPSHOT_SECONDS * tickRateHz;
+  if (full) {
+    state.log.warn(
+      `${state.queuedSnapshots} Snapshots arrived over ${
+        (state.backlogActiveMs / 1000).toFixed(1)
+      } s without a Tick; dropping the remote state and resuming the connection for a full Snapshot.`,
+    );
+  }
+  return full;
+}
+
+/** The queue was drained (or dropped): the backlog starts again from nothing. */
+function resetBacklog(state: ReplicationState): void {
+  state.queuedSnapshots = 0;
+  state.backlogActiveMs = 0;
+  state.backlogLastArrivalMs = NaN;
 }
 
 /** `net.receive`: the queued messages in arrival order, then registration, binding and holding. */
@@ -141,7 +192,7 @@ export const receiveSystem = defineSystem({
       queue.copyWithin(0, count);
       queue.length -= count;
     }
-    state.queuedSnapshots = 0;
+    resetBacklog(state);
     if (resync) resyncRemotes(world, state);
     registerPlayerCharacter(world, state);
     applyPendingSpawn(world, state);
@@ -231,7 +282,7 @@ function resyncRemotes(world: World, state: ReplicationState): void {
 /** The client left its Room (or the connection closed for good): clean up once. */
 function endRoom(world: World, state: ReplicationState): void {
   state.queue.length = 0;
-  state.queuedSnapshots = 0;
+  resetBacklog(state);
   state.needsResync = false;
   state.levelPaused = false;
   forgetRoom(world, state, false);

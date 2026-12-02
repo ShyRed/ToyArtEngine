@@ -7,7 +7,7 @@
  * @module
  */
 
-import type { Page } from "playwright";
+import type { BrowserContext, Page } from "playwright";
 
 /** At most this many events are kept (the oldest are dropped). */
 const MAX_EVENTS = 400;
@@ -55,9 +55,9 @@ export function traceNet(page: Page, label: string): NetTrace {
     });
   });
   page.on("console", (message) => {
-    if (message.text().startsWith("[net]")) {
-      add(`${message.type()}: ${message.text().slice(0, 200)}`);
-    }
+    const text = message.text();
+    if (text.startsWith("[net]")) add(`${message.type()}: ${text.slice(0, 200)}`);
+    else if (text.startsWith("[net-trace]")) add(text.slice(0, 1200));
   });
   return {
     summary() {
@@ -65,4 +65,37 @@ export function traceNet(page: Page, label: string): NetTrace {
       return `--- realtime trace of ${label} ---\n${events.join("\n")}`;
     },
   };
+}
+
+/**
+ * Makes every page of `context` log why its `/ws` sockets close, as `[net-trace]` console lines a
+ * {@link traceNet} trace keeps: each `close()` the page calls (code, reason and the caller's stack)
+ * and each `close` event (code, reason, clean or not). Call it before the context opens a page.
+ */
+export async function traceSocketCloses(context: BrowserContext): Promise<void> {
+  await context.addInitScript(() => {
+    const Native = globalThis.WebSocket;
+    const isRealtime = (url: string | URL) => new URL(url, location.href).pathname.endsWith("/ws");
+    class TracedWebSocket extends Native {
+      constructor(url: string | URL, protocols?: string | string[]) {
+        super(url, protocols);
+        if (!isRealtime(url)) return;
+        this.addEventListener("close", (event) => {
+          console.info(
+            `[net-trace] socket closed: code ${event.code}${
+              event.reason === "" ? "" : ` "${event.reason}"`
+            }, clean ${event.wasClean}`,
+          );
+        });
+      }
+      override close(code?: number, reason?: string): void {
+        if (isRealtime(this.url)) {
+          const stack = (new Error().stack ?? "").split("\n").slice(2, 9).join(" | ");
+          console.info(`[net-trace] close(${code ?? ""}, "${reason ?? ""}") called at ${stack}`);
+        }
+        super.close(code, reason);
+      }
+    }
+    globalThis.WebSocket = TracedWebSocket;
+  });
 }

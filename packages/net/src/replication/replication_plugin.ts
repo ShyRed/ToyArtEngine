@@ -11,9 +11,10 @@
  * | `net.send`        | `postTick` | labels `netSend` and `phaseEnd` (last)   |
  *
  * The client callbacks only queue messages; World changes happen in `net.receive`, inside Ticks.
- * The queue holds at most {@link MAX_QUEUED_SNAPSHOT_SECONDS} of Snapshots: while Ticks do not run
- * (a hidden tab, Edit Mode, a pause) the rest is dropped, and the next Tick drops the Remote
- * Copies and resumes the connection for a full Snapshot.
+ * The queue takes Snapshots for at most {@link MAX_QUEUED_SNAPSHOT_SECONDS} of arrivals while Ticks
+ * do not run (a hidden tab, Edit Mode, a pause; a main-thread stall does not count) and at most
+ * {@link MAX_BACKLOG_SNAPSHOT_SECONDS} of Snapshots in all: past that the rest is dropped, and the
+ * next Tick drops the Remote Copies and resumes the connection for a full Snapshot.
  * Tick Systems read time only through `netTime` and `ctx.time` (invariant 7). Without a Room every
  * System returns at once and allocates nothing (invariant 8).
  *
@@ -42,7 +43,11 @@ import {
 import type { ReplicationOptions } from "./replication_types.ts";
 import { firstTickOffsetMs, followServerClock } from "./tick_render_time.ts";
 
-export { MAX_QUEUED_SNAPSHOT_SECONDS } from "./replication_receive.ts";
+export {
+  BACKLOG_STALL_GAP_MS,
+  MAX_BACKLOG_SNAPSHOT_SECONDS,
+  MAX_QUEUED_SNAPSHOT_SECONDS,
+} from "./replication_receive.ts";
 
 /** Plugin "net" with the replication Systems of §10.5 for one realtime client. */
 export function createReplicationPlugin(options: ReplicationOptions): Plugin {
