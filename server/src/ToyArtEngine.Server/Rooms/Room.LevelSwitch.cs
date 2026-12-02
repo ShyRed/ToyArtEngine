@@ -65,9 +65,10 @@ internal sealed partial class Room
 
             var worldId = WorldIdOf(info);
             var reuse = worldId.Length > 0 && worldId == currentWorld;
+            var critical = LoadCriticalAsync(info, worldId); // M12 §10.1: before the first Tick of the Level.
             var (world, failed) = reuse ? (null, false) : await LoadWorldAsync(worldId).ConfigureAwait(false);
             var prefabsFrom = reuse ? new GameWorldData(worldId, currentOps, []) : world;
-            Post(new LevelLoadedCommand(level, reason, WithEditPrefabs(info, prefabsFrom), worldId, world, failed, completion, reuse));
+            Post(new LevelLoadedCommand(level, reason, WithEditPrefabs(info, prefabsFrom), worldId, world, failed, completion, reuse, await critical.ConfigureAwait(false)));
         });
     }
 

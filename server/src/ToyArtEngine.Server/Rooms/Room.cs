@@ -253,6 +253,9 @@ internal sealed partial class Room
             case CriticalResultCommand criticalResult:
                 ApplyCriticalResult(criticalResult, nowMs);
                 break;
+            case CriticalDocumentCheckedCommand documentChecked:
+                ApplyCriticalDocumentChecked(documentChecked);
+                break;
         }
     }
 

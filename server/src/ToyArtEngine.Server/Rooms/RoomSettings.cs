@@ -86,6 +86,12 @@ internal sealed record RoomSettings
     /// <summary>The default item catalog's max stack.</summary>
     public int DefaultMaxStack { get; init; } = 99;
 
+    /// <summary>Quiet time after the last <c>CriticalParams</c> before a live preview regenerates (<c>Generation:LiveDebounce</c>, M12 §10.4).</summary>
+    public long CriticalLiveDebounceMs { get; init; } = 300;
+
+    /// <summary>The longest one critical step may run (<c>Generation:StepTimeout</c>); a Room waits at most this times the step count.</summary>
+    public long CriticalStepTimeoutMs { get; init; } = 10_000;
+
     /// <summary>The settings of <paramref name="options"/> (already validated at startup).</summary>
     /// <param name="options">The bound options.</param>
     /// <returns>The Room settings.</returns>
@@ -121,6 +127,8 @@ internal sealed record RoomSettings
             MaxEditOpsPerChunk = options.Persistence.MaxEditOpsPerChunk,
             InventorySlots = options.Inventory.Slots,
             DefaultMaxStack = options.Inventory.DefaultMaxStack,
+            CriticalLiveDebounceMs = (long)options.Generation.LiveDebounce.TotalMilliseconds,
+            CriticalStepTimeoutMs = (long)options.Generation.StepTimeout.TotalMilliseconds,
             Checks = new SanityCheckSettings
             {
                 MaxSpeed = validation.MaxSpeed,

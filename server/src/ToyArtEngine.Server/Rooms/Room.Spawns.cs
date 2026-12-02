@@ -221,7 +221,8 @@ internal sealed partial class Room
 
     /// <summary>
     /// Places the member's Player Character (§5.4): its Player save of this Level, else the next spawn
-    /// point of the Level's spawn point name (round robin per Room), else leaves it unplaced. A code
+    /// point of the Level's spawn point name (round robin per Room), else the Critical Data's
+    /// <c>spawnPoint</c> objects (M12 §10.3), else leaves it unplaced. A code
     /// Level never places (M09).
     /// </summary>
     private void PlaceCharacter(RoomMember member, long nowMs)
@@ -242,7 +243,10 @@ internal sealed partial class Room
         {
             var point = points[_nextSpawnPoint++ % points.Count];
             Place(character, Quantize(point.Position, point.Rotation), nowMs);
+            return;
         }
+
+        TryPlaceAtCriticalSpawn(character, nowMs); // The Critical Data's spawnPoint objects (M12 §10.3).
     }
 
     /// <summary>Sets a server-chosen transform: the next owned update is checked against it like any other (no exemption).</summary>

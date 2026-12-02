@@ -26,7 +26,8 @@ internal sealed class RealtimeHub(
     AccountRepository accounts,
     RefreshTokenRepository sessions,
     ToyArtMetrics metrics,
-    ILoggerFactory loggers)
+    ILoggerFactory loggers,
+    CriticalPreviewPermission criticalPreview)
 {
     private readonly ConcurrentDictionary<RealtimeConnection, Task> _open = new();
     private int _count;
@@ -64,6 +65,9 @@ internal sealed class RealtimeHub(
 
     /// <summary>Session lookup (a revoked Session's tokens are refused, as over HTTP).</summary>
     public RefreshTokenRepository Sessions => sessions;
+
+    /// <summary>Who may send <c>CriticalParams</c> (M12 §10.4).</summary>
+    public CriticalPreviewPermission CriticalPreview => criticalPreview;
 
     /// <summary>The engine's instruments.</summary>
     public ToyArtMetrics Metrics => metrics;
