@@ -30,3 +30,12 @@ internal sealed record CriticalResultCommand(long Serial, string Level, Critical
 /// <param name="ErrorCode">The failure's code (e.g. TAE8944); null on success.</param>
 /// <param name="ErrorMessage">The failure's message; null on success.</param>
 internal sealed record CriticalLoadResult(CriticalChunkResult? Result, string? ErrorCode, string? ErrorMessage);
+
+/// <summary>
+/// The Level document's current revision, read off the Room thread while a live preview runs
+/// (M12 §10.4): a revision other than the loaded one ends the preview silently.
+/// </summary>
+/// <param name="Level">The Level that was read.</param>
+/// <param name="Activation">The Room's <c>LevelActivation</c> when the read started (a Level change since makes it stale).</param>
+/// <param name="DocumentRevision">The document's revision ("" when it could not be read).</param>
+internal sealed record CriticalDocumentCheckedCommand(string Level, uint Activation, string DocumentRevision) : RoomCommand;

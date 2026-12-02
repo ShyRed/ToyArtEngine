@@ -96,7 +96,7 @@ internal sealed partial class Room
 
         var pending = new PendingGameAction(player, command.Client, entry, message.RequestId, nowMs);
         player.Pending.Add(pending);
-        var context = new GameActionContext(GameRoom, player.View, ServerTick, nowMs, pending.Aborted);
+        var context = new GameActionContext(GameRoom, player.View, ServerTick, nowMs, CriticalWorld, pending.Aborted);
         using (SyncContext.Enter())
         {
             _ = RunGameActionAsync(pending, context, message.Payload);

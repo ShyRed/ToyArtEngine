@@ -27,6 +27,7 @@ internal static class RealtimeServices
         var services = engine.Services;
         services.AddSingleton<PlayerRegistry>();
         services.AddSingleton<RoomManager>();
+        services.AddSingleton<CriticalPreviewPermission>();
         services.AddSingleton<RealtimeHub>();
 
         // Hosted services stop in reverse registration order: the writer is registered first so it
