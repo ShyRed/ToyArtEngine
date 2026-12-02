@@ -11,7 +11,9 @@ function encodeFailure(reason: string): Error {
   return renderErrors.captureFailed({ stage: "encode", reason });
 }
 
-/** PNG Blob from RGBA pixels (OffscreenCanvas 2D + convertToBlob). Failure: TAE2005. */
+/**
+ * PNG Blob from RGBA pixels (a CPU-backed OffscreenCanvas 2D + convertToBlob). Failure: TAE2005.
+ */
 export async function encodePng(pixels: CapturedPixels): Promise<Blob> {
   const { width, height, rgba } = pixels;
   if (!Number.isSafeInteger(width) || !Number.isSafeInteger(height) || width < 1 || height < 1) {
@@ -27,7 +29,10 @@ export async function encodePng(pixels: CapturedPixels): Promise<Blob> {
   }
   try {
     const canvas = new OffscreenCanvas(width, height);
-    const context = canvas.getContext("2d");
+    // A CPU-backed canvas: an accelerated one makes convertToBlob wait for the GPU process, which
+    // took 1.5-5 s per 96 px thumbnail in SwiftShader while the editor rendered (main thread
+    // blocked). The pixels are already on the CPU, so nothing is lost.
+    const context = canvas.getContext("2d", { willReadFrequently: true });
     if (context === null) throw new Error("no 2D context");
     const clamped = new Uint8ClampedArray(rgba.buffer as ArrayBuffer, rgba.byteOffset, rgba.length);
     context.putImageData(new ImageData(clamped, width, height), 0, 0);

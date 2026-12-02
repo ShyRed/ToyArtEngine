@@ -40,15 +40,22 @@ import {
   paintArea,
   pressShortcut,
   runCommand,
+  STROKE_STEPS,
 } from "./editor_page.ts";
 
 const QUERY = "level=topdownYard&quality=low&renderer=webgl2&automation=1&debug=1";
-const VIEWPORT = { width: 1280, height: 800 } as const;
+/**
+ * Small enough that SwiftShader renders the editor at about 16 fps (1280 x 800: about 9 fps; every
+ * pointer move waits for a Frame), large enough that 20 cells of up to 24 px fit the canvas.
+ */
+const VIEWPORT = { width: 960, height: 600 } as const;
 /** Side of the painted square, cells. */
 const SIDE = 20;
 /** Screen size of a cell the test paints at (zoomed with the wheel until it fits), px. */
 const MIN_CELL_PX = 8;
 const MAX_CELL_PX = 24;
+/** Cell size the zoom aims at, px (the middle of 8-24 on a log scale). */
+const TARGET_CELL_PX = 14;
 
 /** How long render may take to draw a Kit Grid edit, ms. */
 const RENDER_TIMEOUT_MS = 60_000;
@@ -189,19 +196,48 @@ function shapeCounts(cells: readonly DumpCell[]): Record<string, number> {
   return counts;
 }
 
-/** Measures the cell grid at the canvas centre, zooming until a cell is 8-24 px wide. */
+/** The smaller of a measured grid's cell width and height, px. */
+function cellSize(grid: CellGrid): number {
+  return Math.min(Math.abs(grid.stepX), Math.abs(grid.stepY));
+}
+
+/**
+ * Measures the cell grid at the canvas centre, zooming until a cell is 8-24 px wide. One wheel
+ * notch scales the view by a fixed ratio: the first notch measures it, then the remaining notches
+ * toward {@link TARGET_CELL_PX} are sent without measuring in between (each measurement is dozens
+ * of pointer moves, one rendered Frame each).
+ */
 async function fittedGrid(page: Page): Promise<CellGrid> {
   const canvas = await canvasBox(page);
   const centre = { x: canvas.x + canvas.width / 2, y: canvas.y + canvas.height / 2 };
-  for (let attempt = 0; attempt < 30; attempt++) {
-    const grid = await measureCellGrid(page, centre);
-    const size = Math.min(Math.abs(grid.stepX), Math.abs(grid.stepY));
-    if (size >= MIN_CELL_PX && size <= MAX_CELL_PX) return grid;
+  const wheel = async (notches: number, zoomOut: boolean) => {
     await page.mouse.move(centre.x, centre.y);
     // Wheel down dollies away (cells shrink), up dollies toward the cursor.
-    await page.mouse.wheel(0, size > MAX_CELL_PX ? 120 : -120);
+    for (let notch = 0; notch < notches; notch++) await page.mouse.wheel(0, zoomOut ? 120 : -120);
+  };
+  let grid = await measureCellGrid(page, centre);
+  /** Cell size ratio of one zoom-out notch, once measured. */
+  let outRatio: number | null = null;
+  for (let attempt = 0; attempt < 8; attempt++) {
+    const size = cellSize(grid);
+    if (size >= MIN_CELL_PX && size <= MAX_CELL_PX) return grid;
+    const zoomOut = size > MAX_CELL_PX;
+    if (outRatio === null) {
+      await wheel(1, zoomOut);
+      grid = await measureCellGrid(page, centre);
+      const ratio = cellSize(grid) / size;
+      if (Math.abs(Math.log(ratio)) < 0.01) {
+        throw new Error(`a wheel notch did not zoom (${size} px)`);
+      }
+      outRatio = zoomOut ? ratio : 1 / ratio;
+      continue;
+    }
+    const ratio = zoomOut ? outRatio : 1 / outRatio;
+    const notches = Math.max(1, Math.round(Math.log(TARGET_CELL_PX / size) / Math.log(ratio)));
+    await wheel(notches, zoomOut);
+    grid = await measureCellGrid(page, centre);
   }
-  throw new Error("could not zoom the top view to 8-24 px per cell");
+  throw new Error(`could not zoom the top view to ${MIN_CELL_PX}-${MAX_CELL_PX} px per cell`);
 }
 
 Deno.test({
@@ -267,7 +303,7 @@ Deno.test({
       await page.keyboard.down("Alt");
       await page.mouse.move(rowStart.x, rowStart.y);
       await page.mouse.down();
-      await page.mouse.move(rowEnd.x, rowEnd.y, { steps: SIDE });
+      await page.mouse.move(rowEnd.x, rowEnd.y, { steps: STROKE_STEPS });
       await page.mouse.up();
       await page.keyboard.up("Alt");
       assertEquals((await dumpedGrids(page))[0].cells.length, SIDE * (SIDE - 1));

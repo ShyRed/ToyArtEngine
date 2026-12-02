@@ -157,8 +157,11 @@ export class StaticChunks {
           cache.release(entry);
           return true;
         }
-        cache.advanceColors(entry, GENERATION_APPLY_VERTICES);
-        if (!cache.isColored(entry)) return false;
+        // One slice per step: colors (with the bounding spheres), then the swap.
+        if (!cache.isColored(entry)) {
+          cache.advanceColors(entry, GENERATION_APPLY_VERTICES);
+          return false;
+        }
         this.#replace(chunk, entry);
         this.#land(chunk, request);
         return true;

@@ -5,11 +5,12 @@
  * - A placement with two or more instances becomes instanced batches (`instanced_batches.ts`); one
  *   with a single instance joins its Chunk's Static Batch (`static_batches.ts`).
  * - An owner's new content is applied by one task of the apply queue: it colors the new meshes in
- *   slices of `GENERATION_APPLY_VERTICES`, hands the singles to the Static Batches, and swaps the
- *   owner's instanced draws in the apply step in which the Static Batches draw the new singles
- *   (at once when no Chunk rebuild is involved), so the old content stays until the new one is
- *   complete and no piece is drawn twice or not at all. A newer update for the owner drops the
- *   task, or the swap still waiting.
+ *   slices of `GENERATION_APPLY_VERTICES` (their bounding spheres with them), builds and stages
+ *   the instanced draws one per slice (`prepared_draws.ts`), hands the singles to the Static
+ *   Batches, and swaps the owner's instanced draws in the apply step in which the Static Batches
+ *   draw the new singles (at once when no Chunk rebuild is involved), so the old content stays
+ *   until the new one is complete and no piece is drawn twice or not at all. A newer update for
+ *   the owner drops the task, or the swap still waiting (freeing the draws already built).
  * - When the style uniforms change, every live mesh whose Palette Slots moved is recolored in
  *   slices (recolor, never regenerate), with at most one recolor task per mesh queued.
  * - Each Frame applies first, then places: content applied in a Frame is drawn at its owner, with
@@ -28,6 +29,7 @@ import { ApplyQueue, type ApplyTask, GENERATION_APPLY_VERTICES } from "./apply_q
 import { GeneratedMeshCache, type MeshEntry, type PaletteFrame } from "./generated_mesh_cache.ts";
 import type { GeneratedOwner, GeneratedPlacement, GeneratedSink } from "./generated_types.ts";
 import { InstancedBatches } from "./instanced_batches.ts";
+import type { PreparedDraws } from "./prepared_draws.ts";
 import { TRANSFORM_FLOATS } from "./instance_data.ts";
 import { StaticBatches } from "./static_batches.ts";
 
@@ -106,31 +108,43 @@ export class GeneratedDrawables implements GeneratedSink {
       released = true;
       for (const item of ready) this.cache.release(item.entry);
     };
+    // Built one draw per step once every mesh is colored; freed if never shown.
+    let prepared: PreparedDraws | null = null;
+    const drop = () => {
+      prepared?.dispose();
+      release();
+    };
     const task: ApplyTask = {
+      // One slice per step: colors (with the bounding spheres), then one draw, then the swap.
       step: () => {
-        let budget = GENERATION_APPLY_VERTICES;
-        for (const item of ready) {
-          if (budget <= 0) return false;
-          budget -= this.cache.advanceColors(item.entry, budget);
+        if (!ready.every((item) => this.cache.isColored(item.entry))) {
+          let budget = GENERATION_APPLY_VERTICES;
+          for (const item of ready) {
+            if (budget <= 0) break;
+            budget -= this.cache.advanceColors(item.entry, budget);
+          }
+          return false;
         }
-        if (!ready.every((item) => this.cache.isColored(item.entry))) return false;
+        prepared ??= this.instanced.prepare(owner, ready);
+        if (!prepared.step()) return false;
+        const draws = prepared;
         this.#tasks.delete(owner.id);
         let swapped = false;
         const cancelLanding = this.statics.setOwner(owner, singles, () => {
           swapped = true;
           this.#swaps.delete(owner.id);
           released = true; // the instanced batches own the acquisitions now
-          this.instanced.show(owner, ready);
+          this.instanced.showPrepared(draws);
         });
         if (!swapped) {
           this.#swaps.set(owner.id, () => {
             cancelLanding();
-            release();
+            drop();
           });
         }
         return true;
       },
-      cancel: release,
+      cancel: drop,
     };
     this.#tasks.set(owner.id, task);
     this.queue.push(task);

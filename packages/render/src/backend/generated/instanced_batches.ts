@@ -12,6 +12,11 @@
  * - Thinned decor casts no shadow, like the felt tufts; the rest does.
  * - The bounding sphere covers every instance (computed at the full count), so raising the decor
  *   density never culls instances that came back.
+ * - New content is built one draw per apply slice and staged at instance count 0
+ *   ({@link InstancedBatches.prepare}, `prepared_draws.ts`), then swapped in together
+ *   ({@link InstancedBatches.showPrepared}): building every batch of a village in one step, and
+ *   their first draws in the Frame of the swap, were main-thread tasks of 40 ms and more on a slow
+ *   CPU (M11 invariant 6). Staged draws are placed like shown ones and draw nothing.
  *
  * @module
  */
@@ -25,6 +30,7 @@ import { disposeDrawGeometry, drawGeometry } from "./generated_geometry.ts";
 import type { GeneratedMeshCache, MeshEntry } from "./generated_mesh_cache.ts";
 import type { GeneratedOwner, GeneratedPlacement } from "./generated_types.ts";
 import { densityCount, instanceArrays } from "./instance_data.ts";
+import { type DrawSource, PreparedDraws } from "./prepared_draws.ts";
 import { swapRemove } from "./swap_remove.ts";
 import {
   INSTANCE_ORIGIN_ATTRIBUTE,
@@ -39,7 +45,8 @@ export interface ReadyPlacement {
   readonly entry: MeshEntry;
 }
 
-interface InstancedDraw {
+/** One built instanced draw. */
+export interface InstancedDraw {
   readonly entry: MeshEntry;
   readonly mesh: InstancedMesh;
   readonly material: Material;
@@ -64,6 +71,8 @@ export class InstancedBatches {
   readonly #owners = new Map<EntityId, OwnerDraws>();
   /** The values of `#owners`, walked every Frame. */
   readonly #ownerList: OwnerDraws[] = [];
+  /** New content being built (staged draws, placed every Frame). */
+  readonly #staged: PreparedDraws[] = [];
   #editorHidden: ReadonlySet<EntityId> = new Set();
   #density: number;
 
@@ -89,14 +98,46 @@ export class InstancedBatches {
   }
 
   /**
-   * Replaces an owner's instanced draws with one per (placement, part). Takes over the cache
-   * acquisition of every ready entry (released with the draws).
+   * Replaces an owner's instanced draws with one per (placement, part), built at once (tests;
+   * the apply queue uses {@link InstancedBatches.prepare}). Takes over the cache acquisition of
+   * every ready entry (released with the draws).
    */
   show(owner: GeneratedOwner, ready: readonly ReadyPlacement[]): void {
+    const prepared = this.prepare(owner, ready);
+    while (!prepared.step()) continue;
+    this.showPrepared(prepared);
+  }
+
+  /**
+   * The draws of an owner's new content, built and staged one per {@link PreparedDraws.step}
+   * (every ready entry must be colored and have its bounding spheres).
+   */
+  prepare(owner: GeneratedOwner, ready: readonly ReadyPlacement[]): PreparedDraws {
+    const prepared = new PreparedDraws(owner, ready, {
+      build: (source) => this.#createDraw(owner, source),
+      release: (draw) => {
+        // Staged draws may have uploaded the shared attributes: the last user frees them.
+        draw.mesh.removeFromParent();
+        disposeDrawGeometry(draw.mesh.geometry, draw.entry.users <= 1);
+        this.#materials.release(draw.material);
+      },
+      close: (closed) => swapRemove(this.#staged, closed),
+    });
+    this.#staged.push(prepared);
+    return prepared;
+  }
+
+  /**
+   * Replaces the owner's instanced draws with prepared ones (every draw built): sets their
+   * instance counts. Takes over the cache acquisition of every ready entry (released with the
+   * draws).
+   */
+  showPrepared(prepared: PreparedDraws): void {
+    const { owner, ready } = prepared;
+    const draws = [...prepared.take()];
     this.remove(owner.id);
-    const draws: InstancedDraw[] = [];
-    for (const { placement, entry } of ready) {
-      for (const part of entry.parts) draws.push(this.#createDraw(owner, placement, part, entry));
+    for (const draw of draws) {
+      draw.mesh.count = densityCount(draw.ranks, this.#density, draw.thins);
     }
     const entries = ready.map((item) => item.entry);
     if (entries.length === 0) return;
@@ -155,20 +196,26 @@ export class InstancedBatches {
     }
   }
 
-  /** Each Frame: places every owner's meshes by its transform, minus the Floating Origin. */
+  /**
+   * Each Frame: places every owner's meshes (staged ones too) by its transform, minus the
+   * Floating Origin.
+   */
   sync(origin: Readonly<Vec3>): void {
     const owners = this.#ownerList;
-    for (let o = 0; o < owners.length; o++) {
-      const { owner, draws } = owners[o];
-      const { position, rotation, scale } = owner.transform;
-      const hidden = this.#world.has(owner, "hidden") || this.#editorHidden.has(owner.id);
-      for (let index = 0; index < draws.length; index++) {
-        const mesh = draws[index].mesh;
-        mesh.position.set(position.x - origin.x, position.y - origin.y, position.z - origin.z);
-        mesh.quaternion.set(rotation.x, rotation.y, rotation.z, rotation.w);
-        mesh.scale.set(scale.x, scale.y, scale.z);
-        mesh.visible = !hidden;
-      }
+    for (let o = 0; o < owners.length; o++) this.#place(owners[o].owner, owners[o].draws, origin);
+    const staged = this.#staged;
+    for (let p = 0; p < staged.length; p++) this.#place(staged[p].owner, staged[p].built, origin);
+  }
+
+  #place(owner: GeneratedOwner, draws: readonly InstancedDraw[], origin: Readonly<Vec3>): void {
+    const { position, rotation, scale } = owner.transform;
+    const hidden = this.#world.has(owner, "hidden") || this.#editorHidden.has(owner.id);
+    for (let index = 0; index < draws.length; index++) {
+      const mesh = draws[index].mesh;
+      mesh.position.set(position.x - origin.x, position.y - origin.y, position.z - origin.z);
+      mesh.quaternion.set(rotation.x, rotation.y, rotation.z, rotation.w);
+      mesh.scale.set(scale.x, scale.y, scale.z);
+      mesh.visible = !hidden;
     }
   }
 
@@ -190,17 +237,14 @@ export class InstancedBatches {
     out.visibleInstances = visibleInstances;
   }
 
-  /** Removes every draw. */
+  /** Removes every draw, staged ones included. */
   dispose(): void {
+    for (const prepared of [...this.#staged]) prepared.dispose();
     for (const owner of [...this.#owners.keys()]) this.remove(owner);
   }
 
-  #createDraw(
-    owner: GeneratedOwner,
-    placement: GeneratedPlacement,
-    part: MeshEntry["parts"][number],
-    entry: MeshEntry,
-  ): InstancedDraw {
+  /** Creates a draw and stages it: in the scene at instance count 0 (it draws nothing yet). */
+  #createDraw(owner: GeneratedOwner, { placement, part, entry }: DrawSource): InstancedDraw {
     const three = this.#three;
     const data = instanceArrays(
       placement.transforms,
@@ -229,7 +273,7 @@ export class InstancedBatches {
     // The sphere over every instance first: three.js computes it over `count` instances only.
     mesh.count = data.count;
     mesh.computeBoundingSphere();
-    mesh.count = densityCount(placement.ranks, this.#density, placement.thins);
+    mesh.count = 0;
     mesh.name = `generated:${owner.id}:${entry.key}:${part.family}`;
     mesh.userData.entityId = owner.id;
     mesh.castShadow = !placement.thins;

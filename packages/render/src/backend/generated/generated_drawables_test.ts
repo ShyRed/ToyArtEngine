@@ -1,7 +1,8 @@
 /**
  * The generated drawables (§11.2–§11.5, §11.8): an owner's swap is atomic across the instanced and
  * Static paths (a piece moving between them is drawn exactly once on every Frame), content applied
- * in a Frame is placed in that Frame, recolors stay one task per mesh, a moving single-instance
+ * in a Frame is placed in that Frame, new draws are built one per apply step and staged at
+ * instance count 0 until the swap, recolors stay one task per mesh, a moving single-instance
  * owner is drawn by loose meshes and never starves its Chunk, `hidden` and the editor's hide state
  * apply to Static Batch items, and generated content is pickable.
  *
@@ -110,6 +111,47 @@ Deno.test("drawables: content applied in a Frame is placed at its owner, hidden 
   const [hiddenMesh] = drawables.instanced.meshesOf(hidden.id);
   assertEquals(hiddenMesh.visible, false, "never one visible Frame");
   bench.content.dispose();
+});
+
+Deno.test("drawables: new draws are built one per step, staged at count 0 until the swap", () => {
+  const sim = generatedBench().sim;
+  const style = sim.world.resource("style");
+  const framePalette = Float64Array.from(style.paletteVector.values);
+  const scene = new three.Scene();
+  const materials = recordingGeneratedMaterials();
+  let time = 0;
+  const drawables = new GeneratedDrawables({
+    three,
+    world: sim.world,
+    scene,
+    materials,
+    colors: new ColorResolver(),
+    palette: () => ({ style, framePalette, revision: 0 }),
+    pool: () => ({}) as GenerationPool,
+    now: () => time += 10, // every apply step spends the whole budget: one step per Frame
+    decorDensity: 1,
+  });
+  const owner = sim.world.spawn({ transform: {} });
+  drawables.setOwner(owner, [placement("A", box(), 2), placement("B", box("mint"), 3)]);
+  drawables.sync(ORIGIN); // colors (and bounding spheres) of both meshes
+  assertEquals(scene.children.length, 0);
+  drawables.sync(ORIGIN); // the first draw, staged
+  const staged = scene.children as unknown as { count: number; boundingSphere: unknown }[];
+  assertEquals(staged.map((mesh) => mesh.count), [0], "a staged draw draws nothing");
+  assertEquals(drawables.instanced.has(owner.id), false);
+  drawables.sync(ORIGIN); // the second draw, then the swap
+  assertEquals(drawables.instanced.meshesOf(owner.id).map((mesh) => mesh.count), [2, 3]);
+  assertEquals(scene.children.length, 2);
+  for (const mesh of staged) assert(mesh.boundingSphere !== null);
+
+  // A newer update replaces the content; dropped halfway, its staged draws are freed.
+  drawables.setOwner(owner, [placement("C", box("coral"), 2), placement("D", box("lavender"), 2)]);
+  drawables.sync(ORIGIN);
+  drawables.sync(ORIGIN);
+  assertEquals(scene.children.length, 3, "the old draws plus one staged");
+  drawables.removeOwner(owner.id);
+  assertEquals([scene.children.length, materials.live, drawables.cache.size], [0, 0, 0]);
+  drawables.dispose();
 });
 
 Deno.test("drawables: palette changes every Frame keep one recolor task per mesh", () => {

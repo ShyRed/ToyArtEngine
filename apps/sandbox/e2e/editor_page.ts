@@ -287,8 +287,15 @@ export function cellPoint(
 }
 
 /**
+ * Pointer moves per row of {@link paintArea}: the Kit brush fills the cells between two samples
+ * (Bresenham), so a row needs few, and every move waits for a rendered Frame.
+ */
+export const STROKE_STEPS = 3;
+
+/**
  * Paints the `width` x `depth` rectangle of cells starting at `corner` with one real pointer drag
- * (one stroke): along each row, then one cell down, back along the next row.
+ * (one stroke): along each row in {@link STROKE_STEPS} moves, then one cell down, back along the
+ * next row.
  */
 export async function paintArea(
   page: Page,
@@ -304,10 +311,10 @@ export async function paintArea(
   for (let row = 0; row < depth; row++) {
     const forward = row % 2 === 0;
     const end = at(forward ? width - 1 : 0, row);
-    await page.mouse.move(end.x, end.y, { steps: width });
+    await page.mouse.move(end.x, end.y, { steps: STROKE_STEPS });
     if (row + 1 < depth) {
       const below = at(forward ? width - 1 : 0, row + 1);
-      await page.mouse.move(below.x, below.y, { steps: 2 });
+      await page.mouse.move(below.x, below.y);
     }
   }
   await page.mouse.up();

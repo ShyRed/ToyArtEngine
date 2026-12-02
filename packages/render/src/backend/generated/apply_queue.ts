@@ -12,8 +12,12 @@
 
 /** Main-thread time per Frame spent applying generation results, ms (TUNED). */
 export const GENERATION_APPLY_BUDGET_MS = 4;
-/** Most vertices one apply slice colors (TUNED). */
-export const GENERATION_APPLY_VERTICES = 65536;
+/**
+ * Most vertices one apply slice colors (TUNED). A slice runs to its end even past the budget, so
+ * it stays a fraction of it: 16 384 vertices are about 1 ms on a desktop CPU; 65 536 were 20 ms
+ * and more on a CI runner with SwiftShader.
+ */
+export const GENERATION_APPLY_VERTICES = 16384;
 
 /** A sliced unit of apply work. */
 export interface ApplyTask {

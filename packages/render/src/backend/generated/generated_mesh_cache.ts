@@ -2,7 +2,9 @@
  * Shared part geometries of generated meshes by mesh key, reference counted, with their color
  * progress (M11 contract §11.2, §11.7). A new entry's colors are written in apply slices
  * ({@link GeneratedMeshCache.advanceColors}) before anything draws it; a palette change resets the
- * progress of the entries whose slots moved, and the apply queue recolors them in slices.
+ * progress of the entries whose slots moved, and the apply queue recolors them in slices. The first
+ * coloring also accumulates each part's bounding sphere (`accumulatePartBounds`), so creating a
+ * draw never walks a part's vertices.
  *
  * @module
  */
@@ -12,6 +14,7 @@ import type { StyleState } from "@toyart/style";
 import type { ColorResolver } from "../color_resolver.ts";
 import type { ThreeModule } from "../three_types.ts";
 import {
+  accumulatePartBounds,
   createGeneratedPartGeometry,
   type GeneratedPartGeometry,
   markColorsChanged,
@@ -84,7 +87,7 @@ export class GeneratedMeshCache {
     if (entry.users <= 0) this.#entries.delete(entry.key);
   }
 
-  /** True once every part is colored with the current palette. */
+  /** True once every part is colored with the current palette (and has its bounding sphere). */
   isColored(entry: MeshEntry): boolean {
     for (let part = 0; part < entry.parts.length; part++) {
       if (entry.colored[part] < entry.parts[part].vertexCount) return false;
@@ -108,6 +111,7 @@ export class GeneratedMeshCache {
         start,
         end,
       );
+      accumulatePartBounds(this.#three, part, start, end);
       entry.colored[index] = end;
       written += end - start;
       if (end === part.vertexCount) markColorsChanged(part);

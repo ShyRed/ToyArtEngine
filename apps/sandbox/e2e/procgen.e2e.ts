@@ -5,10 +5,12 @@
  * 1. Exit 3: `level.procgen-village` (the `village.sample` Recipe on 64 m around a walled Kit Grid
  *    garden). A `PerformanceObserver` for `longtask` is installed before the page loads
  *    (`addInitScript`); from the moment the Level is live until `__toyart.generation.whenIdle()`
- *    resolves, no long task exceeds 50 ms. The village holds at least 10 house instances: the
- *    page runs the Entity's own Recipe (same seed and size) through `game.generation.run()` and
- *    counts the `house.*` batches (render's stats have no per-Recipe counts), and render holds at
- *    least that many instances in all. Headless, `procgen_village_test.ts` checks the same counts
+ *    resolves, no long task exceeds 50 ms. The test prints the window's long tasks, those of an
+ *    equally long window once generation is idle and the pool size at once (a CI job that hits its
+ *    timeout never prints the failures), and the assertion repeats them. The village holds at
+ *    least 10 house instances: the page runs the Entity's own Recipe (same seed and size) through
+ *    `game.generation.run()` and counts the `house.*` batches (render's stats have no per-Recipe
+ *    counts), and render holds at least that many instances in all. Headless, `procgen_village_test.ts` checks the same counts
  *    with the garden as an avoid shape.
  * 2. Exit 4: `level.procgen-grass` on `high`: `renderInfo().generated.visibleInstances` is 10,000,
  *    and the draw calls with the grass minus the draw calls with the Entity's `recipe` set to ""
@@ -70,6 +72,29 @@ function installProcgenProbe(): void {
   requestAnimationFrame(poll);
 }
 
+/** The long tasks that overlap `[from, to]` (page clock, ms). */
+function longTasksIn(tasks: readonly LongTask[], from: number, to: number): LongTask[] {
+  return tasks.filter((task) => task.startTime + task.duration >= from && task.startTime <= to);
+}
+
+/** "N long tasks in W ms: D ms at +T, ..." with T relative to `from`. */
+function describeLongTasks(tasks: readonly LongTask[], from: number, to: number): string {
+  const list = tasks.map((task) =>
+    `${task.duration.toFixed(0)} ms at +${(task.startTime - from).toFixed(0)}`
+  );
+  return `${tasks.length} long tasks in ${(to - from).toFixed(0)} ms` +
+    (list.length === 0 ? "" : ` (${list.join(", ")})`);
+}
+
+/** The Generation Pool's size and the CPU count the page sees. */
+function poolInfo(page: Page): Promise<{ poolSize: number; cores: number }> {
+  return page.evaluate(() => ({
+    // deno-lint-ignore no-window
+    poolSize: window.__toyart!.generation.stats().poolSize,
+    cores: navigator.hardwareConcurrency,
+  }));
+}
+
 /** A sandbox page with the long-task probe installed before it loads. */
 async function openWithProbe(
   browser: Browser,
@@ -126,20 +151,29 @@ Deno.test({
         (globalThis as unknown as { __procgenProbe: ProcgenProbe }).__procgenProbe.levelStart !==
           null
       );
+      const levelStart = await page.evaluate(() =>
+        (globalThis as unknown as { __procgenProbe: ProcgenProbe }).__procgenProbe.levelStart!
+      );
+      // The same scene once generation is idle, for the diagnostics only.
+      const steadyFrom = await page.evaluate(() => performance.now());
+      await page.waitForTimeout(Math.max(1_000, idleAt - levelStart));
+      const steadyTo = await page.evaluate(() => performance.now());
       const probe = await page.evaluate(() =>
         (globalThis as unknown as { __procgenProbe: ProcgenProbe }).__procgenProbe
       );
-      const levelStart = probe.levelStart!;
-      const during = probe.longTasks.filter((task) =>
-        task.startTime + task.duration >= levelStart && task.startTime <= idleAt
-      );
+      const during = longTasksIn(probe.longTasks, levelStart, idleAt);
+      const steady = longTasksIn(probe.longTasks, steadyFrom, steadyTo);
       const longest = Math.max(0, ...during.map((task) => task.duration));
+      const diagnostics = `generating ${describeLongTasks(during, levelStart, idleAt)}; ` +
+        `idle afterwards ${describeLongTasks(steady, steadyFrom, steadyTo)}; ` +
+        `pool ${JSON.stringify(await poolInfo(page))}`;
+      // Printed at once: deno test prints failures only after every test, and a CI job that hits
+      // its timeout never gets there.
+      console.log(`level.procgen-village long tasks: ${diagnostics}`);
       assert(
         longest <= MAX_LONG_TASK_MS,
         `longest task while generating: ${longest.toFixed(1)} ms > ${MAX_LONG_TASK_MS} ms ` +
-          `(${during.length} long tasks: ${
-            during.map((t) => `${t.duration.toFixed(0)} ms at ${t.startTime.toFixed(0)}`).join(", ")
-          })`,
+          `(${diagnostics})`,
       );
 
       // The houses: the Entity's own Recipe run again in the page, counted by mesh key.

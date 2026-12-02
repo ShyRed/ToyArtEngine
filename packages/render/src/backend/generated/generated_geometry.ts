@@ -9,6 +9,10 @@
  *   `BufferGeometry` over those shared attributes, so per-instance attributes never clash and a
  *   recolor of the shared `color` attribute reaches every draw of the part. Instanced draws leave
  *   out `uv` and `outlineNormal` so all instanced batches share their programs.
+ * - A part's bounding sphere is the sphere around its axis-aligned box, accumulated in the same
+ *   apply slices that write its colors ({@link accumulatePartBounds}); every draw geometry gets a
+ *   copy. Computing it per draw (`computeBoundingSphere`) walked every vertex of the part again on
+ *   the main thread whenever a batch was created.
  *
  * @module
  */
@@ -43,6 +47,16 @@ export interface GeneratedPartGeometry {
   };
   /** Vertices of the part. */
   readonly vertexCount: number;
+  /** Box of the vertices accumulated so far: min xyz, max xyz ({@link accumulatePartBounds}). */
+  readonly box: Float64Array;
+  /** The sphere around `box` once every vertex is in it; null before. */
+  boundingSphere: PartSphere | null;
+}
+
+/** `THREE.Sphere` as the draw geometries use it (copied per geometry). */
+export interface PartSphere {
+  readonly radius: number;
+  clone(): PartSphere;
 }
 
 /** The three.js constructors this file uses (all exported by `three/webgpu`). */
@@ -51,6 +65,8 @@ interface GeometryThree {
     array: Float32Array | Uint32Array,
     itemSize: number,
   ) => BufferAttribute;
+  readonly Vector3: new (x: number, y: number, z: number) => unknown;
+  readonly Sphere: new (center: unknown, radius: number) => PartSphere;
 }
 
 const warnedFamilies = new Set<string>();
@@ -90,7 +106,58 @@ export function createGeneratedPartGeometry(
       index: new T.BufferAttribute(part.indices, 1),
     },
     vertexCount,
+    box: Float64Array.of(Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity),
+    boundingSphere: null,
   };
+}
+
+/**
+ * Grows the part's box by vertices `[start, end)` (an apply slice, next to their colors); once
+ * `end` is the vertex count, sets the bounding sphere around the box. Nothing once it is set.
+ */
+export function accumulatePartBounds(
+  three: ThreeModule,
+  shared: GeneratedPartGeometry,
+  start: number,
+  end: number,
+): void {
+  if (shared.boundingSphere !== null) return;
+  const positions = shared.part.positions;
+  const box = shared.box;
+  let minX = box[0], minY = box[1], minZ = box[2];
+  let maxX = box[3], maxY = box[4], maxZ = box[5];
+  for (let offset = start * 3; offset < end * 3; offset += 3) {
+    const x = positions[offset], y = positions[offset + 1], z = positions[offset + 2];
+    if (x < minX) minX = x;
+    if (x > maxX) maxX = x;
+    if (y < minY) minY = y;
+    if (y > maxY) maxY = y;
+    if (z < minZ) minZ = z;
+    if (z > maxZ) maxZ = z;
+  }
+  box[0] = minX;
+  box[1] = minY;
+  box[2] = minZ;
+  box[3] = maxX;
+  box[4] = maxY;
+  box[5] = maxZ;
+  if (end < shared.vertexCount) return;
+  const T = three as unknown as GeometryThree;
+  if (shared.vertexCount === 0) {
+    shared.boundingSphere = new T.Sphere(new T.Vector3(0, 0, 0), 0);
+    return;
+  }
+  const center = new T.Vector3((minX + maxX) / 2, (minY + maxY) / 2, (minZ + maxZ) / 2);
+  shared.boundingSphere = new T.Sphere(
+    center,
+    Math.hypot(maxX - minX, maxY - minY, maxZ - minZ) / 2,
+  );
+}
+
+/** The part's bounding sphere (accumulated over every vertex now if the slices have not yet). */
+export function partBoundingSphere(three: ThreeModule, shared: GeneratedPartGeometry): PartSphere {
+  accumulatePartBounds(three, shared, 0, shared.vertexCount);
+  return shared.boundingSphere!;
 }
 
 /**
@@ -125,7 +192,7 @@ export function drawGeometry(
   geometry.setAttribute("color", a.color);
   geometry.setAttribute(GENERATED_SWAY_ATTRIBUTE, a.sway);
   (geometry as unknown as { setIndex(index: BufferAttribute): void }).setIndex(a.index);
-  geometry.computeBoundingSphere();
+  geometry.boundingSphere = partBoundingSphere(three, shared).clone();
   return geometry;
 }
 
