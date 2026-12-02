@@ -213,6 +213,13 @@ export class ReplicationState {
   readonly queue: QueuedMessage[] = [];
   /** Snapshots in {@link queue} (capped while no Tick drains it). */
   queuedSnapshots = 0;
+  /**
+   * Ms the page kept dispatching Snapshots since the queue was last drained, each arrival gap
+   * capped at `BACKLOG_STALL_GAP_MS` so a main-thread stall does not count.
+   */
+  backlogActiveMs = 0;
+  /** `clock.serverNow()` at the last queued Snapshot; NaN right after a drain. */
+  backlogLastArrivalMs = NaN;
   /** Snapshots were dropped: the next `net.receive` drops the remote state and resumes. */
   needsResync = false;
   readonly remotes = new Map<number, RemoteRecord>();

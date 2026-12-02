@@ -27,6 +27,7 @@ export const BUILT_IN_PANEL_NAMES: readonly string[] = [
   "levelSettings",
   "levels",
   "layers",
+  "kitPieces",
 ];
 
 /** Everything the editor shows, by kind. */
@@ -43,6 +44,10 @@ export interface BuiltInContributions {
   readonly panels: readonly EditorPanel[];
   readonly gizmos?: readonly EditorGizmo[];
   readonly commands: readonly PaletteCommand[];
+  /** Built-in viewport tools (M11: the Kit brush). */
+  readonly tools?: readonly EditorTool[];
+  /** Built-in field editors (M11: `recipe.overrides`). */
+  readonly fieldEditors?: readonly FieldEditor[];
 }
 
 /**
@@ -78,22 +83,28 @@ export function buildExtensionRegistry(
   }
   const fieldEditors = new Map<string, FieldEditor>();
   const tools: EditorTool[] = [];
+  const addFieldEditor = (editor: FieldEditor) => {
+    claim("field editor", editor.name);
+    if (fieldEditors.has(editor.appliesTo)) {
+      throw editorErrors.duplicateExtensionName({
+        kind: "field editor target",
+        name: editor.appliesTo,
+      });
+    }
+    fieldEditors.set(editor.appliesTo, editor);
+  };
+  for (const editor of builtIns.fieldEditors ?? []) addFieldEditor(editor);
+  for (const tool of builtIns.tools ?? []) {
+    claim("tool", tool.name);
+    tools.push(tool);
+  }
   for (const extension of extensions) {
     claim("extension", extension.name);
     for (const panel of extension.panels ?? []) {
       claim("panel", panel.name);
       panels.push(panel);
     }
-    for (const editor of extension.fieldEditors ?? []) {
-      claim("field editor", editor.name);
-      if (fieldEditors.has(editor.appliesTo)) {
-        throw editorErrors.duplicateExtensionName({
-          kind: "field editor target",
-          name: editor.appliesTo,
-        });
-      }
-      fieldEditors.set(editor.appliesTo, editor);
-    }
+    for (const editor of extension.fieldEditors ?? []) addFieldEditor(editor);
     for (const gizmo of extension.gizmos ?? []) {
       claim("gizmo", gizmo.name);
       gizmos.push(gizmo);

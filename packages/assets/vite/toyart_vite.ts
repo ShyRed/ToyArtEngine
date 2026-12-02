@@ -30,8 +30,8 @@ export const DEFAULT_CONTENT_FOLDER = "content";
 /**
  * Every Vite plugin a Game needs, in order: Deno resolution (`@deno/vite-plugin`, with POSIX
  * paths on Windows), the content plugin (M04), the no-Game-server plugin (M06), the Project
- * Definition hot update (M08 §18, dev server only), the pre-bundle of lazy dependencies (dev server only) and,
- * with `editor: true`, the editor build flag.
+ * Definition hot update (M08 §18, dev server only), the pre-bundle of lazy dependencies (dev server
+ * only), the module worker bundling (M11) and, with `editor: true`, the editor build flag.
  *
  * A Game's `vite.config.ts` imports it from `@toyart/engine/vite` and passes the list as is:
  * `defineConfig({ plugins: toyartVite() })`.
@@ -48,6 +48,8 @@ export function toyartVite(options: ToyartViteOptions = {}): Plugin[] {
     // Dev server: the engine's lazily loaded packages are pre-bundled up front, so neither the first
     // load nor the first F1 reloads the page.
     toyartPrebundlePlugin(),
+    // Module workers (the Generation Pool, M11 §7) are bundled with Deno resolution too.
+    toyartWorkerPlugin(),
     ...(options.editor === true ? [toyartEditorBuildPlugin()] : []),
   ];
 }
@@ -88,6 +90,19 @@ export function toyartPrebundlePlugin(): Plugin {
     name: "toyart-prebundle",
     apply: "serve",
     config: () => ({ optimizeDeps: { include: [...PREBUNDLED_DEPENDENCIES] } }),
+  };
+}
+
+/**
+ * Since M11 (§7): Vite bundles every `new Worker(new URL(..., import.meta.url), { type: "module" })`
+ * (the Generation Pool's default worker) in a separate build that does not run the app's plugins.
+ * This gives that build ES module output and the Deno resolution of `@toyart/*` and the import
+ * map; without it the worker's `@toyart/core` import cannot be resolved and the build fails.
+ */
+export function toyartWorkerPlugin(): Plugin {
+  return {
+    name: "toyart-worker",
+    config: () => ({ worker: { format: "es", plugins: () => withPosixPaths(deno()) } }),
   };
 }
 

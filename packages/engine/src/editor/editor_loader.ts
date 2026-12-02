@@ -33,6 +33,27 @@ export interface EditorTestState {
   readonly problems: { readonly errors: number; readonly warnings: number };
 }
 
+/** A Kit Grid cell key (M11 §9.4). */
+export interface KitBrushCellKey {
+  readonly x: number;
+  readonly y: number;
+  readonly z: number;
+}
+
+/** What `__toyart.editor.kitBrush()` returns (M11 §13.1). */
+export interface KitBrushTestState {
+  /** The Kit Set painted with, or null before one is chosen. */
+  readonly kit: string | null;
+  readonly mode: "paint" | "erase";
+  /** Height layer of `xz` grids. */
+  readonly layer: number;
+  readonly plane: "xz" | "xy";
+  /** The cells the last stroke painted or erased, sorted by (y, z, x). */
+  readonly lastCells: readonly KitBrushCellKey[];
+  /** The cell under the pointer, or null. */
+  readonly hover: KitBrushCellKey | null;
+}
+
 /** The session's test hooks (M08 §21.4); the engine exposes them as `__toyart.editor`. */
 export interface EditorSessionTestHooks {
   state(): EditorTestState;
@@ -41,6 +62,8 @@ export interface EditorSessionTestHooks {
   run(commandId: string): Promise<void>;
   /** The Edit State's dump. */
   dump(): unknown;
+  /** The Kit brush's state (M11 §13.1). */
+  kitBrush(): KitBrushTestState;
 }
 
 /**

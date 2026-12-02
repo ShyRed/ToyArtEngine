@@ -67,6 +67,7 @@
       "**/*.level.json",
       "**/*.prefab.json",
       "**/*.animgraph.json",
+      "**/*.recipe.json",
       "**/*.asset.json",
       "**/assets.manifest.json",
       "schemas/",
@@ -118,6 +119,14 @@
       "description": "Generate the procedural wind-up toy source GLBs and PNGs (tools/assets/toys/); --check compares bytes",
       "command": "deno run --allow-read --allow-write --allow-env tools/assets/toys/generate_toys.ts"
     },
+    "procgen:preview": {
+      "description": "DEV-24: contact sheet PNGs (+ .json) of a Recipe or Generator drawn by the CPU rasterizer: <name> [--seed 42] [--count 9] [--style diorama|storybook] [--size 256] [--out dir] [--glb] [--project dir]; --all: one sheet per shipped (and Project) Recipe",
+      "command": "deno run --allow-read --allow-write tools/procgen/preview.ts"
+    },
+    "procgen:bake": {
+      "description": "PROC-17: bake a Recipe to a GLB with Bake Metadata: <recipe> --seed N [--override key=value ...] --out <path>.glb [--project dir]; --verify <path>.glb exits 1 unless it regenerates identically",
+      "command": "deno run --allow-read --allow-write tools/procgen/bake.ts"
+    },
     "basis:build": {
       "description": "Rebuild the vendored Basis transcoder without runtime code generation (packages/render/vendor/basis/; needs an emsdk and a basis_universal checkout: -- --source <dir> --emsdk <dir>)",
       "command": "deno run --allow-read --allow-write --allow-run --allow-env tools/basis/build_transcoder.ts"
@@ -144,7 +153,7 @@
     },
     "test:alloc": {
       "description": "PERF-05 allocation and heap-growth gates (needs --expose-gc; --allow-read for the render pose sampler fixture)",
-      "command": "deno test --allow-read --v8-flags=--expose-gc,--min-semi-space-size=64,--no-concurrent-recompilation packages/core/src/ecs/query_alloc_test.ts packages/input/src/input_alloc_test.ts packages/animation/src/tween_alloc_test.ts packages/core/src/testing/allocation_gate_test.ts packages/core/src/ecs/hash_world_alloc_test.ts packages/physics/src/physics_alloc_test.ts packages/physics/src/physics_leak_test.ts packages/core/src/debug/debug_draw_alloc_test.ts packages/core/src/ecs/vector_values_alloc_test.ts packages/style/src/style_evaluate_alloc_test.ts packages/style/src/vector/blend_vectors_alloc_test.ts packages/animation/src/feel/feel_system_alloc_test.ts packages/render/src/backend/style_uniforms_alloc_test.ts packages/render/src/backend/particles/particle_spawn_alloc_test.ts packages/engine/src/glue/feel_triggers_alloc_test.ts packages/animation/src/animator/animator_system_alloc_test.ts packages/render/src/backend/skinning/pose_sampler_alloc_test.ts packages/core/src/ecs/stable_ids_alloc_test.ts packages/world/src/chunks/chunk_key_alloc_test.ts packages/ui/src/bindings/flush_alloc_test.ts packages/ui/src/anchors/anchors_alloc_test.ts packages/input/src/contexts/contexts_alloc_test.ts packages/net/src/replication/offline_noop_test.ts packages/world/src/spatial/spatial_index_alloc_test.ts"
+      "command": "deno test --allow-read --v8-flags=--expose-gc,--min-semi-space-size=64,--no-concurrent-recompilation packages/core/src/ecs/query_alloc_test.ts packages/input/src/input_alloc_test.ts packages/animation/src/tween_alloc_test.ts packages/core/src/testing/allocation_gate_test.ts packages/core/src/ecs/hash_world_alloc_test.ts packages/physics/src/physics_alloc_test.ts packages/physics/src/physics_leak_test.ts packages/core/src/debug/debug_draw_alloc_test.ts packages/core/src/ecs/vector_values_alloc_test.ts packages/style/src/style_evaluate_alloc_test.ts packages/style/src/vector/blend_vectors_alloc_test.ts packages/animation/src/feel/feel_system_alloc_test.ts packages/render/src/backend/style_uniforms_alloc_test.ts packages/render/src/backend/particles/particle_spawn_alloc_test.ts packages/engine/src/glue/feel_triggers_alloc_test.ts packages/animation/src/animator/animator_system_alloc_test.ts packages/render/src/backend/skinning/pose_sampler_alloc_test.ts packages/core/src/ecs/stable_ids_alloc_test.ts packages/world/src/chunks/chunk_key_alloc_test.ts packages/ui/src/bindings/flush_alloc_test.ts packages/ui/src/anchors/anchors_alloc_test.ts packages/input/src/contexts/contexts_alloc_test.ts packages/net/src/replication/offline_noop_test.ts packages/world/src/spatial/spatial_index_alloc_test.ts packages/render/src/backend/generated/generated_content_alloc_test.ts packages/engine/src/generation/kit_grid_colliders_alloc_test.ts"
     },
     "bench": {
       "description": "PERF-05 benches (report only, not part of ci), engine packages and apps (--allow-read for the M04 fixture GLBs and documents)",
@@ -216,7 +225,7 @@
     },
     "ci": {
       "description": "Everything CI runs for the TypeScript side",
-      "command": "deno task fmt:check && deno task lint && deno task check && deno task test && deno task test:alloc && deno task codegen:check && deno task assets:check && deno task assets:generate --check && deno task build && deno task check:bundle && deno task e2e"
+      "command": "deno task fmt:check && deno task lint && deno task check && deno task test && deno task test:alloc && deno task codegen:check && deno task assets:check && deno task assets:generate --check && deno task procgen:preview --all --out apps/sandbox/e2e/out/procgen && deno task build && deno task check:bundle && deno task e2e"
     },
     "verify": {
       "description": "Full local verification: TS side (ci) plus C# format check, build and tests",

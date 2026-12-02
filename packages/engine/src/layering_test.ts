@@ -2,7 +2,7 @@
  * Layering rules (invariant 8 and §2 of the M01 contract, invariant P10 and §15.3 of the M02
  * contract): the static import graph of `@toyart/engine` contains no three.js, no Rapier and no
  * `@toyart/editor`; core imports only core; style, input and physics import only core (physics no
- * npm, jsr or https module either: Rapier is loaded dynamically); procgen imports only core;
+ * npm, jsr or https module either: Rapier is loaded dynamically); procgen imports only core and assets (M11 §2);
  * animation imports only core and style; render imports only core, style and procgen (M03 §16.4);
  * ui imports only core, input, style and assets, net only core (M06 §2), and neither engine's nor
  * ui's static graph reaches Preact (M05 §2, §19.7). Dynamic imports (`isDynamic` in `deno info`) are allowed:
@@ -50,7 +50,7 @@ const physicsDirHref = physicsDir.href;
  */
 const ALLOWED_PACKAGE_IMPORTS: Readonly<Record<string, readonly string[]>> = {
   style: ["core"],
-  procgen: ["core"],
+  procgen: ["core", "assets"],
   input: ["core"],
   physics: ["core"],
   assets: ["core"],

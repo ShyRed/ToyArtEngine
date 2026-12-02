@@ -54,6 +54,7 @@ import { screenRectOf } from "./screen_rect_of.ts";
 import { SettleWindow } from "./settle_window.ts";
 import type { ThreeModule, Vector2, WebGPURenderer } from "./three_types.ts";
 import { EditorSeams } from "./editor_seams.ts";
+import type { GeneratedContent } from "./generated/generated_content.ts";
 import { EditorPicking } from "./editor_picking.ts";
 import { ThumbnailRenderer } from "./thumbnail_renderer.ts";
 import type { ViewOverride } from "../renderer.ts";
@@ -90,6 +91,8 @@ export class BrowserRenderBackend implements RenderBackend {
   readonly picking: EditorPicking;
   /** Since M08: `renderer.thumbnail` (`thumbnail_renderer.ts`). */
   readonly thumbnails: ThumbnailRenderer;
+  /** Since M11: Recipe and Kit Grid content (`generated/generated_content.ts`). */
+  readonly generated: GeneratedContent;
   /** `objectOf` as a stored function (no closure per Frame). */
   readonly #objectOfId = (id: EntityId): unknown => this.objectOf(id);
   /** The camera of the last drawn Frame (projectEntity / projectPoint, M05 §7.1). */
@@ -129,6 +132,7 @@ export class BrowserRenderBackend implements RenderBackend {
       shake: options.shake,
     });
     this.#parts = parts;
+    this.generated = parts.generated;
     this.#settle = new SettleWindow(parts.counters, new three.Vector2());
     this.#settle.begin(); // the start-up Frames settle inside the exemption (settle_window.ts)
     this.#work = new FrameWork(world, parts, () => this.settings);
@@ -287,14 +291,16 @@ export class BrowserRenderBackend implements RenderBackend {
       parts.materials.size,
       time.realDelta,
     );
+    parts.generated.writeStats(this.#stats.generated);
   }
 
   setQuality(level: QualityLevel): Promise<void> {
     return this.#quality.request(level);
   }
 
-  prewarm(): Promise<void> {
-    return this.#quality.prewarm();
+  async prewarm(): Promise<void> {
+    // Since M11: generated material variants compile with the Level (generated_warm_up.ts).
+    await this.generated.prewarm(() => this.#quality.prewarm());
   }
 
   capturePixels(options: CaptureOptions = {}): Promise<CapturedPixels> {
@@ -458,6 +464,7 @@ export class BrowserRenderBackend implements RenderBackend {
     parts.sync.applyQuality(settings);
     parts.particles.setCapacity(settings.particleCapacity, settings.particleMultiplier);
     parts.particles.setScatterDensity(settings.scatterDensity);
+    parts.generated.applyQuality(settings);
     parts.materials.setMaterialClass(settings.materialClass);
     parts.sky.setOctaves(settings.skyCloudOctaves);
   }

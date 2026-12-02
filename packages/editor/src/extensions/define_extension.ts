@@ -54,6 +54,10 @@ export interface FieldEditor {
       readonly value: unknown;
       readonly onChange: (value: unknown) => void;
       readonly context: EditorContext;
+      /** Stable ID of the inspected Entity (the inspector passes it). */
+      readonly uid?: string;
+      /** The inspected Component's whole data (the inspector passes it). */
+      readonly data?: Readonly<Record<string, unknown>>;
     },
   ): VNode;
 }
@@ -76,6 +80,27 @@ export interface EditorTool {
   onPointerDown?(event: EditorPointerEvent, context: EditorContext): void;
   onPointerMove?(event: EditorPointerEvent, context: EditorContext): void;
   onPointerUp?(event: EditorPointerEvent, context: EditorContext): void;
+  /**
+   * True: Alt + left drag goes to the tool instead of orbiting the camera (the Kit brush erases
+   * with Alt, M11 §13.1). Right drag still looks and middle drag pans.
+   */
+  readonly capturesAltDrag?: boolean;
+  /**
+   * A key pressed over the editor (not in a text field) while the tool is active; return true when
+   * the tool used it, so no shortcut runs (the Kit brush's `R`, `[` and `]`, M11 §13.1).
+   */
+  onKeyDown?(event: EditorKeyEvent, context: EditorContext): boolean;
+  /** SVG elements drawn in the gizmo layer while the tool is active (hover previews). */
+  overlay?(context: EditorContext): VNode | null;
+}
+
+/** A key event as an {@link EditorTool} sees it (`code` as in KeyboardEvent.code). */
+export interface EditorKeyEvent {
+  readonly code: string;
+  readonly shiftKey: boolean;
+  readonly ctrlKey: boolean;
+  readonly altKey: boolean;
+  readonly metaKey: boolean;
 }
 
 /** A pointer event over the canvas (CSS px from the canvas' top-left). */

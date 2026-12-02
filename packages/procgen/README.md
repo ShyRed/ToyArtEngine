@@ -2,9 +2,37 @@
 
 COSMETIC procedural generators that run on the client (often in Web Workers), seeded from critical data.
 
-Status: M03. The Generator contract (PROC-01) and the first two Generators ship; the rest of the
-responsibilities below are later milestones. Binding contract:
+Status: M11. The Generator contract (PROC-01), the seed hierarchy (PROC-03), Recipes and Generator
+Presets (PROC-02, PROC-16), the Generation Pool (PROC-04), generated meshes (PROC-05), the mesh and
+decor Generators (PROC-06–PROC-09, PROC-11), variation helpers (PROC-15) and GLB bakes (PROC-17)
+ship. Binding contracts: [m11-runtime-api.md](../../docs/architecture/m11-runtime-api.md) and
 [m03-runtime-api.md §5](../../docs/architecture/m03-runtime-api.md).
+
+## Entries: startup API and generation code
+
+The package has three entries, so a Game's eager chunks carry only what it needs when it is created
+(the production bundle check caps their growth, M06 §16.4):
+
+| Entry                        | Loaded                      | What                                                                                                                                                                                                                                                                                                                        |
+| ---------------------------- | --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `@toyart/procgen`            | eagerly (startup API)       | `createProcgenPlugin`, the Resources (`generators`, `recipes`, `generationPool`; `recipesOf`, `generationPoolOf`), `loadGenerators`, `generatorsLoaded`, `defineGenerator`, `createGeneratorRegistry`, `createRecipeLibrary`, the `recipe` and `kitGrid` Components, Kit Piece kinds, the seed hierarchy and every type     |
+| `@toyart/procgen/generators` | on demand (generation code) | the shipped Generators, meshes (`MeshBuilder`, primitives, operations, shading, hashing), `SHIPPED_RECIPES`, Recipe validation (`recipeFormat`), `resolveRecipe`, `runRecipe`, `overridesOf`, variation, auto-tiling, the grammar, the Generation Pool, GLB bakes, `installGenerators` and the full `procgenErrors` catalog |
+| `@toyart/procgen/worker`     | in the module worker        | `serveGenerationWorker` (a Game's own worker entry)                                                                                                                                                                                                                                                                         |
+
+- The Plugin's Resources start with the Game's own Generators and an empty Recipe library.
+  `loadGenerators(world)` imports the generation code once per World (`import()`) and installs it:
+  the shipped Generators in `generators`, the shipped Generator Presets in `recipes` (origin
+  `"engine"`), the `recipe` document format, and the pool `generationPool.get()` creates (before it,
+  `get()` throws TAE7915). The Plugin's `load` runs it, so a Game's `start()` has it before the first
+  Level; the engine loads its Kit Grid collider and Project Recipe code the same way.
+- Engine code never imports `@toyart/procgen/generators` statically from a module in the eager
+  graph: render's backend, the editor, the worker and the engine's generation code are themselves
+  loaded lazily. Tests and tools that build a World without `start()` call
+  `installGenerators(world)` (synchronous, from the generators entry) or await `loadGenerators`.
+- A Game's own Generator named like a shipped one throws TAE7903 when the Plugin is created, before
+  the generation code is loaded.
+- The startup errors (TAE7901–TAE7903, TAE7905, TAE7906, TAE7915, TAE7916) have their own small catalog
+  inside the package; `procgenErrors` from `@toyart/procgen/generators` holds every TAE79xx code.
 
 ## Generator contract (PROC-01)
 
@@ -13,6 +41,7 @@ const pebbleRing = defineGenerator({
   name: "pebbleRing", // camelCase, unique per registry
   version: 1, // Generator Version: bump whenever the output for the same inputs changes
   doc: "Pebble positions on a ring.",
+  output: "data", // "mesh" (a GeneratedMesh), "points" (ScatterPoints) or "data" (default)
   params: { count: field.integer({ default: 12, min: 3, max: 64 }) },
   run(seed, { count }) {
     const random = new SeededRandom(seed); // the only source of randomness
@@ -20,27 +49,142 @@ const pebbleRing = defineGenerator({
   },
 });
 const game = createGame({ headless: true, generators: [pebbleRing] });
-game.generators.run("pebbleRing", deriveSeed(42, "pebbles"), { count: 8 });
+game.generators.run("pebbleRing", deriveSeed(42, "pebbles"), { count: 8 }); // a Game's own: at once
+await game.start(); // the shipped Generators and Generator Presets arrive with the generation code
 ```
 
 - A Generator is pure: no `Math.random`, `Date`, `performance.now`, globals or I/O. The same
-  `(seed, params, input)` gives the same output within one build.
+  `(seed, params, input)` gives byte-identical output within one build, inline or in a worker.
 - `GeneratorRegistry.run` validates the params against the schema (core `field.*`), fills defaults
-  and lists every problem in one TAE7902.
-- The Plugin `procgen` provides the Resource `generators` (shipped Generators plus
-  `createGame({ generators })`).
+  and lists every problem in one TAE7902. `list()` rows carry `output`.
+- `recipeParams` names string params whose value is a Recipe name; the runner resolves each and
+  passes it in `input.recipes` (`building` → its Kit Set).
+- A Generator with `output: "mesh"` returns a `GeneratedMesh` that passes `validateGeneratedMesh`.
 - Errors: TAE7901 unknown Generator (did-you-mean), TAE7902 invalid definition or params, TAE7903
-  duplicate name.
+  duplicate name, TAE7915 generation code not loaded yet.
+
+## Seeds and variation (PROC-03, PROC-15)
+
+`chunkSeed(worldSeed, chunk)` → `generatorSeed` → `objectSeed`, plus `stepSeed`, `paramSeed` and
+`variantSeed` for Recipes, all on core `deriveSeed`. The C# twin is
+`ToyArtEngine.Server.Generation.SeedHierarchy`; both are checked against
+`schemas/fixtures/seed-hierarchy.json`. `jitterScale`, `jitterYaw`, `jitterTint`, `pickVariant`,
+`jitterPitch`, `jitterGain` and `instanceVariation` give seeded per-instance variation.
+
+## Generated meshes (PROC-05)
+
+`MeshData` is one part in one Material Family: positions, normals, uvs, a Palette Slot index per
+vertex, `shade` (vertical gradient × vertex AO) and `sway` (wind weight); +Y up, meters, pivot
+bottom-center, Uint32 indices. A `GeneratedMesh` has 1–4 parts with distinct families, sockets and
+bounds. Colors are Palette Slots, never hex values.
+
+- `MeshBuilder` builds one part; the primitives `roundedBox`, `bevelledCylinder`, `pill`, `blob`,
+  `extrusion` and `lathe` bevel by the principles.md table.
+- `transformMesh`, `mergeMeshes`, `mirrorMesh`, `unionConvex`, `setSlot`, `groupByFamily`,
+  `boundsOf`, `generatedMesh`; shading with `applyVerticalGradient`, `applyVertexAo` and
+  `applyToyShading`.
+- `hashGeneratedMesh` (MurmurHash3 over `generatedMeshBytes`) is what hash tests and Bake Metadata
+  compare. `mergeStaticItems` merges placed meshes into one part per family (Static Batches).
+- `validateMeshData` and `validateGeneratedMesh` list every problem in one TAE7910.
 
 ## Shipped Generators
 
-| Generator         | Output                                                                                               |
-| ----------------- | ---------------------------------------------------------------------------------------------------- |
-| `cutoutOutline@1` | Simple CCW polygon (hill, cloud, bush, star, rect), pivot bottom-center; Paper Cutout outlines       |
-| `scatterPoints@1` | Jittered-grid points over a rectangle, at least `minDistance` apart, row-major; felt tufts in render |
+| Generator         | Output | What                                                                                                 |
+| ----------------- | ------ | ---------------------------------------------------------------------------------------------------- |
+| `cutoutOutline@1` | data   | Simple CCW polygon (hill, cloud, bush, star, rect), pivot bottom-center; Paper Cutout outlines       |
+| `scatterPoints@1` | data   | Jittered-grid points over a rectangle, at least `minDistance` apart, row-major; felt tufts in render |
+| `toyPrimitive@1`  | mesh   | One bevelled toy shape (rounded box, cylinder, pill, blob, spinning-top lathe)                       |
+| `kitPiece@1`      | mesh   | One Kit Piece (floor, wall, corner, ramp, stair, roof, fence, path) shaped by its `sides` mask       |
+| `building@1`      | mesh   | A house from a shape grammar (extrude, split, repeat, attach) built from a Kit Set; ≤ 4 parts        |
+| `plant@1`         | mesh   | Trees, bushes, flowers and grass tufts with toy proportions and sway weights                         |
+| `rock@1`          | mesh   | Noise-displaced blobs, single or clustered                                                           |
+| `decorScatter@1`  | points | Poisson-disc points (Bridson, k = 30) with ranks, avoid shapes, density and clumping                 |
+
+Kit Pieces: `autoTile(cells, plane, tiling)` derives each cell's `sides` from its neighbours and
+`tileShape` names the result; the `kitGrid` Component stores the painted cells of one Kit Set
+(`sortKitCells`, `validateKitCells`, TAE7913). The building grammar's rules are data (the `rules`
+param, `COTTAGE_RULES` by default); TAE7912 reports bad sizes and the depth and shape limits.
 
 PROC-12's micro detail is GPU work: its recipes are TSL graphs in `@toyart/render` with their own
 versions (`DETAIL_RECIPE_VERSIONS`).
+
+## Recipes and Generator Presets (PROC-02, PROC-16)
+
+A Recipe is a Data Document (`*.recipe.json`, format `recipe`, asset type `recipe`) referenced by
+name (`tree.round-oak`). A single-Generator Recipe names one Generator and partial params, may
+`extends` another Recipe of the same Generator, and may give `[min, max]` ranges that are sampled
+per seed. A step Recipe runs steps in order: a `decorScatter` step `place`s weighted Recipes on its
+points with per-instance variation, and later steps can `avoid` earlier steps' instances.
+
+```json
+{
+  "type": "recipe",
+  "formatVersion": 1,
+  "id": "recipe.tree-tall-pine",
+  "doc": "A taller cone fir.",
+  "extends": "tree.cone-fir",
+  "generator": "plant",
+  "generatorVersion": 1,
+  "name": "tree.tall-pine",
+  "params": { "height": [5, 7] },
+  "seed": null,
+  "steps": [],
+  "tags": ["tree"]
+}
+```
+
+- A **Generator Preset** is a named, seed-less single-Generator Recipe. The 22 shipped ones live in
+  `presets/` (`SHIPPED_RECIPES`): trees, a bush, a flower, a grass tuft, rocks, Kit Sets (`kit.*`),
+  houses, a plank bridge and `scatter.meadow`. Decor presets never use the reserved gameplay slots.
+- The Resource `recipes` (`recipesOf(world)`, a `RecipeLibrary`) gets the shipped presets from
+  `loadGenerators`; the engine adds the Project's after them. `resolveRecipe` gives complete params (defaults ← `extends` chain ←
+  params ← overrides, ranges sampled with `paramSeed`); `runRecipe` gives distinct meshes and one
+  `InstanceBatch` per mesh (transforms, tints, ranks).
+- The `recipe` Component (`recipe`, `seed`, `overrides`, `size`, `avoid`) puts a Recipe on an
+  Entity; `overridesOf(component)` turns its overrides into plain values. The Level stores the
+  Component, never the output.
+- Errors TAE7904–TAE7909: invalid, unknown or duplicate Recipe, Generator Version mismatch, cycle,
+  critical step on the client.
+
+## Generation Pool (PROC-04)
+
+`createGenerationPool({ size, generators, createWorker?, workerGenerators? })` runs `recipe`,
+`generator` and `merge` jobs in module workers (default `min(4, max(1, cores − 1))`; `size: 0` runs
+inline; any size but an integer in 0..4 is TAE7916, and `createProcgenPlugin({ generationWorkers })`
+checks it at startup). Jobs queue by priority, then FIFO; they cancel by `AbortSignal` or
+`cancelGroup(group)`, and results transfer their typed-array buffers. `whenIdle()` resolves when
+nothing is pending; `dispose()` terminates the workers. A failed job rejects with TAE7911, as does a
+job that is not structured-cloneable; a worker that crashes is terminated and replaced.
+
+- A recipe job's `recipes` is `library.closure(recipe, { generators, overrides })`: with the
+  Generators and the run's overrides the closure also holds the Recipes that a `recipeParams` param
+  names through its default or an override (a building without `kit`, `kit=kit.hedge`,
+  `house.cottage.kit=...`), so the worker's library and a bake's Bake Metadata are complete.
+
+- The Plugin `procgen` provides the lazy Resource `generationPool` (`generationPoolOf(world).get()`
+  creates the pool on first use, once `loadGenerators` installed the generation code; it is
+  disposed with the World). A Level without `recipe` and
+  `kitGrid` Components never starts a worker.
+- The default worker (`createDefaultGenerationWorker()`) serves the shipped Generators. A Game with
+  its own Generators writes a module worker on the public entry `@toyart/procgen/worker`:
+
+  ```ts
+  // generation_worker.ts
+  import { serveGenerationWorker } from "@toyart/procgen/worker";
+  import { pebbleRing } from "./pebble_ring.ts";
+  serveGenerationWorker({ generators: [pebbleRing] });
+  ```
+
+  and passes `createGame({ generators: [pebbleRing], generationWorker })` with `generationWorker =
+  () => new Worker(new URL("./generation_worker.ts", import.meta.url), { type: "module" })`.
+  Without it, jobs that need a Game Generator run inline with a one-time TAE7911 warning.
+
+## GLB bakes (PROC-17)
+
+`writeBakedGlb(mesh, metadata)` writes a deterministic GLB (one primitive per family and Palette
+Slot, `extras.toyart` materials) carrying Bake Metadata: the Recipe, Generator Version, seed,
+resolved params, the Recipe closure and the mesh hash. `readBakeMetadata` reads it (TAE7914 when
+missing or malformed) and `verifyBake(glb, generators)` regenerates the mesh and compares hashes.
 
 ## Responsibilities
 
@@ -58,3 +202,4 @@ versions (`DETAIL_RECIPE_VERSIONS`).
 ## Dependencies
 
 - `@toyart/core`
+- `@toyart/assets` (the `recipe` document format)

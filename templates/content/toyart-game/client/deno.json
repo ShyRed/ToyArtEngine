@@ -19,6 +19,8 @@
     "@toyart/net": "./.toyart/engine/net/mod.ts",
     "@toyart/physics": "./.toyart/engine/physics/mod.ts",
     "@toyart/procgen": "./.toyart/engine/procgen/mod.ts",
+    "@toyart/procgen/generators": "./.toyart/engine/procgen/generators.ts",
+    "@toyart/procgen/worker": "./.toyart/engine/procgen/worker.ts",
     "@toyart/protocol": "./.toyart/engine/protocol/mod.ts",
     "@toyart/render": "./.toyart/engine/render/mod.ts",
     "@toyart/style": "./.toyart/engine/style/mod.ts",

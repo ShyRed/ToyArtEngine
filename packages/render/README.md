@@ -197,21 +197,63 @@ derived render state: nothing is written to Components and nothing is saved.
 - **Thumbnails** (`thumbnail({ mesh } | { prefab }, size = 96)`): a PNG data URL of a mesh Asset or
   a Prefab rendered alone in a three-quarter view with the active Style; one at a time.
 
+## Generated content (M11)
+
+Recipes and Kit Grids drawn as derived render state (contract `docs/architecture/m11-runtime-api.md`
+§11, ADR 0078; code in `src/backend/generated/`). Nothing is written to Components or saved.
+
+- **Trackers.** Each `transform + recipe` Entity runs one `{ kind: "recipe" }` job in the Generation
+  Pool (group `entity:<id>`); a change of the Component, of a Recipe in its closure or of its avoid
+  shapes cancels the group and resubmits after `REGENERATE_DEBOUNCE_MS` (100 ms). Each
+  `transform + kitGrid` Entity is auto-tiled on the main thread; every distinct
+  `(kit, piece, sides, opening, variant)` mesh is generated once (`kitPiece` job) and shared.
+  Render reaches the pool only through `generationPoolOf(world).get()`, called when the first job is
+  submitted, so a Level without `recipe` and `kitGrid` Components creates no worker.
+- **Draws.** A mesh with two or more instances becomes one `InstancedMesh` per (mesh key, part,
+  owner) with the family's `generatedInstanced` toy material: vertex colors, wind sway from
+  `toyart_tickTime` (`WIND_DEFAULTS`, CPU reference `generatedSway`), an OKLab instance tint and a
+  distance fade between 0.8 × and 1 × the decor cull distance (Kit Grids never fade). A mesh with
+  one instance joins its 64 m Chunk's Static Batch, merged by a `{ kind: "merge" }` job into one
+  draw per (Chunk, Material Family) with the `generated` material.
+- **Colors.** Meshes carry Palette Slots; vertex colors are the slot's OKLab with lightness × shade,
+  resolved against the Frame's Palette Vector. A palette change recolors, never regenerates.
+- **Density.** Scatter instances are sorted by rank; Quality's `decorDensity` (0.25 / 0.6 / 1)
+  sets `count` only. Felt tufts keep `scatterDensity`.
+- **Budget and stats.** Results are applied under `GENERATION_APPLY_BUDGET_MS` (4 ms) per Frame,
+  colors (and each part's bounding sphere) in slices of `GENERATION_APPLY_VERTICES` (16 384), then
+  the instanced draws one per slice, staged in the scene at instance count 0 (they draw nothing,
+  but their first-draw work happens while the rest is built) until the owner's swap. `renderer.stats.generated` and the browser
+  Resource `generatedContent` (`whenIdle()`, `stats()`) report batches, instances, visible
+  instances, Static Batches, pending and applied jobs.
+- **Avoid shapes** (`recipe.avoid = "auto"`): circles for `collider` and `spawnPoint` Entities, rects
+  for path, floor and line Kit Grid cells, read by Component name (render imports neither physics
+  nor world). The ground under the Recipe (a box whose top is at the Recipe's height) and the
+  engine's Kit Grid collider Entities are skipped.
+- **No compiles while generating.** Instanced draws carry 7 attributes (no `uv`, no
+  `outlineNormal`), so with the instance matrix they fit three.js's 8 vertex buffers and every
+  batch shares its family's program instead of compiling one per instance count. A Level prewarm
+  with `recipe` or `kitGrid` Entities adds one invisible warm-up draw per Material Family and
+  variant (`generated_warm_up.ts`), so those programs compile before the Level is ready.
+  `whenIdle()` waits for one `render.sync` after it was called, so a change made just before it
+  counts.
+
 ## Must NOT
 
 - Import three.js statically from `mod.ts` (engine's static import graph stays three-free; checked
   by `packages/engine/src/layering_test.ts`).
-- Import `@toyart/physics` (physics data arrives only through the injected `CameraPhysics`).
+- Import `@toyart/physics` or `@toyart/world` (physics data arrives only through the injected
+  `CameraPhysics`; avoid shapes read their Components by name).
 - Treat three.js objects as the source of truth, or write Component data from frame-phase Systems
   (camera rig, spring and interpolation state live here).
 - Run physics, gameplay or networking.
 - Draw UI into the canvas (all UI is HTML/CSS in the Overlay, see `@toyart/ui`).
-- Register Resources (render reads `time`, `style`, `perspective`, `floatingOrigin` and
-  `debugDraw`).
+- Register Resources other than `generatedContent` (browser Games, M11); render reads `time`,
+  `style`, `perspective`, `floatingOrigin`, `debugDraw`, `generators`, `recipes` and
+  `generationPool`.
 
 ## Later milestones
 
-- Image Paper Cutouts (`*.cutout.json`, M08); vertex colors in toy materials, cubic-spline
+- Image Paper Cutouts (`*.cutout.json`, M08); cubic-spline
   sampling and a visual baseline for skinned models (later); cascaded shadows and water transmission
   (M13); LUT grading and SMAA; a compute particle path for collisions and trails; Animation LOD,
   adaptive quality and dynamic resolution (M18).

@@ -44,7 +44,7 @@ Deno.test("the hello Level spawns the §13 Entities", async () => {
 });
 
 // The M05 §16.2 headless table plus world.levelSettings and engine.levelFellOut (M08 §13.1) and
-// world.spatialIndex (M10 §7.2): the M04 §14.2 table (the M03 §11.1 table plus engine.levelPortals
+// world.spatialIndex (M10 §7.2) and engine.kitColliders (M11 §12.4): the M04 §14.2 table (the M03 §11.1 table plus engine.levelPortals
 // and animation.animator) plus ui.navigation, ui.flush and engine.settingsSave, without the browser
 // rows (render.*, engine.overlay). The table's sandboxReference.scheduledBursts
 // row belongs to the sandboxReference Plugin (stream Q), which this Game does not register;
@@ -85,6 +85,7 @@ Deno.test("headless printSystems() matches the M05 §16.2 table", () => {
       "postRender  1   input.haptics         input",
       "postRender  2   ui.flush              ui         after input.haptics",
       "postRender  3   engine.settingsSave   engine     after ui.flush",
+      "postRender  4   engine.kitColliders   engine     after engine.settingsSave",
     ].join("\n") + "\n",
   );
   game.stop();

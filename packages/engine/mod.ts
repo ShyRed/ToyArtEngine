@@ -55,7 +55,7 @@ export type {
 // editor (M08 §3): the policy, game.editor and its automation; the editor itself loads lazily.
 export type { EditorPolicy } from "./src/editor/editor_policy.ts";
 export type { EditorControl, EditorMode } from "./src/editor/editor_control.ts";
-export type { EditorTestState } from "./src/editor/editor_loader.ts";
+export type { EditorTestState, KitBrushTestState } from "./src/editor/editor_loader.ts";
 export type { EditorAutomation, EditorAutomationState } from "./src/automation_editor.ts";
 export { buildEngineCatalog } from "./src/catalog/engine_catalog.ts";
 export { defineProject, projectContentUrl } from "./src/project.ts";
@@ -417,9 +417,58 @@ export {
   usedCameraYawDeg,
 } from "@toyart/render";
 
-// procgen
-export type { Generator, GeneratorRegistry } from "@toyart/procgen";
-export { cutoutOutline, defineGenerator, scatterPoints } from "@toyart/procgen";
+// procgen (M03 §5; M11 §6–§10: Recipes, Generator Presets, the Generation Pool, generated meshes,
+// Kit Pieces): the startup API and every type. The generation code itself (the shipped Generators,
+// `MeshBuilder`, `runRecipe`, `resolveRecipe`, `SHIPPED_RECIPES`, `autoTile`, ...) is
+// `@toyart/procgen/generators`, loaded on demand so it stays out of a Game's eager chunks (M11 §2,
+// §16.1). A Game's own generation worker imports `serveGenerationWorker` from
+// `@toyart/procgen/worker` directly (a worker module must not pull in the engine).
+export type {
+  AvoidShape,
+  GeneratedMesh,
+  GenerationJob,
+  GenerationPool,
+  GenerationPoolHandle,
+  GenerationResult,
+  Generator,
+  GeneratorRegistry,
+  InstanceBatch,
+  InstanceTint,
+  KitPieceKind,
+  KitTiling,
+  MeshBounds,
+  MeshData,
+  MeshSocket,
+  RecipeDocument,
+  RecipeInput,
+  RecipeLibrary,
+  RecipeOrigin,
+  RecipeOutput,
+  RecipePlacement,
+  RecipeStep,
+  RecipeSummary,
+  ResolvedRecipe,
+  ScatterPoints,
+  VariationOptions,
+} from "@toyart/procgen";
+export {
+  chunkSeed,
+  createRecipeLibrary,
+  defineGenerator,
+  generationPoolOf,
+  generatorSeed,
+  generatorsLoaded,
+  KIT_PIECE_KINDS,
+  loadGenerators,
+  objectSeed,
+  recipesOf,
+} from "@toyart/procgen";
+export type {
+  GameRecipeRunOptions,
+  GenerationFacade,
+  GenerationStats,
+} from "./src/generation/generation_facade.ts";
+export type { GenerationAutomation } from "./src/automation_generation.ts";
 
 // world (M04 §14.4)
 export type {

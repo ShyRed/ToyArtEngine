@@ -17,7 +17,7 @@
  */
 
 import type { Vec3 } from "@toyart/core";
-import { TOY_BIND_POSITION_ATTRIBUTE } from "../materials/toy_material.ts";
+import { TOY_BIND_POSITION_ATTRIBUTE } from "../materials/toy_attributes.ts";
 import type { BufferGeometry, ThreeModule } from "../three_types.ts";
 import {
   type AnyAttribute,

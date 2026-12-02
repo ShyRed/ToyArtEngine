@@ -1,0 +1,30 @@
+{
+  "$schema": "../schemas/recipe.schema.json",
+  "type": "recipe",
+  "formatVersion": 1,
+  "id": "recipe.tree-tall-pine",
+  "doc": "A tall fir: tree.cone-fir with a longer trunk, more cones and a thicker base. No code.",
+  "extends": "tree.cone-fir",
+  "generator": "plant",
+  "generatorVersion": 1,
+  "name": "tree.tall-pine",
+  "params": {
+    "canopyCount": 4,
+    "canopyRadius": [
+      1.1,
+      1.4
+    ],
+    "height": [
+      5.5,
+      6.5
+    ],
+    "trunkRadius": 0.4
+  },
+  "seed": null,
+  "steps": [],
+  "tags": [
+    "tree",
+    "plant",
+    "foliage"
+  ]
+}

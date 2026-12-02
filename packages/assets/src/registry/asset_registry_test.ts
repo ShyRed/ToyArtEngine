@@ -132,6 +132,7 @@ Deno.test("registerLoader: TAE7006 for a type that has a loader (documents inclu
     "level",
     "mesh",
     "prefab",
+    "recipe",
   ]);
 });
 

@@ -125,6 +125,34 @@ Deno.test("project schemas are self-contained and include the project's Componen
   assert(Object.hasOwn(defs, "component.transform"), "engine Components are inlined");
 });
 
+Deno.test("recipe.schema.json is written for the engine and every Project and checks Recipes (M11 §14.3)", async () => {
+  for (const project of await findProjects({ root })) {
+    const names = projectSchemaFiles(project).map((file) => file.url.href.split("/").pop());
+    assert(names.includes("recipe.schema.json"), project.definition.name);
+  }
+  const ajv = await engineAjv();
+  const validate = ajv.compile(await committed("schemas/recipe.schema.json"));
+  const preset = {
+    type: "recipe",
+    formatVersion: 1,
+    name: "tree.tall-pine",
+    doc: "A tall fir.",
+    tags: ["tree"],
+    generator: "plant",
+    generatorVersion: 1,
+    extends: "tree.cone-fir",
+    seed: null,
+    params: { height: [5, 6.5] },
+    steps: [],
+  };
+  assert(validate(preset), JSON.stringify(validate.errors));
+  assert(validate({ ...preset, id: "recipe.tree-tall-pine" }), JSON.stringify(validate.errors));
+  assertFalse(validate({ ...preset, name: "Tall Pine" }));
+  assertFalse(validate({ ...preset, style: {} }));
+  const { steps: _, ...withoutSteps } = preset;
+  assertFalse(validate(withoutSteps));
+});
+
 Deno.test("committed Style Presets, sidecars and manifests are valid for their committed schemas", async () => {
   const ajv = await engineAjv();
   const check = async (schemaPath: string, documents: readonly URL[]) => {

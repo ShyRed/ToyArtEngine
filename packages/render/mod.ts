@@ -50,6 +50,14 @@ export type {
   ThumbnailTarget,
   ViewOverride,
 } from "./src/renderer.ts";
+export type { GeneratedContentStats } from "./src/renderer.ts";
+export type { GeneratedContentApi } from "./src/backend/generated/generated_content.ts";
+export {
+  GENERATION_APPLY_BUDGET_MS,
+  GENERATION_APPLY_VERTICES,
+} from "./src/backend/generated/apply_queue.ts";
+export { REGENERATE_DEBOUNCE_MS } from "./src/backend/generated/static_batch_plan.ts";
+export { generatedSway, WIND_DEFAULTS } from "./src/backend/generated/generated_wind.ts";
 export { viewDirection } from "./src/editor_view/view_override.ts";
 export { encodePng } from "./src/encode_png.ts";
 export type { ToonParams } from "./src/materials/toon_params.ts";

@@ -5,8 +5,8 @@
  */
 
 import { createData, didYouMean, type Fields, validateData } from "@toyart/core";
-import type { Generator } from "./generator.ts";
-import { procgenErrors } from "./procgen_errors.ts";
+import type { Generator, GeneratorOutputKind } from "./generator.ts";
+import { startupErrors } from "./startup_errors.ts";
 
 /** Registered Generators of one World. */
 export interface GeneratorRegistry {
@@ -22,8 +22,17 @@ export interface GeneratorRegistry {
     params?: Readonly<Record<string, unknown>>,
     input?: unknown,
   ): O;
-  /** name, version, doc of every registered Generator, sorted by name. */
-  list(): readonly { readonly name: string; readonly version: number; readonly doc: string }[];
+  /** name, version, doc and output kind of every registered Generator, sorted by name. */
+  list(): readonly GeneratorSummary[];
+}
+
+/** One row of {@link GeneratorRegistry.list}. */
+export interface GeneratorSummary {
+  readonly name: string;
+  readonly version: number;
+  readonly doc: string;
+  /** What run() returns (M11 §6.5); "data" when the Generator does not say. */
+  readonly output: GeneratorOutputKind;
 }
 
 /** A registry holding `generators`. */
@@ -35,7 +44,7 @@ export function createGeneratorRegistry(
     register(generator) {
       const existing = byName.get(generator.name);
       if (existing !== undefined && existing !== generator) {
-        throw procgenErrors.duplicateGenerator({ name: generator.name });
+        throw startupErrors.duplicateGenerator({ name: generator.name });
       }
       byName.set(generator.name, generator);
     },
@@ -43,7 +52,7 @@ export function createGeneratorRegistry(
     get(name) {
       const generator = byName.get(name);
       if (generator !== undefined) return generator;
-      throw procgenErrors.unknownGenerator({
+      throw startupErrors.unknownGenerator({
         name: String(name),
         candidates: didYouMean(String(name), [...byName.keys()]),
       });
@@ -54,7 +63,7 @@ export function createGeneratorRegistry(
       const problems = validateData(fields, { ...createData(fields), ...params });
       const filled = createData(fields, params as never);
       if (problems.length > 0) {
-        throw procgenErrors.invalidGenerator({
+        throw startupErrors.invalidGenerator({
           name,
           reason: problems.map((problem) => `${problem.path}: ${problem.message}`).join("; "),
         }, problems);
@@ -63,7 +72,7 @@ export function createGeneratorRegistry(
     },
     list: () =>
       [...byName.values()]
-        .map(({ name, version, doc }) => ({ name, version, doc }))
+        .map(({ name, version, doc, output }) => ({ name, version, doc, output: output ?? "data" }))
         .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0)),
   };
   for (const generator of generators) registry.register(generator);

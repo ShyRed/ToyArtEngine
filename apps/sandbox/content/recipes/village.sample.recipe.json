@@ -1,0 +1,198 @@
+{
+  "$schema": "../schemas/recipe.schema.json",
+  "type": "recipe",
+  "formatVersion": 1,
+  "id": "recipe.village-sample",
+  "doc": "A sample village on 64 m: house lots (cottages and towers), then trees, rocks, bushes and a meadow of grass and flowers, each avoiding what came before.",
+  "extends": null,
+  "generator": null,
+  "generatorVersion": null,
+  "name": "village.sample",
+  "params": {},
+  "seed": 2026,
+  "steps": [
+    {
+      "id": "lots",
+      "generator": "decorScatter",
+      "generatorVersion": 1,
+      "input": {
+        "avoid": [],
+        "points": null
+      },
+      "params": {
+        "margin": 5,
+        "minDistance": 10
+      },
+      "place": [
+        {
+          "recipe": "house.cottage",
+          "variants": 3,
+          "variation": {
+            "scale": 0.05
+          },
+          "weight": 3
+        },
+        {
+          "recipe": "house.tower",
+          "variants": 2,
+          "variation": {
+            "scale": 0.05
+          },
+          "weight": 1
+        }
+      ],
+      "side": "cosmetic"
+    },
+    {
+      "id": "trees",
+      "generator": "decorScatter",
+      "generatorVersion": 1,
+      "input": {
+        "avoid": [
+          "lots"
+        ],
+        "points": null
+      },
+      "params": {
+        "clumpScale": 16,
+        "clumping": 0.2,
+        "density": 0.6,
+        "margin": 1.5,
+        "minDistance": 4.5
+      },
+      "place": [
+        {
+          "recipe": "tree.round-oak",
+          "variants": 3,
+          "variation": {},
+          "weight": 3
+        },
+        {
+          "recipe": "tree.lollipop",
+          "variants": 2,
+          "variation": {},
+          "weight": 2
+        },
+        {
+          "recipe": "tree.tall-pine",
+          "variants": 2,
+          "variation": {},
+          "weight": 2
+        },
+        {
+          "recipe": "tree.cone-fir",
+          "variants": 2,
+          "variation": {},
+          "weight": 1
+        }
+      ],
+      "side": "cosmetic"
+    },
+    {
+      "id": "rocks",
+      "generator": "decorScatter",
+      "generatorVersion": 1,
+      "input": {
+        "avoid": [
+          "lots",
+          "trees"
+        ],
+        "points": null
+      },
+      "params": {
+        "density": 0.7,
+        "margin": 1,
+        "minDistance": 5
+      },
+      "place": [
+        {
+          "recipe": "rock.boulder",
+          "variants": 2,
+          "variation": {},
+          "weight": 1
+        },
+        {
+          "recipe": "rock.pebble-cluster",
+          "variants": 2,
+          "variation": {},
+          "weight": 2
+        },
+        {
+          "recipe": "rock.flat-stone",
+          "variants": 2,
+          "variation": {},
+          "weight": 1
+        }
+      ],
+      "side": "cosmetic"
+    },
+    {
+      "id": "bushes",
+      "generator": "decorScatter",
+      "generatorVersion": 1,
+      "input": {
+        "avoid": [
+          "lots",
+          "trees",
+          "rocks"
+        ],
+        "points": null
+      },
+      "params": {
+        "clumping": 0.3,
+        "density": 0.25,
+        "margin": 1,
+        "minDistance": 2.5
+      },
+      "place": [
+        {
+          "recipe": "bush.round",
+          "variants": 3,
+          "variation": {},
+          "weight": 1
+        }
+      ],
+      "side": "cosmetic"
+    },
+    {
+      "id": "meadow",
+      "generator": "decorScatter",
+      "generatorVersion": 1,
+      "input": {
+        "avoid": [
+          "lots",
+          "trees",
+          "rocks",
+          "bushes"
+        ],
+        "points": null
+      },
+      "params": {
+        "clumpScale": 6,
+        "clumping": 0.35,
+        "margin": 0.5,
+        "minDistance": 0.7
+      },
+      "place": [
+        {
+          "recipe": "grass.tuft",
+          "variants": 3,
+          "variation": {},
+          "weight": 5
+        },
+        {
+          "recipe": "flower.daisy",
+          "variants": 3,
+          "variation": {},
+          "weight": 1
+        }
+      ],
+      "side": "cosmetic"
+    }
+  ],
+  "tags": [
+    "village",
+    "sample",
+    "scatter"
+  ]
+}

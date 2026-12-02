@@ -1,0 +1,499 @@
+{
+  "cases": [
+    {
+      "chunk": {
+        "x": 0,
+        "z": 0
+      },
+      "chunkSeed": 889587670,
+      "generator": "decorScatter",
+      "generatorSeed": 1591794514,
+      "object": 0,
+      "objectSeed": 2411548019,
+      "param": "minDistance",
+      "paramSeed": 3888230171,
+      "recipe": "tree.round-oak",
+      "step": "trees",
+      "stepSeed": 3812011276,
+      "variant": 0,
+      "variantSeed": 1195636890,
+      "worldSeed": 0
+    },
+    {
+      "chunk": {
+        "x": 0,
+        "z": 0
+      },
+      "chunkSeed": 3847327470,
+      "generator": "plant",
+      "generatorSeed": 2266318976,
+      "object": 1,
+      "objectSeed": 3999790016,
+      "param": "height",
+      "paramSeed": 136435015,
+      "recipe": "grass.tuft",
+      "step": "grass",
+      "stepSeed": 506189961,
+      "variant": 1,
+      "variantSeed": 4177533318,
+      "worldSeed": 1
+    },
+    {
+      "chunk": {
+        "x": 0,
+        "z": 0
+      },
+      "chunkSeed": 2768072194,
+      "generator": "rock",
+      "generatorSeed": 701335198,
+      "object": 7,
+      "objectSeed": 637175117,
+      "param": "size",
+      "paramSeed": 2347803062,
+      "recipe": "rock.boulder",
+      "step": "rocks",
+      "stepSeed": 3850821225,
+      "variant": 3,
+      "variantSeed": 2965936382,
+      "worldSeed": 42
+    },
+    {
+      "chunk": {
+        "x": 0,
+        "z": 0
+      },
+      "chunkSeed": 2216503950,
+      "generator": "building",
+      "generatorSeed": 1922143475,
+      "object": 123,
+      "objectSeed": 3766655022,
+      "param": "width",
+      "paramSeed": 2644282851,
+      "recipe": "house.cottage",
+      "step": "houses",
+      "stepSeed": 2142362249,
+      "variant": 15,
+      "variantSeed": 2860382462,
+      "worldSeed": 4294967295
+    },
+    {
+      "chunk": {
+        "x": -1,
+        "z": -1
+      },
+      "chunkSeed": 4047152306,
+      "generator": "plant",
+      "generatorSeed": 4068578367,
+      "object": 0,
+      "objectSeed": 2892985414,
+      "param": "canopyCount",
+      "paramSeed": 4002284307,
+      "recipe": "tree.cone-fir",
+      "step": "trees",
+      "stepSeed": 4114626169,
+      "variant": 2,
+      "variantSeed": 2805605153,
+      "worldSeed": 42
+    },
+    {
+      "chunk": {
+        "x": 1,
+        "z": -1
+      },
+      "chunkSeed": 1247300133,
+      "generator": "kitPiece",
+      "generatorSeed": 898709771,
+      "object": 99,
+      "objectSeed": 1034174188,
+      "param": "sides",
+      "paramSeed": 887917760,
+      "recipe": "kit.hedge",
+      "step": "kit",
+      "stepSeed": 2512117367,
+      "variant": 0,
+      "variantSeed": 3554139694,
+      "worldSeed": 42
+    },
+    {
+      "chunk": {
+        "x": -1,
+        "z": 1
+      },
+      "chunkSeed": 3382725181,
+      "generator": "toyPrimitive",
+      "generatorSeed": 3408811855,
+      "object": "ent-0001",
+      "objectSeed": 3670855240,
+      "param": "bevel",
+      "paramSeed": 4187352316,
+      "recipe": "prop.ball",
+      "step": "props",
+      "stepSeed": 2814452583,
+      "variant": 1,
+      "variantSeed": 1000615889,
+      "worldSeed": 42
+    },
+    {
+      "chunk": {
+        "x": 33554431,
+        "z": 33554431
+      },
+      "chunkSeed": 1368277990,
+      "generator": "rock",
+      "generatorSeed": 3374827935,
+      "object": 5,
+      "objectSeed": 207739001,
+      "param": "noise",
+      "paramSeed": 3676313004,
+      "recipe": "rock.pebble-cluster",
+      "step": "rocks",
+      "stepSeed": 2983322220,
+      "variant": 4,
+      "variantSeed": 180818807,
+      "worldSeed": 7
+    },
+    {
+      "chunk": {
+        "x": -33554431,
+        "z": -33554431
+      },
+      "chunkSeed": 961034199,
+      "generator": "rock",
+      "generatorSeed": 1654964805,
+      "object": 5,
+      "objectSeed": 696148134,
+      "param": "noise",
+      "paramSeed": 557686399,
+      "recipe": "rock.pebble-cluster",
+      "step": "rocks",
+      "stepSeed": 3039723245,
+      "variant": 4,
+      "variantSeed": 3337523339,
+      "worldSeed": 7
+    },
+    {
+      "chunk": {
+        "x": 33554431,
+        "z": -33554431
+      },
+      "chunkSeed": 3111039246,
+      "generator": "plant",
+      "generatorSeed": 1834025669,
+      "object": 3,
+      "objectSeed": 1052795636,
+      "param": "height",
+      "paramSeed": 1326797212,
+      "recipe": "tree.lollipop",
+      "step": "trees",
+      "stepSeed": 3822840868,
+      "variant": 5,
+      "variantSeed": 2234392934,
+      "worldSeed": 7
+    },
+    {
+      "chunk": {
+        "x": -33554431,
+        "z": 33554431
+      },
+      "chunkSeed": 2083278889,
+      "generator": "plant",
+      "generatorSeed": 3438309736,
+      "object": 3,
+      "objectSeed": 3640470738,
+      "param": "height",
+      "paramSeed": 1953080954,
+      "recipe": "tree.lollipop",
+      "step": "trees",
+      "stepSeed": 2163265489,
+      "variant": 5,
+      "variantSeed": 855410565,
+      "worldSeed": 7
+    },
+    {
+      "chunk": {
+        "x": 1000,
+        "z": -2000
+      },
+      "chunkSeed": 1710982717,
+      "generator": "decorScatter",
+      "generatorSeed": 2662215706,
+      "object": 2147483648,
+      "objectSeed": 2362245914,
+      "param": "density",
+      "paramSeed": 2826968498,
+      "recipe": "scatter.meadow",
+      "step": "meadow",
+      "stepSeed": 58078218,
+      "variant": 7,
+      "variantSeed": 3340808189,
+      "worldSeed": 0
+    },
+    {
+      "chunk": {
+        "x": -12345,
+        "z": 67890
+      },
+      "chunkSeed": 2437373262,
+      "generator": "decorScatter",
+      "generatorSeed": 1734088667,
+      "object": 4294967296,
+      "objectSeed": 4056407376,
+      "param": "clumping",
+      "paramSeed": 2130946734,
+      "recipe": "flower.daisy",
+      "step": "meadow",
+      "stepSeed": 3573890885,
+      "variant": 8,
+      "variantSeed": 3418335499,
+      "worldSeed": 1
+    },
+    {
+      "chunk": {
+        "x": 3,
+        "z": 4
+      },
+      "chunkSeed": 3822888749,
+      "generator": "baum",
+      "generatorSeed": 3942873857,
+      "object": 9007199254740991,
+      "objectSeed": 2477015414,
+      "param": "höhe",
+      "paramSeed": 431430095,
+      "recipe": "tree.round-oak",
+      "step": "bäume",
+      "stepSeed": 3892502727,
+      "variant": 9,
+      "variantSeed": 4104784542,
+      "worldSeed": 42
+    },
+    {
+      "chunk": {
+        "x": 3,
+        "z": 4
+      },
+      "chunkSeed": 3822888749,
+      "generator": "木",
+      "generatorSeed": 3082625119,
+      "object": -9007199254740991,
+      "objectSeed": 629573919,
+      "param": "高さ",
+      "paramSeed": 3558443187,
+      "recipe": "tree.cone-fir",
+      "step": "森",
+      "stepSeed": 3398049737,
+      "variant": 10,
+      "variantSeed": 1632703196,
+      "worldSeed": 42
+    },
+    {
+      "chunk": {
+        "x": 3,
+        "z": 4
+      },
+      "chunkSeed": 3822888749,
+      "generator": "🌲gen",
+      "generatorSeed": 3568445485,
+      "object": "😀-stable-id",
+      "objectSeed": 1509456886,
+      "param": "paramé",
+      "paramSeed": 969651801,
+      "recipe": "bush.round",
+      "step": "step🌳",
+      "stepSeed": 2711230881,
+      "variant": 11,
+      "variantSeed": 3511876070,
+      "worldSeed": 42
+    },
+    {
+      "chunk": {
+        "x": -1,
+        "z": 0
+      },
+      "chunkSeed": 3368202653,
+      "generator": "plant",
+      "generatorSeed": 1192722653,
+      "object": "lvl-cottage-01",
+      "objectSeed": 1020712747,
+      "param": "trunkRadius",
+      "paramSeed": 3040858080,
+      "recipe": "tree.round-oak",
+      "step": "trees",
+      "stepSeed": 1770439240,
+      "variant": 12,
+      "variantSeed": 1218402503,
+      "worldSeed": 4294967295
+    },
+    {
+      "chunk": {
+        "x": 0,
+        "z": -1
+      },
+      "chunkSeed": 518571564,
+      "generator": "plant",
+      "generatorSeed": 3731377361,
+      "object": "Ünïcödé-id",
+      "objectSeed": 3096654363,
+      "param": "branchAngle",
+      "paramSeed": 2260784065,
+      "recipe": "tree.round-oak",
+      "step": "trees",
+      "stepSeed": 2232291132,
+      "variant": 13,
+      "variantSeed": 1822442605,
+      "worldSeed": 4294967295
+    },
+    {
+      "chunk": {
+        "x": 17,
+        "z": 23
+      },
+      "chunkSeed": 4096622680,
+      "generator": "building",
+      "generatorSeed": 1347148565,
+      "object": -1,
+      "objectSeed": 843994607,
+      "param": "floors",
+      "paramSeed": 1867109454,
+      "recipe": "house.tower",
+      "step": "houses",
+      "stepSeed": 21808121,
+      "variant": 14,
+      "variantSeed": 1927338822,
+      "worldSeed": 123456789
+    },
+    {
+      "chunk": {
+        "x": -17,
+        "z": -23
+      },
+      "chunkSeed": 1662959932,
+      "generator": "building",
+      "generatorSeed": 755253781,
+      "object": 0,
+      "objectSeed": 3534920436,
+      "param": "roofPitch",
+      "paramSeed": 1541016669,
+      "recipe": "bridge.plank",
+      "step": "bridges",
+      "stepSeed": 3253233433,
+      "variant": 15,
+      "variantSeed": 2283582191,
+      "worldSeed": 987654321
+    },
+    {
+      "chunk": {
+        "x": 2,
+        "z": 2
+      },
+      "chunkSeed": 931921343,
+      "generator": "kitPiece",
+      "generatorSeed": 1353222860,
+      "object": 1,
+      "objectSeed": 735751783,
+      "param": "height",
+      "paramSeed": 1499338238,
+      "recipe": "kit.stone-wall",
+      "step": "walls",
+      "stepSeed": 3843822555,
+      "variant": 0,
+      "variantSeed": 1503853300,
+      "worldSeed": 2147483648
+    },
+    {
+      "chunk": {
+        "x": -2,
+        "z": -2
+      },
+      "chunkSeed": 2842387044,
+      "generator": "kitPiece",
+      "generatorSeed": 2064373907,
+      "object": 2,
+      "objectSeed": 3540928398,
+      "param": "thickness",
+      "paramSeed": 297770647,
+      "recipe": "kit.wood-floor",
+      "step": "floors",
+      "stepSeed": 3016028536,
+      "variant": 1,
+      "variantSeed": 4255231083,
+      "worldSeed": 2147483647
+    },
+    {
+      "chunk": {
+        "x": 0,
+        "z": 0
+      },
+      "chunkSeed": 3847327470,
+      "generator": "",
+      "generatorSeed": 4288896054,
+      "object": "",
+      "objectSeed": 3649678177,
+      "param": "p",
+      "paramSeed": 2399287669,
+      "recipe": "a.b",
+      "step": "s",
+      "stepSeed": 1170069317,
+      "variant": 0,
+      "variantSeed": 3507231337,
+      "worldSeed": 1
+    },
+    {
+      "chunk": {
+        "x": 33554431,
+        "z": 0
+      },
+      "chunkSeed": 968339503,
+      "generator": "decorScatter",
+      "generatorSeed": 2910034940,
+      "object": 4096,
+      "objectSeed": 3140112403,
+      "param": "maxPoints",
+      "paramSeed": 1602882393,
+      "recipe": "grass.tuft",
+      "step": "grass",
+      "stepSeed": 940172271,
+      "variant": 16,
+      "variantSeed": 3626838711,
+      "worldSeed": 0
+    },
+    {
+      "chunk": {
+        "x": 0,
+        "z": -33554431
+      },
+      "chunkSeed": 3525504404,
+      "generator": "rock",
+      "generatorSeed": 1156225095,
+      "object": 65535,
+      "objectSeed": 733273748,
+      "param": "count",
+      "paramSeed": 617704596,
+      "recipe": "rock.flat-stone",
+      "step": "pebbles",
+      "stepSeed": 1148832152,
+      "variant": 2,
+      "variantSeed": 681640218,
+      "worldSeed": 99
+    },
+    {
+      "chunk": {
+        "x": 8,
+        "z": 8
+      },
+      "chunkSeed": 743479848,
+      "generator": "plant",
+      "generatorSeed": 2417937265,
+      "object": "tree-π",
+      "objectSeed": 1831726183,
+      "param": "canopyNoise",
+      "paramSeed": 1992096656,
+      "recipe": "tree.lollipop",
+      "step": "trees",
+      "stepSeed": 1524511218,
+      "variant": 3,
+      "variantSeed": 1337507369,
+      "worldSeed": 5
+    }
+  ],
+  "description": "Seed hierarchy vectors (PROC-03, M11 contract §4, exit criterion 1), shared by packages/procgen/src/seeds/seed_hierarchy_test.ts (which writes this file with -- --update) and server/tests/ToyArtEngine.Server.Tests/Generation/SeedHierarchyTests.cs. Each case chains: chunkSeed = chunkSeed(worldSeed, chunk); generatorSeed = generatorSeed(chunkSeed, generator); objectSeed = objectSeed(generatorSeed, object) (object is an integer or a Stable ID string); stepSeed = stepSeed(objectSeed, step); paramSeed = paramSeed(stepSeed, param); variantSeed = variantSeed(stepSeed, recipe, variant)."
+}

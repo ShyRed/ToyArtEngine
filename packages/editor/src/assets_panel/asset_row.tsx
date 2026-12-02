@@ -7,10 +7,11 @@
  */
 
 import type { VNode } from "preact";
-import { useEffect, useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 import type { ContentRendererLike } from "../save/seams.ts";
 import { isPlaceable } from "./asset_actions.ts";
 import { type AssetListItem, thumbnailKind } from "./asset_list.ts";
+import { whenOnScreen } from "./on_screen.ts";
 
 /** The drag data type of an Asset dragged from the browser. */
 export const ASSET_DRAG_TYPE = "application/x-toyart-asset";
@@ -24,12 +25,18 @@ const GLYPHS: Readonly<Record<string, string>> = {
   animationGraph: "AN",
   data: "{}",
   dataTable: "TB",
+  recipe: "RC",
   texture: "TX",
   mesh: "M",
   prefab: "P",
 };
 
-/** The row's picture: an uploaded image, a rendered thumbnail (cached by hash), or a glyph. */
+/**
+ * The row's picture: an uploaded image, a rendered thumbnail (cached by hash), or a glyph. A
+ * thumbnail is rendered only once the row is on screen: the panel of a collapsed dock stays
+ * mounted, and rendering every Asset's thumbnail there cost seconds of GPU time per thumbnail on a
+ * software renderer while nobody could see them.
+ */
 function Thumbnail(props: {
   readonly item: AssetListItem;
   readonly renderer: ContentRendererLike;
@@ -37,9 +44,15 @@ function Thumbnail(props: {
 }): VNode {
   const { item, renderer } = props;
   const [url, setUrl] = useState<string | null>(null);
+  const [onScreen, setOnScreen] = useState(false);
+  const glyph = useRef<HTMLSpanElement>(null);
   const kind = thumbnailKind(item);
   useEffect(() => {
-    if (kind !== "render" || renderer.thumbnail === undefined) return;
+    if (kind !== "render" || onScreen || glyph.current === null) return;
+    return whenOnScreen(glyph.current, () => setOnScreen(true));
+  }, [kind, onScreen]);
+  useEffect(() => {
+    if (kind !== "render" || !onScreen || renderer.thumbnail === undefined) return;
     let cached = thumbnails.get(item.hash);
     if (cached === undefined) {
       const target = item.type === "prefab" ? { prefab: item.id } : { mesh: item.id };
@@ -49,10 +62,14 @@ function Thumbnail(props: {
     let live = true;
     cached.then((value) => live && setUrl(value), () => thumbnails.delete(item.hash));
     return () => void (live = false);
-  }, [item.hash]);
+  }, [item.hash, onScreen]);
   const src = kind === "image" ? props.imageUrl : url;
   return src === null
-    ? <span class="toyart-editor-glyph" aria-hidden="true">{GLYPHS[item.type] ?? "?"}</span>
+    ? (
+      <span ref={glyph} class="toyart-editor-glyph" aria-hidden="true">
+        {GLYPHS[item.type] ?? "?"}
+      </span>
+    )
     : <img class="toyart-editor-thumbnail" src={src} alt="" width={48} height={48} />;
 }
 
@@ -69,7 +86,7 @@ export function AssetRow(props: {
   const { item } = props;
   return (
     <li
-      draggable={isPlaceable(item.type)}
+      draggable={isPlaceable(item.type) || item.type === "recipe"}
       onDragStart={(event) =>
         event.dataTransfer?.setData(
           ASSET_DRAG_TYPE,

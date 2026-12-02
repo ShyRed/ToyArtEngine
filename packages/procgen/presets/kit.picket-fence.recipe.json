@@ -1,0 +1,26 @@
+{
+  "type": "recipe",
+  "formatVersion": 1,
+  "doc": "Kit Set: a cream wooden picket fence painted as a line.",
+  "extends": null,
+  "generator": "kitPiece",
+  "generatorVersion": 1,
+  "name": "kit.picket-fence",
+  "params": {
+    "bevel": 0.02,
+    "family": "wood",
+    "height": 0.7,
+    "mainSlot": "cream",
+    "piece": "fence",
+    "thickness": 0.12,
+    "tiling": "line",
+    "trimSlot": "wood"
+  },
+  "seed": null,
+  "steps": [],
+  "tags": [
+    "kit",
+    "fence",
+    "line"
+  ]
+}

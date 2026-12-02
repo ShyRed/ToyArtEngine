@@ -8,6 +8,8 @@
 
 import type { MutableRenderStats } from "./render_backend.ts";
 import { FrameTimes } from "./frame_times.ts";
+import type { MutableGeneratedStats } from "./generated/generated_content.ts";
+import { EMPTY_GENERATED_STATS } from "./generated/generated_types.ts";
 import type { RenderCountersApi } from "./seams.ts";
 import type { WebGPURenderer } from "./three_types.ts";
 
@@ -18,11 +20,15 @@ const STATS_WINDOW_SECONDS = 0.5;
 export class FrameStats {
   readonly times = new FrameTimes();
   readonly #stats: MutableRenderStats;
+  /** `renderer.stats.generated`, written in place each Frame (M11 §11.7). */
+  readonly generated: MutableGeneratedStats;
   #frames = 0;
   #seconds = 0;
 
   constructor(stats: MutableRenderStats) {
     this.#stats = stats;
+    this.generated = { ...EMPTY_GENERATED_STATS };
+    stats.generated = this.generated;
   }
 
   /** After `render.draw`: counts of this Frame and the window means. Allocation-free. */

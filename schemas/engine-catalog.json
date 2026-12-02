@@ -1,6 +1,6 @@
 {
   "type": "engineCatalog",
-  "formatVersion": 1,
+  "formatVersion": 2,
   "actions": [
     {
       "bindings": [
@@ -300,6 +300,13 @@
       "idPrefix": "prefab"
     },
     {
+      "type": "recipe",
+      "extensions": [
+        ".recipe.json"
+      ],
+      "idPrefix": "recipe"
+    },
+    {
       "type": "texture",
       "extensions": [
         ".ktx2",
@@ -532,6 +539,18 @@
     {
       "authored": true,
       "behavior": false,
+      "doc": "Painted Kit Pieces of one Kit Set on one plane; auto-tiling is derived from the cells.",
+      "formerNames": [],
+      "name": "kitGrid",
+      "persist": true,
+      "plugin": "procgen",
+      "schema": "components/kitGrid.schema.json",
+      "version": 1,
+      "visual": false
+    },
+    {
+      "authored": true,
+      "behavior": false,
       "doc": "Leans into horizontal movement and back on skids (ANI-03).",
       "formerNames": [],
       "name": "lean",
@@ -724,6 +743,18 @@
     {
       "authored": true,
       "behavior": false,
+      "doc": "A Recipe placed at the Entity; its generated content is derived render state.",
+      "formerNames": [],
+      "name": "recipe",
+      "persist": true,
+      "plugin": "procgen",
+      "schema": "components/recipe.schema.json",
+      "version": 1,
+      "visual": false
+    },
+    {
+      "authored": true,
+      "behavior": false,
       "doc": "A simulated body. Needs `transform`; its shape comes from `collider` (none = a massless point body).",
       "formerNames": [],
       "name": "rigidBody",
@@ -869,10 +900,12 @@
     },
     {
       "type": "engineCatalog",
-      "formatVersion": 1,
+      "formatVersion": 2,
       "assetType": null,
       "fileSuffix": "engine-catalog.json",
-      "migrations": [],
+      "migrations": [
+        "M11: adds recipes (empty) and generators[].output (\"data\")."
+      ],
       "schema": null
     },
     {
@@ -901,6 +934,14 @@
       "fileSuffix": ".prefab.json",
       "migrations": [],
       "schema": "prefab.schema.json"
+    },
+    {
+      "type": "recipe",
+      "formatVersion": 1,
+      "assetType": "recipe",
+      "fileSuffix": ".recipe.json",
+      "migrations": [],
+      "schema": "recipe.schema.json"
     },
     {
       "type": "stringTable",
@@ -1951,6 +1992,84 @@
       "title": "Duplicate Generator"
     },
     {
+      "code": "TAE7904",
+      "level": "error",
+      "package": "procgen",
+      "title": "Invalid Recipe"
+    },
+    {
+      "code": "TAE7905",
+      "level": "error",
+      "package": "procgen",
+      "title": "Unknown Recipe"
+    },
+    {
+      "code": "TAE7906",
+      "level": "error",
+      "package": "procgen",
+      "title": "Duplicate Recipe"
+    },
+    {
+      "code": "TAE7907",
+      "level": "error",
+      "package": "procgen",
+      "title": "Generator Version mismatch"
+    },
+    {
+      "code": "TAE7908",
+      "level": "error",
+      "package": "procgen",
+      "title": "Recipe cycle"
+    },
+    {
+      "code": "TAE7909",
+      "level": "error",
+      "package": "procgen",
+      "title": "Critical step on the client"
+    },
+    {
+      "code": "TAE7910",
+      "level": "error",
+      "package": "procgen",
+      "title": "Invalid mesh data"
+    },
+    {
+      "code": "TAE7911",
+      "level": "error",
+      "package": "procgen",
+      "title": "Generation failed"
+    },
+    {
+      "code": "TAE7912",
+      "level": "error",
+      "package": "procgen",
+      "title": "Invalid grammar"
+    },
+    {
+      "code": "TAE7913",
+      "level": "error",
+      "package": "procgen",
+      "title": "Invalid Kit Grid"
+    },
+    {
+      "code": "TAE7914",
+      "level": "error",
+      "package": "procgen",
+      "title": "Invalid Bake Metadata"
+    },
+    {
+      "code": "TAE7915",
+      "level": "error",
+      "package": "procgen",
+      "title": "Generators not loaded"
+    },
+    {
+      "code": "TAE7916",
+      "level": "error",
+      "package": "procgen",
+      "title": "Invalid Generation Pool size"
+    },
+    {
       "code": "TAE8001",
       "level": "warn",
       "package": "net",
@@ -2648,8 +2767,336 @@
   ],
   "generators": [
     {
+      "doc": "A building from grammar rules (extrude, split, repeat, attach) and a Kit Set's pieces.",
+      "name": "building",
+      "output": "mesh",
+      "params": {
+        "chimney": {
+          "default": true,
+          "doc": "A chimney on gable and flat roofs.",
+          "kind": "boolean"
+        },
+        "depth": {
+          "default": 3,
+          "doc": "Lot depth (Z).",
+          "kind": "number",
+          "max": 12,
+          "min": 1,
+          "unit": "m"
+        },
+        "floorHeight": {
+          "default": 1.2,
+          "doc": "Storey height.",
+          "kind": "number",
+          "max": 3,
+          "min": 0.8,
+          "unit": "m"
+        },
+        "floors": {
+          "default": 1,
+          "doc": "Storeys.",
+          "kind": "integer",
+          "max": 4,
+          "min": 1
+        },
+        "kit": {
+          "default": "kit.cottage",
+          "doc": "Kit Set (a kitPiece Recipe name).",
+          "kind": "string"
+        },
+        "roof": {
+          "default": "gable",
+          "doc": "Roof shape.",
+          "kind": "enum",
+          "values": [
+            "gable",
+            "flat",
+            "cone"
+          ]
+        },
+        "roofPitch": {
+          "default": 35,
+          "doc": "Roof slope.",
+          "kind": "number",
+          "max": 60,
+          "min": 15,
+          "unit": "deg"
+        },
+        "roofSlot": {
+          "default": "clay-red",
+          "doc": "Palette Slot of the roof.",
+          "kind": "string"
+        },
+        "rules": {
+          "default": [
+            {
+              "at": "bottom",
+              "op": "attach",
+              "piece": "floor",
+              "symbol": "Lot",
+              "then": "House"
+            },
+            {
+              "height": "totalHeight",
+              "op": "extrude",
+              "symbol": "House",
+              "then": "Shell"
+            },
+            {
+              "at": "top",
+              "op": "attach",
+              "piece": "roof",
+              "symbol": "Shell",
+              "then": "Chimney"
+            },
+            {
+              "at": "top",
+              "op": "attach",
+              "piece": "chimney",
+              "symbol": "Chimney",
+              "then": "Storeys"
+            },
+            {
+              "axis": "y",
+              "op": "split",
+              "parts": [
+                {
+                  "size": "floorHeight",
+                  "then": "Ground"
+                },
+                {
+                  "size": "1r",
+                  "then": "Upper"
+                }
+              ],
+              "symbol": "Storeys"
+            },
+            {
+              "axis": "y",
+              "op": "repeat",
+              "size": "floorHeight",
+              "symbol": "Upper",
+              "then": "Storey"
+            },
+            {
+              "at": "front",
+              "op": "attach",
+              "piece": "door",
+              "symbol": "Ground",
+              "then": "Storey"
+            },
+            {
+              "at": "faces",
+              "op": "attach",
+              "piece": "wall",
+              "symbol": "Storey"
+            }
+          ],
+          "doc": "Grammar rules, rewritten breadth-first from the symbol Lot.",
+          "item": {
+            "cases": {
+              "attach": {
+                "at": {
+                  "default": "faces",
+                  "kind": "enum",
+                  "values": [
+                    "faces",
+                    "front",
+                    "back",
+                    "left",
+                    "right",
+                    "top",
+                    "bottom"
+                  ]
+                },
+                "piece": {
+                  "default": "wall",
+                  "kind": "enum",
+                  "values": [
+                    "floor",
+                    "wall",
+                    "corner",
+                    "ramp",
+                    "stair",
+                    "roof",
+                    "fence",
+                    "path",
+                    "door",
+                    "window",
+                    "chimney"
+                  ]
+                },
+                "symbol": {
+                  "default": "Lot",
+                  "kind": "string",
+                  "maxLength": 64
+                },
+                "then": {
+                  "field": {
+                    "default": "",
+                    "kind": "string",
+                    "maxLength": 64
+                  },
+                  "kind": "optional"
+                },
+                "weight": {
+                  "field": {
+                    "default": 1,
+                    "kind": "number",
+                    "min": 0
+                  },
+                  "kind": "optional"
+                }
+              },
+              "extrude": {
+                "height": {
+                  "default": "1",
+                  "doc": "Size: number, param or <n>r.",
+                  "kind": "string",
+                  "maxLength": 64
+                },
+                "symbol": {
+                  "default": "Lot",
+                  "kind": "string",
+                  "maxLength": 64
+                },
+                "then": {
+                  "default": "Lot",
+                  "kind": "string",
+                  "maxLength": 64
+                },
+                "weight": {
+                  "field": {
+                    "default": 1,
+                    "kind": "number",
+                    "min": 0
+                  },
+                  "kind": "optional"
+                }
+              },
+              "repeat": {
+                "axis": {
+                  "default": "y",
+                  "kind": "enum",
+                  "values": [
+                    "x",
+                    "y",
+                    "z"
+                  ]
+                },
+                "size": {
+                  "default": "1",
+                  "doc": "Size: number, param or <n>r.",
+                  "kind": "string",
+                  "maxLength": 64
+                },
+                "symbol": {
+                  "default": "Lot",
+                  "kind": "string",
+                  "maxLength": 64
+                },
+                "then": {
+                  "default": "Lot",
+                  "kind": "string",
+                  "maxLength": 64
+                },
+                "weight": {
+                  "field": {
+                    "default": 1,
+                    "kind": "number",
+                    "min": 0
+                  },
+                  "kind": "optional"
+                }
+              },
+              "split": {
+                "axis": {
+                  "default": "y",
+                  "kind": "enum",
+                  "values": [
+                    "x",
+                    "y",
+                    "z"
+                  ]
+                },
+                "parts": {
+                  "default": [],
+                  "item": {
+                    "fields": {
+                      "size": {
+                        "default": "1",
+                        "doc": "Size: number, param or <n>r.",
+                        "kind": "string",
+                        "maxLength": 64
+                      },
+                      "then": {
+                        "field": {
+                          "default": "",
+                          "kind": "string",
+                          "maxLength": 64
+                        },
+                        "kind": "optional"
+                      }
+                    },
+                    "kind": "object"
+                  },
+                  "kind": "list",
+                  "maxLength": 64
+                },
+                "symbol": {
+                  "default": "Lot",
+                  "kind": "string",
+                  "maxLength": 64
+                },
+                "weight": {
+                  "field": {
+                    "default": 1,
+                    "kind": "number",
+                    "min": 0
+                  },
+                  "kind": "optional"
+                }
+              }
+            },
+            "default": "attach",
+            "kind": "variant",
+            "tag": "op"
+          },
+          "kind": "list",
+          "maxLength": 256
+        },
+        "trimSlot": {
+          "default": "wood",
+          "doc": "Palette Slot of doors, frames and caps.",
+          "kind": "string"
+        },
+        "wallSlot": {
+          "default": "cream",
+          "doc": "Palette Slot of the walls.",
+          "kind": "string"
+        },
+        "width": {
+          "default": 3,
+          "doc": "Lot width (X).",
+          "kind": "number",
+          "max": 12,
+          "min": 1,
+          "unit": "m"
+        },
+        "windowChance": {
+          "default": 0.5,
+          "doc": "Chance a wall cell is a window.",
+          "kind": "number",
+          "max": 1,
+          "min": 0
+        }
+      },
+      "version": 1
+    },
+    {
       "doc": "Paper Cutout outline polygon (hill, cloud, bush, star, rect), pivot at bottom-center.",
       "name": "cutoutOutline",
+      "output": "data",
       "params": {
         "height": {
           "default": 2,
@@ -2692,8 +3139,330 @@
       "version": 1
     },
     {
+      "doc": "Poisson-disc decor points with ranks, thinned by avoid shapes, density and clumping.",
+      "name": "decorScatter",
+      "output": "points",
+      "params": {
+        "clumpScale": {
+          "default": 8,
+          "doc": "Clump noise size.",
+          "kind": "number",
+          "max": 64,
+          "min": 1,
+          "unit": "m"
+        },
+        "clumping": {
+          "default": 0,
+          "doc": "Noise threshold for clumps.",
+          "kind": "number",
+          "max": 1,
+          "min": 0
+        },
+        "density": {
+          "default": 1,
+          "doc": "Share of points kept by rank.",
+          "kind": "number",
+          "max": 1,
+          "min": 0
+        },
+        "margin": {
+          "default": 0.5,
+          "doc": "Border kept empty.",
+          "kind": "number",
+          "max": 10,
+          "min": 0,
+          "unit": "m"
+        },
+        "maxPoints": {
+          "default": 5000,
+          "doc": "Point budget.",
+          "kind": "integer",
+          "max": 20000,
+          "min": 1
+        },
+        "minDistance": {
+          "default": 1,
+          "doc": "Point spacing.",
+          "kind": "number",
+          "max": 20,
+          "min": 0.1,
+          "unit": "m"
+        }
+      },
+      "version": 1
+    },
+    {
+      "doc": "One Kit Piece (floor, wall, corner, ramp, stair, roof, fence, path) of a Kit Set.",
+      "name": "kitPiece",
+      "output": "mesh",
+      "params": {
+        "bevel": {
+          "default": 0.05,
+          "doc": "Edge radius.",
+          "kind": "number",
+          "max": 0.2,
+          "min": 0,
+          "unit": "m"
+        },
+        "cellSize": {
+          "default": 1,
+          "doc": "Grid cell size.",
+          "kind": "number",
+          "max": 4,
+          "min": 0.5,
+          "unit": "m"
+        },
+        "family": {
+          "default": "clay",
+          "doc": "Material Family of the piece.",
+          "kind": "string"
+        },
+        "height": {
+          "default": 0.2,
+          "doc": "Piece height.",
+          "kind": "number",
+          "max": 4,
+          "min": 0.05,
+          "unit": "m"
+        },
+        "mainSlot": {
+          "default": "pebble-blue-gray",
+          "doc": "Palette Slot of the body.",
+          "kind": "string"
+        },
+        "opening": {
+          "default": "none",
+          "doc": "Walls only: a door or window.",
+          "kind": "enum",
+          "values": [
+            "none",
+            "door",
+            "window"
+          ]
+        },
+        "piece": {
+          "default": "floor",
+          "doc": "Kit Piece kind.",
+          "kind": "enum",
+          "values": [
+            "floor",
+            "wall",
+            "corner",
+            "ramp",
+            "stair",
+            "roof",
+            "fence",
+            "path"
+          ]
+        },
+        "sides": {
+          "default": 0,
+          "doc": "Sides mask (N 1, E 2, S 4, W 8): area = neighbour present, line = connection.",
+          "kind": "integer",
+          "max": 15,
+          "min": 0
+        },
+        "thickness": {
+          "default": 0.25,
+          "doc": "Wall thickness, fence post width.",
+          "kind": "number",
+          "max": 1,
+          "min": 0.05,
+          "unit": "m"
+        },
+        "tiling": {
+          "default": "area",
+          "doc": "How the Kit Set auto-tiles; read by the auto-tiler, not by the mesh.",
+          "kind": "enum",
+          "values": [
+            "area",
+            "line",
+            "none"
+          ]
+        },
+        "trimSlot": {
+          "default": "wood",
+          "doc": "Palette Slot of frames, posts and borders.",
+          "kind": "string"
+        },
+        "variant": {
+          "default": 0,
+          "doc": "Small seeded shape variation.",
+          "kind": "integer",
+          "max": 3,
+          "min": 0
+        }
+      },
+      "version": 1
+    },
+    {
+      "doc": "Trees, bushes, flowers and grass tufts with thick trunks and round felt canopies.",
+      "name": "plant",
+      "output": "mesh",
+      "params": {
+        "accentSlot": {
+          "default": "canopy-light",
+          "doc": "Palette Slot of petals, highlights.",
+          "kind": "string"
+        },
+        "branchAngle": {
+          "default": 35,
+          "doc": "Branch tilt.",
+          "kind": "number",
+          "max": 80,
+          "min": 0,
+          "unit": "deg"
+        },
+        "branchLevels": {
+          "default": 1,
+          "doc": "Branch pairs up the trunk.",
+          "kind": "integer",
+          "max": 3,
+          "min": 0
+        },
+        "canopyCount": {
+          "default": 3,
+          "doc": "Canopy lobes or layers.",
+          "kind": "integer",
+          "max": 8,
+          "min": 1
+        },
+        "canopyNoise": {
+          "default": 0.06,
+          "doc": "Canopy lumpiness.",
+          "kind": "number",
+          "max": 0.3,
+          "min": 0
+        },
+        "canopyRadius": {
+          "default": 1,
+          "doc": "Canopy radius.",
+          "kind": "number",
+          "max": 2.5,
+          "min": 0.05,
+          "unit": "m"
+        },
+        "canopyShape": {
+          "default": "round",
+          "doc": "Canopy shape.",
+          "kind": "enum",
+          "values": [
+            "round",
+            "cone",
+            "puff"
+          ]
+        },
+        "canopySlot": {
+          "default": "canopy",
+          "doc": "Palette Slot of canopies (stems).",
+          "kind": "string"
+        },
+        "form": {
+          "default": "tree",
+          "doc": "Plant form.",
+          "kind": "enum",
+          "values": [
+            "tree",
+            "bush",
+            "flower",
+            "tuft"
+          ]
+        },
+        "height": {
+          "default": 3,
+          "doc": "Total height.",
+          "kind": "number",
+          "max": 8,
+          "min": 0.1,
+          "unit": "m"
+        },
+        "trunkRadius": {
+          "default": 0.2,
+          "doc": "Trunk radius.",
+          "kind": "number",
+          "max": 0.6,
+          "min": 0.01,
+          "unit": "m"
+        },
+        "trunkSlot": {
+          "default": "wood",
+          "doc": "Palette Slot of trunks (flower centers).",
+          "kind": "string"
+        }
+      },
+      "version": 1
+    },
+    {
+      "doc": "Boulders, pebble clusters and flat stones from squashed noisy blobs.",
+      "name": "rock",
+      "output": "mesh",
+      "params": {
+        "chunkiness": {
+          "default": 0.5,
+          "doc": "Coarser facets.",
+          "kind": "number",
+          "max": 1,
+          "min": 0
+        },
+        "count": {
+          "default": 1,
+          "doc": "Rocks in the cluster.",
+          "kind": "integer",
+          "max": 12,
+          "min": 1
+        },
+        "family": {
+          "default": "clay",
+          "doc": "Material Family.",
+          "kind": "string"
+        },
+        "flatShaded": {
+          "default": false,
+          "doc": "One normal per face.",
+          "kind": "boolean"
+        },
+        "noise": {
+          "default": 0.15,
+          "doc": "Surface displacement.",
+          "kind": "number",
+          "max": 0.4,
+          "min": 0
+        },
+        "size": {
+          "default": 0.8,
+          "doc": "Largest rock diameter.",
+          "kind": "number",
+          "max": 4,
+          "min": 0.05,
+          "unit": "m"
+        },
+        "slot": {
+          "default": "pebble-blue-gray",
+          "doc": "Palette Slot.",
+          "kind": "string"
+        },
+        "spread": {
+          "default": 0.6,
+          "doc": "Cluster radius.",
+          "kind": "number",
+          "max": 3,
+          "min": 0,
+          "unit": "m"
+        },
+        "squash": {
+          "default": 0.75,
+          "doc": "Vertical scale.",
+          "kind": "number",
+          "max": 1,
+          "min": 0.3
+        }
+      },
+      "version": 1
+    },
+    {
       "doc": "Jittered-grid points over a rectangle, rejected below minDistance, row-major.",
       "name": "scatterPoints",
+      "output": "data",
       "params": {
         "density": {
           "default": 2,
@@ -2724,6 +3493,61 @@
           "kind": "number",
           "min": 0,
           "unit": "m"
+        }
+      },
+      "version": 1
+    },
+    {
+      "doc": "One toy primitive (rounded box, cylinder, pill, blob, lathe) fitting a size box.",
+      "name": "toyPrimitive",
+      "output": "mesh",
+      "params": {
+        "bevel": {
+          "default": 0.08,
+          "doc": "Edge radius.",
+          "kind": "number",
+          "max": 0.5,
+          "min": 0,
+          "unit": "m"
+        },
+        "family": {
+          "default": "vinyl",
+          "doc": "Material Family.",
+          "kind": "string"
+        },
+        "noise": {
+          "default": 0.1,
+          "doc": "Blob displacement.",
+          "kind": "number",
+          "max": 0.4,
+          "min": 0
+        },
+        "shape": {
+          "default": "roundedBox",
+          "doc": "Primitive shape.",
+          "kind": "enum",
+          "values": [
+            "roundedBox",
+            "cylinder",
+            "pill",
+            "blob",
+            "lathe"
+          ]
+        },
+        "size": {
+          "default": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "doc": "Bounding box size.",
+          "kind": "vec3",
+          "unit": "m"
+        },
+        "slot": {
+          "default": "tomato",
+          "doc": "Palette Slot.",
+          "kind": "string"
         }
       },
       "version": 1
@@ -2767,7 +3591,7 @@
     },
     {
       "dependsOn": [],
-      "doc": "Cosmetic Generators (PROC-01): named, versioned, pure, worker-safe.",
+      "doc": "Cosmetic Generators (PROC-01), Recipes (PROC-02) and the Generation Pool (PROC-04).",
       "name": "procgen"
     },
     {
@@ -2789,6 +3613,291 @@
       "dependsOn": [],
       "doc": "Levels, Level Scripts, Prefabs, Spawn Points and portals, persistence flags, World dumps and the Level/Prefab document formats.",
       "name": "world"
+    }
+  ],
+  "recipes": [
+    {
+      "doc": "A 1.6 × 4 m plank bridge on two beams with rails.",
+      "generator": "building",
+      "generatorVersion": 1,
+      "name": "bridge.plank",
+      "origin": "engine",
+      "steps": 0,
+      "tags": [
+        "bridge",
+        "building",
+        "village"
+      ]
+    },
+    {
+      "doc": "A round felt bush of a few lobes, 0.6–1.1 m.",
+      "generator": "plant",
+      "generatorVersion": 1,
+      "name": "bush.round",
+      "origin": "engine",
+      "steps": 0,
+      "tags": [
+        "bush",
+        "decor",
+        "foliage",
+        "plant"
+      ]
+    },
+    {
+      "doc": "A 0.25 m daisy: cream petals around a yellow center on a felt stem.",
+      "generator": "plant",
+      "generatorVersion": 1,
+      "name": "flower.daisy",
+      "origin": "engine",
+      "steps": 0,
+      "tags": [
+        "flower",
+        "plant",
+        "decor"
+      ]
+    },
+    {
+      "doc": "A 0.18–0.3 m tuft of felt grass blades that sway at the tips.",
+      "generator": "plant",
+      "generatorVersion": 1,
+      "name": "grass.tuft",
+      "origin": "engine",
+      "steps": 0,
+      "tags": [
+        "grass",
+        "plant",
+        "decor"
+      ]
+    },
+    {
+      "doc": "A 3 × 3 m gable cottage with a door, windows and a chimney.",
+      "generator": "building",
+      "generatorVersion": 1,
+      "name": "house.cottage",
+      "origin": "engine",
+      "steps": 0,
+      "tags": [
+        "house",
+        "building",
+        "village"
+      ]
+    },
+    {
+      "doc": "A 2 × 2 m three-floor tower with a cone roof.",
+      "generator": "building",
+      "generatorVersion": 1,
+      "name": "house.tower",
+      "origin": "engine",
+      "steps": 0,
+      "tags": [
+        "house",
+        "building",
+        "tower"
+      ]
+    },
+    {
+      "doc": "Kit Set: cream walls, roof and floor pieces used by houses.",
+      "generator": "kitPiece",
+      "generatorVersion": 1,
+      "name": "kit.cottage",
+      "origin": "engine",
+      "steps": 0,
+      "tags": [
+        "kit",
+        "house",
+        "wall"
+      ]
+    },
+    {
+      "doc": "Kit Set: felt grass ground tiles, painted as an area.",
+      "generator": "kitPiece",
+      "generatorVersion": 1,
+      "name": "kit.grass-floor",
+      "origin": "engine",
+      "steps": 0,
+      "tags": [
+        "kit",
+        "floor",
+        "area"
+      ]
+    },
+    {
+      "doc": "Kit Set: a felt hedge painted as a line.",
+      "generator": "kitPiece",
+      "generatorVersion": 1,
+      "name": "kit.hedge",
+      "origin": "engine",
+      "steps": 0,
+      "tags": [
+        "kit",
+        "hedge",
+        "line"
+      ]
+    },
+    {
+      "doc": "Kit Set: a cream wooden picket fence painted as a line.",
+      "generator": "kitPiece",
+      "generatorVersion": 1,
+      "name": "kit.picket-fence",
+      "origin": "engine",
+      "steps": 0,
+      "tags": [
+        "kit",
+        "fence",
+        "line"
+      ]
+    },
+    {
+      "doc": "Kit Set: a clay ramp, rotated by the brush.",
+      "generator": "kitPiece",
+      "generatorVersion": 1,
+      "name": "kit.ramp",
+      "origin": "engine",
+      "steps": 0,
+      "tags": [
+        "kit",
+        "ramp"
+      ]
+    },
+    {
+      "doc": "Kit Set: clay stairs, rotated by the brush.",
+      "generator": "kitPiece",
+      "generatorVersion": 1,
+      "name": "kit.stairs",
+      "origin": "engine",
+      "steps": 0,
+      "tags": [
+        "kit",
+        "stairs"
+      ]
+    },
+    {
+      "doc": "Kit Set: stepping stones on a soil bed, painted as an area.",
+      "generator": "kitPiece",
+      "generatorVersion": 1,
+      "name": "kit.stone-path",
+      "origin": "engine",
+      "steps": 0,
+      "tags": [
+        "kit",
+        "path",
+        "area"
+      ]
+    },
+    {
+      "doc": "Kit Set: a low clay stone wall painted as a line.",
+      "generator": "kitPiece",
+      "generatorVersion": 1,
+      "name": "kit.stone-wall",
+      "origin": "engine",
+      "steps": 0,
+      "tags": [
+        "kit",
+        "wall",
+        "line"
+      ]
+    },
+    {
+      "doc": "Kit Set: wooden floor boards, painted as an area.",
+      "generator": "kitPiece",
+      "generatorVersion": 1,
+      "name": "kit.wood-floor",
+      "origin": "engine",
+      "steps": 0,
+      "tags": [
+        "kit",
+        "floor",
+        "area"
+      ]
+    },
+    {
+      "doc": "A 1–1.6 m rounded boulder.",
+      "generator": "rock",
+      "generatorVersion": 1,
+      "name": "rock.boulder",
+      "origin": "engine",
+      "steps": 0,
+      "tags": [
+        "rock",
+        "decor"
+      ]
+    },
+    {
+      "doc": "A low flat stepping stone.",
+      "generator": "rock",
+      "generatorVersion": 1,
+      "name": "rock.flat-stone",
+      "origin": "engine",
+      "steps": 0,
+      "tags": [
+        "rock",
+        "decor"
+      ]
+    },
+    {
+      "doc": "A cluster of 5–9 small pebbles.",
+      "generator": "rock",
+      "generatorVersion": 1,
+      "name": "rock.pebble-cluster",
+      "origin": "engine",
+      "steps": 0,
+      "tags": [
+        "rock",
+        "pebble",
+        "decor"
+      ]
+    },
+    {
+      "doc": "Meadow spacing for grass and flowers (clumped).",
+      "generator": "decorScatter",
+      "generatorVersion": 1,
+      "name": "scatter.meadow",
+      "origin": "engine",
+      "steps": 0,
+      "tags": [
+        "scatter",
+        "grass",
+        "meadow"
+      ]
+    },
+    {
+      "doc": "A fir of three stacked felt cones on a short trunk.",
+      "generator": "plant",
+      "generatorVersion": 1,
+      "name": "tree.cone-fir",
+      "origin": "engine",
+      "steps": 0,
+      "tags": [
+        "tree",
+        "plant",
+        "foliage"
+      ]
+    },
+    {
+      "doc": "A lollipop tree: a straight trunk under a single felt ball.",
+      "generator": "plant",
+      "generatorVersion": 1,
+      "name": "tree.lollipop",
+      "origin": "engine",
+      "steps": 0,
+      "tags": [
+        "tree",
+        "plant",
+        "foliage"
+      ]
+    },
+    {
+      "doc": "A round oak: thick trunk, one branch pair, a stacked round felt canopy.",
+      "generator": "plant",
+      "generatorVersion": 1,
+      "name": "tree.round-oak",
+      "origin": "engine",
+      "steps": 0,
+      "tags": [
+        "tree",
+        "plant",
+        "foliage"
+      ]
     }
   ],
   "resources": [
@@ -2816,6 +3925,11 @@
       "doc": "The Floating Origin that render positions are relative to (zero until M13).",
       "name": "floatingOrigin",
       "plugin": "core"
+    },
+    {
+      "doc": "The Generation Pool (PROC-04), created on first get(); disposed with the World.",
+      "name": "generationPool",
+      "plugin": "procgen"
     },
     {
       "doc": "Cosmetic Generators by name (PROC-01): register, get, run, list.",
@@ -2861,6 +3975,11 @@
       "doc": "Resolved Prefabs by Asset ID (variants, nesting and overrides applied), cached until the Asset registry reports a change.",
       "name": "prefabs",
       "plugin": "world"
+    },
+    {
+      "doc": "Recipes and Generator Presets by name (PROC-02, PROC-16): shipped plus the Project's.",
+      "name": "recipes",
+      "plugin": "procgen"
     },
     {
       "doc": "The Player's Local Settings (a settings Data Document in localStorage, M05 §13).",
@@ -3175,6 +4294,17 @@
       "doc": "Writes changed Local Settings to storage, at most once per Frame (after the UI flush).",
       "name": "engine.settingsSave",
       "order": 3,
+      "phase": "postRender",
+      "plugin": "engine"
+    },
+    {
+      "after": [
+        "engine.settingsSave"
+      ],
+      "before": [],
+      "doc": "Keeps runtime fixed box colliders (Entities without a uid, never saved) for the cells of every kitGrid Entity.",
+      "name": "engine.kitColliders",
+      "order": 4,
       "phase": "postRender",
       "plugin": "engine"
     }

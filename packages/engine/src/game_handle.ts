@@ -55,6 +55,8 @@ import { createGameTables } from "./net/game_tables.ts";
 import { realtimeGlueOf } from "./net/realtime_glue.ts";
 import { type UploadsManifestWatch, watchUploadsManifest } from "./net/uploads_manifest.ts";
 import { registerStyleDocuments } from "./glue/style_documents.ts";
+import { registerProjectRecipesOf } from "./generation/generation_wiring.ts";
+import { createGenerationFacade, type GenerationFacade } from "./generation/generation_facade.ts";
 import type { EditorControlInternal } from "./editor/editor_control.ts";
 
 /** What both kinds of Game share: lifecycle, stepping, Levels and automation. */
@@ -71,6 +73,7 @@ export abstract class GameHandle implements GameBase {
   readonly physics: PhysicsWorld;
   readonly haptics: Haptics;
   readonly generators: GeneratorRegistry;
+  readonly generation: GenerationFacade;
   readonly assets: AssetRegistry;
   readonly ui: UiRuntime;
   readonly settings: SettingsStore;
@@ -117,6 +120,7 @@ export abstract class GameHandle implements GameBase {
     this.physics = this.world.resource("physics");
     this.haptics = this.world.resource("haptics");
     this.generators = this.world.resource("generators");
+    this.generation = createGenerationFacade(this.world);
     this.assets = this.world.resource("assets");
     this.assetSeams = assetRegistrySeams(this.assets);
     this.ui = this.world.resource("ui");
@@ -277,6 +281,8 @@ export abstract class GameHandle implements GameBase {
     // M08 §15.1, §14.2: saved Style Presets and a running uploads merge are in place before the
     // start Level resolves (it may name either).
     await registerStyleDocuments(this.assets, this.style.registry);
+    // M11 §12.2: Project Recipes are registered before a Level can name them.
+    await registerProjectRecipesOf(this.world);
     await this.#uploads?.latest();
     if (this.isStopped) return;
     if (this.level !== undefined) {

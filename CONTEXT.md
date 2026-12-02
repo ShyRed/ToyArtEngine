@@ -294,7 +294,9 @@ across clients.
 _Avoid_: Client generator, decoration generator, visual-only generator
 
 **Recipe**:
-A data Asset naming which Generators run, with which parameters, to produce a Chunk or an Asset.
+A data Asset naming which Generators run, with which parameters, to produce a Chunk or an Asset; a
+step Recipe chains steps (scatter, then placed Recipes), a single-Generator Recipe names one
+Generator.
 _Avoid_: Preset (reserved for Style Presets), config, graph
 
 **Seed**:
@@ -323,6 +325,39 @@ _Avoid_: Edit, patch, change event
 **Kit Piece**:
 A modular procedural building block (wall, floor, roof, fence, path) that snaps to others on a grid.
 _Avoid_: Tile, module, block
+
+**Generator Preset**:
+A named, seed-less single-Generator Recipe (`tree.round-oak`) that gives a Generator's params a
+look; always the full term, never "preset" alone.
+_Avoid_: Preset (reserved for Style Presets and Quality Presets), template, variant
+
+**Kit Set**:
+A `kitPiece` Generator Preset that gives a family of Kit Pieces one look and one tiling mode
+(`kit.hedge`).
+_Avoid_: Tileset, kit (alone), palette
+
+**Kit Grid**:
+The `kitGrid` Component: the painted cells of one Kit Set on one plane of an Entity.
+_Avoid_: Tilemap, brush layer
+
+**Auto-tiling**:
+Choosing each Kit Piece's shape (corner, edge, end, cross) from its painted neighbours; derived
+when drawn, never stored.
+_Avoid_: Autotile rules, smart tiles
+
+**Generation Pool**:
+The Web Workers (at most 4) that run Cosmetic Generators off the main thread; inline in headless
+Games.
+_Avoid_: Worker farm, job system
+
+**Static Batch**:
+The single generated meshes of one Chunk and Material Family merged into one draw.
+_Avoid_: Merged mesh, combined mesh
+
+**Bake Metadata**:
+The Recipe, Generator Version, seed, params and mesh hash stored in a baked GLB, enough to
+regenerate it identically.
+_Avoid_: Provenance, bake info
 
 ## Art style
 

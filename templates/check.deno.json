@@ -33,6 +33,8 @@
     "@toyart/net": "../packages/net/mod.ts",
     "@toyart/physics": "../packages/physics/mod.ts",
     "@toyart/procgen": "../packages/procgen/mod.ts",
+    "@toyart/procgen/generators": "../packages/procgen/generators.ts",
+    "@toyart/procgen/worker": "../packages/procgen/worker.ts",
     "@toyart/protocol": "../packages/protocol/mod.ts",
     "@toyart/render": "../packages/render/mod.ts",
     "@toyart/style": "../packages/style/mod.ts",

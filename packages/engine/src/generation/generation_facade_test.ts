@@ -1,0 +1,117 @@
+/**
+ * `game.generation` (M11 contract §12.1, §12.3) in a headless Game: the Recipe library is the
+ * `recipes` Resource; `run()` returns a Recipe's output through the inline pool (headless Games
+ * default to `generationWorkers: 0`); `stats()` and `whenIdle()` never start the pool; unknown
+ * Recipes reject with TAE7905; aborting rejects with an AbortError; `__toyart.generation` mirrors
+ * it and `renderInfo().generated` is all 0 without render's generated content.
+ *
+ * @module
+ */
+
+import { assert, assertEquals, assertRejects } from "@std/assert";
+import { generationPoolOf, recipesOf } from "@toyart/procgen";
+import { hashGeneratedMesh, runRecipe } from "@toyart/procgen/generators";
+import { createGame, type HeadlessGame, isToyArtError } from "../../mod.ts";
+import { resolveProcgenOptions } from "../resolve_options.ts";
+
+async function startedGame(): Promise<HeadlessGame> {
+  const game = createGame({ headless: true });
+  await game.start();
+  return game;
+}
+
+Deno.test("game.generation.recipes is the recipes Resource with the shipped Generator Presets", async () => {
+  const game = await startedGame();
+  try {
+    assertEquals(game.generation.recipes, recipesOf(game.world));
+    assert(game.generation.recipes.has("tree.round-oak"));
+  } finally {
+    game.stop();
+  }
+});
+
+Deno.test("stats() and whenIdle() do not start the Generation Pool", async () => {
+  const game = await startedGame();
+  try {
+    await game.generation.whenIdle();
+    assertEquals(game.generation.stats(), {
+      poolSize: 0,
+      pending: 0,
+      applied: 0,
+      batches: 0,
+      instances: 0,
+    });
+    assertEquals(generationPoolOf(game.world).started, false);
+  } finally {
+    game.stop();
+  }
+});
+
+Deno.test("run() returns the same output as runRecipe, inline in a headless Game", async () => {
+  const game = await startedGame();
+  try {
+    const output = await game.generation.run("rock.boulder", { seed: 7 });
+    const expected = runRecipe(
+      { library: game.generation.recipes, generators: game.generators },
+      "rock.boulder",
+      { seed: 7 },
+    );
+    assertEquals(output.meshes.map((m) => m.key), expected.meshes.map((m) => m.key));
+    assertEquals(
+      hashGeneratedMesh(output.meshes[0].mesh),
+      hashGeneratedMesh(expected.meshes[0].mesh),
+    );
+    assertEquals(output.batches.length, 1);
+    const pool = generationPoolOf(game.world);
+    assert(pool.started);
+    assertEquals(pool.get().size, 0, "headless Games run generation inline");
+    await game.generation.whenIdle();
+    assertEquals(game.generation.stats().pending, 0);
+  } finally {
+    game.stop();
+  }
+});
+
+Deno.test("run() of an unknown Recipe rejects with TAE7905; an aborted run with AbortError", async () => {
+  const game = await startedGame();
+  try {
+    const error = await assertRejects(() => game.generation.run("tree.nope"));
+    assert(isToyArtError(error) && error.code === "TAE7905");
+    const controller = new AbortController();
+    const running = game.generation.run("tree.round-oak", { signal: controller.signal });
+    controller.abort();
+    const aborted = await assertRejects(() => running);
+    assertEquals((aborted as DOMException).name, "AbortError");
+  } finally {
+    game.stop();
+  }
+});
+
+Deno.test("__toyart.generation and renderInfo().generated report the counters", async () => {
+  const game = await startedGame();
+  try {
+    await game.automation.generation.whenIdle();
+    assertEquals(game.automation.generation.stats(), game.generation.stats());
+    assertEquals(game.automation.renderInfo().generated, {
+      batches: 0,
+      instances: 0,
+      visibleInstances: 0,
+      staticBatches: 0,
+      pendingJobs: 0,
+      appliedJobs: 0,
+    });
+  } finally {
+    game.stop();
+  }
+});
+
+Deno.test("procgen options: headless defaults to inline generation, options win", () => {
+  const worker = () => ({}) as Worker;
+  assertEquals(resolveProcgenOptions({}, "none"), { generationWorkers: 0 });
+  assertEquals(resolveProcgenOptions({}, "browser"), {});
+  assertEquals(
+    resolveProcgenOptions({ generationWorkers: 2, generationWorker: worker }, "none"),
+    { generationWorkers: 2, generationWorker: worker },
+  );
+  assertEquals(resolveProcgenOptions({ generators: [] }, "browser"), { generators: [] });
+});

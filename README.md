@@ -19,7 +19,19 @@ Server: C# .NET 11, ASP.NET Core, SQLite. Distributed as NuGet packages, with a 
 
 ## Status
 
-**Pre-alpha, milestone M10 "Authority, Game Actions and Saves".** The server reads each Room's
+**Pre-alpha, milestone M11 "Procedural Building Blocks".** Cosmetic Generators in TypeScript
+build toy-scale meshes: rounded primitives, Kit Pieces that auto-tile, houses from a small shape
+grammar, trees, flowers, rocks and decor scatter. Recipes and Generator Presets are JSON files, so
+a new tree or house type is data, not code (`tree.tall-pine.recipe.json` extends a shipped fir and
+shows up in the catalog). Generation runs in a pool of module workers; render draws the results
+instanced with wind sway or merged into Static Batches per Chunk, with decor density following the
+Quality Preset (10,000 grass tufts in 3 batches). In the F1 editor, the Kit brush paints Kit
+Pieces with auto-tiling and undo, Recipes drop into the Level, their params are tuned live in the
+inspector, and a Recipe bakes to a GLB that records how to regenerate it. `deno task
+procgen:preview` draws contact sheets of every Generator Preset on the CPU (in CI too). Seeds
+follow one hierarchy in TypeScript and C#. Guide: [docs/art-style/asset-authoring.md](docs/art-style/asset-authoring.md).
+
+M10 added Authority, Game Actions and Saves: the server reads each Room's
 Level, binds its networked Entities and places every Player Character itself. Ownership moves by
 request (two Players asking for the same box: exactly one gets it), Entities no Player owns are
 simulated by the nearest Player, Entity messages reach their Owner, and each client receives only

@@ -1,0 +1,29 @@
+{
+  "type": "recipe",
+  "formatVersion": 1,
+  "doc": "A cluster of 5–9 small pebbles.",
+  "extends": null,
+  "generator": "rock",
+  "generatorVersion": 1,
+  "name": "rock.pebble-cluster",
+  "params": {
+    "chunkiness": 0.5,
+    "count": [
+      5,
+      9
+    ],
+    "family": "clay",
+    "noise": 0.12,
+    "size": 0.35,
+    "slot": "warm-gray",
+    "spread": 0.5,
+    "squash": 0.6
+  },
+  "seed": null,
+  "steps": [],
+  "tags": [
+    "rock",
+    "pebble",
+    "decor"
+  ]
+}

@@ -247,3 +247,30 @@ Deno.test("M10 §16.3: authority.e2e.ts runs in the authority shard only, serves
     "the e2e job sets up .NET for the authority shard",
   );
 });
+
+Deno.test("M11 §16: procgen.e2e.ts runs in the procgen shard only, and rest skips it", async () => {
+  const shards = await ciShards();
+  const procgen = shards.find((shard) => shard.name === "procgen");
+  assertEquals(procgen?.only, ["procgen"]);
+  const runIn = shards.filter((shard) => matchesFilter("procgen.e2e.ts", shard)).map((s) => s.name);
+  assertEquals(runIn, ["procgen"]);
+  const rest = shards.find((shard) => shard.name === "rest");
+  assert(rest?.skip?.includes("procgen"), `rest skips ${JSON.stringify(rest?.skip)}`);
+});
+
+Deno.test("M11 §14.1: deno task ci writes the procgen previews and the deno job uploads them", async () => {
+  const config = JSON.parse(
+    await Deno.readTextFile(new URL("../../../deno.json", import.meta.url)),
+  );
+  const ci: string = config.tasks.ci.command;
+  assert(
+    ci.includes("deno task procgen:preview --all --out apps/sandbox/e2e/out/procgen"),
+    "deno task ci runs procgen:preview --all",
+  );
+  const workflow = await Deno.readTextFile(
+    new URL("../../../.github/workflows/ci.yml", import.meta.url),
+  );
+  const upload =
+    /if: always\(\)\s+uses: actions\/upload-artifact@v\d+\s+with:\s+name: procgen-previews\s+path: apps\/sandbox\/e2e\/out\/procgen\//;
+  assert(upload.test(workflow), "the deno job uploads the folder as procgen-previews");
+});

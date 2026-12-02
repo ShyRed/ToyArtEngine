@@ -55,6 +55,11 @@ import type { NetClient } from "@toyart/net";
 import { createGameNetClient } from "./net/net_glue.ts";
 import { createHotLevelScripts, type HotLevelScripts } from "./hot/hot_level_scripts.ts";
 import { watchStyleDocuments } from "./glue/style_documents.ts";
+import {
+  createGenerationSystems,
+  installGenerationWiring,
+  loadGeneration,
+} from "./generation/generation_wiring.ts";
 import { isDevBuild } from "./build_flags.ts";
 
 declare module "@toyart/core" {
@@ -175,6 +180,8 @@ export function createEnginePlugin(
       levelPortals: createLevelPortalsSystem(wiring.levels),
       feelTriggers: feelTriggersSystem,
       levelFellOut: levelFellOutSystem,
+      // M11 §12.4: runtime colliders of painted Kit Pieces.
+      ...createGenerationSystems(),
       ...extraSystems,
       settingsSave: settingsSaveSystem,
     },
@@ -195,12 +202,19 @@ export function createEnginePlugin(
       wiring.cameraPhysics.bind(world);
       const removeLint = installAnimatorLint(world);
       const content = installLevelWiring(world);
+      // M11 §12.2: Project Recipes follow manifest changes.
+      const unwatchRecipes = installGenerationWiring(world);
       return () => {
         unwatchStyles();
+        unwatchRecipes();
         wiring.cameraPhysics.unbind();
         removeLint();
         content.dispose();
       };
+    },
+    // M11 §2, §12: the generation code (procgen's and the engine's) loads through import().
+    async load(world) {
+      await loadGeneration(world);
     },
   });
 }

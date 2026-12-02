@@ -1,7 +1,8 @@
 import { assert, assertEquals, assertThrows } from "@std/assert";
-import { field, isToyArtError } from "@toyart/core";
+import { createSimulation, field, isToyArtError } from "@toyart/core";
 import { defineGenerator } from "./generator.ts";
 import { createGeneratorRegistry } from "./generator_registry.ts";
+import { loadGenerators } from "./generators_loading.ts";
 import { createProcgenPlugin } from "./procgen_plugin.ts";
 
 const ring = defineGenerator({
@@ -58,21 +59,31 @@ Deno.test("registry.register: TAE7903 for a different object with a taken name",
 });
 
 Deno.test("registry.list: name, version, doc sorted by name", () => {
-  const zebra = defineGenerator({ ...ring, name: "zebra", version: 2, doc: "Z." });
+  const zebra = defineGenerator({ ...ring, name: "zebra", version: 2, doc: "Z.", output: "mesh" });
   const registry = createGeneratorRegistry([zebra, ring] as never);
   assertEquals(registry.list(), [
-    { name: "testRing", version: 1, doc: "Test." },
-    { name: "zebra", version: 2, doc: "Z." },
+    { name: "testRing", version: 1, doc: "Test.", output: "data" },
+    { name: "zebra", version: 2, doc: "Z.", output: "mesh" },
   ]);
 });
 
-Deno.test("the procgen Plugin provides the shipped Generators plus the Game's own", () => {
-  const plugin = createProcgenPlugin({ generators: [ring as never] });
-  assertEquals(plugin.name, "procgen");
-  const resource = plugin.resources.find((r) => r.name === "generators");
-  assert(resource !== undefined);
-  const registry = resource.create({} as never) as ReturnType<typeof createGeneratorRegistry>;
-  assertEquals(registry.list().map((g) => g.name), ["cutoutOutline", "scatterPoints", "testRing"]);
+Deno.test("the procgen Plugin provides the Game's own Generators, then loadGenerators the shipped ones", async () => {
+  const sim = createSimulation({ plugins: [createProcgenPlugin({ generators: [ring as never] })] });
+  const registry = sim.world.resource("generators");
+  assertEquals(registry.list().map((g) => g.name), ["testRing"]);
+  await loadGenerators(sim.world);
+  assertEquals(registry.list().map((g) => g.name), [
+    "building",
+    "cutoutOutline",
+    "decorScatter",
+    "kitPiece",
+    "plant",
+    "rock",
+    "scatterPoints",
+    "testRing",
+    "toyPrimitive",
+  ]);
+  sim.dispose();
   // A name clash with a shipped Generator is caught when the Plugin is created.
   const clash = defineGenerator({ ...ring, name: "cutoutOutline" });
   assert(

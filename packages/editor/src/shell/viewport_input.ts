@@ -4,11 +4,16 @@
  * extension tool. Gizmo handles are hit-tested here from the computed layout, so the SVG view
  * stays `pointer-events: none` and the canvas keeps every event.
  *
+ * A tool stroke (the Kit brush's one undo step per stroke) captures the pointer and always ends:
+ * on pointerup, pointercancel or lost capture, on Esc, and when the session leaves Edit Mode, so a
+ * release over a panel or outside the window never leaves its gesture open.
+ *
  * @module
  */
 
+import { effect, untracked } from "@preact/signals";
 import { entityByUid } from "../commands/entity_values.ts";
-import type { EditorPointerEvent } from "../extensions/define_extension.ts";
+import type { EditorPointerEvent, EditorTool } from "../extensions/define_extension.ts";
 import { currentGizmoLayout } from "../gizmos/current_gizmo.ts";
 import { type GizmoDrag, startGizmoDrag } from "../gizmos/gizmo_drag.ts";
 import { hitHandle } from "../gizmos/gizmo_layout.ts";
@@ -37,6 +42,8 @@ export function installViewportInput(
     | { x: number; y: number; shift: boolean; ctrl: boolean; meta: boolean; alt: boolean }
     | null = null;
   let cameraDrag = false;
+  /** The tool stroke in progress (pointer down until up, cancel or lost capture). */
+  let toolStroke: { tool: EditorTool; pointerId: number; last: EditorPointerEvent } | null = null;
 
   const local = (event: PointerEvent | WheelEvent) => {
     const rect = canvas.getBoundingClientRect();
@@ -59,7 +66,10 @@ export function installViewportInput(
   const onDown = (event: PointerEvent) => {
     if (!editing()) return;
     const { x, y } = local(event);
-    if (camera.pointerDown({ x, y, button: event.button, altKey: event.altKey })) {
+    const toolTakesAlt = event.button === 0 && extensionTool()?.capturesAltDrag === true;
+    if (
+      !toolTakesAlt && camera.pointerDown({ x, y, button: event.button, altKey: event.altKey })
+    ) {
       cameraDrag = true;
       canvas.setPointerCapture?.(event.pointerId);
       event.preventDefault();
@@ -68,7 +78,11 @@ export function installViewportInput(
     if (event.button !== 0) return;
     const tool = extensionTool();
     if (tool !== undefined) {
-      tool.onPointerDown?.(editorEvent(event, x, y), internals.context);
+      const down = editorEvent(event, x, y);
+      tool.onPointerDown?.(down, internals.context);
+      toolStroke = { tool, pointerId: event.pointerId, last: down };
+      canvas.setPointerCapture?.(event.pointerId);
+      event.preventDefault();
       return;
     }
     const layout = currentGizmoLayout(internals);
@@ -110,7 +124,9 @@ export function installViewportInput(
     if (!editing()) return;
     const tool = extensionTool();
     if (tool !== undefined) {
-      tool.onPointerMove?.(editorEvent(event, x, y), internals.context);
+      const moved = editorEvent(event, x, y);
+      if (toolStroke !== null && toolStroke.pointerId === event.pointerId) toolStroke.last = moved;
+      tool.onPointerMove?.(moved, internals.context);
       return;
     }
     if (gizmo !== null) {
@@ -135,11 +151,25 @@ export function installViewportInput(
     ui.hoveredHandle.value = layout === null ? null : hitHandle(layout, { x, y })?.id ?? null;
   };
 
+  /** Ends the running tool stroke (its gesture becomes one undo step); true when there was one. */
+  const endToolStroke = (up?: EditorPointerEvent): boolean => {
+    if (toolStroke === null) return false;
+    const { tool, last } = toolStroke;
+    toolStroke = null;
+    tool.onPointerUp?.(up ?? { ...last, buttons: 0 }, internals.context);
+    return true;
+  };
+
   const onUp = (event: PointerEvent) => {
     const { x, y } = local(event);
     if (cameraDrag) {
       cameraDrag = false;
       camera.pointerUp();
+      return;
+    }
+    // Before the tool lookup: the stroke ends even when the tool or mode changed mid-stroke.
+    if (toolStroke !== null && toolStroke.pointerId === event.pointerId) {
+      endToolStroke(editorEvent(event, x, y));
       return;
     }
     const tool = extensionTool();
@@ -174,6 +204,20 @@ export function installViewportInput(
     applyClick(session.selection, uid !== null && entityByUid(host.world, uid) ? uid : null, mode);
   };
 
+  /** Pointer cancelled or capture lost (released outside the window, a panel took it). */
+  const onPointerLost = (event: PointerEvent) => {
+    if (cameraDrag) {
+      cameraDrag = false;
+      camera.pointerUp();
+    }
+    if (toolStroke !== null && toolStroke.pointerId === event.pointerId) endToolStroke();
+    if (gizmo !== null) {
+      if (event.type === "pointercancel") gizmo.cancel();
+      else gizmo.end();
+      gizmo = null;
+    }
+  };
+
   const onWheel = (event: WheelEvent) => {
     if (!editing()) return;
     const { x, y } = local(event);
@@ -187,10 +231,16 @@ export function installViewportInput(
   canvas.addEventListener("pointerdown", onDown);
   canvas.addEventListener("pointermove", onMove);
   canvas.addEventListener("pointerup", onUp);
+  canvas.addEventListener("pointercancel", onPointerLost);
+  canvas.addEventListener("lostpointercapture", onPointerLost);
   canvas.addEventListener("wheel", onWheel, { passive: false });
   canvas.addEventListener("contextmenu", onContextMenu);
+  const stopModeWatch = effect(() => {
+    if (session.mode.value !== "edit") untracked(() => endToolStroke());
+  });
   return {
     cancelDrag() {
+      if (endToolStroke()) return true;
       if (gizmo === null && press === null) return false;
       gizmo?.cancel();
       gizmo = null;
@@ -202,15 +252,22 @@ export function installViewportInput(
       canvas.removeEventListener("pointerdown", onDown);
       canvas.removeEventListener("pointermove", onMove);
       canvas.removeEventListener("pointerup", onUp);
+      canvas.removeEventListener("pointercancel", onPointerLost);
+      canvas.removeEventListener("lostpointercapture", onPointerLost);
       canvas.removeEventListener("wheel", onWheel);
       canvas.removeEventListener("contextmenu", onContextMenu);
+      stopModeWatch();
+      endToolStroke();
     },
   };
 }
 
 /** The installed viewport input. */
 export interface ViewportInput {
-  /** Cancels a running gizmo drag or box (Esc); true when there was one. */
+  /**
+   * Ends a running tool stroke (kept as one undo step), or cancels a running gizmo drag or box
+   * (Esc); true when there was one.
+   */
   cancelDrag(): boolean;
   dispose(): void;
 }

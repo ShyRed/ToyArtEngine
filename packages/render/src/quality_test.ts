@@ -27,6 +27,13 @@ Deno.test("qualitySettings: the §8.4 table exactly", () => {
   assertEquals(row("drawDistanceScale"), [0.6, 0.8, 1]);
 });
 
+Deno.test("qualitySettings: decorDensity (M11 §11.4) is 0.25 / 0.6 / 1; tufts keep scatterDensity", () => {
+  const row = (key: "decorDensity" | "scatterDensity") =>
+    QUALITY_LEVELS.map((level) => qualitySettings(level)[key]);
+  assertEquals(row("decorDensity"), [0.25, 0.6, 1]);
+  assertEquals(row("scatterDensity"), [1 / 6, 0.5, 1], "M03 values unchanged (Visual Baselines)");
+});
+
 Deno.test("qualitySettings: the returned settings are frozen and shared", () => {
   const high = qualitySettings("high");
   assertEquals(Object.isFrozen(high), true);

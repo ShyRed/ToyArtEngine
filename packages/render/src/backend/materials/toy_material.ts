@@ -24,11 +24,28 @@ import type { ParticleVertexStage } from "../seams.ts";
 import type { Texture, Tsl, TslNode } from "../three_types.ts";
 import { buildDetailNodes, type DetailContext } from "./detail/detail_node.ts";
 import { oklabNodes } from "./oklab_nodes.ts";
+import { INSTANCE_TINT_ATTRIBUTE } from "../generated/generated_attributes.ts";
+import { TOY_BIND_POSITION_ATTRIBUTE } from "./toy_attributes.ts";
+
+export { TOY_BIND_POSITION_ATTRIBUTE } from "./toy_attributes.ts";
 import type { ToyMaterialUniforms } from "./toy_material_uniforms.ts";
 import type { ToySharedUniforms } from "./toy_uniforms.ts";
+import type { GeneratedVertexStage } from "../generated/generated_vertex.ts";
 
-/** A graph kind: the material key kinds plus `tuft` (felt tufts, §9.4). */
-export type ToyGraphKind = ToyMaterialKind | "tuft";
+/**
+ * A graph kind: the material key kinds plus `tuft` (felt tufts, §9.4) and, since M11, the
+ * `generated` attribute-set variants (vertex colors, sway; `generatedInstanced` adds the instance
+ * tint and the distance fade; M11 §11.2).
+ */
+export type ToyGraphKind = ToyMaterialKind | "tuft" | "generated" | "generatedInstanced";
+
+/** True for the M11 generated kinds (they read the `color` and `sway` attributes). */
+export function isGeneratedKind(kind: ToyGraphKind): boolean {
+  return kind === "generated" || kind === "generatedInstanced";
+}
+
+/** Generated vertex colors (linear sRGB, Palette Slot color × shade; M11 §11.2). */
+export const GENERATED_COLOR_ATTRIBUTE = "color";
 
 /** Which graph a ToyMaterial uses; all materials with equal GraphKey have identical shader source. */
 export interface GraphKey {
@@ -48,8 +65,6 @@ export const PARTICLE_COLOR_ATTRIBUTE = "particleColor";
 export const EDGE_BAND_ATTRIBUTE = "edgeBand";
 /** Optional cutout pattern weights (dots, stripes, swirls); absent = no pattern. */
 export const CUTOUT_PATTERN_ATTRIBUTE = "cutoutPattern";
-/** Bind-pose position in the unit box (M04 §12.4); every mesh-kind geometry carries it. */
-export const TOY_BIND_POSITION_ATTRIBUTE = "toyBindPosition";
 /** Edge length of one placeholder checker cell, meters (M04 §12.7). */
 export const PLACEHOLDER_CHECKER_M = 0.25;
 
@@ -63,6 +78,8 @@ export function graphRecipe(family: MaterialFamilyId, kind: ToyGraphKind): Detai
   switch (kind) {
     case "solid":
     case "solidTextured":
+    case "generated":
+    case "generatedInstanced":
       return FAMILY_DETAIL_RECIPE[family];
     case "cutoutFront":
     case "cutoutEdge":
@@ -107,6 +124,8 @@ export type TuftVertexStage = (params: { readonly tickTime: TslNode }) => {
 export interface ToyVertexStages {
   readonly particle: ParticleVertexStage | null;
   readonly tuft: TuftVertexStage | null;
+  /** Since M11: sway and fade of the generated kinds (absent or null: static). */
+  readonly generated?: GeneratedVertexStage | null;
 }
 
 /** Per-material inputs of a graph beyond its uniforms. */
@@ -136,7 +155,12 @@ export function buildToyGraph(
   const lab = oklabNodes(tsl);
   const particle = key.kind === "particleSolid" || key.kind === "particlePaper" ||
     key.kind === "particleEmissive";
-  const base = m.baseColor;
+  const generated = isGeneratedKind(key.kind);
+  const instanced = key.kind === "generatedInstanced";
+  // Generated meshes: base color = vertex color × the material's tint (M11 §11.2).
+  const base = generated
+    ? attribute(GENERATED_COLOR_ATTRIBUTE, "vec3").mul(m.baseColor)
+    : m.baseColor;
 
   let positionNode: TslNode | null = null;
   // Particle emission is the particle's own color (its diffuse color comes from instanceColor).
@@ -153,10 +177,15 @@ export function buildToyGraph(
     if (key.kind === "particleEmissive") twinkle = stage?.twinkle ?? null;
   } else if (key.kind === "tuft") {
     positionNode = stages.tuft?.({ tickTime: shared.tickTime }).positionNode ?? null;
+  } else if (generated) {
+    positionNode = stages.generated?.({ tickTime: shared.tickTime, instanced }).positionNode ??
+      null;
   }
 
   const local = isMeshKind(key.kind)
     ? attribute(TOY_BIND_POSITION_ATTRIBUTE, "vec3")
+    : generated
+    ? tsl.positionGeometry
     : positionLocal;
   const height01 = local.y.add(0.5).saturate();
   const context: DetailContext = {
@@ -177,11 +206,17 @@ export function buildToyGraph(
   let color = lab.toOklab(base);
   const hue = lab.hueDeg(color);
   const towardViolet = fract(hue.negate().add(270 + 540).div(360)).mul(360).sub(180);
-  const shiftLimit = shared.gradientHueShiftDeg.mul(height01.oneMinus());
+  // Generated meshes carry their vertical gradient in the vertex shade (M11 §3.4): no second one.
+  const shiftLimit = generated ? tsl.float(0) : shared.gradientHueShiftDeg.mul(height01.oneMinus());
   let hueShift = towardViolet.clamp(shiftLimit.negate(), shiftLimit);
   if (detail.hueDeg !== null) hueShift = hueShift.add(detail.hueDeg);
+  const tint = instanced ? attribute(INSTANCE_TINT_ATTRIBUTE, "vec2") : null;
+  if (tint !== null) hueShift = hueShift.add(tint.y);
   color = lab.rotateHue(color, hueShift);
-  const lightness = mix(shared.gradientBottom, shared.gradientTop, height01)
+  const gradient = generated
+    ? tint?.x ?? tsl.float(0)
+    : mix(shared.gradientBottom, shared.gradientTop, height01);
+  const lightness = gradient
     .add(edgeHighlight(tsl, shared))
     .add(detail.albedoL)
     .add(patternLightness(tsl, key));

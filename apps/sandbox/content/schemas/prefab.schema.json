@@ -62,6 +62,9 @@
         "joint": {
           "$ref": "#/$defs/component.joint"
         },
+        "kitGrid": {
+          "$ref": "#/$defs/component.kitGrid"
+        },
         "lean": {
           "$ref": "#/$defs/component.lean"
         },
@@ -121,6 +124,9 @@
         },
         "readability": {
           "$ref": "#/$defs/component.readability"
+        },
+        "recipe": {
+          "$ref": "#/$defs/component.recipe"
         },
         "respawn": {
           "$ref": "#/$defs/component.respawn"
@@ -1848,6 +1854,88 @@
         }
       }
     },
+    "component.kitGrid": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Painted Kit Pieces of one Kit Set on one plane; auto-tiling is derived from the cells.",
+      "properties": {
+        "cellSize": {
+          "type": "number",
+          "description": "Grid cell size. Unit: m.",
+          "maximum": 8,
+          "minimum": 0.25
+        },
+        "cells": {
+          "type": "array",
+          "description": "Occupied cells, sorted by (y, z, x), unique.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "piece": {
+                "description": "auto uses the Kit Set's piece.",
+                "enum": [
+                  "auto",
+                  "floor",
+                  "wall",
+                  "corner",
+                  "ramp",
+                  "stair",
+                  "roof",
+                  "fence",
+                  "path"
+                ]
+              },
+              "rotation": {
+                "type": "integer",
+                "description": "Quarter turns about the plane normal (none tiling and ramp, stair, roof).",
+                "maximum": 3,
+                "minimum": 0
+              },
+              "x": {
+                "type": "integer",
+                "maximum": 4095,
+                "minimum": -4096
+              },
+              "y": {
+                "type": "integer",
+                "maximum": 4095,
+                "minimum": -4096
+              },
+              "z": {
+                "type": "integer",
+                "maximum": 4095,
+                "minimum": -4096
+              }
+            }
+          },
+          "maxItems": 65536
+        },
+        "kit": {
+          "type": "string",
+          "description": "Kit Set name (a kitPiece Generator Preset)."
+        },
+        "layerHeight": {
+          "type": "number",
+          "description": "Height step between y layers (xz only). Unit: m.",
+          "maximum": 8,
+          "minimum": 0.1
+        },
+        "plane": {
+          "description": "Paint plane: xz for top-down and 3D Levels, xy at a depth layer for side-scrollers.",
+          "enum": [
+            "xz",
+            "xy"
+          ]
+        },
+        "seed": {
+          "type": "integer",
+          "description": "Variant seed of the cells.",
+          "maximum": 4294967295,
+          "minimum": 0
+        }
+      }
+    },
     "component.lean": {
       "type": "object",
       "additionalProperties": false,
@@ -2717,6 +2805,100 @@
         }
       }
     },
+    "component.recipe": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A Recipe placed at the Entity; its generated content is derived render state.",
+      "properties": {
+        "avoid": {
+          "description": "auto: keep scatter clear of colliders, spawn points and Kit Grid cells.",
+          "enum": [
+            "auto",
+            "none"
+          ]
+        },
+        "overrides": {
+          "type": "object",
+          "additionalProperties": {
+            "oneOf": [
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "kind": {
+                    "const": "number"
+                  },
+                  "value": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "kind"
+                ]
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "kind": {
+                    "const": "string"
+                  },
+                  "value": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind"
+                ]
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "kind": {
+                    "const": "boolean"
+                  },
+                  "value": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "kind"
+                ]
+              }
+            ]
+          },
+          "description": "Param overrides: \"param\", \"<stepId>.<param>\" or \"<recipeName>.<param>\" to a typed value."
+        },
+        "recipe": {
+          "type": "string",
+          "description": "Recipe name; empty generates nothing."
+        },
+        "seed": {
+          "type": "integer",
+          "description": "The Recipe seed.",
+          "maximum": 4294967295,
+          "minimum": 0
+        },
+        "size": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Area for step Recipes in local XZ (y is the Z extent). Unit: m.",
+          "properties": {
+            "x": {
+              "type": "number"
+            },
+            "y": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "x",
+            "y"
+          ]
+        }
+      }
+    },
     "component.respawn": {
       "type": "object",
       "additionalProperties": false,
@@ -3444,6 +3626,16 @@
             }
           ]
         },
+        "kitGrid": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.kitGrid"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "lean": {
           "anyOf": [
             {
@@ -3638,6 +3830,16 @@
           "anyOf": [
             {
               "$ref": "#/$defs/patch.readability"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "recipe": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.recipe"
             },
             {
               "type": "null"
@@ -5429,6 +5631,88 @@
         }
       }
     },
+    "patch.kitGrid": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Painted Kit Pieces of one Kit Set on one plane; auto-tiling is derived from the cells.",
+      "properties": {
+        "cellSize": {
+          "type": "number",
+          "description": "Grid cell size. Unit: m.",
+          "maximum": 8,
+          "minimum": 0.25
+        },
+        "cells": {
+          "type": "array",
+          "description": "Occupied cells, sorted by (y, z, x), unique.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "piece": {
+                "description": "auto uses the Kit Set's piece.",
+                "enum": [
+                  "auto",
+                  "floor",
+                  "wall",
+                  "corner",
+                  "ramp",
+                  "stair",
+                  "roof",
+                  "fence",
+                  "path"
+                ]
+              },
+              "rotation": {
+                "type": "integer",
+                "description": "Quarter turns about the plane normal (none tiling and ramp, stair, roof).",
+                "maximum": 3,
+                "minimum": 0
+              },
+              "x": {
+                "type": "integer",
+                "maximum": 4095,
+                "minimum": -4096
+              },
+              "y": {
+                "type": "integer",
+                "maximum": 4095,
+                "minimum": -4096
+              },
+              "z": {
+                "type": "integer",
+                "maximum": 4095,
+                "minimum": -4096
+              }
+            }
+          },
+          "maxItems": 65536
+        },
+        "kit": {
+          "type": "string",
+          "description": "Kit Set name (a kitPiece Generator Preset)."
+        },
+        "layerHeight": {
+          "type": "number",
+          "description": "Height step between y layers (xz only). Unit: m.",
+          "maximum": 8,
+          "minimum": 0.1
+        },
+        "plane": {
+          "description": "Paint plane: xz for top-down and 3D Levels, xy at a depth layer for side-scrollers.",
+          "enum": [
+            "xz",
+            "xy"
+          ]
+        },
+        "seed": {
+          "type": "integer",
+          "description": "Variant seed of the cells.",
+          "maximum": 4294967295,
+          "minimum": 0
+        }
+      }
+    },
     "patch.lean": {
       "type": "object",
       "additionalProperties": false,
@@ -6319,6 +6603,91 @@
         }
       }
     },
+    "patch.recipe": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A Recipe placed at the Entity; its generated content is derived render state.",
+      "properties": {
+        "avoid": {
+          "description": "auto: keep scatter clear of colliders, spawn points and Kit Grid cells.",
+          "enum": [
+            "auto",
+            "none"
+          ]
+        },
+        "overrides": {
+          "type": "object",
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "kind": {
+                    "const": "number"
+                  },
+                  "value": {
+                    "type": "number"
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "kind": {
+                    "const": "string"
+                  },
+                  "value": {
+                    "type": "string"
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "kind": {
+                    "const": "boolean"
+                  },
+                  "value": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            ]
+          },
+          "description": "Param overrides: \"param\", \"<stepId>.<param>\" or \"<recipeName>.<param>\" to a typed value."
+        },
+        "recipe": {
+          "type": "string",
+          "description": "Recipe name; empty generates nothing."
+        },
+        "seed": {
+          "type": "integer",
+          "description": "The Recipe seed.",
+          "maximum": 4294967295,
+          "minimum": 0
+        },
+        "size": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Area for step Recipes in local XZ (y is the Z extent). Unit: m.",
+          "properties": {
+            "x": {
+              "type": "number"
+            },
+            "y": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "x",
+            "y"
+          ]
+        }
+      }
+    },
     "patch.respawn": {
       "type": "object",
       "additionalProperties": false,
@@ -7041,6 +7410,16 @@
             }
           ]
         },
+        "kitGrid": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.kitGrid"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "lean": {
           "anyOf": [
             {
@@ -7235,6 +7614,16 @@
           "anyOf": [
             {
               "$ref": "#/$defs/patch.readability"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "recipe": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.recipe"
             },
             {
               "type": "null"
@@ -7530,6 +7919,16 @@
             }
           ]
         },
+        "kitGrid": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.kitGrid"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "lean": {
           "anyOf": [
             {
@@ -7730,6 +8129,16 @@
             }
           ]
         },
+        "recipe": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.recipe"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "respawn": {
           "anyOf": [
             {
@@ -7908,6 +8317,9 @@
         "joint": {
           "$ref": "#/$defs/component.joint"
         },
+        "kitGrid": {
+          "$ref": "#/$defs/component.kitGrid"
+        },
         "lean": {
           "$ref": "#/$defs/component.lean"
         },
@@ -7967,6 +8379,9 @@
         },
         "readability": {
           "$ref": "#/$defs/component.readability"
+        },
+        "recipe": {
+          "$ref": "#/$defs/component.recipe"
         },
         "respawn": {
           "$ref": "#/$defs/component.respawn"
@@ -8210,6 +8625,16 @@
             }
           ]
         },
+        "kitGrid": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.kitGrid"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "lean": {
           "anyOf": [
             {
@@ -8404,6 +8829,16 @@
           "anyOf": [
             {
               "$ref": "#/$defs/patch.readability"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "recipe": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.recipe"
             },
             {
               "type": "null"

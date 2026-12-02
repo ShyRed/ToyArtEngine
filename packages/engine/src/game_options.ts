@@ -75,6 +75,14 @@ export interface GameOptionsBase {
   readonly styleLayers?: Readonly<Record<string, StyleOverride>>;
   /** Extra Cosmetic Generators for the "generators" Resource. */
   readonly generators?: readonly Generator[];
+  /**
+   * Worker factory for Games with their own Generators (M11 §7): `() => new Worker(new
+   * URL("./generation_worker.ts", import.meta.url), { type: "module" })`, where that module calls
+   * `serveGenerationWorker({ generators })` from `@toyart/procgen/worker`.
+   */
+  readonly generationWorker?: () => Worker;
+  /** Generation Pool size override; 0 runs generation inline (the headless default). */
+  readonly generationWorkers?: number;
   /** Actions, Axes and Bindings; merged over project.input per Action/Axis name (options win). */
   readonly input?: InputOptions;
   /** Default: "throw" headless, "pause" in browsers. */

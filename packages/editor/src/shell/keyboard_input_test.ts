@@ -70,3 +70,31 @@ Deno.test("F2 in Edit Mode renames and does not reach the dev keys on window", (
   pressKey(document, window, "F2");
   assertEquals(devToolsToggles, 1, "without the editor F2 toggles the dev tools");
 });
+
+Deno.test("the active tool's onKeyDown takes keys before the shortcuts (Kit brush R)", () => {
+  const ran: string[] = [];
+  const taken: string[] = [];
+  const internals = fakeInternals(ran);
+  const tool = {
+    name: "brush",
+    title: "Brush",
+    onKeyDown: (event: { code: string }) => {
+      taken.push(event.code);
+      return event.code === "KeyR";
+    },
+  };
+  Object.assign(internals.extensions, { tools: [tool] });
+  internals.ui.extensionTool.value = "brush";
+  const document = new EventTarget();
+  const window = new EventTarget();
+  const root = { contains: () => false } as unknown as HTMLElement;
+  const stop = installKeyboardInput(internals, document, root, () => false);
+  pressKey(document, window, "KeyR");
+  assertEquals([ran, taken], [[], ["KeyR"]], "R rotates the brush instead of picking Scale");
+  pressKey(document, window, "KeyW");
+  assertEquals(ran, ["editor.toolMove"], "keys the tool declines still run shortcuts");
+  internals.ui.extensionTool.value = null;
+  pressKey(document, window, "KeyR");
+  assertEquals(ran, ["editor.toolMove", "editor.toolScale"]);
+  stop();
+});

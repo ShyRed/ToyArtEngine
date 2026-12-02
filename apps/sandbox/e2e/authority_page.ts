@@ -9,6 +9,7 @@
 
 import type { Page } from "playwright";
 import type {} from "@toyart/engine"; // Window.__toyart
+import { TELEPORT_HINT_DISTANCE_M } from "@toyart/net";
 
 /** A World Position. */
 export interface Position {
@@ -80,8 +81,22 @@ export async function moveEntity(page: Page, uid: string, to: Position): Promise
   }, { stableId: uid, position: to });
 }
 
-/** Moves the page's Player Character with the `teleport` Console Command. */
+/**
+ * Moves the page's Player Character with the `teleport` Console Command. The jump must be longer
+ * than `TELEPORT_HINT_DISTANCE_M`: only then does replication send it with the teleport hint, and a
+ * shorter one is validated as movement, which the server corrects back (TAE8907 `speed`) unless
+ * the next owned update happens to come late enough.
+ */
 export async function teleportOwnTo(page: Page, to: Position): Promise<void> {
+  const from = await ownPosition(page);
+  const distance = Math.hypot(to.x - from.x, to.y - from.y, to.z - from.z);
+  if (distance <= TELEPORT_HINT_DISTANCE_M) {
+    throw new Error(
+      `teleport from ${JSON.stringify(from)} to ${JSON.stringify(to)} is ${
+        distance.toFixed(2)
+      } m, not past the ${TELEPORT_HINT_DISTANCE_M} m teleport hint: the server would correct it`,
+    );
+  }
   const result = await page.evaluate(async (wanted) => {
     const game = (globalThis as unknown as {
       game: { commands: { run(line: string): Promise<{ ok: boolean; message?: string }> } };
@@ -130,4 +145,36 @@ export async function reconnectNow(page: Page): Promise<void> {
       .room;
     room.reconnect?.();
   });
+}
+
+/**
+ * One line of the page's realtime and authority state for a failure report: `__toyart.room.state()`,
+ * the Level, the replicated record of the Entity `uid` (Owner, position, bound Entity) and the own
+ * Player Character's position. Never throws: a page that cannot answer says why.
+ */
+export async function describeAuthority(page: Page, uid: string): Promise<string> {
+  try {
+    return await page.evaluate((stableId) => {
+      // deno-lint-ignore no-window
+      const toyart = window.__toyart!;
+      const game = (globalThis as unknown as {
+        game: { world: { resource(name: "level"): { currentId: string | null } } };
+      }).game;
+      const record = toyart.room.entities().find((entry) => entry.stableId === stableId) ?? null;
+      const [own] = toyart.find({ with: ["playerInput", "transform"] });
+      const ownTransform = own === undefined
+        ? null
+        : (toyart.get(own, "transform") as { position: unknown }).position;
+      return JSON.stringify({
+        room: toyart.room.state(),
+        level: game.world.resource("level").currentId,
+        [stableId]: record === null
+          ? null
+          : { owner: record.owner, entity: record.entity, position: record.position },
+        own: ownTransform,
+      });
+    }, uid);
+  } catch (error) {
+    return `(no state: ${error instanceof Error ? error.message : String(error)})`;
+  }
 }

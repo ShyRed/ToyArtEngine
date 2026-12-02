@@ -16,7 +16,7 @@
  * @module
  */
 
-import { styleChannel, type StyleState } from "@toyart/style";
+import { type MaterialFamilyId, styleChannel, type StyleState } from "@toyart/style";
 import { detailFrequency, detailSeedOffset } from "../../materials/detail_params.ts";
 import {
   FAMILY_PARAM_INDEX as F,
@@ -32,7 +32,13 @@ import {
   type ToyMaterialFactory,
   type ToyMaterialHandle,
 } from "./material_class.ts";
-import { graphKeyOf, type ToyGraphKind, type TuftVertexStage } from "./toy_material.ts";
+import {
+  graphKeyOf,
+  isGeneratedKind,
+  type ToyGraphKind,
+  type TuftVertexStage,
+} from "./toy_material.ts";
+import type { GeneratedVertexStage } from "../generated/generated_vertex.ts";
 import { toyThree } from "./toy_three.ts";
 import { pulsePhaseSlot } from "../tick_phases.ts";
 import type { ToySharedUniforms } from "./toy_uniforms.ts";
@@ -46,6 +52,16 @@ export const MAX_IDLE_MATERIALS = 64;
 
 /** The Palette Slot of the placeholder checker's second color (M04 §12.7). */
 export const PLACEHOLDER_ACCENT = "hazard";
+
+/** The tint of generated materials: white, so the vertex colors show unchanged (M11 §11.2). */
+export const GENERATED_TINT = "#FFFFFF";
+
+/** Where generated content gets its materials (M11 §11.2); `toyMaterials.generatedMaterials()`. */
+export interface GeneratedMaterialSource {
+  /** The family's generated material, instanced (sway, tint, fade) or not (sway). */
+  acquire(family: MaterialFamilyId, instanced: boolean): Material;
+  release(material: Material): void;
+}
 
 /** Shortest emissive pulse period (s) the closed-form phase divides by. */
 const MIN_PULSE_PERIOD_S = 0.001;
@@ -79,6 +95,8 @@ export interface ToyMaterialsOptions {
   readonly particleStage?: ParticleVertexStage | null;
   /** Vertex stage of the tuft graph (stream D's `createTuftVertexStage`). Default: none (static). */
   readonly tuftStage?: TuftVertexStage | null;
+  /** Since M11: sway and fade of the generated kinds (`createGeneratedVertexStage`). Default: static. */
+  readonly generatedStage?: GeneratedVertexStage | null;
   /** Shared palette-reference resolver (one TAE4002 warning per unknown slot). */
   readonly colors?: ColorResolver;
   /**
@@ -127,7 +145,11 @@ export class ToyMaterials implements ToyMaterialsApi {
     this.#createMaterial = defineToyMaterialFactory(
       toyThree(three),
       shared,
-      { particle: options.particleStage ?? null, tuft: options.tuftStage ?? null },
+      {
+        particle: options.particleStage ?? null,
+        tuft: options.tuftStage ?? null,
+        generated: options.generatedStage ?? null,
+      },
     );
   }
 
@@ -164,6 +186,29 @@ export class ToyMaterials implements ToyMaterialsApi {
   }
 
   /**
+   * Since M11: the generated-content materials (§11.2): one `generated` (static batches) and one
+   * `generatedInstanced` material per Material Family, environment role, white tint (the vertex
+   * colors carry the Palette Slots).
+   */
+  generatedMaterials(): GeneratedMaterialSource {
+    return {
+      acquire: (family, instanced) =>
+        this.acquireEntry(
+          {
+            family,
+            colorRef: GENERATED_TINT,
+            roleClass: "environment",
+            parallaxLayer: -1,
+            rimScale: 1,
+            kind: "solid",
+          },
+          instanced ? "generatedInstanced" : "generated",
+        ).handle.material,
+      release: (material) => this.release(material),
+    };
+  }
+
+  /**
    * Like {@link acquire}, returning the cache entry (hulls read its base color uniform). `map` is
    * the texture of a `solidTextured` material, used only when the entry is created (the key's
    * `map` part names it, so one key always means one texture).
@@ -173,7 +218,9 @@ export class ToyMaterials implements ToyMaterialsApi {
     kind: ToyGraphKind = parts.kind,
     map: Texture | null = null,
   ): ToyMaterialEntry {
-    const key = kind === "tuft" ? `${materialKey(parts)}|tuft` : materialKey(parts);
+    const key = kind === "tuft" || isGeneratedKind(kind)
+      ? `${materialKey(parts)}|${kind}`
+      : materialKey(parts);
     let entry = this.#byKey.get(key);
     if (entry === undefined) {
       const ownMap = kind === "solidTextured" ? map : null;

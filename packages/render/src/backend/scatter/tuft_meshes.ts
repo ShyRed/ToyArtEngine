@@ -35,7 +35,7 @@ import {
   type ThreeWithExtras,
   withExtras,
 } from "../particles/three_extras.ts";
-import { TOY_BIND_POSITION_ATTRIBUTE } from "../materials/toy_material.ts";
+import { TOY_BIND_POSITION_ATTRIBUTE } from "../materials/toy_attributes.ts";
 import { buildTuftCluster } from "./tuft_geometry.ts";
 import { TUFT_PHASE_ATTRIBUTE } from "./tuft_vertex.ts";
 import { generatorsOf } from "./world_generators.ts";

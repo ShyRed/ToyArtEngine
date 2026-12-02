@@ -1,0 +1,24 @@
+{
+  "type": "recipe",
+  "formatVersion": 1,
+  "doc": "Meadow spacing for grass and flowers (clumped).",
+  "extends": null,
+  "generator": "decorScatter",
+  "generatorVersion": 1,
+  "name": "scatter.meadow",
+  "params": {
+    "clumpScale": 6,
+    "clumping": 0.3,
+    "density": 1,
+    "margin": 0.5,
+    "maxPoints": 20000,
+    "minDistance": 0.35
+  },
+  "seed": null,
+  "steps": [],
+  "tags": [
+    "scatter",
+    "grass",
+    "meadow"
+  ]
+}

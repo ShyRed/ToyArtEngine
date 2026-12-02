@@ -52,6 +52,10 @@ import {
   type EditorAutomationState,
   editorAutomationState,
 } from "./automation_editor.ts";
+import {
+  createGenerationAutomation,
+  type GenerationAutomationMember,
+} from "./automation_generation.ts";
 import type { EditorControlInternal } from "./editor/editor_control.ts";
 import { engineErrors } from "./engine_errors.ts";
 import type { GameBase, GameState } from "./game.ts";
@@ -99,7 +103,8 @@ export interface ToyArtAutomation
     UiAutomation,
     NetAutomation,
     RoomAutomationMember,
-    EditorAutomationMember {
+    EditorAutomationMember,
+    GenerationAutomationMember {
   /** API version; bumps on breaking changes. */
   readonly version: 1;
   /** A JSON snapshot: ready, lifecycle state, paused, Tick, Frame, time scale, backend, Entity count, fps. */
@@ -386,6 +391,7 @@ export function createAutomation(host: AutomationHost): ToyArtAutomation {
     ...createNetAutomation(host),
     ...createRoomAutomation(host),
     ...createEditorAutomation(host),
+    ...createGenerationAutomation(host, guard),
   };
   return automation;
 }

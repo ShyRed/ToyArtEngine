@@ -92,6 +92,7 @@ export class FrameWork {
     frame.origin = world.resource("floatingOrigin").position;
     this.#parts.sync.sync(frame);
     this.#parts.cutouts.sync(frame);
+    this.#parts.generated.sync(frame.origin);
   }
 
   /** `render.skinning`: samples the skinned model slots (after sync, M04 §12.6). */

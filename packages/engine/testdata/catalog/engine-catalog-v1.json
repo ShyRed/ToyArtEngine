@@ -1,0 +1,28 @@
+{
+  "type": "engineCatalog",
+  "formatVersion": 1,
+  "actions": [],
+  "assetTypes": [],
+  "behaviors": [],
+  "components": [],
+  "documentFormats": [],
+  "errors": [],
+  "events": [],
+  "generators": [
+    {
+      "doc": "Jittered-grid points.",
+      "name": "scatterPoints",
+      "params": {},
+      "version": 1
+    }
+  ],
+  "plugins": [
+    {
+      "dependsOn": [],
+      "doc": "Cosmetic Generators.",
+      "name": "procgen"
+    }
+  ],
+  "resources": [],
+  "systems": []
+}
