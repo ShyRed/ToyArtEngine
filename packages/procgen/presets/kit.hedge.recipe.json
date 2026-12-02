@@ -1,0 +1,26 @@
+{
+  "type": "recipe",
+  "formatVersion": 1,
+  "doc": "Kit Set: a felt hedge painted as a line.",
+  "extends": null,
+  "generator": "kitPiece",
+  "generatorVersion": 1,
+  "name": "kit.hedge",
+  "params": {
+    "bevel": 0.15,
+    "family": "felt",
+    "height": 0.9,
+    "mainSlot": "felt-grass",
+    "piece": "wall",
+    "thickness": 0.6,
+    "tiling": "line",
+    "trimSlot": "wood"
+  },
+  "seed": null,
+  "steps": [],
+  "tags": [
+    "kit",
+    "hedge",
+    "line"
+  ]
+}

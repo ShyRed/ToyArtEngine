@@ -1,0 +1,30 @@
+{
+  "type": "recipe",
+  "formatVersion": 1,
+  "doc": "A 2 × 2 m three-floor tower with a cone roof.",
+  "extends": null,
+  "generator": "building",
+  "generatorVersion": 1,
+  "name": "house.tower",
+  "params": {
+    "chimney": false,
+    "depth": 2,
+    "floorHeight": 1.4,
+    "floors": 3,
+    "kit": "kit.cottage",
+    "roof": "cone",
+    "roofPitch": 55,
+    "roofSlot": "sky-blue",
+    "trimSlot": "wood",
+    "wallSlot": "cream",
+    "width": 2,
+    "windowChance": 0.35
+  },
+  "seed": null,
+  "steps": [],
+  "tags": [
+    "house",
+    "building",
+    "tower"
+  ]
+}

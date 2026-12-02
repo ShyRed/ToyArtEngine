@@ -1,0 +1,32 @@
+{
+  "type": "recipe",
+  "formatVersion": 1,
+  "doc": "A round felt bush of a few lobes, 0.6–1.1 m.",
+  "extends": null,
+  "generator": "plant",
+  "generatorVersion": 1,
+  "name": "bush.round",
+  "params": {
+    "accentSlot": "mint",
+    "canopyCount": [
+      3,
+      5
+    ],
+    "canopyNoise": 0.08,
+    "canopyRadius": 0.6,
+    "canopySlot": "felt-grass",
+    "form": "bush",
+    "height": [
+      0.6,
+      1.1
+    ],
+    "trunkSlot": "wood"
+  },
+  "seed": null,
+  "steps": [],
+  "tags": [
+    "bush",
+    "plant",
+    "foliage"
+  ]
+}

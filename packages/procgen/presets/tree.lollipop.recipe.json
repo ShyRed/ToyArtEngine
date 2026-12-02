@@ -1,0 +1,35 @@
+{
+  "type": "recipe",
+  "formatVersion": 1,
+  "doc": "A lollipop tree: a straight trunk under a single felt ball.",
+  "extends": null,
+  "generator": "plant",
+  "generatorVersion": 1,
+  "name": "tree.lollipop",
+  "params": {
+    "accentSlot": "mint",
+    "branchLevels": 0,
+    "canopyCount": 1,
+    "canopyNoise": 0.03,
+    "canopyRadius": [
+      0.85,
+      1.05
+    ],
+    "canopyShape": "round",
+    "canopySlot": "felt-grass",
+    "form": "tree",
+    "height": [
+      2.8,
+      3.4
+    ],
+    "trunkRadius": 0.18,
+    "trunkSlot": "wood"
+  },
+  "seed": null,
+  "steps": [],
+  "tags": [
+    "tree",
+    "plant",
+    "foliage"
+  ]
+}

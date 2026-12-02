@@ -1,0 +1,24 @@
+{
+  "type": "recipe",
+  "formatVersion": 1,
+  "doc": "Kit Set: clay stairs, rotated by the brush.",
+  "extends": null,
+  "generator": "kitPiece",
+  "generatorVersion": 1,
+  "name": "kit.stairs",
+  "params": {
+    "bevel": 0.04,
+    "family": "clay",
+    "height": 0.6,
+    "mainSlot": "warm-gray",
+    "piece": "stair",
+    "tiling": "none",
+    "trimSlot": "wood"
+  },
+  "seed": null,
+  "steps": [],
+  "tags": [
+    "kit",
+    "stairs"
+  ]
+}

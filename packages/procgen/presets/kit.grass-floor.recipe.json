@@ -1,0 +1,25 @@
+{
+  "type": "recipe",
+  "formatVersion": 1,
+  "doc": "Kit Set: felt grass ground tiles, painted as an area.",
+  "extends": null,
+  "generator": "kitPiece",
+  "generatorVersion": 1,
+  "name": "kit.grass-floor",
+  "params": {
+    "bevel": 0.06,
+    "family": "felt",
+    "height": 0.25,
+    "mainSlot": "felt-grass",
+    "piece": "floor",
+    "tiling": "area",
+    "trimSlot": "soil"
+  },
+  "seed": null,
+  "steps": [],
+  "tags": [
+    "kit",
+    "floor",
+    "area"
+  ]
+}

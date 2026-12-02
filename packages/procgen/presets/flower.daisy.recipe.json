@@ -1,0 +1,25 @@
+{
+  "type": "recipe",
+  "formatVersion": 1,
+  "doc": "A 0.25 m daisy: cream petals around a yellow center on a felt stem.",
+  "extends": null,
+  "generator": "plant",
+  "generatorVersion": 1,
+  "name": "flower.daisy",
+  "params": {
+    "accentSlot": "cream",
+    "canopyCount": 3,
+    "canopySlot": "felt-grass",
+    "form": "flower",
+    "height": 0.25,
+    "trunkRadius": 0.012,
+    "trunkSlot": "sunflower"
+  },
+  "seed": null,
+  "steps": [],
+  "tags": [
+    "flower",
+    "plant",
+    "decor"
+  ]
+}

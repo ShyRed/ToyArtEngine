@@ -1,0 +1,106 @@
+{
+  "type": "recipe",
+  "formatVersion": 1,
+  "doc": "A 1.6 × 4 m plank bridge on two beams with rails.",
+  "extends": null,
+  "generator": "building",
+  "generatorVersion": 1,
+  "name": "bridge.plank",
+  "params": {
+    "chimney": false,
+    "depth": 4,
+    "floorHeight": 0.8,
+    "floors": 1,
+    "kit": "kit.wood-floor",
+    "roof": "flat",
+    "roofSlot": "wood",
+    "rules": [
+      {
+        "height": "0.5",
+        "op": "extrude",
+        "symbol": "Lot",
+        "then": "Bridge"
+      },
+      {
+        "axis": "y",
+        "op": "split",
+        "parts": [
+          {
+            "size": "0.3",
+            "then": "Beams"
+          },
+          {
+            "size": "1r",
+            "then": "Top"
+          }
+        ],
+        "symbol": "Bridge"
+      },
+      {
+        "at": "left",
+        "op": "attach",
+        "piece": "wall",
+        "symbol": "Beams",
+        "then": "BeamsRight"
+      },
+      {
+        "at": "right",
+        "op": "attach",
+        "piece": "wall",
+        "symbol": "BeamsRight"
+      },
+      {
+        "at": "left",
+        "op": "attach",
+        "piece": "fence",
+        "symbol": "Top",
+        "then": "TopRight"
+      },
+      {
+        "at": "right",
+        "op": "attach",
+        "piece": "fence",
+        "symbol": "TopRight",
+        "then": "Deck"
+      },
+      {
+        "axis": "z",
+        "op": "repeat",
+        "size": "0.5",
+        "symbol": "Deck",
+        "then": "Plank"
+      },
+      {
+        "axis": "z",
+        "op": "split",
+        "parts": [
+          {
+            "size": "0.42",
+            "then": "Board"
+          },
+          {
+            "size": "1r"
+          }
+        ],
+        "symbol": "Plank"
+      },
+      {
+        "at": "bottom",
+        "op": "attach",
+        "piece": "floor",
+        "symbol": "Board"
+      }
+    ],
+    "trimSlot": "wood",
+    "wallSlot": "dark-wood",
+    "width": 1.6,
+    "windowChance": 0
+  },
+  "seed": null,
+  "steps": [],
+  "tags": [
+    "bridge",
+    "building",
+    "village"
+  ]
+}
