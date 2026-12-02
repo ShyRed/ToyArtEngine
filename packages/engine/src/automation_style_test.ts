@@ -122,6 +122,14 @@ function fakeRenderer(): { renderer: Renderer; calls: string[] } {
       nodeBuilds: 120,
       pipelinesCreated: 40,
       materials: 17,
+      generated: {
+        batches: 0,
+        instances: 0,
+        visibleInstances: 0,
+        staticBatches: 0,
+        pendingJobs: 0,
+        appliedJobs: 0,
+      },
     },
     capture: () => Promise.reject(new Error("unused")),
     capturePixels: (options?: { deterministic?: boolean; width?: number; height?: number }) => {

@@ -31,6 +31,7 @@ import type { PostAddons } from "./three_types_post.ts";
 
 import type { EditorPicking } from "./editor_picking.ts";
 import type { EditorSeams } from "./editor_seams.ts";
+import type { GeneratedContentApi } from "./generated/generated_content.ts";
 import type { ThumbnailRenderer } from "./thumbnail_renderer.ts";
 import type { ViewOverride } from "../renderer.ts";
 
@@ -128,6 +129,8 @@ export interface RenderBackend {
   readonly picking: EditorPicking;
   /** Since M08: `thumbnail` (§14.3). */
   readonly thumbnails: ThumbnailRenderer;
+  /** Since M11: the generated content (§11; the `generatedContent` Resource reads it). */
+  readonly generated?: GeneratedContentApi;
   dispose(): void;
 }
 

@@ -1,0 +1,161 @@
+/**
+ * The drawables of generated content (M11 contract §11.2–§11.7): the {@link GeneratedSink} the
+ * trackers hand their placements to.
+ *
+ * - A placement with two or more instances becomes instanced batches (`instanced_batches.ts`); one
+ *   with a single instance joins its Chunk's Static Batch (`static_batches.ts`).
+ * - An owner's new content is applied by one task of the apply queue: it colors the new meshes in
+ *   slices of `GENERATION_APPLY_VERTICES`, then swaps the owner's draws in one step, so the old
+ *   content stays until the new one is complete. A newer update for the owner drops the task.
+ * - When the style uniforms change, every live mesh whose Palette Slots moved is recolored in
+ *   slices (recolor, never regenerate).
+ *
+ * @module
+ */
+
+import type { EntityId, Vec3, World } from "@toyart/core";
+import type { GenerationPool } from "@toyart/procgen";
+import type { ColorResolver } from "../color_resolver.ts";
+import type { GeneratedMaterialSource } from "../materials/toy_materials.ts";
+import type { Scene, ThreeModule } from "../three_types.ts";
+import { ApplyQueue, type ApplyTask, GENERATION_APPLY_VERTICES } from "./apply_queue.ts";
+import { GeneratedMeshCache, type MeshEntry, type PaletteFrame } from "./generated_mesh_cache.ts";
+import type { GeneratedOwner, GeneratedPlacement, GeneratedSink } from "./generated_types.ts";
+import { InstancedBatches } from "./instanced_batches.ts";
+import { TRANSFORM_FLOATS } from "./instance_data.ts";
+import { StaticBatches } from "./static_batches.ts";
+
+/** The Frame's palette plus the style uniforms revision (a change triggers the recolor check). */
+export interface RevisedPaletteFrame extends PaletteFrame {
+  readonly revision: number;
+}
+
+/** What {@link GeneratedDrawables} needs from the backend. */
+export interface GeneratedDrawablesContext {
+  readonly three: ThreeModule;
+  readonly world: World;
+  readonly scene: Scene;
+  readonly materials: GeneratedMaterialSource;
+  readonly colors: ColorResolver;
+  readonly palette: () => RevisedPaletteFrame;
+  readonly pool: () => GenerationPool;
+  /** Wall clock for budgets and debouncing, ms (default `performance.now`). */
+  readonly now?: () => number;
+  readonly decorDensity: number;
+}
+
+/** The generated draws of one backend (see the module doc). */
+export class GeneratedDrawables implements GeneratedSink {
+  readonly cache: GeneratedMeshCache;
+  readonly queue: ApplyQueue;
+  readonly instanced: InstancedBatches;
+  readonly statics: StaticBatches;
+  readonly #palette: () => RevisedPaletteFrame;
+  readonly #tasks = new Map<EntityId, ApplyTask>();
+  #revision = -1;
+
+  constructor(context: GeneratedDrawablesContext) {
+    const now = context.now ?? (() => performance.now());
+    this.#palette = context.palette;
+    this.cache = new GeneratedMeshCache(context.three, context.colors, context.palette);
+    this.queue = new ApplyQueue({ now });
+    this.instanced = new InstancedBatches(
+      context.three,
+      context.world,
+      context.scene,
+      context.materials,
+      this.cache,
+      context.decorDensity,
+    );
+    this.statics = new StaticBatches({
+      three: context.three,
+      scene: context.scene,
+      materials: context.materials,
+      cache: this.cache,
+      queue: this.queue,
+      pool: context.pool,
+      now,
+    });
+  }
+
+  setOwner(owner: GeneratedOwner, placements: readonly GeneratedPlacement[]): void {
+    this.#dropTask(owner.id);
+    const ready: { placement: GeneratedPlacement; entry: MeshEntry }[] = [];
+    const singles: GeneratedPlacement[] = [];
+    for (const placement of placements) {
+      const count = placement.transforms.length / TRANSFORM_FLOATS;
+      if (count >= 2) {
+        ready.push({ placement, entry: this.cache.acquire(placement.meshKey, placement.mesh) });
+      } else if (count === 1) singles.push(placement);
+    }
+    let released = false;
+    const release = () => {
+      if (released) return;
+      released = true;
+      for (const item of ready) this.cache.release(item.entry);
+    };
+    const task: ApplyTask = {
+      step: () => {
+        let budget = GENERATION_APPLY_VERTICES;
+        for (const item of ready) {
+          if (budget <= 0) return false;
+          budget -= this.cache.advanceColors(item.entry, budget);
+        }
+        if (!ready.every((item) => this.cache.isColored(item.entry))) return false;
+        released = true; // the instanced batches own the acquisitions now
+        this.instanced.show(owner, ready);
+        this.statics.setOwner(owner, singles);
+        this.#tasks.delete(owner.id);
+        return true;
+      },
+      cancel: release,
+    };
+    this.#tasks.set(owner.id, task);
+    this.queue.push(task);
+  }
+
+  removeOwner(owner: EntityId): void {
+    this.#dropTask(owner);
+    this.instanced.remove(owner);
+    this.statics.removeOwner(owner);
+  }
+
+  /** Each Frame: recolor check, Static Batch rebuilds, placement, then budgeted apply work. */
+  sync(origin: Readonly<Vec3>): void {
+    const revision = this.#palette().revision;
+    if (revision !== this.#revision) {
+      this.#revision = revision;
+      for (const entry of this.cache.refreshPalette()) {
+        this.queue.push({
+          step: () => {
+            this.cache.advanceColors(entry, GENERATION_APPLY_VERTICES);
+            return this.cache.isColored(entry);
+          },
+        });
+      }
+    }
+    this.statics.sync(origin);
+    this.instanced.sync(origin);
+    this.queue.run();
+  }
+
+  /** True while results wait to be applied or a Static Batch waits for its rebuild. */
+  get busy(): boolean {
+    return this.queue.pending > 0 || this.statics.busy;
+  }
+
+  /** Removes every draw and drops queued work. */
+  dispose(): void {
+    this.queue.clear();
+    this.#tasks.clear();
+    this.instanced.dispose();
+    this.statics.dispose();
+  }
+
+  #dropTask(owner: EntityId): void {
+    const task = this.#tasks.get(owner);
+    if (task === undefined) return;
+    this.#tasks.delete(owner);
+    this.queue.drop((queued) => queued === task);
+  }
+}

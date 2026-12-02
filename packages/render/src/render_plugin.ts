@@ -13,6 +13,7 @@
 
 import {
   definePlugin,
+  defineResource,
   type EntityId,
   isToyArtError,
   type Plugin,
@@ -38,6 +39,15 @@ import { RendererFacade } from "./renderer_facade.ts";
 import { renderSystems } from "./render_systems.ts";
 import { loadBackend } from "./backend/load_backend.ts";
 import { createRenderBackend } from "./backend/render_backend.ts";
+import type { GeneratedContentApi } from "./backend/generated/generated_content.ts";
+import { EMPTY_GENERATED_STATS } from "./backend/generated/generated_types.ts";
+
+declare module "@toyart/core" {
+  interface ResourceTypes {
+    /** Browser Games only (M11 §12.1). */
+    generatedContent: GeneratedContentApi;
+  }
+}
 
 /**
  * What render needs from physics, injected by engine so render never imports physics (M02 contract
@@ -191,10 +201,27 @@ function createBrowserRenderPlugin(options: RenderPluginOptions): RenderPlugin {
     doc: PLUGIN_DOC,
     components: RENDER_COMPONENTS,
     events: RENDER_EVENTS,
+    resources: [generatedContentResource(() => renderer.backendInstance?.generated ?? null)],
     systems: renderSystems(() => renderer.backendInstance),
   });
 
   return { ...plugin, renderer, start, stop };
+}
+
+/**
+ * Since M11 (§12.1): the Resource `generatedContent` of browser Games: `whenIdle()` waits until
+ * render has no generation job pending and no result waiting to be applied; `stats()` is
+ * `RenderStats.generated`. Before start (and after stop) it is idle with every count 0.
+ */
+function generatedContentResource(content: () => GeneratedContentApi | null) {
+  return defineResource("generatedContent", {
+    doc:
+      "Generated content of render (M11): whenIdle() after jobs and applies settle; stats() = renderer.stats.generated.",
+    create: (): GeneratedContentApi => ({
+      whenIdle: () => content()?.whenIdle() ?? Promise.resolve(),
+      stats: () => content()?.stats() ?? EMPTY_GENERATED_STATS,
+    }),
+  });
 }
 
 /** True when the page asks for reduced motion (renderer.shakeScale starts at 0 then). */

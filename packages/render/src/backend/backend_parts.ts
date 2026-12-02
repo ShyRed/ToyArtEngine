@@ -19,6 +19,9 @@ import { CutoutMeshes } from "./cutouts/cutout_meshes.ts";
 import { DebugDrawLayer } from "./debug_draw_three.ts";
 import { FogNode } from "./fog_node.ts";
 import { FrameStyle } from "./frame_style.ts";
+import { GeneratedContent } from "./generated/generated_content.ts";
+import type { RevisedPaletteFrame } from "./generated/generated_drawables.ts";
+import { createGeneratedVertexStage } from "./generated/generated_vertex.ts";
 import { GeometryCache } from "./geometry_cache.ts";
 import { LightingRig } from "./lighting_rig.ts";
 import { ToyMaterials } from "./materials/toy_materials.ts";
@@ -57,6 +60,8 @@ export interface BackendParts {
   readonly frameStyle: FrameStyle;
   readonly debugDraw: DebugDrawLayer;
   readonly captureTargets: CaptureTargets;
+  /** Since M11: Recipe and Kit Grid content (instanced batches, Static Batches; §11). */
+  readonly generated: GeneratedContent;
 }
 
 /** What {@link createBackendParts} needs besides the three module and the renderer. */
@@ -90,10 +95,12 @@ export function createBackendParts(
   const shared = styleUniforms.shared;
   const geometries = new GeometryCache(three);
   const phases = new TickPhases();
+  const generatedStage = createGeneratedVertexStage(three);
   const materials = new ToyMaterials(three, shared, {
     materialClass: settings.materialClass,
     pulsePhases: phases.frame,
     particleStage: createParticleVertexStage(three),
+    generatedStage: generatedStage.stage,
     colors,
   });
   const sync = new RenderSync(three, world, scene, geometries, materials, {
@@ -137,7 +144,33 @@ export function createBackendParts(
     frameStyle: new FrameStyle(postUniforms, sky, fog),
     debugDraw: new DebugDrawLayer(three, debugScene, colors),
     captureTargets: new CaptureTargets(three),
+    generated: new GeneratedContent({
+      three,
+      world,
+      scene,
+      materials: materials.generatedMaterials(),
+      colors,
+      palette: paletteFrameOf(world, styleUniforms),
+      quality: settings,
+      setCullDistance: (cull) => generatedStage.setCullDistance(cull),
+    }),
   };
+}
+
+/** The Frame's palette for generated colors, as one reused view (no object per call). */
+function paletteFrameOf(world: World, uniforms: StyleUniforms): () => RevisedPaletteFrame {
+  const frame: RevisedPaletteFrame = {
+    get style() {
+      return world.resource("style");
+    },
+    get framePalette() {
+      return uniforms.framePalette;
+    },
+    get revision() {
+      return uniforms.revision;
+    },
+  };
+  return () => frame;
 }
 
 /** Subscribes render sync, the cutouts and the light pool to the World. Call outside phases. */
@@ -158,5 +191,6 @@ export function disposeBackendParts(parts: BackendParts): void {
   parts.materials.dispose();
   parts.geometries.dispose();
   parts.captureTargets.dispose();
+  parts.generated.dispose();
   parts.counters.dispose();
 }
