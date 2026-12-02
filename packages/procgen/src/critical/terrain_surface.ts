@@ -86,7 +86,12 @@ export function addTerrainSurface(
 function addMixedCell(
   builder: MeshBuilder,
   terrain: TerrainField,
-  cell: { readonly x0: number; readonly z0: number; readonly width: number; readonly depth: number },
+  cell: {
+    readonly x0: number;
+    readonly z0: number;
+    readonly width: number;
+    readonly depth: number;
+  },
   corners: readonly number[],
   bevel: number,
 ): void {

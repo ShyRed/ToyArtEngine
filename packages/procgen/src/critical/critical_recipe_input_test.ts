@@ -112,7 +112,10 @@ const library = createRecipeLibrary([
 
 Deno.test("instances sit on the terrain and keep clear of proxies and walls", () => {
   const input = critical();
-  const output = runRecipe({ library, generators }, "yard.test", { seed: 5, input: { critical: input } });
+  const output = runRecipe({ library, generators }, "yard.test", {
+    seed: 5,
+    input: { critical: input },
+  });
   assertEquals(output.data.ground, input.ground, "the supplied critical step is the output");
   const transforms = output.batches[0].transforms;
   assert(transforms.length / 5 > 1000);
@@ -137,7 +140,11 @@ Deno.test("criticalAvoidShapes: one circle per proxy, one rect per wall run", ()
 
 Deno.test("decorScatter onLayout: avoid, only and any", () => {
   const layout = room();
-  const input = { size: { x: 64, y: 64 }, avoid: [], critical: { rooms: { kind: "layout", data: layout } } };
+  const input = {
+    size: { x: 64, y: 64 },
+    avoid: [],
+    critical: { rooms: { kind: "layout", data: layout } },
+  };
   const walkable = (points: ScatterPoints) => {
     const flags: boolean[] = [];
     for (let i = 0; i < points.ranks.length; i++) {

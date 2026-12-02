@@ -11,8 +11,8 @@ import {
   createSimulation,
   type CriticalChunk,
   type CriticalDataStore,
-  defineResource,
   definePlugin,
+  defineResource,
   type TerrainField,
 } from "@toyart/core";
 import {

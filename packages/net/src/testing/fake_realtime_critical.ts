@@ -9,11 +9,7 @@
  * @module
  */
 
-import type {
-  CriticalOutput,
-  CriticalParams,
-  ToClientMessage,
-} from "../generated/protocol.g.ts";
+import type { CriticalOutput, CriticalParams, ToClientMessage } from "../generated/protocol.g.ts";
 import type { FakePlayer, FakeRoom } from "./fake_realtime_room.ts";
 
 /** How the fake answers a preview: a result, or null for no answer (the request times out). */

@@ -12,8 +12,8 @@ import { encodePayload } from "../game/descriptors.ts";
 import {
   type CriticalOutput,
   type GameplayObject as WireGameplayObject,
-  type LayoutRoom,
   LayoutDataDescriptor,
+  type LayoutRoom,
   PlacementDataDescriptor,
   type ProxyShape,
   TerrainDataDescriptor,

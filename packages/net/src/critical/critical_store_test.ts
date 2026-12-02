@@ -81,10 +81,15 @@ Deno.test("with the net Plugin the Resource reads the client's Critical Data", a
       revision: 1,
       recipe: "yard.sample",
       outputs: [
-        criticalOutput("ground", "terrain", 200, encodeTerrainData({
-          samples: 2,
-          heights: [2, 2, 2, 2],
-        })),
+        criticalOutput(
+          "ground",
+          "terrain",
+          200,
+          encodeTerrainData({
+            samples: 2,
+            heights: [2, 2, 2, 2],
+          }),
+        ),
       ],
     });
     const critical = game.world.resource("criticalData");
