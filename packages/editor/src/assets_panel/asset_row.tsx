@@ -70,7 +70,7 @@ export function AssetRow(props: {
   const { item } = props;
   return (
     <li
-      draggable={isPlaceable(item.type)}
+      draggable={isPlaceable(item.type) || item.type === "recipe"}
       onDragStart={(event) =>
         event.dataTransfer?.setData(
           ASSET_DRAG_TYPE,

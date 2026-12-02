@@ -2,7 +2,8 @@
 /**
  * The gizmo SVG (EDT-04, M08 §7, ADR 0064): one `<svg>` in the editor layer drawing the current
  * layout (axes red/green/blue, the hovered handle in the accent colour), extension gizmos of the
- * selected Entity's Components, and the box-select rectangle. Handles carry `data-editor-gizmo`.
+ * selected Entity's Components, the active tool's overlay (the Kit brush's hover cell) and the
+ * box-select rectangle. Handles carry `data-editor-gizmo`.
  * The view takes no pointer events; the viewport input hit-tests the same layout.
  *
  * @module
@@ -28,6 +29,9 @@ export function GizmoView({ internals }: { readonly internals: SessionInternals 
   const extensionGizmos = entity === undefined
     ? []
     : internals.extensions.gizmos.filter((gizmo) => Object.hasOwn(entity, gizmo.component));
+  const activeTool = ui.extensionTool.value === null
+    ? undefined
+    : internals.extensions.tools.find((tool) => tool.name === ui.extensionTool.value);
   return (
     <svg class="tae-gizmos" aria-hidden="true">
       {layout?.handles.map((handle) => {
@@ -72,6 +76,11 @@ export function GizmoView({ internals }: { readonly internals: SessionInternals 
             {gizmo.render({ uid: primary, context: internals.context })}
           </g>
         ))}
+      {activeTool?.overlay === undefined ? null : (
+        <g data-editor-gizmo={`tool.${activeTool.name}`}>
+          {activeTool.overlay(internals.context)}
+        </g>
+      )}
       {box === null ? null : (
         <rect
           x={box.x}

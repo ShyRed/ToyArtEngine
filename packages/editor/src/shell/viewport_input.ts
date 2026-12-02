@@ -59,7 +59,10 @@ export function installViewportInput(
   const onDown = (event: PointerEvent) => {
     if (!editing()) return;
     const { x, y } = local(event);
-    if (camera.pointerDown({ x, y, button: event.button, altKey: event.altKey })) {
+    const toolTakesAlt = event.button === 0 && extensionTool()?.capturesAltDrag === true;
+    if (
+      !toolTakesAlt && camera.pointerDown({ x, y, button: event.button, altKey: event.altKey })
+    ) {
       cameraDrag = true;
       canvas.setPointerCapture?.(event.pointerId);
       event.preventDefault();

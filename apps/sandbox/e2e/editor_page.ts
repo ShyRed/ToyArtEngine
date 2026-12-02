@@ -8,7 +8,7 @@
  */
 
 import type { Page } from "playwright";
-import type { EditorTestState } from "@toyart/engine"; // also brings the Window.__toyart declaration
+import type { EditorTestState, KitBrushTestState } from "@toyart/engine"; // also brings the Window.__toyart declaration
 
 /** The editor root (one element, M08 §21.4). */
 export const EDITOR_ROOT = "[data-toyart-editor]";
@@ -187,4 +187,128 @@ export async function frameSelection(page: Page): Promise<void> {
       requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
     )
   );
+}
+
+/** A Kit Grid cell key. */
+export interface CellKey {
+  readonly x: number;
+  readonly y: number;
+  readonly z: number;
+}
+
+/** `__toyart.editor.kitBrush()` (M11 §13.1). */
+export function kitBrush(page: Page): Promise<KitBrushTestState> {
+  // deno-lint-ignore no-window
+  return page.evaluate(() => window.__toyart!.editor.kitBrush());
+}
+
+/** The cell the Kit brush hovers with the pointer at page point (x, y), or null. */
+export async function hoverCellAt(page: Page, x: number, y: number): Promise<CellKey | null> {
+  await page.mouse.move(x, y);
+  return (await kitBrush(page)).hover;
+}
+
+/** The screen layout of the brush's cells in an orthographic top view (page coordinates). */
+export interface CellGrid {
+  /** A cell and the page point at its centre. */
+  readonly origin: { readonly cell: CellKey; readonly x: number; readonly y: number };
+  /** Page px per cell along screen x (sign: + when cell x grows to the right). */
+  readonly stepX: number;
+  /** Page px per cell along screen y (sign: + when cell z grows downwards). */
+  readonly stepY: number;
+}
+
+/**
+ * Measures the cell under page point `start` and the cell size on screen by moving the pointer
+ * pixel by pixel until the hovered cell changes on each side, along both screen axes.
+ */
+export async function measureCellGrid(
+  page: Page,
+  start: { x: number; y: number },
+  limit = 200,
+): Promise<CellGrid> {
+  const cell = await hoverCellAt(page, start.x, start.y);
+  if (cell === null) throw new Error("no cell under the canvas centre");
+  const same = (other: CellKey | null) =>
+    other !== null && other.x === cell.x && other.y === cell.y && other.z === cell.z;
+  /** The last pixel offset along (dx, dy) still in the start cell, and the cell after it. */
+  const edge = async (dx: number, dy: number) => {
+    const probe = (offset: number) =>
+      hoverCellAt(page, start.x + dx * offset, start.y + dy * offset);
+    // Double the offset until the cell changes, then bisect: few pointer moves per edge.
+    let inside = 0;
+    let outside = 1;
+    let next = await probe(outside);
+    while (same(next)) {
+      inside = outside;
+      outside *= 2;
+      if (outside > limit) throw new Error(`the cell did not change within ${limit} px`);
+      next = await probe(outside);
+    }
+    while (outside - inside > 1) {
+      const middle = Math.floor((inside + outside) / 2);
+      const cellAtMiddle = await probe(middle);
+      if (same(cellAtMiddle)) inside = middle;
+      else [outside, next] = [middle, cellAtMiddle];
+    }
+    return { offset: inside, next };
+  };
+  const right = await edge(1, 0);
+  const left = await edge(-1, 0);
+  const down = await edge(0, 1);
+  const up = await edge(0, -1);
+  const width = right.offset + left.offset + 1;
+  const height = down.offset + up.offset + 1;
+  if (right.next?.z !== cell.z || down.next?.x !== cell.x) {
+    throw new Error("the top view does not map screen x to cell x and screen y to cell z");
+  }
+  const signX = right.next.x > cell.x ? 1 : -1;
+  const signY = down.next.z > cell.z ? 1 : -1;
+  return {
+    origin: {
+      cell,
+      x: start.x + (right.offset - left.offset) / 2,
+      y: start.y + (down.offset - up.offset) / 2,
+    },
+    stepX: signX * width,
+    stepY: signY * height,
+  };
+}
+
+/** The page point at the centre of `cell` in a top view measured by {@link measureCellGrid}. */
+export function cellPoint(
+  grid: CellGrid,
+  cell: { x: number; z: number },
+): { x: number; y: number } {
+  return {
+    x: grid.origin.x + (cell.x - grid.origin.cell.x) * grid.stepX,
+    y: grid.origin.y + (cell.z - grid.origin.cell.z) * grid.stepY,
+  };
+}
+
+/**
+ * Paints the `width` x `depth` rectangle of cells starting at `corner` with one real pointer drag
+ * (one stroke): along each row, then one cell down, back along the next row.
+ */
+export async function paintArea(
+  page: Page,
+  grid: CellGrid,
+  corner: { x: number; z: number },
+  width: number,
+  depth: number,
+): Promise<void> {
+  const at = (x: number, z: number) => cellPoint(grid, { x: corner.x + x, z: corner.z + z });
+  const first = at(0, 0);
+  await page.mouse.move(first.x, first.y);
+  await page.mouse.down();
+  for (let row = 0; row < depth; row++) {
+    const forward = row % 2 === 0;
+    const end = at(forward ? width - 1 : 0, row);
+    await page.mouse.move(end.x, end.y, { steps: width });
+    if (row + 1 < depth) {
+      const below = at(forward ? width - 1 : 0, row + 1);
+      await page.mouse.move(below.x, below.y, { steps: 2 });
+    }
+  }
+  await page.mouse.up();
 }

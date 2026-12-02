@@ -224,6 +224,14 @@ Deno.test("testState: Play Mode defaults before load, the session's hooks after"
     select: () => {},
     run: () => Promise.resolve(),
     dump: () => ({}),
+    kitBrush: () => ({
+      kit: null,
+      mode: "paint",
+      layer: 0,
+      plane: "xz",
+      lastCells: [],
+      hover: null,
+    }),
   });
   const control = createEditorControl({
     gate: available,

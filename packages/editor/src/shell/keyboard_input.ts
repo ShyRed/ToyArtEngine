@@ -32,6 +32,20 @@ export function editorShortcutBindings(internals: SessionInternals): ShortcutBin
   return bindings;
 }
 
+/** True when the active extension tool used the key (its `onKeyDown` returned true). */
+function activeToolTakesKey(internals: SessionInternals, event: KeyboardEvent): boolean {
+  const name = internals.ui.extensionTool.value;
+  if (name === null) return false;
+  const tool = internals.extensions.tools.find((candidate) => candidate.name === name);
+  return tool?.onKeyDown?.({
+    code: event.code,
+    shiftKey: event.shiftKey,
+    ctrlKey: event.ctrlKey,
+    altKey: event.altKey,
+    metaKey: event.metaKey,
+  }, internals.context) === true;
+}
+
 /** Installs the key listeners on `target` (the page); `root` is the editor root element. */
 export function installKeyboardInput(
   internals: SessionInternals,
@@ -60,6 +74,11 @@ export function installKeyboardInput(
     }
     if (event.code === "Escape" && cancelDrag()) {
       event.preventDefault();
+      return;
+    }
+    if (!textField && activeToolTakesKey(internals, event)) {
+      event.preventDefault();
+      event.stopPropagation();
       return;
     }
     const command = findShortcut(event, editorShortcutBindings(internals), textField);
