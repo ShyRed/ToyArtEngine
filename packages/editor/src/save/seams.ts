@@ -22,6 +22,7 @@ import type {
 import type { LevelDocument } from "@toyart/world";
 import type { VNode } from "preact";
 import { gameServerUnavailable } from "../session/mode.ts";
+import type { CriticalPreviewSeam } from "../generation/critical_preview.ts";
 
 export type {
   FetchedDocument,
@@ -118,6 +119,8 @@ export interface EditorHostLike {
   /** The type of game.physics (§15.2 members), or null without physics. */
   readonly physics: EditorPhysicsLike | null;
   loadEditState(document: LevelDocument): void;
+  /** The live preview of the Level Recipe (M12 §14); absent on hosts without it. */
+  readonly criticalPreview?: CriticalPreviewSeam;
 }
 
 /** The physics control members the physics panel uses (§15.2). */

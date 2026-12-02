@@ -53,6 +53,29 @@ export interface EngineEditorHost {
   onHotReplace(listener: (report: HotReplaceReportLike) => void): () => void;
   /** True in dev builds (Vite dev server). */
   readonly devBuild: boolean;
+  /** The Generation section's live preview (M12 §14): `game.critical.preview`. */
+  criticalPreview(setting: EditorLevelRecipeSetting | null): Promise<EditorCriticalPreviewResult>;
+}
+
+/** The Level Recipe setting the editor previews (M12 §5.1; the editor's type is its twin). */
+export interface EditorLevelRecipeSetting {
+  readonly name: string;
+  readonly seed: number;
+  readonly overrides: Readonly<Record<string, number | string | boolean>>;
+}
+
+/** What `game.critical.preview` answers (M12 §13.5). */
+export interface EditorCriticalPreviewResult {
+  readonly ok: boolean;
+  readonly code: string;
+  readonly revision: number;
+}
+
+/** The `game.critical` member the editor's preview calls (stream E adds the facade, M12 §13.5). */
+interface CriticalPreviewSource {
+  readonly critical: {
+    preview(setting: EditorLevelRecipeSetting | null): Promise<EditorCriticalPreviewResult>;
+  };
 }
 
 /** What {@link createEditorHost} builds the host from. */
@@ -148,6 +171,8 @@ export async function createEditorHost(source: EditorHostSource): Promise<Editor
     extensions,
     onHotReplace: (listener) => source.hot?.onHotReplace(listener) ?? (() => {}),
     devBuild: source.devBuild,
+    criticalPreview: (setting) =>
+      (game as unknown as CriticalPreviewSource).critical.preview(setting),
   };
   return {
     host,
