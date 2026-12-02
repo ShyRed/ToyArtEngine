@@ -5,7 +5,7 @@
  */
 
 import { createData, didYouMean, type Fields, validateData } from "@toyart/core";
-import type { Generator } from "./generator.ts";
+import type { Generator, GeneratorOutputKind } from "./generator.ts";
 import { procgenErrors } from "./procgen_errors.ts";
 
 /** Registered Generators of one World. */
@@ -22,8 +22,17 @@ export interface GeneratorRegistry {
     params?: Readonly<Record<string, unknown>>,
     input?: unknown,
   ): O;
-  /** name, version, doc of every registered Generator, sorted by name. */
-  list(): readonly { readonly name: string; readonly version: number; readonly doc: string }[];
+  /** name, version, doc and output kind of every registered Generator, sorted by name. */
+  list(): readonly GeneratorSummary[];
+}
+
+/** One row of {@link GeneratorRegistry.list}. */
+export interface GeneratorSummary {
+  readonly name: string;
+  readonly version: number;
+  readonly doc: string;
+  /** What run() returns (M11 §6.5); "data" when the Generator does not say. */
+  readonly output: GeneratorOutputKind;
 }
 
 /** A registry holding `generators`. */
@@ -63,7 +72,7 @@ export function createGeneratorRegistry(
     },
     list: () =>
       [...byName.values()]
-        .map(({ name, version, doc }) => ({ name, version, doc }))
+        .map(({ name, version, doc, output }) => ({ name, version, doc, output: output ?? "data" }))
         .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0)),
   };
   for (const generator of generators) registry.register(generator);

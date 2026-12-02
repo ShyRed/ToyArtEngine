@@ -58,11 +58,11 @@ Deno.test("registry.register: TAE7903 for a different object with a taken name",
 });
 
 Deno.test("registry.list: name, version, doc sorted by name", () => {
-  const zebra = defineGenerator({ ...ring, name: "zebra", version: 2, doc: "Z." });
+  const zebra = defineGenerator({ ...ring, name: "zebra", version: 2, doc: "Z.", output: "mesh" });
   const registry = createGeneratorRegistry([zebra, ring] as never);
   assertEquals(registry.list(), [
-    { name: "testRing", version: 1, doc: "Test." },
-    { name: "zebra", version: 2, doc: "Z." },
+    { name: "testRing", version: 1, doc: "Test.", output: "data" },
+    { name: "zebra", version: 2, doc: "Z.", output: "mesh" },
   ]);
 });
 

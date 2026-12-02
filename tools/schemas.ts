@@ -7,9 +7,10 @@
  * - `schemas/string-table|glyph-set.schema.json` (the ui Plugin's formats) and
  *   `schemas/settings.schema.json` (Local Settings, never an Asset; M05 §10.1, §9.2, §13.1)
  * - `schemas/components/<name>.schema.json`, one per engine Component
+ * - `schemas/recipe.schema.json` (the procgen Plugin's `recipe` format, M11 §6.1)
  * - `<project contentDir>/schemas/level.schema.json` and `prefab.schema.json` for every Project
  *   `findProjects()` returns: engine and project Components, every Component inlined under `$defs`,
- *   so the files stay valid outside the repository.
+ *   so the files stay valid outside the repository; plus `recipe.schema.json` (M11 §14.3).
  *
  * Usage:
  * - `deno task codegen` (or `deno task schemas`)   regenerate
@@ -24,6 +25,7 @@ import { animationGraphJsonSchema } from "@toyart/animation";
 import { type DocumentFormat, formatDocument } from "@toyart/assets";
 import { fieldsJsonSchema, type RegistryView } from "@toyart/core";
 import { createGame, type HeadlessGame, settingsFormat } from "@toyart/engine";
+import { recipeJsonSchema } from "@toyart/procgen";
 import { stylePresetFields } from "@toyart/style";
 import {
   componentJsonSchema,
@@ -54,6 +56,7 @@ export const FORMAT_SCHEMA_FILES: Readonly<Record<string, string>> = {
   glyphSet: "glyph-set.schema.json",
   level: "level.schema.json",
   prefab: "prefab.schema.json",
+  recipe: "recipe.schema.json",
   settings: "settings.schema.json",
   stringTable: "string-table.schema.json",
   worldDump: "world-dump.schema.json",
@@ -140,7 +143,7 @@ export function engineSchemaFiles(
   return files.sort((a, b) => (a.url.href < b.url.href ? -1 : 1));
 }
 
-/** The self-contained Level and Prefab schemas of one Project (`<contentDir>/schemas/`). */
+/** The self-contained Level, Prefab and Recipe schemas of one Project (`<contentDir>/schemas/`). */
 export function projectSchemaFiles(project: FoundProject): GeneratedFile[] {
   const game = createGame({ headless: true, project: project.definition });
   try {
@@ -153,6 +156,10 @@ export function projectSchemaFiles(project: FoundProject): GeneratedFile[] {
       {
         url: new URL("prefab.schema.json", dir),
         text: schemaText(prefabJsonSchema(game.registry, INLINE_BASE)),
+      },
+      {
+        url: new URL(FORMAT_SCHEMA_FILES.recipe, dir),
+        text: schemaText(recipeJsonSchema()),
       },
     ];
   } finally {

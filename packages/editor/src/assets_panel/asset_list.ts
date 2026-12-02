@@ -18,6 +18,7 @@ export const ASSET_GROUP_ORDER: readonly AssetType[] = [
   "animationGraph",
   "data",
   "dataTable",
+  "recipe",
 ];
 
 /** One row of the asset browser. */

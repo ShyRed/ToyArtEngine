@@ -67,6 +67,7 @@
       "**/*.level.json",
       "**/*.prefab.json",
       "**/*.animgraph.json",
+      "**/*.recipe.json",
       "**/*.asset.json",
       "**/assets.manifest.json",
       "schemas/",

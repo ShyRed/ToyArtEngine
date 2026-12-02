@@ -16,13 +16,14 @@ import {
 } from "@toyart/assets";
 import { PHASES, type Plugin, type RegisteredSystem } from "@toyart/core";
 import type { Binding } from "@toyart/input";
+import type { GeneratorOutputKind, RecipeOrigin } from "@toyart/procgen";
 import type { HeadlessGame } from "../game.ts";
 import { ERROR_CATALOGS, type ErrorCatalog } from "./error_catalogs.ts";
 
-/** The `engineCatalog` document (v1). */
+/** The `engineCatalog` document (v2: M11 added `recipes` and `generators[].output`). */
 export interface EngineCatalogDocument extends DocumentEnvelope {
   readonly type: "engineCatalog";
-  readonly formatVersion: 1;
+  readonly formatVersion: 2;
   readonly plugins: readonly { name: string; doc: string; dependsOn: readonly string[] }[];
   readonly components: readonly {
     name: string;
@@ -57,7 +58,19 @@ export interface EngineCatalogDocument extends DocumentEnvelope {
     name: string;
     version: number;
     doc: string;
+    /** What run() returns: "mesh", "points" or "data". */
+    output: GeneratorOutputKind;
     params: Record<string, unknown>;
+  }[];
+  /** Recipes and Generator Presets (M11 §14.3): shipped, plus the Project's in a project catalog. */
+  readonly recipes: readonly {
+    name: string;
+    doc: string;
+    tags: readonly string[];
+    generator: string | null;
+    generatorVersion: number | null;
+    steps: number;
+    origin: RecipeOrigin;
   }[];
   readonly actions: readonly {
     name: string;
@@ -84,6 +97,7 @@ const FORMAT_SCHEMAS: Readonly<Record<string, string>> = {
   assetManifest: "asset-manifest.schema.json",
   assetSidecar: "asset-sidecar.schema.json",
   animationGraph: "animation-graph.schema.json",
+  recipe: "recipe.schema.json",
 };
 
 /** Ascending order of `name` by UTF-16 code units. */
@@ -166,7 +180,7 @@ export function buildEngineCatalog(
     .map((format) => format.fileSuffix).sort();
   return {
     type: "engineCatalog",
-    formatVersion: 1,
+    formatVersion: 2,
     plugins: (registry.plugins() as readonly PluginRow[]).map((row) => ({
       name: row.name,
       doc: row.doc,
@@ -198,11 +212,21 @@ export function buildEngineCatalog(
       plugin: behavior.plugin,
       doc: registry.component(behavior.name)?.doc ?? "",
     })).sort(byName),
-    generators: game.generators.list().map(({ name, version, doc }) => ({
+    generators: game.generators.list().map(({ name, version, doc, output }) => ({
       name,
       version,
       doc,
+      output,
       params: jsonCopy(game.generators.get(name).params),
+    })),
+    recipes: game.world.resource("recipes").list().map((recipe) => ({
+      name: recipe.name,
+      doc: recipe.doc,
+      tags: [...recipe.tags],
+      generator: recipe.generator,
+      generatorVersion: recipe.generatorVersion,
+      steps: recipe.steps,
+      origin: recipe.origin,
     })),
     actions: [
       ...(input?.actions ?? []).map((action) => ({

@@ -24,6 +24,7 @@ const GLYPHS: Readonly<Record<string, string>> = {
   animationGraph: "AN",
   data: "{}",
   dataTable: "TB",
+  recipe: "RC",
   texture: "TX",
   mesh: "M",
   prefab: "P",

@@ -83,6 +83,9 @@ const TABLE: Readonly<Record<string, FlagRow>> = {
   // M10 §5.1, §12.3 (the netSchema Plugin of @toyart/net).
   networked: plain(false),
   editPlaced: { visual: false, authored: false, persist: false, runtime: [] },
+  // M11 §6.4, §9.5 (the procgen Plugin): Recipes and painted Kit Pieces, stored in the Level.
+  recipe: plain(false),
+  kitGrid: plain(false),
 };
 
 /** Every field of a schema with its path ("a.b", "list[].x", "rec{}.y", variant cases by name). */
