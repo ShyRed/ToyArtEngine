@@ -52,7 +52,7 @@ file.
 | Area        | Contents                                                                                                                                              |
 | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Toolbar     | Tools, world/local space, snapping, views, Play and Play from here, the Level menu (Level ▾), Save (with a dot when unsaved), problem counts, palette |
-| Left dock   | Hierarchy, Levels, Layers (side-scroller Levels)                                                                                                      |
+| Left dock   | Hierarchy, Levels, Layers (side-scroller Levels), Kit Pieces                                                                                          |
 | Right dock  | Inspector, Style, Physics, Level settings                                                                                                             |
 | Bottom dock | Assets, Problems                                                                                                                                      |
 
@@ -204,6 +204,46 @@ or the view to upload them: they appear at once and load after a reload too (upl
 [TAE9608](errors.md#tae9608) with the server's code). "Find usages" lists and selects the Entities
 that reference an Asset.
 
+Recipes are listed too: the Project's Recipe Assets (group "recipe" and "Project Recipes") and the
+shipped Generator Presets ("Engine Recipes"), each with its tags; search matches names and tags.
+Drag one into the view to place an Entity with a `recipe` Component at the point under the cursor:
+a random seed, no overrides and a 64 m × 64 m area for step Recipes (one undo step). Render
+generates the content; the Level stores only the Component.
+
+## Kit Pieces
+
+The **Kit brush** (toolbar "Kit brush", **B**) paints Kit Pieces of one Kit Set into the Level.
+Pick a Kit Set in the **Kit Pieces** panel (the `kitPiece` Generator Presets, such as
+`kit.stone-path` or `kit.hedge`); that also turns the brush on.
+
+- Drag to paint cells; a fast drag fills every cell between two pointer samples. Hold **Alt** while
+  pressing (or choose Erase in the panel) to erase. While the brush is active, Alt + drag erases
+  instead of orbiting the camera; right drag still looks around and middle drag pans.
+- **R** cycles the rotation in quarter turns, **[** and **]** change the height layer; the panel
+  shows both and also overrides the piece (`auto` uses the Kit Set's own piece).
+- Top-down and 3D Levels paint on the ground plane at the layer's height (`layer × layerHeight`);
+  side-scroller Levels paint upright at the active depth layer (Layers panel). The cell under the
+  pointer is outlined.
+- Cells go into one Entity per Kit Set and plane (and depth layer) with a `kitGrid` Component; the
+  first stroke creates it (`kit-<kit set>-1`). Auto-tiling is derived from the neighbours when the
+  Level renders, so erasing never leaves stale edges
+  ([ADR 0080](adr/0080-painted-kit-pieces-live-in-one-kit-grid-component.md)).
+- One stroke is one undo step. An emptied grid stays in the Level; undo restores cells.
+- Saving writes the `kitGrid` Component with the Level like any other Component.
+
+## Recipe overrides and baking
+
+Selecting an Entity with a `recipe` Component shows its **overrides** in the inspector: every
+tunable param of the Recipe (for a step Recipe, grouped by step and by placed Recipe) with its
+resolved value. Changing one stores an override (`param`, `<stepId>.<param>` or
+`<recipeName>.<param>`), dragging a slider is one undo step, and **Reset** removes it. The view
+regenerates shortly after each change.
+
+The palette command **Bake Recipe to GLB** bakes the selected single-Generator Recipe with its seed
+and overrides into a GLB with Bake Metadata and uploads it as `<recipe name>-<seed>.glb`. Offline
+or signed out it reports [TAE9608](errors.md#tae9608). Step Recipes are refused: bake their placed
+Recipes one by one.
+
 ## Style and physics
 
 The **Style** panel changes the Level's Preset Blend and the Style overrides live, compares the
@@ -313,8 +353,10 @@ export default defineEditorExtension({
 - Change the World only through Editor Commands (`session.commands.run`), so undo stays exact; a
   command that throws is rolled back ([TAE9605](errors.md#tae9605)).
 - A `FieldEditor` replaces the inspector widget for one field (`"myComponent.curve"`) or a field
-  kind (`"kind:color"`); an `EditorGizmo` draws SVG for a selected Entity with a given Component; an
-  `EditorTool` gets pointer events in the view.
+  kind (`"kind:color"`) and receives the inspected Entity's `uid` and Component `data`; an
+  `EditorGizmo` draws SVG for a selected Entity with a given Component; an `EditorTool` gets
+  pointer events in the view and, while active, keys (`onKeyDown`, return true to take one), an SVG
+  `overlay` in the gizmo layer and, with `capturesAltDrag`, Alt + left drags.
 - Address Entities by Stable ID, never by EntityId.
 
 ## Ship the editor in a Game
@@ -337,7 +379,9 @@ everywhere. In Production saves are stored as revisions in the server's database
 In dev and automation builds `window.__toyart.editor` exposes `open()`, `close()`, `toggle()` and,
 once the editor is loaded, `state()` (mode, Test Run, Level, Selection, tool, dirty, undo state,
 history, problem counts), `select(uids)`, `run(commandId)` (any palette command, such as
-`editor.save` or `editor.viewTop`) and `dump()`. The editor's DOM carries stable attributes for
+`editor.save` or `editor.viewTop`), `dump()` and `kitBrush()` (the Kit brush's Kit Set, mode,
+layer, plane, the cells of the last stroke and the hovered cell). The editor's DOM carries stable attributes for
 tests and extensions (`data-toyart-editor`, `data-editor-action`, `data-editor-panel`,
 `data-editor-uid`, `data-editor-component`, `data-editor-field`, `data-editor-dialog`,
-`data-editor-gizmo`); class names are not API. See the contract §21.4.
+`data-editor-gizmo`, and for the Kit brush `data-editor-kit` and `data-editor-kit-cell`); class
+names are not API. See the M08 contract §21.4 and the M11 contract §13.

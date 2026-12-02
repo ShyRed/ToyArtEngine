@@ -12,9 +12,13 @@
  *   command palette; Game Developers add panels, field editors, gizmos, tools and commands as
  *   **Editor Extensions**.
  *
- * Imports core, render (types), input, assets, world, net, ui, style, physics (types), preact and
- * @preact/signals; never `@toyart/engine`, never `three` (E7). The binding API contract is
- * docs/architecture/m08-runtime-api.md §3.4–§19.
+ * - M11 (EDT-09): the Kit brush tool and "Kit Pieces" panel paint `kitGrid` cells (one undo step
+ *   per stroke), Recipes drag from the asset browser into the viewport, the `recipe.overrides`
+ *   field editor tunes params, and "Bake Recipe to GLB" uploads a baked mesh.
+ *
+ * Imports core, render (types), input, assets, world, net, ui, style, physics (types), procgen,
+ * preact and @preact/signals; never `@toyart/engine`, never `three` (E7). The binding API contracts
+ * are docs/architecture/m08-runtime-api.md §3.4–§19 and docs/architecture/m11-runtime-api.md §13.
  *
  * @module
  */
@@ -68,6 +72,7 @@ export type {
   EditorContext,
   EditorExtension,
   EditorGizmo,
+  EditorKeyEvent,
   EditorPanel,
   EditorPointerEvent,
   EditorTool,
@@ -77,6 +82,9 @@ export type {
 } from "./src/extensions/define_extension.ts";
 export { defineEditorExtension } from "./src/extensions/define_extension.ts";
 export { editorErrors, editorErrorTemplates } from "./src/editor_errors.ts";
+export type { KitCell } from "./src/kit_brush/kit_cells.ts";
+export { setKitCellsCommand } from "./src/kit_brush/kit_commands.ts";
+export type { KitBrushMode, KitBrushTestState } from "./src/kit_brush/kit_brush_state.ts";
 export * from "./src/content_exports.ts";
 
 /** Starts the editor in Edit Mode on `host`. Called once by the engine; later toggles reuse it. */
@@ -102,5 +110,6 @@ export const editorInfo: PackageInfo = {
     "@toyart/ui",
     "@toyart/style",
     "@toyart/physics",
+    "@toyart/procgen",
   ],
 };

@@ -8,7 +8,7 @@
 
 import type { AutomationHost } from "./automation.ts";
 import type { EditorControlInternal, EditorMode } from "./editor/editor_control.ts";
-import type { EditorTestState } from "./editor/editor_loader.ts";
+import type { EditorTestState, KitBrushTestState } from "./editor/editor_loader.ts";
 import { engineErrors } from "./engine_errors.ts";
 
 /** `automation.state().editor`. */
@@ -37,6 +37,8 @@ export interface EditorAutomation {
   run(commandId: string): Promise<void>;
   /** The Edit State's World dump (`worldDump` document). */
   dump(): unknown;
+  /** The Kit brush: Kit Set, mode, layer, plane, the last stroke's cells, the hovered cell (M11 §13.1). */
+  kitBrush(): KitBrushTestState;
 }
 
 /** The M08 automation member (merged into ToyArtAutomation). */
@@ -92,6 +94,7 @@ export function createEditorAutomation(host: AutomationHost): EditorAutomationMe
         await hooksFor("run").run(commandId);
       },
       dump: () => JSON.parse(JSON.stringify(hooksFor("dump").dump())),
+      kitBrush: () => JSON.parse(JSON.stringify(hooksFor("kitBrush").kitBrush())),
     },
   };
 }

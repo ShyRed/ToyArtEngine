@@ -2,7 +2,8 @@
 /**
  * The asset browser (EDT-07, M08 §14.1): manifest Assets and uploads grouped by type, search and
  * type filter, thumbnails, drag into the viewport, file drops uploaded to the Game server, and
- * "Find usages". Prefab rows open isolation and create variants.
+ * "Find usages". Prefab rows open isolation and create variants. Recipes (Project Recipe Assets
+ * and the shipped Generator Presets) drag in as `recipe` Entities (M11 §13.2).
  *
  * @module
  */
@@ -30,6 +31,8 @@ import {
 import { ASSET_GROUP_ORDER, assetListItems, filterAssets, groupAssets } from "./asset_list.ts";
 import { ASSET_DRAG_TYPE, AssetRow } from "./asset_row.tsx";
 import { dropPoint, editingPlane } from "./viewport_drop.ts";
+import { dropRecipeCommand } from "../recipes/recipe_drop.ts";
+import { droppedRecipeName, RecipeList } from "../recipes/recipe_list.tsx";
 
 /** Uploads one drop's files and reports the result as toasts. */
 async function uploadDropped(context: ContentContext, files: FileList | undefined): Promise<void> {
@@ -61,7 +64,8 @@ function useViewportDrop(context: ContentContext): void {
         void uploadDropped(context, event.dataTransfer?.files);
         return;
       }
-      const { id, type } = JSON.parse(data) as { id: string; type: AssetType };
+      const payload = JSON.parse(data) as { id: string; type: AssetType; recipe?: string };
+      const { id, type } = payload;
       const state = contentStateOf(context);
       const sideScroller = workingSettings(context).perspective === "sideScroller";
       const layer = state.layers.active.value;
@@ -73,6 +77,22 @@ function useViewportDrop(context: ContentContext): void {
         editingPlane(sideScroller, LAYER_DEPTHS[layer]),
       );
       if (point === null) return;
+      const place = sideScroller ? state.layers.place : undefined;
+      if (type === "recipe") {
+        const recipe = droppedRecipeName(context.host.world, { ...payload, type });
+        if (recipe === null) return state.save.toast(`Unknown Recipe ${id}`);
+        const dropped = dropRecipeCommand({
+          world: context.host.world,
+          recipe,
+          point,
+          tools: contentTools(),
+          reserved: reservedIds(context),
+          place,
+        });
+        context.session.commands.run(dropped.command);
+        context.session.selection.set([dropped.uid]);
+        return;
+      }
       const placed = dropAssetCommand({
         world: context.host.world,
         assetId: id,
@@ -80,7 +100,7 @@ function useViewportDrop(context: ContentContext): void {
         point,
         tools: contentTools(),
         reserved: reservedIds(context),
-        place: sideScroller ? state.layers.place : undefined,
+        place,
       });
       if (placed === null) return;
       context.session.commands.run(placed.command);
@@ -193,6 +213,7 @@ function AssetsView(props: { readonly context: ContentContext }): VNode {
           </ul>
         </details>
       ))}
+      <RecipeList context={context} query={query} />
       {usages !== null && (
         <div role="region" aria-label={`Usages of ${usages.id}`}>
           <p>Used by {usages.assets.length} Assets and {usages.entities.length} Entities.</p>

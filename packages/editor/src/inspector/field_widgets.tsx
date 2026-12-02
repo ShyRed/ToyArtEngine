@@ -216,6 +216,8 @@ function CustomField(
     value: props.value,
     onChange: (value) => void commit(props, props.path, value),
     context: props.context,
+    uid: props.uid,
+    data: props.data,
   });
 }
 

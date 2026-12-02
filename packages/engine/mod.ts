@@ -55,7 +55,7 @@ export type {
 // editor (M08 §3): the policy, game.editor and its automation; the editor itself loads lazily.
 export type { EditorPolicy } from "./src/editor/editor_policy.ts";
 export type { EditorControl, EditorMode } from "./src/editor/editor_control.ts";
-export type { EditorTestState } from "./src/editor/editor_loader.ts";
+export type { EditorTestState, KitBrushTestState } from "./src/editor/editor_loader.ts";
 export type { EditorAutomation, EditorAutomationState } from "./src/automation_editor.ts";
 export { buildEngineCatalog } from "./src/catalog/engine_catalog.ts";
 export { defineProject, projectContentUrl } from "./src/project.ts";
