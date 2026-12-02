@@ -164,6 +164,14 @@ public sealed class EngineActions : IGameProtocol
     public static readonly CriticalDataDescriptor<PlacementData> PlacementDataDescriptor =
         new(202, "PlacementData", new PayloadCodec<PlacementData>(EngineActionsCodecs.ReadPlacementData, EngineActionsCodecs.WritePlacementData));
 
+    /// <inheritdoc/>
+    public void RegisterCriticalData()
+    {
+        global::ToyArtEngine.Server.Generation.Critical.CriticalDataFormats.Register(TerrainDataDescriptor);
+        global::ToyArtEngine.Server.Generation.Critical.CriticalDataFormats.Register(LayoutDataDescriptor);
+        global::ToyArtEngine.Server.Generation.Critical.CriticalDataFormats.Register(PlacementDataDescriptor);
+    }
+
     /// <summary>The payload codec of <see cref="InventorySlot"/>.</summary>
     public static readonly PayloadCodec<InventorySlot> InventorySlotCodec = new PayloadCodec<InventorySlot>(EngineActionsCodecs.ReadInventorySlot, EngineActionsCodecs.WriteInventorySlot);
 

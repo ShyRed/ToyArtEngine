@@ -207,6 +207,16 @@ public interface IGameProtocol
 
     /// <summary>Every tag the protocol defines, with its kind and name (startup validation).</summary>
     IReadOnlyList<GameTagInfo> Tags { get; }
+
+    /// <summary>
+    /// Registers the protocol's Critical Data types with
+    /// <see cref="Generation.Critical.CriticalDataFormats"/> so <c>CriticalPayload.From</c> and
+    /// <c>As</c> find their formatters (M12 §3.3). <c>AddGameProtocol</c> calls it; generated code
+    /// implements it when the schema declares <c>criticalData()</c> items, otherwise it does nothing.
+    /// </summary>
+    void RegisterCriticalData()
+    {
+    }
 }
 
 /// <summary>One tag of a protocol.</summary>

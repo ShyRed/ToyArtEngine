@@ -33,6 +33,7 @@ const codecs: Record<string, PayloadCodec<unknown>> = {
   BumpMessage: generated.Bump.payload as PayloadCodec<unknown>,
   ItemDef: generated.ItemDefCodec as PayloadCodec<unknown>,
   TablePoint: generated.TablePointCodec as PayloadCodec<unknown>,
+  MarbleField: generated.MarbleFieldDescriptor.payload as PayloadCodec<unknown>,
 };
 
 function fromHex(hex: string): Uint8Array {

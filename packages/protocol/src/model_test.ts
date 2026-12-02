@@ -53,8 +53,10 @@ Deno.test("the test Game schema resolves every item kind", () => {
     assetId: "table.items",
   }]);
   assertEquals(model.serverComponents.map((c) => c.typeBase), ["WindUp"]);
-  // Payload structs are owned by their items, not part of the exported structs.
-  assertEquals(model.structs.map((s) => s.name).sort(), ["ItemDef", "TablePoint"]);
+  assertEquals(model.criticalData.map((c) => [c.tag, c.name]), [[10300, "MarbleField"]]);
+  // Payload structs are owned by their items, not part of the exported structs; a Critical Data
+  // payload struct is a schema struct (M12 §3).
+  assertEquals(model.structs.map((s) => s.name).sort(), ["ItemDef", "MarbleField", "TablePoint"]);
 });
 
 Deno.test("Game tags are 10000..2147483647, engine tags 1..9999", () => {

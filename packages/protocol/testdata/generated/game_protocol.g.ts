@@ -13,6 +13,8 @@
  */
 
 import {
+  type CriticalDataDescriptor,
+  defineCriticalData,
   defineDataTable,
   defineEntityMessage,
   defineGameAction,
@@ -33,7 +35,7 @@ import {
 export const protocolVersion = 1;
 
 /** First 16 hex chars of SHA-256 over the canonical schema description (diagnostics only). */
-export const schemaHash = "2893da418ee6eac6";
+export const schemaHash = "1fc06a5cd7c4f1c9";
 
 /** A toy's color. */
 export type ToyColor = "red" | "green" | "blue";
@@ -58,6 +60,13 @@ export interface ItemDef {
   maxStack: number;
   color: ToyColor;
   icon: string | null;
+}
+
+/** Marbles placed on the table. */
+export interface MarbleField {
+  cells: Uint8Array;
+  marbles: TablePoint[];
+  label: string;
 }
 
 /** The request of the Game Action CollectMarble. */
@@ -138,6 +147,13 @@ export const Bump: EntityMessageDescriptor<BumpMessage> = defineEntityMessage(
   payloadCodec("BumpMessage", writeBumpMessage, readBumpMessage, checkBumpMessage),
 );
 
+/** Marbles placed on the table. (Critical Data, tag 10300) */
+export const MarbleFieldDescriptor: CriticalDataDescriptor<MarbleField> = defineCriticalData(
+  10300,
+  "MarbleField",
+  payloadCodec("MarbleField", writeMarbleField, readMarbleField, checkMarbleField),
+);
+
 /** The item definitions. (data table, Asset table.items) */
 export const itemsTable: DataTableDescriptor<ItemDef> = defineDataTable(
   "items",
@@ -160,6 +176,14 @@ export const ItemDefCodec: PayloadCodec<ItemDef> = payloadCodec(
   writeItemDef,
   readItemDef,
   checkItemDef,
+);
+
+/** The payload codec of {@link MarbleField}. */
+export const MarbleFieldCodec: PayloadCodec<MarbleField> = payloadCodec(
+  "MarbleField",
+  writeMarbleField,
+  readMarbleField,
+  checkMarbleField,
 );
 
 function writeTablePoint(writer: MessagePackWriter, value: TablePoint): void {
@@ -258,6 +282,67 @@ function checkItemDef(value: ItemDef): void {
     if (value.icon != null) {
       rt.checkString(value.icon, 32);
     }
+  } catch (error) {
+    throw rt.withPathSegment(error, at);
+  }
+}
+
+function writeMarbleField(writer: MessagePackWriter, value: MarbleField): void {
+  writer.writeArrayHeader(3);
+  writer.writeBytes(value.cells);
+  {
+    const items0 = value.marbles;
+    writer.writeArrayHeader(items0.length);
+    for (let i0 = 0; i0 < items0.length; i0++) {
+      writeTablePoint(writer, items0[i0]);
+    }
+  }
+  writer.writeString(value.label);
+}
+
+function readMarbleField(reader: MessagePackReader): MarbleField {
+  const count = reader.readArrayHeader();
+  let at = "";
+  try {
+    at = "cells";
+    const v0 = count > 0 ? reader.readBytes() : new Uint8Array(0);
+    at = "marbles";
+    const v1 = count > 1 ? readTablePointArray8(reader) : [];
+    at = "label";
+    const v2 = count > 2 ? reader.readString() : "";
+    at = "";
+    for (let extra = 3; extra < count; extra++) reader.skip();
+    reader.endContainer();
+    return {
+      cells: v0,
+      marbles: v1,
+      label: v2,
+    };
+  } catch (error) {
+    throw rt.withPathSegment(error, at);
+  }
+}
+
+function checkMarbleField(value: MarbleField): void {
+  rt.checkObject(value);
+  let at = "";
+  try {
+    at = "cells";
+    rt.checkBytes(value.cells, 64);
+    at = "marbles";
+    {
+      const items0 = value.marbles;
+      const length0 = rt.checkArray(items0, 8);
+      for (let i0 = 0; i0 < length0; i0++) {
+        try {
+          checkTablePoint(items0[i0]);
+        } catch (error) {
+          throw rt.withPathSegment(error, i0);
+        }
+      }
+    }
+    at = "label";
+    rt.checkString(value.label, 32);
   } catch (error) {
     throw rt.withPathSegment(error, at);
   }
@@ -602,6 +687,43 @@ function fromJsonItemDef(json: unknown): ItemDef {
   }
 }
 
+function fromJsonMarbleField(json: unknown): MarbleField {
+  const object = rt.jsonObject(json);
+  let at = "";
+  try {
+    at = "cells";
+    const j0 = rt.jsonField(object, "cells");
+    const v0 = j0 === undefined ? new Uint8Array(0) : rt.jsonBytes(j0);
+    at = "marbles";
+    const j1 = rt.jsonField(object, "marbles");
+    const v1 = j1 === undefined ? [] : fromJsonTablePointArray8(j1);
+    at = "label";
+    const j2 = rt.jsonField(object, "label");
+    const v2 = j2 === undefined ? "" : rt.jsonString(j2);
+    return {
+      cells: v0,
+      marbles: v1,
+      label: v2,
+    };
+  } catch (error) {
+    throw rt.withPathSegment(error, at);
+  }
+}
+
+function readTablePointArray8(reader: MessagePackReader): TablePoint[] {
+  const length = rt.readArrayLength(reader, 8);
+  const items: TablePoint[] = [];
+  for (let i = 0; i < length; i++) {
+    try {
+      items.push(readTablePoint(reader));
+    } catch (error) {
+      throw rt.withPathSegment(error, i);
+    }
+  }
+  reader.endContainer();
+  return items;
+}
+
 function readStringArray4(reader: MessagePackReader): string[] {
   const length = rt.readArrayLength(reader, 4);
   const items: string[] = [];
@@ -628,4 +750,17 @@ function readTablePointArray3(reader: MessagePackReader): TablePoint[] {
   }
   reader.endContainer();
   return items;
+}
+
+function fromJsonTablePointArray8(json: unknown): TablePoint[] {
+  const items = rt.jsonArray(json, 8);
+  const out: TablePoint[] = [];
+  for (let i = 0; i < items.length; i++) {
+    try {
+      out.push(fromJsonTablePoint(items[i]));
+    } catch (error) {
+      throw rt.withPathSegment(error, i);
+    }
+  }
+  return out;
 }

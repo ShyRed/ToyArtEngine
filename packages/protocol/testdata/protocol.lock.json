@@ -1,6 +1,6 @@
 {
   "protocolVersion": 1,
-  "schemaHash": "2893da418ee6eac6",
+  "schemaHash": "1fc06a5cd7c4f1c9",
   "messages": [],
   "structs": [
     {
@@ -38,6 +38,23 @@
         {
           "name": "icon",
           "type": "optional<string>"
+        }
+      ]
+    },
+    {
+      "name": "MarbleField",
+      "fields": [
+        {
+          "name": "cells",
+          "type": "bytes"
+        },
+        {
+          "name": "marbles",
+          "type": "array<struct:TablePoint>"
+        },
+        {
+          "name": "label",
+          "type": "string"
         }
       ]
     }
@@ -141,6 +158,26 @@
         {
           "name": "z",
           "type": "float32"
+        }
+      ]
+    }
+  ],
+  "criticalData": [
+    {
+      "tag": 10300,
+      "name": "MarbleField",
+      "fields": [
+        {
+          "name": "cells",
+          "type": "bytes"
+        },
+        {
+          "name": "marbles",
+          "type": "array<struct:TablePoint>"
+        },
+        {
+          "name": "label",
+          "type": "string"
         }
       ]
     }
