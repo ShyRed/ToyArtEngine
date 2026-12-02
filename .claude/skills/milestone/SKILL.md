@@ -56,7 +56,9 @@ used.
    its own shard in `.github/workflows/ci.yml`. Done when all of it is green.
 6. **Record.** The milestone page gets its status, deliverables and open issues; `AGENTS.md` names
    the new milestone in its status line and map; the "Status" section of the root `README.md`
-   names it and summarizes what it added. Done when the docs describe what was built.
+   stays a brief summary of where the project is (a short paragraph: done milestones, what a Game
+   can do now, what comes next), never a per-milestone changelog; the milestone page holds what it
+   delivered. Done when the docs describe what was built.
 7. **PR.** Scan the diff for private data, local paths and names of commercial games, franchises,
    publishers or characters; push; open the PR with a title of at most 65 characters and the
    sections Summary, Decisions made for you, Manual checks for you, Verification. Bind it to the
