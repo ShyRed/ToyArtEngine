@@ -8,7 +8,8 @@
 
 import { type Signal, signal } from "@preact/signals";
 import type { World } from "@toyart/core";
-import { type KitCellKey, type KitPieceKind, resolveRecipe } from "@toyart/procgen";
+import type { KitCellKey, KitPieceKind } from "@toyart/procgen";
+import { resolveRecipe } from "@toyart/procgen/generators";
 import type { EditorSession } from "../session/editor_session.ts";
 import type { KitPlane } from "./kit_cells.ts";
 

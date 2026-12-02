@@ -5,15 +5,13 @@
  */
 
 import { assert, assertEquals } from "@std/assert";
+import { createGeneratorRegistry, createRecipeLibrary, type RecipeDocument } from "@toyart/procgen";
 import {
-  createGeneratorRegistry,
-  createRecipeLibrary,
   readBakeMetadata,
-  type RecipeDocument,
   SHIPPED_GENERATORS,
   SHIPPED_RECIPES,
   verifyBake,
-} from "@toyart/procgen";
+} from "@toyart/procgen/generators";
 import { createCommandStack } from "../commands/command_stack.ts";
 import { headlessGame, testHost } from "../editor_test_support.ts";
 import { EDITOR_CONTENT_TOOLS } from "../save/content_tools.ts";

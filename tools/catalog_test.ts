@@ -11,7 +11,7 @@
 import { assert, assertEquals } from "@std/assert";
 import { formatDocument, loadDocument } from "@toyart/assets";
 import { createGame, defineProject, projectContentUrl } from "@toyart/engine";
-import { SHIPPED_RECIPES } from "@toyart/procgen";
+import { SHIPPED_RECIPES } from "@toyart/procgen/generators";
 import { findProjects } from "./assets/projects.ts";
 import { ENGINE_CATALOG_OUTPUT, engineCatalogText, projectCatalog } from "./catalog.ts";
 

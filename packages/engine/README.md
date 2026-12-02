@@ -255,7 +255,11 @@ wiring, the connection Screens, the network rows of the debug overlay, the Netwo
 - **Procedural generation (M11).** `createGame` passes `generators`, `generationWorker` (a worker
   factory for Games with their own Generators: a module calling `serveGenerationWorker({
   generators })` from `@toyart/procgen/worker`) and `generationWorkers` (pool size; headless Games
-  default to 0, inline) to the procgen Plugin. `start()` registers every manifest entry of type
+  default to 0, inline) to the procgen Plugin. The generation code (the shipped Generators and
+  Generator Presets, the `recipe` format, the pool, the Kit Grid collider and Project Recipe code)
+  loads through `import()`, outside the eager chunks: the procgen and engine Plugins' `load` brings
+  it in, so `start()` has it before the first Level (`loadGenerators(world)` for a Game that is not
+  started). `start()` registers every manifest entry of type
   `recipe` in the `recipes` Resource with origin `"project"` before the first Level loads (a
   document that fails validation logs its TAE code and is skipped); in development a content
   change registers a changed Recipe again and unregisters a removed one. `game.generation` offers
@@ -267,8 +271,10 @@ wiring, the connection Screens, the network rows of the debug overlay, the Netwo
   Edit Mode) keeps runtime Entities with `rigidBody { kind: "fixed" }` and box `collider`s for
   every `kitGrid` Entity: line and `none` pieces one box per arm or cell, `area` cells one box per
   row run; they have no `uid` (never saved) and no `parent` (physics builds no body for one). The
-  public procgen API Game Developers use (Recipes, the library, `runRecipe`, the seed hierarchy,
-  variation, `MeshBuilder`, the shipped Generators) is re-exported. Contract
+  procgen startup API (the Recipe library, `recipesOf`, `generationPoolOf`, `loadGenerators`, the
+  seed hierarchy, `defineGenerator`) and every procgen type are re-exported; the generation code
+  Game Developers call (`runRecipe`, `resolveRecipe`, variation, `MeshBuilder`, the shipped
+  Generators, `SHIPPED_RECIPES`) is `@toyart/procgen/generators`. Contract
   [m11-runtime-api.md §12](../../docs/architecture/m11-runtime-api.md#12-engine-wiring-gamegeneration-kit-grid-colliders).
 - **Gating.** `window.__toyart`, `?debug` and `?automation` are honored only in dev builds or builds
   with `VITE_TOYART_AUTOMATION=true` (the e2e build); production builds ignore them unless the Game

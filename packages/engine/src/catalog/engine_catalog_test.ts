@@ -8,7 +8,7 @@
 
 import { assert, assertEquals } from "@std/assert";
 import { loadDocument } from "@toyart/assets";
-import { createGame } from "../../mod.ts";
+import { createGame, loadGenerators } from "../../mod.ts";
 import { buildEngineCatalog, type EngineCatalogDocument } from "./engine_catalog.ts";
 import { engineCatalogFormat } from "./engine_catalog_format.ts";
 import { ERROR_CATALOGS } from "./error_catalogs.ts";
@@ -48,9 +48,10 @@ Deno.test("the catalog lists every name registry() lists, sorted, and is determi
   }
 });
 
-Deno.test("the catalog lists the engine document formats, asset types and every error code", () => {
+Deno.test("the catalog lists the engine document formats, asset types and every error code", async () => {
   const game = createGame({ headless: true });
   try {
+    await loadGenerators(game.world); // registers the recipe format (M11 §2)
     const catalog = buildEngineCatalog(game);
     assertEquals(
       catalog.documentFormats.map((format) => format.type),
@@ -87,9 +88,10 @@ Deno.test("the catalog lists the engine document formats, asset types and every 
   }
 });
 
-Deno.test("the catalog lists Generator output kinds and the shipped Recipes (M11 §14.3)", () => {
+Deno.test("the catalog lists Generator output kinds and the shipped Recipes (M11 §14.3)", async () => {
   const game = createGame({ headless: true });
   try {
+    await loadGenerators(game.world); // the shipped Generators and Generator Presets (M11 §2)
     const catalog = buildEngineCatalog(game);
     assertEquals(catalog.formatVersion, 2);
     const outline = catalog.generators.find((generator) => generator.name === "cutoutOutline");
@@ -98,6 +100,7 @@ Deno.test("the catalog lists Generator output kinds and the shipped Recipes (M11
       catalog.recipes.map((recipe) => recipe.name),
       game.world.resource("recipes").list().map((recipe) => recipe.name),
     );
+    assertEquals(catalog.recipes.length, 22);
     assert(catalog.recipes.every((recipe) => recipe.origin === "engine"));
   } finally {
     game.stop();

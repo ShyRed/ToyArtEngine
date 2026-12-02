@@ -9,7 +9,8 @@
  */
 
 import { assert, assertEquals, assertRejects } from "@std/assert";
-import { generationPoolOf, hashGeneratedMesh, recipesOf, runRecipe } from "@toyart/procgen";
+import { generationPoolOf, recipesOf } from "@toyart/procgen";
+import { hashGeneratedMesh, runRecipe } from "@toyart/procgen/generators";
 import { createGame, type HeadlessGame, isToyArtError } from "../../mod.ts";
 import { resolveProcgenOptions } from "../resolve_options.ts";
 

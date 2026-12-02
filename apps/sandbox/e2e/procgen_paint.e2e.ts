@@ -18,7 +18,7 @@
 
 import { assert, assertEquals } from "@std/assert";
 import type { Page } from "playwright";
-import { autoTile, tileShape } from "@toyart/procgen";
+import { autoTile, tileShape } from "@toyart/procgen/generators";
 import { waitUntilReady } from "./assets_page.ts";
 import { baseUrl } from "./hello_scenario.ts";
 import { launchSwiftShader } from "./sandbox_page.ts";

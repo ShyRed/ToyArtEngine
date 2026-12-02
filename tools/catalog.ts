@@ -28,7 +28,13 @@ import {
   type EngineCatalogOptions,
 } from "@toyart/engine";
 import { editorErrorTemplates } from "../packages/editor/src/editor_errors.ts";
-import { RECIPE_FILE_SUFFIX, type RecipeDocument, recipeFormat } from "@toyart/procgen";
+import type { RecipeDocument } from "@toyart/procgen";
+import {
+  installGenerators,
+  procgenErrorTemplates,
+  RECIPE_FILE_SUFFIX,
+  recipeFormat,
+} from "@toyart/procgen/generators";
 import { MANIFEST_FILE, readFileOrNull, scanContent } from "./assets/content_files.ts";
 import { parseManifest } from "./assets/manifest_writer.ts";
 import {
@@ -40,10 +46,14 @@ import {
 
 /**
  * The error catalogs the engine cannot import statically: the editor's TAE96xx (M08 §20; the
- * engine loads the editor through a dynamic import only).
+ * engine loads the editor through a dynamic import only) and procgen's TAE79xx (M11 §2; it loads
+ * with the generation code, `@toyart/procgen/generators`).
  */
 const CATALOG_OPTIONS: EngineCatalogOptions = {
-  errorCatalogs: [{ pkg: "editor", templates: editorErrorTemplates }],
+  errorCatalogs: [
+    { pkg: "editor", templates: editorErrorTemplates },
+    { pkg: "procgen", templates: procgenErrorTemplates },
+  ],
 };
 
 /** Output file of the engine catalog, relative to the repository root. */
@@ -57,10 +67,14 @@ export interface ProjectCatalogDocument extends EngineCatalogDocument {
   readonly assets: readonly { readonly id: string; readonly type: string }[];
 }
 
-/** Canonical text of the engine catalog (a headless Game with the engine Plugins only). */
+/**
+ * Canonical text of the engine catalog (a headless Game with the engine Plugins only, its
+ * generation code loaded so the M11 Generators and the shipped Generator Presets are listed).
+ */
 export function engineCatalogText(): string {
   const game = createGame({ headless: true });
   try {
+    installGenerators(game.world);
     return formatDocument(buildEngineCatalog(game, CATALOG_OPTIONS));
   } finally {
     game.stop();
@@ -98,6 +112,7 @@ export async function projectCatalog(project: FoundProject): Promise<ProjectCata
   const recipes = await projectRecipes(project);
   const game = createGame({ headless: true, project: project.definition });
   try {
+    installGenerators(game.world); // the shipped Generator Presets register before the Project's
     const library = game.world.resource("recipes");
     for (const recipe of recipes) library.register(recipe, "project");
     const assets = manifest === null ? {} : manifest.assets;

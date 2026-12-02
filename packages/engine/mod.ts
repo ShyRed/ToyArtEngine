@@ -418,7 +418,10 @@ export {
 } from "@toyart/render";
 
 // procgen (M03 §5; M11 §6–§10: Recipes, Generator Presets, the Generation Pool, generated meshes,
-// Kit Pieces). A Game's own generation worker imports `serveGenerationWorker` from
+// Kit Pieces): the startup API and every type. The generation code itself (the shipped Generators,
+// `MeshBuilder`, `runRecipe`, `resolveRecipe`, `SHIPPED_RECIPES`, `autoTile`, ...) is
+// `@toyart/procgen/generators`, loaded on demand so it stays out of a Game's eager chunks (M11 §2,
+// §16.1). A Game's own generation worker imports `serveGenerationWorker` from
 // `@toyart/procgen/worker` directly (a worker module must not pull in the engine).
 export type {
   AvoidShape,
@@ -449,33 +452,16 @@ export type {
   VariationOptions,
 } from "@toyart/procgen";
 export {
-  autoTile,
-  building,
   chunkSeed,
   createRecipeLibrary,
-  cutoutOutline,
-  decorScatter,
   defineGenerator,
   generationPoolOf,
   generatorSeed,
-  instanceVariation,
+  generatorsLoaded,
   KIT_PIECE_KINDS,
-  kitPiece,
-  MeshBuilder,
-  meshKeyOf,
+  loadGenerators,
   objectSeed,
-  overridesOf,
-  pickVariant,
-  plant,
   recipesOf,
-  resolveRecipe,
-  rock,
-  runRecipe,
-  scatterPoints,
-  SHIPPED_RECIPES,
-  toyPrimitive,
-  validateGeneratedMesh,
-  validateMeshData,
 } from "@toyart/procgen";
 export type {
   GameRecipeRunOptions,

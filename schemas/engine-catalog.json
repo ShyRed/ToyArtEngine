@@ -2058,6 +2058,12 @@
       "title": "Invalid Bake Metadata"
     },
     {
+      "code": "TAE7915",
+      "level": "error",
+      "package": "procgen",
+      "title": "Generators not loaded"
+    },
+    {
       "code": "TAE8001",
       "level": "warn",
       "package": "net",

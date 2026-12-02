@@ -7,7 +7,7 @@
  */
 
 import { assertEquals, assertStrictEquals } from "@std/assert";
-import { roundedBox } from "@toyart/procgen";
+import { roundedBox } from "@toyart/procgen/generators";
 import { ColorResolver } from "../color_resolver.ts";
 import { three } from "../particles/renderable_test_kit.ts";
 import {

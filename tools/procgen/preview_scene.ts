@@ -9,20 +9,22 @@
 
 import type { Seed } from "@toyart/core";
 import {
+  type GeneratorRegistry,
+  type RecipeDocument,
+  type RecipeLibrary,
+  type RecipeOutput,
+  type ScatterPoints,
+} from "@toyart/procgen";
+import {
   generatedMesh,
   generatedMeshBytes,
-  type GeneratorRegistry,
   hashGeneratedMesh,
   INSTANCE_TRANSFORM_FLOATS,
   meshTriangleCount,
   procgenErrors,
-  type RecipeDocument,
-  type RecipeLibrary,
-  type RecipeOutput,
   roundedBox,
   runRecipe,
-  type ScatterPoints,
-} from "@toyart/procgen";
+} from "@toyart/procgen/generators";
 import { hashBytes } from "../../packages/procgen/src/mesh/mesh_hash.ts";
 import type { SceneItem } from "./rasterize.ts";
 import { ORIGIN_PLACEMENT, type Placement, type PreviewViewKind } from "./preview_view.ts";

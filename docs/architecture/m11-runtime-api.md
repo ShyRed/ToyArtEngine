@@ -122,7 +122,8 @@ No other edge changes. Render already imports procgen.
 
 ```text
 packages/procgen/
-  mod.ts                         public API (everything below that is not internal)
+  mod.ts                         startup API: Plugin, Resources, Components, seeds, loadGenerators, types
+  generators.ts                  generation code, loaded on demand (`@toyart/procgen/generators`, §16.1)
   worker.ts                      public worker entry API: serveGenerationWorker
   presets/*.recipe.json          shipped Generator Presets (§8)
   src/
@@ -633,9 +634,11 @@ export function createRecipeLibrary(documents?: readonly RecipeDocument[]): Reci
 export const SHIPPED_RECIPES: readonly RecipeDocument[];
 ```
 
-The Plugin `procgen` registers the `recipe` document format and provides Resources `generators`
-(unchanged) and `recipes` (shipped presets). The engine registers the Project's Recipes after the
-Asset Manifest loads (§12.2).
+The Plugin `procgen` provides Resources `generators` (the Game's own Generators) and `recipes`
+(empty); `loadGenerators(world)` (the Plugin's `load`, so `start()` awaits it) adds the shipped
+Generators, the shipped presets (origin `"engine"`) and the `recipe` document format (§16.1). The
+engine registers the Project's Recipes after the Asset Manifest loads (§12.2). `createRecipeLibrary`
+is in `@toyart/procgen`; `SHIPPED_RECIPES` in `@toyart/procgen/generators`.
 
 ### 6.3 Resolution (`src/recipes/resolve_params.ts`)
 
@@ -876,7 +879,8 @@ export function serveGenerationWorker(
 
   ```ts
   export interface GenerationPoolHandle {
-    /** Creates the pool on first call (options from createProcgenPlugin), then returns it. */
+    /** Creates the pool on first call (options from createProcgenPlugin), then returns it;
+     *  TAE7915 before loadGenerators(world) resolved (§16.1). */
     get(): GenerationPool;
     /** True once get() has created the pool. */
     readonly started: boolean;
@@ -1478,12 +1482,15 @@ Components only; the physics package is unchanged.
   name). A document equal to the registered one is skipped, so the library's revision (which render
   watches) moves only on real changes. A file whose name differs from its Recipe's name is TAE7904;
   load failures arrive as the registry's TAE7201/TAE7003 and are logged again at `warn`.
-- Implementation note (C2): `@toyart/engine` re-exports the Recipe and mesh types, `runRecipe`,
-  `resolveRecipe`, `overridesOf`, `createRecipeLibrary`, `SHIPPED_RECIPES`, `recipesOf`,
-  `generationPoolOf`, the seed hierarchy, `instanceVariation`, `pickVariant`, `MeshBuilder`,
-  `validateMeshData`, `validateGeneratedMesh`, `meshKeyOf`, `autoTile`, `KIT_PIECE_KINDS` and the
-  shipped Generators. `serveGenerationWorker` is not re-exported: a Game's worker module imports
-  `@toyart/procgen/worker` so it does not pull in the engine.
+- Implementation note (C2, revised at integration, §16.1): `@toyart/engine` re-exports the Recipe
+  and mesh types, `createRecipeLibrary`, `recipesOf`, `generationPoolOf`, `loadGenerators`,
+  `generatorsLoaded`, `defineGenerator`, the seed hierarchy and `KIT_PIECE_KINDS`. The generation
+  code (`runRecipe`, `resolveRecipe`, `overridesOf`, `SHIPPED_RECIPES`, `instanceVariation`,
+  `pickVariant`, `MeshBuilder`, `validateMeshData`, `validateGeneratedMesh`, `meshKeyOf`,
+  `autoTile` and the shipped Generators) is imported from `@toyart/procgen/generators`: a static
+  re-export would put it back into every Game's eager chunks. `serveGenerationWorker` is not
+  re-exported: a Game's worker module imports `@toyart/procgen/worker` so it does not pull in the
+  engine.
 
 ---
 
@@ -1715,6 +1722,7 @@ params, TAE7903 duplicate Generator. New (templates in `procgen_errors.ts`, docs
 | TAE7912 | Invalid grammar             | Unknown param in a size, non-positive size, depth or shape limit exceeded                    |
 | TAE7913 | Invalid Kit Grid            | Duplicate cell, coordinate out of range, unknown or non-`kitPiece` Kit Set                   |
 | TAE7914 | Invalid Bake Metadata       | Missing or malformed `asset.extras.toyart.bake`, or regeneration differs                     |
+| TAE7915 | Generators not loaded       | `generationPool.get()` before `loadGenerators(world)` resolved (§16.1)                       |
 
 ---
 
@@ -1767,17 +1775,48 @@ CI job stays ≤ 10 minutes.
   shipped Generator Presets); the `deno` job uploads that folder as `procgen-previews`
   (`if: always()`, 14 days). `e2e_shards_test.ts` checks the shard, the skip list, the ci step and
   the upload.
-- Implementation note (integration), open: the production bundle check (M06 §16.4) caps the
-  eager chunks' growth since M05 at 16 kB, and M11 grows them by about 31 kB gzip (sandbox +46.3 kB,
-  demo +45.0 kB at integration; M10 was +15.2 and +13.8), so `deno task check:bundle` fails.
-  `@toyart/procgen`'s Generators, shipped Generator Presets, Recipe validation, pool and Components
-  are statically reachable from `@toyart/engine` (its `mod.ts` and the engine's own imports go
-  through procgen's `mod.ts`, which re-exports every Generator), so the bundler keeps them in the
-  eager chunks even where only a lazily loaded chunk uses them (measured: moving the Plugin's use
-  of the Generators behind `import()` saved about 2 of the 31 kB). Getting under the cap needs
-  procgen's public exports split (for example a subpath for the Generator implementations and the
-  mesh code, loaded by the pool's inline runner and the editor on demand); raising the cap instead
-  is a budget decision for the owner. Neither is done in this integration.
+- Implementation note (integration): the production bundle check (M06 §16.4) caps the eager
+  chunks' growth since M05 at 16 kB; M11 had grown them by about 31 kB gzip (sandbox +46.3 kB, demo
+  +45.0 kB; M10 was +15.2 and +13.8). The bundler (rolldown) keeps every module that is statically
+  reachable from the eager graph and has top-level calls (`defineGenerator`, `errorTemplate`,
+  `Object.freeze`), used or not, so a barrel re-export or one imported constant pulls a whole
+  module and its imports in. Owner decision: procgen's code is split, and nothing lazy may be
+  statically reachable from an eager module:
+  - `@toyart/procgen` (`mod.ts`) is the startup API: the Plugin, its Resources, `loadGenerators`,
+    `generatorsLoaded`, `defineGenerator`, the registry and library factories, the Components, Kit
+    Piece kinds, the seed hierarchy and every type. `@toyart/procgen/generators` (`generators.ts`, a
+    new export; Client Sync, `templates/check.deno.json` and the template's Managed Imports list
+    it) holds the generation code: every shipped Generator (`cutoutOutline@1` and
+    `scatterPoints@1` included), meshes, `SHIPPED_RECIPES`, Recipe validation, resolution and
+    running, variation, auto-tiling, the grammar, the pool, bakes, `installGenerators(world)` (the
+    synchronous install for tests and tools) and the full `procgenErrors` catalog.
+  - The Resources start with the Game's own Generators and an empty library. `loadGenerators(world)`
+    (`src/generators_loading.ts`; the procgen Plugin's `load`) imports `src/generators_runtime.ts`
+    once per World and registers the shipped Generators, the shipped Generator Presets (origin
+    `"engine"`) and the `recipe` format; `generationPool.get()` before it is TAE7915. A Game
+    Generator named like a shipped one is still TAE7903 when the Plugin is created
+    (`SHIPPED_GENERATOR_NAMES`). The startup codes (TAE7901–TAE7903, TAE7905, TAE7906, TAE7915) have
+    their own catalog (`src/startup_errors.ts`) that `procgenErrors` reuses; the engine's
+    `ERROR_CATALOGS` no longer lists procgen, and the catalog tool passes it in `errorCatalogs` as
+    it does the editor's.
+  - The engine's generation code (`generation/generation_glue.ts`: Kit Grid colliders, Project
+    Recipes, the body of `game.generation.run()`) loads with it (`loadGeneration`, the engine
+    Plugin's `load`). `engine.kitColliders`, the manifest watcher and the facade stay eager as thin
+    callers; the System does nothing until the code is loaded, and `start()` loads it before the
+    first Level, so a Level's colliders still exist from its second Tick.
+  - Render: the generated vertex attribute names and the wind (`generated_attributes.ts`,
+    `generated_wind.ts`) left the TSL stage that `toy_material.ts` and `@toyart/render` pulled in
+    eagerly, and the M04 import of `TOY_BIND_POSITION_ATTRIBUTE` by the eager mesh loader now reads
+    `materials/toy_attributes.ts`, which takes the TSL toy material graphs and detail nodes (about
+    6.6 kB raw, 2.9 kB gzip) out of the eager chunks.
+
+  Measured (`deno task build`, concatenated gzip of the eager chunks): the split with the catalog
+  and wind fixes 342.9 kB for the sandbox (+18.9 kB), the toy material edge 340.0 kB, every shipped
+  Generator lazy 338.6 kB: **sandbox 338 638 B (+14.6 kB since M05), demo 327 679 B (+13.5 kB)**,
+  under the 16 kB cap without changing it. M11's own eager residue is about 3.7 kB gzip (the two
+  Components, the Plugin and its Resources, the loaders, the engine's thin callers, render's
+  `generatedContent` Resource). `generation_wiring_test.ts` covers the lazy start;
+  `procgen_plugin_test.ts` the loading and TAE7915.
 
 ---
 

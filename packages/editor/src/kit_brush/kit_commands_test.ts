@@ -6,7 +6,7 @@
 
 import { assertEquals, assertThrows } from "@std/assert";
 import { isToyArtError } from "@toyart/core";
-import { autoTile, tileShape } from "@toyart/procgen";
+import { autoTile, tileShape } from "@toyart/procgen/generators";
 import { createCommandStack } from "../commands/command_stack.ts";
 import { entityByUid } from "../commands/entity_values.ts";
 import { spawnEntitiesCommand } from "../commands/entity_commands.ts";

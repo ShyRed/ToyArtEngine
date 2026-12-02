@@ -7,11 +7,8 @@
  */
 
 import type { World } from "@toyart/core";
-import {
-  createGeneratorRegistry,
-  type GeneratorRegistry,
-  SHIPPED_GENERATORS,
-} from "@toyart/procgen";
+import { createGeneratorRegistry, type GeneratorRegistry } from "@toyart/procgen";
+import { SHIPPED_GENERATORS } from "@toyart/procgen/generators";
 
 /** The World's Generators, or a registry of the shipped ones. */
 export function generatorsOf(world: World): GeneratorRegistry {

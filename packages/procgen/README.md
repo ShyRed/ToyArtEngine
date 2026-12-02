@@ -8,6 +8,32 @@ decor Generators (PROC-06–PROC-09, PROC-11), variation helpers (PROC-15) and G
 ship. Binding contracts: [m11-runtime-api.md](../../docs/architecture/m11-runtime-api.md) and
 [m03-runtime-api.md §5](../../docs/architecture/m03-runtime-api.md).
 
+## Entries: startup API and generation code
+
+The package has three entries, so a Game's eager chunks carry only what it needs when it is created
+(the production bundle check caps their growth, M06 §16.4):
+
+| Entry                        | Loaded                      | What                                                                                                                                                                                                                                                                                                                        |
+| ---------------------------- | --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `@toyart/procgen`            | eagerly (startup API)       | `createProcgenPlugin`, the Resources (`generators`, `recipes`, `generationPool`; `recipesOf`, `generationPoolOf`), `loadGenerators`, `generatorsLoaded`, `defineGenerator`, `createGeneratorRegistry`, `createRecipeLibrary`, the `recipe` and `kitGrid` Components, Kit Piece kinds, the seed hierarchy and every type     |
+| `@toyart/procgen/generators` | on demand (generation code) | the shipped Generators, meshes (`MeshBuilder`, primitives, operations, shading, hashing), `SHIPPED_RECIPES`, Recipe validation (`recipeFormat`), `resolveRecipe`, `runRecipe`, `overridesOf`, variation, auto-tiling, the grammar, the Generation Pool, GLB bakes, `installGenerators` and the full `procgenErrors` catalog |
+| `@toyart/procgen/worker`     | in the module worker        | `serveGenerationWorker` (a Game's own worker entry)                                                                                                                                                                                                                                                                         |
+
+- The Plugin's Resources start with the Game's own Generators and an empty Recipe library.
+  `loadGenerators(world)` imports the generation code once per World (`import()`) and installs it:
+  the shipped Generators in `generators`, the shipped Generator Presets in `recipes` (origin
+  `"engine"`), the `recipe` document format, and the pool `generationPool.get()` creates (before it,
+  `get()` throws TAE7915). The Plugin's `load` runs it, so a Game's `start()` has it before the first
+  Level; the engine loads its Kit Grid collider and Project Recipe code the same way.
+- Engine code never imports `@toyart/procgen/generators` statically from a module in the eager
+  graph: render's backend, the editor, the worker and the engine's generation code are themselves
+  loaded lazily. Tests and tools that build a World without `start()` call
+  `installGenerators(world)` (synchronous, from the generators entry) or await `loadGenerators`.
+- A Game's own Generator named like a shipped one throws TAE7903 when the Plugin is created, before
+  the generation code is loaded.
+- The startup errors (TAE7901–TAE7903, TAE7905, TAE7906, TAE7915) have their own small catalog
+  inside the package; `procgenErrors` from `@toyart/procgen/generators` holds every TAE79xx code.
+
 ## Generator contract (PROC-01)
 
 ```ts
@@ -23,7 +49,8 @@ const pebbleRing = defineGenerator({
   },
 });
 const game = createGame({ headless: true, generators: [pebbleRing] });
-game.generators.run("pebbleRing", deriveSeed(42, "pebbles"), { count: 8 });
+game.generators.run("pebbleRing", deriveSeed(42, "pebbles"), { count: 8 }); // a Game's own: at once
+await game.start(); // the shipped Generators and Generator Presets arrive with the generation code
 ```
 
 - A Generator is pure: no `Math.random`, `Date`, `performance.now`, globals or I/O. The same
@@ -34,7 +61,7 @@ game.generators.run("pebbleRing", deriveSeed(42, "pebbles"), { count: 8 });
   passes it in `input.recipes` (`building` → its Kit Set).
 - A Generator with `output: "mesh"` returns a `GeneratedMesh` that passes `validateGeneratedMesh`.
 - Errors: TAE7901 unknown Generator (did-you-mean), TAE7902 invalid definition or params, TAE7903
-  duplicate name.
+  duplicate name, TAE7915 generation code not loaded yet.
 
 ## Seeds and variation (PROC-03, PROC-15)
 
@@ -109,8 +136,8 @@ points with per-instance variation, and later steps can `avoid` earlier steps' i
 - A **Generator Preset** is a named, seed-less single-Generator Recipe. The 22 shipped ones live in
   `presets/` (`SHIPPED_RECIPES`): trees, a bush, a flower, a grass tuft, rocks, Kit Sets (`kit.*`),
   houses, a plank bridge and `scatter.meadow`. Decor presets never use the reserved gameplay slots.
-- The Resource `recipes` (`recipesOf(world)`, a `RecipeLibrary`) starts with the shipped presets;
-  the engine adds the Project's. `resolveRecipe` gives complete params (defaults ← `extends` chain ←
+- The Resource `recipes` (`recipesOf(world)`, a `RecipeLibrary`) gets the shipped presets from
+  `loadGenerators`; the engine adds the Project's after them. `resolveRecipe` gives complete params (defaults ← `extends` chain ←
   params ← overrides, ranges sampled with `paramSeed`); `runRecipe` gives distinct meshes and one
   `InstanceBatch` per mesh (transforms, tints, ranks).
 - The `recipe` Component (`recipe`, `seed`, `overrides`, `size`, `avoid`) puts a Recipe on an
@@ -128,7 +155,8 @@ results transfer their typed-array buffers. `whenIdle()` resolves when nothing i
 `dispose()` terminates the workers. A failed job rejects with TAE7911.
 
 - The Plugin `procgen` provides the lazy Resource `generationPool` (`generationPoolOf(world).get()`
-  creates the pool on first use; it is disposed with the World). A Level without `recipe` and
+  creates the pool on first use, once `loadGenerators` installed the generation code; it is
+  disposed with the World). A Level without `recipe` and
   `kitGrid` Components never starts a worker.
 - The default worker (`createDefaultGenerationWorker()`) serves the shipped Generators. A Game with
   its own Generators writes a module worker on the public entry `@toyart/procgen/worker`:

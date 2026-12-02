@@ -5,7 +5,7 @@
  */
 
 import type { Fields, FieldsData } from "@toyart/core";
-import { procgenErrors } from "./procgen_errors.ts";
+import { startupErrors } from "./startup_errors.ts";
 
 /** A Cosmetic Generator: named, versioned, pure. Output need not match across clients (ADR 0017),
  *  but MUST be identical for the same (seed, params, input) within one build. */
@@ -45,10 +45,10 @@ export function defineGenerator<F extends Fields, I = void, O = unknown>(
 ): Generator<F, I, O> {
   const name = String(definition.name);
   if (!CAMEL_CASE.test(name)) {
-    throw procgenErrors.invalidGenerator({ name, reason: "the name must be camelCase" });
+    throw startupErrors.invalidGenerator({ name, reason: "the name must be camelCase" });
   }
   if (!Number.isInteger(definition.version) || definition.version < 1) {
-    throw procgenErrors.invalidGenerator({
+    throw startupErrors.invalidGenerator({
       name,
       reason: `version ${String(definition.version)} is not an integer >= 1`,
     });

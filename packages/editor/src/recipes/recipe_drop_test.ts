@@ -4,7 +4,8 @@
  */
 
 import { assert, assertEquals } from "@std/assert";
-import { createRecipeLibrary, type RecipeDocument, SHIPPED_RECIPES } from "@toyart/procgen";
+import { createRecipeLibrary, type RecipeDocument } from "@toyart/procgen";
+import { SHIPPED_RECIPES } from "@toyart/procgen/generators";
 import { createCommandStack } from "../commands/command_stack.ts";
 import { entityByUid } from "../commands/entity_values.ts";
 import { headlessGame } from "../editor_test_support.ts";

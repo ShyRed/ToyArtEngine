@@ -6,13 +6,8 @@
 
 import { assert, assertEquals, assertNotEquals, assertRejects, assertThrows } from "@std/assert";
 import { formatDocument } from "@toyart/assets";
-import {
-  createRecipeLibrary,
-  objectSeed,
-  readBakeMetadata,
-  type RecipeDocument,
-  SHIPPED_RECIPES,
-} from "@toyart/procgen";
+import { createRecipeLibrary, objectSeed, type RecipeDocument } from "@toyart/procgen";
+import { readBakeMetadata, SHIPPED_RECIPES } from "@toyart/procgen/generators";
 import { decodePng } from "../visual/png_decode.ts";
 import { createFixtureProject, removeFixture } from "../assets/test_fixtures.ts";
 import { projectProcgenContext, shippedProcgenContext } from "./procgen_context.ts";

@@ -11,16 +11,18 @@
 
 import {
   type BakeMetadata,
-  DEFAULT_RECIPE_SIZE,
   type GeneratedMesh,
   type GeneratorRegistry,
-  hashGeneratedMesh,
-  overridesOf,
   procgenInfo,
   type RecipeLibrary,
+} from "@toyart/procgen";
+import {
+  DEFAULT_RECIPE_SIZE,
+  hashGeneratedMesh,
+  overridesOf,
   resolveRecipe,
   writeBakedGlb,
-} from "@toyart/procgen";
+} from "@toyart/procgen/generators";
 import { uploadFiles } from "../assets_panel/asset_actions.ts";
 import { entityByUid } from "../commands/entity_values.ts";
 import { editorErrors } from "../editor_errors.ts";

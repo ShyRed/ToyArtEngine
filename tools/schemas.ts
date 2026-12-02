@@ -25,7 +25,7 @@ import { animationGraphJsonSchema } from "@toyart/animation";
 import { type DocumentFormat, formatDocument } from "@toyart/assets";
 import { fieldsJsonSchema, type RegistryView } from "@toyart/core";
 import { createGame, type HeadlessGame, settingsFormat } from "@toyart/engine";
-import { recipeJsonSchema } from "@toyart/procgen";
+import { installGenerators, recipeJsonSchema } from "@toyart/procgen/generators";
 import { stylePresetFields } from "@toyart/style";
 import {
   componentJsonSchema,
@@ -172,6 +172,7 @@ export async function generateSchemaFiles(root: URL = REPOSITORY_ROOT): Promise<
   const game = createGame({ headless: true });
   let files: GeneratedFile[];
   try {
+    installGenerators(game.world); // registers the recipe document format (M11 §2)
     files = engineSchemaFiles(game, root);
   } finally {
     game.stop();

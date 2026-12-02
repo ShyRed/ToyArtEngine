@@ -38,6 +38,7 @@ import {
   type ValidationProblem,
 } from "@toyart/core";
 import { createGame, type HeadlessGame, type ProjectDefinition } from "@toyart/engine";
+import { installGenerators } from "@toyart/procgen/generators";
 import { migrateEntityEntries } from "../../packages/world/src/entities/migrate_entity_entries.ts";
 import { entryMode } from "../../packages/world/src/entities/validate_entries.ts";
 import type { StringTableDocument } from "@toyart/ui";
@@ -110,6 +111,7 @@ export async function importDocuments(
 ): Promise<DocumentImportResult> {
   const game = createGame({ headless: true, project: options.project });
   try {
+    installGenerators(game.world); // registers the recipe document format (M11 §2)
     return await runStep({ game, options, warnings: [], errors: [], failed: new Map() });
   } finally {
     game.stop();

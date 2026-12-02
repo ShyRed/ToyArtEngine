@@ -8,7 +8,7 @@
  */
 
 import type { World } from "@toyart/core";
-import { validateKitCells } from "@toyart/procgen";
+import { validateKitCells } from "@toyart/procgen/generators";
 import type { EntityDocument } from "@toyart/world";
 import type { EditorCommand, MergeableCommand } from "../commands/command.ts";
 import { requireEntity } from "../commands/field_commands.ts";

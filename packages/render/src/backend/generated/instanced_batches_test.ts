@@ -7,7 +7,7 @@
 
 import { assert, assertAlmostEquals, assertEquals, assertStrictEquals } from "@std/assert";
 import { createSimulation } from "@toyart/core";
-import { generatedMesh, roundedBox } from "@toyart/procgen";
+import { generatedMesh, roundedBox } from "@toyart/procgen/generators";
 import { createStylePlugin } from "@toyart/style";
 import { ColorResolver } from "../color_resolver.ts";
 import { three } from "../particles/renderable_test_kit.ts";

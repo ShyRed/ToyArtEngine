@@ -18,10 +18,9 @@ import {
   type GeneratedMesh,
   type GenerationPool,
   type GeneratorRegistry,
-  procgenErrors,
   type RecipeLibrary,
-  resolveRecipe,
 } from "@toyart/procgen";
+import { procgenErrors, resolveRecipe } from "@toyart/procgen/generators";
 import type { KitSetInfo } from "./avoid_shapes.ts";
 import type { GeneratedPlacement, GeneratedSink } from "./generated_types.ts";
 import {

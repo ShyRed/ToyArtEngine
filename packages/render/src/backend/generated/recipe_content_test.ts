@@ -14,8 +14,8 @@ import {
   type GenerationPool,
   type GenerationResult,
   recipesOf,
-  roundedBox,
 } from "@toyart/procgen";
+import { installGenerators, roundedBox } from "@toyart/procgen/generators";
 import { createStylePlugin } from "@toyart/style";
 import { ColorResolver } from "../color_resolver.ts";
 import { three } from "../particles/renderable_test_kit.ts";
@@ -45,6 +45,7 @@ function setup() {
       createProcgenPlugin({ generationWorkers: 0 }),
     ],
   });
+  installGenerators(sim.world); // the shipped Generator Presets
   const { pool, jobs, cancelled } = fakePool();
   const removed: EntityId[] = [];
   const sink: GeneratedSink = { setOwner() {}, removeOwner: (id) => removed.push(id) };

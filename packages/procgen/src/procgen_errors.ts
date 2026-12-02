@@ -1,37 +1,21 @@
 /**
  * The procgen error catalog (TAE79xx; M03 contract §14, ADR 0038). Docs: docs/errors.md.
  *
+ * The codes the startup part raises live in `startup_errors.ts` (so they load with the Game's eager
+ * chunks); this catalog lists every code, in code order, and is exported by
+ * `@toyart/procgen/generators`.
+ *
  * @module
  */
 
-import { defineErrors, errorTemplate, formatDidYouMean as hint } from "@toyart/core";
+import { defineErrors, errorTemplate } from "@toyart/core";
+import { startupErrorTemplates as startup } from "./startup_errors.ts";
 
 /** The catalog templates (code, title, level, text). Tests and docs read these. */
 export const procgenErrorTemplates = {
-  unknownGenerator: errorTemplate<{ name: string; candidates: readonly string[] }>()({
-    code: "TAE7901",
-    title: "Unknown Generator",
-    level: "error",
-    what: (p) => `Generator "${p.name}".`,
-    why: (p) => `No Generator with this name is registered.${hint(p.candidates)}`,
-    fix: () => "Register it (createGame({ generators })) or fix the name.",
-  }),
-  invalidGenerator: errorTemplate<{ name: string; reason: string }>()({
-    code: "TAE7902",
-    title: "Invalid Generator",
-    level: "error",
-    what: (p) => `Generator "${p.name}": ${p.reason}.`,
-    why: () => "Generators are named camelCase, versioned with integers >= 1 and schema-checked.",
-    fix: () => "Fix the definition or the params; the problems are listed below.",
-  }),
-  duplicateGenerator: errorTemplate<{ name: string }>()({
-    code: "TAE7903",
-    title: "Duplicate Generator",
-    level: "error",
-    what: (p) => `A different Generator named "${p.name}" is already registered.`,
-    why: () => "Generator names are unique per registry.",
-    fix: () => "Rename it, or bump the version of the one you mean and register only that.",
-  }),
+  unknownGenerator: startup.unknownGenerator,
+  invalidGenerator: startup.invalidGenerator,
+  duplicateGenerator: startup.duplicateGenerator,
   invalidRecipe: errorTemplate<{ name: string; reason: string }>()({
     code: "TAE7904",
     title: "Invalid Recipe",
@@ -41,22 +25,8 @@ export const procgenErrorTemplates = {
       "Recipes are recipe Data Documents checked against their format and their Generator's params.",
     fix: () => "Fix the Recipe; every problem is listed below.",
   }),
-  unknownRecipe: errorTemplate<{ name: string; candidates: readonly string[] }>()({
-    code: "TAE7905",
-    title: "Unknown Recipe",
-    level: "error",
-    what: (p) => `Recipe "${p.name}".`,
-    why: (p) => `No Recipe with this name is registered.${hint(p.candidates)}`,
-    fix: () => "Add the *.recipe.json file to the content folder or fix the name.",
-  }),
-  duplicateRecipe: errorTemplate<{ name: string; origins: string }>()({
-    code: "TAE7906",
-    title: "Duplicate Recipe",
-    level: "error",
-    what: (p) => `Two different Recipes are named "${p.name}" (${p.origins}).`,
-    why: () => "Recipe names are unique across the engine and the Project.",
-    fix: () => "Rename one of them; the name must match its file name.",
-  }),
+  unknownRecipe: startup.unknownRecipe,
+  duplicateRecipe: startup.duplicateRecipe,
   generatorVersionMismatch: errorTemplate<
     { recipe: string; generator: string; expected: number; actual: number }
   >()({
@@ -130,6 +100,7 @@ export const procgenErrorTemplates = {
       "A baked GLB records its Recipe, Generator Version, seed and mesh hash so it can be regenerated.",
     fix: () => "Bake it again with deno task procgen:bake.",
   }),
+  generatorsNotLoaded: startup.generatorsNotLoaded,
 } as const;
 
 /** Typed factories for every procgen error. */

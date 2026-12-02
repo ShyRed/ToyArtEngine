@@ -6,7 +6,7 @@
  */
 
 import { didYouMean } from "@toyart/core";
-import { procgenErrors } from "../procgen_errors.ts";
+import { startupErrors } from "../startup_errors.ts";
 import type { RecipeDocument } from "./recipe_document.ts";
 
 /** Where a Recipe came from. */
@@ -102,7 +102,7 @@ export function createRecipeLibrary(documents: readonly RecipeDocument[] = []): 
           ? bodyText(existing.document) !== bodyText(document)
           : origin === "project" && assetIdOf(existing.document) !== assetIdOf(document);
         if (conflict) {
-          throw procgenErrors.duplicateRecipe({
+          throw startupErrors.duplicateRecipe({
             name: document.name,
             origins: existing.origin === origin
               ? `two Project files: ${assetIdOf(existing.document)}, ${assetIdOf(document)}`
@@ -159,7 +159,7 @@ export function createRecipeLibrary(documents: readonly RecipeDocument[] = []): 
   function entryOf(name: string): Entry {
     const entry = byName.get(name);
     if (entry !== undefined) return entry;
-    throw procgenErrors.unknownRecipe({
+    throw startupErrors.unknownRecipe({
       name: String(name),
       candidates: didYouMean(String(name), [...byName.keys()]),
     });

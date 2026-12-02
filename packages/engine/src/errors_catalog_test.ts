@@ -47,8 +47,6 @@ const CATALOGS: readonly {
   // see the implementation note there), 73xx Levels, 74xx Prefabs, 75xx Chunk Keys.
   { pkg: "assets", prefix: /^TAE7[0-2]\d\d$/, templates: assetsErrorTemplates },
   { pkg: "world", prefix: /^TAE7[3-5]\d\d$/, templates: worldErrorTemplates },
-  // ADR 0038: TAE79xx belongs to procgen (the M04 world catalog keeps 7000-7899).
-  { pkg: "procgen", prefix: /^TAE79\d{2}$/, templates: procgenErrorTemplates },
   // M06 §15: TAE80xx-84xx belong to the TS net client; 85xx-89xx are C# server codes (below).
   { pkg: "net", prefix: /^TAE80\d\d$/, templates: netErrorTemplates },
   // M09 §13: TAE81xx is the realtime client and replication (82xx is the protocol codegen's).
@@ -63,7 +61,8 @@ const CATALOGS: readonly {
 
 /**
  * Catalogs outside `ERROR_CATALOGS`: the editor's own TAE96xx (M08 §20; the engine loads the
- * editor only through a dynamic import, so the catalog tool adds it to the engine catalog) and the
+ * editor only through a dynamic import, so the catalog tool adds it to the engine catalog),
+ * procgen's TAE79xx (M11 §2, loaded with the generation code, added the same way) and the
  * tooling range TAE97xx of `tools/toolchain/` (M07 §8), raised by the Deno tools and, with the
  * same titles, by the `ToyArtEngine.Client` MSBuild targets.
  */
@@ -73,6 +72,9 @@ const TOOL_CATALOGS: readonly {
   readonly templates: Record<string, { code: string; title: string; level: string }>;
 }[] = [
   { pkg: "editor/catalog", prefix: /^TAE96\d\d$/, templates: editorErrorTemplates },
+  // ADR 0038: TAE79xx belongs to procgen (the M04 world catalog keeps 7000-7899). M11 §2: the
+  // catalog loads with the generation code, so the catalog tool adds it like the editor's.
+  { pkg: "procgen", prefix: /^TAE79\d{2}$/, templates: procgenErrorTemplates },
   { pkg: "tools/toolchain", prefix: /^TAE97\d\d$/, templates: toolchainErrorTemplates },
   // M09 §13, M10 §15.1: the protocol codegens' TAE8201 and TAE8202 (`@toyart/protocol`).
   { pkg: "protocol/codegen", prefix: /^TAE82\d\d$/, templates: codegenErrorTemplates },

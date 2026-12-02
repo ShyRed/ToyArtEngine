@@ -5,7 +5,7 @@
 
 import { assert, assertEquals, assertNotEquals } from "@std/assert";
 import { dioramaPreset } from "@toyart/style";
-import { generatedMesh, roundedBox } from "@toyart/procgen";
+import { generatedMesh, roundedBox } from "@toyart/procgen/generators";
 import { linearToSrgbByte, previewLightDirection, previewPalette } from "./preview_palette.ts";
 import { ORIGIN_PLACEMENT, previewCamera } from "./preview_view.ts";
 import { rasterize, type SceneItem } from "./rasterize.ts";

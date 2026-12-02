@@ -5,6 +5,10 @@
  * The `*ErrorTemplates` objects are not part of any package's public API (their factories are), so
  * this one module reads them by path. Every module it imports is three-free and DOM-free.
  *
+ * procgen's catalog (TAE79xx) is not here: it loads with the generation code
+ * (`@toyart/procgen/generators`, M11 §2), and this module is in a Game's eager chunks, so the
+ * catalog tool passes it in `errorCatalogs` as it does the editor's (M08 §20).
+ *
  * @module
  */
 
@@ -14,7 +18,6 @@ import { assetsErrorTemplates } from "../../../assets/src/assets_errors.ts";
 import { coreErrorTemplates } from "../../../core/src/errors/core_errors.ts";
 import { inputErrorTemplates } from "../../../input/src/input_errors.ts";
 import { physicsErrorTemplates } from "../../../physics/src/physics_errors.ts";
-import { procgenErrorTemplates } from "../../../procgen/src/procgen_errors.ts";
 import { renderErrorTemplates } from "../../../render/src/render_errors.ts";
 import { styleErrorTemplates } from "../../../style/src/style_errors.ts";
 import { netErrorTemplates } from "../../../net/src/net_errors.ts";
@@ -41,7 +44,6 @@ export const ERROR_CATALOGS: readonly ErrorCatalog[] = [
   { pkg: "physics", templates: physicsErrorTemplates },
   { pkg: "assets", templates: assetsErrorTemplates },
   { pkg: "world", templates: worldErrorTemplates },
-  { pkg: "procgen", templates: procgenErrorTemplates },
   { pkg: "net", templates: netErrorTemplates },
   // M09 §13: the realtime client and replication (TAE81xx), a second catalog of the net package.
   { pkg: "net", templates: realtimeErrorTemplates },

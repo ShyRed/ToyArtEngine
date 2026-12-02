@@ -14,7 +14,7 @@
  */
 
 import { isToyArtError } from "@toyart/core";
-import { procgenErrors, readBakeMetadata, verifyBake } from "@toyart/procgen";
+import { procgenErrors, readBakeMetadata, verifyBake } from "@toyart/procgen/generators";
 import { bakeRecipe, parseOverrides } from "./bake_recipe.ts";
 import { loadProcgenContext, type ProcgenContext } from "./procgen_context.ts";
 

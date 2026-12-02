@@ -9,16 +9,18 @@
 import type { Seed } from "@toyart/core";
 import {
   type BakeMetadata,
-  DEFAULT_RECIPE_SIZE,
   type GeneratedMesh,
   type GeneratorRegistry,
-  hashGeneratedMesh,
-  procgenErrors,
   procgenInfo,
   type RecipeLibrary,
+} from "@toyart/procgen";
+import {
+  DEFAULT_RECIPE_SIZE,
+  hashGeneratedMesh,
+  procgenErrors,
   resolveRecipe,
   writeBakedGlb,
-} from "@toyart/procgen";
+} from "@toyart/procgen/generators";
 
 /** A baked Recipe: the GLB bytes, its metadata and the mesh. */
 export interface BakedRecipe {

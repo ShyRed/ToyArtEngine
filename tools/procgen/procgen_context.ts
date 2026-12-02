@@ -13,9 +13,8 @@ import {
   type GeneratorRegistry,
   type RecipeDocument,
   type RecipeLibrary,
-  SHIPPED_GENERATORS,
-  SHIPPED_RECIPES,
 } from "@toyart/procgen";
+import { installGenerators, SHIPPED_GENERATORS, SHIPPED_RECIPES } from "@toyart/procgen/generators";
 import { projectRecipes } from "../catalog.ts";
 import { findProjects, type FoundProject } from "../assets/projects.ts";
 
@@ -53,6 +52,7 @@ export async function projectProcgenContext(found: FoundProject): Promise<Procge
   const recipes = await projectRecipes(found);
   const game = createGame({ headless: true, project: found.definition });
   try {
+    installGenerators(game.world); // the shipped Generators and Presets come first (M11 §2)
     const library = game.world.resource("recipes");
     for (const recipe of recipes) library.register(recipe, "project");
     return {

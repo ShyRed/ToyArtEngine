@@ -15,13 +15,8 @@
  */
 
 import type { ComponentData } from "@toyart/core";
-import {
-  autoTile,
-  type KitGrid,
-  type KitPieceKind,
-  type KitTiling,
-  objectSeed,
-} from "@toyart/procgen";
+import { type KitGrid, type KitPieceKind, type KitTiling, objectSeed } from "@toyart/procgen";
+import { autoTile } from "@toyart/procgen/generators";
 
 /** A Kit Set as the tiler needs it (resolved `kitPiece` params). */
 export interface KitSetParams {

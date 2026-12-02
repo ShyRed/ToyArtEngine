@@ -6,7 +6,7 @@
 
 import { createData, didYouMean, type Fields, validateData } from "@toyart/core";
 import type { Generator, GeneratorOutputKind } from "./generator.ts";
-import { procgenErrors } from "./procgen_errors.ts";
+import { startupErrors } from "./startup_errors.ts";
 
 /** Registered Generators of one World. */
 export interface GeneratorRegistry {
@@ -44,7 +44,7 @@ export function createGeneratorRegistry(
     register(generator) {
       const existing = byName.get(generator.name);
       if (existing !== undefined && existing !== generator) {
-        throw procgenErrors.duplicateGenerator({ name: generator.name });
+        throw startupErrors.duplicateGenerator({ name: generator.name });
       }
       byName.set(generator.name, generator);
     },
@@ -52,7 +52,7 @@ export function createGeneratorRegistry(
     get(name) {
       const generator = byName.get(name);
       if (generator !== undefined) return generator;
-      throw procgenErrors.unknownGenerator({
+      throw startupErrors.unknownGenerator({
         name: String(name),
         candidates: didYouMean(String(name), [...byName.keys()]),
       });
@@ -63,7 +63,7 @@ export function createGeneratorRegistry(
       const problems = validateData(fields, { ...createData(fields), ...params });
       const filled = createData(fields, params as never);
       if (problems.length > 0) {
-        throw procgenErrors.invalidGenerator({
+        throw startupErrors.invalidGenerator({
           name,
           reason: problems.map((problem) => `${problem.path}: ${problem.message}`).join("; "),
         }, problems);

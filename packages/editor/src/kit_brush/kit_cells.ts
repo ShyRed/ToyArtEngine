@@ -7,7 +7,8 @@
  */
 
 import type { Vec3 } from "@toyart/core";
-import { type KitCellKey, type KitPieceKind, sortKitCells } from "@toyart/procgen";
+import type { KitCellKey, KitPieceKind } from "@toyart/procgen";
+import { sortKitCells } from "@toyart/procgen/generators";
 
 /** One painted cell of a `kitGrid` Component (§9.5). */
 export interface KitCell extends KitCellKey {

@@ -10,15 +10,15 @@
  * its transform, kit, plane, sizes, seed, cells or the Recipe library change. A missing or non-`kitPiece`
  * Kit Set logs TAE7905 / TAE7913 once per change and leaves the grid without colliders.
  *
- * Physics Components only; the physics package is unchanged.
+ * Physics Components only; the physics package is unchanged. The System itself
+ * (`engine.kitColliders`) is in `generation_wiring.ts`; this module loads with the generation code
+ * (`generation_glue.ts`), so it is not in a Game's eager chunks.
  *
  * @module
  */
 
 import {
-  type AnySystemDefinition,
   type ComponentTypes,
-  defineSystem,
   type Entity,
   type EntityId,
   type EntityWith,
@@ -28,14 +28,15 @@ import {
   vec3,
   type World,
 } from "@toyart/core";
-import { KIT_GRID_COLLIDER_NAME, procgenErrors, recipesOf, resolveRecipe } from "@toyart/procgen";
+import { KIT_GRID_COLLIDER_NAME, recipesOf } from "@toyart/procgen";
+import { procgenErrors, resolveRecipe } from "@toyart/procgen/generators";
 import { type KitColliderBox, kitGridBoxes, type KitSetShape } from "./kit_grid_boxes.ts";
 
 /** `name.value` of every collider Entity, for the hierarchy, automation and render's avoid shapes. */
 export { KIT_GRID_COLLIDER_NAME };
 
 /** The colliders the System keeps for one Kit Grid Entity. */
-interface GridColliders {
+export interface GridColliders {
   /** The Kit Grid Entity (a despawned and reused id is a different object). */
   readonly grid: Entity;
   /** What the children were built from. */
@@ -45,26 +46,6 @@ interface GridColliders {
 
 type KitGridData = ComponentTypes["kitGrid"];
 type TransformData = ComponentTypes["transform"];
-
-const SYSTEM_DOC =
-  "Keeps runtime fixed box colliders (Entities without a uid, never saved) for the cells of every kitGrid Entity.";
-
-/** Creates `engine.kitColliders` (the Kit Grid colliders System) for one Game. */
-export function createKitGridCollidersSystem(): AnySystemDefinition {
-  const kept = new Map<EntityId, GridColliders>();
-  return defineSystem({
-    // Last in the Frame: no other System's schedule position moves, and it runs while paused.
-    phase: "postRender",
-    after: ["engine.settingsSave"],
-    queries: { grids: { with: ["transform", "kitGrid"] } },
-    doc: SYSTEM_DOC,
-    run(world, { queries, log }) {
-      const grids = queries.grids.entities;
-      if (grids.length === 0 && kept.size === 0) return;
-      syncKitGridColliders(world, grids, kept, log);
-    },
-  });
-}
 
 /** Rebuilds the colliders of changed grids and forgets grids that are gone. */
 export function syncKitGridColliders(

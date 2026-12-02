@@ -15,7 +15,7 @@
 
 import { createData, type FieldDef, type Fields } from "@toyart/core";
 import type { GeneratorRegistry, RecipeLibrary } from "@toyart/procgen";
-import { resolveRecipe } from "@toyart/procgen";
+import { resolveRecipe } from "@toyart/procgen/generators";
 
 /** The value kinds of the `recipe` Component's override variant. */
 export type OverrideKind = "number" | "string" | "boolean";

@@ -8,19 +8,15 @@
  * A document that fails validation logs its TAE code and is skipped. Registering a document equal
  * to the one already registered is skipped, so the library's revision only moves on real changes.
  *
- * Internal module.
+ * Internal module, loaded with the generation code (`generation_glue.ts`).
  *
  * @module
  */
 
 import { getLogger, isToyArtError, type Unsubscribe } from "@toyart/core";
-import type { AssetRegistry } from "@toyart/assets";
-import {
-  procgenErrors,
-  type RecipeDocument,
-  type RecipeLibrary,
-  recipeNameOfFile,
-} from "@toyart/procgen";
+import type { AssetChange, AssetRegistry } from "@toyart/assets";
+import type { RecipeDocument, RecipeLibrary } from "@toyart/procgen";
+import { procgenErrors, recipeNameOfFile } from "@toyart/procgen/generators";
 
 const log = getLogger("engine");
 
@@ -111,14 +107,24 @@ export async function registerProjectRecipes(
   }
 }
 
+/**
+ * One manifest change: a removed Asset unregisters its Recipe, an added or changed `recipe` Asset
+ * registers (again).
+ */
+export function applyRecipeChange(
+  assets: AssetRegistry,
+  library: RecipeLibrary,
+  change: AssetChange,
+): void {
+  if (change.kind === "removed") {
+    unregisterProjectRecipe(library, change.id);
+    return;
+  }
+  if (assets.manifest.entry(change.id)?.type !== "recipe") return;
+  void registerProjectRecipe(assets, library, change.id);
+}
+
 /** Keeps the library in step with the manifest: added and changed Recipes register, removed ones unregister. */
 export function watchProjectRecipes(assets: AssetRegistry, library: RecipeLibrary): Unsubscribe {
-  return assets.onChange((change) => {
-    if (change.kind === "removed") {
-      unregisterProjectRecipe(library, change.id);
-      return;
-    }
-    if (assets.manifest.entry(change.id)?.type !== "recipe") return;
-    void registerProjectRecipe(assets, library, change.id);
-  });
+  return assets.onChange((change) => applyRecipeChange(assets, library, change));
 }

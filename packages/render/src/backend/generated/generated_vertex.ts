@@ -25,28 +25,21 @@ import type { TslNode, TslUniform } from "../three_types.ts";
 import type { ThreeModule } from "../three_types.ts";
 import { withExtras } from "../particles/three_extras.ts";
 
-/** Per-vertex sway weight attribute (from `MeshData.sway`). */
-export const GENERATED_SWAY_ATTRIBUTE = "sway";
-/** Per-instance tint attribute: vec2 (dL, dHue degrees). */
-export const INSTANCE_TINT_ATTRIBUTE = "instanceTint";
-/** Per-instance sway phase attribute: float in [0, 1) (the rank). */
-export const INSTANCE_PHASE_ATTRIBUTE = "instancePhase";
-/** Per-instance pivot in the owner's space: vec3 (distance fade). */
-export const INSTANCE_ORIGIN_ATTRIBUTE = "instanceOrigin";
+import {
+  GENERATED_SWAY_ATTRIBUTE,
+  INSTANCE_ORIGIN_ATTRIBUTE,
+  INSTANCE_PHASE_ATTRIBUTE,
+} from "./generated_attributes.ts";
 
-/** Wind of generated content (TUNED). */
-export const WIND_DEFAULTS: {
-  /** Unit wind direction in XZ. */
-  readonly direction: { readonly x: number; readonly y: number };
-  /** Offset of a vertex with sway 1, meters. */
-  readonly strength: number;
-  /** Seconds per sway cycle. */
-  readonly periodS: number;
-} = Object.freeze({
-  direction: Object.freeze({ x: 0.8, y: 0.6 }),
-  strength: 0.06,
-  periodS: 3.5,
-});
+import { WIND_DEFAULTS } from "./generated_wind.ts";
+
+export {
+  GENERATED_SWAY_ATTRIBUTE,
+  INSTANCE_ORIGIN_ATTRIBUTE,
+  INSTANCE_PHASE_ATTRIBUTE,
+  INSTANCE_TINT_ATTRIBUTE,
+} from "./generated_attributes.ts";
+export { generatedSway, WIND_DEFAULTS } from "./generated_wind.ts";
 
 /**
  * `instancePhase` of instances that never fade (Kit Grid cells, §11.3): a negative phase turns the
@@ -57,17 +50,6 @@ export const NO_FADE_PHASE = -1;
 
 /** Where the fade starts, as a fraction of the cull distance (§11.3). */
 export const FADE_START_FRACTION = 0.8;
-
-/** The sway offset in meters along the wind direction (CPU reference of the stage). */
-export function generatedSway(
-  tickTime: number,
-  phase: number,
-  sway: number,
-  wind: { readonly strength: number; readonly periodS: number } = WIND_DEFAULTS,
-): number {
-  return sway * wind.strength *
-    Math.sin((2 * Math.PI * tickTime) / wind.periodS + phase * 2 * Math.PI);
-}
 
 /**
  * Instance scale of the distance fade: 1 before `fadeStart = 0.8 × cull`, 0 at `cull`; always 1

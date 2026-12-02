@@ -58,6 +58,7 @@ import { watchStyleDocuments } from "./glue/style_documents.ts";
 import {
   createGenerationSystems,
   installGenerationWiring,
+  loadGeneration,
 } from "./generation/generation_wiring.ts";
 import { isDevBuild } from "./build_flags.ts";
 
@@ -210,6 +211,10 @@ export function createEnginePlugin(
         removeLint();
         content.dispose();
       };
+    },
+    // M11 §2, §12: the generation code (procgen's and the engine's) loads through import().
+    async load(world) {
+      await loadGeneration(world);
     },
   });
 }

@@ -4,14 +4,13 @@
  *
  * The facade reaches the pool only through the `generationPool` Resource, so reading `stats()` or
  * awaiting `whenIdle()` never starts a worker (invariant 7); `run()` does, because it runs a job.
+ * `run()`'s body loads with the generation code (`generation_run.ts`); a started Game has it.
  *
  * @module
  */
 
 import type { Seed, World } from "@toyart/core";
 import {
-  DEFAULT_RECIPE_SIZE,
-  type GenerationJob,
   generationPoolOf,
   type RecipeInput,
   type RecipeLibrary,
@@ -19,6 +18,7 @@ import {
   recipesOf,
 } from "@toyart/procgen";
 import { generatedContentOf, generatedContentStats } from "./generated_content_seam.ts";
+import { loadGeneration } from "./generation_wiring.ts";
 
 /** Options of {@link GenerationFacade.run}. */
 export interface GameRecipeRunOptions {
@@ -73,21 +73,8 @@ export function createGenerationFacade(world: World): GenerationFacade {
   return {
     recipes,
     async run(recipe, options = {}) {
-      const document = recipes.get(recipe); // TAE7905 before any job starts
-      const job: GenerationJob = {
-        kind: "recipe",
-        recipe,
-        seed: options.seed ?? document.seed ?? 0,
-        overrides: options.overrides ?? {},
-        input: recipeInput(options.input),
-        recipes: recipes.closure(recipe),
-      };
-      const result = await handle.get().run(
-        job,
-        options.signal === undefined ? {} : { signal: options.signal },
-      );
-      if (result.kind !== "recipe") throw new Error(`Expected a recipe result, got ${result.kind}`);
-      return result.output;
+      const code = await loadGeneration(world);
+      return code.runGameRecipe(world, recipe, options);
     },
     async whenIdle() {
       for (let round = 0; round < MAX_IDLE_ROUNDS; round++) {
@@ -107,14 +94,5 @@ export function createGenerationFacade(world: World): GenerationFacade {
         instances: content.instances,
       };
     },
-  };
-}
-
-/** A complete RecipeInput from a partial one (the defaults of runRecipe). */
-function recipeInput(input: Partial<RecipeInput> = {}): RecipeInput {
-  return {
-    size: input.size ?? DEFAULT_RECIPE_SIZE,
-    avoid: input.avoid ?? [],
-    ...(input.critical === undefined ? {} : { critical: input.critical }),
   };
 }

@@ -5,14 +5,8 @@
  */
 
 import { assert, assertEquals } from "@std/assert";
-import {
-  createGeneratorRegistry,
-  createRecipeLibrary,
-  type RecipeDocument,
-  resolveRecipe,
-  SHIPPED_GENERATORS,
-  SHIPPED_RECIPES,
-} from "@toyart/procgen";
+import { createGeneratorRegistry, createRecipeLibrary, type RecipeDocument } from "@toyart/procgen";
+import { resolveRecipe, SHIPPED_GENERATORS, SHIPPED_RECIPES } from "@toyart/procgen/generators";
 import { createCommandStack } from "../commands/command_stack.ts";
 import { entityByUid } from "../commands/entity_values.ts";
 import { setFieldCommand } from "../commands/field_commands.ts";

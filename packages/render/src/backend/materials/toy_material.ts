@@ -24,7 +24,10 @@ import type { ParticleVertexStage } from "../seams.ts";
 import type { Texture, Tsl, TslNode } from "../three_types.ts";
 import { buildDetailNodes, type DetailContext } from "./detail/detail_node.ts";
 import { oklabNodes } from "./oklab_nodes.ts";
-import { INSTANCE_TINT_ATTRIBUTE } from "../generated/generated_vertex.ts";
+import { INSTANCE_TINT_ATTRIBUTE } from "../generated/generated_attributes.ts";
+import { TOY_BIND_POSITION_ATTRIBUTE } from "./toy_attributes.ts";
+
+export { TOY_BIND_POSITION_ATTRIBUTE } from "./toy_attributes.ts";
 import type { ToyMaterialUniforms } from "./toy_material_uniforms.ts";
 import type { ToySharedUniforms } from "./toy_uniforms.ts";
 import type { GeneratedVertexStage } from "../generated/generated_vertex.ts";
@@ -62,8 +65,6 @@ export const PARTICLE_COLOR_ATTRIBUTE = "particleColor";
 export const EDGE_BAND_ATTRIBUTE = "edgeBand";
 /** Optional cutout pattern weights (dots, stripes, swirls); absent = no pattern. */
 export const CUTOUT_PATTERN_ATTRIBUTE = "cutoutPattern";
-/** Bind-pose position in the unit box (M04 §12.4); every mesh-kind geometry carries it. */
-export const TOY_BIND_POSITION_ATTRIBUTE = "toyBindPosition";
 /** Edge length of one placeholder checker cell, meters (M04 §12.7). */
 export const PLACEHOLDER_CHECKER_M = 0.25;
 

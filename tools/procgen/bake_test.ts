@@ -6,7 +6,7 @@
 
 import { assert, assertEquals, assertThrows } from "@std/assert";
 import type { MeshMeta } from "@toyart/assets";
-import { readBakeMetadata, verifyBake } from "@toyart/procgen";
+import { readBakeMetadata, verifyBake } from "@toyart/procgen/generators";
 import { importProject } from "../assets/import_project.ts";
 import { REPOSITORY_ROOT } from "../assets/projects.ts";
 import { createFixtureProject, removeFixture } from "../assets/test_fixtures.ts";

@@ -8,6 +8,7 @@
 
 import { createSimulation, definePlugin, type Plugin, type Simulation } from "@toyart/core";
 import { createProcgenPlugin } from "@toyart/procgen";
+import { installGenerators } from "@toyart/procgen/generators";
 import { createStylePlugin } from "@toyart/style";
 import { materialKey, type MaterialKeyParts } from "../../materials/material_key.ts";
 import {
@@ -29,13 +30,16 @@ import type { Material, Scene, ThreeModule } from "../three_types.ts";
 /** The real `three/webgpu` module (geometry, objects and TSL work without a GPU). */
 export const three = (await import("three/webgpu")) as unknown as ThreeModule;
 
-/** A headless Simulation with style, render Components/events, procgen and extra Plugins. */
+/**
+ * A headless Simulation with style, render Components/events, procgen (its generation code
+ * installed) and extra Plugins.
+ */
 export function renderableSimulation(
   plugins: readonly Plugin[] = [],
   style: "diorama" | "storybook" = "diorama",
   validate = true,
 ): Simulation {
-  return createSimulation({
+  const simulation = createSimulation({
     validate,
     plugins: [
       createStylePlugin({ style }),
@@ -44,6 +48,8 @@ export function renderableSimulation(
       ...plugins,
     ],
   });
+  installGenerators(simulation.world);
+  return simulation;
 }
 
 /** A material stand-in: its name is the material key. */

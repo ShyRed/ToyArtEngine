@@ -8,6 +8,7 @@
 
 import { createSimulation, type Simulation } from "@toyart/core";
 import { createProcgenPlugin } from "@toyart/procgen";
+import { installGenerators } from "@toyart/procgen/generators";
 import { createStylePlugin } from "@toyart/style";
 import { qualitySettings } from "../../quality.ts";
 import { ColorResolver } from "../color_resolver.ts";
@@ -62,6 +63,7 @@ export function generatedBench(level: "low" | "medium" | "high" = "high"): Gener
       createProcgenPlugin({ generationWorkers: 0 }),
     ],
   });
+  installGenerators(sim.world);
   const scene = new three.Scene();
   const materials = recordingGeneratedMaterials();
   const clock = { time: 0 };

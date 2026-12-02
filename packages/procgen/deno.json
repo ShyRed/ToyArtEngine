@@ -3,6 +3,7 @@
   "version": "0.0.0",
   "exports": {
     ".": "./mod.ts",
+    "./generators": "./generators.ts",
     "./worker": "./worker.ts"
   }
 }

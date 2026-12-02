@@ -19,10 +19,10 @@ import { type EntityId, type EntityWith, getLogger, isToyArtError, type World } 
 import {
   type GenerationJob,
   type GenerationPool,
-  overridesOf,
   type RecipeLibrary,
   type RecipeOutput,
 } from "@toyart/procgen";
+import { overridesOf } from "@toyart/procgen/generators";
 import { collectAvoidShapes, type KitSetInfo, readAvoidSources } from "./avoid_shapes.ts";
 import type { GeneratedPlacement, GeneratedSink } from "./generated_types.ts";
 import { REGENERATE_DEBOUNCE_MS } from "./static_batch_plan.ts";

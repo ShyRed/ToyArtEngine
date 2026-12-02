@@ -1508,7 +1508,7 @@ tween(world, toy, "mesh.offset.rotationDeg.y", { by: 90, duration: 1 }); // Afte
 ## TAE7901 Unknown Generator
 
 - Level: error (thrown)
-- Factory: `procgenErrors.unknownGenerator` in `@toyart/procgen`
+- Factory: `procgenErrors.unknownGenerator` in `@toyart/procgen/generators`
 - Raised by: `generators.get` or `generators.run` with an unregistered name (did-you-mean)
 
 <a id="tae7902"></a>
@@ -1516,7 +1516,7 @@ tween(world, toy, "mesh.offset.rotationDeg.y", { by: 90, duration: 1 }); // Afte
 ## TAE7902 Invalid Generator
 
 - Level: error (thrown)
-- Factory: `procgenErrors.invalidGenerator` in `@toyart/procgen`
+- Factory: `procgenErrors.invalidGenerator` in `@toyart/procgen/generators`
 - Raised by: `defineGenerator` with a name that is not camelCase or a version that is not an integer >= 1; `run` with invalid params (every problem listed)
 
 <a id="tae7903"></a>
@@ -1524,7 +1524,7 @@ tween(world, toy, "mesh.offset.rotationDeg.y", { by: 90, duration: 1 }); // Afte
 ## TAE7903 Duplicate Generator
 
 - Level: error (thrown)
-- Factory: `procgenErrors.duplicateGenerator` in `@toyart/procgen`
+- Factory: `procgenErrors.duplicateGenerator` in `@toyart/procgen/generators`
 - Raised by: `generators.register` with a taken name and a different Generator object
 
 <a id="tae7904"></a>
@@ -1532,7 +1532,7 @@ tween(world, toy, "mesh.offset.rotationDeg.y", { by: 90, duration: 1 }); // Afte
 ## TAE7904 Invalid Recipe
 
 - Level: error (thrown)
-- Factory: `procgenErrors.invalidRecipe` in `@toyart/procgen`
+- Factory: `procgenErrors.invalidRecipe` in `@toyart/procgen/generators`
 - Raised by: `validateRecipeDocument` and the `recipe` format (as TAE7201 problems when loaded as a document) for format problems (name pattern or file name, both or neither of `generator` and `steps`, versions, step ids, `input` references, `place` without points, weights, variants); `resolveRecipe` and `runRecipe` for unknown params, bad `[min, max]` ranges, a step Recipe where a single-Generator Recipe is needed, or a placement without points (every problem listed)
 
 <a id="tae7905"></a>
@@ -1540,7 +1540,7 @@ tween(world, toy, "mesh.offset.rotationDeg.y", { by: 90, duration: 1 }); // Afte
 ## TAE7905 Unknown Recipe
 
 - Level: error (thrown)
-- Factory: `procgenErrors.unknownRecipe` in `@toyart/procgen`
+- Factory: `procgenErrors.unknownRecipe` in `@toyart/procgen/generators`
 - Raised by: `recipes.get`, `closure`, `resolveRecipe` or `runRecipe` with a name the Recipe library does not hold (did-you-mean)
 
 <a id="tae7906"></a>
@@ -1548,7 +1548,7 @@ tween(world, toy, "mesh.offset.rotationDeg.y", { by: 90, duration: 1 }); // Afte
 ## TAE7906 Duplicate Recipe
 
 - Level: error (thrown)
-- Factory: `procgenErrors.duplicateRecipe` in `@toyart/procgen`
+- Factory: `procgenErrors.duplicateRecipe` in `@toyart/procgen/generators`
 - Raised by: `recipes.register` with a different document under a name already registered from the other origin (engine or project), or from two Project files with different Asset IDs
 
 <a id="tae7907"></a>
@@ -1556,7 +1556,7 @@ tween(world, toy, "mesh.offset.rotationDeg.y", { by: 90, duration: 1 }); // Afte
 ## TAE7907 Generator Version mismatch
 
 - Level: error (thrown)
-- Factory: `procgenErrors.generatorVersionMismatch` in `@toyart/procgen`
+- Factory: `procgenErrors.generatorVersionMismatch` in `@toyart/procgen/generators`
 - Raised by: `resolveRecipe` or `runRecipe` when a Recipe, a link of its `extends` chain or a step names a `generatorVersion` other than the registered one; review the params, then bump the field
 
 <a id="tae7908"></a>
@@ -1564,7 +1564,7 @@ tween(world, toy, "mesh.offset.rotationDeg.y", { by: 90, duration: 1 }); // Afte
 ## TAE7908 Recipe cycle
 
 - Level: error (thrown)
-- Factory: `procgenErrors.recipeCycle` in `@toyart/procgen`
+- Factory: `procgenErrors.recipeCycle` in `@toyart/procgen/generators`
 - Raised by: `resolveRecipe` when `extends` or Recipe-valued params (a Generator's `recipeParams`) loop; the chain is listed
 
 <a id="tae7909"></a>
@@ -1572,7 +1572,7 @@ tween(world, toy, "mesh.offset.rotationDeg.y", { by: 90, duration: 1 }); // Afte
 ## TAE7909 Critical step on the client
 
 - Level: error (thrown)
-- Factory: `procgenErrors.criticalStepOnClient` in `@toyart/procgen`
+- Factory: `procgenErrors.criticalStepOnClient` in `@toyart/procgen/generators`
 - Raised by: `runRecipe` with a `critical` step whose output is not supplied in `input.critical` (ADR 0017)
 
 <a id="tae7910"></a>
@@ -1580,7 +1580,7 @@ tween(world, toy, "mesh.offset.rotationDeg.y", { by: 90, duration: 1 }); // Afte
 ## TAE7910 Invalid mesh data
 
 - Level: error (thrown)
-- Factory: `procgenErrors.invalidMeshData` in `@toyart/procgen`
+- Factory: `procgenErrors.invalidMeshData` in `@toyart/procgen/generators`
 - Raised by: `validateMeshData`, the mesh builder and primitives, and merges with mixed Material Families (array lengths, NaN, index or slot out of range, non-unit normals, more than 255 slots)
 
 <a id="tae7911"></a>
@@ -1588,7 +1588,7 @@ tween(world, toy, "mesh.offset.rotationDeg.y", { by: 90, duration: 1 }); // Afte
 ## TAE7911 Generation failed
 
 - Level: error (a rejected job); warn once per pool when jobs run inline because the worker entry lacks their Generators
-- Factory: `procgenErrors.generationFailed` in `@toyart/procgen`
+- Factory: `procgenErrors.generationFailed` in `@toyart/procgen/generators`
 - Raised by: the Generation Pool when a job's Generator throws or a worker fails (the cause's code and message are in the text), and `run` after `dispose`; run the job with `generationWorkers: 0` to debug inline
 
 <a id="tae7912"></a>
@@ -1596,7 +1596,7 @@ tween(world, toy, "mesh.offset.rotationDeg.y", { by: 90, duration: 1 }); // Afte
 ## TAE7912 Invalid grammar
 
 - Level: error (thrown)
-- Factory: `procgenErrors.invalidGrammar` in `@toyart/procgen`
+- Factory: `procgenErrors.invalidGrammar` in `@toyart/procgen/generators`
 - Raised by: the building grammar for an unknown param name in a size, a non-positive size, or more than 16 levels or 4096 shapes
 
 <a id="tae7913"></a>
@@ -1604,7 +1604,7 @@ tween(world, toy, "mesh.offset.rotationDeg.y", { by: 90, duration: 1 }); // Afte
 ## TAE7913 Invalid Kit Grid
 
 - Level: error (thrown)
-- Factory: `procgenErrors.invalidKitGrid` in `@toyart/procgen`
+- Factory: `procgenErrors.invalidKitGrid` in `@toyart/procgen/generators`
 - Raised by: Kit Grid checks for duplicate cells, coordinates outside [-4096, 4095], or a `kit` that is not a `kitPiece` Generator Preset
 
 <a id="tae7914"></a>
@@ -1612,8 +1612,16 @@ tween(world, toy, "mesh.offset.rotationDeg.y", { by: 90, duration: 1 }); // Afte
 ## TAE7914 Invalid Bake Metadata
 
 - Level: error (thrown)
-- Factory: `procgenErrors.invalidBakeMetadata` in `@toyart/procgen`
+- Factory: `procgenErrors.invalidBakeMetadata` in `@toyart/procgen/generators`
 - Raised by: `readBakeMetadata` and `procgen:bake --verify` for a GLB without valid `asset.extras.toyart.bake`, or one that regenerates differently
+
+<a id="tae7915"></a>
+
+## TAE7915 Generators not loaded
+
+- Level: error (thrown)
+- Factory: `procgenErrors.generatorsNotLoaded` in `@toyart/procgen/generators`
+- Raised by: `generationPool.get()` before `loadGenerators(world)` resolved; the generation code (`@toyart/procgen/generators`) loads through `import()` and a Game's `start()` awaits it, so only a World that was never started (a test, a tool) sees it: await `loadGenerators(world)` or call `installGenerators(world)` first
 
 <a id="tae8001"></a>
 

@@ -21,7 +21,6 @@
 
 import type { Vec3 } from "@toyart/core";
 import {
-  autoTile,
   type KitPieceKind,
   type KitTiling,
   SIDE_EAST,
@@ -29,6 +28,7 @@ import {
   SIDE_SOUTH,
   SIDE_WEST,
 } from "@toyart/procgen";
+import { autoTile } from "@toyart/procgen/generators";
 
 /** One collider box: center and full size, in the Kit Grid Entity's local frame, meters. */
 export interface KitColliderBox {
