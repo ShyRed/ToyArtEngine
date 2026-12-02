@@ -18,7 +18,7 @@ import { gameServerUnavailable, loadBaseDocument } from "./mode.ts";
 
 const LEVEL: LevelDocument = {
   type: "level",
-  formatVersion: 3,
+  formatVersion: 4,
   id: "level.yard",
   name: "yard",
   componentVersions: {},

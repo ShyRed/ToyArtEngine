@@ -1,5 +1,5 @@
 /**
- * The `level` format (v3, WLD-01, M04 §6.1, M08 §13.1) and its migration list.
+ * The `level` format (v4, WLD-01, M04 §6.1, M08 §13.1, M12 §5.1) and its migration list.
  *
  * `fields` holds the body keys core Fields can express. `settings` (a Style spec is a union) and
  * `entities` (Component keys come from the registry) are checked by `validate`, which also reports
@@ -16,6 +16,8 @@ import { documentEntryDependencies } from "./level_dependencies.ts";
 import { LEVEL_CAMERA_RIGS, type LevelDocument } from "./level_document.ts";
 import { levelV1ToV2 } from "./level_v1_to_v2.ts";
 import { levelV2ToV3 } from "./level_v2_to_v3.ts";
+import { levelV3ToV4 } from "./level_v3_to_v4.ts";
+import { checkLevelRecipeSetting } from "./level_recipe_setting.ts";
 
 /** Body keys outside `fields`, checked by `validate`. */
 const VALIDATED_KEYS = new Set(["settings", "entities"]);
@@ -23,10 +25,10 @@ const VALIDATED_KEYS = new Set(["settings", "entities"]);
 /** camelCase names (Level and Level Script names). */
 const CAMEL_CASE = /^[a-z][a-zA-Z0-9]*$/;
 
-/** The `level` format (v3). */
+/** The `level` format (v4). */
 export const levelFormat: DocumentFormat<LevelDocument> = defineDocumentFormat<LevelDocument>({
   type: "level",
-  formatVersion: 3,
+  formatVersion: 4,
   doc:
     "A Level: settings, Chunk Key, Level Script and the entity entries it spawns (Chunk Content).",
   assetType: "level",
@@ -60,7 +62,7 @@ export const levelFormat: DocumentFormat<LevelDocument> = defineDocumentFormat<L
       }),
     ),
   },
-  migrations: [levelV1ToV2, levelV2ToV3],
+  migrations: [levelV1ToV2, levelV2ToV3, levelV3ToV4],
   validate(body, ctx, problems) {
     const record = body as unknown as Record<string, unknown>;
     for (const key of Object.keys(record)) {
@@ -102,8 +104,8 @@ export const levelFormat: DocumentFormat<LevelDocument> = defineDocumentFormat<L
 });
 
 /**
- * `settings`: Perspective, style, styleTransition, the reserved `recipe`, and (v3) bounds,
- * killPlaneY, cameraRig, music and spawnPoint.
+ * `settings`: Perspective, style, styleTransition, (v3) bounds, killPlaneY, cameraRig, music and
+ * spawnPoint, and (v4) the Level Recipe `recipe` (TAE7312).
  */
 function checkSettings(settings: unknown, problems: ValidationProblem[]): void {
   if (settings === undefined) return;
@@ -135,14 +137,7 @@ function checkSettings(settings: unknown, problems: ValidationProblem[]): void {
         checkStyleTransition(value, path, problems);
         break;
       case "recipe":
-        // TAE7304 is retired (M12): Level format v4 validates the setting itself (§5.1). Until
-        // the v4 format lands, a non-null recipe is still refused, now as TAE7312.
-        if (value !== null) {
-          problems.push({
-            path,
-            message: "TAE7312: `settings.recipe` needs Level format v4 (M12); set it to null",
-          });
-        }
+        checkLevelRecipeSetting(value, path, problems);
         break;
       case "bounds":
         checkBounds(value, path, problems);

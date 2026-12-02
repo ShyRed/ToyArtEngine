@@ -116,5 +116,22 @@ export { DEFAULT_GAME_ACTION_TIMEOUT_MS } from "./src/realtime/realtime_gameplay
 export { LOSS_RETRANSMIT_MS } from "./src/realtime/network_simulation.ts";
 export { REALTIME_PATH, REALTIME_SUBPROTOCOLS } from "./src/realtime/realtime_url.ts";
 
+// Critical Data (M12 §11.2): the client's store, the criticalData Resource, previews.
+export type { CriticalDataSource, CriticalFailure } from "./src/critical/critical_store.ts";
+export { CriticalDataResource, CriticalDataView } from "./src/critical/critical_store.ts";
+export {
+  CRITICAL_PARAMS_TIMEOUT_MS,
+  type CriticalParamsOutcome,
+} from "./src/critical/realtime_critical.ts";
+export {
+  criticalOutput,
+  encodeLayoutData,
+  encodePlacementData,
+  encodeTerrainData,
+  type GameplayObjectInput,
+  type LayoutInput,
+  type TerrainInput,
+} from "./src/critical/critical_encode.ts";
+
 // Replication (M09 §6, §10).
 export * from "./src/replication/exports.ts";

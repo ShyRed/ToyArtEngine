@@ -1,0 +1,134 @@
+{
+  "msgpack": "92 1f 97 b3 6c 65 76 65 6c 2e 63 72 69 74 69 63 61 6c 2d 79 61 72 64 b3 6c 65 76 65 6c 2e 63 72 69 74 69 63 61 6c 2d 79 61 72 64 ff 02 03 ab 79 61 72 64 2e 73 61 6d 70 6c 65 93 96 a7 74 65 72 72 61 69 6e a7 74 65 72 72 61 69 6e 01 ce 49 96 02 d2 cc c8 c4 36 96 03 d1 fe 0c 01 c4 12 f4 01 e8 03 dc 05 ee 02 e2 04 d6 06 00 00 f4 01 c4 09 c4 09 00 00 01 00 01 01 02 02 01 93 a5 67 72 61 73 73 a4 73 6f 69 6c a4 73 61 6e 64 96 a6 6c 61 79 6f 75 74 a6 6c 61 79 6f 75 74 01 2a cc c9 c4 44 9b cd 0f a0 03 02 cd 1f 40 cd 3e 80 cc fa cd 09 c4 c4 06 03 04 03 01 01 00 91 96 00 00 01 02 01 a5 73 74 61 72 74 ae 6b 69 74 2e 77 6f 6f 64 2d 66 6c 6f 6f 72 ae 6b 69 74 2e 73 74 6f 6e 65 2d 77 61 6c 6c 96 aa 70 6c 61 63 65 6d 65 6e 74 73 aa 70 6c 61 63 65 6d 65 6e 74 73 02 ce ee 6b 28 00 cc ca c4 82 91 93 9a 00 aa 73 70 61 77 6e 50 6f 69 6e 74 a0 cd 27 10 cd 01 f4 cd 4e 20 ce 00 01 5f 90 07 94 00 00 00 00 a0 9a 01 a4 74 72 65 65 ae 74 72 65 65 2e 72 6f 75 6e 64 2d 6f 61 6b cd 7e f4 cd 04 e2 cd 9c bd ce 00 02 bf 20 63 94 03 cd 01 90 cd 0b b8 00 a0 9a 02 a5 63 68 65 73 74 a0 cd 13 88 00 cd 13 88 00 00 94 01 cd 03 e8 cd 02 ee cd 01 f4 b0 6c 6f 6f 74 2e 63 68 65 73 74 2d 73 6d 61 6c 6c",
+  "expected": {
+    "worldId": "level.critical-yard",
+    "level": "level.critical-yard",
+    "chunkX": -1,
+    "chunkZ": 2,
+    "revision": 3,
+    "recipe": "yard.sample",
+    "terrain": {
+      "stepId": "terrain",
+      "seed": 1234567890,
+      "samples": 3,
+      "baseMm": -500,
+      "stepMm": 1,
+      "heights": [
+        0,
+        0.5,
+        1,
+        0.25,
+        0.75,
+        1.25,
+        -0.5,
+        0,
+        2
+      ],
+      "materials": [
+        0,
+        0,
+        1,
+        0,
+        1,
+        1,
+        2,
+        2,
+        1
+      ],
+      "materialNames": [
+        "grass",
+        "soil",
+        "sand"
+      ]
+    },
+    "layout": {
+      "stepId": "layout",
+      "seed": 42,
+      "cellMm": 4000,
+      "columns": 3,
+      "rows": 2,
+      "originXMm": 8000,
+      "originZMm": 16000,
+      "floorMm": 250,
+      "wallHeightMm": 2500,
+      "cells": [
+        3,
+        4,
+        3,
+        1,
+        1,
+        0
+      ],
+      "rooms": [
+        {
+          "id": 0,
+          "x": 0,
+          "z": 1,
+          "width": 2,
+          "depth": 1,
+          "kind": "start"
+        }
+      ],
+      "floorKit": "kit.wood-floor",
+      "wallKit": "kit.stone-wall"
+    },
+    "placements": {
+      "stepId": "placements",
+      "generatorVersion": 2,
+      "seed": 4000000000,
+      "objects": [
+        {
+          "id": 0,
+          "type": "spawnPoint",
+          "recipe": "",
+          "xMm": 10000,
+          "yMm": 500,
+          "zMm": 20000,
+          "yawMdeg": 90000,
+          "variantSeed": 7,
+          "proxy": {
+            "kind": "none",
+            "xMm": 0,
+            "yMm": 0,
+            "zMm": 0
+          },
+          "loot": ""
+        },
+        {
+          "id": 1,
+          "type": "tree",
+          "recipe": "tree.round-oak",
+          "xMm": 32500,
+          "yMm": 1250,
+          "zMm": 40125,
+          "yawMdeg": 180000,
+          "variantSeed": 99,
+          "proxy": {
+            "kind": "capsule",
+            "xMm": 400,
+            "yMm": 3000,
+            "zMm": 0
+          },
+          "loot": ""
+        },
+        {
+          "id": 2,
+          "type": "chest",
+          "recipe": "",
+          "xMm": 5000,
+          "yMm": 0,
+          "zMm": 5000,
+          "yawMdeg": 0,
+          "variantSeed": 0,
+          "proxy": {
+            "kind": "box",
+            "xMm": 1000,
+            "yMm": 750,
+            "zMm": 500
+          },
+          "loot": "loot.chest-small"
+        }
+      ]
+    }
+  }
+}

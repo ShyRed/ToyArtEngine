@@ -97,7 +97,7 @@ Deno.test("entries without an id are TAE7301 problems", () => {
 
 Deno.test("a newer formatVersion is TAE7202; an unknown Component suggests a name", () => {
   const error = assertThrows(
-    () => loadDocument(levelFormat, yardLevel({ formatVersion: 4 }), { registry }),
+    () => loadDocument(levelFormat, yardLevel({ formatVersion: 5 }), { registry }),
     ToyArtError,
   );
   assert(isToyArtError(error, "TAE7202"));

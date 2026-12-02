@@ -18,7 +18,7 @@ export function yardLevel(
 ): Record<string, unknown> {
   return {
     type: "level",
-    formatVersion: 3,
+    formatVersion: 4,
     id: "level.yard",
     name: "yard",
     settings: { perspective: "full3d" },

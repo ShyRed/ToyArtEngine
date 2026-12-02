@@ -16,6 +16,9 @@
  */
 
 import { getLogger, type ToyArtError } from "@toyart/core";
+import type { LevelRecipeSetting } from "@toyart/world";
+import type { CriticalDataSource } from "../critical/critical_store.ts";
+import { type CriticalParamsOutcome, RealtimeCritical } from "../critical/realtime_critical.ts";
 import {
   messageDirection,
   PROTOCOL_SCHEMA_HASH,
@@ -27,6 +30,7 @@ import {
   type Welcome,
 } from "../generated/protocol.g.ts";
 import type {
+  CriticalDataDescriptor,
   EntityMessageDescriptor,
   GameActionDescriptor,
   GameEventDescriptor,
@@ -92,6 +96,7 @@ class RealtimeClientImpl implements RealtimeClient {
   readonly #components = new MutableComponentNameTable();
   readonly #rooms: RealtimeRooms;
   readonly #gameplay: RealtimeGameplay;
+  readonly #critical: RealtimeCritical;
   readonly #handlers = new Map<ProtocolMessageType, Set<(data: unknown) => void>>();
   readonly #statusListeners = new Set<(client: RealtimeClient) => void>();
 
@@ -144,6 +149,14 @@ class RealtimeClientImpl implements RealtimeClient {
       room: () => this.#room,
       send: (message) => this.send(message),
       emit: (message) => this.#emit(message),
+    });
+    this.#critical = new RealtimeCritical({
+      timers: this.#timers,
+      ids,
+      status: () => this.#status,
+      room: () => this.#room,
+      levelFlow: () => this.#gameplay.levelFlow,
+      send: (message) => this.send(message),
     });
   }
 
@@ -205,6 +218,7 @@ class RealtimeClientImpl implements RealtimeClient {
     this.#clearReconnect();
     this.#resumeToken = "";
     this.#room = null;
+    this.#critical.store.clear();
     this.#welcome = null;
     this.#lastError = null;
     this.#components.clear();
@@ -342,6 +356,23 @@ class RealtimeClientImpl implements RealtimeClient {
     this.#gameplay.sendLevelReady(changeId, level);
   }
 
+  // ---- M12 §11.2 (critical/realtime_critical.ts) --------------------------------------------
+
+  get critical(): CriticalDataSource {
+    return this.#critical.store;
+  }
+
+  registerCriticalData(...descriptors: readonly CriticalDataDescriptor<unknown>[]): () => void {
+    return this.#critical.registerCriticalData(descriptors);
+  }
+
+  sendCriticalParams(
+    level: string,
+    setting: LevelRecipeSetting | null,
+  ): Promise<CriticalParamsOutcome> {
+    return this.#critical.sendCriticalParams(level, setting);
+  }
+
   // ---- Connection attempts -------------------------------------------------------------------
 
   #openAttempt(): void {
@@ -477,6 +508,7 @@ class RealtimeClientImpl implements RealtimeClient {
     this.#clearReconnect();
     this.#resumeToken = "";
     this.#room = null;
+    this.#critical.store.clear();
     this.#welcome = null;
     this.#components.clear();
     this.#rejectRequests((kind) =>
@@ -492,6 +524,10 @@ class RealtimeClientImpl implements RealtimeClient {
   #rejectRequests(error: (kind: RoomRequestKind) => ToyArtError): void {
     this.#rooms.rejectAll(error);
     this.#gameplay.rejectAll(error);
+    this.#critical.rejectAll(realtimeErrors.criticalPreviewFailed({
+      level: this.#room?.info.level ?? "",
+      reason: "the connection was lost",
+    }));
   }
 
   #rejectConnect(error: ToyArtError): void {
@@ -562,6 +598,7 @@ class RealtimeClientImpl implements RealtimeClient {
         break;
     }
     this.#gameplay.handle(message);
+    this.#critical.handle(message);
     this.#emit(message);
   }
 

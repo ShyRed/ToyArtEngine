@@ -13,7 +13,7 @@ import { memoryContent } from "../testing/memory_content.ts";
 /** A v3 Level: a ground slab at x = 0, a spawn point above it, a crate in the air beside it. */
 const fallLevel = {
   type: "level",
-  formatVersion: 3,
+  formatVersion: 4,
   id: "level.fall",
   name: "fall",
   settings: { perspective: "full3d", killPlaneY: -5 },

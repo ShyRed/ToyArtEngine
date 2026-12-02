@@ -59,6 +59,15 @@ export { defineLevel, isLevelDefinition } from "./src/level/level_definition.ts"
 export type { LevelCameraRig, LevelDocument, LevelSettings } from "./src/level/level_document.ts";
 export { LEVEL_CAMERA_RIGS } from "./src/level/level_document.ts";
 export { levelFormat } from "./src/level/level_format.ts";
+export type { LevelRecipeSetting } from "./src/level/level_recipe_setting.ts";
+export {
+  assertLevelRecipeSetting,
+  checkLevelRecipeSetting,
+  LEVEL_RECIPE_NAME_PATTERN,
+  LEVEL_RECIPE_OVERRIDE_KEY_PATTERN,
+  MAX_LEVEL_RECIPE_OVERRIDES,
+  MAX_LEVEL_RECIPE_STRING_LENGTH,
+} from "./src/level/level_recipe_setting.ts";
 export { LevelFellOut } from "./src/level/level_events.ts";
 export { runLevelScript } from "./src/level/run_level_script.ts";
 export type {

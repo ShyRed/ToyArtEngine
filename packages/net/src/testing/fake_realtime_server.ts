@@ -7,7 +7,9 @@
  * `tick()` (one 20 Hz server Tick per call). Since M10 (`server.authority`,
  * `fake_realtime_authority.ts`): networked Entities with ownership requests, releases and
  * delegation by RTT, Entity messages, Game Actions with a pluggable handler, Edit ops, the Level
- * flow, and `RoomJoined.spawn` from `FakeRoom.spawnPoint`.
+ * flow, and `RoomJoined.spawn` from `FakeRoom.spawnPoint`. Since M12 (`server.critical`,
+ * `fake_realtime_critical.ts`): `CriticalData` and `CriticalUnavailable` pushed by the test and
+ * answers to `CriticalParams`.
  *
  * Pass `server.webSocket` as `createRealtimeClient({ webSocket })` and the same fake clock to both.
  * No network permission is needed.
@@ -19,6 +21,7 @@
 
 import {
   type CorrectionReason,
+  type CriticalOutput,
   decodeMessage,
   decodeMessageJson,
   type DisconnectReason,
@@ -37,6 +40,7 @@ import {
 } from "../generated/protocol.g.ts";
 import type { WebSocketFactory } from "../realtime/realtime_types.ts";
 import { FakeAuthority } from "./fake_realtime_authority.ts";
+import { FakeCritical, type FakeCriticalDataOptions } from "./fake_realtime_critical.ts";
 import { type FakePlayer, FakeRoom, type FakeValidator } from "./fake_realtime_room.ts";
 import {
   createFakeWebSocketFactory,
@@ -47,6 +51,11 @@ import {
 export { FakeRoom } from "./fake_realtime_room.ts";
 export type { FakeEntity, FakeNetworked, FakePlayer, FakeValidator } from "./fake_realtime_room.ts";
 export { FakeAuthority } from "./fake_realtime_authority.ts";
+export { FakeCritical } from "./fake_realtime_critical.ts";
+export type {
+  FakeCriticalDataOptions,
+  FakeCriticalParamsHandler,
+} from "./fake_realtime_critical.ts";
 export type {
   FakeEntityMessageVerdict,
   FakeGameActionAnswer,
@@ -118,6 +127,14 @@ export interface FakeRealtimeServer {
    * (`authority.addEditOp`) and the Level flow (`authority.changeLevel`).
    */
   readonly authority: FakeAuthority;
+  /** M12: Critical Data delivery and the answers to `CriticalParams` (`critical.onCriticalParams`). */
+  readonly critical: FakeCritical;
+  /** M12: `critical.sendCriticalData`: one Chunk's outputs to every member; returns the revision. */
+  sendCriticalData(
+    chunk: { readonly x: number; readonly z: number },
+    outputs: readonly CriticalOutput[],
+    options?: FakeCriticalDataOptions,
+  ): number;
   /**
    * One server Tick: expires grace windows, delegates networked Entities (M10), then sends every
    * connected member its Snapshot.
@@ -197,6 +214,13 @@ export function createFakeRealtimeServer(
     },
     connected: (playerId) => openConnection(playerId) !== null,
     serverTick: (room) => room.serverTick,
+  });
+  const critical = new FakeCritical({
+    rooms: () => rooms,
+    send: (playerId, message) => {
+      const connection = openConnection(playerId);
+      if (connection !== null) write(connection, message);
+    },
   });
 
   const write = (connection: FakeConnection, message: ToClientMessage) => {
@@ -456,6 +480,8 @@ export function createFakeRealtimeServer(
         }
         return;
       }
+      case "CriticalParams":
+        return critical.handleParams(player, message.data);
       default:
         if (player.room !== null) authority.handle(player, message);
         else if (message.type === "GameAction") {
@@ -548,6 +574,9 @@ export function createFakeRealtimeServer(
       for (const socket of held.splice(0)) socket.accept();
     },
     authority,
+    critical,
+    sendCriticalData: (chunk, outputs, options) =>
+      critical.sendCriticalData(chunk, outputs, options),
     tick() {
       expireGrace();
       for (const room of rooms) {

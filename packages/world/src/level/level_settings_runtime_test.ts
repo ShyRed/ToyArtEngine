@@ -38,7 +38,7 @@ function fallRecorder(out: EventTypes["levelFellOut"][]) {
 
 Deno.test("v3 settings: default spawn point, kill plane, cameraRig and bounds", async () => {
   const falls: EventTypes["levelFellOut"][] = [];
-  const level = yardLevel({ formatVersion: 3, settings });
+  const level = yardLevel({ formatVersion: 4, settings });
   const plain = yardLevel({ id: "level.plain", name: "plain" });
   const { game } = await levelGame([level, plain], { plugins: [fallRecorder(falls)] });
   try {
@@ -71,7 +71,7 @@ Deno.test("v3 settings: default spawn point, kill plane, cameraRig and bounds", 
 
 Deno.test("an explicit spawn point wins over settings.spawnPoint", async () => {
   const level = yardLevel({
-    formatVersion: 3,
+    formatVersion: 4,
     settings,
     entities: [
       ...(yardLevel().entities as unknown[]),

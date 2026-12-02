@@ -19,6 +19,12 @@ import {
   type RegistryView,
 } from "@toyart/core";
 import { LEVEL_CAMERA_RIGS } from "../level/level_document.ts";
+import {
+  LEVEL_RECIPE_NAME_PATTERN,
+  LEVEL_RECIPE_OVERRIDE_KEY_PATTERN,
+  MAX_LEVEL_RECIPE_OVERRIDES,
+  MAX_LEVEL_RECIPE_STRING_LENGTH,
+} from "../level/level_recipe_setting.ts";
 
 /** The JSON Schema dialect every generated schema declares. */
 const DIALECT = "https://json-schema.org/draft/2020-12/schema";
@@ -32,6 +38,34 @@ const VEC3_SCHEMA = {
   additionalProperties: false,
   required: ["x", "y", "z"],
   properties: { x: { type: "number" }, y: { type: "number" }, z: { type: "number" } },
+};
+
+/** Level `settings.recipe` (v4, M12 §5.1): a Level Recipe or null (TAE7312). */
+const LEVEL_RECIPE_SCHEMA = {
+  oneOf: [
+    { type: "null" },
+    {
+      type: "object",
+      additionalProperties: false,
+      required: ["name", "seed", "overrides"],
+      properties: {
+        name: { type: "string", pattern: LEVEL_RECIPE_NAME_PATTERN.source, maxLength: 128 },
+        seed: { type: "integer", minimum: 0, maximum: 4294967295 },
+        overrides: {
+          type: "object",
+          maxProperties: MAX_LEVEL_RECIPE_OVERRIDES,
+          propertyNames: { pattern: LEVEL_RECIPE_OVERRIDE_KEY_PATTERN.source },
+          additionalProperties: {
+            oneOf: [
+              { type: "number" },
+              { type: "boolean" },
+              { type: "string", maxLength: MAX_LEVEL_RECIPE_STRING_LENGTH },
+            ],
+          },
+        },
+      },
+    },
+  ],
 };
 
 /** A child path or Stable ID ("lid", "gear/arm", "crate-1/lid"). */
@@ -169,12 +203,12 @@ export function levelJsonSchema(
     $id: "level.schema.json",
     $schema: DIALECT,
     description:
-      "A Level document (level v3): settings, Chunk Key, Level Script and entity entries.",
+      "A Level document (level v4): settings, Chunk Key, Level Script and entity entries.",
     type: "object",
     additionalProperties: false,
     required: ["type", "formatVersion", "id", "name", "componentVersions", "entities"],
     properties: {
-      ...envelope("level", 3, "level"),
+      ...envelope("level", 4, "level"),
       name: { type: "string", pattern: "^[a-z][a-zA-Z0-9]*$", maxLength: 64 },
       doc: { type: "string", maxLength: 1000 },
       settings: {
@@ -188,7 +222,7 @@ export function levelJsonSchema(
             additionalProperties: false,
             properties: { durationS: { type: "number", minimum: 0 }, ease: { type: "string" } },
           },
-          recipe: { type: "null" },
+          recipe: LEVEL_RECIPE_SCHEMA,
           bounds: {
             type: "object",
             additionalProperties: false,
