@@ -1,0 +1,557 @@
+{
+  "description": "Golden hashes of the built-in Critical Generators (M12 contract §9.1, QA-05): SHA-256 of the payload per generator, version, world seed, Chunk, step and params. Never edit by hand; a changed hash means the Generator Version must be bumped. New versions: TOYART_UPDATE_GOLDEN=1 dotnet test.",
+  "entries": [
+    {
+      "generator": "terrain",
+      "version": 1,
+      "worldSeed": 0,
+      "chunk": {
+        "x": 0,
+        "z": 0
+      },
+      "stepId": "terrain",
+      "params": {},
+      "earlier": [],
+      "hash": "997cdff2f5b5686cf854c0f77619aaae17a7c06d74c94a8b70d3e8790b1b25cd",
+      "bytes": 12709
+    },
+    {
+      "generator": "terrain",
+      "version": 1,
+      "worldSeed": 1,
+      "chunk": {
+        "x": -1,
+        "z": 3
+      },
+      "stepId": "terrain",
+      "params": {},
+      "earlier": [],
+      "hash": "d9ec5483671b37744444d5e3a0e78d0ea3f90ccdcfd41d0ba6da11157ecc7c3d",
+      "bytes": 12709
+    },
+    {
+      "generator": "terrain",
+      "version": 1,
+      "worldSeed": 42,
+      "chunk": {
+        "x": 0,
+        "z": 0
+      },
+      "stepId": "terrain",
+      "params": {
+        "amplitude": 6
+      },
+      "earlier": [],
+      "hash": "4d509437ff5307c3c65a7cbbc4ffa11b237ed5add3ad2fd7f263f22d648c5aa2",
+      "bytes": 12709
+    },
+    {
+      "generator": "terrain",
+      "version": 1,
+      "worldSeed": 4294967295,
+      "chunk": {
+        "x": 33554431,
+        "z": -33554431
+      },
+      "stepId": "terrain",
+      "params": {},
+      "earlier": [],
+      "hash": "b2b0a98c6acfd60a2a4a659148479cebfe926d2f69d633f568844919d0c99caf",
+      "bytes": 12709
+    },
+    {
+      "generator": "terrain",
+      "version": 1,
+      "worldSeed": 42,
+      "chunk": {
+        "x": -1,
+        "z": 3
+      },
+      "stepId": "terrain",
+      "params": {
+        "samples": 33,
+        "octaves": 5,
+        "roughness": 0.7,
+        "sandBelow": 1,
+        "rockSlope": 20
+      },
+      "earlier": [],
+      "hash": "caf3d84a19f34cf9c56d189430a892802f0712f8444e4ee1d62522ed8b587144",
+      "bytes": 3301
+    },
+    {
+      "generator": "terrain",
+      "version": 1,
+      "worldSeed": 4294967295,
+      "chunk": {
+        "x": 0,
+        "z": 0
+      },
+      "stepId": "terrain",
+      "params": {
+        "samples": 129,
+        "baseHeight": -3.5,
+        "featureSize": 8,
+        "amplitude": 12.25
+      },
+      "earlier": [],
+      "hash": "7e1e9720d649ba813b9baa76984cbb06514f4700108563ac962b9a61c6f933ad",
+      "bytes": 49958
+    },
+    {
+      "generator": "layout",
+      "version": 1,
+      "worldSeed": 0,
+      "chunk": {
+        "x": 0,
+        "z": 0
+      },
+      "stepId": "layout",
+      "params": {},
+      "earlier": [],
+      "hash": "6a91cef669b105b47b3fce6f71ce429cb17b8510e71cc0105ea725756f194333",
+      "bytes": 681
+    },
+    {
+      "generator": "layout",
+      "version": 1,
+      "worldSeed": 1,
+      "chunk": {
+        "x": -1,
+        "z": 3
+      },
+      "stepId": "layout",
+      "params": {},
+      "earlier": [],
+      "hash": "de6c2a02fc184a6b22ac7aaa14bf3851e1585b17e2035eda074a0065856b27aa",
+      "bytes": 681
+    },
+    {
+      "generator": "layout",
+      "version": 1,
+      "worldSeed": 42,
+      "chunk": {
+        "x": 0,
+        "z": 0
+      },
+      "stepId": "layout",
+      "params": {},
+      "earlier": [],
+      "hash": "e81976e5e3b789398a524bf798403a32afae286551cac457ebd749e920e82b11",
+      "bytes": 681
+    },
+    {
+      "generator": "layout",
+      "version": 1,
+      "worldSeed": 4294967295,
+      "chunk": {
+        "x": 33554431,
+        "z": -33554431
+      },
+      "stepId": "layout",
+      "params": {},
+      "earlier": [],
+      "hash": "2fbc24ca5b4a9c6c52896e84e5b78e9ff03880238cbe763d30d934c7a7cbc742",
+      "bytes": 681
+    },
+    {
+      "generator": "layout",
+      "version": 1,
+      "worldSeed": 42,
+      "chunk": {
+        "x": -1,
+        "z": 3
+      },
+      "stepId": "layout",
+      "params": {
+        "columns": 32,
+        "rows": 20,
+        "cellSize": 1.5,
+        "roomCount": 10,
+        "loops": 3,
+        "corridorWidth": 2
+      },
+      "earlier": [],
+      "hash": "daacfc1f09500e7107a11287a86735cc235cd39c7d2824d989ffcc096b2f652d",
+      "bytes": 789
+    },
+    {
+      "generator": "layout",
+      "version": 1,
+      "worldSeed": 1,
+      "chunk": {
+        "x": 0,
+        "z": 0
+      },
+      "stepId": "layout",
+      "params": {
+        "columns": 8,
+        "rows": 8,
+        "cellSize": 8,
+        "roomCount": 2,
+        "roomMin": 2,
+        "roomMax": 3,
+        "corridorWidth": 3,
+        "floorHeight": 1.25,
+        "wallHeight": 3,
+        "floorKit": "kit.wood-floor",
+        "wallKit": "kit.stone-wall"
+      },
+      "earlier": [],
+      "hash": "4170226d1752fd701cb7fded2df15913c6d5b8b8e6f932c94a662a4eafaf8640",
+      "bytes": 133
+    },
+    {
+      "generator": "terrain",
+      "version": 1,
+      "worldSeed": 42,
+      "chunk": {
+        "x": 0,
+        "z": 0
+      },
+      "stepId": "terrain",
+      "params": {
+        "flatten": "layout",
+        "flattenBlend": 4,
+        "amplitude": 6
+      },
+      "earlier": [
+        8
+      ],
+      "hash": "135b28d6c12e901734f4cbb0b909b66a8c7ac01c36332cf4624e71b00a593998",
+      "bytes": 12707
+    },
+    {
+      "generator": "placements",
+      "version": 1,
+      "worldSeed": 0,
+      "chunk": {
+        "x": 0,
+        "z": 0
+      },
+      "stepId": "placements",
+      "params": {},
+      "earlier": [],
+      "hash": "0a81c87298276e1a828a197a1b5b37e1edf028c087de1cf96012fb21068b0a2e",
+      "bytes": 148
+    },
+    {
+      "generator": "placements",
+      "version": 1,
+      "worldSeed": 1,
+      "chunk": {
+        "x": -1,
+        "z": 3
+      },
+      "stepId": "placements",
+      "params": {
+        "objects": [
+          {
+            "type": "tree",
+            "recipe": "tree.cone-fir",
+            "count": [
+              20,
+              40
+            ],
+            "proxy": {
+              "kind": "capsule",
+              "radius": 0.4,
+              "height": 4
+            },
+            "spacing": 3
+          },
+          {
+            "type": "rock",
+            "recipe": "rock.pebble-cluster",
+            "count": 12,
+            "proxy": {
+              "kind": "box",
+              "size": [
+                1,
+                0.5,
+                1.5
+              ]
+            },
+            "spacing": 1.5,
+            "where": "outside"
+          }
+        ]
+      },
+      "earlier": [],
+      "hash": "1cf110e4cb61dfd8dc66f039fd9fe8871c54a7fdefd9864e08397e2ac72af9e6",
+      "bytes": 2716
+    },
+    {
+      "generator": "placements",
+      "version": 1,
+      "worldSeed": 42,
+      "chunk": {
+        "x": 0,
+        "z": 0
+      },
+      "stepId": "placements",
+      "params": {
+        "objects": [
+          {
+            "type": "tree",
+            "recipe": "tree.round-oak",
+            "count": [
+              8,
+              14
+            ],
+            "proxy": {
+              "kind": "capsule",
+              "radius": 0.35,
+              "height": 3
+            },
+            "spacing": 2.5,
+            "where": "outside"
+          },
+          {
+            "type": "rock",
+            "recipe": "rock.boulder",
+            "count": 6,
+            "proxy": {
+              "kind": "sphere",
+              "radius": 0.6
+            },
+            "spacing": 2
+          },
+          {
+            "type": "chest",
+            "count": 3,
+            "proxy": {
+              "kind": "box",
+              "size": [
+                0.8,
+                0.6,
+                0.5
+              ]
+            },
+            "spacing": 3,
+            "where": "rooms",
+            "loot": "loot.chest"
+          },
+          {
+            "type": "resource.ore",
+            "count": [
+              2,
+              5
+            ],
+            "proxy": {
+              "kind": "none"
+            },
+            "spacing": 1,
+            "where": "corridors"
+          }
+        ],
+        "ground": "terrain",
+        "layout": "layout"
+      },
+      "earlier": [
+        2,
+        8
+      ],
+      "hash": "3ac0c762fc260c17d0ffc5ca0303632f997e70fe13e4d9c185ffbfc09ebf9c50",
+      "bytes": 1027
+    },
+    {
+      "generator": "placements",
+      "version": 1,
+      "worldSeed": 4294967295,
+      "chunk": {
+        "x": 33554431,
+        "z": -33554431
+      },
+      "stepId": "placements",
+      "params": {
+        "objects": [
+          {
+            "type": "tree",
+            "recipe": "tree.cone-fir",
+            "count": [
+              20,
+              40
+            ],
+            "proxy": {
+              "kind": "capsule",
+              "radius": 0.4,
+              "height": 4
+            },
+            "spacing": 3
+          },
+          {
+            "type": "rock",
+            "recipe": "rock.pebble-cluster",
+            "count": 12,
+            "proxy": {
+              "kind": "box",
+              "size": [
+                1,
+                0.5,
+                1.5
+              ]
+            },
+            "spacing": 1.5,
+            "where": "outside"
+          }
+        ],
+        "ground": "terrain",
+        "margin": 4
+      },
+      "earlier": [
+        3
+      ],
+      "hash": "f4dfe64b8b0bb828d796b0da0fdd1a1ad7357499c81d24c0957732aa5e2f9544",
+      "bytes": 2772
+    },
+    {
+      "generator": "placements",
+      "version": 1,
+      "worldSeed": 42,
+      "chunk": {
+        "x": 0,
+        "z": 0
+      },
+      "stepId": "placements",
+      "params": {
+        "objects": [
+          {
+            "type": "tree",
+            "recipe": "tree.round-oak",
+            "count": [
+              8,
+              14
+            ],
+            "proxy": {
+              "kind": "capsule",
+              "radius": 0.35,
+              "height": 3
+            },
+            "spacing": 2.5,
+            "where": "outside"
+          },
+          {
+            "type": "rock",
+            "recipe": "rock.boulder",
+            "count": 6,
+            "proxy": {
+              "kind": "sphere",
+              "radius": 0.6
+            },
+            "spacing": 2
+          },
+          {
+            "type": "chest",
+            "count": 3,
+            "proxy": {
+              "kind": "box",
+              "size": [
+                0.8,
+                0.6,
+                0.5
+              ]
+            },
+            "spacing": 3,
+            "where": "rooms",
+            "loot": "loot.chest"
+          },
+          {
+            "type": "resource.ore",
+            "count": [
+              2,
+              5
+            ],
+            "proxy": {
+              "kind": "none"
+            },
+            "spacing": 1,
+            "where": "corridors"
+          }
+        ],
+        "ground": "terrain",
+        "layout": "layout",
+        "spawns": 8
+      },
+      "earlier": [
+        12,
+        8
+      ],
+      "hash": "233791c07f84ef50079b452ac5cdd67176d311d7a91719bc8c49edbae3b99f11",
+      "bytes": 1202
+    },
+    {
+      "generator": "placements",
+      "version": 1,
+      "worldSeed": 1,
+      "chunk": {
+        "x": -1,
+        "z": 3
+      },
+      "stepId": "placements",
+      "params": {
+        "objects": [
+          {
+            "type": "tree",
+            "recipe": "tree.round-oak",
+            "count": [
+              8,
+              14
+            ],
+            "proxy": {
+              "kind": "capsule",
+              "radius": 0.35,
+              "height": 3
+            },
+            "spacing": 2.5,
+            "where": "outside"
+          },
+          {
+            "type": "rock",
+            "recipe": "rock.boulder",
+            "count": 6,
+            "proxy": {
+              "kind": "sphere",
+              "radius": 0.6
+            },
+            "spacing": 2
+          },
+          {
+            "type": "chest",
+            "count": 3,
+            "proxy": {
+              "kind": "box",
+              "size": [
+                0.8,
+                0.6,
+                0.5
+              ]
+            },
+            "spacing": 3,
+            "where": "rooms",
+            "loot": "loot.chest"
+          },
+          {
+            "type": "resource.ore",
+            "count": [
+              2,
+              5
+            ],
+            "proxy": {
+              "kind": "none"
+            },
+            "spacing": 1,
+            "where": "corridors"
+          }
+        ],
+        "layout": "layout",
+        "spawns": 16
+      },
+      "earlier": [
+        7
+      ],
+      "hash": "a9d6c85788fb4f4452f3dcc8596643174bbb2d0d2a474359998be8cce60f93a5",
+      "bytes": 1667
+    }
+  ]
+}
