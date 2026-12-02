@@ -10,39 +10,47 @@ import { createGeneratorRegistry } from "../generator_registry.ts";
 import { MESH_GENERATORS } from "../generators/mesh_generators.ts";
 import type { GeneratedMesh } from "../mesh/mesh_data.ts";
 import { hashGeneratedMesh } from "../mesh/mesh_hash.ts";
-import { presetInput, presetParams, shippedPreset } from "../recipes/preset_test_helpers.ts";
+import type { RecipeDocument } from "../recipes/recipe_document.ts";
+import { createRecipeLibrary, type RecipeLibrary } from "../recipes/recipe_library.ts";
+import { resolveRecipe } from "../recipes/resolve_params.ts";
+import { DEFAULT_RECIPE_SIZE } from "../recipes/run_recipe.ts";
+import { SHIPPED_RECIPES } from "../recipes/shipped_presets.ts";
 import { type BakeMetadata, readBakeMetadata } from "./bake_metadata.ts";
 import { verifyBake } from "./bake_mesh.ts";
 import { writeBakedGlb } from "./write_glb.ts";
 
 const generators = createGeneratorRegistry(MESH_GENERATORS);
+const shipped = createRecipeLibrary(SHIPPED_RECIPES);
 
-/** Bakes a shipped preset the way the bake tool does (ranges at their minimum). */
+/** Bakes a Recipe the way the bake tool does: resolveRecipe, then the Generator on its input. */
 function bake(
   name: string,
   seed: number,
+  library: RecipeLibrary = shipped,
 ): { glb: Uint8Array; metadata: BakeMetadata; mesh: GeneratedMesh } {
-  const recipe = shippedPreset(name);
-  const generator = generators.get(recipe.generator!);
-  const params = presetParams(recipe, "min");
-  const mesh = generators.run<GeneratedMesh>(
-    generator.name,
-    seed,
-    params,
-    presetInput(generator, params, "min"),
-  );
-  const kit = typeof params.kit === "string" ? [shippedPreset(params.kit)] : [];
+  const resolved = resolveRecipe(library, generators, name, { seed });
+  const mesh = generators.run<GeneratedMesh>(resolved.generator, seed, resolved.params, {
+    size: DEFAULT_RECIPE_SIZE,
+    avoid: [],
+    recipes: resolved.recipes,
+  });
   const metadata: BakeMetadata = {
     recipe: name,
-    generator: generator.name,
-    generatorVersion: generator.version,
+    generator: resolved.generator,
+    generatorVersion: resolved.generatorVersion,
     seed,
-    params,
-    recipes: [recipe, ...kit],
+    params: resolved.params,
+    recipes: library.closure(name),
     meshHash: hashGeneratedMesh(mesh),
     procgenVersion: "0.0.0",
   };
   return { glb: writeBakedGlb(mesh, metadata), metadata, mesh };
+}
+
+/** A single-Generator Recipe document extending `base`. */
+function extending(name: string, base: string, params: Record<string, unknown>): RecipeDocument {
+  const parent = SHIPPED_RECIPES.find((recipe) => recipe.name === base)!;
+  return { ...parent, name, doc: `Test: ${name}.`, extends: base, params };
 }
 
 Deno.test("baked GLBs regenerate identically (house.cottage, tree.round-oak)", () => {
@@ -52,6 +60,28 @@ Deno.test("baked GLBs regenerate identically (house.cottage, tree.round-oak)", (
     const result = verifyBake(glb, generators);
     assert(result.ok, `${name}: ${result.expected} != ${result.actual}`);
   }
+});
+
+Deno.test("a building whose Kit Set samples ranges regenerates identically", () => {
+  const library = createRecipeLibrary([
+    ...SHIPPED_RECIPES,
+    extending("kit.ranged", "kit.cottage", { thickness: [0.12, 0.3], bevel: [0.02, 0.08] }),
+    extending("house.ranged", "house.cottage", { kit: "kit.ranged" }),
+  ]);
+  const hashes = new Set<string>();
+  for (const seed of [1, 2, 3]) {
+    const { glb, metadata } = bake("house.ranged", seed, library);
+    assertEquals(metadata.recipes.map((recipe) => recipe.name), [
+      "house.cottage",
+      "house.ranged",
+      "kit.cottage",
+      "kit.ranged",
+    ]);
+    const result = verifyBake(glb, generators);
+    assert(result.ok, `seed ${seed}: ${result.expected} != ${result.actual}`);
+    hashes.add(result.actual);
+  }
+  assertEquals(hashes.size, 3, "the sampled Kit Set ranges vary with the seed");
 });
 
 Deno.test("writeBakedGlb writes the same bytes for the same input", () => {

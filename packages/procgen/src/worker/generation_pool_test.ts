@@ -24,7 +24,7 @@ const library = createRecipeLibrary([
     side: "cosmetic",
     generator: "decorScatter",
     generatorVersion: 1,
-    params: { count: 5 },
+    params: { minDistance: 4 },
     input: { points: null, avoid: [] },
     place: [{ recipe: "block.tall", weight: 1, variants: 3, variation: {} }],
   }]),

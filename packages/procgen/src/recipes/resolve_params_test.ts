@@ -4,9 +4,9 @@ import { createGeneratorRegistry } from "../generator_registry.ts";
 import { paramSeed } from "../seeds/seed_hierarchy.ts";
 import { createRecipeLibrary } from "./recipe_library.ts";
 import { resolveRecipe } from "./resolve_params.ts";
-import { singleRecipe, stepRecipe, TEST_GENERATORS } from "./test_recipes.ts";
+import { RECIPE_TEST_GENERATORS, singleRecipe, stepRecipe } from "./test_recipes.ts";
 
-const generators = createGeneratorRegistry(TEST_GENERATORS);
+const generators = createGeneratorRegistry(RECIPE_TEST_GENERATORS);
 
 Deno.test("defaults ← extends chain (root first) ← params ← overrides", () => {
   const library = createRecipeLibrary([

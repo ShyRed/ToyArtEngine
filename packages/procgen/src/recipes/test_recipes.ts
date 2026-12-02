@@ -1,7 +1,7 @@
 /**
- * Test support for Recipes and the Generation Pool: two small fake Generators (a mesh Generator
- * and a points Generator named `decorScatter`, so steps may `place` on it) and a Recipe document
- * builder. Not part of the public API; the worker test entry registers the same Generators.
+ * Test support for Recipes and the Generation Pool: small fake Generators (a mesh Generator, a
+ * points Generator named `decorScatter` so steps may `place` on it, and data Generators) and a
+ * Recipe document builder. Not part of the public API; the worker test entry registers the same Generators.
  *
  * @module
  */
@@ -113,14 +113,19 @@ export const testFail: Generator = defineGenerator({
   },
 }) as unknown as Generator;
 
-/** Every fake Generator. */
+/** The fake Generators whose names do not clash with a shipped Generator (pool and Plugin tests). */
 export const TEST_GENERATORS: readonly Generator[] = [
   testBlock,
-  testScatter,
   testEcho,
   testSlow,
   testFail,
 ];
+
+/**
+ * Every fake Generator, the fake `decorScatter` included: a registry WITHOUT the shipped
+ * Generators, so Recipe tests get exact grid points instead of Poisson-disc ones.
+ */
+export const RECIPE_TEST_GENERATORS: readonly Generator[] = [...TEST_GENERATORS, testScatter];
 
 /** A complete single-Generator Recipe document with `fields` replaced. */
 export function singleRecipe(

@@ -5,21 +5,20 @@
  * @module
  */
 
-import { deriveSeed, type Seed, SeededRandom } from "@toyart/core";
 import type { GeneratorRegistry } from "../generator_registry.ts";
 import type { GeneratedMesh } from "../mesh/mesh_data.ts";
 import { hashGeneratedMesh } from "../mesh/mesh_hash.ts";
 import { procgenErrors } from "../procgen_errors.ts";
-import type { RecipeDocument } from "../recipes/recipe_document.ts";
+import { createRecipeLibrary, type RecipeLibrary } from "../recipes/recipe_library.ts";
+import { type ResolvedRecipe, resolveRecipe } from "../recipes/resolve_params.ts";
+import { DEFAULT_RECIPE_SIZE } from "../recipes/run_recipe.ts";
+import { paramSeed } from "../seeds/seed_hierarchy.ts";
 import { type BakeMetadata, readBakeMetadata } from "./bake_metadata.ts";
 
 /**
- * Regenerates from the metadata with `generators.run(generator, seed, params, input)` and
- * compares hashGeneratedMesh with the recorded `meshHash`. For a Generator with `recipeParams`
- * (building → its Kit Set), `input.recipes[param].params` is that Recipe's params from
- * `metadata.recipes`, `extends` merged root first and `[min, max]` ranges sampled like
- * resolveRecipe (SeededRandom(deriveSeed(seed, "param", field))). A Generator Version other than
- * the recorded one, or a missing Recipe, fails with TAE7914.
+ * Regenerates from the metadata (see {@link regenerate}) and compares hashGeneratedMesh with the
+ * recorded `meshHash`. A Generator Version other than the recorded one, or a Recipe missing from
+ * the bake's closure, fails with TAE7914.
  */
 export function verifyBake(
   glb: Uint8Array,
@@ -31,7 +30,12 @@ export function verifyBake(
   return { ok: actual === metadata.meshHash, expected: metadata.meshHash, actual };
 }
 
-/** Runs the recorded Generator on the recorded seed, params and closure Recipes. */
+/**
+ * Runs the recorded Generator on the recorded seed and resolved params with the input `runRecipe`
+ * gives a single-Generator Recipe: the default area, no avoid shapes, and `recipes` holding every
+ * Recipe named by the Generator's `recipeParams`, resolved from the bake's closure exactly as
+ * resolveRecipe resolved it (seed `paramSeed(seed, param)`).
+ */
 export function regenerate(metadata: BakeMetadata, generators: GeneratorRegistry): GeneratedMesh {
   const generator = generators.get(metadata.generator);
   if (generator.version !== metadata.generatorVersion) {
@@ -41,48 +45,33 @@ export function regenerate(metadata: BakeMetadata, generators: GeneratorRegistry
         `baked with ${generator.name}@${metadata.generatorVersion}, ${generator.id} is registered`,
     });
   }
-  const recipes: Record<string, { params: Readonly<Record<string, unknown>> }> = {};
+  const library = createRecipeLibrary(metadata.recipes);
+  const recipes: Record<string, ResolvedRecipe> = {};
   for (const param of generator.recipeParams ?? []) {
     const name = metadata.params[param];
-    if (typeof name !== "string") continue;
-    recipes[param] = { params: closureParams(generators, metadata.recipes, name, metadata.seed) };
+    if (typeof name !== "string" || name === "") continue;
+    recipes[param] = resolveClosureRecipe(library, generators, metadata, name, param);
   }
-  const input = Object.keys(recipes).length > 0 ? { recipes } : undefined;
-  return generators.run<GeneratedMesh>(generator.name, metadata.seed, metadata.params, input);
+  return generators.run<GeneratedMesh>(generator.name, metadata.seed, metadata.params, {
+    size: DEFAULT_RECIPE_SIZE,
+    avoid: [],
+    recipes,
+  });
 }
 
-/** A Recipe's params from the closure: extends merged root first, ranges sampled by seed. */
-function closureParams(
+/** Resolves a Recipe named by a Recipe param; one missing from the closure is TAE7914. */
+function resolveClosureRecipe(
+  library: RecipeLibrary,
   generators: GeneratorRegistry,
-  closure: readonly RecipeDocument[],
+  metadata: BakeMetadata,
   name: string,
-  seed: Seed,
-  depth = 0,
-): Record<string, unknown> {
-  const recipe = closure.find((candidate) => candidate.name === name);
-  if (recipe === undefined || depth > 16) {
+  param: string,
+): ResolvedRecipe {
+  if (!library.has(name)) {
     throw procgenErrors.invalidBakeMetadata({
-      file: name,
+      file: metadata.recipe,
       reason: `Recipe "${name}" is not in the bake's recipes`,
     });
   }
-  const base = recipe.extends === null
-    ? {}
-    : closureParams(generators, closure, recipe.extends, seed, depth + 1);
-  const params: Record<string, unknown> = { ...base, ...recipe.params };
-  if (depth > 0) return params;
-  const fields = recipe.generator !== null && generators.has(recipe.generator)
-    ? generators.get(recipe.generator).params as Readonly<Record<string, { kind: string }>>
-    : {};
-  for (const [field, value] of Object.entries(params)) {
-    if (!Array.isArray(value) || value.length !== 2 || !value.every((v) => typeof v === "number")) {
-      continue;
-    }
-    const [min, max] = value as [number, number];
-    const random = new SeededRandom(deriveSeed(seed, "param", field));
-    params[field] = fields[field]?.kind === "integer"
-      ? random.int(min, max)
-      : random.range(min, max);
-  }
-  return params;
+  return resolveRecipe(library, generators, name, { seed: paramSeed(metadata.seed, param) });
 }

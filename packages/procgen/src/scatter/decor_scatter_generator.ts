@@ -9,6 +9,7 @@ import { deriveSeed, field, SeededRandom } from "@toyart/core";
 import { defineGenerator } from "../generator.ts";
 import { valueNoise2 } from "../mesh/noise.ts";
 import type { RecipeInput, ScatterPoints } from "../recipes/recipe_document.ts";
+import { objectSeed } from "../seeds/seed_hierarchy.ts";
 import { insideAnyAvoidShape } from "./avoid_shapes.ts";
 import { poissonDisc } from "./poisson_disc.ts";
 
@@ -54,7 +55,7 @@ export const decorScatter = defineGenerator({
     const ranks: number[] = [];
     for (let i = 0; i < candidates.length / 2; i++) {
       const x = candidates[i * 2], z = candidates[i * 2 + 1];
-      const random = new SeededRandom(deriveSeed(seed, "object", i));
+      const random = new SeededRandom(objectSeed(seed, i));
       const rank = random.float();
       if (insideAnyAvoidShape(x, z, avoid, params.minDistance / 2)) continue;
       if (params.density < 1 && rank >= params.density) continue;

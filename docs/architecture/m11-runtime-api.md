@@ -163,6 +163,31 @@ apps/sandbox/e2e/procgen.e2e.ts    long-task, draw-call and painting checks
 
 Files over ~300 lines are split (DEV-06). Every public symbol has a doc comment.
 
+### 2.1 Implementation notes
+
+- Implementation note (A, B): both stream branches started from `main`; stream A reset its branch to
+  this branch's tip, stream B copied the contract, ADRs and shared procgen files unchanged. Stream
+  A's stubs (`mesh_generators.ts`, `shipped_presets.ts`, `static_merge.ts`) were replaced by
+  stream B's files at integration.
+- Implementation note (A): minimal edits outside the stream's file list: the editor's
+  `assets_panel/asset_list.ts` and `asset_row.tsx` (`recipe` in the group order and the glyph
+  `RC`, because both are typed over every `AssetType`); the `@toyart/procgen/worker` Managed Import
+  in `templates/content/toyart-game/client/deno.json`; the fixture link in the C# test `.csproj`;
+  `recipe` and `kitGrid` rows in the tests that list every Component, asset type and loader. C#
+  `DocumentIds` is unchanged: Recipes are not Project Documents of the M06 document routes.
+- Implementation note (B): helper files beyond the layout above: `mesh/affine.ts`, `mesh/noise.ts`,
+  `mesh/mesh_test_helpers.ts`, `kit/kit_slab.ts`, `kit/kit_wall_meshes.ts`,
+  `kit/kit_piece_params.ts`, `kit/kit_cells.ts`, `grammar/building_context.ts`,
+  `grammar/building_pieces.ts`, `grammar/building_roofs.ts`, `plants/plant_parts.ts`,
+  `plants/small_plants.ts`, `recipes/preset_test_helpers.ts`, `generators/mesh_generators.ts`
+  (`MESH_GENERATORS`) and `src/shipped_generators.ts` (`SHIPPED_GENERATORS`, so worker entries
+  import it without the Plugin).
+- Implementation note (integration): the Recipe test support has two Generator lists:
+  `TEST_GENERATORS` (fakes whose names do not clash with shipped Generators, used next to
+  `SHIPPED_GENERATORS` in the pool and Plugin tests) and `RECIPE_TEST_GENERATORS` (adds a fake
+  `decorScatter` with exact grid points, for registries without the shipped Generators).
+  `worker/generation_pool.ts` is about 307 lines, slightly over the guideline.
+
 ---
 
 ## 3. Generated meshes: `MeshData`, builder, primitives, utilities (PROC-05)
@@ -350,6 +375,35 @@ export function generatedMeshBytes(mesh: GeneratedMesh): Uint8Array;
 export function hashGeneratedMesh(mesh: GeneratedMesh): string;
 ```
 
+### 3.5 Implementation notes
+
+- Implementation note (B): `MeshTransform` lives in `mesh/affine.ts` and is re-exported from
+  `mesh_builder.ts`; `rotationY` applies after `rotation` when both are given.
+  `MeshBuilder.append` accepts a part of any family (the builder's family wins; `mergeMeshes`
+  checks families). `build()` of a builder that never named a slot gets `["cream"]`, so every
+  part has 1..255 slots.
+- Implementation note (B): exported helpers beyond the contract: `generatedMesh(parts, sockets)`
+  (groupByFamily plus bounds), `applyToyShading` (gradient then AO), `VERTICAL_GRADIENT_DEFAULTS`,
+  `VERTEX_AO_DEFAULTS`, `MAX_MESH_SLOTS`, `MAX_MESH_PARTS`, `PRIMITIVE_DEFAULTS` and
+  `mergeStaticItems` (`mesh/static_merge.ts`: column-major matrices, normals by the inverse
+  transpose, winding flipped for mirroring matrices, one part per family sorted by family).
+- Implementation note (B): `validateMeshData` also refuses an empty slot table and an empty
+  family; `validateGeneratedMesh` also checks socket normals and finite bounds.
+- Implementation note (B): hash folding: the canonical bytes are cut into 4 KiB blocks; two lanes
+  start at seeds 0 and 0x9747b28c; per block `a = murmur3(block, a)`, then
+  `b = murmur3(block, b ^ a)`; the hash is `hex8(a) + hex8(b)`. Sockets (name, position, normal)
+  are part of the canonical bytes; bounds are not (they derive from the parts).
+- Implementation note (B): `applyVertexAo`: occlusion = clamp(0.7 × ground + 0.3 × facing down),
+  ground = 1 − y / aoHeight, `aoHeight` default 0.3 m. Both shading helpers clamp shade to
+  0.5..1.5. `unionConvex` derives each part's hull from its own triangle planes and treats a part as
+  convex when every vertex lies behind every plane (1e-4 m).
+- Implementation note (B): primitives: `blob` detail 1, 2, 3 = 80, 320, 1 280 triangles;
+  `pill.length` is the total height (caps included); `roundedBox` needs `segments` ≥ 2 (2 → 108
+  triangles, 3 → 300); `extrusion` accepts either winding and keeps a hard vertical edge at outline
+  turns sharper than 50° (`PRIMITIVE_DEFAULTS.creaseDegrees`), `lathe` uses the same rule along its
+  profile. Bevel defaults use the smallest bounding-box dimension; Kit Sets pass `bevel`
+  explicitly (the 8 % kit-piece row is not chosen automatically).
+
 ---
 
 ## 4. Seed hierarchy (PROC-03)
@@ -384,6 +438,15 @@ objectSeed, stepSeed, paramSeed, variantSeed }]`), at least 24 cases covering se
 ID strings. The TS generator script is the test itself in `--update` mode; both
 `seed_hierarchy_test.ts` and `SeedHierarchyTests.cs` read the file (C# links it as
 `TestData\seed-hierarchy.json` like `chunk-keys.json`). **Exit criterion 1.**
+
+### 4.1 Implementation notes
+
+- Implementation note (A): the fixture chains its Seeds so one case covers every level:
+  `chunkSeed(worldSeed, chunk)`, `generatorSeed(chunkSeed, generator)`,
+  `objectSeed(generatorSeed, object)`, `stepSeed(objectSeed, step)`, `paramSeed(stepSeed, param)`,
+  `variantSeed(stepSeed, recipe, variant)`. 26 cases; the TS test rewrites the file with
+  `deno test -A packages/procgen/src/seeds/ -- --update`, and the C# test project links it as
+  `TestData/seed-hierarchy.json`.
 
 ---
 
@@ -651,6 +714,47 @@ export interface GeneratorDefinition<F, I, O> {
 `GeneratorRegistry.list()` entries gain `output`. A Generator with `output: "mesh"` MUST return a
 `GeneratedMesh` that passes `validateGeneratedMesh` (the hash test checks it).
 
+### 6.6 Implementation notes
+
+- Implementation note (A): Project Recipe files carry the envelope `id` (`recipe.<kebab of the
+  name>`, e.g. `recipe.tree-tall-pine`), because every Data Document format with an `assetType`
+  requires one (`loadDocument`, M04). Shipped Generator Presets have no `id` (ADR 0077); the JSON
+  Schema makes `id` optional for that reason.
+- Implementation note (A): format problems found while loading a file through `loadDocument`
+  arrive as TAE7201 listing the problems (how `loadDocument` reports every format's `validate`);
+  `validateRecipeDocument` (exported) throws TAE7904 with the same problems, and resolution and
+  running throw TAE7904 directly.
+- Implementation note (A): placements: `weight` is required; `variants` (default 4) and
+  `variation` (default `{}`) may be omitted in a file. Every other key of the document and of
+  steps is required. Step Recipes have empty `params` and `extends: null`.
+- Implementation note (A): `place` is allowed on a step whose Generator is `decorScatter` **or**
+  whose `input.points` names an earlier step. At run time the points come from the step's own
+  output when its Generator's `output` is `"points"`, else from `input.points`; anything that is
+  not `ScatterPoints` is TAE7904.
+- Implementation note (A): the library gained `originOf(name)` (the catalog and the editor need
+  one Recipe's origin). `closure` has no Generator registry, so it follows every string param (of
+  the Recipe and its steps) whose value names a registered Recipe: a superset of the Generators'
+  `recipeParams`, harmless in a job's closure. Registering a document equal to the existing one
+  (envelope ignored) from the other origin keeps the existing entry and does not bump `revision`.
+- Implementation note (A): Recipes named by `recipeParams` resolve with seed
+  `paramSeed(seed, param)`; a loop through them is TAE7908. Step params follow the Recipe param
+  rules (ranges sampled with `paramSeed(stepSeed, param)`, unknown params TAE7904, schema TAE7902)
+  through the shared `resolveGeneratorParams`.
+- Implementation note (A): Generator inputs: a single-Generator Recipe's Generator receives
+  `RecipeInput & { recipes }` (the resolved `recipeParams`); a step's Generator receives
+  `RecipeStepInput` (`RecipeInput` with the combined avoid shapes, plus `points` when
+  `input.points` is set). Placed variants receive the default 64 m area, no avoid shapes and their
+  `recipes`. A single-Generator Recipe whose Generator does not output a mesh puts its output into
+  `data` under the Recipe name.
+- Implementation note (A): avoid footprints of earlier steps are circles of radius
+  `footprintRadius(mesh) × instance scale` (`footprintRadius` = the farthest XZ bounds corner from
+  the pivot). As specified, a point's Recipe pick, variant and `instanceVariation` all derive from
+  `objectSeed(stepSeed, i)`, so an instance's yaw correlates with which Recipe it picked: harmless
+  for round props; revisit if a look needs independent yaw.
+- Implementation note (A): `overridesOf` and `splitOverrides` live in
+  `src/recipes/recipe_overrides.ts`; a key is split at its last dot (Recipe names contain dots,
+  params never do).
+
 ---
 
 ## 7. Generation pool (PROC-04, PERF-07)
@@ -762,6 +866,27 @@ export function serveGenerationWorker(
 - `deno test` runs the pool with real Deno module workers (no extra permissions); inline and worker
   results MUST be byte-identical (`hashGeneratedMesh`).
 
+### 7.1 Implementation notes
+
+- Implementation note (A): jobs are posted to workers **without** transferring their buffers (a
+  merge job's meshes stay usable by the caller); results transfer every buffer.
+- Implementation note (A): default `workerGenerators`: the shipped Generators with the default
+  worker; every registered Generator when `createWorker` is given (a Game's own entry is expected
+  to serve them all).
+- Implementation note (A): inline jobs (size 0, or a Generator the worker lacks) run one at a time
+  from a `setTimeout(0)`, so abort, group cancellation and priority order apply to them too. The
+  one-time inline warning is TAE7911 at `warn` on the `procgen` logger, once per pool.
+- Implementation note (A): a worker that fails with an uncaught error is terminated and replaced;
+  its job rejects with TAE7911. A cancelled running job rejects at once but stays in `pending`
+  until its worker answers (the worker is busy until then).
+- Implementation note (A): `@toyart/procgen/worker` is a second export of the package; Client Sync
+  and the template's client `deno.json` accept it (it is a Managed Import).
+- Implementation note (integration): the worker half of exit criterion 2 lives in
+  `src/generators_worker_hash_test.ts`: every mesh Generator (defaults) and every shipped Generator
+  Preset (resolved with `resolveRecipe`), 3 seeds each, hash the same inline and through
+  `createGenerationPool({ size: 1 })` with the default worker, and so does a recipe job of a small
+  step Recipe (trees and rocks, then a meadow avoiding them).
+
 ---
 
 ## 8. Shipped Generators and Generator Presets (PROC-06–PROC-09, PROC-11)
@@ -815,6 +940,34 @@ Style Presets; a missing slot falls back per M03):
 | `kit.ramp`, `kit.stairs`                                 | `kitPiece`     | `none` tiling, rotated by the brush                                   |
 | `house.cottage`, `house.tower`, `bridge.plank`           | `building`     | 3×3 m gable cottage; 2×2 m three-floor tower, cone roof; plank bridge |
 | `scatter.meadow`                                         | `decorScatter` | grass and flowers spacing (`minDistance` 0.35, clumping 0.3)          |
+
+### 8.1 Implementation notes
+
+- Implementation note (B): `plant`: tufts take `canopyCount ± 1` blades clamped to 3–7, every third
+  blade in `accentSlot`. Flowers use `trunkSlot` for the center, `canopySlot` for stem and leaves,
+  `accentSlot` for petals (5–8 by `canopyCount + 3`). Tree canopies alternate `canopySlot` and
+  `accentSlot` for a two-tone look. Bush sway is 0.2..0.6.
+- Implementation note (B): `rock`: chunkiness picks the icosphere detail (> 0.66 → 1, > 0.33 → 2,
+  else 3; one less above 4 rocks) and strengthens the displacement by up to 60 %; no separate
+  quantization step. Rocks sink 6 % of their height into the ground, so `bounds.min.y` is slightly
+  negative.
+- Implementation note (B): `decorScatter`: `margin` applies on every side (area = size − 2 ×
+  margin). Clumping keeps a point when noise01 > clumping + (u − 0.5) × 0.2, with `u` the point's
+  second random number. A point's random stream is `SeededRandom(objectSeed(seed, i))`, its first
+  float the rank. Poisson sampling stops at 200 000 points (`POISSON_HARD_LIMIT`); `maxPoints` keeps
+  the lowest ranks.
+- Implementation note (B): `toyPrimitive`'s `lathe` is a fixed spinning-top profile scaled to
+  `size`; `noise` applies to `blob` only.
+- Implementation note (B): presets name only Palette Slots present in **both** shipped Style
+  Presets (the preset tests enforce it, on the resolved params and on every generated mesh's slot
+  table): `tree.*` use `felt-grass` and `mint` instead of the Generator defaults `canopy` and
+  `canopy-light` (diorama only), and roofs use `tomato` and `sky-blue` instead of `clay-red`.
+  `bridge.plank` is 1.6 × 4 m.
+- Implementation note (B): triangle budgets enforced by `generators_hash_test.ts`
+  (asset-authoring.md, high quality): trees 900–5 000 (a cone fir is three smooth cones, ~1 080,
+  below the 1 500 guideline on purpose), bushes 300–3 000, flowers 100–1 500, grass tufts 8–100
+  (instanced by the ten thousand), rocks 80–3 000, Kit pieces 12–1 200 for every piece kind and
+  sides 0/5/7/15, buildings and the bridge 3 000–10 000.
 
 ---
 
@@ -914,6 +1067,27 @@ are in `[-4096, 4095]` (TAE7913). Cell world position = Entity transform × (x·
 y·layerHeight, z·cellSize) for `xz`, × (x·cellSize, y·cellSize, 0) for `xy`. Painted Kit Pieces live
 in the Level; Edit Layer Kit Piece ops stay deferred (M13).
 
+### 9.6 Implementation notes
+
+- Implementation note (B): `kitPiece@1` params live in `src/kit/kit_piece_params.ts`
+  (`KIT_PIECE_PARAMS`, `KIT_OPENINGS`, `KitPieceParams`). Pieces are one part in the Kit Set's
+  family (trim uses `trimSlot` in the same family).
+- Implementation note (B): `variant` 0 is the plain shape; 1..3 jitter path stones, fence pickets
+  and posts and isolated wall pillars (seed `deriveSeed(seed, "variant", variant)`). Floors, walls
+  with neighbours, ramps, stairs and roofs do not vary, so tiled neighbours always meet.
+- Implementation note (B): a `ramp` is a bevelled wedge of ~40 triangles, below the Kit block
+  budget's 200 lower bound; every piece stays at or under 1 200. Straight walls use 2 bevel
+  segments (108 triangles) so a three-floor tower stays under the building budget.
+- Implementation note (B): roof pieces rise from the south edge towards north with pitch
+  atan(height / cellSize) and are shortened so the tilted slab stays inside the cell. `corner` uses
+  the given sides mask when it is two adjacent arms, else north + east. Walls with an `opening` are
+  always straight east-west walls (ends flush); doors have a trim panel and lintel trim, windows a
+  lintel and sill trim (no side frames: triangle budget).
+- Implementation note (B): `src/kit/kit_cells.ts` adds `compareKitCells`, `sortKitCells` and
+  `validateKitCells` (TAE7913 for duplicates, range, order and the 65 536 cell cap), exported for
+  the editor and render. `autoTile`'s `xy` plane compares neighbours at the same `z` (always 0 in
+  practice); `tileShape` treats `none` like `line`.
+
 ---
 
 ## 10. Building grammar (PROC-07)
@@ -989,6 +1163,30 @@ listed in `recipeParams`), `windowChance` 0..1 (0.5), `chimney` boolean (true), 
 (`cream`), `roofSlot` (`clay-red`), `trimSlot` (`wood`); plus `rules` (list of `GrammarRule`
 objects, default: the cottage grammar). `house.cottage`, `house.tower` and `bridge.plank` differ
 only in params and rules (no code per building type).
+
+### 10.4 Implementation notes
+
+- Implementation note (B): `GrammarSize` in a preset is a string (`"1.2"`, `"floorHeight"`,
+  `"1r"`): core's field schema has no number-or-string field, so `rules` declares sizes as
+  strings. The TS type and `evaluateGrammar` still accept numbers. A split gap is a part whose
+  `then` is absent, null or `""` (the params schema declares `then` as an optional string, so
+  presets omit it).
+- Implementation note (B): `attach` with `then` continues on the **same** scope for every `at`, so
+  one scope chains several attaches (roof, then chimney, then storeys). Chimney placement uses the
+  roof the building placed, not the scope.
+- Implementation note (B): sizes may name `width`, `depth`, `floors`, `floorHeight`, `roofPitch`,
+  `windowChance`, `totalHeight` (floors × floorHeight), and the Kit Set's `cellSize` and
+  `thickness`. Rule choice uses `SeededRandom(objectSeed(seed, shape.id))`; shape ids are creation
+  order, the Lot is 0.
+- Implementation note (B): attachments: `wall` at a face puts one wall per cell along it, each a
+  window with chance `windowChance`; `door` puts a door into the middle cell of its face; `window`
+  makes every cell of its face a window; `floor` and `path` put one slab (≤ 0.15 m) under the whole
+  scope; `fence` runs along its faces at 0.6 m (or the Kit Set's height for a fence Kit Set);
+  `roof` places the building's `roof` kind; other pieces fill the scope footprint. Only the first
+  door socket is returned.
+- Implementation note (B): without `input.recipes.kit` (a direct `generators.run`) the building
+  looks the Kit Set up in `SHIPPED_RECIPES` (extends merged, ranges at their minimum), else uses the
+  kitPiece defaults. `runRecipe`, the pool and bakes always pass the resolved Kit Set.
 
 ---
 
@@ -1257,6 +1455,27 @@ Project). **Exit criterion 7.**
 - `tools/schemas.ts`: `FORMAT_SCHEMA_FILES.recipe = "recipe.schema.json"`; `projectSchemaFiles`
   also writes `content/schemas/recipe.schema.json`. `deno task codegen` regenerates all.
 - New tasks in the root `deno.json`: `procgen:preview`, `procgen:bake`.
+
+### 14.4 Implementation notes
+
+- Implementation note (B): `readBakeMetadata(glb, file = "GLB")` takes an optional file name for
+  the TAE7914 message. The metadata object is written with sorted keys; each primitive's material
+  is named `<family>_<slot>`, matching the importer's name-prefix fallback. Also exported:
+  `regenerate(metadata, generators)`.
+- Implementation note (integration): `regenerate` (and so `verifyBake`) builds a Recipe library
+  from `metadata.recipes` and resolves each `recipeParams` Recipe with `resolveRecipe` and seed
+  `paramSeed(seed, param)`, exactly as a Recipe run does, so Kit Sets with `[min, max]` ranges
+  regenerate identically (`bake_test.ts` covers it). A Recipe missing from the closure or a
+  Generator Version mismatch is TAE7914.
+- Implementation note (A): `engineCatalog` is format version 2 with a migration from 1 (adds
+  `recipes: []` and `generators[].output: "data"`); a v1 test document lives in
+  `packages/engine/testdata/catalog/`. The engine catalog has no JSON Schema file, so the schema
+  bump is the format version only. `tools/catalog.ts` exports `projectRecipes`.
+- Implementation note (A): the exit-criterion-6 test writes a minimal Project (a Project Definition
+  and `content/recipes/tree.tall-pine.recipe.json`) to a temp folder and calls `projectCatalog`.
+  The catalog lists Recipes without resolving `extends`. Committing
+  `apps/sandbox/content/recipes/tree.tall-pine.recipe.json` (it needs `assets:import`) is stream
+  C2's, which owns the sandbox content.
 
 ---
 

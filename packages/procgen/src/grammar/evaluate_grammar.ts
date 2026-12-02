@@ -5,8 +5,9 @@
  * @module
  */
 
-import { deriveSeed, type Seed, SeededRandom, type Vec3 } from "@toyart/core";
+import { type Seed, SeededRandom, type Vec3 } from "@toyart/core";
 import { procgenErrors } from "../procgen_errors.ts";
+import { objectSeed } from "../seeds/seed_hierarchy.ts";
 import type {
   GrammarFace,
   GrammarPiece,
@@ -109,7 +110,7 @@ export function evaluateGrammar(
       continue;
     }
     if (current.depth >= maxDepth) throw limitError(current.symbol, `depth above ${maxDepth}`);
-    const rule = pickRule(candidates, deriveSeed(options.seed, "object", current.id));
+    const rule = pickRule(candidates, objectSeed(options.seed, current.id));
     const child = (symbol: string, min: Vec3, size: Vec3, index = 0, count = 1) =>
       queue.push(shape(symbol, min, size, index, count, current.depth + 1));
     switch (rule.op) {

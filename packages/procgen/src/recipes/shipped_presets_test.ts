@@ -1,8 +1,13 @@
 import { assert, assertEquals } from "@std/assert";
 import { formatDocument } from "@toyart/assets";
 import type { FieldDef } from "@toyart/core";
+import { createGeneratorRegistry } from "../generator_registry.ts";
 import { MESH_GENERATORS } from "../generators/mesh_generators.ts";
+import { SHIPPED_GENERATORS } from "../shipped_generators.ts";
 import { isRange } from "./preset_test_helpers.ts";
+import { createRecipeLibrary } from "./recipe_library.ts";
+import { resolveRecipe } from "./resolve_params.ts";
+import { runRecipe } from "./run_recipe.ts";
 import { SHIPPED_RECIPES } from "./shipped_presets.ts";
 
 const PRESET_DIR = new URL("../../presets/", import.meta.url);
@@ -109,6 +114,33 @@ Deno.test("presets use Palette Slots of both Style Presets, never reserved gamep
       assert(!RESERVED_SLOTS.includes(value), `${recipe.name}.${key}: reserved slot ${value}`);
       for (const slots of styles) {
         assert(slots.has(value), `${recipe.name}.${key}: unknown slot ${value}`);
+      }
+    }
+  }
+});
+
+Deno.test("every shipped preset resolves for any seed and generates only allowed Palette Slots", async () => {
+  const styles = await styleSlots();
+  const generators = createGeneratorRegistry(SHIPPED_GENERATORS);
+  const library = createRecipeLibrary(SHIPPED_RECIPES);
+  for (const recipe of SHIPPED_RECIPES) {
+    for (const seed of [0, 7, 4294967295]) {
+      // Resolution fills the Generator defaults, so a default slot no preset names is checked too.
+      const resolved = resolveRecipe(library, generators, recipe.name, { seed });
+      const resolvedSlots = [resolved, ...Object.values(resolved.recipes)].flatMap((entry) =>
+        Object.entries(entry.params)
+          .filter(([key]) => key === "slot" || key.endsWith("Slot"))
+          .map(([key, value]) => [`${entry.name}.${key}`, value] as const)
+      );
+      const output = runRecipe({ library, generators }, recipe.name, { seed });
+      const meshSlots = output.meshes.flatMap(({ key, mesh }) =>
+        mesh.parts.flatMap((part) => part.slots.map((slot) => [key, slot] as const))
+      );
+      for (const [where, slot] of [...resolvedSlots, ...meshSlots]) {
+        assert(typeof slot === "string", `${where}: ${String(slot)}`);
+        // Invariant 8: decor never uses the reserved gameplay slots.
+        assert(!RESERVED_SLOTS.includes(slot), `${where}: reserved slot ${slot}`);
+        for (const slots of styles) assert(slots.has(slot), `${where}: unknown slot ${slot}`);
       }
     }
   }

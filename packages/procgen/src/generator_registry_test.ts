@@ -72,7 +72,17 @@ Deno.test("the procgen Plugin provides the shipped Generators plus the Game's ow
   const resource = plugin.resources.find((r) => r.name === "generators");
   assert(resource !== undefined);
   const registry = resource.create({} as never) as ReturnType<typeof createGeneratorRegistry>;
-  assertEquals(registry.list().map((g) => g.name), ["cutoutOutline", "scatterPoints", "testRing"]);
+  assertEquals(registry.list().map((g) => g.name), [
+    "building",
+    "cutoutOutline",
+    "decorScatter",
+    "kitPiece",
+    "plant",
+    "rock",
+    "scatterPoints",
+    "testRing",
+    "toyPrimitive",
+  ]);
   // A name clash with a shipped Generator is caught when the Plugin is created.
   const clash = defineGenerator({ ...ring, name: "cutoutOutline" });
   assert(

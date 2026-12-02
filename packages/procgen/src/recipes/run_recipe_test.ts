@@ -8,9 +8,9 @@ import { createRecipeLibrary } from "./recipe_library.ts";
 import { meshKeyOf } from "./recipe_output.ts";
 import { overridesOf } from "./recipe_overrides.ts";
 import { runRecipe } from "./run_recipe.ts";
-import { singleRecipe, stepRecipe, TEST_GENERATORS } from "./test_recipes.ts";
+import { RECIPE_TEST_GENERATORS, singleRecipe, stepRecipe } from "./test_recipes.ts";
 
-const generators = createGeneratorRegistry(TEST_GENERATORS);
+const generators = createGeneratorRegistry(RECIPE_TEST_GENERATORS);
 
 function scatter(fields: Partial<RecipeStep> = {}): RecipeStep {
   return {
