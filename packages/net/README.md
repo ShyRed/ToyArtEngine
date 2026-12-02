@@ -170,6 +170,16 @@ ownershipOf(world, entity); // "local" | "remote" | "none"
   one Tick apply in order). Entity message handlers
   (`onEntityMessage`) run inside `net.receive` with the bound Entity.
 
+## Critical Data (M12)
+
+The realtime client handles `CriticalData` and `CriticalUnavailable`: it decodes the built-in
+payloads (terrain, layout, placements) into the core types and Game payloads through the
+registered Game protocol, and keeps them in the Resource `criticalData` (`get(chunk)`,
+`failure(chunk)`, `revision`, `heightAt`), cleared on Room leave and Level change. A payload that
+does not decode is TAE8119. `sendCriticalParams(level, setting)` sends the editor's Live Preview
+and resolves on `CriticalParamsResult` (TAE8120 on timeout, refusal or leave). The fake realtime
+server sends Critical Data with `sendCriticalData(chunk, outputs)`.
+
 ## Errors
 
 | Code    | Name                    | Level | Meaning                                                                                                    |

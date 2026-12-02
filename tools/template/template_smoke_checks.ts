@@ -435,3 +435,43 @@ export function expectedFailureProblem(
   }
   return null;
 }
+
+/** What the run-mode smoke reads on `/?level=level.yard` after walking (M12 contract §15.2). */
+export interface CriticalYardObservation {
+  /** `__toyart.critical.current().revision`, or 0 without Critical Data. */
+  readonly revision: number;
+  /** Shape kinds of `__toyart.critical.colliders()`. */
+  readonly colliderKinds: readonly string[];
+  /** The Player Character's feet (`transform.position.y − characterController.height / 2`). */
+  readonly feetY: number;
+  /** `__toyart.critical.heightAt` under the character, or null outside the terrain. */
+  readonly groundY: number | null;
+}
+
+/** How far the feet may be from the terrain (exit criterion 4). */
+export const CRITICAL_YARD_TOLERANCE_M = 0.3;
+
+/**
+ * The problems of a walk on the template's generated yard (exit criterion 4): Critical Data
+ * revision >= 1, at least one tree or rock collider (capsule or sphere proxy), and the character's
+ * feet within {@link CRITICAL_YARD_TOLERANCE_M} of the terrain under it. Empty when it passed.
+ */
+export function criticalYardProblems(observation: CriticalYardObservation): string[] {
+  const problems: string[] = [];
+  if (!(observation.revision >= 1)) {
+    problems.push(`no Critical Data (revision ${observation.revision})`);
+  }
+  if (!observation.colliderKinds.some((kind) => kind === "capsule" || kind === "sphere")) {
+    problems.push(`no tree or rock collider among [${observation.colliderKinds.join(", ")}]`);
+  }
+  if (observation.groundY === null) {
+    problems.push("the Player Character is outside the terrain");
+  } else if (Math.abs(observation.feetY - observation.groundY) > CRITICAL_YARD_TOLERANCE_M) {
+    problems.push(
+      `the Player Character's feet are at y ${observation.feetY.toFixed(3)}, the terrain at ${
+        observation.groundY.toFixed(3)
+      } (more than ${CRITICAL_YARD_TOLERANCE_M} m apart)`,
+    );
+  }
+  return problems;
+}

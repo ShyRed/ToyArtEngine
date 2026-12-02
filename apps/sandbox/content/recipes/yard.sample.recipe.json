@@ -1,0 +1,161 @@
+{
+  "$schema": "../schemas/recipe.schema.json",
+  "type": "recipe",
+  "formatVersion": 1,
+  "id": "recipe.yard-sample",
+  "doc": "The M12 sample Level Recipe on one Chunk: a small maze, terrain flattened under it, trees and rocks outside, chests in the rooms and four spawn points (critical, on the Game server), then the dressed ground and a meadow that keeps off the maze (cosmetic, on every client).",
+  "extends": null,
+  "generator": null,
+  "generatorVersion": null,
+  "name": "yard.sample",
+  "params": {},
+  "seed": null,
+  "steps": [
+    {
+      "id": "maze",
+      "generator": "layout",
+      "generatorVersion": 1,
+      "input": {
+        "avoid": [],
+        "points": null
+      },
+      "params": {
+        "cellSize": 2,
+        "columns": 16,
+        "floorKit": "kit.stone-path",
+        "roomCount": 5,
+        "rows": 16,
+        "wallKit": "kit.hedge"
+      },
+      "place": [],
+      "side": "critical"
+    },
+    {
+      "id": "terrain",
+      "generator": "terrain",
+      "generatorVersion": 1,
+      "input": {
+        "avoid": [],
+        "points": null
+      },
+      "params": {
+        "amplitude": 3,
+        "featureSize": 40,
+        "flatten": "maze"
+      },
+      "place": [],
+      "side": "critical"
+    },
+    {
+      "id": "objects",
+      "generator": "placements",
+      "generatorVersion": 1,
+      "input": {
+        "avoid": [],
+        "points": null
+      },
+      "params": {
+        "ground": "terrain",
+        "layout": "maze",
+        "objects": [
+          {
+            "count": [
+              6,
+              10
+            ],
+            "proxy": {
+              "height": 3,
+              "kind": "capsule",
+              "radius": 0.35
+            },
+            "recipe": "tree.round-oak",
+            "spacing": 2.5,
+            "type": "tree",
+            "where": "outside"
+          },
+          {
+            "count": [
+              6,
+              10
+            ],
+            "proxy": {
+              "kind": "sphere",
+              "radius": 0.5
+            },
+            "recipe": "rock.boulder",
+            "spacing": 2,
+            "type": "rock",
+            "where": "outside"
+          },
+          {
+            "count": 3,
+            "loot": "chest.common",
+            "proxy": {
+              "kind": "box",
+              "size": [
+                0.8,
+                0.6,
+                0.5
+              ]
+            },
+            "recipe": "",
+            "spacing": 1.5,
+            "type": "chest",
+            "where": "rooms"
+          }
+        ],
+        "spawns": 4
+      },
+      "place": [],
+      "side": "critical"
+    },
+    {
+      "id": "ground",
+      "generator": "terrainDressing",
+      "generatorVersion": 1,
+      "input": {
+        "avoid": [],
+        "points": null
+      },
+      "params": {},
+      "place": [],
+      "side": "cosmetic"
+    },
+    {
+      "id": "grass",
+      "generator": "decorScatter",
+      "generatorVersion": 1,
+      "input": {
+        "avoid": [],
+        "points": null
+      },
+      "params": {
+        "clumpScale": 6,
+        "clumping": 0.35,
+        "margin": 0.5,
+        "minDistance": 0.9,
+        "onLayout": "avoid"
+      },
+      "place": [
+        {
+          "recipe": "grass.tuft",
+          "variants": 3,
+          "variation": {},
+          "weight": 5
+        },
+        {
+          "recipe": "flower.daisy",
+          "variants": 3,
+          "variation": {},
+          "weight": 1
+        }
+      ],
+      "side": "cosmetic"
+    }
+  ],
+  "tags": [
+    "critical",
+    "sample",
+    "yard"
+  ]
+}

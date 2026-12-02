@@ -31,6 +31,7 @@ import { SWIFTSHADER_FLAGS } from "../../apps/sandbox/e2e/browser_flags.ts";
 import { runNegativeSmoke, runPositiveSmoke } from "../server/aot_smoke.ts";
 import { findFreePort, waitForHttp } from "../server/smoke_checks.ts";
 import { createLinePrefixer, timeoutWithin } from "./smoke_output.ts";
+import { checkCriticalYard } from "./template_smoke_critical.ts";
 import {
   describeSnapshotDiff,
   diffSnapshots,
@@ -341,6 +342,8 @@ async function firstFrame(origin: string, deadline: number): Promise<void> {
     await roomJoined(page, deadline);
     await editorRoundTrip(page, deadline);
     if (errors.length > 0) throw new Error(`console errors:\n  ${errors.join("\n  ")}`);
+    // M12 §15.2: the generated yard is playable (exit criterion 4).
+    await checkCriticalYard(chrome, origin, timeoutWithin(deadline, Date.now(), READY_TIMEOUT_MS));
   } finally {
     await chrome.close();
   }

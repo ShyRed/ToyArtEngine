@@ -65,6 +65,18 @@ export type { JumpPhysics } from "./src/jump_physics.ts";
 export { jumpPhysics, launchSpeedFor } from "./src/jump_physics.ts";
 export { samplePlatformPath } from "./src/platforms/platform_path_eval.ts";
 
+// Critical Data colliders (M12 §13.2): pure builders for the engine's runtime Entities
+export type {
+  ColliderData,
+  HeightfieldOptions,
+  WallBox,
+} from "./src/critical/critical_colliders.ts";
+export {
+  heightfieldFromTerrain,
+  proxyCollider,
+  wallBoxes,
+} from "./src/critical/critical_colliders.ts";
+
 /** The physics error catalog (TAE6xxx), for sibling engine packages and tools. */
 export { physicsErrors } from "./src/physics_errors.ts";
 export { physicsInfo } from "./src/package_info.ts";

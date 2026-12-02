@@ -656,6 +656,24 @@ Clients never regenerate Critical Data. Cosmetic output may differ slightly betw
 ([ADR 0017](../adr/0017-critical-server-cosmetic-client-generation.md)). A Level is one Chunk and follows the
 same flow once.
 
+**M12 (Level Recipes).** A Level names a Level Recipe in `settings.recipe`. When a Room loads the
+Level, the server's `CriticalGenerationService` (`Workers` background tasks, priorities `Now` and
+`Ahead`, in-flight sharing) resolves its critical steps, serves each from the `critical_data` cache
+or runs the C# Critical Generator (integer and Q16.16 math, guarded by Golden Hashes,
+[ADR 0082](../adr/0082-critical-generators-use-integer-math-and-golden-hashes.md)) and posts the
+result to the Room as a command; the Room thread never waits. Members get `CriticalData` (tagged
+millimetre payloads, [ADR 0083](../adr/0083-critical-data-is-tagged-millimetre-payloads-cached-per-chunk-step.md)) after
+`RoomJoined`, or `CriticalUnavailable`. On the client `@toyart/net` decodes it into the
+`criticalData` Resource (core types), and the engine's `engine.criticalContent` System builds
+runtime Entities without `uid`: the Level Recipe Entity (its cosmetic steps run through the
+Generation Pool with the Critical Data as `input.critical`), a heightfield collider, proxy
+colliders, wall boxes and layout Kit Grids
+([ADR 0085](../adr/0085-clients-dress-critical-data-with-runtime-entities.md)).
+`engine.criticalHold` holds Player Characters until those colliders exist. The editor's Live
+Preview sends `CriticalParams`; the Room regenerates after a 300 ms debounce and pushes a new
+revision to every member ([ADR 0084](../adr/0084-level-critical-recipe-and-live-regeneration-through-the-room.md)). Guide:
+[critical-generators.md](../critical-generators.md).
+
 ## 8. Dev-time topology
 
 One command starts everything. The server listens on one port and forwards every request no

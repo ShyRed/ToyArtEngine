@@ -332,6 +332,20 @@ Inventories, Player data and Edit Layers are changed only on the Room thread and
 writer below; handlers never touch SQLite themselves. The Game guide, with examples, is
 [docs/game-protocol.md](../../../docs/game-protocol.md).
 
+## Critical Generators (M12)
+
+`Generation/Critical/` hosts Critical Generators: `ICriticalGenerator` (name, Generator Version,
+doc, data tag, `CriticalParamSpec` list, `Generate(CriticalGenerationContext)`), registered with
+`AddCriticalGenerator<T>()`; the built-ins `terrain@1`, `layout@1` and `placements@1` come with
+`AddToyArtEngine`. `ICriticalDataProvider.GetAsync` runs a Level Recipe's critical steps for one
+Chunk on `ToyArt:Generation:Workers` background tasks, cached in `critical_data`; the Room loads the
+Level's Critical Data before its first Tick, sends `CriticalData` after `RoomJoined`, places Players
+at its spawn points and regenerates on a Live Preview (`CriticalParams`, Project editors only,
+`LiveDebounce` 300 ms). Rule Handlers read it through `context.Critical`. Generators use integer
+and Q16.16 math only (`Fixed16`, `IntNoise`, `IntGeometry`), and `CriticalGoldenSet` checks their
+Golden Hashes. `GET /api/critical-generators` lists the catalog. Guide:
+[docs/critical-generators.md](../../../docs/critical-generators.md).
+
 ## Persistence, Saves and graceful shutdown (M10)
 
 A Room's Game World id is its Level key (`Persistence:Scope = Level`). When a Room opens or changes
