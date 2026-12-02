@@ -546,6 +546,11 @@ public static class IntGeometry
   footprints. The golden hashes of every `terrain@1` and `layout@1` entry are unchanged by the
   switch. `BuiltIn/BuiltInMath.cs` keeps only `FloorDiv`, `CeilDiv` and `placements@1`'s height
   sampler (see §8.5).
+- Implementation note (review): a Generator `Name` that is not camelCase (`^[a-z][a-zA-Z0-9]*$`) or
+  longer than 64 characters fails registry construction with TAE8942 ("Invalid Critical Generator
+  name"). `DeterminismRulesTests` also bans `Dictionary`-family types and any use of
+  `context.Earlier` other than `TryGetValue`, `ContainsKey` and the indexer in `BuiltIn/` and
+  `Math/`.
 
 ---
 
@@ -652,6 +657,11 @@ Chunk's square `[64·X, 64·X + 64] × [64·Z, 64·Z + 64]` m in World space.
   required by the type).
 - Implementation note (D): `packages/engine/src/catalog/engine_catalog_test.ts` expects Level format
   4 now (a one-number change outside the stream, required by the bump).
+- Implementation note (review): the wire limits of `CriticalData` are checked before generation: more
+  than 16 critical steps or a critical step id longer than 32 characters is TAE8944
+  (`Internal/CriticalLimits.cs`, checked in `CriticalRecipeSource` and `CriticalStepPlanner`). The
+  client's Recipe rules report the same two limits as TAE7904 (`MAX_CRITICAL_STEPS`,
+  `MAX_CRITICAL_STEP_ID_LENGTH` in `recipe_rules.ts`). Cosmetic step ids are not limited.
 
 ---
 
@@ -740,13 +750,14 @@ Rule Handlers and Games may inject `ICriticalDataProvider` (to generate "ahead o
 
 ### 7.2 Options (`ToyArt:Generation`)
 
-| Option            | Default                           | Meaning                                                                |
-| ----------------- | --------------------------------- | ---------------------------------------------------------------------- |
-| `Workers`         | `clamp(ProcessorCount / 2, 1, 4)` | background generation tasks (1..16; TAE8510-style validation at start) |
-| `Cache`           | `true`                            | read and write `critical_data`                                         |
-| `LiveDebounce`    | 300 ms                            | quiet time before a live preview regenerates (TUNED, 0..5000 ms)       |
-| `StepTimeout`     | 10 s                              | longest one step may run before TAE8947 (1..120 s)                     |
-| `MaxPayloadBytes` | 65536                             | larger payloads fail with TAE8945 (matches `CriticalOutput.payload`)   |
+| Option                 | Default                           | Meaning                                                                |
+| ---------------------- | --------------------------------- | ---------------------------------------------------------------------- |
+| `Workers`              | `clamp(ProcessorCount / 2, 1, 4)` | background generation tasks (1..16; TAE8510-style validation at start) |
+| `Cache`                | `true`                            | read and write `critical_data`                                         |
+| `LiveDebounce`         | 300 ms                            | quiet time before a live preview regenerates (TUNED, 0..5000 ms)       |
+| `StepTimeout`          | 10 s                              | longest one step may run before TAE8947 (1..120 s)                     |
+| `MaxPayloadBytes`      | 65536                             | larger payloads fail with TAE8945 (matches `CriticalOutput.payload`)   |
+| `SpawnCharacterHeight` | 1.0 m                             | capsule height a `spawnPoint` spawn lifts by half (0.2..10 m, §10.3)   |
 
 Validation of the options follows M06 §5 (invalid values stop start-up with the existing options
 error code and a message naming the option).
@@ -787,6 +798,12 @@ error code and a message naming the option).
 - Implementation note (A): on stop the service refuses new requests (`OperationCanceledException`),
   cancels queued and running ones and waits for its workers within the host's stop token. It is
   registered after the realtime services, so it stops before the Rooms.
+- Implementation note (review): once 2 runs of one Generator version (`MaxAbandonedRuns`) were given up
+  after a timeout or a supersede and still run, further steps of that Generator fail at once with
+  TAE8947 ("Critical Generator stuck"); each such run logs a Warning, and runs are allowed again
+  when the stuck ones end.
+- Implementation note (review): `SpawnCharacterHeight` (§7.2) is new; it reaches the Room as
+  `RoomSettings.CriticalSpawnCharacterHeight`.
 
 ---
 
@@ -925,16 +942,17 @@ size-checked.
   names (§8.4 wall check). `CriticalGenerationServices.Add` registers the three built-in Generators
   and this validator (`TryAddEnumerable`); test:
   `CriticalOutputValidatorTests.TheServiceValidatorChecksPlacementsAgainstTheLayoutTheirParamNames`.
-- Implementation note (integration): §8.3 says a placed object's y is `IntGeometry.SampleHeightMm`.
-  `placements@1` instead keeps the sampler it was written and golden-hashed with
-  (`BuiltInMath.SampleHeightMm`: bilinear, each interpolation step rounded towards negative
-  infinity), because `IntGeometry.SampleHeightMm` rounds the whole sum half away from zero and
-  changes three existing golden hashes (the entries of `placements` that read a `ground` terrain) by
-  up to 1 mm of y. Existing golden hashes are never rewritten; moving to
-  `IntGeometry.SampleHeightMm` needs `placements@2`.
+- Implementation note (review): `placements@1` samples heights with `IntGeometry.SampleHeightMm`,
+  as §8.3 says; the private `BuiltInMath.SampleHeightMm` is deleted. `placements@1` never shipped,
+  so its three golden hashes that read a `ground` terrain were regenerated once on this branch
+  (their entries blanked and refilled by update mode); from the M12 release on they are fixed.
 - Implementation note (B, integration): the Generators' private integer helpers of stream B
   (`BuiltInMath` noise, smoothstep, lerp, isqrt) were replaced by `IntNoise` and `IntGeometry`; the
-  formulas were identical for every golden entry except the height sampler above.
+  formulas were identical for every golden entry.
+- Implementation note (review): `layout@1` reports `floorKit` or `wallKit` longer than 128
+  characters (the `LayoutData` limit) as TAE8944 before encoding. The built-in output validator
+  reads a `layout` param as a step id only when it is a String, and an exception thrown by any
+  `ICriticalOutputValidator` becomes a TAE8945 problem naming the validator.
 
 ---
 
@@ -1064,7 +1082,8 @@ remembers the error (code and message) for §10.2. A Recipe without critical ste
 
 M10 §5.4 step 2 extends: when the `LevelInfo` has no spawn point of the Level's spawn point name,
 the Room uses the Critical Data's `spawnPoint` objects (round robin per Room, in id order), at
-`(64·X + xMm/1000, yMm/1000 + 0.05, 64·Z + zMm/1000)` with the object's yaw. Player saves (step 1)
+`(64·X + xMm/1000, yMm/1000 + 0.05, 64·Z + zMm/1000)` with the object's yaw (see the review
+note in §10.6: y also gets half the `SpawnCharacterHeight`). Player saves (step 1)
 still win.
 
 ### 10.4 Live regeneration (`CriticalParams`)
@@ -1169,6 +1188,21 @@ thread only and never blocks.
   that is too large. The editor (stream F) should keep previews small.
 - Implementation note (C): a `spawnPoint` object's yaw becomes a rotation about +Y,
   `(0, sin(yaw/2), 0, cos(yaw/2))`. Objects are taken in step order, then id order.
+- Implementation note (review): a `spawnPoint` spawn's y is `yMm/1000 + 0.05 + SpawnCharacterHeight/2`,
+  because the server stores the Player Character's capsule centre. The server does not know which
+  Prefab is the Player Character, so the height is an option (default 1.0 m, the
+  `characterController.height` default) instead of read from the Prefab.
+- Implementation note (review): a code longer than 16 characters in `CriticalUnavailable.code` or
+  `CriticalParamsResult.code` (a Game Generator's own) is sent as TAE8946 and the message gets
+  `[<GameCode>]` in front; shorter codes pass unchanged. A `CriticalData` that fails the generated
+  protocol validation is never applied: on load the Room sends `CriticalUnavailable` TAE8945, on a
+  preview the requesters get `ok: false` TAE8945 and the previous data stays.
+- Implementation note (review): the first document-revision read of a preview, taken when it starts, is
+  its baseline and never ends it; a later read that sees a new revision while a `CriticalParams`
+  waits for its regeneration keeps the preview.
+- Implementation note (review): on a resume the member's delivery state is reset, so the next Tick sends
+  the current `CriticalData` or `CriticalUnavailable` again (the client drops a revision that is not
+  newer).
 
 ---
 
@@ -1342,6 +1376,11 @@ typed Resource keys).
   with `game.room.realtime?.registerCriticalData(<Name>Descriptor, ...)` (documented in
   `docs/game-protocol.md`); the engine has no automatic registration because a Game's TS descriptors
   are plain module exports.
+- Implementation note (review): the `CriticalData` decoder and preview requests load through `import()`
+  when the client joins a Room; a `CriticalData` arriving earlier is queued per Chunk. Outputs with
+  tags no registered descriptor knows are kept and decoded again by `registerCriticalData` (the
+  store revision bumps). `RealtimeCritical.rejectAll` takes a reason. TAE8119's fix text names
+  `game.room.realtime?.registerCriticalData(...)`.
 
 ---
 
@@ -1580,6 +1619,25 @@ included.
   the lift of §13.4 once before releasing, so a character whose feet are below the terrain stands at
   the surface + 0.05 m. Test: "a character held below the terrain stands on it when the hold ends".
   Found by the template smoke, whose yard check failed with the feet 0.47 m below the terrain.
+- Implementation note (review): the Critical Data decides what is dressed. Colliders and Gameplay
+  Objects come from the Room's data for the World's Level even when the local document has no Level
+  Recipe; the Level Recipe Entity uses the data's Recipe name (TAE7918 once, and no Recipe Entity,
+  when it is not registered); the local setting adds its seed and cosmetic overrides only when it
+  names the same Recipe. Known gap: `CriticalData` carries no world seed, so after another member
+  rerolls the seed, the others dress cosmetic steps with their own document seed until they load
+  the saved Level.
+- Implementation note (review): while Ticks are held (Edit Mode) or the Game is paused, `whenReady()`
+  resolves once the Entities are built and the lift stays due for the first Tick; the 10 s TAE9022
+  timeout counts simulated Ticks.
+- Implementation note (review): `game.critical.preview` previews the World's current Level and rejects
+  with TAE9023 (with a reason) offline or when the Room plays another Level; `preview(null)` always
+  ends the Room Level's preview.
+- Implementation note (review): Level loads are identified by an internal `LevelControlState.loadSerial`
+  that hot reloads keep. Leaving a Room clears the Chunk's runtime Entities and reports TAE9021
+  once. `terrainDressing@1` interpolates mixed cells from their four corner samples, so steps above
+  1 leave no T-junction cracks. TAE7919 is checked once per setting change or Level load, not per
+  revision. With the server's spawn height fixed (§10.6), the lift at the end of the hold only
+  corrects characters whose feet are below the terrain.
 
 ---
 
@@ -1635,8 +1693,9 @@ reads the working setting.
   - It compares a "critical key": name, seed, and the overrides whose step is not cosmetic. A
     change of only cosmetic overrides sends nothing.
   - A return to the document's setting while a preview is active sends `criticalPreview(null)`.
-  - When `session.base` changes to equal the working setting (a Save, or another Level loaded), the
-    preview ends without a call, because the server ends it on the new revision.
+  - When `session.base` changes to equal the working setting after a Save, the preview ends
+    without a call, because the server ends it on the new revision. (Review: when another Level is
+    opened, or the follower is disposed, it sends `criticalPreview(null)` at once.)
 - Implementation note (F): every preview call is throttled to one per 100 ms (leading call plus a
   trailing call with the latest value), whether or not a slider is being dragged. During a drag
   that gives exactly the rule of §14; outside a drag, calls are rarer than 100 ms anyway.
@@ -1673,6 +1732,9 @@ reads the working setting.
   follower's effect (`critical_preview_wiring.ts`) passes the working setting to
   `setWorkingLevelRecipe`, or `undefined` when it equals the document's, so cosmetic override edits
   show at once; `editor_host_test.ts` tests the forwarding.
+- Implementation note (review): `setWorkingLevelRecipe(world, setting, level)` ties the working setting
+  to a Level, so it is ignored on another one. An unavailable critical catalog is fetched again when
+  the section asks for it 5 s or more after the last attempt (`CRITICAL_CATALOG_RETRY_MS`).
 
 ---
 
@@ -1742,7 +1804,7 @@ reads the working setting.
 - Implementation note (integration): `critical.e2e.ts` copies each raycast hit's point before
   the next query: a `RaycastHit` is reused by the next raycast (M02), so the "from above" check read
   the side ray's point. The ray asserts now carry messages.
-- Implementation note (integration): `deno task check:bundle` fails at integration. The eager
+- Implementation note (integration, resolved in review): `deno task check:bundle` failed at integration. The eager
   chunks of the production builds grow about 9.5 kB (gzip) over M11, which already used 15.6 of the
   16 kB cap over M05 (sandbox: 349.3 kB, +25.3 kB; demo: 338.0 kB, +23.9 kB). Raw eager bytes added
   by M12: the generated `protocol.g.ts` (+16.2 kB: the M12 messages and the three payload codecs),
@@ -1752,6 +1814,16 @@ reads the working setting.
   templates (+2.5 kB). Lazy-loading every hand-written module still leaves the generated codecs over
   the cap, so passing needs a decision: raise `ENTRY_GROWTH_CAP_BYTES` (as M10 did, with its reason)
   or have the protocol codegen put the Critical Data payload codecs in a lazily imported module.
+- Implementation note (review): the Critical Data decoder and preview requests
+  (`net/src/critical/critical_receiver.ts`, preloaded on `RoomJoined`), the dressing
+  (`critical_sync.ts`, `critical_build.ts`) and the ground hold (`critical_hold.ts`) load through
+  `import()`. Rolldown's chunk overhead ate most of the moved bytes (sandbox +25.3 kB, demo +24.0
+  kB over M05 after the split), and splitting the generated payload codecs would save about 1 kB
+  for a codegen restructure, so `ENTRY_GROWTH_CAP_BYTES` is 28 kB since M12, with its reason in
+  `apps/sandbox/check_production_bundle.ts`.
+- Implementation note (review): the template smoke's yard check also walks at least 1 m in 2 s,
+  casts a horizontal ray from 1 m outside the first capsule or sphere proxy that must hit within
+  0.05 m of its surface, and fails on any console or page error of the yard page.
 
 ---
 
@@ -1821,6 +1893,8 @@ Seed stage writes these into the catalogs and `docs/errors.md` (title, cause, fi
   a Generator ran); `toyart.critical.generations` counts every served step with `cache` `hit`/`miss`.
   The instruments live in `Diagnostics/ToyArtMetrics.Generation.cs`; `ToyArtMetrics.cs` gained one
   line in its constructor.
+- Implementation note (review): the F2 Network panel shows a Critical Data row: the newest applied
+  revision and the encoded size of the last `CriticalData` (`NetTypeStats.lastBytes`).
 
 ---
 

@@ -1931,7 +1931,8 @@ problems with the setting are [TAE7312](#tae7312). Codes are never renumbered or
   as heights that are not samples² values), and once per tag for a tag no registered Game protocol
   defines (that output is kept as `game` with `data: undefined`)
 - Fix: run client and server of the same build, and register the Game protocol whose
-  `criticalData()` declares the tag (`registerGameProtocol`).
+  `criticalData()` declares the tag: `game.room.realtime?.registerCriticalData(<Name>Descriptor)`
+  with the descriptors from the Game's `game_protocol.g.ts`.
 
 <a id="tae8120"></a>
 
@@ -2726,8 +2727,10 @@ problems with the setting are [TAE7312](#tae7312). Codes are never renumbered or
 
 - Level: error (the server does not start)
 - Factory: `ServerErrors.DuplicateCriticalGenerator` in `ToyArtEngine.Server`
-- Raised by: start-up when two registered `ICriticalGenerator`s (built-ins included) share a `Name`
-- Fix: rename one Generator, or register it once (`AddCriticalGenerator<T>()`).
+- Raised by: start-up when two registered `ICriticalGenerator`s (built-ins included) share a `Name`,
+  or when a `Name` is not camelCase or longer than 64 characters (the `CriticalData` limit)
+- Fix: rename one Generator to a unique camelCase name, or register it once
+  (`AddCriticalGenerator<T>()`).
 
 <a id="tae8943"></a>
 
@@ -2749,7 +2752,9 @@ problems with the setting are [TAE7312](#tae7312). Codes are never renumbered or
 - Factory: `ServerErrors.InvalidLevelRecipe` in `ToyArtEngine.Server`
 - Raised by: a Level Recipe that is missing or invalid, a critical step naming an unregistered
   Generator (with did-you-mean) or another Generator Version than the server's, unknown param
-  names, values outside a param's kind, range or enum values, and bad override JSON
+  names, values outside a param's kind, range or enum values, bad override JSON, more than 16
+  critical steps, a critical step id longer than 32 characters, and layout Kit Set names longer
+  than 128 characters
 - Fix: fix every listed problem in the Recipe or in the Level's `settings.recipe` overrides, or
   register the missing Generator.
 
@@ -2996,8 +3001,9 @@ and text.
 
 - Level: error (`game.critical.preview` rejects)
 - Factory: `engineErrors.previewNeedsRoom` in `@toyart/engine`
-- Raised by: `game.critical.preview(setting)` without a Room
-- Fix: join a Room first (`deno task dev`).
+- Raised by: `game.critical.preview(setting)` without a Room, or while the Room plays another Level
+  than the World's current one (the message names the reason)
+- Fix: join a Room first (`deno task dev`) and preview the Level the Room plays.
 
 <a id="tae9401"></a>
 
