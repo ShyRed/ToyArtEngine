@@ -730,10 +730,26 @@ export function serveGenerationWorker(
 ): void;
 ```
 
-- The default worker is `packages/procgen/src/worker/default_worker.ts` (`serveGenerationWorker()`);
-  the engine creates it with `new Worker(new URL("../../../procgen/src/worker/default_worker.ts",
-  import.meta.url), { type: "module" })` from a file in `packages/engine/src/generation/` (exact path
-  relative to that file), so Vite emits it as a worker chunk in every app and Game build.
+- The default worker is `packages/procgen/src/worker/default_worker.ts` (`serveGenerationWorker()`),
+  created by `createDefaultGenerationWorker()` in `src/worker/default_worker_factory.ts` with
+  `new Worker(new URL("./default_worker.ts", import.meta.url), { type: "module" })`, so Vite emits it
+  as a worker chunk in every app and Game build and Deno runs it as is.
+- The Plugin `procgen` provides the Resource **`generationPool`**, a lazy handle:
+
+  ```ts
+  export interface GenerationPoolHandle {
+    /** Creates the pool on first call (options from createProcgenPlugin), then returns it. */
+    get(): GenerationPool;
+    /** True once get() has created the pool. */
+    readonly started: boolean;
+  }
+  export function generationPoolOf(world: World): GenerationPoolHandle;
+  export function recipesOf(world: World): RecipeLibrary;
+  // createProcgenPlugin(options?: { generators?; generationWorker?: () => Worker; generationWorkers?: number })
+  ```
+
+  Render and the engine both reach the pool only through this Resource; dispose runs with the
+  World's teardown.
 - A Game with its own Generators passes `createGame({ generators, generationWorker })`, where
   `generationWorker` is `() => new Worker(new URL("./generation_worker.ts", import.meta.url), {
   type: "module" })` and that file calls `serveGenerationWorker({ generators })`. Without it, jobs
@@ -741,8 +757,8 @@ export function serveGenerationWorker(
 - Messages: `{ id, job }` in, `{ id, result }` or `{ id, error: { code, message, details } }` out;
   ids are integers per pool. Transferables are collected by `collectTransferables(value)` (every
   distinct `ArrayBuffer` under typed arrays in the result).
-- Workers start lazily on the first job. The pool is created by the engine only when a `recipe` or
-  `kitGrid` Component exists (invariant 7).
+- Workers start lazily on the first job. Render calls `get()` only when a `recipe` or `kitGrid`
+  Component exists (invariant 7).
 - `deno test` runs the pool with real Deno module workers (no extra permissions); inline and worker
   results MUST be byte-identical (`hashGeneratedMesh`).
 
@@ -1069,6 +1085,11 @@ readonly generationWorkers?: number;
 ```
 
 Headless Games (`headless: true`) default to `generationWorkers: 0`.
+
+The engine passes `generators`, `generationWorker` and `generationWorkers` to `createProcgenPlugin`.
+Render registers a Resource **`generatedContent`** (`{ whenIdle(): Promise<void>; stats():
+GeneratedContentStats }`, stats = `RenderStats.generated`) when it runs; `game.generation.whenIdle()`
+waits for the pool and, when present, for `generatedContent`.
 
 ### 12.2 Project Recipes
 
