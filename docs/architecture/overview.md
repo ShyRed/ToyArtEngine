@@ -92,7 +92,7 @@ flowchart BT
   render --> assets
   style --> core
   procgen --> core
-  procgen -. "M11" .-> assets
+  procgen --> assets
   world --> core
   world --> assets
   world --> style
@@ -140,9 +140,11 @@ Rules:
   feel and the Feel Pose, `readability`, `styleOverride`, Style Zones, Paper Cutouts, Parallax Layers,
   particle emitters. Gameplay Tick Systems never read them and the default State Hash leaves them out, so
   presentation never changes replays ([ADR 0040](../adr/0040-feel-as-derived-visual-tick-data.md)).
-- Since M03 `procgen` imports only `core` (worker-safe; the Generator contract PROC-01), and `render`
-  may import `procgen` (Paper Cutout outlines, felt tuft scatter); `procgen --> assets` is a future edge
-  (M11) ([ADR 0038](../adr/0038-generators-and-procedural-detail.md)). `animation` reads style but
+- Since M03 `procgen` is worker-safe (the Generator contract PROC-01), and `render` may import
+  `procgen` (Paper Cutout outlines, felt tuft scatter); since M11 `procgen` imports `core` and
+  `assets` (the `recipe` document format; `assets` stays three- and DOM-free)
+  ([ADR 0038](../adr/0038-generators-and-procedural-detail.md),
+  [ADR 0077](../adr/0077-recipes-and-generator-presets-are-data-documents.md)). `animation` reads style but
   never render; render reads `feelPose` by Component name.
 - Since M04 `assets` imports only `core`: the registry is three-free, and render registers the
   `mesh` and `texture` loaders after renderer init through dynamic imports, so headless Games run

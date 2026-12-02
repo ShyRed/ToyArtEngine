@@ -22,7 +22,7 @@
       "items": {
         "type": "string",
         "maxLength": 96,
-        "pattern": "^(|(mesh|texture|level|prefab|anim|data|table)\\.[a-z0-9]+(-[a-z0-9]+)*)$"
+        "pattern": "^(|(mesh|texture|level|prefab|anim|data|table|recipe)\\.[a-z0-9]+(-[a-z0-9]+)*)$"
       },
       "maxItems": 64
     },
@@ -30,7 +30,7 @@
       "type": "string",
       "description": "The binary source's Asset ID.",
       "maxLength": 96,
-      "pattern": "^(|(mesh|texture|level|prefab|anim|data|table)\\.[a-z0-9]+(-[a-z0-9]+)*)$"
+      "pattern": "^(|(mesh|texture|level|prefab|anim|data|table|recipe)\\.[a-z0-9]+(-[a-z0-9]+)*)$"
     },
     "import": {
       "type": "object",

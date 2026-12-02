@@ -10,5 +10,5 @@ import type { PackageInfo } from "@toyart/core";
 export const procgenInfo: PackageInfo = {
   name: "@toyart/procgen",
   version: "0.0.0",
-  dependsOn: ["@toyart/core"],
+  dependsOn: ["@toyart/core", "@toyart/assets"],
 };

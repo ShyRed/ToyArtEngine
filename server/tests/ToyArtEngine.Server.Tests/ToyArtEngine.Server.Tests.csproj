@@ -18,6 +18,8 @@
     <None Include="..\..\..\packages\core\src\random\random_vectors.v1.json" Link="TestData\random_vectors.v1.json" CopyToOutputDirectory="PreserveNewest" />
     <!-- The shared TS/C# Chunk Key vectors (M04 contract section 8, exit criterion 7): linked the same way. -->
     <None Include="..\..\..\schemas\fixtures\chunk-keys.json" Link="TestData\chunk-keys.json" CopyToOutputDirectory="PreserveNewest" />
+    <!-- The shared TS/C# seed hierarchy vectors (M11 contract section 4, exit criterion 1): linked the same way. -->
+    <None Include="..\..\..\schemas\fixtures\seed-hierarchy.json" Link="TestData\seed-hierarchy.json" CopyToOutputDirectory="PreserveNewest" />
     <!-- The QA-06 protocol fixtures and the shared quantization vectors (M09 contract sections 3.4 and 6). -->
     <None Include="..\..\..\schemas\fixtures\protocol\messages.json" Link="TestData\protocol-messages.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\..\schemas\fixtures\protocol\game-payloads.json" Link="TestData\game-payloads.json" CopyToOutputDirectory="PreserveNewest" />

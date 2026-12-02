@@ -7,8 +7,10 @@
  */
 
 import { assert, assertEquals } from "@std/assert";
+import { loadDocument } from "@toyart/assets";
 import { createGame } from "../../mod.ts";
-import { buildEngineCatalog } from "./engine_catalog.ts";
+import { buildEngineCatalog, type EngineCatalogDocument } from "./engine_catalog.ts";
+import { engineCatalogFormat } from "./engine_catalog_format.ts";
 import { ERROR_CATALOGS } from "./error_catalogs.ts";
 
 Deno.test("the catalog lists every name registry() lists, sorted, and is deterministic", () => {
@@ -60,6 +62,7 @@ Deno.test("the catalog lists the engine document formats, asset types and every 
         "glyphSet",
         "level",
         "prefab",
+        "recipe",
         "stringTable",
         "stylePreset",
         "table",
@@ -70,6 +73,9 @@ Deno.test("the catalog lists the engine document formats, asset types and every 
     assertEquals([level?.formatVersion, level?.schema], [3, "level.schema.json"]);
     assertEquals(catalog.assetTypes.find((t) => t.type === "animationGraph")?.idPrefix, "anim");
     assertEquals(catalog.assetTypes.find((t) => t.type === "dataTable")?.idPrefix, "table");
+    const recipe = catalog.documentFormats.find((format) => format.type === "recipe");
+    assertEquals([recipe?.assetType, recipe?.schema], ["recipe", "recipe.schema.json"]);
+    assertEquals(catalog.assetTypes.find((t) => t.type === "recipe")?.extensions, [".recipe.json"]);
     const codes = ERROR_CATALOGS.flatMap(({ templates }) =>
       Object.values(templates).map((t) => t.code)
     );
@@ -79,4 +85,34 @@ Deno.test("the catalog lists the engine document formats, asset types and every 
   } finally {
     game.stop();
   }
+});
+
+Deno.test("the catalog lists Generator output kinds and the shipped Recipes (M11 §14.3)", () => {
+  const game = createGame({ headless: true });
+  try {
+    const catalog = buildEngineCatalog(game);
+    assertEquals(catalog.formatVersion, 2);
+    const outline = catalog.generators.find((generator) => generator.name === "cutoutOutline");
+    assertEquals(outline?.output, "data");
+    assertEquals(
+      catalog.recipes.map((recipe) => recipe.name),
+      game.world.resource("recipes").list().map((recipe) => recipe.name),
+    );
+    assert(catalog.recipes.every((recipe) => recipe.origin === "engine"));
+  } finally {
+    game.stop();
+  }
+});
+
+Deno.test("a version 1 catalog migrates to version 2: empty recipes, generators output data", async () => {
+  const text = await Deno.readTextFile(
+    new URL("../../testdata/catalog/engine-catalog-v1.json", import.meta.url),
+  );
+  const migrated = loadDocument<EngineCatalogDocument>(engineCatalogFormat, text, {
+    registry: null,
+    checkLeaves: true,
+  });
+  assertEquals(migrated.formatVersion, 2);
+  assertEquals(migrated.recipes, []);
+  assertEquals(migrated.generators.map((generator) => generator.output), ["data"]);
 });

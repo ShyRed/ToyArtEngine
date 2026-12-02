@@ -1,9 +1,10 @@
 /**
- * The `engineCatalog` format (v1, DEV-14, M04 §9.3): what `deno task catalog` writes to
+ * The `engineCatalog` format (v2, DEV-14, M04 §9.3, M11 §14.3): what `deno task catalog` writes to
  * `schemas/engine-catalog.json`. Machine-written, never loaded by a running Game.
  *
  * `fields` holds the lists core Fields can express; `events` and `generators` (field schemas as
- * records of unknown values) and `documentFormats` (nullable values) are checked by `validate`.
+ * records of unknown values), `documentFormats` and `recipes` (nullable values) are checked by
+ * `validate`. Version 2 (M11) added `recipes` and `generators[].output`.
  *
  * @module
  */
@@ -18,14 +19,14 @@ const names = (doc: string) =>
 /** Longest list of the catalog. */
 const MAX_ITEMS = 10_000;
 
-/** The `engineCatalog` format (v1). */
+/** The `engineCatalog` format (v2). */
 export const engineCatalogFormat: DocumentFormat<EngineCatalogDocument> = defineDocumentFormat<
   EngineCatalogDocument
 >({
   type: "engineCatalog",
-  formatVersion: 1,
+  formatVersion: 2,
   doc:
-    "The engine catalog: Plugins, Components, Systems, Resources, events, Behaviors, Generators, Actions, document formats, asset types and error codes.",
+    "The engine catalog: Plugins, Components, Systems, Resources, events, Behaviors, Generators, Recipes, Actions, document formats, asset types and error codes.",
   fileSuffix: "engine-catalog.json",
   fields: {
     plugins: field.list(
@@ -105,7 +106,18 @@ export const engineCatalogFormat: DocumentFormat<EngineCatalogDocument> = define
       { maxLength: MAX_ITEMS },
     ),
   },
-  migrations: [],
+  migrations: [{
+    from: 1,
+    doc: 'M11: adds recipes (empty) and generators[].output ("data").',
+    migrate: (body) => ({
+      ...body,
+      generators: ((body.generators ?? []) as Record<string, unknown>[]).map((generator) => ({
+        ...generator,
+        output: "data",
+      })),
+      recipes: [],
+    }),
+  }],
   validate() {
     // Skeleton: events, generators and documentFormats checks land with the catalog tool.
   },

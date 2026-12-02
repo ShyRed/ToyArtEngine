@@ -6,8 +6,9 @@
  *
  * With `--project <dir>` it builds the Game from that folder's `toyart.project.ts` instead (engine
  * and project Plugins and Level Scripts) and prints the project catalog to stdout with two extra
- * keys, `levelScripts` and `assets` (from the project manifest). Nothing is written then, so project
- * catalogs never churn in git.
+ * keys, `levelScripts` and `assets` (from the project manifest); its `recipes` list the shipped
+ * Generator Presets plus every `*.recipe.json` under the content folder (M11 §14.3). Nothing is
+ * written then, so project catalogs never churn in git.
  *
  * Usage:
  * - `deno task catalog`                        write schemas/engine-catalog.json
@@ -19,7 +20,7 @@
  * @module
  */
 
-import { type AssetManifestDocument, formatDocument } from "@toyart/assets";
+import { type AssetManifestDocument, formatDocument, loadDocument } from "@toyart/assets";
 import {
   buildEngineCatalog,
   createGame,
@@ -27,7 +28,8 @@ import {
   type EngineCatalogOptions,
 } from "@toyart/engine";
 import { editorErrorTemplates } from "../packages/editor/src/editor_errors.ts";
-import { MANIFEST_FILE, readFileOrNull } from "./assets/content_files.ts";
+import { RECIPE_FILE_SUFFIX, type RecipeDocument, recipeFormat } from "@toyart/procgen";
+import { MANIFEST_FILE, readFileOrNull, scanContent } from "./assets/content_files.ts";
 import { parseManifest } from "./assets/manifest_writer.ts";
 import {
   findProjects,
@@ -72,11 +74,32 @@ async function readProjectManifest(project: FoundProject): Promise<AssetManifest
   return parseManifest(MANIFEST_FILE, new TextDecoder().decode(bytes));
 }
 
-/** The catalog of one Project: engine + project Plugins, Level Scripts and manifest Assets. */
+/**
+ * Every `*.recipe.json` under the project's content folder, loaded with the `recipe` format (a
+ * file that fails validation throws its TAE7201 listing the problems), sorted by path.
+ */
+export async function projectRecipes(project: FoundProject): Promise<RecipeDocument[]> {
+  const files = (await scanContent(project.contentRoot))
+    .filter((file) => file.toLowerCase().endsWith(RECIPE_FILE_SUFFIX));
+  const recipes: RecipeDocument[] = [];
+  for (const file of files) {
+    const text = await Deno.readTextFile(new URL(file, project.contentRoot));
+    recipes.push(loadDocument(recipeFormat, text, { registry: null, file }));
+  }
+  return recipes;
+}
+
+/**
+ * The catalog of one Project: engine + project Plugins, Level Scripts, manifest Assets, and the
+ * shipped plus the Project's Recipes.
+ */
 export async function projectCatalog(project: FoundProject): Promise<ProjectCatalogDocument> {
   const manifest = await readProjectManifest(project);
+  const recipes = await projectRecipes(project);
   const game = createGame({ headless: true, project: project.definition });
   try {
+    const library = game.world.resource("recipes");
+    for (const recipe of recipes) library.register(recipe, "project");
     const assets = manifest === null ? {} : manifest.assets;
     return {
       ...buildEngineCatalog(game, CATALOG_OPTIONS),

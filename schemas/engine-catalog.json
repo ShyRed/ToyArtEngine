@@ -1,6 +1,6 @@
 {
   "type": "engineCatalog",
-  "formatVersion": 1,
+  "formatVersion": 2,
   "actions": [
     {
       "bindings": [
@@ -300,6 +300,13 @@
       "idPrefix": "prefab"
     },
     {
+      "type": "recipe",
+      "extensions": [
+        ".recipe.json"
+      ],
+      "idPrefix": "recipe"
+    },
+    {
       "type": "texture",
       "extensions": [
         ".ktx2",
@@ -532,6 +539,18 @@
     {
       "authored": true,
       "behavior": false,
+      "doc": "Painted Kit Pieces of one Kit Set on one plane; auto-tiling is derived from the cells.",
+      "formerNames": [],
+      "name": "kitGrid",
+      "persist": true,
+      "plugin": "procgen",
+      "schema": "components/kitGrid.schema.json",
+      "version": 1,
+      "visual": false
+    },
+    {
+      "authored": true,
+      "behavior": false,
       "doc": "Leans into horizontal movement and back on skids (ANI-03).",
       "formerNames": [],
       "name": "lean",
@@ -724,6 +743,18 @@
     {
       "authored": true,
       "behavior": false,
+      "doc": "A Recipe placed at the Entity; its generated content is derived render state.",
+      "formerNames": [],
+      "name": "recipe",
+      "persist": true,
+      "plugin": "procgen",
+      "schema": "components/recipe.schema.json",
+      "version": 1,
+      "visual": false
+    },
+    {
+      "authored": true,
+      "behavior": false,
       "doc": "A simulated body. Needs `transform`; its shape comes from `collider` (none = a massless point body).",
       "formerNames": [],
       "name": "rigidBody",
@@ -869,10 +900,12 @@
     },
     {
       "type": "engineCatalog",
-      "formatVersion": 1,
+      "formatVersion": 2,
       "assetType": null,
       "fileSuffix": "engine-catalog.json",
-      "migrations": [],
+      "migrations": [
+        "M11: adds recipes (empty) and generators[].output (\"data\")."
+      ],
       "schema": null
     },
     {
@@ -901,6 +934,14 @@
       "fileSuffix": ".prefab.json",
       "migrations": [],
       "schema": "prefab.schema.json"
+    },
+    {
+      "type": "recipe",
+      "formatVersion": 1,
+      "assetType": "recipe",
+      "fileSuffix": ".recipe.json",
+      "migrations": [],
+      "schema": "recipe.schema.json"
     },
     {
       "type": "stringTable",
@@ -1951,6 +1992,72 @@
       "title": "Duplicate Generator"
     },
     {
+      "code": "TAE7904",
+      "level": "error",
+      "package": "procgen",
+      "title": "Invalid Recipe"
+    },
+    {
+      "code": "TAE7905",
+      "level": "error",
+      "package": "procgen",
+      "title": "Unknown Recipe"
+    },
+    {
+      "code": "TAE7906",
+      "level": "error",
+      "package": "procgen",
+      "title": "Duplicate Recipe"
+    },
+    {
+      "code": "TAE7907",
+      "level": "error",
+      "package": "procgen",
+      "title": "Generator Version mismatch"
+    },
+    {
+      "code": "TAE7908",
+      "level": "error",
+      "package": "procgen",
+      "title": "Recipe cycle"
+    },
+    {
+      "code": "TAE7909",
+      "level": "error",
+      "package": "procgen",
+      "title": "Critical step on the client"
+    },
+    {
+      "code": "TAE7910",
+      "level": "error",
+      "package": "procgen",
+      "title": "Invalid mesh data"
+    },
+    {
+      "code": "TAE7911",
+      "level": "error",
+      "package": "procgen",
+      "title": "Generation failed"
+    },
+    {
+      "code": "TAE7912",
+      "level": "error",
+      "package": "procgen",
+      "title": "Invalid grammar"
+    },
+    {
+      "code": "TAE7913",
+      "level": "error",
+      "package": "procgen",
+      "title": "Invalid Kit Grid"
+    },
+    {
+      "code": "TAE7914",
+      "level": "error",
+      "package": "procgen",
+      "title": "Invalid Bake Metadata"
+    },
+    {
       "code": "TAE8001",
       "level": "warn",
       "package": "net",
@@ -2650,6 +2757,7 @@
     {
       "doc": "Paper Cutout outline polygon (hill, cloud, bush, star, rect), pivot at bottom-center.",
       "name": "cutoutOutline",
+      "output": "data",
       "params": {
         "height": {
           "default": 2,
@@ -2694,6 +2802,7 @@
     {
       "doc": "Jittered-grid points over a rectangle, rejected below minDistance, row-major.",
       "name": "scatterPoints",
+      "output": "data",
       "params": {
         "density": {
           "default": 2,
@@ -2767,7 +2876,7 @@
     },
     {
       "dependsOn": [],
-      "doc": "Cosmetic Generators (PROC-01): named, versioned, pure, worker-safe.",
+      "doc": "Cosmetic Generators (PROC-01), Recipes (PROC-02) and the Generation Pool (PROC-04).",
       "name": "procgen"
     },
     {
@@ -2791,6 +2900,7 @@
       "name": "world"
     }
   ],
+  "recipes": [],
   "resources": [
     {
       "doc": "Compiled Animation Graphs by Asset ID (anim.*): clip, morph and mask tables for render, state machines for the animator.",
@@ -2816,6 +2926,11 @@
       "doc": "The Floating Origin that render positions are relative to (zero until M13).",
       "name": "floatingOrigin",
       "plugin": "core"
+    },
+    {
+      "doc": "The Generation Pool (PROC-04), created on first get(); disposed with the World.",
+      "name": "generationPool",
+      "plugin": "procgen"
     },
     {
       "doc": "Cosmetic Generators by name (PROC-01): register, get, run, list.",
@@ -2861,6 +2976,11 @@
       "doc": "Resolved Prefabs by Asset ID (variants, nesting and overrides applied), cached until the Asset registry reports a change.",
       "name": "prefabs",
       "plugin": "world"
+    },
+    {
+      "doc": "Recipes and Generator Presets by name (PROC-02, PROC-16): shipped plus the Project's.",
+      "name": "recipes",
+      "plugin": "procgen"
     },
     {
       "doc": "The Player's Local Settings (a settings Data Document in localStorage, M05 §13).",

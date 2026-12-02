@@ -1,0 +1,18 @@
+/**
+ * The Generators every registry and every Generation Pool worker starts with. Kept apart from the
+ * Plugin so worker entries import it without the Plugin's Resources.
+ *
+ * @module
+ */
+
+import type { Generator } from "./generator.ts";
+import { cutoutOutline } from "./generators/cutout_outline.ts";
+import { MESH_GENERATORS } from "./generators/mesh_generators.ts";
+import { scatterPoints } from "./generators/scatter_points.ts";
+
+/** The Generators every registry starts with: M03's two plus the M11 mesh and points Generators. */
+export const SHIPPED_GENERATORS: readonly Generator[] = [
+  cutoutOutline as unknown as Generator,
+  scatterPoints as unknown as Generator,
+  ...MESH_GENERATORS,
+];

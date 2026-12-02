@@ -53,6 +53,9 @@
         "joint": {
           "$ref": "components/joint.schema.json"
         },
+        "kitGrid": {
+          "$ref": "components/kitGrid.schema.json"
+        },
         "lean": {
           "$ref": "components/lean.schema.json"
         },
@@ -97,6 +100,9 @@
         },
         "readability": {
           "$ref": "components/readability.schema.json"
+        },
+        "recipe": {
+          "$ref": "components/recipe.schema.json"
         },
         "rigidBody": {
           "$ref": "components/rigidBody.schema.json"
@@ -288,6 +294,16 @@
             }
           ]
         },
+        "kitGrid": {
+          "anyOf": [
+            {
+              "$ref": "components/kitGrid.schema.json#/$defs/patch"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "lean": {
           "anyOf": [
             {
@@ -432,6 +448,16 @@
           "anyOf": [
             {
               "$ref": "components/readability.schema.json#/$defs/patch"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "recipe": {
+          "anyOf": [
+            {
+              "$ref": "components/recipe.schema.json#/$defs/patch"
             },
             {
               "type": "null"
@@ -681,6 +707,16 @@
             }
           ]
         },
+        "kitGrid": {
+          "anyOf": [
+            {
+              "$ref": "components/kitGrid.schema.json#/$defs/patch"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "lean": {
           "anyOf": [
             {
@@ -825,6 +861,16 @@
           "anyOf": [
             {
               "$ref": "components/readability.schema.json#/$defs/patch"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "recipe": {
+          "anyOf": [
+            {
+              "$ref": "components/recipe.schema.json#/$defs/patch"
             },
             {
               "type": "null"
@@ -1060,6 +1106,16 @@
             }
           ]
         },
+        "kitGrid": {
+          "anyOf": [
+            {
+              "$ref": "components/kitGrid.schema.json#/$defs/patch"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "lean": {
           "anyOf": [
             {
@@ -1210,6 +1266,16 @@
             }
           ]
         },
+        "recipe": {
+          "anyOf": [
+            {
+              "$ref": "components/recipe.schema.json#/$defs/patch"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "rigidBody": {
           "anyOf": [
             {
@@ -1349,6 +1415,9 @@
         "joint": {
           "$ref": "components/joint.schema.json"
         },
+        "kitGrid": {
+          "$ref": "components/kitGrid.schema.json"
+        },
         "lean": {
           "$ref": "components/lean.schema.json"
         },
@@ -1393,6 +1462,9 @@
         },
         "readability": {
           "$ref": "components/readability.schema.json"
+        },
+        "recipe": {
+          "$ref": "components/recipe.schema.json"
         },
         "rigidBody": {
           "$ref": "components/rigidBody.schema.json"
@@ -1597,6 +1669,16 @@
             }
           ]
         },
+        "kitGrid": {
+          "anyOf": [
+            {
+              "$ref": "components/kitGrid.schema.json#/$defs/patch"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "lean": {
           "anyOf": [
             {
@@ -1741,6 +1823,16 @@
           "anyOf": [
             {
               "$ref": "components/readability.schema.json#/$defs/patch"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "recipe": {
+          "anyOf": [
+            {
+              "$ref": "components/recipe.schema.json#/$defs/patch"
             },
             {
               "type": "null"
