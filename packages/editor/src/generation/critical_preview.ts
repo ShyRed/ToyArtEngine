@@ -7,6 +7,9 @@
  * - Back to the document's setting (Revert, or Undo to it) while a preview runs: `criticalPreview(null)`.
  * - A Save that makes the document's setting equal the working one ends the preview without a
  *   call: the saved revision ends it on the server.
+ * - Another Level opened (its document id differs) or the follower disposed while a preview runs:
+ *   `criticalPreview(null)` at once, because neither changes the previewed Level's revision, so
+ *   the server would keep serving the preview to every Room member.
  *
  * Every change source goes through {@link CriticalPreviewFollower.observe}, so panel edits, Undo,
  * Redo and Revert behave alike.
@@ -48,12 +51,19 @@ export interface CriticalPreviewFollowerOptions {
 
 /** Follows the working and the document's setting and drives the preview. */
 export interface CriticalPreviewFollower {
-  /** Called with the current working and document setting after every change. */
-  observe(working: LevelRecipeSetting | null, saved: LevelRecipeSetting | null): void;
+  /**
+   * Called with the current working and document setting after every change, and the id of the
+   * Edit State's document (undefined: not tracked).
+   */
+  observe(
+    working: LevelRecipeSetting | null,
+    saved: LevelRecipeSetting | null,
+    levelId?: string | null,
+  ): void;
   /** True while a preview other than the document's setting is shown. */
   readonly active: boolean;
   readonly status: Signal<CriticalPreviewStatus>;
-  /** Drops a pending call. */
+  /** Drops a pending call and ends a running preview (`criticalPreview(null)`). */
   dispose(): void;
 }
 
@@ -79,6 +89,7 @@ export function createCriticalPreviewFollower(
   let started = false;
   let lastWorking = "";
   let lastSaved = "";
+  let lastLevel: string | null | undefined = undefined;
   let active = false;
   const send = (setting: LevelRecipeSetting | null) => {
     const preview = options.preview;
@@ -103,12 +114,24 @@ export function createCriticalPreviewFollower(
     }
   };
   const throttle = createThrottle(send, options.timers);
+  /** Ends a running preview now (no throttle: the trigger is not a stream of edits). */
+  const endPreview = () => {
+    throttle.dispose();
+    if (!active) return;
+    active = false;
+    send(null);
+  };
   return {
-    observe(working, saved) {
+    observe(working, saved, levelId) {
       const library = options.library();
       const workingKey = criticalKey(working, library);
       const savedKey = criticalKey(saved, library);
-      if (!started) {
+      const levelChanged = started && levelId !== undefined && lastLevel !== undefined &&
+        levelId !== lastLevel;
+      if (levelId !== undefined) lastLevel = levelId;
+      if (!started || levelChanged) {
+        // First observation, or another Level opened: its setting is the new base.
+        if (levelChanged) endPreview();
         started = true;
         lastWorking = workingKey;
         lastSaved = savedKey;
@@ -119,7 +142,7 @@ export function createCriticalPreviewFollower(
       lastSaved = savedKey;
       lastWorking = workingKey;
       if (savedChanged && savedKey === workingKey) {
-        // Saved (or a new Level loaded): the server ends the preview with the new revision.
+        // Saved: the server ends the preview with the new revision.
         throttle.dispose();
         active = false;
         return;
@@ -138,6 +161,6 @@ export function createCriticalPreviewFollower(
       return active;
     },
     status,
-    dispose: () => throttle.dispose(),
+    dispose: endPreview,
   };
 }

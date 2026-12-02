@@ -305,19 +305,25 @@ wiring, the connection Screens, the network rows of the debug overlay, the Netwo
 
 - `game.critical` (`GameCriticalFacade`): the Level's decoded Critical Data (`current()`), World
   heights (`heightAt(x, z)`), spawn points, `whenReady()` (Critical Data applied and its colliders
-  built, or unavailable), `preview(setting)` (the editor's Live Preview through the Room; TAE9023
-  offline) and `stats()`. Automation: `__toyart.critical.*` plus `colliders()` and `setWorking()`.
+  built, or unavailable; while Ticks are held or the Game is paused, as soon as they are built),
+  `preview(setting)` (the editor's Live Preview of the World's Level through the Room; TAE9023
+  offline or when the Room plays another Level; `null` ends the Room Level's preview) and
+  `stats()`. Automation: `__toyart.critical.*` plus `colliders()` and `setWorking()`.
 - `engine.criticalContent` (`postRender`, before `engine.kitColliders`, also in Edit Mode): runtime
   Entities named `critical <kind>` without `uid` per Critical Data revision: the Level Recipe Entity
-  (`recipe` with the cosmetic overrides, `criticalInput`), the terrain heightfield, one Entity per
+  (the data's Recipe, with the local setting's seed and cosmetic overrides when it names that
+  Recipe, `criticalInput`), the terrain heightfield, one Entity per
   Gameplay Object with a Proxy or visual Recipe, wall boxes and the layout's Kit Grids (with
   `criticalInput`, so `engine.kitColliders` skips them). Steady Frames allocate nothing
-  (`critical_content_alloc_test.ts`). It checks the Level Recipe (TAE7918, TAE7919) and logs
-  TAE9021 offline.
+  (`critical_content_alloc_test.ts`). A hot reload of the Level is not a Level load (nothing is
+  rebuilt); leaving the Room removes its Entities. It checks the Level Recipe once per setting
+  (TAE7918, TAE7919) and logs TAE9021 offline. Colliders come from the Room's Critical Data of the
+  Level even when the local document has no Level Recipe (another member's preview).
 - `engine.criticalHold` (`postTick`): holds the characters this client simulates until the
   colliders exist (10 s at most, TAE9022) and lifts them onto the terrain after a regeneration.
-- The Editor Host gains `criticalPreview(setting)` and `setWorkingLevelRecipe(setting)`: the
-  working setting's cosmetic overrides apply to the Level Recipe Entity at once, locally.
+- The Editor Host gains `criticalPreview(setting)` and `setWorkingLevelRecipe(setting, levelId?)`:
+  the working setting's cosmetic overrides apply to the Level Recipe Entity at once, locally, while
+  that Level is loaded; disposing the editor clears it.
 
 ## Must NOT
 

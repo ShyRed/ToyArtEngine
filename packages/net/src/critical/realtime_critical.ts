@@ -4,31 +4,33 @@
  * `CriticalParams` preview requests.
  *
  * - A message for another Level (or, while no Level change runs, another Game World) is dropped,
- *   and so is a `CriticalData` whose revision is not greater than the Chunk's applied one, or a
- *   `CriticalUnavailable` older than it.
+ *   and so is a `CriticalData` whose revision is not greater than the Chunk's applied (or queued)
+ *   one, or a `CriticalUnavailable` older than it.
  * - The store is cleared when the client joins or leaves a Room, on `LevelChange`, and when a
  *   reconnect does not resume the Room.
  * - Game payload tags decode with the descriptors registered by `registerCriticalData`; an unknown
- *   tag logs TAE8119 once per tag and keeps the output with `data: undefined`. Any other decoding
- *   failure logs TAE8119 and the Chunk is not applied.
+ *   tag logs TAE8119 once per tag and keeps the output with `data: undefined`, and the message is
+ *   kept, so descriptors registered later decode it again. Any other decoding failure logs TAE8119
+ *   and the Chunk is not applied.
+ *
+ * This module is the eager part: the checks above and the store. The decoder and the preview
+ * requests (`critical_receiver.ts`) load through `import()` when the client joins a Room, so a
+ * Game's eager chunks do not carry them; a `CriticalData` that arrives first waits for them.
  *
  * The real client and the replication tests' fake client both delegate to it. Internal module.
  *
  * @module
  */
 
-import { getLogger, type ToyArtError } from "@toyart/core";
+import { getLogger } from "@toyart/core";
 import type { LevelRecipeSetting } from "@toyart/world";
 import type { CriticalDataDescriptor } from "../game/descriptors.ts";
 import type {
   CriticalData,
-  CriticalParamsResult,
   CriticalUnavailable,
-  LevelRecipeSetting as WireLevelRecipeSetting,
   ToClientMessage,
   ToServerMessage,
 } from "../generated/protocol.g.ts";
-import { realtimeErrors } from "../realtime/realtime_errors.ts";
 import type {
   JoinedRoom,
   RealtimeLevelFlow,
@@ -36,7 +38,7 @@ import type {
   RealtimeTimers,
 } from "../realtime/realtime_types.ts";
 import type { RequestCounter } from "../realtime/room_requests.ts";
-import { decodeCriticalChunk } from "./critical_decode.ts";
+import type * as Receiver from "./critical_receiver.ts";
 import { CriticalChunkStore } from "./critical_store.ts";
 
 /** TUNED: `sendCriticalParams` rejects with TAE8120 after this long without an answer (§11.2). */
@@ -64,11 +66,20 @@ export interface CriticalContext {
   send(message: ToServerMessage): void;
 }
 
-interface PendingPreview {
-  readonly level: string;
-  readonly resolve: (outcome: CriticalParamsOutcome) => void;
-  readonly reject: (error: ToyArtError) => void;
-  readonly timer: number;
+type ReceiverModule = typeof Receiver;
+
+let receiver: ReceiverModule | null = null;
+let receiverLoad: Promise<ReceiverModule> | null = null;
+
+/** Loads `critical_receiver.ts` once per page (tests await it before delivering synchronously). */
+export function loadReceiver(): Promise<ReceiverModule> {
+  receiverLoad ??= import("./critical_receiver.ts").then((module) => (receiver = module));
+  return receiverLoad;
+}
+
+/** A Chunk's key in the message maps. */
+function chunkKey(x: number, z: number): string {
+  return `${x},${z}`;
 }
 
 /** Critical Data receipt, its store and preview requests of one client. */
@@ -77,7 +88,11 @@ export class RealtimeCritical {
   readonly #context: CriticalContext;
   readonly #formats = new Map<number, CriticalDataDescriptor<unknown>>();
   readonly #unknownTagsLogged = new Set<number>();
-  readonly #pending = new Map<number, PendingPreview>();
+  /** The latest CriticalData per Chunk waiting for the decoder to load. */
+  readonly #queued = new Map<string, CriticalData>();
+  /** Applied CriticalData with outputs no descriptor knew, by Chunk (decoded again on register). */
+  readonly #undecoded = new Map<string, CriticalData>();
+  #previews: Receiver.CriticalPreviews | null = null;
   /** The decoded Critical Data of the Room's Level. */
   readonly store = new CriticalChunkStore();
 
@@ -87,12 +102,13 @@ export class RealtimeCritical {
 
   /** Previews waiting for their answer. */
   get pendingPreviews(): number {
-    return this.#pending.size;
+    return this.#previews?.size ?? 0;
   }
 
   /**
-   * `RealtimeClient.registerCriticalData`: Game descriptors for `CriticalData` outputs. Returns a
-   * function that unregisters them.
+   * `RealtimeClient.registerCriticalData`: Game descriptors for `CriticalData` outputs. Chunks
+   * applied before with outputs of these tags are decoded again. Returns a function that
+   * unregisters them.
    */
   registerCriticalData(
     descriptors: readonly CriticalDataDescriptor<unknown>[],
@@ -100,6 +116,10 @@ export class RealtimeCritical {
     for (const descriptor of descriptors) {
       this.#formats.set(descriptor.tag, descriptor);
       this.#unknownTagsLogged.delete(descriptor.tag);
+    }
+    const tags = new Set(descriptors.map((descriptor) => descriptor.tag));
+    for (const data of [...this.#undecoded.values()]) {
+      if (data.outputs.some((output) => tags.has(output.dataTag))) this.#apply(data);
     }
     return () => {
       for (const descriptor of descriptors) {
@@ -115,37 +135,13 @@ export class RealtimeCritical {
    * preview). Resolves with the server's answer, refusals included; rejects with TAE8120 when not
    * in a Room, after {@link CRITICAL_PARAMS_TIMEOUT_MS} or when the Room is left.
    */
-  sendCriticalParams(
+  async sendCriticalParams(
     level: string,
     setting: LevelRecipeSetting | null,
   ): Promise<CriticalParamsOutcome> {
-    const status = this.#context.status();
-    if (status !== "connected" || this.#context.room() === null) {
-      return Promise.reject(realtimeErrors.criticalPreviewFailed({
-        level,
-        reason: status !== "connected" ? `the client is ${status}` : "the client is in no Room",
-      }));
-    }
-    const requestId = this.#context.ids.next();
-    return new Promise<CriticalParamsOutcome>((resolve, reject) => {
-      const timer = this.#context.timers.setTimeout(() => {
-        this.#pending.delete(requestId);
-        reject(realtimeErrors.criticalPreviewFailed({
-          level,
-          reason: `no answer within ${CRITICAL_PARAMS_TIMEOUT_MS} ms`,
-        }));
-      }, CRITICAL_PARAMS_TIMEOUT_MS);
-      this.#pending.set(requestId, { level, resolve, reject, timer });
-      try {
-        this.#context.send({
-          type: "CriticalParams",
-          data: { requestId, level, recipe: setting === null ? null : wireSetting(setting) },
-        });
-      } catch (error) {
-        this.#settle(requestId);
-        reject(error);
-      }
-    });
+    const module = await loadReceiver();
+    this.#previews ??= new module.CriticalPreviews(this.#context);
+    return await this.#previews.send(level, setting);
   }
 
   /** Applies a received message; the client calls it before its `on` handlers. */
@@ -155,13 +151,14 @@ export class RealtimeCritical {
         if (!message.data.resumed || message.data.room === null) this.#leave("the Room was left");
         break;
       case "RoomJoined":
-        this.store.clear();
+        this.#clear();
+        void loadReceiver(); // ready before the Room's first CriticalData, as a rule
         break;
       case "RoomLeft":
         this.#leave("the Room was left");
         break;
       case "LevelChange":
-        this.store.clear();
+        this.#clear();
         break;
       case "CriticalData":
         this.#onData(message.data);
@@ -170,26 +167,27 @@ export class RealtimeCritical {
         this.#onUnavailable(message.data);
         break;
       case "CriticalParamsResult":
-        this.#onResult(message.data);
+        this.#previews?.onResult(message.data);
         break;
     }
   }
 
-  /** Rejects every waiting preview with `error` (connection lost or closed). */
-  rejectAll(error: ToyArtError): void {
-    for (const [requestId, pending] of [...this.#pending]) {
-      this.#settle(requestId);
-      pending.reject(error);
-    }
+  /** Rejects every waiting preview with TAE8120 and `reason` (connection lost or closed). */
+  rejectAll(reason: string): void {
+    this.#previews?.rejectAll(reason);
+  }
+
+  /** Forgets the Room's data (applied, queued and kept). */
+  #clear(): void {
+    this.store.clear();
+    this.#queued.clear();
+    this.#undecoded.clear();
   }
 
   /** The Room is gone: forget its data and fail its previews. */
   #leave(reason: string): void {
-    this.store.clear();
-    for (const [requestId, pending] of [...this.#pending]) {
-      this.#settle(requestId);
-      pending.reject(realtimeErrors.criticalPreviewFailed({ level: pending.level, reason }));
-    }
+    this.#clear();
+    this.#previews?.rejectAll(reason);
   }
 
   /** True when a message names the Level (and Game World) this client plays. */
@@ -205,26 +203,37 @@ export class RealtimeCritical {
       this.#log.debug(`CriticalData for ${data.level} (${data.worldId}) dropped: not this Level`);
       return;
     }
-    if (data.revision <= this.store.appliedRevision(data.chunkX, data.chunkZ)) {
+    const key = chunkKey(data.chunkX, data.chunkZ);
+    const queued = this.#queued.get(key)?.revision ?? 0;
+    const applied = this.store.appliedRevision(data.chunkX, data.chunkZ);
+    if (data.revision <= Math.max(applied, queued)) {
       this.#log.debug(`stale CriticalData revision ${data.revision} dropped`);
       return;
     }
-    try {
-      this.store.apply(decodeCriticalChunk(data, {
-        formats: this.#formats,
-        onUnknownTag: (tag, stepId) => {
-          if (this.#unknownTagsLogged.has(tag)) return;
-          this.#unknownTagsLogged.add(tag);
-          this.#log.error(realtimeErrors.criticalDataInvalid({
-            level: data.level,
-            stepId,
-            reason: `no registered Critical Data type has tag ${tag}`,
-          }));
-        },
-      }));
-    } catch (error) {
-      this.#log.error(`CriticalData of ${data.level} was not applied`, error);
+    if (receiver !== null) {
+      this.#apply(data);
+      return;
     }
+    this.#queued.set(key, data);
+    void loadReceiver().then(() => {
+      // Applied in arrival order of Chunks; a clear (Room left, Level change) emptied the queue.
+      for (const waiting of [...this.#queued.values()]) this.#apply(waiting);
+      this.#queued.clear();
+    });
+  }
+
+  /** Decodes `data` into the store (the decoder is loaded). */
+  #apply(data: CriticalData): void {
+    const key = chunkKey(data.chunkX, data.chunkZ);
+    const unknown = receiver!.applyCriticalData(
+      this.store,
+      data,
+      this.#formats,
+      this.#unknownTagsLogged,
+      this.#log,
+    );
+    if (unknown) this.#undecoded.set(key, data);
+    else this.#undecoded.delete(key);
   }
 
   #onUnavailable(data: CriticalUnavailable): void {
@@ -236,34 +245,4 @@ export class RealtimeCritical {
       revision: data.revision,
     });
   }
-
-  #onResult(result: CriticalParamsResult): void {
-    const pending = this.#pending.get(result.requestId);
-    if (pending === undefined) return;
-    this.#settle(result.requestId);
-    pending.resolve(Object.freeze({
-      ok: result.ok,
-      code: result.code,
-      revision: result.revision,
-    }));
-  }
-
-  #settle(requestId: number): void {
-    const pending = this.#pending.get(requestId);
-    if (pending === undefined) return;
-    this.#context.timers.clearTimeout(pending.timer);
-    this.#pending.delete(requestId);
-  }
-}
-
-/** A Level document's `settings.recipe` as the wire struct (overrides sorted, values as JSON). */
-export function wireSetting(setting: LevelRecipeSetting): WireLevelRecipeSetting {
-  return {
-    name: setting.name,
-    seed: setting.seed,
-    overrides: Object.keys(setting.overrides).sort().map((key) => ({
-      key,
-      json: JSON.stringify(setting.overrides[key]),
-    })),
-  };
 }

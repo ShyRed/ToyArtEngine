@@ -220,7 +220,7 @@ export const realtimeErrorTemplates = {
     why: () =>
       "Each CriticalData output is a tagged payload whose sizes must match its fields (for example samples² heights); unknown tags need the Game protocol that defines them.",
     fix: () =>
-      "Run the client and server of the same build, and register the Game protocol (registerGameProtocol) whose criticalData() defines the tag.",
+      "Run the client and server of the same build, and register the Game's Critical Data types: game.room.realtime?.registerCriticalData(...) with the <Name>Descriptor exports of its game_protocol.g.ts (one per criticalData() of protocol/schema.ts).",
   }),
   criticalPreviewFailed: errorTemplate<{ level: string; reason: string }>()({
     code: "TAE8120",

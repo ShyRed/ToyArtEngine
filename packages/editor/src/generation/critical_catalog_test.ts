@@ -6,6 +6,7 @@
 import { assert, assertEquals, assertThrows } from "@std/assert";
 import {
   CRITICAL_CATALOG_PATH,
+  CRITICAL_CATALOG_RETRY_MS,
   criticalCatalogOf,
   parseCriticalCatalog,
 } from "./critical_catalog.ts";
@@ -71,4 +72,21 @@ Deno.test("without a Game server, an Account or a good answer the catalog is TAE
   const failed = await settled(() => criticalCatalogOf(host).value);
   assertEquals(failed.status === "unavailable" ? failed.error.code : "", "TAE9612");
   assert(failed.status === "unavailable" && failed.error.message.includes("TAE8001 no server"));
+});
+
+Deno.test("an unavailable catalog is fetched again after a sign-in, into the same signal", async () => {
+  const { net, requests } = fakeNet(() => Promise.resolve(CATALOG_FIXTURE));
+  const auth = (net as { auth: { account: unknown } }).auth;
+  const signedIn = auth.account;
+  auth.account = null; // the section shows before session restore signs in
+  const host = { net };
+  const state = criticalCatalogOf(host, 1_000);
+  assertEquals(state.value.status, "unavailable");
+  auth.account = signedIn;
+  assert(criticalCatalogOf(host, 2_000) === state, "too soon: no new attempt");
+  assertEquals(requests, []);
+  assert(criticalCatalogOf(host, 1_000 + CRITICAL_CATALOG_RETRY_MS) === state);
+  const ready = await settled(() => state.value);
+  assertEquals(ready.status, "ready");
+  assertEquals(requests, [`GET ${CRITICAL_CATALOG_PATH}`]);
 });

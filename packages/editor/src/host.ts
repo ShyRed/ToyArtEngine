@@ -125,7 +125,8 @@ export interface EditorHost {
   criticalPreview?(setting: LevelRecipeSetting | null): Promise<CriticalPreviewResult>;
   /**
    * Tells the engine the Edit State's working Level Recipe setting (M12 §14), so cosmetic override
-   * edits show at once, locally; `undefined` returns to the document's setting. Optional.
+   * edits show at once, locally; `undefined` returns to the document's setting. `levelId` is the
+   * Edit State's document id: the setting applies only while that Level is loaded. Optional.
    */
-  setWorkingLevelRecipe?(setting: LevelRecipeSetting | null | undefined): void;
+  setWorkingLevelRecipe?(setting: LevelRecipeSetting | null | undefined, levelId?: string): void;
 }

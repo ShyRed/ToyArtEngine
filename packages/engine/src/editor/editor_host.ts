@@ -64,10 +64,12 @@ export interface EngineEditorHost {
    */
   criticalPreview(setting: LevelRecipeSettingData | null): Promise<CriticalPreviewResult>;
   /**
-   * M12 §14: the Edit State's working Level Recipe setting (undefined: the document's). Its
-   * cosmetic overrides reach the Level Recipe Entity at once, locally.
+   * M12 §14: the Edit State's working Level Recipe setting (undefined: the document's) of Level
+   * `levelId` (the Edit State's document id; default: the World's current Level). It applies only
+   * while that Level is loaded; its cosmetic overrides reach the Level Recipe Entity at once,
+   * locally.
    */
-  setWorkingLevelRecipe(setting: LevelRecipeSettingData | null | undefined): void;
+  setWorkingLevelRecipe(setting: LevelRecipeSettingData | null | undefined, levelId?: string): void;
 }
 
 /** What {@link createEditorHost} builds the host from. */
@@ -166,7 +168,10 @@ export async function createEditorHost(source: EditorHostSource): Promise<Editor
     onHotReplace: (listener) => source.hot?.onHotReplace(listener) ?? (() => {}),
     devBuild: source.devBuild,
     criticalPreview: (setting) => game.critical.preview(setting),
-    setWorkingLevelRecipe: (setting) => setWorkingLevelRecipe(game.world, setting),
+    setWorkingLevelRecipe: (setting, levelId) =>
+      levelId === undefined
+        ? setWorkingLevelRecipe(game.world, setting)
+        : setWorkingLevelRecipe(game.world, setting, levelId),
   };
   return {
     host,

@@ -3,7 +3,9 @@
  * The "Network" panel of the F2 Dev Tools (NET-20, M09 contract §11.5): number inputs for the
  * network simulator's latency, jitter and loss (`data-toyart-net-sim="latencyMs|jitterMs|
  * lossPercent"`), the JSON debug encoding toggle (`data-toyart-net-json`), a Drop connection button
- * (`data-toyart-net-drop`) and a table of bytes/s and messages/s per message type and direction.
+ * (`data-toyart-net-drop`), a table of bytes/s and messages/s per message type and direction, and
+ * (M12 §17) the Critical Data revision with the size of the last `CriticalData` message
+ * (`data-toyart-net-critical`).
  * Marker attribute `data-toyart-dev-panel="network"` (a `check:bundle` forbidden string). It lives
  * with the other dev panels behind the gated dynamic import, so production bundles never contain
  * it. Without a realtime client it says so and shows no controls. Every label comes from an
@@ -53,6 +55,25 @@ function trafficText(client: RealtimeClient): string {
       messagesPerSecond: Math.round(entry.messagesPerSecond * 10) / 10,
     }));
   return JSON.stringify(rows);
+}
+
+/** The Critical Data row (M12 §17): the newest applied revision and the last message's bytes. */
+export interface CriticalDataSummary {
+  readonly revision: number;
+  readonly lastBytes: number;
+}
+
+/** The Critical Data row of a client, or null before its first `CriticalData`. */
+export function criticalDataSummary(
+  client: Pick<RealtimeClient, "stats" | "critical">,
+): CriticalDataSummary | null {
+  const entry = client.stats.byType().find((row) =>
+    row.type === "CriticalData" && row.direction === "in"
+  );
+  if (entry === undefined) return null;
+  let revision = 0;
+  for (const chunk of client.critical.chunks()) revision = Math.max(revision, chunk.revision);
+  return { revision, lastBytes: entry.lastBytes };
 }
 
 /** Props of {@link SimulationInput}. */
@@ -110,6 +131,10 @@ export function NetworkPanel({ game }: NetworkPanelProps) {
   const encoding = useBound(() => client?.encoding ?? "msgpack");
   const settings = useBound(() => JSON.stringify(client?.simulation.settings ?? {}));
   const traffic = useBound(() => (client === null ? "[]" : trafficText(client)));
+  const critical = useBound(() =>
+    client === null ? "null" : JSON.stringify(criticalDataSummary(client))
+  );
+  const criticalRow = JSON.parse(critical) as CriticalDataSummary | null;
   const simulation = JSON.parse(settings) as Partial<NetworkSimulationSettings>;
   const rows = JSON.parse(traffic) as TrafficRow[];
 
@@ -153,6 +178,16 @@ export function NetworkPanel({ game }: NetworkPanelProps) {
             <button type="button" data-toyart-net-drop="" onClick={() => client.dropConnection()}>
               {t("engine.net.panel.drop")}
             </button>
+            {criticalRow === null ? null : (
+              <div style={ROW_STYLE}>
+                <span>{t("engine.net.panel.criticalData")}</span>
+                <output data-toyart-net-critical="">
+                  {`r${criticalRow.revision}, ${
+                    ui.localization.formatNumber(criticalRow.lastBytes)
+                  } B`}
+                </output>
+              </div>
+            )}
             <table style={TABLE_STYLE} data-toyart-net-traffic="">
               <thead>
                 <tr>

@@ -18,6 +18,7 @@ Deno.test("bytes and messages are counted per type and direction over a 2 s wind
       messagesPerSecond: 1,
       bytesPerSecond: 200,
       totalBytes: 400,
+      lastBytes: 100,
     },
     {
       type: "OwnedUpdate",
@@ -25,6 +26,7 @@ Deno.test("bytes and messages are counted per type and direction over a 2 s wind
       messagesPerSecond: 0.5,
       bytesPerSecond: 25,
       totalBytes: 50,
+      lastBytes: 50,
     },
   ]);
   now = 2100; // the window moved past the samples; totals stay
