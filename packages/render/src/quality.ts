@@ -46,8 +46,13 @@ export interface QualitySettings {
   readonly particleMultiplier: number;
   /** Ring buffer size of each particle mesh (one mesh per shape and material). */
   readonly particleCapacity: number;
-  /** Multiplies cosmetic scatter density (feltTufts in M03, §9.4; M11 decor). */
+  /** Multiplies the felt tuft density (feltTufts, M03 §9.4). */
   readonly scatterDensity: number;
+  /**
+   * Since M11 (PROC-11): fraction of generated decor drawn. Scatter instances are sorted by rank,
+   * so the batch count becomes `upperBound(ranks, decorDensity)` (M11 contract §11.4).
+   */
+  readonly decorDensity: number;
   /** Multiplies LAYER_CULL_DISTANCE.decor. */
   readonly drawDistanceScale: number;
 }
@@ -69,6 +74,7 @@ const QUALITY_SETTINGS: Readonly<Record<QualityLevel, QualitySettings>> = {
     particleMultiplier: 0.5,
     particleCapacity: 1024,
     scatterDensity: 1 / 6,
+    decorDensity: 0.25,
     drawDistanceScale: 0.6,
   }),
   medium: Object.freeze({
@@ -87,6 +93,7 @@ const QUALITY_SETTINGS: Readonly<Record<QualityLevel, QualitySettings>> = {
     particleMultiplier: 0.75,
     particleCapacity: 2048,
     scatterDensity: 0.5,
+    decorDensity: 0.6,
     drawDistanceScale: 0.8,
   }),
   high: Object.freeze({
@@ -105,6 +112,7 @@ const QUALITY_SETTINGS: Readonly<Record<QualityLevel, QualitySettings>> = {
     particleMultiplier: 1,
     particleCapacity: 4096,
     scatterDensity: 1,
+    decorDensity: 1,
     drawDistanceScale: 1,
   }),
 };

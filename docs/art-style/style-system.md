@@ -369,10 +369,13 @@ Quality changes cost, never the art direction: the same palette, shapes and anim
 | Point / spot lights                  | 1 / 0                                                          | 4 / 1                              | 8 / 2                              |
 | Sky cloud octaves                    | 1                                                              | 2                                  | 3                                  |
 | Particle count multiplier / capacity | 0.5 / 1024                                                     | 0.75 / 2048                        | 1.0 / 4096                         |
-| Grass tufts / decor scatter          | 1/6 (2 per m²)                                                 | 0.5 (6 per m²)                     | 1.0 (12 per m²)                    |
+| Grass tufts                          | 1/6 (2 per m²)                                                 | 0.5 (6 per m²)                     | 1.0 (12 per m²)                    |
+| Generated decor (`decorDensity`)     | 0.25                                                           | 0.6                                | 1.0                                |
 | Decor draw distance                  | 0.6                                                            | 0.8                                | 1.0                                |
 
-Exact values: [m03-runtime-api.md §8.4](../architecture/m03-runtime-api.md). A Quality Preset switch is the only thing
+Exact values: [m03-runtime-api.md §8.4](../architecture/m03-runtime-api.md); generated decor density:
+[m11-runtime-api.md §11.4](../architecture/m11-runtime-api.md) (scatter instances are thinned by rank, so a switch
+changes instance counts only). A Quality Preset switch is the only thing
 that rebuilds shaders ([ADR 0035](../adr/0035-quality-presets-are-the-only-rebuild-trigger.md)). Not in M03: Storybook
 scroll-factor parallax cards on `low`, water transmission and caustics (M13), spatial audio voices (M14).
 

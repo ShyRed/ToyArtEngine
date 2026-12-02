@@ -125,6 +125,14 @@ Deno.test("renderer: exists from creation, with no backend and no canvas before 
     nodeBuilds: 0,
     pipelinesCreated: 0,
     materials: 0,
+    generated: {
+      batches: 0,
+      instances: 0,
+      visibleInstances: 0,
+      staticBatches: 0,
+      pendingJobs: 0,
+      appliedJobs: 0,
+    },
   });
   assertEquals([renderer.adapter, renderer.quality, renderer.qualitySwitching], [
     "unknown",

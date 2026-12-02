@@ -8,6 +8,9 @@
 import type { ComponentData, Entity, Vec3 } from "@toyart/core";
 import type { Mesh } from "./components/mesh.ts";
 import type { QualityLevel } from "./quality.ts";
+import type { GeneratedContentStats } from "./backend/generated/generated_types.ts";
+
+export type { GeneratedContentStats } from "./backend/generated/generated_types.ts";
 
 /** Which backend to use: "auto" lets three.js fall back from WebGPU to WebGL2. */
 export type RendererPreference = "auto" | "webgpu" | "webgl2";
@@ -26,6 +29,12 @@ export interface RenderStats {
   readonly pipelinesCreated: number;
   /** Live toy materials (cache entries with references). */
   readonly materials: number;
+  /**
+   * Since M11 (§11.7): generated content: instanced batches, instances held and drawn after decor
+   * density, Static Batch draws, render's pending jobs and applied results. All 0 without
+   * generated content.
+   */
+  readonly generated: GeneratedContentStats;
 }
 /** Size and mode of a capture. */
 export interface CaptureOptions {
