@@ -33,6 +33,12 @@ Status: M08 "Editor v1".
   `kitGrid` cells, one undo step per stroke; Recipes and the shipped Generator Presets drag from
   the asset browser into the view as `recipe` Entities; the `recipe.overrides` field editor tunes
   params; "Bake Recipe to GLB" uploads a baked mesh. Imports `@toyart/procgen` for this.
+- **Open Worlds** (EDT-10, EDT-21, M13 §16): the Terrain brush tool (`T`; raise, lower, smooth,
+  flatten, paint; at most 10 applications per second, no undo: strokes are Game World edits) and
+  the World Map dock panel (Chunk states, Edit Layer op counts, teleport, the server's Chunk list
+  and Generator upgrades for Project editors). Both go through the seam
+  `EditorHost.openWorld?: EditorOpenWorldSeam`, which the engine implements; TAE9613 and TAE9614
+  explain when they are unavailable. Guide: [docs/editor.md](../../docs/editor.md#open-worlds).
 
 ## Public API (`mod.ts`)
 

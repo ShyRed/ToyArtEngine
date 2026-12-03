@@ -32,6 +32,7 @@ import { runNegativeSmoke, runPositiveSmoke } from "../server/aot_smoke.ts";
 import { findFreePort, waitForHttp } from "../server/smoke_checks.ts";
 import { createLinePrefixer, timeoutWithin } from "./smoke_output.ts";
 import { checkCriticalYard } from "./template_smoke_critical.ts";
+import { checkOpenWorld } from "./template_smoke_open_world.ts";
 import {
   describeSnapshotDiff,
   diffSnapshots,
@@ -344,6 +345,8 @@ async function firstFrame(origin: string, deadline: number): Promise<void> {
     if (errors.length > 0) throw new Error(`console errors:\n  ${errors.join("\n  ")}`);
     // M12 §15.2: the generated yard is playable (exit criterion 4).
     await checkCriticalYard(chrome, origin, timeoutWithin(deadline, Date.now(), READY_TIMEOUT_MS));
+    // M13 §17: the template's Open World streams and settles.
+    await checkOpenWorld(chrome, origin, timeoutWithin(deadline, Date.now(), READY_TIMEOUT_MS));
   } finally {
     await chrome.close();
   }

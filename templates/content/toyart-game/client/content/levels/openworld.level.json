@@ -1,0 +1,65 @@
+{
+  "$schema": "../schemas/level.schema.json",
+  "type": "level",
+  "formatVersion": 5,
+  "id": "level.openworld",
+  "chunk": {
+    "x": 0,
+    "z": 0
+  },
+  "componentVersions": {
+    "camera": 1,
+    "characterController": 1,
+    "mesh": 1,
+    "playerInput": 1,
+    "transform": 1
+  },
+  "doc": "An Open World (top-down): an unbounded meadow with ponds, trees and rocks, generated per Chunk on the Game server from the Level Recipe openworld.meadow and streamed in Streaming Rings around each Player. All Players share one Open World Room.",
+  "entities": [
+    {
+      "id": "player",
+      "characterController": {
+        "movement": {
+          "mode": "topDown"
+        }
+      },
+      "mesh": {
+        "color": "hero-primary",
+        "shape": "capsule",
+        "size": {
+          "x": 0.6,
+          "y": 1,
+          "z": 0.6
+        }
+      },
+      "playerInput": {},
+      "transform": {
+        "position": {
+          "x": 32,
+          "y": 10,
+          "z": 32
+        }
+      }
+    },
+    {
+      "id": "camera",
+      "camera": {
+        "follow": "player",
+        "rig": "auto"
+      }
+    }
+  ],
+  "name": "openworld",
+  "settings": {
+    "openWorld": {
+      "seaLevel": 0
+    },
+    "perspective": "topDown",
+    "recipe": {
+      "name": "openworld.meadow",
+      "overrides": {},
+      "seed": 13
+    },
+    "style": "diorama"
+  }
+}

@@ -377,6 +377,43 @@ Effects look like **physical craft objects** — felt puffs, paper confetti, pla
 | Motion                 | Vertical acceleration (signed, +Y up): solid particles −6 to −9 m/s² (lighter than real); paper/felt confetti −2 to −4 with drag 2–3; smoke/puffs +0.3 to +0.8 (rise). Drag 1.5–3, random spin ±180°/s.       |
 | No                     | Realistic smoke volumes, blood, sparks with motion blur, lens dirt, chromatic aberration.                                                                                                                     |
 
+### 10.1 Water
+
+Water surfaces (the `water` Component, REN-17; the camera-following sea of an Open World's
+`seaLevel`) read as **tinted gel poured into a toy box**: flat bands of color by depth, a clean
+foam line at the shore, slow low waves. No refraction, caustics or planar reflections.
+
+| Parameter     | Default   | Guidance                                                                                                 |
+| ------------- | --------- | -------------------------------------------------------------------------------------------------------- |
+| Shallow color | `#7fd3d0` | Light aqua (OKLCH L ≈ 0.80, C ≈ 0.08): the first band, where the ground shows through.                   |
+| Deep color    | `#2f7fa3` | Saturated teal-blue (L ≈ 0.55): the last band. Bands in between step evenly in OKLab between the two.    |
+| Foam color    | `#f4fbff` | Near-white with a cool tint; never pure white, so the outline-free foam still sits below highlights.     |
+| Depth bands   | 3 (1–6)   | Hard steps, no gradient inside a band: 2–4 for Diorama, 3–6 for Storybook water seen from the side.      |
+| Band depth    | 1.5 m     | Water depth per band (scene depth behind the surface).                                                   |
+| Foam width    | 0.5 m     | Foam where the water is shallower than this; animated lines, not noise speckle.                          |
+| Wave height   | 0.08 m    | Gentle vertex waves (≤ 0.2 m for toy scale); periodic on the 1024 m tile so a Recenter never moves them. |
+| Wave length   | 6 m       | 4–12 m; shorter reads as choppy and breaks the calm toy look.                                            |
+| Wave speed    | 0.6 m/s   | Slow; water is idle life, not an effect.                                                                 |
+| Reflections   | `auto`    | A sky-color Fresnel rim on `high` only; `off` keeps the flat bands.                                      |
+
+Water is drawn after opaque geometry, casts no shadow and gets the toon rim of §7. Water VFX
+(droplets, foam rings) follow the table above.
+
+### 10.2 Level of detail
+
+Distant toys get simpler, never blurrier or noisier: a LOD keeps the silhouette and the palette and
+drops only segments, bevel rings and decoration.
+
+- **Imported meshes** may ship `<name>_LOD1` and `<name>_LOD2` nodes beside `<name>`: LOD1 roughly
+  half the triangles with the same silhouette and bevels on outer edges only; LOD2 a blocky version
+  that keeps the main shape and colors. They switch at 25 % and 10 % of the viewport height (10 %
+  hysteresis, scaled by the Quality Preset's draw distance).
+- **Generated meshes** honour `context.lod`: plants and rocks use fewer segments and subdivisions,
+  dressed terrain every 4th sample at `lod = 2`.
+- **Open World Chunks** two or more Chunks from the ring centre use `lod = 1` and half the decor
+  density; low-detail Chunks draw only their terrain (one static draw), so the horizon stays a
+  calm, readable landscape rather than a field of tiny props.
+
 ## 11. UI (HTML/CSS)
 
 All UI is HTML/CSS in the overlay layer (`@toyart/ui`), never rendered into the canvas. It should feel like

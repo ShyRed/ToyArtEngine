@@ -92,7 +92,7 @@
   },
   "tasks": {
     "dev": {
-      "description": "Start the DevHost (DEV-07): the server starts the sandbox Vite dev server itself and proxies it with HMR; open http://localhost:5080. --clients N (1-8, DEV-22) also opens N browser tabs, each its own guest, in one Room",
+      "description": "Start the DevHost (DEV-07): the server starts the sandbox Vite dev server itself and proxies it with HMR; open http://localhost:5080. --clients N (1-8, DEV-22) also opens N browser tabs, each its own guest, in one Room; --level X picks their Level (default platformerCourse, e.g. openWorld)",
       "command": "deno run --allow-run --allow-net=localhost --allow-env tools/dev/dev.ts"
     },
     "dev:vite": {
@@ -206,6 +206,10 @@
     "probe:fps": {
       "description": "Exit criterion 5: headed real-GPU Chromium fps probe on referenceDiorama at high (not part of ci)",
       "command": "deno run -A apps/sandbox/perf/fps_probe.ts"
+    },
+    "probe:streaming": {
+      "description": "M13 exit criterion 2: headed real-GPU flight at 50 m/s for 5 minutes through the sandbox Open World with the DevHost; exit 1 when activation.maxMs > 2 or generation.maxMs > 8 (not part of ci)",
+      "command": "deno run -A apps/sandbox/perf/streaming_probe.ts"
     },
     "server:smoke": {
       "description": "QA-11 smoke test of a published DevHost binary: fails without a signing key in Production (TAE8501), then health, readiness, index.html headers, a guest sign-in and a quick join of a Room over /ws",

@@ -3606,3 +3606,16 @@ and text.
 - Why: each client is a browser tab with its own guest Account in one Room, and a Room holds at most
   8 Players by default (DEV-22).
 - Fix: pass a number from 1 to 8, for example `deno task dev --clients 2`.
+
+<a id="tae9709"></a>
+
+## TAE9709 Invalid `--level` value
+
+- Level: error (`deno task dev` exits 1 before starting the DevHost)
+- Raised by: `deno task dev --level X` (`tools/dev/dev.ts`) when `X` is missing, not a Level name
+  (letters and digits, starting with a letter) and not a `level.*` Asset ID
+- What: the message names the value given.
+- Why: the client tabs open `?level=<value>` in the sandbox, which knows Levels by name or by Asset
+  ID (M13 §17).
+- Fix: pass a sandbox Level name or Asset ID, for example
+  `deno task dev --clients 2 --level openWorld`.

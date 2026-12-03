@@ -125,6 +125,19 @@ changes the seed and params live for everyone in the Room. Your own Critical Gen
 `Server/` (`AddCriticalGenerator<T>()`); the engine repository's `docs/critical-generators.md`
 explains the rules (integer math only, Golden Hashes).
 
+## An Open World
+
+`client/content/levels/openworld.level.json` (`level.openworld`) is an Open World: its
+`settings.openWorld` makes the Game server generate the Level Recipe `openworld.meadow` (meadow
+hills with ponds below a sea at height 0, trees and rocks) Chunk by Chunk, and every client streams
+the Chunks around its Player: colliders within one Chunk, full detail within three, a low-detail
+terrain up to six. All Players share one Open World Room (up to 64). Open it with
+http://localhost:5000/?level=level.openworld while the server runs; `game.openWorld` reports Chunks
+and stats, `game.openWorld.editKitPiece` and `editTerrain` let Players build and sculpt (10 edits
+per second each, saved with the Game World), and the editor's Terrain brush (`T`) and World Map
+use the same actions. The engine repository's `docs/open-worlds.md` explains rings, bounds, the
+sea, permissions (`ToyArt:OpenWorld`) and Generator upgrades.
+
 ## Check and test
 
 ```sh

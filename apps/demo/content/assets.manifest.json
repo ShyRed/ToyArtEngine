@@ -54,7 +54,7 @@
         "prefab.windup-player"
       ],
       "file": "levels/shelf-one.level.json",
-      "hash": "sha256-72ecba9d10094aadc74a24c2c117c3858c037d474ad8250a860f12b2f6a2c6c6",
+      "hash": "sha256-9635b5236c7d7eb97a0ff0b63cd4677dac2347ad69a1813c7b65315006cfb2fc",
       "links": [
         "level.tabletop"
       ],
@@ -72,7 +72,7 @@
         "prefab.windup-player"
       ],
       "file": "levels/tabletop.level.json",
-      "hash": "sha256-c26ec8bd5aa5fafe5829e6c8bb6fa340d197bb8ee2a2c642d72abb9c5b9a675a",
+      "hash": "sha256-880b8607a7a65021f0da91ec3781b275e6c7de703876e56ff29dcc297fac9d20",
       "links": [
         "level.shelf-one"
       ],
