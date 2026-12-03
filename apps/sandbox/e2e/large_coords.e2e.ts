@@ -139,6 +139,7 @@ async function checkDistance(
   await settle(a);
   await settle(b);
   await waitForRest(a);
+  await waitForRest(b); // B stands in A's view: still falling, it moves between the idle captures
 
   const position = await ownPosition(a);
   const stats = await openWorldStats(a);
@@ -210,6 +211,7 @@ Deno.test({
       await settle(a.page);
       await settle(b.page);
       await waitForRest(a.page);
+      await waitForRest(b.page);
       const originDiff = await idleDifference(a.page);
       for (const distance of DISTANCES_M) {
         await checkDistance(a.page, b.page, distance, playerA, originDiff);
