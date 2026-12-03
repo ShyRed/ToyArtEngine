@@ -126,15 +126,15 @@ M12 (Critical Data, terrain), M10 (Edit Layers, Interest Management, persistence
 Local runs at the final state after review fixes (Windows 11, Deno 2.9.5, .NET SDK 11.0.100,
 Playwright Chromium with SwiftShader).
 
-| Command                                        | Result                                                                          |
-| ---------------------------------------------- | ------------------------------------------------------------------------------- |
-| `TOYART_E2E=1 deno task verify`                | VERIFY_RESULT                                                                   |
-| `deno task check:bundle`                       | BUNDLE_RESULT                                                                   |
-| `dotnet pack -c Release -o artifacts/packages` | PACK_RESULT                                                                     |
-| `deno task template:smoke --mode run`          | SMOKE_RESULT                                                                    |
-| Browser check                                  | BROWSER_RESULT                                                                  |
-| `deno task probe:streaming`                    | Not run (needs a headed real GPU); a manual check                               |
-| `deno task template:smoke --mode aot`          | Not run locally (no Visual Studio C++ tools); left to the CI `template-aot` job |
+| Command                                        | Result                                                                                                                                                                                                                                                                                                  |
+| ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `TOYART_E2E=1 deno task verify`                | Pass: format check, lint, check, 4,218 TS tests, `test:alloc` (41 gates), `codegen:check`, assets checks, `procgen:preview --all`, build, `check:bundle`, 28 e2e files (12m41s); C# format check, build, 1,311 tests                                                                                    |
+| `deno task check:bundle`                       | Pass: eager chunks +44.4 kB (sandbox) and +43.0 kB (demo) gzip since M05, under the 45 kB cap raised in M13                                                                                                                                                                                             |
+| `dotnet pack -c Release -o artifacts/packages` | Passed (`ToyArtEngine.Server`, `.Protocol`, `.Client`, template)                                                                                                                                                                                                                                        |
+| `deno task template:smoke --mode run`          | Passed in 100 s, including `level.openworld` settled with 9 simulate and 40 render Chunks                                                                                                                                                                                                               |
+| Browser check                                  | Through `deno task dev`: the sandbox Open World settles in 2.4 s (9 simulate, 40 render, 120 low-detail Chunks); a 30 s flight at 50 m/s with a real GPU had 0 stalls, activation p95 0.3 ms, generation p95 10.3 ms; the demo reaches its title Screen through `deno task dev:demo`; no console errors |
+| `deno task probe:streaming`                    | Not run (needs a headed real GPU); a manual check                                                                                                                                                                                                                                                       |
+| `deno task template:smoke --mode aot`          | Not run locally (no Visual Studio C++ tools); left to the CI `template-aot` job                                                                                                                                                                                                                         |
 
 ### Exit criteria and their tests
 
@@ -150,7 +150,7 @@ Playwright Chromium with SwiftShader).
 
 ## Open issues
 
-- The eager chunks grew to about +43.7 kB gzip since M05; the cap was raised from 28 kB to 45 kB
+- The eager chunks grew to +44.4 kB gzip since M05 (0.6 kB below the cap); the cap was raised from 28 kB to 45 kB
   with the reason in `apps/sandbox/check_production_bundle.ts`, after the Open World code moved
   behind `import()` where it could. The next milestone that adds startup code needs a smaller
   generated protocol or a budget decision.
@@ -162,6 +162,9 @@ Playwright Chromium with SwiftShader).
 - Low-detail wants create full server Chunk slots (generation included) although a summary needs
   only terrain; `ToyArt:OpenWorld:ChunkSlotsPerSecond` and `MaxChunkSlots` bound the cost.
 - A malformed `POST /api/worlds/{worldId}/upgrade` body returns 500 instead of 400.
+- The sandbox Open World at medium Quality draws about 2 M triangles in 199 draw calls and ran at
+  about 17 fps in the app's browser pane on this machine (58 fps at low Quality); decor density,
+  Chunk LOD and the render ring need tuning against the PERF budgets (M18).
 - Periodic shading changed the Felt noise to value noise, so the QA-04 Visual Baselines differ in
   the ground's noise blotches only (objects and outlines are unchanged; the negative controls still
   differ). Local baselines were regenerated; the committed Linux baselines are re-accepted from the
