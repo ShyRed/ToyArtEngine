@@ -67,6 +67,14 @@ export {
   selectLodLevel,
 } from "./src/lod/lod_selection.ts";
 export { CHUNK_LOD_DECOR_SCALE } from "./src/backend/generated/recipe_placements.ts";
+// Since M13: water (REN-17).
+export type { WaveParams } from "./src/water/water_params.ts";
+export {
+  snapToWaterGrid,
+  WATER_FOLLOW_SNAP_M,
+  waveCyclesPerTile,
+  waveOffset,
+} from "./src/water/water_params.ts";
 export { viewDirection } from "./src/editor_view/view_override.ts";
 export { encodePng } from "./src/encode_png.ts";
 export type { ToonParams } from "./src/materials/toon_params.ts";

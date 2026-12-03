@@ -124,10 +124,26 @@ export function periodicFractalNoise(
  * vec3 node; y is ignored), periodic with the tile (wavelength rounded by {@link periodicWavelength}).
  */
 export function periodicPhase(tsl: Tsl, position: TslNode, wavelength: number): TslNode {
-  const cycles = FLOATING_ORIGIN_TILE_M / periodicWavelength(wavelength);
+  return periodicPhaseOfCycles(
+    tsl,
+    position,
+    FLOATING_ORIGIN_TILE_M / periodicWavelength(wavelength),
+  );
+}
+
+/**
+ * {@link periodicPhase} for a wave count per tile given as a node (a uniform written from a
+ * Component, e.g. water's `waveLength`): `cyclesPerTile` MUST be a whole number for the phase to
+ * stay periodic (`water_params.ts` rounds it on the CPU).
+ */
+export function periodicPhaseOfCycles(
+  tsl: Tsl,
+  position: TslNode,
+  cyclesPerTile: TslInput,
+): TslNode {
   const wrapped = tsl.vec2(
     wrap(tsl, position.x, FLOATING_ORIGIN_TILE_M),
     wrap(tsl, position.z, FLOATING_ORIGIN_TILE_M),
   );
-  return tsl.fract(wrapped.mul(cycles / FLOATING_ORIGIN_TILE_M));
+  return tsl.fract(wrapped.mul(cyclesPerTile).div(FLOATING_ORIGIN_TILE_M));
 }
