@@ -90,7 +90,10 @@ Deno.test({
       };
       await assertNoAllocation({
         label: "engine.openWorldStreaming and engine.openWorldHold, steady",
-        warmUp: 2_000,
+        // The hold reaches optimized code only after about 4,000 runs; with 2,000 the first window
+        // ran mid-tier code (2.2 MB of boxed numbers) and, on a busy machine, the next window's
+        // tier-up left 96 KB behind after gc(). 5,000 measures the steady state from the start.
+        warmUp: 5_000,
         iteration: frame,
       });
       assertEquals(runtime.holding, false);
