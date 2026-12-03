@@ -1,12 +1,13 @@
 namespace ToyArtEngine.Server.Rooms;
 
 /// <summary>
-/// Interest Management (M10 contract §7.1, ADR 0076): a member's centre is the Chunk of its Player
-/// Character; Entities in Chunks within Chebyshev distance <c>InterestRadius</c> are relevant, those at
-/// distance ≥ 2 are the far tier, sent every <c>FarUpdateInterval</c>-th Tick. A member without a
-/// placed Player Character has nothing relevant (its own Entities are never sent to it anyway).
-/// <c>Realtime:Interest:Enabled = false</c> sends everything to everyone (M09), and so does a code
-/// Level, which keeps M09's behaviour (invariant 8).
+/// Interest Management (M10 contract §7.1, ADR 0076) with relevance tiers (M13 §15, ADR 0091): a
+/// member's centre is the Chunk of its Player Character; Entities in Chunks within Chebyshev distance
+/// <c>InterestRadius</c> are relevant. Updates go every Tick at distance ≤ 1, every
+/// <c>FarUpdateInterval</c>-th Tick at distance 2 and every <c>DistantUpdateInterval</c>-th Tick beyond.
+/// A member without a placed Player Character has nothing relevant (its own Entities are never sent to
+/// it anyway). <c>Realtime:Interest:Enabled = false</c> sends everything to everyone (M09), and so does
+/// a code Level, which keeps M09's behaviour (invariant 8).
 /// </summary>
 internal sealed partial class Room
 {
@@ -30,9 +31,7 @@ internal sealed partial class Room
         }
 
         var scope = member.Interest;
-        scope.Relevant.Clear();
-        scope.Far.Clear();
-        scope.SendFar = ServerTick % (uint)Math.Max(1, _settings.FarUpdateInterval) == 0;
+        scope.Clear();
         if (!_entities.TryGetValue(member.NetId, out var character) || character.Transform is not { } centre)
         {
             _metrics.RecordInterestRelevant(0);
@@ -50,13 +49,15 @@ internal sealed partial class Room
                     continue;
                 }
 
-                var far = Math.Max(Math.Abs(dx), Math.Abs(dz)) >= FarTierDistance;
+                var distance = Math.Max(Math.Abs(dx), Math.Abs(dz));
+                var due = InterestScope.IsDue(distance, ServerTick, _settings.FarUpdateInterval, _settings.OpenWorld.DistantUpdateInterval);
                 foreach (var netId in _chunkIndex.In(chunkId))
                 {
                     scope.Relevant.Add(netId);
-                    if (far)
+                    scope.Distance[netId] = distance;
+                    if (!due)
                     {
-                        scope.Far.Add(netId);
+                        scope.Delayed.Add(netId);
                     }
                 }
             }

@@ -9,8 +9,24 @@ namespace ToyArtEngine.Server.Persistence;
 /// </summary>
 /// <param name="editOps">The Edit op repository.</param>
 /// <param name="entities">The Entity state repository.</param>
-internal sealed class DatabaseWorldStore(EditOpRepository editOps, WorldEntityRepository entities) : IWorldStore
+/// <param name="chunks">The per-Chunk reads of Open Worlds (M13 §11.2); null filters a whole Game World load.</param>
+internal sealed class DatabaseWorldStore(EditOpRepository editOps, WorldEntityRepository entities, ChunkReads? chunks = null) : IWorldStore
 {
+    /// <inheritdoc/>
+    public async Task<OpenWorld.Internal.ChunkStoreData> LoadChunkAsync(string worldId, World.ChunkKey chunk, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return chunks is null
+                ? OpenWorld.Internal.ChunkStoreData.FromWorld(await LoadAsync(worldId, cancellationToken).ConfigureAwait(false), chunk)
+                : await chunks.LoadChunkAsync(worldId, chunk, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is not ToyArtException and not OperationCanceledException)
+        {
+            throw ServerErrors.ChunkLoadFailed(chunk.ToString(), exception.Message);
+        }
+    }
+
     /// <inheritdoc/>
     public async Task<GameWorldData> LoadAsync(string worldId, CancellationToken cancellationToken)
     {

@@ -44,6 +44,17 @@ internal interface IWorldStore
     /// <param name="cancellationToken">Cancels the load.</param>
     /// <returns>The Game World (empty when nothing is saved).</returns>
     Task<GameWorldData> LoadAsync(string worldId, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Loads one Chunk of an Open World (M13 §11.2): its Edit Layer ops, <c>edit_chunks</c> row and
+    /// persistent Entities; throws on a storage failure (TAE8959). The default filters <see cref="LoadAsync"/>.
+    /// </summary>
+    /// <param name="worldId">The Game World id.</param>
+    /// <param name="chunk">The Chunk.</param>
+    /// <param name="cancellationToken">Cancels the load.</param>
+    /// <returns>The Chunk's stored state (empty when nothing is saved).</returns>
+    async Task<OpenWorld.Internal.ChunkStoreData> LoadChunkAsync(string worldId, ChunkKey chunk, CancellationToken cancellationToken) =>
+        OpenWorld.Internal.ChunkStoreData.FromWorld(await LoadAsync(worldId, cancellationToken).ConfigureAwait(false), chunk);
 }
 
 /// <summary>Loads Player saves (M10 §10.3); off the Room thread.</summary>

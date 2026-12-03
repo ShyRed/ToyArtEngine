@@ -589,7 +589,8 @@ internal sealed partial class Room
                 continue; // Disconnected, or already reserved elsewhere: a late Snapshot would land in the new Room.
             }
 
-            var snapshot = SnapshotBuilder.Build(member, _entities, _names, ServerTick, nowMs, _members.Count, InterestOf(member));
+            var budget = BudgetOf(member, nowMs);
+            var snapshot = SnapshotBuilder.Build(member, _entities, _names, ServerTick, nowMs, _members.Count, InterestOf(member), budget);
             if (ProtocolValidation.Validate(snapshot) is { } problem)
             {
                 // A Snapshot that cannot be encoded never becomes the baseline: the member gets a
@@ -602,6 +603,7 @@ internal sealed partial class Room
             if (client.TryEnqueueSnapshot(snapshot))
             {
                 SnapshotBuilder.Commit(member, snapshot, _entities, _names);
+                OnSnapshotSent(budget);
                 continue;
             }
 

@@ -12,7 +12,7 @@ namespace ToyArtEngine.Server.Rooms;
 /// to the Room; <c>RoomJoined</c> comes from the Room's next Tick. Requests that fail answer at once
 /// with a <c>RoomRefused</c> for the connection to send.
 /// </summary>
-internal sealed class RoomManager : IAsyncDisposable
+internal sealed partial class RoomManager : IAsyncDisposable
 {
     private readonly Lock _gate = new();
     private readonly List<Room> _rooms = [];
@@ -104,6 +104,11 @@ internal sealed class RoomManager : IAsyncDisposable
             return Refuse(player, request.RequestId, RoomRefusalReason.InvalidLevel, ServerErrors.RoomNotFound($"\"{request.Level}\" is not a Level key."));
         }
 
+        if (!Settings.SinglePlayer && OpenWorldOf(request.Level) is { } openWorld)
+        {
+            return JoinOpenWorld(player, client, request.RequestId, request.Components, openWorld);
+        }
+
         var save = LoadSave(player, request.Level);
         Room? room;
         lock (_gate)
@@ -178,6 +183,11 @@ internal sealed class RoomManager : IAsyncDisposable
         if (!RoomIds.IsLevelKey(request.Level))
         {
             return Refuse(player, request.RequestId, RoomRefusalReason.InvalidLevel, ServerErrors.RoomNotFound($"\"{request.Level}\" is not a Level key."));
+        }
+
+        if (OpenWorldOf(request.Level) is { } openWorld)
+        {
+            return JoinOpenWorld(player, client, request.RequestId, request.Components, openWorld);
         }
 
         var save = LoadSave(player, request.Level);
@@ -373,7 +383,7 @@ internal sealed class RoomManager : IAsyncDisposable
         string.Equals(room.CreatedBy, player.AccountId, StringComparison.Ordinal) &&
         room.Seats.Values.Any(seated => seated.Client is not null));
 
-    private Room? OpenRoom(string level, bool isPrivate, string createdBy)
+    private Room? OpenRoom(string level, bool isPrivate, string createdBy, bool openWorld = false)
     {
         if (_rooms.Count >= Settings.MaxRooms)
         {
@@ -388,8 +398,14 @@ internal sealed class RoomManager : IAsyncDisposable
         while (_rooms.Exists(room => room.JoinCode == joinCode));
 
         var privateRoom = isPrivate || Settings.SinglePlayer;
-        var maxPlayers = Settings.SinglePlayer ? 1 : Settings.MaxPlayersPerRoom;
-        var created = new Room(this, RoomIds.NewRoomId(), joinCode, level, maxPlayers, privateRoom, Settings, _logger, _metrics, Services) { CreatedBy = createdBy };
+        openWorld = openWorld || (Settings.SinglePlayer && OpenWorldOf(level) is not null);
+        var maxPlayers = Settings.SinglePlayer ? 1 : openWorld ? Settings.OpenWorld.MaxPlayersPerWorld : Settings.MaxPlayersPerRoom;
+        var created = new Room(this, RoomIds.NewRoomId(), joinCode, level, maxPlayers, privateRoom, Settings, _logger, _metrics, Services)
+        {
+            CreatedBy = createdBy,
+            HostsOpenWorld = openWorld,
+            HadOtherMember = openWorld && !Settings.SinglePlayer, // A shared Open World Room closes after EmptyRoomTimeout, never with its creator's seat.
+        };
         _rooms.Add(created);
         _metrics.RecordRoomsOpen(1);
         RoomsLog.RoomOpened(_logger, created.Id, created.JoinCode, level, privateRoom, maxPlayers);
