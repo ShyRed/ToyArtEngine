@@ -73,8 +73,8 @@ import {
   summaryOf,
 } from "./critical_job_input.ts";
 import type { GeneratedSink } from "./generated_types.ts";
+import { CHUNK_LOD_DECOR_SCALE } from "./chunk_lod.ts";
 import {
-  CHUNK_LOD_DECOR_SCALE,
   DECOR_TAG,
   groupOf,
   lowDetailTerrainStep,

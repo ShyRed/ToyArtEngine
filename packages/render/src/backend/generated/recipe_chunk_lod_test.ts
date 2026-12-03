@@ -29,7 +29,8 @@ import { createStylePlugin } from "@toyart/style";
 import type { ChunkSummaryEntry, ChunkSummaryView } from "./critical_job_input.ts";
 import type { GeneratedPlacement } from "./generated_types.ts";
 import { RecipeContent } from "./recipe_content.ts";
-import { CHUNK_LOD_DECOR_SCALE, lowDetailTerrainStep, placementsOf } from "./recipe_placements.ts";
+import { CHUNK_LOD_DECOR_SCALE } from "./chunk_lod.ts";
+import { lowDetailTerrainStep, placementsOf } from "./recipe_placements.ts";
 
 const OWNER = 3 as unknown as EntityId;
 

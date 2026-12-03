@@ -66,7 +66,7 @@ export {
   projectedScreenFraction,
   selectLodLevel,
 } from "./src/lod/lod_selection.ts";
-export { CHUNK_LOD_DECOR_SCALE } from "./src/backend/generated/recipe_placements.ts";
+export { CHUNK_LOD_DECOR_SCALE } from "./src/backend/generated/chunk_lod.ts";
 // Since M13: water (REN-17).
 export type { WaveParams } from "./src/water/water_params.ts";
 export {

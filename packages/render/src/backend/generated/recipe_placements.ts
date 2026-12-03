@@ -13,9 +13,6 @@ import type { GeneratedPlacement } from "./generated_types.ts";
 /** The Recipe tag that marks placed content as decor: thinned by `decorDensity`, faded. */
 export const DECOR_TAG = "decor";
 
-/** Share of decor a Chunk at Chunk LOD 1 or more keeps (M13 §10.2, TUNED). */
-export const CHUNK_LOD_DECOR_SCALE = 0.5;
-
 /** True when a batch's placed Recipe (`<recipe>#<variant>`) is tagged {@link DECOR_TAG}. */
 export function placesDecor(library: RecipeLibrary, meshKey: string): boolean {
   const hash = meshKey.lastIndexOf("#");
