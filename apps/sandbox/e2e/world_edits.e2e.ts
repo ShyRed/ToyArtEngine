@@ -15,7 +15,7 @@
  * 4. Restart: A saves (`saveNow`), the DevHost stops and starts on the same address and database.
  *    Both pages rejoin; the home Chunk's Edit Layer has the same ops as before (persisted), and
  *    B's first `ChunkEdits` for it is incremental (`reset` false, `fromSeq` = the seq B knew, only
- *    newer ops). A new edit from A still reaches B.
+ *    newer ops). Once both pages stay connected and ticking, a new edit from A still reaches B.
  *
  * Needs the .NET SDK (`global.json`) besides Playwright's Chromium.
  *
@@ -61,6 +61,15 @@ const REQUEST_RANGE = 6 + 1;
 const DELIVERY_SLACK_MS = 50;
 /** Edits per second per Account (`OpenWorld:EditsPerSecond`). */
 const EDITS_PER_SECOND = 10;
+/** How long a page must stay connected and ticking before the edits after the restart, ms. */
+const STEADY_MS = 3_000;
+/**
+ * A page whose Tick did not advance for this long is not steady, ms: below the 2 s the
+ * replication backlog may grow without a Tick (`MAX_QUEUED_SNAPSHOT_SECONDS`) before it resyncs.
+ */
+const TICK_STALL_MS = 1_000;
+/** Poll interval of {@link steady}, ms (outside the page's Frames, which may be starved). */
+const STEADY_POLL_MS = 100;
 
 const traces: NetTrace[] = [];
 
@@ -223,6 +232,37 @@ async function rejoined(page: Page, before: string): Promise<void> {
   await settle(page);
 }
 
+/**
+ * Waits until the page stayed connected for {@link STEADY_MS} with its Tick advancing at least
+ * every {@link TICK_STALL_MS}. After the restart both pages rebuild their Chunks at once in the
+ * browser's one SwiftShader GPU process; on a busy runner that can starve `requestAnimationFrame`
+ * for seconds while Snapshots keep arriving, and `net.receive` then resyncs by design (drops and
+ * resumes the connection; `docs/architecture/m11-runtime-api.md`, note "CI fix, M10 carry-over").
+ * A Game Action sent in that window fails with TAE8111. Every Tick empties the backlog, so a page
+ * seen ticking this often is not about to resync.
+ */
+async function steady(page: Page, timeoutMs = 60_000): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  let since = -1;
+  let lastTick = -1;
+  let lastTickAt = -1;
+  while (Date.now() < deadline) {
+    const { tick, room } = await page.evaluate(() =>
+      (globalThis as unknown as OpenWorldGlobals).__toyart!.state()
+    );
+    const now = Date.now();
+    if (tick !== lastTick) {
+      lastTick = tick;
+      lastTickAt = now;
+    }
+    if (room?.status !== "connected" || now - lastTickAt >= TICK_STALL_MS) since = -1;
+    else if (since < 0) since = now;
+    else if (now - since >= STEADY_MS) return;
+    await page.waitForTimeout(STEADY_POLL_MS);
+  }
+  throw new Error(`The page did not stay connected and ticking for ${STEADY_MS} ms`);
+}
+
 /** Step 4 after the restart. */
 async function afterRestart(
   a: Page,
@@ -243,6 +283,7 @@ async function afterRestart(
   assertEquals(first.reset, false, "resync is incremental");
   assertEquals(first.fromSeq, knownSeq, "resync starts at the seq B knew");
   assert(first.ops.every((op) => op.seq > knownSeq), "only newer ops");
+  await Promise.all([steady(a), steady(b)]);
   await kitPieceReachesB(a, b);
 }
 
