@@ -153,7 +153,7 @@ internal sealed partial class Room
                 }
 
                 var starved = replies == 0 && want.Priority == ChunkPriority.Now;
-                if (options.BandwidthEnabled && member.Budget.Tokens <= 0 && !starved)
+                if (options.BandwidthEnabled && member.Budget.Available <= 0 && !starved)
                 {
                     break;
                 }

@@ -40,7 +40,7 @@ internal sealed partial class Room
         budget.CommitPlanned();
     }
 
-    /// <summary>Charges a Chunk reply to the member's budget (it may go negative; replies are paced per Tick).</summary>
+    /// <summary>Charges a Chunk reply to the member's budget after its next Snapshot (replies are paced per Tick).</summary>
     /// <param name="member">The member.</param>
     /// <param name="kind">The message kind for <c>toyart.realtime.bytes_sent</c>.</param>
     /// <param name="bytes">The estimated size.</param>
@@ -49,7 +49,7 @@ internal sealed partial class Room
         _metrics.RecordBytesSent(kind, bytes);
         if (_settings.OpenWorld.BandwidthEnabled)
         {
-            member.Budget.Spend(bytes);
+            member.Budget.SpendReply(bytes);
         }
     }
 }

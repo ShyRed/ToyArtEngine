@@ -42,11 +42,31 @@ internal sealed class SendBudget
     /// <param name="bytes">The bytes sent.</param>
     public void Spend(int bytes) => Tokens -= bytes;
 
+    /// <summary>Chunk reply bytes of this Tick, charged after the Snapshot (<see cref="CommitPlanned"/>).</summary>
+    public int ReplyDebt { get; private set; }
+
+    /// <summary>What Chunk replies may still draw this Tick: the tokens less this Tick's replies.</summary>
+    public double Available => Tokens - ReplyDebt;
+
+    /// <summary>
+    /// Records a Chunk reply (M13 §15). Replies draw from the bucket after Snapshots (ADR 0091): the
+    /// Tick's Snapshot is planned against the tokens without them, and <see cref="CommitPlanned"/>
+    /// charges them only down to zero, so a burst of Chunk replies (the one reply per Tick a
+    /// <c>now</c> want always gets included) never starves the next Snapshots.
+    /// </summary>
+    /// <param name="bytes">The bytes sent.</param>
+    public void SpendReply(int bytes) => ReplyDebt += bytes;
+
     /// <summary>Charges the planned cost of the Snapshot that was just enqueued.</summary>
     public void CommitPlanned()
     {
         Tokens -= Planned;
         Planned = 0;
+        if (ReplyDebt > 0)
+        {
+            Tokens = Tokens > 0 ? Math.Max(0, Tokens - ReplyDebt) : Tokens;
+            ReplyDebt = 0;
+        }
     }
 }
 
