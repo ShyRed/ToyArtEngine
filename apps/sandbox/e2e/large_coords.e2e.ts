@@ -60,7 +60,7 @@ async function setupPage(context: BrowserContext): Promise<void> {
 }
 
 /** Waits until the own character's y changes by less than 1 mm over 0.5 s (it landed). */
-async function waitForRest(page: Page, timeoutMs = 20_000): Promise<void> {
+async function waitForRest(page: Page, who: string, timeoutMs = 20_000): Promise<void> {
   const deadline = Date.now() + timeoutMs;
   let last = (await ownPosition(page)).y;
   while (Date.now() < deadline) {
@@ -69,7 +69,7 @@ async function waitForRest(page: Page, timeoutMs = 20_000): Promise<void> {
     if (Math.abs(y - last) < REST_TOLERANCE_M) return;
     last = y;
   }
-  throw new Error(`the character did not come to rest within ${timeoutMs} ms`);
+  throw new Error(`${who}'s character did not come to rest within ${timeoutMs} ms`);
 }
 
 /** Max − min of the own character's y over {@link REST_SAMPLE_MS}, sampled every animation frame. */
@@ -138,8 +138,9 @@ async function checkDistance(
   }
   await settle(a);
   await settle(b);
-  await waitForRest(a);
-  await waitForRest(b); // B stands in A's view: still falling, it moves between the idle captures
+  await waitForRest(a, `${label} A`);
+  // B lands 4 m away in A's view: still falling, it would move between the idle captures.
+  await waitForRest(b, `${label} B`);
 
   const position = await ownPosition(a);
   const stats = await openWorldStats(a);
@@ -210,8 +211,8 @@ Deno.test({
       const playerA = (await roomState(a.page)).playerId!;
       await settle(a.page);
       await settle(b.page);
-      await waitForRest(a.page);
-      await waitForRest(b.page);
+      // Only A: both spawn at the Level's spawn point, where B may stand on A and never rest to 1 mm.
+      await waitForRest(a.page, "origin A");
       const originDiff = await idleDifference(a.page);
       for (const distance of DISTANCES_M) {
         await checkDistance(a.page, b.page, distance, playerA, originDiff);
