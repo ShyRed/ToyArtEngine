@@ -5,9 +5,10 @@
  * tab-scoped guests open the sandbox Open World (`level.open-world`). Then:
  *
  * 1. Kit Piece: page A places a stone wall cell in the home Chunk (`openWorld.editKitPiece`);
- *    page B's socket receives the op at most 2 server Ticks after A's socket got the action's
- *    result (the server sends both in the same Tick), and B's Chunk's `editSeq` then grows.
- * 2. Quota: 11 edits within one second from A: at most 10 succeed, the rest fail with TAE8952.
+ *    page B's socket receives the op at most 2 server Ticks (plus delivery slack) after A's socket
+ *    sent the Game Action (best of 3 edits after a warm-up), and B's Chunk's `editSeq` then grows.
+ * 2. Quota: with a full bucket, 11 edits at once from A: the first 10 succeed, the 11th fails with
+ *    TAE8952.
  * 3. Request limits: a headless guest in the same Open World asks for a Chunk beyond the
  *    low-detail radius + 1 (refused `outOfRange`, TAE8962) and for one at exactly that distance
  *    (answered with a `ChunkSummary`).
@@ -41,6 +42,7 @@ import {
   waitForOpenWorld,
 } from "./open_world_page.ts";
 import { OpenWorldSocket } from "./open_world_socket.ts";
+import { nextFrame, tapFrames } from "./realtime_frames.ts";
 import { launchSwiftShader } from "./sandbox_page.ts";
 import {
   createTempRoots,
@@ -57,38 +59,10 @@ const HOME: ChunkKeyData = { x: 0, z: 0 };
 const REQUEST_RANGE = 6 + 1;
 /** Slack for socket delivery on top of the 2-Tick criterion, ms. */
 const DELIVERY_SLACK_MS = 50;
-/** How long a step waits for an expected realtime frame, ms. */
-const FRAME_TIMEOUT_MS = 10_000;
 /** Edits per second per Account (`OpenWorld:EditsPerSecond`). */
 const EDITS_PER_SECOND = 10;
 
 const traces: NetTrace[] = [];
-
-/** A decoded message of a page's realtime socket. */
-type Received = ReturnType<typeof decodeMessage>;
-/** Listeners for each page's realtime socket frames, called as Playwright reports them. */
-const frameListeners = new WeakMap<Page, Set<(message: Received) => void>>();
-
-/** Decodes every frame the page's realtime sockets receive and hands it to its listeners. */
-function tapFrames(page: Page): void {
-  const listeners = new Set<(message: Received) => void>();
-  frameListeners.set(page, listeners);
-  page.on("websocket", (socket) => {
-    if (!new URL(socket.url()).pathname.endsWith("/ws")) return;
-    socket.on("framereceived", ({ payload }) => {
-      if (listeners.size === 0) return;
-      let message: Received;
-      try {
-        message = typeof payload === "string"
-          ? decodeMessageJson(payload)
-          : decodeMessage(new Uint8Array(payload));
-      } catch {
-        return; // not a protocol frame
-      }
-      for (const listener of [...listeners]) listener(message);
-    });
-  });
-}
 
 async function setupPage(context: BrowserContext): Promise<void> {
   context.on("page", (page) => {
@@ -112,73 +86,56 @@ function wallCell(x: number, z: number): Record<string, unknown> {
 }
 
 /**
- * When the page's realtime socket received the first message `match` accepts, as a Date.now() of
- * this process (Playwright reports each frame as it arrives, whatever the page's frame rate).
+ * A places a wall cell; returns how long after A's socket sent the Game Action B's socket received
+ * the op, ms, once B's engine has applied it (its Chunk's `editSeq` reached the op).
  */
-function frameArrival(page: Page, match: (message: Received) => boolean): Promise<number> {
-  const listeners = frameListeners.get(page)!;
-  return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => {
-      listeners.delete(listener);
-      reject(new Error(`no matching frame within ${FRAME_TIMEOUT_MS} ms`));
-    }, FRAME_TIMEOUT_MS);
-    const listener = (message: Received) => {
-      if (!match(message)) return;
-      listeners.delete(listener);
-      clearTimeout(timer);
-      resolve(Date.now());
-    };
-    listeners.add(listener);
-  });
-}
-
-/**
- * Step 1. "Within 2 Ticks" is measured on the wire: B's socket receives the op at most 2 Ticks
- * (plus slack) after A's socket received the action's result (the server sends both in the same
- * Tick). Then B's engine applies it (`onChunk` sees the new `editSeq`); a headless SwiftShader page
- * runs only a few Frames per second, so that step has no tight wall-clock bound.
- */
-async function kitPieceReachesB(a: Page, b: Page): Promise<void> {
+async function timeKitPiece(a: Page, b: Page, cell: Record<string, unknown>): Promise<number> {
   const before = (await chunkInfo(b, HOME))!.editSeq;
-  await b.evaluate(([key, seq]) => {
-    const scope = globalThis as unknown as OpenWorldGlobals & { __editSeen?: boolean };
-    scope.__editSeen = false;
-    const openWorld = scope.__toyart!.openWorld!;
-    const stop = openWorld.onChunk((info) => {
-      if (info.key.x === key.x && info.key.z === key.z && info.editSeq > seq) {
-        scope.__editSeen = true;
-        stop();
-      }
-    });
-  }, [HOME, before] as const);
-  const resultArrived = frameArrival(a, (message) => message.type === "GameActionResult");
-  const opArrived = frameArrival(
+  const actionSent = nextFrame(a, "sent", (message) => message.type === "GameAction");
+  const opArrived = nextFrame(
     b,
+    "received",
     (message) =>
       message.type === "EditOps" &&
       message.data.ops.some((op) =>
         op.kind === "kitPiece" && op.chunkX === HOME.x && op.chunkZ === HOME.z && op.seq > before
       ),
   );
-  const outcome = await a.evaluate(([key, cell]) => {
+  const outcome = await a.evaluate(([key, edit]) => {
     const openWorld = (globalThis as unknown as OpenWorldGlobals).__toyart!.openWorld!;
-    return openWorld.editKitPiece(key, cell);
-  }, [HOME, wallCell(4, 10)] as const);
-  assert(outcome.ok, `EditKitPiece failed: ${JSON.stringify(outcome)}`);
-  const lag = (await opArrived) - (await resultArrived);
+    return openWorld.editKitPiece(key, edit);
+  }, [HOME, cell] as const);
+  if (!outcome.ok) throw new Error(`EditKitPiece failed: ${JSON.stringify(outcome)}`);
+  const lag = (await opArrived).at - (await actionSent).at;
+  await waitForEditSeq(b, outcome.result.seq);
+  return lag;
+}
+
+/**
+ * Step 1. "Within 2 Ticks" is measured on the wire: B's socket receives the op at most 2 Ticks
+ * (plus slack) after A's socket sent the Game Action, so a server that applies the action late
+ * (a slow permission lookup, a queued Tick) fails it. The DevHost runs JIT-compiled, so one
+ * warm-up edit goes first, and the gate takes the best of 3 edits: a server that is late every
+ * time still fails, one delivery hiccup on a busy runner does not (§19.2). B's engine applying the
+ * op has no tight wall-clock bound (a headless SwiftShader page runs a few Frames per second).
+ */
+async function kitPieceReachesB(a: Page, b: Page): Promise<void> {
+  await timeKitPiece(a, b, wallCell(2, 10));
+  const lags: number[] = [];
+  for (const x of [4, 6, 8]) lags.push(await timeKitPiece(a, b, wallCell(x, 10)));
+  console.log(`world edits: A's action to B's op ${lags.join(", ")} ms`);
+  const best = Math.min(...lags);
   assert(
-    lag <= 2 * SERVER_TICK_MS + DELIVERY_SLACK_MS,
-    `B received the Kit Piece ${lag} ms after A's result (2 Ticks = ${2 * SERVER_TICK_MS} ms)`,
-  );
-  await b.waitForFunction(
-    () => (globalThis as unknown as { __editSeen?: boolean }).__editSeen === true,
-    undefined,
-    { timeout: 10_000 },
+    best <= 2 * SERVER_TICK_MS + DELIVERY_SLACK_MS,
+    `B received the Kit Piece ${best} ms after A sent it (2 Ticks = ${2 * SERVER_TICK_MS} ms)`,
   );
 }
 
-/** Step 2. */
-async function quota(a: Page): Promise<void> {
+/**
+ * Step 2. The bucket refills to its burst (10) in 1 s; the 11 edits leave in one burst and the
+ * server takes them in order, so exactly the 11th is limited.
+ */
+async function quota(a: Page): Promise<number> {
   await a.waitForTimeout(1_100); // the bucket refills to its burst
   const outcomes = await a.evaluate(([key, count]) => {
     const openWorld = (globalThis as unknown as OpenWorldGlobals).__toyart!.openWorld!;
@@ -193,11 +150,21 @@ async function quota(a: Page): Promise<void> {
       }));
     return Promise.all(edits);
   }, [HOME, EDITS_PER_SECOND + 1] as const);
-  const ok = outcomes.filter((outcome) => outcome.ok).length;
-  const limited = outcomes.filter((outcome) => !outcome.ok && outcome.code === "TAE8952").length;
-  assert(ok <= EDITS_PER_SECOND, `${ok} of 11 edits succeeded: ${JSON.stringify(outcomes)}`);
-  assert(limited >= 1, `no edit was rate limited: ${JSON.stringify(outcomes)}`);
-  assertEquals(ok + limited, outcomes.length, JSON.stringify(outcomes));
+  const results = outcomes.map((outcome) => outcome.ok ? "ok" : outcome.code);
+  const expected = [...Array<string>(EDITS_PER_SECOND).fill("ok"), "TAE8952"];
+  assertEquals(results, expected, JSON.stringify(outcomes));
+  return Math.max(...outcomes.map((outcome) => outcome.ok ? outcome.result.seq : 0));
+}
+
+/** Waits until the page's home Chunk has applied every op up to `seq`. */
+function waitForEditSeq(page: Page, seq: number): Promise<unknown> {
+  return page.waitForFunction(
+    ([key, until]) =>
+      ((globalThis as unknown as OpenWorldGlobals).__toyart!.openWorld!.chunk(key)?.editSeq ?? 0) >=
+        until,
+    [HOME, seq] as const,
+    { timeout: 10_000 },
+  );
 }
 
 /** Step 3. */
@@ -307,16 +274,12 @@ Deno.test({
       }
       const [a, b] = pages;
       await kitPieceReachesB(a.page, b.page);
-      await quota(a.page);
+      const lastSeq = await quota(a.page);
       await requestLimits(host.origin);
 
-      // B has every op A made before the restart.
-      await b.page.waitForFunction(
-        ([key, seq]) =>
-          ((globalThis as unknown as OpenWorldGlobals).__toyart!.openWorld!.chunk(key)?.editSeq ??
-            0) >= seq,
-        [HOME, (await chunkInfo(a.page, HOME))!.editSeq] as const,
-      );
+      // A and B have applied every op A made before the restart.
+      await waitForEditSeq(a.page, lastSeq);
+      await waitForEditSeq(b.page, lastSeq);
       const opsBefore = (await chunkInfo(a.page, HOME))!.editOps;
       const knownSeq = (await chunkInfo(b.page, HOME))!.editSeq;
       const roomBefore = (await roomState(a.page)).roomId!;

@@ -1,11 +1,17 @@
 /**
- * `streamingProbeFailures`: the probe:streaming pass rule (2 ms activation, 8 ms generation).
+ * `streamingProbeFailures`: the probe:streaming pass rule (2 ms activation, 8 ms generation), and
+ * `streamingCiFailures`: the looser gate of `streaming.e2e.ts`.
  *
  * @module
  */
 
 import { assertEquals } from "@std/assert";
-import { streamingProbeFailures, type StreamingProbeStats } from "./streaming_criteria.ts";
+import {
+  streamingCiFailures,
+  type StreamingCiStats,
+  streamingProbeFailures,
+  type StreamingProbeStats,
+} from "./streaming_criteria.ts";
 
 const GOOD: StreamingProbeStats = {
   activation: { maxMs: 1.9, p95Ms: 0.8, overBudgetFrames: 0 },
@@ -36,4 +42,50 @@ Deno.test("streamingProbeFailures: names every exceeded budget", () => {
       "no Chunk was generated during the flight",
     ],
   );
+});
+
+const CI_GOOD: StreamingCiStats = {
+  activation: { p95Ms: 0.9, overBudgetFrames: 0 },
+  generation: { jobs: 40, p95Ms: 12, warmMaxMs: 50 },
+};
+
+Deno.test("streamingCiFailures: within the CI headroom passes, at the limits too", () => {
+  assertEquals(streamingCiFailures(CI_GOOD), []);
+  assertEquals(
+    streamingCiFailures({
+      activation: { p95Ms: 2, overBudgetFrames: 0 },
+      generation: { jobs: 1, p95Ms: 16, warmMaxMs: 64 },
+    }),
+    [],
+  );
+});
+
+Deno.test("streamingCiFailures: a flight that generated nothing fails, not passes vacuously", () => {
+  assertEquals(
+    streamingCiFailures({ ...CI_GOOD, generation: { jobs: 0, p95Ms: 0, warmMaxMs: 0 } }),
+    ["no Chunk was generated during the flight"],
+  );
+});
+
+Deno.test("streamingCiFailures: names every exceeded gate", () => {
+  assertEquals(
+    streamingCiFailures({
+      activation: { p95Ms: 2.5, overBudgetFrames: 1 },
+      generation: { jobs: 30, p95Ms: 17, warmMaxMs: 80 },
+    }),
+    [
+      "activation.p95Ms 2.5 > 2 ms",
+      "1 Frame(s) started a unit over budget",
+      "generation.p95Ms 17 > 16 ms",
+      "generation.warmMaxMs 80 > 64 ms",
+    ],
+  );
+});
+
+Deno.test("streamingCiFailures: a missing generation timing fails", () => {
+  const unwired = { jobs: 12, p95Ms: Number.NaN, warmMaxMs: Number.NaN };
+  assertEquals(streamingCiFailures({ ...CI_GOOD, generation: unwired }), [
+    "generation.p95Ms NaN > 16 ms",
+    "generation.warmMaxMs NaN > 64 ms",
+  ]);
 });

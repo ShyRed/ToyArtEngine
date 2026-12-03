@@ -1,7 +1,8 @@
 /**
  * The pass rule of `deno task probe:streaming` (M13 contract §17, exit criterion 2): during a
  * 5-minute flight at 50 m/s the per-Frame Chunk activation never exceeds 2 ms and the cosmetic
- * generation of a Chunk never exceeds 8 ms on the reference machine. Pure, so it is tested
+ * generation of a Chunk never exceeds 8 ms on the reference machine. Also the looser gate of the
+ * CI e2e `streaming.e2e.ts` (headless SwiftShader, 60 s flight, §19.1). Pure, so both are tested
  * without a browser.
  *
  * @module
@@ -43,5 +44,52 @@ export function streamingProbeFailures(stats: StreamingProbeStats): string[] {
     failures.push(`${stats.activation.overBudgetFrames} Frame(s) started a unit over budget`);
   }
   if (stats.generation.jobs === 0) failures.push("no Chunk was generated during the flight");
+  return failures;
+}
+
+/** CI: the activation p95 per Frame, ms (`streaming.e2e.ts`; the budget itself). */
+export const CI_ACTIVATION_P95_MS = 2;
+/** CI: the p95 cosmetic generation of a Chunk, ms (twice the reference 8 ms). */
+export const CI_GENERATION_P95_MS = 16;
+/** CI: the slowest generation of a Chunk after warm-up, ms (headless SwiftShader headroom). */
+export const CI_GENERATION_WARM_MAX_MS = 64;
+
+/** The part of `game.openWorld.stats()` the CI gate reads. */
+export interface StreamingCiStats {
+  readonly activation: { readonly p95Ms: number; readonly overBudgetFrames: number };
+  readonly generation: {
+    readonly jobs: number;
+    readonly p95Ms: number;
+    readonly warmMaxMs: number;
+  };
+}
+
+/**
+ * The failures of the CI flight in `streaming.e2e.ts`: `activation.p95Ms` above
+ * {@link CI_ACTIVATION_P95_MS}, Frames that started a unit over budget, a flight that generated no
+ * Chunk, `generation.p95Ms` above {@link CI_GENERATION_P95_MS} or `generation.warmMaxMs` above
+ * {@link CI_GENERATION_WARM_MAX_MS}. `generation.maxMs` is only reported on CI (it includes the
+ * first jobs' warm-up). Empty when it passed.
+ */
+export function streamingCiFailures(stats: StreamingCiStats): string[] {
+  const failures: string[] = [];
+  if (!(stats.activation.p95Ms <= CI_ACTIVATION_P95_MS)) {
+    failures.push(`activation.p95Ms ${stats.activation.p95Ms} > ${CI_ACTIVATION_P95_MS} ms`);
+  }
+  if (stats.activation.overBudgetFrames !== 0) {
+    failures.push(`${stats.activation.overBudgetFrames} Frame(s) started a unit over budget`);
+  }
+  const generation = stats.generation;
+  if (generation.jobs === 0) {
+    failures.push("no Chunk was generated during the flight");
+    return failures;
+  }
+  // `!(x <= limit)` so a missing or NaN timing fails instead of passing vacuously.
+  if (!(generation.p95Ms <= CI_GENERATION_P95_MS)) {
+    failures.push(`generation.p95Ms ${generation.p95Ms} > ${CI_GENERATION_P95_MS} ms`);
+  }
+  if (!(generation.warmMaxMs <= CI_GENERATION_WARM_MAX_MS)) {
+    failures.push(`generation.warmMaxMs ${generation.warmMaxMs} > ${CI_GENERATION_WARM_MAX_MS} ms`);
+  }
   return failures;
 }
