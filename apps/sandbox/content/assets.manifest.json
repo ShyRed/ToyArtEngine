@@ -37,7 +37,7 @@
         "prefab.windup-toy"
       ],
       "file": "levels/assets-demo.level.json",
-      "hash": "sha256-447d0ec76b1f91702924f7da70dba1c2c67d68bc4a33cb1e311c63a11bb50499",
+      "hash": "sha256-499ae1914191cfc19574a87cf6dfc4957663f2ad63f5da86843505c17bec429e",
       "size": 6004
     },
     "level.critical-yard": {
@@ -46,7 +46,7 @@
         "prefab.windup-toy"
       ],
       "file": "levels/critical-yard.level.json",
-      "hash": "sha256-30e61d1c0dd55ba39ce05fc107de58a1af06996278a89fbc244aa407d3b6de2d",
+      "hash": "sha256-fc6ea5cd01280724564fbdd02b01d6ab17d99f814015598ea5f04aab0f1a382a",
       "size": 970
     },
     "level.net-yard": {
@@ -57,21 +57,21 @@
         "prefab.windup-toy"
       ],
       "file": "levels/net-yard.level.json",
-      "hash": "sha256-63191ab5f400955b95827d7f0e0cde12c73752a3478b6e09b6420bcf3355b41f",
+      "hash": "sha256-ef0443c64f572c99f4211f6de45d01488ce8752b4c75b770e15abfc396b13f6e",
       "size": 5203
     },
     "level.procgen-grass": {
       "type": "level",
       "deps": [],
       "file": "levels/procgen-grass.level.json",
-      "hash": "sha256-938d3f3aa9e5a3d0eb7183faa7889bf0fee571c3dc905fd2811f8ee8e71f3a0e",
+      "hash": "sha256-1a769b52b5cbaf62bff49ba31b10d865dd4d772ebeaa58e348d538d0895ff1b0",
       "size": 1692
     },
     "level.procgen-village": {
       "type": "level",
       "deps": [],
       "file": "levels/procgen-village.level.json",
-      "hash": "sha256-7343b02b5f0c1b0560ed06fdfa9c989961b67d39d27d3c022591fd4ec1413ca1",
+      "hash": "sha256-a3a2b9548587eb94cbe42c8d6ec4bd51754767cf7b79f63f3e06e91dd14b57b0",
       "size": 7534
     },
     "mesh.char-windup-toy": {

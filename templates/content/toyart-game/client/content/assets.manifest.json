@@ -19,14 +19,14 @@
         "prefab.toy-car"
       ],
       "file": "levels/playroom.level.json",
-      "hash": "sha256-db4892199734819bccc5aa2de52b2cdca14571be3a3cd42a47984d1993dadab3",
+      "hash": "sha256-883c831b9961741fe4f213604723ba27d7ae0c12cc3356e2d24c0197290e189d",
       "size": 6628
     },
     "level.yard": {
       "type": "level",
       "deps": [],
       "file": "levels/yard.level.json",
-      "hash": "sha256-bfd8f13d000f72e77a2305c4ad724e21e5daf42b98d9c519d6496b0a752fc9e3",
+      "hash": "sha256-bfb704656433c62c5724672e241afe5c34fc6331b62d4ee070f8221f9af5f271",
       "size": 1274
     },
     "prefab.block": {

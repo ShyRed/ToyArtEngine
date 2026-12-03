@@ -1,7 +1,7 @@
 {
   "$schema": "../schemas/level.schema.json",
   "type": "level",
-  "formatVersion": 4,
+  "formatVersion": 5,
   "id": "level.net-yard",
   "chunk": {
     "x": 0,
