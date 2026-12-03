@@ -49,7 +49,8 @@ scales them up and adds the large-coordinate handling that only Open Worlds trig
   Edit Layers, request limits (bounds, range, a queue of 32), terrain brush and Kit Piece edits
   with permission and a 10 edits/s quota, compaction every 256 ops and resync (ADR 0089),
   Generator pins and `POST /api/worlds/{worldId}/upgrade` (ADR 0090), content pins per Room,
-  relevance tiers and a 16 KB/s send budget per member (ADR 0091); migrations
+  relevance tiers and a 16 KB/s Snapshot budget per member, Chunk replies with their own
+  128 KiB/s budget (ADR 0091); migrations
   `0004_open_world.sql` and `0005_chunk_pin_generator.sql`.
 - Editor: the Terrain brush (sculpt and paint as server ops) and the World Map panel through
   `EditorOpenWorldSeam`.
@@ -153,14 +154,18 @@ Playwright Chromium with SwiftShader).
   with the reason in `apps/sandbox/check_production_bundle.ts`, after the Open World code moved
   behind `import()` where it could. The next milestone that adds startup code needs a smaller
   generated protocol or a budget decision.
-- Cosmetic generation takes about 9 ms per Chunk on this machine against the 8 ms target; CI gates
-  p95 ≤ 16 ms and a warm maximum of 64 ms (SwiftShader headroom), so `probe:streaming` may fail its
-  strict 8 ms. Grass scatter is the next candidate to speed up.
+- Cosmetic generation misses the 8 ms target: during a 50 m/s flight with a real GPU a generation
+  job takes p95 ≈ 10 ms and up to ≈ 52 ms after warm-up, so `probe:streaming` fails its strict
+  8 ms maximum. CI gates only gross regressions (p95 ≤ 64 ms, warm maximum ≤ 256 ms, activation
+  p95 ≤ 3 ms under headless SwiftShader, which measured ≈ 25 ms and ≈ 2.1 ms). Grass scatter is the
+  next candidate to speed up.
 - Low-detail wants create full server Chunk slots (generation included) although a summary needs
   only terrain; `ToyArt:OpenWorld:ChunkSlotsPerSecond` and `MaxChunkSlots` bound the cost.
 - A malformed `POST /api/worlds/{worldId}/upgrade` body returns 500 instead of 400.
-- Periodic shading changed the Felt noise to value noise, so QA-04 Visual Baselines may need
-  re-acceptance from the CI artifact.
+- Periodic shading changed the Felt noise to value noise, so the QA-04 Visual Baselines differ in
+  the ground's noise blotches only (objects and outlines are unchanged; the negative controls still
+  differ). Local baselines were regenerated; the committed Linux baselines are re-accepted from the
+  CI artifact.
 - Water is checked only with stand-ins and the e2e screenshot; its look on a real GPU is a manual
   check.
 - The 8-client relevance test uses fake connections and encoded sizes, not WebSockets; PROC-32,
