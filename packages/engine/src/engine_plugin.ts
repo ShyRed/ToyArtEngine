@@ -26,6 +26,12 @@ import { cameraControlSystem } from "./glue/camera_control_system.ts";
 import { type CameraPhysicsSeam, createCameraPhysicsSeam } from "./glue/camera_physics_seam.ts";
 import { CameraZone, createCameraZonesSystem } from "./glue/camera_zones.ts";
 import { StreamedChunk } from "./open_world/streamed_chunk.ts";
+import { createOpenWorldSystems } from "./open_world/open_world_systems.ts";
+import {
+  Recentered,
+  type ResolvedFloatingOrigin,
+  resolveFloatingOriginOptions,
+} from "./open_world/recenter.ts";
 import { feelTriggersSystem } from "./glue/feel_triggers_system.ts";
 import { levelFellOutSystem } from "./glue/level_fell_out.ts";
 import { playerIntentSystem } from "./glue/player_intent_system.ts";
@@ -91,6 +97,8 @@ export interface EngineWiring {
   readonly net: NetClient | null;
   /** The Project's Level Scripts, hot-replaceable in browser dev builds (M08 §18). */
   readonly hotScripts: HotLevelScripts;
+  /** Checked `createGame({ floatingOrigin })` (M13 §6.2; TAE9024 when invalid). */
+  readonly floatingOrigin: ResolvedFloatingOrigin;
 }
 
 /** The settings storage of a Game: `options.settings.storage`, else local in browsers, memory headless. */
@@ -114,6 +122,7 @@ export function createEngineWiring(
   kind: "browser" | "headless" = "headless",
 ): EngineWiring {
   return {
+    floatingOrigin: resolveFloatingOriginOptions(options.floatingOrigin),
     settings: resolveSettings(options, kind),
     net: createGameNetClient(options, kind),
     cameraPhysics: createCameraPhysicsSeam(
@@ -173,6 +182,7 @@ export function createEnginePlugin(
     name: "engine",
     doc: ENGINE_PLUGIN_DOC,
     components: [PlayerInput, CameraZone, StreamedChunk],
+    events: [Recentered],
     resources: [SettingsResource, ConsoleCommandsResource, NetResource],
     systems: {
       cameraControl: cameraControlSystem,
@@ -183,6 +193,8 @@ export function createEnginePlugin(
       levelFellOut: levelFellOutSystem,
       // M11 §12.4: runtime colliders of painted Kit Pieces.
       ...createGenerationSystems(),
+      // M13 §6.2, §8: Recenters, Open World streaming and the stall hold.
+      ...createOpenWorldSystems(wiring.floatingOrigin),
       ...extraSystems,
       settingsSave: settingsSaveSystem,
     },

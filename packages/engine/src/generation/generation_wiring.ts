@@ -23,6 +23,7 @@ import {
   type AnySystemDefinition,
   defineSystem,
   type EntityId,
+  type EntityWith,
   isToyArtError,
   type Logger,
   type World,
@@ -80,9 +81,24 @@ export function requestGeneration(world: World, log: Logger): void {
 const KIT_COLLIDERS_DOC =
   "Keeps runtime fixed box colliders (Entities without a uid, never saved) for the cells of every kitGrid Entity without criticalInput.";
 
-/** Creates `engine.kitColliders` (the Kit Grid colliders System, §12.4) for one Game. */
+/** True when a grid belongs to an Open World Chunk outside the simulate ring. */
+function someOutsideSimulate(grids: readonly EntityWith<"transform" | "kitGrid">[]): boolean {
+  for (let i = 0; i < grids.length; i++) {
+    const marker = grids[i].streamedChunk;
+    if (marker !== undefined && marker.detail !== "simulate") return true;
+  }
+  return false;
+}
+
+/**
+ * Creates `engine.kitColliders` (the Kit Grid colliders System, §12.4) for one Game. M13 §8.2: an
+ * Open World Chunk's Edit Layer Kit Grids (`streamedChunk`) collide only while the Chunk is in the
+ * simulate ring (`streamedChunk.detail` "simulate").
+ */
 function createKitGridCollidersSystem(): AnySystemDefinition {
   const kept = new Map<EntityId, GridColliders>();
+  /** The grids that may collide, rebuilt only in a Frame where some grid may not. */
+  const eligible: EntityWith<"transform" | "kitGrid">[] = [];
   return defineSystem({
     // Last in the Frame: no other System's schedule position moves, and it runs while paused.
     phase: "postRender",
@@ -91,8 +107,18 @@ function createKitGridCollidersSystem(): AnySystemDefinition {
     queries: { grids: { with: ["transform", "kitGrid"], without: ["criticalInput"] } },
     doc: KIT_COLLIDERS_DOC,
     run(world, { queries, log }) {
-      const grids = queries.grids.entities;
-      if (grids.length === 0 && kept.size === 0) return;
+      const all = queries.grids.entities;
+      if (all.length === 0 && kept.size === 0) return;
+      // Levels (no streamed grids) pass the query's array itself: a steady Frame allocates nothing.
+      let grids: readonly EntityWith<"transform" | "kitGrid">[] = all;
+      if (someOutsideSimulate(all)) {
+        eligible.length = 0;
+        for (let i = 0; i < all.length; i++) {
+          const marker = all[i].streamedChunk;
+          if (marker === undefined || marker.detail === "simulate") eligible.push(all[i]);
+        }
+        grids = eligible;
+      }
       const code = loadedGeneration(world);
       if (code === null) requestGeneration(world, log); // not ready: the engine Plugin's load runs
       else code.syncKitGridColliders(world, grids, kept, log);

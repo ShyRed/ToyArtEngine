@@ -22,6 +22,7 @@ import type { GeneratorRegistry } from "@toyart/procgen";
 import type { GenerationFacade } from "./generation/generation_facade.ts";
 import type { GameCriticalFacade } from "./critical/critical_facade.ts";
 import type { GameOpenWorldFacade } from "./open_world/open_world_types.ts";
+import type { GameAssetBundles } from "./open_world/chunk_bundles.ts";
 import type { StyleState } from "@toyart/style";
 import type { ToyArtAutomation } from "./automation.ts";
 import type { EditorControl } from "./editor/editor_control.ts";
@@ -83,8 +84,11 @@ export interface GameBase {
    * through the built-in edit actions, and `stats()`. Inactive (`active: false`) outside Open World Rooms.
    */
   readonly openWorld: GameOpenWorldFacade;
-  /** Resource "assets": the Asset registry (M04 §10.5). */
-  readonly assets: AssetRegistry;
+  /**
+   * Resource "assets": the Asset registry (M04 §10.5). Since M13 (§9) also `loadBundle(bundle,
+   * priority)`: loads a bundle of Assets with the Game's one `AssetLoadQueue`.
+   */
+  readonly assets: AssetRegistry & GameAssetBundles;
   /** Resource "ui": Overlay Slots, Bound Values, Screens, theme, localization, Glyphs (M05). */
   readonly ui: UiRuntime;
   /** Resource "settings": the Player's Local Settings (M05 §13). */
