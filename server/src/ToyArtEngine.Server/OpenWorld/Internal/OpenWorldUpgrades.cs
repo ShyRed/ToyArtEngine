@@ -60,7 +60,8 @@ internal sealed class OpenWorldUpgrades(
             }
             catch (Exception exception) when (exception is not OperationCanceledException and not OutOfMemoryException)
             {
-                errors.Add(ServerErrors.ChunkUpgradeFailed(chunk.ToString(), exception is ToyArtException toyArt ? toyArt.What : exception.Message).What);
+                var error = ServerErrors.ChunkUpgradeFailed(chunk.ToString(), exception is ToyArtException toyArt ? toyArt.What : exception.Message);
+                errors.Add($"{error.Code} {error.What}");
             }
         }
 
