@@ -159,6 +159,19 @@ Pure builders over the decoded Critical Data types of `@toyart/core` (M12 §13.2
   height to stand on the object's position; `none` gives null.
 - `wallBoxes(layout)`: wall cells merged along x per row, full cell footprints, `wallHeight` tall.
 
+## Open World streaming (M13, PHY-16, PHY-24)
+
+- **Floating Origin shift.** When the `floatingOrigin` Resource's `version` changes (a Recenter by
+  the engine's `engine.recenter`), `physics.sync` moves every body and static collider by the
+  offset in the same Tick; velocities, sleeping state and contacts survive (tested at 20 km and
+  1,000 km).
+- **Streamed colliders.** Static colliders of an Open World Chunk exist only while it is in the
+  simulate ring. `physicsStats(world).streamedColliderMs` reports the time the last Tick spent
+  creating and removing colliders of Entities with `streamedChunk`; the engine carries it into the
+  next Frame's activation budget.
+- `freezeBody(world, entity, frozen)` sleeps and locks a dynamic body (Chunks leaving the simulate
+  ring) and releases it again.
+
 ## Must NOT
 
 - Be the source of truth: Rapier state is derived from Components every Tick.

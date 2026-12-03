@@ -170,7 +170,8 @@ it.
 _Avoid_: Door, teleporter, exit (for the Component)
 
 **Open World**:
-An unbounded Game World made of many Chunks streamed around each Player.
+An unbounded (or bounded) Game World made of many Chunks streamed around each Player: a Level with
+`settings.openWorld`, generated per Chunk from its Level Recipe (ADR 0086).
 _Avoid_: Sandbox, overworld, infinite map
 
 **Scene**:
@@ -258,6 +259,18 @@ _Avoid_: Chunk data (that is Critical Data), tile content
 A distance band around the Player that decides a Chunk's state: simulate, render, low-detail, or unloaded.
 _Avoid_: LOD ring, radius, zone
 
+**Ring centre**:
+The Chunk the Streaming Rings are centred on; it follows the Player with 16 m hysteresis.
+_Avoid_: Player chunk, current chunk
+
+**Chunk Summary**:
+The low-detail terrain of a Chunk (17 × 17 samples with edits) sent for the low-detail ring.
+_Avoid_: Heightmap preview, impostor, low-res chunk
+
+**Stall**:
+An owned Entity held at the border of a Chunk whose colliders are not built yet.
+_Avoid_: Freeze, hitch, loading wall
+
 **Floating Origin**:
 The shifting reference point near the active camera/player that rendering and physics positions are
 relative to.
@@ -308,6 +321,11 @@ The integer a Generator's author bumps whenever the same Seed and parameters wou
 output.
 _Avoid_: Revision, schema version
 
+**Generator pin**:
+The Generator Version a Game World or a Chunk is fixed to (Open Worlds, ADR 0090); only an explicit
+upgrade moves it.
+_Avoid_: Lock, frozen version
+
 **Critical Data**:
 The encoded output of a Level Recipe's critical steps for one Chunk (for example heights, layout,
 Gameplay Objects), sent to clients in `CriticalData` messages and dressed there (M12).
@@ -344,9 +362,14 @@ content, or a Level's authored content.
 _Avoid_: Diff, delta, overrides, mods
 
 **Edit op**:
-One entry of an Edit Layer (`place`, `remove`, `modify`; later terrain and Kit Piece ops), numbered
-by a per-Chunk sequence and applied in that order by the server and every client.
+One entry of an Edit Layer (`place`, `remove`, `modify`, and since M13 `terrain` and `kitPiece`),
+numbered by a per-Chunk sequence and applied in that order by the server and every client.
 _Avoid_: Edit, patch, change event
+
+**Compaction** (of an Edit Layer):
+Folding superseded Edit ops of a Chunk into fewer ops; `compactedThrough` marks the last folded
+sequence number.
+_Avoid_: Squash, garbage collection, snapshot
 
 **Kit Piece**:
 A modular procedural building block (wall, floor, roof, fence, path) that snaps to others on a grid.
@@ -617,6 +640,16 @@ _Avoid_: Handoff, possession, migration
 **Room**:
 One running instance of a Level with its connected Players (default limit 8, configurable).
 _Avoid_: Lobby, match, session, server instance
+
+**Open World Room**:
+The one shared Room that hosts an Open World Level (default limit 64 Players,
+`ToyArt:MaxPlayersPerWorld`); join, quick join and create all land in it.
+_Avoid_: World server, shard, instance
+
+**Chunk slot**:
+An Open World Room's in-memory state of one Chunk (Loading, Active, Idle); evicted after 120 s
+without Players.
+_Avoid_: Loaded chunk, chunk cache, region
 
 **Join Code**:
 The short code (4 characters) that names an open Room for joining.

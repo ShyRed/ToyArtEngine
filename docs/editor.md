@@ -268,6 +268,33 @@ The Level settings panel has a **Generation** section for the Level's **Level Re
 The runtime Entities built from Critical Data (terrain, colliders, walls, Kit Grids of a layout)
 are not in the hierarchy and are never saved; edit the Level Recipe instead.
 
+## Open Worlds
+
+In an Open World ([open-worlds.md](open-worlds.md)) the Level document describes the home Chunk
+and the settings; everything else streams. Two tools change and inspect the live Game World:
+
+- **Terrain brush** (toolbar "Terrain", shortcut `T`): pick a mode (raise, lower, smooth, flatten,
+  paint), a radius (1–32 m), a strength (raise and lower 0.05–2 m per application, smooth and
+  flatten 5–100 %) and, for paint, a material of the Chunk under the cursor. A circle previews the
+  brush on the terrain. Dragging applies it at most every 100 ms (the 10 edits per second quota);
+  flatten takes its target height from where the drag starts. Each application is the
+  `EditTerrain` Game Action, so every Player sees it and it is saved with the Game World, not the
+  Level document: strokes have no undo (the panel says so). Refused or failed strokes show as
+  Problems with their String Table text. It also works in a Room on a Level with a critical terrain
+  step; without a Room or terrain under the cursor the panel shows
+  [TAE9613](errors.md#tae9613).
+- **World Map** (dock panel): the Chunks around the ring centre (zoom ±16 to ±64 Chunks), colored
+  by state (unloaded, low detail, render, simulate; stalled and failed marked), each with its Edit
+  Layer op count, the Player's marker and the ring outlines. Click a Chunk to teleport to its
+  centre, 2 m above the terrain. Project editors also see the server's Chunk list (Chunks outside
+  your rings, Evicted, Idle or Active, with their Generator Versions), can select Chunks and press
+  **Upgrade** to move them to the Recipe's current Generator Versions
+  ([critical-generators.md](critical-generators.md#open-worlds-pins-and-upgrades)); the result is
+  reported in the panel. Outside an Open World the panel shows [TAE9614](errors.md#tae9614).
+
+The editor's Kit brush keeps editing Level documents; Players build in an Open World through
+`EditKitPiece` instead.
+
 ## Style and physics
 
 The **Style** panel changes the Level's Preset Blend and the Style overrides live, compares the

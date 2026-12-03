@@ -99,10 +99,21 @@ compression.
   mesh (TAE7004).
 - Accept FBX, OBJ or other unsupported formats (convert to glTF instead).
 
+## Asset bundles and streaming (M13, AST-11)
+
+`AssetLoadQueue` (`src/streaming/`) loads `AssetBundle`s (`{ id, assets }`) with their
+dependencies: priorities `visible` before `near` before `prefetch` (FIFO within one), 4 loads at a
+time, Assets shared between bundles loaded once. `load(bundle, priority)` returns a `BundleHandle`
+(`progress`: loaded, failed, total, bytes from the Asset Manifest sizes; `done`; `onProgress`);
+`setPriority` moves a queued bundle, `cancel` drops its not-yet-started loads. Failures count in
+`failed` and log through the registry's errors. `game.assets.loadBundle` uses one queue per Game;
+the engine builds one bundle per Open World Chunk (`"chunk:x,z"`) and prefetches the next ring
+ahead of the Player.
+
 ## Later milestones
 
 - Server Asset storage and server-written manifests (M06, SRV-13), a browser cache by hash (AST-15),
-  audio import and loudness (M14), thumbnails (M08), dependency-based bundles (M13, AST-11).
+  audio import and loudness (M14), thumbnails (M08).
 
 ## Dependencies
 

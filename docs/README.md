@@ -13,6 +13,7 @@ Vocabulary used everywhere: [CONTEXT.md](../CONTEXT.md). Conventions and command
 | [editor.md](editor.md)                           | User guide of the in-game editor (F1): keys, panels, saving, Extensions                                                                                             |
 | [multiplayer.md](multiplayer.md)                 | Guide to Rooms and multiplayer: options, replicated Components, ownership, Networked Entities, Interest Management, Saves, Level changes, invite links, diagnostics |
 | [critical-generators.md](critical-generators.md) | Guide to Critical Generators (C#, determinism, Golden Hashes), Level Recipes, Critical Data on the client and live editing                                          |
+| [open-worlds.md](open-worlds.md)                 | Guide to Open Worlds: `settings.openWorld`, Streaming Rings, building and sculpting, permissions, Generator upgrades, large coordinates, water                      |
 | [game-protocol.md](game-protocol.md)             | Guide to a Game's own protocol: `protocol/schema.ts`, codegen, Game Actions and C# Rule Handlers, errors, data tables, Entity messages, inventory                   |
 
 ## Architecture
@@ -32,6 +33,8 @@ Vocabulary used everywhere: [CONTEXT.md](../CONTEXT.md). Conventions and command
 | [architecture/m09-runtime-api.md](architecture/m09-runtime-api.md) | Binding API contract of M09 (protocol DSL and codecs, WebSocket handshake and resume, Rooms, single-player, Entity store, replication, `game.room`, network diagnostics)                    |
 | [architecture/m10-runtime-api.md](architecture/m10-runtime-api.md) | Binding API contract of M10 (Game protocols and codegen, Rule Handlers, ownership, delegated simulation, Interest Management, persistence, Edit Layers, shutdown, Level flow, invite links) |
 | [architecture/m11-runtime-api.md](architecture/m11-runtime-api.md) | Binding API contract of M11 (Generators, meshes, Recipes and Generator Presets, seeds, Generation Pool, Kit Pieces and Kit Grid, rendering, editor, preview and bake)                       |
+| [architecture/m12-runtime-api.md](architecture/m12-runtime-api.md) | Binding API contract of M12 (Critical Generators in C#, Level Recipes, the Critical Data cache and protocol, client dressing and colliders, Live Preview)                                   |
+| [architecture/m13-runtime-api.md](architecture/m13-runtime-api.md) | Binding API contract of M13 (Open Worlds: Level format v5, Streaming Rings, Floating Origin, Chunk requests, Edit Layer ops, compaction, Generator pins, bandwidth, water, LOD)             |
 | [errors.md](errors.md)                                             | Every `TAE` error code with level and where it is raised                                                                                                                                    |
 
 ## Art style
