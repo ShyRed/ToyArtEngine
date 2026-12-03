@@ -8,6 +8,7 @@
  * @module
  */
 
+import { freezeRapierSlot } from "./rapier_freeze.ts";
 import type {
   Entity,
   EntityId,
@@ -471,10 +472,23 @@ export class RapierBackend implements PhysicsBackend, RapierHost, RapierCharacte
     this.#updateStats();
   }
 
+  setFrozen(entity: EntityId, frozen: boolean): boolean {
+    return freezeRapierSlot(this.slots.get(entity), frozen);
+  }
+
   shiftOrigin(delta: Readonly<Vec3>): void {
     this.#bodyMoved = true;
     const list = this.#slotList;
-    for (let i = 0; i < list.length; i++) shiftSlot(list[i], delta);
+    for (let i = 0; i < list.length; i++) {
+      const slot = list[i];
+      // M13 §6.2: moving the static colliders wakes the bodies resting on them; sleepers go back
+      // to sleep right after the next step, like bodies created asleep.
+      if (slot.dynamic && !slot.sleepPending && slot.body?.isSleeping() === true) {
+        slot.sleepPending = true;
+        this.createdAsleep.push(slot);
+      }
+      shiftSlot(slot, delta);
+    }
     if (this.#anchor !== null) shiftBody(this.#anchor, delta);
   }
 

@@ -44,7 +44,10 @@ export interface RapierHost {
   slotOfCollider(handle: number): RapierSlot | undefined;
   /** Map a slot's collider handle (after creating its collider). */
   registerCollider(slot: RapierSlot): void;
-  /** Slots of bodies built with `startAsleep` since the last step (their `sleepPending` is set). */
+  /**
+   * Slots of bodies built with `startAsleep` since the last step, and (M13) of bodies asleep at a
+   * Floating Origin shift (their `sleepPending` is set): put back to sleep after the next step.
+   */
   readonly createdAsleep: RapierSlot[];
   /**
    * A body was moved outside a step (teleport): its colliders are brought to the new pose before

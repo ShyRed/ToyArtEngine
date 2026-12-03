@@ -83,7 +83,10 @@ export class PhysicsWorldState implements PhysicsWorld {
     stepMs: 0,
     steps: 0,
     droppedEvents: 0,
+    streamedColliderMs: 0,
   };
+  /** Streamed collider work since the last step (M13 §8.2); published by {@link endTickStats}. */
+  streamedColliderPendingMs = 0;
   /** The backend once load() resolved, else null. */
   backend: PhysicsBackend | null = null;
   /** Set by the Plugin's disposer; a load that resolves afterwards frees its backend at once. */
@@ -126,7 +129,7 @@ export class PhysicsWorldState implements PhysicsWorld {
     this.log = log;
     backend.attach(this.#world, log);
     this.origin.reset(this.#world.resource("floatingOrigin"));
-    this.#unsubscribe = subscribeBodyHooks(this.#world, backend, log);
+    this.#unsubscribe = subscribeBodyHooks(this.#world, backend, log, this);
     this.copyStats();
   }
 
@@ -313,6 +316,12 @@ export class PhysicsWorldState implements PhysicsWorld {
     stats.joints = from.joints;
     stats.stepMs = from.stepMs;
     stats.steps = from.steps;
+  }
+
+  /** End of a Tick's step: publish the streamed collider time and start a new measurement. */
+  endTickStats(): void {
+    this.stats.streamedColliderMs = this.streamedColliderPendingMs;
+    this.streamedColliderPendingMs = 0;
   }
 
   /** The comparison of physics.sync, one held step, then writeback (§4.11 step 4). */
