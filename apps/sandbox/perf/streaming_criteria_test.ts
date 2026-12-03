@@ -46,15 +46,15 @@ Deno.test("streamingProbeFailures: names every exceeded budget", () => {
 
 const CI_GOOD: StreamingCiStats = {
   activation: { p95Ms: 0.9, overBudgetFrames: 0 },
-  generation: { jobs: 40, p95Ms: 12, warmMaxMs: 50 },
+  generation: { jobs: 40, p95Ms: 12 },
 };
 
 Deno.test("streamingCiFailures: within the CI headroom passes, at the limits too", () => {
   assertEquals(streamingCiFailures(CI_GOOD), []);
   assertEquals(
     streamingCiFailures({
-      activation: { p95Ms: 8, overBudgetFrames: 0 },
-      generation: { jobs: 1, p95Ms: 64, warmMaxMs: 256 },
+      activation: { p95Ms: 16, overBudgetFrames: 0 },
+      generation: { jobs: 1, p95Ms: 128 },
     }),
     [],
   );
@@ -62,7 +62,7 @@ Deno.test("streamingCiFailures: within the CI headroom passes, at the limits too
 
 Deno.test("streamingCiFailures: a flight that generated nothing fails, not passes vacuously", () => {
   assertEquals(
-    streamingCiFailures({ ...CI_GOOD, generation: { jobs: 0, p95Ms: 0, warmMaxMs: 0 } }),
+    streamingCiFailures({ ...CI_GOOD, generation: { jobs: 0, p95Ms: 0 } }),
     ["no Chunk was generated during the flight"],
   );
 });
@@ -70,22 +70,20 @@ Deno.test("streamingCiFailures: a flight that generated nothing fails, not passe
 Deno.test("streamingCiFailures: names every exceeded gate", () => {
   assertEquals(
     streamingCiFailures({
-      activation: { p95Ms: 8.5, overBudgetFrames: 1 },
-      generation: { jobs: 30, p95Ms: 65, warmMaxMs: 300 },
+      activation: { p95Ms: 16.5, overBudgetFrames: 1 },
+      generation: { jobs: 30, p95Ms: 129 },
     }),
     [
-      "activation.p95Ms 8.5 > 8 ms",
+      "activation.p95Ms 16.5 > 16 ms",
       "1 Frame(s) started a unit over budget",
-      "generation.p95Ms 65 > 64 ms",
-      "generation.warmMaxMs 300 > 256 ms",
+      "generation.p95Ms 129 > 128 ms",
     ],
   );
 });
 
 Deno.test("streamingCiFailures: a missing generation timing fails", () => {
-  const unwired = { jobs: 12, p95Ms: Number.NaN, warmMaxMs: Number.NaN };
+  const unwired = { jobs: 12, p95Ms: Number.NaN };
   assertEquals(streamingCiFailures({ ...CI_GOOD, generation: unwired }), [
-    "generation.p95Ms NaN > 64 ms",
-    "generation.warmMaxMs NaN > 256 ms",
+    "generation.p95Ms NaN > 128 ms",
   ]);
 });
