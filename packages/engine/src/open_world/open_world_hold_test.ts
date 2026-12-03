@@ -70,6 +70,21 @@ Deno.test("a body walking into a Chunk without colliders is held at the border",
   }
 });
 
+Deno.test("a jump past the neighbouring Chunks is a teleport, not a hold at the old border", async () => {
+  const { game, crate } = await stallRig();
+  try {
+    push(game, crate, 90);
+    assertEquals(game.openWorld.stats().holding, true);
+    // Game code writes the body 1 km ahead (a respawn): it must not be pulled back to x = 64.
+    crate.transform.position.x = 1_000;
+    frames(game, 2);
+    assertEquals(crate.transform.position.x, 1_000);
+    assertEquals(game.openWorld.stats().holding, false);
+  } finally {
+    game.stop();
+  }
+});
+
 Deno.test("the hold's re-request lifts a refusal of the stalled Chunk", async () => {
   const { game, link, crate } = await stallRig();
   try {

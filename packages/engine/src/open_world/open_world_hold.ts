@@ -1,9 +1,10 @@
 /**
  * Stalls (M13 §8.5, WLD-17) and the bounds' soft border (WLD-18), System `engine.openWorldHold`
  * (`postTick`, after the physics writeback): every locally simulated Entity with a dynamic body or
- * a Character Controller whose new position lies in a Chunk without colliders goes back to its
- * last position inside a Chunk with colliders, clamped 0.05 m inside the shared border, and loses
- * the velocity component toward the missing Chunk (a soft wall, never a fall). The Chunk is
+ * a Character Controller whose new position lies in a neighbouring Chunk without colliders goes
+ * back to its last position inside a Chunk with colliders, clamped 0.05 m inside the shared border,
+ * and loses the velocity component toward the missing Chunk (a soft wall, never a fall). A move
+ * further than the neighbouring Chunks is a teleport and is not held. The Chunk is
  * re-requested `now` and counted as a stall; after 300 ms of holding the Overlay shows the loading
  * hint, and a hold longer than 10 s logs TAE9027 once per Chunk. Owned Entities are clamped into
  * the bounds' soft border (TAE7504 once per Entity).
@@ -94,6 +95,12 @@ function holdEntity(
   const good = runtime.lastGood.get(entity.id);
   if (good === undefined) return false; // never stood in a built Chunk: the M12 spawn hold's case
   const from = { x: Math.floor(good[0] / CHUNK_SIZE_M), z: Math.floor(good[2] / CHUNK_SIZE_M) };
+  if (Math.abs(x - from.x) > 1 || Math.abs(z - from.z) > 1) {
+    // A jump past the neighbouring Chunks (a respawn or other direct write) is a teleport, as with
+    // `game.openWorld.teleport`: holding it would pull it back to a far border for good.
+    runtime.lastGood.delete(entity.id);
+    return false;
+  }
   // Soft wall: stay in the last good Chunk, 0.05 m inside the border it tried to cross.
   const minX = from.x * CHUNK_SIZE_M + HOLD_BORDER_INSET_M;
   const maxX = (from.x + 1) * CHUNK_SIZE_M - HOLD_BORDER_INSET_M;
