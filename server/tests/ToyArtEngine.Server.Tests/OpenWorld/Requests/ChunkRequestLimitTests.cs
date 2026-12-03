@@ -1,6 +1,7 @@
 using ToyArtEngine.Protocol;
 using ToyArtEngine.Server.Diagnostics;
 using ToyArtEngine.Server.OpenWorld;
+using ToyArtEngine.Server.Tests.Authority;
 using ToyArtEngine.Server.Tests.OpenWorld.Hosting;
 using ToyArtEngine.Server.World;
 using Xunit;
@@ -81,6 +82,37 @@ public sealed class ChunkRequestLimitTests
     }
 
     [Fact]
+    public async Task ChecksRunInOrderBoundsThenRangeThenQueue()
+    {
+        await using var kit = new OpenWorldKit(new OpenWorldSettings(StreamingRings.Default, new ChunkBounds(-20, -20, 20, 20), null));
+        var (player, client, room, _) = kit.Authority.Join(OpenWorldKit.World);
+        kit.Provider.Gate = new TaskCompletionSource();
+        var fill = new List<ChunkWant>();
+        for (var x = -3; x <= 3 && fill.Count < 32; x++)
+        {
+            for (var z = -3; z <= 3 && fill.Count < 32; z++)
+            {
+                fill.Add(OpenWorldKit.Want(x, z, ChunkDetail.Low, ChunkPriority.Ahead));
+            }
+        }
+
+        OpenWorldKit.Request(player, client, [.. fill]); // The queue is full now.
+        OpenWorldKit.Request(
+            player,
+            client,
+            OpenWorldKit.Want(30, 0, ChunkDetail.Low), // Outside the bounds and out of range: OutOfBounds.
+            OpenWorldKit.Want(9, 0, ChunkDetail.Low), // Out of range with a full queue: OutOfRange.
+            OpenWorldKit.Want(4, 4, ChunkDetail.Low)); // In range with a full queue: QueueFull.
+        kit.Authority.Tick(room);
+
+        Assert.Equal(
+            [(30, ChunkRefusalReason.OutOfBounds), (9, ChunkRefusalReason.OutOfRange), (4, ChunkRefusalReason.QueueFull)],
+            client.Messages.OfType<ChunkRefused>().Select(entry => (entry.ChunkX, entry.Reason)));
+        Assert.DoesNotContain(kit.Provider.Requests, request => request.Chunk.X is 30 or 9 || request.Chunk == new ChunkKey(4, 4));
+        kit.Provider.Gate.SetResult();
+    }
+
+    [Fact]
     public async Task RepeatedWantsMergeHigherDetailAndPriorityWin()
     {
         await using var kit = new OpenWorldKit();
@@ -94,6 +126,41 @@ public sealed class ChunkRequestLimitTests
         var want = Assert.Single(room.Members.Values.Single().ChunkQueue.Values);
         Assert.Equal((ChunkDetail.Full, ChunkPriority.Now, 3u, 9u), (want.Detail, want.Priority, want.KnownRevision, want.KnownEditSeq));
         Assert.Empty(client.Messages.OfType<ChunkRefused>());
+        kit.Provider.Gate.SetResult();
+    }
+
+    [Fact]
+    public async Task AMergedLowAndFullWantGetsBothReplies()
+    {
+        await using var kit = new OpenWorldKit();
+        var (player, client, room, _) = kit.Authority.Join(OpenWorldKit.World);
+        OpenWorldKit.Request(player, client, OpenWorldKit.Want(2, 1, ChunkDetail.Low, ChunkPriority.Ahead), OpenWorldKit.Want(2, 1, ChunkDetail.Full, ChunkPriority.Ahead));
+        await kit.SettleAsync(room);
+        kit.Authority.Tick(room);
+
+        Assert.Contains(client.Messages.OfType<ChunkSummary>(), summary => (summary.ChunkX, summary.ChunkZ) == (2, 1));
+        Assert.Contains(client.Messages.OfType<CriticalData>(), data => (data.ChunkX, data.ChunkZ) == (2, 1));
+        Assert.Empty(room.Members.Values.Single().ChunkQueue);
+    }
+
+    [Fact]
+    public async Task AQueuedWantDroppedAfterAMoveIsRefusedOutOfRange()
+    {
+        await using var kit = new OpenWorldKit();
+        var (player, client, room, _) = kit.Authority.Join(OpenWorldKit.World);
+        kit.Authority.Place(room, player, client, 10, 10, OpenWorldKit.World);
+        kit.Provider.Gate = new TaskCompletionSource(); // The want stays queued.
+        OpenWorldKit.Request(player, client, OpenWorldKit.Want(-5, 0, ChunkDetail.Low, ChunkPriority.Ahead), OpenWorldKit.Want(-5, 0, ChunkDetail.Full, ChunkPriority.Ahead));
+        kit.Authority.Tick(room);
+        client.Clear();
+
+        AuthorityKit.Post(player, client, kit.Authority.State(player.NetId, (5 * ChunkKey.ChunkSizeM) + 10, 10, level: OpenWorldKit.World, teleport: true));
+        kit.Authority.Tick(room);
+
+        var refused = client.Messages.OfType<ChunkRefused>().Where(entry => (entry.ChunkX, entry.ChunkZ) == (-5, 0)).ToList();
+        Assert.Equal([ChunkDetail.Full, ChunkDetail.Low], refused.Select(entry => entry.Detail));
+        Assert.All(refused, entry => Assert.Equal((ChunkRefusalReason.OutOfRange, ToyArtErrorCodes.ChunkRequestOutOfRange), (entry.Reason, entry.Code)));
+        Assert.Empty(room.Members.Values.Single().ChunkQueue);
         kit.Provider.Gate.SetResult();
     }
 

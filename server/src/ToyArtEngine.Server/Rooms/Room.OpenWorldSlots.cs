@@ -57,6 +57,7 @@ internal sealed partial class Room
 
         slot = new ChunkSlot(chunk, ++_nextSlotLoad) { Priority = priority };
         _slots[chunk] = slot;
+        _slotsChanged = true;
         _metrics.RecordOpenWorldChunks("loading", 1);
         StartSlotLoad(slot);
         return slot;
@@ -144,7 +145,7 @@ internal sealed partial class Room
         _metrics.RecordOpenWorldChunks(StateTag(slot.State), -1);
         _metrics.RecordOpenWorldChunks(StateTag(state), 1);
         slot.State = state;
-        _slotChanges++;
+        _slotsChanged = true;
         if (state == OpenWorldChunkState.Idle)
         {
             slot.IdleSinceMs = nowMs;

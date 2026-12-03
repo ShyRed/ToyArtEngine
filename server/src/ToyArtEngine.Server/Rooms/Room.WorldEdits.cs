@@ -199,9 +199,23 @@ internal sealed partial class Room
     private BrushChunk? BrushChunkOf(ChunkKey chunk) =>
         TryGetGeneratedHeights(chunk, out var samples, out var heights, out var names) ? new BrushChunk(samples, heights, TerrainEditsOf(chunk), names) : null;
 
+    /// <summary>
+    /// Sends a new op and keeps the Chunk's cached terrain sum current: a Kit Piece op leaves it as it
+    /// is, a terrain op adds to it, so a stroke does not sum the whole layer again.
+    /// </summary>
     private void BroadcastWorldEdit(EditOperation op)
     {
-        _terrainSums.Remove(op.Chunk);
+        var ops = EditLayerData.OpsOf(op.Chunk);
+        var before = ops.Count >= 2 ? ops[^2].Seq : 0;
+        if (_terrainSums.TryGetValue(op.Chunk, out var cached) && ops.Count > 0 && ReferenceEquals(ops[^1], op) && cached.Count == ops.Count - 1 && cached.LastSeq == before)
+        {
+            _terrainSums[op.Chunk] = new CachedTerrainSum(ops.Count, op.Seq, TerrainEditSums.Append(cached.Sum, op));
+        }
+        else
+        {
+            _terrainSums.Remove(op.Chunk);
+        }
+
         BroadcastEditOp(op);
     }
 

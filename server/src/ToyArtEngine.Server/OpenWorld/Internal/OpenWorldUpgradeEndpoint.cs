@@ -25,6 +25,9 @@ internal static class OpenWorldUpgradeEndpoint
     /// <summary>The most Chunks one request names.</summary>
     public const int MaxChunks = 4096;
 
+    /// <summary>The largest request body in bytes: <see cref="MaxChunks"/> entries of up to 64 bytes each.</summary>
+    public const int MaxBodyBytes = MaxChunks * 64;
+
     /// <summary>Maps the route. Called by MapToyArtEngine.</summary>
     /// <param name="endpoints">The application's endpoint route builder.</param>
     public static void Map(IEndpointRouteBuilder endpoints)
@@ -96,9 +99,33 @@ internal static class OpenWorldUpgradeEndpoint
     }
 
     private static int Coordinate(JsonElement entry, string name) =>
-        entry.ValueKind == JsonValueKind.Object && entry.TryGetProperty(name, out var value) && value.TryGetInt32(out var number)
+        entry.ValueKind == JsonValueKind.Object && entry.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var number)
             ? number
             : throw new FormatException($"every chunk needs an integer \"{name}\"");
+
+    /// <summary>The body, read up to <see cref="MaxBodyBytes"/>; a larger one is refused before it is buffered.</summary>
+    private static async Task<byte[]> ReadBodyAsync(HttpContext context)
+    {
+        if (context.Request.ContentLength > MaxBodyBytes)
+        {
+            throw new FormatException($"the body is larger than {MaxBodyBytes} bytes");
+        }
+
+        using var buffer = new MemoryStream();
+        var chunk = new byte[8192];
+        int read;
+        while ((read = await context.Request.Body.ReadAsync(chunk, context.RequestAborted).ConfigureAwait(false)) > 0)
+        {
+            if (buffer.Length + read > MaxBodyBytes)
+            {
+                throw new FormatException($"the body is larger than {MaxBodyBytes} bytes");
+            }
+
+            buffer.Write(chunk, 0, read);
+        }
+
+        return buffer.ToArray();
+    }
 
     private static async Task UpgradeAsync(HttpContext context)
     {
@@ -106,9 +133,7 @@ internal static class OpenWorldUpgradeEndpoint
         IReadOnlyList<ChunkKey>? chunks;
         try
         {
-            using var buffer = new MemoryStream();
-            await context.Request.Body.CopyToAsync(buffer, context.RequestAborted).ConfigureAwait(false);
-            chunks = ParseChunks(buffer.ToArray());
+            chunks = ParseChunks(await ReadBodyAsync(context).ConfigureAwait(false));
         }
         catch (FormatException exception)
         {

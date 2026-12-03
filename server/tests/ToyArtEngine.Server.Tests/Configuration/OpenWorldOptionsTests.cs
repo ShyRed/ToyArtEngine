@@ -21,6 +21,7 @@ public sealed class OpenWorldOptionsTests
 
         Assert.Equal(TimeSpan.FromSeconds(120), openWorld.ChunkEvictAfter);
         Assert.Equal((1, 1, 32, 4, 256), (openWorld.ActivationRadius, openWorld.RequestSlack, openWorld.MaxQueuedRequests, openWorld.MaxChunkRepliesPerTick, openWorld.CompactEvery));
+        Assert.Equal((32, 16384), (openWorld.ChunkSlotsPerSecond, openWorld.MaxChunkSlots));
         Assert.Equal(("Players", 10, 32.0), (openWorld.EditPermission, openWorld.EditsPerSecond, openWorld.MaxBrushRadius));
         Assert.Equal((true, 16384, 4), (options.Realtime.Bandwidth.Enabled, options.Realtime.Bandwidth.BytesPerSecond, options.Realtime.DistantUpdateInterval));
         Assert.Empty(OpenWorldOptionsValidation.Collect(options));
@@ -38,6 +39,8 @@ public sealed class OpenWorldOptionsTests
                 ActivationRadius = 5,
                 RequestSlack = -1,
                 MaxQueuedRequests = 0,
+                ChunkSlotsPerSecond = 0,
+                MaxChunkSlots = 63,
                 MaxChunkRepliesPerTick = 65,
                 CompactEvery = 15,
                 EditPermission = "Everyone",
@@ -51,7 +54,7 @@ public sealed class OpenWorldOptionsTests
         Assert.Equal(
             [
                 "OpenWorld:ChunkEvictAfter", "OpenWorld:ActivationRadius", "OpenWorld:RequestSlack", "OpenWorld:MaxQueuedRequests",
-                "OpenWorld:MaxChunkRepliesPerTick", "OpenWorld:CompactEvery", "OpenWorld:EditPermission", "OpenWorld:EditsPerSecond",
+                "OpenWorld:ChunkSlotsPerSecond", "OpenWorld:MaxChunkSlots", "OpenWorld:MaxChunkRepliesPerTick", "OpenWorld:CompactEvery", "OpenWorld:EditPermission", "OpenWorld:EditsPerSecond",
                 "OpenWorld:MaxBrushRadius",
             ],
             paths);

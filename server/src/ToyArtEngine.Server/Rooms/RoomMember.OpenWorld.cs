@@ -27,17 +27,24 @@ internal sealed class QueuedChunkWant
     /// <summary>How urgent (<c>now</c> wins over <c>ahead</c> when merged).</summary>
     public ChunkPriority Priority { get; private set; }
 
+    /// <summary>
+    /// A <c>low</c> and a <c>full</c> want were merged: the client waits for both a Chunk Summary and the
+    /// full reply, so both are sent (and both refused).
+    /// </summary>
+    public bool AlsoLow { get; private set; }
+
     /// <summary>The client's known Critical Data revision (0 = none).</summary>
     public uint KnownRevision { get; private set; }
 
     /// <summary>The client's last applied edit seq (0 = none).</summary>
     public uint KnownEditSeq { get; private set; }
 
-    /// <summary>Merges a repeated want: the higher detail and priority win, the known values are the latest.</summary>
+    /// <summary>Merges a repeated want: the higher detail and priority win (a merged <c>low</c> is kept in <see cref="AlsoLow"/>), the known values are the latest.</summary>
     /// <param name="want">The repeated want.</param>
     public void Merge(ChunkWant want)
     {
         ArgumentNullException.ThrowIfNull(want);
+        AlsoLow |= Detail != want.Detail;
         Detail = Detail == ChunkDetail.Full || want.Detail == ChunkDetail.Full ? ChunkDetail.Full : ChunkDetail.Low;
         Priority = Priority == ChunkPriority.Now || want.Priority == ChunkPriority.Now ? ChunkPriority.Now : ChunkPriority.Ahead;
         KnownRevision = want.KnownRevision;
@@ -53,6 +60,12 @@ internal sealed partial class RoomMember
 
     /// <summary>Chunks whose later ops and revisions this member receives (answered <c>full</c> wants).</summary>
     public HashSet<ChunkKey> Subscriptions { get; } = [];
+
+    /// <summary>Tokens for new Chunk slots this member's requests may start (SEC-17); -1 until first used.</summary>
+    public double SlotTokens { get; set; } = -1;
+
+    /// <summary>When <see cref="SlotTokens"/> was last refilled, in Room ms.</summary>
+    public long SlotTokensAtMs { get; set; }
 
     /// <summary>The Snapshot and Chunk reply send budget (ADR 0091).</summary>
     public SendBudget Budget { get; } = new();

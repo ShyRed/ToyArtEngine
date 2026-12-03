@@ -194,6 +194,7 @@ internal sealed partial class Room
 
         _metrics.RecordOpenWorldChunks(StateTag(slot.State), -1);
         _slots.Remove(chunk);
+        _slotsChanged = true;
     }
 
     /// <summary>Brings the Chunk index up to date at most once per Tick (eviction checks and removals read it).</summary>

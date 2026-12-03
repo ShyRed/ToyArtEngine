@@ -50,7 +50,7 @@ internal sealed partial class Room
 
         SetSlotCritical(slot, command.Revision, command.Result, data);
         _terrainSums.Remove(command.Chunk);
-        _slotChanges++;
+        _slotsChanged = true;
         foreach (var member in _members.Values)
         {
             if (member.Subscriptions.Contains(command.Chunk) && member.Client is { } client)

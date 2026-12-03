@@ -55,6 +55,29 @@ public sealed class TerrainEditRoomTests
     }
 
     [Fact]
+    public async Task TheCachedSumGrowsWithEachStrokeAndKitPiecesKeepIt()
+    {
+        await using var kit = new GameplayTestKit();
+        var (_, _, room) = kit.Join();
+        room.OpenWorldChunks = new FakeOpenWorldChunks().ActivateAround(1);
+        var chunk = new ChunkKey(0, 0);
+        var stroke = new ToyArtEngine.Server.Gameplay.Internal.WorldEdits.BrushStroke(TerrainBrushMode.Raise, 10_000, 10_000, 3000, 250, 0, "");
+
+        room.TerrainEdit(stroke);
+        var first = room.TerrainEditsOf(chunk);
+        room.EditLayers.PlaceKitPiece(chunk, new KitPieceCell("kit.hedge", 2, 1, 3, 0, 4, "fence", 2));
+        Assert.Same(first, room.TerrainEditsOf(chunk)); // A Kit Piece op does not touch the terrain sum.
+
+        room.TerrainEdit(stroke with { CenterXMm = 11_000 });
+        room.TerrainEdit(stroke with { Mode = TerrainBrushMode.Lower, CenterZMm = 9_000 });
+        var incremental = room.TerrainEditsOf(chunk)!;
+
+        var full = ToyArtEngine.Server.Gameplay.Internal.WorldEdits.TerrainEditSums.Sum(room.ChunkEditLayers.Resync(chunk, 0).Ops)!;
+        Assert.Equal(full.HeightDeltasMm, incremental.HeightDeltasMm);
+        Assert.Equal(250, first!.HeightDeltasMm[(10 * 65) + 10]); // The earlier sum was not changed in place.
+    }
+
+    [Fact]
     public async Task ARoomOnALevelSculptsItsLevelsChunkAndEveryMemberGetsTheOps()
     {
         await using var kit = new CriticalRoomKit();

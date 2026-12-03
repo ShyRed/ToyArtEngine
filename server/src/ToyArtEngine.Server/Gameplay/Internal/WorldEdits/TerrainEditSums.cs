@@ -43,6 +43,37 @@ internal static class TerrainEditSums
         return deltas is null ? null : new TerrainEditSum(samples, deltas, paint!);
     }
 
+    /// <summary>
+    /// <paramref name="sum"/> plus one more op, as a new sum (the old one may still be read): O(samples²)
+    /// instead of summing every op of the Chunk again.
+    /// </summary>
+    /// <param name="sum">The sum so far, or null when the Chunk had no terrain ops.</param>
+    /// <param name="op">The op that was appended.</param>
+    /// <returns>The new sum; <paramref name="sum"/> itself for a non-terrain or mismatched op.</returns>
+    public static TerrainEditSum? Append(TerrainEditSum? sum, EditOperation op)
+    {
+        ArgumentNullException.ThrowIfNull(op);
+        if (op.Kind != EditOpKind.Terrain || op.Terrain is not { } terrain || terrain.Samples < 2)
+        {
+            return sum;
+        }
+
+        if (sum is null)
+        {
+            return Sum([op]);
+        }
+
+        if (terrain.Samples != sum.Samples)
+        {
+            return sum;
+        }
+
+        var deltas = (int[])sum.HeightDeltasMm.Clone();
+        var paint = new Dictionary<int, string>(sum.Paint);
+        Add(deltas, paint, terrain);
+        return new TerrainEditSum(sum.Samples, deltas, paint);
+    }
+
     /// <summary>Adds one delta to a running sum.</summary>
     /// <param name="deltas">Summed heights by sample index.</param>
     /// <param name="paint">Painted material by sample index.</param>
