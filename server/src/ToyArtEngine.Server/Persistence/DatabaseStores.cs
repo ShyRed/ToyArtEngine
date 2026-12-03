@@ -15,14 +15,31 @@ namespace ToyArtEngine.Server.Persistence;
 internal sealed class DatabaseWorldStore(EditOpRepository editOps, WorldEntityRepository entities, EditChunkRepository? editChunks = null) : IWorldStore
 {
     /// <inheritdoc/>
-    public async Task<ChunkStoreData> LoadChunkAsync(string worldId, ChunkKey chunk, CancellationToken cancellationToken)
+    public Task<ChunkStoreData> LoadChunkAsync(string worldId, ChunkKey chunk, CancellationToken cancellationToken) =>
+        LoadChunkAsync(worldId, chunk, ChunkLoadOptions.None, cancellationToken);
+
+    /// <inheritdoc/>
+    public async Task<ChunkStoreData> LoadChunkAsync(string worldId, ChunkKey chunk, ChunkLoadOptions options, CancellationToken cancellationToken)
     {
+        ArgumentNullException.ThrowIfNull(options);
         try
         {
             var ops = await editOps.ListChunkAsync(worldId, chunk, cancellationToken).ConfigureAwait(false);
             var row = editChunks is null ? null : await editChunks.GetAsync(worldId, chunk, cancellationToken).ConfigureAwait(false);
             var states = await entities.ListChunkAsync(worldId, chunk, cancellationToken).ConfigureAwait(false);
+            var homed = ChunkStoreData.HomedStableIds(ops, options.StableIds);
+            homed.ExceptWith(states.Select(state => state.StableId));
+            if (homed.Count > 0)
+            {
+                states = [.. states, .. await entities.ListByStableIdsAsync(worldId, homed, cancellationToken).ConfigureAwait(false)];
+            }
+
             var lastSeq = Math.Max(row?.LastSeq ?? 0, ops.Count > 0 ? ops[^1].Seq : 0);
+            if (options.ReserveSeqs && editChunks is not null)
+            {
+                lastSeq = await editChunks.ReserveSeqsAsync(worldId, chunk, lastSeq + ChunkStoreData.ReservedSeqGap, TimeProvider.System.GetUtcNow(), cancellationToken).ConfigureAwait(false);
+            }
+
             var info = new EditChunkInfo(lastSeq, row?.CompactedThrough ?? 0, ops.Count);
             return new ChunkStoreData(chunk, ops, info, row?.Revision ?? ChunkStoreData.FirstRevision, states);
         }

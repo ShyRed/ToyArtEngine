@@ -30,7 +30,7 @@ internal sealed class PersistenceCommitter(SqliteDatabase database) : IPersisten
 
         foreach (var op in batch.EditOps)
         {
-            await EditOpRepository.InsertAsync(transaction, batch.WorldId, op, now, cancellationToken).ConfigureAwait(false);
+            await EditOpRepository.InsertAsync(transaction, batch.WorldId, op, now, replace: !batch.StrictEditSeqs, cancellationToken).ConfigureAwait(false);
         }
 
         // Compactions after the new ops: a folded layer replaces every row of its Chunk (M13 §13.5).

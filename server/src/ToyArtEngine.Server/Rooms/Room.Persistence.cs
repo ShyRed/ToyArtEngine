@@ -198,6 +198,7 @@ internal sealed partial class Room
         if (!command.Succeeded)
         {
             Revert(flight);
+            NoteEvictionBatchFailed(command.BatchId);
         }
 
         flight.Completion?.TrySetResult(command.Succeeded);

@@ -46,6 +46,51 @@ internal sealed class WorldEntityRepository(SqliteDatabase database)
         return await ReadEntitiesAsync(command, cancellationToken).ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// The persisted states of <paramref name="stableIds"/>, wherever they are filed (an Open World
+    /// Chunk load reads the Entities homed in its Chunk, M13 §11.2), ordered by Stable ID.
+    /// </summary>
+    /// <param name="worldId">The Game World id.</param>
+    /// <param name="stableIds">The Stable IDs.</param>
+    /// <param name="cancellationToken">Cancels the read.</param>
+    /// <returns>The states that exist.</returns>
+    public async Task<IReadOnlyList<PersistedEntity>> ListByStableIdsAsync(string worldId, IReadOnlyCollection<string> stableIds, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(stableIds);
+        if (stableIds.Count == 0)
+        {
+            return [];
+        }
+
+        await using var connection = await database.OpenAsync(cancellationToken).ConfigureAwait(false);
+        await using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT stable_id, prefab, chunk_x, chunk_z, x, y, z, qx, qy, qz, qw, components
+            FROM world_entities WHERE world_id = $worldId AND stable_id IN (SELECT value FROM json_each($stableIds)) ORDER BY stable_id;
+            """;
+        SqliteValues.Add(command, "$worldId", worldId);
+        SqliteValues.Add(command, "$stableIds", JsonArray(stableIds));
+        return await ReadEntitiesAsync(command, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>A JSON array of strings (one parameter for <c>json_each</c>, no SQL built from values).</summary>
+    private static string JsonArray(IEnumerable<string> values)
+    {
+        var buffer = new System.Buffers.ArrayBufferWriter<byte>();
+        using (var writer = new System.Text.Json.Utf8JsonWriter(buffer))
+        {
+            writer.WriteStartArray();
+            foreach (var value in values)
+            {
+                writer.WriteStringValue(value);
+            }
+
+            writer.WriteEndArray();
+        }
+
+        return System.Text.Encoding.UTF8.GetString(buffer.WrittenSpan);
+    }
+
     private static async Task<IReadOnlyList<PersistedEntity>> ReadEntitiesAsync(SqliteCommand command, CancellationToken cancellationToken)
     {
         await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);

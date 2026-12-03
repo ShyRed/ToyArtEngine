@@ -177,12 +177,6 @@ internal sealed partial class Room
                 }
             }
         }
-
-        foreach (var failed in _slots.Values.Where(slot => slot.Failed && slot.State != OpenWorldChunkState.Loading).ToList())
-        {
-            FlushBeforeEviction(); // A failed slot is dropped at once; the next want loads it again (TAE8959).
-            RemoveSlot(failed);
-        }
     }
 
     private static CriticalPriority PriorityOf(ChunkPriority priority) => priority == ChunkPriority.Now ? CriticalPriority.Now : CriticalPriority.Ahead;
@@ -209,10 +203,11 @@ internal sealed partial class Room
                 continue;
             }
 
-            var settings = LevelInfo.NetworkedEntities.FirstOrDefault(entry => entry.StableId == state.StableId)?.Settings ?? PrefabNetworkingOf(state.Prefab);
+            var settings = LevelEntity(state.StableId)?.Settings ?? PrefabNetworkingOf(state.Prefab);
             if (settings is { Persist: true } && SpawnNetworked(state.StableId, state.Prefab, state.Position, state.Rotation, settings, state.Components, CurrentTimeMs) is not null)
             {
                 apply.Add(state);
+                NoteSpawnedFromState(state.StableId);
             }
         }
 

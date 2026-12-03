@@ -64,8 +64,7 @@ public sealed class OpenWorldEditWiringTests
         OpenWorldKit.Release(subscriber.Player, Edited);
         kit.Authority.Tick(room);
         kit.Authority.Wait(120_000);
-        kit.Authority.Tick(room);
-        Assert.False(room.ChunkSlots.ContainsKey(Edited));
+        Assert.True(kit.TickUntilEvicted(room, Edited));
         subscriber.Client.Clear();
         OpenWorldKit.Request(subscriber.Player, subscriber.Client, OpenWorldKit.Want(Edited.X, Edited.Z));
         await kit.Authority.TickUntilAsync(room, () => subscriber.Client.Messages.OfType<ChunkEdits>().Any());

@@ -135,6 +135,27 @@ internal sealed class OpenWorldKit : IAsyncDisposable
     public Task SettleAsync(Room room) =>
         Authority.TickUntilAsync(room, () => room.ChunkSlots.Values.All(slot => slot.State != OpenWorldChunkState.Loading));
 
+    /// <summary>
+    /// Ticks, a second of server time apart, until <paramref name="chunk"/>'s slot is gone (a due slot
+    /// waits for the next periodic flush and the writer's confirmation), at most 30 s of server time.
+    /// </summary>
+    /// <returns>True when the slot was evicted.</returns>
+    public bool TickUntilEvicted(Room room, ChunkKey chunk)
+    {
+        for (var second = 0; second <= 30; second++)
+        {
+            Authority.Tick(room);
+            if (!room.ChunkSlots.ContainsKey(chunk))
+            {
+                return true;
+            }
+
+            Authority.Wait(1_000);
+        }
+
+        return false;
+    }
+
     /// <inheritdoc/>
     public async ValueTask DisposeAsync()
     {

@@ -74,8 +74,12 @@ internal sealed partial class Room
         string[] removals = [.. _unsavedRemovals];
         _unsavedRemovals.Clear();
         var batch = new PersistenceBatch(
-            PersistenceBatch.NextId(), WorldId, entities, removals, EditLayerData.TakeUnsaved(), [.. saves.Select(save => save.Save)], OnBatchCommitted);
+            PersistenceBatch.NextId(), WorldId, entities, removals, EditLayerData.TakeUnsaved(), [.. saves.Select(save => save.Save)], OnBatchCommitted)
+        {
+            StrictEditSeqs = HostsOpenWorld,
+        };
         Enqueue(new InFlightBatch(batch, ServerTick, entityMarks, saves, completion));
+        NoteEvictionFlush();
     }
 
     /// <summary>The member's Player save goes to the writer at once (leave, grace end; §10.5) when it changed since the last one.</summary>

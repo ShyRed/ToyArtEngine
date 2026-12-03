@@ -54,9 +54,9 @@ internal sealed class GeneratorPins(GeneratorPinRepository pins, ICriticalRecipe
         var chunkPins = await pins.GetChunkPinsAsync(worldId, chunk, cancellationToken).ConfigureAwait(false);
         foreach (var step in steps.CriticalSteps)
         {
-            if (chunkPins.TryGetValue(step.Id, out var version))
+            if (chunkPins.TryGetValue(step.Id, out var chunkPin) && (chunkPin.Generator.Length == 0 || chunkPin.Generator == step.Generator))
             {
-                resolved[step.Id] = version;
+                resolved[step.Id] = chunkPin.Version; // A pin of another Generator (the step switched) does not apply, as for world pins.
             }
             else if (world.TryGetValue(step.Id, out var pin) && pin.Generator == step.Generator)
             {

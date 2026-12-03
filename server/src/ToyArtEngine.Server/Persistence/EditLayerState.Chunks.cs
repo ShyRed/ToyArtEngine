@@ -18,6 +18,7 @@ internal sealed partial class EditLayerState
     private readonly Dictionary<ChunkKey, uint> _lastSeqs = [];
     private readonly Dictionary<ChunkKey, uint> _compactedThrough = [];
     private readonly Dictionary<ChunkKey, int> _newSinceCompaction = [];
+    private readonly Dictionary<ChunkKey, HashSet<string>> _placedByChunk = [];
 
     /// <summary>Every Chunk that holds ops, in x, then z order.</summary>
     public IEnumerable<ChunkKey> Chunks => _chunks.Keys;
@@ -94,25 +95,48 @@ internal sealed partial class EditLayerState
         _newSinceCompaction[chunk] = OpsOf(chunk).Count(op => op.Seq > compactedThrough);
     }
 
-    /// <summary>Forgets one Chunk (its slot was evicted after its records went to the writer); unsaved ops stay queued.</summary>
+    /// <summary>
+    /// Forgets one Chunk's ops (its slot was evicted after its records were written); unsaved ops stay
+    /// queued. Its last seq and the home Chunks of its Stable IDs are kept: a later op of the Chunk or
+    /// of one of its Entities never reuses a seq or lands in another Chunk, even before the Chunk loads
+    /// again (M13 §11.2).
+    /// </summary>
     /// <param name="chunk">The Chunk.</param>
     public void EvictChunk(ChunkKey chunk)
     {
         _chunks.Remove(chunk);
-        _lastSeqs.Remove(chunk);
         _compactedThrough.Remove(chunk);
         _newSinceCompaction.Remove(chunk);
         _all = null;
-        foreach (var id in _placed.Where(entry => entry.Value == chunk).Select(entry => entry.Key).ToList())
+        if (_placedByChunk.Remove(chunk, out var placed))
         {
-            _placed.Remove(id);
-        }
-
-        foreach (var id in _homes.Where(entry => entry.Value == chunk).Select(entry => entry.Key).ToList())
-        {
-            _homes.Remove(id);
+            foreach (var id in placed)
+            {
+                _placed.Remove(id);
+            }
         }
     }
+
+    /// <summary>True when an op of <paramref name="chunk"/> waits for the writer.</summary>
+    /// <param name="chunk">The Chunk.</param>
+    /// <returns>Whether the Chunk has unsaved ops.</returns>
+    public bool HasUnsaved(ChunkKey chunk)
+    {
+        foreach (var op in _unsaved)
+        {
+            if (op.Chunk == chunk)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>True when the state remembers a last seq of <paramref name="chunk"/> (it held ops of it since it was created).</summary>
+    /// <param name="chunk">The Chunk.</param>
+    /// <returns>Whether the last seq is known.</returns>
+    public bool KnowsLastSeq(ChunkKey chunk) => _lastSeqs.ContainsKey(chunk);
 
     /// <summary>
     /// Swaps a folded layer in (M13 §13.5): the Chunk's ops up to <paramref name="compactedThrough"/>
@@ -127,16 +151,10 @@ internal sealed partial class EditLayerState
         ArgumentNullException.ThrowIfNull(folded);
         var later = OpsOf(chunk).Where(op => op.Seq > compactedThrough).ToList();
         var lastSeq = LastSeq(chunk);
-        var homes = _homes.Where(entry => entry.Value == chunk).ToList();
-        EvictChunk(chunk);
+        EvictChunk(chunk); // Homes stay: every later op of a folded Entity still files under its first Chunk.
         foreach (var op in folded.Concat(later))
         {
             Add(op);
-        }
-
-        foreach (var (id, home) in homes)
-        {
-            _homes.TryAdd(id, home); // Every later op of a folded Entity still files under its first Chunk.
         }
 
         _lastSeqs[chunk] = Math.Max(lastSeq, LastSeq(chunk));
@@ -150,6 +168,31 @@ internal sealed partial class EditLayerState
         if (op.Seq > LastSeq(op.Chunk))
         {
             _lastSeqs[op.Chunk] = op.Seq;
+        }
+    }
+
+    private void NotePlaced(string stableId, ChunkKey chunk)
+    {
+        if (_placed.TryGetValue(stableId, out var previous) && _placedByChunk.TryGetValue(previous, out var old))
+        {
+            old.Remove(stableId);
+        }
+
+        _placed[stableId] = chunk;
+        if (!_placedByChunk.TryGetValue(chunk, out var ids))
+        {
+            ids = new HashSet<string>(StringComparer.Ordinal);
+            _placedByChunk[chunk] = ids;
+        }
+
+        ids.Add(stableId);
+    }
+
+    private void NoteRemoved(string stableId)
+    {
+        if (_placed.Remove(stableId, out var chunk) && _placedByChunk.TryGetValue(chunk, out var ids))
+        {
+            ids.Remove(stableId);
         }
     }
 

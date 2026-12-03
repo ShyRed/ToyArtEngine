@@ -89,6 +89,36 @@ internal sealed class EditChunkRepository(SqliteDatabase database)
     }
 
     /// <summary>
+    /// Moves a Chunk's <c>last_seq</c> on to at least <paramref name="lastSeq"/> (a Chunk's first load
+    /// in a Room reserves seqs, M13 §13.5), creating its row when it has none; never moves it back.
+    /// </summary>
+    /// <param name="worldId">The Game World id.</param>
+    /// <param name="chunk">The Chunk.</param>
+    /// <param name="lastSeq">The reserved last seq.</param>
+    /// <param name="updatedAt">The write time.</param>
+    /// <param name="cancellationToken">Cancels the write.</param>
+    /// <returns>The stored last seq after the write.</returns>
+    public async Task<uint> ReserveSeqsAsync(string worldId, ChunkKey chunk, uint lastSeq, DateTimeOffset updatedAt, CancellationToken cancellationToken)
+    {
+        await using var connection = await database.OpenAsync(cancellationToken).ConfigureAwait(false);
+        await using var command = connection.CreateCommand();
+        command.CommandText = """
+            INSERT INTO edit_chunks (world_id, chunk_x, chunk_z, last_seq, compacted_through, op_count, revision, updated_at)
+            VALUES ($worldId, $chunkX, $chunkZ, $lastSeq, 0,
+              (SELECT COUNT(*) FROM edit_ops WHERE world_id = $worldId AND chunk_x = $chunkX AND chunk_z = $chunkZ), 1, $updatedAt)
+            ON CONFLICT (world_id, chunk_x, chunk_z) DO UPDATE SET
+              last_seq = MAX(edit_chunks.last_seq, excluded.last_seq), updated_at = excluded.updated_at
+            RETURNING last_seq;
+            """;
+        SqliteValues.Add(command, "$worldId", worldId);
+        SqliteValues.Add(command, "$chunkX", chunk.X);
+        SqliteValues.Add(command, "$chunkZ", chunk.Z);
+        SqliteValues.Add(command, "$lastSeq", (long)lastSeq);
+        SqliteValues.Add(command, "$updatedAt", SqliteValues.FormatTime(updatedAt));
+        return (uint)(long)(await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) ?? (long)lastSeq);
+    }
+
+    /// <summary>
     /// Records a Chunk's Edit Layer state after ops were written: <c>last_seq</c> never goes back,
     /// <c>compacted_through</c> takes <paramref name="compactedThrough"/> when given, and
     /// <c>op_count</c> is recounted from <c>edit_ops</c>. The revision is kept (1 for a new row).

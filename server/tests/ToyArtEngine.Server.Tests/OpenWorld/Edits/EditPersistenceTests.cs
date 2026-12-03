@@ -50,6 +50,37 @@ public sealed class EditPersistenceTests
     };
 
     [Fact]
+    public async Task AnOpenWorldBatchFailsInsteadOfReplacingAStoredOp()
+    {
+        using var temp = Migrated();
+        await CommitAsync(temp, [Terrain(1)]);
+        var batch = new PersistenceBatch(PersistenceBatch.NextId(), WorldId, [], [], [KitPiece(1)], [], null) { StrictEditSeqs = true };
+
+        await Assert.ThrowsAnyAsync<Exception>(() => new PersistenceCommitter(temp.Database).CommitAsync(batch, Now, Token));
+
+        Assert.Equal(EditOpKind.Terrain, Assert.Single((await Store(temp).LoadChunkAsync(WorldId, Chunk, Token)).Ops).Kind);
+    }
+
+    [Fact]
+    public async Task AFirstLoadReservesSeqsAndReadsTheStatesOfItsPlacedEntitiesWhereverTheyAreFiled()
+    {
+        using var temp = Migrated();
+        var place = new EditOperation(Chunk, 2, EditOpKind.Place, "crate-1", "prefab.crate", new Vector3d(130, 0, -10), QuaternionD.Identity, new Dictionary<string, byte[]>());
+        await CommitAsync(temp, [Terrain(1), place]);
+        var moved = new PersistedEntity("crate-1", "prefab.crate", new ChunkKey(5, 5), new Vector3d(330, 0, 330), QuaternionD.Identity, new Dictionary<string, byte[]>());
+        var lamp = new PersistedEntity("lamp-1", "prefab.lamp", new ChunkKey(6, 6), new Vector3d(400, 0, 400), QuaternionD.Identity, new Dictionary<string, byte[]>());
+        await new PersistenceCommitter(temp.Database).CommitAsync(new PersistenceBatch(PersistenceBatch.NextId(), WorldId, [moved, lamp], [], [], [], null), Now, Token);
+
+        var loaded = await Store(temp).LoadChunkAsync(WorldId, Chunk, new ChunkLoadOptions(["lamp-1"], ReserveSeqs: true), Token);
+        var again = await Store(temp).LoadChunkAsync(WorldId, Chunk, Token);
+
+        Assert.Equal(2 + ChunkStoreData.ReservedSeqGap, loaded.Info.LastSeq);
+        Assert.Equal(2 + ChunkStoreData.ReservedSeqGap, again.Info.LastSeq); // Stored: a crash cannot hand out the skipped seqs again.
+        Assert.Equal(["crate-1", "lamp-1"], loaded.Entities.Select(entity => entity.StableId).Order(StringComparer.Ordinal));
+        Assert.Equal("crate-1", Assert.Single(again.Entities).StableId); // Placed by the Chunk: always read.
+    }
+
+    [Fact]
     public async Task TerrainAndKitPieceOpsRoundTripThroughTheChunkLoad()
     {
         using var temp = Migrated();
@@ -146,6 +177,6 @@ public sealed class EditPersistenceTests
         Assert.Equal(new EditChunkInfo(3, 2, 1), loaded.Info);
         Assert.Equal(2u, loaded.Revision);
         Assert.Equal(new WorldGeneratorPin("terrain", "terrain", 1), Assert.Single(await pins.ListWorldAsync(WorldId, Token)));
-        Assert.Equal(2, (await pins.GetChunkPinsAsync(WorldId, Chunk, Token))["terrain"]);
+        Assert.Equal(2, (await pins.GetChunkPinsAsync(WorldId, Chunk, Token))["terrain"].Version);
     }
 }
