@@ -11,6 +11,7 @@ import { captureLogs } from "@toyart/core";
 import type { LevelDocument } from "@toyart/world";
 import type { BrowserGame } from "../game.ts";
 import type { EditorExtensionLike } from "../project.ts";
+import { createOpenWorldFacade } from "../open_world/open_world_facade.ts";
 import { createEditorHost, EDITOR_HOLD_REASON, loadEditorExtensions } from "./editor_host.ts";
 
 const extension: EditorExtensionLike = { kind: "editorExtension", name: "doors" };
@@ -124,4 +125,22 @@ Deno.test("criticalPreview forwards the setting to game.critical.preview (M12 §
   assertEquals(await host.criticalPreview(setting), { ok: true, code: "", revision: 1 });
   assertEquals(await host.criticalPreview(null), { ok: true, code: "", revision: 2 });
   assertEquals(previews, [setting, null]);
+});
+
+Deno.test("host.openWorld wraps game.openWorld (M13 §16.2): inactive outside an Open World", async () => {
+  const fake = fakeGame();
+  Object.assign(fake.game, {
+    openWorld: createOpenWorldFacade({} as never),
+    room: { worldId: null },
+    actions: { localize: () => "" },
+  });
+  const { host } = await createEditorHost({
+    game: fake.game,
+    container: {} as HTMLElement,
+    project: undefined,
+    hot: null,
+    devBuild: true,
+  });
+  assertEquals([host.openWorld.active, host.openWorld.worldId], [false, ""]);
+  assertEquals(host.openWorld.chunks(), []);
 });

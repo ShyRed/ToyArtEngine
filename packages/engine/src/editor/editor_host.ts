@@ -23,6 +23,11 @@ import {
   type LevelRecipeSettingData,
   setWorkingLevelRecipe,
 } from "../critical/critical_runtime.ts";
+import {
+  createEditorOpenWorld,
+  editorOpenWorldSource,
+  type EngineEditorOpenWorld,
+} from "./editor_open_world.ts";
 
 /** The Editor Host as the engine builds it (the editor's `EditorHost` is its structural twin). */
 export interface EngineEditorHost {
@@ -70,6 +75,8 @@ export interface EngineEditorHost {
    * locally.
    */
   setWorkingLevelRecipe(setting: LevelRecipeSettingData | null | undefined, levelId?: string): void;
+  /** M13 §16.2: the Open World seam of the Terrain brush and the World Map (`game.openWorld`). */
+  readonly openWorld: EngineEditorOpenWorld;
 }
 
 /** What {@link createEditorHost} builds the host from. */
@@ -172,6 +179,7 @@ export async function createEditorHost(source: EditorHostSource): Promise<Editor
       levelId === undefined
         ? setWorkingLevelRecipe(game.world, setting)
         : setWorkingLevelRecipe(game.world, setting, levelId),
+    openWorld: createEditorOpenWorld(editorOpenWorldSource(game)),
   };
   return {
     host,

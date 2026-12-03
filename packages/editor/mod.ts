@@ -50,6 +50,7 @@ export type {
   EditorChunkInfo,
   EditorOpenWorldSeam,
   TerrainBrushInput,
+  TerrainEditResult,
 } from "./src/open_world_seam.ts";
 export type { EditorSession } from "./src/session/editor_session.ts";
 export type { TestRunControl } from "./src/session/test_run.ts";

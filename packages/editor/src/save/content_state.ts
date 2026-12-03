@@ -12,6 +12,7 @@ import { createLayerTools, type LayerTools } from "../layers/layer_tools.ts";
 import { accountSignedIn } from "../session/mode.ts";
 import { workingDocument } from "../session/working_document.ts";
 import type { PrefabIsolation } from "../prefab_editing/prefab_isolation.ts";
+import { terrainBrushState } from "../terrain_brush/terrain_brush_state.ts";
 import { collectProblems, type EditorProblem, PROBLEMS_DEBOUNCE_MS } from "../problems/problems.ts";
 import { contentTools } from "./content_tools.ts";
 import {
@@ -122,7 +123,10 @@ function createContentState(context: ContentContext): ContentState {
   const draft = signal<Draft | null>(null);
   const settings = (): LevelSettings => workingDocument(host.world).settings;
   const refreshProblems = () => {
-    problems.value = collectProblems(host.world, host.registry, host.assets, settings());
+    problems.value = [
+      ...collectProblems(host.world, host.registry, host.assets, settings()),
+      ...terrainBrushState(session).problems.peek(), // M13 §16.1: refused brushes
+    ];
   };
 
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -130,6 +134,7 @@ function createContentState(context: ContentContext): ContentState {
     // Rerun after commands and loads: both change these signals.
     void session.dirty.value;
     void session.base.value;
+    void terrainBrushState(session).problems.value;
     void (session.commands as { sinceSave?: ReadonlySignal<number> }).sinceSave?.value;
     clearTimeout(timer);
     timer = setTimeout(refreshProblems, PROBLEMS_DEBOUNCE_MS);
