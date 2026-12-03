@@ -241,7 +241,7 @@ export const realtimeErrorTemplates = {
     what: (p) =>
       `The server refused the ${p.detail} request for Chunk ${p.chunk}: ${p.reason} (${p.code}).`,
     why: () =>
-      "The server checks every Chunk request against the Open World's bounds, the Player's Streaming Rings and the connection's queue (M13 §12.1); after outOfBounds, outOfRange or notOpenWorld the Chunk is not asked for again until the ring centre moves, after unavailable or queueFull it is asked for again after a back-off.",
+      "The server checks every Chunk request against the Open World's bounds, the Player's Streaming Rings and the connection's queue (M13 §12.1); after outOfBounds or notOpenWorld the Chunk is not asked for again until the ring centre moves, after unavailable, queueFull or outOfRange it is asked for again after a back-off.",
     fix: () =>
       "Request only Chunks inside the bounds and rings OpenWorldInfo advertises, and keep fewer requests outstanding; outOfRange usually means the Player moved faster than the server saw.",
   }),

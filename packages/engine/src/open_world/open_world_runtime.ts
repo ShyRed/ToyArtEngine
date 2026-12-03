@@ -135,6 +135,8 @@ export interface OpenWorldRuntime {
   holding: boolean;
   /** Tick the current hold began (-1: none); the hint shows after 300 ms. */
   holdSince: number;
+  /** Last Tick an Entity was held (-1: none); gaps up to `HOLD_GAP_TICKS` keep the hold going. */
+  lastHeldTick: number;
   /**
    * The last position (x, y, z) of each held-capable Entity inside a Chunk with colliders; typed
    * arrays, so the per-Tick copy allocates nothing.
@@ -177,6 +179,7 @@ export function openWorldRuntimeOf(world: World): OpenWorldRuntime {
       stalls: 0,
       holding: false,
       holdSince: -1,
+      lastHeldTick: -1,
       lastGood: new Map(),
       frozen: new Map(),
       waiters: [],

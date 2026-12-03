@@ -5,7 +5,8 @@
  * back to its last position inside a Chunk with colliders, clamped 0.05 m inside the shared border,
  * and loses the velocity component toward the missing Chunk (a soft wall, never a fall). A move
  * further than the neighbouring Chunks is a teleport and is not held. The Chunk is
- * re-requested `now` and counted as a stall; after 300 ms of holding the Overlay shows the loading
+ * re-requested `now` and counted as a stall; after 300 ms of holding (gaps of up to
+ * {@link HOLD_GAP_TICKS} Ticks included) the Overlay shows the loading
  * hint, and a hold longer than 10 s logs TAE9027 once per Chunk. Owned Entities are clamped into
  * the bounds' soft border (TAE7504 once per Entity).
  *
@@ -33,6 +34,12 @@ export const HOLD_BORDER_INSET_M = 0.05;
 export const LOADING_HINT_DELAY_MS = 300;
 /** Holding a Chunk longer than this logs TAE9027, ms. */
 export const STALL_WARNING_MS = 10_000;
+/**
+ * Ticks without a hold that still count as one hold for the loading hint (about 166 ms): a Player
+ * pressing against the wall now and then, or a slow device that runs several Ticks per Frame while
+ * the position is written once per Frame, must not make the hint flicker or never appear.
+ */
+export const HOLD_GAP_TICKS = 10;
 /** Ticks between re-requests of a stalled Chunk. */
 const REREQUEST_EVERY_TICKS = 60;
 
@@ -63,11 +70,16 @@ export function holdOpenWorld(
     record.stallSince = -1; // the next hold at this Chunk is a new stall
     record.stallWarned = false;
   }
-  if (held && runtime.holdSince < 0) runtime.holdSince = time.tick;
-  if (!held) runtime.holdSince = -1;
+  if (held) {
+    if (runtime.holdSince < 0) runtime.holdSince = time.tick;
+    runtime.lastHeldTick = time.tick;
+  } else if (runtime.holdSince >= 0 && time.tick - runtime.lastHeldTick > HOLD_GAP_TICKS) {
+    runtime.holdSince = -1;
+  }
   runtime.holding = held;
-  const heldMs = held ? (time.tick - runtime.holdSince) * time.fixedDelta * 1000 : 0;
-  updateLoadingHint(world, held && heldMs >= LOADING_HINT_DELAY_MS);
+  const holdGoesOn = runtime.holdSince >= 0;
+  const heldMs = holdGoesOn ? (time.tick - runtime.holdSince) * time.fixedDelta * 1000 : 0;
+  updateLoadingHint(world, holdGoesOn && heldMs >= LOADING_HINT_DELAY_MS);
 }
 
 /** Holds or clamps one Entity; true when it was held at a Chunk border. */

@@ -194,8 +194,8 @@ built-in Game Actions `EditKitPiece` (112) and `EditTerrain` (113). Guide:
   unanswered; `release(keys)`; `known(key)` (revision and last edit seq, sent again on resume and
   rejoin so the server answers only what changed; a rejoin of the same Game World keeps the Critical
   Data); `info`; `withhold(key, on)` for stall tests. A refusal logs TAE8121 (rate-limited per
-  reason): `outOfBounds`, `outOfRange` and `notOpenWorld` stick until `clearRefused()` or
-  `retry(wants)`; `unavailable` and `queueFull` are requested again after `CHUNK_RETRY_DELAY_MS`
+  reason): `outOfBounds` and `notOpenWorld` stick until `clearRefused()` or `retry(wants)`;
+  `unavailable`, `queueFull` and `outOfRange` are requested again after `CHUNK_RETRY_DELAY_MS`
   (2 s), doubling up to `CHUNK_RETRY_MAX_DELAY_MS` (30 s).
 - Stores (Resources): `criticalData` holds full Chunks by key with an LRU of 64 released Chunks;
   `chunkSummaries` (`ChunkSummaryStore`, 17-sample low-detail terrain with revision and edit seq);

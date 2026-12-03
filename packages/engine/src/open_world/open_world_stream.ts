@@ -12,9 +12,9 @@
  *    `whenSettled` waiters are served; the Frame's requests and releases are flushed as one
  *    message each.
  *
- * A refused Chunk (outOfBounds, outOfRange) stays refused (no new wants) until the ring centre
- * moves; then every refused or failed Chunk a ring still wants is requested again. Transient
- * refusals (unavailable, queueFull) never show as refused: `client.chunks` retries them after a
+ * A refused Chunk (outOfBounds) stays refused (no new wants) until the ring centre moves; then
+ * every refused or failed Chunk a ring still wants is requested again. Transient refusals
+ * (unavailable, queueFull, outOfRange) never show as refused: `client.chunks` retries them after a
  * back-off, and the hold re-requests a stalled Chunk with `retry`, which lifts any refusal.
  *
  * Loads with the generation code. Internal module.

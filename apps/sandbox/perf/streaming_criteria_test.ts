@@ -53,8 +53,8 @@ Deno.test("streamingCiFailures: within the CI headroom passes, at the limits too
   assertEquals(streamingCiFailures(CI_GOOD), []);
   assertEquals(
     streamingCiFailures({
-      activation: { p95Ms: 2, overBudgetFrames: 0 },
-      generation: { jobs: 1, p95Ms: 16, warmMaxMs: 64 },
+      activation: { p95Ms: 3, overBudgetFrames: 0 },
+      generation: { jobs: 1, p95Ms: 64, warmMaxMs: 256 },
     }),
     [],
   );
@@ -70,14 +70,14 @@ Deno.test("streamingCiFailures: a flight that generated nothing fails, not passe
 Deno.test("streamingCiFailures: names every exceeded gate", () => {
   assertEquals(
     streamingCiFailures({
-      activation: { p95Ms: 2.5, overBudgetFrames: 1 },
-      generation: { jobs: 30, p95Ms: 17, warmMaxMs: 80 },
+      activation: { p95Ms: 3.5, overBudgetFrames: 1 },
+      generation: { jobs: 30, p95Ms: 65, warmMaxMs: 300 },
     }),
     [
-      "activation.p95Ms 2.5 > 2 ms",
+      "activation.p95Ms 3.5 > 3 ms",
       "1 Frame(s) started a unit over budget",
-      "generation.p95Ms 17 > 16 ms",
-      "generation.warmMaxMs 80 > 64 ms",
+      "generation.p95Ms 65 > 64 ms",
+      "generation.warmMaxMs 300 > 256 ms",
     ],
   );
 });
@@ -85,7 +85,7 @@ Deno.test("streamingCiFailures: names every exceeded gate", () => {
 Deno.test("streamingCiFailures: a missing generation timing fails", () => {
   const unwired = { jobs: 12, p95Ms: Number.NaN, warmMaxMs: Number.NaN };
   assertEquals(streamingCiFailures({ ...CI_GOOD, generation: unwired }), [
-    "generation.p95Ms NaN > 16 ms",
-    "generation.warmMaxMs NaN > 64 ms",
+    "generation.p95Ms NaN > 64 ms",
+    "generation.warmMaxMs NaN > 256 ms",
   ]);
 });

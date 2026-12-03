@@ -2,9 +2,11 @@
  * Refused Chunk requests of one connection (M13 §7.1, §11.2, §18): the part of
  * {@link RealtimeChunks} that remembers what the server refused and when to ask again.
  *
- * - `outOfBounds`, `outOfRange` and `notOpenWorld` stick: the Chunk's wants are dropped until
- *   `clearSticky()` (the ring centre moved) or `lift()` (the hold re-requests a stalled Chunk).
- * - `unavailable` (a store load or generation failed) and `queueFull` are transient: the Chunk backs
+ * - `outOfBounds` and `notOpenWorld` stick: the Chunk's wants are dropped until `clearSticky()`
+ *   (the ring centre moved) or `lift()` (the hold re-requests a stalled Chunk).
+ * - `unavailable` (a store load or generation failed), `queueFull` and `outOfRange` (the server
+ *   checks the range against the Player position it has seen, which lags behind a teleport) are
+ *   transient: the Chunk backs
  *   off for {@link CHUNK_RETRY_DELAY_MS}, doubled after every further transient refusal up to
  *   {@link CHUNK_RETRY_MAX_DELAY_MS}, and then `onRetry` asks for it again. An answer resets the
  *   delay.
@@ -28,8 +30,15 @@ export const CHUNK_RETRY_DELAY_MS = 2_000;
 /** The back-off never waits longer than this, ms (TUNED). */
 export const CHUNK_RETRY_MAX_DELAY_MS = 30_000;
 
-/** Refusals the server may answer differently next time without the Player moving. */
-const TRANSIENT_REASONS: ReadonlySet<ChunkRefusalReason> = new Set(["unavailable", "queueFull"]);
+/**
+ * Refusals the server may answer differently next time without the ring centre moving: `outOfRange`
+ * too, because right after a teleport the request can reach the server before the new position.
+ */
+const TRANSIENT_REASONS: ReadonlySet<ChunkRefusalReason> = new Set([
+  "unavailable",
+  "queueFull",
+  "outOfRange",
+]);
 
 /** What {@link ChunkRefusals} needs from its owner. */
 export interface ChunkRefusalsContext {

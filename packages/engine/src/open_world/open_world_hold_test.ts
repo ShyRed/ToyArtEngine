@@ -9,7 +9,8 @@ import { assert, assertEquals } from "@std/assert";
 import { captureLogs } from "@toyart/core";
 import type { HeadlessGame } from "../../mod.ts";
 import { openWorldChunk, openWorldTestGame } from "./test_support.ts";
-import { HOLD_BORDER_INSET_M } from "./open_world_hold.ts";
+import { HOLD_BORDER_INSET_M, HOLD_GAP_TICKS } from "./open_world_hold.ts";
+import { openWorldRuntimeOf } from "./open_world_runtime.ts";
 
 function frames(game: HeadlessGame, count: number): void {
   for (let i = 0; i < count; i++) game.step(1);
@@ -80,6 +81,29 @@ Deno.test("a jump past the neighbouring Chunks is a teleport, not a hold at the 
     frames(game, 2);
     assertEquals(crate.transform.position.x, 1_000);
     assertEquals(game.openWorld.stats().holding, false);
+  } finally {
+    game.stop();
+  }
+});
+
+Deno.test("a hold with short gaps (a push in one Tick of each 5) is one hold for the hint", async () => {
+  const { game, crate } = await stallRig();
+  try {
+    push(game, crate, 90); // at the border
+    frames(game, HOLD_GAP_TICKS + 1); // the first hold is over
+    const runtime = openWorldRuntimeOf(game.world);
+    let since = -1;
+    for (let frame = 0; frame < 8; frame++) {
+      crate.rigidBody.velocity.x = 60; // one Tick moves it 1 m: into the neighbour, held
+      frames(game, 1);
+      crate.rigidBody.velocity.x = 0; // the Frame's other 4 Ticks hold nothing
+      frames(game, 4);
+      if (frame === 0) since = runtime.holdSince;
+      assert(since >= 0, "the first write starts a hold");
+      assertEquals(runtime.holdSince, since, `frame ${frame}: the 4 Ticks without a hold keep it`);
+    }
+    frames(game, HOLD_GAP_TICKS + 1);
+    assertEquals(runtime.holdSince, -1, "a longer gap ends the hold");
   } finally {
     game.stop();
   }

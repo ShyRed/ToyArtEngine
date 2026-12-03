@@ -136,5 +136,6 @@ export function deactivate(
   runtime.budget = null;
   runtime.holding = false;
   runtime.holdSince = -1;
+  runtime.lastHeldTick = -1;
   resolveSettled(runtime);
 }

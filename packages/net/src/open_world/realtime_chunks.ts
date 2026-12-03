@@ -12,10 +12,11 @@
  * - Flow control: at most {@link MAX_OUTSTANDING_CHUNK_REQUESTS} wants, and never more than the
  *   server's `OpenWorldInfo.maxQueuedRequests`, wait for an answer: a `full` want is answered by its
  *   first `ChunkEdits`, a `low` want by `ChunkSummary`, either by `ChunkRefused`.
- * - A refusal logs TAE8121 (rate-limited per reason; `chunk_refusals.ts`). `outOfBounds`,
- *   `outOfRange` and `notOpenWorld` mark the Chunk refused: its wants are dropped until
- *   `clearRefused()` (the engine calls it when the ring centre moves) or `retry()`. `unavailable`
- *   and `queueFull` are transient: the Chunk is asked for again after a back-off.
+ * - A refusal logs TAE8121 (rate-limited per reason; `chunk_refusals.ts`). `outOfBounds` and
+ *   `notOpenWorld` mark the Chunk refused: its wants are dropped until `clearRefused()` (the engine
+ *   calls it when the ring centre moves) or `retry()`. `unavailable`, `queueFull` and `outOfRange`
+ *   (the server's view of the Player lags behind a teleport) are transient: the Chunk is asked for
+ *   again after a back-off.
  * - Released Chunks keep their Critical Data, Edit Layer and summary in an LRU of
  *   `RELEASED_CHUNK_CACHE_SIZE` (`released_chunks.ts`), so a return trip needs no new download.
  * - On resume and on rejoining the same Game World every wanted Chunk is requested again; joining
@@ -191,7 +192,7 @@ export class RealtimeChunks {
   }
 
   /**
-   * True when the server refused the Chunk (outOfBounds, outOfRange, notOpenWorld) since the last
+   * True when the server refused the Chunk (outOfBounds, notOpenWorld) since the last
    * `clearRefused()` or `retry()`; a transiently refused Chunk is not refused, it backs off.
    */
   isRefused(key: ChunkKey): boolean {

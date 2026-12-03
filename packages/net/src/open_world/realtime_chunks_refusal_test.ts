@@ -1,6 +1,6 @@
 /**
  * M13 §7.1, §8.5, §11.2 and §18 over the real client and the fake server's Open World Room: an
- * `unavailable` or `queueFull` refusal is retried after a back-off that doubles, with no ring centre
+ * `unavailable`, `queueFull` or `outOfRange` refusal is retried after a back-off that doubles, with no ring centre
  * move; `retry()` lifts a sticky refusal and sends the want; flow control never keeps more wants
  * outstanding than the server's `maxQueuedRequests`.
  *
@@ -47,7 +47,7 @@ function refuseFirst(rig: FakeRealtimeRig, reason: ChunkRefusalReason, times: nu
     want.chunkX === 1 && want.chunkZ === 0 && refused++ < times ? reason : null;
 }
 
-for (const reason of ["unavailable", "queueFull"] as const) {
+for (const reason of ["unavailable", "queueFull", "outOfRange"] as const) {
   Deno.test(`a ${reason} refusal is asked for again after the back-off, the centre unmoved`, async () => {
     const { rig, client } = await openWorld();
     try {
@@ -90,7 +90,7 @@ Deno.test("the back-off doubles while the Chunk stays unavailable", async () => 
 Deno.test("retry() lifts a sticky refusal and sends the want (the hold's re-request)", async () => {
   const { rig, client } = await openWorld();
   try {
-    refuseFirst(rig, "outOfRange", 1);
+    refuseFirst(rig, "outOfBounds", 1);
     const want = { key: { x: 1, z: 0 }, detail: "full", priority: "now" } as const;
     client.chunks.request([want]);
     await flushed(rig, client);
