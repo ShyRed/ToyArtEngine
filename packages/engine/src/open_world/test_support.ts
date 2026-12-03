@@ -68,6 +68,24 @@ export class TestLink implements OpenWorldLink {
     else this.withheld.delete(`${key.x},${key.z}`);
   }
 
+  /** Chunks the test marks refused ("x,z"). */
+  readonly refused = new Set<string>();
+  flushes = 0;
+  clears = 0;
+
+  flush(): void {
+    this.flushes++;
+  }
+
+  isRefused(key: ChunkKey): boolean {
+    return this.refused.has(`${key.x},${key.z}`);
+  }
+
+  clearRefused(): void {
+    this.clears++;
+    this.refused.clear();
+  }
+
   /** Every Chunk requested so far, "x,z:detail:priority". */
   requested(): string[] {
     return this.requests.flat().map((w) => `${w.key.x},${w.key.z}:${w.detail}:${w.priority}`);

@@ -73,6 +73,16 @@ public sealed class OpenWorldEditWiringTests
     }
 
     [Fact]
+    public async Task AJoiningMemberGetsNoWholeWorldEditOps()
+    {
+        await using var kit = new OpenWorldKit();
+        var (_, client, room, _) = kit.Authority.Join(OpenWorldKit.World);
+        kit.Authority.Tick(room, 3);
+
+        Assert.Empty(client.Messages.OfType<EditOps>()); // Each Chunk's layer comes with its ChunkEdits (§12.2).
+    }
+
+    [Fact]
     public async Task AnUpgradePushesTheNewRevisionToSubscribers()
     {
         await using var kit = new OpenWorldKit();

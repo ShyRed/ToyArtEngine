@@ -65,6 +65,8 @@ import {
   criticalJobInput,
   type CriticalSignature,
   criticalStoreOf,
+  editLayersOf,
+  type EditLayersView,
   newCriticalSignature,
   refreshCriticalSignature,
   summaryJobInput,
@@ -145,6 +147,7 @@ export class RecipeContent {
   #critical: CriticalDataStore | undefined | null = null;
   /** The `chunkSummaries` Resource (M13), looked up once like `#critical`. */
   #summaries: ChunkSummaryView | undefined | null = null;
+  #layers: EditLayersView | undefined | null = null;
   /** The World's avoid sources of the current check Frame (shared by the Entities checking). */
   #sources: { frame: number; list: AvoidSource[] } = { frame: -1, list: [] };
 
@@ -289,6 +292,7 @@ export class RecipeContent {
       tracked.entity.criticalInput,
       this.#criticalStore(),
       this.#summaryStore(),
+      this.#layerStore(),
     );
     if (critical === null) return AWAITING_CRITICAL;
     if (critical || changed || tracked.signature === AWAITING_CRITICAL) {
@@ -340,6 +344,11 @@ export class RecipeContent {
     return this.#summaries;
   }
 
+  #layerStore(): EditLayersView | undefined {
+    if (this.#layers === null) this.#layers = editLayersOf(this.#context.world);
+    return this.#layers;
+  }
+
   #submit(tracked: Tracked, signature: string): void {
     const { entity } = tracked;
     const id = entity.id;
@@ -369,7 +378,7 @@ export class RecipeContent {
       ? summaryJobInput(summary.terrain, lowDetailTerrainStep(library.get(component.recipe)))
       : chunk === undefined
       ? undefined
-      : criticalJobInput(chunk);
+      : criticalJobInput(chunk, this.#layerStore());
     const job: GenerationJob = {
       kind: "recipe",
       recipe: component.recipe,

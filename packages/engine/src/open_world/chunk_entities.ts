@@ -11,7 +11,7 @@
 
 import { getLogger, type World } from "@toyart/core";
 import { freezeBody } from "@toyart/physics";
-import { CHUNK_SIZE_M } from "@toyart/world";
+import { CHUNK_SIZE_M, type ChunkKey } from "@toyart/world";
 import { realtimeGlueOf } from "../net/realtime_glue.ts";
 import type { ChunkEntities, ChunkRecord, OpenWorldRuntime } from "./open_world_runtime.ts";
 
@@ -99,3 +99,19 @@ export function setContentDetail(record: ChunkRecord, detail: "render" | "simula
     if (marker !== undefined && marker.detail !== detail) marker.detail = detail;
   }
 }
+
+/**
+ * Chunk LOD (M13 §10.2, WLD-10): the content's Recipe Entity runs with mesh lod 1 (and half its
+ * decor) in the render ring at distance 2 or more from the ring centre, else lod 0. Render
+ * regenerates when the lod changes.
+ */
+export function setContentLod(record: ChunkRecord, center: ChunkKey): void {
+  const input = record.content.recipeEntity?.criticalInput;
+  if (input === undefined) return;
+  const distance = Math.max(Math.abs(record.key.x - center.x), Math.abs(record.key.z - center.z));
+  const lod = record.desired === "render" && distance >= CHUNK_LOD_DISTANCE ? 1 : 0;
+  if (input.lod !== lod) input.lod = lod;
+}
+
+/** Ring distance from which render-ring Chunks draw with Chunk LOD 1 (TUNED). */
+export const CHUNK_LOD_DISTANCE = 2;

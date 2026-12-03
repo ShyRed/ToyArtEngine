@@ -9,7 +9,11 @@
  *    time of the last Tick's streamed colliders as carried time; at most one `colliders` unit per
  *    Frame; a unit is never split;
  * 4. Chunks with nothing built that no ring wants are forgotten; `onChunk` listeners and
- *    `whenSettled` waiters are served.
+ *    `whenSettled` waiters are served; the Frame's requests and releases are flushed as one
+ *    message each.
+ *
+ * A refused Chunk stays refused (no new wants) until the ring centre moves; then every refused
+ * Chunk a ring still wants is requested again.
  *
  * Loads with the generation code. Internal module.
  *
@@ -23,6 +27,7 @@ import type { ChunkKey } from "@toyart/world";
 import { readLevelRecipeSetting } from "../critical/critical_setting.ts";
 import { type ChunkUnitInputs, nextUnit, runUnit } from "./chunk_units.ts";
 import { queueChunkBundle } from "./chunk_bundles.ts";
+import { setContentLod } from "./chunk_entities.ts";
 import { recenterFocus } from "./recenter.ts";
 import {
   builtStateOf,
@@ -49,6 +54,7 @@ export function streamOpenWorld(
   log: Logger,
 ): void {
   followFocus(world, runtime, link, characters, cameras);
+  retryRefusals(runtime, link);
   const sources = openWorldSourcesOf(world);
   const store = sources.criticalData(world);
   const summaries = sources.summaries(world);
@@ -67,6 +73,27 @@ export function streamOpenWorld(
   updateSea(world, runtime);
   reportChunkChanges(runtime);
   resolveSettled(runtime);
+  link.flush();
+}
+
+/** When the ring centre moved: forget refusals and request every refused Chunk a ring wants again. */
+function retryRefusals(runtime: OpenWorldRuntime, link: OpenWorldLink): void {
+  const center = runtime.streamer!.center;
+  const id = `${center.x},${center.z}`;
+  if (id === runtime.refusalCenter) return;
+  runtime.refusalCenter = id;
+  link.clearRefused();
+  wants.length = 0;
+  for (const record of runtime.order) {
+    if (record.data !== "refused" || record.desired === "unloaded") continue;
+    wants.push({
+      key: record.key,
+      detail: record.desired === "lowDetail" ? "low" : "full",
+      priority: record.desired === "simulate" ? "now" : "ahead",
+    });
+    record.data = "requested";
+  }
+  if (wants.length > 0) link.request(wants);
 }
 
 /** Step 1: the streamer follows the focus; transitions become requests and releases. */
@@ -133,6 +160,8 @@ function readData(
       : record.data;
   } else if (store?.failure(record.key) !== undefined) {
     record.data = "failed";
+  } else if (record.data === "requested" && link.isRefused(record.key)) {
+    record.data = "refused";
   }
   const layer = layers?.get(record.key) ?? null;
   record.editSeq = layer?.lastSeq ?? known?.editSeq ?? record.editSeq;
@@ -173,6 +202,7 @@ function runUnits(
     if (unit === "colliders") collidersAllowed = false;
   }
   budget.end();
+  for (const record of runtime.order) setContentLod(record, center);
 }
 
 let sortCenter: ChunkKey = { x: 0, z: 0 };

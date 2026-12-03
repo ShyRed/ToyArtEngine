@@ -3,7 +3,8 @@
  * the Chunk's outputs from the `criticalData` Resource, by step id, with every typed array copied
  * so the job can transfer them to a worker while the store keeps its own. Since M13 a low-detail
  * Entity (`criticalInput.detail: "low"`, §8.3) runs from the `chunkSummaries` Resource's 17-sample
- * terrain when there is one. Three-free.
+ * terrain when there is one, and a full one applies the Chunk's Edit Layer terrain deltas from the
+ * `editLayers` Resource (so sculpted terrain re-dresses). Three-free.
  *
  * @module
  */
@@ -31,6 +32,8 @@ export interface CriticalSignature {
   /** Since M13: the Chunk Summary's revision and edit seq (-1: built from full data). */
   summaryRevision: number;
   summaryEditSeq: number;
+  /** Since M13: the version of the Chunk's Edit Layer the terrain was edited with (-1: none). */
+  layerVersion: number;
   /** Appended to the signature ("" without `criticalInput`). */
   key: string;
 }
@@ -46,6 +49,7 @@ export function newCriticalSignature(): CriticalSignature {
     lod: 0,
     summaryRevision: -1,
     summaryEditSeq: -1,
+    layerVersion: -1,
     key: "",
   };
 }
@@ -71,6 +75,7 @@ export function refreshCriticalSignature(
   marker: CriticalMarker | undefined,
   store: CriticalDataStore | undefined,
   summaries?: ChunkSummaryView,
+  layers?: EditLayersView,
 ): boolean | null {
   if (marker === undefined) {
     if (state.key === "") return false;
@@ -88,10 +93,12 @@ export function refreshCriticalSignature(
   const dataRevision = data?.revision ?? -1;
   const summaryRevision = summary?.revision ?? -1;
   const summaryEditSeq = summary?.editSeq ?? -1;
+  const layerVersion = data === undefined ? -1 : layerOf(layers, x, z)?.version ?? -1;
   if (
     state.key !== "" && state.x === x && state.z === z && state.revision === marker.revision &&
     state.data === dataRevision && state.detail === detail && state.lod === lod &&
-    state.summaryRevision === summaryRevision && state.summaryEditSeq === summaryEditSeq
+    state.summaryRevision === summaryRevision && state.summaryEditSeq === summaryEditSeq &&
+    state.layerVersion === layerVersion
   ) return false;
   state.x = x;
   state.z = z;
@@ -101,10 +108,12 @@ export function refreshCriticalSignature(
   state.lod = lod;
   state.summaryRevision = summaryRevision;
   state.summaryEditSeq = summaryEditSeq;
+  state.layerVersion = layerVersion;
+  const edits = layerVersion < 0 ? "" : `,edits${layerVersion}`;
   const extra = detail === "full" && lod === 0
     ? ""
     : `,${detail},lod${lod},summary${summaryRevision}.${summaryEditSeq}`;
-  state.key = `|critical:${x},${z},${state.revision},${state.data}${extra}`;
+  state.key = `|critical:${x},${z},${state.revision},${state.data}${extra}${edits}`;
   return true;
 }
 
@@ -161,10 +170,50 @@ export function criticalStoreOf(world: World): CriticalDataStore | undefined {
   return registered ? world.resource("criticalData") : undefined;
 }
 
-/** `input.critical` of a job: the Chunk's outputs by step id, typed arrays copied. */
-export function criticalJobInput(chunk: CriticalChunk): Record<string, CriticalOutputData> {
+/** What render reads of the `editLayers` Resource (M13 §7.2; `@toyart/net` registers it). */
+export interface EditLayersView {
+  get(key: { readonly x: number; readonly z: number }): { readonly version: number } | null;
+  /** The terrain with the Chunk's summed deltas and paint (the input itself without edits). */
+  editedTerrain(
+    key: { readonly x: number; readonly z: number },
+    terrain: TerrainField,
+  ): TerrainField;
+}
+
+/** The Edit Layer of (x, z), or null. */
+function layerOf(
+  layers: EditLayersView | undefined,
+  x: number,
+  z: number,
+): { readonly version: number } | null {
+  if (layers === undefined) return null;
+  SUMMARY_KEY.x = x;
+  SUMMARY_KEY.z = z;
+  return layers.get(SUMMARY_KEY);
+}
+
+/** The World's `editLayers` Resource, or undefined when no Plugin registered it. */
+export function editLayersOf(world: World): EditLayersView | undefined {
+  const registered = world.registry.resources().some((entry) => entry.name === "editLayers");
+  if (!registered) return undefined;
+  return (world as unknown as { resource(name: string): EditLayersView }).resource("editLayers");
+}
+
+/**
+ * `input.critical` of a job: the Chunk's outputs by step id, typed arrays copied; terrain outputs
+ * carry the Chunk's Edit Layer terrain edits when `layers` has a layer for it.
+ */
+export function criticalJobInput(
+  chunk: CriticalChunk,
+  layers?: EditLayersView,
+): Record<string, CriticalOutputData> {
   const out: Record<string, CriticalOutputData> = {};
-  for (const step of chunk.outputs) out[step.stepId] = copyOutput(step.output);
+  for (const step of chunk.outputs) {
+    const output = step.output;
+    out[step.stepId] = output.kind === "terrain" && layers !== undefined
+      ? { kind: "terrain", data: copyTerrain(layers.editedTerrain(chunk.chunk, output.data)) }
+      : copyOutput(output);
+  }
   return out;
 }
 

@@ -84,7 +84,13 @@ Deno.test("full data builds content, then colliders, at most one colliders unit 
     assertEquals(kindsOf(game, 0, 0), ["kitGrid", "kitGrid", "levelRecipe", "object"]);
     const recipe = chunkEntities(game, 0, 0).find((e) => e.recipe !== undefined)!;
     assertEquals(recipe.streamedChunk, { x: 0, z: 0, detail: "render" });
-    assertEquals(recipe.criticalInput, { chunkX: 0, chunkZ: 0, revision: 1, detail: "full" });
+    assertEquals(recipe.criticalInput, {
+      chunkX: 0,
+      chunkZ: 0,
+      revision: 1,
+      detail: "full",
+      lod: 0,
+    });
     assertEquals(recipe.transform!.position, { x: 32, y: 0, z: 32 });
     assertEquals(recipe.uid, undefined, "never saved");
     assertEquals(game.openWorld.chunk({ x: 0, z: 0 })?.state, "render");
@@ -275,6 +281,44 @@ Deno.test("teleport outside the bounds throws TAE9026; inside it resets the ring
       link.requested().every((r) => Number(r.split(",")[0]) <= 2),
       "nothing outside the bounds is requested",
     );
+  } finally {
+    game.stop();
+  }
+});
+
+Deno.test("a refused Chunk is flagged, flushed once per Frame, and requested again when the centre moves", async () => {
+  const { game, link, focus } = await focusedRig();
+  try {
+    game.step(1);
+    assertEquals(link.flushes, 1);
+    link.refused.add("1,0");
+    game.step(1);
+    assertEquals(game.openWorld.chunk({ x: 1, z: 0 })?.data, "refused");
+    assertEquals(link.flushes, 2);
+    link.requests.length = 0;
+
+    focus.transform!.position = { x: 32 + 64 + 20, y: 0, z: 32 }; // Past the 16 m hysteresis of Chunk (1, 0).
+    game.step(1);
+    assertEquals(game.openWorld.center, { x: 1, z: 0 });
+    assert(link.clears >= 2, "refusals cleared on the centre move");
+    assert(link.requested().includes("1,0:full:now"), link.requested().join(" "));
+    assertEquals(game.openWorld.chunk({ x: 1, z: 0 })?.data, "requested");
+  } finally {
+    game.stop();
+  }
+});
+
+Deno.test("render-ring Chunks two or more Chunks from the centre draw with Chunk LOD 1", async () => {
+  const { game, store } = await focusedRig({ rings: { simulate: 0, render: 2, lowDetail: 3 } });
+  try {
+    game.step(1);
+    store.set(openWorldChunk(0, 0));
+    store.set(openWorldChunk(1, 0));
+    store.set(openWorldChunk(2, 0));
+    frames(game, 4);
+    const lodOf = (x: number) =>
+      chunkEntities(game, x, 0).find((e) => e.recipe !== undefined)?.criticalInput?.lod;
+    assertEquals([lodOf(0), lodOf(1), lodOf(2)], [0, 0, 1]);
   } finally {
     game.stop();
   }

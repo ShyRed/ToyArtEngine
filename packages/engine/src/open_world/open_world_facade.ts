@@ -21,6 +21,7 @@ import {
   isSettled,
   openWorldRuntimeOf,
 } from "./open_world_runtime.ts";
+import type { GenerationStats } from "../generation/generation_facade.ts";
 import { openWorldSourcesOf } from "./open_world_sources.ts";
 import type { GameOpenWorldFacade, OpenWorldStats } from "./open_world_types.ts";
 
@@ -136,25 +137,19 @@ function openWorldStats(world: World): OpenWorldStats {
 }
 
 /**
- * Reads the Generation Pool's per-job worker time (`game.generation.stats().jobMs`, M13 §8.6,
- * stream E) defensively: a number (the last job) or `{ jobs, lastMs, maxMs }`; absent: unchanged.
+ * Reads the Generation Pool's per-job worker time (`game.generation.stats().jobMs`, M13 §8.6:
+ * `{ last, max, jobs }`); absent (no pool yet): unchanged.
  */
 function readGenerationTiming(
   world: World,
   out: { jobs: number; lastMs: number; maxMs: number },
 ): void {
-  const stats = generationStatsOf(world);
-  const jobMs = (stats as { readonly jobMs?: unknown } | null)?.jobMs;
-  if (typeof jobMs === "number") {
-    if (jobMs !== out.lastMs) out.jobs++;
-    out.lastMs = jobMs;
-    out.maxMs = Math.max(out.maxMs, jobMs);
-  } else if (jobMs !== null && typeof jobMs === "object") {
-    const timing = jobMs as { jobs?: unknown; lastMs?: unknown; maxMs?: unknown };
-    if (typeof timing.jobs === "number") out.jobs = timing.jobs;
-    if (typeof timing.lastMs === "number") out.lastMs = timing.lastMs;
-    if (typeof timing.maxMs === "number") out.maxMs = timing.maxMs;
-  }
+  const stats = generationStatsOf(world) as GenerationStats | null;
+  const jobMs = stats?.jobMs;
+  if (jobMs === undefined) return;
+  out.jobs = jobMs.jobs;
+  out.lastMs = jobMs.last;
+  out.maxMs = jobMs.max;
 }
 
 /** Set by the Game handle: `game.generation.stats` of the World. */

@@ -126,6 +126,8 @@ export interface OpenWorldRuntime {
   /** Generation timing of Open World jobs (from `game.generation.stats().jobMs`). */
   readonly generation: { jobs: number; lastMs: number; maxMs: number };
   readonly unknownRecipes: Set<string>;
+  /** The ring centre refusals were last cleared for ("x,z"; "" before the first update). */
+  refusalCenter: string;
 }
 
 const runtimes = new WeakMap<World, OpenWorldRuntime>();
@@ -159,6 +161,7 @@ export function openWorldRuntimeOf(world: World): OpenWorldRuntime {
       sea: null,
       generation: { jobs: 0, lastMs: 0, maxMs: 0 },
       unknownRecipes: new Set(),
+      refusalCenter: "",
     };
     runtimes.set(world, runtime);
   }

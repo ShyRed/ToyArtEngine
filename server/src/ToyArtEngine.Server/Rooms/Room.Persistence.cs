@@ -238,6 +238,12 @@ internal sealed partial class Room
             return;
         }
 
+        if (HostsOpenWorld)
+        {
+            member.EditOpsSynced = true; // M13 §12.2: each Chunk's layer comes with its ChunkEdits reply.
+            return;
+        }
+
         var all = EditLayerData.All;
         var index = 0;
         do

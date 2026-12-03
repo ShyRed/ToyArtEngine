@@ -43,6 +43,12 @@ export interface OpenWorldLink {
   release(keys: readonly ChunkKey[]): void;
   known(key: ChunkKey): KnownChunk | null;
   withhold(key: ChunkKey, on: boolean): void;
+  /** Sends what `request`/`release` queued, as one message each (once per Frame). */
+  flush(): void;
+  /** True when the server refused the Chunk since the last `clearRefused()`. */
+  isRefused(key: ChunkKey): boolean;
+  /** Forgets refusals; the engine calls it when the ring centre moves. */
+  clearRefused(): void;
 }
 
 /** What the engine reads of a `ChunkStreamer`. */
