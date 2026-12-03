@@ -58,8 +58,7 @@ public sealed class ChunkEvictionTests
         OpenWorldKit.Release(player, Far);
         kit.Authority.Tick(room);
         kit.Authority.Wait(120_000);
-        kit.Authority.Tick(room);
-        Assert.False(room.ChunkSlots.ContainsKey(Far));
+        Assert.True(kit.TickUntilEvicted(room, Far));
 
         await LoadAsync(kit, room, player, client);
 

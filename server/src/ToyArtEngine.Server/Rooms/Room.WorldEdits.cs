@@ -55,15 +55,16 @@ internal sealed partial class Room
 
     /// <summary>Runs a brush and appends one <c>terrain</c> op per touched Chunk (§13.3); nothing is written on failure.</summary>
     /// <param name="stroke">The brush.</param>
+    /// <param name="byPlayer">True for a Player's <c>EditTerrain</c>: in a Room on a Level it keeps the Rule Handlers' reserve free.</param>
     /// <returns>The new ops (empty when nothing changed).</returns>
     /// <exception cref="ToyArtException">TAE8953, TAE8954 or TAE8940.</exception>
-    internal IReadOnlyList<EditOperation> TerrainEdit(BrushStroke stroke)
+    internal IReadOnlyList<EditOperation> TerrainEdit(BrushStroke stroke, bool byPlayer = false)
     {
         RequireWorldLoaded();
-        var deltas = TerrainBrushMath.Run(stroke, _settings.WorldEdits.MaxBrushRadiusMm, BrushChunkOf);
+        var deltas = TerrainBrushMath.Run(stroke, _settings.WorldEdits.MaxBrushRadiusMm, BrushChunkOf, HostsOpenWorld ? IsInOpenWorld : null);
         foreach (var (chunk, _) in deltas)
         {
-            EditLayerData.RequireRoom(chunk, 1);
+            EditLayerData.RequireRoom(chunk, 1 + PlayerReserve(byPlayer));
         }
 
         var ops = new List<EditOperation>(deltas.Count);
@@ -80,14 +81,15 @@ internal sealed partial class Room
     /// <summary>Sets or clears one Kit Piece cell (§13.4).</summary>
     /// <param name="chunk">The Chunk.</param>
     /// <param name="edit">The cell edit.</param>
+    /// <param name="byPlayer">True for a Player's <c>EditKitPiece</c>: in a Room on a Level it keeps the Rule Handlers' reserve free.</param>
     /// <returns>The new op; null when an empty cell was cleared.</returns>
     /// <exception cref="ToyArtException">TAE8953, TAE8954 or TAE8940.</exception>
-    internal EditOperation? KitPieceEdit(ChunkKey chunk, KitPieceEdit edit)
+    internal EditOperation? KitPieceEdit(ChunkKey chunk, KitPieceEdit edit, bool byPlayer = false)
     {
         ArgumentNullException.ThrowIfNull(edit);
         RequireWorldLoaded();
         KitPieceRules.Validate(edit);
-        if (!IsEditableChunk(chunk))
+        if (!IsEditableChunk(chunk, byPlayer))
         {
             throw ServerErrors.ChunkNotLoaded(chunk.ToString());
         }
@@ -96,6 +98,8 @@ internal sealed partial class Room
         {
             return null;
         }
+
+        EditLayerData.RequireRoom(chunk, 1 + PlayerReserve(byPlayer));
 
         var op = EditLayerData.AppendWorldEdit(chunk, null, edit);
         BroadcastWorldEdit(op);
@@ -163,8 +167,20 @@ internal sealed partial class Room
         }
     }
 
-    /// <summary>A Chunk whose Kit Pieces may change: Active in an Open World Room, the Level's Chunk otherwise.</summary>
-    private bool IsEditableChunk(ChunkKey chunk) => OpenWorldChunks is { } openWorld ? openWorld.IsActive(chunk) : chunk == LevelInfo.Chunk;
+    /// <summary>
+    /// A Chunk whose Kit Pieces may change (§13.2): Active in an Open World Room; in a Room on a Level
+    /// the Level's Chunk, for a Player only once its Critical Data arrived (Rule Handlers may edit a
+    /// Level without a Level Recipe, as in M10).
+    /// </summary>
+    private bool IsEditableChunk(ChunkKey chunk, bool byPlayer) =>
+        OpenWorldChunks is { } openWorld ? openWorld.IsActive(chunk) : chunk == LevelInfo.Chunk && (!byPlayer || _criticalResult is not null);
+
+    /// <summary>
+    /// The ops a Player's edit must leave free in a Room on a Level, which never compacts (M13
+    /// invariant 2): a quarter of <c>Persistence:MaxEditOpsPerChunk</c>, so Players can never fill the
+    /// Chunk and lock out the Rule Handlers' ops (TAE8940). 0 for Rule Handlers and Open World Rooms.
+    /// </summary>
+    private int PlayerReserve(bool byPlayer) => byPlayer && OpenWorldChunks is null ? _settings.MaxEditOpsPerChunk / 4 : 0;
 
     private bool HasKitPiece(ChunkKey chunk, KitCellKey cell)
     {
@@ -183,9 +199,23 @@ internal sealed partial class Room
     private BrushChunk? BrushChunkOf(ChunkKey chunk) =>
         TryGetGeneratedHeights(chunk, out var samples, out var heights, out var names) ? new BrushChunk(samples, heights, TerrainEditsOf(chunk), names) : null;
 
+    /// <summary>
+    /// Sends a new op and keeps the Chunk's cached terrain sum current: a Kit Piece op leaves it as it
+    /// is, a terrain op adds to it, so a stroke does not sum the whole layer again.
+    /// </summary>
     private void BroadcastWorldEdit(EditOperation op)
     {
-        _terrainSums.Remove(op.Chunk);
+        var ops = EditLayerData.OpsOf(op.Chunk);
+        var before = ops.Count >= 2 ? ops[^2].Seq : 0;
+        if (_terrainSums.TryGetValue(op.Chunk, out var cached) && ops.Count > 0 && ReferenceEquals(ops[^1], op) && cached.Count == ops.Count - 1 && cached.LastSeq == before)
+        {
+            _terrainSums[op.Chunk] = new CachedTerrainSum(ops.Count, op.Seq, TerrainEditSums.Append(cached.Sum, op));
+        }
+        else
+        {
+            _terrainSums.Remove(op.Chunk);
+        }
+
         BroadcastEditOp(op);
     }
 

@@ -64,6 +64,7 @@ internal sealed partial class Room
 
         var id = stableId ?? EditLayerData.NewStableId(IsKnownStableId);
         var chunk = EditLayerData.TryGetHomeChunk(id, out var home) ? home : ChunkKey.FromPosition(position.X, position.Z);
+        RequireLoadedEditChunk(chunk);
         var op = AppendEdit(chunk, EditOpKind.Place, id, prefab, position, rotation ?? QuaternionD.Identity, components ?? NoComponents);
         _queuedEntityTicks.Remove(id); // A Stable ID placed again after a remove: its new state is dirty from the start.
         ApplyEditOp(op);
@@ -79,6 +80,7 @@ internal sealed partial class Room
             return false;
         }
 
+        RequireLoadedEditChunk(chunk);
         var op = AppendEdit(chunk, EditOpKind.Remove, stableId, "", null, null, NoComponents);
         ApplyEditOp(op);
         _unsavedRemovals.Add(stableId);
@@ -95,6 +97,7 @@ internal sealed partial class Room
             return false;
         }
 
+        RequireLoadedEditChunk(chunk);
         var op = AppendEdit(chunk, EditOpKind.Modify, stableId, "", null, null, new Dictionary<string, byte[]>(components, StringComparer.Ordinal));
         ApplyEditOp(op);
         BroadcastEditOp(op);
@@ -164,8 +167,9 @@ internal sealed partial class Room
 
     /// <summary>
     /// The Chunk of an Entity's next op: its home Chunk once it has an op (every op of one Stable ID
-    /// shares a Chunk, so they replay in the order they were made), else where it is now, else the
-    /// origin Chunk (unplaced). False when no Entity has the Stable ID.
+    /// shares a Chunk, so they replay in the order they were made); in an Open World Room a Level
+    /// Entity's home is the Chunk of its document position (the Chunk whose load spawns it again);
+    /// else where it is now, else the origin Chunk (unplaced). False when no Entity has the Stable ID.
     /// </summary>
     private bool TryFindEditTarget(string stableId, out ChunkKey chunk)
     {
@@ -176,9 +180,10 @@ internal sealed partial class Room
             return false;
         }
 
-        if (!EditLayerData.TryGetHomeChunk(stableId, out chunk))
+        if (!EditLayerData.TryGetHomeChunk(stableId, out chunk) && !(HostsOpenWorld && TryGetLevelHome(stableId, out chunk)))
         {
             chunk = entity?.Transform is { } transform ? ChunkOf(transform) : default;
+            RequireKnownHome(stableId, chunk);
         }
 
         return true;

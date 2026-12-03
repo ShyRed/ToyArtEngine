@@ -1,4 +1,5 @@
 using ToyArtEngine.Protocol;
+using ToyArtEngine.Server.OpenWorld;
 using ToyArtEngine.Server.Rooms;
 using ToyArtEngine.Server.Tests.Authority;
 using ToyArtEngine.Server.Tests.OpenWorld.Hosting;
@@ -80,6 +81,49 @@ public sealed class RelevanceTests
 
         Assert.Empty(violations);
         Assert.All(bytes, total => Assert.InRange(total / 30.0, 1, 16 * 1024));
+    }
+
+    [Fact]
+    public async Task AClientStreamingChunksEveryTickStaysWithinTheBudget()
+    {
+        await using var kit = new OpenWorldKit();
+        var (player, client, room, _) = kit.Authority.Join(OpenWorldKit.World);
+        kit.Authority.Place(room, player, client, 10, 10, OpenWorldKit.World);
+        var window = new List<ChunkKey>();
+        for (var x = -2; x <= 2; x++)
+        {
+            for (var z = -2; z <= 2; z++)
+            {
+                window.Add(new ChunkKey(x, z));
+            }
+        }
+
+        // Asks for full Critical Data of four Chunks every Tick (now, nothing known) and drops them again,
+        // the worst a client can do inside the request limits.
+        long Stream(int ticks)
+        {
+            long sent = 0;
+            for (var tick = 0; tick < ticks; tick++)
+            {
+                OpenWorldKit.Release(player, [.. window]);
+                OpenWorldKit.Request(player, client, [.. Enumerable.Range(tick * 4, 4).Select(i => window[i % window.Count]).Select(chunk => OpenWorldKit.Want(chunk.X, chunk.Z))]);
+                kit.Authority.Tick(room);
+                sent += client.Messages.Sum(message => (long)ProtocolCodec.Encode(message).Length);
+                client.Clear();
+            }
+
+            return sent;
+        }
+
+        OpenWorldKit.Request(player, client, [.. window.Select(chunk => OpenWorldKit.Want(chunk.X, chunk.Z, ChunkDetail.Low, ChunkPriority.Ahead))]);
+        await kit.Authority.TickUntilAsync(room, () => window.All(chunk => room.ChunkSlots.TryGetValue(chunk, out var slot) && slot.State != OpenWorldChunkState.Loading));
+        Stream(200); // 10 s: the bucket and its overdraft settle.
+        const int Seconds = 60;
+        var bytes = Stream(Seconds * 20);
+
+        // One reply is ~13 KB, so a forced reply every Tick would be ~260 KB/s; the carried overdraft
+        // holds the stream to the rate plus at most one second of overdraft over the minute.
+        Assert.InRange(bytes / (double)Seconds, 1, (16 * 1024) + (2 * 16 * 1024 / Seconds));
     }
 
     private static double StartX(int client) => (client * SpacingChunks * 64.0) + 10;

@@ -5,14 +5,15 @@ namespace ToyArtEngine.Server.Rooms;
 /// <summary>
 /// What an Open World Room publishes for other threads (M13 §11.4): its Active and Idle slot counts
 /// every Tick, and the status of every slot (World Map, <c>GET /api/worlds/{worldId}/chunks</c>) once
-/// per second or when a slot changed state.
+/// per second, and sooner after a slot was added, removed or changed state, but never more often than
+/// every <c>slots / 64</c> Ticks: building it sorts every slot, so churn in a large Room must not
+/// rebuild it every Tick (about 64 slot statuses per Tick on average at most).
 /// </summary>
 internal sealed partial class Room
 {
     private volatile IReadOnlyList<OpenWorldChunkStatus> _publishedSlots = [];
-    private int _publishedSlotCount = -1;
-    private int _publishedChanges;
-    private int _slotChanges;
+    private long _publishedAtTick = long.MinValue;
+    private bool _slotsChanged;
 
     /// <summary>The status of every Chunk slot as of a recent Tick (any thread).</summary>
     internal IReadOnlyList<OpenWorldChunkStatus> PublishedSlots => _publishedSlots;
@@ -29,14 +30,16 @@ internal sealed partial class Room
 
         ActiveChunkCount = active;
         IdleChunkCount = idle;
-        var due = _slots.Count != _publishedSlotCount || _slotChanges != _publishedChanges || ServerTick % (uint)Math.Max(1, _settings.TickRateHz) == 0;
+        var interval = Math.Max(1, _settings.TickRateHz);
+        var since = _publishedAtTick == long.MinValue ? long.MaxValue : (long)ServerTick - _publishedAtTick;
+        var due = since >= interval || (_slotsChanged && since >= Math.Min(interval, _slots.Count / 64));
         if (!due)
         {
             return;
         }
 
-        _publishedSlotCount = _slots.Count;
-        _publishedChanges = _slotChanges;
+        _publishedAtTick = ServerTick;
+        _slotsChanged = false;
         _publishedSlots = [.. _slots.Values.OrderBy(slot => slot.Chunk.X).ThenBy(slot => slot.Chunk.Z).Select(StatusOf)];
     }
 
@@ -48,8 +51,13 @@ internal sealed partial class Room
             versions[step.StepId] = step.GeneratorVersion;
         }
 
-        var layer = slot.StoreLoaded && !slot.Failed ? ChunkEditLayers.Resync(slot.Chunk, 0) : null;
+        if (!slot.StoreLoaded || slot.Failed)
+        {
+            return new OpenWorldChunkStatus(slot.Chunk, slot.State, slot.Revision, 0, 0, 0, versions);
+        }
+
+        var chunk = slot.Chunk;
         return new OpenWorldChunkStatus(
-            slot.Chunk, slot.State, slot.Revision, layer?.LastSeq ?? 0, layer?.CompactedThrough ?? 0, layer?.Ops.Count ?? 0, versions);
+            chunk, slot.State, slot.Revision, EditLayerData.LastSeq(chunk), EditLayerData.CompactedThrough(chunk), EditLayerData.OpsOf(chunk).Count, versions);
     }
 }

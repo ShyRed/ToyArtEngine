@@ -45,28 +45,49 @@ internal sealed class SendBudget
     /// <summary>Chunk reply bytes of this Tick, charged after the Snapshot (<see cref="CommitPlanned"/>).</summary>
     public int ReplyDebt { get; private set; }
 
-    /// <summary>What Chunk replies may still draw this Tick: the tokens less this Tick's replies.</summary>
-    public double Available => Tokens - ReplyDebt;
+    /// <summary>
+    /// Chunk reply bytes of earlier Ticks the bucket could not pay yet. They are paid from the tokens a
+    /// Snapshot leaves, never below zero, so Snapshots keep their refill while replies wait for it.
+    /// </summary>
+    public double ReplyOverdraft { get; private set; }
+
+    /// <summary>What Chunk replies may still draw this Tick: the tokens less this Tick's replies and the unpaid ones.</summary>
+    public double Available => Tokens - ReplyDebt - ReplyOverdraft;
+
+    /// <summary>
+    /// Whether the one <c>now</c> reply a Tick always gets may still go out (M13 §15): only while the
+    /// unpaid replies stay below one second of the rate, so a client asking for <c>now</c> Chunks every
+    /// Tick is held to the rate on average.
+    /// </summary>
+    /// <param name="bytesPerSecond">The rate.</param>
+    /// <returns>True while the overdraft is below one burst.</returns>
+    public bool MayForceReply(int bytesPerSecond) => ReplyOverdraft < bytesPerSecond;
 
     /// <summary>
     /// Records a Chunk reply (M13 §15). Replies draw from the bucket after Snapshots (ADR 0091): the
     /// Tick's Snapshot is planned against the tokens without them, and <see cref="CommitPlanned"/>
-    /// charges them only down to zero, so a burst of Chunk replies (the one reply per Tick a
-    /// <c>now</c> want always gets included) never starves the next Snapshots.
+    /// charges them only down to zero; the rest is carried in <see cref="ReplyOverdraft"/> and paid
+    /// by later Ticks before any further reply, so replies never starve Snapshots and never exceed the
+    /// rate for long.
     /// </summary>
     /// <param name="bytes">The bytes sent.</param>
     public void SpendReply(int bytes) => ReplyDebt += bytes;
 
-    /// <summary>Charges the planned cost of the Snapshot that was just enqueued.</summary>
+    /// <summary>Charges the planned cost of the Snapshot that was just enqueued, then pays replies from what is left.</summary>
     public void CommitPlanned()
     {
         Tokens -= Planned;
         Planned = 0;
-        if (ReplyDebt > 0)
+        var owed = ReplyOverdraft + ReplyDebt;
+        ReplyDebt = 0;
+        if (owed <= 0)
         {
-            Tokens = Tokens > 0 ? Math.Max(0, Tokens - ReplyDebt) : Tokens;
-            ReplyDebt = 0;
+            return;
         }
+
+        var paid = Math.Min(Math.Max(0, Tokens), owed);
+        Tokens -= paid;
+        ReplyOverdraft = owed - paid;
     }
 }
 

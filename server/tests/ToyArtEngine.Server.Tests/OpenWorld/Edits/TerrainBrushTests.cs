@@ -36,6 +36,25 @@ public sealed class TerrainBrushTests
     }
 
     [Fact]
+    public void ABrushOnTheOuterEdgeOfABoundedWorldEditsTheInBoundsChunkOnly()
+    {
+        var chunks = new FakeOpenWorldChunks().Activate(Home); // Bounds 0..0: Chunks (1, 0) and (-1, 0) are outside.
+        var stroke = Stroke(TerrainBrushMode.Raise, 64, 10, radius: 2, strength: 1000);
+        IReadOnlyList<(ChunkKey Chunk, TerrainEditDelta Delta)> Brush(Func<ChunkKey, bool>? inWorld) => TerrainBrushMath.Run(stroke, 32_000, chunk =>
+            chunks.TryGetGeneratedHeights(chunk, out var samples, out var heights, out var names) ? new BrushChunk(samples, heights, null, names) : null, inWorld);
+
+        var unbounded = Assert.Throws<ToyArtException>(() => Brush(null));
+        var (chunk, delta) = Assert.Single(Brush(chunk => chunk == Home));
+        var west = Assert.Single(TerrainBrushMath.Run(Stroke(TerrainBrushMode.Raise, 0, 10, radius: 2, strength: 1000), 32_000, chunk =>
+            chunks.TryGetGeneratedHeights(chunk, out var samples, out var heights, out var names) ? new BrushChunk(samples, heights, null, names) : null, chunk => chunk == Home));
+
+        Assert.Equal(ToyArtErrorCodes.ChunkNotLoaded, unbounded.Code);
+        Assert.Equal(Home, chunk);
+        Assert.Equal(1000, DeltaAt(delta, Index(64, 10))); // The outermost sample row of the world.
+        Assert.Equal(1000, DeltaAt(west.Delta, Index(0, 10)));
+    }
+
+    [Fact]
     public void LowerIsTheMirrorOfRaise()
     {
         var chunks = new FakeOpenWorldChunks().ActivateAround(1);

@@ -109,18 +109,50 @@ internal sealed partial class Room
         WorldEditsLog.Compacted(_logger, Id, chunk, through, before, folded.Count);
     }
 
-    /// <summary>The <c>ChunkEdits</c> reply of §13.5 for a client that applied ops through <paramref name="knownEditSeq"/>.</summary>
+    /// <summary>
+    /// The <c>ChunkEdits</c> reply of §13.5 for a client that applied ops through
+    /// <paramref name="knownEditSeq"/>: incremental when the seq is one this layer vouches for (its
+    /// compaction point, its last seq or the seq of one of its ops), else a reset. A seq the layer
+    /// skipped (reserved after a restart, <see cref="OpenWorld.Internal.ChunkStoreData.ReservedSeqGap"/>)
+    /// belongs to an op a crash lost, so that client starts over.
+    /// </summary>
     private ChunkEditsReply ResyncChunk(ChunkKey chunk, uint knownEditSeq)
     {
         var ops = EditLayerData.OpsOf(chunk);
         var last = EditLayerData.LastSeq(chunk);
         var through = EditLayerData.CompactedThrough(chunk);
-        if (knownEditSeq >= through && knownEditSeq <= last)
+        if (knownEditSeq >= through && knownEditSeq <= last && (knownEditSeq == through || knownEditSeq == last || HasOpWithSeq(ops, knownEditSeq)))
         {
             return new ChunkEditsReply(false, knownEditSeq, last, through, [.. ops.Where(op => op.Seq > knownEditSeq)]);
         }
 
         return new ChunkEditsReply(true, 0, last, through, [.. ops]);
+    }
+
+    private static bool HasOpWithSeq(IReadOnlyList<EditOperation> ops, uint seq)
+    {
+        var low = 0;
+        var high = ops.Count - 1;
+        while (low <= high)
+        {
+            var middle = low + ((high - low) / 2);
+            var found = ops[middle].Seq;
+            if (found == seq)
+            {
+                return true;
+            }
+
+            if (found < seq)
+            {
+                low = middle + 1;
+            }
+            else
+            {
+                high = middle - 1;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>A compaction the writer has not confirmed yet.</summary>

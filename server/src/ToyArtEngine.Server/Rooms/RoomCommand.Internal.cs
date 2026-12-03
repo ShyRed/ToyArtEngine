@@ -19,6 +19,7 @@ internal sealed record GameContinuationCommand(SendOrPostCallback Callback, obje
 /// <param name="Completion">Completed when the Room switched to the new Level (<c>ChangeLevelAsync</c>).</param>
 /// <param name="ReuseWorld">True when the new Level runs the Game World the Room runs now: nothing was loaded, the in-memory World is kept.</param>
 /// <param name="Critical">The Level Recipe's Critical Data, generated off the Room thread before posting (M12 §10.1); null when the Level has no critical steps.</param>
+/// <param name="IntoOpenWorld">True when the new Level is an Open World Level and the Room is not its Room: nothing was loaded, the change is refused (M13 §11.1, TAE8958).</param>
 internal sealed record LevelLoadedCommand(
     string Level,
     LevelChangeReason Reason,
@@ -28,7 +29,8 @@ internal sealed record LevelLoadedCommand(
     bool WorldLoadFailed,
     TaskCompletionSource? Completion,
     bool ReuseWorld = false,
-    CriticalLoadResult? Critical = null) : RoomCommand;
+    CriticalLoadResult? Critical = null,
+    bool IntoOpenWorld = false) : RoomCommand;
 
 /// <summary>The persistence writer committed (or gave up on) one of the Room's batches (M10 §10.6).</summary>
 /// <param name="BatchId">The batch's id.</param>

@@ -21,11 +21,42 @@ public sealed class SendBudgetTests
 
         budget.Planned = 1_000;
         budget.CommitPlanned();
-        Assert.Equal(0, budget.Tokens); // The overdraft is not carried.
+        Assert.Equal(0, budget.Tokens); // Charged down to zero only...
         Assert.Equal(0, budget.ReplyDebt);
+        Assert.Equal(40_000 - (BytesPerSecond - 1_000), budget.ReplyOverdraft); // ...the rest is carried.
 
         budget.Refill(50, BytesPerSecond);
         Assert.Equal(BytesPerSecond / 20.0, budget.Tokens, 6); // The next Snapshot has its refill.
+        Assert.True(budget.Available < 0); // No reply until the overdraft is paid.
+    }
+
+    [Fact]
+    public void TheOverdraftIsPaidBeforeFurtherReplies()
+    {
+        var budget = new SendBudget();
+        budget.Refill(0, BytesPerSecond);
+        budget.SpendReply(BytesPerSecond + 4_096);
+        budget.CommitPlanned();
+        Assert.Equal(4_096, budget.ReplyOverdraft);
+        Assert.True(budget.MayForceReply(BytesPerSecond));
+
+        budget.Refill(250, BytesPerSecond); // 4096 bytes earned.
+        budget.CommitPlanned();
+
+        Assert.Equal(0, budget.ReplyOverdraft);
+        Assert.Equal(0, budget.Tokens);
+    }
+
+    [Fact]
+    public void ForcedRepliesStopOnceTheOverdraftReachesOneSecond()
+    {
+        var budget = new SendBudget();
+        budget.Refill(0, BytesPerSecond);
+        budget.SpendReply(3 * BytesPerSecond);
+        budget.CommitPlanned();
+
+        Assert.Equal(2 * BytesPerSecond, budget.ReplyOverdraft);
+        Assert.False(budget.MayForceReply(BytesPerSecond));
     }
 
     [Fact]

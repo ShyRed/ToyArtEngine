@@ -83,6 +83,14 @@ internal static partial class ServerErrors
         "An Open World Room hosts one Open World for every Player in it; it never switches Level.",
         "Leave the Room and join another Level's Room instead.");
 
+    /// <summary>TAE8958: a Room on a Level asked to change to an Open World Level (its Game World has one Room, ADR 0086).</summary>
+    public static ToyArtException LevelChangeIntoOpenWorld(string level) => new(
+        ToyArtErrorCodes.OpenWorldLevelChange,
+        "Level change into an Open World",
+        $"The Level \"{level}\" is an Open World; a Room cannot change to it.",
+        "Every Open World Level has exactly one Room, which alone writes its Game World; a second Room changing to it would write the same Chunks.",
+        "Have the Players leave and join the Open World Level instead (its Room opens on the first join).");
+
     /// <summary>TAE8959: loading a Chunk slot failed.</summary>
     public static ToyArtException ChunkLoadFailed(string chunk, string reason) => new(
         ToyArtErrorCodes.ChunkLoadFailed,

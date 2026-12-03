@@ -55,6 +55,14 @@ internal sealed partial class Room
             return;
         }
 
+        if (HostsOpenWorld)
+        {
+            // M13: an Open World Room keeps Critical Data per Chunk slot at pinned versions; a preview of
+            // the home Chunk alone would leave the slots, brushes and Rule Handlers on the old data.
+            Refuse(command, ToyArtErrorCodes.CriticalPreviewForbidden, "Live Preview is not available in an Open World Room");
+            return;
+        }
+
         LevelRecipe? recipe = null;
         if (message.Recipe is { } setting && (recipe = LevelRecipeReader.FromSetting(setting, [])) is null)
         {
@@ -82,7 +90,11 @@ internal sealed partial class Room
             StartRegeneration();
         }
 
-        CheckDocumentWhenDue(nowMs);
+        if (!HostsOpenWorld)
+        {
+            CheckDocumentWhenDue(nowMs); // Open Worlds change Critical Data only through upgrades (§14.3).
+        }
+
         BroadcastCritical();
     }
 
@@ -270,9 +282,9 @@ internal sealed partial class Room
         client?.Send(new CriticalParamsResult { RequestId = requester.RequestId, Ok = ok, Code = CriticalLimits.WireCode(code), Revision = CriticalRevision });
     }
 
-    private void Refuse(CriticalParamsCommand command, string code)
+    private void Refuse(CriticalParamsCommand command, string code, string reason = "refused by the Room")
     {
-        CriticalRoomsLog.PreviewRefused(_logger, code, command.Message.RequestId, command.Player.PlayerId, "refused by the Room");
+        CriticalRoomsLog.PreviewRefused(_logger, code, command.Message.RequestId, command.Player.PlayerId, reason);
         command.Client.Send(new CriticalParamsResult { RequestId = command.Message.RequestId, Ok = false, Code = code, Revision = CriticalRevision });
     }
 

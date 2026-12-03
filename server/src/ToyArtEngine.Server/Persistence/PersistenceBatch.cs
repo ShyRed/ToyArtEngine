@@ -32,6 +32,13 @@ internal sealed record PersistenceBatch(
     /// </summary>
     public IReadOnlyList<ChunkCompaction> Compactions { get; init; } = [];
 
+    /// <summary>
+    /// True for an Open World Room's batches (M13 §11.1: one Room writes the Game World): an Edit op
+    /// whose (Chunk, seq) is stored already fails the batch instead of replacing the stored op, which
+    /// two Rooms of one Level do on purpose (ADR 0075).
+    /// </summary>
+    public bool StrictEditSeqs { get; init; }
+
     /// <summary>True when the batch holds nothing to write.</summary>
     public bool IsEmpty => Entities.Count == 0 && RemovedEntities.Count == 0 && EditOps.Count == 0 && Saves.Count == 0 && Compactions.Count == 0;
 

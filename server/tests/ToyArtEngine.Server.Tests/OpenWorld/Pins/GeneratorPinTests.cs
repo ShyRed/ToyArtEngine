@@ -79,7 +79,7 @@ public sealed class GeneratorPinTests : IDisposable
         var result = await Upgrades(service).UpgradeAsync(WorldId, null, Token);
 
         Assert.Equal((1, 0), (result.Upgraded, result.Failed));
-        Assert.Equal(2, (await new GeneratorPinRepository(_database.Database).GetChunkPinsAsync(WorldId, Chunk, Token))["terrain"]);
+        Assert.Equal(2, (await new GeneratorPinRepository(_database.Database).GetChunkPinsAsync(WorldId, Chunk, Token))["terrain"].Version);
         var stored = await new DatabaseWorldStore(new EditOpRepository(_database.Database), new WorldEntityRepository(_database.Database), new EditChunkRepository(_database.Database))
             .LoadChunkAsync(WorldId, Chunk, Token);
         Assert.Equal(2u, stored.Revision);
@@ -94,6 +94,33 @@ public sealed class GeneratorPinTests : IDisposable
         Assert.All(Enumerable.Range(0, oldHeights.Length), index => Assert.Equal(oldHeights[index] + RaiseMm, newHeights[index]));
         Assert.Equal(oldHeights[2112] + RaiseMm - 300, newHeights[2112] + sum.HeightDeltasMm[2112]);
         Assert.Equal(oldHeights[0] + RaiseMm + 1200, newHeights[0] + sum.HeightDeltasMm[0]);
+    }
+
+    [Fact]
+    public async Task AChunkPinStopsApplyingOnceItsStepNamesAnotherGenerator()
+    {
+        await using var service = Service(new TerrainGenerator(), new TerrainV2());
+        var pins = Pins();
+        await GenerateAsync(service, await pins.ResolveAsync(WorldId, Chunk, RecipeName, Token));
+        NameVersion(2);
+        Assert.Equal(1, (await Upgrades(service).UpgradeAsync(WorldId, [Chunk], Token)).Upgraded);
+        Assert.Equal(new WorldGeneratorPin("terrain", "terrain", 2), (await new GeneratorPinRepository(_database.Database).GetChunkPinsAsync(WorldId, Chunk, Token))["terrain"]);
+
+        _content.Set("recipe.openworld-sample", CriticalTestKit.Recipe(RecipeName, CriticalTestKit.Step("terrain", "terrain-alt", 1)), "alt");
+        var resolved = await pins.ResolveAsync(WorldId, Chunk, RecipeName, Token);
+
+        Assert.Equal(1, resolved["terrain"]); // The step's own version: the pin of "terrain" does not apply to "terrain-alt".
+    }
+
+    [Fact]
+    public async Task AFailedRevisionBumpLeavesNoNewChunkPins()
+    {
+        var repository = new GeneratorPinRepository(_database.Database);
+        _database.Execute("DROP TABLE edit_chunks;"); // The bump fails inside the transaction.
+
+        await Assert.ThrowsAnyAsync<Exception>(() => repository.UpgradeChunkAsync(WorldId, Chunk, [new WorldGeneratorPin("terrain", "terrain", 2)], DateTimeOffset.UnixEpoch, Token));
+
+        Assert.Empty(await repository.GetChunkPinsAsync(WorldId, Chunk, Token));
     }
 
     [Fact]
@@ -183,7 +210,6 @@ public sealed class GeneratorPinTests : IDisposable
             service,
             new CriticalRecipeSource(_content),
             new GeneratorPinRepository(_database.Database),
-            new EditChunkRepository(_database.Database),
             TimeProvider.System,
             new ServiceCollection().BuildServiceProvider());
     }

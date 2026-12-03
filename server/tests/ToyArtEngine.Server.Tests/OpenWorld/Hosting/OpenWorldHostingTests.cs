@@ -87,6 +87,43 @@ public sealed class OpenWorldHostingTests
     }
 
     [Fact]
+    public async Task APlainRoomCannotChangeIntoAnOpenWorldLevel()
+    {
+        await using var kit = new AuthorityKit();
+        kit.Levels.Levels["level.open"] = OpenWorldKit.Level(new OpenWorldSettings(StreamingRings.Default, null, null), "level.open");
+        var (_, _, room, _) = kit.Join();
+
+        var change = room.ChangeLevelAsync("level.open", LevelChangeReason.Change);
+        await kit.TickUntilAsync(room, () => change.IsCompleted);
+
+        var error = await Assert.ThrowsAsync<ToyArtException>(() => change);
+        Assert.Equal(ToyArtErrorCodes.OpenWorldLevelChange, error.Code);
+        Assert.Equal(AuthorityKit.Yard, room.Level);
+        Assert.False(room.HostsOpenWorld);
+        Assert.Equal(Rooms.LevelFlowPhase.Idle, room.LevelFlow);
+    }
+
+    [Fact]
+    public async Task LivePreviewIsRefusedInAnOpenWorldRoom()
+    {
+        await using var kit = new OpenWorldKit();
+        var (player, client, room, _) = kit.Authority.Join(OpenWorldKit.World);
+        var message = new CriticalParams
+        {
+            RequestId = 7,
+            Level = OpenWorldKit.World,
+            Recipe = new LevelRecipeSetting { Name = "recipe.any", Seed = 3, Overrides = [] },
+        };
+
+        Rooms.RoomManager.PostToRoom(player, new Rooms.CriticalParamsCommand(player, client, message));
+        kit.Authority.Tick(room);
+
+        var result = client.Single<CriticalParamsResult>();
+        Assert.False(result.Ok);
+        Assert.Equal(ToyArtErrorCodes.CriticalPreviewForbidden, result.Code);
+    }
+
+    [Fact]
     public async Task APlainLevelRoomStaysARoom()
     {
         await using var kit = new AuthorityKit();
@@ -129,5 +166,40 @@ public sealed class OpenWorldHostingTests
         Assert.Equal((OpenWorldKit.World, OpenWorldKit.World, room.Id, 1), (status.WorldId, status.Level, status.RoomId, status.Players));
         Assert.Equal(9, status.ActiveChunks); // The Player Character's Chunk and its ring of ActivationRadius 1.
         Assert.Equal(9, room.PublishedSlots.Count);
+    }
+
+    [Fact]
+    public async Task ALargeRoomRebuildsItsSlotListAtMostEverySlotsOver64Ticks()
+    {
+        await using var kit = new OpenWorldKit(new OpenWorldSettings(new StreamingRings(1, 1, 20), null, null), options => options.OpenWorld.MaxQueuedRequests = 1024);
+        var (player, client, room, _) = kit.Authority.Join(OpenWorldKit.World);
+        kit.Provider.Gate = new TaskCompletionSource(); // Slots stay Loading.
+        var wants = new List<ChunkWant>();
+        for (var x = -16; x < 16; x++)
+        {
+            for (var z = -16; z < 16; z++)
+            {
+                wants.Add(OpenWorldKit.Want(x, z, ChunkDetail.Low, ChunkPriority.Ahead));
+            }
+        }
+
+        OpenWorldKit.Request(player, client, [.. wants]);
+        kit.Authority.Tick(room);
+        for (var tick = 0; tick < 20 && room.PublishedSlots.Count != 1024; tick++)
+        {
+            kit.Authority.Tick(room); // Published at most 16 Ticks after the join's empty list.
+        }
+
+        var published = room.PublishedSlots;
+        Assert.Equal(1024, published.Count);
+
+        OpenWorldKit.Release(player, new ChunkKey(-16, -16));
+        OpenWorldKit.Request(player, client, OpenWorldKit.Want(17, 0, ChunkDetail.Low, ChunkPriority.Ahead));
+        kit.Authority.Tick(room);
+        Assert.Same(published, room.PublishedSlots); // 1025 slots: at most every 16 Ticks.
+
+        kit.Authority.Tick(room, 15);
+        Assert.Equal(1025, room.PublishedSlots.Count);
+        kit.Provider.Gate.SetResult();
     }
 }

@@ -20,7 +20,6 @@ namespace ToyArtEngine.Server.OpenWorld.Internal;
 /// <param name="generation">Regenerates Chunks.</param>
 /// <param name="recipes">The Level Recipe source (the current versions).</param>
 /// <param name="pins">The pin tables.</param>
-/// <param name="editChunks">The per-Chunk revisions.</param>
 /// <param name="time">The clock of the writes.</param>
 /// <param name="services">Resolves the Room manager (absent in some tests).</param>
 internal sealed class OpenWorldUpgrades(
@@ -28,7 +27,6 @@ internal sealed class OpenWorldUpgrades(
     ICriticalDataProvider generation,
     ICriticalRecipeSource recipes,
     GeneratorPinRepository pins,
-    EditChunkRepository editChunks,
     TimeProvider time,
     IServiceProvider services)
 {
@@ -76,6 +74,7 @@ internal sealed class OpenWorldUpgrades(
         }
 
         var versions = current.CriticalSteps.ToDictionary(step => step.Id, step => step.GeneratorVersion, StringComparer.Ordinal);
+        WorldGeneratorPin[] chunkPins = [.. current.CriticalSteps.Select(step => new WorldGeneratorPin(step.Id, step.Generator, step.GeneratorVersion))];
         CriticalChunkResult result;
         try
         {
@@ -86,12 +85,9 @@ internal sealed class OpenWorldUpgrades(
             throw new InvalidOperationException($"{exception.Code} {exception.Message}", exception);
         }
 
-        foreach (var (stepId, version) in versions)
-        {
-            await pins.SetChunkPinAsync(worldId, chunk, stepId, version, ct).ConfigureAwait(false);
-        }
-
-        var revision = await editChunks.BumpRevisionAsync(worldId, chunk, time.GetUtcNow(), ct).ConfigureAwait(false);
+        // Pins and revision in one transaction: a load reads the revision before the pins, so it either
+        // sees both or neither (a load that read neither gets this upgrade through the command below).
+        var revision = await pins.UpgradeChunkAsync(worldId, chunk, chunkPins, time.GetUtcNow(), ct).ConfigureAwait(false);
         var room = services.GetService<RoomManager>()?.Rooms.FirstOrDefault(room => !room.IsClosed && room.WorldId == worldId && room.OpenWorldChunks is not null);
         room?.Post(new ChunkUpgradedCommand(chunk, revision, result));
     }

@@ -4,6 +4,7 @@ using ToyArtEngine.Server.Diagnostics;
 using ToyArtEngine.Server.Gameplay;
 using ToyArtEngine.Server.Gameplay.Internal.WorldEdits;
 using ToyArtEngine.Server.Tests.Gameplay;
+using ToyArtEngine.Server.Tests.RoomCritical;
 using ToyArtEngine.Server.Tests.TestServer;
 using ToyArtEngine.Server.World;
 using Xunit;
@@ -108,17 +109,17 @@ public sealed partial class KitPieceEditTests
     }
 
     [Fact]
-    public async Task InARoomOnALevelTheLevelsChunkIsEditableAndEveryMemberGetsTheOp()
+    public async Task InARoomOnALevelTheLevelsChunkIsEditableWithItsCriticalDataAndEveryMemberGetsTheOp()
     {
-        await using var kit = new GameplayTestKit();
-        var (player, client, room) = kit.Join();
-        var (other, otherClient) = kit.Rooms.Connect();
-        kit.Rooms.QuickJoin(other, otherClient, nowMs: 1050);
+        await using var kit = new CriticalRoomKit();
+        kit.Provider.Outputs = [CriticalRoomKit.Step("terrain", "terrain", OpenWorldKitTerrain())];
+        var (player, client, room, _) = kit.Authority.Join();
+        var (_, otherClient, _, _) = kit.Authority.Join();
         otherClient.Clear();
 
         Call(player, client, EngineActions.EditKitPiece, new EditKitPieceRequest { ChunkX = 0, ChunkZ = 0, Edit = Edit() }, 1);
         Call(player, client, EngineActions.EditKitPiece, new EditKitPieceRequest { ChunkX = 1, ChunkZ = 0, Edit = Edit() }, 2);
-        room.Tick(1100);
+        kit.Authority.Tick(room);
 
         Assert.True(ResultOf(client, 1)!.Ok);
         Assert.Equal(ToyArtErrorCodes.ChunkNotLoaded, ErrorOf(client, 2).Code);
@@ -126,6 +127,43 @@ public sealed partial class KitPieceEditTests
         Assert.False(live.Full);
         Assert.Equal("wall", Assert.Single(live.Ops).KitPiece!.Piece);
     }
+
+    [Fact]
+    public async Task InARoomOnALevelWithoutCriticalDataPlayersCannotPlaceKitPieces()
+    {
+        await using var kit = new GameplayTestKit();
+        var (player, client, room) = kit.Join();
+
+        Call(player, client, EngineActions.EditKitPiece, new EditKitPieceRequest { ChunkX = 0, ChunkZ = 0, Edit = Edit() }, 1);
+        room.Tick(1100);
+
+        Assert.Equal(ToyArtErrorCodes.ChunkNotLoaded, ErrorOf(client, 1).Code);
+        Assert.Empty(room.EditLayers.All);
+    }
+
+    [Fact]
+    public async Task PlayersInARoomOnALevelLeaveAQuarterOfTheChunkToRuleHandlers()
+    {
+        await using var kit = new CriticalRoomKit(configure: options =>
+        {
+            options.Persistence.MaxEditOpsPerChunk = 16;
+            options.OpenWorld.EditsPerSecond = 0;
+        });
+        kit.Provider.Outputs = [CriticalRoomKit.Step("terrain", "terrain", OpenWorldKitTerrain())];
+        var (player, client, room, _) = kit.Authority.Join();
+
+        for (var i = 1; i <= 16; i++)
+        {
+            Call(player, client, EngineActions.EditKitPiece, new EditKitPieceRequest { ChunkX = 0, ChunkZ = 0, Edit = Edit(remove: i % 2 == 0) }, (uint)i);
+            kit.Authority.Tick(room);
+        }
+
+        Assert.Equal(12, room.EditLayers.All.Count); // 16 less the reserve of 4.
+        Assert.Equal(ToyArtErrorCodes.EditLayerLimit, ErrorOf(client, 13).Code);
+        Assert.NotNull(room.EditLayers.PlaceKitPiece(new ChunkKey(0, 0), new KitPieceCell("kit.hedge", 2, 1, 1, 0, 1, "wall"))); // A Rule Handler still may.
+    }
+
+    private static TerrainData OpenWorldKitTerrain() => (TerrainData)Hosting.OpenWorldKit.Terrain(new ChunkKey(0, 0)).Payload.Data;
 
     [Fact]
     public void TheKitPieceKindsMirrorKitPieceKindsOfTheProcgenPackage()

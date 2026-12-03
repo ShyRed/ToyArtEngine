@@ -19,6 +19,20 @@ public sealed class OpenWorldOptions
     /// <summary>Queued Chunk wants per connection (1..1024, SEC-17). Default 32.</summary>
     public int MaxQueuedRequests { get; set; } = 32;
 
+    /// <summary>
+    /// New Chunk slots one connection's requests may start per second (1..1024, SEC-17); the burst
+    /// covers the whole request window, <c>(2·(lowDetail + RequestSlack) + 1)²</c>. Wants beyond it wait
+    /// in the queue. Default 32.
+    /// </summary>
+    public int ChunkSlotsPerSecond { get; set; } = 32;
+
+    /// <summary>
+    /// Chunk slots one Open World Room holds at most for requests (64..1048576, SEC-17); beyond it
+    /// requested Chunks wait until Idle slots are evicted. The Chunks around Player Characters always
+    /// load. Default 16384.
+    /// </summary>
+    public int MaxChunkSlots { get; set; } = 16384;
+
     /// <summary>Chunk replies per member and Tick (1..64). Default 4.</summary>
     public int MaxChunkRepliesPerTick { get; set; } = 4;
 

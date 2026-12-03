@@ -40,7 +40,7 @@ internal sealed partial class Room
         if (Summary(slot) is not { } summary)
         {
             var error = ServerErrors.ChunkLoadFailed(slot.Chunk.ToString(), "the Level Recipe has no terrain step to summarize");
-            client.Send(new ChunkRefused { ChunkX = slot.Chunk.X, ChunkZ = slot.Chunk.Z, Detail = want.Detail, Reason = ChunkRefusalReason.Unavailable, Code = error.Code });
+            client.Send(new ChunkRefused { ChunkX = slot.Chunk.X, ChunkZ = slot.Chunk.Z, Detail = ChunkDetail.Low, Reason = ChunkRefusalReason.Unavailable, Code = error.Code });
             return;
         }
 
@@ -67,6 +67,11 @@ internal sealed partial class Room
         }
 
         client.Send(new ChunkRefused { ChunkX = slot.Chunk.X, ChunkZ = slot.Chunk.Z, Detail = want.Detail, Reason = ChunkRefusalReason.Unavailable, Code = code });
+        if (want.AlsoLow)
+        {
+            client.Send(new ChunkRefused { ChunkX = slot.Chunk.X, ChunkZ = slot.Chunk.Z, Detail = ChunkDetail.Low, Reason = ChunkRefusalReason.Unavailable, Code = code });
+        }
+
         _metrics.RecordOpenWorldRequest("unavailable");
     }
 

@@ -50,31 +50,47 @@ internal sealed class EditOpRepository(SqliteDatabase database)
     }
 
     /// <summary>
-    /// Stores one op. An op with the same (Game World, Chunk, seq) is replaced: two Rooms of one Level
-    /// share the Game World, and per record the last flush wins (ADR 0075).
+    /// Stores one op. With <paramref name="replace"/> an op with the same (Game World, Chunk, seq) is
+    /// replaced: two Rooms of one Level share the Game World, and per record the last flush wins (ADR
+    /// 0075). Without it (an Open World Room, the only writer of its Game World) such an op fails the
+    /// write, so a reused seq never silently overwrites a stored op (M13 §11.2).
     /// </summary>
     /// <param name="transaction">The writer's open transaction.</param>
     /// <param name="worldId">The Game World id.</param>
     /// <param name="op">The op.</param>
     /// <param name="createdAt">The write time.</param>
+    /// <param name="replace">Replace an op stored with the same seq; false: fail.</param>
     /// <param name="cancellationToken">Cancels the write.</param>
     /// <returns>The write.</returns>
-    public static async Task InsertAsync(SqliteTransaction transaction, string worldId, EditOperation op, DateTimeOffset createdAt, CancellationToken cancellationToken)
+    /// <exception cref="SqliteException">A stored op has the seq and <paramref name="replace"/> is false.</exception>
+    public static async Task InsertAsync(
+        SqliteTransaction transaction, string worldId, EditOperation op, DateTimeOffset createdAt, bool replace, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(transaction);
         ArgumentNullException.ThrowIfNull(op);
         (double X, double Y, double Z)? local = op.Position is { } position ? PersistedPosition.ToLocal(op.Chunk, position) : null;
         await using var command = transaction.Connection!.CreateCommand();
         command.Transaction = transaction;
-        command.CommandText = """
-            INSERT INTO edit_ops (world_id, chunk_x, chunk_z, seq, kind, stable_id, prefab, x, y, z, qx, qy, qz, qw, components, author_account_id, created_at)
-            VALUES ($worldId, $chunkX, $chunkZ, $seq, $kind, $stableId, $prefab, $x, $y, $z, $qx, $qy, $qz, $qw, $components, NULL, $createdAt)
-            ON CONFLICT (world_id, chunk_x, chunk_z, seq) DO UPDATE SET
-              kind = excluded.kind, stable_id = excluded.stable_id, prefab = excluded.prefab,
-              x = excluded.x, y = excluded.y, z = excluded.z,
-              qx = excluded.qx, qy = excluded.qy, qz = excluded.qz, qw = excluded.qw,
-              components = excluded.components, created_at = excluded.created_at;
-            """;
+        if (replace)
+        {
+            command.CommandText = """
+                INSERT INTO edit_ops (world_id, chunk_x, chunk_z, seq, kind, stable_id, prefab, x, y, z, qx, qy, qz, qw, components, author_account_id, created_at)
+                VALUES ($worldId, $chunkX, $chunkZ, $seq, $kind, $stableId, $prefab, $x, $y, $z, $qx, $qy, $qz, $qw, $components, NULL, $createdAt)
+                ON CONFLICT (world_id, chunk_x, chunk_z, seq) DO UPDATE SET
+                  kind = excluded.kind, stable_id = excluded.stable_id, prefab = excluded.prefab,
+                  x = excluded.x, y = excluded.y, z = excluded.z,
+                  qx = excluded.qx, qy = excluded.qy, qz = excluded.qz, qw = excluded.qw,
+                  components = excluded.components, created_at = excluded.created_at;
+                """;
+        }
+        else
+        {
+            command.CommandText = """
+                INSERT INTO edit_ops (world_id, chunk_x, chunk_z, seq, kind, stable_id, prefab, x, y, z, qx, qy, qz, qw, components, author_account_id, created_at)
+                VALUES ($worldId, $chunkX, $chunkZ, $seq, $kind, $stableId, $prefab, $x, $y, $z, $qx, $qy, $qz, $qw, $components, NULL, $createdAt);
+                """;
+        }
+
         SqliteValues.Add(command, "$worldId", worldId);
         SqliteValues.Add(command, "$chunkX", op.Chunk.X);
         SqliteValues.Add(command, "$chunkZ", op.Chunk.Z);
@@ -127,7 +143,7 @@ internal sealed class EditOpRepository(SqliteDatabase database)
                 throw new ArgumentException($"The op {op.Seq} belongs to Chunk {op.Chunk}, not {chunk}.", nameof(ops));
             }
 
-            await InsertAsync(transaction, worldId, op, createdAt, cancellationToken).ConfigureAwait(false);
+            await InsertAsync(transaction, worldId, op, createdAt, replace: true, cancellationToken).ConfigureAwait(false);
         }
     }
 

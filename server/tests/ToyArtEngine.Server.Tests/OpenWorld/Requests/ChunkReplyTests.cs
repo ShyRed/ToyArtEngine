@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using ToyArtEngine.Protocol;
 using ToyArtEngine.Server.Diagnostics;
 using ToyArtEngine.Server.Generation.Critical;
+using ToyArtEngine.Server.OpenWorld;
 using ToyArtEngine.Server.OpenWorld.Internal;
 using ToyArtEngine.Server.Persistence;
 using ToyArtEngine.Server.Tests.OpenWorld.Hosting;
@@ -114,7 +115,67 @@ public sealed class ChunkReplyTests
         Assert.Contains(client.Messages.OfType<CriticalUnavailable>(), message => message.ChunkX == 3 && message.ChunkZ == 3);
         var refused = client.Single<ChunkRefused>();
         Assert.Equal((ChunkRefusalReason.Unavailable, ToyArtErrorCodes.InvalidLevelRecipe), (refused.Reason, refused.Code));
-        Assert.False(room.ChunkSlots.ContainsKey(new ChunkKey(3, 3))); // The next want loads it again.
+        var tombstone = room.ChunkSlots[new ChunkKey(3, 3)]; // Kept: wants before its retry time get unavailable.
+        Assert.True(tombstone.Failed);
+        Assert.Equal(1, tombstone.Failures);
+
+        client.Clear();
+        OpenWorldKit.Request(player, client, OpenWorldKit.Want(3, 3));
+        kit.Authority.Tick(room);
+        Assert.Equal(ChunkRefusalReason.Unavailable, client.Single<ChunkRefused>().Reason);
+        Assert.Single(kit.Provider.Requests, request => request.Chunk == new ChunkKey(3, 3)); // Not generated again yet.
+    }
+
+    [Fact]
+    public async Task AChunkThatKeepsFailingNextToAPlayerIsRetriedWithABackoffNotEveryTick()
+    {
+        await using var kit = new OpenWorldKit();
+        var (player, client, room, _) = kit.Authority.Join(OpenWorldKit.World);
+        var failing = new ChunkKey(1, 0);
+        var produce = kit.Provider.Produce!;
+        kit.Provider.Produce = request => request.Chunk == failing
+            ? throw CriticalGenerationException.From(ServerErrors.InvalidLevelRecipe("yard.sample", ["broken"]))
+            : produce(request);
+        kit.Authority.Place(room, player, client, 10, 10, OpenWorldKit.World); // Chunk (0, 0): (1, 0) is within ActivationRadius.
+        await kit.SettleAsync(room);
+        int Attempts() => kit.Provider.Requests.Count(request => request.Chunk == failing);
+        Assert.Equal(1, Attempts());
+
+        for (var tick = 0; tick < 100; tick++)
+        {
+            kit.Authority.Tick(room); // 5 s of Ticks at 20 Hz.
+        }
+
+        await kit.SettleAsync(room);
+        var attempts = Attempts();
+        Assert.InRange(attempts, 2, 4); // Retries after 1 s, 2 s (and 4 s): not ~100.
+        Assert.True(room.ChunkSlots[failing].Failed);
+        Assert.Equal(OpenWorldChunkState.Idle, room.ChunkSlots[failing].State);
+    }
+
+    [Fact]
+    public async Task AKnownSeqTheLayerSkippedGetsAResetAndAKnownOpSeqAnIncrement()
+    {
+        await using var kit = new OpenWorldKit();
+        var chunk = new ChunkKey(2, 0);
+        kit.Authority.Worlds.Worlds[OpenWorldKit.World] = new GameWorldData(
+            OpenWorldKit.World,
+            [OpenWorldOps.Terrain(chunk, 1, 100, "", 3), OpenWorldOps.Terrain(chunk, 9000, 50, "", 4)], // Seqs 2..8999 were skipped (lost ops).
+            []);
+        var (player, client, room, _) = kit.Authority.Join(OpenWorldKit.World);
+
+        OpenWorldKit.Request(player, client, OpenWorldKit.Want(chunk.X, chunk.Z, knownEditSeq: 5));
+        await kit.Authority.TickUntilAsync(room, () => client.Messages.OfType<ChunkEdits>().Any());
+        var skipped = client.Single<ChunkEdits>();
+        client.Clear();
+        OpenWorldKit.Request(player, client, OpenWorldKit.Want(chunk.X, chunk.Z, knownEditSeq: 1));
+        await kit.Authority.TickUntilAsync(room, () => client.Messages.OfType<ChunkEdits>().Any());
+        var known = client.Single<ChunkEdits>();
+
+        Assert.True(skipped.Reset);
+        Assert.Equal(2, skipped.Ops.Length);
+        Assert.False(known.Reset);
+        Assert.Equal(9000u, Assert.Single(known.Ops).Seq);
     }
 
     [Fact]

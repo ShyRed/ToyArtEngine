@@ -53,8 +53,25 @@ internal interface IWorldStore
     /// <param name="chunk">The Chunk.</param>
     /// <param name="cancellationToken">Cancels the load.</param>
     /// <returns>The Chunk's stored state (empty when nothing is saved).</returns>
-    async Task<OpenWorld.Internal.ChunkStoreData> LoadChunkAsync(string worldId, ChunkKey chunk, CancellationToken cancellationToken) =>
-        OpenWorld.Internal.ChunkStoreData.FromWorld(await LoadAsync(worldId, cancellationToken).ConfigureAwait(false), chunk);
+    Task<OpenWorld.Internal.ChunkStoreData> LoadChunkAsync(string worldId, ChunkKey chunk, CancellationToken cancellationToken) =>
+        LoadChunkAsync(worldId, chunk, OpenWorld.Internal.ChunkLoadOptions.None, cancellationToken);
+
+    /// <summary>
+    /// <see cref="LoadChunkAsync(string, ChunkKey, CancellationToken)"/> that also reads the states of
+    /// the Stable IDs homed in the Chunk and reserves seqs (<see cref="OpenWorld.Internal.ChunkLoadOptions"/>).
+    /// The default filters <see cref="LoadAsync"/> and reserves nothing (it stores nothing).
+    /// </summary>
+    /// <param name="worldId">The Game World id.</param>
+    /// <param name="chunk">The Chunk.</param>
+    /// <param name="options">The homed Stable IDs and the reservation.</param>
+    /// <param name="cancellationToken">Cancels the load.</param>
+    /// <returns>The Chunk's stored state.</returns>
+    async Task<OpenWorld.Internal.ChunkStoreData> LoadChunkAsync(
+        string worldId, ChunkKey chunk, OpenWorld.Internal.ChunkLoadOptions options, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        return OpenWorld.Internal.ChunkStoreData.FromWorld(await LoadAsync(worldId, cancellationToken).ConfigureAwait(false), chunk, options.StableIds);
+    }
 }
 
 /// <summary>Loads Player saves (M10 §10.3); off the Room thread.</summary>

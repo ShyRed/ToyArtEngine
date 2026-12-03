@@ -26,6 +26,12 @@ internal sealed record OpenWorldRoomSettings
     /// <summary>Queued Chunk wants per connection (SEC-17).</summary>
     public int MaxQueuedRequests { get; init; } = 32;
 
+    /// <summary>New Chunk slots per second one member's requests may start (SEC-17).</summary>
+    public int ChunkSlotsPerSecond { get; init; } = 32;
+
+    /// <summary>Chunk slots of one Room that requests may fill (SEC-17).</summary>
+    public int MaxChunkSlots { get; init; } = 16384;
+
     /// <summary>Chunk replies per member and Tick.</summary>
     public int MaxChunkRepliesPerTick { get; init; } = 4;
 
@@ -65,6 +71,8 @@ internal sealed record OpenWorldRoomSettings
             ActivationRadius = openWorld.ActivationRadius,
             RequestSlack = openWorld.RequestSlack,
             MaxQueuedRequests = openWorld.MaxQueuedRequests,
+            ChunkSlotsPerSecond = openWorld.ChunkSlotsPerSecond,
+            MaxChunkSlots = openWorld.MaxChunkSlots,
             MaxChunkRepliesPerTick = openWorld.MaxChunkRepliesPerTick,
             CompactEvery = openWorld.CompactEvery,
             EditPermission = OpenWorldOptionsValidation.ParseEditPermission(openWorld.EditPermission) ?? OpenWorldOptions.PlayersEditPermission,

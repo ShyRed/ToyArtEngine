@@ -144,10 +144,10 @@ internal sealed partial class EditLayerState(int maxOpsPerChunk)
         switch (op.Kind)
         {
             case EditOpKind.Place:
-                _placed[op.StableId] = op.Chunk;
+                NotePlaced(op.StableId, op.Chunk);
                 break;
             case EditOpKind.Remove:
-                _placed.Remove(op.StableId);
+                NoteRemoved(op.StableId);
                 break;
         }
     }

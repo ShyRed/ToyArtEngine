@@ -60,54 +60,86 @@ internal sealed class GeneratorPinRepository(SqliteDatabase database)
         return await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false) > 0;
     }
 
-    /// <summary>The Chunk pins of one Chunk: step id → Generator Version.</summary>
+    /// <summary>The Chunk pins of one Chunk: step id → Generator and Generator Version.</summary>
     /// <param name="worldId">The Game World id.</param>
     /// <param name="chunk">The Chunk.</param>
     /// <param name="cancellationToken">Cancels the read.</param>
-    /// <returns>The pins (empty when the Chunk was never upgraded).</returns>
-    public async Task<IReadOnlyDictionary<string, int>> GetChunkPinsAsync(string worldId, ChunkKey chunk, CancellationToken cancellationToken)
+    /// <returns>The pins (empty when the Chunk was never upgraded); the Generator is "" for pins written before migration 0005.</returns>
+    public async Task<IReadOnlyDictionary<string, WorldGeneratorPin>> GetChunkPinsAsync(string worldId, ChunkKey chunk, CancellationToken cancellationToken)
     {
         await using var connection = await database.OpenAsync(cancellationToken).ConfigureAwait(false);
         await using var command = connection.CreateCommand();
         command.CommandText = """
-            SELECT step_id, generator_version FROM chunk_generator_pins
+            SELECT step_id, generator, generator_version FROM chunk_generator_pins
             WHERE world_id = $worldId AND chunk_x = $chunkX AND chunk_z = $chunkZ ORDER BY step_id;
             """;
         SqliteValues.Add(command, "$worldId", worldId);
         SqliteValues.Add(command, "$chunkX", chunk.X);
         SqliteValues.Add(command, "$chunkZ", chunk.Z);
         await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
-        var pins = new Dictionary<string, int>(StringComparer.Ordinal);
+        var pins = new Dictionary<string, WorldGeneratorPin>(StringComparer.Ordinal);
         while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
         {
-            pins[reader.GetString(0)] = reader.GetInt32(1);
+            pins[reader.GetString(0)] = new WorldGeneratorPin(reader.GetString(0), reader.GetString(1), reader.GetInt32(2));
         }
 
         return pins;
     }
 
-    /// <summary>Sets one Chunk pin (an upgrade, M13 §14.3), replacing an older one.</summary>
+    /// <summary>
+    /// Writes an upgrade of one Chunk (M13 §14.3) in one transaction: its Chunk pins (replacing older
+    /// ones) and the increment of its <c>edit_chunks.revision</c> (row created with revision 2 when it
+    /// has none). Either both are stored or neither, so new pins never pair with an old revision.
+    /// </summary>
     /// <param name="worldId">The Game World id.</param>
     /// <param name="chunk">The Chunk.</param>
-    /// <param name="stepId">The critical step id.</param>
-    /// <param name="version">The Generator Version.</param>
+    /// <param name="pins">The step pins (step id, Generator, Generator Version).</param>
+    /// <param name="updatedAt">The write time.</param>
     /// <param name="cancellationToken">Cancels the write.</param>
-    /// <returns>The write.</returns>
-    public async Task SetChunkPinAsync(string worldId, ChunkKey chunk, string stepId, int version, CancellationToken cancellationToken)
+    /// <returns>The new revision.</returns>
+    public async Task<uint> UpgradeChunkAsync(string worldId, ChunkKey chunk, IReadOnlyList<WorldGeneratorPin> pins, DateTimeOffset updatedAt, CancellationToken cancellationToken)
     {
+        ArgumentNullException.ThrowIfNull(pins);
         await using var connection = await database.OpenAsync(cancellationToken).ConfigureAwait(false);
-        await using var command = connection.CreateCommand();
-        command.CommandText = """
-            INSERT INTO chunk_generator_pins (world_id, chunk_x, chunk_z, step_id, generator_version)
-            VALUES ($worldId, $chunkX, $chunkZ, $stepId, $version)
-            ON CONFLICT (world_id, chunk_x, chunk_z, step_id) DO UPDATE SET generator_version = excluded.generator_version;
-            """;
-        SqliteValues.Add(command, "$worldId", worldId);
-        SqliteValues.Add(command, "$chunkX", chunk.X);
-        SqliteValues.Add(command, "$chunkZ", chunk.Z);
-        SqliteValues.Add(command, "$stepId", stepId);
-        SqliteValues.Add(command, "$version", version);
-        await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        await using var transaction = (Microsoft.Data.Sqlite.SqliteTransaction)await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        foreach (var pin in pins)
+        {
+            await using var command = connection.CreateCommand();
+            command.Transaction = transaction;
+            command.CommandText = """
+                INSERT INTO chunk_generator_pins (world_id, chunk_x, chunk_z, step_id, generator, generator_version)
+                VALUES ($worldId, $chunkX, $chunkZ, $stepId, $generator, $version)
+                ON CONFLICT (world_id, chunk_x, chunk_z, step_id) DO UPDATE SET
+                  generator = excluded.generator, generator_version = excluded.generator_version;
+                """;
+            SqliteValues.Add(command, "$worldId", worldId);
+            SqliteValues.Add(command, "$chunkX", chunk.X);
+            SqliteValues.Add(command, "$chunkZ", chunk.Z);
+            SqliteValues.Add(command, "$stepId", pin.StepId);
+            SqliteValues.Add(command, "$generator", pin.Generator);
+            SqliteValues.Add(command, "$version", pin.Version);
+            await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        uint revision;
+        await using (var command = connection.CreateCommand())
+        {
+            command.Transaction = transaction;
+            command.CommandText = """
+                INSERT INTO edit_chunks (world_id, chunk_x, chunk_z, last_seq, compacted_through, op_count, revision, updated_at)
+                VALUES ($worldId, $chunkX, $chunkZ, 0, 0, 0, 2, $updatedAt)
+                ON CONFLICT (world_id, chunk_x, chunk_z) DO UPDATE SET revision = revision + 1, updated_at = excluded.updated_at
+                RETURNING revision;
+                """;
+            SqliteValues.Add(command, "$worldId", worldId);
+            SqliteValues.Add(command, "$chunkX", chunk.X);
+            SqliteValues.Add(command, "$chunkZ", chunk.Z);
+            SqliteValues.Add(command, "$updatedAt", SqliteValues.FormatTime(updatedAt));
+            revision = (uint)(long)(await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) ?? 2L);
+        }
+
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        return revision;
     }
 
     /// <summary>Every Chunk that has a Chunk pin or a cached Critical Data row in the Game World (an upgrade of "every generated Chunk").</summary>

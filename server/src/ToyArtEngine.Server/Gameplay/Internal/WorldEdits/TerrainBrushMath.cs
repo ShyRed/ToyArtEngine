@@ -53,13 +53,25 @@ internal static class TerrainBrushMath
     /// <param name="stroke">The brush.</param>
     /// <param name="maxRadiusMm">The largest radius (<c>OpenWorld:MaxBrushRadius</c>) in mm.</param>
     /// <param name="chunks">Looks up a loaded Chunk; null when it is not Active with Critical Data.</param>
+    /// <param name="inWorld">
+    /// False for a Chunk outside the Game World (a bounded Open World's bounds): its share of a border
+    /// sample is skipped instead of required, so the outermost samples can be edited. Null: every Chunk.
+    /// </param>
     /// <returns>The deltas by Chunk, in Chunk order (x, then z); empty when nothing changes.</returns>
     /// <exception cref="ToyArtException">TAE8953 when a touched Chunk is not loaded; TAE8954 when the brush is invalid.</exception>
-    public static IReadOnlyList<(ChunkKey Chunk, TerrainEditDelta Delta)> Run(BrushStroke stroke, int maxRadiusMm, Func<ChunkKey, BrushChunk?> chunks)
+    public static IReadOnlyList<(ChunkKey Chunk, TerrainEditDelta Delta)> Run(
+        BrushStroke stroke, int maxRadiusMm, Func<ChunkKey, BrushChunk?> chunks, Func<ChunkKey, bool>? inWorld = null)
     {
         ArgumentNullException.ThrowIfNull(chunks);
         Validate(stroke, maxRadiusMm);
         var home = new ChunkKey((int)Math.Floor(stroke.CenterXMm / (double)ChunkMm), (int)Math.Floor(stroke.CenterZMm / (double)ChunkMm));
+        if (inWorld is not null && !inWorld(home))
+        {
+            // A centre on the world's outer edge: the in-world Chunk that shares the edge is home.
+            home = new[] { new ChunkKey(home.X - 1, home.Z), new ChunkKey(home.X, home.Z - 1), new ChunkKey(home.X - 1, home.Z - 1) }
+                .FirstOrDefault(candidate => inWorld(candidate) && chunks(candidate) is not null, home);
+        }
+
         var homeChunk = chunks(home) ?? throw ServerErrors.ChunkNotLoaded(home.ToString());
         var grid = new SampleGrid(homeChunk.Samples, chunks);
         var deltas = new SortedDictionary<ChunkKey, ChunkDeltaBuilder>(ChunkOrder.Instance);
@@ -83,6 +95,15 @@ internal static class TerrainBrushMath
 
                 var falloff = (1 - (ratio * ratio)) * (1 - (ratio * ratio));
                 var owners = grid.Owners(gx, gz);
+                if (inWorld is not null)
+                {
+                    owners = [.. owners.Where(owner => inWorld(owner.Chunk))];
+                    if (owners.Count == 0)
+                    {
+                        continue;
+                    }
+                }
+
                 foreach (var owner in owners)
                 {
                     if (grid.Chunk(owner.Chunk) is null)

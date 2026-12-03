@@ -24,17 +24,14 @@ internal sealed class ChunkSlot
     /// <summary>The Chunk.</summary>
     public ChunkKey Chunk { get; }
 
-    /// <summary>The load serial of this slot.</summary>
-    public long Load { get; }
+    /// <summary>The load serial of this slot (a retry after a failure takes a new one).</summary>
+    public long Load { get; set; }
 
     /// <summary>Loading, Active or Idle.</summary>
     public OpenWorldChunkState State { get; set; } = OpenWorldChunkState.Loading;
 
     /// <summary>Server Unix ms when the slot became Idle.</summary>
     public long IdleSinceMs { get; set; }
-
-    /// <summary>True while its load waits for the writer to store an eviction of this Room (§11.2).</summary>
-    public bool StartPending { get; set; }
 
     /// <summary>The generation queue the load asked for (a <c>now</c> want of a pending load raises it).</summary>
     public CriticalPriority Priority { get; set; } = CriticalPriority.Ahead;
@@ -56,6 +53,27 @@ internal sealed class ChunkSlot
 
     /// <summary>True when the generation failed (the reply is <c>CriticalUnavailable</c> first).</summary>
     public bool CriticalFailed { get; set; }
+
+    /// <summary>True when the store load failed (no Edit Layer or Entities were applied).</summary>
+    public bool StoreFailed { get; set; }
+
+    /// <summary>Failed loads in a row; the retry waits longer after each (M13 §18).</summary>
+    public int Failures { get; set; }
+
+    /// <summary>Server Unix ms before which a failed slot is not loaded again; wants meanwhile get <c>ChunkRefused{unavailable}</c>.</summary>
+    public long RetryAtMs { get; set; }
+
+    /// <summary>An upgrade that arrived while the slot was Loading; applied once its Critical Data arrived (§14.3).</summary>
+    public Rooms.ChunkUpgradedCommand? PendingUpgrade { get; set; }
+
+    /// <summary>Where an eviction of the slot stands (§11.2): the slot stays resident until its records are written.</summary>
+    public SlotEviction Eviction { get; set; } = SlotEviction.None;
+
+    /// <summary>The persistence batches the eviction waits for (every batch in flight after its flush).</summary>
+    public HashSet<long> EvictionBatches { get; } = [];
+
+    /// <summary>True when one of <see cref="EvictionBatches"/> failed: the eviction is cancelled and retried later.</summary>
+    public bool EvictionWriteFailed { get; set; }
 
     /// <summary>The Chunk's Critical Data revision (from <c>edit_chunks.revision</c>, 1 unless upgraded).</summary>
     public uint Revision { get; set; } = ChunkStoreData.FirstRevision;
@@ -83,4 +101,17 @@ internal sealed class ChunkSlot
 
     /// <summary>True when the slot can serve (both parts arrived, nothing failed).</summary>
     public bool Ready => StoreLoaded && CriticalDone && !Failed;
+}
+
+/// <summary>Where the eviction of a Chunk slot stands (M13 §11.2).</summary>
+internal enum SlotEviction
+{
+    /// <summary>Not being evicted.</summary>
+    None,
+
+    /// <summary>Due: waits for the next persistence flush to hand its records to the writer.</summary>
+    AwaitingFlush,
+
+    /// <summary>Its records are with the writer; the slot leaves memory once every batch committed.</summary>
+    AwaitingCommit,
 }

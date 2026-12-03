@@ -149,6 +149,15 @@ internal sealed partial class Room
             return;
         }
 
+        if (command.IntoOpenWorld)
+        {
+            var error = Diagnostics.ServerErrors.LevelChangeIntoOpenWorld(command.Level);
+            AuthorityLog.LevelChangeRefused(_logger, error.Code, Id, command.Level, 0, error.What);
+            LevelFlow = LevelFlowPhase.Idle;
+            command.Completion?.TrySetException(error);
+            return;
+        }
+
         FlushPersistence(); // The final batch of the old Game World (§11.1 step 3).
         var reused = command.ReuseWorld && command.WorldId == WorldId && PersistenceWritable ? CaptureWorld() : null;
         DespawnLevel();
