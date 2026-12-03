@@ -35,7 +35,9 @@ export { decorScatter } from "./src/scatter/decor_scatter_generator.ts";
 export type { TerrainDressingInput } from "./src/critical/terrain_dressing_generator.ts";
 export {
   DEFAULT_TERRAIN_MATERIALS,
+  dressingStep,
   FALLBACK_TERRAIN_SLOT,
+  LOW_DETAIL_SAMPLES,
   terrainDressing,
 } from "./src/critical/terrain_dressing_generator.ts";
 export type { CriticalInput } from "./src/critical/critical_recipe_input.ts";
@@ -148,6 +150,7 @@ export { COTTAGE_RULES } from "./src/grammar/grammar_rules.ts";
 
 // Generation Pool (PROC-04, §7).
 export type {
+  GenerationJobTiming,
   GenerationPool,
   GenerationPoolOptions,
   GenerationRunOptions,

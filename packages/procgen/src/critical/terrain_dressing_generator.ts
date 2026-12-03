@@ -9,6 +9,10 @@
  * Palette Slot; the built-in table fills names it does not list; unknown names use `felt-grass`),
  * `skirt` m 0..20 (1.5), `bevel` 0..1 (0.35), `step` 1..4 (1).
  *
+ * Mesh LOD (M13 §10.2, `input.lod`): lod 1 uses at least every 2nd sample, lod 2 at least every
+ * 4th sample of a full terrain; a 17-sample Chunk Summary is already that coarse and keeps every
+ * sample ({@link dressingStep}). Lod 0 is the M12 output unchanged.
+ *
  * @module
  */
 
@@ -41,6 +45,23 @@ export const FALLBACK_TERRAIN_SLOT = "felt-grass";
 export interface TerrainDressingInput {
   /** Critical outputs by step id (the Level's Critical Data). */
   readonly critical?: Readonly<Record<string, CriticalOutputData>>;
+  /** Mesh level of detail (M13 §10.2); default 0. */
+  readonly lod?: 0 | 1 | 2;
+}
+
+/** Samples per side the lod-2 dressing keeps (a Chunk Summary's resolution, M13 §7.2). */
+export const LOW_DETAIL_SAMPLES = 17;
+
+/**
+ * The sample stride of the dressing: `step`, raised to 2 for lod 1 and to the stride that leaves
+ * {@link LOW_DETAIL_SAMPLES} samples per side for lod 2 (4 for 65 samples, 1 for a 17-sample
+ * summary), when that divides the terrain evenly.
+ */
+export function dressingStep(samples: number, step: number, lod: 0 | 1 | 2 = 0): number {
+  if (lod === 0) return step;
+  const cells = samples - 1;
+  const wanted = lod === 1 ? 2 : Math.max(1, Math.floor(cells / (LOW_DETAIL_SAMPLES - 1)));
+  return Math.max(step, cells % wanted === 0 ? wanted : 1);
 }
 
 /** `terrainDressing@1`: see the module doc. TAE7917 without a terrain output. */
@@ -85,7 +106,8 @@ export const terrainDressing = defineGenerator({
     }
     const builder = new MeshBuilder({ family: "felt" });
     const slots = materialSlots(terrain, { ...DEFAULT_TERRAIN_MATERIALS, ...params.materials });
-    const indices = sampleIndices(terrain.samples, params.step);
+    const step = dressingStep(terrain.samples, params.step, input?.lod ?? 0);
+    const indices = sampleIndices(terrain.samples, step);
     const soil = builder.slot(params.materials.soil ?? DEFAULT_TERRAIN_MATERIALS.soil);
     addTerrainSurface(builder, terrain, indices, slots, params.bevel);
     addTerrainSkirts(builder, terrain, indices, soil, params.skirt);

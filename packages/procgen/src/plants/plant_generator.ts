@@ -37,6 +37,10 @@ export const MIN_TRUNK_SHARE = 0.06;
  * Trunks and branches are `wood` (sway 0 at the base rising to 0.3 at branch tips); canopies are
  * `felt` (sway 0.4..1 by height). A tuft is 3–7 tapered `felt` blades, sway 0 at the root and 1 at
  * the tip.
+ *
+ * Mesh LOD (M13 §10.2, `input.lod`): trunks, branches and cone layers get fewer radial and bevel
+ * segments, canopy blobs one subdivision fewer per level; flowers and tufts are already minimal.
+ * Lod 0 is the M11 output unchanged.
  */
 export const plant = defineGenerator({
   name: "plant",
@@ -72,8 +76,9 @@ export const plant = defineGenerator({
       doc: "Palette Slot of petals, highlights.",
     }),
   },
-  run(seed, params): GeneratedMesh {
-    const p = params as PlantParams;
+  run(seed, params, input?: { readonly lod?: 0 | 1 | 2 }): GeneratedMesh {
+    const lod = input?.lod ?? 0;
+    const p: PlantParams = lod === 0 ? params as PlantParams : { ...params as PlantParams, lod };
     const random = new SeededRandom(seed);
     const parts = p.form === "tree"
       ? treeParts(p, seed, random)
@@ -110,6 +115,7 @@ function treeParts(p: PlantParams, seed: number, random: SeededRandom): MeshData
           base,
           Math.min(layerHeight, p.height - base),
           i % 2 === 0 ? p.canopySlot : p.accentSlot,
+          p.lod,
         ),
       );
     }

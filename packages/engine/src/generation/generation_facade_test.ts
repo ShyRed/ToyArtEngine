@@ -40,6 +40,7 @@ Deno.test("stats() and whenIdle() do not start the Generation Pool", async () =>
       applied: 0,
       batches: 0,
       instances: 0,
+      jobMs: { last: 0, max: 0, jobs: 0 },
     });
     assertEquals(generationPoolOf(game.world).started, false);
   } finally {
@@ -67,6 +68,7 @@ Deno.test("run() returns the same output as runRecipe, inline in a headless Game
     assertEquals(pool.get().size, 0, "headless Games run generation inline");
     await game.generation.whenIdle();
     assertEquals(game.generation.stats().pending, 0);
+    assertEquals(game.generation.stats().jobMs.jobs, 1, "M13: the inline job is timed");
   } finally {
     game.stop();
   }
