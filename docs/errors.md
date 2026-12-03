@@ -3173,7 +3173,7 @@ and text.
 
 - Level: error (thrown by `createGame`)
 - Factory: `engineErrors.invalidFloatingOrigin` in `@toyart/engine`
-- Raised by: `createGame({ floatingOrigin })` with a tile that is not a positive multiple of 64 m, or a threshold that is not positive or below half the tile
+- Raised by: `createGame({ floatingOrigin })` with a tile that is not a positive multiple of 1024 m, or a threshold that is not positive or below half the tile
 - Fix: omit `floatingOrigin` for the defaults (threshold 1000 m, tile 1024 m) or fix the listed value.
 
 <a id="tae9025"></a>

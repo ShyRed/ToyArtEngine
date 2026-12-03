@@ -538,7 +538,7 @@ export const FLOATING_ORIGIN_TILE_M = 1024;
 // @toyart/world
 export interface FloatingOriginOptions {
   readonly threshold?: number; // m, default 1000; > 0 and ≥ tile / 2
-  readonly tile?: number; // m, default FLOATING_ORIGIN_TILE_M; a positive multiple of 64
+  readonly tile?: number; // m, default FLOATING_ORIGIN_TILE_M; a positive multiple of FLOATING_ORIGIN_TILE_M (1024)
 }
 /** The new origin for a focus, or null when no Recenter is due. Pure. */
 export function recenterTarget(
@@ -629,6 +629,11 @@ float32 tolerance 1e-3 m) for each kind above.
   screen-space derivative (edge highlight) or declares the type is allowed; three named file entries
   cover toy_material's hand-over to detail recipes and destructuring, and the recording stand-in's
   node list. Detail recipes may read `context.worldPosition` only inside a periodic helper call.
+- Implementation note (fix): `resolveFloatingOriginOptions` accepts only a positive multiple of
+  `FLOATING_ORIGIN_TILE_M` (1024 m) as `tile` (TAE9024 otherwise). Shading, water waves and wind
+  are periodic over 1024 m only, so a 512 m tile would shift every pattern with an odd cycle count
+  per 1024 m on a Recenter. `floatingOriginProblems` in `@toyart/world` still only checks 64 m;
+  the engine's stricter check runs first.
 
 ---
 

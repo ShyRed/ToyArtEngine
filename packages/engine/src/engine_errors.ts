@@ -210,9 +210,9 @@ export const engineErrorTemplates = {
     level: "error",
     what: (p) => `createGame({ floatingOrigin }) is invalid: ${p.reason}.`,
     why: () =>
-      "Recenters snap the Floating Origin to a tile (a positive multiple of 64 m) once the focus is more than the threshold away (> 0 and at least half the tile), so periodic shading and Chunk Keys stay aligned (ADR 0088).",
+      "Recenters snap the Floating Origin to a tile (a positive multiple of 1024 m, the period of procedural shading) once the focus is more than the threshold away (> 0 and at least half the tile), so periodic shading and Chunk Keys stay aligned (ADR 0088).",
     fix: () =>
-      "Omit floatingOrigin for the defaults (threshold 1000 m, tile 1024 m), or pass a tile that is a multiple of 64 and a threshold of at least half of it.",
+      "Omit floatingOrigin for the defaults (threshold 1000 m, tile 1024 m), or pass a tile that is a multiple of 1024 and a threshold of at least half of it.",
   }),
   openWorldNeedsRoom: errorTemplate<{ level: string }>()({
     code: "TAE9025",
