@@ -54,6 +54,7 @@ import { screenRectOf } from "./screen_rect_of.ts";
 import { SettleWindow } from "./settle_window.ts";
 import type { ThreeModule, Vector2, WebGPURenderer } from "./three_types.ts";
 import { EditorSeams } from "./editor_seams.ts";
+import { updateModelLods } from "../lod/model_lod.ts";
 import type { GeneratedContent } from "./generated/generated_content.ts";
 import { EditorPicking } from "./editor_picking.ts";
 import { ThumbnailRenderer } from "./thumbnail_renderer.ts";
@@ -255,6 +256,12 @@ export class BrowserRenderBackend implements RenderBackend {
     if (this.#capturing) return;
     this.#work.cull(this.editor.cullState(this.#parts.cameraRig.position));
     this.editor.hideCutouts();
+    // M13 (REN-19): imported mesh LOD levels by projected size.
+    updateModelLods(
+      this.#parts.sync.models.slots,
+      this.editor.activeCamera(),
+      this.settings.drawDistanceScale,
+    );
   }
 
   draw(): void {
