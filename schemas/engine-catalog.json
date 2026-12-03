@@ -2833,6 +2833,39 @@
       "plugin": "render"
     },
     {
+      "doc": "The Floating Origin moved (a Recenter, M13 §6.2): World Positions are unchanged; physics and render state shifted by from − to.",
+      "fields": {
+        "from": {
+          "default": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "doc": "The previous origin.",
+          "kind": "vec3",
+          "unit": "m"
+        },
+        "to": {
+          "default": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "doc": "The new origin (a multiple of the tile in x and z, y 0).",
+          "kind": "vec3",
+          "unit": "m"
+        },
+        "version": {
+          "default": 0,
+          "doc": "The new floatingOrigin.version.",
+          "kind": "integer",
+          "min": 0
+        }
+      },
+      "name": "recentered",
+      "plugin": "engine"
+    },
+    {
       "doc": "A style transition or layer fade finished in this Tick.",
       "fields": {
         "id": {
@@ -4247,10 +4280,21 @@
     },
     {
       "after": [],
+      "before": [
+        "input.latch"
+      ],
+      "doc": "Moves the Floating Origin to the focus rounded to the tile (1024 m) when the focus is more than the threshold (1000 m) away; physics shifts in this Tick, render in the next Frame.",
+      "name": "engine.recenter",
+      "order": 1,
+      "phase": "preTick",
+      "plugin": "engine"
+    },
+    {
+      "after": [],
       "before": [],
       "doc": "Latches this Tick's input: Tick edges from every transition since the previous latch; counts injection Ticks.",
       "name": "input.latch",
-      "order": 1,
+      "order": 2,
       "phase": "preTick",
       "plugin": "input"
     },
@@ -4465,11 +4509,24 @@
       "plugin": "engine"
     },
     {
+      "after": [
+        "physicsWriteback"
+      ],
+      "before": [
+        "core.hierarchy"
+      ],
+      "doc": "Holds owned Entities at the border of a Chunk without colliders (a soft wall), re-requests it, shows the loading hint, and clamps owned Entities into the Open World's bounds.",
+      "name": "engine.openWorldHold",
+      "order": 14,
+      "phase": "postTick",
+      "plugin": "engine"
+    },
+    {
       "after": [],
       "before": [],
       "doc": "Computes child transforms from their parent's transform and local offsets.",
       "name": "core.hierarchy",
-      "order": 14,
+      "order": 15,
       "phase": "postTick",
       "plugin": "core"
     },
@@ -4527,11 +4584,24 @@
         "engine.settingsSave"
       ],
       "before": [
+        "engine.criticalContent"
+      ],
+      "doc": "Streams the Open World's Chunks around the focus: requests and releases, then activation units (low terrain, content, colliders) under a 2 ms Frame budget.",
+      "name": "engine.openWorldStreaming",
+      "order": 4,
+      "phase": "postRender",
+      "plugin": "engine"
+    },
+    {
+      "after": [
+        "engine.settingsSave"
+      ],
+      "before": [
         "engine.kitColliders"
       ],
       "doc": "Keeps runtime Entities built from the Level's Critical Data (Level Recipe, terrain and proxy colliders, walls, layout Kit Grids); no uid, never saved.",
       "name": "engine.criticalContent",
-      "order": 4,
+      "order": 5,
       "phase": "postRender",
       "plugin": "engine"
     },
@@ -4542,7 +4612,7 @@
       "before": [],
       "doc": "Keeps runtime fixed box colliders (Entities without a uid, never saved) for the cells of every kitGrid Entity without criticalInput.",
       "name": "engine.kitColliders",
-      "order": 5,
+      "order": 6,
       "phase": "postRender",
       "plugin": "engine"
     }
