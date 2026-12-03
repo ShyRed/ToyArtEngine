@@ -1033,6 +1033,18 @@ export class AssetLoadQueue {
   dependencies load with the Level (`chunkBundleAssets` is the seam). Prefetch one ring ahead is not
   implemented for the same reason. A queue that throws counts the bundle as done (one warning), so a
   Chunk never stalls on assets.
+- Implementation note (fix): per-Chunk bundles are built (resolving note D's seam): a Chunk's
+  bundle lists the Prefabs of the `editPlaced` root Entities standing in it (the client spawns
+  `place` ops as such Entities; the Edit Layer store itself keeps no Prefab list) and, for the home
+  Chunk, the current Level's Asset ID (so the queue loads its dependencies). It is queued once the
+  Chunk has full data and recomputed when the Chunk's Edit Layer version changes; a changed list
+  releases the old bundle and queues the new one under the same id. Low-detail Chunks one ring
+  beyond `render` within 60° of the focus's direction of motion get `prefetch`; a prefetch that is
+  no longer ahead is released. Raising a priority loads the same id again (the queue raises it).
+  `unload`, forgetting a record and deactivation release the bundle (`OpenWorldSources
+  .releaseBundle`), and `OpenWorldStats.assets` is `AssetLoadQueue.progress()` over the held
+  bundles, so neither the queue's bundle map nor the progress list grows with every Chunk visited.
+  `game.assets.loadBundle` moved to `open_world/asset_bundles.ts`.
 
 ---
 

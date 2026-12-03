@@ -12,7 +12,7 @@ import { CHUNK_SIZE_M, DEFAULT_STREAMING_RINGS } from "@toyart/world";
 import { teleport as teleportBody } from "@toyart/physics";
 import { engineErrors } from "../engine_errors.ts";
 import { findPlayerCharacter } from "../net/realtime_glue.ts";
-import { bundleTotals } from "./chunk_bundles.ts";
+import { bundleTotals } from "./asset_bundles.ts";
 import { editKitPiece, editTerrain } from "./open_world_edits.ts";
 import {
   builtStateOf,

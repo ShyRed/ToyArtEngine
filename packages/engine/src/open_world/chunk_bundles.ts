@@ -1,117 +1,121 @@
 /**
- * Asset bundles per Open World Chunk (M13 §9, AST-11): one `AssetLoadQueue` per Game behind
- * `game.assets.loadBundle`, and one bundle `"chunk:x,z"` per Chunk, queued when its full data
- * arrives: `visible` for render and simulate Chunks, `near` for low-detail ones. The home Chunk's
- * bundle holds the Level's dependencies. `fullContent` waits for the bundle (its unit is skipped,
- * not blocked); a bundle that fails to queue counts as done, so a Chunk never stalls on assets.
+ * Asset bundles per Open World Chunk (M13 §9, AST-11): one bundle `"chunk:x,z"` per Chunk with the
+ * Prefabs of its `place` ops (the `editPlaced` Entities standing in it) and, for the home Chunk,
+ * the current Level (so its dependencies). Queued once the Chunk has full data (`visible` for render
+ * and simulate, `near` for low detail) and re-queued when its Edit Layer changes the Prefab list;
+ * Chunks one ring beyond `render`, ahead of the focus's motion, get `prefetch`. `fullContent` waits
+ * for the bundle (its unit is skipped, not blocked); a bundle that fails to queue counts as done,
+ * so a Chunk never stalls on assets. A Chunk that unloads, or is forgotten, releases its bundle.
  *
  * Internal module.
  *
  * @module
  */
 
-import {
-  type AssetBundle,
-  AssetLoadQueue,
-  type AssetPriority,
-  type AssetRegistry,
-  type BundleHandle,
-  type BundleProgress,
-} from "@toyart/assets";
+import type { AssetBundle, AssetId, AssetPriority } from "@toyart/assets";
 import { getLogger, type World } from "@toyart/core";
-import type { ChunkRecord, OpenWorldRuntime } from "./open_world_runtime.ts";
-import { hasResource, openWorldSourcesOf } from "./open_world_sources.ts";
+import { CHUNK_SIZE_M } from "@toyart/world";
+import { type ChunkRecord, type OpenWorldRuntime } from "./open_world_runtime.ts";
+import { openWorldSourcesOf } from "./open_world_sources.ts";
 
-/** `game.assets.loadBundle` (§9): what the Game's asset queue adds to the registry. */
-export interface GameAssetBundles {
-  /** Loads a bundle's Assets and their dependencies with one queue per Game. */
-  loadBundle(bundle: AssetBundle, priority: AssetPriority): BundleHandle;
-}
+const PRIORITY_RANK: Readonly<Record<AssetPriority, number>> = { visible: 0, near: 1, prefetch: 2 };
 
-const queues = new WeakMap<AssetRegistry, AssetLoadQueue>();
-/** Progress of every bundle queued since the queue was last idle, per registry. */
-const totals = new WeakMap<AssetRegistry, BundleProgress[]>();
-
-/** The Game's asset queue over `registry` (created on first use). */
-export function assetQueueOf(registry: AssetRegistry): AssetLoadQueue {
-  let queue = queues.get(registry);
-  if (queue === undefined) {
-    queue = new AssetLoadQueue(registry);
-    queues.set(registry, queue);
-  }
-  return queue;
-}
-
-/** Adds `loadBundle` to the Game's registry (`game.assets`), keeping the registry's identity. */
-export function withAssetBundles(registry: AssetRegistry): AssetRegistry & GameAssetBundles {
-  const target = registry as AssetRegistry & Partial<GameAssetBundles>;
-  if (target.loadBundle === undefined) {
-    Object.defineProperty(target, "loadBundle", {
-      enumerable: false,
-      value: (bundle: AssetBundle, priority: AssetPriority): BundleHandle => {
-        const handle = assetQueueOf(registry).load(bundle, priority);
-        let list = totals.get(registry);
-        if (list === undefined) totals.set(registry, list = []);
-        list.push(handle.progress);
-        return handle;
-      },
-    });
-  }
-  return target as AssetRegistry & GameAssetBundles;
-}
-
-/** Progress summed over every bundle queued since the queue was last idle. */
-export function bundleTotals(world: World): BundleProgress {
-  const sum = { loaded: 0, failed: 0, total: 0, bytesLoaded: 0, bytesTotal: 0 };
-  if (!hasResource(world, "assets")) return sum;
-  const registry = world.resource("assets");
-  const list = totals.get(registry);
-  if (list === undefined) return sum;
-  let pending = 0;
-  try {
-    pending = assetQueueOf(registry).pending;
-  } catch {
-    pending = 0;
-  }
-  if (pending === 0 && list.every((p) => p.loaded + p.failed >= p.total)) list.length = 0;
-  for (const progress of list) {
-    sum.loaded += progress.loaded;
-    sum.failed += progress.failed;
-    sum.total += progress.total;
-    sum.bytesLoaded += progress.bytesLoaded;
-    sum.bytesTotal += progress.bytesTotal;
-  }
-  return sum;
+/** The bundle id of a Chunk. */
+export function chunkBundleId(record: ChunkRecord): string {
+  return `chunk:${record.id}`;
 }
 
 /**
- * The Asset IDs of a Chunk's bundle. The client Edit Layer store keeps no `place` ops' Prefabs and
- * the Level's own dependencies load with the Level, so the bundle is empty for now (a seam for the
- * Prefabs of `place` ops once the store exposes them; see the stream D notes).
+ * The Asset IDs of a Chunk's bundle, sorted: the Prefabs of the `editPlaced` Entities whose
+ * position lies in the Chunk, plus the current Level for the home Chunk.
  */
 export function chunkBundleAssets(
-  _world: World,
-  _runtime: OpenWorldRuntime,
-  _record: ChunkRecord,
+  world: World,
+  runtime: OpenWorldRuntime,
+  record: ChunkRecord,
 ): string[] {
-  return [];
+  const assets = new Set<string>();
+  if (record.key.x === runtime.home.x && record.key.z === runtime.home.z) {
+    const level = world.resource("level").currentId;
+    if (level !== null && level !== undefined) assets.add(level);
+  }
+  if (world.registry.component("editPlaced") !== undefined) {
+    const placed = world.query({ with: ["editPlaced", "prefabInstance", "transform"] }).entities;
+    const minX = record.key.x * CHUNK_SIZE_M, minZ = record.key.z * CHUNK_SIZE_M;
+    for (let i = 0; i < placed.length; i++) {
+      const entity = placed[i];
+      const { x, z } = entity.transform.position;
+      if (x < minX || x >= minX + CHUNK_SIZE_M || z < minZ || z >= minZ + CHUNK_SIZE_M) continue;
+      if (entity.prefabInstance.path === "") assets.add(entity.prefabInstance.prefab);
+    }
+  }
+  return [...assets].sort();
+}
+
+/** The priority the record's bundle needs now, or null (no bundle wanted). */
+function wantedPriority(runtime: OpenWorldRuntime, record: ChunkRecord): AssetPriority | null {
+  if (record.desired === "unloaded") return null;
+  if (record.data === "full") return record.desired === "lowDetail" ? "near" : "visible";
+  return isAhead(runtime, record) ? "prefetch" : null;
+}
+
+/** True for a low-detail Chunk one ring beyond `render` in the focus's direction of motion. */
+export function isAhead(runtime: OpenWorldRuntime, record: ChunkRecord): boolean {
+  const motion = runtime.motion;
+  if (record.desired !== "lowDetail" || (motion.x === 0 && motion.z === 0)) return false;
+  const center = runtime.streamer?.center ?? runtime.home;
+  const dx = record.key.x - center.x, dz = record.key.z - center.z;
+  if (Math.max(Math.abs(dx), Math.abs(dz)) !== runtime.rings.render + 1) return false;
+  // Within 60 degrees of the motion (motion is a unit vector).
+  return dx * motion.x + dz * motion.z >= 0.5 * Math.hypot(dx, dz);
 }
 
 let warned = false;
 
-/** Queues the record's bundle (step 2 of the streaming Frame). */
-export function queueChunkBundle(
+/**
+ * Step 2 of the streaming Frame for one record: queues, raises, re-queues or releases its bundle.
+ * Cheap (no allocation) when nothing changed.
+ */
+export function updateChunkBundle(
   world: World,
   runtime: OpenWorldRuntime,
   record: ChunkRecord,
+  layerVersion: number,
 ): void {
-  const bundle: AssetBundle = {
-    id: `chunk:${record.id}`,
-    assets: chunkBundleAssets(world, runtime, record) as AssetBundle["assets"],
-  };
-  const priority: AssetPriority = record.desired === "lowDetail" ? "near" : "visible";
+  const priority = wantedPriority(runtime, record);
+  if (priority === null) {
+    if (record.bundle !== null && record.data !== "full") releaseChunkBundle(world, record);
+    if (record.bundle === null && record.data === "full") record.bundleDone = true;
+    return;
+  }
+  const held = record.bundleAssets !== null;
+  if (held && record.bundleLayerVersion === layerVersion) {
+    if (PRIORITY_RANK[priority] < PRIORITY_RANK[record.bundlePriority!]) {
+      queue(world, record, record.bundleAssets!, priority); // the same id: the queue raises it
+    }
+    return;
+  }
+  record.bundleLayerVersion = layerVersion;
+  const assets = chunkBundleAssets(world, runtime, record);
+  const key = assets.join("\n");
+  if (held && key === record.bundleAssets!.join("\n")) {
+    if (PRIORITY_RANK[priority] < PRIORITY_RANK[record.bundlePriority!]) {
+      queue(world, record, record.bundleAssets!, priority);
+    }
+    return;
+  }
+  if (held) openWorldSourcesOf(world).releaseBundle(world, chunkBundleId(record));
+  queue(world, record, assets, priority);
+}
+
+/** Loads (or raises) the record's bundle. */
+function queue(world: World, record: ChunkRecord, assets: string[], priority: AssetPriority): void {
+  const bundle: AssetBundle = { id: chunkBundleId(record), assets: assets as AssetId[] };
+  record.bundleAssets = assets;
+  record.bundlePriority = priority;
   try {
     const handle = openWorldSourcesOf(world).loadBundle(world, bundle, priority);
+    if (handle === record.bundle && handle !== null) return; // raised: same handle, same state
     record.bundle = handle;
     if (
       handle === null || handle.progress.loaded + handle.progress.failed >= handle.progress.total
@@ -119,7 +123,11 @@ export function queueChunkBundle(
       record.bundleDone = true;
       return;
     }
-    handle.done.then(() => (record.bundleDone = true), () => (record.bundleDone = true));
+    record.bundleDone = false;
+    handle.done.then(
+      () => (record.bundle === handle) && (record.bundleDone = true),
+      () => (record.bundle === handle) && (record.bundleDone = true),
+    );
   } catch (error) {
     record.bundleDone = true;
     if (!warned) {
@@ -131,4 +139,16 @@ export function queueChunkBundle(
       );
     }
   }
+}
+
+/** Releases the record's bundle (unload, forget, deactivation) and resets its bundle state. */
+export function releaseChunkBundle(world: World, record: ChunkRecord): void {
+  if (record.bundleAssets !== null) {
+    openWorldSourcesOf(world).releaseBundle(world, chunkBundleId(record));
+  }
+  record.bundle = null;
+  record.bundleDone = false;
+  record.bundleAssets = null;
+  record.bundlePriority = null;
+  record.bundleLayerVersion = -1;
 }

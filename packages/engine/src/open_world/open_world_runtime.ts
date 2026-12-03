@@ -10,7 +10,7 @@
  */
 
 import type { CriticalChunk, Entity, EntityId, Vec3, World } from "@toyart/core";
-import type { BundleHandle } from "@toyart/assets";
+import type { AssetPriority, BundleHandle } from "@toyart/assets";
 import type { ChunkSummaryData } from "@toyart/net";
 import type {
   ChunkKey,
@@ -93,6 +93,12 @@ export interface ChunkRecord {
   /** The Chunk's asset bundle (§9), once queued. */
   bundle: BundleHandle | null;
   bundleDone: boolean;
+  /** The Asset IDs the held bundle was queued with (null: no bundle held). */
+  bundleAssets: string[] | null;
+  /** The priority it was queued (or last raised) with. */
+  bundlePriority: AssetPriority | null;
+  /** The Edit Layer version its Asset list was computed for (-1: none). */
+  bundleLayerVersion: number;
   /** The info last given to `onChunk` listeners (to report only changes). */
   reported: OpenWorldChunkInfo | null;
 }
@@ -120,6 +126,10 @@ export interface OpenWorldRuntime {
   focus: EntityId | null;
   /** A teleport waiting for the next streaming update. */
   teleportTo: Vec3 | null;
+  /** The focus's direction of motion in x and z (a unit vector; 0, 0 while it stands). */
+  readonly motion: { x: number; z: number };
+  /** The focus position the motion was last measured from. */
+  readonly motionFrom: { known: boolean; x: number; z: number };
   recenters: number;
   stalls: number;
   holding: boolean;
@@ -163,6 +173,8 @@ export function openWorldRuntimeOf(world: World): OpenWorldRuntime {
       transitions: [],
       focus: null,
       teleportTo: null,
+      motion: { x: 0, z: 0 },
+      motionFrom: { known: false, x: 0, z: 0 },
       recenters: 0,
       stalls: 0,
       holding: false,
@@ -211,6 +223,9 @@ export function chunkRecordOf(runtime: OpenWorldRuntime, key: ChunkKey): ChunkRe
       generationMs: null,
       bundle: null,
       bundleDone: false,
+      bundleAssets: null,
+      bundlePriority: null,
+      bundleLayerVersion: -1,
       reported: null,
     };
     runtime.chunks.set(mapKey, record);

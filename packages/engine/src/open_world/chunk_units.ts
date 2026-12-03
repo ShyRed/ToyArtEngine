@@ -40,6 +40,7 @@ import {
   setContentDetail,
   unfreezeChunkBodies,
 } from "./chunk_entities.ts";
+import { releaseChunkBundle } from "./chunk_bundles.ts";
 import { CHUNK_STATE_RANK, type ChunkRecord, type OpenWorldRuntime } from "./open_world_runtime.ts";
 import type { EditLayersView, SummariesView } from "./open_world_sources.ts";
 
@@ -108,6 +109,7 @@ export function runUnit(unit: ChunkUnit, record: ChunkRecord, inputs: ChunkUnitI
   switch (unit) {
     case "unload":
       clearChunkEntities(world, record);
+      releaseChunkBundle(world, record);
       return;
     case "dropColliders":
       despawnPart(world, record.colliders);

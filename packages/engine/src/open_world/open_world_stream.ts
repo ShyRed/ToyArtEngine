@@ -26,7 +26,7 @@ import { physicsStats } from "@toyart/physics";
 import type { ChunkKey } from "@toyart/world";
 import { readLevelRecipeSetting } from "../critical/critical_setting.ts";
 import { type ChunkUnitInputs, nextUnit, runUnit } from "./chunk_units.ts";
-import { queueChunkBundle } from "./chunk_bundles.ts";
+import { releaseChunkBundle, updateChunkBundle } from "./chunk_bundles.ts";
 import { setContentLod } from "./chunk_entities.ts";
 import { recenterFocus } from "./recenter.ts";
 import {
@@ -76,12 +76,10 @@ export function streamOpenWorld(
   );
   for (const record of runtime.order) {
     readData(record, store?.get(record.key) ?? null, summaries, layers, store, link);
-    if (!record.bundleDone && record.bundle === null && record.data === "full") {
-      queueChunkBundle(world, runtime, record);
-    }
+    updateChunkBundle(world, runtime, record, layers?.get(record.key)?.version ?? -1);
   }
   runUnits(world, runtime, store, summaries, layers, recipe, log);
-  forgetUnwanted(runtime);
+  forgetUnwanted(world, runtime);
   updateSea(world, runtime);
   reportChunkChanges(runtime);
   resolveSettled(runtime);
@@ -135,10 +133,14 @@ function followFocus(
   let count = 0;
   if (runtime.teleportTo !== null) {
     count = streamer.teleport(runtime.teleportTo, out);
+    runtime.motionFrom.known = false; // a teleport is no motion
+    runtime.motion.x = 0;
+    runtime.motion.z = 0;
     runtime.teleportTo = null;
   } else {
     const focus = recenterFocus(world, characters, cameras);
     if (focus === null) return;
+    updateMotion(runtime, focus.x, focus.z);
     count = streamer.update(focus, out);
   }
   if (count === 0) return;
@@ -172,6 +174,27 @@ function followFocus(
   }
   if (wants.length > 0) link.request(wants);
   if (releases.length > 0) link.release(releases);
+}
+
+/** Movement below this per Frame keeps the last direction of motion, m. */
+const MOTION_EPSILON_M = 0.01;
+
+/** Tracks the focus's direction of motion (for prefetch, §9) without allocating. */
+function updateMotion(runtime: OpenWorldRuntime, x: number, z: number): void {
+  const from = runtime.motionFrom;
+  if (!from.known) {
+    from.known = true;
+    from.x = x;
+    from.z = z;
+    return;
+  }
+  const dx = x - from.x, dz = z - from.z;
+  const length = Math.hypot(dx, dz);
+  if (length < MOTION_EPSILON_M) return;
+  runtime.motion.x = dx / length;
+  runtime.motion.z = dz / length;
+  from.x = x;
+  from.z = z;
 }
 
 /** Step 2: the record's data state from the stores. */
@@ -263,14 +286,15 @@ function sortByDistance(order: ChunkRecord[], center: ChunkKey): void {
   }
 }
 
-/** Step 4: forget records no ring wants and nothing is built for. */
-function forgetUnwanted(runtime: OpenWorldRuntime): void {
+/** Step 4: forget records no ring wants and nothing is built for (their bundles go). */
+function forgetUnwanted(world: World, runtime: OpenWorldRuntime): void {
   let write = 0;
   for (let read = 0; read < runtime.order.length; read++) {
     const record = runtime.order[read];
     if (
       record.desired === "unloaded" && builtStateOf(record) === "unloaded" && !record.stalled
     ) {
+      releaseChunkBundle(world, record);
       runtime.chunks.delete(chunkRecordKey(record.key.x, record.key.z));
       continue;
     }

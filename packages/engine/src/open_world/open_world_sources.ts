@@ -32,7 +32,7 @@ import {
 import { realtimeGlueOf } from "../net/realtime_glue.ts";
 import type { GameActions } from "../net/game_actions.ts";
 import type { RecenterTargetFunction } from "./recenter.ts";
-import { withAssetBundles } from "./chunk_bundles.ts";
+import { releaseGameBundle, withAssetBundles } from "./asset_bundles.ts";
 
 /** The connection's Chunk requests (`client.chunks`, M13 §7.1). */
 export interface OpenWorldLink {
@@ -79,6 +79,8 @@ export interface OpenWorldSources {
   actions(world: World): GameActions | null;
   /** Queues an asset bundle (`game.assets.loadBundle`); null without an asset registry. */
   loadBundle(world: World, bundle: AssetBundle, priority: AssetPriority): BundleHandle | null;
+  /** Releases a bundle `loadBundle` queued (its Assets no other bundle holds). */
+  releaseBundle(world: World, bundleId: string): void;
 }
 
 /** True when `world` has a Resource named `name`. */
@@ -109,6 +111,7 @@ export const DEFAULT_OPEN_WORLD_SOURCES: OpenWorldSources = {
     hasResource(world, "assets")
       ? withAssetBundles(world.resource("assets")).loadBundle(bundle, priority)
       : null,
+  releaseBundle: releaseGameBundle,
 };
 
 const overrides = new WeakMap<World, OpenWorldSources>();
