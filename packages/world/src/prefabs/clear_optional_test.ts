@@ -27,7 +27,7 @@ const textured = {
 
 const level = {
   type: "level",
-  formatVersion: 4,
+  formatVersion: 5,
   id: "level.plain",
   name: "plain",
   componentVersions: { model: 1 },

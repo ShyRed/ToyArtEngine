@@ -101,6 +101,26 @@ export const editorErrorTemplates = {
       "Critical override rows come from the Game server's GET /api/critical-generators; without it they are read-only.",
     fix: () => "Run the editor through the Game server (deno task dev) and sign in.",
   }),
+  terrainEditingUnavailable: errorTemplate<{ reason: string }>()({
+    code: "TAE9613",
+    title: "Terrain editing unavailable",
+    level: "warn",
+    what: (p) => `The Terrain brush cannot edit here: ${p.reason}.`,
+    why: () =>
+      "Terrain edits are Game World edits the Game server computes and stores, so the brush needs a Room whose Level has a critical terrain step.",
+    fix: () =>
+      "Run the Game through the Game server (deno task dev), join the Level's Room, and point the brush at generated terrain.",
+  }),
+  worldMapNeedsOpenWorld: errorTemplate<Record<string, never>>()({
+    code: "TAE9614",
+    title: "World Map needs an Open World",
+    level: "warn",
+    what: () =>
+      "The World Map shows Open Worlds only; this Level is not one, or the Game is not in its Room.",
+    why: () => "The map draws the Chunks an Open World streams around the Player (M13 §16.2).",
+    fix: () =>
+      "Open an Open World Level (settings.openWorld) through the Game server (deno task dev).",
+  }),
 } as const;
 
 /** Typed factories: `throw editorErrors.commandFailed({ label, step, cause })`. */

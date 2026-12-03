@@ -346,6 +346,7 @@ export function createFakeRealtimeServer(
       level,
       isPrivate: mode === "singlePlayer" || isPrivate,
       maxPlayers: mode === "singlePlayer" ? 1 : options.maxPlayers ?? 8,
+      openWorld: false,
     });
     rooms.push(room);
     return room;
@@ -394,6 +395,7 @@ export function createFakeRealtimeServer(
         worldId: room.worldId,
         hostPlayerId: room.members[0]?.playerId ?? 0,
         levelChangeId: room.levelChanging ? room.levelChangeId : 0,
+        openWorld: null,
       },
     });
     if (!room.levelChanging && room.editOps.length > 0) authority.sendFullEditOps(room, player);

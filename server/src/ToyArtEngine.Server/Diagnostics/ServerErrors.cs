@@ -100,6 +100,20 @@ internal static partial class ServerErrors
         [ToyArtErrorCodes.CriticalGenerationTimeout] = 504,
         [ToyArtErrorCodes.CriticalPreviewForbidden] = 403,
         [ToyArtErrorCodes.CriticalPreviewWrongLevel] = 409,
+        [ToyArtErrorCodes.NotOpenWorld] = 404,
+        [ToyArtErrorCodes.EditNotAllowed] = 403,
+        [ToyArtErrorCodes.EditRateLimited] = 429,
+        [ToyArtErrorCodes.ChunkNotLoaded] = 409,
+        [ToyArtErrorCodes.InvalidEdit] = 422,
+        [ToyArtErrorCodes.PinnedGeneratorVersionMissing] = 500,
+        [ToyArtErrorCodes.ChunkOutOfBounds] = 422,
+        [ToyArtErrorCodes.EditCompactionFailed] = 500,
+        [ToyArtErrorCodes.OpenWorldLevelChange] = 409,
+        [ToyArtErrorCodes.ChunkLoadFailed] = 500,
+        [ToyArtErrorCodes.ChunkUpgradeFailed] = 500,
+        [ToyArtErrorCodes.InvalidOpenWorldOptions] = 500,
+        [ToyArtErrorCodes.ChunkRequestOutOfRange] = 422,
+        [ToyArtErrorCodes.ChunkRequestQueueFull] = 429,
     };
 
     /// <summary>The HTTP status a code answers (§15); 500 for codes without one (startup-only codes).</summary>

@@ -1,5 +1,5 @@
 /**
- * The Level document (`level` v4, WLD-01, M04 §6.1, M08 §13.1, M12 §5.1): settings, Chunk Key, Level
+ * The Level document (`level` v5, WLD-01, M04 §6.1, M08 §13.1, M12 §5.1, M13 §4): settings, Chunk Key, Level
  * Script, complete componentVersions and the entity entries (Chunk Content, absolute World
  * Positions).
  *
@@ -12,6 +12,7 @@ import type { StyleSpec, StyleTransitionOptions } from "@toyart/style";
 import type { ChunkKey } from "../chunks/chunk_key.ts";
 import type { EntityDocument } from "../entities/entity_document.ts";
 import type { LevelRecipeSetting } from "./level_recipe_setting.ts";
+import type { OpenWorldSetting } from "./open_world_setting.ts";
 
 /**
  * A resolved Camera Rig name, as `settings.cameraRig` stores it: the same values as render's
@@ -37,6 +38,8 @@ export interface LevelSettings {
   readonly styleTransition?: StyleTransitionOptions;
   /** The Level Recipe (M12 §5.1, format v4): Recipe name, world seed, overrides; null or absent: none. */
   readonly recipe?: LevelRecipeSetting | null;
+  /** The Open World setting (M13 §4, format v5): the Level streams as an Open World; null or absent: a plain Level. Read it with `readOpenWorldSetting`. */
+  readonly openWorld?: OpenWorldSetting | null;
   /** World-space box the camera and the editor's "frame Level" use (M08). */
   readonly bounds?: { readonly min: Vec3; readonly max: Vec3 };
   /** Entities with `atSpawnPoint` falling below this Y return to their spawn point (M08). */
@@ -52,7 +55,7 @@ export interface LevelSettings {
 /** A Level document. */
 export interface LevelDocument extends DocumentEnvelope {
   readonly type: "level";
-  readonly formatVersion: 4;
+  readonly formatVersion: 5;
   /** "level.<name>". */
   readonly id: string;
   /** camelCase; what LevelControl.current, recordings and logs show. */

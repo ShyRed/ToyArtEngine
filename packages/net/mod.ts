@@ -135,3 +135,19 @@ export {
 
 // Replication (M09 §6, §10).
 export * from "./src/replication/exports.ts";
+
+// M13 §7 (NET-07, NET-23, WLD-11): Open World Chunk requests and the client Chunk stores.
+export type {
+  ChunkWantInput,
+  EditOpRefData,
+  KnownChunk,
+  OpenWorldInfoData,
+} from "./src/open_world/realtime_chunks.ts";
+export {
+  MAX_OUTSTANDING_CHUNK_REQUESTS,
+  RealtimeChunks,
+} from "./src/open_world/realtime_chunks.ts";
+export type { ChunkSummaryData } from "./src/open_world/chunk_summary_store.ts";
+export { ChunkSummaryStore } from "./src/open_world/chunk_summary_store.ts";
+export type { ChunkEditLayer, KitCellData } from "./src/open_world/edit_layer_store.ts";
+export { EditLayerStore } from "./src/open_world/edit_layer_store.ts";

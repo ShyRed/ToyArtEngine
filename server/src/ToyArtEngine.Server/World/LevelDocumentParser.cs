@@ -33,7 +33,8 @@ internal readonly record struct EntryData(NetworkedFields Networked, Vector3d? P
 
 /// <summary>
 /// Parses Level and Prefab documents into <see cref="LevelInfo"/> (M10 contract §5.2; the Level
-/// Recipe of <c>settings.recipe</c>, M12 §5.2, through <see cref="LevelRecipeReader"/>) with
+/// Recipe of <c>settings.recipe</c>, M12 §5.2, through <see cref="LevelRecipeReader"/>; the Open
+/// World setting of <c>settings.openWorld</c>, M13 §4, through <see cref="OpenWorldSettingsReader"/>) with
 /// <see cref="JsonDocument"/> (Native AOT safe). An Entity is networked when its Level entry or its
 /// Prefab's root has <c>networked</c>; the entry's fields win field by field, and its transform wins
 /// over the root's. Prefab Variants and a root that is itself an instance resolve to their base
@@ -110,10 +111,19 @@ internal sealed class LevelDocumentParser(IContentSource content)
             Problems.Add((key, document.Revision, $"Level {key}: {problem}"));
         }
 
+        var openWorldProblems = new List<string>();
+        var openWorld = OpenWorldSettingsReader.Read(settings, chunk, recipe is not null, openWorldProblems);
+        foreach (var problem in openWorldProblems)
+        {
+            Problems.Add((key, document.Revision, $"Level {key}: {problem}"));
+        }
+
         return new LevelInfo(key, true, chunk, spawnPointName, spawnPoints, networked)
         {
             Prefabs = prefabs,
             Recipe = recipe,
+            OpenWorld = openWorld,
+            OpenWorldProblems = openWorldProblems,
             DocumentRevision = document.Revision,
         };
     }

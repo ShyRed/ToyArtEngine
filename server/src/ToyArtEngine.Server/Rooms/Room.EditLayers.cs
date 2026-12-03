@@ -289,5 +289,12 @@ internal sealed partial class Room
             room.SyncContext.CheckOnRoomThread();
             return room.ModifyEdit(stableId, components);
         }
+
+        // M13 seed: stream B implements the terrain and Kit Piece edits (§13).
+        public IReadOnlyList<EditOperation> Terrain(TerrainBrush brush) => throw new NotImplementedException("M13: not implemented");
+
+        public EditOperation PlaceKitPiece(ChunkKey chunk, KitPieceCell cell) => throw new NotImplementedException("M13: not implemented");
+
+        public EditOperation? RemoveKitPiece(ChunkKey chunk, KitPieceCell cell) => throw new NotImplementedException("M13: not implemented");
     }
 }

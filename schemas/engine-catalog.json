@@ -437,7 +437,7 @@
       "persist": false,
       "plugin": "procgen",
       "schema": "components/criticalInput.schema.json",
-      "version": 1,
+      "version": 2,
       "visual": false
     },
     {
@@ -801,6 +801,18 @@
       "visual": true
     },
     {
+      "authored": false,
+      "behavior": false,
+      "doc": "Runtime only: the Open World Chunk this Entity was built for and its detail.",
+      "formerNames": [],
+      "name": "streamedChunk",
+      "persist": false,
+      "plugin": "engine",
+      "schema": "components/streamedChunk.schema.json",
+      "version": 1,
+      "visual": false
+    },
+    {
       "authored": true,
       "behavior": false,
       "doc": "Marks the Entity whose position drives Style Zones (the Player).",
@@ -883,6 +895,18 @@
       "schema": "components/uid.schema.json",
       "version": 1,
       "visual": false
+    },
+    {
+      "authored": true,
+      "behavior": false,
+      "doc": "A stylized toon water surface (REN-17).",
+      "formerNames": [],
+      "name": "water",
+      "persist": true,
+      "plugin": "render",
+      "schema": "components/water.schema.json",
+      "version": 1,
+      "visual": true
     }
   ],
   "documentFormats": [
@@ -930,13 +954,14 @@
     },
     {
       "type": "level",
-      "formatVersion": 4,
+      "formatVersion": 5,
       "assetType": "level",
       "fileSuffix": ".level.json",
       "migrations": [
         "Level-wide values move into settings; ids for the Level and every Entity",
         "Level settings gain bounds, killPlaneY, cameraRig, music and spawnPoint (all optional)",
-        "Level settings.recipe may hold a Level Recipe { name, seed, overrides } (null stays null)"
+        "Level settings.recipe may hold a Level Recipe { name, seed, overrides } (null stays null)",
+        "Level settings.openWorld may make the Level an Open World { rings, bounds, seaLevel }"
       ],
       "schema": "level.schema.json"
     },
@@ -1987,6 +2012,18 @@
       "title": "Invalid Chunk Key text"
     },
     {
+      "code": "TAE7503",
+      "level": "error",
+      "package": "world",
+      "title": "Invalid Open World setting"
+    },
+    {
+      "code": "TAE7504",
+      "level": "warn",
+      "package": "world",
+      "title": "Position outside the Game World bounds"
+    },
+    {
       "code": "TAE7901",
       "level": "error",
       "package": "procgen",
@@ -2257,6 +2294,18 @@
       "title": "Critical preview failed"
     },
     {
+      "code": "TAE8121",
+      "level": "warn",
+      "package": "net",
+      "title": "Chunk request refused"
+    },
+    {
+      "code": "TAE8122",
+      "level": "warn",
+      "package": "net",
+      "title": "Edit Layer gap"
+    },
+    {
       "code": "TAE9001",
       "level": "error",
       "package": "engine",
@@ -2381,6 +2430,30 @@
       "level": "error",
       "package": "engine",
       "title": "Preview needs a Room"
+    },
+    {
+      "code": "TAE9024",
+      "level": "error",
+      "package": "engine",
+      "title": "Invalid floating origin options"
+    },
+    {
+      "code": "TAE9025",
+      "level": "warn",
+      "package": "engine",
+      "title": "Open World needs a Room"
+    },
+    {
+      "code": "TAE9026",
+      "level": "error",
+      "package": "engine",
+      "title": "Teleport outside the Game World bounds"
+    },
+    {
+      "code": "TAE9027",
+      "level": "warn",
+      "package": "engine",
+      "title": "Chunk stalled"
     },
     {
       "code": "TAE9401",
@@ -2555,6 +2628,18 @@
       "level": "warn",
       "package": "editor",
       "title": "Critical catalog unavailable"
+    },
+    {
+      "code": "TAE9613",
+      "level": "warn",
+      "package": "editor",
+      "title": "Terrain editing unavailable"
+    },
+    {
+      "code": "TAE9614",
+      "level": "warn",
+      "package": "editor",
+      "title": "World Map needs an Open World"
     }
   ],
   "events": [

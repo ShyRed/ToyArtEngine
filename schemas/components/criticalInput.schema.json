@@ -16,6 +16,13 @@
           "type": "integer",
           "description": "Chunk Key z of the Critical Data."
         },
+        "detail": {
+          "description": "\"full\": the whole Recipe from full Critical Data; \"low\": only terrainDressing steps from a Chunk Summary (M13 §8.3).",
+          "enum": [
+            "full",
+            "low"
+          ]
+        },
         "revision": {
           "type": "integer",
           "description": "Critical Data revision it was built from; a change regenerates the content.",
@@ -35,6 +42,13 @@
     "chunkZ": {
       "type": "integer",
       "description": "Chunk Key z of the Critical Data."
+    },
+    "detail": {
+      "description": "\"full\": the whole Recipe from full Critical Data; \"low\": only terrainDressing steps from a Chunk Summary (M13 §8.3).",
+      "enum": [
+        "full",
+        "low"
+      ]
     },
     "revision": {
       "type": "integer",

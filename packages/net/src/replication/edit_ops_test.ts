@@ -24,7 +24,16 @@ import {
 const WORLD_ID = TEST_LEVEL;
 
 function op(fields: Partial<EditOp> & Pick<EditOp, "kind" | "seq" | "stableId">): EditOp {
-  return { chunkX: 0, chunkZ: 0, prefab: "", transform: null, components: [], ...fields };
+  return {
+    chunkX: 0,
+    chunkZ: 0,
+    prefab: "",
+    transform: null,
+    components: [],
+    terrain: null,
+    kitPiece: null,
+    ...fields,
+  };
 }
 
 function editOps(ops: EditOp[], full = false, worldId = WORLD_ID): EditOps {

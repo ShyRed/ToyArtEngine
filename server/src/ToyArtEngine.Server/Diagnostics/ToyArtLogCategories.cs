@@ -44,6 +44,9 @@ public static class ToyArtLogCategories
     /// <summary>TS <c>"generation"</c>: seeded critical generators.</summary>
     public const string Generation = Prefix + "Generation";
 
+    /// <summary>Open World Rooms: Chunk slots, requests, edits, compaction and upgrades (M13 §18).</summary>
+    public const string OpenWorld = Prefix + "OpenWorld";
+
     /// <summary>TS <c>"server"</c>: hosting, the dev proxy and the Vite child process.</summary>
     public const string Server = Prefix + "Server";
 
@@ -82,6 +85,7 @@ public static class ToyArtLogCategories
         ["assets"] = Assets,
         ["realtime"] = Realtime,
         ["rooms"] = Rooms,
+        ["openWorld"] = OpenWorld,
     };
 
     /// <summary>

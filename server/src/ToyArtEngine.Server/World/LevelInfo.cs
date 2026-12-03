@@ -32,6 +32,18 @@ internal sealed record LevelInfo(
     public LevelRecipe? Recipe { get; init; }
 
     /// <summary>
+    /// The Open World setting (<c>settings.openWorld</c>, M13 §4); null for a plain Level, which
+    /// behaves exactly as in M12 (M13 invariant 2), and for a malformed setting.
+    /// </summary>
+    public OpenWorldSettings? OpenWorld { get; init; }
+
+    /// <summary>
+    /// The problems of a malformed <c>settings.openWorld</c>, each starting with its field path
+    /// (empty when the setting is valid or absent): the Level cannot be hosted as an Open World (TAE8944).
+    /// </summary>
+    public IReadOnlyList<string> OpenWorldProblems { get; init; } = [];
+
+    /// <summary>
     /// The Level document's revision when it was read ("" for a code Level): a Room's live preview
     /// ends when the document's revision changes (M12 §10.4).
     /// </summary>

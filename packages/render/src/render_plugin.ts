@@ -30,6 +30,7 @@ import {
   ParallaxLayer,
   ParticleEmitter,
   Readability,
+  Water,
 } from "./components.ts";
 import { ParticleBurst } from "./particles/particle_burst.ts";
 import type { QualityLevel } from "./quality.ts";
@@ -118,6 +119,7 @@ const RENDER_COMPONENTS = [
   ParticleEmitter,
   FeltTufts,
   Model,
+  Water,
 ] as const;
 
 /** Every render event (registered in headless and browser Games alike). */

@@ -3,13 +3,20 @@
  * write the World back with `levelDocumentFromWorld` onto the loaded document and compare the
  * canonical text with `content/levels/<name>.level.json`. The Tabletop's Player switches the
  * Prefab's `characterController.movement` variant from `"platformer"` to `"topDown"` with a
- * one-key patch, which the save writes back in that short form.
+ * one-key patch, which the save writes back in that short form. The committed file is compared in
+ * the current Level format (a file one format behind differs only in `formatVersion`).
  *
  * @module
  */
 
 import { assertEquals } from "@std/assert";
-import { formatDocument, type LevelDocument, levelDocumentFromWorld } from "@toyart/engine";
+import {
+  formatDocument,
+  type LevelDocument,
+  levelDocumentFromWorld,
+  levelFormat,
+  migrateDocument,
+} from "@toyart/engine";
 import { type DemoLevelId, startDemo } from "./testing/demo_test_kit.ts";
 
 /** Loads `id`, saves it onto the loaded document and returns the saved and the committed text. */
@@ -21,7 +28,8 @@ async function saveAfterLoad(
   const base = game.world.resource("level").document!;
   const saved = levelDocumentFromWorld(game.world, { base });
   game.stop();
-  const committed = await Deno.readTextFile(new URL(`../content/levels/${file}`, import.meta.url));
+  const text = await Deno.readTextFile(new URL(`../content/levels/${file}`, import.meta.url));
+  const committed = formatDocument(migrateDocument(levelFormat, JSON.parse(text)).body);
   return { saved, committed };
 }
 

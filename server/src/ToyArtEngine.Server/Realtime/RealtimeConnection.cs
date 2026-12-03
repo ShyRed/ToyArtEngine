@@ -260,11 +260,23 @@ internal sealed partial class RealtimeConnection : IRoomClient
             case CriticalParams criticalParams:
                 await DispatchCriticalParamsAsync(player, criticalParams).ConfigureAwait(false);
                 break;
+            case ChunkRequest chunkRequest:
+                DispatchChunkRequest(player, chunkRequest);
+                break;
+            case ChunkRelease chunkRelease:
+                DispatchChunkRelease(player, chunkRelease);
+                break;
             default:
                 Reject(ProtocolInfo.NameOf(message.MessageId)!, "Hello was already accepted on this connection");
                 break;
         }
     }
+
+    /// <summary>M13 seam, stream A (<c>RealtimeConnection.OpenWorld.cs</c>): posts a <c>ChunkRequest</c> to the Player's Room or refuses it (§12.1).</summary>
+    partial void DispatchChunkRequest(Player player, ChunkRequest message);
+
+    /// <summary>M13 seam, stream A (<c>RealtimeConnection.OpenWorld.cs</c>): posts a <c>ChunkRelease</c> to the Player's Room.</summary>
+    partial void DispatchChunkRelease(Player player, ChunkRelease message);
 
     /// <summary>Posts a Game Action to the Player's Room; outside a Room it fails at once (TAE8919, M10 §8.1 step 2).</summary>
     private void DispatchGameAction(Player player, GameAction action)

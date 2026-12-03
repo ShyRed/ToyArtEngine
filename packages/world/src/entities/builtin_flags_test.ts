@@ -88,6 +88,9 @@ const TABLE: Readonly<Record<string, FlagRow>> = {
   kitGrid: plain(false),
   // M12 §12.3: runtime only, rebuilt per Critical Data revision.
   criticalInput: { visual: false, authored: false, persist: false, runtime: [] },
+  // M13 §10.1 (render): a stylized water surface; §8.2 (engine): runtime only, per streamed Chunk.
+  water: plain(true),
+  streamedChunk: { visual: false, authored: false, persist: false, runtime: [] },
 };
 
 /** Every field of a schema with its path ("a.b", "list[].x", "rec{}.y", variant cases by name). */
@@ -198,8 +201,9 @@ Deno.test('a field doc starts with "State:" or "Runtime:" exactly when the field
 });
 
 Deno.test("no built-in Component changes version in M04", () => {
+  // criticalInput is version 2 since M13 (§8.3: detail).
   const changed = engineComponents().filter((component) => component.version !== 1)
     .map((component) => component.name);
-  assertEquals(changed, []);
+  assertEquals(changed, ["criticalInput"]);
   assert(TABLE.uid !== undefined);
 });

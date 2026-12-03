@@ -277,4 +277,46 @@ public static class ToyArtErrorCodes
 
     /// <summary><c>CriticalParams</c> for a Level other than the Room's.</summary>
     public const string CriticalPreviewWrongLevel = "TAE8949";
+
+    /// <summary>A Chunk request in a Room that is not an Open World Room, or an unknown world in the HTTP API (M13).</summary>
+    public const string NotOpenWorld = "TAE8950";
+
+    /// <summary>An <c>EditKitPiece</c> or <c>EditTerrain</c> refused by <c>OpenWorld:EditPermission</c>.</summary>
+    public const string EditNotAllowed = "TAE8951";
+
+    /// <summary>An edit beyond <c>OpenWorld:EditsPerSecond</c> for the Account.</summary>
+    public const string EditRateLimited = "TAE8952";
+
+    /// <summary>An edit touching a Chunk that is not Active with Critical Data.</summary>
+    public const string ChunkNotLoaded = "TAE8953";
+
+    /// <summary>A terrain brush or Kit Piece edit that fails validation.</summary>
+    public const string InvalidEdit = "TAE8954";
+
+    /// <summary>A pinned Generator Version that is not registered.</summary>
+    public const string PinnedGeneratorVersionMissing = "TAE8955";
+
+    /// <summary>A Chunk request outside the Open World's bounds.</summary>
+    public const string ChunkOutOfBounds = "TAE8956";
+
+    /// <summary>Writing a compacted Edit Layer failed; the unfolded layer is kept.</summary>
+    public const string EditCompactionFailed = "TAE8957";
+
+    /// <summary>A Level change in an Open World Room.</summary>
+    public const string OpenWorldLevelChange = "TAE8958";
+
+    /// <summary>Loading a Chunk slot's Edit Layer, Entities or Critical Data failed.</summary>
+    public const string ChunkLoadFailed = "TAE8959";
+
+    /// <summary>Upgrading a Chunk to the Recipe's current Generator Versions failed.</summary>
+    public const string ChunkUpgradeFailed = "TAE8960";
+
+    /// <summary>Invalid <c>ToyArt:OpenWorld</c> options at startup.</summary>
+    public const string InvalidOpenWorldOptions = "TAE8961";
+
+    /// <summary>A Chunk request beyond the low-detail radius plus <c>OpenWorld:RequestSlack</c>.</summary>
+    public const string ChunkRequestOutOfRange = "TAE8962";
+
+    /// <summary>A Chunk request while <c>OpenWorld:MaxQueuedRequests</c> wants are queued.</summary>
+    public const string ChunkRequestQueueFull = "TAE8963";
 }

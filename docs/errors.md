@@ -33,7 +33,7 @@ level "warn" are logged with their code (`getLogger(category).warn(error)`) inst
 | TAE72xx | assets: documents, codec and migrations                    |
 | TAE73xx | world: Levels                                              |
 | TAE74xx | world: Prefabs                                             |
-| TAE75xx | world: Chunk Keys                                          |
+| TAE75xx | world: Chunk Keys and Open Worlds (M13)                    |
 | TAE79xx | procgen: Cosmetic Generators (ADR 0038)                    |
 | TAE8xxx | net and protocol: 80xx–84xx TS client, 85xx–89xx C# server |
 | TAE90xx | engine (90xx–93xx): `createGame`, automation, dev tools    |
@@ -1518,6 +1518,24 @@ problems with the setting are [TAE7312](#tae7312). Codes are never renumbered or
 - Factory: `worldErrors.invalidChunkKeyText` in `@toyart/world`
 - Raised by: `parseChunkKey` with text that is not "x,z" with integers
 
+<a id="tae7503"></a>
+
+## TAE7503 Invalid Open World setting
+
+- Level: error (thrown; `TAE7503:` problems on load and save)
+- Factory: `worldErrors.invalidOpenWorldSetting` in `@toyart/world`
+- Raised by: `readOpenWorldSetting`, Level load and save: ring radii outside 0..16 or not in the order simulate ≤ render ≤ lowDetail, bounds with min above max, a home Chunk (`chunk`) outside the bounds, a non-finite `seaLevel`, unknown keys, or an Open World without `settings.recipe`
+- Fix: fix every listed path in `settings.openWorld`, add a Level Recipe, or set `settings.openWorld` to null.
+
+<a id="tae7504"></a>
+
+## TAE7504 Position outside the Game World bounds
+
+- Level: warn (once per Entity)
+- Factory: `worldErrors.positionOutsideBounds` in `@toyart/world`
+- Raised by: callers of `ChunkStreamer.clampToBounds` (the Open World hold System) when an owned Entity left the bounds and was moved back 0.5 m inside
+- Fix: keep teleports and spawns inside `settings.openWorld.bounds`, or widen the bounds.
+
 <a id="tae7901"></a>
 
 ## TAE7901 Unknown Generator
@@ -1944,6 +1962,24 @@ problems with the setting are [TAE7312](#tae7312). Codes are never renumbered or
   by the server, or was pending when the Room was left
 - Fix: stay in the Room, use an Account allowed to edit the Project (TAE8948), and check the
   server log for the refusal code.
+
+<a id="tae8121"></a>
+
+## TAE8121 Chunk request refused
+
+- Level: warn (rate-limited per reason; the Chunk is marked `refused` until the ring centre moves)
+- Factory: `realtimeErrors.chunkRequestRefused` in `@toyart/net`
+- Raised by: `RealtimeChunks` on a `ChunkRefused` message (`notOpenWorld`, `outOfBounds`, `outOfRange`, `queueFull`, `unavailable`; the server code is in the message)
+- Fix: request only Chunks inside the bounds and rings `OpenWorldInfo` advertises and keep fewer requests outstanding; `unavailable` means the server could not load or generate the Chunk (see its log).
+
+<a id="tae8122"></a>
+
+## TAE8122 Edit Layer gap
+
+- Level: warn (the op is dropped and the Chunk is requested `full` again)
+- Factory: `realtimeErrors.editLayerGap` in `@toyart/net`
+- Raised by: Edit Layer op application when an op of a Chunk arrives with `seq > lastSeq + 1`
+- Fix: none needed: the client resyncs from its last applied seq; frequent gaps point to a lost connection or a server bug.
 
 <a id="tae8201"></a>
 
@@ -2809,6 +2845,132 @@ problems with the setting are [TAE7312](#tae7312). Codes are never renumbered or
 - Raised by: `CriticalParams` whose `level` is not the Room's Level
 - Fix: preview from the Room that plays the Level.
 
+<a id="tae8950"></a>
+
+## TAE8950 Not an Open World
+
+- Level: refusal (`ChunkRefused{ reason: "notOpenWorld" }`); HTTP 404
+- Factory: `ServerErrors.NotOpenWorld` in `ToyArtEngine.Server`
+- Raised by: `ChunkRequest` in a Room on a Level, and `GET /api/worlds/{worldId}/chunks` or `POST …/upgrade` for an unknown or non-Open-World id
+- Fix: request Chunks only after `RoomJoined.openWorld` arrived, and use the Game World id of an Open World.
+
+<a id="tae8951"></a>
+
+## TAE8951 Edits not allowed
+
+- Level: Game error (`engine.errors.editNotAllowed`); HTTP 403
+- Factory: `ServerErrors.EditNotAllowed` and `EngineGameErrors.EditNotAllowed` in `ToyArtEngine.Server`
+- Raised by: `EditKitPiece` or `EditTerrain` from a member `ToyArt:OpenWorld:EditPermission` does not allow (`Editors`: not a Project editor; `None`: nobody)
+- Fix: sign in with an Account allowed to edit, or change `ToyArt:OpenWorld:EditPermission`.
+
+<a id="tae8952"></a>
+
+## TAE8952 Edit rate limited
+
+- Level: Game error (`engine.errors.editRateLimited`); HTTP 429
+- Factory: `ServerErrors.EditRateLimited` and `EngineGameErrors.EditRateLimited` in `ToyArtEngine.Server`
+- Raised by: an edit beyond `ToyArt:OpenWorld:EditsPerSecond` for the Account (token bucket, burst equal to the rate)
+- Fix: send edits at most at `OpenWorldInfo.editsPerSecond`; the editor's Terrain brush already does.
+
+<a id="tae8953"></a>
+
+## TAE8953 Chunk not loaded
+
+- Level: Game error (`engine.errors.chunkNotLoaded`); HTTP 409
+- Factory: `ServerErrors.ChunkNotLoaded` and `EngineGameErrors.ChunkNotLoaded` in `ToyArtEngine.Server`
+- Raised by: an edit touching a Chunk that is not Active with Critical Data on the server
+- Fix: edit near a Player, where Chunks are loaded, and retry once the Chunk's Critical Data has arrived.
+
+<a id="tae8954"></a>
+
+## TAE8954 Invalid edit
+
+- Level: Game error (`engine.errors.invalidEdit`); HTTP 422
+- Factory: `ServerErrors.InvalidEdit` and `EngineGameErrors.InvalidEdit` in `ToyArtEngine.Server`
+- Raised by: a brush radius above `OpenWorld:MaxBrushRadius`, a summed delta beyond ±100 m, a 17th material in a Chunk, a Kit Piece cell outside its Chunk, an unknown Kit Piece kind or Kit Set name; nothing is written
+- Fix: fix the listed value.
+
+<a id="tae8955"></a>
+
+## TAE8955 Pinned Generator Version missing
+
+- Level: error (`CriticalUnavailable` for the Chunk)
+- Factory: `ServerErrors.PinnedGeneratorVersionMissing` in `ToyArtEngine.Server`
+- Raised by: generating an Open World Chunk whose pinned Generator Version is not registered (no fallback, ADR 0090)
+- Fix: keep registering the old Generator Version, or upgrade the Chunks (`POST /api/worlds/{worldId}/upgrade`).
+
+<a id="tae8956"></a>
+
+## TAE8956 Chunk outside the Game World bounds
+
+- Level: refusal (`ChunkRefused{ reason: "outOfBounds" }`)
+- Factory: `ServerErrors.ChunkOutOfBounds` in `ToyArtEngine.Server`
+- Raised by: a Chunk request outside `settings.openWorld.bounds`
+- Fix: request only Chunks inside the bounds `OpenWorldInfo` advertises.
+
+<a id="tae8957"></a>
+
+## TAE8957 Edit compaction failed
+
+- Level: error log (the unfolded layer stays and is retried at the next flush)
+- Factory: `ServerErrors.EditCompactionFailed` in `ToyArtEngine.Server`
+- Raised by: the writer replacing a Chunk's rows with its compacted Edit Layer
+- Fix: check the database (disk space, locks); the log has the exception.
+
+<a id="tae8958"></a>
+
+## TAE8958 Level change not available in an Open World
+
+- Level: Game error (`engine.errors.levelChangeRefused`); HTTP 409
+- Factory: `ServerErrors.OpenWorldLevelChange` and `EngineGameErrors.OpenWorldLevelChange` in `ToyArtEngine.Server`
+- Raised by: `ChangeLevel` (the action or `IGameRoom.ChangeLevelAsync`) in an Open World Room
+- Fix: leave the Room and join another Level's Room instead.
+
+<a id="tae8959"></a>
+
+## TAE8959 Chunk load failed
+
+- Level: error log; the waiting requests get `ChunkRefused{ reason: "unavailable" }`
+- Factory: `ServerErrors.ChunkLoadFailed` in `ToyArtEngine.Server`
+- Raised by: loading a Chunk slot's Edit Layer, persistent Entities or Critical Data (the slot retries on the next want)
+- Fix: check the database and the Generator named in the log.
+
+<a id="tae8960"></a>
+
+## TAE8960 Chunk upgrade failed
+
+- Level: error (collected per Chunk in `OpenWorldUpgradeResult.Errors`)
+- Factory: `ServerErrors.ChunkUpgradeFailed` in `ToyArtEngine.Server`
+- Raised by: `IOpenWorlds.UpgradeAsync` and `POST /api/worlds/{worldId}/upgrade` when a Chunk cannot be regenerated with the Recipe's current Generator Versions
+- Fix: fix the Generator or Recipe named in the message and upgrade the failed Chunks again.
+
+<a id="tae8961"></a>
+
+## TAE8961 Invalid Open World options
+
+- Level: error (startup stops)
+- Factory: `ServerErrors.InvalidOpenWorldOptions` in `ToyArtEngine.Server`
+- Raised by: start-up validation of `ToyArt:OpenWorld` (each problem as `- path: message`, after the TAE8503 checks)
+- Fix: fix every listed key in appsettings.json, environment variables (`TOYART__OPENWORLD__…`) or the `AddToyArtEngine` callback.
+
+<a id="tae8962"></a>
+
+## TAE8962 Chunk request out of range
+
+- Level: refusal (`ChunkRefused{ reason: "outOfRange" }`)
+- Factory: `ServerErrors.ChunkRequestOutOfRange` in `ToyArtEngine.Server`
+- Raised by: a Chunk request farther (Chebyshev) from the member's server-known Chunk than the low-detail radius plus `OpenWorld:RequestSlack`
+- Fix: request only Chunks within the low-detail ring plus `OpenWorldInfo.requestSlack`.
+
+<a id="tae8963"></a>
+
+## TAE8963 Chunk request queue full
+
+- Level: refusal (`ChunkRefused{ reason: "queueFull" }`)
+- Factory: `ServerErrors.ChunkRequestQueueFull` in `ToyArtEngine.Server`
+- Raised by: a Chunk request while the connection already has `OpenWorld:MaxQueuedRequests` wants queued
+- Fix: keep fewer requests outstanding (the client keeps at most `MAX_OUTSTANDING_CHUNK_REQUESTS`) and release Chunks it left.
+
 <a id="tae9001"></a>
 
 ## TAE9001 Container not found
@@ -3004,6 +3166,42 @@ and text.
 - Raised by: `game.critical.preview(setting)` without a Room, or while the Room plays another Level
   than the World's current one (the message names the reason)
 - Fix: join a Room first (`deno task dev`) and preview the Level the Room plays.
+
+<a id="tae9024"></a>
+
+## TAE9024 Invalid floating origin options
+
+- Level: error (thrown by `createGame`)
+- Factory: `engineErrors.invalidFloatingOrigin` in `@toyart/engine`
+- Raised by: `createGame({ floatingOrigin })` with a tile that is not a positive multiple of 64 m, or a threshold that is not positive or below half the tile
+- Fix: omit `floatingOrigin` for the defaults (threshold 1000 m, tile 1024 m) or fix the listed value.
+
+<a id="tae9025"></a>
+
+## TAE9025 Open World needs a Room
+
+- Level: warn (logged once)
+- Factory: `engineErrors.openWorldNeedsRoom` in `@toyart/engine`
+- Raised by: an Open World Level played offline: only the home Chunk is built, nothing streams
+- Fix: run the Game through the Game server (`deno task dev`) so it joins the Level's Room.
+
+<a id="tae9026"></a>
+
+## TAE9026 Teleport outside the Game World bounds
+
+- Level: error (thrown)
+- Factory: `engineErrors.teleportOutOfBounds` in `@toyart/engine`
+- Raised by: `game.openWorld.teleport(position)` outside `settings.openWorld.bounds`
+- Fix: teleport inside the bounds (`game.openWorld.bounds`, in Chunks of 64 m).
+
+<a id="tae9027"></a>
+
+## TAE9027 Chunk stalled
+
+- Level: warn (once per Chunk)
+- Factory: `engineErrors.chunkStalled` in `@toyart/engine`
+- Raised by: the Open World hold System when owned Entities are held at the border of a Chunk without colliders for more than 10 s
+- Fix: check the connection and the server log for the Chunk (generation failures, TAE8959); `game.openWorld.chunk(key)` shows its data state.
 
 <a id="tae9401"></a>
 
@@ -3305,6 +3503,24 @@ and text.
 - Raised by: the Level settings' Generation section when `GET /api/critical-generators` fails or
   no Game server is reachable
 - Fix: run the editor through the Game server (`deno task dev`) and sign in.
+
+<a id="tae9613"></a>
+
+## TAE9613 Terrain editing unavailable
+
+- Level: warn (shown once in the Terrain panel)
+- Factory: `editorErrors.terrainEditingUnavailable` in `@toyart/editor`
+- Raised by: the Terrain brush without a Room, or with no generated terrain under the cursor
+- Fix: run the Game through the Game server (`deno task dev`), join the Level's Room and point the brush at generated terrain.
+
+<a id="tae9614"></a>
+
+## TAE9614 World Map needs an Open World
+
+- Level: warn (information shown in the World Map panel)
+- Factory: `editorErrors.worldMapNeedsOpenWorld` in `@toyart/editor`
+- Raised by: the World Map panel outside an Open World Room
+- Fix: open an Open World Level (`settings.openWorld`) through the Game server (`deno task dev`).
 
 <a id="tae9701"></a>
 

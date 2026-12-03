@@ -25,6 +25,7 @@ import type { GameOptionsBase } from "./game_options.ts";
 import { cameraControlSystem } from "./glue/camera_control_system.ts";
 import { type CameraPhysicsSeam, createCameraPhysicsSeam } from "./glue/camera_physics_seam.ts";
 import { CameraZone, createCameraZonesSystem } from "./glue/camera_zones.ts";
+import { StreamedChunk } from "./open_world/streamed_chunk.ts";
 import { feelTriggersSystem } from "./glue/feel_triggers_system.ts";
 import { levelFellOutSystem } from "./glue/level_fell_out.ts";
 import { playerIntentSystem } from "./glue/player_intent_system.ts";
@@ -171,7 +172,7 @@ export function createEnginePlugin(
   return definePlugin({
     name: "engine",
     doc: ENGINE_PLUGIN_DOC,
-    components: [PlayerInput, CameraZone],
+    components: [PlayerInput, CameraZone, StreamedChunk],
     resources: [SettingsResource, ConsoleCommandsResource, NetResource],
     systems: {
       cameraControl: cameraControlSystem,

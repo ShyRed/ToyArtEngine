@@ -420,6 +420,16 @@
             }
           ]
         },
+        "water": {
+          "anyOf": [
+            {
+              "$ref": "components/water.schema.json#/$defs/patch"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "$overrides": {
           "type": "object",
           "additionalProperties": {
@@ -828,6 +838,16 @@
               "type": "null"
             }
           ]
+        },
+        "water": {
+          "anyOf": [
+            {
+              "$ref": "components/water.schema.json#/$defs/patch"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       }
     },
@@ -955,6 +975,9 @@
         },
         "tweens": {
           "$ref": "components/tweens.schema.json"
+        },
+        "water": {
+          "$ref": "components/water.schema.json"
         }
       },
       "required": [
@@ -964,7 +987,7 @@
   },
   "$id": "level.schema.json",
   "additionalProperties": false,
-  "description": "A Level document (level v4): settings, Chunk Key, Level Script and entity entries.",
+  "description": "A Level document (level v5): settings, Chunk Key, Level Script and entity entries.",
   "properties": {
     "$schema": {
       "type": "string"
@@ -973,7 +996,7 @@
       "const": "level"
     },
     "formatVersion": {
-      "const": 4
+      "const": 5
     },
     "id": {
       "type": "string",
@@ -1110,6 +1133,77 @@
             "null"
           ],
           "maxLength": 96
+        },
+        "openWorld": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "bounds": {
+                  "oneOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "maxX": {
+                          "type": "integer"
+                        },
+                        "maxZ": {
+                          "type": "integer"
+                        },
+                        "minX": {
+                          "type": "integer"
+                        },
+                        "minZ": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "minX",
+                        "minZ",
+                        "maxX",
+                        "maxZ"
+                      ]
+                    }
+                  ]
+                },
+                "rings": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "lowDetail": {
+                      "type": "integer",
+                      "maximum": 16,
+                      "minimum": 0
+                    },
+                    "render": {
+                      "type": "integer",
+                      "maximum": 16,
+                      "minimum": 0
+                    },
+                    "simulate": {
+                      "type": "integer",
+                      "maximum": 16,
+                      "minimum": 0
+                    }
+                  }
+                },
+                "seaLevel": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                }
+              }
+            }
+          ]
         },
         "perspective": {
           "enum": [

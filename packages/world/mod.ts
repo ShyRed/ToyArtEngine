@@ -68,6 +68,17 @@ export {
   MAX_LEVEL_RECIPE_OVERRIDES,
   MAX_LEVEL_RECIPE_STRING_LENGTH,
 } from "./src/level/level_recipe_setting.ts";
+export type {
+  ChunkBounds,
+  OpenWorldSetting,
+  StreamingRingRadii,
+} from "./src/level/open_world_setting.ts";
+export {
+  checkOpenWorldSetting,
+  DEFAULT_STREAMING_RINGS,
+  MAX_STREAMING_RING_RADIUS,
+  readOpenWorldSetting,
+} from "./src/level/open_world_setting.ts";
 export { LevelFellOut } from "./src/level/level_events.ts";
 export { runLevelScript } from "./src/level/run_level_script.ts";
 export type {
@@ -122,3 +133,16 @@ export {
   SpatialIndexResource,
   spatialIndexSystem,
 } from "./src/spatial/spatial_index_system.ts";
+
+// M13 §5, §6.1 (WLD-07, WLD-09, PERF-10): Streaming Rings, the frame budget and Floating Origin helpers.
+export type {
+  ChunkState,
+  ChunkStreamerOptions,
+  ChunkTransition,
+} from "./src/streaming/chunk_streamer.ts";
+export { ChunkStreamer } from "./src/streaming/chunk_streamer.ts";
+export { RING_HYSTERESIS_M, RingCenter } from "./src/streaming/ring_center.ts";
+export type { FrameBudgetStats } from "./src/streaming/frame_budget.ts";
+export { FrameBudget, STREAMING_FRAME_BUDGET_MS } from "./src/streaming/frame_budget.ts";
+export type { FloatingOriginOptions } from "./src/origin/floating_origin.ts";
+export { recenterTarget, toLocalPosition, toWorldPosition } from "./src/origin/floating_origin.ts";

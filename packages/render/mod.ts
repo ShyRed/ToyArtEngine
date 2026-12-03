@@ -28,6 +28,7 @@ export {
   ParticleEmitter,
   Readability,
   READABILITY_ROLES,
+  Water,
 } from "./src/components.ts";
 export type { ReadabilityRole } from "./src/components.ts";
 export type { ParticlePreset, ParticlePresetName } from "./src/particles/particle_presets.ts";

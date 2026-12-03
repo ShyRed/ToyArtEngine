@@ -1,0 +1,62 @@
+{
+  "type": "level",
+  "formatVersion": 4,
+  "id": "level.fixture-v4",
+  "chunk": {
+    "x": 0,
+    "z": 0
+  },
+  "componentVersions": {
+    "mesh": 1,
+    "spawnPoint": 1,
+    "transform": 1
+  },
+  "doc": "A format v4 Level with a Level Recipe: the v4 -> v5 migration only changes the version.",
+  "entities": [
+    {
+      "id": "floor",
+      "mesh": {
+        "shape": "roundedBox",
+        "size": {
+          "x": 8,
+          "y": 0.5,
+          "z": 8
+        }
+      },
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": -0.25,
+          "z": 0
+        }
+      }
+    },
+    {
+      "id": "start",
+      "spawnPoint": {
+        "name": "default"
+      },
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 0.5,
+          "z": 2
+        }
+      }
+    }
+  ],
+  "name": "fixtureV4",
+  "settings": {
+    "killPlaneY": -8,
+    "perspective": "full3d",
+    "recipe": {
+      "name": "yard.sample",
+      "overrides": {},
+      "seed": 7
+    },
+    "style": "storybook",
+    "styleTransition": {
+      "durationS": 1.5
+    }
+  }
+}

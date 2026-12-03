@@ -57,10 +57,10 @@ import {
 } from "../game/descriptors.ts";
 
 /** The protocol version the handshake compares (`protocolVersion` in protocol/schema.ts). */
-export const PROTOCOL_VERSION = 3;
+export const PROTOCOL_VERSION = 4;
 
 /** First 16 hex chars of SHA-256 over the canonical schema description (diagnostics only). */
-export const PROTOCOL_SCHEMA_HASH = "7e9c5026a8766b37";
+export const PROTOCOL_SCHEMA_HASH = "eb638d77c09c635c";
 
 /** Stable numeric message ids. */
 export const MessageId = {
@@ -98,6 +98,11 @@ export const MessageId = {
   CriticalUnavailable: 32,
   CriticalParams: 33,
   CriticalParamsResult: 34,
+  ChunkRequest: 35,
+  ChunkRelease: 36,
+  ChunkRefused: 37,
+  ChunkSummary: 38,
+  ChunkEdits: 39,
 } as const;
 
 /** How the server hosts Rooms. */
@@ -284,6 +289,65 @@ const levelChangeReasonIndex: Readonly<Record<LevelChangeReason, number>> = {
   roundEnd: 2,
 };
 
+/** What a Chunk request asks for. */
+export type ChunkDetail = "full" | "low";
+
+const chunkDetailValues: readonly ChunkDetail[] = ["full", "low"];
+const chunkDetailIndex: Readonly<Record<ChunkDetail, number>> = {
+  full: 0,
+  low: 1,
+};
+
+/** How urgently a Chunk is needed. */
+export type ChunkPriority = "now" | "ahead";
+
+const chunkPriorityValues: readonly ChunkPriority[] = ["now", "ahead"];
+const chunkPriorityIndex: Readonly<Record<ChunkPriority, number>> = {
+  now: 0,
+  ahead: 1,
+};
+
+/** Why a Chunk request was refused. */
+export type ChunkRefusalReason =
+  | "notOpenWorld"
+  | "outOfBounds"
+  | "outOfRange"
+  | "queueFull"
+  | "unavailable";
+
+const chunkRefusalReasonValues: readonly ChunkRefusalReason[] = [
+  "notOpenWorld",
+  "outOfBounds",
+  "outOfRange",
+  "queueFull",
+  "unavailable",
+];
+const chunkRefusalReasonIndex: Readonly<Record<ChunkRefusalReason, number>> = {
+  notOpenWorld: 0,
+  outOfBounds: 1,
+  outOfRange: 2,
+  queueFull: 3,
+  unavailable: 4,
+};
+
+/** A terrain brush. */
+export type TerrainBrushMode = "raise" | "lower" | "smooth" | "flatten" | "paint";
+
+const terrainBrushModeValues: readonly TerrainBrushMode[] = [
+  "raise",
+  "lower",
+  "smooth",
+  "flatten",
+  "paint",
+];
+const terrainBrushModeIndex: Readonly<Record<TerrainBrushMode, number>> = {
+  raise: 0,
+  lower: 1,
+  smooth: 2,
+  flatten: 3,
+  paint: 4,
+};
+
 /** Collision and interaction shape of a gameplay object. */
 export type ProxyKind = "none" | "box" | "sphere" | "capsule";
 
@@ -303,6 +367,7 @@ export interface RoomInfo {
   players: number;
   maxPlayers: number;
   isPrivate: boolean;
+  openWorld: boolean;
 }
 
 /** One entry of a Room's Component name table. */
@@ -319,6 +384,24 @@ export interface NetTransform {
   y: number;
   z: number;
   rotation: number;
+}
+
+/** The limits the server enforces for an Open World. */
+export interface OpenWorldInfo {
+  homeChunkX: number;
+  homeChunkZ: number;
+  simulateRadius: number;
+  renderRadius: number;
+  lowDetailRadius: number;
+  bounded: boolean;
+  minChunkX: number;
+  minChunkZ: number;
+  maxChunkX: number;
+  maxChunkZ: number;
+  requestSlack: number;
+  maxQueuedRequests: number;
+  editsPerSecond: number;
+  canEdit: boolean;
 }
 
 /** A replicated Entity new to this connection. */
@@ -399,6 +482,30 @@ export interface EditOp {
   prefab: string;
   transform: NetTransform | null;
   components: ComponentBlob[];
+  terrain: TerrainEditDelta | null;
+  kitPiece: KitPieceEdit | null;
+}
+
+/** One Chunk's part of a terrain brush: sparse height deltas in mm and painted samples. */
+export interface TerrainEditDelta {
+  samples: number;
+  heightIndices: number[];
+  heightDeltasMm: number[];
+  materialIndices: number[];
+  material: string;
+}
+
+/** One Kit Piece cell edit in a Chunk. */
+export interface KitPieceEdit {
+  kit: string;
+  cellSizeMm: number;
+  layerHeightMm: number;
+  x: number;
+  y: number;
+  z: number;
+  piece: string;
+  rotation: number;
+  remove: boolean;
 }
 
 /** One critical step's output in a Chunk. */
@@ -422,6 +529,29 @@ export interface LevelRecipeSetting {
 export interface CriticalOverride {
   key: string;
   json: string;
+}
+
+/** One Chunk a client wants. */
+export interface ChunkWant {
+  chunkX: number;
+  chunkZ: number;
+  detail: ChunkDetail;
+  priority: ChunkPriority;
+  knownRevision: number;
+  knownEditSeq: number;
+}
+
+/** A Chunk Key. */
+export interface ChunkRef {
+  chunkX: number;
+  chunkZ: number;
+}
+
+/** One written Edit Layer op. */
+export interface EditOpRef {
+  chunkX: number;
+  chunkZ: number;
+  seq: number;
 }
 
 /** One inventory slot (empty: itemId ""). */
@@ -592,6 +722,7 @@ export interface RoomJoined {
   worldId: string;
   hostPlayerId: number;
   levelChangeId: number;
+  openWorld: OpenWorldInfo | null;
 }
 
 /** A create, join or quick join failed. */
@@ -777,6 +908,48 @@ export interface CriticalParamsResult {
   revision: number;
 }
 
+/** Ask for Open World Chunks (M13 §3.3). */
+export interface ChunkRequest {
+  wants: ChunkWant[];
+}
+
+/** Drop Chunk subscriptions and queued wants. */
+export interface ChunkRelease {
+  chunks: ChunkRef[];
+}
+
+/** A Chunk want was refused. */
+export interface ChunkRefused {
+  chunkX: number;
+  chunkZ: number;
+  detail: ChunkDetail;
+  reason: ChunkRefusalReason;
+  code: string;
+}
+
+/** The low-detail terrain of one Chunk (17 × 17 samples). */
+export interface ChunkSummary {
+  worldId: string;
+  level: string;
+  chunkX: number;
+  chunkZ: number;
+  revision: number;
+  editSeq: number;
+  terrain: CriticalOutput;
+}
+
+/** The Edit Layer of one Chunk since a sequence number. */
+export interface ChunkEdits {
+  worldId: string;
+  chunkX: number;
+  chunkZ: number;
+  reset: boolean;
+  fromSeq: number;
+  lastSeq: number;
+  compactedThrough: number;
+  ops: EditOp[];
+}
+
 /** The request of the Game Action ChangeLevel. */
 export interface ChangeLevelRequest {
   level: string;
@@ -815,6 +988,36 @@ export interface InventoryDiscardRequest {
 
 /** The result of the Game Action InventoryDiscard. */
 export interface InventoryDiscardResult {
+}
+
+/** The request of the Game Action EditKitPiece. */
+export interface EditKitPieceRequest {
+  chunkX: number;
+  chunkZ: number;
+  edit: KitPieceEdit;
+}
+
+/** The result of the Game Action EditKitPiece. */
+export interface EditKitPieceResult {
+  op: EditOpRef;
+}
+
+/** The request of the Game Action EditTerrain. */
+export interface EditTerrainRequest {
+  mode: TerrainBrushMode;
+  chunkX: number;
+  chunkZ: number;
+  xMm: number;
+  zMm: number;
+  radiusMm: number;
+  strengthMm: number;
+  targetMm: number;
+  material: string;
+}
+
+/** The result of the Game Action EditTerrain. */
+export interface EditTerrainResult {
+  ops: EditOpRef[];
 }
 
 /** The payload of the Game event Saved. */
@@ -863,7 +1066,12 @@ export type ProtocolMessage =
   | { type: "CriticalData"; data: CriticalData }
   | { type: "CriticalUnavailable"; data: CriticalUnavailable }
   | { type: "CriticalParams"; data: CriticalParams }
-  | { type: "CriticalParamsResult"; data: CriticalParamsResult };
+  | { type: "CriticalParamsResult"; data: CriticalParamsResult }
+  | { type: "ChunkRequest"; data: ChunkRequest }
+  | { type: "ChunkRelease"; data: ChunkRelease }
+  | { type: "ChunkRefused"; data: ChunkRefused }
+  | { type: "ChunkSummary"; data: ChunkSummary }
+  | { type: "ChunkEdits"; data: ChunkEdits };
 
 /** The name of a message type. */
 export type ProtocolMessageType = ProtocolMessage["type"];
@@ -886,7 +1094,9 @@ export type ToServerMessage = Extract<
       | "RequestOwnership"
       | "ReleaseOwnership"
       | "LevelReady"
-      | "CriticalParams";
+      | "CriticalParams"
+      | "ChunkRequest"
+      | "ChunkRelease";
   }
 >;
 
@@ -914,7 +1124,10 @@ export type ToClientMessage = Extract<
       | "LevelStart"
       | "CriticalData"
       | "CriticalUnavailable"
-      | "CriticalParamsResult";
+      | "CriticalParamsResult"
+      | "ChunkRefused"
+      | "ChunkSummary"
+      | "ChunkEdits";
   }
 >;
 
@@ -953,6 +1166,11 @@ const messageDirections: Readonly<Record<ProtocolMessageType, "toServer" | "toCl
   CriticalUnavailable: "toClient",
   CriticalParams: "toServer",
   CriticalParamsResult: "toClient",
+  ChunkRequest: "toServer",
+  ChunkRelease: "toServer",
+  ChunkRefused: "toClient",
+  ChunkSummary: "toClient",
+  ChunkEdits: "toClient",
 };
 
 const messageTypeById: ReadonlyMap<number, ProtocolMessageType> = new Map([
@@ -990,6 +1208,11 @@ const messageTypeById: ReadonlyMap<number, ProtocolMessageType> = new Map([
   [32, "CriticalUnavailable"],
   [33, "CriticalParams"],
   [34, "CriticalParamsResult"],
+  [35, "ChunkRequest"],
+  [36, "ChunkRelease"],
+  [37, "ChunkRefused"],
+  [38, "ChunkSummary"],
+  [39, "ChunkEdits"],
 ]);
 
 /** The message's direction from the schema. */
@@ -1143,6 +1366,26 @@ export function encodeMessage(message: ProtocolMessage, writer?: MessagePackWrit
       target.writeInt(34);
       writeCriticalParamsResult(target, message.data);
       break;
+    case "ChunkRequest":
+      target.writeInt(35);
+      writeChunkRequest(target, message.data);
+      break;
+    case "ChunkRelease":
+      target.writeInt(36);
+      writeChunkRelease(target, message.data);
+      break;
+    case "ChunkRefused":
+      target.writeInt(37);
+      writeChunkRefused(target, message.data);
+      break;
+    case "ChunkSummary":
+      target.writeInt(38);
+      writeChunkSummary(target, message.data);
+      break;
+    case "ChunkEdits":
+      target.writeInt(39);
+      writeChunkEdits(target, message.data);
+      break;
   }
   return target.view();
 }
@@ -1262,6 +1505,21 @@ export function decodeMessage(bytes: Uint8Array, limits?: Partial<WireLimits>): 
       case "CriticalParamsResult":
         message = { type, data: readCriticalParamsResult(reader) };
         break;
+      case "ChunkRequest":
+        message = { type, data: readChunkRequest(reader) };
+        break;
+      case "ChunkRelease":
+        message = { type, data: readChunkRelease(reader) };
+        break;
+      case "ChunkRefused":
+        message = { type, data: readChunkRefused(reader) };
+        break;
+      case "ChunkSummary":
+        message = { type, data: readChunkSummary(reader) };
+        break;
+      case "ChunkEdits":
+        message = { type, data: readChunkEdits(reader) };
+        break;
     }
   } catch (error) {
     throw withPathSegment(error, type);
@@ -1380,6 +1638,21 @@ export function encodeMessageJson(message: ProtocolMessage): string {
       break;
     case "CriticalParamsResult":
       data = toJsonCriticalParamsResult(message.data);
+      break;
+    case "ChunkRequest":
+      data = toJsonChunkRequest(message.data);
+      break;
+    case "ChunkRelease":
+      data = toJsonChunkRelease(message.data);
+      break;
+    case "ChunkRefused":
+      data = toJsonChunkRefused(message.data);
+      break;
+    case "ChunkSummary":
+      data = toJsonChunkSummary(message.data);
+      break;
+    case "ChunkEdits":
+      data = toJsonChunkEdits(message.data);
       break;
   }
   return JSON.stringify({ type: message.type, data });
@@ -1512,6 +1785,21 @@ export function decodeMessageJson(text: string, limits?: Partial<WireLimits>): P
       case "CriticalParamsResult":
         message = { type: "CriticalParamsResult", data: fromJsonCriticalParamsResult(data) };
         break;
+      case "ChunkRequest":
+        message = { type: "ChunkRequest", data: fromJsonChunkRequest(data) };
+        break;
+      case "ChunkRelease":
+        message = { type: "ChunkRelease", data: fromJsonChunkRelease(data) };
+        break;
+      case "ChunkRefused":
+        message = { type: "ChunkRefused", data: fromJsonChunkRefused(data) };
+        break;
+      case "ChunkSummary":
+        message = { type: "ChunkSummary", data: fromJsonChunkSummary(data) };
+        break;
+      case "ChunkEdits":
+        message = { type: "ChunkEdits", data: fromJsonChunkEdits(data) };
+        break;
     }
   } catch (error) {
     throw withPathSegment(error, type);
@@ -1627,6 +1915,21 @@ function checkMessage(message: ProtocolMessage): void {
       case "CriticalParamsResult":
         checkCriticalParamsResult(message.data);
         return;
+      case "ChunkRequest":
+        checkChunkRequest(message.data);
+        return;
+      case "ChunkRelease":
+        checkChunkRelease(message.data);
+        return;
+      case "ChunkRefused":
+        checkChunkRefused(message.data);
+        return;
+      case "ChunkSummary":
+        checkChunkSummary(message.data);
+        return;
+      case "ChunkEdits":
+        checkChunkEdits(message.data);
+        return;
       default:
         throw invalidMessage("", null, `unknown message type ${JSON.stringify(type)}`);
     }
@@ -1636,13 +1939,14 @@ function checkMessage(message: ProtocolMessage): void {
 }
 
 function writeRoomInfo(writer: MessagePackWriter, value: RoomInfo): void {
-  writer.writeArrayHeader(6);
+  writer.writeArrayHeader(7);
   writer.writeString(value.roomId);
   writer.writeString(value.joinCode);
   writer.writeString(value.level);
   writer.writeInt(value.players);
   writer.writeInt(value.maxPlayers);
   writer.writeBool(value.isPrivate);
+  writer.writeBool(value.openWorld);
 }
 
 function readRoomInfo(reader: MessagePackReader): RoomInfo {
@@ -1661,8 +1965,10 @@ function readRoomInfo(reader: MessagePackReader): RoomInfo {
     const v4 = count > 4 ? reader.readInt() : 0;
     at = "isPrivate";
     const v5 = count > 5 ? reader.readBool() : false;
+    at = "openWorld";
+    const v6 = count > 6 ? reader.readBool() : false;
     at = "";
-    for (let extra = 6; extra < count; extra++) reader.skip();
+    for (let extra = 7; extra < count; extra++) reader.skip();
     reader.endContainer();
     return {
       roomId: v0,
@@ -1671,6 +1977,7 @@ function readRoomInfo(reader: MessagePackReader): RoomInfo {
       players: v3,
       maxPlayers: v4,
       isPrivate: v5,
+      openWorld: v6,
     };
   } catch (error) {
     throw withPathSegment(error, at);
@@ -1693,6 +2000,8 @@ function checkRoomInfo(value: RoomInfo): void {
     checkInt(value.maxPlayers, 1, 2147483647);
     at = "isPrivate";
     checkBool(value.isPrivate);
+    at = "openWorld";
+    checkBool(value.openWorld);
   } catch (error) {
     throw withPathSegment(error, at);
   }
@@ -1706,6 +2015,7 @@ function toJsonRoomInfo(value: RoomInfo): Record<string, unknown> {
     players: value.players,
     maxPlayers: value.maxPlayers,
     isPrivate: value.isPrivate,
+    openWorld: value.openWorld,
   };
 }
 
@@ -1731,6 +2041,9 @@ function fromJsonRoomInfo(json: unknown): RoomInfo {
     at = "isPrivate";
     const j5 = jsonField(object, "isPrivate");
     const v5 = j5 === undefined ? false : jsonBool(j5);
+    at = "openWorld";
+    const j6 = jsonField(object, "openWorld");
+    const v6 = j6 === undefined ? false : jsonBool(j6);
     return {
       roomId: v0,
       joinCode: v1,
@@ -1738,6 +2051,7 @@ function fromJsonRoomInfo(json: unknown): RoomInfo {
       players: v3,
       maxPlayers: v4,
       isPrivate: v5,
+      openWorld: v6,
     };
   } catch (error) {
     throw withPathSegment(error, at);
@@ -1912,6 +2226,203 @@ function fromJsonNetTransform(json: unknown): NetTransform {
       y: v3,
       z: v4,
       rotation: v5,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function writeOpenWorldInfo(writer: MessagePackWriter, value: OpenWorldInfo): void {
+  writer.writeArrayHeader(14);
+  writer.writeInt(value.homeChunkX);
+  writer.writeInt(value.homeChunkZ);
+  writer.writeInt(value.simulateRadius);
+  writer.writeInt(value.renderRadius);
+  writer.writeInt(value.lowDetailRadius);
+  writer.writeBool(value.bounded);
+  writer.writeInt(value.minChunkX);
+  writer.writeInt(value.minChunkZ);
+  writer.writeInt(value.maxChunkX);
+  writer.writeInt(value.maxChunkZ);
+  writer.writeInt(value.requestSlack);
+  writer.writeInt(value.maxQueuedRequests);
+  writer.writeInt(value.editsPerSecond);
+  writer.writeBool(value.canEdit);
+}
+
+function readOpenWorldInfo(reader: MessagePackReader): OpenWorldInfo {
+  const count = reader.readArrayHeader();
+  let at = "";
+  try {
+    at = "homeChunkX";
+    const v0 = count > 0 ? reader.readInt() : 0;
+    at = "homeChunkZ";
+    const v1 = count > 1 ? reader.readInt() : 0;
+    at = "simulateRadius";
+    const v2 = count > 2 ? reader.readInt() : 0;
+    at = "renderRadius";
+    const v3 = count > 3 ? reader.readInt() : 0;
+    at = "lowDetailRadius";
+    const v4 = count > 4 ? reader.readInt() : 0;
+    at = "bounded";
+    const v5 = count > 5 ? reader.readBool() : false;
+    at = "minChunkX";
+    const v6 = count > 6 ? reader.readInt() : 0;
+    at = "minChunkZ";
+    const v7 = count > 7 ? reader.readInt() : 0;
+    at = "maxChunkX";
+    const v8 = count > 8 ? reader.readInt() : 0;
+    at = "maxChunkZ";
+    const v9 = count > 9 ? reader.readInt() : 0;
+    at = "requestSlack";
+    const v10 = count > 10 ? reader.readInt() : 0;
+    at = "maxQueuedRequests";
+    const v11 = count > 11 ? reader.readInt() : 0;
+    at = "editsPerSecond";
+    const v12 = count > 12 ? reader.readInt() : 0;
+    at = "canEdit";
+    const v13 = count > 13 ? reader.readBool() : false;
+    at = "";
+    for (let extra = 14; extra < count; extra++) reader.skip();
+    reader.endContainer();
+    return {
+      homeChunkX: v0,
+      homeChunkZ: v1,
+      simulateRadius: v2,
+      renderRadius: v3,
+      lowDetailRadius: v4,
+      bounded: v5,
+      minChunkX: v6,
+      minChunkZ: v7,
+      maxChunkX: v8,
+      maxChunkZ: v9,
+      requestSlack: v10,
+      maxQueuedRequests: v11,
+      editsPerSecond: v12,
+      canEdit: v13,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function checkOpenWorldInfo(value: OpenWorldInfo): void {
+  checkObject(value);
+  let at = "";
+  try {
+    at = "homeChunkX";
+    checkInt(value.homeChunkX, -2147483648, 2147483647);
+    at = "homeChunkZ";
+    checkInt(value.homeChunkZ, -2147483648, 2147483647);
+    at = "simulateRadius";
+    checkInt(value.simulateRadius, 0, 16);
+    at = "renderRadius";
+    checkInt(value.renderRadius, 0, 16);
+    at = "lowDetailRadius";
+    checkInt(value.lowDetailRadius, 0, 16);
+    at = "bounded";
+    checkBool(value.bounded);
+    at = "minChunkX";
+    checkInt(value.minChunkX, -2147483648, 2147483647);
+    at = "minChunkZ";
+    checkInt(value.minChunkZ, -2147483648, 2147483647);
+    at = "maxChunkX";
+    checkInt(value.maxChunkX, -2147483648, 2147483647);
+    at = "maxChunkZ";
+    checkInt(value.maxChunkZ, -2147483648, 2147483647);
+    at = "requestSlack";
+    checkInt(value.requestSlack, 0, 4);
+    at = "maxQueuedRequests";
+    checkInt(value.maxQueuedRequests, 1, 1024);
+    at = "editsPerSecond";
+    checkInt(value.editsPerSecond, 0, 1000);
+    at = "canEdit";
+    checkBool(value.canEdit);
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function toJsonOpenWorldInfo(value: OpenWorldInfo): Record<string, unknown> {
+  return {
+    homeChunkX: value.homeChunkX,
+    homeChunkZ: value.homeChunkZ,
+    simulateRadius: value.simulateRadius,
+    renderRadius: value.renderRadius,
+    lowDetailRadius: value.lowDetailRadius,
+    bounded: value.bounded,
+    minChunkX: value.minChunkX,
+    minChunkZ: value.minChunkZ,
+    maxChunkX: value.maxChunkX,
+    maxChunkZ: value.maxChunkZ,
+    requestSlack: value.requestSlack,
+    maxQueuedRequests: value.maxQueuedRequests,
+    editsPerSecond: value.editsPerSecond,
+    canEdit: value.canEdit,
+  };
+}
+
+function fromJsonOpenWorldInfo(json: unknown): OpenWorldInfo {
+  const object = jsonObject(json);
+  let at = "";
+  try {
+    at = "homeChunkX";
+    const j0 = jsonField(object, "homeChunkX");
+    const v0 = j0 === undefined ? 0 : jsonNumber(j0);
+    at = "homeChunkZ";
+    const j1 = jsonField(object, "homeChunkZ");
+    const v1 = j1 === undefined ? 0 : jsonNumber(j1);
+    at = "simulateRadius";
+    const j2 = jsonField(object, "simulateRadius");
+    const v2 = j2 === undefined ? 0 : jsonNumber(j2);
+    at = "renderRadius";
+    const j3 = jsonField(object, "renderRadius");
+    const v3 = j3 === undefined ? 0 : jsonNumber(j3);
+    at = "lowDetailRadius";
+    const j4 = jsonField(object, "lowDetailRadius");
+    const v4 = j4 === undefined ? 0 : jsonNumber(j4);
+    at = "bounded";
+    const j5 = jsonField(object, "bounded");
+    const v5 = j5 === undefined ? false : jsonBool(j5);
+    at = "minChunkX";
+    const j6 = jsonField(object, "minChunkX");
+    const v6 = j6 === undefined ? 0 : jsonNumber(j6);
+    at = "minChunkZ";
+    const j7 = jsonField(object, "minChunkZ");
+    const v7 = j7 === undefined ? 0 : jsonNumber(j7);
+    at = "maxChunkX";
+    const j8 = jsonField(object, "maxChunkX");
+    const v8 = j8 === undefined ? 0 : jsonNumber(j8);
+    at = "maxChunkZ";
+    const j9 = jsonField(object, "maxChunkZ");
+    const v9 = j9 === undefined ? 0 : jsonNumber(j9);
+    at = "requestSlack";
+    const j10 = jsonField(object, "requestSlack");
+    const v10 = j10 === undefined ? 0 : jsonNumber(j10);
+    at = "maxQueuedRequests";
+    const j11 = jsonField(object, "maxQueuedRequests");
+    const v11 = j11 === undefined ? 0 : jsonNumber(j11);
+    at = "editsPerSecond";
+    const j12 = jsonField(object, "editsPerSecond");
+    const v12 = j12 === undefined ? 0 : jsonNumber(j12);
+    at = "canEdit";
+    const j13 = jsonField(object, "canEdit");
+    const v13 = j13 === undefined ? false : jsonBool(j13);
+    return {
+      homeChunkX: v0,
+      homeChunkZ: v1,
+      simulateRadius: v2,
+      renderRadius: v3,
+      lowDetailRadius: v4,
+      bounded: v5,
+      minChunkX: v6,
+      minChunkZ: v7,
+      maxChunkX: v8,
+      maxChunkZ: v9,
+      requestSlack: v10,
+      maxQueuedRequests: v11,
+      editsPerSecond: v12,
+      canEdit: v13,
     };
   } catch (error) {
     throw withPathSegment(error, at);
@@ -2801,7 +3312,7 @@ function fromJsonEntityState(json: unknown): EntityState {
 }
 
 function writeEditOp(writer: MessagePackWriter, value: EditOp): void {
-  writer.writeArrayHeader(8);
+  writer.writeArrayHeader(10);
   writer.writeInt(value.chunkX);
   writer.writeInt(value.chunkZ);
   writer.writeInt(value.seq);
@@ -2818,6 +3329,14 @@ function writeEditOp(writer: MessagePackWriter, value: EditOp): void {
     for (let i0 = 0; i0 < items0.length; i0++) {
       writeComponentBlob(writer, items0[i0]);
     }
+  }
+  if (value.terrain == null) writer.writeNil();
+  else {
+    writeTerrainEditDelta(writer, value.terrain);
+  }
+  if (value.kitPiece == null) writer.writeNil();
+  else {
+    writeKitPieceEdit(writer, value.kitPiece);
   }
 }
 
@@ -2841,8 +3360,12 @@ function readEditOp(reader: MessagePackReader): EditOp {
     const v6 = count > 6 ? (takeNil(reader) ? null : readNetTransform(reader)) : null;
     at = "components";
     const v7 = count > 7 ? readComponentBlobArray64(reader) : [];
+    at = "terrain";
+    const v8 = count > 8 ? (takeNil(reader) ? null : readTerrainEditDelta(reader)) : null;
+    at = "kitPiece";
+    const v9 = count > 9 ? (takeNil(reader) ? null : readKitPieceEdit(reader)) : null;
     at = "";
-    for (let extra = 8; extra < count; extra++) reader.skip();
+    for (let extra = 10; extra < count; extra++) reader.skip();
     reader.endContainer();
     return {
       chunkX: v0,
@@ -2853,6 +3376,8 @@ function readEditOp(reader: MessagePackReader): EditOp {
       prefab: v5,
       transform: v6,
       components: v7,
+      terrain: v8,
+      kitPiece: v9,
     };
   } catch (error) {
     throw withPathSegment(error, at);
@@ -2891,6 +3416,14 @@ function checkEditOp(value: EditOp): void {
         }
       }
     }
+    at = "terrain";
+    if (value.terrain != null) {
+      checkTerrainEditDelta(value.terrain);
+    }
+    at = "kitPiece";
+    if (value.kitPiece != null) {
+      checkKitPieceEdit(value.kitPiece);
+    }
   } catch (error) {
     throw withPathSegment(error, at);
   }
@@ -2906,6 +3439,8 @@ function toJsonEditOp(value: EditOp): Record<string, unknown> {
     prefab: value.prefab,
     transform: value.transform == null ? null : toJsonNetTransform(value.transform),
     components: value.components.map((item) => toJsonComponentBlob(item)),
+    terrain: value.terrain == null ? null : toJsonTerrainEditDelta(value.terrain),
+    kitPiece: value.kitPiece == null ? null : toJsonKitPieceEdit(value.kitPiece),
   };
 }
 
@@ -2937,6 +3472,12 @@ function fromJsonEditOp(json: unknown): EditOp {
     at = "components";
     const j7 = jsonField(object, "components");
     const v7 = j7 === undefined ? [] : fromJsonComponentBlobArray64(j7);
+    at = "terrain";
+    const j8 = jsonField(object, "terrain");
+    const v8 = j8 === undefined ? null : (j8 === null ? null : fromJsonTerrainEditDelta(j8));
+    at = "kitPiece";
+    const j9 = jsonField(object, "kitPiece");
+    const v9 = j9 === undefined ? null : (j9 === null ? null : fromJsonKitPieceEdit(j9));
     return {
       chunkX: v0,
       chunkZ: v1,
@@ -2946,6 +3487,296 @@ function fromJsonEditOp(json: unknown): EditOp {
       prefab: v5,
       transform: v6,
       components: v7,
+      terrain: v8,
+      kitPiece: v9,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function writeTerrainEditDelta(writer: MessagePackWriter, value: TerrainEditDelta): void {
+  writer.writeArrayHeader(5);
+  writer.writeInt(value.samples);
+  {
+    const items0 = value.heightIndices;
+    writer.writeArrayHeader(items0.length);
+    for (let i0 = 0; i0 < items0.length; i0++) {
+      writer.writeInt(items0[i0]);
+    }
+  }
+  {
+    const items0 = value.heightDeltasMm;
+    writer.writeArrayHeader(items0.length);
+    for (let i0 = 0; i0 < items0.length; i0++) {
+      writer.writeInt(items0[i0]);
+    }
+  }
+  {
+    const items0 = value.materialIndices;
+    writer.writeArrayHeader(items0.length);
+    for (let i0 = 0; i0 < items0.length; i0++) {
+      writer.writeInt(items0[i0]);
+    }
+  }
+  writer.writeString(value.material);
+}
+
+function readTerrainEditDelta(reader: MessagePackReader): TerrainEditDelta {
+  const count = reader.readArrayHeader();
+  let at = "";
+  try {
+    at = "samples";
+    const v0 = count > 0 ? reader.readInt() : 0;
+    at = "heightIndices";
+    const v1 = count > 1 ? readInt32Array4225(reader) : [];
+    at = "heightDeltasMm";
+    const v2 = count > 2 ? readInt32Array4225(reader) : [];
+    at = "materialIndices";
+    const v3 = count > 3 ? readInt32Array4225(reader) : [];
+    at = "material";
+    const v4 = count > 4 ? reader.readString() : "";
+    at = "";
+    for (let extra = 5; extra < count; extra++) reader.skip();
+    reader.endContainer();
+    return {
+      samples: v0,
+      heightIndices: v1,
+      heightDeltasMm: v2,
+      materialIndices: v3,
+      material: v4,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function checkTerrainEditDelta(value: TerrainEditDelta): void {
+  checkObject(value);
+  let at = "";
+  try {
+    at = "samples";
+    checkInt(value.samples, 2, 129);
+    at = "heightIndices";
+    {
+      const items0 = value.heightIndices;
+      const length0 = checkArray(items0, 4225);
+      for (let i0 = 0; i0 < length0; i0++) {
+        try {
+          checkInt(items0[i0], 0, 16640);
+        } catch (error) {
+          throw withPathSegment(error, i0);
+        }
+      }
+    }
+    at = "heightDeltasMm";
+    {
+      const items0 = value.heightDeltasMm;
+      const length0 = checkArray(items0, 4225);
+      for (let i0 = 0; i0 < length0; i0++) {
+        try {
+          checkInt(items0[i0], -2147483648, 2147483647);
+        } catch (error) {
+          throw withPathSegment(error, i0);
+        }
+      }
+    }
+    at = "materialIndices";
+    {
+      const items0 = value.materialIndices;
+      const length0 = checkArray(items0, 4225);
+      for (let i0 = 0; i0 < length0; i0++) {
+        try {
+          checkInt(items0[i0], 0, 16640);
+        } catch (error) {
+          throw withPathSegment(error, i0);
+        }
+      }
+    }
+    at = "material";
+    checkString(value.material, 32);
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function toJsonTerrainEditDelta(value: TerrainEditDelta): Record<string, unknown> {
+  return {
+    samples: value.samples,
+    heightIndices: [...value.heightIndices],
+    heightDeltasMm: [...value.heightDeltasMm],
+    materialIndices: [...value.materialIndices],
+    material: value.material,
+  };
+}
+
+function fromJsonTerrainEditDelta(json: unknown): TerrainEditDelta {
+  const object = jsonObject(json);
+  let at = "";
+  try {
+    at = "samples";
+    const j0 = jsonField(object, "samples");
+    const v0 = j0 === undefined ? 0 : jsonNumber(j0);
+    at = "heightIndices";
+    const j1 = jsonField(object, "heightIndices");
+    const v1 = j1 === undefined ? [] : fromJsonInt32Array4225(j1);
+    at = "heightDeltasMm";
+    const j2 = jsonField(object, "heightDeltasMm");
+    const v2 = j2 === undefined ? [] : fromJsonInt32Array4225(j2);
+    at = "materialIndices";
+    const j3 = jsonField(object, "materialIndices");
+    const v3 = j3 === undefined ? [] : fromJsonInt32Array4225(j3);
+    at = "material";
+    const j4 = jsonField(object, "material");
+    const v4 = j4 === undefined ? "" : jsonString(j4);
+    return {
+      samples: v0,
+      heightIndices: v1,
+      heightDeltasMm: v2,
+      materialIndices: v3,
+      material: v4,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function writeKitPieceEdit(writer: MessagePackWriter, value: KitPieceEdit): void {
+  writer.writeArrayHeader(9);
+  writer.writeString(value.kit);
+  writer.writeInt(value.cellSizeMm);
+  writer.writeInt(value.layerHeightMm);
+  writer.writeInt(value.x);
+  writer.writeInt(value.y);
+  writer.writeInt(value.z);
+  writer.writeString(value.piece);
+  writer.writeInt(value.rotation);
+  writer.writeBool(value.remove);
+}
+
+function readKitPieceEdit(reader: MessagePackReader): KitPieceEdit {
+  const count = reader.readArrayHeader();
+  let at = "";
+  try {
+    at = "kit";
+    const v0 = count > 0 ? reader.readString() : "";
+    at = "cellSizeMm";
+    const v1 = count > 1 ? reader.readInt() : 0;
+    at = "layerHeightMm";
+    const v2 = count > 2 ? reader.readInt() : 0;
+    at = "x";
+    const v3 = count > 3 ? reader.readInt() : 0;
+    at = "y";
+    const v4 = count > 4 ? reader.readInt() : 0;
+    at = "z";
+    const v5 = count > 5 ? reader.readInt() : 0;
+    at = "piece";
+    const v6 = count > 6 ? reader.readString() : "";
+    at = "rotation";
+    const v7 = count > 7 ? reader.readInt() : 0;
+    at = "remove";
+    const v8 = count > 8 ? reader.readBool() : false;
+    at = "";
+    for (let extra = 9; extra < count; extra++) reader.skip();
+    reader.endContainer();
+    return {
+      kit: v0,
+      cellSizeMm: v1,
+      layerHeightMm: v2,
+      x: v3,
+      y: v4,
+      z: v5,
+      piece: v6,
+      rotation: v7,
+      remove: v8,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function checkKitPieceEdit(value: KitPieceEdit): void {
+  checkObject(value);
+  let at = "";
+  try {
+    at = "kit";
+    checkString(value.kit, 128);
+    at = "cellSizeMm";
+    checkInt(value.cellSizeMm, 250, 8000);
+    at = "layerHeightMm";
+    checkInt(value.layerHeightMm, 100, 8000);
+    at = "x";
+    checkInt(value.x, -4096, 4095);
+    at = "y";
+    checkInt(value.y, -4096, 4095);
+    at = "z";
+    checkInt(value.z, -4096, 4095);
+    at = "piece";
+    checkString(value.piece, 16);
+    at = "rotation";
+    checkInt(value.rotation, 0, 3);
+    at = "remove";
+    checkBool(value.remove);
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function toJsonKitPieceEdit(value: KitPieceEdit): Record<string, unknown> {
+  return {
+    kit: value.kit,
+    cellSizeMm: value.cellSizeMm,
+    layerHeightMm: value.layerHeightMm,
+    x: value.x,
+    y: value.y,
+    z: value.z,
+    piece: value.piece,
+    rotation: value.rotation,
+    remove: value.remove,
+  };
+}
+
+function fromJsonKitPieceEdit(json: unknown): KitPieceEdit {
+  const object = jsonObject(json);
+  let at = "";
+  try {
+    at = "kit";
+    const j0 = jsonField(object, "kit");
+    const v0 = j0 === undefined ? "" : jsonString(j0);
+    at = "cellSizeMm";
+    const j1 = jsonField(object, "cellSizeMm");
+    const v1 = j1 === undefined ? 0 : jsonNumber(j1);
+    at = "layerHeightMm";
+    const j2 = jsonField(object, "layerHeightMm");
+    const v2 = j2 === undefined ? 0 : jsonNumber(j2);
+    at = "x";
+    const j3 = jsonField(object, "x");
+    const v3 = j3 === undefined ? 0 : jsonNumber(j3);
+    at = "y";
+    const j4 = jsonField(object, "y");
+    const v4 = j4 === undefined ? 0 : jsonNumber(j4);
+    at = "z";
+    const j5 = jsonField(object, "z");
+    const v5 = j5 === undefined ? 0 : jsonNumber(j5);
+    at = "piece";
+    const j6 = jsonField(object, "piece");
+    const v6 = j6 === undefined ? "" : jsonString(j6);
+    at = "rotation";
+    const j7 = jsonField(object, "rotation");
+    const v7 = j7 === undefined ? 0 : jsonNumber(j7);
+    at = "remove";
+    const j8 = jsonField(object, "remove");
+    const v8 = j8 === undefined ? false : jsonBool(j8);
+    return {
+      kit: v0,
+      cellSizeMm: v1,
+      layerHeightMm: v2,
+      x: v3,
+      y: v4,
+      z: v5,
+      piece: v6,
+      rotation: v7,
+      remove: v8,
     };
   } catch (error) {
     throw withPathSegment(error, at);
@@ -3212,6 +4043,256 @@ function fromJsonCriticalOverride(json: unknown): CriticalOverride {
     return {
       key: v0,
       json: v1,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function writeChunkWant(writer: MessagePackWriter, value: ChunkWant): void {
+  writer.writeArrayHeader(6);
+  writer.writeInt(value.chunkX);
+  writer.writeInt(value.chunkZ);
+  writer.writeInt(chunkDetailIndex[value.detail]);
+  writer.writeInt(chunkPriorityIndex[value.priority]);
+  writer.writeInt(value.knownRevision);
+  writer.writeInt(value.knownEditSeq);
+}
+
+function readChunkWant(reader: MessagePackReader): ChunkWant {
+  const count = reader.readArrayHeader();
+  let at = "";
+  try {
+    at = "chunkX";
+    const v0 = count > 0 ? reader.readInt() : 0;
+    at = "chunkZ";
+    const v1 = count > 1 ? reader.readInt() : 0;
+    at = "detail";
+    const v2 = count > 2 ? readEnum(reader, chunkDetailValues) : chunkDetailValues[0];
+    at = "priority";
+    const v3 = count > 3 ? readEnum(reader, chunkPriorityValues) : chunkPriorityValues[0];
+    at = "knownRevision";
+    const v4 = count > 4 ? reader.readInt() : 0;
+    at = "knownEditSeq";
+    const v5 = count > 5 ? reader.readInt() : 0;
+    at = "";
+    for (let extra = 6; extra < count; extra++) reader.skip();
+    reader.endContainer();
+    return {
+      chunkX: v0,
+      chunkZ: v1,
+      detail: v2,
+      priority: v3,
+      knownRevision: v4,
+      knownEditSeq: v5,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function checkChunkWant(value: ChunkWant): void {
+  checkObject(value);
+  let at = "";
+  try {
+    at = "chunkX";
+    checkInt(value.chunkX, -2147483648, 2147483647);
+    at = "chunkZ";
+    checkInt(value.chunkZ, -2147483648, 2147483647);
+    at = "detail";
+    checkEnum(value.detail, chunkDetailIndex);
+    at = "priority";
+    checkEnum(value.priority, chunkPriorityIndex);
+    at = "knownRevision";
+    checkInt(value.knownRevision, 0, 4294967295);
+    at = "knownEditSeq";
+    checkInt(value.knownEditSeq, 0, 4294967295);
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function toJsonChunkWant(value: ChunkWant): Record<string, unknown> {
+  return {
+    chunkX: value.chunkX,
+    chunkZ: value.chunkZ,
+    detail: value.detail,
+    priority: value.priority,
+    knownRevision: value.knownRevision,
+    knownEditSeq: value.knownEditSeq,
+  };
+}
+
+function fromJsonChunkWant(json: unknown): ChunkWant {
+  const object = jsonObject(json);
+  let at = "";
+  try {
+    at = "chunkX";
+    const j0 = jsonField(object, "chunkX");
+    const v0 = j0 === undefined ? 0 : jsonNumber(j0);
+    at = "chunkZ";
+    const j1 = jsonField(object, "chunkZ");
+    const v1 = j1 === undefined ? 0 : jsonNumber(j1);
+    at = "detail";
+    const j2 = jsonField(object, "detail");
+    const v2 = j2 === undefined ? chunkDetailValues[0] : jsonEnum(j2, chunkDetailValues);
+    at = "priority";
+    const j3 = jsonField(object, "priority");
+    const v3 = j3 === undefined ? chunkPriorityValues[0] : jsonEnum(j3, chunkPriorityValues);
+    at = "knownRevision";
+    const j4 = jsonField(object, "knownRevision");
+    const v4 = j4 === undefined ? 0 : jsonNumber(j4);
+    at = "knownEditSeq";
+    const j5 = jsonField(object, "knownEditSeq");
+    const v5 = j5 === undefined ? 0 : jsonNumber(j5);
+    return {
+      chunkX: v0,
+      chunkZ: v1,
+      detail: v2,
+      priority: v3,
+      knownRevision: v4,
+      knownEditSeq: v5,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function writeChunkRef(writer: MessagePackWriter, value: ChunkRef): void {
+  writer.writeArrayHeader(2);
+  writer.writeInt(value.chunkX);
+  writer.writeInt(value.chunkZ);
+}
+
+function readChunkRef(reader: MessagePackReader): ChunkRef {
+  const count = reader.readArrayHeader();
+  let at = "";
+  try {
+    at = "chunkX";
+    const v0 = count > 0 ? reader.readInt() : 0;
+    at = "chunkZ";
+    const v1 = count > 1 ? reader.readInt() : 0;
+    at = "";
+    for (let extra = 2; extra < count; extra++) reader.skip();
+    reader.endContainer();
+    return {
+      chunkX: v0,
+      chunkZ: v1,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function checkChunkRef(value: ChunkRef): void {
+  checkObject(value);
+  let at = "";
+  try {
+    at = "chunkX";
+    checkInt(value.chunkX, -2147483648, 2147483647);
+    at = "chunkZ";
+    checkInt(value.chunkZ, -2147483648, 2147483647);
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function toJsonChunkRef(value: ChunkRef): Record<string, unknown> {
+  return {
+    chunkX: value.chunkX,
+    chunkZ: value.chunkZ,
+  };
+}
+
+function fromJsonChunkRef(json: unknown): ChunkRef {
+  const object = jsonObject(json);
+  let at = "";
+  try {
+    at = "chunkX";
+    const j0 = jsonField(object, "chunkX");
+    const v0 = j0 === undefined ? 0 : jsonNumber(j0);
+    at = "chunkZ";
+    const j1 = jsonField(object, "chunkZ");
+    const v1 = j1 === undefined ? 0 : jsonNumber(j1);
+    return {
+      chunkX: v0,
+      chunkZ: v1,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function writeEditOpRef(writer: MessagePackWriter, value: EditOpRef): void {
+  writer.writeArrayHeader(3);
+  writer.writeInt(value.chunkX);
+  writer.writeInt(value.chunkZ);
+  writer.writeInt(value.seq);
+}
+
+function readEditOpRef(reader: MessagePackReader): EditOpRef {
+  const count = reader.readArrayHeader();
+  let at = "";
+  try {
+    at = "chunkX";
+    const v0 = count > 0 ? reader.readInt() : 0;
+    at = "chunkZ";
+    const v1 = count > 1 ? reader.readInt() : 0;
+    at = "seq";
+    const v2 = count > 2 ? reader.readInt() : 0;
+    at = "";
+    for (let extra = 3; extra < count; extra++) reader.skip();
+    reader.endContainer();
+    return {
+      chunkX: v0,
+      chunkZ: v1,
+      seq: v2,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function checkEditOpRef(value: EditOpRef): void {
+  checkObject(value);
+  let at = "";
+  try {
+    at = "chunkX";
+    checkInt(value.chunkX, -2147483648, 2147483647);
+    at = "chunkZ";
+    checkInt(value.chunkZ, -2147483648, 2147483647);
+    at = "seq";
+    checkInt(value.seq, 1, 4294967295);
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function toJsonEditOpRef(value: EditOpRef): Record<string, unknown> {
+  return {
+    chunkX: value.chunkX,
+    chunkZ: value.chunkZ,
+    seq: value.seq,
+  };
+}
+
+function fromJsonEditOpRef(json: unknown): EditOpRef {
+  const object = jsonObject(json);
+  let at = "";
+  try {
+    at = "chunkX";
+    const j0 = jsonField(object, "chunkX");
+    const v0 = j0 === undefined ? 0 : jsonNumber(j0);
+    at = "chunkZ";
+    const j1 = jsonField(object, "chunkZ");
+    const v1 = j1 === undefined ? 0 : jsonNumber(j1);
+    at = "seq";
+    const j2 = jsonField(object, "seq");
+    const v2 = j2 === undefined ? 0 : jsonNumber(j2);
+    return {
+      chunkX: v0,
+      chunkZ: v1,
+      seq: v2,
     };
   } catch (error) {
     throw withPathSegment(error, at);
@@ -5035,7 +6116,7 @@ function fromJsonQuickJoin(json: unknown): QuickJoin {
 }
 
 function writeRoomJoined(writer: MessagePackWriter, value: RoomJoined): void {
-  writer.writeArrayHeader(10);
+  writer.writeArrayHeader(11);
   writer.writeInt(value.requestId);
   writeRoomInfo(writer, value.room);
   writer.writeInt(value.playerId);
@@ -5055,6 +6136,10 @@ function writeRoomJoined(writer: MessagePackWriter, value: RoomJoined): void {
   writer.writeString(value.worldId);
   writer.writeInt(value.hostPlayerId);
   writer.writeInt(value.levelChangeId);
+  if (value.openWorld == null) writer.writeNil();
+  else {
+    writeOpenWorldInfo(writer, value.openWorld);
+  }
 }
 
 function readRoomJoined(reader: MessagePackReader): RoomJoined {
@@ -5081,8 +6166,10 @@ function readRoomJoined(reader: MessagePackReader): RoomJoined {
     const v8 = count > 8 ? reader.readInt() : 0;
     at = "levelChangeId";
     const v9 = count > 9 ? reader.readInt() : 0;
+    at = "openWorld";
+    const v10 = count > 10 ? (takeNil(reader) ? null : readOpenWorldInfo(reader)) : null;
     at = "";
-    for (let extra = 10; extra < count; extra++) reader.skip();
+    for (let extra = 11; extra < count; extra++) reader.skip();
     reader.endContainer();
     return {
       requestId: v0,
@@ -5095,6 +6182,7 @@ function readRoomJoined(reader: MessagePackReader): RoomJoined {
       worldId: v7,
       hostPlayerId: v8,
       levelChangeId: v9,
+      openWorld: v10,
     };
   } catch (error) {
     throw withPathSegment(error, at);
@@ -5137,6 +6225,10 @@ function checkRoomJoined(value: RoomJoined): void {
     checkInt(value.hostPlayerId, 0, 2147483647);
     at = "levelChangeId";
     checkInt(value.levelChangeId, 0, 4294967295);
+    at = "openWorld";
+    if (value.openWorld != null) {
+      checkOpenWorldInfo(value.openWorld);
+    }
   } catch (error) {
     throw withPathSegment(error, at);
   }
@@ -5154,6 +6246,7 @@ function toJsonRoomJoined(value: RoomJoined): Record<string, unknown> {
     worldId: value.worldId,
     hostPlayerId: value.hostPlayerId,
     levelChangeId: value.levelChangeId,
+    openWorld: value.openWorld == null ? null : toJsonOpenWorldInfo(value.openWorld),
   };
 }
 
@@ -5191,6 +6284,9 @@ function fromJsonRoomJoined(json: unknown): RoomJoined {
     at = "levelChangeId";
     const j9 = jsonField(object, "levelChangeId");
     const v9 = j9 === undefined ? 0 : jsonNumber(j9);
+    at = "openWorld";
+    const j10 = jsonField(object, "openWorld");
+    const v10 = j10 === undefined ? null : (j10 === null ? null : fromJsonOpenWorldInfo(j10));
     return {
       requestId: v0,
       room: v1,
@@ -5202,6 +6298,7 @@ function fromJsonRoomJoined(json: unknown): RoomJoined {
       worldId: v7,
       hostPlayerId: v8,
       levelChangeId: v9,
+      openWorld: v10,
     };
   } catch (error) {
     throw withPathSegment(error, at);
@@ -7334,6 +8431,513 @@ function fromJsonCriticalParamsResult(json: unknown): CriticalParamsResult {
   }
 }
 
+function writeChunkRequest(writer: MessagePackWriter, value: ChunkRequest): void {
+  writer.writeArrayHeader(1);
+  {
+    const items0 = value.wants;
+    writer.writeArrayHeader(items0.length);
+    for (let i0 = 0; i0 < items0.length; i0++) {
+      writeChunkWant(writer, items0[i0]);
+    }
+  }
+}
+
+function readChunkRequest(reader: MessagePackReader): ChunkRequest {
+  const count = reader.readArrayHeader();
+  let at = "";
+  try {
+    at = "wants";
+    const v0 = count > 0 ? readChunkWantArray32(reader) : [];
+    at = "";
+    for (let extra = 1; extra < count; extra++) reader.skip();
+    reader.endContainer();
+    return {
+      wants: v0,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function checkChunkRequest(value: ChunkRequest): void {
+  checkObject(value);
+  let at = "";
+  try {
+    at = "wants";
+    {
+      const items0 = value.wants;
+      const length0 = checkArray(items0, 32);
+      for (let i0 = 0; i0 < length0; i0++) {
+        try {
+          checkChunkWant(items0[i0]);
+        } catch (error) {
+          throw withPathSegment(error, i0);
+        }
+      }
+    }
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function toJsonChunkRequest(value: ChunkRequest): Record<string, unknown> {
+  return {
+    wants: value.wants.map((item) => toJsonChunkWant(item)),
+  };
+}
+
+function fromJsonChunkRequest(json: unknown): ChunkRequest {
+  const object = jsonObject(json);
+  let at = "";
+  try {
+    at = "wants";
+    const j0 = jsonField(object, "wants");
+    const v0 = j0 === undefined ? [] : fromJsonChunkWantArray32(j0);
+    return {
+      wants: v0,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function writeChunkRelease(writer: MessagePackWriter, value: ChunkRelease): void {
+  writer.writeArrayHeader(1);
+  {
+    const items0 = value.chunks;
+    writer.writeArrayHeader(items0.length);
+    for (let i0 = 0; i0 < items0.length; i0++) {
+      writeChunkRef(writer, items0[i0]);
+    }
+  }
+}
+
+function readChunkRelease(reader: MessagePackReader): ChunkRelease {
+  const count = reader.readArrayHeader();
+  let at = "";
+  try {
+    at = "chunks";
+    const v0 = count > 0 ? readChunkRefArray512(reader) : [];
+    at = "";
+    for (let extra = 1; extra < count; extra++) reader.skip();
+    reader.endContainer();
+    return {
+      chunks: v0,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function checkChunkRelease(value: ChunkRelease): void {
+  checkObject(value);
+  let at = "";
+  try {
+    at = "chunks";
+    {
+      const items0 = value.chunks;
+      const length0 = checkArray(items0, 512);
+      for (let i0 = 0; i0 < length0; i0++) {
+        try {
+          checkChunkRef(items0[i0]);
+        } catch (error) {
+          throw withPathSegment(error, i0);
+        }
+      }
+    }
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function toJsonChunkRelease(value: ChunkRelease): Record<string, unknown> {
+  return {
+    chunks: value.chunks.map((item) => toJsonChunkRef(item)),
+  };
+}
+
+function fromJsonChunkRelease(json: unknown): ChunkRelease {
+  const object = jsonObject(json);
+  let at = "";
+  try {
+    at = "chunks";
+    const j0 = jsonField(object, "chunks");
+    const v0 = j0 === undefined ? [] : fromJsonChunkRefArray512(j0);
+    return {
+      chunks: v0,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function writeChunkRefused(writer: MessagePackWriter, value: ChunkRefused): void {
+  writer.writeArrayHeader(5);
+  writer.writeInt(value.chunkX);
+  writer.writeInt(value.chunkZ);
+  writer.writeInt(chunkDetailIndex[value.detail]);
+  writer.writeInt(chunkRefusalReasonIndex[value.reason]);
+  writer.writeString(value.code);
+}
+
+function readChunkRefused(reader: MessagePackReader): ChunkRefused {
+  const count = reader.readArrayHeader();
+  let at = "";
+  try {
+    at = "chunkX";
+    const v0 = count > 0 ? reader.readInt() : 0;
+    at = "chunkZ";
+    const v1 = count > 1 ? reader.readInt() : 0;
+    at = "detail";
+    const v2 = count > 2 ? readEnum(reader, chunkDetailValues) : chunkDetailValues[0];
+    at = "reason";
+    const v3 = count > 3 ? readEnum(reader, chunkRefusalReasonValues) : chunkRefusalReasonValues[0];
+    at = "code";
+    const v4 = count > 4 ? reader.readString() : "";
+    at = "";
+    for (let extra = 5; extra < count; extra++) reader.skip();
+    reader.endContainer();
+    return {
+      chunkX: v0,
+      chunkZ: v1,
+      detail: v2,
+      reason: v3,
+      code: v4,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function checkChunkRefused(value: ChunkRefused): void {
+  checkObject(value);
+  let at = "";
+  try {
+    at = "chunkX";
+    checkInt(value.chunkX, -2147483648, 2147483647);
+    at = "chunkZ";
+    checkInt(value.chunkZ, -2147483648, 2147483647);
+    at = "detail";
+    checkEnum(value.detail, chunkDetailIndex);
+    at = "reason";
+    checkEnum(value.reason, chunkRefusalReasonIndex);
+    at = "code";
+    checkString(value.code, 16);
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function toJsonChunkRefused(value: ChunkRefused): Record<string, unknown> {
+  return {
+    chunkX: value.chunkX,
+    chunkZ: value.chunkZ,
+    detail: value.detail,
+    reason: value.reason,
+    code: value.code,
+  };
+}
+
+function fromJsonChunkRefused(json: unknown): ChunkRefused {
+  const object = jsonObject(json);
+  let at = "";
+  try {
+    at = "chunkX";
+    const j0 = jsonField(object, "chunkX");
+    const v0 = j0 === undefined ? 0 : jsonNumber(j0);
+    at = "chunkZ";
+    const j1 = jsonField(object, "chunkZ");
+    const v1 = j1 === undefined ? 0 : jsonNumber(j1);
+    at = "detail";
+    const j2 = jsonField(object, "detail");
+    const v2 = j2 === undefined ? chunkDetailValues[0] : jsonEnum(j2, chunkDetailValues);
+    at = "reason";
+    const j3 = jsonField(object, "reason");
+    const v3 = j3 === undefined
+      ? chunkRefusalReasonValues[0]
+      : jsonEnum(j3, chunkRefusalReasonValues);
+    at = "code";
+    const j4 = jsonField(object, "code");
+    const v4 = j4 === undefined ? "" : jsonString(j4);
+    return {
+      chunkX: v0,
+      chunkZ: v1,
+      detail: v2,
+      reason: v3,
+      code: v4,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function writeChunkSummary(writer: MessagePackWriter, value: ChunkSummary): void {
+  writer.writeArrayHeader(7);
+  writer.writeString(value.worldId);
+  writer.writeString(value.level);
+  writer.writeInt(value.chunkX);
+  writer.writeInt(value.chunkZ);
+  writer.writeInt(value.revision);
+  writer.writeInt(value.editSeq);
+  writeCriticalOutput(writer, value.terrain);
+}
+
+function readChunkSummary(reader: MessagePackReader): ChunkSummary {
+  const count = reader.readArrayHeader();
+  let at = "";
+  try {
+    at = "worldId";
+    const v0 = count > 0 ? reader.readString() : "";
+    at = "level";
+    const v1 = count > 1 ? reader.readString() : "";
+    at = "chunkX";
+    const v2 = count > 2 ? reader.readInt() : 0;
+    at = "chunkZ";
+    const v3 = count > 3 ? reader.readInt() : 0;
+    at = "revision";
+    const v4 = count > 4 ? reader.readInt() : 0;
+    at = "editSeq";
+    const v5 = count > 5 ? reader.readInt() : 0;
+    at = "terrain";
+    const v6 = count > 6 ? readCriticalOutput(reader) : requireStruct(reader.offset);
+    at = "";
+    for (let extra = 7; extra < count; extra++) reader.skip();
+    reader.endContainer();
+    return {
+      worldId: v0,
+      level: v1,
+      chunkX: v2,
+      chunkZ: v3,
+      revision: v4,
+      editSeq: v5,
+      terrain: v6,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function checkChunkSummary(value: ChunkSummary): void {
+  checkObject(value);
+  let at = "";
+  try {
+    at = "worldId";
+    checkString(value.worldId, 128);
+    at = "level";
+    checkString(value.level, 128);
+    at = "chunkX";
+    checkInt(value.chunkX, -2147483648, 2147483647);
+    at = "chunkZ";
+    checkInt(value.chunkZ, -2147483648, 2147483647);
+    at = "revision";
+    checkInt(value.revision, 1, 4294967295);
+    at = "editSeq";
+    checkInt(value.editSeq, 0, 4294967295);
+    at = "terrain";
+    checkCriticalOutput(value.terrain);
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function toJsonChunkSummary(value: ChunkSummary): Record<string, unknown> {
+  return {
+    worldId: value.worldId,
+    level: value.level,
+    chunkX: value.chunkX,
+    chunkZ: value.chunkZ,
+    revision: value.revision,
+    editSeq: value.editSeq,
+    terrain: toJsonCriticalOutput(value.terrain),
+  };
+}
+
+function fromJsonChunkSummary(json: unknown): ChunkSummary {
+  const object = jsonObject(json);
+  let at = "";
+  try {
+    at = "worldId";
+    const j0 = jsonField(object, "worldId");
+    const v0 = j0 === undefined ? "" : jsonString(j0);
+    at = "level";
+    const j1 = jsonField(object, "level");
+    const v1 = j1 === undefined ? "" : jsonString(j1);
+    at = "chunkX";
+    const j2 = jsonField(object, "chunkX");
+    const v2 = j2 === undefined ? 0 : jsonNumber(j2);
+    at = "chunkZ";
+    const j3 = jsonField(object, "chunkZ");
+    const v3 = j3 === undefined ? 0 : jsonNumber(j3);
+    at = "revision";
+    const j4 = jsonField(object, "revision");
+    const v4 = j4 === undefined ? 0 : jsonNumber(j4);
+    at = "editSeq";
+    const j5 = jsonField(object, "editSeq");
+    const v5 = j5 === undefined ? 0 : jsonNumber(j5);
+    at = "terrain";
+    const j6 = jsonField(object, "terrain");
+    const v6 = j6 === undefined ? requireStruct(null) : fromJsonCriticalOutput(j6);
+    return {
+      worldId: v0,
+      level: v1,
+      chunkX: v2,
+      chunkZ: v3,
+      revision: v4,
+      editSeq: v5,
+      terrain: v6,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function writeChunkEdits(writer: MessagePackWriter, value: ChunkEdits): void {
+  writer.writeArrayHeader(8);
+  writer.writeString(value.worldId);
+  writer.writeInt(value.chunkX);
+  writer.writeInt(value.chunkZ);
+  writer.writeBool(value.reset);
+  writer.writeInt(value.fromSeq);
+  writer.writeInt(value.lastSeq);
+  writer.writeInt(value.compactedThrough);
+  {
+    const items0 = value.ops;
+    writer.writeArrayHeader(items0.length);
+    for (let i0 = 0; i0 < items0.length; i0++) {
+      writeEditOp(writer, items0[i0]);
+    }
+  }
+}
+
+function readChunkEdits(reader: MessagePackReader): ChunkEdits {
+  const count = reader.readArrayHeader();
+  let at = "";
+  try {
+    at = "worldId";
+    const v0 = count > 0 ? reader.readString() : "";
+    at = "chunkX";
+    const v1 = count > 1 ? reader.readInt() : 0;
+    at = "chunkZ";
+    const v2 = count > 2 ? reader.readInt() : 0;
+    at = "reset";
+    const v3 = count > 3 ? reader.readBool() : false;
+    at = "fromSeq";
+    const v4 = count > 4 ? reader.readInt() : 0;
+    at = "lastSeq";
+    const v5 = count > 5 ? reader.readInt() : 0;
+    at = "compactedThrough";
+    const v6 = count > 6 ? reader.readInt() : 0;
+    at = "ops";
+    const v7 = count > 7 ? readEditOpArray4096(reader) : [];
+    at = "";
+    for (let extra = 8; extra < count; extra++) reader.skip();
+    reader.endContainer();
+    return {
+      worldId: v0,
+      chunkX: v1,
+      chunkZ: v2,
+      reset: v3,
+      fromSeq: v4,
+      lastSeq: v5,
+      compactedThrough: v6,
+      ops: v7,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function checkChunkEdits(value: ChunkEdits): void {
+  checkObject(value);
+  let at = "";
+  try {
+    at = "worldId";
+    checkString(value.worldId, 128);
+    at = "chunkX";
+    checkInt(value.chunkX, -2147483648, 2147483647);
+    at = "chunkZ";
+    checkInt(value.chunkZ, -2147483648, 2147483647);
+    at = "reset";
+    checkBool(value.reset);
+    at = "fromSeq";
+    checkInt(value.fromSeq, 0, 4294967295);
+    at = "lastSeq";
+    checkInt(value.lastSeq, 0, 4294967295);
+    at = "compactedThrough";
+    checkInt(value.compactedThrough, 0, 4294967295);
+    at = "ops";
+    {
+      const items0 = value.ops;
+      const length0 = checkArray(items0, 4096);
+      for (let i0 = 0; i0 < length0; i0++) {
+        try {
+          checkEditOp(items0[i0]);
+        } catch (error) {
+          throw withPathSegment(error, i0);
+        }
+      }
+    }
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function toJsonChunkEdits(value: ChunkEdits): Record<string, unknown> {
+  return {
+    worldId: value.worldId,
+    chunkX: value.chunkX,
+    chunkZ: value.chunkZ,
+    reset: value.reset,
+    fromSeq: value.fromSeq,
+    lastSeq: value.lastSeq,
+    compactedThrough: value.compactedThrough,
+    ops: value.ops.map((item) => toJsonEditOp(item)),
+  };
+}
+
+function fromJsonChunkEdits(json: unknown): ChunkEdits {
+  const object = jsonObject(json);
+  let at = "";
+  try {
+    at = "worldId";
+    const j0 = jsonField(object, "worldId");
+    const v0 = j0 === undefined ? "" : jsonString(j0);
+    at = "chunkX";
+    const j1 = jsonField(object, "chunkX");
+    const v1 = j1 === undefined ? 0 : jsonNumber(j1);
+    at = "chunkZ";
+    const j2 = jsonField(object, "chunkZ");
+    const v2 = j2 === undefined ? 0 : jsonNumber(j2);
+    at = "reset";
+    const j3 = jsonField(object, "reset");
+    const v3 = j3 === undefined ? false : jsonBool(j3);
+    at = "fromSeq";
+    const j4 = jsonField(object, "fromSeq");
+    const v4 = j4 === undefined ? 0 : jsonNumber(j4);
+    at = "lastSeq";
+    const j5 = jsonField(object, "lastSeq");
+    const v5 = j5 === undefined ? 0 : jsonNumber(j5);
+    at = "compactedThrough";
+    const j6 = jsonField(object, "compactedThrough");
+    const v6 = j6 === undefined ? 0 : jsonNumber(j6);
+    at = "ops";
+    const j7 = jsonField(object, "ops");
+    const v7 = j7 === undefined ? [] : fromJsonEditOpArray4096(j7);
+    return {
+      worldId: v0,
+      chunkX: v1,
+      chunkZ: v2,
+      reset: v3,
+      fromSeq: v4,
+      lastSeq: v5,
+      compactedThrough: v6,
+      ops: v7,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
 function writeChangeLevelRequest(writer: MessagePackWriter, value: ChangeLevelRequest): void {
   writer.writeArrayHeader(2);
   writer.writeString(value.level);
@@ -7600,6 +9204,214 @@ function checkInventoryDiscardResult(value: InventoryDiscardResult): void {
   }
 }
 
+function writeEditKitPieceRequest(writer: MessagePackWriter, value: EditKitPieceRequest): void {
+  writer.writeArrayHeader(3);
+  writer.writeInt(value.chunkX);
+  writer.writeInt(value.chunkZ);
+  writeKitPieceEdit(writer, value.edit);
+}
+
+function readEditKitPieceRequest(reader: MessagePackReader): EditKitPieceRequest {
+  const count = reader.readArrayHeader();
+  let at = "";
+  try {
+    at = "chunkX";
+    const v0 = count > 0 ? reader.readInt() : 0;
+    at = "chunkZ";
+    const v1 = count > 1 ? reader.readInt() : 0;
+    at = "edit";
+    const v2 = count > 2 ? readKitPieceEdit(reader) : requireStruct(reader.offset);
+    at = "";
+    for (let extra = 3; extra < count; extra++) reader.skip();
+    reader.endContainer();
+    return {
+      chunkX: v0,
+      chunkZ: v1,
+      edit: v2,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function checkEditKitPieceRequest(value: EditKitPieceRequest): void {
+  checkObject(value);
+  let at = "";
+  try {
+    at = "chunkX";
+    checkInt(value.chunkX, -2147483648, 2147483647);
+    at = "chunkZ";
+    checkInt(value.chunkZ, -2147483648, 2147483647);
+    at = "edit";
+    checkKitPieceEdit(value.edit);
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function writeEditKitPieceResult(writer: MessagePackWriter, value: EditKitPieceResult): void {
+  writer.writeArrayHeader(1);
+  writeEditOpRef(writer, value.op);
+}
+
+function readEditKitPieceResult(reader: MessagePackReader): EditKitPieceResult {
+  const count = reader.readArrayHeader();
+  let at = "";
+  try {
+    at = "op";
+    const v0 = count > 0 ? readEditOpRef(reader) : requireStruct(reader.offset);
+    at = "";
+    for (let extra = 1; extra < count; extra++) reader.skip();
+    reader.endContainer();
+    return {
+      op: v0,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function checkEditKitPieceResult(value: EditKitPieceResult): void {
+  checkObject(value);
+  let at = "";
+  try {
+    at = "op";
+    checkEditOpRef(value.op);
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function writeEditTerrainRequest(writer: MessagePackWriter, value: EditTerrainRequest): void {
+  writer.writeArrayHeader(9);
+  writer.writeInt(terrainBrushModeIndex[value.mode]);
+  writer.writeInt(value.chunkX);
+  writer.writeInt(value.chunkZ);
+  writer.writeInt(value.xMm);
+  writer.writeInt(value.zMm);
+  writer.writeInt(value.radiusMm);
+  writer.writeInt(value.strengthMm);
+  writer.writeInt(value.targetMm);
+  writer.writeString(value.material);
+}
+
+function readEditTerrainRequest(reader: MessagePackReader): EditTerrainRequest {
+  const count = reader.readArrayHeader();
+  let at = "";
+  try {
+    at = "mode";
+    const v0 = count > 0 ? readEnum(reader, terrainBrushModeValues) : terrainBrushModeValues[0];
+    at = "chunkX";
+    const v1 = count > 1 ? reader.readInt() : 0;
+    at = "chunkZ";
+    const v2 = count > 2 ? reader.readInt() : 0;
+    at = "xMm";
+    const v3 = count > 3 ? reader.readInt() : 0;
+    at = "zMm";
+    const v4 = count > 4 ? reader.readInt() : 0;
+    at = "radiusMm";
+    const v5 = count > 5 ? reader.readInt() : 0;
+    at = "strengthMm";
+    const v6 = count > 6 ? reader.readInt() : 0;
+    at = "targetMm";
+    const v7 = count > 7 ? reader.readInt() : 0;
+    at = "material";
+    const v8 = count > 8 ? reader.readString() : "";
+    at = "";
+    for (let extra = 9; extra < count; extra++) reader.skip();
+    reader.endContainer();
+    return {
+      mode: v0,
+      chunkX: v1,
+      chunkZ: v2,
+      xMm: v3,
+      zMm: v4,
+      radiusMm: v5,
+      strengthMm: v6,
+      targetMm: v7,
+      material: v8,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function checkEditTerrainRequest(value: EditTerrainRequest): void {
+  checkObject(value);
+  let at = "";
+  try {
+    at = "mode";
+    checkEnum(value.mode, terrainBrushModeIndex);
+    at = "chunkX";
+    checkInt(value.chunkX, -2147483648, 2147483647);
+    at = "chunkZ";
+    checkInt(value.chunkZ, -2147483648, 2147483647);
+    at = "xMm";
+    checkInt(value.xMm, 0, 64000);
+    at = "zMm";
+    checkInt(value.zMm, 0, 64000);
+    at = "radiusMm";
+    checkInt(value.radiusMm, 250, 32000);
+    at = "strengthMm";
+    checkInt(value.strengthMm, 0, 10000);
+    at = "targetMm";
+    checkInt(value.targetMm, -2147483648, 2147483647);
+    at = "material";
+    checkString(value.material, 32);
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function writeEditTerrainResult(writer: MessagePackWriter, value: EditTerrainResult): void {
+  writer.writeArrayHeader(1);
+  {
+    const items0 = value.ops;
+    writer.writeArrayHeader(items0.length);
+    for (let i0 = 0; i0 < items0.length; i0++) {
+      writeEditOpRef(writer, items0[i0]);
+    }
+  }
+}
+
+function readEditTerrainResult(reader: MessagePackReader): EditTerrainResult {
+  const count = reader.readArrayHeader();
+  let at = "";
+  try {
+    at = "ops";
+    const v0 = count > 0 ? readEditOpRefArray9(reader) : [];
+    at = "";
+    for (let extra = 1; extra < count; extra++) reader.skip();
+    reader.endContainer();
+    return {
+      ops: v0,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function checkEditTerrainResult(value: EditTerrainResult): void {
+  checkObject(value);
+  let at = "";
+  try {
+    at = "ops";
+    {
+      const items0 = value.ops;
+      const length0 = checkArray(items0, 9);
+      for (let i0 = 0; i0 < length0; i0++) {
+        try {
+          checkEditOpRef(items0[i0]);
+        } catch (error) {
+          throw withPathSegment(error, i0);
+        }
+      }
+    }
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
 function writeSavedEvent(writer: MessagePackWriter, value: SavedEvent): void {
   writer.writeArrayHeader(1);
   writer.writeInt(value.savedAtMs);
@@ -7755,6 +9567,44 @@ export const InventoryDiscard: GameActionDescriptor<
   ),
 );
 
+/** Place or remove one Kit Piece cell in a Chunk. (Game Action, tag 112) */
+export const EditKitPiece: GameActionDescriptor<EditKitPieceRequest, EditKitPieceResult> =
+  defineGameAction(
+    112,
+    "EditKitPiece",
+    payloadCodec(
+      "EditKitPieceRequest",
+      writeEditKitPieceRequest,
+      readEditKitPieceRequest,
+      checkEditKitPieceRequest,
+    ),
+    payloadCodec(
+      "EditKitPieceResult",
+      writeEditKitPieceResult,
+      readEditKitPieceResult,
+      checkEditKitPieceResult,
+    ),
+  );
+
+/** Run a terrain brush on the Game World. (Game Action, tag 113) */
+export const EditTerrain: GameActionDescriptor<EditTerrainRequest, EditTerrainResult> =
+  defineGameAction(
+    113,
+    "EditTerrain",
+    payloadCodec(
+      "EditTerrainRequest",
+      writeEditTerrainRequest,
+      readEditTerrainRequest,
+      checkEditTerrainRequest,
+    ),
+    payloadCodec(
+      "EditTerrainResult",
+      writeEditTerrainResult,
+      readEditTerrainResult,
+      checkEditTerrainResult,
+    ),
+  );
+
 /** The Player's save and the Game World were written. (Game event, tag 150) */
 export const Saved: GameEventDescriptor<SavedEvent> = defineGameEvent(
   150,
@@ -7869,6 +9719,33 @@ function fromJsonGameErrorParamArray16(json: unknown): GameErrorParam[] {
   for (let i = 0; i < items.length; i++) {
     try {
       out.push(fromJsonGameErrorParam(items[i]));
+    } catch (error) {
+      throw withPathSegment(error, i);
+    }
+  }
+  return out;
+}
+
+function readInt32Array4225(reader: MessagePackReader): number[] {
+  const length = readArrayLength(reader, 4225);
+  const items: number[] = [];
+  for (let i = 0; i < length; i++) {
+    try {
+      items.push(reader.readInt());
+    } catch (error) {
+      throw withPathSegment(error, i);
+    }
+  }
+  reader.endContainer();
+  return items;
+}
+
+function fromJsonInt32Array4225(json: unknown): number[] {
+  const items = jsonArray(json, 4225);
+  const out: number[] = [];
+  for (let i = 0; i < items.length; i++) {
+    try {
+      out.push(jsonNumber(items[i]));
     } catch (error) {
       throw withPathSegment(error, i);
     }
@@ -8225,6 +10102,74 @@ function fromJsonCriticalOutputArray16(json: unknown): CriticalOutput[] {
     }
   }
   return out;
+}
+
+function readChunkWantArray32(reader: MessagePackReader): ChunkWant[] {
+  const length = readArrayLength(reader, 32);
+  const items: ChunkWant[] = [];
+  for (let i = 0; i < length; i++) {
+    try {
+      items.push(readChunkWant(reader));
+    } catch (error) {
+      throw withPathSegment(error, i);
+    }
+  }
+  reader.endContainer();
+  return items;
+}
+
+function fromJsonChunkWantArray32(json: unknown): ChunkWant[] {
+  const items = jsonArray(json, 32);
+  const out: ChunkWant[] = [];
+  for (let i = 0; i < items.length; i++) {
+    try {
+      out.push(fromJsonChunkWant(items[i]));
+    } catch (error) {
+      throw withPathSegment(error, i);
+    }
+  }
+  return out;
+}
+
+function readChunkRefArray512(reader: MessagePackReader): ChunkRef[] {
+  const length = readArrayLength(reader, 512);
+  const items: ChunkRef[] = [];
+  for (let i = 0; i < length; i++) {
+    try {
+      items.push(readChunkRef(reader));
+    } catch (error) {
+      throw withPathSegment(error, i);
+    }
+  }
+  reader.endContainer();
+  return items;
+}
+
+function fromJsonChunkRefArray512(json: unknown): ChunkRef[] {
+  const items = jsonArray(json, 512);
+  const out: ChunkRef[] = [];
+  for (let i = 0; i < items.length; i++) {
+    try {
+      out.push(fromJsonChunkRef(items[i]));
+    } catch (error) {
+      throw withPathSegment(error, i);
+    }
+  }
+  return out;
+}
+
+function readEditOpRefArray9(reader: MessagePackReader): EditOpRef[] {
+  const length = readArrayLength(reader, 9);
+  const items: EditOpRef[] = [];
+  for (let i = 0; i < length; i++) {
+    try {
+      items.push(readEditOpRef(reader));
+    } catch (error) {
+      throw withPathSegment(error, i);
+    }
+  }
+  reader.endContainer();
+  return items;
 }
 
 function readInventorySlotArray1024(reader: MessagePackReader): InventorySlot[] {

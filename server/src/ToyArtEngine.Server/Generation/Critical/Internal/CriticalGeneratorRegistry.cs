@@ -46,6 +46,30 @@ internal sealed class CriticalGeneratorRegistry
     public bool TryGet(string name, [NotNullWhen(true)] out ICriticalGenerator? generator) =>
         _byName.TryGetValue(name, out generator);
 
+    /// <summary>
+    /// The Generator registered as (<paramref name="name"/>, <paramref name="version"/>) (M13 §14.1).
+    /// M13 seed: one version per name until stream B keys the registry by (name, version).
+    /// </summary>
+    /// <param name="name">The Generator name.</param>
+    /// <param name="version">The Generator Version.</param>
+    /// <param name="generator">The Generator when registered.</param>
+    /// <returns>False when no Generator has that name and version.</returns>
+    public bool TryGet(string name, int version, [NotNullWhen(true)] out ICriticalGenerator? generator)
+    {
+        if (_byName.TryGetValue(name, out generator) && generator.Version == version)
+        {
+            return true;
+        }
+
+        generator = null;
+        return false;
+    }
+
+    /// <summary>The highest registered version of <paramref name="name"/>, or null when none (M13 §14.1).</summary>
+    /// <param name="name">The Generator name.</param>
+    /// <returns>The Generator, or null.</returns>
+    public ICriticalGenerator? Latest(string name) => _byName.GetValueOrDefault(name);
+
     private static string Describe(ICriticalGenerator generator) =>
         generator.GetType().FullName ?? generator.GetType().Name;
 }

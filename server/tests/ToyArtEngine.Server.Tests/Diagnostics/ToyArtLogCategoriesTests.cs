@@ -23,7 +23,7 @@ public sealed class ToyArtLogCategoriesTests
         string[] tsCategories =
         [
             "core", "events", "render", "input", "style", "animation", "engine", "game", "level", "net", "generation",
-            "server", "auth", "storage", "assets", "realtime", "rooms",
+            "server", "auth", "storage", "assets", "realtime", "rooms", "openWorld",
         ];
 
         Assert.Equal(tsCategories.Order(StringComparer.Ordinal), ToyArtLogCategories.All.Keys.Order(StringComparer.Ordinal));
@@ -36,6 +36,7 @@ public sealed class ToyArtLogCategoriesTests
         Assert.Equal("ToyArtEngine.Assets", ToyArtLogCategories.Assets);
         Assert.Equal("ToyArtEngine.Realtime", ToyArtLogCategories.Realtime);
         Assert.Equal("ToyArtEngine.Rooms", ToyArtLogCategories.Rooms);
+        Assert.Equal("ToyArtEngine.OpenWorld", ToyArtLogCategories.OpenWorld);
     }
 
     [Fact]

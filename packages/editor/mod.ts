@@ -46,6 +46,11 @@ export type {
   CriticalPreviewResult,
   LevelRecipeSetting,
 } from "./src/generation/level_recipe_setting.ts";
+export type {
+  EditorChunkInfo,
+  EditorOpenWorldSeam,
+  TerrainBrushInput,
+} from "./src/open_world_seam.ts";
 export type { EditorSession } from "./src/session/editor_session.ts";
 export type { TestRunControl } from "./src/session/test_run.ts";
 export type { EditorTestHooks } from "./src/session/test_hooks.ts";

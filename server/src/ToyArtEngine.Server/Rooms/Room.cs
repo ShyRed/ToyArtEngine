@@ -129,6 +129,8 @@ internal sealed partial class Room
         TickGameplay(serverTimeMs);
         TickPersistence(serverTimeMs);
         TickCritical(serverTimeMs);
+        TickOpenWorld(serverTimeMs);
+        TickWorldEdits(serverTimeMs);
         SendSnapshots(serverTimeMs);
         ServerTick++;
         CloseWhenEmpty(serverTimeMs);
@@ -137,15 +139,21 @@ internal sealed partial class Room
     /// <summary>The Room as clients see it.</summary>
     /// <param name="players">The Player count to report.</param>
     /// <returns>The wire value.</returns>
-    public RoomInfo ToInfo(int players) => new()
+    public RoomInfo ToInfo(int players)
     {
-        RoomId = Id,
-        JoinCode = JoinCode,
-        Level = Level,
-        Players = players,
-        MaxPlayers = MaxPlayers,
-        IsPrivate = IsPrivate,
-    };
+        var openWorld = false;
+        IsOpenWorldRoom(ref openWorld);
+        return new()
+        {
+            RoomId = Id,
+            JoinCode = JoinCode,
+            Level = Level,
+            Players = players,
+            MaxPlayers = MaxPlayers,
+            IsPrivate = IsPrivate,
+            OpenWorld = openWorld,
+        };
+    }
 
     /// <summary>Marks the Room closed (the Room manager, under its lock, or the Room itself at shutdown).</summary>
     /// <param name="drainLeaves">
@@ -256,6 +264,24 @@ internal sealed partial class Room
             case CriticalDocumentCheckedCommand documentChecked:
                 ApplyCriticalDocumentChecked(documentChecked);
                 break;
+            case ChunkRequestCommand chunkRequest:
+                ApplyChunkRequest(chunkRequest, nowMs);
+                break;
+            case ChunkReleaseCommand chunkRelease:
+                ApplyChunkRelease(chunkRelease, nowMs);
+                break;
+            case ChunkLoadedCommand chunkLoaded:
+                ApplyChunkLoaded(chunkLoaded, nowMs);
+                break;
+            case ChunkCriticalReadyCommand chunkCritical:
+                ApplyChunkCriticalReady(chunkCritical, nowMs);
+                break;
+            case ChunkCompactedCommand chunkCompacted:
+                ApplyChunkCompacted(chunkCompacted, nowMs);
+                break;
+            case ChunkUpgradedCommand chunkUpgraded:
+                ApplyChunkUpgraded(chunkUpgraded, nowMs);
+                break;
         }
     }
 
@@ -347,6 +373,47 @@ internal sealed partial class Room
     /// <summary>C: a resumed member gets the current Critical Data again (what was sent on its dead connection may be lost).</summary>
     partial void OnMemberResumedCritical(RoomMember member, long nowMs);
 
+    // ---- M13 seams (§11, §13): stream A in Room.OpenWorld*.cs, stream B in Room.WorldEdits.cs ------
+
+    /// <summary>A: sets <paramref name="openWorld"/> to true when this Room hosts an Open World Level (<c>RoomInfo.openWorld</c>).</summary>
+    partial void IsOpenWorldRoom(ref bool openWorld);
+
+    /// <summary>A: the Open World limits <c>RoomJoined.openWorld</c> carries; left null outside an Open World Room.</summary>
+    partial void DescribeOpenWorld(RoomMember member, ref OpenWorldInfo? info);
+
+    /// <summary>A (<c>Room.OpenWorld*.cs</c>): checks and queues a member's Chunk wants (§12.1).</summary>
+    partial void ApplyChunkRequest(ChunkRequestCommand command, long nowMs);
+
+    /// <summary>A: drops a member's subscriptions and queued wants (§12.2).</summary>
+    partial void ApplyChunkRelease(ChunkReleaseCommand command, long nowMs);
+
+    /// <summary>A: a Chunk slot's stored Edit Layer and Entities arrived (§11.2).</summary>
+    partial void ApplyChunkLoaded(ChunkLoadedCommand command, long nowMs);
+
+    /// <summary>A: a Chunk slot's Critical Data arrived or failed (§11.2).</summary>
+    partial void ApplyChunkCriticalReady(ChunkCriticalReadyCommand command, long nowMs);
+
+    /// <summary>A: serves Chunk queues, updates slot activity and evicts Idle slots (§11.2, §12.2).</summary>
+    partial void TickOpenWorld(long nowMs);
+
+    /// <summary>A: the new member's Open World state (its server-known centre), after <c>RoomJoined</c>.</summary>
+    partial void OnMemberJoinedOpenWorld(RoomMember member, long nowMs);
+
+    /// <summary>A: drops the leaving member's subscriptions and queued wants.</summary>
+    partial void OnMemberLeavingOpenWorld(RoomMember member, long nowMs);
+
+    /// <summary>A: a resumed member re-requests its Chunks (the client resends wants with known revisions, §7.1).</summary>
+    partial void OnMemberResumedOpenWorld(RoomMember member, long nowMs);
+
+    /// <summary>B (<c>Room.WorldEdits.cs</c>): the writer stored or failed to store a compacted layer (§13.5).</summary>
+    partial void ApplyChunkCompacted(ChunkCompactedCommand command, long nowMs);
+
+    /// <summary>B: an upgrade regenerated a Chunk (§14.3); pushes <c>CriticalData</c> when its slot is Active.</summary>
+    partial void ApplyChunkUpgraded(ChunkUpgradedCommand command, long nowMs);
+
+    /// <summary>B: compactions that are due (§13.5) and the edit quota's buckets.</summary>
+    partial void TickWorldEdits(long nowMs);
+
     /// <summary>
     /// The leave hooks: authority, gameplay, persistence, then the member's gameplay state goes. The
     /// persistence hook builds the departure save from the live inventory, so that state may only be
@@ -358,6 +425,7 @@ internal sealed partial class Room
         OnMemberLeavingGameplay(member, nowMs);
         OnMemberLeavingPersistence(member, nowMs);
         OnMemberLeavingCritical(member, nowMs);
+        OnMemberLeavingOpenWorld(member, nowMs);
         ForgetGameplay(member);
     }
 
@@ -386,7 +454,7 @@ internal sealed partial class Room
             existing.DisconnectedAtMs = null;
             existing.ResetBaseline();
             player.NetId = existing.NetId;
-            join.Client.Send(Joined(join.RequestId, player, existing.NetId));
+            join.Client.Send(Joined(join.RequestId, player, existing.NetId, existing));
             return;
         }
 
@@ -424,10 +492,11 @@ internal sealed partial class Room
         {
             LoadSaveIfNeeded(member); // This World's save follows; the member's save is not written until it is in.
         }
-        join.Client.Send(Joined(join.RequestId, player, netId));
+        join.Client.Send(Joined(join.RequestId, player, netId, member));
         OnMemberJoinedGameplay(member, nowMs); // After RoomJoined: messages for the Room follow it.
         OnMemberJoinedPersistence(member, nowMs);
         OnMemberJoinedCritical(member, nowMs); // CriticalData or CriticalUnavailable in the same Tick (M12 §10.2).
+        OnMemberJoinedOpenWorld(member, nowMs);
         if (carried is { Unwritten: true })
         {
             member.QueuedSave = null; // The carried state may not reach the database yet: written with the next flush.
@@ -436,19 +505,25 @@ internal sealed partial class Room
         RoomsLog.PlayerJoined(_logger, player.PlayerId, Id, join.Client.ConnectionId, netId);
     }
 
-    private RoomJoined Joined(uint requestId, Player player, uint netId) => new()
+    private RoomJoined Joined(uint requestId, Player player, uint netId, RoomMember member)
     {
-        RequestId = requestId,
-        Room = ToInfo(_members.Count),
-        PlayerId = player.PlayerId,
-        PlayerNetId = netId,
-        ServerTick = ServerTick,
-        ComponentNames = _names.EntriesFrom(0),
-        Spawn = _entities.TryGetValue(netId, out var character) ? character.Transform?.ToNet() : null,
-        WorldId = WorldId,
-        HostPlayerId = HostPlayerId,
-        LevelChangeId = LevelChangeId,
-    };
+        OpenWorldInfo? openWorld = null;
+        DescribeOpenWorld(member, ref openWorld);
+        return new()
+        {
+            RequestId = requestId,
+            Room = ToInfo(_members.Count),
+            PlayerId = player.PlayerId,
+            PlayerNetId = netId,
+            ServerTick = ServerTick,
+            ComponentNames = _names.EntriesFrom(0),
+            Spawn = _entities.TryGetValue(netId, out var character) ? character.Transform?.ToNet() : null,
+            WorldId = WorldId,
+            HostPlayerId = HostPlayerId,
+            LevelChangeId = LevelChangeId,
+            OpenWorld = openWorld,
+        };
+    }
 
     /// <summary>The Room's host (M10 §11.1): set by the Level flow (B1); 0 until then.</summary>
     internal int HostPlayerId { get; private set; }
@@ -483,6 +558,7 @@ internal sealed partial class Room
         member.DisconnectedAtMs = null;
         member.ResetBaseline();
         OnMemberResumedCritical(member, nowMs);
+        OnMemberResumedOpenWorld(member, nowMs);
         ResumeLevelFlow(member, nowMs); // It missed the LevelChange or its LevelStart while it was away (§11.1).
     }
 

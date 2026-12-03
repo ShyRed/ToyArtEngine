@@ -3,14 +3,15 @@
  * worldDump schemas compile with ajv (2020-12) in both forms (Component schemas referenced, and
  * inlined under `$defs` for project schemas); every world fixture and every committed `*.level.json`
  * and `*.prefab.json` under `apps/*\/content/` is valid for both or for neither (against its
- * project's registry); invalid documents are rejected by both.
+ * project's registry); invalid documents are rejected by both. A committed document at an older
+ * format version is migrated before ajv sees it (the schema describes the current version only).
  *
  * @module
  */
 
 import { assert, assertEquals } from "@std/assert";
 import { Ajv2020 } from "ajv/dist/2020.js";
-import { type DocumentFormat, loadDocument } from "@toyart/assets";
+import { type DocumentFormat, loadDocument, migrateDocument } from "@toyart/assets";
 import { createGame, type RegistryView } from "@toyart/engine";
 import { levelFormat } from "../level/level_format.ts";
 import { prefabFormat } from "../prefabs/prefab_format.ts";
@@ -48,6 +49,15 @@ function loads(format: DocumentFormat<unknown>, value: unknown, registry: Regist
     return true;
   } catch {
     return false;
+  }
+}
+
+/** The value migrated to the format's current version (unchanged when it cannot be migrated). */
+function currentVersion(format: DocumentFormat<unknown>, value: unknown): unknown {
+  try {
+    return migrateDocument(format, value).body;
+  } catch {
+    return value;
   }
 }
 
@@ -94,7 +104,8 @@ Deno.test("committed app Levels and Prefabs: ajv and loadDocument agree (project
     const validate = validators(registry, true);
     for (const [path, value] of documents) {
       const isLevel = path.endsWith(".level.json");
-      const schemaOk = isLevel ? validate.level(value) : validate.prefab(value);
+      const current = currentVersion(isLevel ? levelFormat : prefabFormat, value);
+      const schemaOk = isLevel ? validate.level(current) : validate.prefab(current);
       const loadOk = loads(isLevel ? levelFormat : prefabFormat, value, registry);
       if (schemaOk !== loadOk) {
         disagreements.push(`${path}: ajv ${schemaOk}, loadDocument ${loadOk}`);
@@ -109,7 +120,7 @@ Deno.test("invalid documents are rejected by both", () => {
   const cases: unknown[] = [
     {
       type: "level",
-      formatVersion: 4,
+      formatVersion: 5,
       id: "level.x",
       name: "x",
       componentVersions: {},
@@ -117,7 +128,7 @@ Deno.test("invalid documents are rejected by both", () => {
     },
     {
       type: "level",
-      formatVersion: 4,
+      formatVersion: 5,
       id: "level.x",
       name: "x",
       componentVersions: { mesh: 1 },
@@ -125,16 +136,16 @@ Deno.test("invalid documents are rejected by both", () => {
     },
     {
       type: "level",
-      formatVersion: 4,
+      formatVersion: 5,
       id: "level.x",
       name: "x",
       componentVersions: { mesh: 1 },
       entities: [{ id: "a", mesh: { shape: "blob" } }],
     },
-    { type: "level", formatVersion: 4, id: "level.x", name: "x", entities: [] },
+    { type: "level", formatVersion: 5, id: "level.x", name: "x", entities: [] },
     {
       type: "level",
-      formatVersion: 4,
+      formatVersion: 5,
       id: "level.x",
       name: "x",
       componentVersions: {},
@@ -148,7 +159,7 @@ Deno.test("invalid documents are rejected by both", () => {
   }
   const instancePatch = {
     type: "level",
-    formatVersion: 4,
+    formatVersion: 5,
     id: "level.x",
     name: "x",
     componentVersions: { model: 1 },

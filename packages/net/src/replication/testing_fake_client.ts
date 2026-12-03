@@ -75,6 +75,7 @@ export const FAKE_ROOM_INFO: RoomInfo = Object.freeze({
   players: 2,
   maxPlayers: 8,
   isPrivate: false,
+  openWorld: false,
 });
 
 /** M10 fields of the `RoomJoined` the fake delivers in {@link FakeRealtimeClient.enterRoom}. */
@@ -218,6 +219,7 @@ export class FakeRealtimeClient implements RealtimeClient {
       worldId,
       hostPlayerId,
       levelChangeId: extras.levelChangeId ?? 0,
+      openWorld: null,
     };
     this.#receive("RoomJoined", joined);
   }

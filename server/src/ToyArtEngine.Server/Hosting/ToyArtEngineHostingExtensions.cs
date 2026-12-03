@@ -100,6 +100,7 @@ public static partial class ToyArtEngineHostingExtensions
         WorldServices.Add(services);
         PersistenceServices.Add(engine);
         CriticalGenerationServices.Add(engine);
+        ToyArtEngine.Server.OpenWorld.Internal.OpenWorldServices.Add(services);
         return engine;
     }
 

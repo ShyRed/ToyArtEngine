@@ -121,7 +121,7 @@ async function fuzz(seed: number): Promise<readonly string[]> {
     world.spawn({ uid: { value: "eye" }, transform: {}, camera: { follow: anchor.id } });
     resetWorkingDocument(world, {
       type: "level",
-      formatVersion: 4,
+      formatVersion: 5,
       id: "level.fuzz",
       name: "fuzz",
       componentVersions: {},

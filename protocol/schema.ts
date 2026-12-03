@@ -32,9 +32,12 @@ import {
 /**
  * The protocol version the handshake compares (NET-21). Bump it for a breaking change. Version 3
  * (M12) adds Critical Data: `CriticalData`, `CriticalUnavailable`, `CriticalParams`,
- * `CriticalParamsResult` and the built-in payloads of tags 200–299.
+ * `CriticalParamsResult` and the built-in payloads of tags 200–299. Version 4 (M13) adds Open
+ * Worlds: Chunk requests, refusals, summaries and Edit Layer replies, `RoomInfo.openWorld`,
+ * `RoomJoined.openWorld`, terrain and Kit Piece ops and the built-in Game Actions `EditKitPiece`
+ * and `EditTerrain`.
  */
-export const protocolVersion = 3;
+export const protocolVersion = 4;
 
 // ---- Enums -----------------------------------------------------------------
 
@@ -120,6 +123,34 @@ export const LevelChangeReason = enumType("LevelChangeReason", "Why the Room cha
   "roundEnd",
 ]);
 
+/** What a Chunk request asks for (M13 §3.1). */
+export const ChunkDetail = enumType("ChunkDetail", "What a Chunk request asks for.", [
+  "full",
+  "low",
+]);
+
+/** How urgently a Chunk is needed (M13 §3.1). */
+export const ChunkPriority = enumType("ChunkPriority", "How urgently a Chunk is needed.", [
+  "now",
+  "ahead",
+]);
+
+/** Why a Chunk request was refused (M13 §3.1, §12.1). */
+export const ChunkRefusalReason = enumType(
+  "ChunkRefusalReason",
+  "Why a Chunk request was refused.",
+  ["notOpenWorld", "outOfBounds", "outOfRange", "queueFull", "unavailable"],
+);
+
+/** A terrain brush (M13 §3.1, §13.3). */
+export const TerrainBrushMode = enumType("TerrainBrushMode", "A terrain brush.", [
+  "raise",
+  "lower",
+  "smooth",
+  "flatten",
+  "paint",
+]);
+
 // ---- Structs ---------------------------------------------------------------
 
 /** Quantized transform (contract §6): Chunk Key + Chunk-local mm, `y` absolute mm, smallest-three rotation. */
@@ -167,6 +198,8 @@ export const RoomInfo = struct("RoomInfo", "A Room as clients see it.", {
   players: t.int32({ min: 0 }),
   maxPlayers: t.int32({ min: 1 }),
   isPrivate: "bool",
+  /** True for the shared Open World Room of an Open World Level (M13 §3.2). */
+  openWorld: "bool",
 });
 
 /** A replicated Entity new to this connection. */
@@ -238,6 +271,84 @@ export const GameError = struct(
   },
 );
 
+/** One Chunk a client wants (M13 §3.2). */
+export const ChunkWant = struct("ChunkWant", "One Chunk a client wants.", {
+  chunkX: "int32",
+  chunkZ: "int32",
+  detail: ChunkDetail,
+  priority: ChunkPriority,
+  /** The Critical Data revision the client holds; 0 = none. */
+  knownRevision: "uint32",
+  /** The last Edit Layer sequence number the client applied; 0 = none. */
+  knownEditSeq: "uint32",
+});
+
+/** A Chunk Key (M13 §3.2). */
+export const ChunkRef = struct("ChunkRef", "A Chunk Key.", { chunkX: "int32", chunkZ: "int32" });
+
+/** The limits the server enforces for an Open World (M13 §3.2). */
+export const OpenWorldInfo = struct(
+  "OpenWorldInfo",
+  "The limits the server enforces for an Open World.",
+  {
+    homeChunkX: "int32",
+    homeChunkZ: "int32",
+    simulateRadius: t.int32({ min: 0, max: 16 }),
+    renderRadius: t.int32({ min: 0, max: 16 }),
+    lowDetailRadius: t.int32({ min: 0, max: 16 }),
+    bounded: "bool",
+    minChunkX: "int32",
+    minChunkZ: "int32",
+    maxChunkX: "int32",
+    maxChunkZ: "int32",
+    requestSlack: t.int32({ min: 0, max: 4 }),
+    maxQueuedRequests: t.int32({ min: 1, max: 1024 }),
+    editsPerSecond: t.int32({ min: 0, max: 1000 }),
+    canEdit: "bool",
+  },
+);
+
+/** One Chunk's part of a terrain brush (M13 §3.2, §13.3). */
+export const TerrainEditDelta = struct(
+  "TerrainEditDelta",
+  "One Chunk's part of a terrain brush: sparse height deltas in mm and painted samples.",
+  {
+    /** Samples per side; 65 for 64 m at 1 m spacing. */
+    samples: t.int32({ min: 2, max: 129 }),
+    /** Ascending, unique sample indices (row-major). */
+    heightIndices: t.array(t.int32({ min: 0, max: 16640 }), 4225),
+    /** Same length as heightIndices; adds to the generated height. */
+    heightDeltasMm: t.array("int32", 4225),
+    /** Ascending, unique sample indices painted with material. */
+    materialIndices: t.array(t.int32({ min: 0, max: 16640 }), 4225),
+    /** The material painted at materialIndices ("" when none). */
+    material: t.string(32),
+  },
+);
+
+/** One Kit Piece cell edit in a Chunk (M13 §3.2, §13.4). */
+export const KitPieceEdit = struct("KitPieceEdit", "One Kit Piece cell edit in a Chunk.", {
+  /** Kit Set name (kitPiece Generator Preset). */
+  kit: t.string(128),
+  cellSizeMm: t.int32({ min: 250, max: 8000 }),
+  layerHeightMm: t.int32({ min: 100, max: 8000 }),
+  /** Cell in the Chunk (x, z ≥ 0 and < 64 m / cell size). */
+  x: t.int32({ min: -4096, max: 4095 }),
+  y: t.int32({ min: -4096, max: 4095 }),
+  z: t.int32({ min: -4096, max: 4095 }),
+  /** "auto" or a Kit Piece kind. */
+  piece: t.string(16),
+  rotation: t.int32({ min: 0, max: 3 }),
+  remove: "bool",
+});
+
+/** One written Edit Layer op (M13 §3.2). */
+export const EditOpRef = struct("EditOpRef", "One written Edit Layer op.", {
+  chunkX: "int32",
+  chunkZ: "int32",
+  seq: t.uint32({ min: 1 }),
+});
+
 /** One Edit Layer operation in a Chunk (M10 §10.4). */
 export const EditOp = struct("EditOp", "One Edit Layer operation in a Chunk.", {
   chunkX: "int32",
@@ -248,6 +359,10 @@ export const EditOp = struct("EditOp", "One Edit Layer operation in a Chunk.", {
   prefab: t.string(128),
   transform: t.optional(NetTransform),
   components: t.array(ComponentBlob, 64),
+  /** Kind `terrain`: this Chunk's part of a brush (M13 §3.2). */
+  terrain: t.optional(TerrainEditDelta),
+  /** Kind `kitPiece`: the Kit Piece cell (M13 §3.2). */
+  kitPiece: t.optional(KitPieceEdit),
 });
 
 /** One inventory slot (M10 §9; empty: itemId ""). */
@@ -425,6 +540,8 @@ export const messages: readonly MessageDef[] = [
     hostPlayerId: t.int32({ min: 0 }),
     /** 0 = no Level flow running. */
     levelChangeId: "uint32",
+    /** Present in an Open World Room: the limits the server enforces (M13 §3.3). */
+    openWorld: t.optional(OpenWorldInfo),
   }),
   message(12, "RoomRefused", "A create, join or quick join failed.", "toClient", {
     requestId: "uint32",
@@ -615,6 +732,47 @@ export const messages: readonly MessageDef[] = [
       revision: "uint32",
     },
   ),
+  message(35, "ChunkRequest", "Ask for Open World Chunks (M13 §3.3).", "toServer", {
+    wants: t.array(ChunkWant, 32),
+  }),
+  message(36, "ChunkRelease", "Drop Chunk subscriptions and queued wants.", "toServer", {
+    chunks: t.array(ChunkRef, 512),
+  }),
+  message(37, "ChunkRefused", "A Chunk want was refused.", "toClient", {
+    chunkX: "int32",
+    chunkZ: "int32",
+    detail: ChunkDetail,
+    reason: ChunkRefusalReason,
+    code: t.string(16),
+  }),
+  message(
+    38,
+    "ChunkSummary",
+    "The low-detail terrain of one Chunk (17 × 17 samples).",
+    "toClient",
+    {
+      worldId: t.string(128),
+      level: t.string(128),
+      chunkX: "int32",
+      chunkZ: "int32",
+      revision: t.uint32({ min: 1 }),
+      editSeq: "uint32",
+      /** TerrainData (tag 200) at 17 samples with edits applied. */
+      terrain: CriticalOutput,
+    },
+  ),
+  message(39, "ChunkEdits", "The Edit Layer of one Chunk since a sequence number.", "toClient", {
+    worldId: t.string(128),
+    chunkX: "int32",
+    chunkZ: "int32",
+    /** Clear the Chunk's layer first; only on the first message of a reply. */
+    reset: "bool",
+    /** The client's known edit seq (0 on reset). */
+    fromSeq: "uint32",
+    lastSeq: "uint32",
+    compactedThrough: "uint32",
+    ops: t.array(EditOp, 4096),
+  }),
 ];
 
 // ---- Built-in Game Actions and events (engine tags 100–199, M10 §8.6, §9) ----------------
@@ -653,6 +811,43 @@ export const InventoryDiscard = gameAction(111, "InventoryDiscard", "Remove item
   request: { slot: t.int32({ min: 0, max: 1023 }), count: t.int32({ min: 1 }) },
   result: {},
 });
+
+/** Place or remove one Kit Piece cell in a Chunk (M13 §3.4). */
+export const EditKitPiece = gameAction(
+  112,
+  "EditKitPiece",
+  "Place or remove one Kit Piece cell in a Chunk.",
+  {
+    request: { chunkX: "int32", chunkZ: "int32", edit: KitPieceEdit },
+    result: { op: EditOpRef },
+  },
+);
+
+/** Run a terrain brush on the Game World (M13 §3.4, §13.3). */
+export const EditTerrain = gameAction(
+  113,
+  "EditTerrain",
+  "Run a terrain brush on the Game World.",
+  {
+    request: {
+      mode: TerrainBrushMode,
+      /** Brush centre: Chunk Key ... */
+      chunkX: "int32",
+      chunkZ: "int32",
+      /** ... and Chunk-local position in mm. */
+      xMm: t.int32({ min: 0, max: 64000 }),
+      zMm: t.int32({ min: 0, max: 64000 }),
+      radiusMm: t.int32({ min: 250, max: 32000 }),
+      /** raise/lower: height change at the centre per application in mm; smooth/flatten: 0..1000 per mille. */
+      strengthMm: t.int32({ min: 0, max: 10000 }),
+      /** flatten: absolute target height in mm; ignored otherwise. */
+      targetMm: "int32",
+      /** paint: material name; "" otherwise. */
+      material: t.string(32),
+    },
+    result: { ops: t.array(EditOpRef, 9) },
+  },
+);
 
 /** The Player's save and the Game World were written. */
 export const Saved = gameEvent(

@@ -25,6 +25,7 @@ import {
   MAX_LEVEL_RECIPE_OVERRIDES,
   MAX_LEVEL_RECIPE_STRING_LENGTH,
 } from "../level/level_recipe_setting.ts";
+import { OPEN_WORLD_SETTING_SCHEMA } from "./open_world_schema.ts";
 
 /** The JSON Schema dialect every generated schema declares. */
 const DIALECT = "https://json-schema.org/draft/2020-12/schema";
@@ -203,12 +204,12 @@ export function levelJsonSchema(
     $id: "level.schema.json",
     $schema: DIALECT,
     description:
-      "A Level document (level v4): settings, Chunk Key, Level Script and entity entries.",
+      "A Level document (level v5): settings, Chunk Key, Level Script and entity entries.",
     type: "object",
     additionalProperties: false,
     required: ["type", "formatVersion", "id", "name", "componentVersions", "entities"],
     properties: {
-      ...envelope("level", 4, "level"),
+      ...envelope("level", 5, "level"),
       name: { type: "string", pattern: "^[a-z][a-zA-Z0-9]*$", maxLength: 64 },
       doc: { type: "string", maxLength: 1000 },
       settings: {
@@ -223,6 +224,7 @@ export function levelJsonSchema(
             properties: { durationS: { type: "number", minimum: 0 }, ease: { type: "string" } },
           },
           recipe: LEVEL_RECIPE_SCHEMA,
+          openWorld: OPEN_WORLD_SETTING_SCHEMA,
           bounds: {
             type: "object",
             additionalProperties: false,

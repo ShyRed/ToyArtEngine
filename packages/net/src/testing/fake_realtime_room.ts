@@ -134,6 +134,7 @@ export class FakeRoom {
       players: this.members.length,
       maxPlayers: this.maxPlayers,
       isPrivate: this.isPrivate,
+      openWorld: false,
     };
   }
 

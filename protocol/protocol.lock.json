@@ -1,6 +1,6 @@
 {
-  "protocolVersion": 3,
-  "schemaHash": "7e9c5026a8766b37",
+  "protocolVersion": 4,
+  "schemaHash": "eb638d77c09c635c",
   "messages": [
     {
       "id": 1,
@@ -128,7 +128,8 @@
         { "name": "spawn", "type": "optional<struct:NetTransform>" },
         { "name": "worldId", "type": "string" },
         { "name": "hostPlayerId", "type": "int32" },
-        { "name": "levelChangeId", "type": "uint32" }
+        { "name": "levelChangeId", "type": "uint32" },
+        { "name": "openWorld", "type": "optional<struct:OpenWorldInfo>" }
       ]
     },
     {
@@ -371,6 +372,59 @@
         { "name": "code", "type": "string" },
         { "name": "revision", "type": "uint32" }
       ]
+    },
+    {
+      "id": 35,
+      "name": "ChunkRequest",
+      "direction": "toServer",
+      "fields": [{ "name": "wants", "type": "array<struct:ChunkWant>" }]
+    },
+    {
+      "id": 36,
+      "name": "ChunkRelease",
+      "direction": "toServer",
+      "fields": [{ "name": "chunks", "type": "array<struct:ChunkRef>" }]
+    },
+    {
+      "id": 37,
+      "name": "ChunkRefused",
+      "direction": "toClient",
+      "fields": [
+        { "name": "chunkX", "type": "int32" },
+        { "name": "chunkZ", "type": "int32" },
+        { "name": "detail", "type": "enum:ChunkDetail" },
+        { "name": "reason", "type": "enum:ChunkRefusalReason" },
+        { "name": "code", "type": "string" }
+      ]
+    },
+    {
+      "id": 38,
+      "name": "ChunkSummary",
+      "direction": "toClient",
+      "fields": [
+        { "name": "worldId", "type": "string" },
+        { "name": "level", "type": "string" },
+        { "name": "chunkX", "type": "int32" },
+        { "name": "chunkZ", "type": "int32" },
+        { "name": "revision", "type": "uint32" },
+        { "name": "editSeq", "type": "uint32" },
+        { "name": "terrain", "type": "struct:CriticalOutput" }
+      ]
+    },
+    {
+      "id": 39,
+      "name": "ChunkEdits",
+      "direction": "toClient",
+      "fields": [
+        { "name": "worldId", "type": "string" },
+        { "name": "chunkX", "type": "int32" },
+        { "name": "chunkZ", "type": "int32" },
+        { "name": "reset", "type": "bool" },
+        { "name": "fromSeq", "type": "uint32" },
+        { "name": "lastSeq", "type": "uint32" },
+        { "name": "compactedThrough", "type": "uint32" },
+        { "name": "ops", "type": "array<struct:EditOp>" }
+      ]
     }
   ],
   "structs": [
@@ -382,7 +436,8 @@
         { "name": "level", "type": "string" },
         { "name": "players", "type": "int32" },
         { "name": "maxPlayers", "type": "int32" },
-        { "name": "isPrivate", "type": "bool" }
+        { "name": "isPrivate", "type": "bool" },
+        { "name": "openWorld", "type": "bool" }
       ]
     },
     {
@@ -398,6 +453,25 @@
         { "name": "y", "type": "int32" },
         { "name": "z", "type": "int32" },
         { "name": "rotation", "type": "uint32" }
+      ]
+    },
+    {
+      "name": "OpenWorldInfo",
+      "fields": [
+        { "name": "homeChunkX", "type": "int32" },
+        { "name": "homeChunkZ", "type": "int32" },
+        { "name": "simulateRadius", "type": "int32" },
+        { "name": "renderRadius", "type": "int32" },
+        { "name": "lowDetailRadius", "type": "int32" },
+        { "name": "bounded", "type": "bool" },
+        { "name": "minChunkX", "type": "int32" },
+        { "name": "minChunkZ", "type": "int32" },
+        { "name": "maxChunkX", "type": "int32" },
+        { "name": "maxChunkZ", "type": "int32" },
+        { "name": "requestSlack", "type": "int32" },
+        { "name": "maxQueuedRequests", "type": "int32" },
+        { "name": "editsPerSecond", "type": "int32" },
+        { "name": "canEdit", "type": "bool" }
       ]
     },
     {
@@ -480,7 +554,33 @@
         { "name": "stableId", "type": "string" },
         { "name": "prefab", "type": "string" },
         { "name": "transform", "type": "optional<struct:NetTransform>" },
-        { "name": "components", "type": "array<struct:ComponentBlob>" }
+        { "name": "components", "type": "array<struct:ComponentBlob>" },
+        { "name": "terrain", "type": "optional<struct:TerrainEditDelta>" },
+        { "name": "kitPiece", "type": "optional<struct:KitPieceEdit>" }
+      ]
+    },
+    {
+      "name": "TerrainEditDelta",
+      "fields": [
+        { "name": "samples", "type": "int32" },
+        { "name": "heightIndices", "type": "array<int32>" },
+        { "name": "heightDeltasMm", "type": "array<int32>" },
+        { "name": "materialIndices", "type": "array<int32>" },
+        { "name": "material", "type": "string" }
+      ]
+    },
+    {
+      "name": "KitPieceEdit",
+      "fields": [
+        { "name": "kit", "type": "string" },
+        { "name": "cellSizeMm", "type": "int32" },
+        { "name": "layerHeightMm", "type": "int32" },
+        { "name": "x", "type": "int32" },
+        { "name": "y", "type": "int32" },
+        { "name": "z", "type": "int32" },
+        { "name": "piece", "type": "string" },
+        { "name": "rotation", "type": "int32" },
+        { "name": "remove", "type": "bool" }
       ]
     },
     {
@@ -505,6 +605,29 @@
     {
       "name": "CriticalOverride",
       "fields": [{ "name": "key", "type": "string" }, { "name": "json", "type": "string" }]
+    },
+    {
+      "name": "ChunkWant",
+      "fields": [
+        { "name": "chunkX", "type": "int32" },
+        { "name": "chunkZ", "type": "int32" },
+        { "name": "detail", "type": "enum:ChunkDetail" },
+        { "name": "priority", "type": "enum:ChunkPriority" },
+        { "name": "knownRevision", "type": "uint32" },
+        { "name": "knownEditSeq", "type": "uint32" }
+      ]
+    },
+    {
+      "name": "ChunkRef",
+      "fields": [{ "name": "chunkX", "type": "int32" }, { "name": "chunkZ", "type": "int32" }]
+    },
+    {
+      "name": "EditOpRef",
+      "fields": [
+        { "name": "chunkX", "type": "int32" },
+        { "name": "chunkZ", "type": "int32" },
+        { "name": "seq", "type": "uint32" }
+      ]
     },
     {
       "name": "InventorySlot",
@@ -635,6 +758,13 @@
     },
     { "name": "EditOpKind", "values": ["place", "remove", "modify", "terrain", "kitPiece"] },
     { "name": "LevelChangeReason", "values": ["change", "restart", "roundEnd"] },
+    { "name": "ChunkDetail", "values": ["full", "low"] },
+    { "name": "ChunkPriority", "values": ["now", "ahead"] },
+    {
+      "name": "ChunkRefusalReason",
+      "values": ["notOpenWorld", "outOfBounds", "outOfRange", "queueFull", "unavailable"]
+    },
+    { "name": "TerrainBrushMode", "values": ["raise", "lower", "smooth", "flatten", "paint"] },
     { "name": "ProxyKind", "values": ["none", "box", "sphere", "capsule"] }
   ],
   "gameActions": [
@@ -668,6 +798,32 @@
       "name": "InventoryDiscard",
       "request": [{ "name": "slot", "type": "int32" }, { "name": "count", "type": "int32" }],
       "result": []
+    },
+    {
+      "tag": 112,
+      "name": "EditKitPiece",
+      "request": [
+        { "name": "chunkX", "type": "int32" },
+        { "name": "chunkZ", "type": "int32" },
+        { "name": "edit", "type": "struct:KitPieceEdit" }
+      ],
+      "result": [{ "name": "op", "type": "struct:EditOpRef" }]
+    },
+    {
+      "tag": 113,
+      "name": "EditTerrain",
+      "request": [
+        { "name": "mode", "type": "enum:TerrainBrushMode" },
+        { "name": "chunkX", "type": "int32" },
+        { "name": "chunkZ", "type": "int32" },
+        { "name": "xMm", "type": "int32" },
+        { "name": "zMm", "type": "int32" },
+        { "name": "radiusMm", "type": "int32" },
+        { "name": "strengthMm", "type": "int32" },
+        { "name": "targetMm", "type": "int32" },
+        { "name": "material", "type": "string" }
+      ],
+      "result": [{ "name": "ops", "type": "array<struct:EditOpRef>" }]
     }
   ],
   "gameEvents": [
