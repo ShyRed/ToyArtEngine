@@ -6,7 +6,7 @@
  *
  * 1. Fly: the Player Character flies along +x at 50 m/s for 60 s (its transform written every
  *    animation frame; the Streaming Rings and Recenters follow it). Afterwards
- *    `activation.overBudgetFrames` is 0 and `activation.p95Ms` ≤ 4; at least one Chunk was
+ *    `activation.overBudgetFrames` is 0 and `activation.p95Ms` ≤ 8; at least one Chunk was
  *    generated, with `generation.p95Ms` ≤ 64 and `generation.warmMaxMs` ≤ 256 (a gross-regression
  *    guard: headless SwiftShader competes with the workers for the CPU; the strict 2 ms activation and 8 ms generation maxima are the manual
  *    `probe:streaming`, §19.2). The stats, `generation.maxMs` included, are printed.
