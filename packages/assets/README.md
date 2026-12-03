@@ -107,8 +107,8 @@ time, Assets shared between bundles loaded once. `load(bundle, priority)` return
 (`progress`: loaded, failed, total, bytes from the Asset Manifest sizes; `done`; `onProgress`);
 `setPriority` moves a queued bundle, `cancel` drops its not-yet-started loads. Failures count in
 `failed` and log through the registry's errors. `game.assets.loadBundle` uses one queue per Game;
-the engine builds one bundle per Open World Chunk (`"chunk:x,z"`) and prefetches the next ring
-ahead of the Player.
+the engine queues one bundle per Open World Chunk (`"chunk:x,z"`), empty in M13 (the Level's
+dependencies load with the Level; no prefetch ahead of the Player yet).
 
 ## Later milestones
 

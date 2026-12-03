@@ -1,9 +1,11 @@
 /**
  * Asset bundles per Open World Chunk (M13 §9, AST-11): one `AssetLoadQueue` per Game behind
  * `game.assets.loadBundle`, and one bundle `"chunk:x,z"` per Chunk, queued when its full data
- * arrives: `visible` for render and simulate Chunks, `near` for low-detail ones. The home Chunk's
- * bundle holds the Level's dependencies. `fullContent` waits for the bundle (its unit is skipped,
- * not blocked); a bundle that fails to queue counts as done, so a Chunk never stalls on assets.
+ * arrives: `visible` for render and simulate Chunks, `near` for low-detail ones. Every Chunk's
+ * bundle is empty for now ({@link chunkBundleAssets}): the Level's dependencies load with the
+ * Level, nothing is prefetched ahead of the Player and bundles are not released. `fullContent`
+ * waits for the bundle (its unit is skipped, not blocked); a bundle that fails to queue counts as
+ * done, so a Chunk never stalls on assets.
  *
  * Internal module.
  *

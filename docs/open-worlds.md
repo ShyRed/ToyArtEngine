@@ -83,9 +83,12 @@ current one, so walking along a border does not thrash. Each Chunk's desired sta
   under a **2 ms per-Frame budget** (PERF-10). Colliders exist only in the simulate ring; low-detail
   Chunks have none. Render Chunks two or more from the centre run their Recipe with `lod = 1` and
   half the decor density.
-- Each Chunk gets an asset bundle (`"chunk:x,z"`, the Prefabs its Edit Layer places): `visible` for
-  render and simulate Chunks, `near` for low-detail, `prefetch` one ring ahead of the Player's
-  motion.
+- Each Chunk gets an asset bundle (`"chunk:x,z"`), queued `visible` for render and simulate Chunks
+  and `near` for low-detail ones. In M13 these bundles are empty: the Level's dependencies (its
+  Prefabs and their Assets) load with the Level, Prefabs placed by Edit
+  Layer ops are not streamed per Chunk, nothing is prefetched ahead of the Player's motion, and
+  bundles are not released when a Chunk leaves the rings. Load extra Assets yourself with
+  `game.assets.loadBundle` (`prefetch` priority for ones you expect to need soon).
 
 **Stalls.** When an owned body or character enters a Chunk whose colliders are not built yet, it
 is held at the shared border (a soft wall 0.05 m inside, never a fall), the Chunk is re-requested
