@@ -5,8 +5,8 @@
  * tab-scoped guests open the sandbox Open World (`level.open-world`). Then:
  *
  * 1. Kit Piece: page A places a stone wall cell in the home Chunk (`openWorld.editKitPiece`);
- *    page B sees the op (its Chunk's `editSeq` grows) at most 2 server Ticks after A got the
- *    action's result (the server sends both in the same Tick).
+ *    page B's socket receives the op at most 2 server Ticks after A's socket got the action's
+ *    result (the server sends both in the same Tick), and B's Chunk's `editSeq` then grows.
  * 2. Quota: 11 edits within one second from A: at most 10 succeed, the rest fail with TAE8952.
  * 3. Request limits: a headless guest in the same Open World asks for a Chunk beyond the
  *    low-detail radius + 1 (refused `outOfRange`, TAE8962) and for one at exactly that distance
@@ -55,15 +55,46 @@ import { openRoomsPage, type RoomsPage, roomState, waitForRoom } from "./rooms_p
 const HOME: ChunkKeyData = { x: 0, z: 0 };
 /** Default low-detail radius + `OpenWorld:RequestSlack` (§11.3). */
 const REQUEST_RANGE = 6 + 1;
-/** Slack for the page's event loop on top of the 2-Tick criterion, ms. */
+/** Slack for socket delivery on top of the 2-Tick criterion, ms. */
 const DELIVERY_SLACK_MS = 50;
+/** How long a step waits for an expected realtime frame, ms. */
+const FRAME_TIMEOUT_MS = 10_000;
 /** Edits per second per Account (`OpenWorld:EditsPerSecond`). */
 const EDITS_PER_SECOND = 10;
 
 const traces: NetTrace[] = [];
 
+/** A decoded message of a page's realtime socket. */
+type Received = ReturnType<typeof decodeMessage>;
+/** Listeners for each page's realtime socket frames, called as Playwright reports them. */
+const frameListeners = new WeakMap<Page, Set<(message: Received) => void>>();
+
+/** Decodes every frame the page's realtime sockets receive and hands it to its listeners. */
+function tapFrames(page: Page): void {
+  const listeners = new Set<(message: Received) => void>();
+  frameListeners.set(page, listeners);
+  page.on("websocket", (socket) => {
+    if (!new URL(socket.url()).pathname.endsWith("/ws")) return;
+    socket.on("framereceived", ({ payload }) => {
+      if (listeners.size === 0) return;
+      let message: Received;
+      try {
+        message = typeof payload === "string"
+          ? decodeMessageJson(payload)
+          : decodeMessage(new Uint8Array(payload));
+      } catch {
+        return; // not a protocol frame
+      }
+      for (const listener of [...listeners]) listener(message);
+    });
+  });
+}
+
 async function setupPage(context: BrowserContext): Promise<void> {
-  context.on("page", (page) => traces.push(traceNet(page, `page ${traces.length + 1}`)));
+  context.on("page", (page) => {
+    traces.push(traceNet(page, `page ${traces.length + 1}`));
+    tapFrames(page);
+  });
   await traceSocketCloses(context);
   // Keep the Vite client's HMR socket from reloading the pages after the restart.
   await context.routeWebSocket(/\/\?token=/, () => {});
@@ -80,35 +111,69 @@ function wallCell(x: number, z: number): Record<string, unknown> {
   return { kit: "kit.stone-wall", cellSize: 2, layerHeight: 1, x, y: 0, z };
 }
 
-/** Step 1. */
+/**
+ * When the page's realtime socket received the first message `match` accepts, as a Date.now() of
+ * this process (Playwright reports each frame as it arrives, whatever the page's frame rate).
+ */
+function frameArrival(page: Page, match: (message: Received) => boolean): Promise<number> {
+  const listeners = frameListeners.get(page)!;
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      listeners.delete(listener);
+      reject(new Error(`no matching frame within ${FRAME_TIMEOUT_MS} ms`));
+    }, FRAME_TIMEOUT_MS);
+    const listener = (message: Received) => {
+      if (!match(message)) return;
+      listeners.delete(listener);
+      clearTimeout(timer);
+      resolve(Date.now());
+    };
+    listeners.add(listener);
+  });
+}
+
+/**
+ * Step 1. "Within 2 Ticks" is measured on the wire: B's socket receives the op at most 2 Ticks
+ * (plus slack) after A's socket received the action's result (the server sends both in the same
+ * Tick). Then B's engine applies it (`onChunk` sees the new `editSeq`); a headless SwiftShader page
+ * runs only a few Frames per second, so that step has no tight wall-clock bound.
+ */
 async function kitPieceReachesB(a: Page, b: Page): Promise<void> {
   const before = (await chunkInfo(b, HOME))!.editSeq;
   await b.evaluate(([key, seq]) => {
-    const scope = globalThis as unknown as OpenWorldGlobals & { __editSeenAt?: number };
-    scope.__editSeenAt = undefined;
+    const scope = globalThis as unknown as OpenWorldGlobals & { __editSeen?: boolean };
+    scope.__editSeen = false;
     const openWorld = scope.__toyart!.openWorld!;
     const stop = openWorld.onChunk((info) => {
       if (info.key.x === key.x && info.key.z === key.z && info.editSeq > seq) {
-        scope.__editSeenAt = Date.now();
+        scope.__editSeen = true;
         stop();
       }
     });
   }, [HOME, before] as const);
-  const { outcome, resultAt } = await a.evaluate(async ([key, cell]) => {
+  const resultArrived = frameArrival(a, (message) => message.type === "GameActionResult");
+  const opArrived = frameArrival(
+    b,
+    (message) =>
+      message.type === "EditOps" &&
+      message.data.ops.some((op) =>
+        op.kind === "kitPiece" && op.chunkX === HOME.x && op.chunkZ === HOME.z && op.seq > before
+      ),
+  );
+  const outcome = await a.evaluate(([key, cell]) => {
     const openWorld = (globalThis as unknown as OpenWorldGlobals).__toyart!.openWorld!;
-    const outcome = await openWorld.editKitPiece(key, cell);
-    return { outcome, resultAt: Date.now() };
+    return openWorld.editKitPiece(key, cell);
   }, [HOME, wallCell(4, 10)] as const);
   assert(outcome.ok, `EditKitPiece failed: ${JSON.stringify(outcome)}`);
-  const seenAt = await (await b.waitForFunction(
-    () => (globalThis as unknown as { __editSeenAt?: number }).__editSeenAt ?? false,
-    undefined,
-    { timeout: 10_000 },
-  )).jsonValue() as number;
-  const lag = seenAt - resultAt;
+  const lag = (await opArrived) - (await resultArrived);
   assert(
     lag <= 2 * SERVER_TICK_MS + DELIVERY_SLACK_MS,
-    `B saw the Kit Piece ${lag} ms after A's result (2 Ticks = ${2 * SERVER_TICK_MS} ms)`,
+    `B received the Kit Piece ${lag} ms after A's result (2 Ticks = ${2 * SERVER_TICK_MS} ms)`,
+  );
+  await b.waitForFunction(
+    () => (globalThis as unknown as { __editSeen?: boolean }).__editSeen === true,
+    undefined,
+    { timeout: 10_000 },
   );
 }
 
