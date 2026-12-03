@@ -178,6 +178,7 @@ public static partial class ToyArtEngineHostingExtensions
         AssetEndpoints.Map(app);
         RealtimeEndpoints.Map(app);
         CriticalCatalogEndpoint.Map(app);
+        ToyArtEngine.Server.OpenWorld.Internal.OpenWorldUpgradeEndpoint.Map(app);
         return app;
     }
 

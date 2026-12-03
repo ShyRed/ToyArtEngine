@@ -44,6 +44,29 @@ internal interface IWorldStore
     /// <param name="cancellationToken">Cancels the load.</param>
     /// <returns>The Game World (empty when nothing is saved).</returns>
     Task<GameWorldData> LoadAsync(string worldId, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Loads one Chunk of an Open World (M13 §11.2): its Edit ops, <c>edit_chunks</c> row and
+    /// persistent Entities; throws on a storage failure (TAE8938). Stores without per-Chunk data
+    /// answer an empty Chunk.
+    /// </summary>
+    /// <param name="worldId">The Game World id.</param>
+    /// <param name="chunk">The Chunk.</param>
+    /// <param name="cancellationToken">Cancels the load.</param>
+    /// <returns>The Chunk's stored state (empty when nothing is saved).</returns>
+    Task<ChunkWorldData> LoadChunkAsync(string worldId, ChunkKey chunk, CancellationToken cancellationToken) =>
+        Task.FromResult(ChunkWorldData.Empty);
+}
+
+/// <summary>One stored Chunk of an Open World (M13 §11.2).</summary>
+/// <param name="Ops">Its Edit ops in seq order.</param>
+/// <param name="Info">Its <c>edit_chunks</c> row (all zero when it has none).</param>
+/// <param name="Revision">Its Critical Data revision (<c>edit_chunks.revision</c>, 1 when it has no row).</param>
+/// <param name="Entities">Its persisted Entity states.</param>
+internal sealed record ChunkWorldData(IReadOnlyList<EditOperation> Ops, OpenWorld.Internal.EditChunkInfo Info, uint Revision, IReadOnlyList<PersistedEntity> Entities)
+{
+    /// <summary>A Chunk with nothing saved.</summary>
+    public static ChunkWorldData Empty { get; } = new([], new OpenWorld.Internal.EditChunkInfo(0, 0, 0), 1, []);
 }
 
 /// <summary>Loads Player saves (M10 §10.3); off the Room thread.</summary>

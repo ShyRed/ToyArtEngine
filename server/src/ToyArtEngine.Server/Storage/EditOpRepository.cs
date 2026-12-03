@@ -8,8 +8,9 @@ namespace ToyArtEngine.Server.Storage;
 
 /// <summary>
 /// The Edit Layers of Game Worlds (<c>edit_ops</c>, M10 contract §10.2, §10.4, PROC-27): per-Chunk,
-/// sequenced op lists. Literal, parameterized SQL only (S1). Writes run inside the persistence
-/// writer's transaction.
+/// sequenced op lists. Terrain and Kit Piece payloads travel in <c>components</c> under the reserved
+/// names of <see cref="EditOpPayloads"/> (M13 §13.6). Literal, parameterized SQL only (S1). Writes
+/// run inside the persistence writer's transaction.
 /// </summary>
 internal sealed class EditOpRepository(SqliteDatabase database)
 {
@@ -26,25 +27,26 @@ internal sealed class EditOpRepository(SqliteDatabase database)
             FROM edit_ops WHERE world_id = $worldId ORDER BY chunk_x, chunk_z, seq;
             """;
         SqliteValues.Add(command, "$worldId", worldId);
-        await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
-        var ops = new List<EditOperation>();
-        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
-        {
-            var chunk = new ChunkKey(reader.GetInt32(0), reader.GetInt32(1));
-            Vector3d? position = reader.IsDBNull(6) ? null : PersistedPosition.ToAbsolute(chunk, reader.GetDouble(6), reader.GetDouble(7), reader.GetDouble(8));
-            QuaternionD? rotation = reader.IsDBNull(9) ? null : new QuaternionD(reader.GetDouble(9), reader.GetDouble(10), reader.GetDouble(11), reader.GetDouble(12));
-            ops.Add(new EditOperation(
-                chunk,
-                (uint)reader.GetInt64(2),
-                ParseKind(reader.GetString(3)),
-                reader.GetString(4),
-                reader.GetString(5),
-                position,
-                rotation,
-                PersistenceBlobs.DecodeNamed((byte[])reader.GetValue(13))));
-        }
+        return await ReadOpsAsync(command, cancellationToken).ConfigureAwait(false);
+    }
 
-        return ops;
+    /// <summary>The ops of one Chunk in seq order (an Open World Chunk slot load, M13 §11.2).</summary>
+    /// <param name="worldId">The Game World id.</param>
+    /// <param name="chunk">The Chunk.</param>
+    /// <param name="cancellationToken">Cancels the read.</param>
+    /// <returns>The ops.</returns>
+    public async Task<IReadOnlyList<EditOperation>> ListChunkAsync(string worldId, ChunkKey chunk, CancellationToken cancellationToken)
+    {
+        await using var connection = await database.OpenAsync(cancellationToken).ConfigureAwait(false);
+        await using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT chunk_x, chunk_z, seq, kind, stable_id, prefab, x, y, z, qx, qy, qz, qw, components
+            FROM edit_ops WHERE world_id = $worldId AND chunk_x = $chunkX AND chunk_z = $chunkZ ORDER BY seq;
+            """;
+        SqliteValues.Add(command, "$worldId", worldId);
+        SqliteValues.Add(command, "$chunkX", chunk.X);
+        SqliteValues.Add(command, "$chunkZ", chunk.Z);
+        return await ReadOpsAsync(command, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -87,9 +89,46 @@ internal sealed class EditOpRepository(SqliteDatabase database)
         SqliteValues.Add(command, "$qy", op.Rotation?.Y);
         SqliteValues.Add(command, "$qz", op.Rotation?.Z);
         SqliteValues.Add(command, "$qw", op.Rotation?.W);
-        SqliteValues.Add(command, "$components", PersistenceBlobs.EncodeNamed(op.Components));
+        SqliteValues.Add(command, "$components", PersistenceBlobs.EncodeNamed(EditOpPayloads.ToStored(op)));
         SqliteValues.Add(command, "$createdAt", SqliteValues.FormatTime(createdAt));
         await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Replaces every stored op of one Chunk with <paramref name="ops"/> (a compacted layer, M13
+    /// §13.5, ADR 0089), inside the writer's transaction so the Chunk never has half a layer.
+    /// </summary>
+    /// <param name="transaction">The writer's open transaction.</param>
+    /// <param name="worldId">The Game World id.</param>
+    /// <param name="chunk">The Chunk.</param>
+    /// <param name="ops">The Chunk's whole layer in seq order.</param>
+    /// <param name="createdAt">The write time.</param>
+    /// <param name="cancellationToken">Cancels the write.</param>
+    /// <returns>The write.</returns>
+    public static async Task ReplaceChunkAsync(
+        SqliteTransaction transaction, string worldId, ChunkKey chunk, IReadOnlyList<EditOperation> ops, DateTimeOffset createdAt, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(transaction);
+        ArgumentNullException.ThrowIfNull(ops);
+        await using (var command = transaction.Connection!.CreateCommand())
+        {
+            command.Transaction = transaction;
+            command.CommandText = "DELETE FROM edit_ops WHERE world_id = $worldId AND chunk_x = $chunkX AND chunk_z = $chunkZ;";
+            SqliteValues.Add(command, "$worldId", worldId);
+            SqliteValues.Add(command, "$chunkX", chunk.X);
+            SqliteValues.Add(command, "$chunkZ", chunk.Z);
+            await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        foreach (var op in ops)
+        {
+            if (op.Chunk != chunk)
+            {
+                throw new ArgumentException($"The op {op.Seq} belongs to Chunk {op.Chunk}, not {chunk}.", nameof(ops));
+            }
+
+            await InsertAsync(transaction, worldId, op, createdAt, cancellationToken).ConfigureAwait(false);
+        }
     }
 
     /// <summary>The stored text of an op kind (the <c>kind</c> CHECK constraint's values).</summary>
@@ -117,4 +156,27 @@ internal sealed class EditOpRepository(SqliteDatabase database)
         "kitPiece" => EditOpKind.KitPiece,
         _ => throw Diagnostics.ServerErrors.PersistenceLoadFailed("An Edit op", $"unknown kind \"{text}\""),
     };
+
+    private static async Task<IReadOnlyList<EditOperation>> ReadOpsAsync(SqliteCommand command, CancellationToken cancellationToken)
+    {
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        var ops = new List<EditOperation>();
+        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+        {
+            var chunk = new ChunkKey(reader.GetInt32(0), reader.GetInt32(1));
+            Vector3d? position = reader.IsDBNull(6) ? null : PersistedPosition.ToAbsolute(chunk, reader.GetDouble(6), reader.GetDouble(7), reader.GetDouble(8));
+            QuaternionD? rotation = reader.IsDBNull(9) ? null : new QuaternionD(reader.GetDouble(9), reader.GetDouble(10), reader.GetDouble(11), reader.GetDouble(12));
+            ops.Add(EditOpPayloads.FromStored(new EditOperation(
+                chunk,
+                (uint)reader.GetInt64(2),
+                ParseKind(reader.GetString(3)),
+                reader.GetString(4),
+                reader.GetString(5),
+                position,
+                rotation,
+                PersistenceBlobs.DecodeNamed((byte[])reader.GetValue(13)))));
+        }
+
+        return ops;
+    }
 }

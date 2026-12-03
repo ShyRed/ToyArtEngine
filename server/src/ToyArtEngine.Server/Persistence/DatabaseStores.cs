@@ -1,5 +1,7 @@
 using ToyArtEngine.Server.Diagnostics;
+using ToyArtEngine.Server.OpenWorld.Internal;
 using ToyArtEngine.Server.Storage;
+using ToyArtEngine.Server.World;
 
 namespace ToyArtEngine.Server.Persistence;
 
@@ -9,8 +11,27 @@ namespace ToyArtEngine.Server.Persistence;
 /// </summary>
 /// <param name="editOps">The Edit op repository.</param>
 /// <param name="entities">The Entity state repository.</param>
-internal sealed class DatabaseWorldStore(EditOpRepository editOps, WorldEntityRepository entities) : IWorldStore
+/// <param name="editChunks">The per-Chunk Edit Layer state (M13), or null before migration 0004 is wired (tests).</param>
+internal sealed class DatabaseWorldStore(EditOpRepository editOps, WorldEntityRepository entities, EditChunkRepository? editChunks = null) : IWorldStore
 {
+    /// <inheritdoc/>
+    public async Task<ChunkWorldData> LoadChunkAsync(string worldId, ChunkKey chunk, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var ops = await editOps.ListChunkAsync(worldId, chunk, cancellationToken).ConfigureAwait(false);
+            var row = editChunks is null ? null : await editChunks.GetAsync(worldId, chunk, cancellationToken).ConfigureAwait(false);
+            var states = await entities.ListChunkAsync(worldId, chunk, cancellationToken).ConfigureAwait(false);
+            var lastSeq = Math.Max(row?.LastSeq ?? 0, ops.Count > 0 ? ops[^1].Seq : 0);
+            var info = new EditChunkInfo(lastSeq, row?.CompactedThrough ?? 0, ops.Count);
+            return new ChunkWorldData(ops, info, row?.Revision ?? 1, states);
+        }
+        catch (Exception exception) when (exception is not ToyArtException and not OperationCanceledException)
+        {
+            throw ServerErrors.PersistenceLoadFailed($"Chunk {chunk} of Game World \"{worldId}\"", exception.Message);
+        }
+    }
+
     /// <inheritdoc/>
     public async Task<GameWorldData> LoadAsync(string worldId, CancellationToken cancellationToken)
     {

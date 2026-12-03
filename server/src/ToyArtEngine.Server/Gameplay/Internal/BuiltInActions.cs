@@ -30,6 +30,10 @@ internal static class BuiltInActions
             EngineActions.InventoryMove, anyTime, (context, request) => Answer(context.Player.Inventory.Move(request.FromSlot, request.ToSlot, request.Count), new InventoryMoveResult()));
         yield return new BuiltInGameAction<InventoryDiscardRequest, InventoryDiscardResult>(
             EngineActions.InventoryDiscard, anyTime, (context, request) => Answer(context.Player.Inventory.RemoveAt(request.Slot, request.Count), new InventoryDiscardResult()));
+        foreach (var edit in WorldEdits.WorldEditActions.For(room))
+        {
+            yield return edit; // EditKitPiece and EditTerrain (M13 §13.2).
+        }
     }
 
     /// <summary>

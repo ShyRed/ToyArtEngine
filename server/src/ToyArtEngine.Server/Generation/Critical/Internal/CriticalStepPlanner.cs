@@ -14,8 +14,9 @@ internal sealed record PlannedStep(CriticalStep Step, ICriticalGenerator Generat
 
 /// <summary>
 /// Turns a Level Recipe and a request into planned steps (M12 contract §5.3 step 1, §5.4): the
-/// Generator must be registered with the step's version, and every step's params must resolve.
-/// Every problem of every step goes into one TAE8944.
+/// Generator must be registered with the step's version (or the request's pinned version, M13
+/// §14.2), and every step's params must resolve. Every problem of every step goes into one TAE8944;
+/// a pinned version that is not registered fails at once with TAE8955.
 /// </summary>
 internal static class CriticalStepPlanner
 {
@@ -24,7 +25,7 @@ internal static class CriticalStepPlanner
     /// <param name="request">The Chunk, world seed and overrides.</param>
     /// <param name="generators">The registered Generators.</param>
     /// <returns>The steps in Recipe order.</returns>
-    /// <exception cref="CriticalGenerationException">TAE8944 with every problem.</exception>
+    /// <exception cref="CriticalGenerationException">TAE8944 with every problem; TAE8955 for a pinned version that is not registered.</exception>
     public static IReadOnlyList<PlannedStep> Plan(CriticalRecipe recipe, CriticalChunkRequest request, CriticalGeneratorRegistry generators)
     {
         ArgumentNullException.ThrowIfNull(recipe);
@@ -46,25 +47,29 @@ internal static class CriticalStepPlanner
                 continue;
             }
 
-            if (!generators.TryGet(step.Generator, out var generator))
+            if (request.VersionPins is { } pins && pins.TryGetValue(step.Id, out var pinned))
             {
-                problems.Add($"step \"{step.Id}\": no Critical Generator \"{step.Generator}\" is registered{NameSuggestions.Hint(step.Generator, generators.All.Select(known => known.Name))}");
+                // An Open World pin (M13 §14.2): that version or nothing, never a fallback.
+                if (!generators.TryGet(step.Generator, pinned, out var pinnedGenerator))
+                {
+                    throw CriticalGenerationException.From(ServerErrors.PinnedGeneratorVersionMissing(step.Id, step.Generator, pinned));
+                }
+
+                PlanStep(step, pinnedGenerator, chunkSeed, request, problems, planned);
                 continue;
             }
 
-            if (generator.Version != step.GeneratorVersion)
+            if (!generators.TryGet(step.Generator, step.GeneratorVersion, out var generator))
             {
-                problems.Add(string.Create(
-                    CultureInfo.InvariantCulture,
-                    $"step \"{step.Id}\": the Recipe was written for {step.Generator} version {step.GeneratorVersion}; the server has {generator.Version}"));
+                problems.Add(generators.Latest(step.Generator) is { } other
+                    ? string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"step \"{step.Id}\": the Recipe was written for {step.Generator} version {step.GeneratorVersion}; the server has {other.Version}")
+                    : $"step \"{step.Id}\": no Critical Generator \"{step.Generator}\" is registered{NameSuggestions.Hint(step.Generator, generators.LatestVersions.Select(known => known.Name))}");
                 continue;
             }
 
-            var seed = SeedHierarchy.StepSeed(chunkSeed, step.Id);
-            if (CriticalParamResolver.Resolve(generator, step.Id, seed, step.Params, request.Overrides, problems) is { } parameters)
-            {
-                planned.Add(new PlannedStep(step, generator, seed, parameters));
-            }
+            PlanStep(step, generator, chunkSeed, request, problems, planned);
         }
 
         if (problems.Count > 0)
@@ -73,6 +78,15 @@ internal static class CriticalStepPlanner
         }
 
         return planned;
+    }
+
+    private static void PlanStep(CriticalStep step, ICriticalGenerator generator, uint chunkSeed, CriticalChunkRequest request, List<string> problems, List<PlannedStep> planned)
+    {
+        var seed = SeedHierarchy.StepSeed(chunkSeed, step.Id);
+        if (CriticalParamResolver.Resolve(generator, step.Id, seed, step.Params, request.Overrides, problems) is { } parameters)
+        {
+            planned.Add(new PlannedStep(step, generator, seed, parameters));
+        }
     }
 
     /// <summary>

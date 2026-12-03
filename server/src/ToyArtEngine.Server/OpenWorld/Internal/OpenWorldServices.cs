@@ -11,6 +11,7 @@ internal static class OpenWorldServices
     public static void Add(IServiceCollection services)
     {
         ArgumentNullException.ThrowIfNull(services);
+        services.TryAddSingleton<OpenWorldUpgrades>(); // Stream B (§14.3).
         services.TryAddSingleton<IOpenWorlds, OpenWorlds>();
     }
 }

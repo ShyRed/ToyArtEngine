@@ -1,6 +1,7 @@
 using ToyArtEngine.Protocol;
 using ToyArtEngine.Server.Diagnostics;
 using ToyArtEngine.Server.Gameplay;
+using ToyArtEngine.Server.Gameplay.Internal.WorldEdits;
 using ToyArtEngine.Server.Persistence;
 using ToyArtEngine.Server.World;
 
@@ -141,6 +142,12 @@ internal sealed partial class Room
     /// <summary>Sends a new op to every member that has the full Edit Layers; a member without a connection gets them all again later.</summary>
     private void BroadcastEditOp(EditOperation op)
     {
+        if (OpenWorldChunks is { } openWorld)
+        {
+            openWorld.Broadcast(op.Chunk, [op]); // Open World Rooms: only the Chunk's subscribers (M13 §3.3).
+            return;
+        }
+
         var message = new EditOps { WorldId = WorldId, Full = false, Ops = [ToWire(op)] };
         foreach (var member in _members.Values)
         {
@@ -248,6 +255,8 @@ internal sealed partial class Room
             Prefab = op.Prefab,
             Transform = op.Position is { } position ? ToTransform(position, op.Rotation ?? QuaternionD.Identity).ToNet() : null,
             Components = [.. components],
+            Terrain = op.Terrain,
+            KitPiece = op.KitPiece,
         };
     }
 
@@ -290,11 +299,22 @@ internal sealed partial class Room
             return room.ModifyEdit(stableId, components);
         }
 
-        // M13 seed: stream B implements the terrain and Kit Piece edits (§13).
-        public IReadOnlyList<EditOperation> Terrain(TerrainBrush brush) => throw new NotImplementedException("M13: not implemented");
+        public IReadOnlyList<EditOperation> Terrain(TerrainBrush brush)
+        {
+            room.SyncContext.CheckOnRoomThread();
+            return room.TerrainEdit(BrushStrokes.FromMetres(brush));
+        }
 
-        public EditOperation PlaceKitPiece(ChunkKey chunk, KitPieceCell cell) => throw new NotImplementedException("M13: not implemented");
+        public EditOperation PlaceKitPiece(ChunkKey chunk, KitPieceCell cell)
+        {
+            room.SyncContext.CheckOnRoomThread();
+            return room.KitPieceEdit(chunk, KitPieceRules.ToEdit(cell, remove: false))!;
+        }
 
-        public EditOperation? RemoveKitPiece(ChunkKey chunk, KitPieceCell cell) => throw new NotImplementedException("M13: not implemented");
+        public EditOperation? RemoveKitPiece(ChunkKey chunk, KitPieceCell cell)
+        {
+            room.SyncContext.CheckOnRoomThread();
+            return room.KitPieceEdit(chunk, KitPieceRules.ToEdit(cell, remove: true));
+        }
     }
 }
