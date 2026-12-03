@@ -28,6 +28,8 @@ export const BUILT_IN_PANEL_NAMES: readonly string[] = [
   "levels",
   "layers",
   "kitPieces",
+  "terrain",
+  "worldMap",
 ];
 
 /** Everything the editor shows, by kind. */

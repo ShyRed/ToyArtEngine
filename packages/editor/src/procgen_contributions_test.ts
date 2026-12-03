@@ -22,10 +22,11 @@ Deno.test("a session lists the Kit brush, Kit Pieces, the overrides editor and t
   const game = await headlessGame();
   try {
     const { extensions } = sessionInternals(createEditorSession(testHost(game)));
-    assertEquals(extensions.tools.map((tool) => [tool.name, tool.shortcut]), [[
-      "kitBrush",
-      "KeyB",
-    ]]);
+    // The M13 Terrain brush follows the Kit brush (open_world_contributions.ts).
+    assertEquals(extensions.tools.map((tool) => [tool.name, tool.shortcut]), [
+      ["kitBrush", "KeyB"],
+      ["terrainBrush", "KeyT"],
+    ]);
     assertEquals(extensions.panels.some((panel) => panel.name === "kitPieces"), true);
     assertEquals(extensions.fieldEditors.get("recipe.overrides")?.name, "recipeOverrides");
     assertEquals(
