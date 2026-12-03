@@ -1,0 +1,1217 @@
+# M13 runtime API contract
+
+- Status: accepted for implementation; **binding for M13** (milestone [M13 Open World](../roadmap/m13-open-world.md)). Where it disagrees with the M01–M12 contracts, this document wins.
+- Date: 2026-12-03
+- Toolchain: unchanged from M12 (Deno 2.9.5, .NET SDK 11.0.100, MessagePack-CSharp 3.1.12). No new npm or NuGet package.
+
+Several engineers implement M13 against this document **in parallel**. It fixes the Open World
+document setting, the Open World Room on the server (Chunk slots, activation and eviction, Chunk
+requests and their limits, bandwidth), the new Edit Layer ops (terrain deltas, Kit Pieces),
+compaction and resync, Generator Version pinning, the client's Streaming Rings, Chunk lifecycle,
+Floating Origin Recenter, large-coordinate shading, water, mesh and Chunk LOD, asset bundles, the
+editor's terrain brush and map view, the protocol, error codes and test locations. The M01–M12
+contracts stay binding for everything this document does not change. Terms follow
+[CONTEXT.md](../../CONTEXT.md); the terms M13 adds are listed in §19.4.
+
+Approach in one paragraph: **an Open World is a Level that streams.** A Level document with
+`settings.openWorld` describes an Open World (ADR 0086); the server hosts one shared Open World Room
+for it, with up to 64 Players. Every client runs Streaming Rings around its Player (simulate 1,
+render 3, low-detail 6 Chunks) and requests the Chunks it needs by Chunk Key (ADR 0087): full
+Chunks bring Critical Data and the Chunk's Edit Layer and subscribe to later edits; low-detail
+Chunks bring a 17 × 17 terrain summary. The server checks every request against the Player's
+server-known Chunk, activates Chunk slots on demand (Edit Layer and persistent Entities from SQLite,
+Critical Data from the cache) and evicts them 120 s after the last Player left. Clients build each
+Chunk's runtime Entities in a 2 ms per-Frame budget, add colliders only in the simulate ring, hold
+owned Entities at the border of a Chunk that is not ready, and Recenter the Floating Origin to a
+1024 m tile when the Player is 1 km away; every procedural pattern is periodic on that tile
+(ADR 0088). Players build Kit Pieces and editors sculpt terrain through built-in Game Actions; the
+server turns brushes into delta ops, compacts every 256 ops and lets clients resync from their last
+sequence number (ADR 0089). Open Worlds pin the Generator Versions they were created with; upgrades
+are explicit (ADR 0090). Snapshots get relevance tiers and a 16 KB/s send budget (ADR 0091).
+
+How to read the signatures: same rules as M01–M12 (code blocks are the public contract; MUST and
+"fails with TAEnnnn" are binding and tested; **TUNED** numbers live in one named constant).
+
+## Contents
+
+0. Decisions at a glance
+1. Invariants
+2. Packages and file layout
+3. Protocol (`protocol/schema.ts`, version 4)
+4. Level format v5: `settings.openWorld`
+5. Streaming Rings and the frame budget (`@toyart/world`)
+6. Floating Origin, Recenter and large-coordinate shading (WLD-07, REN-07, PHY-16, PROC-18)
+7. Client Chunks: requests, stores, Edit Layers (NET-07, NET-23, WLD-11)
+8. Engine: Chunk lifecycle, composition, physics streaming, stalls, `game.openWorld`
+9. Asset bundles and streaming (AST-11)
+10. Render: water, mesh LOD, Chunk LOD (REN-17, REN-19, WLD-10)
+11. Server: the Open World Room (SRV-07, NET-07, NET-16, SRV-35, SRV-32)
+12. Server: Chunk requests, summaries and limits (NET-23, SEC-17)
+13. Server: edits, quotas, compaction and resync (PROC-31, SEC-18, EDT-10)
+14. Server: Generator Version pinning and upgrades (PROC-32)
+15. Server: bandwidth (NET-19)
+16. Editor: terrain brush and map view (EDT-10, EDT-21)
+17. Apps, template, tools and CI
+18. Errors, logging, metrics
+19. Tests and exit criteria; streams, ADRs, doc updates, terms
+20. Deferred
+
+---
+
+## 0. Decisions at a glance
+
+| Question            | Decision                                                                                                                                                                                  |
+| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Open World document | Level format v5: `settings.openWorld = { rings, bounds, seaLevel } \| null`; `chunk` is the home Chunk; `settings.recipe` is required and runs per Chunk (ADR 0086)                       |
+| Host                | One shared Open World Room per Open World Level (join, quick join and create all land in it), seat limit `MaxPlayersPerWorld` (64); Rooms keep 8 (NET-16)                                 |
+| Server Chunks       | Chunk slots in the Room: Loading → Active → Idle → evicted after `OpenWorld:ChunkEvictAfter` (120 s); per-Chunk loads of Edit Layer and persistent Entities, Critical Data from the cache |
+| Requests            | `ChunkRequest` (≤ 32 wants: Chunk, `full`/`low`, `now`/`ahead`, known revision and edit seq), `ChunkRelease`; refused outside bounds, beyond low-detail radius + 1, or past 32 queued     |
+| Replies             | `full`: `CriticalData` (unless the known revision is current) + `ChunkEdits`, and a subscription; `low`: `ChunkSummary` (terrain at 17 × 17 with edits, `TerrainData` encoding)           |
+| Rings (client)      | simulate 1, render 3, low-detail 6 (Chebyshev, from a ring centre that moves when the Player is 16 m past its Chunk); per-Frame activation budget 2 ms (PERF-10)                          |
+| Recenter            | `engine.recenter` first in `preTick`: beyond 1000 m in x or z, origin → focus rounded to 1024 m (x, z), y 0; physics shifts in the same Tick, render in the next Frame (ADR 0088)         |
+| Shading             | Procedural patterns in world-like space are periodic with `FLOATING_ORIGIN_TILE_M` (1024 m); a scan test bans raw `positionWorld` noise                                                   |
+| Composition         | per Chunk: Critical Data + Edit Layer → runtime Entities; colliders only in the simulate ring; low-detail Chunks draw a summary terrain only; Chunk LOD by ring distance                  |
+| Stalls              | owned bodies entering a Chunk without colliders are held at its border (soft wall), the Chunk is re-requested `now`, a loading hint shows after 300 ms (WLD-17)                           |
+| Edits               | built-in Game Actions `EditKitPiece` (112), `EditTerrain` (113); permission `OpenWorld:EditPermission`, quota 10 edits/s per Account; ops `kitPiece`, `terrain` (sparse mm deltas)        |
+| Compaction, resync  | every 256 ops per Chunk; fold place/remove, modify into place, sum terrain deltas, last Kit Piece per cell; `compactedThrough`; resync from `knownEditSeq` or `reset` (ADR 0089)          |
+| Version pinning     | registry by (name, version); `world_generator_pins`, `chunk_generator_pins`; `POST /api/worlds/{worldId}/upgrade`; Rooms pin their content revision at start (ADR 0090)                   |
+| Bandwidth           | tiers: distance ≤ 1 every Tick, 2 every 2nd, ≥ 3 every 4th; token bucket 16 KB/s per member, 1 s burst, nearest first; ≤ 4 Chunk replies per member per Tick (ADR 0091)                   |
+| Water, LOD          | `water` Component (depth bands, foam, waves, sky reflection on `high`), camera-following sea at `seaLevel`; imported `_LOD1`/`_LOD2` meshes; generated `context.lod`; Chunk LOD by ring   |
+| Bundles             | `AssetLoadQueue` with priorities `visible` > `near` > `prefetch`, 4 concurrent loads, progress per bundle; one bundle per Chunk; prefetch the next ring ahead of the Player               |
+| Editor              | Terrain brush tool (raise, lower, smooth, flatten, paint) sending `EditTerrain` at ≤ 10/s; World Map panel (Chunk states, Edit Layer counts, teleport, upgrade)                           |
+
+### 0.1 Checks the design rests on
+
+- `transform` already holds float64 World Positions; the `floatingOrigin` Resource
+  (`{ position, version }`) exists and the physics plugin already shifts every body and static
+  collider when `version` changes (`packages/physics/src/sync/origin_shift.ts`). Nothing moves the
+  origin yet.
+- `NetTransform` already carries the Chunk Key plus Chunk-local millimetres, so replicated precision
+  does not depend on the distance from the World origin (NET-10). Chunk Keys reach ±2^25.
+- Edit ops already have a per-Chunk sequence number, the `terrain` and `kitPiece` kinds are reserved
+  in `EditOpKind` and the `edit_ops.kind` CHECK, and persistent Entities are stored with their Chunk
+  Key (M10 §10.2), so per-Chunk loading needs queries, not a new schema for those tables.
+- The Critical Data cache is keyed per (world, Chunk, Recipe, step) with generator, version, seed and
+  input hash (M12 §6); the generation service already has `Now` and `Ahead` priorities and
+  in-flight sharing.
+- `terrain@1` noise is border-aware (`generatorSeed(worldSeed, generator)`), so neighbouring Chunks
+  meet without seams; 1,000 km is 1e9 mm, inside int32.
+- The client `criticalData` store is already keyed by Chunk; `SpatialIndex` and `ChunkIndex` exist
+  on both sides.
+
+### 0.2 Considered and not adopted
+
+A separate Open World document and host (ADR 0086); server-pushed rings and full data for
+low-detail Chunks (ADR 0087); an origin uniform with split positions, exact-focus Recenters
+(ADR 0088); client-run brushes, full height grids per edit (ADR 0089); always-newest Generator
+Versions (ADR 0090); explicit Snapshot acknowledgements, permessage-deflate (ADR 0091); impostors for
+far Chunks (§20); per-Quality ring radii (M18 decides `low`).
+
+---
+
+## 1. Invariants
+
+1. M01–M12 invariants hold. Every M01–M12 test, Input Recording, Visual Baseline and allocation gate
+   passes unchanged. No Reference Level gains `settings.openWorld`.
+2. A Level without `settings.openWorld` behaves exactly as in M12: one Chunk, no `ChunkRequest`, no
+   Streaming Rings, no Recenter (its Player never gets 1 km away; the code path is the same).
+3. **World Positions never change on a Recenter.** Only the origin, physics poses and render state
+   move; `game.stateHash()` is unchanged by a Recenter.
+4. The Room thread never touches SQLite, never generates and never waits (M10 invariant 5): Chunk
+   loads, saves, compaction writes and generation run elsewhere and arrive as Room commands.
+5. Clients never run a brush, a critical step or a compaction; they apply ops in sequence order.
+6. A Chunk the server evicted and reactivated is identical (Entities, Edit Layer, Critical Data) to
+   the Chunk before eviction, apart from non-persistent Entities, which are gone.
+7. A Generator Version bump alone never changes an existing Open World Chunk (§14).
+8. Every procedural pattern sampled in world-like space is periodic with 1024 m (§6.4).
+9. Collision still comes from Critical Data and Edit Layer ops only (ADR 0085); low-detail Chunks
+   have no colliders.
+
+---
+
+## 2. Packages and file layout
+
+No new package.
+
+| Path                                                                                                                                                                 | Stream | Contents                                                                          |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ | --------------------------------------------------------------------------------- |
+| `protocol/schema.ts`, `protocol/protocol.lock.json`, generated `*.g.ts`/`*.g.cs`                                                                                     | Seed   | protocol v4 (§3); `deno task codegen` output                                      |
+| `packages/world/src/level/` (format v5, migration, `open_world_setting.ts`, schema)                                                                                  | Seed   | §4                                                                                |
+| `packages/world/src/streaming/`, `packages/world/src/origin/`                                                                                                        | C      | rings, ring centre, streamer, frame budget, bounds (§5), origin helpers (§6.1)    |
+| `packages/net/src/open_world/`, `packages/net/src/replication/edit_ops_apply.ts`                                                                                     | C      | `RealtimeChunks`, summary store, Edit Layer store, op application and resync (§7) |
+| `packages/assets/src/streaming/`                                                                                                                                     | C      | `AssetLoadQueue`, bundles (§9)                                                    |
+| `packages/engine/src/open_world/`, `packages/engine/src/critical/` (multi-Chunk)                                                                                     | D      | Recenter, lifecycle, composition, stalls, `game.openWorld`, automation (§6.2, §8) |
+| `packages/physics/src/` (streamed collider timing, freeze helper)                                                                                                    | D      | §8.4                                                                              |
+| `packages/render/src/backend/` origin-shift files (frame work, static chunks, particles, trails, decals, debug pass)                                                 | D      | §6.3                                                                              |
+| `packages/render/src/backend/materials/**`, `packages/render/src/water/`, `packages/render/src/lod/`, `generated/generated_vertex.ts`, `generated/recipe_content.ts` | E      | periodic shading, water, mesh LOD, Chunk LOD draw (§6.4, §10)                     |
+| `packages/procgen/**` (`context.lod`, dressing from summaries, Generation Pool job timing)                                                                           | E      | §10.2, §8.6                                                                       |
+| `packages/assets/src/import/**` (`_LOD` meshes)                                                                                                                      | E      | §10.2                                                                             |
+| `packages/editor/src/terrain_brush/`, `packages/editor/src/world_map/`, `packages/engine/src/editor/editor_host.ts`                                                  | F      | §16                                                                               |
+| `server/src/ToyArtEngine.Server/OpenWorld/` (public API + `Internal/`)                                                                                               | Seed/A | public types (Seed), Chunk slots, requests, summaries, endpoints (A)              |
+| `server/src/ToyArtEngine.Server/Rooms/Room.OpenWorld*.cs`, `RoomManager.cs`, `SnapshotBuilder.cs`, `Room.Interest.cs`                                                | A      | §11, §12, §15                                                                     |
+| `server/src/ToyArtEngine.Server/Realtime/RealtimeConnection.OpenWorld.cs`                                                                                            | A      | `ChunkRequest`/`ChunkRelease` dispatch                                            |
+| `server/src/ToyArtEngine.Server/Gameplay/EditLayers.cs`, `Gameplay/Internal/WorldEdits/`, `Rooms/Room.EditLayers*.cs`, `Rooms/Room.WorldEdits.cs`                    | B      | §13                                                                               |
+| `server/src/ToyArtEngine.Server/Persistence/`, `Storage/` (repositories, `Migrations/0004_open_world.sql`)                                                           | B      | §13.6, §14.2                                                                      |
+| `server/src/ToyArtEngine.Server/Generation/Critical/Internal/` (registry, planner, janitor, pins, upgrade)                                                           | B      | §14                                                                               |
+| `server/tests/ToyArtEngine.Server.Tests/OpenWorld/`                                                                                                                  | A, B   | `Hosting/`, `Requests/`, `Bandwidth/` (A); `Edits/`, `Pins/` (B)                  |
+| `apps/sandbox/` (Level, Recipe, e2e), `templates/`, `tools/`, `.github/workflows/ci.yml`, `docs/`                                                                    | G      | §17, §19.3                                                                        |
+
+The Seed stage writes, before any stream starts: protocol v4 and its generated code (§3), Level
+format v5 with migration, fixture and JSON Schema and the server's `LevelInfo.OpenWorld` (§4), the
+public TS types of §5, §7.1 and §8.5 with `throw new Error("M13: not implemented")` bodies where
+logic is needed, the `water` Component and `criticalInput` v2 definitions (§10.1, §8.3), the public
+C# types of §11.4, §13.1 and §14.3 with `NotImplementedException` bodies, the internal seams of §11.5,
+`OpenWorldOptions` and `Realtime:Bandwidth` options with validation (§11.3, §15), the Room command
+records (`RoomCommand.OpenWorld.cs`) and `partial void` hooks in `Room.cs`, and every error code of
+§18 with its catalog entry and `docs/errors.md` text. Files over ~300 lines are split (DEV-06). Every
+public symbol has a doc comment (XML docs in C#).
+
+### 2.1 Implementation notes
+
+(Filled in at integration.)
+
+---
+
+## 3. Protocol (`protocol/schema.ts`, version 4)
+
+`protocolVersion = 4`. Ids, fields and enum members stay append-only (M09 rules); the lock file is
+updated by `deno task codegen`.
+
+### 3.1 Enums (new)
+
+```ts
+ChunkDetail = enumType("ChunkDetail", "What a Chunk request asks for.", ["full", "low"]);
+ChunkPriority = enumType("ChunkPriority", "How urgently a Chunk is needed.", ["now", "ahead"]);
+ChunkRefusalReason = enumType("ChunkRefusalReason", "Why a Chunk request was refused.", [
+  "notOpenWorld",
+  "outOfBounds",
+  "outOfRange",
+  "queueFull",
+  "unavailable",
+]);
+TerrainBrushMode = enumType("TerrainBrushMode", "A terrain brush.", [
+  "raise",
+  "lower",
+  "smooth",
+  "flatten",
+  "paint",
+]);
+```
+
+### 3.2 Structs (new and appended)
+
+```ts
+ChunkWant { chunkX: int32, chunkZ: int32, detail: ChunkDetail, priority: ChunkPriority,
+            knownRevision: uint32 /* 0 = none */, knownEditSeq: uint32 /* 0 = none */ }
+ChunkRef  { chunkX: int32, chunkZ: int32 }
+OpenWorldInfo {                      // what the server enforces for this Open World
+  homeChunkX: int32, homeChunkZ: int32,
+  simulateRadius: int32{0..16}, renderRadius: int32{0..16}, lowDetailRadius: int32{0..16},
+  bounded: bool, minChunkX: int32, minChunkZ: int32, maxChunkX: int32, maxChunkZ: int32,
+  requestSlack: int32{0..4}, maxQueuedRequests: int32{1..1024},
+  editsPerSecond: int32{0..1000}, canEdit: bool,
+}
+TerrainEditDelta {                   // one Chunk's part of a brush (§13.3)
+  samples: int32{2..129},            // 65
+  heightIndices: array(int32{0..16640}, 4225),   // ascending, unique
+  heightDeltasMm: array(int32, 4225),            // same length; adds to the generated height
+  materialIndices: array(int32{0..16640}, 4225), // ascending, unique
+  material: string(32),              // the material painted at materialIndices ("" when none)
+}
+KitPieceEdit {
+  kit: string(128),                  // Kit Set name (kitPiece Generator Preset)
+  cellSizeMm: int32{250..8000}, layerHeightMm: int32{100..8000},
+  x: int32{-4096..4095}, y: int32{-4096..4095}, z: int32{-4096..4095}, // cell in the Chunk (x, z ≥ 0, < 64 m / cell size)
+  piece: string(16),                 // "auto" or a Kit Piece kind
+  rotation: int32{0..3},
+  remove: bool,
+}
+EditOpRef { chunkX: int32, chunkZ: int32, seq: uint32{min 1} }
+
+RoomInfo  += openWorld: bool                         // appended
+EditOp    += terrain: optional(TerrainEditDelta), kitPiece: optional(KitPieceEdit)   // appended
+```
+
+### 3.3 Messages (new and appended)
+
+| Id | Name         | Direction | Fields                                                                                                                                           |
+| -- | ------------ | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 11 | RoomJoined   | toClient  | `+ openWorld: optional(OpenWorldInfo)` (appended; present in an Open World Room)                                                                 |
+| 35 | ChunkRequest | toServer  | `wants: array(ChunkWant, 32)`                                                                                                                    |
+| 36 | ChunkRelease | toServer  | `chunks: array(ChunkRef, 512)`                                                                                                                   |
+| 37 | ChunkRefused | toClient  | `chunkX, chunkZ: int32, detail: ChunkDetail, reason: ChunkRefusalReason, code: string(16)`                                                       |
+| 38 | ChunkSummary | toClient  | `worldId: string(128), level: string(128), chunkX, chunkZ: int32, revision: uint32{min 1}, editSeq: uint32, terrain: CriticalOutput`             |
+| 39 | ChunkEdits   | toClient  | `worldId: string(128), chunkX, chunkZ: int32, reset: bool, fromSeq: uint32, lastSeq: uint32, compactedThrough: uint32, ops: array(EditOp, 4096)` |
+
+- `CriticalData` (31) and `CriticalUnavailable` (32) carry Open World Chunks unchanged: `level` is the
+  Open World Level key, `revision` the Chunk's revision (starts at 1, +1 per upgrade or Live Preview).
+- `ChunkEdits`: the ops with `seq > fromSeq` (or the whole compacted layer when `reset`), in seq
+  order; more than 4096 ops go in several messages, only the first has `reset`, all carry the same
+  `lastSeq`. A Chunk with no ops answers one message with no ops.
+- Live ops after the subscription go in `EditOps` (27, `full: false`), only to members subscribed to
+  the op's Chunk (Rooms on Levels: every member, as in M10).
+
+### 3.4 Built-in Game Actions (engine tags 100–199)
+
+```ts
+EditKitPiece = gameAction(112, "EditKitPiece", "Place or remove one Kit Piece cell in a Chunk.", {
+  request: { chunkX: "int32", chunkZ: "int32", edit: KitPieceEdit },
+  result: { op: EditOpRef },
+});
+EditTerrain = gameAction(113, "EditTerrain", "Run a terrain brush on the Game World.", {
+  request: {
+    mode: TerrainBrushMode,
+    chunkX: "int32", chunkZ: "int32",          // brush centre: Chunk Key ...
+    xMm: int32{0..64000}, zMm: int32{0..64000}, // ... and Chunk-local position
+    radiusMm: int32{250..32000},
+    strengthMm: int32{0..10000},  // raise/lower: height change at the centre per application;
+                                  // smooth/flatten: 0..1000 per mille of the way to the target
+    targetMm: "int32",            // flatten: absolute target height; ignored otherwise
+    material: string(32),         // paint: material name; "" otherwise
+  },
+  result: { ops: array(EditOpRef, 9) },
+});
+```
+
+---
+
+## 4. Level format v5: `settings.openWorld`
+
+`packages/world/src/level/open_world_setting.ts`:
+
+```ts
+/** Streaming Ring radii in Chunks (Chebyshev), 0 ≤ simulate ≤ render ≤ lowDetail ≤ 16. */
+export interface StreamingRingRadii {
+  readonly simulate: number;
+  readonly render: number;
+  readonly lowDetail: number;
+}
+/** Inclusive Chunk Key range; min ≤ max per axis. */
+export interface ChunkBounds {
+  readonly minX: number;
+  readonly minZ: number;
+  readonly maxX: number;
+  readonly maxZ: number;
+}
+/** A Level's settings.openWorld: the Level is an Open World (ADR 0086). */
+export interface OpenWorldSetting {
+  readonly rings: StreamingRingRadii; // default { simulate: 1, render: 3, lowDetail: 6 }
+  readonly bounds: ChunkBounds | null; // default null (unbounded)
+  readonly seaLevel: number | null; // m; a camera-following water surface at this height; default null
+}
+export const DEFAULT_STREAMING_RINGS: StreamingRingRadii;
+/** Fills defaults; TAE7503 for invalid radii, bounds, a non-finite sea level, or a Level without settings.recipe. */
+export function readOpenWorldSetting(level: LevelDocument): OpenWorldSetting | null;
+```
+
+- `LevelSettings.openWorld?: OpenWorldSetting | null`; format version 5; migration `level_v4_to_v5.ts`
+  (no data change) with a fixture; JSON Schema regenerated. All shipped Level documents are rewritten
+  to v5 with `deno task assets:import --migrate` (stream G).
+- The home Chunk is the Level's `chunk`; it must lie inside `bounds` (TAE7503).
+- C#: `LevelInfo.OpenWorld` (`OpenWorldSettings? OpenWorld`, record with `Rings`, `Bounds`,
+  `SeaLevel`), parsed by `LevelDocumentParser`; a malformed setting makes the Level invalid (TAE8944
+  with the field path, as M12 does for `settings.recipe`).
+
+---
+
+## 5. Streaming Rings and the frame budget (`@toyart/world`, `src/streaming/`)
+
+```ts
+export type ChunkState = "unloaded" | "lowDetail" | "render" | "simulate";
+/** Ring centre hysteresis, m (TUNED). */
+export const RING_HYSTERESIS_M = 16;
+/** Main-thread Chunk activation budget per Frame, ms (PERF-10, TUNED). */
+export const STREAMING_FRAME_BUDGET_MS = 2;
+
+/** The Chunk the rings are centred on; moves to the Player's Chunk once the Player is more than hysteresisM outside the current one. */
+export class RingCenter {
+  constructor(hysteresisM?: number);
+  /** True when the centre moved. */
+  update(position: Readonly<{ x: number; z: number }>): boolean;
+  /** Jumps to the position's Chunk (teleports, first placement). */
+  reset(position: Readonly<{ x: number; z: number }>): void;
+  readonly key: ChunkKey;
+}
+
+export interface ChunkTransition {
+  readonly key: ChunkKey;
+  readonly from: ChunkState;
+  readonly to: ChunkState;
+}
+
+/** Desired Chunk states around a moving Player (WLD-09, WLD-18). */
+export class ChunkStreamer {
+  constructor(options?: {
+    readonly rings?: StreamingRingRadii;
+    readonly bounds?: ChunkBounds | null;
+    readonly hysteresisM?: number;
+  });
+  /** Writes the state changes since the last call into out (reused objects), returns the count. */
+  update(position: Readonly<Vec3>, out: ChunkTransition[]): number;
+  teleport(position: Readonly<Vec3>, out: ChunkTransition[]): number;
+  stateOf(key: ChunkKey): ChunkState;
+  readonly center: ChunkKey;
+  readonly rings: StreamingRingRadii;
+  readonly bounds: ChunkBounds | null;
+  /** Clamps a position into the bounds' soft border (the bounds rectangle shrunk by 0.5 m). */
+  clampToBounds(position: Vec3): boolean;
+}
+
+/** Times work units against a per-Frame budget. */
+export class FrameBudget {
+  constructor(budgetMs?: number, now?: () => number);
+  begin(carriedMs?: number): void; // carriedMs: work done elsewhere for this Frame (physics colliders)
+  hasTime(): boolean;
+  /** Records one finished unit. */
+  spend(ms: number): void;
+  end(): void;
+  readonly stats: Readonly<FrameBudgetStats>;
+}
+export interface FrameBudgetStats {
+  frames: number;
+  lastMs: number;
+  maxMs: number;
+  p95Ms: number; // over the last 600 Frames
+  overBudgetFrames: number; // Frames that started a unit after the budget was spent (must stay 0)
+}
+```
+
+- Desired state of a Chunk: Chebyshev distance `d` from the centre; `d ≤ simulate` → `simulate`,
+  `d ≤ render` → `render`, `d ≤ lowDetail` → `lowDetail`, else `unloaded`; outside `bounds` always
+  `unloaded`.
+- `update` orders transitions: upgrades first (to `simulate`, then `render`, then `lowDetail`), each
+  by distance ascending, then downgrades. No allocation in the steady state (alloc gate).
+- A Frame runs units while `hasTime()`; a unit is never split, so units must stay well under 2 ms
+  (§8.2). `overBudgetFrames` counts a scheduler bug, not a slow unit.
+
+---
+
+## 6. Floating Origin, Recenter and large-coordinate shading
+
+### 6.1 Helpers (`@toyart/world`, `src/origin/`; constant in `@toyart/core`)
+
+```ts
+// @toyart/core
+/** Recenters snap to multiples of this, m; procedural patterns are periodic with it (ADR 0088). */
+export const FLOATING_ORIGIN_TILE_M = 1024;
+
+// @toyart/world
+export interface FloatingOriginOptions {
+  readonly threshold?: number; // m, default 1000; > 0 and ≥ tile / 2
+  readonly tile?: number; // m, default FLOATING_ORIGIN_TILE_M; a positive multiple of 64
+}
+/** The new origin for a focus, or null when no Recenter is due. Pure. */
+export function recenterTarget(
+  origin: Readonly<Vec3>,
+  focus: Readonly<Vec3>,
+  options?: FloatingOriginOptions,
+): Vec3 | null;
+/** out = world − origin (render and physics space). */
+export function toLocalPosition(out: Vec3, world: Readonly<Vec3>, origin: Readonly<Vec3>): Vec3;
+export function toWorldPosition(out: Vec3, local: Readonly<Vec3>, origin: Readonly<Vec3>): Vec3;
+```
+
+`recenterTarget` returns `{ x: round(focus.x / tile) · tile, y: 0, z: round(focus.z / tile) · tile }`
+when `|focus.x − origin.x| > threshold` or `|focus.z − origin.z| > threshold`, else null.
+
+### 6.2 Engine (`packages/engine/src/open_world/recenter.ts`)
+
+- `createGame({ floatingOrigin?: FloatingOriginOptions })`; invalid options fail with TAE9024.
+- System `engine.recenter` (phase `preTick`, before every other `preTick` System): focus =
+  `game.openWorld.focus` when set, else the first locally simulated Entity with a
+  `characterController` that is not a Remote Copy, else the active camera's Entity. When
+  `recenterTarget` returns a target, it writes the `floatingOrigin` Resource (`position` = target,
+  `version + 1`) and emits the event `engine.recentered` (`{ from: Vec3; to: Vec3; version }`).
+  At most one Recenter per Tick. The Level code path is the same; it simply never triggers.
+- Physics (PHY-16) shifts in the same Tick's `physics.sync` (existing); a test checks velocities,
+  sleeping state and contacts survive a 20 km and a 1,000 km Recenter (stream D).
+
+### 6.3 Render (REN-07, stream D)
+
+In the first Frame that sees a new `version`, every render object shows the same World Position as
+before: meshes and skinned meshes, instanced and static batches (`static_chunks.ts` re-places from
+the new origin), world-space particles and trails (shifted by `old − new`), decals, lights and
+shadow camera, water, debug draw, the editor's gizmos and grid. A render test (`recenter_render_test.ts`)
+compares every object's render-space matrix before and after a Recenter (difference = the delta,
+float32 tolerance 1e-3 m) for each kind above.
+
+### 6.4 Large-coordinate shading (PROC-18, stream E)
+
+- `packages/render/src/backend/materials/periodic.ts`: TSL helpers `periodicNoise(position, frequency)`,
+  `periodicFractalNoise(...)` and `periodicPhase(position, wavelength)` whose result is periodic in
+  x and z with `FLOATING_ORIGIN_TILE_M` (lattice coordinates wrapped modulo `tile · frequency`;
+  frequencies are rounded so `tile · frequency` is an integer). Every detail recipe, the placeholder
+  checker, wind sway (`generated_vertex.ts`, tufts) and water waves that sample `positionWorld`
+  (render space) use them.
+- Test `large_coordinate_shading_test.ts`: a scan of `packages/render/src/**` and
+  `packages/procgen/src/**` fails on `positionWorld` used outside an allowlist (the periodic
+  helpers, fog's `.y`, sky's direction) with the file and line; a CPU twin of `periodicNoise` checks
+  `f(p) = f(p + 1024 · (i, 0, k))` for integer i, k and continuity across the tile border.
+
+---
+
+## 7. Client Chunks: requests, stores, Edit Layers (`@toyart/net`, `src/open_world/`)
+
+### 7.1 Requests
+
+```ts
+export interface ChunkWantInput {
+  readonly key: ChunkKey;
+  readonly detail: "full" | "low";
+  readonly priority: "now" | "ahead";
+}
+/** Chunk requests of one connection (client.chunks). */
+export class RealtimeChunks {
+  /** Queues wants; sent at most once per Frame, ≤ 32 per message, deduplicated, "now" first. */
+  request(wants: readonly ChunkWantInput[]): void;
+  release(keys: readonly ChunkKey[]): void;
+  /** Requests sent and not answered yet; never above MAX_OUTSTANDING_CHUNK_REQUESTS. */
+  readonly outstanding: number;
+  /** Known revision and last edit seq of a Chunk (resync), or null. */
+  known(key: ChunkKey): { readonly revision: number; readonly editSeq: number } | null;
+  /** The server's Open World limits from RoomJoined, or null outside an Open World Room. */
+  readonly info: OpenWorldInfoData | null;
+  /** Debug and e2e: ignore replies for a Chunk while on (simulates a stall, WLD-17). */
+  withhold(key: ChunkKey, on: boolean): void;
+}
+export const MAX_OUTSTANDING_CHUNK_REQUESTS = 24; // TUNED, below the server's 32
+```
+
+- `RealtimeClient` gains `readonly chunks: RealtimeChunks`; messages `ChunkRefused`, `ChunkSummary`,
+  `ChunkEdits` are dispatched to it and emitted to `client.on`.
+- On resume and on rejoining the Room, every Chunk the client still wants is re-requested with its
+  `known` revision and edit seq; the server answers only what changed (§12.3). A refusal logs TAE8121
+  (warning, rate-limited per reason) and marks the Chunk `refused` until the ring centre moves.
+
+### 7.2 Stores (Resources)
+
+- `criticalData` (M12) holds full Chunks by key with a revision per Chunk; Chunks released by the
+  client stay in an LRU of 64 (TUNED) so a return trip needs no new download.
+- `chunkSummaries` (new, `ChunkSummaryStore`): low-detail `TerrainField`s (17 samples) by key, with
+  revision and edit seq.
+- `editLayers` (new, `EditLayerStore`), per Chunk:
+  ```ts
+  export interface ChunkEditLayer {
+    readonly key: ChunkKey;
+    readonly lastSeq: number;
+    readonly compactedThrough: number;
+    readonly opCount: number;
+    /** Sum of terrain deltas per sample, mm (65² Int32Array), or null without terrain ops. */
+    readonly heightDeltasMm: Int32Array | null;
+    /** Painted material name per sample index. */
+    readonly paintedMaterials: ReadonlyMap<number, string>;
+    /** Kit Grid cells per (kit, cell size, layer height) key "kit|cellMm|layerMm", sorted (y, z, x). */
+    readonly kitCells: ReadonlyMap<string, readonly KitCellData[]>;
+    /** Increments on every applied op or reset. */
+    readonly version: number;
+  }
+  export class EditLayerStore {
+    get(key: ChunkKey): ChunkEditLayer | null;
+    /** The Chunk's terrain with its edits applied; cached per (critical revision, layer version). */
+    editedTerrain(key: ChunkKey, terrain: TerrainField): TerrainField;
+    chunks(out?: ChunkEditLayer[]): ChunkEditLayer[];
+  }
+  ```
+- Applying ops (`edit_ops_apply.ts`): ops of a Chunk apply strictly in seq order; a gap (an op with
+  `seq > lastSeq + 1`) logs TAE8122, drops the op and re-requests the Chunk `full` with its known seq.
+  `terrain` adds deltas and paints; `kitPiece` sets or removes the cell; `place`/`remove`/`modify`
+  keep M10 behaviour. `ChunkEdits{reset}` clears the Chunk's layer first. Rooms on Levels keep
+  M10's `EditOps{full}` path.
+
+---
+
+## 8. Engine: Chunk lifecycle, composition, physics streaming, stalls (`packages/engine/src/open_world/`)
+
+### 8.1 Activation
+
+- The engine Plugin starts the Open World path when the current Level has `settings.openWorld` and
+  the client is in that Level's Room (`RoomJoined.openWorld` present). Offline, it logs TAE9025 once,
+  builds the home Chunk as M12 does (TAE9021 for its Critical Data) and streams nothing.
+- System `engine.openWorldStreaming` (phase `postRender`, after `engine.settingsSave`, before
+  `engine.criticalContent`): updates the `ChunkStreamer` from the focus, sends requests (`now` for
+  the simulate ring, `ahead` otherwise; `full` for simulate and render, `low` for low-detail),
+  releases Chunks leaving all rings, and runs activation units under a `FrameBudget` of
+  `STREAMING_FRAME_BUDGET_MS`. `engine.criticalContent` keeps handling Levels and leaves Open World
+  Chunks to this System.
+
+### 8.2 Units and composition (WLD-11)
+
+Each Chunk's runtime Entities carry the Component `streamedChunk` (`{ x, z, detail }`, runtime only,
+never saved) and a name prefix `"chunk x,z "`. Units, each a few hundred microseconds:
+
+| Unit            | When                                   | Does                                                                                                                                                           |
+| --------------- | -------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `lowTerrain`    | summary arrived, desired ≥ `lowDetail` | one Recipe Entity with `criticalInput{ detail: "low" }` (dressing only, from the 17-sample summary)                                                            |
+| `fullContent`   | full data arrived, desired ≥ `render`  | the M12 builders for that Chunk without colliders: Recipe Entity (`detail: "full"`), proxies' visuals, layout Kit Grids, Edit Layer Kit Grids, `place` Prefabs |
+| `colliders`     | desired = `simulate`, content built    | heightfield (edited terrain), proxy colliders, wall boxes, Kit Grid colliders of that Chunk                                                                    |
+| `dropColliders` | desired < `simulate`                   | removes them; freezes bodies (§8.4)                                                                                                                            |
+| `dropContent`   | desired < `render`                     | despawns full content; the low terrain is rebuilt from full data if no summary exists                                                                          |
+| `unload`        | desired = `unloaded`                   | despawns everything of the Chunk                                                                                                                               |
+| `rebuild`       | new revision or Edit Layer version     | rebuilds what the Chunk's state needs (terrain edits change the heightfield and the dressing)                                                                  |
+
+Building a Chunk's colliders, including the Rapier body creation in the next `physics.sync`, counts
+toward the Frame's budget: physics reports the time it spent creating and removing colliders of
+Entities with `streamedChunk` (`physicsStats().streamedColliderMs`), and the next Frame's budget
+`begin` takes it as carried time. At most one `colliders` unit runs per Frame.
+
+### 8.3 `criticalInput` v2
+
+`criticalInput` gains `detail: "full" | "low"` (default `"full"`), version 2 with a migration and
+fixture. `low` makes `runRecipe` run only `terrainDressing` steps (with `context.lod = 2`, §10.2)
+and skip every scatter, plant, rock and Kit step.
+
+### 8.4 Physics streaming (PHY-24)
+
+- Static colliders of a Chunk exist only while it is `simulate` (`colliders`/`dropColliders` units).
+- When a Chunk leaves `simulate`, every locally simulated dynamic body in it is frozen (sleeping and
+  locked) until the Chunk is `simulate` again; owned networked non-character Entities in it are
+  released (`ReleaseOwnership`), so the server holds their last accepted state.
+- `@toyart/physics` exports `freezeBody(world, entity, frozen: boolean)` and
+  `physicsStats(world).streamedColliderMs` (last Tick, ms).
+
+### 8.5 Stalls (WLD-17)
+
+System `engine.openWorldHold` (phase `postTick`, after `physicsWriteback`, before `core.hierarchy`):
+for every locally simulated Entity with a dynamic body or `characterController` whose new position
+lies in a Chunk without built colliders, it moves the Entity back to the last position inside a
+Chunk with colliders, clamped 0.05 m inside the shared border, zeroes the velocity component toward
+the missing Chunk (a soft wall, never a fall), re-requests that Chunk `now` and counts a stall.
+After 300 ms of holding, the Overlay shows `[data-toyart-loading-hint]` with the String Table key
+`engine.openWorld.loadingHint` (non-blocking, `aria-live="polite"`); it hides when no Entity is held.
+A hold longer than 10 s logs TAE9027 once per Chunk. The M12 spawn hold covers the home Chunk.
+
+The same System clamps owned Entities into the bounds' soft border (WLD-18).
+
+### 8.6 `game.openWorld` (`GameOpenWorldFacade`)
+
+```ts
+export interface OpenWorldChunkInfo {
+  readonly key: ChunkKey;
+  readonly state: ChunkState; // built state
+  readonly desired: ChunkState;
+  readonly data: "none" | "requested" | "low" | "full" | "failed" | "refused";
+  readonly revision: number;
+  readonly editSeq: number;
+  readonly editOps: number;
+  readonly colliders: boolean;
+  readonly stalled: boolean;
+  readonly generationMs: number | null; // cosmetic generation of its Recipe Entity (worker)
+}
+export interface OpenWorldStats {
+  readonly origin: Readonly<Vec3>;
+  readonly recenters: number;
+  readonly activation: Readonly<FrameBudgetStats>;
+  readonly generation: { readonly jobs: number; readonly lastMs: number; readonly maxMs: number };
+  readonly chunks: Readonly<Record<ChunkState, number>>;
+  readonly outstandingRequests: number;
+  readonly stalls: number;
+  readonly holding: boolean;
+  readonly assets: Readonly<BundleProgress>; // all bundles queued since the last idle
+}
+export interface GameOpenWorldFacade {
+  /** True in an Open World Room. */
+  readonly active: boolean;
+  readonly rings: StreamingRingRadii;
+  readonly bounds: ChunkBounds | null;
+  readonly center: ChunkKey;
+  /** The Entity rings and Recenters follow; null = the local Player Character (§6.2). */
+  focus: EntityId | null;
+  chunk(key: ChunkKey): OpenWorldChunkInfo | null;
+  chunks(out?: OpenWorldChunkInfo[]): OpenWorldChunkInfo[];
+  onChunk(listener: (info: OpenWorldChunkInfo) => void): () => void;
+  /** Moves the focus (World Position), flags the move as a teleport, resets the ring centre; TAE9026 outside bounds. */
+  teleport(position: Readonly<Vec3>): void;
+  /** Resolves when every simulate and render Chunk is built (colliders included). */
+  whenSettled(options?: { readonly timeoutMs?: number }): Promise<void>;
+  editKitPiece(key: ChunkKey, edit: KitPieceEditInput): Promise<GameActionOutcome<EditOpRefData>>;
+  editTerrain(
+    brush: TerrainBrushInput,
+  ): Promise<GameActionOutcome<{ ops: readonly EditOpRefData[] }>>;
+  stats(): OpenWorldStats;
+}
+```
+
+`game.openWorld` exists in every Game (inactive outside Open Worlds). Dev and automation builds
+expose it as `__toyart.openWorld` with the extra `withhold(key, on)` of §7.1. The Generation Pool
+reports per-job worker time (`game.generation.stats().jobMs`, stream E) and the facade reads it.
+
+---
+
+## 9. Asset bundles and streaming (AST-11, `@toyart/assets`, `src/streaming/`)
+
+```ts
+export type AssetPriority = "visible" | "near" | "prefetch";
+export interface AssetBundle {
+  readonly id: string;
+  readonly assets: readonly AssetId[];
+}
+export interface BundleProgress {
+  readonly loaded: number;
+  readonly failed: number;
+  readonly total: number;
+  readonly bytesLoaded: number;
+  readonly bytesTotal: number; // from the Asset Manifest sizes
+}
+export interface BundleHandle {
+  readonly id: string;
+  readonly progress: Readonly<BundleProgress>;
+  readonly done: Promise<BundleProgress>;
+  onProgress(listener: (progress: BundleProgress) => void): () => void;
+}
+export class AssetLoadQueue {
+  constructor(registry: AssetRegistry, options?: { readonly concurrency?: number }); // default 4
+  /** Loads a bundle's Assets and their dependencies; Assets shared with other bundles load once. */
+  load(bundle: AssetBundle, priority: AssetPriority): BundleHandle;
+  /** Raises or lowers a queued bundle; started loads finish. */
+  setPriority(bundleId: string, priority: AssetPriority): void;
+  /** Drops not-yet-started loads of a bundle (prefetch that became irrelevant). */
+  cancel(bundleId: string): void;
+  readonly pending: number;
+}
+```
+
+- Order: `visible` before `near` before `prefetch`, FIFO within a priority. Failures count in
+  `failed` and log through the registry's existing errors.
+- `game.assets.loadBundle(bundle, priority)` uses one queue per Game.
+- The engine builds one bundle per Chunk (`"chunk:x,z"`: Prefabs of its `place` ops, the Level's
+  dependencies for the home Chunk) when the Chunk's Edit Layer arrives: `visible` for render and
+  simulate Chunks, `near` for low-detail. Chunks one ring beyond `render` in the Player's direction
+  of motion get `prefetch`. `fullContent` waits for its bundle (its unit is skipped, not blocked).
+
+---
+
+## 10. Render: water, mesh LOD, Chunk LOD
+
+### 10.1 Water (REN-17, `packages/render/src/water/`)
+
+```ts
+export const Water = defineComponent("water", {
+  doc: "A stylized toon water surface (REN-17).",
+  version: 1,
+  fields: {
+    size: number(default 256, min 1, max 4096, unit m),       // square edge
+    followCamera: boolean(default false),                      // snaps to 64 m under the camera
+    shallowColor: string(default "#7fd3d0"), deepColor: string(default "#2f7fa3"),
+    foamColor: string(default "#f4fbff"),
+    depthBands: integer(default 3, min 1, max 6),
+    bandDepth: number(default 1.5, min 0.1, max 50, unit m),   // depth per color band
+    foamWidth: number(default 0.5, min 0, max 5, unit m),
+    waveHeight: number(default 0.08, min 0, max 2, unit m),
+    waveLength: number(default 6, min 0.5, max 256, unit m),
+    waveSpeed: number(default 0.6, min 0, max 10, unit m/s),
+    reflections: enum(["auto", "off"], default "auto"),        // auto = sky Fresnel on `high`
+  },
+});
+```
+
+- Look: flat color bands by water depth (scene depth behind the surface), animated foam lines where
+  the depth is below `foamWidth`, gentle vertex waves (periodic on the 1024 m tile), toon rim; on
+  `high` a sky-color Fresnel reflection. Drawn after opaque geometry; no shadows cast.
+- An Open World with `seaLevel` gets one runtime Entity `"sea"` with `water{ followCamera: true,
+  size: 2 · (lowDetail + 1) · 64 }` at that height (stream D spawns it).
+- Colors follow `docs/art-style/` (stream G adds the water section with these numbers).
+
+### 10.2 Mesh LOD (REN-19)
+
+- **Imported.** A GLB mesh node named `<name>_LOD1` or `<name>_LOD2` is a LOD level of the node
+  `<name>` in the same parent: never drawn with it. Render picks the level per drawable by projected
+  size (bounding-sphere height on screen: LOD1 below 0.25, LOD2 below 0.1 of the viewport, TUNED in
+  `LOD_SCREEN_FRACTIONS`), with 10 % hysteresis, scaled by the Quality Preset's
+  `drawDistanceScale`. No import-setting change; the importer keeps the nodes as they are.
+- **Generated.** Cosmetic Generators receive `context.lod: 0 | 1 | 2` (default 0). `plant`, `rock`
+  and `terrainDressing` honour it (fewer segments, lower subdivision, every 4th sample); others
+  ignore it. The mesh cache key includes `lod`.
+- **Chunk LOD (WLD-10).** A render-ring Chunk at distance ≥ 2 from the ring centre runs its Recipe
+  with `lod = 1` and halves its decor density; low-detail Chunks draw the summary terrain only
+  (`lod = 2`, one static draw per Chunk). The change follows the ring's own hysteresis.
+
+---
+
+## 11. Server: the Open World Room
+
+### 11.1 Hosting (SRV-07, NET-07, NET-16)
+
+- `RoomManager`: a create, join by Level or quick join for an Open World Level goes to its one Open
+  World Room (created on demand); `JoinRoom` by id or Join Code works as for Rooms. Seat limit
+  `ToyArt:MaxPlayersPerWorld` (default 64); full → `RoomRefused{full}` (TAE8908). `RoomInfo.openWorld`
+  is true. An Open World Room closes like a Room after `EmptyRoomTimeout`, flushing every Chunk.
+- `RoomJoined.openWorld` carries the limits the server enforces (`OpenWorldInfo`). The Player
+  Character spawns at its Player save, else at a Level spawn point, else at a critical spawn point of
+  the home Chunk (M12), as in Rooms.
+- Level changes are refused in Open World Rooms (TAE8958); a `ChangeLevel` action fails with it.
+- The Room's Game World id is the Level key (`Persistence:Scope = Level`), as for Rooms.
+
+### 11.2 Chunk slots (SRV-35)
+
+```
+Loading → Active ⇄ Idle → (evicted)
+```
+
+- A slot becomes **Active** when a member subscribes to it (`full`), a Player Character is within
+  `OpenWorld:ActivationRadius` (1) Chunks, or an owned Entity is in it; otherwise **Idle** with a
+  timestamp. An Idle slot is **evicted** after `OpenWorld:ChunkEvictAfter` (120 s): its dirty
+  records go to the writer, its persistent Entities leave memory, non-persistent Entities in it are
+  despawned, its Edit Layer and Critical Data are dropped.
+- **Loading** a slot reads its edit ops, `edit_chunks` row and persistent Entities from SQLite on a
+  background task (`IWorldStore.LoadChunkAsync`) and its Critical Data through the generation
+  service (pinned versions, §14); both arrive as Room commands. Replies to requests for a Loading
+  slot wait for both.
+- The Open World Room loads no whole-world state at start; the home Chunk is loaded before the first
+  Player is placed (as M12 loads a Level's Chunk).
+- Reactivation is identical (invariant 6); the test compares `OpenWorldChunkDump`s (§19.1).
+
+### 11.3 Options (`ToyArt:OpenWorld`, `OpenWorldOptions`)
+
+| Option                   | Default   | Meaning                                                                       |
+| ------------------------ | --------- | ----------------------------------------------------------------------------- |
+| `ChunkEvictAfter`        | 120 s     | Idle time before eviction (≥ 1 s)                                             |
+| `ActivationRadius`       | 1         | Chunks around each Player Character kept Active without a subscription (0..4) |
+| `RequestSlack`           | 1         | extra Chunks allowed beyond the low-detail radius (0..4)                      |
+| `MaxQueuedRequests`      | 32        | per connection (SEC-17)                                                       |
+| `MaxChunkRepliesPerTick` | 4         | per member                                                                    |
+| `CompactEvery`           | 256       | new ops per Chunk between compactions (PROC-31, ≥ 16)                         |
+| `EditPermission`         | `Players` | `Players` (any member), `Editors` (Project editors), `None` (SEC-18)          |
+| `EditsPerSecond`         | 10        | per Account, burst equal to the rate (SEC-18, 0 = unlimited)                  |
+| `MaxBrushRadius`         | 32 m      | larger `radiusMm` fails with TAE8954                                          |
+
+Invalid values fail at start with TAE8961.
+
+### 11.4 Public API (`ToyArtEngine.Server.OpenWorld`)
+
+```csharp
+public interface IOpenWorlds
+{
+    /// <summary>Running Open World Rooms.</summary>
+    IReadOnlyList<OpenWorldStatus> List();
+    /// <summary>Every Chunk the Game World has generated, edited or loaded, with its state (map view).</summary>
+    Task<IReadOnlyList<OpenWorldChunkStatus>> ChunksAsync(string worldId, CancellationToken ct);
+    /// <summary>Moves Chunks (null = every generated Chunk) to the Recipe's current Generator Versions (§14.3).</summary>
+    Task<OpenWorldUpgradeResult> UpgradeAsync(string worldId, IReadOnlyList<ChunkKey>? chunks, CancellationToken ct);
+}
+public sealed record OpenWorldStatus(string WorldId, string Level, string RoomId, int Players, int ActiveChunks, int IdleChunks);
+public enum OpenWorldChunkState { Evicted, Loading, Active, Idle }
+public sealed record OpenWorldChunkStatus(ChunkKey Chunk, OpenWorldChunkState State, uint Revision,
+    uint LastEditSeq, uint CompactedThrough, int EditOps, IReadOnlyDictionary<string, int> GeneratorVersions);
+public sealed record OpenWorldUpgradeResult(int Upgraded, int Failed, IReadOnlyList<string> Errors);
+```
+
+HTTP (policy `ToyArtPolicies.ProjectEditor`): `GET /api/worlds/{worldId}/chunks` (JSON array of
+`OpenWorldChunkStatus` with `chunk: {x, z}`), `POST /api/worlds/{worldId}/upgrade` (`{ chunks:
+[{x, z}] | null }` → `OpenWorldUpgradeResult`). Unknown or non-Open-World ids → 404 TAE8950.
+
+### 11.5 Internal seams between streams A and B (Seed writes them)
+
+```csharp
+/// Stream B implements; stream A's Chunk slots call it on the Room thread.
+internal interface IChunkEditLayers
+{
+    void Load(ChunkKey chunk, IReadOnlyList<EditOperation> ops, EditChunkInfo info); // from the slot load
+    void Evict(ChunkKey chunk);                                                      // after its records were handed to the writer
+    ChunkEditsReply Resync(ChunkKey chunk, uint knownEditSeq);                       // §13.5
+    TerrainEditSum? TerrainEdits(ChunkKey chunk);                                    // summed deltas and paint, or null
+    uint LastSeq(ChunkKey chunk);
+}
+internal sealed record EditChunkInfo(uint LastSeq, uint CompactedThrough, int OpCount);
+internal sealed record ChunkEditsReply(bool Reset, uint FromSeq, uint LastSeq, uint CompactedThrough, IReadOnlyList<EditOperation> Ops);
+internal sealed record TerrainEditSum(int Samples, int[] HeightDeltasMm, IReadOnlyDictionary<int, string> Paint);
+
+/// Stream A implements; stream B's brush and Kit Piece checks read it.
+internal interface IOpenWorldChunks
+{
+    bool IsActive(ChunkKey chunk);
+    /// Generated heights of an Active Chunk in mm (samples², row-major), before edits; false when not loaded.
+    bool TryGetGeneratedHeights(ChunkKey chunk, out int samples, out int[] heightsMm, out IReadOnlyList<string> materialNames);
+    /// Pushes a Chunk's new ops to its subscribers in this Tick.
+    void Broadcast(ChunkKey chunk, IReadOnlyList<EditOperation> ops);
+}
+```
+
+`EditOperation` gains `TerrainEditDelta? Terrain` and `KitPieceEdit? KitPiece` (protocol-generated
+types reused). `ICriticalWorld` of an Open World Room answers height and layout queries for any
+Active Chunk, with terrain edits applied.
+
+### 11.6 Content revisions (SRV-32)
+
+A Room captures, when it starts and on each Level change, the `LevelInfo` and the resolved
+`CriticalRecipe` with their document revisions (`ContentPin`) and uses them for every generation and
+spawn until it closes or changes Level. New Rooms read the latest content. `OpenWorldStatus` and the
+Room log line on start name the pinned revisions. Recipe edits reach a running Open World only
+through Live Preview (M12) or an upgrade (§14.3).
+
+---
+
+## 12. Server: Chunk requests, summaries and limits
+
+### 12.1 Checks (SEC-17), in order, per want
+
+1. Not an Open World Room → `ChunkRefused{notOpenWorld}` (TAE8950).
+2. Outside `bounds` → `outOfBounds` (TAE8956).
+3. Chebyshev distance from the member's server-known centre (its Player Character's Chunk; unplaced:
+   the home Chunk) greater than `lowDetailRadius + RequestSlack` → `outOfRange` (TAE8962).
+4. The connection already has `MaxQueuedRequests` queued → `queueFull` (TAE8963).
+
+A refused want never starts a generation. Repeated wants for a queued Chunk merge (the higher
+detail and priority win).
+
+### 12.2 Serving
+
+- Each Tick, a member's queue is served `now` first, then by distance, at most
+  `MaxChunkRepliesPerTick` replies; a want whose slot is Loading waits without blocking the others.
+  Generation for a Loading slot asks the service with `Now` for `now` wants and `Ahead` otherwise.
+- `full`: `CriticalData` (omitted when `knownRevision` equals the Chunk's revision), then
+  `ChunkEdits` (§13.5); the member is subscribed. Generation failure → `CriticalUnavailable` (M12
+  codes) and `ChunkRefused{unavailable}`.
+- `low`: one `ChunkSummary`: samples 0, 4, …, 64 of the edited heights (17 × 17), the material of
+  each, encoded as `TerrainData` (tag 200) with the step's generator and version.
+- When the member's Player Character moves, subscriptions farther than `lowDetailRadius +
+  RequestSlack` are dropped by the server (no message; the client releases them anyway).
+- `ChunkRelease` drops subscriptions and queued wants; the slot may go Idle.
+
+### 12.3 Resync
+
+A `full` want with `knownRevision` = current and `knownEditSeq` gets only `ChunkEdits` per §13.5.
+After a server restart, revisions start from the stored state (critical revision 1 unless upgraded,
+stored per Chunk in `edit_chunks.revision`), so a client's known values stay comparable.
+
+---
+
+## 13. Server: edits, quotas, compaction and resync
+
+### 13.1 Public additions (`IEditLayers`, Rule Handlers)
+
+```csharp
+public sealed record TerrainBrush(TerrainBrushMode Mode, Vector3d Center, double Radius, double Strength,
+    double Target = 0, string Material = "");      // metres; Strength in m (raise/lower) or 0..1 (smooth/flatten)
+public sealed record KitPieceCell(string Kit, double CellSize, double LayerHeight, int X, int Y, int Z,
+    string Piece = "auto", int Rotation = 0);
+public interface IEditLayers   // additions
+{
+    /// <summary>Runs a brush; returns the ops it wrote (empty when nothing changed). TAE8953/TAE8954 on failure.</summary>
+    IReadOnlyList<EditOperation> Terrain(TerrainBrush brush);
+    /// <summary>Sets one Kit Piece cell in a Chunk.</summary>
+    EditOperation PlaceKitPiece(ChunkKey chunk, KitPieceCell cell);
+    /// <summary>Clears one Kit Piece cell; null when the cell was empty.</summary>
+    EditOperation? RemoveKitPiece(ChunkKey chunk, KitPieceCell cell);
+}
+```
+
+Rule Handlers' edits skip the permission and quota of §13.2 (server code is trusted).
+
+### 13.2 `EditKitPiece` and `EditTerrain` handling (SEC-18)
+
+On the Room thread, in arrival order: permission (`EditPermission`: `Editors` uses the same check as
+Critical Live Preview; refused → TAE8951 `engine.errors.editNotAllowed`), quota (token bucket per
+Account, `EditsPerSecond` with an equal burst; empty → TAE8952 `engine.errors.editRateLimited`),
+then validation and application. Every affected Chunk must be Active with Critical Data (TAE8953).
+The new ops go to the Chunk's subscribers in the same Tick (so a second client sees them within
+2 Ticks of the action's arrival) and to persistence with the next flush. `OpenWorldInfo.canEdit`
+and `editsPerSecond` tell clients the rules.
+
+### 13.3 Terrain brush (EDT-10)
+
+For every sample (1 m spacing) within `radius` of the centre, across every Active Chunk the brush
+touches: `w = (1 − (d / r)²)²`; current height `h` = generated + summed deltas (mm).
+
+| Mode      | Delta (mm, rounded half away from zero)                                         |
+| --------- | ------------------------------------------------------------------------------- |
+| `raise`   | `+strengthMm · w`                                                               |
+| `lower`   | `−strengthMm · w`                                                               |
+| `smooth`  | `(mean of the 3 × 3 neighbours − h) · strength‰ · w` (neighbours across Chunks) |
+| `flatten` | `(targetMm − h) · strength‰ · w`                                                |
+| `paint`   | no height change; samples with `w ≥ 0.5` get `material`                         |
+
+Deltas of 0 are dropped. Border samples (index 0 or 64) are written to both Chunks that share them,
+so seams stay closed. A summed delta beyond ±100 m per sample (TUNED), a material not in the Chunk's
+`materialNames` when 16 names are already used, or a radius above `MaxBrushRadius` fails the whole
+brush with TAE8954 and writes nothing. One op per touched Chunk, kind `terrain`, Stable ID `""`.
+
+### 13.4 Kit Piece ops
+
+Kind `kitPiece`, Stable ID `""`; the cell must lie inside the Chunk (0 ≤ x, z < 64 m / cell size),
+`piece` must be `auto` or a Kit Piece kind (the C# list mirrors `KIT_PIECE_KINDS`, a test compares
+them), `kit` must match the Kit Set name rule; otherwise TAE8954. Removing an empty cell succeeds
+with no op.
+
+### 13.5 Compaction and resync (PROC-31)
+
+- After every `CompactEvery` new ops in a Chunk (counted since its last compaction) the Room folds
+  its layer (rules in ADR 0089), records `compactedThrough` = the Chunk's last seq, and hands the
+  folded layer to the writer, which replaces the Chunk's rows in one transaction (TAE8957 on
+  failure: the unfolded layer stays and is retried at the next flush).
+- `Resync(chunk, knownEditSeq)`: `knownEditSeq ≥ compactedThrough` → `reset: false`, ops with
+  `seq > knownEditSeq`; else `reset: true`, the whole (compacted) layer. `fromSeq` echoes
+  `knownEditSeq` (0 on reset).
+- `MaxEditOpsPerChunk` (4096) still bounds an unfolded layer.
+
+### 13.6 Migration `0004_open_world.sql`
+
+```sql
+CREATE TABLE edit_chunks (
+  world_id          TEXT NOT NULL,
+  chunk_x           INTEGER NOT NULL, chunk_z INTEGER NOT NULL,
+  last_seq          INTEGER NOT NULL,
+  compacted_through INTEGER NOT NULL DEFAULT 0,
+  op_count          INTEGER NOT NULL,
+  revision          INTEGER NOT NULL DEFAULT 1,
+  updated_at        TEXT NOT NULL,
+  PRIMARY KEY (world_id, chunk_x, chunk_z)
+);
+CREATE TABLE world_generator_pins (
+  world_id TEXT NOT NULL, step_id TEXT NOT NULL,
+  generator TEXT NOT NULL, generator_version INTEGER NOT NULL,
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (world_id, step_id)
+);
+CREATE TABLE chunk_generator_pins (
+  world_id TEXT NOT NULL, chunk_x INTEGER NOT NULL, chunk_z INTEGER NOT NULL, step_id TEXT NOT NULL,
+  generator_version INTEGER NOT NULL,
+  PRIMARY KEY (world_id, chunk_x, chunk_z, step_id)
+);
+```
+
+`edit_ops` gains no column: terrain and Kit Piece payloads go into `components` as a MessagePack
+array `["$terrain", bytes]` / `["$kitPiece", bytes]` of the generated codecs (names starting with
+`$` are reserved for the engine). Plus `MigrationHashes` entry, `Fixtures/Database/after-0004.sql`,
+and repository methods `EditOpRepository.ListChunkAsync`, `ReplaceChunkAsync`,
+`WorldEntityRepository.ListChunkAsync`, `EditChunkRepository`, `GeneratorPinRepository`.
+
+---
+
+## 14. Server: Generator Version pinning and upgrades (PROC-32)
+
+### 14.1 Registry
+
+`CriticalGeneratorRegistry` keys Generators by (name, version); two registrations of the same pair
+fail with TAE8942. `TryGet(name, version, out generator)`; `Latest(name)`. The catalog
+(`schemas/critical-generators.json`) lists every registered version. The cache janitor deletes rows
+whose (generator, version) is not registered (instead of "not the current version").
+
+### 14.2 Pins
+
+- The first generation in an Open World Game World records `world_generator_pins` for every critical
+  step of its Recipe (the Recipe's version at that moment). Later generations of any Chunk use, per
+  step: the Chunk's `chunk_generator_pins` row, else the world pin, else the Recipe's version (a step
+  added to the Recipe later is pinned when first used).
+- A pinned version that is not registered fails the Chunk with TAE8955 (`CriticalUnavailable`); no
+  fallback.
+- Rooms on Levels do not pin (ADR 0090).
+
+### 14.3 Upgrade
+
+`IOpenWorlds.UpgradeAsync(worldId, chunks)`: for each Chunk (Active or not), write
+`chunk_generator_pins` with the Recipe's current versions, regenerate (cache miss through the new
+version), increment `edit_chunks.revision`, and, if the Chunk is Active, push `CriticalData` with the
+new revision to its subscribers; their clients reapply the Edit Layer (terrain deltas included) on
+the new heights. Failures are collected per Chunk (TAE8960) without stopping the others.
+
+---
+
+## 15. Server: bandwidth (NET-19)
+
+- Options `Realtime:Bandwidth`: `Enabled` (true), `BytesPerSecond` (16384, ≥ 1024), and
+  `Realtime:DistantUpdateInterval` (4) beside the existing `FarUpdateInterval` (2).
+- Tiers and budget per ADR 0091, in `SnapshotBuilder` (Rooms and Open World Rooms alike). Deferred
+  updates keep their baseline unchanged, so the next delta carries all their changes.
+- Counters: `toyart.realtime.bandwidth.deferred` (updates deferred by the budget),
+  `toyart.realtime.bytes_sent` by message kind.
+- Chunk replies draw from the same bucket after Snapshots but are never starved: at least one reply
+  per Tick when the queue has a `now` want.
+
+---
+
+## 16. Editor (stream F)
+
+### 16.1 Terrain brush (EDT-10, `packages/editor/src/terrain_brush/`)
+
+- A toolbar tool "Terrain" (shortcut `T`) with a panel: mode (raise, lower, smooth, flatten, paint),
+  radius 1–32 m, strength (raise/lower 0.05–2 m per application, smooth/flatten 5–100 %), material
+  (paint; the names of the Chunk under the cursor), and a circle preview on the terrain.
+- Dragging applies the brush at most every 100 ms (10/s, matching the quota) through the seam
+  `EditorOpenWorldSeam.editTerrain`; flatten takes its target from the height under the cursor when
+  the drag starts. Results that fail show as a Problem with the error's String Table text. Not in a
+  Room or no terrain under the cursor → TAE9613 shown once in the panel.
+- Works in Open World Rooms and in Rooms on Levels with a critical terrain step (the server applies
+  the brush to the Level's Chunk the same way). Undo is not offered for brush strokes (they are
+  Game World edits, not Level document edits); the panel says so.
+
+### 16.2 World Map (EDT-21, `packages/editor/src/world_map/`)
+
+- A dock panel "World Map": a canvas of Chunks around the ring centre (zoom ±16 to ±64 Chunks),
+  each colored by state (`unloaded`, `lowDetail`, `render`, `simulate`; stalled and failed marked),
+  with its Edit Layer op count, the Player's marker and ring outlines; a legend; click a Chunk →
+  `teleport` to its centre at terrain height + 2 m. Project editors also see the server's Chunk list
+  (`GET /api/worlds/{worldId}/chunks`: Chunks outside the client's rings, Evicted/Idle/Active,
+  Generator Versions) and can select Chunks and press "Upgrade" (`POST …/upgrade`), which reports
+  the result. Outside an Open World the panel shows TAE9614's text.
+- Seam (`EditorHost.openWorld?: EditorOpenWorldSeam`, implemented in `editor_host.ts`):
+  ```ts
+  export interface EditorOpenWorldSeam {
+    readonly active: boolean;
+    readonly worldId: string;
+    center(): ChunkKey;
+    chunks(out?: EditorChunkInfo[]): EditorChunkInfo[];
+    onChange(listener: () => void): () => void;
+    teleport(position: Readonly<Vec3>): void;
+    editTerrain(brush: TerrainBrushInput): Promise<{ ok: boolean; code: string; key: string }>;
+    heightAt(x: number, z: number): number | null;
+    materialsAt(x: number, z: number): readonly string[];
+  }
+  ```
+  The editor never imports `@toyart/engine` or three (M08 rule).
+
+---
+
+## 17. Apps, template, tools and CI (stream G)
+
+- **Sandbox.** `apps/sandbox/content/levels/open-world.level.json` (`level.open-world`, name
+  `openWorld`, default rings, `seaLevel: 0`, Recipe `openworld.sample`, seed 13) and
+  `content/recipes/openworld.sample.recipe.json`: critical `terrain` (rolling hills that dip below
+  sea level) and `placements` (trees, rocks, a few village houses with box proxies); cosmetic
+  `terrainDressing`, grass scatter and the M11 village building grammar for the houses. Needs
+  `deno task dev` (Game server).
+- **Template.** `templates/content/toyart-game/client/content/levels/openworld.level.json`
+  (`level.openworld`) and Recipe `openworld.meadow`; `template:smoke --mode run` joins it and waits
+  for 9 simulate/render Chunks and one Recenter-free settle (`__toyart.openWorld.whenSettled`).
+- **Dev launcher.** `deno task dev --clients N --level <name>` (default `platformerCourse`).
+- **Probe.** `deno task probe:streaming` (headed, real GPU like `probe:fps`): flies at 50 m/s for
+  5 minutes in the sandbox Open World and prints `game.openWorld.stats()`; exit 1 when
+  `activation.maxMs > 2` or `generation.maxMs > 8`. A manual check (§19.2), not in CI.
+- **e2e** (each its own CI shard with the DevHost; prefixes added to the `rest` skip list and the
+  .NET `if:` conditions): `large_coords.e2e.ts` (QA-18), `streaming.e2e.ts`, `world_edits.e2e.ts`.
+  Each stays under 6 minutes on CI.
+
+---
+
+## 18. Errors, logging, metrics
+
+| Code    | Side   | Title                                       | Raised by                                                             |
+| ------- | ------ | ------------------------------------------- | --------------------------------------------------------------------- |
+| TAE7503 | world  | Invalid Open World setting                  | `readOpenWorldSetting`, Level load and save                           |
+| TAE7504 | world  | Position outside the Game World bounds      | `ChunkStreamer.clampToBounds` callers (warning, once per Entity)      |
+| TAE8121 | net    | Chunk request refused                       | `RealtimeChunks` on `ChunkRefused` (warning, rate-limited per reason) |
+| TAE8122 | net    | Edit Layer gap                              | op application on a sequence gap (warning; the Chunk is re-requested) |
+| TAE9024 | engine | Invalid floating origin options             | `createGame`                                                          |
+| TAE9025 | engine | Open World needs a Room                     | offline Open World Level (once)                                       |
+| TAE9026 | engine | Teleport outside the Game World bounds      | `game.openWorld.teleport`                                             |
+| TAE9027 | engine | Chunk stalled                               | a hold longer than 10 s (warning, once per Chunk)                     |
+| TAE9613 | editor | Terrain editing unavailable                 | terrain brush without a Room or terrain                               |
+| TAE9614 | editor | World Map needs an Open World               | World Map outside an Open World (information)                         |
+| TAE8950 | server | Not an Open World                           | `ChunkRequest` in a Room, unknown world in the HTTP API               |
+| TAE8951 | server | Edits not allowed                           | §13.2 permission                                                      |
+| TAE8952 | server | Edit rate limited                           | §13.2 quota                                                           |
+| TAE8953 | server | Chunk not loaded                            | an edit touching a Chunk that is not Active with Critical Data        |
+| TAE8954 | server | Invalid edit                                | §13.3, §13.4 validation                                               |
+| TAE8955 | server | Pinned Generator Version missing            | §14.2                                                                 |
+| TAE8956 | server | Chunk outside the Game World bounds         | §12.1                                                                 |
+| TAE8957 | server | Edit compaction failed                      | §13.5 writer                                                          |
+| TAE8958 | server | Level change not available in an Open World | `ChangeLevel` in an Open World Room                                   |
+| TAE8959 | server | Chunk load failed                           | §11.2 (the slot retries on the next want; replies `unavailable`)      |
+| TAE8960 | server | Chunk upgrade failed                        | §14.3                                                                 |
+| TAE8961 | server | Invalid Open World options                  | start-up validation                                                   |
+| TAE8962 | server | Chunk request out of range                  | §12.1                                                                 |
+| TAE8963 | server | Chunk request queue full                    | §12.1                                                                 |
+
+String Table keys (engine strings): `engine.errors.editNotAllowed`, `engine.errors.editRateLimited`,
+`engine.errors.chunkNotLoaded`, `engine.errors.invalidEdit`, `engine.openWorld.loadingHint`.
+
+Metrics (server): `toyart.openworld.chunks` (gauge by state), `toyart.openworld.chunk_loads`,
+`toyart.openworld.evictions`, `toyart.openworld.requests` (by outcome), `toyart.openworld.edits`
+(by kind and outcome), `toyart.openworld.compactions`, plus §15's counters. Log category
+`ToyArt.OpenWorld`.
+
+---
+
+## 19. Tests and exit criteria; streams, ADRs, doc updates, terms
+
+### 19.1 Exit criteria → tests
+
+| Exit criterion                                                                                                   | Test                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| ---------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| QA-18: 20 km and 1,000 km, Recenter at 1 km, physics stable, no jitter, Chunk Keys and replicated positions      | `large_coords.e2e.ts`: teleport to 20 km and 1,000 km; origin a multiple of 1024 within 1 km of the Player; resting character's y varies < 1 mm over 2 s; two idle screenshots 0.5 s apart differ by less than the M03 noise threshold (and not more than at the origin); `chunkKeyOf` matches; a second page sees the remote copy within 2 mm. Unit: `recenter_test.ts` (engine), `origin_shift` 1,000 km body test (physics), `recenter_render_test.ts` |
+| 50 m/s for 5 min ≤ 2 ms activation; ≤ 8 ms generation per Chunk; stall handling                                  | `streaming.e2e.ts` flies 50 m/s for 60 s and asserts `activation.overBudgetFrames == 0`, `p95Ms ≤ 2`, `generation.maxMs ≤ 8` (reported; asserted at ≤ 16 on CI runners, see §19.2), and with `withhold` the character stays at the border and above ground; `probe:streaming` runs the full 5 minutes. Units: `frame_budget_test.ts`, `chunk_streamer_test.ts`, `open_world_hold_test.ts`                                                                 |
+| Kit Piece seen by a second Player within 2 Ticks; survives restart; resync from last seq; 256 edits → compaction | `world_edits.e2e.ts` (two pages; tick of arrival − tick of action ≤ 2; DevHost restart; reconnect gets only newer ops). C#: `Edits/KitPieceEditTests`, `Edits/CompactionTests` (256 ops fold; resync incremental and reset), `Edits/EditPersistenceTests`                                                                                                                                                                                                 |
+| Terrain sculpt survives a Generator upgrade; a bump alone changes nothing                                        | C#: `Pins/GeneratorPinTests` with a test-only `terrain@2`: pinned world keeps `@1` payload hashes after the Recipe names `@2`; upgrade → `@2` heights + the sculpt delta; missing version → TAE8955                                                                                                                                                                                                                                                       |
+| Chunk evicted after 120 s, reactivates identically                                                               | C#: `Hosting/ChunkEvictionTests` with a fake `TimeProvider`: `OpenWorldChunkDump` before eviction equals after reactivation                                                                                                                                                                                                                                                                                                                               |
+| 8 headless clients receive only nearby Entities; ≤ 16 KB/s each                                                  | C#: `Bandwidth/RelevanceTests`: 8 `RealtimeTestClient`s spread ≥ 8 Chunks apart, walking at 4 m/s, each with networked Entities around it; after streaming settles, 30 s of Ticks: every received Entity within `InterestRadius`, average bytes ≤ 16 KB/s per client                                                                                                                                                                                      |
+| Request outside ring radius + 1 refused; 11th edit within one second rate limited                                | C#: `Requests/ChunkRequestLimitTests`, `Edits/EditQuotaTests`; e2e asserts both through the page as well                                                                                                                                                                                                                                                                                                                                                  |
+
+### 19.2 Other tests and checks
+
+- TS: Level v5 migration and setting validation; `ChunkStreamer` hysteresis, ordering, bounds and
+  allocation gate; `RealtimeChunks` batching, flow control, resubscribe on resume; `EditLayerStore`
+  terrain and Kit Piece application, gaps, reset; `AssetLoadQueue` priority, dedup, progress, cancel;
+  periodic shading scan and periodicity; water Component render smoke (WebGPU e2e not required);
+  `_LOD` selection with hysteresis; `context.lod` in plant, rock, dressing; editor terrain brush and
+  World Map with fake seams.
+- C#: Open World hosting (shared Room, 64 limit with a 65th refused, Level change refused), summaries
+  (17 × 17, edits applied), revision handling, `ChangeLevel`, content pin (a Recipe change does not
+  reach a running Room; a new Room sees it), bandwidth tiers, upgrade endpoint authorization.
+- CI timing gates follow the M12 lesson: tests wait on simulated Ticks, warm up past tiered JIT, and
+  assert wall-clock budgets only with CI headroom; the strict 2 ms / 8 ms numbers are the manual
+  probe (PR "Manual checks").
+
+### 19.3 Streams
+
+| Stream | Scope                                                                                                                                                                                                                 |
+| ------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Seed   | §2 Seed list: protocol v4 + codegen, Level v5 (TS + C# parse), public TS/C# types and stubs, internal seams, options, Room command records and hooks, Components, error codes and docs                                |
+| A      | Server host: shared Open World Room, Chunk slots, activation/eviction, per-Chunk loads, requests and limits, summaries, resync dispatch, content pins, bandwidth, `IOpenWorlds` List/Chunks + HTTP chunks, tests      |
+| B      | Server edits and pins: `EditKitPiece`/`EditTerrain`, brush, Kit Piece ops, permission and quota, compaction, resync builder, migration 0004 + repositories, registry by version, pins, janitor, upgrade + HTTP, tests |
+| C      | Client data: `@toyart/world` streaming and origin helpers, `@toyart/net` open world (requests, summaries, Edit Layer store, op application), `@toyart/assets` load queue, tests                                       |
+| D      | Engine and physics: Recenter, render origin shift, Open World lifecycle and composition, physics streaming and freeze, stalls and hint, sea Entity, bundles per Chunk, `game.openWorld`, automation, tests            |
+| E      | Render and procgen: periodic shading and scan, water rendering, mesh LOD (imported and generated), Chunk LOD draw, `criticalInput` low detail in `runRecipe`, Generation Pool job timing, tests                       |
+| F      | Editor: terrain brush, World Map, `EditorOpenWorldSeam` and its implementation in `editor_host.ts`, tests                                                                                                             |
+| G      | Apps, template, tools, CI, docs: sandbox Level and Recipe, template Level and Recipe, smoke, dev `--level`, `probe:streaming`, three e2e files and shards, Level migration of shipped docs, guide and doc updates     |
+
+Order: Seed, then A ∥ B ∥ C ∥ D ∥ E ∥ F ∥ G on disjoint files, then integration. Deviations go to
+`docs/architecture/m13-notes/<stream>.md` and are folded into "Implementation notes" here at
+integration.
+
+### 19.4 ADRs
+
+| ADR  | Title                                                                         |
+| ---- | ----------------------------------------------------------------------------- |
+| 0086 | An Open World is a Level with `settings.openWorld`, hosted as one shared Room |
+| 0087 | Clients stream Chunks by request within server-checked Streaming Rings        |
+| 0088 | Recenters snap the Floating Origin to a 1024 m tile; periodic shading         |
+| 0089 | Terrain and Kit Piece Edit Layer ops, server-computed deltas, compaction      |
+| 0090 | Open Worlds pin Generator Versions; upgrades are explicit                     |
+| 0091 | A per-member Snapshot send budget with relevance tiers                        |
+
+### 19.5 Doc updates
+
+New guide `docs/open-worlds.md` (making a Level an Open World, rings, bounds, sea, building and
+sculpting, permissions and quotas, Generator upgrades, large coordinates and periodic shading);
+`docs/multiplayer.md` (Open World Rooms, Chunk requests, bandwidth), `docs/critical-generators.md`
+(pins, versions, upgrades), `docs/editor.md` (Terrain brush, World Map), `docs/art-style/` (water,
+LOD), READMEs of world, net, engine, render, procgen, physics, assets, editor and the server,
+`docs/architecture/overview.md` (streaming data flow), `docs/features.md` notes for the 28 IDs,
+`CONTEXT.md`, `templates/content/toyart-game/README.md` and `AGENTS.md`. The milestone page,
+`AGENTS.md` and the root `README.md` Status are written by the main session.
+
+### 19.6 Terms (CONTEXT.md)
+
+- **Open World Room**: the one shared Room that hosts an Open World Level.
+- **Ring centre**: the Chunk the Streaming Rings are centred on; it follows the Player with 16 m
+  hysteresis.
+- **Chunk slot**: an Open World Room's in-memory state of one Chunk (Loading, Active, Idle); evicted
+  after 120 s without Players.
+- **Chunk Summary**: the low-detail terrain of a Chunk (17 × 17 samples with edits) sent for the
+  low-detail ring.
+- **Generator pin**: the Generator Version a Game World or a Chunk is fixed to.
+- **Compaction** (of an Edit Layer): folding superseded ops; `compactedThrough` marks the last folded
+  sequence number.
+- **Stall**: an owned Entity held at the border of a Chunk whose colliders are not built yet.
+
+---
+
+## 20. Deferred
+
+- Impostors for far Chunks; LOD for Kit Pieces and grammar buildings; per-Quality ring radii (M18).
+- Server-side movement checks against terrain and Kit Pieces; navigation data (M16).
+- Sharding Open Worlds over processes (after v1, ADR 0020).
+- Planar water reflections (sky Fresnel only in M13), underwater rendering, buoyancy.
+- Undo for terrain strokes; brush shapes beyond the circle; Kit Piece edits from the editor's Kit
+  brush in Open Worlds (Players build through `EditKitPiece`; the editor's Kit brush keeps editing
+  Level documents).
+- Compression of `CriticalData` and summaries (permessage-deflate, M17).
