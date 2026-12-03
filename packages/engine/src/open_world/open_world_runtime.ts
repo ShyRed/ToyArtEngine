@@ -242,8 +242,12 @@ export function chunkInfoOf(record: ChunkRecord): OpenWorldChunkInfo {
   };
 }
 
-/** True when every simulate and render Chunk is built at its desired state. */
+/**
+ * True when every simulate and render Chunk is built at its desired state. A teleport the next
+ * streaming Frame has not applied yet is not settled: the rings still describe the old place.
+ */
 export function isSettled(runtime: OpenWorldRuntime): boolean {
+  if (runtime.teleportTo !== null) return false;
   for (const record of runtime.order) {
     if (record.desired !== "simulate" && record.desired !== "render") continue;
     if (builtStateOf(record) !== record.desired) return false;

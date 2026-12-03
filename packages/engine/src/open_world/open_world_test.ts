@@ -274,6 +274,12 @@ Deno.test("teleport outside the bounds throws TAE9026; inside it resets the ring
     assertEquals(error.code, "TAE9026");
     link.requests.length = 0;
     game.openWorld.teleport({ x: 150, y: 0, z: -100 });
+    await assertRejects(
+      () => game.openWorld.whenSettled({ timeoutMs: 1 }),
+      Error,
+      "timed out",
+      "a teleport not streamed yet is not settled",
+    );
     game.step(1);
     assertEquals(game.openWorld.center, { x: 2, z: -2 });
     assert(link.requested().includes("2,-2:full:now"));
