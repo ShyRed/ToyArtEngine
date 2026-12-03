@@ -78,6 +78,9 @@ type EmitterEntity = EntityWith<"transform" | "particleEmitter">;
 
 const log = getLogger("render");
 
+/** Where the meshes stand: their records are already relative to the Floating Origin. */
+const ZERO: Readonly<Vec3> = Object.freeze({ x: 0, y: 0, z: 0 });
+
 /** Particles and felt tufts of one backend (see the module doc). */
 export class ParticleSystem implements ParticleSystemApi {
   readonly meshes: ParticleMeshes;
@@ -95,6 +98,12 @@ export class ParticleSystem implements ParticleSystemApi {
   readonly #palette = new ParticlePalette();
   readonly #color = new Float32Array(3);
   readonly #offset: Vec3 = vec3.create();
+  /**
+   * The Floating Origin the ring records are relative to (M13 §6.3): records hold render-space
+   * positions, shifted by (old − new) on a Recenter, so float32 keeps millimetres far from the
+   * World origin.
+   */
+  readonly #recordOrigin: Vec3 = vec3.create();
   /** Start point, birth and heading of the particles #spawn writes next (reused). */
   readonly #origin: SpawnOrigin = createSpawnOrigin();
   #multiplier: number;
@@ -148,9 +157,10 @@ export class ParticleSystem implements ParticleSystemApi {
   update(world: World, frame: SyncFrame): void {
     this.#now = (frame.tick + frame.alpha) * this.#fixedDelta;
     readVfxParams(world.resource("style").vector, this.#vfx);
+    this.#followOrigin(frame.origin);
     this.#spawnBursts(world);
     this.#stepEmitters(world, frame.tick);
-    this.meshes.upload(frame.origin);
+    this.meshes.upload(ZERO);
     this.tufts.sync(frame);
   }
 
@@ -160,6 +170,16 @@ export class ParticleSystem implements ParticleSystemApi {
     this.#unsubscribe();
     this.meshes.dispose();
     this.tufts.dispose();
+  }
+
+  /** A Recenter shifts every live record by (old origin − new origin) (M13 §6.3, REN-07). */
+  #followOrigin(origin: Readonly<Vec3>): void {
+    const from = this.#recordOrigin;
+    if (from.x === origin.x && from.y === origin.y && from.z === origin.z) return;
+    this.meshes.shiftOrigin(from.x - origin.x, from.y - origin.y, from.z - origin.z);
+    from.x = origin.x;
+    from.y = origin.y;
+    from.z = origin.z;
   }
 
   #spawnBursts(world: World): void {
@@ -174,9 +194,9 @@ export class ParticleSystem implements ParticleSystemApi {
       const origin = this.#origin;
       origin.birth = burst.tick * this.#fixedDelta;
       if (this.#now - origin.birth > preset.lifeS) continue; // read after its life: nothing to show
-      origin.x = burst.position.x;
-      origin.y = burst.position.y;
-      origin.z = burst.position.z;
+      origin.x = burst.position.x - this.#recordOrigin.x;
+      origin.y = burst.position.y - this.#recordOrigin.y;
+      origin.z = burst.position.z - this.#recordOrigin.z;
       origin.headingRad = 0;
       // deriveSeed(seed || deriveSeed(tick, "particleBurst", n), preset), without allocating.
       const seeds = this.#seeds;
@@ -210,9 +230,9 @@ export class ParticleSystem implements ParticleSystemApi {
       const { position, rotation } = entity.transform;
       const origin = this.#origin;
       vec3.applyQuat(this.#offset, emitter.offset, rotation);
-      origin.x = position.x + this.#offset.x;
-      origin.y = position.y + this.#offset.y;
-      origin.z = position.z + this.#offset.z;
+      origin.x = position.x + this.#offset.x - this.#recordOrigin.x;
+      origin.y = position.y + this.#offset.y - this.#recordOrigin.y;
+      origin.z = position.z + this.#offset.z - this.#recordOrigin.z;
       // quat.yawOf, inlined: a double returned from a call that is not inlined is boxed.
       origin.headingRad = Math.atan2(
         2 * (rotation.x * rotation.z + rotation.w * rotation.y),

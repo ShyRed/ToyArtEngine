@@ -2,7 +2,7 @@
  * The engine's Critical Data Systems (M12 contract §13.1, §13.4):
  *
  * - `engine.criticalContent` (`postRender`, before `engine.kitColliders`, runs in Edit Mode and
- *   Play): compares the Level load, its Level Recipe setting, the `criticalData` revision and the
+ *   Play; M13: idle while the Open World path runs, which builds every Chunk itself): compares the Level load, its Level Recipe setting, the `criticalData` revision and the
  *   connectivity with what it built, by reference and number, so a steady Frame allocates nothing
  *   (PERF-05 gate `critical_content_alloc_test.ts`). Changes go to `syncCriticalContent`, which
  *   loads with the generation code. While Ticks are held (Edit Mode) or the Game is paused, no
@@ -22,6 +22,7 @@ import { type AnySystemDefinition, defineSystem, type FrameTime, type World } fr
 import type {} from "@toyart/procgen";
 import type { LevelControl } from "@toyart/world";
 import { loadedGeneration, requestGeneration } from "../generation/generation_wiring.ts";
+import { openWorldRuntimeOf } from "../open_world/open_world_runtime.ts";
 import {
   criticalConnectivityOf,
   type CriticalRuntime,
@@ -68,6 +69,27 @@ function readyWithoutTicks(world: World, runtime: CriticalRuntime, time: FrameTi
   markCriticalReady(runtime);
 }
 
+/**
+ * While the Open World path runs: the Level build's Entities go (once) and the Level counts as
+ * ready, so `whenReady()` and the M12 hold leave the Open World's Chunks to it. The built state
+ * is forgotten, so leaving the Open World Room rebuilds the Level's Chunk.
+ */
+function leaveToOpenWorld(world: World, runtime: CriticalRuntime): void {
+  if (runtime.builtLevel === undefined && runtime.ready) return;
+  for (const entity of runtime.entities) {
+    if (world.get(entity.id) === entity) world.despawn(entity);
+  }
+  runtime.entities.length = 0;
+  runtime.recipeEntity = null;
+  runtime.colliders = 0;
+  runtime.objects = 0;
+  runtime.builtLevel = undefined;
+  runtime.builtSetting = undefined;
+  runtime.builtData = null;
+  runtime.revision = 0;
+  markCriticalReady(runtime);
+}
+
 /** Creates `engine.criticalContent`. */
 export function createCriticalContentSystem(): AnySystemDefinition {
   return defineSystem({
@@ -77,6 +99,11 @@ export function createCriticalContentSystem(): AnySystemDefinition {
     doc: CONTENT_DOC,
     run(world, { log, time }) {
       const runtime = criticalRuntimeOf(world);
+      // M13 §8.1: an Open World's Chunks (the home Chunk included) are engine.openWorldStreaming's.
+      if (openWorldRuntimeOf(world).active) {
+        leaveToOpenWorld(world, runtime);
+        return;
+      }
       const control = world.resource("level");
       const level = levelLoadOf(control);
       const setting = settingOf(runtime, control);

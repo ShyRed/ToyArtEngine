@@ -369,6 +369,7 @@ export class FakeBackend implements PhysicsBackend {
           copyVec(slot.previousTarget, slot.position);
         }
       } else if (slot.kind === "dynamic") {
+        if (slot.frozen) continue;
         slot.velocity.x += g.x * slot.gravityScale * dt;
         slot.velocity.y += g.y * slot.gravityScale * dt;
         slot.velocity.z += g.z * slot.gravityScale * dt;
@@ -399,6 +400,14 @@ export class FakeBackend implements PhysicsBackend {
 
   recover(): void {
     this.reset();
+  }
+
+  setFrozen(entity: EntityId, frozen: boolean): boolean {
+    const slot = this.#slots.get(entity);
+    if (slot === undefined || slot.kind !== "dynamic") return false;
+    slot.frozen = frozen;
+    if (frozen) slot.velocity.x = slot.velocity.y = slot.velocity.z = 0;
+    return true;
   }
 
   shiftOrigin(delta: Readonly<Vec3>): void {

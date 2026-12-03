@@ -122,6 +122,23 @@ export class ParticleRing {
     return overwrote;
   }
 
+  /**
+   * Floating Origin Recenter (M13 §6.3, REN-07): moves every record's start position by `delta`
+   * (old origin − new origin), so records stay in render space, and marks them for upload.
+   */
+  shift(dx: number, dy: number, dz: number): void {
+    const data = this.data;
+    for (let slot = 0; slot < this.#highWater; slot++) {
+      const base = slot * PARTICLE_RECORD_STRIDE;
+      data[base] += dx;
+      data[base + 1] += dy;
+      data[base + 2] += dz;
+    }
+    if (this.#highWater === 0) return;
+    this.#dirtyFirst = 0;
+    this.#dirtyCount = this.#highWater;
+  }
+
   /** Marks the written slots as uploaded. */
   clearDirty(): void {
     this.#dirtyCount = 0;

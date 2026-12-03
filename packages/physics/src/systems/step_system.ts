@@ -35,5 +35,6 @@ export const stepSystem = defineSystem({
       ctx.log,
     );
     state.copyStats();
+    state.endTickStats();
   },
 });

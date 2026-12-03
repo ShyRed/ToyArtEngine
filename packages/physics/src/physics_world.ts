@@ -67,6 +67,12 @@ export interface PhysicsStats {
   readonly steps: number;
   /** Capped events dropped since the Game started. */
   readonly droppedEvents: number;
+  /**
+   * Since M13 (§8.2): time spent creating and removing the Rapier objects of Entities with the
+   * `streamedChunk` Component in the last Tick, ms (wall clock, diagnostics and the Open World's
+   * per-Frame budget only).
+   */
+  readonly streamedColliderMs: number;
 }
 
 /** Resource "physics" (ResourceTypes.physics = PhysicsWorld; also game.physics). */

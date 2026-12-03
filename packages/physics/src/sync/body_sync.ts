@@ -47,25 +47,58 @@ export function physicsEntityCount(queries: PhysicsQueries): number {
   return queries.bodies.size + queries.statics.size + queries.characters.size;
 }
 
+/** Where the hooks add the time spent on streamed Entities (M13 §8.2), ms. */
+export interface StreamedColliderTiming {
+  streamedColliderPendingMs: number;
+}
+
+/** True when an Entity carries the engine's `streamedChunk` Component (an Open World Chunk's runtime Entity). */
+function isStreamed(entity: Entity): boolean {
+  return (entity as { readonly streamedChunk?: unknown }).streamedChunk !== undefined;
+}
+
 /**
  * Subscribe the body hooks of §4.7 (and the TAE6103 hooks) on `world` for `backend`. Returns one
- * function that unsubscribes them all (Plugin disposer).
+ * function that unsubscribes them all (Plugin disposer). Since M13, the time the hooks spend on
+ * Entities with `streamedChunk` is added to `timing` (wall clock; budget diagnostics only).
  */
 export function subscribeBodyHooks(
   world: World,
   backend: PhysicsBackend,
   log: Logger,
+  timing?: StreamedColliderTiming,
 ): Unsubscribe {
   const queries = physicsQueries(world);
   const { bodies, statics, characters, transforms } = queries;
   const unsubscribers: Unsubscribe[] = [];
-  const added = (entity: Entity): void => backend.syncEntity(entity);
+  /** Streamed Entities with physics objects, so their removal is timed after the marker left. */
+  const streamed = new Set<number>();
+  const sync = (entity: Entity): void => {
+    if (timing === undefined || !(isStreamed(entity) || streamed.has(entity.id))) {
+      backend.syncEntity(entity);
+      return;
+    }
+    const started = performance.now();
+    backend.syncEntity(entity);
+    streamed.add(entity.id);
+    timing.streamedColliderPendingMs += performance.now() - started;
+  };
+  const remove = (entity: Entity, alive: boolean): void => {
+    if (timing === undefined || !streamed.delete(entity.id)) {
+      backend.removeEntity(entity.id, alive);
+      return;
+    }
+    const started = performance.now();
+    backend.removeEntity(entity.id, alive);
+    timing.streamedColliderPendingMs += performance.now() - started;
+  };
+  const added = (entity: Entity): void => sync(entity);
   const removed = (entity: Entity): void => {
     const alive = transforms.has(entity);
     if (alive && (bodies.has(entity) || statics.has(entity) || characters.has(entity))) {
-      backend.syncEntity(entity);
+      sync(entity);
     } else {
-      backend.removeEntity(entity.id, alive);
+      remove(entity, alive);
     }
   };
   unsubscribers.push(
@@ -76,7 +109,7 @@ export function subscribeBodyHooks(
     characters.onEntityAdded((entity) => {
       world.ensure(entity, "characterIntent");
       world.ensure(entity, "characterState");
-      backend.syncEntity(entity);
+      sync(entity);
     }),
     characters.onEntityRemoved(removed),
     queries.joints.onEntityAdded((entity) => {

@@ -130,10 +130,18 @@ function hasStaleEntries(
   return current !== kept.size;
 }
 
-/** Despawns the colliders of grids that are gone and forgets them. */
+/**
+ * Despawns the colliders of grids that are gone, and (M13 §8.2) of an Open World Chunk's grids
+ * outside the simulate ring, and forgets them.
+ */
 function forgetStaleEntries(world: World, kept: Map<EntityId, GridColliders>): void {
   for (const [id, entry] of kept) {
-    if (world.get(id) === entry.grid && entry.grid.kitGrid !== undefined) continue;
+    const grid = entry.grid;
+    const streamed = grid.streamedChunk;
+    if (
+      world.get(id) === grid && grid.kitGrid !== undefined &&
+      (streamed === undefined || streamed.detail === "simulate")
+    ) continue;
     despawnAll(world, entry.children);
     kept.delete(id);
   }
