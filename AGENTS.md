@@ -2,7 +2,16 @@
 
 ToyArtEngine is a web game engine for 3D and 2.5D games with a handcrafted **toy art** look:
 TypeScript client engine (Deno, three.js WebGPU, Rapier) plus a C# .NET 11 Native AOT server
-(ASP.NET Core, SQLite). Status: pre-alpha, milestone M12 "Critical Generators" (deterministic,
+(ASP.NET Core, SQLite). Status: pre-alpha, milestone M13 "Open World" (a Level with
+`settings.openWorld` is hosted as one shared Open World Room of up to 64 Players; clients request Chunks within Streaming Rings
+(simulate 1 / render 3 / low detail 6) checked by the server, build colliders only in the simulate
+ring and hold an owned Entity at the border of a Chunk that is not ready; the Floating Origin
+recenters at 1 km onto a 1024 m tile with periodic procedural shading, tested at 1,000 km; Players
+build Kit Pieces and editors sculpt terrain through server-computed Edit Layer ops with quotas,
+compaction and resync; Chunk slots are evicted after 120 s; Open Worlds pin Generator Versions
+until an explicit upgrade; Snapshots follow relevance tiers and a 16 KB/s budget per member; toon
+water, mesh and Chunk LOD, per-Chunk asset bundles; the editor's Terrain brush and World Map;
+guide `docs/open-worlds.md`) on top of M12 "Critical Generators" (deterministic,
 seeded, versioned C# Critical Generators in integer math: `terrain@1`, `layout@1` and
 `placements@1` with Gameplay Object proxies, guarded by Golden Hashes on x64 and arm64; a Level names
 one Level Recipe in `settings.recipe`; the server runs its critical steps on background workers,
@@ -28,12 +37,12 @@ shared clock, prediction of the own Player Character, resume after a drop, `game
 auto-join and connection Screens, the F2 Network panel, `deno task dev --clients N`), M08
 "Editor v1", M07 "First Game Template", M06 "Server Foundations", M05 "UI Layer", M04 "Assets, Levels and Animation", M03 "Style System v1", M02
 "Physics and Character Controllers" and M01 "Hello Toy World". Binding API contracts:
-`docs/architecture/m12-runtime-api.md`, `docs/architecture/m11-runtime-api.md`, `docs/architecture/m10-runtime-api.md`, `docs/architecture/m09-runtime-api.md`,
+`docs/architecture/m13-runtime-api.md`, `docs/architecture/m12-runtime-api.md`, `docs/architecture/m11-runtime-api.md`, `docs/architecture/m10-runtime-api.md`, `docs/architecture/m09-runtime-api.md`,
 `docs/architecture/m08-runtime-api.md`, `docs/architecture/m07-runtime-api.md`,
 `docs/architecture/m06-runtime-api.md`, `docs/architecture/m05-runtime-api.md`,
 `docs/architecture/m04-runtime-api.md`, `docs/architecture/m03-runtime-api.md`,
 `docs/architecture/m02-runtime-api.md` and `docs/architecture/m01-runtime-api.md`; where they
-disagree, M12 wins, then M11, then M10, then M09, then M08, then M07, then M06, then M05, then M04, then M03, then M02.
+disagree, M13 wins, then M12, then M11, then M10, then M09, then M08, then M07, then M06, then M05, then M04, then M03, then M02.
 
 Readable code and an API that humans and AI agents can both use without guessing are the top goals.
 
@@ -72,6 +81,7 @@ Readable code and an API that humans and AI agents can both use without guessing
 | `server/src/ToyArtEngine.Client/`                     | `buildTransitive/` targets every Game build runs (DEV-21 check, Client Sync, client build, embed)                                          |
 | `server/hosts/ToyArtEngine.DevHost/`                  | Native AOT executable hosting the engine server during engine development                                                                  |
 | `server/src/ToyArtEngine.Server/Generation/Critical/` | Critical Generator API, built-in Generators, the Critical Data cache and generation service; guide `docs/critical-generators.md`           |
+| `server/src/ToyArtEngine.Server/OpenWorld/`           | `IOpenWorlds` (Game Worlds, Chunks, upgrades, HTTP); the Open World Room is `Rooms/Room.OpenWorld*.cs`; guide `docs/open-worlds.md`        |
 | `server/tests/`                                       | xUnit v3 tests; Golden Hashes in `ToyArtEngine.Server.Tests/Generation/Golden/critical-golden.json`                                        |
 | `templates/`                                          | `dotnet new toyart-game` template (`Server/` C# + `client/` Deno, a Project of this repo)                                                  |
 | `docs/`                                               | Vision, architecture, art style, features, roadmap, ADRs; index in `docs/README.md`                                                        |

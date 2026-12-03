@@ -155,6 +155,8 @@ non-persistent Entities. The Room never touches SQLite or generates on its own t
 | `ActivationRadius`        | 1         | Chunks around each Player Character kept Active      |
 | `RequestSlack`            | 1         | Extra Chunks allowed beyond the low-detail radius    |
 | `MaxQueuedRequests`       | 32        | Queued Chunk wants per connection                    |
+| `ChunkSlotsPerSecond`     | 32        | New Chunk slots one connection may start per second  |
+| `MaxChunkSlots`           | 16384     | Chunk slots one Room holds at most for requests      |
 | `MaxChunkRepliesPerTick`  | 4         | Chunk replies per member per Tick                    |
 | `CompactEvery`            | 256       | New ops per Chunk between compactions                |
 | `EditPermission`          | `Players` | `Players`, `Editors` or `None`                       |
