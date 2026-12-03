@@ -61,7 +61,17 @@ export interface OpenWorldStatsData {
     readonly p95Ms: number;
     readonly overBudgetFrames: number;
   };
-  readonly generation: { readonly jobs: number; readonly lastMs: number; readonly maxMs: number };
+  /**
+   * Generation timing of Open World jobs: `p95Ms` over the recent jobs and `warmMaxMs`, the
+   * slowest job after the first few (shader and JIT warm-up excluded).
+   */
+  readonly generation: {
+    readonly jobs: number;
+    readonly lastMs: number;
+    readonly maxMs: number;
+    readonly p95Ms: number;
+    readonly warmMaxMs: number;
+  };
   readonly chunks: Readonly<Record<string, number>>;
   readonly outstandingRequests: number;
   readonly stalls: number;
