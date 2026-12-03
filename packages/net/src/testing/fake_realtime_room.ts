@@ -24,6 +24,7 @@ import type {
   EntityUpdate,
   NetTransform,
   NetVector,
+  OpenWorldInfo,
   OwnedEntityState,
   RoomInfo,
   Snapshot,
@@ -99,6 +100,8 @@ export class FakeRoom {
   levelChangeId = 0;
   /** M10: a Level change waits for `LevelReady` from every member. */
   levelChanging = false;
+  /** M13: the Open World limits of an Open World Room (`server.openWorld.enable`), else null. */
+  openWorld: OpenWorldInfo | null = null;
   /** M10: members that answered `LevelReady` for {@link levelChangeId}. */
   readonly ready = new Set<number>();
   /** M10: the Edit Layer ops of the Room's Game World, in order. */
@@ -134,7 +137,7 @@ export class FakeRoom {
       players: this.members.length,
       maxPlayers: this.maxPlayers,
       isPrivate: this.isPrivate,
-      openWorld: false,
+      openWorld: this.openWorld !== null,
     };
   }
 

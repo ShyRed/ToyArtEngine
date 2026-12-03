@@ -14,6 +14,7 @@
 import type { LevelRecipeSetting } from "@toyart/world";
 import type { CriticalDataSource } from "../critical/critical_store.ts";
 import { type CriticalParamsOutcome, RealtimeCritical } from "../critical/realtime_critical.ts";
+import { RealtimeChunks } from "../open_world/realtime_chunks.ts";
 import type {
   CriticalDataDescriptor,
   EntityMessageDescriptor,
@@ -23,6 +24,7 @@ import type {
 import type { ToyArtError } from "@toyart/core";
 import type {
   NetTransform,
+  OpenWorldInfo,
   ProtocolMessage,
   ProtocolMessageType,
   RoomInfo,
@@ -84,6 +86,8 @@ export interface FakeRoomJoinExtras {
   readonly worldId?: string;
   readonly hostPlayerId?: number;
   readonly levelChangeId?: number;
+  /** M13: `RoomJoined.openWorld` (an Open World Room); default null. */
+  readonly openWorld?: OpenWorldInfo | null;
 }
 
 /** Manual timers: `advance(ms)` runs what became due, in order. */
@@ -137,6 +141,8 @@ export class FakeRealtimeClient implements RealtimeClient {
   readonly #timers = new ManualTimers();
   readonly #gameplay: RealtimeGameplay;
   readonly #critical: RealtimeCritical;
+  /** M13: the real client's Chunk requests (`flush()` sends; its timers are the manual ones). */
+  readonly chunks: RealtimeChunks;
 
   constructor() {
     this.#gameplay = new RealtimeGameplay({
@@ -154,6 +160,14 @@ export class FakeRealtimeClient implements RealtimeClient {
       status: () => this.status,
       room: () => this.room,
       levelFlow: () => this.#gameplay.levelFlow,
+      send: (message) => this.send(message),
+    });
+    this.chunks = new RealtimeChunks({
+      timers: this.#timers,
+      now: () => this.serverNowMs,
+      status: () => this.status,
+      room: () => this.room,
+      critical: this.#critical.store,
       send: (message) => this.send(message),
     });
   }
@@ -219,7 +233,7 @@ export class FakeRealtimeClient implements RealtimeClient {
       worldId,
       hostPlayerId,
       levelChangeId: extras.levelChangeId ?? 0,
-      openWorld: null,
+      openWorld: extras.openWorld ?? null,
     };
     this.#receive("RoomJoined", joined);
   }
@@ -404,6 +418,7 @@ export class FakeRealtimeClient implements RealtimeClient {
   }
 
   #receive(type: string, data: unknown): void {
+    if (this.chunks.handle({ type, data } as ToClientMessage)) return;
     this.#gameplay.handle({ type, data } as ToClientMessage);
     this.#critical.handle({ type, data } as ToClientMessage);
     this.#emit(type, data);

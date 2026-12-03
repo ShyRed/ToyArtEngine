@@ -30,6 +30,8 @@ import {
   type World,
 } from "@toyart/core";
 import { CriticalDataView } from "../critical/critical_store.ts";
+import { ChunkSummaryView } from "../open_world/chunk_summary_store.ts";
+import { EditLayerView } from "../open_world/edit_layer_store.ts";
 import { realtimeErrors } from "../realtime/realtime_errors.ts";
 import { stepCorrection } from "./corrections.ts";
 import { NetEntity, NetRemote, NetTime } from "./net_components.ts";
@@ -85,6 +87,10 @@ export function createReplicationPlugin(options: ReplicationOptions): Plugin {
       resolved.client.setDeclaredComponents(resolved.replicate);
       const critical = criticalViewOf(world);
       critical?.attach(resolved.client.critical);
+      const summaries = viewOf(world, "chunkSummaries", ChunkSummaryView);
+      const editLayers = viewOf(world, "editLayers", EditLayerView);
+      summaries?.attach(resolved.client.chunks.summaries);
+      editLayers?.attach(resolved.client.chunks.editLayers);
       const unsubscribers = [
         ...subscribeToClient(resolved.client, state),
         world.query({ with: ["netRemote"] }).onEntityAdded(
@@ -95,6 +101,8 @@ export function createReplicationPlugin(options: ReplicationOptions): Plugin {
       return () => {
         for (const unsubscribe of unsubscribers) unsubscribe();
         critical?.attach(null);
+        summaries?.attach(null);
+        editLayers?.attach(null);
         attachReplicationState(world, null);
       };
     },
@@ -106,6 +114,17 @@ function criticalViewOf(world: World): CriticalDataView | null {
   if (!world.registry.resources().some((entry) => entry.name === "criticalData")) return null;
   const value: unknown = world.resource("criticalData");
   return value instanceof CriticalDataView ? value : null;
+}
+
+/** A Resource value of the view class when the `netSchema` Plugin registered it (M13 §7.2), else null. */
+function viewOf<T>(
+  world: World,
+  name: string,
+  type: abstract new (...args: never[]) => T,
+): T | null {
+  if (!world.registry.resources().some((entry) => entry.name === name)) return null;
+  const value: unknown = world.resource(name as never);
+  return value instanceof type ? value : null;
 }
 
 /**

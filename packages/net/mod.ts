@@ -144,10 +144,25 @@ export type {
   OpenWorldInfoData,
 } from "./src/open_world/realtime_chunks.ts";
 export {
+  CHUNK_FLUSH_FALLBACK_MS,
+  CHUNK_REFUSAL_LOG_INTERVAL_MS,
+  MAX_CHUNKS_PER_CHUNK_RELEASE,
   MAX_OUTSTANDING_CHUNK_REQUESTS,
+  MAX_WANTS_PER_CHUNK_REQUEST,
   RealtimeChunks,
+  RELEASED_CHUNK_CACHE_SIZE,
 } from "./src/open_world/realtime_chunks.ts";
+export type { RealtimeChunksContext } from "./src/open_world/realtime_chunks.ts";
 export type { ChunkSummaryData } from "./src/open_world/chunk_summary_store.ts";
-export { ChunkSummaryStore } from "./src/open_world/chunk_summary_store.ts";
+export {
+  ChunkSummariesResource,
+  ChunkSummaryStore,
+  ChunkSummaryView,
+} from "./src/open_world/chunk_summary_store.ts";
 export type { ChunkEditLayer, KitCellData } from "./src/open_world/edit_layer_store.ts";
-export { EditLayerStore } from "./src/open_world/edit_layer_store.ts";
+export {
+  EditLayersResource,
+  EditLayerStore,
+  EditLayerView,
+} from "./src/open_world/edit_layer_store.ts";
+export { kitGridKey } from "./src/open_world/edit_layer_ops.ts";

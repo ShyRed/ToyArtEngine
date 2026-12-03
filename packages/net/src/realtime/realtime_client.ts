@@ -19,6 +19,7 @@ import { getLogger, type ToyArtError } from "@toyart/core";
 import type { LevelRecipeSetting } from "@toyart/world";
 import type { CriticalDataSource } from "../critical/critical_store.ts";
 import { type CriticalParamsOutcome, RealtimeCritical } from "../critical/realtime_critical.ts";
+import { RealtimeChunks } from "../open_world/realtime_chunks.ts";
 import {
   messageDirection,
   PROTOCOL_SCHEMA_HASH,
@@ -97,6 +98,7 @@ class RealtimeClientImpl implements RealtimeClient {
   readonly #rooms: RealtimeRooms;
   readonly #gameplay: RealtimeGameplay;
   readonly #critical: RealtimeCritical;
+  readonly #chunks: RealtimeChunks;
   readonly #handlers = new Map<ProtocolMessageType, Set<(data: unknown) => void>>();
   readonly #statusListeners = new Set<(client: RealtimeClient) => void>();
 
@@ -156,6 +158,14 @@ class RealtimeClientImpl implements RealtimeClient {
       status: () => this.#status,
       room: () => this.#room,
       levelFlow: () => this.#gameplay.levelFlow,
+      send: (message) => this.send(message),
+    });
+    this.#chunks = new RealtimeChunks({
+      timers: this.#timers,
+      now: this.#now,
+      status: () => this.#status,
+      room: () => this.#room,
+      critical: this.#critical.store,
       send: (message) => this.send(message),
     });
   }
@@ -219,6 +229,7 @@ class RealtimeClientImpl implements RealtimeClient {
     this.#resumeToken = "";
     this.#room = null;
     this.#critical.store.clear();
+    this.#chunks.closed();
     this.#welcome = null;
     this.#lastError = null;
     this.#components.clear();
@@ -373,6 +384,12 @@ class RealtimeClientImpl implements RealtimeClient {
     return this.#critical.sendCriticalParams(level, setting);
   }
 
+  // ---- M13 §7.1 (open_world/realtime_chunks.ts) ----------------------------------------------
+
+  get chunks(): RealtimeChunks {
+    return this.#chunks;
+  }
+
   // ---- Connection attempts -------------------------------------------------------------------
 
   #openAttempt(): void {
@@ -509,6 +526,7 @@ class RealtimeClientImpl implements RealtimeClient {
     this.#resumeToken = "";
     this.#room = null;
     this.#critical.store.clear();
+    this.#chunks.closed();
     this.#welcome = null;
     this.#components.clear();
     this.#rejectRequests((kind) =>
@@ -594,6 +612,7 @@ class RealtimeClientImpl implements RealtimeClient {
         });
         break;
     }
+    if (this.#chunks.handle(message)) return; // withheld (M13 §7.1, debug)
     this.#gameplay.handle(message);
     this.#critical.handle(message);
     this.#emit(message);

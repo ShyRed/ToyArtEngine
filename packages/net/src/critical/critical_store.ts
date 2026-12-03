@@ -110,6 +110,14 @@ export class CriticalChunkStore implements CriticalDataSource {
     this.#revision++;
   }
 
+  /** Forgets one Chunk's data and failure (M13 §7.2: a released Chunk left the LRU). */
+  delete(x: number, z: number): void {
+    if (this.#chunks.get(x, z) === undefined && this.#failures.get(x, z) === undefined) return;
+    this.#chunks.delete(x, z);
+    this.#failures.delete(x, z);
+    this.#revision++;
+  }
+
   /** Records a failure for a Chunk (its applied data, if any, stays). */
   fail(x: number, z: number, failure: CriticalFailure): void {
     this.#failures.set(x, z, Object.freeze({ ...failure }));
