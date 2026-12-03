@@ -93,7 +93,6 @@ public sealed class ChunkReplyTests
         other.Client.Clear();
 
         var op = OpenWorldOps.Terrain(new ChunkKey(1, 0), 1, 100, "", 5);
-        ((MemoryChunkEditLayers)room.ChunkLayers).Append(op);
         ((IOpenWorldChunks)room).Broadcast(new ChunkKey(1, 0), [op]);
 
         var sent = subscriber.Client.Single<EditOps>();

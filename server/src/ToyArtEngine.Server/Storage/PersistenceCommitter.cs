@@ -33,6 +33,26 @@ internal sealed class PersistenceCommitter(SqliteDatabase database) : IPersisten
             await EditOpRepository.InsertAsync(transaction, batch.WorldId, op, now, cancellationToken).ConfigureAwait(false);
         }
 
+        // Compactions after the new ops: a folded layer replaces every row of its Chunk (M13 §13.5).
+        foreach (var compaction in batch.Compactions)
+        {
+            await EditOpRepository.ReplaceChunkAsync(transaction, batch.WorldId, compaction.Chunk, compaction.Ops, now, cancellationToken).ConfigureAwait(false);
+        }
+
+        var compacted = batch.Compactions.ToDictionary(compaction => compaction.Chunk);
+        foreach (var chunk in batch.EditOps.Select(op => op.Chunk).Concat(compacted.Keys).Distinct())
+        {
+            var lastSeq = batch.EditOps.Where(op => op.Chunk == chunk).Select(op => op.Seq).DefaultIfEmpty(0u).Max();
+            uint? through = null;
+            if (compacted.TryGetValue(chunk, out var compaction))
+            {
+                lastSeq = Math.Max(lastSeq, compaction.LastSeq);
+                through = compaction.CompactedThrough;
+            }
+
+            await EditChunkRepository.RecordAsync(transaction, batch.WorldId, chunk, lastSeq, through, now, cancellationToken).ConfigureAwait(false);
+        }
+
         foreach (var save in batch.Saves)
         {
             await PlayerSaveRepository.UpsertAsync(transaction, save, now, cancellationToken).ConfigureAwait(false);

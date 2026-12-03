@@ -22,6 +22,8 @@ internal static class PersistenceServices
         services.TryAddSingleton<EditOpRepository>();
         services.TryAddSingleton<ChunkReads>();
         services.TryAddSingleton<PlayerSaveRepository>();
+        services.TryAddSingleton<EditChunkRepository>();
+        services.TryAddSingleton<GeneratorPinRepository>();
         services.TryAddSingleton<IPersistenceCommitter, PersistenceCommitter>();
         services.TryAddSingleton<PersistenceWriter>();
         services.TryAddSingleton<IPersistenceWriter>(provider => provider.GetRequiredService<PersistenceWriter>());

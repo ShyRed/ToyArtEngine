@@ -1,4 +1,3 @@
-using Microsoft.Extensions.DependencyInjection;
 using ToyArtEngine.Protocol;
 using ToyArtEngine.Server.Configuration;
 using ToyArtEngine.Server.Gameplay;
@@ -17,7 +16,6 @@ namespace ToyArtEngine.Server.Rooms;
 internal sealed partial class Room : IOpenWorldChunks
 {
     private readonly Dictionary<ChunkKey, ChunkSlot> _slots = [];
-    private IChunkEditLayers? _chunkLayers;
     private long _nextSlotLoad;
 
     /// <summary>True when the Room hosts an Open World Level (set by the Room manager when it opens the Room).</summary>
@@ -46,31 +44,6 @@ internal sealed partial class Room : IOpenWorldChunks
     /// <summary>The Level's Open World setting; null outside an Open World Room or before the Level loaded.</summary>
     internal OpenWorldSettings? OpenWorldSetting => HostsOpenWorld ? LevelInfo.OpenWorld : null;
 
-    /// <summary>
-    /// The per-Chunk Edit Layers (§11.5): stream B's (through <see cref="ProvideChunkEditLayers"/>),
-    /// else one registered in the Room services, else an in-memory one that keeps what Chunks load.
-    /// </summary>
-    internal IChunkEditLayers ChunkLayers
-    {
-        get
-        {
-            if (_chunkLayers is null)
-            {
-                IChunkEditLayers? layers = null;
-                ProvideChunkEditLayers(ref layers);
-                _chunkLayers = layers ?? Services.Provider.GetService<IChunkEditLayers>() ?? new MemoryChunkEditLayers();
-            }
-
-            return _chunkLayers;
-        }
-    }
-
-    /// <summary>B (<c>Room.WorldEdits.cs</c>): the Room's own <see cref="IChunkEditLayers"/>; left null to use the default.</summary>
-    partial void ProvideChunkEditLayers(ref IChunkEditLayers? layers);
-
-    /// <summary>B: whether the member may edit (<c>OpenWorldInfo.canEdit</c>); <c>Editors</c> needs the Project editor check.</summary>
-    partial void CanMemberEdit(RoomMember member, ref bool canEdit);
-
     partial void IsOpenWorldRoom(ref bool openWorld) => openWorld = HostsOpenWorld;
 
     partial void DescribeOpenWorld(RoomMember member, ref OpenWorldInfo? info)
@@ -81,8 +54,8 @@ internal sealed partial class Room : IOpenWorldChunks
         }
 
         var options = _settings.OpenWorld;
+        // Editors: the Project editor check is asynchronous, so the hint says false; the server decides per action (§13.2).
         var canEdit = string.Equals(options.EditPermission, OpenWorldOptions.PlayersEditPermission, StringComparison.Ordinal);
-        CanMemberEdit(member, ref canEdit);
         var bounds = setting.Bounds;
         info = new OpenWorldInfo
         {

@@ -24,7 +24,7 @@ internal sealed partial class Room
             ChargeReply(member, "criticalData", WireSize.Of(data));
         }
 
-        var reply = ChunkLayers.Resync(slot.Chunk, want.KnownEditSeq);
+        var reply = ChunkEditLayers.Resync(slot.Chunk, want.KnownEditSeq);
         foreach (var edits in ChunkEditsMessages(slot.Chunk, reply))
         {
             client.Send(edits);
@@ -79,7 +79,7 @@ internal sealed partial class Room
             return null;
         }
 
-        var payload = CriticalPayload.From(ChunkTerrain.Summary(terrain.Terrain, edited, ChunkLayers.TerrainEdits(slot.Chunk)));
+        var payload = CriticalPayload.From(ChunkTerrain.Summary(terrain.Terrain, edited, ChunkEditLayers.TerrainEdits(slot.Chunk)));
         return new ChunkSummary
         {
             WorldId = WorldId,
@@ -87,7 +87,7 @@ internal sealed partial class Room
             ChunkX = slot.Chunk.X,
             ChunkZ = slot.Chunk.Z,
             Revision = slot.Revision,
-            EditSeq = ChunkLayers.LastSeq(slot.Chunk),
+            EditSeq = ChunkEditLayers.LastSeq(slot.Chunk),
             Terrain = new CriticalOutput
             {
                 StepId = terrain.Step.StepId,
@@ -109,10 +109,10 @@ internal sealed partial class Room
             return null;
         }
 
-        var seq = ChunkLayers.LastSeq(slot.Chunk);
+        var seq = ChunkEditLayers.LastSeq(slot.Chunk);
         if (slot.EditedHeightsMm is null || slot.EditedSeq != seq)
         {
-            slot.EditedHeightsMm = ChunkTerrain.Edited(generated, terrain.Terrain.Samples, ChunkLayers.TerrainEdits(slot.Chunk));
+            slot.EditedHeightsMm = ChunkTerrain.Edited(generated, terrain.Terrain.Samples, ChunkEditLayers.TerrainEdits(slot.Chunk));
             slot.EditedSeq = seq;
         }
 

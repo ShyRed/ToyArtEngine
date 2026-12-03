@@ -11,6 +11,7 @@ namespace ToyArtEngine.Server.Rooms;
 /// Chunk and waits, up to <c>Generation:StepTimeout</c> times <see cref="MaxCriticalSteps"/>, before
 /// it posts the Level; live regenerations (<c>Room.CriticalPreview.cs</c>) use the same call. A
 /// failure never throws: it becomes the code and message the Room sends in <c>CriticalUnavailable</c>.
+/// An Open World Room resolves the Chunk's Generator pins first (M13 §14.2).
 /// </summary>
 internal sealed partial class Room
 {
@@ -43,6 +44,7 @@ internal sealed partial class Room
         timeout.CancelAfter(limit);
         try
         {
+            request = await WithVersionPinsAsync(request, timeout.Token).ConfigureAwait(false);
             var result = await provider.GetAsync(request, timeout.Token).WaitAsync(timeout.Token).ConfigureAwait(false);
             return new CriticalLoadResult(result, null, null);
         }
@@ -63,6 +65,23 @@ internal sealed partial class Room
         {
             return Failed(request, ServerErrors.CriticalGeneratorFailed("(unknown)", request.Recipe, 0, exception.Message));
         }
+    }
+
+    /// <summary>
+    /// In an Open World Room, <paramref name="request"/> with the Chunk's Generator pins (M13 §14.2,
+    /// <see cref="Generation.Critical.Internal.IGeneratorPins"/>); unchanged in a Room on a Level, which
+    /// does not pin (ADR 0090), or when the request already carries pins.
+    /// </summary>
+    private async Task<CriticalChunkRequest> WithVersionPinsAsync(CriticalChunkRequest request, CancellationToken cancellationToken)
+    {
+        if (!HostsOpenWorld || request.VersionPins is not null || request.WorldId.Length == 0
+            || Services.Provider.GetService<Generation.Critical.Internal.IGeneratorPins>() is not { } pins)
+        {
+            return request;
+        }
+
+        var resolved = await pins.ResolveAsync(request.WorldId, request.Chunk, request.Recipe, cancellationToken).ConfigureAwait(false);
+        return request with { VersionPins = resolved };
     }
 
     private CriticalLoadResult Failed(CriticalChunkRequest request, ToyArtException error)

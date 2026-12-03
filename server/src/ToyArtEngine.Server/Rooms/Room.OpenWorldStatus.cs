@@ -48,7 +48,7 @@ internal sealed partial class Room
             versions[step.StepId] = step.GeneratorVersion;
         }
 
-        var layer = slot.StoreLoaded && !slot.Failed ? ChunkLayers.Resync(slot.Chunk, 0) : null;
+        var layer = slot.StoreLoaded && !slot.Failed ? ChunkEditLayers.Resync(slot.Chunk, 0) : null;
         return new OpenWorldChunkStatus(
             slot.Chunk, slot.State, slot.Revision, layer?.LastSeq ?? 0, layer?.CompactedThrough ?? 0, layer?.Ops.Count ?? 0, versions);
     }

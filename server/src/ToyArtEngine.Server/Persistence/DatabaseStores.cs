@@ -1,5 +1,7 @@
 using ToyArtEngine.Server.Diagnostics;
+using ToyArtEngine.Server.OpenWorld.Internal;
 using ToyArtEngine.Server.Storage;
+using ToyArtEngine.Server.World;
 
 namespace ToyArtEngine.Server.Persistence;
 
@@ -9,17 +11,20 @@ namespace ToyArtEngine.Server.Persistence;
 /// </summary>
 /// <param name="editOps">The Edit op repository.</param>
 /// <param name="entities">The Entity state repository.</param>
-/// <param name="chunks">The per-Chunk reads of Open Worlds (M13 §11.2); null filters a whole Game World load.</param>
-internal sealed class DatabaseWorldStore(EditOpRepository editOps, WorldEntityRepository entities, ChunkReads? chunks = null) : IWorldStore
+/// <param name="editChunks">The per-Chunk Edit Layer rows (M13, migration 0004), or null in tests that skip them.</param>
+internal sealed class DatabaseWorldStore(EditOpRepository editOps, WorldEntityRepository entities, EditChunkRepository? editChunks = null) : IWorldStore
 {
     /// <inheritdoc/>
-    public async Task<OpenWorld.Internal.ChunkStoreData> LoadChunkAsync(string worldId, World.ChunkKey chunk, CancellationToken cancellationToken)
+    public async Task<ChunkStoreData> LoadChunkAsync(string worldId, ChunkKey chunk, CancellationToken cancellationToken)
     {
         try
         {
-            return chunks is null
-                ? OpenWorld.Internal.ChunkStoreData.FromWorld(await LoadAsync(worldId, cancellationToken).ConfigureAwait(false), chunk)
-                : await chunks.LoadChunkAsync(worldId, chunk, cancellationToken).ConfigureAwait(false);
+            var ops = await editOps.ListChunkAsync(worldId, chunk, cancellationToken).ConfigureAwait(false);
+            var row = editChunks is null ? null : await editChunks.GetAsync(worldId, chunk, cancellationToken).ConfigureAwait(false);
+            var states = await entities.ListChunkAsync(worldId, chunk, cancellationToken).ConfigureAwait(false);
+            var lastSeq = Math.Max(row?.LastSeq ?? 0, ops.Count > 0 ? ops[^1].Seq : 0);
+            var info = new EditChunkInfo(lastSeq, row?.CompactedThrough ?? 0, ops.Count);
+            return new ChunkStoreData(chunk, ops, info, row?.Revision ?? ChunkStoreData.FirstRevision, states);
         }
         catch (Exception exception) when (exception is not ToyArtException and not OperationCanceledException)
         {

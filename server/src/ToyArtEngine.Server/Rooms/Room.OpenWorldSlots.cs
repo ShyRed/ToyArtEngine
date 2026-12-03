@@ -106,7 +106,7 @@ internal sealed partial class Room
         }
         else
         {
-            ChunkLayers.Load(command.Chunk, command.Ops, command.Info);
+            ChunkEditLayers.Load(command.Chunk, command.Ops, command.Info);
             ApplyChunkEntities(command.Entities);
         }
 
@@ -134,11 +134,7 @@ internal sealed partial class Room
             }
             else
             {
-                slot.Critical = result;
-                slot.Message = data;
-                slot.World = new RoomCriticalWorld(command.Revision, command.Chunk, result);
-                slot.Terrain = ChunkTerrain.Find(result);
-                slot.GeneratedHeightsMm = slot.Terrain is { } terrain ? ChunkTerrain.HeightsMm(terrain.Terrain) : null;
+                SetSlotCritical(slot, command.Revision, result, data);
             }
         }
         else
@@ -147,6 +143,18 @@ internal sealed partial class Room
         }
 
         FinishLoading(slot, nowMs);
+    }
+
+    /// <summary>Stores a slot's Critical Data at <paramref name="revision"/> (a load or an upgrade, §14.3).</summary>
+    private static void SetSlotCritical(ChunkSlot slot, uint revision, CriticalChunkResult result, CriticalData data)
+    {
+        slot.Revision = revision;
+        slot.Critical = result;
+        slot.Message = data;
+        slot.World = new RoomCriticalWorld(revision, slot.Chunk, result);
+        slot.Terrain = ChunkTerrain.Find(result);
+        slot.GeneratedHeightsMm = slot.Terrain is { } terrain ? ChunkTerrain.HeightsMm(terrain.Terrain) : null;
+        slot.EditedHeightsMm = null;
     }
 
     private static void Fail(ChunkSlot slot, string code, string message)

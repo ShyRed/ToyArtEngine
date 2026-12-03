@@ -26,8 +26,14 @@ internal sealed record PersistenceBatch(
 {
     private static long _lastId;
 
+    /// <summary>
+    /// Compacted Chunk layers (M13 §13.5): each replaces every stored op of its Chunk, after the
+    /// batch's <see cref="EditOps"/> were written, in the same transaction.
+    /// </summary>
+    public IReadOnlyList<ChunkCompaction> Compactions { get; init; } = [];
+
     /// <summary>True when the batch holds nothing to write.</summary>
-    public bool IsEmpty => Entities.Count == 0 && RemovedEntities.Count == 0 && EditOps.Count == 0 && Saves.Count == 0;
+    public bool IsEmpty => Entities.Count == 0 && RemovedEntities.Count == 0 && EditOps.Count == 0 && Saves.Count == 0 && Compactions.Count == 0;
 
     /// <summary>A new process-unique batch id.</summary>
     /// <returns>The id.</returns>
@@ -37,5 +43,12 @@ internal sealed record PersistenceBatch(
     /// <returns>For example <c>batch 7 of "level.yard" (2 Entities, 1 removal, 3 Edit ops, 1 Player save)</c>.</returns>
     public string Describe() => string.Create(
         CultureInfo.InvariantCulture,
-        $"batch {Id} of \"{WorldId}\" ({Entities.Count} Entities, {RemovedEntities.Count} removals, {EditOps.Count} Edit ops, {Saves.Count} Player saves)");
+        $"batch {Id} of \"{WorldId}\" ({Entities.Count} Entities, {RemovedEntities.Count} removals, {EditOps.Count} Edit ops, {Saves.Count} Player saves{(Compactions.Count > 0 ? $", {Compactions.Count} compactions" : "")})");
 }
+
+/// <summary>One Chunk's compacted Edit Layer for the writer (M13 §13.5, ADR 0089).</summary>
+/// <param name="Chunk">The Chunk.</param>
+/// <param name="Ops">The folded layer in seq order: the Chunk's stored rows become exactly these.</param>
+/// <param name="LastSeq">The Chunk's last sequence number when it was folded.</param>
+/// <param name="CompactedThrough">The last folded sequence number.</param>
+internal sealed record ChunkCompaction(World.ChunkKey Chunk, IReadOnlyList<EditOperation> Ops, uint LastSeq, uint CompactedThrough);

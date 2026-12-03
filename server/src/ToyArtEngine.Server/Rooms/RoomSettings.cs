@@ -98,6 +98,9 @@ internal sealed record RoomSettings
     /// <summary>Open World Rooms and the per-member send budget (M13 §11.3, §15).</summary>
     public OpenWorldRoomSettings OpenWorld { get; init; } = OpenWorldRoomSettings.Default;
 
+    /// <summary>Edit permission, quota, brush size and compaction (<c>ToyArt:OpenWorld</c>, M13 §13).</summary>
+    public Gameplay.Internal.WorldEdits.WorldEditSettings WorldEdits { get; init; } = Gameplay.Internal.WorldEdits.WorldEditSettings.Default;
+
     /// <summary>The settings of <paramref name="options"/> (already validated at startup).</summary>
     /// <param name="options">The bound options.</param>
     /// <returns>The Room settings.</returns>
@@ -137,6 +140,7 @@ internal sealed record RoomSettings
             CriticalStepTimeoutMs = (long)options.Generation.StepTimeout.TotalMilliseconds,
             CriticalSpawnCharacterHeight = options.Generation.SpawnCharacterHeight,
             OpenWorld = OpenWorldRoomSettings.From(options),
+            WorldEdits = Gameplay.Internal.WorldEdits.WorldEditSettings.From(options.OpenWorld),
             Checks = new SanityCheckSettings
             {
                 MaxSpeed = validation.MaxSpeed,

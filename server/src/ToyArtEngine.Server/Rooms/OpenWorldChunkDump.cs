@@ -44,7 +44,7 @@ internal sealed partial class Room
             lines.Add(Format($"critical {step.StepId} {step.Generator}@{step.GeneratorVersion} seed {step.Seed} {step.Payload.Hash}"));
         }
 
-        var layer = ChunkLayers.Resync(chunk, 0);
+        var layer = ChunkEditLayers.Resync(chunk, 0);
         lines.Add(Format($"edits last {layer.LastSeq} compacted {layer.CompactedThrough}"));
         foreach (var op in layer.Ops)
         {

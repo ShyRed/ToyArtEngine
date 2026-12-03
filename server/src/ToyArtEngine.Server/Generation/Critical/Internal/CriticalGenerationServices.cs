@@ -22,6 +22,9 @@ internal static class CriticalGenerationServices
         services.TryAddSingleton<CriticalGeneratorRegistry>();
         services.TryAddSingleton<ICriticalRecipeSource, CriticalRecipeSource>();
         services.TryAddSingleton<CriticalDataRepository>();
+        services.TryAddSingleton<GeneratorPinRepository>();
+        services.TryAddSingleton(TimeProvider.System);
+        services.TryAddSingleton<IGeneratorPins, GeneratorPins>(); // Open World pins (M13 §14.2).
         services.TryAddSingleton<CriticalGenerationService>();
         services.TryAddSingleton<ICriticalDataProvider>(provider => provider.GetRequiredService<CriticalGenerationService>());
 

@@ -115,6 +115,43 @@ internal sealed class CriticalDataRepository(SqliteDatabase database)
         return await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
     }
 
+    /// <summary>The Generator Versions that have rows for <paramref name="generator"/> (M13 §14.1: the janitor keeps registered ones).</summary>
+    /// <param name="generator">A Critical Generator's name.</param>
+    /// <param name="cancellationToken">Cancels the read.</param>
+    /// <returns>The versions, ascending.</returns>
+    public async Task<IReadOnlyList<int>> ListVersionsAsync(string generator, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(generator);
+        await using var connection = await database.OpenAsync(cancellationToken).ConfigureAwait(false);
+        await using var command = connection.CreateCommand();
+        command.CommandText = "SELECT DISTINCT generator_version FROM critical_data WHERE generator = $generator ORDER BY generator_version;";
+        SqliteValues.Add(command, "$generator", generator);
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        var versions = new List<int>();
+        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+        {
+            versions.Add(reader.GetInt32(0));
+        }
+
+        return versions;
+    }
+
+    /// <summary>Deletes the rows of one (Generator, version).</summary>
+    /// <param name="generator">The Generator name.</param>
+    /// <param name="version">The Generator Version.</param>
+    /// <param name="cancellationToken">Cancels the delete.</param>
+    /// <returns>The number of rows deleted.</returns>
+    public async Task<int> DeleteVersionAsync(string generator, int version, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(generator);
+        await using var connection = await database.OpenAsync(cancellationToken).ConfigureAwait(false);
+        await using var command = connection.CreateCommand();
+        command.CommandText = "DELETE FROM critical_data WHERE generator = $generator AND generator_version = $version;";
+        SqliteValues.Add(command, "$generator", generator);
+        SqliteValues.Add(command, "$version", version);
+        return await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+    }
+
     /// <summary>The number of rows, of one Generator or of all (tests and diagnostics).</summary>
     /// <param name="generator">A Generator name, or null for every row.</param>
     /// <param name="cancellationToken">Cancels the read.</param>

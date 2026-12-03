@@ -68,7 +68,7 @@ internal sealed partial class Room
 
         if (slot.StoreLoaded && !slot.Failed)
         {
-            ChunkLayers.Evict(chunk);
+            ChunkEditLayers.Evict(chunk);
         }
 
         foreach (var member in _members.Values)

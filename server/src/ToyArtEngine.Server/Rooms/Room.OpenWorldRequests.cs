@@ -169,6 +169,7 @@ internal sealed partial class Room
                 if (want.Detail == ChunkDetail.Full)
                 {
                     ReplyFull(member, client, want, slot);
+                    SetState(slot, OpenWorldChunkState.Active, nowMs); // Subscribed now: editable before the next activity check.
                 }
                 else
                 {

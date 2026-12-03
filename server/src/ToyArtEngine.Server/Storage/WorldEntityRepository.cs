@@ -24,6 +24,30 @@ internal sealed class WorldEntityRepository(SqliteDatabase database)
             FROM world_entities WHERE world_id = $worldId ORDER BY stable_id;
             """;
         SqliteValues.Add(command, "$worldId", worldId);
+        return await ReadEntitiesAsync(command, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>The persisted Entities stored in one Chunk, ordered by Stable ID (an Open World Chunk slot load, M13 §11.2).</summary>
+    /// <param name="worldId">The Game World id.</param>
+    /// <param name="chunk">The Chunk.</param>
+    /// <param name="cancellationToken">Cancels the read.</param>
+    /// <returns>The Entity states.</returns>
+    public async Task<IReadOnlyList<PersistedEntity>> ListChunkAsync(string worldId, ChunkKey chunk, CancellationToken cancellationToken)
+    {
+        await using var connection = await database.OpenAsync(cancellationToken).ConfigureAwait(false);
+        await using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT stable_id, prefab, chunk_x, chunk_z, x, y, z, qx, qy, qz, qw, components
+            FROM world_entities WHERE world_id = $worldId AND chunk_x = $chunkX AND chunk_z = $chunkZ ORDER BY stable_id;
+            """;
+        SqliteValues.Add(command, "$worldId", worldId);
+        SqliteValues.Add(command, "$chunkX", chunk.X);
+        SqliteValues.Add(command, "$chunkZ", chunk.Z);
+        return await ReadEntitiesAsync(command, cancellationToken).ConfigureAwait(false);
+    }
+
+    private static async Task<IReadOnlyList<PersistedEntity>> ReadEntitiesAsync(SqliteCommand command, CancellationToken cancellationToken)
+    {
         await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
         var entities = new List<PersistedEntity>();
         while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))

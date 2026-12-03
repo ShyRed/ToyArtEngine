@@ -1,0 +1,150 @@
+using Microsoft.Extensions.DependencyInjection;
+using ToyArtEngine.Protocol;
+using ToyArtEngine.Server.Diagnostics;
+using ToyArtEngine.Server.Realtime;
+using ToyArtEngine.Server.Rooms;
+using ToyArtEngine.Server.World;
+
+namespace ToyArtEngine.Server.Gameplay.Internal.WorldEdits;
+
+/// <summary>Decides whether an Account is a Project editor (<c>OpenWorld:EditPermission = Editors</c>).</summary>
+internal interface IProjectEditorCheck
+{
+    /// <summary>True when <paramref name="accountId"/> may edit as a Project editor.</summary>
+    /// <param name="accountId">The Account.</param>
+    /// <param name="cancellationToken">Cancels the lookups.</param>
+    /// <returns>Whether the Account is an editor.</returns>
+    Task<bool> IsEditorAsync(string accountId, CancellationToken cancellationToken);
+}
+
+/// <summary>
+/// The built-in Game Actions <c>EditKitPiece</c> (112) and <c>EditTerrain</c> (113) (M13 contract
+/// §3.4, §13.2, SEC-18). On the Room thread, in arrival order: the permission
+/// (<c>OpenWorld:EditPermission</c>; <c>Editors</c> uses the Critical Live Preview check, TAE8951),
+/// the per-Account quota (TAE8952), then validation and application (TAE8953, TAE8954, TAE8940).
+/// The engine's own per-Player rate limit is raised so the quota is what clients meet.
+/// </summary>
+internal static class WorldEditActions
+{
+    /// <summary>The engine's checks of both actions: any time, and a per-Player rate far above any quota.</summary>
+    private static readonly GameActionOptions Options = new() { RequirePlacedCharacter = false, MaxPerSecond = 1000 };
+
+    /// <summary>The two actions of <paramref name="room"/>.</summary>
+    /// <param name="room">The Room.</param>
+    /// <returns>The entries.</returns>
+    public static IEnumerable<GameActionEntry> For(Room room)
+    {
+        yield return new BuiltInGameAction<EditKitPieceRequest, EditKitPieceResult>(
+            EngineActions.EditKitPiece, Options, (context, request) => EditKitPieceAsync(room, context, request));
+        yield return new BuiltInGameAction<EditTerrainRequest, EditTerrainResult>(
+            EngineActions.EditTerrain, Options, (context, request) => EditTerrainAsync(room, context, request));
+    }
+
+    private static async ValueTask<GameActionOutcome<EditKitPieceResult>> EditKitPieceAsync(Room room, GameActionContext context, EditKitPieceRequest request)
+    {
+        if (await RefusalAsync(room, context, "EditKitPiece").ConfigureAwait(true) is { } refused)
+        {
+            return refused;
+        }
+
+        try
+        {
+            var chunk = new ChunkKey(request.ChunkX, request.ChunkZ);
+            var op = room.KitPieceEdit(chunk, request.Edit ?? new KitPieceEdit());
+            room.RecordWorldEdit("kitPiece", "ok");
+            var seq = op?.Seq ?? room.ChunkEditLayers.LastSeq(chunk);
+            return new EditKitPieceResult { Op = new EditOpRef { ChunkX = chunk.X, ChunkZ = chunk.Z, Seq = Math.Max(1, seq) } };
+        }
+        catch (ToyArtException exception) when (ToGameError(exception) is { } error)
+        {
+            WorldEditsLog.EditRefused(room.Logger, exception.Code, room.Id, "EditKitPiece", context.Player.PlayerId, exception.What);
+            room.RecordWorldEdit("kitPiece", exception.Code);
+            return error;
+        }
+    }
+
+    private static async ValueTask<GameActionOutcome<EditTerrainResult>> EditTerrainAsync(Room room, GameActionContext context, EditTerrainRequest request)
+    {
+        if (await RefusalAsync(room, context, "EditTerrain").ConfigureAwait(true) is { } refused)
+        {
+            return refused;
+        }
+
+        try
+        {
+            var ops = room.TerrainEdit(BrushStrokes.FromRequest(request));
+            room.RecordWorldEdit("terrain", "ok");
+            return new EditTerrainResult { Ops = [.. ops.Select(op => new EditOpRef { ChunkX = op.Chunk.X, ChunkZ = op.Chunk.Z, Seq = op.Seq })] };
+        }
+        catch (ToyArtException exception) when (ToGameError(exception) is { } error)
+        {
+            WorldEditsLog.EditRefused(room.Logger, exception.Code, room.Id, "EditTerrain", context.Player.PlayerId, exception.What);
+            room.RecordWorldEdit("terrain", exception.Code);
+            return error;
+        }
+    }
+
+    /// <summary>The permission, then the quota; null when the edit may proceed.</summary>
+    private static async ValueTask<GameError?> RefusalAsync(Room room, GameActionContext context, string action)
+    {
+        var settings = room.WorldEditSettings;
+        var allowed = settings.Permission switch
+        {
+            EditPermission.Players => true,
+            EditPermission.Editors => await IsEditorAsync(room, context).ConfigureAwait(true),
+            _ => false,
+        };
+        if (!allowed)
+        {
+            var error = ServerErrors.EditNotAllowed(settings.Permission.ToString());
+            WorldEditsLog.EditRefused(room.Logger, error.Code, room.Id, action, context.Player.PlayerId, error.What);
+            room.RecordWorldEdit(KindOf(action), error.Code);
+            return EngineGameErrors.EditNotAllowed;
+        }
+
+        if (!room.TryTakeEditQuota(context.Player.AccountId))
+        {
+            var error = ServerErrors.EditRateLimited(settings.EditsPerSecond);
+            WorldEditsLog.EditRefused(room.Logger, error.Code, room.Id, action, context.Player.PlayerId, error.What);
+            room.RecordWorldEdit(KindOf(action), error.Code);
+            return EngineGameErrors.EditRateLimited;
+        }
+
+        return null;
+    }
+
+    /// <summary>The op kind an action writes (the <c>kind</c> tag of <c>toyart.openworld.edits</c>).</summary>
+    private static string KindOf(string action) => action == "EditTerrain" ? "terrain" : "kitPiece";
+
+    /// <summary>The editor check: a registered <see cref="IProjectEditorCheck"/>, else the Critical Live Preview permission; nobody when neither exists.</summary>
+    private static async Task<bool> IsEditorAsync(Room room, GameActionContext context)
+    {
+        var provider = room.Services.Provider;
+        try
+        {
+            if (provider.GetService<IProjectEditorCheck>() is { } check)
+            {
+                return await check.IsEditorAsync(context.Player.AccountId, context.Aborted).ConfigureAwait(true);
+            }
+
+            if (provider.GetService<CriticalPreviewPermission>() is { } preview)
+            {
+                return await preview.MayPreviewAsync(context.Player.AccountId, context.Aborted).ConfigureAwait(true);
+            }
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException and not OperationCanceledException)
+        {
+            return false; // The Account could not be read: no edit rather than a failed action.
+        }
+
+        return false;
+    }
+
+    private static GameError? ToGameError(ToyArtException exception) => exception.Code switch
+    {
+        ToyArtErrorCodes.ChunkNotLoaded => EngineGameErrors.ChunkNotLoaded,
+        ToyArtErrorCodes.InvalidEdit => EngineGameErrors.InvalidEdit,
+        ToyArtErrorCodes.EditLayerLimit => new GameError(ToyArtErrorCodes.EditLayerLimit, EngineGameErrors.InvalidEdit.Key),
+        _ => null,
+    };
+}

@@ -9,14 +9,17 @@ namespace ToyArtEngine.Server.OpenWorld.Internal;
 /// <summary>
 /// The <see cref="IOpenWorlds"/> service (M13 §11.4): the running Open World Rooms from the Room
 /// manager, and a Game World's Chunks merged from storage (Evicted) and the running Room's published
-/// slots (Loading, Active, Idle). Stream B implements <see cref="UpgradeAsync"/>.
+/// slots (Loading, Active, Idle). <see cref="UpgradeAsync"/> runs <see cref="OpenWorldUpgrades"/>.
 /// </summary>
 internal sealed class OpenWorlds : IOpenWorlds
 {
     private readonly IServiceProvider _provider;
 
     /// <summary>The DI constructor.</summary>
-    /// <param name="provider">Resolves the Room manager, the Level catalog and the Chunk reads when they are registered.</param>
+    /// <param name="provider">
+    /// Resolves the Room manager, the Level catalog, the Chunk reads and the Generator Version upgrades
+    /// (<see cref="OpenWorldUpgrades"/>, §14.3) when they are registered.
+    /// </param>
     public OpenWorlds(IServiceProvider provider)
     {
         ArgumentNullException.ThrowIfNull(provider);
@@ -56,5 +59,5 @@ internal sealed class OpenWorlds : IOpenWorlds
 
     /// <inheritdoc/>
     public Task<OpenWorldUpgradeResult> UpgradeAsync(string worldId, IReadOnlyList<ChunkKey>? chunks, CancellationToken ct) =>
-        throw new NotImplementedException("M13: not implemented");
+        _provider.GetRequiredService<OpenWorldUpgrades>().UpgradeAsync(worldId, chunks, ct);
 }
