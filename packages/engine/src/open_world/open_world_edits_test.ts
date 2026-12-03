@@ -5,7 +5,7 @@
  */
 
 import { assertEquals, assertRejects } from "@std/assert";
-import { ToyArtError } from "@toyart/core";
+import { type EntityId, ToyArtError } from "@toyart/core";
 import { EditKitPiece, EditTerrain, GameActionError } from "@toyart/net";
 import type { GameActions } from "../net/game_actions.ts";
 import { kitPieceRequest, terrainRequest } from "./open_world_edits.ts";
@@ -156,14 +156,22 @@ Deno.test("__toyart.openWorld mirrors game.openWorld and withholds Chunks", asyn
   try {
     const automation = game.automation.openWorld;
     game.step(1);
-    assertEquals(automation.active(), true);
-    assertEquals(automation.center(), { x: 0, z: 0 });
+    assertEquals(automation.active, true);
+    assertEquals(automation.center, { x: 0, z: 0 });
     assertEquals(automation.withhold({ x: 2, z: 3 }, true), true);
     assertEquals([...link.withheld], ["2,3"]);
     automation.withhold({ x: 2, z: 3 }, false);
     assertEquals(link.withheld.size, 0);
     assertEquals(automation.stats().recenters, 0);
-    assertEquals(automation.focus(), null);
+    assertEquals(automation.focus, null);
+    const seen: unknown[] = [];
+    const stop = automation.onChunk((info) => seen.push(info));
+    assertEquals(typeof stop, "function");
+    stop();
+    automation.focus = 7 as EntityId;
+    assertEquals(game.openWorld.focus, 7);
+    automation.focus = null;
+    assertEquals(game.openWorld.focus, null);
   } finally {
     game.stop();
   }

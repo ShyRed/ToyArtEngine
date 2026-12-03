@@ -24,15 +24,17 @@ import type { EditOpRefData } from "@toyart/net";
 /** `__toyart.openWorld` (M13 §8.6). */
 export interface OpenWorldAutomation {
   /** `game.openWorld.active`. */
-  active(): boolean;
-  /** `game.openWorld.center`. */
-  center(): ChunkKey;
-  /** `game.openWorld.focus` (read), or sets it with an argument. */
-  focus(entity?: EntityId | null): EntityId | null;
+  readonly active: boolean;
+  /** `game.openWorld.center` (a copy). */
+  readonly center: ChunkKey;
+  /** `game.openWorld.focus`, read and written like the facade's property. */
+  focus: EntityId | null;
   /** `game.openWorld.chunk(key)`. */
   chunk(key: ChunkKey): OpenWorldChunkInfo | null;
   /** `game.openWorld.chunks()`. */
   chunks(): OpenWorldChunkInfo[];
+  /** `game.openWorld.onChunk(listener)`: each changed Chunk's info (a copy); returns the unsubscribe. */
+  onChunk(listener: (info: OpenWorldChunkInfo) => void): () => void;
   /** `game.openWorld.teleport(position)`. */
   teleport(position: Vec3): void;
   /** `game.openWorld.whenSettled(options)`. */
@@ -62,15 +64,27 @@ export function createOpenWorldAutomation(
   const facade = () => host.game.openWorld;
   return {
     openWorld: {
-      active: () => guard("openWorld.active", () => facade().active),
-      center: () => guard("openWorld.center", () => ({ ...facade().center })),
-      focus: (...args: [EntityId | null] | []) =>
+      get active() {
+        return guard("openWorld.active", () => facade().active);
+      },
+      get center() {
+        return guard("openWorld.center", () => ({ ...facade().center }));
+      },
+      get focus() {
+        return guard("openWorld.focus", () => facade().focus);
+      },
+      set focus(entity: EntityId | null) {
         guard("openWorld.focus", () => {
-          if (args.length > 0) facade().focus = args[0] ?? null;
-          return facade().focus;
-        }),
+          facade().focus = entity ?? null;
+        });
+      },
       chunk: (key) => guard("openWorld.chunk", () => facade().chunk(key)),
       chunks: () => guard("openWorld.chunks", () => facade().chunks()),
+      onChunk: (listener) =>
+        guard(
+          "openWorld.onChunk",
+          () => facade().onChunk((info) => listener(structuredClone(info))),
+        ),
       teleport: (position) => guard("openWorld.teleport", () => facade().teleport(position)),
       whenSettled: (options) => guard("openWorld.whenSettled", () => facade()).whenSettled(options),
       editKitPiece: (key, edit) =>
