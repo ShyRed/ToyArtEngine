@@ -89,8 +89,12 @@ export { assetsInfo } from "./src/package_info.ts";
 export type {
   AssetBundle,
   AssetLoadQueueOptions,
+  AssetLoadQueueRegistry,
   AssetPriority,
   BundleHandle,
   BundleProgress,
 } from "./src/streaming/asset_load_queue.ts";
-export { AssetLoadQueue } from "./src/streaming/asset_load_queue.ts";
+export {
+  AssetLoadQueue,
+  DEFAULT_ASSET_LOAD_CONCURRENCY,
+} from "./src/streaming/asset_load_queue.ts";
