@@ -12,6 +12,8 @@
 import type { Logger, World } from "@toyart/core";
 import { freezeBody } from "@toyart/physics";
 import {
+  ChunkStreamer,
+  FrameBudget,
   levelChunkKey,
   type LevelDocument,
   type OpenWorldSetting,
@@ -82,8 +84,9 @@ export function updateActivation(world: World, log: Logger): OpenWorldLink | nul
   runtime.active = true;
   runtime.home = document === null ? { x: 0, z: 0 } : levelChunkKey(document);
   runtime.rings = ringsOf(setting.rings, info!);
-  runtime.streamer = sources.createStreamer({ rings: runtime.rings, bounds: setting.bounds });
-  runtime.budget = sources.createBudget();
+  const options = { rings: runtime.rings, bounds: setting.bounds };
+  runtime.streamer = sources.createStreamer?.(options) ?? new ChunkStreamer(options);
+  runtime.budget = sources.createBudget?.() ?? new FrameBudget();
   return link;
 }
 

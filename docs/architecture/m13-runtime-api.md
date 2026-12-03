@@ -242,7 +242,8 @@ public symbol has a doc comment (XML docs in C#).
   (protocol v4 codecs, `client.chunks` and its stores, the Level v5 setting, the Recenter,
   activation and hold Systems, `game.openWorld`, the Asset load queue, Streaming Rings and frame
   budget) puts the sandbox at 45.9 kB and the demo at 44.7 kB above M05, so
-  `ENTRY_GROWTH_CAP_BYTES` in `check_production_bundle.ts` is 48 kB since M13 (M06 §16.4).
+  `ENTRY_GROWTH_CAP_BYTES` in `check_production_bundle.ts` was 48 kB since M13 (M06 §16.4; 45 kB
+  after the fix below).
 - Implementation note (integration): `__toyart.openWorld` mirrors the facade's properties as
   properties: `active` and `center` are getters and `focus` a getter and setter (they were
   functions, which the e2e helpers, `probe:streaming` and the template smoke read as properties).
@@ -264,6 +265,19 @@ public symbol has a doc comment (XML docs in C#).
   before the Snapshot with their overdraft carried, a streaming member's bucket stayed negative and
   every Entity update was deferred until its Chunk queue drained (ADR 0091: replies draw after
   Snapshots).
+- Implementation note (fix): the Open World code only Open World Levels need loads behind
+  `import()`: `open_world_code.ts` (`loadOpenWorld`, `requestOpenWorld`) loads
+  `open_world_glue.ts` (activation and deactivation with the real Streaming Rings and frame budget,
+  the hold, the Kit Piece and terrain edits) on the first Frame of a Level with
+  `settings.openWorld`; the streaming System waits for it, the hold skips until it is there, and
+  `game.openWorld` edits await it. `OpenWorldSources.createStreamer` and `createBudget` are optional
+  (tests inject fakes). Measured with `deno task build && deno task check:bundle`: eager growth
+  above M05 went from 45.9 kB to 43.7 kB for the sandbox and from 44.7 kB to 42.3 kB for the demo
+  (Chunk generation timing included), so `ENTRY_GROWTH_CAP_BYTES` is 45 kB (about 1.3 kB headroom),
+  not back to 28 kB: M12 already measured 25.3 kB, and the protocol v4 codecs (about 5.5 kB gzip)
+  and `client.chunks` with its stores, both in `@toyart/net` and eager for every Game that joins
+  a Room, add more than the 2.7 kB left. Reaching 28 kB needs the v4 codecs and `client.chunks`
+  behind the Room's `import()` (a net change).
 
 ---
 
@@ -875,7 +889,13 @@ export interface OpenWorldStats {
   readonly origin: Readonly<Vec3>;
   readonly recenters: number;
   readonly activation: Readonly<FrameBudgetStats>;
-  readonly generation: { readonly jobs: number; readonly lastMs: number; readonly maxMs: number };
+  readonly generation: {
+    readonly jobs: number;
+    readonly lastMs: number;
+    readonly maxMs: number;
+    readonly p95Ms: number;
+    readonly warmMaxMs: number;
+  };
   readonly chunks: Readonly<Record<ChunkState, number>>;
   readonly outstandingRequests: number;
   readonly stalls: number;
@@ -908,6 +928,22 @@ export interface GameOpenWorldFacade {
 `game.openWorld` exists in every Game (inactive outside Open Worlds). Dev and automation builds
 expose it as `__toyart.openWorld` with the extra `withhold(key, on)` of §7.1. The Generation Pool
 reports per-job worker time (`game.generation.stats().jobMs`, stream E) and the facade reads it.
+
+- Implementation note (fix): generation timing (PERF-10) is per Chunk. `GenerationRunOptions`
+  gains `onTimed(ms, warm)`, called once per finished job (failed included, cancelled not) with
+  its worker time; `warm` is false for the first job of its Recipe or Generator on its worker (or
+  inline). `RecipeContent` passes it for Entities with `criticalInput` and records it in the
+  World's `ChunkGenerationTiming` (`chunkGenerationTimingOf`, `@toyart/render`). A Chunk's
+  `generationMs` is the sum of the last finished job of each of its Recipe Entities (null before
+  any; a removed Entity stops counting), refreshed by the streaming step without allocating.
+  `stats().generation` is `{ jobs, lastMs, maxMs, p95Ms, warmMaxMs }` over Chunk jobs only (not
+  the whole pool's `jobMs`): `p95Ms` over the last 64 jobs, `warmMaxMs` the largest warm job, the
+  number to hold against the 8 ms target. Bench (`chunk_generation_bench.ts`, warm, one 64 m Chunk
+  of `openworld.sample`): 12.9 ms before, about 9 ms after the Poisson disc scatter (typed arrays,
+  squared distances, nearest-first neighbour cells) and the inlined mesh transform in
+  `MeshBuilder.append`; `terrainDressing@1` on 65 x 65 about 1.1-1.3 ms, `house.cottage` 1.7 to
+  1.5 ms. Output bytes are unchanged (the Generator hash tests pass). Still about 1 ms above the
+  target on the bench machine: the grass scatter (about 6.7 ms of it) is the next candidate.
 
 ### 8.7 Implementation notes
 

@@ -58,7 +58,7 @@ import { registerStyleDocuments } from "./glue/style_documents.ts";
 import { registerProjectRecipesOf } from "./generation/generation_wiring.ts";
 import { createGenerationFacade, type GenerationFacade } from "./generation/generation_facade.ts";
 import { createCriticalFacade, type GameCriticalFacade } from "./critical/critical_facade.ts";
-import { bindGenerationStats, createOpenWorldFacade } from "./open_world/open_world_facade.ts";
+import { createOpenWorldFacade } from "./open_world/open_world_facade.ts";
 import { type GameAssetBundles, withAssetBundles } from "./open_world/asset_bundles.ts";
 import type { GameOpenWorldFacade } from "./open_world/open_world_types.ts";
 import type { EditorControlInternal } from "./editor/editor_control.ts";
@@ -129,7 +129,6 @@ export abstract class GameHandle implements GameBase {
     this.generation = createGenerationFacade(this.world);
     this.critical = createCriticalFacade(this.world);
     this.openWorld = createOpenWorldFacade(this.world);
-    bindGenerationStats(this.world, () => this.generation.stats());
     this.assets = withAssetBundles(this.world.resource("assets"));
     this.assetSeams = assetRegistrySeams(this.assets);
     this.ui = this.world.resource("ui");

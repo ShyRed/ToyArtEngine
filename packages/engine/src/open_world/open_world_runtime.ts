@@ -146,8 +146,6 @@ export interface OpenWorldRuntime {
   readonly listeners: Set<(info: OpenWorldChunkInfo) => void>;
   /** The sea Entity (§10.1), or null. */
   sea: Entity | null;
-  /** Generation timing of Open World jobs (from `game.generation.stats().jobMs`). */
-  readonly generation: { jobs: number; lastMs: number; maxMs: number };
   readonly unknownRecipes: Set<string>;
   /** The ring centre refusals were last cleared for (`known` false before the first update). */
   readonly refusalCenter: { known: boolean; x: number; z: number };
@@ -184,7 +182,6 @@ export function openWorldRuntimeOf(world: World): OpenWorldRuntime {
       waiters: [],
       listeners: new Set(),
       sea: null,
-      generation: { jobs: 0, lastMs: 0, maxMs: 0 },
       unknownRecipes: new Set(),
       refusalCenter: { known: false, x: 0, z: 0 },
     };

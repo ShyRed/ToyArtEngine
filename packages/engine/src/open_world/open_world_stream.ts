@@ -23,6 +23,7 @@
 import type { CriticalChunk, CriticalDataStore, Entity, Logger, World } from "@toyart/core";
 import type { ChunkWantInput } from "@toyart/net";
 import { physicsStats } from "@toyart/physics";
+import { chunkGenerationTimingOf } from "@toyart/render";
 import type { ChunkKey } from "@toyart/world";
 import { readLevelRecipeSetting } from "../critical/critical_setting.ts";
 import { type ChunkUnitInputs, nextUnit, runUnit } from "./chunk_units.ts";
@@ -74,9 +75,11 @@ export function streamOpenWorld(
   const recipe = levelRecipeOf(
     (world.resource("level").document?.settings as { recipe?: unknown } | undefined)?.recipe,
   );
+  const timing = chunkGenerationTimingOf(world);
   for (const record of runtime.order) {
     readData(record, store?.get(record.key) ?? null, summaries, layers, store, link);
     updateChunkBundle(world, runtime, record, layers?.get(record.key)?.version ?? -1);
+    record.generationMs = timing.chunkMs(record.key.x, record.key.z);
   }
   runUnits(world, runtime, store, summaries, layers, recipe, log);
   forgetUnwanted(world, runtime);
