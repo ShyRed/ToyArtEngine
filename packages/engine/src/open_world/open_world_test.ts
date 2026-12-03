@@ -267,15 +267,10 @@ Deno.test("whenSettled waits for every simulate and render Chunk; a sea follows 
     assertEquals(sea.transform!.position.y, -2);
     assertEquals(sea.water?.followCamera, true);
     assertEquals(sea.water?.size, 2 * 3 * 64);
-    await assertRejects(
-      () => {
-        store.set(openWorldChunk(0, 0, 2));
-        game.step(1); // the rebuild drops the colliders for a Frame
-        return game.openWorld.whenSettled({ timeoutMs: 1 });
-      },
-      Error,
-      "timed out",
-    );
+    store.set(openWorldChunk(0, 0, 2));
+    game.step(1); // the rebuild swaps the colliders inside one unit
+    assertEquals(game.openWorld.chunk({ x: 0, z: 0 })?.revision, 2);
+    await game.openWorld.whenSettled({ timeoutMs: 1 });
   } finally {
     game.stop();
   }

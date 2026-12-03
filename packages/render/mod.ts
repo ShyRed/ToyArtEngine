@@ -67,6 +67,13 @@ export {
   selectLodLevel,
 } from "./src/lod/lod_selection.ts";
 export { CHUNK_LOD_DECOR_SCALE } from "./src/backend/generated/chunk_lod.ts";
+// Since M13: per-Chunk generation timing (PERF-10, §8.6).
+export {
+  CHUNK_TIMING_WINDOW,
+  ChunkGenerationTiming,
+  chunkGenerationTimingOf,
+  type ChunkGenerationTotals,
+} from "./src/backend/generated/chunk_generation_timing.ts";
 // Since M13: water (REN-17).
 export type { WaveParams } from "./src/water/water_params.ts";
 export {

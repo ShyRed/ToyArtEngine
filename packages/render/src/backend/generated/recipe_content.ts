@@ -83,6 +83,7 @@ import {
 } from "./recipe_placements.ts";
 import { REGENERATE_DEBOUNCE_MS } from "./static_batch_plan.ts";
 import { swapRemove } from "./swap_remove.ts";
+import { chunkGenerationTimingOf } from "./chunk_generation_timing.ts";
 
 export { DECOR_TAG, groupOf, placementsOf };
 
@@ -119,6 +120,8 @@ interface Tracked {
   error: string | null;
   /** The `criticalInput` part of the signature (M12). */
   readonly critical: CriticalSignature;
+  /** The Chunk whose generation time this Entity's jobs count toward (M13 §8.6), or null. */
+  timedChunk: { x: number; z: number } | null;
 }
 
 /** What {@link RecipeContent} needs. */
@@ -233,6 +236,7 @@ export class RecipeContent {
       revision: 0,
       error: null,
       critical: newCriticalSignature(),
+      timedChunk: null,
     };
     this.#tracked.set(entity.id, tracked);
     this.#list.push(tracked);
@@ -245,6 +249,34 @@ export class RecipeContent {
     swapRemove(this.#list, tracked);
     if (tracked.inFlight > 0) this.#context.pool().cancelGroup(groupOf(id));
     this.#context.sink.removeOwner(id);
+    this.#untime(tracked);
+  }
+
+  /** Stops counting the Entity's last job toward its Chunk's generation time. */
+  #untime(tracked: Tracked): void {
+    const chunk = tracked.timedChunk;
+    if (chunk === null) return;
+    tracked.timedChunk = null;
+    chunkGenerationTimingOf(this.#context.world).forget(chunk.x, chunk.z, tracked.entity.id);
+  }
+
+  /** `onTimed` of a job of a Chunk's Recipe Entity (M13 §8.6), or undefined for other Entities. */
+  #chunkTimer(tracked: Tracked, marker: { chunkX: number; chunkZ: number } | undefined) {
+    if (marker === undefined) {
+      this.#untime(tracked);
+      return undefined;
+    }
+    const x = marker.chunkX;
+    const z = marker.chunkZ;
+    const chunk = tracked.timedChunk;
+    if (chunk !== null && (chunk.x !== x || chunk.z !== z)) this.#untime(tracked);
+    const timing = chunkGenerationTimingOf(this.#context.world);
+    const id = tracked.entity.id;
+    return (ms: number, warm: boolean) => {
+      if (this.#tracked.get(id) !== tracked) return; // removed while the job ran
+      tracked.timedChunk = { x, z };
+      timing.record(x, z, id, ms, warm);
+    };
   }
 
   /** The Entity's signature, rebuilt only when the Component, closure or avoid shapes changed. */
@@ -398,7 +430,8 @@ export class RecipeContent {
     const revision = ++tracked.revision;
     tracked.inFlight++;
     this.#inFlight++;
-    pool.run(job, { group: groupOf(id), transfer: critical !== undefined }).then(
+    const onTimed = this.#chunkTimer(tracked, marker);
+    pool.run(job, { group: groupOf(id), transfer: critical !== undefined, onTimed }).then(
       (result) => {
         this.#settle(tracked);
         if (this.#tracked.get(id) !== tracked || tracked.submitted !== signature) return;

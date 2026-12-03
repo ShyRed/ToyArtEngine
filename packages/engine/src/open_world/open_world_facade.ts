@@ -10,10 +10,11 @@
 import type { Vec3, World } from "@toyart/core";
 import { CHUNK_SIZE_M, DEFAULT_STREAMING_RINGS } from "@toyart/world";
 import { teleport as teleportBody } from "@toyart/physics";
+import { chunkGenerationTimingOf } from "@toyart/render";
 import { engineErrors } from "../engine_errors.ts";
 import { findPlayerCharacter } from "../net/realtime_glue.ts";
-import { bundleTotals } from "./chunk_bundles.ts";
-import { editKitPiece, editTerrain } from "./open_world_edits.ts";
+import { bundleTotals } from "./asset_bundles.ts";
+import { loadOpenWorld } from "./open_world_code.ts";
 import {
   builtStateOf,
   chunkInfoOf,
@@ -21,7 +22,6 @@ import {
   isSettled,
   openWorldRuntimeOf,
 } from "./open_world_runtime.ts";
-import type { GenerationStats } from "../generation/generation_facade.ts";
 import { openWorldSourcesOf } from "./open_world_sources.ts";
 import type { GameOpenWorldFacade, OpenWorldStats } from "./open_world_types.ts";
 
@@ -81,8 +81,9 @@ export function createOpenWorldFacade(world: World): GameOpenWorldFacade {
         };
       });
     },
-    editKitPiece: (key, edit) => editKitPiece(world, key, edit),
-    editTerrain: (brush) => editTerrain(world, brush),
+    // The edits load with the Open World code (`open_world_code.ts`).
+    editKitPiece: async (key, edit) => (await loadOpenWorld()).editKitPiece(world, key, edit),
+    editTerrain: async (brush) => (await loadOpenWorld()).editTerrain(world, brush),
     stats: () => openWorldStats(world),
   };
 }
@@ -118,7 +119,6 @@ function openWorldStats(world: World): OpenWorldStats {
   const runtime = openWorldRuntimeOf(world);
   const chunks = { unloaded: 0, lowDetail: 0, render: 0, simulate: 0 };
   for (const record of runtime.order) chunks[builtStateOf(record)]++;
-  readGenerationTiming(world, runtime.generation);
   const origin = world.resource("floatingOrigin").position;
   const link = runtime.active ? openWorldSourcesOf(world).link(world) : null;
   return {
@@ -127,39 +127,11 @@ function openWorldStats(world: World): OpenWorldStats {
     activation: runtime.budget === null
       ? { frames: 0, lastMs: 0, maxMs: 0, p95Ms: 0, overBudgetFrames: 0 }
       : { ...runtime.budget.stats },
-    generation: { ...runtime.generation },
+    generation: chunkGenerationTimingOf(world).totals(),
     chunks,
     outstandingRequests: link?.outstanding ?? 0,
     stalls: runtime.stalls,
     holding: runtime.holding,
     assets: bundleTotals(world),
   };
-}
-
-/**
- * Reads the Generation Pool's per-job worker time (`game.generation.stats().jobMs`, M13 §8.6:
- * `{ last, max, jobs }`); absent (no pool yet): unchanged.
- */
-function readGenerationTiming(
-  world: World,
-  out: { jobs: number; lastMs: number; maxMs: number },
-): void {
-  const stats = generationStatsOf(world) as GenerationStats | null;
-  const jobMs = stats?.jobMs;
-  if (jobMs === undefined) return;
-  out.jobs = jobMs.jobs;
-  out.lastMs = jobMs.last;
-  out.maxMs = jobMs.max;
-}
-
-/** Set by the Game handle: `game.generation.stats` of the World. */
-const generationStats = new WeakMap<World, () => unknown>();
-
-/** Binds `game.generation.stats` (the Game handle calls it once). */
-export function bindGenerationStats(world: World, stats: () => unknown): void {
-  generationStats.set(world, stats);
-}
-
-function generationStatsOf(world: World): unknown {
-  return generationStats.get(world)?.() ?? null;
 }

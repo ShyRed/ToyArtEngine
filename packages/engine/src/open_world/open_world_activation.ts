@@ -12,6 +12,8 @@
 import type { Logger, World } from "@toyart/core";
 import { freezeBody } from "@toyart/physics";
 import {
+  ChunkStreamer,
+  FrameBudget,
   levelChunkKey,
   type LevelDocument,
   type OpenWorldSetting,
@@ -82,8 +84,9 @@ export function updateActivation(world: World, log: Logger): OpenWorldLink | nul
   runtime.active = true;
   runtime.home = document === null ? { x: 0, z: 0 } : levelChunkKey(document);
   runtime.rings = ringsOf(setting.rings, info!);
-  runtime.streamer = sources.createStreamer({ rings: runtime.rings, bounds: setting.bounds });
-  runtime.budget = sources.createBudget();
+  const options = { rings: runtime.rings, bounds: setting.bounds };
+  runtime.streamer = sources.createStreamer?.(options) ?? new ChunkStreamer(options);
+  runtime.budget = sources.createBudget?.() ?? new FrameBudget();
   return link;
 }
 
@@ -104,6 +107,7 @@ export function deactivate(
   runtime: OpenWorldRuntime,
   link: OpenWorldLink | null,
 ): void {
+  const sources = openWorldSourcesOf(world);
   // Farthest first: the client keeps the last released Chunks (its released-Chunk cache), so the
   // Chunks around the centre keep their Critical Data and Edit Layers for a rejoin's resync.
   const center = runtime.streamer?.center ?? runtime.home;
@@ -111,7 +115,10 @@ export function deactivate(
     Math.max(Math.abs(key.x - center.x), Math.abs(key.z - center.z));
   const keys = runtime.order.map((record) => record.key)
     .sort((a, b) => distance(b) - distance(a));
-  for (const record of runtime.order) clearChunkEntities(world, record);
+  for (const record of runtime.order) {
+    clearChunkEntities(world, record);
+    if (record.bundleAssets !== null) sources.releaseBundle(world, `chunk:${record.id}`);
+  }
   runtime.chunks.clear();
   runtime.order.length = 0;
   if (link !== null && keys.length > 0) link.release(keys);

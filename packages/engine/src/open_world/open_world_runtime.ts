@@ -10,7 +10,7 @@
  */
 
 import type { CriticalChunk, Entity, EntityId, Vec3, World } from "@toyart/core";
-import type { BundleHandle } from "@toyart/assets";
+import type { AssetPriority, BundleHandle } from "@toyart/assets";
 import type { ChunkSummaryData } from "@toyart/net";
 import type {
   ChunkKey,
@@ -54,12 +54,21 @@ export interface ChunkRecord {
   desired: ChunkState;
   /** Data the client holds (or asked for). */
   data: OpenWorldChunkData;
+  /**
+   * True from the release of a Chunk leaving every ring until it is wanted again: the connection
+   * no longer follows it, so `data` stays "none" even while the stores still hold its data.
+   */
+  released: boolean;
   /** The low-detail terrain Entity (built from a summary, or full data without one). */
   readonly low: ChunkEntities;
   /** What the low terrain was built from: a summary or full data (null: no low terrain built). */
   lowSummary: ChunkSummaryData | CriticalChunk | null;
-  /** Full content without colliders (Recipe Entity, proxies' visuals, Kit Grids). */
+  /** Full content without colliders (Recipe Entity, proxies' visuals). */
   readonly content: ChunkEntities;
+  /** The Edit Layer's Kit Grids (full content too), updated in place when the layer changes. */
+  readonly kitGrids: ChunkEntities;
+  /** The Kit Grid Entity of each Edit Layer key ("kit|cellMm|layerMm"). */
+  readonly kitGridByKey: Map<string, Entity>;
   /** Critical Data the content was built from. */
   contentData: CriticalChunk | null;
   /** Edit Layer version the content was built with (-1: no layer). */
@@ -84,6 +93,12 @@ export interface ChunkRecord {
   /** The Chunk's asset bundle (§9), once queued. */
   bundle: BundleHandle | null;
   bundleDone: boolean;
+  /** The Asset IDs the held bundle was queued with (null: no bundle held). */
+  bundleAssets: string[] | null;
+  /** The priority it was queued (or last raised) with. */
+  bundlePriority: AssetPriority | null;
+  /** The Edit Layer version its Asset list was computed for (-1: none). */
+  bundleLayerVersion: number;
   /** The info last given to `onChunk` listeners (to report only changes). */
   reported: OpenWorldChunkInfo | null;
 }
@@ -102,7 +117,8 @@ export interface OpenWorldRuntime {
   home: ChunkKey;
   streamer: StreamerView | null;
   budget: BudgetView | null;
-  readonly chunks: Map<string, ChunkRecord>;
+  /** Records by {@link chunkRecordKey} (a number, so lookups allocate nothing). */
+  readonly chunks: Map<number, ChunkRecord>;
   /** Records in build order (rebuilt when Chunks come and go). */
   readonly order: ChunkRecord[];
   readonly transitions: ChunkTransition[];
@@ -110,24 +126,29 @@ export interface OpenWorldRuntime {
   focus: EntityId | null;
   /** A teleport waiting for the next streaming update. */
   teleportTo: Vec3 | null;
+  /** The focus's direction of motion in x and z (a unit vector; 0, 0 while it stands). */
+  readonly motion: { x: number; z: number };
+  /** The focus position the motion was last measured from. */
+  readonly motionFrom: { known: boolean; x: number; z: number };
   recenters: number;
   stalls: number;
   holding: boolean;
   /** Tick the current hold began (-1: none); the hint shows after 300 ms. */
   holdSince: number;
-  /** The last position of each held-capable Entity inside a Chunk with colliders. */
-  readonly lastGood: Map<EntityId, Vec3>;
+  /**
+   * The last position (x, y, z) of each held-capable Entity inside a Chunk with colliders; typed
+   * arrays, so the per-Tick copy allocates nothing.
+   */
+  readonly lastGood: Map<EntityId, Float64Array>;
   /** Simulate-ring Chunks frozen bodies belong to. */
   readonly frozen: Map<EntityId, string>;
   readonly waiters: Array<{ resolve: () => void; reject: (error: Error) => void }>;
   readonly listeners: Set<(info: OpenWorldChunkInfo) => void>;
   /** The sea Entity (§10.1), or null. */
   sea: Entity | null;
-  /** Generation timing of Open World jobs (from `game.generation.stats().jobMs`). */
-  readonly generation: { jobs: number; lastMs: number; maxMs: number };
   readonly unknownRecipes: Set<string>;
-  /** The ring centre refusals were last cleared for ("x,z"; "" before the first update). */
-  refusalCenter: string;
+  /** The ring centre refusals were last cleared for (`known` false before the first update). */
+  readonly refusalCenter: { known: boolean; x: number; z: number };
 }
 
 const runtimes = new WeakMap<World, OpenWorldRuntime>();
@@ -150,6 +171,8 @@ export function openWorldRuntimeOf(world: World): OpenWorldRuntime {
       transitions: [],
       focus: null,
       teleportTo: null,
+      motion: { x: 0, z: 0 },
+      motionFrom: { known: false, x: 0, z: 0 },
       recenters: 0,
       stalls: 0,
       holding: false,
@@ -159,9 +182,8 @@ export function openWorldRuntimeOf(world: World): OpenWorldRuntime {
       waiters: [],
       listeners: new Set(),
       sea: null,
-      generation: { jobs: 0, lastMs: 0, maxMs: 0 },
       unknownRecipes: new Set(),
-      refusalCenter: "",
+      refusalCenter: { known: false, x: 0, z: 0 },
     };
     runtimes.set(world, runtime);
   }
@@ -170,17 +192,20 @@ export function openWorldRuntimeOf(world: World): OpenWorldRuntime {
 
 /** The record of `key`, created (unloaded) when missing. */
 export function chunkRecordOf(runtime: OpenWorldRuntime, key: ChunkKey): ChunkRecord {
-  const id = `${key.x},${key.z}`;
-  let record = runtime.chunks.get(id);
+  const mapKey = chunkRecordKey(key.x, key.z);
+  let record = runtime.chunks.get(mapKey);
   if (record === undefined) {
     record = {
       key: { x: key.x, z: key.z },
-      id,
+      id: `${key.x},${key.z}`,
       desired: "unloaded",
       data: "none",
+      released: false,
       low: createChunkEntities(runtime.unknownRecipes),
       lowSummary: null,
       content: createChunkEntities(runtime.unknownRecipes),
+      kitGrids: createChunkEntities(runtime.unknownRecipes),
+      kitGridByKey: new Map(),
       contentData: null,
       contentLayerVersion: -1,
       colliders: createChunkEntities(runtime.unknownRecipes),
@@ -195,9 +220,12 @@ export function chunkRecordOf(runtime: OpenWorldRuntime, key: ChunkKey): ChunkRe
       generationMs: null,
       bundle: null,
       bundleDone: false,
+      bundleAssets: null,
+      bundlePriority: null,
+      bundleLayerVersion: -1,
       reported: null,
     };
-    runtime.chunks.set(id, record);
+    runtime.chunks.set(mapKey, record);
     runtime.order.push(record);
   }
   return record;
@@ -209,7 +237,15 @@ export function findChunkRecord(
   x: number,
   z: number,
 ): ChunkRecord | undefined {
-  return runtime.chunks.get(`${x},${z}`);
+  return runtime.chunks.get(chunkRecordKey(x, z));
+}
+
+/**
+ * The map key of Chunk (x, z) in {@link OpenWorldRuntime.chunks}: one number, unique for |z| below
+ * 2^20 (Chunk Keys stay far inside that), so the hold's per-Tick lookups build no strings.
+ */
+export function chunkRecordKey(x: number, z: number): number {
+  return x * 0x200000 + z;
 }
 
 /** The built state of a record: colliders → simulate, content → render, low terrain → lowDetail. */

@@ -84,14 +84,16 @@ function holdEntity(
   const z = Math.floor(position.z / CHUNK_SIZE_M);
   const record = findChunkRecord(runtime, x, z);
   if (record !== undefined && hasColliders(record)) {
-    const good = runtime.lastGood.get(entity.id);
-    if (good === undefined) runtime.lastGood.set(entity.id, { ...position });
-    else copy(good, position);
+    let good = runtime.lastGood.get(entity.id);
+    if (good === undefined) runtime.lastGood.set(entity.id, good = new Float64Array(3));
+    good[0] = position.x;
+    good[1] = position.y;
+    good[2] = position.z;
     return false;
   }
   const good = runtime.lastGood.get(entity.id);
   if (good === undefined) return false; // never stood in a built Chunk: the M12 spawn hold's case
-  const from = { x: Math.floor(good.x / CHUNK_SIZE_M), z: Math.floor(good.z / CHUNK_SIZE_M) };
+  const from = { x: Math.floor(good[0] / CHUNK_SIZE_M), z: Math.floor(good[2] / CHUNK_SIZE_M) };
   // Soft wall: stay in the last good Chunk, 0.05 m inside the border it tried to cross.
   const minX = from.x * CHUNK_SIZE_M + HOLD_BORDER_INSET_M;
   const maxX = (from.x + 1) * CHUNK_SIZE_M - HOLD_BORDER_INSET_M;
@@ -101,7 +103,7 @@ function holdEntity(
   const towardZ = z === from.z ? 0 : Math.sign(z - from.z);
   position.x = Math.min(Math.max(position.x, minX), maxX);
   position.z = Math.min(Math.max(position.z, minZ), maxZ);
-  if (position.y < good.y - 0.5) position.y = good.y; // never a fall
+  if (position.y < good[1] - 0.5) position.y = good[1]; // never a fall
   zeroToward(entity.rigidBody?.velocity, towardX, towardZ);
   zeroToward(entity.characterState?.velocity, towardX, towardZ);
   const missing = chunkRecordOf(runtime, { x, z });
@@ -147,10 +149,4 @@ function clampToBounds(
   if (warned.has(entity.id)) return;
   warned.add(entity.id);
   log.warn(worldErrors.positionOutsideBounds({ entity: String(entity.id), x, z }));
-}
-
-function copy(out: Vec3, from: Readonly<Vec3>): void {
-  out.x = from.x;
-  out.y = from.y;
-  out.z = from.z;
 }

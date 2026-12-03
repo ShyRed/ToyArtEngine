@@ -9,7 +9,7 @@
  * @module
  */
 
-import { getLogger, type World } from "@toyart/core";
+import { type Entity, getLogger, type World } from "@toyart/core";
 import { freezeBody } from "@toyart/physics";
 import { CHUNK_SIZE_M, type ChunkKey } from "@toyart/world";
 import { realtimeGlueOf } from "../net/realtime_glue.ts";
@@ -26,10 +26,17 @@ export function despawnPart(world: World, part: ChunkEntities): void {
   part.objects = 0;
 }
 
+/** Despawns a Chunk's full content: its Recipe Entity and proxies' visuals, and its Kit Grids. */
+export function despawnContent(world: World, record: ChunkRecord): void {
+  despawnPart(world, record.content);
+  despawnPart(world, record.kitGrids);
+  record.kitGridByKey.clear();
+}
+
 /** Despawns everything of a Chunk (the `unload` unit and deactivation). */
 export function clearChunkEntities(world: World, record: ChunkRecord): void {
   despawnPart(world, record.colliders);
-  despawnPart(world, record.content);
+  despawnContent(world, record);
   despawnPart(world, record.low);
   record.collidersBuilt = false;
   record.collidersLayerVersion = -1;
@@ -93,7 +100,11 @@ export function unfreezeChunkBodies(
 
 /** Sets `streamedChunk.detail` of the Chunk's content (Kit Grids collide only in "simulate"). */
 export function setContentDetail(record: ChunkRecord, detail: "render" | "simulate"): void {
-  const entities = record.content.entities;
+  setPartDetail(record.content.entities, detail);
+  setPartDetail(record.kitGrids.entities, detail);
+}
+
+function setPartDetail(entities: readonly Entity[], detail: "render" | "simulate"): void {
   for (let i = 0; i < entities.length; i++) {
     const marker = entities[i].streamedChunk;
     if (marker !== undefined && marker.detail !== detail) marker.detail = detail;

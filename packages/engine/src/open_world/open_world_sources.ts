@@ -24,15 +24,15 @@ import type {
 } from "@toyart/net";
 import {
   type ChunkKey,
-  ChunkStreamer,
+  type ChunkStreamer,
   type ChunkStreamerOptions,
-  FrameBudget,
+  type FrameBudget,
   recenterTarget,
 } from "@toyart/world";
 import { realtimeGlueOf } from "../net/realtime_glue.ts";
 import type { GameActions } from "../net/game_actions.ts";
 import type { RecenterTargetFunction } from "./recenter.ts";
-import { withAssetBundles } from "./chunk_bundles.ts";
+import { releaseGameBundle, withAssetBundles } from "./asset_bundles.ts";
 
 /** The connection's Chunk requests (`client.chunks`, M13 §7.1). */
 export interface OpenWorldLink {
@@ -72,13 +72,17 @@ export interface OpenWorldSources {
   criticalData(world: World): CriticalDataStore | null;
   summaries(world: World): SummariesView | null;
   editLayers(world: World): EditLayersView | null;
-  createStreamer(options: ChunkStreamerOptions): StreamerView;
-  createBudget(): BudgetView;
+  /** Default (undefined): the real `ChunkStreamer`, loaded with the Open World code. */
+  createStreamer?(options: ChunkStreamerOptions): StreamerView;
+  /** Default (undefined): the real `FrameBudget`, loaded with the Open World code. */
+  createBudget?(): BudgetView;
   readonly recenterTarget: RecenterTargetFunction;
   /** `game.actions` for the built-in edit actions; null without a realtime client. */
   actions(world: World): GameActions | null;
   /** Queues an asset bundle (`game.assets.loadBundle`); null without an asset registry. */
   loadBundle(world: World, bundle: AssetBundle, priority: AssetPriority): BundleHandle | null;
+  /** Releases a bundle `loadBundle` queued (its Assets no other bundle holds). */
+  releaseBundle(world: World, bundleId: string): void;
 }
 
 /** True when `world` has a Resource named `name`. */
@@ -101,14 +105,13 @@ export const DEFAULT_OPEN_WORLD_SOURCES: OpenWorldSources = {
   criticalData: (world) => resourceOr<CriticalDataStore>(world, "criticalData"),
   summaries: (world) => resourceOr<SummariesView>(world, "chunkSummaries"),
   editLayers: (world) => resourceOr<EditLayersView>(world, "editLayers"),
-  createStreamer: (options) => new ChunkStreamer(options),
-  createBudget: () => new FrameBudget(),
   recenterTarget,
   actions: (world) => realtimeGlueOf(world)?.actions ?? null,
   loadBundle: (world, bundle, priority) =>
     hasResource(world, "assets")
       ? withAssetBundles(world.resource("assets")).loadBundle(bundle, priority)
       : null,
+  releaseBundle: releaseGameBundle,
 };
 
 const overrides = new WeakMap<World, OpenWorldSources>();

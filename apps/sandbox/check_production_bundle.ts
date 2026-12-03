@@ -29,7 +29,7 @@
  *
  * It also reports the gzip size of the eager chunks and their growth over the M05 builds; growth
  * above the M06 budget (8 kB, for `@toyart/net` and its engine glue) is a warning, growth above the
- * cap ({@link ENTRY_GROWTH_CAP_BYTES}, 48 kB since M13) fails the check (M06 contract §16.4).
+ * cap ({@link ENTRY_GROWTH_CAP_BYTES}, 45 kB since M13) fails the check (M06 contract §16.4).
  *
  * Run it right after `deno task build`; `deno task e2e` rebuilds both `dist` folders with
  * automation on, so running this after the e2e build fails on purpose.
@@ -259,16 +259,20 @@ export const ENTRY_GROWTH_BUDGET_BYTES = 8_000;
  * 25.3 kB growth for the sandbox and 24.0 kB for the demo), after the Critical Data decoder and
  * the preview requests (`critical_receiver.ts`), the dressing (`critical_sync.ts`,
  * `critical_build.ts`) and the ground hold (`critical_hold.ts`) moved behind `import()`. M13 raised
- * it to 48 kB for Open Worlds: the codecs of the protocol v4 messages (about 5.5 kB gzip of
+ * it to 45 kB for Open Worlds: the codecs of the protocol v4 messages (about 5.5 kB gzip of
  * `protocol.g.ts`), `client.chunks` with the Chunk Summary and Edit Layer stores and op
  * application, the Level v5 `settings.openWorld` format, the Recenter, activation and hold Systems,
  * `game.openWorld`, the Asset load queue behind `game.assets.loadBundle`, the Streaming Rings and
- * frame budget, and the `water` and `streamedChunk` Components (measured at 45.9 kB growth for the
- * sandbox and 44.7 kB for the demo), after the Chunk stream itself (`open_world_stream.ts`, the
- * Chunk units and builders) stayed behind the generation `import()` and the Chunk LOD constant
- * moved out of `recipe_placements.ts` so `@toyart/render` no longer pulls the Generators in.
+ * frame budget types, and the `water` and `streamedChunk` Components (measured at 43.7 kB growth
+ * for the sandbox and 42.3 kB for the demo), after the Chunk stream itself (`open_world_stream.ts`,
+ * the Chunk units and builders) stayed behind the generation `import()`, the Chunk LOD constant
+ * moved out of `recipe_placements.ts` so `@toyart/render` no longer pulls the Generators in, and
+ * activation, the real Streaming Rings and frame budget, the hold and the edits moved behind the
+ * Open World `import()` (`open_world_code.ts`; they were 45.9 kB and 44.7 kB before). 28 kB is
+ * out of reach while the protocol v4 codecs and `client.chunks` stay eager: M12 already measured
+ * 25.3 kB, and those two alone add more than the 2.7 kB left.
  */
-export const ENTRY_GROWTH_CAP_BYTES = 48_000;
+export const ENTRY_GROWTH_CAP_BYTES = 45_000;
 
 /** A problem when the eager chunks of `app` grew more than the cap since M05; null otherwise. */
 export function growthProblem(app: string, eagerGzip: number): string | null {

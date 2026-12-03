@@ -38,6 +38,7 @@ import { TestBudget, testRecenterTarget, TestStreamer } from "./test_streaming_f
 
 export { TestBudget, testRecenterTarget, TestStreamer };
 import { useOpenWorldSources } from "./open_world_sources.ts";
+import { loadOpenWorld } from "./open_world_code.ts";
 
 /** `client.chunks` with logs of what was requested and released. */
 export class TestLink implements OpenWorldLink {
@@ -224,6 +225,7 @@ export async function openWorldTestGame(
   await game.start();
   recipesOf(game.world).register(testRecipeDocument(), "project");
   await game.loadLevel("level.open-test");
+  await loadOpenWorld(); // a real Game loads it on the first Frame of an Open World Level
   return {
     game,
     store,

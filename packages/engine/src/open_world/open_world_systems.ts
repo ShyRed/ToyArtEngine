@@ -8,6 +8,10 @@
  * - `engine.openWorldHold` (`postTick`, after the physics writeback, before `core.hierarchy`):
  *   stalls and the bounds' soft border (`open_world_hold.ts`).
  *
+ * Activation and the hold load on demand (`open_world_code.ts`): the streaming System requests the
+ * Open World code once a Level with `settings.openWorld` is current and does nothing until it is
+ * there; the hold only runs while the Open World is active, which needs that code.
+ *
  * Internal module.
  *
  * @module
@@ -15,8 +19,7 @@
 
 import { type AnySystemDefinition, defineSystem } from "@toyart/core";
 import { loadedGeneration, requestGeneration } from "../generation/generation_wiring.ts";
-import { updateActivation } from "./open_world_activation.ts";
-import { holdOpenWorld } from "./open_world_hold.ts";
+import { levelWantsOpenWorld, loadedOpenWorld, requestOpenWorld } from "./open_world_code.ts";
 import { openWorldRuntimeOf, reportChunkChanges, resolveSettled } from "./open_world_runtime.ts";
 import { createRecenterSystem, type ResolvedFloatingOrigin } from "./recenter.ts";
 
@@ -37,7 +40,12 @@ function createOpenWorldStreamingSystem(): AnySystemDefinition {
       cameras: { with: ["camera", "transform"] },
     },
     run(world, { queries, log }) {
-      const link = updateActivation(world, log);
+      const glue = loadedOpenWorld();
+      if (glue === null) {
+        if (levelWantsOpenWorld(world)) requestOpenWorld(log);
+        return;
+      }
+      const link = glue.updateActivation(world, log);
       const runtime = openWorldRuntimeOf(world);
       if (link === null || !runtime.active) return;
       const code = loadedGeneration(world);
@@ -71,7 +79,9 @@ function createOpenWorldHoldSystem(): AnySystemDefinition {
       characters: { with: ["characterController", "transform"] },
     },
     run(world, { queries, time, log }) {
-      holdOpenWorld(world, queries.bodies.entities, queries.characters.entities, time, log);
+      const glue = loadedOpenWorld();
+      if (glue === null) return; // never active without it
+      glue.holdOpenWorld(world, queries.bodies.entities, queries.characters.entities, time, log);
     },
   });
 }

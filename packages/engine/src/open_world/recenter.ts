@@ -40,15 +40,20 @@ export interface ResolvedFloatingOrigin {
   readonly tile: number;
 }
 
-/** Fills the defaults and checks the options; TAE9024 when invalid. */
+/**
+ * Fills the defaults and checks the options; TAE9024 when invalid (a tile that is not a positive
+ * multiple of {@link FLOATING_ORIGIN_TILE_M}, or a threshold below half the tile).
+ */
 export function resolveFloatingOriginOptions(
   options: FloatingOriginOptions | undefined,
 ): ResolvedFloatingOrigin {
   const tile = options?.tile ?? FLOATING_ORIGIN_TILE_M;
   const threshold = options?.threshold ?? DEFAULT_RECENTER_THRESHOLD_M;
-  if (!Number.isFinite(tile) || tile <= 0 || tile % 64 !== 0) {
+  // Shading and water are periodic over FLOATING_ORIGIN_TILE_M only (ADR 0088): a shift by any
+  // other multiple of 64 m would move their patterns, so a Recenter would change pixels.
+  if (!Number.isFinite(tile) || tile <= 0 || tile % FLOATING_ORIGIN_TILE_M !== 0) {
     throw engineErrors.invalidFloatingOrigin({
-      reason: `tile ${tile} is not a positive multiple of 64 m`,
+      reason: `tile ${tile} is not a positive multiple of ${FLOATING_ORIGIN_TILE_M} m`,
     });
   }
   if (!Number.isFinite(threshold) || threshold <= 0 || threshold < tile / 2) {

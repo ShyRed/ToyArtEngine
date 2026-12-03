@@ -11,6 +11,14 @@ export const POISSON_ATTEMPTS = 30;
 /** Hard cap on generated points, whatever the area (keeps a worker job bounded). */
 export const POISSON_HARD_LIMIT = 200_000;
 
+/** The 5 × 5 cell offsets (dx, dz) a candidate is checked against, nearest ring first. */
+const NEIGHBOUR_CELLS: Int8Array = (() => {
+  const offsets: [number, number][] = [];
+  for (let dz = -2; dz <= 2; dz++) for (let dx = -2; dx <= 2; dx++) offsets.push([dx, dz]);
+  offsets.sort((a, b) => Math.hypot(a[0], a[1]) - Math.hypot(b[0], b[1]));
+  return Int8Array.from(offsets.flat());
+})();
+
 /**
  * Points in [−width/2, width/2] × [−depth/2, depth/2], no two closer than `minDistance`, as
  * 2 floats per point (x, z) in generation order. The first point and every candidate come from
@@ -26,35 +34,44 @@ export function poissonDisc(
   const columns = Math.max(1, Math.ceil(width / cell));
   const rows = Math.max(1, Math.ceil(depth / cell));
   const grid = new Int32Array(columns * rows).fill(-1);
-  const xs: number[] = [];
-  const zs: number[] = [];
-  const active: number[] = [];
+  // At most one point per cell: typed arrays sized once, no growth while sampling.
+  const capacity = Math.min(columns * rows, POISSON_HARD_LIMIT);
+  const xs = new Float64Array(capacity);
+  const zs = new Float64Array(capacity);
+  const active = new Int32Array(capacity);
+  let count = 0;
+  let activeCount = 0;
+  const rr = r * r;
   const add = (x: number, z: number) => {
-    const index = xs.length;
-    xs.push(x);
-    zs.push(z);
-    active.push(index);
-    grid[gridIndex(x, z)] = index;
+    xs[count] = x;
+    zs[count] = z;
+    active[activeCount++] = count;
+    grid[
+      Math.min(rows - 1, Math.floor(z / cell)) * columns +
+      Math.min(columns - 1, Math.floor(x / cell))
+    ] = count;
+    count++;
   };
-  const gridIndex = (x: number, z: number) =>
-    Math.min(rows - 1, Math.floor(z / cell)) * columns +
-    Math.min(columns - 1, Math.floor(x / cell));
+  /**
+   * True when (x, z) is inside the area and no point lies closer than r (squared distances). The
+   * nearest cells come first ({@link NEIGHBOUR_CELLS}): most candidates are rejected there.
+   */
   const fits = (x: number, z: number): boolean => {
     if (x < 0 || x >= width || z < 0 || z >= depth) return false;
     const column = Math.floor(x / cell), row = Math.floor(z / cell);
-    for (let dz = -2; dz <= 2; dz++) {
-      for (let dx = -2; dx <= 2; dx++) {
-        const c = column + dx, rr = row + dz;
-        if (c < 0 || rr < 0 || c >= columns || rr >= rows) continue;
-        const other = grid[rr * columns + c];
-        if (other >= 0 && Math.hypot(xs[other] - x, zs[other] - z) < r) return false;
-      }
+    for (let i = 0; i < NEIGHBOUR_CELLS.length; i += 2) {
+      const c = column + NEIGHBOUR_CELLS[i], cz = row + NEIGHBOUR_CELLS[i + 1];
+      if (c < 0 || cz < 0 || c >= columns || cz >= rows) continue;
+      const other = grid[cz * columns + c];
+      if (other < 0) continue;
+      const dx = xs[other] - x, dz = zs[other] - z;
+      if (dx * dx + dz * dz < rr) return false;
     }
     return true;
   };
   add(random.float() * width, random.float() * depth);
-  while (active.length > 0 && xs.length < POISSON_HARD_LIMIT) {
-    const slot = random.int(0, active.length - 1);
+  while (activeCount > 0 && count < capacity) {
+    const slot = random.int(0, activeCount - 1);
     const source = active[slot];
     let placed = false;
     for (let attempt = 0; attempt < POISSON_ATTEMPTS; attempt++) {
@@ -67,13 +84,10 @@ export function poissonDisc(
       placed = true;
       break;
     }
-    if (!placed) {
-      active[slot] = active[active.length - 1];
-      active.pop();
-    }
+    if (!placed) active[slot] = active[--activeCount];
   }
-  const out = new Float32Array(xs.length * 2);
-  for (let i = 0; i < xs.length; i++) {
+  const out = new Float32Array(count * 2);
+  for (let i = 0; i < count; i++) {
     out[i * 2] = xs[i] - width / 2;
     out[i * 2 + 1] = zs[i] - depth / 2;
   }

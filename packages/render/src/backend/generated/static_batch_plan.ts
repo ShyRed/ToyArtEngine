@@ -22,10 +22,16 @@ export const REGENERATE_MAX_WAIT_MS = 500;
 /** Chunk edge length, meters (world's `CHUNK_SIZE_M`). */
 export const STATIC_CHUNK_SIZE_M = 64;
 
-/** One single-instance mesh of an owner, in world space. */
+/**
+ * One single-instance mesh of an owner, relative to the corner of its Chunk: far from the World
+ * origin a float32 World Position keeps only centimetres (6.25 cm at 1,000 km), so merged vertices
+ * stay small and the Chunk's draw is placed at corner − origin, computed in float64.
+ */
 export interface StaticItem<M> {
   readonly mesh: M;
-  /** Column-major world matrix (16 floats). */
+  /** The Chunk Key ({@link staticChunkKey}) of the item's World translation. */
+  readonly chunk: string;
+  /** Column-major matrix (16 floats) from mesh space to the Chunk's corner space. */
   readonly matrix: Float32Array;
 }
 
@@ -34,6 +40,27 @@ export function staticChunkKey(x: number, z: number): string {
   const cx = Math.floor(x / STATIC_CHUNK_SIZE_M) + 0;
   const cz = Math.floor(z / STATIC_CHUNK_SIZE_M) + 0;
   return `${cx},${cz}`;
+}
+
+/** The World corner (minimum x and z, m) of the Chunk `"<x>,<z>"`, written into `out`. */
+export function staticChunkCorner(chunk: string, out: { x: number; z: number }): void {
+  const comma = chunk.indexOf(",");
+  out.x = Number(chunk.slice(0, comma)) * STATIC_CHUNK_SIZE_M;
+  out.z = Number(chunk.slice(comma + 1)) * STATIC_CHUNK_SIZE_M;
+}
+
+/**
+ * The item of `mesh` placed by a float64 World matrix: its Chunk from the World translation, its
+ * matrix relative to that Chunk's corner (subtracted in float64, then rounded to float32).
+ */
+export function staticItemOf<M>(mesh: M, world: Readonly<Float64Array>): StaticItem<M> {
+  const chunk = staticChunkKey(world[12], world[14]);
+  const corner = { x: 0, z: 0 };
+  staticChunkCorner(chunk, corner);
+  const matrix = Float32Array.from(world);
+  matrix[12] = world[12] - corner.x;
+  matrix[14] = world[14] - corner.z;
+  return { mesh, chunk, matrix };
 }
 
 interface ChunkState<M> {
@@ -70,7 +97,7 @@ export class StaticBatchPlan<M> {
     if (items.length === 0) return touched;
     const chunks = new Set<string>();
     for (const item of items) {
-      const key = staticChunkKey(item.matrix[12], item.matrix[14]);
+      const key = item.chunk;
       let chunk = this.#chunks.get(key);
       if (chunk === undefined) {
         chunk = { key, items: new Map(), dirtySince: -1, firstDirty: -1 };

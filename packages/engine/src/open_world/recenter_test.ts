@@ -33,10 +33,15 @@ Deno.test("invalid floatingOrigin options throw TAE9024 from createGame", () => 
     "TAE9024",
     "the threshold must be at least half the tile",
   );
+  assertEquals(
+    code(() => createGame({ headless: true, floatingOrigin: { tile: 512, threshold: 600 } })),
+    "TAE9024",
+    "shading is periodic over 1024 m only: a 512 m tile would move its patterns",
+  );
   assertEquals(resolveFloatingOriginOptions(undefined), { threshold: 1000, tile: 1024 });
-  assertEquals(resolveFloatingOriginOptions({ tile: 128, threshold: 64 }), {
-    threshold: 64,
-    tile: 128,
+  assertEquals(resolveFloatingOriginOptions({ tile: 2048, threshold: 1024 }), {
+    threshold: 1024,
+    tile: 2048,
   });
 });
 

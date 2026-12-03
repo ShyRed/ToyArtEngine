@@ -23,15 +23,17 @@
 import type { CriticalChunk, CriticalDataStore, Entity, Logger, World } from "@toyart/core";
 import type { ChunkWantInput } from "@toyart/net";
 import { physicsStats } from "@toyart/physics";
+import { chunkGenerationTimingOf } from "@toyart/render";
 import type { ChunkKey } from "@toyart/world";
 import { readLevelRecipeSetting } from "../critical/critical_setting.ts";
 import { type ChunkUnitInputs, nextUnit, runUnit } from "./chunk_units.ts";
-import { queueChunkBundle } from "./chunk_bundles.ts";
+import { releaseChunkBundle, updateChunkBundle } from "./chunk_bundles.ts";
 import { setContentLod } from "./chunk_entities.ts";
 import { recenterFocus } from "./recenter.ts";
 import {
   builtStateOf,
   type ChunkRecord,
+  chunkRecordKey,
   chunkRecordOf,
   type OpenWorldRuntime,
   reportChunkChanges,
@@ -43,6 +45,17 @@ import { updateSea } from "./sea.ts";
 /** Reused request and release lists. */
 const wants: ChunkWantInput[] = [];
 const releases: ChunkKey[] = [];
+
+/** The units' inputs, reused for every record and Frame (PERF-05: no per-record literal). */
+const unitInputs: { -readonly [K in keyof ChunkUnitInputs]: ChunkUnitInputs[K] } = {
+  world: null as unknown as World,
+  runtime: null as unknown as OpenWorldRuntime,
+  full: null,
+  summaries: null,
+  layers: null,
+  recipe: null,
+  log: null as unknown as Logger,
+};
 
 /** One streaming Frame (see the module doc). */
 export function streamOpenWorld(
@@ -59,29 +72,43 @@ export function streamOpenWorld(
   const store = sources.criticalData(world);
   const summaries = sources.summaries(world);
   const layers = sources.editLayers(world);
-  const recipe = readLevelRecipeSetting(
+  const recipe = levelRecipeOf(
     (world.resource("level").document?.settings as { recipe?: unknown } | undefined)?.recipe,
   );
+  const timing = chunkGenerationTimingOf(world);
   for (const record of runtime.order) {
     readData(record, store?.get(record.key) ?? null, summaries, layers, store, link);
-    if (!record.bundleDone && record.bundle === null && record.data === "full") {
-      queueChunkBundle(world, runtime, record);
-    }
+    updateChunkBundle(world, runtime, record, layers?.get(record.key)?.version ?? -1);
+    record.generationMs = timing.chunkMs(record.key.x, record.key.z);
   }
   runUnits(world, runtime, store, summaries, layers, recipe, log);
-  forgetUnwanted(runtime);
+  forgetUnwanted(world, runtime);
   updateSea(world, runtime);
   reportChunkChanges(runtime);
   resolveSettled(runtime);
   link.flush();
 }
 
+let recipeValue: unknown = undefined;
+let recipeSetting: { readonly name: string; readonly seed: number } | null = null;
+
+/** The Level Recipe setting, read again only when the Level's value changes (no per-Frame copy). */
+function levelRecipeOf(value: unknown): { readonly name: string; readonly seed: number } | null {
+  if (value !== recipeValue) {
+    recipeValue = value;
+    recipeSetting = readLevelRecipeSetting(value);
+  }
+  return recipeSetting;
+}
+
 /** When the ring centre moved: forget refusals and request every refused Chunk a ring wants again. */
 function retryRefusals(runtime: OpenWorldRuntime, link: OpenWorldLink): void {
   const center = runtime.streamer!.center;
-  const id = `${center.x},${center.z}`;
-  if (id === runtime.refusalCenter) return;
-  runtime.refusalCenter = id;
+  const last = runtime.refusalCenter;
+  if (last.known && last.x === center.x && last.z === center.z) return;
+  last.known = true;
+  last.x = center.x;
+  last.z = center.z;
   link.clearRefused();
   wants.length = 0;
   for (const record of runtime.order) {
@@ -109,10 +136,14 @@ function followFocus(
   let count = 0;
   if (runtime.teleportTo !== null) {
     count = streamer.teleport(runtime.teleportTo, out);
+    runtime.motionFrom.known = false; // a teleport is no motion
+    runtime.motion.x = 0;
+    runtime.motion.z = 0;
     runtime.teleportTo = null;
   } else {
     const focus = recenterFocus(world, characters, cameras);
     if (focus === null) return;
+    updateMotion(runtime, focus.x, focus.z);
     count = streamer.update(focus, out);
   }
   if (count === 0) return;
@@ -124,12 +155,19 @@ function followFocus(
     record.desired = transition.to;
     if (transition.to === "unloaded") {
       releases.push(record.key);
-      if (record.data === "requested") record.data = "none";
+      // The connection no longer follows it: data the stores still hold may go stale or be evicted.
+      record.released = true;
+      if (record.data !== "refused") record.data = "none";
       continue;
     }
     const detail = transition.to === "lowDetail" ? "low" : "full";
-    if (detail === "low" && (record.data === "full" || record.data === "low")) continue;
-    if (detail === "full" && record.data === "full") continue;
+    // A Chunk coming back from "unloaded" is wanted again whatever data it still holds (the
+    // connection sends its known revision and edit seq, so the server answers only what changed).
+    if (!record.released && transition.from !== "unloaded") {
+      if (detail === "low" && (record.data === "full" || record.data === "low")) continue;
+      if (detail === "full" && record.data === "full") continue;
+    }
+    record.released = false;
     wants.push({
       key: record.key,
       detail,
@@ -141,6 +179,27 @@ function followFocus(
   if (releases.length > 0) link.release(releases);
 }
 
+/** Movement below this per Frame keeps the last direction of motion, m. */
+const MOTION_EPSILON_M = 0.01;
+
+/** Tracks the focus's direction of motion (for prefetch, §9) without allocating. */
+function updateMotion(runtime: OpenWorldRuntime, x: number, z: number): void {
+  const from = runtime.motionFrom;
+  if (!from.known) {
+    from.known = true;
+    from.x = x;
+    from.z = z;
+    return;
+  }
+  const dx = x - from.x, dz = z - from.z;
+  const length = Math.hypot(dx, dz);
+  if (length < MOTION_EPSILON_M) return;
+  runtime.motion.x = dx / length;
+  runtime.motion.z = dz / length;
+  from.x = x;
+  from.z = z;
+}
+
 /** Step 2: the record's data state from the stores. */
 function readData(
   record: ChunkRecord,
@@ -150,7 +209,7 @@ function readData(
   store: CriticalDataStore | null,
   link: OpenWorldLink,
 ): void {
-  const known = link.known(record.key);
+  if (record.released) return; // stays "none" until wanted again
   if (full !== null) {
     record.data = "full";
     record.revision = full.revision;
@@ -163,9 +222,11 @@ function readData(
   } else if (record.data === "requested" && link.isRefused(record.key)) {
     record.data = "refused";
   }
-  const layer = layers?.get(record.key) ?? null;
-  record.editSeq = layer?.lastSeq ?? known?.editSeq ?? record.editSeq;
-  record.editOps = layer?.opCount ?? record.editOps;
+  if (layers === null) return;
+  // `link.known` reads the same store (and allocates): no layer means edit seq 0.
+  const layer = layers.get(record.key);
+  record.editSeq = layer?.lastSeq ?? 0;
+  record.editOps = layer?.opCount ?? 0;
 }
 
 /** Step 3: units under the Frame budget, nearest Chunks first. */
@@ -183,24 +244,27 @@ function runUnits(
   sortByDistance(runtime.order, center);
   budget.begin(physicsStats(world).streamedColliderMs);
   let collidersAllowed = true;
+  const inputs = unitInputs;
+  inputs.world = world;
+  inputs.runtime = runtime;
+  inputs.summaries = summaries;
+  inputs.layers = layers;
+  inputs.recipe = recipe;
+  inputs.log = log;
   for (const record of runtime.order) {
     if (!budget.hasTime()) break;
-    const inputs: ChunkUnitInputs = {
-      world,
-      runtime,
-      full: store?.get(record.key) ?? null,
-      summaries,
-      layers,
-      recipe,
-      log,
-    };
+    inputs.full = store?.get(record.key) ?? null;
     const unit = nextUnit(record, inputs, collidersAllowed);
     if (unit === null) continue;
     const started = performance.now();
     runUnit(unit, record, inputs);
     budget.spend(performance.now() - started);
-    if (unit === "colliders") collidersAllowed = false;
+    // `rebuild` and `relayer` of a simulate Chunk build colliders too.
+    if (unit === "colliders" || (record.collidersBuilt && unit !== "lowTerrain")) {
+      collidersAllowed = false;
+    }
   }
+  inputs.full = null;
   budget.end();
   for (const record of runtime.order) setContentLod(record, center);
 }
@@ -214,20 +278,27 @@ function distanceOf(key: ChunkKey, center: ChunkKey): number {
   return Math.max(Math.abs(key.x - center.x), Math.abs(key.z - center.z));
 }
 
+/** Sorts nearest first; a steady Frame finds the order sorted already and allocates nothing. */
 function sortByDistance(order: ChunkRecord[], center: ChunkKey): void {
   sortCenter = center;
-  order.sort(byDistance);
+  for (let i = 1; i < order.length; i++) {
+    if (byDistance(order[i - 1], order[i]) > 0) {
+      order.sort(byDistance);
+      return;
+    }
+  }
 }
 
-/** Step 4: forget records no ring wants and nothing is built for. */
-function forgetUnwanted(runtime: OpenWorldRuntime): void {
+/** Step 4: forget records no ring wants and nothing is built for (their bundles go). */
+function forgetUnwanted(world: World, runtime: OpenWorldRuntime): void {
   let write = 0;
   for (let read = 0; read < runtime.order.length; read++) {
     const record = runtime.order[read];
     if (
       record.desired === "unloaded" && builtStateOf(record) === "unloaded" && !record.stalled
     ) {
-      runtime.chunks.delete(record.id);
+      releaseChunkBundle(world, record);
+      runtime.chunks.delete(chunkRecordKey(record.key.x, record.key.z));
       continue;
     }
     runtime.order[write++] = record;

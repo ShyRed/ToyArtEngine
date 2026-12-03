@@ -58,11 +58,12 @@ Deno.test("a headless Game streams a fake Open World Room with the real client c
     const focus = game.world.spawn({ transform: { position: { x: 32, y: 2, z: 32 } } });
     game.openWorld.focus = focus.id; // headless: no Player Character to follow
 
-    const settled = game.openWorld.whenSettled({ timeoutMs: 10_000 });
     await until(
       () => game.openWorld.chunks().filter((chunk) => chunk.state !== "unloaded").length >= 9,
       () => game.step(1),
     );
+    // Asked once the rings exist (before the first streaming Frame there is nothing to wait for).
+    const settled = game.openWorld.whenSettled({ timeoutMs: 10_000 });
     let done = false;
     settled.then(() => done = true);
     await until(() => done, () => game.step(1));
@@ -82,6 +83,8 @@ Deno.test("a headless Game streams a fake Open World Room with the real client c
     const home = game.openWorld.chunk({ x: 0, z: 0 })!;
     assertEquals([home.state, home.data, home.colliders], ["simulate", "full", true]);
     assertEquals(game.openWorld.stats().outstandingRequests, 0);
+    // The home Chunk's bundle holds the Level (§9); the queue's progress covers held bundles only.
+    assertEquals(game.openWorld.stats().assets.loaded >= 1, true);
   } finally {
     game.stop();
   }

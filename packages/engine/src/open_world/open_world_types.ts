@@ -49,8 +49,17 @@ export interface OpenWorldStats {
   readonly recenters: number;
   /** The per-Frame activation budget (PERF-10). */
   readonly activation: Readonly<FrameBudgetStats>;
-  /** Generation Pool jobs of Open World Chunks. */
-  readonly generation: { readonly jobs: number; readonly lastMs: number; readonly maxMs: number };
+  /**
+   * Worker time of the Chunks' Recipe Entity jobs (PERF-10, M13 §8.6): `p95Ms` over the last 64
+   * jobs; `warmMaxMs` leaves out each Recipe's first job on a worker (JIT warm-up).
+   */
+  readonly generation: {
+    readonly jobs: number;
+    readonly lastMs: number;
+    readonly maxMs: number;
+    readonly p95Ms: number;
+    readonly warmMaxMs: number;
+  };
   /** Chunks per built state. */
   readonly chunks: Readonly<Record<ChunkState, number>>;
   readonly outstandingRequests: number;

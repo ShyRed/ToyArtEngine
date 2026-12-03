@@ -22,7 +22,7 @@ import type { GeneratorRegistry } from "@toyart/procgen";
 import type { GenerationFacade } from "./generation/generation_facade.ts";
 import type { GameCriticalFacade } from "./critical/critical_facade.ts";
 import type { GameOpenWorldFacade } from "./open_world/open_world_types.ts";
-import type { GameAssetBundles } from "./open_world/chunk_bundles.ts";
+import type { GameAssetBundles } from "./open_world/asset_bundles.ts";
 import type { StyleState } from "@toyart/style";
 import type { ToyArtAutomation } from "./automation.ts";
 import type { EditorControl } from "./editor/editor_control.ts";

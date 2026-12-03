@@ -53,6 +53,25 @@ Deno.test("a failed inline job is timed; a cancelled one is not", async () => {
   pool.dispose();
 });
 
+Deno.test("onTimed reports each job's time; the first job of a Generator is cold", async () => {
+  const pool = createGenerationPool({ size: 0, generators, now: () => 0 });
+  const seen: [string, boolean][] = [];
+  const timed = (name: string) => ({
+    onTimed: (_ms: number, warm: boolean) => seen.push([name, warm]),
+  });
+  await pool.run(slowJob(1, 1), timed("slow 1"));
+  await pool.run(slowJob(1, 2), timed("slow 2"));
+  await pool.run({ kind: "generator", generator: "testFail", seed: 1, params: {} }, timed("fail"))
+    .catch(() => {});
+  const controller = new AbortController();
+  const cancelled = pool.run(slowJob(1, 3), { ...timed("cancelled"), signal: controller.signal });
+  controller.abort();
+  await assertRejects(() => cancelled);
+  await pool.whenIdle();
+  assertEquals(seen, [["slow 1", false], ["slow 2", true], ["fail", false]]);
+  pool.dispose();
+});
+
 Deno.test("worker jobs report the worker's own time", async () => {
   const pool = createGenerationPool({
     size: 1,
