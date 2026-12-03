@@ -104,7 +104,13 @@ export function deactivate(
   runtime: OpenWorldRuntime,
   link: OpenWorldLink | null,
 ): void {
-  const keys = runtime.order.map((record) => record.key);
+  // Farthest first: the client keeps the last released Chunks (its released-Chunk cache), so the
+  // Chunks around the centre keep their Critical Data and Edit Layers for a rejoin's resync.
+  const center = runtime.streamer?.center ?? runtime.home;
+  const distance = (key: { x: number; z: number }) =>
+    Math.max(Math.abs(key.x - center.x), Math.abs(key.z - center.z));
+  const keys = runtime.order.map((record) => record.key)
+    .sort((a, b) => distance(b) - distance(a));
   for (const record of runtime.order) clearChunkEntities(world, record);
   runtime.chunks.clear();
   runtime.order.length = 0;

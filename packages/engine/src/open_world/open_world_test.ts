@@ -71,6 +71,23 @@ Deno.test("the rings request full Chunks now and ahead, low Chunks ahead", async
   }
 });
 
+Deno.test("losing the Room releases every Chunk, farthest first, so the near ones stay cached", async () => {
+  const { game, link } = await focusedRig();
+  try {
+    game.step(1);
+    link.info = null; // the session is gone (e.g. a server restart)
+    game.step(1);
+    assertEquals(game.openWorld.active, false);
+    const released = link.releases.flat();
+    assertEquals(released.length, 25);
+    const ring = (key: { x: number; z: number }) => Math.max(Math.abs(key.x), Math.abs(key.z));
+    assertEquals(released.map(ring), [...released.map(ring)].sort((a, b) => b - a));
+    assertEquals(released.at(-1), { x: 0, z: 0 });
+  } finally {
+    game.stop();
+  }
+});
+
 Deno.test("full data builds content, then colliders, at most one colliders unit per Frame", async () => {
   const { game, store, budget } = await focusedRig({
     rings: { simulate: 1, render: 1, lowDetail: 1 },
