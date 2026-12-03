@@ -251,11 +251,30 @@ Recipes and Kit Grids drawn as derived render state (contract `docs/architecture
   `style`, `perspective`, `floatingOrigin`, `debugDraw`, `generators`, `recipes` and
   `generationPool`.
 
+## Open Worlds: origin shift, periodic shading, water and LOD (M13)
+
+- **Floating Origin.** In the first Frame that sees a new `floatingOrigin.version`, every render
+  object keeps its World Position: meshes, skinned meshes, instanced and static batches, world-space
+  particles and trails, decals, lights and the shadow camera, water, debug draw and the editor's
+  gizmos and grid (REN-07).
+- **Periodic shading** (PROC-18). Procedural patterns that sample world-like positions use the TSL
+  helpers `periodicNoise`, `periodicFractalNoise` and `periodicPhase`
+  (`src/backend/materials/periodic.ts`), periodic in x and z with `FLOATING_ORIGIN_TILE_M`
+  (1024 m), so a Recenter never moves them; `large_coordinate_shading_test.ts` fails on raw
+  `positionWorld` outside its allowlist.
+- **Water** (`water` Component, REN-17): flat color bands by depth, foam lines, gentle periodic
+  waves, toon rim, a sky Fresnel reflection on `high`; drawn after opaque geometry, no shadows.
+  Colors and numbers: [docs/art-style/principles.md](../../docs/art-style/principles.md#101-water).
+- **Mesh LOD** (REN-19): imported `<name>_LOD1` / `<name>_LOD2` nodes are picked by projected size
+  (`LOD_SCREEN_FRACTIONS`, 10 % hysteresis, scaled by the Quality Preset's draw distance).
+  **Chunk LOD** (WLD-10): render Chunks two or more from the ring centre use `lod = 1` and half the
+  decor density; low-detail Chunks draw one static terrain mesh.
+
 ## Later milestones
 
 - Image Paper Cutouts (`*.cutout.json`, M08); cubic-spline
-  sampling and a visual baseline for skinned models (later); cascaded shadows and water transmission
-  (M13); LUT grading and SMAA; a compute particle path for collisions and trails; Animation LOD,
+  sampling and a visual baseline for skinned models (later); cascaded shadows, planar water
+  reflections, underwater rendering and impostors for far Chunks; LUT grading and SMAA; a compute particle path for collisions and trails; Animation LOD,
   adaptive quality and dynamic resolution (M18).
 
 ## Dependencies

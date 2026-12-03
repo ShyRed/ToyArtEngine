@@ -53,7 +53,7 @@ Deno.test("every Generation change is one undoable setLevelSettingsCommand", asy
     const world = game.world;
     resetWorkingDocument(world, {
       type: "level",
-      formatVersion: 4,
+      formatVersion: 5,
       id: "level.yard",
       name: "yard",
       componentVersions: {},

@@ -204,6 +204,47 @@ export const engineErrorTemplates = {
     fix: () =>
       "Join a Room first (deno task dev) and preview the setting of the Level the Room plays.",
   }),
+  invalidFloatingOrigin: errorTemplate<{ reason: string }>()({
+    code: "TAE9024",
+    title: "Invalid floating origin options",
+    level: "error",
+    what: (p) => `createGame({ floatingOrigin }) is invalid: ${p.reason}.`,
+    why: () =>
+      "Recenters snap the Floating Origin to a tile (a positive multiple of 1024 m, the period of procedural shading) once the focus is more than the threshold away (> 0 and at least half the tile), so periodic shading and Chunk Keys stay aligned (ADR 0088).",
+    fix: () =>
+      "Omit floatingOrigin for the defaults (threshold 1000 m, tile 1024 m), or pass a tile that is a multiple of 1024 and a threshold of at least half of it.",
+  }),
+  openWorldNeedsRoom: errorTemplate<{ level: string }>()({
+    code: "TAE9025",
+    title: "Open World needs a Room",
+    level: "warn",
+    what: (p) =>
+      `Level ${p.level} is an Open World but the Game is not in its Room; only the home Chunk is built.`,
+    why: () =>
+      "An Open World streams its Chunks from the Game server's Open World Room; offline there is nothing to stream (M13 §8.1).",
+    fix: () => "Run the Game through the Game server (deno task dev) so it joins the Level's Room.",
+  }),
+  teleportOutOfBounds: errorTemplate<{ x: number; z: number }>()({
+    code: "TAE9026",
+    title: "Teleport outside the Game World bounds",
+    level: "error",
+    what: (p) =>
+      `game.openWorld.teleport to (${p.x}, ${p.z}) m lies outside the Open World's bounds.`,
+    why: () =>
+      "A bounded Open World has no Chunks outside settings.openWorld.bounds, so nothing could stream there.",
+    fix: () => "Teleport inside the bounds (game.openWorld.bounds, in Chunks of 64 m).",
+  }),
+  chunkStalled: errorTemplate<{ chunk: string; seconds: number }>()({
+    code: "TAE9027",
+    title: "Chunk stalled",
+    level: "warn",
+    what: (p) =>
+      `Owned Entities have been held at the border of Chunk ${p.chunk} for ${p.seconds} s because its colliders are not built.`,
+    why: () =>
+      "An owned Entity never enters a Chunk without colliders (a soft wall, never a fall, WLD-17); the Chunk was requested again but has not arrived.",
+    fix: () =>
+      "Check the connection and the server log for the Chunk (generation failures, TAE8959); game.openWorld.chunk(key) shows its data state.",
+  }),
 } as const;
 
 /** Typed factories for every engine error. */

@@ -7,6 +7,11 @@
  * Collision comes from Critical Data only (invariant 6): the Kit Grids carry `criticalInput`, so
  * `engine.kitColliders` skips them, and walls collide through {@link wallBoxes}.
  *
+ * M13 (§8.2): the builders work per Chunk for the Open World too. {@link ChunkBuildOptions} give the
+ * name prefix (`"chunk x,z "`), the `streamedChunk` marker and whether colliders are built with the
+ * content; {@link buildCriticalColliders} builds an Open World Chunk's colliders separately (the
+ * `colliders` unit), from the edited terrain.
+ *
  * Loads with the generation code. Internal module.
  *
  * @module
@@ -21,19 +26,49 @@ import {
   type LayoutGrid,
   type Logger,
   type SpawnData,
+  type TerrainField,
   type Vec3,
   type World,
 } from "@toyart/core";
 import { heightfieldFromTerrain, proxyCollider, wallBoxes } from "@toyart/physics";
 import { recipesOf, variantSeed } from "@toyart/procgen";
 import { procgenErrors, sortKitCells } from "@toyart/procgen/generators";
-import type { CriticalRuntime } from "./critical_runtime.ts";
 
-/** Name prefix of every runtime Entity built from Critical Data. */
+/** Name prefix of every runtime Entity built from a Level's Critical Data. */
 export const CRITICAL_ENTITY_PREFIX = "critical ";
 
 type KitCell = { x: number; y: number; z: number; piece: "auto"; rotation: number };
 type Overrides = Readonly<Record<string, number | string | boolean>>;
+
+/** Where a build puts its Entities and counts (a Level's `CriticalRuntime`, or one Open World Chunk). */
+export interface CriticalBuildTarget {
+  readonly entities: Entity[];
+  recipeEntity: Entity | null;
+  colliders: number;
+  objects: number;
+  /** Recipe names already reported unknown (TAE7918 once per name). */
+  readonly unknownRecipes: Set<string>;
+}
+
+/** The `streamedChunk.detail` values. */
+export type StreamedDetail = "low" | "render" | "simulate";
+
+/** How a build names and marks its Entities (M13 §8.2); the defaults are the M12 Level build. */
+export interface ChunkBuildOptions {
+  /** Name prefix of every Entity (default {@link CRITICAL_ENTITY_PREFIX}). */
+  readonly prefix?: string;
+  /** Adds the `streamedChunk` Component (Open World Chunks). */
+  readonly streamed?: { readonly x: number; readonly z: number; readonly detail: StreamedDetail };
+  /** False builds no colliders (an Open World Chunk's content); default true. */
+  readonly colliders?: boolean;
+}
+
+/** The name prefix of an Open World Chunk's runtime Entities: `"chunk x,z "`. */
+export function chunkEntityPrefix(x: number, z: number): string {
+  return `chunk ${x},${z} `;
+}
+
+const LEVEL_BUILD: ChunkBuildOptions = Object.freeze({});
 
 /** The `recipe` Component's typed overrides of plain values. */
 export function typedOverrides(
@@ -47,14 +82,14 @@ export function typedOverrides(
 }
 
 /** Despawns every runtime Entity of the last build. */
-export function clearCriticalEntities(world: World, runtime: CriticalRuntime): void {
-  for (const entity of runtime.entities) {
+export function clearCriticalEntities(world: World, target: CriticalBuildTarget): void {
+  for (const entity of target.entities) {
     if (world.get(entity.id) === entity) world.despawn(entity);
   }
-  runtime.entities.length = 0;
-  runtime.recipeEntity = null;
-  runtime.colliders = 0;
-  runtime.objects = 0;
+  target.entities.length = 0;
+  target.recipeEntity = null;
+  target.colliders = 0;
+  target.objects = 0;
 }
 
 /** What the Level Recipe Entity and the object visuals of a build use. */
@@ -70,16 +105,18 @@ export interface CriticalDressing {
 /** Builds the runtime Entities of `chunk` with `dressing` (after {@link clearCriticalEntities}). */
 export function buildCriticalEntities(
   world: World,
-  runtime: CriticalRuntime,
+  target: CriticalBuildTarget,
   chunk: CriticalChunk,
   dressing: CriticalDressing,
   log: Logger,
+  options: ChunkBuildOptions = LEVEL_BUILD,
 ): void {
   const origin = { x: chunk.chunk.x * 64, y: 0, z: chunk.chunk.z * 64 };
   const centre = { x: origin.x + 32, y: 0, z: origin.z + 32 };
   const input = { chunkX: chunk.chunk.x, chunkZ: chunk.chunk.z, revision: chunk.revision };
+  const colliders = options.colliders ?? true;
   if (dressing.recipe !== null) {
-    runtime.recipeEntity = spawn(world, runtime, "levelRecipe", {
+    target.recipeEntity = spawn(world, target, options, "levelRecipe", {
       transform: { position: centre },
       recipe: {
         recipe: dressing.recipe,
@@ -92,35 +129,76 @@ export function buildCriticalEntities(
     });
   }
   const terrain = findOutput(chunk, "terrain");
-  if (terrain !== undefined) {
-    spawn(world, runtime, "terrain", {
-      transform: { position: centre },
-      rigidBody: { kind: "fixed" },
-      collider: heightfieldFromTerrain(terrain.data),
-    });
-    runtime.colliders++;
+  if (terrain !== undefined && colliders) {
+    spawnTerrain(world, target, options, centre, terrain.data);
   }
   for (const step of chunk.outputs) {
     if (step.output.kind !== "placements") continue;
     for (const object of step.output.data.objects) {
-      spawnObject(world, runtime, object, origin, dressing.seed, log);
+      const visual = visualRecipe(world, target, object, log);
+      spawnObject(world, target, options, object, origin, dressing.seed, visual, colliders);
     }
   }
   const layout = findOutput(chunk, "layout");
-  if (layout !== undefined) spawnLayout(world, runtime, layout.data, origin, dressing.seed, input);
+  if (layout === undefined) return;
+  if (colliders) spawnWalls(world, target, options, layout.data, origin);
+  spawnLayoutGrids(world, target, options, layout.data, origin, dressing.seed, input);
 }
 
+/**
+ * Builds the colliders of an Open World Chunk (the `colliders` unit, M13 §8.2): the heightfield of
+ * `terrain` (the Chunk's terrain with its Edit Layer applied; null: none), one collider-only Entity
+ * per proxy and the layout's wall boxes. The Chunk's content was built with `colliders: false`.
+ */
+export function buildCriticalColliders(
+  world: World,
+  target: CriticalBuildTarget,
+  chunk: CriticalChunk,
+  terrain: TerrainField | null,
+  options: ChunkBuildOptions,
+): void {
+  const origin = { x: chunk.chunk.x * 64, y: 0, z: chunk.chunk.z * 64 };
+  if (terrain !== null) {
+    spawnTerrain(world, target, options, { x: origin.x + 32, y: 0, z: origin.z + 32 }, terrain);
+  }
+  for (const step of chunk.outputs) {
+    if (step.output.kind !== "placements") continue;
+    for (const object of step.output.data.objects) {
+      spawnObject(world, target, options, object, origin, 0, null, true);
+    }
+  }
+  const layout = findOutput(chunk, "layout");
+  if (layout !== undefined) spawnWalls(world, target, options, layout.data, origin);
+}
+
+function spawnTerrain(
+  world: World,
+  target: CriticalBuildTarget,
+  options: ChunkBuildOptions,
+  centre: Vec3,
+  terrain: TerrainField,
+): void {
+  spawn(world, target, options, "terrain", {
+    transform: { position: centre },
+    rigidBody: { kind: "fixed" },
+    collider: heightfieldFromTerrain(terrain),
+  });
+  target.colliders++;
+}
+
+/** One Gameplay Object: its visual Recipe (null: none) and, when `colliders`, its proxy collider. */
 function spawnObject(
   world: World,
-  runtime: CriticalRuntime,
+  target: CriticalBuildTarget,
+  options: ChunkBuildOptions,
   object: GameplayObject,
   origin: Vec3,
   seed: number,
-  log: Logger,
+  visual: string | null,
+  colliders: boolean,
 ): void {
   if (object.type === "spawnPoint") return; // exposed by game.critical.spawnPoints()
-  const collider = proxyCollider(object.proxy);
-  const visual = visualRecipe(world, runtime, object.recipe, log);
+  const collider = colliders ? proxyCollider(object.proxy) : null;
   if (collider === null && visual === null) return;
   const half = object.yaw / 2;
   const data: Record<string, unknown> = {
@@ -139,46 +217,57 @@ function spawnObject(
   if (collider !== null) {
     data.rigidBody = { kind: "fixed" };
     data.collider = collider;
-    runtime.colliders++;
+    target.colliders++;
   }
-  spawn(world, runtime, "object", data);
-  runtime.objects++;
+  spawn(world, target, options, "object", data);
+  target.objects++;
 }
 
 /** The visual Recipe name, or null for none or an unknown one (TAE7918 once per name). */
 function visualRecipe(
   world: World,
-  runtime: CriticalRuntime,
-  name: string,
+  target: CriticalBuildTarget,
+  object: GameplayObject,
   log: Logger,
 ): string | null {
-  if (name === "") return null;
+  const name = object.recipe;
+  if (name === "" || object.type === "spawnPoint") return null;
   if (recipesOf(world).has(name)) return name;
-  if (!runtime.unknownRecipes.has(name)) {
-    runtime.unknownRecipes.add(name);
+  if (!target.unknownRecipes.has(name)) {
+    target.unknownRecipes.add(name);
     log.warn(procgenErrors.unknownLevelRecipe({ recipe: name, candidates: [] }));
   }
   return null;
 }
 
-function spawnLayout(
+function spawnWalls(
   world: World,
-  runtime: CriticalRuntime,
+  target: CriticalBuildTarget,
+  options: ChunkBuildOptions,
   layout: LayoutGrid,
   origin: Vec3,
-  seed: number,
-  input: { chunkX: number; chunkZ: number; revision: number },
 ): void {
   for (const box of wallBoxes(layout)) {
-    spawn(world, runtime, "wall", {
+    spawn(world, target, options, "wall", {
       transform: {
         position: { x: origin.x + box.center.x, y: box.center.y, z: origin.z + box.center.z },
       },
       rigidBody: { kind: "fixed" },
       collider: { shape: { kind: "box", size: box.size } },
     });
-    runtime.colliders++;
+    target.colliders++;
   }
+}
+
+function spawnLayoutGrids(
+  world: World,
+  target: CriticalBuildTarget,
+  options: ChunkBuildOptions,
+  layout: LayoutGrid,
+  origin: Vec3,
+  seed: number,
+  input: { chunkX: number; chunkZ: number; revision: number },
+): void {
   // Kit pieces stand on their cell centre (pivot bottom centre, M11 §9.2).
   const gridPosition = {
     x: origin.x + layout.origin.x + layout.cellSize / 2,
@@ -197,7 +286,7 @@ function spawnLayout(
   }
   for (const [kit, cells] of [[layout.floorKit, floors], [layout.wallKit, walls]] as const) {
     if (kit === "" || cells.length === 0) continue;
-    spawn(world, runtime, "kitGrid", {
+    spawn(world, target, options, "kitGrid", {
       transform: { position: gridPosition },
       kitGrid: {
         kit,
@@ -211,15 +300,20 @@ function spawnLayout(
   }
 }
 
-function spawn(
+/** Spawns one runtime Entity named `prefix + kind` (with `streamedChunk` for Open World Chunks). */
+export function spawn(
   world: World,
-  runtime: CriticalRuntime,
+  target: CriticalBuildTarget,
+  options: ChunkBuildOptions,
   kind: string,
   data: Record<string, unknown>,
 ): Entity {
-  const entity = world.spawn(
-    { ...data, name: { value: CRITICAL_ENTITY_PREFIX + kind } } as SpawnData,
-  );
-  runtime.entities.push(entity);
+  const named: Record<string, unknown> = {
+    ...data,
+    name: { value: (options.prefix ?? CRITICAL_ENTITY_PREFIX) + kind },
+  };
+  if (options.streamed !== undefined) named.streamedChunk = { ...options.streamed };
+  const entity = world.spawn(named as SpawnData);
+  target.entities.push(entity);
   return entity;
 }

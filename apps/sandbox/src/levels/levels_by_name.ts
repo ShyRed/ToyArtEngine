@@ -33,6 +33,8 @@ export const sandboxLevels: Readonly<Record<string, LevelDefinition>> = {
 /** Sandbox Levels that are Level documents in `content/levels/`: name -> Asset ID. */
 export const sandboxDocumentLevels: Readonly<Record<string, string>> = {
   assetsDemo: "level.assets-demo",
+  /** The M13 sample Open World (streams Chunks; needs the Game server, `deno task dev`). */
+  openWorld: "level.open-world",
 };
 
 /** Every sandbox Level name, code Levels first. */

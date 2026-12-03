@@ -298,15 +298,57 @@ Each client receives only what is near its Player Character
   the Chunk of the Player's Player Character, plus everything the Player owns. A Player whose
   Player Character is unplaced receives nothing yet.
 - Entities in the nearest ring (distance 0 or 1) update every Tick; those at distance 2 every 2nd
-  Tick (`Realtime:FarUpdateInterval`). Spawns, despawns and owner changes are never delayed.
+  Tick (`Realtime:FarUpdateInterval`), those at distance 3 or more every 4th
+  (`Realtime:DistantUpdateInterval`). Spawns, despawns and owner changes are never delayed.
 - An Entity leaving relevance is despawned for that client. A bound Networked Entity is not
   removed: it is unbound and stays frozen where it was last seen until it is relevant again.
 - A Level is one Chunk, so in most Rooms every Player sees everything; Interest Management matters
-  for large Levels and, later, Open Worlds. `Realtime:Interest:Enabled = false` sends everything
-  to everyone, as M09 did.
+  for large Levels and Open Worlds. `Realtime:Interest:Enabled = false` sends everything to
+  everyone, as M09 did.
 - On the client, the Resource `spatialIndex` of `@toyart/world` indexes every Networked or
   replicated Entity by Chunk and position (`inChunk`, `near(position, radius)`), for gameplay
   queries such as "the nearest box within 2 m".
+
+## Bandwidth
+
+Snapshots have a send budget per member
+([ADR 0091](adr/0091-snapshot-send-budget-and-relevance-tiers.md)), in Rooms and Open World Rooms
+alike:
+
+- A token bucket of `Realtime:Bandwidth:BytesPerSecond` (16384, at least 1024) with a 1 s burst.
+  Each Tick the due updates are sent nearest first until the bucket is empty; the rest are
+  deferred to a later Tick with their baseline unchanged, so the next delta carries all their
+  changes. Spawns, despawns and owner changes are never deferred.
+- Chunk replies of an Open World have their own token bucket per member,
+  `ToyArt:OpenWorld:ChunkBytesPerSecond` (128 KiB/s) with a 1 s burst, and never draw from the
+  Snapshot bucket: terrain streaming at flight speed needs several Chunks per second. They are
+  never starved: one reply per Tick goes out while a `now` request waits, as long as the reply
+  debt stays below one second of the rate. The 16 KB/s of PERF-04 applies to Snapshots.
+- `Realtime:Bandwidth:Enabled = false` turns both buckets off and sends every due update every Tick
+  (M12 behaviour).
+- Counters: `toyart.realtime.bandwidth.deferred` (deferred updates) and
+  `toyart.realtime.bytes_sent` by message kind; the F2 Network panel shows bytes per message type.
+
+## Open World Rooms
+
+A Level with `settings.openWorld` is an **Open World**, hosted in one shared **Open World Room**
+for up to `ToyArt:MaxPlayersPerWorld` (64) Players; join, quick join and create all land there, and
+Level changes are refused ([TAE8958](errors.md#tae8958)). The guide is
+[open-worlds.md](open-worlds.md). What changes for multiplayer:
+
+- `RoomInfo.openWorld` is true and `RoomJoined.openWorld` carries the limits the server enforces
+  (rings, bounds, request slack and queue, edit rate and permission).
+- Clients ask for Chunks with `ChunkRequest` (at most 32 wants: Chunk Key, `full` or `low`, `now`
+  or `ahead`, the revision and edit seq they know) and give them up with `ChunkRelease`. The server
+  answers `full` with `CriticalData` (left out when the known revision is current) and
+  `ChunkEdits`, then sends that Chunk's live `EditOps` to the subscriber only; `low` gets one
+  `ChunkSummary`. Refusals come as `ChunkRefused` with a reason and TAE code
+  ([TAE8956](errors.md#tae8956), [TAE8962](errors.md#tae8962), [TAE8963](errors.md#tae8963)) and
+  are logged on the client as [TAE8121](errors.md#tae8121).
+- After a resume or a rejoin (a restart, say) the client re-requests every Chunk it still wants
+  with what it knows, and gets only what changed.
+- Interest Management uses the same radius around each Player Character, so a Player far away
+  never receives your Entities.
 
 ## Spawns
 
@@ -376,7 +418,11 @@ Entity placed, removed or modified. Rule Handlers make them (`context.Room.Edits
   `modify` writes Component values. An op that cannot apply warns once
   ([TAE8116](errors.md#tae8116)).
 - A placed Prefab whose root is `networked` becomes a Networked Entity like a Level one.
-- Terrain and Kit Piece ops, Open World streaming of Edit Layers and compaction come later.
+- Since M13 there are two more op kinds, made by the built-in Game Actions `EditKitPiece` and
+  `EditTerrain` (and `context.Room.Edits.Terrain`, `PlaceKitPiece`, `RemoveKitPiece`): `kitPiece`
+  (one Kit Grid cell) and `terrain` (summed height deltas and painted materials of one Chunk).
+  Permission, per-Account quota, compaction every 256 ops and resync from the last known seq are
+  described in [open-worlds.md](open-worlds.md#building-and-sculpting).
 
 ## Graceful shutdown
 
@@ -546,6 +592,8 @@ M06 meaning. Invalid values stop the server at startup ([TAE8503](errors.md#tae8
 | `Validation:ClientTeleports` / `TeleportCooldown`  | `Allow` / `00:00:01`    | Accept flagged teleports, at most this often                               |
 | `Validation:MaxAltitude`                           | `2000000`               | m; higher is `outOfBounds`                                                 |
 | `InterestRadius` / `FarUpdateInterval`             | `2` / `2`               | Chunks of relevance around a Player Character / Ticks between far updates  |
+| `DistantUpdateInterval`                            | `4`                     | Ticks between updates of Entities 3 or more Chunks away                    |
+| `Bandwidth:Enabled` / `Bandwidth:BytesPerSecond`   | `true` / `16384`        | Snapshot send budget per member ([Bandwidth](#bandwidth))                  |
 | `Interest:Enabled`                                 | `true`                  | `false`: every Entity to every Player (M09)                                |
 | `MaxOwnershipDistance` / `OwnershipCooldown`       | `4` / `00:00:00.250`    | m from the Player Character / time between owner changes of an Entity      |
 | `HeldIdleTimeout`                                  | `00:00:30`              | Release a held Entity whose Owner sent no state for it                     |
@@ -554,7 +602,8 @@ M06 meaning. Invalid values stop the server at startup ([TAE8503](errors.md#tae8
 
 Persistence lives under `ToyArt:Persistence` (`Scope` `Level` or `None`, `FlushInterval`
 `00:00:10`, `ShutdownTimeout` `00:00:10`, `MaxEditOpsPerChunk` `4096`) and inventories under
-`ToyArt:Inventory` (`Slots` `24`, `DefaultMaxStack` `99`); every key is described in the
+`ToyArt:Inventory` (`Slots` `24`, `DefaultMaxStack` `99`), Open Worlds under `ToyArt:OpenWorld`
+([open-worlds.md](open-worlds.md#server-chunks)); every key is described in the
 [server README](../server/src/ToyArtEngine.Server/README.md#configuration).
 
 A page served from another origin than the Game server (for example Vite on 5173 pointing

@@ -17,6 +17,11 @@ import {
   type Plugin,
 } from "@toyart/core";
 import { CriticalDataResource } from "../critical/critical_store.ts";
+import {
+  ChunkSummariesResource,
+  type ChunkSummaryStore,
+} from "../open_world/chunk_summary_store.ts";
+import { EditLayersResource, type EditLayerStore } from "../open_world/edit_layer_store.ts";
 
 /** Who simulates a networked Entity: a Player (the lowest-RTT one, `delegated`) or the server. */
 export type NetworkedSimulation = "delegated" | "server";
@@ -61,12 +66,16 @@ export const netSchemaPlugin: Plugin = definePlugin({
   doc:
     "The replication Components a Level or Prefab may carry (networked), the Edit Layer marker (editPlaced) and the criticalData Resource (empty offline); no Systems.",
   components: [Networked, EditPlaced],
-  resources: [CriticalDataResource],
+  resources: [CriticalDataResource, ChunkSummariesResource, EditLayersResource],
 });
 
 declare module "@toyart/core" {
   interface ComponentTypes {
     networked: ComponentData<typeof Networked>;
     editPlaced: ComponentData<typeof EditPlaced>;
+  }
+  interface ResourceTypes {
+    chunkSummaries: ChunkSummaryStore;
+    editLayers: EditLayerStore;
   }
 }

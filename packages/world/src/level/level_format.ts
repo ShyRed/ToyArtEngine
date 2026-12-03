@@ -1,9 +1,10 @@
 /**
- * The `level` format (v4, WLD-01, M04 §6.1, M08 §13.1, M12 §5.1) and its migration list.
+ * The `level` format (v5, WLD-01, M04 §6.1, M08 §13.1, M12 §5.1, M13 §4) and its migration list.
  *
  * `fields` holds the body keys core Fields can express. `settings` (a Style spec is a union) and
  * `entities` (Component keys come from the registry) are checked by `validate`, which also reports
- * unknown top-level keys, retired ids, `settings.recipe` (TAE7312) and the entity count limit.
+ * unknown top-level keys, retired ids, `settings.recipe` (TAE7312), `settings.openWorld` (TAE7503)
+ * and the entity count limit.
  *
  * @module
  */
@@ -17,6 +18,8 @@ import { LEVEL_CAMERA_RIGS, type LevelDocument } from "./level_document.ts";
 import { levelV1ToV2 } from "./level_v1_to_v2.ts";
 import { levelV2ToV3 } from "./level_v2_to_v3.ts";
 import { levelV3ToV4 } from "./level_v3_to_v4.ts";
+import { levelV4ToV5 } from "./level_v4_to_v5.ts";
+import { checkOpenWorldSetting } from "./open_world_setting.ts";
 import { checkLevelRecipeSetting } from "./level_recipe_setting.ts";
 
 /** Body keys outside `fields`, checked by `validate`. */
@@ -25,10 +28,10 @@ const VALIDATED_KEYS = new Set(["settings", "entities"]);
 /** camelCase names (Level and Level Script names). */
 const CAMEL_CASE = /^[a-z][a-zA-Z0-9]*$/;
 
-/** The `level` format (v4). */
+/** The `level` format (v5). */
 export const levelFormat: DocumentFormat<LevelDocument> = defineDocumentFormat<LevelDocument>({
   type: "level",
-  formatVersion: 4,
+  formatVersion: 5,
   doc:
     "A Level: settings, Chunk Key, Level Script and the entity entries it spawns (Chunk Content).",
   assetType: "level",
@@ -62,7 +65,7 @@ export const levelFormat: DocumentFormat<LevelDocument> = defineDocumentFormat<L
       }),
     ),
   },
-  migrations: [levelV1ToV2, levelV2ToV3, levelV3ToV4],
+  migrations: [levelV1ToV2, levelV2ToV3, levelV3ToV4, levelV4ToV5],
   validate(body, ctx, problems) {
     const record = body as unknown as Record<string, unknown>;
     for (const key of Object.keys(record)) {
@@ -80,6 +83,7 @@ export const levelFormat: DocumentFormat<LevelDocument> = defineDocumentFormat<L
       problems.push({ path: "script", message: "TAE7303: Level Script names are camelCase" });
     }
     checkSettings(record.settings, problems);
+    checkOpenWorldSetting(record, problems);
     const retiredIds = Array.isArray(record.retiredIds) ? record.retiredIds as string[] : [];
     checkRetiredIds(retiredIds, problems);
     const entities = record.entities;
@@ -105,7 +109,8 @@ export const levelFormat: DocumentFormat<LevelDocument> = defineDocumentFormat<L
 
 /**
  * `settings`: Perspective, style, styleTransition, (v3) bounds, killPlaneY, cameraRig, music and
- * spawnPoint, and (v4) the Level Recipe `recipe` (TAE7312).
+ * spawnPoint, (v4) the Level Recipe `recipe` (TAE7312) and (v5) `openWorld` (checked with the whole
+ * body by `checkOpenWorldSetting`, TAE7503).
  */
 function checkSettings(settings: unknown, problems: ValidationProblem[]): void {
   if (settings === undefined) return;
@@ -139,6 +144,8 @@ function checkSettings(settings: unknown, problems: ValidationProblem[]): void {
       case "recipe":
         checkLevelRecipeSetting(value, path, problems);
         break;
+      case "openWorld":
+        break; // checkOpenWorldSetting (needs the recipe and the home Chunk too)
       case "bounds":
         checkBounds(value, path, problems);
         break;

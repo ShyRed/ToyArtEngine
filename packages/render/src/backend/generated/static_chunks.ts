@@ -3,7 +3,7 @@
  * bookkeeping in `static_batches.ts`: a rebuild submits one `{ kind: "merge" }` job for the Chunk's
  * items (one part per Material Family), colors the parts in apply slices and replaces the Chunk's
  * meshes (one draw per Chunk and family, `generated` material, normal culling). Older results are
- * dropped.
+ * dropped. Merged vertices are relative to the Chunk's corner; each draw sits at corner − origin.
  *
  * Landing: {@link StaticChunks.whenLanded} runs a callback in the apply step in which every given
  * Chunk has drawn a rebuild requested after the call, so a change of several draws can be shown
@@ -20,12 +20,15 @@ import type { Material, Mesh, Scene, ThreeModule } from "../three_types.ts";
 import { type ApplyQueue, GENERATION_APPLY_VERTICES } from "./apply_queue.ts";
 import { disposeDrawGeometry, drawGeometry } from "./generated_geometry.ts";
 import type { GeneratedMeshCache, MeshEntry } from "./generated_mesh_cache.ts";
-import type { StaticItem } from "./static_batch_plan.ts";
+import { staticChunkCorner, type StaticItem } from "./static_batch_plan.ts";
 import { swapRemove } from "./swap_remove.ts";
 
 interface ChunkDraws {
   readonly entry: MeshEntry;
   readonly meshes: { readonly mesh: Mesh; readonly material: Material }[];
+  /** The Chunk's World corner (its merged vertices are relative to it), m. */
+  readonly cornerX: number;
+  readonly cornerZ: number;
 }
 
 /** Called once every Chunk in `chunks` has landed a rebuild requested after `after`. */
@@ -122,18 +125,16 @@ export class StaticChunks {
     );
   }
 
-  /** Each Frame: places every Chunk draw at the Floating Origin. Allocation-free. */
+  /**
+   * Each Frame: places every Chunk draw at its corner − the Floating Origin (float64, so the
+   * render-space offset is exact before the GPU sees it). Allocation-free.
+   */
   place(origin: Readonly<Vec3>): void {
-    // `0 - x`, not `-x`: an origin of 0 would give -0, a heap number on every write.
-    const x = 0 - origin.x, y = 0 - origin.y, z = 0 - origin.z;
     this.#origin.x = origin.x;
     this.#origin.y = origin.y;
     this.#origin.z = origin.z;
     const chunks = this.#chunkList;
-    for (let chunk = 0; chunk < chunks.length; chunk++) {
-      const meshes = chunks[chunk].meshes;
-      for (let index = 0; index < meshes.length; index++) meshes[index].mesh.position.set(x, y, z);
-    }
+    for (let chunk = 0; chunk < chunks.length; chunk++) placeDraws(chunks[chunk], origin);
   }
 
   /** Removes every draw and forgets the waiters. */
@@ -198,14 +199,24 @@ export class StaticChunks {
       const material = materials.acquire(part.family, false);
       const mesh = new (withExtras(three).Mesh)(drawGeometry(three, part), material);
       mesh.name = `generated:static:${chunk}:${part.family}`;
-      mesh.position.set(0 - this.#origin.x, 0 - this.#origin.y, 0 - this.#origin.z);
       mesh.castShadow = true;
       mesh.receiveShadow = true;
       scene.add(mesh as never);
       return { mesh, material };
     });
-    const draws: ChunkDraws = { entry, meshes };
+    const corner = { x: 0, z: 0 };
+    staticChunkCorner(chunk, corner);
+    const draws: ChunkDraws = { entry, meshes, cornerX: corner.x, cornerZ: corner.z };
+    placeDraws(draws, this.#origin);
     this.#chunks.set(chunk, draws);
     this.#chunkList.push(draws);
   }
+}
+
+/** Places one Chunk's meshes at corner − origin. */
+function placeDraws(draws: ChunkDraws, origin: Readonly<Vec3>): void {
+  // `0 - y`, not `-y`: an origin y of 0 would give -0, a heap number on every write.
+  const x = draws.cornerX - origin.x, y = 0 - origin.y, z = draws.cornerZ - origin.z;
+  const meshes = draws.meshes;
+  for (let index = 0; index < meshes.length; index++) meshes[index].mesh.position.set(x, y, z);
 }

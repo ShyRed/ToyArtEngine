@@ -45,6 +45,21 @@ internal static class EngineGameErrors
     /// <summary>An unknown item (TAE8936).</summary>
     public static GameError UnknownItem { get; } = new(ToyArtErrorCodes.UnknownItem, "engine.errors.unknownItem");
 
+    /// <summary>An edit refused by <c>OpenWorld:EditPermission</c> (TAE8951, M13 §13.2).</summary>
+    public static GameError EditNotAllowed { get; } = new(ToyArtErrorCodes.EditNotAllowed, "engine.errors.editNotAllowed");
+
+    /// <summary>An edit beyond the Account's quota (TAE8952).</summary>
+    public static GameError EditRateLimited { get; } = new(ToyArtErrorCodes.EditRateLimited, "engine.errors.editRateLimited");
+
+    /// <summary>An edit touching a Chunk that is not Active with Critical Data (TAE8953).</summary>
+    public static GameError ChunkNotLoaded { get; } = new(ToyArtErrorCodes.ChunkNotLoaded, "engine.errors.chunkNotLoaded");
+
+    /// <summary>A brush or Kit Piece edit that fails validation (TAE8954).</summary>
+    public static GameError InvalidEdit { get; } = new(ToyArtErrorCodes.InvalidEdit, "engine.errors.invalidEdit");
+
+    /// <summary>A Level change in an Open World Room (TAE8958).</summary>
+    public static GameError OpenWorldLevelChange { get; } = new(ToyArtErrorCodes.OpenWorldLevelChange, "engine.errors.levelChangeRefused");
+
     /// <summary>The wire form of <paramref name="error"/> (parameters in name order).</summary>
     /// <param name="error">The error.</param>
     /// <returns>The protocol struct.</returns>

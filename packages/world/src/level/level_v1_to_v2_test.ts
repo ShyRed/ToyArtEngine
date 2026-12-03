@@ -27,6 +27,7 @@ import { levelFormat } from "./level_format.ts";
 import { kebabId, levelV1ToV2 } from "./level_v1_to_v2.ts";
 import { levelV2ToV3 } from "./level_v2_to_v3.ts";
 import { levelV3ToV4 } from "./level_v3_to_v4.ts";
+import { levelV4ToV5 } from "./level_v4_to_v5.ts";
 
 const v1 = JSON.parse(await Deno.readTextFile(testdataUrl("level-v1.level.json")));
 const expectedText = await Deno.readTextFile(testdataUrl("level-v1-migrated.level.json"));
@@ -40,7 +41,12 @@ Deno.test("the v1 fixture migrates with zero dropped leaves and equals the commi
   assertEquals(problems, []);
   const result = migrateDocument(levelFormat, v1, { checkLeaves: true });
   assertEquals(result.fromVersion, 1);
-  assertEquals(result.steps, [levelV1ToV2.doc, levelV2ToV3.doc, levelV3ToV4.doc]);
+  assertEquals(result.steps, [
+    levelV1ToV2.doc,
+    levelV2ToV3.doc,
+    levelV3ToV4.doc,
+    levelV4ToV5.doc,
+  ]);
   assertEquals(formatDocument(result.body as LevelDocument), expectedText);
 });
 
@@ -91,7 +97,7 @@ Deno.test("a broken step that forgets styleTransition fails with TAE7204 naming 
   const format = defineDocumentFormat({
     ...levelFormat,
     type: "brokenLevel",
-    migrations: [broken, levelV2ToV3, levelV3ToV4],
+    migrations: [broken, levelV2ToV3, levelV3ToV4, levelV4ToV5],
   });
   const error = assertThrows(
     () => migrateDocument(format, { ...v1, type: "brokenLevel" }),
@@ -105,7 +111,7 @@ Deno.test("the migrated Level loads against the Game's registry and spawns", asy
   await game.start();
   try {
     const document = loadDocument(levelFormat, v1, { registry: game.world.registry });
-    assertEquals(document.formatVersion, 4);
+    assertEquals(document.formatVersion, 5);
     await game.loadLevel(document);
     assertEquals(game.world.size, 42);
     const ids = game.world.resource("stableIds");

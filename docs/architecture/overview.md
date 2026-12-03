@@ -674,6 +674,52 @@ Preview sends `CriticalParams`; the Room regenerates after a 300 ms debounce and
 revision to every member ([ADR 0084](../adr/0084-level-critical-recipe-and-live-regeneration-through-the-room.md)). Guide:
 [critical-generators.md](../critical-generators.md).
 
+**M13 (Open Worlds, streaming).** A Level with `settings.openWorld` is an Open World hosted by one
+shared Open World Room ([ADR 0086](../adr/0086-open-worlds-are-levels-hosted-as-one-shared-room.md)).
+Clients pull Chunks by request within server-checked Streaming Rings
+([ADR 0087](../adr/0087-clients-request-chunks-within-server-checked-rings.md)):
+
+```mermaid
+sequenceDiagram
+  participant E as Client engine (engine.openWorldStreaming)
+  participant N as RealtimeChunks (@toyart/net)
+  participant R as Open World Room (Room thread)
+  participant L as Background loads (SQLite, generation service)
+  E->>E: ChunkStreamer.update(focus): desired states per ring
+  E->>N: request(wants: full for simulate/render, low for low-detail)
+  N->>R: ChunkRequest (≤ 32 wants, known revision and edit seq)
+  R->>R: Checks: bounds, range from the server-known Chunk, queue
+  alt slot not loaded
+    R->>L: LoadChunk (edit ops, persistent Entities) + Critical Data (pinned versions)
+    L-->>R: ChunkLoaded, ChunkCriticalReady (Room commands)
+  end
+  R->>N: CriticalData (unless current) + ChunkEdits (ops after the known seq), subscribe
+  R->>N: ChunkSummary (17 × 17, edits applied) for low wants
+  N->>E: criticalData, editLayers, chunkSummaries Resources
+  E->>E: Units under a 2 ms FrameBudget: content, colliders (simulate only), drops
+  Note over R: Idle slots flush and evict after 120 s
+```
+
+- **Client.** `@toyart/world` computes rings (`ChunkStreamer`, `RingCenter` with 16 m hysteresis)
+  and the `FrameBudget`; `@toyart/net` sends requests and keeps the `criticalData` (with an LRU),
+  `chunkSummaries` and `editLayers` stores, applying ops strictly in seq order; the engine's
+  `engine.openWorldStreaming` System builds each Chunk's runtime Entities (`streamedChunk`) in
+  units, `engine.openWorldHold` holds owned bodies at the border of a Chunk without colliders, and
+  `engine.recenter` (first in `preTick`) snaps the Floating Origin to a 1024 m tile when the focus
+  is 1 km away ([ADR 0088](../adr/0088-recenters-snap-to-a-1024-m-tile.md)); physics shifts in
+  the same Tick, render in the next Frame, World Positions never change.
+- **Edits.** `EditKitPiece` and `EditTerrain` are built-in Game Actions; the Room checks
+  permission and the per-Account quota, turns brushes into per-Chunk `terrain` delta ops, sends
+  them to the Chunk's subscribers in the same Tick, compacts every 256 ops and answers resyncs from
+  the client's last seq ([ADR 0089](../adr/0089-terrain-and-kit-piece-ops-compaction-and-resync.md)).
+- **Versions.** Open Worlds pin the Generator Versions of their first generation; upgrades are
+  explicit and per Chunk ([ADR 0090](../adr/0090-open-worlds-pin-generator-versions.md)).
+- **Bandwidth.** Snapshots get relevance tiers by Chunk distance and a 16 KB/s token bucket per
+  member, nearest first; Chunk replies share it
+  ([ADR 0091](../adr/0091-snapshot-send-budget-and-relevance-tiers.md)).
+
+Guide: [open-worlds.md](../open-worlds.md).
+
 ## 8. Dev-time topology
 
 One command starts everything. The server listens on one port and forwards every request no

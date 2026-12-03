@@ -11,7 +11,12 @@ import type { Generator } from "@toyart/procgen";
 import type { RendererPreference } from "@toyart/render";
 import type { StyleOverride, StylePalette, StylePreset, StyleSpec } from "@toyart/style";
 import type { AssetOptions } from "@toyart/assets";
-import type { LevelDefinition, LevelScript, LevelSource } from "@toyart/world";
+import type {
+  FloatingOriginOptions,
+  LevelDefinition,
+  LevelScript,
+  LevelSource,
+} from "@toyart/world";
 import type { UiOptions } from "@toyart/ui";
 import type { ProjectDefinition } from "./project.ts";
 import type { SettingsStorage } from "./settings/settings_store.ts";
@@ -63,6 +68,11 @@ export interface GameOptionsBase {
   readonly perspective?: Perspective;
   /** Rapier options (gravity, layers, ignored pairs, camera blocking layers, event cap, solver iterations). */
   readonly physics?: PhysicsOptions;
+  /**
+   * Floating Origin Recenters (M13 §6.2): `threshold` (m, default 1000, > 0 and at least half the
+   * tile) and `tile` (m, default 1024, a positive multiple of 64). Invalid values throw TAE9024.
+   */
+  readonly floatingOrigin?: FloatingOriginOptions;
   /** Default "diorama". A preset id, a full preset, or { blend, overrides } (STY-04). */
   readonly style?: StyleSpec;
   /** M01; applied after the spec's own overrides. */

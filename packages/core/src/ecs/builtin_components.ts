@@ -44,6 +44,9 @@ export const Uid = defineComponent("uid", {
   authored: false,
 });
 
+/** Recenters snap to multiples of this, m; procedural patterns are periodic with it (ADR 0088, M13 §6.1). */
+export const FLOATING_ORIGIN_TILE_M = 1024;
+
 /** Resource "floatingOrigin". Zero in M01; M13 Recenters move it. */
 export interface FloatingOrigin {
   readonly position: Readonly<Vec3>;

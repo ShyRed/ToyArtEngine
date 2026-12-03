@@ -479,6 +479,18 @@ export type {
   GameCriticalFacade,
 } from "./src/critical/critical_facade.ts";
 export type { LevelRecipeSettingData } from "./src/critical/critical_runtime.ts";
+
+// Open Worlds on the client (M13 §8): game.openWorld and the streamedChunk Component
+export type {
+  GameActionOutcome,
+  GameOpenWorldFacade,
+  KitPieceEditInput,
+  OpenWorldChunkData,
+  OpenWorldChunkInfo,
+  OpenWorldStats,
+  TerrainBrushInput,
+} from "./src/open_world/open_world_types.ts";
+export { StreamedChunk } from "./src/open_world/streamed_chunk.ts";
 export { CRITICAL_HOLD_TIMEOUT_MS } from "./src/critical/critical_runtime.ts";
 export type {
   CriticalAutomation,

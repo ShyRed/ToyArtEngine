@@ -13,11 +13,12 @@ import { testdataUrl } from "../test_support.ts";
 import type { LevelDocument } from "./level_document.ts";
 import { levelFormat } from "./level_format.ts";
 import { levelV3ToV4 } from "./level_v3_to_v4.ts";
+import { levelV4ToV5 } from "./level_v4_to_v5.ts";
 
 const v3 = JSON.parse(await Deno.readTextFile(testdataUrl("level-v3.level.json")));
 const expectedText = await Deno.readTextFile(testdataUrl("level-v3-migrated.level.json"));
 
-Deno.test("the v3 fixture migrates to the committed v4 file, dropping nothing", () => {
+Deno.test("the v3 fixture migrates to the committed (now v5) file, dropping nothing", () => {
   assertEquals(v3.formatVersion, 3);
   const problems: ValidationProblem[] = [];
   checkNoDroppedLeaves(
@@ -30,7 +31,7 @@ Deno.test("the v3 fixture migrates to the committed v4 file, dropping nothing", 
   assertEquals(problems, []);
   const result = migrateDocument(levelFormat, v3, { checkLeaves: true });
   assertEquals(result.fromVersion, 3);
-  assertEquals(result.steps, [levelV3ToV4.doc]);
+  assertEquals(result.steps, [levelV3ToV4.doc, levelV4ToV5.doc]);
   const migrated = result.body as LevelDocument;
   assertEquals(migrated.settings?.recipe, null);
   assertEquals(formatDocument(migrated), expectedText);

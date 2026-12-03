@@ -258,6 +258,33 @@ Deno.test("M11 §16: procgen.e2e.ts runs in the procgen shard only, and rest ski
   assert(rest?.skip?.includes("procgen"), `rest skips ${JSON.stringify(rest?.skip)}`);
 });
 
+Deno.test("M13 §17: the Open World e2e files run in their own shards, serve themselves and get .NET", async () => {
+  const shards = await ciShards();
+  const workflow = await Deno.readTextFile(
+    new URL("../../../.github/workflows/ci.yml", import.meta.url),
+  );
+  const rest = shards.find((shard) => shard.name === "rest");
+  const openWorldShards = [
+    ["large-coords", "large_coords"],
+    ["streaming", "streaming"],
+    ["world-edits", "world_edits"],
+  ] as const;
+  for (const [name, prefix] of openWorldShards) {
+    const file = `${prefix}.e2e.ts`;
+    const runIn = shards.filter((shard) => matchesFilter(file, shard)).map((s) => s.name);
+    assertEquals(runIn, [name], file);
+    assert(rest?.skip?.includes(prefix), `rest skips ${JSON.stringify(rest?.skip)}`);
+    const shard = shards.find((entry) => entry.name === name)!;
+    const files = (await Promise.all(SERVED_APPS.map((app) => e2eFiles(app, shard)))).flat();
+    assertEquals(files, [`apps/sandbox/e2e/${file}`]);
+    assert(isSelfServed(file), `${file} starts the DevHost and Vite itself`);
+    const dotnet = new RegExp(
+      `- uses: actions/setup-dotnet@v\\d+\\s+if: [^\\n]*matrix\\.shard\\.name == '${name}'`,
+    );
+    assert(dotnet.test(workflow), `the e2e job sets up .NET for the ${name} shard`);
+  }
+});
+
 Deno.test("M11 §14.1: deno task ci writes the procgen previews and the deno job uploads them", async () => {
   const config = JSON.parse(
     await Deno.readTextFile(new URL("../../../deno.json", import.meta.url)),

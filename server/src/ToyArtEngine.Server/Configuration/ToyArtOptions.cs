@@ -69,4 +69,7 @@ public sealed class ToyArtOptions
 
     /// <summary>Critical Generator hosting: workers, cache, live preview debounce, limits (M12).</summary>
     public GenerationOptions Generation { get; set; } = new();
+
+    /// <summary>Open World Rooms: Chunk slots, request limits, edit permission and quota (M13).</summary>
+    public OpenWorldOptions OpenWorld { get; set; } = new();
 }

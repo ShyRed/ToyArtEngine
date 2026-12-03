@@ -3272,6 +3272,81 @@
         }
       }
     },
+    "component.water": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A stylized toon water surface (REN-17).",
+      "properties": {
+        "bandDepth": {
+          "type": "number",
+          "description": "Water depth per colour band. Unit: m.",
+          "maximum": 50,
+          "minimum": 0.1
+        },
+        "deepColor": {
+          "type": "string",
+          "description": "Colour of the deepest band.",
+          "pattern": "^#[0-9A-Fa-f]{6}$"
+        },
+        "depthBands": {
+          "type": "integer",
+          "description": "Flat colour bands by depth.",
+          "maximum": 6,
+          "minimum": 1
+        },
+        "foamColor": {
+          "type": "string",
+          "description": "Colour of the foam lines.",
+          "pattern": "^#[0-9A-Fa-f]{6}$"
+        },
+        "foamWidth": {
+          "type": "number",
+          "description": "Foam where the water is shallower than this. Unit: m.",
+          "maximum": 5,
+          "minimum": 0
+        },
+        "followCamera": {
+          "type": "boolean",
+          "description": "Snaps to the 64 m grid under the camera (a sea)."
+        },
+        "reflections": {
+          "description": "\"auto\": a sky Fresnel reflection on the high Quality Preset; \"off\": none.",
+          "enum": [
+            "auto",
+            "off"
+          ]
+        },
+        "shallowColor": {
+          "type": "string",
+          "description": "Colour of the shallowest band.",
+          "pattern": "^#[0-9A-Fa-f]{6}$"
+        },
+        "size": {
+          "type": "number",
+          "description": "Square edge. Unit: m.",
+          "maximum": 4096,
+          "minimum": 1
+        },
+        "waveHeight": {
+          "type": "number",
+          "description": "Unit: m.",
+          "maximum": 2,
+          "minimum": 0
+        },
+        "waveLength": {
+          "type": "number",
+          "description": "Unit: m.",
+          "maximum": 256,
+          "minimum": 0.5
+        },
+        "waveSpeed": {
+          "type": "number",
+          "description": "Unit: m/s.",
+          "maximum": 10,
+          "minimum": 0
+        }
+      }
+    },
     "entry": {
       "else": {
         "$ref": "#/$defs/plainEntry"
@@ -3793,6 +3868,16 @@
           "anyOf": [
             {
               "$ref": "#/$defs/patch.tweens"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "water": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.water"
             },
             {
               "type": "null"
@@ -7075,6 +7160,81 @@
         }
       }
     },
+    "patch.water": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A stylized toon water surface (REN-17).",
+      "properties": {
+        "bandDepth": {
+          "type": "number",
+          "description": "Water depth per colour band. Unit: m.",
+          "maximum": 50,
+          "minimum": 0.1
+        },
+        "deepColor": {
+          "type": "string",
+          "description": "Colour of the deepest band.",
+          "pattern": "^#[0-9A-Fa-f]{6}$"
+        },
+        "depthBands": {
+          "type": "integer",
+          "description": "Flat colour bands by depth.",
+          "maximum": 6,
+          "minimum": 1
+        },
+        "foamColor": {
+          "type": "string",
+          "description": "Colour of the foam lines.",
+          "pattern": "^#[0-9A-Fa-f]{6}$"
+        },
+        "foamWidth": {
+          "type": "number",
+          "description": "Foam where the water is shallower than this. Unit: m.",
+          "maximum": 5,
+          "minimum": 0
+        },
+        "followCamera": {
+          "type": "boolean",
+          "description": "Snaps to the 64 m grid under the camera (a sea)."
+        },
+        "reflections": {
+          "description": "\"auto\": a sky Fresnel reflection on the high Quality Preset; \"off\": none.",
+          "enum": [
+            "auto",
+            "off"
+          ]
+        },
+        "shallowColor": {
+          "type": "string",
+          "description": "Colour of the shallowest band.",
+          "pattern": "^#[0-9A-Fa-f]{6}$"
+        },
+        "size": {
+          "type": "number",
+          "description": "Square edge. Unit: m.",
+          "maximum": 4096,
+          "minimum": 1
+        },
+        "waveHeight": {
+          "type": "number",
+          "description": "Unit: m.",
+          "maximum": 2,
+          "minimum": 0
+        },
+        "waveLength": {
+          "type": "number",
+          "description": "Unit: m.",
+          "maximum": 256,
+          "minimum": 0.5
+        },
+        "waveSpeed": {
+          "type": "number",
+          "description": "Unit: m/s.",
+          "maximum": 10,
+          "minimum": 0
+        }
+      }
+    },
     "patchMap": {
       "type": "object",
       "additionalProperties": false,
@@ -7578,6 +7738,16 @@
               "type": "null"
             }
           ]
+        },
+        "water": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.water"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       }
     },
@@ -7738,6 +7908,9 @@
         },
         "tweens": {
           "$ref": "#/$defs/component.tweens"
+        },
+        "water": {
+          "$ref": "#/$defs/component.water"
         }
       },
       "required": [
@@ -7747,7 +7920,7 @@
   },
   "$id": "level.schema.json",
   "additionalProperties": false,
-  "description": "A Level document (level v4): settings, Chunk Key, Level Script and entity entries.",
+  "description": "A Level document (level v5): settings, Chunk Key, Level Script and entity entries.",
   "properties": {
     "$schema": {
       "type": "string"
@@ -7756,7 +7929,7 @@
       "const": "level"
     },
     "formatVersion": {
-      "const": 4
+      "const": 5
     },
     "id": {
       "type": "string",
@@ -7893,6 +8066,77 @@
             "null"
           ],
           "maxLength": 96
+        },
+        "openWorld": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "bounds": {
+                  "oneOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "maxX": {
+                          "type": "integer"
+                        },
+                        "maxZ": {
+                          "type": "integer"
+                        },
+                        "minX": {
+                          "type": "integer"
+                        },
+                        "minZ": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "minX",
+                        "minZ",
+                        "maxX",
+                        "maxZ"
+                      ]
+                    }
+                  ]
+                },
+                "rings": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "lowDetail": {
+                      "type": "integer",
+                      "maximum": 16,
+                      "minimum": 0
+                    },
+                    "render": {
+                      "type": "integer",
+                      "maximum": 16,
+                      "minimum": 0
+                    },
+                    "simulate": {
+                      "type": "integer",
+                      "maximum": 16,
+                      "minimum": 0
+                    }
+                  }
+                },
+                "seaLevel": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                }
+              }
+            }
+          ]
         },
         "perspective": {
           "enum": [

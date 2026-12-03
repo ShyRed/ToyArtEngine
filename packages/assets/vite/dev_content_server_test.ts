@@ -20,6 +20,15 @@ import { RESCAN_DELAY_MS } from "./live_content.ts";
 const encode = (text: string) => new TextEncoder().encode(text);
 const LEVEL = JSON.stringify({ type: "level", formatVersion: 2, id: "level.e2e-hot" });
 
+/**
+ * Waits until `done()` holds, up to 5 s: a rescan runs `RESCAN_DELAY_MS` after an event, but a busy
+ * machine (the full verify) can take several times that to read the files.
+ */
+async function waitUntil(done: () => boolean): Promise<void> {
+  const end = Date.now() + 5_000;
+  while (!done() && Date.now() < end) await wait(RESCAN_DELAY_MS);
+}
+
 /** A temp content root with a committed manifest listing one imported mesh, a level, a source and a sidecar. */
 async function contentRoot(): Promise<string> {
   const root = toPosixPath(await Deno.makeTempDir({ prefix: "toyart-content-" }));
@@ -138,7 +147,8 @@ Deno.test("a saved document sends one change with its text; ignored files send n
     host.fileEvent(`${root}/levels/e2e-hot.level.json`.replaceAll("/", "\\")); // Windows watcher path
     host.fileEvent(`${root}/levels/e2e-hot.level.json`); // the second event of one save
     host.fileEvent(`${root}/source/toy.glb`);
-    await wait(RESCAN_DELAY_MS * 4);
+    await waitUntil(() => host.sent.length >= 1);
+    await wait(RESCAN_DELAY_MS * 4); // nothing else arrives (the second event, the ignored file)
     assertEquals(host.sent, [{
       id: "level.e2e-hot",
       file: "levels/e2e-hot.level.json",
@@ -147,7 +157,7 @@ Deno.test("a saved document sends one change with its text; ignored files send n
     }]);
     await Deno.remove(`${root}/levels/e2e-hot.level.json`);
     host.fileEvent(`${root}/levels/e2e-hot.level.json`);
-    await wait(RESCAN_DELAY_MS * 4);
+    await waitUntil(() => host.sent.length >= 2);
     assertEquals(host.sent[1].removed, true);
     assertEquals(host.warnings, []);
   } finally {

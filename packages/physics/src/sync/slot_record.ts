@@ -83,6 +83,8 @@ export class SlotRecord {
   lane = 0;
   /** `perspective.version` the locks were computed for. */
   locksVersion = -1;
+  /** Frozen by `freezeBody` (M13 §8.4): asleep and locked until unfrozen. */
+  frozen = false;
   /** Set by teleport(): the next sync moves the body without driving it there. */
   teleportPending = false;
   /** Why the slot is "refused" (a logged TAE code), so the problem is logged once per change. */

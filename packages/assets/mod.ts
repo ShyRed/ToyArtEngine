@@ -84,3 +84,17 @@ export { connectContentChanges, CONTENT_CHANGED_EVENT } from "./src/dev/content_
 export { createAssetsPlugin } from "./src/assets_plugin.ts";
 export { assetsErrors } from "./src/assets_errors.ts";
 export { assetsInfo } from "./src/package_info.ts";
+
+// M13 §9 (AST-11): Asset bundles and the prioritized load queue.
+export type {
+  AssetBundle,
+  AssetLoadQueueOptions,
+  AssetLoadQueueRegistry,
+  AssetPriority,
+  BundleHandle,
+  BundleProgress,
+} from "./src/streaming/asset_load_queue.ts";
+export {
+  AssetLoadQueue,
+  DEFAULT_ASSET_LOAD_CONCURRENCY,
+} from "./src/streaming/asset_load_queue.ts";

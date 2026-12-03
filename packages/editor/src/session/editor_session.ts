@@ -27,6 +27,7 @@ import {
   PROCGEN_PANELS,
   PROCGEN_TOOLS,
 } from "../procgen_contributions.ts";
+import { OPEN_WORLD_PANELS, OPEN_WORLD_TOOLS } from "../open_world_contributions.ts";
 import {
   createEditorUiState,
   registerSessionInternals,
@@ -217,14 +218,14 @@ export function createEditorSession(host: EditorHost, mount?: SessionMount): Edi
     },
   };
 
-  const panels = [...builtInPanels(), ...CONTENT_PANELS, ...PROCGEN_PANELS];
+  const panels = [...builtInPanels(), ...CONTENT_PANELS, ...PROCGEN_PANELS, ...OPEN_WORLD_PANELS];
   const everyPanel = [...panels, ...host.extensions.flatMap((extension) => extension.panels ?? [])];
   const extensions = buildExtensionRegistry(
     {
       panels,
       gizmos: CONTENT_GIZMOS,
       commands: [...builtInCommands(everyPanel), ...CONTENT_COMMANDS, ...PROCGEN_COMMANDS],
-      tools: PROCGEN_TOOLS,
+      tools: [...PROCGEN_TOOLS, ...OPEN_WORLD_TOOLS],
       fieldEditors: PROCGEN_FIELD_EDITORS,
     },
     host.extensions,

@@ -325,6 +325,33 @@ wiring, the connection Screens, the network rows of the debug overlay, the Netwo
   the working setting's cosmetic overrides apply to the Level Recipe Entity at once, locally, while
   that Level is loaded; disposing the editor clears it.
 
+## Open Worlds (M13)
+
+Guide: [docs/open-worlds.md](../../docs/open-worlds.md).
+
+- `game.openWorld` (`GameOpenWorldFacade`) exists in every Game and is `active` in an Open World
+  Room: rings, bounds, ring centre, `focus`, `chunk(key)` / `chunks()` / `onChunk` (built and
+  desired state, data, revision, edit seq and ops, colliders, stalled, generation time),
+  `teleport(position)` (TAE9026 outside bounds), `whenSettled()`, `editKitPiece` and `editTerrain`
+  (the built-in Game Actions, answered as `GameActionOutcome`) and `stats()` (origin, Recenters,
+  activation `FrameBudgetStats`, generation timing, Chunks per state, outstanding requests, stalls,
+  bundle progress). Automation: `__toyart.openWorld` with `withhold(key, on)`.
+- `engine.recenter` (first in `preTick`): when the focus is more than 1000 m from the Floating
+  Origin in x or z, writes the `floatingOrigin` Resource to the focus rounded to 1024 m and emits
+  `engine.recentered`; physics shifts in the same Tick, render in the next Frame. Options:
+  `createGame({ floatingOrigin: { threshold, tile } })` (TAE9024).
+- `engine.openWorldStreaming` (`postRender`, before `engine.criticalContent`): updates the
+  `ChunkStreamer`, requests and releases Chunks, builds one asset bundle per Chunk and runs the
+  activation units (`lowTerrain`, `fullContent`, `colliders`, `dropColliders`, `dropContent`,
+  `unload`, `rebuild`) within the 2 ms `FrameBudget`; colliders only in the simulate ring, at most
+  one `colliders` unit per Frame. Chunk Entities carry `streamedChunk` (runtime only). With
+  `seaLevel` it spawns the camera-following `"sea"` water Entity. Offline it logs TAE9025 once and
+  builds the home Chunk only.
+- `engine.openWorldHold` (`postTick`): holds owned bodies and characters at the border of a Chunk
+  without colliders (0.05 m soft wall), re-requests it `now`, shows the loading hint
+  (`[data-toyart-loading-hint]`, `engine.openWorld.loadingHint`) after 300 ms and logs TAE9027
+  after 10 s; also clamps owned Entities into the bounds.
+
 ## Must NOT
 
 - Contain feature logic of its own; features live in the specific packages. The glue Systems only

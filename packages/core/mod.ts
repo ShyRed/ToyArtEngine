@@ -141,7 +141,14 @@ export type { HotReplaceReport } from "./src/schedule/hot_replace.ts";
 export type { Perspective, PerspectiveState } from "./src/perspective.ts";
 export { PERSPECTIVES } from "./src/perspective.ts";
 export type { FloatingOrigin } from "./src/ecs/builtin_components.ts";
-export { Hidden, Name, Parent, Transform, Uid } from "./src/ecs/builtin_components.ts";
+export {
+  FLOATING_ORIGIN_TILE_M,
+  Hidden,
+  Name,
+  Parent,
+  Transform,
+  Uid,
+} from "./src/ecs/builtin_components.ts";
 export type { DebugDraw, DebugDrawBuffer } from "./src/debug/debug_draw.ts";
 export { vec2 } from "./src/math/vec2.ts";
 export { vec3 } from "./src/math/vec3.ts";

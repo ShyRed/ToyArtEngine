@@ -181,8 +181,11 @@ export const SELF_SERVED_E2E: readonly string[] = [
   "dev_server.e2e.ts",
   "editor_dev.e2e.ts",
   "editor_server.e2e.ts",
+  "large_coords.e2e.ts",
   "rooms.e2e.ts",
   "server.e2e.ts",
+  "streaming.e2e.ts",
+  "world_edits.e2e.ts",
 ];
 
 /** Whether an e2e file (name or repo-relative path) starts its own servers. */

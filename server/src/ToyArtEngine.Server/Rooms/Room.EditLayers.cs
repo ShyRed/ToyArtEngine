@@ -1,6 +1,7 @@
 using ToyArtEngine.Protocol;
 using ToyArtEngine.Server.Diagnostics;
 using ToyArtEngine.Server.Gameplay;
+using ToyArtEngine.Server.Gameplay.Internal.WorldEdits;
 using ToyArtEngine.Server.Persistence;
 using ToyArtEngine.Server.World;
 
@@ -63,6 +64,7 @@ internal sealed partial class Room
 
         var id = stableId ?? EditLayerData.NewStableId(IsKnownStableId);
         var chunk = EditLayerData.TryGetHomeChunk(id, out var home) ? home : ChunkKey.FromPosition(position.X, position.Z);
+        RequireLoadedEditChunk(chunk);
         var op = AppendEdit(chunk, EditOpKind.Place, id, prefab, position, rotation ?? QuaternionD.Identity, components ?? NoComponents);
         _queuedEntityTicks.Remove(id); // A Stable ID placed again after a remove: its new state is dirty from the start.
         ApplyEditOp(op);
@@ -78,6 +80,7 @@ internal sealed partial class Room
             return false;
         }
 
+        RequireLoadedEditChunk(chunk);
         var op = AppendEdit(chunk, EditOpKind.Remove, stableId, "", null, null, NoComponents);
         ApplyEditOp(op);
         _unsavedRemovals.Add(stableId);
@@ -94,6 +97,7 @@ internal sealed partial class Room
             return false;
         }
 
+        RequireLoadedEditChunk(chunk);
         var op = AppendEdit(chunk, EditOpKind.Modify, stableId, "", null, null, new Dictionary<string, byte[]>(components, StringComparer.Ordinal));
         ApplyEditOp(op);
         BroadcastEditOp(op);
@@ -141,6 +145,12 @@ internal sealed partial class Room
     /// <summary>Sends a new op to every member that has the full Edit Layers; a member without a connection gets them all again later.</summary>
     private void BroadcastEditOp(EditOperation op)
     {
+        if (OpenWorldChunks is { } openWorld)
+        {
+            openWorld.Broadcast(op.Chunk, [op]); // Open World Rooms: only the Chunk's subscribers (M13 §3.3).
+            return;
+        }
+
         var message = new EditOps { WorldId = WorldId, Full = false, Ops = [ToWire(op)] };
         foreach (var member in _members.Values)
         {
@@ -157,8 +167,9 @@ internal sealed partial class Room
 
     /// <summary>
     /// The Chunk of an Entity's next op: its home Chunk once it has an op (every op of one Stable ID
-    /// shares a Chunk, so they replay in the order they were made), else where it is now, else the
-    /// origin Chunk (unplaced). False when no Entity has the Stable ID.
+    /// shares a Chunk, so they replay in the order they were made); in an Open World Room a Level
+    /// Entity's home is the Chunk of its document position (the Chunk whose load spawns it again);
+    /// else where it is now, else the origin Chunk (unplaced). False when no Entity has the Stable ID.
     /// </summary>
     private bool TryFindEditTarget(string stableId, out ChunkKey chunk)
     {
@@ -169,9 +180,10 @@ internal sealed partial class Room
             return false;
         }
 
-        if (!EditLayerData.TryGetHomeChunk(stableId, out chunk))
+        if (!EditLayerData.TryGetHomeChunk(stableId, out chunk) && !(HostsOpenWorld && TryGetLevelHome(stableId, out chunk)))
         {
             chunk = entity?.Transform is { } transform ? ChunkOf(transform) : default;
+            RequireKnownHome(stableId, chunk);
         }
 
         return true;
@@ -248,6 +260,8 @@ internal sealed partial class Room
             Prefab = op.Prefab,
             Transform = op.Position is { } position ? ToTransform(position, op.Rotation ?? QuaternionD.Identity).ToNet() : null,
             Components = [.. components],
+            Terrain = op.Terrain,
+            KitPiece = op.KitPiece,
         };
     }
 
@@ -288,6 +302,24 @@ internal sealed partial class Room
         {
             room.SyncContext.CheckOnRoomThread();
             return room.ModifyEdit(stableId, components);
+        }
+
+        public IReadOnlyList<EditOperation> Terrain(TerrainBrush brush)
+        {
+            room.SyncContext.CheckOnRoomThread();
+            return room.TerrainEdit(BrushStrokes.FromMetres(brush));
+        }
+
+        public EditOperation PlaceKitPiece(ChunkKey chunk, KitPieceCell cell)
+        {
+            room.SyncContext.CheckOnRoomThread();
+            return room.KitPieceEdit(chunk, KitPieceRules.ToEdit(cell, remove: false))!;
+        }
+
+        public EditOperation? RemoveKitPiece(ChunkKey chunk, KitPieceCell cell)
+        {
+            room.SyncContext.CheckOnRoomThread();
+            return room.KitPieceEdit(chunk, KitPieceRules.ToEdit(cell, remove: true));
         }
     }
 }

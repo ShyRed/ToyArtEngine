@@ -79,10 +79,10 @@ internal sealed partial class EditLayerState(int maxOpsPerChunk)
             throw ServerErrors.EditLayerLimit(chunk.ToString(), maxOpsPerChunk);
         }
 
-        var seq = ops is null || ops.Count == 0 ? 1u : ops[^1].Seq + 1;
-        var op = new EditOperation(chunk, seq, kind, stableId, prefab, position, rotation, components);
+        var op = new EditOperation(chunk, LastSeq(chunk) + 1, kind, stableId, prefab, position, rotation, components);
         Add(op);
         _unsaved.Add(op);
+        CountNewOp(chunk);
         return op;
     }
 
@@ -97,7 +97,11 @@ internal sealed partial class EditLayerState(int maxOpsPerChunk)
 
     /// <summary>Puts ops of a failed batch back in front of the unsaved ones.</summary>
     /// <param name="ops">The ops of the failed batch.</param>
-    public void ReturnUnsaved(IReadOnlyList<EditOperation> ops) => _unsaved.InsertRange(0, ops);
+    /// <remarks>
+    /// Ops a compaction folded since (seq at most the Chunk's <c>compactedThrough</c>) stay out: the
+    /// folded rows already hold them, and writing one again could bring back a folded place.
+    /// </remarks>
+    public void ReturnUnsaved(IReadOnlyList<EditOperation> ops) => _unsaved.InsertRange(0, ops.Where(op => op.Seq > CompactedThrough(op.Chunk)));
 
     /// <summary>A new Stable ID <c>e-&lt;16 base32&gt;</c> that no placed Entity uses and <paramref name="inUse"/> refuses.</summary>
     /// <param name="inUse">True for ids already used elsewhere (Level Entities).</param>
@@ -129,15 +133,21 @@ internal sealed partial class EditLayerState(int maxOpsPerChunk)
         }
 
         ops.Add(op);
-        _homes.TryAdd(op.StableId, op.Chunk);
         _all = null;
+        NoteSeq(op);
+        if (op.StableId.Length == 0)
+        {
+            return; // Terrain and Kit Piece ops name no Entity.
+        }
+
+        _homes.TryAdd(op.StableId, op.Chunk);
         switch (op.Kind)
         {
             case EditOpKind.Place:
-                _placed[op.StableId] = op.Chunk;
+                NotePlaced(op.StableId, op.Chunk);
                 break;
             case EditOpKind.Remove:
-                _placed.Remove(op.StableId);
+                NoteRemoved(op.StableId);
                 break;
         }
     }

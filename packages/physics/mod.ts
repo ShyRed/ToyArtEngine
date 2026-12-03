@@ -61,6 +61,7 @@ export type { ExplodeOptions } from "./src/impulses.ts";
 export { applyImpulse, applyKnockback, explode } from "./src/impulses.ts";
 export type { TeleportOptions } from "./src/teleport.ts";
 export { teleport } from "./src/teleport.ts";
+export { freezeBody, physicsStats } from "./src/streaming.ts";
 export type { JumpPhysics } from "./src/jump_physics.ts";
 export { jumpPhysics, launchSpeedFor } from "./src/jump_physics.ts";
 export { samplePlatformPath } from "./src/platforms/platform_path_eval.ts";

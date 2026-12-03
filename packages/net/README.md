@@ -180,6 +180,32 @@ does not decode is TAE8119. `sendCriticalParams(level, setting)` sends the edito
 and resolves on `CriticalParamsResult` (TAE8120 on timeout, refusal or leave). The fake realtime
 server sends Critical Data with `sendCriticalData(chunk, outputs)`.
 
+## Open World Chunks (M13)
+
+Protocol version 4 adds `ChunkRequest` / `ChunkRelease` (client) and `ChunkRefused`,
+`ChunkSummary`, `ChunkEdits` (server), `RoomJoined.openWorld` (`OpenWorldInfoData`: the limits the
+server enforces), `RoomInfo.openWorld`, the Edit op payloads `terrain` and `kitPiece`, and the
+built-in Game Actions `EditKitPiece` (112) and `EditTerrain` (113). Guide:
+[docs/open-worlds.md](../../docs/open-worlds.md).
+
+- `client.chunks` (`RealtimeChunks`): `request(wants)` queues Chunk wants (`full` or `low`, `now`
+  or `ahead`), sent at most once per Frame, at most 32 per message, deduplicated, `now` first, with
+  at most `MAX_OUTSTANDING_CHUNK_REQUESTS` (24), and never more than `info.maxQueuedRequests`,
+  unanswered; `release(keys)`; `known(key)` (revision and last edit seq, sent again on resume and
+  rejoin so the server answers only what changed; a rejoin of the same Game World keeps the Critical
+  Data); `info`; `withhold(key, on)` for stall tests. A refusal logs TAE8121 (rate-limited per
+  reason): `outOfBounds` and `notOpenWorld` stick until `clearRefused()` or `retry(wants)`;
+  `unavailable`, `queueFull` and `outOfRange` are requested again after `CHUNK_RETRY_DELAY_MS`
+  (2 s), doubling up to `CHUNK_RETRY_MAX_DELAY_MS` (30 s).
+- Stores (Resources): `criticalData` holds full Chunks by key with an LRU of 64 released Chunks;
+  `chunkSummaries` (`ChunkSummaryStore`, 17-sample low-detail terrain with revision and edit seq);
+  `editLayers` (`EditLayerStore`: per Chunk `lastSeq`, `compactedThrough`, summed height deltas,
+  painted materials, Kit Grid cells, a `version`; `editedTerrain(key, terrain)` caches the terrain
+  with edits).
+- Ops of a Chunk apply strictly in seq order (`edit_ops_apply.ts`); a gap logs TAE8122, drops the
+  op and re-requests the Chunk `full` with its known seq. `ChunkEdits{reset}` clears the layer
+  first. Rooms on Levels keep the M10 `EditOps{full}` path.
+
 ## Errors
 
 | Code    | Name                    | Level | Meaning                                                                                                    |

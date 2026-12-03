@@ -198,6 +198,7 @@ internal sealed partial class Room
         if (!command.Succeeded)
         {
             Revert(flight);
+            NoteEvictionBatchFailed(command.BatchId);
         }
 
         flight.Completion?.TrySetResult(command.Succeeded);
@@ -235,6 +236,12 @@ internal sealed partial class Room
     {
         if (member.Client is not { } client)
         {
+            return;
+        }
+
+        if (HostsOpenWorld)
+        {
+            member.EditOpsSynced = true; // M13 §12.2: each Chunk's layer comes with its ChunkEdits reply.
             return;
         }
 

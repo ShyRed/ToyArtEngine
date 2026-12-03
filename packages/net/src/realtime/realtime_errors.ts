@@ -232,6 +232,30 @@ export const realtimeErrorTemplates = {
     fix: () =>
       "Stay in the Room, use an Account allowed to edit the Project, and check the server log for the refusal code.",
   }),
+  chunkRequestRefused: errorTemplate<
+    { chunk: string; detail: string; reason: string; code: string }
+  >()({
+    code: "TAE8121",
+    title: "Chunk request refused",
+    level: "warn",
+    what: (p) =>
+      `The server refused the ${p.detail} request for Chunk ${p.chunk}: ${p.reason} (${p.code}).`,
+    why: () =>
+      "The server checks every Chunk request against the Open World's bounds, the Player's Streaming Rings and the connection's queue (M13 §12.1); after outOfBounds or notOpenWorld the Chunk is not asked for again until the ring centre moves, after unavailable, queueFull or outOfRange it is asked for again after a back-off.",
+    fix: () =>
+      "Request only Chunks inside the bounds and rings OpenWorldInfo advertises, and keep fewer requests outstanding; outOfRange usually means the Player moved faster than the server saw.",
+  }),
+  editLayerGap: errorTemplate<{ chunk: string; lastSeq: number; seq: number }>()({
+    code: "TAE8122",
+    title: "Edit Layer gap",
+    level: "warn",
+    what: (p) =>
+      `Chunk ${p.chunk} received edit op ${p.seq} after op ${p.lastSeq}; the op was dropped and the Chunk is requested again.`,
+    why: () =>
+      "Edit Layer ops of a Chunk apply strictly in sequence order (ADR 0089); a missing op would leave the client's terrain or Kit Pieces different from the server's.",
+    fix: () =>
+      "None needed: the client resyncs from its last applied seq. Frequent gaps point to a lost connection or a server bug.",
+  }),
 } as const;
 
 /** Typed factories for every realtime error. */

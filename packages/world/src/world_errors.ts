@@ -1,6 +1,6 @@
 /**
- * The world error catalog (M04 §15): TAE73xx Levels, TAE74xx Prefabs, TAE75xx Chunk Keys. The
- * document codes TAE72xx live in `assetsErrors` (the document model is in `@toyart/assets`; see
+ * The world error catalog (M04 §15): TAE73xx Levels, TAE74xx Prefabs, TAE75xx Chunk Keys and Open
+ * Worlds (M13 §18). The document codes TAE72xx live in `assetsErrors` (the document model is in `@toyart/assets`; see
  * the implementation note in M04 §15). Docs: docs/errors.md.
  *
  * TAE7309 and TAE7310 replace the engine codes TAE9007 and TAE9010 (retired in M04) with the same
@@ -230,6 +230,29 @@ export const worldErrorTemplates = {
     what: (p) => `"${p.text}" is not a Chunk Key.`,
     why: () => 'Chunk Keys are written "x,z" with two integers ("-3,12").',
     fix: () => 'Write "x,z" with integers.',
+  }),
+  invalidOpenWorldSetting: errorTemplate<{ level: string; problems: readonly string[] }>()({
+    code: "TAE7503",
+    title: "Invalid Open World setting",
+    level: "error",
+    what: (p) =>
+      `Level "${p.level}" has an invalid \`settings.openWorld\`: ${p.problems.join("; ")}.`,
+    why: () =>
+      "`settings.openWorld` makes the Level an Open World: ring radii 0 ≤ simulate ≤ render ≤ lowDetail ≤ 16, integer Chunk bounds with min ≤ max around the home Chunk, a finite sea level, and a Level Recipe that generates every Chunk (M13 §4).",
+    fix: () =>
+      "Fix every listed problem in the Level's settings, add `settings.recipe`, or set `settings.openWorld` to null.",
+  }),
+  positionOutsideBounds: errorTemplate<{ entity: string; x: number; z: number }>()({
+    code: "TAE7504",
+    title: "Position outside the Game World bounds",
+    level: "warn",
+    what: (p) =>
+      `${p.entity} at (${p.x.toFixed(1)}, ${
+        p.z.toFixed(1)
+      }) m was outside the Open World's bounds and was moved back inside.`,
+    why: () =>
+      "An Open World with `settings.openWorld.bounds` streams no Chunk outside them, so owned Entities are clamped into the bounds' soft border (0.5 m inside).",
+    fix: () => "Keep teleports and spawns inside the bounds, or widen `settings.openWorld.bounds`.",
   }),
 } as const;
 

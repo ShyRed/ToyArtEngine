@@ -49,6 +49,11 @@ public static class MessageIds
     public const int CriticalUnavailable = 32;
     public const int CriticalParams = 33;
     public const int CriticalParamsResult = 34;
+    public const int ChunkRequest = 35;
+    public const int ChunkRelease = 36;
+    public const int ChunkRefused = 37;
+    public const int ChunkSummary = 38;
+    public const int ChunkEdits = 39;
 }
 
 /// <summary>Who sends a message.</summary>
@@ -71,10 +76,10 @@ public interface IProtocolMessage
 public static class ProtocolInfo
 {
     /// <summary>The protocol version the handshake compares.</summary>
-    public const int Version = 3;
+    public const int Version = 4;
 
     /// <summary>First 16 hex chars of SHA-256 over the canonical schema description (diagnostics only).</summary>
-    public const string SchemaHash = "7e9c5026a8766b37";
+    public const string SchemaHash = "eb638d77c09c635c";
 
     /// <summary>The direction of message <paramref name="id"/>; throws for an unknown id.</summary>
     public static ProtocolDirection DirectionOf(int id) => id switch
@@ -113,6 +118,11 @@ public static class ProtocolInfo
         32 => ProtocolDirection.ToClient,
         33 => ProtocolDirection.ToServer,
         34 => ProtocolDirection.ToClient,
+        35 => ProtocolDirection.ToServer,
+        36 => ProtocolDirection.ToServer,
+        37 => ProtocolDirection.ToClient,
+        38 => ProtocolDirection.ToClient,
+        39 => ProtocolDirection.ToClient,
         _ => throw new ArgumentOutOfRangeException(nameof(id), id, "Unknown message id."),
     };
 
@@ -153,6 +163,11 @@ public static class ProtocolInfo
         32 => "CriticalUnavailable",
         33 => "CriticalParams",
         34 => "CriticalParamsResult",
+        35 => "ChunkRequest",
+        36 => "ChunkRelease",
+        37 => "ChunkRefused",
+        38 => "ChunkSummary",
+        39 => "ChunkEdits",
         _ => null,
     };
 }
@@ -295,6 +310,40 @@ public enum LevelChangeReason
     RoundEnd = 2,
 }
 
+/// <summary>What a Chunk request asks for.</summary>
+public enum ChunkDetail
+{
+    Full = 0,
+    Low = 1,
+}
+
+/// <summary>How urgently a Chunk is needed.</summary>
+public enum ChunkPriority
+{
+    Now = 0,
+    Ahead = 1,
+}
+
+/// <summary>Why a Chunk request was refused.</summary>
+public enum ChunkRefusalReason
+{
+    NotOpenWorld = 0,
+    OutOfBounds = 1,
+    OutOfRange = 2,
+    QueueFull = 3,
+    Unavailable = 4,
+}
+
+/// <summary>A terrain brush.</summary>
+public enum TerrainBrushMode
+{
+    Raise = 0,
+    Lower = 1,
+    Smooth = 2,
+    Flatten = 3,
+    Paint = 4,
+}
+
 /// <summary>Collision and interaction shape of a gameplay object.</summary>
 public enum ProxyKind
 {
@@ -325,6 +374,9 @@ public sealed partial class RoomInfo
 
     [Key(5)]
     public bool IsPrivate { get; set; }
+
+    [Key(6)]
+    public bool OpenWorld { get; set; }
 }
 
 /// <summary>One entry of a Room's Component name table.</summary>
@@ -359,6 +411,53 @@ public sealed partial class NetTransform
 
     [Key(5)]
     public uint Rotation { get; set; }
+}
+
+/// <summary>The limits the server enforces for an Open World.</summary>
+[MessagePackObject]
+public sealed partial class OpenWorldInfo
+{
+    [Key(0)]
+    public int HomeChunkX { get; set; }
+
+    [Key(1)]
+    public int HomeChunkZ { get; set; }
+
+    [Key(2)]
+    public int SimulateRadius { get; set; }
+
+    [Key(3)]
+    public int RenderRadius { get; set; }
+
+    [Key(4)]
+    public int LowDetailRadius { get; set; }
+
+    [Key(5)]
+    public bool Bounded { get; set; }
+
+    [Key(6)]
+    public int MinChunkX { get; set; }
+
+    [Key(7)]
+    public int MinChunkZ { get; set; }
+
+    [Key(8)]
+    public int MaxChunkX { get; set; }
+
+    [Key(9)]
+    public int MaxChunkZ { get; set; }
+
+    [Key(10)]
+    public int RequestSlack { get; set; }
+
+    [Key(11)]
+    public int MaxQueuedRequests { get; set; }
+
+    [Key(12)]
+    public int EditsPerSecond { get; set; }
+
+    [Key(13)]
+    public bool CanEdit { get; set; }
 }
 
 /// <summary>A replicated Entity new to this connection.</summary>
@@ -536,6 +635,64 @@ public sealed partial class EditOp
 
     [Key(7)]
     public ComponentBlob[] Components { get; set; } = Array.Empty<ComponentBlob>();
+
+    [Key(8)]
+    public TerrainEditDelta? Terrain { get; set; }
+
+    [Key(9)]
+    public KitPieceEdit? KitPiece { get; set; }
+}
+
+/// <summary>One Chunk's part of a terrain brush: sparse height deltas in mm and painted samples.</summary>
+[MessagePackObject]
+public sealed partial class TerrainEditDelta
+{
+    [Key(0)]
+    public int Samples { get; set; }
+
+    [Key(1)]
+    public int[] HeightIndices { get; set; } = Array.Empty<int>();
+
+    [Key(2)]
+    public int[] HeightDeltasMm { get; set; } = Array.Empty<int>();
+
+    [Key(3)]
+    public int[] MaterialIndices { get; set; } = Array.Empty<int>();
+
+    [Key(4)]
+    public string Material { get; set; } = "";
+}
+
+/// <summary>One Kit Piece cell edit in a Chunk.</summary>
+[MessagePackObject]
+public sealed partial class KitPieceEdit
+{
+    [Key(0)]
+    public string Kit { get; set; } = "";
+
+    [Key(1)]
+    public int CellSizeMm { get; set; }
+
+    [Key(2)]
+    public int LayerHeightMm { get; set; }
+
+    [Key(3)]
+    public int X { get; set; }
+
+    [Key(4)]
+    public int Y { get; set; }
+
+    [Key(5)]
+    public int Z { get; set; }
+
+    [Key(6)]
+    public string Piece { get; set; } = "";
+
+    [Key(7)]
+    public int Rotation { get; set; }
+
+    [Key(8)]
+    public bool Remove { get; set; }
 }
 
 /// <summary>One critical step's output in a Chunk.</summary>
@@ -584,6 +741,54 @@ public sealed partial class CriticalOverride
 
     [Key(1)]
     public string Json { get; set; } = "";
+}
+
+/// <summary>One Chunk a client wants.</summary>
+[MessagePackObject]
+public sealed partial class ChunkWant
+{
+    [Key(0)]
+    public int ChunkX { get; set; }
+
+    [Key(1)]
+    public int ChunkZ { get; set; }
+
+    [Key(2)]
+    public ChunkDetail Detail { get; set; }
+
+    [Key(3)]
+    public ChunkPriority Priority { get; set; }
+
+    [Key(4)]
+    public uint KnownRevision { get; set; }
+
+    [Key(5)]
+    public uint KnownEditSeq { get; set; }
+}
+
+/// <summary>A Chunk Key.</summary>
+[MessagePackObject]
+public sealed partial class ChunkRef
+{
+    [Key(0)]
+    public int ChunkX { get; set; }
+
+    [Key(1)]
+    public int ChunkZ { get; set; }
+}
+
+/// <summary>One written Edit Layer op.</summary>
+[MessagePackObject]
+public sealed partial class EditOpRef
+{
+    [Key(0)]
+    public int ChunkX { get; set; }
+
+    [Key(1)]
+    public int ChunkZ { get; set; }
+
+    [Key(2)]
+    public uint Seq { get; set; }
 }
 
 /// <summary>One inventory slot (empty: itemId "").</summary>
@@ -1012,6 +1217,9 @@ public sealed partial class RoomJoined : IProtocolMessage
 
     [Key(9)]
     public uint LevelChangeId { get; set; }
+
+    [Key(10)]
+    public OpenWorldInfo? OpenWorld { get; set; }
 }
 
 /// <summary>A create, join or quick join failed.</summary>
@@ -1494,6 +1702,117 @@ public sealed partial class CriticalParamsResult : IProtocolMessage
     public uint Revision { get; set; }
 }
 
+/// <summary>Ask for Open World Chunks (M13 §3.3).</summary>
+[MessagePackObject]
+public sealed partial class ChunkRequest : IProtocolMessage
+{
+    /// <inheritdoc/>
+    [IgnoreMember]
+    public int MessageId => MessageIds.ChunkRequest;
+
+    [Key(0)]
+    public ChunkWant[] Wants { get; set; } = Array.Empty<ChunkWant>();
+}
+
+/// <summary>Drop Chunk subscriptions and queued wants.</summary>
+[MessagePackObject]
+public sealed partial class ChunkRelease : IProtocolMessage
+{
+    /// <inheritdoc/>
+    [IgnoreMember]
+    public int MessageId => MessageIds.ChunkRelease;
+
+    [Key(0)]
+    public ChunkRef[] Chunks { get; set; } = Array.Empty<ChunkRef>();
+}
+
+/// <summary>A Chunk want was refused.</summary>
+[MessagePackObject]
+public sealed partial class ChunkRefused : IProtocolMessage
+{
+    /// <inheritdoc/>
+    [IgnoreMember]
+    public int MessageId => MessageIds.ChunkRefused;
+
+    [Key(0)]
+    public int ChunkX { get; set; }
+
+    [Key(1)]
+    public int ChunkZ { get; set; }
+
+    [Key(2)]
+    public ChunkDetail Detail { get; set; }
+
+    [Key(3)]
+    public ChunkRefusalReason Reason { get; set; }
+
+    [Key(4)]
+    public string Code { get; set; } = "";
+}
+
+/// <summary>The low-detail terrain of one Chunk (17 × 17 samples).</summary>
+[MessagePackObject]
+public sealed partial class ChunkSummary : IProtocolMessage
+{
+    /// <inheritdoc/>
+    [IgnoreMember]
+    public int MessageId => MessageIds.ChunkSummary;
+
+    [Key(0)]
+    public string WorldId { get; set; } = "";
+
+    [Key(1)]
+    public string Level { get; set; } = "";
+
+    [Key(2)]
+    public int ChunkX { get; set; }
+
+    [Key(3)]
+    public int ChunkZ { get; set; }
+
+    [Key(4)]
+    public uint Revision { get; set; }
+
+    [Key(5)]
+    public uint EditSeq { get; set; }
+
+    [Key(6)]
+    public CriticalOutput Terrain { get; set; } = null!;
+}
+
+/// <summary>The Edit Layer of one Chunk since a sequence number.</summary>
+[MessagePackObject]
+public sealed partial class ChunkEdits : IProtocolMessage
+{
+    /// <inheritdoc/>
+    [IgnoreMember]
+    public int MessageId => MessageIds.ChunkEdits;
+
+    [Key(0)]
+    public string WorldId { get; set; } = "";
+
+    [Key(1)]
+    public int ChunkX { get; set; }
+
+    [Key(2)]
+    public int ChunkZ { get; set; }
+
+    [Key(3)]
+    public bool Reset { get; set; }
+
+    [Key(4)]
+    public uint FromSeq { get; set; }
+
+    [Key(5)]
+    public uint LastSeq { get; set; }
+
+    [Key(6)]
+    public uint CompactedThrough { get; set; }
+
+    [Key(7)]
+    public EditOp[] Ops { get; set; } = Array.Empty<EditOp>();
+}
+
 /// <summary>The source-generated MessagePack resolver of the protocol types (AOT safe).</summary>
 [GeneratedMessagePackResolver]
 internal partial class ProtocolResolver
@@ -1635,6 +1954,21 @@ public static class ProtocolCodec
             case CriticalParamsResult value:
                 Write(ref writer, value);
                 break;
+            case ChunkRequest value:
+                Write(ref writer, value);
+                break;
+            case ChunkRelease value:
+                Write(ref writer, value);
+                break;
+            case ChunkRefused value:
+                Write(ref writer, value);
+                break;
+            case ChunkSummary value:
+                Write(ref writer, value);
+                break;
+            case ChunkEdits value:
+                Write(ref writer, value);
+                break;
             default:
                 throw new ArgumentException("Unknown protocol message type " + message.GetType().Name + ".", nameof(message));
         }
@@ -1724,6 +2058,11 @@ public static class ProtocolCodec
                 32 => Read<CriticalUnavailable>(ref reader, options),
                 33 => Read<CriticalParams>(ref reader, options),
                 34 => Read<CriticalParamsResult>(ref reader, options),
+                35 => Read<ChunkRequest>(ref reader, options),
+                36 => Read<ChunkRelease>(ref reader, options),
+                37 => Read<ChunkRefused>(ref reader, options),
+                38 => Read<ChunkSummary>(ref reader, options),
+                39 => Read<ChunkEdits>(ref reader, options),
                 _ => null,
             };
         }
@@ -1837,6 +2176,11 @@ public static class ProtocolValidation
         CriticalUnavailable value => Prefix("CriticalUnavailable", CheckCriticalUnavailable(value)),
         CriticalParams value => Prefix("CriticalParams", CheckCriticalParams(value)),
         CriticalParamsResult value => Prefix("CriticalParamsResult", CheckCriticalParamsResult(value)),
+        ChunkRequest value => Prefix("ChunkRequest", CheckChunkRequest(value)),
+        ChunkRelease value => Prefix("ChunkRelease", CheckChunkRelease(value)),
+        ChunkRefused value => Prefix("ChunkRefused", CheckChunkRefused(value)),
+        ChunkSummary value => Prefix("ChunkSummary", CheckChunkSummary(value)),
+        ChunkEdits value => Prefix("ChunkEdits", CheckChunkEdits(value)),
         null => "message: required",
         _ => "message: unknown type " + message.GetType().Name,
     };
@@ -1924,6 +2268,41 @@ public static class ProtocolValidation
 
     private static string? CheckNetTransform(NetTransform value)
     {
+        return null;
+    }
+
+    private static string? CheckOpenWorldInfo(OpenWorldInfo value)
+    {
+        if (value.SimulateRadius < 0 || value.SimulateRadius > 16)
+        {
+            return "simulateRadius" + ": " + value.SimulateRadius + " is outside 0..16";
+        }
+        
+        if (value.RenderRadius < 0 || value.RenderRadius > 16)
+        {
+            return "renderRadius" + ": " + value.RenderRadius + " is outside 0..16";
+        }
+        
+        if (value.LowDetailRadius < 0 || value.LowDetailRadius > 16)
+        {
+            return "lowDetailRadius" + ": " + value.LowDetailRadius + " is outside 0..16";
+        }
+        
+        if (value.RequestSlack < 0 || value.RequestSlack > 4)
+        {
+            return "requestSlack" + ": " + value.RequestSlack + " is outside 0..4";
+        }
+        
+        if (value.MaxQueuedRequests < 1 || value.MaxQueuedRequests > 1024)
+        {
+            return "maxQueuedRequests" + ": " + value.MaxQueuedRequests + " is outside 1..1024";
+        }
+        
+        if (value.EditsPerSecond < 0 || value.EditsPerSecond > 1000)
+        {
+            return "editsPerSecond" + ": " + value.EditsPerSecond + " is outside 0..1000";
+        }
+        
         return null;
     }
 
@@ -2431,6 +2810,155 @@ public static class ProtocolValidation
             }
         }
         
+        if (value.Terrain is { } present22)
+        {
+            if (present22 is null)
+            {
+                return "terrain" + ": " + "required struct is missing";
+            }
+            
+            if (CheckTerrainEditDelta(present22) is { } problem23)
+            {
+                return Nest("terrain", problem23);
+            }
+            
+        }
+        
+        if (value.KitPiece is { } present24)
+        {
+            if (present24 is null)
+            {
+                return "kitPiece" + ": " + "required struct is missing";
+            }
+            
+            if (CheckKitPieceEdit(present24) is { } problem25)
+            {
+                return Nest("kitPiece", problem25);
+            }
+            
+        }
+        
+        return null;
+    }
+
+    private static string? CheckTerrainEditDelta(TerrainEditDelta value)
+    {
+        if (value.Samples < 2 || value.Samples > 129)
+        {
+            return "samples" + ": " + value.Samples + " is outside 2..129";
+        }
+        
+        if (value.HeightIndices is null)
+        {
+            return "heightIndices" + ": " + "required";
+        }
+        
+        if (value.HeightIndices.Length > 4225)
+        {
+            return "heightIndices" + ": " + value.HeightIndices.Length + " items exceed the limit of 4225";
+        }
+        
+        for (int i0 = 0; i0 < value.HeightIndices.Length; i0++)
+        {
+            if (value.HeightIndices[i0] < 0 || value.HeightIndices[i0] > 16640)
+            {
+                return "heightIndices" + "[" + i0 + "]" + ": " + value.HeightIndices[i0] + " is outside 0..16640";
+            }
+        }
+        
+        if (value.HeightDeltasMm is null)
+        {
+            return "heightDeltasMm" + ": " + "required";
+        }
+        
+        if (value.HeightDeltasMm.Length > 4225)
+        {
+            return "heightDeltasMm" + ": " + value.HeightDeltasMm.Length + " items exceed the limit of 4225";
+        }
+        
+        if (value.MaterialIndices is null)
+        {
+            return "materialIndices" + ": " + "required";
+        }
+        
+        if (value.MaterialIndices.Length > 4225)
+        {
+            return "materialIndices" + ": " + value.MaterialIndices.Length + " items exceed the limit of 4225";
+        }
+        
+        for (int i0 = 0; i0 < value.MaterialIndices.Length; i0++)
+        {
+            if (value.MaterialIndices[i0] < 0 || value.MaterialIndices[i0] > 16640)
+            {
+                return "materialIndices" + "[" + i0 + "]" + ": " + value.MaterialIndices[i0] + " is outside 0..16640";
+            }
+        }
+        
+        if (value.Material is null)
+        {
+            return "material" + ": " + "required";
+        }
+        
+        if (value.Material.Length > 32)
+        {
+            return "material" + ": " + "string of " + value.Material.Length + " characters exceeds 32";
+        }
+        
+        return null;
+    }
+
+    private static string? CheckKitPieceEdit(KitPieceEdit value)
+    {
+        if (value.Kit is null)
+        {
+            return "kit" + ": " + "required";
+        }
+        
+        if (value.Kit.Length > 128)
+        {
+            return "kit" + ": " + "string of " + value.Kit.Length + " characters exceeds 128";
+        }
+        
+        if (value.CellSizeMm < 250 || value.CellSizeMm > 8000)
+        {
+            return "cellSizeMm" + ": " + value.CellSizeMm + " is outside 250..8000";
+        }
+        
+        if (value.LayerHeightMm < 100 || value.LayerHeightMm > 8000)
+        {
+            return "layerHeightMm" + ": " + value.LayerHeightMm + " is outside 100..8000";
+        }
+        
+        if (value.X < -4096 || value.X > 4095)
+        {
+            return "x" + ": " + value.X + " is outside -4096..4095";
+        }
+        
+        if (value.Y < -4096 || value.Y > 4095)
+        {
+            return "y" + ": " + value.Y + " is outside -4096..4095";
+        }
+        
+        if (value.Z < -4096 || value.Z > 4095)
+        {
+            return "z" + ": " + value.Z + " is outside -4096..4095";
+        }
+        
+        if (value.Piece is null)
+        {
+            return "piece" + ": " + "required";
+        }
+        
+        if (value.Piece.Length > 16)
+        {
+            return "piece" + ": " + "string of " + value.Piece.Length + " characters exceeds 16";
+        }
+        
+        if (value.Rotation < 0 || value.Rotation > 3)
+        {
+            return "rotation" + ": " + value.Rotation + " is outside 0..3";
+        }
+        
         return null;
     }
 
@@ -2508,9 +3036,9 @@ public static class ProtocolValidation
                 return "overrides" + "[" + i0 + "]" + ": " + "required struct is missing";
             }
         
-            if (CheckCriticalOverride(value.Overrides[i0]) is { } problem22)
+            if (CheckCriticalOverride(value.Overrides[i0]) is { } problem26)
             {
-                return Nest("overrides" + "[" + i0 + "]", problem22);
+                return Nest("overrides" + "[" + i0 + "]", problem26);
             }
         }
         
@@ -2537,6 +3065,36 @@ public static class ProtocolValidation
         if (value.Json.Length > 1024)
         {
             return "json" + ": " + "string of " + value.Json.Length + " characters exceeds 1024";
+        }
+        
+        return null;
+    }
+
+    private static string? CheckChunkWant(ChunkWant value)
+    {
+        if ((int)value.Detail < 0 || (int)value.Detail > 1)
+        {
+            return "detail" + ": " + (int)value.Detail + " is not a ChunkDetail value";
+        }
+        
+        if ((int)value.Priority < 0 || (int)value.Priority > 1)
+        {
+            return "priority" + ": " + (int)value.Priority + " is not a ChunkPriority value";
+        }
+        
+        return null;
+    }
+
+    private static string? CheckChunkRef(ChunkRef value)
+    {
+        return null;
+    }
+
+    private static string? CheckEditOpRef(EditOpRef value)
+    {
+        if (value.Seq < 1u || value.Seq > 4294967295u)
+        {
+            return "seq" + ": " + value.Seq + " is outside 1..4294967295";
         }
         
         return null;
@@ -2611,9 +3169,9 @@ public static class ProtocolValidation
                 return "rooms" + "[" + i0 + "]" + ": " + "required struct is missing";
             }
         
-            if (CheckLayoutRoom(value.Rooms[i0]) is { } problem23)
+            if (CheckLayoutRoom(value.Rooms[i0]) is { } problem27)
             {
-                return Nest("rooms" + "[" + i0 + "]", problem23);
+                return Nest("rooms" + "[" + i0 + "]", problem27);
             }
         }
         
@@ -2699,9 +3257,9 @@ public static class ProtocolValidation
                 return "objects" + "[" + i0 + "]" + ": " + "required struct is missing";
             }
         
-            if (CheckGameplayObject(value.Objects[i0]) is { } problem24)
+            if (CheckGameplayObject(value.Objects[i0]) is { } problem28)
             {
-                return Nest("objects" + "[" + i0 + "]", problem24);
+                return Nest("objects" + "[" + i0 + "]", problem28);
             }
         }
         
@@ -2750,9 +3308,9 @@ public static class ProtocolValidation
             return "proxy" + ": " + "required struct is missing";
         }
         
-        if (CheckProxyShape(value.Proxy) is { } problem25)
+        if (CheckProxyShape(value.Proxy) is { } problem29)
         {
-            return Nest("proxy", problem25);
+            return Nest("proxy", problem29);
         }
         
         if (value.Loot is null)
@@ -3023,16 +3581,16 @@ public static class ProtocolValidation
             return "resumeGraceMs" + ": " + value.ResumeGraceMs + " is outside 0..2147483647";
         }
         
-        if (value.Room is { } present26)
+        if (value.Room is { } present30)
         {
-            if (present26 is null)
+            if (present30 is null)
             {
                 return "room" + ": " + "required struct is missing";
             }
             
-            if (CheckRoomInfo(present26) is { } problem27)
+            if (CheckRoomInfo(present30) is { } problem31)
             {
-                return Nest("room", problem27);
+                return Nest("room", problem31);
             }
             
         }
@@ -3114,9 +3672,9 @@ public static class ProtocolValidation
                 return "rooms" + "[" + i0 + "]" + ": " + "required struct is missing";
             }
         
-            if (CheckRoomInfo(value.Rooms[i0]) is { } problem28)
+            if (CheckRoomInfo(value.Rooms[i0]) is { } problem32)
             {
-                return Nest("rooms" + "[" + i0 + "]", problem28);
+                return Nest("rooms" + "[" + i0 + "]", problem32);
             }
         }
         
@@ -3254,9 +3812,9 @@ public static class ProtocolValidation
             return "room" + ": " + "required struct is missing";
         }
         
-        if (CheckRoomInfo(value.Room) is { } problem29)
+        if (CheckRoomInfo(value.Room) is { } problem33)
         {
-            return Nest("room", problem29);
+            return Nest("room", problem33);
         }
         
         if (value.PlayerId < 1 || value.PlayerId > 2147483647)
@@ -3286,22 +3844,22 @@ public static class ProtocolValidation
                 return "componentNames" + "[" + i0 + "]" + ": " + "required struct is missing";
             }
         
-            if (CheckComponentName(value.ComponentNames[i0]) is { } problem30)
+            if (CheckComponentName(value.ComponentNames[i0]) is { } problem34)
             {
-                return Nest("componentNames" + "[" + i0 + "]", problem30);
+                return Nest("componentNames" + "[" + i0 + "]", problem34);
             }
         }
         
-        if (value.Spawn is { } present31)
+        if (value.Spawn is { } present35)
         {
-            if (present31 is null)
+            if (present35 is null)
             {
                 return "spawn" + ": " + "required struct is missing";
             }
             
-            if (CheckNetTransform(present31) is { } problem32)
+            if (CheckNetTransform(present35) is { } problem36)
             {
-                return Nest("spawn", problem32);
+                return Nest("spawn", problem36);
             }
             
         }
@@ -3319,6 +3877,20 @@ public static class ProtocolValidation
         if (value.HostPlayerId < 0 || value.HostPlayerId > 2147483647)
         {
             return "hostPlayerId" + ": " + value.HostPlayerId + " is outside 0..2147483647";
+        }
+        
+        if (value.OpenWorld is { } present37)
+        {
+            if (present37 is null)
+            {
+                return "openWorld" + ": " + "required struct is missing";
+            }
+            
+            if (CheckOpenWorldInfo(present37) is { } problem38)
+            {
+                return Nest("openWorld", problem38);
+            }
+            
         }
         
         return null;
@@ -3398,9 +3970,9 @@ public static class ProtocolValidation
                 return "componentNames" + "[" + i0 + "]" + ": " + "required struct is missing";
             }
         
-            if (CheckComponentName(value.ComponentNames[i0]) is { } problem33)
+            if (CheckComponentName(value.ComponentNames[i0]) is { } problem39)
             {
-                return Nest("componentNames" + "[" + i0 + "]", problem33);
+                return Nest("componentNames" + "[" + i0 + "]", problem39);
             }
         }
         
@@ -3421,9 +3993,9 @@ public static class ProtocolValidation
                 return "spawns" + "[" + i0 + "]" + ": " + "required struct is missing";
             }
         
-            if (CheckEntitySpawn(value.Spawns[i0]) is { } problem34)
+            if (CheckEntitySpawn(value.Spawns[i0]) is { } problem40)
             {
-                return Nest("spawns" + "[" + i0 + "]", problem34);
+                return Nest("spawns" + "[" + i0 + "]", problem40);
             }
         }
         
@@ -3444,9 +4016,9 @@ public static class ProtocolValidation
                 return "updates" + "[" + i0 + "]" + ": " + "required struct is missing";
             }
         
-            if (CheckEntityUpdate(value.Updates[i0]) is { } problem35)
+            if (CheckEntityUpdate(value.Updates[i0]) is { } problem41)
             {
-                return Nest("updates" + "[" + i0 + "]", problem35);
+                return Nest("updates" + "[" + i0 + "]", problem41);
             }
         }
         
@@ -3495,9 +4067,9 @@ public static class ProtocolValidation
                 return "entities" + "[" + i0 + "]" + ": " + "required struct is missing";
             }
         
-            if (CheckOwnedEntityState(value.Entities[i0]) is { } problem36)
+            if (CheckOwnedEntityState(value.Entities[i0]) is { } problem42)
             {
-                return Nest("entities" + "[" + i0 + "]", problem36);
+                return Nest("entities" + "[" + i0 + "]", problem42);
             }
         }
         
@@ -3521,9 +4093,9 @@ public static class ProtocolValidation
             return "transform" + ": " + "required struct is missing";
         }
         
-        if (CheckNetTransform(value.Transform) is { } problem37)
+        if (CheckNetTransform(value.Transform) is { } problem43)
         {
-            return Nest("transform", problem37);
+            return Nest("transform", problem43);
         }
         
         if (value.Velocity is null)
@@ -3531,9 +4103,9 @@ public static class ProtocolValidation
             return "velocity" + ": " + "required struct is missing";
         }
         
-        if (CheckNetVector(value.Velocity) is { } problem38)
+        if (CheckNetVector(value.Velocity) is { } problem44)
         {
-            return Nest("velocity", problem38);
+            return Nest("velocity", problem44);
         }
         
         return null;
@@ -3616,16 +4188,16 @@ public static class ProtocolValidation
             return "payload" + ": " + value.Payload.Length + " bytes exceed the limit of 16384";
         }
         
-        if (value.Error is { } present39)
+        if (value.Error is { } present45)
         {
-            if (present39 is null)
+            if (present45 is null)
             {
                 return "error" + ": " + "required struct is missing";
             }
             
-            if (CheckGameError(present39) is { } problem40)
+            if (CheckGameError(present45) is { } problem46)
             {
-                return Nest("error", problem40);
+                return Nest("error", problem46);
             }
             
         }
@@ -3765,16 +4337,16 @@ public static class ProtocolValidation
             return "code" + ": " + "string of " + value.Code.Length + " characters exceeds 16";
         }
         
-        if (value.State is { } present41)
+        if (value.State is { } present47)
         {
-            if (present41 is null)
+            if (present47 is null)
             {
                 return "state" + ": " + "required struct is missing";
             }
             
-            if (CheckEntityState(present41) is { } problem42)
+            if (CheckEntityState(present47) is { } problem48)
             {
-                return Nest("state", problem42);
+                return Nest("state", problem48);
             }
             
         }
@@ -3811,9 +4383,9 @@ public static class ProtocolValidation
                 return "ops" + "[" + i0 + "]" + ": " + "required struct is missing";
             }
         
-            if (CheckEditOp(value.Ops[i0]) is { } problem43)
+            if (CheckEditOp(value.Ops[i0]) is { } problem49)
             {
-                return Nest("ops" + "[" + i0 + "]", problem43);
+                return Nest("ops" + "[" + i0 + "]", problem49);
             }
         }
         
@@ -3897,16 +4469,16 @@ public static class ProtocolValidation
             return "worldId" + ": " + "string of " + value.WorldId.Length + " characters exceeds 128";
         }
         
-        if (value.Spawn is { } present44)
+        if (value.Spawn is { } present50)
         {
-            if (present44 is null)
+            if (present50 is null)
             {
                 return "spawn" + ": " + "required struct is missing";
             }
             
-            if (CheckNetTransform(present44) is { } problem45)
+            if (CheckNetTransform(present50) is { } problem51)
             {
-                return Nest("spawn", problem45);
+                return Nest("spawn", problem51);
             }
             
         }
@@ -3968,9 +4540,9 @@ public static class ProtocolValidation
                 return "outputs" + "[" + i0 + "]" + ": " + "required struct is missing";
             }
         
-            if (CheckCriticalOutput(value.Outputs[i0]) is { } problem46)
+            if (CheckCriticalOutput(value.Outputs[i0]) is { } problem52)
             {
-                return Nest("outputs" + "[" + i0 + "]", problem46);
+                return Nest("outputs" + "[" + i0 + "]", problem52);
             }
         }
         
@@ -4039,16 +4611,16 @@ public static class ProtocolValidation
             return "level" + ": " + "string of " + value.Level.Length + " characters exceeds 128";
         }
         
-        if (value.Recipe is { } present47)
+        if (value.Recipe is { } present53)
         {
-            if (present47 is null)
+            if (present53 is null)
             {
                 return "recipe" + ": " + "required struct is missing";
             }
             
-            if (CheckLevelRecipeSetting(present47) is { } problem48)
+            if (CheckLevelRecipeSetting(present53) is { } problem54)
             {
-                return Nest("recipe", problem48);
+                return Nest("recipe", problem54);
             }
             
         }
@@ -4071,6 +4643,165 @@ public static class ProtocolValidation
         if (value.Code.Length > 16)
         {
             return "code" + ": " + "string of " + value.Code.Length + " characters exceeds 16";
+        }
+        
+        return null;
+    }
+
+    private static string? CheckChunkRequest(ChunkRequest value)
+    {
+        if (value.Wants is null)
+        {
+            return "wants" + ": " + "required";
+        }
+        
+        if (value.Wants.Length > 32)
+        {
+            return "wants" + ": " + value.Wants.Length + " items exceed the limit of 32";
+        }
+        
+        for (int i0 = 0; i0 < value.Wants.Length; i0++)
+        {
+            if (value.Wants[i0] is null)
+            {
+                return "wants" + "[" + i0 + "]" + ": " + "required struct is missing";
+            }
+        
+            if (CheckChunkWant(value.Wants[i0]) is { } problem55)
+            {
+                return Nest("wants" + "[" + i0 + "]", problem55);
+            }
+        }
+        
+        return null;
+    }
+
+    private static string? CheckChunkRelease(ChunkRelease value)
+    {
+        if (value.Chunks is null)
+        {
+            return "chunks" + ": " + "required";
+        }
+        
+        if (value.Chunks.Length > 512)
+        {
+            return "chunks" + ": " + value.Chunks.Length + " items exceed the limit of 512";
+        }
+        
+        for (int i0 = 0; i0 < value.Chunks.Length; i0++)
+        {
+            if (value.Chunks[i0] is null)
+            {
+                return "chunks" + "[" + i0 + "]" + ": " + "required struct is missing";
+            }
+        
+            if (CheckChunkRef(value.Chunks[i0]) is { } problem56)
+            {
+                return Nest("chunks" + "[" + i0 + "]", problem56);
+            }
+        }
+        
+        return null;
+    }
+
+    private static string? CheckChunkRefused(ChunkRefused value)
+    {
+        if ((int)value.Detail < 0 || (int)value.Detail > 1)
+        {
+            return "detail" + ": " + (int)value.Detail + " is not a ChunkDetail value";
+        }
+        
+        if ((int)value.Reason < 0 || (int)value.Reason > 4)
+        {
+            return "reason" + ": " + (int)value.Reason + " is not a ChunkRefusalReason value";
+        }
+        
+        if (value.Code is null)
+        {
+            return "code" + ": " + "required";
+        }
+        
+        if (value.Code.Length > 16)
+        {
+            return "code" + ": " + "string of " + value.Code.Length + " characters exceeds 16";
+        }
+        
+        return null;
+    }
+
+    private static string? CheckChunkSummary(ChunkSummary value)
+    {
+        if (value.WorldId is null)
+        {
+            return "worldId" + ": " + "required";
+        }
+        
+        if (value.WorldId.Length > 128)
+        {
+            return "worldId" + ": " + "string of " + value.WorldId.Length + " characters exceeds 128";
+        }
+        
+        if (value.Level is null)
+        {
+            return "level" + ": " + "required";
+        }
+        
+        if (value.Level.Length > 128)
+        {
+            return "level" + ": " + "string of " + value.Level.Length + " characters exceeds 128";
+        }
+        
+        if (value.Revision < 1u || value.Revision > 4294967295u)
+        {
+            return "revision" + ": " + value.Revision + " is outside 1..4294967295";
+        }
+        
+        if (value.Terrain is null)
+        {
+            return "terrain" + ": " + "required struct is missing";
+        }
+        
+        if (CheckCriticalOutput(value.Terrain) is { } problem57)
+        {
+            return Nest("terrain", problem57);
+        }
+        
+        return null;
+    }
+
+    private static string? CheckChunkEdits(ChunkEdits value)
+    {
+        if (value.WorldId is null)
+        {
+            return "worldId" + ": " + "required";
+        }
+        
+        if (value.WorldId.Length > 128)
+        {
+            return "worldId" + ": " + "string of " + value.WorldId.Length + " characters exceeds 128";
+        }
+        
+        if (value.Ops is null)
+        {
+            return "ops" + ": " + "required";
+        }
+        
+        if (value.Ops.Length > 4096)
+        {
+            return "ops" + ": " + value.Ops.Length + " items exceed the limit of 4096";
+        }
+        
+        for (int i0 = 0; i0 < value.Ops.Length; i0++)
+        {
+            if (value.Ops[i0] is null)
+            {
+                return "ops" + "[" + i0 + "]" + ": " + "required struct is missing";
+            }
+        
+            if (CheckEditOp(value.Ops[i0]) is { } problem58)
+            {
+                return Nest("ops" + "[" + i0 + "]", problem58);
+            }
         }
         
         return null;
@@ -4259,6 +4990,31 @@ public static class ProtocolJson
                 writer.WritePropertyName("data");
                 WriteCriticalParamsResult(writer, value);
                 break;
+            case ChunkRequest value:
+                writer.WriteString("type", "ChunkRequest");
+                writer.WritePropertyName("data");
+                WriteChunkRequest(writer, value);
+                break;
+            case ChunkRelease value:
+                writer.WriteString("type", "ChunkRelease");
+                writer.WritePropertyName("data");
+                WriteChunkRelease(writer, value);
+                break;
+            case ChunkRefused value:
+                writer.WriteString("type", "ChunkRefused");
+                writer.WritePropertyName("data");
+                WriteChunkRefused(writer, value);
+                break;
+            case ChunkSummary value:
+                writer.WriteString("type", "ChunkSummary");
+                writer.WritePropertyName("data");
+                WriteChunkSummary(writer, value);
+                break;
+            case ChunkEdits value:
+                writer.WriteString("type", "ChunkEdits");
+                writer.WritePropertyName("data");
+                WriteChunkEdits(writer, value);
+                break;
         }
 
         writer.WriteEndObject();
@@ -4345,6 +5101,11 @@ public static class ProtocolJson
                 "CriticalUnavailable" => ReadCriticalUnavailable(data, "CriticalUnavailable"),
                 "CriticalParams" => ReadCriticalParams(data, "CriticalParams"),
                 "CriticalParamsResult" => ReadCriticalParamsResult(data, "CriticalParamsResult"),
+                "ChunkRequest" => ReadChunkRequest(data, "ChunkRequest"),
+                "ChunkRelease" => ReadChunkRelease(data, "ChunkRelease"),
+                "ChunkRefused" => ReadChunkRefused(data, "ChunkRefused"),
+                "ChunkSummary" => ReadChunkSummary(data, "ChunkSummary"),
+                "ChunkEdits" => ReadChunkEdits(data, "ChunkEdits"),
                 _ => throw new ProtocolMessageException("type", "unknown message type \"" + type + "\""),
             };
             ProtocolValidation.ThrowIfInvalid(message);
@@ -4572,6 +5333,90 @@ public static class ProtocolJson
         };
     }
 
+    private static string NameOf(ChunkDetail value) => value switch
+    {
+        ChunkDetail.Full => "full",
+        ChunkDetail.Low => "low",
+        _ => ((int)value).ToString(System.Globalization.CultureInfo.InvariantCulture),
+    };
+
+    private static ChunkDetail ReadChunkDetail(JsonElement element, string path)
+    {
+        string? name = element.ValueKind == JsonValueKind.String ? element.GetString() : null;
+        return name switch
+        {
+            "full" => ChunkDetail.Full,
+            "low" => ChunkDetail.Low,
+            _ => throw new ProtocolMessageException(path, "expected a ChunkDetail name"),
+        };
+    }
+
+    private static string NameOf(ChunkPriority value) => value switch
+    {
+        ChunkPriority.Now => "now",
+        ChunkPriority.Ahead => "ahead",
+        _ => ((int)value).ToString(System.Globalization.CultureInfo.InvariantCulture),
+    };
+
+    private static ChunkPriority ReadChunkPriority(JsonElement element, string path)
+    {
+        string? name = element.ValueKind == JsonValueKind.String ? element.GetString() : null;
+        return name switch
+        {
+            "now" => ChunkPriority.Now,
+            "ahead" => ChunkPriority.Ahead,
+            _ => throw new ProtocolMessageException(path, "expected a ChunkPriority name"),
+        };
+    }
+
+    private static string NameOf(ChunkRefusalReason value) => value switch
+    {
+        ChunkRefusalReason.NotOpenWorld => "notOpenWorld",
+        ChunkRefusalReason.OutOfBounds => "outOfBounds",
+        ChunkRefusalReason.OutOfRange => "outOfRange",
+        ChunkRefusalReason.QueueFull => "queueFull",
+        ChunkRefusalReason.Unavailable => "unavailable",
+        _ => ((int)value).ToString(System.Globalization.CultureInfo.InvariantCulture),
+    };
+
+    private static ChunkRefusalReason ReadChunkRefusalReason(JsonElement element, string path)
+    {
+        string? name = element.ValueKind == JsonValueKind.String ? element.GetString() : null;
+        return name switch
+        {
+            "notOpenWorld" => ChunkRefusalReason.NotOpenWorld,
+            "outOfBounds" => ChunkRefusalReason.OutOfBounds,
+            "outOfRange" => ChunkRefusalReason.OutOfRange,
+            "queueFull" => ChunkRefusalReason.QueueFull,
+            "unavailable" => ChunkRefusalReason.Unavailable,
+            _ => throw new ProtocolMessageException(path, "expected a ChunkRefusalReason name"),
+        };
+    }
+
+    private static string NameOf(TerrainBrushMode value) => value switch
+    {
+        TerrainBrushMode.Raise => "raise",
+        TerrainBrushMode.Lower => "lower",
+        TerrainBrushMode.Smooth => "smooth",
+        TerrainBrushMode.Flatten => "flatten",
+        TerrainBrushMode.Paint => "paint",
+        _ => ((int)value).ToString(System.Globalization.CultureInfo.InvariantCulture),
+    };
+
+    private static TerrainBrushMode ReadTerrainBrushMode(JsonElement element, string path)
+    {
+        string? name = element.ValueKind == JsonValueKind.String ? element.GetString() : null;
+        return name switch
+        {
+            "raise" => TerrainBrushMode.Raise,
+            "lower" => TerrainBrushMode.Lower,
+            "smooth" => TerrainBrushMode.Smooth,
+            "flatten" => TerrainBrushMode.Flatten,
+            "paint" => TerrainBrushMode.Paint,
+            _ => throw new ProtocolMessageException(path, "expected a TerrainBrushMode name"),
+        };
+    }
+
     private static string NameOf(ProxyKind value) => value switch
     {
         ProxyKind.None => "none",
@@ -4609,6 +5454,8 @@ public static class ProtocolJson
         writer.WriteNumberValue(value.MaxPlayers);
         writer.WritePropertyName("isPrivate");
         writer.WriteBooleanValue(value.IsPrivate);
+        writer.WritePropertyName("openWorld");
+        writer.WriteBooleanValue(value.OpenWorld);
         writer.WriteEndObject();
     }
 
@@ -4653,6 +5500,11 @@ public static class ProtocolJson
         if (element.TryGetProperty("isPrivate", out var isPrivateElement))
         {
             value.IsPrivate = ReadBool(isPrivateElement, path + ".isPrivate");
+        }
+
+        if (element.TryGetProperty("openWorld", out var openWorldElement))
+        {
+            value.OpenWorld = ReadBool(openWorldElement, path + ".openWorld");
         }
 
         return value;
@@ -4753,6 +5605,126 @@ public static class ProtocolJson
         if (element.TryGetProperty("rotation", out var rotationElement))
         {
             value.Rotation = ReadUInt32(rotationElement, path + ".rotation");
+        }
+
+        return value;
+    }
+
+    private static void WriteOpenWorldInfo(Utf8JsonWriter writer, OpenWorldInfo value)
+    {
+        writer.WriteStartObject();
+        writer.WritePropertyName("homeChunkX");
+        writer.WriteNumberValue(value.HomeChunkX);
+        writer.WritePropertyName("homeChunkZ");
+        writer.WriteNumberValue(value.HomeChunkZ);
+        writer.WritePropertyName("simulateRadius");
+        writer.WriteNumberValue(value.SimulateRadius);
+        writer.WritePropertyName("renderRadius");
+        writer.WriteNumberValue(value.RenderRadius);
+        writer.WritePropertyName("lowDetailRadius");
+        writer.WriteNumberValue(value.LowDetailRadius);
+        writer.WritePropertyName("bounded");
+        writer.WriteBooleanValue(value.Bounded);
+        writer.WritePropertyName("minChunkX");
+        writer.WriteNumberValue(value.MinChunkX);
+        writer.WritePropertyName("minChunkZ");
+        writer.WriteNumberValue(value.MinChunkZ);
+        writer.WritePropertyName("maxChunkX");
+        writer.WriteNumberValue(value.MaxChunkX);
+        writer.WritePropertyName("maxChunkZ");
+        writer.WriteNumberValue(value.MaxChunkZ);
+        writer.WritePropertyName("requestSlack");
+        writer.WriteNumberValue(value.RequestSlack);
+        writer.WritePropertyName("maxQueuedRequests");
+        writer.WriteNumberValue(value.MaxQueuedRequests);
+        writer.WritePropertyName("editsPerSecond");
+        writer.WriteNumberValue(value.EditsPerSecond);
+        writer.WritePropertyName("canEdit");
+        writer.WriteBooleanValue(value.CanEdit);
+        writer.WriteEndObject();
+    }
+
+    private static OpenWorldInfo ReadOpenWorldInfo(JsonElement element, string path)
+    {
+        if (element.ValueKind == JsonValueKind.Undefined)
+        {
+            return new OpenWorldInfo();
+        }
+
+        if (element.ValueKind != JsonValueKind.Object)
+        {
+            throw new ProtocolMessageException(path, "expected an object");
+        }
+
+        var value = new OpenWorldInfo();
+        if (element.TryGetProperty("homeChunkX", out var homeChunkXElement))
+        {
+            value.HomeChunkX = ReadInt32(homeChunkXElement, path + ".homeChunkX");
+        }
+
+        if (element.TryGetProperty("homeChunkZ", out var homeChunkZElement))
+        {
+            value.HomeChunkZ = ReadInt32(homeChunkZElement, path + ".homeChunkZ");
+        }
+
+        if (element.TryGetProperty("simulateRadius", out var simulateRadiusElement))
+        {
+            value.SimulateRadius = ReadInt32(simulateRadiusElement, path + ".simulateRadius");
+        }
+
+        if (element.TryGetProperty("renderRadius", out var renderRadiusElement))
+        {
+            value.RenderRadius = ReadInt32(renderRadiusElement, path + ".renderRadius");
+        }
+
+        if (element.TryGetProperty("lowDetailRadius", out var lowDetailRadiusElement))
+        {
+            value.LowDetailRadius = ReadInt32(lowDetailRadiusElement, path + ".lowDetailRadius");
+        }
+
+        if (element.TryGetProperty("bounded", out var boundedElement))
+        {
+            value.Bounded = ReadBool(boundedElement, path + ".bounded");
+        }
+
+        if (element.TryGetProperty("minChunkX", out var minChunkXElement))
+        {
+            value.MinChunkX = ReadInt32(minChunkXElement, path + ".minChunkX");
+        }
+
+        if (element.TryGetProperty("minChunkZ", out var minChunkZElement))
+        {
+            value.MinChunkZ = ReadInt32(minChunkZElement, path + ".minChunkZ");
+        }
+
+        if (element.TryGetProperty("maxChunkX", out var maxChunkXElement))
+        {
+            value.MaxChunkX = ReadInt32(maxChunkXElement, path + ".maxChunkX");
+        }
+
+        if (element.TryGetProperty("maxChunkZ", out var maxChunkZElement))
+        {
+            value.MaxChunkZ = ReadInt32(maxChunkZElement, path + ".maxChunkZ");
+        }
+
+        if (element.TryGetProperty("requestSlack", out var requestSlackElement))
+        {
+            value.RequestSlack = ReadInt32(requestSlackElement, path + ".requestSlack");
+        }
+
+        if (element.TryGetProperty("maxQueuedRequests", out var maxQueuedRequestsElement))
+        {
+            value.MaxQueuedRequests = ReadInt32(maxQueuedRequestsElement, path + ".maxQueuedRequests");
+        }
+
+        if (element.TryGetProperty("editsPerSecond", out var editsPerSecondElement))
+        {
+            value.EditsPerSecond = ReadInt32(editsPerSecondElement, path + ".editsPerSecond");
+        }
+
+        if (element.TryGetProperty("canEdit", out var canEditElement))
+        {
+            value.CanEdit = ReadBool(canEditElement, path + ".canEdit");
         }
 
         return value;
@@ -5309,6 +6281,26 @@ public static class ProtocolJson
         }
         
         writer.WriteEndArray();
+        writer.WritePropertyName("terrain");
+        if (value.Terrain is { } present7)
+        {
+            WriteTerrainEditDelta(writer, present7);
+        }
+        else
+        {
+            writer.WriteNullValue();
+        }
+        
+        writer.WritePropertyName("kitPiece");
+        if (value.KitPiece is { } present8)
+        {
+            WriteKitPieceEdit(writer, present8);
+        }
+        else
+        {
+            writer.WriteNullValue();
+        }
+        
         writer.WriteEndObject();
     }
 
@@ -5363,6 +6355,176 @@ public static class ProtocolJson
         if (element.TryGetProperty("components", out var componentsElement))
         {
             value.Components = ReadComponentBlobArray64(componentsElement, path + ".components");
+        }
+
+        if (element.TryGetProperty("terrain", out var terrainElement))
+        {
+            value.Terrain = terrainElement.ValueKind == JsonValueKind.Null ? null : ReadTerrainEditDelta(terrainElement, path + ".terrain");
+        }
+
+        if (element.TryGetProperty("kitPiece", out var kitPieceElement))
+        {
+            value.KitPiece = kitPieceElement.ValueKind == JsonValueKind.Null ? null : ReadKitPieceEdit(kitPieceElement, path + ".kitPiece");
+        }
+
+        return value;
+    }
+
+    private static void WriteTerrainEditDelta(Utf8JsonWriter writer, TerrainEditDelta value)
+    {
+        writer.WriteStartObject();
+        writer.WritePropertyName("samples");
+        writer.WriteNumberValue(value.Samples);
+        writer.WritePropertyName("heightIndices");
+        writer.WriteStartArray();
+        foreach (var item0 in value.HeightIndices)
+        {
+            writer.WriteNumberValue(item0);
+        }
+        
+        writer.WriteEndArray();
+        writer.WritePropertyName("heightDeltasMm");
+        writer.WriteStartArray();
+        foreach (var item0 in value.HeightDeltasMm)
+        {
+            writer.WriteNumberValue(item0);
+        }
+        
+        writer.WriteEndArray();
+        writer.WritePropertyName("materialIndices");
+        writer.WriteStartArray();
+        foreach (var item0 in value.MaterialIndices)
+        {
+            writer.WriteNumberValue(item0);
+        }
+        
+        writer.WriteEndArray();
+        writer.WritePropertyName("material");
+        writer.WriteStringValue(value.Material);
+        writer.WriteEndObject();
+    }
+
+    private static TerrainEditDelta ReadTerrainEditDelta(JsonElement element, string path)
+    {
+        if (element.ValueKind == JsonValueKind.Undefined)
+        {
+            return new TerrainEditDelta();
+        }
+
+        if (element.ValueKind != JsonValueKind.Object)
+        {
+            throw new ProtocolMessageException(path, "expected an object");
+        }
+
+        var value = new TerrainEditDelta();
+        if (element.TryGetProperty("samples", out var samplesElement))
+        {
+            value.Samples = ReadInt32(samplesElement, path + ".samples");
+        }
+
+        if (element.TryGetProperty("heightIndices", out var heightIndicesElement))
+        {
+            value.HeightIndices = ReadInt32Array4225(heightIndicesElement, path + ".heightIndices");
+        }
+
+        if (element.TryGetProperty("heightDeltasMm", out var heightDeltasMmElement))
+        {
+            value.HeightDeltasMm = ReadInt32Array4225(heightDeltasMmElement, path + ".heightDeltasMm");
+        }
+
+        if (element.TryGetProperty("materialIndices", out var materialIndicesElement))
+        {
+            value.MaterialIndices = ReadInt32Array4225(materialIndicesElement, path + ".materialIndices");
+        }
+
+        if (element.TryGetProperty("material", out var materialElement))
+        {
+            value.Material = ReadString(materialElement, path + ".material");
+        }
+
+        return value;
+    }
+
+    private static void WriteKitPieceEdit(Utf8JsonWriter writer, KitPieceEdit value)
+    {
+        writer.WriteStartObject();
+        writer.WritePropertyName("kit");
+        writer.WriteStringValue(value.Kit);
+        writer.WritePropertyName("cellSizeMm");
+        writer.WriteNumberValue(value.CellSizeMm);
+        writer.WritePropertyName("layerHeightMm");
+        writer.WriteNumberValue(value.LayerHeightMm);
+        writer.WritePropertyName("x");
+        writer.WriteNumberValue(value.X);
+        writer.WritePropertyName("y");
+        writer.WriteNumberValue(value.Y);
+        writer.WritePropertyName("z");
+        writer.WriteNumberValue(value.Z);
+        writer.WritePropertyName("piece");
+        writer.WriteStringValue(value.Piece);
+        writer.WritePropertyName("rotation");
+        writer.WriteNumberValue(value.Rotation);
+        writer.WritePropertyName("remove");
+        writer.WriteBooleanValue(value.Remove);
+        writer.WriteEndObject();
+    }
+
+    private static KitPieceEdit ReadKitPieceEdit(JsonElement element, string path)
+    {
+        if (element.ValueKind == JsonValueKind.Undefined)
+        {
+            return new KitPieceEdit();
+        }
+
+        if (element.ValueKind != JsonValueKind.Object)
+        {
+            throw new ProtocolMessageException(path, "expected an object");
+        }
+
+        var value = new KitPieceEdit();
+        if (element.TryGetProperty("kit", out var kitElement))
+        {
+            value.Kit = ReadString(kitElement, path + ".kit");
+        }
+
+        if (element.TryGetProperty("cellSizeMm", out var cellSizeMmElement))
+        {
+            value.CellSizeMm = ReadInt32(cellSizeMmElement, path + ".cellSizeMm");
+        }
+
+        if (element.TryGetProperty("layerHeightMm", out var layerHeightMmElement))
+        {
+            value.LayerHeightMm = ReadInt32(layerHeightMmElement, path + ".layerHeightMm");
+        }
+
+        if (element.TryGetProperty("x", out var xElement))
+        {
+            value.X = ReadInt32(xElement, path + ".x");
+        }
+
+        if (element.TryGetProperty("y", out var yElement))
+        {
+            value.Y = ReadInt32(yElement, path + ".y");
+        }
+
+        if (element.TryGetProperty("z", out var zElement))
+        {
+            value.Z = ReadInt32(zElement, path + ".z");
+        }
+
+        if (element.TryGetProperty("piece", out var pieceElement))
+        {
+            value.Piece = ReadString(pieceElement, path + ".piece");
+        }
+
+        if (element.TryGetProperty("rotation", out var rotationElement))
+        {
+            value.Rotation = ReadInt32(rotationElement, path + ".rotation");
+        }
+
+        if (element.TryGetProperty("remove", out var removeElement))
+        {
+            value.Remove = ReadBool(removeElement, path + ".remove");
         }
 
         return value;
@@ -5512,6 +6674,149 @@ public static class ProtocolJson
         if (element.TryGetProperty("json", out var jsonElement))
         {
             value.Json = ReadString(jsonElement, path + ".json");
+        }
+
+        return value;
+    }
+
+    private static void WriteChunkWant(Utf8JsonWriter writer, ChunkWant value)
+    {
+        writer.WriteStartObject();
+        writer.WritePropertyName("chunkX");
+        writer.WriteNumberValue(value.ChunkX);
+        writer.WritePropertyName("chunkZ");
+        writer.WriteNumberValue(value.ChunkZ);
+        writer.WritePropertyName("detail");
+        writer.WriteStringValue(NameOf(value.Detail));
+        writer.WritePropertyName("priority");
+        writer.WriteStringValue(NameOf(value.Priority));
+        writer.WritePropertyName("knownRevision");
+        writer.WriteNumberValue(value.KnownRevision);
+        writer.WritePropertyName("knownEditSeq");
+        writer.WriteNumberValue(value.KnownEditSeq);
+        writer.WriteEndObject();
+    }
+
+    private static ChunkWant ReadChunkWant(JsonElement element, string path)
+    {
+        if (element.ValueKind == JsonValueKind.Undefined)
+        {
+            return new ChunkWant();
+        }
+
+        if (element.ValueKind != JsonValueKind.Object)
+        {
+            throw new ProtocolMessageException(path, "expected an object");
+        }
+
+        var value = new ChunkWant();
+        if (element.TryGetProperty("chunkX", out var chunkXElement))
+        {
+            value.ChunkX = ReadInt32(chunkXElement, path + ".chunkX");
+        }
+
+        if (element.TryGetProperty("chunkZ", out var chunkZElement))
+        {
+            value.ChunkZ = ReadInt32(chunkZElement, path + ".chunkZ");
+        }
+
+        if (element.TryGetProperty("detail", out var detailElement))
+        {
+            value.Detail = ReadChunkDetail(detailElement, path + ".detail");
+        }
+
+        if (element.TryGetProperty("priority", out var priorityElement))
+        {
+            value.Priority = ReadChunkPriority(priorityElement, path + ".priority");
+        }
+
+        if (element.TryGetProperty("knownRevision", out var knownRevisionElement))
+        {
+            value.KnownRevision = ReadUInt32(knownRevisionElement, path + ".knownRevision");
+        }
+
+        if (element.TryGetProperty("knownEditSeq", out var knownEditSeqElement))
+        {
+            value.KnownEditSeq = ReadUInt32(knownEditSeqElement, path + ".knownEditSeq");
+        }
+
+        return value;
+    }
+
+    private static void WriteChunkRef(Utf8JsonWriter writer, ChunkRef value)
+    {
+        writer.WriteStartObject();
+        writer.WritePropertyName("chunkX");
+        writer.WriteNumberValue(value.ChunkX);
+        writer.WritePropertyName("chunkZ");
+        writer.WriteNumberValue(value.ChunkZ);
+        writer.WriteEndObject();
+    }
+
+    private static ChunkRef ReadChunkRef(JsonElement element, string path)
+    {
+        if (element.ValueKind == JsonValueKind.Undefined)
+        {
+            return new ChunkRef();
+        }
+
+        if (element.ValueKind != JsonValueKind.Object)
+        {
+            throw new ProtocolMessageException(path, "expected an object");
+        }
+
+        var value = new ChunkRef();
+        if (element.TryGetProperty("chunkX", out var chunkXElement))
+        {
+            value.ChunkX = ReadInt32(chunkXElement, path + ".chunkX");
+        }
+
+        if (element.TryGetProperty("chunkZ", out var chunkZElement))
+        {
+            value.ChunkZ = ReadInt32(chunkZElement, path + ".chunkZ");
+        }
+
+        return value;
+    }
+
+    private static void WriteEditOpRef(Utf8JsonWriter writer, EditOpRef value)
+    {
+        writer.WriteStartObject();
+        writer.WritePropertyName("chunkX");
+        writer.WriteNumberValue(value.ChunkX);
+        writer.WritePropertyName("chunkZ");
+        writer.WriteNumberValue(value.ChunkZ);
+        writer.WritePropertyName("seq");
+        writer.WriteNumberValue(value.Seq);
+        writer.WriteEndObject();
+    }
+
+    private static EditOpRef ReadEditOpRef(JsonElement element, string path)
+    {
+        if (element.ValueKind == JsonValueKind.Undefined)
+        {
+            return new EditOpRef();
+        }
+
+        if (element.ValueKind != JsonValueKind.Object)
+        {
+            throw new ProtocolMessageException(path, "expected an object");
+        }
+
+        var value = new EditOpRef();
+        if (element.TryGetProperty("chunkX", out var chunkXElement))
+        {
+            value.ChunkX = ReadInt32(chunkXElement, path + ".chunkX");
+        }
+
+        if (element.TryGetProperty("chunkZ", out var chunkZElement))
+        {
+            value.ChunkZ = ReadInt32(chunkZElement, path + ".chunkZ");
+        }
+
+        if (element.TryGetProperty("seq", out var seqElement))
+        {
+            value.Seq = ReadUInt32(seqElement, path + ".seq");
         }
 
         return value;
@@ -6139,9 +7444,9 @@ public static class ProtocolJson
         writer.WritePropertyName("resumed");
         writer.WriteBooleanValue(value.Resumed);
         writer.WritePropertyName("room");
-        if (value.Room is { } present7)
+        if (value.Room is { } present9)
         {
-            WriteRoomInfo(writer, present7);
+            WriteRoomInfo(writer, present9);
         }
         else
         {
@@ -6579,9 +7884,9 @@ public static class ProtocolJson
         
         writer.WriteEndArray();
         writer.WritePropertyName("spawn");
-        if (value.Spawn is { } present8)
+        if (value.Spawn is { } present10)
         {
-            WriteNetTransform(writer, present8);
+            WriteNetTransform(writer, present10);
         }
         else
         {
@@ -6594,6 +7899,16 @@ public static class ProtocolJson
         writer.WriteNumberValue(value.HostPlayerId);
         writer.WritePropertyName("levelChangeId");
         writer.WriteNumberValue(value.LevelChangeId);
+        writer.WritePropertyName("openWorld");
+        if (value.OpenWorld is { } present11)
+        {
+            WriteOpenWorldInfo(writer, present11);
+        }
+        else
+        {
+            writer.WriteNullValue();
+        }
+        
         writer.WriteEndObject();
     }
 
@@ -6658,6 +7973,11 @@ public static class ProtocolJson
         if (element.TryGetProperty("levelChangeId", out var levelChangeIdElement))
         {
             value.LevelChangeId = ReadUInt32(levelChangeIdElement, path + ".levelChangeId");
+        }
+
+        if (element.TryGetProperty("openWorld", out var openWorldElement))
+        {
+            value.OpenWorld = openWorldElement.ValueKind == JsonValueKind.Null ? null : ReadOpenWorldInfo(openWorldElement, path + ".openWorld");
         }
 
         return value;
@@ -7084,9 +8404,9 @@ public static class ProtocolJson
         writer.WritePropertyName("payload");
         writer.WriteBase64StringValue(value.Payload);
         writer.WritePropertyName("error");
-        if (value.Error is { } present9)
+        if (value.Error is { } present12)
         {
-            WriteGameError(writer, present9);
+            WriteGameError(writer, present12);
         }
         else
         {
@@ -7368,9 +8688,9 @@ public static class ProtocolJson
         writer.WritePropertyName("code");
         writer.WriteStringValue(value.Code);
         writer.WritePropertyName("state");
-        if (value.State is { } present10)
+        if (value.State is { } present13)
         {
-            WriteEntityState(writer, present10);
+            WriteEntityState(writer, present13);
         }
         else
         {
@@ -7576,9 +8896,9 @@ public static class ProtocolJson
         writer.WritePropertyName("worldId");
         writer.WriteStringValue(value.WorldId);
         writer.WritePropertyName("spawn");
-        if (value.Spawn is { } present11)
+        if (value.Spawn is { } present14)
         {
-            WriteNetTransform(writer, present11);
+            WriteNetTransform(writer, present14);
         }
         else
         {
@@ -7787,9 +9107,9 @@ public static class ProtocolJson
         writer.WritePropertyName("level");
         writer.WriteStringValue(value.Level);
         writer.WritePropertyName("recipe");
-        if (value.Recipe is { } present12)
+        if (value.Recipe is { } present15)
         {
-            WriteLevelRecipeSetting(writer, present12);
+            WriteLevelRecipeSetting(writer, present15);
         }
         else
         {
@@ -7880,6 +9200,288 @@ public static class ProtocolJson
         return value;
     }
 
+    private static void WriteChunkRequest(Utf8JsonWriter writer, ChunkRequest value)
+    {
+        writer.WriteStartObject();
+        writer.WritePropertyName("wants");
+        writer.WriteStartArray();
+        foreach (var item0 in value.Wants)
+        {
+            WriteChunkWant(writer, item0);
+        }
+        
+        writer.WriteEndArray();
+        writer.WriteEndObject();
+    }
+
+    private static ChunkRequest ReadChunkRequest(JsonElement element, string path)
+    {
+        if (element.ValueKind == JsonValueKind.Undefined)
+        {
+            return new ChunkRequest();
+        }
+
+        if (element.ValueKind != JsonValueKind.Object)
+        {
+            throw new ProtocolMessageException(path, "expected an object");
+        }
+
+        var value = new ChunkRequest();
+        if (element.TryGetProperty("wants", out var wantsElement))
+        {
+            value.Wants = ReadChunkWantArray32(wantsElement, path + ".wants");
+        }
+
+        return value;
+    }
+
+    private static void WriteChunkRelease(Utf8JsonWriter writer, ChunkRelease value)
+    {
+        writer.WriteStartObject();
+        writer.WritePropertyName("chunks");
+        writer.WriteStartArray();
+        foreach (var item0 in value.Chunks)
+        {
+            WriteChunkRef(writer, item0);
+        }
+        
+        writer.WriteEndArray();
+        writer.WriteEndObject();
+    }
+
+    private static ChunkRelease ReadChunkRelease(JsonElement element, string path)
+    {
+        if (element.ValueKind == JsonValueKind.Undefined)
+        {
+            return new ChunkRelease();
+        }
+
+        if (element.ValueKind != JsonValueKind.Object)
+        {
+            throw new ProtocolMessageException(path, "expected an object");
+        }
+
+        var value = new ChunkRelease();
+        if (element.TryGetProperty("chunks", out var chunksElement))
+        {
+            value.Chunks = ReadChunkRefArray512(chunksElement, path + ".chunks");
+        }
+
+        return value;
+    }
+
+    private static void WriteChunkRefused(Utf8JsonWriter writer, ChunkRefused value)
+    {
+        writer.WriteStartObject();
+        writer.WritePropertyName("chunkX");
+        writer.WriteNumberValue(value.ChunkX);
+        writer.WritePropertyName("chunkZ");
+        writer.WriteNumberValue(value.ChunkZ);
+        writer.WritePropertyName("detail");
+        writer.WriteStringValue(NameOf(value.Detail));
+        writer.WritePropertyName("reason");
+        writer.WriteStringValue(NameOf(value.Reason));
+        writer.WritePropertyName("code");
+        writer.WriteStringValue(value.Code);
+        writer.WriteEndObject();
+    }
+
+    private static ChunkRefused ReadChunkRefused(JsonElement element, string path)
+    {
+        if (element.ValueKind == JsonValueKind.Undefined)
+        {
+            return new ChunkRefused();
+        }
+
+        if (element.ValueKind != JsonValueKind.Object)
+        {
+            throw new ProtocolMessageException(path, "expected an object");
+        }
+
+        var value = new ChunkRefused();
+        if (element.TryGetProperty("chunkX", out var chunkXElement))
+        {
+            value.ChunkX = ReadInt32(chunkXElement, path + ".chunkX");
+        }
+
+        if (element.TryGetProperty("chunkZ", out var chunkZElement))
+        {
+            value.ChunkZ = ReadInt32(chunkZElement, path + ".chunkZ");
+        }
+
+        if (element.TryGetProperty("detail", out var detailElement))
+        {
+            value.Detail = ReadChunkDetail(detailElement, path + ".detail");
+        }
+
+        if (element.TryGetProperty("reason", out var reasonElement))
+        {
+            value.Reason = ReadChunkRefusalReason(reasonElement, path + ".reason");
+        }
+
+        if (element.TryGetProperty("code", out var codeElement))
+        {
+            value.Code = ReadString(codeElement, path + ".code");
+        }
+
+        return value;
+    }
+
+    private static void WriteChunkSummary(Utf8JsonWriter writer, ChunkSummary value)
+    {
+        writer.WriteStartObject();
+        writer.WritePropertyName("worldId");
+        writer.WriteStringValue(value.WorldId);
+        writer.WritePropertyName("level");
+        writer.WriteStringValue(value.Level);
+        writer.WritePropertyName("chunkX");
+        writer.WriteNumberValue(value.ChunkX);
+        writer.WritePropertyName("chunkZ");
+        writer.WriteNumberValue(value.ChunkZ);
+        writer.WritePropertyName("revision");
+        writer.WriteNumberValue(value.Revision);
+        writer.WritePropertyName("editSeq");
+        writer.WriteNumberValue(value.EditSeq);
+        writer.WritePropertyName("terrain");
+        WriteCriticalOutput(writer, value.Terrain);
+        writer.WriteEndObject();
+    }
+
+    private static ChunkSummary ReadChunkSummary(JsonElement element, string path)
+    {
+        if (element.ValueKind == JsonValueKind.Undefined)
+        {
+            return new ChunkSummary();
+        }
+
+        if (element.ValueKind != JsonValueKind.Object)
+        {
+            throw new ProtocolMessageException(path, "expected an object");
+        }
+
+        var value = new ChunkSummary();
+        if (element.TryGetProperty("worldId", out var worldIdElement))
+        {
+            value.WorldId = ReadString(worldIdElement, path + ".worldId");
+        }
+
+        if (element.TryGetProperty("level", out var levelElement))
+        {
+            value.Level = ReadString(levelElement, path + ".level");
+        }
+
+        if (element.TryGetProperty("chunkX", out var chunkXElement))
+        {
+            value.ChunkX = ReadInt32(chunkXElement, path + ".chunkX");
+        }
+
+        if (element.TryGetProperty("chunkZ", out var chunkZElement))
+        {
+            value.ChunkZ = ReadInt32(chunkZElement, path + ".chunkZ");
+        }
+
+        if (element.TryGetProperty("revision", out var revisionElement))
+        {
+            value.Revision = ReadUInt32(revisionElement, path + ".revision");
+        }
+
+        if (element.TryGetProperty("editSeq", out var editSeqElement))
+        {
+            value.EditSeq = ReadUInt32(editSeqElement, path + ".editSeq");
+        }
+
+        if (element.TryGetProperty("terrain", out var terrainElement))
+        {
+            value.Terrain = ReadCriticalOutput(terrainElement, path + ".terrain");
+        }
+
+        return value;
+    }
+
+    private static void WriteChunkEdits(Utf8JsonWriter writer, ChunkEdits value)
+    {
+        writer.WriteStartObject();
+        writer.WritePropertyName("worldId");
+        writer.WriteStringValue(value.WorldId);
+        writer.WritePropertyName("chunkX");
+        writer.WriteNumberValue(value.ChunkX);
+        writer.WritePropertyName("chunkZ");
+        writer.WriteNumberValue(value.ChunkZ);
+        writer.WritePropertyName("reset");
+        writer.WriteBooleanValue(value.Reset);
+        writer.WritePropertyName("fromSeq");
+        writer.WriteNumberValue(value.FromSeq);
+        writer.WritePropertyName("lastSeq");
+        writer.WriteNumberValue(value.LastSeq);
+        writer.WritePropertyName("compactedThrough");
+        writer.WriteNumberValue(value.CompactedThrough);
+        writer.WritePropertyName("ops");
+        writer.WriteStartArray();
+        foreach (var item0 in value.Ops)
+        {
+            WriteEditOp(writer, item0);
+        }
+        
+        writer.WriteEndArray();
+        writer.WriteEndObject();
+    }
+
+    private static ChunkEdits ReadChunkEdits(JsonElement element, string path)
+    {
+        if (element.ValueKind == JsonValueKind.Undefined)
+        {
+            return new ChunkEdits();
+        }
+
+        if (element.ValueKind != JsonValueKind.Object)
+        {
+            throw new ProtocolMessageException(path, "expected an object");
+        }
+
+        var value = new ChunkEdits();
+        if (element.TryGetProperty("worldId", out var worldIdElement))
+        {
+            value.WorldId = ReadString(worldIdElement, path + ".worldId");
+        }
+
+        if (element.TryGetProperty("chunkX", out var chunkXElement))
+        {
+            value.ChunkX = ReadInt32(chunkXElement, path + ".chunkX");
+        }
+
+        if (element.TryGetProperty("chunkZ", out var chunkZElement))
+        {
+            value.ChunkZ = ReadInt32(chunkZElement, path + ".chunkZ");
+        }
+
+        if (element.TryGetProperty("reset", out var resetElement))
+        {
+            value.Reset = ReadBool(resetElement, path + ".reset");
+        }
+
+        if (element.TryGetProperty("fromSeq", out var fromSeqElement))
+        {
+            value.FromSeq = ReadUInt32(fromSeqElement, path + ".fromSeq");
+        }
+
+        if (element.TryGetProperty("lastSeq", out var lastSeqElement))
+        {
+            value.LastSeq = ReadUInt32(lastSeqElement, path + ".lastSeq");
+        }
+
+        if (element.TryGetProperty("compactedThrough", out var compactedThroughElement))
+        {
+            value.CompactedThrough = ReadUInt32(compactedThroughElement, path + ".compactedThrough");
+        }
+
+        if (element.TryGetProperty("ops", out var opsElement))
+        {
+            value.Ops = ReadEditOpArray4096(opsElement, path + ".ops");
+        }
+
+        return value;
+    }
+
     private static ComponentBlob[] ReadComponentBlobArray64(JsonElement element, string path)
     {
         if (element.ValueKind != JsonValueKind.Array)
@@ -7946,6 +9548,30 @@ public static class ProtocolJson
         foreach (var item in element.EnumerateArray())
         {
             items[index] = ReadGameErrorParam(item, path + "[" + index + "]");
+            index++;
+        }
+
+        return items;
+    }
+
+    private static int[] ReadInt32Array4225(JsonElement element, string path)
+    {
+        if (element.ValueKind != JsonValueKind.Array)
+        {
+            throw new ProtocolMessageException(path, "expected an array");
+        }
+
+        int length = element.GetArrayLength();
+        if (length > 4225)
+        {
+            throw new ProtocolMessageException(path, length + " items exceed the limit of 4225");
+        }
+
+        var items = new int[length];
+        int index = 0;
+        foreach (var item in element.EnumerateArray())
+        {
+            items[index] = ReadInt32(item, path + "[" + index + "]");
             index++;
         }
 
@@ -8258,6 +9884,54 @@ public static class ProtocolJson
         foreach (var item in element.EnumerateArray())
         {
             items[index] = ReadCriticalOutput(item, path + "[" + index + "]");
+            index++;
+        }
+
+        return items;
+    }
+
+    private static ChunkWant[] ReadChunkWantArray32(JsonElement element, string path)
+    {
+        if (element.ValueKind != JsonValueKind.Array)
+        {
+            throw new ProtocolMessageException(path, "expected an array");
+        }
+
+        int length = element.GetArrayLength();
+        if (length > 32)
+        {
+            throw new ProtocolMessageException(path, length + " items exceed the limit of 32");
+        }
+
+        var items = new ChunkWant[length];
+        int index = 0;
+        foreach (var item in element.EnumerateArray())
+        {
+            items[index] = ReadChunkWant(item, path + "[" + index + "]");
+            index++;
+        }
+
+        return items;
+    }
+
+    private static ChunkRef[] ReadChunkRefArray512(JsonElement element, string path)
+    {
+        if (element.ValueKind != JsonValueKind.Array)
+        {
+            throw new ProtocolMessageException(path, "expected an array");
+        }
+
+        int length = element.GetArrayLength();
+        if (length > 512)
+        {
+            throw new ProtocolMessageException(path, length + " items exceed the limit of 512");
+        }
+
+        var items = new ChunkRef[length];
+        int index = 0;
+        foreach (var item in element.EnumerateArray())
+        {
+            items[index] = ReadChunkRef(item, path + "[" + index + "]");
             index++;
         }
 

@@ -24,6 +24,7 @@ import type { ParticleVertexStage } from "../seams.ts";
 import type { Texture, Tsl, TslNode } from "../three_types.ts";
 import { buildDetailNodes, type DetailContext } from "./detail/detail_node.ts";
 import { oklabNodes } from "./oklab_nodes.ts";
+import { periodicPosition } from "./periodic.ts";
 import { INSTANCE_TINT_ATTRIBUTE } from "../generated/generated_attributes.ts";
 import { TOY_BIND_POSITION_ATTRIBUTE } from "./toy_attributes.ts";
 
@@ -272,8 +273,9 @@ function placeholderChecker(
   m: ToyMaterialUniforms,
   lab: ReturnType<typeof oklabNodes>,
 ): TslNode {
-  const { floor, fract, positionWorld, vec3 } = tsl;
-  const cell = floor(positionWorld.div(PLACEHOLDER_CHECKER_M));
+  const { floor, fract, vec3 } = tsl;
+  // Wrapped on the Floating Origin tile (M13 §6.4): 4096 cells per tile keep the parity.
+  const cell = floor(periodicPosition(tsl, tsl.positionWorld).div(PLACEHOLDER_CHECKER_M));
   const parity = fract(cell.x.add(cell.y).add(cell.z).mul(0.5)).mul(2);
   const baseLab = lab.toOklab(m.baseColor);
   const accentLab = lab.toOklab(m.accentColor);

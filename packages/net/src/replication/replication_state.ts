@@ -19,6 +19,7 @@ import {
   type World,
 } from "@toyart/core";
 import type {
+  ChunkEdits,
   Correction,
   EditOps,
   EntityMessageDelivery,
@@ -55,7 +56,7 @@ export type QueuedMessage =
   /** A Welcome: the server's baseline of this client was reset (resume or new connection). */
   | { readonly kind: "welcome" }
   | { readonly kind: "ownership"; readonly changed: OwnershipChanged }
-  | { readonly kind: "editOps"; readonly editOps: EditOps }
+  | { readonly kind: "editOps"; readonly editOps: EditOps | ChunkEdits }
   | { readonly kind: "entityMessage"; readonly delivery: EntityMessageDelivery }
   | { readonly kind: "levelChange" }
   | { readonly kind: "levelStart"; readonly start: LevelStart };
@@ -241,8 +242,8 @@ export class ReplicationState {
   pendingSpawn: NetTransform | null = null;
   /** Between `LevelChange` and `LevelStart`: no owned updates (M10 §11.2). */
   levelPaused = false;
-  /** EditOps waiting until the Room's Level is the current one. */
-  readonly pendingEditOps: EditOps[] = [];
+  /** EditOps (and, M13, ChunkEdits) waiting until the Room's Level is the current one. */
+  readonly pendingEditOps: (EditOps | ChunkEdits)[] = [];
   /** Stable IDs warned about with TAE8115. */
   readonly warnedStableIds = new Set<string>();
   /** Edit ops warned about with TAE8116 (world, Chunk and seq). */

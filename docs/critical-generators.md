@@ -178,8 +178,8 @@ tests the same way.
 ## Cache and hosting
 
 Results are cached per (Game World, Chunk, Recipe, step) in the `critical_data` table; a hit needs
-the same Generator, version, seed and input hash. On start the server deletes rows of Generator
-versions that are no longer registered. Options under `ToyArt:Generation`: `Workers` (default half
+the same Generator, version, seed and input hash. On start the server deletes rows whose
+(Generator, version) pair is no longer registered. Options under `ToyArt:Generation`: `Workers` (default half
 the cores, 1..4), `Cache`, `LiveDebounce` (300 ms), `StepTimeout` (10 s, TAE8947) and
 `MaxPayloadBytes` (65536, TAE8945). Rule Handlers read the Room's Critical Data through
 `context.Critical` (`TryGetHeight`, `Objects`, `TryGetLayoutCell`); code that generates ahead of
@@ -195,6 +195,35 @@ within a second. Only Project editors may preview (TAE8948). Cosmetic overrides 
 the editing client only. Saving the Level ends the preview: the Room uses the saved setting from
 then on.
 
+## Open Worlds: pins and upgrades
+
+In an Open World ([open-worlds.md](open-worlds.md)) the Level Recipe runs per Chunk, for every
+Chunk a Player needs, through the same service, cache and Golden-Hashed Generators. Chunks are
+generated on demand with priority `Now` for the simulate ring and `Ahead` otherwise.
+
+- **Versions side by side.** The registry keys Generators by (name, version): register
+  `terrain@1` and `terrain@2` together (a second registration of the same pair fails with
+  TAE8942). The catalog (`schemas/critical-generators.json`, `GET /api/critical-generators`) lists
+  every registered version; `Latest(name)` is what a Recipe step without a pin gets.
+- **Generator pins** (ADR 0090). The first generation in an Open World Game World records the
+  version of every critical step in `world_generator_pins`. Every later Chunk uses its own
+  `chunk_generator_pins` row, else the world pin, else the Recipe's version (a step added to the
+  Recipe later is pinned when first used). So bumping a Generator Version, or a Recipe naming the
+  new version, never changes an existing Open World: old and new Chunks keep meeting without seams.
+  A pinned version that is not registered any more fails the Chunk with TAE8955; never unregister a
+  version a live world uses. Rooms on plain Levels do not pin.
+- **Upgrades are explicit.** `POST /api/worlds/{worldId}/upgrade` (Project editors), the editor's
+  World Map "Upgrade" button or `IOpenWorlds.UpgradeAsync(worldId, chunks)` moves the chosen
+  Chunks (or every generated Chunk) to the Recipe's current versions: it writes their Chunk pins,
+  regenerates them, increments their revision and pushes the new `CriticalData` to subscribers.
+  Clients reapply the Chunk's Edit Layer, so terrain sculpting survives as deltas on the new
+  heights. Failures are collected per Chunk (TAE8960).
+- **Content pins.** A Room captures its Level and resolved Recipe revisions when it starts; Recipe
+  edits reach a running Open World only through Live Preview or an upgrade, and new Rooms read the
+  latest content.
+- Upgrade a Chunk's neighbours with it: an upgraded Chunk next to a pinned one may show a seam
+  when the new version's noise differs.
+
 ## Errors
 
 | Code    | When                                                              |
@@ -205,7 +234,7 @@ then on.
 | TAE7919 | an override names no step or param                                |
 | TAE8119 | a Critical Data payload does not decode                           |
 | TAE8120 | a preview timed out, was refused or the Room was left             |
-| TAE8942 | two Critical Generators with one name                             |
+| TAE8942 | two Critical Generators with one name and version                 |
 | TAE8943 | a payload type or tag without a registered formatter              |
 | TAE8944 | the Level Recipe is missing or invalid for the server             |
 | TAE8945 | a payload failed validation or is too large                       |
@@ -213,6 +242,8 @@ then on.
 | TAE8947 | a step took longer than `StepTimeout`                             |
 | TAE8948 | a preview without Project editor rights                           |
 | TAE8949 | a preview for another Level than the Room's                       |
+| TAE8955 | an Open World Chunk's pinned Generator Version is not registered  |
+| TAE8960 | an Open World Chunk upgrade failed                                |
 | TAE9021 | no Critical Data (offline, `CriticalUnavailable` or none in time) |
 | TAE9022 | the ground hold timed out                                         |
 | TAE9023 | `game.critical.preview` offline                                   |

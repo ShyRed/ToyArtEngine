@@ -246,6 +246,8 @@ The codes TAE8501–TAE8941 are listed in [docs/errors.md](../../../docs/errors.
 | `GET /api/projects/{projectId}/blobs/sha256-{hex}`           | `ProjectViewer`      | content-addressed bytes, cached immutably                                                 |
 | `DELETE /api/projects/{projectId}/assets/{assetId}`          | `ProjectEditor`      | 204; the blob goes when nothing else references it                                        |
 | `GET /ws`                                                    | anonymous (`Hello`)  | WebSocket; foreign `Origin` 403 **TAE8901**; no upgrade or subprotocol 400 **TAE8903**    |
+| `GET /api/worlds/{worldId}/chunks`                           | `ProjectEditor`      | every generated, edited or loaded Chunk of an Open World with state, revision, versions   |
+| `POST /api/worlds/{worldId}/upgrade`                         | `ProjectEditor`      | `{ chunks: [{ x, z }] \| null }` → `{ upgraded, failed, errors }`; unknown id 404 TAE8950 |
 
 A session answer is `{ "accessToken", "expiresIn", "account": { "id", "displayName", "username",
 "guest", "roles", "createdAt", "lastSeenAt" } }`. Access tokens travel only in
@@ -350,6 +352,56 @@ of at most 64 characters, and a Game error code longer than 16 characters travel
 the Game's code in the message. `GET /api/critical-generators` lists the catalog. Guide:
 [docs/critical-generators.md](../../../docs/critical-generators.md).
 
+## Open Worlds (M13)
+
+A Level with `settings.openWorld` (`LevelInfo.OpenWorld`) is hosted by one shared **Open World
+Room** (`RoomInfo.openWorld`, seat limit `MaxPlayersPerWorld`, 64; join, quick join and create all
+land there; Level changes refused with TAE8958). Guide:
+[docs/open-worlds.md](../../../docs/open-worlds.md).
+
+- **Chunk slots** (`OpenWorld/Internal/`): Loading → Active ⇄ Idle → evicted after
+  `OpenWorld:ChunkEvictAfter`. A slot loads its Edit Layer and persistent Entities on a background
+  task (`IWorldStore.LoadChunkAsync`) and its Critical Data through the generation service with the
+  world's pinned Generator Versions; both arrive as Room commands, so the Room thread never touches
+  SQLite or generates. A failed load is TAE8959.
+- **Chunk requests** (`ChunkRequest`, `ChunkRelease`): checked per want against the bounds
+  (TAE8956), the member's server-known Chunk (low-detail radius + `RequestSlack`, TAE8962) and
+  `MaxQueuedRequests` (TAE8963); served `now` first, then nearest, at most
+  `MaxChunkRepliesPerTick` per member: `full` → `CriticalData` (unless the known revision is
+  current) and `ChunkEdits` plus a subscription, `low` → a 17 × 17 `ChunkSummary`.
+- **Edits** (`EditKitPiece` 112, `EditTerrain` 113, and `IEditLayers.Terrain`, `PlaceKitPiece`,
+  `RemoveKitPiece` for Rule Handlers): permission `OpenWorld:EditPermission` (TAE8951), quota
+  `EditsPerSecond` per Account (TAE8952), every touched Chunk Active (TAE8953), validation
+  (TAE8954); ops go to the Chunk's subscribers in the same Tick. Every `CompactEvery` ops the layer
+  is folded and the writer replaces the Chunk's rows in one transaction (TAE8957 on failure);
+  resync answers ops after the client's seq or the whole compacted layer.
+- **Generator pins** (`world_generator_pins`, `chunk_generator_pins`): the registry keys
+  Generators by (name, version); Open Worlds keep the versions of their first generation (TAE8955
+  when one is no longer registered). `IOpenWorlds` lists running Open Worlds, their Chunks and
+  upgrades Chunks to the Recipe's current versions (TAE8960 per failed Chunk).
+- **Bandwidth** (`Realtime:Bandwidth`): Snapshots are sent nearest first within a 16 KB/s token
+  bucket per member, Entities 3 or more Chunks away every `DistantUpdateInterval` (4) Ticks. Chunk
+  replies have their own bucket per member (`OpenWorld:ChunkBytesPerSecond`, 128 KiB/s).
+
+| `ToyArt:OpenWorld` key   | Default    | Meaning                                                               |
+| ------------------------ | ---------- | --------------------------------------------------------------------- |
+| `ChunkEvictAfter`        | `00:02:00` | Idle time before a Chunk slot is evicted (at least 1 s)               |
+| `ActivationRadius`       | `1`        | Chunks around each Player Character kept Active (0..4)                |
+| `RequestSlack`           | `1`        | Chunks allowed beyond the low-detail radius (0..4)                    |
+| `MaxQueuedRequests`      | `32`       | Queued Chunk wants per connection (1..1024)                           |
+| `ChunkBytesPerSecond`    | `131072`   | Chunk reply bytes per member and second, own bucket (16384..16777216) |
+| `MaxChunkRepliesPerTick` | `4`        | Chunk replies per member per Tick (1..64)                             |
+| `CompactEvery`           | `256`      | New ops per Chunk between compactions (at least 16)                   |
+| `EditPermission`         | `Players`  | `Players`, `Editors` (Project editors) or `None`                      |
+| `EditsPerSecond`         | `10`       | Edits per Account per second, burst equal to the rate (0 = unlimited) |
+| `MaxBrushRadius`         | `32`       | Largest terrain brush radius in m (0.25..32)                          |
+
+Invalid values stop the server with TAE8961. HTTP (policy `ProjectEditor`):
+`GET /api/worlds/{worldId}/chunks` and `POST /api/worlds/{worldId}/upgrade`; an unknown or
+non-Open-World id is 404 TAE8950. Metrics: `toyart.openworld.chunks`, `.chunk_loads`, `.evictions`,
+`.requests`, `.edits`, `.compactions`, `toyart.realtime.bandwidth.deferred`,
+`toyart.realtime.bytes_sent`; log category `ToyArtEngine.OpenWorld`.
+
 ## Persistence, Saves and graceful shutdown (M10)
 
 A Room's Game World id is its Level key (`Persistence:Scope = Level`). When a Room opens or changes
@@ -388,6 +440,12 @@ Migration `0002_persistence.sql` adds three tables (repositories `WorldEntityRep
 
 Component blobs are stored by Component name as MessagePack arrays of `[name, bytes]`. Removing an
 Account removes its Player saves; Edit ops keep their content with the author cleared.
+
+Migration `0004_open_world.sql` (M13) adds `edit_chunks` (per Chunk: last seq, `compacted_through`,
+op count, critical revision), `world_generator_pins` (world, step → Generator and version) and
+`chunk_generator_pins` (world, Chunk, step → version). `terrain` and `kitPiece` ops store their
+payload in `components` as `["$terrain", bytes]` / `["$kitPiece", bytes]` (names starting with `$`
+are reserved for the engine).
 
 ## Security headers and rate limits
 

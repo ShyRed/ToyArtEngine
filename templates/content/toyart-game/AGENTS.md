@@ -113,6 +113,17 @@ look. The client uses only the engine's public API: `@toyart/engine`, `@toyart/e
   integer math only and are registered with `AddCriticalGenerator<T>()`. Read the Level's data
   through `game.critical` (client) and `context.Critical` (Rule Handlers). Such a Level needs the
   server; offline it has no ground (TAE9021).
+- **Open Worlds.** A generated Level with `settings.openWorld` (`level.openworld` uses
+  `content/recipes/openworld.meadow.recipe.json`) streams: the server generates its Level Recipe
+  per Chunk and hosts one shared Open World Room; each client builds the Chunks in its Streaming
+  Rings (`rings.simulate` 1, `render` 3, `lowDetail` 6 by default; optional `bounds` and
+  `seaLevel`). Read it through `game.openWorld` (`chunk`, `stats`, `whenSettled`, `teleport`).
+  Players build and sculpt only through `game.openWorld.editKitPiece` / `editTerrain` (server
+  checked: `ToyArt:OpenWorld:EditPermission`, `EditsPerSecond`); Rule Handlers use
+  `context.Room.Edits.Terrain`, `PlaceKitPiece` and `RemoveKitPiece`. Never read absolute float
+  positions in procedural shaders or seeds (use Chunk Keys and Chunk-local positions: the Floating
+  Origin Recenters every kilometre), and never unregister a Generator Version an Open World is
+  pinned to (TAE8955).
 - **Do not edit generated files:** `client/.toyart/`, `client/dist/`, `client/content/schemas/`,
   `client/content/assets.manifest.json`, and the `@toyart/*` and engine npm entries of
   `client/deno.json` (Client Sync rewrites them on an engine upgrade; your own entries stay).

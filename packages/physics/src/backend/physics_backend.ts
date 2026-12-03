@@ -161,6 +161,11 @@ export interface PhysicsBackend {
   step(): void;
   settle(): void;
   reset(): void;
+  /**
+   * Since M13 (§8.4): freeze a dynamic body (asleep, every axis locked, velocities zeroed) or
+   * unfreeze it (its Axis Locks restored, woken). False when the Entity has no dynamic body.
+   */
+  setFrozen(entity: EntityId, frozen: boolean): boolean;
   /** Translate every body and static collider by `delta` (Floating Origin, §7.2). */
   shiftOrigin(delta: Readonly<Vec3>): void;
   /** false when asleep. */

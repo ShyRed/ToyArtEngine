@@ -197,6 +197,20 @@ edge skirts and per-vertex material splat from a terrain output (TAE7917 without
 runtime Component `criticalInput` (`chunkX`, `chunkZ`, `revision`) marks a `recipe` or `kitGrid`
 Entity built from Critical Data. Guide: [docs/critical-generators.md](../../docs/critical-generators.md).
 
+## Open Worlds (M13)
+
+- **`criticalInput` v2** adds `detail: "full" | "low"` (default `"full"`, with a migration). A
+  `low` Recipe Entity of a low-detail Chunk runs only its `terrainDressing` steps, from the 17 × 17
+  Chunk Summary, and skips every scatter, plant, rock and Kit step.
+- **`context.lod`** (`0 | 1 | 2`, default 0, REN-19): `plant`, `rock` and `terrainDressing` make
+  simpler meshes at higher levels (fewer segments, lower subdivision, every 4th terrain sample at
+  2); other Generators ignore it. The mesh cache key includes it. Render Chunks two or more from the
+  ring centre run with `lod = 1`, low-detail Chunks with `lod = 2`.
+- **Job timing.** The Generation Pool reports per-job worker time (`game.generation.stats().jobMs`);
+  `game.openWorld.stats().generation` reads it (the M13 budget is 8 ms per Chunk).
+- **Large coordinates** (PROC-18). Seed from Chunk Keys and Chunk-local positions, never from
+  absolute float positions; shader-side patterns use render's periodic helpers.
+
 ## Responsibilities
 
 - Building blocks and meshes: kit pieces, rocks, plants and houses via simple grammars.

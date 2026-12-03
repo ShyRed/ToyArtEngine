@@ -88,7 +88,22 @@ export interface RecipeInput {
    * Data by step id; absent offline and for Recipes that are not a Level Recipe.
    */
   readonly critical?: Readonly<Record<string, CriticalOutputData>>;
+  /**
+   * Mesh level of detail for Cosmetic Generators (M13 §10.2): 0 full (default), 1 reduced, 2
+   * lowest. `plant`, `rock` and `terrainDressing` honour it; other Generators ignore it. Placed
+   * Recipes inherit it; mesh keys of lod 1 and 2 carry it (`<recipe>#<seed>@lod<n>`).
+   */
+  readonly lod?: MeshLod;
+  /**
+   * `"low"` (M13 §8.3): only the Recipe's `terrainDressing` steps run, with lod 2, from a Chunk
+   * Summary; every other step (scatter, plants, rocks, Kit steps, critical steps) is skipped.
+   * Default `"full"`.
+   */
+  readonly detail?: "full" | "low";
 }
+
+/** A mesh level of detail: 0 full, 1 reduced, 2 lowest (M13 §10.2). */
+export type MeshLod = 0 | 1 | 2;
 
 /** Output of a `decorScatter` step: Poisson-disc points with a density rank each. */
 export interface ScatterPoints {

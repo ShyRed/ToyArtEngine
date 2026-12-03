@@ -57,6 +57,10 @@ import {
   type GenerationAutomationMember,
 } from "./automation_generation.ts";
 import { createCriticalAutomation, type CriticalAutomationMember } from "./automation_critical.ts";
+import {
+  createOpenWorldAutomation,
+  type OpenWorldAutomationMember,
+} from "./automation_open_world.ts";
 import type { EditorControlInternal } from "./editor/editor_control.ts";
 import { engineErrors } from "./engine_errors.ts";
 import type { GameBase, GameState } from "./game.ts";
@@ -106,7 +110,8 @@ export interface ToyArtAutomation
     RoomAutomationMember,
     EditorAutomationMember,
     GenerationAutomationMember,
-    CriticalAutomationMember {
+    CriticalAutomationMember,
+    OpenWorldAutomationMember {
   /** API version; bumps on breaking changes. */
   readonly version: 1;
   /** A JSON snapshot: ready, lifecycle state, paused, Tick, Frame, time scale, backend, Entity count, fps. */
@@ -395,6 +400,7 @@ export function createAutomation(host: AutomationHost): ToyArtAutomation {
     ...createEditorAutomation(host),
     ...createGenerationAutomation(host, guard),
     ...createCriticalAutomation(host, guard),
+    ...createOpenWorldAutomation(host, guard),
   };
   return automation;
 }

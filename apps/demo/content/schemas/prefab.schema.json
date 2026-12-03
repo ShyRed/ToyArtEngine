@@ -143,6 +143,9 @@
         "tweens": {
           "$ref": "#/$defs/component.tweens"
         },
+        "water": {
+          "$ref": "#/$defs/component.water"
+        },
         "windupMouse": {
           "$ref": "#/$defs/component.windupMouse"
         }
@@ -3268,6 +3271,81 @@
         }
       }
     },
+    "component.water": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A stylized toon water surface (REN-17).",
+      "properties": {
+        "bandDepth": {
+          "type": "number",
+          "description": "Water depth per colour band. Unit: m.",
+          "maximum": 50,
+          "minimum": 0.1
+        },
+        "deepColor": {
+          "type": "string",
+          "description": "Colour of the deepest band.",
+          "pattern": "^#[0-9A-Fa-f]{6}$"
+        },
+        "depthBands": {
+          "type": "integer",
+          "description": "Flat colour bands by depth.",
+          "maximum": 6,
+          "minimum": 1
+        },
+        "foamColor": {
+          "type": "string",
+          "description": "Colour of the foam lines.",
+          "pattern": "^#[0-9A-Fa-f]{6}$"
+        },
+        "foamWidth": {
+          "type": "number",
+          "description": "Foam where the water is shallower than this. Unit: m.",
+          "maximum": 5,
+          "minimum": 0
+        },
+        "followCamera": {
+          "type": "boolean",
+          "description": "Snaps to the 64 m grid under the camera (a sea)."
+        },
+        "reflections": {
+          "description": "\"auto\": a sky Fresnel reflection on the high Quality Preset; \"off\": none.",
+          "enum": [
+            "auto",
+            "off"
+          ]
+        },
+        "shallowColor": {
+          "type": "string",
+          "description": "Colour of the shallowest band.",
+          "pattern": "^#[0-9A-Fa-f]{6}$"
+        },
+        "size": {
+          "type": "number",
+          "description": "Square edge. Unit: m.",
+          "maximum": 4096,
+          "minimum": 1
+        },
+        "waveHeight": {
+          "type": "number",
+          "description": "Unit: m.",
+          "maximum": 2,
+          "minimum": 0
+        },
+        "waveLength": {
+          "type": "number",
+          "description": "Unit: m.",
+          "maximum": 256,
+          "minimum": 0.5
+        },
+        "waveSpeed": {
+          "type": "number",
+          "description": "Unit: m/s.",
+          "maximum": 10,
+          "minimum": 0
+        }
+      }
+    },
     "component.windupMouse": {
       "type": "object",
       "additionalProperties": false,
@@ -3778,6 +3856,16 @@
           "anyOf": [
             {
               "$ref": "#/$defs/patch.tweens"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "water": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.water"
             },
             {
               "type": "null"
@@ -6917,6 +7005,81 @@
         }
       }
     },
+    "patch.water": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A stylized toon water surface (REN-17).",
+      "properties": {
+        "bandDepth": {
+          "type": "number",
+          "description": "Water depth per colour band. Unit: m.",
+          "maximum": 50,
+          "minimum": 0.1
+        },
+        "deepColor": {
+          "type": "string",
+          "description": "Colour of the deepest band.",
+          "pattern": "^#[0-9A-Fa-f]{6}$"
+        },
+        "depthBands": {
+          "type": "integer",
+          "description": "Flat colour bands by depth.",
+          "maximum": 6,
+          "minimum": 1
+        },
+        "foamColor": {
+          "type": "string",
+          "description": "Colour of the foam lines.",
+          "pattern": "^#[0-9A-Fa-f]{6}$"
+        },
+        "foamWidth": {
+          "type": "number",
+          "description": "Foam where the water is shallower than this. Unit: m.",
+          "maximum": 5,
+          "minimum": 0
+        },
+        "followCamera": {
+          "type": "boolean",
+          "description": "Snaps to the 64 m grid under the camera (a sea)."
+        },
+        "reflections": {
+          "description": "\"auto\": a sky Fresnel reflection on the high Quality Preset; \"off\": none.",
+          "enum": [
+            "auto",
+            "off"
+          ]
+        },
+        "shallowColor": {
+          "type": "string",
+          "description": "Colour of the shallowest band.",
+          "pattern": "^#[0-9A-Fa-f]{6}$"
+        },
+        "size": {
+          "type": "number",
+          "description": "Square edge. Unit: m.",
+          "maximum": 4096,
+          "minimum": 1
+        },
+        "waveHeight": {
+          "type": "number",
+          "description": "Unit: m.",
+          "maximum": 2,
+          "minimum": 0
+        },
+        "waveLength": {
+          "type": "number",
+          "description": "Unit: m.",
+          "maximum": 256,
+          "minimum": 0.5
+        },
+        "waveSpeed": {
+          "type": "number",
+          "description": "Unit: m/s.",
+          "maximum": 10,
+          "minimum": 0
+        }
+      }
+    },
     "patch.windupMouse": {
       "type": "object",
       "additionalProperties": false,
@@ -7414,6 +7577,16 @@
             }
           ]
         },
+        "water": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.water"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "windupMouse": {
           "anyOf": [
             {
@@ -7863,6 +8036,16 @@
             }
           ]
         },
+        "water": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.water"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "windupMouse": {
           "anyOf": [
             {
@@ -8011,6 +8194,9 @@
         },
         "tweens": {
           "$ref": "#/$defs/component.tweens"
+        },
+        "water": {
+          "$ref": "#/$defs/component.water"
         },
         "windupMouse": {
           "$ref": "#/$defs/component.windupMouse"
@@ -8485,6 +8671,16 @@
           "anyOf": [
             {
               "$ref": "#/$defs/patch.tweens"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "water": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.water"
             },
             {
               "type": "null"

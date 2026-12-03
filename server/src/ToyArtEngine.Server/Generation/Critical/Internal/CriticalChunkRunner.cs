@@ -69,7 +69,7 @@ internal sealed class CriticalChunkRunner
         IReadOnlyList<PlannedStep> plan;
         try
         {
-            plan = CriticalStepPlanner.Plan(_recipes.Get(request.Recipe), request, _generators);
+            plan = CriticalStepPlanner.Plan(request.PinnedRecipe ?? _recipes.Get(request.Recipe), request, _generators);
         }
         catch (CriticalGenerationException exception)
         {

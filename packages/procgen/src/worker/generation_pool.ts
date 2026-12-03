@@ -36,6 +36,21 @@ export interface GenerationPoolOptions {
   readonly workerGenerators?: readonly string[];
   /** For inline runs and to resolve recipe jobs. */
   readonly generators: GeneratorRegistry;
+  /**
+   * Clock of inline job timing and of worker replies without their own `ms`, in ms. Default
+   * `performance.now`.
+   */
+  readonly now?: () => number;
+}
+
+/** Per-job generation time of a pool (M13 §8.6): worker time, or inline time. */
+export interface GenerationJobTiming {
+  /** Milliseconds of the last finished job (0 before the first). */
+  readonly last: number;
+  /** Largest job time since start (or the last {@link GenerationPool.resetJobMs}). */
+  readonly max: number;
+  /** Jobs timed (finished in a worker or inline, failed ones included; cancelled ones not). */
+  readonly jobs: number;
 }
 
 /** Options of one {@link GenerationPool.run}. */
@@ -50,6 +65,13 @@ export interface GenerationRunOptions {
    * caller's arrays are detached afterwards, so pass only arrays made for this job. Default false.
    */
   readonly transfer?: boolean;
+  /**
+   * Called once with the job's worker time (or inline time) in ms when it finishes, failed jobs
+   * included, cancelled ones not (M13 §8.6). `warm` is false for the first job of its Recipe or
+   * Generator (`merge` for merges) on its worker (or inline): that one pays the JIT and the lazily
+   * built tables, so `warmMaxMs` leaves it out.
+   */
+  readonly onTimed?: (ms: number, warm: boolean) => void;
 }
 
 /** The pool of generation workers. */
@@ -67,6 +89,10 @@ export interface GenerationPool {
   readonly size: number;
   /** Resolves when nothing is pending. */
   whenIdle(): Promise<void>;
+  /** Per-job worker time of the jobs run so far (M13 §8.6); a live view. */
+  readonly jobMs: Readonly<GenerationJobTiming>;
+  /** Restarts {@link jobMs} (`max` and `jobs` back to 0). */
+  resetJobMs(): void;
   /** Terminates the workers; pending jobs reject with AbortError; later run() fails TAE7911. */
   dispose(): void;
 }
@@ -78,6 +104,7 @@ interface Entry {
   readonly group: string | undefined;
   readonly inline: boolean;
   readonly transfer: boolean;
+  readonly onTimed: ((ms: number, warm: boolean) => void) | undefined;
   readonly resolve: (result: GenerationResult) => void;
   readonly reject: (error: unknown) => void;
   settled: boolean;
@@ -87,6 +114,17 @@ interface Entry {
 interface Slot {
   readonly worker: Worker;
   running: Entry | null;
+  /** When the running job was posted (main-thread clock), for replies without `ms`. */
+  startedAt: number;
+  /** Job keys ({@link timingKeyOf}) this worker has run: a later job of the same key is warm. */
+  readonly ran: Set<string>;
+}
+
+/** The key whose first job on a worker is cold: the Recipe, the Generator, or `merge`. */
+function timingKeyOf(job: GenerationJob): string {
+  if (job.kind === "recipe") return `recipe:${job.recipe}`;
+  if (job.kind === "generator") return `generator:${job.generator}`;
+  return "merge";
 }
 
 const log = getLogger("procgen");
@@ -122,6 +160,22 @@ export function createGenerationPool(options: GenerationPoolOptions): Generation
   let inlineTimer: ReturnType<typeof setTimeout> | undefined;
   let disposed = false;
   let warnedInline = false;
+  const now = options.now ?? (() => performance.now());
+  const timing = { last: 0, max: 0, jobs: 0 };
+
+  /** Job keys run inline (the inline runner counts as one worker for warmth). */
+  const inlineRan = new Set<string>();
+
+  function record(entry: Entry, ran: Set<string>, ms: number): void {
+    const value = Number.isFinite(ms) && ms > 0 ? ms : 0;
+    timing.last = value;
+    if (value > timing.max) timing.max = value;
+    timing.jobs++;
+    const key = timingKeyOf(entry.job);
+    const warm = ran.has(key);
+    ran.add(key);
+    entry.onTimed?.(value, warm);
+  }
 
   const pendingCount = () => queue.length + running;
 
@@ -194,9 +248,13 @@ export function createGenerationPool(options: GenerationPoolOptions): Generation
         notifyIdle();
         return;
       }
+      const start = now();
       try {
-        finish(entry, { result: runGenerationJob(entry.job, options.generators) });
+        const result = runGenerationJob(entry.job, options.generators);
+        record(entry, inlineRan, now() - start);
+        finish(entry, { result });
       } catch (error) {
+        record(entry, inlineRan, now() - start);
         const code = (error as { code?: string }).code ?? "";
         finish(entry, { error: failure(entry, code, (error as Error).message ?? "", error) });
       }
@@ -207,12 +265,13 @@ export function createGenerationPool(options: GenerationPoolOptions): Generation
     const idle = slots.find((slot) => slot.running === null);
     if (idle !== undefined) return idle;
     if (slots.length >= size) return null;
-    const slot: Slot = { worker: createWorker(), running: null };
+    const slot: Slot = { worker: createWorker(), running: null, startedAt: 0, ran: new Set() };
     slot.worker.onmessage = (event: MessageEvent<GenerationResponse>) => {
       const entry = slot.running;
       if (entry === null || entry.id !== event.data.id) return;
       slot.running = null;
       const data = event.data;
+      record(entry, slot.ran, typeof data.ms === "number" ? data.ms : now() - slot.startedAt);
       if ("result" in data) finish(entry, { result: data.result });
       else finish(entry, { error: failure(entry, data.error.code, data.error.message) });
     };
@@ -256,6 +315,7 @@ export function createGenerationPool(options: GenerationPoolOptions): Generation
       }
       queue.splice(i, 1);
       slot.running = entry;
+      slot.startedAt = now();
       running++;
       try {
         const transfer = entry.transfer ? collectTransferables(entry.job) : [];
@@ -296,6 +356,7 @@ export function createGenerationPool(options: GenerationPoolOptions): Generation
           group: runOptions.group,
           inline: needsInline(job),
           transfer: runOptions.transfer ?? false,
+          onTimed: runOptions.onTimed,
           resolve,
           reject,
           settled: false,
@@ -321,6 +382,12 @@ export function createGenerationPool(options: GenerationPoolOptions): Generation
       return pendingCount();
     },
     size,
+    jobMs: timing,
+    resetJobMs() {
+      timing.last = 0;
+      timing.max = 0;
+      timing.jobs = 0;
+    },
     whenIdle() {
       if (pendingCount() === 0) return Promise.resolve();
       return new Promise<void>((resolve) => idleWaiters.push(resolve));

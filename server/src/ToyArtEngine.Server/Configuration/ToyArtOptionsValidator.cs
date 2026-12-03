@@ -23,7 +23,7 @@ internal sealed partial class ToyArtOptionsValidator(IHostEnvironment environmen
     public const int MinSigningKeyBytes = 32;
 
     /// <inheritdoc/>
-    /// <exception cref="ToyArtException">TAE8503 listing every problem.</exception>
+    /// <exception cref="ToyArtException">TAE8503 listing every problem; then TAE8961 for the <c>OpenWorld</c> section (M13 §11.3).</exception>
     public ValidateOptionsResult Validate(string? name, ToyArtOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
@@ -32,6 +32,12 @@ internal sealed partial class ToyArtOptionsValidator(IHostEnvironment environmen
         {
             // A ToyArtException (not an OptionsValidationException) so startup fails with the TAE code (S6).
             throw ServerErrors.InvalidServerOptions(problems.Select(problem => $"- {problem.Path}: {problem.Message}"));
+        }
+
+        var openWorldProblems = OpenWorldOptionsValidation.Collect(options);
+        if (openWorldProblems.Count > 0)
+        {
+            throw ServerErrors.InvalidOpenWorldOptions(openWorldProblems.Select(problem => $"- {problem.Path}: {problem.Message}"));
         }
 
         return ValidateOptionsResult.Success;

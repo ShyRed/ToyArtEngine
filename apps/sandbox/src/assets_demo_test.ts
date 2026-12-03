@@ -20,7 +20,9 @@ import {
   formatDocument,
   type HeadlessGame,
   levelDocumentFromWorld,
+  levelFormat,
   type MeshMeta,
+  migrateDocument,
   setLogLevel,
 } from "@toyart/engine";
 import { sandboxProject } from "../toyart.project.ts";
@@ -109,7 +111,9 @@ Deno.test("saving the freshly loaded assets demo reproduces the committed file (
   try {
     const base = game.world.resource("level").document!;
     const saved = levelDocumentFromWorld(game.world, { base });
-    assertEquals(formatDocument(saved), await Deno.readTextFile(LEVEL_FILE));
+    // The committed file in the current Level format (one format behind differs only in formatVersion).
+    const committed = migrateDocument(levelFormat, JSON.parse(await Deno.readTextFile(LEVEL_FILE)));
+    assertEquals(formatDocument(saved), formatDocument(committed.body));
   } finally {
     game.stop();
   }

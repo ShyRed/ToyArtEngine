@@ -62,6 +62,7 @@ Deno.test("generation waits for and reports render's generatedContent Resource",
       applied: 4,
       batches: 3,
       instances: 120,
+      jobMs: { last: 0, max: 0, jobs: 0 },
     });
     assertEquals(game.automation.renderInfo().generated.visibleInstances, 72);
   } finally {

@@ -130,6 +130,9 @@
         },
         "tweens": {
           "$ref": "components/tweens.schema.json"
+        },
+        "water": {
+          "$ref": "components/water.schema.json"
         }
       },
       "required": [
@@ -554,6 +557,16 @@
             }
           ]
         },
+        "water": {
+          "anyOf": [
+            {
+              "$ref": "components/water.schema.json#/$defs/patch"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "$overrides": {
           "type": "object",
           "additionalProperties": {
@@ -966,6 +979,16 @@
               "type": "null"
             }
           ]
+        },
+        "water": {
+          "anyOf": [
+            {
+              "$ref": "components/water.schema.json#/$defs/patch"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
@@ -1365,6 +1388,16 @@
               "type": "null"
             }
           ]
+        },
+        "water": {
+          "anyOf": [
+            {
+              "$ref": "components/water.schema.json#/$defs/patch"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       }
     },
@@ -1492,6 +1525,9 @@
         },
         "tweens": {
           "$ref": "components/tweens.schema.json"
+        },
+        "water": {
+          "$ref": "components/water.schema.json"
         }
       },
       "required": [
@@ -1923,6 +1959,16 @@
           "anyOf": [
             {
               "$ref": "components/tweens.schema.json#/$defs/patch"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "water": {
+          "anyOf": [
+            {
+              "$ref": "components/water.schema.json#/$defs/patch"
             },
             {
               "type": "null"

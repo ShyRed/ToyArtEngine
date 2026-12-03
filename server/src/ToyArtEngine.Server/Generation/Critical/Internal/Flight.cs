@@ -30,7 +30,7 @@ internal sealed class Flight(string key, CriticalChunkRequest request, Cancellat
     /// <summary>True once the run finished (guarded by the service's lock).</summary>
     public bool Done { get; set; }
 
-    /// <summary>The in-flight sharing key: world, Chunk, Recipe, seed and the overrides sorted by key.</summary>
+    /// <summary>The in-flight sharing key: world, Chunk, Recipe, seed, the overrides and the version pins sorted by key.</summary>
     /// <param name="request">The request.</param>
     /// <returns>The key text.</returns>
     public static string KeyOf(CriticalChunkRequest request)
@@ -41,6 +41,11 @@ internal sealed class Flight(string key, CriticalChunkRequest request, Cancellat
         foreach (var (name, value) in request.Overrides.OrderBy(pair => pair.Key, StringComparer.Ordinal))
         {
             key.Append(name).Append('=').Append(value).Append('\n');
+        }
+
+        foreach (var (stepId, version) in (request.VersionPins ?? new Dictionary<string, int>()).OrderBy(pair => pair.Key, StringComparer.Ordinal))
+        {
+            key.Append(CultureInfo.InvariantCulture, $"@{stepId}={version}\n");
         }
 
         return key.ToString();

@@ -14,6 +14,10 @@
  * primitive gets its own outline hull target (a skinned primitive's hull is a `SkinnedMesh` bound to
  * the shared skeleton, `skinned_hulls.ts`).
  *
+ * Since M13 (REN-19, §10.2): nodes named `<name>_LOD1`/`<name>_LOD2` are LOD levels of their
+ * sibling `<name>`; the instance starts at level 0 (LOD nodes hidden) and `lod/model_lod.ts`
+ * switches levels per Frame.
+ *
  * @module
  */
 
@@ -25,6 +29,7 @@ import type { ToyMaterialEntry, ToyMaterials } from "../materials/toy_materials.
 import type { Hulls, HullTarget } from "../outline/hull_meshes.ts";
 import { isSkinnedMesh, type ModelMesh, type TraversableObject } from "../three_types_skinning.ts";
 import { materialFamilyOf, type ModelStyle } from "./model_slot.ts";
+import { createLodState, type LodNode, type LodState } from "../../lod/lod_groups.ts";
 
 /** A hull target whose role, policy and material change with the slot's style. */
 export type MutableHullTarget = { -readonly [K in keyof HullTarget]: HullTarget[K] };
@@ -48,6 +53,8 @@ export interface ModelInstance {
   readonly root: TraversableObject;
   readonly primitives: readonly ModelPrimitive[];
   readonly skinned: boolean;
+  /** Since M13: the imported LOD groups and the level drawn (no groups: never switches). */
+  readonly lod: LodState;
 }
 
 /** What instances are built with: the backend's materials and hulls, and hull target ids. */
@@ -109,7 +116,8 @@ export function createModelInstance(
     ctx.hulls.update(primitive.hull);
     primitives.push(primitive);
   }
-  return { asset, assetId, root, primitives, skinned: asset.skinned };
+  const lod = createLodState(root as unknown as LodNode);
+  return { asset, assetId, root, primitives, skinned: asset.skinned, lod };
 }
 
 /** Re-keys every primitive's material and hull after a style change (a new render object). */

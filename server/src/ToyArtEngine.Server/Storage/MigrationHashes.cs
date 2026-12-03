@@ -16,6 +16,8 @@ internal static class MigrationHashes
         ["0001_init.sql"] = "b2de6131915a6251a621bd2aed419b269208b271467ec34472ddf9160bfad4d4",
         ["0002_persistence.sql"] = "4dd7ac89a5cc7ac91c5bc0fe6947935d909bed6a215b4acd234748bae1d38cd7",
         ["0003_critical_cache.sql"] = "ea9c6aba12937f0169072850a3866959a234537faa6550e1fd0142235df61d02",
+        ["0004_open_world.sql"] = "724d3a277ddfde7ae7d3af177f64c71250029bdc6ebd40a2f5522914da0770d1",
+        ["0005_chunk_pin_generator.sql"] = "bdaeea12adb5eca861fa84a23a32dbcbcafe2ca2ad5156207d42fe9bec13850b",
     };
 
     /// <summary>The hash of a migration's text as pinned in <see cref="Expected"/>.</summary>

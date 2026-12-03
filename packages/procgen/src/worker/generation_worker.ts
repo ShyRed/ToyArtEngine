@@ -1,7 +1,8 @@
 /**
  * The worker side of the Generation Pool (M11 contract §7): `serveGenerationWorker` registers the
  * shipped Generators plus a Game's own, answers `{ id, job }` messages with `{ id, result }` or
- * `{ id, error }`, and transfers every typed-array buffer of a result.
+ * `{ id, error }` (both with `ms`, the job's worker time, M13 §8.6), and transfers every
+ * typed-array buffer of a result.
  *
  * @module
  */
@@ -30,8 +31,8 @@ export interface GenerationWorkerError {
 
 /** A message from a worker. */
 export type GenerationResponse =
-  | { readonly id: number; readonly result: GenerationResult }
-  | { readonly id: number; readonly error: GenerationWorkerError };
+  | { readonly id: number; readonly result: GenerationResult; readonly ms?: number }
+  | { readonly id: number; readonly error: GenerationWorkerError; readonly ms?: number };
 
 /** The `self` of a module worker, as far as this file uses it. */
 interface WorkerScope {
@@ -64,12 +65,14 @@ export function serveGenerationWorker(
     const { id, job } = event.data;
     let response: GenerationResponse;
     let transfer: ArrayBuffer[] = [];
+    // Worker time of the job (M13 §8.6, `jobMs`): infrastructure timing, never Generator input.
+    const start = performance.now();
     try {
       const result = runGenerationJob(job, registry);
-      response = { id, result };
+      response = { id, result, ms: performance.now() - start };
       transfer = collectTransferables(result);
     } catch (error) {
-      response = { id, error: workerErrorOf(error) };
+      response = { id, error: workerErrorOf(error), ms: performance.now() - start };
     }
     scope.postMessage(response, transfer);
   };

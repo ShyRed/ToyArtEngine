@@ -4,7 +4,8 @@
  * debounces; a due Chunk is rebuilt by `static_chunks.ts` (one merge job, colors in apply slices,
  * one draw per Chunk and Material Family).
  *
- * - Items are baked in world space (owner transform × instance). An owner that moves leaves its
+ * - Items are baked relative to their Chunk's corner (owner transform × instance in float64, the
+ *   corner subtracted, then float32), so merged vertices keep sub-millimetre precision 1,000 km out. An owner that moves leaves its
  *   Chunks and is drawn by loose meshes (one per placement and part) that follow its transform
  *   every Frame; once it rests for {@link REGENERATE_DEBOUNCE_MS} it is filed again, and the loose
  *   meshes go in the step in which the Chunk rebuild that contains it lands.
@@ -25,7 +26,12 @@ import type { ApplyQueue } from "./apply_queue.ts";
 import type { GeneratedMeshCache } from "./generated_mesh_cache.ts";
 import type { GeneratedOwner, GeneratedPlacement } from "./generated_types.ts";
 import { composeMatrix, multiplyMatrices } from "./instance_data.ts";
-import { REGENERATE_DEBOUNCE_MS, StaticBatchPlan, type StaticItem } from "./static_batch_plan.ts";
+import {
+  REGENERATE_DEBOUNCE_MS,
+  StaticBatchPlan,
+  type StaticItem,
+  staticItemOf,
+} from "./static_batch_plan.ts";
 import { StaticChunks } from "./static_chunks.ts";
 import {
   differsFromBaked,
@@ -82,6 +88,8 @@ export class StaticBatches {
   readonly #origin = { x: 0, y: 0, z: 0 };
   readonly #ownerMatrix = new Float64Array(16);
   readonly #localMatrix = new Float64Array(16);
+  /** Owner × placement in float64 (the Chunk corner is subtracted before float32). */
+  readonly #worldMatrix = new Float64Array(16);
 
   constructor(context: StaticBatchesContext) {
     this.#context = context;
@@ -262,9 +270,8 @@ export class StaticBatches {
     const items: StaticItem<GeneratedMesh>[] = [];
     for (const placement of state.placements) {
       writeLocalMatrix(placement, this.#localMatrix);
-      const matrix = new Float32Array(16);
-      multiplyMatrices(this.#ownerMatrix, 0, this.#localMatrix, 0, matrix, 0);
-      items.push({ mesh: placement.mesh, matrix });
+      multiplyMatrices(this.#ownerMatrix, 0, this.#localMatrix, 0, this.#worldMatrix, 0);
+      items.push(staticItemOf(placement.mesh, this.#worldMatrix));
     }
     return items;
   }

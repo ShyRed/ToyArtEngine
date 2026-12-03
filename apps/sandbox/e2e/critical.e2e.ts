@@ -9,8 +9,9 @@
  *    its runtime colliders: a heightfield, tree capsules and wall boxes.
  * 2. Walks and collides: page A's Player Character walks for 2 s and stands on the terrain (feet
  *    within 0.3 m of `critical.heightAt`); rays hit a tree's capsule from above and from the side.
- * 3. Live terrain change: page A previews `terrain.amplitude` (what the editor's Generation section
- *    sends); page B sees the new revision with changed heights within 1 s.
+ * 3. Live terrain change: once both pages applied their generated content, page A previews
+ *    `terrain.amplitude` (what the editor's Generation section sends); page B sees the new revision
+ *    with changed heights within 1 s.
  * 4. Cosmetic change: page A changes a cosmetic override of its working setting; A regenerates its
  *    meadow (generation stats), B's revision and generation stats stay unchanged.
  *
@@ -135,8 +136,30 @@ async function walksAndCollides(page: Page): Promise<void> {
   );
 }
 
-/** Step 3: a critical change on A reaches B within the budget. */
+/**
+ * Waits until `page` has applied every generation result and rendered two Frames with them. A
+ * page that joined a few seconds ago may still be booting its Generation Pool workers; its first
+ * dressing results then build every toy mesh and compile their shaders in one long main-thread
+ * task (over 1 s on SwiftShader), which would stall any measurement that overlaps it.
+ */
+async function settle(page: Page): Promise<void> {
+  await page.evaluate(async () => {
+    // deno-lint-ignore no-window
+    await window.__toyart!.generation.whenIdle();
+    await new Promise<void>((resolve) =>
+      requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+    );
+  });
+}
+
+/**
+ * Step 3: a critical change on A reaches B within the budget. Both pages settle first, so the
+ * budget measures the live change (preview, regeneration, `CriticalData`, B's store) and not B's
+ * one-time first build of its generated content.
+ */
 async function liveTerrainChange(a: Page, b: Page): Promise<void> {
+  await settle(a);
+  await settle(b);
   const before = (await criticalSummary(b))!;
   const started = Date.now();
   const preview = a.evaluate(

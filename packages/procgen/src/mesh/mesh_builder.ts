@@ -6,13 +6,7 @@
 
 import type { Vec2, Vec3 } from "@toyart/core";
 import { procgenErrors } from "../procgen_errors.ts";
-import {
-  affineOf,
-  isIdentity,
-  type MeshTransform,
-  transformNormal,
-  transformPoint,
-} from "./affine.ts";
+import { affineOf, isIdentity, type MeshTransform } from "./affine.ts";
 import { MAX_MESH_SLOTS, type MeshData } from "./mesh_data.ts";
 
 export type { MeshTransform } from "./affine.ts";
@@ -80,15 +74,29 @@ export class MeshBuilder {
     const base = this.vertexCount;
     const p = mesh.positions;
     const n = mesh.normals;
-    for (let i = 0; i < p.length / 3; i++) {
-      const position = identity
-        ? { x: p[i * 3], y: p[i * 3 + 1], z: p[i * 3 + 2] }
-        : transformPoint(affine, p[i * 3], p[i * 3 + 1], p[i * 3 + 2]);
-      const normal = identity
-        ? { x: n[i * 3], y: n[i * 3 + 1], z: n[i * 3 + 2] }
-        : transformNormal(affine, n[i * 3], n[i * 3 + 1], n[i * 3 + 2]);
-      this.#positions.push(position.x, position.y, position.z);
-      this.#normals.push(normal.x, normal.y, normal.z);
+    // The math of transformPoint / transformNormal inlined (same operations, same order, so the
+    // same floats) without a Vec3 per vertex: append is the hot path of every grammar building.
+    const m = affine.linear, t = affine.translation, q = affine.normal;
+    const positions = this.#positions, normals = this.#normals;
+    for (let i = 0, v = 0; v < p.length; i++, v += 3) {
+      const x = p[v], y = p[v + 1], z = p[v + 2];
+      const nx = n[v], ny = n[v + 1], nz = n[v + 2];
+      if (identity) {
+        positions.push(x, y, z);
+        normals.push(nx, ny, nz);
+      } else {
+        positions.push(
+          m[0] * x + m[1] * y + m[2] * z + t[0],
+          m[3] * x + m[4] * y + m[5] * z + t[1],
+          m[6] * x + m[7] * y + m[8] * z + t[2],
+        );
+        const tx = q[0] * nx + q[1] * ny + q[2] * nz;
+        const ty = q[3] * nx + q[4] * ny + q[5] * nz;
+        const tz = q[6] * nx + q[7] * ny + q[8] * nz;
+        const length = Math.hypot(tx, ty, tz);
+        if (length < 1e-12) normals.push(0, 1, 0);
+        else normals.push(tx / length, ty / length, tz / length);
+      }
       this.#uvs.push(mesh.uvs[i * 2], mesh.uvs[i * 2 + 1]);
       this.#slotIndices.push(slotMap[mesh.slotIndices[i]]);
       this.#shade.push(mesh.shade[i]);

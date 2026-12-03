@@ -22,6 +22,7 @@ const ROOM: RoomInfo = {
   players: 1,
   maxPlayers: 8,
   isPrivate: false,
+  openWorld: false,
 };
 
 /** A fake server socket: answers each client message with `respond`'s messages. */
@@ -102,6 +103,7 @@ function happyServer(message: ProtocolMessage): ProtocolMessage[] {
             worldId: "",
             hostPlayerId: 0,
             levelChangeId: 0,
+            openWorld: null,
           },
         },
         {

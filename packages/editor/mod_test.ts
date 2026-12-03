@@ -52,8 +52,13 @@ Deno.test("the TAE96xx catalog: unique codes in range with full texts", () => {
   assertEquals(
     codes.sort(),
     // TAE9601 and TAE9611 are raised by the engine before the editor loads (its gate catalog);
-    // TAE9612 is the critical catalog (M12).
-    [...Array.from({ length: 9 }, (_, i) => `TAE96${String(i + 2).padStart(2, "0")}`), "TAE9612"],
+    // TAE9612 is the critical catalog (M12); TAE9613 and TAE9614 the Terrain brush and World Map (M13).
+    [
+      ...Array.from({ length: 9 }, (_, i) => `TAE96${String(i + 2).padStart(2, "0")}`),
+      "TAE9612",
+      "TAE9613",
+      "TAE9614",
+    ],
   );
   for (const template of templates) {
     const params = {

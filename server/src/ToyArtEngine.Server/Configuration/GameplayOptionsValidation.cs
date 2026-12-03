@@ -22,6 +22,13 @@ internal static class GameplayOptionsValidation
         var realtime = options.Realtime ?? new RealtimeOptions();
         RequireRange(problems, "Realtime:InterestRadius", realtime.InterestRadius, 1, 64);
         RequireRange(problems, "Realtime:FarUpdateInterval", realtime.FarUpdateInterval, 1, 1000);
+        RequireRange(problems, "Realtime:DistantUpdateInterval", realtime.DistantUpdateInterval, Math.Max(1, realtime.FarUpdateInterval), 1000);
+        var bandwidth = realtime.Bandwidth ?? new RealtimeBandwidthOptions();
+        if (bandwidth.BytesPerSecond < 1024)
+        {
+            problems.Add(("Realtime:Bandwidth:BytesPerSecond", Format($"must be at least 1024, got {bandwidth.BytesPerSecond}")));
+        }
+
         if (!(realtime.MaxOwnershipDistance > 0))
         {
             problems.Add(("Realtime:MaxOwnershipDistance", Format($"must be positive, got {realtime.MaxOwnershipDistance}")));

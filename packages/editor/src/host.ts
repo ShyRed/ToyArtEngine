@@ -18,6 +18,7 @@ import type { Renderer } from "@toyart/render";
 import type { StyleState } from "@toyart/style";
 import type { LevelDocument } from "@toyart/world";
 import type { EditorExtension } from "./extensions/define_extension.ts";
+import type { EditorOpenWorldSeam } from "./open_world_seam.ts";
 import type {
   CriticalPreviewResult,
   LevelRecipeSetting,
@@ -129,4 +130,9 @@ export interface EditorHost {
    * Edit State's document id: the setting applies only while that Level is loaded. Optional.
    */
   setWorkingLevelRecipe?(setting: LevelRecipeSetting | null | undefined, levelId?: string): void;
+  /**
+   * The Open World (M13 §16.2): the Terrain brush and World Map read and drive it. Optional:
+   * absent, both show that they need an Open World Room (TAE9613, TAE9614).
+   */
+  readonly openWorld?: EditorOpenWorldSeam;
 }

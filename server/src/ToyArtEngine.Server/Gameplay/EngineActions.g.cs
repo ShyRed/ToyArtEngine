@@ -72,6 +72,64 @@ public sealed partial record InventoryDiscardResult
 {
 }
 
+/// <summary>The request of the Game Action EditKitPiece.</summary>
+public sealed partial record EditKitPieceRequest
+{
+    /// <summary>The <c>chunkX</c> field.</summary>
+    public int ChunkX { get; init; }
+
+    /// <summary>The <c>chunkZ</c> field.</summary>
+    public int ChunkZ { get; init; }
+
+    /// <summary>The <c>edit</c> field.</summary>
+    public KitPieceEdit Edit { get; init; } = null!;
+}
+
+/// <summary>The result of the Game Action EditKitPiece.</summary>
+public sealed partial record EditKitPieceResult
+{
+    /// <summary>The <c>op</c> field.</summary>
+    public EditOpRef Op { get; init; } = null!;
+}
+
+/// <summary>The request of the Game Action EditTerrain.</summary>
+public sealed partial record EditTerrainRequest
+{
+    /// <summary>The <c>mode</c> field.</summary>
+    public TerrainBrushMode Mode { get; init; } = (TerrainBrushMode)0;
+
+    /// <summary>The <c>chunkX</c> field.</summary>
+    public int ChunkX { get; init; }
+
+    /// <summary>The <c>chunkZ</c> field.</summary>
+    public int ChunkZ { get; init; }
+
+    /// <summary>The <c>xMm</c> field.</summary>
+    public int XMm { get; init; }
+
+    /// <summary>The <c>zMm</c> field.</summary>
+    public int ZMm { get; init; }
+
+    /// <summary>The <c>radiusMm</c> field.</summary>
+    public int RadiusMm { get; init; }
+
+    /// <summary>The <c>strengthMm</c> field.</summary>
+    public int StrengthMm { get; init; }
+
+    /// <summary>The <c>targetMm</c> field.</summary>
+    public int TargetMm { get; init; }
+
+    /// <summary>The <c>material</c> field.</summary>
+    public string Material { get; init; } = "";
+}
+
+/// <summary>The result of the Game Action EditTerrain.</summary>
+public sealed partial record EditTerrainResult
+{
+    /// <summary>The <c>ops</c> field.</summary>
+    public EditOpRef[] Ops { get; init; } = Array.Empty<EditOpRef>();
+}
+
 /// <summary>The payload of the Game event Saved.</summary>
 public sealed partial record SavedEvent
 {
@@ -103,10 +161,10 @@ public sealed class EngineActions : IGameProtocol
     public static EngineActions Instance { get; } = new();
 
     /// <summary>The protocol version (<c>protocolVersion</c> in the schema).</summary>
-    public const int Version = 3;
+    public const int Version = 4;
 
     /// <summary>First 16 hex chars of SHA-256 over the canonical schema description.</summary>
-    public const string Hash = "7e9c5026a8766b37";
+    public const string Hash = "eb638d77c09c635c";
 
     /// <inheritdoc/>
     public int ProtocolVersion => Version;
@@ -121,6 +179,8 @@ public sealed class EngineActions : IGameProtocol
         new(101, "gameAction", "SaveNow"),
         new(110, "gameAction", "InventoryMove"),
         new(111, "gameAction", "InventoryDiscard"),
+        new(112, "gameAction", "EditKitPiece"),
+        new(113, "gameAction", "EditTerrain"),
         new(150, "gameEvent", "Saved"),
         new(151, "gameEvent", "InventoryChanged"),
         new(200, "criticalData", "TerrainData"),
@@ -143,6 +203,14 @@ public sealed class EngineActions : IGameProtocol
     /// <summary>Remove items from a slot. (Game Action, tag 111)</summary>
     public static readonly GameActionDescriptor<InventoryDiscardRequest, InventoryDiscardResult> InventoryDiscard =
         new(111, "InventoryDiscard", new PayloadCodec<InventoryDiscardRequest>(EngineActionsCodecs.ReadInventoryDiscardRequest, EngineActionsCodecs.WriteInventoryDiscardRequest), new PayloadCodec<InventoryDiscardResult>(EngineActionsCodecs.ReadInventoryDiscardResult, EngineActionsCodecs.WriteInventoryDiscardResult));
+
+    /// <summary>Place or remove one Kit Piece cell in a Chunk. (Game Action, tag 112)</summary>
+    public static readonly GameActionDescriptor<EditKitPieceRequest, EditKitPieceResult> EditKitPiece =
+        new(112, "EditKitPiece", new PayloadCodec<EditKitPieceRequest>(EngineActionsCodecs.ReadEditKitPieceRequest, EngineActionsCodecs.WriteEditKitPieceRequest), new PayloadCodec<EditKitPieceResult>(EngineActionsCodecs.ReadEditKitPieceResult, EngineActionsCodecs.WriteEditKitPieceResult));
+
+    /// <summary>Run a terrain brush on the Game World. (Game Action, tag 113)</summary>
+    public static readonly GameActionDescriptor<EditTerrainRequest, EditTerrainResult> EditTerrain =
+        new(113, "EditTerrain", new PayloadCodec<EditTerrainRequest>(EngineActionsCodecs.ReadEditTerrainRequest, EngineActionsCodecs.WriteEditTerrainRequest), new PayloadCodec<EditTerrainResult>(EngineActionsCodecs.ReadEditTerrainResult, EngineActionsCodecs.WriteEditTerrainResult));
 
     /// <summary>The Player's save and the Game World were written. (Game event, tag 150)</summary>
     public static readonly GameEventDescriptor<SavedEvent> Saved =
@@ -171,6 +239,12 @@ public sealed class EngineActions : IGameProtocol
         global::ToyArtEngine.Server.Generation.Critical.CriticalDataFormats.Register(LayoutDataDescriptor);
         global::ToyArtEngine.Server.Generation.Critical.CriticalDataFormats.Register(PlacementDataDescriptor);
     }
+
+    /// <summary>The payload codec of <see cref="KitPieceEdit"/>.</summary>
+    public static readonly PayloadCodec<KitPieceEdit> KitPieceEditCodec = new PayloadCodec<KitPieceEdit>(EngineActionsCodecs.ReadKitPieceEdit, EngineActionsCodecs.WriteKitPieceEdit);
+
+    /// <summary>The payload codec of <see cref="EditOpRef"/>.</summary>
+    public static readonly PayloadCodec<EditOpRef> EditOpRefCodec = new PayloadCodec<EditOpRef>(EngineActionsCodecs.ReadEditOpRef, EngineActionsCodecs.WriteEditOpRef);
 
     /// <summary>The payload codec of <see cref="InventorySlot"/>.</summary>
     public static readonly PayloadCodec<InventorySlot> InventorySlotCodec = new PayloadCodec<InventorySlot>(EngineActionsCodecs.ReadInventorySlot, EngineActionsCodecs.WriteInventorySlot);
@@ -206,7 +280,158 @@ internal static class EngineActionsCodecs
     internal static readonly string[] ownershipReasonNames = ["requested", "denied", "released", "delegated", "ownerLeft", "revoked", "levelChange", "idle"];
     internal static readonly string[] editOpKindNames = ["place", "remove", "modify", "terrain", "kitPiece"];
     internal static readonly string[] levelChangeReasonNames = ["change", "restart", "roundEnd"];
+    internal static readonly string[] chunkDetailNames = ["full", "low"];
+    internal static readonly string[] chunkPriorityNames = ["now", "ahead"];
+    internal static readonly string[] chunkRefusalReasonNames = ["notOpenWorld", "outOfBounds", "outOfRange", "queueFull", "unavailable"];
+    internal static readonly string[] terrainBrushModeNames = ["raise", "lower", "smooth", "flatten", "paint"];
     internal static readonly string[] proxyKindNames = ["none", "box", "sphere", "capsule"];
+
+    /// <summary>Reads one <see cref="KitPieceEdit"/>; fewer fields take defaults, more are skipped.</summary>
+    public static KitPieceEdit ReadKitPieceEdit(ref MessagePackReader reader)
+    {
+        var count = GamePayloadRuntime.ReadFieldCount(ref reader);
+        var at = "";
+        try
+        {
+            at = "kit";
+            var v0 = count > 0 ? GamePayloadRuntime.ReadString(ref reader, 128) : "";
+            at = "cellSizeMm";
+            var v1 = count > 1 ? GamePayloadRuntime.ReadInt32(ref reader, 250L, 8000L) : 0;
+            at = "layerHeightMm";
+            var v2 = count > 2 ? GamePayloadRuntime.ReadInt32(ref reader, 100L, 8000L) : 0;
+            at = "x";
+            var v3 = count > 3 ? GamePayloadRuntime.ReadInt32(ref reader, -4096L, 4095L) : 0;
+            at = "y";
+            var v4 = count > 4 ? GamePayloadRuntime.ReadInt32(ref reader, -4096L, 4095L) : 0;
+            at = "z";
+            var v5 = count > 5 ? GamePayloadRuntime.ReadInt32(ref reader, -4096L, 4095L) : 0;
+            at = "piece";
+            var v6 = count > 6 ? GamePayloadRuntime.ReadString(ref reader, 16) : "";
+            at = "rotation";
+            var v7 = count > 7 ? GamePayloadRuntime.ReadInt32(ref reader, 0L, 3L) : 0;
+            at = "remove";
+            var v8 = count > 8 ? GamePayloadRuntime.ReadBool(ref reader) : false;
+            at = "";
+            for (var extra = 9; extra < count; extra++)
+            {
+                reader.Skip();
+            }
+
+            return new KitPieceEdit
+            {
+                Kit = v0,
+                CellSizeMm = v1,
+                LayerHeightMm = v2,
+                X = v3,
+                Y = v4,
+                Z = v5,
+                Piece = v6,
+                Rotation = v7,
+                Remove = v8,
+            };
+        }
+        catch (ProtocolMessageException exception)
+        {
+            throw GamePayloadRuntime.Within(exception, at);
+        }
+    }
+
+    /// <summary>Writes <paramref name="value"/> after checking the schema's limits.</summary>
+    public static void WriteKitPieceEdit(ref MessagePackWriter writer, KitPieceEdit value)
+    {
+        GamePayloadRuntime.RequireStruct(value);
+        writer.WriteArrayHeader(9);
+        var at = "";
+        try
+        {
+            at = "kit";
+            GamePayloadRuntime.CheckString(value.Kit, 128);
+            writer.Write(value.Kit);
+            at = "cellSizeMm";
+            GamePayloadRuntime.CheckInt(value.CellSizeMm, 250L, 8000L);
+            writer.Write(value.CellSizeMm);
+            at = "layerHeightMm";
+            GamePayloadRuntime.CheckInt(value.LayerHeightMm, 100L, 8000L);
+            writer.Write(value.LayerHeightMm);
+            at = "x";
+            GamePayloadRuntime.CheckInt(value.X, -4096L, 4095L);
+            writer.Write(value.X);
+            at = "y";
+            GamePayloadRuntime.CheckInt(value.Y, -4096L, 4095L);
+            writer.Write(value.Y);
+            at = "z";
+            GamePayloadRuntime.CheckInt(value.Z, -4096L, 4095L);
+            writer.Write(value.Z);
+            at = "piece";
+            GamePayloadRuntime.CheckString(value.Piece, 16);
+            writer.Write(value.Piece);
+            at = "rotation";
+            GamePayloadRuntime.CheckInt(value.Rotation, 0L, 3L);
+            writer.Write(value.Rotation);
+            at = "remove";
+            writer.Write(value.Remove);
+        }
+        catch (ProtocolMessageException exception)
+        {
+            throw GamePayloadRuntime.Within(exception, at);
+        }
+    }
+
+    /// <summary>Reads one <see cref="EditOpRef"/>; fewer fields take defaults, more are skipped.</summary>
+    public static EditOpRef ReadEditOpRef(ref MessagePackReader reader)
+    {
+        var count = GamePayloadRuntime.ReadFieldCount(ref reader);
+        var at = "";
+        try
+        {
+            at = "chunkX";
+            var v0 = count > 0 ? GamePayloadRuntime.ReadInt32(ref reader, -2147483648L, 2147483647L) : 0;
+            at = "chunkZ";
+            var v1 = count > 1 ? GamePayloadRuntime.ReadInt32(ref reader, -2147483648L, 2147483647L) : 0;
+            at = "seq";
+            var v2 = count > 2 ? GamePayloadRuntime.ReadUInt32(ref reader, 1L, 4294967295L) : 0u;
+            at = "";
+            for (var extra = 3; extra < count; extra++)
+            {
+                reader.Skip();
+            }
+
+            return new EditOpRef
+            {
+                ChunkX = v0,
+                ChunkZ = v1,
+                Seq = v2,
+            };
+        }
+        catch (ProtocolMessageException exception)
+        {
+            throw GamePayloadRuntime.Within(exception, at);
+        }
+    }
+
+    /// <summary>Writes <paramref name="value"/> after checking the schema's limits.</summary>
+    public static void WriteEditOpRef(ref MessagePackWriter writer, EditOpRef value)
+    {
+        GamePayloadRuntime.RequireStruct(value);
+        writer.WriteArrayHeader(3);
+        var at = "";
+        try
+        {
+            at = "chunkX";
+            GamePayloadRuntime.CheckInt(value.ChunkX, -2147483648L, 2147483647L);
+            writer.Write(value.ChunkX);
+            at = "chunkZ";
+            GamePayloadRuntime.CheckInt(value.ChunkZ, -2147483648L, 2147483647L);
+            writer.Write(value.ChunkZ);
+            at = "seq";
+            GamePayloadRuntime.CheckInt(value.Seq, 1L, 4294967295L);
+            writer.Write(value.Seq);
+        }
+        catch (ProtocolMessageException exception)
+        {
+            throw GamePayloadRuntime.Within(exception, at);
+        }
+    }
 
     /// <summary>Reads one <see cref="InventorySlot"/>; fewer fields take defaults, more are skipped.</summary>
     public static InventorySlot ReadInventorySlot(ref MessagePackReader reader)
@@ -1108,6 +1333,254 @@ internal static class EngineActionsCodecs
         }
     }
 
+    /// <summary>Reads one <see cref="EditKitPieceRequest"/>; fewer fields take defaults, more are skipped.</summary>
+    public static EditKitPieceRequest ReadEditKitPieceRequest(ref MessagePackReader reader)
+    {
+        var count = GamePayloadRuntime.ReadFieldCount(ref reader);
+        var at = "";
+        try
+        {
+            at = "chunkX";
+            var v0 = count > 0 ? GamePayloadRuntime.ReadInt32(ref reader, -2147483648L, 2147483647L) : 0;
+            at = "chunkZ";
+            var v1 = count > 1 ? GamePayloadRuntime.ReadInt32(ref reader, -2147483648L, 2147483647L) : 0;
+            at = "edit";
+            var v2 = count > 2 ? ReadKitPieceEdit(ref reader) : throw GamePayloadRuntime.MissingStruct();
+            at = "";
+            for (var extra = 3; extra < count; extra++)
+            {
+                reader.Skip();
+            }
+
+            return new EditKitPieceRequest
+            {
+                ChunkX = v0,
+                ChunkZ = v1,
+                Edit = v2,
+            };
+        }
+        catch (ProtocolMessageException exception)
+        {
+            throw GamePayloadRuntime.Within(exception, at);
+        }
+    }
+
+    /// <summary>Writes <paramref name="value"/> after checking the schema's limits.</summary>
+    public static void WriteEditKitPieceRequest(ref MessagePackWriter writer, EditKitPieceRequest value)
+    {
+        GamePayloadRuntime.RequireStruct(value);
+        writer.WriteArrayHeader(3);
+        var at = "";
+        try
+        {
+            at = "chunkX";
+            GamePayloadRuntime.CheckInt(value.ChunkX, -2147483648L, 2147483647L);
+            writer.Write(value.ChunkX);
+            at = "chunkZ";
+            GamePayloadRuntime.CheckInt(value.ChunkZ, -2147483648L, 2147483647L);
+            writer.Write(value.ChunkZ);
+            at = "edit";
+            WriteKitPieceEdit(ref writer, value.Edit);
+        }
+        catch (ProtocolMessageException exception)
+        {
+            throw GamePayloadRuntime.Within(exception, at);
+        }
+    }
+
+    /// <summary>Reads one <see cref="EditKitPieceResult"/>; fewer fields take defaults, more are skipped.</summary>
+    public static EditKitPieceResult ReadEditKitPieceResult(ref MessagePackReader reader)
+    {
+        var count = GamePayloadRuntime.ReadFieldCount(ref reader);
+        var at = "";
+        try
+        {
+            at = "op";
+            var v0 = count > 0 ? ReadEditOpRef(ref reader) : throw GamePayloadRuntime.MissingStruct();
+            at = "";
+            for (var extra = 1; extra < count; extra++)
+            {
+                reader.Skip();
+            }
+
+            return new EditKitPieceResult
+            {
+                Op = v0,
+            };
+        }
+        catch (ProtocolMessageException exception)
+        {
+            throw GamePayloadRuntime.Within(exception, at);
+        }
+    }
+
+    /// <summary>Writes <paramref name="value"/> after checking the schema's limits.</summary>
+    public static void WriteEditKitPieceResult(ref MessagePackWriter writer, EditKitPieceResult value)
+    {
+        GamePayloadRuntime.RequireStruct(value);
+        writer.WriteArrayHeader(1);
+        var at = "";
+        try
+        {
+            at = "op";
+            WriteEditOpRef(ref writer, value.Op);
+        }
+        catch (ProtocolMessageException exception)
+        {
+            throw GamePayloadRuntime.Within(exception, at);
+        }
+    }
+
+    /// <summary>Reads one <see cref="EditTerrainRequest"/>; fewer fields take defaults, more are skipped.</summary>
+    public static EditTerrainRequest ReadEditTerrainRequest(ref MessagePackReader reader)
+    {
+        var count = GamePayloadRuntime.ReadFieldCount(ref reader);
+        var at = "";
+        try
+        {
+            at = "mode";
+            var v0 = count > 0 ? (TerrainBrushMode)GamePayloadRuntime.ReadEnum(ref reader, 5) : (TerrainBrushMode)0;
+            at = "chunkX";
+            var v1 = count > 1 ? GamePayloadRuntime.ReadInt32(ref reader, -2147483648L, 2147483647L) : 0;
+            at = "chunkZ";
+            var v2 = count > 2 ? GamePayloadRuntime.ReadInt32(ref reader, -2147483648L, 2147483647L) : 0;
+            at = "xMm";
+            var v3 = count > 3 ? GamePayloadRuntime.ReadInt32(ref reader, 0L, 64000L) : 0;
+            at = "zMm";
+            var v4 = count > 4 ? GamePayloadRuntime.ReadInt32(ref reader, 0L, 64000L) : 0;
+            at = "radiusMm";
+            var v5 = count > 5 ? GamePayloadRuntime.ReadInt32(ref reader, 250L, 32000L) : 0;
+            at = "strengthMm";
+            var v6 = count > 6 ? GamePayloadRuntime.ReadInt32(ref reader, 0L, 10000L) : 0;
+            at = "targetMm";
+            var v7 = count > 7 ? GamePayloadRuntime.ReadInt32(ref reader, -2147483648L, 2147483647L) : 0;
+            at = "material";
+            var v8 = count > 8 ? GamePayloadRuntime.ReadString(ref reader, 32) : "";
+            at = "";
+            for (var extra = 9; extra < count; extra++)
+            {
+                reader.Skip();
+            }
+
+            return new EditTerrainRequest
+            {
+                Mode = v0,
+                ChunkX = v1,
+                ChunkZ = v2,
+                XMm = v3,
+                ZMm = v4,
+                RadiusMm = v5,
+                StrengthMm = v6,
+                TargetMm = v7,
+                Material = v8,
+            };
+        }
+        catch (ProtocolMessageException exception)
+        {
+            throw GamePayloadRuntime.Within(exception, at);
+        }
+    }
+
+    /// <summary>Writes <paramref name="value"/> after checking the schema's limits.</summary>
+    public static void WriteEditTerrainRequest(ref MessagePackWriter writer, EditTerrainRequest value)
+    {
+        GamePayloadRuntime.RequireStruct(value);
+        writer.WriteArrayHeader(9);
+        var at = "";
+        try
+        {
+            at = "mode";
+            GamePayloadRuntime.CheckEnum((int)value.Mode, 5);
+            writer.Write((int)value.Mode);
+            at = "chunkX";
+            GamePayloadRuntime.CheckInt(value.ChunkX, -2147483648L, 2147483647L);
+            writer.Write(value.ChunkX);
+            at = "chunkZ";
+            GamePayloadRuntime.CheckInt(value.ChunkZ, -2147483648L, 2147483647L);
+            writer.Write(value.ChunkZ);
+            at = "xMm";
+            GamePayloadRuntime.CheckInt(value.XMm, 0L, 64000L);
+            writer.Write(value.XMm);
+            at = "zMm";
+            GamePayloadRuntime.CheckInt(value.ZMm, 0L, 64000L);
+            writer.Write(value.ZMm);
+            at = "radiusMm";
+            GamePayloadRuntime.CheckInt(value.RadiusMm, 250L, 32000L);
+            writer.Write(value.RadiusMm);
+            at = "strengthMm";
+            GamePayloadRuntime.CheckInt(value.StrengthMm, 0L, 10000L);
+            writer.Write(value.StrengthMm);
+            at = "targetMm";
+            GamePayloadRuntime.CheckInt(value.TargetMm, -2147483648L, 2147483647L);
+            writer.Write(value.TargetMm);
+            at = "material";
+            GamePayloadRuntime.CheckString(value.Material, 32);
+            writer.Write(value.Material);
+        }
+        catch (ProtocolMessageException exception)
+        {
+            throw GamePayloadRuntime.Within(exception, at);
+        }
+    }
+
+    /// <summary>Reads one <see cref="EditTerrainResult"/>; fewer fields take defaults, more are skipped.</summary>
+    public static EditTerrainResult ReadEditTerrainResult(ref MessagePackReader reader)
+    {
+        var count = GamePayloadRuntime.ReadFieldCount(ref reader);
+        var at = "";
+        try
+        {
+            at = "ops";
+            var v0 = count > 0 ? ReadEditOpRefArray9(ref reader) : Array.Empty<EditOpRef>();
+            at = "";
+            for (var extra = 1; extra < count; extra++)
+            {
+                reader.Skip();
+            }
+
+            return new EditTerrainResult
+            {
+                Ops = v0,
+            };
+        }
+        catch (ProtocolMessageException exception)
+        {
+            throw GamePayloadRuntime.Within(exception, at);
+        }
+    }
+
+    /// <summary>Writes <paramref name="value"/> after checking the schema's limits.</summary>
+    public static void WriteEditTerrainResult(ref MessagePackWriter writer, EditTerrainResult value)
+    {
+        GamePayloadRuntime.RequireStruct(value);
+        writer.WriteArrayHeader(1);
+        var at = "";
+        try
+        {
+            at = "ops";
+            {
+                var items0 = value.Ops;
+                GamePayloadRuntime.CheckArray(items0, 9);
+                writer.WriteArrayHeader(items0.Length);
+                for (var i0 = 0; i0 < items0.Length; i0++)
+                {
+                    try
+                    {
+                        WriteEditOpRef(ref writer, items0[i0]);
+                    }
+                    catch (ProtocolMessageException exception)
+                    {
+                        throw GamePayloadRuntime.Within(exception, i0);
+                    }
+                }
+            }
+        }
+        catch (ProtocolMessageException exception)
+        {
+            throw GamePayloadRuntime.Within(exception, at);
+        }
+    }
+
     /// <summary>Reads one <see cref="SavedEvent"/>; fewer fields take defaults, more are skipped.</summary>
     public static SavedEvent ReadSavedEvent(ref MessagePackReader reader)
     {
@@ -1209,6 +1682,124 @@ internal static class EngineActionsCodecs
                     }
                 }
             }
+        }
+        catch (ProtocolMessageException exception)
+        {
+            throw GamePayloadRuntime.Within(exception, at);
+        }
+    }
+
+    /// <summary>Reads one <see cref="KitPieceEdit"/> from the JSON object at the reader's current token.</summary>
+    public static KitPieceEdit ReadKitPieceEditJson(ref Utf8JsonReader reader)
+    {
+        GamePayloadRuntime.JsonStartObject(ref reader);
+        string v0 = "";
+        int v1 = 0;
+        int v2 = 0;
+        int v3 = 0;
+        int v4 = 0;
+        int v5 = 0;
+        string v6 = "";
+        int v7 = 0;
+        bool v8 = false;
+        var at = "";
+        try
+        {
+            while (GamePayloadRuntime.JsonNextProperty(ref reader, out var name))
+            {
+                at = name;
+                switch (name)
+                {
+                    case "kit":
+                        v0 = GamePayloadRuntime.JsonString(ref reader, 128);
+                        break;
+                    case "cellSizeMm":
+                        v1 = GamePayloadRuntime.JsonInt32(ref reader, 250L, 8000L);
+                        break;
+                    case "layerHeightMm":
+                        v2 = GamePayloadRuntime.JsonInt32(ref reader, 100L, 8000L);
+                        break;
+                    case "x":
+                        v3 = GamePayloadRuntime.JsonInt32(ref reader, -4096L, 4095L);
+                        break;
+                    case "y":
+                        v4 = GamePayloadRuntime.JsonInt32(ref reader, -4096L, 4095L);
+                        break;
+                    case "z":
+                        v5 = GamePayloadRuntime.JsonInt32(ref reader, -4096L, 4095L);
+                        break;
+                    case "piece":
+                        v6 = GamePayloadRuntime.JsonString(ref reader, 16);
+                        break;
+                    case "rotation":
+                        v7 = GamePayloadRuntime.JsonInt32(ref reader, 0L, 3L);
+                        break;
+                    case "remove":
+                        v8 = GamePayloadRuntime.JsonBool(ref reader);
+                        break;
+                    default:
+                        reader.Skip();
+                        break;
+                }
+            }
+
+            at = "";
+            return new KitPieceEdit
+            {
+                Kit = v0,
+                CellSizeMm = v1,
+                LayerHeightMm = v2,
+                X = v3,
+                Y = v4,
+                Z = v5,
+                Piece = v6,
+                Rotation = v7,
+                Remove = v8,
+            };
+        }
+        catch (ProtocolMessageException exception)
+        {
+            throw GamePayloadRuntime.Within(exception, at);
+        }
+    }
+
+    /// <summary>Reads one <see cref="EditOpRef"/> from the JSON object at the reader's current token.</summary>
+    public static EditOpRef ReadEditOpRefJson(ref Utf8JsonReader reader)
+    {
+        GamePayloadRuntime.JsonStartObject(ref reader);
+        int v0 = 0;
+        int v1 = 0;
+        uint v2 = 0u;
+        var at = "";
+        try
+        {
+            while (GamePayloadRuntime.JsonNextProperty(ref reader, out var name))
+            {
+                at = name;
+                switch (name)
+                {
+                    case "chunkX":
+                        v0 = GamePayloadRuntime.JsonInt32(ref reader, -2147483648L, 2147483647L);
+                        break;
+                    case "chunkZ":
+                        v1 = GamePayloadRuntime.JsonInt32(ref reader, -2147483648L, 2147483647L);
+                        break;
+                    case "seq":
+                        v2 = GamePayloadRuntime.JsonUInt32(ref reader, 1L, 4294967295L);
+                        break;
+                    default:
+                        reader.Skip();
+                        break;
+                }
+            }
+
+            at = "";
+            return new EditOpRef
+            {
+                ChunkX = v0,
+                ChunkZ = v1,
+                Seq = v2,
+            };
         }
         catch (ProtocolMessageException exception)
         {
@@ -1668,6 +2259,25 @@ internal static class EngineActionsCodecs
             try
             {
                 items[i] = GamePayloadRuntime.ReadString(ref reader, 32);
+            }
+            catch (ProtocolMessageException exception)
+            {
+                throw GamePayloadRuntime.Within(exception, i);
+            }
+        }
+
+        return items;
+    }
+
+    private static EditOpRef[] ReadEditOpRefArray9(ref MessagePackReader reader)
+    {
+        var length = GamePayloadRuntime.ReadArrayLength(ref reader, 9);
+        var items = new EditOpRef[length];
+        for (var i = 0; i < length; i++)
+        {
+            try
+            {
+                items[i] = ReadEditOpRef(ref reader);
             }
             catch (ProtocolMessageException exception)
             {

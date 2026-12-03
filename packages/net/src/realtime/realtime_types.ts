@@ -9,6 +9,7 @@ import type { ToyArtError } from "@toyart/core";
 import type { LevelRecipeSetting } from "@toyart/world";
 import type { CriticalParamsOutcome } from "../critical/realtime_critical.ts";
 import type { CriticalDataSource } from "../critical/critical_store.ts";
+import type { RealtimeChunks } from "../open_world/realtime_chunks.ts";
 import type {
   CriticalDataDescriptor,
   EntityMessageDescriptor,
@@ -296,6 +297,15 @@ export interface RealtimeClient {
     level: string,
     setting: LevelRecipeSetting | null,
   ): Promise<CriticalParamsOutcome>;
+
+  // ---- M13 §7.1: Open World Chunks ------------------------------------------------------------
+
+  /**
+   * Chunk requests of this connection in an Open World Room (`ChunkRequest`, `ChunkRelease`), the
+   * server's Open World limits (`info`), the received Chunk Summaries and the applied Edit Layers.
+   * `ChunkRefused`, `ChunkSummary` and `ChunkEdits` reach it before the `on` handlers.
+   */
+  readonly chunks: RealtimeChunks;
 }
 
 /** The server's answer to an ownership request or release (M10 §12.2). */

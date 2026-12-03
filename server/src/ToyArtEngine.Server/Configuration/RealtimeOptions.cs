@@ -79,6 +79,12 @@ public sealed class RealtimeOptions
     /// <summary>Entities at Chunk distance 2 or more are sent every this many Ticks. TUNED 2.</summary>
     public int FarUpdateInterval { get; set; } = 2;
 
+    /// <summary>Entities at Chunk distance 3 or more are sent every this many Ticks (M13 §15, ADR 0091; at least <see cref="FarUpdateInterval"/>). TUNED 4.</summary>
+    public int DistantUpdateInterval { get; set; } = 4;
+
+    /// <summary>The per-member Snapshot send budget (NET-19, ADR 0091).</summary>
+    public RealtimeBandwidthOptions Bandwidth { get; set; } = new();
+
     /// <summary>Interest Management (<c>Enabled = false</c> sends everything to everyone, as in M09).</summary>
     public RealtimeInterestOptions Interest { get; set; } = new();
 
@@ -102,6 +108,16 @@ public sealed class RealtimeOptions
 
     /// <summary>Game Actions one Player may have running; more answer TAE8924. Default 8.</summary>
     public int MaxPendingActionsPerPlayer { get; set; } = 8;
+}
+
+/// <summary><c>ToyArt:Realtime:Bandwidth</c>: the per-member token bucket of Snapshots and Chunk replies (M13 §15, ADR 0091).</summary>
+public sealed class RealtimeBandwidthOptions
+{
+    /// <summary>False sends every update every Tick it is due (M12 behaviour). Default true.</summary>
+    public bool Enabled { get; set; } = true;
+
+    /// <summary>Bytes per second per member, burst one second (at least 1024). TUNED 16384.</summary>
+    public int BytesPerSecond { get; set; } = 16384;
 }
 
 /// <summary><c>ToyArt:Realtime:Interest</c>: Interest Management (NET-11, ADR 0076).</summary>

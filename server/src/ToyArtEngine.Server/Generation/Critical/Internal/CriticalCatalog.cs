@@ -8,7 +8,7 @@ namespace ToyArtEngine.Server.Generation.Critical.Internal;
 /// <summary>
 /// The critical catalog document (M12 contract §9.2): <c>{ "generators": [ { name, version, doc,
 /// dataTag, output, params: [ { name, kind, doc, default, min, max, unit, values } ] } ] }</c>,
-/// sorted by name, absent optional fields omitted. <c>GET /api/critical-generators</c> serves it, and
+/// one entry per registered Generator Version (M13 §14.1), sorted by name, then version, absent optional fields omitted. <c>GET /api/critical-generators</c> serves it, and
 /// <c>schemas/critical-generators.json</c> holds the same text for the built-in Generators.
 /// </summary>
 internal static class CriticalCatalog
@@ -38,7 +38,7 @@ internal static class CriticalCatalog
     };
 
     /// <summary>The catalog as indented JSON with LF line endings and a final newline.</summary>
-    /// <param name="generators">The Generators (sorted here by name).</param>
+    /// <param name="generators">The Generators, every registered version (sorted here by name, then version).</param>
     /// <returns>The document text.</returns>
     public static string ToJson(IEnumerable<ICriticalGenerator> generators)
     {
@@ -49,7 +49,7 @@ internal static class CriticalCatalog
         {
             writer.WriteStartObject();
             writer.WriteStartArray("generators");
-            foreach (var generator in generators.OrderBy(generator => generator.Name, StringComparer.Ordinal))
+            foreach (var generator in generators.OrderBy(generator => generator.Name, StringComparer.Ordinal).ThenBy(generator => generator.Version))
             {
                 WriteGenerator(writer, generator);
             }

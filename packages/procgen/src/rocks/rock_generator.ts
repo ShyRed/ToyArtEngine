@@ -21,6 +21,9 @@ const SINK = 0.06;
  * `chunkiness` 0..1 (0.5; coarser facets: fewer subdivisions above 0.33 and 0.66, and up to
  * 60 % stronger displacement),`squash` 0.3..1 (0.75; Y scale), `flatShaded` (false; one normal per face),
  * `slot` (pebble-blue-gray), `family` (clay). Rigid (sway 0), one part.
+ *
+ * Mesh LOD (M13 §10.2, `input.lod`): each level drops one blob subdivision (never below 1); lod 0
+ * is the M11 output unchanged.
  */
 export const rock = defineGenerator({
   name: "rock",
@@ -44,10 +47,11 @@ export const rock = defineGenerator({
     slot: field.string({ default: "pebble-blue-gray", doc: "Palette Slot." }),
     family: field.string({ default: "clay", doc: "Material Family." }),
   },
-  run(seed, params): GeneratedMesh {
+  run(seed, params, input?: { readonly lod?: 0 | 1 | 2 }): GeneratedMesh {
     const random = new SeededRandom(seed);
     const baseDetail = params.chunkiness > 0.66 ? 1 : params.chunkiness > 0.33 ? 2 : 3;
-    const detail = Math.max(1, baseDetail - (params.count > 4 ? 1 : 0)) as 1 | 2 | 3;
+    const lod = input?.lod ?? 0;
+    const detail = Math.max(1, baseDetail - (params.count > 4 ? 1 : 0) - lod) as 1 | 2 | 3;
     const noise = params.noise * (1 + params.chunkiness * 0.6);
     const rocks: MeshData[] = [];
     for (let i = 0; i < params.count; i++) {

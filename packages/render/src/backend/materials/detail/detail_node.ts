@@ -25,7 +25,10 @@ import { weaveDetail } from "./weave.ts";
 export interface DetailContext {
   /** Object-space position in meters (unit-box position × object scale). */
   readonly position: TslNode;
-  /** World position, meters (low-frequency variation that must not repeat per object). */
+  /**
+   * Render-space world position, meters (low-frequency variation that must not repeat per object).
+   * Sample it only through the periodic helpers of `periodic.ts` (M13 §6.4).
+   */
   readonly worldPosition: TslNode;
   /** Object-local height 0 (bottom) .. 1 (top). */
   readonly height01: TslNode;

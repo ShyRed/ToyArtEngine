@@ -120,11 +120,31 @@ const inChunk = index.inChunk({ x: 0, z: 0 });
 - Auto-generate Stable IDs for entries without one (TAE7301); the editor allocates them explicitly
   with `allocateStableId`.
 
+## Open Worlds (M13)
+
+Guide: [docs/open-worlds.md](../../docs/open-worlds.md).
+
+- **Level format v5.** `settings.openWorld = { rings, bounds, seaLevel } | null` makes a Level an
+  Open World (ADR 0086). `readOpenWorldSetting(level)` fills the defaults
+  (`DEFAULT_STREAMING_RINGS` 1 / 3 / 6, unbounded, no sea) and fails with TAE7503 for bad radii or
+  bounds, a non-finite sea level, a home Chunk outside the bounds or a missing `settings.recipe`.
+  `level_v4_to_v5.ts` migrates (no data change).
+- **Streaming Rings** (`src/streaming/`). `RingCenter` follows the Player's Chunk with
+  `RING_HYSTERESIS_M` (16 m); `ChunkStreamer.update(position, out)` writes the state changes of
+  every Chunk (`ChunkState`: `unloaded`, `lowDetail`, `render`, `simulate`, Chebyshev distance,
+  nothing outside `bounds`) into reused transition objects, upgrades first and nearest first,
+  without allocating in the steady state; `teleport` resets the centre; `clampToBounds` keeps a
+  position 0.5 m inside the bounds. `FrameBudget` times activation units against
+  `STREAMING_FRAME_BUDGET_MS` (2 ms, PERF-10) and reports `FrameBudgetStats`.
+- **Floating Origin helpers** (`src/origin/`). `recenterTarget(origin, focus, options)` returns
+  the focus rounded to the 1024 m tile (`FLOATING_ORIGIN_TILE_M` from `@toyart/core`) once it is
+  more than 1000 m away in x or z, else null; `toLocalPosition` / `toWorldPosition` convert between
+  World Positions and render and physics space. The engine's `engine.recenter` System uses them.
+
 ## Later milestones
 
-- Open World Chunk documents, Streaming Rings and the Floating Origin recenter (M13); Saves with
-  Edit Layers (M10); entity removal in Prefab Variants (a format change); Recipes in
-  `settings.recipe` (M11).
+- Entity removal in Prefab Variants (a format change); impostors for far Chunks and per-Quality
+  ring radii (M18).
 
 ## Dependencies
 

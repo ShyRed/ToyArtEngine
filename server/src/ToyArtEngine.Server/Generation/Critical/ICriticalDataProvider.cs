@@ -32,13 +32,26 @@ public enum CriticalPriority
 /// <param name="WorldSeed">The Level Recipe seed.</param>
 /// <param name="Overrides">Override key (<c>&lt;stepId&gt;.&lt;param&gt;</c>) → canonical JSON value.</param>
 /// <param name="Priority">The queue.</param>
+/// <param name="VersionPins">
+/// Step id → the Generator Version to run instead of the Recipe's (M13 §14.2, an Open World's world
+/// and Chunk pins); null or a missing step uses the Recipe's version. A pinned version that is not
+/// registered fails the request with TAE8955; there is no fallback.
+/// </param>
 public sealed record CriticalChunkRequest(
     string WorldId,
     ChunkKey Chunk,
     string Recipe,
     uint WorldSeed,
     IReadOnlyDictionary<string, string> Overrides,
-    CriticalPriority Priority = CriticalPriority.Now);
+    CriticalPriority Priority = CriticalPriority.Now,
+    IReadOnlyDictionary<string, int>? VersionPins = null)
+{
+    /// <summary>
+    /// The Recipe a Room pinned when it started (M13 §11.6, <c>ContentPin</c>): generation runs it
+    /// instead of reading the current document; null reads the Recipe named <see cref="Recipe"/>.
+    /// </summary>
+    internal Internal.CriticalRecipe? PinnedRecipe { get; init; }
+}
 
 /// <summary>Every critical output of a Recipe for one Chunk.</summary>
 /// <param name="Chunk">The Chunk.</param>

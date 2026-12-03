@@ -11,7 +11,8 @@
 #             visual shards run the QA-04 cases and upload their actual/diff images (one artifact each)
 #   dotnet  - C# side: format check, build, test (Linux + Windows), pack NuGet packages (artifact)
 #             The e2e shards `server` (M06 §16.3), `editor-server` (M08 §21.3), `rooms` (M09 §15.3)
-#             and `authority` (M10 §16.3) also set up .NET: their e2e files run the DevHost.
+#             `authority` (M10 §16.3), `critical` (M12 §15.3), `large-coords`, `streaming` and
+#             `world-edits` (M13 §17) also set up .NET: their e2e files run the DevHost.
 #   aot     - Native AOT publish of the DevHost with the embedded sandbox client for win-x64,
 #             linux-x64 and linux-arm64, each on a native runner (zero trim/AOT warnings: warnings
 #             are errors), then the QA-11 smoke test `deno task server:smoke` (M06 §16.4)
@@ -111,10 +112,14 @@ jobs:
           - { name: procgen, only: procgen, skip: "", visual: "" }
           # M12 §15.3: critical.e2e.ts starts the DevHost and two pages of one Room.
           - { name: critical, only: critical, skip: "", visual: "" }
+          # M13 §17: each starts the DevHost (QA-18 large coordinates, streaming, world edits).
+          - { name: large-coords, only: large_coords, skip: "", visual: "" }
+          - { name: streaming, only: streaming, skip: "", visual: "" }
+          - { name: world-edits, only: world_edits, skip: "", visual: "" }
           - {
               name: rest,
               only: "",
-              skip: "visual,style_transition,capture,hello,quality,platformer,assets,ui,dev_server,server,editor,rooms,authority,procgen,critical",
+              skip: "visual,style_transition,capture,hello,quality,platformer,assets,ui,dev_server,server,editor,rooms,authority,procgen,critical,large_coords,streaming,world_edits",
               visual: "",
             }
     env:
@@ -137,15 +142,15 @@ jobs:
       - name: Install dependencies (lockfile must be up to date)
         run: deno install --frozen
 
-      # Only the server, editor-server, rooms, authority and critical shards run .NET (their e2e
-      # files run the DevHost).
+      # Only the server, editor-server, rooms, authority, critical, large-coords, streaming and
+      # world-edits shards run .NET (their e2e files run the DevHost).
       - uses: actions/setup-dotnet@v6
-        if: matrix.shard.name == 'server' || matrix.shard.name == 'editor-server' || matrix.shard.name == 'rooms' || matrix.shard.name == 'authority' || matrix.shard.name == 'critical'
+        if: matrix.shard.name == 'server' || matrix.shard.name == 'editor-server' || matrix.shard.name == 'rooms' || matrix.shard.name == 'authority' || matrix.shard.name == 'critical' || matrix.shard.name == 'large-coords' || matrix.shard.name == 'streaming' || matrix.shard.name == 'world-edits'
         with:
           global-json-file: global.json
 
       - name: Cache NuGet packages
-        if: matrix.shard.name == 'server' || matrix.shard.name == 'editor-server' || matrix.shard.name == 'rooms' || matrix.shard.name == 'authority' || matrix.shard.name == 'critical'
+        if: matrix.shard.name == 'server' || matrix.shard.name == 'editor-server' || matrix.shard.name == 'rooms' || matrix.shard.name == 'authority' || matrix.shard.name == 'critical' || matrix.shard.name == 'large-coords' || matrix.shard.name == 'streaming' || matrix.shard.name == 'world-edits'
         uses: actions/cache@v6
         with:
           path: ~/.nuget/packages

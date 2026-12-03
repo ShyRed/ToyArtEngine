@@ -1,6 +1,6 @@
 {
   "type": "level",
-  "formatVersion": 4,
+  "formatVersion": 5,
   "id": "level.shelf-one",
   "chunk": {
     "x": 0,

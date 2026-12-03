@@ -8,8 +8,12 @@
  * - `remove` despawns the Entity with that Stable ID.
  * - `modify` decodes the blobs and writes the Components.
  * - `full` despawns every Entity earlier ops placed first.
+ * - `terrain` and `kitPiece` (M13) change no Entity: they go to the client's Edit Layer store
+ *   (`client.chunks.editLayers`), which the engine builds terrain and Kit Pieces from.
  *
- * `terrain` and `kitPiece` are reserved (M12/M13) and skipped with TAE8116.
+ * In an Open World Room (M13 §7.2) the Layer arrives per Chunk: `ChunkEdits` replies and live
+ * `EditOps` pass the sequence checks of `chunk_edits_apply.ts` first (gaps: TAE8122 and a
+ * resync), and `ChunkEdits{reset}` replaces only that Chunk's placed Entities (by position).
  *
  * Spawns inside a phase stay pending until the phase-end flush, where the `stableIds` index
  * learns them, so places are collected and spawned once every queued message was applied: a
@@ -21,9 +25,10 @@
  */
 
 import type { Entity, RegisteredComponent, SpawnData, World } from "@toyart/core";
-import { spawnPrefab } from "@toyart/world";
-import type { ComponentBlob, EditOp, EditOps } from "../generated/protocol.g.ts";
+import { chunkContains, type ChunkKey, spawnPrefab } from "@toyart/world";
+import type { ComponentBlob, EditOp } from "../generated/protocol.g.ts";
 import { realtimeErrors } from "../realtime/realtime_errors.ts";
+import { acceptChunkEdits, acceptLiveOps, isChunkEdits } from "./chunk_edits_apply.ts";
 import { decodeComponentBlob, writeComponentData } from "./component_blobs.ts";
 import { entityByStableId } from "./networked_entities.ts";
 import { dequantizePosition, dequantizeRotation } from "./quantize.ts";
@@ -62,46 +67,79 @@ export function applyPendingEditOps(world: World, state: ReplicationState): void
   }
   if (state.options.currentLevel(world) !== room.info.level) return;
   const batch: EditBatch = { places: new Map(), removed: new Set() };
-  for (const editOps of pending) {
-    if (editOps.worldId !== room.worldId) {
+  const openWorld = state.options.client.chunks.info !== null;
+  const layers = state.options.client.chunks.editLayers;
+  for (const message of pending) {
+    if (message.worldId !== room.worldId) {
       state.log.debug(
-        `EditOps of Game World "${editOps.worldId}" ignored (the Room's is "${room.worldId}")`,
+        `EditOps of Game World "${message.worldId}" ignored (the Room's is "${room.worldId}")`,
       );
       continue;
     }
-    applyEditOps(world, state, editOps, batch);
+    if (isChunkEdits(message)) {
+      // M13 §7.2: a Chunk's Edit Layer reply (Open World Rooms only).
+      if (!openWorld) continue;
+      const ops = acceptChunkEdits(state, message);
+      const key = { x: message.chunkX, z: message.chunkZ };
+      if (ops !== null) {
+        applyEditOps(world, state, message.worldId, ops, batch, message.reset ? key : null);
+      }
+    } else if (openWorld) {
+      applyEditOps(world, state, message.worldId, acceptLiveOps(state, message.ops), batch, null);
+    } else {
+      // M10: a Room on a Level; terrain and Kit Piece ops still reach the layer store.
+      if (message.full) layers.clear();
+      for (const op of message.ops) layers.apply(op);
+      applyEditOps(world, state, message.worldId, message.ops, batch, message.full ? "all" : null);
+    }
   }
   pending.length = 0;
   spawnPlaces(world, state, batch);
 }
 
-/** Applies one EditOps message in order. */
+/**
+ * Applies the ops of one message in order. `replace` "all" (M10 `full`) or a Chunk Key (M13
+ * `ChunkEdits{reset}`): the ops replace the Layer (of that Chunk): Entities earlier ops placed (in
+ * that Chunk) go, unless an op of this message places the same Stable ID again (then the Entity
+ * stays and takes the op's state). Places collected from earlier messages of this call are
+ * replaced too.
+ */
 function applyEditOps(
   world: World,
   state: ReplicationState,
-  editOps: EditOps,
+  worldId: string,
+  ops: readonly EditOp[],
   batch: EditBatch,
+  replace: "all" | ChunkKey | null,
 ): void {
-  // A full message replaces the Layer: Entities earlier ops placed go, unless an op of this
-  // message places the same Stable ID again (then the Entity stays and takes the op's state).
-  // Places collected from earlier messages of this call are replaced too.
   const replaced = new Map<string, Entity>();
-  if (editOps.full) {
-    batch.places.clear();
+  if (replace !== null) {
+    for (const [uid, place] of batch.places) {
+      if (replace === "all" || inChunk(place.op, replace)) batch.places.delete(uid);
+    }
     if (state.editPlaced !== null) {
       const stableIds = world.resource("stableIds");
       for (const entity of state.editPlaced.entities) {
+        const position = entity.transform?.position;
+        if (replace !== "all" && (position === undefined || !chunkContains(replace, position))) {
+          continue;
+        }
         const uid = stableIds.uidOf(entity.id);
         if (uid === undefined) world.despawn(entity);
         else if (!batch.removed.has(uid)) replaced.set(uid, entity);
       }
     }
   }
-  for (const op of editOps.ops) {
-    const problem = applyOp(world, state, editOps.worldId, op, replaced, batch);
-    if (problem !== null) warnOnce(state, editOps.worldId, op, problem);
+  for (const op of ops) {
+    const problem = applyOp(world, state, worldId, op, replaced, batch);
+    if (problem !== null) warnOnce(state, worldId, op, problem);
   }
   for (const [uid, entity] of replaced) despawnLive(world, batch, uid, entity);
+}
+
+/** True when the op belongs to the Chunk. */
+function inChunk(op: EditOp, key: ChunkKey): boolean {
+  return op.chunkX === key.x && op.chunkZ === key.z;
 }
 
 /** Applies one op; returns why it could not be applied, or null. */
@@ -137,8 +175,11 @@ function applyOp(
         writeComponentData(world, entity.id, component, data);
       });
     }
+    case "terrain":
+    case "kitPiece":
+      return null; // applied to the Edit Layer store by the caller
     default:
-      return `"${op.kind}" ops are not supported yet`;
+      return `"${op.kind}" ops are not supported`;
   }
 }
 

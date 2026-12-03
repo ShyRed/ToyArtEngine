@@ -81,6 +81,7 @@ Deno.test("render plugin: headless mode registers no Systems, only the Component
     "particleEmitter",
     "feltTufts",
     "model",
+    "water",
   ]);
 });
 
@@ -107,6 +108,7 @@ Deno.test("render plugin: browser mode registers the same Components as headless
     "particleEmitter",
     "feltTufts",
     "model",
+    "water",
   ]);
 });
 
@@ -174,7 +176,7 @@ Deno.test("render plugin: stop() before start() is harmless", () => {
   assertEquals(plugin.renderer!.backend, "none");
 });
 
-Deno.test("the M03 and M04 render Components are visual (outside the default hashWorld set)", () => {
+Deno.test("the M03, M04 and M13 render Components are visual (outside the default hashWorld set)", () => {
   const { simulation } = renderSystemsOf("headless");
   const visual = simulation.registry.components()
     .filter((component) => component.plugin === "render" && component.visual)
@@ -186,5 +188,6 @@ Deno.test("the M03 and M04 render Components are visual (outside the default has
     "particleEmitter",
     "feltTufts",
     "model",
+    "water",
   ]);
 });

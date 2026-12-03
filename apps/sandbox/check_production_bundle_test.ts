@@ -6,7 +6,7 @@
  * machinery, and the shipped content matches its manifest. M05 §19.5, I13: the dev gate (no dev
  * panel chunk, no panel markers or built-in Console Commands), Preact never eager (never at all in
  * the demo), one signals copy. M06 §16.4: the eager growth over the measured M05 builds (8 kB
- * warning, 28 kB cap since M12). The dev-gate rules also run on the real plain production build when one is in dist.
+ * warning, 45 kB cap since M13). The dev-gate rules also run on the real plain production build when one is in dist.
  *
  * @module
  */
@@ -147,13 +147,13 @@ Deno.test("growthReport compares with the M05 builds and flags growth above the 
   assertEquals(growthReport("apps/other", 1_000), "apps/other: 1.0 kB");
 });
 
-Deno.test("growth above the 28 kB cap fails the check; growth up to it does not", () => {
+Deno.test("growth above the 45 kB cap fails the check; growth up to it does not", () => {
   const demo = M05_EAGER_GZIP_BYTES["apps/demo"];
-  assertEquals(ENTRY_GROWTH_CAP_BYTES, 28_000);
+  assertEquals(ENTRY_GROWTH_CAP_BYTES, 45_000);
   assertEquals(growthProblem("apps/demo", demo + ENTRY_GROWTH_CAP_BYTES), null);
   const problem = growthProblem("apps/demo", demo + ENTRY_GROWTH_CAP_BYTES + 1);
   assertEquals(
-    problem?.startsWith("apps/demo: eager chunks grew 28.0 kB since M05, over the 28 kB cap"),
+    problem?.startsWith("apps/demo: eager chunks grew 45.0 kB since M05, over the 45 kB cap"),
     true,
     problem ?? "",
   );

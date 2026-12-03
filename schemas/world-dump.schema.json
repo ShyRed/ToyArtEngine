@@ -4304,6 +4304,30 @@
                   }
                 ]
               },
+              "detail": {
+                "description": "\"full\": the whole Recipe from full Critical Data; \"low\": only terrainDressing steps from a Chunk Summary (M13 §8.3).",
+                "enum": [
+                  "full",
+                  "low"
+                ]
+              },
+              "lod": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "description": "Chunk LOD (M13 §10.2): the Recipe's mesh level of detail; 1 or more also halves its decor density. Low detail always uses 2.",
+                    "maximum": 2,
+                    "minimum": 0
+                  },
+                  {
+                    "enum": [
+                      "NaN",
+                      "Infinity",
+                      "-Infinity"
+                    ]
+                  }
+                ]
+              },
               "revision": {
                 "anyOf": [
                   {
@@ -4324,6 +4348,8 @@
             "required": [
               "chunkX",
               "chunkZ",
+              "detail",
+              "lod",
               "revision"
             ]
           },
@@ -7921,6 +7947,56 @@
               "startTick"
             ]
           },
+          "streamedChunk": {
+            "type": "object",
+            "additionalProperties": false,
+            "description": "Runtime only: the Open World Chunk this Entity was built for and its detail.",
+            "properties": {
+              "detail": {
+                "description": "\"low\": summary terrain; \"render\": full content; \"simulate\": full content with colliders.",
+                "enum": [
+                  "low",
+                  "render",
+                  "simulate"
+                ]
+              },
+              "x": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "description": "Chunk Key x."
+                  },
+                  {
+                    "enum": [
+                      "NaN",
+                      "Infinity",
+                      "-Infinity"
+                    ]
+                  }
+                ]
+              },
+              "z": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "description": "Chunk Key z."
+                  },
+                  {
+                    "enum": [
+                      "NaN",
+                      "Infinity",
+                      "-Infinity"
+                    ]
+                  }
+                ]
+              }
+            },
+            "required": [
+              "detail",
+              "x",
+              "z"
+            ]
+          },
           "styleAnchor": {
             "type": "object",
             "additionalProperties": false,
@@ -8657,6 +8733,172 @@
             "required": [
               "list",
               "nextId"
+            ]
+          },
+          "water": {
+            "type": "object",
+            "additionalProperties": false,
+            "description": "A stylized toon water surface (REN-17).",
+            "properties": {
+              "bandDepth": {
+                "anyOf": [
+                  {
+                    "type": "number",
+                    "description": "Water depth per colour band. Unit: m.",
+                    "maximum": 50,
+                    "minimum": 0.1
+                  },
+                  {
+                    "enum": [
+                      "NaN",
+                      "Infinity",
+                      "-Infinity"
+                    ]
+                  }
+                ]
+              },
+              "deepColor": {
+                "type": "string",
+                "description": "Colour of the deepest band.",
+                "pattern": "^#[0-9A-Fa-f]{6}$"
+              },
+              "depthBands": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "description": "Flat colour bands by depth.",
+                    "maximum": 6,
+                    "minimum": 1
+                  },
+                  {
+                    "enum": [
+                      "NaN",
+                      "Infinity",
+                      "-Infinity"
+                    ]
+                  }
+                ]
+              },
+              "foamColor": {
+                "type": "string",
+                "description": "Colour of the foam lines.",
+                "pattern": "^#[0-9A-Fa-f]{6}$"
+              },
+              "foamWidth": {
+                "anyOf": [
+                  {
+                    "type": "number",
+                    "description": "Foam where the water is shallower than this. Unit: m.",
+                    "maximum": 5,
+                    "minimum": 0
+                  },
+                  {
+                    "enum": [
+                      "NaN",
+                      "Infinity",
+                      "-Infinity"
+                    ]
+                  }
+                ]
+              },
+              "followCamera": {
+                "type": "boolean",
+                "description": "Snaps to the 64 m grid under the camera (a sea)."
+              },
+              "reflections": {
+                "description": "\"auto\": a sky Fresnel reflection on the high Quality Preset; \"off\": none.",
+                "enum": [
+                  "auto",
+                  "off"
+                ]
+              },
+              "shallowColor": {
+                "type": "string",
+                "description": "Colour of the shallowest band.",
+                "pattern": "^#[0-9A-Fa-f]{6}$"
+              },
+              "size": {
+                "anyOf": [
+                  {
+                    "type": "number",
+                    "description": "Square edge. Unit: m.",
+                    "maximum": 4096,
+                    "minimum": 1
+                  },
+                  {
+                    "enum": [
+                      "NaN",
+                      "Infinity",
+                      "-Infinity"
+                    ]
+                  }
+                ]
+              },
+              "waveHeight": {
+                "anyOf": [
+                  {
+                    "type": "number",
+                    "description": "Unit: m.",
+                    "maximum": 2,
+                    "minimum": 0
+                  },
+                  {
+                    "enum": [
+                      "NaN",
+                      "Infinity",
+                      "-Infinity"
+                    ]
+                  }
+                ]
+              },
+              "waveLength": {
+                "anyOf": [
+                  {
+                    "type": "number",
+                    "description": "Unit: m.",
+                    "maximum": 256,
+                    "minimum": 0.5
+                  },
+                  {
+                    "enum": [
+                      "NaN",
+                      "Infinity",
+                      "-Infinity"
+                    ]
+                  }
+                ]
+              },
+              "waveSpeed": {
+                "anyOf": [
+                  {
+                    "type": "number",
+                    "description": "Unit: m/s.",
+                    "maximum": 10,
+                    "minimum": 0
+                  },
+                  {
+                    "enum": [
+                      "NaN",
+                      "Infinity",
+                      "-Infinity"
+                    ]
+                  }
+                ]
+              }
+            },
+            "required": [
+              "bandDepth",
+              "deepColor",
+              "depthBands",
+              "foamColor",
+              "foamWidth",
+              "followCamera",
+              "reflections",
+              "shallowColor",
+              "size",
+              "waveHeight",
+              "waveLength",
+              "waveSpeed"
             ]
           }
         },

@@ -152,6 +152,18 @@ export const toolchainErrorTemplates = {
       "Each client is a browser tab with its own guest Account in one Room, and a Room holds at most 8 Players by default.",
     fix: () => "Pass a number from 1 to 8, for example `deno task dev --clients 2`.",
   }),
+  /** `deno task dev --level X`: X is neither a Level name nor a `level.*` Asset ID (M13 §17). */
+  invalidDevLevel: entry<{ value: string }>({
+    code: "TAE9709",
+    title: "Invalid `--level` value",
+    level: "error",
+    what: (p) =>
+      `\`--level ${p.value}\` is neither a Level name (letters and digits, starting with a letter) nor a \`level.*\` Asset ID.`,
+    why: () =>
+      "The client tabs open `?level=<value>` in the sandbox, which knows Levels by name or by Asset ID.",
+    fix: () =>
+      "Pass a sandbox Level name or Asset ID, for example `deno task dev --clients 2 --level openWorld`.",
+  }),
 };
 
 /** The factories of {@link toolchainErrorTemplates}. */

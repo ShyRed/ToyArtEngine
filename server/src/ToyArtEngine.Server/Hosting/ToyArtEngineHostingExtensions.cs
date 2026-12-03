@@ -100,6 +100,7 @@ public static partial class ToyArtEngineHostingExtensions
         WorldServices.Add(services);
         PersistenceServices.Add(engine);
         CriticalGenerationServices.Add(engine);
+        ToyArtEngine.Server.OpenWorld.Internal.OpenWorldServices.Add(services);
         return engine;
     }
 
@@ -177,6 +178,8 @@ public static partial class ToyArtEngineHostingExtensions
         AssetEndpoints.Map(app);
         RealtimeEndpoints.Map(app);
         CriticalCatalogEndpoint.Map(app);
+        ToyArtEngine.Server.OpenWorld.Internal.OpenWorldEndpoints.Map(app);
+        ToyArtEngine.Server.OpenWorld.Internal.OpenWorldUpgradeEndpoint.Map(app);
         return app;
     }
 

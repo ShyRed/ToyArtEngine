@@ -203,12 +203,27 @@ export class ParticleMeshes {
     }
   }
 
-  /** Each Frame: upload new records and follow the Floating Origin. Allocation-free. */
+  /**
+   * Each Frame: upload new records and place every mesh at `−origin`, where `origin` is the
+   * point the records' positions are relative to, in render space. Since M13 the particle system
+   * keeps records relative to the Floating Origin ({@link ParticleMeshes.shiftOrigin}) and passes
+   * zero. Allocation-free.
+   */
   upload(origin: Readonly<Vec3>): void {
     for (let index = 0; index < this.#list.length; index++) {
       const particles = this.#list[index];
       particles.upload();
       particles.mesh.position.set(-origin.x, -origin.y, -origin.z);
+    }
+  }
+
+  /**
+   * Floating Origin Recenter (M13 §6.3, REN-07): every ring's records move by (old origin − new
+   * origin), so live world-space particles keep their World Position in render space.
+   */
+  shiftOrigin(dx: number, dy: number, dz: number): void {
+    for (let index = 0; index < this.#list.length; index++) {
+      this.#list[index].ring.shift(dx, dy, dz);
     }
   }
 
