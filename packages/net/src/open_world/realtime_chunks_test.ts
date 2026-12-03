@@ -10,7 +10,7 @@
 
 import { assert, assertEquals } from "@std/assert";
 import { captureLogs } from "@toyart/core";
-import type { ChunkWant } from "../generated/protocol.g.ts";
+import type { ChunkWant, EditOp } from "../generated/protocol.g.ts";
 import type { RealtimeClient } from "../realtime/realtime_types.ts";
 import { createFakeRealtimeRig, type FakeRealtimeRig } from "../testing/fake_realtime_rig.ts";
 import type { FakeOpenWorldOptions } from "../testing/fake_realtime_open_world.ts";
@@ -197,6 +197,65 @@ Deno.test("a resume requests every wanted Chunk again with its known revision", 
     await leaving;
     assertEquals(client.chunks.info, null);
     assertEquals(client.chunks.known({ x: 0, z: 0 }), null);
+  } finally {
+    client.close();
+  }
+});
+
+Deno.test("a rejoin of the same Game World after a lost session resyncs from the known edit seq", async () => {
+  await loadReceiver();
+  await loadSummaryDecoder();
+  const rig = createFakeRealtimeRig({ resumeGraceMs: 2000 });
+  rig.server.openWorld.enableLevel(LEVEL);
+  const client = await rig.connected();
+  try {
+    const joining = client.quickJoin(LEVEL);
+    await rig.clock.advance(0);
+    await joining;
+    const home = { x: 0, z: 0 };
+    client.chunks.request([{ key: home, detail: "full", priority: "now" }]);
+    await flushed(rig, client);
+    const op: Omit<EditOp, "seq"> = {
+      chunkX: 0,
+      chunkZ: 0,
+      kind: "kitPiece",
+      stableId: "",
+      prefab: "",
+      transform: null,
+      components: [],
+      terrain: null,
+      kitPiece: {
+        kit: "kit.blocks",
+        cellSizeMm: 2000,
+        layerHeightMm: 1000,
+        x: 1,
+        y: 0,
+        z: 1,
+        piece: "auto",
+        rotation: 0,
+        remove: false,
+      },
+    };
+    client.chunks.editLayers.apply({ ...op, seq: 1 }); // as net.receive applies a live op
+    assertEquals(client.chunks.known(home)?.editSeq, 1);
+    // The session is lost (a server restart): Hellos go unanswered until the grace is over.
+    rig.server.intercept = (_connection, message) => message.type === "Hello";
+    rig.server.dropAll();
+    await rig.clock.advance(5000);
+    rig.server.intercept = null;
+    for (let i = 0; i < 30 && client.status !== "connected"; i++) {
+      await rig.clock.advance(1000);
+    }
+    assertEquals(client.welcome?.resumed, false);
+    client.chunks.release([home]); // the engine releases everything while it has no Room
+    const rejoining = client.quickJoin(LEVEL);
+    await rig.clock.advance(0);
+    await rejoining;
+    assertEquals(client.chunks.known(home)?.editSeq, 1);
+    client.chunks.request([{ key: home, detail: "full", priority: "now" }]);
+    await flushed(rig, client);
+    const last = requests(rig).at(-1)!;
+    assertEquals(last.map((want) => [want.chunkX, want.chunkZ, want.knownEditSeq]), [[0, 0, 1]]);
   } finally {
     client.close();
   }

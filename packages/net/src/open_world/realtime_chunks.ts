@@ -267,7 +267,9 @@ export class RealtimeChunks {
         return false;
       case "RoomJoined": {
         const info = message.data.openWorld;
-        if (info !== null && message.data.worldId === this.#worldId && this.#wanted.size > 0) {
+        // A rejoin of the same Game World keeps the Edit Layers and released Chunks, even when
+        // the engine released every Chunk while the connection was down, so wants resync.
+        if (info !== null && message.data.worldId === this.#worldId) {
           this.#info = Object.freeze({ ...info });
           this.#resubscribe();
         } else {
