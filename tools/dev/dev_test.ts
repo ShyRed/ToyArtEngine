@@ -10,11 +10,20 @@ import { ToolchainError } from "../toolchain/toolchain_errors.ts";
 import { clientUrls, MAX_CLIENTS, openerCommand, parseDevArgs } from "./dev.ts";
 
 Deno.test("parseDevArgs: no arguments, --clients N, --clients=N and DevHost arguments after --", () => {
-  assertEquals(parseDevArgs([]), { clients: null, hostArgs: [] });
-  assertEquals(parseDevArgs(["--clients", "2"]), { clients: 2, hostArgs: [] });
-  assertEquals(parseDevArgs(["--clients=8"]), { clients: 8, hostArgs: [] });
+  assertEquals(parseDevArgs([]), { clients: null, level: "platformerCourse", hostArgs: [] });
+  assertEquals(parseDevArgs(["--clients", "2"]), {
+    clients: 2,
+    level: "platformerCourse",
+    hostArgs: [],
+  });
+  assertEquals(parseDevArgs(["--clients=8"]), {
+    clients: 8,
+    level: "platformerCourse",
+    hostArgs: [],
+  });
   assertEquals(parseDevArgs(["--clients", "1", "--", "--urls", "http://localhost:5090"]), {
     clients: 1,
+    level: "platformerCourse",
     hostArgs: ["--urls", "http://localhost:5090"],
   });
 });
@@ -46,6 +55,39 @@ Deno.test("clientUrls: one tab-scoped guest URL per client on a Level with a Pla
   assertEquals(clientUrls(1, "http://127.0.0.1:6000"), [
     "http://127.0.0.1:6000/?level=platformerCourse#tab-guest",
   ]);
+});
+
+Deno.test("parseDevArgs: --level X and --level=X pick the tabs' Level by name or Asset ID", () => {
+  assertEquals(parseDevArgs(["--clients", "2", "--level", "openWorld"]), {
+    clients: 2,
+    level: "openWorld",
+    hostArgs: [],
+  });
+  assertEquals(parseDevArgs(["--level=level.open-world", "--clients=1"]), {
+    clients: 1,
+    level: "level.open-world",
+    hostArgs: [],
+  });
+  assertEquals(clientUrls(1, "http://localhost:5080", "openWorld"), [
+    "http://localhost:5080/?level=openWorld#tab-guest",
+  ]);
+});
+
+Deno.test("parseDevArgs: a missing or malformed --level is TAE9709", () => {
+  for (
+    const args of [
+      ["--level"],
+      ["--level="],
+      ["--level", "open world"],
+      ["--level", "1st"],
+      ["--level", "level."],
+      ["--level", "prefab.gear"],
+      ["--level", "openWorld&x=1"],
+    ]
+  ) {
+    const error = assertThrows(() => parseDevArgs(args), ToolchainError);
+    assertEquals(error.code, "TAE9709", JSON.stringify(args));
+  }
 });
 
 Deno.test("openerCommand: cmd /c start on Windows, open on macOS, xdg-open elsewhere", () => {

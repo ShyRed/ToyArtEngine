@@ -92,7 +92,7 @@
   },
   "tasks": {
     "dev": {
-      "description": "Start the DevHost (DEV-07): the server starts the sandbox Vite dev server itself and proxies it with HMR; open http://localhost:5080. --clients N (1-8, DEV-22) also opens N browser tabs, each its own guest, in one Room",
+      "description": "Start the DevHost (DEV-07): the server starts the sandbox Vite dev server itself and proxies it with HMR; open http://localhost:5080. --clients N (1-8, DEV-22) also opens N browser tabs, each its own guest, in one Room; --level X picks their Level (default platformerCourse, e.g. openWorld)",
       "command": "deno run --allow-run --allow-net=localhost --allow-env tools/dev/dev.ts"
     },
     "dev:vite": {

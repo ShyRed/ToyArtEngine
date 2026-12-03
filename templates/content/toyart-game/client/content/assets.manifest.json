@@ -10,6 +10,13 @@
       "hash": "sha256-42e81e774f6ee14a47a637c76bc9af62d266660c2cd12ae08cab2792bf182a2b",
       "size": 599
     },
+    "level.openworld": {
+      "type": "level",
+      "deps": [],
+      "file": "levels/openworld.level.json",
+      "hash": "sha256-c0183426ce535774428fa573e22497e01c1de8683c5c6960b74e2d361837eed7",
+      "size": 1365
+    },
     "level.playroom": {
       "type": "level",
       "deps": [
@@ -56,6 +63,13 @@
       "file": "prefabs/toy-car.prefab.json",
       "hash": "sha256-6657b412b8d127e7ddd2eeb7af728198a0296096d4ece4d0ae594579836b48d7",
       "size": 1149
+    },
+    "recipe.openworld-meadow": {
+      "type": "recipe",
+      "deps": [],
+      "file": "recipes/openworld.meadow.recipe.json",
+      "hash": "sha256-2aa91c6eb5b16e57da07e9756823e966a046421130d112849afb9974ae55c64c",
+      "size": 2783
     },
     "recipe.yard-dungeon": {
       "type": "recipe",

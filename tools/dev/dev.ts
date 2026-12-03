@@ -1,12 +1,13 @@
 /**
- * `deno task dev [--clients N]` (DEV-07, DEV-22, M09 contract §12): starts the DevHost as before
+ * `deno task dev [--clients N] [--level X]` (DEV-07, DEV-22, M09 §12, M13 §17): starts the DevHost as before
  * (`dotnet run --project server/hosts/ToyArtEngine.DevHost`, standard streams inherited; the DevHost
  * starts the sandbox's Vite dev server itself and proxies it). With `--clients N` (1..8, otherwise
  * TAE9708 and exit 1) it waits for `http://localhost:5080/readyz` (at most 180 s) and opens N
  * browser tabs at `http://localhost:5080/?level=platformerCourse#tab-guest`, 750 ms apart, with the platform's opener
  * (`cmd /c start ""` on Windows, `open` on macOS, `xdg-open` elsewhere). Each tab signs in as its
  * own guest and quick joins the platformer course, a Level with a Player Character, so all of them
- * share one Room and each sees the others move.
+ * share one Room and each sees the others move. `--level X` opens another sandbox Level instead, by
+ * name or Asset ID (`--level openWorld` for the M13 Open World; otherwise TAE9709 and exit 1).
  *
  * Ctrl+C (SIGINT, and SIGBREAK on Windows) stops the DevHost with its child processes (Vite); the
  * task exits with the DevHost's exit code.
@@ -15,7 +16,7 @@
  * `dev_test.ts`.
  *
  * Usage: `deno run --allow-run --allow-net=localhost --allow-env tools/dev/dev.ts [--clients N]
- * [-- <DevHost arguments>]`
+ * [--level X] [-- <DevHost arguments>]`
  *
  * @module
  */
@@ -35,20 +36,34 @@ export const MAX_CLIENTS = 8;
 export interface DevArgs {
   /** Number of browser tabs to open, or null without `--clients`. */
   readonly clients: number | null;
+  /** The Level the tabs open (`--level`, default {@link CLIENTS_LEVEL}). */
+  readonly level: string;
   /** Arguments after `--`, passed to the DevHost. */
   readonly hostArgs: readonly string[];
 }
 
+/** A sandbox Level name (`openWorld`) or a Level Asset ID (`level.open-world`). */
+const LEVEL_VALUE = /^(?:[A-Za-z][A-Za-z0-9]*|level\.[a-z0-9]+(?:[-.][a-z0-9]+)*)$/;
+
 /**
- * Parses `--clients N` / `--clients=N` and passes everything after `--` to the DevHost. A value
- * that is not a whole number from 1 to {@link MAX_CLIENTS}, a missing value and any other argument
- * throw TAE9708 (the value given, or the unknown argument).
+ * Parses `--clients N` / `--clients=N`, `--level X` / `--level=X` (M13 §17) and passes everything
+ * after `--` to the DevHost. A client count that is not a whole number from 1 to
+ * {@link MAX_CLIENTS}, a missing value and any other argument throw TAE9708 (the value given, or
+ * the unknown argument); a Level that is neither a Level name nor a `level.*` Asset ID throws
+ * TAE9709.
  */
 export function parseDevArgs(args: readonly string[]): DevArgs {
   let clients: number | null = null;
+  let level = CLIENTS_LEVEL;
   for (let index = 0; index < args.length; index++) {
     const arg = args[index];
-    if (arg === "--") return { clients, hostArgs: args.slice(index + 1) };
+    if (arg === "--") return { clients, level, hostArgs: args.slice(index + 1) };
+    if (arg === "--level" || arg.startsWith("--level=")) {
+      const value = arg === "--level" ? args[++index] ?? "" : arg.slice("--level=".length);
+      if (!LEVEL_VALUE.test(value)) throw toolchainErrors.invalidDevLevel({ value });
+      level = value;
+      continue;
+    }
     let value: string | undefined;
     if (arg === "--clients") value = args[++index] ?? "";
     else if (arg.startsWith("--clients=")) value = arg.slice("--clients=".length);
@@ -58,18 +73,22 @@ export function parseDevArgs(args: readonly string[]): DevArgs {
     }
     clients = Number(value);
   }
-  return { clients, hostArgs: [] };
+  return { clients, level, hostArgs: [] };
 }
 
 /**
- * The Level the tabs open: the sandbox's start Level (`hello`) has no Player Character, so tabs
- * on it would share a Room with nothing to see moving.
+ * The default Level the tabs open: the sandbox's start Level (`hello`) has no Player Character,
+ * so tabs on it would share a Room with nothing to see moving.
  */
 export const CLIENTS_LEVEL = "platformerCourse";
 
-/** The N tab URLs: every tab is its own tab-scoped guest on {@link CLIENTS_LEVEL} (§12). */
-export function clientUrls(count: number, origin: string = DEV_HOST_ORIGIN): string[] {
-  return Array.from({ length: count }, () => `${origin}/?level=${CLIENTS_LEVEL}#tab-guest`);
+/** The N tab URLs: every tab is its own tab-scoped guest on `level` (§12, M13 §17). */
+export function clientUrls(
+  count: number,
+  origin: string = DEV_HOST_ORIGIN,
+  level: string = CLIENTS_LEVEL,
+): string[] {
+  return Array.from({ length: count }, () => `${origin}/?level=${level}#tab-guest`);
 }
 
 /** The command that opens `url` in the default browser on `os`. */
@@ -161,7 +180,7 @@ async function main(args: readonly string[]): Promise<number> {
         waitUntilReady(`${DEV_HOST_ORIGIN}/readyz`, READY_TIMEOUT_MS),
         child.status.then(() => false),
       ]);
-      if (ready) await openTabs(clientUrls(clients));
+      if (ready) await openTabs(clientUrls(clients, DEV_HOST_ORIGIN, parsed.level));
       else console.warn(`dev: ${DEV_HOST_ORIGIN}/readyz did not answer; no tabs were opened.`);
     })();
   }
