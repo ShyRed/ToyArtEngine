@@ -304,14 +304,16 @@ Deno.test("teleport outside the bounds throws TAE9026; inside it resets the ring
   }
 });
 
-Deno.test("a refused Chunk is flagged, flushed once per Frame, and requested again when the centre moves", async () => {
-  const { game, link, focus } = await focusedRig();
+Deno.test("refused and failed Chunks are flagged, flushed once per Frame, and requested again when the centre moves", async () => {
+  const { game, link, focus, store } = await focusedRig();
   try {
     game.step(1);
     assertEquals(link.flushes, 1);
     link.refused.add("1,0");
+    store.fail({ x: 1, z: 1 }, "TAE8959", "generation failed");
     game.step(1);
     assertEquals(game.openWorld.chunk({ x: 1, z: 0 })?.data, "refused");
+    assertEquals(game.openWorld.chunk({ x: 1, z: 1 })?.data, "failed");
     assertEquals(link.flushes, 2);
     link.requests.length = 0;
 
@@ -321,6 +323,7 @@ Deno.test("a refused Chunk is flagged, flushed once per Frame, and requested aga
     assert(link.clears >= 2, "refusals cleared on the centre move");
     assert(link.requested().includes("1,0:full:now"), link.requested().join(" "));
     assertEquals(game.openWorld.chunk({ x: 1, z: 0 })?.data, "requested");
+    assert(link.requested().includes("1,1:full:ahead"), "the failed Chunk is asked for again");
   } finally {
     game.stop();
   }

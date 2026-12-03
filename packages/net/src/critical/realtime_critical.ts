@@ -6,8 +6,10 @@
  * - A message for another Level (or, while no Level change runs, another Game World) is dropped,
  *   and so is a `CriticalData` whose revision is not greater than the Chunk's applied (or queued)
  *   one, or a `CriticalUnavailable` older than it.
- * - The store is cleared when the client joins or leaves a Room, on `LevelChange`, and when a
- *   reconnect does not resume the Room.
+ * - The store is cleared when the client joins a Room, leaves it, and on `LevelChange`. Rejoining
+ *   the same Open World Game World (same `worldId`, after a reconnect that did not resume) keeps
+ *   it, as `RealtimeChunks` keeps its Edit Layers, so the Chunk requests carry their known
+ *   revisions and the server sends no Critical Data that did not change (M13 §7.1, §7.2).
  * - Game payload tags decode with the descriptors registered by `registerCriticalData`; an unknown
  *   tag logs TAE8119 once per tag and keeps the output with `data: undefined`, and the message is
  *   kept, so descriptors registered later decode it again. Any other decoding failure logs TAE8119
@@ -93,6 +95,8 @@ export class RealtimeCritical {
   /** Applied CriticalData with outputs no descriptor knew, by Chunk (decoded again on register). */
   readonly #undecoded = new Map<string, CriticalData>();
   #previews: Receiver.CriticalPreviews | null = null;
+  /** The Game World of the last Open World Room joined ("" when none): a rejoin keeps the store. */
+  #openWorldId = "";
   /** The decoded Critical Data of the Room's Level. */
   readonly store = new CriticalChunkStore();
 
@@ -148,12 +152,20 @@ export class RealtimeCritical {
   handle(message: ToClientMessage): void {
     switch (message.type) {
       case "Welcome":
-        if (!message.data.resumed || message.data.room === null) this.#leave("the Room was left");
+        // Not resumed: the Room is gone, but its data stays until the next RoomJoined decides.
+        if (!message.data.resumed || message.data.room === null) {
+          this.#queued.clear();
+          this.#previews?.rejectAll("the Room was left");
+        }
         break;
-      case "RoomJoined":
-        this.#clear();
+      case "RoomJoined": {
+        const rejoin = message.data.openWorld !== null &&
+          message.data.worldId === this.#openWorldId;
+        if (!rejoin) this.#clear();
+        this.#openWorldId = message.data.openWorld !== null ? message.data.worldId : "";
         void loadReceiver(); // ready before the Room's first CriticalData, as a rule
         break;
+      }
       case "RoomLeft":
         this.#leave("the Room was left");
         break;
@@ -179,6 +191,7 @@ export class RealtimeCritical {
 
   /** Forgets the Room's data (applied, queued and kept). */
   #clear(): void {
+    this.#openWorldId = "";
     this.store.clear();
     this.#queued.clear();
     this.#undecoded.clear();

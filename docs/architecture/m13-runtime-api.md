@@ -803,8 +803,27 @@ export const MAX_OUTSTANDING_CHUNK_REQUESTS = 24; // TUNED, below the server's 3
   drops subscriptions and pending wants.
 - Implementation note (C): not done in stream C: `open_world/realtime_chunks.ts` (400 lines) and the
   test-only `testing/fake_realtime_open_world.ts` (382) are above the ~300-line guideline;
-  candidates for a split (message handling of `RealtimeChunks` into its own module). Not resolved at
-  integration: the files are still 400 and 382 lines.
+  candidates for a split (message handling of `RealtimeChunks` into its own module). Resolved by the review
+  fixes (see the split below).
+
+- Implementation note (fix): `ChunkRefused` is split by reason. `outOfBounds`, `outOfRange` and
+  `notOpenWorld` stay sticky until `clearRefused()` (ring centre moved). `unavailable` and
+  `queueFull` are transient: the Chunk is not marked refused, its wants wait for a back-off of
+  `CHUNK_RETRY_DELAY_MS` (2 s), doubled after each further transient refusal up to
+  `CHUNK_RETRY_MAX_DELAY_MS` (30 s) and reset by an answer, then `client.chunks` requests it again
+  while it is still wanted (`chunk_refusals.ts`). `RealtimeChunks.retry(wants)` (and
+  `OpenWorldLink.retry`) lifts any refusal or back-off and requests the Chunks.
+- Implementation note (fix): flow control caps outstanding wants at
+  `min(MAX_OUTSTANDING_CHUNK_REQUESTS, info.maxQueuedRequests)`, so `OpenWorld:MaxQueuedRequests`
+  below 24 no longer causes `queueFull` refusals.
+- Implementation note (fix): `realtime_chunks.ts` is split without behaviour change into
+  `chunk_request_types.ts`, `chunk_request_queue.ts`, `chunk_refusals.ts`, `released_chunks.ts` (the
+  LRU) and `receiveChunkSummary` in `summary_decode.ts`; the fake server's answers moved to
+  `testing/fake_open_world_answers.ts`.
+- Implementation note (fix): `RealtimeCritical` no longer clears the Critical Data store on a
+  non-resumed `Welcome`; on `RoomJoined` it keeps the store when the Room is an Open World Room with
+  the same `worldId` as the last one. A rejoin therefore sends each wanted Chunk's known revision
+  and gets no `CriticalData` that did not change.
 
 ---
 
@@ -1007,6 +1026,10 @@ reports per-job worker time (`game.generation.stats().jobMs`, stream E) and the 
   timed, cancelled ones are not. Engine edit: `GenerationStats.jobMs` in
   `packages/engine/src/generation/generation_facade.ts` (zero until the pool starts), with its two
   tests updated.
+
+- Implementation note (fix): the hold's 60-Tick re-request uses `link.retry`, so a stalled Chunk is
+  re-requested `now` even after a refusal; `retryRefusals` also re-requests records whose data is
+  `failed` when the ring centre moves (between moves the client's back-off retries them).
 
 ---
 

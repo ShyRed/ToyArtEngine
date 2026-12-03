@@ -1967,7 +1967,7 @@ problems with the setting are [TAE7312](#tae7312). Codes are never renumbered or
 
 ## TAE8121 Chunk request refused
 
-- Level: warn (rate-limited per reason; the Chunk is marked `refused` until the ring centre moves)
+- Level: warn (rate-limited per reason; after `outOfBounds`, `outOfRange` or `notOpenWorld` the Chunk is marked `refused` until the ring centre moves or the hold retries it; after `unavailable` or `queueFull` it is requested again after a back-off of 2 s, doubling up to 30 s)
 - Factory: `realtimeErrors.chunkRequestRefused` in `@toyart/net`
 - Raised by: `RealtimeChunks` on a `ChunkRefused` message (`notOpenWorld`, `outOfBounds`, `outOfRange`, `queueFull`, `unavailable`; the server code is in the message)
 - Fix: request only Chunks inside the bounds and rings `OpenWorldInfo` advertises and keep fewer requests outstanding; `unavailable` means the server could not load or generate the Chunk (see its log).

@@ -40,6 +40,8 @@ export interface OpenWorldLink {
   readonly info: OpenWorldInfoData | null;
   readonly outstanding: number;
   request(wants: readonly ChunkWantInput[]): void;
+  /** Lifts any refusal of these Chunks and requests them (the hold's re-request, §8.5). */
+  retry(wants: readonly ChunkWantInput[]): void;
   release(keys: readonly ChunkKey[]): void;
   known(key: ChunkKey): KnownChunk | null;
   withhold(key: ChunkKey, on: boolean): void;

@@ -8,14 +8,16 @@
  *   fallback timer of {@link CHUNK_FLUSH_FALLBACK_MS} flushes for clients without Frames). A want
  *   for a Chunk already queued with the same detail merges ("now" wins); one already outstanding
  *   with the same detail is skipped; a want for an answered Chunk is sent again (the server answers
- *   only what changed).
- * - Flow control: at most {@link MAX_OUTSTANDING_CHUNK_REQUESTS} wants wait for an answer: a `full`
- *   want is answered by its first `ChunkEdits`, a `low` want by `ChunkSummary`, either by
- *   `ChunkRefused`.
- * - A refusal logs TAE8121 (rate-limited per reason) and marks the Chunk refused: its wants are
- *   dropped until `clearRefused()` (the engine calls it when the ring centre moves).
+ *   only what changed). The bookkeeping lives in `chunk_request_queue.ts`.
+ * - Flow control: at most {@link MAX_OUTSTANDING_CHUNK_REQUESTS} wants, and never more than the
+ *   server's `OpenWorldInfo.maxQueuedRequests`, wait for an answer: a `full` want is answered by its
+ *   first `ChunkEdits`, a `low` want by `ChunkSummary`, either by `ChunkRefused`.
+ * - A refusal logs TAE8121 (rate-limited per reason; `chunk_refusals.ts`). `outOfBounds`,
+ *   `outOfRange` and `notOpenWorld` mark the Chunk refused: its wants are dropped until
+ *   `clearRefused()` (the engine calls it when the ring centre moves) or `retry()`. `unavailable`
+ *   and `queueFull` are transient: the Chunk is asked for again after a back-off.
  * - Released Chunks keep their Critical Data, Edit Layer and summary in an LRU of
- *   {@link RELEASED_CHUNK_CACHE_SIZE}, so a return trip needs no new download.
+ *   `RELEASED_CHUNK_CACHE_SIZE` (`released_chunks.ts`), so a return trip needs no new download.
  * - On resume and on rejoining the same Game World every wanted Chunk is requested again; joining
  *   another Room, leaving or closing forgets everything.
  *
@@ -23,56 +25,37 @@
  */
 
 import { getLogger } from "@toyart/core";
-import { type ChunkKey, chunkKeyId, chunkKeyToString } from "@toyart/world";
+import { type ChunkKey, chunkKeyId } from "@toyart/world";
 import type { CriticalChunkStore } from "../critical/critical_store.ts";
 import type {
   ChunkRefused,
   ChunkSummary,
-  ChunkWant,
-  EditOpRef,
-  OpenWorldInfo,
   ToClientMessage,
   ToServerMessage,
 } from "../generated/protocol.g.ts";
-import { realtimeErrors } from "../realtime/realtime_errors.ts";
 import type { JoinedRoom, RealtimeStatus, RealtimeTimers } from "../realtime/realtime_types.ts";
+import { ChunkRefusals } from "./chunk_refusals.ts";
+import { ChunkRequestQueue } from "./chunk_request_queue.ts";
+import {
+  CHUNK_FLUSH_FALLBACK_MS,
+  type ChunkWantInput,
+  type KnownChunk,
+  MAX_CHUNKS_PER_CHUNK_RELEASE,
+  MAX_OUTSTANDING_CHUNK_REQUESTS,
+  MAX_WANTS_PER_CHUNK_REQUEST,
+  type OpenWorldInfoData,
+} from "./chunk_request_types.ts";
 import { ChunkSummaryStore } from "./chunk_summary_store.ts";
 import { EditLayerStore } from "./edit_layer_store.ts";
-import { decodeChunkSummary, loadSummaryDecoder, summaryDecoderLoaded } from "./summary_decode.ts";
+import { ReleasedChunks } from "./released_chunks.ts";
+import { receiveChunkSummary } from "./summary_decode.ts";
 
-/** Requests sent and not answered yet never exceed this (TUNED, below the server's 32). */
-export const MAX_OUTSTANDING_CHUNK_REQUESTS = 24;
-/** Wants per `ChunkRequest` (protocol limit). */
-export const MAX_WANTS_PER_CHUNK_REQUEST = 32;
-/** Chunk Keys per `ChunkRelease` (protocol limit). */
-export const MAX_CHUNKS_PER_CHUNK_RELEASE = 512;
-/** Released Chunks whose data stays cached (TUNED). */
-export const RELEASED_CHUNK_CACHE_SIZE = 64;
-/** Queued requests are flushed after this long when nobody calls `flush()`, ms. */
-export const CHUNK_FLUSH_FALLBACK_MS = 50;
-/** TAE8121 logs once per refusal reason within this window, ms. */
-export const CHUNK_REFUSAL_LOG_INTERVAL_MS = 10_000;
-
-/** The Open World limits the server enforces, from `RoomJoined.openWorld`. */
-export type OpenWorldInfoData = Readonly<OpenWorldInfo>;
-
-/** One written Edit Layer op (`EditOpRef`): Chunk Key and sequence number. */
-export type EditOpRefData = Readonly<EditOpRef>;
-
-/** One Chunk the client wants. */
-export interface ChunkWantInput {
-  readonly key: ChunkKey;
-  /** "full": Critical Data and the Edit Layer (simulate and render rings); "low": a Chunk Summary. */
-  readonly detail: "full" | "low";
-  /** "now": the simulate ring or a stalled Chunk; "ahead": everything else. */
-  readonly priority: "now" | "ahead";
-}
-
-/** A Chunk's known Critical Data revision and last applied edit seq. */
-export interface KnownChunk {
-  readonly revision: number;
-  readonly editSeq: number;
-}
+export * from "./chunk_request_types.ts";
+export {
+  CHUNK_REFUSAL_LOG_INTERVAL_MS,
+  CHUNK_RETRY_DELAY_MS,
+  CHUNK_RETRY_MAX_DELAY_MS,
+} from "./chunk_refusals.ts";
 
 /** What `RealtimeChunks` needs from its client. */
 export interface RealtimeChunksContext {
@@ -86,25 +69,15 @@ export interface RealtimeChunksContext {
   send(message: ToServerMessage): void;
 }
 
-interface Want {
-  readonly key: ChunkKey;
-  detail: "full" | "low";
-  priority: "now" | "ahead";
-}
-
 /** Chunk requests of one connection (client.chunks). */
 export class RealtimeChunks {
   readonly #log = getLogger("net");
   readonly #context: RealtimeChunksContext;
-  readonly #wanted = new Map<number, Want>();
-  readonly #queued = new Map<number, Want>();
-  readonly #outstanding = new Map<number, "full" | "low">();
+  readonly #requests = new ChunkRequestQueue();
   readonly #releases = new Map<number, ChunkKey>();
-  readonly #refused = new Set<number>();
+  readonly #refusals: ChunkRefusals;
   readonly #withheld = new Set<number>();
-  /** Released Chunks with cached data, oldest first. */
-  readonly #released = new Map<number, ChunkKey>();
-  readonly #refusalLoggedAt = new Map<string, number>();
+  readonly #released: ReleasedChunks;
   #info: OpenWorldInfoData | null = null;
   #worldId = "";
   #timer: number | null = null;
@@ -115,20 +88,46 @@ export class RealtimeChunks {
 
   constructor(context: RealtimeChunksContext) {
     this.#context = context;
+    this.#refusals = new ChunkRefusals({
+      timers: context.timers,
+      now: () => context.now(),
+      onRetry: (id) => {
+        if (this.#requests.requeue(id)) this.#schedule();
+      },
+    });
+    this.#released = new ReleasedChunks((key) => {
+      context.critical.delete(key.x, key.z);
+      this.editLayers.delete(key);
+      this.summaries.delete(key);
+    });
   }
 
-  /** Queues wants; sent at most once per Frame, ≤ 32 per message, deduplicated, "now" first. */
+  /**
+   * Queues wants; sent at most once per Frame, ≤ 32 per message, deduplicated, "now" first. A
+   * refused Chunk is skipped; one backing off after a transient refusal is sent when that ends.
+   */
   request(wants: readonly ChunkWantInput[]): void {
     for (const input of wants) {
       const id = chunkKeyId(input.key);
-      if (this.#refused.has(id)) continue;
+      if (this.#refusals.isSticky(id)) continue;
       this.#released.delete(id);
       this.#releases.delete(id);
       const key = Object.freeze({ x: input.key.x, z: input.key.z });
-      this.#wanted.set(id, { key, detail: input.detail, priority: input.priority });
-      this.#queue(id, key, input.detail, input.priority);
+      this.#requests.wanted.set(id, { key, detail: input.detail, priority: input.priority });
+      if (!this.#refusals.isBackingOff(id)) {
+        this.#requests.queue(id, key, input.detail, input.priority);
+      }
     }
     this.#schedule();
+  }
+
+  /**
+   * Lifts any refusal of these Chunks and requests them (M13 §8.5: the hold re-requests a stalled
+   * Chunk "now" even when the server refused it before).
+   */
+  retry(wants: readonly ChunkWantInput[]): void {
+    for (const input of wants) this.#refusals.lift(chunkKeyId(input.key));
+    this.request(wants);
   }
 
   /** Releases Chunks (drops their subscriptions and queued wants on the server). */
@@ -136,14 +135,11 @@ export class RealtimeChunks {
     for (const input of keys) {
       const id = chunkKeyId(input);
       const key = Object.freeze({ x: input.x, z: input.z });
-      this.#wanted.delete(id);
-      this.#queued.delete(id);
-      this.#outstanding.delete(id);
+      this.#requests.drop(id);
       this.#releases.set(id, key);
-      this.#released.delete(id);
-      this.#released.set(id, key);
+      this.#released.add(id, key);
     }
-    this.#trimReleased();
+    this.#released.trim();
     this.#schedule();
   }
 
@@ -161,44 +157,25 @@ export class RealtimeChunks {
         data: { chunks: chunks.map((key) => ({ chunkX: key.x, chunkZ: key.z })) },
       });
     }
-    const capacity = Math.min(
-      MAX_WANTS_PER_CHUNK_REQUEST,
-      MAX_OUTSTANDING_CHUNK_REQUESTS - this.#outstanding.size,
-    );
+    const limit = Math.min(MAX_OUTSTANDING_CHUNK_REQUESTS, this.#info.maxQueuedRequests);
+    const capacity = Math.min(MAX_WANTS_PER_CHUNK_REQUEST, limit - this.#requests.outstanding.size);
     // Without capacity the next answer schedules the flush.
-    if (capacity <= 0 || this.#queued.size === 0) return;
-    const picked: [number, Want][] = [];
-    for (const priority of ["now", "ahead"] as const) {
-      for (const entry of this.#queued) {
-        if (picked.length >= capacity) break;
-        if (entry[1].priority === priority) picked.push(entry);
-      }
-    }
-    const wants: ChunkWant[] = [];
-    for (const [id, want] of picked) {
-      this.#queued.delete(id);
-      this.#outstanding.set(id, want.detail);
-      const known = want.detail === "full" ? this.known(want.key) : null;
-      wants.push({
-        chunkX: want.key.x,
-        chunkZ: want.key.z,
-        detail: want.detail,
-        priority: want.priority,
-        knownRevision: known?.revision ?? 0,
-        knownEditSeq: known?.editSeq ?? 0,
-      });
-    }
+    if (capacity <= 0 || this.#requests.queued.size === 0) return;
+    const wants = this.#requests.take(capacity, (key) => this.known(key));
     this.#context.send({ type: "ChunkRequest", data: { wants } });
   }
 
-  /** Requests sent and not answered yet; never above {@link MAX_OUTSTANDING_CHUNK_REQUESTS}. */
+  /**
+   * Requests sent and not answered yet; never above {@link MAX_OUTSTANDING_CHUNK_REQUESTS} nor the
+   * server's `maxQueuedRequests`.
+   */
   get outstanding(): number {
-    return this.#outstanding.size;
+    return this.#requests.outstanding.size;
   }
 
   /** Wants waiting to be sent. */
   get queued(): number {
-    return this.#queued.size;
+    return this.#requests.queued.size;
   }
 
   /** Known revision and last edit seq of a Chunk (resync), or null. */
@@ -213,14 +190,17 @@ export class RealtimeChunks {
     return this.#info;
   }
 
-  /** True when the server refused the Chunk since the last `clearRefused()`. */
+  /**
+   * True when the server refused the Chunk (outOfBounds, outOfRange, notOpenWorld) since the last
+   * `clearRefused()` or `retry()`; a transiently refused Chunk is not refused, it backs off.
+   */
   isRefused(key: ChunkKey): boolean {
-    return this.#refused.has(chunkKeyId(key));
+    return this.#refusals.isSticky(chunkKeyId(key));
   }
 
   /** Forgets refusals (the ring centre moved); refused Chunks may be requested again. */
   clearRefused(): void {
-    this.#refused.clear();
+    this.#refusals.clearSticky();
   }
 
   /** Debug and e2e: ignore replies for a Chunk while on (simulates a stall, WLD-17). */
@@ -230,19 +210,17 @@ export class RealtimeChunks {
       this.#withheld.add(id);
       return;
     }
-    if (!this.#withheld.delete(id)) return;
-    const want = this.#wanted.get(id);
-    if (want === undefined) return;
-    this.#outstanding.delete(id);
-    this.#queue(id, want.key, want.detail, "now");
+    if (!this.#withheld.delete(id) || !this.#requests.wanted.has(id)) return;
+    this.#requests.outstanding.delete(id);
+    this.#requests.requeue(id, "now");
     this.#schedule();
   }
 
   /** Internal (`edit_ops_apply.ts`): a sequence gap; asks for the Chunk again, "full" and "now". */
   resync(key: ChunkKey): void {
     const id = chunkKeyId(key);
-    if (this.#outstanding.get(id) === "full") return; // the answer on its way resyncs it
-    this.#queue(id, Object.freeze({ x: key.x, z: key.z }), "full", "now");
+    if (this.#requests.outstanding.get(id) === "full") return; // the answer on its way resyncs it
+    this.#requests.queue(id, Object.freeze({ x: key.x, z: key.z }), "full", "now");
     this.#schedule();
   }
 
@@ -261,8 +239,8 @@ export class RealtimeChunks {
         if (message.data.resumed && message.data.room !== null) this.#resubscribe();
         else {
           this.#info = null; // a rejoin of the same Game World resubscribes
-          this.#queued.clear();
-          this.#outstanding.clear();
+          this.#requests.queued.clear();
+          this.#requests.outstanding.clear();
         }
         return false;
       case "RoomJoined": {
@@ -288,7 +266,7 @@ export class RealtimeChunks {
       case "ChunkSummary":
         return this.#onSummary(message.data);
       case "ChunkEdits":
-        return this.#answered(message.data.chunkX, message.data.chunkZ, "full");
+        return this.#answered(message.data.chunkX, message.data.chunkZ, "full", true);
       case "CriticalData":
         return this.#info !== null &&
           this.#withheld.has(chunkKeyId({ x: message.data.chunkX, z: message.data.chunkZ }));
@@ -296,95 +274,48 @@ export class RealtimeChunks {
     return false;
   }
 
-  /** Queues a want (merging with a queued one; skipping an outstanding one of the same detail). */
-  #queue(id: number, key: ChunkKey, detail: "full" | "low", priority: "now" | "ahead"): void {
-    if (this.#outstanding.get(id) === detail) return;
-    const queued = this.#queued.get(id);
-    if (queued !== undefined && queued.detail === detail) {
-      if (priority === "now") queued.priority = "now";
-      return;
-    }
-    this.#queued.delete(id);
-    this.#queued.set(id, { key, detail, priority });
-  }
-
-  /** An answer arrived; true when it is withheld (dropped). */
-  #answered(x: number, z: number, detail: "full" | "low"): boolean {
+  /** An answer arrived (`served`: not a refusal); true when it is withheld (dropped). */
+  #answered(x: number, z: number, detail: "full" | "low", served: boolean): boolean {
     const id = chunkKeyId({ x, z });
-    if (this.#outstanding.get(id) === detail) {
-      this.#outstanding.delete(id);
-      if (this.#queued.size > 0) this.#schedule();
-    }
+    if (served) this.#refusals.answered(id);
+    if (this.#requests.answer(id, detail) && this.#requests.queued.size > 0) this.#schedule();
     return this.#withheld.has(id);
   }
 
   #onRefused(refused: ChunkRefused): boolean {
-    if (this.#answered(refused.chunkX, refused.chunkZ, refused.detail)) return true;
+    if (this.#answered(refused.chunkX, refused.chunkZ, refused.detail, false)) return true;
     const id = chunkKeyId({ x: refused.chunkX, z: refused.chunkZ });
-    this.#refused.add(id);
-    this.#queued.delete(id);
-    const now = this.#context.now();
-    const last = this.#refusalLoggedAt.get(refused.reason);
-    if (last === undefined || now - last >= CHUNK_REFUSAL_LOG_INTERVAL_MS) {
-      this.#refusalLoggedAt.set(refused.reason, now);
-      this.#log.warn(realtimeErrors.chunkRequestRefused({
-        chunk: chunkKeyToString({ x: refused.chunkX, z: refused.chunkZ }),
-        detail: refused.detail,
-        reason: refused.reason,
-        code: refused.code,
-      }));
-    }
+    this.#requests.queued.delete(id);
+    this.#refusals.refused(id, refused);
     return false;
   }
 
   #onSummary(summary: ChunkSummary): boolean {
-    if (this.#answered(summary.chunkX, summary.chunkZ, "low")) return true;
+    if (this.#answered(summary.chunkX, summary.chunkZ, "low", true)) return true;
     const room = this.#context.room();
     if (room === null || room.info.level !== summary.level || room.worldId !== summary.worldId) {
       return false;
     }
-    if (summaryDecoderLoaded()) this.#storeSummary(summary);
-    else void loadSummaryDecoder().then(() => this.#storeSummary(summary));
-    return false;
-  }
-
-  #storeSummary(summary: ChunkSummary): void {
     const id = chunkKeyId({ x: summary.chunkX, z: summary.chunkZ });
-    if (!this.#wanted.has(id) && !this.#released.has(id)) return; // released and evicted meanwhile
-    try {
-      this.summaries.set(decodeChunkSummary(summary));
-    } catch (error) {
-      this.#log.error(`ChunkSummary of ${summary.chunkX},${summary.chunkZ} was not applied`, error);
-    }
+    // A Chunk released and evicted while the decoder loaded keeps no summary.
+    const kept = () => this.#requests.wanted.has(id) || this.#released.has(id);
+    receiveChunkSummary(summary, this.summaries, kept, this.#log);
+    return false;
   }
 
   /** Every wanted Chunk is requested again with its known values (resume, rejoin). */
   #resubscribe(): void {
-    this.#outstanding.clear();
-    this.#queued.clear();
-    for (const [id, want] of this.#wanted) this.#queue(id, want.key, want.detail, want.priority);
+    this.#refusals.clearBackoffs();
+    this.#requests.requeueAll();
     this.#schedule();
-  }
-
-  /** Drops the oldest released Chunks beyond the cache size, with their data. */
-  #trimReleased(): void {
-    while (this.#released.size > RELEASED_CHUNK_CACHE_SIZE) {
-      const [id, key] = this.#released.entries().next().value!;
-      this.#released.delete(id);
-      this.#context.critical.delete(key.x, key.z);
-      this.editLayers.delete(key);
-      this.summaries.delete(key);
-    }
   }
 
   #forget(): void {
     this.#info = null;
     this.#worldId = "";
-    this.#wanted.clear();
-    this.#queued.clear();
-    this.#outstanding.clear();
+    this.#requests.clear();
     this.#releases.clear();
-    this.#refused.clear();
+    this.#refusals.clear();
     this.#released.clear();
     this.summaries.clear();
     this.editLayers.clear();
@@ -393,7 +324,8 @@ export class RealtimeChunks {
   }
 
   #schedule(): void {
-    if (this.#timer !== null || (this.#queued.size === 0 && this.#releases.size === 0)) return;
+    const idle = this.#requests.queued.size === 0 && this.#releases.size === 0;
+    if (this.#timer !== null || idle) return;
     this.#timer = this.#context.timers.setTimeout(() => {
       this.#timer = null;
       this.flush();

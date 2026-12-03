@@ -11,10 +11,11 @@
  * @module
  */
 
+import type { Logger } from "@toyart/core";
 import { type ChunkSummary, TerrainDataDescriptor } from "../generated/protocol.g.ts";
 import type * as CriticalDecode from "../critical/critical_decode.ts";
 import { realtimeErrors } from "../realtime/realtime_errors.ts";
-import type { ChunkSummaryData } from "./chunk_summary_store.ts";
+import type { ChunkSummaryData, ChunkSummaryStore } from "./chunk_summary_store.ts";
 
 let decoder: typeof CriticalDecode | null = null;
 let decoderLoad: Promise<typeof CriticalDecode> | null = null;
@@ -52,4 +53,26 @@ export function decodeChunkSummary(summary: ChunkSummary): ChunkSummaryData {
     editSeq: summary.editSeq,
     terrain: module.terrainField(data, fail),
   });
+}
+
+/**
+ * Decodes a summary into `store` once the decoder is loaded (now, or after its `import()`), unless
+ * `kept()` says the Chunk was released and evicted meanwhile; a decoding failure logs it.
+ */
+export function receiveChunkSummary(
+  summary: ChunkSummary,
+  store: ChunkSummaryStore,
+  kept: () => boolean,
+  log: Logger,
+): void {
+  const apply = () => {
+    if (!kept()) return;
+    try {
+      store.set(decodeChunkSummary(summary));
+    } catch (error) {
+      log.error(`ChunkSummary of ${summary.chunkX},${summary.chunkZ} was not applied`, error);
+    }
+  };
+  if (summaryDecoderLoaded()) apply();
+  else void loadSummaryDecoder().then(apply);
 }

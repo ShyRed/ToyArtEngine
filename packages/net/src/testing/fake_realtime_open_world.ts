@@ -9,12 +9,13 @@
  *   M10 full `EditOps` on join is not sent.
  * - Wants are checked in order: bounds (`outOfBounds`, TAE8956), distance from the Player
  *   Character's Chunk (else the home Chunk) beyond `lowDetailRadius + requestSlack`
- *   (`outOfRange`, TAE8962), a refusal the test forces with `refuse` (any reason).
+ *   (`outOfRange`, TAE8962), a refusal the test forces with `refuse` (any reason), and, while
+ *   `autoAnswer` is false, a member's waiting wants at `maxQueuedRequests` (`queueFull`, TAE8963).
  * - `full`: `CriticalData` (omitted when `knownRevision` is current; outputs from
  *   `options.outputs`, default a flat 65-sample terrain at `options.height`), then `ChunkEdits`
  *   (resync from `knownEditSeq` per ADR 0089: `reset` when it is below `compactedThrough`), and the
  *   member is subscribed. `low`: one `ChunkSummary` (every 4th sample of the terrain with the
- *   summed terrain deltas, TerrainData).
+ *   summed terrain deltas, TerrainData). The messages are built in `fake_open_world_answers.ts`.
  * - Answers go out at once, or wait for `answerPending()` while `autoAnswer` is false.
  * - `addEditOp(room, op)` gives the op the Chunk's next seq and sends it in `EditOps{full: false}`
  *   to the Chunk's subscribers; `compact(room, chunk)` marks the layer compacted through its last
@@ -25,12 +26,7 @@
  * @module
  */
 
-import { TERRAIN_DATA_TAG } from "../critical/critical_decode.ts";
-import {
-  criticalOutput,
-  encodeTerrainData,
-  type TerrainInput,
-} from "../critical/critical_encode.ts";
+import type { TerrainInput } from "../critical/critical_encode.ts";
 import type {
   ChunkRefusalReason,
   ChunkWant,
@@ -40,6 +36,11 @@ import type {
   ToClientMessage,
   ToServerMessage,
 } from "../generated/protocol.g.ts";
+import {
+  chunkSummaryAnswer,
+  type FakeOpenWorldChunk,
+  fullChunkAnswers,
+} from "./fake_open_world_answers.ts";
 import type { FakePlayer, FakeRoom } from "./fake_realtime_room.ts";
 
 type ChunkRef = { readonly x: number; readonly z: number };
@@ -58,13 +59,7 @@ export interface FakeOpenWorldOptions {
   readonly autoAnswer?: boolean;
 }
 
-/** One Chunk's server-side state in the fake. */
-export interface FakeOpenWorldChunk {
-  revision: number;
-  readonly ops: EditOp[];
-  lastSeq: number;
-  compactedThrough: number;
-}
+export type { FakeOpenWorldChunk } from "./fake_open_world_answers.ts";
 
 interface WorldState {
   readonly info: OpenWorldInfo;
@@ -231,7 +226,8 @@ export class FakeOpenWorld {
         this.#refused(player, want, "notOpenWorld");
         continue;
       }
-      const reason = this.refuse?.(player, want) ?? this.#check(room, world, player, want);
+      const reason = this.refuse?.(player, want) ?? this.#check(room, world, player, want) ??
+        this.#queueCheck(world, player);
       if (reason !== null) this.#refused(player, want, reason);
       else if (world.options.autoAnswer === false) world.pending.push({ player, want });
       else this.#answer(room, world, player, want);
@@ -269,6 +265,13 @@ export class FakeOpenWorld {
     return distance > info.lowDetailRadius + info.requestSlack ? "outOfRange" : null;
   }
 
+  /** `queueFull` when the member's waiting wants reach `maxQueuedRequests` (autoAnswer off). */
+  #queueCheck(world: WorldState, player: FakePlayer): ChunkRefusalReason | null {
+    if (world.options.autoAnswer !== false) return null;
+    const waiting = world.pending.filter((entry) => entry.player === player).length;
+    return waiting >= world.info.maxQueuedRequests ? "queueFull" : null;
+  }
+
   #refused(player: FakePlayer, want: ChunkWant, reason: ChunkRefusalReason): void {
     this.#context.send(player.playerId, {
       type: "ChunkRefused",
@@ -285,64 +288,15 @@ export class FakeOpenWorld {
   #answer(room: FakeRoom, world: WorldState, player: FakePlayer, want: ChunkWant): void {
     const ref = { x: want.chunkX, z: want.chunkZ };
     const state = this.chunk(room, ref);
-    const send = (message: ToClientMessage) => this.#context.send(player.playerId, message);
+    const terrain = this.#terrain(world, ref);
     if (want.detail === "low") {
-      send({
-        type: "ChunkSummary",
-        data: {
-          worldId: room.worldId,
-          level: room.level,
-          chunkX: ref.x,
-          chunkZ: ref.z,
-          revision: state.revision,
-          editSeq: state.lastSeq,
-          terrain: criticalOutput(
-            "terrain",
-            "terrain",
-            TERRAIN_DATA_TAG,
-            encodeTerrainData(summaryTerrain(this.#terrain(world, ref), state.ops)),
-          ),
-        },
-      });
+      this.#context.send(player.playerId, chunkSummaryAnswer(room, want, state, terrain));
       return;
     }
-    if (want.knownRevision !== state.revision) {
-      send({
-        type: "CriticalData",
-        data: {
-          worldId: room.worldId,
-          level: room.level,
-          chunkX: ref.x,
-          chunkZ: ref.z,
-          revision: state.revision,
-          recipe: "level.recipe",
-          outputs: [
-            criticalOutput(
-              "terrain",
-              "terrain",
-              TERRAIN_DATA_TAG,
-              encodeTerrainData(this.#terrain(world, ref)),
-            ),
-            ...(world.options.outputs?.(ref) ?? []),
-          ],
-        },
-      });
+    const extra = world.options.outputs?.(ref) ?? [];
+    for (const message of fullChunkAnswers(room, want, state, terrain, extra)) {
+      this.#context.send(player.playerId, message);
     }
-    const reset = want.knownEditSeq < state.compactedThrough;
-    const fromSeq = reset ? 0 : want.knownEditSeq;
-    send({
-      type: "ChunkEdits",
-      data: {
-        worldId: room.worldId,
-        chunkX: ref.x,
-        chunkZ: ref.z,
-        reset,
-        fromSeq,
-        lastSeq: state.lastSeq,
-        compactedThrough: state.compactedThrough,
-        ops: state.ops.filter((op) => op.seq > fromSeq),
-      },
-    });
     let set = world.subscriptions.get(player.playerId);
     if (set === undefined) {
       set = new Set();
@@ -355,28 +309,4 @@ export class FakeOpenWorld {
     return world.options.terrain?.(chunk) ??
       { samples: 65, heights: new Float32Array(65 * 65).fill(world.options.height ?? 0) };
   }
-}
-
-/** Every 4th sample of a 65-sample terrain with the summed terrain deltas of the ops (17 × 17). */
-function summaryTerrain(terrain: TerrainInput, ops: readonly EditOp[]): TerrainInput {
-  const full = terrain.samples;
-  const step = (full - 1) / 16;
-  const deltas = new Float64Array(full * full);
-  for (const op of ops) {
-    if (op.terrain === null || op.terrain.samples !== full) continue;
-    op.terrain.heightIndices.forEach((
-      index,
-      i,
-    ) => (deltas[index] += op.terrain!.heightDeltasMm[i]));
-  }
-  const heights = new Float32Array(17 * 17);
-  const materials = new Uint8Array(17 * 17);
-  for (let z = 0; z < 17; z++) {
-    for (let x = 0; x < 17; x++) {
-      const index = z * step * full + x * step;
-      heights[z * 17 + x] = terrain.heights[index] + deltas[index] / 1000;
-      materials[z * 17 + x] = terrain.materials?.[index] ?? 0;
-    }
-  }
-  return { samples: 17, heights, materials, materialNames: terrain.materialNames };
 }

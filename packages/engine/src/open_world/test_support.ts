@@ -56,6 +56,17 @@ export class TestLink implements OpenWorldLink {
     this.requests.push(wants.map((want) => ({ ...want, key: { ...want.key } })));
   }
 
+  /** Chunks passed to `retry` ("x,z"), in order. */
+  readonly retried: string[] = [];
+
+  retry(wants: readonly ChunkWantInput[]): void {
+    for (const want of wants) {
+      this.retried.push(`${want.key.x},${want.key.z}`);
+      this.refused.delete(`${want.key.x},${want.key.z}`);
+    }
+    this.request(wants);
+  }
+
   release(keys: readonly ChunkKey[]): void {
     this.releases.push(keys.map((key) => ({ ...key })));
   }

@@ -114,7 +114,8 @@ function holdEntity(
   missing.stalled = true;
   const heldTicks = time.tick - missing.stallSince;
   if (heldTicks % REREQUEST_EVERY_TICKS === 0) {
-    openWorldSourcesOf(world).link(world)?.request([
+    // retry, not request: a refused Chunk is asked for again too (an unavailable one may be back).
+    openWorldSourcesOf(world).link(world)?.retry([
       { key: missing.key, detail: "full", priority: "now" },
     ]);
   }
