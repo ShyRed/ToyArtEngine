@@ -56,8 +56,9 @@ file.
 | Right dock  | Inspector, Style, Physics, Level settings                                                                                                             |
 | Bottom dock | Assets, Problems                                                                                                                                      |
 
-Docks resize and collapse; which panels are open is remembered per browser. The Game's own UI
-stays visible under the editor but receives no input while you edit.
+Docks resize and collapse (a collapsed dock keeps only its row of tabs); which panels are open is
+remembered per browser. The Game's own UI stays visible under the editor but receives no input
+while you edit.
 
 ## Select
 

@@ -85,6 +85,7 @@ export const EDITOR_CSS = `
 [data-toyart-editor] .tae-dock-right { right: 0; top: 34px; bottom: 0; }
 [data-toyart-editor] .tae-dock-bottom { left: 0; right: 0; bottom: 0; }
 [data-toyart-editor] .tae-dock[data-collapsed="true"] .tae-dock-body { display: none; }
+[data-toyart-editor] .tae-dock[data-collapsed="true"] { bottom: auto; }
 [data-toyart-editor] .tae-dock-header {
   display: flex;
   gap: 2px;
