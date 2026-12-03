@@ -143,6 +143,16 @@ export type {
 export { ChunkStreamer } from "./src/streaming/chunk_streamer.ts";
 export { RING_HYSTERESIS_M, RingCenter } from "./src/streaming/ring_center.ts";
 export type { FrameBudgetStats } from "./src/streaming/frame_budget.ts";
-export { FrameBudget, STREAMING_FRAME_BUDGET_MS } from "./src/streaming/frame_budget.ts";
+export {
+  FRAME_BUDGET_WINDOW,
+  FrameBudget,
+  STREAMING_FRAME_BUDGET_MS,
+} from "./src/streaming/frame_budget.ts";
 export type { FloatingOriginOptions } from "./src/origin/floating_origin.ts";
-export { recenterTarget, toLocalPosition, toWorldPosition } from "./src/origin/floating_origin.ts";
+export {
+  DEFAULT_RECENTER_THRESHOLD_M,
+  floatingOriginProblems,
+  recenterTarget,
+  toLocalPosition,
+  toWorldPosition,
+} from "./src/origin/floating_origin.ts";

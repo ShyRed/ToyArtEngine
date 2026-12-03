@@ -4119,6 +4119,11 @@
       "plugin": "assets"
     },
     {
+      "doc": "Open World low-detail Chunk terrains (17 × 17 Chunk Summaries with edits applied) by Chunk Key, with revision and edit seq; empty offline and outside Open World Rooms.",
+      "name": "chunkSummaries",
+      "plugin": "netSchema"
+    },
+    {
       "doc": "The Console Commands registry behind game.commands and the dev console (M05 §15.1).",
       "name": "consoleCommands",
       "plugin": "engine"
@@ -4132,6 +4137,11 @@
       "doc": "Immediate-mode debug shapes; a no-op unless debug drawing is on.",
       "name": "debugDraw",
       "plugin": "core"
+    },
+    {
+      "doc": "Each Open World Chunk's applied Edit Layer (terrain deltas, painted materials, Kit Grid cells, last seq) by Chunk Key; empty offline.",
+      "name": "editLayers",
+      "plugin": "netSchema"
     },
     {
       "doc": "The Floating Origin that render positions are relative to (zero until M13).",

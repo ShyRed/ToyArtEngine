@@ -41,6 +41,7 @@ import {
 import type { WebSocketFactory } from "../realtime/realtime_types.ts";
 import { FakeAuthority } from "./fake_realtime_authority.ts";
 import { FakeCritical, type FakeCriticalDataOptions } from "./fake_realtime_critical.ts";
+import { FakeOpenWorld } from "./fake_realtime_open_world.ts";
 import { type FakePlayer, FakeRoom, type FakeValidator } from "./fake_realtime_room.ts";
 import {
   createFakeWebSocketFactory,
@@ -52,6 +53,8 @@ export { FakeRoom } from "./fake_realtime_room.ts";
 export type { FakeEntity, FakeNetworked, FakePlayer, FakeValidator } from "./fake_realtime_room.ts";
 export { FakeAuthority } from "./fake_realtime_authority.ts";
 export { FakeCritical } from "./fake_realtime_critical.ts";
+export { FakeOpenWorld } from "./fake_realtime_open_world.ts";
+export type { FakeOpenWorldChunk, FakeOpenWorldOptions } from "./fake_realtime_open_world.ts";
 export type {
   FakeCriticalDataOptions,
   FakeCriticalParamsHandler,
@@ -129,6 +132,11 @@ export interface FakeRealtimeServer {
   readonly authority: FakeAuthority;
   /** M12: Critical Data delivery and the answers to `CriticalParams` (`critical.onCriticalParams`). */
   readonly critical: FakeCritical;
+  /**
+   * M13: Open World Rooms (`openWorld.enable(room)` / `openWorld.enableLevel(level)`), answers
+   * to `ChunkRequest` and `ChunkRelease`, per-Chunk Edit ops (`openWorld.addEditOp`).
+   */
+  readonly openWorld: FakeOpenWorld;
   /** M12: `critical.sendCriticalData`: one Chunk's outputs to every member; returns the revision. */
   sendCriticalData(
     chunk: { readonly x: number; readonly z: number },
@@ -217,6 +225,13 @@ export function createFakeRealtimeServer(
   });
   const critical = new FakeCritical({
     rooms: () => rooms,
+    send: (playerId, message) => {
+      const connection = openConnection(playerId);
+      if (connection !== null) write(connection, message);
+    },
+  });
+
+  const openWorld = new FakeOpenWorld({
     send: (playerId, message) => {
       const connection = openConnection(playerId);
       if (connection !== null) write(connection, message);
@@ -349,6 +364,7 @@ export function createFakeRealtimeServer(
       openWorld: false,
     });
     rooms.push(room);
+    openWorld.roomCreated(room);
     return room;
   };
 
@@ -395,10 +411,12 @@ export function createFakeRealtimeServer(
         worldId: room.worldId,
         hostPlayerId: room.members[0]?.playerId ?? 0,
         levelChangeId: room.levelChanging ? room.levelChangeId : 0,
-        openWorld: null,
+        openWorld: room.openWorld === null ? null : { ...room.openWorld },
       },
     });
-    if (!room.levelChanging && room.editOps.length > 0) authority.sendFullEditOps(room, player);
+    if (room.openWorld === null && !room.levelChanging && room.editOps.length > 0) {
+      authority.sendFullEditOps(room, player);
+    }
   };
 
   const openRooms = (level: string) =>
@@ -484,6 +502,9 @@ export function createFakeRealtimeServer(
       }
       case "CriticalParams":
         return critical.handleParams(player, message.data);
+      case "ChunkRequest":
+      case "ChunkRelease":
+        return openWorld.handle(player, message);
       default:
         if (player.room !== null) authority.handle(player, message);
         else if (message.type === "GameAction") {
@@ -577,6 +598,7 @@ export function createFakeRealtimeServer(
     },
     authority,
     critical,
+    openWorld,
     sendCriticalData: (chunk, outputs, options) =>
       critical.sendCriticalData(chunk, outputs, options),
     tick() {

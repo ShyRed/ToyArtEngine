@@ -86,6 +86,7 @@ export function subscribeToClient(
     client.on("Welcome", () => queue.push({ kind: "welcome" })),
     client.on("OwnershipChanged", (changed) => queue.push({ kind: "ownership", changed })),
     client.on("EditOps", (editOps) => queue.push({ kind: "editOps", editOps })),
+    client.on("ChunkEdits", (editOps) => queue.push({ kind: "editOps", editOps })), // M13 §7.2
     client.on(
       "EntityMessageDelivery",
       (delivery) => queue.push({ kind: "entityMessage", delivery }),
