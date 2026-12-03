@@ -1,4 +1,5 @@
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using ToyArtEngine.Protocol;
 using ToyArtEngine.Server.Gameplay;
 using ToyArtEngine.Server.Generation.Critical;
@@ -35,7 +36,10 @@ public sealed class OpenWorldEditWiringTests
     [Fact]
     public async Task ABrushGoesToSubscribersOnlyAndSurvivesEviction()
     {
-        await using var kit = new OpenWorldKit(services: (services, owner) => services.AddSingleton<IPersistenceWriter>(_ => new MemoryWriter(owner.Authority.Worlds)));
+        // Development turns on the Room thread checks (TAE8923) the DevHost runs with.
+        await using var kit = new OpenWorldKit(services: (services, owner) => services
+            .AddSingleton<IPersistenceWriter>(_ => new MemoryWriter(owner.Authority.Worlds))
+            .AddSingleton<IHostEnvironment>(new DevelopmentEnvironment()));
         var subscriber = kit.Authority.Join(OpenWorldKit.World);
         var other = kit.Authority.Join(OpenWorldKit.World);
         var room = subscriber.Room;
@@ -112,6 +116,18 @@ public sealed class OpenWorldEditWiringTests
 
         Assert.Contains(Edited, pins.Chunks);
         Assert.All(kit.Provider.Requests, request => Assert.Equal(1, request.VersionPins![OpenWorldKit.TerrainStep]));
+    }
+
+    /// <summary>A Development host environment.</summary>
+    private sealed class DevelopmentEnvironment : IHostEnvironment
+    {
+        public string EnvironmentName { get; set; } = Environments.Development;
+
+        public string ApplicationName { get; set; } = "tests";
+
+        public string ContentRootPath { get; set; } = AppContext.BaseDirectory;
+
+        public Microsoft.Extensions.FileProviders.IFileProvider ContentRootFileProvider { get; set; } = new Microsoft.Extensions.FileProviders.NullFileProvider();
     }
 
     /// <summary>Pins every step of every Chunk to version 1 and records the Chunks asked for.</summary>

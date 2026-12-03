@@ -129,7 +129,11 @@ internal sealed partial class Room
     /// <param name="Folded">The folded ops.</param>
     private sealed record PendingCompaction(string WorldId, uint CompactedThrough, IReadOnlyList<EditOperation> Folded);
 
-    /// <summary><see cref="IChunkEditLayers"/> over the Room (Room thread only).</summary>
+    /// <summary>
+    /// <see cref="IChunkEditLayers"/> over the Room (Room thread only). The Chunk slots call it from the
+    /// Tick, outside a Rule Handler's scope, so it does not use <c>SyncContext.CheckOnRoomThread</c>
+    /// (which only recognises those scopes).
+    /// </summary>
     /// <param name="room">The Room.</param>
     private sealed class ChunkEditLayersView(Room room) : IChunkEditLayers
     {
@@ -137,7 +141,6 @@ internal sealed partial class Room
         {
             ArgumentNullException.ThrowIfNull(ops);
             ArgumentNullException.ThrowIfNull(info);
-            room.SyncContext.CheckOnRoomThread();
             room.EditLayerData.LoadChunk(chunk, ops, info.LastSeq, info.CompactedThrough);
             room._terrainSums.Remove(chunk);
             foreach (var op in room.EditLayerData.OpsOf(chunk))
@@ -148,7 +151,6 @@ internal sealed partial class Room
 
         public void Evict(ChunkKey chunk)
         {
-            room.SyncContext.CheckOnRoomThread();
             room.EditLayerData.EvictChunk(chunk);
             room._terrainSums.Remove(chunk);
             room._compactions.Remove(chunk);
@@ -157,19 +159,16 @@ internal sealed partial class Room
 
         public ChunkEditsReply Resync(ChunkKey chunk, uint knownEditSeq)
         {
-            room.SyncContext.CheckOnRoomThread();
             return room.ResyncChunk(chunk, knownEditSeq);
         }
 
         public TerrainEditSum? TerrainEdits(ChunkKey chunk)
         {
-            room.SyncContext.CheckOnRoomThread();
             return room.TerrainEditsOf(chunk);
         }
 
         public uint LastSeq(ChunkKey chunk)
         {
-            room.SyncContext.CheckOnRoomThread();
             return room.EditLayerData.LastSeq(chunk);
         }
     }
