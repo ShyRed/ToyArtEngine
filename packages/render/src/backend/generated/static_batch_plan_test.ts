@@ -13,14 +13,15 @@ import {
   StaticBatchPlan,
   staticChunkKey,
   type StaticItem,
+  staticItemOf,
 } from "./static_batch_plan.ts";
 
 function item(name: string, x: number, z: number): StaticItem<string> {
-  const matrix = new Float32Array(16);
+  const matrix = new Float64Array(16);
   for (const diagonal of [0, 5, 10, 15]) matrix[diagonal] = 1;
   matrix[12] = x;
   matrix[14] = z;
-  return { mesh: name, matrix };
+  return staticItemOf(name, matrix);
 }
 
 const A = 1 as EntityId;

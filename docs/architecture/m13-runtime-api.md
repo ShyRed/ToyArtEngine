@@ -634,6 +634,13 @@ float32 tolerance 1e-3 m) for each kind above.
   are periodic over 1024 m only, so a 512 m tile would shift every pattern with an odd cycle count
   per 1024 m on a Recenter. `floatingOriginProblems` in `@toyart/world` still only checks 64 m;
   the engine's stricter check runs first.
+- Implementation note (fix): Static Batches merge relative to their 64 m Chunk's corner (resolving
+  note D's follow-up): `staticItemOf` composes owner × placement in float64, takes the Chunk from
+  that translation and subtracts the corner before float32, and `StaticChunks.place` puts each
+  Chunk's draw at corner − origin. Merged vertices stay within 1 mm at 20 km and 1,000 km
+  (`static_far_test.ts`, which also covers the Recenter shift of a Static Batch draw;
+  `water_test.ts` covers water's). The §6.3 render test is split over these files instead of the
+  GPU harness.
 
 ---
 

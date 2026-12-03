@@ -195,3 +195,28 @@ Deno.test("WaterRenderer: followCamera snaps x and z to the 64 m grid under the 
   renderer.dispose();
   assertEquals(renderer.count, 0);
 });
+
+Deno.test("WaterRenderer: a Recenter moves a surface by old − new (M13 §6.3)", () => {
+  const { sim, renderer } = setup();
+  const pond = sim.world.spawn({
+    transform: { position: { x: 1_000_000.25, y: 1, z: -3 } },
+    water: {},
+  });
+  const sea = sim.world.spawn({
+    transform: { position: { x: 0, y: -0.5, z: 0 } },
+    water: { followCamera: true, size: 896 },
+  });
+  const camera = { x: 1_000_010, y: 30, z: 5 };
+  const before = { x: 998_400, y: 0, z: 0 };
+  const after = { x: 999_424, y: 0, z: 0 };
+  renderer.update(camera, before, "high");
+  const pondBefore = { ...renderer.meshOf(pond.id)!.position };
+  const seaBefore = { ...renderer.meshOf(sea.id)!.position };
+  renderer.update(camera, after, "high");
+  for (const [id, was] of [[pond.id, pondBefore], [sea.id, seaBefore]] as const) {
+    const now = renderer.meshOf(id)!.position;
+    assertEquals(now.x - was.x, before.x - after.x);
+    assertEquals([now.y, now.z], [was.y, was.z]);
+  }
+  renderer.dispose();
+});
