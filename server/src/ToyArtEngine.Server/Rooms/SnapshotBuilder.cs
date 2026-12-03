@@ -9,8 +9,10 @@ namespace ToyArtEngine.Server.Rooms;
 /// removed blob ids and Owner; despawns: baseline ids gone from the store or out of interest;
 /// Component names beyond what the connection has. The member's own Entities are never included
 /// (Owners only get Corrections). A full Snapshot ignores the baseline. With an
-/// <see cref="InterestScope"/>, only relevant Entities are sent, and far ones only in the Ticks the
-/// far tier is due (an owner change is never delayed).
+/// <see cref="InterestScope"/>, only relevant Entities are sent, and updates only in the Ticks their
+/// relevance tier is due (M13 §15). With a <see cref="SendBudget"/> (ADR 0091), updates are written
+/// nearest first while the budget lasts; the rest wait with their baseline unchanged, so the next
+/// delta carries all their changes. Spawns, despawns and owner changes are never delayed.
 /// </summary>
 internal static class SnapshotBuilder
 {
@@ -22,9 +24,17 @@ internal static class SnapshotBuilder
     /// <param name="serverTimeMs">The server Unix ms of the Tick.</param>
     /// <param name="players">The Room's Players (grace window included).</param>
     /// <param name="interest">The member's relevant Entities, or null to send everything (interest off, M09).</param>
+    /// <param name="budget">The member's send budget, or null for no budget; its <see cref="SendBudget.Planned"/> cost and <see cref="SendBudget.Deferred"/> count are set.</param>
     /// <returns>The Snapshot to enqueue.</returns>
     public static Snapshot Build(
-        RoomMember member, IReadOnlyDictionary<uint, ServerEntity> entities, ComponentNameTable names, uint serverTick, long serverTimeMs, int players, InterestScope? interest = null)
+        RoomMember member,
+        IReadOnlyDictionary<uint, ServerEntity> entities,
+        ComponentNameTable names,
+        uint serverTick,
+        long serverTimeMs,
+        int players,
+        InterestScope? interest = null,
+        SendBudget? budget = null)
     {
         ArgumentNullException.ThrowIfNull(member);
         ArgumentNullException.ThrowIfNull(entities);
@@ -32,6 +42,7 @@ internal static class SnapshotBuilder
         var full = member.NeedsFull;
         var spawns = new List<EntitySpawn>();
         var updates = new List<EntityUpdate>();
+        var candidates = new List<(int Distance, EntityUpdate Update)>();
         var despawns = new List<uint>();
         var ownerId = member.Player.PlayerId;
 
@@ -58,10 +69,19 @@ internal static class SnapshotBuilder
                 continue; // The Owner simulates it: its own state needs no echo.
             }
 
-            var delayed = interest is not null && !interest.SendFar && interest.Far.Contains(entity.NetId);
-            if ((!delayed || ownerChanged) && Update(entity, transform, baseline, ownerChanged) is { } update)
+            var delayed = interest is not null && interest.Delayed.Contains(entity.NetId);
+            if ((delayed && !ownerChanged) || Update(entity, transform, baseline, ownerChanged) is not { } update)
             {
-                updates.Add(update);
+                continue;
+            }
+
+            if (ownerChanged)
+            {
+                updates.Add(update); // Never delayed, never deferred.
+            }
+            else
+            {
+                candidates.Add((interest?.Distance.GetValueOrDefault(entity.NetId) ?? 0, update));
             }
         }
 
@@ -77,17 +97,63 @@ internal static class SnapshotBuilder
             }
         }
 
+        var componentNames = names.EntriesFrom(full ? 0 : member.SentComponentNames);
+        AddWithinBudget(candidates, updates, budget, spawns, despawns.Count, componentNames);
         return new Snapshot
         {
             ServerTick = serverTick,
             ServerTimeMs = serverTimeMs,
             Full = full,
             Players = players,
-            ComponentNames = names.EntriesFrom(full ? 0 : member.SentComponentNames),
+            ComponentNames = componentNames,
             Spawns = [.. spawns.OrderBy(spawn => spawn.NetId)],
             Updates = [.. updates.OrderBy(update => update.NetId)],
             Despawns = [.. despawns.Order()],
         };
+    }
+
+    /// <summary>
+    /// Adds the tier-due updates nearest first while <paramref name="budget"/> has tokens for them
+    /// (after what must go anyway: spawns, despawns, owner changes, names); the first that does not
+    /// fit and every farther one wait. Without a budget every update goes.
+    /// </summary>
+    private static void AddWithinBudget(
+        List<(int Distance, EntityUpdate Update)> candidates, List<EntityUpdate> updates, SendBudget? budget, List<EntitySpawn> spawns, int despawns, ComponentName[] names)
+    {
+        if (budget is null)
+        {
+            updates.AddRange(candidates.Select(candidate => candidate.Update));
+            return;
+        }
+
+        var cost = WireSize.SnapshotOverhead + WireSize.Of(names) + (despawns * 5);
+        foreach (var spawn in spawns)
+        {
+            cost += WireSize.Of(spawn);
+        }
+
+        foreach (var update in updates)
+        {
+            cost += WireSize.Of(update);
+        }
+
+        candidates.Sort((a, b) => a.Distance != b.Distance ? a.Distance.CompareTo(b.Distance) : a.Update.NetId.CompareTo(b.Update.NetId));
+        var deferred = 0;
+        foreach (var (_, update) in candidates)
+        {
+            var size = WireSize.Of(update);
+            if (deferred > 0 || budget.Tokens - cost < size)
+            {
+                deferred++;
+                continue;
+            }
+
+            cost += size;
+            updates.Add(update);
+        }
+
+        budget.Planned = cost;
+        budget.Deferred = deferred;
     }
 
     /// <summary>Makes <paramref name="snapshot"/> the member's new baseline (call after it was enqueued).</summary>

@@ -20,7 +20,7 @@ internal sealed partial class Room
     /// <returns>The outputs or the failure; null without a Level Recipe.</returns>
     private async Task<CriticalLoadResult?> LoadCriticalAsync(LevelInfo info, string worldId) =>
         info.Recipe is { } recipe
-            ? await RunCriticalAsync(Request(worldId, info.Chunk, recipe), CancellationToken.None).ConfigureAwait(false)
+            ? await RunCriticalAsync(Request(worldId, info.Chunk, recipe) with { PinnedRecipe = Pin?.Recipe }, CancellationToken.None).ConfigureAwait(false)
             : null;
 
     private static CriticalChunkRequest Request(string worldId, ChunkKey chunk, LevelRecipe recipe) =>

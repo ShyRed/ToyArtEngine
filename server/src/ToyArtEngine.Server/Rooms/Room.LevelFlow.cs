@@ -53,6 +53,11 @@ internal sealed partial class Room
     internal Gameplay.GameError? TryChangeLevel(int requesterPlayerId, string level, LevelChangeReason reason, TaskCompletionSource? completion)
     {
         ArgumentNullException.ThrowIfNull(level);
+        if (OpenWorldLevelChangeRefusal(requesterPlayerId, level) is { } openWorld)
+        {
+            return openWorld; // M13 §11.1: TAE8958.
+        }
+
         if (RefusalOfLevelChange(requesterPlayerId, level) is { } refusal)
         {
             AuthorityLog.LevelChangeRefused(_logger, ToyArtErrorCodes.LevelChangeRefused, Id, level, requesterPlayerId, refusal.Text);
@@ -72,6 +77,11 @@ internal sealed partial class Room
     internal Task ChangeLevelAsync(string level, LevelChangeReason reason)
     {
         ArgumentNullException.ThrowIfNull(level);
+        if (OpenWorldLevelChangeRefusal(0, level) is not null)
+        {
+            return Task.FromException(ServerErrors.OpenWorldLevelChange(Level)); // M13 §11.1: TAE8958.
+        }
+
         if (RefusalOfLevelChange(0, level) is { } refusal)
         {
             AuthorityLog.LevelChangeRefused(_logger, ToyArtErrorCodes.LevelChangeRefused, Id, level, 0, refusal.Text);

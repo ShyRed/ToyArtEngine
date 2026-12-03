@@ -1,18 +1,5 @@
 namespace ToyArtEngine.Server.Rooms;
 
-/// <summary>The relevant Entities of one member in one Tick (Interest Management, M10 §7.1); reused every Tick.</summary>
-internal sealed class InterestScope
-{
-    /// <summary>Net Ids within the interest radius of the member's Player Character.</summary>
-    public HashSet<uint> Relevant { get; } = [];
-
-    /// <summary>The relevant Net Ids at Chunk distance ≥ 2 (the far tier).</summary>
-    public HashSet<uint> Far { get; } = [];
-
-    /// <summary>True in the Ticks the far tier is sent (<c>ServerTick % FarUpdateInterval == 0</c>).</summary>
-    public bool SendFar { get; set; }
-}
-
 /// <summary>The per-member state of server authority (M10 §6, §7, §11.1).</summary>
 internal sealed partial class RoomMember
 {

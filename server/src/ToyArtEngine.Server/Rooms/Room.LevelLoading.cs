@@ -42,7 +42,8 @@ internal sealed partial class Room
         }
 
         var worldId = WorldIdOf(info);
-        var world = LoadWorldAsync(worldId);
+        Pin = CapturePin(info); // M13 §11.6: before anything generates; read here, off the Room thread.
+        var world = HostsOpenWorld ? Task.FromResult(OpenWorldStartWorld(worldId)) : LoadWorldAsync(worldId); // Open Worlds load per Chunk (§11.2).
         var critical = LoadCriticalAsync(info, worldId); // M12 §10.1: before the first Tick of the Level.
         _ = Task.WhenAll(world, critical).ContinueWith(
             _ => Post(new LevelLoadedCommand(level, LevelChangeReason.Change, WithEditPrefabs(info, world.Result.World), worldId, world.Result.World, world.Result.Failed, null, Critical: critical.Result)),

@@ -31,7 +31,7 @@ internal sealed partial class Room
     internal uint CriticalRevision { get; private set; }
 
     /// <summary>The Room's Critical Data for Rule Handlers (<c>GameActionContext.Critical</c>); read on the Room thread only.</summary>
-    internal ICriticalWorld CriticalWorld => (ICriticalWorld?)_criticalWorld ?? EmptyCriticalWorld.Instance;
+    internal ICriticalWorld CriticalWorld => OpenWorldCritical ?? (ICriticalWorld?)_criticalWorld ?? EmptyCriticalWorld.Instance;
 
     /// <summary>The error code that made the current Level's Critical Data unavailable; null when there is none.</summary>
     internal string? CriticalErrorCode => _criticalError?.Code;

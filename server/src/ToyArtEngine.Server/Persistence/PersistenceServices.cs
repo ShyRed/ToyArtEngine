@@ -20,6 +20,7 @@ internal static class PersistenceServices
         var services = engine.Services;
         services.TryAddSingleton<WorldEntityRepository>();
         services.TryAddSingleton<EditOpRepository>();
+        services.TryAddSingleton<ChunkReads>();
         services.TryAddSingleton<PlayerSaveRepository>();
         services.TryAddSingleton<IPersistenceCommitter, PersistenceCommitter>();
         services.TryAddSingleton<PersistenceWriter>();

@@ -38,7 +38,14 @@ public sealed record CriticalChunkRequest(
     string Recipe,
     uint WorldSeed,
     IReadOnlyDictionary<string, string> Overrides,
-    CriticalPriority Priority = CriticalPriority.Now);
+    CriticalPriority Priority = CriticalPriority.Now)
+{
+    /// <summary>
+    /// The Recipe a Room pinned when it started (M13 §11.6, <c>ContentPin</c>): generation runs it
+    /// instead of reading the current document; null reads the Recipe named <see cref="Recipe"/>.
+    /// </summary>
+    internal Internal.CriticalRecipe? PinnedRecipe { get; init; }
+}
 
 /// <summary>Every critical output of a Recipe for one Chunk.</summary>
 /// <param name="Chunk">The Chunk.</param>
