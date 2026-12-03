@@ -1341,6 +1341,34 @@ through Live Preview (M12) or an upgrade (§14.3).
 - Implementation note (B): not done in stream B: `ICriticalWorld` with terrain edits applied (§11.5)
   for Rooms on Levels. Left as is at integration: §11.5 asks it only of Open World Rooms, whose
   `OpenWorldCriticalWorld` applies the summed deltas; a Room on a Level answers generated heights.
+- Implementation note (fix): eviction never drops unwritten state. A due Idle slot waits for the
+  next periodic flush and the writer's confirmation of every batch in flight (`SlotEviction`); a
+  failed write or a reactivation keeps it resident. Eviction keeps the Chunk's last seq and the homes
+  of its Entities, so seqs never repeat; loads are no longer gated behind evictions.
+- Implementation note (fix): a slot load reads the stored state first (`LoadChunkAsync` with
+  `ChunkLoadOptions`: the homed Entities' states by Stable ID, and `ReserveSeqs` on the first load),
+  then starts generation, so pins and revision come from one read. Unchanged persistent Level
+  Entities of the Chunk are spawned again and a moved placed Entity takes its stored state.
+- Implementation note (fix): on its first load after a start, a Chunk reserves 8192 seqs
+  (`ChunkStoreData.ReservedSeqGap`, `last_seq` raised in `edit_chunks`), so ops lost in a crash never
+  reuse a seq a client saw; Open World batches insert ops strictly (`PersistenceBatch.StrictEditSeqs`).
+- Implementation note (fix): a failed slot stays as a tombstone answering `unavailable` and retries
+  on the next want after 1 s, doubling to at most 60 s (`FirstSlotRetryMs`, `MaxSlotRetryMs`), instead
+  of reloading every Tick.
+- Implementation note (fix): an upgrade that lands while the slot is still loading is kept
+  (`ChunkSlot.PendingUpgrade`) and applied once the load's Critical Data arrives, unless older.
+- Implementation note (fix): `PublishSlots` rebuilds the slot list once per second, and after a slot
+  change no more often than every `slots / 64` Ticks; status counts read the Edit Layer without copying.
+- Implementation note (fix): a Room on a Level cannot change Level into an Open World Level: the
+  change fails asynchronously with TAE8958 (`LevelChangeIntoOpenWorld`) and the Room stays on its Level.
+- Implementation note (fix): Live Preview (`CriticalParams`) is refused in an Open World Room with
+  TAE8948 `CriticalPreviewForbidden`; the Level document check does not replace Critical Data there.
+- Implementation note (fix): new options `OpenWorld:ChunkSlotsPerSecond` (1..1024, default 32, burst
+  `(2·(lowDetail + RequestSlack) + 1)²`) and `OpenWorld:MaxChunkSlots` (64..1048576, default 16384)
+  bound the slots requests may start (SEC-17); wants beyond them wait in the queue. The Chunks around
+  Player Characters are exempt. `docs/open-worlds.md` does not list them yet.
+- Implementation note (fix), not done: summary-only slots for `low` wants. A `low` want still creates
+  a full slot; the rate and cap above bound the cost. Changing it touches the slot model and eviction.
 
 ---
 
@@ -1390,6 +1418,9 @@ stored per Chunk in `edit_chunks.revision`), so a client's known values stay com
   to subscribed members.
 - Implementation note (A): the connection answers wants outside any Room with
   `ChunkRefused{notOpenWorld}` itself; inside a Room the Room runs the §12.1 checks in order.
+- Implementation note (fix): a queued want dropped because the member moved away is answered
+  `ChunkRefused{outOfRange}` (TAE8962). A merged `low` and `full` want of one Chunk gets both the full
+  reply and a `ChunkSummary` (and both refusals). Serving order and distance drops reuse buffers.
 
 ---
 
@@ -1533,6 +1564,15 @@ and repository methods `EditOpRepository.ListChunkAsync`, `ReplaceChunkAsync`,
   compaction, `revision` only with an upgrade (`EditChunkRepository.BumpRevisionAsync`).
 - Implementation note (B): migration 0004 also adds the index `world_entities_chunk` for the
   per-Chunk Entity load.
+- Implementation note (fix): M10 Rule Handler ops (`IEditLayers` place, remove, modify) in an Open
+  World Room need the target's home Chunk loaded with its stored state, else TAE8953; an op on an
+  Entity whose home was never loaded is refused the same way.
+- Implementation note (fix): a brush on the outer edge of a bounded world skips the out-of-bounds
+  Chunk's share of border samples instead of failing with TAE8953.
+- Implementation note (fix): in a Room on a Level, Players' edits need the Level's Critical Data and
+  leave a quarter of `Persistence:MaxEditOpsPerChunk` free for Rule Handlers (TAE8940 beyond it).
+- Implementation note (fix): the cached terrain sum grows with each terrain op and is kept for Kit
+  Piece ops, instead of summing the whole layer again.
 
 ---
 
@@ -1591,6 +1631,12 @@ the new heights. Failures are collected per Chunk (TAE8960) without stopping the
 - Implementation note (B): `POST /api/worlds/{worldId}/upgrade` is mapped by
   `OpenWorldUpgradeEndpoint.Map` from `MapToyArtEngine`; its JSON is read and written by hand. A
   malformed body answers a TAE8960 problem.
+- Implementation note (fix): migration `0005_chunk_pin_generator.sql` adds `generator` to
+  `chunk_generator_pins`; a Chunk pin applies only while the step names the same Generator.
+  `GeneratorPinRepository.UpgradeChunkAsync` writes the pins and the revision bump in one transaction.
+- Implementation note (fix): the upgrade body is bounded to `MaxBodyBytes` (256 KiB) and a
+  non-numeric coordinate is TAE8960 like any malformed body (it was an unhandled 500 TAE8504).
+  Malformed bodies still answer 500, as TAE8960 maps to 500.
 
 ---
 
@@ -1611,6 +1657,10 @@ the new heights. Failures are collected per Chunk (TAE8960) without stopping the
   `Distance`/`Delayed` (`InterestScope` moved to its own file); the budget lives in `SendBudget`
   (`RoomMember.Budget`) with upper-estimate sizes from `WireSize`, charged once a Snapshot is
   enqueued. `toyart.realtime.bytes_sent` records these estimates.
+- Implementation note (fix): Chunk reply bytes the bucket cannot pay are carried
+  (`SendBudget.ReplyOverdraft`) and paid from the tokens Snapshots leave; the one forced `now` reply
+  per Tick goes out only while the overdraft is below one second of the rate. A client asking for
+  four full Chunks every Tick measured 15.6 KB/s at 16 KB/s (`RelevanceTests`).
 
 ---
 
