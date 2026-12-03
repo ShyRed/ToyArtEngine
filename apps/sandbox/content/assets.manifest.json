@@ -60,6 +60,15 @@
       "hash": "sha256-ef0443c64f572c99f4211f6de45d01488ce8752b4c75b770e15abfc396b13f6e",
       "size": 5203
     },
+    "level.open-world": {
+      "type": "level",
+      "deps": [
+        "prefab.windup-toy"
+      ],
+      "file": "levels/open-world.level.json",
+      "hash": "sha256-2b07b7c637a75f9fa1a5363126d52431445a9c38dbfd7682eb63f8d559836c9e",
+      "size": 1117
+    },
     "level.procgen-grass": {
       "type": "level",
       "deps": [],
@@ -356,6 +365,13 @@
       "file": "recipes/grass.field-10k.recipe.json",
       "hash": "sha256-b055de90264d673ebf913c7a50fdc18debb49898b756c971d65f6f6e2f883bc8",
       "size": 900
+    },
+    "recipe.openworld-sample": {
+      "type": "recipe",
+      "deps": [],
+      "file": "recipes/openworld.sample.recipe.json",
+      "hash": "sha256-27dcc96feb4739bfcc179c735e0a6cca8627f3eddeebeff69fd6e5d6d3c1926a",
+      "size": 3870
     },
     "recipe.tree-tall-pine": {
       "type": "recipe",

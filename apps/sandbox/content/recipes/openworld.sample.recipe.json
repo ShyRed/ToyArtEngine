@@ -1,0 +1,174 @@
+{
+  "$schema": "../schemas/recipe.schema.json",
+  "type": "recipe",
+  "formatVersion": 1,
+  "id": "recipe.openworld-sample",
+  "doc": "The M13 sample Open World Recipe, run per Chunk: rolling hills that dip below sea level into sandy shores, trees, rocks and a few village houses with box proxies (critical, on the Game server), then the dressed ground and a meadow of grass and flowers (cosmetic, on every client). The houses are M11 grammar buildings.",
+  "extends": null,
+  "generator": null,
+  "generatorVersion": null,
+  "name": "openworld.sample",
+  "params": {},
+  "seed": null,
+  "steps": [
+    {
+      "id": "terrain",
+      "generator": "terrain",
+      "generatorVersion": 1,
+      "input": {
+        "avoid": [],
+        "points": null
+      },
+      "params": {
+        "amplitude": 14,
+        "baseHeight": -4,
+        "featureSize": 160,
+        "octaves": 4,
+        "roughness": 0.45,
+        "sandBelow": 0.8
+      },
+      "place": [],
+      "side": "critical"
+    },
+    {
+      "id": "objects",
+      "generator": "placements",
+      "generatorVersion": 1,
+      "input": {
+        "avoid": [],
+        "points": null
+      },
+      "params": {
+        "ground": "terrain",
+        "margin": 2,
+        "objects": [
+          {
+            "type": "house",
+            "count": [
+              0,
+              2
+            ],
+            "proxy": {
+              "kind": "box",
+              "size": [
+                3.2,
+                3.4,
+                3.2
+              ]
+            },
+            "recipe": "house.cottage",
+            "spacing": 12
+          },
+          {
+            "type": "tower",
+            "count": [
+              0,
+              1
+            ],
+            "proxy": {
+              "kind": "box",
+              "size": [
+                2.2,
+                5.4,
+                2.2
+              ]
+            },
+            "recipe": "house.tower",
+            "spacing": 12
+          },
+          {
+            "type": "tree",
+            "count": [
+              8,
+              14
+            ],
+            "proxy": {
+              "height": 3,
+              "kind": "capsule",
+              "radius": 0.35
+            },
+            "recipe": "tree.round-oak",
+            "spacing": 4
+          },
+          {
+            "type": "tree",
+            "count": [
+              2,
+              6
+            ],
+            "proxy": {
+              "height": 4,
+              "kind": "capsule",
+              "radius": 0.3
+            },
+            "recipe": "tree.cone-fir",
+            "spacing": 4
+          },
+          {
+            "type": "rock",
+            "count": [
+              4,
+              8
+            ],
+            "proxy": {
+              "kind": "sphere",
+              "radius": 0.5
+            },
+            "recipe": "rock.boulder",
+            "spacing": 3
+          }
+        ],
+        "spawns": 2
+      },
+      "place": [],
+      "side": "critical"
+    },
+    {
+      "id": "ground",
+      "generator": "terrainDressing",
+      "generatorVersion": 1,
+      "input": {
+        "avoid": [],
+        "points": null
+      },
+      "params": {},
+      "place": [],
+      "side": "cosmetic"
+    },
+    {
+      "id": "grass",
+      "generator": "decorScatter",
+      "generatorVersion": 1,
+      "input": {
+        "avoid": [],
+        "points": null
+      },
+      "params": {
+        "clumpScale": 8,
+        "clumping": 0.35,
+        "margin": 0.5,
+        "minDistance": 1.2
+      },
+      "place": [
+        {
+          "recipe": "grass.tuft",
+          "variants": 3,
+          "variation": {},
+          "weight": 6
+        },
+        {
+          "recipe": "flower.daisy",
+          "variants": 3,
+          "variation": {},
+          "weight": 1
+        }
+      ],
+      "side": "cosmetic"
+    }
+  ],
+  "tags": [
+    "critical",
+    "openWorld",
+    "sample"
+  ]
+}
