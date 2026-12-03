@@ -63,6 +63,12 @@ internal sealed partial class Room
                 info = LevelInfo.Code(level);
             }
 
+            if (!HostsOpenWorld && (info.OpenWorld is not null || info.OpenWorldProblems.Count > 0))
+            {
+                Post(new LevelLoadedCommand(level, reason, info, "", null, false, completion, IntoOpenWorld: true)); // ADR 0086: one Room per Open World.
+                return;
+            }
+
             var worldId = WorldIdOf(info);
             var reuse = worldId.Length > 0 && worldId == currentWorld;
             var critical = LoadCriticalAsync(info, worldId); // M12 §10.1: before the first Tick of the Level.

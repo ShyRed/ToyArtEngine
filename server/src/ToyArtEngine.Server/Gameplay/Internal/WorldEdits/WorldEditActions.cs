@@ -50,7 +50,7 @@ internal static class WorldEditActions
         try
         {
             var chunk = new ChunkKey(request.ChunkX, request.ChunkZ);
-            var op = room.KitPieceEdit(chunk, request.Edit ?? new KitPieceEdit());
+            var op = room.KitPieceEdit(chunk, request.Edit ?? new KitPieceEdit(), byPlayer: true);
             room.RecordWorldEdit("kitPiece", "ok");
             var seq = op?.Seq ?? room.ChunkEditLayers.LastSeq(chunk);
             return new EditKitPieceResult { Op = new EditOpRef { ChunkX = chunk.X, ChunkZ = chunk.Z, Seq = Math.Max(1, seq) } };
@@ -72,7 +72,7 @@ internal static class WorldEditActions
 
         try
         {
-            var ops = room.TerrainEdit(BrushStrokes.FromRequest(request));
+            var ops = room.TerrainEdit(BrushStrokes.FromRequest(request), byPlayer: true);
             room.RecordWorldEdit("terrain", "ok");
             return new EditTerrainResult { Ops = [.. ops.Select(op => new EditOpRef { ChunkX = op.Chunk.X, ChunkZ = op.Chunk.Z, Seq = op.Seq })] };
         }

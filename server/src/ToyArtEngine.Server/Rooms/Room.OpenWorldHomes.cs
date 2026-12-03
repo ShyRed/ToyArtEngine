@@ -87,6 +87,10 @@ internal sealed partial class Room
         }
     }
 
+    /// <summary>True for a Chunk of the Open World: inside the Chunk Key range and the Level's bounds (unbounded: every Chunk).</summary>
+    private bool IsInOpenWorld(ChunkKey chunk) =>
+        ChunkIndex.IdOf(chunk.X, chunk.Z) != ChunkIndex.None && OpenWorldSetting?.Bounds?.Contains(chunk) != false;
+
     /// <summary>
     /// In an Open World Room, throws TAE8953 unless <paramref name="chunk"/>'s slot loaded its Edit
     /// Layer (M13 §11.5); other Rooms hold their whole Game World and accept every Chunk.

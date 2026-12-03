@@ -87,6 +87,43 @@ public sealed class OpenWorldHostingTests
     }
 
     [Fact]
+    public async Task APlainRoomCannotChangeIntoAnOpenWorldLevel()
+    {
+        await using var kit = new AuthorityKit();
+        kit.Levels.Levels["level.open"] = OpenWorldKit.Level(new OpenWorldSettings(StreamingRings.Default, null, null), "level.open");
+        var (_, _, room, _) = kit.Join();
+
+        var change = room.ChangeLevelAsync("level.open", LevelChangeReason.Change);
+        await kit.TickUntilAsync(room, () => change.IsCompleted);
+
+        var error = await Assert.ThrowsAsync<ToyArtException>(() => change);
+        Assert.Equal(ToyArtErrorCodes.OpenWorldLevelChange, error.Code);
+        Assert.Equal(AuthorityKit.Yard, room.Level);
+        Assert.False(room.HostsOpenWorld);
+        Assert.Equal(Rooms.LevelFlowPhase.Idle, room.LevelFlow);
+    }
+
+    [Fact]
+    public async Task LivePreviewIsRefusedInAnOpenWorldRoom()
+    {
+        await using var kit = new OpenWorldKit();
+        var (player, client, room, _) = kit.Authority.Join(OpenWorldKit.World);
+        var message = new CriticalParams
+        {
+            RequestId = 7,
+            Level = OpenWorldKit.World,
+            Recipe = new LevelRecipeSetting { Name = "recipe.any", Seed = 3, Overrides = [] },
+        };
+
+        Rooms.RoomManager.PostToRoom(player, new Rooms.CriticalParamsCommand(player, client, message));
+        kit.Authority.Tick(room);
+
+        var result = client.Single<CriticalParamsResult>();
+        Assert.False(result.Ok);
+        Assert.Equal(ToyArtErrorCodes.CriticalPreviewForbidden, result.Code);
+    }
+
+    [Fact]
     public async Task APlainLevelRoomStaysARoom()
     {
         await using var kit = new AuthorityKit();
