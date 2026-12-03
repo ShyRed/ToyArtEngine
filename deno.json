@@ -207,6 +207,10 @@
       "description": "Exit criterion 5: headed real-GPU Chromium fps probe on referenceDiorama at high (not part of ci)",
       "command": "deno run -A apps/sandbox/perf/fps_probe.ts"
     },
+    "probe:streaming": {
+      "description": "M13 exit criterion 2: headed real-GPU flight at 50 m/s for 5 minutes through the sandbox Open World with the DevHost; exit 1 when activation.maxMs > 2 or generation.maxMs > 8 (not part of ci)",
+      "command": "deno run -A apps/sandbox/perf/streaming_probe.ts"
+    },
     "server:smoke": {
       "description": "QA-11 smoke test of a published DevHost binary: fails without a signing key in Production (TAE8501), then health, readiness, index.html headers, a guest sign-in and a quick join of a Room over /ws",
       "command": "deno run --allow-run --allow-net --allow-read --allow-env --allow-write tools/server/aot_smoke.ts"
