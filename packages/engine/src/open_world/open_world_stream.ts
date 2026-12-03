@@ -12,8 +12,10 @@
  *    `whenSettled` waiters are served; the Frame's requests and releases are flushed as one
  *    message each.
  *
- * A refused Chunk stays refused (no new wants) until the ring centre moves; then every refused
- * Chunk a ring still wants is requested again.
+ * A refused Chunk (outOfBounds, outOfRange) stays refused (no new wants) until the ring centre
+ * moves; then every refused or failed Chunk a ring still wants is requested again. Transient
+ * refusals (unavailable, queueFull) never show as refused: `client.chunks` retries them after a
+ * back-off, and the hold re-requests a stalled Chunk with `retry`, which lifts any refusal.
  *
  * Loads with the generation code. Internal module.
  *
@@ -76,7 +78,10 @@ export function streamOpenWorld(
   link.flush();
 }
 
-/** When the ring centre moved: forget refusals and request every refused Chunk a ring wants again. */
+/**
+ * When the ring centre moved: forget refusals and request every refused or failed Chunk a ring
+ * wants again (a failed Chunk's client want also retries on its own after a back-off).
+ */
 function retryRefusals(runtime: OpenWorldRuntime, link: OpenWorldLink): void {
   const center = runtime.streamer!.center;
   const id = `${center.x},${center.z}`;
@@ -85,13 +90,14 @@ function retryRefusals(runtime: OpenWorldRuntime, link: OpenWorldLink): void {
   link.clearRefused();
   wants.length = 0;
   for (const record of runtime.order) {
-    if (record.data !== "refused" || record.desired === "unloaded") continue;
+    if (record.data !== "refused" && record.data !== "failed") continue;
+    if (record.desired === "unloaded") continue;
     wants.push({
       key: record.key,
       detail: record.desired === "lowDetail" ? "low" : "full",
       priority: record.desired === "simulate" ? "now" : "ahead",
     });
-    record.data = "requested";
+    if (record.data === "refused") record.data = "requested"; // a failure stays until new data
   }
   if (wants.length > 0) link.request(wants);
 }

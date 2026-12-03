@@ -70,6 +70,21 @@ Deno.test("a body walking into a Chunk without colliders is held at the border",
   }
 });
 
+Deno.test("the hold's re-request lifts a refusal of the stalled Chunk", async () => {
+  const { game, link, crate } = await stallRig();
+  try {
+    link.refused.add("1,0"); // e.g. unavailable while the centre stays put
+    link.requests.length = 0;
+    push(game, crate, 90);
+    assertEquals(game.openWorld.stats().holding, true);
+    assert(link.retried.includes("1,0"), "re-requested through retry");
+    assertEquals(link.refused.has("1,0"), false, "the refusal is lifted");
+    assert(link.requested().includes("1,0:full:now"));
+  } finally {
+    game.stop();
+  }
+});
+
 Deno.test("the hold ends once the Chunk has colliders", async () => {
   const { game, store, crate } = await stallRig();
   try {

@@ -2,7 +2,7 @@
  * M13 §7.1 over the real client and the fake server's Open World Room: `RoomJoined.openWorld`
  * reaches `chunks.info`; requests are batched per flush, "now" first, deduplicated and flow
  * controlled; `full` answers bring Critical Data (known revisions skip it), `low` answers a Chunk
- * Summary; refusals log TAE8121 once per reason and stay refused until `clearRefused`; `withhold`
+ * Summary; refusals log TAE8121 once per reason (`realtime_chunks_refusal_test.ts`: which stay refused, back-off, `retry`); `withhold`
  * drops replies; a resume requests every wanted Chunk again with its known revision.
  *
  * @module
@@ -251,11 +251,18 @@ Deno.test("a rejoin of the same Game World after a lost session resyncs from the
     const rejoining = client.quickJoin(LEVEL);
     await rig.clock.advance(0);
     await rejoining;
-    assertEquals(client.chunks.known(home)?.editSeq, 1);
+    assertEquals(client.chunks.known(home), { revision: 1, editSeq: 1 }, "Critical Data kept");
+    let data = 0;
+    client.on("CriticalData", () => data++);
     client.chunks.request([{ key: home, detail: "full", priority: "now" }]);
     await flushed(rig, client);
     const last = requests(rig).at(-1)!;
-    assertEquals(last.map((want) => [want.chunkX, want.chunkZ, want.knownEditSeq]), [[0, 0, 1]]);
+    assertEquals(
+      last.map((want) => [want.chunkX, want.chunkZ, want.knownRevision, want.knownEditSeq]),
+      [[0, 0, 1, 1]],
+    );
+    assertEquals(data, 0, "no Critical Data downloaded again");
+    assertEquals(client.critical.get(home)?.revision, 1);
   } finally {
     client.close();
   }
