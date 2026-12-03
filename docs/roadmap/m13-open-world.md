@@ -157,7 +157,7 @@ Playwright Chromium with SwiftShader).
 - Cosmetic generation misses the 8 ms target: during a 50 m/s flight with a real GPU a generation
   job takes p95 ≈ 10 ms and up to ≈ 52 ms after warm-up, so `probe:streaming` fails its strict
   8 ms maximum. CI gates only gross regressions (p95 ≤ 64 ms, warm maximum ≤ 256 ms, activation
-  p95 ≤ 3 ms under headless SwiftShader, which measured ≈ 25 ms and ≈ 2.1 ms). Grass scatter is the
+  p95 ≤ 4 ms under headless SwiftShader, which measured ≈ 25 ms and 2.1-3.4 ms). Grass scatter is the
   next candidate to speed up.
 - Low-detail wants create full server Chunk slots (generation included) although a summary needs
   only terrain; `ToyArt:OpenWorld:ChunkSlotsPerSecond` and `MaxChunkSlots` bound the cost.

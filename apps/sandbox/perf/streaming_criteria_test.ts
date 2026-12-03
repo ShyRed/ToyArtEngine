@@ -53,7 +53,7 @@ Deno.test("streamingCiFailures: within the CI headroom passes, at the limits too
   assertEquals(streamingCiFailures(CI_GOOD), []);
   assertEquals(
     streamingCiFailures({
-      activation: { p95Ms: 3, overBudgetFrames: 0 },
+      activation: { p95Ms: 4, overBudgetFrames: 0 },
       generation: { jobs: 1, p95Ms: 64, warmMaxMs: 256 },
     }),
     [],
@@ -70,11 +70,11 @@ Deno.test("streamingCiFailures: a flight that generated nothing fails, not passe
 Deno.test("streamingCiFailures: names every exceeded gate", () => {
   assertEquals(
     streamingCiFailures({
-      activation: { p95Ms: 3.5, overBudgetFrames: 1 },
+      activation: { p95Ms: 4.5, overBudgetFrames: 1 },
       generation: { jobs: 30, p95Ms: 65, warmMaxMs: 300 },
     }),
     [
-      "activation.p95Ms 3.5 > 3 ms",
+      "activation.p95Ms 4.5 > 4 ms",
       "1 Frame(s) started a unit over budget",
       "generation.p95Ms 65 > 64 ms",
       "generation.warmMaxMs 300 > 256 ms",
