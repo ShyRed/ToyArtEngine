@@ -15,9 +15,13 @@ export const INSTANCE_TRANSFORM_FLOATS = 5;
 /** Floats per instance in `InstanceBatch.tints`: dL, dHue. */
 export const INSTANCE_TINT_FLOATS = 2;
 
-/** The mesh key of a Recipe's variant: `<recipe>#<variant seed as 8 hex digits>`. */
-export function meshKeyOf(recipe: string, variantSeed: Seed): string {
-  return `${recipe}#${(variantSeed >>> 0).toString(16).padStart(8, "0")}`;
+/**
+ * The mesh key of a Recipe's variant: `<recipe>#<variant seed as 8 hex digits>`, plus `@lod<n>` for
+ * a mesh level of detail above 0 (M13 §10.2).
+ */
+export function meshKeyOf(recipe: string, variantSeed: Seed, lod = 0): string {
+  const key = `${recipe}#${(variantSeed >>> 0).toString(16).padStart(8, "0")}`;
+  return lod === 0 ? key : `${key}@lod${lod}`;
 }
 
 /** The mesh's footprint radius in XZ: the farthest bounds corner from the pivot, meters. */

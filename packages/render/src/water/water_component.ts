@@ -4,7 +4,8 @@
  * `high`, a sky-colour Fresnel reflection. Visual; headless Games keep the Entity and draw nothing.
  * An Open World with `settings.openWorld.seaLevel` gets one camera-following "sea" Entity.
  *
- * M13 seed: the Component definition; stream E draws it.
+ * The browser backend draws it with `water_renderer.ts` (grid mesh, toon material in
+ * `water_material.ts`, CPU references in `water_params.ts`).
  *
  * @module
  */

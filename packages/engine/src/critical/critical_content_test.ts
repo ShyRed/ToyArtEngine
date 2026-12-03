@@ -51,7 +51,13 @@ Deno.test("Critical Data becomes runtime Entities, rebuilt per revision and gone
     for (const entity of criticalEntities(game)) assertEquals(entity.uid, undefined, "never saved");
     const recipe = criticalEntities(game).find((e) => e.recipe?.recipe === "yard.critical-test")!;
     assertEquals(recipe.transform!.position, { x: 32, y: 0, z: 32 });
-    assertEquals(recipe.criticalInput, { chunkX: 0, chunkZ: 0, revision: 1, detail: "full" });
+    assertEquals(recipe.criticalInput, {
+      chunkX: 0,
+      chunkZ: 0,
+      revision: 1,
+      lod: 0,
+      detail: "full",
+    });
     assertEquals(recipe.recipe!.avoid, "none");
     assertEquals(game.critical.stats().revision, 1);
     assertEquals(game.critical.stats().objects, 2, "the spawn point gets no Entity");

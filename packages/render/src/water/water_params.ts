@@ -1,0 +1,91 @@
+/**
+ * The numbers of the toon water surface (REN-17, M13 contract §10.1) and CPU references of its
+ * shader math, three-free so tests check them:
+ *
+ * - a camera-following sea snaps to the {@link WATER_FOLLOW_SNAP_M} grid under the camera (World
+ *   Positions, so the grid never depends on the Floating Origin);
+ * - the grid mesh has {@link waterGridSegments} cells per side;
+ * - vertex waves are two crossing sines whose phases are periodic on the 1024 m tile
+ *   ({@link waveOffset});
+ * - colour bands by water depth ({@link depthBand}); foam below `foamWidth`;
+ * - the sky Fresnel reflection only on the `high` Quality Preset with `reflections: "auto"`.
+ *
+ * @module
+ */
+
+import { FLOATING_ORIGIN_TILE_M } from "@toyart/core";
+import type { QualityLevel } from "../quality.ts";
+
+/** A camera-following water surface snaps to multiples of this, m (§10.1). */
+export const WATER_FOLLOW_SNAP_M = 64;
+
+/** Most cells per side of a water grid (TUNED: 256² cells, 66k vertices for a 896 m sea). */
+export const MAX_WATER_SEGMENTS = 256;
+
+/** Grid cell size the waves want, m (TUNED). */
+export const WATER_CELL_M = 2;
+
+/** Opacity of the shallowest and the deepest band (TUNED). */
+export const WATER_OPACITY: { readonly shallow: number; readonly deep: number } = Object.freeze({
+  shallow: 0.55,
+  deep: 0.92,
+});
+
+/** Strength of the sky Fresnel reflection on `high` (TUNED). */
+export const WATER_REFLECTION_STRENGTH = 0.55;
+
+/** Strength of the toon rim (TUNED): the foam colour at grazing angles. */
+export const WATER_RIM_STRENGTH = 0.18;
+
+/** Speed of the foam lines' drift toward the shore, cycles per second (TUNED). */
+export const FOAM_LINE_SPEED = 0.35;
+
+/** The snapped centre coordinate of a camera-following surface (a World Position axis). */
+export function snapToWaterGrid(value: number): number {
+  return Math.round(value / WATER_FOLLOW_SNAP_M) * WATER_FOLLOW_SNAP_M;
+}
+
+/** Grid cells per side for a surface of `size` metres: one per {@link WATER_CELL_M}, 1..256. */
+export function waterGridSegments(size: number): number {
+  return Math.min(MAX_WATER_SEGMENTS, Math.max(1, Math.ceil(size / WATER_CELL_M)));
+}
+
+/** Whole waves per 1024 m tile for a wavelength (at least 1): waves stay periodic on the tile. */
+export function waveCyclesPerTile(waveLength: number): number {
+  return Math.max(1, Math.round(FLOATING_ORIGIN_TILE_M / waveLength));
+}
+
+/** The wave parameters the vertex stage reads. */
+export interface WaveParams {
+  readonly waveHeight: number;
+  readonly waveLength: number;
+  readonly waveSpeed: number;
+}
+
+/**
+ * The vertical wave offset at render-space (x, z) and Tick time `t` (CPU reference of the vertex
+ * stage): `waveHeight · ½ (sin 2π(φx + s) + sin 2π(φz − 0.7 s))`, φ the periodic phases of x
+ * and z, `s = t · waveSpeed / waveLength` (cycles).
+ */
+export function waveOffset(x: number, z: number, t: number, params: WaveParams): number {
+  const cycles = waveCyclesPerTile(params.waveLength);
+  const tile = FLOATING_ORIGIN_TILE_M;
+  const phase = (value: number) => {
+    const wrapped = value - Math.floor(value / tile) * tile;
+    const p = (wrapped * cycles) / tile;
+    return p - Math.floor(p);
+  };
+  const drift = (t * params.waveSpeed) / params.waveLength;
+  return params.waveHeight * 0.5 *
+    (Math.sin(2 * Math.PI * (phase(x) + drift)) + Math.sin(2 * Math.PI * (phase(z) - 0.7 * drift)));
+}
+
+/** The colour band (0 = shallowest) of a water depth, m (CPU reference of the fragment stage). */
+export function depthBand(depth: number, bandDepth: number, bands: number): number {
+  return Math.min(bands - 1, Math.max(0, Math.floor(depth / bandDepth)));
+}
+
+/** The reflection strength for a Quality level and the Component's `reflections`. */
+export function reflectionStrength(level: QualityLevel, reflections: "auto" | "off"): number {
+  return reflections === "auto" && level === "high" ? WATER_REFLECTION_STRENGTH : 0;
+}

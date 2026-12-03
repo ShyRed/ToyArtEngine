@@ -44,6 +44,11 @@ export interface GenerationStats {
   readonly batches: number;
   /** Instances in those batches. */
   readonly instances: number;
+  /**
+   * Since M13 (§8.6): per-job worker time of the Generation Pool, ms (inline time when it runs
+   * inline): the last job, the largest and the count. Zero until the pool starts.
+   */
+  readonly jobMs: { readonly last: number; readonly max: number; readonly jobs: number };
 }
 
 /** `game.generation`: Recipes, running them, and waiting for generated content. */
@@ -92,6 +97,7 @@ export function createGenerationFacade(world: World): GenerationFacade {
         applied: content.appliedJobs,
         batches: content.batches,
         instances: content.instances,
+        jobMs: handle.started ? { ...handle.get().jobMs } : { last: 0, max: 0, jobs: 0 },
       };
     },
   };

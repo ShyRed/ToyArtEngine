@@ -27,6 +27,22 @@ export interface PlantParams {
   readonly trunkSlot: string;
   readonly canopySlot: string;
   readonly accentSlot: string;
+  /** Mesh level of detail from `input.lod` (M13 §10.2); absent = 0. */
+  readonly lod?: 0 | 1 | 2;
+}
+
+/**
+ * Segments of a round part at a mesh level of detail: all at lod 0, 60 % at lod 1, half at lod 2,
+ * never fewer than `min`.
+ */
+export function lodSegments(segments: number, lod: 0 | 1 | 2 = 0, min = 4): number {
+  if (lod === 0) return segments;
+  return Math.max(min, Math.round(segments * (lod === 1 ? 0.6 : 0.5)));
+}
+
+/** Blob subdivisions at a mesh level of detail: one fewer per level, never below 1. */
+export function lodDetail(detail: 1 | 2 | 3, lod: 0 | 1 | 2 = 0): 1 | 2 | 3 {
+  return Math.max(1, detail - lod) as 1 | 2 | 3;
 }
 
 /** Families of plant parts. */
@@ -57,8 +73,8 @@ export function trunk(p: PlantParams, radius: number, height: number): MeshData 
     radius,
     height,
     taper: 0.7,
-    radialSegments: 10,
-    bevelSegments: 2,
+    radialSegments: lodSegments(10, p.lod),
+    bevelSegments: p.lod ? 1 : 2,
   });
   return withSway(mesh, 0, height, 0, 0.15);
 }
@@ -78,7 +94,7 @@ export function branch(
     radius,
     height: length,
     taper: 0.6,
-    radialSegments: 8,
+    radialSegments: lodSegments(8, p.lod),
     bevelSegments: 1,
   });
   const swayed = withSway(stick, 0, length, 0.15, 0.3);
@@ -115,7 +131,7 @@ export function canopyBlob(
     radius,
     noise: p.canopyNoise,
     seed,
-    detail,
+    detail: lodDetail(detail, p.lod),
     stretch: { x: 1, y: squash, z: 1 },
   });
   return transformMesh(mesh, {
@@ -129,6 +145,7 @@ export function coneLayer(
   base: number,
   height: number,
   slot: string,
+  lod: 0 | 1 | 2 = 0,
 ): MeshData {
   const cone = bevelledCylinder({
     slot,
@@ -137,8 +154,8 @@ export function coneLayer(
     height,
     taper: 0.08,
     bevel: Math.min(radius * 0.25, height * 0.2),
-    radialSegments: 20,
-    bevelSegments: 3,
+    radialSegments: lodSegments(20, lod, 6),
+    bevelSegments: lod === 0 ? 3 : 1,
   });
   return transformMesh(cone, { position: { x: 0, y: base, z: 0 } });
 }

@@ -12,7 +12,7 @@ import { CriticalInputComponent } from "./critical_input_component.ts";
 /** A stored version 1 value. */
 const V1_FIXTURE = { chunkX: -3, chunkZ: 7, revision: 2 };
 
-Deno.test("criticalInput is a runtime-only version 2 Component with chunk, revision and detail", () => {
+Deno.test("criticalInput is a runtime-only version 2 Component with chunk, revision, lod and detail", () => {
   assertEquals(CriticalInputComponent.name, "criticalInput");
   assertEquals(CriticalInputComponent.version, 2);
   assertEquals(CriticalInputComponent.authored, false);
@@ -21,6 +21,7 @@ Deno.test("criticalInput is a runtime-only version 2 Component with chunk, revis
     chunkX: 0,
     chunkZ: 0,
     revision: 0,
+    lod: 0,
     detail: "full",
   });
 });
@@ -39,4 +40,5 @@ Deno.test("criticalInput v1 migrates to v2 without dropping a leaf", () => {
   assertEquals(problems, []);
   assertEquals(migrated, V1_FIXTURE);
   assertEquals({ ...createData(CriticalInputComponent.fields), ...migrated }.detail, "full");
+  assertEquals({ ...createData(CriticalInputComponent.fields), ...migrated }.lod, 0);
 });

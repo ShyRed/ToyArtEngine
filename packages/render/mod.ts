@@ -59,6 +59,22 @@ export {
 } from "./src/backend/generated/apply_queue.ts";
 export { REGENERATE_DEBOUNCE_MS } from "./src/backend/generated/static_batch_plan.ts";
 export { generatedSway, WIND_DEFAULTS } from "./src/backend/generated/generated_wind.ts";
+// Since M13: mesh LOD (REN-19) and Chunk LOD (WLD-10).
+export {
+  LOD_HYSTERESIS,
+  LOD_SCREEN_FRACTIONS,
+  projectedScreenFraction,
+  selectLodLevel,
+} from "./src/lod/lod_selection.ts";
+export { CHUNK_LOD_DECOR_SCALE } from "./src/backend/generated/recipe_placements.ts";
+// Since M13: water (REN-17).
+export type { WaveParams } from "./src/water/water_params.ts";
+export {
+  snapToWaterGrid,
+  WATER_FOLLOW_SNAP_M,
+  waveCyclesPerTile,
+  waveOffset,
+} from "./src/water/water_params.ts";
 export { viewDirection } from "./src/editor_view/view_override.ts";
 export { encodePng } from "./src/encode_png.ts";
 export type { ToonParams } from "./src/materials/toon_params.ts";

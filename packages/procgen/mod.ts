@@ -87,6 +87,7 @@ export type { InstanceTint, InstanceVariation } from "./src/variation/variation.
 export type {
   AvoidShape,
   InstanceBatch,
+  MeshLod,
   RecipeDocument,
   RecipeInput,
   RecipeOutput,
@@ -107,6 +108,7 @@ export type {
 } from "./src/grammar/grammar_rules.ts";
 export type { GenerationJob, GenerationResult } from "./src/worker/generation_job.ts";
 export type {
+  GenerationJobTiming,
   GenerationPool,
   GenerationPoolOptions,
   GenerationRunOptions,
