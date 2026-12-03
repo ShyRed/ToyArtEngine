@@ -33,6 +33,14 @@ public sealed class OpenWorldOptions
     /// </summary>
     public int MaxChunkSlots { get; set; } = 16384;
 
+    /// <summary>
+    /// Chunk reply bytes per member and second (16384..16777216, M13 §15): Chunk replies have their own
+    /// token bucket with a one-second burst, apart from the Snapshot budget of
+    /// <c>Realtime:Bandwidth:BytesPerSecond</c>, so terrain streaming keeps up at flight speed. Off with
+    /// <c>Realtime:Bandwidth:Enabled = false</c>. Default 131072 (128 KiB/s).
+    /// </summary>
+    public int ChunkBytesPerSecond { get; set; } = 131072;
+
     /// <summary>Chunk replies per member and Tick (1..64). Default 4.</summary>
     public int MaxChunkRepliesPerTick { get; set; } = 4;
 

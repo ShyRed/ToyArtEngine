@@ -149,22 +149,25 @@ a Player Character is within one Chunk, or an owned Entity is in it) and Idle. A
 flushed and evicted after `ChunkEvictAfter` (120 s); reactivation reproduces it exactly, minus
 non-persistent Entities. The Room never touches SQLite or generates on its own thread.
 
-| `ToyArt:OpenWorld` option | Default   | Meaning                                              |
-| ------------------------- | --------- | ---------------------------------------------------- |
-| `ChunkEvictAfter`         | 120 s     | Idle time before eviction                            |
-| `ActivationRadius`        | 1         | Chunks around each Player Character kept Active      |
-| `RequestSlack`            | 1         | Extra Chunks allowed beyond the low-detail radius    |
-| `MaxQueuedRequests`       | 32        | Queued Chunk wants per connection                    |
-| `ChunkSlotsPerSecond`     | 32        | New Chunk slots one connection may start per second  |
-| `MaxChunkSlots`           | 16384     | Chunk slots one Room holds at most for requests      |
-| `MaxChunkRepliesPerTick`  | 4         | Chunk replies per member per Tick                    |
-| `CompactEvery`            | 256       | New ops per Chunk between compactions                |
-| `EditPermission`          | `Players` | `Players`, `Editors` or `None`                       |
-| `EditsPerSecond`          | 10        | Per Account, burst equal to the rate (0 = unlimited) |
-| `MaxBrushRadius`          | 32 m      | Largest brush                                        |
+| `ToyArt:OpenWorld` option | Default   | Meaning                                                         |
+| ------------------------- | --------- | --------------------------------------------------------------- |
+| `ChunkEvictAfter`         | 120 s     | Idle time before eviction                                       |
+| `ActivationRadius`        | 1         | Chunks around each Player Character kept Active                 |
+| `RequestSlack`            | 1         | Extra Chunks allowed beyond the low-detail radius               |
+| `MaxQueuedRequests`       | 32        | Queued Chunk wants per connection                               |
+| `ChunkSlotsPerSecond`     | 32        | New Chunk slots one connection may start per second             |
+| `MaxChunkSlots`           | 16384     | Chunk slots one Room holds at most for requests                 |
+| `ChunkBytesPerSecond`     | 128 KiB/s | Chunk reply bytes per member and second (own bucket, 1 s burst) |
+| `MaxChunkRepliesPerTick`  | 4         | Chunk replies per member per Tick                               |
+| `CompactEvery`            | 256       | New ops per Chunk between compactions                           |
+| `EditPermission`          | `Players` | `Players`, `Editors` or `None`                                  |
+| `EditsPerSecond`          | 10        | Per Account, burst equal to the rate (0 = unlimited)            |
+| `MaxBrushRadius`          | 32 m      | Largest brush                                                   |
 
 Invalid values stop the server at start with TAE8961. Snapshots in every Room follow relevance
-tiers and a 16 KB/s send budget per member (see [multiplayer.md](multiplayer.md#bandwidth)).
+tiers and a 16 KB/s send budget per member (see [multiplayer.md](multiplayer.md#bandwidth)). Chunk
+replies have their own allowance of `ChunkBytesPerSecond` per member, so terrain streaming never
+takes Snapshot bytes and keeps up with a Player Character flying at 50 m/s.
 
 ## Generator Versions and upgrades
 

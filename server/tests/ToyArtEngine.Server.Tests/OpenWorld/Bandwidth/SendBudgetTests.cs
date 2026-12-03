@@ -3,72 +3,104 @@ using Xunit;
 
 namespace ToyArtEngine.Server.Tests.OpenWorld.Bandwidth;
 
-/// <summary>M13 contract §15, ADR 0091: Chunk replies draw from the send budget after Snapshots.</summary>
+/// <summary>
+/// M13 contract §15, ADR 0091: the Snapshot send budget and the separate Chunk reply budget of
+/// <c>OpenWorld:ChunkBytesPerSecond</c>, driven by a fake clock at 20 Hz.
+/// </summary>
 public sealed class SendBudgetTests
 {
-    private const int BytesPerSecond = 16_384;
+    private const int SnapshotBytesPerSecond = 16_384;
+    private const int ChunkBytesPerSecond = 131_072;
+    private const int ReplyBytes = 12_000;
+    private const int RepliesPerTick = 4;
+    private const int TickMs = 50;
 
     [Fact]
-    public void ChunkRepliesDoNotStarveTheNextSnapshots()
+    public void SnapshotsAreChargedWhatWasPlanned()
     {
         var budget = new SendBudget();
-        budget.Refill(0, BytesPerSecond);
-
-        // A Tick of the Chunk stream: one large reply (the one a now want always gets).
-        budget.SpendReply(40_000);
-        Assert.True(budget.Available < 0); // No further reply this Tick.
-        Assert.Equal(BytesPerSecond, budget.Tokens); // The Tick's Snapshot is planned without it.
+        budget.Refill(0, SnapshotBytesPerSecond);
 
         budget.Planned = 1_000;
         budget.CommitPlanned();
-        Assert.Equal(0, budget.Tokens); // Charged down to zero only...
-        Assert.Equal(0, budget.ReplyDebt);
-        Assert.Equal(40_000 - (BytesPerSecond - 1_000), budget.ReplyOverdraft); // ...the rest is carried.
 
-        budget.Refill(50, BytesPerSecond);
-        Assert.Equal(BytesPerSecond / 20.0, budget.Tokens, 6); // The next Snapshot has its refill.
-        Assert.True(budget.Available < 0); // No reply until the overdraft is paid.
+        Assert.Equal(SnapshotBytesPerSecond - 1_000, budget.Tokens);
+        Assert.Equal(0, budget.Planned);
     }
 
     [Fact]
-    public void TheOverdraftIsPaidBeforeFurtherReplies()
+    public void AFullReplyBucketAllowsABurstOfAboutOneSecond()
     {
-        var budget = new SendBudget();
-        budget.Refill(0, BytesPerSecond);
-        budget.SpendReply(BytesPerSecond + 4_096);
-        budget.CommitPlanned();
-        Assert.Equal(4_096, budget.ReplyOverdraft);
-        Assert.True(budget.MayForceReply(BytesPerSecond));
+        var budget = new ReplyBudget();
+        budget.Refill(0, ChunkBytesPerSecond);
+        var sent = 0;
+        while (budget.MayReply)
+        {
+            budget.Spend(ReplyBytes);
+            sent += ReplyBytes;
+        }
 
-        budget.Refill(250, BytesPerSecond); // 4096 bytes earned.
-        budget.CommitPlanned();
-
-        Assert.Equal(0, budget.ReplyOverdraft);
-        Assert.Equal(0, budget.Tokens);
+        Assert.InRange(sent, ChunkBytesPerSecond, ChunkBytesPerSecond + ReplyBytes); // Negative by at most one reply.
+        Assert.InRange(budget.Tokens, -ReplyBytes, 0);
     }
 
     [Fact]
-    public void ForcedRepliesStopOnceTheOverdraftReachesOneSecond()
+    public void RepliesAreHeldToTheRateOnAverage()
     {
-        var budget = new SendBudget();
-        budget.Refill(0, BytesPerSecond);
-        budget.SpendReply(3 * BytesPerSecond);
-        budget.CommitPlanned();
+        const int Seconds = 10;
+        var budget = new ReplyBudget();
+        var sent = ServeTicks(budget, Seconds * 20, forceNow: false);
 
-        Assert.Equal(2 * BytesPerSecond, budget.ReplyOverdraft);
-        Assert.False(budget.MayForceReply(BytesPerSecond));
+        // Rate times the time, plus the initial burst and one reply past zero.
+        Assert.InRange(sent, ChunkBytesPerSecond * Seconds, (ChunkBytesPerSecond * (Seconds + 1)) + ReplyBytes);
     }
 
     [Fact]
-    public void SmallRepliesAreChargedInFull()
+    public void ForcedNowRepliesAreHeldToTheRateOnAverage()
     {
-        var budget = new SendBudget();
-        budget.Refill(0, BytesPerSecond);
+        const int Seconds = 10;
+        var budget = new ReplyBudget();
+        var sent = ServeTicks(budget, Seconds * 20, forceNow: true);
 
-        budget.SpendReply(2_000);
-        budget.Planned = 1_000;
-        budget.CommitPlanned();
+        // One forced reply per Tick would be 240 KB/s; the debt stops them at minus one second.
+        Assert.InRange(sent, ChunkBytesPerSecond * Seconds, (ChunkBytesPerSecond * (Seconds + 2)) + ReplyBytes);
+        Assert.True(budget.Tokens > -(ChunkBytesPerSecond + ReplyBytes)); // In debt by at most one second and one reply.
+    }
 
-        Assert.Equal(BytesPerSecond - 3_000, budget.Tokens);
+    [Fact]
+    public void ForcedRepliesStopOnceTheDebtReachesOneSecond()
+    {
+        var budget = new ReplyBudget();
+        budget.Refill(0, ChunkBytesPerSecond);
+        budget.Spend(2 * ChunkBytesPerSecond);
+
+        Assert.False(budget.MayReply);
+        Assert.False(budget.MayForceReply(ChunkBytesPerSecond));
+
+        budget.Refill(TickMs, ChunkBytesPerSecond);
+        Assert.True(budget.MayForceReply(ChunkBytesPerSecond));
+    }
+
+    /// <summary>Mirrors <c>Room.ServeChunkQueues</c>: up to four replies a Tick while tokens are left, the first one forced when asked.</summary>
+    private static long ServeTicks(ReplyBudget budget, int ticks, bool forceNow)
+    {
+        long sent = 0;
+        for (var tick = 0; tick < ticks; tick++)
+        {
+            budget.Refill(tick * TickMs, ChunkBytesPerSecond);
+            for (var replies = 0; replies < RepliesPerTick; replies++)
+            {
+                var starved = forceNow && replies == 0 && budget.MayForceReply(ChunkBytesPerSecond);
+                if (!budget.MayReply && !starved)
+                {
+                    break;
+                }
+
+                budget.Spend(ReplyBytes);
+                sent += ReplyBytes;
+            }
+        }
+
+        return sent;
     }
 }

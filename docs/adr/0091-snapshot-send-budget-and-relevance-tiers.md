@@ -22,7 +22,8 @@ second Tick.
   1 s burst. Snapshot entries are written nearest first; when the bucket is empty, the remaining
   updates stay pending (their changes merge into the next delta), far ones first. Spawns, despawns,
   owner changes and the member's own Entities are always sent. Chunk replies have their own
-  per-Tick limit (ADR 0087) and draw from the bucket after Snapshots.
+  per-Tick limit (ADR 0087) and their own per-member bucket of `ToyArt:OpenWorld:ChunkBytesPerSecond`
+  (128 KiB/s), because terrain streaming at flight speed needs several Chunks per second.
 
 ## Consequences
 
@@ -33,6 +34,7 @@ Positive:
 Negative:
 
 - In crowds, far Entities update less often than their tier promises.
+- Total downstream while streaming exceeds 16 KB/s; PERF-04's 16 KB/s applies to Snapshots.
 
 ## Alternatives considered
 

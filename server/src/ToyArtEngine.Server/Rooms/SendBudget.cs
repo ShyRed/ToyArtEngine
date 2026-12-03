@@ -3,91 +3,25 @@ using ToyArtEngine.Protocol;
 namespace ToyArtEngine.Server.Rooms;
 
 /// <summary>
-/// One member's send budget (NET-19, ADR 0091): a token bucket of <c>Realtime:Bandwidth:BytesPerSecond</c>
-/// with a one-second burst. Snapshots draw from it nearest Entity first; Chunk replies draw after them.
-/// Sends that may not wait (spawns, despawns, owner changes) are charged even past zero, so the bucket
-/// can run negative and later Ticks pay the debt. Owned by the Room's tick loop.
+/// One member's Snapshot send budget (NET-19, ADR 0091): a token bucket of
+/// <c>Realtime:Bandwidth:BytesPerSecond</c> with a one-second burst. Snapshots draw from it nearest
+/// Entity first. Sends that may not wait (spawns, despawns, owner changes) are charged even past zero,
+/// so the bucket can run negative and later Ticks pay the debt. Chunk replies have their own
+/// <see cref="ReplyBudget"/>. Owned by the Room's tick loop.
 /// </summary>
-internal sealed class SendBudget
+internal sealed class SendBudget : TokenBucket
 {
-    private long _lastRefillMs = long.MinValue;
-
-    /// <summary>Bytes the member may still be sent (negative after a forced send).</summary>
-    public double Tokens { get; private set; }
-
     /// <summary>What the Snapshot being built costs; charged by <see cref="CommitPlanned"/> once it was enqueued.</summary>
     public int Planned { get; set; }
 
     /// <summary>Updates the last Snapshot built had to defer (for <c>toyart.realtime.bandwidth.deferred</c>).</summary>
     public int Deferred { get; set; }
 
-    /// <summary>Adds the tokens earned since the last refill, up to one second's worth (the first call fills the bucket).</summary>
-    /// <param name="nowMs">The server time.</param>
-    /// <param name="bytesPerSecond">The rate.</param>
-    public void Refill(long nowMs, int bytesPerSecond)
-    {
-        if (_lastRefillMs == long.MinValue)
-        {
-            Tokens = bytesPerSecond;
-        }
-        else if (nowMs > _lastRefillMs)
-        {
-            Tokens = Math.Min(bytesPerSecond, Tokens + ((nowMs - _lastRefillMs) * (double)bytesPerSecond / 1000));
-        }
-
-        _lastRefillMs = Math.Max(_lastRefillMs, nowMs);
-    }
-
-    /// <summary>Charges <paramref name="bytes"/> (may go negative).</summary>
-    /// <param name="bytes">The bytes sent.</param>
-    public void Spend(int bytes) => Tokens -= bytes;
-
-    /// <summary>Chunk reply bytes of this Tick, charged after the Snapshot (<see cref="CommitPlanned"/>).</summary>
-    public int ReplyDebt { get; private set; }
-
-    /// <summary>
-    /// Chunk reply bytes of earlier Ticks the bucket could not pay yet. They are paid from the tokens a
-    /// Snapshot leaves, never below zero, so Snapshots keep their refill while replies wait for it.
-    /// </summary>
-    public double ReplyOverdraft { get; private set; }
-
-    /// <summary>What Chunk replies may still draw this Tick: the tokens less this Tick's replies and the unpaid ones.</summary>
-    public double Available => Tokens - ReplyDebt - ReplyOverdraft;
-
-    /// <summary>
-    /// Whether the one <c>now</c> reply a Tick always gets may still go out (M13 §15): only while the
-    /// unpaid replies stay below one second of the rate, so a client asking for <c>now</c> Chunks every
-    /// Tick is held to the rate on average.
-    /// </summary>
-    /// <param name="bytesPerSecond">The rate.</param>
-    /// <returns>True while the overdraft is below one burst.</returns>
-    public bool MayForceReply(int bytesPerSecond) => ReplyOverdraft < bytesPerSecond;
-
-    /// <summary>
-    /// Records a Chunk reply (M13 §15). Replies draw from the bucket after Snapshots (ADR 0091): the
-    /// Tick's Snapshot is planned against the tokens without them, and <see cref="CommitPlanned"/>
-    /// charges them only down to zero; the rest is carried in <see cref="ReplyOverdraft"/> and paid
-    /// by later Ticks before any further reply, so replies never starve Snapshots and never exceed the
-    /// rate for long.
-    /// </summary>
-    /// <param name="bytes">The bytes sent.</param>
-    public void SpendReply(int bytes) => ReplyDebt += bytes;
-
-    /// <summary>Charges the planned cost of the Snapshot that was just enqueued, then pays replies from what is left.</summary>
+    /// <summary>Charges the planned cost of the Snapshot that was just enqueued.</summary>
     public void CommitPlanned()
     {
-        Tokens -= Planned;
+        Spend(Planned);
         Planned = 0;
-        var owed = ReplyOverdraft + ReplyDebt;
-        ReplyDebt = 0;
-        if (owed <= 0)
-        {
-            return;
-        }
-
-        var paid = Math.Min(Math.Max(0, Tokens), owed);
-        Tokens -= paid;
-        ReplyOverdraft = owed - paid;
     }
 }
 

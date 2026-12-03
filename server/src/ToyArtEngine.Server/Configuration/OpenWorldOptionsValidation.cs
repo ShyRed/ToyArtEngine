@@ -26,6 +26,7 @@ internal static class OpenWorldOptionsValidation
         Range(problems, "OpenWorld:MaxQueuedRequests", openWorld.MaxQueuedRequests, 1, 1024);
         Range(problems, "OpenWorld:ChunkSlotsPerSecond", openWorld.ChunkSlotsPerSecond, 1, 1024);
         Range(problems, "OpenWorld:MaxChunkSlots", openWorld.MaxChunkSlots, 64, 1_048_576);
+        Range(problems, "OpenWorld:ChunkBytesPerSecond", openWorld.ChunkBytesPerSecond, 16_384, 16_777_216);
         Range(problems, "OpenWorld:MaxChunkRepliesPerTick", openWorld.MaxChunkRepliesPerTick, 1, 64);
         if (openWorld.CompactEvery < 16)
         {

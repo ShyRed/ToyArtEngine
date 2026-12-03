@@ -12,7 +12,8 @@ namespace ToyArtEngine.Server.Tests.OpenWorld.Bandwidth;
 /// <summary>
 /// M13 contract §19.1 (NET-19, PERF-04): eight Players spread at least 8 Chunks apart in one Open
 /// World Room, each walking at 4 m/s with networked Entities around it, receive only Entities within
-/// <c>InterestRadius</c> and at most 16 KB/s on average.
+/// <c>InterestRadius</c> and at most 16 KB/s of Snapshots and other realtime messages on average; Chunk
+/// replies have their own budget (<c>OpenWorld:ChunkBytesPerSecond</c>) and are not counted.
 /// </summary>
 public sealed class RelevanceTests
 {
@@ -68,7 +69,11 @@ public sealed class RelevanceTests
                 var centre = ChunkKey.FromPosition(StartX(i), z);
                 foreach (var message in players[i].Client.Messages)
                 {
-                    bytes[i] += ProtocolCodec.Encode(message).Length;
+                    if (!IsChunkReply(message))
+                    {
+                        bytes[i] += ProtocolCodec.Encode(message).Length;
+                    }
+
                     if (message is Snapshot snapshot)
                     {
                         violations.AddRange(Outside(room!, snapshot, centre, radius, i));
@@ -84,7 +89,7 @@ public sealed class RelevanceTests
     }
 
     [Fact]
-    public async Task AClientStreamingChunksEveryTickStaysWithinTheBudget()
+    public async Task AClientStreamingChunksEveryTickStaysWithinTheReplyBudget()
     {
         await using var kit = new OpenWorldKit();
         var (player, client, room, _) = kit.Authority.Join(OpenWorldKit.World);
@@ -108,7 +113,7 @@ public sealed class RelevanceTests
                 OpenWorldKit.Release(player, [.. window]);
                 OpenWorldKit.Request(player, client, [.. Enumerable.Range(tick * 4, 4).Select(i => window[i % window.Count]).Select(chunk => OpenWorldKit.Want(chunk.X, chunk.Z))]);
                 kit.Authority.Tick(room);
-                sent += client.Messages.Sum(message => (long)ProtocolCodec.Encode(message).Length);
+                sent += client.Messages.Where(IsChunkReply).Sum(message => (long)ProtocolCodec.Encode(message).Length);
                 client.Clear();
             }
 
@@ -121,10 +126,13 @@ public sealed class RelevanceTests
         const int Seconds = 60;
         var bytes = Stream(Seconds * 20);
 
-        // One reply is ~13 KB, so a forced reply every Tick would be ~260 KB/s; the carried overdraft
-        // holds the stream to the rate plus at most one second of overdraft over the minute.
-        Assert.InRange(bytes / (double)Seconds, 1, (16 * 1024) + (2 * 16 * 1024 / Seconds));
+        // One reply is ~13 KB, so four replies every Tick would be ~1 MB/s; the reply bucket holds the
+        // stream to its rate, plus at most one burst and one second of debt over the minute.
+        var rate = new ToyArtOptions().OpenWorld.ChunkBytesPerSecond;
+        Assert.InRange(bytes / (double)Seconds, rate / 2.0, rate + (((2 * rate) + (16 * 1024)) / (double)Seconds));
     }
+
+    private static bool IsChunkReply(IProtocolMessage message) => message is CriticalData or ChunkSummary or ChunkEdits;
 
     private static double StartX(int client) => (client * SpacingChunks * 64.0) + 10;
 

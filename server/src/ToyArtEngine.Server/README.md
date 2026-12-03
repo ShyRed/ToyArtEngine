@@ -380,7 +380,8 @@ land there; Level changes refused with TAE8958). Guide:
   when one is no longer registered). `IOpenWorlds` lists running Open Worlds, their Chunks and
   upgrades Chunks to the Recipe's current versions (TAE8960 per failed Chunk).
 - **Bandwidth** (`Realtime:Bandwidth`): Snapshots are sent nearest first within a 16 KB/s token
-  bucket per member, Entities 3 or more Chunks away every `DistantUpdateInterval` (4) Ticks.
+  bucket per member, Entities 3 or more Chunks away every `DistantUpdateInterval` (4) Ticks. Chunk
+  replies have their own bucket per member (`OpenWorld:ChunkBytesPerSecond`, 128 KiB/s).
 
 | `ToyArt:OpenWorld` key   | Default    | Meaning                                                               |
 | ------------------------ | ---------- | --------------------------------------------------------------------- |
@@ -388,6 +389,7 @@ land there; Level changes refused with TAE8958). Guide:
 | `ActivationRadius`       | `1`        | Chunks around each Player Character kept Active (0..4)                |
 | `RequestSlack`           | `1`        | Chunks allowed beyond the low-detail radius (0..4)                    |
 | `MaxQueuedRequests`      | `32`       | Queued Chunk wants per connection (1..1024)                           |
+| `ChunkBytesPerSecond`    | `131072`   | Chunk reply bytes per member and second, own bucket (16384..16777216) |
 | `MaxChunkRepliesPerTick` | `4`        | Chunk replies per member per Tick (1..64)                             |
 | `CompactEvery`           | `256`      | New ops per Chunk between compactions (at least 16)                   |
 | `EditPermission`         | `Players`  | `Players`, `Editors` (Project editors) or `None`                      |

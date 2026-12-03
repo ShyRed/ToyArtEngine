@@ -319,9 +319,13 @@ alike:
   Each Tick the due updates are sent nearest first until the bucket is empty; the rest are
   deferred to a later Tick with their baseline unchanged, so the next delta carries all their
   changes. Spawns, despawns and owner changes are never deferred.
-- Chunk replies of an Open World draw from the same bucket after the Snapshot but are never
-  starved: at least one reply per Tick goes out while a `now` request waits.
-- `Realtime:Bandwidth:Enabled = false` sends every due update every Tick (M12 behaviour).
+- Chunk replies of an Open World have their own token bucket per member,
+  `ToyArt:OpenWorld:ChunkBytesPerSecond` (128 KiB/s) with a 1 s burst, and never draw from the
+  Snapshot bucket: terrain streaming at flight speed needs several Chunks per second. They are
+  never starved: one reply per Tick goes out while a `now` request waits, as long as the reply
+  debt stays below one second of the rate. The 16 KB/s of PERF-04 applies to Snapshots.
+- `Realtime:Bandwidth:Enabled = false` turns both buckets off and sends every due update every Tick
+  (M12 behaviour).
 - Counters: `toyart.realtime.bandwidth.deferred` (deferred updates) and
   `toyart.realtime.bytes_sent` by message kind; the F2 Network panel shows bytes per message type.
 

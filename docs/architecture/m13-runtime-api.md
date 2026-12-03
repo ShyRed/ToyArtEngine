@@ -60,25 +60,25 @@ How to read the signatures: same rules as M01–M12 (code blocks are the public 
 
 ## 0. Decisions at a glance
 
-| Question            | Decision                                                                                                                                                                                  |
-| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Open World document | Level format v5: `settings.openWorld = { rings, bounds, seaLevel } \| null`; `chunk` is the home Chunk; `settings.recipe` is required and runs per Chunk (ADR 0086)                       |
-| Host                | One shared Open World Room per Open World Level (join, quick join and create all land in it), seat limit `MaxPlayersPerWorld` (64); Rooms keep 8 (NET-16)                                 |
-| Server Chunks       | Chunk slots in the Room: Loading → Active → Idle → evicted after `OpenWorld:ChunkEvictAfter` (120 s); per-Chunk loads of Edit Layer and persistent Entities, Critical Data from the cache |
-| Requests            | `ChunkRequest` (≤ 32 wants: Chunk, `full`/`low`, `now`/`ahead`, known revision and edit seq), `ChunkRelease`; refused outside bounds, beyond low-detail radius + 1, or past 32 queued     |
-| Replies             | `full`: `CriticalData` (unless the known revision is current) + `ChunkEdits`, and a subscription; `low`: `ChunkSummary` (terrain at 17 × 17 with edits, `TerrainData` encoding)           |
-| Rings (client)      | simulate 1, render 3, low-detail 6 (Chebyshev, from a ring centre that moves when the Player is 16 m past its Chunk); per-Frame activation budget 2 ms (PERF-10)                          |
-| Recenter            | `engine.recenter` first in `preTick`: beyond 1000 m in x or z, origin → focus rounded to 1024 m (x, z), y 0; physics shifts in the same Tick, render in the next Frame (ADR 0088)         |
-| Shading             | Procedural patterns in world-like space are periodic with `FLOATING_ORIGIN_TILE_M` (1024 m); a scan test bans raw `positionWorld` noise                                                   |
-| Composition         | per Chunk: Critical Data + Edit Layer → runtime Entities; colliders only in the simulate ring; low-detail Chunks draw a summary terrain only; Chunk LOD by ring distance                  |
-| Stalls              | owned bodies entering a Chunk without colliders are held at its border (soft wall), the Chunk is re-requested `now`, a loading hint shows after 300 ms (WLD-17)                           |
-| Edits               | built-in Game Actions `EditKitPiece` (112), `EditTerrain` (113); permission `OpenWorld:EditPermission`, quota 10 edits/s per Account; ops `kitPiece`, `terrain` (sparse mm deltas)        |
-| Compaction, resync  | every 256 ops per Chunk; fold place/remove, modify into place, sum terrain deltas, last Kit Piece per cell; `compactedThrough`; resync from `knownEditSeq` or `reset` (ADR 0089)          |
-| Version pinning     | registry by (name, version); `world_generator_pins`, `chunk_generator_pins`; `POST /api/worlds/{worldId}/upgrade`; Rooms pin their content revision at start (ADR 0090)                   |
-| Bandwidth           | tiers: distance ≤ 1 every Tick, 2 every 2nd, ≥ 3 every 4th; token bucket 16 KB/s per member, 1 s burst, nearest first; ≤ 4 Chunk replies per member per Tick (ADR 0091)                   |
-| Water, LOD          | `water` Component (depth bands, foam, waves, sky reflection on `high`), camera-following sea at `seaLevel`; imported `_LOD1`/`_LOD2` meshes; generated `context.lod`; Chunk LOD by ring   |
-| Bundles             | `AssetLoadQueue` with priorities `visible` > `near` > `prefetch`, 4 concurrent loads, progress per bundle; one bundle per Chunk; prefetch the next ring ahead of the Player               |
-| Editor              | Terrain brush tool (raise, lower, smooth, flatten, paint) sending `EditTerrain` at ≤ 10/s; World Map panel (Chunk states, Edit Layer counts, teleport, upgrade)                           |
+| Question            | Decision                                                                                                                                                                                              |
+| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Open World document | Level format v5: `settings.openWorld = { rings, bounds, seaLevel } \| null`; `chunk` is the home Chunk; `settings.recipe` is required and runs per Chunk (ADR 0086)                                   |
+| Host                | One shared Open World Room per Open World Level (join, quick join and create all land in it), seat limit `MaxPlayersPerWorld` (64); Rooms keep 8 (NET-16)                                             |
+| Server Chunks       | Chunk slots in the Room: Loading → Active → Idle → evicted after `OpenWorld:ChunkEvictAfter` (120 s); per-Chunk loads of Edit Layer and persistent Entities, Critical Data from the cache             |
+| Requests            | `ChunkRequest` (≤ 32 wants: Chunk, `full`/`low`, `now`/`ahead`, known revision and edit seq), `ChunkRelease`; refused outside bounds, beyond low-detail radius + 1, or past 32 queued                 |
+| Replies             | `full`: `CriticalData` (unless the known revision is current) + `ChunkEdits`, and a subscription; `low`: `ChunkSummary` (terrain at 17 × 17 with edits, `TerrainData` encoding)                       |
+| Rings (client)      | simulate 1, render 3, low-detail 6 (Chebyshev, from a ring centre that moves when the Player is 16 m past its Chunk); per-Frame activation budget 2 ms (PERF-10)                                      |
+| Recenter            | `engine.recenter` first in `preTick`: beyond 1000 m in x or z, origin → focus rounded to 1024 m (x, z), y 0; physics shifts in the same Tick, render in the next Frame (ADR 0088)                     |
+| Shading             | Procedural patterns in world-like space are periodic with `FLOATING_ORIGIN_TILE_M` (1024 m); a scan test bans raw `positionWorld` noise                                                               |
+| Composition         | per Chunk: Critical Data + Edit Layer → runtime Entities; colliders only in the simulate ring; low-detail Chunks draw a summary terrain only; Chunk LOD by ring distance                              |
+| Stalls              | owned bodies entering a Chunk without colliders are held at its border (soft wall), the Chunk is re-requested `now`, a loading hint shows after 300 ms (WLD-17)                                       |
+| Edits               | built-in Game Actions `EditKitPiece` (112), `EditTerrain` (113); permission `OpenWorld:EditPermission`, quota 10 edits/s per Account; ops `kitPiece`, `terrain` (sparse mm deltas)                    |
+| Compaction, resync  | every 256 ops per Chunk; fold place/remove, modify into place, sum terrain deltas, last Kit Piece per cell; `compactedThrough`; resync from `knownEditSeq` or `reset` (ADR 0089)                      |
+| Version pinning     | registry by (name, version); `world_generator_pins`, `chunk_generator_pins`; `POST /api/worlds/{worldId}/upgrade`; Rooms pin their content revision at start (ADR 0090)                               |
+| Bandwidth           | tiers: distance ≤ 1 every Tick, 2 every 2nd, ≥ 3 every 4th; token bucket 16 KB/s per member, 1 s burst, nearest first; ≤ 4 Chunk replies per member per Tick in their own 128 KiB/s bucket (ADR 0091) |
+| Water, LOD          | `water` Component (depth bands, foam, waves, sky reflection on `high`), camera-following sea at `seaLevel`; imported `_LOD1`/`_LOD2` meshes; generated `context.lod`; Chunk LOD by ring               |
+| Bundles             | `AssetLoadQueue` with priorities `visible` > `near` > `prefetch`, 4 concurrent loads, progress per bundle; one bundle per Chunk; prefetch the next ring ahead of the Player                           |
+| Editor              | Terrain brush tool (raise, lower, smooth, flatten, paint) sending `EditTerrain` at ≤ 10/s; World Map panel (Chunk states, Edit Layer counts, teleport, upgrade)                                       |
 
 ### 0.1 Checks the design rests on
 
@@ -259,7 +259,8 @@ public symbol has a doc comment (XML docs in C#).
 - Implementation note (integration): when the Room is lost the engine releases its Chunks farthest
   first, so the client's released-Chunk cache (the last 64) keeps the Chunks around the centre with
   their Critical Data and Edit Layers for the rejoin.
-- Implementation note (integration): Chunk replies are recorded as `SendBudget.ReplyDebt` and
+- Implementation note (integration), superseded by the §15.1 fix (own reply bucket): Chunk replies
+  were recorded as `SendBudget.ReplyDebt` and
   charged after the Tick's Snapshot, never below zero (`CommitPlanned`); further replies of a Tick
   need `Available` (tokens less the debt) above zero, the first `now` reply always goes. Charged
   before the Snapshot with their overdraft carried, a streaming member's bucket stayed negative and
@@ -1246,17 +1247,18 @@ Loading → Active ⇄ Idle → (evicted)
 
 ### 11.3 Options (`ToyArt:OpenWorld`, `OpenWorldOptions`)
 
-| Option                   | Default   | Meaning                                                                       |
-| ------------------------ | --------- | ----------------------------------------------------------------------------- |
-| `ChunkEvictAfter`        | 120 s     | Idle time before eviction (≥ 1 s)                                             |
-| `ActivationRadius`       | 1         | Chunks around each Player Character kept Active without a subscription (0..4) |
-| `RequestSlack`           | 1         | extra Chunks allowed beyond the low-detail radius (0..4)                      |
-| `MaxQueuedRequests`      | 32        | per connection (SEC-17)                                                       |
-| `MaxChunkRepliesPerTick` | 4         | per member                                                                    |
-| `CompactEvery`           | 256       | new ops per Chunk between compactions (PROC-31, ≥ 16)                         |
-| `EditPermission`         | `Players` | `Players` (any member), `Editors` (Project editors), `None` (SEC-18)          |
-| `EditsPerSecond`         | 10        | per Account, burst equal to the rate (SEC-18, 0 = unlimited)                  |
-| `MaxBrushRadius`         | 32 m      | larger `radiusMm` fails with TAE8954                                          |
+| Option                   | Default   | Meaning                                                                          |
+| ------------------------ | --------- | -------------------------------------------------------------------------------- |
+| `ChunkEvictAfter`        | 120 s     | Idle time before eviction (≥ 1 s)                                                |
+| `ActivationRadius`       | 1         | Chunks around each Player Character kept Active without a subscription (0..4)    |
+| `RequestSlack`           | 1         | extra Chunks allowed beyond the low-detail radius (0..4)                         |
+| `MaxQueuedRequests`      | 32        | per connection (SEC-17)                                                          |
+| `ChunkBytesPerSecond`    | 131072    | Chunk reply bytes per member and second, own bucket, 1 s burst (16384..16777216) |
+| `MaxChunkRepliesPerTick` | 4         | per member                                                                       |
+| `CompactEvery`           | 256       | new ops per Chunk between compactions (PROC-31, ≥ 16)                            |
+| `EditPermission`         | `Players` | `Players` (any member), `Editors` (Project editors), `None` (SEC-18)             |
+| `EditsPerSecond`         | 10        | per Account, burst equal to the rate (SEC-18, 0 = unlimited)                     |
+| `MaxBrushRadius`         | 32 m      | larger `radiusMm` fails with TAE8954                                             |
 
 Invalid values fail at start with TAE8961.
 
@@ -1493,7 +1495,7 @@ stored per Chunk in `edit_chunks.revision`), so a client's known values stay com
 - Implementation note (A): queues are served in `TickOpenWorld`, which runs before `SendSnapshots`,
   so Chunk replies draw from what the previous Tick's Snapshot left in the bucket (same steady state
   as "after Snapshots"). A reply is sent while the bucket is positive; the first `now` reply of a
-  Tick may overdraw it.
+  Tick may overdraw it. Superseded by the §15 fix: replies have their own bucket.
 - Implementation note (A): a `low` want for a Chunk whose Recipe has no terrain step is refused
   `unavailable` with TAE8959. Painted materials missing from `materialNames` are appended to the
   summary's names (up to 16).
@@ -1731,8 +1733,10 @@ the new heights. Failures are collected per Chunk (TAE8960) without stopping the
   updates keep their baseline unchanged, so the next delta carries all their changes.
 - Counters: `toyart.realtime.bandwidth.deferred` (updates deferred by the budget),
   `toyart.realtime.bytes_sent` by message kind.
-- Chunk replies draw from the same bucket after Snapshots but are never starved: at least one reply
-  per Tick when the queue has a `now` want.
+- Chunk replies have their own per-member bucket, `ToyArt:OpenWorld:ChunkBytesPerSecond` (131072,
+  16384..16777216, 1 s burst), and never draw from the Snapshot bucket; they are never starved: at
+  least one reply per Tick when the queue has a `now` want, while the reply debt stays below one
+  second of the rate.
 
 ### 15.1 Implementation notes
 
@@ -1743,7 +1747,18 @@ the new heights. Failures are collected per Chunk (TAE8960) without stopping the
 - Implementation note (fix): Chunk reply bytes the bucket cannot pay are carried
   (`SendBudget.ReplyOverdraft`) and paid from the tokens Snapshots leave; the one forced `now` reply
   per Tick goes out only while the overdraft is below one second of the rate. A client asking for
-  four full Chunks every Tick measured 15.6 KB/s at 16 KB/s (`RelevanceTests`).
+  four full Chunks every Tick measured 15.6 KB/s at 16 KB/s (`RelevanceTests`). Superseded by the
+  next note.
+- Implementation note (fix): Chunk replies have their own token bucket per member
+  (`ReplyBudget`, `RoomMember.ReplyBudget`, refilled at `OpenWorld:ChunkBytesPerSecond` before the
+  queues are served); `SendBudget` serves Snapshots only and `ReplyDebt`/`ReplyOverdraft` are gone.
+  A reply goes out while the reply bucket is positive and is charged in full, so it runs negative
+  by at most one reply; the one forced `now` reply per Tick goes out only while the bucket is above
+  minus one second of the rate. `Realtime:Bandwidth:Enabled = false` turns both buckets off. Reason:
+  sharing the 16 KB/s Snapshot bucket measured 1.2 Chunks/s (~12 KB each) in a browser, so the 13 × 13
+  ring took minutes to fill and a 50 m/s flight (~5 full Chunks/s) could never keep up. PERF-04's
+  16 KB/s now applies to Snapshots; `RelevanceTests` counts Snapshots and other realtime messages, not
+  Chunk replies (`ChunkReplyBudgetTests`, `SendBudgetTests`).
 
 ---
 
@@ -1982,7 +1997,7 @@ Metrics (server): `toyart.openworld.chunks` (gauge by state), `toyart.openworld.
 | Kit Piece seen by a second Player within 2 Ticks; survives restart; resync from last seq; 256 edits → compaction | `world_edits.e2e.ts` (two pages; tick of arrival − tick of action ≤ 2; DevHost restart; reconnect gets only newer ops). C#: `Edits/KitPieceEditTests`, `Edits/CompactionTests` (256 ops fold; resync incremental and reset), `Edits/EditPersistenceTests`                                                                                                                                                                                                                                                                                                        |
 | Terrain sculpt survives a Generator upgrade; a bump alone changes nothing                                        | C#: `Pins/GeneratorPinTests` with a test-only `terrain@2`: pinned world keeps `@1` payload hashes after the Recipe names `@2`; upgrade → `@2` heights + the sculpt delta; missing version → TAE8955                                                                                                                                                                                                                                                                                                                                                              |
 | Chunk evicted after 120 s, reactivates identically                                                               | C#: `Hosting/ChunkEvictionTests` with a fake `TimeProvider`: `OpenWorldChunkDump` before eviction equals after reactivation                                                                                                                                                                                                                                                                                                                                                                                                                                      |
-| 8 headless clients receive only nearby Entities; ≤ 16 KB/s each                                                  | C#: `Bandwidth/RelevanceTests`: 8 `RealtimeTestClient`s spread ≥ 8 Chunks apart, walking at 4 m/s, each with networked Entities around it; after streaming settles, 30 s of Ticks: every received Entity within `InterestRadius`, average bytes ≤ 16 KB/s per client                                                                                                                                                                                                                                                                                             |
+| 8 headless clients receive only nearby Entities; ≤ 16 KB/s each                                                  | C#: `Bandwidth/RelevanceTests`: 8 `RealtimeTestClient`s spread ≥ 8 Chunks apart, walking at 4 m/s, each with networked Entities around it; after streaming settles, 30 s of Ticks: every received Entity within `InterestRadius`, average bytes of Snapshots and other realtime messages (Chunk replies have their own budget, not counted) ≤ 16 KB/s per client                                                                                                                                                                                                 |
 | Request outside ring radius + 1 refused; 11th edit within one second rate limited                                | C#: `Requests/ChunkRequestLimitTests`, `Edits/EditQuotaTests`; e2e asserts both through the page as well                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 
 ### 19.2 Other tests and checks

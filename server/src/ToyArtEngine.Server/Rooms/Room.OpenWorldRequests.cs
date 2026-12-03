@@ -13,8 +13,9 @@ namespace ToyArtEngine.Server.Rooms;
 /// server-known centre, room in the member's queue of <c>MaxQueuedRequests</c>), refused with
 /// <c>ChunkRefused</c> or queued; a refused want never starts a generation, a repeated one merges. Each
 /// Tick a member's queue is served <c>now</c> first, then nearest first, at most
-/// <c>MaxChunkRepliesPerTick</c> replies, drawing from the send budget (one <c>now</c> reply per Tick
-/// while unpaid replies stay below one second of the rate); a want whose slot is Loading waits without blocking the others.
+/// <c>MaxChunkRepliesPerTick</c> replies, drawing from the member's own reply budget of
+/// <c>ChunkBytesPerSecond</c>, never from the Snapshot budget (one <c>now</c> reply per Tick while the
+/// reply debt stays below one second of the rate); a want whose slot is Loading waits without blocking the others.
 /// </summary>
 internal sealed partial class Room
 {
@@ -169,7 +170,7 @@ internal sealed partial class Room
 
             if (options.BandwidthEnabled)
             {
-                member.Budget.Refill(nowMs, options.BandwidthBytesPerSecond);
+                member.ReplyBudget.Refill(nowMs, options.ChunkBytesPerSecond);
             }
 
             var ordered = _servingOrder;
@@ -196,8 +197,8 @@ internal sealed partial class Room
                     continue;
                 }
 
-                var starved = replies == 0 && want.Priority == ChunkPriority.Now && member.Budget.MayForceReply(options.BandwidthBytesPerSecond);
-                if (options.BandwidthEnabled && member.Budget.Available <= 0 && !starved)
+                var starved = replies == 0 && want.Priority == ChunkPriority.Now && member.ReplyBudget.MayForceReply(options.ChunkBytesPerSecond);
+                if (options.BandwidthEnabled && !member.ReplyBudget.MayReply && !starved)
                 {
                     break;
                 }

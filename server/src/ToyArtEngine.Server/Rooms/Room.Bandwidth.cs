@@ -1,10 +1,11 @@
 namespace ToyArtEngine.Server.Rooms;
 
 /// <summary>
-/// The per-member send budget (M13 §15, NET-19, ADR 0091) of Rooms and Open World Rooms alike: each
-/// member's token bucket is refilled before its Snapshot is built, the Snapshot is charged once it was
-/// enqueued, and Chunk replies draw from what is left. <c>Realtime:Bandwidth:Enabled = false</c> sends
-/// every due update (M12 behaviour).
+/// The per-member send budgets (M13 §15, NET-19, ADR 0091) of Rooms and Open World Rooms alike: each
+/// member's Snapshot bucket is refilled before its Snapshot is built and charged once it was enqueued;
+/// Chunk replies are charged to the member's own reply bucket (<c>OpenWorld:ChunkBytesPerSecond</c>),
+/// never to the Snapshot one. <c>Realtime:Bandwidth:Enabled = false</c> turns both off and sends every
+/// due update and reply (M12 behaviour).
 /// </summary>
 internal sealed partial class Room
 {
@@ -40,7 +41,7 @@ internal sealed partial class Room
         budget.CommitPlanned();
     }
 
-    /// <summary>Charges a Chunk reply to the member's budget after its next Snapshot (replies are paced per Tick).</summary>
+    /// <summary>Charges a Chunk reply to the member's reply budget (never to the Snapshot budget).</summary>
     /// <param name="member">The member.</param>
     /// <param name="kind">The message kind for <c>toyart.realtime.bytes_sent</c>.</param>
     /// <param name="bytes">The estimated size.</param>
@@ -49,7 +50,7 @@ internal sealed partial class Room
         _metrics.RecordBytesSent(kind, bytes);
         if (_settings.OpenWorld.BandwidthEnabled)
         {
-            member.Budget.SpendReply(bytes);
+            member.ReplyBudget.Spend(bytes);
         }
     }
 }

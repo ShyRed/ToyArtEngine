@@ -67,6 +67,9 @@ internal sealed partial class RoomMember
     /// <summary>When <see cref="SlotTokens"/> was last refilled, in Room ms.</summary>
     public long SlotTokensAtMs { get; set; }
 
-    /// <summary>The Snapshot and Chunk reply send budget (ADR 0091).</summary>
+    /// <summary>The Snapshot send budget (ADR 0091).</summary>
     public SendBudget Budget { get; } = new();
+
+    /// <summary>The Chunk reply send budget, apart from Snapshots (M13 §15, ADR 0091).</summary>
+    public ReplyBudget ReplyBudget { get; } = new();
 }

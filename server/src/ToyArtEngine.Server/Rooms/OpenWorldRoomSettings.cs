@@ -32,6 +32,9 @@ internal sealed record OpenWorldRoomSettings
     /// <summary>Chunk slots of one Room that requests may fill (SEC-17).</summary>
     public int MaxChunkSlots { get; init; } = 16384;
 
+    /// <summary>Chunk reply bytes per member and second, burst one second (<c>OpenWorld:ChunkBytesPerSecond</c>).</summary>
+    public int ChunkBytesPerSecond { get; init; } = 131072;
+
     /// <summary>Chunk replies per member and Tick.</summary>
     public int MaxChunkRepliesPerTick { get; init; } = 4;
 
@@ -50,7 +53,7 @@ internal sealed record OpenWorldRoomSettings
     /// <summary>The per-member send budget is on (<c>Realtime:Bandwidth:Enabled</c>).</summary>
     public bool BandwidthEnabled { get; init; } = true;
 
-    /// <summary>The per-member send budget in bytes per second, burst one second.</summary>
+    /// <summary>The per-member Snapshot send budget in bytes per second, burst one second.</summary>
     public int BandwidthBytesPerSecond { get; init; } = 16384;
 
     /// <summary>Entities at Chunk distance 3 or more are sent every this many Ticks (<c>Realtime:DistantUpdateInterval</c>).</summary>
@@ -73,6 +76,7 @@ internal sealed record OpenWorldRoomSettings
             MaxQueuedRequests = openWorld.MaxQueuedRequests,
             ChunkSlotsPerSecond = openWorld.ChunkSlotsPerSecond,
             MaxChunkSlots = openWorld.MaxChunkSlots,
+            ChunkBytesPerSecond = openWorld.ChunkBytesPerSecond,
             MaxChunkRepliesPerTick = openWorld.MaxChunkRepliesPerTick,
             CompactEvery = openWorld.CompactEvery,
             EditPermission = OpenWorldOptionsValidation.ParseEditPermission(openWorld.EditPermission) ?? OpenWorldOptions.PlayersEditPermission,

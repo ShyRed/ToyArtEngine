@@ -2,6 +2,7 @@ using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Hosting;
 using ToyArtEngine.Server.Configuration;
 using ToyArtEngine.Server.Diagnostics;
+using ToyArtEngine.Server.Rooms;
 using ToyArtEngine.Server.Tests.Hosting;
 using Xunit;
 
@@ -21,7 +22,7 @@ public sealed class OpenWorldOptionsTests
 
         Assert.Equal(TimeSpan.FromSeconds(120), openWorld.ChunkEvictAfter);
         Assert.Equal((1, 1, 32, 4, 256), (openWorld.ActivationRadius, openWorld.RequestSlack, openWorld.MaxQueuedRequests, openWorld.MaxChunkRepliesPerTick, openWorld.CompactEvery));
-        Assert.Equal((32, 16384), (openWorld.ChunkSlotsPerSecond, openWorld.MaxChunkSlots));
+        Assert.Equal((32, 16384, 131072), (openWorld.ChunkSlotsPerSecond, openWorld.MaxChunkSlots, openWorld.ChunkBytesPerSecond));
         Assert.Equal(("Players", 10, 32.0), (openWorld.EditPermission, openWorld.EditsPerSecond, openWorld.MaxBrushRadius));
         Assert.Equal((true, 16384, 4), (options.Realtime.Bandwidth.Enabled, options.Realtime.Bandwidth.BytesPerSecond, options.Realtime.DistantUpdateInterval));
         Assert.Empty(OpenWorldOptionsValidation.Collect(options));
@@ -41,6 +42,7 @@ public sealed class OpenWorldOptionsTests
                 MaxQueuedRequests = 0,
                 ChunkSlotsPerSecond = 0,
                 MaxChunkSlots = 63,
+                ChunkBytesPerSecond = 16_383,
                 MaxChunkRepliesPerTick = 65,
                 CompactEvery = 15,
                 EditPermission = "Everyone",
@@ -54,10 +56,35 @@ public sealed class OpenWorldOptionsTests
         Assert.Equal(
             [
                 "OpenWorld:ChunkEvictAfter", "OpenWorld:ActivationRadius", "OpenWorld:RequestSlack", "OpenWorld:MaxQueuedRequests",
-                "OpenWorld:ChunkSlotsPerSecond", "OpenWorld:MaxChunkSlots", "OpenWorld:MaxChunkRepliesPerTick", "OpenWorld:CompactEvery", "OpenWorld:EditPermission", "OpenWorld:EditsPerSecond",
+                "OpenWorld:ChunkSlotsPerSecond", "OpenWorld:MaxChunkSlots", "OpenWorld:ChunkBytesPerSecond", "OpenWorld:MaxChunkRepliesPerTick", "OpenWorld:CompactEvery", "OpenWorld:EditPermission", "OpenWorld:EditsPerSecond",
                 "OpenWorld:MaxBrushRadius",
             ],
             paths);
+    }
+
+    [Theory]
+    [InlineData(16_384, true)]
+    [InlineData(16_777_216, true)]
+    [InlineData(16_777_217, false)]
+    public void ChunkBytesPerSecondIsValidatedAndMapped(int value, bool valid)
+    {
+        var options = new ToyArtOptions { OpenWorld = { ChunkBytesPerSecond = value } };
+
+        var paths = OpenWorldOptionsValidation.Collect(options).Select(problem => problem.Path).ToList();
+
+        Assert.Equal(valid ? [] : ["OpenWorld:ChunkBytesPerSecond"], paths);
+        Assert.Equal(value, OpenWorldRoomSettings.From(options).ChunkBytesPerSecond);
+        Assert.Equal(131072, OpenWorldRoomSettings.Default.ChunkBytesPerSecond);
+    }
+
+    [Fact]
+    public async Task AnInvalidChunkBytesPerSecondStopsStartupWithTae8961()
+    {
+        var error = await Assert.ThrowsAsync<ToyArtException>(() =>
+            EngineApp.StartAsync(settings: new Dictionary<string, string?> { ["ToyArt:OpenWorld:ChunkBytesPerSecond"] = "1024" }));
+
+        Assert.Equal(ToyArtErrorCodes.InvalidOpenWorldOptions, error.Code);
+        Assert.Contains("- OpenWorld:ChunkBytesPerSecond: must be between 16384 and 16777216, got 1024", error.What, StringComparison.Ordinal);
     }
 
     [Fact]
