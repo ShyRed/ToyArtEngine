@@ -23,6 +23,12 @@
             "low"
           ]
         },
+        "lod": {
+          "type": "integer",
+          "description": "Chunk LOD (M13 §10.2): the Recipe's mesh level of detail; 1 or more also halves its decor density. Low detail always uses 2.",
+          "maximum": 2,
+          "minimum": 0
+        },
         "revision": {
           "type": "integer",
           "description": "Critical Data revision it was built from; a change regenerates the content.",
@@ -49,6 +55,12 @@
         "full",
         "low"
       ]
+    },
+    "lod": {
+      "type": "integer",
+      "description": "Chunk LOD (M13 §10.2): the Recipe's mesh level of detail; 1 or more also halves its decor density. Low detail always uses 2.",
+      "maximum": 2,
+      "minimum": 0
     },
     "revision": {
       "type": "integer",

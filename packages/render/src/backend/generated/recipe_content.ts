@@ -27,6 +27,11 @@
  *   `criticalData` Resource as `input.critical` (copies, transferred to the worker); without data
  *   for the Chunk yet it is skipped (no job); a change of `criticalInput` or of the Chunk's
  *   revision regenerates like a Component change.
+ * - Chunk LOD (M13 §10.2, WLD-10): `criticalInput.lod` ≥ 1 runs the Recipe with that mesh lod and
+ *   keeps half the decor ({@link CHUNK_LOD_DECOR_SCALE}); `criticalInput.detail: "low"` (§8.3)
+ *   runs only its terrain dressing with lod 2, from the Chunk's `chunkSummaries` entry when there
+ *   is one (under the Recipe's terrain step id, {@link lowDetailTerrainStep}), else from its full
+ *   Critical Data. A change of either, or of the summary, regenerates.
  *
  * @module
  */
@@ -55,14 +60,25 @@ import {
   readAvoidSources,
 } from "./avoid_shapes.ts";
 import {
+  chunkSummariesOf,
+  type ChunkSummaryView,
   criticalJobInput,
   type CriticalSignature,
   criticalStoreOf,
   newCriticalSignature,
   refreshCriticalSignature,
+  summaryJobInput,
+  summaryOf,
 } from "./critical_job_input.ts";
 import type { GeneratedSink } from "./generated_types.ts";
-import { DECOR_TAG, groupOf, placementsOf, placesDecor } from "./recipe_placements.ts";
+import {
+  CHUNK_LOD_DECOR_SCALE,
+  DECOR_TAG,
+  groupOf,
+  lowDetailTerrainStep,
+  placementsOf,
+  placesDecor,
+} from "./recipe_placements.ts";
 import { REGENERATE_DEBOUNCE_MS } from "./static_batch_plan.ts";
 import { swapRemove } from "./swap_remove.ts";
 
@@ -127,6 +143,8 @@ export class RecipeContent {
   #frame = 0;
   /** The `criticalData` Resource, looked up once (null: not yet; undefined: not registered). */
   #critical: CriticalDataStore | undefined | null = null;
+  /** The `chunkSummaries` Resource (M13), looked up once like `#critical`. */
+  #summaries: ChunkSummaryView | undefined | null = null;
   /** The World's avoid sources of the current check Frame (shared by the Entities checking). */
   #sources: { frame: number; list: AvoidSource[] } = { frame: -1, list: [] };
 
@@ -270,6 +288,7 @@ export class RecipeContent {
       tracked.critical,
       tracked.entity.criticalInput,
       this.#criticalStore(),
+      this.#summaryStore(),
     );
     if (critical === null) return AWAITING_CRITICAL;
     if (critical || changed || tracked.signature === AWAITING_CRITICAL) {
@@ -316,6 +335,11 @@ export class RecipeContent {
     return this.#critical;
   }
 
+  #summaryStore(): ChunkSummaryView | undefined {
+    if (this.#summaries === null) this.#summaries = chunkSummariesOf(this.#context.world);
+    return this.#summaries;
+  }
+
   #submit(tracked: Tracked, signature: string): void {
     const { entity } = tracked;
     const id = entity.id;
@@ -335,9 +359,17 @@ export class RecipeContent {
     const library = this.#context.recipes;
     const avoids = tracked.closure.avoids && component.avoid === "auto";
     const marker = entity.criticalInput;
-    const chunk = marker === undefined
+    const low = marker?.detail === "low";
+    const lod = low ? 2 : Math.min(2, Math.max(0, marker?.lod ?? 0)) as 0 | 1 | 2;
+    const summary = low ? summaryOf(this.#summaryStore(), marker.chunkX, marker.chunkZ) : null;
+    const chunk = marker === undefined || summary !== null
       ? undefined
       : this.#criticalStore()?.get({ x: marker.chunkX, z: marker.chunkZ });
+    const critical = summary !== null
+      ? summaryJobInput(summary.terrain, lowDetailTerrainStep(library.get(component.recipe)))
+      : chunk === undefined
+      ? undefined
+      : criticalJobInput(chunk);
     const job: GenerationJob = {
       kind: "recipe",
       recipe: component.recipe,
@@ -346,22 +378,28 @@ export class RecipeContent {
       input: {
         size: { x: component.size.x, y: component.size.y },
         avoid: avoids ? JSON.parse(tracked.avoid) : [],
-        ...(chunk === undefined ? {} : { critical: criticalJobInput(chunk) }),
+        ...(critical === undefined ? {} : { critical }),
+        ...(lod === 0 ? {} : { lod }),
+        ...(low ? { detail: "low" as const } : {}),
       },
       recipes: this.#closureOf(component),
     };
+    const decorScale = lod >= 1 ? CHUNK_LOD_DECOR_SCALE : 1;
     const steps = library.get(component.recipe).steps.length > 0;
     const revision = ++tracked.revision;
     tracked.inFlight++;
     this.#inFlight++;
-    pool.run(job, { group: groupOf(id), transfer: chunk !== undefined }).then(
+    pool.run(job, { group: groupOf(id), transfer: critical !== undefined }).then(
       (result) => {
         this.#settle(tracked);
         if (this.#tracked.get(id) !== tracked || tracked.submitted !== signature) return;
         if (result.kind !== "recipe") return;
         tracked.error = null;
         const isDecor = (meshKey: string) => steps && placesDecor(library, meshKey);
-        this.#context.sink.setOwner(entity, placementsOf(id, revision, result.output, isDecor));
+        this.#context.sink.setOwner(
+          entity,
+          placementsOf(id, revision, result.output, isDecor, decorScale),
+        );
       },
       (error: unknown) => {
         this.#settle(tracked);
