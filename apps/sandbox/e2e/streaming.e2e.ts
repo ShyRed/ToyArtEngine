@@ -101,6 +101,23 @@ async function waitTicks(page: Page, ticks: number): Promise<void> {
   );
 }
 
+/**
+ * Wait until the own Player Character stops falling: its height changes by less than 1 cm over 15
+ * Ticks. Waits in simulated time, since a slow software renderer stretches a fall past any fixed
+ * wall-clock wait (CI read the height 1.8 m above the ground after 3 s).
+ */
+async function waitLanded(page: Page): Promise<void> {
+  const deadline = Date.now() + 30_000;
+  let previous = (await ownPosition(page)).y;
+  while (Date.now() < deadline) {
+    await waitTicks(page, 15);
+    const y = (await ownPosition(page)).y;
+    if (Math.abs(y - previous) < 0.01) return;
+    previous = y;
+  }
+  throw new Error(`still falling at y ${previous} after 30 s`);
+}
+
 /** Step 2. */
 async function stall(page: Page): Promise<void> {
   const home = chunkKeyOf(STALL_AREA);
@@ -126,7 +143,7 @@ async function stall(page: Page): Promise<void> {
     home,
     { timeout: 60_000 },
   );
-  await page.waitForTimeout(3_000); // land
+  await waitLanded(page);
   const before = await ownPosition(page);
   const stallsBefore = (await openWorldStats(page)).stalls;
   const hint = page.locator("[data-toyart-loading-hint]");
