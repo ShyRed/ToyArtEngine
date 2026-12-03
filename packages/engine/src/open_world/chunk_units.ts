@@ -9,10 +9,13 @@
  * | `dropColliders` | removes them and freezes the Chunk's bodies (§8.4)                                 |
  * | `dropContent`   | despawns the full content                                                          |
  * | `unload`        | despawns everything                                                                |
- * | `rebuild`       | a new revision or Edit Layer version: content and colliders again                  |
+ * | `rebuild`       | new Critical Data: content again, and colliders in the same unit when built       |
+ * | `relayer`       | a new Edit Layer version: Kit Grids updated in place, colliders in the same unit  |
  *
  * {@link nextUnit} picks at most one unit per Chunk and Frame; the streaming step runs them under
- * the Frame budget. Every Entity is named `"chunk x,z <kind>"` and carries `streamedChunk`.
+ * the Frame budget. `rebuild` and `relayer` swap the colliders inside one unit, so no physics Tick
+ * of a simulate Chunk ever runs without them (its bodies stay awake on solid ground). Every Entity
+ * is named `"chunk x,z <kind>"` and carries `streamedChunk`.
  *
  * Loads with the generation code. Internal module.
  *
@@ -31,6 +34,7 @@ import {
 } from "../critical/critical_build.ts";
 import {
   clearChunkEntities,
+  despawnContent,
   despawnPart,
   freezeChunkBodies,
   setContentDetail,
@@ -47,7 +51,8 @@ export type ChunkUnit =
   | "dropColliders"
   | "dropContent"
   | "unload"
-  | "rebuild";
+  | "rebuild"
+  | "relayer";
 
 /** What the units read this Frame. */
 export interface ChunkUnitInputs {
@@ -74,12 +79,14 @@ export function nextUnit(
   }
   if (record.collidersBuilt && desired < CHUNK_STATE_RANK.simulate) return "dropColliders";
   if (hasContent && desired < CHUNK_STATE_RANK.render) return "dropContent";
-  const layerVersion = inputs.layers?.get(record.key)?.version ?? -1;
-  if (
-    hasContent && inputs.full !== null &&
-    (inputs.full !== record.contentData || layerVersion !== record.contentLayerVersion ||
-      (record.collidersBuilt && layerVersion !== record.collidersLayerVersion))
-  ) return "rebuild";
+  if (hasContent && inputs.full !== null) {
+    if (inputs.full !== record.contentData) return "rebuild";
+    const layerVersion = inputs.layers?.get(record.key)?.version ?? -1;
+    if (
+      layerVersion !== record.contentLayerVersion ||
+      (record.collidersBuilt && layerVersion !== record.collidersLayerVersion)
+    ) return "relayer";
+  }
   if (!hasContent && desired >= CHUNK_STATE_RANK.render && inputs.full !== null) {
     return record.bundleDone ? "fullContent" : null; // skipped, not blocked (§9)
   }
@@ -110,17 +117,25 @@ export function runUnit(unit: ChunkUnit, record: ChunkRecord, inputs: ChunkUnitI
       freezeChunkBodies(world, runtime, record);
       return;
     case "dropContent":
-      despawnPart(world, record.content);
+      despawnContent(world, record);
       record.contentData = null;
       record.contentLayerVersion = -1;
       record.lowSummary = null; // the low terrain comes back from the summary or the full data
       return;
-    case "rebuild":
-      despawnPart(world, record.colliders);
-      record.collidersBuilt = false;
-      despawnPart(world, record.content);
+    case "rebuild": {
+      // Colliders built means the Chunk simulates (`dropColliders` comes first otherwise).
+      const simulating = record.collidersBuilt;
+      despawnContent(world, record);
       record.contentData = null;
       buildContent(record, inputs);
+      if (simulating) swapColliders(record, inputs);
+      return;
+    }
+    case "relayer":
+      // The Recipe Entity re-dresses on its own (render reads the layer version); the Kit Grids
+      // change in place, so `engine.kitColliders` swaps their boxes without a gap.
+      syncKitGrids(record, inputs);
+      if (record.collidersBuilt) swapColliders(record, inputs);
       return;
     case "fullContent":
       despawnPart(world, record.low);
@@ -165,34 +180,69 @@ function buildContent(record: ChunkRecord, inputs: ChunkUnitInputs): void {
     inputs.log,
     options,
   );
+  syncKitGrids(record, inputs);
+  record.contentData = data;
+  record.revision = data.revision;
+}
+
+/**
+ * Brings the Chunk's Kit Grids to its Edit Layer (also the Kit Grid half of `fullContent`): a grid
+ * whose cells changed is updated in place, new keys spawn a grid, emptied keys despawn theirs.
+ */
+function syncKitGrids(record: ChunkRecord, inputs: ChunkUnitInputs): void {
   const layer = inputs.layers?.get(record.key) ?? null;
+  const seed = inputs.recipe?.seed ?? 0;
+  const detail = record.collidersBuilt ? "simulate" : "render";
+  const seen = new Set<string>();
   if (layer !== null) {
     for (const [key, cells] of layer.kitCells) {
       if (cells.length === 0) continue;
+      seen.add(key);
+      const sorted = sortKitCells(cells.map((cell) => ({ ...cell })));
+      const existing = record.kitGridByKey.get(key);
+      if (existing?.kitGrid !== undefined) {
+        existing.kitGrid.cells = sorted as typeof existing.kitGrid.cells;
+        continue;
+      }
       const [kit, cellMm, layerMm] = key.split("|");
       const cellSize = Number(cellMm) / 1000;
-      spawn(inputs.world, record.content, options, "kitGrid", {
-        transform: {
-          position: {
-            x: record.key.x * 64 + cellSize / 2,
-            y: 0,
-            z: record.key.z * 64 + cellSize / 2,
+      const options = optionsOf(record, detail);
+      record.kitGridByKey.set(
+        key,
+        spawn(inputs.world, record.kitGrids, options, "kitGrid", {
+          transform: {
+            position: {
+              x: record.key.x * 64 + cellSize / 2,
+              y: 0,
+              z: record.key.z * 64 + cellSize / 2,
+            },
           },
-        },
-        kitGrid: {
-          kit,
-          plane: "xz",
-          cellSize,
-          layerHeight: Number(layerMm) / 1000,
-          seed,
-          cells: sortKitCells(cells.map((cell) => ({ ...cell }))),
-        },
-      });
+          kitGrid: {
+            kit,
+            plane: "xz",
+            cellSize,
+            layerHeight: Number(layerMm) / 1000,
+            seed,
+            cells: sorted,
+          },
+        }),
+      );
     }
   }
-  record.contentData = data;
+  for (const [key, entity] of record.kitGridByKey) {
+    if (seen.has(key)) continue;
+    record.kitGridByKey.delete(key);
+    if (inputs.world.get(entity.id) === entity) inputs.world.despawn(entity);
+    const index = record.kitGrids.entities.indexOf(entity);
+    if (index >= 0) record.kitGrids.entities.splice(index, 1);
+  }
   record.contentLayerVersion = layer?.version ?? -1;
-  record.revision = data.revision;
+}
+
+/** Replaces built colliders inside one unit (no Tick runs between the despawn and the build). */
+function swapColliders(record: ChunkRecord, inputs: ChunkUnitInputs): void {
+  despawnPart(inputs.world, record.colliders);
+  buildColliders(record, inputs);
 }
 
 /** The `colliders` unit: from the edited terrain (§7.2 `editedTerrain`). */
