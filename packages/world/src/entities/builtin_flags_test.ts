@@ -91,6 +91,12 @@ const TABLE: Readonly<Record<string, FlagRow>> = {
   // M13 §10.1 (render): a stylized water surface; §8.2 (engine): runtime only, per streamed Chunk.
   water: plain(true),
   streamedChunk: { visual: false, authored: false, persist: false, runtime: [] },
+  // M14 §7.1, §10, §11, §12 (the audio Plugin): authored and persisted; voices are derived state.
+  audioSource: plain(false),
+  audioListener: plain(false),
+  reverbZone: plain(false),
+  ambienceZone: plain(false),
+  impactSound: plain(false),
 };
 
 /** Every field of a schema with its path ("a.b", "list[].x", "rec{}.y", variant cases by name). */

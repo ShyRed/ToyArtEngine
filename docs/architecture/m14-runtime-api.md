@@ -238,6 +238,9 @@ Files over ~300 lines are split (DEV-06). Every public symbol has a doc comment.
 - Implementation note (B1): exports beyond §2.1: the audio constants, `audioErrorTemplates`, `AUDIO_SYSTEM_LABEL` and `resolveAudioOptions`. On `@toyart/audio/runtime`: `Mixer`, `MixerBus`, `VoicePool`, `DecodeCache`, `DEFAULT_AUDIO_FEEL` and the pure helpers (duck schedule, listener space, music timing, `dbToGain`/`gainToDb`).
 - Implementation note (B2): there is no `tools/codegen/`, so the worklet bundling step is `tools/audio/bundle_worklet.ts`, appended to the `codegen` and `codegen:check` tasks. `packages/audio/worklet/` is excluded from fmt and lint, and the Client csproj packs `*/worklet/**`. The bundle is about 130 kB, mostly `@toyart/core` code that comes in through its `mod.ts`; it has not been narrowed.
 - Implementation note (Integration): the eager bundle was measured after the streams were merged and before stream D's engine wiring. The sandbox's eager chunks are 52.4 kB above M05 and the demo's 51.0 kB, both over the 45 kB cap. `ENTRY_GROWTH_CAP_BYTES` stays unchanged here: stream D raises it once after its wiring, with the final numbers (§2.3).
+- Implementation note (D1): the engine loads the runtime through one dynamic import of `packages/engine/src/audio/audio_lazy.ts`, which re-exports `createAudioRuntime` from `@toyart/audio/runtime` and the `@toyart/procgen/sfx` helpers; `audio_lazy_types.ts` describes the module's shape, so the engine has no static or type edge to it (`layering_test.ts`). The runtime, the Toy Synth host, the SFX Generators, the shipped presets, the offline measures and the sample summaries are all lazy.
+- Implementation note (D1, Integration): `ENTRY_GROWTH_CAP_BYTES` went from 45 kB to 65 kB, raised once; its doc comment lists what M14 added. Measured after the final merge: the sandbox's eager chunks are 384.5 kB gzip, +60.5 kB since M05, and the demo's 373.3 kB, +59.2 kB, so about 5 kB remain for later milestones. The next candidates to make lazy are `automation_audio.ts` and the Listener and caption glue.
+- Implementation note (D1): the Toy Synth AudioWorklet asset (`toy-synth-processor-*`) is exempt from the unreplaced `import.meta.env` check of `check_production_bundle.ts`, because Vite copies it without processing; the other checks still apply to it. The worklet contains `import.meta.env` only through core's `build_env.ts`, where it is harmless.
 
 ---
 
@@ -735,6 +738,8 @@ every pooled panner).
 ### 7.4 Implementation notes
 
 - Implementation note (B1): the audio Components' dB and ms fields have no `unit`, because core has no such units; `doc` names the unit instead.
+- Implementation note (D1): the Listener forward comes from the camera's used yaw as (−sin, 0, −cos) on the horizontal plane, not from a projected camera forward vector; the result is the same for the yaw-only camera rigs.
+- Implementation note (D1): in `cameraPlane` mode the camera x is read through `renderer.currentView()`, which allocates; it runs only in that mode and only when no `audioListener` is active. Until the first Frame is drawn the target's x is used.
 
 ---
 
@@ -1143,6 +1148,8 @@ export const ImpactSound = defineComponent("impactSound", {
 
 - Implementation note (B2): a pair counts as a new contact when it had no event in the previous Tick, so `handleImpacts` must run every postTick, even with no events. Impact plays use `playRef` with `playbackRate` 0.94 + 0.12·t and the Surface's `variation`; an override `sound` plays without one.
 - Implementation note (Integration): `SURFACES` and `Surface` are defined once, in `components/impact_sound.ts`; `impact/surfaces.ts` re-exports them.
+- Implementation note (D1): the body facts for impacts read `rigidBody.kind === "dynamic"`; physics has no `rigidBody.type`. `engine.audioImpacts` runs in postTick after `physicsWriteback` and forwards `contactImpact` events through `handleImpacts` with pooled event records.
+- Implementation note (D1): TAE9028 is checked only when the audio runtime is available, so headless Games and `audio: false` skip it; it warns once per Entity.
 
 ---
 
@@ -1299,6 +1306,7 @@ export interface SoundCuesWidget {
   - The widget starts enabled; the settings applier switches it.
   - `label` is a String Table key. Yaws are rounded to whole degrees.
   - A ninth cue replaces the one with the least time left, and fading out takes 0.3 s.
+- Implementation note (D1): Sound Cue Indicators come from caption cues, so only captioned voices that are spatial and marked `indicate` get one. `engine.audioCues` (preRender, after "audio") updates their yaws each Frame through `AudioRuntimeHandle.voiceYaw(id)`. `CaptionRouter` ends looping lines when their `durationS: 0` cue arrives.
 
 ---
 
@@ -1408,6 +1416,15 @@ defines it as a Game preset of the same name if it is a Game preset, or as `<nam
 shipped, and plays it: the live "tweak a boing preset" demo), `audio.snapshot <name|none>`,
 `audio.stats`.
 
+### 16.6 Implementation notes
+
+- Implementation note (D1): the audio Plugin is in every Game, after physics and before render, and runs headless when devices is `"none"`. A Project's `sfxPresets` go in before `GameOptions.audio.sfxPresets`. `game.audio` is the `"audio"` Resource.
+- Implementation note (D1): Systems: `engine.audioListener` (preRender, after `render.camera`, before "audio"; browser Games only) sends the §7.2 pose and forwards Quality and Audio Feel changes; `engine.audioCues` (preRender, after "audio"; browser only); `engine.audioImpacts` (postTick, after `physicsWriteback`; headless too). The headless System table therefore gains `engine.audioImpacts`, `audio.sources` and `audio.frame` (`hello_level_test.ts`), and the M04 §4.4 flag table gains the five audio Components as authored, persisted and not visual (`builtin_flags_test.ts`).
+- Implementation note (D1): files beyond §16.3: `audio_wiring.ts`, `audio_impact_glue.ts`, `audio_lazy.ts`, `audio_lazy_types.ts`, `offline_measure.ts`, `sample_summary.ts`, `audio_test_kit.ts` and the PERF-05 gate `audio_glue_alloc_test.ts` (Listener pose, impact forwarding, the TAE9028 check and cue yaws; in `test:alloc`). The Audio Feel glue is in `audio_quality_glue.ts`.
+- Implementation note (D1): additions to `@toyart/audio`: `AudioRuntimeHandle.voiceYaw(id)`, the `onVoiceStart` runtime option and facade method, and the exported `AudioVoiceStart` type, which the glue needs for cue yaws and `recentPlays()`. `@toyart/engine` re-exports the audio public types and values: the Components, `BUS_NAMES`, `PLAY_BUS_NAMES`, `SURFACES`, `isSoundRef`, `parseSoundRef`, the SFX Preset types and the automation types.
+- Implementation note (D1, D2): automation lives at `window.__toyart.audio`. `AudioPlayRecord` is `{ key, bus, volumeDb, pitch, entity: number | null, time }`; `play` accepts Entity ids; `renderPreset` renders at 48 kHz; `measureDucking` and `measureMono` use an `OfflineAudioContext`.
+- Implementation note (D1): the `audio.sfx` patch merges deeply into objects; arrays, including `layers`, are replaced whole. The patch parser accepts single quotes.
+
 ---
 
 ## 17. Sandbox sound garden, demo, template
@@ -1434,6 +1451,13 @@ shipped, and plays it: the live "tweak a boing preset" demo), `audio.snapshot <n
   gameplay hooks through `game.audio.play` (public API only).
 - The template Game gets audio by default (no code); `template:smoke` passes with the worklet file
   packed. The template's README mentions `game.audio.play("sfx.plink")`.
+
+### 17.3 Implementation notes
+
+- Implementation note (D2): `garden-music.wav` is 4 bars at 96 BPM (10 s), mono 16 kHz 16-bit, 320 KB: 8 bars at 24 kHz would be about 960 KB, over the 400 KB limit. It is rendered with `renderSfx` from a modal "tine" SFX Preset. The bed matches §17.1 (6 s, 24 kHz, 288 KB). The generator code is in `tools/assets/toys/` (`wav_encode.ts`, `garden_bed.ts`, `garden_music.ts`, `garden_audio.ts`).
+- Implementation note (D2): `KeyB` is the sandbox input Action `soundGardenDrop`, handled by the sandbox Plugin `sandboxSoundGarden` (`apps/sandbox/src/levels/sound_garden.ts`). It also adds the Resource `soundGarden` (`requestDrop(heightM)`, `requestTopple()`, `drops`), which the e2e tests use. The pedestal toys carry `name` Components (`drop-felt`, `drop-wood`, `drop-plastic`).
+- Implementation note (D2): the camera is rig follow with no look input, so the Listener faces −z; the sound cue e2e places its "behind the Player" sound 6 m along +z. The squeaky toy's `audioSource` has `loop` false and `autoplay` true, so it squeaks once at the Audio Unlock; the caption e2e also plays `sfx.squeak` with the caption option. The impacts e2e preloads the three impact presets so the first hits are not dropped by the late-play window.
+- Implementation note (D2): the demo plays its sounds from Systems through `world.resource("audio").play(...)`, the same `AudioApi` object as `game.audio`, because Systems have no Game reference: `systems/toy_sounds.ts` (`feel.jump`, `feel.land`, softer for slow landings) and `collect_gears.ts` (`feel.pickup`). The demo smoke test accepts the one TAE9801 warning a headless Game logs when asked to play.
 
 ---
 
@@ -1463,6 +1487,7 @@ shipped, and plays it: the live "tweak a boing preset" demo), `audio.snapshot <n
 ### 18.1 Implementation notes
 
 - Implementation note (Integration): the audio catalog is in `ERROR_CATALOGS`, so it appears in the engine catalog, and `errors_catalog_test.ts` assigns TAE98xx to it. `docs/errors.md` gains the TAE98xx range row and the nine headings. TAE9028 belongs to stream D.
+- Implementation note (D1): the TAE9028 factory is `engineErrors.impactSoundWithoutEvents`.
 
 ---
 
@@ -1506,6 +1531,8 @@ test is meaningful; offline renders need no audio device.
 - Implementation note (Integration): `@toyart/audio/testing` (B1) is the only fake context. It gains `audioWorklet.addModule` recording (`addedModules`, `failAddModule`), `FakeAudioWorkletNode` and `FakeOfflineAudioContext`, whose `startRendering` runs the real `ToySynthCore`. B2's tests use it through `src/sources/fake_audio_test_support.ts`, which keeps the recording `AudioRuntimeCore` and the synth environment.
 - Implementation note (Integration): `src/runtime/audio_runtime_sources_test.ts` runs Plugin "audio" with `@toyart/audio/runtime` and the real sound sources on the fake context. It covers a fallback SFX render through the delegating Systems, a Reverb Zone chosen from the Listener pose, an impact handed to the Resource, and `game.audio.sfx`. `test:alloc` gains `audio_alloc_test.ts` and `sound_sources_alloc_test.ts`.
 - Implementation note (B2): the sound sources' allocation gate found three things that box doubles: a fractional argument to a non-inlined call, an imported constant used in per-Frame arithmetic, and a read of `currentTime` that is never used. The code avoids them with typed-array scratch values, module-private constants and calls only when a value changes.
+- Implementation note (D2): the preset hash fixture is `apps/sandbox/e2e/sfx_preset_hashes.json` (seed 7 at 48 kHz, hash and length), written by `sfx_preset_hashes.ts`; a test checks it is current. Shared e2e helpers are `audio_page.ts` (Chromium flags, an `AudioContext` counter and a visibility fake) and the pure `audio_plays.ts`.
+- Implementation note (Integration): measured on the final merge: `measureDucking` gives −15.70 dB quiet and −21.70 dB ducked; each 3 m drop is about 4 dB louder than its 1 m drop; the 60 s heap check grows the heap by 690 KB.
 
 ---
 
