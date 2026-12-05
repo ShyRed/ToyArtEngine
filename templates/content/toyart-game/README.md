@@ -144,9 +144,8 @@ The Game has audio by default; no code is needed to switch it on. Sound starts w
 or key press (browsers allow nothing earlier). Play a sound from code with
 `game.audio.play("sfx.plink")` (one of the shipped SFX Presets), or from a System with
 `world.resource("audio").play("feel.jump", { entity })` to follow the Style Preset's Audio Feel.
-Imported `.ogg`, `.mp3` and `.wav` files under `client/content/source/` become `audio.*` Assets;
-`audioSource`, `ambienceZone`, `reverbZone` and `impactSound` Components add sound to a Level. The
-engine repository's `docs/audio.md` explains buses, music, captions and the rest.
+The `audioSource`, `ambienceZone`, `reverbZone` and `impactSound` Components add sound to a Level.
+The engine repository's `docs/audio.md` explains buses, music, captions and the rest.
 
 ## Check and test
 
