@@ -102,6 +102,9 @@ export function createSoundSourcesWith(
     get cachedVariants() {
       return cache.count;
     },
+    get sfxWorklet() {
+      return renderer.workletActive;
+    },
     dispose: () => {
       synth.dispose();
       ambience.dispose();

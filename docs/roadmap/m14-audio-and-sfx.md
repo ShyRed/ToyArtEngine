@@ -1,6 +1,6 @@
 # M14 Audio and Procedural SFX
 
-**Status:** planned · **Depends on:** [M02](m02-physics-and-controllers.md), [M05](m05-ui-layer.md) · **Features:** 15 · [Roadmap](README.md)
+**Status:** done · **Depends on:** [M02](m02-physics-and-controllers.md), [M05](m05-ui-layer.md) · **Features:** 15 · [Roadmap](README.md)
 
 ## Goal
 
@@ -29,6 +29,16 @@ numbering is the default serial order, not a hard dependency.
 - `packages/audio` (mixer, voices, spatial, music, synth worklet) and SFX presets in `packages/procgen`.
 - Audio feel profiles in the Diorama and Storybook Style Presets.
 - Sandbox "sound garden" Level: bouncing toys on felt, wood and plastic, an ambience zone, a cave reverb zone.
+
+## Delivered
+
+`@toyart/audio` with `game.audio` (lifecycle, Buses, Ducking, Mix Snapshots, the voice pool, spatial
+sound, music), 16 shipped SFX Presets in `@toyart/procgen/sfx` rendered through the `toy-synth`
+AudioWorklet, Reverb Zones, Ambience Zones, impact sounds by Surface, Audio Feel v2, Captions,
+Subtitles, mono and Sound Cue Indicators in settings v2, the `audio` Asset type with alternates, and
+the sandbox sound garden. The guide is [docs/audio.md](../audio.md); the binding contract with every
+deviation is [m14-runtime-api.md](../architecture/m14-runtime-api.md), its exit criteria map to tests
+in §19.1, and ADRs 0092-0095 record the decisions.
 
 ## Exit criteria
 

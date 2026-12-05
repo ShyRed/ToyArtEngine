@@ -83,6 +83,7 @@ Deno.test("renderPreset matches the Deno render of the same seed at 48 kHz", asy
   assertEquals(result.hash, hashSamples(expected));
   assertEquals(result.length, expected.length);
   assert(result.peak > 0 && result.peak <= 1);
+  assertEquals(result.path, "main", "Deno has no AudioWorklet: the main-thread path rendered it");
   simulation.dispose();
 });
 

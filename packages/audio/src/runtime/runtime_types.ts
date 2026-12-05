@@ -175,6 +175,8 @@ export interface SoundSources {
   readonly reverbName: string;
   /** Number of cached SFX variants. */
   readonly cachedVariants: number;
+  /** True while SFX Variants render through the offline AudioWorklet (false on the fallback). */
+  readonly sfxWorklet: boolean;
   dispose(): void;
 }
 

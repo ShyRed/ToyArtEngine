@@ -85,16 +85,27 @@ async function presets(page: Page): Promise<void> {
   const names = Object.keys(fixture.presets);
   const rendered = await page.evaluate(async ([list, seed]) => {
     const audio = (globalThis as unknown as AudioPageGlobals).__toyart!.audio;
-    const out: Record<string, { first: string; second: string; length: number }> = {};
+    const out: Record<
+      string,
+      { first: string; second: string; length: number; paths: [string, string] }
+    > = {};
     for (const name of list) {
       const first = await audio.renderPreset(name, seed);
       const second = await audio.renderPreset(name, seed);
-      out[name] = { first: first.hash, second: second.hash, length: first.length };
+      out[name] = {
+        first: first.hash,
+        second: second.hash,
+        length: first.length,
+        paths: [first.path, second.path],
+      };
     }
     return out;
   }, [names, SFX_FIXTURE_SEED] as const);
   for (const name of names) {
-    const { first, second, length } = rendered[name];
+    const { first, second, length, paths } = rendered[name];
+    // The main-thread fallback runs the same renderSfx as the fixture, so equal hashes alone
+    // would pass with a broken worklet asset; the path proves the worklet rendered both.
+    assertEquals(paths, ["worklet", "worklet"], `${name}: rendered off the worklet`);
     assertEquals(first, second, `${name}: two worklet renders differ`);
     assertEquals(
       { hash: first, length },
@@ -257,7 +268,7 @@ Deno.test({
   async fn(t) {
     const browser = await launchAudioBrowser();
     try {
-      const { page, consoleErrors } = await openSoundGarden(browser);
+      const { page, consoleErrors, workletWarnings } = await openSoundGarden(browser);
       await t.step("starts on the first gesture and suspends while hidden", () => lifecycle(page));
       await t.step("worklet renders equal Deno's renderSfx", () => presets(page));
       await t.step("a voice ducks the music by 6 dB", () => ducking(page));
@@ -271,6 +282,7 @@ Deno.test({
         () => captions(page),
       );
       assertEquals(consoleErrors, [], "console errors");
+      assertEquals(workletWarnings, [], "TAE9808: the AudioWorklet fell back to the main thread");
     } finally {
       await browser.close();
     }

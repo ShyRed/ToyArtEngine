@@ -215,7 +215,9 @@ audio.sfx boing {"layers":[{"wave":"sine","envelope":{"attackMs":2,"sustainMs":4
 ```
 
 `audio.sfx <name> [json patch]` merges the patch into the preset, defines it (as `boingTweak` for a
-shipped preset) and plays it. `audio.play <soundRef>`, `audio.snapshot <name|none>` and
+shipped preset) and plays it. Objects merge key by key and arrays of objects such as `layers` merge
+element by element, so the example above changes boing's first layer and keeps the others; any other
+array (a `[min, max]` range, for example) is replaced whole. To drop layers, define a full preset. `audio.play <soundRef>`, `audio.snapshot <name|none>` and
 `audio.stats` are the other audio commands.
 
 ## Reverb Zones and Ambience Zones
@@ -296,8 +298,9 @@ hearing alone.
   what a System plays (`apps/demo/src/systems/toy_sounds_test.ts`). `@toyart/audio/testing` has a
   fake `AudioContext` for engine-level tests.
 - Dev and e2e builds expose `window.__toyart.audio`: `state()`, `stats()`, `recentPlays()` (the
-  last 64 voice starts with key, Bus, volume, pitch and Entity), `play`, `renderPreset`,
-  `measureDucking`, `measureMono` and `defineSfx`. The sandbox's `apps/sandbox/e2e/audio.e2e.ts`
+  last 64 voice starts with key, Bus, volume, pitch and Entity), `play`, `renderPreset` (hash,
+  length, peak and the render `path`, `"worklet"` or `"main"`), `measureDucking`, `measureMono` and
+  `defineSfx`. `stats().sfxWorklet` says whether SFX render through the AudioWorklet. The sandbox's `apps/sandbox/e2e/audio.e2e.ts`
   uses them in the sound garden; `audio_heap.e2e.ts` checks that 60 s of play do not grow the heap.
 - `renderSfx` is deterministic: the same preset, seed, sample rate and variation give the same
   samples in Deno and in the worklet (`apps/sandbox/e2e/sfx_preset_hashes.json` pins them).

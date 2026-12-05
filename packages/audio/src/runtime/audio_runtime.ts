@@ -226,6 +226,7 @@ export class AudioRuntime implements AudioRuntimeHandle, AudioRuntimeCore {
       ...this.#player.stats(),
       decoded: this.#decode.decoded,
       sfxVariants: this.#sources.cachedVariants,
+      sfxWorklet: this.#sources.sfxWorklet,
       reverb: this.#sources.reverbName,
       snapshot: this.mixer.snapshot,
     };

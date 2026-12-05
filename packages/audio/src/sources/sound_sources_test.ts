@@ -40,6 +40,25 @@ Deno.test("sfx.render renders through the worklet path or at once on the fallbac
   }
 });
 
+Deno.test("sfxWorklet reports the render path and turns false when the worklet fails", async () => {
+  assertEquals(setup(false).sources.sfxWorklet, false, "synthWorklet false: main thread");
+  const { core, fake, sources } = setup(true);
+  assertEquals(sources.sfxWorklet, true);
+  await sources.sfx.render("plink", { seed: 4, sampleRate: 24000 });
+  assertEquals(sources.sfxWorklet, true, "a worklet render keeps the worklet path");
+  fake.failAddModule = true;
+  const sim = createAudioTestSimulation();
+  const pending = sources.sfx.render("plink", { seed: 4, sampleRate: 24000 });
+  for (let frame = 0; frame < 4; frame++) {
+    await Promise.resolve();
+    sources.updateZones(sim.world);
+  }
+  const samples = await pending;
+  assertEquals(samples, renderSfx(SHIPPED_SFX_PRESETS.plink, { seed: 4, sampleRate: 24000 }));
+  assertEquals(sources.sfxWorklet, false, "the fallback rendered it");
+  assert(core.warnings.some((w) => w.includes("TAE9808")));
+});
+
 Deno.test("sfxBuffer caches variants; updateZones pumps the fallback and applies the reverb", async () => {
   const { core, sources } = setup(false);
   const sim = createAudioTestSimulation();

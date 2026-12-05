@@ -115,6 +115,11 @@ export interface AudioStats {
   readonly dropped: number;
   readonly decoded: number;
   readonly sfxVariants: number;
+  /**
+   * True while SFX Variants render through the offline AudioWorklet; false before the runtime
+   * loads, when `synthWorklet` is false, and after the fallback to the main thread (TAE9808).
+   */
+  readonly sfxWorklet: boolean;
   /** Active reverb preset name. */
   readonly reverb: string;
   readonly snapshot: string | null;

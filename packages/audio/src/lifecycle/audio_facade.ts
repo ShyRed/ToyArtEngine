@@ -253,6 +253,7 @@ export class AudioFacade implements AudioResource {
       dropped: 0,
       decoded: 0,
       sfxVariants: 0,
+      sfxWorklet: false,
       reverb: "feel",
       snapshot: this.mixer.snapshot,
     };

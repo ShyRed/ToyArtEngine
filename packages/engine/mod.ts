@@ -704,6 +704,7 @@ export type {
   AudioAutomation,
   AudioPlayRecord,
   AutomationPlayOptions,
+  RenderPresetResult,
 } from "./src/audio/automation_audio.ts";
 
 // The per-package *Info re-exports stay until the packages they describe have real APIs.
