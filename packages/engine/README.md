@@ -369,5 +369,6 @@ Guide: [docs/open-worlds.md](../../docs/open-worlds.md).
 - `@toyart/core`, `@toyart/style`, `@toyart/input`, `@toyart/assets`, `@toyart/animation`,
   `@toyart/physics`, `@toyart/render`, `@toyart/procgen`, `@toyart/world`
 - `@toyart/ui` (since M05), `@toyart/net` (since M06)
-- `@toyart/audio` (package info only until its milestone)
+- `@toyart/audio` (since M14: `game.audio`, the audio Plugin and glue; its runtime and
+  `@toyart/procgen/sfx` load through `import()` at Game start; guide `docs/audio.md`)
 - `@toyart/editor`, `@toyart/ui/preact` and `preact` (dev panels) via dynamic `import()` only.

@@ -3,6 +3,8 @@
 Web Audio playback for Games: `game.audio`, the mixer with buses, ducking and Mix Snapshots,
 pooled voices, spatial sound relative to the Listener, music with bar-synced crossfades, and the
 audio Components. Binding contract: `docs/architecture/m14-runtime-api.md` (ADRs 0092–0095).
+Guide for Game Developers: [docs/audio.md](../../docs/audio.md); the sandbox sound garden
+(`?level=soundGarden`) exercises every feature.
 
 ## Entry points
 

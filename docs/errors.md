@@ -3251,6 +3251,18 @@ and text.
 - Raised by: the Open World hold System when owned Entities are held at the border of a Chunk without colliders for more than 10 s
 - Fix: check the connection and the server log for the Chunk (generation failures, TAE8959); `game.openWorld.chunk(key)` shows its data state.
 
+<a id="tae9028"></a>
+
+## TAE9028 Impact sound without impact events
+
+- Level: warn (once per Entity)
+- Factory: `engineErrors.impactSoundWithoutThreshold` in `@toyart/engine`
+- Raised by: the engine's audio glue when an Entity has `impactSound` but its
+  `collider.impactThreshold` is 0, so physics never sends it a `contactImpact` and it stays silent
+  (M14 §12); audio never changes physics Components itself
+- Fix: give the collider an `impactThreshold` above 0 (1 N suits small toys), or remove
+  `impactSound`.
+
 <a id="tae9401"></a>
 
 ## TAE9401 UI selector failed

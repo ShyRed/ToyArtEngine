@@ -195,7 +195,8 @@ export const pauseScreen = defineScreen({
 - `ui.soundCues.show({ id, yaw, label?, durationS })` (M14 §14.3): up to 8 arrows on an ellipse
   inset 8 % in the `hud` layer, turned with `update(id, yaw)`, faded after `max(durationS, 1)` s or
   `end(id)`; `setEnabled(false)` hides them all. Both widgets load through `import()` on their first
-  `show`; `configure` and `setEnabled` only store their values until then.
+  `show`; `configure` and `setEnabled` only store their values until then. The engine feeds both
+  from `game.audio.onCaption` and the accessibility settings (guide: `docs/audio.md`).
 - `ui.speech(entity, { key | text })`: an anchored speech bubble with typewriter text.
 - `ui.anchor(element, { entity | position, offset, clamp, hideBehindCamera, occluded })` follows the
   rendered (interpolated) transform of an Entity or a World Position; it writes `transform` only when

@@ -66,7 +66,7 @@ flowchart BT
   render["render<br/>three.js WebGPU, cameras, toy material,<br/>outlines, post FX, cutouts, particles"]
   physics["physics<br/>Rapier, colliders,<br/>character controller, axis locks"]
   input["input<br/>actions, axes, contexts,<br/>rebinding, glyphs"]
-  audio["audio<br/>mixer, spatial, music, MIDI synth"]
+  audio["audio<br/>mixer, voices, spatial, music,<br/>zones, impacts, toy-synth worklet"]
   animation["animation<br/>tweens, feel (squash, lean, idle),<br/>animator, Animation Graphs"]
   assets["assets<br/>Asset registry, manifest, Data Documents,<br/>loaders by type, hot reload (three-free)"]
   style["style<br/>Style Presets, Style Vector,<br/>blends, layers, zones"]
@@ -91,6 +91,8 @@ flowchart BT
   render --> style
   render --> procgen
   audio --> style
+  audio --> procgen
+  audio --> assets
   animation --> style
   animation --> assets
   render --> assets
@@ -125,6 +127,7 @@ flowchart BT
   engine --> animation
   engine --> procgen
   engine --> assets
+  engine --> audio
   engine -. "dynamic import on F1" .-> editor
 ```
 
