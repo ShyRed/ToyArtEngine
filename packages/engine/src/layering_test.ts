@@ -63,6 +63,8 @@ const ALLOWED_PACKAGE_IMPORTS: Readonly<Record<string, readonly string[]>> = {
   net: ["core", "world"],
   // M10 §2: the protocol DSL and the Game codegen import only core.
   protocol: ["core"],
+  // M14 §2: audio reads style (Audio Feel), procgen (SFX Presets) and assets (clips).
+  audio: ["core", "style", "procgen", "assets"],
 };
 
 /** `deno info --json` for a module (default: the engine's public module). */
