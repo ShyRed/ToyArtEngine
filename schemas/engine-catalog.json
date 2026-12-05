@@ -262,6 +262,15 @@
       "idPrefix": "anim"
     },
     {
+      "type": "audio",
+      "extensions": [
+        ".ogg",
+        ".mp3",
+        ".wav"
+      ],
+      "idPrefix": "audio"
+    },
+    {
       "type": "data",
       "extensions": [
         ".glyphs.json",
@@ -920,10 +929,12 @@
     },
     {
       "type": "assetManifest",
-      "formatVersion": 1,
+      "formatVersion": 2,
       "assetType": null,
       "fileSuffix": "assets.manifest.json",
-      "migrations": [],
+      "migrations": [
+        "Asset Manifest v2 adds audio Assets (alternates, audio meta, import.audio); entries unchanged"
+      ],
       "schema": "asset-manifest.schema.json"
     },
     {
@@ -1818,6 +1829,30 @@
       "level": "warn",
       "package": "assets",
       "title": "Mesh rule warnings"
+    },
+    {
+      "code": "TAE7111",
+      "level": "error",
+      "package": "assets",
+      "title": "Unreadable audio file"
+    },
+    {
+      "code": "TAE7112",
+      "level": "error",
+      "package": "assets",
+      "title": "Too many audio channels"
+    },
+    {
+      "code": "TAE7113",
+      "level": "warn",
+      "package": "assets",
+      "title": "Audio alternates differ in duration"
+    },
+    {
+      "code": "TAE7114",
+      "level": "error",
+      "package": "assets",
+      "title": "Invalid audio import settings"
     },
     {
       "code": "TAE7201",

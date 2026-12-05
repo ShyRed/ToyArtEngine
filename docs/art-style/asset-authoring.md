@@ -124,15 +124,15 @@ Vector and generated cutouts exist since M03 (`paperCutout`); the image path wit
 
 ## Audio
 
-| Rule        | Value                                                                                                                                                |
-| ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Formats     | OGG Vorbis preferred (quality 5–6), MP3 accepted, WAV for source/editing                                                                             |
-| Sample rate | 48 kHz                                                                                                                                               |
-| Channels    | SFX mono (spatialized); music and ambience stereo                                                                                                    |
-| Loudness    | SFX normalized to −10 dBFS peak; music stems −18 LUFS integrated each; trim silence (≤ 5 ms lead-in)                                                 |
-| Loops       | Sample-accurate loop points; music loops include tempo/bar metadata in a sidecar `*.audio.json` (`bpm`, `beatsPerBar`, `loopStartBar`, `loopEndBar`) |
-| MIDI        | Type 0 or 1, General MIDI program numbers; tempo map included; played through the procedural synth                                                   |
-| Style       | See [audio-style.md](audio-style.md); no realistic violent sounds                                                                                    |
+| Rule        | Value                                                                                                                                                    |
+| ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Formats     | OGG Vorbis preferred (quality 5–6), MP3 accepted, WAV for source/editing; same-stem files are one Asset (alternates)                                     |
+| Sample rate | 48 kHz                                                                                                                                                   |
+| Channels    | SFX mono (spatialized); music and ambience stereo                                                                                                        |
+| Loudness    | SFX normalized to −10 dBFS peak; music stems −18 LUFS integrated each; trim silence (≤ 5 ms lead-in)                                                     |
+| Loops       | Sample-accurate loop points; music loops include tempo/bar metadata in the sidecar's `import.audio` (`bpm`, `beatsPerBar`, `loopStartBar`, `loopEndBar`) |
+| MIDI        | Type 0 or 1, General MIDI program numbers; tempo map included; played through the procedural synth                                                       |
+| Style       | See [audio-style.md](audio-style.md); no realistic violent sounds                                                                                        |
 
 ## Naming
 

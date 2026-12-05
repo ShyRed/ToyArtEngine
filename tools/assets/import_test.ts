@@ -120,16 +120,16 @@ Deno.test("an FBX source fails with TAE7010 and conversion steps, and nothing is
   }
 });
 
-Deno.test("audio and unknown files are skipped with TAE7106 warnings", async () => {
+Deno.test("MIDI and unknown files are skipped with TAE7106 warnings", async () => {
   const fixture = await createFixtureProject({
-    "audio/hop.ogg": new Uint8Array([0]),
+    "audio/hop.mid": new Uint8Array([0]),
     "notes.txt": "hello",
   });
   try {
     const report = await importProject(fixture.project, OPTIONS);
     assertEquals(report.errors, []);
     assertEquals(report.warnings.map((w) => w.code), ["TAE7106", "TAE7106"]);
-    assert(report.warnings[0].what.includes("M14"), report.warnings[0].what);
+    assert(report.warnings[0].what.includes("M15"), report.warnings[0].what);
   } finally {
     await removeFixture(fixture);
   }

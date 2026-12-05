@@ -46,10 +46,22 @@ Deno.test("entries are sorted by Asset ID and lists are sorted and deduplicated"
 
 Deno.test("the manifest text is canonical and round-trips", () => {
   const text = manifestText(buildManifest({ "mesh.a": entry() }, null));
-  assert(text.startsWith('{\n  "type": "assetManifest",\n  "formatVersion": 1,'), text);
+  assert(text.startsWith('{\n  "type": "assetManifest",\n  "formatVersion": 2,'), text);
   assert(text.endsWith("}\n"));
   assertEquals(manifestText(parseManifest("assets.manifest.json", text)), text);
   assertEquals(canonicalEntry(entry()), entry());
+});
+
+Deno.test("canonicalEntry keeps audio alternates and drops an empty list (M14 §4.2)", () => {
+  const alternate = {
+    file: "imported/audio.a.wav",
+    hash: SRC_HASH,
+    size: 4,
+    mime: "audio/wav" as const,
+  };
+  const { import: _settings, ...rest } = entry({ type: "audio", file: "imported/audio.a.ogg" });
+  assertEquals(canonicalEntry({ ...rest, alternates: [alternate] }).alternates, [alternate]);
+  assert(!("alternates" in canonicalEntry({ ...rest, alternates: [] })));
 });
 
 Deno.test("an unreadable manifest is TAE7011", () => {
