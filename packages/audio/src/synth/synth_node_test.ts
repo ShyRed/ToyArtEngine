@@ -17,9 +17,9 @@ Deno.test("the live synth plays nothing before start, then posts play messages p
   assertEquals(fake.workletNodes.length, 1, "the sfx node exists at the unlock");
   const sfxNode = fake.workletNodes[0];
   assertEquals(sfxNode.options.processorOptions, { mode: "live" });
-  assert(sfxNode.connections.includes(core.buses.sfx));
+  assert(sfxNode.outputs.has(core.buses.sfx));
 
-  core.fakeContext.currentTime = 0.5;
+  core.fakeContext.setTime(0.5);
   const id = synth.play("boing", { seed: 9, gainDb: -6 });
   assert(id > 0);
   const message = sfxNode.messages[0] as Record<string, unknown>;
@@ -32,14 +32,14 @@ Deno.test("the live synth plays nothing before start, then posts play messages p
   const uiId = synth.play("uiClick", { bus: "ui" });
   assert(uiId > id);
   assertEquals(fake.workletNodes.length, 2);
-  assert(fake.workletNodes[1].connections.includes(core.buses.ui));
+  assert(fake.workletNodes[1].outputs.has(core.buses.ui));
 
   assertEquals(synth.play("nope"), 0);
   assertEquals(synth.play("nope"), 0);
   assertEquals(core.warnings.filter((w) => w.includes("TAE9803")).length, 1, "warned once");
   synth.dispose();
   assertEquals(synth.available, false);
-  assert(sfxNode.disconnected);
+  assertEquals(sfxNode.outputs.size, 0, "disconnected");
 });
 
 Deno.test("the live synth stays unavailable on the fallback path or when addModule fails", async () => {

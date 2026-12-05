@@ -14,6 +14,7 @@
  * @module
  */
 
+import type { AssetManifestEntry } from "@toyart/assets";
 import type { Logger, Query, World } from "@toyart/core";
 import type { SfxPreset } from "@toyart/procgen";
 import type { MixerApi, MusicApi } from "../audio_api.ts";
@@ -67,7 +68,7 @@ export interface AudioClipSource {
    * The manifest entry of an Asset (its `import.audio` settings give bus, loop and volume before
    * the bytes arrive); undefined when unknown.
    */
-  entry?(id: string): unknown;
+  entry?(id: string): AssetManifestEntry | undefined;
 }
 
 /** Options of `createAudioRuntime` (all optional). */

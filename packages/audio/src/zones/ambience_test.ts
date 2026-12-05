@@ -2,10 +2,15 @@ import { assert, assertAlmostEquals, assertEquals, assertNotEquals } from "@std/
 import type { Vec3, World } from "@toyart/core";
 import { createAudioTestSimulation, spawnRaw } from "../sources/audio_components_test_support.ts";
 import { SILENCE_DB } from "../sources/decibels.ts";
-import { createFakeCore, FakeBuffer, type FakeCore } from "../sources/fake_audio_test_support.ts";
+import { FakeAudioBuffer } from "../../testing.ts";
+import { createFakeCore, type FakeCore } from "../sources/fake_audio_test_support.ts";
 import { Ambience, AMBIENCE_BED_STOP_S, AMBIENCE_FADE_S, MAX_AMBIENCE_BEDS } from "./ambience.ts";
 
-const bedBuffer = new FakeBuffer(1, 100, 48000) as unknown as AudioBuffer;
+const bedBuffer = new FakeAudioBuffer({
+  numberOfChannels: 1,
+  length: 100,
+  sampleRate: 48000,
+}) as unknown as AudioBuffer;
 
 function setup() {
   const sim = createAudioTestSimulation();
@@ -19,7 +24,7 @@ function setup() {
 }
 
 function step(core: FakeCore, ambience: Ambience, world: World, listener: Vec3, dt: number): void {
-  core.fakeContext.currentTime += dt;
+  core.fakeContext.advance(dt);
   ambience.update(world, listener);
 }
 

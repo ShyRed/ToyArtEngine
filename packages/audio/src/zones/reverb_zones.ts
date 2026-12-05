@@ -7,7 +7,7 @@
  * @module
  */
 
-import type { ComponentName, Query, Vec3, World } from "@toyart/core";
+import type { Query, Vec3, World } from "@toyart/core";
 import type { MixerNodes, ResolvedAudioFeel } from "../runtime/runtime_types.ts";
 import {
   FEEL_REVERB,
@@ -16,12 +16,7 @@ import {
   type ReverbPresetName,
 } from "../mixer/impulse_response.ts";
 import type { ReverbSend } from "../mixer/reverb_send.ts";
-import {
-  queryByName,
-  readComponent,
-  type ReverbZoneData,
-  type TransformData,
-} from "../sources/component_reads.ts";
+import type { ReverbZoneData, TransformData } from "../sources/component_reads.ts";
 import { pickActiveZone, writeZoneWeight } from "./zone_eval.ts";
 
 /**
@@ -57,7 +52,7 @@ export class ReverbZones {
     dampingHz: FEEL_REVERB.dampingHz,
   };
   #world: World | null = null;
-  #query: Query<ComponentName> | null = null;
+  #query: Query<"reverbZone" | "transform"> | null = null;
   #weights = new Float64Array(8);
   #priorities = new Float64Array(8);
   /**
@@ -86,8 +81,8 @@ export class ReverbZones {
     if (count > this.#weights.length) this.#grow(count);
     const entities = query.entities;
     for (let i = 0; i < count; i++) {
-      const zone = readComponent<ReverbZoneData>(entities[i], "reverbZone")!;
-      const transform = readComponent<TransformData>(entities[i], "transform")!;
+      const zone: ReverbZoneData = entities[i].reverbZone;
+      const transform: TransformData = entities[i].transform;
       writeZoneWeight(this.#weights, i, zone, transform.position, transform.rotation, listener);
       this.#priorities[i] = zone.priority;
     }
@@ -103,7 +98,7 @@ export class ReverbZones {
       this.#target[WET] = feel.reverb.wet;
       this.#target[LOWPASS] = 0;
     } else {
-      const zone = readComponent<ReverbZoneData>(entities[active], "reverbZone")!;
+      const zone: ReverbZoneData = entities[active].reverbZone;
       const weight = this.#weights[active];
       name = zone.preset;
       params = REVERB_PRESETS[zone.preset];
@@ -134,10 +129,10 @@ export class ReverbZones {
     this.#mixer.setZoneLowpass(this.#applied[LOWPASS]);
   }
 
-  #queryOf(world: World): Query<ComponentName> {
+  #queryOf(world: World): Query<"reverbZone" | "transform"> {
     if (world !== this.#world || this.#query === null) {
       this.#world = world;
-      this.#query = queryByName(world, ["reverbZone", "transform"]);
+      this.#query = world.query({ with: ["reverbZone", "transform"] });
     }
     return this.#query;
   }

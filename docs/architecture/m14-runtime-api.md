@@ -227,6 +227,18 @@ apps/sandbox/e2e/audio.e2e.ts, audio_heap.e2e.ts
 
 Files over ~300 lines are split (DEV-06). Every public symbol has a doc comment.
 
+### 2.5 Implementation notes
+
+- Implementation note (Integration): the streams merged in the order A, C1, C2, B1, B2. Stream B2's temporary `packages/procgen/sfx.ts` and `src/sfx/render_sfx.ts` were replaced by stream A's, and the worklet bundle was regenerated with A's DSP.
+- Implementation note (Integration): `@toyart/audio/runtime` and `@toyart/audio/testing` are registered like `@toyart/procgen/sfx` (A): Client Sync's import map, `templates/check.deno.json` and the template's Managed Imports.
+- Implementation note (A): `arpeggio.ts` and `grains.ts` are one file, `src/sfx/sfx_notes.ts`. Timing is in `sfx_timing.ts`, voice selection in `note_voice.ts`, layer rendering in `render_layer.ts` and validation helpers in `sfx_checks.ts` and `sfx_layer_check.ts`. The types stay in the seeded `sfx_types.ts`, so `sfx_preset.ts` holds validation only. TAE7950 has its own catalog, `sfx_errors.ts`, which `procgen_errors.ts` re-exports as `invalidSfxPreset`.
+- Implementation note (A): in `sfx_checks.ts` the word "from" in a message is a template literal, because the import scan of `layering_scan_test.ts` reads that keyword followed by a quote as an import specifier.
+- Implementation note (C1): the MP3 reader is `tools/assets/mp3_header.ts` and the shared types are in `audio_header_types.ts`. `audio_headers.ts` re-exports them and keeps `readAudioHeader`.
+- Implementation note (B1, B2): extra files: `lifecycle/facade_mixer.ts` and `facade_parts.ts`; `runtime/` gains `bed_channel.ts`, `build_request.ts`, `default_feel.ts`, `play_overrides.ts`, `runtime_handle.ts` and `source_voices.ts`; also `voices/sound_ids.ts`, `mixer/gain_math.ts`, `sources/` (`sound_sources.ts`, `component_reads.ts`, `decibels.ts`), `synth/main_thread_render.ts`, `toy_synth_core.ts` and `sfx_presets.ts`; and `testing/fake_environment.ts` and `fake_worklet.ts`.
+- Implementation note (B1): exports beyond §2.1: the audio constants, `audioErrorTemplates`, `AUDIO_SYSTEM_LABEL` and `resolveAudioOptions`. On `@toyart/audio/runtime`: `Mixer`, `MixerBus`, `VoicePool`, `DecodeCache`, `DEFAULT_AUDIO_FEEL` and the pure helpers (duck schedule, listener space, music timing, `dbToGain`/`gainToDb`).
+- Implementation note (B2): there is no `tools/codegen/`, so the worklet bundling step is `tools/audio/bundle_worklet.ts`, appended to the `codegen` and `codegen:check` tasks. `packages/audio/worklet/` is excluded from fmt and lint, and the Client csproj packs `*/worklet/**`. The bundle is about 130 kB, mostly `@toyart/core` code that comes in through its `mod.ts`; it has not been narrowed.
+- Implementation note (Integration): the eager bundle was measured after the streams were merged and before stream D's engine wiring. The sandbox's eager chunks are 52.4 kB above M05 and the demo's 51.0 kB, both over the 45 kB cap. `ENTRY_GROWTH_CAP_BYTES` stays unchanged here: stream D raises it once after its wiring, with the final numbers (§2.3).
+
 ---
 
 ## 3. Lifecycle (AUD-01)
@@ -260,6 +272,11 @@ export interface AudioLifecycleEnvironment {
   `running` after `statechange`. Ignored before the unlock. Safari's `"interrupted"` context state
   maps to `suspended`.
 - `game.audio.state` and `game.audio.onStateChange(listener)` expose it; automation reports it.
+
+### 3.1 Implementation notes
+
+- Implementation note (B1): before the runtime exists, only plays with `loop: true` get a pending id (SoundId slot 63 is reserved for these); other plays return 0. A `preload()` called before the runtime resolves once the runtime module has loaded; the loading and rendering happen at the unlock.
+- Implementation note (B1): the engine-glue methods (`attach`, `setListenerPose`, `setQuality`, `setFeel`, `applySettings`, `handleImpacts`) live on the `audio` Resource (`AudioResource`) and are buffered until the runtime exists.
 
 ---
 
@@ -387,6 +404,15 @@ export function createAudioLoader(options?: AudioLoaderOptions): AssetLoader<Aud
 - The engine registers the loader in every Game (headless included), so Levels and bundles that
   reference audio Assets load headless.
 
+### 4.5 Implementation notes
+
+- Implementation note (Integration): `AudioMime`, `AudioMeta`, `AudioImportSettings` and `AudioAlternate` are defined in `@toyart/assets` only; `@toyart/audio` re-exports them. `AudioClip` stays in audio. `AudioAssetLoader` is `AssetLoader<AudioClip>` with a required `selectFile`, and B1's structural `AudioManifestEntryLike` was removed.
+- Implementation note (B1): `AudioClipSource` gains an optional `entry(id): AssetManifestEntry | undefined`, so an Asset's defaults (bus, loop, volume) are known before its bytes arrive. `onClipDisposed` is a module-level listener set that the loader's `dispose` notifies.
+- Implementation note (C1): an audio Asset accepts three sidecar names: `<first file>.asset.json`, `<stem>.asset.json`, or one named after an alternate. A first import creates the first form, and a second sidecar for the same Asset is TAE7201. Invalid `import.audio` values are reported as TAE7114 when the sidecar is parsed, before document validation.
+- Implementation note (C1): the manifest's `import` is the sidecar's `import.audio` as written, not merged with defaults, and is absent when the sidecar has none. `source` keeps the first source file. Audio is re-imported on every run.
+- Implementation note (C1): the header readers report Opus at 48000 Hz. The MP3 reader accepts Layer III only (MPEG-1, 2 and 2.5) and also reads a VBRI frame count. Audio Assets count toward the `data` budget by encoded size.
+- Implementation note (C1): the `assetSidecar` format stays at version 1; it only gains the optional `import.audio`. `.mid`/`.midi` files are their own kind and are skipped with TAE7106. The server still writes uploads manifests at format version 1, which the registry migrates; two TS call sites cast it.
+
 ---
 
 ## 5. Mixer: buses, ducking, snapshots, mono, reverb send (AUD-02, A11Y-10)
@@ -489,6 +515,10 @@ source hard-panned left renders identical left and right channels with mono on.
 - Per-voice send = bus send level × active reverb wet × `PlayOptions.reverbSendDb`/preset
   `reverbSendDb`. Bus send levels: `sfx` 1, `voice` 0.6, `ambience` 0.5, `ui` 0.3 (≤ 5 % wet with
   the default wet), `music` 0 (TUNED, `BUS_REVERB_SEND`).
+
+### 5.7 Implementation notes
+
+- Implementation note (B1, B2): each Bus's reverb send amount is `BUS_REVERB_SEND` in `audio_constants.ts`. A voice's send gain is that amount × `reverbSendDb`. The active reverb's wet is applied on the two convolver return gains, which crossfade over 0.5 s; this equals a per-voice wet because the reverb path is linear. Impulse responses are cached per shape.
 
 ---
 
@@ -627,6 +657,13 @@ SFX Preset default 4, `STEAL_FADE_S` 0.01. Default priorities by bus: `voice` 20
 - Voice end: `onended` releases the slot (and ducking holds); a stolen voice fades over
   `STEAL_FADE_S` and stops.
 
+### 6.4 Implementation notes
+
+- Implementation note (B1): `MAX_VOICES_LIMIT` is 63. `setVolume` and `setPitch` replace the play's option value instead of adding to it. `VoicePool.setCapacity` releases the slots it removes. `AudioStats` gains `dropped`, the one-shots that became ready after the late-play window.
+- Implementation note (B1, B2): in a `playRef` request, `playbackRate` is the pitch option; jitter and the Audio Feel's `pitchSemitones` apply on top.
+- Implementation note (B1): V8 boxes a fractional value (or −0) passed to an `AudioParam.value` setter, so the allocation gate uses whole-number positions and keeps every source off the listener's exact position.
+- Implementation note (Integration): the voice player builds its caption cues with `captionStartCue` and `captionEndCue` (§14.1).
+
 ---
 
 ## 7. Spatial audio and the listener (AUD-04)
@@ -695,6 +732,10 @@ Panner defaults: `distanceModel "inverse"`, `refDistance 2`, `maxDistance 30`, `
 `panningModel` `"HRTF"` on Quality `high`, `"equalpower"` otherwise (applied on Quality change to
 every pooled panner).
 
+### 7.4 Implementation notes
+
+- Implementation note (B1): the audio Components' dB and ms fields have no `unit`, because core has no such units; `doc` names the unit instead.
+
 ---
 
 ## 8. Music (AUD-05)
@@ -729,6 +770,10 @@ export interface MusicApi {
   track again is a no-op.
 - Before `running`, the request is kept and starts at the unlock. Music is never captioned.
 - AUD-07's music clock and beat events are M15; `positionS` is the M14 seam.
+
+### 8.1 Implementation notes
+
+- Implementation note (B1): `nextBoundary(startedAt, nowS, bpm, beatsPerBar, unit, loop = null, offsetS = 0)` takes two extra optional parameters, `loop` and `offsetS`.
 
 ---
 
@@ -929,6 +974,26 @@ export interface SynthApi {
 }
 ```
 
+### 9.6 Implementation notes
+
+- Implementation note (A): `sfxVariantSeed(name, index)` is `deriveSeed(0, "sfx", name, index)`. A layer may have an arpeggio or grains, not both. Unknown fields are rejected, and wave-specific fields are required (`pitch` for every wave except the noises, `fm` for fm, `modes` for modal, `formantHz` for kazoo).
+- Implementation note (A): limits beyond §9.1: at most 2 filters and 6 modes; `gainDb` −60..24; `delayMs` and envelope times 0..2000; `clickMs` up to 50; `duty` 0.05..0.95; `vibratoDepth` 0..1; `vibratoHz` 0..100; slide and vibrato-end ratios up to 100; arpeggio steps ±48 semitones; fm `ratio` up to 32 and `index` up to 50; modes up to 32 with the first equal to 1; `jitter.pitch` 0..1 and `jitter.volumeDb` 0..24; `maxVoices` 1..32. `renderSfx` also validates its options (TAE7950 at `options.*`): `seed` a uint32, `sampleRate` 8000..192000, `pitchScale` 0.25..4, `decayScale` 0.1..4, `gainDb` −60..24.
+- Implementation note (A): rendering choices:
+  - Layer i draws its random values from `deriveSeed(seed, "layer", i)`, in the order start pitch, filter cutoffs, notes, and its noise from `deriveSeed(seed, "noise", i)`.
+  - `pitchScale` scales pitches, cutoffs, sweeps and formants, but not vibrato or wobble rates; `gainDb` applies after peak normalization.
+  - Slides span the whole note. A `sustainLevel` below 1 settles over 5 ms, and the decay is offset so it ends exactly at 0.
+  - Mode k of a modal voice weighs 1/(k+1). Kazoo formants have Q 5, a second formant at 0.6 gain and the dry saw at 0.15.
+  - Filters run on the layer's sum. Grains start in [0, spanMs − lengthMs.max] and move by ±3 semitones.
+  - The click is white noise at 0.5 that fades out linearly. A preset's `jitter` is applied by the runtime at playback, never in the render.
+- Implementation note (A): where the shipped presets differ from the audio-style table:
+  - `sparkle` plays 6 fixed notes (shuffled), because the data model has no random note count.
+  - `powerUp`'s chorus is a second triangle 10 cents up at −6 dB, and its root ±2 semitones is pitch jitter 0.12. `whoosh`'s sweep ±15 % is pitch jitter 0.15.
+  - `feltThump` uses the 900 Hz felt low-pass. `splash` bubbles are 3–6 sine grains. `bonk`'s modal body uses modes [1, 2.76].
+  - FM index: `plink` 2, `sparkle` 1.2. Seed-1 hashes are pinned in `shipped_sfx_presets_test.ts`, and nobody has listened to the presets yet.
+- Implementation note (B2): the TUNED constants stay next to their code instead of in `audio_constants.ts` (`SFX_VARIANTS`, `SYNTH_LIVE_VOICES`, `REVERB_CROSSFADE_S`, the ambience and impact constants). Some are module-private on purpose, because V8 boxes doubles computed from imported bindings on per-Frame paths.
+- Implementation note (B2): `game.audio.sfx.render` on the fallback path renders at once with `renderSfx` instead of going through the one-per-Frame queue. TAE9808 is not logged when `synthWorklet` is false.
+- Implementation note (Integration): B2's local TAE9803/9807/9808 catalog (`synth_errors.ts`) was removed, and the sound sources raise `audioErrors` (TAE9803 as `unknownSfx` with `ref` `sfx.<name>`).
+
 ---
 
 ## 10. Reverb zones (AUD-10)
@@ -965,6 +1030,11 @@ export const ReverbZone = defineComponent("reverbZone", {
   and `voice` lerped by weight (combined with a snapshot's by taking the lower cutoff).
 - Runs once per Frame in `preRender` after the listener pose; zones are re-collected when the
   query's membership changes (no per-Frame array allocation).
+
+### 10.1 Implementation notes
+
+- Implementation note (B2): `style` does not export `zoneWeight`, so `zone_eval.ts` implements the same smoothstep falloff. Sphere zones treat `size.x` as the diameter, as the Component docs say; style's `zoneWeight` uses the radius. A zone's `lowpassHz` is lerped linearly in Hz from 22000 by the zone's weight.
+- Implementation note (Integration): the zones and impacts read B1's Components (`component_reads.ts` derives their data types with `ComponentData`). B2's structural reads and test stand-ins were removed.
 
 ---
 
@@ -1007,6 +1077,11 @@ export const AmbienceZone = defineComponent("ambienceZone", {
   sound as a pool voice on `ambience` (priority 64), spatial at a random point at a random angle
   and distance in `[minDistance, maxDistance]` around the listener (y = listener y + uniform(0,
   3) m), volume `volumeDb ± volumeJitterDb` + 20·log10(weight). Allocation-free except the play.
+
+### 11.1 Implementation notes
+
+- Implementation note (Integration): `AudioRuntimeCore` gains `loadBuffer(sound): Promise<AudioBuffer>`, which the runtime implements through its sound resolver and decode cache, so Ambience Beds that name `audio.*` play. A bed that fails to load logs once and is not retried until the zone names another bed.
+- Implementation note (B2): Ambience Emitter one-shots play with refDistance 2, maxDistance 30 and rolloff 1, whatever the emitter's distance range.
 
 ---
 
@@ -1064,6 +1139,11 @@ export const ImpactSound = defineComponent("impactSound", {
 - The engine logs TAE9028 (warn, once per Entity) when an Entity has `impactSound` but its
   `collider.impactThreshold` is 0 (no events would arrive). Physics is unchanged.
 
+### 12.1 Implementation notes
+
+- Implementation note (B2): a pair counts as a new contact when it had no event in the previous Tick, so `handleImpacts` must run every postTick, even with no events. Impact plays use `playRef` with `playbackRate` 0.94 + 0.12·t and the Surface's `variation`; an override `sound` plays without one.
+- Implementation note (Integration): `SURFACES` and `Surface` are defined once, in `components/impact_sound.ts`; `impact/surfaces.ts` re-exports them.
+
 ---
 
 ## 13. Audio Feel (STY-11)
@@ -1115,6 +1195,12 @@ export interface AudioFeel {
   take the dominant (highest-weight) preset's value, like other non-numeric fields.
 - The audio runtime reads the resolved Audio Feel through the style Resource each Frame it changes
   (style's version counter), never per play.
+
+### 13.1 Implementation notes
+
+- Implementation note (C2): blending needed no code. The schema walk already decodes enums to the heaviest preset's value and treats strings as discrete fields. `@toyart/style` also exports `SFX_ROLE_SOUND`.
+- Implementation note (C2): only `stylePreset` documents migrate. A version-1 preset object passed straight to `registerPreset` is TAE4001. `upgradeStylePresetV1` is internal.
+- Implementation note (B1): `FEEL_ROLES` in `sound_ref.ts` mirrors style's `SFX_ROLES`, so the eager audio code imports nothing from style.
 
 ---
 
@@ -1199,6 +1285,21 @@ export interface SoundCuesWidget {
   captioned) while `accessibility.soundCues` is on, and updates its yaw each Frame from the
   listener-space direction (camera yaw relative).
 
+### 14.4 Implementation notes
+
+- Implementation note (Integration): the engine glue that §2.2 points to here is `audio_ui_glue.ts` (§16.3, stream D). It forwards caption cues to `ui.subtitles` and `ui.soundCues`.
+- Implementation note (Integration): `captionStartCue` takes the voice's listener-relative yaw, which the spatial update computes with `listenerYaw` in `listener_space.ts`, instead of computing it again from the Listener pose.
+- Implementation note (C2): the widgets load through lazy facades. `ui.subtitles.configure` and `ui.soundCues.setEnabled` only store their values; the first `show` starts the `import()`, and calls made while it loads are replayed in order. The facades throw TAE9405 for bad arguments. Extras: `UiRuntimeInternal.captionWidgetsLoaded()`, and the exports `SubtitleLine`, `SoundCue` and `DEFAULT_SUBTITLE_OPTIONS`.
+- Implementation note (C2): subtitles:
+  - A `show` with an id already on screen replaces that line and moves it to the newest place.
+  - Lines of a kind that is switched off are ignored, and switching a kind off removes its visible lines.
+  - Line elements are `aria-hidden`, because each line is announced politely.
+  - The formats are the String Table keys `engine.subtitles.speaker`, `.speech` and `.sound`.
+- Implementation note (C2): sound cues:
+  - The widget starts enabled; the settings applier switches it.
+  - `label` is a String Table key. Yaws are rounded to whole degrees.
+  - A ninth cue replaces the one with the least time left, and fading out takes 0.3 s.
+
 ---
 
 ## 15. Settings v2
@@ -1229,6 +1330,11 @@ interface SettingsDocument {
 `SettingsStore.reset` gains section `"audio"`. `SettingsTarget` (apply_settings.ts) gains an
 optional `audio` target (volumes → `mixer` settings stage, mono) and the ui subtitle/cue options;
 `applyChanges` touches only what changed.
+
+### 15.1 Implementation notes
+
+- Implementation note (C2): the targets are `SettingsTarget.audio` (`applySettings({ volumes, mono })`) and `SettingsTarget.captions` (`configureSubtitles`, `setSoundCues`). Both are optional and apply only on change; stream D's glue provides them. `audio` is its own validation unit.
+- Implementation note (Integration): `SETTINGS_BUS_NAMES` and `SettingsBusName` are `@toyart/audio`'s `BUS_NAMES` and `BusName`.
 
 ---
 
@@ -1354,6 +1460,10 @@ shipped, and plays it: the live "tweak a boing preset" demo), `audio.snapshot <n
 `docs/errors.md` gains the row "TAE98xx audio (ADR 0095)" and the codes; each catalog follows the
 `defineErrors` pattern of its package.
 
+### 18.1 Implementation notes
+
+- Implementation note (Integration): the audio catalog is in `ERROR_CATALOGS`, so it appears in the engine catalog, and `errors_catalog_test.ts` assigns TAE98xx to it. `docs/errors.md` gains the TAE98xx range row and the nine headings. TAE9028 belongs to stream D.
+
 ---
 
 ## 19. Tests, exit criteria and CI
@@ -1390,6 +1500,12 @@ shipped, and plays it: the live "tweak a boing preset" demo), `audio.snapshot <n
 `.github/workflows/ci.yml` (≤ 10 minutes; `e2e_shards_test.ts` updated). Headless Chromium runs
 with `--autoplay-policy=user-gesture-required` (the default policy, made explicit) so the gesture
 test is meaningful; offline renders need no audio device.
+
+### 19.4 Implementation notes
+
+- Implementation note (Integration): `@toyart/audio/testing` (B1) is the only fake context. It gains `audioWorklet.addModule` recording (`addedModules`, `failAddModule`), `FakeAudioWorkletNode` and `FakeOfflineAudioContext`, whose `startRendering` runs the real `ToySynthCore`. B2's tests use it through `src/sources/fake_audio_test_support.ts`, which keeps the recording `AudioRuntimeCore` and the synth environment.
+- Implementation note (Integration): `src/runtime/audio_runtime_sources_test.ts` runs Plugin "audio" with `@toyart/audio/runtime` and the real sound sources on the fake context. It covers a fallback SFX render through the delegating Systems, a Reverb Zone chosen from the Listener pose, an impact handed to the Resource, and `game.audio.sfx`. `test:alloc` gains `audio_alloc_test.ts` and `sound_sources_alloc_test.ts`.
+- Implementation note (B2): the sound sources' allocation gate found three things that box doubles: a fractional argument to a non-inlined call, an imported constant used in per-Frame arithmetic, and a read of `currentTime` that is never used. The code avoids them with typed-array scratch values, module-private constants and calls only when a value changes.
 
 ---
 

@@ -70,7 +70,16 @@ export class FakeAudioContext implements FakeClock {
   suspendCalls = 0;
   /** Set to make `resume()` move to "running" (true) or stay (false). */
   resumes: boolean;
-  readonly audioWorklet = undefined;
+  /** Module URLs passed to `audioWorklet.addModule`, in order. */
+  readonly addedModules: string[] = [];
+  /** Set to make `audioWorklet.addModule` reject (a blocked or missing worklet file). */
+  failAddModule = false;
+  readonly audioWorklet: { addModule(url: string): Promise<void> } = {
+    addModule: (url) => {
+      this.addedModules.push(url);
+      return this.failAddModule ? Promise.reject(new Error("blocked")) : Promise.resolve();
+    },
+  };
   onstatechange: ((event: Event) => void) | null = null;
   #time = 0;
   #state: AudioContextState;

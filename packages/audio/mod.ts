@@ -87,7 +87,6 @@ export type {
   AudioAlternate,
   AudioClip,
   AudioImportSettings,
-  AudioManifestEntryLike,
   AudioMeta,
   AudioMime,
 } from "./src/assets/audio_clip.ts";

@@ -9,7 +9,8 @@
 import { assertNoAllocation, canMeasureAllocation } from "@toyart/core/testing";
 import type { ContactImpactEvent, ImpactBodyInfo } from "../runtime/runtime_types.ts";
 import { createAudioTestSimulation, spawnRaw } from "./audio_components_test_support.ts";
-import { createFakeCore, FakeBuffer } from "./fake_audio_test_support.ts";
+import { FakeAudioBuffer } from "../../testing.ts";
+import { createFakeCore } from "./fake_audio_test_support.ts";
 import { createSoundSourcesWith } from "./sound_sources.ts";
 
 Deno.test({
@@ -19,7 +20,11 @@ Deno.test({
     const sim = createAudioTestSimulation();
     const world = sim.world;
     const core = createFakeCore();
-    const bed = new FakeBuffer(1, 64, 48000) as unknown as AudioBuffer;
+    const bed = new FakeAudioBuffer({
+      numberOfChannels: 1,
+      length: 64,
+      sampleRate: 48000,
+    }) as unknown as AudioBuffer;
     Object.assign(core, { loadBuffer: () => Promise.resolve(bed) });
     const sources = createSoundSourcesWith(core, { sfxPresets: [], synthWorklet: false }, {});
     // The listener stays at the origin, inside every zone's falloff ramp (fractional weights).

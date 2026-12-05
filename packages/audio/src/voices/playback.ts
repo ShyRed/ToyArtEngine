@@ -15,9 +15,10 @@ import {
   STEAL_FADE_S,
 } from "../audio_constants.ts";
 import type { AudioRuntimeStats } from "../runtime/runtime_handle.ts";
+import { captionEndCue, captionStartCue } from "../captions/caption_cues.ts";
 import type { CaptionCue, PlayBusName, SoundId } from "../audio_types.ts";
 import type { BuiltRequest } from "../runtime/build_request.ts";
-import type { MixerNodes, ResolvedPlay } from "../runtime/runtime_types.ts";
+import type { MixerNodes } from "../runtime/runtime_types.ts";
 import type { Ducking } from "../mixer/ducking.ts";
 import { dbToGain } from "../mixer/gain_math.ts";
 import { makeSoundId, nextGeneration, soundIdSlot } from "./sound_ids.ts";
@@ -261,15 +262,7 @@ export class VoicePlayer {
     slot.endTime = request.loop ? Infinity : when + buffer.duration / rate;
     ducking.voiceStarted(slot.index, request.bus, when, slot.endTime, request.duckMusicDb, now);
     if (request.caption !== null) {
-      this.#deps.emitCaption({
-        id,
-        kind: request.caption.kind,
-        text: request.caption.text,
-        speaker: request.caption.speaker,
-        durationS: request.loop ? Infinity : buffer.duration / rate,
-        yaw: request.spatial !== null ? slot.yaw : null,
-        indicate: request.indicate,
-      });
+      this.#deps.emitCaption(captionStartCue(id, request, buffer.duration / rate, slot.yaw)!);
     }
   }
 
@@ -313,19 +306,8 @@ export class VoicePlayer {
     const request = slot.request!;
     slot.endTime = Math.min(slot.endTime, endS);
     this.#deps.ducking.voiceEnded(slot.index, endS, true, now);
-    if (request.caption !== null && request.loop) this.#endCaption(slot, request);
-  }
-
-  #endCaption(slot: VoiceSlot, request: ResolvedPlay): void {
-    this.#deps.emitCaption({
-      id: slot.id,
-      kind: request.caption!.kind,
-      text: request.caption!.text,
-      speaker: request.caption!.speaker,
-      durationS: 0,
-      yaw: null,
-      indicate: request.indicate,
-    });
+    const cue = request.caption !== null ? captionEndCue(slot.id, request) : null;
+    if (cue !== null) this.#deps.emitCaption(cue);
   }
 
   #release(slot: VoiceSlot): void {

@@ -13,17 +13,15 @@
  */
 
 import { defineDocumentFormat, type DocumentFormat } from "@toyart/assets";
+import { BUS_NAMES, type BusName } from "@toyart/audio";
 import { field } from "@toyart/core";
 import { SETTINGS_MIGRATIONS } from "./settings_migrations.ts";
 
-/**
- * The mixer Buses whose volume the settings hold (the `BusName`s of `@toyart/audio`, M14 §5.1;
- * written out here so the settings format does not depend on the audio package's exports).
- */
-export const SETTINGS_BUS_NAMES = ["master", "music", "sfx", "ui", "ambience", "voice"] as const;
+/** The mixer Buses whose volume the settings hold: the `BUS_NAMES` of `@toyart/audio` (M14 §5.1). */
+export const SETTINGS_BUS_NAMES: readonly BusName[] = BUS_NAMES;
 
-/** One Bus of `audio.volumes`. */
-export type SettingsBusName = typeof SETTINGS_BUS_NAMES[number];
+/** One Bus of `audio.volumes` (a `BusName` of `@toyart/audio`). */
+export type SettingsBusName = BusName;
 
 /** The subtitle text sizes (1.0, 1.35 and 1.75 × the body font size). */
 export const SUBTITLE_SIZES = ["small", "medium", "large"] as const;

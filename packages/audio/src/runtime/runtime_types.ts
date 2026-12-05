@@ -92,6 +92,11 @@ export interface AudioRuntimeCore {
     sound: string,
     request: Partial<ResolvedPlay> & { readonly variation?: SfxVariation },
   ): SoundId;
+  /**
+   * Loads and decodes an `audio` Asset's buffer (Ambience Beds that name `audio.*`); rejects when
+   * the Asset is unknown or cannot be decoded.
+   */
+  loadBuffer(sound: string): Promise<AudioBuffer>;
   /** Listener pose of this Frame (World Position, forward). */
   readonly listener: ListenerPose;
   /** Resolved Audio Feel (§13). */
@@ -181,7 +186,7 @@ export interface SoundSourcesOptions {
   readonly synthWorklet: boolean;
 }
 
-/** Factory of the sound sources (stream B2's `createSoundSources`). */
+/** Factory of the sound sources (`createSoundSources` in `src/sources/sound_sources.ts`). */
 export type CreateSoundSources = (
   core: AudioRuntimeCore,
   options: SoundSourcesOptions,

@@ -24,18 +24,10 @@ import {
 } from "../synth/offline_render.ts";
 import { SfxCache } from "../synth/sfx_cache.ts";
 import { SfxPresetRegistry } from "../synth/sfx_presets.ts";
-import { soundSourceErrors } from "../synth/synth_errors.ts";
+import { audioErrors } from "../audio_errors.ts";
 import { LiveSynth } from "../synth/synth_node.ts";
 import { Ambience } from "../zones/ambience.ts";
 import { ReverbZones } from "../zones/reverb_zones.ts";
-
-/**
- * Optional core member the Ambience Beds need for `audio.*` beds: loads and decodes an Asset's
- * buffer (sfx and feel beds come from the SFX cache).
- */
-export interface AudioBufferLoader {
-  loadBuffer(sound: string): Promise<AudioBuffer>;
-}
 
 /** Test seams of {@link createSoundSourcesWith}. */
 export interface SoundSourcesSeams {
@@ -81,7 +73,9 @@ export function createSoundSourcesWith(
     names: () => presets.names(),
     render: (name, renderOptions = {}) => {
       const preset = presets.get(name);
-      if (preset === null) return Promise.reject(soundSourceErrors.unknownSfxPreset({ name }));
+      if (preset === null) {
+        return Promise.reject(audioErrors.unknownSfx({ ref: `sfx.${name}`, candidates: [] }));
+      }
       const seed = renderOptions.seed ?? sfxVariantSeed(name, 0);
       const sampleRate = renderOptions.sampleRate ?? core.context.sampleRate;
       return renderSamples(renderer, preset, seed, renderOptions.variation, sampleRate);
@@ -138,20 +132,13 @@ function bedBufferSource(
   core: AudioRuntimeCore,
   cache: SfxCache,
 ): (sound: string) => AudioBuffer | Promise<AudioBuffer> | null {
-  let warnedNoLoader = false;
   const resolve = (sound: string, depth: number): AudioBuffer | Promise<AudioBuffer> | null => {
     if (sound.startsWith("sfx.")) return cache.buffer(sound.slice(4), 0, undefined);
     if (sound.startsWith("feel.")) {
       const role = core.feel.sfx.roles[sound.slice(5)];
       return role === undefined || depth > 0 ? null : resolve(role, depth + 1);
     }
-    const loader = core as Partial<AudioBufferLoader>;
-    if (typeof loader.loadBuffer === "function") return loader.loadBuffer(sound);
-    if (!warnedNoLoader) {
-      warnedNoLoader = true;
-      core.log.warn(`Ambience Bed "${sound}" needs AudioRuntimeCore.loadBuffer to play.`);
-    }
-    return null;
+    return core.loadBuffer(sound);
   };
   return (sound) => resolve(sound, 0);
 }

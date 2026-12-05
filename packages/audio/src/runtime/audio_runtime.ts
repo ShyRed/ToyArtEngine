@@ -180,6 +180,12 @@ export class AudioRuntime implements AudioRuntimeHandle, AudioRuntimeCore {
     return bed;
   }
 
+  async loadBuffer(sound: string): Promise<AudioBuffer> {
+    const buffer = await this.#resolver.assetBuffer(sound);
+    if (buffer === null) throw new Error(`"${sound}" is not a loadable audio Asset`);
+    return buffer;
+  }
+
   emitCaption(cue: CaptionCue): void {
     this.#onCaption(cue);
   }

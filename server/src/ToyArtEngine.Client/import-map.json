@@ -17,6 +17,8 @@
     "@toyart/assets": "./.toyart/engine/assets/mod.ts",
     "@toyart/assets/vite": "./.toyart/engine/assets/vite/content_plugin.ts",
     "@toyart/audio": "./.toyart/engine/audio/mod.ts",
+    "@toyart/audio/runtime": "./.toyart/engine/audio/runtime.ts",
+    "@toyart/audio/testing": "./.toyart/engine/audio/testing.ts",
     "@toyart/core": "./.toyart/engine/core/mod.ts",
     "@toyart/core/testing": "./.toyart/engine/core/testing.ts",
     "@toyart/editor": "./.toyart/engine/editor/mod.ts",

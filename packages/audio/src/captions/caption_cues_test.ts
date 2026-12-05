@@ -1,4 +1,4 @@
-import { assertAlmostEquals, assertEquals } from "@std/assert";
+import { assertEquals } from "@std/assert";
 import type { ResolvedPlay } from "../runtime/runtime_types.ts";
 import { createFakeCore } from "../sources/fake_audio_test_support.ts";
 import {
@@ -6,20 +6,7 @@ import {
   captionStartCue,
   emitCaptionEnd,
   emitCaptionStart,
-  listenerYaw,
 } from "./caption_cues.ts";
-
-const listener = { position: { x: 10, y: 0, z: 10 }, forward: { x: 0, y: 0, z: -1 } };
-
-Deno.test("listenerYaw: 0 ahead, +π/2 right, −π/2 left, π behind", () => {
-  assertAlmostEquals(listenerYaw(listener, { x: 10, y: 5, z: 0 }), 0, 1e-12);
-  assertAlmostEquals(listenerYaw(listener, { x: 20, y: 0, z: 10 }), Math.PI / 2, 1e-12);
-  assertAlmostEquals(listenerYaw(listener, { x: 0, y: 0, z: 10 }), -Math.PI / 2, 1e-12);
-  assertAlmostEquals(Math.abs(listenerYaw(listener, { x: 10, y: 0, z: 20 })), Math.PI, 1e-12);
-  assertEquals(listenerYaw(listener, listener.position), 0);
-  const facingEast = { position: { x: 0, y: 0, z: 0 }, forward: { x: 1, y: 0, z: 0 } };
-  assertAlmostEquals(listenerYaw(facingEast, { x: 0, y: 0, z: 5 }), Math.PI / 2, 1e-12);
-});
 
 function play(overrides: Partial<ResolvedPlay>): ResolvedPlay {
   return {
@@ -43,10 +30,10 @@ function play(overrides: Partial<ResolvedPlay>): ResolvedPlay {
 
 const spatial = { entity: null, position: null, refDistance: 2, maxDistance: 30, rolloff: 1 };
 
-Deno.test("captionStartCue carries the caption, duration and yaw of spatial voices", () => {
-  assertEquals(captionStartCue(3, play({ caption: null }), 1, listener, null), null);
-  assertEquals(captionStartCue(0, play({}), 1, listener, null), null, "not played");
-  assertEquals(captionStartCue(3, play({}), 0.4, listener, null), {
+Deno.test("captionStartCue carries the caption, duration and (spatial voices only) the yaw", () => {
+  assertEquals(captionStartCue(3, play({ caption: null }), 1, null), null);
+  assertEquals(captionStartCue(0, play({}), 1, null), null, "not played");
+  assertEquals(captionStartCue(3, play({}), 0.4, 0.5), {
     id: 3,
     kind: "sound",
     text: "sandbox.captions.squeak",
@@ -55,13 +42,9 @@ Deno.test("captionStartCue carries the caption, duration and yaw of spatial voic
     yaw: null,
     indicate: false,
   });
-  const cue = captionStartCue(4, play({ spatial, loop: true, indicate: true }), 2, listener, {
-    x: 20,
-    y: 0,
-    z: 10,
-  })!;
+  const cue = captionStartCue(4, play({ spatial, loop: true, indicate: true }), 2, Math.PI / 2)!;
   assertEquals(cue.durationS, Infinity);
-  assertAlmostEquals(cue.yaw!, Math.PI / 2, 1e-12);
+  assertEquals(cue.yaw, Math.PI / 2, "spatial voices keep their yaw");
   assertEquals(cue.indicate, true);
 });
 

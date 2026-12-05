@@ -14,6 +14,7 @@
 
 import type { ErrorTemplate } from "@toyart/core";
 import { animationErrorTemplates } from "../../../animation/src/animation_errors.ts";
+import { audioErrorTemplates } from "../../../audio/src/audio_errors.ts";
 import { assetsErrorTemplates } from "../../../assets/src/assets_errors.ts";
 import { coreErrorTemplates } from "../../../core/src/errors/core_errors.ts";
 import { inputErrorTemplates } from "../../../input/src/input_errors.ts";
@@ -51,4 +52,6 @@ export const ERROR_CATALOGS: readonly ErrorCatalog[] = [
   { pkg: "ui", templates: uiErrorTemplates },
   // TAE9601 and TAE9611: the editor codes the engine raises before the editor loads (M08 §20).
   { pkg: "editor", templates: editorGateErrorTemplates },
+  // M14 §18, ADR 0095: TAE98xx (the audio catalog is part of the eager `@toyart/audio` entry).
+  { pkg: "audio", templates: audioErrorTemplates },
 ];

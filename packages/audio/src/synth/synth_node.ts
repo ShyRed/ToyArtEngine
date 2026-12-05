@@ -12,7 +12,7 @@ import type { AudioRuntimeCore, SynthApi } from "../runtime/runtime_types.ts";
 import { dbToGain } from "../sources/decibels.ts";
 import type { SynthEnvironment } from "./offline_render.ts";
 import type { SfxPresetRegistry } from "./sfx_presets.ts";
-import { soundSourceErrors } from "./synth_errors.ts";
+import { audioErrors } from "../audio_errors.ts";
 import {
   TOY_SYNTH_PROCESSOR_NAME,
   type ToySynthLiveOptions,
@@ -79,7 +79,7 @@ export class LiveSynth implements SynthApi {
     if (data === null) {
       if (!this.#warnedNames.has(preset)) {
         this.#warnedNames.add(preset);
-        this.#core.log.warn(soundSourceErrors.unknownSfxPreset({ name: preset }));
+        this.#core.log.warn(audioErrors.unknownSfx({ ref: `sfx.${preset}`, candidates: [] }));
       }
       return 0;
     }

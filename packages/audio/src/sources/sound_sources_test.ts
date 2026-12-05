@@ -71,7 +71,11 @@ Deno.test("ambience beds resolve sfx, feel and audio Sound References", async ()
     await new Promise((done) => setTimeout(done, 0));
   }
   assertEquals(core.beds.length, 1, "the feel bed plays from the SFX cache");
-  assert(core.warnings.some((w) => w.includes("loadBuffer")), "audio beds need the core loader");
+  assertEquals(
+    core.warnings.filter((w) => w.includes('"audio.garden-bed" could not load')).length,
+    1,
+    "audio beds load through the core's loadBuffer; a failed bed is not retried every Frame",
+  );
 });
 
 Deno.test("start creates the live synth; dispose tears everything down", async () => {

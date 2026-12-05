@@ -5,6 +5,7 @@
  * @module
  */
 
+import type { AssetManifestEntry } from "@toyart/assets";
 import type { SfxPreset } from "@toyart/procgen";
 import {
   createFakeAudioContext,
@@ -76,7 +77,7 @@ export function memoryClips(
   clips: Readonly<Record<string, Partial<AudioClip>>>,
   options: {
     readonly delayed?: readonly string[];
-    readonly entries?: Readonly<Record<string, unknown>>;
+    readonly entries?: Readonly<Record<string, AssetManifestEntry>>;
   } = {},
 ): AudioClipSource & { resolve(id: string): void } {
   const finishers = new Map<string, () => void>();

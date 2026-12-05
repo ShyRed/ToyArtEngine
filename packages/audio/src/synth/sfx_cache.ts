@@ -10,7 +10,7 @@ import type { SfxPreset, SfxVariation } from "@toyart/procgen";
 import { sfxVariantSeed } from "@toyart/procgen/sfx";
 import type { SfxRenderer } from "./offline_render.ts";
 import type { SfxPresetRegistry } from "./sfx_presets.ts";
-import { soundSourceErrors } from "./synth_errors.ts";
+import { audioErrors } from "../audio_errors.ts";
 
 /** Cached renders per preset and variation (TUNED). */
 export const SFX_VARIANTS = 4;
@@ -65,7 +65,9 @@ export class SfxCache {
     variation: SfxVariation | undefined,
   ): AudioBuffer | Promise<AudioBuffer> {
     const preset = this.#presets.get(name);
-    if (preset === null) return Promise.reject(soundSourceErrors.unknownSfxPreset({ name }));
+    if (preset === null) {
+      return Promise.reject(audioErrors.unknownSfx({ ref: `sfx.${name}`, candidates: [] }));
+    }
     const entry = this.#entry(name, preset, variation);
     const index = ((Math.floor(variant) % SFX_VARIANTS) + SFX_VARIANTS) % SFX_VARIANTS;
     return entry.buffers[index] ?? entry.pending[index]!;
@@ -74,7 +76,7 @@ export class SfxCache {
   /** Renders every variant of `name` ahead of the first play. */
   async preload(name: string, variation?: SfxVariation): Promise<void> {
     const preset = this.#presets.get(name);
-    if (preset === null) throw soundSourceErrors.unknownSfxPreset({ name });
+    if (preset === null) throw audioErrors.unknownSfx({ ref: `sfx.${name}`, candidates: [] });
     const entry = this.#entry(name, preset, variation);
     for (let i = 0; i < SFX_VARIANTS; i++) {
       if (entry.buffers[i] === null) await entry.pending[i];

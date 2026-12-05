@@ -2,12 +2,8 @@ import { assert, assertEquals, assertNotStrictEquals, assertRejects } from "@std
 import { isToyArtError } from "@toyart/core";
 import type { SfxPreset } from "@toyart/procgen";
 import { renderSfx, sfxVariantSeed, SHIPPED_SFX_PRESETS } from "@toyart/procgen/sfx";
-import {
-  createFakeCore,
-  createFakeSynthEnvironment,
-  type FakeBuffer,
-  type FakeWorkletNode,
-} from "../sources/fake_audio_test_support.ts";
+import type { FakeAudioBuffer, FakeAudioWorkletNode } from "../../testing.ts";
+import { createFakeCore, createFakeSynthEnvironment } from "../sources/fake_audio_test_support.ts";
 import { SfxRenderer } from "./offline_render.ts";
 import { SFX_VARIANTS, SfxCache, variationKey } from "./sfx_cache.ts";
 import { SfxPresetRegistry } from "./sfx_presets.ts";
@@ -26,8 +22,8 @@ function setup(useWorklet = true) {
   return { core, fake, presets, renderer, cache };
 }
 
-async function resolve(value: AudioBuffer | Promise<AudioBuffer>): Promise<FakeBuffer> {
-  return (await value) as unknown as FakeBuffer;
+async function resolve(value: AudioBuffer | Promise<AudioBuffer>): Promise<FakeAudioBuffer> {
+  return (await value) as unknown as FakeAudioBuffer;
 }
 
 Deno.test("variationKey treats defaults alike and distinguishes the rest", () => {
@@ -46,7 +42,7 @@ Deno.test("the first request renders four seeded variants offline through toy-sy
   for (let i = 0; i < SFX_VARIANTS; i++) {
     const context = fake.offlineContexts[i];
     assertEquals(context.addedModules, ["test://toy-synth-processor.js"]);
-    const node = fake.workletNodes[i] as FakeWorkletNode;
+    const node = fake.workletNodes[i] as FakeAudioWorkletNode;
     assertEquals(node.options.outputChannelCount, [1]);
     assertEquals(node.options.processorOptions, {
       mode: "render",
@@ -54,7 +50,7 @@ Deno.test("the first request renders four seeded variants offline through toy-sy
       seed: sfxVariantSeed("boing", i),
       variation: undefined,
     });
-    assert(node.connections.includes(context.destination));
+    assert(node.outputs.has(context.destination));
   }
   const expected = renderSfx(SHIPPED_SFX_PRESETS.boing, {
     seed: sfxVariantSeed("boing", 5 % 4),

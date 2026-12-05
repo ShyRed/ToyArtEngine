@@ -98,7 +98,7 @@ export class SoundResolver {
   /** The `import.audio` settings of an Asset from its manifest entry (empty when unknown). */
   settingsOf(id: string) {
     const entry = this.#deps.clips?.entry?.(id);
-    return entry === undefined || entry === null ? {} : audioSettingsOf(entry as { file: string });
+    return entry === undefined ? {} : audioSettingsOf(entry);
   }
 
   /** Loads and decodes Assets, renders every SFX variant, ahead of the first play. */

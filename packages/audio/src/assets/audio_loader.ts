@@ -3,16 +3,14 @@
  * browser can play, keeps its encoded bytes and never decodes (the lazy runtime decodes on first
  * use). Eager and headless-safe.
  *
- * The loader is declared structurally: it is assignable to `@toyart/assets`' `AssetLoader<AudioClip>`
- * once that package knows the `audio` type and the `selectFile` hook.
+ * The loader is an `@toyart/assets` `AssetLoader<AudioClip>` whose `selectFile` hook is always set.
  *
  * @module
  */
 
-import type { Logger } from "@toyart/core";
+import type { AssetLoader, AssetManifestEntry } from "@toyart/assets";
 import {
   type AudioClip,
-  type AudioManifestEntryLike,
   audioMetaOf,
   type AudioMime,
   audioMimeOf,
@@ -28,18 +26,11 @@ export interface AudioLoaderOptions {
   readonly canPlayType?: CanPlayType;
 }
 
-/** The `audio` Asset loader: `AssetLoader<AudioClip>` with the `selectFile` hook. */
-export interface AudioAssetLoader {
+/** The `audio` Asset loader: `AssetLoader<AudioClip>` with the `selectFile` hook always set. */
+export interface AudioAssetLoader extends AssetLoader<AudioClip> {
   readonly type: "audio";
   /** Which file of `entry` to fetch: `file` or the first playable alternate's file. */
-  selectFile(entry: AudioManifestEntryLike): string;
-  load(
-    entry: AudioManifestEntryLike,
-    bytes: ArrayBuffer,
-    ctx: { readonly id: string; readonly log?: Logger },
-  ): Promise<{ readonly value: AudioClip; readonly gpuBytes: number }>;
-  /** Drops the clip's decoded buffer from every runtime decode cache (see {@link onClipDisposed}). */
-  dispose(value: AudioClip): void;
+  selectFile(entry: AssetManifestEntry): string;
 }
 
 const disposeListeners = new Set<(clip: AudioClip) => void>();
@@ -63,12 +54,11 @@ export function defaultCanPlayType(): CanPlayType {
 }
 
 /** The candidate files of an entry in preference order, each with its MIME type. */
-function candidates(entry: AudioManifestEntryLike): { file: string; mime: AudioMime }[] {
+function candidates(entry: AssetManifestEntry): { file: string; mime: AudioMime }[] {
   const meta = audioMetaOf(entry);
   const list = [{ file: entry.file, mime: meta?.mime ?? audioMimeOf(entry.file) }];
   for (const alternate of entry.alternates ?? []) {
-    const mime = alternate.mime as AudioMime | undefined;
-    list.push({ file: alternate.file, mime: mime ?? audioMimeOf(alternate.file) });
+    list.push({ file: alternate.file, mime: alternate.mime ?? audioMimeOf(alternate.file) });
   }
   return list;
 }
@@ -84,7 +74,7 @@ export function createAudioLoader(options: AudioLoaderOptions = {}): AudioAssetL
     canPlayType ??= defaultCanPlayType();
     return canPlayType(mime) !== "";
   };
-  const select = (entry: AudioManifestEntryLike): { file: string; mime: AudioMime } => {
+  const select = (entry: AssetManifestEntry): { file: string; mime: AudioMime } => {
     const list = candidates(entry);
     return list.find((candidate) => playable(candidate.mime)) ?? list[0];
   };

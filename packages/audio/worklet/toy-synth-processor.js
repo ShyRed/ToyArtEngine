@@ -682,7 +682,7 @@ function suggestStableId(value) {
 }
 
 // packages/core/src/ecs/string_formats.ts
-var ASSET_ID_RULE = /^(mesh|texture|level|prefab|anim|data|table|recipe)\.[a-z0-9]+(-[a-z0-9]+)*$/;
+var ASSET_ID_RULE = /^(mesh|texture|level|prefab|anim|data|table|recipe|audio)\.[a-z0-9]+(-[a-z0-9]+)*$/;
 var MAX_ASSET_ID_LENGTH = 96;
 var PREFIX_OF_TYPE = {
   mesh: "mesh",
@@ -692,7 +692,8 @@ var PREFIX_OF_TYPE = {
   animationGraph: "anim",
   data: "data",
   dataTable: "table",
-  recipe: "recipe"
+  recipe: "recipe",
+  audio: "audio"
 };
 function stringFormatProblem(def, value) {
   if (value === "" || def.format === void 0) return void 0;
@@ -700,7 +701,7 @@ function stringFormatProblem(def, value) {
     return isStableId(value) ? void 0 : `"${value}" is not a Stable ID: lower-case kebab segments joined by "/"`;
   }
   if (value.length > MAX_ASSET_ID_LENGTH || !ASSET_ID_RULE.test(value)) {
-    return `"${value}" is not an Asset ID: <prefix>.<kebab-name> with prefixes mesh, texture, level, prefab, anim, data`;
+    return `"${value}" is not an Asset ID: <prefix>.<kebab-name> with prefixes mesh, texture, level, prefab, anim, data, table, recipe, audio`;
   }
   const type = def.assetType;
   if (type === void 0 || type === "") return void 0;
@@ -2461,106 +2462,1722 @@ var LAYOUT_CELL = Object.freeze({
   door: 4
 });
 
-// packages/procgen/src/sfx/render_sfx.ts
+// packages/procgen/src/sfx/sfx_constants.ts
 var SFX_PEAK = 0.5;
 var SFX_MAX_DURATION_MS = 2e3;
-var TAIL_MS = 10;
-function sfxLength(preset, sampleRate2, variation) {
-  const decayScale = variation?.decayScale ?? 1;
-  let maxMs = 0;
-  for (const layer of preset.layers) {
+var SFX_TAIL_MS = 10;
+var SFX_MAX_LAYERS = 4;
+var SFX_MIN_HZ = 20;
+var SFX_MAX_HZ = 2e4;
+var SFX_MIN_Q = 0.1;
+var SFX_MAX_Q = 30;
+var SFX_MAX_ARPEGGIO_NOTES = 8;
+var SFX_MAX_GRAINS = 8;
+var SFX_MAX_FILTERS = 2;
+var SFX_MAX_MODES = 6;
+var SFX_MIN_SAMPLE_RATE = 8e3;
+var SFX_MAX_SAMPLE_RATE = 192e3;
+var SFX_GRAIN_PITCH_SEMITONES = 3;
+var SFX_KAZOO_FORMANT_Q = 5;
+var SFX_KAZOO_SECOND_FORMANT = 2.4;
+var SFX_DEFAULT_Q = 0.707;
+var SFX_SUSTAIN_SETTLE_MS = 5;
+var SFX_NYQUIST_FRACTION = 0.45;
+var SFX_PITCH_SCALE_RANGE = [
+  0.25,
+  4
+];
+var SFX_DECAY_SCALE_RANGE = [
+  0.1,
+  4
+];
+var SFX_VARIATION_GAIN_DB_RANGE = [
+  -60,
+  24
+];
+
+// packages/procgen/src/sfx/filters.ts
+var StateVariableFilter = class {
+  #ic1 = 0;
+  #ic2 = 0;
+  #a1 = 0;
+  #a2 = 0;
+  #a3 = 0;
+  #k;
+  #type;
+  #sampleRate;
+  /** A filter of `type` with quality `q` at `cutoffHz`. */
+  constructor(type, cutoffHz, q, sampleRate2) {
+    this.#type = type;
+    this.#k = 1 / q;
+    this.#sampleRate = sampleRate2;
+    this.setCutoff(cutoffHz);
+  }
+  /** Moves the cutoff, clamped to 20 Hz..0.45 × the sample rate; the state is kept. */
+  setCutoff(cutoffHz) {
+    const highest = this.#sampleRate * SFX_NYQUIST_FRACTION;
+    const hz = cutoffHz < SFX_MIN_HZ ? SFX_MIN_HZ : cutoffHz > highest ? highest : cutoffHz;
+    const g = Math.tan(Math.PI * hz / this.#sampleRate);
+    this.#a1 = 1 / (1 + g * (g + this.#k));
+    this.#a2 = g * this.#a1;
+    this.#a3 = g * this.#a2;
+  }
+  /** Filters one sample. */
+  process(input) {
+    const v3 = input - this.#ic2;
+    const v1 = this.#a1 * this.#ic1 + this.#a2 * v3;
+    const v2 = this.#ic2 + this.#a2 * this.#ic1 + this.#a3 * v3;
+    this.#ic1 = 2 * v1 - this.#ic1;
+    this.#ic2 = 2 * v2 - this.#ic2;
+    switch (this.#type) {
+      case "lowpass":
+        return v2;
+      case "highpass":
+        return input - this.#k * v1 - v2;
+      case "bandpass":
+        return this.#k * v1;
+    }
+  }
+};
+function sweepHz(fromHz, toHz, p) {
+  return fromHz * Math.pow(toHz / fromHz, p);
+}
+
+// packages/procgen/src/sfx/noise.ts
+function whiteNoise(random) {
+  return random.float() * 2 - 1;
+}
+var PINK_GAIN = 0.11;
+var PinkNoise = class {
+  #b0 = 0;
+  #b1 = 0;
+  #b2 = 0;
+  #b3 = 0;
+  #b4 = 0;
+  #b5 = 0;
+  #b6 = 0;
+  #random;
+  /** Draws its white noise from `random`. */
+  constructor(random) {
+    this.#random = random;
+  }
+  /** The next sample, about −1..1. */
+  next() {
+    const white = whiteNoise(this.#random);
+    this.#b0 = 0.99886 * this.#b0 + white * 0.0555179;
+    this.#b1 = 0.99332 * this.#b1 + white * 0.0750759;
+    this.#b2 = 0.969 * this.#b2 + white * 0.153852;
+    this.#b3 = 0.8665 * this.#b3 + white * 0.3104856;
+    this.#b4 = 0.55 * this.#b4 + white * 0.5329522;
+    this.#b5 = -0.7616 * this.#b5 - white * 0.016898;
+    const pink = this.#b0 + this.#b1 + this.#b2 + this.#b3 + this.#b4 + this.#b5 + this.#b6 + white * 0.5362;
+    this.#b6 = white * 0.115926;
+    return pink * PINK_GAIN;
+  }
+};
+
+// packages/procgen/src/sfx/envelope.ts
+var MINUS_60_DB = 1e-3;
+var LN_MINUS_60_DB = Math.log(MINUS_60_DB);
+function envelopeAt(times, t) {
+  if (t < 0) return 0;
+  if (t < times.attack) return t / times.attack;
+  const sinceAttack = t - times.attack;
+  if (sinceAttack < times.sustain) return sustainAt(times, sinceAttack);
+  const sinceSustain = sinceAttack - times.sustain;
+  if (sinceSustain >= times.decay) return 0;
+  const start = times.sustain > 0 ? sustainAt(times, times.sustain) : 1;
+  const u = sinceSustain / times.decay;
+  return start * (Math.exp(u * LN_MINUS_60_DB) - MINUS_60_DB) / (1 - MINUS_60_DB);
+}
+function sustainAt(times, sinceAttack) {
+  const settle = SFX_SUSTAIN_SETTLE_MS / 1e3;
+  if (times.sustainLevel >= 1 || sinceAttack >= settle) return times.sustainLevel;
+  return 1 + (times.sustainLevel - 1) * (sinceAttack / settle);
+}
+
+// packages/procgen/src/sfx/oscillators.ts
+var TWO_PI2 = 2 * Math.PI;
+function polyBlep(t, dt) {
+  if (t < dt) {
+    const x = t / dt;
+    return x + x - x * x - 1;
+  }
+  if (t > 1 - dt) {
+    const x = (t - 1) / dt;
+    return x * x + x + x + 1;
+  }
+  return 0;
+}
+var Oscillator = class {
+  #phase = 0;
+  #shape;
+  #duty;
+  #sampleRate;
+  /** `duty` is the square's high fraction (0.05..0.95); other shapes ignore it. */
+  constructor(shape, sampleRate2, duty = 0.5) {
+    this.#shape = shape;
+    this.#sampleRate = sampleRate2;
+    this.#duty = duty;
+  }
+  /** The next sample (−1..1, PolyBLEP shapes may overshoot slightly) at `frequencyHz`. */
+  next(frequencyHz) {
+    const dt = frequencyHz / this.#sampleRate;
+    const t = this.#phase;
+    let value;
+    switch (this.#shape) {
+      case "sine":
+        value = Math.sin(TWO_PI2 * t);
+        break;
+      case "triangle": {
+        const shifted = t + 0.25 < 1 ? t + 0.25 : t - 0.75;
+        value = 1 - 4 * Math.abs(shifted - 0.5);
+        break;
+      }
+      case "saw":
+        value = 2 * t - 1 - polyBlep(t, dt);
+        break;
+      case "square": {
+        const duty = this.#duty;
+        value = t < duty ? 1 : -1;
+        value += polyBlep(t, dt);
+        const fall = t - duty < 0 ? t - duty + 1 : t - duty;
+        value -= polyBlep(fall, dt);
+        break;
+      }
+    }
+    let phase = t + dt;
+    while (phase >= 1) phase -= 1;
+    this.#phase = phase;
+    return value;
+  }
+};
+var SinePhase = class {
+  #phase = 0;
+  /** sin(2π·phase), then advances the phase by `step` cycles. */
+  next(step) {
+    const value = Math.sin(TWO_PI2 * this.#phase);
+    let phase = this.#phase + step;
+    while (phase >= 1) phase -= 1;
+    this.#phase = phase;
+    return value;
+  }
+  /** The current phase in cycles (0..1). */
+  get phase() {
+    return this.#phase;
+  }
+};
+
+// packages/procgen/src/sfx/fm.ts
+var TWO_PI3 = 2 * Math.PI;
+var FmVoice = class {
+  #carrierPhase = 0;
+  #modulator = new SinePhase();
+  #ratio;
+  #index;
+  #sampleRate;
+  /** Modulator at `ratio` × the carrier, modulation index `index` at full envelope. */
+  constructor(ratio, index, sampleRate2) {
+    this.#ratio = ratio;
+    this.#index = index;
+    this.#sampleRate = sampleRate2;
+  }
+  /** The next sample (before the envelope) at `frequencyHz`; `envelope` scales the index. */
+  next(frequencyHz, envelope) {
+    const modulation = this.#modulator.next(this.#ratio * frequencyHz / this.#sampleRate);
+    const value = Math.sin(TWO_PI3 * this.#carrierPhase + this.#index * envelope * modulation);
+    let phase = this.#carrierPhase + frequencyHz / this.#sampleRate;
+    while (phase >= 1) phase -= 1;
+    this.#carrierPhase = phase;
+    return value;
+  }
+};
+
+// packages/procgen/src/sfx/kazoo.ts
+var SECOND_FORMANT_GAIN = 0.6;
+var DRY_GAIN = 0.15;
+var KazooVoice = class {
+  #saw;
+  #first;
+  #second;
+  /** Formants at `formantHz` (already scaled by `pitchScale`) and 2.4 × it. */
+  constructor(formantHz, sampleRate2) {
+    this.#saw = new Oscillator("saw", sampleRate2);
+    this.#first = new StateVariableFilter("bandpass", formantHz, SFX_KAZOO_FORMANT_Q, sampleRate2);
+    this.#second = new StateVariableFilter("bandpass", formantHz * SFX_KAZOO_SECOND_FORMANT, SFX_KAZOO_FORMANT_Q, sampleRate2);
+  }
+  /** The next sample (before the envelope) at `frequencyHz`. */
+  next(frequencyHz) {
+    const buzz = this.#saw.next(frequencyHz);
+    return this.#first.process(buzz) + SECOND_FORMANT_GAIN * this.#second.process(buzz) + DRY_GAIN * buzz;
+  }
+};
+
+// packages/procgen/src/sfx/modal.ts
+var ModalVoice = class {
+  #phases;
+  #envelopes;
+  #weights;
+  #ratios;
+  #sampleRate;
+  /**
+   * Modes at `ratios` (the first 1) under `envelope`; mode `k` (0-based) has weight `1 / (k + 1)`
+   * and decays over `envelope.decay / ratio`.
+   */
+  constructor(ratios, envelope, sampleRate2) {
+    this.#ratios = ratios;
+    this.#sampleRate = sampleRate2;
+    this.#phases = ratios.map(() => new SinePhase());
+    this.#weights = ratios.map((_, k) => 1 / (k + 1));
+    this.#envelopes = ratios.map((ratio) => ({
+      ...envelope,
+      decay: envelope.decay / ratio
+    }));
+  }
+  /** The next sample at fundamental `frequencyHz`, `t` seconds into the note (envelopes applied). */
+  next(frequencyHz, t) {
+    const highest = this.#sampleRate * SFX_NYQUIST_FRACTION;
+    let sum = 0;
+    for (let k = 0; k < this.#ratios.length; k++) {
+      const hz = frequencyHz * this.#ratios[k];
+      const value = this.#phases[k].next(hz / this.#sampleRate);
+      if (hz < highest) sum += value * this.#weights[k] * envelopeAt(this.#envelopes[k], t);
+    }
+    return sum;
+  }
+};
+
+// packages/procgen/src/sfx/note_voice.ts
+function createNoteVoice(layer, envelope, formantHz, sampleRate2, noise) {
+  switch (layer.wave) {
+    case "sine":
+    case "triangle":
+    case "square":
+    case "saw": {
+      const oscillator = new Oscillator(layer.wave, sampleRate2, layer.duty ?? 0.5);
+      return {
+        next: (hz, t) => oscillator.next(hz) * envelopeAt(envelope, t)
+      };
+    }
+    case "noise":
+      return {
+        next: (_hz, t) => whiteNoise(noise) * envelopeAt(envelope, t)
+      };
+    case "pinkNoise": {
+      const pink = new PinkNoise(noise);
+      return {
+        next: (_hz, t) => pink.next() * envelopeAt(envelope, t)
+      };
+    }
+    case "modal": {
+      const modal = new ModalVoice(layer.modes ?? [
+        1
+      ], envelope, sampleRate2);
+      return {
+        next: (hz, t) => modal.next(hz, t)
+      };
+    }
+    case "fm": {
+      const fm = new FmVoice(layer.fm?.ratio ?? 1, layer.fm?.index ?? 0, sampleRate2);
+      return {
+        next: (hz, t) => {
+          const level = envelopeAt(envelope, t);
+          return fm.next(hz, level) * level;
+        }
+      };
+    }
+    case "kazoo": {
+      const kazoo = new KazooVoice(formantHz, sampleRate2);
+      return {
+        next: (hz, t) => kazoo.next(hz) * envelopeAt(envelope, t)
+      };
+    }
+  }
+}
+
+// packages/procgen/src/sfx/pitch_curve.ts
+function slideRatio(pitch, p) {
+  if (pitch.slideVia === void 0) return interpolate(pitch, 1, pitch.slideTo, p);
+  if (p < 0.5) return interpolate(pitch, 1, pitch.slideVia, p * 2);
+  return interpolate(pitch, pitch.slideVia, pitch.slideTo, p * 2 - 1);
+}
+function interpolate(pitch, from, to, p) {
+  if (from === to) return from;
+  return pitch.slide === "linear" ? from + (to - from) * p : from * Math.pow(to / from, p);
+}
+var PitchCurve = class {
+  #vibrato = new SinePhase();
+  #pitch;
+  #noteSeconds;
+  #sampleRate;
+  #scale;
+  /** A note of `noteSeconds` at `scale` × the pitch (arpeggio steps and grain pitch). */
+  constructor(pitch, scale, noteSeconds, sampleRate2) {
+    this.#pitch = pitch;
+    this.#scale = scale;
+    this.#noteSeconds = noteSeconds;
+    this.#sampleRate = sampleRate2;
+  }
+  /** The frequency at `t` seconds into the note, Hz; call once per sample in order. */
+  next(t) {
+    const pitch = this.#pitch;
+    const p = this.#noteSeconds > 0 ? Math.min(1, t / this.#noteSeconds) : 0;
+    let hz = pitch.startHz * this.#scale * slideRatio(pitch, p);
+    if (pitch.vibratoDepth > 0 && pitch.vibratoHz > 0) {
+      const rate = pitch.vibratoHz * (1 + (pitch.vibratoEndRatio - 1) * p);
+      hz *= 1 + pitch.vibratoDepth * this.#vibrato.next(rate / this.#sampleRate);
+    }
+    return hz;
+  }
+};
+
+// packages/procgen/src/sfx/sfx_notes.ts
+var SINGLE_NOTE = [
+  {
+    offsetMs: 0,
+    pitchScale: 1,
+    timeScale: 1
+  }
+];
+function semitoneRatio(semitones) {
+  return Math.pow(2, semitones / 12);
+}
+function layerNotes(layer, random) {
+  if (layer.arpeggio !== void 0) {
+    const semitones = [
+      ...layer.arpeggio.semitones
+    ];
+    if (layer.arpeggio.shuffle === true) random.shuffle(semitones);
+    const step = layer.arpeggio.stepMs;
+    return semitones.map((s, i) => ({
+      offsetMs: i * step,
+      pitchScale: semitoneRatio(s),
+      timeScale: 1
+    }));
+  }
+  if (layer.grains !== void 0) {
+    const { count, lengthMs, spanMs } = layer.grains;
     const envelope = layer.envelope;
-    const ms = (layer.delayMs ?? 0) + envelope.attackMs + envelope.sustainMs + envelope.decayMs * decayScale;
-    if (ms > maxMs) maxMs = ms;
+    const nominal = envelope.attackMs + envelope.sustainMs + envelope.decayMs;
+    const grains = random.int(count[0], count[1]);
+    const notes = [];
+    for (let i = 0; i < grains; i++) {
+      const length = random.range(lengthMs[0], lengthMs[1]);
+      const offsetMs = random.range(0, spanMs - lengthMs[1]);
+      const pitch = random.range(-SFX_GRAIN_PITCH_SEMITONES, SFX_GRAIN_PITCH_SEMITONES);
+      notes.push({
+        offsetMs,
+        pitchScale: semitoneRatio(pitch),
+        timeScale: length / nominal
+      });
+    }
+    return notes;
   }
-  return Math.ceil((Math.min(maxMs, SFX_MAX_DURATION_MS) + TAIL_MS) / 1e3 * sampleRate2);
+  return SINGLE_NOTE;
 }
-function renderSfx(preset, options) {
-  const { sampleRate: sampleRate2, variation } = options;
-  const length = sfxLength(preset, sampleRate2, variation);
-  const mix = new Float64Array(length);
-  const random = new SeededRandom(options.seed >>> 0);
-  const pitchScale = variation?.pitchScale ?? 1;
-  const decayScale = variation?.decayScale ?? 1;
-  for (const layer of preset.layers) {
-    renderLayer(mix, layer, random, sampleRate2, pitchScale, decayScale);
-  }
-  let peak = 0;
-  for (let i = 0; i < length; i++) peak = Math.max(peak, Math.abs(mix[i]));
-  const out = new Float32Array(length);
-  const scale = peak > 0 ? SFX_PEAK / peak : 0;
-  for (let i = 0; i < length; i++) out[i] = mix[i] * scale;
-  return out;
+
+// packages/procgen/src/sfx/sfx_timing.ts
+function noteDurationMs(envelope, decayScale) {
+  return envelope.attackMs + envelope.sustainMs + envelope.decayMs * decayScale;
 }
-function renderLayer(mix, layer, random, sampleRate2, pitchScale, decayScale) {
+function layerDurationMs(layer, decayScale) {
   const envelope = layer.envelope;
-  const gain = Math.pow(10, (layer.gainDb ?? 0) / 20);
-  const start = Math.round((layer.delayMs ?? 0) / 1e3 * sampleRate2);
-  const attack = envelope.attackMs / 1e3 * sampleRate2;
-  const sustain = envelope.sustainMs / 1e3 * sampleRate2;
-  const decay = Math.max(1, envelope.decayMs * decayScale / 1e3 * sampleRate2);
-  const level = envelope.sustainLevel ?? 1;
-  const hz = sample(layer.pitch?.startHz ?? 440, random) * pitchScale;
-  const noisy = layer.wave === "noise" || layer.wave === "pinkNoise";
-  let phase = 0;
-  for (let i = start; i < mix.length; i++) {
-    const t = i - start;
-    let amp;
-    if (t < attack) amp = attack > 0 ? t / attack * level : level;
-    else if (t < attack + sustain) amp = level;
-    else amp = level * Math.exp(-6.907755 * (t - attack - sustain) / decay);
-    const value = noisy ? random.range(-1, 1) : Math.sin(phase * 2 * Math.PI);
-    phase += hz / sampleRate2;
-    phase -= Math.floor(phase);
-    mix[i] += value * amp * gain;
+  let body;
+  if (layer.grains !== void 0) {
+    const longest = layer.grains.lengthMs[1];
+    const nominal = envelope.attackMs + envelope.sustainMs + envelope.decayMs;
+    body = layer.grains.spanMs - longest + longest * noteDurationMs(envelope, decayScale) / nominal;
+  } else if (layer.arpeggio !== void 0) {
+    body = (layer.arpeggio.semitones.length - 1) * layer.arpeggio.stepMs + noteDurationMs(envelope, decayScale);
+  } else {
+    body = noteDurationMs(envelope, decayScale);
   }
+  return (layer.delayMs ?? 0) + Math.max(body, layer.clickMs ?? 0);
 }
-function sample(value, random) {
+function presetDurationMs(preset, variation) {
+  const decayScale = variation?.decayScale ?? 1;
+  let longest = 0;
+  for (const layer of preset.layers) {
+    longest = Math.max(longest, layerDurationMs(layer, decayScale));
+  }
+  return longest;
+}
+function sfxLength(preset, sampleRate2, variation) {
+  return Math.ceil((presetDurationMs(preset, variation) + SFX_TAIL_MS) * sampleRate2 / 1e3);
+}
+
+// packages/procgen/src/sfx/render_layer.ts
+var CLICK_GAIN = 0.5;
+function sampleValue(value, random) {
   return typeof value === "number" ? value : random.range(value[0], value[1]);
 }
-function simple(name, wave, hz, decayMs) {
+function renderLayer(layer, out, context) {
+  const { sampleRate: sampleRate2, pitchScale, random } = context;
+  const pitch = resolvePitch(layer, random, pitchScale);
+  const filters = (layer.filters ?? []).map((filter) => ({
+    type: filter.type,
+    hz: sampleValue(filter.hz, random) * pitchScale,
+    toHz: filter.toHz === void 0 ? void 0 : filter.toHz * pitchScale,
+    q: filter.q ?? SFX_DEFAULT_Q
+  }));
+  const notes = layerNotes(layer, random);
+  const delayMs = layer.delayMs ?? 0;
+  const start = Math.round(delayMs * sampleRate2 / 1e3);
+  const wanted = Math.ceil((layerDurationMs(layer, context.decayScale) - delayMs) * sampleRate2 / 1e3);
+  const length = Math.max(0, Math.min(wanted, out.length - start));
+  if (length === 0) return;
+  const buffer = new Float64Array(length);
+  for (const note of notes) renderNote(layer, pitch, note, buffer, context);
+  if (layer.clickMs !== void 0) addClick(buffer, layer.clickMs, context);
+  for (const filter of filters) applyFilter(buffer, filter, sampleRate2);
+  if (layer.wobble !== void 0) applyWobble(buffer, layer.wobble, sampleRate2);
+  const gain = Math.pow(10, (layer.gainDb ?? 0) / 20);
+  for (let i = 0; i < length; i++) out[start + i] += buffer[i] * gain;
+}
+function resolvePitch(layer, random, pitchScale) {
+  const pitch = layer.pitch;
+  if (pitch === void 0) return void 0;
   return {
-    name,
-    doc: `Temporary ${name} stand-in.`,
-    layers: [
-      {
-        wave,
-        envelope: {
-          attackMs: 1,
-          sustainMs: 0,
-          decayMs
-        },
-        pitch: {
-          startHz: hz
-        }
-      }
-    ],
-    jitter: {
-      pitch: 0.05,
-      volumeDb: 1
-    },
-    ...name.startsWith("ui") ? {
-      bus: "ui"
-    } : {}
+    startHz: sampleValue(pitch.startHz, random) * pitchScale,
+    slideTo: pitch.slideTo ?? 1,
+    slideVia: pitch.slideVia,
+    slide: pitch.slide ?? "exponential",
+    vibratoHz: pitch.vibratoHz ?? 0,
+    vibratoDepth: pitch.vibratoDepth ?? 0,
+    vibratoEndRatio: pitch.vibratoEndRatio ?? 1
   };
 }
+function renderNote(layer, pitch, note, buffer, context) {
+  const { sampleRate: sampleRate2 } = context;
+  const scale = note.timeScale / 1e3;
+  const envelope = {
+    attack: layer.envelope.attackMs * scale,
+    sustain: layer.envelope.sustainMs * scale,
+    decay: layer.envelope.decayMs * context.decayScale * scale,
+    sustainLevel: layer.envelope.sustainLevel ?? 1
+  };
+  const noteSeconds = envelope.attack + envelope.sustain + envelope.decay;
+  const formantHz = (layer.formantHz ?? 0) * context.pitchScale;
+  const voice = createNoteVoice(layer, envelope, formantHz, sampleRate2, context.noise);
+  const curve = pitch === void 0 ? void 0 : new PitchCurve(pitch, note.pitchScale, noteSeconds, sampleRate2);
+  const highest = sampleRate2 * SFX_NYQUIST_FRACTION;
+  const first = Math.round(note.offsetMs * sampleRate2 / 1e3);
+  const count = Math.min(Math.ceil(noteSeconds * sampleRate2), buffer.length - first);
+  for (let i = 0; i < count; i++) {
+    const t = i / sampleRate2;
+    const hz = curve === void 0 ? 0 : Math.min(curve.next(t), highest);
+    buffer[first + i] += voice.next(hz, t);
+  }
+}
+function addClick(buffer, clickMs, context) {
+  const count = Math.min(Math.round(clickMs * context.sampleRate / 1e3), buffer.length);
+  for (let i = 0; i < count; i++) {
+    buffer[i] += whiteNoise(context.noise) * CLICK_GAIN * (1 - i / count);
+  }
+}
+function applyFilter(buffer, filter, sampleRate2) {
+  const svf = new StateVariableFilter(filter.type, filter.hz, filter.q, sampleRate2);
+  const last = Math.max(1, buffer.length - 1);
+  for (let i = 0; i < buffer.length; i++) {
+    if (filter.toHz !== void 0) svf.setCutoff(sweepHz(filter.hz, filter.toHz, i / last));
+    buffer[i] = svf.process(buffer[i]);
+  }
+}
+function applyWobble(buffer, wobble, sampleRate2) {
+  const step = 2 * Math.PI * wobble.hz / sampleRate2;
+  for (let i = 0; i < buffer.length; i++) {
+    buffer[i] *= 1 - wobble.depth * (0.5 - 0.5 * Math.cos(step * i));
+  }
+}
+
+// packages/procgen/src/sfx/sfx_checks.ts
+var ProblemList = class {
+  /** The problems so far, in the order they were found. */
+  problems = [];
+  /** Records that the value at `path` is wrong for `message`. */
+  add(path, message) {
+    this.problems.push({
+      path,
+      message
+    });
+  }
+};
+function isRecord(value) {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+function join2(path, key) {
+  return path === "" ? key : `${path}.${key}`;
+}
+function checkKeys(record, allowed, path, problems) {
+  for (const key of Object.keys(record)) {
+    if (!allowed.includes(key)) {
+      problems.add(join2(path, key), `unknown field (allowed: ${allowed.join(", ")})`);
+    }
+  }
+}
+function checkNumber(value, path, rule, problems) {
+  if (value === void 0 && rule.optional === true) return true;
+  const lower = rule.exclusiveMin === true ? "above" : `from`;
+  const range = `${lower} ${rule.min} to ${rule.max}`;
+  const kind = rule.integer === true ? "an integer" : "a number";
+  if (typeof value !== "number" || !Number.isFinite(value)) {
+    problems.add(path, `must be ${kind} ${range}, got ${describe2(value)}`);
+    return false;
+  }
+  const belowMin = rule.exclusiveMin === true ? value <= rule.min : value < rule.min;
+  if (belowMin || value > rule.max || rule.integer === true && !Number.isInteger(value)) {
+    problems.add(path, `must be ${kind} ${range}, got ${value}`);
+    return false;
+  }
+  return true;
+}
+function checkValue(value, path, rule, problems) {
+  if (value === void 0 && rule.optional === true) return void 0;
+  if (!Array.isArray(value)) {
+    return checkNumber(value, path, {
+      ...rule,
+      optional: false
+    }, problems) ? [
+      value,
+      value
+    ] : void 0;
+  }
+  if (value.length !== 2) {
+    problems.add(path, `must be a number or a [min, max] pair, got ${value.length} entries`);
+    return void 0;
+  }
+  const strict = {
+    ...rule,
+    optional: false
+  };
+  const okMin = checkNumber(value[0], `${path}[0]`, strict, problems);
+  const okMax = checkNumber(value[1], `${path}[1]`, strict, problems);
+  if (!okMin || !okMax) return void 0;
+  if (value[0] > value[1]) {
+    problems.add(path, `min ${value[0]} is greater than max ${value[1]}`);
+    return void 0;
+  }
+  return [
+    value[0],
+    value[1]
+  ];
+}
+function checkEnum(value, path, allowed, optional, problems) {
+  if (value === void 0 && optional) return true;
+  if (typeof value === "string" && allowed.includes(value)) return true;
+  problems.add(path, `must be one of ${allowed.map((a) => `"${a}"`).join(", ")}, got ${describe2(value)}`);
+  return false;
+}
+function describe2(value) {
+  if (value === void 0) return "nothing";
+  if (value === null) return "null";
+  if (Array.isArray(value)) return "a list";
+  if (typeof value === "string") return `"${value}"`;
+  if (typeof value === "object") return "an object";
+  return String(value);
+}
+
+// packages/procgen/src/sfx/sfx_errors.ts
+var sfxErrorTemplates = {
+  invalidSfxPreset: errorTemplate()({
+    code: "TAE7950",
+    title: "Invalid SFX Preset",
+    level: "error",
+    what: (p) => `SFX Preset "${p.preset}": ${p.path}: ${p.reason}.` + (p.more > 0 ? ` (${p.more} more problem${p.more === 1 ? "" : "s"} below)` : ""),
+    why: () => "SFX Presets are data the SFX synth renders; their layers, envelopes, pitches and filters have fixed limits (M14 \xA79.1).",
+    fix: () => "Fix the value at the named path; every problem is listed below."
+  })
+};
+var sfxErrors = defineErrors(sfxErrorTemplates);
+
+// packages/procgen/src/sfx/sfx_layer_check.ts
+var SFX_WAVES = [
+  "sine",
+  "triangle",
+  "square",
+  "saw",
+  "noise",
+  "pinkNoise",
+  "modal",
+  "fm",
+  "kazoo"
+];
+var LAYER_KEYS = [
+  "wave",
+  "gainDb",
+  "delayMs",
+  "envelope",
+  "pitch",
+  "duty",
+  "fm",
+  "modes",
+  "formantHz",
+  "filters",
+  "wobble",
+  "arpeggio",
+  "grains",
+  "clickMs"
+];
+var PITCH_KEYS = [
+  "startHz",
+  "slideTo",
+  "slideVia",
+  "slide",
+  "vibratoHz",
+  "vibratoDepth",
+  "vibratoEndRatio"
+];
+var HZ = {
+  min: SFX_MIN_HZ,
+  max: SFX_MAX_HZ
+};
+var MS = {
+  min: 0,
+  max: SFX_MAX_DURATION_MS
+};
+var RATIO = {
+  min: 0,
+  max: 100,
+  exclusiveMin: true,
+  optional: true
+};
+function checkLayer(value, path, problems) {
+  if (!isRecord(value)) {
+    problems.add(path, "must be an object");
+    return;
+  }
+  checkKeys(value, LAYER_KEYS, path, problems);
+  const waveOk = checkEnum(value.wave, join2(path, "wave"), SFX_WAVES, false, problems);
+  const wave = value.wave;
+  checkNumber(value.gainDb, join2(path, "gainDb"), {
+    min: -60,
+    max: 24,
+    optional: true
+  }, problems);
+  checkNumber(value.delayMs, join2(path, "delayMs"), {
+    ...MS,
+    optional: true
+  }, problems);
+  checkEnvelope(value.envelope, join2(path, "envelope"), problems);
+  const pitched = waveOk && wave !== "noise" && wave !== "pinkNoise";
+  if (value.pitch === void 0) {
+    if (pitched) problems.add(join2(path, "pitch"), `is required for wave "${wave}"`);
+  } else checkPitch(value, path, problems);
+  checkNumber(value.duty, join2(path, "duty"), {
+    min: 0.05,
+    max: 0.95,
+    optional: true
+  }, problems);
+  checkFm(value.fm, join2(path, "fm"), waveOk && wave === "fm", problems);
+  checkModes(value.modes, join2(path, "modes"), waveOk && wave === "modal", problems);
+  if (value.formantHz === void 0 && waveOk && wave === "kazoo") {
+    problems.add(join2(path, "formantHz"), 'is required for wave "kazoo"');
+  } else {
+    checkNumber(value.formantHz, join2(path, "formantHz"), {
+      ...HZ,
+      optional: true
+    }, problems);
+  }
+  checkFilters(value.filters, join2(path, "filters"), problems);
+  checkWobble(value.wobble, join2(path, "wobble"), problems);
+  checkArpeggio(value.arpeggio, join2(path, "arpeggio"), problems);
+  checkGrains(value.grains, join2(path, "grains"), problems);
+  if (value.arpeggio !== void 0 && value.grains !== void 0) {
+    problems.add(join2(path, "grains"), "a layer has an arpeggio or grains, not both");
+  }
+  checkNumber(value.clickMs, join2(path, "clickMs"), {
+    min: 0,
+    max: 50,
+    exclusiveMin: true,
+    optional: true
+  }, problems);
+}
+function checkEnvelope(value, path, problems) {
+  if (!isRecord(value)) {
+    problems.add(path, "must be an object { attackMs, sustainMs, decayMs }");
+    return;
+  }
+  checkKeys(value, [
+    "attackMs",
+    "sustainMs",
+    "decayMs",
+    "sustainLevel"
+  ], path, problems);
+  const ok = [
+    checkNumber(value.attackMs, join2(path, "attackMs"), MS, problems),
+    checkNumber(value.sustainMs, join2(path, "sustainMs"), MS, problems),
+    checkNumber(value.decayMs, join2(path, "decayMs"), MS, problems)
+  ].every(Boolean);
+  if (ok && value.attackMs + value.sustainMs + value.decayMs <= 0) {
+    problems.add(path, "attackMs + sustainMs + decayMs must be above 0");
+  }
+  checkNumber(value.sustainLevel, join2(path, "sustainLevel"), {
+    min: 0,
+    max: 1,
+    optional: true
+  }, problems);
+}
+function checkPitch(layer, path, problems) {
+  const pitchPath = join2(path, "pitch");
+  const pitch = layer.pitch;
+  if (!isRecord(pitch)) {
+    problems.add(pitchPath, "must be an object { startHz, ... }");
+    return;
+  }
+  checkKeys(pitch, PITCH_KEYS, pitchPath, problems);
+  const start = checkValue(pitch.startHz, join2(pitchPath, "startHz"), HZ, problems);
+  const okTo = checkNumber(pitch.slideTo, join2(pitchPath, "slideTo"), RATIO, problems);
+  const okVia = checkNumber(pitch.slideVia, join2(pitchPath, "slideVia"), RATIO, problems);
+  checkEnum(pitch.slide, join2(pitchPath, "slide"), [
+    "linear",
+    "exponential"
+  ], true, problems);
+  checkNumber(pitch.vibratoHz, join2(pitchPath, "vibratoHz"), {
+    min: 0,
+    max: 100,
+    optional: true
+  }, problems);
+  checkNumber(pitch.vibratoDepth, join2(pitchPath, "vibratoDepth"), {
+    min: 0,
+    max: 1,
+    optional: true
+  }, problems);
+  checkNumber(pitch.vibratoEndRatio, join2(pitchPath, "vibratoEndRatio"), RATIO, problems);
+  if (start === void 0 || !okTo || !okVia) return;
+  const ratios = [
+    1,
+    pitch.slideTo ?? 1
+  ];
+  if (pitch.slideVia !== void 0) ratios.push(pitch.slideVia);
+  let low = Math.min(...ratios);
+  let high = Math.max(...ratios);
+  const arpeggio = layer.arpeggio;
+  if (Array.isArray(arpeggio?.semitones) && arpeggio.semitones.every(Number.isFinite)) {
+    low *= semitoneRatio(Math.min(0, ...arpeggio.semitones));
+    high *= semitoneRatio(Math.max(0, ...arpeggio.semitones));
+  }
+  if (layer.grains !== void 0) {
+    low *= semitoneRatio(-SFX_GRAIN_PITCH_SEMITONES);
+    high *= semitoneRatio(SFX_GRAIN_PITCH_SEMITONES);
+  }
+  const lowest = start[0] * low;
+  const highest = start[1] * high;
+  if (lowest < SFX_MIN_HZ || highest > SFX_MAX_HZ) {
+    const reached = lowest < SFX_MIN_HZ ? lowest : highest;
+    problems.add(pitchPath, `reaches ${reached.toFixed(1)} Hz with its slide, arpeggio or grains; frequencies stay within ${SFX_MIN_HZ}..${SFX_MAX_HZ} Hz`);
+  }
+}
+function checkFm(value, path, required, problems) {
+  if (value === void 0) {
+    if (required) problems.add(path, 'is required for wave "fm" ({ ratio, index })');
+    return;
+  }
+  if (!isRecord(value)) return problems.add(path, "must be an object { ratio, index }");
+  checkKeys(value, [
+    "ratio",
+    "index"
+  ], path, problems);
+  checkNumber(value.ratio, join2(path, "ratio"), {
+    min: 0,
+    max: 32,
+    exclusiveMin: true
+  }, problems);
+  checkNumber(value.index, join2(path, "index"), {
+    min: 0,
+    max: 50
+  }, problems);
+}
+function checkModes(value, path, required, problems) {
+  if (value === void 0) {
+    if (required) problems.add(path, 'is required for wave "modal"');
+    return;
+  }
+  if (!Array.isArray(value) || value.length < 1 || value.length > SFX_MAX_MODES) {
+    return problems.add(path, `must be a list of 1 to ${SFX_MAX_MODES} frequency ratios`);
+  }
+  value.forEach((ratio, i) => {
+    checkNumber(ratio, `${path}[${i}]`, {
+      min: 0,
+      max: 32,
+      exclusiveMin: true
+    }, problems);
+  });
+  if (value[0] !== 1) problems.add(`${path}[0]`, `must be 1 (the fundamental), got ${value[0]}`);
+}
+function checkFilters(value, path, problems) {
+  if (value === void 0) return;
+  if (!Array.isArray(value) || value.length > SFX_MAX_FILTERS) {
+    return problems.add(path, `must be a list of at most ${SFX_MAX_FILTERS} filters`);
+  }
+  value.forEach((filter, i) => {
+    const filterPath = `${path}[${i}]`;
+    if (!isRecord(filter)) return problems.add(filterPath, "must be an object { type, hz }");
+    checkKeys(filter, [
+      "type",
+      "hz",
+      "toHz",
+      "q"
+    ], filterPath, problems);
+    const types = [
+      "lowpass",
+      "highpass",
+      "bandpass"
+    ];
+    checkEnum(filter.type, join2(filterPath, "type"), types, false, problems);
+    checkValue(filter.hz, join2(filterPath, "hz"), HZ, problems);
+    checkNumber(filter.toHz, join2(filterPath, "toHz"), {
+      ...HZ,
+      optional: true
+    }, problems);
+    checkNumber(filter.q, join2(filterPath, "q"), {
+      min: SFX_MIN_Q,
+      max: SFX_MAX_Q,
+      optional: true
+    }, problems);
+  });
+}
+function checkWobble(value, path, problems) {
+  if (value === void 0) return;
+  if (!isRecord(value)) return problems.add(path, "must be an object { hz, depth }");
+  checkKeys(value, [
+    "hz",
+    "depth"
+  ], path, problems);
+  checkNumber(value.hz, join2(path, "hz"), {
+    min: 0,
+    max: 100,
+    exclusiveMin: true
+  }, problems);
+  checkNumber(value.depth, join2(path, "depth"), {
+    min: 0,
+    max: 1
+  }, problems);
+}
+function checkArpeggio(value, path, problems) {
+  if (value === void 0) return;
+  if (!isRecord(value)) return problems.add(path, "must be an object { semitones, stepMs }");
+  checkKeys(value, [
+    "semitones",
+    "stepMs",
+    "shuffle"
+  ], path, problems);
+  const notes = value.semitones;
+  if (!Array.isArray(notes) || notes.length < 1 || notes.length > SFX_MAX_ARPEGGIO_NOTES) {
+    problems.add(join2(path, "semitones"), `must be a list of 1 to ${SFX_MAX_ARPEGGIO_NOTES} semitone offsets`);
+  } else {
+    notes.forEach((s, i) => {
+      checkNumber(s, `${join2(path, "semitones")}[${i}]`, {
+        min: -48,
+        max: 48
+      }, problems);
+    });
+  }
+  checkNumber(value.stepMs, join2(path, "stepMs"), MS, problems);
+  if (value.shuffle !== void 0 && typeof value.shuffle !== "boolean") {
+    problems.add(join2(path, "shuffle"), "must be true or false");
+  }
+}
+function checkGrains(value, path, problems) {
+  if (value === void 0) return;
+  if (!isRecord(value)) {
+    return problems.add(path, "must be an object { count, lengthMs, spanMs }");
+  }
+  checkKeys(value, [
+    "count",
+    "lengthMs",
+    "spanMs"
+  ], path, problems);
+  const count = checkPair(value.count, join2(path, "count"), {
+    min: 1,
+    max: SFX_MAX_GRAINS,
+    integer: true
+  }, problems);
+  const length = checkPair(value.lengthMs, join2(path, "lengthMs"), {
+    min: 0,
+    max: SFX_MAX_DURATION_MS,
+    exclusiveMin: true
+  }, problems);
+  const spanOk = checkNumber(value.spanMs, join2(path, "spanMs"), MS, problems);
+  if (count !== void 0 && length !== void 0 && spanOk && value.spanMs < length[1]) {
+    problems.add(join2(path, "spanMs"), `must be at least lengthMs max (${length[1]})`);
+  }
+}
+function checkPair(value, path, rule, problems) {
+  if (!Array.isArray(value)) {
+    problems.add(path, "must be a [min, max] pair");
+    return void 0;
+  }
+  return checkValue(value, path, rule, problems);
+}
+
+// packages/procgen/src/sfx/sfx_preset.ts
+var PRESET_KEYS = [
+  "name",
+  "doc",
+  "layers",
+  "jitter",
+  "bus",
+  "maxVoices",
+  "priority",
+  "reverbSendDb",
+  "caption"
+];
+var PRESET_NAME = /^[a-z][a-zA-Z0-9]*$/;
+function validateSfxPreset(value) {
+  const problems = new ProblemList();
+  const name = isRecord(value) && typeof value.name === "string" ? value.name : "?";
+  if (!isRecord(value)) {
+    problems.add("(preset)", "must be an object { name, doc, layers, jitter }");
+  } else {
+    checkPresetFields(value, problems);
+    if (problems.problems.length === 0) {
+      const duration = presetDurationMs(value);
+      if (duration > SFX_MAX_DURATION_MS) {
+        problems.add("layers", `last ${duration} ms; a preset lasts at most ${SFX_MAX_DURATION_MS} ms`);
+      }
+    }
+  }
+  throwIfAny(name, problems);
+  return value;
+}
+function checkPresetFields(value, problems) {
+  checkKeys(value, PRESET_KEYS, "", problems);
+  if (typeof value.name !== "string" || !PRESET_NAME.test(value.name)) {
+    problems.add("name", 'must be a camelCase name (the part after "sfx.")');
+  }
+  if (typeof value.doc !== "string" || value.doc.trim() === "") {
+    problems.add("doc", "must be a non-empty description");
+  }
+  const layers = value.layers;
+  if (!Array.isArray(layers) || layers.length < 1 || layers.length > SFX_MAX_LAYERS) {
+    problems.add("layers", `must be a list of 1 to ${SFX_MAX_LAYERS} layers`);
+  } else {
+    layers.forEach((layer, i) => checkLayer(layer, `layers[${i}]`, problems));
+  }
+  const jitter = value.jitter;
+  if (!isRecord(jitter)) {
+    problems.add("jitter", "must be an object { pitch, volumeDb }");
+  } else {
+    checkKeys(jitter, [
+      "pitch",
+      "volumeDb"
+    ], "jitter", problems);
+    checkNumber(jitter.pitch, "jitter.pitch", {
+      min: 0,
+      max: 1
+    }, problems);
+    checkNumber(jitter.volumeDb, "jitter.volumeDb", {
+      min: 0,
+      max: 24
+    }, problems);
+  }
+  checkEnum(value.bus, "bus", [
+    "sfx",
+    "ui"
+  ], true, problems);
+  checkNumber(value.maxVoices, "maxVoices", {
+    min: 1,
+    max: 32,
+    integer: true,
+    optional: true
+  }, problems);
+  checkNumber(value.priority, "priority", {
+    min: -1e6,
+    max: 1e6,
+    optional: true
+  }, problems);
+  checkNumber(value.reverbSendDb, "reverbSendDb", {
+    min: -60,
+    max: 24,
+    optional: true
+  }, problems);
+  if (value.caption !== void 0 && (typeof value.caption !== "string" || value.caption === "")) {
+    problems.add("caption", "must be a String Table key");
+  }
+}
+function validateRenderOptions(presetName, options) {
+  const problems = new ProblemList();
+  if (!isRecord(options)) {
+    problems.add("options", "must be an object { seed, sampleRate }");
+  } else {
+    checkNumber(options.seed, "options.seed", {
+      min: 0,
+      max: 4294967295,
+      integer: true
+    }, problems);
+    checkNumber(options.sampleRate, "options.sampleRate", {
+      min: SFX_MIN_SAMPLE_RATE,
+      max: SFX_MAX_SAMPLE_RATE
+    }, problems);
+    const variation = options.variation;
+    const path = "options.variation";
+    if (variation !== void 0) {
+      if (!isRecord(variation)) {
+        problems.add(path, "must be an object { pitchScale, decayScale, gainDb }");
+      } else {
+        checkKeys(variation, [
+          "pitchScale",
+          "decayScale",
+          "gainDb"
+        ], path, problems);
+        const range = (r) => ({
+          min: r[0],
+          max: r[1],
+          optional: true
+        });
+        checkNumber(variation.pitchScale, join2(path, "pitchScale"), range(SFX_PITCH_SCALE_RANGE), problems);
+        checkNumber(variation.decayScale, join2(path, "decayScale"), range(SFX_DECAY_SCALE_RANGE), problems);
+        checkNumber(variation.gainDb, join2(path, "gainDb"), range(SFX_VARIATION_GAIN_DB_RANGE), problems);
+      }
+    }
+  }
+  throwIfAny(presetName, problems);
+}
+function throwIfAny(preset, problems) {
+  const [first] = problems.problems;
+  if (first === void 0) return;
+  throw sfxErrors.invalidSfxPreset({
+    preset,
+    path: first.path,
+    reason: first.message,
+    more: problems.problems.length - 1
+  }, problems.problems);
+}
+
+// packages/procgen/src/sfx/render_sfx.ts
+function renderSfx(preset, options) {
+  validateSfxPreset(preset);
+  validateRenderOptions(preset.name, options);
+  const { sampleRate: sampleRate2, variation } = options;
+  const seed = options.seed >>> 0;
+  const mix = new Float64Array(sfxLength(preset, sampleRate2, variation));
+  const pitchScale = variation?.pitchScale ?? 1;
+  const decayScale = variation?.decayScale ?? 1;
+  preset.layers.forEach((layer, i) => {
+    renderLayer(layer, mix, {
+      sampleRate: sampleRate2,
+      pitchScale,
+      decayScale,
+      random: new SeededRandom(deriveSeed(seed, "layer", i)),
+      noise: new SeededRandom(deriveSeed(seed, "noise", i))
+    });
+  });
+  let peak = 0;
+  for (let i = 0; i < mix.length; i++) {
+    const magnitude = Math.abs(mix[i]);
+    if (magnitude > peak) peak = magnitude;
+  }
+  const out = new Float32Array(mix.length);
+  if (peak === 0) return out;
+  const scale = SFX_PEAK * Math.pow(10, (variation?.gainDb ?? 0) / 20) / peak;
+  for (let i = 0; i < mix.length; i++) out[i] = mix[i] * scale;
+  return out;
+}
+
+// packages/procgen/src/sfx/shipped_sfx_presets.ts
+var C6 = 1046.5;
+var C5 = 523.25;
+var plink = {
+  name: "plink",
+  doc: "Coin, small pickup, UI confirm: an FM bell and its fifth 60 ms later.",
+  layers: [
+    {
+      wave: "fm",
+      fm: {
+        ratio: 3.5,
+        index: 2
+      },
+      envelope: {
+        attackMs: 1,
+        sustainMs: 10,
+        decayMs: 180
+      },
+      pitch: {
+        startHz: [
+          1200,
+          2e3
+        ]
+      },
+      arpeggio: {
+        semitones: [
+          0,
+          7
+        ],
+        stepMs: 60
+      },
+      filters: [
+        {
+          type: "lowpass",
+          hz: 8e3
+        }
+      ]
+    }
+  ],
+  jitter: {
+    pitch: 0.04,
+    volumeDb: 0
+  }
+};
+var pop = {
+  name: "pop",
+  doc: "Bubble, spawn, balloon, item appear: a sine sliding up from 400 to 900 Hz with a click.",
+  layers: [
+    {
+      wave: "sine",
+      envelope: {
+        attackMs: 1,
+        sustainMs: 0,
+        decayMs: 70
+      },
+      pitch: {
+        startHz: 400,
+        slideTo: 900 / 400
+      },
+      filters: [
+        {
+          type: "highpass",
+          hz: 150
+        }
+      ],
+      clickMs: 5
+    }
+  ],
+  jitter: {
+    pitch: 0.08,
+    volumeDb: 0
+  }
+};
+var boing = {
+  name: "boing",
+  doc: "Jump, spring, bounce pad: a sine sliding from 180 to 520 Hz with a slowing vibrato.",
+  layers: [
+    {
+      wave: "sine",
+      envelope: {
+        attackMs: 2,
+        sustainMs: 40,
+        decayMs: 260
+      },
+      pitch: {
+        startHz: 180,
+        slideTo: 520 / 180,
+        vibratoHz: 12,
+        vibratoDepth: 0.06,
+        vibratoEndRatio: 0.5
+      },
+      filters: [
+        {
+          type: "lowpass",
+          hz: 4e3
+        }
+      ]
+    }
+  ],
+  jitter: {
+    pitch: 0.05,
+    volumeDb: 0
+  }
+};
+var feltThump = {
+  name: "feltThump",
+  doc: "Footsteps on grass, soft landing, bump: filtered pink noise over a dropping sine body.",
+  layers: [
+    {
+      wave: "pinkNoise",
+      envelope: {
+        attackMs: 2,
+        sustainMs: 0,
+        decayMs: 90
+      },
+      filters: [
+        {
+          type: "lowpass",
+          hz: 900
+        }
+      ]
+    },
+    {
+      wave: "sine",
+      envelope: {
+        attackMs: 2,
+        sustainMs: 0,
+        decayMs: 90
+      },
+      pitch: {
+        startHz: [
+          90,
+          140
+        ],
+        slideTo: 0.6
+      }
+    }
+  ],
+  jitter: {
+    pitch: 0.1,
+    volumeDb: 2
+  }
+};
+var woodClack = {
+  name: "woodClack",
+  doc: "Footsteps on wood, block hit, door: three wooden modes.",
+  layers: [
+    {
+      wave: "modal",
+      modes: [
+        1,
+        2.76,
+        5.4
+      ],
+      envelope: {
+        attackMs: 0.5,
+        sustainMs: 0,
+        decayMs: 120
+      },
+      pitch: {
+        startHz: [
+          500,
+          900
+        ]
+      },
+      filters: [
+        {
+          type: "highpass",
+          hz: 200
+        }
+      ]
+    }
+  ],
+  jitter: {
+    pitch: 0.06,
+    volumeDb: 0
+  }
+};
+var paperRustle = {
+  name: "paperRustle",
+  doc: "Menus opening, leaves, paper-craft: 3\u20136 band-passed white-noise grains over 250 ms.",
+  layers: [
+    {
+      wave: "noise",
+      envelope: {
+        attackMs: 2,
+        sustainMs: 6,
+        decayMs: 22
+      },
+      grains: {
+        count: [
+          3,
+          6
+        ],
+        lengthMs: [
+          15,
+          40
+        ],
+        spanMs: 250
+      },
+      filters: [
+        {
+          type: "bandpass",
+          hz: [
+            3e3,
+            6e3
+          ],
+          q: 1.5
+        }
+      ]
+    }
+  ],
+  jitter: {
+    pitch: 0,
+    volumeDb: 0
+  }
+};
+var whoosh = {
+  name: "whoosh",
+  doc: "Dash, swing, fast move: white noise through a band-pass sweeping from 600 to 2500 Hz.",
+  layers: [
+    {
+      wave: "noise",
+      envelope: {
+        attackMs: 60,
+        sustainMs: 40,
+        decayMs: 160
+      },
+      filters: [
+        {
+          type: "bandpass",
+          hz: 600,
+          toHz: 2500,
+          q: 2
+        }
+      ]
+    }
+  ],
+  jitter: {
+    pitch: 0.15,
+    volumeDb: 0
+  }
+};
+var sparkle = {
+  name: "sparkle",
+  doc: "Magic, secret, collectible shine: a pentatonic FM run from C6 to E7, 40 ms apart.",
+  layers: [
+    {
+      wave: "fm",
+      fm: {
+        ratio: 7,
+        index: 1.2
+      },
+      envelope: {
+        attackMs: 1,
+        sustainMs: 0,
+        decayMs: 300
+      },
+      pitch: {
+        startHz: C6
+      },
+      arpeggio: {
+        semitones: [
+          0,
+          4,
+          7,
+          9,
+          12,
+          16
+        ],
+        stepMs: 40,
+        shuffle: true
+      }
+    }
+  ],
+  jitter: {
+    pitch: 0,
+    volumeDb: 0
+  },
+  reverbSendDb: 6
+};
+var bonk = {
+  name: "bonk",
+  doc: "Hit enemy, bump head, error: a duty-0.3 square and a wooden body falling from 320 to 200 Hz.",
+  layers: [
+    {
+      wave: "square",
+      duty: 0.3,
+      envelope: {
+        attackMs: 1,
+        sustainMs: 20,
+        decayMs: 140
+      },
+      pitch: {
+        startHz: 320,
+        slideTo: 200 / 320
+      },
+      filters: [
+        {
+          type: "lowpass",
+          hz: 2500
+        }
+      ]
+    },
+    {
+      wave: "modal",
+      modes: [
+        1,
+        2.76
+      ],
+      gainDb: -4,
+      envelope: {
+        attackMs: 1,
+        sustainMs: 20,
+        decayMs: 140
+      },
+      pitch: {
+        startHz: 320,
+        slideTo: 200 / 320
+      },
+      filters: [
+        {
+          type: "lowpass",
+          hz: 2500
+        }
+      ]
+    }
+  ],
+  jitter: {
+    pitch: 0.05,
+    volumeDb: 0
+  }
+};
+var squeak = {
+  name: "squeak",
+  doc: "Toy squeeze, small creature: a kazoo voice gliding 900 \u2192 1400 \u2192 1000 Hz.",
+  layers: [
+    {
+      wave: "kazoo",
+      formantHz: 1200,
+      envelope: {
+        attackMs: 5,
+        sustainMs: 60,
+        decayMs: 120
+      },
+      pitch: {
+        startHz: 900,
+        slideVia: 1400 / 900,
+        slideTo: 1e3 / 900
+      }
+    }
+  ],
+  jitter: {
+    pitch: 0.08,
+    volumeDb: 0
+  }
+};
+var uiClick = {
+  name: "uiClick",
+  doc: "Button press: one short 1800 Hz mode.",
+  layers: [
+    {
+      wave: "modal",
+      modes: [
+        1
+      ],
+      envelope: {
+        attackMs: 0.5,
+        sustainMs: 0,
+        decayMs: 40
+      },
+      pitch: {
+        startHz: 1800
+      },
+      filters: [
+        {
+          type: "highpass",
+          hz: 600
+        }
+      ]
+    }
+  ],
+  jitter: {
+    pitch: 0.03,
+    volumeDb: 0
+  },
+  bus: "ui"
+};
+var uiTick = {
+  name: "uiTick",
+  doc: "Hover, slider step: a 25 ms sine tick at 2600 Hz.",
+  layers: [
+    {
+      wave: "sine",
+      envelope: {
+        attackMs: 0.5,
+        sustainMs: 0,
+        decayMs: 25
+      },
+      pitch: {
+        startHz: 2600
+      }
+    }
+  ],
+  jitter: {
+    pitch: 0.02,
+    volumeDb: 0
+  },
+  bus: "ui"
+};
+var splash = {
+  name: "splash",
+  doc: "Gel water entry: wobbling low-passed noise with 3\u20136 bubble pops.",
+  layers: [
+    {
+      wave: "noise",
+      envelope: {
+        attackMs: 5,
+        sustainMs: 30,
+        decayMs: 300
+      },
+      filters: [
+        {
+          type: "lowpass",
+          hz: 3e3
+        }
+      ],
+      wobble: {
+        hz: 8,
+        depth: 0.5
+      }
+    },
+    {
+      wave: "sine",
+      gainDb: -2,
+      envelope: {
+        attackMs: 1,
+        sustainMs: 0,
+        decayMs: 70
+      },
+      pitch: {
+        startHz: [
+          600,
+          1e3
+        ],
+        slideTo: 2
+      },
+      grains: {
+        count: [
+          3,
+          6
+        ],
+        lengthMs: [
+          40,
+          80
+        ],
+        spanMs: 335
+      }
+    }
+  ],
+  jitter: {
+    pitch: 0,
+    volumeDb: 0
+  }
+};
+var powerUp = {
+  name: "powerUp",
+  doc: "Upgrade, level up: a triangle major arpeggio 1-3-5-8 over two octaves in 50 ms steps.",
+  layers: [
+    {
+      wave: "triangle",
+      envelope: {
+        attackMs: 2,
+        sustainMs: 30,
+        decayMs: 80
+      },
+      pitch: {
+        startHz: C5
+      },
+      arpeggio: {
+        semitones: [
+          0,
+          4,
+          7,
+          12,
+          16,
+          19,
+          24
+        ],
+        stepMs: 50
+      }
+    },
+    {
+      wave: "triangle",
+      gainDb: -6,
+      envelope: {
+        attackMs: 2,
+        sustainMs: 30,
+        decayMs: 80
+      },
+      pitch: {
+        startHz: C5 * Math.pow(2, 10 / 1200)
+      },
+      arpeggio: {
+        semitones: [
+          0,
+          4,
+          7,
+          12,
+          16,
+          19,
+          24
+        ],
+        stepMs: 50
+      }
+    }
+  ],
+  jitter: {
+    pitch: 0.12,
+    volumeDb: 0
+  }
+};
+var hurt = {
+  name: "hurt",
+  doc: "Damage (never violent): a square sliding from 600 to 250 Hz with a 20 Hz vibrato.",
+  layers: [
+    {
+      wave: "square",
+      envelope: {
+        attackMs: 1,
+        sustainMs: 30,
+        decayMs: 200
+      },
+      pitch: {
+        startHz: 600,
+        slideTo: 250 / 600,
+        vibratoHz: 20,
+        vibratoDepth: 0.05
+      },
+      filters: [
+        {
+          type: "lowpass",
+          hz: 2e3
+        }
+      ]
+    }
+  ],
+  jitter: {
+    pitch: 0.05,
+    volumeDb: 0
+  }
+};
+var plasticClick = {
+  name: "plasticClick",
+  doc: "Plastic impacts: three bright, short modes.",
+  layers: [
+    {
+      wave: "modal",
+      modes: [
+        1,
+        3.2,
+        6.1
+      ],
+      envelope: {
+        attackMs: 0.5,
+        sustainMs: 0,
+        decayMs: 60
+      },
+      pitch: {
+        startHz: [
+          1400,
+          2200
+        ]
+      },
+      filters: [
+        {
+          type: "highpass",
+          hz: 400
+        }
+      ]
+    }
+  ],
+  jitter: {
+    pitch: 0.06,
+    volumeDb: 0
+  }
+};
 var SHIPPED_SFX_PRESETS = Object.freeze({
-  plink: simple("plink", "sine", 1800, 120),
-  pop: simple("pop", "sine", 600, 60),
-  boing: simple("boing", "triangle", 180, 300),
-  feltThump: simple("feltThump", "sine", 110, 90),
-  woodClack: simple("woodClack", "sine", 900, 70),
-  paperRustle: simple("paperRustle", "noise", 0, 150),
-  whoosh: simple("whoosh", "noise", 0, 250),
-  sparkle: simple("sparkle", "sine", 2400, 300),
-  bonk: simple("bonk", "sine", 300, 120),
-  squeak: simple("squeak", "sine", 1200, 150),
-  uiClick: simple("uiClick", "sine", 1500, 30),
-  uiTick: simple("uiTick", "sine", 2e3, 20),
-  splash: simple("splash", "noise", 0, 300),
-  powerUp: simple("powerUp", "square", 400, 400),
-  hurt: simple("hurt", "saw", 220, 200),
-  plasticClick: simple("plasticClick", "sine", 1800, 60)
+  plink,
+  pop,
+  boing,
+  feltThump,
+  woodClack,
+  paperRustle,
+  whoosh,
+  sparkle,
+  bonk,
+  squeak,
+  uiClick,
+  uiTick,
+  splash,
+  powerUp,
+  hurt,
+  plasticClick
 });
 
 // packages/audio/src/synth/toy_synth_core.ts

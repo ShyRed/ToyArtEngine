@@ -6,10 +6,12 @@
  */
 
 import { assertEquals } from "@std/assert";
+import type { AssetLoadContext, AssetManifestEntry } from "@toyart/assets";
+import { getLogger } from "@toyart/core";
 import type { AudioClip } from "./audio_clip.ts";
 import { createAudioLoader, onClipDisposed } from "./audio_loader.ts";
 
-const ENTRY = {
+const ENTRY: AssetManifestEntry = {
   type: "audio",
   file: "imported/audio.garden-music.ogg",
   hash: "sha256-a",
@@ -22,6 +24,17 @@ const ENTRY = {
   meta: { mime: "audio/ogg", durationS: 20, sampleRate: 24000, channels: 1 },
   import: { audio: { bus: "music", loop: true, bpm: 96 } },
 };
+
+/** A load context for `id` (the audio loader never acquires dependencies). */
+function loadContext(id: string): AssetLoadContext {
+  return {
+    id,
+    acquire: () => {
+      throw new Error("the audio loader acquires nothing");
+    },
+    log: getLogger("audio-test"),
+  };
+}
 
 Deno.test("selectFile picks the first playable encoding, else file", () => {
   const all = createAudioLoader({ canPlayType: () => "probably" });
@@ -45,7 +58,7 @@ Deno.test("headless (no DOM) selects file", () => {
 Deno.test("load keeps the encoded bytes, metadata and import settings", async () => {
   const loader = createAudioLoader({ canPlayType: (mime) => mime === "audio/mpeg" ? "maybe" : "" });
   const bytes = new Uint8Array([1, 2, 3]).buffer;
-  const result = await loader.load(ENTRY, bytes, { id: "audio.garden-music" });
+  const result = await loader.load(ENTRY, bytes, loadContext("audio.garden-music"));
   assertEquals(result.gpuBytes, 0);
   assertEquals(result.value.id, "audio.garden-music");
   assertEquals(result.value.bytes, bytes);
@@ -57,9 +70,14 @@ Deno.test("load keeps the encoded bytes, metadata and import settings", async ()
 
 Deno.test("an entry without audio fields loads with defaults", async () => {
   const loader = createAudioLoader({ canPlayType: () => "maybe" });
-  const result = await loader.load({ file: "imported/audio.pop.wav" }, new ArrayBuffer(4), {
-    id: "audio.pop",
-  });
+  const entry: AssetManifestEntry = {
+    type: "audio",
+    file: "imported/audio.pop.wav",
+    hash: "sha256-d",
+    size: 4,
+    deps: [],
+  };
+  const result = await loader.load(entry, new ArrayBuffer(4), loadContext("audio.pop"));
   assertEquals(result.value.mime, "audio/wav");
   assertEquals(result.value.meta, null);
   assertEquals(result.value.settings, {});
@@ -69,7 +87,7 @@ Deno.test("dispose notifies the decode caches", async () => {
   const loader = createAudioLoader({ canPlayType: () => "" });
   const disposed: AudioClip[] = [];
   const unsubscribe = onClipDisposed((clip) => disposed.push(clip));
-  const { value } = await loader.load(ENTRY, new ArrayBuffer(1), { id: "audio.garden-music" });
+  const { value } = await loader.load(ENTRY, new ArrayBuffer(1), loadContext("audio.garden-music"));
   loader.dispose(value);
   unsubscribe();
   loader.dispose(value);

@@ -7,19 +7,9 @@
  */
 
 import type { SfxVariation } from "@toyart/procgen";
+import type { Surface } from "../components/impact_sound.ts";
 
-/** Every Surface. */
-export const SURFACES = [
-  "felt",
-  "wood",
-  "plastic",
-  "ceramic",
-  "paper",
-  "gelWater",
-  "metal",
-] as const;
-/** The sound family of a body for impacts. */
-export type Surface = typeof SURFACES[number];
+export { type Surface, SURFACES } from "../components/impact_sound.ts";
 
 /** What a Surface plays. */
 export interface SurfaceSound {

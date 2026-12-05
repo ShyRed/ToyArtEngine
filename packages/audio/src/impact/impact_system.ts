@@ -16,7 +16,7 @@ import type {
   ContactImpactEvent,
   ImpactBodyInfo,
 } from "../runtime/runtime_types.ts";
-import { type ImpactSoundData, readComponent } from "../sources/component_reads.ts";
+import type { ImpactSoundData } from "../sources/component_reads.ts";
 import {
   chooseSounding,
   IMPACT_PRIORITY,
@@ -62,7 +62,7 @@ export class ImpactSounds {
       const side = this.#soundingSide(world, event, bodies);
       if (side === SOUNDING_NONE) continue;
       const entity = side === SOUNDING_A ? event.a : event.b;
-      const sound = readComponent<ImpactSoundData>(entity, "impactSound")!;
+      const sound = entity.impactSound!;
       const rising = this.#pairs.observe(
         event.a.id,
         event.b.id,
@@ -84,7 +84,7 @@ export class ImpactSounds {
       this.#candidateForce[best] = -1;
       const event = events[this.#candidateEvent[best]];
       const entity = this.#candidateSide[best] === SOUNDING_A ? event.a : event.b;
-      const sound = readComponent<ImpactSoundData>(entity, "impactSound")!;
+      const sound = entity.impactSound!;
       // Two contacts of one Entity in one Tick: the cooldown of the first play holds the second.
       if (this.#coolingDown(entity, sound, now)) continue;
       this.#play(entity, sound, event.force, bodies, now);
@@ -93,12 +93,8 @@ export class ImpactSounds {
   }
 
   #soundingSide(world: World, event: ContactImpactEvent, bodies: ImpactBodyInfo): number {
-    const a = world.isAlive(event.a)
-      ? readComponent<ImpactSoundData>(event.a, "impactSound")
-      : undefined;
-    const b = world.isAlive(event.b)
-      ? readComponent<ImpactSoundData>(event.b, "impactSound")
-      : undefined;
+    const a = world.isAlive(event.a) ? event.a.impactSound : undefined;
+    const b = world.isAlive(event.b) ? event.b.impactSound : undefined;
     if (a === undefined || b === undefined) {
       return chooseSounding(a !== undefined, false, 0, b !== undefined, false, 0);
     }

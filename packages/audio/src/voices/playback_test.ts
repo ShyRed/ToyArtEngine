@@ -93,7 +93,16 @@ Deno.test("a one-shot whose Asset arrives within the late window plays, later is
 Deno.test("Asset import settings set bus, loop, volume and caption", async () => {
   const settings = { bus: "voice" as const, loop: true, volumeDb: -6, caption: "c.hello" };
   const clips = memoryClips({ "audio.hello": { settings } }, {
-    entries: { "audio.hello": { file: "x.wav", import: { audio: settings } } },
+    entries: {
+      "audio.hello": {
+        type: "audio",
+        file: "x.wav",
+        hash: "sha256-x",
+        size: 4,
+        deps: [],
+        import: { audio: settings },
+      },
+    },
   });
   const { context, runtime, cues } = testRuntime({ clips });
   runtime.setRunning(true);

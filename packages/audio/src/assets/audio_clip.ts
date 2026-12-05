@@ -1,63 +1,20 @@
 /**
- * The value of an `audio` Asset and the manifest fields it is made from (M14 contract §4.2, §4.4,
- * ADR 0094). The manifest types mirror `@toyart/assets`' audio entry additions exactly, so a
- * manifest entry of that package is assignable to {@link AudioManifestEntryLike}.
+ * The value of an `audio` Asset and the helpers that read it from a manifest entry (M14 contract
+ * §4.4, ADR 0094). The manifest types (`AudioMime`, `AudioMeta`, `AudioImportSettings`,
+ * `AudioAlternate`) belong to `@toyart/assets` (§4.2) and are re-exported here.
  *
  * @module
  */
 
-/** The encodings the importer accepts. */
-export type AudioMime = "audio/ogg" | "audio/mpeg" | "audio/wav";
+import type {
+  AssetManifestEntry,
+  AudioAlternate,
+  AudioImportSettings,
+  AudioMeta,
+  AudioMime,
+} from "@toyart/assets";
 
-/** Read from the file headers by the importer. */
-export interface AudioMeta {
-  readonly mime: AudioMime;
-  readonly durationS: number;
-  readonly sampleRate: number;
-  readonly channels: 1 | 2;
-}
-
-/** Hand-written in the sidecar's `import.audio`; copied to the manifest. All optional. */
-export interface AudioImportSettings {
-  /** Default "sfx". */
-  readonly bus?: "music" | "sfx" | "ui" | "ambience" | "voice";
-  /** Default false (music: true). */
-  readonly loop?: boolean;
-  readonly loopStartS?: number;
-  readonly loopEndS?: number;
-  /** 20..300. */
-  readonly bpm?: number;
-  /** Default 4. */
-  readonly beatsPerBar?: number;
-  /** Used when loopStartS is absent and bpm is set. */
-  readonly loopStartBar?: number;
-  readonly loopEndBar?: number;
-  /** -60..12, default 0. */
-  readonly volumeDb?: number;
-  /** Fraction 0..0.5, default 0. */
-  readonly pitchJitter?: number;
-  /** 0..12, default 0. */
-  readonly volumeJitterDb?: number;
-  /** 1..32, default DEFAULT_SOUND_MAX_VOICES (8). */
-  readonly maxVoices?: number;
-  /** 0..255, default by bus. */
-  readonly priority?: number;
-  /** Caption String Table key. */
-  readonly caption?: string;
-  /** Speaker String Table key (speech). */
-  readonly speaker?: string;
-  /** Default: "speech" on bus voice, else "sound". */
-  readonly captionKind?: "speech" | "sound";
-}
-
-/** Another encoding of the same sound (same directory and stem). */
-export interface AudioAlternate {
-  /** Imported file, like the entry's `file`. */
-  readonly file: string;
-  readonly hash: string;
-  readonly size: number;
-  readonly mime: AudioMime;
-}
+export type { AudioAlternate, AudioImportSettings, AudioMeta, AudioMime };
 
 /** An `audio` Asset's value: the chosen encoding's bytes plus metadata (ADR 0094). */
 export interface AudioClip {
@@ -68,17 +25,6 @@ export interface AudioClip {
   readonly mime: AudioMime;
   readonly meta: AudioMeta | null;
   readonly settings: AudioImportSettings;
-}
-
-/**
- * The manifest entry fields the audio loader reads, structurally (fields typed loosely so the
- * assets package's `AssetManifestEntry` is assignable before and after it gains audio fields).
- */
-export interface AudioManifestEntryLike {
-  readonly file: string;
-  readonly alternates?: readonly { readonly file: string; readonly mime?: string }[];
-  readonly meta?: unknown;
-  readonly import?: unknown;
 }
 
 const MIMES: Readonly<Record<string, AudioMime>> = {
@@ -99,14 +45,15 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 /** The entry's `import.audio` settings (empty when absent). */
-export function audioSettingsOf(entry: AudioManifestEntryLike): AudioImportSettings {
-  const settings = isRecord(entry.import) ? entry.import.audio : undefined;
+export function audioSettingsOf(entry: AssetManifestEntry): AudioImportSettings {
+  const block: unknown = entry.import;
+  const settings = isRecord(block) ? block.audio : undefined;
   return isRecord(settings) ? settings as AudioImportSettings : {};
 }
 
 /** The entry's audio metadata, or null when the entry has none (or another type's). */
-export function audioMetaOf(entry: AudioManifestEntryLike): AudioMeta | null {
-  const meta = entry.meta;
+export function audioMetaOf(entry: AssetManifestEntry): AudioMeta | null {
+  const meta: unknown = entry.meta;
   return isRecord(meta) && typeof meta.durationS === "number" && typeof meta.mime === "string"
     ? meta as unknown as AudioMeta
     : null;

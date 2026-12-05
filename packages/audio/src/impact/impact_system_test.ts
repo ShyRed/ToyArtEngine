@@ -29,7 +29,7 @@ Deno.test("an impact plays the Surface sound, louder for a harder hit", () => {
   const block = spawnRaw(world, { transform: {}, impactSound: {} });
   families[block.id] = "wood";
   impacts.handle(world, [hit(floor, block, 10)], bodies);
-  core.fakeContext.currentTime = 1;
+  core.fakeContext.setTime(1);
   impacts.handle(world, [], bodies);
   impacts.handle(world, [hit(floor, block, 60)], bodies);
   assertEquals(core.plays.length, 2);
@@ -71,15 +71,15 @@ Deno.test("the per-Entity cooldown holds back a quick second impact", () => {
   const wall = spawnRaw(world, { transform: {} });
   const toy = spawnRaw(world, { transform: {}, impactSound: { cooldownMs: 90 } });
   impacts.handle(world, [hit(floor, toy, 20)], bodies);
-  core.fakeContext.currentTime = 0.05;
+  core.fakeContext.setTime(0.05);
   impacts.handle(world, [hit(wall, toy, 20)], bodies);
   assertEquals(core.plays.length, 1, "inside the cooldown");
-  core.fakeContext.currentTime = 0.2;
+  core.fakeContext.setTime(0.2);
   impacts.handle(world, [hit(floor, toy, 1)], bodies);
   impacts.handle(world, [hit(floor, toy, 20)], bodies);
   assertEquals(core.plays.length, 2);
   // Two contacts of one Entity in one Tick: one sound.
-  core.fakeContext.currentTime = 1;
+  core.fakeContext.setTime(1);
   impacts.handle(world, [], bodies);
   impacts.handle(world, [hit(floor, toy, 20), hit(wall, toy, 30)], bodies);
   assertEquals(core.plays.length, 3);

@@ -8,7 +8,7 @@
 
 import type { SfxPreset } from "@toyart/procgen";
 import { SHIPPED_SFX_PRESETS, validateSfxPreset } from "@toyart/procgen/sfx";
-import { soundSourceErrors } from "./synth_errors.ts";
+import { audioErrors } from "../audio_errors.ts";
 
 /** The shipped and Game SFX Presets by name. */
 export class SfxPresetRegistry {
@@ -30,7 +30,7 @@ export class SfxPresetRegistry {
   define(preset: SfxPreset): void {
     const valid = validateSfxPreset(preset);
     if (Object.hasOwn(this.#shipped, valid.name)) {
-      throw soundSourceErrors.sfxPresetClash({ name: valid.name });
+      throw audioErrors.sfxPresetClash({ name: valid.name });
     }
     const isNew = !this.#game.has(valid.name);
     this.#game.set(valid.name, valid);

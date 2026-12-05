@@ -23,6 +23,8 @@
     "@toyart/assets": "../packages/assets/mod.ts",
     "@toyart/assets/vite": "../packages/assets/vite/content_plugin.ts",
     "@toyart/audio": "../packages/audio/mod.ts",
+    "@toyart/audio/runtime": "../packages/audio/runtime.ts",
+    "@toyart/audio/testing": "../packages/audio/testing.ts",
     "@toyart/core": "../packages/core/mod.ts",
     "@toyart/core/testing": "../packages/core/testing.ts",
     "@toyart/editor": "../packages/editor/mod.ts",

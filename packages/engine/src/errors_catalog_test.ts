@@ -14,6 +14,7 @@ import type { ErrorTemplate } from "@toyart/core";
 import { coreErrors, isToyArtError } from "@toyart/core";
 import { coreErrorTemplates } from "../../core/src/errors/core_errors.ts";
 import { animationErrorTemplates } from "../../animation/src/animation_errors.ts";
+import { audioErrorTemplates } from "../../audio/src/audio_errors.ts";
 import { assetsErrorTemplates } from "../../assets/src/assets_errors.ts";
 import { worldErrorTemplates } from "../../world/src/world_errors.ts";
 import { ERROR_CATALOGS } from "./catalog/error_catalogs.ts";
@@ -57,6 +58,8 @@ const CATALOGS: readonly {
   { pkg: "ui", prefix: /^TAE9[45]\d\d$/, templates: uiErrorTemplates },
   // M08 §20: the editor codes the engine raises before the editor loads (TAE9601, TAE9611).
   { pkg: "editor", prefix: /^TAE96(01|11)$/, templates: editorGateErrorTemplates },
+  // M14 §18, ADR 0095: TAE98xx belongs to audio.
+  { pkg: "audio", prefix: /^TAE98\d\d$/, templates: audioErrorTemplates },
 ];
 
 /**

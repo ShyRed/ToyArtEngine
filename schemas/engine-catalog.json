@@ -2683,6 +2683,60 @@
       "level": "warn",
       "package": "editor",
       "title": "World Map needs an Open World"
+    },
+    {
+      "code": "TAE9801",
+      "level": "warn",
+      "package": "audio",
+      "title": "Audio unavailable"
+    },
+    {
+      "code": "TAE9802",
+      "level": "error",
+      "package": "audio",
+      "title": "Not a Sound Reference"
+    },
+    {
+      "code": "TAE9803",
+      "level": "warn",
+      "package": "audio",
+      "title": "Unknown SFX Preset or feel role"
+    },
+    {
+      "code": "TAE9804",
+      "level": "error",
+      "package": "audio",
+      "title": "Music track is not an audio Asset"
+    },
+    {
+      "code": "TAE9805",
+      "level": "warn",
+      "package": "audio",
+      "title": "Audio decoding failed"
+    },
+    {
+      "code": "TAE9806",
+      "level": "error",
+      "package": "audio",
+      "title": "Unknown Mix Snapshot"
+    },
+    {
+      "code": "TAE9807",
+      "level": "error",
+      "package": "audio",
+      "title": "SFX Preset name clashes with a shipped preset"
+    },
+    {
+      "code": "TAE9808",
+      "level": "warn",
+      "package": "audio",
+      "title": "AudioWorklet unavailable"
+    },
+    {
+      "code": "TAE9809",
+      "level": "warn",
+      "package": "audio",
+      "title": "Invalid audio option"
     }
   ],
   "events": [

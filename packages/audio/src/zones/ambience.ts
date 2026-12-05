@@ -9,7 +9,6 @@
  */
 
 import {
-  type ComponentName,
   deriveSeed,
   type Entity,
   type Query,
@@ -21,8 +20,6 @@ import type { AudioRuntimeCore, BedChannel } from "../runtime/runtime_types.ts";
 import {
   type AmbienceEmitterData,
   type AmbienceZoneData,
-  queryByName,
-  readComponent,
   stableIdOf,
   type TransformData,
 } from "../sources/component_reads.ts";
@@ -68,6 +65,8 @@ interface ZoneState {
   bed: string;
   channel: BedChannel | null;
   loading: boolean;
+  /** The bed that failed to load (not retried until the zone names another bed), or "". */
+  failedBed: string;
   targetDb: number;
   silentSinceS: number;
   readonly emitters: EmitterState[];
@@ -80,7 +79,7 @@ export class Ambience {
   readonly #states: ZoneState[] = [];
   readonly #byId = new Map<number, ZoneState>();
   #world: World | null = null;
-  #query: Query<ComponentName> | null = null;
+  #query: Query<"ambienceZone" | "transform"> | null = null;
   #frame = 0;
   #weights = new Float64Array(8);
   #eligible = new Uint8Array(8);
@@ -112,8 +111,8 @@ export class Ambience {
     const entities = query.entities;
     for (let i = 0; i < count; i++) {
       const entity = entities[i];
-      const zone = readComponent<AmbienceZoneData>(entity, "ambienceZone")!;
-      const transform = readComponent<TransformData>(entity, "transform")!;
+      const zone = entity.ambienceZone!;
+      const transform: TransformData = entity.transform!;
       const state = this.#stateOf(entity);
       state.frame = frame;
       writeZoneWeight(this.#weights, i, zone, transform.position, transform.rotation, listener);
@@ -129,7 +128,7 @@ export class Ambience {
     );
     for (let i = 0; i < loud; i++) this.#byId.get(entities[this.#loudest[i]].id)!.audible = 1;
     for (let i = 0; i < count; i++) {
-      const zone = readComponent<AmbienceZoneData>(entities[i], "ambienceZone")!;
+      const zone = entities[i].ambienceZone!;
       const state = this.#byId.get(entities[i].id)!;
       this.#updateBed(state, zone, i);
       this.#updateEmitters(state, zone, i, listener);
@@ -157,7 +156,9 @@ export class Ambience {
     const level = weight > 0 ? Math.max(BED_SILENCE_DB, 20 * Math.log10(weight)) : BED_SILENCE_DB;
     const target = state.audible === 1 ? zone.bedVolumeDb + level : BED_SILENCE_DB;
     if (state.channel === null) {
-      if (state.audible === 1 && !state.loading) this.#startBed(state, target);
+      if (state.audible === 1 && !state.loading && state.failedBed !== state.bed) {
+        this.#startBed(state, target);
+      }
       return;
     }
     if (Math.abs(target - state.targetDb) > BED_VOLUME_EPSILON_DB) {
@@ -176,7 +177,10 @@ export class Ambience {
   #startBed(state: ZoneState, target: number): void {
     const bed = state.bed;
     const source = this.#bedBuffer(bed);
-    if (source === null) return;
+    if (source === null) {
+      state.failedBed = bed;
+      return;
+    }
     const begin = (buffer: AudioBuffer): void => {
       state.loading = false;
       // The zone may have left or changed its bed while the buffer loaded.
@@ -193,6 +197,7 @@ export class Ambience {
       state.loading = true;
       source.then(begin, (error: unknown) => {
         state.loading = false;
+        state.failedBed = bed;
         this.#core.log.warn(`Ambience Bed "${bed}" could not load: ${error}`);
       });
     } else {
@@ -283,6 +288,7 @@ export class Ambience {
         bed: "",
         channel: null,
         loading: false,
+        failedBed: "",
         targetDb: SILENCE_DB,
         silentSinceS: -1,
         emitters: [],
@@ -305,10 +311,10 @@ export class Ambience {
     }
   }
 
-  #queryOf(world: World): Query<ComponentName> {
+  #queryOf(world: World): Query<"ambienceZone" | "transform"> {
     if (world !== this.#world || this.#query === null) {
       this.#world = world;
-      this.#query = queryByName(world, ["ambienceZone", "transform"]);
+      this.#query = world.query({ with: ["ambienceZone", "transform"] });
     }
     return this.#query;
   }

@@ -61,7 +61,10 @@ export function checkNumber(
   problems: ProblemList,
 ): boolean {
   if (value === undefined && rule.optional === true) return true;
-  const range = `${rule.exclusiveMin === true ? "above" : "from"} ${rule.min} to ${rule.max}`;
+  // A template literal on purpose: the import scan of layering_scan_test.ts reads that keyword
+  // followed by a quote as an import specifier.
+  const lower = rule.exclusiveMin === true ? "above" : `from`;
+  const range = `${lower} ${rule.min} to ${rule.max}`;
   const kind = rule.integer === true ? "an integer" : "a number";
   if (typeof value !== "number" || !Number.isFinite(value)) {
     problems.add(path, `must be ${kind} ${range}, got ${describe(value)}`);

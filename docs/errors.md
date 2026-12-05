@@ -41,6 +41,7 @@ level "warn" are logged with their code (`getLogger(category).warn(error)`) inst
 | TAE95xx | ui: localization, Glyphs, theme (ADR 0055)                 |
 | TAE96xx | editor                                                     |
 | TAE97xx | tooling: prerequisites, Client Sync, Game build (M07)      |
+| TAE98xx | audio (ADR 0095)                                           |
 
 `packages/engine/src/errors_catalog_test.ts` keeps this file and the catalogs in sync: every code has
 exactly one `## <code> <title>` heading with its anchor, and every heading has a code.
@@ -3666,3 +3667,99 @@ and text.
   ID (M13 §17).
 - Fix: pass a sandbox Level name or Asset ID, for example
   `deno task dev --clients 2 --level openWorld`.
+
+<a id="tae9801"></a>
+
+## TAE9801 Audio unavailable
+
+- Level: warn (logged once, on the first play)
+- Factory: `audioErrors.audioUnavailable` in `@toyart/audio`
+- Raised by: `game.audio.play` (and the other play calls) in a headless Game, a browser without
+  Web Audio or a Game created with `audio: false`; every play returns 0
+- Fix: nothing for headless runs. In a browser, leave the `audio` option out (or pass `{}`).
+
+<a id="tae9802"></a>
+
+## TAE9802 Not a Sound Reference
+
+- Level: error (thrown by `game.audio.play`; logged once per Entity for `audioSource.sound`)
+- Factory: `audioErrors.notASoundReference` in `@toyart/audio`
+- Raised by: a play, `audioSource.sound`, an Ambience Zone or an `impactSound.sound` whose string is
+  not `audio.<name>`, `sfx.<presetName>` or `feel.<role>` (M14 §4.1)
+- Fix: use one of the three forms, for example `"audio.garden-music"`, `"sfx.boing"` or
+  `"feel.jump"`.
+
+<a id="tae9803"></a>
+
+## TAE9803 Unknown SFX Preset or feel role
+
+- Level: warn (the sound is skipped)
+- Factory: `audioErrors.unknownSfx` in `@toyart/audio`
+- Raised by: a play of `sfx.<name>` that names no shipped or Game SFX Preset, or of `feel.<role>`
+  that the active Style Preset's Audio Feel does not map; also `game.audio.sfx.render` and
+  `game.audio.synth.play` with an unknown preset
+- Fix: define the preset (`createGame({ audio: { sfxPresets } })`, `defineProject({ sfxPresets })`
+  or `game.audio.sfx.define`) or fix the name.
+
+<a id="tae9804"></a>
+
+## TAE9804 Music track is not an audio Asset
+
+- Level: error (thrown)
+- Factory: `audioErrors.musicNotAnAsset` in `@toyart/audio`
+- Raised by: `game.audio.music.play` with an `sfx.*` or `feel.*` reference
+- Fix: import the track as an `audio` Asset and play `"audio.<name>"`; play SFX with
+  `game.audio.play`.
+
+<a id="tae9805"></a>
+
+## TAE9805 Audio decoding failed
+
+- Level: warn (once per clip; its plays are skipped)
+- Factory: `audioErrors.decodeFailed` in `@toyart/audio`
+- Raised by: the runtime's decode cache when the browser cannot decode the chosen encoding of an
+  `audio` Asset; the message names the Asset ID and the browser's message
+- Fix: re-export the file, or add an alternate encoding with the same stem (OGG plus MP3) and run
+  `deno task assets:import`.
+
+<a id="tae9806"></a>
+
+## TAE9806 Unknown Mix Snapshot
+
+- Level: error (thrown)
+- Factory: `audioErrors.unknownSnapshot` in `@toyart/audio`
+- Raised by: `game.audio.mixer.setSnapshot` with a name no shipped or defined Mix Snapshot has
+- Fix: use `pause` or `underwater`, or define the snapshot first (`createGame({ audio: { snapshots } })`
+  or `mixer.defineSnapshot`).
+
+<a id="tae9807"></a>
+
+## TAE9807 SFX Preset name clashes with a shipped preset
+
+- Level: error (thrown by `game.audio.sfx.define`; logged for `sfxPresets` options)
+- Factory: `audioErrors.sfxPresetClash` in `@toyart/audio`
+- Raised by: defining a Game SFX Preset with the name of a shipped one (shipped presets cannot be
+  replaced, so every Game hears the same `sfx.<name>`)
+- Fix: rename the Game preset, for example `boingTweak`.
+
+<a id="tae9808"></a>
+
+## TAE9808 AudioWorklet unavailable
+
+- Level: warn (logged once)
+- Factory: `audioErrors.workletUnavailable` in `@toyart/audio`
+- Raised by: the SFX renderer when the toy-synth AudioWorklet is missing or its module fails to load
+  (`addModule` rejects); SFX Variants then render on the main thread, at most one per Frame. Not
+  raised when `audio: { synthWorklet: false }` asks for the fallback
+- Fix: serve the page over HTTPS or localhost and allow `'self'` scripts so
+  `packages/audio/worklet/toy-synth-processor.js` loads; or pass `audio: { synthWorklet: false }`.
+
+<a id="tae9809"></a>
+
+## TAE9809 Invalid audio option
+
+- Level: warn (the default is used)
+- Factory: `audioErrors.invalidAudioOption` in `@toyart/audio`
+- Raised by: `createGame({ audio })` (Plugin "audio") for an option outside its range, for example
+  `maxVoices` above 63; the message names the option, the value and what it must be
+- Fix: pass a value in range, or leave the option out.
