@@ -1,7 +1,7 @@
 {
   "$schema": "../../../schemas/style-preset.schema.json",
   "id": "storybook",
-  "version": 1,
+  "version": 2,
   "palette": {
     "slots": {
       "sky-top": "#4FB3FF",
@@ -585,7 +585,22 @@
       "ui": 0,
       "ambience": -3
     },
-    "musicStyle": "bouncy-meadow"
+    "musicStyle": "bouncy-meadow",
+    "listener": "cameraPlane",
+    "stereoWidth": 0.5,
+    "sfx": {
+      "pitchSemitones": 0,
+      "roles": {
+        "jump": "sfx.boing",
+        "land": "sfx.pop",
+        "footstep": "sfx.woodClack",
+        "pickup": "sfx.plink",
+        "bump": "sfx.bonk",
+        "hurt": "sfx.hurt",
+        "uiConfirm": "sfx.uiClick",
+        "uiHover": "sfx.uiTick"
+      }
+    }
   },
   "ui": {
     "radius": {

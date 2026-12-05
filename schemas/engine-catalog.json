@@ -991,10 +991,12 @@
     },
     {
       "type": "stylePreset",
-      "formatVersion": 1,
+      "formatVersion": 2,
       "assetType": "data",
       "fileSuffix": ".stylepreset.json",
-      "migrations": [],
+      "migrations": [
+        "Style Preset version 2: Audio Feel gains listener, stereoWidth, sfx.pitchSemitones and sfx.roles (Diorama values)."
+      ],
       "schema": null
     },
     {
