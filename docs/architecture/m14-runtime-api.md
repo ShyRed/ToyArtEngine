@@ -1211,6 +1211,7 @@ export interface AudioFeel {
 - Implementation note (C2): blending needed no code. The schema walk already decodes enums to the heaviest preset's value and treats strings as discrete fields. `@toyart/style` also exports `SFX_ROLE_SOUND`.
 - Implementation note (C2): only `stylePreset` documents migrate. A version-1 preset object passed straight to `registerPreset` is TAE4001. `upgradeStylePresetV1` is internal.
 - Implementation note (B1): `FEEL_ROLES` in `sound_ref.ts` mirrors style's `SFX_ROLES`, so the eager audio code imports nothing from style.
+- Implementation note (review fix): the engine's `FeelGlue` no longer reads `style.preset` on every version change, because that materializes the whole StylePreset each Tick of a blend. It reads the Audio Feel's numbers (and the `listener` weights) from the Style Vector. A change after 6 quiet Frames (a `style.set`, a layer push) is forwarded at once. While style keeps changing (a transition, a layer fade, a Style Zone blend), the feel is forwarded at most every 6 Frames (`FEEL_THROTTLE_FRAMES`, about 100 ms) and only when one of those numbers moved. Once the blend has been quiet for 6 Frames its final feel is forwarded. A feel equal to the last one forwarded is not sent again. A blend that leaves the Audio Feel alone allocates nothing (`audio_glue_alloc_test.ts`).
 
 ---
 
