@@ -49,6 +49,12 @@ export interface AudioResource extends AudioApi {
   readonly runtime: AudioRuntimeHandle | null;
   /** Hands over the loaded `@toyart/audio/runtime` module (see `runtime_handle.ts`). */
   attach(module: AudioRuntimeFactory): void;
+  /**
+   * The runtime module could not be loaded: audio becomes unavailable for `reason` (`state`
+   * `"unavailable"`, `ready` and pending `preload()` calls resolve, pending loops are dropped and
+   * the next `play()` warns TAE9801 once). No-op after {@link attach}.
+   */
+  fail(reason: string): void;
   /** Engine glue: the Listener pose of this Frame (kept until the runtime exists). */
   setListenerPose(pose: ListenerPose): void;
   /** Engine glue: the renderer's Quality level. */
@@ -108,12 +114,14 @@ export class AudioFacade implements AudioResource {
   #quality: AudioQualityLevel | null = null;
   #feel: ResolvedAudioFeel | null = null;
   #warnedUnavailable = false;
+  #unavailableReason: string;
 
   constructor(lifecycle: AudioLifecycle, options: AudioOptions, setup: AudioFacadeSetup) {
     this.#lifecycle = lifecycle;
     this.#options = options;
     this.#setup = setup;
     this.#log = setup.log ?? getLogger("audio");
+    this.#unavailableReason = setup.unavailableReason;
     this.ready = new Promise((resolve) => this.#resolveReady = resolve);
     const arrived = new Promise<AudioRuntimeHandle>((resolve) => this.#resolveArrived = resolve);
     const runtime = () => this.#runtime;
@@ -152,11 +160,20 @@ export class AudioFacade implements AudioResource {
     this.#createRuntime();
   }
 
+  fail(reason: string): void {
+    if (this.#factory !== null || !this.available) return;
+    this.#unavailableReason = reason;
+    this.#lifecycle.fail();
+    this.#pendingLoops.clear();
+    this.#pendingPreload.length = 0;
+    this.#resolveReady();
+  }
+
   play(sound: SoundRef, options: PlayOptions = {}): SoundId {
     if (!this.available) {
       if (!this.#warnedUnavailable) {
         this.#warnedUnavailable = true;
-        this.#log.warn(audioErrors.audioUnavailable({ reason: this.#setup.unavailableReason }));
+        this.#log.warn(audioErrors.audioUnavailable({ reason: this.#unavailableReason }));
       }
       return 0;
     }

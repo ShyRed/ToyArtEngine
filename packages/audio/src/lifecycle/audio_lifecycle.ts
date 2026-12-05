@@ -41,6 +41,7 @@ export class AudioLifecycle {
   #gesturesInstalled = false;
   #started = false;
   #disposed = false;
+  #failed = false;
 
   /** `environment` null (or without `createContext`) = unavailable forever. */
   constructor(environment: AudioLifecycleEnvironment | null) {
@@ -52,7 +53,7 @@ export class AudioLifecycle {
 
   /** False when audio can never run in this environment. */
   get available(): boolean {
-    return this.#environment !== null;
+    return this.#environment !== null && !this.#failed;
   }
 
   /** The current state. */
@@ -92,6 +93,24 @@ export class AudioLifecycle {
     this.#update();
   }
 
+  /**
+   * Audio can no longer run (the runtime module failed to load): the state becomes `unavailable`,
+   * gestures no longer unlock, and a context already created is closed. No-op once the runtime is
+   * ready.
+   */
+  fail(): void {
+    if (this.#failed || this.#runtimeReady || this.#environment === null) return;
+    this.#failed = true;
+    this.#removeGestures();
+    this.#contextListeners.clear();
+    const context = this.#context;
+    if (context !== null) {
+      context.removeEventListener("statechange", this.#onStateChange);
+      context.close().catch(() => {});
+    }
+    this.#setState("unavailable");
+  }
+
   /** Removes every listener (the context is left to its owner). */
   dispose(): void {
     if (this.#disposed) return;
@@ -109,7 +128,7 @@ export class AudioLifecycle {
 
   #onGesture = (): void => {
     const environment = this.#environment;
-    if (environment === null || this.#disposed || this.#hidden()) return;
+    if (environment === null || this.#disposed || this.#failed || this.#hidden()) return;
     if (this.#context === null) {
       let context: AudioContext;
       try {
@@ -134,7 +153,7 @@ export class AudioLifecycle {
 
   #onVisibility = (): void => {
     const context = this.#context;
-    if (context === null || this.#disposed) return;
+    if (context === null || this.#disposed || this.#failed) return;
     if (this.#hidden()) {
       context.suspend().catch(() => {});
     } else {
@@ -149,7 +168,7 @@ export class AudioLifecycle {
 
   #update(): void {
     const context = this.#context;
-    if (context === null || this.#disposed) return;
+    if (context === null || this.#disposed || this.#failed) return;
     const contextState = context.state as string;
     let next: AudioState;
     if (this.#hidden()) next = "suspended";

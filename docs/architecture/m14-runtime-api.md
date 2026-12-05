@@ -280,6 +280,7 @@ export interface AudioLifecycleEnvironment {
 
 - Implementation note (B1): before the runtime exists, only plays with `loop: true` get a pending id (SoundId slot 63 is reserved for these); other plays return 0. A `preload()` called before the runtime resolves once the runtime module has loaded; the loading and rendering happen at the unlock.
 - Implementation note (B1): the engine-glue methods (`attach`, `setListenerPose`, `setQuality`, `setFeel`, `applySettings`, `handleImpacts`) live on the `audio` Resource (`AudioResource`) and are buffered until the runtime exists.
+- Implementation note (review fix): when the lazy runtime `import()` rejects (a stale hashed chunk after a deploy, offline), the engine calls `AudioResource.fail(reason)`. Audio becomes unavailable: `state` is `"unavailable"` (also when the first gesture already moved it to `"starting"`), `available` is false, `ready` and pending `preload()` calls resolve, pending loops are dropped, a context already created is closed, gestures no longer unlock, and the next `play()` warns TAE9801 once with the reason. There is no retry; a reload loads the runtime again.
 
 ---
 

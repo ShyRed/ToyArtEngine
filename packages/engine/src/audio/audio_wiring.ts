@@ -25,7 +25,12 @@ import {
   isToyArtError,
   type World,
 } from "@toyart/core";
-import { AUDIO_SYSTEM_LABEL, type AudioResource, createAudioLoader } from "@toyart/audio";
+import {
+  AUDIO_SYSTEM_LABEL,
+  type AudioResource,
+  type AudioRuntimeFactory,
+  createAudioLoader,
+} from "@toyart/audio";
 import type { QualityLevel } from "@toyart/render";
 import "@toyart/physics"; // the contactImpact event type
 import type { AudioSettingsTargets } from "../settings/apply_audio_settings.ts";
@@ -112,13 +117,21 @@ export class AudioGlue {
     return audio.onCaption((cue) => this.captions.handle(cue));
   }
 
-  /** Plugin load: starts loading the lazy audio entry (not awaited) when audio is available. */
-  startRuntime(world: World): void {
+  /**
+   * Plugin load: starts loading the lazy audio entry (not awaited) when audio is available. When
+   * the import rejects (a stale hashed chunk after a deploy, offline), audio becomes unavailable
+   * so `ready` and pending `preload()` calls settle instead of waiting forever.
+   */
+  startRuntime(world: World, load: () => Promise<AudioRuntimeFactory> = loadAudioLazy): void {
     const audio = this.#audio(world);
     if (audio === null || !audio.available) return;
-    loadAudioLazy().then(
+    load().then(
       (module) => audio.attach(module),
-      (error) => log.warn(isToyArtError(error) ? error : `audio runtime failed to load: ${error}`),
+      (error) => {
+        log.warn(isToyArtError(error) ? error : `audio runtime failed to load: ${error}`);
+        const message = error instanceof Error ? error.message : String(error);
+        audio.fail(`the audio runtime failed to load (${message})`);
+      },
     );
   }
 
