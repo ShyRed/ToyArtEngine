@@ -99,10 +99,18 @@ export function clearOwned(world: World, state: ReplicationState): void {
   state.sendCursor = 0;
 }
 
-/** Sends again what a fresh server baseline needs, for every owned Entity. */
+/**
+ * Sends again what a fresh server baseline needs, for every owned Entity (a Welcome: a new or
+ * resumed connection). The next update carries the teleport hint: the server holds the last pose it
+ * accepted, and updates sent on the dropped connection may be lost, so the client cannot know how
+ * far the Entity moved since. Without the hint, a teleport around a resume (a slow page drops its
+ * connection to resync while the new place's Chunks arrive) was corrected back (TAE8907) and the
+ * Player Character fell where no Chunk was built.
+ */
 export function resetOwnedBaseline(state: ReplicationState): void {
   for (const owned of state.owned.values()) {
     owned.hasLastPosition = false;
+    owned.teleportNext = true;
     resendOwnedDeltas(owned);
   }
 }
