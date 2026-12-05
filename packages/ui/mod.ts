@@ -49,6 +49,14 @@ export type { FocusGroup, FocusGroupOptions } from "./src/screens/focus_group.ts
 export type { DialogAction, DialogOptions } from "./src/widgets/dialog.ts";
 export type { SpeechHandle, SpeechOptions } from "./src/widgets/speech.ts";
 export type { ToastHandle, ToastOptions, UiToasts } from "./src/widgets/toasts.ts";
+export type {
+  SoundCue,
+  SoundCuesWidget,
+  SubtitleLine,
+  SubtitleOptions,
+  SubtitlesWidget,
+} from "./src/widgets/caption_widget_types.ts";
+export { DEFAULT_SUBTITLE_OPTIONS } from "./src/widgets/lazy_caption_widgets.ts";
 export type { LoadingScreenFactory, LoadingView } from "./src/widgets/loading_screen.ts";
 export type { HudWidget, HudWidgetOptions } from "./src/widgets/hud/hud_widget.ts";
 export { hudCounter } from "./src/widgets/hud/hud_counter.ts";

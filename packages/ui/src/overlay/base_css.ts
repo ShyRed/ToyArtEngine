@@ -191,7 +191,44 @@ ${O} .toy-stepper__value { flex: 1; text-align: center; font-weight: 700; }
 ${O} :focus-visible, ${O} .toy-focus-ring:focus { outline: 3px solid var(--toy-color-focus); outline-offset: 3px; transition: none; }
 `;
 
-const REDUCED_MOTION = `${O}[data-toy-reduce-motion="true"] .toy-screen[data-toy-state="entering"],
+/** Subtitles (`ui.subtitles`) and Sound Cue Indicators (`ui.soundCues`), M14 §14.2, §14.3. */
+const CAPTIONS = `${O} .toy-subtitles {
+  --toy-subtitle-bg-opacity: 0.6; --toy-subtitle-scale: 1.35;
+  display: flex; flex-direction: column; align-items: center; gap: 0.25em; max-width: min(40rem, 100%);
+  font-size: calc(var(--toy-text-min) * var(--toy-subtitle-scale)); line-height: 1.35; text-align: center;
+}
+${O} [data-toy-slot] > .toy-subtitles { pointer-events: none; }
+${O} .toy-subtitles--small { --toy-subtitle-scale: 1; }
+${O} .toy-subtitles--large { --toy-subtitle-scale: 1.75; }
+${O} .toy-subtitles__line {
+  padding: 0.1em 0.5em; border-radius: var(--toy-radius-s, 6px); color: #fff; text-shadow: 0 1px 2px #000;
+  background: rgb(0 0 0 / var(--toy-subtitle-bg-opacity)); animation: toy-subtitle-in 180ms ease-out both;
+}
+${O} .toy-subtitles__line--sound { font-style: italic; }
+${O} .toy-subtitles__speaker { font-weight: 700; margin-right: 0.3em; }
+${O} .toy-subtitles [hidden], ${O} .toy-sound-cue[hidden] { display: none; }
+@keyframes toy-subtitle-in { from { opacity: 0; transform: translateY(0.4em); } to { opacity: 1; transform: none; } }
+${O} .toy-sound-cues { position: absolute; inset: 0; pointer-events: none; }
+${O} .toy-sound-cue {
+  position: absolute; left: var(--toy-cue-x, 50%); top: var(--toy-cue-y, 8%); transform: translate(-50%, -50%);
+  display: flex; flex-direction: column; align-items: center; gap: 0.2rem; transition: opacity 300ms ease-out;
+}
+${O} .toy-sound-cue[data-toy-state="leaving"] { opacity: 0; }
+${O} .toy-sound-cue__arrow {
+  width: 0; height: 0; border: solid transparent; border-width: 0 0.7em 1.1em;
+  border-bottom-color: var(--toy-color-primary, #ff7b6b); transform: rotate(var(--toy-cue-angle, 0deg));
+  filter: drop-shadow(0 2px 0 var(--toy-color-text, #2b2457));
+}
+${O} .toy-sound-cue__label {
+  font-weight: 700; padding: 0.1em 0.5em; border-radius: 999px;
+  background: var(--toy-color-panel); color: var(--toy-color-text);
+}
+`;
+
+const REDUCED_MOTION =
+  `${O}[data-toy-reduce-motion="true"] .toy-subtitles__line { animation: toy-fade-in 120ms linear both; }
+${O}[data-toy-reduce-motion="true"] .toy-sound-cue { transition: none; }
+${O}[data-toy-reduce-motion="true"] .toy-screen[data-toy-state="entering"],
 ${O}[data-toy-reduce-motion="true"] .toy-screen[data-toy-state="active"] { animation: toy-fade-in 120ms linear both; }
 ${O}[data-toy-reduce-motion="true"] .toy-screen[data-toy-state="leaving"] { animation: toy-fade-out 120ms linear both; }
 ${O}[data-toy-reduce-motion="true"] .toy-button:hover, ${O}[data-toy-reduce-motion="true"] .toy-icon-button:hover { transform: none; }
@@ -199,4 +236,4 @@ ${O}[data-toy-reduce-motion="true"] .toy-button, ${O}[data-toy-reduce-motion="tr
 `;
 
 /** The base style sheet of the Overlay (text of one `<style>` element). */
-export const BASE_CSS: string = ROOT + LAYERS + SURFACES + CONTROLS + REDUCED_MOTION;
+export const BASE_CSS: string = ROOT + LAYERS + SURFACES + CONTROLS + CAPTIONS + REDUCED_MOTION;
