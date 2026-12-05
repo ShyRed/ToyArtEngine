@@ -23,6 +23,7 @@ import {
   sidecarFileOf,
 } from "@toyart/assets";
 import type { ToyArtError, ValidationProblem } from "@toyart/core";
+import { audioImportErrors } from "../../packages/assets/src/audio_import_errors.ts";
 import type { BinaryType } from "./classify_content.ts";
 import { audioExtensionOf } from "./import_audio.ts";
 
@@ -108,7 +109,7 @@ function checkAudioSettings(file: string, raw: unknown): void {
   if (typeof settings !== "object" || settings === null || !("audio" in settings)) return;
   const problems = audioImportSettingsProblems(settings.audio, "import.audio");
   if (problems.length > 0) {
-    throw assetsErrors.invalidAudioImportSettings({ file, count: problems.length }, problems);
+    throw audioImportErrors.invalidAudioImportSettings({ file, count: problems.length }, problems);
   }
 }
 

@@ -8,11 +8,11 @@ Guide for Game Developers: [docs/audio.md](../../docs/audio.md); the sandbox sou
 
 ## Entry points
 
-| Import                  | Loaded            | What                                                                                                                  |
-| ----------------------- | ----------------- | --------------------------------------------------------------------------------------------------------------------- |
-| `@toyart/audio`         | eager             | Types, Sound References, the five Components, the clip loader, the lifecycle, the facade and `createAudioPlugin`      |
-| `@toyart/audio/runtime` | lazy (first play) | `createAudioRuntime`: mixer, voice pool, spatial update, music, decode cache; the `AudioRuntimeCore` seam for sources |
-| `@toyart/audio/testing` | tests only        | `createFakeAudioContext` (records nodes, connections and param automation) and `createFakeLifecycleEnvironment`       |
+| Import                  | Loaded            | What                                                                                                                                                                             |
+| ----------------------- | ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `@toyart/audio`         | eager             | Types, Sound References, the five Components, the clip loader, the lifecycle, the facade and `createAudioPlugin`                                                                 |
+| `@toyart/audio/runtime` | lazy (first play) | `createAudioRuntime`: mixer, voice pool, spatial update, music, decode cache; the `AudioRuntimeCore` seam for sources; `audioRuntimeErrors` (TAE9803, TAE9805, TAE9807, TAE9808) |
+| `@toyart/audio/testing` | tests only        | `createFakeAudioContext` (records nodes, connections and param automation) and `createFakeLifecycleEnvironment`                                                                  |
 
 `mod.ts` never imports runtime code statically. The facade (`world.resource("audio")`) works
 before the runtime exists: settings, mixer values, music requests and looping plays are kept and

@@ -24,7 +24,7 @@ import {
 } from "../synth/offline_render.ts";
 import { SfxCache } from "../synth/sfx_cache.ts";
 import { SfxPresetRegistry } from "../synth/sfx_presets.ts";
-import { audioErrors } from "../audio_errors.ts";
+import { audioRuntimeErrors } from "../audio_runtime_errors.ts";
 import { LiveSynth } from "../synth/synth_node.ts";
 import { Ambience } from "../zones/ambience.ts";
 import { ReverbZones } from "../zones/reverb_zones.ts";
@@ -74,7 +74,9 @@ export function createSoundSourcesWith(
     render: (name, renderOptions = {}) => {
       const preset = presets.get(name);
       if (preset === null) {
-        return Promise.reject(audioErrors.unknownSfx({ ref: `sfx.${name}`, candidates: [] }));
+        return Promise.reject(
+          audioRuntimeErrors.unknownSfx({ ref: `sfx.${name}`, candidates: [] }),
+        );
       }
       const seed = renderOptions.seed ?? sfxVariantSeed(name, 0);
       const sampleRate = renderOptions.sampleRate ?? core.context.sampleRate;

@@ -11,7 +11,7 @@ import type { Logger } from "@toyart/core";
 import type { SfxPreset, SfxVariation } from "@toyart/procgen";
 import { sfxLength, validateRenderOptions } from "@toyart/procgen/sfx";
 import { MainThreadRenderer } from "./main_thread_render.ts";
-import { audioErrors } from "../audio_errors.ts";
+import { audioRuntimeErrors } from "../audio_runtime_errors.ts";
 import { TOY_SYNTH_PROCESSOR_NAME, type ToySynthRenderOptions } from "./toy_synth_core.ts";
 import { TOY_SYNTH_PROCESSOR_URL } from "./worklet_url.ts";
 
@@ -172,6 +172,6 @@ export class SfxRenderer {
     this.#worklet = false;
     if (this.#warned) return;
     this.#warned = true;
-    this.#log.warn(audioErrors.workletUnavailable({ reason }));
+    this.#log.warn(audioRuntimeErrors.workletUnavailable({ reason }));
   }
 }

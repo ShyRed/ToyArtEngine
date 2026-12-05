@@ -13,7 +13,7 @@ import {
   DEFAULT_SOUND_MAX_VOICES,
   SFX_VARIANTS,
 } from "../audio_constants.ts";
-import { audioErrors } from "../audio_errors.ts";
+import { audioRuntimeErrors } from "../audio_runtime_errors.ts";
 import type { PlayOptions, SoundRef } from "../audio_types.ts";
 import { type ParsedSoundRef, parseSoundRef, tryParseSoundRef } from "../sound_ref.ts";
 import { playJitter, semitonesToRate } from "../voices/jitter.ts";
@@ -135,7 +135,7 @@ export class SoundResolver {
     if (target === null || target.kind === "feel") {
       this.#warnOnce(
         sound,
-        () => audioErrors.unknownSfx({ ref: sound, candidates: Object.keys(roles) }),
+        () => audioRuntimeErrors.unknownSfx({ ref: sound, candidates: Object.keys(roles) }),
       );
       return null;
     }
@@ -148,7 +148,11 @@ export class SoundResolver {
     if (preset === null) {
       this.#warnOnce(
         `sfx.${name}`,
-        () => audioErrors.unknownSfx({ ref: `sfx.${name}`, candidates: [...sources.sfx.names()] }),
+        () =>
+          audioRuntimeErrors.unknownSfx({
+            ref: `sfx.${name}`,
+            candidates: [...sources.sfx.names()],
+          }),
       );
       return null;
     }

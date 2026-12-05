@@ -13,6 +13,7 @@ import * as runtimeModule from "@toyart/audio/runtime";
 import { createFakeLifecycleEnvironment } from "@toyart/audio/testing";
 import { createGame } from "../create_game.ts";
 import { resolveGameAudioOptions } from "../resolve_options.ts";
+import { loadAudioLazy } from "./audio_lazy_types.ts";
 import { AudioGlue } from "./audio_wiring.ts";
 import { defineProject } from "../project.ts";
 import type { SfxPreset } from "@toyart/procgen";
@@ -82,8 +83,13 @@ Deno.test("project sfxPresets come before createGame's", () => {
   assertEquals(resolveGameAudioOptions({}), {});
 });
 
-/** A browser Game (never started) whose audio runs on the fake environment. */
-function browserGame(quality: "low" | "high" = "high") {
+/**
+ * A browser Game (never started) whose audio runs on the fake environment. The lazy audio entry
+ * is loaded first, as `startRuntime` does before it attaches the runtime (the Listener glue comes
+ * from it).
+ */
+async function browserGame(quality: "low" | "high" = "high") {
+  await loadAudioLazy();
   const environment = createFakeLifecycleEnvironment();
   const game = createGame({
     container: "#game",
@@ -104,8 +110,8 @@ function assertVec(actual: Readonly<Vec3>, expected: Vec3): void {
   assertAlmostEquals(actual.z, expected.z, 1e-9);
 }
 
-Deno.test("the browser glue forwards Quality, Audio Feel and the Listener pose each Frame", () => {
-  const { game, audio } = browserGame("low");
+Deno.test("the browser glue forwards Quality, Audio Feel and the Listener pose each Frame", async () => {
+  const { game, audio } = await browserGame("low");
   try {
     const player = game.world.spawn({ transform: { position: { x: 5, y: 1, z: -3 } } });
     game.world.spawn({ transform: {}, camera: { rig: "follow", follow: player.id } });
@@ -128,8 +134,8 @@ Deno.test("the browser glue forwards Quality, Audio Feel and the Listener pose e
   }
 });
 
-Deno.test("settings v2 audio reaches the mixer: Bus volumes and mono", () => {
-  const { game, audio } = browserGame();
+Deno.test("settings v2 audio reaches the mixer: Bus volumes and mono", async () => {
+  const { game, audio } = await browserGame();
   try {
     assertAlmostEquals(audio.mixer.bus("music").effectiveDb, 20 * Math.log10(0.8), 1e-6);
     game.settings.update({ audio: { volumes: { music: 0.5 }, mono: true } });
@@ -140,8 +146,8 @@ Deno.test("settings v2 audio reaches the mixer: Bus volumes and mono", () => {
   }
 });
 
-Deno.test("TAE9028 warns once per impactSound Entity whose collider has no impact events", () => {
-  const { game } = browserGame();
+Deno.test("TAE9028 warns once per impactSound Entity whose collider has no impact events", async () => {
+  const { game } = await browserGame();
   const logs = captureLogs();
   try {
     game.world.spawn({ transform: {}, impactSound: {}, collider: { impactThreshold: 0 } });

@@ -5,22 +5,23 @@
  * `indicate`, to `ui.soundCues` while `accessibility.soundCues` is on; each Frame the indicators
  * turn with their voice's listener-relative yaw.
  *
- * `ui` never imports `audio`: this router is the only place they meet. It is also the settings
- * applier's `captions` target (`SettingsCaptionsTarget`), so it knows which lines to show without
- * waking the lazily loaded widgets for lines that would be hidden anyway.
+ * `ui` never imports `audio`: this router is the only place they meet. It reads which lines show
+ * from the eager {@link CaptionSettings} (the settings applier's `captions` target), so it never
+ * wakes the lazily loaded widgets for lines that would be hidden anyway. It loads with the lazy
+ * audio entry (`audio_lazy.ts`), since caption cues only arrive once the runtime exists.
  *
  * @module
  */
 
 import type { CaptionCue } from "@toyart/audio";
-import type { SubtitleOptions, UiRuntime } from "@toyart/ui";
+import type { SubtitleOptions } from "@toyart/ui";
 import type { SettingsCaptionsTarget } from "../settings/apply_settings.ts";
+import { CaptionSettings, type CaptionUi } from "./caption_settings.ts";
+
+export type { CaptionUi } from "./caption_settings.ts";
 
 /** Indicators tracked for yaw updates (the widget shows at most 8). */
 const MAX_TRACKED_CUES = 8;
-
-/** The caption widgets the router drives (`ui.subtitles`, `ui.soundCues`). */
-export type CaptionUi = Pick<UiRuntime, "subtitles" | "soundCues">;
 
 /** Reads a voice's listener-relative yaw (`AudioRuntimeHandle.voiceYaw`); NaN once it ended. */
 export interface VoiceYawSource {
@@ -29,10 +30,7 @@ export interface VoiceYawSource {
 
 /** Routes caption cues to the widgets and keeps the indicators pointing at their voices. */
 export class CaptionRouter implements SettingsCaptionsTarget {
-  #ui: CaptionUi | null = null;
-  #speech = true;
-  #sounds = false;
-  #soundCues = false;
+  readonly #settings: CaptionSettings;
   /** Looping captioned voices whose subtitle line is showing (ended by their `durationS: 0` cue). */
   readonly #loopLines = new Set<number>();
   readonly #cueIds = new Float64Array(MAX_TRACKED_CUES);
@@ -41,9 +39,15 @@ export class CaptionRouter implements SettingsCaptionsTarget {
   #cueCount = 0;
   #oldestCue = 0;
 
-  /** The widgets to drive (the Game's `ui`). */
+  /** Routes by `settings` (the Game's eager caption settings; a fresh one by default). */
+  constructor(settings: CaptionSettings = new CaptionSettings()) {
+    this.#settings = settings;
+    settings.onSoundCuesOff = () => this.#cueCount = 0;
+  }
+
+  /** The widgets to drive (the Game's `ui`; stored in the settings). */
   attach(ui: CaptionUi): void {
-    this.#ui = ui;
+    this.#settings.attach(ui);
   }
 
   /** Sound Cue Indicators being turned each Frame. */
@@ -52,30 +56,27 @@ export class CaptionRouter implements SettingsCaptionsTarget {
   }
 
   configureSubtitles(options: SubtitleOptions): void {
-    this.#speech = options.speech;
-    this.#sounds = options.sounds;
-    this.#ui?.subtitles.configure(options);
+    this.#settings.configureSubtitles(options);
   }
 
   setSoundCues(enabled: boolean): void {
-    this.#soundCues = enabled;
-    if (!enabled) this.#cueCount = 0;
-    this.#ui?.soundCues.setEnabled(enabled);
+    this.#settings.setSoundCues(enabled);
   }
 
   /** One caption cue from `game.audio.onCaption`. */
   handle(cue: CaptionCue): void {
-    const ui = this.#ui;
+    const settings = this.#settings;
+    const ui = settings.ui;
     if (ui === null) return;
     if (cue.durationS === 0) {
       if (this.#loopLines.delete(cue.id)) ui.subtitles.end(cue.id);
       // Also untracked ids: the widget may still show an indicator the router stopped tracking
       // (ending an unknown id is a no-op there).
       this.#untrack(cue.id);
-      if (this.#soundCues) ui.soundCues.end(cue.id);
+      if (settings.soundCues) ui.soundCues.end(cue.id);
       return;
     }
-    if (cue.kind === "speech" ? this.#speech : this.#sounds) {
+    if (cue.kind === "speech" ? settings.speech : settings.sounds) {
       ui.subtitles.show({
         id: cue.id,
         kind: cue.kind,
@@ -85,7 +86,7 @@ export class CaptionRouter implements SettingsCaptionsTarget {
       });
       if (cue.durationS === Infinity) this.#loopLines.add(cue.id);
     }
-    if (this.#soundCues && cue.indicate && cue.yaw !== null) {
+    if (settings.soundCues && cue.indicate && cue.yaw !== null) {
       ui.soundCues.show({ id: cue.id, yaw: cue.yaw, label: cue.text, durationS: cue.durationS });
       this.#track(cue.id, cue.durationS === Infinity);
     }
@@ -97,7 +98,7 @@ export class CaptionRouter implements SettingsCaptionsTarget {
    * Allocation-free.
    */
   updateYaws(voices: VoiceYawSource): void {
-    const ui = this.#ui;
+    const ui = this.#settings.ui;
     if (ui === null) return;
     let index = 0;
     while (index < this.#cueCount) {

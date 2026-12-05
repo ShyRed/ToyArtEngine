@@ -13,7 +13,9 @@ import { hashSamples, renderSfx, SHIPPED_SFX_PRESETS } from "@toyart/procgen/sfx
 import type { AutomationHost } from "../automation.ts";
 import type { GameBase } from "../game.ts";
 import type {} from "../open_world/streamed_chunk.ts"; // ComponentTypes of the engine graph
-import { createAudioAutomation, RECENT_PLAYS, RecentPlays } from "./automation_audio.ts";
+import { loadAudioLazy } from "./audio_lazy_types.ts";
+import { createAudioAutomation } from "./automation_audio.ts";
+import { RECENT_PLAYS, RecentPlays } from "./recent_plays.ts";
 import { runningAudio, stepFrames } from "./audio_test_kit.ts";
 
 function voice(index: number): AudioVoiceStart {
@@ -48,8 +50,12 @@ Deno.test("recent plays keep the last 64 voice starts, oldest first, as copies",
   assertEquals(list[0].key, "sfx.p6", "returned records are copies");
 });
 
-/** `__toyart.audio` over a running audio Simulation. */
-function automation() {
+/**
+ * `__toyart.audio` over a running audio Simulation. The lazy audio entry is loaded first, as
+ * `startRuntime` does before it attaches the runtime (the recent plays ring comes from it).
+ */
+async function automation() {
+  await loadAudioLazy();
   const running = runningAudio();
   const host = {
     game: { world: running.simulation.world } as unknown as GameBase,
@@ -60,7 +66,7 @@ function automation() {
 }
 
 Deno.test("play takes Entity ids and recentPlays records the voice", async () => {
-  const { simulation, api } = automation();
+  const { simulation, api } = await automation();
   const entity = simulation.world.spawn({ transform: { position: { x: 0, y: 0, z: -3 } } });
   assertEquals(api.state(), "running");
   const id = api.play("sfx.boing", { entity: entity.id as number, volumeDb: -3 });
@@ -77,7 +83,7 @@ Deno.test("play takes Entity ids and recentPlays records the voice", async () =>
 });
 
 Deno.test("renderPreset matches the Deno render of the same seed at 48 kHz", async () => {
-  const { simulation, api } = automation();
+  const { simulation, api } = await automation();
   const result = await api.renderPreset("plink", 7);
   const expected = renderSfx(SHIPPED_SFX_PRESETS.plink, { seed: 7, sampleRate: 48000 });
   assertEquals(result.hash, hashSamples(expected));
@@ -88,7 +94,7 @@ Deno.test("renderPreset matches the Deno render of the same seed at 48 kHz", asy
 });
 
 Deno.test("defineSfx defines a Game preset; invalid presets are rejected", async () => {
-  const { simulation, api, audio } = automation();
+  const { simulation, api, audio } = await automation();
   api.defineSfx({ ...SHIPPED_SFX_PRESETS.boing, name: "boingTwo" });
   assert(audio.sfx.names().includes("boingTwo"));
   assertThrows(() => api.defineSfx({ name: "broken" }));

@@ -11,12 +11,12 @@
 import {
   ASSET_EXTENSIONS,
   type AssetManifestEntry,
-  assetsErrors,
   type AudioAlternate,
   type AudioImportSettings,
   type AudioMeta,
 } from "@toyart/assets";
 import type { ToyArtError } from "@toyart/core";
+import { audioImportErrors } from "../../packages/assets/src/audio_import_errors.ts";
 import { AudioHeaderError, type AudioHeaderInfo, readAudioHeader } from "./audio_headers.ts";
 import { IMPORTED_DIR, sha256 } from "./content_files.ts";
 
@@ -104,11 +104,11 @@ function readHeader(
     header = readAudioHeader(bytes, audioExtensionOf(file));
   } catch (error) {
     if (!(error instanceof AudioHeaderError)) throw error;
-    errors.push(assetsErrors.unreadableAudioFile({ file, reason: error.message }));
+    errors.push(audioImportErrors.unreadableAudioFile({ file, reason: error.message }));
     return null;
   }
   if (header.channels > 2) {
-    errors.push(assetsErrors.tooManyAudioChannels({ file, channels: header.channels }));
+    errors.push(audioImportErrors.tooManyAudioChannels({ file, channels: header.channels }));
     return null;
   }
   return header;
@@ -138,7 +138,7 @@ export async function importAudio(input: AudioImportInput): Promise<AudioImportR
   for (const [index, output] of rest.entries()) {
     const alternateS = output.header!.durationS;
     if (Math.abs(alternateS - header.durationS) > ALTERNATE_DURATION_TOLERANCE_S) {
-      warnings.push(assetsErrors.audioAlternateDurationMismatch({
+      warnings.push(audioImportErrors.audioAlternateDurationMismatch({
         id: input.id,
         file: input.group.files[0],
         durationS: header.durationS,

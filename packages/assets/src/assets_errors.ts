@@ -240,47 +240,6 @@ export const assetsErrorTemplates = {
     fix: () =>
       "Check each listed warning in the source file; re-export it if the warning is not intended.",
   }),
-  unreadableAudioFile: errorTemplate<{ file: string; reason: string }>()({
-    code: "TAE7111",
-    title: "Unreadable audio file",
-    level: "error",
-    what: (p) => `"${p.file}" is not a readable audio file: ${p.reason}.`,
-    why: () =>
-      "Audio is copied without transcoding, so the importer must read the header: WAV (PCM 16/24-bit or float 32), OGG (Vorbis or Opus) or MP3.",
-    fix: () => "Re-export the sound as OGG Vorbis, MP3 or 16-bit PCM WAV.",
-  }),
-  tooManyAudioChannels: errorTemplate<{ file: string; channels: number }>()({
-    code: "TAE7112",
-    title: "Too many audio channels",
-    level: "error",
-    what: (p) => `"${p.file}" has ${p.channels} channels.`,
-    why: () =>
-      "Sounds are mono or stereo: spatial sounds are panned by the engine and the mono setting sums two channels.",
-    fix: () => "Re-export the sound as mono (spatial effects) or stereo (music, ambience).",
-  }),
-  audioAlternateDurationMismatch: errorTemplate<
-    { id: string; file: string; durationS: number; alternate: string; alternateS: number }
-  >()({
-    code: "TAE7113",
-    title: "Audio alternates differ in duration",
-    level: "warn",
-    what: (p) =>
-      `${p.id}: "${p.alternate}" lasts ${p.alternateS.toFixed(3)} s, "${p.file}" ${
-        p.durationS.toFixed(3)
-      } s.`,
-    why: () =>
-      "Alternate encodings must be the same sound: loop points and music sync use one duration whichever file the browser plays.",
-    fix: () => "Export every encoding from the same source, or remove the stale file.",
-  }),
-  invalidAudioImportSettings: errorTemplate<{ file: string; count: number }>()({
-    code: "TAE7114",
-    title: "Invalid audio import settings",
-    level: "error",
-    what: (p) => `"${p.file}": ${p.count} problem(s) in import.audio.`,
-    why: () =>
-      "import.audio holds the playback settings of the sound (bus, loop points, tempo, jitter, voices, priority, caption) within their ranges.",
-    fix: () => "Fix each listed setting (docs/architecture/m14-runtime-api.md §4.2).",
-  }),
   invalidDocument: errorTemplate<
     { file?: string; type?: string; formatVersion?: number; assetId?: string; count: number }
   >()({

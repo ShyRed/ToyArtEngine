@@ -15,7 +15,9 @@ import { coreErrors, isToyArtError } from "@toyart/core";
 import { coreErrorTemplates } from "../../core/src/errors/core_errors.ts";
 import { animationErrorTemplates } from "../../animation/src/animation_errors.ts";
 import { audioErrorTemplates } from "../../audio/src/audio_errors.ts";
+import { audioRuntimeErrorTemplates } from "../../audio/src/audio_runtime_errors.ts";
 import { assetsErrorTemplates } from "../../assets/src/assets_errors.ts";
+import { audioImportErrorTemplates } from "../../assets/src/audio_import_errors.ts";
 import { worldErrorTemplates } from "../../world/src/world_errors.ts";
 import { ERROR_CATALOGS } from "./catalog/error_catalogs.ts";
 import { inputErrorTemplates } from "../../input/src/input_errors.ts";
@@ -65,7 +67,8 @@ const CATALOGS: readonly {
 /**
  * Catalogs outside `ERROR_CATALOGS`: the editor's own TAE96xx (M08 §20; the engine loads the
  * editor only through a dynamic import, so the catalog tool adds it to the engine catalog),
- * procgen's TAE79xx (M11 §2, loaded with the generation code, added the same way) and the
+ * procgen's TAE79xx (M11 §2, loaded with the generation code, added the same way), the audio
+ * errors only the lazy runtime raises and the audio import errors (M14, added the same way) and the
  * tooling range TAE97xx of `tools/toolchain/` (M07 §8), raised by the Deno tools and, with the
  * same titles, by the `ToyArtEngine.Client` MSBuild targets.
  */
@@ -78,6 +81,10 @@ const TOOL_CATALOGS: readonly {
   // ADR 0038: TAE79xx belongs to procgen (the M04 world catalog keeps 7000-7899). M11 §2: the
   // catalog loads with the generation code, so the catalog tool adds it like the editor's.
   { pkg: "procgen", prefix: /^TAE79\d{2}$/, templates: procgenErrorTemplates },
+  // M14: TAE9803, TAE9805, TAE9807 and TAE9808 load with `@toyart/audio/runtime`, and the audio
+  // import errors (TAE7111..TAE7114) only with the importer; the catalog tool adds both.
+  { pkg: "audio", prefix: /^TAE98\d\d$/, templates: audioRuntimeErrorTemplates },
+  { pkg: "assets", prefix: /^TAE711[1-4]$/, templates: audioImportErrorTemplates },
   { pkg: "tools/toolchain", prefix: /^TAE97\d\d$/, templates: toolchainErrorTemplates },
   // M09 §13, M10 §15.1: the protocol codegens' TAE8201 and TAE8202 (`@toyart/protocol`).
   { pkg: "protocol/codegen", prefix: /^TAE82\d\d$/, templates: codegenErrorTemplates },

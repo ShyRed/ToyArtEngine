@@ -8,7 +8,7 @@
 
 import type { Logger } from "@toyart/core";
 import type { AudioClip } from "../assets/audio_clip.ts";
-import { audioErrors } from "../audio_errors.ts";
+import { audioRuntimeErrors } from "../audio_runtime_errors.ts";
 
 /** A decoded buffer, a decode in flight, or null after a failure. */
 type Entry = AudioBuffer | Promise<AudioBuffer | null> | null;
@@ -87,7 +87,7 @@ export class DecodeCache {
       return buffer;
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
-      this.#log.warn(audioErrors.decodeFailed({ id: clip.id, message }));
+      this.#log.warn(audioRuntimeErrors.decodeFailed({ id: clip.id, message }));
       if (this.#entries.has(clip)) this.#entries.set(clip, null);
       return null;
     }

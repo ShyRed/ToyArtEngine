@@ -1,8 +1,10 @@
 /**
  * Automation additions of M14 (contract §16.4; `ToyArtAutomation` stays `version: 1`):
  * `__toyart.audio.*` with JSON-safe results. Like all of `window.__toyart`, it exists only in dev
- * and automation builds. The offline renders and measurements load the lazy audio entry on first
- * use, so none of their code is eager.
+ * and automation builds, but `game.automation.audio` is in every Game, so this facade stays small:
+ * the recent plays ring comes from the lazy audio entry when the first voice starts (voices need
+ * the runtime, which that entry carries), and the offline renders and measurements load it on
+ * first use, so none of their code is eager.
  *
  * @module
  */
@@ -12,7 +14,6 @@ import type {
   AudioResource,
   AudioState,
   AudioStats,
-  AudioVoiceStart,
   PlayBusName,
   PlayOptions,
 } from "@toyart/audio";
@@ -20,10 +21,8 @@ import type { SfxPreset } from "@toyart/procgen";
 import type { AutomationHost } from "../automation.ts";
 import type { AutomationGuard } from "../automation_style.ts";
 import { engineErrors } from "../engine_errors.ts";
-import { loadAudioLazy } from "./audio_lazy_types.ts";
-
-/** Voice starts kept by `recentPlays()`. */
-export const RECENT_PLAYS = 64;
+import { loadAudioLazy, loadedAudioLazy } from "./audio_lazy_types.ts";
+import type { RecentPlays } from "./recent_plays.ts";
 
 /** One voice start (`__toyart.audio.recentPlays()`). */
 export interface AudioPlayRecord {
@@ -83,44 +82,6 @@ export interface AudioAutomationMember {
   readonly audio: AudioAutomation;
 }
 
-/** A ring of the last {@link RECENT_PLAYS} voice starts (records reused, no allocation per voice). */
-export class RecentPlays {
-  readonly #records: { -readonly [K in keyof AudioPlayRecord]: AudioPlayRecord[K] }[] = Array
-    .from({ length: RECENT_PLAYS }, () => ({
-      key: "",
-      bus: "sfx" as PlayBusName,
-      volumeDb: 0,
-      pitch: 1,
-      entity: null,
-      time: 0,
-    }));
-  #next = 0;
-  #count = 0;
-
-  /** Records one voice start (copies its fields). */
-  push(voice: AudioVoiceStart): void {
-    const record = this.#records[this.#next];
-    record.key = voice.key;
-    record.bus = voice.bus;
-    record.volumeDb = voice.volumeDb;
-    record.pitch = voice.pitch;
-    record.entity = voice.entity;
-    record.time = voice.timeS;
-    this.#next = (this.#next + 1) % RECENT_PLAYS;
-    this.#count = Math.min(this.#count + 1, RECENT_PLAYS);
-  }
-
-  /** Copies of the records, oldest first. */
-  list(): AudioPlayRecord[] {
-    const first = (this.#next - this.#count + RECENT_PLAYS) % RECENT_PLAYS;
-    const list: AudioPlayRecord[] = [];
-    for (let i = 0; i < this.#count; i++) {
-      list.push({ ...this.#records[(first + i) % RECENT_PLAYS] });
-    }
-    return list;
-  }
-}
-
 /** JSON play options to `PlayOptions` (an Entity id becomes the live Entity; TAE9005 otherwise). */
 function playOptions(world: World, options: AutomationPlayOptions | undefined): PlayOptions {
   if (options?.entity === undefined) return (options ?? {}) as PlayOptions;
@@ -138,13 +99,26 @@ export function createAudioAutomation(
 ): AudioAutomationMember {
   const world = host.game.world;
   const audio = world.resource("audio") as AudioResource;
-  const recent = new RecentPlays();
-  audio.onVoiceStart((voice) => recent.push(voice));
+  let recent: RecentPlays | null = null;
+  let requested = false;
+  audio.onVoiceStart((voice) => {
+    if (recent === null) {
+      const lazy = loadedAudioLazy();
+      if (lazy === null) {
+        // A runtime attached without the engine's lazy entry: record from once it has loaded.
+        if (!requested) loadAudioLazy().catch(() => requested = false);
+        requested = true;
+        return;
+      }
+      recent = new lazy.RecentPlays();
+    }
+    recent.push(voice);
+  });
   return {
     audio: {
       state: () => guard("audio.state", () => audio.state),
       stats: () => guard("audio.stats", () => ({ ...audio.stats() })),
-      recentPlays: () => guard("audio.recentPlays", () => recent.list()),
+      recentPlays: () => guard("audio.recentPlays", () => recent?.list() ?? []),
       play: (ref, options) =>
         guard("audio.play", () => audio.play(ref, playOptions(world, options))),
       renderPreset: (name, seed) =>

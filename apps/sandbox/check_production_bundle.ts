@@ -29,7 +29,7 @@
  *
  * It also reports the gzip size of the eager chunks and their growth over the M05 builds; growth
  * above the M06 budget (8 kB, for `@toyart/net` and its engine glue) is a warning, growth above the
- * cap ({@link ENTRY_GROWTH_CAP_BYTES}, 65 kB since M14) fails the check (M06 contract §16.4).
+ * cap ({@link ENTRY_GROWTH_CAP_BYTES}, 61 kB since M14) fails the check (M06 contract §16.4).
  *
  * Run it right after `deno task build`; `deno task e2e` rebuilds both `dist` folders with
  * automation on, so running this after the e2e build fails on purpose.
@@ -270,19 +270,24 @@ export const ENTRY_GROWTH_BUDGET_BYTES = 8_000;
  * activation, the real Streaming Rings and frame budget, the hold and the edits moved behind the
  * Open World `import()` (`open_world_code.ts`; they were 45.9 kB and 44.7 kB before). 28 kB is
  * out of reach while the protocol v4 codecs and `client.chunks` stay eager: M12 already measured
- * 25.3 kB, and those two alone add more than the 2.7 kB left. M14 raised it to 65 kB for audio
+ * 25.3 kB, and those two alone add more than the 2.7 kB left. M14 raised it to 61 kB for audio
  * (M14 contract §2.3): the `audio` Plugin with its Resource facade (`game.audio`: sfx, music,
  * mixer, synth, settings and caption subscriptions), the `audioSource`, `audioListener`,
  * `impactSound`, `ambienceZone` and `reverbZone` Components, the Sound Ref parser, the bus gain
- * math, the Asset loader registration, the Style Preset Audio Feel format, and the engine glue:
- * the Listener pose, Quality and Audio Feel forwarding, caption and Sound Cue Indicator routing,
- * the impact System shell, the TAE9028 check, `__toyart.audio` and the `audio.*` console commands
- * (measured at 60.0 kB growth for the sandbox and 59.0 kB for the demo; 52.4 kB and 51.0 kB
- * before the engine glue). The audio runtime (voices, mixer graph, music sequencer, Toy Synth
- * host), the SFX Generators with the shipped SFX Presets and the offline measures stay behind
- * the one `import()` of `audio_lazy.ts`, and the AudioWorklet processor is a separate asset.
+ * math, the facade's error texts (TAE9801, 9802, 9804, 9806, 9809), the Asset loader
+ * registration and the manifest's `import.audio` rules, the Style Preset Audio Feel format, the
+ * ui's caption widget facades and CSS, and the engine glue that runs before the runtime: Audio
+ * Feel and Quality forwarding, the caption settings, the impact System shell, the TAE9028 check and
+ * the `__toyart.audio` facade (measured at 59.1 kB growth for the sandbox and 57.7 kB for the
+ * demo). The audio runtime (voices, mixer graph, music sequencer, Toy Synth host), its error texts
+ * (TAE9803, 9805, 9807, 9808), the SFX Generators with the shipped SFX Presets, the offline
+ * measures, and the glue that only runs once the runtime exists (the Listener pose, impact
+ * forwarding, caption cue routing and the recent plays ring) stay behind the one `import()` of
+ * `audio_lazy.ts`; the importer's audio error texts (TAE7111..7114) never ship, the `audio.*`
+ * console commands are dev-only, and the AudioWorklet processor is a separate asset. The first
+ * M14 cap was 65 kB; growth was 61.8 kB and 60.5 kB before that glue and those error texts moved.
  */
-export const ENTRY_GROWTH_CAP_BYTES = 65_000;
+export const ENTRY_GROWTH_CAP_BYTES = 61_000;
 
 /** A problem when the eager chunks of `app` grew more than the cap since M05; null otherwise. */
 export function growthProblem(app: string, eagerGzip: number): string | null {
@@ -363,24 +368,10 @@ export function rapierProblems(
   return problems;
 }
 
-/**
- * The file name prefix of the Toy Synth AudioWorklet processor (M14 `toy-synth-processor.js`):
- * a self-contained module that Vite copies as an asset without processing, so the literal
- * `import.meta.env` of core's `build_env.ts`, which its bundle contains, is never replaced. It
- * runs in the AudioWorkletGlobalScope, where no `window.__toyart` or editor can be installed, so
- * the unreplaced env check does not apply to it (the other checks still do).
- */
-export const WORKLET_ASSET_PREFIX = "toy-synth-processor-";
-
-/** True when `name` (the asset file name, optionally after `app: `) is the AudioWorklet asset. */
-export function isWorkletAsset(name: string): boolean {
-  return (name.split(": ").at(-1) ?? name).startsWith(WORKLET_ASSET_PREFIX);
-}
-
 /** Problems found in one bundle file. */
 export function problemsIn(name: string, code: string): string[] {
   const problems: string[] = [];
-  if (code.includes("import.meta.env") && !isWorkletAsset(name)) {
+  if (code.includes("import.meta.env")) {
     problems.push(`${name}: import.meta.env was not replaced, so the bundle counts as a dev build`);
   }
   if (/[{,]DEV:!0[,}]/.test(code)) problems.push(`${name}: env object says DEV:!0 (a dev build)`);

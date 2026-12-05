@@ -1,5 +1,8 @@
 /**
- * The audio error catalog (TAE98xx, ADR 0095; M14 contract §18). Docs: docs/errors.md.
+ * The audio error catalog (TAE98xx, ADR 0095; M14 contract §18): the errors the eager facade,
+ * Plugin and Sound Ref parser raise. The ones only the lazy runtime raises (TAE9803, TAE9805,
+ * TAE9807, TAE9808) are in `audio_runtime_errors.ts`, so their texts load with the runtime.
+ * Docs: docs/errors.md.
  *
  * @module
  */
@@ -28,18 +31,6 @@ export const audioErrorTemplates = {
     fix: () =>
       'Use one of the three forms, for example "audio.garden-music", "sfx.boing" or "feel.jump".',
   }),
-  unknownSfx: errorTemplate<{ ref: string; candidates: readonly string[] }>()({
-    code: "TAE9803",
-    title: "Unknown SFX Preset or feel role",
-    level: "warn",
-    what: (p) => `"${p.ref}" names no SFX Preset or Audio Feel role; the sound is skipped.`,
-    why: (p) =>
-      `Shipped and Game SFX Presets are known by name, feel roles by the active Style Preset.${
-        hint(p.candidates)
-      }`,
-    fix: () =>
-      "Define the preset (createGame({ audio: { sfxPresets } }), defineProject({ sfxPresets }) or game.audio.sfx.define) or fix the name.",
-  }),
   musicNotAnAsset: errorTemplate<{ ref: string }>()({
     code: "TAE9804",
     title: "Music track is not an audio Asset",
@@ -50,16 +41,6 @@ export const audioErrorTemplates = {
     fix: () =>
       'Import the track as an audio Asset (content/source/**.ogg) and play "audio.<name>"; play SFX with game.audio.play.',
   }),
-  decodeFailed: errorTemplate<{ id: string; message: string }>()({
-    code: "TAE9805",
-    title: "Audio decoding failed",
-    level: "warn",
-    what: (p) => `${p.id} could not be decoded: ${p.message}.`,
-    why: () =>
-      "The browser could not decode the chosen encoding (a broken file, or a format this browser lacks).",
-    fix: () =>
-      "Re-export the file, or add an alternate encoding with the same stem (OGG plus MP3) and run deno task assets:import.",
-  }),
   unknownSnapshot: errorTemplate<{ name: string; candidates: readonly string[] }>()({
     code: "TAE9806",
     title: "Unknown Mix Snapshot",
@@ -68,24 +49,6 @@ export const audioErrorTemplates = {
     why: (p) => `No Mix Snapshot has this name.${hint(p.candidates)}`,
     fix: () =>
       "Use pause or underwater, or define it first (createGame({ audio: { snapshots } }) or mixer.defineSnapshot).",
-  }),
-  sfxPresetClash: errorTemplate<{ name: string }>()({
-    code: "TAE9807",
-    title: "SFX Preset name clashes with a shipped preset",
-    level: "error",
-    what: (p) => `A Game SFX Preset is named "${p.name}".`,
-    why: () => "Shipped SFX Presets cannot be replaced, only shadowed under another name.",
-    fix: (p) => `Rename the Game preset, for example "${p.name}Tweak".`,
-  }),
-  workletUnavailable: errorTemplate<{ reason: string }>()({
-    code: "TAE9808",
-    title: "AudioWorklet unavailable",
-    level: "warn",
-    what: (p) => `The toy-synth AudioWorklet could not be used (${p.reason}).`,
-    why: () =>
-      "SFX variants then render on the main thread, at most one per Frame; sounds play a little later the first time.",
-    fix: () =>
-      "Serve the page over HTTPS or localhost and allow 'self' scripts; or pass audio: { synthWorklet: false } to silence this.",
   }),
   invalidAudioOption: errorTemplate<{ option: string; value: string; expected: string }>()({
     code: "TAE9809",

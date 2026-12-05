@@ -19,6 +19,8 @@
  */
 
 export { AudioRuntime, createAudioRuntime } from "./src/runtime/audio_runtime.ts";
+/** The errors only the runtime raises (TAE9803, TAE9805, TAE9807, TAE9808). */
+export { audioRuntimeErrors, audioRuntimeErrorTemplates } from "./src/audio_runtime_errors.ts";
 export { createMixer, Mixer, type MixerOptions } from "./src/mixer/mixer.ts";
 export { MixerBus } from "./src/mixer/bus.ts";
 export { DecodeCache } from "./src/runtime/decode_cache.ts";

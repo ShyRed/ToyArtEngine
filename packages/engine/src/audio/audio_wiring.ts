@@ -12,8 +12,11 @@
  * - `settingsTargets`: the settings applier's `audio` (Bus volumes, mono) and `captions`
  *   (subtitles, Sound Cue Indicators) targets.
  *
- * Every per-Frame step no-ops while audio is unavailable; the pose and impacts wait for the
- * runtime. Eager: nothing here imports runtime code.
+ * Every per-Frame step no-ops while audio is unavailable; the pose, impacts and caption cues wait
+ * for the runtime. Eager: nothing here imports runtime code. The glue that only runs once the
+ * runtime exists (`ListenerGlue`, `ImpactGlue`, `CaptionRouter`) comes from the lazy audio entry,
+ * which `startRuntime` loads before it attaches the runtime; the eager part is the Audio Feel and
+ * Quality forwarding, the TAE9028 check and the caption settings.
  *
  * @module
  */
@@ -34,11 +37,12 @@ import {
 import type { QualityLevel } from "@toyart/render";
 import "@toyart/physics"; // the contactImpact event type
 import type { AudioSettingsTargets } from "../settings/apply_audio_settings.ts";
-import { ImpactGlue } from "./audio_impact_glue.ts";
-import { loadAudioLazy } from "./audio_lazy_types.ts";
-import { ListenerGlue, type ListenerView } from "./audio_listener_glue.ts";
+import type { ImpactGlue } from "./audio_impact_glue.ts";
+import { type AudioLazyModule, loadAudioLazy, loadedAudioLazy } from "./audio_lazy_types.ts";
+import type { ListenerGlue, ListenerView } from "./audio_listener_glue.ts";
 import { FeelGlue, QualityGlue } from "./audio_quality_glue.ts";
-import { CaptionRouter } from "./audio_ui_glue.ts";
+import type { CaptionRouter } from "./audio_ui_glue.ts";
+import { CaptionSettings } from "./caption_settings.ts";
 import { ImpactWarnings } from "./impact_warnings.ts";
 
 /** The renderer surface the audio glue reads (browser Games). */
@@ -48,19 +52,26 @@ export interface AudioRendererView extends ListenerView {
 
 const log = getLogger("engine");
 
+/** The glue that runs once the runtime exists (from the lazy audio entry). */
+interface RuntimeGlue {
+  readonly listener: ListenerGlue;
+  readonly impacts: ImpactGlue;
+  readonly captions: CaptionRouter;
+}
+
 /** The audio wiring of one Game. */
 export class AudioGlue {
   readonly #browser: boolean;
   #renderer: AudioRendererView | null = null;
-  readonly #listener = new ListenerGlue();
   readonly #quality = new QualityGlue();
   readonly #feel = new FeelGlue();
-  readonly #impacts = new ImpactGlue();
   readonly #warnings = new ImpactWarnings(log);
+  #runtimeGlue: RuntimeGlue | null = null;
+  #lazyRequested = false;
   #world: World | null = null;
   #audioResource: AudioResource | null = null;
-  /** Routes caption cues to `ui.subtitles` and `ui.soundCues` (also the `captions` settings target). */
-  readonly captions = new CaptionRouter();
+  /** The `captions` settings target; the caption cue router reads it once the runtime exists. */
+  readonly captions = new CaptionSettings();
 
   constructor(kind: "browser" | "headless") {
     this.#browser = kind === "browser";
@@ -84,7 +95,7 @@ export class AudioGlue {
         if (audio === null || !audio.available) return;
         this.#warnings.check(world);
         if (audio.runtime === null) return;
-        this.#impacts.forward(world, ctx.events.read("contactImpact"), audio);
+        this.#glue()?.impacts.forward(world, ctx.events.read("contactImpact"), audio);
       },
     });
     if (!this.#browser) return { audioImpacts };
@@ -102,7 +113,9 @@ export class AudioGlue {
       after: [AUDIO_SYSTEM_LABEL],
       run: (world) => {
         const runtime = this.#audio(world)?.runtime ?? null;
-        if (runtime !== null && this.captions.trackedCues > 0) this.captions.updateYaws(runtime);
+        if (runtime === null) return;
+        const captions = this.#glue()?.captions;
+        if (captions !== undefined && captions.trackedCues > 0) captions.updateYaws(runtime);
       },
     });
     return { audioImpacts, audioListener, audioCues };
@@ -114,7 +127,7 @@ export class AudioGlue {
     const audio = this.#audio(world);
     if (audio === null) return () => {};
     this.captions.attach(world.resource("ui"));
-    return audio.onCaption((cue) => this.captions.handle(cue));
+    return audio.onCaption((cue) => this.#glue()?.captions.handle(cue));
   }
 
   /**
@@ -126,7 +139,12 @@ export class AudioGlue {
     const audio = this.#audio(world);
     if (audio === null || !audio.available) return;
     load().then(
-      (module) => audio.attach(module),
+      (module) => {
+        // The runtime glue first (the lazy entry is loaded by now), so the runtime's first caption
+        // cue and Frame find it.
+        this.#glue();
+        audio.attach(module);
+      },
       (error) => {
         log.warn(isToyArtError(error) ? error : `audio runtime failed to load: ${error}`);
         const message = error instanceof Error ? error.message : String(error);
@@ -156,7 +174,34 @@ export class AudioGlue {
     this.#feel.update(world.resource("style"), audio);
     if (this.#renderer !== null) this.#quality.update(this.#renderer.quality, audio);
     if (audio.runtime === null) return;
-    audio.setListenerPose(this.#listener.update(world, this.#feel.mode, this.#renderer));
+    const listener = this.#glue()?.listener;
+    if (listener === undefined) return;
+    audio.setListenerPose(listener.update(world, this.#feel.mode, this.#renderer));
+  }
+
+  /**
+   * The runtime glue, or null until the lazy audio entry has loaded. `startRuntime` creates it
+   * before the runtime exists; a runtime attached another way (a Game's own `attach`, tests)
+   * starts loading the entry here and waits for it.
+   */
+  #glue(): RuntimeGlue | null {
+    if (this.#runtimeGlue !== null) return this.#runtimeGlue;
+    const module = loadedAudioLazy();
+    if (module !== null) return this.#createRuntimeGlue(module);
+    if (!this.#lazyRequested) {
+      this.#lazyRequested = true;
+      loadAudioLazy().catch((error) => log.warn(`audio glue failed to load: ${error}`));
+    }
+    return null;
+  }
+
+  #createRuntimeGlue(module: AudioLazyModule): RuntimeGlue {
+    this.#runtimeGlue ??= {
+      listener: new module.ListenerGlue(),
+      impacts: new module.ImpactGlue(),
+      captions: new module.CaptionRouter(this.captions),
+    };
+    return this.#runtimeGlue;
   }
 }
 
