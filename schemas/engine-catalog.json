@@ -4698,7 +4698,7 @@
       "before": [
         "core.hierarchy"
       ],
-      "doc": "Holds owned Entities at the border of a Chunk without colliders (a soft wall), re-requests it, shows the loading hint, and clamps owned Entities into the Open World's bounds.",
+      "doc": "Holds owned Entities at the border of a Chunk without colliders (a soft wall) and spawns in place until their Chunk has colliders, re-requests it, shows the loading hint, and clamps owned Entities into the Open World's bounds.",
       "name": "engine.openWorldHold",
       "order": 14,
       "phase": "postTick",

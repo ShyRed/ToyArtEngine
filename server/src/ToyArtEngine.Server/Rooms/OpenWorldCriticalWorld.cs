@@ -26,6 +26,12 @@ internal sealed class OpenWorldCriticalWorld(Room room) : ICriticalWorld
             .ThenBy(slot => slot.Chunk.Z)
             .SelectMany(slot => slot.World!.Objects)];
 
+    /// <summary>The Gameplay Objects of one Active Chunk with Critical Data (Chunk-local positions), empty otherwise.</summary>
+    /// <param name="chunk">The Chunk.</param>
+    /// <returns>Its objects in step, then id order.</returns>
+    public IReadOnlyList<GameplayObject> ObjectsOf(ChunkKey chunk) =>
+        room.ChunkSlots.TryGetValue(chunk, out var slot) && IsQueryable(slot) ? slot.World!.Objects : [];
+
     /// <inheritdoc/>
     public bool TryGetHeight(double x, double z, out double y)
     {

@@ -127,6 +127,7 @@ export function deactivate(
   }
   runtime.frozen.clear();
   runtime.lastGood.clear();
+  runtime.spawnHeld.clear();
   if (runtime.sea !== null && world.get(runtime.sea.id) === runtime.sea) {
     world.despawn(runtime.sea);
   }

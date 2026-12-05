@@ -142,6 +142,11 @@ export interface OpenWorldRuntime {
    * arrays, so the per-Tick copy allocates nothing.
    */
   readonly lastGood: Map<EntityId, Float64Array>;
+  /**
+   * The held position (x, y, z) of each Entity the spawn hold keeps in a Chunk without colliders
+   * (never stood in a built Chunk, or jumped past the neighbouring Chunks).
+   */
+  readonly spawnHeld: Map<EntityId, Float64Array>;
   /** Simulate-ring Chunks frozen bodies belong to. */
   readonly frozen: Map<EntityId, string>;
   readonly waiters: Array<{ resolve: () => void; reject: (error: Error) => void }>;
@@ -181,6 +186,7 @@ export function openWorldRuntimeOf(world: World): OpenWorldRuntime {
       holdSince: -1,
       lastHeldTick: -1,
       lastGood: new Map(),
+      spawnHeld: new Map(),
       frozen: new Map(),
       waiters: [],
       listeners: new Set(),
