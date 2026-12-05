@@ -6,16 +6,35 @@
  * `locale` and `quality` are optional (absent = follow the browser / the Game): core field schemas
  * have no null, and the defaults omit both keys.
  *
+ * Format 2 (M14 contract §15) adds `audio` (volumes per Bus, mono) and the subtitle, caption and
+ * sound cue settings of `accessibility`; v1 documents migrate (`settings_migrations.ts`).
+ *
  * @module
  */
 
 import { defineDocumentFormat, type DocumentFormat } from "@toyart/assets";
 import { field } from "@toyart/core";
+import { SETTINGS_MIGRATIONS } from "./settings_migrations.ts";
 
-/** The Player's Local Settings (v1). */
+/**
+ * The mixer Buses whose volume the settings hold (the `BusName`s of `@toyart/audio`, M14 §5.1;
+ * written out here so the settings format does not depend on the audio package's exports).
+ */
+export const SETTINGS_BUS_NAMES = ["master", "music", "sfx", "ui", "ambience", "voice"] as const;
+
+/** One Bus of `audio.volumes`. */
+export type SettingsBusName = typeof SETTINGS_BUS_NAMES[number];
+
+/** The subtitle text sizes (1.0, 1.35 and 1.75 × the body font size). */
+export const SUBTITLE_SIZES = ["small", "medium", "large"] as const;
+
+/** One subtitle text size. */
+export type SubtitleSize = typeof SUBTITLE_SIZES[number];
+
+/** The Player's Local Settings (v2). */
 export interface SettingsDocument {
   readonly type: "settings";
-  readonly formatVersion: 1;
+  readonly formatVersion: 2;
   /**
    * Requested locale. **Absent** = follow the browser / project default (core field schemas have no
    * null: `field.optional(field.string(...))`, and the defaults omit the key).
@@ -44,6 +63,23 @@ export interface SettingsDocument {
     readonly readableFont: boolean;
     /** Camera shake scale 0..1 (renderer.shakeScale). */
     readonly cameraShake: number;
+    /** Show speech lines (subtitles). Default true. */
+    readonly subtitles: boolean;
+    /** Show sound captions. Default false. */
+    readonly captions: boolean;
+    /** Subtitle text size. Default "medium". */
+    readonly subtitleSize: SubtitleSize;
+    /** Opacity 0..1 of the plate behind subtitle lines. Default 0.6. */
+    readonly subtitleBackground: number;
+    /** Sound Cue Indicators: arrows toward important spatial sounds. Default false. */
+    readonly soundCues: boolean;
+  };
+  /** Audio (M14 §15). */
+  readonly audio: {
+    /** Linear volume 0..1 per Bus (master included); default 1 each, except music 0.8. */
+    readonly volumes: Readonly<Record<SettingsBusName, number>>;
+    /** Down-mix everything to mono. Default false. */
+    readonly mono: boolean;
   };
   /** Game-owned values (strings; parse your own). Keys: ^[a-z][A-Za-z0-9]*(\.[A-Za-z0-9-]+)*$ */
   readonly game: Readonly<Record<string, string>>;
@@ -60,7 +96,7 @@ const THEME_NAME = /^[A-Za-z][A-Za-z0-9._/-]*$/;
 export const DEFAULT_SETTINGS: Readonly<SettingsDocument> = Object.freeze(
   {
     type: "settings",
-    formatVersion: 1,
+    formatVersion: 2,
     theme: "style",
     input: Object.freeze({
       bindings: Object.freeze({}),
@@ -68,13 +104,26 @@ export const DEFAULT_SETTINGS: Readonly<SettingsDocument> = Object.freeze(
       gamepadGlyphs: "position",
       hapticsIntensity: 1,
     }),
-    accessibility: Object.freeze({ reduceMotion: "system", readableFont: false, cameraShake: 1 }),
+    accessibility: Object.freeze({
+      reduceMotion: "system",
+      readableFont: false,
+      cameraShake: 1,
+      subtitles: true,
+      captions: false,
+      subtitleSize: "medium",
+      subtitleBackground: 0.6,
+      soundCues: false,
+    }),
+    audio: Object.freeze({
+      volumes: Object.freeze({ master: 1, music: 0.8, sfx: 1, ui: 1, ambience: 1, voice: 1 }),
+      mono: false,
+    }),
     game: Object.freeze({}),
   } as const,
 );
 
 /**
- * type "settings", formatVersion 1, no assetType (never an Asset), fileSuffix ".settings.json"
+ * type "settings", formatVersion 2, no assetType (never an Asset), fileSuffix ".settings.json"
  * (nominal: `DocumentFormat.fileSuffix` is required; the format is not registered in
  * `assets.formats`, so the content plugin and the importer never look for that suffix). Its JSON
  * Schema shows `locale` and `quality` as optional properties.
@@ -83,9 +132,9 @@ export const settingsFormat: DocumentFormat<SettingsDocument> = defineDocumentFo
   SettingsDocument
 >({
   type: "settings",
-  formatVersion: 1,
+  formatVersion: 2,
   doc:
-    "The Player's Local Settings: locale, UI Theme, Quality Preset, Binding overrides, accessibility and Game values (CORE-18).",
+    "The Player's Local Settings: locale, UI Theme, Quality Preset, Binding overrides, accessibility, audio and Game values (CORE-18).",
   fileSuffix: ".settings.json",
   fields: {
     locale: field.optional(
@@ -129,10 +178,30 @@ export const settingsFormat: DocumentFormat<SettingsDocument> = defineDocumentFo
         doc: "Readable font, wider letter spacing, larger minimum text.",
       }),
       cameraShake: field.number({ default: 1, min: 0, max: 1, doc: "Camera shake scale 0..1." }),
+      subtitles: field.boolean({ default: true, doc: "Show speech lines (subtitles)." }),
+      captions: field.boolean({ doc: "Show sound captions." }),
+      subtitleSize: field.enum(SUBTITLE_SIZES, {
+        default: "medium",
+        doc: "Subtitle text size (1.0, 1.35 or 1.75 x the body font size).",
+      }),
+      subtitleBackground: field.number({
+        default: 0.6,
+        min: 0,
+        max: 1,
+        doc: "Opacity 0..1 of the plate behind subtitle lines.",
+      }),
+      soundCues: field.boolean({ doc: "Sound Cue Indicators toward important spatial sounds." }),
     }),
+    audio: field.object({
+      volumes: field.record(
+        field.number({ default: 1, min: 0, max: 1, doc: "Linear Bus volume 0..1." }),
+        { keys: SETTINGS_BUS_NAMES, doc: "Linear volume 0..1 per Bus (master included)." },
+      ),
+      mono: field.boolean({ doc: "Down-mix everything to mono." }),
+    }, { doc: "Bus volumes and mono (M14 §15)." }),
     game: field.record(field.string({ maxLength: 2000 }), { doc: "Game-owned string values." }),
   },
-  migrations: [],
+  migrations: SETTINGS_MIGRATIONS,
   validate(body, _ctx, problems) {
     if (body.locale !== undefined && !SETTINGS_LOCALE.test(body.locale)) {
       problems.push({ path: "locale", message: 'expected a BCP 47 subset locale ("de", "de-AT")' });

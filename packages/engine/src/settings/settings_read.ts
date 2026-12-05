@@ -4,7 +4,7 @@
  * only its unit. Pure: the store logs and writes `.broken`.
  *
  * The units are `locale`, `theme`, `quality`, `input.bindings`, the rest of `input`,
- * `accessibility` and `game`.
+ * `accessibility`, `audio` (M14) and `game`.
  *
  * @module
  */
@@ -21,6 +21,7 @@ export type SettingsUnit =
   | "input.bindings"
   | "input"
   | "accessibility"
+  | "audio"
   | "game";
 
 /** Every unit, in document order. */
@@ -31,6 +32,7 @@ export const SETTINGS_UNITS: readonly SettingsUnit[] = [
   "input.bindings",
   "input",
   "accessibility",
+  "audio",
   "game",
 ];
 
@@ -62,7 +64,19 @@ function defaultBody(): Record<string, unknown> {
     theme: DEFAULT_SETTINGS.theme,
     input: { ...DEFAULT_SETTINGS.input },
     accessibility: { ...DEFAULT_SETTINGS.accessibility },
+    audio: { ...DEFAULT_SETTINGS.audio },
     game: DEFAULT_SETTINGS.game,
+  };
+}
+
+/** A stored `audio` value with missing keys (and missing Bus volumes) filled from the defaults. */
+function audioWithDefaults(value: unknown): unknown {
+  if (!isPlainObject(value)) return value;
+  const defaults = DEFAULT_SETTINGS.audio;
+  return {
+    ...defaults,
+    ...value,
+    volumes: withDefaults(value.volumes ?? defaults.volumes, defaults.volumes),
   };
 }
 
@@ -116,6 +130,9 @@ function placeUnit(
     }
     case "accessibility":
       body.accessibility = withDefaults(stored.accessibility, DEFAULT_SETTINGS.accessibility);
+      return;
+    case "audio":
+      if (stored.audio !== undefined) body.audio = audioWithDefaults(stored.audio);
       return;
     default:
       if (stored[unit] === undefined && (unit === "theme" || unit === "game")) return;
