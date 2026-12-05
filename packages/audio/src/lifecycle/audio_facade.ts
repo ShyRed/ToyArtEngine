@@ -51,8 +51,9 @@ export interface AudioResource extends AudioApi {
   attach(module: AudioRuntimeFactory): void;
   /**
    * The runtime module could not be loaded: audio becomes unavailable for `reason` (`state`
-   * `"unavailable"`, `ready` and pending `preload()` calls resolve, pending loops are dropped and
-   * the next `play()` warns TAE9801 once). No-op after {@link attach}.
+   * `"unavailable"`, `ready` and pending `preload()` calls resolve, pending `sfx.render()` calls
+   * reject with TAE9801, pending loops are dropped and the next `play()` warns TAE9801 once).
+   * No-op after {@link attach}.
    */
   fail(reason: string): void;
   /** Engine glue: the Listener pose of this Frame (kept until the runtime exists). */
@@ -107,6 +108,7 @@ export class AudioFacade implements AudioResource {
   readonly #pendingPreload: SoundRef[] = [];
   #resolveReady!: () => void;
   #resolveArrived!: (runtime: AudioRuntimeHandle) => void;
+  #rejectArrived!: (error: Error) => void;
   #factory: AudioRuntimeFactory | null = null;
   #runtime: AudioRuntimeHandle | null = null;
   #pendingGeneration = 0;
@@ -124,13 +126,21 @@ export class AudioFacade implements AudioResource {
     this.#log = setup.log ?? getLogger("audio");
     this.#unavailableReason = setup.unavailableReason;
     this.ready = new Promise((resolve) => this.#resolveReady = resolve);
-    const arrived = new Promise<AudioRuntimeHandle>((resolve) => this.#resolveArrived = resolve);
+    const arrived = new Promise<AudioRuntimeHandle>((resolve, reject) => {
+      this.#resolveArrived = resolve;
+      this.#rejectArrived = reject;
+    });
+    // `sfx.render()` callers handle the rejection; no caller means nothing is unhandled.
+    arrived.catch(() => {});
     const runtime = () => this.#runtime;
     this.mixer = new FacadeMixer(options.ducking, options.snapshots, this.#log);
     this.music = new FacadeMusic(runtime);
     this.sfx = new FacadeSfx(runtime, arrived, options.sfxPresets ?? []);
     this.synth = new FacadeSynth(runtime);
-    if (!lifecycle.available) this.#resolveReady();
+    if (!lifecycle.available) {
+      this.#resolveReady();
+      this.#rejectArrived(audioErrors.audioUnavailable({ reason: this.#unavailableReason }));
+    }
     lifecycle.onStateChange((state) => this.#runtime?.setRunning(state === "running"));
     lifecycle.onContext(() => this.#createRuntime());
   }
@@ -168,6 +178,7 @@ export class AudioFacade implements AudioResource {
     this.#pendingLoops.clear();
     this.#pendingPreload.length = 0;
     this.#resolveReady();
+    this.#rejectArrived(audioErrors.audioUnavailable({ reason }));
   }
 
   play(sound: SoundRef, options: PlayOptions = {}): SoundId {

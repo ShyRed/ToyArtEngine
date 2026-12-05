@@ -65,7 +65,10 @@ export class FacadeSfx implements SfxApi {
   readonly #arrived: Promise<AudioRuntimeHandle>;
   readonly #defined = new Map<string, SfxPreset>();
 
-  /** `arrived` resolves with the runtime once it exists. */
+  /**
+   * `arrived` resolves with the runtime once it exists and rejects with TAE9801 when audio is or
+   * becomes unavailable.
+   */
   constructor(
     runtime: RuntimeRef,
     arrived: Promise<AudioRuntimeHandle>,
@@ -97,7 +100,10 @@ export class FacadeSfx implements SfxApi {
     return runtime ? runtime.sfx.names() : [...this.#defined.keys()];
   }
 
-  /** Before the runtime exists, waits for it (the Audio Unlock). */
+  /**
+   * Before the runtime exists, waits for it (the Audio Unlock); rejects with TAE9801 (audio
+   * unavailable) when audio is unavailable from the start or after `AudioResource.fail()`.
+   */
   render(
     name: string,
     options?: {

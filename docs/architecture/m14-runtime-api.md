@@ -1446,6 +1446,7 @@ shipped, and plays it: the live "tweak a boing preset" demo), `audio.snapshot <n
 - Implementation note (D1, corrected in review): the `audio.sfx` patch (`mergeSfxPatch`) merges deeply into objects, and arrays of objects (such as `layers`) element by element: `{"layers":[{"pitch":{"startHz":300}}]}` changes only the first layer's start pitch, and layers past the patch's length are kept. Any other array, including number tuples such as `startHz: [200, 260]`, is replaced whole. A one-layer patch therefore cannot remove a preset's other layers; define a full preset with `game.audio.sfx.define` for that. The patch parser accepts single quotes.
 - Implementation note (review fix): `renderPreset` returns `{ hash, length, peak, path }` (`RenderPresetResult`), where `path` is `"worklet"` when the offline AudioWorklet rendered the samples and `"main"` on the main-thread fallback. It reads `stats().sfxWorklet` after the render, so a worklet that fails mid-render reports `"main"`.
 
+- Implementation note (review fix): before the runtime exists, `game.audio.sfx.render()` waits for it, but rejects with TAE9801 (audio unavailable) when audio is unavailable from the start (headless, `audio: false`, no Web Audio) or becomes unavailable through `AudioResource.fail()`; calls already waiting reject at `fail()`. Before, they never settled.
 ---
 
 ## 17. Sandbox sound garden, demo, template

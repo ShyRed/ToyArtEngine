@@ -5,7 +5,7 @@
  * @module
  */
 
-import { assert, assertEquals, assertNotEquals, assertThrows } from "@std/assert";
+import { assert, assertEquals, assertNotEquals, assertRejects, assertThrows } from "@std/assert";
 import { captureLogs, isToyArtError } from "@toyart/core";
 import { createFakeLifecycleEnvironment, type FakeAudioBufferSourceNode } from "../../testing.ts";
 import { PENDING_SOUND_SLOT, SOUND_ID_SLOTS } from "../audio_constants.ts";
@@ -59,6 +59,25 @@ Deno.test("unavailable: play returns 0, warns TAE9801 once, ready and preload re
   assertEquals(facade.stats().voices, 0);
   facade.attach(RUNTIME);
   assertEquals(facade.runtime, null);
+});
+
+Deno.test("sfx.render rejects with TAE9801 when audio is unavailable from the start", async () => {
+  const facade = new AudioFacade(new AudioLifecycle(null), {}, {
+    unavailableReason: "headless Game",
+    clips: () => null,
+  });
+  const error = await assertRejects(() => facade.sfx.render("boing"));
+  assert(isToyArtError(error, "TAE9801"));
+});
+
+Deno.test("sfx.render waiting for the runtime rejects with TAE9801 after fail()", async () => {
+  const { facade } = setup();
+  const pending = facade.sfx.render("boing");
+  facade.fail("the runtime module did not load");
+  const error = await assertRejects(() => pending);
+  assert(isToyArtError(error, "TAE9801"));
+  const later = await assertRejects(() => facade.sfx.render("boing"));
+  assert(isToyArtError(later, "TAE9801"));
 });
 
 Deno.test("before the runtime: one-shots return 0, loops get pending ids", () => {
