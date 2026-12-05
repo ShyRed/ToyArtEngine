@@ -1,0 +1,70 @@
+{
+  "seed": 7,
+  "sampleRate": 48000,
+  "presets": {
+    "boing": {
+      "hash": "5be1334d",
+      "length": 14976
+    },
+    "bonk": {
+      "hash": "54f73f5a",
+      "length": 8208
+    },
+    "feltThump": {
+      "hash": "c1981f1d",
+      "length": 4896
+    },
+    "hurt": {
+      "hash": "8f5005eb",
+      "length": 11568
+    },
+    "paperRustle": {
+      "hash": "bdae04cc",
+      "length": 12480
+    },
+    "plasticClick": {
+      "hash": "61f787c8",
+      "length": 3384
+    },
+    "plink": {
+      "hash": "9baccf37",
+      "length": 12528
+    },
+    "pop": {
+      "hash": "94afc717",
+      "length": 3888
+    },
+    "powerUp": {
+      "hash": "84d2ce9a",
+      "length": 20256
+    },
+    "sparkle": {
+      "hash": "393c9ccc",
+      "length": 24528
+    },
+    "splash": {
+      "hash": "49d1507b",
+      "length": 16560
+    },
+    "squeak": {
+      "hash": "1b2423fd",
+      "length": 9360
+    },
+    "uiClick": {
+      "hash": "631efc9d",
+      "length": 2424
+    },
+    "uiTick": {
+      "hash": "a9e0b170",
+      "length": 1704
+    },
+    "whoosh": {
+      "hash": "9f308f5f",
+      "length": 12960
+    },
+    "woodClack": {
+      "hash": "222c50c0",
+      "length": 6264
+    }
+  }
+}

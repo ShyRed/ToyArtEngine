@@ -71,7 +71,7 @@ export type StyleColor = string;
 /** A complete, serializable look. Every field has a default in the shipped presets. */
 export interface StylePreset {
   id: string; // "diorama", "storybook" or a custom id
-  version: 1; // bump on breaking changes to the shape
+  version: 2; // bump on breaking changes to the shape (2 since M14: Audio Feel v2)
   palette: StylePalette;
   lighting: LightingStyle;
   shading: ShadingStyle;
@@ -251,7 +251,18 @@ export interface AudioFeel {
   reverb: { decayS: number; wet: number };
   buses: { music: number; sfx: number; ui: number; ambience: number }; // dB trims
   musicStyle: string; // sequencer style id from audio-style.md, e.g. "cozy-village"
+  listener: "target" | "cameraPlane"; // where the Listener sits (M14 §7.2)
+  stereoWidth: number; // lateral panning width 0..1
+  sfx: {
+    pitchSemitones: number; // added to every SFX Preset, -12..12
+    roles: Record<SfxRole, string>; // Sound Reference per role: feel.jump -> "sfx.boing"
+  };
 }
+
+// SfxRole: "jump" | "land" | "footstep" | "pickup" | "bump" | "hurt" | "uiConfirm" | "uiHover".
+// Audio Feel v2 (M14 §13): Style Preset documents of format 1 migrate, filling the new fields with
+// the Diorama values. Blends lerp the numbers; listener, musicStyle and sfx.roles come from the
+// heaviest preset. The audio runtime reads the resolved Audio Feel when the style changes.
 
 export interface UiTokens {
   radius: { s: number; m: number; l: number };

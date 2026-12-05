@@ -116,10 +116,13 @@ jobs:
           - { name: large-coords, only: large_coords, skip: "", visual: "" }
           - { name: streaming, only: streaming, skip: "", visual: "" }
           - { name: world-edits, only: world_edits, skip: "", visual: "" }
+          # M14 §19.3: audio.e2e.ts (gesture unlock, renders, ducking, impacts, captions) and
+          # audio_heap.e2e.ts (60 s heap check) in the sound garden.
+          - { name: audio, only: audio, skip: "", visual: "" }
           - {
               name: rest,
               only: "",
-              skip: "visual,style_transition,capture,hello,quality,platformer,assets,ui,dev_server,server,editor,rooms,authority,procgen,critical,large_coords,streaming,world_edits",
+              skip: "visual,style_transition,capture,hello,quality,platformer,assets,ui,dev_server,server,editor,rooms,authority,procgen,critical,large_coords,streaming,world_edits,audio",
               visual: "",
             }
     env:

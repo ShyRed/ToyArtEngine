@@ -220,7 +220,9 @@ Entity built from Critical Data. Guide: [docs/critical-generators.md](../../docs
 samples (M14 contract §9.1–§9.3, ADR 0093). The preset types (`SfxPreset`, `SfxLayer`, ...) are
 exported as types from `@toyart/procgen`; the code loads on demand (`@toyart/audio/runtime`
 imports it with `import()`) and also runs inside the `toy-synth` AudioWorklet, so it is DOM-free
-and imports only core's pure seed, PRNG and error helpers.
+and imports only core's pure seed, PRNG and error helpers. Playing presets, defining a Game's own
+and the console tweak are in the guide [docs/audio.md](../../docs/audio.md#sfx-presets); the
+sandbox's `deno task assets:generate` renders its music box tune with `renderSfx`.
 
 ```ts
 import { hashSamples, renderSfx, sfxVariantSeed, SHIPPED_SFX_PRESETS } from "@toyart/procgen/sfx";

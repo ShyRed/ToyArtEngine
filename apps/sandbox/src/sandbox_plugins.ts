@@ -10,18 +10,21 @@ import type { LevelScript, Plugin } from "@toyart/engine";
 import { hello } from "./hello_plugin.ts";
 import { assetsDemoScript } from "./levels/assets_demo_script.ts";
 import { sandboxReference } from "./levels/reference/reference_plugin.ts";
+import { sandboxSoundGarden } from "./levels/sound_garden.ts";
 import { sandboxPhysics } from "./sandbox_physics_plugin.ts";
 import { sandboxMultiplayer } from "./multiplayer.ts";
 
 /**
  * Plugin "hello" (the M01 board), "sandboxReference" (Reference Level helpers), "sandboxPhysics"
- * (the physics Levels) and "sandboxMultiplayer" (the replicated sample Component `toyBadge`, M09).
+ * (the physics Levels), "sandboxMultiplayer" (the replicated sample Component `toyBadge`, M09) and
+ * "sandboxSoundGarden" (the sound garden's drop key, M14).
  */
 export const sandboxPlugins: readonly Plugin[] = [
   hello,
   sandboxReference,
   sandboxPhysics,
   sandboxMultiplayer,
+  sandboxSoundGarden,
 ];
 
 /**

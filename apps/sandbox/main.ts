@@ -8,8 +8,9 @@
  *
  * - `?level=` picks the start Level: `hello` (default), `platformerCourse`, `topdownYard`,
  *   `thirdpersonPark`, `referenceDiorama`, `referenceStorybook`, `platformerStorybook`,
- *   `assetsDemo` (loaded by Asset ID from `content/`), or any `level.*` Asset ID. Digit1..Digit8
- *   switch Levels while playing.
+ *   `assetsDemo` (loaded by Asset ID from `content/`), `openWorld`, `soundGarden` (the M14 sound
+ *   garden: impacts, ambience, cave reverb, a music box and captions; KeyB drops its pedestal toys
+ *   again), or any `level.*` Asset ID. Digit1..Digit8 switch Levels while playing.
  * - `?view=split` shows the Style System demo instead: `referenceDiorama` three times, in Diorama,
  *   Storybook and a Preset Blend driven by a slider and an "Animate 2 s" button.
  * - `?ui=0` leaves out the sandbox UI Plugin (HUD, pause Screen, goal prompt; M05 §16.6), which

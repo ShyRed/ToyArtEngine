@@ -43,7 +43,8 @@ progress, budgets and hot reload, HTTP and file sources, and the Vite content pl
   first file (`squeak.ogg.asset.json`, the name a first import creates), after the stem
   (`squeak.asset.json`) or after an alternate. A loader picks the encoding to fetch with
   `selectFile(entry)`; the registry fetches that file and verifies its own hash. The `audio` loader
-  itself lives in `@toyart/audio`.
+  itself lives in `@toyart/audio`. Authoring rules and the `import.audio` fields:
+  `docs/art-style/asset-authoring.md#audio`; playback: `docs/audio.md`.
 - **Registry** (Resource `assets`, `createAssetsPlugin(options)`): `acquire(id)` returns a counted
   `AssetHandle` (`release()`; at zero the value is disposed at the end of the Frame unless
   re-acquired), `preload(ids, { onProgress })` returns an `AssetGroup` and reports `LoadProgress`,
