@@ -1698,6 +1698,21 @@ problems with the setting are [TAE7312](#tae7312). Codes are never renumbered or
   (TAE8944)
 - Fix: fix or remove the override in the Level's Generation settings.
 
+<a id="tae7950"></a>
+
+## TAE7950 Invalid SFX Preset
+
+- Level: error (thrown)
+- Factory: `sfxErrors.invalidSfxPreset` in `@toyart/procgen/sfx` (also `procgenErrors.invalidSfxPreset`)
+- Raised by: `validateSfxPreset` and `renderSfx` (and every API that defines or renders an SFX
+  Preset) for a value outside the data model or its limits: 1–4 layers, a total duration of at most
+  2000 ms, frequencies 20–20000 Hz (slides, arpeggio steps and grain pitch included), Q 0.1–30, at
+  most 8 arpeggio notes and 8 grains; also for render options outside their ranges (`seed` a
+  uint32, `sampleRate` 8000–192000, `variation.pitchScale` 0.25–4, `decayScale` 0.1–4, `gainDb`
+  −60–24). The message names the path of the first bad value (`layers[1].pitch.startHz`); every
+  problem is listed
+- Fix: fix the value at the named path.
+
 <a id="tae8001"></a>
 
 ## TAE8001 Server unavailable
