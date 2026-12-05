@@ -2,7 +2,16 @@
 
 ToyArtEngine is a web game engine for 3D and 2.5D games with a handcrafted **toy art** look:
 TypeScript client engine (Deno, three.js WebGPU, Rapier) plus a C# .NET 11 Native AOT server
-(ASP.NET Core, SQLite). Status: pre-alpha, milestone M13 "Open World" (a Level with
+(ASP.NET Core, SQLite). Status: pre-alpha, milestone M14 "Audio and Procedural SFX" (audio
+starts on the first user gesture and suspends while the page is hidden, and its runtime loads on
+demand; a mixer with the `master`, `music`, `sfx`, `ui`, `ambience` and `voice` Buses, Ducking and
+Mix Snapshots; a 32-voice pool with priority Voice Stealing; spatial sounds on Entities heard from
+a configurable Listener; music from decoded `audio` Assets with loop points and crossfades; 16 SFX
+Presets rendered by one deterministic DSP (`renderSfx` in `@toyart/procgen/sfx`) into four cached
+SFX Variants through the `toy-synth` AudioWorklet; Reverb Zones, Ambience Zones and impacts by
+Surface from physics contacts; Audio Feel v2 in Style Presets; Captions, Subtitles, mono and Sound
+Cue Indicators in settings v2; `game.audio`, `window.__toyart.audio` and the `audio.sfx` console
+tweak; the sandbox sound garden; guide `docs/audio.md`) on top of M13 "Open World" (a Level with
 `settings.openWorld` is hosted as one shared Open World Room of up to 64 Players; clients request Chunks within Streaming Rings
 (simulate 1 / render 3 / low detail 6) checked by the server, build colliders only in the simulate
 ring and hold an owned Entity at the border of a Chunk that is not ready; the Floating Origin
@@ -37,12 +46,12 @@ shared clock, prediction of the own Player Character, resume after a drop, `game
 auto-join and connection Screens, the F2 Network panel, `deno task dev --clients N`), M08
 "Editor v1", M07 "First Game Template", M06 "Server Foundations", M05 "UI Layer", M04 "Assets, Levels and Animation", M03 "Style System v1", M02
 "Physics and Character Controllers" and M01 "Hello Toy World". Binding API contracts:
-`docs/architecture/m13-runtime-api.md`, `docs/architecture/m12-runtime-api.md`, `docs/architecture/m11-runtime-api.md`, `docs/architecture/m10-runtime-api.md`, `docs/architecture/m09-runtime-api.md`,
+`docs/architecture/m14-runtime-api.md`, `docs/architecture/m13-runtime-api.md`, `docs/architecture/m12-runtime-api.md`, `docs/architecture/m11-runtime-api.md`, `docs/architecture/m10-runtime-api.md`, `docs/architecture/m09-runtime-api.md`,
 `docs/architecture/m08-runtime-api.md`, `docs/architecture/m07-runtime-api.md`,
 `docs/architecture/m06-runtime-api.md`, `docs/architecture/m05-runtime-api.md`,
 `docs/architecture/m04-runtime-api.md`, `docs/architecture/m03-runtime-api.md`,
 `docs/architecture/m02-runtime-api.md` and `docs/architecture/m01-runtime-api.md`; where they
-disagree, M13 wins, then M12, then M11, then M10, then M09, then M08, then M07, then M06, then M05, then M04, then M03, then M02.
+disagree, M14 wins, then M13, then M12, then M11, then M10, then M09, then M08, then M07, then M06, then M05, then M04, then M03, then M02.
 
 Readable code and an API that humans and AI agents can both use without guessing are the top goals.
 
@@ -54,6 +63,7 @@ Readable code and an API that humans and AI agents can both use without guessing
 | `packages/engine/`                                    | Umbrella package: `createGame()` and the public re-exports                                                                                 |
 | `packages/physics/`                                   | `@toyart/physics`: Rapier bodies, colliders, queries, events, Character Controllers                                                        |
 | `packages/style/`                                     | `@toyart/style`: Style Presets (`presets/*.style.json`), Style Vector, blends, layers, zones                                               |
+| `packages/audio/`                                     | `@toyart/audio`: `game.audio`, mixer, Buses, voices, spatial sound, music, SFX render, zones, impacts; guide `docs/audio.md`               |
 | `packages/procgen/`                                   | `@toyart/procgen`: Generators, meshes, Kit Pieces, Recipes, seeds, the Generation Pool, GLB bake                                           |
 | `packages/assets/`                                    | `@toyart/assets`: Asset IDs, the registry, the Asset Manifest, Data Documents and migrations                                               |
 | `packages/world/`                                     | `@toyart/world`: Levels, Prefabs, entity documents, Stable ID references, Chunk Keys, World dumps                                          |
