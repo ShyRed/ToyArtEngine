@@ -11,6 +11,7 @@
 import {
   assetIdFromFile,
   type AssetManifestDocument,
+  type AssetManifestEntry,
   assetsErrors,
   type AssetSidecarDocument,
   assetSidecarFormat,
@@ -23,6 +24,7 @@ import {
 } from "@toyart/assets";
 import type { ToyArtError, ValidationProblem } from "@toyart/core";
 import type { BinaryType } from "./classify_content.ts";
+import { audioExtensionOf } from "./import_audio.ts";
 
 /** A binary source file of the content folder. */
 export interface BinarySource {
@@ -199,6 +201,33 @@ function canonicalSidecarText(text: string, schema?: string | null): string | nu
   } as unknown as AssetSidecarDocument);
 }
 
+/**
+ * The pending source an orphan sidecar of the `previous` manifest entry belongs to: the source with
+ * the previous source's hash (a rename). For an audio Asset also the source whose hash is one of
+ * the previous alternates' (imported copies are byte-identical to their sources) or that accepts
+ * the previous stem's sidecar name: the previous main file was deleted and an alternate became the
+ * main file (M14 §4.3).
+ */
+function repairCandidate(
+  previous: AssetManifestEntry,
+  pending: readonly BinarySource[],
+): BinarySource | undefined {
+  if (previous.source === undefined) return undefined;
+  const sourceHash = previous.source.hash;
+  const byHash = pending.find((source) => source.hash === sourceHash);
+  if (byHash !== undefined || previous.type !== "audio") return byHash;
+  const alternateHashes = new Set((previous.alternates ?? []).map((alternate) => alternate.hash));
+  const extension = audioExtensionOf(previous.source.file);
+  const stemSidecar = extension === ""
+    ? null
+    : `${previous.source.file.slice(0, -extension.length)}.asset.json`;
+  return pending.find((source) =>
+    source.type === "audio" &&
+    (alternateHashes.has(source.hash) ||
+      (stemSidecar !== null && candidatesOf(source).includes(stemSidecar)))
+  );
+}
+
 /** Applies the §10.2a rules. Pure: reads nothing, writes nothing. */
 export function planSidecars(input: SidecarPlanInput): SidecarPlan {
   const errors: ToyArtError[] = [];
@@ -229,9 +258,7 @@ export function planSidecars(input: SidecarPlanInput): SidecarPlan {
     const sidecar = parsed.get(file);
     if (sidecar === undefined || claimed.has(file)) continue;
     const previous = input.previousManifest?.assets[sidecar.asset];
-    const match = previous?.source === undefined
-      ? undefined
-      : pending.find((source) => source.hash === previous.source!.hash);
+    const match = previous === undefined ? undefined : repairCandidate(previous, pending);
     if (match === undefined) {
       errors.push(assetsErrors.orphanSidecar({ sidecar: file, id: sidecar.asset }));
       continue;
