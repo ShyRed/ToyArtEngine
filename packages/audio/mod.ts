@@ -1,23 +1,108 @@
 /**
- * @toyart/audio: Web Audio playback: mixer, spatial sound, music and MIDI.
+ * @toyart/audio: sound for toy worlds (M14 contract docs/architecture/m14-runtime-api.md).
  *
- * Responsibilities:
- * - Mixer with buses (master, music, sfx, ambient, ui) and per-bus volume.
- * - Spatial audio for entities, relative to the listener and the floating origin.
- * - Music playback with adaptive layers and crossfades.
- * - MIDI playback through the procedural synth from `@toyart/procgen`.
- * - Apply the "audio feel" settings from `@toyart/style`.
- *
- * Status: stub. See README.md for what this package must not do.
+ * This eager module holds what every Game needs at startup and nothing that touches Web Audio
+ * nodes (ADR 0092): the five audio Components, the public types and TUNED constants, Sound
+ * References, the TAE98xx error catalog, the lifecycle, the `game.audio` facade, the Plugin with
+ * its delegating Systems and the `audio` Asset loader. The mixer, voices, spatial audio and music
+ * live in `@toyart/audio/runtime`, loaded with `import()` and handed to
+ * `world.resource("audio").attach(runtime)`. Unit tests use `@toyart/audio/testing`.
  *
  * @module
  */
 
 import type { PackageInfo } from "@toyart/core";
 
-/** Placeholder describing this package until real features land. */
+/** Package description. */
 export const audioInfo: PackageInfo = {
   name: "@toyart/audio",
   version: "0.0.0",
-  dependsOn: ["@toyart/core", "@toyart/style", "@toyart/procgen"],
+  dependsOn: ["@toyart/core", "@toyart/style", "@toyart/procgen", "@toyart/assets"],
 };
+
+export {
+  type AudioState,
+  type AudioStats,
+  BUS_NAMES,
+  type BusName,
+  type CaptionCue,
+  type DuckRule,
+  type ListenerPose,
+  type MixSnapshot,
+  PLAY_BUS_NAMES,
+  type PlayBusName,
+  type PlayOptions,
+  type SoundId,
+  type SoundRef,
+} from "./src/audio_types.ts";
+export type {
+  AudioApi,
+  AudioLifecycleEnvironment,
+  AudioOptions,
+  BusControl,
+  MixerApi,
+  MusicApi,
+  MusicPlayOptions,
+} from "./src/audio_api.ts";
+export type {
+  BedChannel,
+  ContactImpactEvent,
+  ImpactBodyInfo,
+  ResolvedAudioFeel,
+  SfxApi,
+  SynthApi,
+} from "./src/runtime/runtime_types.ts";
+export type {
+  AudioClipHandle,
+  AudioClipSource,
+  AudioQualityLevel,
+  AudioRuntimeFactory,
+  AudioRuntimeHandle,
+  AudioRuntimeOptions,
+  AudioRuntimeStats,
+  AudioSettingsInput,
+} from "./src/runtime/runtime_handle.ts";
+export * from "./src/audio_constants.ts";
+export { audioErrors, audioErrorTemplates } from "./src/audio_errors.ts";
+export {
+  FEEL_ROLES,
+  type FeelRole,
+  isSoundRef,
+  type ParsedSoundRef,
+  parseSoundRef,
+  SFX_NAME_PATTERN,
+  tryParseSoundRef,
+} from "./src/sound_ref.ts";
+export { AudioSource } from "./src/components/audio_source.ts";
+export { AudioListener } from "./src/components/audio_listener.ts";
+export {
+  REVERB_ZONE_PRESETS,
+  ReverbZone,
+  type ReverbZonePreset,
+} from "./src/components/reverb_zone.ts";
+export { AmbienceZone, MAX_AMBIENCE_EMITTERS } from "./src/components/ambience_zone.ts";
+export { ImpactSound, type Surface, SURFACES } from "./src/components/impact_sound.ts";
+export { AUDIO_COMPONENTS } from "./src/components/audio_components.ts";
+export type {
+  AudioAlternate,
+  AudioClip,
+  AudioImportSettings,
+  AudioManifestEntryLike,
+  AudioMeta,
+  AudioMime,
+} from "./src/assets/audio_clip.ts";
+export {
+  type AudioAssetLoader,
+  type AudioLoaderOptions,
+  type CanPlayType,
+  createAudioLoader,
+  onClipDisposed,
+} from "./src/assets/audio_loader.ts";
+export { AudioLifecycle, browserLifecycleEnvironment } from "./src/lifecycle/audio_lifecycle.ts";
+export { AudioFacade, type AudioResource } from "./src/lifecycle/audio_facade.ts";
+export {
+  AUDIO_SYSTEM_LABEL,
+  type AudioPluginSettings,
+  createAudioPlugin,
+  resolveAudioOptions,
+} from "./src/lifecycle/audio_plugin.ts";

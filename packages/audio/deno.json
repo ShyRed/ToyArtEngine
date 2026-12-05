@@ -1,5 +1,9 @@
 {
   "name": "@toyart/audio",
   "version": "0.0.0",
-  "exports": "./mod.ts"
+  "exports": {
+    ".": "./mod.ts",
+    "./runtime": "./runtime.ts",
+    "./testing": "./testing.ts"
+  }
 }

@@ -111,6 +111,8 @@ export interface AudioStats {
   readonly maxVoices: number;
   readonly stolen: number;
   readonly refused: number;
+  /** One-shots dropped because their sound became ready after the late-play window (§6.1). */
+  readonly dropped: number;
   readonly decoded: number;
   readonly sfxVariants: number;
   /** Active reverb preset name. */
