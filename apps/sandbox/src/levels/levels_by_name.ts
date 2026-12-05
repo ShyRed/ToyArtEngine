@@ -35,6 +35,8 @@ export const sandboxDocumentLevels: Readonly<Record<string, string>> = {
   assetsDemo: "level.assets-demo",
   /** The M13 sample Open World (streams Chunks; needs the Game server, `deno task dev`). */
   openWorld: "level.open-world",
+  /** The M14 sound garden: impacts, ambience, reverb, music and captions (`?level=soundGarden`). */
+  soundGarden: "level.sound-garden",
 };
 
 /** Every sandbox Level name, code Levels first. */

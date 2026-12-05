@@ -14,6 +14,7 @@ Deno.test("sandboxLevelSource: names, valid level Asset IDs, and nothing else", 
   assertEquals(sandboxLevelSource("hello"), sandboxLevels.hello);
   assertEquals(sandboxLevelSource("assetsDemo"), "level.assets-demo");
   assertEquals(sandboxLevelSource("openWorld"), "level.open-world");
+  assertEquals(sandboxLevelSource("soundGarden"), "level.sound-garden");
   assertEquals(sandboxLevelSource("level.dev-only"), "level.dev-only");
   for (const name of ["level.Foo Bar", "level.", "prefab.gear", "nowhere"]) {
     assertEquals(sandboxLevelSource(name), undefined, name);
