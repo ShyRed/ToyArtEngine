@@ -32,16 +32,18 @@ export const toySounds = defineSystem({
   phase: "postTick",
   reads: ["characterJumped", "characterLanded"],
   run(world, { events }) {
-    const audio = world.resource("audio");
     for (const jumped of events.read("characterJumped")) {
       const player = jumped.entity === null ? undefined : world.get(jumped.entity);
       if (player?.playerInput === undefined) continue;
-      audio.play("feel.jump", { entity: player });
+      world.resource("audio").play("feel.jump", { entity: player });
     }
     for (const landed of events.read("characterLanded")) {
       const player = landed.entity === null ? undefined : world.get(landed.entity);
       if (player?.playerInput === undefined) continue;
-      audio.play("feel.land", { entity: player, volumeDb: landingVolumeDb(landed.speed) });
+      world.resource("audio").play("feel.land", {
+        entity: player,
+        volumeDb: landingVolumeDb(landed.speed),
+      });
     }
   },
 });
