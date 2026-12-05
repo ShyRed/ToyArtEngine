@@ -30,6 +30,16 @@
           "maxLength": 96,
           "pattern": "^prefab\\.[a-z0-9][a-z0-9-]*$"
         },
+        "ambienceZone": {
+          "anyOf": [
+            {
+              "$ref": "components/ambienceZone.schema.json#/$defs/patch"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "animator": {
           "anyOf": [
             {
@@ -44,6 +54,26 @@
           "anyOf": [
             {
               "$ref": "components/atSpawnPoint.schema.json#/$defs/patch"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "audioListener": {
+          "anyOf": [
+            {
+              "$ref": "components/audioListener.schema.json#/$defs/patch"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "audioSource": {
+          "anyOf": [
+            {
+              "$ref": "components/audioSource.schema.json#/$defs/patch"
             },
             {
               "type": "null"
@@ -134,6 +164,16 @@
           "anyOf": [
             {
               "$ref": "components/idleMotion.schema.json#/$defs/patch"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "impactSound": {
+          "anyOf": [
+            {
+              "$ref": "components/impactSound.schema.json#/$defs/patch"
             },
             {
               "type": "null"
@@ -324,6 +364,16 @@
           "anyOf": [
             {
               "$ref": "components/recipe.schema.json#/$defs/patch"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "reverbZone": {
+          "anyOf": [
+            {
+              "$ref": "components/reverbZone.schema.json#/$defs/patch"
             },
             {
               "type": "null"
@@ -449,6 +499,16 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
+        "ambienceZone": {
+          "anyOf": [
+            {
+              "$ref": "components/ambienceZone.schema.json#/$defs/patch"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "animator": {
           "anyOf": [
             {
@@ -463,6 +523,26 @@
           "anyOf": [
             {
               "$ref": "components/atSpawnPoint.schema.json#/$defs/patch"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "audioListener": {
+          "anyOf": [
+            {
+              "$ref": "components/audioListener.schema.json#/$defs/patch"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "audioSource": {
+          "anyOf": [
+            {
+              "$ref": "components/audioSource.schema.json#/$defs/patch"
             },
             {
               "type": "null"
@@ -553,6 +633,16 @@
           "anyOf": [
             {
               "$ref": "components/idleMotion.schema.json#/$defs/patch"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "impactSound": {
+          "anyOf": [
+            {
+              "$ref": "components/impactSound.schema.json#/$defs/patch"
             },
             {
               "type": "null"
@@ -749,6 +839,16 @@
             }
           ]
         },
+        "reverbZone": {
+          "anyOf": [
+            {
+              "$ref": "components/reverbZone.schema.json#/$defs/patch"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "rigidBody": {
           "anyOf": [
             {
@@ -859,11 +959,20 @@
           "type": "string",
           "pattern": "^(?!(?:constructor|prototype)$)[a-z0-9][a-z0-9-]{0,39}$"
         },
+        "ambienceZone": {
+          "$ref": "components/ambienceZone.schema.json"
+        },
         "animator": {
           "$ref": "components/animator.schema.json"
         },
         "atSpawnPoint": {
           "$ref": "components/atSpawnPoint.schema.json"
+        },
+        "audioListener": {
+          "$ref": "components/audioListener.schema.json"
+        },
+        "audioSource": {
+          "$ref": "components/audioSource.schema.json"
         },
         "camera": {
           "$ref": "components/camera.schema.json"
@@ -891,6 +1000,9 @@
         },
         "idleMotion": {
           "$ref": "components/idleMotion.schema.json"
+        },
+        "impactSound": {
+          "$ref": "components/impactSound.schema.json"
         },
         "jiggle": {
           "$ref": "components/jiggle.schema.json"
@@ -948,6 +1060,9 @@
         },
         "recipe": {
           "$ref": "components/recipe.schema.json"
+        },
+        "reverbZone": {
+          "$ref": "components/reverbZone.schema.json"
         },
         "rigidBody": {
           "$ref": "components/rigidBody.schema.json"

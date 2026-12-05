@@ -61,6 +61,7 @@ export type {
   AudioRuntimeOptions,
   AudioRuntimeStats,
   AudioSettingsInput,
+  AudioVoiceStart,
 } from "./src/runtime/runtime_handle.ts";
 export * from "./src/audio_constants.ts";
 export { audioErrors, audioErrorTemplates } from "./src/audio_errors.ts";

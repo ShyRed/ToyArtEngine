@@ -664,6 +664,48 @@ export {
 // render additions (M04 §12)
 export { Model } from "@toyart/render";
 
+// audio (M14 §16): `game.audio`'s types, the audio Components, Sound References and the SFX
+// Preset types. The audio runtime itself (`@toyart/audio/runtime`) loads on demand.
+export type {
+  AudioApi,
+  AudioOptions,
+  AudioState,
+  AudioStats,
+  BusControl,
+  BusName,
+  CaptionCue,
+  DuckRule,
+  MixerApi,
+  MixSnapshot,
+  MusicApi,
+  MusicPlayOptions,
+  PlayBusName,
+  PlayOptions,
+  SfxApi,
+  SoundId,
+  SoundRef,
+  Surface,
+  SynthApi,
+} from "@toyart/audio";
+export {
+  AmbienceZone,
+  AudioListener,
+  AudioSource,
+  BUS_NAMES,
+  ImpactSound,
+  isSoundRef,
+  parseSoundRef,
+  PLAY_BUS_NAMES,
+  ReverbZone,
+  SURFACES,
+} from "@toyart/audio";
+export type { SfxLayer, SfxPreset, SfxVariation } from "@toyart/procgen";
+export type {
+  AudioAutomation,
+  AudioPlayRecord,
+  AutomationPlayOptions,
+} from "./src/audio/automation_audio.ts";
+
 // The per-package *Info re-exports stay until the packages they describe have real APIs.
 export { audioInfo } from "@toyart/audio";
 export { netInfo } from "@toyart/net";

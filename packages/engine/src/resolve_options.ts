@@ -16,6 +16,7 @@ import {
   type SimulationOptions,
 } from "@toyart/core";
 import { animationPlugin } from "@toyart/animation";
+import { type AudioOptions, createAudioPlugin } from "@toyart/audio";
 import {
   type AssetOptions,
   type AssetSource,
@@ -75,8 +76,8 @@ export function resolveCommon(
 }
 
 /**
- * Engine Plugins first (style, procgen, input, assets, animation, physics, render, world, ui,
- * engine), then the project's Plugins, then `options.plugins` (M04 §14.1, M05 §16.1). Browser Games
+ * Engine Plugins first (style, procgen, input, assets, animation, physics, audio, render, world,
+ * ui, engine), then the project's Plugins, then `options.plugins` (M04 §14.1, M05 §16.1). Browser Games
  * pass `uiDocument` (the container's document): the ui runtime then creates elements from it from
  * createGame on and attaches the Overlay in start(), never on a fake root.
  */
@@ -103,6 +104,8 @@ export function collectPlugins(
     ),
     animationPlugin,
     createPhysicsPlugin(options.physics),
+    // M14 §16.1: after physics (its glue reads contactImpact), before render (which ignores it).
+    createAudioPlugin(resolveGameAudioOptions(options), { headless: devices === "none" }),
     renderPlugin,
     worldPlugin,
     // M10 §5.1: `networked` and `editPlaced` exist in every Game, so Level documents validate offline.
@@ -114,6 +117,18 @@ export function collectPlugins(
     ...(options.project?.plugins ?? []),
     ...(options.plugins ?? []),
   ];
+}
+
+/**
+ * The audio options of a Game (M14 §16.1): `options.audio` (default `{}`; `false` turns audio off)
+ * with `project.sfxPresets` placed before `options.audio.sfxPresets`.
+ */
+export function resolveGameAudioOptions(options: GameOptionsBase): AudioOptions | false {
+  if (options.audio === false) return false;
+  const audio = options.audio ?? {};
+  const projectPresets = options.project?.sfxPresets ?? [];
+  if (projectPresets.length === 0) return audio;
+  return { ...audio, sfxPresets: [...projectPresets, ...(audio.sfxPresets ?? [])] };
 }
 
 /**

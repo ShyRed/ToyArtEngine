@@ -34,6 +34,8 @@ export interface VoicePlayerDeps {
   readonly ducking: Ducking;
   readonly listener: ListenerState;
   readonly emitCaption: (cue: CaptionCue) => void;
+  /** Called right after a voice's source starts (automation's recent plays); optional. */
+  readonly voiceStarted?: (slot: VoiceSlot) => void;
 }
 
 /** Owns the pool and the slots; every pool voice goes through here. */
@@ -141,6 +143,15 @@ export class VoicePlayer {
   isPlaying(id: SoundId): boolean {
     const slot = this.#slotOf(id);
     return slot !== null && slot.state !== "stopping";
+  }
+
+  /**
+   * Listener-relative yaw of a playing spatial voice (radians: 0 ahead, +π/2 right, ±π behind;
+   * from the last panner write), NaN when the id is stale, not started or not spatial.
+   */
+  voiceYaw(id: SoundId): number {
+    const slot = this.#slotOf(id);
+    return slot !== null && slot.state === "playing" && slot.spatial ? slot.yaw : NaN;
   }
 
   /** Replaces the play's `volumeDb` option, ramped over `fadeS`. */
@@ -264,6 +275,7 @@ export class VoicePlayer {
     if (request.caption !== null) {
       this.#deps.emitCaption(captionStartCue(id, request, buffer.duration / rate, slot.yaw)!);
     }
+    this.#deps.voiceStarted?.(slot);
   }
 
   #stopSlot(slot: VoiceSlot, fadeS: number): void {

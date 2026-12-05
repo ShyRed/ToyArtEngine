@@ -27,10 +27,16 @@ import {
   type RealtimeGlue,
 } from "./net/realtime_glue.ts";
 import { devToolsAllowed } from "./build_flags.ts";
-import { createEnginePlugin, createEngineWiring, createWorldPluginFor } from "./engine_plugin.ts";
+import {
+  createEnginePlugin,
+  createEngineWiring,
+  createWorldPluginFor,
+  type EngineWiring,
+} from "./engine_plugin.ts";
 import { installLevelStepGuard } from "./glue/level_step_guard.ts";
 import { createLogBook, type LogBook } from "./log_book.ts";
 import { registerBuiltinCommands } from "./dev/console/builtin_commands.ts";
+import { registerAudioCommands } from "./audio/audio_console.ts";
 import type { ConsoleCommands } from "./dev/console/console_commands.ts";
 import type { SettingsStoreInternal } from "./settings/settings_store.ts";
 import {
@@ -92,7 +98,7 @@ function createHeadlessGame(options: HeadlessGameOptions): HeadlessGame {
   const { simulation, logBook } = createSimulationWithLogs(plugins, common, false);
   wiring.tickBoundary.attach(simulation);
   installLevelStepGuard(simulation); // TAE7305 while a Level switch holds Ticks (M04 §6.6)
-  attachGameServices(simulation, undefined, false, options.account, realtime, NO_FRAGMENT);
+  attachGameServices(simulation, wiring, undefined, false, options.account, realtime, NO_FRAGMENT);
   return new HeadlessGameHandle(
     simulation,
     logBook,
@@ -115,6 +121,7 @@ function createBrowserGame(options: BrowserGameOptions): BrowserGame {
   });
   // quality: "auto" (or ?quality=auto) runs the step-down monitor (M03 §8.7).
   if (renderPlugin.renderer !== undefined) renderPlugin.renderer.autoQuality = resolved.autoQuality;
+  wiring.audio.setRenderer(renderPlugin.renderer); // M14 §16.3: Quality and the camera's view
   const overlayRef: { current: DebugOverlay | null } = { current: null };
   const enginePlugin = createEnginePlugin(wiring, {
     overlay: defineSystem({
@@ -158,6 +165,7 @@ function createBrowserGame(options: BrowserGameOptions): BrowserGame {
   // Settings drive reduced motion now (M05 §13.2): the store pushes the M03 "reduceMotion" layer.
   attachGameServices(
     simulation,
+    wiring,
     renderPlugin.renderer,
     resolved.qualityFromUrl,
     options.account,
@@ -184,6 +192,7 @@ function createBrowserGame(options: BrowserGameOptions): BrowserGame {
  */
 function attachGameServices(
   simulation: Simulation,
+  wiring: EngineWiring,
   renderer: Renderer | undefined,
   qualityFromUrl: boolean,
   account: AccountOptions | undefined,
@@ -199,6 +208,8 @@ function attachGameServices(
     style: world.resource("style"),
     renderer,
     qualityFromUrl,
+    // M14 §15: Bus volumes and mono, subtitles and Sound Cue Indicators (when audio is available).
+    ...wiring.audio.settingsTargets(world),
   });
   const net = world.resource("net");
   if (net !== null) {
@@ -228,5 +239,6 @@ function registerDevCommands(commands: ConsoleCommands): void {
   // @ts-expect-error: Vite replaces import.meta.env at build time; Deno does not declare it.
   if (import.meta.env?.DEV !== false || import.meta.env?.VITE_TOYART_AUTOMATION === "true") {
     registerBuiltinCommands(commands);
+    registerAudioCommands(commands); // M14 §16.5
   }
 }

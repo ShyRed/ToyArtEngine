@@ -91,6 +91,8 @@ flowchart BT
   render --> style
   render --> procgen
   audio --> style
+  audio --> procgen
+  audio --> assets
   animation --> style
   animation --> assets
   render --> assets
@@ -125,6 +127,7 @@ flowchart BT
   engine --> animation
   engine --> procgen
   engine --> assets
+  engine --> audio
   engine -. "dynamic import on F1" .-> editor
 ```
 

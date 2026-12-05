@@ -14,11 +14,20 @@
         "$add": {
           "const": true
         },
+        "ambienceZone": {
+          "$ref": "#/$defs/component.ambienceZone"
+        },
         "animator": {
           "$ref": "#/$defs/component.animator"
         },
         "atSpawnPoint": {
           "$ref": "#/$defs/component.atSpawnPoint"
+        },
+        "audioListener": {
+          "$ref": "#/$defs/component.audioListener"
+        },
+        "audioSource": {
+          "$ref": "#/$defs/component.audioSource"
         },
         "camera": {
           "$ref": "#/$defs/component.camera"
@@ -58,6 +67,9 @@
         },
         "idleMotion": {
           "$ref": "#/$defs/component.idleMotion"
+        },
+        "impactSound": {
+          "$ref": "#/$defs/component.impactSound"
         },
         "jiggle": {
           "$ref": "#/$defs/component.jiggle"
@@ -116,6 +128,9 @@
         "recipe": {
           "$ref": "#/$defs/component.recipe"
         },
+        "reverbZone": {
+          "$ref": "#/$defs/component.reverbZone"
+        },
         "rigidBody": {
           "$ref": "#/$defs/component.rigidBody"
         },
@@ -154,6 +169,108 @@
         "id",
         "$add"
       ]
+    },
+    "component.ambienceZone": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "An area's background: a looping bed plus random one-shots around the listener.",
+      "properties": {
+        "bed": {
+          "type": "string",
+          "description": "Looping Sound Reference on the ambience bus; empty = none.",
+          "maxLength": 128
+        },
+        "bedVolumeDb": {
+          "type": "number",
+          "description": "Bed volume, dB.",
+          "maximum": 12,
+          "minimum": -60
+        },
+        "emitters": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "maxDistance": {
+                "type": "number",
+                "description": "Unit: m.",
+                "maximum": 200,
+                "minimum": 0
+              },
+              "maxIntervalS": {
+                "type": "number",
+                "description": "Unit: s.",
+                "maximum": 600,
+                "minimum": 0.1
+              },
+              "minDistance": {
+                "type": "number",
+                "description": "Unit: m.",
+                "maximum": 200,
+                "minimum": 0
+              },
+              "minIntervalS": {
+                "type": "number",
+                "description": "Unit: s.",
+                "maximum": 600,
+                "minimum": 0.1
+              },
+              "sound": {
+                "type": "string",
+                "description": "Sound Reference of each fire.",
+                "maxLength": 128
+              },
+              "volumeDb": {
+                "type": "number",
+                "description": "Volume, dB.",
+                "maximum": 12,
+                "minimum": -60
+              },
+              "volumeJitterDb": {
+                "type": "number",
+                "description": "± dB per fire.",
+                "maximum": 24,
+                "minimum": 0
+              }
+            }
+          },
+          "maxItems": 8
+        },
+        "falloff": {
+          "type": "number",
+          "description": "Unit: m.",
+          "maximum": 50,
+          "minimum": 0
+        },
+        "shape": {
+          "enum": [
+            "box",
+            "sphere"
+          ]
+        },
+        "size": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Unit: m.",
+          "properties": {
+            "x": {
+              "type": "number"
+            },
+            "y": {
+              "type": "number"
+            },
+            "z": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "x",
+            "y",
+            "z"
+          ]
+        }
+      }
     },
     "component.animator": {
       "type": "object",
@@ -196,6 +313,86 @@
       "additionalProperties": false,
       "description": "Marker: a Level load moves this Entity to the requested Spawn Point, a levelPortal sends it on, and hot reload keeps its runtime transform.",
       "properties": {}
+    },
+    "component.audioListener": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Hears for the Player: the listener sits at this Entity (oriented by the camera).",
+      "properties": {
+        "active": {
+          "type": "boolean"
+        }
+      }
+    },
+    "component.audioSource": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Plays a sound at this Entity: an ambient loop, a machine hum, a music box.",
+      "properties": {
+        "autoplay": {
+          "type": "boolean",
+          "description": "Start when the Entity appears."
+        },
+        "bus": {
+          "enum": [
+            "music",
+            "sfx",
+            "ui",
+            "ambience",
+            "voice"
+          ]
+        },
+        "caption": {
+          "type": "string",
+          "description": "String Table key; empty = none.",
+          "maxLength": 96
+        },
+        "indicate": {
+          "type": "boolean",
+          "description": "Show a sound cue indicator while playing."
+        },
+        "loop": {
+          "type": "boolean"
+        },
+        "maxDistance": {
+          "type": "number",
+          "description": "Unit: m.",
+          "maximum": 1000,
+          "minimum": 1
+        },
+        "pitch": {
+          "type": "number",
+          "description": "Unit: ratio.",
+          "maximum": 4,
+          "minimum": 0.25
+        },
+        "refDistance": {
+          "type": "number",
+          "description": "Unit: m.",
+          "maximum": 100,
+          "minimum": 0.1
+        },
+        "rolloff": {
+          "type": "number",
+          "maximum": 10,
+          "minimum": 0
+        },
+        "sound": {
+          "type": "string",
+          "description": "Sound Reference (audio.*, sfx.*, feel.*); empty = no sound.",
+          "maxLength": 128
+        },
+        "spatial": {
+          "type": "boolean",
+          "description": "Pan and attenuate by the listener."
+        },
+        "volumeDb": {
+          "type": "number",
+          "description": "Volume, dB.",
+          "maximum": 12,
+          "minimum": -60
+        }
+      }
     },
     "component.camera": {
       "type": "object",
@@ -1692,6 +1889,53 @@
         }
       }
     },
+    "component.impactSound": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Makes this body sound when it hits things, by Surface and impact force.",
+      "properties": {
+        "cooldownMs": {
+          "type": "number",
+          "description": "Per-Entity cooldown, ms.",
+          "maximum": 2000,
+          "minimum": 0
+        },
+        "maxForce": {
+          "type": "number",
+          "description": "Unit: N.",
+          "minimum": 0.1
+        },
+        "minForce": {
+          "type": "number",
+          "description": "Unit: N.",
+          "minimum": 0
+        },
+        "sound": {
+          "type": "string",
+          "description": "Overrides the Surface's sound; empty = by Surface.",
+          "maxLength": 128
+        },
+        "surface": {
+          "description": "auto = from mesh.family.",
+          "enum": [
+            "auto",
+            "felt",
+            "wood",
+            "plastic",
+            "ceramic",
+            "paper",
+            "gelWater",
+            "metal"
+          ]
+        },
+        "volumeDb": {
+          "type": "number",
+          "description": "Volume, dB.",
+          "maximum": 12,
+          "minimum": -60
+        }
+      }
+    },
     "component.jiggle": {
       "type": "object",
       "additionalProperties": false,
@@ -2811,6 +3055,70 @@
         }
       }
     },
+    "component.reverbZone": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Changes the reverb (and optionally muffles) while the listener is inside.",
+      "properties": {
+        "falloff": {
+          "type": "number",
+          "description": "Unit: m.",
+          "maximum": 20,
+          "minimum": 0
+        },
+        "lowpassHz": {
+          "type": "number",
+          "description": "0 = off; applied to sfx, ambience, voice.",
+          "maximum": 22000,
+          "minimum": 0
+        },
+        "preset": {
+          "enum": [
+            "toyBox",
+            "room",
+            "cave"
+          ]
+        },
+        "priority": {
+          "type": "integer",
+          "maximum": 99,
+          "minimum": 0
+        },
+        "shape": {
+          "enum": [
+            "box",
+            "sphere"
+          ]
+        },
+        "size": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Box size; sphere uses x as diameter. Unit: m.",
+          "properties": {
+            "x": {
+              "type": "number"
+            },
+            "y": {
+              "type": "number"
+            },
+            "z": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "x",
+            "y",
+            "z"
+          ]
+        },
+        "wet": {
+          "type": "number",
+          "description": "-1 = the preset's default wet.",
+          "maximum": 1,
+          "minimum": -1
+        }
+      }
+    },
     "component.rigidBody": {
       "type": "object",
       "additionalProperties": false,
@@ -3432,6 +3740,16 @@
           "maxLength": 96,
           "pattern": "^prefab\\.[a-z0-9][a-z0-9-]*$"
         },
+        "ambienceZone": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.ambienceZone"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "animator": {
           "anyOf": [
             {
@@ -3446,6 +3764,26 @@
           "anyOf": [
             {
               "$ref": "#/$defs/patch.atSpawnPoint"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "audioListener": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.audioListener"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "audioSource": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.audioSource"
             },
             {
               "type": "null"
@@ -3576,6 +3914,16 @@
           "anyOf": [
             {
               "$ref": "#/$defs/patch.idleMotion"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "impactSound": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.impactSound"
             },
             {
               "type": "null"
@@ -3772,6 +4120,16 @@
             }
           ]
         },
+        "reverbZone": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.reverbZone"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "rigidBody": {
           "anyOf": [
             {
@@ -3897,6 +4255,108 @@
         "$prefab"
       ]
     },
+    "patch.ambienceZone": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "An area's background: a looping bed plus random one-shots around the listener.",
+      "properties": {
+        "bed": {
+          "type": "string",
+          "description": "Looping Sound Reference on the ambience bus; empty = none.",
+          "maxLength": 128
+        },
+        "bedVolumeDb": {
+          "type": "number",
+          "description": "Bed volume, dB.",
+          "maximum": 12,
+          "minimum": -60
+        },
+        "emitters": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "maxDistance": {
+                "type": "number",
+                "description": "Unit: m.",
+                "maximum": 200,
+                "minimum": 0
+              },
+              "maxIntervalS": {
+                "type": "number",
+                "description": "Unit: s.",
+                "maximum": 600,
+                "minimum": 0.1
+              },
+              "minDistance": {
+                "type": "number",
+                "description": "Unit: m.",
+                "maximum": 200,
+                "minimum": 0
+              },
+              "minIntervalS": {
+                "type": "number",
+                "description": "Unit: s.",
+                "maximum": 600,
+                "minimum": 0.1
+              },
+              "sound": {
+                "type": "string",
+                "description": "Sound Reference of each fire.",
+                "maxLength": 128
+              },
+              "volumeDb": {
+                "type": "number",
+                "description": "Volume, dB.",
+                "maximum": 12,
+                "minimum": -60
+              },
+              "volumeJitterDb": {
+                "type": "number",
+                "description": "± dB per fire.",
+                "maximum": 24,
+                "minimum": 0
+              }
+            }
+          },
+          "maxItems": 8
+        },
+        "falloff": {
+          "type": "number",
+          "description": "Unit: m.",
+          "maximum": 50,
+          "minimum": 0
+        },
+        "shape": {
+          "enum": [
+            "box",
+            "sphere"
+          ]
+        },
+        "size": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Unit: m.",
+          "properties": {
+            "x": {
+              "type": "number"
+            },
+            "y": {
+              "type": "number"
+            },
+            "z": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "x",
+            "y",
+            "z"
+          ]
+        }
+      }
+    },
     "patch.animator": {
       "type": "object",
       "additionalProperties": false,
@@ -3938,6 +4398,86 @@
       "additionalProperties": false,
       "description": "Marker: a Level load moves this Entity to the requested Spawn Point, a levelPortal sends it on, and hot reload keeps its runtime transform.",
       "properties": {}
+    },
+    "patch.audioListener": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Hears for the Player: the listener sits at this Entity (oriented by the camera).",
+      "properties": {
+        "active": {
+          "type": "boolean"
+        }
+      }
+    },
+    "patch.audioSource": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Plays a sound at this Entity: an ambient loop, a machine hum, a music box.",
+      "properties": {
+        "autoplay": {
+          "type": "boolean",
+          "description": "Start when the Entity appears."
+        },
+        "bus": {
+          "enum": [
+            "music",
+            "sfx",
+            "ui",
+            "ambience",
+            "voice"
+          ]
+        },
+        "caption": {
+          "type": "string",
+          "description": "String Table key; empty = none.",
+          "maxLength": 96
+        },
+        "indicate": {
+          "type": "boolean",
+          "description": "Show a sound cue indicator while playing."
+        },
+        "loop": {
+          "type": "boolean"
+        },
+        "maxDistance": {
+          "type": "number",
+          "description": "Unit: m.",
+          "maximum": 1000,
+          "minimum": 1
+        },
+        "pitch": {
+          "type": "number",
+          "description": "Unit: ratio.",
+          "maximum": 4,
+          "minimum": 0.25
+        },
+        "refDistance": {
+          "type": "number",
+          "description": "Unit: m.",
+          "maximum": 100,
+          "minimum": 0.1
+        },
+        "rolloff": {
+          "type": "number",
+          "maximum": 10,
+          "minimum": 0
+        },
+        "sound": {
+          "type": "string",
+          "description": "Sound Reference (audio.*, sfx.*, feel.*); empty = no sound.",
+          "maxLength": 128
+        },
+        "spatial": {
+          "type": "boolean",
+          "description": "Pan and attenuate by the listener."
+        },
+        "volumeDb": {
+          "type": "number",
+          "description": "Volume, dB.",
+          "maximum": 12,
+          "minimum": -60
+        }
+      }
     },
     "patch.camera": {
       "type": "object",
@@ -5400,6 +5940,53 @@
         }
       }
     },
+    "patch.impactSound": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Makes this body sound when it hits things, by Surface and impact force.",
+      "properties": {
+        "cooldownMs": {
+          "type": "number",
+          "description": "Per-Entity cooldown, ms.",
+          "maximum": 2000,
+          "minimum": 0
+        },
+        "maxForce": {
+          "type": "number",
+          "description": "Unit: N.",
+          "minimum": 0.1
+        },
+        "minForce": {
+          "type": "number",
+          "description": "Unit: N.",
+          "minimum": 0
+        },
+        "sound": {
+          "type": "string",
+          "description": "Overrides the Surface's sound; empty = by Surface.",
+          "maxLength": 128
+        },
+        "surface": {
+          "description": "auto = from mesh.family.",
+          "enum": [
+            "auto",
+            "felt",
+            "wood",
+            "plastic",
+            "ceramic",
+            "paper",
+            "gelWater",
+            "metal"
+          ]
+        },
+        "volumeDb": {
+          "type": "number",
+          "description": "Volume, dB.",
+          "maximum": 12,
+          "minimum": -60
+        }
+      }
+    },
     "patch.jiggle": {
       "type": "object",
       "additionalProperties": false,
@@ -6531,6 +7118,70 @@
         }
       }
     },
+    "patch.reverbZone": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Changes the reverb (and optionally muffles) while the listener is inside.",
+      "properties": {
+        "falloff": {
+          "type": "number",
+          "description": "Unit: m.",
+          "maximum": 20,
+          "minimum": 0
+        },
+        "lowpassHz": {
+          "type": "number",
+          "description": "0 = off; applied to sfx, ambience, voice.",
+          "maximum": 22000,
+          "minimum": 0
+        },
+        "preset": {
+          "enum": [
+            "toyBox",
+            "room",
+            "cave"
+          ]
+        },
+        "priority": {
+          "type": "integer",
+          "maximum": 99,
+          "minimum": 0
+        },
+        "shape": {
+          "enum": [
+            "box",
+            "sphere"
+          ]
+        },
+        "size": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Box size; sphere uses x as diameter. Unit: m.",
+          "properties": {
+            "x": {
+              "type": "number"
+            },
+            "y": {
+              "type": "number"
+            },
+            "z": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "x",
+            "y",
+            "z"
+          ]
+        },
+        "wet": {
+          "type": "number",
+          "description": "-1 = the preset's default wet.",
+          "maximum": 1,
+          "minimum": -1
+        }
+      }
+    },
     "patch.rigidBody": {
       "type": "object",
       "additionalProperties": false,
@@ -7147,6 +7798,16 @@
           "type": "string",
           "pattern": "^(?!(?:constructor|prototype)$)[a-z0-9][a-z0-9-]{0,39}$"
         },
+        "ambienceZone": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.ambienceZone"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "animator": {
           "anyOf": [
             {
@@ -7161,6 +7822,26 @@
           "anyOf": [
             {
               "$ref": "#/$defs/patch.atSpawnPoint"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "audioListener": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.audioListener"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "audioSource": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.audioSource"
             },
             {
               "type": "null"
@@ -7291,6 +7972,16 @@
           "anyOf": [
             {
               "$ref": "#/$defs/patch.idleMotion"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "impactSound": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.impactSound"
             },
             {
               "type": "null"
@@ -7481,6 +8172,16 @@
           "anyOf": [
             {
               "$ref": "#/$defs/patch.recipe"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "reverbZone": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.reverbZone"
             },
             {
               "type": "null"
@@ -7606,6 +8307,16 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
+        "ambienceZone": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.ambienceZone"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "animator": {
           "anyOf": [
             {
@@ -7620,6 +8331,26 @@
           "anyOf": [
             {
               "$ref": "#/$defs/patch.atSpawnPoint"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "audioListener": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.audioListener"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "audioSource": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.audioSource"
             },
             {
               "type": "null"
@@ -7750,6 +8481,16 @@
           "anyOf": [
             {
               "$ref": "#/$defs/patch.idleMotion"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "impactSound": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.impactSound"
             },
             {
               "type": "null"
@@ -7940,6 +8681,16 @@
           "anyOf": [
             {
               "$ref": "#/$defs/patch.recipe"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "reverbZone": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.reverbZone"
             },
             {
               "type": "null"
@@ -8066,11 +8817,20 @@
           "type": "string",
           "pattern": "^(?!(?:constructor|prototype)$)[a-z0-9][a-z0-9-]{0,39}$"
         },
+        "ambienceZone": {
+          "$ref": "#/$defs/component.ambienceZone"
+        },
         "animator": {
           "$ref": "#/$defs/component.animator"
         },
         "atSpawnPoint": {
           "$ref": "#/$defs/component.atSpawnPoint"
+        },
+        "audioListener": {
+          "$ref": "#/$defs/component.audioListener"
+        },
+        "audioSource": {
+          "$ref": "#/$defs/component.audioSource"
         },
         "camera": {
           "$ref": "#/$defs/component.camera"
@@ -8110,6 +8870,9 @@
         },
         "idleMotion": {
           "$ref": "#/$defs/component.idleMotion"
+        },
+        "impactSound": {
+          "$ref": "#/$defs/component.impactSound"
         },
         "jiggle": {
           "$ref": "#/$defs/component.jiggle"
@@ -8167,6 +8930,9 @@
         },
         "recipe": {
           "$ref": "#/$defs/component.recipe"
+        },
+        "reverbZone": {
+          "$ref": "#/$defs/component.reverbZone"
         },
         "rigidBody": {
           "$ref": "#/$defs/component.rigidBody"
@@ -8247,6 +9013,16 @@
         "$add": {
           "const": true
         },
+        "ambienceZone": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.ambienceZone"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "animator": {
           "anyOf": [
             {
@@ -8261,6 +9037,26 @@
           "anyOf": [
             {
               "$ref": "#/$defs/patch.atSpawnPoint"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "audioListener": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.audioListener"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "audioSource": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.audioSource"
             },
             {
               "type": "null"
@@ -8391,6 +9187,16 @@
           "anyOf": [
             {
               "$ref": "#/$defs/patch.idleMotion"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "impactSound": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.impactSound"
             },
             {
               "type": "null"
@@ -8581,6 +9387,16 @@
           "anyOf": [
             {
               "$ref": "#/$defs/patch.recipe"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "reverbZone": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.reverbZone"
             },
             {
               "type": "null"
