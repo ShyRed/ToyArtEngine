@@ -28,6 +28,7 @@ import type {
   AudioRuntimeFactory,
   AudioRuntimeHandle,
   AudioSettingsInput,
+  AudioVoiceStart,
 } from "../runtime/runtime_handle.ts";
 import type {
   ContactImpactEvent,
@@ -56,6 +57,11 @@ export interface AudioResource extends AudioApi {
   setFeel(feel: ResolvedAudioFeel): void;
   /** Engine glue: settings v2 `audio` (volumes, mono). */
   applySettings(settings: AudioSettingsInput): void;
+  /**
+   * Calls `listener` at every voice start (automation's recent plays). The record is reused by the
+   * runtime: copy what you keep. Returns the unsubscribe function.
+   */
+  onVoiceStart(listener: (voice: AudioVoiceStart) => void): () => void;
   /** Engine glue (postTick): `contactImpact` events; ignored before the runtime. */
   handleImpacts(world: World, events: readonly ContactImpactEvent[], bodies: ImpactBodyInfo): void;
   /** Removes the lifecycle listeners and disposes the runtime. */
@@ -89,6 +95,7 @@ export class AudioFacade implements AudioResource {
   readonly synth: FacadeSynth;
   readonly ready: Promise<void>;
   readonly #captionListeners = new Set<(cue: CaptionCue) => void>();
+  readonly #voiceListeners = new Set<(voice: AudioVoiceStart) => void>();
   readonly #pendingLoops = new Map<SoundId, PendingLoop>();
   readonly #pendingIds = new Map<SoundId, SoundId>();
   readonly #pendingPreload: SoundRef[] = [];
@@ -211,6 +218,11 @@ export class AudioFacade implements AudioResource {
     return () => this.#captionListeners.delete(listener);
   }
 
+  onVoiceStart(listener: (voice: AudioVoiceStart) => void): () => void {
+    this.#voiceListeners.add(listener);
+    return () => this.#voiceListeners.delete(listener);
+  }
+
   stats(): AudioStats {
     const state = this.state;
     if (this.#runtime) return { state, ...this.#runtime.stats() };
@@ -265,6 +277,7 @@ export class AudioFacade implements AudioResource {
     this.#runtime?.dispose();
     this.#runtime = null;
     this.#captionListeners.clear();
+    this.#voiceListeners.clear();
   }
 
   #maxVoices(): number {
@@ -297,6 +310,10 @@ export class AudioFacade implements AudioResource {
       clips: this.#setup.clips(),
       log: this.#log,
       onCaption: (cue) => this.#emitCaption(cue),
+      onVoiceStart: (voice) => {
+        if (this.#voiceListeners.size === 0) return;
+        for (const listener of this.#voiceListeners) listener(voice);
+      },
     });
     this.#runtime = runtime;
     this.mixer.attach(runtime.mixer);

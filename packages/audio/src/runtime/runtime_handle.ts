@@ -71,6 +71,25 @@ export interface AudioClipSource {
   entry?(id: string): AssetManifestEntry | undefined;
 }
 
+/**
+ * One voice start as the runtime reports it (`AudioRuntimeOptions.onVoiceStart`): automation's
+ * recent plays. The runtime reuses one record object; copy what you keep.
+ */
+export interface AudioVoiceStart {
+  readonly id: SoundId;
+  /** Resolved sound key: Asset ID or "sfx.<name>". */
+  readonly key: string;
+  readonly bus: PlayBusName;
+  /** The voice's gain, dB (the sound's own volume, jitter and the play's `volumeDb`). */
+  readonly volumeDb: number;
+  /** The source's playback rate (pitch option, jitter and Audio Feel). */
+  readonly pitch: number;
+  /** Id of the followed Entity, or null. */
+  readonly entity: number | null;
+  /** Audio clock time the source starts, s. */
+  readonly timeS: number;
+}
+
 /** Options of `createAudioRuntime` (all optional). */
 export interface AudioRuntimeOptions {
   /** Default MAX_VOICES (32), at most 63. */
@@ -88,6 +107,8 @@ export interface AudioRuntimeOptions {
   readonly log?: Logger;
   /** Receives every caption cue (the facade forwards them to `game.audio.onCaption`). */
   readonly onCaption?: (cue: CaptionCue) => void;
+  /** Receives every voice start (a reused record; see {@link AudioVoiceStart}). */
+  readonly onVoiceStart?: (voice: AudioVoiceStart) => void;
   /**
    * Creates the context that decodes while the live context is not running yet (ADR 0092: an
    * `OfflineAudioContext` needs no gesture). Default: `new OfflineAudioContext(1, 1, rate)` when the
@@ -121,6 +142,11 @@ export interface AudioRuntimeHandle {
   stop(id: SoundId, fadeS?: number): void;
   stopAll(options?: { readonly bus?: PlayBusName; readonly fadeS?: number }): void;
   isPlaying(id: SoundId): boolean;
+  /**
+   * Listener-relative yaw of a playing spatial voice (radians: 0 ahead, +π/2 right), NaN when the
+   * voice is not playing or not spatial (the engine glue turns Sound Cue Indicators with it).
+   */
+  voiceYaw(id: SoundId): number;
   setVolume(id: SoundId, volumeDb: number, fadeS?: number): void;
   setPitch(id: SoundId, pitch: number, fadeS?: number): void;
   preload(sounds: readonly SoundRef[]): Promise<void>;

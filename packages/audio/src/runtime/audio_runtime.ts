@@ -29,6 +29,7 @@ import type {
   AudioRuntimeOptions,
   AudioRuntimeStats,
   AudioSettingsInput,
+  AudioVoiceStart,
 } from "./runtime_handle.ts";
 import type {
   AudioRuntimeCore,
@@ -45,6 +46,10 @@ import { type SourceDistances, SourceVoices } from "./source_voices.ts";
 import { SoundResolver } from "./sound_resolver.ts";
 import type { SfxVariation } from "@toyart/procgen";
 import type { ListenerPose } from "../audio_types.ts";
+import type { VoiceSlot } from "../voices/voice_slots.ts";
+
+/** The reused record of {@link AudioRuntimeOptions.onVoiceStart}. */
+type MutableVoiceStart = { -readonly [K in keyof AudioVoiceStart]: AudioVoiceStart[K] };
 
 /** The runtime behind `game.audio` once the context exists. */
 export class AudioRuntime implements AudioRuntimeHandle, AudioRuntimeCore {
@@ -83,6 +88,9 @@ export class AudioRuntime implements AudioRuntimeHandle, AudioRuntimeCore {
       ducking: this.mixer.ducking,
       listener: this.#listener,
       emitCaption: (cue) => this.emitCaption(cue),
+      ...(options.onVoiceStart === undefined
+        ? {}
+        : { voiceStarted: voiceStartReporter(options.onVoiceStart) }),
     }, this.#maxVoices);
     this.#resolver = new SoundResolver({
       log: this.log,
@@ -199,6 +207,9 @@ export class AudioRuntime implements AudioRuntimeHandle, AudioRuntimeCore {
   isPlaying(id: SoundId): boolean {
     return this.#player.isPlaying(id);
   }
+  voiceYaw(id: SoundId): number {
+    return this.#player.voiceYaw(id);
+  }
   setVolume(id: SoundId, volumeDb: number, fadeS?: number): void {
     this.#player.setVolume(id, volumeDb, fadeS);
   }
@@ -274,6 +285,32 @@ export class AudioRuntime implements AudioRuntimeHandle, AudioRuntimeCore {
       : withDistances(resolved, { ...resolved.request.spatial, ...distances });
     return this.#player.play(request, resolved.buffer);
   }
+}
+
+/** Reports voice starts through one reused record (no allocation per voice). */
+function voiceStartReporter(
+  report: (voice: AudioVoiceStart) => void,
+): (slot: VoiceSlot) => void {
+  const record: MutableVoiceStart = {
+    id: 0,
+    key: "",
+    bus: "sfx",
+    volumeDb: 0,
+    pitch: 1,
+    entity: null,
+    timeS: 0,
+  };
+  return (slot) => {
+    const request = slot.request!;
+    record.id = slot.id;
+    record.key = request.key;
+    record.bus = request.bus;
+    record.volumeDb = slot.ownDb + slot.optionDb;
+    record.pitch = slot.ownRate * slot.optionPitch;
+    record.entity = slot.entity?.id ?? null;
+    record.timeS = slot.startTime;
+    report(record);
+  };
 }
 
 /**
