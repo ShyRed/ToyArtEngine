@@ -2138,6 +2138,12 @@
       "title": "Unknown Level Recipe override"
     },
     {
+      "code": "TAE7950",
+      "level": "error",
+      "package": "procgen",
+      "title": "Invalid SFX Preset"
+    },
+    {
       "code": "TAE8001",
       "level": "warn",
       "package": "net",
