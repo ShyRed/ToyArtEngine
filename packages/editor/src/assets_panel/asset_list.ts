@@ -19,6 +19,7 @@ export const ASSET_GROUP_ORDER: readonly AssetType[] = [
   "data",
   "dataTable",
   "recipe",
+  "audio",
 ];
 
 /** One row of the asset browser. */

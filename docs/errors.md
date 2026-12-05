@@ -1247,6 +1247,38 @@ tween(world, toy, "mesh.offset.rotationDeg.y", { by: 90, duration: 1 }); // Afte
 - Factory: `assetsErrors.meshRuleWarnings` in `@toyart/assets`
 - Raised by: `deno task assets:import` / `assets:check` for a mesh that breaks a warning-level §11.4 rule (triangle budget, `metallicFactor` > 0.3, unknown clip names, unknown family or slot) or gets gltf-transform log warnings; one warning per file, listing each finding
 
+<a id="tae7111"></a>
+
+## TAE7111 Unreadable audio file
+
+- Level: error (thrown)
+- Factory: `assetsErrors.unreadableAudioFile` in `@toyart/assets`
+- Raised by: `deno task assets:import` / `assets:check` for an `.ogg`, `.mp3` or `.wav` source whose header it cannot read or does not support (WAV other than PCM 16/24-bit or float 32, OGG other than Vorbis or Opus, no MPEG frame); names the file and the reason (M14 §4.3)
+
+<a id="tae7112"></a>
+
+## TAE7112 Too many audio channels
+
+- Level: error (thrown)
+- Factory: `assetsErrors.tooManyAudioChannels` in `@toyart/assets`
+- Raised by: `deno task assets:import` / `assets:check` for an audio source with more than two channels
+
+<a id="tae7113"></a>
+
+## TAE7113 Audio alternates differ in duration
+
+- Level: warn (logged with the code)
+- Factory: `assetsErrors.audioAlternateDurationMismatch` in `@toyart/assets`
+- Raised by: `deno task assets:import` / `assets:check` when an alternate encoding of an audio Asset (same folder and stem) lasts more than 50 ms longer or shorter than its `file`
+
+<a id="tae7114"></a>
+
+## TAE7114 Invalid audio import settings
+
+- Level: error (thrown)
+- Factory: `assetsErrors.invalidAudioImportSettings` in `@toyart/assets`
+- Raised by: `deno task assets:import` / `assets:check` for a sidecar whose `import.audio` has unknown keys, values out of range or inconsistent loop points (end not after start, bar positions without `bpm`); every problem listed
+
 <a id="tae7201"></a>
 
 ## TAE7201 Invalid document

@@ -35,7 +35,7 @@ import {
 } from "./budgets.ts";
 import { createDisposalQueue } from "./disposal.ts";
 import { createDocumentLoader, DOCUMENT_ASSET_TYPES } from "./document_loader.ts";
-import { fetchAssetBytes, loadError } from "./fetch_asset.ts";
+import { fetchAssetBytes, loadError, selectAssetFile } from "./fetch_asset.ts";
 import { diffManifests, type ManifestEntryChange } from "./manifest_changes.ts";
 
 /** Logger category of the registry. */
@@ -175,11 +175,12 @@ export class AssetStore {
     let size = 0;
     let failure: ToyArtError | undefined;
     try {
+      const selected = selectAssetFile(record.id, entry, loader.selectFile?.bind(loader));
       const bytes = await fetchAssetBytes(record.id, entry, {
         source: sourceOf(this.merged, record.id, entry, this.options.source),
         verifyHashes: this.options.verifyHashes,
         documentTexts: this.documentTexts,
-      });
+      }, selected);
       size = bytes.byteLength;
       result = await loader.load(entry, bytes, {
         id: record.id,

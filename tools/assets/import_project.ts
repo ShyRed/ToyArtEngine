@@ -1,6 +1,6 @@
 /**
- * The import of one Project content folder (M04 §11.2): scan, sidecars, skip unchanged, meshes,
- * textures, documents, manifest, hashes. With `check` nothing is written: every Asset is re-encoded
+ * The import of one Project content folder (M04 §11.2, M14 §4.3): scan, sidecars, skip unchanged, meshes,
+ * textures, audio, documents, manifest, hashes. With `check` nothing is written: every Asset is re-encoded
  * in memory and every file that would change is reported (TAE7105).
  *
  * @module
@@ -11,6 +11,7 @@ import {
   type AssetManifestEntry,
   assetManifestFormat,
   assetsErrors,
+  type AudioImportBlock,
   loadDocument,
   type MeshImportSettings,
   type TextureImportSettings,
@@ -28,6 +29,12 @@ import {
   writeFileWithParents,
 } from "./content_files.ts";
 import { classifyContent, meshFindingWarnings } from "./classify_content.ts";
+import {
+  audioSidecarCandidates,
+  type AudioSourceGroup,
+  groupAudioSources,
+  importAudio,
+} from "./import_audio.ts";
 import { type DocumentSource, importDocuments } from "./import_documents.ts";
 import { importMesh, resolveMeshSettings } from "./import_mesh.ts";
 import { importTexture, resolveTextureSettings } from "./import_texture.ts";
@@ -148,6 +155,29 @@ async function importBinary(
   }
 }
 
+/** Imports one audio Asset (copies every encoding, M14 §4.3); returns its entry or null on error. */
+async function importAudioAsset(
+  state: RunState,
+  assignment: SidecarAssignment,
+  group: AudioSourceGroup,
+  bytesOf: ReadonlyMap<string, Uint8Array>,
+): Promise<AssetManifestEntry | null> {
+  const { sidecar } = assignment;
+  const result = await importAudio({
+    id: sidecar.asset,
+    group,
+    bytesOf,
+    settings: (sidecar.import as Partial<AudioImportBlock> | undefined)?.audio,
+  });
+  state.warnings.push(...result.warnings);
+  state.errors.push(...result.errors);
+  for (const write of result.writes) await planWrite(state, write.file, write.bytes);
+  if (result.entry === null) return null;
+  return sidecar.aliases === undefined
+    ? result.entry
+    : { ...result.entry, aliases: [...sidecar.aliases] };
+}
+
 /** Reads the previous manifest, or null when there is none (an invalid one is an error). */
 async function readPreviousManifest(state: RunState): Promise<AssetManifestDocument | null> {
   const bytes = await readFileOrNull(new URL(MANIFEST_FILE, state.root));
@@ -183,7 +213,20 @@ export async function importProject(
   for (const { file, type } of binaries) {
     const bytes = await Deno.readFile(new URL(file, state.root));
     bytesOf.set(file, bytes);
-    sources.push({ file, type, hash: await sha256(bytes) });
+    if (type !== "audio") sources.push({ file, type, hash: await sha256(bytes) });
+  }
+  // Audio sources with the same folder and stem are one Asset, named after its first file.
+  const audioGroups = new Map<string, AudioSourceGroup>();
+  const audioFiles = binaries.filter((binary) => binary.type === "audio").map(({ file }) => file);
+  for (const group of groupAudioSources(audioFiles)) {
+    const file = group.files[0];
+    audioGroups.set(file, group);
+    sources.push({
+      file,
+      type: "audio",
+      hash: await sha256(bytesOf.get(file)!),
+      sidecarCandidates: audioSidecarCandidates(group),
+    });
   }
   const sidecarFiles = await Promise.all(sidecars.map(async (file) => ({
     file,
@@ -210,12 +253,10 @@ export async function importProject(
   }
   const entries: Record<string, AssetManifestEntry> = {};
   for (const assignment of plan.assignments) {
-    const entry = await importBinary(
-      state,
-      assignment,
-      bytesOf.get(assignment.source.file)!,
-      previous,
-    );
+    const group = audioGroups.get(assignment.source.file);
+    const entry = group !== undefined
+      ? await importAudioAsset(state, assignment, group, bytesOf)
+      : await importBinary(state, assignment, bytesOf.get(assignment.source.file)!, previous);
     if (entry !== null) entries[assignment.sidecar.asset] = entry;
   }
   const documentSources: DocumentSource[] = await Promise.all(documents.map(async (file) => ({
@@ -256,7 +297,12 @@ export async function importProject(
     state.errors.push(error as ToyArtError);
   }
   await planWrite(state, MANIFEST_FILE, encoder.encode(text));
-  const listed = new Set(Object.values(manifest.assets).map((entry) => entry.file));
+  const listed = new Set(
+    Object.values(manifest.assets).flatMap((entry) => [
+      entry.file,
+      ...(entry.alternates ?? []).map((alternate) => alternate.file),
+    ]),
+  );
   for (const file of await scanImported(state.root)) {
     if (!listed.has(file)) state.changes.push({ file, bytes: null });
   }

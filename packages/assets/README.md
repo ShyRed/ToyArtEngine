@@ -6,7 +6,7 @@ WLD-04, WLD-05). The binding API contract is
 [docs/architecture/m04-runtime-api.md §3 and §10](../../docs/architecture/m04-runtime-api.md#3-the-document-model-toyartassets-ast-07-wld-04-wld-05);
 the import tool that writes the manifests is described in §11 and lives in `tools/assets/`.
 
-Status: M04. Data Documents (envelope, formats, normalization, canonical JSON, canonical
+Status: M04, with audio Assets and manifest format 2 from M14. Data Documents (envelope, formats, normalization, canonical JSON, canonical
 MessagePack, migrations, loading), Asset IDs and Asset Sidecars, the Asset Manifest with
 dependencies and usages, the registry Resource `assets` with ref-counted handles, preloads with
 progress, budgets and hot reload, HTTP and file sources, and the Vite content plugin.
@@ -14,7 +14,8 @@ progress, budgets and hot reload, HTTP and file sources, and the Vite content pl
 ## Responsibilities
 
 - **Asset IDs.** `<prefix>.<kebab-name>` with a prefix per type: `mesh.`, `texture.`, `level.`,
-  `prefab.`, `anim.` (Animation Graph), `data.` (other registered documents). `asset(id)` validates
+  `prefab.`, `anim.` (Animation Graph), `data.` (other registered documents), `table.` (Data
+  Tables), `recipe.` (Recipes) and `audio.` (sounds and music, M14). `asset(id)` validates
   the form (TAE7002); `assetIdFromFile` derives an ID from a file name; `checkSupportedFile` rejects
   FBX, OBJ, DAE, 3DS, BLEND, MAX, STL, PLY and USD with step-by-step glTF conversion text (TAE7010).
   No API takes a file path or URL for an Asset (ADR 0045).
@@ -31,6 +32,18 @@ progress, budgets and hot reload, HTTP and file sources, and the Vite content pl
   `assetSidecarFormat` (`<file>.asset.json`: a binary source's Asset ID, aliases, import settings).
   Both are created by `deno task assets:import`. Never edit the manifest by hand; in a sidecar, write
   `aliases` (a deliberate rename) and `import` (import settings) by hand, but never change `asset`.
+  The manifest is at format version 2 (M14): version 1 manifests migrate unchanged (fixture in
+  `testdata/`).
+- **Audio Assets (M14 §4.2, ADR 0094).** Type `audio`, sources `.ogg`, `.mp3` and `.wav`. Files
+  with the same folder and stem are one Asset: the first by preference (OGG, MP3, WAV) is `file`,
+  the others are `alternates` (`AudioAlternate`: file, hash, size, mime). `meta` is `AudioMeta`
+  (mime, durationS, sampleRate, channels, read from the file headers); `import.audio` holds the
+  hand-written `AudioImportSettings` (bus, loop points, tempo and bars, volume, jitter, voices,
+  priority, caption) checked by `audioImportSettingsProblems`. The sidecar may be named after the
+  first file (`squeak.ogg.asset.json`, the name a first import creates), after the stem
+  (`squeak.asset.json`) or after an alternate. A loader picks the encoding to fetch with
+  `selectFile(entry)`; the registry fetches that file and verifies its own hash. The `audio` loader
+  itself lives in `@toyart/audio`.
 - **Registry** (Resource `assets`, `createAssetsPlugin(options)`): `acquire(id)` returns a counted
   `AssetHandle` (`release()`; at zero the value is disposed at the end of the Frame unless
   re-acquired), `preload(ids, { onProgress })` returns an `AssetGroup` and reports `LoadProgress`,
@@ -79,8 +92,9 @@ toy.release();
 ## Import tool and encoder decision
 
 `deno task assets:import` (`tools/assets/import.ts`, never imported by a package) imports every
-Project's Content Folder: meshes to Meshopt GLB, PNG to KTX2, documents checked, sidecars created,
-the manifest written; a second run changes no byte, and `deno task assets:check` fails CI on any
+Project's Content Folder: meshes to Meshopt GLB, PNG to KTX2, audio copied byte for byte with its
+headers read (WAV PCM 16/24-bit and float 32, OGG Vorbis and Opus, MP3; TAE7111-TAE7114),
+documents checked, sidecars created, the manifest written; a second run changes no byte, and `deno task assets:check` fails CI on any
 difference or broken cross-document reference. Decision (ADR 0046): **WASM encoders through Deno,
 no native binaries**: `@gltf-transform/core` and `@gltf-transform/extensions` 4.5.1, `meshoptimizer`
 1.3.0, `ktx2-encoder` 0.6.0 (ETC1S for color, UASTC + zstd for normal and data maps), `ktx-parse`
@@ -113,7 +127,7 @@ ahead of the Player.
 ## Later milestones
 
 - Server Asset storage and server-written manifests (M06, SRV-13), a browser cache by hash (AST-15),
-  audio import and loudness (M14), thumbnails (M08).
+  loudness normalization of audio, thumbnails (M08).
 
 ## Dependencies
 

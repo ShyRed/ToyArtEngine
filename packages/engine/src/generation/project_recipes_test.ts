@@ -74,7 +74,7 @@ async function recipeContent(documents: readonly Record<string, unknown>[]) {
     };
   }
   const options: AssetOptions = {
-    manifest: { type: "assetManifest", formatVersion: 1, importer: 1, assets },
+    manifest: { type: "assetManifest", formatVersion: 2, importer: 1, assets },
     source: {
       description: "memory",
       fetch(file: string): Promise<ArrayBuffer> {

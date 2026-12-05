@@ -17,9 +17,10 @@ import {
 
 /**
  * Version of the import tool; a bump re-imports every Asset (manifest `importer`). 2: UVs without
- * a referencing glTF material are kept (`prune({ keepAttributes: true })`).
+ * a referencing glTF material are kept (`prune({ keepAttributes: true })`). 3: audio Assets and
+ * manifest format 2 (M14 §4.3).
  */
-export const IMPORTER_VERSION = 2;
+export const IMPORTER_VERSION = 3;
 
 /** UTF-16 code-unit order (never locale order). */
 function byCodeUnits(a: string, b: string): number {
@@ -41,6 +42,9 @@ export function canonicalEntry(entry: AssetManifestEntry): AssetManifestEntry {
     ...(entry.import === undefined ? {} : { import: entry.import }),
     ...(entry.source === undefined ? {} : { source: entry.source }),
     ...(entry.meta === undefined ? {} : { meta: entry.meta }),
+    ...(entry.alternates === undefined || entry.alternates.length === 0
+      ? {}
+      : { alternates: entry.alternates }),
   };
 }
 
@@ -54,7 +58,7 @@ export function buildManifest(
   return {
     ...(schema === null ? {} : { $schema: schema }),
     type: "assetManifest",
-    formatVersion: 1,
+    formatVersion: 2,
     importer: IMPORTER_VERSION,
     assets,
   } as AssetManifestDocument;

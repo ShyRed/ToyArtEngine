@@ -1,7 +1,8 @@
 /**
  * Fetching one Asset's bytes for the registry (M04 §10.5 "Failures"): from the source, or from a
  * document text the dev content channel already delivered; dev builds verify the SHA-256 against
- * the manifest. Every failure becomes TAE7003 `{ id, file, cause }` (a hash mismatch names TAE7007
+ * the manifest. A loader's `selectFile` may pick an alternate file, whose own hash is verified
+ * (M14 §4.4). Every failure becomes TAE7003 `{ id, file, cause }` (a hash mismatch names TAE7007
  * in the cause).
  *
  * Internal module.
@@ -41,38 +42,71 @@ export function loadError(id: AssetId, file: string, cause: unknown): ToyArtErro
   return assetsErrors.assetLoadFailed({ id, file, cause: message });
 }
 
-/** The bytes of `entry` (TAE7003 when there is no source, the fetch fails or the hash differs in dev). */
+/** One file of an entry to fetch: `file` itself or one of its `alternates`, with that file's hash. */
+export interface SelectedFile {
+  readonly file: string;
+  readonly hash: string;
+}
+
+/**
+ * The file a loader's `selectFile` picks (M14 §4.4): `entry.file` without the hook, else the
+ * returned file with its own hash. TAE7003 when the hook names a file the entry does not list.
+ */
+export function selectAssetFile(
+  id: AssetId,
+  entry: AssetManifestEntry,
+  selectFile: ((entry: AssetManifestEntry) => string) | undefined,
+): SelectedFile {
+  const own = { file: entry.file, hash: entry.hash };
+  if (selectFile === undefined) return own;
+  const file = selectFile(entry);
+  if (file === entry.file) return own;
+  const alternate = entry.alternates?.find((candidate) => candidate.file === file);
+  if (alternate !== undefined) return { file: alternate.file, hash: alternate.hash };
+  throw assetsErrors.assetLoadFailed({
+    id,
+    file: String(file),
+    cause: "the loader's selectFile returned a file that is neither `file` nor an alternate",
+  });
+}
+
+/**
+ * The bytes of `entry`, or of the `selected` alternate file (TAE7003 when there is no source, the
+ * fetch fails or the hash differs in dev).
+ */
 export async function fetchAssetBytes(
   id: AssetId,
   entry: AssetManifestEntry,
   ctx: FetchContext,
+  selected: SelectedFile = entry,
 ): Promise<ArrayBuffer> {
-  const text = ctx.documentTexts.get(entry.hash);
+  const { file, hash } = selected;
+  const text = ctx.documentTexts.get(hash);
   if (text !== undefined) {
-    ctx.documentTexts.delete(entry.hash);
+    ctx.documentTexts.delete(hash);
     const encoded = new TextEncoder().encode(text);
     return encoded.buffer.slice(encoded.byteOffset, encoded.byteOffset + encoded.byteLength);
   }
   if (ctx.source === undefined) {
     throw assetsErrors.assetLoadFailed({
       id,
-      file: entry.file,
+      file,
       cause: "no asset source is configured (createGame({ project }) or the assets.source option)",
     });
   }
   let bytes: ArrayBuffer;
   try {
-    bytes = await ctx.source.fetch(entry.file);
+    bytes = await ctx.source.fetch(file);
   } catch (cause) {
-    throw loadError(id, entry.file, cause);
+    throw loadError(id, file, cause);
   }
   if (ctx.verifyHashes) {
     const actual = await contentHash(bytes);
-    if (actual !== entry.hash) {
-      const mismatch = assetsErrors.assetHashMismatch({ id, actual, expected: entry.hash });
+    if (actual !== hash) {
+      const mismatch = assetsErrors.assetHashMismatch({ id, actual, expected: hash });
       throw assetsErrors.assetLoadFailed({
         id,
-        file: entry.file,
+        file,
         cause: `${mismatch.code} ${mismatch.what}`,
       });
     }

@@ -28,7 +28,7 @@ const sidecar = (file: string, asset: string, extra = "") => ({
 });
 const manifestWith = (id: string, sourceHash: string): AssetManifestDocument => ({
   type: "assetManifest",
-  formatVersion: 1,
+  formatVersion: 2,
   importer: 1,
   assets: {
     [id]: {

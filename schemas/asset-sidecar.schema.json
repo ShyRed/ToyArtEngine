@@ -22,7 +22,7 @@
       "items": {
         "type": "string",
         "maxLength": 96,
-        "pattern": "^(|(mesh|texture|level|prefab|anim|data|table|recipe)\\.[a-z0-9]+(-[a-z0-9]+)*)$"
+        "pattern": "^(|(mesh|texture|level|prefab|anim|data|table|recipe|audio)\\.[a-z0-9]+(-[a-z0-9]+)*)$"
       },
       "maxItems": 64
     },
@@ -30,13 +30,113 @@
       "type": "string",
       "description": "The binary source's Asset ID.",
       "maxLength": 96,
-      "pattern": "^(|(mesh|texture|level|prefab|anim|data|table|recipe)\\.[a-z0-9]+(-[a-z0-9]+)*)$"
+      "pattern": "^(|(mesh|texture|level|prefab|anim|data|table|recipe|audio)\\.[a-z0-9]+(-[a-z0-9]+)*)$"
     },
     "import": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Import settings (mesh: compression, textures; texture: usage, mipmaps).",
+      "description": "Import settings (mesh: compression, textures; texture: usage, mipmaps; audio: audio).",
       "properties": {
+        "audio": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Audio playback settings (AudioImportSettings).",
+          "properties": {
+            "beatsPerBar": {
+              "type": "integer",
+              "description": "Beats per bar (default 4).",
+              "maximum": 32,
+              "minimum": 1
+            },
+            "bpm": {
+              "type": "number",
+              "description": "Tempo in beats per minute.",
+              "maximum": 300,
+              "minimum": 20
+            },
+            "bus": {
+              "description": "The Bus the sound plays on.",
+              "enum": [
+                "music",
+                "sfx",
+                "ui",
+                "ambience",
+                "voice"
+              ]
+            },
+            "caption": {
+              "type": "string",
+              "description": "String Table key of the Caption.",
+              "maxLength": 128
+            },
+            "captionKind": {
+              "description": "Speech or sound Caption (default by Bus).",
+              "enum": [
+                "speech",
+                "sound"
+              ]
+            },
+            "loop": {
+              "type": "boolean",
+              "description": "Loop the sound (music default: true)."
+            },
+            "loopEndBar": {
+              "type": "number",
+              "description": "Loop end in bars (when loopEndS is absent).",
+              "minimum": 0
+            },
+            "loopEndS": {
+              "type": "number",
+              "description": "Loop end. Unit: s.",
+              "minimum": 0
+            },
+            "loopStartBar": {
+              "type": "number",
+              "description": "Loop start in bars (when loopStartS is absent).",
+              "minimum": 0
+            },
+            "loopStartS": {
+              "type": "number",
+              "description": "Loop start. Unit: s.",
+              "minimum": 0
+            },
+            "maxVoices": {
+              "type": "integer",
+              "description": "Voices of this sound at once.",
+              "maximum": 32,
+              "minimum": 1
+            },
+            "pitchJitter": {
+              "type": "number",
+              "description": "Random pitch variation per play (fraction).",
+              "maximum": 0.5,
+              "minimum": 0
+            },
+            "priority": {
+              "type": "integer",
+              "description": "Voice priority (default by Bus).",
+              "maximum": 255,
+              "minimum": 0
+            },
+            "speaker": {
+              "type": "string",
+              "description": "String Table key of the speaker.",
+              "maxLength": 128
+            },
+            "volumeDb": {
+              "type": "number",
+              "description": "Volume trim in dB (default 0).",
+              "maximum": 12,
+              "minimum": -60
+            },
+            "volumeJitterDb": {
+              "type": "number",
+              "description": "Random volume variation per play (dB).",
+              "maximum": 12,
+              "minimum": 0
+            }
+          }
+        },
         "compression": {
           "description": "Mesh: meshopt (default) or keep (copy as is).",
           "enum": [

@@ -1,5 +1,5 @@
 /**
- * Asset loaders (M04 §10.4): turn bytes into values. Render registers "mesh" and "texture"; the
+ * Asset loaders (M04 §10.4, M14 §4.4): turn bytes into values. Render registers "mesh" and "texture"; the
  * registry owns the document loader.
  *
  * @module
@@ -13,6 +13,11 @@ import type { AssetHandle } from "./asset_handle.ts";
 /** Turns bytes into a value. Render registers "mesh" and "texture"; the registry owns the document loader. */
 export interface AssetLoader<T = unknown> {
   readonly type: AssetType;
+  /**
+   * Which file of `entry` to fetch (M14 §4.4; default `entry.file`); must be `file` or one of the
+   * entry's `alternates` files. The registry verifies the chosen file's own hash.
+   */
+  selectFile?(entry: AssetManifestEntry): string;
   load(
     entry: AssetManifestEntry,
     bytes: ArrayBuffer,

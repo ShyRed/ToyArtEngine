@@ -14,7 +14,7 @@
       "const": "assetManifest"
     },
     "formatVersion": {
-      "const": 1
+      "const": 2
     },
     "assets": {
       "type": "object",
@@ -31,7 +31,8 @@
               "animationGraph",
               "data",
               "dataTable",
-              "recipe"
+              "recipe",
+              "audio"
             ]
           },
           "aliases": {
@@ -40,9 +41,49 @@
             "items": {
               "type": "string",
               "maxLength": 96,
-              "pattern": "^(|(mesh|texture|level|prefab|anim|data|table|recipe)\\.[a-z0-9]+(-[a-z0-9]+)*)$"
+              "pattern": "^(|(mesh|texture|level|prefab|anim|data|table|recipe|audio)\\.[a-z0-9]+(-[a-z0-9]+)*)$"
             },
             "maxItems": 10000
+          },
+          "alternates": {
+            "type": "array",
+            "description": "Audio: the other encodings of the same sound, in preference order.",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "description": "Another encoding of the same audio Asset.",
+              "properties": {
+                "file": {
+                  "type": "string",
+                  "description": "Imported file of this encoding.",
+                  "maxLength": 512
+                },
+                "hash": {
+                  "type": "string",
+                  "description": "\"sha256-\" + 64 lower-case hex of the file bytes.",
+                  "maxLength": 71
+                },
+                "mime": {
+                  "enum": [
+                    "audio/ogg",
+                    "audio/mpeg",
+                    "audio/wav"
+                  ]
+                },
+                "size": {
+                  "type": "integer",
+                  "description": "File size in bytes.",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "file",
+                "hash",
+                "mime",
+                "size"
+              ]
+            },
+            "maxItems": 8
           },
           "deps": {
             "type": "array",
@@ -50,7 +91,7 @@
             "items": {
               "type": "string",
               "maxLength": 96,
-              "pattern": "^(|(mesh|texture|level|prefab|anim|data|table|recipe)\\.[a-z0-9]+(-[a-z0-9]+)*)$"
+              "pattern": "^(|(mesh|texture|level|prefab|anim|data|table|recipe|audio)\\.[a-z0-9]+(-[a-z0-9]+)*)$"
             },
             "maxItems": 10000
           },
@@ -68,8 +109,108 @@
           "import": {
             "type": "object",
             "additionalProperties": false,
-            "description": "Import settings (mesh: compression, textures; texture: usage, mipmaps).",
+            "description": "Import settings (mesh: compression, textures; texture: usage, mipmaps; audio: audio).",
             "properties": {
+              "audio": {
+                "type": "object",
+                "additionalProperties": false,
+                "description": "Audio playback settings (AudioImportSettings).",
+                "properties": {
+                  "beatsPerBar": {
+                    "type": "integer",
+                    "description": "Beats per bar (default 4).",
+                    "maximum": 32,
+                    "minimum": 1
+                  },
+                  "bpm": {
+                    "type": "number",
+                    "description": "Tempo in beats per minute.",
+                    "maximum": 300,
+                    "minimum": 20
+                  },
+                  "bus": {
+                    "description": "The Bus the sound plays on.",
+                    "enum": [
+                      "music",
+                      "sfx",
+                      "ui",
+                      "ambience",
+                      "voice"
+                    ]
+                  },
+                  "caption": {
+                    "type": "string",
+                    "description": "String Table key of the Caption.",
+                    "maxLength": 128
+                  },
+                  "captionKind": {
+                    "description": "Speech or sound Caption (default by Bus).",
+                    "enum": [
+                      "speech",
+                      "sound"
+                    ]
+                  },
+                  "loop": {
+                    "type": "boolean",
+                    "description": "Loop the sound (music default: true)."
+                  },
+                  "loopEndBar": {
+                    "type": "number",
+                    "description": "Loop end in bars (when loopEndS is absent).",
+                    "minimum": 0
+                  },
+                  "loopEndS": {
+                    "type": "number",
+                    "description": "Loop end. Unit: s.",
+                    "minimum": 0
+                  },
+                  "loopStartBar": {
+                    "type": "number",
+                    "description": "Loop start in bars (when loopStartS is absent).",
+                    "minimum": 0
+                  },
+                  "loopStartS": {
+                    "type": "number",
+                    "description": "Loop start. Unit: s.",
+                    "minimum": 0
+                  },
+                  "maxVoices": {
+                    "type": "integer",
+                    "description": "Voices of this sound at once.",
+                    "maximum": 32,
+                    "minimum": 1
+                  },
+                  "pitchJitter": {
+                    "type": "number",
+                    "description": "Random pitch variation per play (fraction).",
+                    "maximum": 0.5,
+                    "minimum": 0
+                  },
+                  "priority": {
+                    "type": "integer",
+                    "description": "Voice priority (default by Bus).",
+                    "maximum": 255,
+                    "minimum": 0
+                  },
+                  "speaker": {
+                    "type": "string",
+                    "description": "String Table key of the speaker.",
+                    "maxLength": 128
+                  },
+                  "volumeDb": {
+                    "type": "number",
+                    "description": "Volume trim in dB (default 0).",
+                    "maximum": 12,
+                    "minimum": -60
+                  },
+                  "volumeJitterDb": {
+                    "type": "number",
+                    "description": "Random volume variation per play (dB).",
+                    "maximum": 12,
+                    "minimum": 0
+                  }
+                }
+              },
               "compression": {
                 "description": "Mesh: meshopt (default) or keep (copy as is).",
                 "enum": [
@@ -105,14 +246,14 @@
             "items": {
               "type": "string",
               "maxLength": 96,
-              "pattern": "^(|(mesh|texture|level|prefab|anim|data|table|recipe)\\.[a-z0-9]+(-[a-z0-9]+)*)$"
+              "pattern": "^(|(mesh|texture|level|prefab|anim|data|table|recipe|audio)\\.[a-z0-9]+(-[a-z0-9]+)*)$"
             },
             "maxItems": 10000
           },
           "meta": {
             "type": "object",
             "additionalProperties": false,
-            "description": "MeshMeta (mesh) or TextureMeta (texture).",
+            "description": "MeshMeta (mesh), TextureMeta (texture) or AudioMeta (audio).",
             "properties": {
               "bones": {
                 "type": "array",
@@ -174,6 +315,11 @@
                   "min"
                 ]
               },
+              "channels": {
+                "type": "integer",
+                "maximum": 2,
+                "minimum": 1
+              },
               "clips": {
                 "type": "object",
                 "additionalProperties": {
@@ -196,6 +342,11 @@
                   "srgb",
                   "linear"
                 ]
+              },
+              "durationS": {
+                "type": "number",
+                "description": "Unit: s.",
+                "minimum": 0
               },
               "format": {
                 "enum": [
@@ -241,6 +392,13 @@
                 },
                 "maxItems": 64
               },
+              "mime": {
+                "enum": [
+                  "audio/ogg",
+                  "audio/mpeg",
+                  "audio/wav"
+                ]
+              },
               "mipmaps": {
                 "type": "boolean"
               },
@@ -251,6 +409,10 @@
                   "maxLength": 64
                 },
                 "maxItems": 256
+              },
+              "sampleRate": {
+                "type": "integer",
+                "minimum": 1
               },
               "skinned": {
                 "type": "boolean"
@@ -299,7 +461,7 @@
       },
       "description": "Asset ID -> entry, sorted by Asset ID.",
       "propertyNames": {
-        "pattern": "^(mesh|texture|level|prefab|anim|data|table|recipe)\\.[a-z0-9]+(-[a-z0-9]+)*$"
+        "pattern": "^(mesh|texture|level|prefab|anim|data|table|recipe|audio)\\.[a-z0-9]+(-[a-z0-9]+)*$"
       }
     },
     "importer": {
