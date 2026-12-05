@@ -1547,6 +1547,15 @@ each message in a Tick earned 3.625 m on its own, so about six messages per Tick
 limit) moved a Player Character about 435 m/s past the 62.5 m/s limit. Two updates in one Tick
 that together move within the allowance still pass.
 
+Implementation note (ADR 0096, §9.8 step 5): the speed allowance is tested before the teleport
+hint. A move with `d ≤ MaxSpeed·dt·Tolerance + Slack` is accepted as plain movement, flagged or
+not: it neither sets `LastTeleportTimeMs` nor starts a new step origin. Only a flagged move beyond
+the allowance is a client teleport (accepted when `ClientTeleports = Allow` and the cooldown
+passed, which starts the cooldown); otherwise it is judged like any update. Since the first update
+after every Welcome carries the hint (M13 contract, large-coords fix), a resume used to spend the
+1 s cooldown however little the Player had moved, and a real teleport right after it was corrected
+back (TAE8907). Nothing accepted before is refused now.
+
 ---
 
 ## 10. Client replication (NET-08, NET-10, NET-12, NET-13)
@@ -1808,6 +1817,10 @@ root (`path === ""`), else `playerPrefab`, else "". It is also stored in the loc
 
 Implementation note (C2): after a Correction the corrected position becomes the reference for the
 teleport hint, so a snap back does not flag the next update as a teleport.
+
+Implementation note (ADR 0096): the server spends the teleport cooldown only on a flagged move
+beyond its speed allowance (§9.8), so a hint on a short move, such as the first update after a
+Welcome, costs nothing.
 
 ### 10.7 Interpolation (NET-13)
 

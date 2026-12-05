@@ -11,7 +11,7 @@ internal enum SanityVerdict
     /// <summary>The first placement of an unplaced Entity: store it, no movement check.</summary>
     Place,
 
-    /// <summary>A teleport-flagged jump inside the cooldown rules: store it and start the cooldown.</summary>
+    /// <summary>A teleport-flagged jump beyond the speed allowance, after the cooldown: store it and start the cooldown.</summary>
     AcceptTeleport,
 
     /// <summary>Beyond <c>MaxAltitude</c>: Correction <c>outOfBounds</c>.</summary>
@@ -41,7 +41,9 @@ internal static class SanityChecks
     /// Judges <paramref name="state"/> against the Entity's step origin: the transform accepted before
     /// the current Tick. Every state accepted for the Entity within one Tick shares that origin and the
     /// one time step since it, so several states or messages in one Tick cannot each earn the
-    /// <see cref="MinStepMs"/> allowance and the slack.
+    /// <see cref="MinStepMs"/> allowance and the slack. A move within the speed allowance is accepted
+    /// whether or not it carries the teleport hint; only a flagged move beyond it is a teleport and
+    /// starts the cooldown (ADR 0096).
     /// </summary>
     /// <param name="entity">The stored Entity (owned by the sender; step 2 already passed).</param>
     /// <param name="state">The Owner's new state.</param>
@@ -76,17 +78,24 @@ internal static class SanityChecks
         var stepMs = Math.Clamp(nowMs - originTimeMs, MinStepMs, MaxStepMs);
         var allowed = (settings.MaxSpeed * (stepMs / 1000.0) * settings.SpeedTolerance) + settings.SpeedSlack;
 
+        if (distance <= allowed)
+        {
+            // A move the speed check allows is plain movement, flagged or not: a teleport hint on
+            // it (the first update after every Welcome carries one) spends no cooldown (ADR 0096).
+            return SanityVerdict.Accept;
+        }
+
         if (state.Teleport && settings.AllowClientTeleports && CooldownPassed(entity, nowMs, settings))
         {
             return SanityVerdict.AcceptTeleport;
         }
 
-        if (distance > settings.TeleportDistance && distance > allowed)
+        if (distance > settings.TeleportDistance)
         {
             return SanityVerdict.Teleport;
         }
 
-        return distance > allowed ? SanityVerdict.Speed : SanityVerdict.Accept;
+        return SanityVerdict.Speed;
     }
 
     /// <summary>

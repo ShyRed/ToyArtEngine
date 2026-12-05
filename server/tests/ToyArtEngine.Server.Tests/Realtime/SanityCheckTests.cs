@@ -73,6 +73,59 @@ public sealed class SanityCheckTests
     }
 
     [Fact]
+    public async Task AShortFlaggedMoveSpendsNoCooldownSoARealTeleportRightAfterItIsAccepted()
+    {
+        await using var kit = new RoomTestKit();
+        var (a, ca, room, netId) = Placed(kit, 0, 0, 0);
+
+        // The first update after a resume carries the hint although the Player barely moved (ADR 0096).
+        RoomTestKit.Post(a, ca, 1, kit.State(netId, 1, 0, 0, teleport: true));
+        room.Tick(1100);
+        Assert.Equal(long.MinValue, room.Entities[netId].LastTeleportTimeMs);
+
+        RoomTestKit.Post(a, ca, 2, kit.State(netId, 100, 0, 0, teleport: true));
+        room.Tick(1500);
+
+        Assert.Empty(ca.Messages.OfType<Correction>());
+        Assert.Equal(Quantization.QuantizePosition(100, 0, 0, 64).X, room.Entities[netId].Transform!.Value.X);
+        Assert.Equal(1500, room.Entities[netId].LastTeleportTimeMs);
+    }
+
+    [Fact]
+    public async Task AShortFlaggedMoveInsideTheCooldownIsAcceptedAsMovement()
+    {
+        await using var kit = new RoomTestKit();
+        var (a, ca, room, netId) = Placed(kit, 0, 0, 0);
+
+        RoomTestKit.Post(a, ca, 1, kit.State(netId, 100, 0, 0, teleport: true));
+        room.Tick(1100);
+        RoomTestKit.Post(a, ca, 2, kit.State(netId, 102, 0, 0, teleport: true));
+        room.Tick(1150);
+
+        Assert.Empty(ca.Messages.OfType<Correction>());
+        Assert.Equal(Quantization.QuantizePosition(102, 0, 0, 64).X, room.Entities[netId].Transform!.Value.X);
+        Assert.Equal(1100, room.Entities[netId].LastTeleportTimeMs);
+    }
+
+    [Fact]
+    public void AFlaggedUpdateIsATeleportOnlyBeyondTheSpeedAllowance()
+    {
+        var settings = RoomSettings.From(new ToyArtOptions()).Checks;
+        var entity = new ServerEntity(1, 1, 0) { Transform = TransformState.From(Quantization.QuantizePosition(0, 0, 0, 64)), LastAcceptedTimeMs = 0 };
+        OwnedEntityState Flagged(double x) => new() { NetId = 1, Transform = Quantization.QuantizePosition(x, 0, 0, 64), Velocity = new NetVector(), Teleport = true };
+
+        // 50 ms step: 3.625 m allowed.
+        Assert.Equal(SanityVerdict.Accept, SanityChecks.Check(entity, Flagged(3.5), 50, 1, settings));
+        Assert.Equal(SanityVerdict.AcceptTeleport, SanityChecks.Check(entity, Flagged(4), 50, 1, settings));
+
+        // Inside the cooldown a flagged move is judged like any other.
+        entity.LastTeleportTimeMs = 0;
+        Assert.Equal(SanityVerdict.Accept, SanityChecks.Check(entity, Flagged(3.5), 50, 1, settings));
+        Assert.Equal(SanityVerdict.Speed, SanityChecks.Check(entity, Flagged(4), 50, 1, settings));
+        Assert.Equal(SanityVerdict.Teleport, SanityChecks.Check(entity, Flagged(20), 50, 1, settings));
+    }
+
+    [Fact]
     public async Task DenyChecksFlaggedTeleportsLikeAnyUpdate()
     {
         await using var kit = new RoomTestKit(options => options.Realtime.Validation.ClientTeleports = "Deny");

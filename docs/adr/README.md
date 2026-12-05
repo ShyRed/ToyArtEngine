@@ -100,3 +100,4 @@ Glossary: [CONTEXT.md](../../CONTEXT.md). To change a decision, add a new ADR th
 | [0093](0093-procedural-sfx-render-once-per-variant-through-one-dsp.md)              | Procedural SFX render once per variant through one shared DSP                   | Accepted                                                          |
 | [0094](0094-sound-references-and-audio-assets.md)                                   | Sound References name Assets, SFX Presets or roles; audio Assets keep bytes     | Accepted                                                          |
 | [0095](0095-one-voice-pool-and-scheduled-ducking.md)                                | One voice pool with priority stealing; ducking as scheduled gain automation     | Accepted                                                          |
+| [0096](0096-a-teleport-hint-spends-the-cooldown-only-on-a-real-jump.md) | A teleport hint spends the cooldown only on a jump beyond the speed allowance | Accepted |
