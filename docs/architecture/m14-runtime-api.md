@@ -1427,6 +1427,7 @@ shipped, and plays it: the live "tweak a boing preset" demo), `audio.snapshot <n
 - Implementation note (D1): additions to `@toyart/audio`: `AudioRuntimeHandle.voiceYaw(id)`, the `onVoiceStart` runtime option and facade method, and the exported `AudioVoiceStart` type, which the glue needs for cue yaws and `recentPlays()`. `@toyart/engine` re-exports the audio public types and values: the Components, `BUS_NAMES`, `PLAY_BUS_NAMES`, `SURFACES`, `isSoundRef`, `parseSoundRef`, the SFX Preset types and the automation types.
 - Implementation note (D1, D2): automation lives at `window.__toyart.audio`. `AudioPlayRecord` is `{ key, bus, volumeDb, pitch, entity: number | null, time }`; `play` accepts Entity ids; `renderPreset` renders at 48 kHz; `measureDucking` and `measureMono` use an `OfflineAudioContext`.
 - Implementation note (D1): the `audio.sfx` patch merges deeply into objects; arrays, including `layers`, are replaced whole. The patch parser accepts single quotes.
+- Implementation note (review fix): while Sound Cue Indicators are on, a `durationS: 0` cue always sends `ui.soundCues.end(id)`, also for an id the router no longer tracks, because the widget may still show it. When 8 cues are tracked, the router evicts a one-shot cue (round-robin), never a loop's cue while a one-shot is tracked, which matches the widget's rule that a loop's indicator is never replaced.
 
 ---
 
