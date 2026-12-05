@@ -75,6 +75,16 @@ export {
 
 // Types of the generation code (`@toyart/procgen/generators`); type-only, so free at startup.
 export type { BuildingInput } from "./src/grammar/building_generator.ts";
+export type {
+  SfxEnvelope,
+  SfxFilter,
+  SfxLayer,
+  SfxPitch,
+  SfxPreset,
+  SfxValue,
+  SfxVariation,
+  SfxWave,
+} from "./src/sfx/sfx_types.ts";
 export type { GeneratedMesh, MeshBounds, MeshData, MeshSocket } from "./src/mesh/mesh_data.ts";
 export type { MeshTransform } from "./src/mesh/mesh_builder.ts";
 export type { StaticMergeItem } from "./src/mesh/static_merge.ts";

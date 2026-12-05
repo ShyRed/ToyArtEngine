@@ -19,14 +19,15 @@ Server: C# .NET 11, ASP.NET Core, SQLite. Distributed as NuGet packages, with a 
 
 ## Status
 
-**Pre-alpha.** Milestones M00–M13 of the [roadmap](docs/roadmap/README.md) are done: a Game
+**Pre-alpha.** Milestones M00–M14 of the [roadmap](docs/roadmap/README.md) are done: a Game
 built with the engine runs in the browser with toon rendering, physics, Character Controllers,
 Levels, UI and an in-game editor, plays online in server-hosted Rooms with saves, and dresses its
 Levels with procedural toy meshes on top of terrain, layouts and spawns that the server generates
 deterministically. A Level can also be a shared Open World that streams Chunks around each Player,
-keeps Players' building and sculpting, and stays precise 1,000 km from the origin.
-`dotnet new toyart-game` creates such a Game and publishes it as one Native AOT binary. Next is
-M14 "Audio and Procedural SFX": a mixer, spatial audio and toy sound effects. What each milestone
+keeps Players' building and sculpting, and stays precise 1,000 km from the origin. Games sound
+like toys: a mixer, spatial sound, music, procedural sound effects, physics-driven impacts and
+captions. `dotnet new toyart-game` creates such a Game and publishes it as one Native AOT binary.
+Next is M15 "Procedural Music": a generative sequencer with adaptive layers. What each milestone
 delivered is on its roadmap page.
 
 ## Make a Game

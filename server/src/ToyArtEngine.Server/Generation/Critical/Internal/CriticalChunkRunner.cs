@@ -156,6 +156,15 @@ internal sealed class CriticalChunkRunner
             throw Fail(step, request, chunk, exception, ServerErrors.CriticalGeneratorFailed(step.Step.Id, generator.Name, generator.Version, exception.Message));
         }
 
+        // A Generator that watches its token returns as soon as the timeout cancels it, and that
+        // return can complete WaitAsync before the cancellation does: its payload came too late,
+        // so the step still timed out (or was cancelled by the caller).
+        cancellation.ThrowIfCancellationRequested();
+        if (stepCancellation.IsCancellationRequested)
+        {
+            throw Fail(step, request, chunk, null, ServerErrors.CriticalGenerationTimeout(step.Step.Id, generator.Name, _options.StepTimeout));
+        }
+
         var problems = Check(generator, context, payload);
         if (problems.Count > 0)
         {

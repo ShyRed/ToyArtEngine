@@ -36,7 +36,9 @@ export const stylePresetFields = {
     maxLength: 64,
     doc: '"diorama", "storybook" or a custom id.',
   }),
-  version: field.literal(1, { doc: "Shape version; bumped on breaking changes." }),
+  version: field.literal(2, {
+    doc: "Shape version; bumped on breaking changes (2: Audio Feel v2, M14).",
+  }),
   palette: field.object(paletteFields, { doc: "Named colors." }),
   lighting: field.object(lightingFields, { doc: "Light rig and shadows." }),
   shading: field.object(shadingFields, { doc: "Diffuse model." }),

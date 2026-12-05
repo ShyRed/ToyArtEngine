@@ -5,6 +5,14 @@ strings, little flutes, kazoo, soft pads and hand percussion. Sound effects are 
 wooden clacks and paper rustles. Nothing harsh, distorted, gritty or realistic-violent. Implementation lives in
 `@toyart/audio` (mixer, spatial audio, music playback, MIDI via synth) and `@toyart/procgen` (SFX synth, music sequencer).
 
+> Status (M14): the mixer, voices, spatial audio, music playback, zones, impacts, captions and the SFX synth with the
+> families below are implemented; the guide is [docs/audio.md](../audio.md). The SFX families ship as SFX Presets
+> (`sfx.plink`, `sfx.boing`, ... in `@toyart/procgen/sfx`, `shipped_sfx_presets.ts`, plus `sfx.plasticClick` for
+> plastic impacts); the Audio Feel fields are part of the Style Presets (`presets/*.style.json`). Playback settings of
+> imported sounds (Bus, loop, tempo, jitter, Caption) are written in the sidecar's `import.audio`
+> ([asset-authoring.md](asset-authoring.md#audio)). The procedural music sequencer, adaptive layers, beat events and
+> MIDI come with M15.
+
 ## Instrumentation
 
 | Role              | Primary timbres                                                                   | Synth voice type (procedural)                                      | Notes                              |
@@ -49,6 +57,13 @@ ii–V–I, I–♭VII–IV (Mixolydian lift). Phrases are 4 or 8 bars.
 | SFX character      | softer: `feltThump`/`woodClack` footsteps, pitch jitter as listed | bouncier: `boing` jumps, `pop` landings, pitch +2 semitones on combo chains           |
 | Beat events        | emitted, rarely used (ambient props may sway to them)             | drive `beatBop` props on every beat ([storybook.md](storybook.md#living-environment)) |
 | Transformation     | —                                                                 | `world` layer swaps timbres on the next bar; stinger on the next beat                 |
+| `listener`         | `target` (the camera target)                                      | `cameraPlane` (camera x, target y, z 0)                                               |
+| `stereoWidth`      | 1                                                                 | 0.5                                                                                   |
+| `sfx.roles`        | land and footstep `feltThump`, jump `boing`, pickup `plink`       | land `pop`, footstep `woodClack`, jump `boing`, pickup `plink`                        |
+
+In code the SFX character is the Audio Feel's `sfx.roles` table: gameplay plays `feel.jump`, `feel.land`,
+`feel.footstep`, `feel.pickup`, `feel.bump`, `feel.hurt`, `feel.uiConfirm` and `feel.uiHover`, and the active Style
+Preset decides which SFX Preset answers (`sfx.pitchSemitones` shifts every SFX Preset).
 
 ## Procedural music rules (`@toyart/procgen` sequencer)
 
@@ -111,7 +126,8 @@ physical units. Every play randomizes pitch and volume within the listed jitter 
 
 Material-aware footsteps: the surface material family selects the family (`felt` → `feltThump`, `wood` →
 `woodClack`, `ceramic` → `woodClack` with fundamental ×1.8 and decay ×1.5, `paper` → `paperRustle`, `gelWater` →
-`splash` scaled ×0.4).
+`splash` scaled ×0.4). Physics impacts use the same mapping as Surfaces (`impactSound`, M14 §12), with `plastic` →
+`plasticClick` and `metal` → `bonk` ×1.3; louder and slightly higher the harder the hit.
 
 ## Mixing guidance
 
@@ -130,6 +146,6 @@ Material-aware footsteps: the surface material family selects the family (`felt`
 | Diorama listener   | Listener at the camera target (player), not the camera, so off-screen sounds stay audible                                                                                                                            |
 | Storybook listener | Listener at camera X, z = 0; panning reduced to 50 % width so stereo is gentle                                                                                                                                       |
 | Ducking            | Stingers and important pickups duck music by 4 dB (attack 20 ms, release 300 ms)                                                                                                                                     |
-| Voice limits       | max 24 simultaneous SFX voices (high), 12 (low); same family limited to 4 with oldest-steal                                                                                                                          |
+| Voice limits       | one voice pool of 32 voices (16 on Quality low) shared by every Bus but music and Ambience Beds; each SFX Preset limited to 4 with oldest-steal, imported sounds to 8                                                |
 | Formats            | Imported: OGG (preferred), MP3, WAV; SFX mono 48 kHz, music stereo 48 kHz (see [asset-authoring.md](asset-authoring.md#audio))                                                                                       |
 | Accessibility      | Every gameplay-critical event (hazard nearby, pickup, damage) has a distinct SFX family so it never depends on color alone; an optional "visual sound cues" HTML overlay shows direction icons for off-screen sounds |

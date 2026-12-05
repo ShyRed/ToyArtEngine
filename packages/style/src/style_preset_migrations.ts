@@ -1,0 +1,87 @@
+/**
+ * Migrations of the `stylePreset` Data Document format (M14 contract §13).
+ *
+ * v1 -> v2: the Style Preset goes to `version` 2 and its Audio Feel gains `listener`,
+ * `stereoWidth`, `sfx.pitchSemitones` and `sfx.roles`, filled with the Diorama values. The values
+ * are written out here (not read from the shipped preset) so the migration never changes when the
+ * shipped presets are retuned.
+ *
+ * @module
+ */
+
+/** The Audio Feel fields Style Preset v2 added, with the Diorama values of M14 §13. */
+export const AUDIO_FEEL_V2_DEFAULTS: {
+  readonly listener: "target";
+  readonly stereoWidth: number;
+  readonly sfx: {
+    readonly pitchSemitones: number;
+    readonly roles: Readonly<Record<string, string>>;
+  };
+} = Object.freeze({
+  listener: "target",
+  stereoWidth: 1,
+  sfx: Object.freeze({
+    pitchSemitones: 0,
+    roles: Object.freeze({
+      jump: "sfx.boing",
+      land: "sfx.feltThump",
+      footstep: "sfx.feltThump",
+      pickup: "sfx.plink",
+      bump: "sfx.bonk",
+      hurt: "sfx.hurt",
+      uiConfirm: "sfx.uiClick",
+      uiHover: "sfx.uiTick",
+    }),
+  }),
+});
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/**
+ * A Style Preset of `version` 1 as `version` 2: the missing Audio Feel fields get the Diorama
+ * values (fields already present are kept). Pure: returns a new object. Anything that is not an
+ * object is returned unchanged (validation reports it).
+ */
+export function upgradeStylePresetV1(preset: unknown): unknown {
+  if (!isRecord(preset)) return preset;
+  const audio = isRecord(preset.audio) ? preset.audio : {};
+  const sfx = isRecord(audio.sfx) ? audio.sfx : {};
+  const roles = isRecord(sfx.roles) ? sfx.roles : {};
+  return {
+    ...preset,
+    version: 2,
+    audio: {
+      ...audio,
+      listener: audio.listener ?? AUDIO_FEEL_V2_DEFAULTS.listener,
+      stereoWidth: audio.stereoWidth ?? AUDIO_FEEL_V2_DEFAULTS.stereoWidth,
+      sfx: {
+        ...sfx,
+        pitchSemitones: sfx.pitchSemitones ?? AUDIO_FEEL_V2_DEFAULTS.sfx.pitchSemitones,
+        roles: { ...AUDIO_FEEL_V2_DEFAULTS.sfx.roles, ...roles },
+      },
+    },
+  };
+}
+
+/** One step of the `stylePreset` format (structurally a `DocumentMigration` of `@toyart/assets`). */
+export interface StylePresetDocumentMigration {
+  readonly from: number;
+  readonly doc: string;
+  migrate(body: Record<string, unknown>): Record<string, unknown>;
+}
+
+/** The `stylePreset` document migrations, in order. */
+export const STYLE_PRESET_DOCUMENT_MIGRATIONS: readonly StylePresetDocumentMigration[] = Object
+  .freeze([
+    {
+      from: 1,
+      doc:
+        "Style Preset version 2: Audio Feel gains listener, stereoWidth, sfx.pitchSemitones and sfx.roles (Diorama values).",
+      migrate: (body: Record<string, unknown>) => ({
+        ...body,
+        preset: upgradeStylePresetV1(body.preset),
+      }),
+    },
+  ]);

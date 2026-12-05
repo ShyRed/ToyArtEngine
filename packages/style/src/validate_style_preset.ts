@@ -8,7 +8,8 @@
  * 2. Rules a field schema cannot express: toon shading needs bands, band list lengths and order,
  *    near plane before far plane, kebab-case slot ids, the reserved gameplay slots every palette
  *    must have, VFX palette entries that name existing slots, and the M03 rules of
- *    `validate_style_rules.ts` (detail recipes, metalness, ranges, every StyleColor resolves).
+ *    `validate_style_rules.ts` (detail recipes, metalness, ranges, every StyleColor resolves) and
+ *    the Audio Feel role sounds of `validate_audio_feel.ts`.
  *
  * @module
  */
@@ -17,6 +18,7 @@ import { field as schemaField, validateData, type ValidationProblem } from "@toy
 import { styleErrors } from "./style_errors.ts";
 import { stylePresetFields } from "./style_preset_schema.ts";
 import type { StylePalette, StylePreset } from "./style_preset.ts";
+import { audioFeelRuleProblems } from "./validate_audio_feel.ts";
 import { m03RuleProblems } from "./validate_style_rules.ts";
 import { paletteFields } from "./schema/palette.ts";
 
@@ -88,6 +90,7 @@ export function styleRuleProblems(preset: Record<string, unknown>): ValidationPr
   paletteRules(slots, problems);
   vfxRules(field(field(preset, "vfx"), "palette"), slots, problems);
   m03RuleProblems(preset, problems);
+  audioFeelRuleProblems(preset, problems);
   return problems;
 }
 

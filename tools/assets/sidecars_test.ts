@@ -28,7 +28,7 @@ const sidecar = (file: string, asset: string, extra = "") => ({
 });
 const manifestWith = (id: string, sourceHash: string): AssetManifestDocument => ({
   type: "assetManifest",
-  formatVersion: 1,
+  formatVersion: 2,
   importer: 1,
   assets: {
     [id]: {
@@ -131,6 +131,62 @@ Deno.test("a sidecar whose text is not canonical is rewritten (and reported by -
   assertEquals(result.rewrites, [{ file: loose.file, text: newSidecarText("mesh.crate", null) }]);
   const canonical = { file: loose.file, text: newSidecarText("mesh.crate", null) };
   assertEquals(plan({ sources: [crate], sidecars: [canonical] }).rewrites, []);
+});
+
+/** A previous manifest with audio.squeak imported from squeak.ogg with a WAV alternate. */
+const squeakManifest = (): AssetManifestDocument => ({
+  type: "assetManifest",
+  formatVersion: 2,
+  importer: 1,
+  assets: {
+    "audio.squeak": {
+      type: "audio",
+      file: "imported/audio.squeak.ogg",
+      hash: "sha256-ogg",
+      size: 1,
+      deps: [],
+      alternates: [{
+        file: "imported/audio.squeak.wav",
+        hash: "sha256-wav",
+        size: 1,
+        mime: "audio/wav",
+      }],
+      source: { file: "source/squeak.ogg", hash: "sha256-ogg" },
+      meta: { mime: "audio/ogg", durationS: 0.2, sampleRate: 48000, channels: 1 },
+    },
+  },
+});
+
+Deno.test("an audio Asset whose main file was deleted keeps its ID: the sidecar follows the alternate", () => {
+  const wav: BinarySource = {
+    file: "source/squeak.wav",
+    hash: "sha256-wav",
+    type: "audio",
+    sidecarCandidates: ["source/squeak.wav.asset.json", "source/squeak.asset.json"],
+  };
+  const old = sidecar("source/squeak.ogg", "audio.squeak");
+  const result = plan({ sources: [wav], sidecars: [old], previousManifest: squeakManifest() });
+  assertEquals(result.errors, []);
+  assertEquals(result.creates, []);
+  assertEquals(result.renames, [{
+    from: old.file,
+    to: "source/squeak.wav.asset.json",
+    text: newSidecarText("audio.squeak", null),
+  }]);
+  assertEquals(result.assignments[0].sidecar.asset, "audio.squeak");
+});
+
+Deno.test("an audio Asset whose main file was deleted and alternate edited re-pairs by stem", () => {
+  const wav: BinarySource = {
+    file: "source/squeak.wav",
+    hash: "sha256-edited",
+    type: "audio",
+    sidecarCandidates: ["source/squeak.wav.asset.json", "source/squeak.asset.json"],
+  };
+  const old = sidecar("source/squeak.ogg", "audio.squeak");
+  const result = plan({ sources: [wav], sidecars: [old], previousManifest: squeakManifest() });
+  assertEquals(result.errors, []);
+  assertEquals(result.renames.map((rename) => rename.to), ["source/squeak.wav.asset.json"]);
 });
 
 Deno.test("an orphan sidecar without a matching source is TAE7107", () => {

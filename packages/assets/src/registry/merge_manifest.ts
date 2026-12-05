@@ -32,7 +32,7 @@ export interface MergeTarget {
 /** An empty manifest. */
 const EMPTY: AssetManifestDocument = {
   type: "assetManifest",
-  formatVersion: 1,
+  formatVersion: 2,
   importer: 0,
   assets: {},
 };

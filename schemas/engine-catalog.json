@@ -262,6 +262,15 @@
       "idPrefix": "anim"
     },
     {
+      "type": "audio",
+      "extensions": [
+        ".ogg",
+        ".mp3",
+        ".wav"
+      ],
+      "idPrefix": "audio"
+    },
+    {
       "type": "data",
       "extensions": [
         ".glyphs.json",
@@ -323,6 +332,18 @@
     {
       "authored": true,
       "behavior": false,
+      "doc": "An area's background: a looping bed plus random one-shots around the listener.",
+      "formerNames": [],
+      "name": "ambienceZone",
+      "persist": true,
+      "plugin": "audio",
+      "schema": "components/ambienceZone.schema.json",
+      "version": 1,
+      "visual": false
+    },
+    {
+      "authored": true,
+      "behavior": false,
       "doc": "Plays an Animation Graph on this Entity's skinned model: states, blends, events, morphs; evaluated per Tick into animatorPose.",
       "formerNames": [],
       "name": "animator",
@@ -353,6 +374,30 @@
       "persist": true,
       "plugin": "world",
       "schema": "components/atSpawnPoint.schema.json",
+      "version": 1,
+      "visual": false
+    },
+    {
+      "authored": true,
+      "behavior": false,
+      "doc": "Hears for the Player: the listener sits at this Entity (oriented by the camera).",
+      "formerNames": [],
+      "name": "audioListener",
+      "persist": true,
+      "plugin": "audio",
+      "schema": "components/audioListener.schema.json",
+      "version": 1,
+      "visual": false
+    },
+    {
+      "authored": true,
+      "behavior": false,
+      "doc": "Plays a sound at this Entity: an ambient loop, a machine hum, a music box.",
+      "formerNames": [],
+      "name": "audioSource",
+      "persist": true,
+      "plugin": "audio",
+      "schema": "components/audioSource.schema.json",
       "version": 1,
       "visual": false
     },
@@ -523,6 +568,18 @@
       "schema": "components/idleMotion.schema.json",
       "version": 1,
       "visual": true
+    },
+    {
+      "authored": true,
+      "behavior": false,
+      "doc": "Makes this body sound when it hits things, by Surface and impact force.",
+      "formerNames": [],
+      "name": "impactSound",
+      "persist": true,
+      "plugin": "audio",
+      "schema": "components/impactSound.schema.json",
+      "version": 1,
+      "visual": false
     },
     {
       "authored": true,
@@ -767,6 +824,18 @@
     {
       "authored": true,
       "behavior": false,
+      "doc": "Changes the reverb (and optionally muffles) while the listener is inside.",
+      "formerNames": [],
+      "name": "reverbZone",
+      "persist": true,
+      "plugin": "audio",
+      "schema": "components/reverbZone.schema.json",
+      "version": 1,
+      "visual": false
+    },
+    {
+      "authored": true,
+      "behavior": false,
       "doc": "A simulated body. Needs `transform`; its shape comes from `collider` (none = a massless point body).",
       "formerNames": [],
       "name": "rigidBody",
@@ -920,10 +989,12 @@
     },
     {
       "type": "assetManifest",
-      "formatVersion": 1,
+      "formatVersion": 2,
       "assetType": null,
       "fileSuffix": "assets.manifest.json",
-      "migrations": [],
+      "migrations": [
+        "Asset Manifest v2 adds audio Assets (alternates, audio meta, import.audio); entries unchanged"
+      ],
       "schema": "asset-manifest.schema.json"
     },
     {
@@ -991,10 +1062,12 @@
     },
     {
       "type": "stylePreset",
-      "formatVersion": 1,
+      "formatVersion": 2,
       "assetType": "data",
       "fileSuffix": ".stylepreset.json",
-      "migrations": [],
+      "migrations": [
+        "Style Preset version 2: Audio Feel gains listener, stereoWidth, sfx.pitchSemitones and sfx.roles (Diorama values)."
+      ],
       "schema": null
     },
     {
@@ -1820,6 +1893,30 @@
       "title": "Mesh rule warnings"
     },
     {
+      "code": "TAE7111",
+      "level": "error",
+      "package": "assets",
+      "title": "Unreadable audio file"
+    },
+    {
+      "code": "TAE7112",
+      "level": "error",
+      "package": "assets",
+      "title": "Too many audio channels"
+    },
+    {
+      "code": "TAE7113",
+      "level": "warn",
+      "package": "assets",
+      "title": "Audio alternates differ in duration"
+    },
+    {
+      "code": "TAE7114",
+      "level": "error",
+      "package": "assets",
+      "title": "Invalid audio import settings"
+    },
+    {
       "code": "TAE7201",
       "level": "error",
       "package": "assets",
@@ -2136,6 +2233,12 @@
       "level": "warn",
       "package": "procgen",
       "title": "Unknown Level Recipe override"
+    },
+    {
+      "code": "TAE7950",
+      "level": "error",
+      "package": "procgen",
+      "title": "Invalid SFX Preset"
     },
     {
       "code": "TAE8001",
@@ -2456,6 +2559,12 @@
       "title": "Chunk stalled"
     },
     {
+      "code": "TAE9028",
+      "level": "warn",
+      "package": "engine",
+      "title": "impactSound without impact events"
+    },
+    {
       "code": "TAE9401",
       "level": "warn",
       "package": "ui",
@@ -2640,6 +2749,60 @@
       "level": "warn",
       "package": "editor",
       "title": "World Map needs an Open World"
+    },
+    {
+      "code": "TAE9801",
+      "level": "warn",
+      "package": "audio",
+      "title": "Audio unavailable"
+    },
+    {
+      "code": "TAE9802",
+      "level": "error",
+      "package": "audio",
+      "title": "Not a Sound Reference"
+    },
+    {
+      "code": "TAE9803",
+      "level": "warn",
+      "package": "audio",
+      "title": "Unknown SFX Preset or feel role"
+    },
+    {
+      "code": "TAE9804",
+      "level": "error",
+      "package": "audio",
+      "title": "Music track is not an audio Asset"
+    },
+    {
+      "code": "TAE9805",
+      "level": "warn",
+      "package": "audio",
+      "title": "Audio decoding failed"
+    },
+    {
+      "code": "TAE9806",
+      "level": "error",
+      "package": "audio",
+      "title": "Unknown Mix Snapshot"
+    },
+    {
+      "code": "TAE9807",
+      "level": "error",
+      "package": "audio",
+      "title": "SFX Preset name clashes with a shipped preset"
+    },
+    {
+      "code": "TAE9808",
+      "level": "warn",
+      "package": "audio",
+      "title": "AudioWorklet unavailable"
+    },
+    {
+      "code": "TAE9809",
+      "level": "warn",
+      "package": "audio",
+      "title": "Invalid audio option"
     }
   ],
   "events": [
@@ -3806,6 +3969,11 @@
     },
     {
       "dependsOn": [],
+      "doc": "Sound: audio Components, the game.audio facade and the lazy audio runtime's Systems.",
+      "name": "audio"
+    },
+    {
+      "dependsOn": [],
       "doc": "Built-in Components (transform, parent, name, hidden, uid), core Resources and core.hierarchy.",
       "name": "core"
     },
@@ -4150,6 +4318,11 @@
       "doc": "The Asset registry: acquire/preload Assets by Asset ID, read documents, dependencies and usages, register loaders.",
       "name": "assets",
       "plugin": "assets"
+    },
+    {
+      "doc": "game.audio: plays Sound References, the mixer, music, SFX Presets and captions.",
+      "name": "audio",
+      "plugin": "audio"
     },
     {
       "doc": "Open World low-detail Chunk terrains (17 × 17 Chunk Summaries with edits applied) by Chunk Key, with revision and edit seq; empty offline and outside Open World Rooms.",
@@ -4541,11 +4714,42 @@
       "plugin": "core"
     },
     {
+      "after": [
+        "physicsWriteback"
+      ],
+      "before": [],
+      "doc": "Forwards physics contactImpact events to the audio runtime for impactSound Entities and warns TAE9028 for impactSound colliders without impact events.",
+      "name": "engine.audioImpacts",
+      "order": 16,
+      "phase": "postTick",
+      "plugin": "engine"
+    },
+    {
+      "after": [],
+      "before": [],
+      "doc": "Starts, restarts, ramps and stops audioSource voices (no-op until the audio runtime runs).",
+      "name": "audio.sources",
+      "order": 1,
+      "phase": "preRender",
+      "plugin": "audio"
+    },
+    {
+      "after": [
+        "audio.sources"
+      ],
+      "before": [],
+      "doc": "Reaps ended voices, moves spatial voices, updates zones and ambience (no-op until loaded).",
+      "name": "audio.frame",
+      "order": 2,
+      "phase": "preRender",
+      "plugin": "audio"
+    },
+    {
       "after": [],
       "before": [],
       "doc": "Draws Style Zones (box or sphere, dashed inner falloff shell) when style.debugZones is set.",
       "name": "style.debugDraw",
-      "order": 1,
+      "order": 3,
       "phase": "preRender",
       "plugin": "style"
     },
@@ -4554,7 +4758,7 @@
       "before": [],
       "doc": "While Ticks are held, applies collider and transform edits to the physics world without stepping and redraws the physics debug view every Frame.",
       "name": "physics.debugHeld",
-      "order": 2,
+      "order": 4,
       "phase": "preRender",
       "plugin": "physics"
     },

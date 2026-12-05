@@ -9,8 +9,9 @@ the import pipeline in `tools/assets/` ([ADR 0045](../adr/0045-asset-ids-sidecar
 
 > Status (M04): the import tooling exists. `deno task assets:import` enforces the mesh rules below (all problems at once,
 > TAE7101), compresses meshes with Meshopt, converts PNG to KTX2 and writes the Asset Manifest; see
-> [Importing](#importing-deno-task-assetsimport). Audio import (loudness), thumbnails and image Paper Cutouts are not
-> implemented yet (M14, M08); their rules below are the contract that tooling will enforce.
+> [Importing](#importing-deno-task-assetsimport). Since M14 it also imports audio (`.ogg`, `.mp3`, `.wav`: copied
+> byte for byte, headers read, same-stem files grouped as alternates). Loudness normalization, thumbnails and image
+> Paper Cutouts are not implemented yet; their rules below are the contract that tooling will enforce.
 
 ## Units, axes and pivots
 
@@ -124,15 +125,47 @@ Vector and generated cutouts exist since M03 (`paperCutout`); the image path wit
 
 ## Audio
 
-| Rule        | Value                                                                                                                                                |
-| ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Formats     | OGG Vorbis preferred (quality 5–6), MP3 accepted, WAV for source/editing                                                                             |
-| Sample rate | 48 kHz                                                                                                                                               |
-| Channels    | SFX mono (spatialized); music and ambience stereo                                                                                                    |
-| Loudness    | SFX normalized to −10 dBFS peak; music stems −18 LUFS integrated each; trim silence (≤ 5 ms lead-in)                                                 |
-| Loops       | Sample-accurate loop points; music loops include tempo/bar metadata in a sidecar `*.audio.json` (`bpm`, `beatsPerBar`, `loopStartBar`, `loopEndBar`) |
-| MIDI        | Type 0 or 1, General MIDI program numbers; tempo map included; played through the procedural synth                                                   |
-| Style       | See [audio-style.md](audio-style.md); no realistic violent sounds                                                                                    |
+| Rule        | Value                                                                                                                                                    |
+| ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Formats     | OGG Vorbis preferred (quality 5–6), MP3 accepted, WAV for source/editing; same-stem files are one Asset (alternates)                                     |
+| Sample rate | 48 kHz                                                                                                                                                   |
+| Channels    | SFX mono (spatialized); music and ambience stereo                                                                                                        |
+| Loudness    | SFX normalized to −10 dBFS peak; music stems −18 LUFS integrated each; trim silence (≤ 5 ms lead-in)                                                     |
+| Loops       | Sample-accurate loop points; music loops include tempo/bar metadata in the sidecar's `import.audio` (`bpm`, `beatsPerBar`, `loopStartBar`, `loopEndBar`) |
+| MIDI        | Type 0 or 1, General MIDI program numbers; tempo map included; played through the procedural synth                                                       |
+| Style       | See [audio-style.md](audio-style.md); no realistic violent sounds                                                                                        |
+
+An audio source gets the Asset ID `audio.<kebab-stem>` on its first import (`garden-music.wav` →
+`audio.garden-music`). Its sidecar is `<file>.asset.json` (or `<stem>.asset.json`, which suits a group of alternates);
+besides `asset` and `aliases`, only `import.audio` is hand-written. Every field is optional and copied into the Asset
+Manifest, where `game.audio` reads it as the sound's defaults (M14 §4.2):
+
+```json
+{
+  "$schema": "../../../../../schemas/asset-sidecar.schema.json",
+  "type": "assetSidecar",
+  "formatVersion": 1,
+  "asset": "audio.garden-music",
+  "import": {
+    "audio": { "beatsPerBar": 4, "bpm": 96, "bus": "music", "loop": true }
+  }
+}
+```
+
+| `import.audio` field            | Meaning                                                                                                         |
+| ------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| `bus`                           | `music`, `sfx` (default), `ui`, `ambience` or `voice`                                                           |
+| `loop`                          | Loops by default (music defaults to true)                                                                       |
+| `loopStartS`, `loopEndS`        | Loop points in seconds                                                                                          |
+| `bpm`, `beatsPerBar`            | Tempo (20–300) and meter (default 4): music sync to the next beat or bar                                        |
+| `loopStartBar`, `loopEndBar`    | Loop points in bars, used when `bpm` is set and the seconds are absent                                          |
+| `volumeDb`                      | Trim, −60..12 dB                                                                                                |
+| `pitchJitter`, `volumeJitterDb` | Per-play variation: playback-rate fraction 0..0.5, ±dB 0..12                                                    |
+| `maxVoices`, `priority`         | Per-sound voice limit (1..32, default 8) and priority 0..255 (default by Bus)                                   |
+| `caption`, `speaker`            | String Table keys for Subtitles; `captionKind` `speech` or `sound` (default: `speech` on `voice`, else `sound`) |
+
+Invalid values fail the import with TAE7111–TAE7114 ([errors.md](../errors.md)); [audio.md](../audio.md) shows how
+sounds are played.
 
 ## Naming
 
@@ -306,6 +339,7 @@ Guide: [critical-generators.md](../critical-generators.md).
 **Audio**
 
 - [ ] Correct format, 48 kHz, mono SFX / stereo music
+- [ ] Sidecar `import.audio` sets the Bus, looping and, for music, `bpm` and `beatsPerBar`
 - [ ] Loudness normalized; silence trimmed; loop metadata for music
 - [ ] Sounds belong to the toy palette (no harsh, distorted or violent sounds)
 

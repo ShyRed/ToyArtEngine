@@ -137,6 +137,34 @@ public sealed class CriticalGenerationServiceTests
     }
 
     [Fact]
+    public async Task APayloadReturnedWhenTheTimeoutCancelsTheStepIsStillTae8947()
+    {
+        // The Generator returns the moment its token is cancelled, racing WaitAsync's own
+        // cancellation; repeated so the race lands on the late return many times.
+        for (var attempt = 0; attempt < 20; attempt++)
+        {
+            using var database = CriticalTestKit.Database();
+            var ground = new FakeGenerator("ground")
+            {
+                Body = context =>
+                {
+                    while (!context.Cancellation.IsCancellationRequested)
+                    {
+                        Thread.SpinWait(64);
+                    }
+
+                    return FakeGenerator.DefaultOutput(context);
+                },
+            };
+            await using var service = CriticalTestKit.Service(database, Content(CriticalTestKit.Step("ground", "ground")), [ground], CriticalTestKit.Options(timeoutMs: 20));
+
+            var error = await Assert.ThrowsAsync<CriticalGenerationException>(() => service.GetAsync(CriticalTestKit.Request(RecipeName), TestContext.Current.CancellationToken));
+
+            Assert.Equal(ToyArtErrorCodes.CriticalGenerationTimeout, error.Code);
+        }
+    }
+
+    [Fact]
     public async Task AGeneratorThatIgnoresItsTokenStillTimesOut()
     {
         using var database = CriticalTestKit.Database();

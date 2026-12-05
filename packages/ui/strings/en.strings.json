@@ -205,6 +205,9 @@
     "engine.rebind.waiting": "Press a key or button",
     "engine.stepper.next": "Next option",
     "engine.stepper.previous": "Previous option",
+    "engine.subtitles.sound": "[{text}]",
+    "engine.subtitles.speaker": "{speaker}:",
+    "engine.subtitles.speech": "{speaker}: {text}",
     "language.de": "Deutsch",
     "language.en": "English"
   }

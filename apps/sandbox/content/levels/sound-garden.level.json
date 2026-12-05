@@ -1,0 +1,1084 @@
+{
+  "$schema": "../schemas/level.schema.json",
+  "type": "level",
+  "formatVersion": 5,
+  "id": "level.sound-garden",
+  "chunk": {
+    "x": 0,
+    "z": 0
+  },
+  "componentVersions": {
+    "ambienceZone": 1,
+    "audioListener": 1,
+    "audioSource": 1,
+    "camera": 1,
+    "collider": 1,
+    "impactSound": 1,
+    "light": 1,
+    "mesh": 1,
+    "name": 1,
+    "respawn": 1,
+    "reverbZone": 1,
+    "rigidBody": 1,
+    "spawnPoint": 1,
+    "transform": 1
+  },
+  "doc": "The M14 sound garden: a felt lawn and a wooden deck, a toy block tower that clacks when it falls, three drop pedestals with a felt, a wood and a plastic toy (KeyB drops them again), garden ambience (wind bed, birds and creaks), a cave with cave reverb, a music box and a captioned squeaky toy.",
+  "entities": [
+    {
+      "id": "lawn",
+      "collider": {
+        "shape": {
+          "kind": "box",
+          "size": {
+            "x": 30,
+            "y": 0.5,
+            "z": 30
+          }
+        }
+      },
+      "mesh": {
+        "color": "felt-grass",
+        "family": "felt",
+        "shape": "roundedBox",
+        "size": {
+          "x": 30,
+          "y": 0.5,
+          "z": 30
+        }
+      },
+      "rigidBody": {
+        "kind": "fixed"
+      },
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": -0.25,
+          "z": 0
+        }
+      }
+    },
+    {
+      "id": "deck",
+      "collider": {
+        "shape": {
+          "kind": "box",
+          "size": {
+            "x": 6,
+            "y": 0.3,
+            "z": 5
+          }
+        }
+      },
+      "mesh": {
+        "color": "light-wood",
+        "family": "wood",
+        "shape": "roundedBox",
+        "size": {
+          "x": 6,
+          "y": 0.3,
+          "z": 5
+        }
+      },
+      "rigidBody": {
+        "kind": "fixed"
+      },
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 0.15,
+          "z": -6
+        }
+      }
+    },
+    {
+      "id": "tower-block-01",
+      "collider": {
+        "impactThreshold": 1,
+        "shape": {
+          "kind": "box",
+          "size": {
+            "x": 0.5,
+            "y": 0.5,
+            "z": 0.5
+          }
+        }
+      },
+      "impactSound": {},
+      "mesh": {
+        "color": "tomato",
+        "family": "wood",
+        "shape": "roundedBox",
+        "size": {
+          "x": 0.5,
+          "y": 0.5,
+          "z": 0.5
+        }
+      },
+      "rigidBody": {
+        "kind": "dynamic"
+      },
+      "transform": {
+        "position": {
+          "x": -0.255,
+          "y": 0.55,
+          "z": -6
+        }
+      }
+    },
+    {
+      "id": "tower-block-02",
+      "collider": {
+        "impactThreshold": 1,
+        "shape": {
+          "kind": "box",
+          "size": {
+            "x": 0.5,
+            "y": 0.5,
+            "z": 0.5
+          }
+        }
+      },
+      "impactSound": {},
+      "mesh": {
+        "color": "sunflower",
+        "family": "glossyPlastic",
+        "shape": "roundedBox",
+        "size": {
+          "x": 0.5,
+          "y": 0.5,
+          "z": 0.5
+        }
+      },
+      "rigidBody": {
+        "kind": "dynamic"
+      },
+      "transform": {
+        "position": {
+          "x": 0.255,
+          "y": 0.55,
+          "z": -6
+        }
+      }
+    },
+    {
+      "id": "tower-block-03",
+      "collider": {
+        "impactThreshold": 1,
+        "shape": {
+          "kind": "box",
+          "size": {
+            "x": 0.5,
+            "y": 0.5,
+            "z": 0.5
+          }
+        }
+      },
+      "impactSound": {},
+      "mesh": {
+        "color": "sky-blue",
+        "family": "felt",
+        "shape": "roundedBox",
+        "size": {
+          "x": 0.5,
+          "y": 0.5,
+          "z": 0.5
+        }
+      },
+      "rigidBody": {
+        "kind": "dynamic"
+      },
+      "transform": {
+        "position": {
+          "x": -0.255,
+          "y": 1.052,
+          "z": -6
+        }
+      }
+    },
+    {
+      "id": "tower-block-04",
+      "collider": {
+        "impactThreshold": 1,
+        "shape": {
+          "kind": "box",
+          "size": {
+            "x": 0.5,
+            "y": 0.5,
+            "z": 0.5
+          }
+        }
+      },
+      "impactSound": {},
+      "mesh": {
+        "color": "mint",
+        "family": "wood",
+        "shape": "roundedBox",
+        "size": {
+          "x": 0.5,
+          "y": 0.5,
+          "z": 0.5
+        }
+      },
+      "rigidBody": {
+        "kind": "dynamic"
+      },
+      "transform": {
+        "position": {
+          "x": 0.255,
+          "y": 1.052,
+          "z": -6
+        }
+      }
+    },
+    {
+      "id": "tower-block-05",
+      "collider": {
+        "impactThreshold": 1,
+        "shape": {
+          "kind": "box",
+          "size": {
+            "x": 0.5,
+            "y": 0.5,
+            "z": 0.5
+          }
+        }
+      },
+      "impactSound": {},
+      "mesh": {
+        "color": "lavender",
+        "family": "glossyPlastic",
+        "shape": "roundedBox",
+        "size": {
+          "x": 0.5,
+          "y": 0.5,
+          "z": 0.5
+        }
+      },
+      "rigidBody": {
+        "kind": "dynamic"
+      },
+      "transform": {
+        "position": {
+          "x": -0.255,
+          "y": 1.554,
+          "z": -6
+        }
+      }
+    },
+    {
+      "id": "tower-block-06",
+      "collider": {
+        "impactThreshold": 1,
+        "shape": {
+          "kind": "box",
+          "size": {
+            "x": 0.5,
+            "y": 0.5,
+            "z": 0.5
+          }
+        }
+      },
+      "impactSound": {},
+      "mesh": {
+        "color": "bubblegum",
+        "family": "felt",
+        "shape": "roundedBox",
+        "size": {
+          "x": 0.5,
+          "y": 0.5,
+          "z": 0.5
+        }
+      },
+      "rigidBody": {
+        "kind": "dynamic"
+      },
+      "transform": {
+        "position": {
+          "x": 0.255,
+          "y": 1.554,
+          "z": -6
+        }
+      }
+    },
+    {
+      "id": "tower-block-07",
+      "collider": {
+        "impactThreshold": 1,
+        "shape": {
+          "kind": "box",
+          "size": {
+            "x": 0.5,
+            "y": 0.5,
+            "z": 0.5
+          }
+        }
+      },
+      "impactSound": {},
+      "mesh": {
+        "color": "tomato",
+        "family": "wood",
+        "shape": "roundedBox",
+        "size": {
+          "x": 0.5,
+          "y": 0.5,
+          "z": 0.5
+        }
+      },
+      "rigidBody": {
+        "kind": "dynamic"
+      },
+      "transform": {
+        "position": {
+          "x": -0.255,
+          "y": 2.056,
+          "z": -6
+        }
+      }
+    },
+    {
+      "id": "tower-block-08",
+      "collider": {
+        "impactThreshold": 1,
+        "shape": {
+          "kind": "box",
+          "size": {
+            "x": 0.5,
+            "y": 0.5,
+            "z": 0.5
+          }
+        }
+      },
+      "impactSound": {},
+      "mesh": {
+        "color": "sunflower",
+        "family": "glossyPlastic",
+        "shape": "roundedBox",
+        "size": {
+          "x": 0.5,
+          "y": 0.5,
+          "z": 0.5
+        }
+      },
+      "rigidBody": {
+        "kind": "dynamic"
+      },
+      "transform": {
+        "position": {
+          "x": 0.255,
+          "y": 2.056,
+          "z": -6
+        }
+      }
+    },
+    {
+      "id": "tower-block-09",
+      "collider": {
+        "impactThreshold": 1,
+        "shape": {
+          "kind": "box",
+          "size": {
+            "x": 0.5,
+            "y": 0.5,
+            "z": 0.5
+          }
+        }
+      },
+      "impactSound": {},
+      "mesh": {
+        "color": "sky-blue",
+        "family": "felt",
+        "shape": "roundedBox",
+        "size": {
+          "x": 0.5,
+          "y": 0.5,
+          "z": 0.5
+        }
+      },
+      "rigidBody": {
+        "kind": "dynamic"
+      },
+      "transform": {
+        "position": {
+          "x": -0.255,
+          "y": 2.558,
+          "z": -6
+        }
+      }
+    },
+    {
+      "id": "tower-block-10",
+      "collider": {
+        "impactThreshold": 1,
+        "shape": {
+          "kind": "box",
+          "size": {
+            "x": 0.5,
+            "y": 0.5,
+            "z": 0.5
+          }
+        }
+      },
+      "impactSound": {},
+      "mesh": {
+        "color": "mint",
+        "family": "wood",
+        "shape": "roundedBox",
+        "size": {
+          "x": 0.5,
+          "y": 0.5,
+          "z": 0.5
+        }
+      },
+      "rigidBody": {
+        "kind": "dynamic"
+      },
+      "transform": {
+        "position": {
+          "x": 0.255,
+          "y": 2.558,
+          "z": -6
+        }
+      }
+    },
+    {
+      "id": "tower-block-11",
+      "collider": {
+        "impactThreshold": 1,
+        "shape": {
+          "kind": "box",
+          "size": {
+            "x": 0.5,
+            "y": 0.5,
+            "z": 0.5
+          }
+        }
+      },
+      "impactSound": {},
+      "mesh": {
+        "color": "lavender",
+        "family": "glossyPlastic",
+        "shape": "roundedBox",
+        "size": {
+          "x": 0.5,
+          "y": 0.5,
+          "z": 0.5
+        }
+      },
+      "rigidBody": {
+        "kind": "dynamic"
+      },
+      "transform": {
+        "position": {
+          "x": -0.255,
+          "y": 3.0599999999999996,
+          "z": -6
+        }
+      }
+    },
+    {
+      "id": "tower-block-12",
+      "collider": {
+        "impactThreshold": 1,
+        "shape": {
+          "kind": "box",
+          "size": {
+            "x": 0.5,
+            "y": 0.5,
+            "z": 0.5
+          }
+        }
+      },
+      "impactSound": {},
+      "mesh": {
+        "color": "bubblegum",
+        "family": "felt",
+        "shape": "roundedBox",
+        "size": {
+          "x": 0.5,
+          "y": 0.5,
+          "z": 0.5
+        }
+      },
+      "rigidBody": {
+        "kind": "dynamic"
+      },
+      "transform": {
+        "position": {
+          "x": 0.255,
+          "y": 3.0599999999999996,
+          "z": -6
+        }
+      }
+    },
+    {
+      "id": "pedestal-felt",
+      "collider": {
+        "shape": {
+          "kind": "box",
+          "size": {
+            "x": 0.8,
+            "y": 0.6,
+            "z": 0.8
+          }
+        }
+      },
+      "mesh": {
+        "color": "cream",
+        "family": "ceramic",
+        "shape": "roundedBox",
+        "size": {
+          "x": 0.8,
+          "y": 0.6,
+          "z": 0.8
+        }
+      },
+      "rigidBody": {
+        "kind": "fixed"
+      },
+      "transform": {
+        "position": {
+          "x": -2.5,
+          "y": 0.3,
+          "z": 1.5
+        }
+      }
+    },
+    {
+      "id": "drop-felt",
+      "collider": {
+        "impactThreshold": 1,
+        "shape": {
+          "kind": "box",
+          "size": {
+            "x": 0.4,
+            "y": 0.4,
+            "z": 0.4
+          }
+        }
+      },
+      "impactSound": {
+        "surface": "felt"
+      },
+      "mesh": {
+        "color": "bubblegum",
+        "family": "felt",
+        "shape": "roundedBox",
+        "size": {
+          "x": 0.4,
+          "y": 0.4,
+          "z": 0.4
+        }
+      },
+      "name": {
+        "value": "drop-felt"
+      },
+      "rigidBody": {
+        "kind": "dynamic"
+      },
+      "transform": {
+        "position": {
+          "x": -2.5,
+          "y": 1.8,
+          "z": 1.5
+        }
+      }
+    },
+    {
+      "id": "pedestal-wood",
+      "collider": {
+        "shape": {
+          "kind": "box",
+          "size": {
+            "x": 0.8,
+            "y": 0.6,
+            "z": 0.8
+          }
+        }
+      },
+      "mesh": {
+        "color": "cream",
+        "family": "ceramic",
+        "shape": "roundedBox",
+        "size": {
+          "x": 0.8,
+          "y": 0.6,
+          "z": 0.8
+        }
+      },
+      "rigidBody": {
+        "kind": "fixed"
+      },
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 0.3,
+          "z": 1.5
+        }
+      }
+    },
+    {
+      "id": "drop-wood",
+      "collider": {
+        "impactThreshold": 1,
+        "shape": {
+          "kind": "box",
+          "size": {
+            "x": 0.4,
+            "y": 0.4,
+            "z": 0.4
+          }
+        }
+      },
+      "impactSound": {
+        "surface": "wood"
+      },
+      "mesh": {
+        "color": "wood",
+        "family": "wood",
+        "shape": "roundedBox",
+        "size": {
+          "x": 0.4,
+          "y": 0.4,
+          "z": 0.4
+        }
+      },
+      "name": {
+        "value": "drop-wood"
+      },
+      "rigidBody": {
+        "kind": "dynamic"
+      },
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 1.8,
+          "z": 1.5
+        }
+      }
+    },
+    {
+      "id": "pedestal-plastic",
+      "collider": {
+        "shape": {
+          "kind": "box",
+          "size": {
+            "x": 0.8,
+            "y": 0.6,
+            "z": 0.8
+          }
+        }
+      },
+      "mesh": {
+        "color": "cream",
+        "family": "ceramic",
+        "shape": "roundedBox",
+        "size": {
+          "x": 0.8,
+          "y": 0.6,
+          "z": 0.8
+        }
+      },
+      "rigidBody": {
+        "kind": "fixed"
+      },
+      "transform": {
+        "position": {
+          "x": 2.5,
+          "y": 0.3,
+          "z": 1.5
+        }
+      }
+    },
+    {
+      "id": "drop-plastic",
+      "collider": {
+        "impactThreshold": 1,
+        "shape": {
+          "kind": "box",
+          "size": {
+            "x": 0.4,
+            "y": 0.4,
+            "z": 0.4
+          }
+        }
+      },
+      "impactSound": {
+        "surface": "plastic"
+      },
+      "mesh": {
+        "color": "sky-blue",
+        "family": "glossyPlastic",
+        "shape": "roundedBox",
+        "size": {
+          "x": 0.4,
+          "y": 0.4,
+          "z": 0.4
+        }
+      },
+      "name": {
+        "value": "drop-plastic"
+      },
+      "rigidBody": {
+        "kind": "dynamic"
+      },
+      "transform": {
+        "position": {
+          "x": 2.5,
+          "y": 1.8,
+          "z": 1.5
+        }
+      }
+    },
+    {
+      "id": "garden-ambience",
+      "ambienceZone": {
+        "bed": "audio.garden-bed",
+        "bedVolumeDb": -6,
+        "emitters": [
+          {
+            "maxDistance": 12,
+            "maxIntervalS": 8,
+            "minDistance": 4,
+            "minIntervalS": 3,
+            "sound": "sfx.plink",
+            "volumeDb": -14,
+            "volumeJitterDb": 3
+          },
+          {
+            "maxDistance": 12,
+            "maxIntervalS": 14,
+            "minDistance": 5,
+            "minIntervalS": 6,
+            "sound": "sfx.woodClack",
+            "volumeDb": -16,
+            "volumeJitterDb": 3
+          }
+        ],
+        "falloff": 3,
+        "size": {
+          "x": 30,
+          "y": 8,
+          "z": 30
+        }
+      },
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 3,
+          "z": 0
+        }
+      }
+    },
+    {
+      "id": "cave-wall-back",
+      "collider": {
+        "shape": {
+          "kind": "box",
+          "size": {
+            "x": 4.4,
+            "y": 3,
+            "z": 0.8
+          }
+        }
+      },
+      "mesh": {
+        "color": "cliff-stone",
+        "family": "clay",
+        "shape": "roundedBox",
+        "size": {
+          "x": 4.4,
+          "y": 3,
+          "z": 0.8
+        }
+      },
+      "rigidBody": {
+        "kind": "fixed"
+      },
+      "transform": {
+        "position": {
+          "x": -9,
+          "y": 1.5,
+          "z": -10.4
+        }
+      }
+    },
+    {
+      "id": "cave-wall-left",
+      "collider": {
+        "shape": {
+          "kind": "box",
+          "size": {
+            "x": 0.8,
+            "y": 3,
+            "z": 4
+          }
+        }
+      },
+      "mesh": {
+        "color": "pebble-blue-gray",
+        "family": "clay",
+        "shape": "roundedBox",
+        "size": {
+          "x": 0.8,
+          "y": 3,
+          "z": 4
+        }
+      },
+      "rigidBody": {
+        "kind": "fixed"
+      },
+      "transform": {
+        "position": {
+          "x": -11.2,
+          "y": 1.5,
+          "z": -8
+        }
+      }
+    },
+    {
+      "id": "cave-wall-right",
+      "collider": {
+        "shape": {
+          "kind": "box",
+          "size": {
+            "x": 0.8,
+            "y": 3,
+            "z": 4
+          }
+        }
+      },
+      "mesh": {
+        "color": "cliff-stone",
+        "family": "clay",
+        "shape": "roundedBox",
+        "size": {
+          "x": 0.8,
+          "y": 3,
+          "z": 4
+        }
+      },
+      "rigidBody": {
+        "kind": "fixed"
+      },
+      "transform": {
+        "position": {
+          "x": -6.8,
+          "y": 1.5,
+          "z": -8
+        }
+      }
+    },
+    {
+      "id": "cave-roof",
+      "collider": {
+        "shape": {
+          "kind": "box",
+          "size": {
+            "x": 5.2,
+            "y": 0.8,
+            "z": 5
+          }
+        }
+      },
+      "mesh": {
+        "color": "pebble-blue-gray",
+        "family": "clay",
+        "shape": "roundedBox",
+        "size": {
+          "x": 5.2,
+          "y": 0.8,
+          "z": 5
+        }
+      },
+      "rigidBody": {
+        "kind": "fixed"
+      },
+      "transform": {
+        "position": {
+          "x": -9,
+          "y": 3.4,
+          "z": -8.2
+        }
+      }
+    },
+    {
+      "id": "cave-reverb",
+      "reverbZone": {
+        "falloff": 1.5,
+        "preset": "cave",
+        "priority": 1,
+        "shape": "box",
+        "size": {
+          "x": 3.6,
+          "y": 3,
+          "z": 4
+        }
+      },
+      "transform": {
+        "position": {
+          "x": -9,
+          "y": 1.5,
+          "z": -8
+        }
+      }
+    },
+    {
+      "id": "music-box",
+      "collider": {
+        "shape": {
+          "kind": "box",
+          "size": {
+            "x": 0.7,
+            "y": 0.5,
+            "z": 0.5
+          }
+        }
+      },
+      "mesh": {
+        "color": "dark-wood",
+        "family": "wood",
+        "shape": "roundedBox",
+        "size": {
+          "x": 0.7,
+          "y": 0.5,
+          "z": 0.5
+        }
+      },
+      "rigidBody": {
+        "kind": "fixed"
+      },
+      "transform": {
+        "position": {
+          "x": 7,
+          "y": 0.25,
+          "z": -4
+        }
+      }
+    },
+    {
+      "id": "music-box-tune",
+      "audioSource": {
+        "bus": "music",
+        "loop": true,
+        "maxDistance": 25,
+        "sound": "audio.garden-music",
+        "spatial": true,
+        "volumeDb": -6
+      },
+      "mesh": {
+        "color": "sunflower",
+        "family": "paintedMetal",
+        "shape": "cylinder",
+        "size": {
+          "x": 0.25,
+          "y": 0.3,
+          "z": 0.25
+        }
+      },
+      "transform": {
+        "position": {
+          "x": 7,
+          "y": 0.65,
+          "z": -4
+        }
+      }
+    },
+    {
+      "id": "squeaky-toy",
+      "audioSource": {
+        "caption": "sandbox.captions.squeak",
+        "indicate": true,
+        "loop": false,
+        "sound": "sfx.squeak"
+      },
+      "collider": {
+        "shape": {
+          "kind": "sphere",
+          "radius": 0.3
+        }
+      },
+      "mesh": {
+        "color": "sunflower",
+        "family": "vinyl",
+        "shape": "sphere",
+        "size": {
+          "x": 0.6,
+          "y": 0.6,
+          "z": 0.6
+        }
+      },
+      "rigidBody": {
+        "kind": "fixed"
+      },
+      "transform": {
+        "position": {
+          "x": -6,
+          "y": 0.3,
+          "z": -4.5
+        }
+      }
+    },
+    {
+      "id": "spawn",
+      "spawnPoint": {
+        "name": "default"
+      },
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 0.5,
+          "z": 6
+        }
+      }
+    },
+    {
+      "id": "player",
+      "$prefab": "prefab.windup-toy",
+      "audioListener": {},
+      "respawn": {
+        "belowY": -10,
+        "position": {
+          "x": 0,
+          "y": 0.5,
+          "z": 6
+        }
+      },
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 0.5,
+          "z": 6
+        }
+      }
+    },
+    {
+      "id": "camera",
+      "camera": {
+        "follow": "player",
+        "rig": "follow"
+      }
+    },
+    {
+      "id": "light-key",
+      "light": {
+        "intensity": 8,
+        "kind": "point",
+        "range": 30
+      },
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 6,
+          "z": 2
+        }
+      }
+    }
+  ],
+  "name": "soundGarden",
+  "settings": {
+    "cameraRig": "follow",
+    "perspective": "full3d",
+    "style": "diorama"
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "accessibility": {
+    "cameraShake": 0.5,
+    "readableFont": true,
+    "reduceMotion": "on"
+  },
+  "formatVersion": 1,
+  "game": {
+    "demo.tutorialSeen": "true"
+  },
+  "input": {
+    "bindings": {
+      "jump": ["KeyK", "Gamepad.South"]
+    },
+    "gamepadGlyphs": "numbered",
+    "hapticsIntensity": 0.8,
+    "preset": "default"
+  },
+  "locale": "de",
+  "theme": "style",
+  "type": "settings"
+}

@@ -45,7 +45,9 @@ Deno.test("the hello Level spawns the §13 Entities", async () => {
 
 // The M05 §16.2 headless table plus world.levelSettings and engine.levelFellOut (M08 §13.1) and
 // world.spatialIndex (M10 §7.2), engine.kitColliders (M11 §12.4), engine.criticalHold and
-// engine.criticalContent (M12 §13.1, §13.4): the M04 §14.2 table (the M03 §11.1 table plus engine.levelPortals
+// engine.criticalContent (M12 §13.1, §13.4), engine.audioImpacts, audio.sources and audio.frame
+// (M14 §16.3; the audio Plugin runs headless, engine.audioListener and engine.audioCues are browser
+// only): the M04 §14.2 table (the M03 §11.1 table plus engine.levelPortals
 // and animation.animator) plus ui.navigation, ui.flush and engine.settingsSave, without the browser
 // rows (render.*, engine.overlay). The table's sandboxReference.scheduledBursts
 // row belongs to the sandboxReference Plugin (stream Q), which this Game does not register;
@@ -79,13 +81,16 @@ Deno.test("headless printSystems() matches the M05 §16.2 table", () => {
       "postTick    9   engine.levelFellOut        engine     after world.levelSettings, before core.hierarchy",
       "postTick    10  engine.criticalHold        engine     after physicsWriteback, before core.hierarchy",
       "postTick    11  engine.openWorldHold       engine     after physicsWriteback, before core.hierarchy",
-      "postTick    12  hello.squashOnBump         hello      before animation.tweens",
-      "postTick    13  animation.tweens           animation  after physicsWriteback, before core.hierarchy",
-      "postTick    14  animation.animator         animation  after animation.tweens, before animation.feel",
-      "postTick    15  animation.feel             animation  after animation.tweens, before core.hierarchy",
-      "postTick    16  core.hierarchy             core",
-      "preRender   1   style.debugDraw            style",
-      "preRender   2   physics.debugHeld          physics",
+      "postTick    12  engine.audioImpacts        engine     after physicsWriteback",
+      "postTick    13  hello.squashOnBump         hello      before animation.tweens",
+      "postTick    14  animation.tweens           animation  after physicsWriteback, before core.hierarchy",
+      "postTick    15  animation.animator         animation  after animation.tweens, before animation.feel",
+      "postTick    16  animation.feel             animation  after animation.tweens, before core.hierarchy",
+      "postTick    17  core.hierarchy             core",
+      "preRender   1   audio.sources              audio",
+      "preRender   2   audio.frame                audio      after audio.sources",
+      "preRender   3   style.debugDraw            style",
+      "preRender   4   physics.debugHeld          physics",
       "postRender  1   input.haptics              input",
       "postRender  2   ui.flush                   ui         after input.haptics",
       "postRender  3   engine.settingsSave        engine     after ui.flush",

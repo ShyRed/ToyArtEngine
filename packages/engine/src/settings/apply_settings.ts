@@ -19,8 +19,12 @@ import type { StyleLayer, StyleState } from "@toyart/style";
 import { type UiRuntime, type UiRuntimeInternal, uiRuntimeInternal } from "@toyart/ui";
 import { engineErrors } from "../engine_errors.ts";
 import { REDUCE_MOTION_LAYER } from "../glue/reduce_motion.ts";
+import { audioFieldAppliers, type AudioSettingsTargets } from "./apply_audio_settings.ts";
+import type { FieldApplier } from "./settings_field_applier.ts";
 import { DEFAULT_SETTINGS, type SettingsDocument } from "./settings_format.ts";
 import type { SettingsPatch } from "./settings_store.ts";
+
+export type { SettingsAudioTarget, SettingsCaptionsTarget } from "./apply_audio_settings.ts";
 
 /** The `(prefers-reduced-motion: reduce)` media query as the applier reads it. */
 export interface ReducedMotionQuery {
@@ -29,8 +33,12 @@ export interface ReducedMotionQuery {
   removeEventListener(type: "change", listener: () => void): void;
 }
 
-/** What the store applies settings to (`SettingsStoreInternal.attach`, M05 §20.2). */
-export interface SettingsTarget {
+/**
+ * What the store applies settings to (`SettingsStoreInternal.attach`, M05 §20.2). M14 §15 adds the
+ * optional `audio` target (Bus volumes, mono) and `captions` target (subtitle options, Sound Cue
+ * Indicators) of {@link AudioSettingsTargets}; without them those fields apply nothing.
+ */
+export interface SettingsTarget extends AudioSettingsTargets {
   readonly ui: UiRuntime;
   /** The Game's input; the runtime's `assertRoutingChangeAllowed` and `options.presets` are used when present. */
   readonly input: Input;
@@ -73,16 +81,6 @@ export interface SettingsApplier {
 interface InputSeams {
   readonly options?: { readonly presets?: Readonly<Record<string, unknown>> };
   assertRoutingChangeAllowed?(operation: string): void;
-}
-
-/** One settings field: how to read it, apply it and correct it to its default. */
-interface FieldApplier {
-  readonly field: string;
-  read(document: Readonly<SettingsDocument>): unknown;
-  /** Throws (any error) when the value cannot be applied; may return a correction. */
-  apply(value: unknown, initial: boolean): SettingsPatch | void;
-  /** The store correction after a failure. */
-  readonly reset: SettingsPatch;
 }
 
 /** Canonical comparison of field values (strings, numbers, records of string lists). */
@@ -250,6 +248,7 @@ export function createSettingsApplier(
       },
       reset: { accessibility: { cameraShake: DEFAULT_SETTINGS.accessibility.cameraShake } },
     },
+    ...audioFieldAppliers(target),
   ];
 
   /** Applies one field; on failure logs TAE9020, applies the default and returns the correction. */

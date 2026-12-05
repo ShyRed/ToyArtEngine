@@ -205,6 +205,9 @@
     "engine.rebind.waiting": "Taste drücken",
     "engine.stepper.next": "Nächste Option",
     "engine.stepper.previous": "Vorherige Option",
+    "engine.subtitles.sound": "[{text}]",
+    "engine.subtitles.speaker": "{speaker}:",
+    "engine.subtitles.speech": "{speaker}: {text}",
     "language.de": "Deutsch",
     "language.en": "English"
   }

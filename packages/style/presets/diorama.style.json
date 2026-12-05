@@ -1,7 +1,7 @@
 {
   "$schema": "../../../schemas/style-preset.schema.json",
   "id": "diorama",
-  "version": 1,
+  "version": 2,
   "palette": {
     "slots": {
       "cream": "#F6EBD9",
@@ -568,7 +568,22 @@
       "ui": 0,
       "ambience": 0
     },
-    "musicStyle": "cozy-village"
+    "musicStyle": "cozy-village",
+    "listener": "target",
+    "stereoWidth": 1,
+    "sfx": {
+      "pitchSemitones": 0,
+      "roles": {
+        "jump": "sfx.boing",
+        "land": "sfx.feltThump",
+        "footstep": "sfx.feltThump",
+        "pickup": "sfx.plink",
+        "bump": "sfx.bonk",
+        "hurt": "sfx.hurt",
+        "uiConfirm": "sfx.uiClick",
+        "uiHover": "sfx.uiTick"
+      }
+    }
   },
   "ui": {
     "radius": {

@@ -5,6 +5,7 @@
  */
 
 import { field, type Fields } from "@toyart/core";
+import { SFX_ROLES } from "../sfx_roles.ts";
 import { ratio } from "./field_helpers.ts";
 
 /** Fields of LivingStyle. */
@@ -46,6 +47,21 @@ export const audioFields = {
     ambience: field.number({ min: -60, max: 12, doc: "Ambience trim in dB." }),
   }, { doc: "Bus level trims in dB." }),
   musicStyle: field.string({ maxLength: 64, doc: "Sequencer style id (audio-style.md)." }),
+  listener: field.enum(["target", "cameraPlane"], {
+    doc: 'Where the Listener sits: "target" (camera target) or "cameraPlane" (camera x, target y).',
+  }),
+  stereoWidth: ratio("Lateral panning width (0 = centered, 1 = full width)."),
+  sfx: field.object({
+    pitchSemitones: field.number({
+      min: -12,
+      max: 12,
+      doc: "Added to every SFX Preset's pitch, in semitones.",
+    }),
+    roles: field.record(
+      field.string({ maxLength: 128, doc: "Sound Reference (sfx.* or audio.*)." }),
+      { keys: SFX_ROLES, doc: "Sound Reference per SFX role, played as feel.<role>." },
+    ),
+  }, { doc: "SFX character: pitch offset and role sounds." }),
 } satisfies Fields;
 
 /** The `ui.colors` token keys, written as `--toy-color-<key>`. */

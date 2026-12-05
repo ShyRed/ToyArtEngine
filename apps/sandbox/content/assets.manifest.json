@@ -1,7 +1,7 @@
 {
   "$schema": "../../../schemas/asset-manifest.schema.json",
   "type": "assetManifest",
-  "formatVersion": 1,
+  "formatVersion": 2,
   "assets": {
     "anim.windup-toy": {
       "type": "animationGraph",
@@ -12,19 +12,67 @@
       "hash": "sha256-b89c95bd076e117732b5b02afe30c557fbf54b5157826c631e1c1efc655d4d27",
       "size": 2652
     },
+    "audio.garden-bed": {
+      "type": "audio",
+      "deps": [],
+      "file": "imported/audio.garden-bed.wav",
+      "hash": "sha256-77e11c5aa1b45ff8253810fef58a237371df3eaf9dcdaa9a2063d64c7c18a997",
+      "import": {
+        "audio": {
+          "bus": "ambience",
+          "loop": true
+        }
+      },
+      "meta": {
+        "channels": 1,
+        "durationS": 6,
+        "mime": "audio/wav",
+        "sampleRate": 24000
+      },
+      "size": 288044,
+      "source": {
+        "file": "source/audio/garden-bed.wav",
+        "hash": "sha256-77e11c5aa1b45ff8253810fef58a237371df3eaf9dcdaa9a2063d64c7c18a997"
+      }
+    },
+    "audio.garden-music": {
+      "type": "audio",
+      "deps": [],
+      "file": "imported/audio.garden-music.wav",
+      "hash": "sha256-6f3dd781cbdc35c7cdf9ba52f91b4ce3c7e34e0db43ae29a96f4960263bf21b0",
+      "import": {
+        "audio": {
+          "beatsPerBar": 4,
+          "bpm": 96,
+          "bus": "music",
+          "loop": true
+        }
+      },
+      "meta": {
+        "channels": 1,
+        "durationS": 10,
+        "mime": "audio/wav",
+        "sampleRate": 16000
+      },
+      "size": 320044,
+      "source": {
+        "file": "source/audio/garden-music.wav",
+        "hash": "sha256-6f3dd781cbdc35c7cdf9ba52f91b4ce3c7e34e0db43ae29a96f4960263bf21b0"
+      }
+    },
     "data.strings-de": {
       "type": "data",
       "deps": [],
       "file": "strings/de.strings.json",
-      "hash": "sha256-72980f2c5b36c6a8b2013f847d696e82196e7060cd486747c66328935ac454d8",
-      "size": 2464
+      "hash": "sha256-12337aff393bbbe8a2a84015f77c627bd1e36947e3b918dc2cb83865f54d84c5",
+      "size": 2548
     },
     "data.strings-en": {
       "type": "data",
       "deps": [],
       "file": "strings/en.strings.json",
-      "hash": "sha256-ce454c163d166acf79c435c6f6f520d0e505e09d1d86ebd56e6aeed0577a0563",
-      "size": 2359
+      "hash": "sha256-0b2f66fa3e425c4eee0dd880083a264bb6181251b5b5cb36286bfcc50b441130",
+      "size": 2440
     },
     "level.assets-demo": {
       "type": "level",
@@ -82,6 +130,15 @@
       "file": "levels/procgen-village.level.json",
       "hash": "sha256-a3a2b9548587eb94cbe42c8d6ec4bd51754767cf7b79f63f3e06e91dd14b57b0",
       "size": 7534
+    },
+    "level.sound-garden": {
+      "type": "level",
+      "deps": [
+        "prefab.windup-toy"
+      ],
+      "file": "levels/sound-garden.level.json",
+      "hash": "sha256-a0d4f1db85605959af47429fbde5b9f3ee8aa28dfe16078491140dfe3995b679",
+      "size": 20362
     },
     "mesh.char-windup-toy": {
       "type": "mesh",
@@ -417,5 +474,5 @@
       }
     }
   },
-  "importer": 2
+  "importer": 3
 }

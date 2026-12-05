@@ -13,7 +13,7 @@ import { isStableId } from "./stable_ids.ts";
 
 /** "<prefix>.<kebab-name>" with the M04 prefixes; total length <= 96. */
 const ASSET_ID_RULE =
-  /^(mesh|texture|level|prefab|anim|data|table|recipe)\.[a-z0-9]+(-[a-z0-9]+)*$/;
+  /^(mesh|texture|level|prefab|anim|data|table|recipe|audio)\.[a-z0-9]+(-[a-z0-9]+)*$/;
 /** Longest Asset ID. */
 const MAX_ASSET_ID_LENGTH = 96;
 /** ID prefix per asset type name. */
@@ -26,6 +26,7 @@ const PREFIX_OF_TYPE: Readonly<Record<string, string>> = {
   data: "data",
   dataTable: "table",
   recipe: "recipe",
+  audio: "audio",
 };
 
 /**
@@ -40,7 +41,7 @@ export function stringFormatProblem(def: StringField, value: string): string | u
       : `"${value}" is not a Stable ID: lower-case kebab segments joined by "/"`;
   }
   if (value.length > MAX_ASSET_ID_LENGTH || !ASSET_ID_RULE.test(value)) {
-    return `"${value}" is not an Asset ID: <prefix>.<kebab-name> with prefixes mesh, texture, level, prefab, anim, data`;
+    return `"${value}" is not an Asset ID: <prefix>.<kebab-name> with prefixes mesh, texture, level, prefab, anim, data, table, recipe, audio`;
   }
   const type = def.assetType;
   if (type === undefined || type === "") return undefined;

@@ -63,6 +63,8 @@ const ALLOWED_PACKAGE_IMPORTS: Readonly<Record<string, readonly string[]>> = {
   net: ["core", "world"],
   // M10 §2: the protocol DSL and the Game codegen import only core.
   protocol: ["core"],
+  // M14 §2: audio reads style (Audio Feel), procgen (SFX Presets) and assets (clips).
+  audio: ["core", "style", "procgen", "assets"],
 };
 
 /** `deno info --json` for a module (default: the engine's public module). */
@@ -218,6 +220,25 @@ Deno.test("engine's static import graph has no three.js, no editor, and keeps th
   assertEquals(tooling, [], "the import tooling and vite stay out of @toyart/engine");
 
   assertEquals(layeringViolations(edges), []);
+});
+
+/** M14 §2.3, I3: modules no eager module may import (the audio runtime and the SFX DSP). */
+const LAZY_AUDIO_MODULES = ["packages/audio/runtime.ts", "packages/procgen/sfx.ts"];
+
+Deno.test("M14 §2.3: engine's static graph reaches neither the audio runtime nor the SFX DSP", async () => {
+  const edges = staticEdges(await engineInfo());
+  const lazy = edges.filter(({ to }) => LAZY_AUDIO_MODULES.some((module) => to.endsWith(module)))
+    .map(({ from, to }) => `${from} -> ${to}`);
+  assertEquals(
+    lazy,
+    [],
+    "@toyart/audio/runtime and @toyart/procgen/sfx load only through import()",
+  );
+  // The engine's lazy audio entry is the one place that imports them, behind a dynamic import.
+  const entry = staticEdges(await engineInfo("packages/engine/src/audio/audio_lazy.ts"));
+  for (const module of LAZY_AUDIO_MODULES) {
+    assert(entry.some(({ to }) => to.endsWith(module)), `audio_lazy.ts imports ${module}`);
+  }
 });
 
 /** True for Preact and its signals packages, however they are spelled (M05 §2). */

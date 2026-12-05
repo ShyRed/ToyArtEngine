@@ -710,6 +710,13 @@
             "ui"
           ]
         },
+        "listener": {
+          "description": "Where the Listener sits: \"target\" (camera target) or \"cameraPlane\" (camera x, target y).",
+          "enum": [
+            "target",
+            "cameraPlane"
+          ]
+        },
         "musicStyle": {
           "type": "string",
           "description": "Sequencer style id (audio-style.md).",
@@ -737,12 +744,95 @@
             "decayS",
             "wet"
           ]
+        },
+        "sfx": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "SFX character: pitch offset and role sounds.",
+          "properties": {
+            "pitchSemitones": {
+              "type": "number",
+              "description": "Added to every SFX Preset's pitch, in semitones.",
+              "maximum": 12,
+              "minimum": -12
+            },
+            "roles": {
+              "type": "object",
+              "additionalProperties": false,
+              "description": "Sound Reference per SFX role, played as feel.<role>.",
+              "properties": {
+                "bump": {
+                  "type": "string",
+                  "description": "Sound Reference (sfx.* or audio.*).",
+                  "maxLength": 128
+                },
+                "footstep": {
+                  "type": "string",
+                  "description": "Sound Reference (sfx.* or audio.*).",
+                  "maxLength": 128
+                },
+                "hurt": {
+                  "type": "string",
+                  "description": "Sound Reference (sfx.* or audio.*).",
+                  "maxLength": 128
+                },
+                "jump": {
+                  "type": "string",
+                  "description": "Sound Reference (sfx.* or audio.*).",
+                  "maxLength": 128
+                },
+                "land": {
+                  "type": "string",
+                  "description": "Sound Reference (sfx.* or audio.*).",
+                  "maxLength": 128
+                },
+                "pickup": {
+                  "type": "string",
+                  "description": "Sound Reference (sfx.* or audio.*).",
+                  "maxLength": 128
+                },
+                "uiConfirm": {
+                  "type": "string",
+                  "description": "Sound Reference (sfx.* or audio.*).",
+                  "maxLength": 128
+                },
+                "uiHover": {
+                  "type": "string",
+                  "description": "Sound Reference (sfx.* or audio.*).",
+                  "maxLength": 128
+                }
+              },
+              "required": [
+                "bump",
+                "footstep",
+                "hurt",
+                "jump",
+                "land",
+                "pickup",
+                "uiConfirm",
+                "uiHover"
+              ]
+            }
+          },
+          "required": [
+            "pitchSemitones",
+            "roles"
+          ]
+        },
+        "stereoWidth": {
+          "type": "number",
+          "description": "Lateral panning width (0 = centered, 1 = full width). Unit: ratio.",
+          "maximum": 1,
+          "minimum": 0
         }
       },
       "required": [
         "buses",
+        "listener",
         "musicStyle",
-        "reverb"
+        "reverb",
+        "sfx",
+        "stereoWidth"
       ]
     },
     "camera": {
@@ -4565,8 +4655,8 @@
       ]
     },
     "version": {
-      "const": 1,
-      "description": "Shape version; bumped on breaking changes."
+      "const": 2,
+      "description": "Shape version; bumped on breaking changes (2: Audio Feel v2, M14)."
     },
     "vfx": {
       "type": "object",

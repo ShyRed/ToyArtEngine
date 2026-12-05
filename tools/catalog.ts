@@ -28,6 +28,8 @@ import {
   type EngineCatalogOptions,
 } from "@toyart/engine";
 import { editorErrorTemplates } from "../packages/editor/src/editor_errors.ts";
+import { audioImportErrorTemplates } from "../packages/assets/src/audio_import_errors.ts";
+import { audioRuntimeErrorTemplates } from "@toyart/audio/runtime";
 import type { RecipeDocument } from "@toyart/procgen";
 import {
   installGenerators,
@@ -46,13 +48,16 @@ import {
 
 /**
  * The error catalogs the engine cannot import statically: the editor's TAE96xx (M08 §20; the
- * engine loads the editor through a dynamic import only) and procgen's TAE79xx (M11 §2; it loads
- * with the generation code, `@toyart/procgen/generators`).
+ * engine loads the editor through a dynamic import only), procgen's TAE79xx (M11 §2; it loads
+ * with the generation code, `@toyart/procgen/generators`), the audio errors only the lazy runtime
+ * raises (`@toyart/audio/runtime`) and the audio import errors only the importer raises (M14).
  */
 const CATALOG_OPTIONS: EngineCatalogOptions = {
   errorCatalogs: [
     { pkg: "editor", templates: editorErrorTemplates },
     { pkg: "procgen", templates: procgenErrorTemplates },
+    { pkg: "audio", templates: audioRuntimeErrorTemplates },
+    { pkg: "assets", templates: audioImportErrorTemplates },
   ],
 };
 

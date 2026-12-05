@@ -28,9 +28,17 @@ export function kebabFilePath(file: string): string {
   ).join("/");
 }
 
+/** Asset types imported from binary sources with a sidecar. */
+export type BinaryType = "mesh" | "texture" | "audio";
+
+/** True for the kinds of binary sources. */
+function isBinaryKind(kind: string): kind is BinaryType {
+  return kind === "mesh" || kind === "texture" || kind === "audio";
+}
+
 /** The scanned content files by kind. */
 export interface ClassifiedContent {
-  readonly binaries: readonly { readonly file: string; readonly type: "mesh" | "texture" }[];
+  readonly binaries: readonly { readonly file: string; readonly type: BinaryType }[];
   readonly sidecars: readonly string[];
   readonly documents: readonly string[];
 }
@@ -44,7 +52,7 @@ export function classifyContent(
   errors: ToyArtError[],
   warnings: ToyArtError[],
 ): ClassifiedContent {
-  const binaries: { file: string; type: "mesh" | "texture" }[] = [];
+  const binaries: { file: string; type: BinaryType }[] = [];
   const sidecars: string[] = [];
   const documents: string[] = [];
   for (const file of files) {
@@ -55,7 +63,7 @@ export function classifyContent(
       continue;
     }
     const kind = classifyContentFile(file);
-    const listed = kind === "mesh" || kind === "texture" || kind === "document";
+    const listed = isBinaryKind(kind) || kind === "document";
     if (listed && !MANIFEST_FILE_PATTERN.test(file)) {
       errors.push(
         assetsErrors.contentFileNameNotAllowed({ file, suggestion: kebabFilePath(file) }),
@@ -64,12 +72,12 @@ export function classifyContent(
     }
     // The sidecar of such a source: its source is the one reported.
     if (kind === "sidecar" && !MANIFEST_FILE_PATTERN.test(file)) continue;
-    if (kind === "mesh" || kind === "texture") binaries.push({ file, type: kind });
+    if (isBinaryKind(kind)) binaries.push({ file, type: kind });
     else if (kind === "sidecar") sidecars.push(file);
     else if (kind === "document") documents.push(file);
     else {
-      const reason = kind === "audio"
-        ? "audio import arrives in M14"
+      const reason = kind === "midi"
+        ? "MIDI loading arrives in M15"
         : "not an Asset type the importer handles";
       warnings.push(assetsErrors.fileSkipped({ file, reason }));
     }

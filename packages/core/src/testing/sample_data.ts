@@ -99,6 +99,7 @@ const ASSET_PREFIX: Readonly<Record<string, string>> = {
   prefab: "prefab",
   animationGraph: "anim",
   data: "data",
+  audio: "audio",
 };
 
 function sampleString(def: Extract<FieldDef, { kind: "string" }>, random: SampleRandom): string {

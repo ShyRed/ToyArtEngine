@@ -4,6 +4,7 @@
   "exports": {
     ".": "./mod.ts",
     "./generators": "./generators.ts",
+    "./sfx": "./sfx.ts",
     "./worker": "./worker.ts"
   }
 }

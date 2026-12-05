@@ -29,7 +29,7 @@
  *
  * It also reports the gzip size of the eager chunks and their growth over the M05 builds; growth
  * above the M06 budget (8 kB, for `@toyart/net` and its engine glue) is a warning, growth above the
- * cap ({@link ENTRY_GROWTH_CAP_BYTES}, 45 kB since M13) fails the check (M06 contract §16.4).
+ * cap ({@link ENTRY_GROWTH_CAP_BYTES}, 61 kB since M14) fails the check (M06 contract §16.4).
  *
  * Run it right after `deno task build`; `deno task e2e` rebuilds both `dist` folders with
  * automation on, so running this after the e2e build fails on purpose.
@@ -270,9 +270,24 @@ export const ENTRY_GROWTH_BUDGET_BYTES = 8_000;
  * activation, the real Streaming Rings and frame budget, the hold and the edits moved behind the
  * Open World `import()` (`open_world_code.ts`; they were 45.9 kB and 44.7 kB before). 28 kB is
  * out of reach while the protocol v4 codecs and `client.chunks` stay eager: M12 already measured
- * 25.3 kB, and those two alone add more than the 2.7 kB left.
+ * 25.3 kB, and those two alone add more than the 2.7 kB left. M14 raised it to 61 kB for audio
+ * (M14 contract §2.3): the `audio` Plugin with its Resource facade (`game.audio`: sfx, music,
+ * mixer, synth, settings and caption subscriptions), the `audioSource`, `audioListener`,
+ * `impactSound`, `ambienceZone` and `reverbZone` Components, the Sound Ref parser, the bus gain
+ * math, the facade's error texts (TAE9801, 9802, 9804, 9806, 9809), the Asset loader
+ * registration and the manifest's `import.audio` rules, the Style Preset Audio Feel format, the
+ * ui's caption widget facades and CSS, and the engine glue that runs before the runtime: Audio
+ * Feel and Quality forwarding, the caption settings, the impact System shell, the TAE9028 check and
+ * the `__toyart.audio` facade (measured at 59.1 kB growth for the sandbox and 57.7 kB for the
+ * demo). The audio runtime (voices, mixer graph, music sequencer, Toy Synth host), its error texts
+ * (TAE9803, 9805, 9807, 9808), the SFX Generators with the shipped SFX Presets, the offline
+ * measures, and the glue that only runs once the runtime exists (the Listener pose, impact
+ * forwarding, caption cue routing and the recent plays ring) stay behind the one `import()` of
+ * `audio_lazy.ts`; the importer's audio error texts (TAE7111..7114) never ship, the `audio.*`
+ * console commands are dev-only, and the AudioWorklet processor is a separate asset. The first
+ * M14 cap was 65 kB; growth was 61.8 kB and 60.5 kB before that glue and those error texts moved.
  */
-export const ENTRY_GROWTH_CAP_BYTES = 45_000;
+export const ENTRY_GROWTH_CAP_BYTES = 61_000;
 
 /** A problem when the eager chunks of `app` grew more than the cap since M05; null otherwise. */
 export function growthProblem(app: string, eagerGzip: number): string | null {

@@ -2,15 +2,17 @@
 
 COSMETIC procedural generators that run on the client (often in Web Workers), seeded from critical data.
 
-Status: M11. The Generator contract (PROC-01), the seed hierarchy (PROC-03), Recipes and Generator
+Status: M14. The Generator contract (PROC-01), the seed hierarchy (PROC-03), Recipes and Generator
 Presets (PROC-02, PROC-16), the Generation Pool (PROC-04), generated meshes (PROC-05), the mesh and
 decor Generators (PROC-06–PROC-09, PROC-11), variation helpers (PROC-15) and GLB bakes (PROC-17)
-ship. Binding contracts: [m11-runtime-api.md](../../docs/architecture/m11-runtime-api.md) and
+ship; M14 adds the SFX synth (PROC-13). Binding contracts:
+[m14-runtime-api.md §9](../../docs/architecture/m14-runtime-api.md),
+[m11-runtime-api.md](../../docs/architecture/m11-runtime-api.md) and
 [m03-runtime-api.md §5](../../docs/architecture/m03-runtime-api.md).
 
 ## Entries: startup API and generation code
 
-The package has three entries, so a Game's eager chunks carry only what it needs when it is created
+The package has four entries, so a Game's eager chunks carry only what it needs when it is created
 (the production bundle check caps their growth, M06 §16.4):
 
 | Entry                        | Loaded                      | What                                                                                                                                                                                                                                                                                                                        |
@@ -18,6 +20,7 @@ The package has three entries, so a Game's eager chunks carry only what it needs
 | `@toyart/procgen`            | eagerly (startup API)       | `createProcgenPlugin`, the Resources (`generators`, `recipes`, `generationPool`; `recipesOf`, `generationPoolOf`), `loadGenerators`, `generatorsLoaded`, `defineGenerator`, `createGeneratorRegistry`, `createRecipeLibrary`, the `recipe` and `kitGrid` Components, Kit Piece kinds, the seed hierarchy and every type     |
 | `@toyart/procgen/generators` | on demand (generation code) | the shipped Generators, meshes (`MeshBuilder`, primitives, operations, shading, hashing), `SHIPPED_RECIPES`, Recipe validation (`recipeFormat`), `resolveRecipe`, `runRecipe`, `overridesOf`, variation, auto-tiling, the grammar, the Generation Pool, GLB bakes, `installGenerators` and the full `procgenErrors` catalog |
 | `@toyart/procgen/worker`     | in the module worker        | `serveGenerationWorker` (a Game's own worker entry)                                                                                                                                                                                                                                                                         |
+| `@toyart/procgen/sfx`        | on demand (SFX synth)       | `validateSfxPreset`, `renderSfx`, `sfxLength`, `sfxVariantSeed`, `hashSamples`, `SHIPPED_SFX_PRESETS`, `sfxErrors` (TAE7950), the SFX constants and the DSP building blocks                                                                                                                                                 |
 
 - The Plugin's Resources start with the Game's own Generators and an empty Recipe library.
   `loadGenerators(world)` imports the generation code once per World (`import()`) and installs it:
@@ -211,11 +214,67 @@ Entity built from Critical Data. Guide: [docs/critical-generators.md](../../docs
 - **Large coordinates** (PROC-18). Seed from Chunk Keys and Chunk-local positions, never from
   absolute float positions; shader-side patterns use render's periodic helpers.
 
+## SFX synth (PROC-13, M14)
+
+`@toyart/procgen/sfx` renders SFX Presets, sfxr-style parameter sets with toy voices, into mono
+samples (M14 contract §9.1–§9.3, ADR 0093). The preset types (`SfxPreset`, `SfxLayer`, ...) are
+exported as types from `@toyart/procgen`; the code loads on demand (`@toyart/audio/runtime`
+imports it with `import()`) and also runs inside the `toy-synth` AudioWorklet, so it is DOM-free
+and imports only core's pure seed, PRNG and error helpers. Playing presets, defining a Game's own
+and the console tweak are in the guide [docs/audio.md](../../docs/audio.md#sfx-presets); the
+sandbox's `deno task assets:generate` renders its music box tune with `renderSfx`.
+
+```ts
+import { hashSamples, renderSfx, sfxVariantSeed, SHIPPED_SFX_PRESETS } from "@toyart/procgen/sfx";
+
+const samples = renderSfx(SHIPPED_SFX_PRESETS.boing, {
+  seed: sfxVariantSeed("boing", 0),
+  sampleRate: 48000,
+  variation: { pitchScale: 1.2 }, // optional: pitchScale, decayScale, gainDb
+});
+hashSamples(samples); // 8 hex digits: FNV-1a over the Float32 bits, for tests
+```
+
+- **Pure.** The same `(preset, seed, sampleRate, variation)` gives byte-identical samples in one
+  build, on the main thread and in the worklet. Float64 math, Float32 output, no `Math.random`.
+  Layer `i` draws its ranges, arpeggio order and grains from `deriveSeed(seed, "layer", i)` and its
+  noise from `deriveSeed(seed, "noise", i)`.
+- **Output.** `sfxLength(preset, sampleRate, variation)` samples: the longest layer (delay,
+  envelope with decay × `decayScale`, arpeggio steps or grain span, click) plus a 10 ms silent
+  tail. Peak-normalized to `SFX_PEAK` (0.5, −6 dBFS), then scaled by `variation.gainDb`.
+  `pitchScale` multiplies audible frequencies (pitches, filter cutoffs and sweeps, formants), not
+  vibrato or wobble rates. The per-play `jitter` of a preset is applied by the audio runtime at
+  playback (`playbackRate` and gain), never in the render.
+- **Voices.** `sine`, `triangle`, PolyBLEP `square` (with `duty`) and `saw`; `noise` (core's PRNG)
+  and `pinkNoise` (Paul Kellet's filter); `modal` (decaying sines at `modes × f`, mode `k` with
+  weight `1/(k+1)` decaying over `decayMs / ratio`); `fm` (sine carrier, sine modulator at
+  `ratio × f`, index × envelope); `kazoo` (saw through band-passes at `formantHz` and 2.4 × it).
+- **Shaping.** Envelope: linear attack, sustain at `sustainLevel` (settling from the peak within
+  5 ms), exponential decay to −60 dB that ends at exactly 0. Slides over the whole note
+  (exponential by default; `slideVia` makes a three-point slide through the middle). Vibrato rate
+  moves linearly to `vibratoEndRatio` × its start. Arpeggio notes each get the full envelope;
+  `shuffle` permutes them per variant. Grains (one layer has either an arpeggio or grains) start
+  in `[0, spanMs − lengthMs.max]`, fit the envelope's shape to their length and move ±3 semitones.
+  Filters are TPT state-variable filters over the layer's sum, sweeping exponentially to `toHz`
+  across the layer; `wobble` dips the amplitude to `1 − depth`; `clickMs` adds a fading white-noise
+  click at the layer's start.
+- **Validation.** `validateSfxPreset(value)` throws one TAE7950 naming the first bad path
+  (`layers[0].pitch.startHz`) with every problem attached: 1–4 layers, at most 2000 ms, frequencies
+  20–20000 Hz (slides, arpeggio steps and grain pitch included), Q 0.1–30, at most 8 arpeggio notes,
+  8 grains, 2 filters and 6 modes; unknown fields are rejected. `renderSfx` validates its preset and
+  options too.
+- **Shipped presets.** `SHIPPED_SFX_PRESETS` holds the 15 families of
+  [audio-style.md](../../docs/art-style/audio-style.md#procedural-sfx-families) (`plink`, `pop`,
+  `boing`, `feltThump`, `woodClack`, `paperRustle`, `whoosh`, `sparkle`, `bonk`, `squeak`,
+  `uiClick`, `uiTick`, `splash`, `powerUp`, `hurt`) plus `plasticClick`. `shipped_sfx_presets_test.ts`
+  pins the hash of seed 1 at 48 kHz for each; a deliberate DSP change updates those hashes and the
+  generated worklet bundle together.
+
 ## Responsibilities
 
 - Building blocks and meshes: kit pieces, rocks, plants and houses via simple grammars.
 - Procedural textures and materials.
-- sfxr-style SFX synth with toy presets (plinks, boings, felt thumps).
+- sfxr-style SFX synth with toy presets (`@toyart/procgen/sfx`).
 - Pattern-based generative music sequencer with style rules and adaptive layers.
 - Seeded RNG helpers; output does not need to be bit-identical across clients.
 

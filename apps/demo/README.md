@@ -105,6 +105,10 @@ regenerates `content/schemas/`).
   engine squashes it on landing with the active preset's amount. Gears spin and bob
   (`idleMotion`); collecting one bursts (`collectBurst`), plays its pickup squash and despawns 16
   Ticks later (`despawnAfter`). A hard landing puffs dust (`landingPuff`).
+- **Toy sounds.** Jumps, landings and gear pickups play the active Style Preset's `feel.jump`,
+  `feel.land` and `feel.pickup` roles through `game.audio.play` (`src/systems/toy_sounds.ts` and
+  `collect_gears.ts`): Diorama lands with a felt thump, Storybook with a pop. Audio starts on the
+  first click or key press (docs/audio.md).
 - **Paper backdrop.** Shelf 1's back wall has Paper Cutout stars and clouds (parallax layer L2) and
   a window onto paper hills and sky (L3) that slide against the frame as the camera follows.
 - **Quality Presets.** The pause menu's Graphics stepper switches Automatic / Low / Medium / High at
@@ -114,24 +118,24 @@ regenerates `content/schemas/`).
 
 ## Files
 
-| Path                            | What lives there                                                                   |
-| ------------------------------- | ---------------------------------------------------------------------------------- |
-| `toyart.project.ts`             | `demoProject`: Plugin, Level Scripts, content folder, first Level                  |
-| `main.ts`, `index.html`         | `createGame({ project })`, the UI Plugin, the title Screen, the static splash      |
-| `vite.config.ts`                | Vite with `toyartContentPlugin` (serves `content/` in dev, copies it on build)     |
-| `content/levels/`, `prefabs/`   | Level and Prefab documents                                                         |
-| `content/anim/`                 | Animation Graphs of the wind-up toy and the wind-up mouse                          |
-| `content/source/`, `imported/`  | Generated toy GLBs and their import output (do not edit)                           |
-| `content/assets.manifest.json`  | Asset Manifest, written by `deno task assets:import` (do not edit)                 |
-| `content/schemas/`              | JSON Schemas of the demo's Level and Prefab files, written by `deno task codegen`  |
-| `content/strings/`              | String Tables `data.strings-en` and `data.strings-de`                              |
-| `content/glyphs/`               | The felt Glyph Set `data.glyphs-felt`                                              |
-| `src/components.ts`             | Game Components: `gear`, `gearGate`, `fallRespawn`                                 |
-| `src/enemies/`                  | Component `windupMouse` and its Systems `demo.mousePatrol`, `demo.mouseBonk`       |
-| `src/progress.ts`               | Resource `progress` (collected gears; survives Level loads)                        |
-| `src/demo_plugin.ts`            | Plugin `demo`: registers the Components, the Resource and the Systems              |
-| `src/systems/`                  | One System per file: gears, gear gates, despawn, landing rumble, fall, footsteps   |
-| `src/levels/level_scripts.ts`   | The Level Scripts `tabletop` and `shelfOne`                                        |
-| `src/ui/`                       | Title screen, pause menu, parts counter, controls hint, Plugin `demoUi`            |
-| `src/*_test.ts`, `src/testing/` | Headless tests over the same project and documents; the fake document for UI tests |
-| `e2e/`                          | The Playwright test (`TOYART_E2E=1 deno task e2e`), its route, the axe helper      |
+| Path                            | What lives there                                                                         |
+| ------------------------------- | ---------------------------------------------------------------------------------------- |
+| `toyart.project.ts`             | `demoProject`: Plugin, Level Scripts, content folder, first Level                        |
+| `main.ts`, `index.html`         | `createGame({ project })`, the UI Plugin, the title Screen, the static splash            |
+| `vite.config.ts`                | Vite with `toyartContentPlugin` (serves `content/` in dev, copies it on build)           |
+| `content/levels/`, `prefabs/`   | Level and Prefab documents                                                               |
+| `content/anim/`                 | Animation Graphs of the wind-up toy and the wind-up mouse                                |
+| `content/source/`, `imported/`  | Generated toy GLBs and their import output (do not edit)                                 |
+| `content/assets.manifest.json`  | Asset Manifest, written by `deno task assets:import` (do not edit)                       |
+| `content/schemas/`              | JSON Schemas of the demo's Level and Prefab files, written by `deno task codegen`        |
+| `content/strings/`              | String Tables `data.strings-en` and `data.strings-de`                                    |
+| `content/glyphs/`               | The felt Glyph Set `data.glyphs-felt`                                                    |
+| `src/components.ts`             | Game Components: `gear`, `gearGate`, `fallRespawn`                                       |
+| `src/enemies/`                  | Component `windupMouse` and its Systems `demo.mousePatrol`, `demo.mouseBonk`             |
+| `src/progress.ts`               | Resource `progress` (collected gears; survives Level loads)                              |
+| `src/demo_plugin.ts`            | Plugin `demo`: registers the Components, the Resource and the Systems                    |
+| `src/systems/`                  | One System per file: gears, gear gates, despawn, landing rumble, fall, footsteps, sounds |
+| `src/levels/level_scripts.ts`   | The Level Scripts `tabletop` and `shelfOne`                                              |
+| `src/ui/`                       | Title screen, pause menu, parts counter, controls hint, Plugin `demoUi`                  |
+| `src/*_test.ts`, `src/testing/` | Headless tests over the same project and documents; the fake document for UI tests       |
+| `e2e/`                          | The Playwright test (`TOYART_E2E=1 deno task e2e`), its route, the axe helper            |

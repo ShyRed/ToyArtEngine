@@ -29,6 +29,7 @@ const GLYPHS: Readonly<Record<string, string>> = {
   texture: "TX",
   mesh: "M",
   prefab: "P",
+  audio: "AU",
 };
 
 /**

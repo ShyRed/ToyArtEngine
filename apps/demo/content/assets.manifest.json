@@ -1,7 +1,7 @@
 {
   "$schema": "../../../schemas/asset-manifest.schema.json",
   "type": "assetManifest",
-  "formatVersion": 1,
+  "formatVersion": 2,
   "assets": {
     "anim.windup-mouse": {
       "type": "animationGraph",
@@ -338,5 +338,5 @@
       "size": 1373
     }
   },
-  "importer": 2
+  "importer": 3
 }

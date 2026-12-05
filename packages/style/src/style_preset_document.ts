@@ -3,8 +3,11 @@
  * editor's "Save as Style Preset" as the `data` Asset `data.style-<name>`:
  *
  * ```json
- * { "type": "stylePreset", "formatVersion": 1, "id": "data.style-dusk", "preset": { ... } }
+ * { "type": "stylePreset", "formatVersion": 2, "id": "data.style-dusk", "preset": { ... } }
  * ```
+ *
+ * Format 2 (M14 §13) holds a Style Preset of `version` 2; documents of format 1 migrate on load
+ * (`style_preset_migrations.ts`: the new Audio Feel fields get the Diorama values).
  *
  * At Game start and on document change the engine registers every loaded `data.style-*`
  * document's preset under its `preset.id`, so Levels can name it.
@@ -18,6 +21,10 @@
 
 import { field, type Fields, type ValidationProblem } from "@toyart/core";
 import type { StylePreset } from "./style_preset.ts";
+import {
+  STYLE_PRESET_DOCUMENT_MIGRATIONS,
+  type StylePresetDocumentMigration,
+} from "./style_preset_migrations.ts";
 import { stylePresetFields } from "./style_preset_schema.ts";
 import { styleRuleProblems } from "./validate_style_preset.ts";
 
@@ -28,7 +35,7 @@ export const STYLE_PRESET_DOCUMENT_PREFIX = "data.style-";
 export interface StylePresetDocument {
   readonly $schema?: string;
   readonly type: "stylePreset";
-  readonly formatVersion: 1;
+  readonly formatVersion: 2;
   /** `data.style-<name>`. */
   readonly id: string;
   /** The complete preset; registered under `preset.id`. */
@@ -41,12 +48,12 @@ export interface StylePresetDocument {
  */
 export interface StylePresetDocumentFormat {
   readonly type: "stylePreset";
-  readonly formatVersion: 1;
+  readonly formatVersion: 2;
   readonly doc: string;
   readonly assetType: "data";
   readonly fileSuffix: string;
   readonly fields: Fields;
-  readonly migrations: readonly never[];
+  readonly migrations: readonly StylePresetDocumentMigration[];
   /** Style rules the field schema cannot express, and the `data.style-` id prefix. */
   validate(
     body: Readonly<StylePresetDocument>,
@@ -55,10 +62,10 @@ export interface StylePresetDocumentFormat {
   ): void;
 }
 
-/** The `stylePreset` format (v1; see the module doc). */
+/** The `stylePreset` format (v2; see the module doc). */
 export const stylePresetDocumentFormat: StylePresetDocumentFormat = {
   type: "stylePreset",
-  formatVersion: 1,
+  formatVersion: 2,
   doc:
     "A Style Preset saved from the editor (data.style-<name>), registered under its preset.id at Game start.",
   assetType: "data",
@@ -66,7 +73,7 @@ export const stylePresetDocumentFormat: StylePresetDocumentFormat = {
   fields: {
     preset: field.object(stylePresetFields, { doc: "The complete Style Preset." }),
   },
-  migrations: [],
+  migrations: STYLE_PRESET_DOCUMENT_MIGRATIONS,
   validate(body, _ctx, problems) {
     const id = (body as { readonly id?: unknown }).id;
     if (typeof id === "string" && !id.startsWith(STYLE_PRESET_DOCUMENT_PREFIX)) {

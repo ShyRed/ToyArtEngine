@@ -65,7 +65,7 @@ export interface SettingsStore {
    */
   update(patch: SettingsPatch): void;
   /** Back to defaults: one section or all. */
-  reset(section?: "input" | "accessibility" | "all"): void;
+  reset(section?: "input" | "accessibility" | "audio" | "all"): void;
   /** Sets (string) or deletes (null) one Game value. */
   setGame(key: string, value: string | null): void;
   /** Called with the new value after every change of `version`; returns the unsubscribe function. */
@@ -102,20 +102,33 @@ export interface SettingsStoreOptions {
   readonly key: string;
 }
 
-/** Merges `patch` over `base` (objects key by key; records, arrays and scalars replace; null removes). */
+/**
+ * Merges `patch` over `base` (objects key by key, `audio.volumes` Bus by Bus; records, arrays and
+ * scalars replace; null removes).
+ */
 function merge(base: Readonly<SettingsDocument>, patch: SettingsPatch): Record<string, unknown> {
   const next: Record<string, unknown> = { ...base };
   for (const [key, value] of Object.entries(patch)) {
     if (value === undefined) continue;
     if (value === null) delete next[key];
-    else if (
-      (key === "input" || key === "accessibility") && typeof value === "object" &&
-      !Array.isArray(value)
-    ) {
+    else if (key === "audio" && isObject(value)) {
+      const volumes = (value as { readonly volumes?: unknown }).volumes;
+      next.audio = {
+        ...base.audio,
+        ...value,
+        volumes: isObject(volumes)
+          ? { ...base.audio.volumes, ...volumes }
+          : (volumes ?? base.audio.volumes),
+      };
+    } else if ((key === "input" || key === "accessibility") && isObject(value)) {
       next[key] = { ...(base[key] as object), ...(value as object) };
     } else next[key] = value;
   }
   return next;
+}
+
+function isObject(value: unknown): value is object {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 /** The window-like target of `pagehide` (globalThis in browsers). */
@@ -216,7 +229,7 @@ export function createSettingsStore(options: SettingsStoreOptions): SettingsStor
       const next: Record<string, unknown> = section === "all"
         ? { ...DEFAULT_SETTINGS }
         : { ...value, [section]: DEFAULT_SETTINGS[section] };
-      change(`settings.reset("${section}")`, next, section !== "accessibility");
+      change(`settings.reset("${section}")`, next, section === "input" || section === "all");
     },
     setGame(gameKey, text) {
       const game: Record<string, string> = { ...value.game };

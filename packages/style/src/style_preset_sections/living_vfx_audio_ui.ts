@@ -5,6 +5,7 @@
  */
 
 import type { Hex } from "@toyart/core";
+import type { SfxRole } from "../sfx_roles.ts";
 
 /** Living props: faces, blinking, beat bop. */
 export interface LivingStyle {
@@ -23,13 +24,27 @@ export interface VfxStyle {
   palette: string[];
 }
 
-/** Audio feel. */
+/**
+ * Audio Feel (STY-11, M14 contract §13): reverb, bus trims, music style, Listener and SFX roles.
+ * Blends: numbers lerp; `listener`, `musicStyle` and `sfx.roles` take the dominant preset's value.
+ */
 export interface AudioFeel {
   reverb: { decayS: number; wet: number };
   /** dB trims. */
   buses: { music: number; sfx: number; ui: number; ambience: number };
   /** Sequencer style id from audio-style.md, e.g. "cozy-village". */
   musicStyle: string;
+  /** Where the Listener sits: at the camera target, or on the camera plane (M14 §7.2). */
+  listener: "target" | "cameraPlane";
+  /** Lateral panning width 0..1 (M14 §7.3). */
+  stereoWidth: number;
+  /** SFX character. */
+  sfx: {
+    /** Added to every SFX Preset's pitch, semitones (-12..12). */
+    pitchSemitones: number;
+    /** Sound Reference per role (`feel.<role>`); must be `sfx.*` or `audio.*`. */
+    roles: Record<SfxRole, string>;
+  };
 }
 
 /** UI tokens written as `--toy-*` CSS custom properties on the Overlay root. */

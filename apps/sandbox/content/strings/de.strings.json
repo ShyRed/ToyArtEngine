@@ -2,7 +2,7 @@
   "type": "stringTable",
   "formatVersion": 1,
   "id": "data.strings-de",
-  "doc": "Sandbox texts, German: the HUD, the pause Screen, the Controls Screen, the Account Screen and the goal prompt.",
+  "doc": "Sandbox texts, German: the HUD, the pause Screen, the Controls Screen, the Account Screen, the goal prompt and the sound garden captions.",
   "locale": "de",
   "strings": {
     "hint.back": "Zurück",
@@ -50,6 +50,7 @@
     "sandbox.account.status": "{state, select, guest {Als Gast {name} unterwegs} registered {Angemeldet als {name}} unavailable {Konten brauchen den Spielserver} other {Nicht angemeldet}}",
     "sandbox.account.title": "Konto",
     "sandbox.account.username": "Benutzername",
+    "sandbox.captions.squeak": "Quietschtier quietscht",
     "speech.goal": "Du hast die Fahne erreicht!",
     "theme.diorama": "Diorama",
     "theme.storybook": "Storybook",

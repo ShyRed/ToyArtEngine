@@ -920,6 +920,93 @@ _Avoid_: Shake strength, screen shake value
 A 0..1 quick push-in of a camera on impacts that decays over time.
 _Avoid_: Zoom kick
 
+## Audio
+
+**Audio Unlock**:
+Creating and starting the audio context inside the first user gesture (click, key press or touch);
+nothing makes a sound before it (ADR 0092).
+_Avoid_: Audio init, autoplay unlock
+
+**Sound Reference**:
+The one string that names a sound: an `audio.*` Asset ID, `sfx.<preset>` (an SFX Preset) or
+`feel.<role>` (a role of the active Style Preset's Audio Feel) (ADR 0094).
+_Avoid_: Sound ID, sound path, sound key (the voice pool's internal key)
+
+**Bus**:
+A named mixer channel (`master`, `music`, `sfx`, `ui`, `ambience`, `voice`) with volume, mute and
+low-pass; every voice plays on one Bus, and every Bus feeds `master`.
+_Avoid_: Channel, group, mixer track
+
+**Ducking**:
+Lowering one Bus while sounds play on another, for example music under speech (`voice` lowers
+`music` by 6 dB by default) (ADR 0095).
+_Avoid_: Sidechain, auto-volume
+
+**Mix Snapshot**:
+A named partial mix (volume and low-pass per Bus) applied with a fade, such as `pause` and
+`underwater`; at most one is active.
+_Avoid_: Mix preset, audio state
+
+**Voice**:
+One playing sound in the voice pool (32 slots, 16 on Quality low); music and Ambience Beds play
+outside the pool.
+_Avoid_: Sound instance, channel
+
+**Voice Stealing**:
+Ending a Voice early (a 10 ms fade) to make room for a new one: the oldest of the same sound past
+its limit, else the lowest priority.
+_Avoid_: Voice culling, preemption
+
+**SFX Preset**:
+A named parameter set the SFX synth renders into a toy sound (`sfx.boing`); 16 ship, Games define
+their own (ADR 0093).
+_Avoid_: Sound preset, synth patch
+
+**SFX Variant**:
+One of the cached seeded renders of an SFX Preset (4 per preset); each play picks one and adds
+pitch and volume jitter.
+_Avoid_: Sound variation, sample
+
+**Audio Feel**:
+The audio section of a Style Preset: reverb, Bus trims, music style, Listener placement, stereo
+width, SFX pitch and the Sound Reference of each SFX role (`feel.jump`, `feel.land`, ...).
+_Avoid_: Sound style, audio theme
+
+**Listener**:
+Where the Player hears from: the Entity with an `audioListener`, else the camera target or the
+camera plane as the Audio Feel says, facing the camera's direction.
+_Avoid_: Ears, audio camera
+
+**Reverb Zone**:
+An area (`reverbZone`) that changes the reverb, and optionally muffles sounds, while the Listener is
+inside it.
+_Avoid_: Reverb volume, echo zone
+
+**Ambience Zone**:
+An area (`ambienceZone`) with an area's background sound: its **Ambience Bed** (a looping sound
+on the `ambience` Bus, faded by how far inside the Listener is) and its **Ambience Emitters** (one-shots
+fired at random intervals at random points around the Listener).
+_Avoid_: Ambient volume, sound zone
+
+**Surface**:
+The sound family of a body for impacts (`felt`, `wood`, `plastic`, `ceramic`, `paper`, `gelWater`,
+`metal`); `impactSound.surface` names it, or `auto` derives it from `mesh.family`.
+_Avoid_: Physics material, impact material
+
+**Caption**:
+The text of an important sound or a speech line, as a String Table key on the sound.
+_Avoid_: Sound label, closed caption (for the text itself)
+
+**Subtitles**:
+The on-screen lines (`ui.subtitles`) that show Captions; speech and sound Captions are switched
+separately in the accessibility settings.
+_Avoid_: Caption box, closed captions
+
+**Sound Cue Indicator**:
+An arrow on a ring near the screen edge (`ui.soundCues`) that shows the direction a spatial sound
+comes from, with its Caption under it.
+_Avoid_: Audio radar, sound arrow
+
 ## UI and editor
 
 **Overlay**:
@@ -1082,7 +1169,7 @@ _Avoid_: Resource (that is an ECS singleton), file, content item
 
 **Asset ID**:
 The stable identifier of an Asset that survives renames and moves: `<prefix>.<kebab-name>` with
-the prefix of its type (`mesh.`, `texture.`, `level.`, `prefab.`, `anim.`, `data.`).
+the prefix of its type (`mesh.`, `texture.`, `audio.`, `level.`, `prefab.`, `anim.`, `data.`).
 _Avoid_: Path, filename, GUID (as a name)
 
 **Content Folder**:

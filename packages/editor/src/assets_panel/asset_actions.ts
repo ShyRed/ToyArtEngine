@@ -144,7 +144,9 @@ export async function uploadFiles(input: {
   }
   if (uploaded.length > 0) {
     try {
-      input.registry.mergeManifest?.(await input.client.manifest(), input.source);
+      // The server writes manifest format 1; the registry migrates it to 2 (identity, M14 §4.2).
+      const manifest = await input.client.manifest() as unknown as AssetManifestDocument;
+      input.registry.mergeManifest?.(manifest, input.source);
     } catch (cause) {
       const reason = cause instanceof Error ? cause.message : String(cause);
       errors.push(`${UPLOAD_FAILED_CODE} The uploads manifest could not be loaded: ${reason}`);

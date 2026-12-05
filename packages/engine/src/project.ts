@@ -9,6 +9,7 @@
 
 import { type AssetOptions, isAssetId } from "@toyart/assets";
 import type { Plugin } from "@toyart/core";
+import type { SfxPreset } from "@toyart/procgen";
 import type { InputOptions } from "@toyart/input";
 import type { LevelScript } from "@toyart/world";
 import type { UiOptions } from "@toyart/ui";
@@ -48,6 +49,12 @@ export interface ProjectDefinition {
   readonly editor?: ProjectEditorOptions;
   /** Realtime multiplayer defaults (M09 §11.1); createGame({ multiplayer }) wins key by key. */
   readonly multiplayer?: MultiplayerOptions;
+  /**
+   * The Project's SFX Presets (M14 §16.1), played as `sfx.<name>`; `createGame({ audio:
+   * { sfxPresets } })` adds more after these. Validated when the audio runtime loads (TAE7950; a
+   * shipped name is TAE9807).
+   */
+  readonly sfxPresets?: readonly SfxPreset[];
 }
 
 /** Editor settings of a Project (M08 §3.1). */

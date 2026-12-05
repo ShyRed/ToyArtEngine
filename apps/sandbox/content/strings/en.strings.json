@@ -2,7 +2,7 @@
   "type": "stringTable",
   "formatVersion": 1,
   "id": "data.strings-en",
-  "doc": "Sandbox texts, English: the HUD, the pause Screen, the Controls Screen, the Account Screen and the goal prompt.",
+  "doc": "Sandbox texts, English: the HUD, the pause Screen, the Controls Screen, the Account Screen, the goal prompt and the sound garden captions.",
   "locale": "en",
   "strings": {
     "hint.back": "Back",
@@ -50,6 +50,7 @@
     "sandbox.account.status": "{state, select, guest {Playing as guest {name}} registered {Signed in as {name}} unavailable {Accounts need the game server} other {Not signed in}}",
     "sandbox.account.title": "Account",
     "sandbox.account.username": "Username",
+    "sandbox.captions.squeak": "Squeaky toy squeaks",
     "speech.goal": "You made it to the flag!",
     "theme.diorama": "Diorama",
     "theme.storybook": "Storybook",

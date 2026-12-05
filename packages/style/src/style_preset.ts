@@ -30,6 +30,7 @@ import type {
 export type { Hex, SpringParams } from "@toyart/core";
 export type { MaterialFamilyId } from "./families.ts";
 export { MATERIAL_FAMILIES } from "./families.ts";
+export type { SfxRole } from "./sfx_roles.ts";
 export type {
   AnimationFeel,
   CutoutFeel,
@@ -59,8 +60,11 @@ export type {
 export interface StylePreset {
   /** "diorama", "storybook" or a custom id. */
   id: string;
-  /** Bump on breaking changes to the shape (M03's required additions keep 1, ADR 0039). */
-  version: 1;
+  /**
+   * Bump on breaking changes to the shape (M03's required additions kept 1, ADR 0039; M14's Audio
+   * Feel fields made it 2, with a `stylePreset` document migration).
+   */
+  version: 2;
   palette: StylePalette;
   lighting: LightingStyle;
   shading: ShadingStyle;

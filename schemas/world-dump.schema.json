@@ -39,6 +39,246 @@
             "type": "string",
             "pattern": "^([a-z0-9][a-z0-9-]{0,39}(/[a-z0-9][a-z0-9-]{0,39})*|~[1-9][0-9]*)$"
           },
+          "ambienceZone": {
+            "type": "object",
+            "additionalProperties": false,
+            "description": "An area's background: a looping bed plus random one-shots around the listener.",
+            "properties": {
+              "bed": {
+                "type": "string",
+                "description": "Looping Sound Reference on the ambience bus; empty = none.",
+                "maxLength": 128
+              },
+              "bedVolumeDb": {
+                "anyOf": [
+                  {
+                    "type": "number",
+                    "description": "Bed volume, dB.",
+                    "maximum": 12,
+                    "minimum": -60
+                  },
+                  {
+                    "enum": [
+                      "NaN",
+                      "Infinity",
+                      "-Infinity"
+                    ]
+                  }
+                ]
+              },
+              "emitters": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "maxDistance": {
+                      "anyOf": [
+                        {
+                          "type": "number",
+                          "description": "Unit: m.",
+                          "maximum": 200,
+                          "minimum": 0
+                        },
+                        {
+                          "enum": [
+                            "NaN",
+                            "Infinity",
+                            "-Infinity"
+                          ]
+                        }
+                      ]
+                    },
+                    "maxIntervalS": {
+                      "anyOf": [
+                        {
+                          "type": "number",
+                          "description": "Unit: s.",
+                          "maximum": 600,
+                          "minimum": 0.1
+                        },
+                        {
+                          "enum": [
+                            "NaN",
+                            "Infinity",
+                            "-Infinity"
+                          ]
+                        }
+                      ]
+                    },
+                    "minDistance": {
+                      "anyOf": [
+                        {
+                          "type": "number",
+                          "description": "Unit: m.",
+                          "maximum": 200,
+                          "minimum": 0
+                        },
+                        {
+                          "enum": [
+                            "NaN",
+                            "Infinity",
+                            "-Infinity"
+                          ]
+                        }
+                      ]
+                    },
+                    "minIntervalS": {
+                      "anyOf": [
+                        {
+                          "type": "number",
+                          "description": "Unit: s.",
+                          "maximum": 600,
+                          "minimum": 0.1
+                        },
+                        {
+                          "enum": [
+                            "NaN",
+                            "Infinity",
+                            "-Infinity"
+                          ]
+                        }
+                      ]
+                    },
+                    "sound": {
+                      "type": "string",
+                      "description": "Sound Reference of each fire.",
+                      "maxLength": 128
+                    },
+                    "volumeDb": {
+                      "anyOf": [
+                        {
+                          "type": "number",
+                          "description": "Volume, dB.",
+                          "maximum": 12,
+                          "minimum": -60
+                        },
+                        {
+                          "enum": [
+                            "NaN",
+                            "Infinity",
+                            "-Infinity"
+                          ]
+                        }
+                      ]
+                    },
+                    "volumeJitterDb": {
+                      "anyOf": [
+                        {
+                          "type": "number",
+                          "description": "± dB per fire.",
+                          "maximum": 24,
+                          "minimum": 0
+                        },
+                        {
+                          "enum": [
+                            "NaN",
+                            "Infinity",
+                            "-Infinity"
+                          ]
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "maxDistance",
+                    "maxIntervalS",
+                    "minDistance",
+                    "minIntervalS",
+                    "sound",
+                    "volumeDb",
+                    "volumeJitterDb"
+                  ]
+                },
+                "maxItems": 8
+              },
+              "falloff": {
+                "anyOf": [
+                  {
+                    "type": "number",
+                    "description": "Unit: m.",
+                    "maximum": 50,
+                    "minimum": 0
+                  },
+                  {
+                    "enum": [
+                      "NaN",
+                      "Infinity",
+                      "-Infinity"
+                    ]
+                  }
+                ]
+              },
+              "shape": {
+                "enum": [
+                  "box",
+                  "sphere"
+                ]
+              },
+              "size": {
+                "type": "object",
+                "additionalProperties": false,
+                "description": "Unit: m.",
+                "properties": {
+                  "x": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "enum": [
+                          "NaN",
+                          "Infinity",
+                          "-Infinity"
+                        ]
+                      }
+                    ]
+                  },
+                  "y": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "enum": [
+                          "NaN",
+                          "Infinity",
+                          "-Infinity"
+                        ]
+                      }
+                    ]
+                  },
+                  "z": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "enum": [
+                          "NaN",
+                          "Infinity",
+                          "-Infinity"
+                        ]
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "x",
+                  "y",
+                  "z"
+                ]
+              }
+            },
+            "required": [
+              "bed",
+              "bedVolumeDb",
+              "emitters",
+              "falloff",
+              "shape",
+              "size"
+            ]
+          },
           "animator": {
             "type": "object",
             "additionalProperties": false,
@@ -420,6 +660,158 @@
             "additionalProperties": false,
             "description": "Marker: a Level load moves this Entity to the requested Spawn Point, a levelPortal sends it on, and hot reload keeps its runtime transform.",
             "properties": {}
+          },
+          "audioListener": {
+            "type": "object",
+            "additionalProperties": false,
+            "description": "Hears for the Player: the listener sits at this Entity (oriented by the camera).",
+            "properties": {
+              "active": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "active"
+            ]
+          },
+          "audioSource": {
+            "type": "object",
+            "additionalProperties": false,
+            "description": "Plays a sound at this Entity: an ambient loop, a machine hum, a music box.",
+            "properties": {
+              "autoplay": {
+                "type": "boolean",
+                "description": "Start when the Entity appears."
+              },
+              "bus": {
+                "enum": [
+                  "music",
+                  "sfx",
+                  "ui",
+                  "ambience",
+                  "voice"
+                ]
+              },
+              "caption": {
+                "type": "string",
+                "description": "String Table key; empty = none.",
+                "maxLength": 96
+              },
+              "indicate": {
+                "type": "boolean",
+                "description": "Show a sound cue indicator while playing."
+              },
+              "loop": {
+                "type": "boolean"
+              },
+              "maxDistance": {
+                "anyOf": [
+                  {
+                    "type": "number",
+                    "description": "Unit: m.",
+                    "maximum": 1000,
+                    "minimum": 1
+                  },
+                  {
+                    "enum": [
+                      "NaN",
+                      "Infinity",
+                      "-Infinity"
+                    ]
+                  }
+                ]
+              },
+              "pitch": {
+                "anyOf": [
+                  {
+                    "type": "number",
+                    "description": "Unit: ratio.",
+                    "maximum": 4,
+                    "minimum": 0.25
+                  },
+                  {
+                    "enum": [
+                      "NaN",
+                      "Infinity",
+                      "-Infinity"
+                    ]
+                  }
+                ]
+              },
+              "refDistance": {
+                "anyOf": [
+                  {
+                    "type": "number",
+                    "description": "Unit: m.",
+                    "maximum": 100,
+                    "minimum": 0.1
+                  },
+                  {
+                    "enum": [
+                      "NaN",
+                      "Infinity",
+                      "-Infinity"
+                    ]
+                  }
+                ]
+              },
+              "rolloff": {
+                "anyOf": [
+                  {
+                    "type": "number",
+                    "maximum": 10,
+                    "minimum": 0
+                  },
+                  {
+                    "enum": [
+                      "NaN",
+                      "Infinity",
+                      "-Infinity"
+                    ]
+                  }
+                ]
+              },
+              "sound": {
+                "type": "string",
+                "description": "Sound Reference (audio.*, sfx.*, feel.*); empty = no sound.",
+                "maxLength": 128
+              },
+              "spatial": {
+                "type": "boolean",
+                "description": "Pan and attenuate by the listener."
+              },
+              "volumeDb": {
+                "anyOf": [
+                  {
+                    "type": "number",
+                    "description": "Volume, dB.",
+                    "maximum": 12,
+                    "minimum": -60
+                  },
+                  {
+                    "enum": [
+                      "NaN",
+                      "Infinity",
+                      "-Infinity"
+                    ]
+                  }
+                ]
+              }
+            },
+            "required": [
+              "autoplay",
+              "bus",
+              "caption",
+              "indicate",
+              "loop",
+              "maxDistance",
+              "pitch",
+              "refDistance",
+              "rolloff",
+              "sound",
+              "spatial",
+              "volumeDb"
+            ]
           },
           "camera": {
             "type": "object",
@@ -4976,6 +5368,105 @@
               "sway"
             ]
           },
+          "impactSound": {
+            "type": "object",
+            "additionalProperties": false,
+            "description": "Makes this body sound when it hits things, by Surface and impact force.",
+            "properties": {
+              "cooldownMs": {
+                "anyOf": [
+                  {
+                    "type": "number",
+                    "description": "Per-Entity cooldown, ms.",
+                    "maximum": 2000,
+                    "minimum": 0
+                  },
+                  {
+                    "enum": [
+                      "NaN",
+                      "Infinity",
+                      "-Infinity"
+                    ]
+                  }
+                ]
+              },
+              "maxForce": {
+                "anyOf": [
+                  {
+                    "type": "number",
+                    "description": "Unit: N.",
+                    "minimum": 0.1
+                  },
+                  {
+                    "enum": [
+                      "NaN",
+                      "Infinity",
+                      "-Infinity"
+                    ]
+                  }
+                ]
+              },
+              "minForce": {
+                "anyOf": [
+                  {
+                    "type": "number",
+                    "description": "Unit: N.",
+                    "minimum": 0
+                  },
+                  {
+                    "enum": [
+                      "NaN",
+                      "Infinity",
+                      "-Infinity"
+                    ]
+                  }
+                ]
+              },
+              "sound": {
+                "type": "string",
+                "description": "Overrides the Surface's sound; empty = by Surface.",
+                "maxLength": 128
+              },
+              "surface": {
+                "description": "auto = from mesh.family.",
+                "enum": [
+                  "auto",
+                  "felt",
+                  "wood",
+                  "plastic",
+                  "ceramic",
+                  "paper",
+                  "gelWater",
+                  "metal"
+                ]
+              },
+              "volumeDb": {
+                "anyOf": [
+                  {
+                    "type": "number",
+                    "description": "Volume, dB.",
+                    "maximum": 12,
+                    "minimum": -60
+                  },
+                  {
+                    "enum": [
+                      "NaN",
+                      "Infinity",
+                      "-Infinity"
+                    ]
+                  }
+                ]
+              }
+            },
+            "required": [
+              "cooldownMs",
+              "maxForce",
+              "minForce",
+              "sound",
+              "surface",
+              "volumeDb"
+            ]
+          },
           "jiggle": {
             "type": "object",
             "additionalProperties": false,
@@ -7527,6 +8018,156 @@
               "recipe",
               "seed",
               "size"
+            ]
+          },
+          "reverbZone": {
+            "type": "object",
+            "additionalProperties": false,
+            "description": "Changes the reverb (and optionally muffles) while the listener is inside.",
+            "properties": {
+              "falloff": {
+                "anyOf": [
+                  {
+                    "type": "number",
+                    "description": "Unit: m.",
+                    "maximum": 20,
+                    "minimum": 0
+                  },
+                  {
+                    "enum": [
+                      "NaN",
+                      "Infinity",
+                      "-Infinity"
+                    ]
+                  }
+                ]
+              },
+              "lowpassHz": {
+                "anyOf": [
+                  {
+                    "type": "number",
+                    "description": "0 = off; applied to sfx, ambience, voice.",
+                    "maximum": 22000,
+                    "minimum": 0
+                  },
+                  {
+                    "enum": [
+                      "NaN",
+                      "Infinity",
+                      "-Infinity"
+                    ]
+                  }
+                ]
+              },
+              "preset": {
+                "enum": [
+                  "toyBox",
+                  "room",
+                  "cave"
+                ]
+              },
+              "priority": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "maximum": 99,
+                    "minimum": 0
+                  },
+                  {
+                    "enum": [
+                      "NaN",
+                      "Infinity",
+                      "-Infinity"
+                    ]
+                  }
+                ]
+              },
+              "shape": {
+                "enum": [
+                  "box",
+                  "sphere"
+                ]
+              },
+              "size": {
+                "type": "object",
+                "additionalProperties": false,
+                "description": "Box size; sphere uses x as diameter. Unit: m.",
+                "properties": {
+                  "x": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "enum": [
+                          "NaN",
+                          "Infinity",
+                          "-Infinity"
+                        ]
+                      }
+                    ]
+                  },
+                  "y": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "enum": [
+                          "NaN",
+                          "Infinity",
+                          "-Infinity"
+                        ]
+                      }
+                    ]
+                  },
+                  "z": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "enum": [
+                          "NaN",
+                          "Infinity",
+                          "-Infinity"
+                        ]
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "x",
+                  "y",
+                  "z"
+                ]
+              },
+              "wet": {
+                "anyOf": [
+                  {
+                    "type": "number",
+                    "description": "-1 = the preset's default wet.",
+                    "maximum": 1,
+                    "minimum": -1
+                  },
+                  {
+                    "enum": [
+                      "NaN",
+                      "Infinity",
+                      "-Infinity"
+                    ]
+                  }
+                ]
+              }
+            },
+            "required": [
+              "falloff",
+              "lowpassHz",
+              "preset",
+              "priority",
+              "shape",
+              "size",
+              "wet"
             ]
           },
           "rigidBody": {
