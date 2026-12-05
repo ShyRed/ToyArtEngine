@@ -317,3 +317,14 @@ Deno.test("M11 §14.1: deno task ci writes the procgen previews and the deno job
     /if: always\(\)\s+uses: actions\/upload-artifact@v\d+\s+with:\s+name: procgen-previews\s+path: apps\/sandbox\/e2e\/out\/procgen\//;
   assert(upload.test(workflow), "the deno job uploads the folder as procgen-previews");
 });
+
+Deno.test("QA-18: a failed large-coords shard uploads the idle captures it saved", async () => {
+  const workflow = await Deno.readTextFile(
+    new URL("../../../.github/workflows/ci.yml", import.meta.url),
+  );
+  const upload =
+    /if: failure\(\) && matrix\.shard\.name == 'large-coords'\s+uses: actions\/upload-artifact@v\d+\s+with:\s+name: large-coords-captures\s+path: apps\/sandbox\/e2e\/out\/large-coords\//;
+  assert(upload.test(workflow), "the large-coords shard uploads out/large-coords/ on a failure");
+  const test = await Deno.readTextFile(new URL("./large_coords.e2e.ts", import.meta.url));
+  assert(test.includes(`new URL("./out/large-coords/", import.meta.url)`), "the e2e saves there");
+});

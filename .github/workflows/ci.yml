@@ -8,7 +8,8 @@
 #             skips here: TOYART_E2E is unset)
 #   e2e     - the Playwright e2e tests (TOYART_E2E=1) in SwiftShader Chromium, sharded over
 #             parallel runners by file name prefix (apps/sandbox/e2e/serve_and_test.ts); the
-#             visual shards run the QA-04 cases and upload their actual/diff images (one artifact each)
+#             visual shards run the QA-04 cases and upload their actual/diff images (one artifact each);
+#             a failed large-coords shard uploads its idle captures (large-coords-captures)
 #   dotnet  - C# side: format check, build, test (Linux + Windows), pack NuGet packages (artifact)
 #             The e2e shards `server` (M06 §16.3), `editor-server` (M08 §21.3), `rooms` (M09 §15.3)
 #             `authority` (M10 §16.3), `critical` (M12 §15.3), `large-coords`, `streaming` and
@@ -174,6 +175,17 @@ jobs:
         with:
           name: visual-regression-${{ matrix.shard.name }}
           path: apps/sandbox/e2e/out/visual/
+          if-no-files-found: ignore
+          retention-days: 14
+
+      # large_coords.e2e.ts saves both idle captures, their diff and the streaming state when the
+      # jitter check fails (nothing on a green run).
+      - name: Upload large-coordinate captures
+        if: failure() && matrix.shard.name == 'large-coords'
+        uses: actions/upload-artifact@v7
+        with:
+          name: large-coords-captures
+          path: apps/sandbox/e2e/out/large-coords/
           if-no-files-found: ignore
           retention-days: 14
 

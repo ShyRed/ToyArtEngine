@@ -133,6 +133,31 @@ Deno.test("a move of more than 5 m between updates sets the teleport hint", asyn
   }
 });
 
+Deno.test("the first update after a resumed connection carries the teleport hint", async () => {
+  const game = await createReplicationTestGame();
+  try {
+    const { world, client } = game;
+    const player = spawnLocalPlayer(world);
+    client.enterRoom();
+    game.simulation.step(3);
+    // A teleport whose hinted update leaves on a connection that then drops (a resync): the server
+    // may never see it and still holds the old pose.
+    world.get(player)!.transform!.position.x += 20_000;
+    game.simulation.step(3);
+    client.dropConnection();
+    client.connectNow();
+    game.simulation.step(3);
+    game.simulation.step(3);
+    const updates = client.ownedUpdates().map((update) => only(update));
+    assertEquals(updates.map((entity) => entity.teleport), [false, true, true, false]);
+    assertEquals(updates[2].velocity, { x: 0, y: 0, z: 0 });
+    const resumed = dequantizePosition(updates[2].transform, 64, { x: 0, y: 0, z: 0 });
+    assertEquals(Math.round(resumed.x), 20_000);
+  } finally {
+    game.dispose();
+  }
+});
+
 Deno.test("a new Player Character far away under the same Net Id carries the teleport hint", async () => {
   const game = await createReplicationTestGame();
   try {

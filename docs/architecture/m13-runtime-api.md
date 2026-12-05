@@ -2126,6 +2126,26 @@ LOD), READMEs of world, net, engine, render, procgen, physics, assets, editor an
   (`Realtime:Validation:TeleportCooldown`, 1 s, M10) before its `openWorld.teleport`: the flight's
   transform writes reach the server as client teleports, and a second one within the cooldown is
   corrected back (TAE8907).
+- Implementation note (fix): `large_coords.e2e.ts` failed now and then at 1,000 km with "idle
+  captures differ" (mean ΔE 0.1466 on every failing run, at the origin 0.004). Both pages share one
+  SwiftShader GPU process, so on a CI runner a page draws a Frame only every 0.5-1 s and the
+  catch-up limit runs 5 Ticks per Frame (TAE1105). The test's rest check compared y in two samples
+  500 ms of wall time apart; with no Frame in between it took A, still falling from the teleport's
+  30 m, for resting. A fell 1.5 m per Frame at its capped speed, so the following camera moved by
+  the same amount between the two captures. The large coordinates were not the cause: the 1,000 km
+  Chunks just made Frames slowest. The test now counts Ticks (`apps/sandbox/e2e/simulation_waits.ts`):
+  both characters must be grounded and still for 30 Ticks and B's Remote Copy on A still, the
+  stability window is 120 Ticks during which A must stay grounded, and the idle captures are 30 Ticks
+  apart. A failed jitter check saves both captures, the diff and the streaming and generation state
+  under `apps/sandbox/e2e/out/large-coords/`, which CI uploads as `large-coords-captures`.
+- Implementation note (fix, M09 §10.5): with the waits fixed, the same CI runs showed the
+  teleport corrected back now and then (TAE8907) and A falling where no Chunk was built. The
+  teleport's Chunk burst made the slow page resync (it drops and resumes its connection), and
+  `resetOwnedBaseline` cleared the position reference on the Welcome, so the first update after the
+  resume carried the 20 km jump without the teleport hint. The first update after any Welcome now
+  carries the hint, because updates sent on the dropped connection may be lost and the client
+  cannot know which pose the server holds. A server-sent spawn (`RoomJoined.spawn`,
+  `LevelStart.spawn`) still clears it.
 
 ---
 

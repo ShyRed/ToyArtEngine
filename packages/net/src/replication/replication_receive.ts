@@ -223,6 +223,7 @@ function applyPendingSpawn(world: World, state: ReplicationState): void {
   const position = dequantizePosition(spawn, welcome.chunkSizeMeters, { x: 0, y: 0, z: 0 });
   const rotation = dequantizeRotation(spawn.rotation, { x: 0, y: 0, z: 0, w: 1 });
   state.options.applyCorrection(world, character.entity, position, rotation);
+  character.teleportNext = false; // the server placed it there: no hint, even after a resume
   character.hasLastPosition = true;
   character.lastPosition.x = position.x;
   character.lastPosition.y = position.y;
