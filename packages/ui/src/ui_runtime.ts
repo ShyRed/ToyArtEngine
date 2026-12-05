@@ -5,7 +5,8 @@
  *
  * Part factories (fixed by stream 0, filled by their streams): `createOverlay`, `createBindings`,
  * `createWriters`, `createTheme`, `createAnchors` (A); `createScreens`, `createToasts`,
- * `createDialogs`, `createLoadingScreen` (C); `createLocalization`, `createGlyphs` (D).
+ * `createDialogs`, `createLoadingScreen` (C); `createLocalization`, `createGlyphs` (D);
+ * `createCaptionWidgets` (M14: `ui.subtitles`, `ui.soundCues`, loaded on first use).
  *
  * @module
  */
@@ -37,7 +38,9 @@ import { createOverlay, type UiOverlay } from "./overlay/overlay.ts";
 import type { OverlayLayerName, OverlaySlotName } from "./overlay/slot_names.ts";
 import { createScreens, type ScreenStack, type UiScreensPart } from "./screens/screen_stack.ts";
 import { createTheme, type UiTheme, type UiThemePart } from "./theme/theme_writer.ts";
+import type { SoundCuesWidget, SubtitlesWidget } from "./widgets/caption_widget_types.ts";
 import { createDialogs, type DialogOptions, type UiDialogsPart } from "./widgets/dialog.ts";
+import { createCaptionWidgets, type UiCaptionWidgetsPart } from "./widgets/lazy_caption_widgets.ts";
 import { createLoadingScreen, type UiLoadingPart } from "./widgets/loading_screen.ts";
 import type { SpeechHandle, SpeechOptions } from "./widgets/speech.ts";
 import { createToasts, type UiToasts, type UiToastsPart } from "./widgets/toasts.ts";
@@ -79,6 +82,7 @@ class ComposedUiRuntime implements UiRuntime, UiRuntimeInternal {
   readonly #toasts: UiToastsPart;
   readonly #dialogs: UiDialogsPart;
   readonly #loading: UiLoadingPart;
+  readonly #captions: UiCaptionWidgetsPart;
   /** Flush order of the parts (evaluate, read and write passes each walk it). */
   readonly #frameParts: readonly UiFramePart[];
   #flushes = 0;
@@ -102,6 +106,7 @@ class ComposedUiRuntime implements UiRuntime, UiRuntimeInternal {
     this.#toasts = createToasts(deps);
     this.#dialogs = createDialogs(deps);
     this.#loading = createLoadingScreen(deps);
+    this.#captions = createCaptionWidgets(deps);
     this.#frameParts = [
       this.#bindings,
       this.#localization,
@@ -112,6 +117,7 @@ class ComposedUiRuntime implements UiRuntime, UiRuntimeInternal {
       this.#toasts,
       this.#dialogs,
       this.#loading,
+      this.#captions,
       this.#overlay,
     ];
   }
@@ -229,6 +235,14 @@ class ComposedUiRuntime implements UiRuntime, UiRuntimeInternal {
     return this.#toasts.toasts;
   }
 
+  get subtitles(): SubtitlesWidget {
+    return this.#captions.subtitles;
+  }
+
+  get soundCues(): SoundCuesWidget {
+    return this.#captions.soundCues;
+  }
+
   // ------------------------------------------------------------------ internal seams (§20.2)
 
   attachOverlay(
@@ -287,6 +301,10 @@ class ComposedUiRuntime implements UiRuntime, UiRuntimeInternal {
 
   boundWrites(label: string): number {
     return this.#bindings.boundWrites(label);
+  }
+
+  captionWidgetsLoaded(): Promise<void> {
+    return this.#captions.whenLoaded();
   }
 
   dispose(): void {

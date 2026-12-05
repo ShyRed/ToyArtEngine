@@ -39,7 +39,7 @@ Deno.test("register* with a taken id: identical value is a no-op, a different on
   registry.registerPreset(preset);
   registry.registerPreset(structuredClone(preset));
   code(
-    () => registry.registerPreset({ ...preset, version: 1, post: { ...preset.post, grain: 0 } }),
+    () => registry.registerPreset({ ...preset, version: 2, post: { ...preset.post, grain: 0 } }),
     "TAE4013",
   );
   const palette = structuredClone(dioramaPreset.palette) as StylePalette;

@@ -140,3 +140,28 @@ Deno.test("stacked modal Screens share one grid cell; dialog actions are a row; 
 Deno.test("Glyphs default to 1.5em tall, so keycap labels stay legible next to body text", () => {
   assert(BASE_CSS.includes("height: var(--toy-glyph-size, 1.5em);"));
 });
+
+Deno.test("M14 captions: subtitle sizes, plate opacity, sound cues; reduced motion drops slide and fade", () => {
+  for (
+    const name of [
+      ".toy-subtitles {",
+      ".toy-subtitles--small",
+      ".toy-subtitles--large",
+      ".toy-subtitles__line {",
+      ".toy-subtitles__line--sound",
+      ".toy-sound-cue {",
+      ".toy-sound-cue__arrow",
+      ".toy-sound-cue__label",
+    ]
+  ) {
+    assert(BASE_CSS.includes(name), name);
+  }
+  // Sizes scale the text-scaled minimum (1.0, 1.35, 1.75 × body).
+  assert(BASE_CSS.includes("calc(var(--toy-text-min) * var(--toy-subtitle-scale))"));
+  assert(BASE_CSS.includes("--toy-subtitle-scale: 1.35;"));
+  assert(BASE_CSS.includes("--toy-subtitle-scale: 1.75;"));
+  assert(BASE_CSS.includes("rgb(0 0 0 / var(--toy-subtitle-bg-opacity))"));
+  const reduced = '[data-toyart-overlay][data-toy-reduce-motion="true"]';
+  assert(BASE_CSS.includes(`${reduced} .toy-subtitles__line { animation: toy-fade-in`));
+  assert(BASE_CSS.includes(`${reduced} .toy-sound-cue { transition: none; }`));
+});

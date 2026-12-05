@@ -80,6 +80,12 @@ game.world.spawn({
   `registry.registerPreset` makes it usable in blends.
 - The editor saves custom presets as `stylePreset` Data Documents (`data.style-<name>`,
   `stylePresetDocumentFormat`); the engine registers each one under its `preset.id` at start.
+- **Audio Feel** (`audio`, STY-11, M14 §13): reverb, bus trims, `musicStyle`, `listener`
+  (`"target"` or `"cameraPlane"`), `stereoWidth` (0..1), `sfx.pitchSemitones` (−12..12) and
+  `sfx.roles`, one Sound Reference (`sfx.*` or `audio.*`) per `SFX_ROLES` entry, played as
+  `feel.<role>`. Numbers blend; `listener`, `musicStyle` and `sfx.roles` follow the dominant preset.
+  Style Preset `version` 2 and `stylePreset` format 2 added these; saved format 1 documents migrate
+  with the Diorama values (fixture `testdata/stylepreset_v1.stylepreset.json`).
 
 ## Exports
 

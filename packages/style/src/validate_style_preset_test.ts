@@ -41,7 +41,7 @@ Deno.test("every problem is reported at once, with the preset id in the message"
     preset.camera.fovDeg = 500; // above max
     preset.rim.color = "#FFF" as StylePreset["rim"]["color"]; // not #RRGGBB
     preset.lighting.shadows.strength = Number.NaN; // not finite
-    (preset as { version: number }).version = 2; // wrong literal
+    (preset as { version: number }).version = 1; // wrong literal (v1 presets migrate only inside documents)
   }));
   assertStringIncludes(
     error.message,

@@ -46,6 +46,8 @@ export type {
   UiTokens,
   VfxStyle,
 } from "./src/style_preset.ts";
+export type { SfxRole } from "./src/sfx_roles.ts";
+export { SFX_ROLE_SOUND, SFX_ROLES } from "./src/sfx_roles.ts";
 export type { DetailRecipeId, MaterialFamilyId } from "./src/families.ts";
 export { DETAIL_RECIPES, FAMILY_DETAIL_RECIPE, MATERIAL_FAMILIES } from "./src/families.ts";
 export type { PaletteKey, StyleColor } from "./src/style_color.ts";

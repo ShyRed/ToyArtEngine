@@ -10,7 +10,7 @@ const LOCAL: Readonly<SettingsDocument> = {
   ...DEFAULT_SETTINGS,
   locale: "de",
   theme: "highContrast",
-  accessibility: { reduceMotion: "system", readableFont: true, cameraShake: 0.25 },
+  accessibility: { ...DEFAULT_SETTINGS.accessibility, readableFont: true, cameraShake: 0.25 },
 } as SettingsDocument;
 
 Deno.test("readAccountSettings adopts valid units and keeps local values for invalid ones", () => {
@@ -33,7 +33,7 @@ Deno.test("readAccountSettings rejects unparsable, newer and wholly invalid text
     const [text, reason] of [
       ["{not json", "it is not a JSON object"],
       ["[1]", "it is not a JSON object"],
-      ['{"type":"settings","formatVersion":2}', "its formatVersion is newer than this build"],
+      ['{"type":"settings","formatVersion":3}', "its formatVersion is newer than this build"],
       ['{"type":"level","formatVersion":1}', "no unit is valid"],
     ]
   ) {

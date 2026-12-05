@@ -104,7 +104,7 @@ export async function compareStyles(input: {
 /** The Data Document "Save as Style Preset" writes (`data.style-<name>`, §15.1). */
 export interface StylePresetDocument {
   readonly type: "stylePreset";
-  readonly formatVersion: 1;
+  readonly formatVersion: 2;
   readonly id: string;
   readonly preset: StylePreset;
 }
@@ -122,7 +122,7 @@ export function stylePresetDocument(name: string, preset: StylePreset): StylePre
   if (problem !== null) throw new RangeError(`Invalid Style Preset name "${name}": ${problem}`);
   return {
     type: "stylePreset",
-    formatVersion: 1,
+    formatVersion: 2,
     id: `data.style-${name}`,
     preset: { ...preset, id: name },
   };

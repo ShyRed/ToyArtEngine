@@ -24,6 +24,7 @@ import type { OverlayLayerName, OverlaySlotName } from "./overlay/slot_names.ts"
 import type { ScreenStack } from "./screens/screen_stack.ts";
 import type { UiTheme } from "./theme/theme_writer.ts";
 import type { UiPluginOptions } from "./ui_plugin.ts";
+import type { SoundCuesWidget, SubtitlesWidget } from "./widgets/caption_widget_types.ts";
 import type { DialogOptions } from "./widgets/dialog.ts";
 import type { SpeechHandle, SpeechOptions } from "./widgets/speech.ts";
 import type { UiToasts } from "./widgets/toasts.ts";
@@ -105,6 +106,10 @@ export interface UiRuntime extends UiWriters {
   readonly toasts: UiToasts;
   /** Speaks `text` through the Overlay's persistent live regions (§12.2); never makes it visible. */
   announce(text: string, options?: { readonly assertive?: boolean }): void;
+  /** Caption lines in the `bottom` slot (M14 §14.2); the widget code loads on the first `show`. */
+  readonly subtitles: SubtitlesWidget;
+  /** Sound Cue Indicators in the `hud` layer (M14 §14.3); the widget code loads on the first `show`. */
+  readonly soundCues: SoundCuesWidget;
 }
 
 /** The engine-facing seams of a runtime (M05 §20.2); not for Game code. */
@@ -128,6 +133,8 @@ export interface UiRuntimeInternal {
   navigateFrame(): void;
   /** Watcher calls of every Bound with this label (automation). */
   boundWrites(label: string): number;
+  /** Resolves once the caption widgets whose loading started (`ui.subtitles`, `ui.soundCues`) are ready. */
+  captionWidgetsLoaded(): Promise<void>;
   /** Teardown: Screens, contexts, holds, Bound Values, the Overlay structure. */
   dispose(): void;
 }

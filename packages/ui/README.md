@@ -187,6 +187,15 @@ export const pauseScreen = defineScreen({
 - `ui.toasts.show({ key | text, kind, durationS })`: a queue with at most 3 visible, timers on real
   time, paused while hovered, each announced once (danger toasts assertively).
 - `ui.announce(text, { assertive })` speaks through the Overlay's two persistent live regions.
+- `ui.subtitles.show({ id, kind: "speech" | "sound", text, speaker?, durationS })` (M14 §14.2): at
+  most 3 lines in the `bottom` slot, each `max(durationS, 1.5) + 0.5` s (loops at most 8 s unless
+  `end(id)`), `Speaker: text` or `[text]`, String Table keys, announced politely.
+  `configure({ size, background, speech, sounds })` sets the size class, the plate opacity and which
+  kinds show (sound captions are off by default).
+- `ui.soundCues.show({ id, yaw, label?, durationS })` (M14 §14.3): up to 8 arrows on an ellipse
+  inset 8 % in the `hud` layer, turned with `update(id, yaw)`, faded after `max(durationS, 1)` s or
+  `end(id)`; `setEnabled(false)` hides them all. Both widgets load through `import()` on their first
+  `show`; `configure` and `setEnabled` only store their values until then.
 - `ui.speech(entity, { key | text })`: an anchored speech bubble with typewriter text.
 - `ui.anchor(element, { entity | position, offset, clamp, hideBehindCamera, occluded })` follows the
   rendered (interpolated) transform of an Entity or a World Position; it writes `transform` only when
@@ -213,7 +222,8 @@ Public class names (stable API): `.toy-panel`, `.toy-button` with `--primary`, `
 `--danger`, `.toy-icon-button`, `.toy-heading`, `.toy-text`, `.toy-hud-text`, `.toy-list`,
 `.toy-screen`, `.toy-backdrop`, `.toy-dialog`, `.toy-toast`, `.toy-bubble`, the HUD widget classes
 (`.toy-counter`, `.toy-hearts`, `.toy-bar`, `.toy-timer`, `.toy-objective`, `.toy-minimap`),
-`.toy-stepper`, `.toy-loading`, `.toy-hint--keyboard`, `.toy-hint--gamepad`, `.toy-hint--touch`
+`.toy-stepper`, `.toy-loading`, `.toy-subtitles` with `--small`, `--medium`, `--large` (custom
+property `--toy-subtitle-bg-opacity`), `.toy-sound-cue`, `.toy-hint--keyboard`, `.toy-hint--gamepad`, `.toy-hint--touch`
 (shown only on that device), `.toy-focus-ring` and `.toy-visually-hidden`. Every rule is scoped to
 `[data-toyart-overlay]`, so nothing leaks into the host page or the editor.
 

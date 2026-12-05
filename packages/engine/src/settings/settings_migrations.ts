@@ -1,0 +1,53 @@
+/**
+ * Migrations of the `settings` Data Document (M14 contract §15).
+ *
+ * v1 -> v2 adds the audio section (`audio.volumes` per Bus, `audio.mono`) and the caption
+ * settings of `accessibility` (`subtitles`, `captions`, `subtitleSize`, `subtitleBackground`,
+ * `soundCues`) with their defaults. The defaults are written out here, not read from
+ * `DEFAULT_SETTINGS`, so the step never changes when later versions retune the defaults.
+ *
+ * @module
+ */
+
+import type { DocumentMigration } from "@toyart/assets";
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/** The v2 defaults the v1 -> v2 step fills in. */
+const V2_AUDIO = { master: 1, music: 0.8, sfx: 1, ui: 1, ambience: 1, voice: 1 } as const;
+const V2_ACCESSIBILITY = {
+  subtitles: true,
+  captions: false,
+  subtitleSize: "medium",
+  subtitleBackground: 0.6,
+  soundCues: false,
+} as const;
+
+/**
+ * The v1 -> v2 step: adds `audio` and the caption keys of `accessibility` (values already present
+ * are kept; a non-object `accessibility` is left for validation to report). Pure.
+ */
+export function settingsV1ToV2(body: Record<string, unknown>): Record<string, unknown> {
+  const audio = isPlainObject(body.audio) ? body.audio : {};
+  const volumes = isPlainObject(audio.volumes) ? audio.volumes : {};
+  const next: Record<string, unknown> = {
+    ...body,
+    audio: { ...audio, volumes: { ...V2_AUDIO, ...volumes }, mono: audio.mono ?? false },
+  };
+  if (body.accessibility === undefined || isPlainObject(body.accessibility)) {
+    next.accessibility = { ...V2_ACCESSIBILITY, ...(body.accessibility ?? {}) };
+  }
+  return next;
+}
+
+/** The `settings` migrations, in order. */
+export const SETTINGS_MIGRATIONS: readonly DocumentMigration[] = Object.freeze([
+  {
+    from: 1,
+    doc:
+      "Adds audio (volumes per Bus, mono) and the subtitle, caption and sound cue settings of accessibility.",
+    migrate: settingsV1ToV2,
+  },
+]);
