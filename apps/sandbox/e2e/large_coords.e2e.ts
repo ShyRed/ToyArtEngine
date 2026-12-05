@@ -4,8 +4,9 @@
  * server, as `critical.e2e.ts` starts them). Two tab-scoped guests open the sandbox Open World
  * (`level.open-world`) and share its Open World Room. Then:
  *
- * 1. At the origin: page A's character rests, two idle captures 0.5 s of simulation (30 Ticks)
- *    apart give the reference difference (wind sway and dust keep moving).
+ * 1. At the origin: both characters and B's Remote Copy on A rest (a guest that joins later spawns
+ *    on the ground, not below the heightfield), then two idle captures of page A 0.5 s of
+ *    simulation (30 Ticks) apart give the reference difference (wind sway and dust keep moving).
  * 2. For 20 km and 1,000 km: both pages teleport there (`openWorld.teleport`, B 4 m beside A) and
  *    settle, then both characters land and B's Remote Copy on A rests (grounded and still for 30
  *    Ticks). The Floating Origin is a multiple of 1024 m within 1 km of the Player (Recenter);
@@ -249,8 +250,13 @@ Deno.test({
       };
       await settle(a.page);
       await settle(b.page);
-      // Only A: both spawn at the Level's spawn point, where B may stand on A and never rest to 1 mm.
+      // Both land: the server spawns B at the home Chunk's spawn point, held until its colliders exist.
       await waitForRest(a.page, "origin A", { kind: "own" });
+      await waitForRest(b.page, "origin B", { kind: "own" });
+      await waitForRest(a.page, "origin B's Remote Copy on A", {
+        kind: "remote",
+        owner: players.b,
+      });
       const origin = await idleDifference(a.page);
       for (const distance of DISTANCES_M) {
         await checkDistance(a.page, b.page, distance, players, origin);

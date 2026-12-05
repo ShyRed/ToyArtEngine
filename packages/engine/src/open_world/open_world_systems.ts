@@ -26,7 +26,7 @@ import { createRecenterSystem, type ResolvedFloatingOrigin } from "./recenter.ts
 const STREAMING_DOC =
   "Streams the Open World's Chunks around the focus: requests and releases, then activation units (low terrain, content, colliders) under a 2 ms Frame budget.";
 const HOLD_DOC =
-  "Holds owned Entities at the border of a Chunk without colliders (a soft wall), re-requests it, shows the loading hint, and clamps owned Entities into the Open World's bounds.";
+  "Holds owned Entities at the border of a Chunk without colliders (a soft wall) and spawns in place until their Chunk has colliders, re-requests it, shows the loading hint, and clamps owned Entities into the Open World's bounds.";
 
 /** Creates `engine.openWorldStreaming`. */
 function createOpenWorldStreamingSystem(): AnySystemDefinition {

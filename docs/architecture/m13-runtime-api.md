@@ -1047,6 +1047,22 @@ reports per-job worker time (`game.generation.stats().jobMs`, stream E) and the 
   position is written once per Frame, so only one Tick in each Frame was held and the hint never
   appeared (the streaming e2e at about 14 Frames per second); a Player bumping the wall now and then
   no longer makes it flicker either. `stats().holding` still reports the current Tick.
+- Implementation note (fix): "the M12 spawn hold covers the home Chunk" did not hold: the M12 hold
+  stands aside while the Open World path runs, and the stall hold skipped Entities that never stood
+  in a Chunk with colliders. A guest the server spawned 0.05 m above the ground fell below the
+  heightfield before its Chunk was built and kept falling. `engine.openWorldHold` now has a spawn
+  hold: an Entity in a Chunk without colliders that never stood in one, or that jumped past the
+  neighbouring Chunks (formerly left alone), stays where it was put with zero velocity (the physics
+  teleport, following a direct write of more than 0.5 m, such as `RoomJoined.spawn`) until the
+  Chunk has colliders; it counts as a stall (re-request, loading hint, TAE9027). On release a
+  character whose feet are below the Chunk's terrain (Edit Layer applied) is lifted onto it
+  (+ 0.05 m), as the M12 hold lifts (`open_world_hold_test.ts`).
+- Implementation note (fix): the Open World Room's `ICriticalWorld.Objects` lists every Active
+  Chunk's objects, Chunk-local, and the M12 §10.3 spawn took the first `spawnPoint` among them (the
+  lowest Chunk x) offset by the home Chunk: another Chunk's height in the wrong place, often under
+  the terrain. Spawns now use only the home Chunk's `spawnPoint` objects
+  (`OpenWorldCriticalWorld.ObjectsOf`), and the feet never start below the ground the Room knows
+  there, Edit Layer applied (`OpenWorldSpawnTests`).
 
 ---
 
