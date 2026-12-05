@@ -2,7 +2,8 @@
  * The procgen error catalog (TAE79xx; M03 contract §14, ADR 0038). Docs: docs/errors.md.
  *
  * The codes the startup part raises live in `startup_errors.ts` (so they load with the Game's eager
- * chunks); this catalog lists every code, in code order, and is exported by
+ * chunks), and the SFX synth's TAE7950 in `sfx/sfx_errors.ts` (so `@toyart/procgen/sfx` stays
+ * small); this catalog lists every code, in code order, and is exported by
  * `@toyart/procgen/generators`.
  *
  * @module
@@ -10,6 +11,7 @@
 
 import { defineErrors, errorTemplate, formatDidYouMean } from "@toyart/core";
 import { startupErrorTemplates as startup } from "./startup_errors.ts";
+import { sfxErrorTemplates } from "./sfx/sfx_errors.ts";
 
 /** The catalog templates (code, title, level, text). Tests and docs read these. */
 export const procgenErrorTemplates = {
@@ -136,6 +138,7 @@ export const procgenErrorTemplates = {
   }),
   generatorsNotLoaded: startup.generatorsNotLoaded,
   invalidGenerationPoolSize: startup.invalidGenerationPoolSize,
+  invalidSfxPreset: sfxErrorTemplates.invalidSfxPreset,
 } as const;
 
 /** Typed factories for every procgen error. */
