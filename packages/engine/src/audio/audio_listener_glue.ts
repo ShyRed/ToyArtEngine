@@ -54,14 +54,29 @@ export interface MutableListenerPose extends ListenerPose {
   readonly forward: MutableVec3;
 }
 
+/**
+ * A vector whose fields start as non-integer numbers, so V8 gives them a double representation
+ * from the first write on (fields that start as small integers box every fractional store).
+ */
+class DoubleVec3 implements MutableVec3 {
+  x = 0.5;
+  y = 0.5;
+  z = 0.5;
+  constructor(x: number, y: number, z: number) {
+    this.x = x;
+    this.y = y;
+    this.z = z;
+  }
+}
+
 /** A fresh inputs object (no listener, no target, mode "target", yaw 0). */
 export function createListenerInputs(): ListenerInputs {
   return {
     hasListener: false,
-    listener: { x: 0, y: 0, z: 0 },
+    listener: new DoubleVec3(0, 0, 0),
     mode: "target",
     hasTarget: false,
-    target: { x: 0, y: 0, z: 0 },
+    target: new DoubleVec3(0, 0, 0),
     cameraX: NaN,
     yawDeg: 0,
   };
@@ -69,7 +84,7 @@ export function createListenerInputs(): ListenerInputs {
 
 /** A fresh pose at the origin facing −z. */
 export function createListenerPose(): MutableListenerPose {
-  return { position: { x: 0, y: 0, z: 0 }, forward: { x: 0, y: 0, z: -1 } };
+  return { position: new DoubleVec3(0, 0, 0), forward: new DoubleVec3(0, 0, -1) };
 }
 
 const DEG_TO_RAD = Math.PI / 180;

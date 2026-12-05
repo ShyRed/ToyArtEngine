@@ -155,14 +155,15 @@ export async function measureDucking(
   };
 }
 
-/** Builds the mono scene on `context`: a hard-left tone on `sfx`, mono on or off. */
-export function buildMonoScene(context: BaseAudioContext, mono: boolean): void {
+/** Builds the mono scene on `context`: a hard-left tone on `sfx`, mono on or off; returns the mixer. */
+export function buildMonoScene(context: BaseAudioContext, mono: boolean) {
   const mixer = createMixer(context);
   mixer.mono = mono;
   const source = context.createBufferSource();
   source.buffer = tone(context, 440, 0.25, true);
   source.connect(mixer.busInput("sfx"));
   source.start(0);
+  return mixer;
 }
 
 /** §5.5: renders the mono scene and returns max |L − R|. */

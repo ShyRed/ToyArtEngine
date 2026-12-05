@@ -46,21 +46,24 @@ export class ImpactGlue {
     audio: Pick<AudioResource, "handleImpacts">,
   ): void {
     const events = this.#events;
-    events.length = 0;
+    let count = 0;
     for (let i = 0; i < raw.length; i++) {
       const event = raw[i];
       const a = event.a === null ? undefined : world.get(event.a);
       const b = event.b === null ? undefined : world.get(event.b);
       if (a === undefined || b === undefined) continue;
-      const record = this.#record(events.length);
+      const record = this.#record(count);
       record.a = a;
       record.b = b;
       record.force = event.force;
       record.direction.x = event.direction.x;
       record.direction.y = event.direction.y;
       record.direction.z = event.direction.z;
-      events.push(record);
+      events[count++] = record;
     }
+    // Only a change of count touches the length (setting it to 0 every Tick would drop the backing
+    // store and grow it again: an allocation per Tick).
+    if (events.length !== count) events.length = count;
     audio.handleImpacts(world, events as readonly ContactImpactEvent[], IMPACT_BODY_INFO);
   }
 
