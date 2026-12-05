@@ -25,6 +25,7 @@ import {
   type Vec3,
   type World,
 } from "@toyart/engine";
+import type {} from "../sandbox_input.ts"; // the soundGardenDrop Action
 
 /** The pedestal toys' `name` values, felt, wood and plastic. */
 export const DROP_TOY_NAMES = ["drop-felt", "drop-wood", "drop-plastic"] as const;
