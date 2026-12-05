@@ -149,8 +149,12 @@ Deno.test("the journey: 3 Tabletop gears open the portal, Shelf 1, a shelf gear,
   // Collected gears stay collected: only the three left on the table respawn.
   assertEquals(gearsInLevel(game), ["tabletop-gear-2", "tabletop-gear-3", "tabletop-gear-6"]);
   assertEquals(game.world.resource("progress").collected.size, 4); // both Levels count
+  // TAE9801 is the one expected warning: the toy sounds (M14 §17.2) play into a headless Game,
+  // which has no audio and says so once.
   assertEquals(
-    logs.records.filter((record) => record.level === "warn" || record.level === "error"),
+    logs.records.filter((record) =>
+      (record.level === "warn" || record.level === "error") && record.code !== "TAE9801"
+    ),
     [],
   );
   logs.dispose();

@@ -27,7 +27,8 @@ const PICKUP_SHRINK_S = styleChannel("animation.squash.pickup.shrinkS");
  *
  * 1. mark `gear.collected` (later touches of the same gear do nothing) and remember its Stable ID
  *    in `progress.collected`;
- * 2. emit a `collectBurst` at the gear and start its `pickup` squash (it pops up, then shrinks);
+ * 2. emit a `collectBurst` at the gear, play the Style Preset's `feel.pickup` sound there (M14
+ *    §17.2) and start its `pickup` squash (it pops up, then shrinks);
  * 3. despawn it once the squash has played: `despawnAfter` with the preset's pickup duration
  *    (`upS + shrinkS`, 16 Ticks at 60 Hz in both shipped presets);
  * 4. tick the rumble;
@@ -36,7 +37,7 @@ const PICKUP_SHRINK_S = styleChannel("animation.squash.pickup.shrinkS");
  */
 export const collectGears = defineSystem({
   doc:
-    "A Player Character touching a gear collects it: remember it, burst, pickup squash, despawn after it, tick the rumble; the last gear cheers.",
+    "A Player Character touching a gear collects it: remember it, burst, pickup sound, pickup squash, despawn after it, tick the rumble; the last gear cheers.",
   phase: "postTick",
   after: ["physicsWriteback"],
   reads: ["triggerEntered"],
@@ -52,6 +53,7 @@ export const collectGears = defineSystem({
 
       if (gear.transform !== undefined) {
         emitParticles(world, "collectBurst", gear.transform.position);
+        world.resource("audio").play("feel.pickup", { position: gear.transform.position });
       }
       squash(world, gear, "pickup");
       const style = world.resource("style").vector;
