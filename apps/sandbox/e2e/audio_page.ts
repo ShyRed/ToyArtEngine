@@ -45,6 +45,7 @@ export interface AudioStatsJson {
   readonly refused: number;
   readonly decoded: number;
   readonly sfxVariants: number;
+  readonly sfxWorklet: boolean;
   readonly reverb: string;
   readonly snapshot: string | null;
 }
@@ -58,13 +59,21 @@ export interface PlayOptionsJson {
   readonly volumeDb?: number;
 }
 
+/** What `renderPreset` returns (§16.4): the sample summary and the path that rendered it. */
+export interface RenderPresetJson {
+  readonly hash: string;
+  readonly length: number;
+  readonly peak: number;
+  readonly path: "worklet" | "main";
+}
+
 /** `window.__toyart.audio` (§16.4). */
 export interface AudioAutomation {
   state(): AudioStateName;
   stats(): AudioStatsJson;
   recentPlays(): readonly AudioPlayRecord[];
   play(ref: string, options?: PlayOptionsJson): number;
-  renderPreset(name: string, seed: number): Promise<{ hash: string; length: number; peak: number }>;
+  renderPreset(name: string, seed: number): Promise<RenderPresetJson>;
   measureDucking(): Promise<{ quietDb: number; duckedDb: number }>;
   measureMono(mono: boolean): Promise<number>;
   defineSfx(preset: unknown): void;
@@ -135,6 +144,8 @@ export function installAudioProbe(): void {
 export interface AudioPage {
   readonly page: Page;
   readonly consoleErrors: string[];
+  /** TAE9808 warnings (the worklet fell back to the main thread); the gate wants none. */
+  readonly workletWarnings: string[];
 }
 
 /** Opens the sound garden at 640×360 with the audio probe, and waits until `__toyart` is ready. */
@@ -142,14 +153,16 @@ export async function openSoundGarden(browser: Browser): Promise<AudioPage> {
   const page = await browser.newPage({ viewport: { width: 640, height: 360 } });
   page.setDefaultTimeout(120_000); // SwiftShader on a CI runner compiles shaders slowly
   const consoleErrors: string[] = [];
+  const workletWarnings: string[] = [];
   page.on("console", (m) => {
     if (m.type() === "error") consoleErrors.push(m.text());
+    if (m.text().includes("TAE9808")) workletWarnings.push(m.text());
   });
   page.on("pageerror", (error) => consoleErrors.push(`pageerror: ${error.message}`));
   await page.addInitScript(installAudioProbe);
   await page.goto(`${baseUrl}/?${SOUND_GARDEN_QUERY}`);
   await waitUntilReady(page, consoleErrors);
-  return { page, consoleErrors };
+  return { page, consoleErrors, workletWarnings };
 }
 
 /** `__toyart.audio.state()`. */

@@ -666,6 +666,7 @@ SFX Preset default 4, `STEAL_FADE_S` 0.01. Default priorities by bus: `voice` 20
 - Implementation note (B1, B2): in a `playRef` request, `playbackRate` is the pitch option; jitter and the Audio Feel's `pitchSemitones` apply on top.
 - Implementation note (B1): V8 boxes a fractional value (or −0) passed to an `AudioParam.value` setter, so the allocation gate uses whole-number positions and keeps every source off the listener's exact position.
 - Implementation note (Integration): the voice player builds its caption cues with `captionStartCue` and `captionEndCue` (§14.1).
+- Implementation note (review fix): `AudioStats` gains `sfxWorklet`, true while SFX Variants render through the offline AudioWorklet. It is false before the runtime loads, when `synthWorklet` is false, and after a fallback to the main thread (TAE9808). The sound sources expose it as `SoundSources.sfxWorklet`.
 
 ---
 
@@ -1423,7 +1424,8 @@ shipped, and plays it: the live "tweak a boing preset" demo), `audio.snapshot <n
 - Implementation note (D1): files beyond §16.3: `audio_wiring.ts`, `audio_impact_glue.ts`, `audio_lazy.ts`, `audio_lazy_types.ts`, `offline_measure.ts`, `sample_summary.ts`, `audio_test_kit.ts` and the PERF-05 gate `audio_glue_alloc_test.ts` (Listener pose, impact forwarding, the TAE9028 check and cue yaws; in `test:alloc`). The Audio Feel glue is in `audio_quality_glue.ts`.
 - Implementation note (D1): additions to `@toyart/audio`: `AudioRuntimeHandle.voiceYaw(id)`, the `onVoiceStart` runtime option and facade method, and the exported `AudioVoiceStart` type, which the glue needs for cue yaws and `recentPlays()`. `@toyart/engine` re-exports the audio public types and values: the Components, `BUS_NAMES`, `PLAY_BUS_NAMES`, `SURFACES`, `isSoundRef`, `parseSoundRef`, the SFX Preset types and the automation types.
 - Implementation note (D1, D2): automation lives at `window.__toyart.audio`. `AudioPlayRecord` is `{ key, bus, volumeDb, pitch, entity: number | null, time }`; `play` accepts Entity ids; `renderPreset` renders at 48 kHz; `measureDucking` and `measureMono` use an `OfflineAudioContext`.
-- Implementation note (D1): the `audio.sfx` patch merges deeply into objects; arrays, including `layers`, are replaced whole. The patch parser accepts single quotes.
+- Implementation note (D1, corrected in review): the `audio.sfx` patch (`mergeSfxPatch`) merges deeply into objects, and arrays of objects (such as `layers`) element by element: `{"layers":[{"pitch":{"startHz":300}}]}` changes only the first layer's start pitch, and layers past the patch's length are kept. Any other array, including number tuples such as `startHz: [200, 260]`, is replaced whole. A one-layer patch therefore cannot remove a preset's other layers; define a full preset with `game.audio.sfx.define` for that. The patch parser accepts single quotes.
+- Implementation note (review fix): `renderPreset` returns `{ hash, length, peak, path }` (`RenderPresetResult`), where `path` is `"worklet"` when the offline AudioWorklet rendered the samples and `"main"` on the main-thread fallback. It reads `stats().sfxWorklet` after the render, so a worklet that fails mid-render reports `"main"`.
 
 ---
 
@@ -1532,6 +1534,7 @@ test is meaningful; offline renders need no audio device.
 - Implementation note (Integration): `src/runtime/audio_runtime_sources_test.ts` runs Plugin "audio" with `@toyart/audio/runtime` and the real sound sources on the fake context. It covers a fallback SFX render through the delegating Systems, a Reverb Zone chosen from the Listener pose, an impact handed to the Resource, and `game.audio.sfx`. `test:alloc` gains `audio_alloc_test.ts` and `sound_sources_alloc_test.ts`.
 - Implementation note (B2): the sound sources' allocation gate found three things that box doubles: a fractional argument to a non-inlined call, an imported constant used in per-Frame arithmetic, and a read of `currentTime` that is never used. The code avoids them with typed-array scratch values, module-private constants and calls only when a value changes.
 - Implementation note (D2): the preset hash fixture is `apps/sandbox/e2e/sfx_preset_hashes.json` (seed 7 at 48 kHz, hash and length), written by `sfx_preset_hashes.ts`; a test checks it is current. Shared e2e helpers are `audio_page.ts` (Chromium flags, an `AudioContext` counter and a visibility fake) and the pure `audio_plays.ts`.
+- Implementation note (review fix): the fallback renders with the same `renderSfx` as the hash fixture, so equal hashes alone would pass with a worklet that never loads (a 404 on the processor file, a wrong MIME type, a CSP block). The `renderPreset` step of `audio.e2e.ts` therefore also requires `path === "worklet"` for both renders of every preset, and the run fails on any TAE9808 warning in the console (`AudioPage.workletWarnings`).
 - Implementation note (Integration): measured on the final merge: `measureDucking` gives −15.70 dB quiet and −21.70 dB ducked; each 3 m drop is about 4 dB louder than its 1 m drop; the 60 s heap check grows the heap by 690 KB.
 
 ---

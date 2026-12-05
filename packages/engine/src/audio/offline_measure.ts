@@ -100,6 +100,7 @@ function noSources(): SoundSources {
     handleImpacts() {},
     reverbName: "feel",
     cachedVariants: 0,
+    sfxWorklet: false,
     dispose() {},
   };
 }

@@ -62,6 +62,7 @@ export function stubSources(
       handleImpacts: () => {},
       reverbName: "feel",
       cachedVariants: 0,
+      sfxWorklet: false,
       dispose: () => {},
     };
     return sources;

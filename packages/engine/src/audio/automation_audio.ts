@@ -43,6 +43,21 @@ export interface AudioPlayRecord {
 /** `play` options as JSON: `entity` is an Entity id. */
 export type AutomationPlayOptions = Omit<PlayOptions, "entity"> & { readonly entity?: number };
 
+/** What `__toyart.audio.renderPreset` returns: the sample summary and the path that rendered. */
+export interface RenderPresetResult {
+  /** FNV-1a hash of the samples. */
+  readonly hash: string;
+  /** Sample count. */
+  readonly length: number;
+  /** Largest absolute sample. */
+  readonly peak: number;
+  /**
+   * `"worklet"` when the offline AudioWorklet rendered it; `"main"` on the main-thread fallback
+   * (`synthWorklet` false, or the worklet failed: TAE9808). The e2e gate requires `"worklet"`.
+   */
+  readonly path: "worklet" | "main";
+}
+
 /** `__toyart.audio` (M14 §16.4). */
 export interface AudioAutomation {
   /** `game.audio.state`. */
@@ -53,8 +68,8 @@ export interface AudioAutomation {
   recentPlays(): readonly AudioPlayRecord[];
   /** `game.audio.play`; returns the SoundId (0 = not played). */
   play(ref: string, options?: AutomationPlayOptions): number;
-  /** Offline worklet render of a preset at 48 kHz: FNV-1a hash, length and peak. */
-  renderPreset(name: string, seed: number): Promise<{ hash: string; length: number; peak: number }>;
+  /** Offline worklet render of a preset at 48 kHz: FNV-1a hash, length, peak and render path. */
+  renderPreset(name: string, seed: number): Promise<RenderPresetResult>;
   /** The §5.3 offline ducking measurement: RMS before and during the duck, dB. */
   measureDucking(): Promise<{ quietDb: number; duckedDb: number }>;
   /** Offline render of a hard-left source with mono on or off: max |L − R|. */
@@ -135,7 +150,9 @@ export function createAudioAutomation(
       renderPreset: (name, seed) =>
         guard("audio.renderPreset", async () => {
           const samples = await audio.sfx.render(name, { seed, sampleRate: 48000 });
-          return (await loadAudioLazy()).summarizeSamples(samples);
+          // Read after the render: a worklet failure mid-render falls back and clears the flag.
+          const path: RenderPresetResult["path"] = audio.stats().sfxWorklet ? "worklet" : "main";
+          return { ...(await loadAudioLazy()).summarizeSamples(samples), path };
         }),
       measureDucking: () =>
         guard("audio.measureDucking", async () => (await loadAudioLazy()).measureDucking()),
