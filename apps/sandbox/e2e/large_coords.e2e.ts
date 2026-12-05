@@ -4,12 +4,13 @@
  * server, as `critical.e2e.ts` starts them). Two tab-scoped guests open the sandbox Open World
  * (`level.open-world`) and share its Open World Room. Then:
  *
- * 1. At the origin: page A's character rests, two idle captures 0.5 s apart give the reference
- *    difference (wind sway and dust keep moving).
+ * 1. At the origin: page A's character rests, two idle captures 0.5 s of simulation (30 Ticks)
+ *    apart give the reference difference (wind sway and dust keep moving).
  * 2. For 20 km and 1,000 km: both pages teleport there (`openWorld.teleport`, B 4 m beside A) and
- *    settle. The Floating Origin is a multiple of 1024 m within 1 km of the Player (Recenter);
- *    A's resting character varies in y by less than 1 mm over 2 s (physics stable); two idle
- *    captures 0.5 s apart differ by less than the M03 noise thresholds, or not more than at the
+ *    settle, then both characters land and B's Remote Copy on A rests (grounded and still for 30
+ *    Ticks). The Floating Origin is a multiple of 1024 m within 1 km of the Player (Recenter);
+ *    A's resting character varies in y by less than 1 mm over 120 Ticks (physics stable); two idle
+ *    captures 30 Ticks apart differ by less than the M03 noise thresholds, or not more than at the
  *    origin (no jitter); the ring centre is `chunkKeyOf` the Player's position and that Chunk is
  *    simulated; B sees A's Remote Copy within 2 mm of A's own position.
  *
@@ -21,7 +22,13 @@
 import { assert, assertEquals } from "@std/assert";
 import type { Browser, BrowserContext, Page } from "playwright";
 import { findFreePort } from "../../../tools/server/smoke_checks.ts";
-import { compareImages, type DiffResult } from "../../../tools/visual/compare_images.ts";
+import {
+  compareImages,
+  type DiffResult,
+  type RgbaImage,
+} from "../../../tools/visual/compare_images.ts";
+import { diffImage } from "../../../tools/visual/diff_image.ts";
+import { writePng } from "../../../tools/visual/png_encode.ts";
 import { readVisualManifest } from "../../../tools/visual/visual_manifest.ts";
 import { type NetTrace, traceNet, traceSocketCloses } from "./net_trace.ts";
 import {
@@ -39,14 +46,20 @@ import {
 import { capturePixels, launchSwiftShader } from "./sandbox_page.ts";
 import { createTempRoots, type DevHost, startDevHost, startVite } from "./server_harness.ts";
 import { openRoomsPage, type RoomsPage, roomState, waitForRoom } from "./rooms_page.ts";
+import { restSpread, TICKS_PER_SECOND, waitForRest, waitTicks } from "./simulation_waits.ts";
 
 const manifest = await readVisualManifest(new URL("../baselines/manifest.json", import.meta.url));
 
 /** The distances of QA-18, m. */
 const DISTANCES_M = [20_000, 1_000_000];
-/** A resting character's y may vary by less than this over {@link REST_SAMPLE_MS}, m. */
+/** A resting character's y may vary by less than this over {@link REST_SAMPLE_TICKS}, m. */
 const REST_TOLERANCE_M = 0.001;
-const REST_SAMPLE_MS = 2_000;
+/** The physics stability window: 2 s of simulation (not wall time: a slow page drops Ticks). */
+const REST_SAMPLE_TICKS = 2 * TICKS_PER_SECOND;
+/** The idle captures are 0.5 s of simulation apart, so wind sway moves alike at every distance. */
+const IDLE_TICKS = TICKS_PER_SECOND / 2;
+/** Where a failed idle comparison saves its captures. */
+const OUT_DIR = new URL("./out/large-coords/", import.meta.url);
 /** B's Remote Copy of A must be this close to A's own position, m. */
 const REMOTE_TOLERANCE_M = 0.002;
 /** Capture size for the jitter check (small: SwiftShader shares the CPU with the DevHost). */
@@ -59,45 +72,57 @@ async function setupPage(context: BrowserContext): Promise<void> {
   await traceSocketCloses(context);
 }
 
-/** Waits until the own character's y changes by less than 1 mm over 0.5 s (it landed). */
-async function waitForRest(page: Page, who: string, timeoutMs = 20_000): Promise<void> {
-  const deadline = Date.now() + timeoutMs;
-  let last = (await ownPosition(page)).y;
-  while (Date.now() < deadline) {
-    await page.waitForTimeout(500);
-    const y = (await ownPosition(page)).y;
-    if (Math.abs(y - last) < REST_TOLERANCE_M) return;
-    last = y;
-  }
-  throw new Error(`${who}'s character did not come to rest within ${timeoutMs} ms`);
+/** Two idle captures and their comparison. */
+interface IdleDifference {
+  readonly diff: DiffResult;
+  readonly first: RgbaImage;
+  readonly second: RgbaImage;
+  /** `openWorld.stats()` and generation stats before the first and after the second capture. */
+  readonly before: unknown;
+  readonly after: unknown;
 }
 
-/** Max − min of the own character's y over {@link REST_SAMPLE_MS}, sampled every animation frame. */
-function restSpread(page: Page): Promise<number> {
-  return page.evaluate((sampleMs) =>
-    new Promise<number>((resolve) => {
-      const toyart = (globalThis as unknown as OpenWorldGlobals).__toyart!;
-      const [id] = toyart.find({ with: ["playerInput", "transform", "characterController"] });
-      let min = Infinity;
-      let max = -Infinity;
-      const end = performance.now() + sampleMs;
-      const sample = () => {
-        const { position } = toyart.get(id, "transform") as { position: { y: number } };
-        min = Math.min(min, position.y);
-        max = Math.max(max, position.y);
-        if (performance.now() < end) requestAnimationFrame(sample);
-        else resolve(max - min);
-      };
-      requestAnimationFrame(sample);
-    }), REST_SAMPLE_MS);
+/** Streaming and generation state around the idle captures (saved with them on a failure). */
+function idleState(page: Page): Promise<unknown> {
+  return page.evaluate(() => {
+    // deno-lint-ignore no-window
+    const toyart = window.__toyart!;
+    const [id] = toyart.find({ with: ["playerInput", "transform", "characterController"] });
+    return {
+      tick: toyart.state().tick,
+      openWorld: toyart.openWorld!.stats(),
+      generation: toyart.generation.stats(),
+      own: toyart.get(id, "transform"),
+      characterState: toyart.get(id, "characterState") ?? null,
+    };
+  });
 }
 
-/** Two idle captures 0.5 s apart, compared with the M03 thresholds. */
-async function idleDifference(page: Page): Promise<DiffResult> {
+/** Two idle captures {@link IDLE_TICKS} Ticks apart, compared with the M03 thresholds. */
+async function idleDifference(page: Page): Promise<IdleDifference> {
+  const before = await idleState(page);
   const first = await capturePixels(page, CAPTURE);
-  await page.waitForTimeout(500);
+  await waitTicks(page, IDLE_TICKS);
   const second = await capturePixels(page, CAPTURE);
-  return await compareImages(first, second, manifest.thresholds);
+  const after = await idleState(page);
+  const diff = await compareImages(first, second, manifest.thresholds);
+  return { diff, first, second, before, after };
+}
+
+/**
+ * Saves both captures, the diff image and the state around them under
+ * `apps/sandbox/e2e/out/large-coords/<label>/` (uploaded by CI's `large-coords` shard).
+ */
+async function saveIdleDifference(label: string, idle: IdleDifference): Promise<string> {
+  const dir = new URL(`${label.replace(/\W+/g, "-")}/`, OUT_DIR);
+  await Deno.mkdir(dir, { recursive: true });
+  await writePng(new URL("first.png", dir), idle.first);
+  await writePng(new URL("second.png", dir), idle.second);
+  await writePng(new URL("diff.png", dir), diffImage(idle.first, idle.diff, manifest.thresholds));
+  const { deltaE: _, ...numbers } = idle.diff;
+  const state = { diff: numbers, before: idle.before, after: idle.after };
+  await Deno.writeTextFile(new URL("state.json", dir), JSON.stringify(state, null, 2) + "\n");
+  return decodeURIComponent(dir.pathname);
 }
 
 /** B's Remote Copy of A's Player Character, as a World Position. */
@@ -124,8 +149,8 @@ async function checkDistance(
   a: Page,
   b: Page,
   distance: number,
-  playerA: number,
-  originDiff: DiffResult,
+  players: { readonly a: number; readonly b: number },
+  origin: IdleDifference,
 ): Promise<void> {
   const label = `${distance / 1000} km`;
   const target = { x: distance + 32, y: 30, z: distance + 32 };
@@ -138,9 +163,11 @@ async function checkDistance(
   }
   await settle(a);
   await settle(b);
-  await waitForRest(a, `${label} A`);
+  // Settled is not landed: on a slow page the characters still fall from 30 m for seconds.
+  await waitForRest(a, `${label} A`, { kind: "own" });
   // B lands 4 m away in A's view: still falling, it would move between the idle captures.
-  await waitForRest(b, `${label} B`);
+  await waitForRest(b, `${label} B`, { kind: "own" });
+  await waitForRest(a, `${label} B's Remote Copy on A`, { kind: "remote", owner: players.b });
 
   const position = await ownPosition(a);
   const stats = await openWorldStats(a);
@@ -154,8 +181,12 @@ async function checkDistance(
   }
   assertEquals(stats.origin.y, 0, `${label}: origin.y`);
 
-  const spread = await restSpread(a);
-  assert(spread < REST_TOLERANCE_M, `${label}: resting y varied by ${spread} m over 2 s`);
+  const rest = await restSpread(a, REST_SAMPLE_TICKS);
+  assert(
+    rest.grounded && rest.spread < REST_TOLERANCE_M,
+    `${label}: resting y varied by ${rest.spread} m over ${REST_SAMPLE_TICKS} Ticks ` +
+      `(${rest.frames} Frames, grounded throughout: ${rest.grounded})`,
+  );
 
   const center = await a.evaluate(() =>
     (globalThis as unknown as OpenWorldGlobals).__toyart!.openWorld!.center
@@ -171,15 +202,19 @@ async function checkDistance(
     `${label}: ${JSON.stringify(chunk)}`,
   );
 
-  const diff = await idleDifference(a);
-  assert(
-    diff.pass || diff.meanDeltaE <= originDiff.meanDeltaE * 1.5 + 1e-4,
-    `${label}: idle captures differ (${diff.failure}, mean ΔE ${diff.meanDeltaE}, at the ` +
-      `origin ${originDiff.meanDeltaE})`,
-  );
+  const idle = await idleDifference(a);
+  const { diff } = idle;
+  if (!(diff.pass || diff.meanDeltaE <= origin.diff.meanDeltaE * 1.5 + 1e-4)) {
+    await saveIdleDifference("origin", origin);
+    const saved = await saveIdleDifference(label, idle);
+    throw new Error(
+      `${label}: idle captures differ (${diff.failure}, mean ΔE ${diff.meanDeltaE}, at the ` +
+        `origin ${origin.diff.meanDeltaE}); captures and state in ${saved}`,
+    );
+  }
 
   const own = await ownPosition(a);
-  const copy = await remoteCopyPosition(b, playerA);
+  const copy = await remoteCopyPosition(b, players.a);
   const gap = Math.hypot(copy.x - own.x, copy.y - own.y, copy.z - own.z);
   assert(gap <= REMOTE_TOLERANCE_M, `${label}: B's Remote Copy of A is ${gap} m from A`);
 }
@@ -208,14 +243,17 @@ Deno.test({
       }
       const [a, b] = pages;
       assertEquals((await roomState(a.page)).roomId, (await roomState(b.page)).roomId);
-      const playerA = (await roomState(a.page)).playerId!;
+      const players = {
+        a: (await roomState(a.page)).playerId!,
+        b: (await roomState(b.page)).playerId!,
+      };
       await settle(a.page);
       await settle(b.page);
       // Only A: both spawn at the Level's spawn point, where B may stand on A and never rest to 1 mm.
-      await waitForRest(a.page, "origin A");
-      const originDiff = await idleDifference(a.page);
+      await waitForRest(a.page, "origin A", { kind: "own" });
+      const origin = await idleDifference(a.page);
       for (const distance of DISTANCES_M) {
-        await checkDistance(a.page, b.page, distance, playerA, originDiff);
+        await checkDistance(a.page, b.page, distance, players, origin);
       }
       for (const page of pages) {
         assertEquals(
