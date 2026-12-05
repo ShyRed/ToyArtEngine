@@ -3,11 +3,11 @@ import { normalizeBundle, WORKLET_HEADER } from "./bundle_worklet.ts";
 
 Deno.test("normalizeBundle uses LF, strips absolute paths and adds the header", () => {
   const raw =
-    "// D:/Work/repo/packages/a.ts\r\nconst x = 1;\r\n// file:///D:/Work/repo/b.ts\r\n\r\n";
-  const out = normalizeBundle(raw, "D:/Work/repo");
+    "// C:/src/repo/packages/a.ts\r\nconst x = 1;\r\n// file:///C:/src/repo/b.ts\r\n\r\n";
+  const out = normalizeBundle(raw, "C:/src/repo");
   assert(out.startsWith(WORKLET_HEADER));
   assert(!out.includes("\r"));
-  assert(!out.includes("D:/Work"));
+  assert(!out.includes("C:/src"));
   assertStringIncludes(out, "// packages/a.ts\nconst x = 1;\n// b.ts\n");
   assert(out.endsWith(";\n// b.ts\n"));
 });
