@@ -13,6 +13,7 @@ import * as runtimeModule from "@toyart/audio/runtime";
 import { createFakeLifecycleEnvironment } from "@toyart/audio/testing";
 import { createGame } from "../create_game.ts";
 import { resolveGameAudioOptions } from "../resolve_options.ts";
+import { AudioGlue } from "./audio_wiring.ts";
 import { defineProject } from "../project.ts";
 import type { SfxPreset } from "@toyart/procgen";
 
@@ -151,4 +152,41 @@ Deno.test("TAE9028 warns once per impactSound Entity whose collider has no impac
     game.stop();
   }
   assertEquals(logs.records.filter((record) => record.code === "TAE9028").length, 1);
+});
+
+Deno.test("a rejected runtime import makes audio unavailable: ready and preload settle", async () => {
+  const environment = createFakeLifecycleEnvironment();
+  const game = createGame({
+    container: "#game",
+    settings: { storage: "memory" },
+    audio: { environment, synthWorklet: false },
+  });
+  const logs = captureLogs();
+  try {
+    const audio = game.world.resource("audio") as AudioResource;
+    const loop = audio.play("sfx.boing", { loop: true });
+    assert(audio.isPlaying(loop), "the loop is pending");
+    const preload = audio.preload(["sfx.boing"]);
+    environment.gesture();
+    assertEquals(audio.state, "starting");
+    new AudioGlue("browser").startRuntime(
+      game.world,
+      () => Promise.reject(new Error("chunk gone")),
+    );
+    await audio.ready;
+    await preload;
+    assertEquals(audio.state, "unavailable");
+    assertEquals(audio.available, false);
+    assertEquals(audio.isPlaying(loop), false, "pending loops are dropped");
+    assertEquals(audio.play("sfx.boing"), 0);
+    assertEquals(audio.play("sfx.boing"), 0);
+    const unavailable = logs.records.filter((record) => record.code === "TAE9801");
+    assertEquals(unavailable.length, 1, "TAE9801 once");
+    assert(unavailable[0].message.includes("chunk gone"), unavailable[0].message);
+    environment.gesture();
+    assertEquals(audio.state, "unavailable", "gestures no longer unlock");
+  } finally {
+    logs.dispose();
+    game.stop();
+  }
 });

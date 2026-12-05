@@ -7,7 +7,7 @@
  * @module
  */
 
-import { assertEquals } from "@std/assert";
+import { assert, assertEquals } from "@std/assert";
 import type { CaptionCue } from "@toyart/audio";
 import { CaptionRouter } from "./audio_ui_glue.ts";
 import { recordingCaptionUi } from "./audio_test_kit.ts";
@@ -115,4 +115,21 @@ Deno.test("tracked indicators turn with their voice and stop when it ends", () =
   captions.handle(cue({ id: 13, yaw: 0, indicate: true }));
   captions.setSoundCues(false);
   assertEquals(captions.trackedCues, 0, "switching sound cues off forgets the indicators");
+});
+
+Deno.test("a full tracker keeps the loop and its end cue always ends the indicator", () => {
+  const { captions, record } = router({ cues: true });
+  captions.handle(cue({ id: 20, yaw: 0, indicate: true, durationS: Infinity }));
+  for (let id = 21; id <= 28; id++) captions.handle(cue({ id, yaw: 0, indicate: true }));
+  assertEquals(captions.trackedCues, 8);
+  const yaws: number[] = [];
+  captions.updateYaws({ voiceYaw: (id) => (yaws.push(id), 0) });
+  assert(yaws.includes(20), "the loop is still tracked: its indicator keeps turning");
+  assert(yaws.includes(28));
+  captions.handle(cue({ id: 20, durationS: 0 }));
+  assertEquals(record.calls.at(-1), "soundCues.end 20");
+  assertEquals(captions.trackedCues, 7);
+  // An id no longer tracked (evicted) still ends: the widget may show it.
+  captions.handle(cue({ id: 21, durationS: 0 }));
+  assertEquals(record.calls.at(-1), "soundCues.end 21");
 });
