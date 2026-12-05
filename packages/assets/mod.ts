@@ -9,8 +9,11 @@
  * - Sources (HTTP, Deno files) and the dev content-change channel; the Vite content plugin lives in
  *   the separate subpath `@toyart/assets/vite`.
  *
+ * - Audio Assets (M14 §4.2): the `audio` type, alternates, audio meta and `import.audio`; loaders
+ *   may pick an alternate file with `selectFile`.
+ *
  * Imports only `@toyart/core` (three-free, D9). The binding API contract is
- * docs/architecture/m04-runtime-api.md §3 and §10.
+ * docs/architecture/m04-runtime-api.md §3 and §10 (audio: m14-runtime-api.md §4).
  *
  * @module
  */
@@ -49,12 +52,27 @@ export { loadDocument } from "./src/documents/load_document.ts";
 export type {
   AssetManifestDocument,
   AssetManifestEntry,
+  AudioAlternate,
+  AudioImportBlock,
+  AudioImportBus,
+  AudioImportSettings,
+  AudioMeta,
+  AudioMime,
   MeshImportSettings,
   MeshMeta,
   TextureImportSettings,
   TextureMeta,
 } from "./src/manifest/manifest_format.ts";
-export { assetManifestFormat, MANIFEST_FILE_PATTERN } from "./src/manifest/manifest_format.ts";
+export {
+  assetManifestFormat,
+  assetManifestV1ToV2,
+  MANIFEST_FILE_PATTERN,
+} from "./src/manifest/manifest_format.ts";
+export {
+  AUDIO_IMPORT_KEYS,
+  AUDIO_MIMES,
+  audioImportSettingsProblems,
+} from "./src/manifest/audio_settings.ts";
 export type { AssetManifestView } from "./src/manifest/manifest_view.ts";
 export type { AssetSidecarDocument } from "./src/manifest/sidecar_format.ts";
 export { assetSidecarFormat, sidecarFileOf } from "./src/manifest/sidecar_format.ts";

@@ -1,0 +1,53 @@
+{
+  "type": "assetManifest",
+  "formatVersion": 1,
+  "assets": {
+    "anim.windup-toy": {
+      "type": "animationGraph",
+      "deps": [
+        "mesh.char-windup-toy"
+      ],
+      "file": "anim/windup-toy.animgraph.json",
+      "hash": "sha256-b89c95bd076e117732b5b02afe30c557fbf54b5157826c631e1c1efc655d4d27",
+      "size": 2652
+    },
+    "level.assets-demo": {
+      "type": "level",
+      "aliases": [
+        "level.old-assets-demo"
+      ],
+      "deps": [
+        "prefab.toy-crate"
+      ],
+      "file": "levels/assets-demo.level.json",
+      "hash": "sha256-499ae1914191cfc19574a87cf6dfc4957663f2ad63f5da86843505c17bec429e",
+      "links": [
+        "level.net-yard"
+      ],
+      "size": 6004
+    },
+    "texture.felt-dots": {
+      "type": "texture",
+      "deps": [],
+      "file": "imported/texture.felt-dots.ktx2",
+      "hash": "sha256-bd86f3768fb4a27c3b3a95119e849a324f73c457d7af2ef81d59b05cb9e63653",
+      "import": {
+        "mipmaps": true,
+        "usage": "color"
+      },
+      "meta": {
+        "colorSpace": "srgb",
+        "format": "ktx2-etc1s",
+        "height": 256,
+        "mipmaps": true,
+        "width": 256
+      },
+      "size": 6591,
+      "source": {
+        "file": "source/felt-dots.png",
+        "hash": "sha256-fe7f4cd93d4acaafe8d6676eb466ca2fd58b633723f8c9aa18f01d2210e2cb4b"
+      }
+    }
+  },
+  "importer": 2
+}

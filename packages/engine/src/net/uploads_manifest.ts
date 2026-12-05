@@ -42,8 +42,9 @@ export async function mergeUploadsManifest(
 ): Promise<boolean> {
   const client = net.projectAssets(projectId);
   try {
-    // The uploads manifest has the AssetManifestDocument shape (net imports only core).
-    const manifest: AssetManifestDocument = await client.manifest();
+    // The uploads manifest has the AssetManifestDocument shape (net imports only core); the server
+    // writes format 1, which the registry migrates to 2 (identity, M14 §4.2).
+    const manifest = await client.manifest() as unknown as AssetManifestDocument;
     assets.mergeManifest(manifest, uploadsSource(client, projectId));
     return true;
   } catch (error) {

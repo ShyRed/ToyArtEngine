@@ -107,7 +107,8 @@ export type AssetTypeName =
   | "animationGraph"
   | "data"
   | "dataTable"
-  | "recipe";
+  | "recipe"
+  | "audio";
 /** One of a fixed set of strings. */
 export interface EnumField<V extends string = string> extends FieldBase {
   readonly kind: "enum";

@@ -94,7 +94,7 @@ Deno.test("the server's uploads manifest validates; an invalid one is TAE7011", 
   const bb = "bb".repeat(32);
   registry.mergeManifest({
     type: "assetManifest",
-    formatVersion: 1,
+    formatVersion: 2,
     importer: 0,
     assets: {
       "mesh.a": {

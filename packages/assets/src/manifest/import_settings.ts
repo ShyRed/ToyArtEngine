@@ -6,6 +6,12 @@
  */
 
 import { field } from "@toyart/core";
+import { type AudioImportSettings, audioImportSettingsField } from "./audio_settings.ts";
+
+/** Audio import settings as they appear under `import` (M14 §4.2): `{ audio: { ... } }`. */
+export interface AudioImportBlock {
+  readonly audio: AudioImportSettings;
+}
 
 /** Mesh import settings. */
 export interface MeshImportSettings {
@@ -23,7 +29,7 @@ export interface TextureImportSettings {
 }
 
 /**
- * Internal: the field schema of an `import` object. Mesh and texture settings share one object
+ * Internal: the field schema of an `import` object. Mesh, texture and audio settings share one object
  * whose keys are all optional; the formats' `validate` checks that the keys fit the Asset's type.
  */
 export function importSettingsField() {
@@ -40,5 +46,8 @@ export function importSettingsField() {
       }),
     ),
     mipmaps: field.optional(field.boolean({ default: true, doc: "Texture: generate mipmaps." })),
-  }, { doc: "Import settings (mesh: compression, textures; texture: usage, mipmaps)." });
+    audio: field.optional(audioImportSettingsField()),
+  }, {
+    doc: "Import settings (mesh: compression, textures; texture: usage, mipmaps; audio: audio).",
+  });
 }

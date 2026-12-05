@@ -9,6 +9,7 @@ import { assert, assertEquals, assertThrows } from "@std/assert";
 import { isToyArtError, ToyArtError } from "@toyart/core";
 import {
   asset,
+  ASSET_EXTENSIONS,
   ASSET_ID_PREFIX,
   ASSET_TYPES,
   assetIdFromFile,
@@ -61,4 +62,17 @@ Deno.test("assetIdFromFile derives the ID from the type and the file stem", () =
   assertEquals(assetIdFromFile("felt-dots.png"), "texture.felt-dots");
   assertEquals(assetIdFromFile("levels\\shelf-one.level.json"), "level.shelf-one");
   assertEquals(assetIdFromFile("notes.txt"), null);
+});
+
+Deno.test("audio Assets (M14 §4.2): prefix audio, .ogg .mp3 .wav sources, sfx and feel are no prefixes", () => {
+  assert(ASSET_TYPES.includes("audio"));
+  assertEquals(ASSET_ID_PREFIX.audio, "audio");
+  assertEquals(ASSET_EXTENSIONS.audio, [".ogg", ".mp3", ".wav"]);
+  assert(isAssetId("audio.garden-bed"));
+  assertEquals(assetTypeOf("audio.garden-bed"), "audio");
+  assert(!isAssetId("sfx.boing"));
+  assert(!isAssetId("feel.jump"));
+  assertEquals(assetIdFromFile("source/audio/Garden Bed.ogg"), "audio.garden-bed");
+  assertEquals(assetIdFromFile("squeak.mp3"), "audio.squeak");
+  assertEquals(assetIdFromFile("squeak.WAV"), "audio.squeak");
 });

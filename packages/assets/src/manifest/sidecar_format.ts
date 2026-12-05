@@ -10,6 +10,7 @@ import type { AssetId } from "../asset_id.ts";
 import { defineDocumentFormat, type DocumentFormat } from "../documents/document_format.ts";
 import type { DocumentEnvelope } from "../documents/envelope.ts";
 import {
+  type AudioImportBlock,
   importSettingsField,
   type MeshImportSettings,
   type TextureImportSettings,
@@ -24,8 +25,8 @@ export interface AssetSidecarDocument extends DocumentEnvelope {
   readonly asset: AssetId;
   /** Former IDs after a deliberate rename (move the old `asset` value here); they keep resolving (TAE7013). */
   readonly aliases?: readonly AssetId[];
-  /** Import settings; absent = defaults (§10.3 MeshImportSettings / TextureImportSettings). */
-  readonly import?: Partial<MeshImportSettings> | Partial<TextureImportSettings>;
+  /** Import settings; absent = defaults (§10.3 MeshImportSettings / TextureImportSettings; audio: `{ audio }`, M14 §4.2). */
+  readonly import?: Partial<MeshImportSettings> | Partial<TextureImportSettings> | AudioImportBlock;
 }
 
 /** The `assetSidecar` format (v1). */

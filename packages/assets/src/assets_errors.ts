@@ -36,7 +36,7 @@ export const assetsErrorTemplates = {
     level: "error",
     what: (p) => `"${p.id}" is not an Asset ID.`,
     why: () =>
-      "An Asset ID is <prefix>.<kebab-name> (at most 96 characters) with one of the prefixes mesh, texture, level, prefab, anim, data.",
+      "An Asset ID is <prefix>.<kebab-name> (at most 96 characters) with one of the prefixes mesh, texture, level, prefab, anim, data, table, recipe, audio.",
     fix: (p) => p.suggestion === "" ? 'Write it like "mesh.toy-car".' : `Use "${p.suggestion}".`,
   }),
   assetLoadFailed: errorTemplate<{ id: string; file: string; cause: string }>()({

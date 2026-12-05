@@ -11,6 +11,7 @@
 import type { ValidationProblem } from "@toyart/core";
 import { type AssetType, assetTypeOf, isAssetId } from "../asset_id.ts";
 import { CONTENT_HASH_PATTERN } from "../content_hash.ts";
+import { audioImportSettingsProblems } from "./audio_settings.ts";
 
 /** The manifest `file` rule (no absolute paths, no "..", no scheme, lower case). */
 export const MANIFEST_FILE_PATTERN: RegExp = /^(?!\/)(?!.*\.\.)[a-z0-9._/-]+$/;
@@ -19,13 +20,18 @@ export const MANIFEST_FILE_PATTERN: RegExp = /^(?!\/)(?!.*\.\.)[a-z0-9._/-]+$/;
 const IMPORT_KEYS: Readonly<Partial<Record<AssetType, readonly string[]>>> = {
   mesh: ["compression", "textures"],
   texture: ["usage", "mipmaps"],
+  audio: ["audio"],
 };
 
 /** Meta keys per asset type (all required when `meta` is present). */
 const META_KEYS: Readonly<Partial<Record<AssetType, readonly string[]>>> = {
   mesh: ["bounds", "triangles", "skinned", "bones", "clips", "morphs", "materials"],
   texture: ["width", "height", "colorSpace", "mipmaps", "format"],
+  audio: ["mime", "durationS", "sampleRate", "channels"],
 };
+
+/** Asset types whose sources carry a sidecar. */
+const SIDECAR_TYPES: readonly AssetType[] = ["mesh", "texture", "audio"];
 
 /** Keys present in `value` (an object) that `allowed` does not list, and allowed keys it lacks. */
 function keyProblems(
@@ -65,7 +71,35 @@ export function checkImportSettings(
   }
   if (typeof settings === "object" && settings !== null) {
     keyProblems(settings as Record<string, unknown>, keys, false, path, `${type} import`, problems);
+    const audio = (settings as Record<string, unknown>).audio;
+    if (type === "audio" && audio !== undefined) {
+      problems.push(...audioImportSettingsProblems(audio, `${path}.audio`));
+    }
   }
+}
+
+/** `alternates`: audio entries only; each a listable file with a hash, none equal to `file`. */
+function checkAlternates(
+  type: AssetType | null,
+  entry: EntryView,
+  path: string,
+  problems: ValidationProblem[],
+): void {
+  if (entry.alternates === undefined) return;
+  if (type !== "audio") {
+    problems.push({ path, message: `${type ?? "unknown"} Assets have no alternates` });
+    return;
+  }
+  const files = new Set<unknown>([entry.file]);
+  entry.alternates.forEach((alternate, index) => {
+    const at = `${path}[${index}]`;
+    checkFile(alternate?.file, `${at}.file`, problems);
+    checkHash(alternate?.hash, `${at}.hash`, problems);
+    if (files.has(alternate?.file)) {
+      problems.push({ path: `${at}.file`, message: "names the file of another encoding" });
+    }
+    files.add(alternate?.file);
+  });
 }
 
 /** A list of Asset IDs: every item a valid ID, none equal to `self`. */
@@ -117,6 +151,7 @@ interface EntryView {
   readonly import?: unknown;
   readonly source?: { readonly file?: unknown; readonly hash?: unknown };
   readonly meta?: Readonly<Record<string, unknown>>;
+  readonly alternates?: readonly { readonly file?: unknown; readonly hash?: unknown }[];
 }
 
 /** Checks of one entry `assets[id]`. */
@@ -138,6 +173,7 @@ function checkEntry(id: string, entry: EntryView, problems: ValidationProblem[])
   checkIdList(entry.aliases, id, `${path}.aliases`, problems);
   const type = entry.type ?? prefixType;
   checkImportSettings(type, entry.import, `${path}.import`, problems);
+  checkAlternates(type, entry, `${path}.alternates`, problems);
   if (entry.source !== undefined) {
     checkFile(entry.source.file, `${path}.source.file`, problems);
     checkHash(entry.source.hash, `${path}.source.hash`, problems);
@@ -194,10 +230,10 @@ export function checkSidecarBody(
   const type = assetTypeOf(asset);
   if (type === null) {
     problems.push({ path: "asset", message: `${JSON.stringify(body.asset)} is not an Asset ID` });
-  } else if (type !== "mesh" && type !== "texture") {
+  } else if (!SIDECAR_TYPES.includes(type)) {
     problems.push({
       path: "asset",
-      message: `sidecars are for mesh and texture sources, not ${type}`,
+      message: `sidecars are for mesh, texture and audio sources, not ${type}`,
     });
   }
   checkIdList(body.aliases, asset, "aliases", problems);

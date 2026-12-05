@@ -54,7 +54,7 @@ export function buildManifest(
   return {
     ...(schema === null ? {} : { $schema: schema }),
     type: "assetManifest",
-    formatVersion: 1,
+    formatVersion: 2,
     importer: IMPORTER_VERSION,
     assets,
   } as AssetManifestDocument;

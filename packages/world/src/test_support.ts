@@ -142,7 +142,7 @@ export async function manifestFor(
       deps: depsOf(parsed),
     };
   }
-  return { type: "assetManifest", formatVersion: 1, importer: 1, assets: { ...assets, ...extra } };
+  return { type: "assetManifest", formatVersion: 2, importer: 1, assets: { ...assets, ...extra } };
 }
 
 /** JSON.parse, or {} for text that is not JSON. */
