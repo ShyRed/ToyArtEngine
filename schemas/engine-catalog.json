@@ -332,6 +332,18 @@
     {
       "authored": true,
       "behavior": false,
+      "doc": "An area's background: a looping bed plus random one-shots around the listener.",
+      "formerNames": [],
+      "name": "ambienceZone",
+      "persist": true,
+      "plugin": "audio",
+      "schema": "components/ambienceZone.schema.json",
+      "version": 1,
+      "visual": false
+    },
+    {
+      "authored": true,
+      "behavior": false,
       "doc": "Plays an Animation Graph on this Entity's skinned model: states, blends, events, morphs; evaluated per Tick into animatorPose.",
       "formerNames": [],
       "name": "animator",
@@ -362,6 +374,30 @@
       "persist": true,
       "plugin": "world",
       "schema": "components/atSpawnPoint.schema.json",
+      "version": 1,
+      "visual": false
+    },
+    {
+      "authored": true,
+      "behavior": false,
+      "doc": "Hears for the Player: the listener sits at this Entity (oriented by the camera).",
+      "formerNames": [],
+      "name": "audioListener",
+      "persist": true,
+      "plugin": "audio",
+      "schema": "components/audioListener.schema.json",
+      "version": 1,
+      "visual": false
+    },
+    {
+      "authored": true,
+      "behavior": false,
+      "doc": "Plays a sound at this Entity: an ambient loop, a machine hum, a music box.",
+      "formerNames": [],
+      "name": "audioSource",
+      "persist": true,
+      "plugin": "audio",
+      "schema": "components/audioSource.schema.json",
       "version": 1,
       "visual": false
     },
@@ -532,6 +568,18 @@
       "schema": "components/idleMotion.schema.json",
       "version": 1,
       "visual": true
+    },
+    {
+      "authored": true,
+      "behavior": false,
+      "doc": "Makes this body sound when it hits things, by Surface and impact force.",
+      "formerNames": [],
+      "name": "impactSound",
+      "persist": true,
+      "plugin": "audio",
+      "schema": "components/impactSound.schema.json",
+      "version": 1,
+      "visual": false
     },
     {
       "authored": true,
@@ -770,6 +818,18 @@
       "persist": true,
       "plugin": "procgen",
       "schema": "components/recipe.schema.json",
+      "version": 1,
+      "visual": false
+    },
+    {
+      "authored": true,
+      "behavior": false,
+      "doc": "Changes the reverb (and optionally muffles) while the listener is inside.",
+      "formerNames": [],
+      "name": "reverbZone",
+      "persist": true,
+      "plugin": "audio",
+      "schema": "components/reverbZone.schema.json",
       "version": 1,
       "visual": false
     },
@@ -2499,6 +2559,12 @@
       "title": "Chunk stalled"
     },
     {
+      "code": "TAE9028",
+      "level": "warn",
+      "package": "engine",
+      "title": "impactSound without impact events"
+    },
+    {
       "code": "TAE9401",
       "level": "warn",
       "package": "ui",
@@ -3903,6 +3969,11 @@
     },
     {
       "dependsOn": [],
+      "doc": "Sound: audio Components, the game.audio facade and the lazy audio runtime's Systems.",
+      "name": "audio"
+    },
+    {
+      "dependsOn": [],
       "doc": "Built-in Components (transform, parent, name, hidden, uid), core Resources and core.hierarchy.",
       "name": "core"
     },
@@ -4247,6 +4318,11 @@
       "doc": "The Asset registry: acquire/preload Assets by Asset ID, read documents, dependencies and usages, register loaders.",
       "name": "assets",
       "plugin": "assets"
+    },
+    {
+      "doc": "game.audio: plays Sound References, the mixer, music, SFX Presets and captions.",
+      "name": "audio",
+      "plugin": "audio"
     },
     {
       "doc": "Open World low-detail Chunk terrains (17 × 17 Chunk Summaries with edits applied) by Chunk Key, with revision and edit seq; empty offline and outside Open World Rooms.",
@@ -4638,11 +4714,42 @@
       "plugin": "core"
     },
     {
+      "after": [
+        "physicsWriteback"
+      ],
+      "before": [],
+      "doc": "Forwards physics contactImpact events to the audio runtime for impactSound Entities and warns TAE9028 for impactSound colliders without impact events.",
+      "name": "engine.audioImpacts",
+      "order": 16,
+      "phase": "postTick",
+      "plugin": "engine"
+    },
+    {
+      "after": [],
+      "before": [],
+      "doc": "Starts, restarts, ramps and stops audioSource voices (no-op until the audio runtime runs).",
+      "name": "audio.sources",
+      "order": 1,
+      "phase": "preRender",
+      "plugin": "audio"
+    },
+    {
+      "after": [
+        "audio.sources"
+      ],
+      "before": [],
+      "doc": "Reaps ended voices, moves spatial voices, updates zones and ambience (no-op until loaded).",
+      "name": "audio.frame",
+      "order": 2,
+      "phase": "preRender",
+      "plugin": "audio"
+    },
+    {
       "after": [],
       "before": [],
       "doc": "Draws Style Zones (box or sphere, dashed inner falloff shell) when style.debugZones is set.",
       "name": "style.debugDraw",
-      "order": 1,
+      "order": 3,
       "phase": "preRender",
       "plugin": "style"
     },
@@ -4651,7 +4758,7 @@
       "before": [],
       "doc": "While Ticks are held, applies collider and transform edits to the physics world without stepping and redraws the physics debug view every Frame.",
       "name": "physics.debugHeld",
-      "order": 2,
+      "order": 4,
       "phase": "preRender",
       "plugin": "physics"
     },
