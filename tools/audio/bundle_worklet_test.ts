@@ -2,8 +2,7 @@ import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { normalizeBundle, WORKLET_HEADER } from "./bundle_worklet.ts";
 
 Deno.test("normalizeBundle uses LF, strips absolute paths and adds the header", () => {
-  const raw =
-    "// C:/src/repo/packages/a.ts\r\nconst x = 1;\r\n// file:///C:/src/repo/b.ts\r\n\r\n";
+  const raw = "// C:/src/repo/packages/a.ts\r\nconst x = 1;\r\n// file:///C:/src/repo/b.ts\r\n\r\n";
   const out = normalizeBundle(raw, "C:/src/repo");
   assert(out.startsWith(WORKLET_HEADER));
   assert(!out.includes("\r"));
