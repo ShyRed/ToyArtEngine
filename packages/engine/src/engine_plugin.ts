@@ -68,6 +68,7 @@ import {
   loadGeneration,
 } from "./generation/generation_wiring.ts";
 import { isDevBuild } from "./build_flags.ts";
+import { AudioGlue } from "./audio/audio_wiring.ts";
 
 declare module "@toyart/core" {
   interface ResourceTypes {
@@ -99,6 +100,8 @@ export interface EngineWiring {
   readonly hotScripts: HotLevelScripts;
   /** Checked `createGame({ floatingOrigin })` (M13 §6.2; TAE9024 when invalid). */
   readonly floatingOrigin: ResolvedFloatingOrigin;
+  /** M14 §16: the audio glue (loader, lazy runtime, Systems, settings targets, captions). */
+  readonly audio: AudioGlue;
 }
 
 /** The settings storage of a Game: `options.settings.storage`, else local in browsers, memory headless. */
@@ -123,6 +126,7 @@ export function createEngineWiring(
 ): EngineWiring {
   return {
     floatingOrigin: resolveFloatingOriginOptions(options.floatingOrigin),
+    audio: new AudioGlue(kind),
     settings: resolveSettings(options, kind),
     net: createGameNetClient(options, kind),
     cameraPhysics: createCameraPhysicsSeam(
@@ -195,6 +199,8 @@ export function createEnginePlugin(
       ...createGenerationSystems(),
       // M13 §6.2, §8: Recenters, Open World streaming and the stall hold.
       ...createOpenWorldSystems(wiring.floatingOrigin),
+      // M14 §16.3: impacts, and in browser Games the Listener pose and Sound Cue Indicators.
+      ...wiring.audio.systems(),
       ...extraSystems,
       settingsSave: settingsSaveSystem,
     },
@@ -217,7 +223,10 @@ export function createEnginePlugin(
       const content = installLevelWiring(world);
       // M11 §12.2: Project Recipes follow manifest changes.
       const unwatchRecipes = installGenerationWiring(world);
+      // M14 §4.4, §14.4: the audio Asset loader and the caption route.
+      const uninstallAudio = wiring.audio.install(world);
       return () => {
+        uninstallAudio();
         unwatchStyles();
         unwatchRecipes();
         wiring.cameraPhysics.unbind();
@@ -226,7 +235,9 @@ export function createEnginePlugin(
       };
     },
     // M11 §2, §12: the generation code (procgen's and the engine's) loads through import().
+    // M14 §16.1: the audio runtime loads the same way, but nothing waits for it.
     async load(world) {
+      wiring.audio.startRuntime(world);
       await loadGeneration(world);
     },
   });

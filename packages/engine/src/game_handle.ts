@@ -25,6 +25,7 @@ import {
   type World,
 } from "@toyart/core";
 import { type GameInput, getGameInput, type Haptics } from "@toyart/input";
+import type { AudioApi } from "@toyart/audio";
 import type { PhysicsWorld } from "@toyart/physics";
 import type { Renderer } from "@toyart/render";
 import type { GeneratorRegistry } from "@toyart/procgen";
@@ -81,6 +82,7 @@ export abstract class GameHandle implements GameBase {
   readonly critical: GameCriticalFacade;
   readonly openWorld: GameOpenWorldFacade;
   readonly assets: AssetRegistry & GameAssetBundles;
+  readonly audio: AudioApi;
   readonly ui: UiRuntime;
   readonly settings: SettingsStore;
   readonly commands: ConsoleCommands;
@@ -131,6 +133,7 @@ export abstract class GameHandle implements GameBase {
     this.openWorld = createOpenWorldFacade(this.world);
     this.assets = withAssetBundles(this.world.resource("assets"));
     this.assetSeams = assetRegistrySeams(this.assets);
+    this.audio = this.world.resource("audio");
     this.ui = this.world.resource("ui");
     this.settings = this.world.resource("settings");
     this.commands = this.world.resource("consoleCommands");

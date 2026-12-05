@@ -11,6 +11,7 @@ import type { Generator } from "@toyart/procgen";
 import type { RendererPreference } from "@toyart/render";
 import type { StyleOverride, StylePalette, StylePreset, StyleSpec } from "@toyart/style";
 import type { AssetOptions } from "@toyart/assets";
+import type { AudioOptions } from "@toyart/audio";
 import type {
   FloatingOriginOptions,
   LevelDefinition,
@@ -93,6 +94,13 @@ export interface GameOptionsBase {
   readonly generationWorker?: () => Worker;
   /** Generation Pool size override; 0 runs generation inline (the headless default). */
   readonly generationWorkers?: number;
+  /**
+   * Audio (M14 §16.1): voice cap, ducking rules, Mix Snapshots, Game SFX Presets (appended after
+   * `project.sfxPresets`), the worklet switch and the lifecycle test seam. Default `{}` in browser
+   * Games; `false` turns audio off (`game.audio.state` "unavailable"). Headless Games ignore it:
+   * their audio is always unavailable.
+   */
+  readonly audio?: AudioOptions | false;
   /** Actions, Axes and Bindings; merged over project.input per Action/Axis name (options win). */
   readonly input?: InputOptions;
   /** Default: "throw" headless, "pause" in browsers. */

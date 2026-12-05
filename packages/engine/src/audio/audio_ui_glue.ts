@@ -1,0 +1,136 @@
+/**
+ * Captions and Sound Cue Indicators glue (AUD-13, A11Y-05, A11Y-10; M14 contract §14, §16.3):
+ * `game.audio.onCaption` cues go to `ui.subtitles` (speech lines while `accessibility.subtitles`
+ * is on, sound captions while `accessibility.captions` is on) and, for spatial voices with
+ * `indicate`, to `ui.soundCues` while `accessibility.soundCues` is on; each Frame the indicators
+ * turn with their voice's listener-relative yaw.
+ *
+ * `ui` never imports `audio`: this router is the only place they meet. It is also the settings
+ * applier's `captions` target (`SettingsCaptionsTarget`), so it knows which lines to show without
+ * waking the lazily loaded widgets for lines that would be hidden anyway.
+ *
+ * @module
+ */
+
+import type { CaptionCue } from "@toyart/audio";
+import type { SubtitleOptions, UiRuntime } from "@toyart/ui";
+import type { SettingsCaptionsTarget } from "../settings/apply_settings.ts";
+
+/** Indicators tracked for yaw updates (the widget shows at most 8). */
+const MAX_TRACKED_CUES = 8;
+
+/** The caption widgets the router drives (`ui.subtitles`, `ui.soundCues`). */
+export type CaptionUi = Pick<UiRuntime, "subtitles" | "soundCues">;
+
+/** Reads a voice's listener-relative yaw (`AudioRuntimeHandle.voiceYaw`); NaN once it ended. */
+export interface VoiceYawSource {
+  voiceYaw(id: number): number;
+}
+
+/** Routes caption cues to the widgets and keeps the indicators pointing at their voices. */
+export class CaptionRouter implements SettingsCaptionsTarget {
+  #ui: CaptionUi | null = null;
+  #speech = true;
+  #sounds = false;
+  #soundCues = false;
+  /** Looping captioned voices whose subtitle line is showing (ended by their `durationS: 0` cue). */
+  readonly #loopLines = new Set<number>();
+  readonly #cueIds = new Float64Array(MAX_TRACKED_CUES);
+  #cueCount = 0;
+  #oldestCue = 0;
+
+  /** The widgets to drive (the Game's `ui`). */
+  attach(ui: CaptionUi): void {
+    this.#ui = ui;
+  }
+
+  /** Sound Cue Indicators being turned each Frame. */
+  get trackedCues(): number {
+    return this.#cueCount;
+  }
+
+  configureSubtitles(options: SubtitleOptions): void {
+    this.#speech = options.speech;
+    this.#sounds = options.sounds;
+    this.#ui?.subtitles.configure(options);
+  }
+
+  setSoundCues(enabled: boolean): void {
+    this.#soundCues = enabled;
+    if (!enabled) this.#cueCount = 0;
+    this.#ui?.soundCues.setEnabled(enabled);
+  }
+
+  /** One caption cue from `game.audio.onCaption`. */
+  handle(cue: CaptionCue): void {
+    const ui = this.#ui;
+    if (ui === null) return;
+    if (cue.durationS === 0) {
+      if (this.#loopLines.delete(cue.id)) ui.subtitles.end(cue.id);
+      if (this.#untrack(cue.id)) ui.soundCues.end(cue.id);
+      return;
+    }
+    if (cue.kind === "speech" ? this.#speech : this.#sounds) {
+      ui.subtitles.show({
+        id: cue.id,
+        kind: cue.kind,
+        text: cue.text,
+        ...(cue.speaker === null ? {} : { speaker: cue.speaker }),
+        durationS: cue.durationS,
+      });
+      if (cue.durationS === Infinity) this.#loopLines.add(cue.id);
+    }
+    if (this.#soundCues && cue.indicate && cue.yaw !== null) {
+      ui.soundCues.show({ id: cue.id, yaw: cue.yaw, label: cue.text, durationS: cue.durationS });
+      this.#track(cue.id);
+    }
+  }
+
+  /**
+   * Turns every tracked indicator toward its voice (once per Frame, after the audio Systems moved
+   * the spatial voices); a voice that ended stops being tracked (its indicator fades on its own).
+   * Allocation-free.
+   */
+  updateYaws(voices: VoiceYawSource): void {
+    const ui = this.#ui;
+    if (ui === null) return;
+    let index = 0;
+    while (index < this.#cueCount) {
+      const id = this.#cueIds[index];
+      const yaw = voices.voiceYaw(id);
+      if (Number.isNaN(yaw)) {
+        this.#removeAt(index);
+        continue;
+      }
+      ui.soundCues.update(id, yaw);
+      index++;
+    }
+  }
+
+  #track(id: number): void {
+    for (let i = 0; i < this.#cueCount; i++) if (this.#cueIds[i] === id) return;
+    if (this.#cueCount < MAX_TRACKED_CUES) {
+      this.#cueIds[this.#cueCount++] = id;
+      return;
+    }
+    // Full: the widget replaced one of its own indicators too; drop the oldest tracked one.
+    this.#cueIds[this.#oldestCue] = id;
+    this.#oldestCue = (this.#oldestCue + 1) % MAX_TRACKED_CUES;
+  }
+
+  #untrack(id: number): boolean {
+    for (let i = 0; i < this.#cueCount; i++) {
+      if (this.#cueIds[i] === id) {
+        this.#removeAt(i);
+        return true;
+      }
+    }
+    return false;
+  }
+
+  #removeAt(index: number): void {
+    this.#cueCount--;
+    this.#cueIds[index] = this.#cueIds[this.#cueCount];
+    if (this.#oldestCue >= this.#cueCount) this.#oldestCue = 0;
+  }
+}

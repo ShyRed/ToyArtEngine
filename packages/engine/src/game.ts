@@ -30,6 +30,7 @@ import type { UiRuntime } from "@toyart/ui";
 import type { SettingsStore } from "./settings/settings_store.ts";
 import type { ConsoleCommands } from "./dev/console/console_commands.ts";
 import type { AssetRegistry } from "@toyart/assets";
+import type { AudioApi } from "@toyart/audio";
 import type { NetClient } from "@toyart/net";
 import type { GameActions, GameTables } from "./net/game_actions.ts";
 import type { GameRoom } from "./net/game_room.ts";
@@ -89,6 +90,12 @@ export interface GameBase {
    * priority)`: loads a bundle of Assets with the Game's one `AssetLoadQueue`.
    */
   readonly assets: AssetRegistry & GameAssetBundles;
+  /**
+   * Resource "audio" (M14 §16.2): plays Sound References (`audio.*`, `sfx.*`, `feel.*`), the mixer,
+   * music, SFX Presets and captions. Audio starts on the first click or key press; headless Games
+   * (and `createGame({ audio: false })`) report `state` "unavailable" and `play` returns 0.
+   */
+  readonly audio: AudioApi;
   /** Resource "ui": Overlay Slots, Bound Values, Screens, theme, localization, Glyphs (M05). */
   readonly ui: UiRuntime;
   /** Resource "settings": the Player's Local Settings (M05 §13). */

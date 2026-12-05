@@ -245,6 +245,17 @@ export const engineErrorTemplates = {
     fix: () =>
       "Check the connection and the server log for the Chunk (generation failures, TAE8959); game.openWorld.chunk(key) shows its data state.",
   }),
+  impactSoundWithoutEvents: errorTemplate<{ entity: string }>()({
+    code: "TAE9028",
+    title: "impactSound without impact events",
+    level: "warn",
+    what: (p) =>
+      `${p.entity} has an impactSound Component, but its collider.impactThreshold is 0, so it never makes a sound.`,
+    why: () =>
+      "Physics emits contactImpact only for colliders with impactThreshold > 0, and audio never changes physics Components.",
+    fix: () =>
+      "Set collider.impactThreshold above 0 (1 N suits small toys), or remove the impactSound Component.",
+  }),
 } as const;
 
 /** Typed factories for every engine error. */
