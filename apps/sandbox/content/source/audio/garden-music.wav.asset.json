@@ -1,0 +1,14 @@
+{
+  "$schema": "../../../../../schemas/asset-sidecar.schema.json",
+  "type": "assetSidecar",
+  "formatVersion": 1,
+  "asset": "audio.garden-music",
+  "import": {
+    "audio": {
+      "beatsPerBar": 4,
+      "bpm": 96,
+      "bus": "music",
+      "loop": true
+    }
+  }
+}

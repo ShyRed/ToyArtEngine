@@ -1,0 +1,12 @@
+{
+  "$schema": "../../../../../schemas/asset-sidecar.schema.json",
+  "type": "assetSidecar",
+  "formatVersion": 1,
+  "asset": "audio.garden-bed",
+  "import": {
+    "audio": {
+      "bus": "ambience",
+      "loop": true
+    }
+  }
+}
