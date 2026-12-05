@@ -111,3 +111,29 @@ Deno.test("an invalid audioSource sound logs TAE9802 once and is skipped", () =>
   assertEquals(environment.contexts[0].nodesOf("bufferSource").length, 0);
   simulation.dispose();
 });
+
+Deno.test("an audioSource loop the pool stole is requested again once a slot frees", () => {
+  const environment = createFakeLifecycleEnvironment();
+  const simulation = createSimulation({
+    plugins: [createAudioPlugin({ environment, maxVoices: 1 })],
+  });
+  const world = simulation.world;
+  const audio = world.resource("audio");
+  audio.attach(RUNTIME);
+  environment.gesture();
+  world.spawn({ audioSource: { sound: "sfx.boing" } });
+  simulation.step(1);
+  const context = environment.contexts[0];
+  assertEquals(context.nodesOf("bufferSource").length, 1, "the loop plays");
+  assertNotEquals(audio.play("sfx.pop", { priority: 200 }), 0);
+  assertEquals(audio.stats().stolen, 1, "the one-shot stole the loop's slot");
+  simulation.step(2);
+  assertEquals(context.nodesOf("bufferSource").length, 2, "no slot while the one-shot plays");
+  context.setTime(context.currentTime + 6); // the 5 s one-shot ended
+  simulation.step(2);
+  const sources = context.nodesOf<FakeAudioBufferSourceNode>("bufferSource");
+  assertEquals(sources.length, 3, "the loop restarted");
+  assertEquals(sources[2].loop, true);
+  assertEquals(audio.stats().voices, 1);
+  simulation.dispose();
+});

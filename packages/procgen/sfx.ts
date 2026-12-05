@@ -23,7 +23,7 @@ export { sfxVariantSeed } from "./src/sfx/sfx_seeds.ts";
 export { hashSamples } from "./src/sfx/sfx_hash.ts";
 
 // Validation (§9.1) and the error (TAE7950).
-export { validateSfxPreset } from "./src/sfx/sfx_preset.ts";
+export { validateRenderOptions, validateSfxPreset } from "./src/sfx/sfx_preset.ts";
 export { SFX_WAVES } from "./src/sfx/sfx_layer_check.ts";
 export { sfxErrors } from "./src/sfx/sfx_errors.ts";
 

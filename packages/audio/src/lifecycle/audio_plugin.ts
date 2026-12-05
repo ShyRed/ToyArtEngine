@@ -20,6 +20,7 @@ import { MAX_VOICES_LIMIT } from "../audio_constants.ts";
 import type { AudioLifecycleEnvironment, AudioOptions } from "../audio_api.ts";
 import { audioErrors } from "../audio_errors.ts";
 import { AUDIO_COMPONENTS } from "../components/audio_components.ts";
+import { validDuckRules, validSnapshots } from "../mixer/mix_checks.ts";
 import type { AudioClipSource } from "../runtime/runtime_handle.ts";
 import { AudioFacade, type AudioResource } from "./audio_facade.ts";
 import { AudioLifecycle, browserLifecycleEnvironment } from "./audio_lifecycle.ts";
@@ -85,6 +86,18 @@ export function resolveAudioOptions(options: AudioOptions, log: Logger): AudioOp
       expected: "an array of DuckRule",
     }));
     delete resolved.ducking;
+  } else if (options.ducking !== undefined) {
+    resolved.ducking = validDuckRules(options.ducking, "audio.ducking", log);
+  }
+  if (options.snapshots !== undefined) {
+    if (options.snapshots === null || typeof options.snapshots !== "object") {
+      log.warn(audioErrors.invalidAudioOption({
+        option: "audio.snapshots",
+        value: String(options.snapshots),
+        expected: "an object of MixSnapshot by name",
+      }));
+      delete resolved.snapshots;
+    } else resolved.snapshots = validSnapshots(options.snapshots, "audio.snapshots", log);
   }
   return resolved;
 }

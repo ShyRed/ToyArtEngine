@@ -7,11 +7,13 @@
  * @module
  */
 
+import { getLogger, type Logger } from "@toyart/core";
 import { DEFAULT_BUS_VOLUMES, DEFAULT_DUCK_RULES, SHIPPED_SNAPSHOTS } from "../audio_constants.ts";
 import type { BusControl, MixerApi } from "../audio_api.ts";
 import { audioErrors } from "../audio_errors.ts";
 import { BUS_NAMES, type BusName, type DuckRule, type MixSnapshot } from "../audio_types.ts";
 import { effectiveBusDb } from "../mixer/gain_math.ts";
+import { checkSnapshot, validDuckRules, validSnapshots } from "../mixer/mix_checks.ts";
 import type { ResolvedAudioFeel } from "../runtime/runtime_types.ts";
 
 /** The stored state of one Bus before the runtime. */
@@ -77,11 +79,25 @@ export class FacadeMixer implements MixerApi {
   #snapshot: string | null = null;
   #mono = false;
   #feel: ResolvedAudioFeel | null = null;
+  readonly #log: Logger;
+  /** The valid `AudioOptions.snapshots` (the runtime's mixer starts with them). */
+  readonly optionSnapshots: Readonly<Record<string, MixSnapshot>>;
 
-  /** `ducking` and `snapshots` are the AudioOptions values. */
-  constructor(ducking?: readonly DuckRule[], snapshots?: Readonly<Record<string, MixSnapshot>>) {
-    this.#ducking = ducking ?? DEFAULT_DUCK_RULES;
-    for (const [name, snapshot] of Object.entries(snapshots ?? {})) {
+  /**
+   * `ducking` and `snapshots` are the AudioOptions values; invalid entries are dropped with
+   * TAE9809, here and in {@link setDucking} and {@link defineSnapshot}.
+   */
+  constructor(
+    ducking?: readonly DuckRule[],
+    snapshots?: Readonly<Record<string, MixSnapshot>>,
+    log: Logger = getLogger("audio"),
+  ) {
+    this.#log = log;
+    this.#ducking = ducking === undefined
+      ? DEFAULT_DUCK_RULES
+      : validDuckRules(ducking, "audio.ducking", log);
+    this.optionSnapshots = validSnapshots(snapshots ?? {}, "audio.snapshots", log);
+    for (const [name, snapshot] of Object.entries(this.optionSnapshots)) {
       this.#snapshots.set(name, snapshot);
     }
     const buses = {} as Record<BusName, FacadeBus>;
@@ -99,12 +115,13 @@ export class FacadeMixer implements MixerApi {
   }
 
   setDucking(rules: readonly DuckRule[]): void {
-    this.#ducking = [...rules];
+    this.#ducking = validDuckRules(rules, "game.audio.mixer.setDucking(rules)", this.#log);
     this.#duckingSet = true;
-    this.live?.setDucking(rules);
+    this.live?.setDucking(this.#ducking);
   }
 
   defineSnapshot(name: string, snapshot: MixSnapshot): void {
+    if (!checkSnapshot(snapshot, `game.audio.mixer.defineSnapshot("${name}")`, this.#log)) return;
     this.#snapshots.set(name, snapshot);
     this.#defined.set(name, snapshot);
     this.live?.defineSnapshot(name, snapshot);

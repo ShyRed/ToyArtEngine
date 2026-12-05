@@ -5,14 +5,16 @@
  *
  * - `render` mode renders one preset with `renderSfx` when constructed and streams it out block by
  *   block, then outputs silence.
- * - `live` mode mixes rendered voices started by port messages, up to {@link SYNTH_LIVE_VOICES}
- *   at once (the oldest is dropped).
+ * - `live` mode mixes ready samples posted by the main thread, up to {@link SYNTH_LIVE_VOICES}
+ *   at once (the oldest is dropped). It never runs the DSP: rendering a preset takes longer than
+ *   one 128-frame quantum, so it would glitch every Bus on the render thread.
  *
  * @module
  */
 
 import type { SfxPreset, SfxVariation } from "@toyart/procgen";
-import { renderSfx } from "@toyart/procgen/sfx";
+// By file, not the `@toyart/procgen/sfx` barrel: the bundle must not carry the shipped presets.
+import { renderSfx } from "../../../procgen/src/sfx/render_sfx.ts";
 
 /** Processor name the nodes are created with. */
 export const TOY_SYNTH_PROCESSOR_NAME = "toy-synth";
@@ -36,12 +38,14 @@ export interface ToySynthLiveOptions {
 /** Either processor mode. */
 export type ToySynthOptions = ToySynthRenderOptions | ToySynthLiveOptions;
 
-/** The port message that starts a live voice. */
+/**
+ * The port message that starts a live voice: samples the main thread rendered (posted as a
+ * transferable), so the render thread only mixes.
+ */
 export interface ToySynthPlayMessage {
   readonly type: "play";
-  readonly preset: SfxPreset;
-  readonly seed: number;
-  readonly variation?: SfxVariation;
+  /** Mono samples at the context's sample rate. */
+  readonly samples: Float32Array;
   /** Linear gain. */
   readonly gain: number;
   /** Frame on the context timeline to start at (a past frame starts at once). */
@@ -61,7 +65,6 @@ interface LiveVoice {
 /** The synth state behind one processor instance. */
 export class ToySynthCore {
   readonly mode: "render" | "live";
-  readonly #sampleRate: number;
   #rendered: Float32Array | null = null;
   #renderPosition = 0;
   readonly #voices: LiveVoice[] = [];
@@ -70,7 +73,6 @@ export class ToySynthCore {
   /** Renders the preset now in render mode; prepares the voice slots in live mode. */
   constructor(options: ToySynthOptions, sampleRate: number) {
     this.mode = options.mode;
-    this.#sampleRate = sampleRate;
     if (options.mode === "render") {
       this.#rendered = renderSfx(options.preset, {
         seed: options.seed,
@@ -96,13 +98,9 @@ export class ToySynthCore {
     if (this.mode !== "live") return;
     const play = message as ToySynthPlayMessage;
     if (play === null || typeof play !== "object" || play.type !== "play") return;
-    const samples = renderSfx(play.preset, {
-      seed: play.seed >>> 0,
-      sampleRate: this.#sampleRate,
-      variation: play.variation,
-    });
+    if (!(play.samples instanceof Float32Array) || !Number.isFinite(play.gain)) return;
     const slot = this.#freeOrOldest();
-    slot.samples = samples;
+    slot.samples = play.samples;
     slot.position = 0;
     slot.gain = play.gain;
     slot.startFrame = play.atFrame;

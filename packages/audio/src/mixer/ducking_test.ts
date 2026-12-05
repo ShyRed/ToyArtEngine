@@ -67,3 +67,17 @@ Deno.test("setDucking replaces the rules and lifts ducks that no longer apply", 
   mixer.setDucking([]);
   assertAlmostEquals(duckDb(2), 0, 0.01);
 });
+
+Deno.test("a delayed trigger during a release lets the release finish before its attack", () => {
+  const { context, mixer, duckDb } = setup();
+  mixer.ducking.voiceStarted(0, "voice", 1, 2, 0, 1);
+  context.setTime(2);
+  mixer.ducking.voiceEnded(0, 2, false, 2); // natural end: the release is already scheduled
+  context.setTime(2.1);
+  const midRelease = duckDb(2.1);
+  assert(midRelease < -0.5, `the release is under way (${midRelease} dB)`);
+  mixer.ducking.voiceStarted(1, "voice", 4.1, 5, 0, 2.1); // a voice play with delayS 2
+  assert(duckDb(3) > -0.3, `released toward unity before the attack (${duckDb(3)} dB)`);
+  assertAlmostEquals(duckDb(4), 0, 0.01);
+  assertAlmostEquals(duckDb(4.9), -6, 0.05, "the new hold still ducks");
+});

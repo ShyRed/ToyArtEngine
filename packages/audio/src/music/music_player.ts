@@ -27,13 +27,21 @@ const FADE_OUT_CURVE = Float32Array.from(
   (_, i) => Math.cos((i / (CROSSFADE_CURVE_POINTS - 1)) * Math.PI / 2),
 );
 
+/** Fade that frees a still-audible channel for reuse without a click (s, TUNED). */
+const RELEASE_S = 0.05;
+/** Gap between a release ramp's end and the next fade-in on the same param (s). */
+const RELEASE_GAP_S = 0.005;
+
 /** One reserved music channel: `source → fade → volume → music bus`. */
 interface MusicChannel {
   readonly fade: GainNode;
   readonly volume: GainNode;
+  /** The source still heard or scheduled; null once it ended, was released or silenced. */
   source: AudioBufferSourceNode | null;
   track: SoundRef | null;
   startedAt: number;
+  /** When the scheduled fade-out begins; Infinity while none is scheduled. */
+  fadeOutAt: number;
   offsetS: number;
   loop: LoopPoints | null;
   bpm: number;
@@ -71,6 +79,7 @@ export class MusicPlayer implements MusicApi {
         source: null,
         track: null,
         startedAt: 0,
+        fadeOutAt: Infinity,
         offsetS: 0,
         loop: null,
         bpm: 0,
@@ -122,13 +131,21 @@ export class MusicPlayer implements MusicApi {
     } else this.#arrived(request, buffer);
   }
 
-  /** Fades the current track out (default 1.5 s) and forgets a waiting request. */
+  /**
+   * Fades the music out from now (default 1.5 s) and forgets a waiting request. A track scheduled
+   * for a later beat or bar that has not started is dropped at once; a track whose synced
+   * fade-out has not begun yet fades from now too.
+   */
   stop(options: { readonly fadeS?: number } = {}): void {
     this.#pending = null;
-    const channel = this.#channels[this.#current];
     this.#current = -1;
-    if (channel === undefined) return;
-    this.#fadeOut(channel, this.#context.currentTime, options.fadeS ?? MUSIC_FADE_S);
+    const now = this.#context.currentTime;
+    const fadeS = fadeSeconds(options.fadeS);
+    for (const channel of this.#channels) {
+      if (channel.source === null) continue;
+      if (channel.startedAt > now) this.#silence(channel, now);
+      else if (channel.fadeOutAt > now) this.#fadeOut(channel, now, fadeS);
+    }
   }
 
   /** `true` starts a request that waited for the unlock. */
@@ -140,13 +157,19 @@ export class MusicPlayer implements MusicApi {
     }
   }
 
-  /** Stops both channels and disconnects them. */
+  /** Stops both channels and disconnects them; a buffer that arrives later is ignored. */
   dispose(): void {
+    this.#pending = null;
+    this.#running = false;
+    this.#current = -1;
     for (const channel of this.#channels) {
+      if (channel.source !== null) channel.source.onended = null;
       try {
         channel.source?.stop();
       } catch { /* not started */ }
       channel.source?.disconnect();
+      channel.source = null;
+      channel.track = null;
       channel.fade.disconnect();
       channel.volume.disconnect();
     }
@@ -169,14 +192,20 @@ export class MusicPlayer implements MusicApi {
     const now = context.currentTime;
     const options = request.options;
     const settings = this.#settings(request.id);
+    this.#dropScheduled(now);
     const old = this.#channels[this.#current];
     const sync = options.sync ?? "bar";
-    const start = old !== undefined && sync !== "now" && old.bpm > 0
+    let start = old !== undefined && sync !== "now" && old.bpm > 0
       ? nextBoundary(old.startedAt, now, old.bpm, old.beatsPerBar, sync, old.loop, old.offsetS)
       : now;
     const next = this.#current === 0 ? 1 : 0;
     const channel = this.#channels[next];
-    this.#silence(channel, now);
+    const fade = channel.fade.gain;
+    if (channel.source !== null) {
+      // Still audible (a fade-out under way): a short fade from its current level frees it.
+      this.#release(channel, now);
+      start = Math.max(start, now + RELEASE_S + RELEASE_GAP_S);
+    } else cancelFrom(fade, now);
     const loop = options.loop ?? true;
     const points = musicLoopPoints(settings, buffer.duration);
     const source = context.createBufferSource();
@@ -185,10 +214,8 @@ export class MusicPlayer implements MusicApi {
     source.loopStart = points.startS;
     source.loopEnd = points.endS;
     source.connect(channel.fade);
-    const fadeS = Math.max(0, options.fadeS ?? MUSIC_FADE_S);
+    const fadeS = fadeSeconds(options.fadeS);
     channel.volume.gain.value = dbToGain((settings.volumeDb ?? 0) + (options.volumeDb ?? 0));
-    const fade = channel.fade.gain;
-    fade.cancelScheduledValues(now);
     if (fadeS > 0) fade.setValueCurveAtTime(FADE_IN_CURVE, start, fadeS);
     else fade.setValueAtTime(1, start);
     const offsetS = Math.max(0, options.startS ?? 0);
@@ -197,36 +224,98 @@ export class MusicPlayer implements MusicApi {
       source,
       track: request.track,
       startedAt: start,
+      fadeOutAt: Infinity,
       offsetS,
       loop: loop ? points : null,
       bpm: settings.bpm ?? 0,
       beatsPerBar: settings.beatsPerBar ?? DEFAULT_BEATS_PER_BAR,
     });
+    // A track with `loop: false` ends on its own: the player then has no current track.
+    source.onended = () => {
+      if (channel.source !== source) return;
+      channel.source = null;
+      channel.track = null;
+      if (this.#channels[this.#current] === channel) this.#current = -1;
+    };
     if (old !== undefined) this.#fadeOut(old, start, fadeS);
     this.#current = next;
   }
 
-  /** Equal-power fade-out from `at` over `fadeS`; the source stops after it. */
+  /**
+   * A current track scheduled for a later beat or bar that has not started yet was never heard:
+   * it is dropped at once and the track still heard (if any) becomes the current one again.
+   */
+  #dropScheduled(now: number): void {
+    const scheduled = this.#channels[this.#current];
+    if (scheduled === undefined || scheduled.startedAt <= now) return;
+    this.#silence(scheduled, now);
+    const other = this.#current === 0 ? 1 : 0;
+    this.#current = this.#channels[other].source !== null ? other : -1;
+  }
+
+  /**
+   * Equal-power fade-out from `at` over `fadeS`, from the level the channel has now (so a track
+   * still fading in never jumps up); the source stops after it.
+   */
   #fadeOut(channel: MusicChannel, at: number, fadeS: number): void {
     const source = channel.source;
     if (source === null) return;
     const now = this.#context.currentTime;
+    const from = Math.max(at, now);
     const fade = channel.fade.gain;
-    if (typeof fade.cancelAndHoldAtTime === "function") fade.cancelAndHoldAtTime(now);
-    else fade.cancelScheduledValues(now);
-    if (fadeS > 0) fade.setValueCurveAtTime(FADE_OUT_CURVE, Math.max(at, now), fadeS);
-    else fade.setValueAtTime(0, Math.max(at, now));
-    source.stop(Math.max(at, now) + fadeS);
+    const level = fade.value;
+    cancelFrom(fade, now);
+    if (fadeS > 0) fade.setValueCurveAtTime(scaledFadeOut(level), from, fadeS);
+    else fade.setValueAtTime(0, from);
+    source.stop(from + fadeS);
+    channel.track = null;
+    channel.fadeOutAt = from;
+  }
+
+  /** Frees a still-audible channel: a short linear fade from its current level, then stop. */
+  #release(channel: MusicChannel, now: number): void {
+    const source = channel.source!;
+    const fade = channel.fade.gain;
+    const level = fade.value;
+    cancelFrom(fade, now);
+    fade.setValueAtTime(level, now);
+    fade.linearRampToValueAtTime(0, now + RELEASE_S);
+    source.onended = () => source.disconnect();
+    source.stop(now + RELEASE_S);
+    channel.source = null;
     channel.track = null;
   }
 
-  /** Stops a channel at once (it is about to be reused). */
+  /** Stops a channel at once; only for a source that was never heard. */
   #silence(channel: MusicChannel, now: number): void {
-    if (channel.source === null) return;
+    const source = channel.source;
+    if (source === null) return;
+    source.onended = null;
     try {
-      channel.source.stop(now);
+      source.stop(now);
     } catch { /* not started */ }
-    channel.source.disconnect();
+    source.disconnect();
     channel.source = null;
+    channel.track = null;
+    cancelFrom(channel.fade.gain, now);
   }
+}
+
+/** A fade length in seconds: non-negative, finite, default {@link MUSIC_FADE_S}. */
+function fadeSeconds(fadeS: number | undefined): number {
+  if (fadeS === undefined || Number.isNaN(fadeS)) return MUSIC_FADE_S;
+  return Number.isFinite(fadeS) ? Math.max(0, fadeS) : MUSIC_FADE_S;
+}
+
+/** Removes automation from `now` on, cutting a curve or ramp that spans it where supported. */
+function cancelFrom(param: AudioParam, now: number): void {
+  if (typeof param.cancelAndHoldAtTime === "function") param.cancelAndHoldAtTime(now);
+  else param.cancelScheduledValues(now);
+}
+
+/** The equal-power fade-out starting at `level` (the shared curve when the level is 1). */
+function scaledFadeOut(level: number): Float32Array {
+  if (!(level < 0.999)) return FADE_OUT_CURVE;
+  const start = Math.max(0, level);
+  return FADE_OUT_CURVE.map((value) => value * start);
 }

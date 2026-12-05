@@ -114,6 +114,41 @@ Deno.test("layer limits: Q, filters, arpeggio notes, grains, modes, wave fields"
   );
 });
 
+Deno.test("vibrato, modal modes, the FM modulator and the second formant stay in range", () => {
+  assertEquals(
+    failure(withLayer({ pitch: { startHz: 400, vibratoHz: 6, vibratoDepth: 0.98 } })).path,
+    "layers[0].pitch",
+    "400 Hz × (1 − 0.98) is 8 Hz",
+  );
+  assertEquals(
+    failure(withLayer({ pitch: { startHz: 15000, vibratoHz: 6, vibratoDepth: 0.5 } })).path,
+    "layers[0].pitch",
+  );
+  validateSfxPreset(withLayer({ pitch: { startHz: 400, vibratoHz: 6, vibratoDepth: 0.5 } }));
+  assertEquals(
+    failure(withLayer({ wave: "modal", modes: [1, 32], pitch: { startHz: 2000 } })).path,
+    "layers[0].modes",
+  );
+  assertEquals(
+    failure(withLayer({ wave: "fm", fm: { ratio: 32, index: 1 }, pitch: { startHz: 2000 } })).path,
+    "layers[0].fm.ratio",
+  );
+  assertEquals(
+    failure(withLayer({ wave: "kazoo", formantHz: 20000 })).path,
+    "layers[0].formantHz",
+    "its second formant would sit at 48 kHz",
+  );
+  validateSfxPreset(withLayer({ wave: "kazoo", formantHz: 1200 }));
+});
+
+Deno.test("modal mode ratios are at least 1, so no mode outlasts the note", () => {
+  assertEquals(
+    failure(withLayer({ wave: "modal", modes: [1, 0.5] })).path,
+    "layers[0].modes[1]",
+  );
+  validateSfxPreset(withLayer({ wave: "modal", modes: [1, 2.76] }));
+});
+
 Deno.test("noise layers need no pitch", () => {
   const noise = { wave: "noise", envelope: { attackMs: 1, sustainMs: 0, decayMs: 20 } };
   validateSfxPreset({ ...preset, layers: [noise] });

@@ -67,9 +67,9 @@ export interface SfxLayer {
   /** Square duty, 0.05..0.95, default 0.5. */
   readonly duty?: number;
   readonly fm?: { readonly ratio: number; readonly index: number };
-  /** Modal frequency ratios, 1..6 entries, the first 1. */
+  /** Modal frequency ratios 1..32, 1..6 entries, the first 1 (the fundamental). */
   readonly modes?: readonly number[];
-  /** Kazoo formant, Hz. */
+  /** Kazoo formant, Hz (20..8333: the second formant sits at 2.4 × it). */
   readonly formantHz?: number;
   /** 0..2 filters, applied in order. */
   readonly filters?: readonly SfxFilter[];

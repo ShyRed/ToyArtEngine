@@ -1,7 +1,8 @@
 /**
  * `audioSource` voices (M14 contract §7.1): a voice starts when the Entity appears (autoplay) and
  * audio runs; it stops with a 0.2 s fade when the Entity or the Component goes away. Changing
- * `sound` restarts; changing `volumeDb` or `pitch` ramps. An invalid Sound Reference logs TAE9802
+ * `sound` restarts; changing `volumeDb` or `pitch` ramps. A looping voice the pool stole is
+ * requested again while the Entity exists. An invalid Sound Reference logs TAE9802
  * once per Entity and is skipped. Allocation-free in steady state.
  *
  * @module
@@ -30,6 +31,8 @@ export interface SourceVoiceOps {
   stop(id: SoundId, fadeS: number): void;
   setVolume(id: SoundId, volumeDb: number, fadeS: number): void;
   setPitch(id: SoundId, pitch: number, fadeS: number): void;
+  /** False once the voice ended, was stopped, stolen by the pool or cut by a capacity change. */
+  isPlaying(id: SoundId): boolean;
 }
 
 /** Per-Entity state. */
@@ -80,6 +83,13 @@ export class SourceVoices {
         continue;
       }
       if (state.voice === 0) continue;
+      if (source.loop && !this.#ops.isPlaying(state.voice)) {
+        // The pool stole the loop (or a Quality drop cut it): request it again, from next Frame
+        // on (the pool decides whether it gets a slot).
+        state.voice = 0;
+        state.done = false;
+        continue;
+      }
       if (source.volumeDb !== state.volumeDb) {
         state.volumeDb = source.volumeDb;
         this.#ops.setVolume(state.voice, source.volumeDb, SOURCE_RAMP_S);

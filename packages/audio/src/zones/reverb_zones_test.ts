@@ -1,5 +1,6 @@
-import { assertAlmostEquals, assertEquals } from "@std/assert";
-import { ReverbSend } from "../mixer/reverb_send.ts";
+import { assert, assertAlmostEquals, assertEquals } from "@std/assert";
+import type { FakeConvolverNode } from "../../testing.ts";
+import { REVERB_IR_CACHE_SIZE, ReverbSend } from "../mixer/reverb_send.ts";
 import { createAudioTestSimulation, spawnRaw } from "../sources/audio_components_test_support.ts";
 import { createFakeCore, FAKE_FEEL } from "../sources/fake_audio_test_support.ts";
 import { ReverbZones } from "./reverb_zones.ts";
@@ -59,4 +60,25 @@ Deno.test("priority beats weight; an explicit wet replaces the preset's", () => 
   zones.update(world, { x: 0, y: 0, z: 0 }, FAKE_FEEL);
   assertEquals(reverb.name, "room");
   assertEquals(reverb.wet, 0.16);
+});
+
+Deno.test("a lerping Audio Feel decay neither churns IRs nor re-crossfades every Frame", () => {
+  const { world, core, reverb, zones } = setup();
+  const convolvers = core.fakeContext.nodesOf<FakeConvolverNode>("convolver");
+  const listener = { x: 0, y: 0, z: 0 };
+  let loads = 0;
+  let previous = convolvers.map((convolver) => convolver.buffer);
+  for (let frame = 0; frame <= 200; frame++) {
+    core.fakeContext.setTime(frame / 60);
+    const decayS = 0.9 + (0.6 - 0.9) * (frame / 200);
+    zones.update(world, listener, { ...FAKE_FEEL, reverb: { decayS, wet: 0.14 } });
+    const buffers = convolvers.map((convolver) => convolver.buffer);
+    loads += buffers.filter((buffer, i) => buffer !== previous[i]).length;
+    previous = buffers;
+  }
+  // 0.90 → 0.60 s in 0.05 s steps: 7 distinct IRs at most, never one per Frame.
+  assert(reverb.cachedImpulseResponses <= 7, `${reverb.cachedImpulseResponses} IRs`);
+  assert(reverb.cachedImpulseResponses <= REVERB_IR_CACHE_SIZE);
+  assert(loads <= 7, `${loads} IR loads for a 0.3 s decay change over 200 Frames`);
+  assertEquals(reverb.name, "feel");
 });

@@ -1,8 +1,14 @@
 /**
- * PERF-05 allocation gate for audio (`deno task test:alloc`, M14 contract §7.3, §19): the per-Frame
- * `updateFrame` on the fake context with a full pool of spatial voices (voice reaping, the spatial
- * update with moving Entities and a moving listener, zones). Runs only with
- * `--v8-flags=--expose-gc,--min-semi-space-size=64`; ignored under plain `deno test`.
+ * PERF-05 allocation gates for audio (`deno task test:alloc`, M14 contract §7.3, §19). Run only
+ * with `--v8-flags=--expose-gc,--min-semi-space-size=64`; ignored under plain `deno test`.
+ *
+ * - `updateFrame` on the fake context with a full pool of looping spatial voices: the reap scan
+ *   and the spatial update with moving Entities and a moving listener. No voice ends here (ending
+ *   one needs a play, which allocates its source node), and zones are stubbed:
+ *   `sound_sources_alloc_test.ts` gates steady Reverb Zones, Ambience Beds and impacts.
+ * - Reverb Zones under a lerping Audio Feel reverb: a decay that moves within one 0.05 s step
+ *   keeps its impulse response (no synthesis, no crossfade). Bus trim, stereo width and wet
+ *   changes are not gated: each schedules AudioParam automation, which the fake records.
  *
  * @module
  */
@@ -11,8 +17,19 @@ import { assert } from "@std/assert";
 import { createSimulation } from "@toyart/core";
 import { assertNoAllocation, canMeasureAllocation } from "@toyart/core/testing";
 import { MAX_VOICES } from "./audio_constants.ts";
+import { ReverbSend } from "./mixer/reverb_send.ts";
+import type { ResolvedAudioFeel } from "./runtime/runtime_types.ts";
 import type { FakePannerNode } from "./testing/fake_nodes.ts";
 import { testPreset, testRuntime } from "./runtime/runtime_test_support.ts";
+import { createAudioTestSimulation } from "./sources/audio_components_test_support.ts";
+import { createFakeCore, FAKE_FEEL } from "./sources/fake_audio_test_support.ts";
+import { ReverbZones } from "./zones/reverb_zones.ts";
+
+/** Audio Feels whose reverb decay lerps inside one 0.05 s step (1.40 s). */
+const LERPED_REVERB_FEELS: readonly ResolvedAudioFeel[] = Array.from({ length: 8 }, (_, i) => ({
+  ...FAKE_FEEL,
+  reverb: { decayS: 1.39 + i * 0.002, wet: FAKE_FEEL.reverb.wet },
+}));
 
 // Long warm-up: V8 tiers the spatial loop up for a while in a fresh isolate (see input_alloc_test).
 const WARMUP = 20_000;
@@ -64,5 +81,33 @@ Deno.test({
       context.nodesOf<FakePannerNode>("panner").length === MAX_VOICES,
       "every voice is spatial",
     );
+  },
+});
+
+Deno.test({
+  name: "Reverb Zones under a lerping Audio Feel reverb do not allocate",
+  ignore: !canMeasureAllocation,
+  async fn() {
+    const simulation = createAudioTestSimulation();
+    const core = createFakeCore();
+    const reverb = new ReverbSend(core.context, core.mixer);
+    const zones = new ReverbZones(reverb, core.mixer);
+    const listener = { x: 0, y: 0, z: 0 };
+    const state = { frame: 0 };
+    zones.update(simulation.world, listener, LERPED_REVERB_FEELS[0]);
+    try {
+      await assertNoAllocation({
+        label: "ReverbZones.update with a lerping feel reverb",
+        warmUp: WARMUP,
+        iteration: () => {
+          state.frame = (state.frame + 1) % 8;
+          zones.update(simulation.world, listener, LERPED_REVERB_FEELS[state.frame]);
+        },
+      });
+    } finally {
+      reverb.dispose();
+      simulation.dispose();
+    }
+    assert(reverb.cachedImpulseResponses === 1, "one IR for the whole lerp");
   },
 });
