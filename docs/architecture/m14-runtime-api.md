@@ -241,6 +241,7 @@ Files over ~300 lines are split (DEV-06). Every public symbol has a doc comment.
 - Implementation note (D1): the engine loads the runtime through one dynamic import of `packages/engine/src/audio/audio_lazy.ts`, which re-exports `createAudioRuntime` from `@toyart/audio/runtime` and the `@toyart/procgen/sfx` helpers; `audio_lazy_types.ts` describes the module's shape, so the engine has no static or type edge to it (`layering_test.ts`). The runtime, the Toy Synth host, the SFX Generators, the shipped presets, the offline measures and the sample summaries are all lazy.
 - Implementation note (D1, Integration): `ENTRY_GROWTH_CAP_BYTES` went from 45 kB to 65 kB, raised once; its doc comment lists what M14 added. Measured after the final merge: the sandbox's eager chunks are 384.5 kB gzip, +60.5 kB since M05, and the demo's 373.3 kB, +59.2 kB, so about 5 kB remain for later milestones. The next candidates to make lazy are `automation_audio.ts` and the Listener and caption glue.
 - Implementation note (D1): the Toy Synth AudioWorklet asset (`toy-synth-processor-*`) is exempt from the unreplaced `import.meta.env` check of `check_production_bundle.ts`, because Vite copies it without processing; the other checks still apply to it. The worklet contains `import.meta.env` only through core's `build_env.ts`, where it is harmless.
+- Implementation note (Review fix): the worklet bundle is now minified and about 36 kB. `toy_synth_core.ts` imports `render_sfx.ts` by file instead of the `@toyart/procgen/sfx` barrel, and the SFX DSP imports core's seed, PRNG and error helpers by file instead of the `@toyart/core` barrel, so the bundle no longer carries core's ECS, `import.meta.env` or the shipped presets. `worklet_bundle_test.ts` checks this against a 40 kB budget. The exemption above is no longer needed.
 
 ---
 
@@ -280,6 +281,7 @@ export interface AudioLifecycleEnvironment {
 
 - Implementation note (B1): before the runtime exists, only plays with `loop: true` get a pending id (SoundId slot 63 is reserved for these); other plays return 0. A `preload()` called before the runtime resolves once the runtime module has loaded; the loading and rendering happen at the unlock.
 - Implementation note (B1): the engine-glue methods (`attach`, `setListenerPose`, `setQuality`, `setFeel`, `applySettings`, `handleImpacts`) live on the `audio` Resource (`AudioResource`) and are buffered until the runtime exists.
+- Implementation note (Review fix): `AudioResource.dispose()` disposes the runtime, then the lifecycle, which closes the context it created (a closed context halts every node, the live worklet processors included). After dispose, `attach` is a no-op and queued loops and preloads are dropped, so nothing is built on the closed context. A `LiveSynth.start` that resolves after dispose creates no node, and a music buffer that arrives after dispose is ignored.
 
 ---
 
@@ -522,6 +524,9 @@ source hard-panned left renders identical left and right channels with mono on.
 ### 5.7 Implementation notes
 
 - Implementation note (B1, B2): each Bus's reverb send amount is `BUS_REVERB_SEND` in `audio_constants.ts`. A voice's send gain is that amount × `reverbSendDb`. The active reverb's wet is applied on the two convolver return gains, which crossfade over 0.5 s; this equals a per-voice wet because the reverb path is linear. Impulse responses are cached per shape.
+- Implementation note (Review fix): the IR cache keeps the `REVERB_IR_CACHE_SIZE` (8) most recently used shapes. While the idle convolver is still fading out from an earlier switch, `ReverbSend.apply` leaves its IR alone and returns false (replacing it would cut the tail); `ReverbZones` tries again on the next Frame. The Audio Feel's `reverb.decayS` is quantized to 0.05 s before it picks an IR, so a lerping feel builds one IR per step instead of one per Frame.
+- Implementation note (Review fix): when a re-schedule finds no hold at `now` but a later one (a delayed trigger during a release whose voice ended naturally), ducking continues the release toward 1 from `now`, with the slowest release time of the target's rules, instead of holding the value until the attack.
+- Implementation note (Review fix): duck rules and Mix Snapshots are checked at the API edge (`AudioOptions.ducking` and `snapshots`, `mixer.setDucking`, `mixer.defineSnapshot`). A rule needs play Buses, a finite `amountDb` and finite `attackS` and `releaseS` of at least 0. A snapshot stage needs a finite `volumeDb` and a finite `lowpassHz` of at least 0. A bad entry is dropped with TAE9809.
 
 ---
 
@@ -666,6 +671,9 @@ SFX Preset default 4, `STEAL_FADE_S` 0.01. Default priorities by bus: `voice` 20
 - Implementation note (B1, B2): in a `playRef` request, `playbackRate` is the pitch option; jitter and the Audio Feel's `pitchSemitones` apply on top.
 - Implementation note (B1): V8 boxes a fractional value (or −0) passed to an `AudioParam.value` setter, so the allocation gate uses whole-number positions and keeps every source off the listener's exact position.
 - Implementation note (Integration): the voice player builds its caption cues with `captionStartCue` and `captionEndCue` (§14.1).
+- Implementation note (Review fix): `setVolume` and `setPitch` use `MIX_RAMP_S` for a non-finite `fadeS`, and `setPitch` ignores a non-finite pitch. `setPitch` on a one-shot moves its end and its duck hold to the latest end the rate ramp allows, so reaping never cuts it; `onended` usually frees it first. The caption cue keeps its first duration.
+- Implementation note (Review fix): a one-shot whose buffer becomes ready while audio is not running is dropped and counted in `dropped` (a hidden page suspends the context and freezes its clock, so the late-play window never expires). Only loops wait for audio to run.
+- Implementation note (Review fix): a stolen voice's source leaves the slot's chain. Its 10 ms fade gain starts at the level the voice had and feeds the voice's Bus input directly (dry and unpanned for those 10 ms), so the next voice's gain, panner or Bus never touches the tail. A stolen voice that had not started yet stops at once.
 
 ---
 
@@ -740,6 +748,7 @@ every pooled panner).
 - Implementation note (B1): the audio Components' dB and ms fields have no `unit`, because core has no such units; `doc` names the unit instead.
 - Implementation note (D1): the Listener forward comes from the camera's used yaw as (−sin, 0, −cos) on the horizontal plane, not from a projected camera forward vector; the result is the same for the yaw-only camera rigs.
 - Implementation note (D1): in `cameraPlane` mode the camera x is read through `renderer.currentView()`, which allocates; it runs only in that mode and only when no `audioListener` is active. Until the first Frame is drawn the target's x is used.
+- Implementation note (Review fix): an `audioSource` loop that the pool stole, or that a Quality drop cut, is requested again on a later Frame while the Entity exists with autoplay on; the pool decides whether it gets a slot.
 
 ---
 
@@ -779,6 +788,8 @@ export interface MusicApi {
 ### 8.1 Implementation notes
 
 - Implementation note (B1): `nextBoundary(startedAt, nowS, bpm, beatsPerBar, unit, loop = null, offsetS = 0)` takes two extra optional parameters, `loop` and `offsetS`.
+- Implementation note (Review fix): a track scheduled for a later beat or bar that has not started yet was never heard. A second `play` before that start drops it at once and syncs to the track still heard, which plays on until the new start. `stop()` before that start drops the scheduled track and fades the audible one from now. A channel reused while its fade-out is still under way first gets a 50 ms linear fade from its current level, and the new track starts after it. Fade-outs start from the channel's current level, so a track still fading in never jumps up.
+- Implementation note (Review fix): a track with `loop: false` that reaches its end leaves the player without a current track: `playing` turns false, `track` is null, and playing it again starts it.
 
 ---
 
@@ -998,6 +1009,9 @@ export interface SynthApi {
 - Implementation note (B2): the TUNED constants stay next to their code instead of in `audio_constants.ts` (`SFX_VARIANTS`, `SYNTH_LIVE_VOICES`, `REVERB_CROSSFADE_S`, the ambience and impact constants). Some are module-private on purpose, because V8 boxes doubles computed from imported bindings on per-Frame paths.
 - Implementation note (B2): `game.audio.sfx.render` on the fallback path renders at once with `renderSfx` instead of going through the one-per-Frame queue. TAE9808 is not logged when `synthWorklet` is false.
 - Implementation note (Integration): B2's local TAE9803/9807/9808 catalog (`synth_errors.ts`) was removed, and the sound sources raise `audioErrors` (TAE9803 as `unknownSfx` with `ref` `sfx.<name>`).
+- Implementation note (Review fix, deviation from §9.5): the live node never runs the DSP. `game.audio.synth.play` renders the preset on the main thread with `renderSfx`, which validates the variation, so TAE7950 is thrown before anything is posted. It posts `{ type: "play", samples, gain, atFrame }` with the samples' buffer transferred, and the processor only mixes ready samples. A render takes longer than one 128-frame quantum (5.3 ms for `sparkle` at 48 kHz), which would glitch every Bus on the render thread.
+- Implementation note (Review fix): `@toyart/procgen/sfx` exports `validateRenderOptions`. `SfxCache` and `SfxRenderer.render` check the variation and sample rate on the main thread, so the worklet path and the fallback both raise TAE7950, nothing is cached, and an invalid value never switches the renderer to the fallback. An offline render whose processor fires `processorerror` rejects instead of resolving silence, and does not switch to the fallback either.
+- Implementation note (Review fix): limits beyond §9.1: modal mode ratios are 1..32, because a ratio below 1 would decay past the note end and be cut there. The 20..20000 Hz check also covers the vibrato range (× (1 ± `vibratoDepth`)), the highest modal mode, the FM modulator (`ratio` × the carrier) and the kazoo's second formant, so `formantHz` is at most 20000 / 2.4.
 
 ---
 

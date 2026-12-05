@@ -16,9 +16,16 @@ export class FakeAudioWorkletNode extends FakeAudioNode {
   readonly options: AudioWorkletNodeOptions;
   /** Messages posted to the processor, in order. */
   readonly messages: unknown[] = [];
-  readonly port: { postMessage(message: unknown): void } = {
-    postMessage: (message) => this.messages.push(message),
+  /** The transfer list of each posted message, in order. */
+  readonly transfers: (readonly Transferable[])[] = [];
+  readonly port: { postMessage(message: unknown, transfer?: Transferable[]): void } = {
+    postMessage: (message, transfer = []) => {
+      this.messages.push(message);
+      this.transfers.push(transfer);
+    },
   };
+  /** Called like the browser does when the processor constructor throws. */
+  onprocessorerror: ((event: Event) => void) | null = null;
   constructor(clock: FakeClock, name: string, options: AudioWorkletNodeOptions = {}) {
     super(clock, "worklet");
     this.name = name;
@@ -36,17 +43,21 @@ export class FakeOfflineAudioContext extends FakeAudioContext {
 
   /**
    * Renders the toy-synth worklet node connected to the destination with `ToySynthCore` in
-   * 128-sample blocks; silence without one.
+   * 128-sample blocks; silence without one. Like the browser, a processor constructor that throws
+   * fires `processorerror` on the node and the render resolves with silence.
    */
   startRendering(): Promise<FakeAudioBuffer> {
     const buffer = this.createBuffer(1, this.length, this.sampleRate);
     const node = this.nodesOf<FakeAudioWorkletNode>("worklet")
       .find((worklet) => worklet.outputs.has(this.destination));
     if (node === undefined) return Promise.resolve(buffer);
-    const core = new ToySynthCore(
-      node.options.processorOptions as ToySynthOptions,
-      this.sampleRate,
-    );
+    let core: ToySynthCore;
+    try {
+      core = new ToySynthCore(node.options.processorOptions as ToySynthOptions, this.sampleRate);
+    } catch {
+      node.onprocessorerror?.(new Event("processorerror"));
+      return Promise.resolve(buffer);
+    }
     const out = buffer.getChannelData(0);
     const block = new Float32Array(128);
     for (let frame = 0; frame < this.length; frame += 128) {

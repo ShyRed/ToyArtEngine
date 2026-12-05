@@ -7,6 +7,7 @@
  */
 
 import type { SfxVariation } from "@toyart/procgen";
+import { renderSfx } from "@toyart/procgen/sfx";
 import type { PlayBusName } from "../audio_types.ts";
 import type { AudioRuntimeCore, SynthApi } from "../runtime/runtime_types.ts";
 import { dbToGain } from "../sources/decibels.ts";
@@ -36,6 +37,7 @@ export class LiveSynth implements SynthApi {
   readonly #nodes = new Map<PlayBusName, AudioWorkletNode>();
   readonly #warnedNames = new Set<string>();
   #started = false;
+  #disposed = false;
   #nextId = 1;
 
   /** `enabled: false` (fallback path or `synthWorklet: false`) keeps the synth unavailable. */
@@ -67,6 +69,8 @@ export class LiveSynth implements SynthApi {
     } catch {
       return false;
     }
+    // dispose() may have run (and closed the context) while the module loaded.
+    if (this.#disposed) return false;
     this.#started = true;
     this.#node("sfx");
     return true;
@@ -83,21 +87,29 @@ export class LiveSynth implements SynthApi {
       }
       return 0;
     }
+    const sampleRate = this.#core.context.sampleRate;
+    // Rendered here, not in the processor: a render takes longer than one render quantum, and
+    // renderSfx validates the variation (TAE7950 is thrown before anything is posted).
+    const samples = renderSfx(data, {
+      seed: (options.seed ?? this.#nextId) >>> 0,
+      sampleRate,
+      variation: options.variation,
+    });
+    const gain = dbToGain(options.gainDb ?? 0);
     const node = this.#node(options.bus ?? "sfx");
     const message: ToySynthPlayMessage = {
       type: "play",
-      preset: data,
-      seed: (options.seed ?? this.#nextId) >>> 0,
-      variation: options.variation,
-      gain: dbToGain(options.gainDb ?? 0),
-      atFrame: Math.round(this.#core.now() * this.#core.context.sampleRate),
+      samples,
+      gain: Number.isFinite(gain) ? gain : 1,
+      atFrame: Math.round(this.#core.now() * sampleRate),
     };
-    node.port.postMessage(message);
+    node.port.postMessage(message, [samples.buffer]);
     return this.#nextId++;
   }
 
-  /** Disconnects every live node. */
+  /** Disconnects every live node; a pending {@link start} then resolves false. */
   dispose(): void {
+    this.#disposed = true;
     this.#nodes.forEach((node) => node.disconnect());
     this.#nodes.clear();
     this.#started = false;

@@ -71,15 +71,14 @@ Deno.test("live mode mixes voices started by port messages at their frame", asyn
   const { Processor } = await loaded;
   const processor = new Processor({ processorOptions: { mode: "live" } });
   const preset = SHIPPED_SFX_PRESETS.plink;
+  const expected = renderSfx(preset, { seed: 3, sampleRate: 48000 });
   const message: ToySynthPlayMessage = {
     type: "play",
-    preset,
-    seed: 3,
+    samples: expected.slice(),
     gain: 0.5,
     atFrame: 256,
   };
   processor.port.onmessage!({ data: message });
-  const expected = renderSfx(preset, { seed: 3, sampleRate: 48000 });
   const { samples, aliveAtEnd } = pull(processor, 256 + expected.length);
   assert(samples.subarray(0, 256).every((v) => v === 0));
   for (let i = 0; i < expected.length; i += 97) {

@@ -7,7 +7,9 @@
  * @module
  */
 
-import { deriveSeed, SeededRandom } from "@toyart/core";
+// By file, not the `@toyart/core` barrel: the AudioWorklet bundle must not carry core ECS.
+import { deriveSeed } from "../../../core/src/random/derive_seed.ts";
+import { SeededRandom } from "../../../core/src/random/seeded_random.ts";
 import { renderLayer } from "./render_layer.ts";
 import { SFX_PEAK } from "./sfx_constants.ts";
 import { validateRenderOptions, validateSfxPreset } from "./sfx_preset.ts";

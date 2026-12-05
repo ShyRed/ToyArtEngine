@@ -107,6 +107,7 @@ export class AudioRuntime implements AudioRuntimeHandle, AudioRuntimeCore {
       stop: (id, fadeS) => this.stop(id, fadeS),
       setVolume: (id, volumeDb, fadeS) => this.setVolume(id, volumeDb, fadeS),
       setPitch: (id, pitch, fadeS) => this.setPitch(id, pitch, fadeS),
+      isPlaying: (id) => this.isPlaying(id),
     }, this.log);
     this.#sources = (options.createSources ?? createSoundSources)(this, {
       sfxPresets: options.sfxPresets ?? [],

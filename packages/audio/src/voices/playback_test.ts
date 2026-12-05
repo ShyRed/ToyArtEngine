@@ -176,3 +176,62 @@ Deno.test("feel roles resolve through the Audio Feel; unknown presets log TAE980
   assertEquals(logs.records.length, 2);
   assertEquals(logs.records.map((record) => record.code), ["TAE9803", "TAE9803"]);
 });
+
+Deno.test("setPitch on a one-shot moves its end, so reaping does not cut it", () => {
+  const { context, runtime } = testRuntime();
+  runtime.setRunning(true);
+  const id = runtime.play("sfx.boing"); // a 1 s buffer at rate 1
+  context.setTime(0.5);
+  runtime.setPitch(id, 0.5);
+  context.setTime(1.05); // past the original end
+  runtime.updateFrame(null as never);
+  assert(runtime.isPlaying(id), "still playing at half speed");
+  const [source] = context.nodesOf<FakeAudioBufferSourceNode>("bufferSource");
+  assertEquals(source.ended, false);
+  context.setTime(1.6); // 0.5 s left at rate 0.5 → about 1.5 s
+  runtime.updateFrame(null as never);
+  assertEquals(runtime.isPlaying(id), false, "freed once the buffer finished");
+});
+
+Deno.test("non-finite fades and pitches never reach an AudioParam", () => {
+  const { runtime } = testRuntime();
+  runtime.setRunning(true);
+  const id = runtime.play("sfx.boing", { loop: true });
+  runtime.setVolume(id, -6, NaN);
+  runtime.setVolume(id, -6, Infinity);
+  runtime.setPitch(id, 1.5, NaN);
+  runtime.setPitch(id, Infinity);
+  runtime.setPitch(id, NaN);
+  assert(runtime.isPlaying(id));
+});
+
+Deno.test("a one-shot whose buffer arrives while suspended is dropped, not played later", async () => {
+  const clips = memoryClips({ "audio.a": {} }, { delayed: ["audio.a"] });
+  const { context, runtime } = testRuntime({ clips });
+  runtime.setRunning(true);
+  const id = runtime.play("audio.a");
+  assertNotEquals(id, 0);
+  runtime.setRunning(false); // the page was hidden
+  clips.resolve("audio.a");
+  await flush();
+  assertEquals(runtime.isPlaying(id), false);
+  runtime.setRunning(true);
+  assertEquals(context.nodesOf("bufferSource").length, 0, "nothing starts when the tab returns");
+  assertEquals(runtime.stats().dropped, 1);
+  assertEquals(runtime.stats().voices, 0);
+});
+
+Deno.test("a stolen voice fades on its own path, untouched by the new voice's gain", () => {
+  const { context, runtime } = testRuntime({ maxVoices: 1, presets: [testPreset("a")] });
+  runtime.setRunning(true);
+  runtime.play("sfx.a", { priority: 10, volumeDb: -6 });
+  context.setTime(0.1);
+  assertNotEquals(runtime.play("sfx.a", { priority: 30, fadeInS: 0.5, bus: "ui" }), 0);
+  const [stolen, fresh] = context.nodesOf<FakeAudioBufferSourceNode>("bufferSource");
+  const tail = [...stolen.outputs][0] as FakeGainNode;
+  assertNotEquals(tail, [...fresh.outputs][0], "the tail left the slot's voice gain");
+  assertEquals([...tail.outputs], [runtime.mixer.busInput("sfx") as never], "into its own Bus");
+  assertAlmostEquals(tail.gain.valueAt(0.1), dbToGain(-6), 1e-9, "from the level it had");
+  assertAlmostEquals(tail.gain.valueAt(0.105), dbToGain(-6) / 2, 1e-9, "a 10 ms ramp");
+  assertAlmostEquals(tail.gain.valueAt(0.11), 0, 1e-9);
+});

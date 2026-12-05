@@ -40,7 +40,8 @@ const PRESET_NAME = /^[a-z][a-zA-Z0-9]*$/;
  * Checks `value` as an SFX Preset and returns it typed. Throws TAE7950 naming the path of the first
  * bad value ("layers[1].pitch.startHz") with every problem attached. Limits: 1..4 layers, a total
  * duration of at most `SFX_MAX_DURATION_MS` (2000), frequencies 20..20000 Hz (slides, arpeggio
- * steps and grain pitch included), Q 0.1..30, at most 8 arpeggio notes and 8 grains.
+ * steps, grain pitch, vibrato, the highest modal mode, the FM modulator and the kazoo's second
+ * formant included), modal ratios 1..32, Q 0.1..30, at most 8 arpeggio notes and 8 grains.
  */
 export function validateSfxPreset(value: unknown): SfxPreset {
   const problems = new ProblemList();

@@ -1,7 +1,9 @@
 /**
  * The reverb send (M14 contract §5.2, §5.6): `mixer.reverbInput → convolver A/B → wet A/B →
  * mixer.reverbReturn`. Two convolvers crossfade over {@link REVERB_CROSSFADE_S} when the active
- * reverb changes; synthesized IRs are cached per preset shape (one context, one sample rate).
+ * reverb changes; synthesized IRs are cached per preset shape (one context, one sample rate; the
+ * {@link REVERB_IR_CACHE_SIZE} most recently used). A convolver gets a new IR only once its
+ * previous fade-out is done.
  *
  * The active reverb's wet is applied on the return gains; since the reverb path is linear this
  * equals scaling every voice's send by the wet, as §5.6 describes.
@@ -22,6 +24,8 @@ export const REVERB_CROSSFADE_S = 0.5;
 const WET_RAMP_S = 0.05;
 /** Wet changes smaller than this are not scheduled. */
 const WET_EPSILON = 1e-4;
+/** Most synthesized IRs kept; the least recently used is dropped beyond it (TUNED). */
+export const REVERB_IR_CACHE_SIZE = 8;
 
 /** One convolver and its return gain. */
 interface ReverbSlot {
@@ -32,6 +36,8 @@ interface ReverbSlot {
   preDelayMs: number;
   dampingHz: number;
   level: number;
+  /** Context time its last fade-out is done; its IR must not change before (it still rings). */
+  silentAt: number;
 }
 
 /** The two-convolver reverb between the voice sends and the master input. */
@@ -51,7 +57,16 @@ export class ReverbSend {
       mixer.reverbInput.connect(convolver);
       convolver.connect(wet);
       wet.connect(mixer.reverbReturn);
-      return { convolver, wet, name: null, decayS: 0, preDelayMs: 0, dampingHz: 0, level: 0 };
+      return {
+        convolver,
+        wet,
+        name: null,
+        decayS: 0,
+        preDelayMs: 0,
+        dampingHz: 0,
+        level: 0,
+        silentAt: 0,
+      };
     };
     this.#slots = [slot(), slot()];
   }
@@ -74,27 +89,33 @@ export class ReverbSend {
   /**
    * Makes `name` with `params` the active reverb at `wet` (call every Frame). Allocation-free while
    * the reverb is unchanged; a new reverb loads its IR into the idle convolver and crossfades.
+   *
+   * Returns false when the switch had to wait: the idle convolver is still fading out from an
+   * earlier switch, and replacing its IR would cut its tail. Call again on a later Frame.
    */
-  apply(name: ReverbPresetName, params: ImpulseResponseParams, wet: number): void {
+  apply(name: ReverbPresetName, params: ImpulseResponseParams, wet: number): boolean {
     const active = this.#slots[this.#active];
     if (sameReverb(active, name, params)) {
       if (Math.abs(active.level - wet) > WET_EPSILON) {
         setLevel(active, wet, this.#context.currentTime, WET_RAMP_S);
       }
-      return;
+      return true;
     }
     const now = this.#context.currentTime;
     const next = this.#slots[1 - this.#active];
     if (!sameReverb(next, name, params)) {
+      if (now < next.silentAt) return false;
       next.convolver.buffer = this.#impulseBuffer(name, params);
       next.name = name;
       next.decayS = params.decayS;
       next.preDelayMs = params.preDelayMs;
       next.dampingHz = params.dampingHz;
     }
+    if (active.level > 0) active.silentAt = now + REVERB_CROSSFADE_S;
     setLevel(active, 0, now, REVERB_CROSSFADE_S);
     setLevel(next, wet, now, REVERB_CROSSFADE_S);
     this.#active = 1 - this.#active;
+    return true;
   }
 
   /** Disconnects both paths. */
@@ -114,7 +135,11 @@ export class ReverbSend {
       buffer = this.#context.createBuffer(2, ir.left.length, sampleRate);
       buffer.copyToChannel(ir.left as Float32Array<ArrayBuffer>, 0);
       buffer.copyToChannel(ir.right as Float32Array<ArrayBuffer>, 1);
-      this.#irCache.set(key, buffer);
+    } else this.#irCache.delete(key);
+    // Map order is insertion order: re-inserting marks the key as the most recently used.
+    this.#irCache.set(key, buffer);
+    if (this.#irCache.size > REVERB_IR_CACHE_SIZE) {
+      this.#irCache.delete(this.#irCache.keys().next().value!);
     }
     return buffer;
   }

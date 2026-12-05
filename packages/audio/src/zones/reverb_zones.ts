@@ -30,6 +30,8 @@ export const LOWPASS_OPEN_HZ = OPEN_HZ;
 const LOWPASS_EPSILON_HZ = 1;
 /** Wet changes smaller than this are not sent to the reverb. */
 const WET_EPSILON = 1e-4;
+/** The Audio Feel's reverb decay is quantized to 1 / this seconds (0.05 s) before it picks an IR. */
+const DECAY_STEPS_PER_S = 20;
 /** Index of the wet in the target arrays. */
 const WET = 0;
 /** Index of the low-pass in the target arrays. */
@@ -93,8 +95,10 @@ export class ReverbZones {
     if (active < 0) {
       name = "feel";
       params = this.#feelParams;
-      paramsChanged = this.#feelParams.decayS !== feel.reverb.decayS;
-      this.#feelParams.decayS = feel.reverb.decayS;
+      // The IR is discrete: a lerping Audio Feel would otherwise synthesize a new one every Frame.
+      const decayS = Math.round(feel.reverb.decayS * DECAY_STEPS_PER_S) / DECAY_STEPS_PER_S;
+      paramsChanged = this.#feelParams.decayS !== decayS;
+      this.#feelParams.decayS = decayS;
       this.#target[WET] = feel.reverb.wet;
       this.#target[LOWPASS] = 0;
     } else {
@@ -114,7 +118,8 @@ export class ReverbZones {
     ) {
       this.#appliedName = name;
       this.#applied[WET] = this.#target[WET];
-      this.#reverb.apply(name, params, this.#applied[WET]);
+      // A switch that waits for the idle convolver's fade-out is tried again next Frame.
+      if (!this.#reverb.apply(name, params, this.#applied[WET])) this.#appliedName = null;
     }
     this.#sendLowpass();
   }

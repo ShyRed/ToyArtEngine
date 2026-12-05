@@ -7,7 +7,7 @@
  */
 
 import type { SfxPreset, SfxVariation } from "@toyart/procgen";
-import { sfxVariantSeed } from "@toyart/procgen/sfx";
+import { sfxVariantSeed, validateRenderOptions } from "@toyart/procgen/sfx";
 import type { SfxRenderer } from "./offline_render.ts";
 import type { SfxPresetRegistry } from "./sfx_presets.ts";
 import { audioErrors } from "../audio_errors.ts";
@@ -68,6 +68,11 @@ export class SfxCache {
     if (preset === null) {
       return Promise.reject(audioErrors.unknownSfx({ ref: `sfx.${name}`, candidates: [] }));
     }
+    try {
+      this.#validate(name, variation);
+    } catch (error) {
+      return Promise.reject(error);
+    }
     const entry = this.#entry(name, preset, variation);
     const index = ((Math.floor(variant) % SFX_VARIANTS) + SFX_VARIANTS) % SFX_VARIANTS;
     return entry.buffers[index] ?? entry.pending[index]!;
@@ -77,6 +82,7 @@ export class SfxCache {
   async preload(name: string, variation?: SfxVariation): Promise<void> {
     const preset = this.#presets.get(name);
     if (preset === null) throw audioErrors.unknownSfx({ ref: `sfx.${name}`, candidates: [] });
+    this.#validate(name, variation);
     const entry = this.#entry(name, preset, variation);
     for (let i = 0; i < SFX_VARIANTS; i++) {
       if (entry.buffers[i] === null) await entry.pending[i];
@@ -91,6 +97,11 @@ export class SfxCache {
       for (const buffer of entry.buffers) if (buffer !== null) this.#count--;
     });
     this.#entries.delete(name);
+  }
+
+  /** TAE7950 for an invalid variation or sample rate, before any entry or render exists. */
+  #validate(name: string, variation: SfxVariation | undefined): void {
+    validateRenderOptions(name, { seed: 0, sampleRate: this.#sampleRate, variation });
   }
 
   #entry(name: string, preset: SfxPreset, variation: SfxVariation | undefined): CacheEntry {

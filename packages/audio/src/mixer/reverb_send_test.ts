@@ -1,8 +1,8 @@
-import { assert, assertEquals } from "@std/assert";
+import { assert, assertAlmostEquals, assertEquals } from "@std/assert";
 import type { FakeAudioParam, FakeConvolverNode, FakeGainNode } from "../../testing.ts";
 import { createFakeCore } from "../sources/fake_audio_test_support.ts";
 import { REVERB_PRESETS } from "./impulse_response.ts";
-import { REVERB_CROSSFADE_S, ReverbSend } from "./reverb_send.ts";
+import { REVERB_CROSSFADE_S, REVERB_IR_CACHE_SIZE, ReverbSend } from "./reverb_send.ts";
 
 /** A param's value once its scheduled ramps have settled. */
 function settled(param: FakeAudioParam): number {
@@ -63,4 +63,32 @@ Deno.test("a new reverb loads the idle convolver and crossfades; the same one on
   reverb.apply("feel", feelParams, 0.14);
   assertEquals(convolvers[1].buffer, feelBuffer);
   assertEquals(reverb.cachedImpulseResponses, 2);
+});
+
+Deno.test("a third switch within the crossfade waits until the idle convolver is silent", () => {
+  const { core, reverb, convolvers, wets } = setup();
+  reverb.apply("feel", feelParams, 0.14); // feel → slot 1
+  core.fakeContext.setTime(1);
+  assert(reverb.apply("cave", REVERB_PRESETS.cave, 0.3)); // cave → slot 0, feel fades out
+  const feelBuffer = convolvers[1].buffer;
+  core.fakeContext.setTime(1.2);
+  assert(wets[1].gain.valueAt(1.2) > 0.01, "the feel reverb still rings");
+  assertEquals(reverb.apply("room", REVERB_PRESETS.room, 0.2), false, "the switch waits");
+  assertEquals(convolvers[1].buffer, feelBuffer, "the ringing IR is not replaced");
+  assertEquals(reverb.name, "cave");
+  core.fakeContext.setTime(1 + REVERB_CROSSFADE_S);
+  assert(reverb.apply("room", REVERB_PRESETS.room, 0.2), "done once the fade-out ended");
+  assertEquals(reverb.name, "room");
+  assert(convolvers[1].buffer !== feelBuffer);
+  assertAlmostEquals(settled(wets[1].gain), 0.2, 1e-9);
+  assertAlmostEquals(settled(wets[0].gain), 0, 1e-9);
+});
+
+Deno.test("the IR cache keeps only the most recently used shapes", () => {
+  const { core, reverb } = setup();
+  for (let i = 0; i < 3 * REVERB_IR_CACHE_SIZE; i++) {
+    core.fakeContext.setTime(i);
+    assert(reverb.apply("feel", { ...feelParams, decayS: 0.5 + i * 0.05 }, 0.1));
+  }
+  assertEquals(reverb.cachedImpulseResponses, REVERB_IR_CACHE_SIZE);
 });

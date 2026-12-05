@@ -110,3 +110,106 @@ Deno.test("stop fades out; sfx and feel references fail with TAE9804", async () 
     assertEquals(isToyArtError(error) && error.code, "TAE9804");
   }
 });
+
+/** A runtime with three 10 s tracks at 120 BPM (2 s bars). */
+function setupThree() {
+  const clips = memoryClips({
+    "audio.day": { settings: SETTINGS },
+    "audio.night": { settings: SETTINGS },
+    "audio.dusk": { settings: SETTINGS },
+  });
+  return testRuntime({ clips, contextOptions: { decodedDuration: () => 10 } });
+}
+
+Deno.test("a second change within one bar keeps the audible track until the bar", async () => {
+  const { context, runtime } = setupThree();
+  runtime.setRunning(true);
+  runtime.music.play("audio.day", { fadeS: 0 });
+  await flush();
+  context.setTime(0.5);
+  runtime.music.play("audio.night", { fadeS: 1 });
+  await flush();
+  context.setTime(1);
+  runtime.music.play("audio.dusk", { fadeS: 1 });
+  await flush();
+  const [day, night, dusk] = context.nodesOf<FakeAudioBufferSourceNode>("bufferSource");
+  assertEquals(night.stoppedAt, 1, "the never-heard night track is dropped");
+  assertEquals(dusk.startedAt, 2, "dusk still starts on the day track's next bar");
+  assertEquals(day.stoppedAt, 3, "day fades out from the bar, not at once");
+  const dayFade = fadeOf(day).gain;
+  const duskFade = fadeOf(dusk).gain;
+  assertAlmostEquals(dayFade.valueAt(1.5), 1, 1e-6, "no cut before the bar");
+  assertAlmostEquals(dayFade.valueAt(1.99), 1, 1e-6);
+  for (const t of [2.25, 2.5, 2.75]) {
+    assertAlmostEquals(dayFade.valueAt(t) ** 2 + duskFade.valueAt(t) ** 2, 1, 0.02);
+  }
+  assertEquals(runtime.music.track, "audio.dusk");
+});
+
+Deno.test("stop before a synced start drops the scheduled track and fades the audible one", async () => {
+  const { context, runtime } = setup();
+  runtime.setRunning(true);
+  runtime.music.play("audio.day", { fadeS: 0 });
+  await flush();
+  context.setTime(0.5);
+  runtime.music.play("audio.night", { fadeS: 1 });
+  await flush();
+  context.setTime(1);
+  runtime.music.stop({ fadeS: 0.5 });
+  const [day, night] = context.nodesOf<FakeAudioBufferSourceNode>("bufferSource");
+  assertEquals(runtime.music.playing, false);
+  assertEquals(night.stoppedAt, 1, "never heard: stopped at once");
+  assertEquals(day.stoppedAt, 1.5, "the audible track fades from now");
+  const dayFade = fadeOf(day).gain;
+  assertAlmostEquals(dayFade.valueAt(1), 1, 1e-6);
+  assertAlmostEquals(dayFade.valueAt(1.5), 0, 1e-6);
+});
+
+Deno.test("reusing a channel that is still fading out ramps it from its level, no step", async () => {
+  const { context, runtime } = setupThree();
+  runtime.setRunning(true);
+  runtime.music.play("audio.day", { fadeS: 0 });
+  await flush();
+  context.setTime(0.5);
+  runtime.music.play("audio.night", { sync: "now", fadeS: 1 });
+  await flush();
+  const [day] = context.nodesOf<FakeAudioBufferSourceNode>("bufferSource");
+  const dayFade = fadeOf(day).gain;
+  context.setTime(0.75);
+  const level = dayFade.valueAt(0.75);
+  assert(level > 0.5 && level < 1, `day is mid fade-out (${level})`);
+  runtime.music.play("audio.dusk", { sync: "now", fadeS: 1 });
+  await flush();
+  const dusk = context.nodesOf<FakeAudioBufferSourceNode>("bufferSource")[2];
+  assertAlmostEquals(dayFade.valueAt(0.75), level, 1e-6, "no jump at the change");
+  assertAlmostEquals(dayFade.valueAt(0.775), level / 2, 1e-6, "a short linear release");
+  assertAlmostEquals(dayFade.valueAt(0.8), 0, 1e-6);
+  assertAlmostEquals(day.stoppedAt!, 0.8, 1e-9);
+  assert(dusk.startedAt! > 0.8, "dusk starts after the release");
+  assertEquals(fadeOf(dusk), fadeOf(day), "the channel is reused");
+});
+
+Deno.test("a track with loop false ends: playing turns false and the track plays again", async () => {
+  const { context, runtime } = setup();
+  runtime.setRunning(true);
+  runtime.music.play("audio.day", { fadeS: 0, loop: false });
+  await flush();
+  assertEquals(runtime.music.playing, true);
+  context.setTime(10.5);
+  assertEquals(runtime.music.playing, false);
+  assertEquals(runtime.music.track, null);
+  assert(Number.isNaN(runtime.music.positionS));
+  runtime.music.play("audio.day", { fadeS: 0, loop: false });
+  await flush();
+  assertEquals(context.nodesOf("bufferSource").length, 2, "the same track starts again");
+  assertEquals(runtime.music.playing, true);
+});
+
+Deno.test("a buffer that arrives after dispose starts nothing", async () => {
+  const { context, runtime } = setup();
+  runtime.setRunning(true);
+  runtime.music.play("audio.day", { fadeS: 0 });
+  runtime.dispose();
+  await flush();
+  assertEquals(context.nodesOf("bufferSource").length, 0);
+});

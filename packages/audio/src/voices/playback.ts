@@ -163,19 +163,41 @@ export class VoicePlayer {
     const now = this.#deps.context.currentTime;
     const gain = slot.voiceGain.gain;
     gain.cancelScheduledValues(now);
-    gain.setTargetAtTime(dbToGain(slot.ownDb + volumeDb), now, Math.max(fadeS, MIX_RAMP_S) / 3);
+    gain.setTargetAtTime(dbToGain(slot.ownDb + volumeDb), now, rampConstant(fadeS));
   }
 
-  /** Replaces the play's `pitch` option, ramped over `fadeS`. */
+  /**
+   * Replaces the play's `pitch` option, ramped over `fadeS`. A one-shot's end moves with the new
+   * rate, so it is not reaped before its buffer finished.
+   */
   setPitch(id: SoundId, pitch: number, fadeS = 0): void {
     const slot = this.#slotOf(id);
-    if (slot === null || !(pitch > 0)) return;
+    if (slot === null || !Number.isFinite(pitch) || !(pitch > 0)) return;
+    const oldRate = slot.ownRate * slot.optionPitch;
     slot.optionPitch = pitch;
     if (slot.state !== "playing" || slot.source === null) return;
     const now = this.#deps.context.currentTime;
+    const newRate = slot.ownRate * pitch;
+    const timeConstant = rampConstant(fadeS);
     const rate = slot.source.playbackRate;
     rate.cancelScheduledValues(now);
-    rate.setTargetAtTime(slot.ownRate * pitch, now, Math.max(fadeS, MIX_RAMP_S) / 3);
+    rate.setTargetAtTime(newRate, now, timeConstant);
+    const request = slot.request!;
+    if (request.loop || !Number.isFinite(slot.endTime)) return;
+    // Buffer seconds left, then the latest end the exponential rate ramp allows: the rate stays
+    // between the old and the new one, so this is never before the real end (onended comes first).
+    const from = Math.max(now, slot.startTime);
+    const remaining = Math.max(0, slot.endTime - from) * oldRate;
+    const rampLag = Math.max(0, (newRate - oldRate) * timeConstant);
+    slot.endTime = from + (remaining + rampLag) / newRate;
+    this.#deps.ducking.voiceStarted(
+      slot.index,
+      request.bus,
+      slot.startTime,
+      slot.endTime,
+      request.duckMusicDb,
+      now,
+    );
   }
 
   /** Frees every voice whose end has passed. Allocation-free. */
@@ -236,6 +258,14 @@ export class VoicePlayer {
   }
 
   #ready(slot: VoiceSlot, buffer: AudioBuffer, now: number): void {
+    if (!this.#running && !slot.request!.loop) {
+      // A one-shot whose buffer arrived while audio is suspended (a hidden page freezes the
+      // clock, so it never counts as late) is dropped: only loops wait for audio to run.
+      this.#dropped++;
+      this.pool.release(slot.index);
+      slot.clear();
+      return;
+    }
     slot.buffer = buffer;
     if (this.#running) this.#start(slot, now);
     else slot.state = "waiting";
@@ -296,19 +326,31 @@ export class VoicePlayer {
     slot.state = "stopping";
   }
 
-  /** Ends a stolen voice: its source fades through a detached gain while the slot is reused. */
+  /**
+   * Ends a stolen voice while the slot is reused: its source leaves the slot's chain and fades
+   * through a detached gain straight into its Bus, starting at the level it had, so the next
+   * voice's gain, panner or Bus never touches the tail. A voice not started yet stops at once.
+   */
   #retire(slot: VoiceSlot, fadeS: number, now: number): void {
     if (slot.state === "playing" && slot.source !== null && slot.voiceGain !== null) {
       const source = slot.source;
-      const fade = this.#deps.context.createGain();
+      source.onended = null;
       source.disconnect();
-      source.connect(fade).connect(slot.voiceGain);
-      fade.gain.setValueAtTime(1, now);
-      fade.gain.linearRampToValueAtTime(0, now + fadeS);
-      source.onended = () => fade.disconnect();
-      source.stop(now + fadeS);
-      slot.source = null;
-      this.#endEarly(slot, now + fadeS, now);
+      if (slot.startTime > now) {
+        source.stop();
+        slot.source = null;
+        this.#endEarly(slot, now, now);
+      } else {
+        const level = slot.voiceGain.gain.value;
+        const fade = this.#deps.context.createGain();
+        source.connect(fade).connect(this.#deps.mixer.busInput(slot.request!.bus));
+        fade.gain.setValueAtTime(level, now);
+        fade.gain.linearRampToValueAtTime(0, now + fadeS);
+        source.onended = () => fade.disconnect();
+        source.stop(now + fadeS);
+        slot.source = null;
+        this.#endEarly(slot, now + fadeS, now);
+      }
     }
     slot.clear();
   }
@@ -328,4 +370,12 @@ export class VoicePlayer {
     this.pool.release(slot.index);
     slot.clear();
   }
+}
+
+/**
+ * The `setTargetAtTime` time constant of a volume or pitch change over `fadeS`: at least
+ * MIX_RAMP_S, and MIX_RAMP_S for a non-finite fade (an AudioParam method throws on NaN).
+ */
+function rampConstant(fadeS: number): number {
+  return (Number.isFinite(fadeS) && fadeS > MIX_RAMP_S ? fadeS : MIX_RAMP_S) / 3;
 }

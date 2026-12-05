@@ -14,6 +14,19 @@ export interface FakeClock {
   register(node: FakeAudioNode): void;
 }
 
+/**
+ * Throws like a browser's AudioParam: TypeError for a non-finite argument, RangeError for a
+ * negative time or time constant.
+ */
+function checkAutomation(value: number, time: number, timeConstant = 0): void {
+  if (!Number.isFinite(value) || !Number.isFinite(time) || !Number.isFinite(timeConstant)) {
+    throw new TypeError(`non-finite AudioParam automation (${value}, ${time}, ${timeConstant})`);
+  }
+  if (time < 0 || timeConstant < 0) {
+    throw new RangeError(`negative AudioParam time (${time}, ${timeConstant})`);
+  }
+}
+
 /** A recording `AudioParam`. Writes to `value` without automation set the initial value. */
 export class FakeAudioParam {
   readonly #clock: FakeClock;
@@ -45,18 +58,22 @@ export class FakeAudioParam {
   }
 
   setValueAtTime(value: number, time: number): this {
+    checkAutomation(value, time);
     this.timeline.insert({ type: "set", time, value });
     return this;
   }
   linearRampToValueAtTime(value: number, time: number): this {
+    checkAutomation(value, time);
     this.timeline.insert({ type: "linear", time, value });
     return this;
   }
   exponentialRampToValueAtTime(value: number, time: number): this {
+    checkAutomation(value, time);
     this.timeline.insert({ type: "exponential", time, value });
     return this;
   }
   setTargetAtTime(value: number, time: number, timeConstant: number): this {
+    checkAutomation(value, time, timeConstant);
     this.timeline.insert({ type: "target", time, value, timeConstant });
     return this;
   }
@@ -260,9 +277,26 @@ export class FakeAudioBufferSourceNode extends FakeAudioNode {
     if (this.startedAt === null) return Infinity;
     let end = this.stoppedAt ?? Infinity;
     if (!this.loop && this.buffer !== null) {
-      const rate = this.playbackRate.valueAt(this.startedAt) || 1;
-      end = Math.min(end, this.startedAt + (this.buffer.duration - this.startOffset) / rate);
+      end = Math.min(
+        end,
+        this.#naturalEnd(this.startedAt, this.buffer.duration - this.startOffset),
+      );
     }
     return end;
+  }
+
+  /** When `length` buffer seconds have played from `start`, following playbackRate automation. */
+  #naturalEnd(start: number, length: number): number {
+    const rate = this.playbackRate;
+    if (rate.timeline.events.length === 0) return start + length / (rate.valueAt(start) || 1);
+    // Automated rate (setPitch): integrate it in 1 ms steps.
+    const step = 0.001;
+    let played = 0;
+    let time = start;
+    while (played < length && time - start < 3600) {
+      played += Math.max(0, rate.valueAt(time + step / 2)) * step;
+      time += step;
+    }
+    return time;
   }
 }

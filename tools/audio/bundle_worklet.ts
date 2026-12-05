@@ -47,7 +47,17 @@ export function normalizeBundle(raw: string, rootPath: string): string {
 export async function bundleWorklet(): Promise<string> {
   const rootPath = decodeURIComponent(REPOSITORY_ROOT.pathname).replace(/^\/([A-Za-z]:)/, "$1");
   const command = new Deno.Command(Deno.execPath(), {
-    args: ["bundle", "--quiet", "--platform", "browser", "--format", "esm", WORKLET_ENTRY],
+    // Minified: Vite copies the worklet as it is, and every offline render context evaluates it.
+    args: [
+      "bundle",
+      "--quiet",
+      "--minify",
+      "--platform",
+      "browser",
+      "--format",
+      "esm",
+      WORKLET_ENTRY,
+    ],
     cwd: rootPath,
     stdout: "piped",
     stderr: "piped",

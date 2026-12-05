@@ -136,3 +136,32 @@ Deno.test("hidden suspends playback; captions reach onCaption listeners", () => 
   environment.setVisibility("visible");
   assertEquals(facade.runtime!.running, true);
 });
+
+Deno.test("dispose closes the context; a late attach builds nothing on it", async () => {
+  const { environment, facade } = setup();
+  facade.play("sfx.boing", { loop: true });
+  facade.preload(["sfx.squeak"]);
+  environment.gesture();
+  const context = environment.contexts[0];
+  facade.dispose();
+  assertEquals(context.state, "closed", "the context is closed");
+  facade.attach(RUNTIME);
+  await flush();
+  assertEquals(facade.runtime, null, "no runtime after dispose");
+  assertEquals(context.nodesOf("bufferSource").length, 0, "the queued loop never starts");
+  assertEquals(context.nodesOf("gain").length, 0, "no mixer on the closed context");
+});
+
+Deno.test("dispose after the runtime exists disposes it, then closes the context", async () => {
+  const { environment, facade } = setup();
+  facade.attach(RUNTIME);
+  environment.gesture();
+  await flush();
+  const context = environment.contexts[0];
+  assert(facade.runtime !== null);
+  facade.dispose();
+  assertEquals(facade.runtime, null);
+  assertEquals(context.state, "closed");
+  facade.dispose();
+  assertEquals(context.state, "closed", "a second dispose is a no-op");
+});

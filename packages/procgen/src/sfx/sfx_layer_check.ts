@@ -16,6 +16,7 @@ import {
 } from "./sfx_checks.ts";
 import {
   SFX_GRAIN_PITCH_SEMITONES,
+  SFX_KAZOO_SECOND_FORMANT,
   SFX_MAX_ARPEGGIO_NOTES,
   SFX_MAX_DURATION_MS,
   SFX_MAX_FILTERS,
@@ -95,7 +96,12 @@ export function checkLayer(value: unknown, path: string, problems: ProblemList):
   if (value.formantHz === undefined && waveOk && wave === "kazoo") {
     problems.add(join(path, "formantHz"), 'is required for wave "kazoo"');
   } else {
-    checkNumber(value.formantHz, join(path, "formantHz"), { ...HZ, optional: true }, problems);
+    // The second formant sits at 2.4 × formantHz and must stay within the limit too.
+    checkNumber(value.formantHz, join(path, "formantHz"), {
+      min: SFX_MIN_HZ,
+      max: SFX_MAX_HZ / SFX_KAZOO_SECOND_FORMANT,
+      optional: true,
+    }, problems);
   }
   checkFilters(value.filters, join(path, "filters"), problems);
   checkWobble(value.wobble, join(path, "wobble"), problems);
@@ -174,17 +180,43 @@ function checkPitch(layer: Record<string, unknown>, path: string, problems: Prob
     low *= semitoneRatio(-SFX_GRAIN_PITCH_SEMITONES);
     high *= semitoneRatio(SFX_GRAIN_PITCH_SEMITONES);
   }
-  const lowest = start[0] * low;
-  const highest = start[1] * high;
+  const depth = pitch.vibratoHz !== 0 && isFiniteNumber(pitch.vibratoDepth)
+    ? pitch.vibratoDepth
+    : 0;
+  const lowest = start[0] * low * (1 - depth);
+  const highest = start[1] * high * (1 + depth);
   if (lowest < SFX_MIN_HZ || highest > SFX_MAX_HZ) {
     const reached = lowest < SFX_MIN_HZ ? lowest : highest;
     problems.add(
       pitchPath,
       `reaches ${
         reached.toFixed(1)
-      } Hz with its slide, arpeggio or grains; frequencies stay within ${SFX_MIN_HZ}..${SFX_MAX_HZ} Hz`,
+      } Hz with its slide, arpeggio, grains or vibrato; frequencies stay within ${SFX_MIN_HZ}..${SFX_MAX_HZ} Hz`,
     );
+    return;
   }
+  // Frequencies above the carrier: the highest modal mode and the FM modulator.
+  const modes = layer.modes;
+  if (layer.wave === "modal" && Array.isArray(modes) && modes.every(isFiniteNumber)) {
+    checkAbove(highest * Math.max(...modes), join(path, "modes"), "its highest mode", problems);
+  }
+  const fm = layer.fm as { ratio?: unknown } | undefined;
+  if (layer.wave === "fm" && isFiniteNumber(fm?.ratio)) {
+    checkAbove(highest * fm.ratio, join(join(path, "fm"), "ratio"), "its modulator", problems);
+  }
+}
+
+/** A frequency derived from the carrier must stay at or below SFX_MAX_HZ. */
+function checkAbove(hz: number, path: string, what: string, problems: ProblemList): void {
+  if (hz <= SFX_MAX_HZ) return;
+  problems.add(
+    path,
+    `puts ${what} at ${hz.toFixed(1)} Hz; frequencies stay within ${SFX_MIN_HZ}..${SFX_MAX_HZ} Hz`,
+  );
+}
+
+function isFiniteNumber(value: unknown): value is number {
+  return typeof value === "number" && Number.isFinite(value);
 }
 
 function checkFm(value: unknown, path: string, required: boolean, problems: ProblemList): void {
@@ -207,7 +239,8 @@ function checkModes(value: unknown, path: string, required: boolean, problems: P
     return problems.add(path, `must be a list of 1 to ${SFX_MAX_MODES} frequency ratios`);
   }
   value.forEach((ratio, i) => {
-    checkNumber(ratio, `${path}[${i}]`, { min: 0, max: 32, exclusiveMin: true }, problems);
+    // At least 1: mode k decays over decay / ratio, so a lower mode would outlast the note.
+    checkNumber(ratio, `${path}[${i}]`, { min: 1, max: 32 }, problems);
   });
   if (value[0] !== 1) problems.add(`${path}[0]`, `must be 1 (the fundamental), got ${value[0]}`);
 }

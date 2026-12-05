@@ -4,7 +4,7 @@ import type { SfxPreset } from "@toyart/procgen";
 import { renderSfx, sfxVariantSeed, SHIPPED_SFX_PRESETS } from "@toyart/procgen/sfx";
 import type { FakeAudioBuffer, FakeAudioWorkletNode } from "../../testing.ts";
 import { createFakeCore, createFakeSynthEnvironment } from "../sources/fake_audio_test_support.ts";
-import { SfxRenderer } from "./offline_render.ts";
+import { ProcessorFailed, SfxRenderer } from "./offline_render.ts";
 import { SFX_VARIANTS, SfxCache, variationKey } from "./sfx_cache.ts";
 import { SfxPresetRegistry } from "./sfx_presets.ts";
 
@@ -135,4 +135,29 @@ Deno.test("no worklet in the environment: fallback from the start, TAE9808", () 
   });
   assertEquals(renderer.workletActive, false);
   assert(core.warnings[0].includes("TAE9808"));
+});
+
+Deno.test("an invalid variation raises TAE7950 on both paths and caches nothing", async () => {
+  for (const useWorklet of [true, false]) {
+    const { fake, renderer, cache, core } = setup(useWorklet);
+    const variation = { pitchScale: 8 };
+    const error = await assertRejects(() => resolve(cache.buffer("boing", 0, variation)));
+    assert(isToyArtError(error) && error.code === "TAE7950", String(error));
+    await assertRejects(() => cache.preload("boing", { decayScale: NaN }));
+    await assertRejects(() => renderer.render(SHIPPED_SFX_PRESETS.boing, 1, variation, 48000));
+    assertEquals(fake.offlineContexts.length, 0, "no offline context is built");
+    assertEquals(renderer.pendingFallback, 0, "nothing is queued");
+    assertEquals(cache.count, 0);
+    assertEquals(renderer.workletActive, useWorklet, "the renderer keeps its path");
+    assertEquals(core.warnings, [], "no TAE9808");
+  }
+});
+
+Deno.test("a processorerror rejects the offline render instead of resolving silence", async () => {
+  const { renderer, core } = setup();
+  // A preset the DSP rejects but the main-thread check (options only) lets through.
+  const broken = { ...SHIPPED_SFX_PRESETS.boing, layers: [] } as unknown as SfxPreset;
+  await assertRejects(() => renderer.render(broken, 1, undefined, 48000), ProcessorFailed);
+  assertEquals(renderer.workletActive, true, "a processor error does not switch to the fallback");
+  assertEquals(core.warnings, []);
 });

@@ -92,7 +92,10 @@ export class AudioLifecycle {
     this.#update();
   }
 
-  /** Removes every listener (the context is left to its owner). */
+  /**
+   * Removes every listener and closes the context this lifecycle created: a closed context halts
+   * every node (live worklet processors included) and releases the output device.
+   */
   dispose(): void {
     if (this.#disposed) return;
     this.#disposed = true;
@@ -101,6 +104,9 @@ export class AudioLifecycle {
     this.#context?.removeEventListener("statechange", this.#onStateChange);
     this.#listeners.clear();
     this.#contextListeners.clear();
+    if (this.#context !== null && this.#context.state !== "closed") {
+      this.#context.close().catch(() => {});
+    }
   }
 
   #hidden(): boolean {

@@ -9,7 +9,7 @@
 
 import type { Logger } from "@toyart/core";
 import type { SfxPreset, SfxVariation } from "@toyart/procgen";
-import { sfxLength } from "@toyart/procgen/sfx";
+import { sfxLength, validateRenderOptions } from "@toyart/procgen/sfx";
 import { MainThreadRenderer } from "./main_thread_render.ts";
 import { audioErrors } from "../audio_errors.ts";
 import { TOY_SYNTH_PROCESSOR_NAME, type ToySynthRenderOptions } from "./toy_synth_core.ts";
@@ -50,6 +50,15 @@ export function defaultSynthEnvironment(): SynthEnvironment {
       : (context, name, options) => new WorkletNode(context, name, options),
     moduleUrl: TOY_SYNTH_PROCESSOR_URL,
   };
+}
+
+/** The offline `toy-synth` processor failed in its constructor (a `processorerror`). */
+export class ProcessorFailed extends Error {
+  /** Names the preset whose render failed. */
+  constructor(presetName: string) {
+    super(`the toy-synth processor failed while rendering SFX Preset "${presetName}"`);
+    this.name = "ProcessorFailed";
+  }
 }
 
 /** Options of {@link SfxRenderer}. */
@@ -98,8 +107,17 @@ export class SfxRenderer {
     variation: SfxVariation | undefined,
     sampleRate: number,
   ): Promise<AudioBuffer> {
+    // Validated here so both paths raise TAE7950 alike; an invalid value never builds a context
+    // or switches the renderer to the fallback.
+    try {
+      validateRenderOptions(preset.name, { seed, sampleRate, variation });
+    } catch (error) {
+      return Promise.reject(error);
+    }
     if (!this.#worklet) return this.#fallback.enqueue(preset, seed, variation, sampleRate);
     return this.#renderOffline(preset, seed, variation, sampleRate).catch((error: unknown) => {
+      // A processor that failed in its constructor is not a missing worklet: no fallback.
+      if (error instanceof ProcessorFailed) throw error;
       if (this.#worklet) this.#useFallback(`addModule or the offline render failed (${error})`);
       return this.#fallback.enqueue(preset, seed, variation, sampleRate);
     });
@@ -135,8 +153,14 @@ export class SfxRenderer {
       outputChannelCount: [1],
       processorOptions,
     });
+    // The browser reports a throwing processor constructor only as `processorerror` and renders
+    // silence; reject instead, so the cache never keeps a silent variant.
+    let failed = false;
+    node.onprocessorerror = () => failed = true;
     node.connect(context.destination);
-    return await context.startRendering();
+    const buffer = await context.startRendering();
+    if (failed) throw new ProcessorFailed(preset.name);
+    return buffer;
   }
 
   #hasWorklet(): boolean {

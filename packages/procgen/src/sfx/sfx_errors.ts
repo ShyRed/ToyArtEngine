@@ -6,7 +6,8 @@
  * @module
  */
 
-import { defineErrors, errorTemplate } from "@toyart/core";
+// By file, not the `@toyart/core` barrel: the AudioWorklet bundle must not carry core ECS.
+import { defineErrors, errorTemplate } from "../../../core/src/errors/define_errors.ts";
 
 /** The templates of the SFX errors (part of `procgenErrorTemplates`). */
 export const sfxErrorTemplates = {

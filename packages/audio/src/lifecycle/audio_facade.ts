@@ -64,7 +64,7 @@ export interface AudioResource extends AudioApi {
   onVoiceStart(listener: (voice: AudioVoiceStart) => void): () => void;
   /** Engine glue (postTick): `contactImpact` events; ignored before the runtime. */
   handleImpacts(world: World, events: readonly ContactImpactEvent[], bodies: ImpactBodyInfo): void;
-  /** Removes the lifecycle listeners and disposes the runtime. */
+  /** Disposes the runtime, removes the lifecycle listeners and closes the context. */
   dispose(): void;
 }
 
@@ -108,6 +108,7 @@ export class AudioFacade implements AudioResource {
   #quality: AudioQualityLevel | null = null;
   #feel: ResolvedAudioFeel | null = null;
   #warnedUnavailable = false;
+  #disposed = false;
 
   constructor(lifecycle: AudioLifecycle, options: AudioOptions, setup: AudioFacadeSetup) {
     this.#lifecycle = lifecycle;
@@ -117,7 +118,7 @@ export class AudioFacade implements AudioResource {
     this.ready = new Promise((resolve) => this.#resolveReady = resolve);
     const arrived = new Promise<AudioRuntimeHandle>((resolve) => this.#resolveArrived = resolve);
     const runtime = () => this.#runtime;
-    this.mixer = new FacadeMixer(options.ducking, options.snapshots);
+    this.mixer = new FacadeMixer(options.ducking, options.snapshots, this.#log);
     this.music = new FacadeMusic(runtime);
     this.sfx = new FacadeSfx(runtime, arrived, options.sfxPresets ?? []);
     this.synth = new FacadeSynth(runtime);
@@ -146,7 +147,7 @@ export class AudioFacade implements AudioResource {
   }
 
   attach(module: AudioRuntimeFactory): void {
-    if (this.#factory !== null || !this.available) return;
+    if (this.#disposed || this.#factory !== null || !this.available) return;
     this.#factory = module;
     this.#resolveReady();
     this.#createRuntime();
@@ -272,10 +273,19 @@ export class AudioFacade implements AudioResource {
     this.#runtime?.handleImpacts(world, events, bodies);
   }
 
+  /**
+   * Disposes the runtime, then the lifecycle (which closes the context). Later `attach` calls and
+   * queued loops or preloads are dropped, so nothing is built on the closed context.
+   */
   dispose(): void {
-    this.#lifecycle.dispose();
+    if (this.#disposed) return;
+    this.#disposed = true;
     this.#runtime?.dispose();
     this.#runtime = null;
+    this.#lifecycle.dispose();
+    this.#pendingLoops.clear();
+    this.#pendingIds.clear();
+    this.#pendingPreload.length = 0;
     this.#captionListeners.clear();
     this.#voiceListeners.clear();
   }
@@ -300,11 +310,13 @@ export class AudioFacade implements AudioResource {
   /** Creates the runtime once both the module and the context exist, then hands everything over. */
   #createRuntime(): void {
     const context = this.#lifecycle.context;
-    if (this.#runtime !== null || this.#factory === null || context === null) return;
+    if (this.#disposed || this.#runtime !== null || this.#factory === null || context === null) {
+      return;
+    }
     const runtime = this.#factory.createAudioRuntime(context, {
       maxVoices: this.#maxVoices(),
       ducking: this.mixer.ducking,
-      snapshots: this.#options.snapshots,
+      snapshots: this.mixer.optionSnapshots,
       sfxPresets: this.sfx.presets(),
       synthWorklet: this.#options.synthWorklet ?? true,
       clips: this.#setup.clips(),

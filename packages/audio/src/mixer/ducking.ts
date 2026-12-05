@@ -137,6 +137,20 @@ export class Ducking {
       param.setValueAtTime(held, now);
     }
     if (events.length === 0) param.setTargetAtTime(1, now, MIX_RAMP_S / 3);
+    else if (events[0].time > now) {
+      // Nothing holds now, only a later hold: a release under way (its voice ended naturally, so
+      // it has no hold any more) continues toward 1 instead of freezing at the held value.
+      param.setTargetAtTime(1, now, this.#releaseConstant(target));
+    }
     for (const event of events) param.setTargetAtTime(event.gain, event.time, event.timeConstant);
+  }
+
+  /** The time constant of the slowest release acting on `target` (MIX_RAMP_S / 3 without one). */
+  #releaseConstant(target: PlayBusName): number {
+    let releaseS = target === "music" ? PLAY_DUCK_RELEASE_S : 0;
+    for (const rule of this.#rules) {
+      if (rule.target === target && rule.releaseS > releaseS) releaseS = rule.releaseS;
+    }
+    return (releaseS > 0 ? releaseS : MIX_RAMP_S) / 3;
   }
 }
