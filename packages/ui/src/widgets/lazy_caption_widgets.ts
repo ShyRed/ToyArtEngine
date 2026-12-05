@@ -110,12 +110,17 @@ export function assertNoProblems(site: string, problems: ValidationProblem[]): v
   if (problems.length > 0) throw uiErrors.invalidUiArguments({ site }, problems);
 }
 
-/** One lazily loaded widget: the loaded part, the calls waiting for it, the load promise. */
+/**
+ * One lazily loaded widget: the loaded part, the calls waiting for it, the load promise (non-null
+ * only while a load is in flight). A failed load drops the waiting calls and is retried by the
+ * next {@link use}; until then {@link ifStarted} drops its calls, so per-Frame updates never pile up.
+ */
 class LazyWidget<W> {
   part: CaptionWidgetPart<W> | null = null;
   #queue: ((widget: W) => void)[] = [];
   #loading: Promise<void> | null = null;
   #disposed = false;
+  #warned = false;
   readonly #name: string;
   readonly #load: () => Promise<() => CaptionWidgetPart<W>>;
 
@@ -127,16 +132,16 @@ class LazyWidget<W> {
   /** Runs `call` on the widget now, or queues it and starts loading. */
   use(call: (widget: W) => void): void {
     if (this.part !== null) call(this.part.widget);
-    else {
+    else if (!this.#disposed) {
       this.#queue.push(call);
       this.#start();
     }
   }
 
-  /** Runs `call` on the widget if loaded, or queues it when loading already started. */
+  /** Runs `call` on the widget if loaded, or queues it while a load is in flight. */
   ifStarted(call: (widget: W) => void): void {
     if (this.part !== null) call(this.part.widget);
-    else if (this.#loading !== null) this.#queue.push(call);
+    else if (this.#loading !== null && !this.#disposed) this.#queue.push(call);
   }
 
   /** Drops the calls still waiting (nothing loaded yet to undo). */
@@ -164,6 +169,9 @@ class LazyWidget<W> {
       for (const call of queued) call(this.part.widget);
     }).catch((error) => {
       this.#queue.length = 0;
+      this.#loading = null;
+      if (this.#warned) return;
+      this.#warned = true;
       getLogger("ui").warn(`${this.#name} could not load: ${(error as Error)?.message ?? error}`);
     });
   }

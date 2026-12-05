@@ -113,6 +113,36 @@ Deno.test("a failed load is logged once and drops the waiting calls", async () =
   }
 });
 
+Deno.test("after a failed load, updates and ends are dropped and the next show retries", async () => {
+  const capture = captureLogs();
+  try {
+    const fake = recordingLoaders();
+    let attempts = 0;
+    const part = createCaptionWidgets(deps, {
+      subtitles: fake.loaders.subtitles,
+      soundCues: () =>
+        ++attempts === 1 ? Promise.reject(new Error("offline")) : fake.loaders.soundCues(),
+    });
+    part.soundCues.show({ id: 5, yaw: 1, durationS: Infinity });
+    await part.whenLoaded();
+    for (let frame = 0; frame < 120; frame++) part.soundCues.update(5, frame);
+    part.soundCues.end(5);
+    assertEquals(fake.loads, [], "updates and ends never load");
+    part.soundCues.show({ id: 7, yaw: 0, durationS: 1 });
+    part.soundCues.update(7, 0.5);
+    assertEquals(attempts, 2, "the next show retries the load");
+    fake.release();
+    await part.whenLoaded();
+    assertEquals(fake.calls, ["cue 7", "update 7 0.5"], "nothing from before the retry replays");
+    part.soundCues.show({ id: 8, yaw: 0, durationS: 1 });
+    assertEquals(attempts, 2);
+    const warnings = capture.records.filter((record) => record.message.includes("offline"));
+    assertEquals(warnings.length, 1);
+  } finally {
+    capture.dispose();
+  }
+});
+
 Deno.test("a part disposed while loading never creates its widget", async () => {
   const fake = recordingLoaders();
   const part = createCaptionWidgets(deps, fake.loaders);
