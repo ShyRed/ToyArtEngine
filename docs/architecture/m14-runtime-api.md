@@ -1406,6 +1406,8 @@ test is meaningful; offline renders need no audio device.
 | C2     | `@toyart/style` Audio Feel v2 + migration; engine settings v2 + migration + applier seam; `@toyart/ui` subtitles and sound cues widgets with strings (en, de)                                                                         |
 | D      | Integration-dependent: engine wiring (§16), glue, automation, console, layering, bundle check, sandbox Level + generated WAVs + e2e + shard, demo hooks, template, guide `docs/audio.md` and doc updates                              |
 
+- Implementation note (Seed): the main session seeded `packages/procgen/src/sfx/sfx_types.ts` (§9.1 types, exported as types from procgen `mod.ts`), `packages/audio/src/audio_types.ts` and `packages/audio/src/runtime/runtime_types.ts` (this seam, with `MixerNodes`, `ResolvedAudioFeel`, `ImpactBodyInfo`, `SoundSourcesOptions`, `CreateSoundSources` and `AudioRuntimeCore.playRef`), and a stub `packages/audio/src/sources/sound_sources.ts` (`createSoundSources`, replaced by B2). The impact System shell runs in the engine glue (it can name `contactImpact`, `mesh` and `rigidBody`), which passes the events and an `ImpactBodyInfo` to `SoundSources.handleImpacts`; audio never names physics or render Components or events.
+
 Order: A ∥ B1 ∥ B2 ∥ C1 ∥ C2 on disjoint files (B2 writes against the `AudioRuntimeCore` seam
 below, B1 implements it), then integration, then D. Deviations are recorded as "Implementation
 notes" in the relevant section.
