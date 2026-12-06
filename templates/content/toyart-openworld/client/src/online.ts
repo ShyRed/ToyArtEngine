@@ -1,24 +1,25 @@
 /**
- * The link between the Game's Systems and its Room. Systems only receive the World, while the Room
- * (`game.room`) and the Game Actions (`game.actions`) live on the Game, so the page calls
- * {@link connectOnline} once after `createGame` and the Systems read the `online` Resource.
+ * The link between the Game's Systems and the Game handle. Systems only receive the World, while
+ * the Room (`game.room`), the Game Actions (`game.actions`) and Build Mode need the Game, so the
+ * page calls {@link connectOnline} once after `createGame` and the Systems read the `online` and
+ * `building` Resources.
  *
- * Offline (no Game server, `multiplayer.mode: "off"`, headless tests) the link stays empty or its
- * Room has no `info`, and every System plays the single-player way.
+ * Offline (no Game server, `multiplayer.mode: "off"`, headless tests) the Room has no `info`, and
+ * every System plays the single-player way.
  *
  * @module
  */
 
 import {
   defineResource,
+  type Game,
   type GameActions,
   type GameRoom,
   isToyArtError,
   type ResourceData,
   type World,
 } from "@toyart/engine";
-import { Bump } from "./generated/game_protocol.g.ts";
-import { applyBump } from "./toy_bumps.ts";
+import { connectBuilding } from "./building.ts";
 
 /** What the `online` Resource holds. */
 export interface OnlineLink {
@@ -42,26 +43,18 @@ declare module "@toyart/core" {
   }
 }
 
-/** The parts of a Game the link needs (a browser or a headless Game). */
-export interface OnlineGame {
-  readonly world: World;
-  readonly room: GameRoom;
-  readonly actions: GameActions;
-  readonly log: { warn(message: string): void };
-}
-
 /**
- * Links the Game's Room and Game Actions to its Systems and handles the Entity messages sent to
- * Entities this client owns (`Bump`). Call it once after `createGame`; returns the unlink function.
+ * Links the Game's Room, Game Actions and Build Mode to its Systems. Call it once after
+ * `createGame`; returns the unlink function.
  */
-export function connectOnline(game: OnlineGame): () => void {
+export function connectOnline(game: Game): () => void {
   const link = game.world.resource("online");
   link.room = game.room;
   link.actions = game.actions;
   link.warn = (message) => game.log.warn(message);
-  const stopBumps = game.room.onEntityMessage(Bump, applyBump);
+  const disconnectBuilding = connectBuilding(game);
   return () => {
-    stopBumps();
+    disconnectBuilding();
     link.room = null;
     link.actions = null;
     link.warn = () => {};

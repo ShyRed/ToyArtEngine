@@ -29,6 +29,9 @@
         "audioSource": {
           "$ref": "#/$defs/component.audioSource"
         },
+        "bell": {
+          "$ref": "#/$defs/component.bell"
+        },
         "camera": {
           "$ref": "#/$defs/component.camera"
         },
@@ -37,6 +40,9 @@
         },
         "characterController": {
           "$ref": "#/$defs/component.characterController"
+        },
+        "collectible": {
+          "$ref": "#/$defs/component.collectible"
         },
         "collider": {
           "$ref": "#/$defs/component.collider"
@@ -68,6 +74,9 @@
         "impactSound": {
           "$ref": "#/$defs/component.impactSound"
         },
+        "interactable": {
+          "$ref": "#/$defs/component.interactable"
+        },
         "jiggle": {
           "$ref": "#/$defs/component.jiggle"
         },
@@ -85,9 +94,6 @@
         },
         "light": {
           "$ref": "#/$defs/component.light"
-        },
-        "marble": {
-          "$ref": "#/$defs/component.marble"
         },
         "mesh": {
           "$ref": "#/$defs/component.mesh"
@@ -151,12 +157,6 @@
         },
         "styleZone": {
           "$ref": "#/$defs/component.styleZone"
-        },
-        "toyBox": {
-          "$ref": "#/$defs/component.toyBox"
-        },
-        "toyCar": {
-          "$ref": "#/$defs/component.toyCar"
         },
         "toyLocomotion": {
           "$ref": "#/$defs/component.toyLocomotion"
@@ -397,6 +397,18 @@
           "description": "Volume, dB.",
           "maximum": 12,
           "minimum": -60
+        }
+      }
+    },
+    "component.bell": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A bell that starts a World Transformation Event when a Player rings it (put it next to interactable).",
+      "properties": {
+        "transformation": {
+          "type": "string",
+          "description": "Asset ID of the worldTransformation document the first ring plays.",
+          "maxLength": 128
         }
       }
     },
@@ -1212,6 +1224,59 @@
         }
       }
     },
+    "component.collectible": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "An item a Player Character picks up by touching it (with an optional magnet); online on a networked Entity the server validates the pickup.",
+      "properties": {
+        "collectRadiusM": {
+          "type": "number",
+          "description": "Unit: m.",
+          "maximum": 20,
+          "minimum": 0
+        },
+        "count": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "item": {
+          "type": "string",
+          "description": "Item id (inventory id); required.",
+          "maxLength": 64
+        },
+        "magnetRadiusM": {
+          "type": "number",
+          "description": "0 = no magnet. Unit: m.",
+          "maximum": 50,
+          "minimum": 0
+        },
+        "magnetSpeedMps": {
+          "type": "number",
+          "description": "Unit: m/s.",
+          "maximum": 100,
+          "minimum": 0
+        },
+        "respawnS": {
+          "type": "number",
+          "description": "0 = never respawns. Unit: s.",
+          "minimum": 0
+        },
+        "serverConfirmed": {
+          "type": "boolean",
+          "description": "Online on a networked Entity, the pickup goes through the PickUp Game Action."
+        },
+        "sfx": {
+          "type": "string",
+          "description": "Sound Reference; \"\" none.",
+          "maxLength": 128
+        },
+        "vfx": {
+          "type": "string",
+          "description": "Particle Preset; \"\" none.",
+          "maxLength": 64
+        }
+      }
+    },
     "component.collider": {
       "type": "object",
       "additionalProperties": false,
@@ -1997,6 +2062,57 @@
         }
       }
     },
+    "component.interactable": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A thing a Player Character can interact with: the nearest one in range shows a prompt, and pressing its Action emits interacted.",
+      "properties": {
+        "action": {
+          "type": "string",
+          "description": "Input Action to press.",
+          "maxLength": 64
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "offset": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Prompt anchor offset. Unit: m.",
+          "properties": {
+            "x": {
+              "type": "number"
+            },
+            "y": {
+              "type": "number"
+            },
+            "z": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "x",
+            "y",
+            "z"
+          ]
+        },
+        "once": {
+          "type": "boolean",
+          "description": "After one interaction, enabled turns false."
+        },
+        "promptKey": {
+          "type": "string",
+          "description": "String Table key of the prompt's verb.",
+          "maxLength": 128
+        },
+        "rangeM": {
+          "type": "number",
+          "description": "Unit: m.",
+          "maximum": 20,
+          "minimum": 0.1
+        }
+      }
+    },
     "component.jiggle": {
       "type": "object",
       "additionalProperties": false,
@@ -2321,12 +2437,6 @@
           "minimum": 0
         }
       }
-    },
-    "component.marble": {
-      "type": "object",
-      "additionalProperties": false,
-      "description": "A collectible marble on a sensor collider (layer pickup). The Player collects it by touch.",
-      "properties": {}
     },
     "component.mesh": {
       "type": "object",
@@ -3513,36 +3623,6 @@
         }
       }
     },
-    "component.toyBox": {
-      "type": "object",
-      "additionalProperties": false,
-      "description": "A toy box the Player can grab (E), carry, put down (E) and throw (Q). Needs a dynamic body.",
-      "properties": {}
-    },
-    "component.toyCar": {
-      "type": "object",
-      "additionalProperties": false,
-      "description": "A toy car driving around a circle (System game.roamCars). Needs a kinematicPosition body.",
-      "properties": {
-        "centerX": {
-          "type": "number",
-          "description": "x of the circle's centre. Unit: m."
-        },
-        "centerZ": {
-          "type": "number",
-          "description": "z of the circle's centre. Unit: m."
-        },
-        "radius": {
-          "type": "number",
-          "description": "The circle's radius. Unit: m.",
-          "minimum": 0.1
-        },
-        "speed": {
-          "type": "number",
-          "description": "Driving speed; negative drives clockwise (seen from above). Unit: m/s."
-        }
-      }
-    },
     "component.toyLocomotion": {
       "type": "object",
       "additionalProperties": false,
@@ -3899,6 +3979,16 @@
             }
           ]
         },
+        "bell": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.bell"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "camera": {
           "anyOf": [
             {
@@ -3923,6 +4013,16 @@
           "anyOf": [
             {
               "$ref": "#/$defs/patch.characterController"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "collectible": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.collectible"
             },
             {
               "type": "null"
@@ -4029,6 +4129,16 @@
             }
           ]
         },
+        "interactable": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.interactable"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "jiggle": {
           "anyOf": [
             {
@@ -4083,16 +4193,6 @@
           "anyOf": [
             {
               "$ref": "#/$defs/patch.light"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "marble": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/patch.marble"
             },
             {
               "type": "null"
@@ -4303,26 +4403,6 @@
           "anyOf": [
             {
               "$ref": "#/$defs/patch.styleZone"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "toyBox": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/patch.toyBox"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "toyCar": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/patch.toyCar"
             },
             {
               "type": "null"
@@ -4605,6 +4685,18 @@
           "description": "Volume, dB.",
           "maximum": 12,
           "minimum": -60
+        }
+      }
+    },
+    "patch.bell": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A bell that starts a World Transformation Event when a Player rings it (put it next to interactable).",
+      "properties": {
+        "transformation": {
+          "type": "string",
+          "description": "Asset ID of the worldTransformation document the first ring plays.",
+          "maxLength": 128
         }
       }
     },
@@ -5425,6 +5517,59 @@
         }
       }
     },
+    "patch.collectible": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "An item a Player Character picks up by touching it (with an optional magnet); online on a networked Entity the server validates the pickup.",
+      "properties": {
+        "collectRadiusM": {
+          "type": "number",
+          "description": "Unit: m.",
+          "maximum": 20,
+          "minimum": 0
+        },
+        "count": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "item": {
+          "type": "string",
+          "description": "Item id (inventory id); required.",
+          "maxLength": 64
+        },
+        "magnetRadiusM": {
+          "type": "number",
+          "description": "0 = no magnet. Unit: m.",
+          "maximum": 50,
+          "minimum": 0
+        },
+        "magnetSpeedMps": {
+          "type": "number",
+          "description": "Unit: m/s.",
+          "maximum": 100,
+          "minimum": 0
+        },
+        "respawnS": {
+          "type": "number",
+          "description": "0 = never respawns. Unit: s.",
+          "minimum": 0
+        },
+        "serverConfirmed": {
+          "type": "boolean",
+          "description": "Online on a networked Entity, the pickup goes through the PickUp Game Action."
+        },
+        "sfx": {
+          "type": "string",
+          "description": "Sound Reference; \"\" none.",
+          "maxLength": 128
+        },
+        "vfx": {
+          "type": "string",
+          "description": "Particle Preset; \"\" none.",
+          "maxLength": 64
+        }
+      }
+    },
     "patch.collider": {
       "type": "object",
       "additionalProperties": false,
@@ -6171,6 +6316,57 @@
         }
       }
     },
+    "patch.interactable": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A thing a Player Character can interact with: the nearest one in range shows a prompt, and pressing its Action emits interacted.",
+      "properties": {
+        "action": {
+          "type": "string",
+          "description": "Input Action to press.",
+          "maxLength": 64
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "offset": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Prompt anchor offset. Unit: m.",
+          "properties": {
+            "x": {
+              "type": "number"
+            },
+            "y": {
+              "type": "number"
+            },
+            "z": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "x",
+            "y",
+            "z"
+          ]
+        },
+        "once": {
+          "type": "boolean",
+          "description": "After one interaction, enabled turns false."
+        },
+        "promptKey": {
+          "type": "string",
+          "description": "String Table key of the prompt's verb.",
+          "maxLength": 128
+        },
+        "rangeM": {
+          "type": "number",
+          "description": "Unit: m.",
+          "maximum": 20,
+          "minimum": 0.1
+        }
+      }
+    },
     "patch.jiggle": {
       "type": "object",
       "additionalProperties": false,
@@ -6495,12 +6691,6 @@
           "minimum": 0
         }
       }
-    },
-    "patch.marble": {
-      "type": "object",
-      "additionalProperties": false,
-      "description": "A collectible marble on a sensor collider (layer pickup). The Player collects it by touch.",
-      "properties": {}
     },
     "patch.mesh": {
       "type": "object",
@@ -7713,36 +7903,6 @@
         }
       }
     },
-    "patch.toyBox": {
-      "type": "object",
-      "additionalProperties": false,
-      "description": "A toy box the Player can grab (E), carry, put down (E) and throw (Q). Needs a dynamic body.",
-      "properties": {}
-    },
-    "patch.toyCar": {
-      "type": "object",
-      "additionalProperties": false,
-      "description": "A toy car driving around a circle (System game.roamCars). Needs a kinematicPosition body.",
-      "properties": {
-        "centerX": {
-          "type": "number",
-          "description": "x of the circle's centre. Unit: m."
-        },
-        "centerZ": {
-          "type": "number",
-          "description": "z of the circle's centre. Unit: m."
-        },
-        "radius": {
-          "type": "number",
-          "description": "The circle's radius. Unit: m.",
-          "minimum": 0.1
-        },
-        "speed": {
-          "type": "number",
-          "description": "Driving speed; negative drives clockwise (seen from above). Unit: m/s."
-        }
-      }
-    },
     "patch.toyLocomotion": {
       "type": "object",
       "additionalProperties": false,
@@ -8080,6 +8240,16 @@
             }
           ]
         },
+        "bell": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.bell"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "camera": {
           "anyOf": [
             {
@@ -8104,6 +8274,16 @@
           "anyOf": [
             {
               "$ref": "#/$defs/patch.characterController"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "collectible": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.collectible"
             },
             {
               "type": "null"
@@ -8210,6 +8390,16 @@
             }
           ]
         },
+        "interactable": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.interactable"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "jiggle": {
           "anyOf": [
             {
@@ -8264,16 +8454,6 @@
           "anyOf": [
             {
               "$ref": "#/$defs/patch.light"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "marble": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/patch.marble"
             },
             {
               "type": "null"
@@ -8484,26 +8664,6 @@
           "anyOf": [
             {
               "$ref": "#/$defs/patch.styleZone"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "toyBox": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/patch.toyBox"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "toyCar": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/patch.toyCar"
             },
             {
               "type": "null"
@@ -8609,6 +8769,16 @@
             }
           ]
         },
+        "bell": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.bell"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "camera": {
           "anyOf": [
             {
@@ -8633,6 +8803,16 @@
           "anyOf": [
             {
               "$ref": "#/$defs/patch.characterController"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "collectible": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.collectible"
             },
             {
               "type": "null"
@@ -8739,6 +8919,16 @@
             }
           ]
         },
+        "interactable": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.interactable"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "jiggle": {
           "anyOf": [
             {
@@ -8793,16 +8983,6 @@
           "anyOf": [
             {
               "$ref": "#/$defs/patch.light"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "marble": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/patch.marble"
             },
             {
               "type": "null"
@@ -9019,26 +9199,6 @@
             }
           ]
         },
-        "toyBox": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/patch.toyBox"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "toyCar": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/patch.toyCar"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
         "toyLocomotion": {
           "anyOf": [
             {
@@ -9104,6 +9264,9 @@
         "audioSource": {
           "$ref": "#/$defs/component.audioSource"
         },
+        "bell": {
+          "$ref": "#/$defs/component.bell"
+        },
         "camera": {
           "$ref": "#/$defs/component.camera"
         },
@@ -9112,6 +9275,9 @@
         },
         "characterController": {
           "$ref": "#/$defs/component.characterController"
+        },
+        "collectible": {
+          "$ref": "#/$defs/component.collectible"
         },
         "collider": {
           "$ref": "#/$defs/component.collider"
@@ -9143,6 +9309,9 @@
         "impactSound": {
           "$ref": "#/$defs/component.impactSound"
         },
+        "interactable": {
+          "$ref": "#/$defs/component.interactable"
+        },
         "jiggle": {
           "$ref": "#/$defs/component.jiggle"
         },
@@ -9160,9 +9329,6 @@
         },
         "light": {
           "$ref": "#/$defs/component.light"
-        },
-        "marble": {
-          "$ref": "#/$defs/component.marble"
         },
         "mesh": {
           "$ref": "#/$defs/component.mesh"
@@ -9226,12 +9392,6 @@
         },
         "styleZone": {
           "$ref": "#/$defs/component.styleZone"
-        },
-        "toyBox": {
-          "$ref": "#/$defs/component.toyBox"
-        },
-        "toyCar": {
-          "$ref": "#/$defs/component.toyCar"
         },
         "toyLocomotion": {
           "$ref": "#/$defs/component.toyLocomotion"
@@ -9341,6 +9501,16 @@
             }
           ]
         },
+        "bell": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.bell"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "camera": {
           "anyOf": [
             {
@@ -9365,6 +9535,16 @@
           "anyOf": [
             {
               "$ref": "#/$defs/patch.characterController"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "collectible": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.collectible"
             },
             {
               "type": "null"
@@ -9471,6 +9651,16 @@
             }
           ]
         },
+        "interactable": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.interactable"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "jiggle": {
           "anyOf": [
             {
@@ -9525,16 +9715,6 @@
           "anyOf": [
             {
               "$ref": "#/$defs/patch.light"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "marble": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/patch.marble"
             },
             {
               "type": "null"
@@ -9745,26 +9925,6 @@
           "anyOf": [
             {
               "$ref": "#/$defs/patch.styleZone"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "toyBox": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/patch.toyBox"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "toyCar": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/patch.toyCar"
             },
             {
               "type": "null"

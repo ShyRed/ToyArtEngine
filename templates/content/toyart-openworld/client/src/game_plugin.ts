@@ -1,30 +1,28 @@
 /**
  * Plugin "game": the Game's own Components, Resources and Systems. The Project Definition
- * (`toyart.project.ts`) passes it to the Game, so the page, headless tests and the content tools
- * all know the `marble`, `toyBox` and `toyCar` Components.
+ * (`toyart.project.ts`) passes it to the Game next to the Gameplay Kit, so the page, headless tests
+ * and the content tools all know the `bell` Component.
  *
- * Add a gameplay feature by writing its Component, Resource and System (see `marbles.ts`) and
- * listing them here. Gameplay that must be fair across Players (what a Player owns, what is in the
- * world) is decided by the server: declare a Game Action in `../protocol/schema.ts`, run
- * `deno task codegen` and write its Rule Handler in `Server/Rules/`.
+ * Most of this Game is the kit's: wood is a `collectible`, the bell an `interactable`, building is
+ * the kit's Build Mode and spring a World Transformation Event. This Plugin adds what ties them
+ * together. Gameplay that must be fair across Players is decided by the server: declare a Game
+ * Action in `../protocol/schema.ts`, run `deno task codegen` and write its Rule Handler in
+ * `Server/Rules/`.
  *
  * @module
  */
 
 import { definePlugin } from "@toyart/engine";
-import { dropMarbles } from "./marble_drops.ts";
-import { collectMarbles, Marble, Marbles } from "./marbles.ts";
+import { Bell, ringBells } from "./bell.ts";
+import { BuildingResource, toggleBuildMode } from "./building.ts";
 import { Online } from "./online.ts";
-import { Carry, carryToys, ToyBox } from "./toy_boxes.ts";
-import { Bumps, bumpToys } from "./toy_bumps.ts";
-import { roamCars, ToyCar } from "./toy_cars.ts";
 
-/** Plugin "game": marbles, toy boxes and toy cars. */
+/** Plugin "game": the bell and the Build Mode toggle. */
 export const gamePlugin = definePlugin({
   name: "game",
   doc:
-    "The starter Game's gameplay: marbles the Player collects (and drops in a Room), toy boxes to carry and throw, toy cars on a loop.",
-  components: [Marble, ToyBox, ToyCar],
-  resources: [Marbles, Online, Carry, Bumps],
-  systems: { collectMarbles, dropMarbles, carryToys, bumpToys, roamCars },
+    "The starter Game's gameplay: the bell that brings spring (RingBell in a Room) and B for Build Mode.",
+  components: [Bell],
+  resources: [Online, BuildingResource],
+  systems: { ringBells, toggleBuildMode },
 });

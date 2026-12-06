@@ -1,0 +1,43 @@
+{
+  "$schema": "../schemas/prefab.schema.json",
+  "type": "prefab",
+  "formatVersion": 1,
+  "id": "prefab.wood",
+  "componentVersions": {
+    "collectible": 1,
+    "mesh": 1,
+    "networked": 1,
+    "transform": 1
+  },
+  "doc": "A log of wood to pick up: a Gameplay Kit collectible (one wood, pulled toward a Player Character within 2 m). Networked with simulation server, so in a Room the server checks each pickup (the built-in PickUp) and brings the log back 30 s later. Instances set transform.position.",
+  "entities": [
+    {
+      "id": "root",
+      "collectible": {
+        "item": "wood",
+        "respawnS": 30
+      },
+      "mesh": {
+        "color": "dark-wood",
+        "family": "wood",
+        "offset": {
+          "rotationDeg": {
+            "x": 0,
+            "y": 0,
+            "z": 90
+          }
+        },
+        "shape": "cylinder",
+        "size": {
+          "x": 0.3,
+          "y": 0.8,
+          "z": 0.3
+        }
+      },
+      "networked": {
+        "simulation": "server"
+      },
+      "transform": {}
+    }
+  ]
+}
