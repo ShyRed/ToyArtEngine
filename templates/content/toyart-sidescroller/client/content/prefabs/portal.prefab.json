@@ -1,0 +1,119 @@
+{
+  "$schema": "../schemas/prefab.schema.json",
+  "type": "prefab",
+  "formatVersion": 1,
+  "id": "prefab.portal",
+  "componentVersions": {
+    "collider": 1,
+    "levelPortal": 1,
+    "mesh": 1,
+    "parent": 1,
+    "transform": 1
+  },
+  "doc": "A portal to another Level (levelPortal): a 2 m tall sensor drawn as a glowing pad under an arch. Offline it loads the next Level; in a Room the Room changes Level for everyone (portals.ts). Place the root 1 m above the ground; instances set levelPortal.level.",
+  "entities": [
+    {
+      "id": "root",
+      "collider": {
+        "layer": "trigger",
+        "sensor": true,
+        "shape": {
+          "kind": "box",
+          "size": {
+            "x": 1.2,
+            "y": 2,
+            "z": 2
+          }
+        }
+      },
+      "levelPortal": {
+        "level": "level.meadow-1"
+      },
+      "mesh": {
+        "castShadow": false,
+        "color": "mint",
+        "family": "emissive",
+        "offset": {
+          "position": {
+            "x": 0,
+            "y": -0.98,
+            "z": 0
+          }
+        },
+        "shape": "box",
+        "size": {
+          "x": 1.6,
+          "y": 0.04,
+          "z": 2
+        }
+      },
+      "transform": {}
+    },
+    {
+      "id": "post-left",
+      "mesh": {
+        "castShadow": false,
+        "color": "lavender",
+        "shape": "box",
+        "size": {
+          "x": 0.3,
+          "y": 2.4,
+          "z": 0.3
+        }
+      },
+      "parent": {
+        "entity": "root",
+        "position": {
+          "x": -0.9,
+          "y": 0.2,
+          "z": -0.8
+        }
+      },
+      "transform": {}
+    },
+    {
+      "id": "post-right",
+      "mesh": {
+        "castShadow": false,
+        "color": "lavender",
+        "shape": "box",
+        "size": {
+          "x": 0.3,
+          "y": 2.4,
+          "z": 0.3
+        }
+      },
+      "parent": {
+        "entity": "root",
+        "position": {
+          "x": 0.9,
+          "y": 0.2,
+          "z": -0.8
+        }
+      },
+      "transform": {}
+    },
+    {
+      "id": "lintel",
+      "mesh": {
+        "castShadow": false,
+        "color": "lavender",
+        "shape": "box",
+        "size": {
+          "x": 2.1,
+          "y": 0.3,
+          "z": 0.3
+        }
+      },
+      "parent": {
+        "entity": "root",
+        "position": {
+          "x": 0,
+          "y": 1.55,
+          "z": -0.8
+        }
+      },
+      "transform": {}
+    }
+  ]
+}

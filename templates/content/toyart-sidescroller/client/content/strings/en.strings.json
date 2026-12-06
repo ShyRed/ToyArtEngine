@@ -5,12 +5,12 @@
   "doc": "English texts of the Game. Add a <locale>.strings.json next to it for another language.",
   "locale": "en",
   "strings": {
-    "game.errors.alreadyCollected": "Someone else got that marble first.",
-    "game.errors.noMarbles": "You have no marbles to drop.",
-    "game.errors.notInReach": "That marble is too far away (reach {reach} m).",
-    "hud.marbles": "{count, plural, one {# marble} other {# marbles}} of {max}",
-    "items.marble": "Marble",
-    "menu.paused": "Paused",
-    "menu.resume": "Resume"
+    "game.title": "Meadow Run",
+    "hud.coins": "{count, plural, one {# coin} other {# coins}}",
+    "hud.levelComplete": "{level} complete!",
+    "items.coin": "Coin",
+    "levels.meadow1": "Meadow 1",
+    "levels.meadow2": "Meadow 2",
+    "levels.meadow3": "Meadow 3"
   }
 }

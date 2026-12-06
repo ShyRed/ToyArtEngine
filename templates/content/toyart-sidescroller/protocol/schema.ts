@@ -11,10 +11,14 @@
  * Never edit the generated files. Tags are 10000 and up, unique across actions, events and Entity
  * messages, and never reused; append fields only (or raise `protocolVersion`).
  *
+ * The side-scroller needs no Game Actions of its own: coins go through the engine's built-in
+ * `PickUp` and defeated ladybugs through `Defeat` (both answered by the engine). It declares the
+ * `items` table (what `PickUp` may grant) and one Game event, `LevelComplete`.
+ *
  * @module
  */
 
-import { dataTable, entityMessage, gameAction, gameEvent, struct, t } from "@toyart/protocol";
+import { dataTable, gameEvent, struct, t } from "@toyart/protocol";
 
 /**
  * The Game protocol's version: raise it for a change the lock refuses. The server does not compare
@@ -33,41 +37,13 @@ export const ItemDef = struct("ItemDef", "One item a Player can carry.", {
 /** The item definitions: `content/tables/items.table.json` (Asset ID `table.items`). */
 export const items = dataTable("items", "The items Players can carry.", ItemDef, { key: "id" });
 
-/** Collect a marble lying in the Level (or one a Player dropped) by its Stable ID. */
-export const CollectMarble = gameAction(
-  10001,
-  "CollectMarble",
-  "Collect a marble within reach of the Player Character.",
+/** The Room went through a Level's portal and started the next Level. */
+export const LevelComplete = gameEvent(
+  10200,
+  "LevelComplete",
+  "The Room finished a Level and started the next one.",
   {
-    request: { stableId: t.string(128) },
-    result: { itemId: t.string(64), count: t.int32({ min: 0 }) },
-    errors: {
-      notInReach: { code: "TOY1001", key: "game.errors.notInReach" },
-      gone: { code: "TOY1002", key: "game.errors.alreadyCollected" },
-    },
+    completed: t.string(128),
+    next: t.string(128),
   },
 );
-
-/** Drop one carried marble at the Player Character's feet. */
-export const DropMarble = gameAction(
-  10002,
-  "DropMarble",
-  "Drop one carried marble at the Player Character's feet.",
-  {
-    request: {},
-    result: { stableId: t.string(128) },
-    errors: { empty: { code: "TOY1003", key: "game.errors.noMarbles" } },
-  },
-);
-
-/** A push on a car or a box someone else owns (velocity change in metres per second). */
-export const Bump = entityMessage(10100, "Bump", "Push a toy car or box.", {
-  x: "float32",
-  z: "float32",
-});
-
-/** Somebody in the Room collected a marble. */
-export const MarbleCollected = gameEvent(10200, "MarbleCollected", "A Player collected a marble.", {
-  playerName: t.string(64),
-  total: t.int32(),
-});

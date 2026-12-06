@@ -3,6 +3,9 @@
  * (`game.room`) and the Game Actions (`game.actions`) live on the Game, so the page calls
  * {@link connectOnline} once after `createGame` and the Systems read the `online` Resource.
  *
+ * `connectOnline` also installs the engine's default Screens (pause, settings, Room browser and
+ * account, from `@toyart/engine/screens`) and shows a toast when the server sends `LevelComplete`.
+ *
  * Offline (no Game server, `multiplayer.mode: "off"`, headless tests) the link stays empty or its
  * Room has no `info`, and every System plays the single-player way.
  *
@@ -10,15 +13,18 @@
  */
 
 import {
+  type BrowserGame,
   defineResource,
   type GameActions,
   type GameRoom,
+  type HeadlessGame,
   isToyArtError,
   type ResourceData,
   type World,
 } from "@toyart/engine";
-import { Bump } from "./generated/game_protocol.g.ts";
-import { applyBump } from "./toy_bumps.ts";
+import { installDefaultScreens } from "@toyart/engine/screens";
+import { LevelComplete } from "./generated/game_protocol.g.ts";
+import { levelTitleKey } from "./meadows.ts";
 
 /** What the `online` Resource holds. */
 export interface OnlineLink {
@@ -42,26 +48,28 @@ declare module "@toyart/core" {
   }
 }
 
-/** The parts of a Game the link needs (a browser or a headless Game). */
-export interface OnlineGame {
-  readonly world: World;
-  readonly room: GameRoom;
-  readonly actions: GameActions;
-  readonly log: { warn(message: string): void };
-}
-
 /**
- * Links the Game's Room and Game Actions to its Systems and handles the Entity messages sent to
- * Entities this client owns (`Bump`). Call it once after `createGame`; returns the unlink function.
+ * Links the Game's Room and Game Actions to its Systems, installs the default Screens (Escape or
+ * gamepad Start opens the pause menu, with settings, multiplayer and account) and toasts
+ * `LevelComplete`. Call it once after `createGame`; returns the unlink function.
  */
-export function connectOnline(game: OnlineGame): () => void {
+export function connectOnline(game: BrowserGame | HeadlessGame): () => void {
   const link = game.world.resource("online");
   link.room = game.room;
   link.actions = game.actions;
   link.warn = (message) => game.log.warn(message);
-  const stopBumps = game.room.onEntityMessage(Bump, applyBump);
+  // The main menu stays off: the Game joins a Room by itself and starts playing at once.
+  const screens = installDefaultScreens(game, { mainMenu: false });
+  const stopLevelComplete = game.actions.onEvent(LevelComplete, (event) => {
+    game.ui.toasts.show({
+      key: "hud.levelComplete",
+      args: { level: game.ui.localization.t(levelTitleKey(event.completed)) },
+      kind: "success",
+    });
+  });
   return () => {
-    stopBumps();
+    stopLevelComplete();
+    screens.dispose();
     link.room = null;
     link.actions = null;
     link.warn = () => {};

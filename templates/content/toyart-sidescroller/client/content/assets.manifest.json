@@ -7,34 +7,56 @@
       "type": "data",
       "deps": [],
       "file": "strings/en.strings.json",
-      "hash": "sha256-42e81e774f6ee14a47a637c76bc9af62d266660c2cd12ae08cab2792bf182a2b",
-      "size": 599
+      "hash": "sha256-01c8b94da75dd74d9d9c22a278784ea25c92121d677a4d343847ac372b94d2d3",
+      "size": 486
     },
-    "level.openworld": {
-      "type": "level",
-      "deps": [],
-      "file": "levels/openworld.level.json",
-      "hash": "sha256-9cdae70e61f608458694ba7f14fe82ad278d20cda20bf435640283941fefb4d8",
-      "size": 1365
-    },
-    "level.playroom": {
+    "level.meadow-1": {
       "type": "level",
       "deps": [
         "prefab.block",
-        "prefab.marble",
-        "prefab.toy-box",
-        "prefab.toy-car"
+        "prefab.checkpoint",
+        "prefab.coin",
+        "prefab.ladybug",
+        "prefab.portal"
       ],
-      "file": "levels/playroom.level.json",
-      "hash": "sha256-3207360449560ed0783f15aaf0a503640f72e98032dc276c411d6d9c4bf7d3ac",
-      "size": 6628
+      "file": "levels/meadow-1.level.json",
+      "hash": "sha256-d3a71d200c12d3470010302d0a9c84549ed0ea632680e41a5de03955ac8626d5",
+      "links": [
+        "level.meadow-2"
+      ],
+      "size": 7788
     },
-    "level.yard": {
+    "level.meadow-2": {
       "type": "level",
-      "deps": [],
-      "file": "levels/yard.level.json",
-      "hash": "sha256-5380aa9e8438ec26387befe36d84ff32b2ab9ac06ed903a6d6a4a201691e4233",
-      "size": 1274
+      "deps": [
+        "prefab.block",
+        "prefab.checkpoint",
+        "prefab.coin",
+        "prefab.ladybug",
+        "prefab.portal"
+      ],
+      "file": "levels/meadow-2.level.json",
+      "hash": "sha256-41ff428f955a0365e5d5fd596d8e109224bf25f014bed57978a86412d016646f",
+      "links": [
+        "level.meadow-3"
+      ],
+      "size": 8435
+    },
+    "level.meadow-3": {
+      "type": "level",
+      "deps": [
+        "prefab.block",
+        "prefab.checkpoint",
+        "prefab.coin",
+        "prefab.ladybug",
+        "prefab.portal"
+      ],
+      "file": "levels/meadow-3.level.json",
+      "hash": "sha256-0c10801433408002db993f4bd307b773a76667452b8bebb35fa2060a6f300c10",
+      "links": [
+        "level.meadow-1"
+      ],
+      "size": 7886
     },
     "prefab.block": {
       "type": "prefab",
@@ -43,47 +65,43 @@
       "hash": "sha256-fb0d367f39eafaf1639039d2d617ea32da9bb5e496d561b424e1ec0e38a6f44e",
       "size": 876
     },
-    "prefab.marble": {
+    "prefab.checkpoint": {
       "type": "prefab",
       "deps": [],
-      "file": "prefabs/marble.prefab.json",
-      "hash": "sha256-885f7c96b007d89129e4bff312486b16cf2cadf7360796a7fe13fff1ef39b373",
-      "size": 1042
+      "file": "prefabs/checkpoint.prefab.json",
+      "hash": "sha256-6eac8b5f2263d241ba1c825cae1e5465868f6a399bcf37858dd864c8945417db",
+      "size": 1380
     },
-    "prefab.toy-box": {
+    "prefab.coin": {
       "type": "prefab",
       "deps": [],
-      "file": "prefabs/toy-box.prefab.json",
-      "hash": "sha256-28c407f19b479f89bcb6cf74d826d7e9cf96994c81b6390d14b43055fc2b49c1",
-      "size": 1221
+      "file": "prefabs/coin.prefab.json",
+      "hash": "sha256-8161f64559ff8e9f2bd65b499bef7d0e31437d5543d296470be4e7c72f280ed0",
+      "size": 1035
     },
-    "prefab.toy-car": {
+    "prefab.ladybug": {
       "type": "prefab",
       "deps": [],
-      "file": "prefabs/toy-car.prefab.json",
-      "hash": "sha256-6657b412b8d127e7ddd2eeb7af728198a0296096d4ece4d0ae594579836b48d7",
-      "size": 1149
+      "file": "prefabs/ladybug.prefab.json",
+      "hash": "sha256-8da3aebf3090990b247d0519987fb56120a7c5faac548b72279d4b9c8ea8c60f",
+      "size": 2064
     },
-    "recipe.openworld-meadow": {
-      "type": "recipe",
+    "prefab.portal": {
+      "type": "prefab",
       "deps": [],
-      "file": "recipes/openworld.meadow.recipe.json",
-      "hash": "sha256-2aa91c6eb5b16e57da07e9756823e966a046421130d112849afb9974ae55c64c",
-      "size": 2783
-    },
-    "recipe.yard-dungeon": {
-      "type": "recipe",
-      "deps": [],
-      "file": "recipes/yard.dungeon.recipe.json",
-      "hash": "sha256-09e05f0b02d1fec04a5090201be6603137df0a9c7b2d6ee3a285f7e503c7e52f",
-      "size": 3605
+      "file": "prefabs/portal.prefab.json",
+      "hash": "sha256-e6a402a5717ef24f29a4d2c4d2fb80043db251e7cb6d3f7b536cf4a2ddb9da1d",
+      "links": [
+        "level.meadow-1"
+      ],
+      "size": 2423
     },
     "table.items": {
       "type": "dataTable",
       "deps": [],
       "file": "tables/items.table.json",
-      "hash": "sha256-9f79a6dbbc133ae599fbbafced57d837f7d2a8049060be248a9f856574170de6",
-      "size": 322
+      "hash": "sha256-a1832c4f637c31c8bbd9a8749b3bccedb60ed57c155d5444bd7b22b0013be4e8",
+      "size": 319
     }
   },
   "importer": 3
