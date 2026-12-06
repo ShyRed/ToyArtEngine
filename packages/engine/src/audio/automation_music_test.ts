@@ -194,3 +194,28 @@ Deno.test("started() without a running runtime rejects once the timeout passes",
     performance.now = realNow;
   }
 });
+
+Deno.test("started() also waits until the score's start (its first section) is heard", async () => {
+  await loadAudioLazy();
+  const fake = fakeAudio();
+  const context = (fake.audio.runtime as unknown as { context: { currentTime: number } }).context;
+  const automation = createMusicAutomation(fake.audio, guard);
+  automation.playScore("next");
+  // The conductor scheduled the start 0.5 s ahead: the score is current, its start not heard.
+  fake.listeners().change!({
+    kind: "section",
+    name: "A",
+    on: true,
+    atS: 0.5,
+    bar: 0,
+    barTimeS: 0.5,
+  });
+  fake.music.score = "next";
+  fake.music.clock.running = true;
+  let done = false;
+  const started = automation.started().then(() => done = true);
+  await new Promise((resolve) => setTimeout(resolve, 80));
+  assertEquals(done, false, "the previous music is still heard");
+  context.currentTime = 0.6;
+  await started;
+});

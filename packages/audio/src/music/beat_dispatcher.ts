@@ -1,7 +1,9 @@
 /**
  * Beat listeners (AUD-07, M15 contract §4.4, ADR 0099): `clock.onBeat` and `clock.onSection` are
  * called from one `setTimeout` aimed `BEAT_TIMER_LEAD_MS` before the moment a beat is heard (the
- * beat's audio time mapped through a fresh output timestamp). A timer that fires early by more
+ * beat's audio time mapped through a fresh output timestamp). A beat more than
+ * `BEAT_TIMER_COARSE_LEAD_MS` away is first aimed that far ahead and then re-armed, so the last
+ * timeout is short (high resolution on every platform). A timer that fires early by more
  * than 0.5 ms re-arms for the remainder; it never busy-waits. Every beat is delivered once and in
  * order; beats missed during a stall are delivered at once with their `lateMs`.
  *
@@ -10,7 +12,7 @@
 
 import type { Logger } from "@toyart/core";
 import type { MusicBeatEvent, MusicSectionEvent } from "../audio_api.ts";
-import { BEAT_TIMER_LEAD_MS } from "../audio_constants.ts";
+import { BEAT_TIMER_COARSE_LEAD_MS, BEAT_TIMER_LEAD_MS } from "../audio_constants.ts";
 import type { HeardClock } from "./heard_time.ts";
 import type { TimelineBeat } from "./music_timeline.ts";
 
@@ -138,14 +140,19 @@ export class BeatDispatcher {
   }
 
   /**
-   * Arms the timer `BEAT_TIMER_LEAD_MS` before the next beat is heard; inside that lead (a timer
-   * that fired early) it aims at the beat itself, so it never spins.
+   * Arms the timer `BEAT_TIMER_COARSE_LEAD_MS` before the next beat when it is further away, else
+   * `BEAT_TIMER_LEAD_MS` before it; inside that lead (a timer that fired early) it aims at the beat
+   * itself, so it never spins.
    */
   #arm(): void {
     if (!this.#source.nextBeatAfter(this.#lastAtS, this.#next)) return;
     const heard = this.#heard;
     const remainder = heard.performanceTimeOf(this.#next.atS) - heard.performanceNow();
-    const delay = remainder > BEAT_TIMER_LEAD_MS ? remainder - BEAT_TIMER_LEAD_MS : remainder;
+    const delay = remainder > BEAT_TIMER_COARSE_LEAD_MS + BEAT_TIMER_LEAD_MS
+      ? remainder - BEAT_TIMER_COARSE_LEAD_MS
+      : remainder > BEAT_TIMER_LEAD_MS
+      ? remainder - BEAT_TIMER_LEAD_MS
+      : remainder;
     this.#timer = this.#timers.setTimeout(() => this.#fire(), Math.max(0, delay));
   }
 

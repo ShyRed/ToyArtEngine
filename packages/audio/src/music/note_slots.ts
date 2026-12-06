@@ -114,6 +114,8 @@ export class NoteSlots {
     source.playbackRate.value = note.playbackRate;
     source.connect(slot.gain);
     gain.setValueAtTime(note.gain, note.startS);
+    // start() first: Web Audio throws InvalidStateError for stop() on a source not yet started.
+    source.start(note.startS);
     let endS = note.startS + note.buffer.duration / note.playbackRate;
     if (!Number.isNaN(note.holdEndS) && note.holdEndS < endS) {
       gain.setValueAtTime(note.gain, note.holdEndS);
@@ -121,7 +123,6 @@ export class NoteSlots {
       endS = Math.min(endS, note.holdEndS + note.releaseS);
       source.stop(endS);
     }
-    source.start(note.startS);
     source.onended = () => {
       source.disconnect();
       if (slot.source === source) slot.source = null;

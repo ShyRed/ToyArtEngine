@@ -1396,6 +1396,40 @@ catalog (`audio_runtime_errors.ts`); TAE7960–7962 in `procgen/src/music/music_
 `music.e2e.ts` matches a new e2e shard prefix `music` in `.github/workflows/ci.yml` (≤ 10
 minutes; `e2e_shards_test.ts` updated), with the Chromium flags of `audio_page.ts`.
 
+### 14.4 Implementation notes
+
+- Implementation note (D3, §14.1): measured in `music.e2e.ts` (SwiftShader Chromium on Windows,
+  `bouncy-meadow` at 116 BPM, 116 beats in 60 s, no missing or repeated beat): median of
+  `firedPerfMs − expectedPerfMs` −0.42 ms, 95th percentile 0.56 ms, max 0.90 ms, min −0.50 ms
+  (an earlier run of the same build: −0.41 / 0.43 / 2.59 ms). `stats().late` stayed 0 through the
+  three 100 ms stalls and `stats().missed` 0 after `playMidi("midi.shop-tune")`; every layer and
+  section change landed on its bar time (`|atS − barTimeS|` ≤ 1 ms) one bar after its request.
+- Implementation note (D3, §14.1): the music box page opens at 320×180 (`MUSIC_BOX_VIEWPORT` in
+  `e2e/music_page.ts`): at 640×360 SwiftShader Frames took about 35 ms of main thread, so plain
+  timers fired up to 15 ms late and the 95th percentile came out at 5.9 ms; the test reads no
+  pixels, and at 320×180 Frames are vsync-bound and the main thread is mostly idle (§0.1).
+- Implementation note (D3, §4.4): a beat more than `BEAT_TIMER_COARSE_LEAD_MS` (20 ms, TUNED) away
+  is first aimed 20 ms ahead and then re-armed for the rest, because Chromium on Windows runs
+  timeouts of 32 ms or more on the 15.6 ms system tick (beats were 6 ms late at the median), and
+  the beat timeouts are armed from a message task (`unnestedTimeout` in `music_timers.ts`) so the
+  HTML timer nesting clamp of 4 ms never applies to the dispatcher's re-arm chain.
+- Implementation note (D3, §6.4): `NoteSlots.start` called `stop(endS)` for a held note before
+  `start()`, which browsers reject (InvalidStateError) and which disabled `audio.frame` on the
+  first held note; it now starts first, and the fake `AudioBufferSourceNode` of
+  `@toyart/audio/testing` throws for `stop()` before `start()` like the browser.
+- Implementation note (D3, §11.3): `started()` also waits until the start of the requested score
+  (its first section record) is heard, because `music.score` names a score from the moment its
+  start is scheduled, up to a bar before the clock and `section` follow it.
+- Implementation note (D3, §12.1): the panel does not open by itself; KeyM (Action
+  `musicBoxPanel`) or `world.resource("musicBox").requestToggle()` opens it, and the panel module
+  (with its readout refresh every 100 ms) loads on the first open, so the sandbox's eager growth
+  stays at 63.9 kB of the 64 kB cap.
+- Implementation note (D3, §12.1): the stems score lives in `apps/sandbox/src/levels/toy_band_stems.ts`
+  (layer thresholds 0, 0.2, 0.4, 0.6 like a procedural song), which `tools/assets/toys/` imports for
+  the stem tempo and Asset IDs; the tunes are `toys/music_box_tunes.ts`, the stems
+  `toys/music_box_stems.ts` (each 128 044 bytes) and the files and sidecars
+  `toys/music_box_content.ts`.
+
 ---
 
 ## 15. Streams and seeds

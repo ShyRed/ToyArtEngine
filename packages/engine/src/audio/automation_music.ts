@@ -64,7 +64,10 @@ export interface MusicAutomation {
   playScore(name: string, options?: MusicScoreOptions): void;
   setIntensity(value: number): void;
   setSection(name: string): void;
-  /** Resolves when the request made last through this object has started (rejects after 20 s). */
+  /**
+   * Resolves when the request made last through this object has started and its start is heard
+   * (rejects after 20 s).
+   */
   started(): Promise<void>;
 }
 
@@ -78,6 +81,8 @@ export function createMusicAutomation(
   let beatLog: { log: BeatLog; unsubscribe: () => void } | null = null;
   /** The score name the last request plays, or null before any request. */
   let expected: Promise<string> | null = null;
+  /** Audio time of the last section record: a score's start reports its first section. */
+  let lastSectionAtS = Number.NaN;
   const recordsNow = (): MusicRecords | null => {
     if (records !== null) return records;
     const lazy = loadedAudioLazy();
@@ -90,10 +95,20 @@ export function createMusicAutomation(
   };
   audio.onMusicRecord({
     note: (record) => recordsNow()?.pushNote(record),
-    change: (record) => recordsNow()?.pushChange(record),
+    change: (record) => {
+      if (record.kind === "section") lastSectionAtS = record.atS;
+      recordsNow()?.pushChange(record);
+    },
   });
   const isStarted = (name: string | null): boolean =>
     music.clock.running && (name === null ? music.playing : music.score === name);
+  /** True once audio time `atS` is heard (true when it cannot be told). */
+  const isHeard = (atS: number): boolean => {
+    const lazy = loadedAudioLazy();
+    const context = audio.runtime?.context;
+    if (Number.isNaN(atS) || lazy === null || context === undefined) return true;
+    return lazy.outputTimestampClock(context).heardPerfMs(atS) <= performance.now();
+  };
 
   return {
     state: () =>
@@ -165,7 +180,15 @@ export function createMusicAutomation(
       guard("audio.music.started", async () => {
         const name = expected === null ? null : await expected;
         const deadline = performance.now() + MUSIC_START_TIMEOUT_MS;
-        while (!isStarted(name)) {
+        // `music.score` names a score from the moment its start is scheduled, up to a bar before
+        // it is heard; wait until the start (its first section record) is heard too.
+        let startAtS = Number.NaN;
+        const heard = (): boolean => {
+          if (!isStarted(name)) return false;
+          if (Number.isNaN(startAtS)) startAtS = lastSectionAtS;
+          return isHeard(startAtS);
+        };
+        while (!heard()) {
           if (performance.now() > deadline) {
             throw new Error(
               `__toyart.audio.music.started(): ${name ?? "the music"} did not start within ${

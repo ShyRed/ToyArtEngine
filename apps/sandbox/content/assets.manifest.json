@@ -60,6 +60,106 @@
         "hash": "sha256-6f3dd781cbdc35c7cdf9ba52f91b4ce3c7e34e0db43ae29a96f4960263bf21b0"
       }
     },
+    "audio.toy-band-base": {
+      "type": "audio",
+      "deps": [],
+      "file": "imported/audio.toy-band-base.wav",
+      "hash": "sha256-65389de50de113bfbad2559701ac76cdf1d23665baf951adf7a67a9302251487",
+      "import": {
+        "audio": {
+          "beatsPerBar": 4,
+          "bpm": 120,
+          "bus": "music",
+          "loop": true
+        }
+      },
+      "meta": {
+        "channels": 1,
+        "durationS": 4,
+        "mime": "audio/wav",
+        "sampleRate": 16000
+      },
+      "size": 128044,
+      "source": {
+        "file": "source/audio/toy-band-base.wav",
+        "hash": "sha256-65389de50de113bfbad2559701ac76cdf1d23665baf951adf7a67a9302251487"
+      }
+    },
+    "audio.toy-band-melody": {
+      "type": "audio",
+      "deps": [],
+      "file": "imported/audio.toy-band-melody.wav",
+      "hash": "sha256-e2919065d898ea4e174ff63f4a3f3e6d7b1913ccab246c853c1e4af2734f4e73",
+      "import": {
+        "audio": {
+          "beatsPerBar": 4,
+          "bpm": 120,
+          "bus": "music",
+          "loop": true
+        }
+      },
+      "meta": {
+        "channels": 1,
+        "durationS": 4,
+        "mime": "audio/wav",
+        "sampleRate": 16000
+      },
+      "size": 128044,
+      "source": {
+        "file": "source/audio/toy-band-melody.wav",
+        "hash": "sha256-e2919065d898ea4e174ff63f4a3f3e6d7b1913ccab246c853c1e4af2734f4e73"
+      }
+    },
+    "audio.toy-band-rhythm": {
+      "type": "audio",
+      "deps": [],
+      "file": "imported/audio.toy-band-rhythm.wav",
+      "hash": "sha256-8d3a68bcd97009a8ba2ea98daf0d08771faee4a7a5964c83a34947742c34f4ff",
+      "import": {
+        "audio": {
+          "beatsPerBar": 4,
+          "bpm": 120,
+          "bus": "music",
+          "loop": true
+        }
+      },
+      "meta": {
+        "channels": 1,
+        "durationS": 4,
+        "mime": "audio/wav",
+        "sampleRate": 16000
+      },
+      "size": 128044,
+      "source": {
+        "file": "source/audio/toy-band-rhythm.wav",
+        "hash": "sha256-8d3a68bcd97009a8ba2ea98daf0d08771faee4a7a5964c83a34947742c34f4ff"
+      }
+    },
+    "audio.toy-band-sparkle": {
+      "type": "audio",
+      "deps": [],
+      "file": "imported/audio.toy-band-sparkle.wav",
+      "hash": "sha256-34f8a416c889f594698450e037f49b01bec756357f2c2718ef8a001a2cdff5a9",
+      "import": {
+        "audio": {
+          "beatsPerBar": 4,
+          "bpm": 120,
+          "bus": "music",
+          "loop": true
+        }
+      },
+      "meta": {
+        "channels": 1,
+        "durationS": 4,
+        "mime": "audio/wav",
+        "sampleRate": 16000
+      },
+      "size": 128044,
+      "source": {
+        "file": "source/audio/toy-band-sparkle.wav",
+        "hash": "sha256-34f8a416c889f594698450e037f49b01bec756357f2c2718ef8a001a2cdff5a9"
+      }
+    },
     "data.strings-de": {
       "type": "data",
       "deps": [],
@@ -96,6 +196,15 @@
       "file": "levels/critical-yard.level.json",
       "hash": "sha256-fc6ea5cd01280724564fbdd02b01d6ab17d99f814015598ea5f04aab0f1a382a",
       "size": 970
+    },
+    "level.music-box": {
+      "type": "level",
+      "deps": [
+        "prefab.windup-toy"
+      ],
+      "file": "levels/music-box.level.json",
+      "hash": "sha256-473255171167c2471c51c79ac8e2a43342507d98177c33e32e2702ce9c62c7a1",
+      "size": 13881
     },
     "level.net-yard": {
       "type": "level",
@@ -347,6 +456,28 @@
       "source": {
         "file": "source/prop-toy-crate.glb",
         "hash": "sha256-d64c22fbddafa18972b8dc6e59f5020006a44bdd9a236ddd259dc1effd2bf886"
+      }
+    },
+    "midi.music-box-waltz": {
+      "type": "midi",
+      "deps": [],
+      "file": "imported/midi.music-box-waltz.mid",
+      "hash": "sha256-a43e513e1e0646ab5a4f54d8e9ae86575a47be5aac06f7ab1d190f909ca1c3a1",
+      "size": 710,
+      "source": {
+        "file": "source/midi/music-box-waltz.mid",
+        "hash": "sha256-a43e513e1e0646ab5a4f54d8e9ae86575a47be5aac06f7ab1d190f909ca1c3a1"
+      }
+    },
+    "midi.shop-tune": {
+      "type": "midi",
+      "deps": [],
+      "file": "imported/midi.shop-tune.mid",
+      "hash": "sha256-d62fe758ff3f2c9c40312f0311f2fe671fdce593947c2f5e710de116875594c1",
+      "size": 1467,
+      "source": {
+        "file": "source/midi/shop-tune.mid",
+        "hash": "sha256-d62fe758ff3f2c9c40312f0311f2fe671fdce593947c2f5e710de116875594c1"
       }
     },
     "prefab.crate-stack": {

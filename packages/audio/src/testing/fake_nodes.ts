@@ -269,6 +269,8 @@ export class FakeAudioBufferSourceNode extends FakeAudioNode {
     this.startOffset = offset;
   }
   stop(when = 0): void {
+    // Like the browser: InvalidStateError for stop() before start().
+    if (this.startedAt === null) throw new Error("stop() called before start()");
     this.stoppedAt = when;
   }
 

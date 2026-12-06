@@ -1,0 +1,14 @@
+{
+  "$schema": "../../../../../schemas/asset-sidecar.schema.json",
+  "type": "assetSidecar",
+  "formatVersion": 1,
+  "asset": "audio.toy-band-rhythm",
+  "import": {
+    "audio": {
+      "beatsPerBar": 4,
+      "bpm": 120,
+      "bus": "music",
+      "loop": true
+    }
+  }
+}

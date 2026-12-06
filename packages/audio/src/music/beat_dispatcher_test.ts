@@ -114,3 +114,20 @@ Deno.test("timers are cleared while the clock does not run or nobody listens", (
   unsubscribe();
   assertEquals(dispatcher.armed, false);
 });
+
+Deno.test("a far beat is armed 20 ms ahead first, then with a short timeout for the rest", () => {
+  const { timeline, fake, beats, listen, heardMs } = setup();
+  const delays: number[] = [];
+  const setTimeout = fake.setTimeout;
+  fake.setTimeout = (callback, delayMs) => {
+    delays.push(delayMs);
+    return setTimeout(callback, delayMs);
+  };
+  timeline.addTrack(new MusicClock(0.1, 120, 4), 0.1);
+  listen();
+  fake.runUntil(heardMs(0.6));
+  assertEquals(beats.map((beat) => beat.beat), [0, 1]);
+  // Beat 1 is 500 ms after beat 0: 480 ms first, then the last 20 ms minus the 1 ms lead.
+  const afterFirst = delays.slice(delays.findIndex((delay) => Math.round(delay) === 480));
+  assertEquals(afterFirst.slice(0, 2).map((delay) => Math.round(delay)), [480, 19]);
+});

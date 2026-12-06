@@ -301,6 +301,19 @@ Deno.test("M14 §19.3: the audio e2e files run in the audio shard only, from the
   assertEquals(files, ["apps/sandbox/e2e/audio.e2e.ts", "apps/sandbox/e2e/audio_heap.e2e.ts"]);
 });
 
+Deno.test("M15 §14.3: music.e2e.ts runs in the music shard only, from the preview build", async () => {
+  const shards = await ciShards();
+  const music = shards.find((shard) => shard.name === "music");
+  assertEquals(music?.only, ["music"]);
+  const runIn = shards.filter((shard) => matchesFilter("music.e2e.ts", shard)).map((s) => s.name);
+  assertEquals(runIn, ["music"]);
+  assert(!isSelfServed("music.e2e.ts"), "music.e2e.ts reads the preview of the automation build");
+  const rest = shards.find((shard) => shard.name === "rest");
+  assert(rest?.skip?.includes("music"), `rest skips ${JSON.stringify(rest?.skip)}`);
+  const files = (await Promise.all(SERVED_APPS.map((app) => e2eFiles(app, music!)))).flat();
+  assertEquals(files, ["apps/sandbox/e2e/music.e2e.ts"]);
+});
+
 Deno.test("M11 §14.1: deno task ci writes the procgen previews and the deno job uploads them", async () => {
   const config = JSON.parse(
     await Deno.readTextFile(new URL("../../../deno.json", import.meta.url)),

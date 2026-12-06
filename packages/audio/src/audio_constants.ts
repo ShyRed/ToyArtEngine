@@ -164,6 +164,13 @@ export const MUSIC_MAX_NOTES_PER_SECTION = 8192;
 export const MUSIC_MAX_BEATS_PER_FRAME = 8;
 /** A beat timer is armed this long before the heard beat, ms (§4.4). */
 export const BEAT_TIMER_LEAD_MS = 1;
+/**
+ * A beat further away than this is first aimed this far ahead of its heard time, then re-armed
+ * for the rest, ms (TUNED). Browsers on Windows run timeouts of 32 ms and more on the 15.6 ms
+ * system tick but shorter ones on a high-resolution timer, so the final short timeout lands
+ * within about 1 ms (§4.4 implementation note).
+ */
+export const BEAT_TIMER_COARSE_LEAD_MS = 20;
 /** Exit hysteresis of Music Zones, m (§10). */
 export const MUSIC_ZONE_HYSTERESIS_M = 0.5;
 /** Most notes a MIDI file may hold (§8.3). */
