@@ -1721,6 +1721,26 @@ Each starter's tests (its own, run by template smoke):
   transformation (style transition started, music layer on, particles emitted); C# — `BuildPlace`
   refused without permission (`EditPermission: None`) and charges the cost; `RingBell` sends
   `WorldTransformationStarted` to both Players in the same Tick.
+- Implementation note (topdown): the garden Level `level.garden` names the Recipe `garden.maze`
+  (`layout`, `placements` with boulders and `spawns: 0`, `walkable`; no terrain step) with seed 7;
+  an authored lawn box gives the ground, a Level `spawnPoint` in the start room takes precedence
+  over Critical spawns (generated spawns fell into the room behind the gate), and the gardener,
+  key, flowers and gate sit at positions that fit the rooms of seed 7. The gardener has no
+  `characterController` (the kit moves his transform) and is `networked` with simulation
+  `delegated`; the Project replicates `npcBrain`.
+- Implementation note (topdown): the server has no Signals, so the door is driven by a world Flag:
+  `OpenGate` (Game Action 10001, error `TOY1101` `game.errors.needKey`) checks the `key` item and
+  sets the world Flag `gateOpen`; the Game's System `gateFromFlag` sets the gate's `signalMover`
+  Signal from it on every client (offline the client applies the same rule through `kitItems` and
+  `flags.set`). The key is not consumed and `OpenGate` has no range check.
+- Implementation note (topdown): headless and offline there is no Critical Data, so the TS NPC test
+  adds `client/src/testdata/garden_walkable.json` (the `walkable@1` output of `level.garden` at
+  1 m, a cell walkable when all four 0.5 m cells are) to `navMap`; the C# test
+  `GardenWalkableTests` regenerates the Walkable Data with `RoomFixture.GenerateAsync` and fails
+  when the file no longer matches. The C# tests walk Players in 2 m steps half a second apart,
+  because one large `FixturePlayer.MoveTo` is corrected by the server's speed check. The starter
+  opens the engine's `PAUSE_SCREEN` with `ui.screens.openOn` instead of `installDefaultScreens`
+  (no main menu, so nothing delays the automatic Room join).
 
 ### 20.3 Template smoke and CI
 
