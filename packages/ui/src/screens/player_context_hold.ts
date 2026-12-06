@@ -4,7 +4,9 @@
  * other joined Player's Input, so a menu answers only to its owner and nobody else's Character
  * moves underneath it. Players who join while the hold is active get `blocked` too ({@link sync},
  * driven by `localPlayers.version`); a Player who leaves is forgotten without touching the Input
- * the driver disposed.
+ * the driver disposed. When the Menu Owner leaves, the hold hands the Screen to slot 0: slot 0's
+ * `blocked` push is released and the context is pushed on slot 0's Input, so the Screen can still
+ * be navigated and closed.
  *
  * With one Local Player nobody else is joined, so a hold is exactly one push on slot 0's Input,
  * as in M05.
@@ -38,10 +40,13 @@ interface HeldPush {
 /** The context pushes of one Screen (or the loading screen) across Local Players. */
 export class PlayerContextHold {
   readonly #menu: MenuInput;
-  readonly #owner: LocalPlayerSlot;
   readonly #reason: string;
+  readonly #context: string | null;
   readonly #blockOthers: boolean;
-  readonly #ownerPush: HeldPush | null;
+  #owner: LocalPlayerSlot;
+  /** The owner's Input when the hold was made (to notice that the owner left). */
+  #ownerInput: Input;
+  #ownerPush: HeldPush | null;
   readonly #blocked: HeldPush[] = [];
   #seenVersion: number;
   #released = false;
@@ -58,18 +63,19 @@ export class PlayerContextHold {
     blockOthers: boolean,
   ) {
     this.#menu = menu;
-    this.#owner = owner;
     this.#reason = reason;
+    this.#context = context;
     this.#blockOthers = blockOthers;
     const input = menu.inputOf(owner);
-    this.#ownerPush = context === null
-      ? null
-      : { input, release: input.contexts.push(context, { reason }) };
+    // A slot that has not joined reads slot 0's Input: slot 0 owns the Screen then.
+    this.#owner = owner !== 0 && input === menu.inputOf(0) ? 0 : owner;
+    this.#ownerInput = input;
+    this.#ownerPush = this.#pushContext(input);
     this.#seenVersion = menu.playersVersion;
     this.#blockJoined();
   }
 
-  /** The Menu Owner of this hold. */
+  /** The Menu Owner of this hold (slot 0 after the original owner left). */
   get owner(): LocalPlayerSlot {
     return this.#owner;
   }
@@ -81,7 +87,8 @@ export class PlayerContextHold {
 
   /**
    * Applies Player changes since the last call (cheap when `localPlayers.version` is unchanged):
-   * blocks newly joined Inputs and forgets the Inputs of Players who left. Frame phases only.
+   * blocks newly joined Inputs, forgets the Inputs of Players who left, and hands the hold to
+   * slot 0 when the Menu Owner left. Frame phases only.
    */
   sync(): void {
     const version = this.#menu.playersVersion;
@@ -90,6 +97,9 @@ export class PlayerContextHold {
     const blocked = this.#blocked;
     for (let i = blocked.length - 1; i >= 0; i--) {
       if (!this.#joined(blocked[i].input)) blocked.splice(i, 1);
+    }
+    if (this.#owner !== 0 && this.#menu.inputOf(this.#owner) !== this.#ownerInput) {
+      this.#handToSlotZero();
     }
     this.#blockJoined();
   }
@@ -103,6 +113,28 @@ export class PlayerContextHold {
     for (const push of this.#blocked.splice(0)) {
       if (this.#joined(push.input)) push.release();
     }
+  }
+
+  /** The owner left (its Input is disposed): slot 0 takes the Screen and its context. */
+  #handToSlotZero(): void {
+    const primary = this.#menu.inputOf(0);
+    const blocked = this.#blocked;
+    for (let i = 0; i < blocked.length; i++) {
+      if (blocked[i].input !== primary) continue;
+      blocked[i].release();
+      blocked.splice(i, 1);
+      break;
+    }
+    this.#owner = 0;
+    this.#ownerInput = primary;
+    this.#ownerPush = this.#pushContext(primary);
+  }
+
+  /** Pushes the hold's context on `input` (null when the hold has no context). */
+  #pushContext(input: Input): HeldPush | null {
+    const context = this.#context;
+    if (context === null) return null;
+    return { input, release: input.contexts.push(context, { reason: this.#reason }) };
   }
 
   /** Pushes `blocked` on every joined non-owner Input that this hold does not block yet. */

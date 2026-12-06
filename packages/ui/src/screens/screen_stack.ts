@@ -43,7 +43,7 @@ export interface ScreenPushOptions {
 export interface ScreenHandle<R = unknown> {
   /** The Screen's name (its definition's `name`). */
   readonly name: string;
-  /** The Screen's Menu Owner (M20 §5). */
+  /** The Screen's Menu Owner (M20 §5); slot 0 once the owner left with the Screen open. */
   readonly player: LocalPlayerSlot;
   /** Resolves with the close() result (undefined on pop/clear) once the root is removed (§3.4, §11.3). */
   readonly closed: Promise<R | undefined>;
@@ -148,7 +148,9 @@ export function createScreens(deps: UiPartDeps): UiScreensPart {
 
   const handleOf = (entry: ScreenEntry, closed: Promise<unknown>): ScreenHandle => ({
     name: entry.name,
-    player: entry.player,
+    get player() {
+      return entry.player;
+    },
     closed: closed as Promise<unknown | undefined>,
     close: (result?: unknown) => controller.close(entry, result),
   });

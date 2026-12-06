@@ -24,7 +24,10 @@ export interface ScreenEntry {
   readonly name: string;
   readonly modal: boolean;
   readonly dismissible: boolean;
-  /** The Menu Owner: the Local Player whose Input navigates this Screen (M20 §5). */
+  /**
+   * The Menu Owner: the Local Player whose Input navigates this Screen (M20 §5); slot 0 after the
+   * owner left while the Screen was open.
+   */
   readonly player: LocalPlayerSlot;
   /** The Binding Context name navigation checks ("menu" for a Screen with context null). */
   readonly navigationContext: string;
@@ -81,7 +84,9 @@ export function createScreenEntry(
     name: definition.name,
     modal: definition.modal !== false,
     dismissible: definition.dismissible !== false,
-    player: init.player,
+    get player() {
+      return init.contexts.owner;
+    },
     navigationContext: init.context ?? "menu",
     contexts: init.contexts,
     releaseContext: () => init.contexts.release(),

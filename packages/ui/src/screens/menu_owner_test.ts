@@ -122,6 +122,33 @@ Deno.test("Players who join while a blocking Screen is open are blocked; a Playe
   }
 });
 
+Deno.test("the Menu Owner leaves with the Screen open: slot 0 takes it, navigates and closes it", () => {
+  const test = createScreenTestUi();
+  try {
+    const driver = installFakeDriver(test.game.world);
+    const second = new FakePlayerInput();
+    driver.add(1, second);
+    const handle = test.ui.screens.push(pauseScreen, undefined, { player: 1 });
+    test.game.step(1);
+    assertEquals(test.game.input.contexts.top, "blocked");
+    driver.remove(1);
+    test.game.step(2);
+    assertEquals(test.ui.screens.owner, 0);
+    assertEquals(handle.player, 0);
+    assertEquals(test.game.input.contexts.stack, ["gameplay", "menu"]);
+    assertEquals(second.contexts.releases, 0, "the departed owner's Input is not touched");
+    pressFor(test, "menuDown");
+    assertEquals(focusedId(test.document), "quit");
+    pressFor(test, "menuConfirm");
+    assertEquals(clicks(test.document, "quit"), 1);
+    pressFor(test, "menuBack");
+    assertEquals(test.ui.screens.names, []);
+    assertEquals(test.game.input.contexts.stack, ["gameplay"]);
+  } finally {
+    test.game.stop();
+  }
+});
+
 Deno.test("a stacked Screen keeps the top's owner; replace keeps the replaced Screen's owner", () => {
   const test = createScreenTestUi();
   try {
