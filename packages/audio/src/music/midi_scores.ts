@@ -11,6 +11,7 @@ import type { Logger } from "@toyart/core";
 import type { MusicScore } from "@toyart/procgen";
 import type { MidiScoreOptions, MidiSong } from "../midi/midi_types.ts";
 import type { AudioClipHandle, AudioClipSource } from "../runtime/runtime_handle.ts";
+import { audioErrors } from "../audio_errors.ts";
 import { logCaught } from "../log_caught.ts";
 
 /** The MIDI parser and converter (the seeded `src/midi` functions; injectable for tests). */
@@ -51,10 +52,14 @@ export class MidiScores {
     return this.#score(song, { ...options, name: options.name ?? `midi:${id}` });
   }
 
-  /** The score of MIDI file bytes (name `midi` unless given); null when they do not parse. */
+  /**
+   * The score of MIDI file bytes; null when they do not parse. Its name defaults to
+   * `midi:<hash of the bytes>`, so a different file is a different score.
+   */
   fromBytes(bytes: Uint8Array, options: MidiScoreOptions = {}): MusicScore | null {
     const song = this.#parse(bytes, "MIDI bytes");
-    return song === null ? null : this.#score(song, { ...options, name: options.name ?? "midi" });
+    if (song === null) return null;
+    return this.#score(song, { ...options, name: options.name ?? `midi:${bytesHash(bytes)}` });
   }
 
   async #bytes(id: string): Promise<Uint8Array | null> {
@@ -67,17 +72,22 @@ export class MidiScores {
       handle = this.#clips.acquire(id);
       this.#handles.set(id, handle);
     }
+    let value: unknown;
     try {
       if (handle.status === "failed" || handle.status === "released") throw handle.error;
-      const value = handle.status === "ready" ? handle.value : await handle.ready;
-      const bytes = (value as { readonly bytes?: unknown } | undefined)?.bytes;
-      if (!(bytes instanceof Uint8Array)) throw new Error(`${id} is not a midi Asset`);
-      return bytes;
+      value = handle.status === "ready" ? handle.value : await handle.ready;
     } catch (error) {
       this.#handles.delete(id);
       this.#log.error(`MIDI Asset ${id} could not load: ${error}`);
       return null;
     }
+    const bytes = (value as { readonly bytes?: unknown } | undefined)?.bytes;
+    if (!(bytes instanceof Uint8Array)) {
+      this.#handles.delete(id);
+      this.#log.error(audioErrors.notAMidiAsset({ ref: id }));
+      return null;
+    }
+    return bytes;
   }
 
   #parse(bytes: Uint8Array, source: string): MidiSong | null {
@@ -97,4 +107,14 @@ export class MidiScores {
       return null;
     }
   }
+}
+
+/** FNV-1a (32-bit) of `bytes` as 8 hex digits. */
+export function bytesHash(bytes: Uint8Array): string {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < bytes.length; i++) {
+    hash ^= bytes[i];
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return (hash >>> 0).toString(16).padStart(8, "0");
 }

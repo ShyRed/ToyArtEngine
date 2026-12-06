@@ -15,7 +15,10 @@ export const KEBAB_CASE = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 /** Music Section names: letters, digits, `-` and `_`. */
 export const SECTION_NAME = /^[A-Za-z0-9_-]+$/;
 
-/** Reports a required string that does not match `pattern`; returns whether it passed. */
+/**
+ * Reports a required string that does not match `pattern`, or that names an `Object.prototype`
+ * member (`constructor`, `toString`, ...: names index plain records); returns whether it passed.
+ */
 export function checkName(
   value: unknown,
   path: string,
@@ -23,7 +26,11 @@ export function checkName(
   what: string,
   problems: ProblemList,
 ): boolean {
-  if (typeof value === "string" && pattern.test(value)) return true;
+  if (typeof value === "string" && pattern.test(value)) {
+    if (!(value in Object.prototype)) return true;
+    problems.add(path, `must not be "${value}", a reserved JavaScript property name`);
+    return false;
+  }
   problems.add(path, `must be ${what}, got ${describe(value)}`);
   return false;
 }

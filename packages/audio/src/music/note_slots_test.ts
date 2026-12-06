@@ -65,9 +65,43 @@ Deno.test("a full pool steals the note that started earliest with the steal fade
   assertEquals(slots.stolen, 1);
   assertEquals(second.stoppedAt, 0.3, "the earliest note stops where the new one starts");
   assertEquals(first.stoppedAt, null);
+  const stolenGain = ([...second.outputs][0] as FakeGainNode).gain;
+  assertAlmostEquals(stolenGain.valueAt(0.3 - STEAL_FADE_S / 2), 0.5, 1e-9);
   const gain = ([...third.outputs][0] as FakeGainNode).gain;
-  assertAlmostEquals(gain.valueAt(0.3 - STEAL_FADE_S / 2), 0.5, 1e-9);
   assertEquals(gain.valueAt(0.31), 1, "the new note's own level");
+});
+
+Deno.test("a steal across layers keeps the stolen note in its own layer while it fades", () => {
+  const context = createFakeAudioContext();
+  const melody = context.createGain() as unknown as AudioNode;
+  const sparkle = context.createGain() as unknown as AudioNode;
+  const slots = new NoteSlots(context.asContext(), 1);
+  slots.start(note(context, melody, 0));
+  slots.start(note(context, sparkle, 0.25));
+  const [stolen, next] = sources(context);
+  const stolenGain = [...stolen.outputs][0] as FakeGainNode;
+  const nextGain = [...next.outputs][0] as FakeGainNode;
+  assertEquals(stolenGain === nextGain, false, "each note has its own gain");
+  assertEquals(stolenGain.reaches(melody as never), true, "the fade plays into its own layer");
+  assertEquals(stolenGain.reaches(sparkle as never), false);
+  assertEquals(nextGain.reaches(sparkle as never), true);
+  assertEquals(stolen.stoppedAt, 0.25, "it stops where the new note starts");
+  assertAlmostEquals(stolenGain.gain.valueAt(0.25 - STEAL_FADE_S / 2), 0.5, 1e-9);
+});
+
+Deno.test("cancelFrom stops every pending note of a group, not only the latest", () => {
+  const context = createFakeAudioContext();
+  const layer = context.createGain() as unknown as AudioNode;
+  const slots = new NoteSlots(context.asContext(), 4);
+  const short = (startS: number): NoteStart => ({
+    ...note(context, layer, startS),
+    buffer: context.createBuffer(1, 4_800, 48_000) as unknown as AudioBuffer, // 0.1 s
+  });
+  slots.start(short(0.1));
+  slots.start(short(0.2)); // the first has ended by then: earlier code reused its slot
+  assertEquals(slots.cancelFrom(1, 0.05), 2);
+  const [first, second] = sources(context);
+  assertEquals([first.stoppedAt, second.stoppedAt], [0, 0]);
 });
 
 Deno.test("a sustain note releases at its hold end; ring-out notes end with their buffer", () => {

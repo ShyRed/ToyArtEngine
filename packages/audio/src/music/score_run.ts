@@ -24,6 +24,31 @@ export const SEGMENTS_END = 1;
 /** {@link ScoreRun.times} index: audio time the run ends (fade-out or score end), else Infinity. */
 export const RUN_END = 2;
 
+/**
+ * Beats of one pass of a score with tempo changes whose section chain returns to its start
+ * section (a looping MIDI file): its tempo map repeats every pass. 0 when the score has no tempo
+ * changes, ends, or loops back to a section other than its start.
+ */
+export function tempoPeriodBeats(score: MusicScore): number {
+  if (score.tempoChanges === undefined || score.tempoChanges.length === 0) return 0;
+  const sections = score.sections;
+  const indexOf = (name: string) => sections.findIndex((section) => section.name === name);
+  const start = Math.max(0, score.start === undefined ? 0 : indexOf(score.start));
+  const seen = new Set<number>();
+  let bars = 0;
+  for (let section = start; !seen.has(section);) {
+    seen.add(section);
+    bars += sections[section].bars;
+    const next = sections[section].next;
+    if (next === null) return 0;
+    const following = next === undefined ? section : indexOf(next);
+    if (following === start) return bars * score.beatsPerBar;
+    if (following < 0) return 0;
+    section = following;
+  }
+  return 0;
+}
+
 /** One Music Section played from a bar: a run plays a chain of them. */
 export interface SectionSegment {
   /** Unique per conductor: the note slots' group of its notes. */
@@ -113,14 +138,14 @@ export class ScoreRun {
     this.#volume.gain.value = dbToGain(start.volumeDb);
     this.#fadeNode = context.createGain();
     this.#fadeNode.connect(this.#volume).connect(output);
-    this.fade = new GainFader(this.#fadeNode.gain);
+    this.fade = new GainFader(this.#fadeNode.gain, context);
     this.plan = new LayerPlan(score.layers, start.intensity, start.overrides, start.startBar);
     this.layers = score.layers.map((spec, i) => {
       const node = context.createGain();
       const trim = context.createGain();
       trim.gain.value = dbToGain(spec.gainDb ?? 0);
       node.connect(trim).connect(this.#fadeNode);
-      const fader = new GainFader(node.gain);
+      const fader = new GainFader(node.gain, context);
       // The score's first boundary starts its active layers at full gain.
       fader.set(this.plan.states[i].active ? 1 : 0, start.startS);
       return { name: spec.name, node, fader, trim };
@@ -164,7 +189,11 @@ export class ScoreRun {
   /** The section name heard at audio time `timeS`, null before the run or after its last segment. */
   sectionAt(timeS: number): string | null {
     if (timeS < this.startS) return null;
-    const bar = Math.floor(this.clock.beatAt(timeS) / this.beatsPerBar);
+    return this.sectionNameAtBar(Math.floor(this.clock.beatAt(timeS) / this.beatsPerBar));
+  }
+
+  /** The section name playing at a bar, null when no segment covers it. */
+  sectionNameAtBar(bar: number): string | null {
     const segment = this.segmentAtBar(bar);
     return segment === null ? null : this.score.sections[segment.section].name;
   }

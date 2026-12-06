@@ -28,7 +28,7 @@ export function hashSongNotes(score: MusicScore): string {
   };
   for (const section of score.sections) {
     for (const layer of score.layers) {
-      const notes = section.notes?.[layer.name];
+      const notes = ownEntry(section.notes, layer.name);
       if (notes === undefined) continue;
       for (const note of notes) {
         feed(
@@ -40,4 +40,9 @@ export function hashSongNotes(score: MusicScore): string {
     }
   }
   return (hash >>> 0).toString(16).padStart(8, "0");
+}
+
+/** `record[key]` when it is the record's own entry, else undefined. */
+function ownEntry<T>(record: Readonly<Record<string, T>> | undefined, key: string): T | undefined {
+  return record !== undefined && Object.hasOwn(record, key) ? record[key] : undefined;
 }

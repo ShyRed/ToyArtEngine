@@ -1,7 +1,8 @@
 /**
  * The Music Clock (AUD-07, M15 contract §4.1, ADR 0099), pure: beats ↔ audio-clock seconds for
  * one piece of music, from a tempo map anchored on the audio clock. Beats count from the start of
- * the music (beat 0 at `startS`); section changes never reset the count.
+ * the music (beat 0 at `startS`); section changes never reset the count. A looping score with
+ * tempo changes uses {@link LoopingMusicClock}, which repeats the tempo map on every pass.
  *
  * @module
  */
@@ -107,4 +108,64 @@ export class MusicClock {
     while (segment + 1 < times.length && times[segment + 1] <= timeS) segment++;
     return segment;
   }
+}
+
+/**
+ * A Music Clock whose tempo map repeats every `periodBeats` beats: a score with tempo changes
+ * whose section chain returns to its start section (a looping MIDI file) plays its tempo changes
+ * again on every pass. Beat `b` has the tempo of beat `b mod periodBeats`; beats keep counting.
+ * (A subclass, so the clocks of every other score keep the plain code path.)
+ */
+export class LoopingMusicClock extends MusicClock {
+  /** Beats of one pass of the tempo map. */
+  readonly periodBeats: number;
+  /** Seconds of one pass. */
+  readonly #periodS: number;
+
+  /** As {@link MusicClock}; tempo changes at or after `periodBeats` (> 0) are ignored. */
+  constructor(
+    startS: number,
+    bpm: number,
+    beatsPerBar: number,
+    tempoChanges: readonly MusicTempoChange[],
+    periodBeats: number,
+  ) {
+    super(startS, bpm, beatsPerBar, tempoChanges.filter((change) => change.beat < periodBeats));
+    this.periodBeats = periodBeats;
+    this.#periodS = super.timeOf(periodBeats) - startS;
+  }
+
+  override bpmAt(beat: number): number {
+    return super.bpmAt(beat - this.#passesAt(beat) * this.periodBeats);
+  }
+
+  override timeOf(beat: number): number {
+    const passes = this.#passesAt(beat);
+    return super.timeOf(beat - passes * this.periodBeats) + passes * this.#periodS;
+  }
+
+  override beatAt(timeS: number): number {
+    const passes = timeS <= this.startS ? 0 : Math.floor((timeS - this.startS) / this.#periodS);
+    return super.beatAt(timeS - passes * this.#periodS) + passes * this.periodBeats;
+  }
+
+  /** Whole passes before `beat` (0 for negative beats). */
+  #passesAt(beat: number): number {
+    return beat <= 0 ? 0 : Math.floor(beat / this.periodBeats);
+  }
+}
+
+/** A clock for `score`'s tempo map, repeating every `periodBeats` when that is above 0. */
+export function scoreClock(
+  startS: number,
+  score: {
+    readonly bpm: number;
+    readonly beatsPerBar: number;
+    readonly tempoChanges?: readonly MusicTempoChange[];
+  },
+  periodBeats: number,
+): MusicClock {
+  return periodBeats > 0 && score.tempoChanges !== undefined
+    ? new LoopingMusicClock(startS, score.bpm, score.beatsPerBar, score.tempoChanges, periodBeats)
+    : new MusicClock(startS, score.bpm, score.beatsPerBar, score.tempoChanges);
 }

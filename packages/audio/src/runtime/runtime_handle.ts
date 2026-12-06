@@ -188,6 +188,12 @@ export interface AudioRuntimeHandle {
    * beat's `atS` while `out.atS <= musicHeardTime()` to emit `musicBeat` and `musicSection`.
    */
   nextMusicBeatAfter(afterS: number, out: TimelineBeat): boolean;
+  /**
+   * As {@link nextMusicBeatAfter} after `out.atS`: the time is read from the record, so a per-Frame
+   * walk passes no fractional argument (which V8 boxes at a call it does not inline). On false
+   * `out` is left as it was.
+   */
+  nextMusicBeat(out: TimelineBeat): boolean;
   /** The heard time, s: the audio-clock time of the sample leaving the output now (M15 §4.2). */
   musicHeardTime(): number;
   /** Engine glue (postTick): physics `contactImpact` events for `impactSound` Entities. */

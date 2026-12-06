@@ -194,6 +194,17 @@ export function isChordTone(chord: Chord, note: number): boolean {
   return chord.pitchClasses.includes(((note % 12) + 12) % 12);
 }
 
+/**
+ * Semitones from the root to the chord's fifth: the interval of 6, 7 or 8 it holds (a diminished,
+ * perfect or augmented fifth), else 7.
+ */
+export function chordFifth(chord: Chord): number {
+  for (const interval of chord.intervals) {
+    if (interval >= 6 && interval <= 8) return interval;
+  }
+  return 7;
+}
+
 /** The chord's tones from `low` to `high`, both inclusive, ascending. */
 export function chordNotes(chord: Chord, low: number, high: number): number[] {
   const notes: number[] = [];

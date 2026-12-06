@@ -120,6 +120,83 @@ Deno.test("a looping section keeps its stems; next: null ends the score", async 
   assertEquals(ending.run.heardUntilS, START_S + 4);
 });
 
+Deno.test("stems stop where their section ends when a different one follows or the score ends", async () => {
+  const chained: MusicScore = {
+    ...stemsScore("chained"),
+    sections: [
+      { ...stemsScore().sections[0], next: "B" },
+      { ...stemsScore().sections[1], next: null },
+    ],
+  };
+  const { context, stems, runUntil, conductor } = await started(chained);
+  runUntil(7);
+  assertEquals(conductor.current, null, "A (2 bars) then B (1 bar), then the end");
+  const sources = context.nodesOf<FakeAudioBufferSourceNode>("bufferSource");
+  assertEquals(sources.length, 6);
+  for (const source of sources) {
+    const inA = [...stems].some(([id, buffer]) =>
+      id.startsWith("audio.a-") && buffer === source.buffer as never
+    );
+    const segmentEnd = inA ? START_S + 4 : START_S + 6;
+    assertAlmostEquals(source.stoppedAt!, segmentEnd, 1e-9);
+  }
+});
+
+Deno.test("stems scheduled after a stall start at the offset the clock has reached", async () => {
+  const { context, conductor } = await started(stemsScore());
+  context.setTime(0.6); // the first pass comes 0.5 s after the score's start
+  conductor.pass();
+  const sources = context.nodesOf<FakeAudioBufferSourceNode>("bufferSource");
+  assertEquals(sources.length, 3);
+  for (const source of sources) {
+    assertEquals(source.startedAt, 0.6);
+    assertAlmostEquals(source.startOffset, 0.5, 1e-9);
+  }
+});
+
+Deno.test("fadeOutAll also fades a run that a synced start fades out only on a later bar", async () => {
+  const first = await started(notesScore());
+  const { conductor, context, runUntil, run } = first;
+  runUntil(3);
+  const next = conductor.start({
+    score: notesScore("next"),
+    startS: START_S + 4, // its bar: the first run fades from there
+    fadeS: 1,
+    volumeDb: 0,
+    generation: 2,
+  });
+  assertEquals(run.fade.levelAt(3.5), 1, "before the stop the first run plays on to bar 2");
+  conductor.fadeOutAll(context.currentTime, 0);
+  assertEquals(run.fade.levelAt(3.01), 0, "silenced now");
+  assertEquals(next.fade.levelAt(START_S + 4.5), 0, "the next run never starts");
+  const later = context.nodesOf<FakeAudioBufferSourceNode>("bufferSource")
+    .filter((source) => source.startedAt! > 3);
+  assert(later.length > 0, "notes were scheduled ahead");
+  assert(later.every((source) => source.stoppedAt === 0), "they are cancelled");
+  runUntil(7.5);
+  assertEquals(conductor.runs.length, 0, "both runs end and are dropped");
+});
+
+Deno.test("a looping score with a tempo change plays it again on every pass", async () => {
+  // A (2 bars at 120 BPM: 4 s) → B (1 bar at 60 BPM: 4 s) → A again: one pass lasts 8 s.
+  const looping: MusicScore = {
+    ...notesScore("tempo"),
+    tempoChanges: [{ beat: 8, bpm: 60 }],
+    sections: [
+      { ...notesScore().sections[0], next: "B" },
+      { ...notesScore().sections[1], next: "A" },
+    ],
+  };
+  const { notes, runUntil } = await started(looping);
+  runUntil(9.6);
+  const passTwo = notes.filter((note) => note.layer === "base" && note.timeS >= START_S + 8);
+  assertEquals(
+    passTwo.map((note) => Math.round((note.timeS - START_S) * 1000) / 1000).slice(0, 3),
+    [8, 8.5, 9],
+    "pass two plays its first bars at 120 BPM again",
+  );
+});
+
 Deno.test("a stems score and a notes score get identical layer gain timelines", async () => {
   const withNotes = await started(notesScore());
   const withStems = await started(stemsScore());

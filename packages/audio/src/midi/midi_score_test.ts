@@ -6,7 +6,9 @@
  * @module
  */
 
-import { assert, assertAlmostEquals, assertEquals } from "@std/assert";
+import { assert, assertAlmostEquals, assertEquals, assertThrows } from "@std/assert";
+import { isToyArtError } from "@toyart/core";
+import { validateMusicScore } from "@toyart/procgen/music";
 import { MUSIC_MAX_NOTES_PER_SECTION } from "../audio_constants.ts";
 import { parseMidi } from "./midi_parse.ts";
 import { MIDI_DRUM_INSTRUMENT, midiToScore } from "./midi_score.ts";
@@ -161,4 +163,52 @@ Deno.test("dense files split before a section passes the note cap", () => {
   }
   assertEquals(total, notes.length, "no note is lost");
   assertEquals(score.sections.reduce((sum, s) => sum + s.bars, 0), 20);
+});
+
+/** The TAE9811 error `fn` throws. */
+function invalidMidi(fn: () => unknown): string {
+  const error = assertThrows(fn);
+  assert(isToyArtError(error) && error.code === "TAE9811", String(error));
+  return error.message;
+}
+
+Deno.test("one bar over the note cap fails with TAE9811 instead of losing notes", () => {
+  const notes: MidiNote[] = Array.from({ length: MUSIC_MAX_NOTES_PER_SECTION + 1808 }, (_, i) => ({
+    tick: i % 16,
+    durationTicks: 1,
+    channel: 0,
+    note: 40 + (i % 40),
+    velocity: 90,
+    program: 0,
+  }));
+  notes.sort((a, b) => a.tick - b.tick);
+  const song: MidiSong = {
+    format: 0,
+    ppq: 4,
+    tempos: [{ tick: 0, bpm: 120 }],
+    beatsPerBar: 4,
+    notes,
+    lengthTicks: 16,
+  };
+  assert(invalidMidi(() => midiToScore(song)).includes("bar 1 holds 10000 notes"));
+});
+
+Deno.test("a small file with huge delta times fails with TAE9811 at once", () => {
+  // ppq 1 in 1/4: one tick per bar; each empty text event moves 0x0FFFFFFF ticks on.
+  const events = [
+    { delta: 0, event: ev.timeSignature(1, 2) },
+    ...Array.from({ length: 50 }, () => ({ delta: 0x0fffffff, event: ev.text("") })),
+  ];
+  const bytes = midiFile({ ppq: 1, tracks: [trackBody(events)] });
+  assert(bytes.length < 1024);
+  assert(invalidMidi(() => parseMidi(bytes)).includes("bars, more than 8192"));
+  const long: MidiSong = { ...longSong(1), lengthTicks: 4 * 4 * 9000 };
+  invalidMidi(() => midiToScore(long));
+});
+
+Deno.test("midiToScore output passes validateMusicScore", () => {
+  for (const song of [waltz(), longSong(300 * 4), longSong(32 * 256 * 3, 3)]) {
+    const score = midiToScore(song, { name: "midi:test" });
+    assertEquals(validateMusicScore(score), score);
+  }
 });

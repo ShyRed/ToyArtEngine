@@ -6,6 +6,7 @@
  */
 
 import type { MusicClockApi } from "../audio_api.ts";
+import { audioErrors } from "../audio_errors.ts";
 import type { MusicZoneTarget, ResolvedAudioFeel } from "../runtime/runtime_types.ts";
 import type { BeatDispatcher } from "./beat_dispatcher.ts";
 import type { HeardClock } from "./heard_time.ts";
@@ -65,7 +66,13 @@ export function createZoneTarget(source: ZoneTargetSource): MusicZoneTarget {
   const perform = (request: MusicRequest) => source.perform(request);
   return {
     playStyle: (style, options = {}) => perform({ kind: "style", style, options }),
-    playMidi: (midi, options = {}) => perform({ kind: "midi", midi, options }),
+    playMidi: (midi, options = {}) => {
+      // The same check as the API: a zone of kind "midi" names a midi Asset (TAE9813).
+      if (typeof midi === "string" && !midi.startsWith("midi.")) {
+        throw audioErrors.notAMidiAsset({ ref: midi });
+      }
+      perform({ kind: "midi", midi, options });
+    },
     play: (track, options = {}) => perform({ kind: "track", track, options }),
     playScore: (score, options = {}) => perform({ kind: "score", score, options }),
     stop: (options = {}) => perform({ kind: "stop", options }),

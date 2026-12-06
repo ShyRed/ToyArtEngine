@@ -164,9 +164,43 @@ Deno.test("playMidi parses bytes through the MIDI parsers; other strings throw T
   runtime.music.playMidi(new Uint8Array([0x4d, 0x54]), { fadeS: 0 });
   await settle();
   assertEquals(parsed.length, 1);
-  assertEquals(runtime.music.score, "midi");
+  assert(runtime.music.score?.startsWith("midi:"), "named after the bytes");
   const error = assertThrows(() => runtime.music.playMidi("audio.day"));
   assert(isToyArtError(error) && error.code === "TAE9813");
+});
+
+Deno.test("a second playMidi with different bytes plays the second file", async () => {
+  const midi: MidiParsers = {
+    parseMidi: () => ({ format: 0, ticksPerBeat: 480, tracks: [] }) as never,
+    midiToScore: (_song, options): MusicScore => ({
+      ...notesScore(),
+      name: options?.name ?? "midi",
+    }),
+  };
+  const { runtime, runUntil } = setup({ midi });
+  runtime.setRunning(true);
+  runtime.music.playMidi(new Uint8Array([0x4d, 0x54, 1]), { fadeS: 0 });
+  await settle();
+  const first = runtime.music.score;
+  runUntil(1);
+  runtime.music.playMidi(new Uint8Array([0x4d, 0x54, 2]), { fadeS: 0 });
+  await settle();
+  const second = runtime.music.score;
+  assert(first !== null && second !== null);
+  assert(first !== second, `${second} replaces ${first}`);
+});
+
+Deno.test("redefining a Toy Instrument mid-score renders its notes again", async () => {
+  const { runtime, runUntil, procgen } = setup();
+  runtime.setRunning(true);
+  runtime.music.playScore(notesScore(), { fadeS: 0 });
+  await settle();
+  runUntil(1);
+  const missedBefore = runtime.stats().music.missed;
+  runtime.music.defineInstrument({ ...procgen.TOY_INSTRUMENTS.piano, doc: "Redefined." });
+  await settle();
+  runUntil(3);
+  assertEquals(runtime.stats().music.missed, missedBefore, "every note is ready again");
 });
 
 Deno.test("intensity is clamped; setSection on an unknown name changes nothing", async () => {

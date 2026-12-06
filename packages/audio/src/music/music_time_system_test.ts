@@ -30,6 +30,9 @@ function fakeRuntime(state: { heardS: number; section: string | null; playing: b
       out.atS = beat * beatS;
       return true;
     },
+    nextMusicBeat(out: TimelineBeat): boolean {
+      return (this as unknown as AudioRuntimeHandle).nextMusicBeatAfter(out.atS, out);
+    },
   } as unknown as AudioRuntimeHandle;
 }
 
@@ -115,4 +118,18 @@ Deno.test("emits musicSection when the heard section changes, not when the music
     { section: "B", previous: "A", bar: 4 },
     { section: "B", previous: "", bar: 4 },
   ]);
+});
+
+Deno.test("a heard time that jumped back by more than a beat starts over instead of waiting", () => {
+  const state = { heardS: 30, section: "A", playing: true };
+  const audio = { runtime: fakeRuntime(state), music: { intensity: 0 } };
+  const time = createMusicTime();
+  const emitter = new MusicTimeEmitter();
+  const { beats, events } = sink();
+  emitter.update(time, audio, events); // a stale heard time far ahead of the real one
+  state.heardS = 5.1;
+  emitter.update(time, audio, events);
+  state.heardS = 5.6;
+  emitter.update(time, audio, events);
+  assertEquals(beats.map((beat) => beat.atS), [5.5], "beats resume at once");
 });

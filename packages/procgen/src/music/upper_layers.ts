@@ -10,7 +10,7 @@
 import { DEFAULT_LAYER_DENSITY, OSTINATO_LOW, PATTERN_BARS, VELOCITY } from "./music_constants.ts";
 import { songPartRandom } from "./music_seeds.ts";
 import type { LeadPart, RawNote, SectionPlan, SongPlan } from "./song_parts.ts";
-import { chordNotes, foldIntoRange } from "./theory.ts";
+import { chordFifth, chordNotes, foldIntoRange } from "./theory.ts";
 import { TOY_INSTRUMENTS } from "./toy_instruments.ts";
 import { phraseMutation } from "./variation.ts";
 
@@ -85,11 +85,13 @@ export function generateTension(
   // Downbeats always sound; other 8ths with the layer's density.
   const on = Array.from({ length: eighths }, (_, i) => random.chance(density) || i % 2 === 0);
   const [low, high] = instrumentRange(instrument, "tension");
-  const figure = [0, 7, 12, 7];
   const notes: RawNote[] = [];
   for (let bar = 0; bar < plan.sectionBars; bar++) {
     const chord = section.chords[bar];
     const root = OSTINATO_LOW + ((chord.root - OSTINATO_LOW) % 12 + 12) % 12;
+    // Root, the chord's own fifth, octave, fifth: diminished and augmented chords stay in the chord.
+    const fifth = chordFifth(chord);
+    const figure = [0, fifth, 12, fifth];
     for (let i = 0; i < beatsPerBar * 2; i++) {
       if (!on[(bar % PATTERN_BARS) * beatsPerBar * 2 + i]) continue;
       notes.push({

@@ -26,6 +26,14 @@ interface TimelineEntry {
   endS: number;
 }
 
+/** The music heard at one time, written by {@link MusicTimeline.readHeard} (a reused record). */
+export interface HeardMusic {
+  /** The clock heard, null when silent or a track without tempo plays. */
+  clock: MusicClock | null;
+  /** The score run heard, null for tracks and silence. */
+  run: ScoreRun | null;
+}
+
 /** One beat as the timeline reports it (a reused record). */
 export interface TimelineBeat {
   /** Beat index since the music started. */
@@ -69,6 +77,18 @@ export class MusicTimeline {
     }
   }
 
+  /**
+   * Writes the clock and the score run heard at `query.heardS` into `out` (nulls when silent).
+   * The time is read from a field: the per-Frame `readMusicTime` passes no fractional argument,
+   * which V8 would box at a call it does not inline.
+   */
+  readHeard(query: { readonly heardS: number }, out: HeardMusic): void {
+    const timeS = query.heardS;
+    const entry = this.#entryAt(timeS);
+    out.clock = entry === null ? null : entry.clock;
+    out.run = entry === null ? null : entry.run;
+  }
+
   /** The clock heard at `timeS`, null when silent or a track without tempo plays. */
   clockAt(timeS: number): MusicClock | null {
     return this.#entryAt(timeS)?.clock ?? null;
@@ -89,6 +109,20 @@ export class MusicTimeline {
    * tempo is planned after it. A beat belongs to the entry heard at its time.
    */
   nextBeatAfter(afterS: number, out: TimelineBeat): boolean {
+    const previous = out.atS;
+    out.atS = afterS;
+    if (this.nextBeat(out)) return true;
+    out.atS = previous;
+    return false;
+  }
+
+  /**
+   * As {@link nextBeatAfter} after `out.atS`, read from the record: a per-Frame walk passes no
+   * fractional argument, which V8 boxes at a call it does not inline (PERF-05). On false `out` is
+   * left as it was.
+   */
+  nextBeat(out: TimelineBeat): boolean {
+    const afterS = out.atS;
     const entries = this.#entries;
     for (let i = 0; i < entries.length; i++) {
       const entry = entries[i];
@@ -107,17 +141,33 @@ export class MusicTimeline {
       out.bar = Math.floor(beat / beatsPerBar);
       out.beatInBar = beat - out.bar * beatsPerBar;
       out.downbeat = out.beatInBar === 0;
-      out.section = entry.run?.sectionAt(atS) ?? null;
+      // From the whole bar (a small integer): no fractional argument for V8 to box (PERF-05).
+      const run = entry.run;
+      out.section = run === null || atS < run.startS ? null : run.sectionNameAtBar(out.bar);
       out.atS = atS;
       return true;
     }
     return false;
   }
 
-  /** Drops entries that ended before `nowS − ENTRY_KEEP_S`. */
+  /** Entries on the timeline (tests: pruning keeps it bounded). */
+  get size(): number {
+    return this.#entries.length;
+  }
+
+  /**
+   * Drops entries no longer heard since before `nowS − ENTRY_KEEP_S`: ended, or replaced by the
+   * entry after them (ScoreStarts calls it every Frame, so ended runs are released).
+   */
   prune(nowS: number): void {
     const entries = this.#entries;
-    while (entries.length > 0 && endOf(entries[0]) < nowS - ENTRY_KEEP_S) entries.shift();
+    const before = nowS - ENTRY_KEEP_S;
+    while (entries.length > 0) {
+      const first = entries[0];
+      const replacedS = entries.length > 1 ? entries[1].startS : Infinity;
+      if (Math.min(endOf(first), replacedS) >= before) return;
+      entries.shift();
+    }
   }
 
   /** The latest entry started by `timeS` when it is still heard then. */

@@ -7,17 +7,47 @@
 
 import { generateSong } from "./generate_song.ts";
 import type { MusicNote, MusicSong, MusicStyle } from "./music_types.ts";
+import { SHIPPED_MUSIC_STYLES } from "./shipped_styles.ts";
 
-/** Seeds per style the rule tests cover (§14.1). */
+/** Seeds per shipped style the rule tests cover (§14.1). */
 export const RULE_SEEDS = 200;
+/** Seeds per test style (the shapes the shipped styles do not use). */
+export const TEST_STYLE_SEEDS = 50;
+
+/**
+ * Test styles of the shapes `validateMusicStyle` accepts but no shipped style uses: a waltz in
+ * 3/4 and a style of 16-bar sections.
+ */
+export const RULE_TEST_STYLES: readonly MusicStyle[] = [
+  {
+    ...SHIPPED_MUSIC_STYLES["cozy-village"],
+    name: "test-waltz",
+    doc: "Test style: cozy-village in 3/4.",
+    beatsPerBar: 3,
+  },
+  {
+    ...SHIPPED_MUSIC_STYLES["bouncy-meadow"],
+    name: "test-long-sections",
+    doc: "Test style: bouncy-meadow with 16-bar sections.",
+    sectionBars: 16,
+  },
+];
+
+/** The styles the §7.3 rule tests run over: the shipped ones and {@link RULE_TEST_STYLES}. */
+export const RULE_STYLES: readonly MusicStyle[] = [
+  ...Object.values(SHIPPED_MUSIC_STYLES),
+  ...RULE_TEST_STYLES,
+];
 
 const songCache = new Map<string, MusicSong[]>();
 
-/** Songs of seeds 1..200 of `style`, generated once per test run. */
+/** Songs of seeds 1..200 of a shipped style (1..50 of a test style), generated once per run. */
 export function songsOf(style: MusicStyle): MusicSong[] {
   let songs = songCache.get(style.name);
   if (songs === undefined) {
-    songs = Array.from({ length: RULE_SEEDS }, (_, i) => generateSong(style, i + 1));
+    const shipped = Object.hasOwn(SHIPPED_MUSIC_STYLES, style.name);
+    const count = shipped ? RULE_SEEDS : TEST_STYLE_SEEDS;
+    songs = Array.from({ length: count }, (_, i) => generateSong(style, i + 1));
     songCache.set(style.name, songs);
   }
   return songs;

@@ -8,14 +8,25 @@ import { assert, assertEquals } from "@std/assert";
 import { generateSong } from "./generate_song.ts";
 import { BASS_HIGH, BASS_LOW, STANDARD_LAYERS } from "./music_constants.ts";
 import type { MusicStyle } from "./music_types.ts";
+
+import {
+  inBars,
+  motifBars,
+  RULE_STYLES,
+  shape,
+  songsOf,
+  straightNotes,
+  unswing,
+} from "./song_test_support.ts";
 import { SHIPPED_MUSIC_STYLES } from "./shipped_styles.ts";
-import { inBars, motifBars, shape, songsOf, straightNotes } from "./song_test_support.ts";
+import { validateMusicStyle } from "./style_check.ts";
+import { chordOf, isChordTone } from "./theory.ts";
 import { TOY_INSTRUMENTS } from "./toy_instruments.ts";
 import { variationAspect } from "./variation.ts";
 
 const EPSILON = 1e-6;
 
-for (const style of Object.values(SHIPPED_MUSIC_STYLES)) {
+for (const style of RULE_STYLES) {
   const bpb = style.beatsPerBar;
 
   Deno.test(`${style.name}: lead on 8ths and quarters, syncopation on the and of 2 or 4`, () => {
@@ -193,3 +204,31 @@ for (const style of Object.values(SHIPPED_MUSIC_STYLES)) {
     }
   });
 }
+
+Deno.test("bass and tension play the chord's own fifth over diminished and augmented chords", () => {
+  const style = validateMusicStyle({
+    ...SHIPPED_MUSIC_STYLES["cozy-village"],
+    name: "test-dim-aug",
+    scales: ["major"],
+    progressions: [["I", "vii°", "III+", "IV"]],
+  });
+  const bass = style.layers.base!.instruments[1];
+  const bpb = style.beatsPerBar;
+  for (let seed = 1; seed <= 50; seed++) {
+    const song = generateSong(style, seed);
+    for (const section of song.sections) {
+      const tones = [
+        ...section.notes!.base.filter((note) => note.instrument === bass),
+        ...section.notes!.tension,
+      ];
+      for (const note of tones) {
+        const bar = Math.floor(unswing(note.beat, style.swing) / bpb);
+        const chord = chordOf(style.progressions[0][bar % 4], song.key, song.scale);
+        assert(
+          isChordTone(chord, note.note),
+          `${song.name} ${section.name} bar ${bar}: ${note.note} is not in ${chord.symbol}`,
+        );
+      }
+    }
+  }
+});

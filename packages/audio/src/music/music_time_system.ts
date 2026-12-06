@@ -66,6 +66,11 @@ declare module "@toyart/core" {
 
 /** Beats walked at most in one Frame before the rest is skipped (a guard after long stalls). */
 const MAX_BEATS_WALKED = 4096;
+/** The beat length assumed while silent, s (a jump back by more than a beat starts over). */
+const SILENT_BEAT_S = 0.5;
+/** Indices into `MusicTimeEmitter.#walk`. */
+const WALK_FROM = 0;
+const WALK_TO = 1;
 
 /** Where the System emits (the System context's `events`). */
 export interface MusicEventSink {
@@ -85,6 +90,8 @@ export class MusicTimeEmitter {
   };
   /** The heard time of the last Frame, s; NaN before the first read. */
   #heardS = Number.NaN;
+  /** The heard-time span this Frame walks for beats: `[from, to]`, s. */
+  readonly #walk = new Float64Array(2);
   #section: string | null = null;
   /** Beats dropped because more than {@link MUSIC_MAX_BEATS_PER_FRAME} passed in one Frame. */
   dropped = 0;
@@ -103,36 +110,36 @@ export class MusicTimeEmitter {
     }
     runtime.readMusicTime(time);
     const heardS = time.timeS;
-    const fromS = this.#heardS;
+    let fromS = this.#heardS;
+    // A jump back by more than a beat is not jitter (the clock was reset): start over from here.
+    if (fromS - heardS > (time.bpm > 0 ? 60 / time.bpm : SILENT_BEAT_S)) fromS = Number.NaN;
     // The heard time may jitter backwards a little; never walk the same beats twice.
     if (!(heardS <= fromS)) this.#heardS = heardS;
-    if (fromS === fromS && heardS > fromS) this.#emitBeats(runtime, fromS, heardS, events);
+    if (fromS === fromS && heardS > fromS) {
+      // The walk's bounds travel in a typed array: fractional arguments to a call V8 does not
+      // inline are boxed every Frame (PERF-05).
+      this.#walk[WALK_FROM] = fromS;
+      this.#walk[WALK_TO] = heardS;
+      this.#emitBeats(runtime, events);
+    }
     this.#emitSection(time, events);
   }
 
-  #emitBeats(
-    runtime: AudioRuntimeHandle,
-    fromS: number,
-    toS: number,
-    events: MusicEventSink,
-  ): void {
+  /** Emits the beats heard in `(#walk[WALK_FROM], #walk[WALK_TO]]`. */
+  #emitBeats(runtime: AudioRuntimeHandle, events: MusicEventSink): void {
+    const toS = this.#walk[WALK_TO];
+    // `beat.atS` is the walk's cursor: each `nextMusicBeat` moves it to the beat it found.
     const beat = this.#beat;
+    beat.atS = this.#walk[WALK_FROM];
     let count = 0;
-    let cursorS = fromS;
-    while (
-      count < MAX_BEATS_WALKED && runtime.nextMusicBeatAfter(cursorS, beat) && beat.atS <= toS
-    ) {
-      count++;
-      cursorS = beat.atS;
-    }
+    while (count < MAX_BEATS_WALKED && runtime.nextMusicBeat(beat) && beat.atS <= toS) count++;
     if (count === 0) return;
     // Keep the newest beats; older ones are dropped and counted.
     const skip = Math.max(0, count - MUSIC_MAX_BEATS_PER_FRAME);
     this.dropped += skip;
-    cursorS = fromS;
+    beat.atS = this.#walk[WALK_FROM];
     for (let i = 0; i < count; i++) {
-      if (!runtime.nextMusicBeatAfter(cursorS, beat)) return;
-      cursorS = beat.atS;
+      if (!runtime.nextMusicBeat(beat)) return;
       if (i < skip) continue;
       events.emit("musicBeat", {
         beat: beat.beat,

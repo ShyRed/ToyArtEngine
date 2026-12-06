@@ -65,6 +65,21 @@ Deno.test("a stall longer than the lookahead starts the overdue notes at once, c
   runUntil(2);
 });
 
+Deno.test("a 1 s stall drops notes later than the lookahead instead of starting them at once", async () => {
+  const { context, runUntil, counters, conductor } = await playing(eighthScore());
+  conductor.pass();
+  runUntil(1);
+  const before = context.nodesOf<FakeAudioBufferSourceNode>("bufferSource").length;
+  context.advance(1); // to 2 s: notes at 1.35 .. 1.85 s are overdue
+  conductor.pass();
+  const started = context.nodesOf<FakeAudioBufferSourceNode>("bufferSource").slice(before);
+  const atOnce = started.filter((source) => source.startedAt === context.currentTime);
+  assertEquals(atOnce.length, 1, "only the note at 1.85 s (within 0.3 s) starts late");
+  assertEquals(counters.late, 1);
+  assertEquals(counters.missed, 2, "the notes at 1.35 and 1.6 s are dropped");
+  assertEquals(started.every((source) => source.startedAt! >= context.currentTime), true);
+});
+
 Deno.test("notes of an unknown instrument or an unrendered zone count as missed", () => {
   const harness = conductorHarness();
   const score = eighthScore("harp");

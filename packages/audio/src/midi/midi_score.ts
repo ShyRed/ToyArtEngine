@@ -5,7 +5,9 @@
  *
  * A file longer than a Music Section allows (256 bars or {@link MUSIC_MAX_NOTES_PER_SECTION}
  * notes) continues in sections "main2", "main3", ... chained by `next`, so a long file still
- * plays whole and the score stays valid.
+ * plays whole and the score stays valid. A file that cannot fit a valid score (more than
+ * {@link MIDI_MAX_BARS} bars or 32 sections, or one bar over the note cap) fails with TAE9811
+ * instead of losing notes.
  *
  * @module
  */
@@ -19,7 +21,15 @@ import type {
 } from "@toyart/procgen";
 import { gmProgramInstrument } from "@toyart/procgen/music";
 import { MUSIC_MAX_NOTES_PER_SECTION } from "../audio_constants.ts";
-import type { MidiNote, MidiScoreOptions, MidiSong } from "./midi_types.ts";
+import { audioRuntimeErrors } from "../audio_runtime_errors.ts";
+import {
+  MIDI_MAX_BARS,
+  MIDI_MAX_SECTION_BARS,
+  MIDI_MAX_SECTIONS,
+  type MidiNote,
+  type MidiScoreOptions,
+  type MidiSong,
+} from "./midi_types.ts";
 
 /** Channel 10 of the MIDI spec (0-based 9): General MIDI percussion. */
 export const MIDI_DRUM_CHANNEL = 9;
@@ -29,8 +39,6 @@ export const MIDI_DRUM_INSTRUMENT = "feltDrums";
 export const MIDI_SECTION_NAME = "main";
 /** Layer of channels the options do not place. */
 export const MIDI_DEFAULT_LAYER = "base";
-/** Longest Music Section, bars (M15 §3.1). */
-const MAX_SECTION_BARS = 256;
 /** Tempo limits of a Music Score, BPM (M15 §3.1). */
 const MIN_SCORE_BPM = 20;
 const MAX_SCORE_BPM = 300;
@@ -48,8 +56,19 @@ export function midiToScore(song: MidiSong, options: MidiScoreOptions = {}): Mus
     song.notes.length > 0 ? Math.floor(lastTick / barTicks) + 1 : 1,
     1,
   );
+  const source = options.name ?? "MIDI file";
+  if (bars > MIDI_MAX_BARS) {
+    throw invalid(source, `the file lasts ${bars} bars, more than ${MIDI_MAX_BARS}`);
+  }
   const layerOf = (channel: number): string => options.layers?.[channel] ?? MIDI_DEFAULT_LAYER;
-  const sections = splitSections(song.notes, bars, barTicks).map((part, index, all) =>
+  const parts = splitSections(song.notes, bars, barTicks, source);
+  if (parts.length > MIDI_MAX_SECTIONS) {
+    throw invalid(
+      source,
+      `the file needs ${parts.length} sections, a score holds at most ${MIDI_MAX_SECTIONS}`,
+    );
+  }
+  const sections = parts.map((part, index, all) =>
     sectionOf(part, index, all.length, song, options, layerOf)
   );
   const [first, ...changes] = song.tempos;
@@ -76,11 +95,15 @@ interface SectionPart {
   readonly notes: readonly MidiNote[];
 }
 
-/** Splits the bars into sections of at most 256 bars and the note cap each (usually one). */
+/**
+ * Splits the bars into sections of at most 256 bars and the note cap each (usually one). A single
+ * bar holding more notes than a section allows fails with TAE9811 (sections are whole bars).
+ */
 function splitSections(
   notes: readonly MidiNote[],
   totalBars: number,
   barTicks: number,
+  source: string,
 ): SectionPart[] {
   const parts: SectionPart[] = [];
   let index = 0;
@@ -88,24 +111,38 @@ function splitSections(
   while (startBar < totalBars) {
     const first = index;
     let bar = startBar;
-    while (bar < totalBars && bar - startBar < MAX_SECTION_BARS) {
+    while (bar < totalBars && bar - startBar < MIDI_MAX_SECTION_BARS) {
       const barEnd = (bar + 1) * barTicks;
       let next = index;
       while (next < notes.length && notes[next].tick < barEnd) next++;
-      if (next - first > MUSIC_MAX_NOTES_PER_SECTION && bar > startBar) break;
+      if (next - first > MUSIC_MAX_NOTES_PER_SECTION) {
+        if (bar === startBar) {
+          throw invalid(
+            source,
+            `bar ${bar + 1} holds ${
+              next - index
+            } notes, a section at most ${MUSIC_MAX_NOTES_PER_SECTION}`,
+          );
+        }
+        break;
+      }
       index = next;
       bar++;
     }
-    const end = Math.min(index, first + MUSIC_MAX_NOTES_PER_SECTION);
     parts.push({
       startBar,
       bars: bar - startBar,
       startTick: startBar * barTicks,
-      notes: notes.slice(first, end),
+      notes: notes.slice(first, index),
     });
     startBar = bar;
   }
   return parts;
+}
+
+/** The TAE9811 error of a file that cannot become a valid score. */
+function invalid(source: string, reason: string) {
+  return audioRuntimeErrors.invalidMidi({ source, reason, offset: 0 });
 }
 
 /** The section name of part `index`: "main", "main2", "main3", ... */

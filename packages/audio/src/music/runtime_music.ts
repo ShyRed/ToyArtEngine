@@ -9,6 +9,7 @@
  */
 
 import type { Logger } from "@toyart/core";
+import { onClipDisposed } from "../assets/audio_loader.ts";
 import type { MusicScore, MusicStyle, ToyInstrument } from "@toyart/procgen";
 import type {
   MidiPlayOptions,
@@ -32,8 +33,9 @@ import { Conductor, type MusicControls } from "./conductor.ts";
 import { HeardClock } from "./heard_time.ts";
 import { type MidiParsers, MidiScores } from "./midi_scores.ts";
 import { MusicLibrary, type ProcgenMusicLoader } from "./music_library.ts";
-import { fadeSeconds, MusicPlayer } from "./music_player.ts";
-import { type MusicRequest, prepareRequest, ScoreResolver } from "./music_requests.ts";
+import { MusicPlayer } from "./music_player.ts";
+import { MusicRequestRunner } from "./music_request_runner.ts";
+import { type MusicRequest, ScoreResolver } from "./music_requests.ts";
 import {
   type MusicChangeRecord,
   MusicCounters,
@@ -42,7 +44,7 @@ import {
 } from "./music_stats.ts";
 import type { MusicTime } from "./music_time.ts";
 import { type MusicTimeInput, writeMusicTime } from "./music_time_writer.ts";
-import { MusicTimeline, type TimelineBeat } from "./music_timeline.ts";
+import { type HeardMusic, MusicTimeline, type TimelineBeat } from "./music_timeline.ts";
 import { GLOBAL_MUSIC_TIMERS, type MusicTimers } from "./music_timers.ts";
 import { NoteBank, type NoteRenderer } from "./note_bank.ts";
 import { NoteSlots } from "./note_slots.ts";
@@ -101,7 +103,9 @@ export class RuntimeMusic implements MusicApi {
   readonly #bank: NoteBank;
   readonly #slots: NoteSlots;
   readonly #library: MusicLibrary;
-  readonly #resolver: ScoreResolver;
+  readonly #stems: StemBank;
+  readonly #requests: MusicRequestRunner;
+  readonly #unsubscribeClips: () => void;
   readonly #timeline = new MusicTimeline();
   readonly #heard: HeardClock;
   readonly #dispatcher: BeatDispatcher;
@@ -109,9 +113,8 @@ export class RuntimeMusic implements MusicApi {
   readonly #controls: MusicControls = { intensity: 0, overrides: new Map() };
   readonly #counters = new MusicCounters();
   readonly #timeInput: MusicTimeInput = { heardS: 0.5, intensity: 0.5 };
+  readonly #heardMusic: HeardMusic = { clock: null, run: null };
   #gameRequest: MusicRequest | null = null;
-  #request: object | null = null;
-  #generation = 0;
 
   constructor(options: RuntimeMusicOptions) {
     const { context, log } = options;
@@ -133,6 +136,9 @@ export class RuntimeMusic implements MusicApi {
     });
     this.#slots = new NoteSlots(context, MUSIC_NOTE_SLOTS);
     const stems = new StemBank(context, options.resolver, log);
+    this.#stems = stems;
+    // A disposed `audio` Asset is forgotten; a reloaded stem decodes again.
+    this.#unsubscribeClips = onClipDisposed((clip) => stems.drop(clip.id));
     this.#conductor = new Conductor({
       context,
       output: scoreInput,
@@ -145,7 +151,7 @@ export class RuntimeMusic implements MusicApi {
       onChange: options.onChange,
     });
     this.#player = new MusicPlayer(context, trackInput, options.resolver);
-    this.#resolver = new ScoreResolver({
+    const resolver = new ScoreResolver({
       library,
       midi: new MidiScores(options.clips, log, seams.midi ?? options.midi),
       log,
@@ -167,6 +173,14 @@ export class RuntimeMusic implements MusicApi {
       refresh: () => this.#dispatcher.refresh(),
     });
     this.#starts = starts;
+    this.#requests = new MusicRequestRunner({
+      resolver,
+      starts,
+      conductor: this.#conductor,
+      player: this.#player,
+      bank: this.#bank,
+      log,
+    });
     const timeline = this.#timeline;
     this.#dispatcher = new BeatDispatcher(
       {
@@ -189,7 +203,7 @@ export class RuntimeMusic implements MusicApi {
     });
     const controls = this.#controls;
     this.zoneTarget = createZoneTarget({
-      perform: (request) => this.#perform(request),
+      perform: (request) => this.#requests.perform(request),
       gameRequest: () => this.#gameRequest,
       get intensity() {
         return controls.intensity;
@@ -244,9 +258,8 @@ export class RuntimeMusic implements MusicApi {
     this.#remember({ kind: "midi", midi, options });
   }
 
-  async prepare(music: MusicPrepareTarget): Promise<void> {
-    const resolved = await this.#resolver.resolve(prepareRequest(music));
-    if (resolved !== null) await this.#starts.prepare(resolved.score, ++this.#generation);
+  prepare(music: MusicPrepareTarget): Promise<void> {
+    return this.#requests.prepare(music);
   }
 
   defineScore(score: MusicScore): void {
@@ -259,6 +272,7 @@ export class RuntimeMusic implements MusicApi {
 
   defineInstrument(instrument: ToyInstrument): void {
     this.#library.defineInstrument(instrument);
+    this.#requests.instrumentRedefined(instrument.name);
   }
 
   get intensity(): number {
@@ -321,18 +335,29 @@ export class RuntimeMusic implements MusicApi {
 
   /** Writes the `musicTime` snapshot at the heard time (the engine's `audio.musicTime` System). */
   readMusicTime(target: MusicTime): void {
+    // The heard time travels in fields, never as a fractional argument or return value (PERF-05).
     const input = this.#timeInput;
-    const heard = this.#heard.heardTime();
-    input.heardS = heard;
+    const heard = this.#heardMusic;
+    this.#heard.writeHeardTime(input);
     input.intensity = this.#controls.intensity;
-    const clock = this.#starts.running ? this.#timeline.clockAt(heard) : null;
-    const section = clock === null ? null : this.#timeline.sectionAt(heard);
-    writeMusicTime(target, clock, section, input);
+    if (this.#starts.running) this.#timeline.readHeard(input, heard);
+    else heard.clock = null;
+    writeMusicTime(target, heard.clock, null, input);
+    // The section from the snapshot's whole bar (a small integer), not from the time again.
+    const run = heard.run;
+    if (heard.clock !== null && run !== null && input.heardS >= run.startS) {
+      target.section = run.sectionNameAtBar(target.bar);
+    }
   }
 
   /** Writes the first beat heard strictly after audio time `afterS` into `out`; false when none. */
   nextBeatAfter(afterS: number, out: TimelineBeat): boolean {
     return this.#timeline.nextBeatAfter(afterS, out);
+  }
+
+  /** Writes the first beat heard strictly after `out.atS` into `out`; false (unchanged) when none. */
+  nextBeat(out: TimelineBeat): boolean {
+    return this.#timeline.nextBeat(out);
   }
 
   /** The heard time, s (the audio-clock time of the sample leaving the output now). */
@@ -361,7 +386,8 @@ export class RuntimeMusic implements MusicApi {
 
   /** Stops the music, clears the timers and disconnects the graph. */
   dispose(): void {
-    this.#request = null;
+    this.#requests.cancel();
+    this.#unsubscribeClips();
     this.#starts.dispose();
     this.#dispatcher.dispose();
     this.#conductor.dispose();
@@ -369,39 +395,12 @@ export class RuntimeMusic implements MusicApi {
     this.#slots.dispose();
     this.#renderer.dispose();
     this.#bank.dispose();
+    this.#stems.dispose();
   }
 
   /** Performs a Game request and remembers it (Music Zones replay it on `resumeGameMusic`). */
   #remember(request: MusicRequest): void {
-    this.#perform(request);
+    this.#requests.perform(request);
     this.#gameRequest = request;
-  }
-
-  #perform(request: MusicRequest): void {
-    this.#request = null;
-    this.#starts.cancelWaiting();
-    if (request.kind === "track") {
-      this.#player.play(request.track, request.options);
-      return;
-    }
-    if (request.kind === "stop") {
-      this.#starts.stop(fadeSeconds(request.options.fadeS));
-      return;
-    }
-    const token = {};
-    this.#request = token;
-    this.#resolver.resolve(request).then(async (resolved) => {
-      if (this.#request !== token) return;
-      // Playing the score already current (same name) is a no-op.
-      if (resolved === null || this.#conductor.current?.score.name === resolved.score.name) {
-        this.#request = null;
-        return;
-      }
-      const generation = ++this.#generation;
-      await this.#starts.prepare(resolved.score, generation);
-      if (this.#request !== token) return;
-      this.#request = null;
-      this.#starts.begin({ ...resolved, options: request.options, generation });
-    }).catch((error) => this.#log.error(`The music request failed: ${error}`));
   }
 }

@@ -174,6 +174,23 @@ Deno.test("a score with tempo changes has no stems", () => {
   assertEquals(failure(() => validateMusicScore(unsorted)).paths, ["tempoChanges[1].beat"]);
 });
 
+Deno.test("names that are Object.prototype members are rejected", () => {
+  const note = { beat: 0, length: 1, note: 72, velocity: 0.8, instrument: "marimba" };
+  const reserved = {
+    name: "reserved",
+    bpm: 120,
+    beatsPerBar: 4,
+    layers: [{ name: "melody", threshold: 0 }, { name: "constructor", threshold: 0 }],
+    sections: [{ name: "A", bars: 1, notes: { melody: [note] } }],
+  };
+  const { code, paths, error } = failure(() => validateMusicScore(reserved));
+  assertEquals(code, "TAE7962");
+  assertEquals(paths, ["layers[1].name"]);
+  assert(error.message.includes("reserved"));
+  const instrument = { ...TOY_INSTRUMENTS.marimba, name: "toString" };
+  assertEquals(failure(() => validateToyInstrument(instrument)).paths, ["name"]);
+});
+
 Deno.test("validateMusicScore caps the notes of a section", () => {
   const note = { beat: 0, length: 0.5, note: 60, velocity: 0.5, instrument: "pluck" };
   const crowded = {

@@ -5,8 +5,10 @@
  *
  * The per-Frame music work with a score playing: the per-Frame update (renderer pump and a
  * scheduler pass with nothing due), the Music Clock's `running`, the `musicTime` write, the
- * next-beat lookup, the `audio.musicTime` System's update with no beat heard, and the layer plan on a boundary without changes. The clock stays put between
- * iterations: moving it would schedule notes, and starting a note creates its source node.
+ * next-beat lookup, the `audio.musicTime` System's update with no beat heard, and the layer plan on
+ * a boundary without changes. The clock stays put between iterations: moving it through a busy
+ * score would schedule notes, and starting a note creates its source node.
+ * `music_advancing_alloc_test.ts` gates the same work with the clock moving.
  *
  * @module
  */

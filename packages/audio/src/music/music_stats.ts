@@ -13,7 +13,7 @@ export class MusicCounters {
   scheduled = 0;
   /** Notes scheduled after their start time had passed. */
   late = 0;
-  /** Notes skipped: unknown Toy Instrument or Pitch Zone not ready. */
+  /** Notes skipped: unknown Toy Instrument, Pitch Zone not ready, or overdue after a long stall. */
   missed = 0;
 }
 

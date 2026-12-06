@@ -31,16 +31,25 @@ export const MUSIC_TIME_RESOURCE = "musicTime";
 
 /** A silent snapshot: what `musicTime` holds headless and while no music plays. */
 export function createMusicTime(): MusicTime {
-  return {
+  // Fractional seeds, zeroed below, give the fractional fields a double representation from the
+  // start: a field that starts as a small integer and later holds fractions can make V8 box every
+  // per-Frame write into a fresh heap number (PERF-05).
+  const time: MusicTime = {
     playing: false,
-    bpm: 0,
+    bpm: 0.5,
     beatsPerBar: 4,
-    beat: 0,
+    beat: 0.5,
     bar: 0,
     beatInBar: 0,
-    beatPhase: 0,
+    beatPhase: 0.5,
     section: null,
-    intensity: 0,
-    timeS: 0,
+    intensity: 0.5,
+    timeS: 0.5,
   };
+  time.bpm = 0;
+  time.beat = 0;
+  time.beatPhase = 0;
+  time.intensity = 0;
+  time.timeS = 0;
+  return time;
 }

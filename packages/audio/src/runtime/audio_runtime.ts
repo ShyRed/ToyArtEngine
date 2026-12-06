@@ -301,6 +301,10 @@ export class AudioRuntime implements AudioRuntimeHandle, AudioRuntimeCore {
     return this.music.nextBeatAfter(afterS, out);
   }
 
+  nextMusicBeat(out: TimelineBeat): boolean {
+    return this.music.nextBeat(out);
+  }
+
   musicHeardTime(): number {
     return this.music.heardTime();
   }

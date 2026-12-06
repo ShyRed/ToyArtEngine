@@ -25,14 +25,16 @@ const INTERRUPT_GAP_S = 0.001;
 /** One gain param driven by set levels and equal-power fades. */
 export class GainFader {
   readonly #param: AudioParam;
+  readonly #clock: { readonly currentTime: number };
   #from = 0;
   #to = 0;
   #start = 0;
   #end = 0;
 
-  /** `param` is a gain param that starts at `initial`. */
-  constructor(param: AudioParam, initial = 0) {
+  /** `param` is a gain param of the context `clock` that starts at `initial`. */
+  constructor(param: AudioParam, clock: { readonly currentTime: number }, initial = 0) {
     this.#param = param;
+    this.#clock = clock;
     this.#from = initial;
     this.#to = initial;
     param.value = initial;
@@ -79,10 +81,7 @@ export class GainFader {
     if (atS > this.#start && atS < this.#end) {
       // A fade is running at `atS`: cut it there and start after the held value.
       if (typeof param.cancelAndHoldAtTime === "function") param.cancelAndHoldAtTime(atS);
-      else {
-        param.cancelScheduledValues(this.#start);
-        param.setValueAtTime(from, atS);
-      }
+      else this.#holdWithoutCancelAndHold(atS, from);
       start = atS + INTERRUPT_GAP_S;
     } else param.cancelScheduledValues(atS);
     param.setValueCurveAtTime(curveBetween(from, level), start, durationS);
@@ -91,6 +90,20 @@ export class GainFader {
     this.#start = start;
     this.#end = start + durationS;
     return start;
+  }
+
+  /**
+   * The fallback for browsers without `cancelAndHoldAtTime`: `cancelScheduledValues` removes the
+   * whole running curve (the param would drop to its pre-fade level), so the part from now to
+   * `atS` is rebuilt as a ramp from the level reached now to `from`.
+   */
+  #holdWithoutCancelAndHold(atS: number, from: number): void {
+    const param = this.#param;
+    const now = Math.max(this.#start, Math.min(this.#clock.currentTime, atS));
+    const levelNow = this.levelAt(now);
+    param.cancelScheduledValues(this.#start);
+    param.setValueAtTime(levelNow, now);
+    if (atS > now) param.linearRampToValueAtTime(from, atS);
   }
 }
 

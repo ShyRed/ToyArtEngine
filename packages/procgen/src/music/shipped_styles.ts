@@ -51,7 +51,7 @@ const cozyVillage: MusicStyle = {
 
 const bouncyMeadow: MusicStyle = {
   name: "bouncy-meadow",
-  doc: "Bouncy meadow (Storybook): springy xylophone tunes with woodblock and kazoo, more swing.",
+  doc: "Bouncy meadow (Storybook): springy xylophone tunes with a kazoo ostinato, more swing.",
   bpm: [112, 132],
   beatsPerBar: 4,
   swing: 0.58,

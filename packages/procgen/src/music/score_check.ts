@@ -188,7 +188,7 @@ function checkSection(
     if (!context.layers.has(layer)) {
       problems.add(listPath, `"${layer}" is not a layer of the score`);
     }
-    if (stems !== undefined && layer in stems) {
+    if (stems !== undefined && Object.hasOwn(stems, layer)) {
       problems.add(
         listPath,
         `layer "${layer}" has a stem in this section; stems or notes, not both`,

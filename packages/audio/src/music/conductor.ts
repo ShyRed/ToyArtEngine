@@ -16,7 +16,7 @@ import {
   MUSIC_SWITCH_MARGIN_S,
 } from "../audio_constants.ts";
 import { barsSeconds, barTime, nextSwitchBar } from "./bar_math.ts";
-import { MusicClock } from "./music_clock.ts";
+import { type MusicClock, scoreClock } from "./music_clock.ts";
 import type { MusicChangeRecord, MusicCounters, MusicNoteRecord } from "./music_stats.ts";
 import type { NoteLookup, NoteVoice } from "./note_bank.ts";
 import { NoteScheduler, WINDOW_NOW, WINDOW_UNTIL } from "./note_scheduler.ts";
@@ -27,8 +27,10 @@ import {
   ScoreRun,
   type SectionSegment,
   SEGMENTS_END,
+  tempoPeriodBeats,
 } from "./score_run.ts";
-import { StemSet } from "./stem_player.ts";
+import { scheduleSegmentStems } from "./segment_stems.ts";
+import { reportLayerChange, reportSectionChange } from "./change_reports.ts";
 
 /** A run's nodes are disconnected this long after it ends, s (its last notes ring out silently). */
 const RUN_DISPOSE_DELAY_S = 3;
@@ -126,8 +128,7 @@ export class Conductor {
   start(start: ScoreStart): ScoreRun {
     const score = start.score;
     const startBar = start.startBar ?? 0;
-    const clock = start.clock ??
-      new MusicClock(start.startS, score.bpm, score.beatsPerBar, score.tempoChanges);
+    const clock = start.clock ?? scoreClock(start.startS, score, tempoPeriodBeats(score));
     const named = start.section ?? score.start ?? score.sections[0].name;
     const section = Math.max(0, score.sections.findIndex((spec) => spec.name === named));
     const controls = this.#deps.controls;
@@ -166,6 +167,24 @@ export class Conductor {
     const run = this.#current;
     if (run === null) return;
     this.#current = null;
+    this.#fadeRun(run, atS, fadeS);
+  }
+
+  /**
+   * Fades every run out from `nowS` over `fadeS` (`stop()`, M15 §9.2): the current run, and runs
+   * already fading out whose fade would end later, such as one a synced `playScore` fades from a
+   * bar that has not come yet.
+   */
+  fadeOutAll(nowS: number, fadeS: number): void {
+    this.#current = null;
+    const end = Math.max(nowS, this.#deps.context.currentTime) + fadeS;
+    for (const run of this.#runs) {
+      if (run.times[RUN_END] > end) this.#fadeRun(run, nowS, fadeS);
+    }
+  }
+
+  /** Fades `run` out from `atS` over `fadeS`, cancelling its later notes and stems. */
+  #fadeRun(run: ScoreRun, atS: number, fadeS: number): void {
     const from = Math.max(atS, this.#deps.context.currentTime);
     const end = from <= run.startS ? run.startS : from + fadeS;
     if (from <= run.startS) run.fade.set(0, run.startS);
@@ -238,7 +257,8 @@ export class Conductor {
       }
       if (run === this.#current && now >= run.times[RUN_END]) this.#current = null;
       if (run === this.#current) this.#decideDue(run, now);
-      this.#scheduleUntil(run, Math.min(now + MUSIC_LOOKAHEAD_S, run.times[RUN_END]));
+      window[WINDOW_UNTIL] = Math.min(now + MUSIC_LOOKAHEAD_S, run.times[RUN_END]);
+      this.#scheduleUntil(run);
       this.#dropPast(run, now);
     }
   }
@@ -269,7 +289,9 @@ export class Conductor {
       const boundary = run.times[NEXT_BOUNDARY];
       // A boundary that passed during a stall keeps the layers as they are.
       if (boundary >= now) {
-        this.#scheduleUntil(run, Math.min(boundary, now + MUSIC_LOOKAHEAD_S, run.times[RUN_END]));
+        const until = Math.min(boundary, now + MUSIC_LOOKAHEAD_S, run.times[RUN_END]);
+        this.#scheduler.window[WINDOW_UNTIL] = until;
+        this.#scheduleUntil(run);
         this.#decide(run, run.plannedBar, boundary);
       }
       run.advancePlannedBar();
@@ -295,23 +317,33 @@ export class Conductor {
     }
   }
 
-  /** Chains sections, schedules stems and schedules notes before `untilS`. */
-  #scheduleUntil(run: ScoreRun, untilS: number): void {
-    this.#extend(run, untilS);
+  /**
+   * Chains sections, schedules stems and schedules notes before the scheduler window's end
+   * (read from the typed window, so per-Frame passes never box the time).
+   */
+  #scheduleUntil(run: ScoreRun): void {
+    const untilS = this.#scheduler.window[WINDOW_UNTIL];
+    this.#extend(run);
     const segments = run.segments;
     for (let i = 0; i < segments.length; i++) {
       const segment = segments[i];
-      if (!segment.stemsScheduled && segment.startS < untilS) this.#scheduleStems(run, segment);
+      if (!segment.stemsScheduled && segment.startS < untilS) {
+        scheduleSegmentStems(this.#deps, run, segment);
+      }
     }
-    this.#scheduler.window[WINDOW_UNTIL] = untilS;
     this.#scheduler.scheduleRun(run);
   }
 
-  /** Appends the following sections while the planned segments end before `untilS`. */
-  #extend(run: ScoreRun, untilS: number): void {
+  /** Appends the following sections while the planned segments end before the window's end. */
+  #extend(run: ScoreRun): void {
+    const untilS = this.#scheduler.window[WINDOW_UNTIL];
     while (run.times[SEGMENTS_END] < untilS && run.times[RUN_END] === Infinity) {
       const last = run.segments[run.segments.length - 1];
+      // Its stems exist before the chain decides whether they loop on or stop.
+      if (!last.stemsScheduled) scheduleSegmentStems(this.#deps, run, last);
       const next = run.nextSection(last.section);
+      // Stems loop on their own: stop them where their section ends unless it loops on.
+      if (next !== last.section) last.stems?.stopAt(last.endS);
       if (next < 0) {
         run.times[RUN_END] = run.times[SEGMENTS_END];
         run.heardUntilS = run.times[SEGMENTS_END];
@@ -348,27 +380,6 @@ export class Conductor {
     return segment;
   }
 
-  /** Starts the section's stems on its first bar, one per layer that has one. */
-  #scheduleStems(run: ScoreRun, segment: SectionSegment): void {
-    segment.stemsScheduled = true;
-    const spec = run.sectionOf(segment);
-    if (spec.stems === undefined) return;
-    const sectionS = barsSeconds(run.clock, segment.startBar, spec.bars);
-    let stems: StemSet | null = null;
-    for (const layer of run.layers) {
-      const id = spec.stems[layer.name];
-      if (id === undefined) continue;
-      const buffer = this.#deps.stemBuffer(id, sectionS, spec.name);
-      if (buffer === null) continue;
-      stems ??= new StemSet(this.#deps.context, segment.startS);
-      stems.add(buffer, sectionS, layer.node);
-    }
-    segment.stems = stems;
-    if (segment.endBar < segment.startBar + spec.bars) {
-      stems?.stopAt(segment.endS);
-    }
-  }
-
   /** Drops segments that ended before `now` (keeping the last) and clears a heard switch. */
   #dropPast(run: ScoreRun, now: number): void {
     const segments = run.segments;
@@ -382,28 +393,11 @@ export class Conductor {
 
   #reportLayer(run: ScoreRun, layer: number, bar: number, atS: number): void {
     const onChange = this.#deps.onChange;
-    if (onChange === undefined) return;
-    const record = this.#change;
-    record.kind = "layer";
-    record.name = run.layers[layer].name;
-    record.on = run.plan.states[layer].active;
-    record.atS = atS;
-    record.bar = bar;
-    record.barTimeS = barTime(run.clock, bar);
-    onChange(record);
+    if (onChange !== undefined) reportLayerChange(onChange, this.#change, run, layer, bar, atS);
   }
 
   #reportSection(run: ScoreRun, bar: number): void {
     const onChange = this.#deps.onChange;
-    if (onChange === undefined) return;
-    const record = this.#change;
-    const segment = run.segmentAtBar(bar);
-    record.kind = "section";
-    record.name = segment === null ? "" : run.score.sections[segment.section].name;
-    record.on = true;
-    record.atS = barTime(run.clock, bar);
-    record.bar = bar;
-    record.barTimeS = record.atS;
-    onChange(record);
+    if (onChange !== undefined) reportSectionChange(onChange, this.#change, run, bar);
   }
 }

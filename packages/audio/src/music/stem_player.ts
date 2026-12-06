@@ -36,7 +36,9 @@ export class StemSet {
 
   /**
    * Starts `buffer` at {@link startS}, looping over `sectionS` seconds (`loopStart` 0, `loopEnd`
-   * the section length), into `destination` (its layer gain).
+   * the section length), into `destination` (its layer gain). When {@link startS} has already
+   * passed (a main-thread stall), the stem starts now at the offset it would have reached, so it
+   * stays locked to the Music Clock.
    */
   add(buffer: AudioBuffer, sectionS: number, destination: AudioNode): void {
     const context = this.#context;
@@ -47,7 +49,9 @@ export class StemSet {
     source.loopStart = 0;
     source.loopEnd = sectionS;
     source.connect(cut).connect(destination);
-    source.start(this.startS);
+    const now = context.currentTime;
+    if (this.startS < now) source.start(now, (now - this.startS) % sectionS);
+    else source.start(this.startS);
     source.onended = () => {
       source.disconnect();
       cut.disconnect();

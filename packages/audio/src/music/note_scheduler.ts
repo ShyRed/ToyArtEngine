@@ -4,6 +4,9 @@
  * `start(when)`, so the render thread plays it even through a main-thread stall. One cursor per
  * section segment and Music Layer walks the notes in order.
  *
+ * A note already past when scheduled starts at once and counts as late; one later than
+ * {@link MAX_NOTE_LATENESS_S} is dropped and counts as missed.
+ *
  * Layer gating: a note plays when its layer is on, or fading out at the note's time. Notes of an
  * off layer are skipped up to the next undecided bar boundary and wait beyond it, so a layer that
  * turns on there schedules its notes from that boundary.
@@ -12,12 +15,18 @@
  */
 
 import type { MusicNote } from "@toyart/procgen";
-import { DEFAULT_NOTE_RELEASE_MS } from "../audio_constants.ts";
+import { DEFAULT_NOTE_RELEASE_MS, MUSIC_LOOKAHEAD_S } from "../audio_constants.ts";
 import { dbToGain } from "../mixer/gain_math.ts";
 import type { NoteLookup, NoteVoice } from "./note_bank.ts";
 import { type NoteStart, velocityGain } from "./note_slots.ts";
 import type { MusicCounters, MusicNoteRecord } from "./music_stats.ts";
 import { NEXT_BOUNDARY, type ScoreRun, type SectionSegment } from "./score_run.ts";
+
+/**
+ * A note later than this when scheduled is dropped and counted as missed, s: after a long stall
+ * (a pipeline compile, a Level load) the overdue notes would otherwise all start at once.
+ */
+export const MAX_NOTE_LATENESS_S = MUSIC_LOOKAHEAD_S;
 
 /** Longest held note, s: pitched presets render at most `SFX_MAX_DURATION_MS` (2000 ms). */
 const MAX_HELD_NOTE_S = 2;
@@ -82,7 +91,8 @@ export class NoteScheduler {
       const notes = run.sectionOf(segment).notes;
       if (notes === undefined) continue;
       for (let layer = 0; layer < run.layers.length; layer++) {
-        const layerNotes = notes[run.layers[layer].name];
+        const name = run.layers[layer].name;
+        const layerNotes = Object.hasOwn(notes, name) ? notes[name] : undefined;
         if (layerNotes !== undefined) this.#scheduleLayer(run, segment, layer, layerNotes);
       }
     }
@@ -134,12 +144,13 @@ export class NoteScheduler {
     const deps = this.#deps;
     const counters = deps.counters;
     const voice = this.#voice;
-    if (deps.voice(note.instrument, note.note, voice) !== "ready") {
+    const now = this.window[WINDOW_NOW];
+    const overdue = time < now - MAX_NOTE_LATENESS_S;
+    if (overdue || deps.voice(note.instrument, note.note, voice) !== "ready") {
       counters.missed++;
       return;
     }
     const instrument = voice.instrument!;
-    const now = this.window[WINDOW_NOW];
     const start = this.#start;
     start.buffer = voice.buffer!;
     start.playbackRate = voice.playbackRate;

@@ -17,7 +17,7 @@ import {
 } from "./music_constants.ts";
 import { songPartRandom } from "./music_seeds.ts";
 import type { RawNote, SectionPlan, SongPlan } from "./song_parts.ts";
-import type { Chord } from "./theory.ts";
+import { type Chord, chordFifth } from "./theory.ts";
 import { phraseMutation } from "./variation.ts";
 
 /** The pad and bass of `section` (instruments by role: `[pad, bass]`; either may be missing). */
@@ -58,7 +58,9 @@ export function generateBase(
     }
     if (bass !== undefined) {
       const root = bassRoot(chord);
-      const fifth = root + 7 <= BASS_HIGH ? root + 7 : root - 5;
+      // The chord's own fifth: diminished and augmented chords keep their bass in the chord.
+      const interval = chordFifth(chord);
+      const fifth = root + interval <= BASS_HIGH ? root + interval : root + interval - 12;
       notes.push({ beat: start, length: 1, note: root, velocity: VELOCITY.bass, instrument: bass });
       if (beatsPerBar >= 3) {
         notes.push({

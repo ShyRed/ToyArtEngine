@@ -12,6 +12,7 @@ import type { MusicZoneTarget } from "../runtime/runtime_types.ts";
 import { createAudioTestSimulation, spawnRaw } from "../sources/audio_components_test_support.ts";
 import { createFakeCore } from "../sources/fake_audio_test_support.ts";
 import { createSoundSourcesWith } from "../sources/sound_sources.ts";
+import { createZoneTarget } from "../music/music_views.ts";
 import { MusicZones } from "./music_zones.ts";
 
 /** A target that records its calls. */
@@ -186,6 +187,28 @@ Deno.test("a failing target call is logged and the next change still acts", () =
     update(100);
     assertEquals(target.calls, ["resume"]);
     assertEquals(logs.records.filter((r) => r.level === "error").length, 1);
+  } finally {
+    logs.dispose();
+  }
+});
+
+Deno.test("a midi zone naming a non-midi Asset logs TAE9813 and plays nothing", () => {
+  const sim = createAudioTestSimulation();
+  const performed: string[] = [];
+  const target = createZoneTarget({
+    perform: (request) => performed.push(request.kind),
+    gameRequest: () => null,
+    intensity: 0,
+  });
+  const zones = new MusicZones(target, getLogger("music-zones-test"));
+  spawnRaw(sim.world, { transform: {}, musicZone: { kind: "midi", music: "audio.theme" } });
+  const logs = captureLogs();
+  try {
+    zones.update(sim.world, { x: 0, y: 0, z: 0 });
+    assertEquals(performed, []);
+    const errors = logs.records.filter((r) => r.level === "error");
+    assertEquals(errors.length, 1);
+    assertEquals(JSON.stringify(errors[0]).includes("TAE9813"), true);
   } finally {
     logs.dispose();
   }

@@ -75,7 +75,7 @@ export class ScoreStarts {
   async prepare(score: MusicScore, generation: number): Promise<void> {
     await Promise.all([
       this.#deps.bank.prepare(score, generation),
-      this.#deps.stems.prepare(score),
+      this.#deps.stems.prepare(score, generation),
     ]);
   }
 
@@ -109,7 +109,7 @@ export class ScoreStarts {
     const now = context.currentTime;
     this.#waiting = null;
     player.stop({ fadeS });
-    conductor.fadeOut(now, fadeS);
+    conductor.fadeOutAll(now, fadeS);
     timeline.endTracks(now);
     this.#trackClock = false;
     this.#deps.refresh();
@@ -119,6 +119,7 @@ export class ScoreStarts {
   update(): void {
     const { conductor, player, timeline, context } = this.#deps;
     conductor.pass();
+    timeline.prune(context.currentTime);
     if (this.#trackClock && !player.playing) {
       this.#trackClock = false;
       timeline.endTracks(context.currentTime);
@@ -177,6 +178,7 @@ export class ScoreStarts {
     const section = this.#section(score, this.pendingSection ?? options.section);
     this.pendingSection = null;
     bank.retain(start.generation, this.#currentGeneration);
+    this.#deps.stems.retain(start.generation, this.#currentGeneration);
     this.#currentGeneration = start.generation;
     const run = conductor.start({
       score,

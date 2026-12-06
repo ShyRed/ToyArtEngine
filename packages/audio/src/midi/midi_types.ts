@@ -5,6 +5,13 @@
  * @module
  */
 
+/** Most sections of a Music Score (M15 §3.2). */
+export const MIDI_MAX_SECTIONS = 32;
+/** Longest Music Section, bars (M15 §3.1). */
+export const MIDI_MAX_SECTION_BARS = 256;
+/** Longest MIDI file, bars: every section of a score at its longest (TAE9811 beyond). */
+export const MIDI_MAX_BARS = MIDI_MAX_SECTIONS * MIDI_MAX_SECTION_BARS;
+
 /** One note of a MIDI file, in ticks. */
 export interface MidiNote {
   readonly tick: number;

@@ -90,7 +90,10 @@ export class ScoreResolver {
       const score = typeof request.midi === "string"
         ? await midi.fromAsset(request.midi, request.options)
         : midi.fromBytes(request.midi, request.options);
-      return score === null ? null : { score, continuation: false };
+      if (score === null) return null;
+      // MIDI scores obey the same §3.2 limits as any other score.
+      await this.#deps.library.ready;
+      return this.#score(score);
     }
     await this.#deps.library.ready;
     if (request.kind === "score") return this.#score(request.score);

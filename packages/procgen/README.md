@@ -2,7 +2,7 @@
 
 COSMETIC procedural generators that run on the client (often in Web Workers), seeded from critical data.
 
-Status: M14. The Generator contract (PROC-01), the seed hierarchy (PROC-03), Recipes and Generator
+Status: M15. The Generator contract (PROC-01), the seed hierarchy (PROC-03), Recipes and Generator
 Presets (PROC-02, PROC-16), the Generation Pool (PROC-04), generated meshes (PROC-05), the mesh and
 decor Generators (PROC-06–PROC-09, PROC-11), variation helpers (PROC-15) and GLB bakes (PROC-17)
 ship; M14 adds the SFX synth (PROC-13) and M15 the procedural music sequencer and the Toy
@@ -313,8 +313,10 @@ const meadow = generateSong(
   from `songPartSeed(seed, part, section, ...)`. Overrides replace a draw and keep the order, so
   the progressions and the Motif's degrees stay. `generate_song_test.ts` pins seed 1's hash per
   shipped style.
-- **Rules** (§7.3, each tested over 200 seeds per style in `music_rules_test.ts` and
-  `music_rules_parts_test.ts`): one section per form name, 8 or 16 bars of 4-bar patterns, `next`
+- **Rules** (§7.3, each tested over 200 seeds per shipped style, and 50 seeds of a 3/4 waltz and of
+  a 16-bar test style, in `music_rules_test.ts` and `music_rules_parts_test.ts`; the interval
+  shares are checked on 4/4 styles only, where the waltz's repeated Motif can push one seed past
+  ±0.1): one section per form name, 8 or 16 bars of 4-bar patterns, `next`
   following the form; one chord per bar repeated every 4 bars (a varied section such as `A2` plays
   its original's progression); a Motif of 4–8 notes over 1–2 bars, stated in bar 1 of the first
   section and varied (transposed, displaced half a bar, or inverted on 7-note scales) at the start

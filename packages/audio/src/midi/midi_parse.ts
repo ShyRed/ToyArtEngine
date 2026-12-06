@@ -2,8 +2,8 @@
  * The Standard MIDI File parser (AST-06, M15 contract §8.3): formats 0 and 1 with a PPQ division
  * into a {@link MidiSong}. Pure and lazy (loaded with `@toyart/audio/runtime`); the runtime parses
  * each `midi` Asset once. Format 2, SMPTE division, a truncated chunk or event, more than
- * {@link MIDI_MAX_NOTES} notes or a file over {@link MIDI_MAX_BYTES} fail with TAE9811 (the
- * reason and the byte offset).
+ * {@link MIDI_MAX_NOTES} notes, a file over {@link MIDI_MAX_BYTES} or one lasting more than
+ * {@link MIDI_MAX_BARS} bars fail with TAE9811 (the reason and the byte offset).
  *
  * @module
  */
@@ -12,7 +12,7 @@ import type { Logger } from "@toyart/core";
 import { MIDI_MAX_BYTES } from "../audio_constants.ts";
 import { MidiReader } from "./midi_reader.ts";
 import { MidiEvents, type MidiProgramChange, readTrack } from "./midi_track.ts";
-import type { MidiNote, MidiSong, MidiTempo } from "./midi_types.ts";
+import { MIDI_MAX_BARS, type MidiNote, type MidiSong, type MidiTempo } from "./midi_types.ts";
 
 /** Optional context of {@link parseMidi}. */
 export interface ParseMidiOptions {
@@ -68,7 +68,13 @@ export function parseMidi(bytes: Uint8Array, options: ParseMidiOptions = {}): Mi
     readTrack(body, events);
     tracks++;
   }
-  return assembleSong(format, division, events, options.log);
+  const song = assembleSong(format, division, events, options.log);
+  const bars = Math.ceil(song.lengthTicks / (song.ppq * song.beatsPerBar));
+  if (bars > MIDI_MAX_BARS) {
+    // Long delta times in a small file would otherwise make a score of billions of bars.
+    throw reader.fail(`the file lasts ${bars} bars, more than ${MIDI_MAX_BARS}`, bytes.length);
+  }
+  return song;
 }
 
 /** Sorts and completes what the tracks collected. */
