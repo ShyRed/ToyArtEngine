@@ -77,6 +77,7 @@ internal sealed partial class Room
             PersistenceBatch.NextId(), WorldId, entities, removals, EditLayerData.TakeUnsaved(), [.. saves.Select(save => save.Save)], OnBatchCommitted)
         {
             StrictEditSeqs = HostsOpenWorld,
+            WorldFlags = _worldFlags is { } flags && flags.WorldId == WorldId ? flags.TakeUnsaved() : new Dictionary<string, int>(),
         };
         Enqueue(new InFlightBatch(batch, ServerTick, entityMarks, saves, completion));
         NoteEvictionFlush();
@@ -145,6 +146,11 @@ internal sealed partial class Room
         }
 
         _unsavedRemovals.InsertRange(0, flight.Batch.RemovedEntities);
+        if (_worldFlags is { } flags && flags.WorldId == flight.Batch.WorldId)
+        {
+            flags.ReturnUnsaved(flight.Batch.WorldFlags.Keys);
+        }
+
         EditLayerData.ReturnUnsaved(flight.Batch.EditOps);
         foreach (var save in flight.Saves)
         {

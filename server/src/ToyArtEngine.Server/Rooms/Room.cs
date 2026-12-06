@@ -105,7 +105,7 @@ internal sealed partial class Room
 
     /// <summary>
     /// One Tick, in this order: drain the inbox (every command in arrival order), expire grace windows,
-    /// the M10 Tick hooks (authority, gameplay, persistence; §5.5), build and enqueue Snapshots, bump
+    /// the M10 Tick hooks (authority, gameplay, the Gameplay Kit of M16, persistence; §5.5), build and enqueue Snapshots, bump
     /// the tick counter, and close the Room when it has been empty for <c>EmptyRoomTimeout</c>.
     /// </summary>
     /// <param name="serverTimeMs">The server's Unix ms for this Tick.</param>
@@ -127,6 +127,7 @@ internal sealed partial class Room
         ExpireGraceWindows(serverTimeMs);
         TickAuthority(serverTimeMs);
         TickGameplay(serverTimeMs);
+        TickKit(serverTimeMs);
         TickPersistence(serverTimeMs);
         TickCritical(serverTimeMs);
         TickOpenWorld(serverTimeMs);
@@ -565,6 +566,7 @@ internal sealed partial class Room
         ResumeGuests(member, resumed.Client);
         OnMemberResumedCritical(member, nowMs);
         OnMemberResumedOpenWorld(member, nowMs);
+        SendKitState(member); // Flags and running World Transformations it may have missed (M16 §18.2).
         ResumeLevelFlow(member, nowMs); // It missed the LevelChange or its LevelStart while it was away (§11.1).
     }
 

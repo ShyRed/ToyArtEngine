@@ -20,8 +20,12 @@ internal sealed class PlayerGameplay
         Member = member;
         Inventory = inventory;
         Data = data;
+        Flags = new Kit.PlayerFlagStore(data, () => data.ThreadCheck?.Invoke());
         View = view(this);
     }
+
+    /// <summary>The Player Flags (M16 §18.4), kept in <see cref="Data"/>.</summary>
+    public Kit.PlayerFlagStore Flags { get; }
 
     /// <summary>The member.</summary>
     public RoomMember Member { get; }

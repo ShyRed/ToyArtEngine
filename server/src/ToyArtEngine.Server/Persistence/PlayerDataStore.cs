@@ -82,6 +82,35 @@ internal sealed class PlayerDataStore : IPlayerData
         Version++;
     }
 
+    /// <summary>
+    /// The entries whose key starts with <paramref name="prefix"/> (Player Flags use <c>flag.</c>, M16
+    /// §18.4), in key order. No thread check: the Room's own events read it during the Tick; the
+    /// Flags API checks the thread itself.
+    /// </summary>
+    /// <param name="prefix">The key prefix.</param>
+    /// <returns>The keys and bytes.</returns>
+    public IReadOnlyList<KeyValuePair<string, byte[]>> EntriesStartingWith(string prefix)
+    {
+        ArgumentNullException.ThrowIfNull(prefix);
+        return [.. _entries.Where(entry => entry.Key.StartsWith(prefix, StringComparison.Ordinal)).OrderBy(entry => entry.Key, StringComparer.Ordinal)];
+    }
+
+    /// <summary>
+    /// Stores an engine-owned entry without the key length and entry limits of <see cref="Set{T}"/>
+    /// (Player Flags: <c>flag.</c> plus a 64-character name, with their own limit of 256); bumps
+    /// <see cref="Version"/>.
+    /// </summary>
+    /// <param name="key">The key.</param>
+    /// <param name="bytes">The encoded value.</param>
+    public void SetEngineEntry(string key, byte[] bytes)
+    {
+        ThreadCheck?.Invoke();
+        ArgumentException.ThrowIfNullOrEmpty(key);
+        ArgumentNullException.ThrowIfNull(bytes);
+        _entries[key] = bytes;
+        Version++;
+    }
+
     /// <inheritdoc/>
     public bool Remove(string key)
     {

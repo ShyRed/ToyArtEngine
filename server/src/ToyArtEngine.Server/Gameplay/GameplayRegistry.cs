@@ -23,6 +23,9 @@ internal sealed class GameplayRegistry
     /// <summary>Registered data tables.</summary>
     public List<DataTableRegistration> Tables { get; } = [];
 
+    /// <summary>Prefabs registered with <c>AddBuildable</c> (M16 §18.3) and their cost, by Prefab Asset ID.</summary>
+    public Dictionary<string, IReadOnlyList<(string ItemId, int Count)>> Buildables { get; } = new(StringComparer.Ordinal);
+
     /// <summary>The registry of <paramref name="builder"/>'s services (added by <c>GameplayServices.Add</c>).</summary>
     /// <param name="builder">The engine builder.</param>
     /// <returns>The registry.</returns>

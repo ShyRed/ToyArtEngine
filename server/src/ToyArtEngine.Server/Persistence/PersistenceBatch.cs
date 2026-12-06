@@ -39,8 +39,11 @@ internal sealed record PersistenceBatch(
     /// </summary>
     public bool StrictEditSeqs { get; init; }
 
+    /// <summary>World-scope Flags of <see cref="WorldId"/> that changed since the last batch, by name (<c>world_flags</c> upserts, M16 §18.4).</summary>
+    public IReadOnlyDictionary<string, int> WorldFlags { get; init; } = new Dictionary<string, int>(StringComparer.Ordinal);
+
     /// <summary>True when the batch holds nothing to write.</summary>
-    public bool IsEmpty => Entities.Count == 0 && RemovedEntities.Count == 0 && EditOps.Count == 0 && Saves.Count == 0 && Compactions.Count == 0;
+    public bool IsEmpty => Entities.Count == 0 && RemovedEntities.Count == 0 && EditOps.Count == 0 && Saves.Count == 0 && Compactions.Count == 0 && WorldFlags.Count == 0;
 
     /// <summary>A new process-unique batch id.</summary>
     /// <returns>The id.</returns>

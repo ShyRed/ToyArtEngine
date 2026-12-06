@@ -49,6 +49,18 @@ internal sealed record LevelInfo(
     /// </summary>
     public string DocumentRevision { get; init; } = "";
 
+    /// <summary>The Level entries with a readable <c>spawner</c> (M16 §18.4), in document order.</summary>
+    public IReadOnlyList<SpawnerInfo> Spawners { get; init; } = [];
+
+    /// <summary>The TAE8977 messages of <c>spawner</c> entries the server could not read (each Spawner is skipped).</summary>
+    public IReadOnlyList<string> SpawnerProblems { get; init; } = [];
+
+    /// <summary>The <c>collectible</c> of each Level entry (merged over its Prefab root), by Stable ID (M16 §18.3).</summary>
+    public IReadOnlyDictionary<string, CollectibleInfo> Collectibles { get; init; } = new Dictionary<string, CollectibleInfo>(StringComparer.Ordinal);
+
+    /// <summary>The <c>collectible</c> of each Prefab root read with the Level (null: none), by Prefab (M16 §18.3).</summary>
+    public IReadOnlyDictionary<string, CollectibleInfo?> PrefabCollectibles { get; init; } = new Dictionary<string, CollectibleInfo?>(StringComparer.Ordinal);
+
     /// <summary>The spawn point name when the Level names none.</summary>
     public const string DefaultSpawnPointName = "default";
 
@@ -93,6 +105,14 @@ internal interface ILevelCatalog
     /// <param name="prefab">The Prefab's Asset ID.</param>
     /// <returns>The settings, or null.</returns>
     NetworkedSettings? PrefabNetworking(string prefab) => null;
+
+    /// <summary>
+    /// The <c>collectible</c> of a Prefab's root, or null when it has none or cannot be read: a
+    /// <c>PickUp</c> of an Entity that is not a Level entry reads it (M16 §18.3).
+    /// </summary>
+    /// <param name="prefab">The Prefab's Asset ID.</param>
+    /// <returns>The collectible, or null.</returns>
+    CollectibleInfo? PrefabCollectible(string prefab) => null;
 }
 
 /// <summary>The catalog until the Project content reader is wired: every Level is a code Level.</summary>

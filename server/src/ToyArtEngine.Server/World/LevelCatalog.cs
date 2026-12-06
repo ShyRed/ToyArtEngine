@@ -95,6 +95,13 @@ internal sealed class LevelCatalog : ILevelCatalog
         return root is { Networked.Present: true } data ? data.Networked.ToSettings() : null;
     }
 
+    /// <inheritdoc/>
+    public CollectibleInfo? PrefabCollectible(string prefab)
+    {
+        ArgumentNullException.ThrowIfNull(prefab);
+        return new LevelDocumentParser(_content).PrefabRoot(prefab, 0)?.Collectible.ToInfo();
+    }
+
     private bool StillCurrent(IReadOnlyDictionary<string, string> revisions, string levelKey, string levelRevision)
     {
         foreach (var (assetId, revision) in revisions)

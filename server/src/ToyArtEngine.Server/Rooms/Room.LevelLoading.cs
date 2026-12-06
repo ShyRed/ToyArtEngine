@@ -43,7 +43,7 @@ internal sealed partial class Room
 
         var worldId = WorldIdOf(info);
         Pin = CapturePin(info); // M13 §11.6: before anything generates; read here, off the Room thread.
-        var world = HostsOpenWorld ? Task.FromResult(OpenWorldStartWorld(worldId)) : LoadWorldAsync(worldId); // Open Worlds load per Chunk (§11.2).
+        var world = HostsOpenWorld ? LoadOpenWorldStartAsync(worldId) : LoadWorldAsync(worldId); // Open Worlds load per Chunk (§11.2).
         var critical = LoadCriticalAsync(info, worldId); // M12 §10.1: before the first Tick of the Level.
         _ = Task.WhenAll(world, critical).ContinueWith(
             _ => Post(new LevelLoadedCommand(level, LevelChangeReason.Change, WithEditPrefabs(info, world.Result.World), worldId, world.Result.World, world.Result.Failed, null, Critical: critical.Result)),
@@ -135,6 +135,29 @@ internal sealed partial class Room
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
             AuthorityLog.LoadFailed(_logger, exception, ToyArtErrorCodes.PersistenceLoadFailed, Id, ServerErrors.PersistenceLoadFailed("The Game World " + worldId, exception.Message).What);
+            return (null, true);
+        }
+    }
+
+    /// <summary>
+    /// The Game World an Open World Room starts with: no Chunks yet (they load one by one, M13 §11.2),
+    /// but its world-scope Flags (M16 §18.4). A failed Flag load runs the World without writes.
+    /// </summary>
+    private async Task<(GameWorldData? World, bool Failed)> LoadOpenWorldStartAsync(string worldId)
+    {
+        var (world, failed) = OpenWorldStartWorld(worldId);
+        if (world is null)
+        {
+            return (world, failed);
+        }
+
+        try
+        {
+            return (world with { Flags = await Services.Worlds.LoadFlagsAsync(worldId, CancellationToken.None).ConfigureAwait(false) }, false);
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            AuthorityLog.LoadFailed(_logger, exception, ToyArtErrorCodes.PersistenceLoadFailed, Id, ServerErrors.PersistenceLoadFailed("The Flags of Game World " + worldId, exception.Message).What);
             return (null, true);
         }
     }

@@ -101,6 +101,9 @@ internal sealed record RoomSettings
     /// <summary>Edit permission, quota, brush size and compaction (<c>ToyArt:OpenWorld</c>, M13 §13).</summary>
     public Gameplay.Internal.WorldEdits.WorldEditSettings WorldEdits { get; init; } = Gameplay.Internal.WorldEdits.WorldEditSettings.Default;
 
+    /// <summary>The Gameplay Kit's pickup tolerance, dialogue and build range in metres (<c>ToyArt:Gameplay</c>, M16 §18.3).</summary>
+    public Gameplay.Internal.Kit.KitSettings Kit { get; init; } = Gameplay.Internal.Kit.KitSettings.Default;
+
     /// <summary>The settings of <paramref name="options"/> (already validated at startup).</summary>
     /// <param name="options">The bound options.</param>
     /// <returns>The Room settings.</returns>
@@ -141,6 +144,7 @@ internal sealed record RoomSettings
             CriticalSpawnCharacterHeight = options.Generation.SpawnCharacterHeight,
             OpenWorld = OpenWorldRoomSettings.From(options),
             WorldEdits = Gameplay.Internal.WorldEdits.WorldEditSettings.From(options.OpenWorld),
+            Kit = Gameplay.Internal.Kit.KitSettings.From(options.Gameplay ?? new GameplayKitOptions()),
             Checks = new SanityCheckSettings
             {
                 MaxSpeed = validation.MaxSpeed,
