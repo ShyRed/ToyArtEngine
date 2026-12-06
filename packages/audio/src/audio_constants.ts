@@ -5,7 +5,7 @@
  * @module
  */
 
-import type { DuckRule, MixSnapshot, PlayBusName } from "./audio_types.ts";
+import type { DuckRule, MixSnapshot, MusicStats, PlayBusName } from "./audio_types.ts";
 
 /** Voice pool size (§6.2). */
 export const MAX_VOICES = 32;
@@ -126,4 +126,61 @@ export const BUS_REVERB_SEND: Readonly<Record<PlayBusName, number>> = Object.fre
   ambience: 0.5,
   ui: 0.3,
   music: 0,
+});
+
+// --- Music (M15 contract §4–§9) ---
+
+/** Notes and stem starts within this window of the audio clock are scheduled, s (§6.4). */
+export const MUSIC_LOOKAHEAD_S = 0.3;
+/** Interval of the scheduler timer while a score plays, ms (§6.4). */
+export const MUSIC_SCHEDULER_INTERVAL_MS = 25;
+/** A bar boundary must be at least this far ahead to take a change, s (§5.1). */
+export const MUSIC_SWITCH_MARGIN_S = 0.05;
+/** Delay of a score that starts while no music plays, s (§9.2). */
+export const MUSIC_START_DELAY_S = 0.1;
+/** Layer fade-in length, bars (§5.2). */
+export const LAYER_FADE_IN_BARS = 2;
+/** Layer fade-out length, bars (§5.2). */
+export const LAYER_FADE_OUT_BARS = 1;
+/** A layer that turned on stays on at least this many bars (§5.2). */
+export const LAYER_HOLD_BARS = 2;
+/** Fade of the old section's stems at a section switch, s (§5.3). */
+export const STEM_CUT_FADE_S = 0.02;
+/** Note slots (§6.4). */
+export const MUSIC_NOTE_SLOTS = 32;
+/** Note slots on Quality `low` (§6.4). */
+export const MUSIC_NOTE_SLOTS_LOW = 16;
+/** Semitones between Pitch Zones (§6.3). */
+export const NOTE_ZONE_SEMITONES = 3;
+/** Sample rate of rendered Pitch Zones, Hz (§6.3). */
+export const NOTE_SAMPLE_RATE = 24_000;
+/** Default release of sustain instruments, ms (§6.1). */
+export const DEFAULT_NOTE_RELEASE_MS = 80;
+/** Most buffers the note bank keeps before evicting zones of other scores (§6.3). */
+export const MUSIC_BANK_MAX_BUFFERS = 384;
+/** Most notes in one section of a score (§3.2). */
+export const MUSIC_MAX_NOTES_PER_SECTION = 8192;
+/** Most `musicBeat` events one Frame emits (§4.3). */
+export const MUSIC_MAX_BEATS_PER_FRAME = 8;
+/** A beat timer is armed this long before the heard beat, ms (§4.4). */
+export const BEAT_TIMER_LEAD_MS = 1;
+/** Exit hysteresis of Music Zones, m (§10). */
+export const MUSIC_ZONE_HYSTERESIS_M = 0.5;
+/** Most notes a MIDI file may hold (§8.3). */
+export const MIDI_MAX_NOTES = 20_000;
+/** Largest MIDI file, bytes (§8.3). */
+export const MIDI_MAX_BYTES = 1024 * 1024;
+
+/** Music stats while nothing plays (before the runtime, headless). */
+export const EMPTY_MUSIC_STATS: MusicStats = Object.freeze({
+  source: "none",
+  score: null,
+  section: null,
+  intensity: 0,
+  notes: 0,
+  scheduled: 0,
+  late: 0,
+  missed: 0,
+  stolen: 0,
+  bankBuffers: 0,
 });

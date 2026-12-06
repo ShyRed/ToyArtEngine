@@ -6,6 +6,16 @@
  * @module
  */
 
+import type { MusicScore, MusicStyle, ToyInstrument } from "@toyart/procgen";
+import type {
+  MidiPlayOptions,
+  MusicClockApi,
+  MusicLayerInfo,
+  MusicPrepareTarget,
+  MusicScoreOptions,
+  MusicStyleOptions,
+} from "../audio_api.ts";
+import { NO_LAYERS, notYet, STUB_MUSIC_CLOCK } from "../music/music_api_stub.ts";
 import type { SfxPreset, SfxVariation } from "@toyart/procgen";
 import type { MusicApi, MusicPlayOptions } from "../audio_api.ts";
 import { audioErrors } from "../audio_errors.ts";
@@ -56,6 +66,45 @@ export class FacadeMusic implements MusicApi {
     const pending = this.#pending;
     this.#pending = null;
     if (pending) runtime.music.play(pending.track, pending.options);
+  }
+
+  // --- M15 members: seed stubs (M15 §15.1), implemented by stream B1 ---
+  /** Intensity target 0..1. */
+  intensity = 0;
+  readonly section: string | null = null;
+  readonly score: string | null = null;
+  readonly clock: MusicClockApi = STUB_MUSIC_CLOCK;
+  playScore(_score: MusicScore | string, _options?: MusicScoreOptions): void {
+    notYet("playScore");
+  }
+  playStyle(_style?: string, _options?: MusicStyleOptions): void {
+    notYet("playStyle");
+  }
+  playMidi(_midi: string | Uint8Array, _options?: MidiPlayOptions): void {
+    notYet("playMidi");
+  }
+  prepare(_music: MusicPrepareTarget): Promise<void> {
+    return Promise.reject(
+      new Error("game.audio.music.prepare: not implemented yet (M15 stream B1)"),
+    );
+  }
+  defineScore(_score: MusicScore): void {
+    notYet("defineScore");
+  }
+  defineStyle(_style: MusicStyle): void {
+    notYet("defineStyle");
+  }
+  defineInstrument(_instrument: ToyInstrument): void {
+    notYet("defineInstrument");
+  }
+  setSection(_name: string): void {
+    notYet("setSection");
+  }
+  setLayer(_name: string, _on: boolean | null): void {
+    notYet("setLayer");
+  }
+  layers(): readonly MusicLayerInfo[] {
+    return NO_LAYERS;
   }
 }
 

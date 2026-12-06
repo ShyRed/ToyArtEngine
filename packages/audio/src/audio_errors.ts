@@ -58,6 +58,45 @@ export const audioErrorTemplates = {
     why: (p) => `It must be ${p.expected}.`,
     fix: (p) => `Pass ${p.expected}, or leave the option out.`,
   }),
+  unknownMusic: errorTemplate<
+    { kind: string; name: string; candidates: readonly string[] }
+  >()({
+    code: "TAE9810",
+    title: "Unknown Music Style, score, section or Toy Instrument",
+    level: "warn",
+    what: (p) => `No ${p.kind} is named "${p.name}"; it is skipped.`,
+    why: (p) =>
+      `Shipped and Game music data are known by name: Music Styles (cozy-village, bouncy-meadow), Toy Instruments, defined scores and the sections of the current score.${
+        hint(p.candidates)
+      }`,
+    fix: () =>
+      "Fix the name, or define it first (createGame({ audio: { musicStyles, musicInstruments, musicScores } }), defineProject or game.audio.music.define*).",
+  }),
+  stemTooShort: errorTemplate<
+    { stem: string; section: string; stemS: number; sectionS: number }
+  >()({
+    code: "TAE9812",
+    title: "Stem shorter than its Music Section",
+    level: "warn",
+    what: (p) =>
+      `Stem ${p.stem} is ${p.stemS.toFixed(3)} s, section "${p.section}" is ${
+        p.sectionS.toFixed(3)
+      } s; the rest is silence.`,
+    why: () =>
+      "Stems loop with their section so all layers stay in phase; a shorter file leaves a gap before each loop.",
+    fix: () =>
+      "Export every stem of a section at the section length (bars × beats per bar × 60 / bpm), or shorten the section.",
+  }),
+  notAMidiAsset: errorTemplate<{ ref: string }>()({
+    code: "TAE9813",
+    title: "Not a MIDI Asset",
+    level: "error",
+    what: (p) => `game.audio.music.playMidi("${p.ref}").`,
+    why: () =>
+      'playMidi plays a midi Asset ("midi.<name>", a .mid file in the Content Folder) or the bytes of a Standard MIDI File.',
+    fix: () =>
+      "Import the file as content/source/**.mid and pass its Asset ID, or pass a Uint8Array of the file.",
+  }),
 } as const;
 
 /** Typed factories for every audio error. */

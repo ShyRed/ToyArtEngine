@@ -50,6 +50,16 @@ export const audioRuntimeErrorTemplates = {
     fix: () =>
       "Serve the page over HTTPS or localhost and allow 'self' scripts; or pass audio: { synthWorklet: false } to silence this.",
   }),
+  invalidMidi: errorTemplate<{ source: string; reason: string; offset: number }>()({
+    code: "TAE9811",
+    title: "Invalid MIDI file",
+    level: "error",
+    what: (p) => `${p.source}: ${p.reason} (byte ${p.offset}).`,
+    why: () =>
+      "The MIDI loader reads Standard MIDI Files of format 0 or 1 with a PPQ division, up to 1 MiB and 20 000 notes.",
+    fix: () =>
+      "Export the file again as a Standard MIDI File (format 0 or 1, ticks per quarter note) from your editor.",
+  }),
 } as const;
 
 /** Typed factories for the runtime's audio errors. */

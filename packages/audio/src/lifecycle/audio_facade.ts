@@ -8,7 +8,12 @@
  */
 
 import { getLogger, type Logger, type World } from "@toyart/core";
-import { MAX_VOICES, MAX_VOICES_LIMIT, PENDING_SOUND_SLOT } from "../audio_constants.ts";
+import {
+  EMPTY_MUSIC_STATS,
+  MAX_VOICES,
+  MAX_VOICES_LIMIT,
+  PENDING_SOUND_SLOT,
+} from "../audio_constants.ts";
 import type { AudioApi, AudioOptions } from "../audio_api.ts";
 import { audioErrors } from "../audio_errors.ts";
 import {
@@ -267,6 +272,7 @@ export class AudioFacade implements AudioResource {
       sfxWorklet: false,
       reverb: "feel",
       snapshot: this.mixer.snapshot,
+      music: EMPTY_MUSIC_STATS,
     };
   }
 

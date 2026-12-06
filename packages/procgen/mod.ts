@@ -85,6 +85,25 @@ export type {
   SfxVariation,
   SfxWave,
 } from "./src/sfx/sfx_types.ts";
+export type {
+  DrumPiece,
+  DrumToyInstrument,
+  MotifNote,
+  MusicLayerName,
+  MusicLayerSpec,
+  MusicNote,
+  MusicScore,
+  MusicSectionSpec,
+  MusicSong,
+  MusicStyle,
+  MusicTempoChange,
+  NoteName,
+  PitchedToyInstrument,
+  ScaleName,
+  SongOverrides,
+  StyleLayer,
+  ToyInstrument,
+} from "./src/music/music_types.ts";
 export type { GeneratedMesh, MeshBounds, MeshData, MeshSocket } from "./src/mesh/mesh_data.ts";
 export type { MeshTransform } from "./src/mesh/mesh_builder.ts";
 export type { StaticMergeItem } from "./src/mesh/static_merge.ts";

@@ -11,7 +11,7 @@
 
 import { getLogger, isToyArtError, type Logger, type Query, type World } from "@toyart/core";
 import { onClipDisposed } from "../assets/audio_loader.ts";
-import { MAX_VOICES, MAX_VOICES_LOW } from "../audio_constants.ts";
+import { EMPTY_MUSIC_STATS, MAX_VOICES, MAX_VOICES_LOW } from "../audio_constants.ts";
 import type { CaptionCue, PlayBusName, PlayOptions, SoundId, SoundRef } from "../audio_types.ts";
 import { createMixer, type Mixer } from "../mixer/mixer.ts";
 import { MusicPlayer } from "../music/music_player.ts";
@@ -229,6 +229,8 @@ export class AudioRuntime implements AudioRuntimeHandle, AudioRuntimeCore {
       sfxWorklet: this.#sources.sfxWorklet,
       reverb: this.#sources.reverbName,
       snapshot: this.mixer.snapshot,
+      // Seed (M15 §15.1): stream B1 reports the conductor's counters.
+      music: EMPTY_MUSIC_STATS,
     };
   }
 

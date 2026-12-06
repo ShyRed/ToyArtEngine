@@ -40,10 +40,35 @@ export type {
   AudioLifecycleEnvironment,
   AudioOptions,
   BusControl,
+  MidiPlayOptions,
   MixerApi,
   MusicApi,
+  MusicBeatEvent,
+  MusicClockApi,
+  MusicLayerInfo,
   MusicPlayOptions,
+  MusicPrepareTarget,
+  MusicScoreOptions,
+  MusicSectionEvent,
+  MusicStyleOptions,
 } from "./src/audio_api.ts";
+export type { MusicStats } from "./src/audio_types.ts";
+export { createMusicTime, MUSIC_TIME_RESOURCE, type MusicTime } from "./src/music/music_time.ts";
+export type { MidiNote, MidiScoreOptions, MidiSong, MidiTempo } from "./src/midi/midi_types.ts";
+export type {
+  DrumPiece,
+  DrumToyInstrument,
+  MusicLayerName,
+  MusicLayerSpec,
+  MusicNote,
+  MusicScore,
+  MusicSectionSpec,
+  MusicSong,
+  MusicStyle,
+  MusicTempoChange,
+  PitchedToyInstrument,
+  ToyInstrument,
+} from "@toyart/procgen";
 export type {
   BedChannel,
   ContactImpactEvent,
