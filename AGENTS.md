@@ -2,7 +2,17 @@
 
 ToyArtEngine is a web game engine for 3D and 2.5D games with a handcrafted **toy art** look:
 TypeScript client engine (Deno, three.js WebGPU, Rapier) plus a C# .NET 11 Native AOT server
-(ASP.NET Core, SQLite). Status: pre-alpha, milestone M15 "Procedural Music" (one Music
+(ASP.NET Core, SQLite). Status: pre-alpha, milestone M20 "Local Co-op" (two to four
+Local Players on one device, each with their own Input and exclusive devices, slot 0 being the
+`input` Resource and slots 1–3 coming from the lazy `@toyart/input/local` driver, read through
+`playerInput.slot`; drop-in join on an unused device, Device Loss with `pausePlayer` or
+`pauseGame`, Menu Owners; the Group Camera `groupCamera` with the pure `frameGroup`, framing from
+Tick state as the `groupFraming` Resource and the `push`/`catchUp` Keep-in-Frame Rules at its
+zoom-out limit; a Character per slot with Player 1's Level patches, `respawnNearGroup`, Player
+Colours, corner HUD panels, badges, off-screen arrows and rumble per pad; Input Recording format 2
+with one stream per Player; protocol v5 guest seats of one connection counted against Room limits,
+with no Save; `game.localPlayers`, `__toyart.localPlayers` and `coop.*` console commands; the
+sandbox co-op yard; guide `docs/local-coop.md`) on top of M15 "Procedural Music" (one Music
 Score model for stems, procedural songs and MIDI files: six Music Layers chosen by intensity and
 Music Sections, both changing only on bar boundaries; the seeded sequencer `generateSong` in the
 lazy `@toyart/procgen/music` with the Music Styles `cozy-village` and `bouncy-meadow` and Motifs
@@ -54,12 +64,12 @@ shared clock, prediction of the own Player Character, resume after a drop, `game
 auto-join and connection Screens, the F2 Network panel, `deno task dev --clients N`), M08
 "Editor v1", M07 "First Game Template", M06 "Server Foundations", M05 "UI Layer", M04 "Assets, Levels and Animation", M03 "Style System v1", M02
 "Physics and Character Controllers" and M01 "Hello Toy World". Binding API contracts:
-`docs/architecture/m15-runtime-api.md`, `docs/architecture/m14-runtime-api.md`, `docs/architecture/m13-runtime-api.md`, `docs/architecture/m12-runtime-api.md`, `docs/architecture/m11-runtime-api.md`, `docs/architecture/m10-runtime-api.md`, `docs/architecture/m09-runtime-api.md`,
+`docs/architecture/m20-runtime-api.md`, `docs/architecture/m15-runtime-api.md`, `docs/architecture/m14-runtime-api.md`, `docs/architecture/m13-runtime-api.md`, `docs/architecture/m12-runtime-api.md`, `docs/architecture/m11-runtime-api.md`, `docs/architecture/m10-runtime-api.md`, `docs/architecture/m09-runtime-api.md`,
 `docs/architecture/m08-runtime-api.md`, `docs/architecture/m07-runtime-api.md`,
 `docs/architecture/m06-runtime-api.md`, `docs/architecture/m05-runtime-api.md`,
 `docs/architecture/m04-runtime-api.md`, `docs/architecture/m03-runtime-api.md`,
 `docs/architecture/m02-runtime-api.md` and `docs/architecture/m01-runtime-api.md`; where they
-disagree, M15 wins, then M14, then M13, then M12, then M11, then M10, then M09, then M08, then M07, then M06, then M05, then M04, then M03, then M02.
+disagree, M20 wins, then M15, then M14, then M13, then M12, then M11, then M10, then M09, then M08, then M07, then M06, then M05, then M04, then M03, then M02.
 
 Readable code and an API that humans and AI agents can both use without guessing are the top goals.
 
@@ -68,7 +78,7 @@ Readable code and an API that humans and AI agents can both use without guessing
 | Path                                                  | What lives there                                                                                                                               |
 | ----------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
 | `packages/<name>/`                                    | TS engine packages `@toyart/<name>` (`mod.ts` = public API, `src/` = internals)                                                                |
-| `packages/engine/`                                    | Umbrella package: `createGame()` and the public re-exports                                                                                     |
+| `packages/engine/`                                    | Umbrella package: `createGame()`, the public re-exports, local co-op glue in `src/local_coop/` (guide `docs/local-coop.md`)                    |
 | `packages/physics/`                                   | `@toyart/physics`: Rapier bodies, colliders, queries, events, Character Controllers                                                            |
 | `packages/style/`                                     | `@toyart/style`: Style Presets (`presets/*.style.json`), Style Vector, blends, layers, zones                                                   |
 | `packages/audio/`                                     | `@toyart/audio`: `game.audio`, mixer, Buses, voices, spatial sound, music, SFX render, zones, impacts; guides `docs/audio.md`, `docs/music.md` |
