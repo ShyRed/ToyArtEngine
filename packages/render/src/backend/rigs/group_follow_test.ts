@@ -126,22 +126,80 @@ Deno.test("group follow: the smoothed distance pulls out faster than it pushes i
 Deno.test("group follow: the centre is damped toward the group, a snap jumps", () => {
   const { sim, world, frame, follow } = setup();
   const a = spawnPlayer(world, 0, 0);
+  spawnPlayer(world, 0, 1);
   world.flush();
   follow.apply(frame, "threeQuarter", NOTHING_DRAWN);
-  moveTo(a, 2);
+  moveTo(a, 4);
   frame.snap = false;
   follow.apply(frame, "threeQuarter", NOTHING_DRAWN);
   const expected = 2 * (1 - Math.exp(-GROUP_CAMERA_DEFAULTS.centreLambda / 60));
   assertAlmostEquals(frame.followed.x, expected, 1e-9);
+  assertEquals(frame.followedId, null);
   frame.snap = true;
   follow.apply(frame, "threeQuarter", NOTHING_DRAWN);
   assertEquals(frame.followed.x, 2);
   sim.dispose();
 });
 
+Deno.test("group follow: one target is followed like camera.follow (no damping, no group distance)", () => {
+  const { sim, world, frame, follow } = setup();
+  const a = spawnPlayer(world, 0, 0);
+  world.flush();
+  follow.apply(frame, "threeQuarter", NOTHING_DRAWN);
+  moveTo(a, 2);
+  frame.snap = false;
+  assert(follow.apply(frame, "threeQuarter", NOTHING_DRAWN));
+  assertEquals([frame.followed.x, frame.followedId, frame.groupDistance], [2, a.id, 0]);
+  const b = spawnPlayer(world, 2, 1);
+  world.flush();
+  moveTo(b, 6);
+  follow.apply(frame, "threeQuarter", NOTHING_DRAWN);
+  const expected = 2 + 2 * (1 - Math.exp(-GROUP_CAMERA_DEFAULTS.centreLambda / 60));
+  assertAlmostEquals(frame.followed.x, expected, 1e-9, "a second Player damps from the first");
+  sim.dispose();
+});
+
+Deno.test("group follow: one Player on a sideScroller keeps the follow framing across a jump", () => {
+  const style = setup();
+  const player = spawnPlayer(style.world, 0, 0);
+  style.world.flush();
+  let grounded = true;
+  const physics = {
+    castSphere: () => null,
+    grounded: (id: EntityId) => (id === player.id ? grounded : undefined),
+    groundY: (id: EntityId) => (id === player.id ? 0 : undefined),
+    groundBelow: () => null,
+  };
+  const groupRig = new SideScrollerRig();
+  const plainRig = new SideScrollerRig();
+  const groupPose = createRigPose();
+  const plainPose = createRigPose();
+  const plain: RigFrame = { ...style.frame, followed: vec3.create(), physics };
+  const group: RigFrame = { ...style.frame, followed: vec3.create(), physics };
+  for (let index = 0; index < 90; index++) {
+    const y = index >= 10 && index < 50 ? Math.sin(((index - 10) / 40) * Math.PI) * 3 : 0;
+    grounded = y === 0;
+    player.transform!.position.y = y;
+    player.transform!.position.x = index * 0.1;
+    plain.snap = group.snap = index === 0;
+    vec3.copy(plain.followed, player.transform!.position);
+    plain.followedId = player.id;
+    vec3.set(group.followed, 0, 0, 0);
+    group.followedId = null;
+    style.follow.apply(group, "sideScroller", NOTHING_DRAWN);
+    plainRig.update(plain, plainPose);
+    groupRig.update(group, groupPose);
+    assertAlmostEquals(groupPose.target.y, plainPose.target.y, 1e-9, `Frame ${index}`);
+    assertAlmostEquals(groupPose.target.x, plainPose.target.x, 1e-9, `Frame ${index}`);
+    assertAlmostEquals(groupPose.distance, plainPose.distance, 1e-9, `Frame ${index}`);
+  }
+  style.sim.dispose();
+});
+
 Deno.test("group follow: a published Tick framing is the goal; withdrawn, render frames by itself", () => {
   const { sim, world, frame, follow } = setup();
-  spawnPlayer(world, 0, 0);
+  spawnPlayer(world, -1, 0);
+  spawnPlayer(world, 1, 1);
   world.flush();
   const published = world.resource("groupFraming");
   assertEquals(published.tick, null, "nothing is published by default");

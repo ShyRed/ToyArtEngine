@@ -19,6 +19,11 @@
  * 5. The rig frame's followed point becomes the smoothed centre (no followed Entity) and its
  *    `groupDistance` the smoothed distance.
  *
+ * With exactly one target the rig follows that Entity as a plain `camera.follow` would (its drawn
+ * position, its id as the followed Entity, `groupDistance` 0, no centre damping), so a single
+ * Player sees the M01 framing (§8.2 rule 2), including the sideScroller's airborne ground hold.
+ * The smoothed state tracks that target, so a second Player joining damps from there.
+ *
  * Steady state allocates nothing: targets come from a pool that grows only with the target count.
  *
  * @module
@@ -55,6 +60,8 @@ const COMPANION_SLOT = 4;
 /** A pooled, mutable framing target. */
 interface PooledTarget {
   readonly position: Vec3;
+  /** The target Entity (followed directly when it is the only target). */
+  id: EntityId;
   weight: number;
   slot: number;
 }
@@ -110,7 +117,8 @@ export class GroupFollow {
 
   /**
    * Applies the Group Camera to `frame` for the resolved rig: true when it applies (the followed
-   * point and `groupDistance` were replaced), false otherwise (`groupDistance` is 0).
+   * point and `groupDistance` were replaced, or, with one target, the followed point and Entity
+   * became that target's), false otherwise (`groupDistance` is 0).
    */
   apply(frame: RigFrame, rigName: CameraRigName, drawn: DrawnPositions): boolean {
     frame.groupDistance = 0;
@@ -124,10 +132,12 @@ export class GroupFollow {
       }
       return this.#off();
     }
-    if (this.#collectTargets(drawn) === 0) return this.#off();
+    const count = this.#collectTargets(drawn);
+    if (count === 0) return this.#off();
 
     this.#fillView(frame, rigName);
     const view = this.#view;
+    if (count === 1) return this.#followAlone(frame, used.id);
     const settings = this.#settings;
     settings.minDistance = group.minDistance;
     // Two stores, not a ternary: mixing a stored and a computed number would box it (PERF-05).
@@ -165,6 +175,20 @@ export class GroupFollow {
     vec3.copy(this.centre, this.#saved.centre);
     this.distance = this.#saved.distance;
     this.#cameraId = this.#saved.cameraId;
+  }
+
+  /**
+   * One target: the rig follows it like `camera.follow` (M01 framing, `groupDistance` stays 0);
+   * the smoothed state jumps to it so a second target damps from the one-Player framing.
+   */
+  #followAlone(frame: RigFrame, cameraId: EntityId): true {
+    const target = this.#pool[0];
+    vec3.copy(frame.followed, target.position);
+    frame.followedId = target.id;
+    vec3.copy(this.centre, target.position);
+    this.distance = this.#view.baseDistance;
+    this.#cameraId = cameraId;
+    return true;
   }
 
   #off(): false {
@@ -268,9 +292,10 @@ export class GroupFollow {
     const index = this.#targetCount++;
     let target = this.#pool[index];
     if (target === undefined) {
-      target = { position: vec3.create(), weight: 1, slot: 0 };
+      target = { position: vec3.create(), id: entity.id, weight: 1, slot: 0 };
       this.#pool.push(target);
     }
+    target.id = entity.id;
     const slotPose = drawn.slotOf(entity.id);
     if (slotPose !== undefined) vec3.copy(target.position, slotPose.worldPosition);
     else if (entity.transform !== undefined) vec3.copy(target.position, entity.transform.position);
