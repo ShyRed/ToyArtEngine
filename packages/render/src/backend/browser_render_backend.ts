@@ -52,6 +52,7 @@ import type { ThreeModule, Vector2, WebGPURenderer } from "./three_types.ts";
 import { EditorSeams } from "./editor_seams.ts";
 import { updateModelLods } from "../lod/model_lod.ts";
 import { WaterRenderer } from "../water/water_renderer.ts";
+import { DecalHook } from "./decal_hook.ts";
 import type { GeneratedContent } from "./generated/generated_content.ts";
 import { EditorPicking } from "./editor_picking.ts";
 import { ThumbnailRenderer } from "./thumbnail_renderer.ts";
@@ -85,6 +86,8 @@ export class BrowserRenderBackend implements RenderBackend {
   #wireframe = false;
   /** Since M13: the `water` surfaces (REN-17, `water/water_renderer.ts`). */
   readonly #water: WaterRenderer;
+  /** Since M16: decals, whose renderer loads on the first decal Entity (`decal_hook.ts`). */
+  readonly #decals: DecalHook;
   /** Since M08: View Override, editor layer, hide/lock, selection outline (`editor_seams.ts`). */
   readonly editor: EditorSeams;
   /** Since M08: pick, pickRect and screenRay (`editor_picking.ts`). */
@@ -191,6 +194,15 @@ export class BrowserRenderBackend implements RenderBackend {
       skyColor: () => parts.sky.uniforms.horizon.value,
     });
     this.#water.start();
+    this.#decals = new DecalHook({
+      three,
+      world,
+      scene: parts.scene,
+      materials: parts.materials,
+      shared: parts.styleUniforms.shared,
+      materialClass: () => this.settings.materialClass,
+    });
+    this.#decals.start();
     this.#work.uploadStyle(world.resource("time").alpha);
     this.#stopWatching = [
       watchRendererLoss(renderer, options.canvas, backend),
@@ -277,6 +289,8 @@ export class BrowserRenderBackend implements RenderBackend {
       this.#world.resource("floatingOrigin").position,
       this.#quality.level,
     );
+    // M16 (REN-16): decal fades, limits and builds (despawns are Frame-phase commands).
+    this.#decals.update(this.#world.resource("floatingOrigin").position, this.#quality.level);
   }
 
   draw(): void {
@@ -465,6 +479,7 @@ export class BrowserRenderBackend implements RenderBackend {
     for (const stop of this.#stopWatching) stop();
     this.editor.dispose();
     this.#water.dispose();
+    this.#decals.dispose();
     this.pipeline.dispose();
     disposeBackendParts(this.#parts);
     disposeRenderer(this.#renderer);

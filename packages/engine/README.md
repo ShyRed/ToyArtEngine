@@ -432,6 +432,24 @@ Contract: [docs/architecture/m16-runtime-api.md](../../docs/architecture/m16-run
 - Allocation gates (PERF-05): `interaction_alloc_test.ts`, `magnet_alloc_test.ts`,
   `signals_alloc_test.ts`, `patrol_alloc_test.ts`.
 
+## Test World (M16)
+
+`createTestWorld()` from `@toyart/engine/testing` starts a headless Game for Game tests: the
+project's Plugins, Level Scripts and content folder (or `contentRoot`), the Game Seed 1,
+`onSystemError: "throw"` and `localPlayers` slots joined without devices.
+
+```ts
+const test = await createTestWorld({ project, level: "level.coop-yard", localPlayers: 2 });
+test.axis("move", 1, 0, 1); // Player 2 walks right
+test.press("jump", { ticks: 3 });
+test.stepSeconds(0.5);
+const hits = test.events("triggerEntered"); // payload copies since start
+await test.dispose();
+```
+
+`player(slot)` and `entity(stableId)` fail with TAE9042 when nothing matches. `step(n)` runs one
+Frame per Tick.
+
 ## Must NOT
 
 - Contain feature logic of its own; features live in the specific packages. The glue Systems only
