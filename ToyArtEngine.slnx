@@ -8,6 +8,7 @@
     <Project Path="server/src/ToyArtEngine.Server/ToyArtEngine.Server.csproj" />
     <Project Path="server/src/ToyArtEngine.Protocol/ToyArtEngine.Protocol.csproj" />
     <Project Path="server/src/ToyArtEngine.Client/ToyArtEngine.Client.csproj" />
+    <Project Path="server/src/ToyArtEngine.Testing/ToyArtEngine.Testing.csproj" />
   </Folder>
   <Folder Name="/hosts/">
     <Project Path="server/hosts/ToyArtEngine.DevHost/ToyArtEngine.DevHost.csproj" />

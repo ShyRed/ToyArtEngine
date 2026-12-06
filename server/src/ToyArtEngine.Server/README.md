@@ -353,7 +353,7 @@ writer below; handlers never touch SQLite themselves. The Game guide, with examp
 
 `Generation/Critical/` hosts Critical Generators: `ICriticalGenerator` (name, Generator Version,
 doc, data tag, `CriticalParamSpec` list, `Generate(CriticalGenerationContext)`), registered with
-`AddCriticalGenerator<T>()`; the built-ins `terrain@1`, `layout@1` and `placements@1` come with
+`AddCriticalGenerator<T>()`; the built-ins `terrain@1`, `layout@1`, `placements@1` and `walkable@1` come with
 `AddToyArtEngine`. `ICriticalDataProvider.GetAsync` runs a Level Recipe's critical steps for one
 Chunk on `ToyArt:Generation:Workers` background tasks, cached in `critical_data`; the Room loads the
 Level's Critical Data before its first Tick, sends `CriticalData` after `RoomJoined`, places Players
@@ -366,6 +366,13 @@ critical steps or a step id longer than 32 characters is TAE8944, a Generator na
 of at most 64 characters, and a Game error code longer than 16 characters travels as TAE8946 with
 the Game's code in the message. `GET /api/critical-generators` lists the catalog. Guide:
 [docs/critical-generators.md](../../../docs/critical-generators.md).
+
+`walkable@1` (M16, data tag 203) turns the earlier terrain, layout and placement outputs of a
+Recipe into Walkable Data: a grid per Chunk (`cellSizeMm`, default 500 mm, 128 cells per side)
+whose cells are 1 where the layout cell is walkable, the slope to each neighbour is at most
+`maxSlopeDeg` (an integer tangent table) and no proxy grown by `agentRadiusMm` stands within
+`clearanceMm` of the ground. Clients find paths over it; Rule Handlers ask
+`context.Critical.TryGetWalkable(x, z, out walkable)`.
 
 ## Open Worlds (M13)
 
