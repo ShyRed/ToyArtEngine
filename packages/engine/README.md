@@ -391,6 +391,29 @@ Contract: [docs/architecture/m20-runtime-api.md](../../docs/architecture/m20-run
   `framing()`); dev console: `coop.join`, `coop.leave`, `coop.list`. `replayRecording` installs
   the driver for recordings with Local Player streams.
 
+## Gameplay Kit: interaction, pickups, checkpoints, Signals, combat, enemies (M16)
+
+Contract: [docs/architecture/m16-runtime-api.md](../../docs/architecture/m16-runtime-api.md)
+§4–§8 and §12. The code lives in `src/kit/<feature>/`, one Plugin per feature
+(`<feature>_plugin.ts`, Systems named `kit<Feature>.<name>`).
+
+- `kitInteraction`: `focus` (postTick) fills the `interactionFocus` Resource per slot and emits
+  `interacted`; `prompts` (preRender, browser only) anchors `.toy-kit-prompt` elements with a
+  `<toy-glyph>` and the localized verb.
+- `kitPickups`: `magnet` (tick), `collect` (postTick, offline collect and local respawn) and
+  `news` (preTick: `PickUp` answers, rollback with a toast, another Player's `ItemPickedUp` VFX).
+- `kitCheckpoints`: `reach`, `respawn` (the Tick-timed fade-out, teleport, fade-in sequence) and
+  `fallOut` (respawners below `killPlaneY` never reach `engine.levelFellOut`); the `screenFade`
+  Resource, which the Level fade glue (`glue/level_fade.ts`) combines with `level.fade`.
+- `kitSignals`: the `signals` Resource; `evaluate` (postTick: plates, switches, timers, gates)
+  and `movers` (tick). A switch another client owns is flipped after `requestOwnership`.
+- `kitCombat`: `applyDamage` (sends `Damage` to the Owner of a Remote Copy), `damageInbox`
+  (preTick), `defeats` and `hitStop` (offline `time.hold("kit.hitStop")` for real milliseconds;
+  online squash and camera trauma).
+- `kitEnemies`: `patrol` (tick), `stomp` and `contact` (postTick).
+- Allocation gates (PERF-05): `interaction_alloc_test.ts`, `magnet_alloc_test.ts`,
+  `signals_alloc_test.ts`, `patrol_alloc_test.ts`.
+
 ## Must NOT
 
 - Contain feature logic of its own; features live in the specific packages. The glue Systems only
