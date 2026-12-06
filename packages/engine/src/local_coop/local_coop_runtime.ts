@@ -5,7 +5,8 @@
  *
  * - `TickFraming` + `KeepInFrame` (§8.5): the Group Camera's Tick framing, push, catch-up;
  * - `GroupPlacement` + `SlotSpawns` (§9.2, §9.3): Characters per slot, `respawnNearGroup`;
- * - `PlayerHud`, `OffscreenArrows`, `PlayerBadges`, `DeviceLostPrompts` (§4.4, §10.2–10.4);
+ * - `PlayerHud`, `OffscreenArrows`, `PlayerBadges`, `DeviceLostPrompts` (§4.4, §10.2–10.4), styled
+ *   by the co-op style sheet of `local_coop_css.ts`;
  * - `LocalCoopRoom` (§11.5): guest seats of the Game's realtime connection.
  *
  * The four engine Systems of §12.3 forward to {@link LocalCoopRuntimeImpl}'s methods.
@@ -20,6 +21,7 @@ import { realtimeGlueOf } from "../net/realtime_glue.ts";
 import { DeviceLostPrompts } from "./device_lost_prompt.ts";
 import { GroupPlacement } from "./group_placement.ts";
 import { KeepInFrame } from "./keep_in_frame.ts";
+import { mountLocalCoopCss } from "./local_coop_css.ts";
 import { LocalCoopRoom } from "./local_coop_room.ts";
 import type { LocalCoopContext, LocalCoopRuntime } from "./local_coop_types.ts";
 import { OffscreenArrows } from "./offscreen_arrows.ts";
@@ -42,6 +44,8 @@ export class LocalCoopRuntimeImpl implements LocalCoopRuntime {
   readonly prompts: DeviceLostPrompts;
   readonly room: LocalCoopRoom;
   readonly #context: LocalCoopContext;
+  /** Removes the co-op style sheet (a no-op without a ui document). */
+  readonly #unmountCss: () => void;
   /** `localPlayers.version` the presentation was last updated for (-1: never). */
   #seenVersion = -1;
 
@@ -68,6 +72,8 @@ export class LocalCoopRuntimeImpl implements LocalCoopRuntime {
     this.arrows = new OffscreenArrows(world, context.view);
     this.badges = new PlayerBadges(world);
     this.prompts = new DeviceLostPrompts(world, options.deviceLost);
+    const document = world.resource("ui").document;
+    this.#unmountCss = document === null ? () => {} : mountLocalCoopCss(document);
     this.room = new LocalCoopRoom(world, () => {
       const glue = realtimeGlueOf(world);
       return glue === undefined || glue.room.status === "offline" ? null : glue.client;
@@ -112,6 +118,7 @@ export class LocalCoopRuntimeImpl implements LocalCoopRuntime {
     this.prompts.dispose();
     this.framing.withdraw();
     this.driver.dispose();
+    this.#unmountCss();
   }
 }
 

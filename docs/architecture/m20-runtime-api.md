@@ -1022,6 +1022,12 @@ by default when two or more Players are joined (`localPlayers.arrows: false` tur
 A small "P<n>" chip in the Player colour anchored 0.4 m above each Local Player Character
 (`ui.anchor`) while two or more Players are joined (`localPlayers.badges: false` turns it off).
 
+- Implementation note (browser check): the HUD panel, number chip, badge, prompt and arrow are
+  styled by `LOCAL_COOP_CSS` (`packages/engine/src/local_coop/local_coop_css.ts`), one scoped
+  `<style data-toyart-local-coop>` that the lazy co-op runtime adds to the ui document and removes
+  on stop, so `BASE_CSS` and single-Player bundles are unchanged. Chips draw their number in
+  `--toy-color-panel` on the Player Colour (the §10.1 3:1 pair).
+
 ---
 
 ## 11. Several Players per connection (NET-31)
