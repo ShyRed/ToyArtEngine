@@ -647,6 +647,29 @@ pathFollower: {
 - Earlier steps are found by generator name in `ctx.Earlier` (whatever step ids the Recipe uses);
   with none of them every cell is walkable. Integer math only (ADR 0082).
 - `ICriticalWorld` gains `bool TryGetWalkable(double x, double z, out bool walkable)`.
+- Implementation note (C2): the generation context carries step ids, not generator names, so
+  `walkable@1` finds its inputs by the Critical Data type they hold (`TerrainData`, `LayoutData`,
+  `PlacementData`), in ordinal step id order (internal `CriticalGenerationContext.EarlierOfType`;
+  the ADR 0082 scan bans iterating `Earlier` directly). Every matching output must allow a cell.
+- Implementation note (C2): the grid has `ceil(64000 / cellSizeMm)` cells per side, so it covers
+  the whole Chunk (214 at 300 mm). A cell centre past the Chunk edge samples terrain clamped to the
+  edge and reads the layout as empty. Terrain heights at cell centres are bilinear
+  (`IntGeometry.SampleHeightMm`). The tangent table is `round(tan(d°) · 10⁶)` for d = 0..60
+  (`WalkableRules.TangentMicros`). A 4-neighbour pair with `|Δh| · 10⁶ > cellSizeMm · tan` blocks
+  both cells.
+- Implementation note (C2): proxy footprints are circles, as in M12's avoid circles
+  (`PlacementKind.Footprint`: sphere and capsule radius, half the box diagonal), grown by
+  `agentRadiusMm`. A cell centre strictly inside one blocks when the proxy reaches the band from
+  the ground to `clearanceMm` above it (`bottom < ground + clearance` and `top > ground`). Bottom
+  is the object's `yMm`; height is the box's y size, the sphere's diameter or the capsule height.
+  The ground is the first terrain output's cell height, else 0. Proxies of kind `none` never block.
+- Implementation note (C2): nine Golden Hash entries cover the four seeds, the three Chunks, empty
+  and non-empty params, and the chains terrain, layout, layout + terrain, terrain + placements,
+  layout + placements and terrain + layout + placements. `CriticalDataFormats` now registers
+  `WalkableData` in its static constructor (the seed had it only in the generated
+  `RegisterCriticalData`). The output validator checks `cells.length = width · depth`.
+  `OpenWorldCriticalWorld.TryGetWalkable` reads the walkable output as generated, so terrain
+  edits do not change it.
 
 ### 10.2 Nav in `@toyart/world` (`packages/world/src/nav/`, pure, three-free)
 
@@ -1366,6 +1389,14 @@ other critical outputs.
 
 - Implementation note (seed): the descriptor value is `WalkableDataDescriptor` (see §18.1); the
   engine `mod.ts` also exports the v6 payload types.
+- Implementation note (C2): `game.critical.walkable(chunk?)` returns a `CriticalWalkable`
+  (`chunk`, `stepId`, `cellSizeMm`, `width`, `depth`, `cells`) for the Level's Chunk, or for any
+  Chunk the `criticalData` store holds (an Open World's Active Chunks), ready for
+  `walkableGridFromCritical(data, data.chunk)`; undefined without a walkable output. Results are
+  cached per decoded Chunk, so `kit.nav` can compare by reference. It reads an output of kind
+  `walkable`, or a `game` output of tag 203. Until `@toyart/net` decodes tag 203 as a built-in
+  `walkable` output (requested at integration), the payload only decodes when a Game registers
+  `WalkableDataDescriptor` with `registerCriticalData`.
 
 ---
 
@@ -1449,6 +1480,29 @@ public sealed class FixturePlayer
 - `ToyArtEngine.Testing` references `ToyArtEngine.Server` (InternalsVisibleTo it); same
   `VersionPrefix`; packed by `dotnet pack` with the other four; no test-framework dependency (it
   works with any runner).
+- Implementation note (C2): the fixture composes `AddToyArtEngine` plus the Game's registrations
+  on a slim `WebApplication` builder that is built but never started (the Game's `Program.cs`
+  calls work unchanged). `RoomManager` is replaced by one without tick loops; only the persistence
+  writer and the critical generation workers start. `StartAsync` runs the migrations and
+  `GameplayServices.Validate`, so TAE8925 throws there as at a host's startup. Storage
+  (`Persistence = true` included) is a temp-file SQLite database in a temp folder deleted on
+  dispose, not `:memory:`: the engine opens one connection per operation, and each `:memory:`
+  connection would get its own empty database. Engine logging is off.
+- Implementation note (C2): the Room opens with the first `Join`; `Room` throws
+  InvalidOperationException before it and `ServerTick` is 0. Later joins use `JoinRoom` with that
+  Room's id. `Join` ticks until `RoomJoined` arrives (one Tick without off-thread loads, at most
+  10 s of wall time), reports the RTT and ticks once more to place the Character at
+  `RoomJoined.Spawn`. `NowMs` is `RoomFixture.StartTimeMs` (1000) + Ticks · 1000 / `TickRateHz`.
+  `CallAsync` ticks until the result arrives and throws TimeoutException for a dropped call;
+  `MoveTo` and `Disconnect` tick once; setting `RttMs` posts the report for the next Tick.
+  `GenerateAsync` uses the Level Recipe's seed and overrides (another Recipe name gets that seed,
+  or 0, and no overrides) and world id "". Additions to the signatures: `RoomFixture.Services`,
+  `RoomFixture.StartTimeMs`, `FixturePlayer.CharacterNetId` and `FixturePlayer.Connected`.
+- Implementation note (C2): the tests live in
+  `server/tests/ToyArtEngine.Server.Tests/Testing/`, so `ToyArtEngine.Server.Tests.csproj` gains a
+  `ProjectReference` to `ToyArtEngine.Testing`. The test packages were already pinned in
+  `Directory.Packages.props` (`xunit.v3` 4.0.3, `Microsoft.NET.Test.Sdk` 18.12.0,
+  `xunit.runner.visualstudio` 4.0.1).
 
 ### 19.3 Templates
 

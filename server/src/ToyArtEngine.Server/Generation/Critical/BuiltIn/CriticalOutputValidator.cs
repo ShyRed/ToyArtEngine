@@ -6,7 +6,7 @@ namespace ToyArtEngine.Server.Generation.Critical.BuiltIn;
 
 /// <summary>
 /// Checks Critical Data before it is cached or sent (PROC-24, M12 contract §8.4). Payloads of the
-/// built-in tags (200 terrain, 201 layout, 202 placements) are checked in full; every payload is
+/// built-in tags (200 terrain, 201 layout, 202 placements, 203 walkable) are checked in full; every payload is
 /// size-checked. A failure is TAE8945: a Generator bug.
 /// </summary>
 internal static class CriticalOutputValidator
@@ -70,6 +70,9 @@ internal static class CriticalOutputValidator
                 break;
             case PlacementData placements:
                 CheckPlacements(placements, layout, problems);
+                break;
+            case WalkableData walkable:
+                CheckWalkable(walkable, problems);
                 break;
         }
 
@@ -168,6 +171,19 @@ internal static class CriticalOutputValidator
             {
                 problems.Add(Text($"the proxy of object {item.Id} overlaps a wall cell"));
             }
+        }
+    }
+
+    private static void CheckWalkable(WalkableData walkable, List<string> problems)
+    {
+        if (walkable.CellSizeMm < 1 || walkable.Width < 1 || walkable.Depth < 1)
+        {
+            problems.Add(Text($"walkable grid {walkable.Width} × {walkable.Depth} with {walkable.CellSizeMm} mm cells is empty"));
+        }
+
+        if (walkable.Cells.Length != (long)walkable.Width * walkable.Depth)
+        {
+            problems.Add(Text($"cells has {walkable.Cells.Length} bytes, width · depth is {(long)walkable.Width * walkable.Depth}"));
         }
     }
 

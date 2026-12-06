@@ -54,4 +54,13 @@ public sealed class CriticalGenerationContext
 
     /// <summary>Cancelled when the request is superseded (live editing) or the server stops.</summary>
     public CancellationToken Cancellation { get; }
+
+    /// <summary>
+    /// The earlier outputs whose data is a <typeparamref name="T"/>, in ordinal step id order, so the
+    /// result never depends on dictionary order (ADR 0082). <c>walkable@1</c> finds its inputs this way.
+    /// </summary>
+    /// <typeparam name="T">The Critical Data type.</typeparam>
+    /// <returns>The matching outputs' data.</returns>
+    internal IReadOnlyList<T> EarlierOfType<T>() where T : class =>
+        [.. Earlier.OrderBy(pair => pair.Key, StringComparer.Ordinal).Select(pair => pair.Value.Data).OfType<T>()];
 }

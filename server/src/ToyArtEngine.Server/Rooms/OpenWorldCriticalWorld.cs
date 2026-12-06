@@ -52,6 +52,14 @@ internal sealed class OpenWorldCriticalWorld(Room room) : ICriticalWorld
         return Slot(x, z) is { World: { } world } && world.TryGetLayoutCell(x, z, out cell);
     }
 
+    /// <inheritdoc/>
+    /// <remarks>Reads the Walkable Data of the Active Chunk at x, z as generated; terrain edits do not change it.</remarks>
+    public bool TryGetWalkable(double x, double z, out bool walkable)
+    {
+        walkable = false;
+        return Slot(x, z) is { World: { } world } && world.TryGetWalkable(x, z, out walkable);
+    }
+
     private ChunkSlot? Slot(double x, double z)
     {
         if (!double.IsFinite(x) || !double.IsFinite(z) || Math.Abs(x) >= (double)ChunkKey.Limit * ChunkKey.ChunkSizeM || Math.Abs(z) >= (double)ChunkKey.Limit * ChunkKey.ChunkSizeM)

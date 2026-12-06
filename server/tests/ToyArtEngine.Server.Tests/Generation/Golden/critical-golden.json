@@ -552,6 +552,167 @@
       ],
       "hash": "a9d6c85788fb4f4452f3dcc8596643174bbb2d0d2a474359998be8cce60f93a5",
       "bytes": 1667
+    },
+    {
+      "generator": "walkable",
+      "version": 1,
+      "worldSeed": 0,
+      "chunk": {
+        "x": 0,
+        "z": 0
+      },
+      "stepId": "walkable",
+      "params": {},
+      "earlier": [],
+      "hash": "eea1dad727c1f2215bee1d541d94dc7c3d1f674f6e8f06e2ea4eb9b5fa59a193",
+      "bytes": 16395
+    },
+    {
+      "generator": "walkable",
+      "version": 1,
+      "worldSeed": 42,
+      "chunk": {
+        "x": -1,
+        "z": 3
+      },
+      "stepId": "walkable",
+      "params": {
+        "maxSlopeDeg": 15
+      },
+      "earlier": [
+        4
+      ],
+      "hash": "bbe18c5102297bde5d7c563adbac88ba9a9fb9d967abc76ae5a0f770b9329c55",
+      "bytes": 16395
+    },
+    {
+      "generator": "walkable",
+      "version": 1,
+      "worldSeed": 4294967295,
+      "chunk": {
+        "x": 0,
+        "z": 0
+      },
+      "stepId": "walkable",
+      "params": {},
+      "earlier": [
+        5
+      ],
+      "hash": "54e869f56a966bed1e5fe7ffbd9dfe3a18d8fc5fc89ed8f8eb66f5ff51842bd0",
+      "bytes": 16395
+    },
+    {
+      "generator": "walkable",
+      "version": 1,
+      "worldSeed": 4294967295,
+      "chunk": {
+        "x": 33554431,
+        "z": -33554431
+      },
+      "stepId": "walkable",
+      "params": {},
+      "earlier": [
+        3,
+        9
+      ],
+      "hash": "3831d34dfda737038fb0441a1f60baad4f35ea4b1c9274302c14c8234746b56a",
+      "bytes": 16395
+    },
+    {
+      "generator": "walkable",
+      "version": 1,
+      "worldSeed": 42,
+      "chunk": {
+        "x": -1,
+        "z": 3
+      },
+      "stepId": "walkable",
+      "params": {
+        "cellSizeMm": 250
+      },
+      "earlier": [
+        10
+      ],
+      "hash": "7b9d810b969618b93b1d05f5cb16f40b4145504da9d9c9fa4147c9b7e8d657e8",
+      "bytes": 65550
+    },
+    {
+      "generator": "walkable",
+      "version": 1,
+      "worldSeed": 42,
+      "chunk": {
+        "x": 0,
+        "z": 0
+      },
+      "stepId": "walkable",
+      "params": {},
+      "earlier": [
+        12,
+        8,
+        17
+      ],
+      "hash": "963344d7faaadd6fe4e49b6c39527205b6a022461b5f50b2d7807a39bbfe71cf",
+      "bytes": 16395
+    },
+    {
+      "generator": "walkable",
+      "version": 1,
+      "worldSeed": 1,
+      "chunk": {
+        "x": -1,
+        "z": 3
+      },
+      "stepId": "walkable",
+      "params": {
+        "agentRadiusMm": 600,
+        "cellSizeMm": 1000,
+        "clearanceMm": 1000
+      },
+      "earlier": [
+        7,
+        18
+      ],
+      "hash": "f0bfb87ffa625b040f0e8f0c9a3e24f562cb6299614b031b91b39efd8d14d2dc",
+      "bytes": 4105
+    },
+    {
+      "generator": "walkable",
+      "version": 1,
+      "worldSeed": 4294967295,
+      "chunk": {
+        "x": 33554431,
+        "z": -33554431
+      },
+      "stepId": "walkable",
+      "params": {
+        "cellSizeMm": 2000,
+        "maxSlopeDeg": 5
+      },
+      "earlier": [
+        3,
+        16
+      ],
+      "hash": "8fed1e486a6a05767b2c52457e76d9d13fb931ddde840b256f0dba9353d2d213",
+      "bytes": 1033
+    },
+    {
+      "generator": "walkable",
+      "version": 1,
+      "worldSeed": 0,
+      "chunk": {
+        "x": 0,
+        "z": 0
+      },
+      "stepId": "walkable",
+      "params": {
+        "cellSizeMm": 300
+      },
+      "earlier": [
+        0,
+        13
+      ],
+      "hash": "2fdc3dca46b62f59aff774c33139c70caefb3bf05381fbf624835e3358690117",
+      "bytes": 45807
     }
   ]
 }
