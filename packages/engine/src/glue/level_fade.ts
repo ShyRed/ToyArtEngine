@@ -5,13 +5,16 @@
  * Ticks; the layer interpolates between the last two Ticks' values by the Frame alpha, so the fade
  * is smooth at any frame rate. UI is HTML/CSS, never drawn into the canvas.
  *
+ * Since M16 (§6.3) the layer shows max(`level.fade`, `screenFade.value`): the Gameplay Kit's
+ * respawn fade (an optional Resource; Games without the kit fade exactly as before).
+ *
  * Internal module: the browser Game handle creates one on the ui runtime's `fade` layer and updates
  * it once per Frame.
  *
  * @module
  */
 
-import type { World } from "@toyart/core";
+import type { ResourceName, World } from "@toyart/core";
 
 /** The Overlay slot name (the `data-toyart-slot` attribute of the fade layer). */
 export const LEVEL_FADE_SLOT = "engine-fade";
@@ -42,20 +45,21 @@ export function createLevelFade(world: World, layer: FadeElement): LevelFade {
   layer.style.opacity = "0";
   layer.style.visibility = "hidden";
   const time = world.resource("time");
-  const level = world.resource("level");
+  const fadeOf = combinedFade(world);
   let tick = time.tick;
-  let previous = level.fade;
-  let current = level.fade;
+  let previous = fadeOf();
+  let current = previous;
   let shown = -1;
   return {
     element: layer,
     update() {
+      const fade = fadeOf();
       if (time.tick !== tick) {
         tick = time.tick;
         previous = current;
-        current = level.fade;
-      } else if (level.fade !== current) {
-        previous = current = level.fade; // a change outside a Tick (a switch between Frames)
+        current = fade;
+      } else if (fade !== current) {
+        previous = current = fade; // a change outside a Tick (a switch between Frames)
       }
       const opacity = interpolateFade(previous, current, time.alpha);
       if (opacity === shown) return;
@@ -68,6 +72,26 @@ export function createLevelFade(world: World, layer: FadeElement): LevelFade {
       layer.style.visibility = "hidden";
     },
   };
+}
+
+/** The optional Resource the Gameplay Kit's checkpoints Plugin registers (M16 §6.3). */
+export const SCREEN_FADE_RESOURCE = "screenFade";
+
+/**
+ * A reader of the fade the layer shows: `level.fade`, or max(`level.fade`, `screenFade.value`)
+ * when the `screenFade` Resource is registered. Allocation-free per call.
+ */
+export function combinedFade(world: World): () => number {
+  const level = world.resource("level");
+  const registered = world.registry.resources().some((resource) =>
+    resource.name === SCREEN_FADE_RESOURCE
+  );
+  if (!registered) return () => level.fade;
+  // Read by name: engine glue never imports the opt-in kit entry (M16 §2.2).
+  const screenFade = world.resource(SCREEN_FADE_RESOURCE as ResourceName) as unknown as {
+    readonly value: number;
+  };
+  return () => Math.max(level.fade, screenFade.value);
 }
 
 /** `previous + (current − previous) · alpha`, clamped to 0..1 and rounded to 1/1000. */

@@ -312,6 +312,16 @@ Events emitted from Frame code (Game Action results, server events) are emitted 
 the next Tick by the kit's `kit.net.drain` System, so Tick readers see them deterministically
 relative to the Tick that applies them.
 
+- Implementation note (A): there is no shared `kit.net.drain` System. Each feature drains its own
+  Frame results in a preTick System (`kitCombat.damageInbox` for `Damage` messages,
+  `kitPickups.news` for `PickUp` answers and `ItemPickedUp`), which gives the same guarantee. Kit
+  Systems that read trigger events or this Tick's positions run in postTick after the
+  `physicsWriteback` label: the physics tick Systems carry the `phaseEnd` label and run after
+  every other tick System, so a tick System would see last Tick's triggers. Systems that write
+  `characterIntent`, a kinematic transform or a mover run in tick, before physics. A feature reads
+  another feature's event (`died`, `interacted`) through an external reader attached in Plugin
+  setup, so it works when that feature is not installed.
+
 ### 3.4 Flags on the client (`flags` Resource)
 
 ```ts
@@ -375,6 +385,10 @@ interactable: {
 - Implementation note (seed): String Table keys used by engine code must start with `engine.`
   (I15), so the prompt keys are `engine.kit.prompt.interact` (the `promptKey` default),
   `engine.kit.prompt.talk` (§13) and `engine.kit.prompt.pickUp`.
+- Implementation note (A): `kitInteraction.focus` runs in postTick after `physicsWriteback`; ties
+  go to the lower Entity id; an unknown Action counts as not pressed and warns once. Prompts are
+  `<span class="toy-kit-prompt">` elements (a `<toy-glyph>` with `label="none"` plus the verb via
+  `data-toy-text`) anchored with `ui.anchor`; in co-op the border uses `var(--toy-player-N)`.
 
 ## 5. Collectibles and the server-validated pickup (GPK-02, GPK-12)
 
@@ -410,6 +424,12 @@ collectible: {
 3. Other clients see the despawn by replication and play the VFX on `ItemPickedUp` (§18.2).
 
 Server rule (§18.3): see `PickUp`.
+
+- Implementation note (A): the generated `PickUp` request carries only `netId`; the Player comes
+  from the call's seat option (`game.actions.call(PickUp, { netId }, { player: slot })`). A
+  confirmed collectible stays hidden until replication despawns it. Online the magnet also pulls
+  server-owned collectibles (visual only; the server's distance tolerance absorbs it). The offline
+  tally calls `kitItems.addLocal(item, count)` when the items feature provides it.
 
 ---
 
@@ -447,6 +467,11 @@ respawner: { // on Player Characters (and anything that respawns)
   only for slot 0's Character, the one whose view the full screen shows) is combined by
   `engine` glue: `--toy-fade` = max(`level.fade`, `screenFade.value`). The glue reads an optional
   Resource and works without the kit.
+- Implementation note (A): the fall-out skip needs no glue hook. `kitCheckpoints.fallOut` (postTick,
+  after `physicsWriteback`, before `world.levelSettings`) starts the respawn of a respawner below
+  `killPlaneY` and holds it 0.05 m above the plane each Tick, so `engine.levelFellOut` never sees
+  it. The checkpoint `sfx` default `"feel.checkpoint"` is not a valid Sound Reference (no such feel
+  role); it is skipped with one warning.
 
 ---
 
@@ -476,6 +501,10 @@ signalMover:    { signal: string; offset: Vec3 /* open position relative to the 
   Signal (xor `invert`) is on, else back, at `speedMps`. It runs on every client for non-networked
   Entities (derived state), and only on the Owner for networked ones.
 - `signals` is cleared when a Level loads; initial values come from the sources on the first Tick.
+- Implementation note (A): timer modes: `delay` is on from `delayS` after the input rose while it
+  stays on; `pulse` is on for `periodS` from that moment; `repeat` alternates on and off every
+  `periodS` from that moment; every mode is off while the input is off. Gate `not` is on when no
+  input is on (NOR). A Level change is detected by `level.current` and `level.document` identity.
 
 ---
 
@@ -518,6 +547,9 @@ export function applyDamage(
 - **Hit-stop** (`kit.combat.hitStop`): offline, at most one hold at a time:
   `time.hold("kit.hitStop")` released after `hitStopMs` of real time by a Frame System. Online,
   `squash(target, "impact")` and camera `trauma += 0.2` only. `hitStopMs` 0 disables both.
+- Implementation note (A): TAE9035 (no `health`) is logged as a warning once per Entity. Online
+  `Defeat` is fire-and-forget. Kit per-Tick vectors use `scratchVec3` (a class with `declare`d
+  fields), because `{ x, y, z }` literals share a hidden-class tree that boxes fractional writes.
 
 ---
 
@@ -733,6 +765,12 @@ contactDamage: { amount: number /* 1 */; knockbackSpeed: number /* 6 */; layers:
 - Enemies in starters are networked with `simulation: "delegated"`: with two Players the delegated
   Owner simulates them and they hand over when it disconnects (M10 NET-25, unchanged).
 - The guide documents these Behaviors as the starting point for custom enemies.
+- Implementation note (A): stomp and contact run in postTick after `physicsWriteback` (contact
+  after stomp), comparing upright boxes built from the controller capsule or the collider shape
+  (8 cm touch slop), so they need no trigger colliders. A stomp also counts when the Character
+  stands on the enemy (`characterState.ground`). Contact knockback adds a lift of half
+  `knockbackSpeed`. Patrol turns at points always, at ledges only while grounded, and at walls
+  and ledges only when the physics World is ready.
 
 ---
 
