@@ -5,12 +5,20 @@
   "doc": "English texts of the Game. Add a <locale>.strings.json next to it for another language.",
   "locale": "en",
   "strings": {
-    "game.errors.alreadyCollected": "Someone else got that marble first.",
-    "game.errors.noMarbles": "You have no marbles to drop.",
-    "game.errors.notInReach": "That marble is too far away (reach {reach} m).",
-    "hud.marbles": "{count, plural, one {# marble} other {# marbles}} of {max}",
-    "items.marble": "Marble",
-    "menu.paused": "Paused",
-    "menu.resume": "Resume"
+    "dialogue.gardener.bye": "Bye!",
+    "dialogue.gardener.gate": "South of the start room, past the hedges. It only opens with the key.",
+    "dialogue.gardener.hello": "Hello! The flowers behind the gate need picking, but I lost the gate key.",
+    "dialogue.gardener.help": "I'll find the key for you.",
+    "dialogue.gardener.thanks": "Thank you! I think I dropped it in my shed, the room to the east.",
+    "dialogue.gardener.where": "Where is the gate?",
+    "game.errors.gateFailed": "The gate did not open. Try again.",
+    "game.errors.needKey": "The gate is locked. Find the key first.",
+    "game.prompt.openGate": "Open gate",
+    "game.title": "Garden Gate",
+    "hud.flowers": "{count, plural, one {# flower} other {# flowers}} of {max}",
+    "hud.key": "{count, plural, =0 {No key} one {Gate key} other {# keys}}",
+    "items.flower": "Flower",
+    "items.key": "Gate key",
+    "npc.gardener": "Gardener"
   }
 }

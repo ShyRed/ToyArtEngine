@@ -11,10 +11,14 @@
  * Never edit the generated files. Tags are 10000 and up, unique across actions, events and Entity
  * messages, and never reused; append fields only (or raise `protocolVersion`).
  *
+ * Most of this Game needs no protocol of its own: picking up the key and the flowers (`PickUp`) and
+ * choosing a dialogue answer (`ChooseDialogue`) are built-in Game Actions of the Gameplay Kit, and
+ * the world Flags they write reach every Player through the built-in `FlagsChanged` event.
+ *
  * @module
  */
 
-import { dataTable, entityMessage, gameAction, gameEvent, struct, t } from "@toyart/protocol";
+import { dataTable, gameAction, struct, t } from "@toyart/protocol";
 
 /**
  * The Game protocol's version: raise it for a change the lock refuses. The server does not compare
@@ -33,41 +37,14 @@ export const ItemDef = struct("ItemDef", "One item a Player can carry.", {
 /** The item definitions: `content/tables/items.table.json` (Asset ID `table.items`). */
 export const items = dataTable("items", "The items Players can carry.", ItemDef, { key: "id" });
 
-/** Collect a marble lying in the Level (or one a Player dropped) by its Stable ID. */
-export const CollectMarble = gameAction(
+/** Open the garden gate: needs the `key` item; sets the world Flag `gateOpen` for everyone. */
+export const OpenGate = gameAction(
   10001,
-  "CollectMarble",
-  "Collect a marble within reach of the Player Character.",
-  {
-    request: { stableId: t.string(128) },
-    result: { itemId: t.string(64), count: t.int32({ min: 0 }) },
-    errors: {
-      notInReach: { code: "TOY1001", key: "game.errors.notInReach" },
-      gone: { code: "TOY1002", key: "game.errors.alreadyCollected" },
-    },
-  },
-);
-
-/** Drop one carried marble at the Player Character's feet. */
-export const DropMarble = gameAction(
-  10002,
-  "DropMarble",
-  "Drop one carried marble at the Player Character's feet.",
+  "OpenGate",
+  "Open the garden gate with the key; the world Flag gateOpen opens it for every Player.",
   {
     request: {},
-    result: { stableId: t.string(128) },
-    errors: { empty: { code: "TOY1003", key: "game.errors.noMarbles" } },
+    result: { alreadyOpen: "bool" },
+    errors: { needKey: { code: "TOY1101", key: "game.errors.needKey" } },
   },
 );
-
-/** A push on a car or a box someone else owns (velocity change in metres per second). */
-export const Bump = entityMessage(10100, "Bump", "Push a toy car or box.", {
-  x: "float32",
-  z: "float32",
-});
-
-/** Somebody in the Room collected a marble. */
-export const MarbleCollected = gameEvent(10200, "MarbleCollected", "A Player collected a marble.", {
-  playerName: t.string(64),
-  total: t.int32(),
-});

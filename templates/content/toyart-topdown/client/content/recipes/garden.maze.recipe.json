@@ -1,0 +1,85 @@
+{
+  "$schema": "../schemas/recipe.schema.json",
+  "type": "recipe",
+  "formatVersion": 1,
+  "id": "recipe.garden-maze",
+  "doc": "The Level Recipe of level.garden on one Chunk: hedge-walled garden rooms joined by stone paths, boulders in the rooms (no spawn points: the Level has its own), then the Walkable Data the gardener finds its paths on (all critical, on the Game server).",
+  "extends": null,
+  "generator": null,
+  "generatorVersion": null,
+  "name": "garden.maze",
+  "params": {},
+  "seed": null,
+  "steps": [
+    {
+      "id": "maze",
+      "generator": "layout",
+      "generatorVersion": 1,
+      "input": {
+        "avoid": [],
+        "points": null
+      },
+      "params": {
+        "cellSize": 2,
+        "columns": 14,
+        "floorKit": "kit.stone-path",
+        "roomCount": 4,
+        "roomMax": 5,
+        "roomMin": 3,
+        "rows": 14,
+        "wallHeight": 1.5,
+        "wallKit": "kit.hedge"
+      },
+      "place": [],
+      "side": "critical"
+    },
+    {
+      "id": "objects",
+      "generator": "placements",
+      "generatorVersion": 1,
+      "input": {
+        "avoid": [],
+        "points": null
+      },
+      "params": {
+        "layout": "maze",
+        "objects": [
+          {
+            "type": "rock",
+            "count": [
+              2,
+              4
+            ],
+            "proxy": {
+              "kind": "sphere",
+              "radius": 0.5
+            },
+            "recipe": "rock.boulder",
+            "spacing": 2,
+            "where": "rooms"
+          }
+        ],
+        "spawns": 0
+      },
+      "place": [],
+      "side": "critical"
+    },
+    {
+      "id": "paths",
+      "generator": "walkable",
+      "generatorVersion": 1,
+      "input": {
+        "avoid": [],
+        "points": null
+      },
+      "params": {},
+      "place": [],
+      "side": "critical"
+    }
+  ],
+  "tags": [
+    "critical",
+    "garden",
+    "topdown"
+  ]
+}
