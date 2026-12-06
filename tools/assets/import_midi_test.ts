@@ -104,7 +104,7 @@ Deno.test("a Project import: .mid with a sidecar and aliases, .midi with a creat
     const first = await importProject(fixture.project, OPTIONS);
     assertEquals(first.errors.map((error) => error.message), []);
     assertEquals(first.warnings, []);
-    assertEquals(first.manifest.formatVersion, 3);
+    assertEquals(first.manifest.formatVersion, 4);
     assertEquals(Object.keys(first.manifest.assets), ["midi.shop-tune", "midi.waltz"]);
     const shop = first.manifest.assets["midi.shop-tune"];
     assertEquals([shop.type, shop.file, shop.aliases], [
