@@ -651,6 +651,12 @@ An Open World Room's in-memory state of one Chunk (Loading, Active, Idle); evict
 without Players.
 _Avoid_: Loaded chunk, chunk cache, region
 
+**Guest Seat**:
+A Local Player 1–3 seated in a Room on the same Realtime Connection as Player 1 (M20, protocol v5):
+a full Player for ownership, Interest Management, Room limits and Rule Handlers, with no Player
+Save of its own ([ADR 0102](docs/adr/0102-local-players-join-rooms-as-guest-seats.md)).
+_Avoid_: Sub-account, split connection, secondary player
+
 **Join Code**:
 The short code (4 characters) that names an open Room for joining.
 _Avoid_: Room password, lobby code
@@ -878,10 +884,23 @@ time (`heldFor`), tap, double tap and chord (INP-05).
 _Avoid_: Input trigger, gesture
 
 **Local Player**:
-One of several Players sharing one device and one screen (local co-op, M20), with their own devices,
-Actions and Binding Contexts; a Player Character reads its Local Player's input through
-`playerInput.slot`.
+One of up to four Players sharing one device and one screen (local co-op, M20), in a slot 0–3 with
+an Input of their own and exclusive devices (one gamepad, the keyboard, a keyboard half, or touch
+for slot 0); slot 0 alone reads every device. A Player Character reads its Local Player's input
+through `playerInput.slot`.
 _Avoid_: Split-screen player, seat, controller N
+
+**Menu Owner**:
+The Local Player whose press opened a Screen: navigation, confirm, back and Glyphs of that Screen
+read the Menu Owner's Input, and every other Local Player's Input is blocked while it is open
+(slot 0 when one Player plays).
+_Avoid_: Menu player, focus owner, active player
+
+**Device Loss**:
+A Local Player's gamepad disappearing: the Player becomes `deviceLost` (neutral input, a reconnect
+prompt) until a button on a free gamepad restores it; the `deviceLost` option pauses that Player or
+the whole Game.
+_Avoid_: Disconnect (that is the network), controller dropout
 
 **Input Recording**:
 A sparse JSON record of the latched input of every Tick (Actions, Axes and the Tick device) that
@@ -891,9 +910,21 @@ _Avoid_: Demo file, macro, input log
 ## Cameras
 
 **Group Camera**:
-One shared camera that frames every Local Player: it follows the group centre, pulls back as they
-spread, up to a zoom-out limit, then keeps stragglers in frame (REN-32, M20).
+One shared camera that frames every Local Player (the `groupCamera` Component): it follows the
+group centre, pulls back as they spread up to its limit (`maxDistance`, by default 1.8 × the rig's
+distance), then keeps stragglers in frame by its Keep-in-Frame Rule (REN-32, M20).
 _Avoid_: Split-screen camera, party camera
+
+**Keep-in-Frame Rule**:
+What a Group Camera does at its limit (`groupCamera.keepInFrame`): `push` removes movement that
+would leave the frame, `catchUp` respawns a Player who stayed outside for `catchUpSeconds` beside
+the group.
+_Avoid_: Leash, tether, camera wall
+
+**Anchor Subset**:
+The Players a Group Camera keeps framed once not all of them fit at its limit: the largest group
+that fits, ties going to the one farthest along `progress`, then to the lowest slot.
+_Avoid_: Leader, main player
 
 **Camera Rig**:
 How a camera follows its target: three-quarter, side-scroller, follow, orbit or free (`camera.rig`;
@@ -1088,6 +1119,12 @@ One of the eleven named regions of the Overlay that a Game mounts DOM into (`ui.
 `top-left`, `top`, `top-right`, `left`, `center`, `right`, `bottom-left`, `bottom`,
 `bottom-right`, `modal`, `toast`.
 _Avoid_: Panel, widget area, HUD zone
+
+**Player Colour**:
+The colour and number of a Local Player (`LOCAL_PLAYER_COLORS`, `--toy-player-1..4`), always shown
+together ("P2" in blue) on HUD panels, badges, off-screen arrows and Glyphs, so it never relies on
+colour alone.
+_Avoid_: Team colour, player tint
 
 **Safe Area**:
 The part of the viewport not covered by notches, rounded corners or system bars

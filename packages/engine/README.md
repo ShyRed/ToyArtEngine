@@ -376,6 +376,16 @@ Contract: [docs/architecture/m20-runtime-api.md](../../docs/architecture/m20-run
   unjoined and `deviceLost` slots); look input does not turn a Group Camera.
 - Online, Local Players 1–3 join the Room as guest seats (`game.room.localPlayers`); Game Actions,
   Entity messages and ownership requests take `{ player: slot }`.
+- Keep-in-Frame Rules (§8.5): `push` removes outward move intent at the limit frame's edge
+  (`engine.groupPush`); a Player outside the frame for `catchUpSeconds` is respawned beside the
+  Anchor Subset under both rules. The Tick framing takes its aspect from the last canvas size (16/9
+  headless).
+- UI hooks for Games and CSS: `.toy-player-hud[data-player]` (with `.toy-player-number` and
+  `.toy-player-prompt`), `.toy-player-badge[data-player]`, `.toy-offscreen-arrow[data-player]`
+  (`--toy-arrow-x`, `--toy-arrow-y`, `--toy-arrow-angle`), the `coop.reconnect` Screen of the
+  `pauseGame` policy and the `coop.*` String Table keys. `game.ui.screens.owner` names the Menu
+  Owner for a pause menu's Leave button; `haptics.lastPlay.slot` the last rumble's Player.
+- Guide: [docs/local-coop.md](../../docs/local-coop.md).
 - Automation: `__toyart.localPlayers` (`max`, `players()`, `join`, `leave`, `press`, `setAxis`,
   `framing()`); dev console: `coop.join`, `coop.leave`, `coop.list`. `replayRecording` installs
   the driver for recordings with Local Player streams.

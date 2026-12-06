@@ -29,7 +29,7 @@
  *
  * It also reports the gzip size of the eager chunks and their growth over the M05 builds; growth
  * above the M06 budget (8 kB, for `@toyart/net` and its engine glue) is a warning, growth above the
- * cap ({@link ENTRY_GROWTH_CAP_BYTES}, 64 kB since M15) fails the check (M06 contract §16.4).
+ * cap ({@link ENTRY_GROWTH_CAP_BYTES}, 76 kB since M20) fails the check (M06 contract §16.4).
  *
  * Run it right after `deno task build`; `deno task e2e` rebuilds both `dist` folders with
  * automation on, so running this after the e2e build fails on purpose.
@@ -297,8 +297,24 @@ export const ENTRY_GROWTH_BUDGET_BYTES = 8_000;
  * styles, Toy Instruments, note bank, scheduler, Music Clock, the runtime's music error texts
  * (TAE9810, 9811, 9812), Music Zone evaluation, the music automation's rings, beat log and start
  * wait stay behind the `import()` of `audio_lazy.ts`.
+ * M20 raised it to 76 kB for local co-op (M20 contract §2.3), measured at 75.2 kB growth for the
+ * sandbox and 73.1 kB for the demo (71.2 kB and 69.2 kB after streams A–D; the M15 tree was
+ * already at 64.7 kB). M20's eager part is about 10 kB gzip: the generated protocol v5 codecs
+ * (+1.0 kB) and generated Component types (+1.4 kB), the net client's guest seats and `{ player }`
+ * options (+1.7 kB), the `localPlayers` Resource facade, the haptics `slot` routing, the recording
+ * v2 types and parser branch, the ui Menu Owner routing and Player Colours, the `groupCamera` /
+ * `groupCameraTarget` Components and the `groupFraming` Resource (+2.4 kB together), and the
+ * engine's `game.localPlayers` facade, options with their TAE9029/TAE9030 texts, the per-slot
+ * intent glue and `__toyart.localPlayers` (about 3.5 kB), plus the sandbox's co-op yard Plugin
+ * and the demo's per-Player counters and pause-menu Leave (about 0.5 kB each). The Local Player
+ * driver (`@toyart/input/local`), slot spawns, the Keep-in-Frame Rules, HUD panels, arrows,
+ * badges, the lost-device prompts and the Room's guest-seat glue stay behind the one `import()` of
+ * `local_coop_lazy.ts`. No existing eager code was moved for M20: the remaining engine eager parts
+ * would save well under 1 kB, and the larger candidates (the account Screens' copy, net code used
+ * only after a Room join) are refactors of `@toyart/net` and the engine left for a later
+ * milestone.
  */
-export const ENTRY_GROWTH_CAP_BYTES = 64_000;
+export const ENTRY_GROWTH_CAP_BYTES = 76_000;
 
 /** A problem when the eager chunks of `app` grew more than the cap since M05; null otherwise. */
 export function growthProblem(app: string, eagerGzip: number): string | null {
