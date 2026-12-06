@@ -114,6 +114,8 @@ internal static partial class ServerErrors
         [ToyArtErrorCodes.InvalidOpenWorldOptions] = 500,
         [ToyArtErrorCodes.ChunkRequestOutOfRange] = 422,
         [ToyArtErrorCodes.ChunkRequestQueueFull] = 429,
+        [ToyArtErrorCodes.LocalPlayerRoomFull] = 409,
+        [ToyArtErrorCodes.LocalPlayerMalformed] = 400,
     };
 
     /// <summary>The HTTP status a code answers (§15); 500 for codes without one (startup-only codes).</summary>

@@ -33,6 +33,16 @@ internal sealed class PlayerRegistry(IOptions<ToyArtOptions> options, TimeProvid
         return new Player(Interlocked.Increment(ref _lastPlayerId), accountId, displayName);
     }
 
+    /// <summary>A new guest seat of <paramref name="primary"/> (M20 §11.3): its own Player id, no Resume Token of its own.</summary>
+    /// <param name="primary">The primary Player of the connection.</param>
+    /// <param name="seat">The Local Player slot, 1–3.</param>
+    /// <returns>The guest seat.</returns>
+    public Player CreateGuest(Player primary, int seat)
+    {
+        ArgumentNullException.ThrowIfNull(primary);
+        return new Player(Interlocked.Increment(ref _lastPlayerId), primary, seat);
+    }
+
     /// <summary>Rotates the Player's Resume Token: the old one stops working, the new one is returned once.</summary>
     /// <param name="player">The Player that receives a <c>Welcome</c>.</param>
     /// <returns>The new token (base64url, 43 characters).</returns>

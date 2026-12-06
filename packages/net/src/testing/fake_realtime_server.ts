@@ -42,6 +42,7 @@ import type { WebSocketFactory } from "../realtime/realtime_types.ts";
 import { FakeAuthority } from "./fake_realtime_authority.ts";
 import { FakeCritical, type FakeCriticalDataOptions } from "./fake_realtime_critical.ts";
 import { FakeOpenWorld } from "./fake_realtime_open_world.ts";
+import { FakeGuestSeats } from "./fake_realtime_local_players.ts";
 import { type FakePlayer, FakeRoom, type FakeValidator } from "./fake_realtime_room.ts";
 import {
   createFakeWebSocketFactory,
@@ -172,6 +173,7 @@ const REFUSAL_CODES: Readonly<Record<RoomRefusalReason, string>> = {
   invalidLevel: "TAE8909",
   busy: "TAE8910",
   levelUnavailable: "TAE8909",
+  notInRoom: "TAE8909",
 };
 
 /** The Join Code of the n-th Room (deterministic for tests). */
@@ -211,8 +213,10 @@ export function createFakeRealtimeServer(
   let nextToken = 1;
   let roomCount = 0;
 
+  const guests = new FakeGuestSeats();
+  /** A Player's open connection; a guest seat's is its primary's (M20 §11.3). */
   const openConnection = (playerId: number): FakeConnection | null => {
-    const connection = sessions.get(playerId)?.connection;
+    const connection = sessions.get(guests.connectionPlayerOf(playerId))?.connection;
     return connection === null || connection === undefined || connection.closed ? null : connection;
   };
   const authority = new FakeAuthority({
@@ -222,6 +226,7 @@ export function createFakeRealtimeServer(
     },
     connected: (playerId) => openConnection(playerId) !== null,
     serverTick: (room) => room.serverTick,
+    beforeLevelChange: (room) => guests.removeIn(room),
   });
   const critical = new FakeCritical({
     rooms: () => rooms,
@@ -265,6 +270,7 @@ export function createFakeRealtimeServer(
   };
 
   const removePlayer = (session: PlayerSession) => {
+    guests.removeAll(session.player);
     session.player.room?.leave(session.player);
     sessions.delete(session.player.playerId);
   };
@@ -298,6 +304,7 @@ export function createFakeRealtimeServer(
       resumed,
       room: resumed && room !== null ? room.info() : null,
       playerNetId: resumed && room !== null ? session.player.netId : 0,
+      localPlayers: resumed && room !== null ? guests.seatsOf(session.player) : [],
       maxMessageBytes: 65_536,
       maxComponentBytes,
     };
@@ -375,6 +382,7 @@ export function createFakeRealtimeServer(
     components: readonly string[],
   ) => {
     const player = connection.player!;
+    guests.removeAll(player);
     if (player.room !== null) player.room.leave(player);
     // Another tab of the same Account in this Room is replaced.
     for (const other of [...room.members]) {
@@ -478,18 +486,31 @@ export function createFakeRealtimeServer(
         return enter(connection, requestId, room, components);
       }
       case "LeaveRoom":
+        guests.removeAll(player);
         player.room?.leave(player);
         return write(connection, {
           type: "RoomLeft",
           data: { requestId: message.data.requestId, reason: "left", code: "" },
         });
+      case "AddLocalPlayer": {
+        const answer = guests.add(
+          player,
+          message.data,
+          nextPlayerId++,
+          (room) => mode === "singlePlayer" ? 4 : room.maxPlayers,
+        );
+        return answer === null ? malformed(connection) : write(connection, answer);
+      }
+      case "RemoveLocalPlayer":
+        return guests.remove(player, message.data.slot);
       case "OwnedUpdate": {
         const room = player.room;
-        if (message.data.playerId !== player.playerId) return malformed(connection);
+        const acting = guests.acting(player, message.data.playerId);
+        if (acting === null) return malformed(connection);
         if (room === null) return;
         for (const state of message.data.entities) {
           const refused = room.applyOwned(
-            player,
+            acting,
             state,
             maxComponentBytes,
             options.validate ?? null,
@@ -505,8 +526,13 @@ export function createFakeRealtimeServer(
       case "ChunkRequest":
       case "ChunkRelease":
         return openWorld.handle(player, message);
-      default:
-        if (player.room !== null) authority.handle(player, message);
+      default: {
+        // M20 §11.3: Game Actions, Entity messages and ownership requests name their Player.
+        const acting = "playerId" in message.data
+          ? guests.acting(player, message.data.playerId)
+          : player;
+        if (acting === null) return malformed(connection);
+        if (player.room !== null) authority.handle(acting, message);
         else if (message.type === "GameAction") {
           write(connection, {
             type: "GameActionResult",
@@ -519,6 +545,7 @@ export function createFakeRealtimeServer(
             },
           });
         }
+      }
     }
   };
 

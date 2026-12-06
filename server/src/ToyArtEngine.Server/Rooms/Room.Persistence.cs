@@ -91,6 +91,11 @@ internal sealed partial class Room
     internal Task<bool> SaveNowAsync(RoomMember member)
     {
         ArgumentNullException.ThrowIfNull(member);
+        if (member.IsGuestSeat)
+        {
+            return Task.FromResult(true); // A guest seat keeps no Player Save: nothing to write (ADR 0102).
+        }
+
         if (member.SaveLoadFailed)
         {
             return Task.FromResult(false); // Its stored save could not be read: writing would overwrite it.
@@ -140,6 +145,12 @@ internal sealed partial class Room
 
     partial void OnMemberJoinedPersistence(RoomMember member, long nowMs)
     {
+        if (member.IsGuestSeat)
+        {
+            member.EditOpsSynced = true; // Its connection got EditOps{full} through the primary member.
+            return;
+        }
+
         member.PlayerData.Load(member.JoinedSave?.Data);
         member.SavedInventory = member.JoinedSave?.Inventory ?? [];
         member.QueuedSave = CurrentSaveFingerprint(member);
@@ -161,7 +172,7 @@ internal sealed partial class Room
 
     partial void OnMemberLeavingPersistence(RoomMember member, long nowMs)
     {
-        if (PersistenceWritable)
+        if (PersistenceWritable && !member.IsGuestSeat) // A guest seat keeps no Player Save (ADR 0102).
         {
             QueueDepartureSave(member);
             RememberDeparture(member);

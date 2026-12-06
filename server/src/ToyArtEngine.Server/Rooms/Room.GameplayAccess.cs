@@ -64,6 +64,14 @@ internal sealed partial class Room
             return null;
         }
 
+        if (member.IsGuestSeat)
+        {
+            // A guest seat keeps no Player Save (ADR 0102): SaveNow succeeds and writes nothing.
+            var nothing = new SaveNowTicket();
+            nothing.Complete(GameplayTimeMs);
+            return nothing;
+        }
+
         var requests = Services.Provider.GetService<IPlayerSaveRequests>() ?? RoomSaveRequests.Instance;
         var ticket = new SaveNowTicket();
         return requests.TryQueue(this, member, ticket) ? ticket : null;

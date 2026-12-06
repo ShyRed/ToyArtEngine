@@ -290,6 +290,20 @@ implausible ones (speed, teleport distance, altitude) get a `Correction` with th
 state (**TAE8907**). Component blobs are stored opaque; only Components a Game declares as
 server-visible are decoded, and only when a Rule Handler reads them.
 
+**Guest seats** (M20, protocol v5, ADR 0102): a connection's primary Player seats Local Players 1–3
+in its Room with `AddLocalPlayer`. Each guest seat is a Player of its own (seat key
+`accountId#slot`, display name "Name (P2)", its own Player Character placed like the primary's) that
+shares the connection, Account and lifetime; it counts against `MaxPlayersPerRoom` (single-player
+Rooms hold 4), never hosts, has no Resume Token and no Save (session inventory only; `SaveNow`
+writes nothing). A full Room answers `LocalPlayerRefused full` (**TAE8964**, info), no Room
+`notInRoom`, a running Level change `busy`; a slot already seated or a fifth Player closes the
+connection (**TAE8965**). `GameAction`, `EntityMessage`, `RequestOwnership`, `ReleaseOwnership` and
+`OwnedUpdate` name their Player (`playerId`, 0 = the primary); another connection's Player id closes
+with **TAE8905**. The connection gets one Snapshot, with interest around all its Characters and none
+of its own Players' Entities. Guest seats go when the primary leaves, is replaced or expires, on
+`RemoveLocalPlayer` and on a Level change (the client seats them again after `LevelStart`); a
+resume keeps them and lists them in `Welcome.localPlayers`.
+
 Project documents are stored in the Game's content folder in **files mode** (the Development
 default: the server writes canonical JSON that `deno task assets:check` accepts, so edits land in
 git) and as SQLite revisions over the shipped content in **database mode** (the default otherwise).

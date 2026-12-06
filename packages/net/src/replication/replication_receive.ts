@@ -25,6 +25,7 @@ import {
   resendOwnedDeltas,
   resetOwnedBaseline,
 } from "./owned_updates.ts";
+import { registerLocalPlayerCharacters } from "./local_player_characters.ts";
 import { applyOwnershipChanged } from "./ownership_changes.ts";
 import { dequantizePosition, dequantizeRotation } from "./quantize.ts";
 import { reconcileRemoteCopies, removeRemoteCopy } from "./remote_copies.ts";
@@ -196,6 +197,7 @@ export const receiveSystem = defineSystem({
     resetBacklog(state);
     if (resync) resyncRemotes(world, state);
     registerPlayerCharacter(world, state);
+    registerLocalPlayerCharacters(world, state);
     applyPendingSpawn(world, state);
     applyPendingEditOps(world, state);
     reconcileRemoteCopies(world, state);

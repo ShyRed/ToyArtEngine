@@ -21,6 +21,7 @@ import type {
   Snapshot,
 } from "../generated/protocol.g.ts";
 import { decodeComponentBlob, writeComponentData } from "./component_blobs.ts";
+import { isCharacterRecord, isConnectionPlayer } from "./local_player_characters.ts";
 import { removeNetEntity, unbindRemote } from "./networked_entities.ts";
 import { loseOwnership, setRemoteOwner, takeOwnership } from "./ownership_changes.ts";
 import { dequantizePosition, dequantizeRotation, dequantizeVelocity } from "./quantize.ts";
@@ -42,9 +43,9 @@ export function applySnapshot(world: World, state: ReplicationState, snapshot: S
   let listed: Set<number> | null = null;
   if (snapshot.full) listed = new Set();
   for (const spawn of snapshot.spawns) {
-    if (spawn.netId === room.playerNetId) continue;
+    if (client.localPlayers.isCharacterNetId(spawn.netId)) continue;
     listed?.add(spawn.netId);
-    applySpawn(world, state, spawn, snapshot.serverTimeMs, holdGapMs, room.playerId);
+    applySpawn(world, state, spawn, snapshot.serverTimeMs, holdGapMs);
   }
   if (listed !== null) {
     for (const record of [...state.remotes.values()]) {
@@ -52,9 +53,9 @@ export function applySnapshot(world: World, state: ReplicationState, snapshot: S
     }
   }
   for (const update of snapshot.updates) {
-    if (update.owner !== null && update.owner !== room.playerId) {
+    if (update.owner !== null && !isConnectionPlayer(client, update.owner)) {
       const owned = state.owned.get(update.netId);
-      if (owned !== undefined && owned !== state.character) {
+      if (owned !== undefined && !isCharacterRecord(state, owned)) {
         loseOwnership(world, state, owned, update.owner);
       }
     }
@@ -67,7 +68,7 @@ export function applySnapshot(world: World, state: ReplicationState, snapshot: S
     state.pendingOwnership.delete(netId);
     // An owned networked Entity the server despawned is gone (an Edit op, a Level change).
     const owned = state.owned.get(netId);
-    if (owned !== undefined && owned !== state.character) {
+    if (owned !== undefined && !isCharacterRecord(state, owned)) {
       removeNetEntity(world, owned.entity);
       state.removeOwned(netId);
     }
@@ -90,10 +91,10 @@ function applySpawn(
   spawn: EntitySpawn,
   timeMs: number,
   holdGapMs: number,
-  me: number,
 ): void {
+  const ours = isConnectionPlayer(state.options.client, spawn.ownerPlayerId);
   if (state.owned.has(spawn.netId)) {
-    if (spawn.ownerPlayerId === me) return; // ours: its state is what this client sends
+    if (ours) return; // ours: its state is what this client sends
     loseOwnership(world, state, state.owned.get(spawn.netId)!, spawn.ownerPlayerId);
   }
   let record = state.remotes.get(spawn.netId);
@@ -119,7 +120,7 @@ function applySpawn(
   applyBlobs(world, state, record, spawn.components, []);
   if (spawn.stableId === "") return;
   const pending = state.pendingOwnership.get(spawn.netId);
-  if (spawn.ownerPlayerId === me || pending !== undefined) {
+  if (ours || pending !== undefined) {
     takeOwnership(
       world,
       state,
@@ -129,6 +130,7 @@ function applySpawn(
         velocity: spawn.velocity,
         components: spawn.components,
       },
+      pending?.ownerPlayerId ?? spawn.ownerPlayerId,
     );
   }
 }
@@ -142,8 +144,9 @@ function applyUpdate(
   holdGapMs: number,
 ): void {
   // An update naming this Player waits for its OwnershipChanged (which carries the state).
-  const me = state.options.client.room?.playerId;
-  if (update.owner !== null && update.owner !== me) setRemoteOwner(world, record, update.owner);
+  if (update.owner !== null && !isConnectionPlayer(state.options.client, update.owner)) {
+    setRemoteOwner(world, record, update.owner);
+  }
   if (update.level !== null) record.level = update.level;
   if (update.transform !== null || update.velocity !== null) {
     // Only a copy that stood still (its last velocity was zero) gets the hold state: a moving

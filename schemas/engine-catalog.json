@@ -2358,6 +2358,12 @@
       "title": "Invalid server URL"
     },
     {
+      "code": "TAE8007",
+      "level": "warn",
+      "package": "net",
+      "title": "Local Player seat refused"
+    },
+    {
       "code": "TAE8101",
       "level": "error",
       "package": "net",

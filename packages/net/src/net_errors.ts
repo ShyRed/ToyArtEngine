@@ -66,6 +66,23 @@ export const netErrorTemplates = {
     why: () => "The net client needs the Game server's origin.",
     fix: () => 'Pass createGame({ serverUrl: "http://localhost:5080" }) (or createNetClient).',
   }),
+  /**
+   * M20 §11.5: the server answered `AddLocalPlayer` with `LocalPlayerRefused`, or a Local Player
+   * slot without a seat acted in the Room. Logged at info; `game.room` lets the Local Player leave
+   * again and shows `coop.roomFull` or `coop.notInRoom`.
+   */
+  localPlayerRefused: errorTemplate<{ slot: number; reason: string }>()({
+    code: "TAE8007",
+    title: "Local Player seat refused",
+    level: "warn",
+    what: (p) => `Local Player slot ${p.slot} has no seat in the Room: ${p.reason}.`,
+    why: () =>
+      "Local Players 2–4 join the Room as guest seats of this connection, and each counts against the Room's Player limit (ADR 0102).",
+    fix: (p) =>
+      p.reason === "full"
+        ? "Play with fewer Local Players in this Room, or join a Room with free seats."
+        : "Join a Room first; Local Players are seated after RoomJoined and again after each LevelStart.",
+  }),
 } as const;
 
 /** Typed factories for every net error. */

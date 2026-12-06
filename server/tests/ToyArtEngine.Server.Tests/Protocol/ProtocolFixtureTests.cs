@@ -39,7 +39,7 @@ public sealed class ProtocolFixtureTests
     public void FixturesAreOfThisProtocolVersion()
     {
         Assert.Equal(ProtocolInfo.Version, Fixture.Value["protocolVersion"]!.GetValue<int>());
-        Assert.Equal(78, Fixture.Value["cases"]!.AsArray().Count);
+        Assert.Equal(86, Fixture.Value["cases"]!.AsArray().Count);
     }
 
     [Theory]
@@ -199,7 +199,7 @@ public sealed class ProtocolFixtureTests
     [Fact]
     public void ProtocolInfoDescribesTheSchema()
     {
-        Assert.Equal(4, ProtocolInfo.Version);
+        Assert.Equal(5, ProtocolInfo.Version);
         Assert.Equal(16, ProtocolInfo.SchemaHash.Length);
         Assert.Equal(ProtocolDirection.ToServer, ProtocolInfo.DirectionOf(MessageIds.Hello));
         Assert.Equal(ProtocolDirection.ToClient, ProtocolInfo.DirectionOf(MessageIds.Snapshot));

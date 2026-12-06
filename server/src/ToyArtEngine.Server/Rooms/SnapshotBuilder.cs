@@ -44,13 +44,12 @@ internal static class SnapshotBuilder
         var updates = new List<EntityUpdate>();
         var candidates = new List<(int Distance, EntityUpdate Update)>();
         var despawns = new List<uint>();
-        var ownerId = member.Player.PlayerId;
 
         foreach (var entity in entities.Values)
         {
             // The Owner gets its own networked Entities as spawns (so it can bind them by Stable ID)
             // and as owner changes only; its Player Character and other unbound Entities not at all.
-            var owned = entity.OwnerPlayerId == ownerId;
+            var owned = member.IsConnectionPlayer(entity.OwnerPlayerId); // Its own or a guest seat's of its connection (M20 §11.3).
             if ((owned && !entity.IsLevelBound) || entity.Transform is not { } transform
                 || (interest is not null && !owned && !interest.Relevant.Contains(entity.NetId)))
             {
@@ -90,7 +89,7 @@ internal static class SnapshotBuilder
             foreach (var netId in member.Baseline.Keys)
             {
                 if (!entities.TryGetValue(netId, out var entity) || entity.Transform is null
-                    || (interest is not null && entity.OwnerPlayerId != ownerId && !interest.Relevant.Contains(netId)))
+                    || (interest is not null && !member.IsConnectionPlayer(entity.OwnerPlayerId) && !interest.Relevant.Contains(netId)))
                 {
                     despawns.Add(netId);
                 }

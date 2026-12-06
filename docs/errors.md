@@ -1878,6 +1878,15 @@ problems with the setting are [TAE7312](#tae7312). Codes are never renumbered or
 - Factory: `netErrors.invalidServerUrl` in `@toyart/net`
 - Raised by: `serverUrl` is not an absolute http(s) URL, or there is no page origin; pass `createGame({ serverUrl })`
 
+<a id="tae8007"></a>
+
+## TAE8007 Local Player seat refused
+
+- Level: info (logged; `client.localPlayers.add` rejects with it)
+- Factory: `netErrors.localPlayerRefused` in `@toyart/net`
+- Raised by: `LocalPlayerRefused` from the server (`reason` `full`, `notInRoom` or `busy`; the server logs TAE8964 for `full`), and Game Actions, Entity messages or ownership requests made for a Local Player slot that has no seat (`reason: "notSeated"`)
+- Fix: `game.room` lets the Local Player leave again and shows `coop.roomFull` or `coop.notInRoom`; play with fewer Local Players in that Room or join one with free seats.
+
 <a id="tae8101"></a>
 
 ## TAE8101 Realtime connection failed
@@ -3102,6 +3111,24 @@ problems with the setting are [TAE7312](#tae7312). Codes are never renumbered or
 - Factory: `ServerErrors.ChunkRequestQueueFull` in `ToyArtEngine.Server`
 - Raised by: a Chunk request while the connection already has `OpenWorld:MaxQueuedRequests` wants queued
 - Fix: keep fewer requests outstanding (the client keeps at most `MAX_OUTSTANDING_CHUNK_REQUESTS`) and release Chunks it left.
+
+<a id="tae8964"></a>
+
+## TAE8964 Room full for a Local Player
+
+- Level: info (refusal: `LocalPlayerRefused{ reason: "full" }`)
+- Factory: `ServerErrors.LocalPlayerRoomFull` in `ToyArtEngine.Server`
+- Raised by: `AddLocalPlayer` when the Room already seats `MaxPlayers` Players; guest seats count against `MaxPlayersPerRoom` and `OpenWorld:MaxPlayersPerWorld` like any Player (ADR 0102)
+- Fix: play with fewer Local Players in that Room, or raise `ToyArt:MaxPlayersPerRoom`. The client logs TAE8007 and the Local Player leaves again.
+
+<a id="tae8965"></a>
+
+## TAE8965 Malformed Local Player request
+
+- Level: warning (the connection is closed with `Disconnect{ malformedMessage }`)
+- Factory: `ServerErrors.LocalPlayerMalformed` in `ToyArtEngine.Server`
+- Raised by: `AddLocalPlayer` for a slot already seated on this connection, or that would bring a connection above 4 Players. A slot outside 1–3 fails decoding first (TAE8905), and so does a `playerId` that is not a Player of the connection on `OwnedUpdate`, `GameAction`, `EntityMessage`, `RequestOwnership` or `ReleaseOwnership`
+- Fix: send `AddLocalPlayer` once per joined slot and `RemoveLocalPlayer` when it leaves; the engine's `game.room` does this for Local Players.
 
 <a id="tae9001"></a>
 

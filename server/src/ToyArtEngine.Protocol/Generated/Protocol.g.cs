@@ -54,6 +54,10 @@ public static class MessageIds
     public const int ChunkRefused = 37;
     public const int ChunkSummary = 38;
     public const int ChunkEdits = 39;
+    public const int AddLocalPlayer = 40;
+    public const int LocalPlayerAdded = 41;
+    public const int LocalPlayerRefused = 42;
+    public const int RemoveLocalPlayer = 43;
 }
 
 /// <summary>Who sends a message.</summary>
@@ -76,10 +80,10 @@ public interface IProtocolMessage
 public static class ProtocolInfo
 {
     /// <summary>The protocol version the handshake compares.</summary>
-    public const int Version = 4;
+    public const int Version = 5;
 
     /// <summary>First 16 hex chars of SHA-256 over the canonical schema description (diagnostics only).</summary>
-    public const string SchemaHash = "eb638d77c09c635c";
+    public const string SchemaHash = "321bba6c008ff558";
 
     /// <summary>The direction of message <paramref name="id"/>; throws for an unknown id.</summary>
     public static ProtocolDirection DirectionOf(int id) => id switch
@@ -123,6 +127,10 @@ public static class ProtocolInfo
         37 => ProtocolDirection.ToClient,
         38 => ProtocolDirection.ToClient,
         39 => ProtocolDirection.ToClient,
+        40 => ProtocolDirection.ToServer,
+        41 => ProtocolDirection.ToClient,
+        42 => ProtocolDirection.ToClient,
+        43 => ProtocolDirection.ToServer,
         _ => throw new ArgumentOutOfRangeException(nameof(id), id, "Unknown message id."),
     };
 
@@ -168,6 +176,10 @@ public static class ProtocolInfo
         37 => "ChunkRefused",
         38 => "ChunkSummary",
         39 => "ChunkEdits",
+        40 => "AddLocalPlayer",
+        41 => "LocalPlayerAdded",
+        42 => "LocalPlayerRefused",
+        43 => "RemoveLocalPlayer",
         _ => null,
     };
 }
@@ -247,6 +259,7 @@ public enum RoomRefusalReason
     InvalidLevel = 4,
     Busy = 5,
     LevelUnavailable = 6,
+    NotInRoom = 7,
 }
 
 /// <summary>Why a Player left a Room.</summary>
@@ -377,6 +390,20 @@ public sealed partial class RoomInfo
 
     [Key(6)]
     public bool OpenWorld { get; set; }
+}
+
+/// <summary>A guest seat of this connection: a Local Player seated as its own Player.</summary>
+[MessagePackObject]
+public sealed partial class LocalPlayerSeat
+{
+    [Key(0)]
+    public int Slot { get; set; }
+
+    [Key(1)]
+    public int PlayerId { get; set; }
+
+    [Key(2)]
+    public uint PlayerNetId { get; set; }
 }
 
 /// <summary>One entry of a Room's Component name table.</summary>
@@ -1067,6 +1094,9 @@ public sealed partial class Welcome : IProtocolMessage
 
     [Key(18)]
     public int MaxComponentBytes { get; set; }
+
+    [Key(19)]
+    public LocalPlayerSeat[] LocalPlayers { get; set; } = Array.Empty<LocalPlayerSeat>();
 }
 
 /// <summary>The server refused the Hello and closes.</summary>
@@ -1379,6 +1409,9 @@ public sealed partial class GameAction : IProtocolMessage
 
     [Key(2)]
     public byte[] Payload { get; set; } = Array.Empty<byte>();
+
+    [Key(3)]
+    public int PlayerId { get; set; }
 }
 
 /// <summary>The answer to a Game Action.</summary>
@@ -1439,6 +1472,9 @@ public sealed partial class EntityMessage : IProtocolMessage
 
     [Key(2)]
     public byte[] Payload { get; set; } = Array.Empty<byte>();
+
+    [Key(3)]
+    public int PlayerId { get; set; }
 }
 
 /// <summary>An Entity message routed to its Owner.</summary>
@@ -1478,6 +1514,9 @@ public sealed partial class RequestOwnership : IProtocolMessage
 
     [Key(1)]
     public uint NetId { get; set; }
+
+    [Key(2)]
+    public int PlayerId { get; set; }
 }
 
 /// <summary>Give an owned Entity back to its default authority.</summary>
@@ -1493,6 +1532,9 @@ public sealed partial class ReleaseOwnership : IProtocolMessage
 
     [Key(1)]
     public uint NetId { get; set; }
+
+    [Key(2)]
+    public int PlayerId { get; set; }
 }
 
 /// <summary>An ownership answer or an assignment to this client.</summary>
@@ -1813,6 +1855,78 @@ public sealed partial class ChunkEdits : IProtocolMessage
     public EditOp[] Ops { get; set; } = Array.Empty<EditOp>();
 }
 
+/// <summary>Seat a Local Player of this connection in its Room.</summary>
+[MessagePackObject]
+public sealed partial class AddLocalPlayer : IProtocolMessage
+{
+    /// <inheritdoc/>
+    [IgnoreMember]
+    public int MessageId => MessageIds.AddLocalPlayer;
+
+    [Key(0)]
+    public uint RequestId { get; set; }
+
+    [Key(1)]
+    public int Slot { get; set; }
+
+    [Key(2)]
+    public string[] Components { get; set; } = Array.Empty<string>();
+}
+
+/// <summary>A guest seat was granted.</summary>
+[MessagePackObject]
+public sealed partial class LocalPlayerAdded : IProtocolMessage
+{
+    /// <inheritdoc/>
+    [IgnoreMember]
+    public int MessageId => MessageIds.LocalPlayerAdded;
+
+    [Key(0)]
+    public uint RequestId { get; set; }
+
+    [Key(1)]
+    public int Slot { get; set; }
+
+    [Key(2)]
+    public int PlayerId { get; set; }
+
+    [Key(3)]
+    public uint PlayerNetId { get; set; }
+
+    [Key(4)]
+    public NetTransform? Spawn { get; set; }
+}
+
+/// <summary>A guest seat was refused.</summary>
+[MessagePackObject]
+public sealed partial class LocalPlayerRefused : IProtocolMessage
+{
+    /// <inheritdoc/>
+    [IgnoreMember]
+    public int MessageId => MessageIds.LocalPlayerRefused;
+
+    [Key(0)]
+    public uint RequestId { get; set; }
+
+    [Key(1)]
+    public int Slot { get; set; }
+
+    [Key(2)]
+    public RoomRefusalReason Reason { get; set; }
+}
+
+/// <summary>A Local Player left.</summary>
+[MessagePackObject]
+public sealed partial class RemoveLocalPlayer : IProtocolMessage
+{
+    /// <inheritdoc/>
+    [IgnoreMember]
+    public int MessageId => MessageIds.RemoveLocalPlayer;
+
+    [Key(0)]
+    public int Slot { get; set; }
+}
+
 /// <summary>The source-generated MessagePack resolver of the protocol types (AOT safe).</summary>
 [GeneratedMessagePackResolver]
 internal partial class ProtocolResolver
@@ -1969,6 +2083,18 @@ public static class ProtocolCodec
             case ChunkEdits value:
                 Write(ref writer, value);
                 break;
+            case AddLocalPlayer value:
+                Write(ref writer, value);
+                break;
+            case LocalPlayerAdded value:
+                Write(ref writer, value);
+                break;
+            case LocalPlayerRefused value:
+                Write(ref writer, value);
+                break;
+            case RemoveLocalPlayer value:
+                Write(ref writer, value);
+                break;
             default:
                 throw new ArgumentException("Unknown protocol message type " + message.GetType().Name + ".", nameof(message));
         }
@@ -2063,6 +2189,10 @@ public static class ProtocolCodec
                 37 => Read<ChunkRefused>(ref reader, options),
                 38 => Read<ChunkSummary>(ref reader, options),
                 39 => Read<ChunkEdits>(ref reader, options),
+                40 => Read<AddLocalPlayer>(ref reader, options),
+                41 => Read<LocalPlayerAdded>(ref reader, options),
+                42 => Read<LocalPlayerRefused>(ref reader, options),
+                43 => Read<RemoveLocalPlayer>(ref reader, options),
                 _ => null,
             };
         }
@@ -2181,6 +2311,10 @@ public static class ProtocolValidation
         ChunkRefused value => Prefix("ChunkRefused", CheckChunkRefused(value)),
         ChunkSummary value => Prefix("ChunkSummary", CheckChunkSummary(value)),
         ChunkEdits value => Prefix("ChunkEdits", CheckChunkEdits(value)),
+        AddLocalPlayer value => Prefix("AddLocalPlayer", CheckAddLocalPlayer(value)),
+        LocalPlayerAdded value => Prefix("LocalPlayerAdded", CheckLocalPlayerAdded(value)),
+        LocalPlayerRefused value => Prefix("LocalPlayerRefused", CheckLocalPlayerRefused(value)),
+        RemoveLocalPlayer value => Prefix("RemoveLocalPlayer", CheckRemoveLocalPlayer(value)),
         null => "message: required",
         _ => "message: unknown type " + message.GetType().Name,
     };
@@ -2241,6 +2375,26 @@ public static class ProtocolValidation
         if (value.MaxPlayers < 1 || value.MaxPlayers > 2147483647)
         {
             return "maxPlayers" + ": " + value.MaxPlayers + " is outside 1..2147483647";
+        }
+        
+        return null;
+    }
+
+    private static string? CheckLocalPlayerSeat(LocalPlayerSeat value)
+    {
+        if (value.Slot < 1 || value.Slot > 3)
+        {
+            return "slot" + ": " + value.Slot + " is outside 1..3";
+        }
+        
+        if (value.PlayerId < 1 || value.PlayerId > 2147483647)
+        {
+            return "playerId" + ": " + value.PlayerId + " is outside 1..2147483647";
+        }
+        
+        if (value.PlayerNetId < 1u || value.PlayerNetId > 4294967295u)
+        {
+            return "playerNetId" + ": " + value.PlayerNetId + " is outside 1..4294967295";
         }
         
         return null;
@@ -3605,6 +3759,29 @@ public static class ProtocolValidation
             return "maxComponentBytes" + ": " + value.MaxComponentBytes + " is outside 1..2147483647";
         }
         
+        if (value.LocalPlayers is null)
+        {
+            return "localPlayers" + ": " + "required";
+        }
+        
+        if (value.LocalPlayers.Length > 3)
+        {
+            return "localPlayers" + ": " + value.LocalPlayers.Length + " items exceed the limit of 3";
+        }
+        
+        for (int i0 = 0; i0 < value.LocalPlayers.Length; i0++)
+        {
+            if (value.LocalPlayers[i0] is null)
+            {
+                return "localPlayers" + "[" + i0 + "]" + ": " + "required struct is missing";
+            }
+        
+            if (CheckLocalPlayerSeat(value.LocalPlayers[i0]) is { } problem32)
+            {
+                return Nest("localPlayers" + "[" + i0 + "]", problem32);
+            }
+        }
+        
         return null;
     }
 
@@ -3672,9 +3849,9 @@ public static class ProtocolValidation
                 return "rooms" + "[" + i0 + "]" + ": " + "required struct is missing";
             }
         
-            if (CheckRoomInfo(value.Rooms[i0]) is { } problem32)
+            if (CheckRoomInfo(value.Rooms[i0]) is { } problem33)
             {
-                return Nest("rooms" + "[" + i0 + "]", problem32);
+                return Nest("rooms" + "[" + i0 + "]", problem33);
             }
         }
         
@@ -3812,9 +3989,9 @@ public static class ProtocolValidation
             return "room" + ": " + "required struct is missing";
         }
         
-        if (CheckRoomInfo(value.Room) is { } problem33)
+        if (CheckRoomInfo(value.Room) is { } problem34)
         {
-            return Nest("room", problem33);
+            return Nest("room", problem34);
         }
         
         if (value.PlayerId < 1 || value.PlayerId > 2147483647)
@@ -3844,22 +4021,22 @@ public static class ProtocolValidation
                 return "componentNames" + "[" + i0 + "]" + ": " + "required struct is missing";
             }
         
-            if (CheckComponentName(value.ComponentNames[i0]) is { } problem34)
+            if (CheckComponentName(value.ComponentNames[i0]) is { } problem35)
             {
-                return Nest("componentNames" + "[" + i0 + "]", problem34);
+                return Nest("componentNames" + "[" + i0 + "]", problem35);
             }
         }
         
-        if (value.Spawn is { } present35)
+        if (value.Spawn is { } present36)
         {
-            if (present35 is null)
+            if (present36 is null)
             {
                 return "spawn" + ": " + "required struct is missing";
             }
             
-            if (CheckNetTransform(present35) is { } problem36)
+            if (CheckNetTransform(present36) is { } problem37)
             {
-                return Nest("spawn", problem36);
+                return Nest("spawn", problem37);
             }
             
         }
@@ -3879,16 +4056,16 @@ public static class ProtocolValidation
             return "hostPlayerId" + ": " + value.HostPlayerId + " is outside 0..2147483647";
         }
         
-        if (value.OpenWorld is { } present37)
+        if (value.OpenWorld is { } present38)
         {
-            if (present37 is null)
+            if (present38 is null)
             {
                 return "openWorld" + ": " + "required struct is missing";
             }
             
-            if (CheckOpenWorldInfo(present37) is { } problem38)
+            if (CheckOpenWorldInfo(present38) is { } problem39)
             {
-                return Nest("openWorld", problem38);
+                return Nest("openWorld", problem39);
             }
             
         }
@@ -3898,7 +4075,7 @@ public static class ProtocolValidation
 
     private static string? CheckRoomRefused(RoomRefused value)
     {
-        if ((int)value.Reason < 0 || (int)value.Reason > 6)
+        if ((int)value.Reason < 0 || (int)value.Reason > 7)
         {
             return "reason" + ": " + (int)value.Reason + " is not a RoomRefusalReason value";
         }
@@ -3970,9 +4147,9 @@ public static class ProtocolValidation
                 return "componentNames" + "[" + i0 + "]" + ": " + "required struct is missing";
             }
         
-            if (CheckComponentName(value.ComponentNames[i0]) is { } problem39)
+            if (CheckComponentName(value.ComponentNames[i0]) is { } problem40)
             {
-                return Nest("componentNames" + "[" + i0 + "]", problem39);
+                return Nest("componentNames" + "[" + i0 + "]", problem40);
             }
         }
         
@@ -3993,9 +4170,9 @@ public static class ProtocolValidation
                 return "spawns" + "[" + i0 + "]" + ": " + "required struct is missing";
             }
         
-            if (CheckEntitySpawn(value.Spawns[i0]) is { } problem40)
+            if (CheckEntitySpawn(value.Spawns[i0]) is { } problem41)
             {
-                return Nest("spawns" + "[" + i0 + "]", problem40);
+                return Nest("spawns" + "[" + i0 + "]", problem41);
             }
         }
         
@@ -4016,9 +4193,9 @@ public static class ProtocolValidation
                 return "updates" + "[" + i0 + "]" + ": " + "required struct is missing";
             }
         
-            if (CheckEntityUpdate(value.Updates[i0]) is { } problem41)
+            if (CheckEntityUpdate(value.Updates[i0]) is { } problem42)
             {
-                return Nest("updates" + "[" + i0 + "]", problem41);
+                return Nest("updates" + "[" + i0 + "]", problem42);
             }
         }
         
@@ -4067,9 +4244,9 @@ public static class ProtocolValidation
                 return "entities" + "[" + i0 + "]" + ": " + "required struct is missing";
             }
         
-            if (CheckOwnedEntityState(value.Entities[i0]) is { } problem42)
+            if (CheckOwnedEntityState(value.Entities[i0]) is { } problem43)
             {
-                return Nest("entities" + "[" + i0 + "]", problem42);
+                return Nest("entities" + "[" + i0 + "]", problem43);
             }
         }
         
@@ -4093,9 +4270,9 @@ public static class ProtocolValidation
             return "transform" + ": " + "required struct is missing";
         }
         
-        if (CheckNetTransform(value.Transform) is { } problem43)
+        if (CheckNetTransform(value.Transform) is { } problem44)
         {
-            return Nest("transform", problem43);
+            return Nest("transform", problem44);
         }
         
         if (value.Velocity is null)
@@ -4103,9 +4280,9 @@ public static class ProtocolValidation
             return "velocity" + ": " + "required struct is missing";
         }
         
-        if (CheckNetVector(value.Velocity) is { } problem44)
+        if (CheckNetVector(value.Velocity) is { } problem45)
         {
-            return Nest("velocity", problem44);
+            return Nest("velocity", problem45);
         }
         
         return null;
@@ -4163,6 +4340,11 @@ public static class ProtocolValidation
             return "payload" + ": " + value.Payload.Length + " bytes exceed the limit of 16384";
         }
         
+        if (value.PlayerId < 0 || value.PlayerId > 2147483647)
+        {
+            return "playerId" + ": " + value.PlayerId + " is outside 0..2147483647";
+        }
+        
         return null;
     }
 
@@ -4188,16 +4370,16 @@ public static class ProtocolValidation
             return "payload" + ": " + value.Payload.Length + " bytes exceed the limit of 16384";
         }
         
-        if (value.Error is { } present45)
+        if (value.Error is { } present46)
         {
-            if (present45 is null)
+            if (present46 is null)
             {
                 return "error" + ": " + "required struct is missing";
             }
             
-            if (CheckGameError(present45) is { } problem46)
+            if (CheckGameError(present46) is { } problem47)
             {
-                return Nest("error", problem46);
+                return Nest("error", problem47);
             }
             
         }
@@ -4247,6 +4429,11 @@ public static class ProtocolValidation
             return "payload" + ": " + value.Payload.Length + " bytes exceed the limit of 4096";
         }
         
+        if (value.PlayerId < 0 || value.PlayerId > 2147483647)
+        {
+            return "playerId" + ": " + value.PlayerId + " is outside 0..2147483647";
+        }
+        
         return null;
     }
 
@@ -4292,6 +4479,11 @@ public static class ProtocolValidation
             return "netId" + ": " + value.NetId + " is outside 1..4294967295";
         }
         
+        if (value.PlayerId < 0 || value.PlayerId > 2147483647)
+        {
+            return "playerId" + ": " + value.PlayerId + " is outside 0..2147483647";
+        }
+        
         return null;
     }
 
@@ -4305,6 +4497,11 @@ public static class ProtocolValidation
         if (value.NetId < 1u || value.NetId > 4294967295u)
         {
             return "netId" + ": " + value.NetId + " is outside 1..4294967295";
+        }
+        
+        if (value.PlayerId < 0 || value.PlayerId > 2147483647)
+        {
+            return "playerId" + ": " + value.PlayerId + " is outside 0..2147483647";
         }
         
         return null;
@@ -4337,16 +4534,16 @@ public static class ProtocolValidation
             return "code" + ": " + "string of " + value.Code.Length + " characters exceeds 16";
         }
         
-        if (value.State is { } present47)
+        if (value.State is { } present48)
         {
-            if (present47 is null)
+            if (present48 is null)
             {
                 return "state" + ": " + "required struct is missing";
             }
             
-            if (CheckEntityState(present47) is { } problem48)
+            if (CheckEntityState(present48) is { } problem49)
             {
-                return Nest("state", problem48);
+                return Nest("state", problem49);
             }
             
         }
@@ -4383,9 +4580,9 @@ public static class ProtocolValidation
                 return "ops" + "[" + i0 + "]" + ": " + "required struct is missing";
             }
         
-            if (CheckEditOp(value.Ops[i0]) is { } problem49)
+            if (CheckEditOp(value.Ops[i0]) is { } problem50)
             {
-                return Nest("ops" + "[" + i0 + "]", problem49);
+                return Nest("ops" + "[" + i0 + "]", problem50);
             }
         }
         
@@ -4469,16 +4666,16 @@ public static class ProtocolValidation
             return "worldId" + ": " + "string of " + value.WorldId.Length + " characters exceeds 128";
         }
         
-        if (value.Spawn is { } present50)
+        if (value.Spawn is { } present51)
         {
-            if (present50 is null)
+            if (present51 is null)
             {
                 return "spawn" + ": " + "required struct is missing";
             }
             
-            if (CheckNetTransform(present50) is { } problem51)
+            if (CheckNetTransform(present51) is { } problem52)
             {
-                return Nest("spawn", problem51);
+                return Nest("spawn", problem52);
             }
             
         }
@@ -4540,9 +4737,9 @@ public static class ProtocolValidation
                 return "outputs" + "[" + i0 + "]" + ": " + "required struct is missing";
             }
         
-            if (CheckCriticalOutput(value.Outputs[i0]) is { } problem52)
+            if (CheckCriticalOutput(value.Outputs[i0]) is { } problem53)
             {
-                return Nest("outputs" + "[" + i0 + "]", problem52);
+                return Nest("outputs" + "[" + i0 + "]", problem53);
             }
         }
         
@@ -4611,16 +4808,16 @@ public static class ProtocolValidation
             return "level" + ": " + "string of " + value.Level.Length + " characters exceeds 128";
         }
         
-        if (value.Recipe is { } present53)
+        if (value.Recipe is { } present54)
         {
-            if (present53 is null)
+            if (present54 is null)
             {
                 return "recipe" + ": " + "required struct is missing";
             }
             
-            if (CheckLevelRecipeSetting(present53) is { } problem54)
+            if (CheckLevelRecipeSetting(present54) is { } problem55)
             {
-                return Nest("recipe", problem54);
+                return Nest("recipe", problem55);
             }
             
         }
@@ -4667,9 +4864,9 @@ public static class ProtocolValidation
                 return "wants" + "[" + i0 + "]" + ": " + "required struct is missing";
             }
         
-            if (CheckChunkWant(value.Wants[i0]) is { } problem55)
+            if (CheckChunkWant(value.Wants[i0]) is { } problem56)
             {
-                return Nest("wants" + "[" + i0 + "]", problem55);
+                return Nest("wants" + "[" + i0 + "]", problem56);
             }
         }
         
@@ -4695,9 +4892,9 @@ public static class ProtocolValidation
                 return "chunks" + "[" + i0 + "]" + ": " + "required struct is missing";
             }
         
-            if (CheckChunkRef(value.Chunks[i0]) is { } problem56)
+            if (CheckChunkRef(value.Chunks[i0]) is { } problem57)
             {
-                return Nest("chunks" + "[" + i0 + "]", problem56);
+                return Nest("chunks" + "[" + i0 + "]", problem57);
             }
         }
         
@@ -4761,9 +4958,9 @@ public static class ProtocolValidation
             return "terrain" + ": " + "required struct is missing";
         }
         
-        if (CheckCriticalOutput(value.Terrain) is { } problem57)
+        if (CheckCriticalOutput(value.Terrain) is { } problem58)
         {
-            return Nest("terrain", problem57);
+            return Nest("terrain", problem58);
         }
         
         return null;
@@ -4798,10 +4995,117 @@ public static class ProtocolValidation
                 return "ops" + "[" + i0 + "]" + ": " + "required struct is missing";
             }
         
-            if (CheckEditOp(value.Ops[i0]) is { } problem58)
+            if (CheckEditOp(value.Ops[i0]) is { } problem59)
             {
-                return Nest("ops" + "[" + i0 + "]", problem58);
+                return Nest("ops" + "[" + i0 + "]", problem59);
             }
+        }
+        
+        return null;
+    }
+
+    private static string? CheckAddLocalPlayer(AddLocalPlayer value)
+    {
+        if (value.RequestId < 1u || value.RequestId > 4294967295u)
+        {
+            return "requestId" + ": " + value.RequestId + " is outside 1..4294967295";
+        }
+        
+        if (value.Slot < 1 || value.Slot > 3)
+        {
+            return "slot" + ": " + value.Slot + " is outside 1..3";
+        }
+        
+        if (value.Components is null)
+        {
+            return "components" + ": " + "required";
+        }
+        
+        if (value.Components.Length > 64)
+        {
+            return "components" + ": " + value.Components.Length + " items exceed the limit of 64";
+        }
+        
+        for (int i0 = 0; i0 < value.Components.Length; i0++)
+        {
+            if (value.Components[i0] is null)
+            {
+                return "components" + "[" + i0 + "]" + ": " + "required";
+            }
+        
+            if (value.Components[i0].Length > 64)
+            {
+                return "components" + "[" + i0 + "]" + ": " + "string of " + value.Components[i0].Length + " characters exceeds 64";
+            }
+        }
+        
+        return null;
+    }
+
+    private static string? CheckLocalPlayerAdded(LocalPlayerAdded value)
+    {
+        if (value.RequestId < 1u || value.RequestId > 4294967295u)
+        {
+            return "requestId" + ": " + value.RequestId + " is outside 1..4294967295";
+        }
+        
+        if (value.Slot < 1 || value.Slot > 3)
+        {
+            return "slot" + ": " + value.Slot + " is outside 1..3";
+        }
+        
+        if (value.PlayerId < 1 || value.PlayerId > 2147483647)
+        {
+            return "playerId" + ": " + value.PlayerId + " is outside 1..2147483647";
+        }
+        
+        if (value.PlayerNetId < 1u || value.PlayerNetId > 4294967295u)
+        {
+            return "playerNetId" + ": " + value.PlayerNetId + " is outside 1..4294967295";
+        }
+        
+        if (value.Spawn is { } present60)
+        {
+            if (present60 is null)
+            {
+                return "spawn" + ": " + "required struct is missing";
+            }
+            
+            if (CheckNetTransform(present60) is { } problem61)
+            {
+                return Nest("spawn", problem61);
+            }
+            
+        }
+        
+        return null;
+    }
+
+    private static string? CheckLocalPlayerRefused(LocalPlayerRefused value)
+    {
+        if (value.RequestId < 1u || value.RequestId > 4294967295u)
+        {
+            return "requestId" + ": " + value.RequestId + " is outside 1..4294967295";
+        }
+        
+        if (value.Slot < 1 || value.Slot > 3)
+        {
+            return "slot" + ": " + value.Slot + " is outside 1..3";
+        }
+        
+        if ((int)value.Reason < 0 || (int)value.Reason > 7)
+        {
+            return "reason" + ": " + (int)value.Reason + " is not a RoomRefusalReason value";
+        }
+        
+        return null;
+    }
+
+    private static string? CheckRemoveLocalPlayer(RemoveLocalPlayer value)
+    {
+        if (value.Slot < 1 || value.Slot > 3)
+        {
+            return "slot" + ": " + value.Slot + " is outside 1..3";
         }
         
         return null;
@@ -5015,6 +5319,26 @@ public static class ProtocolJson
                 writer.WritePropertyName("data");
                 WriteChunkEdits(writer, value);
                 break;
+            case AddLocalPlayer value:
+                writer.WriteString("type", "AddLocalPlayer");
+                writer.WritePropertyName("data");
+                WriteAddLocalPlayer(writer, value);
+                break;
+            case LocalPlayerAdded value:
+                writer.WriteString("type", "LocalPlayerAdded");
+                writer.WritePropertyName("data");
+                WriteLocalPlayerAdded(writer, value);
+                break;
+            case LocalPlayerRefused value:
+                writer.WriteString("type", "LocalPlayerRefused");
+                writer.WritePropertyName("data");
+                WriteLocalPlayerRefused(writer, value);
+                break;
+            case RemoveLocalPlayer value:
+                writer.WriteString("type", "RemoveLocalPlayer");
+                writer.WritePropertyName("data");
+                WriteRemoveLocalPlayer(writer, value);
+                break;
         }
 
         writer.WriteEndObject();
@@ -5106,6 +5430,10 @@ public static class ProtocolJson
                 "ChunkRefused" => ReadChunkRefused(data, "ChunkRefused"),
                 "ChunkSummary" => ReadChunkSummary(data, "ChunkSummary"),
                 "ChunkEdits" => ReadChunkEdits(data, "ChunkEdits"),
+                "AddLocalPlayer" => ReadAddLocalPlayer(data, "AddLocalPlayer"),
+                "LocalPlayerAdded" => ReadLocalPlayerAdded(data, "LocalPlayerAdded"),
+                "LocalPlayerRefused" => ReadLocalPlayerRefused(data, "LocalPlayerRefused"),
+                "RemoveLocalPlayer" => ReadRemoveLocalPlayer(data, "RemoveLocalPlayer"),
                 _ => throw new ProtocolMessageException("type", "unknown message type \"" + type + "\""),
             };
             ProtocolValidation.ThrowIfInvalid(message);
@@ -5168,6 +5496,7 @@ public static class ProtocolJson
         RoomRefusalReason.InvalidLevel => "invalidLevel",
         RoomRefusalReason.Busy => "busy",
         RoomRefusalReason.LevelUnavailable => "levelUnavailable",
+        RoomRefusalReason.NotInRoom => "notInRoom",
         _ => ((int)value).ToString(System.Globalization.CultureInfo.InvariantCulture),
     };
 
@@ -5183,6 +5512,7 @@ public static class ProtocolJson
             "invalidLevel" => RoomRefusalReason.InvalidLevel,
             "busy" => RoomRefusalReason.Busy,
             "levelUnavailable" => RoomRefusalReason.LevelUnavailable,
+            "notInRoom" => RoomRefusalReason.NotInRoom,
             _ => throw new ProtocolMessageException(path, "expected a RoomRefusalReason name"),
         };
     }
@@ -5505,6 +5835,49 @@ public static class ProtocolJson
         if (element.TryGetProperty("openWorld", out var openWorldElement))
         {
             value.OpenWorld = ReadBool(openWorldElement, path + ".openWorld");
+        }
+
+        return value;
+    }
+
+    private static void WriteLocalPlayerSeat(Utf8JsonWriter writer, LocalPlayerSeat value)
+    {
+        writer.WriteStartObject();
+        writer.WritePropertyName("slot");
+        writer.WriteNumberValue(value.Slot);
+        writer.WritePropertyName("playerId");
+        writer.WriteNumberValue(value.PlayerId);
+        writer.WritePropertyName("playerNetId");
+        writer.WriteNumberValue(value.PlayerNetId);
+        writer.WriteEndObject();
+    }
+
+    private static LocalPlayerSeat ReadLocalPlayerSeat(JsonElement element, string path)
+    {
+        if (element.ValueKind == JsonValueKind.Undefined)
+        {
+            return new LocalPlayerSeat();
+        }
+
+        if (element.ValueKind != JsonValueKind.Object)
+        {
+            throw new ProtocolMessageException(path, "expected an object");
+        }
+
+        var value = new LocalPlayerSeat();
+        if (element.TryGetProperty("slot", out var slotElement))
+        {
+            value.Slot = ReadInt32(slotElement, path + ".slot");
+        }
+
+        if (element.TryGetProperty("playerId", out var playerIdElement))
+        {
+            value.PlayerId = ReadInt32(playerIdElement, path + ".playerId");
+        }
+
+        if (element.TryGetProperty("playerNetId", out var playerNetIdElement))
+        {
+            value.PlayerNetId = ReadUInt32(playerNetIdElement, path + ".playerNetId");
         }
 
         return value;
@@ -7459,6 +7832,14 @@ public static class ProtocolJson
         writer.WriteNumberValue(value.MaxMessageBytes);
         writer.WritePropertyName("maxComponentBytes");
         writer.WriteNumberValue(value.MaxComponentBytes);
+        writer.WritePropertyName("localPlayers");
+        writer.WriteStartArray();
+        foreach (var item0 in value.LocalPlayers)
+        {
+            WriteLocalPlayerSeat(writer, item0);
+        }
+        
+        writer.WriteEndArray();
         writer.WriteEndObject();
     }
 
@@ -7568,6 +7949,11 @@ public static class ProtocolJson
         if (element.TryGetProperty("maxComponentBytes", out var maxComponentBytesElement))
         {
             value.MaxComponentBytes = ReadInt32(maxComponentBytesElement, path + ".maxComponentBytes");
+        }
+
+        if (element.TryGetProperty("localPlayers", out var localPlayersElement))
+        {
+            value.LocalPlayers = ReadLocalPlayerSeatArray3(localPlayersElement, path + ".localPlayers");
         }
 
         return value;
@@ -8358,6 +8744,8 @@ public static class ProtocolJson
         writer.WriteNumberValue(value.ActionTag);
         writer.WritePropertyName("payload");
         writer.WriteBase64StringValue(value.Payload);
+        writer.WritePropertyName("playerId");
+        writer.WriteNumberValue(value.PlayerId);
         writer.WriteEndObject();
     }
 
@@ -8387,6 +8775,11 @@ public static class ProtocolJson
         if (element.TryGetProperty("payload", out var payloadElement))
         {
             value.Payload = ReadBytes(payloadElement, path + ".payload");
+        }
+
+        if (element.TryGetProperty("playerId", out var playerIdElement))
+        {
+            value.PlayerId = ReadInt32(playerIdElement, path + ".playerId");
         }
 
         return value;
@@ -8509,6 +8902,8 @@ public static class ProtocolJson
         writer.WriteNumberValue(value.MessageTag);
         writer.WritePropertyName("payload");
         writer.WriteBase64StringValue(value.Payload);
+        writer.WritePropertyName("playerId");
+        writer.WriteNumberValue(value.PlayerId);
         writer.WriteEndObject();
     }
 
@@ -8538,6 +8933,11 @@ public static class ProtocolJson
         if (element.TryGetProperty("payload", out var payloadElement))
         {
             value.Payload = ReadBytes(payloadElement, path + ".payload");
+        }
+
+        if (element.TryGetProperty("playerId", out var playerIdElement))
+        {
+            value.PlayerId = ReadInt32(playerIdElement, path + ".playerId");
         }
 
         return value;
@@ -8607,6 +9007,8 @@ public static class ProtocolJson
         writer.WriteNumberValue(value.RequestId);
         writer.WritePropertyName("netId");
         writer.WriteNumberValue(value.NetId);
+        writer.WritePropertyName("playerId");
+        writer.WriteNumberValue(value.PlayerId);
         writer.WriteEndObject();
     }
 
@@ -8633,6 +9035,11 @@ public static class ProtocolJson
             value.NetId = ReadUInt32(netIdElement, path + ".netId");
         }
 
+        if (element.TryGetProperty("playerId", out var playerIdElement))
+        {
+            value.PlayerId = ReadInt32(playerIdElement, path + ".playerId");
+        }
+
         return value;
     }
 
@@ -8643,6 +9050,8 @@ public static class ProtocolJson
         writer.WriteNumberValue(value.RequestId);
         writer.WritePropertyName("netId");
         writer.WriteNumberValue(value.NetId);
+        writer.WritePropertyName("playerId");
+        writer.WriteNumberValue(value.PlayerId);
         writer.WriteEndObject();
     }
 
@@ -8667,6 +9076,11 @@ public static class ProtocolJson
         if (element.TryGetProperty("netId", out var netIdElement))
         {
             value.NetId = ReadUInt32(netIdElement, path + ".netId");
+        }
+
+        if (element.TryGetProperty("playerId", out var playerIdElement))
+        {
+            value.PlayerId = ReadInt32(playerIdElement, path + ".playerId");
         }
 
         return value;
@@ -9482,6 +9896,192 @@ public static class ProtocolJson
         return value;
     }
 
+    private static void WriteAddLocalPlayer(Utf8JsonWriter writer, AddLocalPlayer value)
+    {
+        writer.WriteStartObject();
+        writer.WritePropertyName("requestId");
+        writer.WriteNumberValue(value.RequestId);
+        writer.WritePropertyName("slot");
+        writer.WriteNumberValue(value.Slot);
+        writer.WritePropertyName("components");
+        writer.WriteStartArray();
+        foreach (var item0 in value.Components)
+        {
+            writer.WriteStringValue(item0);
+        }
+        
+        writer.WriteEndArray();
+        writer.WriteEndObject();
+    }
+
+    private static AddLocalPlayer ReadAddLocalPlayer(JsonElement element, string path)
+    {
+        if (element.ValueKind == JsonValueKind.Undefined)
+        {
+            return new AddLocalPlayer();
+        }
+
+        if (element.ValueKind != JsonValueKind.Object)
+        {
+            throw new ProtocolMessageException(path, "expected an object");
+        }
+
+        var value = new AddLocalPlayer();
+        if (element.TryGetProperty("requestId", out var requestIdElement))
+        {
+            value.RequestId = ReadUInt32(requestIdElement, path + ".requestId");
+        }
+
+        if (element.TryGetProperty("slot", out var slotElement))
+        {
+            value.Slot = ReadInt32(slotElement, path + ".slot");
+        }
+
+        if (element.TryGetProperty("components", out var componentsElement))
+        {
+            value.Components = ReadStringArray64(componentsElement, path + ".components");
+        }
+
+        return value;
+    }
+
+    private static void WriteLocalPlayerAdded(Utf8JsonWriter writer, LocalPlayerAdded value)
+    {
+        writer.WriteStartObject();
+        writer.WritePropertyName("requestId");
+        writer.WriteNumberValue(value.RequestId);
+        writer.WritePropertyName("slot");
+        writer.WriteNumberValue(value.Slot);
+        writer.WritePropertyName("playerId");
+        writer.WriteNumberValue(value.PlayerId);
+        writer.WritePropertyName("playerNetId");
+        writer.WriteNumberValue(value.PlayerNetId);
+        writer.WritePropertyName("spawn");
+        if (value.Spawn is { } present16)
+        {
+            WriteNetTransform(writer, present16);
+        }
+        else
+        {
+            writer.WriteNullValue();
+        }
+        
+        writer.WriteEndObject();
+    }
+
+    private static LocalPlayerAdded ReadLocalPlayerAdded(JsonElement element, string path)
+    {
+        if (element.ValueKind == JsonValueKind.Undefined)
+        {
+            return new LocalPlayerAdded();
+        }
+
+        if (element.ValueKind != JsonValueKind.Object)
+        {
+            throw new ProtocolMessageException(path, "expected an object");
+        }
+
+        var value = new LocalPlayerAdded();
+        if (element.TryGetProperty("requestId", out var requestIdElement))
+        {
+            value.RequestId = ReadUInt32(requestIdElement, path + ".requestId");
+        }
+
+        if (element.TryGetProperty("slot", out var slotElement))
+        {
+            value.Slot = ReadInt32(slotElement, path + ".slot");
+        }
+
+        if (element.TryGetProperty("playerId", out var playerIdElement))
+        {
+            value.PlayerId = ReadInt32(playerIdElement, path + ".playerId");
+        }
+
+        if (element.TryGetProperty("playerNetId", out var playerNetIdElement))
+        {
+            value.PlayerNetId = ReadUInt32(playerNetIdElement, path + ".playerNetId");
+        }
+
+        if (element.TryGetProperty("spawn", out var spawnElement))
+        {
+            value.Spawn = spawnElement.ValueKind == JsonValueKind.Null ? null : ReadNetTransform(spawnElement, path + ".spawn");
+        }
+
+        return value;
+    }
+
+    private static void WriteLocalPlayerRefused(Utf8JsonWriter writer, LocalPlayerRefused value)
+    {
+        writer.WriteStartObject();
+        writer.WritePropertyName("requestId");
+        writer.WriteNumberValue(value.RequestId);
+        writer.WritePropertyName("slot");
+        writer.WriteNumberValue(value.Slot);
+        writer.WritePropertyName("reason");
+        writer.WriteStringValue(NameOf(value.Reason));
+        writer.WriteEndObject();
+    }
+
+    private static LocalPlayerRefused ReadLocalPlayerRefused(JsonElement element, string path)
+    {
+        if (element.ValueKind == JsonValueKind.Undefined)
+        {
+            return new LocalPlayerRefused();
+        }
+
+        if (element.ValueKind != JsonValueKind.Object)
+        {
+            throw new ProtocolMessageException(path, "expected an object");
+        }
+
+        var value = new LocalPlayerRefused();
+        if (element.TryGetProperty("requestId", out var requestIdElement))
+        {
+            value.RequestId = ReadUInt32(requestIdElement, path + ".requestId");
+        }
+
+        if (element.TryGetProperty("slot", out var slotElement))
+        {
+            value.Slot = ReadInt32(slotElement, path + ".slot");
+        }
+
+        if (element.TryGetProperty("reason", out var reasonElement))
+        {
+            value.Reason = ReadRoomRefusalReason(reasonElement, path + ".reason");
+        }
+
+        return value;
+    }
+
+    private static void WriteRemoveLocalPlayer(Utf8JsonWriter writer, RemoveLocalPlayer value)
+    {
+        writer.WriteStartObject();
+        writer.WritePropertyName("slot");
+        writer.WriteNumberValue(value.Slot);
+        writer.WriteEndObject();
+    }
+
+    private static RemoveLocalPlayer ReadRemoveLocalPlayer(JsonElement element, string path)
+    {
+        if (element.ValueKind == JsonValueKind.Undefined)
+        {
+            return new RemoveLocalPlayer();
+        }
+
+        if (element.ValueKind != JsonValueKind.Object)
+        {
+            throw new ProtocolMessageException(path, "expected an object");
+        }
+
+        var value = new RemoveLocalPlayer();
+        if (element.TryGetProperty("slot", out var slotElement))
+        {
+            value.Slot = ReadInt32(slotElement, path + ".slot");
+        }
+
+        return value;
+    }
+
     private static ComponentBlob[] ReadComponentBlobArray64(JsonElement element, string path)
     {
         if (element.ValueKind != JsonValueKind.Array)
@@ -9668,6 +10268,30 @@ public static class ProtocolJson
         foreach (var item in element.EnumerateArray())
         {
             items[index] = ReadString(item, path + "[" + index + "]");
+            index++;
+        }
+
+        return items;
+    }
+
+    private static LocalPlayerSeat[] ReadLocalPlayerSeatArray3(JsonElement element, string path)
+    {
+        if (element.ValueKind != JsonValueKind.Array)
+        {
+            throw new ProtocolMessageException(path, "expected an array");
+        }
+
+        int length = element.GetArrayLength();
+        if (length > 3)
+        {
+            throw new ProtocolMessageException(path, length + " items exceed the limit of 3");
+        }
+
+        var items = new LocalPlayerSeat[length];
+        int index = 0;
+        foreach (var item in element.EnumerateArray())
+        {
+            items[index] = ReadLocalPlayerSeat(item, path + "[" + index + "]");
             index++;
         }
 
