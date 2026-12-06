@@ -1,0 +1,39 @@
+{
+  "accessibility": {
+    "cameraShake": 0.5,
+    "captions": true,
+    "readableFont": true,
+    "reduceMotion": "on",
+    "soundCues": true,
+    "subtitleBackground": 0.4,
+    "subtitleSize": "large",
+    "subtitles": true
+  },
+  "audio": {
+    "mono": true,
+    "volumes": {
+      "ambience": 0.5,
+      "master": 0.9,
+      "music": 0.3,
+      "sfx": 1,
+      "ui": 0.7,
+      "voice": 1
+    }
+  },
+  "formatVersion": 2,
+  "game": {
+    "demo.tutorialSeen": "true"
+  },
+  "input": {
+    "bindings": {
+      "jump": ["KeyK", "Gamepad.South"]
+    },
+    "gamepadGlyphs": "numbered",
+    "hapticsIntensity": 0.8,
+    "preset": "default"
+  },
+  "locale": "de",
+  "quality": "medium",
+  "theme": "storybook",
+  "type": "settings"
+}

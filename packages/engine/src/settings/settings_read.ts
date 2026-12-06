@@ -4,7 +4,7 @@
  * only its unit. Pure: the store logs and writes `.broken`.
  *
  * The units are `locale`, `theme`, `quality`, `input.bindings`, the rest of `input`,
- * `accessibility`, `audio` (M14) and `game`.
+ * `accessibility`, `audio` (M14), `graphics` (M16) and `game`.
  *
  * @module
  */
@@ -22,6 +22,7 @@ export type SettingsUnit =
   | "input"
   | "accessibility"
   | "audio"
+  | "graphics"
   | "game";
 
 /** Every unit, in document order. */
@@ -33,6 +34,7 @@ export const SETTINGS_UNITS: readonly SettingsUnit[] = [
   "input",
   "accessibility",
   "audio",
+  "graphics",
   "game",
 ];
 
@@ -65,6 +67,7 @@ function defaultBody(): Record<string, unknown> {
     input: { ...DEFAULT_SETTINGS.input },
     accessibility: { ...DEFAULT_SETTINGS.accessibility },
     audio: { ...DEFAULT_SETTINGS.audio },
+    graphics: { ...DEFAULT_SETTINGS.graphics },
     game: DEFAULT_SETTINGS.game,
   };
 }
@@ -134,6 +137,11 @@ function placeUnit(
     case "audio":
       if (stored.audio !== undefined) body.audio = audioWithDefaults(stored.audio);
       return;
+    case "graphics":
+      if (stored.graphics !== undefined) {
+        body.graphics = withDefaults(stored.graphics, DEFAULT_SETTINGS.graphics);
+      }
+      return;
     default:
       if (stored[unit] === undefined && (unit === "theme" || unit === "game")) return;
       body[unit] = stored[unit];
@@ -169,7 +177,7 @@ function problemsOfError(error: unknown): ValidationProblem[] {
 
 /**
  * Stored text → the settings to use, never throwing (I11). Null text: defaults, no rejection.
- * Unparsable or non-object text: "parse". A `formatVersion` above 1: "newer" (defaults). Anything
+ * Unparsable or non-object text: "parse". A newer `formatVersion` than this build: "newer" (defaults). Anything
  * else is migrated and validated per unit; invalid units fall back to their defaults ("invalid").
  */
 export function readSettingsText(text: string | null): SettingsReadResult {

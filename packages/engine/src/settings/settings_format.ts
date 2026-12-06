@@ -7,7 +7,8 @@
  * have no null, and the defaults omit both keys.
  *
  * Format 2 (M14 contract §15) adds `audio` (volumes per Bus, mono) and the subtitle, caption and
- * sound cue settings of `accessibility`; v1 documents migrate (`settings_migrations.ts`).
+ * sound cue settings of `accessibility`; format 3 (M16 contract §17.4) adds
+ * `graphics.resolutionScale`. Older documents migrate (`settings_migrations.ts`).
  *
  * @module
  */
@@ -29,10 +30,17 @@ export const SUBTITLE_SIZES = ["small", "medium", "large"] as const;
 /** One subtitle text size. */
 export type SubtitleSize = typeof SUBTITLE_SIZES[number];
 
-/** The Player's Local Settings (v2). */
+/** Lowest `graphics.resolutionScale` (M16 §17.4). */
+export const SETTINGS_RESOLUTION_SCALE_MIN = 0.5;
+/** Highest `graphics.resolutionScale` (the default). */
+export const SETTINGS_RESOLUTION_SCALE_MAX = 1;
+/** `graphics.resolutionScale` values are multiples of this step. */
+export const SETTINGS_RESOLUTION_SCALE_STEP = 0.05;
+
+/** The Player's Local Settings (v3). */
 export interface SettingsDocument {
   readonly type: "settings";
-  readonly formatVersion: 2;
+  readonly formatVersion: 3;
   /**
    * Requested locale. **Absent** = follow the browser / project default (core field schemas have no
    * null: `field.optional(field.string(...))`, and the defaults omit the key).
@@ -79,8 +87,22 @@ export interface SettingsDocument {
     /** Down-mix everything to mono. Default false. */
     readonly mono: boolean;
   };
+  /** Graphics (M16 §17.4). */
+  readonly graphics: {
+    /**
+     * Multiplies the device pixel ratio after the Quality Preset's cap (`renderer.resolutionScale`):
+     * 0.5–1 in multiples of 0.05. Default 1.
+     */
+    readonly resolutionScale: number;
+  };
   /** Game-owned values (strings; parse your own). Keys: ^[a-z][A-Za-z0-9]*(\.[A-Za-z0-9-]+)*$ */
   readonly game: Readonly<Record<string, string>>;
+}
+
+/** True when `value` is a multiple of {@link SETTINGS_RESOLUTION_SCALE_STEP} (within 1e-9). */
+export function isResolutionScaleStep(value: number): boolean {
+  const steps = value / SETTINGS_RESOLUTION_SCALE_STEP;
+  return Math.abs(steps - Math.round(steps)) < 1e-9;
 }
 
 /** Keys of `game` values. */
@@ -94,7 +116,7 @@ const THEME_NAME = /^[A-Za-z][A-Za-z0-9._/-]*$/;
 export const DEFAULT_SETTINGS: Readonly<SettingsDocument> = Object.freeze(
   {
     type: "settings",
-    formatVersion: 2,
+    formatVersion: 3,
     theme: "style",
     input: Object.freeze({
       bindings: Object.freeze({}),
@@ -116,12 +138,13 @@ export const DEFAULT_SETTINGS: Readonly<SettingsDocument> = Object.freeze(
       volumes: Object.freeze({ master: 1, music: 0.8, sfx: 1, ui: 1, ambience: 1, voice: 1 }),
       mono: false,
     }),
+    graphics: Object.freeze({ resolutionScale: 1 }),
     game: Object.freeze({}),
   } as const,
 );
 
 /**
- * type "settings", formatVersion 2, no assetType (never an Asset), fileSuffix ".settings.json"
+ * type "settings", formatVersion 3, no assetType (never an Asset), fileSuffix ".settings.json"
  * (nominal: `DocumentFormat.fileSuffix` is required; the format is not registered in
  * `assets.formats`, so the content plugin and the importer never look for that suffix). Its JSON
  * Schema shows `locale` and `quality` as optional properties.
@@ -130,9 +153,9 @@ export const settingsFormat: DocumentFormat<SettingsDocument> = defineDocumentFo
   SettingsDocument
 >({
   type: "settings",
-  formatVersion: 2,
+  formatVersion: 3,
   doc:
-    "The Player's Local Settings: locale, UI Theme, Quality Preset, Binding overrides, accessibility, audio and Game values (CORE-18).",
+    "The Player's Local Settings: locale, UI Theme, Quality Preset, Binding overrides, accessibility, audio, graphics and Game values (CORE-18).",
   fileSuffix: ".settings.json",
   fields: {
     locale: field.optional(
@@ -197,6 +220,15 @@ export const settingsFormat: DocumentFormat<SettingsDocument> = defineDocumentFo
       ),
       mono: field.boolean({ doc: "Down-mix everything to mono." }),
     }, { doc: "Bus volumes and mono (M14 §15)." }),
+    graphics: field.object({
+      resolutionScale: field.number({
+        default: 1,
+        min: SETTINGS_RESOLUTION_SCALE_MIN,
+        max: SETTINGS_RESOLUTION_SCALE_MAX,
+        doc:
+          "Multiplier of the device pixel ratio after the Quality Preset's cap, 0.5-1 in steps of 0.05.",
+      }),
+    }, { doc: "Graphics (M16 §17.4)." }),
     game: field.record(field.string({ maxLength: 2000 }), { doc: "Game-owned string values." }),
   },
   migrations: SETTINGS_MIGRATIONS,
@@ -206,6 +238,12 @@ export const settingsFormat: DocumentFormat<SettingsDocument> = defineDocumentFo
     }
     if (!THEME_NAME.test(body.theme)) {
       problems.push({ path: "theme", message: '"style" or a Style Preset name' });
+    }
+    if (!isResolutionScaleStep(body.graphics.resolutionScale)) {
+      problems.push({
+        path: "graphics.resolutionScale",
+        message: `a multiple of ${SETTINGS_RESOLUTION_SCALE_STEP}`,
+      });
     }
     for (const key of Object.keys(body.game)) {
       if (!SETTINGS_GAME_KEY.test(key)) {

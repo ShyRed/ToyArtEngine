@@ -31,12 +31,8 @@ import {
   startBackendParts,
 } from "./backend_parts.ts";
 import { capturePipelinePixels } from "./capture.ts";
-import {
-  cappedPixelRatio,
-  disposeRenderer,
-  observeContainerSize,
-  watchRendererLoss,
-} from "./create_renderer.ts";
+import { disposeRenderer, observeContainerSize, watchRendererLoss } from "./create_renderer.ts";
+import { scaledPixelRatio } from "./resolution_scale.ts";
 import { drawDebugPass } from "./debug_pass.ts";
 import { advanceNodeFrame } from "./frame_advance.ts";
 import { FrameStats } from "./frame_stats.ts";
@@ -107,6 +103,8 @@ export class BrowserRenderBackend implements RenderBackend {
    * (§8.5 step 6), never earlier, so a resize while a switch compiles keeps the shown level's cap.
    */
   #shownPixelRatioCap: number;
+  /** `renderer.resolutionScale` (M16 §17.4): multiplies the capped device pixel ratio. */
+  #resolutionScale = 1;
 
   constructor(
     options: RenderBackendOptions,
@@ -177,7 +175,7 @@ export class BrowserRenderBackend implements RenderBackend {
         apply: (next) => this.#applyQualitySettings(next),
         showPixelRatioCap: (cap) => {
           this.#shownPixelRatioCap = cap;
-          renderer.setPixelRatio(cappedPixelRatio(cap));
+          renderer.setPixelRatio(scaledPixelRatio(cap, this.#resolutionScale));
         },
         afterSwap: () => this.#settle.begin(),
       }),
@@ -201,6 +199,7 @@ export class BrowserRenderBackend implements RenderBackend {
         renderer,
         parts.cameraRig.camera,
         () => this.#shownPixelRatioCap,
+        () => this.#resolutionScale,
       ),
       watchVisibility((visible) => this.#quality.pageVisible = visible),
     ];
@@ -444,6 +443,14 @@ export class BrowserRenderBackend implements RenderBackend {
     parts.sync.hulls.setWireframe(on);
     parts.cutoutHulls.setWireframe(on);
     this.#settle.begin(); // the pipelines rebuild once for the new material keys
+  }
+
+  setResolutionScale(scale: number): void {
+    if (scale === this.#resolutionScale) return;
+    this.#resolutionScale = scale;
+    // three keeps the CSS size and resizes the drawing buffer; the post pass nodes follow it at
+    // their next render, so the change shows in the next Frame without re-creating anything.
+    this.#renderer.setPixelRatio(scaledPixelRatio(this.#shownPixelRatioCap, scale));
   }
 
   models(): { static: number; skinned: number; placeholders: number; loading: number } {

@@ -114,6 +114,11 @@ export interface RenderBackend {
   /** DEV-20 debug wireframe on every toy material and hull. */
   readonly wireframe: boolean;
   setWireframe(on: boolean): void;
+  /**
+   * `renderer.resolutionScale` (M16 §17.4): the multiplier of the capped device pixel ratio
+   * (already clamped by the facade); resizes the drawing buffer only. Optional for test doubles.
+   */
+  setResolutionScale?(scale: number): void;
   /** glTF model slot counts (a fresh object; `renderInfo().models`, M04 §12.7). */
   models(): { static: number; skinned: number; placeholders: number; loading: number };
   /** The three module and renderer the Asset loaders use (M04 §12.2). */
