@@ -1165,6 +1165,33 @@ export const MAIN_MENU_SCREEN, PAUSE_SCREEN, SETTINGS_SCREEN, ROOM_BROWSER_SCREE
   `packages/ui/strings/en.strings.json` and `de.strings.json`.
 - A Game replaces a default Screen by passing its own definition with the same name in `replace`,
   or by not installing that Screen.
+- Implementation note (D): the main menu and pause definitions carry `holdTicks: true`;
+  `installDefaultScreens` pushes a variant with `holdTicks: false` while `game.room.status` is not
+  `"offline"` and re-registers the pause trigger whenever the Room status crosses between offline
+  and online. A Game's replacement keeps its own `holdTicks`.
+- Implementation note (D): "multiplayer on" for the default Play is read as a net client existing
+  and `game.room.status !== "offline"` (the Room is offline exactly when `multiplayer.mode` is
+  `off` or no server answers), so the Screens do not read the Project Definition.
+- Implementation note (D): the Controls tab's preset, Rebind and reset go through
+  `input.bindings.applyPreset`, `input.captureNext` + `input.bindings` and
+  `input.bindings.reset()`; the settings store's existing Bindings write-back turns them into
+  `input.bindings` settings (one write per change), so they persist and upload like the other
+  controls without a second `settings.update`. Rebindable Actions are the `gameplay` context's
+  Actions whose defaults are buttons; capture listens to keyboard, mouse and gamepad and is
+  cancelled when the tab or Screen closes.
+- Implementation note (D): a default Screen pushed by a Game without `installDefaultScreens`
+  reads the Game through `linkedGame(world)` and offers no links to other default Screens. The
+  Room browser's Room rows and Join Code row form one focus group (so an empty Room list never
+  leaves an empty group, TAE9407); the action buttons are the second. The settings tab strip
+  selects a tab on focus (automatic activation); the tab panel is the second focus group.
+- Implementation note (D): ten engine keys were added beyond the seeded ones:
+  `engine.menu.failed` (the failure toast), `engine.settings.preset.{default, gamepadLeftHalf,
+  keyboardLeftHand, keyboardRightHand}`, `engine.settings.glyphStyle.{numbered, position}` and
+  `engine.settings.theme.{style, diorama, storybook}`. A Game's own Binding Preset `<name>` is
+  labelled by the key `engine.settings.preset.<name>`, which the Game adds to its String Tables.
+- Implementation note (D): `installDefaultScreensWith(host, options)` (internal, not exported from
+  `@toyart/engine/screens`) takes an explicit host with a fake `game.room`, `game.net.auth`, Local
+  Players and interval timers; the default Screen tests use it.
 
 ### 17.2 Control widgets in `@toyart/ui`
 
@@ -1206,6 +1233,14 @@ Native semantics (`role="slider"` with `aria-valuetext`, `role="switch"`, `role=
 buttons), focusable in Screen focus groups, left/right adjust sliders by `step`, styled by the UI
 Theme (`.toy-slider`, `.toy-toggle`, `.toy-tabs`, `.toy-menu-list`).
 
+- Implementation note (D): the controls' CSS is not part of `BASE_CSS`; the first control a
+  UiRuntime builds appends one `<style data-toyart-controls>` to the Overlay root
+  (`ensureControlCss`), so Games that never build a control do not ship it. Sliders also take
+  Home/End/PageUp/PageDown and pointer drag; menu/left/right step them through a value-control
+  registry in `ui.navigation` (`registerValueControl`), the same path the `choiceStepper` uses.
+  Invalid options (non-finite or `min >= max`, a non-positive `step`, fewer than two tabs, no menu
+  items) throw TAE9410.
+
 ### 17.3 Headless
 
 `installDefaultScreens` works with the UI test document (M05 fake): Screens mount and controls
@@ -1219,6 +1254,14 @@ respond to synthetic events, so the settings tests run headless.
 - `renderer.resolutionScale` (browser renderer): multiplies the device pixel ratio after the
   Quality Preset's `pixelRatioCap`; applies on the next Frame without re-creating the renderer
   (canvas size only). The settings applier sets it; a URL `?resolution=` is not added.
+- Implementation note (D): the scale lives in `packages/render/src/backend/resolution_scale.ts`
+  (`clampResolutionScale`, `scaledPixelRatio(cap, scale)`); the browser backend applies it with
+  `renderer.setPixelRatio` on the next resize pass. Besides the backend folder, `renderer.ts` (the
+  `resolutionScale` property) and `renderer_facade.ts` (holding the scale until the backend
+  exists) changed. A value off the 0.05 grid fails validation; a headless renderer stores it.
+- Implementation note (D): `settings.attach` keeps its earlier applier only when every member of
+  the new target is the same object as before (it used to compare the target object), so tests and
+  Games can re-attach with a different renderer or audio target.
 
 ---
 

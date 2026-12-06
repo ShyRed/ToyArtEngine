@@ -15,7 +15,10 @@ import { getLogger } from "@toyart/core";
 import { renderErrors } from "../render_errors.ts";
 import type { QualitySettings } from "../quality.ts";
 import type { RendererPreference } from "../renderer.ts";
+import { cappedPixelRatio, scaledPixelRatio } from "./resolution_scale.ts";
 import type { PerspectiveCamera, ThreeModule, WebGPURenderer } from "./three_types.ts";
+
+export { cappedPixelRatio } from "./resolution_scale.ts";
 
 /** A ready renderer and the backend three.js picked. */
 export interface CreatedRenderer {
@@ -95,12 +98,6 @@ async function assertWebGpuAvailable(): Promise<void> {
   }
 }
 
-/** The device pixel ratio, capped by the Quality Preset. */
-export function cappedPixelRatio(cap: number): number {
-  const ratio = globalThis.devicePixelRatio;
-  return Math.min(typeof ratio === "number" && ratio > 0 ? ratio : 1, cap);
-}
-
 /** Creates and initializes the renderer on `canvas`. TAE2001 when no allowed backend works. */
 export async function createRenderer(
   three: ThreeModule,
@@ -143,18 +140,20 @@ export async function createRenderer(
 /**
  * Keeps the drawing buffer and the camera aspect in sync with the container's size. The pixel ratio
  * cap is read at every resize: the cap of the Quality Preset shown on the canvas, which a Quality
- * switch changes only at its swap (§8.5 step 6). Returns the function that stops observing.
+ * switch changes only at its swap (§8.5 step 6), times the resolution scale (M16 §17.4). Returns the
+ * function that stops observing.
  */
 export function observeContainerSize(
   container: HTMLElement,
   renderer: WebGPURenderer,
   camera: PerspectiveCamera,
   pixelRatioCap: () => number,
+  resolutionScale: () => number = () => 1,
 ): () => void {
   const resize = () => {
     const width = Math.max(1, Math.floor(container.clientWidth));
     const height = Math.max(1, Math.floor(container.clientHeight));
-    renderer.setPixelRatio(cappedPixelRatio(pixelRatioCap()));
+    renderer.setPixelRatio(scaledPixelRatio(pixelRatioCap(), resolutionScale()));
     // The canvas is sized by CSS (100% of the container); only the drawing buffer changes here.
     renderer.setSize(width, height, false);
     camera.aspect = width / height;

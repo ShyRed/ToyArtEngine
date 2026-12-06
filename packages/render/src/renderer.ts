@@ -169,6 +169,13 @@ export interface Renderer {
    */
   shakeScale: number;
   /**
+   * Multiplies the device pixel ratio after the Quality Preset's `pixelRatioCap` (M16 §17.4):
+   * 0.5–1 in steps of 0.05 (other values are snapped and clamped), default 1. A change applies on
+   * the next Frame by resizing the drawing buffer; the renderer is not re-created. The settings
+   * applier sets it from `graphics.resolutionScale`.
+   */
+  resolutionScale: number;
+  /**
    * Adapter class, the source of the baseline key (§13.3): "swiftshader" when the WebGL2
    * UNMASKED_RENDERER_WEBGL string (WEBGL_debug_renderer_info) or the WebGPU adapter info
    * (vendor, architecture, description) contains "SwiftShader" (case-insensitive), "gpu" when it is

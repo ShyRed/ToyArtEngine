@@ -3,13 +3,33 @@
  * account Screens, installed by `installDefaultScreens`; any of them is replaceable by a Game Screen
  * of the same name (`replace`) or by not installing it.
  *
+ * Installing registers the Screens for the Game's World (so the menus open each other), opens the
+ * pause Screen on the `pause` Action and shows the main menu once when enabled. The main menu and
+ * the pause Screen hold Ticks only while the Game is offline (a Room cannot pause for one client):
+ * the pause trigger is re-registered with the matching definition whenever the Room status changes
+ * between offline and online.
+ *
  * @module
  */
 
 import type { LocalPlayerSlot } from "@toyart/input";
-import type { ScreenDefinition, ScreenHandle } from "@toyart/ui";
+import { defineScreen, type ScreenDefinition, type ScreenHandle } from "@toyart/ui";
 import type { BrowserGame, HeadlessGame } from "../game.ts";
-import type { SettingsTab } from "./settings/settings_screen.ts";
+import { kitErrors } from "../kit/kit_errors.ts";
+import { ACCOUNT_SCREEN } from "./account_screen.ts";
+import { MAIN_MENU_SCREEN } from "./main_menu.ts";
+import { PAUSE_SCREEN } from "./pause_menu.ts";
+import { ROOM_BROWSER_SCREEN } from "./room_browser.ts";
+import {
+  ALL_SETTINGS_TABS,
+  defaultPlay,
+  type DefaultScreensHost,
+  hostOfGame,
+  registerScreensContext,
+  type ScreensContext,
+  unregisterScreensContext,
+} from "./screen_context.ts";
+import { SETTINGS_SCREEN, type SettingsTab } from "./settings/settings_screen.ts";
 
 /** The name of each default Screen. */
 export type DefaultScreenName =
@@ -51,10 +71,116 @@ export interface DefaultScreens {
   dispose(): void;
 }
 
+/** The default definition of each Screen. */
+const DEFAULTS: Readonly<Record<DefaultScreenName, ScreenDefinition<void>>> = {
+  "engine.menu.main": MAIN_MENU_SCREEN,
+  "engine.menu.pause": PAUSE_SCREEN,
+  "engine.menu.settings": SETTINGS_SCREEN,
+  "engine.menu.rooms": ROOM_BROWSER_SCREEN,
+  "engine.menu.account": ACCOUNT_SCREEN,
+};
+
+/** `screen` with `holdTicks` set to `hold` (the same object when it already matches). */
+function withHold(screen: ScreenDefinition<void>, hold: boolean): ScreenDefinition<void> {
+  return (screen.holdTicks === true) === hold
+    ? screen
+    : defineScreen({ ...screen, holdTicks: hold });
+}
+
 /** Installs the default Screens on a Game (browser, or headless with the UI test document). TAE9044. */
 export function installDefaultScreens(
-  _game: BrowserGame | HeadlessGame,
-  _options?: DefaultScreensOptions,
+  game: BrowserGame | HeadlessGame,
+  options: DefaultScreensOptions = {},
 ): DefaultScreens {
-  throw new Error("not implemented: installDefaultScreens");
+  const renderer = game.kind === "browser" ? game.renderer : undefined;
+  return installDefaultScreensWith(hostOfGame({ ...pickGame(game), renderer }), options);
+}
+
+/** The members of a Game handle the host reads (getters read once, here). */
+function pickGame(game: BrowserGame | HeadlessGame) {
+  return {
+    world: game.world,
+    ui: game.ui,
+    settings: game.settings,
+    input: game.input,
+    room: game.room,
+    net: game.net,
+    localPlayers: game.localPlayers,
+  };
+}
+
+/**
+ * {@link installDefaultScreens} over an explicit host (internal: tests pass a fake Room, net client
+ * or timers).
+ */
+export function installDefaultScreensWith(
+  host: DefaultScreensHost,
+  options: DefaultScreensOptions = {},
+): DefaultScreens {
+  const replace = options.replace ?? {};
+  for (const [key, screen] of Object.entries(replace)) {
+    if (screen !== undefined && screen.name !== key) {
+      throw kitErrors.defaultScreenReplacedWrongly({ key, name: String(screen.name) });
+    }
+  }
+  const online = host.net !== null;
+  const wanted: Record<DefaultScreenName, boolean> = {
+    "engine.menu.main": options.mainMenu !== undefined && options.mainMenu !== false,
+    "engine.menu.pause": options.pause !== false,
+    "engine.menu.settings": true,
+    "engine.menu.rooms": options.roomBrowser ?? online,
+    "engine.menu.account": options.account ?? online,
+  };
+  const screens: Partial<Record<DefaultScreenName, ScreenDefinition<void>>> = {};
+  for (const name of Object.keys(DEFAULTS) as DefaultScreenName[]) {
+    if (wanted[name]) screens[name] = (replace[name] as ScreenDefinition<void>) ?? DEFAULTS[name];
+  }
+  const menu = typeof options.mainMenu === "object" ? options.mainMenu : {};
+  const context: ScreensContext = {
+    host,
+    screens,
+    settingsTabs: options.settingsTabs ?? ALL_SETTINGS_TABS,
+    mainMenu: { titleKey: menu.titleKey ?? "game.title", onPlay: menu.onPlay ?? defaultPlay(host) },
+    opened: new Set(),
+  };
+  registerScreensContext(context);
+
+  const offline = () => host.room.status === "offline";
+  // The main menu and pause hold Ticks only offline; a Game's replacement keeps its own setting.
+  const holding = (name: DefaultScreenName, screen: ScreenDefinition<void>) =>
+    screen === DEFAULTS[name] ? withHold(screen, offline()) : screen;
+
+  let stopPause: (() => void) | null = null;
+  let pausedOffline: boolean | null = null;
+  const armPause = () => {
+    const pause = screens["engine.menu.pause"];
+    if (pause === undefined || pausedOffline === offline()) return;
+    pausedOffline = offline();
+    stopPause?.();
+    stopPause = host.ui.screens.openOn("pause", holding("engine.menu.pause", pause));
+  };
+  armPause();
+  const stopRoomWatch = host.room.onChange(armPause);
+
+  const open = (name: DefaultScreenName, player: LocalPlayerSlot = 0): ScreenHandle => {
+    const screen = screens[name];
+    if (screen === undefined) throw new Error(`default Screen "${name}" is not installed`);
+    const handle = host.ui.screens.push(holding(name, screen), undefined, { player });
+    context.opened.add(handle);
+    void handle.closed.then(() => context.opened.delete(handle));
+    return handle;
+  };
+  if (wanted["engine.menu.main"]) open("engine.menu.main");
+
+  return {
+    names: Object.keys(screens) as DefaultScreenName[],
+    open: (name, openOptions) => open(name, openOptions?.player ?? 0),
+    dispose() {
+      stopPause?.();
+      stopPause = null;
+      stopRoomWatch();
+      for (const handle of [...context.opened]) handle.close();
+      unregisterScreensContext(context);
+    },
+  };
 }

@@ -3,8 +3,9 @@
  *
  * v1 -> v2 adds the audio section (`audio.volumes` per Bus, `audio.mono`) and the caption
  * settings of `accessibility` (`subtitles`, `captions`, `subtitleSize`, `subtitleBackground`,
- * `soundCues`) with their defaults. The defaults are written out here, not read from
- * `DEFAULT_SETTINGS`, so the step never changes when later versions retune the defaults.
+ * `soundCues`) with their defaults. v2 -> v3 (M16 contract §17.4) adds `graphics.resolutionScale`
+ * (default 1). The defaults are written out here, not read from `DEFAULT_SETTINGS`, so a step never
+ * changes when later versions retune the defaults.
  *
  * @module
  */
@@ -42,6 +43,15 @@ export function settingsV1ToV2(body: Record<string, unknown>): Record<string, un
   return next;
 }
 
+/**
+ * The v2 -> v3 step: adds `graphics` with `resolutionScale` 1 (a value already present is kept; a
+ * non-object `graphics` is left for validation to report). Pure.
+ */
+export function settingsV2ToV3(body: Record<string, unknown>): Record<string, unknown> {
+  if (body.graphics !== undefined && !isPlainObject(body.graphics)) return { ...body };
+  return { ...body, graphics: { resolutionScale: 1, ...(body.graphics ?? {}) } };
+}
+
 /** The `settings` migrations, in order. */
 export const SETTINGS_MIGRATIONS: readonly DocumentMigration[] = Object.freeze([
   {
@@ -49,5 +59,10 @@ export const SETTINGS_MIGRATIONS: readonly DocumentMigration[] = Object.freeze([
     doc:
       "Adds audio (volumes per Bus, mono) and the subtitle, caption and sound cue settings of accessibility.",
     migrate: settingsV1ToV2,
+  },
+  {
+    from: 2,
+    doc: "Adds graphics.resolutionScale (default 1).",
+    migrate: settingsV2ToV3,
   },
 ]);

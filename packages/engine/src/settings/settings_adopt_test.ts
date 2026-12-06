@@ -33,7 +33,7 @@ Deno.test("readAccountSettings rejects unparsable, newer and wholly invalid text
     const [text, reason] of [
       ["{not json", "it is not a JSON object"],
       ["[1]", "it is not a JSON object"],
-      ['{"type":"settings","formatVersion":3}', "its formatVersion is newer than this build"],
+      ['{"type":"settings","formatVersion":4}', "its formatVersion is newer than this build"],
       ['{"type":"level","formatVersion":1}', "no unit is valid"],
     ]
   ) {
