@@ -1,6 +1,6 @@
 /**
  * The e2e file filter of `serve_and_test.ts` and the CI shards that use it: every `*.e2e.ts` file
- * of the sandbox and the demo runs in exactly one shard of the `e2e` job in
+ * of the sandbox, the demo and the examples app runs in exactly one shard of the `e2e` job in
  * `.github/workflows/ci.yml` (and every QA-04 case in exactly one of the visual shards), so adding
  * an e2e file or a manifest case can never drop it from CI.
  *
@@ -325,6 +325,21 @@ Deno.test("M20 §13.2: coop.e2e.ts runs in the coop shard only, from the preview
   assert(rest?.skip?.includes("coop"), `rest skips ${JSON.stringify(rest?.skip)}`);
   const files = (await Promise.all(SERVED_APPS.map((app) => e2eFiles(app, coop!)))).flat();
   assertEquals(files, ["apps/sandbox/e2e/coop.e2e.ts"]);
+});
+
+Deno.test("M16 §21: examples.e2e.ts runs in the examples shard only, from the preview build", async () => {
+  const shards = await ciShards();
+  const examples = shards.find((shard) => shard.name === "examples");
+  assertEquals(examples?.only, ["examples"]);
+  const runIn = shards.filter((shard) => matchesFilter("examples.e2e.ts", shard)).map((s) =>
+    s.name
+  );
+  assertEquals(runIn, ["examples"]);
+  assert(!isSelfServed("examples.e2e.ts"), "examples.e2e.ts reads the preview of the build");
+  const rest = shards.find((shard) => shard.name === "rest");
+  assert(rest?.skip?.includes("examples"), `rest skips ${JSON.stringify(rest?.skip)}`);
+  const files = (await Promise.all(SERVED_APPS.map((app) => e2eFiles(app, examples!)))).flat();
+  assertEquals(files, ["apps/examples/e2e/examples.e2e.ts"]);
 });
 
 Deno.test("M11 §14.1: deno task ci writes the procgen previews and the deno job uploads them", async () => {

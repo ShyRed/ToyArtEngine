@@ -16,7 +16,8 @@
     "./packages/editor",
     "./packages/engine",
     "./apps/sandbox",
-    "./apps/demo"
+    "./apps/demo",
+    "./apps/examples"
   ],
   "nodeModulesDir": "auto",
   "imports": {
@@ -109,9 +110,13 @@
       "description": "Start the demo game's Vite dev server (port 5174)",
       "command": "deno task --cwd apps/demo dev"
     },
+    "dev:examples": {
+      "description": "Start the examples app's Vite dev server (port 5175; ?example=<name> runs one example)",
+      "command": "deno task --cwd apps/examples dev"
+    },
     "build": {
-      "description": "Production builds of the sandbox (apps/sandbox/dist) and the demo game (apps/demo/dist)",
-      "command": "deno task --cwd apps/sandbox build && deno task --cwd apps/demo build"
+      "description": "Production builds of the sandbox (apps/sandbox/dist), the demo game (apps/demo/dist) and the examples app (apps/examples/dist)",
+      "command": "deno task --cwd apps/sandbox build && deno task --cwd apps/demo build && deno task --cwd apps/examples build"
     },
     "assets:import": {
       "description": "Import every Project's content (meshes to Meshopt GLB, PNG to KTX2, documents checked) and write the Asset Manifests; --project <dir> for one, --migrate rewrites documents to the current versions",
@@ -150,8 +155,8 @@
       "command": "deno run --allow-read --allow-write apps/sandbox/recordings/make_recordings.ts"
     },
     "check": {
-      "description": "Type-check all TypeScript (packages, protocol, tools, templates/*.ts; then apps as a separate program, see M01 contract §16; then every template client against the repo source, M07 §6.4, M16 §20.1)",
-      "command": "deno check packages/ protocol/ tools/ templates/overlay_test.ts && deno check apps/ && deno task check:templates"
+      "description": "Type-check all TypeScript (packages, protocol, tools, templates/*.ts; then the sandbox and demo as a separate program, see M01 contract §16; then the examples app as its own program, M16 §21; then every template client against the repo source, M07 §6.4, M16 §20.1)",
+      "command": "deno check packages/ protocol/ tools/ templates/overlay_test.ts && deno check apps/sandbox/ apps/demo/ && deno check apps/examples/ && deno task check:templates"
     },
     "check:templates": {
       "description": "Type-check the client of every template (templates/content/*/client/) against the repo source with templates/check.deno.json, each as its own program",

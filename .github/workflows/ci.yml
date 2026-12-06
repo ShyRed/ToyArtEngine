@@ -133,10 +133,12 @@ jobs:
           - { name: music, only: music, skip: "", visual: "" }
           # M20 §13.2: coop.e2e.ts (two fake pads in the co-op yard: joins, Group Camera, device loss).
           - { name: coop, only: coop, skip: "", visual: "" }
+          # M16 §21: examples.e2e.ts opens every Gameplay Kit example of apps/examples.
+          - { name: examples, only: examples, skip: "", visual: "" }
           - {
               name: rest,
               only: "",
-              skip: "visual,style_transition,capture,hello,quality,platformer,assets,ui,dev_server,server,editor,rooms,authority,procgen,critical,large_coords,streaming,world_edits,audio,music,coop",
+              skip: "visual,style_transition,capture,hello,quality,platformer,assets,ui,dev_server,server,editor,rooms,authority,procgen,critical,large_coords,streaming,world_edits,audio,music,coop,examples",
               visual: "",
             }
     env:

@@ -149,7 +149,7 @@ Deno.test("assets:check: the committed Projects are up to date (no change, no er
   const run = await runImport({ check: true, migrate: false });
   assertEquals(run.errors.map((e) => e.message), []);
   const names = run.reports.map((report) => report.project);
-  assertEquals(names, ["demo", "sandbox", "toygame", "toygame", "toygame", "toygame"]);
+  assertEquals(names, ["demo", "examples", "sandbox", "toygame", "toygame", "toygame", "toygame"]);
   for (const report of run.reports) assertEquals(report.changed, [], report.project);
-  assertNotEquals(Object.keys(run.reports[1].manifest.assets).length, 0);
+  assertNotEquals(Object.keys(run.reports[2].manifest.assets).length, 0);
 });

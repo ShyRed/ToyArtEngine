@@ -206,6 +206,18 @@ built-in Game Actions `EditKitPiece` (112) and `EditTerrain` (113). Guide:
   op and re-requests the Chunk `full` with its known seq. `ChunkEdits{reset}` clears the layer
   first. Rooms on Levels keep the M10 `EditOps{full}` path.
 
+## Protocol v6 for the Gameplay Kit (M16)
+
+Contract: [docs/architecture/m16-runtime-api.md](../../docs/architecture/m16-runtime-api.md) §18.
+The engine protocol is version 6 (`PROTOCOL_VERSION`): built-in Game Actions `PickUp`,
+`ChooseDialogue`, `BuildPlace`, `BuildRemove` and `Defeat` (tags 114–118), events
+`FlagsChanged`, `WorldTransformationStarted`, `ItemPickedUp` and `Defeated` (152–155), the
+Entity message `Damage` (160) and Critical Data tag 203. The realtime client decodes tag 203 itself
+into the built-in output `{ kind: "walkable", data }` (`WALKABLE_DATA_TAG`; TAE8119 when the cell
+count is not `width × depth`), so no Game registers it. The client only carries these messages:
+the rules are in `@toyart/engine/kit` and on the server
+([docs/gameplay-kit.md](../../docs/gameplay-kit.md)).
+
 ## Guest seats of Local Players (M20)
 
 Protocol version 5 adds `AddLocalPlayer` / `RemoveLocalPlayer` (client), `LocalPlayerAdded` /

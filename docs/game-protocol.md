@@ -493,9 +493,11 @@ same rules as a Rule Handler, for example to grant starter items or reset round 
 
 - **Codegen.** Run `deno task codegen:check` in CI so a schema change without regenerated files
   fails the build; `deno task template:smoke` does this for the template.
-- **Rule Handlers.** In the engine repository, `RoomTestKit` (`server/tests/`) runs Rooms and
-  handlers in-process without networking; `TemplateRuleHandlerTests` drives the template's
-  `CollectMarbleHandler` (too far: `TOY1001`; in reach: the result and the inventory). A test kit
-  shipped to Games (`RoomFixture`, QA-16) comes later; until then a Game tests handlers end to end
-  against its running server with a headless `createRealtimeClient` from `@toyart/net`.
-- **Client code.** Offline paths run in the template's headless `game_test.ts` as before.
+- **Rule Handlers.** `RoomFixture` from the NuGet package `ToyArtEngine.Testing` (QA-16) runs
+  the Game's Room in-process without networking: `Join` a Player, `CallAsync` a Game Action and
+  read the outcome and the Player's events, with Ticks stepped by the test. Every template has a
+  `Server.Tests` project that uses it. In the engine repository, `RoomTestKit` (`server/tests/`)
+  does the same for the engine's own tests. See [game-testing.md](game-testing.md).
+- **Client code.** Offline paths run headless with `createTestWorld` from
+  `@toyart/engine/testing` (or `createGame({ headless: true })`, as the base template's
+  `game_test.ts` does).

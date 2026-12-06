@@ -432,6 +432,30 @@ Contract: [docs/architecture/m16-runtime-api.md](../../docs/architecture/m16-run
 - Allocation gates (PERF-05): `interaction_alloc_test.ts`, `magnet_alloc_test.ts`,
   `signals_alloc_test.ts`, `patrol_alloc_test.ts`.
 
+## Gameplay Kit: Flags, items, NPCs, nav, Spawners, Dialogue, Build Mode, World Transformations, Decals (M16)
+
+Contract: [docs/architecture/m16-runtime-api.md](../../docs/architecture/m16-runtime-api.md)
+§3.4–§3.5, §9–§11 and §13–§16. Guide: [docs/gameplay-kit.md](../../docs/gameplay-kit.md); one
+runnable Example per feature in [apps/examples/](../../apps/examples/).
+
+- `kitFlags` and `kitItems` (always installed with `createKitPlugin`): the `flags` Resource
+  (offline `set`, online a mirror of `FlagsChanged`; TAE9037, TAE9038) and the `kitItems`
+  Resource (the offline tally, online `game.room.inventory`).
+- `kitNpc`: `brain` (tick) runs each `npcBrain` state machine and writes `characterIntent.move`;
+  `seek`, `flee`, `arrive` and `wander` are exported pure steering functions.
+- `kitNav`: `feed` (preTick) adds the Walkable Data of `game.critical` to the `navMap` Resource;
+  `pathFollower` Entities walk `findPath` routes (`@toyart/world`).
+- `kitSpawners`: `run` (tick) spawns Prefabs offline from the shared `spawnSchedule`; online
+  the server spawns.
+- `kitDialogue`: `run` (preTick) starts a speaker's `dialogue` on `interacted`, shows speech
+  bubbles and the `engine.kit.dialogue` Screen; `startDialogue(world, id, options)` from code.
+- `kitBuilding`: `createBuildMode(game, options)` and its `update` System (preRender: aim,
+  ghost, palette strip, input).
+- `kitTransformations`: the `transformations` Resource (`play` offline, TAE9041 online) and
+  `play` (tick), which runs stages and applies end states after a late join.
+- `kitDecals`: `spawnDecal(world, options)`; the decal renderer in `@toyart/render` loads on
+  demand.
+
 ## Test World (M16)
 
 `createTestWorld()` from `@toyart/engine/testing` starts a headless Game for Game tests: the
@@ -448,7 +472,7 @@ await test.dispose();
 ```
 
 `player(slot)` and `entity(stableId)` fail with TAE9042 when nothing matches. `step(n)` runs one
-Frame per Tick.
+Frame per Tick. Guide: [docs/game-testing.md](../../docs/game-testing.md).
 
 ## Must NOT
 

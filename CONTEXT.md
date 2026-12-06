@@ -549,7 +549,9 @@ _Avoid_: Frame skipping, low frame rate, choppy mode
 
 **World Transformation Event**:
 An authored, Game World-wide change of state and look (for example a frozen area thawing or day turning
-to night) played as one staged transition.
+to night) played as one staged transition: a `worldTransformation` Data Document of timed stages
+(style, music, SFX, particles, Signals, Component patches) that sets a World Flag. Online the server
+starts it for every client on the same Tick; a Player who joins later sees its end state at once.
 _Avoid_: Cutscene, weather change, scene swap
 
 **Paper Cutout**:
@@ -1268,6 +1270,111 @@ editor (`defineEditorExtension`), loaded lazily from the Project Definition's
 `editor.extensions`.
 _Avoid_: Editor plugin (a Plugin is the ECS bundle), add-on
 
+## Gameplay Kit and Game testing
+
+**Gameplay Kit**:
+The opt-in set of ready-made gameplay Components, Systems and Resources in `@toyart/engine/kit`
+(`createKitPlugin`), one replaceable Plugin per feature; offline it applies its rules locally,
+online the server decides them through built-in Game Actions.
+_Avoid_: Kit (alone: a Kit is a set of Kit Pieces), gameplay framework, prefab library
+
+**Interactable**:
+An Entity a Player can use when near it (`interactable`); the nearest one in range shows a prompt
+with the `interact` Glyph and emits `interacted` when used.
+_Avoid_: Usable, trigger (a Trigger is a sensor collider), hotspot
+
+**Collectible**:
+An Entity picked up by touching it (`collectible`): coins, gems or an item, with magnet radius and
+collect VFX/SFX; online the server confirms it with the `PickUp` Game Action.
+_Avoid_: Pickup (alone), loot drop, coin
+
+**Checkpoint**:
+A sensor (`checkpoint`) that becomes the respawn point of a respawner Entity touching it.
+_Avoid_: Save point (a Save is persisted state), spawn point
+
+**Signal**:
+A named boolean of the running Level (`signals` Resource), driven by switches, pressure plates,
+timers and gates and read by `signalMover` or Game Systems; never persisted.
+_Avoid_: Wire, channel, event (an event is a typed message), Preact signal
+
+**Spawner**:
+An Entity (`spawner`) that spawns Prefabs at points or in an area, with a cap on alive Entities, a
+total and respawn timers; online the server decides its spawns.
+_Avoid_: Generator (Generators are procedural), emitter, factory
+
+**Wave**:
+One step of a Spawner's `waves`: a count of Entities to spawn; the next Wave starts its delay once
+every Entity of the current one is gone.
+_Avoid_: Round, batch
+
+**Flag**:
+A named int32 value tracked by the server online (`flags` Resource): a **World Flag** belongs to
+the Game World and persists with it, a **Player Flag** belongs to one Player and is in their Save.
+Dialogue, World Transformation Events and Rule Handlers write Flags.
+_Avoid_: Variable, quest state, switch (Signals are per Level and not persisted)
+
+**Dialogue**:
+A `dialogue` Data Document: a graph of **Dialogue Nodes** (a speaker and a String Table key) with
+**Choices** whose conditions read Flags and whose effects write them; lines show as speech bubbles,
+Choices on the `engine.kit.dialogue` Screen.
+_Avoid_: Conversation, script, cutscene
+
+**Walkable Data**:
+The Critical Data of the Critical Generator `walkable@1`: a 0.5 m grid per Chunk marking cells an
+NPC may walk on, from terrain slope, layout cells and placement proxies. One such grid is a
+**Walkable Grid**.
+_Avoid_: Navmesh, nav data, collision grid
+
+**Nav Map**:
+The set of Walkable Grids `findPath` searches (`NavMap`, the kit's `navMap` Resource): the kit
+fills it from Walkable Data, and a hand-made Level may add its own grids.
+_Avoid_: Navmesh, pathfinding graph
+
+**Build Mode**:
+The Player-facing placing and removing of Kit Pieces, Buildable Prefabs and terrain edits with a
+ghost, snap and palette (`createBuildMode`); online every edit is a validated Game Action.
+_Avoid_: Edit Mode (that is the editor), construction mode
+
+**Buildable**:
+A Prefab the Game registered for Build Mode on the server (`AddBuildable`), with a cost in items;
+the server checks the cost, range and edit permission of each placement.
+_Avoid_: Placeable, building block
+
+**Hit-Stop**:
+A short freeze of time (60 ms by default) when a hit lands, offline only; online the hit shows
+through squash and camera trauma alone.
+_Avoid_: Hit pause, freeze frame, slow motion
+
+**Decal**:
+A small image projected onto a surface (`decal`, `spawnDecal`), toon-lit, capped per Quality
+Preset and faded oldest first; visual only.
+_Avoid_: Sticker, sprite, Paper Cutout (that is a card in the scene)
+
+**Default Screen**:
+A ready-made Screen of `@toyart/engine/screens` (main menu, pause, settings, Room browser,
+account) installed by `installDefaultScreens`; a Game Screen of the same name replaces it.
+_Avoid_: Built-in menu, stock UI
+
+**Test World**:
+A headless Game for Game tests (`createTestWorld` in `@toyart/engine/testing`) that steps Ticks,
+injects Actions per Local Player and captures events from the start.
+_Avoid_: Mock world, test harness, fake game
+
+**Room Fixture**:
+The in-process Room of the NuGet package `ToyArtEngine.Testing` (`RoomFixture`) that runs a Game's
+Rule Handlers and Critical Generators without networking.
+_Avoid_: Test server, mock Room
+
+**Starter Template**:
+A `dotnet new` template that adds a playable starter to the base template:
+`toyart-sidescroller`, `toyart-topdown` or `toyart-openworld`.
+_Avoid_: Sample project, demo, boilerplate
+
+**Example**:
+One small runnable showcase of an engine feature in `apps/examples/`, one file under 300 lines with
+a headless test.
+_Avoid_: Sample, demo (the demo game is `apps/demo/`), tutorial
+
 ## Assets and distribution
 
 **Asset**:
@@ -1342,6 +1449,10 @@ _Avoid_: Version file, sync marker
   instance and **Account** for identity.
 - **"Version"** of a document: `formatVersion` is its **Format Version**; a stored state of a
   Project Document is a **Revision**.
+- **"Signal"** is a Gameplay Kit Signal (a per-Level boolean). The editor's reactive values are
+  Preact signals; a Bound Value is UI state.
+- **"Flag"** is a Gameplay Kit Flag (a server-tracked integer). A Level setting such as
+  `settings.openWorld` is a setting, not a Flag.
 - **"Behavior"** uses American spelling in code and docs.
 - **"ID"** alone is ambiguous: say **Asset ID** (content), **Stable ID** (persistent Entity identity)
   or EntityId (the in-memory number).

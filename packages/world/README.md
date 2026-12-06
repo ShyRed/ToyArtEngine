@@ -12,7 +12,8 @@ signature) and Level documents (`level` v3) with loading, Level requests that ho
 Level loads, Level Scripts, Spawn Points, Level Portals, saving and hot apply; Prefabs with
 instances, overrides, variants and nesting, spawned by name and saved from the World; entity
 documents with Stable ID references, three serialization purposes and the World Dump; document
-diffs and three-way merges; persistence flags; Chunk Keys shared with C#.
+diffs and three-way merges; persistence flags; Chunk Keys shared with C#. M16 adds the pure navigation code (Walkable Grids, Nav Maps,
+`findPath`).
 
 ## Responsibilities
 
@@ -140,6 +141,24 @@ Guide: [docs/open-worlds.md](../../docs/open-worlds.md).
   the focus rounded to the 1024 m tile (`FLOATING_ORIGIN_TILE_M` from `@toyart/core`) once it is
   more than 1000 m away in x or z, else null; `toLocalPosition` / `toWorldPosition` convert between
   World Positions and render and physics space. The engine's `engine.recenter` System uses them.
+
+## Navigation: Walkable Grids, Nav Maps and pathfinding (M16, WLD-16)
+
+Contract: [docs/architecture/m16-runtime-api.md](../../docs/architecture/m16-runtime-api.md) §10.2
+(ADR 0105). Pure code in `src/nav/`, without three.js or physics, and not imported by anything
+eager.
+
+- `createWalkableGrid({ originX, originZ, width, depth, cellSize, fill })` makes a Walkable Grid
+  (row-major cells, 0 blocked, 1 walkable). `walkableGridFromCritical(data, chunk)` builds one
+  from the Walkable Data of a Chunk (`walkable@1`).
+- `createNavMap()` holds grids by key (`add`, `remove`, `isWalkable`, `version`); every grid of
+  one map has the same cell size (TAE7601).
+- `findPath(map, from, to, out, { maxNodes })` runs 8-neighbour A* across grids with a node cap
+  (`NAV_DEFAULTS.maxNodes` 4096), smooths the cell path by line of sight and writes World Position
+  waypoints into `out`. It returns `"found"`, `"partial"` (ends at the reachable cell nearest the
+  goal), `"blocked"` or `"noData"`.
+- The Gameplay Kit's `navMap` Resource is a Nav Map that `kitNav` fills from `game.critical`
+  ([docs/gameplay-kit.md](../../docs/gameplay-kit.md#walkable-data-and-pathfinding)).
 
 ## Later milestones
 

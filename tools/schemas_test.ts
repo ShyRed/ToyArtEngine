@@ -112,6 +112,7 @@ Deno.test("project schemas are self-contained and include the project's Componen
   const projects = await findProjects({ root });
   assertEquals(projects.map((project) => project.definition.name), [
     "demo",
+    "examples",
     "sandbox",
     "toygame",
     "toygame",

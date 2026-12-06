@@ -1,0 +1,51 @@
+{
+  "type": "worldTransformation",
+  "formatVersion": 1,
+  "id": "transformation.bloom",
+  "flag": "gardenBloomed",
+  "stages": [
+    {
+      "id": "start",
+      "atS": 0,
+      "particles": [
+        {
+          "count": 64,
+          "position": [
+            0,
+            2,
+            0
+          ],
+          "preset": "confetti"
+        }
+      ],
+      "sfx": "sfx.sparkle",
+      "style": {
+        "blend": {
+          "storybook": 1
+        },
+        "durationS": 3
+      }
+    },
+    {
+      "id": "bloom",
+      "atS": 1.5,
+      "patches": [
+        {
+          "component": "hidden",
+          "entity": "flower-1",
+          "remove": true
+        },
+        {
+          "component": "hidden",
+          "entity": "flower-2",
+          "remove": true
+        },
+        {
+          "component": "hidden",
+          "entity": "flower-3",
+          "remove": true
+        }
+      ]
+    }
+  ]
+}

@@ -37,9 +37,40 @@ This guide covers writing a Critical Generator, the determinism rules and Golden
 | `terrain@1`    | `TerrainData` (200)   | 65 × 65 heights per 64 m Chunk plus materials (`grass`, `soil`, `sand`, `rock`), seamless noise    |
 | `layout@1`     | `LayoutData` (201)    | rooms and corridors on a grid (cells `floor`, `corridor`, `wall`, `door`), floor and wall Kit Sets |
 | `placements@1` | `PlacementData` (202) | Gameplay Objects (spawn points, trees, rocks, chests, resources) with Proxies and loot table ids   |
+| `walkable@1`   | `WalkableData` (203)  | Walkable Data: a grid per Chunk (0.5 m cells) marking where NPCs may walk, for pathfinding (M16)   |
 
 `GET /api/critical-generators` (Project viewers) lists every registered Generator with its params;
 `schemas/critical-generators.json` holds the same for the built-ins.
+
+### walkable@1
+
+`walkable@1` turns the earlier steps of a Level Recipe into Walkable Data for NPC pathfinding
+(PROC-23, ADR 0105). Add it as the last critical step:
+
+```json
+{
+  "id": "walkable",
+  "side": "critical",
+  "generator": "walkable",
+  "generatorVersion": 1,
+  "params": { "cellSizeMm": 500, "maxSlopeDeg": 40, "agentRadiusMm": 300, "clearanceMm": 1800 }
+}
+```
+
+- The grid covers the whole 64 m Chunk with `ceil(64000 / cellSizeMm)` cells per side (128 at
+  500 mm), row-major from the Chunk's −x, −z corner. A cell is 1 (walkable) or 0; values 2–255 are
+  reserved for costs.
+- A cell is walkable when every earlier output allows it: the `layout` cell under its centre is
+  walkable, no slope to a neighbouring cell on the `terrain` exceeds `maxSlopeDeg`, and no
+  blocking Proxy of `placements` (grown by `agentRadiusMm`) reaches into the `clearanceMm` band
+  above the ground. It finds those outputs by their data type, whatever their step ids are; with
+  none, every cell is walkable.
+- Integer math only, guarded by Golden Hashes like the other built-ins.
+- On the server, `ICriticalWorld.TryGetWalkable(x, z, out walkable)` answers for a position. On
+  the client, `game.critical.walkable(chunk)` returns the decoded grid and the Gameplay Kit adds it
+  to the `navMap` Resource, where `findPath` and NPCs with `steer: "pathTo"` use it (see
+  [gameplay-kit.md](gameplay-kit.md#walkable-data-and-pathfinding)).
+- In an Open World the grid is generated once per Chunk; later terrain edits do not change it.
 
 ## A Level Recipe
 

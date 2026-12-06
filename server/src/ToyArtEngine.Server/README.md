@@ -363,7 +363,12 @@ join and as deltas at the end of a Tick (`FlagsChanged`). `IGameRoom.Transformat
 transformation's Flag and tells every member. Level `spawner` entries run on the server with the
 same schedule as the client (`schemas/fixtures/spawn-schedule.json`) and spawn transient Entities
 (`IRoomEntities.Spawn`). `AddBuildable` and `AddBuildRules` price Build Mode, Kit Piece and terrain
-edits. Contract: [m16-runtime-api.md §18](../../../docs/architecture/m16-runtime-api.md).
+edits. Contract: [m16-runtime-api.md §18](../../../docs/architecture/m16-runtime-api.md); guide:
+[gameplay-kit.md](../../../docs/gameplay-kit.md).
+
+Games test their Rule Handlers with `RoomFixture` from the separate package
+`ToyArtEngine.Testing` ([its README](../ToyArtEngine.Testing/README.md),
+[game-testing.md](../../../docs/game-testing.md)), which runs this server's Room in-process.
 
 ## Critical Generators (M12)
 

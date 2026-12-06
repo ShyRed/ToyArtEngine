@@ -3529,9 +3529,9 @@ and text.
 
 ## TAE9032 Invalid kit Component data
 
-- Level: error (logged once per Entity; the kit skips the Entity)
+- Level: error (logged once per Entity, which the kit then skips; thrown by `spawnDecal`)
 - Factory: `kitErrors.invalidKitComponent` in `@toyart/engine/kit`
-- Raised by: a kit Component that passes its schema but cannot work, for example a `spawner` without points and with a zero area or a `signalGate` without inputs (M16 §4–§15)
+- Raised by: a kit Component that passes its schema but cannot work: a `spawner` without points and with a zero area, or `spawnDecal` with a zero or non-finite normal (M16 §11, §16)
 - Fix: Fix the Component in the Level or Prefab.
 
 <a id="tae9033"></a>
@@ -3540,7 +3540,7 @@ and text.
 
 - Level: warn (logged once per name)
 - Factory: `kitErrors.unknownSignalSource` in `@toyart/engine/kit`
-- Raised by: a `signalMover` or `spawner` naming a Signal that no `signalSwitch`, `pressurePlate`, `signalTimer` or `signalGate` of the Level drives (M16 §7)
+- Raised by: a `signalMover` naming a Signal that no `signalSwitch`, `pressurePlate`, `signalTimer` or `signalGate` of the Level drives (M16 §7). A `spawner` waiting on such a Signal stays idle without a warning.
 - Fix: Check the spelling, or add a source for the Signal.
 
 <a id="tae9034"></a>
@@ -3556,7 +3556,7 @@ and text.
 
 ## TAE9035 Damage to an Entity without health
 
-- Level: warn (debug: logged at debug level; `applyDamage` returns `"ignored"`)
+- Level: warn (logged once per target Entity; `applyDamage` returns `"ignored"`)
 - Factory: `kitErrors.damageWithoutHealth` in `@toyart/engine/kit`
 - Raised by: `applyDamage` on an Entity without a `health` Component (M16 §8)
 - Fix: Add `health` to the target, or skip the call.
@@ -3567,7 +3567,7 @@ and text.
 
 - Level: warn (logged once per name)
 - Factory: `kitErrors.kitComponentNotReplicated` in `@toyart/engine/kit`
-- Raised by: online with the kit installed, a name of `KIT_REPLICATED_COMPONENTS` missing from `multiplayer.replicate` (M16 §3.1)
+- Raised by: reserved for an online Game with the kit installed whose `multiplayer.replicate` lacks a name of `KIT_REPLICATED_COMPONENTS` (M16 §3.1). M16 defines the entry but does not check yet, so list the names yourself.
 - Fix: Add `health`, `signalSwitch` and `npcBrain` to the Project's `multiplayer.replicate`.
 
 <a id="tae9037"></a>
@@ -3594,7 +3594,7 @@ and text.
 
 - Level: error (import problem; thrown on load)
 - Factory: `kitErrors.invalidDialogue` in `@toyart/engine/kit`
-- Raised by: a `dialogue` document that fails validation (ids, `next` references, limits of 64 nodes, 6 choices, 8 conditions and 8 effects); the message names the path (M16 §13.1)
+- Raised by: a `dialogue` document that fails validation (ids, `next` references, limits of 64 nodes, 6 choices, 8 conditions and 8 effects); the message names the path (M16 §13.1). `startDialogue` and `DialogueSession.choose` reject with it too: the Game is not linked, the document fails to load, or the choice is not open at the current node.
 - Fix: Fix the document at the listed path; `deno task assets:check` lists every problem.
 
 <a id="tae9040"></a>
@@ -3621,7 +3621,7 @@ and text.
 
 - Level: error (thrown)
 - Factory: `kitErrors.testWorldLookupFailed` in `@toyart/engine/kit`
-- Raised by: `TestWorld.player(slot)` without a Player Character for the slot, or `TestWorld.entity(stableId)` without an Entity of that Stable ID (M16 §19.1)
+- Raised by: `TestWorld.player(slot)` without a Player Character for the slot, `TestWorld.entity(stableId)` without an Entity of that Stable ID, or `press`/`hold`/`axis` for a slot that has not joined (M16 §19.1)
 - Fix: Check the Level (a Character with `playerInput` for the slot, the Stable ID spelling) and `localPlayers`.
 
 <a id="tae9043"></a>
