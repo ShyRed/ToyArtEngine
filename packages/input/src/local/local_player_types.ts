@@ -1,7 +1,7 @@
 /**
  * Local Player types (M20 contract §3.1, §3.4, §4.5, §6, §7.1): slots, devices, the `localPlayers`
  * Resource, the lazy driver seam, the join/leave/device events, per-Player haptics options and the
- * Input Recording v2 document. Types only (plus {@link LOCAL_PLAYER_MAX}); the eager Resource is
+ * Input Recording v2 types (re-exported from `recording/input_recording.ts`). Types only (plus {@link LOCAL_PLAYER_MAX}); the eager Resource is
  * `local_players_resource.ts`, the driver is in the lazy `@toyart/input/local`.
  *
  * @module
@@ -9,7 +9,6 @@
 
 import type { DeviceTargets } from "../devices/device_targets.ts";
 import type { GameInput } from "../input_state.ts";
-import type { InputRecording } from "../recording/input_recording.ts";
 
 /** A Local Player's slot: 0 is the primary Player (the `input` Resource). */
 export type LocalPlayerSlot = 0 | 1 | 2 | 3;
@@ -133,64 +132,13 @@ export interface HapticPlayOptions {
   readonly slot?: LocalPlayerSlot;
 }
 
-/** The `meta` block of an Input Recording (unchanged from v1). */
-export type InputRecordingMeta = InputRecording["meta"];
-/** Per Action: entries [tick, flags] or [tick, flags, value] (v1 encoding). */
-export type RecordedActions = InputRecording["actions"];
-/** Per Axis: entries [tick, x, y] (2D) or [tick, v] (1D) (v1 encoding). */
-export type RecordedAxes = InputRecording["axes"];
-/** `Input.tickDevice` changes: entries [tick, device] (v1 encoding). */
-export type RecordedDevices = InputRecording["devices"];
-
-/** Regression expectations of a v2 recording: v1's plus the extra Player Characters. */
-export type InputRecordingExpect = NonNullable<InputRecording["expect"]> & {
-  /** Extra Player Characters, by `slot:<n>` in place of a Stable ID. */
-  readonly entities?: readonly {
-    readonly entity: string;
-    readonly position: readonly [number, number, number];
-  }[];
-};
-
-/** One extra Local Player's stream in an Input Recording v2. */
-export interface InputRecordingStream {
-  /** The extra Player's slot. */
-  readonly slot: 1 | 2 | 3;
-  /** The Tick of this Player's first latch. */
-  readonly joinTick: number;
-  /** The Tick after its last latch; omitted when it stayed to the end. */
-  readonly leaveTick?: number;
-  /** This slot's Actions. */
-  readonly actions: RecordedActions;
-  /** This slot's Axes. */
-  readonly axes: RecordedAxes;
-  /** This slot's Tick device changes. */
-  readonly devices: RecordedDevices;
-}
-
-/**
- * Input Recording format version 2 (M20 §7.1): the top-level streams are slot 0, `localPlayers`
- * adds one stream per extra slot. Named `InputRecordingV2` until the recording stream makes
- * `parseInputRecording` return version 2 and takes over the `InputRecording` name.
- */
-export interface InputRecordingV2 {
-  /** Always "toyart-input-recording". */
-  readonly format: "toyart-input-recording";
-  /** Format version 2 (version 1 migrates without changes). */
-  readonly version: 2;
-  /** Ticks per second the recording was made at. */
-  readonly tickRate: number;
-  /** Number of Ticks recorded. */
-  readonly ticks: number;
-  /** Context for replay harnesses. */
-  readonly meta: InputRecordingMeta;
-  /** Slot 0's stream (unchanged from v1). */
-  readonly actions: RecordedActions;
-  /** Slot 0's Axes. */
-  readonly axes: RecordedAxes;
-  /** Slot 0's Tick device changes. */
-  readonly devices: RecordedDevices;
-  /** One stream per extra Local Player, in join order. Omitted when there are none. */
-  readonly localPlayers?: readonly InputRecordingStream[];
-  /** Optional regression expectations, written by `deno task recordings`. */
-  readonly expect?: InputRecordingExpect;
-}
+/** The Input Recording v2 types (M20 §7.1) live with the format in `recording/input_recording.ts`. */
+export type {
+  InputRecording,
+  InputRecordingExpect,
+  InputRecordingMeta,
+  InputRecordingStream,
+  RecordedActions,
+  RecordedAxes,
+  RecordedDevices,
+} from "../recording/input_recording.ts";

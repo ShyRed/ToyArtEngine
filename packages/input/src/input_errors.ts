@@ -72,7 +72,7 @@ export const inputErrorTemplates = {
     level: "error",
     what: (p) => `${p.site} got an Input Recording it cannot use.`,
     why: () =>
-      "The format or version is wrong, Ticks are unsorted, flags or values are malformed, a name is unknown to this Game, or the tick rate differs.",
+      "The format or version is wrong, Ticks are unsorted, flags or values are malformed, a Local Player stream has a bad slot or Tick bounds, a name is unknown to this Game, or the tick rate differs.",
     fix: () =>
       "Re-record it, or regenerate the sandbox recordings with `deno task recordings` (each problem is listed below).",
   }),
@@ -81,7 +81,8 @@ export const inputErrorTemplates = {
     title: "Input recording conflict",
     level: "error",
     what: (p) => `${p.method} was called while input is ${p.state}.`,
-    why: () => "Recording and replay are exclusive, one at a time.",
+    why: () =>
+      "Recording and replay are exclusive, one at a time, and a replay's Local Player streams need the Local Player driver and free slots.",
     fix: () => "Stop the running recording or replay first.",
   }),
   invalidHapticEffect: errorTemplate<{ site: string; value: string }>()({
@@ -90,7 +91,7 @@ export const inputErrorTemplates = {
     level: "error",
     what: (p) => `${p.site} got ${p.value}.`,
     why: () =>
-      "Presets are thud, tick and buzz; pattern magnitudes must be in 0..1 and durations in 1..5000 ms; intensity must be in 0..1.",
+      "Presets are thud, tick and buzz; pattern magnitudes must be in 0..1 and durations in 1..5000 ms; intensity must be in 0..1; a slot must be 0, 1, 2 or 3.",
     fix: () => "Use thud, tick or buzz or a valid HapticPattern, and keep intensity in 0..1.",
   }),
   inputConsumeOutsideTick: errorTemplate<{ action: string; phase: string }>()({

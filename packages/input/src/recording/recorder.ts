@@ -14,6 +14,7 @@ import type { ActionSlot, AxisSlot } from "../input_slots.ts";
 import type { InputDevice } from "../input_state.ts";
 import {
   INPUT_RECORDING_FORMAT,
+  INPUT_RECORDING_VERSION,
   type InputRecording,
   RECORDED_HELD,
   RECORDED_PRESSED,
@@ -88,7 +89,7 @@ export class InputRecorder {
     for (const track of this.#axes) axes[track.slot.name] = track.entries.map(copyEntry);
     return {
       format: INPUT_RECORDING_FORMAT,
-      version: 1,
+      version: INPUT_RECORDING_VERSION,
       tickRate: this.#tickRate,
       ticks: this.#ticks,
       meta: this.#startTick === 0

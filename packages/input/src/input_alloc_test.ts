@@ -12,6 +12,7 @@ import { createSimulation, definePlugin, defineSystem } from "@toyart/core";
 import { assertNoAllocation, canMeasureAllocation } from "@toyart/core/testing";
 import { createInputPlugin } from "./input_plugin.ts";
 import { getGameInput, type InputRuntime } from "./input_state.ts";
+import { createLocalPlayersHarness } from "./testing/local_players_harness.ts";
 
 // Warm-ups are longer than the 200 of §14.3: in a fresh isolate V8 still tiers functions up
 // (Maglev, then TurboFan) for a while, and the compilers' allocations land on the measured heap
@@ -156,5 +157,42 @@ Deno.test({
       simulation.dispose();
     }
     assert(sink.count !== 0 && sink.held !== 0, "the System read the modifiers");
+  },
+});
+
+Deno.test({
+  name: "local co-op: polling and latching two pads and two Inputs do not allocate in step(1)",
+  ignore: !canMeasureAllocation,
+  async fn() {
+    const t = createLocalPlayersHarness({ max: 3 });
+    t.tapPad(0);
+    t.tapPad(1);
+    assert(t.local.count === 2, "Player 2 joined on pad 1");
+    const sink = { value: 0 };
+    t.everyTick(() => {
+      if (t.input.held("jump")) sink.value += 1;
+      if (t.local.input(1)!.held("jump")) sink.value += 1;
+    });
+    const pad0 = t.pads[0]!;
+    const south0 = pad0.buttons[0];
+    const south1 = t.pads[1]!.buttons[0];
+    const state = { flip: false };
+    try {
+      await assertNoAllocation({
+        label: "local co-op step(1)",
+        warmUp: DEVICE_WARMUP,
+        iteration: () => {
+          state.flip = !state.flip;
+          south0.pressed = state.flip;
+          south1.pressed = !state.flip;
+          pad0.axes[0] = state.flip ? 1 : 0;
+          t.step(1);
+        },
+      });
+    } finally {
+      t.everyTick(null);
+      t.simulation.dispose();
+    }
+    assert(sink.value !== 0, "the System read both Players' input");
   },
 });

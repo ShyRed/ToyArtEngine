@@ -20,7 +20,7 @@ Deno.test("recording starts at the next latch and stores only changes (sparse)",
   t.frame(2); // Tick 5 released, 6 idle
   const recording = t.input.stopRecording();
   assertEquals(recording.format, INPUT_RECORDING_FORMAT);
-  assertEquals(recording.version, 1);
+  assertEquals(recording.version, 2);
   assertEquals(recording.tickRate, 60);
   assertEquals(recording.ticks, 7);
   assertEquals(recording.meta, { level: "course", seed: 3, startTick: 3 }, "started after 3 Ticks");

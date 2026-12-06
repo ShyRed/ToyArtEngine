@@ -15,7 +15,7 @@ function thrown(fn: () => unknown): ToyArtError {
 function validRecording(): InputRecording {
   return {
     format: INPUT_RECORDING_FORMAT,
-    version: 1,
+    version: 2,
     tickRate: 60,
     ticks: 10,
     meta: { level: "course", seed: 7, perspective: "sideScroller", note: "test" },
@@ -32,7 +32,7 @@ function validRecording(): InputRecording {
   };
 }
 
-Deno.test("parseInputRecording accepts a valid v1 recording and its JSON round trip", () => {
+Deno.test("parseInputRecording accepts a valid v2 recording and its JSON round trip", () => {
   const recording = validRecording();
   assertStrictEquals(parseInputRecording(recording), recording);
   const fromJson = parseInputRecording(JSON.parse(JSON.stringify(recording)));
@@ -46,7 +46,7 @@ Deno.test("TAE3006: every problem of a malformed recording in one error", () => 
   const error = thrown(() =>
     parseInputRecording({
       format: "other",
-      version: 2,
+      version: 3,
       tickRate: 0,
       ticks: 4,
       meta: { level: 3 },

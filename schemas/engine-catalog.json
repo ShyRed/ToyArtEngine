@@ -4641,7 +4641,7 @@
       "plugin": "procgen"
     },
     {
-      "doc": "Gamepad rumble and touch vibration: Haptic Presets or patterns, one strongest effect per Frame.",
+      "doc": "Gamepad rumble and touch vibration: Haptic Presets or patterns, one strongest effect per pad and Frame.",
       "name": "haptics",
       "plugin": "input"
     },
