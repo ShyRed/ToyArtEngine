@@ -1007,6 +1007,76 @@ An arrow on a ring near the screen edge (`ui.soundCues`) that shows the directio
 comes from, with its Caption under it.
 _Avoid_: Audio radar, sound arrow
 
+**Music Score**:
+A piece of adaptive music: a tempo, a meter, Music Layers and Music Sections whose layers hold
+either a Stem or note events; procedural songs, MIDI Songs and stems all play as Music Scores
+(ADR 0098).
+_Avoid_: Song file, track (an M14 music track is one `audio` Asset), cue sheet
+
+**Music Layer**:
+A named vertical part of a Music Score (`base`, `rhythm`, `melody`, `sparkle`, `tension`,
+`world`, or a Game's own) that enters when the Intensity reaches its threshold or when forced on
+with `setLayer`; it changes only on bar boundaries.
+_Avoid_: Track, channel, stem (the recording a layer may hold)
+
+**Music Section**:
+A horizontal part of a Music Score, a number of bars, followed by its `next` section; switches
+with `setSection` wait for the next bar boundary.
+_Avoid_: Segment, part, cue
+
+**Intensity**:
+The 0..1 value (`game.audio.music.intensity`) that decides which Music Layers play; set from
+gameplay, applied on the next bar boundary.
+_Avoid_: Music level, energy, excitement
+
+**Stem**:
+A recorded `audio` Asset that a Music Layer plays in a Music Section, looping with the section and
+locked to the Music Clock.
+_Avoid_: Music track, loop file
+
+**Music Clock**:
+The mapping of the current music's beats and bars to the audio clock, read at the heard time
+(output latency removed); gameplay reads it as the `musicTime` Resource (ADR 0099).
+_Avoid_: Metronome, beat timer, conductor (the runtime part that plays a Music Score)
+
+**Beat Event**:
+A notice that a beat of the music was heard: the `musicBeat` ECS event each Frame, or an
+`onBeat` listener call on a timer aimed at the heard time; `musicSection` and `onSection` report
+section changes.
+_Avoid_: Tick (a simulation step), beat callback
+
+**Music Style**:
+The rule set of the procedural sequencer (tempo range, keys, scales, progressions, form,
+instruments per layer, melody rules), named by a kebab-case id such as `cozy-village`; the Audio
+Feel's `musicStyle` names the default one.
+_Avoid_: Genre, music preset, music theme
+
+**Motif**:
+The short figure (4–8 notes over one or two bars, as scale degrees) a generated song is built
+around; the lead states it and varies it, and a new area of the same Music Style draws a new one.
+_Avoid_: Hook, riff, theme
+
+**Toy Instrument**:
+A playable instrument of the music system: a pitched SFX Preset tuned to a base note with a range,
+or a drum kit of one SFX Preset per piece; 11 ship (`musicBox`, `marimba`, `feltDrums`, ...).
+_Avoid_: Patch, program (a General MIDI number), voice (the SFX pool's)
+
+**Pitch Zone**:
+One cached render of a pitched Toy Instrument, every 3 semitones of its range; a note plays the
+nearest zone with a small playback-rate change (ADR 0097).
+_Avoid_: Sample, key zone, note buffer
+
+**Music Zone**:
+An area (`musicZone`) that plays its own music (a Music Style area, a MIDI Song, a track or a
+score, or silence) and may set the Intensity while the Listener is inside; the highest priority
+wins.
+_Avoid_: Music trigger, music area, music volume
+
+**MIDI Song**:
+A parsed Standard MIDI File (`MidiSong`: tempo map, meter and note events) from a `midi` Asset or
+bytes; `midiToScore` turns it into a Music Score through the General MIDI mapping.
+_Avoid_: MIDI track (one track chunk of the file), MIDI clip (the loaded bytes)
+
 ## UI and editor
 
 **Overlay**:

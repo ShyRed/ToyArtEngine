@@ -7,7 +7,8 @@ sounds for players who cannot hear them. The binding contract is
 [M14 runtime API](architecture/m14-runtime-api.md); the decisions are ADRs
 [0092](adr/0092-audio-starts-on-the-first-gesture-and-loads-on-demand.md) to
 [0095](adr/0095-one-voice-pool-and-scheduled-ducking.md). The look-and-feel rules (families,
-levels, reverb) are in [art-style/audio-style.md](art-style/audio-style.md).
+levels, reverb) are in [art-style/audio-style.md](art-style/audio-style.md). Adaptive and
+procedural music, MIDI and the Music Clock have their own guide: [music.md](music.md).
 
 Try it: `deno task dev`, then open http://localhost:5080/?level=soundGarden and click once. The
 sandbox's sound garden (`apps/sandbox/content/levels/sound-garden.level.json`) has a block tower
@@ -171,7 +172,19 @@ game.audio.music.positionS; // seconds into the track
 Tracks are `audio` Assets on the `music` Bus, decoded in full and played through two reserved
 channels with equal-power crossfades. Loop points come from `import.audio` (seconds, or bars with
 `bpm`); with `bpm` the next track starts on the current track's next beat or bar. Music is never
-captioned. Streaming long tracks, adaptive layers and beat events come with M15.
+captioned. Streaming long tracks is deferred.
+
+Adaptive music is the subject of its own guide, [music.md](music.md): Music Scores with Music
+Layers that follow `game.audio.music.intensity` and Music Sections that switch on bar boundaries,
+procedural songs of a Music Style (`game.audio.music.playStyle()`), MIDI files played through the
+Toy Instruments (`playMidi("midi.shop-tune")`), recorded stems, Music Zones, and the Music Clock
+that gameplay reads as the `musicTime` Resource, the `musicBeat` events and
+`game.audio.music.clock.onBeat`. A track with `import.audio.bpm` drives that clock too.
+
+```ts
+game.audio.music.playStyle(); // a song of the Style Preset's Music Style
+game.audio.music.intensity = 0.8; // more Music Layers from the next bar
+```
 
 ## SFX Presets
 
