@@ -331,6 +331,12 @@ Online the Resource mirrors `FlagsChanged` (§18.2): `full: true` replaces a sco
 listed names change. Values are int32. A Room leave clears the online mirror and restores the
 offline values that existed before the join.
 
+- Implementation note (B): kit Plugin setup runs before `createGame` fills the `gameLink` Resource,
+  so `kitFlags.drain` (preTick) attaches to `game.room` and `FlagsChanged` on its first run. A
+  change written inside a Tick phase emits `flagChanged` at once; one written outside (a server
+  event, a join or a leave) is queued and emitted at the next preTick. Joining and leaving report
+  every value that differs as `flagChanged`.
+
 ### 3.5 Items on the client (`kitItems` Resource)
 
 ```ts
@@ -342,6 +348,10 @@ export interface KitItems {
 ```
 
 Offline the tally is unbounded and session-only (no Save in M16).
+
+- Implementation note (B): the offline tally is written through the kit-internal
+  `kitItemsControlOf(world).add(itemId, count)` (the pickups feature calls it); `kitItems.link`
+  (preTick) switches `count` to `game.room.inventory` while in a Room.
 
 ---
 
@@ -572,6 +582,16 @@ pathFollower: {
   `noData`) falls back to `seek`.
 - Behavior trees are deferred (§24).
 
+- Implementation note (B): `wander` takes an optional `leashM` (default 6). The farther the NPC is
+  from its centre (the target, else `home`), the more its heading bends back toward it, fully at
+  `leashM`. Its random source is
+  `SeededRandom(deriveSeed(world.seed, "npcWander", <Stable ID or name>))` per Entity instead of
+  `ctx.random`, so the walk does not depend on the order of other draws. A brain whose `state`
+  names no state enters `initial` on first sight and records `home` there. `patrol` steering
+  leaves the Entity to the enemies feature's patrol System when it has a `patrol` Component, and
+  idles otherwise. Without a controller the transform moves at `NPC_FREE_SPEED_MPS` (3 m/s) ×
+  `speed`. The path follower also re-searches when the `navMap` version changes.
+
 ---
 
 ## 10. Walkable Data and pathfinding (PROC-23, WLD-16)
@@ -653,11 +673,27 @@ export const NAV_DEFAULTS: Readonly<{ maxNodes: 4096 }>;
 - Smoothing is string pulling with grid line-of-sight (supercover). `from` or `to` on a blocked
   cell snaps to the nearest walkable cell within 2 cells, else `blocked`.
 
+- Implementation note (B): step costs are uniform (1 orthogonal, √2 diagonal); per-cell costs
+  are not modelled. `maxNodes` counts expanded nodes. `partial` ends at the expanded node with the
+  lowest h. A goal outside every grid is searched toward and ends `partial`. `noData` means no
+  grid lies under `from`. Waypoints leave out the start cell, take `from.y`, and the exact `to`
+  replaces the last cell centre when the path is `found` and `to` was not snapped. The first grid
+  added to an empty map sets its `cellSize`; once every grid is removed, another size may follow.
+  Snapping searches Chebyshev rings up to 2 cells and takes the nearest centre (ties: the lower
+  cell index).
+
 ### 10.3 The kit's `navMap` Resource
 
 `kit.nav` subscribes to `game.critical` Chunk data arrivals and evictions: a Chunk whose Critical
 Data has a `walkable` output is added under its Chunk Key string, and removed on eviction. Games may
 `add` their own grids (hand-authored Levels).
+
+- Implementation note (B): the feed is the preTick System `kitNav.feed`. Instead of subscribing,
+  it resyncs from `game.critical.current()` and the Open World's Chunks (through the
+  `criticalData` store) whenever the store's revision or the current Chunk changes. It removes
+  only the keys it added, so a Game's grids stay. Until the net decoder maps tag 203, the walkable
+  output is read from either a `walkable` output or a `game` output with tag 203
+  (`WALKABLE_DATA_TAG`).
 
 ---
 
@@ -706,6 +742,10 @@ spawnedBy: { spawner: EntityId | null; index: number }  // runtime, authored: fa
   as `[tick, count]` applied before the Tick, `inactive` as `[from, to)` Tick ranges, `expect` with
   offsets in millimetres rounded `floor(v × 1000 + 0.5)`, `doneAtTick`); the harness is
   `spawn_schedule_test.ts`, which the C# Spawner tests mirror.
+- Implementation note (B): offline, `kitSpawners.run` (tick) asks `game.assets.preload` for the
+  Prefab when it first sees a Spawner. The schedule starts (its Tick 0) once the Prefab is loaded.
+  Point and area offsets are World offsets: the Spawner's rotation is not applied. A spawned root
+  gets `spawnedBy: { spawner, index }`. Online the System does nothing.
 
 ---
 
@@ -782,6 +822,16 @@ canonical JSON, Stable IDs on nodes and choices:
 - Implementation note (seed): the `dialogue` Asset type does not exist yet (stream B adds it with
   the document format), so `dialogueSpeaker.dialogue` is declared with an untyped
   `field.assetId()`; B narrows it to `"dialogue"` when the type is registered.
+- Implementation note (B): `@toyart/assets` knows the Asset types `dialogue` (prefix `dialogue`,
+  `.dialogue.json`) and `worldTransformation` (prefix `transformation`, `.transformation.json`).
+  Core's Asset ID rule (`AssetTypeName`, the string format and the JSON Schema prefixes) does not
+  know them yet. `kit_components.ts` is not B's either, so `dialogueSpeaker.dialogue` stays
+  untyped until integration applies both changes. `AssetManifestDocument.formatVersion` is typed
+  `3 | 4`, so manifests built in code at 3 still type-check; written manifests are 4. Both formats
+  carry their JSON Schema in `jsonSchema`; `tools/schemas.ts` still has to list
+  `dialogue.schema.json` and `world-transformation.schema.json`. `assets:import` registers both
+  formats for every Project. A registry load of an invalid dialogue reports TAE7201;
+  `startDialogue` rethrows it as TAE9039 with the first problem's path.
 
 ### 13.2 Runtime
 
@@ -815,6 +865,16 @@ export function startDialogue(
   calls `ChooseDialogue` (§18.3) and waits; the server's `next` wins; a rejection closes the
   dialogue with a localized toast. Choices without effects or conditions advance locally.
 - Events `dialogueStarted`, `dialogueEnded`.
+
+- Implementation note (B): a line with a bubble advances when the bubble closes, because
+  `holdSeconds: bubbleS` counts after the typewriter (the `ui.speech` rule), or on the slot's
+  `interact`/`menuConfirm`. A press while the text is still typing reveals the rest first. Without
+  a bubble (headless, or no speaker Entity) the line holds `bubbleS` of Tick time. The Screen is
+  non-modal and opens only when `ui.document` exists. `choose` with a choice that is not open (or
+  while an answer is pending) rejects with TAE9039. A refused `ChooseDialogue` shows the toast,
+  closes the dialogue and rejects `choose` with the `GameActionError`. `ChooseDialogue` is called
+  for the session's slot, with `speakerNetId` from the speaker's `netEntity` (0 without one).
+  Start and end events are queued and emitted by `kitDialogue.run` (preTick).
 
 ---
 
@@ -863,6 +923,21 @@ export function createBuildMode(game: GameBase, options: BuildModeOptions): Buil
   or `BuildPlace`/`BuildRemove` (§18.3). Rejections show a localized toast. Others see the result
   through Edit Layer replication (M13).
 - Offline, Build Mode applies Kit Pieces and Prefabs locally (no persistence).
+
+- Implementation note (B): `BuildMode` adds `target` (the snapped position and whether it is in
+  range) and `aimAt(point | null)`. A Game passes its own camera or cursor raycast through
+  `aimAt`. Without one, the `kitBuilding` Plugin aims 2 m in front of the slot's Player Character,
+  dropped to the ground by a raycast. The ghost is an opaque tinted `roundedBox` (no translucent
+  material family exists) and appears only when the render `mesh` Component is registered.
+  - Range: out of range (or without an aim point), `place`/`remove` refuse on the client with
+    TAE8967 `engine.kit.tooFar` and a toast.
+  - Kit Pieces: they snap to the first Kit Grid of their Kit Set (its position, `cellSize`,
+    `layerHeight`), else to the Kit Grid defaults. Offline, a Kit Grid is spawned at the origin
+    when none exists. Online outside an Open World Room, Kit Piece and terrain entries refuse with
+    `engine.kit.notBuildable`.
+  - Prefabs: offline they get the Stable IDs `build-<n>`. `remove` finds a built Prefab within
+    1 m of the aim point.
+  - Terrain: offline, terrain entries do nothing.
 
 ---
 
@@ -926,6 +1001,16 @@ export interface WorldTransformations {
 - Late join: a transformation whose `flag` is set and that is not running is applied in its final
   state instantly on the first Tick after the Level and Flags are ready (no SFX, no particles).
 - Offline `play` sets the world Flag locally at stage 0.
+
+- Implementation note (B): `play` resolves when the run finishes (a second `play` of a running
+  id returns the same promise). Online time is `game.room.realtime.clock.serverNow() −
+  startTimeMs`.
+  - Final state: `kitTransformations.play` applies it after a Level change, a join or a leave. It
+    waits until every `worldTransformation` Asset of the manifest has loaded, or failed with
+    TAE9040, and until the Flags have arrived (online: the first Flag change or 2 s). It applies
+    once per id per Level, offline too, so a reloaded Level keeps an earlier transformation.
+  - Effects: a music `section` applies only while a score plays. Particles need the render
+    `particleBurst` event and a known preset. Patches shallow-merge `data` into the Component.
 
 ---
 
