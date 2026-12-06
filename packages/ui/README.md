@@ -10,6 +10,8 @@ contract is [docs/architecture/m05-runtime-api.md §3–§14](../../docs/archite
 decisions in [ADR 0051](../../docs/adr/0051-ui-state-is-pulled-once-per-frame.md) (pull once per
 Frame, the Preact adapter), [ADR 0054](../../docs/adr/0054-string-tables-and-an-icu-subset.md)
 (String Tables) and [ADR 0055](../../docs/adr/0055-error-codes-for-toyart-ui.md) (TAE94xx–95xx).
+M20 adds Menu Owners for local co-op and the Player Colours (INP-18, UI-18;
+[m20-runtime-api.md §5, §10.1](../../docs/architecture/m20-runtime-api.md)).
 
 Game code imports everything from `@toyart/engine` (the ui Plugin is part of every Game; the
 Resource `ui` is `game.ui`) and Preact helpers from `@toyart/engine/preact`, never from
@@ -179,6 +181,33 @@ export const pauseScreen = defineScreen({
   positive `tabindex`, panel backgrounds behind all text. The sandbox and demo pause menus are the
   reference implementations checked with axe.
 
+## Local co-op: Menu Owners and Player Colours
+
+With local co-op (M20, [contract §5 and §10.1](../../docs/architecture/m20-runtime-api.md)) each
+Local Player has an Input of their own. The ui reads one **Menu Input** (`resolveUiInput`, the only
+place that touches the `input` Resource) that forwards every read, at the moment it happens, to the
+Input of the **Menu Owner**: the Player who owns the top Screen, or slot 0 when no Screen is open.
+With one Player that is always slot 0, so nothing changes.
+
+- `ui.screens.openOn(action, screen)` checks every joined Player's Input in slot order; the first
+  Player with the `pressed` edge opens the Screen and owns it. Pointer-lock, fullscreen and blur
+  exits and the touch pause button open it for slot 0.
+- `ui.screens.push(screen, props, { player })` names the owner (default: the owner of the current
+  top Screen, else 0); `replace` keeps the replaced Screen's owner. `ui.screens.owner`,
+  `ScreenHandle.player` and `ScreenHost.player` report it, so a pause menu can show a Leave button
+  for an owner other than slot 0.
+- Opening a Screen pushes its Binding Context on the owner's Input and, when that context's `below`
+  is `"block"`, `blocked` on every other joined Player's Input, also on Players who join while it is
+  open; closing releases all of them. The loading screen blocks every joined Player.
+- Glyphs inside menus follow the Menu Owner's Active Device. A HUD Glyph for one Player sets the
+  `player` attribute (`<toy-glyph action="jump" player="1">`, a slot 0–3).
+- **Player Colours**: `LOCAL_PLAYER_COLORS` (red, blue, green, violet for slots 0–3),
+  `localPlayerColor(slot)` and `localPlayerColorVariable(slot)`. The Overlay root defines them as
+  `--toy-player-1` … `--toy-player-4`; override them with a more specific rule such as
+  `body [data-toyart-overlay] { --toy-player-2: … }`. They stay at least 0.08 apart in OKLab under
+  protanopia, deuteranopia and tritanopia and reach 3:1 on `--toy-color-panel` of both shipped Style
+  Presets; always show the Player number next to the colour.
+
 ## Widgets
 
 - `ui.dialog({ titleKey, bodyKey, actions, cancelId })` resolves with the chosen action id;
@@ -268,8 +297,8 @@ A **String Table** is a `stringTable` Data Document per locale in the Content Fo
 ## Glyphs
 
 `<toy-glyph action="jump">` shows the control bound to an Action on the Active Device and switches
-in the same Frame as the device. Attributes: `action` (or `control`), `device` (force one) and
-`label`: `full` ("Jump: Space", default), `control` ("Space", next to a visible Action name) or
+in the same Frame as the device. Attributes: `action` (or `control`), `device` (force one),
+`player` (follow that Local Player's Input instead of the Menu Owner's) and `label`: `full` ("Jump: Space", default), `control` ("Space", next to a visible Action name) or
 `none` (decorative, next to visible words). An unbound Action shows a "?" keycap (TAE9506); on the
 touch device a target without a Touch Binding hides instead, so pair such hints with a
 `.toy-hint--touch` line.

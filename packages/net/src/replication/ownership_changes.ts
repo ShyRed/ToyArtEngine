@@ -1,8 +1,8 @@
 /**
  * Ownership moving to and from this client (M10 contract §6, §12.3, NET-09, NET-25).
  *
- * **Ownership arrives** (`OwnershipChanged` naming this Player, or a Snapshot spawn owned by it):
- * `netRemote` goes and the body kind comes back, the Entity is teleported to the server's last
+ * **Ownership arrives** (`OwnershipChanged` naming one of this connection's Players, M20 §11.5,
+ * or a Snapshot spawn owned by one): `netRemote` goes and the body kind comes back, the Entity is teleported to the server's last
  * accepted state with its velocity and blobs, and an owned record sends it from then on, the first
  * update with the teleport hint. When the Entity is not bound yet the state waits in the record.
  *
@@ -16,6 +16,7 @@
 import type { Entity, World } from "@toyart/core";
 import type { EntityState, OwnershipChanged } from "../generated/protocol.g.ts";
 import { decodeComponentBlob, writeComponentData } from "./component_blobs.ts";
+import { isConnectionPlayer } from "./local_player_characters.ts";
 import {
   bodyOf,
   entityByStableId,
@@ -32,18 +33,22 @@ export function applyOwnershipChanged(
   state: ReplicationState,
   changed: OwnershipChanged,
 ): void {
-  const room = state.options.client.room;
-  if (room === null || changed.netId === room.playerNetId) return;
+  const client = state.options.client;
+  if (client.room === null || client.localPlayers.isCharacterNetId(changed.netId)) return;
   const owned = state.owned.get(changed.netId);
-  if (changed.ownerPlayerId === room.playerId) {
-    if (owned !== undefined) return; // granted again (idempotent)
+  if (isConnectionPlayer(client, changed.ownerPlayerId)) {
+    if (owned !== undefined) {
+      // Granted again (idempotent), or moved between this connection's Players (M20 §11.5).
+      setOwnedOwner(world, owned, changed.ownerPlayerId);
+      return;
+    }
     const remote = state.remotes.get(changed.netId);
     if (remote === undefined) {
       // The grant came before the Snapshot spawn that names the Stable ID.
       state.pendingOwnership.set(changed.netId, changed);
       return;
     }
-    takeOwnership(world, state, remote, changed.state);
+    takeOwnership(world, state, remote, changed.state, changed.ownerPlayerId);
     return;
   }
   state.pendingOwnership.delete(changed.netId);
@@ -64,11 +69,12 @@ export function takeOwnership(
   state: ReplicationState,
   remote: RemoteRecord,
   entityState: EntityState | null,
+  ownerPlayerId: number,
 ): void {
   state.remotes.delete(remote.netId);
   if (remote.entity !== null) state.remotesByEntity.delete(remote.entity);
   state.pendingOwnership.delete(remote.netId);
-  const record = state.createOwned(remote.netId, null, remote.stableId);
+  const record = state.createOwned(remote.netId, null, remote.stableId, ownerPlayerId);
   record.pendingState = entityState;
   state.addOwned(record, false);
   const entity = remote.entity === null ? undefined : world.get(remote.entity);
@@ -101,10 +107,9 @@ function adoptOwned(
   entity: Entity,
   prefab: string,
 ): void {
-  const room = state.options.client.room;
   state.setOwnedEntity(record, entity.id);
   makeLocal(world, state, entity);
-  markNetEntity(world, entity, record.netId, room?.playerId ?? 0, prefab);
+  markNetEntity(world, entity, record.netId, record.ownerPlayerId, prefab);
   const entityState = record.pendingState;
   record.pendingState = null;
   record.teleportNext = true;
@@ -202,6 +207,28 @@ export function loseOwnership(
   markNetEntity(world, entity, remote.netId, newOwner, remote.prefab);
   makeRemote(world, state, entity);
   return remote;
+}
+
+/**
+ * Gives up every owned record whose Owner is no longer one of this connection's Players (a guest
+ * seat was removed, M20 §11.5): the server released those Entities with the seat, so each becomes
+ * a remote copy held at its current pose until a Snapshot or `OwnershipChanged` names the new
+ * Owner (a Level Entity) or despawns it. Nothing is sent for that Player id again (TAE8905).
+ */
+export function releaseVanishedOwners(world: World, state: ReplicationState): void {
+  const client = state.options.client;
+  if (client.room === null || state.ownedOthers.length === 0) return;
+  for (const record of [...state.ownedOthers]) {
+    if (!isConnectionPlayer(client, record.ownerPlayerId)) loseOwnership(world, state, record, 0);
+  }
+}
+
+/** An owned record moved to another of this connection's Players: its updates go with that Player's. */
+function setOwnedOwner(world: World, owned: OwnedRecord, ownerPlayerId: number): void {
+  owned.ownerPlayerId = ownerPlayerId;
+  const entity = owned.entity === null ? undefined : world.get(owned.entity);
+  const netEntity = entity?.netEntity;
+  if (netEntity !== undefined) netEntity.owner = ownerPlayerId;
 }
 
 /** A remote record's Owner changed (between other Players or the server). */

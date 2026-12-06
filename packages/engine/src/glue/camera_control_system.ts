@@ -2,7 +2,8 @@
  * System `engine.cameraControl` (tick; M02 contract §10.2, ADR 0032): the used camera with
  * `lookInput` turns the look Axis into `yawDeg`/`pitchDeg` and the zoom Axis into `zoom`; a used
  * `free` camera with `lookInput` flies its `transform` with `move`; every camera's `trauma` and
- * `zoomPunch` decay.
+ * `zoomPunch` decay. Look and zoom come from slot 0's Input (the `input` Resource) only; while a
+ * Group Camera applies (M20 §9.1) look input is ignored and zoom still works.
  *
  * Look scaling depends only on Tick-latched input (`input.tickDevice`, never the Frame-current
  * `input.device`, invariant P9), so camera-relative movement replays exactly: a recording made with
@@ -88,8 +89,11 @@ function applyLookInput(world: World, used: EntityWith<"camera">, dt: number): v
   const input = world.resource("input");
   const rig = resolveCameraRig(camera, world.resource("perspective").current);
 
+  // M20 §9.1: while a Group Camera applies, its framing keeps the authored yaw and pitch.
+  const groupFramed = used.groupCamera !== undefined &&
+    (rig === "threeQuarter" || rig === "sideScroller");
   const look = input.axis("look");
-  if (look.x !== 0 || look.y !== 0) {
+  if (!groupFramed && (look.x !== 0 || look.y !== 0)) {
     const scale = input.tickDevice === "gamepad"
       ? GAMEPAD_LOOK_DEG_PER_SECOND * dt
       : POINTER_LOOK_DEG_PER_PIXEL;

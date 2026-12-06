@@ -307,9 +307,9 @@ Deno.test("haptics.lastPlay reports the last accepted effect as JSON", async () 
     assertEquals(t.haptics.lastPlay(), null);
     t.step(3);
     game.haptics.play("thud");
-    assertEquals(t.haptics.lastPlay(), { effect: "thud", tick: 3 });
+    assertEquals(t.haptics.lastPlay(), { effect: "thud", tick: 3, slot: null });
     game.haptics.play({ strong: 0.2, weak: 0.1, durationMs: 50 });
-    assertEquals(t.haptics.lastPlay(), { effect: "custom", tick: 3 });
+    assertEquals(t.haptics.lastPlay(), { effect: "custom", tick: 3, slot: null });
   });
 });
 

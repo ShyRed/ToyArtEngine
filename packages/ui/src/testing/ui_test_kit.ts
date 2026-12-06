@@ -18,6 +18,7 @@ import {
   type UiRuntimeInternal,
   uiRuntimeInternal,
 } from "../ui_runtime.ts";
+import { resolveUiInput } from "../ui_input.ts";
 import { FakeUiDocument, type FakeUiElement } from "./fake_dom.ts";
 
 /** Options of createTestUi. */
@@ -68,7 +69,7 @@ export function createDetachedUi(
   const world = game.world;
   const ui = createUiRuntime({
     world,
-    input: world.resource("input"),
+    input: resolveUiInput(world),
     style: world.resource("style"),
     assets: world.resource("assets"),
     document,

@@ -1,6 +1,6 @@
 {
   "format": "toyart-input-recording",
-  "version": 1,
+  "version": 2,
   "tickRate": 60,
   "ticks": 2426,
   "meta": {
@@ -78,7 +78,9 @@
     "levelReferenceDiorama": [],
     "levelReferenceStorybook": [],
     "levelPlatformerStorybook": [],
-    "levelAssetsDemo": []
+    "levelAssetsDemo": [],
+    "soundGardenDrop": [],
+    "musicBoxPanel": []
   },
   "axes": {
     "move": [
@@ -524,7 +526,7 @@
     "entity": "player",
     "position": [115.9865493774414, 0.5099992156028748, 0],
     "tolerance": 0.0001,
-    "stateHash": 3233290044,
+    "stateHash": 1853005897,
     "checkpoints": [
       { "tick": 120, "position": [13.649850845336914, 2.288917064666748, 0] },
       { "tick": 240, "position": [27.649866104125977, 1.891134262084961, 0] },

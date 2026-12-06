@@ -256,6 +256,29 @@ export const engineErrorTemplates = {
     fix: () =>
       "Set collider.impactThreshold above 0 (1 N suits small toys), or remove the impactSound Component.",
   }),
+  noPlayerCharacterPrefab: errorTemplate<{ slot: number }>()({
+    code: "TAE9029",
+    title: "No Player Character Prefab",
+    level: "error",
+    what: (p) =>
+      `Local Player ${
+        p.slot + 1
+      } (slot ${p.slot}) joined, but no Player Character Prefab is known to spawn for it.`,
+    why: () =>
+      "A joining Local Player gets a Player Character from localPlayers.prefab, else the Project's multiplayer.playerPrefab, else the Prefab slot 0's Character was spawned from; none of them is set, and the Level has no Character with playerInput.slot for this slot.",
+    fix: () =>
+      'Set createGame({ localPlayers: { prefab: "prefab.player" } }) (or multiplayer.playerPrefab), or author a Character with playerInput.slot for every slot in the Level.',
+  }),
+  invalidLocalCoopOption: errorTemplate<{ option: string; value: string; expected: string }>()({
+    code: "TAE9030",
+    title: "Invalid local co-op option",
+    level: "error",
+    what: (p) => `localPlayers.${p.option} is ${p.value}; expected ${p.expected}.`,
+    why: () =>
+      'createGame({ localPlayers }) and defineProject({ localPlayers }) configure local co-op: max is 1–4 (1 turns it off), the switches are booleans, deviceLost is "pausePlayer" or "pauseGame" and prefab is a Prefab Asset ID.',
+    fix: () =>
+      'Fix the listed field, or omit it for its default (max 1, joining true, keyboardSplit true, deviceLost "pausePlayer", arrows and badges true).',
+  }),
 } as const;
 
 /** Typed factories for every engine error. */

@@ -45,4 +45,11 @@ internal sealed class RoomPlayerView(Room room, PlayerGameplay state) : IRoomPla
 
     /// <inheritdoc/>
     public IPlayerData Data => state.Data;
+
+    /// <inheritdoc/>
+    public bool IsGuestSeat => state.Member.Player.IsGuestSeat;
+
+    /// <inheritdoc/>
+    public IRoomPlayer? Primary =>
+        Member.PrimaryMember is { } primary ? room.GameplayOf(primary.Player.PlayerId)?.View : null;
 }

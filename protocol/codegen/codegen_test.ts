@@ -32,9 +32,9 @@ function assertProblem(module: SchemaModule, pattern: RegExp): void {
 
 Deno.test("the real schema resolves", () => {
   const model = buildModel(schema);
-  assertEquals(model.version, 4);
-  assertEquals(model.messages.length, 39);
-  assertEquals(model.messages.map((m) => m.id), Array.from({ length: 39 }, (_, i) => i + 1));
+  assertEquals(model.version, 5);
+  assertEquals(model.messages.length, 43);
+  assertEquals(model.messages.map((m) => m.id), Array.from({ length: 43 }, (_, i) => i + 1));
   assertEquals(model.actions.map((a) => a.tag), [100, 101, 110, 111, 112, 113]);
   assertEquals(model.events.map((e) => e.tag), [150, 151]);
   assertEquals(model.criticalData.map((c) => [c.tag, c.name]), [
@@ -314,7 +314,7 @@ Deno.test("fixtures cover every integer width, exact floats, strings and bytes s
   const tokenBytes = new TextEncoder().encode(String(hello.accessToken)).length;
   assert(tokenBytes >= 256, `the Hello access token is ${tokenBytes} bytes, not str16`);
   assert(json.includes('"data":""'), "no 0-byte blob");
-  assertEquals(file.cases.length, 78);
+  assertEquals(file.cases.length, 86);
   assert(file.cases.some((c) => c.name === "Snapshot.empty"));
 });
 

@@ -3,7 +3,9 @@
  * Level Scripts and input Actions in one object. Since M05 (§16.6) it also lists the sandbox
  * String Tables (`content/strings/`), which the ui Plugin loads before the first Frame. Since M09
  * (§16.1) it replicates the sample Component `toyBadge` and keeps the sandbox's own `respawn` off
- * Remote Copies (each client respawns only its own Player Character).
+ * Remote Copies (each client respawns only its own Player Character). Since M20 (§13.1) it allows up
+ * to four Local Players; joins start closed and Plugin "sandboxCoopYard" opens them only in the
+ * co-op yard (`?level=coopYard`), so every other sandbox Level reads devices exactly as before.
  *
  * @module
  */
@@ -22,4 +24,5 @@ export const sandboxProject = defineProject({
   input: sandboxInputOptions,
   ui: { strings: SANDBOX_STRINGS, defaultLocale: "en" },
   multiplayer: { replicate: ["toyBadge", "netPatrol"], remoteStrip: ["respawn"] },
+  localPlayers: { max: 4, joining: false },
 });

@@ -44,7 +44,17 @@ export { themeVariables, UI_THEME_VARIABLES } from "./src/theme/theme_variables.
 export type { Anchor, AnchorOptions, OverlayPoint, UiProjector } from "./src/anchors/anchors.ts";
 export type { ScreenDefinition, ScreenHost, ScreenView } from "./src/screens/define_screen.ts";
 export { defineScreen } from "./src/screens/define_screen.ts";
-export type { OpenOnOptions, ScreenHandle, ScreenStack } from "./src/screens/screen_stack.ts";
+export type {
+  OpenOnOptions,
+  ScreenHandle,
+  ScreenPushOptions,
+  ScreenStack,
+} from "./src/screens/screen_stack.ts";
+export {
+  LOCAL_PLAYER_COLORS,
+  localPlayerColor,
+  localPlayerColorVariable,
+} from "./src/local/local_player_colors.ts";
 export type { FocusGroup, FocusGroupOptions } from "./src/screens/focus_group.ts";
 export type { DialogAction, DialogOptions } from "./src/widgets/dialog.ts";
 export type { SpeechHandle, SpeechOptions } from "./src/widgets/speech.ts";

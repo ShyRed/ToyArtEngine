@@ -512,6 +512,14 @@ defineSystem({
 - Factory: `renderErrors.severalRenderables` in `@toyart/render`
 - Raised by: an Entity with more than one of `model`, `paperCutout` and `mesh`; logged once per Entity, render draws one by precedence model > paperCutout > mesh (M04 §12.1)
 
+<a id="tae2016"></a>
+
+## TAE2016 Group Camera rig unsupported
+
+- Level: warn (logged with the code)
+- Factory: `renderErrors.groupCameraRigUnsupported` in `@toyart/render`
+- Raised by: `render.camera` when the used camera has `groupCamera` and its resolved rig is `follow`, `orbit` or `free`; logged once per camera, the Group Camera is ignored and `camera.follow` is used (M20 §8.1)
+
 <a id="tae3001"></a>
 
 ## TAE3001 Unknown input name
@@ -571,7 +579,10 @@ game.input.press("jump"); // After
 - Factory: `inputErrors.invalidInputRecording` in `@toyart/input`
 - Raised by: `parseInputRecording` and `game.input.replay` (wrong format or version, unsorted Ticks,
   bad flags or values, unknown Action/Axis/device names, a tick rate different from the Game's;
-  M02 contract §9.4)
+  M02 contract §9.4). Since M20 (§7.2) also: version 3 or above, `localPlayers` in a version 1
+  file, a Local Player stream with a slot outside 1–3 or a slot used twice, a `joinTick` outside
+  `[0, ticks)`, a `leaveTick` not after `joinTick` or above `ticks`, stream entry Ticks (counted
+  from `joinTick`) past the stream's end, and malformed `expect.entities`
 
 <a id="tae3007"></a>
 
@@ -580,7 +591,9 @@ game.input.press("jump"); // After
 - Level: error (thrown)
 - Factory: `inputErrors.inputRecordingConflict` in `@toyart/input`
 - Raised by: `startRecording`, `stopRecording` or `replay` in the wrong state (recording and replay are
-  exclusive)
+  exclusive). Since M20 (§7.4) also `replay` of a recording with Local Player streams that cannot
+  be satisfied: no Local Player driver (`localPlayers.max` 1), a stream slot at or above `max`, or
+  a stream slot already held by a live Player
 
 <a id="tae3008"></a>
 
@@ -589,7 +602,8 @@ game.input.press("jump"); // After
 - Level: error (thrown)
 - Factory: `inputErrors.invalidHapticEffect` in `@toyart/input`
 - Raised by: `haptics.play` with an unknown preset or an invalid pattern (magnitudes outside 0..1,
-  duration outside 1..5000 ms) and the `haptics.intensity` setter outside 0..1 (M02 contract §9.3)
+  duration outside 1..5000 ms) and the `haptics.intensity` setter outside 0..1 (M02 contract §9.3);
+  since M20 (§6) also `haptics.play(effect, { slot })` with a slot that is not 0, 1, 2 or 3
 
 <a id="tae3009"></a>
 
@@ -670,6 +684,22 @@ game.input.press("jump"); // After
 - Level: warn (logged once per conflict)
 - Factory: `inputErrors.bindingConflictDetected` in `@toyart/input`
 - Raised by: `input.bindings.load` (stored overrides plus a Game update) leaving two targets of one conflict scope on one control
+
+<a id="tae3019"></a>
+
+## TAE3019 Local Player change in a Tick
+
+- Level: error (thrown)
+- Factory: `inputErrors.localPlayerChangeInsideTick` in `@toyart/input`
+- Raised by: `localPlayers.joining =`, `localPlayers.join` or `localPlayers.leave` inside `preTick`/`tick`/`postTick`
+
+<a id="tae3020"></a>
+
+## TAE3020 Local Player join refused
+
+- Level: error (thrown)
+- Factory: `inputErrors.localPlayerJoinRefused` in `@toyart/input`
+- Raised by: `localPlayers.join` or `localPlayers.leave` when local co-op is off (`localPlayers.max` 1), every slot is taken, the slot is taken, the device is owned by another Player, slot 0 is asked to leave, or `touch` is asked for a slot other than 0; also a slot outside `1..max-1`, a slot reserved by a running replay, `leave` of a slot that has not joined, `{ kind: "any" }` for an extra slot, and a keyboard half next to the whole keyboard other than `keyboardRightHand` with `keyboardSplit`
 
 <a id="tae4001"></a>
 
@@ -1847,6 +1877,15 @@ problems with the setting are [TAE7312](#tae7312). Codes are never renumbered or
 - Level: error (thrown)
 - Factory: `netErrors.invalidServerUrl` in `@toyart/net`
 - Raised by: `serverUrl` is not an absolute http(s) URL, or there is no page origin; pass `createGame({ serverUrl })`
+
+<a id="tae8007"></a>
+
+## TAE8007 Local Player seat refused
+
+- Level: info (logged; `client.localPlayers.add` rejects with it)
+- Factory: `netErrors.localPlayerRefused` in `@toyart/net`
+- Raised by: `LocalPlayerRefused` from the server (`reason` `full`, `notInRoom` or `busy`; the server logs TAE8964 for `full`), and Game Actions, Entity messages or ownership requests made for a Local Player slot that has no seat (`reason: "notSeated"`)
+- Fix: `game.room` lets the Local Player leave again and shows `coop.roomFull` or `coop.notInRoom`; play with fewer Local Players in that Room or join one with free seats.
 
 <a id="tae8101"></a>
 
@@ -3073,6 +3112,24 @@ problems with the setting are [TAE7312](#tae7312). Codes are never renumbered or
 - Raised by: a Chunk request while the connection already has `OpenWorld:MaxQueuedRequests` wants queued
 - Fix: keep fewer requests outstanding (the client keeps at most `MAX_OUTSTANDING_CHUNK_REQUESTS`) and release Chunks it left.
 
+<a id="tae8964"></a>
+
+## TAE8964 Room full for a Local Player
+
+- Level: info (refusal: `LocalPlayerRefused{ reason: "full" }`)
+- Factory: `ServerErrors.LocalPlayerRoomFull` in `ToyArtEngine.Server`
+- Raised by: `AddLocalPlayer` when the Room already seats `MaxPlayers` Players; guest seats count against `MaxPlayersPerRoom` and `OpenWorld:MaxPlayersPerWorld` like any Player (ADR 0102)
+- Fix: play with fewer Local Players in that Room, or raise `ToyArt:MaxPlayersPerRoom`. The client logs TAE8007 and the Local Player leaves again.
+
+<a id="tae8965"></a>
+
+## TAE8965 Malformed Local Player request
+
+- Level: warning (the connection is closed with `Disconnect{ malformedMessage }`)
+- Factory: `ServerErrors.LocalPlayerMalformed` in `ToyArtEngine.Server`
+- Raised by: `AddLocalPlayer` through the direct `RoomManager` API for a slot outside 1–3, or one that would bring a connection above 4 Players. A repeated request for a slot the connection already holds is not malformed: it is answered `LocalPlayerAdded` again, or refused `busy` while the seat is still being placed. Over the wire, a slot outside 1–3 fails decoding first (TAE8905), and so does a `playerId` that is not a Player of the connection on `OwnedUpdate`, `GameAction`, `EntityMessage`, `RequestOwnership` or `ReleaseOwnership`
+- Fix: send `AddLocalPlayer` only for slots 1–3 and `RemoveLocalPlayer` when a slot leaves; the engine's `game.room` does this for Local Players.
+
 <a id="tae9001"></a>
 
 ## TAE9001 Container not found
@@ -3136,7 +3193,8 @@ and text.
 - Level: error (thrown)
 - Factory: `engineErrors.replayLevelMismatch` in `@toyart/engine`
 - Raised by: `replayRecording` when `recording.meta.level` names a different Level than
-  `options.level` (M02 contract §10.5)
+  `options.level` (M02 contract §10.5); for a Level given by Asset ID, right after `start()`, when
+  the loaded Level's name and the Asset ID both differ (M20 contract §7.4)
 
 <a id="tae9009"></a>
 
@@ -3313,6 +3371,24 @@ and text.
 - Factory: `engineErrors.impactSoundWithoutEvents` in `@toyart/engine`
 - Raised by: the engine's audio glue (`engine.audioImpacts`, M14 §12) when an Entity has an `impactSound` Component but its `collider.impactThreshold` is 0, so physics never emits `contactImpact` for it (audio never changes physics Components)
 - Fix: set `collider.impactThreshold` above 0 (1 N suits small toys), or remove the `impactSound` Component.
+
+<a id="tae9029"></a>
+
+## TAE9029 No Player Character Prefab
+
+- Level: error (logged once per join by `engine.localPlayerSpawns`, never thrown; the joined slot stays without a Character)
+- Factory: `engineErrors.noPlayerCharacterPrefab` in `@toyart/engine`
+- Raised by: the local co-op spawns (M20 §9.2) when a Local Player joins and neither `localPlayers.prefab`, the Project's `multiplayer.playerPrefab` nor the Prefab of slot 0's Character (`prefabInstance.prefab`) names a Player Character Prefab, and the Level has no Character with that `playerInput.slot`
+- Fix: set `createGame({ localPlayers: { prefab: "prefab.player" } })` (or `multiplayer.playerPrefab`), or author a Character with `playerInput.slot` for every slot in the Level.
+
+<a id="tae9030"></a>
+
+## TAE9030 Invalid local co-op option
+
+- Level: error (thrown by `createGame`)
+- Factory: `engineErrors.invalidLocalCoopOption` in `@toyart/engine`
+- Raised by: `createGame({ localPlayers })` or `defineProject({ localPlayers })` (merged per field, `createGame` wins) with `max` outside the integers 1–4, a `joining`, `keyboardSplit`, `arrows` or `badges` that is not a boolean, a `deviceLost` other than `"pausePlayer"` or `"pauseGame"`, or a `prefab` that is not a non-empty string (M20 §12.1)
+- Fix: fix the listed field, or omit it for its default (`max` 1, `joining` true, `keyboardSplit` true, `deviceLost` `"pausePlayer"`, `arrows` and `badges` true).
 
 <a id="tae9401"></a>
 

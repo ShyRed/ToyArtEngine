@@ -51,6 +51,13 @@ internal sealed class RoomTestKit : IAsyncDisposable
     public Player NewPlayer(string? accountId = null) =>
         new(Interlocked.Increment(ref _nextPlayerId), accountId ?? Guid.NewGuid().ToString("D"), "Tester");
 
+    /// <summary>A new guest seat of <paramref name="primary"/> in <paramref name="seat"/> (what <c>PlayerRegistry.CreateGuest</c> does).</summary>
+    public Player NewGuest(Player primary, int seat) => new(Interlocked.Increment(ref _nextPlayerId), primary, seat);
+
+    /// <summary>Sends <c>AddLocalPlayer</c> for <paramref name="slot"/> of <paramref name="primary"/>'s connection to the manager (no Tick).</summary>
+    public LocalSeatAnswer AddLocalPlayer(Player primary, FakeRoomClient client, int slot, uint requestId = 1, params string[] components) =>
+        Manager.AddLocalPlayer(primary, client, new AddLocalPlayer { RequestId = requestId, Slot = slot, Components = components }, NewGuest);
+
     /// <summary>A Player with an attached fake connection.</summary>
     public (Player Player, FakeRoomClient Client) Connect(string? accountId = null)
     {

@@ -15,6 +15,10 @@ import type { LevelScript } from "@toyart/world";
 import type { UiOptions } from "@toyart/ui";
 import { engineErrors } from "./engine_errors.ts";
 import type { MultiplayerOptions } from "./net/realtime_options.ts";
+import {
+  type LocalPlayersOptions,
+  resolveLocalPlayersOptions,
+} from "./local_coop/local_players_options.ts";
 
 /** An app's Project Definition: content location, Plugins, Level Scripts, input and start Level. */
 export interface ProjectDefinition {
@@ -49,6 +53,12 @@ export interface ProjectDefinition {
   readonly editor?: ProjectEditorOptions;
   /** Realtime multiplayer defaults (M09 §11.1); createGame({ multiplayer }) wins key by key. */
   readonly multiplayer?: MultiplayerOptions;
+  /**
+   * Local co-op defaults (M20 §12.1): most Local Players, joining, keyboard halves, the Device Loss
+   * policy, the Player Character Prefab, arrows and badges. createGame({ localPlayers }) wins
+   * field by field; invalid values throw TAE9030 in createGame (and in defineProject).
+   */
+  readonly localPlayers?: LocalPlayersOptions;
   /**
    * The Project's SFX Presets (M14 §16.1), played as `sfx.<name>`; `createGame({ audio:
    * { sfxPresets } })` adds more after these. Validated when the audio runtime loads (TAE7950; a
@@ -119,12 +129,13 @@ function projectProblem(definition: ProjectDefinition): string | undefined {
   return undefined;
 }
 
-/** Validates (TAE9012: name pattern, startLevel prefix, levelScripts names, editor loaders) and returns the definition frozen. */
+/** Validates (TAE9012: name pattern, startLevel prefix, levelScripts names, editor loaders; TAE9030: localPlayers) and returns the definition frozen. */
 export function defineProject(definition: ProjectDefinition): ProjectDefinition {
   const reason = projectProblem(definition);
   if (reason !== undefined) {
     throw engineErrors.invalidProject({ project: String(definition?.name), reason });
   }
+  resolveLocalPlayersOptions(definition.localPlayers, undefined); // TAE9030
   return Object.freeze({ ...definition });
 }
 

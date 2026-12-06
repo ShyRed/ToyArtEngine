@@ -118,8 +118,17 @@ internal static class RealtimeHandshake
             PlayerNetId = room is null ? 0 : player.NetId,
             MaxMessageBytes = realtime.MaxMessageBytes,
             MaxComponentBytes = hub.Rooms.Settings.MaxComponentBytes,
+            LocalPlayers = room is null ? [] : SeatsIn(player, room),
         };
     }
+
+    /// <summary>The guest seats a resumed connection keeps in <paramref name="room"/> (M20 §11.2); seats still being applied are left out.</summary>
+    private static LocalPlayerSeat[] SeatsIn(Player player, Room room) =>
+    [
+        .. player.Guests
+            .Where(guest => ReferenceEquals(guest.Room, room) && guest.NetId != 0)
+            .Select(guest => new LocalPlayerSeat { Slot = guest.Seat, PlayerId = guest.PlayerId, PlayerNetId = guest.NetId }),
+    ];
 
     private static void Refuse(RealtimeConnection connection, RefusalReason reason, ToyArtException error) =>
         connection.Close(

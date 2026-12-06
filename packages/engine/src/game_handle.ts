@@ -24,7 +24,7 @@ import {
   type TimeControl,
   type World,
 } from "@toyart/core";
-import { type GameInput, getGameInput, type Haptics } from "@toyart/input";
+import { attachSlot0Gamepads, type GameInput, getGameInput, type Haptics } from "@toyart/input";
 import type { AudioApi } from "@toyart/audio";
 import type { PhysicsWorld } from "@toyart/physics";
 import type { Renderer } from "@toyart/render";
@@ -33,6 +33,7 @@ import type { StyleState } from "@toyart/style";
 import { type AutomationHost, createAutomation, type ToyArtAutomation } from "./automation.ts";
 import { engineErrors } from "./engine_errors.ts";
 import type { GameBase, GameState, HeadlessGame } from "./game.ts";
+import type { LocalCoopDevices } from "./local_coop/local_coop_types.ts";
 import { type AssetRegistry, type AssetRegistrySeams, assetRegistrySeams } from "@toyart/assets";
 import {
   dumpWorld,
@@ -63,6 +64,8 @@ import { createOpenWorldFacade } from "./open_world/open_world_facade.ts";
 import { type GameAssetBundles, withAssetBundles } from "./open_world/asset_bundles.ts";
 import type { GameOpenWorldFacade } from "./open_world/open_world_types.ts";
 import type { EditorControlInternal } from "./editor/editor_control.ts";
+import { type LocalCoopGlue, localCoopGlueOf } from "./local_coop/local_coop_glue.ts";
+import { type LocalPlayersApi, LocalPlayersFacade } from "./local_coop/local_players_api.ts";
 
 /** What both kinds of Game share: lifecycle, stepping, Levels and automation. */
 export abstract class GameHandle implements GameBase {
@@ -77,6 +80,7 @@ export abstract class GameHandle implements GameBase {
   readonly automation: ToyArtAutomation;
   readonly physics: PhysicsWorld;
   readonly haptics: Haptics;
+  readonly localPlayers: LocalPlayersApi;
   readonly generators: GeneratorRegistry;
   readonly generation: GenerationFacade;
   readonly critical: GameCriticalFacade;
@@ -127,6 +131,7 @@ export abstract class GameHandle implements GameBase {
     this.random = simulation.random;
     this.physics = this.world.resource("physics");
     this.haptics = this.world.resource("haptics");
+    this.localPlayers = new LocalPlayersFacade(this.world, this.localCoop);
     this.generators = this.world.resource("generators");
     this.generation = createGenerationFacade(this.world);
     this.critical = createCriticalFacade(this.world);
@@ -166,6 +171,8 @@ export abstract class GameHandle implements GameBase {
     // M06 §13.3: the session restore runs alongside the Plugin loads; startPlatform awaits it
     // (bounded by restoreTimeoutMs) right before the first Frame.
     netGlueOf(this.world)?.beginRestore();
+    // M20 §12.1: the co-op runtime loads alongside the Plugin loads (only with max > 1).
+    this.localCoop.beginLoad();
     // M08 §14.2: the uploads manifest merges once an Account is signed in (the restore included).
     if (this.net !== null && this.#projectId !== null && this.#uploads === null) {
       this.#uploads = watchUploadsManifest(this.assets, this.net, this.#projectId);
@@ -174,6 +181,7 @@ export abstract class GameHandle implements GameBase {
       await this.startPlatform();
     } catch (error) {
       if (this.#state !== "stopped") {
+        this.localCoop.uninstall();
         this.rollBackStart();
         this.#startCalled = false; // a failed start (missing container, no backend) may be retried
       }
@@ -260,6 +268,15 @@ export abstract class GameHandle implements GameBase {
     return this.simulation.describeSchedule();
   }
 
+  /** The local co-op glue of this Game (M20 §12). */
+  protected get localCoop(): LocalCoopGlue {
+    const glue = localCoopGlueOf(this.world);
+    if (glue === undefined) {
+      throw new Error("the engine Plugin did not attach the local co-op glue");
+    }
+    return glue;
+  }
+
   /** The in-game editor of this Game (browser Games override it); null without one. */
   protected editorControl(): EditorControlInternal | null {
     return null;
@@ -326,6 +343,7 @@ export abstract class GameHandle implements GameBase {
     this.#ready = false;
     try {
       this.stopPlatform();
+      this.localCoop.uninstall();
       this.#uploads?.dispose();
       this.#uploads = null;
       realtimeGlueOf(this.world)?.dispose(); // closes the realtime connection
@@ -343,6 +361,8 @@ export abstract class GameHandle implements GameBase {
 /** A Game without DOM, renderer, devices or loop. */
 export class HeadlessGameHandle extends GameHandle implements HeadlessGame {
   readonly kind = "headless" as const;
+  /** `HeadlessGameOptions.devices` (M20 §12.1): the gamepads the driver attaches. */
+  readonly #devices: LocalCoopDevices;
 
   constructor(
     simulation: Simulation,
@@ -350,9 +370,16 @@ export class HeadlessGameHandle extends GameHandle implements HeadlessGame {
     level: LevelSource | undefined,
     levels: Readonly<Record<string, LevelDefinition>> = {},
     projectId: string | null = null,
+    devices: LocalCoopDevices = {},
   ) {
     super(simulation, logBook, level, undefined, levels, projectId);
+    this.#devices = devices;
+    const getGamepads = devices.getGamepads;
+    // M20 §12.1: slot 0 reads the given pads (gamepad adapters only, no keyboard, mouse or touch).
+    if (getGamepads !== undefined) this.#detachPads = attachSlot0Gamepads(this.world, getGamepads);
   }
+
+  #detachPads: () => void = () => {};
 
   /**
    * step() in a loop: a TAE7305 (Ticks held for a Level load) ends one step() call at a Tick
@@ -393,6 +420,10 @@ export class HeadlessGameHandle extends GameHandle implements HeadlessGame {
   protected async startPlatform(): Promise<void> {
     await this.simulation.load();
     if (this.isStopped) return;
+    // M20 §12.1: the co-op runtime (max > 1) is installed before the start Level loads, so a
+    // Level's Characters and the first Frame see every Local Player.
+    await this.localCoop.install(this.#devices);
+    if (this.isStopped) return;
     await this.loadInitialLevel();
     if (this.isStopped) return;
     await this.awaitAccountRestore();
@@ -400,5 +431,8 @@ export class HeadlessGameHandle extends GameHandle implements HeadlessGame {
 
   protected rollBackStart(): void {}
 
-  protected stopPlatform(): void {}
+  protected stopPlatform(): void {
+    this.#detachPads();
+    this.#detachPads = () => {};
+  }
 }

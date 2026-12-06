@@ -1,0 +1,17 @@
+{
+  "type": "prefab",
+  "formatVersion": 1,
+  "id": "prefab.player-input-v1",
+  "componentVersions": {
+    "playerInput": 1,
+    "transform": 1
+  },
+  "doc": "A Player Character Prefab saved with playerInput version 1 (no fields), for the M20 migration test.",
+  "entities": [
+    {
+      "id": "root",
+      "playerInput": {},
+      "transform": {}
+    }
+  ]
+}

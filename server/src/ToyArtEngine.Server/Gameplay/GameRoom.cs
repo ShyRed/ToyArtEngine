@@ -80,6 +80,15 @@ public interface IRoomPlayer
 
     /// <summary>Game data saved with the Player save.</summary>
     IPlayerData Data { get; }
+
+    /// <summary>
+    /// True for a guest seat: a Local Player 2–4 seated on another Player's connection (M20 §11.3,
+    /// ADR 0102). It has no Player Save: its inventory and <see cref="Data"/> last for the session.
+    /// </summary>
+    bool IsGuestSeat { get; }
+
+    /// <summary>The primary Player whose connection carries this guest seat; null for a primary Player.</summary>
+    IRoomPlayer? Primary { get; }
 }
 
 /// <summary>A position in metres.</summary>

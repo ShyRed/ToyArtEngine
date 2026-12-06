@@ -12,7 +12,8 @@
  * tufts in docs/architecture/m03-runtime-api.md §6–§9, and the M04 `model` Component, glTF loaders
  * and skinning in docs/architecture/m04-runtime-api.md §12, and the M08 editor seams (picking, the
  * View Override, the selection outline, editor hide and lock, thumbnails) in
- * docs/architecture/m08-runtime-api.md §6, §8.1, §14.3 and §15.3.
+ * docs/architecture/m08-runtime-api.md §6, §8.1, §14.3 and §15.3, and the M20 Group Camera in
+ * docs/architecture/m20-runtime-api.md §8.
  *
  * @module
  */
@@ -20,6 +21,8 @@
 export {
   Camera,
   FeltTufts,
+  GroupCamera,
+  GroupCameraTarget,
   Light,
   Mesh,
   Model,
@@ -105,6 +108,23 @@ export {
   selectUsedCamera,
   usedCameraYawDeg,
 } from "./src/camera/active_camera.ts";
+export type {
+  GroupFraming,
+  GroupFramingSettings,
+  GroupFramingTarget,
+  GroupFramingView,
+} from "./src/camera/group_framing.ts";
+export { createGroupFraming, frameGroup, frameHalfExtents } from "./src/camera/group_framing.ts";
+export {
+  GROUP_CAMERA_DEFAULTS,
+  GROUP_FRAMING_EXHAUSTIVE_TARGETS,
+} from "./src/camera/group_framing_constants.ts";
+export type { GroupFramingState } from "./src/camera/group_framing_resource.ts";
+export {
+  clearGroupFraming,
+  GroupFramingResource,
+  publishGroupFraming,
+} from "./src/camera/group_framing_resource.ts";
 export type { SideScrollerFraming, SideScrollerInput } from "./src/camera/side_scroller_framing.ts";
 export {
   createSideScrollerFraming,

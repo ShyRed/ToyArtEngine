@@ -9,7 +9,6 @@
 
 import type { Entity, QuerySpec, World } from "@toyart/core";
 import type { AssetRegistry, LoadProgress } from "@toyart/assets";
-import type { Input } from "@toyart/input";
 import type { StyleState } from "@toyart/style";
 import type { Anchor, AnchorOptions, UiProjector } from "./anchors/anchors.ts";
 import type { BindOptions, Bound, QuerySelector, Selector } from "./bindings/bound.ts";
@@ -21,6 +20,7 @@ import type { UiGlyphs } from "./glyphs/ui_glyphs.ts";
 import type { Localization, MessageArgSelectors } from "./localization/localization.ts";
 import type { UiOverlay } from "./overlay/overlay.ts";
 import type { OverlayLayerName, OverlaySlotName } from "./overlay/slot_names.ts";
+import type { MenuInput } from "./screens/menu_input.ts";
 import type { ScreenStack } from "./screens/screen_stack.ts";
 import type { UiTheme } from "./theme/theme_writer.ts";
 import type { UiPluginOptions } from "./ui_plugin.ts";
@@ -32,7 +32,8 @@ import type { UiToasts } from "./widgets/toasts.ts";
 /** What every part factory receives (M05 §20.2). */
 export interface UiPartDeps {
   readonly world: World;
-  readonly input: Input;
+  /** The Menu Input: every read goes to the Menu Owner's Input (M20 §5). */
+  readonly input: MenuInput;
   readonly style: StyleState;
   readonly assets: AssetRegistry;
   /** The container's document (browser), the `ui.document` fake (tests), or null headless. */
@@ -142,7 +143,8 @@ export interface UiRuntimeInternal {
 /** What createUiRuntime needs from the World and the Game. */
 export interface UiRuntimeContext {
   readonly world: World;
-  readonly input: Input;
+  /** The World's Menu Input (`resolveUiInput(world)`). */
+  readonly input: MenuInput;
   readonly style: StyleState;
   readonly assets: AssetRegistry;
   readonly document: UiDocument | null;

@@ -1,8 +1,8 @@
 /**
  * I15 (M05 §1): visible engine text is localized. No string literal is assigned to `textContent`,
  * a `label:` / `text:` / `title:` property, or an `aria-label` / `title` attribute (DOM or JSX)
- * under `packages/ui/src/widgets/`, `packages/engine/src/dev/` and `packages/engine/src/net/` (the
- * M09 connection Screens); those places take String Table
+ * under `packages/ui/src/widgets/`, `packages/engine/src/dev/`, `packages/engine/src/net/` (the
+ * M09 connection Screens) and `packages/engine/src/local_coop/` (M20 co-op HUD and prompts); those places take String Table
  * keys (`engine.*`) instead. Tests and benches are excluded; Console Command `doc` strings are API
  * documentation and are not matched. A template literal that starts with an interpolation (a
  * Bound's debug label such as `${label}.fill`) is computed, not literal text.
@@ -21,6 +21,8 @@ const SCANNED = [
   "packages/engine/src/dev/",
   // M09 §11.4: the connection Screens.
   "packages/engine/src/net/",
+  // M20 §4.4, §10: HUD panels, arrows, badges and the reconnect Screen.
+  "packages/engine/src/local_coop/",
 ];
 const EXCLUDED = /(_test|_bench|_kit|test_support)\.tsx?$/;
 const EXEMPT = new Set(["packages/engine/src/dev/debug_overlay.ts"]);

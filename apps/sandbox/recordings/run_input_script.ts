@@ -10,6 +10,11 @@
  * the recording it produces is exact: the recording stores the latched input of every Tick, not the
  * script.
  *
+ * Co-op scripts (M20 §13.1) join Local Player 2 on device `none` before a step (`joinPlayer2`) and
+ * hold its `move` Axis with `movePlayer2`, injected into `localPlayers.input(1)`. The Player of a
+ * Level document has no `name`, so a script finds Player 1 by name `player` or, failing that, as
+ * Local Player 0's Character.
+ *
  * @module
  */
 
@@ -18,6 +23,7 @@ import {
   type Entity,
   type EntityWith,
   type HeadlessGame,
+  localPlayerCharacter,
   usedCameraYawDeg,
   type Vec2,
 } from "@toyart/engine";
@@ -29,6 +35,8 @@ export type ScriptPlayer = EntityWith<"transform" | "characterState" | "characte
 export interface ScriptView {
   readonly game: HeadlessGame;
   readonly player: ScriptPlayer;
+  /** Local Player 2's Character (co-op scripts; a thrown error while it has none). */
+  readonly player2: ScriptPlayer;
   /** Ticks this step has run so far (1 after its first Tick). */
   readonly stepTicks: number;
   /** The live Entity named `name` (platforms, caps), or a thrown error naming it. */
@@ -47,6 +55,10 @@ export interface ScriptStep {
   readonly jump?: number;
   /** Press dash in the step's first Tick. */
   readonly dash?: boolean;
+  /** Join Local Player 2 on device `none` before the step's first Tick (co-op scripts). */
+  readonly joinPlayer2?: boolean;
+  /** Local Player 2's move Axis for every Tick of the step (fixed or computed). Default none. */
+  readonly movePlayer2?: Vec2 | ((view: ScriptView) => Vec2);
   /** End the step as soon as this holds after a Tick. */
   readonly until?: (view: ScriptView) => boolean;
   /** Without `until`: the step's length. With `until`: the most Ticks it may take (default 600). */
@@ -61,6 +73,12 @@ export interface InputScript {
   readonly file: string;
   /** One line for the recording's `meta.note`. */
   readonly note: string;
+  /**
+   * The Entities whose end positions the recording's `expect` holds: the first is `expect.entity`
+   * (and its checkpoints), the rest go to `expect.entities`. `slot:<n>` names Local Player n's
+   * Character. Default `["player"]`.
+   */
+  readonly expectEntities?: readonly string[];
   readonly steps: readonly ScriptStep[];
 }
 
@@ -76,13 +94,16 @@ export type TickObserver = (game: HeadlessGame, player: ScriptPlayer, stepIndex:
 
 const ZERO: Vec2 = { x: 0, y: 0 };
 
-function findPlayer(game: HeadlessGame): ScriptPlayer {
-  const player = game.world.findByName("player");
+/** Player 1 (named `player`, else Local Player 0's Character) or, for `slot` 1, Player 2. */
+function findPlayer(game: HeadlessGame, slot: 0 | 1 = 0): ScriptPlayer {
+  const named = slot === 0 ? game.world.findByName("player") : undefined;
+  const id = named === undefined ? localPlayerCharacter(game.world, slot) : named.id;
+  const player = id === null ? undefined : game.world.get(id);
   if (
     player === undefined || player.transform === undefined ||
     player.characterState === undefined || player.characterIntent === undefined
   ) {
-    throw new Error("input script: the Level has no Character Controller named player");
+    throw new Error(`input script: the Level has no Character Controller for Player ${slot + 1}`);
   }
   return player as ScriptPlayer;
 }
@@ -117,6 +138,9 @@ export function runInputScript(
       get player() {
         return findPlayer(game);
       },
+      get player2() {
+        return findPlayer(game, 1);
+      },
       get stepTicks() {
         return stepTicks;
       },
@@ -129,6 +153,7 @@ export function runInputScript(
     let done = false;
     while (!done) {
       if (stepTicks === 0) {
+        if (step.joinPlayer2 === true) game.localPlayers.join({ kind: "none" }, 1);
         if (step.jump !== undefined) {
           if (game.time.tick < jumpHeldUntil) {
             throw new Error(
@@ -144,6 +169,18 @@ export function runInputScript(
       const move = typeof step.move === "function" ? step.move(view) : step.move ?? ZERO;
       game.input.setAxis("move", { x: move.x, y: move.y }, { ticks: 1 });
       if (step.look !== undefined) game.input.setAxis("look", { ...step.look }, { ticks: 1 });
+      if (step.movePlayer2 !== undefined) {
+        const move2 = typeof step.movePlayer2 === "function"
+          ? step.movePlayer2(view)
+          : step.movePlayer2;
+        const input2 = game.localPlayers.input(1);
+        if (input2 === null) {
+          throw new Error(
+            `input script ${script.file}: step "${step.note}" moves Player 2 before it joined`,
+          );
+        }
+        input2.setAxis("move", { x: move2.x, y: move2.y }, { ticks: 1 });
+      }
       game.step(1);
       stepTicks += 1;
       observe?.(game, view.player, stepIndex);

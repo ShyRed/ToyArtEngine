@@ -5,7 +5,7 @@
  */
 
 import type { LogLevel, Perspective, Plugin, Seed, SystemErrorPolicy } from "@toyart/core";
-import type { InputOptions } from "@toyart/input";
+import type { GamepadLike, InputOptions } from "@toyart/input";
 import type { PhysicsOptions } from "@toyart/physics";
 import type { Generator } from "@toyart/procgen";
 import type { RendererPreference } from "@toyart/render";
@@ -24,6 +24,7 @@ import type { SettingsStorage } from "./settings/settings_store.ts";
 import type { EditorPolicy } from "./editor/editor_policy.ts";
 import type { WebSocketFactory } from "@toyart/net";
 import type { MultiplayerOptions } from "./net/realtime_options.ts";
+import type { LocalPlayersOptions } from "./local_coop/local_players_options.ts";
 
 /** Where Local Settings live (M05 §13.2). */
 export interface SettingsOptions {
@@ -126,6 +127,14 @@ export interface GameOptionsBase {
    * the Game server answered), "off" headless.
    */
   readonly multiplayer?: MultiplayerOptions;
+  /**
+   * Local co-op (M20 §12.1): `max` Local Players (1–4; default 1 turns it off and loads nothing),
+   * drop-in `joining`, `keyboardSplit`, the `deviceLost` policy, the Player Character `prefab`,
+   * off-screen `arrows` and Player `badges`. Merged over `project.localPlayers` field by field
+   * (these win); invalid values throw TAE9030. With `max > 1`, start() awaits the lazy co-op
+   * runtime before the first Frame.
+   */
+  readonly localPlayers?: LocalPlayersOptions;
 }
 
 /** Options of a browser Game. */
@@ -170,4 +179,10 @@ export interface HeadlessGameOptions extends GameOptionsBase {
    * (default: the global WebSocket; M09 §11.1).
    */
   readonly net?: { readonly fetch?: typeof fetch; readonly webSocket?: WebSocketFactory };
+  /**
+   * Device sources of a headless Game (M20 §12.1, a test seam): `getGamepads` stands in for
+   * `navigator.getGamepads`. Only gamepad adapters attach (slot 0's, and with `localPlayers.max >
+   * 1` the Local Player driver's); headless Games never read a keyboard, mouse or touch.
+   */
+  readonly devices?: { readonly getGamepads?: () => readonly (GamepadLike | null)[] };
 }

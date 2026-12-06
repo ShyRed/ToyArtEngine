@@ -10,9 +10,12 @@
  * - Motion uses easeOutBack; `[data-toy-reduce-motion="true"]` (settings folded with the media
  *   query) swaps scale and bounce for 120 ms opacity fades.
  * - Text sizes are root-relative with px floors; text wraps instead of overflowing.
+ * - The root defines the Player Colours `--toy-player-1..4` (M20 §10.1).
  *
  * @module
  */
+
+import { localPlayerColorDeclarations } from "../local/local_player_colors.ts";
 
 /** The overlay prefix every rule starts with. */
 const O = "[data-toyart-overlay]";
@@ -37,7 +40,7 @@ const ROOT = `${O} {
   --toy-letter-spacing: normal;
   --toy-font-readable: "Atkinson Hyperlegible", system-ui, sans-serif;
   --toy-fade: #1b1a2a;
-  font-family: var(--toy-font-body, system-ui, sans-serif);
+${localPlayerColorDeclarations()}  font-family: var(--toy-font-body, system-ui, sans-serif);
   font-size: var(--toy-text-min);
   letter-spacing: var(--toy-letter-spacing);
   color: var(--toy-color-text, #2b2457);

@@ -1,0 +1,23 @@
+{
+  "format": "toyart-input-recording",
+  "version": 1,
+  "tickRate": 60,
+  "ticks": 12,
+  "meta": { "level": "course", "seed": 7, "perspective": "sideScroller" },
+  "actions": {
+    "jump": [[2, 3], [3, 1], [5, 4]],
+    "dash": [[8, 6]]
+  },
+  "axes": {
+    "move": [[0, 1, 0], [6, 0, 0]],
+    "zoom": [[4, -1]]
+  },
+  "devices": [[0, "keyboardMouse"], [7, "gamepad"]],
+  "expect": {
+    "entity": "player",
+    "position": [1.5, 0.5, 0],
+    "tolerance": 0.0001,
+    "stateHash": 4242,
+    "checkpoints": [{ "tick": 6, "position": [1, 0.5, 0] }]
+  }
+}

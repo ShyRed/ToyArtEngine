@@ -12,7 +12,8 @@
  * The binding API contract is docs/architecture/m01-runtime-api.md §5, with the M02 modifiers,
  * Tick device, haptics and recording/replay in docs/architecture/m02-runtime-api.md §9 and the M05
  * additions in docs/architecture/m05-runtime-api.md §8 and the M08 ones in
- * docs/architecture/m08-runtime-api.md §16.
+ * docs/architecture/m08-runtime-api.md §16, and the M20 Local Players in
+ * docs/architecture/m20-runtime-api.md §3–§7.
  *
  * @module
  */
@@ -68,11 +69,32 @@ export type {
 } from "./src/devices/device_targets.ts";
 export { isTextEntryTarget } from "./src/devices/device_targets.ts";
 export { isEditableTarget } from "./src/devices/keyboard.ts";
-export { attachDevices } from "./src/devices/attach_devices.ts";
+export { attachDevices, attachSlot0Gamepads } from "./src/devices/attach_devices.ts";
 export type { HapticPattern, HapticPreset, Haptics } from "./src/haptics.ts";
 export { HAPTIC_PRESETS } from "./src/haptics.ts";
 export type { InputRecording } from "./src/recording/input_recording.ts";
 export { INPUT_RECORDING_FORMAT, parseInputRecording } from "./src/recording/input_recording.ts";
+export type {
+  HapticPlayOptions,
+  InputRecordingExpect,
+  InputRecordingMeta,
+  InputRecordingStream,
+  LocalPlayer,
+  LocalPlayerDevice,
+  LocalPlayerDeviceLostEvent,
+  LocalPlayerDeviceRestoredEvent,
+  LocalPlayerDriver,
+  LocalPlayerDriverOptions,
+  LocalPlayerJoinedEvent,
+  LocalPlayerLeftEvent,
+  LocalPlayers,
+  LocalPlayerSlot,
+  LocalPlayerState,
+  RecordedActions,
+  RecordedAxes,
+  RecordedDevices,
+} from "./src/local/local_player_types.ts";
+export { LOCAL_PLAYER_MAX } from "./src/local/local_player_types.ts";
 /** The input error catalog (TAE3xxx), for sibling engine packages and tools. */
 export { inputErrors } from "./src/input_errors.ts";
 export { inputInfo } from "./src/package_info.ts";

@@ -172,12 +172,13 @@ internal sealed partial class Room
     /// <summary>
     /// A new member (before <c>RoomJoined</c>, which carries the spawn and the host): during a Level
     /// change it follows step 4 like everyone else (no spawn until its <c>LevelStart</c>); otherwise its
-    /// Player Character is placed now.
+    /// Player Character is placed now. A guest seat is seated only once its primary started on the
+    /// Level, so it is placed at once even while other members still load it (M20 §11.3).
     /// </summary>
     partial void OnMemberJoinedAuthority(RoomMember member, long nowMs)
     {
         UpdateHost(excludePlayerId: 0);
-        if (LevelFlow is LevelFlowPhase.Waiting or LevelFlowPhase.Started)
+        if (LevelFlow is LevelFlowPhase.Waiting || (LevelFlow is LevelFlowPhase.Started && !member.IsGuestSeat))
         {
             member.AwaitingLevelStart = true;
             member.LevelReady = false;
@@ -199,9 +200,9 @@ internal sealed partial class Room
         RoomMember? earliest = null;
         foreach (var member in _members.Values)
         {
-            if (member.Player.PlayerId == excludePlayerId)
+            if (member.Player.PlayerId == excludePlayerId || member.IsGuestSeat)
             {
-                continue;
+                continue; // Guest seats never host: they leave with their primary (M20 §11.3).
             }
 
             if (creator is null && string.Equals(member.Player.AccountId, CreatedBy, StringComparison.Ordinal))

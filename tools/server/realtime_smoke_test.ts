@@ -78,6 +78,7 @@ function welcome(): ProtocolMessage {
       resumed: false,
       room: null,
       playerNetId: 0,
+      localPlayers: [],
       maxMessageBytes: 65536,
       maxComponentBytes: 4096,
     },

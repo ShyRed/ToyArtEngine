@@ -171,9 +171,9 @@ internal sealed partial class Room
     /// </summary>
     private QueuedSave? BuildSave(RoomMember member, bool force)
     {
-        if (!member.SaveLoaded || member.SaveLoadFailed)
+        if (member.IsGuestSeat || !member.SaveLoaded || member.SaveLoadFailed)
         {
-            return null;
+            return null; // A guest seat keeps no Player Save (ADR 0102).
         }
 
         if (!_entities.TryGetValue(member.NetId, out var character) || character.Transform is not { } transform)

@@ -7,6 +7,9 @@
  *   the renderer (it compiles the new preset before showing it) and remembers the choice;
  * - the Language stepper;
  * - a read-only Controls list: each Action's name and its Glyph on the Active Device;
+ * - with two Local Players (M20 §13.3), "Player 2 leaves": the Menu Owner leaves when it is Player
+ *   2, else the last Player who joined ({@link leavingPlayer}); the menu closes and the engine
+ *   despawns that Player's Character;
  * - Back to title (`ui.screens.replace(titleScreen)`).
  *
  * The menu holds Ticks while it is open (single player: the world freezes). The `menu` Binding
@@ -19,6 +22,7 @@
 import {
   choiceStepper,
   defineScreen,
+  type LocalPlayerSlot,
   type ScreenDefinition,
   type UiElement,
   type UiRuntime,
@@ -52,11 +56,24 @@ export function shownQuality(world: World, options: PauseMenuOptions): QualityCh
   return world.resource("settings").value.quality ?? options.currentQuality?.() ?? "auto";
 }
 
+/**
+ * The Local Player the pause menu's Leave button removes: the Menu Owner (`owner`) when it is not
+ * Player 1, else the joined Player with the highest slot; null while Player 1 is alone (no button).
+ */
+export function leavingPlayer(world: World, owner: LocalPlayerSlot): LocalPlayerSlot | null {
+  const localPlayers = world.resource("localPlayers");
+  if (owner !== 0 && localPlayers.player(owner) !== null) return owner;
+  const players = localPlayers.players;
+  const last = players[players.length - 1];
+  return last === undefined || last.slot === 0 ? null : last.slot;
+}
+
 /** Creates the pause menu Screen definition. */
 export function createPauseMenu(options: PauseMenuOptions): ScreenDefinition {
   return defineScreen({
     name: PAUSE_MENU,
-    doc: "Pause menu: resume, graphics quality, language, controls, back to title.",
+    doc:
+      "Pause menu: resume, graphics quality, language, Player 2 leaves (local co-op), controls, back to title.",
     holdTicks: true,
     mount(host) {
       const ui = host.ui;
@@ -84,7 +101,18 @@ export function createPauseMenu(options: PauseMenuOptions): ScreenDefinition {
       quality.element.setAttribute("data-demo-setting", "quality");
       const language = languageStepper(ui);
       language.element.setAttribute("data-demo-setting", "language");
-      const menu = menuList(ui, [resume, quality.element, language.element]);
+      const items = [resume, quality.element, language.element];
+      const leaving = leavingPlayer(host.world, host.player);
+      if (leaving !== null) {
+        const leave = menuButton(ui, "menu.leavePlayer", () => {
+          host.close();
+          host.world.resource("localPlayers").leave(leaving);
+        });
+        leave.setAttribute("data-toy-args", JSON.stringify({ n: leaving + 1 }));
+        leave.id = "demo-leave";
+        items.push(leave);
+      }
+      const menu = menuList(ui, items);
 
       const controlsTitle = textElement(ui, "h2", "toy-text demo-subheading", "menu.controls");
       const controls = controlsList(ui);

@@ -25,13 +25,14 @@ const PICKUP_SHRINK_S = styleChannel("animation.squash.pickup.shrinkS");
  * postTick, after physics wrote back: on `triggerEntered` of a `gear` by an Entity with
  * `playerInput`:
  *
- * 1. mark `gear.collected` (later touches of the same gear do nothing) and remember its Stable ID
- *    in `progress.collected`;
+ * 1. mark `gear.collected` (later touches of the same gear do nothing), remember its Stable ID
+ *    in `progress.collected` and count it for the collecting Local Player
+ *    (`progress.collectedBySlot`, M20 §13.3);
  * 2. emit a `collectBurst` at the gear, play the Style Preset's `feel.pickup` sound there (M14
  *    §17.2) and start its `pickup` squash (it pops up, then shrinks);
  * 3. despawn it once the squash has played: `despawnAfter` with the preset's pickup duration
  *    (`upS + shrinkS`, 16 Ticks at 60 Hz in both shipped presets);
- * 4. tick the rumble;
+ * 4. tick the rumble on the collecting Player's gamepad (`{ slot }`);
  * 5. when no gear of the Level is left, fire the Player's animator trigger `won` (its victory
  *    clip; visual only).
  */
@@ -47,9 +48,12 @@ export const collectGears = defineSystem({
       if (hit.trigger === null || hit.other === null) continue;
       const gear = world.get(hit.trigger);
       if (gear?.gear === undefined || gear.gear.collected) continue;
-      if (world.get(hit.other)?.playerInput === undefined) continue;
+      const slot = world.get(hit.other)?.playerInput?.slot;
+      if (slot === undefined) continue;
       gear.gear.collected = true;
-      world.resource("progress").collected.add(gearKey(gear));
+      const progress = world.resource("progress");
+      progress.collected.add(gearKey(gear));
+      progress.collectedBySlot[slot] += 1;
 
       if (gear.transform !== undefined) {
         emitParticles(world, "collectBurst", gear.transform.position);
@@ -61,7 +65,7 @@ export const collectGears = defineSystem({
       const fixedDelta = world.resource("time").fixedDelta;
       world.add(gear, "despawnAfter", { ticks: ticksFor(squashSeconds, fixedDelta) });
 
-      world.resource("haptics").play("tick");
+      world.resource("haptics").play("tick", { slot });
       if (allGearsCollected(queries.gears.entities)) {
         fireAnimatorTrigger(world, hit.other, "won");
       }

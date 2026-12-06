@@ -11,7 +11,7 @@
  * @module
  */
 
-import type { ActionName } from "@toyart/input";
+import type { ActionName, LocalPlayerSlot } from "@toyart/input";
 import type { UiFramePart } from "../bindings/flush.ts";
 import type { UiElement } from "../dom/ui_dom.ts";
 import type { UiPartDeps } from "../ui_runtime.ts";
@@ -29,10 +29,22 @@ import {
 
 export type { OpenOnOptions } from "./open_on.ts";
 
+/** Options of `ui.screens.push` (M20 contract §5). */
+export interface ScreenPushOptions {
+  /**
+   * The Menu Owner: the Local Player whose Input navigates the Screen. Its context goes on that
+   * Player's Input and, when the context blocks, `blocked` on every other joined Player's.
+   * Default: the Menu Owner of the current top Screen, else slot 0.
+   */
+  readonly player?: LocalPlayerSlot;
+}
+
 /** A pushed Screen. */
 export interface ScreenHandle<R = unknown> {
   /** The Screen's name (its definition's `name`). */
   readonly name: string;
+  /** The Screen's Menu Owner (M20 §5); slot 0 once the owner left with the Screen open. */
+  readonly player: LocalPlayerSlot;
   /** Resolves with the close() result (undefined on pop/clear) once the root is removed (§3.4, §11.3). */
   readonly closed: Promise<R | undefined>;
   /** Closes this Screen wherever it is on the stack (idempotent); `closed` resolves with `result`. */
@@ -47,13 +59,21 @@ export interface ScreenStack {
   readonly top: string | null;
   /** Increments on every push, pop, replace and clear. */
   readonly version: number;
-  /** Pushes `screen` with its props (mounts it now when the Overlay is attached, else queues it). */
-  push<P>(screen: ScreenDefinition<P>, props: P): ScreenHandle;
+  /** The Menu Owner: the top Screen's `player`, or slot 0 when the stack is empty (M20 §5). */
+  readonly owner: LocalPlayerSlot;
+  /**
+   * Pushes `screen` with its props (mounts it now when the Overlay is attached, else queues it);
+   * `options.player` names its Menu Owner.
+   */
+  push<P>(screen: ScreenDefinition<P>, props: P, options?: ScreenPushOptions): ScreenHandle;
   /** Pushes a Screen that takes no props. */
   push(screen: ScreenDefinition<void>): ScreenHandle;
   /** Pops the top Screen (no-op on an empty stack). */
   pop(): void;
-  /** Pops the top Screen and pushes `screen` without exposing the one below (no context flicker). */
+  /**
+   * Pops the top Screen and pushes `screen` without exposing the one below (no context flicker);
+   * the new Screen keeps the replaced Screen's Menu Owner.
+   */
   replace<P>(screen: ScreenDefinition<P>, props: P): ScreenHandle;
   /** replace() for a Screen that takes no props. */
   replace(screen: ScreenDefinition<void>): ScreenHandle;
@@ -63,7 +83,10 @@ export interface ScreenStack {
   isOpen(name: string): boolean;
   /**
    * While the stack is empty (or its top is non-modal), a `pressed` edge of `action` (Frame view,
-   * read in ui.navigation) pushes `screen`. Returns a stop function (also unmounts the touch button).
+   * read in ui.navigation) pushes `screen`. Every joined Local Player's Input is checked in slot
+   * order; the first Player with the edge opens the Screen and becomes its Menu Owner. Pointer-lock,
+   * fullscreen and blur triggers and the touch pause button open it for slot 0. Returns a stop
+   * function (also unmounts the touch button).
    */
   openOn(action: ActionName, screen: ScreenDefinition<void>, options?: OpenOnOptions): () => void;
 }
@@ -87,6 +110,20 @@ export interface UiScreensPart extends UiFramePart {
 export function createScreens(deps: UiPartDeps): UiScreensPart {
   const triggers = new OpenOnTriggers();
   let removeRootListeners: (() => void) | null = null;
+  /** The Player whose press `pressedTrigger` found this Frame (the next openOn owner). */
+  let triggerPlayer: LocalPlayerSlot = 0;
+  /** The first openOn trigger any joined Player pressed this Frame, in slot order. */
+  const pressedByAnyPlayer = () => {
+    const players = deps.input.players;
+    for (let i = 0; i < players.length; i++) {
+      const trigger = triggers.pressed(players[i].input);
+      if (trigger !== null) {
+        triggerPlayer = players[i].slot;
+        return trigger;
+      }
+    }
+    return null;
+  };
   const navigator: ScreenNavigator = new ScreenNavigator({
     input: deps.input,
     top: () => controller.top,
@@ -98,23 +135,28 @@ export function createScreens(deps: UiPartDeps): UiScreensPart {
         controller.close(entry, undefined);
       }
     },
-    pressedTrigger: () => (controller.canOpen ? triggers.pressed(deps.input) : null),
-    open: (trigger) => void controller.push(trigger.screen, undefined, null),
+    pressedTrigger: () => (controller.canOpen ? pressedByAnyPlayer() : null),
+    triggerInput: () => deps.input.inputOf(triggerPlayer),
+    open: (trigger) => void controller.push(trigger.screen, undefined, null, triggerPlayer),
   });
   const controller = new ScreenController(
     deps,
     () => navigator.lastActivation !== "pointer",
     () => navigator.reset(),
   );
+  const removeOwnerSource = deps.input.setOwnerSource(() => controller.owner);
 
   const handleOf = (entry: ScreenEntry, closed: Promise<unknown>): ScreenHandle => ({
     name: entry.name,
+    get player() {
+      return entry.player;
+    },
     closed: closed as Promise<unknown | undefined>,
     close: (result?: unknown) => controller.close(entry, result),
   });
   const openFrom = (source: OpenOnSource) => {
     const trigger = triggers.forSource(source);
-    if (trigger !== null && controller.canOpen) controller.push(trigger.screen, undefined, null);
+    if (trigger !== null && controller.canOpen) controller.push(trigger.screen, undefined, null, 0);
   };
   const internal: ScreensInternal = {
     setLoadingBlock(element) {
@@ -137,9 +179,17 @@ export function createScreens(deps: UiPartDeps): UiScreensPart {
     get version(): number {
       return controller.version;
     },
-    push(screen: ScreenDefinition<unknown>, props?: unknown): ScreenHandle {
+    get owner(): LocalPlayerSlot {
+      return controller.owner;
+    },
+    push(
+      screen: ScreenDefinition<unknown>,
+      props?: unknown,
+      options?: ScreenPushOptions,
+    ): ScreenHandle {
       controller.guard(`ui.screens.push("${String(screen.name)}")`);
-      const { entry, closed } = controller.push(screen, props, null);
+      const player = options?.player ?? controller.owner;
+      const { entry, closed } = controller.push(screen, props, null, player);
       return handleOf(entry, closed);
     },
     pop(): void {
@@ -150,7 +200,7 @@ export function createScreens(deps: UiPartDeps): UiScreensPart {
     replace(screen: ScreenDefinition<unknown>, props?: unknown): ScreenHandle {
       controller.guard("ui.screens.replace()");
       const top = controller.top;
-      const { entry, closed } = controller.push(screen, props, top);
+      const { entry, closed } = controller.push(screen, props, top, top?.player ?? 0);
       if (top !== null) controller.close(top, undefined, CLOSE_QUIET);
       return handleOf(entry, closed);
     },
@@ -170,7 +220,7 @@ export function createScreens(deps: UiPartDeps): UiScreensPart {
         const button = createPauseButton(deps.document, () => {
           if (!controller.canOpen) return;
           navigator.lastActivation = "pointer";
-          controller.push(screen, undefined, null);
+          controller.push(screen, undefined, null, 0);
         });
         unmount = deps.ui.mount("top-right", button);
       }
@@ -188,6 +238,7 @@ export function createScreens(deps: UiPartDeps): UiScreensPart {
       return navigator.lastActivation;
     },
     navigate(frame) {
+      controller.syncPlayerContexts();
       controller.invalidateGroups();
       navigator.frame(frame);
     },
@@ -237,6 +288,7 @@ export function createScreens(deps: UiPartDeps): UiScreensPart {
     dispose() {
       controller.dispose();
       triggers.clear();
+      removeOwnerSource();
     },
   };
 }

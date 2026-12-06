@@ -126,8 +126,9 @@ wiring, the connection Screens, the network rows of the debug overlay, the Netwo
   `haptics`), `game.stateHash(options)` (the State Hash, core `hashWorld`), and in browsers
   `game.debug.physics` (mirrors `physics.debugView`). M04: `game.assets` (Resource `assets`),
   `game.dumpWorld(options)` (a World Dump document) and, headless, `game.stepAsync(ticks)`.
-- **Replay helper** (QA-14): `replayRecording({ recording, level, plugins, input, ... })` replays
-  an Input Recording from a fresh headless Game (stepping through `stepAsync` since M04) and reports the State Hash, the end position and
+- **Replay helper** (QA-14): `replayRecording({ recording, level, project, plugins, input, ... })`
+  replays an Input Recording from a fresh headless Game (`level`: a code Level, a Level document or
+  a Level's Asset ID, loaded through `project` or `assets`) (stepping through `stepAsync` since M04) and reports the State Hash, the end position and
   checkpoint misses against the recording's expectations. The result does not depend on
   `ticksPerStep`. Pass the recording Game's `style`, `styleOverrides` and `perspective` (default
   `recording.meta.perspective`) when they differ from the defaults: they feed gameplay. A recording
@@ -351,6 +352,44 @@ Guide: [docs/open-worlds.md](../../docs/open-worlds.md).
   without colliders (0.05 m soft wall), re-requests it `now`, shows the loading hint
   (`[data-toyart-loading-hint]`, `engine.openWorld.loadingHint`) after 300 ms and logs TAE9027
   after 10 s; also clamps owned Entities into the bounds.
+
+## Local co-op (M20)
+
+Contract: [docs/architecture/m20-runtime-api.md](../../docs/architecture/m20-runtime-api.md)
+(ADRs 0100–0102).
+
+- `createGame({ localPlayers })` and `defineProject({ localPlayers })` (`LocalPlayersOptions`:
+  `max` 1–4, `joining`, `keyboardSplit`, `deviceLost` `"pausePlayer"` or `"pauseGame"`, `prefab`,
+  `arrows`, `badges`; merged per field, the Game wins; TAE9030 for a bad value). Headless Games
+  take `devices: { getGamepads }`.
+- `game.localPlayers` (`LocalPlayersApi`) exists in every Game: the `localPlayers` Resource
+  (`join`, `leave`, `players`, `input(slot)`, ...) plus `hud(slot)`, `character(slot)` and
+  `onChange`. `localPlayerCharacter(world, slot)`, `localPlayerCharacters(world)` and
+  `respawnNearGroup(world, entity)` are exported.
+- With `max` above 1, `start()` awaits the one `import()` of `local_coop_lazy.ts` (the Local
+  Player driver and the co-op runtime) and schedules `engine.localPlayerSpawns` (`preTick`: join
+  spawns from the Prefab, TAE9029 logged once without one), `engine.groupPush` (`tick`, between
+  `engine.playerIntent` and `physics.controllers`), `engine.groupFraming` (`postTick`: the
+  `groupFraming` Resource and the catch-up timers) and `engine.localCoopUi` (`preRender`: HUD
+  panels, the lost-device prompts, off-screen arrows, badges and the Room's guest seats). With
+  `max` 1 none of it is scheduled or loaded.
+- `engine.playerIntent` writes each Character's intent from its own slot's Input (neutral for
+  unjoined and `deviceLost` slots); look input does not turn a Group Camera.
+- Online, Local Players 1–3 join the Room as guest seats (`game.room.localPlayers`); Game Actions,
+  Entity messages and ownership requests take `{ player: slot }`.
+- Keep-in-Frame Rules (§8.5): `push` removes outward move intent at the limit frame's edge
+  (`engine.groupPush`); a Player outside the frame for `catchUpSeconds` is respawned beside the
+  Anchor Subset under both rules. The Tick framing takes its aspect from the last canvas size (16/9
+  headless).
+- UI hooks for Games and CSS: `.toy-player-hud[data-player]` (with `.toy-player-number` and
+  `.toy-player-prompt`), `.toy-player-badge[data-player]`, `.toy-offscreen-arrow[data-player]`
+  (`--toy-arrow-x`, `--toy-arrow-y`, `--toy-arrow-angle`), the `coop.reconnect` Screen of the
+  `pauseGame` policy and the `coop.*` String Table keys. `game.ui.screens.owner` names the Menu
+  Owner for a pause menu's Leave button; `haptics.lastPlay.slot` the last rumble's Player.
+- Guide: [docs/local-coop.md](../../docs/local-coop.md).
+- Automation: `__toyart.localPlayers` (`max`, `players()`, `join`, `leave`, `press`, `setAxis`,
+  `framing()`); dev console: `coop.join`, `coop.leave`, `coop.list`. `replayRecording` installs
+  the driver for recordings with Local Player streams.
 
 ## Must NOT
 

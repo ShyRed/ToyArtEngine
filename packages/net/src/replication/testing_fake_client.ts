@@ -33,16 +33,20 @@ import type {
   ToServerMessage,
 } from "../generated/protocol.g.ts";
 import { RealtimeGameplay } from "../realtime/realtime_gameplay.ts";
+import { RealtimeLocalPlayersImpl } from "../realtime/realtime_local_players.ts";
 import type {
   ClockSync,
   ComponentNameTable,
   JoinedRoom,
+  LocalPlayerOption,
+  LocalPlayerSeatInfo,
   NetStats,
   NetworkSimulation,
   OwnershipOutcome,
   RealtimeClient,
   RealtimeEncoding,
   RealtimeLevelFlow,
+  RealtimeLocalPlayers,
   RealtimeStatus,
   RealtimeTimers,
   WelcomeInfo,
@@ -140,19 +144,32 @@ export class FakeRealtimeClient implements RealtimeClient {
   readonly #names = new Map<number, string>();
   readonly #timers = new ManualTimers();
   readonly #gameplay: RealtimeGameplay;
+  readonly #localPlayers: RealtimeLocalPlayersImpl;
   readonly #critical: RealtimeCritical;
   /** M13: the real client's Chunk requests (`flush()` sends; its timers are the manual ones). */
   readonly chunks: RealtimeChunks;
 
   constructor() {
+    const ids = new RequestCounter();
+    this.#localPlayers = new RealtimeLocalPlayersImpl({
+      timers: this.#timers,
+      ids,
+      requestTimeoutMs: 10_000,
+      status: () => this.status,
+      room: () => this.room,
+      declared: () => this.declared,
+      send: (message) => this.send(message),
+      seatRemoved: (seat) => this.#gameplay.forgetGuestSeat(seat.playerNetId, seat.playerId),
+    });
     this.#gameplay = new RealtimeGameplay({
       timers: this.#timers,
-      ids: new RequestCounter(),
+      ids,
       requestTimeoutMs: 10_000,
       status: () => this.status,
       room: () => this.room,
       send: (message) => this.send(message),
       emit: (message) => this.#emit(message.type, message.data),
+      localPlayers: this.#localPlayers,
     });
     this.#critical = new RealtimeCritical({
       timers: this.#timers,
@@ -236,6 +253,30 @@ export class FakeRealtimeClient implements RealtimeClient {
       openWorld: extras.openWorld ?? null,
     };
     this.#receive("RoomJoined", joined);
+  }
+
+  /**
+   * M20: seats Local Player `slot` as the guest seat `playerId` with the Player Character record
+   * `playerNetId` (sends `AddLocalPlayer`, then delivers the server's `LocalPlayerAdded`).
+   */
+  seatLocalPlayer(
+    slot: number,
+    playerId: number,
+    playerNetId: number,
+    spawn: NetTransform | null = null,
+  ): Promise<LocalPlayerSeatInfo> {
+    const seated = this.#localPlayers.add(slot);
+    const request = this.sentOf("AddLocalPlayer").at(-1);
+    if (request !== undefined && request.slot === slot) {
+      this.deliver("LocalPlayerAdded", {
+        requestId: request.requestId,
+        slot,
+        playerId,
+        playerNetId,
+        spawn,
+      });
+    }
+    return seated;
   }
 
   /** Leaves the Room (server-initiated). */
@@ -353,7 +394,7 @@ export class FakeRealtimeClient implements RealtimeClient {
   callAction<Req, Res>(
     action: GameActionDescriptor<Req, Res>,
     request: Req,
-    options?: { readonly timeoutMs?: number },
+    options?: { readonly timeoutMs?: number } & LocalPlayerOption,
   ): Promise<Res> {
     return this.#gameplay.callAction(action, request, options);
   }
@@ -369,20 +410,35 @@ export class FakeRealtimeClient implements RealtimeClient {
     return this.#gameplay.onEvent(event, handler);
   }
 
-  sendEntityMessage<T>(netId: number, message: EntityMessageDescriptor<T>, payload: T): void {
-    this.#gameplay.sendEntityMessage(netId, message, payload);
+  sendEntityMessage<T>(
+    netId: number,
+    message: EntityMessageDescriptor<T>,
+    payload: T,
+    options?: LocalPlayerOption,
+  ): void {
+    this.#gameplay.sendEntityMessage(netId, message, payload, options);
   }
 
-  requestOwnership(netId: number): Promise<OwnershipOutcome> {
-    return this.#gameplay.requestOwnership(netId);
+  requestOwnership(netId: number, options?: LocalPlayerOption): Promise<OwnershipOutcome> {
+    return this.#gameplay.requestOwnership(netId, options);
   }
 
-  releaseOwnership(netId: number): Promise<OwnershipOutcome> {
-    return this.#gameplay.releaseOwnership(netId);
+  releaseOwnership(netId: number, options?: LocalPlayerOption): Promise<OwnershipOutcome> {
+    return this.#gameplay.releaseOwnership(netId, options);
   }
 
   ownsNetId(netId: number): boolean {
     return this.#gameplay.ownsNetId(netId);
+  }
+
+  ownerOf(netId: number): number | null {
+    return this.#gameplay.ownerOf(netId);
+  }
+
+  // ---- M20 §11.5: the real client's implementation ---------------------------------------------
+
+  get localPlayers(): RealtimeLocalPlayers {
+    return this.#localPlayers;
   }
 
   get levelFlow(): RealtimeLevelFlow {
@@ -419,6 +475,7 @@ export class FakeRealtimeClient implements RealtimeClient {
 
   #receive(type: string, data: unknown): void {
     if (this.chunks.handle({ type, data } as ToClientMessage)) return;
+    this.#localPlayers.handle({ type, data } as ToClientMessage);
     this.#gameplay.handle({ type, data } as ToClientMessage);
     this.#critical.handle({ type, data } as ToClientMessage);
     this.#emit(type, data);

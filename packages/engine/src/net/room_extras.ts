@@ -8,6 +8,7 @@
  */
 
 import type { EntityId, World } from "@toyart/core";
+import type { LocalPlayerSlot } from "@toyart/input";
 import { type EntityMessageDescriptor, type InventorySlot, realtimeErrors } from "@toyart/net";
 
 /** The Level flow of a Room (§11): idle, loading the new Level, or waiting for the others. */
@@ -32,6 +33,12 @@ export interface InventoryView {
   onChange(listener: (view: InventoryView) => void): () => void;
 }
 
+/** M20 §11.5: which Local Player acts in the Room (its guest seat's Player id fills `playerId`). */
+export interface LocalPlayerOptions {
+  /** The Local Player slot; slots 1–3 need a guest seat (TAE8007 `notSeated`). Default 0. */
+  readonly player?: LocalPlayerSlot;
+}
+
 /** What M10 adds to `game.room` (§13.1). */
 export interface GameRoomExtras {
   /** The Game World id of the Room, or null (offline, or persistence off). */
@@ -48,12 +55,28 @@ export interface GameRoomExtras {
   changeLevel(level: string, reason?: "change" | "restart" | "roundEnd"): Promise<void>;
   /** Built-in `SaveNow`: this Player's save and the Game World. */
   saveNow(): Promise<void>;
-  /** Asks to own a networked Entity; resolves true when granted. */
-  requestOwnership(entity: EntityId): Promise<boolean>;
-  /** Gives an owned Entity back to its default authority. */
-  releaseOwnership(entity: EntityId): Promise<void>;
-  /** Sends an Entity message to the Entity's Owner (delivered locally when this client owns it). */
-  sendEntityMessage<T>(entity: EntityId, message: EntityMessageDescriptor<T>, payload: T): void;
+  /**
+   * Asks to own a networked Entity; resolves true when granted. It asks as `options.player`
+   * (M20 §11.5), else as the Local Player whose Character the Entity is (`playerInput.slot`),
+   * else slot 0.
+   */
+  requestOwnership(entity: EntityId, options?: LocalPlayerOptions): Promise<boolean>;
+  /**
+   * Gives an owned Entity back to its default authority. It releases as `options.player`, else as
+   * the Local Player that owns the Entity now (`RealtimeClient.ownerOf`), else as the one chosen
+   * like requestOwnership. A release the server denies is logged at info and resolves too.
+   */
+  releaseOwnership(entity: EntityId, options?: LocalPlayerOptions): Promise<void>;
+  /**
+   * Sends an Entity message to the Entity's Owner (delivered locally when this client owns it),
+   * from Local Player `options.player` (default slot 0; M20 §11.5).
+   */
+  sendEntityMessage<T>(
+    entity: EntityId,
+    message: EntityMessageDescriptor<T>,
+    payload: T,
+    options?: LocalPlayerOptions,
+  ): void;
   /** Handles Entity messages of one kind sent to Entities this client owns. */
   onEntityMessage<T>(
     message: EntityMessageDescriptor<T>,

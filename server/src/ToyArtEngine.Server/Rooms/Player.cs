@@ -4,9 +4,10 @@ namespace ToyArtEngine.Server.Rooms;
 /// A Player: one Account's presence in this process, from a successful <c>Hello</c> until its grace
 /// window ends (ADR 0056: Account, Player and Connection are separate). A resumed connection keeps
 /// the Player, its id, Room seat and Entities. The connection, the Room manager and the Room's tick
-/// loop share it, so the attach, detach and expire transitions take a lock.
+/// loop share it, so the attach, detach and expire transitions take a lock. Guest seats of Local
+/// Players (M20 §11.1) are in <c>Player.Guests.cs</c>.
 /// </summary>
-internal sealed class Player
+internal sealed partial class Player
 {
     private readonly Lock _gate = new();
     private IRoomClient? _client;
@@ -34,11 +35,16 @@ internal sealed class Player
     /// <summary>The Account's display name at the handshake.</summary>
     public string DisplayName { get; }
 
-    /// <summary>The current connection, or null while the Player is in its grace window.</summary>
+    /// <summary>The current connection (a guest seat's is its primary's), or null while the Player is in its grace window.</summary>
     public IRoomClient? Client
     {
         get
         {
+            if (Primary is { } primary)
+            {
+                return primary.Client;
+            }
+
             lock (_gate)
             {
                 return _client;
@@ -73,11 +79,16 @@ internal sealed class Player
     /// <summary>Wall-clock Unix ms of the last detach; meaningful while <see cref="Client"/> is null.</summary>
     internal long DetachedAtMs { get; private set; }
 
-    /// <summary>True once the grace window ended; an expired Player never comes back.</summary>
+    /// <summary>True once the grace window ended (for a guest seat: also once its primary expired); an expired Player never comes back.</summary>
     public bool IsExpired
     {
         get
         {
+            if (Primary is { IsExpired: true })
+            {
+                return true;
+            }
+
             lock (_gate)
             {
                 return _expired;

@@ -17,6 +17,7 @@ import type {
   GameEventDescriptor,
 } from "../game/descriptors.ts";
 import type {
+  NetTransform,
   OwnershipReason,
   ProtocolMessage,
   ProtocolMessageType,
@@ -241,7 +242,7 @@ export interface RealtimeClient {
   callAction<Req, Res>(
     action: GameActionDescriptor<Req, Res>,
     request: Req,
-    options?: { readonly timeoutMs?: number },
+    options?: { readonly timeoutMs?: number } & LocalPlayerOption,
   ): Promise<Res>;
   /** Game Actions waiting for their result. */
   readonly pendingActions: number;
@@ -250,17 +251,36 @@ export interface RealtimeClient {
     event: GameEventDescriptor<T>,
     handler: (payload: T, serverTick: number) => void,
   ): () => void;
-  /** Sends an Entity message to the Owner of `netId` through the server. */
-  sendEntityMessage<T>(netId: number, message: EntityMessageDescriptor<T>, payload: T): void;
-  /** Asks to own the Entity `netId` (NET-09); resolves with the server's answer. */
-  requestOwnership(netId: number): Promise<OwnershipOutcome>;
-  /** Gives an owned Entity back to its default authority. */
-  releaseOwnership(netId: number): Promise<OwnershipOutcome>;
   /**
-   * True when this client owns `netId` by the server's messages: its Player Character, granted
-   * and delegated Entities (ownership answers, Snapshot spawns and `EntityUpdate.owner`).
+   * Sends an Entity message to the Owner of `netId` through the server; `{ player: slot }` sends
+   * it as that Local Player (M20 §11.5; TAE8007 `notSeated` for a slot without a guest seat).
+   */
+  sendEntityMessage<T>(
+    netId: number,
+    message: EntityMessageDescriptor<T>,
+    payload: T,
+    options?: LocalPlayerOption,
+  ): void;
+  /** Asks to own the Entity `netId` (NET-09) for the Local Player `options.player` (default 0); resolves with the server's answer. */
+  requestOwnership(netId: number, options?: LocalPlayerOption): Promise<OwnershipOutcome>;
+  /** Gives an owned Entity back to its default authority (as the Local Player `options.player`, default 0). */
+  releaseOwnership(netId: number, options?: LocalPlayerOption): Promise<OwnershipOutcome>;
+  /**
+   * True when one of this connection's Players owns `netId` by the server's messages: the Player
+   * Characters, granted and delegated Entities (ownership answers, Snapshot spawns and
+   * `EntityUpdate.owner`).
    */
   ownsNetId(netId: number): boolean;
+  /**
+   * The Player id of this connection's Player that owns `netId` (the primary's or a guest seat's),
+   * or null when none of them does.
+   */
+  ownerOf(netId: number): number | null;
+
+  // ---- M20 §11.5: guest seats of Local Players ------------------------------------------------
+
+  /** The guest seats of Local Players 1–3 on this connection (ADR 0102). */
+  readonly localPlayers: RealtimeLocalPlayers;
 
   // ---- M10 §11: the Room's Level flow ---------------------------------------------------------
 
@@ -306,6 +326,55 @@ export interface RealtimeClient {
    * `ChunkRefused`, `ChunkSummary` and `ChunkEdits` reach it before the `on` handlers.
    */
   readonly chunks: RealtimeChunks;
+}
+
+/** M20 §11.5: which Local Player acts; slot 0 (the primary Player) when absent. */
+export interface LocalPlayerOption {
+  /** The Local Player slot (0–3); slots 1–3 need a guest seat (TAE8007 `notSeated`). */
+  readonly player?: number;
+}
+
+/** A guest seat of a Local Player (from `LocalPlayerAdded`, or a resumed `Welcome.localPlayers`). */
+export interface LocalPlayerSeatInfo {
+  /** The Local Player slot (1–3). */
+  readonly slot: number;
+  /** The guest seat's Player id in the Room. */
+  readonly playerId: number;
+  /** The Net Id of the guest seat's Player Character record. */
+  readonly playerNetId: number;
+  /** Where the server placed the Player Character (null: keep its pose, and after a resume). */
+  readonly spawn: NetTransform | null;
+}
+
+/**
+ * The guest seats of one connection (M20 §11.5, ADR 0102): Local Players 1–3 join the Room as
+ * Players of their own that share this connection. The server removes every guest seat when the
+ * Room is left or changed and when the Level changes, so the seats are forgotten on `RoomJoined`,
+ * `RoomLeft` and `LevelChange` (seat them again after `RoomJoined` and `LevelStart`); a resume
+ * keeps them (`Welcome.localPlayers`).
+ */
+export interface RealtimeLocalPlayers {
+  /** The seats by slot (1–3). */
+  readonly seats: ReadonlyMap<number, LocalPlayerSeatInfo>;
+  /** Slots whose `add` waits for the server. */
+  readonly pendingSlots: ReadonlySet<number>;
+  /** The Player id of a slot (slot 0: `room.playerId`), or null without a Room or seat. */
+  playerIdOf(slot: number): number | null;
+  /** The slot of one of this connection's Players (0 for the primary), or null. */
+  slotOf(playerId: number): number | null;
+  /** True when `netId` is the Player Character record of one of this connection's Players. */
+  isCharacterNetId(netId: number): boolean;
+  /**
+   * Seats Local Player `slot` (1–3) in the current Room with `components` (default: the declared
+   * Component names). Resolves with the seat (at once when already seated); rejects with TAE8007
+   * on `LocalPlayerRefused` (logged at info) or without a Room, TAE8104 `timeout`, TAE8111 when
+   * not connected, and a RangeError for a slot outside 1–3.
+   */
+  add(slot: number, components?: readonly string[]): Promise<LocalPlayerSeatInfo>;
+  /** Gives the seat of `slot` back (`RemoveLocalPlayer`); nothing when it has none. */
+  remove(slot: number): void;
+  /** Calls `listener` after every seat change; returns the removal. */
+  onChange(listener: (localPlayers: RealtimeLocalPlayers) => void): () => void;
 }
 
 /** The server's answer to an ownership request or release (M10 §12.2). */

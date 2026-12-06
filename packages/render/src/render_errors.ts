@@ -161,6 +161,17 @@ export const renderErrorTemplates = {
       "An Entity draws one renderable, by precedence model > paperCutout > mesh (TAE2010 keeps its M03 meaning).",
     fix: () => "Keep one of model, paperCutout and mesh on the Entity.",
   }),
+  groupCameraRigUnsupported: errorTemplate<{ entity: number; rig: string }>()({
+    code: "TAE2016",
+    title: "Group Camera rig unsupported",
+    level: "warn",
+    what: (p) =>
+      `Camera ${p.entity} has groupCamera, but its rig is "${p.rig}"; the Group Camera is ignored and camera.follow is used.`,
+    why: () =>
+      "The Group Camera feeds its framing into the threeQuarter and sideScroller rigs only (M20 §8.1).",
+    fix: () =>
+      'Set camera.rig to "threeQuarter" or "sideScroller" (or "auto" with a full3d, topDown or sideScroller Perspective), or remove groupCamera.',
+  }),
 } as const;
 
 /** Typed factories for every render error. */

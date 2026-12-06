@@ -84,6 +84,7 @@ function resumedWelcome(): Welcome {
     resumed: true,
     room: { ...FAKE_ROOM_INFO, level: "level.second" },
     playerNetId: 1,
+    localPlayers: [],
   };
 }
 

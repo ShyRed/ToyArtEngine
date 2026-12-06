@@ -82,6 +82,8 @@ Deno.test("render plugin: headless mode registers no Systems, only the Component
     "feltTufts",
     "model",
     "water",
+    "groupCamera",
+    "groupCameraTarget",
   ]);
 });
 
@@ -109,6 +111,8 @@ Deno.test("render plugin: browser mode registers the same Components as headless
     "feltTufts",
     "model",
     "water",
+    "groupCamera",
+    "groupCameraTarget",
   ]);
 });
 

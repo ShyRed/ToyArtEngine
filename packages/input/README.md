@@ -5,13 +5,15 @@ INP-11..13, A11Y-01). The binding API contracts are
 [docs/architecture/m01-runtime-api.md §5](../../docs/architecture/m01-runtime-api.md#5-toyartinput-inp-0104),
 for the M02 additions
 [docs/architecture/m02-runtime-api.md §9](../../docs/architecture/m02-runtime-api.md), and for the
-M05 additions [docs/architecture/m05-runtime-api.md §8](../../docs/architecture/m05-runtime-api.md).
+M05 additions [docs/architecture/m05-runtime-api.md §8](../../docs/architecture/m05-runtime-api.md), and
+for the M20 Local Players [docs/architecture/m20-runtime-api.md §3–§7](../../docs/architecture/m20-runtime-api.md).
 
-Status: M05. Actions, Axes, default Bindings (including `dash`, `pause` and the six menu Actions),
+Status: M20. Actions, Axes, default Bindings (including `dash`, `pause` and the six menu Actions),
 Tick latching, injection, keyboard/mouse/gamepad/touch adapters, on-screen touch controls inside
 the safe areas, interaction modifiers, the Tick-latched device, haptics, Input Recording with
 replay, Binding Contexts, runtime rebinding with conflicts as data, Binding Presets, control
-capture, the Active Device and focus capture.
+capture, the Active Device and focus capture; M20 adds Local Players (per-slot Inputs, join,
+leave, device loss), haptics per Player and Input Recordings v2.
 
 ## Responsibilities
 
@@ -118,6 +120,26 @@ have length <= 1; injected values are used as given.
   such an element calls `releaseAll()`. Window blur and a hidden page set keys, mouse and touch
   buttons up and suppress gamepad controls, so no key sticks after Alt+Tab. Keys are
   `preventDefault`ed only while an active context binds them.
+- **Local Players** (INP-17, INP-18, M20 §3–§4): the `localPlayers` Resource is slot 0 (the
+  `input` Resource) until the lazy `@toyart/input/local` installs its driver
+  (`installLocalPlayerDriver(world, { max, joining, keyboardSplit, devices })`). Each extra slot
+  gets its own `InputRuntime` from slot 0's resolved options, polled and latched after slot 0.
+  Devices are exclusive: a pad index, the whole keyboard (with the mouse) or one keyboard half
+  (`keyboardLeftHand`/`keyboardRightHand`), touch for slot 0 only. Slot 0 alone reads `any`; when
+  a second Player joins it is pinned to the device kind it used last. A face button or Start on
+  an unowned pad, a `menuConfirm` key on an unheld keyboard, or Enter for the keyboard split joins
+  the lowest free slot in the same `input.poll` (the joining press is suppressed in the new
+  Input); an unplugged pad marks its Player `deviceLost` (neutral input) until a button on an
+  unowned pad restores it. `localPlayerJoined`, `localPlayerLeft`, `localPlayerDeviceLost` and
+  `localPlayerDeviceRestored` are Frame events; Tick code reads `players` and `joinTick`.
+- **Haptics per Player** (M20 §6): `haptics.play(effect, { slot })` rumbles that Player's pad;
+  the queue keeps the strongest request per pad per Frame; `lastPlay.slot`.
+- **Input Recordings v2** (QA-20, M20 §7): the top-level streams are slot 0; `localPlayers[]` adds
+  one stream per extra slot with `joinTick`, optional `leaveTick` and entry Ticks counted from
+  `joinTick`. `parseInputRecording` migrates version 1 (fixture
+  `src/recording/fixtures/recording_v1.input.json`). With the driver installed, slot 0's
+  `startRecording`/`stopRecording` record every slot and `replay` joins each stream's slot with
+  `{ kind: "none" }` at its `joinTick`.
 
 ## Must NOT
 

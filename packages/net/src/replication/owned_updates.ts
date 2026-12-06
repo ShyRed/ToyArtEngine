@@ -4,7 +4,9 @@
  * with every owned Entity (the Player Character first, then granted and delegated Entities in
  * turn, at most {@link MAX_OWNED_PER_UPDATE}): the quantized transform, velocity, the teleport
  * hint, Level and Prefab on the first update and on change, and only the Component blobs whose
- * bytes changed. Nothing is sent between `LevelChange` and `LevelStart` (M10 §11.2).
+ * bytes changed. Nothing is sent between `LevelChange` and `LevelStart` (M10 §11.2). M20 §11.5:
+ * each of the connection's Players (the primary and its guest seats) gets its own OwnedUpdate per
+ * send, with its `playerId`, its Player Character first and the other Entities it owns.
  *
  * @module
  */
@@ -126,9 +128,16 @@ export function resendOwnedDeltas(owned: OwnedRecord): void {
   owned.resendRemovals = true;
 }
 
+/** The OwnedUpdate of one of the connection's Players being built. */
+interface PlayerUpdate {
+  readonly entities: OwnedEntityState[];
+  readonly budget: { bytes: number };
+}
+
 /**
- * Sends one OwnedUpdate with the owned Entities when the send period (1 / `tickRateHz`, in
- * simulated time) elapsed. `elapsed` is the Tick's simulated seconds, `dtMs` its length.
+ * Sends one OwnedUpdate per Player of this connection with its owned Entities when the send
+ * period (1 / `tickRateHz`, in simulated time) elapsed. `elapsed` is the Tick's simulated
+ * seconds, `dtMs` its length.
  */
 export function sendOwnedUpdate(
   world: World,
@@ -149,31 +158,51 @@ export function sendOwnedUpdate(
   if (client.status !== "connected" || state.levelPaused) return;
 
   const encoding = client.encoding;
-  const budget = { bytes: welcome.maxMessageBytes - OWNED_UPDATE_HEADER_BYTES[encoding] };
-  const entities: OwnedEntityState[] = [];
-  if (state.character !== null) {
-    const entityState = ownedState(world, state, state.character, elapsed, budget);
-    if (entityState !== null) entities.push(entityState);
-  }
+  // The primary Player's update first, then each guest seat's (Map order is insertion order).
+  const updates = new Map<number, PlayerUpdate>();
+  const updateOf = (playerId: number): PlayerUpdate => {
+    let update = updates.get(playerId);
+    if (update === undefined) {
+      update = {
+        entities: [],
+        budget: { bytes: welcome.maxMessageBytes - OWNED_UPDATE_HEADER_BYTES[encoding] },
+      };
+      updates.set(playerId, update);
+    }
+    return update;
+  };
+  /** Adds a record to its Player's update; false when that update is full. */
+  const add = (record: OwnedRecord): boolean => {
+    // A guest seat removed since the last receive: its Player id would close the connection.
+    if (client.localPlayers.slotOf(record.ownerPlayerId) === null) return true;
+    const update = updateOf(record.ownerPlayerId);
+    if (update.entities.length >= MAX_OWNED_PER_UPDATE) return false;
+    if (update.entities.length > 0) {
+      if (update.budget.bytes < OWNED_ENTITY_HEADER_BYTES[encoding]) return false;
+      update.budget.bytes -= OWNED_ENTITY_HEADER_BYTES[encoding];
+    }
+    const entityState = ownedState(world, state, record, elapsed, update.budget);
+    if (entityState !== null) update.entities.push(entityState);
+    return true;
+  };
+  updateOf(room.playerId);
+  if (state.character !== null) add(state.character);
+  for (const record of state.guestCharacters.values()) add(record);
   const others = state.ownedOthers;
   let sent = 0;
-  for (let i = 0; i < others.length && entities.length < MAX_OWNED_PER_UPDATE; i++) {
-    if (entities.length > 0) {
-      if (budget.bytes < OWNED_ENTITY_HEADER_BYTES[encoding]) break;
-      budget.bytes -= OWNED_ENTITY_HEADER_BYTES[encoding];
-    }
-    const record = others[(state.sendCursor + i) % others.length];
+  for (let i = 0; i < others.length; i++) {
+    if (!add(others[(state.sendCursor + i) % others.length])) break;
     sent += 1;
-    const entityState = ownedState(world, state, record, elapsed, budget);
-    if (entityState !== null) entities.push(entityState);
   }
   state.sendCursor = others.length === 0 ? 0 : (state.sendCursor + sent) % others.length;
-  if (entities.length === 0) return;
-  state.clientSeq = (state.clientSeq + 1) >>> 0;
-  client.send({
-    type: "OwnedUpdate",
-    data: { clientSeq: state.clientSeq, playerId: room.playerId, entities },
-  });
+  for (const [playerId, update] of updates) {
+    if (update.entities.length === 0) continue;
+    state.clientSeq = (state.clientSeq + 1) >>> 0;
+    client.send({
+      type: "OwnedUpdate",
+      data: { clientSeq: state.clientSeq, playerId, entities: update.entities },
+    });
+  }
 }
 
 /** One owned Entity's state for an update (and its record updated as sent), or null when it is not alive. */
@@ -324,7 +353,7 @@ function blobBytes(dataBytes: number, encoding: "msgpack" | "json"): number {
 }
 
 /** The Prefab reported for the Player Character: its Prefab instance root, else the option. */
-function reportedPrefab(state: ReplicationState, entity: Entity): string {
+export function reportedPrefab(state: ReplicationState, entity: Entity): string {
   const instance = (entity as unknown as ComponentBag).prefabInstance as
     | { readonly prefab?: string; readonly path?: string }
     | undefined;

@@ -23,12 +23,13 @@ import { musicIntensity, startDemoMusic } from "./systems/demo_music.ts";
 
 /**
  * Plugin "demo": gears, gear-gated portals, wind-up mice, landing rumble, fall respawn, footsteps,
- * the toy's jump, landing and pickup sounds, and adaptive music that livens up while the toy moves.
+ * the toy's jump, landing and pickup sounds, adaptive music that livens up while the toy moves, and
+ * Player 2's movement mode (local co-op, M20).
  */
 export const demoPlugin = definePlugin({
   name: "demo",
   doc:
-    "Windup Playroom gameplay: gears (burst, pickup sound and squash, delayed despawn), gear-gated portals, wind-up mice that bonk, landing rumble, fall respawn, footstep puffs, toy sounds and adaptive music.",
+    "Windup Playroom gameplay: gears (burst, pickup sound and squash, delayed despawn), gear-gated portals, wind-up mice that bonk, landing rumble, fall respawn, footstep puffs, toy sounds, adaptive music and Player 2's movement mode.",
   components: [Gear, GearGate, FallRespawn, DespawnAfter, WindupMouse],
   resources: [Progress],
   systems: {

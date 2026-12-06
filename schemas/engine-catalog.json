@@ -556,6 +556,30 @@
     {
       "authored": true,
       "behavior": false,
+      "doc": "Frames every Local Player (and groupCameraTarget Entities) with this camera: pull back up to maxDistance, then keep in frame.",
+      "formerNames": [],
+      "name": "groupCamera",
+      "persist": true,
+      "plugin": "render",
+      "schema": "components/groupCamera.schema.json",
+      "version": 1,
+      "visual": false
+    },
+    {
+      "authored": true,
+      "behavior": false,
+      "doc": "A companion the Group Camera keeps in frame besides the Player Characters.",
+      "formerNames": [],
+      "name": "groupCameraTarget",
+      "persist": true,
+      "plugin": "render",
+      "schema": "components/groupCameraTarget.schema.json",
+      "version": 1,
+      "visual": false
+    },
+    {
+      "authored": true,
+      "behavior": false,
       "doc": "Not drawn; still simulated.",
       "formerNames": [],
       "name": "hidden",
@@ -796,13 +820,13 @@
     {
       "authored": true,
       "behavior": false,
-      "doc": "Marks a Character Controller driven by this Game's Actions (the local Player). engine.playerIntent fills its characterIntent every Tick.",
+      "doc": "Marks a Player Character driven by Local Player slot. engine.playerIntent fills its characterIntent every Tick from that Player's Input.",
       "formerNames": [],
       "name": "playerInput",
       "persist": true,
       "plugin": "engine",
       "schema": "components/playerInput.schema.json",
-      "version": 1,
+      "version": 2,
       "visual": false
     },
     {
@@ -1404,6 +1428,12 @@
       "title": "Several renderables"
     },
     {
+      "code": "TAE2016",
+      "level": "warn",
+      "package": "render",
+      "title": "Group Camera rig unsupported"
+    },
+    {
       "code": "TAE3001",
       "level": "error",
       "package": "input",
@@ -1510,6 +1540,18 @@
       "level": "warn",
       "package": "input",
       "title": "Binding conflict detected"
+    },
+    {
+      "code": "TAE3019",
+      "level": "error",
+      "package": "input",
+      "title": "Local Player change in a Tick"
+    },
+    {
+      "code": "TAE3020",
+      "level": "error",
+      "package": "input",
+      "title": "Local Player join refused"
     },
     {
       "code": "TAE4001",
@@ -2322,6 +2364,12 @@
       "title": "Invalid server URL"
     },
     {
+      "code": "TAE8007",
+      "level": "warn",
+      "package": "net",
+      "title": "Local Player seat refused"
+    },
+    {
       "code": "TAE8101",
       "level": "error",
       "package": "net",
@@ -2608,6 +2656,18 @@
       "level": "warn",
       "package": "engine",
       "title": "impactSound without impact events"
+    },
+    {
+      "code": "TAE9029",
+      "level": "error",
+      "package": "engine",
+      "title": "No Player Character Prefab"
+    },
+    {
+      "code": "TAE9030",
+      "level": "error",
+      "package": "engine",
+      "title": "Invalid local co-op option"
     },
     {
       "code": "TAE9401",
@@ -3019,6 +3079,122 @@
       },
       "name": "levelFellOut",
       "plugin": "world"
+    },
+    {
+      "doc": "A Local Player's gamepad disappeared; its Input is released and neutral.",
+      "fields": {
+        "slot": {
+          "default": 0,
+          "doc": "The Local Player's slot (0–3).",
+          "kind": "integer",
+          "max": 3,
+          "min": 0
+        }
+      },
+      "name": "localPlayerDeviceLost",
+      "plugin": "input"
+    },
+    {
+      "doc": "A Local Player whose gamepad was lost reads a gamepad again.",
+      "fields": {
+        "device": {
+          "cases": {
+            "any": {},
+            "gamepad": {
+              "pad": {
+                "default": 0,
+                "doc": "Index in navigator.getGamepads().",
+                "kind": "integer",
+                "min": 0
+              }
+            },
+            "keyboard": {
+              "preset": {
+                "field": {
+                  "default": "",
+                  "doc": "A keyboard-half Binding Preset.",
+                  "kind": "string",
+                  "maxLength": 64
+                },
+                "kind": "optional"
+              }
+            },
+            "none": {},
+            "touch": {}
+          },
+          "default": "any",
+          "doc": "The devices the Player reads.",
+          "kind": "variant",
+          "tag": "kind"
+        },
+        "slot": {
+          "default": 0,
+          "doc": "The Local Player's slot (0–3).",
+          "kind": "integer",
+          "max": 3,
+          "min": 0
+        }
+      },
+      "name": "localPlayerDeviceRestored",
+      "plugin": "input"
+    },
+    {
+      "doc": "A Local Player joined; its Input latches from its joinTick.",
+      "fields": {
+        "device": {
+          "cases": {
+            "any": {},
+            "gamepad": {
+              "pad": {
+                "default": 0,
+                "doc": "Index in navigator.getGamepads().",
+                "kind": "integer",
+                "min": 0
+              }
+            },
+            "keyboard": {
+              "preset": {
+                "field": {
+                  "default": "",
+                  "doc": "A keyboard-half Binding Preset.",
+                  "kind": "string",
+                  "maxLength": 64
+                },
+                "kind": "optional"
+              }
+            },
+            "none": {},
+            "touch": {}
+          },
+          "default": "any",
+          "doc": "The devices the Player reads.",
+          "kind": "variant",
+          "tag": "kind"
+        },
+        "slot": {
+          "default": 0,
+          "doc": "The Local Player's slot (0–3).",
+          "kind": "integer",
+          "max": 3,
+          "min": 0
+        }
+      },
+      "name": "localPlayerJoined",
+      "plugin": "input"
+    },
+    {
+      "doc": "A Local Player left; its Input is disposed.",
+      "fields": {
+        "slot": {
+          "default": 0,
+          "doc": "The Local Player's slot (0–3).",
+          "kind": "integer",
+          "max": 3,
+          "min": 0
+        }
+      },
+      "name": "localPlayerLeft",
+      "plugin": "input"
     },
     {
       "doc": "A beat of the music was heard since the last Frame.",
@@ -4489,7 +4665,12 @@
       "plugin": "procgen"
     },
     {
-      "doc": "Gamepad rumble and touch vibration: Haptic Presets or patterns, one strongest effect per Frame.",
+      "doc": "The Group Camera's latest Tick framing { tick, centre, distance, atLimit }, published by the engine's co-op glue; tick null = none (render frames from drawn positions).",
+      "name": "groupFraming",
+      "plugin": "render"
+    },
+    {
+      "doc": "Gamepad rumble and touch vibration: Haptic Presets or patterns, one strongest effect per pad and Frame.",
       "name": "haptics",
       "plugin": "input"
     },
@@ -4507,6 +4688,11 @@
       "doc": "Level Scripts by name: the code a Level document's `script` runs after its Entities spawn.",
       "name": "levelScripts",
       "plugin": "world"
+    },
+    {
+      "doc": "The Local Players of this device: slot 0 is the input Resource, slots 1–3 join with local co-op.",
+      "name": "localPlayers",
+      "plugin": "input"
     },
     {
       "doc": "The music position for gameplay feel (beat, bar, section, intensity), written in phase input.",
@@ -4633,7 +4819,7 @@
         "engine.cameraControl"
       ],
       "before": [],
-      "doc": "Fills characterIntent of every playerInput Entity from the move Axis, the camera yaw and the jump and dash Actions.",
+      "doc": "Fills characterIntent of every playerInput Entity from its Local Player's move Axis, the camera yaw and the jump and dash Actions (neutral for unjoined or lost slots).",
       "name": "engine.playerIntent",
       "order": 2,
       "phase": "tick",

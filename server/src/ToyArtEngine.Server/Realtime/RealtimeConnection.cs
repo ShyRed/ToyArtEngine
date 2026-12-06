@@ -236,23 +236,46 @@ internal sealed partial class RealtimeConnection : IRoomClient
             case LeaveRoom leave:
                 SendIfAny(rooms.Leave(player, leave));
                 break;
-            case OwnedUpdate update when update.PlayerId != player.PlayerId:
-                Reject("OwnedUpdate.playerId", "not the Player of this connection");
-                break;
             case OwnedUpdate update:
-                RoomManager.PostOwnedUpdate(player, this, update);
+                if (ActingPlayer(player, update.PlayerId, "OwnedUpdate.playerId") is { } owner)
+                {
+                    RoomManager.PostOwnedUpdate(owner, this, update);
+                }
+
                 break;
             case GameAction action:
-                DispatchGameAction(player, action);
+                if (ActingPlayer(player, action.PlayerId, "GameAction.playerId") is { } caller)
+                {
+                    DispatchGameAction(caller, action);
+                }
+
                 break;
             case EntityMessage entityMessage:
-                RoomManager.PostToRoom(player, new EntityMessageCommand(player, this, entityMessage));
+                if (ActingPlayer(player, entityMessage.PlayerId, "EntityMessage.playerId") is { } sender)
+                {
+                    RoomManager.PostToRoom(sender, new EntityMessageCommand(sender, this, entityMessage));
+                }
+
                 break;
             case RequestOwnership request:
-                DispatchOwnership(player, request.RequestId, request.NetId, release: false);
+                if (ActingPlayer(player, request.PlayerId, "RequestOwnership.playerId") is { } asking)
+                {
+                    DispatchOwnership(asking, request.RequestId, request.NetId, release: false);
+                }
+
                 break;
             case ReleaseOwnership release:
-                DispatchOwnership(player, release.RequestId, release.NetId, release: true);
+                if (ActingPlayer(player, release.PlayerId, "ReleaseOwnership.playerId") is { } releasing)
+                {
+                    DispatchOwnership(releasing, release.RequestId, release.NetId, release: true);
+                }
+
+                break;
+            case AddLocalPlayer addLocalPlayer:
+                DispatchAddLocalPlayer(player, addLocalPlayer);
+                break;
+            case RemoveLocalPlayer removeLocalPlayer:
+                _hub.Rooms.RemoveLocalPlayer(player, removeLocalPlayer.Slot);
                 break;
             case LevelReady ready:
                 RoomManager.PostToRoom(player, new LevelReadyCommand(player, this, ready.ChangeId, ready.Level));

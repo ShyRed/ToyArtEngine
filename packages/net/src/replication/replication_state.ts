@@ -30,7 +30,7 @@ import type {
   Snapshot,
 } from "../generated/protocol.g.ts";
 import type { EntityMessageDescriptor } from "../game/descriptors.ts";
-import type { RealtimeClient } from "../realtime/realtime_types.ts";
+import type { LocalPlayerSeatInfo, RealtimeClient } from "../realtime/realtime_types.ts";
 import { MessagePackWriter } from "../wire/msgpack_writer.ts";
 import { InterpolationBuffer } from "./interpolation_buffer.ts";
 import {
@@ -90,6 +90,11 @@ export interface RemoteRecord {
 /** An Entity this client owns and sends: its Player Character, or a granted or delegated Entity. */
 export interface OwnedRecord {
   readonly netId: number;
+  /**
+   * M20 §11.5: the owning Player of this connection (the primary's Player id, or a guest seat's);
+   * its `OwnedUpdate` carries the record.
+   */
+  ownerPlayerId: number;
   /** The Entity, or null while a networked Entity is not bound (another Level, not spawned yet). */
   entity: EntityId | null;
   /** "" for the Player Character; else the Stable ID of the networked Entity. */
@@ -140,6 +145,7 @@ export interface ResolvedReplicationOptions {
   readonly client: RealtimeClient;
   readonly replicate: readonly string[];
   readonly findPlayerCharacter: (world: World) => EntityId | null;
+  readonly findLocalPlayerCharacter: ((world: World, slot: number) => EntityId | null) | null;
   readonly currentLevel: (world: World) => string;
   readonly playerPrefab: string;
   readonly spawnRemote: ((world: World, spawn: RemoteSpawn) => EntityId) | null;
@@ -164,6 +170,7 @@ export function resolveReplicationOptions(options: ReplicationOptions): Resolved
     client: options.client,
     replicate: options.replicate.filter((name) => name !== "transform"),
     findPlayerCharacter: options.findPlayerCharacter,
+    findLocalPlayerCharacter: options.findLocalPlayerCharacter ?? null,
     currentLevel: options.currentLevel,
     playerPrefab: options.playerPrefab ?? "",
     spawnRemote: options.spawnRemote ?? null,
@@ -231,7 +238,11 @@ export class ReplicationState {
   readonly ownedByEntity = new Map<EntityId, OwnedRecord>();
   /** The Player Character's record, or null. */
   character: OwnedRecord | null = null;
-  /** Owned records besides the Player Character, in the order they are sent in turn. */
+  /** M20 §11.5: the Player Character records of guest seats, by Local Player slot (1–3). */
+  readonly guestCharacters = new Map<number, OwnedRecord>();
+  /** Guest seats whose `spawn` placed their Character already. */
+  readonly appliedSeatSpawns = new WeakSet<LocalPlayerSeatInfo>();
+  /** Owned records besides the Player Characters, in the order they are sent in turn. */
   readonly ownedOthers: OwnedRecord[] = [];
   /** Where the next OwnedUpdate starts in {@link ownedOthers} (more than fit are sent in turn). */
   sendCursor = 0;
@@ -296,10 +307,19 @@ export class ReplicationState {
     return record;
   }
 
-  /** A new owned record (not yet in the maps: see {@link addOwned}). */
-  createOwned(netId: number, entity: EntityId | null, stableId = ""): OwnedRecord {
+  /**
+   * A new owned record (not yet in the maps: see {@link addOwned}); `ownerPlayerId` defaults to
+   * the primary Player's.
+   */
+  createOwned(
+    netId: number,
+    entity: EntityId | null,
+    stableId = "",
+    ownerPlayerId = this.options.client.room?.playerId ?? 0,
+  ): OwnedRecord {
     return {
       netId,
+      ownerPlayerId,
       entity,
       stableId,
       sentOnce: false,
@@ -325,6 +345,15 @@ export class ReplicationState {
     this.#syncOwnedNetIds();
   }
 
+  /** Adds the Player Character record of the guest seat in `slot` (replacing one with the same Net Id). */
+  addGuestCharacter(slot: number, record: OwnedRecord): void {
+    this.removeOwned(record.netId);
+    this.owned.set(record.netId, record);
+    if (record.entity !== null) this.ownedByEntity.set(record.entity, record);
+    this.guestCharacters.set(slot, record);
+    this.#syncOwnedNetIds();
+  }
+
   /** Forgets the owned record of `netId` (if any) and returns it. */
   removeOwned(netId: number): OwnedRecord | undefined {
     const record = this.owned.get(netId);
@@ -334,6 +363,9 @@ export class ReplicationState {
       this.ownedByEntity.delete(record.entity);
     }
     if (this.character === record) this.character = null;
+    for (const [slot, guest] of this.guestCharacters) {
+      if (guest === record) this.guestCharacters.delete(slot);
+    }
     const index = this.ownedOthers.indexOf(record);
     if (index >= 0) this.ownedOthers.splice(index, 1);
     this.#syncOwnedNetIds();
@@ -349,10 +381,11 @@ export class ReplicationState {
     if (entity !== null) this.ownedByEntity.set(entity, record);
   }
 
-  /** The Player Character first, then the others in send order. */
+  /** The Player Character first, then the guest seats' Characters, then the others in send order. */
   #syncOwnedNetIds(): void {
     this.ownedNetIds.length = 0;
     if (this.character !== null) this.ownedNetIds.push(this.character.netId);
+    for (const record of this.guestCharacters.values()) this.ownedNetIds.push(record.netId);
     for (const record of this.ownedOthers) this.ownedNetIds.push(record.netId);
   }
 }

@@ -34,11 +34,13 @@ import {
   type RealtimeStatus,
   type RoomInfo,
 } from "@toyart/net";
+import type { LocalPlayerSlot } from "@toyart/input";
 import type { RestoreOutcome } from "./net_glue.ts";
 import {
   type GameRoomExtras,
   type InventoryView,
   type LevelFlowState,
+  type LocalPlayerOptions,
   offlineRoomExtras,
 } from "./room_extras.ts";
 
@@ -52,6 +54,11 @@ export interface GameRoom extends GameRoomExtras {
   readonly playerId: number | null;
   /** The realtime client (stats, clock, simulation), or null without realtime. */
   readonly realtime: RealtimeClient | null;
+  /**
+   * M20 §11.5: the Player id of each seated Local Player (slot 0 = {@link playerId}, slots 1–3
+   * their guest seats); empty outside a Room. A new Map on each read.
+   */
+  readonly localPlayers: ReadonlyMap<LocalPlayerSlot, number>;
   /** Open public Rooms (of one Level when given). TAE8111 while offline. */
   list(level?: string): Promise<readonly RoomInfo[]>;
   /** Creates a Room (default: of the current Level, public) and joins it. */
@@ -115,6 +122,7 @@ export function offlineGameRoom(): GameRoom {
     info: null,
     playerId: null,
     realtime: null,
+    localPlayers: new Map(),
     list: () => offline("game.room.list()"),
     create: () => offline("game.room.create()"),
     join: () => offline("game.room.join()"),
@@ -171,6 +179,8 @@ export class RealtimeGameRoom implements GameRoom {
         if (joined !== null) this.#lastRoomId = joined.info.roomId;
         this.#notify();
       }),
+      // M20 §11.5: guest seats change game.room.localPlayers.
+      client.localPlayers.onChange(() => this.#notify()),
       client.on("Welcome", (welcome) => {
         this.#everWelcomed = true;
         if (!welcome.resumed) void this.#afterFreshWelcome();
@@ -198,6 +208,17 @@ export class RealtimeGameRoom implements GameRoom {
 
   get playerId(): number | null {
     return this.#offline ? null : this.#client.room?.playerId ?? null;
+  }
+
+  get localPlayers(): ReadonlyMap<LocalPlayerSlot, number> {
+    const seats = new Map<LocalPlayerSlot, number>();
+    const playerId = this.playerId;
+    if (playerId === null) return seats;
+    seats.set(0, playerId);
+    for (const seat of this.#client.localPlayers.seats.values()) {
+      seats.set(seat.slot as LocalPlayerSlot, seat.playerId);
+    }
+    return seats;
   }
 
   /** Reconnect attempts since the drop (the `reconnecting` Screen). */
@@ -304,16 +325,21 @@ export class RealtimeGameRoom implements GameRoom {
     return this.#extras.saveNow();
   }
 
-  requestOwnership(entity: EntityId): Promise<boolean> {
-    return this.#extras.requestOwnership(entity);
+  requestOwnership(entity: EntityId, options?: LocalPlayerOptions): Promise<boolean> {
+    return this.#extras.requestOwnership(entity, options);
   }
 
-  releaseOwnership(entity: EntityId): Promise<void> {
-    return this.#extras.releaseOwnership(entity);
+  releaseOwnership(entity: EntityId, options?: LocalPlayerOptions): Promise<void> {
+    return this.#extras.releaseOwnership(entity, options);
   }
 
-  sendEntityMessage<T>(entity: EntityId, message: EntityMessageDescriptor<T>, payload: T): void {
-    this.#extras.sendEntityMessage(entity, message, payload);
+  sendEntityMessage<T>(
+    entity: EntityId,
+    message: EntityMessageDescriptor<T>,
+    payload: T,
+    options?: LocalPlayerOptions,
+  ): void {
+    this.#extras.sendEntityMessage(entity, message, payload, options);
   }
 
   onEntityMessage<T>(

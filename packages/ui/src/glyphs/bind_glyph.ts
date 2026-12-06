@@ -11,6 +11,11 @@
  * Outside an Overlay the element shows its `control` attribute's default Glyph (or nothing) and
  * logs TAE9507 once per element.
  *
+ * Local co-op (M20 §5): without a Player the Glyph follows the Menu Input (the Menu Owner's
+ * Active Device and Bindings: slot 0 unless a Screen another Player owns is open); with
+ * `{ player }` or the `player` attribute (a slot, 0–3) it follows that Player's Input (slot 0's
+ * while that Player has not joined).
+ *
  * @module
  */
 
@@ -21,11 +26,13 @@ import {
   type BindingTarget,
   formatBinding,
   type Input,
+  type LocalPlayerSlot,
   parseBindingString,
 } from "@toyart/input";
 import type { UiDocument, UiElement } from "../dom/ui_dom.ts";
 import { ENGINE_STRING_TABLES } from "../localization/engine_strings.ts";
 import { uiErrors } from "../ui_errors.ts";
+import type { MenuInput } from "../screens/menu_input.ts";
 import { resolveUiInput } from "../ui_input.ts";
 import type { UiRuntime } from "../ui_runtime.ts";
 import { defaultGlyph, englishKeyLabel } from "./default_glyphs.ts";
@@ -39,6 +46,14 @@ export interface GlyphAttributes {
   readonly control: string | null;
   readonly device: string | null;
   readonly label: string | null;
+  /** The `player` attribute: the Local Player slot ("0"–"3") whose device the Glyph follows. */
+  readonly player?: string | null;
+}
+
+/** Options of {@link bindGlyph}. */
+export interface BindGlyphOptions {
+  /** Follow this Local Player's Input (HUD Glyphs); the `player` attribute wins when set. */
+  readonly player?: LocalPlayerSlot;
 }
 
 /** A bound Glyph view. */
@@ -54,6 +69,13 @@ const UNBOUND = { kind: "key", label: "?" } as const;
 /** The forced device of the attribute, or null to follow the Active Device. */
 function forcedDevice(value: string | null): BindingDeviceKind | null {
   return value === "keyboardMouse" || value === "gamepad" || value === "touch" ? value : null;
+}
+
+/** The slot of the `player` attribute, or null when absent or not 0–3. */
+function playerSlot(value: string | null | undefined): LocalPlayerSlot | null {
+  return value === "0" || value === "1" || value === "2" || value === "3"
+    ? Number(value) as LocalPlayerSlot
+    : null;
 }
 
 /** The `control` attribute as a Binding, or null (absent or not a Binding string). */
@@ -91,11 +113,15 @@ function documentOf(element: UiElement): UiDocument | null {
   return (element as { readonly ownerDocument?: UiDocument | null }).ownerDocument ?? null;
 }
 
-/** Binds `element` to the Glyph of `attributes` in `ui` (null: outside an Overlay). */
+/**
+ * Binds `element` to the Glyph of `attributes` in `ui` (null: outside an Overlay);
+ * `options.player` makes it follow that Local Player's device.
+ */
 export function bindGlyph(
   ui: UiRuntime | null,
   element: UiElement,
   attributes: GlyphAttributes,
+  options?: BindGlyphOptions,
 ): GlyphBinding {
   if (ui === null) return bindOutsideOverlay(element, attributes);
   let current = attributes;
@@ -117,8 +143,12 @@ export function bindGlyph(
     return input.bindings.glyphControl(current.action as BindingTarget, on);
   };
 
+  // The runtime's Menu Input (one per runtime); a stand-in `ui` without one gets its own.
+  let menu: MenuInput | null = (ui.glyphs as Partial<UiGlyphsInternal>).menuInput ?? null;
   const bound = ui.bind((world) => {
-    const input = resolveUiInput(world);
+    menu ??= resolveUiInput(world);
+    const player = playerSlot(current.player) ?? options?.player ?? null;
+    const input = player === null ? menu : menu.inputOf(player);
     const nextDevice = deviceOf(input);
     const nextControl = controlOf(input, nextDevice);
     if (

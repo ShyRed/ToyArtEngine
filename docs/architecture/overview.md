@@ -129,6 +129,7 @@ flowchart BT
   engine --> assets
   engine --> audio
   engine -. "dynamic import on F1" .-> editor
+  engine -. "dynamic import when localPlayers.max > 1" .-> inputLocal["input/local"]
 ```
 
 Rules:
@@ -193,6 +194,16 @@ Rules:
   and a few callbacks, and the editor reaches render only through those seams. The engine imports
   the editor only through one dynamic `import()` behind a build-time literal, so its static graph
   never reaches the editor ([ADR 0065](../adr/0065-editor-ships-as-ts-source-behind-a-build-opt-in.md)).
+- Since M20 `input` has a second, lazy entry, `@toyart/input/local` (still core-only): the Local
+  Player driver (device assignment, joins, Device Loss, per-slot Inputs and recording streams).
+  The eager `@toyart/input` keeps only the `localPlayers` Resource facade (slot 0) and the types.
+  The engine reaches the driver and its own co-op runtime (`engine/src/local_coop/`: spawns,
+  Keep-in-Frame Rules, HUD panels, arrows, badges, guest seats) through one dynamic `import()` in
+  `local_coop_lazy.ts`, awaited by `start()` only when `localPlayers.max` is above 1. Render's
+  Group Camera reads Player positions by Component name and never imports physics; the engine
+  publishes the Tick framing into render's `groupFraming` Resource
+  ([ADR 0100](../adr/0100-local-players-each-own-one-input-and-exclusive-devices.md),
+  [ADR 0101](../adr/0101-group-camera-frames-players-from-tick-state.md)).
 - Game code imports only from `@toyart/engine` and its public subpaths: `@toyart/engine/vite` in
   `vite.config.ts` and, optionally, `@toyart/engine/preact` for Preact UI (the same module as
   `@toyart/ui/preact`, which engine packages and the editor use).

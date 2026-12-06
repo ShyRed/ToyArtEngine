@@ -152,6 +152,15 @@ more Music Layers on the next bar (0 is calm, 1 is busy). A `musicZone` Componen
 where the Player walks. The engine repository's `docs/audio.md` and `docs/music.md` explain buses,
 music, captions and the rest.
 
+## Local co-op
+
+Two Players can share one screen: uncomment `localPlayers: { max: 2 }` in
+`client/toyart.project.ts`, and a face button on a second gamepad drops Player 2 in beside Player
+1, with one shared camera (add a `groupCamera` Component to the Level's camera) and a corner panel
+per Player. The pause Screen's Leave button lets Player 2 leave (it is disabled while one Player
+plays). The engine repository's `docs/local-coop.md` explains devices, joining, the Group Camera,
+spawns, HUD panels and recordings.
+
 ## Check and test
 
 ```sh

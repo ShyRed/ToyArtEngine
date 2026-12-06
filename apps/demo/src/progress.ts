@@ -3,6 +3,8 @@
  *
  * Resources survive Level loads, so this is where the demo keeps state that must outlive a Level.
  * Both Level Scripts call {@link removeCollectedGears}, so a gear collected once never comes back.
+ * Since M20 (§13.3) it also counts who collected each gear (`collectedBySlot`, one count per Local
+ * Player) for the per-Player parts counters; the shared progress (`collected`) is unchanged.
  *
  * @module
  */
@@ -12,10 +14,19 @@ import { defineResource, type Entity, type ResourceData, type World } from "@toy
 /** Gears placed in all demo Levels (the HUD's "of N"; `demo_levels_test.ts` counts the files). */
 export const DEMO_GEAR_COUNT = 11;
 
-/** Resource "progress": the Stable IDs of every gear collected in any Level. */
+/** What the `progress` Resource holds. */
+export interface DemoProgress {
+  /** The Stable IDs of every gear collected, by any Player, in any Level (the shared progress). */
+  readonly collected: Set<string>;
+  /** Gears collected by each Local Player (index = slot 0–3), for the per-Player counters. */
+  readonly collectedBySlot: number[];
+}
+
+/** Resource "progress": the Stable IDs of every gear collected in any Level, and who collected them. */
 export const Progress = defineResource("progress", {
-  doc: "The Stable IDs of every gear the Player collected, in any Level. Survives Level loads.",
-  create: (): { readonly collected: Set<string> } => ({ collected: new Set<string>() }),
+  doc:
+    "The Stable IDs of every gear the Players collected, in any Level, and each Local Player's count. Survives Level loads.",
+  create: (): DemoProgress => ({ collected: new Set<string>(), collectedBySlot: [0, 0, 0, 0] }),
 });
 
 declare module "@toyart/engine" {

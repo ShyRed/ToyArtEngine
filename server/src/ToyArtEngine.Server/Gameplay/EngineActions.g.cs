@@ -161,10 +161,10 @@ public sealed class EngineActions : IGameProtocol
     public static EngineActions Instance { get; } = new();
 
     /// <summary>The protocol version (<c>protocolVersion</c> in the schema).</summary>
-    public const int Version = 4;
+    public const int Version = 5;
 
     /// <summary>First 16 hex chars of SHA-256 over the canonical schema description.</summary>
-    public const string Hash = "eb638d77c09c635c";
+    public const string Hash = "321bba6c008ff558";
 
     /// <inheritdoc/>
     public int ProtocolVersion => Version;
@@ -273,7 +273,7 @@ internal static class EngineActionsCodecs
 {
     internal static readonly string[] serverModeNames = ["rooms", "singlePlayer"];
     internal static readonly string[] refusalReasonNames = ["versionMismatch", "unauthorized", "jsonDebugDisabled", "helloTimeout", "serverFull", "malformed", "shuttingDown"];
-    internal static readonly string[] roomRefusalReasonNames = ["notFound", "full", "roomLimit", "singlePlayer", "invalidLevel", "busy", "levelUnavailable"];
+    internal static readonly string[] roomRefusalReasonNames = ["notFound", "full", "roomLimit", "singlePlayer", "invalidLevel", "busy", "levelUnavailable", "notInRoom"];
     internal static readonly string[] leaveReasonNames = ["left", "kicked", "replaced", "roomClosed", "graceExpired"];
     internal static readonly string[] correctionReasonNames = ["speed", "teleport", "outOfBounds"];
     internal static readonly string[] disconnectReasonNames = ["kicked", "replaced", "rateLimited", "slowConsumer", "malformedMessage", "timeout", "serverShutdown"];

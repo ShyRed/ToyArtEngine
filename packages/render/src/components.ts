@@ -7,6 +7,7 @@
  *   `particleEmitter`, `feltTufts`.
  * - M04: `model` (an imported glTF mesh Asset, visual).
  * - M13: `water` (a stylized toon water surface, visual; `water/water_component.ts`).
+ * - M20: `groupCamera`, `groupCameraTarget` (the Group Camera, `components/group_camera.ts`).
  *
  * @module
  */
@@ -22,3 +23,4 @@ export { ParticleEmitter } from "./components/particle_emitter.ts";
 export { FeltTufts } from "./components/felt_tufts.ts";
 export { Model } from "./components/model.ts";
 export { Water } from "./water/water_component.ts";
+export { GroupCamera, GroupCameraTarget } from "./components/group_camera.ts";

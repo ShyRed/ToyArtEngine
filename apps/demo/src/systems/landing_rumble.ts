@@ -22,7 +22,7 @@ export const LANDING_TRAUMA = 0.2;
 
 /**
  * postTick: on `characterLanded` of a Player Character with `speed > 3 m/s`, play the `thud`
- * Haptic Preset, add 0.2 Trauma to every camera (clamped to 1; each demo Level has one) and emit a
+ * Haptic Preset on that Player's gamepad (`{ slot }`, M20 §13.3), add 0.2 Trauma to every camera (clamped to 1; each demo Level has one) and emit a
  * `landingPuff` at the Player's feet.
  */
 export const landingRumble = defineSystem({
@@ -35,7 +35,7 @@ export const landingRumble = defineSystem({
       if (landed.speed <= RUMBLE_LANDING_SPEED) continue;
       const player = landed.entity === null ? undefined : world.get(landed.entity);
       if (player?.playerInput === undefined) continue;
-      world.resource("haptics").play("thud");
+      world.resource("haptics").play("thud", { slot: player.playerInput.slot });
       const cameras = queries.cameras.entities;
       for (let i = 0; i < cameras.length; i++) {
         cameras[i].camera.trauma = Math.min(1, cameras[i].camera.trauma + LANDING_TRAUMA);

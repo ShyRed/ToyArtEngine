@@ -32,15 +32,15 @@
       "type": "data",
       "deps": [],
       "file": "strings/de.strings.json",
-      "hash": "sha256-a8d3dbfc386353ce1215d1face072c22f74e693cb88ad662b668e6d3afd1e0c7",
-      "size": 896
+      "hash": "sha256-d3e168f574b4339b32ffc7eb1a0a4845c3ceadd2aeed3fd647db67d832e94d21",
+      "size": 1018
     },
     "data.strings-en": {
       "type": "data",
       "deps": [],
       "file": "strings/en.strings.json",
-      "hash": "sha256-b0dc6553b950b7f7f62725e73438050392bcc4ba47f18fd7ca4e934fa48c4c65",
-      "size": 863
+      "hash": "sha256-45379b1886e5e53144606881966009c76b0fe5ac9c299ede47f318ddbfee1644",
+      "size": 980
     },
     "level.shelf-one": {
       "type": "level",
@@ -54,11 +54,11 @@
         "prefab.windup-player"
       ],
       "file": "levels/shelf-one.level.json",
-      "hash": "sha256-9635b5236c7d7eb97a0ff0b63cd4677dac2347ad69a1813c7b65315006cfb2fc",
+      "hash": "sha256-6146cecb145595a4059046b2e19835db4196b241c7d91e838e99cc8ed7b67808",
       "links": [
         "level.tabletop"
       ],
-      "size": 22364
+      "size": 22537
     },
     "level.tabletop": {
       "type": "level",
@@ -72,11 +72,11 @@
         "prefab.windup-player"
       ],
       "file": "levels/tabletop.level.json",
-      "hash": "sha256-880b8607a7a65021f0da91ec3781b275e6c7de703876e56ff29dcc297fac9d20",
+      "hash": "sha256-882b2aff484b135c9c8dd910fc9bdd59f4913308ca7f7a7e22b80502801762d3",
       "links": [
         "level.shelf-one"
       ],
-      "size": 20512
+      "size": 20596
     },
     "mesh.char-windup-mouse": {
       "type": "mesh",
@@ -334,7 +334,7 @@
         "mesh.char-windup-player"
       ],
       "file": "prefabs/windup-player.prefab.json",
-      "hash": "sha256-f57cbaf51c082f1e7796b1f0e46965fc621621d69208c426d493692322e1c43b",
+      "hash": "sha256-73bf57cb7fd08b81b0d6d366bb62e182f5a3e9f1e7dc87a3282a37706d7fa285",
       "size": 1373
     }
   },

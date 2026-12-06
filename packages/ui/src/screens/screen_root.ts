@@ -85,6 +85,7 @@ export function buildScreenRoot(entry: ScreenEntry, context: ScreenRootContext):
     entry.view = entry.definition.mount({
       element: root,
       props: entry.props,
+      player: entry.player,
       ui: trackingUi(context.ui, entry.disposers),
       world: context.world,
       close: (result?: unknown) => context.close(entry, result),

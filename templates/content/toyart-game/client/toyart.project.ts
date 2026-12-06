@@ -35,4 +35,7 @@ export const gameProject = defineProject({
   // owns the marbles and the inventory (Rule Handlers in Server/Rules/) and hands the toy boxes and
   // the car (`networked` in their Prefabs) to the Players who simulate them.
   multiplayer: { mode: "auto", join: "quick", replicate: [], remoteStrip: [] },
+  // Local co-op: uncomment to let a second Player drop in with a face button on a free gamepad.
+  // One Group Camera keeps both in view; see docs/local-coop.md in the ToyArtEngine repository.
+  // localPlayers: { max: 2 },
 });

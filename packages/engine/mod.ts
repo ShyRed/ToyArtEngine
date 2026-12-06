@@ -42,6 +42,22 @@ export type { AutomationState, CaptureResult, ToyArtAutomation } from "./src/aut
 export { engineInfo } from "./src/package_info.ts";
 export { PlayerInput } from "./src/player_input.ts";
 export { CameraZone } from "./src/glue/camera_zones.ts";
+// local co-op (M20 §9, §12)
+export type {
+  DeviceLostPolicy,
+  LocalPlayersOptions,
+} from "./src/local_coop/local_players_options.ts";
+export type { LocalPlayersApi } from "./src/local_coop/local_players_api.ts";
+export type {
+  LocalPlayerAutomationDevice,
+  LocalPlayerAutomationEntry,
+  LocalPlayersAutomation,
+} from "./src/local_coop/automation_local.ts";
+export { respawnNearGroup } from "./src/local_coop/respawn_near_group.ts";
+export {
+  localPlayerCharacter,
+  localPlayerCharacters,
+} from "./src/local_coop/local_player_characters.ts";
 export type { ReplayOptions, ReplayResult } from "./src/replay.ts";
 export { replayRecording } from "./src/replay.ts";
 export type { EngineCatalogDocument, EngineCatalogOptions } from "./src/catalog/engine_catalog.ts";
@@ -303,6 +319,23 @@ export {
   isTextEntryTarget,
   parseBindingString,
 } from "@toyart/input";
+// input additions (M20 §3, §4.5, §6, §7: Local Players, their events, rumble per slot, recordings v2)
+export type {
+  GamepadLike,
+  HapticPlayOptions,
+  InputRecordingExpect,
+  InputRecordingStream,
+  LocalPlayer,
+  LocalPlayerDevice,
+  LocalPlayerDeviceLostEvent,
+  LocalPlayerDeviceRestoredEvent,
+  LocalPlayerJoinedEvent,
+  LocalPlayerLeftEvent,
+  LocalPlayers,
+  LocalPlayerSlot,
+  LocalPlayerState,
+} from "@toyart/input";
+export { LOCAL_PLAYER_MAX } from "@toyart/input";
 
 // animation
 export type {
@@ -415,6 +448,22 @@ export {
   resolveFollowSettings,
   selectUsedCamera,
   usedCameraYawDeg,
+} from "@toyart/render";
+// render additions (M20 §8: the Group Camera)
+export type {
+  GroupFraming,
+  GroupFramingSettings,
+  GroupFramingState,
+  GroupFramingTarget,
+  GroupFramingView,
+} from "@toyart/render";
+export {
+  createGroupFraming,
+  frameGroup,
+  frameHalfExtents,
+  GROUP_CAMERA_DEFAULTS,
+  GroupCamera,
+  GroupCameraTarget,
 } from "@toyart/render";
 
 // procgen (M03 §5; M11 §6–§10: Recipes, Generator Presets, the Generation Pool, generated meshes,
@@ -762,7 +811,12 @@ export type { NetStatus } from "./src/net/net_glue.ts";
 // net, M09 §11: game.room, the multiplayer options, replication and the realtime client's types.
 export type { GameRoom } from "./src/net/game_room.ts";
 // M10 §13: the Room extras, Game Actions and data tables.
-export type { GameRoomExtras, InventoryView, LevelFlowState } from "./src/net/room_extras.ts";
+export type {
+  GameRoomExtras,
+  InventoryView,
+  LevelFlowState,
+  LocalPlayerOptions,
+} from "./src/net/room_extras.ts";
 export type { GameActions, GameTables } from "./src/net/game_actions.ts";
 export type { RoomAuthorityAutomation } from "./src/automation_room_authority.ts";
 export { ENGINE_STRINGS } from "./src/net/engine_strings.ts";
@@ -904,6 +958,9 @@ export {
   UI_THEME_VARIABLES,
   uiInfo,
 } from "@toyart/ui";
+// ui additions (M20 §5, §10.1: Menu Owners and Player Colours)
+export type { ScreenPushOptions } from "@toyart/ui";
+export { LOCAL_PLAYER_COLORS, localPlayerColor, localPlayerColorVariable } from "@toyart/ui";
 
 // engine additions (M05 §16.5)
 export type {

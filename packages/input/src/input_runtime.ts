@@ -54,6 +54,7 @@ import type {
 import { findMetaProblems, type InputRecording } from "./recording/input_recording.ts";
 import { InputRecorder } from "./recording/recorder.ts";
 import { createReplayer, type InputReplayer } from "./recording/replayer.ts";
+import type { RecordingStreamHost } from "./recording/stream_host.ts";
 import type { ResolvedInputOptions } from "./resolve_input_options.ts";
 import type { BindingContextsRuntime } from "./contexts/binding_contexts.ts";
 import type { BindingsControlRuntime } from "./bindings/bindings_control.ts";
@@ -93,6 +94,8 @@ export class InputRuntime implements GameInput {
   #latchedTick = 0;
   #recorder: InputRecorder | null = null;
   #replayer: InputReplayer | null = null;
+  /** The Local Player driver's recording streams (slot 0 only, M20 §7.3), or null. */
+  #streams: RecordingStreamHost | null = null;
   /** Increments whenever the Active Device changes (M05 §8.7). */
   #deviceVersion = 0;
   #defaultDevice: BindingDeviceKind = "keyboardMouse";
@@ -329,6 +332,7 @@ export class InputRuntime implements GameInput {
       throw inputErrors.invalidInputRecording({ site: "input.startRecording(meta)" }, problems);
     }
     this.#recorder = new InputRecorder(this.#actions, this.#axes, this.#clock.tickRate, meta);
+    this.#streams?.startRecording();
   }
 
   stopRecording(): InputRecording {
@@ -340,21 +344,53 @@ export class InputRuntime implements GameInput {
       });
     }
     this.#recorder = null;
-    return recorder.finish();
+    const recording = recorder.finish();
+    const streams = this.#streams?.stopRecording() ?? [];
+    return streams.length === 0 ? recording : { ...recording, localPlayers: streams };
   }
 
   replay(recording: InputRecording): void {
     this.#assertIdle("input.replay()");
-    const replayer = createReplayer(recording, {
-      actionsByName: this.#actionsByName,
-      axesByName: this.#axesByName,
-      tickRate: this.#clock.tickRate,
-    });
+    const replayer = this.#createReplayer(recording);
+    const streams = recording.localPlayers ?? [];
+    if (streams.length > 0) {
+      if (this.#streams === null) {
+        throw inputErrors.inputRecordingConflict({
+          method: "input.replay()",
+          state:
+            "without Local Players (the recording has Local Player streams: set localPlayers.max)",
+        });
+      }
+      this.#streams.checkReplay(recording);
+      this.#streams.startReplay(recording);
+    }
     this.#replayer = replayer.finished ? null : replayer;
   }
 
   stopReplay(): void {
     this.#replayer = null;
+    this.#streams?.stopReplay();
+  }
+
+  /**
+   * Validates `recording` against this runtime's Actions, Axes and tick rate (TAE3006) without
+   * starting it. Internal: the Local Player driver checks the extra Players' streams with it.
+   */
+  checkReplay(recording: unknown): void {
+    this.#createReplayer(recording);
+  }
+
+  /** Installs (or removes) the Local Player driver's recording streams. Internal (M20 §7.3). */
+  setStreamHost(host: RecordingStreamHost | null): void {
+    this.#streams = host;
+  }
+
+  #createReplayer(recording: unknown): InputReplayer {
+    return createReplayer(recording, {
+      actionsByName: this.#actionsByName,
+      axesByName: this.#axesByName,
+      tickRate: this.#clock.tickRate,
+    });
   }
 
   // ---------------------------------------------------------------- Systems
@@ -446,6 +482,18 @@ export class InputRuntime implements GameInput {
    */
   trackButton(id: string): void {
     devices.buttonSlot(this.#devices, id);
+  }
+
+  /**
+   * Marks button `id` down and suppressed until its next up, without a `pressed` edge in either
+   * view (M20 §4.1: the press that joined or restored a Local Player). An Action that was held
+   * through it is released like any suppression.
+   */
+  suppressPress(id: string): void {
+    const slot = devices.buttonSlot(this.#devices, id);
+    slot.down = true;
+    slot.suppressed = true;
+    for (let i = 0; i < slot.claimedBy.length; i++) refreshDeviceHeld(slot.claimedBy[i]);
   }
 
   /** True while the button is reported down by its device (suppressed or not). */

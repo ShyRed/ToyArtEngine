@@ -173,7 +173,7 @@ Deno.test("style, styleOverrides and the Perspective (default meta.perspective) 
   const flat = defineLevel({ name: "flatCourse", entities: [GROUND, platformerPlayer()] });
   const recording: InputRecording = {
     format: "toyart-input-recording",
-    version: 1,
+    version: 2,
     tickRate: 60,
     ticks: 2,
     meta: { level: flat.name, perspective: "topDown" },

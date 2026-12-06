@@ -12,7 +12,7 @@
  * @module
  */
 
-import type { EntityId, World } from "@toyart/core";
+import { type EntityId, getLogger, type World } from "@toyart/core";
 import {
   ChangeLevel,
   type EntityMessageDescriptor,
@@ -20,6 +20,7 @@ import {
   realtimeErrors,
   SaveNow,
 } from "@toyart/net";
+import type {} from "../player_input.ts";
 import type { GameActions } from "./game_actions.ts";
 import { inviteLinkOf, type InviteLocation } from "./invite_link.ts";
 import { RealtimeInventoryView } from "./inventory_view.ts";
@@ -27,6 +28,7 @@ import {
   type GameRoomExtras,
   type InventoryView,
   type LevelFlowState,
+  type LocalPlayerOptions,
   offlineRoomExtras,
 } from "./room_extras.ts";
 
@@ -49,6 +51,7 @@ const IDLE_FLOW: LevelFlowState = Object.freeze({ phase: "idle", changeId: 0 });
 
 /** `game.room`'s M10 members of a Game with a realtime client. */
 export class RealtimeRoomExtras implements GameRoomExtras {
+  readonly #log = getLogger("net");
   readonly #options: RealtimeRoomExtrasOptions;
   readonly #offline = offlineRoomExtras();
   readonly #inventory: RealtimeInventoryView;
@@ -102,25 +105,59 @@ export class RealtimeRoomExtras implements GameRoomExtras {
     await this.#options.actions.call(SaveNow, {});
   }
 
-  async requestOwnership(entity: EntityId): Promise<boolean> {
+  async requestOwnership(entity: EntityId, options?: LocalPlayerOptions): Promise<boolean> {
     if (!this.#options.online()) return await this.#offline.requestOwnership(entity);
     const netId = this.#netIdOf(entity, "game.room.requestOwnership()");
-    return (await this.#options.client.requestOwnership(netId)).granted;
+    const player = { player: this.#actingSlot(entity, options) };
+    return (await this.#options.client.requestOwnership(netId, player)).granted;
   }
 
-  async releaseOwnership(entity: EntityId): Promise<void> {
+  async releaseOwnership(entity: EntityId, options?: LocalPlayerOptions): Promise<void> {
     if (!this.#options.online()) return await this.#offline.releaseOwnership(entity);
     const netId = this.#netIdOf(entity, "game.room.releaseOwnership()");
-    await this.#options.client.releaseOwnership(netId);
+    const client = this.#options.client;
+    const player = options?.player ?? this.#ownerSlot(netId) ?? this.#actingSlot(entity, options);
+    const outcome = await client.releaseOwnership(netId, { player });
+    if (!outcome.granted) {
+      this.#log.info(`game.room.releaseOwnership(): the server kept Entity ${entity} owned`, {
+        netId,
+        player,
+        reason: outcome.reason,
+        code: outcome.code,
+      });
+    }
   }
 
-  sendEntityMessage<T>(entity: EntityId, message: EntityMessageDescriptor<T>, payload: T): void {
+  sendEntityMessage<T>(
+    entity: EntityId,
+    message: EntityMessageDescriptor<T>,
+    payload: T,
+    options?: LocalPlayerOptions,
+  ): void {
     if (!this.#options.online()) {
       this.#offline.sendEntityMessage(entity, message, payload);
       return;
     }
     const netId = this.#netIdOf(entity, `game.room.sendEntityMessage(${message.name})`);
-    this.#options.client.sendEntityMessage(netId, message, payload);
+    this.#options.client.sendEntityMessage(netId, message, payload, {
+      player: options?.player ?? 0,
+    });
+  }
+
+  /**
+   * M20 §11.5: the Local Player an ownership request acts for: `options.player`, else the slot of
+   * the Character the Entity is (`playerInput.slot`), else 0.
+   */
+  #actingSlot(entity: EntityId, options: LocalPlayerOptions | undefined): number {
+    if (options?.player !== undefined) return options.player;
+    return this.#options.world()?.get(entity)?.playerInput?.slot ?? 0;
+  }
+
+  /** The slot of the Local Player that owns `netId` (a release acts for the Owner), else null. */
+  #ownerSlot(netId: number): number | null {
+    const client = this.#options.client;
+    const owner = client.ownerOf(netId);
+    return owner === null ? null : client.localPlayers.slotOf(owner);
   }
 
   onEntityMessage<T>(

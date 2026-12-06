@@ -43,12 +43,14 @@ import { NetStatsRecorder } from "./net_stats.ts";
 import { NetworkSimulator } from "./network_simulation.ts";
 import { type RealtimeConnectionStage, realtimeErrors } from "./realtime_errors.ts";
 import { RealtimeGameplay } from "./realtime_gameplay.ts";
+import { RealtimeLocalPlayersImpl } from "./realtime_local_players.ts";
 import { RealtimeRooms } from "./realtime_rooms.ts";
 import { RequestCounter, type RoomRequestKind } from "./room_requests.ts";
 import type {
   ClockSync,
   ComponentNameTable,
   JoinedRoom,
+  LocalPlayerOption,
   NetStats,
   NetworkSimulation,
   OwnershipOutcome,
@@ -56,6 +58,7 @@ import type {
   RealtimeClientOptions,
   RealtimeEncoding,
   RealtimeLevelFlow,
+  RealtimeLocalPlayers,
   RealtimeStatus,
   RealtimeTimers,
   WebSocketFactory,
@@ -97,6 +100,7 @@ class RealtimeClientImpl implements RealtimeClient {
   readonly #components = new MutableComponentNameTable();
   readonly #rooms: RealtimeRooms;
   readonly #gameplay: RealtimeGameplay;
+  readonly #localPlayers: RealtimeLocalPlayersImpl;
   readonly #critical: RealtimeCritical;
   readonly #chunks: RealtimeChunks;
   readonly #handlers = new Map<ProtocolMessageType, Set<(data: unknown) => void>>();
@@ -143,6 +147,16 @@ class RealtimeClientImpl implements RealtimeClient {
       room: () => this.#room,
       send: (message) => this.send(message),
     });
+    this.#localPlayers = new RealtimeLocalPlayersImpl({
+      timers: this.#timers,
+      ids,
+      requestTimeoutMs,
+      status: () => this.#status,
+      room: () => this.#room,
+      declared: () => this.#rooms.declared,
+      send: (message) => this.send(message),
+      seatRemoved: (seat) => this.#gameplay.forgetGuestSeat(seat.playerNetId, seat.playerId),
+    });
     this.#gameplay = new RealtimeGameplay({
       timers: this.#timers,
       ids,
@@ -151,6 +165,7 @@ class RealtimeClientImpl implements RealtimeClient {
       room: () => this.#room,
       send: (message) => this.send(message),
       emit: (message) => this.#emit(message),
+      localPlayers: this.#localPlayers,
     });
     this.#critical = new RealtimeCritical({
       timers: this.#timers,
@@ -327,7 +342,7 @@ class RealtimeClientImpl implements RealtimeClient {
   callAction<Req, Res>(
     action: GameActionDescriptor<Req, Res>,
     request: Req,
-    options?: { readonly timeoutMs?: number },
+    options?: { readonly timeoutMs?: number } & LocalPlayerOption,
   ): Promise<Res> {
     return this.#gameplay.callAction(action, request, options);
   }
@@ -343,20 +358,35 @@ class RealtimeClientImpl implements RealtimeClient {
     return this.#gameplay.onEvent(event, handler);
   }
 
-  sendEntityMessage<T>(netId: number, message: EntityMessageDescriptor<T>, payload: T): void {
-    this.#gameplay.sendEntityMessage(netId, message, payload);
+  sendEntityMessage<T>(
+    netId: number,
+    message: EntityMessageDescriptor<T>,
+    payload: T,
+    options?: LocalPlayerOption,
+  ): void {
+    this.#gameplay.sendEntityMessage(netId, message, payload, options);
   }
 
-  requestOwnership(netId: number): Promise<OwnershipOutcome> {
-    return this.#gameplay.requestOwnership(netId);
+  requestOwnership(netId: number, options?: LocalPlayerOption): Promise<OwnershipOutcome> {
+    return this.#gameplay.requestOwnership(netId, options);
   }
 
-  releaseOwnership(netId: number): Promise<OwnershipOutcome> {
-    return this.#gameplay.releaseOwnership(netId);
+  releaseOwnership(netId: number, options?: LocalPlayerOption): Promise<OwnershipOutcome> {
+    return this.#gameplay.releaseOwnership(netId, options);
   }
 
   ownsNetId(netId: number): boolean {
     return this.#gameplay.ownsNetId(netId);
+  }
+
+  ownerOf(netId: number): number | null {
+    return this.#gameplay.ownerOf(netId);
+  }
+
+  // ---- M20 §11.5 (realtime_local_players.ts) -------------------------------------------------
+
+  get localPlayers(): RealtimeLocalPlayers {
+    return this.#localPlayers;
   }
 
   get levelFlow(): RealtimeLevelFlow {
@@ -542,6 +572,7 @@ class RealtimeClientImpl implements RealtimeClient {
   #rejectRequests(error: (kind: RoomRequestKind) => ToyArtError): void {
     this.#rooms.rejectAll(error);
     this.#gameplay.rejectAll(error);
+    this.#localPlayers.rejectAll(error);
     this.#critical.rejectAll("the connection was lost");
   }
 
@@ -613,6 +644,7 @@ class RealtimeClientImpl implements RealtimeClient {
         break;
     }
     if (this.#chunks.handle(message)) return; // withheld (M13 §7.1, debug)
+    this.#localPlayers.handle(message); // before gameplay: it reads the seats
     this.#gameplay.handle(message);
     this.#critical.handle(message);
     this.#emit(message);

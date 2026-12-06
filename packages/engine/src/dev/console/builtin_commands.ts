@@ -17,19 +17,13 @@ import type { StylePresetId } from "@toyart/style";
 import { spawnPrefab } from "@toyart/world";
 import { engineErrors } from "../../engine_errors.ts";
 import type { BrowserGame, GameBase } from "../../game.ts";
-// Type-only: the `playerInput` Component type (no runtime import, no side effect).
-import type {} from "../../player_input.ts";
+import { localPlayerCharacter } from "../../local_coop/local_player_characters.ts";
 import { type ConsoleCommand, type ConsoleCommands, consoleUsage } from "./console_commands.ts";
 
-/** The Player Character: the live Entity with `playerInput` and the lowest id, or undefined. */
+/** The Player Character of Local Player slot 0 (M20 §9.1), or undefined. */
 function playerCharacter(world: World): Entity | undefined {
-  let found: Entity | undefined;
-  for (const entity of world.entities) {
-    if (entity.playerInput !== undefined && (found === undefined || entity.id < found.id)) {
-      found = entity;
-    }
-  }
-  return found;
+  const id = localPlayerCharacter(world, 0);
+  return id === null ? undefined : world.get(id);
 }
 
 /** Two metres in front of the Player Character (its rotation applied to -Z, kept horizontal). */

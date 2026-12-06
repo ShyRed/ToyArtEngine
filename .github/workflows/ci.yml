@@ -123,10 +123,12 @@ jobs:
           # M15 §14.3: music.e2e.ts (bar-quantized layers, stems, 60 s beat timing, MIDI, stalls)
           # in the music box.
           - { name: music, only: music, skip: "", visual: "" }
+          # M20 §13.2: coop.e2e.ts (two fake pads in the co-op yard: joins, Group Camera, device loss).
+          - { name: coop, only: coop, skip: "", visual: "" }
           - {
               name: rest,
               only: "",
-              skip: "visual,style_transition,capture,hello,quality,platformer,assets,ui,dev_server,server,editor,rooms,authority,procgen,critical,large_coords,streaming,world_edits,audio,music",
+              skip: "visual,style_transition,capture,hello,quality,platformer,assets,ui,dev_server,server,editor,rooms,authority,procgen,critical,large_coords,streaming,world_edits,audio,music,coop",
               visual: "",
             }
     env:

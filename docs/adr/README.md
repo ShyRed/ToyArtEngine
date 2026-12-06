@@ -104,3 +104,6 @@ Glossary: [CONTEXT.md](../../CONTEXT.md). To change a decision, add a new ADR th
 | [0097](0097-music-notes-render-per-pitch-zone-scheduled-ahead.md) | Music notes render once per pitch zone and are scheduled ahead on the audio clock | Accepted |
 | [0098](0098-one-music-score-model-changes-on-bar-boundaries.md) | One Music Score model for stems, procedural songs and MIDI; changes on bar boundaries | Accepted |
 | [0099](0099-music-clock-per-frame-and-beat-listeners-on-a-timer.md) | Gameplay reads the Music Clock per Frame; beat listeners run on a timer at the heard time | Accepted |
+| [0100](0100-local-players-each-own-one-input-and-exclusive-devices.md) | Local Players each own one Input and exclusive devices | Accepted |
+| [0101](0101-group-camera-frames-players-from-tick-state.md) | The Group Camera frames Players from Tick state and keeps them in frame at its limit | Accepted |
+| [0102](0102-local-players-join-rooms-as-guest-seats.md) | Local Players join Rooms as guest seats of one connection; guest seats keep no Save | Accepted |

@@ -7,10 +7,12 @@
  * @module
  */
 
+import type { LocalPlayerSlot } from "@toyart/input";
 import type { UiElement } from "../dom/ui_dom.ts";
 import type { UiRuntime } from "../ui_runtime.ts";
 import type { ScreenDefinition, ScreenView } from "./define_screen.ts";
 import type { ScreenFocusGroup } from "./focus_group.ts";
+import type { PlayerContextHold } from "./player_context_hold.ts";
 
 /** Where a Screen's root is in its life. */
 export type ScreenState = "queued" | "entering" | "active" | "leaving" | "closed";
@@ -22,8 +24,16 @@ export interface ScreenEntry {
   readonly name: string;
   readonly modal: boolean;
   readonly dismissible: boolean;
+  /**
+   * The Menu Owner: the Local Player whose Input navigates this Screen (M20 §5); slot 0 after the
+   * owner left while the Screen was open.
+   */
+  readonly player: LocalPlayerSlot;
   /** The Binding Context name navigation checks ("menu" for a Screen with context null). */
   readonly navigationContext: string;
+  /** The Screen's context on the owner's Input and `blocked` on the other Players' Inputs. */
+  readonly contexts: PlayerContextHold;
+  /** Releases {@link contexts} (idempotent). */
   readonly releaseContext: () => void;
   readonly releaseHold: () => void;
   readonly resolve: (result: unknown) => void;
@@ -52,7 +62,10 @@ export interface ScreenEntryInit {
   readonly props: unknown;
   /** The pushed Binding Context, or null. */
   readonly context: string | null;
-  readonly releaseContext: () => void;
+  /** The Menu Owner. */
+  readonly player: LocalPlayerSlot;
+  /** The context pushes push has made already. */
+  readonly contexts: PlayerContextHold;
   readonly releaseHold: () => void;
   /** The focus to restore on pop (a replacing Screen inherits the replaced one's). */
   readonly remembered: unknown;
@@ -71,8 +84,12 @@ export function createScreenEntry(
     name: definition.name,
     modal: definition.modal !== false,
     dismissible: definition.dismissible !== false,
+    get player() {
+      return init.contexts.owner;
+    },
     navigationContext: init.context ?? "menu",
-    releaseContext: init.releaseContext,
+    contexts: init.contexts,
+    releaseContext: () => init.contexts.release(),
     releaseHold: init.releaseHold,
     resolve,
     state: "queued",
