@@ -130,6 +130,16 @@
             }
           ]
         },
+        "decal": {
+          "anyOf": [
+            {
+              "$ref": "components/decal.schema.json#/$defs/patch"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "feltTufts": {
           "anyOf": [
             {
@@ -629,6 +639,16 @@
             }
           ]
         },
+        "decal": {
+          "anyOf": [
+            {
+              "$ref": "components/decal.schema.json#/$defs/patch"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "feltTufts": {
           "anyOf": [
             {
@@ -1048,6 +1068,9 @@
         },
         "cutoutMotion": {
           "$ref": "components/cutoutMotion.schema.json"
+        },
+        "decal": {
+          "$ref": "components/decal.schema.json"
         },
         "feltTufts": {
           "$ref": "components/feltTufts.schema.json"

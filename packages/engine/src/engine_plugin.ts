@@ -70,6 +70,7 @@ import {
 import { isDevBuild } from "./build_flags.ts";
 import { AudioGlue } from "./audio/audio_wiring.ts";
 import { LocalCoopGlue } from "./local_coop/local_coop_glue.ts";
+import { GameLinkResource } from "./game_link.ts";
 import { resolveLocalPlayersOptions } from "./local_coop/local_players_options.ts";
 
 declare module "@toyart/core" {
@@ -197,7 +198,8 @@ export function createEnginePlugin(
     doc: ENGINE_PLUGIN_DOC,
     components: [PlayerInput, CameraZone, StreamedChunk],
     events: [Recentered],
-    resources: [SettingsResource, ConsoleCommandsResource, NetResource],
+    // M16 §2.2: the internal gameLink Resource (createGame fills it with the Game handle).
+    resources: [SettingsResource, ConsoleCommandsResource, NetResource, GameLinkResource],
     systems: {
       cameraControl: cameraControlSystem,
       playerIntent: playerIntentSystem,

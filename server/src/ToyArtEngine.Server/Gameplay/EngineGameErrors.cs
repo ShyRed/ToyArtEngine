@@ -60,6 +60,33 @@ internal static class EngineGameErrors
     /// <summary>A Level change in an Open World Room (TAE8958).</summary>
     public static GameError OpenWorldLevelChange { get; } = new(ToyArtErrorCodes.OpenWorldLevelChange, "engine.errors.levelChangeRefused");
 
+    /// <summary>The Entity is gone (TAE8966). M16 §18.3.</summary>
+    public static GameError PickupGone { get; } = new(ToyArtErrorCodes.PickupGone, "engine.kit.gone");
+
+    /// <summary>Out of range (TAE8967). M16 §18.3.</summary>
+    public static GameError TooFar { get; } = new(ToyArtErrorCodes.TooFar, "engine.kit.tooFar");
+
+    /// <summary>Not a collectible (TAE8968). M16 §18.3.</summary>
+    public static GameError NotCollectible { get; } = new(ToyArtErrorCodes.NotCollectible, "engine.kit.notCollectible");
+
+    /// <summary>No such dialogue (TAE8969). M16 §18.3.</summary>
+    public static GameError UnknownDialogue { get; } = new(ToyArtErrorCodes.UnknownDialogue, "engine.kit.unknownDialogue");
+
+    /// <summary>No such dialogue node or choice (TAE8970). M16 §18.3.</summary>
+    public static GameError UnknownDialogueChoice { get; } = new(ToyArtErrorCodes.UnknownDialogueChoice, "engine.kit.unknownChoice");
+
+    /// <summary>The choice's conditions fail (TAE8971). M16 §18.3.</summary>
+    public static GameError DialogueConditionsFailed { get; } = new(ToyArtErrorCodes.DialogueConditionsFailed, "engine.kit.conditionsFailed");
+
+    /// <summary>The Prefab is not buildable (TAE8972). M16 §18.3.</summary>
+    public static GameError NotBuildable { get; } = new(ToyArtErrorCodes.NotBuildable, "engine.kit.notBuildable");
+
+    /// <summary>The Entity was not placed by Build Mode (TAE8973). M16 §18.3.</summary>
+    public static GameError NotRemovable { get; } = new(ToyArtErrorCodes.NotRemovable, "engine.kit.notRemovable");
+
+    /// <summary>The caller does not own the Entity (TAE8974). M16 §18.3.</summary>
+    public static GameError NotOwner { get; } = new(ToyArtErrorCodes.DefeatNotOwner, "engine.kit.notOwner");
+
     /// <summary>The wire form of <paramref name="error"/> (parameters in name order).</summary>
     /// <param name="error">The error.</param>
     /// <returns>The protocol struct.</returns>

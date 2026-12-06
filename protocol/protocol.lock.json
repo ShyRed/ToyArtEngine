@@ -1,6 +1,6 @@
 {
-  "protocolVersion": 5,
-  "schemaHash": "321bba6c008ff558",
+  "protocolVersion": 6,
+  "schemaHash": "d95819f65626b859",
   "messages": [
     {
       "id": 1,
@@ -687,6 +687,10 @@
       ]
     },
     {
+      "name": "FlagValue",
+      "fields": [{ "name": "name", "type": "string" }, { "name": "value", "type": "int32" }]
+    },
+    {
       "name": "InventorySlot",
       "fields": [{ "name": "itemId", "type": "string" }, { "name": "count", "type": "int32" }]
     },
@@ -754,6 +758,15 @@
         { "name": "heights", "type": "bytes" },
         { "name": "materials", "type": "bytes" },
         { "name": "materialNames", "type": "array<string>" }
+      ]
+    },
+    {
+      "name": "WalkableData",
+      "fields": [
+        { "name": "cellSizeMm", "type": "int32" },
+        { "name": "width", "type": "int32" },
+        { "name": "depth", "type": "int32" },
+        { "name": "cells", "type": "bytes" }
       ]
     }
   ],
@@ -823,6 +836,7 @@
       "values": ["notOpenWorld", "outOfBounds", "outOfRange", "queueFull", "unavailable"]
     },
     { "name": "TerrainBrushMode", "values": ["raise", "lower", "smooth", "flatten", "paint"] },
+    { "name": "FlagScope", "values": ["world", "player"] },
     { "name": "ProxyKind", "values": ["none", "box", "sphere", "capsule"] }
   ],
   "gameActions": [
@@ -882,6 +896,47 @@
         { "name": "material", "type": "string" }
       ],
       "result": [{ "name": "ops", "type": "array<struct:EditOpRef>" }]
+    },
+    {
+      "tag": 114,
+      "name": "PickUp",
+      "request": [{ "name": "netId", "type": "uint32" }],
+      "result": [{ "name": "itemId", "type": "string" }, { "name": "count", "type": "int32" }]
+    },
+    {
+      "tag": 115,
+      "name": "ChooseDialogue",
+      "request": [
+        { "name": "dialogue", "type": "string" },
+        { "name": "node", "type": "string" },
+        { "name": "choice", "type": "string" },
+        { "name": "speakerNetId", "type": "uint32" }
+      ],
+      "result": [{ "name": "next", "type": "string" }]
+    },
+    {
+      "tag": 116,
+      "name": "BuildPlace",
+      "request": [
+        { "name": "prefab", "type": "string" },
+        { "name": "xMm", "type": "int32" },
+        { "name": "yMm", "type": "int32" },
+        { "name": "zMm", "type": "int32" },
+        { "name": "yawMdeg", "type": "int32" }
+      ],
+      "result": [{ "name": "stableId", "type": "string" }]
+    },
+    {
+      "tag": 117,
+      "name": "BuildRemove",
+      "request": [{ "name": "stableId", "type": "string" }],
+      "result": []
+    },
+    {
+      "tag": 118,
+      "name": "Defeat",
+      "request": [{ "name": "netId", "type": "uint32" }],
+      "result": []
     }
   ],
   "gameEvents": [
@@ -893,9 +948,56 @@
         { "name": "revision", "type": "uint32" },
         { "name": "slots", "type": "array<struct:InventorySlot>" }
       ]
+    },
+    {
+      "tag": 152,
+      "name": "FlagsChanged",
+      "fields": [
+        { "name": "scope", "type": "enum:FlagScope" },
+        { "name": "full", "type": "bool" },
+        { "name": "flags", "type": "array<struct:FlagValue>" }
+      ]
+    },
+    {
+      "tag": 153,
+      "name": "WorldTransformationStarted",
+      "fields": [
+        { "name": "id", "type": "string" },
+        { "name": "serverTick", "type": "uint32" },
+        { "name": "startTimeMs", "type": "int64" }
+      ]
+    },
+    {
+      "tag": 154,
+      "name": "ItemPickedUp",
+      "fields": [
+        { "name": "netId", "type": "uint32" },
+        { "name": "playerId", "type": "int32" },
+        { "name": "itemId", "type": "string" },
+        { "name": "count", "type": "int32" }
+      ]
+    },
+    {
+      "tag": 155,
+      "name": "Defeated",
+      "fields": [{ "name": "netId", "type": "uint32" }, { "name": "byPlayerId", "type": "int32" }]
     }
   ],
-  "entityMessages": [],
+  "entityMessages": [
+    {
+      "tag": 160,
+      "name": "Damage",
+      "fields": [
+        { "name": "amount", "type": "float32" },
+        { "name": "kind", "type": "string" },
+        { "name": "kx", "type": "float32" },
+        { "name": "ky", "type": "float32" },
+        { "name": "kz", "type": "float32" },
+        { "name": "stunS", "type": "float32" },
+        { "name": "source", "type": "string" }
+      ]
+    }
+  ],
   "criticalData": [
     {
       "tag": 200,
@@ -930,6 +1032,16 @@
       "tag": 202,
       "name": "PlacementData",
       "fields": [{ "name": "objects", "type": "array<struct:GameplayObject>" }]
+    },
+    {
+      "tag": 203,
+      "name": "WalkableData",
+      "fields": [
+        { "name": "cellSizeMm", "type": "int32" },
+        { "name": "width", "type": "int32" },
+        { "name": "depth", "type": "int32" },
+        { "name": "cells", "type": "bytes" }
+      ]
     }
   ]
 }

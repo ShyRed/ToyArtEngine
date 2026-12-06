@@ -32,15 +32,28 @@ function assertProblem(module: SchemaModule, pattern: RegExp): void {
 
 Deno.test("the real schema resolves", () => {
   const model = buildModel(schema);
-  assertEquals(model.version, 5);
+  assertEquals(model.version, 6);
   assertEquals(model.messages.length, 43);
   assertEquals(model.messages.map((m) => m.id), Array.from({ length: 43 }, (_, i) => i + 1));
-  assertEquals(model.actions.map((a) => a.tag), [100, 101, 110, 111, 112, 113]);
-  assertEquals(model.events.map((e) => e.tag), [150, 151]);
+  assertEquals(model.actions.map((a) => a.tag), [
+    100,
+    101,
+    110,
+    111,
+    112,
+    113,
+    114,
+    115,
+    116,
+    117,
+    118,
+  ]);
+  assertEquals(model.events.map((e) => e.tag), [150, 151, 152, 153, 154, 155]);
   assertEquals(model.criticalData.map((c) => [c.tag, c.name]), [
     [200, "TerrainData"],
     [201, "LayoutData"],
     [202, "PlacementData"],
+    [203, "WalkableData"],
   ]);
   // Critical Data payload structs are schema structs (types and codecs in both languages).
   assert(model.structs.some((s) => s.name === "TerrainData"));
@@ -174,7 +187,7 @@ Deno.test("DSL validation: optionals, enums and exports", () => {
 
 Deno.test("lock: Critical Data payload types are locked like Game events", () => {
   const base = lockOf(buildModel(schema), "hash");
-  assertEquals(base.criticalData?.map((c) => c.tag), [200, 201, 202]);
+  assertEquals(base.criticalData?.map((c) => c.tag), [200, 201, 202, 203]);
   const renamed: ProtocolLock = {
     ...base,
     criticalData: base.criticalData!.map((c) => c.tag === 200 ? { ...c, name: "Heights" } : c),

@@ -116,6 +116,18 @@ internal static partial class ServerErrors
         [ToyArtErrorCodes.ChunkRequestQueueFull] = 429,
         [ToyArtErrorCodes.LocalPlayerRoomFull] = 409,
         [ToyArtErrorCodes.LocalPlayerMalformed] = 400,
+        [ToyArtErrorCodes.PickupGone] = 410,
+        [ToyArtErrorCodes.TooFar] = 422,
+        [ToyArtErrorCodes.NotCollectible] = 422,
+        [ToyArtErrorCodes.UnknownDialogue] = 404,
+        [ToyArtErrorCodes.UnknownDialogueChoice] = 404,
+        [ToyArtErrorCodes.DialogueConditionsFailed] = 409,
+        [ToyArtErrorCodes.NotBuildable] = 422,
+        [ToyArtErrorCodes.NotRemovable] = 422,
+        [ToyArtErrorCodes.DefeatNotOwner] = 403,
+        [ToyArtErrorCodes.InvalidFlag] = 422,
+        [ToyArtErrorCodes.UnknownWorldTransformation] = 404,
+        [ToyArtErrorCodes.InvalidSpawner] = 422,
     };
 
     /// <summary>The HTTP status a code answers (§15); 500 for codes without one (startup-only codes).</summary>

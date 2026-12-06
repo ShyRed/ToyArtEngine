@@ -44,6 +44,9 @@
         "cutoutMotion": {
           "$ref": "#/$defs/component.cutoutMotion"
         },
+        "decal": {
+          "$ref": "#/$defs/component.decal"
+        },
         "despawnAfter": {
           "$ref": "#/$defs/component.despawnAfter"
         },
@@ -1740,6 +1743,62 @@
         },
         "wobble": {
           "type": "boolean"
+        }
+      }
+    },
+    "component.decal": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A texture projected onto the surfaces inside a box (paint splats, footprints, scorch marks); optionally fades out after lifetimeS.",
+      "properties": {
+        "color": {
+          "type": "string",
+          "pattern": "^(#[0-9A-Fa-f]{6}|[a-z][a-z0-9-]*)$"
+        },
+        "fadeOutS": {
+          "type": "number",
+          "description": "Unit: s.",
+          "minimum": 0
+        },
+        "lifetimeS": {
+          "type": "number",
+          "description": "0 = permanent. Unit: s.",
+          "minimum": 0
+        },
+        "opacity": {
+          "type": "number",
+          "maximum": 1,
+          "minimum": 0
+        },
+        "order": {
+          "type": "integer",
+          "description": "Draw order among overlapping decals."
+        },
+        "size": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Projector box: x, y = depth along the normal, z. Unit: m.",
+          "properties": {
+            "x": {
+              "type": "number"
+            },
+            "y": {
+              "type": "number"
+            },
+            "z": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "x",
+            "y",
+            "z"
+          ]
+        },
+        "texture": {
+          "type": "string",
+          "maxLength": 96,
+          "pattern": "^(|texture\\.[a-z0-9]+(-[a-z0-9]+)*)$"
         }
       }
     },
@@ -3986,6 +4045,16 @@
             }
           ]
         },
+        "decal": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.decal"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "despawnAfter": {
           "anyOf": [
             {
@@ -5958,6 +6027,62 @@
         },
         "wobble": {
           "type": "boolean"
+        }
+      }
+    },
+    "patch.decal": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A texture projected onto the surfaces inside a box (paint splats, footprints, scorch marks); optionally fades out after lifetimeS.",
+      "properties": {
+        "color": {
+          "type": "string",
+          "pattern": "^(#[0-9A-Fa-f]{6}|[a-z][a-z0-9-]*)$"
+        },
+        "fadeOutS": {
+          "type": "number",
+          "description": "Unit: s.",
+          "minimum": 0
+        },
+        "lifetimeS": {
+          "type": "number",
+          "description": "0 = permanent. Unit: s.",
+          "minimum": 0
+        },
+        "opacity": {
+          "type": "number",
+          "maximum": 1,
+          "minimum": 0
+        },
+        "order": {
+          "type": "integer",
+          "description": "Draw order among overlapping decals."
+        },
+        "size": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Projector box: x, y = depth along the normal, z. Unit: m.",
+          "properties": {
+            "x": {
+              "type": "number"
+            },
+            "y": {
+              "type": "number"
+            },
+            "z": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "x",
+            "y",
+            "z"
+          ]
+        },
+        "texture": {
+          "type": "string",
+          "maxLength": 96,
+          "pattern": "^(|texture\\.[a-z0-9]+(-[a-z0-9]+)*)$"
         }
       }
     },
@@ -8211,6 +8336,16 @@
             }
           ]
         },
+        "decal": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.decal"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "despawnAfter": {
           "anyOf": [
             {
@@ -8750,6 +8885,16 @@
             }
           ]
         },
+        "decal": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.decal"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "despawnAfter": {
           "anyOf": [
             {
@@ -9220,6 +9365,9 @@
         "cutoutMotion": {
           "$ref": "#/$defs/component.cutoutMotion"
         },
+        "decal": {
+          "$ref": "#/$defs/component.decal"
+        },
         "despawnAfter": {
           "$ref": "#/$defs/component.despawnAfter"
         },
@@ -9489,6 +9637,16 @@
           "anyOf": [
             {
               "$ref": "#/$defs/patch.cutoutMotion"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "decal": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.decal"
             },
             {
               "type": "null"

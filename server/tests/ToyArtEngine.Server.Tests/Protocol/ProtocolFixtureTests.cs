@@ -199,7 +199,7 @@ public sealed class ProtocolFixtureTests
     [Fact]
     public void ProtocolInfoDescribesTheSchema()
     {
-        Assert.Equal(5, ProtocolInfo.Version);
+        Assert.Equal(6, ProtocolInfo.Version);
         Assert.Equal(16, ProtocolInfo.SchemaHash.Length);
         Assert.Equal(ProtocolDirection.ToServer, ProtocolInfo.DirectionOf(MessageIds.Hello));
         Assert.Equal(ProtocolDirection.ToClient, ProtocolInfo.DirectionOf(MessageIds.Snapshot));

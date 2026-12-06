@@ -520,6 +520,15 @@ defineSystem({
 - Factory: `renderErrors.groupCameraRigUnsupported` in `@toyart/render`
 - Raised by: `render.camera` when the used camera has `groupCamera` and its resolved rig is `follow`, `orbit` or `free`; logged once per camera, the Group Camera is ignored and `camera.follow` is used (M20 §8.1)
 
+<a id="tae2017"></a>
+
+## TAE2017 Decal texture unavailable
+
+- Level: warn (logged once per Asset)
+- Factory: `decalErrors.decalTextureUnavailable` in `@toyart/render` (lazy decal renderer)
+- Raised by: the lazy decal renderer when a decal's `texture` Asset fails to load; its decals are not drawn (M16 §16)
+- Fix: Check the Asset ID (a `texture.*` in the Asset Manifest) and that `deno task assets:import` ran.
+
 <a id="tae3001"></a>
 
 ## TAE3001 Unknown input name
@@ -1608,6 +1617,15 @@ problems with the setting are [TAE7312](#tae7312). Codes are never renumbered or
 - Factory: `worldErrors.positionOutsideBounds` in `@toyart/world`
 - Raised by: callers of `ChunkStreamer.clampToBounds` (the Open World hold System) when an owned Entity left the bounds and was moved back 0.5 m inside
 - Fix: keep teleports and spawns inside `settings.openWorld.bounds`, or widen the bounds.
+
+<a id="tae7601"></a>
+
+## TAE7601 Nav grid mismatch
+
+- Level: error (thrown)
+- Factory: `navErrors.navGridMismatch` in `@toyart/world`
+- Raised by: `NavMap.add` of a grid whose `cellSize` differs from the map's, or `createWalkableGrid`/`walkableGridFromCritical` with a non-positive cell size, non-integer dimensions or a cell count other than width × depth (M16 §10.2)
+- Fix: Build every grid of one map at the same cell size (Walkable Data uses 0.5 m by default) with valid dimensions.
 
 <a id="tae7901"></a>
 
@@ -3130,6 +3148,114 @@ problems with the setting are [TAE7312](#tae7312). Codes are never renumbered or
 - Raised by: `AddLocalPlayer` through the direct `RoomManager` API for a slot outside 1–3, or one that would bring a connection above 4 Players. A repeated request for a slot the connection already holds is not malformed: it is answered `LocalPlayerAdded` again, or refused `busy` while the seat is still being placed. Over the wire, a slot outside 1–3 fails decoding first (TAE8905), and so does a `playerId` that is not a Player of the connection on `OwnedUpdate`, `GameAction`, `EntityMessage`, `RequestOwnership` or `ReleaseOwnership`
 - Fix: send `AddLocalPlayer` only for slots 1–3 and `RemoveLocalPlayer` when a slot leaves; the engine's `game.room` does this for Local Players.
 
+<a id="tae8966"></a>
+
+## TAE8966 Pickup target gone
+
+- Level: info (Game error `engine.kit.gone`)
+- Factory: `EngineGameErrors.PickupGone` in `ToyArtEngine.Server`
+- Raised by: `PickUp` or `Defeat` of an Entity that no longer exists or was picked up earlier in the same Tick (M16 §18.3)
+- Fix: Nothing to fix: another Player was faster; the client shows the collectible again and a toast.
+
+<a id="tae8967"></a>
+
+## TAE8967 Too far
+
+- Level: info (Game error `engine.kit.tooFar`)
+- Factory: `EngineGameErrors.TooFar` in `ToyArtEngine.Server`
+- Raised by: `PickUp` beyond `collectRadiusM` + `Gameplay:PickupTolerance` (1.5 m), `ChooseDialogue` beyond `Gameplay:DialogueRange` (4 m) of the speaker, or `BuildPlace`/`BuildRemove`/`EditKitPiece`/`EditTerrain` beyond `Gameplay:BuildRange` (8 m) of the Player Character (M16 §18.3)
+- Fix: Move closer; raise the `Gameplay:*` range if the Game's scale needs it.
+
+<a id="tae8968"></a>
+
+## TAE8968 Not collectible
+
+- Level: info (Game error `engine.kit.notCollectible`)
+- Factory: `EngineGameErrors.NotCollectible` in `ToyArtEngine.Server`
+- Raised by: `PickUp` of an Entity whose content (Level entry, else its Prefab root) has no `collectible` Component (M16 §18.3)
+- Fix: Pick up only collectibles; give the Entity's content a `collectible` Component.
+
+<a id="tae8969"></a>
+
+## TAE8969 Unknown dialogue
+
+- Level: info (Game error `engine.kit.unknownDialogue`)
+- Factory: `EngineGameErrors.UnknownDialogue` in `ToyArtEngine.Server`
+- Raised by: `ChooseDialogue` naming a dialogue document that is not in the Project content (M16 §18.3)
+- Fix: Check the Asset ID and run `deno task assets:import`.
+
+<a id="tae8970"></a>
+
+## TAE8970 Unknown dialogue node or choice
+
+- Level: info (Game error `engine.kit.unknownChoice`)
+- Factory: `EngineGameErrors.UnknownDialogueChoice` in `ToyArtEngine.Server`
+- Raised by: `ChooseDialogue` naming a node or choice the document does not have (M16 §18.3)
+- Fix: Keep the client and server content in sync (the same build).
+
+<a id="tae8971"></a>
+
+## TAE8971 Dialogue conditions failed
+
+- Level: info (Game error `engine.kit.conditionsFailed`)
+- Factory: `EngineGameErrors.DialogueConditionsFailed` in `ToyArtEngine.Server`
+- Raised by: `ChooseDialogue` whose choice conditions do not hold on the server's Flags (M16 §18.3)
+- Fix: Nothing to fix in content: the Flags changed meanwhile; the client closes the dialogue with a toast.
+
+<a id="tae8972"></a>
+
+## TAE8972 Not buildable
+
+- Level: info (Game error `engine.kit.notBuildable`)
+- Factory: `EngineGameErrors.NotBuildable` in `ToyArtEngine.Server`
+- Raised by: `BuildPlace` of a Prefab not registered with `AddBuildable` (M16 §18.3)
+- Fix: Register the Prefab with `builder.AddBuildable(prefab, cost)`.
+
+<a id="tae8973"></a>
+
+## TAE8973 Not removable
+
+- Level: info (Game error `engine.kit.notRemovable`)
+- Factory: `EngineGameErrors.NotRemovable` in `ToyArtEngine.Server`
+- Raised by: `BuildRemove` of an Entity that Build Mode did not place (no Edit Layer op with `builtBy`; M16 §18.3)
+- Fix: Remove only what Build Mode placed.
+
+<a id="tae8974"></a>
+
+## TAE8974 Not the Owner
+
+- Level: info (Game error `engine.kit.notOwner`)
+- Factory: `EngineGameErrors.NotOwner` in `ToyArtEngine.Server`
+- Raised by: `Defeat` by a Player who does not own the Entity (M16 §18.3)
+- Fix: Only the Owner reports a defeat; other clients send `Damage` to the Owner instead.
+
+<a id="tae8975"></a>
+
+## TAE8975 Invalid Flag
+
+- Level: error (thrown by `IWorldFlags.Set`)
+- Factory: `ServerErrors.InvalidFlag` in `ToyArtEngine.Server`
+- Raised by: `IWorldFlags.Set`/`Add` with a name that fails the Flag name rule, or a 257th Flag in a scope (M16 §18.4)
+- Fix: Rename the Flag, or keep at most 256 Flags per scope.
+
+<a id="tae8976"></a>
+
+## TAE8976 Unknown World Transformation
+
+- Level: error (thrown by `Transformations.Start`)
+- Factory: `ServerErrors.UnknownWorldTransformation` in `ToyArtEngine.Server`
+- Raised by: `IGameRoom.Transformations.Start` with a transformation document that is not in the Project content (M16 §18.4)
+- Fix: Check the Asset ID (`transformation.<name>`) and run `deno task assets:import`.
+
+<a id="tae8977"></a>
+
+## TAE8977 Invalid Spawner
+
+- Level: warning (logged; the Spawner is skipped)
+- Factory: `ServerErrors.InvalidSpawner` in `ToyArtEngine.Server`
+- Raised by: a Level entry with a `spawner` Component the server cannot read (no Prefab, invalid limits; M16 §18.4)
+- Fix: Fix the `spawner` Component in the Level (`deno task assets:check`).
+
 <a id="tae9001"></a>
 
 ## TAE9001 Container not found
@@ -3390,6 +3516,132 @@ and text.
 - Raised by: `createGame({ localPlayers })` or `defineProject({ localPlayers })` (merged per field, `createGame` wins) with `max` outside the integers 1–4, a `joining`, `keyboardSplit`, `arrows` or `badges` that is not a boolean, a `deviceLost` other than `"pausePlayer"` or `"pauseGame"`, or a `prefab` that is not a non-empty string (M20 §12.1)
 - Fix: fix the listed field, or omit it for its default (`max` 1, `joining` true, `keyboardSplit` true, `deviceLost` `"pausePlayer"`, `arrows` and `badges` true).
 
+<a id="tae9031"></a>
+
+## TAE9031 Invalid kit option
+
+- Level: error (thrown by `createKitPlugin` and the `kitPlugins` factories)
+- Factory: `kitErrors.invalidKitOption` in `@toyart/engine/kit`
+- Raised by: an unknown name in `features`, a negative or non-finite `hitStopMs` or `respawn.*`, or `interaction.maxPrompts` outside the integers 1–4 (M16 §3.1)
+- Fix: Fix the listed option, or omit it for its default (every feature, `hitStopMs` 60, respawn 0.25 / 0.15 / 0.25 s, `maxPrompts` 4).
+
+<a id="tae9032"></a>
+
+## TAE9032 Invalid kit Component data
+
+- Level: error (logged once per Entity; the kit skips the Entity)
+- Factory: `kitErrors.invalidKitComponent` in `@toyart/engine/kit`
+- Raised by: a kit Component that passes its schema but cannot work, for example a `spawner` without points and with a zero area or a `signalGate` without inputs (M16 §4–§15)
+- Fix: Fix the Component in the Level or Prefab.
+
+<a id="tae9033"></a>
+
+## TAE9033 Unknown Signal source
+
+- Level: warn (logged once per name)
+- Factory: `kitErrors.unknownSignalSource` in `@toyart/engine/kit`
+- Raised by: a `signalMover` or `spawner` naming a Signal that no `signalSwitch`, `pressurePlate`, `signalTimer` or `signalGate` of the Level drives (M16 §7)
+- Fix: Check the spelling, or add a source for the Signal.
+
+<a id="tae9034"></a>
+
+## TAE9034 NPC state unknown
+
+- Level: error (logged once per Entity; the NPC stays idle)
+- Factory: `kitErrors.unknownNpcState` in `@toyart/engine/kit`
+- Raised by: `npcBrain.initial` or a transition's `to` naming no state of `npcBrain.states` (M16 §9)
+- Fix: Add the state or fix the name.
+
+<a id="tae9035"></a>
+
+## TAE9035 Damage to an Entity without health
+
+- Level: warn (debug: logged at debug level; `applyDamage` returns `"ignored"`)
+- Factory: `kitErrors.damageWithoutHealth` in `@toyart/engine/kit`
+- Raised by: `applyDamage` on an Entity without a `health` Component (M16 §8)
+- Fix: Add `health` to the target, or skip the call.
+
+<a id="tae9036"></a>
+
+## TAE9036 Kit Component not replicated
+
+- Level: warn (logged once per name)
+- Factory: `kitErrors.kitComponentNotReplicated` in `@toyart/engine/kit`
+- Raised by: online with the kit installed, a name of `KIT_REPLICATED_COMPONENTS` missing from `multiplayer.replicate` (M16 §3.1)
+- Fix: Add `health`, `signalSwitch` and `npcBrain` to the Project's `multiplayer.replicate`.
+
+<a id="tae9037"></a>
+
+## TAE9037 Flags are server-owned online
+
+- Level: error (thrown)
+- Factory: `kitErrors.flagsServerOwned` in `@toyart/engine/kit`
+- Raised by: `flags.set` while in a Room: online, Flags are tracked by the server (M16 §3.4, ADR 0104)
+- Fix: Change Flags through a Game Action whose Rule Handler writes `IGameRoom.Flags`, or through a dialogue effect.
+
+<a id="tae9038"></a>
+
+## TAE9038 Invalid Flag or Signal name
+
+- Level: error (thrown)
+- Factory: `kitErrors.invalidFlagName` in `@toyart/engine/kit`
+- Raised by: a Flag or Signal name that fails `FLAG_NAME_PATTERN` (camelCase segments joined by dots, at most 64 characters; M16 §3.4, §7)
+- Fix: Rename it, for example `metGardener` or `garden.gateOpen`.
+
+<a id="tae9039"></a>
+
+## TAE9039 Invalid dialogue
+
+- Level: error (import problem; thrown on load)
+- Factory: `kitErrors.invalidDialogue` in `@toyart/engine/kit`
+- Raised by: a `dialogue` document that fails validation (ids, `next` references, limits of 64 nodes, 6 choices, 8 conditions and 8 effects); the message names the path (M16 §13.1)
+- Fix: Fix the document at the listed path; `deno task assets:check` lists every problem.
+
+<a id="tae9040"></a>
+
+## TAE9040 Invalid World Transformation
+
+- Level: error (import problem; thrown on load)
+- Factory: `kitErrors.invalidTransformation` in `@toyart/engine/kit`
+- Raised by: a `worldTransformation` document that fails validation (missing Flag, more than 16 stages, decreasing `atS`, more than 8 particle bursts or 32 patches; M16 §15.1)
+- Fix: Fix the document at the listed path (`deno task assets:check`).
+
+<a id="tae9041"></a>
+
+## TAE9041 Transformation play online
+
+- Level: error (the promise rejects)
+- Factory: `kitErrors.transformationPlayOnline` in `@toyart/engine/kit`
+- Raised by: `transformations.play` while in a Room: online, World Transformation Events start on the server clock (M16 §15.2, ADR 0108)
+- Fix: Start it from a Rule Handler with `IGameRoom.Transformations.Start(id)`.
+
+<a id="tae9042"></a>
+
+## TAE9042 Test World lookup failed
+
+- Level: error (thrown)
+- Factory: `kitErrors.testWorldLookupFailed` in `@toyart/engine/kit`
+- Raised by: `TestWorld.player(slot)` without a Player Character for the slot, or `TestWorld.entity(stableId)` without an Entity of that Stable ID (M16 §19.1)
+- Fix: Check the Level (a Character with `playerInput` for the slot, the Stable ID spelling) and `localPlayers`.
+
+<a id="tae9043"></a>
+
+## TAE9043 Build Mode unavailable
+
+- Level: error (thrown)
+- Factory: `kitErrors.buildModeUnavailable` in `@toyart/engine/kit`
+- Raised by: `createBuildMode` without a palette entry, or with an entry whose Kit Set, piece or Prefab is unknown (M16 §14)
+- Fix: Pass a palette and check each entry.
+
+<a id="tae9044"></a>
+
+## TAE9044 Default Screen replaced wrongly
+
+- Level: error (thrown)
+- Factory: `kitErrors.defaultScreenReplacedWrongly` in `@toyart/engine/kit`
+- Raised by: `installDefaultScreens({ replace })` with an entry whose Screen name differs from its key (M16 §17.1)
+- Fix: Define the replacement with the key as its name, for example `defineScreen({ name: "engine.menu.pause", ... })`.
+
 <a id="tae9401"></a>
 
 ## TAE9401 UI selector failed
@@ -3461,6 +3713,15 @@ and text.
 - Level: error (thrown)
 - Factory: `uiErrors.missingUiProvider` in `@toyart/ui`
 - Raised by: `useUi()` or `useBound()` in a Preact component outside `UiProvider`
+
+<a id="tae9410"></a>
+
+## TAE9410 Invalid control options
+
+- Level: error (thrown)
+- Factory: `controlErrors.invalidControlOptions` in `@toyart/ui`
+- Raised by: `sliderControl` with `min` ≥ `max` or `step` ≤ 0, `tabStrip` with fewer than 2 tabs, or `menuList` without items (M16 §17.2)
+- Fix: Fix the listed option.
 
 <a id="tae9501"></a>
 
@@ -3806,6 +4067,14 @@ and text.
   ID (M13 §17).
 - Fix: pass a sandbox Level name or Asset ID, for example
   `deno task dev --clients 2 --level openWorld`.
+
+<a id="tae9710"></a>
+
+## TAE9710 Unknown template
+
+- Level: error (`deno task template:smoke` exits 1)
+- Raised by: `deno task template:smoke --template X` when `X` is not `toyart-game`, `toyart-sidescroller`, `toyart-topdown` or `toyart-openworld` (M16 §20.3)
+- Fix: Pass one of the four short names (default `toyart-game`).
 
 <a id="tae9801"></a>
 

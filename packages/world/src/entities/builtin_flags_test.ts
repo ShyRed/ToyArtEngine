@@ -102,6 +102,8 @@ const TABLE: Readonly<Record<string, FlagRow>> = {
   // M20 §8.1 (render): the Group Camera; authored, persisted, not visual (keep-in-frame reads it).
   groupCamera: plain(false),
   groupCameraTarget: plain(false),
+  // M16 §16.1 (render): decals are visual and never saved.
+  decal: { visual: true, authored: true, persist: false, runtime: [] },
 };
 
 /** Every field of a schema with its path ("a.b", "list[].x", "rec{}.y", variant cases by name). */

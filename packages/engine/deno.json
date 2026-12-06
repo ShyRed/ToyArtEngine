@@ -3,6 +3,9 @@
   "version": "0.0.0",
   "exports": {
     ".": "./mod.ts",
+    "./kit": "./kit.ts",
+    "./screens": "./screens.ts",
+    "./testing": "./testing.ts",
     "./vite": "./vite.ts",
     "./preact": "./preact.ts"
   }

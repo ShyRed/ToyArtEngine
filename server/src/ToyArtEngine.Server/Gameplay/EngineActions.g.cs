@@ -130,6 +130,96 @@ public sealed partial record EditTerrainResult
     public EditOpRef[] Ops { get; init; } = Array.Empty<EditOpRef>();
 }
 
+/// <summary>The request of the Game Action PickUp.</summary>
+public sealed partial record PickUpRequest
+{
+    /// <summary>The <c>netId</c> field.</summary>
+    public uint NetId { get; init; }
+}
+
+/// <summary>The result of the Game Action PickUp.</summary>
+public sealed partial record PickUpResult
+{
+    /// <summary>The <c>itemId</c> field.</summary>
+    public string ItemId { get; init; } = "";
+
+    /// <summary>The <c>count</c> field.</summary>
+    public int Count { get; init; }
+}
+
+/// <summary>The request of the Game Action ChooseDialogue.</summary>
+public sealed partial record ChooseDialogueRequest
+{
+    /// <summary>The <c>dialogue</c> field.</summary>
+    public string Dialogue { get; init; } = "";
+
+    /// <summary>The <c>node</c> field.</summary>
+    public string Node { get; init; } = "";
+
+    /// <summary>The <c>choice</c> field.</summary>
+    public string Choice { get; init; } = "";
+
+    /// <summary>The <c>speakerNetId</c> field.</summary>
+    public uint SpeakerNetId { get; init; }
+}
+
+/// <summary>The result of the Game Action ChooseDialogue.</summary>
+public sealed partial record ChooseDialogueResult
+{
+    /// <summary>The <c>next</c> field.</summary>
+    public string Next { get; init; } = "";
+}
+
+/// <summary>The request of the Game Action BuildPlace.</summary>
+public sealed partial record BuildPlaceRequest
+{
+    /// <summary>The <c>prefab</c> field.</summary>
+    public string Prefab { get; init; } = "";
+
+    /// <summary>The <c>xMm</c> field.</summary>
+    public int XMm { get; init; }
+
+    /// <summary>The <c>yMm</c> field.</summary>
+    public int YMm { get; init; }
+
+    /// <summary>The <c>zMm</c> field.</summary>
+    public int ZMm { get; init; }
+
+    /// <summary>The <c>yawMdeg</c> field.</summary>
+    public int YawMdeg { get; init; }
+}
+
+/// <summary>The result of the Game Action BuildPlace.</summary>
+public sealed partial record BuildPlaceResult
+{
+    /// <summary>The <c>stableId</c> field.</summary>
+    public string StableId { get; init; } = "";
+}
+
+/// <summary>The request of the Game Action BuildRemove.</summary>
+public sealed partial record BuildRemoveRequest
+{
+    /// <summary>The <c>stableId</c> field.</summary>
+    public string StableId { get; init; } = "";
+}
+
+/// <summary>The result of the Game Action BuildRemove.</summary>
+public sealed partial record BuildRemoveResult
+{
+}
+
+/// <summary>The request of the Game Action Defeat.</summary>
+public sealed partial record DefeatRequest
+{
+    /// <summary>The <c>netId</c> field.</summary>
+    public uint NetId { get; init; }
+}
+
+/// <summary>The result of the Game Action Defeat.</summary>
+public sealed partial record DefeatResult
+{
+}
+
 /// <summary>The payload of the Game event Saved.</summary>
 public sealed partial record SavedEvent
 {
@@ -147,6 +237,83 @@ public sealed partial record InventoryChangedEvent
     public InventorySlot[] Slots { get; init; } = Array.Empty<InventorySlot>();
 }
 
+/// <summary>The payload of the Game event FlagsChanged.</summary>
+public sealed partial record FlagsChangedEvent
+{
+    /// <summary>The <c>scope</c> field.</summary>
+    public FlagScope Scope { get; init; } = (FlagScope)0;
+
+    /// <summary>The <c>full</c> field.</summary>
+    public bool Full { get; init; }
+
+    /// <summary>The <c>flags</c> field.</summary>
+    public FlagValue[] Flags { get; init; } = Array.Empty<FlagValue>();
+}
+
+/// <summary>The payload of the Game event WorldTransformationStarted.</summary>
+public sealed partial record WorldTransformationStartedEvent
+{
+    /// <summary>The <c>id</c> field.</summary>
+    public string Id { get; init; } = "";
+
+    /// <summary>The <c>serverTick</c> field.</summary>
+    public uint ServerTick { get; init; }
+
+    /// <summary>The <c>startTimeMs</c> field.</summary>
+    public long StartTimeMs { get; init; }
+}
+
+/// <summary>The payload of the Game event ItemPickedUp.</summary>
+public sealed partial record ItemPickedUpEvent
+{
+    /// <summary>The <c>netId</c> field.</summary>
+    public uint NetId { get; init; }
+
+    /// <summary>The <c>playerId</c> field.</summary>
+    public int PlayerId { get; init; }
+
+    /// <summary>The <c>itemId</c> field.</summary>
+    public string ItemId { get; init; } = "";
+
+    /// <summary>The <c>count</c> field.</summary>
+    public int Count { get; init; }
+}
+
+/// <summary>The payload of the Game event Defeated.</summary>
+public sealed partial record DefeatedEvent
+{
+    /// <summary>The <c>netId</c> field.</summary>
+    public uint NetId { get; init; }
+
+    /// <summary>The <c>byPlayerId</c> field.</summary>
+    public int ByPlayerId { get; init; }
+}
+
+/// <summary>The payload of the Entity message Damage.</summary>
+public sealed partial record DamageMessage
+{
+    /// <summary>The <c>amount</c> field.</summary>
+    public float Amount { get; init; }
+
+    /// <summary>The <c>kind</c> field.</summary>
+    public string Kind { get; init; } = "";
+
+    /// <summary>The <c>kx</c> field.</summary>
+    public float Kx { get; init; }
+
+    /// <summary>The <c>ky</c> field.</summary>
+    public float Ky { get; init; }
+
+    /// <summary>The <c>kz</c> field.</summary>
+    public float Kz { get; init; }
+
+    /// <summary>The <c>stunS</c> field.</summary>
+    public float StunS { get; init; }
+
+    /// <summary>The <c>source</c> field.</summary>
+    public string Source { get; init; } = "";
+}
+
 /// <summary>
 /// The protocol: version, schema hash, every tag, and the descriptors to register with
 /// <c>AddGameProtocol</c>, <c>AddGameActionHandler</c>, <c>AddEntityMessageHandler</c> and <c>AddDataTable</c>.
@@ -161,10 +328,10 @@ public sealed class EngineActions : IGameProtocol
     public static EngineActions Instance { get; } = new();
 
     /// <summary>The protocol version (<c>protocolVersion</c> in the schema).</summary>
-    public const int Version = 5;
+    public const int Version = 6;
 
     /// <summary>First 16 hex chars of SHA-256 over the canonical schema description.</summary>
-    public const string Hash = "321bba6c008ff558";
+    public const string Hash = "d95819f65626b859";
 
     /// <inheritdoc/>
     public int ProtocolVersion => Version;
@@ -181,11 +348,22 @@ public sealed class EngineActions : IGameProtocol
         new(111, "gameAction", "InventoryDiscard"),
         new(112, "gameAction", "EditKitPiece"),
         new(113, "gameAction", "EditTerrain"),
+        new(114, "gameAction", "PickUp"),
+        new(115, "gameAction", "ChooseDialogue"),
+        new(116, "gameAction", "BuildPlace"),
+        new(117, "gameAction", "BuildRemove"),
+        new(118, "gameAction", "Defeat"),
         new(150, "gameEvent", "Saved"),
         new(151, "gameEvent", "InventoryChanged"),
+        new(152, "gameEvent", "FlagsChanged"),
+        new(153, "gameEvent", "WorldTransformationStarted"),
+        new(154, "gameEvent", "ItemPickedUp"),
+        new(155, "gameEvent", "Defeated"),
+        new(160, "entityMessage", "Damage"),
         new(200, "criticalData", "TerrainData"),
         new(201, "criticalData", "LayoutData"),
         new(202, "criticalData", "PlacementData"),
+        new(203, "criticalData", "WalkableData"),
     ];
 
     /// <summary>Change the Room's Level (host or Rule Handler). (Game Action, tag 100)</summary>
@@ -212,6 +390,97 @@ public sealed class EngineActions : IGameProtocol
     public static readonly GameActionDescriptor<EditTerrainRequest, EditTerrainResult> EditTerrain =
         new(113, "EditTerrain", new PayloadCodec<EditTerrainRequest>(EngineActionsCodecs.ReadEditTerrainRequest, EngineActionsCodecs.WriteEditTerrainRequest), new PayloadCodec<EditTerrainResult>(EngineActionsCodecs.ReadEditTerrainResult, EngineActionsCodecs.WriteEditTerrainResult));
 
+    /// <summary>Pick up a collectible on a networked Entity; the server grants its content's item. (Game Action, tag 114)</summary>
+    public static readonly GameActionDescriptor<PickUpRequest, PickUpResult> PickUp =
+        new(114, "PickUp", new PayloadCodec<PickUpRequest>(EngineActionsCodecs.ReadPickUpRequest, EngineActionsCodecs.WritePickUpRequest), new PayloadCodec<PickUpResult>(EngineActionsCodecs.ReadPickUpResult, EngineActionsCodecs.WritePickUpResult));
+
+    /// <summary>The errors PickUp's Rule Handler may answer with.</summary>
+    public static class PickUpErrors
+    {
+        /// <summary>TAE8966: engine.kit.gone</summary>
+        public static readonly GameErrorDef Gone = new("TAE8966", "engine.kit.gone");
+
+        /// <summary>TAE8968: engine.kit.notCollectible</summary>
+        public static readonly GameErrorDef NotCollectible = new("TAE8968", "engine.kit.notCollectible");
+
+        /// <summary>TAE8967: engine.kit.tooFar</summary>
+        public static readonly GameErrorDef TooFar = new("TAE8967", "engine.kit.tooFar");
+
+        /// <summary>TAE8935: engine.inventory.full</summary>
+        public static readonly GameErrorDef InventoryFull = new("TAE8935", "engine.inventory.full");
+    }
+
+    /// <summary>Choose a dialogue answer; the server checks it, applies its effects and answers the next node. (Game Action, tag 115)</summary>
+    public static readonly GameActionDescriptor<ChooseDialogueRequest, ChooseDialogueResult> ChooseDialogue =
+        new(115, "ChooseDialogue", new PayloadCodec<ChooseDialogueRequest>(EngineActionsCodecs.ReadChooseDialogueRequest, EngineActionsCodecs.WriteChooseDialogueRequest), new PayloadCodec<ChooseDialogueResult>(EngineActionsCodecs.ReadChooseDialogueResult, EngineActionsCodecs.WriteChooseDialogueResult));
+
+    /// <summary>The errors ChooseDialogue's Rule Handler may answer with.</summary>
+    public static class ChooseDialogueErrors
+    {
+        /// <summary>TAE8969: engine.kit.unknownDialogue</summary>
+        public static readonly GameErrorDef UnknownDialogue = new("TAE8969", "engine.kit.unknownDialogue");
+
+        /// <summary>TAE8970: engine.kit.unknownChoice</summary>
+        public static readonly GameErrorDef UnknownChoice = new("TAE8970", "engine.kit.unknownChoice");
+
+        /// <summary>TAE8967: engine.kit.tooFar</summary>
+        public static readonly GameErrorDef TooFar = new("TAE8967", "engine.kit.tooFar");
+
+        /// <summary>TAE8971: engine.kit.conditionsFailed</summary>
+        public static readonly GameErrorDef ConditionsFailed = new("TAE8971", "engine.kit.conditionsFailed");
+    }
+
+    /// <summary>Place a Prefab the Game registered as buildable, with its cost. (Game Action, tag 116)</summary>
+    public static readonly GameActionDescriptor<BuildPlaceRequest, BuildPlaceResult> BuildPlace =
+        new(116, "BuildPlace", new PayloadCodec<BuildPlaceRequest>(EngineActionsCodecs.ReadBuildPlaceRequest, EngineActionsCodecs.WriteBuildPlaceRequest), new PayloadCodec<BuildPlaceResult>(EngineActionsCodecs.ReadBuildPlaceResult, EngineActionsCodecs.WriteBuildPlaceResult));
+
+    /// <summary>The errors BuildPlace's Rule Handler may answer with.</summary>
+    public static class BuildPlaceErrors
+    {
+        /// <summary>TAE8972: engine.kit.notBuildable</summary>
+        public static readonly GameErrorDef NotBuildable = new("TAE8972", "engine.kit.notBuildable");
+
+        /// <summary>TAE8951: engine.errors.editNotAllowed</summary>
+        public static readonly GameErrorDef EditNotAllowed = new("TAE8951", "engine.errors.editNotAllowed");
+
+        /// <summary>TAE8967: engine.kit.tooFar</summary>
+        public static readonly GameErrorDef TooFar = new("TAE8967", "engine.kit.tooFar");
+
+        /// <summary>TAE8952: engine.errors.editRateLimited</summary>
+        public static readonly GameErrorDef EditRateLimited = new("TAE8952", "engine.errors.editRateLimited");
+    }
+
+    /// <summary>Remove a Prefab placed by Build Mode, with its refund. (Game Action, tag 117)</summary>
+    public static readonly GameActionDescriptor<BuildRemoveRequest, BuildRemoveResult> BuildRemove =
+        new(117, "BuildRemove", new PayloadCodec<BuildRemoveRequest>(EngineActionsCodecs.ReadBuildRemoveRequest, EngineActionsCodecs.WriteBuildRemoveRequest), new PayloadCodec<BuildRemoveResult>(EngineActionsCodecs.ReadBuildRemoveResult, EngineActionsCodecs.WriteBuildRemoveResult));
+
+    /// <summary>The errors BuildRemove's Rule Handler may answer with.</summary>
+    public static class BuildRemoveErrors
+    {
+        /// <summary>TAE8973: engine.kit.notRemovable</summary>
+        public static readonly GameErrorDef NotRemovable = new("TAE8973", "engine.kit.notRemovable");
+
+        /// <summary>TAE8951: engine.errors.editNotAllowed</summary>
+        public static readonly GameErrorDef EditNotAllowed = new("TAE8951", "engine.errors.editNotAllowed");
+
+        /// <summary>TAE8967: engine.kit.tooFar</summary>
+        public static readonly GameErrorDef TooFar = new("TAE8967", "engine.kit.tooFar");
+    }
+
+    /// <summary>The Owner reports a defeated Entity; the server despawns it and frees its Spawner slot. (Game Action, tag 118)</summary>
+    public static readonly GameActionDescriptor<DefeatRequest, DefeatResult> Defeat =
+        new(118, "Defeat", new PayloadCodec<DefeatRequest>(EngineActionsCodecs.ReadDefeatRequest, EngineActionsCodecs.WriteDefeatRequest), new PayloadCodec<DefeatResult>(EngineActionsCodecs.ReadDefeatResult, EngineActionsCodecs.WriteDefeatResult));
+
+    /// <summary>The errors Defeat's Rule Handler may answer with.</summary>
+    public static class DefeatErrors
+    {
+        /// <summary>TAE8966: engine.kit.gone</summary>
+        public static readonly GameErrorDef Gone = new("TAE8966", "engine.kit.gone");
+
+        /// <summary>TAE8974: engine.kit.notOwner</summary>
+        public static readonly GameErrorDef NotOwner = new("TAE8974", "engine.kit.notOwner");
+    }
+
     /// <summary>The Player's save and the Game World were written. (Game event, tag 150)</summary>
     public static readonly GameEventDescriptor<SavedEvent> Saved =
         new(150, "Saved", new PayloadCodec<SavedEvent>(EngineActionsCodecs.ReadSavedEvent, EngineActionsCodecs.WriteSavedEvent));
@@ -219,6 +488,26 @@ public sealed class EngineActions : IGameProtocol
     /// <summary>The Player's whole inventory. (Game event, tag 151)</summary>
     public static readonly GameEventDescriptor<InventoryChangedEvent> InventoryChanged =
         new(151, "InventoryChanged", new PayloadCodec<InventoryChangedEvent>(EngineActionsCodecs.ReadInventoryChangedEvent, EngineActionsCodecs.WriteInventoryChangedEvent));
+
+    /// <summary>Flags of one scope changed (full: the whole scope). (Game event, tag 152)</summary>
+    public static readonly GameEventDescriptor<FlagsChangedEvent> FlagsChanged =
+        new(152, "FlagsChanged", new PayloadCodec<FlagsChangedEvent>(EngineActionsCodecs.ReadFlagsChangedEvent, EngineActionsCodecs.WriteFlagsChangedEvent));
+
+    /// <summary>A World Transformation Event started on the server clock. (Game event, tag 153)</summary>
+    public static readonly GameEventDescriptor<WorldTransformationStartedEvent> WorldTransformationStarted =
+        new(153, "WorldTransformationStarted", new PayloadCodec<WorldTransformationStartedEvent>(EngineActionsCodecs.ReadWorldTransformationStartedEvent, EngineActionsCodecs.WriteWorldTransformationStartedEvent));
+
+    /// <summary>A collectible was picked up by a Player. (Game event, tag 154)</summary>
+    public static readonly GameEventDescriptor<ItemPickedUpEvent> ItemPickedUp =
+        new(154, "ItemPickedUp", new PayloadCodec<ItemPickedUpEvent>(EngineActionsCodecs.ReadItemPickedUpEvent, EngineActionsCodecs.WriteItemPickedUpEvent));
+
+    /// <summary>An Entity was defeated and despawned. (Game event, tag 155)</summary>
+    public static readonly GameEventDescriptor<DefeatedEvent> Defeated =
+        new(155, "Defeated", new PayloadCodec<DefeatedEvent>(EngineActionsCodecs.ReadDefeatedEvent, EngineActionsCodecs.WriteDefeatedEvent));
+
+    /// <summary>Damage to an Entity, routed to its Owner. (Entity message, tag 160)</summary>
+    public static readonly EntityMessageDescriptor<DamageMessage> Damage =
+        new(160, "Damage", new PayloadCodec<DamageMessage>(EngineActionsCodecs.ReadDamageMessage, EngineActionsCodecs.WriteDamageMessage));
 
     /// <summary>Heights and materials of one Chunk (PROC-21). (Critical Data, tag 200)</summary>
     public static readonly CriticalDataDescriptor<TerrainData> TerrainDataDescriptor =
@@ -232,12 +521,17 @@ public sealed class EngineActions : IGameProtocol
     public static readonly CriticalDataDescriptor<PlacementData> PlacementDataDescriptor =
         new(202, "PlacementData", new PayloadCodec<PlacementData>(EngineActionsCodecs.ReadPlacementData, EngineActionsCodecs.WritePlacementData));
 
+    /// <summary>The walkable grid of one Chunk (PROC-23). (Critical Data, tag 203)</summary>
+    public static readonly CriticalDataDescriptor<WalkableData> WalkableDataDescriptor =
+        new(203, "WalkableData", new PayloadCodec<WalkableData>(EngineActionsCodecs.ReadWalkableData, EngineActionsCodecs.WriteWalkableData));
+
     /// <inheritdoc/>
     public void RegisterCriticalData()
     {
         global::ToyArtEngine.Server.Generation.Critical.CriticalDataFormats.Register(TerrainDataDescriptor);
         global::ToyArtEngine.Server.Generation.Critical.CriticalDataFormats.Register(LayoutDataDescriptor);
         global::ToyArtEngine.Server.Generation.Critical.CriticalDataFormats.Register(PlacementDataDescriptor);
+        global::ToyArtEngine.Server.Generation.Critical.CriticalDataFormats.Register(WalkableDataDescriptor);
     }
 
     /// <summary>The payload codec of <see cref="KitPieceEdit"/>.</summary>
@@ -245,6 +539,9 @@ public sealed class EngineActions : IGameProtocol
 
     /// <summary>The payload codec of <see cref="EditOpRef"/>.</summary>
     public static readonly PayloadCodec<EditOpRef> EditOpRefCodec = new PayloadCodec<EditOpRef>(EngineActionsCodecs.ReadEditOpRef, EngineActionsCodecs.WriteEditOpRef);
+
+    /// <summary>The payload codec of <see cref="FlagValue"/>.</summary>
+    public static readonly PayloadCodec<FlagValue> FlagValueCodec = new PayloadCodec<FlagValue>(EngineActionsCodecs.ReadFlagValue, EngineActionsCodecs.WriteFlagValue);
 
     /// <summary>The payload codec of <see cref="InventorySlot"/>.</summary>
     public static readonly PayloadCodec<InventorySlot> InventorySlotCodec = new PayloadCodec<InventorySlot>(EngineActionsCodecs.ReadInventorySlot, EngineActionsCodecs.WriteInventorySlot);
@@ -266,6 +563,9 @@ public sealed class EngineActions : IGameProtocol
 
     /// <summary>The payload codec of <see cref="TerrainData"/>.</summary>
     public static readonly PayloadCodec<TerrainData> TerrainDataCodec = new PayloadCodec<TerrainData>(EngineActionsCodecs.ReadTerrainData, EngineActionsCodecs.WriteTerrainData);
+
+    /// <summary>The payload codec of <see cref="WalkableData"/>.</summary>
+    public static readonly PayloadCodec<WalkableData> WalkableDataCodec = new PayloadCodec<WalkableData>(EngineActionsCodecs.ReadWalkableData, EngineActionsCodecs.WriteWalkableData);
 }
 
 /// <summary>The explicit MessagePack, JSON and blob codecs of <see cref="EngineActions"/> (no reflection).</summary>
@@ -284,6 +584,7 @@ internal static class EngineActionsCodecs
     internal static readonly string[] chunkPriorityNames = ["now", "ahead"];
     internal static readonly string[] chunkRefusalReasonNames = ["notOpenWorld", "outOfBounds", "outOfRange", "queueFull", "unavailable"];
     internal static readonly string[] terrainBrushModeNames = ["raise", "lower", "smooth", "flatten", "paint"];
+    internal static readonly string[] flagScopeNames = ["world", "player"];
     internal static readonly string[] proxyKindNames = ["none", "box", "sphere", "capsule"];
 
     /// <summary>Reads one <see cref="KitPieceEdit"/>; fewer fields take defaults, more are skipped.</summary>
@@ -426,6 +727,56 @@ internal static class EngineActionsCodecs
             at = "seq";
             GamePayloadRuntime.CheckInt(value.Seq, 1L, 4294967295L);
             writer.Write(value.Seq);
+        }
+        catch (ProtocolMessageException exception)
+        {
+            throw GamePayloadRuntime.Within(exception, at);
+        }
+    }
+
+    /// <summary>Reads one <see cref="FlagValue"/>; fewer fields take defaults, more are skipped.</summary>
+    public static FlagValue ReadFlagValue(ref MessagePackReader reader)
+    {
+        var count = GamePayloadRuntime.ReadFieldCount(ref reader);
+        var at = "";
+        try
+        {
+            at = "name";
+            var v0 = count > 0 ? GamePayloadRuntime.ReadString(ref reader, 64) : "";
+            at = "value";
+            var v1 = count > 1 ? GamePayloadRuntime.ReadInt32(ref reader, -2147483648L, 2147483647L) : 0;
+            at = "";
+            for (var extra = 2; extra < count; extra++)
+            {
+                reader.Skip();
+            }
+
+            return new FlagValue
+            {
+                Name = v0,
+                Value = v1,
+            };
+        }
+        catch (ProtocolMessageException exception)
+        {
+            throw GamePayloadRuntime.Within(exception, at);
+        }
+    }
+
+    /// <summary>Writes <paramref name="value"/> after checking the schema's limits.</summary>
+    public static void WriteFlagValue(ref MessagePackWriter writer, FlagValue value)
+    {
+        GamePayloadRuntime.RequireStruct(value);
+        writer.WriteArrayHeader(2);
+        var at = "";
+        try
+        {
+            at = "name";
+            GamePayloadRuntime.CheckString(value.Name, 64);
+            writer.Write(value.Name);
+            at = "value";
+            GamePayloadRuntime.CheckInt(value.Value, -2147483648L, 2147483647L);
+            writer.Write(value.Value);
         }
         catch (ProtocolMessageException exception)
         {
@@ -974,6 +1325,68 @@ internal static class EngineActionsCodecs
                     }
                 }
             }
+        }
+        catch (ProtocolMessageException exception)
+        {
+            throw GamePayloadRuntime.Within(exception, at);
+        }
+    }
+
+    /// <summary>Reads one <see cref="WalkableData"/>; fewer fields take defaults, more are skipped.</summary>
+    public static WalkableData ReadWalkableData(ref MessagePackReader reader)
+    {
+        var count = GamePayloadRuntime.ReadFieldCount(ref reader);
+        var at = "";
+        try
+        {
+            at = "cellSizeMm";
+            var v0 = count > 0 ? GamePayloadRuntime.ReadInt32(ref reader, 250L, 2000L) : 0;
+            at = "width";
+            var v1 = count > 1 ? GamePayloadRuntime.ReadInt32(ref reader, 1L, 256L) : 0;
+            at = "depth";
+            var v2 = count > 2 ? GamePayloadRuntime.ReadInt32(ref reader, 1L, 256L) : 0;
+            at = "cells";
+            var v3 = count > 3 ? GamePayloadRuntime.ReadBytes(ref reader, 65536) : Array.Empty<byte>();
+            at = "";
+            for (var extra = 4; extra < count; extra++)
+            {
+                reader.Skip();
+            }
+
+            return new WalkableData
+            {
+                CellSizeMm = v0,
+                Width = v1,
+                Depth = v2,
+                Cells = v3,
+            };
+        }
+        catch (ProtocolMessageException exception)
+        {
+            throw GamePayloadRuntime.Within(exception, at);
+        }
+    }
+
+    /// <summary>Writes <paramref name="value"/> after checking the schema's limits.</summary>
+    public static void WriteWalkableData(ref MessagePackWriter writer, WalkableData value)
+    {
+        GamePayloadRuntime.RequireStruct(value);
+        writer.WriteArrayHeader(4);
+        var at = "";
+        try
+        {
+            at = "cellSizeMm";
+            GamePayloadRuntime.CheckInt(value.CellSizeMm, 250L, 2000L);
+            writer.Write(value.CellSizeMm);
+            at = "width";
+            GamePayloadRuntime.CheckInt(value.Width, 1L, 256L);
+            writer.Write(value.Width);
+            at = "depth";
+            GamePayloadRuntime.CheckInt(value.Depth, 1L, 256L);
+            writer.Write(value.Depth);
+            at = "cells";
+            GamePayloadRuntime.CheckBytes(value.Cells, 65536);
+            writer.Write(value.Cells);
         }
         catch (ProtocolMessageException exception)
         {
@@ -1581,6 +1994,482 @@ internal static class EngineActionsCodecs
         }
     }
 
+    /// <summary>Reads one <see cref="PickUpRequest"/>; fewer fields take defaults, more are skipped.</summary>
+    public static PickUpRequest ReadPickUpRequest(ref MessagePackReader reader)
+    {
+        var count = GamePayloadRuntime.ReadFieldCount(ref reader);
+        var at = "";
+        try
+        {
+            at = "netId";
+            var v0 = count > 0 ? GamePayloadRuntime.ReadUInt32(ref reader, 1L, 4294967295L) : 0u;
+            at = "";
+            for (var extra = 1; extra < count; extra++)
+            {
+                reader.Skip();
+            }
+
+            return new PickUpRequest
+            {
+                NetId = v0,
+            };
+        }
+        catch (ProtocolMessageException exception)
+        {
+            throw GamePayloadRuntime.Within(exception, at);
+        }
+    }
+
+    /// <summary>Writes <paramref name="value"/> after checking the schema's limits.</summary>
+    public static void WritePickUpRequest(ref MessagePackWriter writer, PickUpRequest value)
+    {
+        GamePayloadRuntime.RequireStruct(value);
+        writer.WriteArrayHeader(1);
+        var at = "";
+        try
+        {
+            at = "netId";
+            GamePayloadRuntime.CheckInt(value.NetId, 1L, 4294967295L);
+            writer.Write(value.NetId);
+        }
+        catch (ProtocolMessageException exception)
+        {
+            throw GamePayloadRuntime.Within(exception, at);
+        }
+    }
+
+    /// <summary>Reads one <see cref="PickUpResult"/>; fewer fields take defaults, more are skipped.</summary>
+    public static PickUpResult ReadPickUpResult(ref MessagePackReader reader)
+    {
+        var count = GamePayloadRuntime.ReadFieldCount(ref reader);
+        var at = "";
+        try
+        {
+            at = "itemId";
+            var v0 = count > 0 ? GamePayloadRuntime.ReadString(ref reader, 64) : "";
+            at = "count";
+            var v1 = count > 1 ? GamePayloadRuntime.ReadInt32(ref reader, -2147483648L, 2147483647L) : 0;
+            at = "";
+            for (var extra = 2; extra < count; extra++)
+            {
+                reader.Skip();
+            }
+
+            return new PickUpResult
+            {
+                ItemId = v0,
+                Count = v1,
+            };
+        }
+        catch (ProtocolMessageException exception)
+        {
+            throw GamePayloadRuntime.Within(exception, at);
+        }
+    }
+
+    /// <summary>Writes <paramref name="value"/> after checking the schema's limits.</summary>
+    public static void WritePickUpResult(ref MessagePackWriter writer, PickUpResult value)
+    {
+        GamePayloadRuntime.RequireStruct(value);
+        writer.WriteArrayHeader(2);
+        var at = "";
+        try
+        {
+            at = "itemId";
+            GamePayloadRuntime.CheckString(value.ItemId, 64);
+            writer.Write(value.ItemId);
+            at = "count";
+            GamePayloadRuntime.CheckInt(value.Count, -2147483648L, 2147483647L);
+            writer.Write(value.Count);
+        }
+        catch (ProtocolMessageException exception)
+        {
+            throw GamePayloadRuntime.Within(exception, at);
+        }
+    }
+
+    /// <summary>Reads one <see cref="ChooseDialogueRequest"/>; fewer fields take defaults, more are skipped.</summary>
+    public static ChooseDialogueRequest ReadChooseDialogueRequest(ref MessagePackReader reader)
+    {
+        var count = GamePayloadRuntime.ReadFieldCount(ref reader);
+        var at = "";
+        try
+        {
+            at = "dialogue";
+            var v0 = count > 0 ? GamePayloadRuntime.ReadString(ref reader, 128) : "";
+            at = "node";
+            var v1 = count > 1 ? GamePayloadRuntime.ReadString(ref reader, 64) : "";
+            at = "choice";
+            var v2 = count > 2 ? GamePayloadRuntime.ReadString(ref reader, 64) : "";
+            at = "speakerNetId";
+            var v3 = count > 3 ? GamePayloadRuntime.ReadUInt32(ref reader, 0L, 4294967295L) : 0u;
+            at = "";
+            for (var extra = 4; extra < count; extra++)
+            {
+                reader.Skip();
+            }
+
+            return new ChooseDialogueRequest
+            {
+                Dialogue = v0,
+                Node = v1,
+                Choice = v2,
+                SpeakerNetId = v3,
+            };
+        }
+        catch (ProtocolMessageException exception)
+        {
+            throw GamePayloadRuntime.Within(exception, at);
+        }
+    }
+
+    /// <summary>Writes <paramref name="value"/> after checking the schema's limits.</summary>
+    public static void WriteChooseDialogueRequest(ref MessagePackWriter writer, ChooseDialogueRequest value)
+    {
+        GamePayloadRuntime.RequireStruct(value);
+        writer.WriteArrayHeader(4);
+        var at = "";
+        try
+        {
+            at = "dialogue";
+            GamePayloadRuntime.CheckString(value.Dialogue, 128);
+            writer.Write(value.Dialogue);
+            at = "node";
+            GamePayloadRuntime.CheckString(value.Node, 64);
+            writer.Write(value.Node);
+            at = "choice";
+            GamePayloadRuntime.CheckString(value.Choice, 64);
+            writer.Write(value.Choice);
+            at = "speakerNetId";
+            GamePayloadRuntime.CheckInt(value.SpeakerNetId, 0L, 4294967295L);
+            writer.Write(value.SpeakerNetId);
+        }
+        catch (ProtocolMessageException exception)
+        {
+            throw GamePayloadRuntime.Within(exception, at);
+        }
+    }
+
+    /// <summary>Reads one <see cref="ChooseDialogueResult"/>; fewer fields take defaults, more are skipped.</summary>
+    public static ChooseDialogueResult ReadChooseDialogueResult(ref MessagePackReader reader)
+    {
+        var count = GamePayloadRuntime.ReadFieldCount(ref reader);
+        var at = "";
+        try
+        {
+            at = "next";
+            var v0 = count > 0 ? GamePayloadRuntime.ReadString(ref reader, 64) : "";
+            at = "";
+            for (var extra = 1; extra < count; extra++)
+            {
+                reader.Skip();
+            }
+
+            return new ChooseDialogueResult
+            {
+                Next = v0,
+            };
+        }
+        catch (ProtocolMessageException exception)
+        {
+            throw GamePayloadRuntime.Within(exception, at);
+        }
+    }
+
+    /// <summary>Writes <paramref name="value"/> after checking the schema's limits.</summary>
+    public static void WriteChooseDialogueResult(ref MessagePackWriter writer, ChooseDialogueResult value)
+    {
+        GamePayloadRuntime.RequireStruct(value);
+        writer.WriteArrayHeader(1);
+        var at = "";
+        try
+        {
+            at = "next";
+            GamePayloadRuntime.CheckString(value.Next, 64);
+            writer.Write(value.Next);
+        }
+        catch (ProtocolMessageException exception)
+        {
+            throw GamePayloadRuntime.Within(exception, at);
+        }
+    }
+
+    /// <summary>Reads one <see cref="BuildPlaceRequest"/>; fewer fields take defaults, more are skipped.</summary>
+    public static BuildPlaceRequest ReadBuildPlaceRequest(ref MessagePackReader reader)
+    {
+        var count = GamePayloadRuntime.ReadFieldCount(ref reader);
+        var at = "";
+        try
+        {
+            at = "prefab";
+            var v0 = count > 0 ? GamePayloadRuntime.ReadString(ref reader, 128) : "";
+            at = "xMm";
+            var v1 = count > 1 ? GamePayloadRuntime.ReadInt32(ref reader, -2147483648L, 2147483647L) : 0;
+            at = "yMm";
+            var v2 = count > 2 ? GamePayloadRuntime.ReadInt32(ref reader, -2147483648L, 2147483647L) : 0;
+            at = "zMm";
+            var v3 = count > 3 ? GamePayloadRuntime.ReadInt32(ref reader, -2147483648L, 2147483647L) : 0;
+            at = "yawMdeg";
+            var v4 = count > 4 ? GamePayloadRuntime.ReadInt32(ref reader, -2147483648L, 2147483647L) : 0;
+            at = "";
+            for (var extra = 5; extra < count; extra++)
+            {
+                reader.Skip();
+            }
+
+            return new BuildPlaceRequest
+            {
+                Prefab = v0,
+                XMm = v1,
+                YMm = v2,
+                ZMm = v3,
+                YawMdeg = v4,
+            };
+        }
+        catch (ProtocolMessageException exception)
+        {
+            throw GamePayloadRuntime.Within(exception, at);
+        }
+    }
+
+    /// <summary>Writes <paramref name="value"/> after checking the schema's limits.</summary>
+    public static void WriteBuildPlaceRequest(ref MessagePackWriter writer, BuildPlaceRequest value)
+    {
+        GamePayloadRuntime.RequireStruct(value);
+        writer.WriteArrayHeader(5);
+        var at = "";
+        try
+        {
+            at = "prefab";
+            GamePayloadRuntime.CheckString(value.Prefab, 128);
+            writer.Write(value.Prefab);
+            at = "xMm";
+            GamePayloadRuntime.CheckInt(value.XMm, -2147483648L, 2147483647L);
+            writer.Write(value.XMm);
+            at = "yMm";
+            GamePayloadRuntime.CheckInt(value.YMm, -2147483648L, 2147483647L);
+            writer.Write(value.YMm);
+            at = "zMm";
+            GamePayloadRuntime.CheckInt(value.ZMm, -2147483648L, 2147483647L);
+            writer.Write(value.ZMm);
+            at = "yawMdeg";
+            GamePayloadRuntime.CheckInt(value.YawMdeg, -2147483648L, 2147483647L);
+            writer.Write(value.YawMdeg);
+        }
+        catch (ProtocolMessageException exception)
+        {
+            throw GamePayloadRuntime.Within(exception, at);
+        }
+    }
+
+    /// <summary>Reads one <see cref="BuildPlaceResult"/>; fewer fields take defaults, more are skipped.</summary>
+    public static BuildPlaceResult ReadBuildPlaceResult(ref MessagePackReader reader)
+    {
+        var count = GamePayloadRuntime.ReadFieldCount(ref reader);
+        var at = "";
+        try
+        {
+            at = "stableId";
+            var v0 = count > 0 ? GamePayloadRuntime.ReadString(ref reader, 512) : "";
+            at = "";
+            for (var extra = 1; extra < count; extra++)
+            {
+                reader.Skip();
+            }
+
+            return new BuildPlaceResult
+            {
+                StableId = v0,
+            };
+        }
+        catch (ProtocolMessageException exception)
+        {
+            throw GamePayloadRuntime.Within(exception, at);
+        }
+    }
+
+    /// <summary>Writes <paramref name="value"/> after checking the schema's limits.</summary>
+    public static void WriteBuildPlaceResult(ref MessagePackWriter writer, BuildPlaceResult value)
+    {
+        GamePayloadRuntime.RequireStruct(value);
+        writer.WriteArrayHeader(1);
+        var at = "";
+        try
+        {
+            at = "stableId";
+            GamePayloadRuntime.CheckString(value.StableId, 512);
+            writer.Write(value.StableId);
+        }
+        catch (ProtocolMessageException exception)
+        {
+            throw GamePayloadRuntime.Within(exception, at);
+        }
+    }
+
+    /// <summary>Reads one <see cref="BuildRemoveRequest"/>; fewer fields take defaults, more are skipped.</summary>
+    public static BuildRemoveRequest ReadBuildRemoveRequest(ref MessagePackReader reader)
+    {
+        var count = GamePayloadRuntime.ReadFieldCount(ref reader);
+        var at = "";
+        try
+        {
+            at = "stableId";
+            var v0 = count > 0 ? GamePayloadRuntime.ReadString(ref reader, 512) : "";
+            at = "";
+            for (var extra = 1; extra < count; extra++)
+            {
+                reader.Skip();
+            }
+
+            return new BuildRemoveRequest
+            {
+                StableId = v0,
+            };
+        }
+        catch (ProtocolMessageException exception)
+        {
+            throw GamePayloadRuntime.Within(exception, at);
+        }
+    }
+
+    /// <summary>Writes <paramref name="value"/> after checking the schema's limits.</summary>
+    public static void WriteBuildRemoveRequest(ref MessagePackWriter writer, BuildRemoveRequest value)
+    {
+        GamePayloadRuntime.RequireStruct(value);
+        writer.WriteArrayHeader(1);
+        var at = "";
+        try
+        {
+            at = "stableId";
+            GamePayloadRuntime.CheckString(value.StableId, 512);
+            writer.Write(value.StableId);
+        }
+        catch (ProtocolMessageException exception)
+        {
+            throw GamePayloadRuntime.Within(exception, at);
+        }
+    }
+
+    /// <summary>Reads one <see cref="BuildRemoveResult"/>; fewer fields take defaults, more are skipped.</summary>
+    public static BuildRemoveResult ReadBuildRemoveResult(ref MessagePackReader reader)
+    {
+        var count = GamePayloadRuntime.ReadFieldCount(ref reader);
+        var at = "";
+        try
+        {
+            at = "";
+            for (var extra = 0; extra < count; extra++)
+            {
+                reader.Skip();
+            }
+
+            return new BuildRemoveResult
+            {
+            };
+        }
+        catch (ProtocolMessageException exception)
+        {
+            throw GamePayloadRuntime.Within(exception, at);
+        }
+    }
+
+    /// <summary>Writes <paramref name="value"/> after checking the schema's limits.</summary>
+    public static void WriteBuildRemoveResult(ref MessagePackWriter writer, BuildRemoveResult value)
+    {
+        GamePayloadRuntime.RequireStruct(value);
+        writer.WriteArrayHeader(0);
+        var at = "";
+        try
+        {
+        }
+        catch (ProtocolMessageException exception)
+        {
+            throw GamePayloadRuntime.Within(exception, at);
+        }
+    }
+
+    /// <summary>Reads one <see cref="DefeatRequest"/>; fewer fields take defaults, more are skipped.</summary>
+    public static DefeatRequest ReadDefeatRequest(ref MessagePackReader reader)
+    {
+        var count = GamePayloadRuntime.ReadFieldCount(ref reader);
+        var at = "";
+        try
+        {
+            at = "netId";
+            var v0 = count > 0 ? GamePayloadRuntime.ReadUInt32(ref reader, 1L, 4294967295L) : 0u;
+            at = "";
+            for (var extra = 1; extra < count; extra++)
+            {
+                reader.Skip();
+            }
+
+            return new DefeatRequest
+            {
+                NetId = v0,
+            };
+        }
+        catch (ProtocolMessageException exception)
+        {
+            throw GamePayloadRuntime.Within(exception, at);
+        }
+    }
+
+    /// <summary>Writes <paramref name="value"/> after checking the schema's limits.</summary>
+    public static void WriteDefeatRequest(ref MessagePackWriter writer, DefeatRequest value)
+    {
+        GamePayloadRuntime.RequireStruct(value);
+        writer.WriteArrayHeader(1);
+        var at = "";
+        try
+        {
+            at = "netId";
+            GamePayloadRuntime.CheckInt(value.NetId, 1L, 4294967295L);
+            writer.Write(value.NetId);
+        }
+        catch (ProtocolMessageException exception)
+        {
+            throw GamePayloadRuntime.Within(exception, at);
+        }
+    }
+
+    /// <summary>Reads one <see cref="DefeatResult"/>; fewer fields take defaults, more are skipped.</summary>
+    public static DefeatResult ReadDefeatResult(ref MessagePackReader reader)
+    {
+        var count = GamePayloadRuntime.ReadFieldCount(ref reader);
+        var at = "";
+        try
+        {
+            at = "";
+            for (var extra = 0; extra < count; extra++)
+            {
+                reader.Skip();
+            }
+
+            return new DefeatResult
+            {
+            };
+        }
+        catch (ProtocolMessageException exception)
+        {
+            throw GamePayloadRuntime.Within(exception, at);
+        }
+    }
+
+    /// <summary>Writes <paramref name="value"/> after checking the schema's limits.</summary>
+    public static void WriteDefeatResult(ref MessagePackWriter writer, DefeatResult value)
+    {
+        GamePayloadRuntime.RequireStruct(value);
+        writer.WriteArrayHeader(0);
+        var at = "";
+        try
+        {
+        }
+        catch (ProtocolMessageException exception)
+        {
+            throw GamePayloadRuntime.Within(exception, at);
+        }
+    }
+
     /// <summary>Reads one <see cref="SavedEvent"/>; fewer fields take defaults, more are skipped.</summary>
     public static SavedEvent ReadSavedEvent(ref MessagePackReader reader)
     {
@@ -1682,6 +2571,318 @@ internal static class EngineActionsCodecs
                     }
                 }
             }
+        }
+        catch (ProtocolMessageException exception)
+        {
+            throw GamePayloadRuntime.Within(exception, at);
+        }
+    }
+
+    /// <summary>Reads one <see cref="FlagsChangedEvent"/>; fewer fields take defaults, more are skipped.</summary>
+    public static FlagsChangedEvent ReadFlagsChangedEvent(ref MessagePackReader reader)
+    {
+        var count = GamePayloadRuntime.ReadFieldCount(ref reader);
+        var at = "";
+        try
+        {
+            at = "scope";
+            var v0 = count > 0 ? (FlagScope)GamePayloadRuntime.ReadEnum(ref reader, 2) : (FlagScope)0;
+            at = "full";
+            var v1 = count > 1 ? GamePayloadRuntime.ReadBool(ref reader) : false;
+            at = "flags";
+            var v2 = count > 2 ? ReadFlagValueArray256(ref reader) : Array.Empty<FlagValue>();
+            at = "";
+            for (var extra = 3; extra < count; extra++)
+            {
+                reader.Skip();
+            }
+
+            return new FlagsChangedEvent
+            {
+                Scope = v0,
+                Full = v1,
+                Flags = v2,
+            };
+        }
+        catch (ProtocolMessageException exception)
+        {
+            throw GamePayloadRuntime.Within(exception, at);
+        }
+    }
+
+    /// <summary>Writes <paramref name="value"/> after checking the schema's limits.</summary>
+    public static void WriteFlagsChangedEvent(ref MessagePackWriter writer, FlagsChangedEvent value)
+    {
+        GamePayloadRuntime.RequireStruct(value);
+        writer.WriteArrayHeader(3);
+        var at = "";
+        try
+        {
+            at = "scope";
+            GamePayloadRuntime.CheckEnum((int)value.Scope, 2);
+            writer.Write((int)value.Scope);
+            at = "full";
+            writer.Write(value.Full);
+            at = "flags";
+            {
+                var items0 = value.Flags;
+                GamePayloadRuntime.CheckArray(items0, 256);
+                writer.WriteArrayHeader(items0.Length);
+                for (var i0 = 0; i0 < items0.Length; i0++)
+                {
+                    try
+                    {
+                        WriteFlagValue(ref writer, items0[i0]);
+                    }
+                    catch (ProtocolMessageException exception)
+                    {
+                        throw GamePayloadRuntime.Within(exception, i0);
+                    }
+                }
+            }
+        }
+        catch (ProtocolMessageException exception)
+        {
+            throw GamePayloadRuntime.Within(exception, at);
+        }
+    }
+
+    /// <summary>Reads one <see cref="WorldTransformationStartedEvent"/>; fewer fields take defaults, more are skipped.</summary>
+    public static WorldTransformationStartedEvent ReadWorldTransformationStartedEvent(ref MessagePackReader reader)
+    {
+        var count = GamePayloadRuntime.ReadFieldCount(ref reader);
+        var at = "";
+        try
+        {
+            at = "id";
+            var v0 = count > 0 ? GamePayloadRuntime.ReadString(ref reader, 128) : "";
+            at = "serverTick";
+            var v1 = count > 1 ? GamePayloadRuntime.ReadUInt32(ref reader, 0L, 4294967295L) : 0u;
+            at = "startTimeMs";
+            var v2 = count > 2 ? GamePayloadRuntime.ReadInt64(ref reader, -9007199254740991L, 9007199254740991L) : 0L;
+            at = "";
+            for (var extra = 3; extra < count; extra++)
+            {
+                reader.Skip();
+            }
+
+            return new WorldTransformationStartedEvent
+            {
+                Id = v0,
+                ServerTick = v1,
+                StartTimeMs = v2,
+            };
+        }
+        catch (ProtocolMessageException exception)
+        {
+            throw GamePayloadRuntime.Within(exception, at);
+        }
+    }
+
+    /// <summary>Writes <paramref name="value"/> after checking the schema's limits.</summary>
+    public static void WriteWorldTransformationStartedEvent(ref MessagePackWriter writer, WorldTransformationStartedEvent value)
+    {
+        GamePayloadRuntime.RequireStruct(value);
+        writer.WriteArrayHeader(3);
+        var at = "";
+        try
+        {
+            at = "id";
+            GamePayloadRuntime.CheckString(value.Id, 128);
+            writer.Write(value.Id);
+            at = "serverTick";
+            GamePayloadRuntime.CheckInt(value.ServerTick, 0L, 4294967295L);
+            writer.Write(value.ServerTick);
+            at = "startTimeMs";
+            GamePayloadRuntime.CheckInt(value.StartTimeMs, -9007199254740991L, 9007199254740991L);
+            writer.Write(value.StartTimeMs);
+        }
+        catch (ProtocolMessageException exception)
+        {
+            throw GamePayloadRuntime.Within(exception, at);
+        }
+    }
+
+    /// <summary>Reads one <see cref="ItemPickedUpEvent"/>; fewer fields take defaults, more are skipped.</summary>
+    public static ItemPickedUpEvent ReadItemPickedUpEvent(ref MessagePackReader reader)
+    {
+        var count = GamePayloadRuntime.ReadFieldCount(ref reader);
+        var at = "";
+        try
+        {
+            at = "netId";
+            var v0 = count > 0 ? GamePayloadRuntime.ReadUInt32(ref reader, 0L, 4294967295L) : 0u;
+            at = "playerId";
+            var v1 = count > 1 ? GamePayloadRuntime.ReadInt32(ref reader, -2147483648L, 2147483647L) : 0;
+            at = "itemId";
+            var v2 = count > 2 ? GamePayloadRuntime.ReadString(ref reader, 64) : "";
+            at = "count";
+            var v3 = count > 3 ? GamePayloadRuntime.ReadInt32(ref reader, -2147483648L, 2147483647L) : 0;
+            at = "";
+            for (var extra = 4; extra < count; extra++)
+            {
+                reader.Skip();
+            }
+
+            return new ItemPickedUpEvent
+            {
+                NetId = v0,
+                PlayerId = v1,
+                ItemId = v2,
+                Count = v3,
+            };
+        }
+        catch (ProtocolMessageException exception)
+        {
+            throw GamePayloadRuntime.Within(exception, at);
+        }
+    }
+
+    /// <summary>Writes <paramref name="value"/> after checking the schema's limits.</summary>
+    public static void WriteItemPickedUpEvent(ref MessagePackWriter writer, ItemPickedUpEvent value)
+    {
+        GamePayloadRuntime.RequireStruct(value);
+        writer.WriteArrayHeader(4);
+        var at = "";
+        try
+        {
+            at = "netId";
+            GamePayloadRuntime.CheckInt(value.NetId, 0L, 4294967295L);
+            writer.Write(value.NetId);
+            at = "playerId";
+            GamePayloadRuntime.CheckInt(value.PlayerId, -2147483648L, 2147483647L);
+            writer.Write(value.PlayerId);
+            at = "itemId";
+            GamePayloadRuntime.CheckString(value.ItemId, 64);
+            writer.Write(value.ItemId);
+            at = "count";
+            GamePayloadRuntime.CheckInt(value.Count, -2147483648L, 2147483647L);
+            writer.Write(value.Count);
+        }
+        catch (ProtocolMessageException exception)
+        {
+            throw GamePayloadRuntime.Within(exception, at);
+        }
+    }
+
+    /// <summary>Reads one <see cref="DefeatedEvent"/>; fewer fields take defaults, more are skipped.</summary>
+    public static DefeatedEvent ReadDefeatedEvent(ref MessagePackReader reader)
+    {
+        var count = GamePayloadRuntime.ReadFieldCount(ref reader);
+        var at = "";
+        try
+        {
+            at = "netId";
+            var v0 = count > 0 ? GamePayloadRuntime.ReadUInt32(ref reader, 0L, 4294967295L) : 0u;
+            at = "byPlayerId";
+            var v1 = count > 1 ? GamePayloadRuntime.ReadInt32(ref reader, -2147483648L, 2147483647L) : 0;
+            at = "";
+            for (var extra = 2; extra < count; extra++)
+            {
+                reader.Skip();
+            }
+
+            return new DefeatedEvent
+            {
+                NetId = v0,
+                ByPlayerId = v1,
+            };
+        }
+        catch (ProtocolMessageException exception)
+        {
+            throw GamePayloadRuntime.Within(exception, at);
+        }
+    }
+
+    /// <summary>Writes <paramref name="value"/> after checking the schema's limits.</summary>
+    public static void WriteDefeatedEvent(ref MessagePackWriter writer, DefeatedEvent value)
+    {
+        GamePayloadRuntime.RequireStruct(value);
+        writer.WriteArrayHeader(2);
+        var at = "";
+        try
+        {
+            at = "netId";
+            GamePayloadRuntime.CheckInt(value.NetId, 0L, 4294967295L);
+            writer.Write(value.NetId);
+            at = "byPlayerId";
+            GamePayloadRuntime.CheckInt(value.ByPlayerId, -2147483648L, 2147483647L);
+            writer.Write(value.ByPlayerId);
+        }
+        catch (ProtocolMessageException exception)
+        {
+            throw GamePayloadRuntime.Within(exception, at);
+        }
+    }
+
+    /// <summary>Reads one <see cref="DamageMessage"/>; fewer fields take defaults, more are skipped.</summary>
+    public static DamageMessage ReadDamageMessage(ref MessagePackReader reader)
+    {
+        var count = GamePayloadRuntime.ReadFieldCount(ref reader);
+        var at = "";
+        try
+        {
+            at = "amount";
+            var v0 = count > 0 ? GamePayloadRuntime.ReadFloat32(ref reader) : 0f;
+            at = "kind";
+            var v1 = count > 1 ? GamePayloadRuntime.ReadString(ref reader, 32) : "";
+            at = "kx";
+            var v2 = count > 2 ? GamePayloadRuntime.ReadFloat32(ref reader) : 0f;
+            at = "ky";
+            var v3 = count > 3 ? GamePayloadRuntime.ReadFloat32(ref reader) : 0f;
+            at = "kz";
+            var v4 = count > 4 ? GamePayloadRuntime.ReadFloat32(ref reader) : 0f;
+            at = "stunS";
+            var v5 = count > 5 ? GamePayloadRuntime.ReadFloat32(ref reader) : 0f;
+            at = "source";
+            var v6 = count > 6 ? GamePayloadRuntime.ReadString(ref reader, 512) : "";
+            at = "";
+            for (var extra = 7; extra < count; extra++)
+            {
+                reader.Skip();
+            }
+
+            return new DamageMessage
+            {
+                Amount = v0,
+                Kind = v1,
+                Kx = v2,
+                Ky = v3,
+                Kz = v4,
+                StunS = v5,
+                Source = v6,
+            };
+        }
+        catch (ProtocolMessageException exception)
+        {
+            throw GamePayloadRuntime.Within(exception, at);
+        }
+    }
+
+    /// <summary>Writes <paramref name="value"/> after checking the schema's limits.</summary>
+    public static void WriteDamageMessage(ref MessagePackWriter writer, DamageMessage value)
+    {
+        GamePayloadRuntime.RequireStruct(value);
+        writer.WriteArrayHeader(7);
+        var at = "";
+        try
+        {
+            at = "amount";
+            writer.Write(value.Amount);
+            at = "kind";
+            GamePayloadRuntime.CheckString(value.Kind, 32);
+            writer.Write(value.Kind);
+            at = "kx";
+            writer.Write(value.Kx);
+            at = "ky";
+            writer.Write(value.Ky);
+            at = "kz";
+            writer.Write(value.Kz);
+            at = "stunS";
+            writer.Write(value.StunS);
+            at = "source";
+            GamePayloadRuntime.CheckString(value.Source, 512);
+            writer.Write(value.Source);
         }
         catch (ProtocolMessageException exception)
         {
@@ -1799,6 +3000,45 @@ internal static class EngineActionsCodecs
                 ChunkX = v0,
                 ChunkZ = v1,
                 Seq = v2,
+            };
+        }
+        catch (ProtocolMessageException exception)
+        {
+            throw GamePayloadRuntime.Within(exception, at);
+        }
+    }
+
+    /// <summary>Reads one <see cref="FlagValue"/> from the JSON object at the reader's current token.</summary>
+    public static FlagValue ReadFlagValueJson(ref Utf8JsonReader reader)
+    {
+        GamePayloadRuntime.JsonStartObject(ref reader);
+        string v0 = "";
+        int v1 = 0;
+        var at = "";
+        try
+        {
+            while (GamePayloadRuntime.JsonNextProperty(ref reader, out var name))
+            {
+                at = name;
+                switch (name)
+                {
+                    case "name":
+                        v0 = GamePayloadRuntime.JsonString(ref reader, 64);
+                        break;
+                    case "value":
+                        v1 = GamePayloadRuntime.JsonInt32(ref reader, -2147483648L, 2147483647L);
+                        break;
+                    default:
+                        reader.Skip();
+                        break;
+                }
+            }
+
+            at = "";
+            return new FlagValue
+            {
+                Name = v0,
+                Value = v1,
             };
         }
         catch (ProtocolMessageException exception)
@@ -2212,6 +3452,55 @@ internal static class EngineActionsCodecs
         }
     }
 
+    /// <summary>Reads one <see cref="WalkableData"/> from the JSON object at the reader's current token.</summary>
+    public static WalkableData ReadWalkableDataJson(ref Utf8JsonReader reader)
+    {
+        GamePayloadRuntime.JsonStartObject(ref reader);
+        int v0 = 0;
+        int v1 = 0;
+        int v2 = 0;
+        byte[] v3 = Array.Empty<byte>();
+        var at = "";
+        try
+        {
+            while (GamePayloadRuntime.JsonNextProperty(ref reader, out var name))
+            {
+                at = name;
+                switch (name)
+                {
+                    case "cellSizeMm":
+                        v0 = GamePayloadRuntime.JsonInt32(ref reader, 250L, 2000L);
+                        break;
+                    case "width":
+                        v1 = GamePayloadRuntime.JsonInt32(ref reader, 1L, 256L);
+                        break;
+                    case "depth":
+                        v2 = GamePayloadRuntime.JsonInt32(ref reader, 1L, 256L);
+                        break;
+                    case "cells":
+                        v3 = GamePayloadRuntime.JsonBytes(ref reader, 65536);
+                        break;
+                    default:
+                        reader.Skip();
+                        break;
+                }
+            }
+
+            at = "";
+            return new WalkableData
+            {
+                CellSizeMm = v0,
+                Width = v1,
+                Depth = v2,
+                Cells = v3,
+            };
+        }
+        catch (ProtocolMessageException exception)
+        {
+            throw GamePayloadRuntime.Within(exception, at);
+        }
+    }
+
     private static LayoutRoom[] ReadLayoutRoomArray256(ref MessagePackReader reader)
     {
         var length = GamePayloadRuntime.ReadArrayLength(ref reader, 256);
@@ -2297,6 +3586,25 @@ internal static class EngineActionsCodecs
             try
             {
                 items[i] = ReadInventorySlot(ref reader);
+            }
+            catch (ProtocolMessageException exception)
+            {
+                throw GamePayloadRuntime.Within(exception, i);
+            }
+        }
+
+        return items;
+    }
+
+    private static FlagValue[] ReadFlagValueArray256(ref MessagePackReader reader)
+    {
+        var length = GamePayloadRuntime.ReadArrayLength(ref reader, 256);
+        var items = new FlagValue[length];
+        for (var i = 0; i < length; i++)
+        {
+            try
+            {
+                items[i] = ReadFlagValue(ref reader);
             }
             catch (ProtocolMessageException exception)
             {

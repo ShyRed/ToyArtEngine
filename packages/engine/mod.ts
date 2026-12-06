@@ -849,6 +849,36 @@ export {
   Saved,
   SaveNow,
 } from "@toyart/net";
+// M16 §18.5: the protocol v6 built-in Game Actions, events, Entity message and Critical Data
+// (descriptor objects and their payload types).
+export type {
+  BuildPlaceRequest,
+  BuildPlaceResult,
+  ChooseDialogueRequest,
+  ChooseDialogueResult,
+  DamageMessage,
+  DefeatedEvent,
+  FlagsChangedEvent,
+  FlagValue,
+  ItemPickedUpEvent,
+  PickUpRequest,
+  PickUpResult,
+  WalkableData,
+  WorldTransformationStartedEvent,
+} from "@toyart/net";
+export {
+  BuildPlace,
+  BuildRemove,
+  ChooseDialogue,
+  Damage,
+  Defeat,
+  Defeated,
+  FlagsChanged,
+  ItemPickedUp,
+  PickUp,
+  WalkableDataDescriptor,
+  WorldTransformationStarted,
+} from "@toyart/net";
 export type {
   ConnectionScreenActions,
   ConnectionScreenKind,
@@ -961,6 +991,16 @@ export {
 // ui additions (M20 §5, §10.1: Menu Owners and Player Colours)
 export type { ScreenPushOptions } from "@toyart/ui";
 export { LOCAL_PLAYER_COLORS, localPlayerColor, localPlayerColorVariable } from "@toyart/ui";
+// ui additions (M16 §17.2: control widgets, tree-shaken unless imported)
+export type {
+  MenuListItem,
+  MenuListOptions,
+  SliderControlOptions,
+  TabStripOptions,
+  TabStripTab,
+  ToggleControlOptions,
+} from "@toyart/ui";
+export { menuList, sliderControl, tabStrip, toggleControl } from "@toyart/ui";
 
 // engine additions (M05 §16.5)
 export type {

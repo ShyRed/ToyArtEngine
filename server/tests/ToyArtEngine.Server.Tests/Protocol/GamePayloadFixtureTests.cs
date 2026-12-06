@@ -21,7 +21,7 @@ public sealed class GamePayloadFixtureTests
 
     private static readonly int[] GameTags = [10001, 10002, 10100, 10200, 10300];
 
-    private static readonly int[] EngineTags = [100, 101, 110, 111, 112, 113, 150, 151, 200, 201, 202];
+    private static readonly int[] EngineTags = [100, 101, 110, 111, 112, 113, 114, 115, 116, 117, 118, 150, 151, 152, 153, 154, 155, 160, 200, 201, 202, 203];
 
     private static readonly Dictionary<string, (Func<byte[], object> Decode, Func<object, byte[]> Encode)> Codecs = new()
     {

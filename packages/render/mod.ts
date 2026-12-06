@@ -34,6 +34,8 @@ export {
   Water,
 } from "./src/components.ts";
 export type { ReadabilityRole } from "./src/components.ts";
+// M16 §16 (REN-16): the decal Component and its per-Quality limits (the renderer part is lazy).
+export { Decal, DECAL_LIMITS } from "./src/decals/decal_component.ts";
 export type { ParticlePreset, ParticlePresetName } from "./src/particles/particle_presets.ts";
 export { PARTICLE_PRESET_NAMES, PARTICLE_PRESETS } from "./src/particles/particle_presets.ts";
 export { emitParticles, ParticleBurst } from "./src/particles/particle_burst.ts";

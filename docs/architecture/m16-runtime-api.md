@@ -165,6 +165,10 @@ package edges. The kit reaches the Game handle (actions, room, ui, audio, critic
 one internal Resource `engine.gameLink` (`packages/engine/src/game_link.ts`, eager, a few lines)
 that `createGame` fills; it is not exported from `mod.ts`.
 
+- Implementation note (seed): registry names are camelCase without dots (`NAME_PATTERN` in
+  `@toyart/core`), so the Resource is named `gameLink`, not `engine.gameLink`. Kit code reads the
+  handle with `linkedGame(world)` (allocation-free; null without `createGame`).
+
 ### 2.3 Bundle
 
 `ENTRY_GROWTH_CAP_BYTES` (76 kB) had about 0.8 kB left after M20. M16's eager additions are only:
@@ -260,6 +264,16 @@ export const KIT_REPLICATED_COMPONENTS: readonly ["health", "signalSwitch", "npc
   (they read trigger events) unless stated; prompt, fade and decal presentation run in `preRender`.
 - Online with the kit installed, a kit replicated Component missing from `multiplayer.replicate`
   logs TAE9036 once (warning).
+- Implementation note (seed): Plugin names are camelCase without dots: `kit` and `kit<Feature>`
+  (`kitInteraction`, `kitPickups`, ..., `kitDecals`), so System names are `kit<Feature>.<name>`
+  (`kitSpawners.run`, `kitCombat.hitStop`). Two always-installed base Plugins `kitFlags` (the
+  `flags` Resource, `flagChanged`) and `kitItems` (the `kitItems` Resource) are module singletons
+  so every `createKitPlugin` result shares one object (the registry dedupes Plugins by identity).
+  `createKitPlugin` adds the feature dependencies; a single `kitPlugins.<feature>()` factory adds
+  neither dependencies nor the base Plugins (install `kitPlugins.combat()` next to
+  `kitPlugins.enemies()`). Option errors
+  are TAE9031 (`resolveKitOptions`). One file per feature: `src/kit/<feature>/<feature>_plugin.ts`
+  exporting `create<Feature>Plugin(options: ResolvedKitOptions)`; the file is owned by its stream.
 
 ### 3.2 Who simulates
 
@@ -357,6 +371,10 @@ interactable: {
 - Remote Player Characters never focus or interact on this client.
 
 ---
+
+- Implementation note (seed): String Table keys used by engine code must start with `engine.`
+  (I15), so the prompt keys are `engine.kit.prompt.interact` (the `promptKey` default),
+  `engine.kit.prompt.talk` (§13) and `engine.kit.prompt.pickUp`.
 
 ## 5. Collectibles and the server-validated pickup (GPK-02, GPK-12)
 
@@ -671,6 +689,24 @@ spawnedBy: { spawner: EntityId | null; index: number }  // runtime, authored: fa
 - Online, the client System does nothing: the server runs the same rules (§18.4) from the Level
   content and spawns transient networked Entities with `simulation: delegated`.
 
+- Implementation note (seed): `spawnSchedule` is implemented in the seed with this signature:
+  `spawnSchedule(config: SpawnScheduleConfig, state: SpawnScheduleState, input: SpawnScheduleInput,
+  out: SpawnDecision): SpawnDecision`, with `createSpawnScheduleState(config, tickRateHz)`,
+  `createSpawnDecision()`, `secondsToTicks(s, hz) = floor(s × hz + 0.5)` and
+  `spawnAreaOffset(config, spawnIndex, out)`. The exact algorithm (bit-identical in TS and C#) is
+  the module doc of `packages/engine/src/kit/spawners/spawn_schedule.ts`: the initial `readyAtTick`
+  is `ticks(startDelayS)` plus the first wave's `ticks(delayS)`; without waves the initial fill
+  spawns one per Tick up to `maxAlive`, and `respawnS` applies only after a spawned Entity is gone
+  (`readyAtTick = max(readyAtTick, tick + ticks(respawnS))`); with waves `respawnS` is unused, a
+  wave spawns its `count` (one per Tick, at most `maxAlive` alive) and the next wave starts
+  `ticks(delayS)` after every Entity of the current wave is gone; `total > 0` and the last cleared
+  wave set `done`. Area offsets are `SeededRandom(deriveSeed(0, "<seed>/<spawnIndex>"))` drawing
+  `range(-x, x)`, `range(-y, y)`, `range(-z, z)` in that order. The shared vectors are
+  `schemas/fixtures/spawn-schedule.json` (10 vectors: `tickRateHz`, `ticks`, `config`, `despawns`
+  as `[tick, count]` applied before the Tick, `inactive` as `[from, to)` Tick ranges, `expect` with
+  offsets in millimetres rounded `floor(v × 1000 + 0.5)`, `doneAtTick`); the harness is
+  `spawn_schedule_test.ts`, which the C# Spawner tests mirror.
+
 ---
 
 ## 12. Platformer enemy helpers (GPK-14)
@@ -742,6 +778,10 @@ canonical JSON, Stable IDs on nodes and choices:
   generated into `schemas/` and `content/schemas/`), validated on import (`deno task
   assets:import`) and on load (TAE9039 with the path of the problem). The Asset Manifest goes to
   formatVersion 4 with a no-op migration from 3 (both new Asset types).
+
+- Implementation note (seed): the `dialogue` Asset type does not exist yet (stream B adds it with
+  the document format), so `dialogueSpeaker.dialogue` is declared with an untyped
+  `field.assetId()`; B narrows it to `"dialogue"` when the type is registered.
 
 ### 13.2 Runtime
 
@@ -922,6 +962,10 @@ export const DECAL_LIMITS: Readonly<{ low: 32; medium: 64; high: 128 }>;
 - Over the Quality's limit the oldest decal starts its fade at once. `lifetimeS` > 0 fades over
   `fadeOutS` and despawns the Entity (render-side fade; the despawn is a Frame-phase command).
 - Decal Entities are not saved (`persist: false`) and not replicated.
+- Implementation note (seed): the `decal` Component is defined in
+  `packages/render/src/decals/decal_component.ts` and registered by the render Plugin
+  (`RENDER_COMPONENTS`), so Levels can author decals without the kit; `kitDecals` registers only
+  its Systems. Its errors live in `decal_errors.ts` (TAE2017), outside the eager render catalog.
 
 ---
 
@@ -1053,6 +1097,16 @@ respond to synthetic events, so the settings tests run headless.
 `protocolVersion` 6; tags only appended; `deno task codegen` regenerates every `*.g.ts`/`*.g.cs`.
 Engine Entity message tags live in the engine range 100–199 (160 is the first).
 
+- Implementation note (seed): the generated Critical Data descriptor is exported as
+  `WalkableDataDescriptor` (payload type `WalkableData`), like the M12 descriptors. `PickUp` and
+  `Defeat` bound `netId` to min 1; `WalkableData` bounds `cellSizeMm` to 250–2000 and
+  `width`/`depth` to 1–256. Every action declares its errors (codes and `engine.kit.*` keys, plus
+  `engine.inventory.full` and the edit errors for Build Mode). The TS engine codegen header now
+  imports `defineEntityMessage`, `EntityMessageDescriptor` and `GameErrorDef` (first engine Entity
+  message and first engine action errors). The C# code for TAE8974 is
+  `ToyArtErrorCodes.DefeatNotOwner` (`NotOwner` already names TAE8906); the Game error stays
+  `EngineGameErrors.NotOwner`.
+
 ### 18.2 Events to clients
 
 - `FlagsChanged`: on join (both scopes, `full: true`), then at the end of every Tick in which Flags
@@ -1146,6 +1200,9 @@ The v6 descriptors are generated; the engine exports `PickUp`, `ChooseDialogue`,
 `Damage` and `WalkableData` from `mod.ts` (descriptor objects only). The kit listens with
 `game.actions.onEvent`. `game.critical` exposes the decoded `walkable` output of a Chunk like the
 other critical outputs.
+
+- Implementation note (seed): the descriptor value is `WalkableDataDescriptor` (see §18.1); the
+  engine `mod.ts` also exports the v6 payload types.
 
 ---
 
@@ -1350,6 +1407,19 @@ Engine keys and English/German text: `engine.kit.*` (errors, prompts), `engine.m
 `engine.settings.*`. Each code gets its `docs/errors.md` entry and catalog text.
 
 ### 22.1 Implementation notes
+
+- Implementation note (seed): to keep opt-in text out of the eager bundle (§2.3), the new codes
+  live in separate catalogs added to `tools/catalog.ts` and the errors catalog test:
+  `packages/engine/src/kit/kit_errors.ts` (TAE9031–TAE9044, kit, default Screens and test kit),
+  `packages/world/src/nav/nav_errors.ts` (TAE7601), `packages/render/src/decals/decal_errors.ts`
+  (TAE2017) and `packages/ui/src/widgets/control_errors.ts` (TAE9410). TAE9033, TAE9035 and
+  TAE9036 are level `warn`. TAE9710 lives in `tools/toolchain/toolchain_errors.ts` (copied to the
+  template client). The server codes are in `ToyArtErrorCodes.cs`, the Game errors in
+  `EngineGameErrors.cs` and the non-action factories in `ServerErrors.Kit.cs`.
+- Implementation note (seed): Screen names such as `engine.menu.pause` match the I15 key scan, so
+  the engine String Tables hold them as Screen titles: `engine.menu.main`, `engine.menu.pause`,
+  `engine.menu.rooms` and `engine.kit.dialogue` (with `engine.menu.settings` and
+  `engine.menu.account`, which were already labels).
 
 ---
 
