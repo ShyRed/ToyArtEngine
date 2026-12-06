@@ -2,19 +2,97 @@
  * Default Screen `engine.menu.settings` (M16 contract §17.1, UI-15): a tab strip of the settings
  * tabs; every control writes `game.settings.update(patch)` on change (no Apply button).
  *
+ * The Screen shows the tabs `installDefaultScreens({ settingsTabs })` chose (default all five:
+ * Graphics, Audio, Controls, Accessibility, Language). The tab strip and the tab panel
+ * (`role="tabpanel"`, named by its tab) are two focus groups: menuLeft/menuRight on the strip
+ * switch tabs, menuDown enters the panel, and menuLeft/menuRight there step the focused control.
+ * Switching tabs disposes the previous tab's controls and builds the next one's. With a single tab
+ * the strip is left out.
+ *
  * @module
  */
 
-import { defineScreen, type ScreenDefinition } from "@toyart/ui";
+import { defineScreen, type ScreenDefinition, tabStrip, type UiElement } from "@toyart/ui";
+import { screenElement, screensContextOf, screenTitle } from "../screen_context.ts";
+import { accessibilityTab } from "./accessibility_tab.ts";
+import { audioTab } from "./audio_tab.ts";
+import { controlsTab } from "./controls_tab.ts";
+import { graphicsTab } from "./graphics_tab.ts";
+import { languageTab } from "./language_tab.ts";
+import type { SettingsTabBuilder, SettingsTabContent, SettingsTabHost } from "./settings_tab.ts";
 
 /** One tab of the settings Screen. */
 export type SettingsTab = "graphics" | "audio" | "controls" | "accessibility" | "language";
+
+/** The builder of each tab. */
+const TAB_BUILDERS: Readonly<Record<SettingsTab, SettingsTabBuilder>> = {
+  graphics: graphicsTab,
+  audio: audioTab,
+  controls: controlsTab,
+  accessibility: accessibilityTab,
+  language: languageTab,
+};
+
+/** The String Table key of each tab's label. */
+const TAB_KEYS: Readonly<Record<SettingsTab, string>> = {
+  graphics: "engine.settings.tab.graphics",
+  audio: "engine.settings.tab.audio",
+  controls: "engine.settings.tab.controls",
+  accessibility: "engine.settings.tab.accessibility",
+  language: "engine.settings.tab.language",
+};
 
 /** The settings Screen: Graphics, Audio, Controls, Accessibility and Language tabs. */
 export const SETTINGS_SCREEN: ScreenDefinition = defineScreen({
   name: "engine.menu.settings",
   doc: "The settings Screen: Graphics, Audio, Controls, Accessibility and Language tabs.",
-  mount() {
-    throw new Error("not implemented: SETTINGS_SCREEN");
+  labelKey: "engine.menu.settings",
+  mount(host) {
+    const context = screensContextOf(host.world);
+    const ui = host.ui;
+    const tabs = context.settingsTabs;
+    const tabHost: SettingsTabHost = {
+      ui,
+      settings: context.host.settings,
+      input: context.host.input,
+      renderer: context.host.renderer,
+    };
+    const panel = screenElement(ui, "div", "toy-settings__panel");
+    panel.setAttribute("role", "tabpanel");
+    let selected: SettingsTab | null = null;
+    let content: SettingsTabContent | null = null;
+    let strip: { readonly element: UiElement; dispose(): void } | null = null;
+
+    const show = (tab: SettingsTab) => {
+      if (tab === selected) return;
+      selected = tab;
+      content?.dispose();
+      content = TAB_BUILDERS[tab](tabHost);
+      panel.replaceChildren(...content.elements);
+      panel.setAttribute("data-toy-tab", tab);
+      const tabElement = strip?.element.querySelector(`[data-toy-tab="${tab}"]`) ?? null;
+      if (tabElement !== null) panel.setAttribute("aria-labelledby", tabElement.id);
+      else panel.setAttribute("aria-label", ui.localization.t(TAB_KEYS[tab]));
+    };
+
+    host.element.append(screenTitle(ui, "engine.settings.title"));
+    if (tabs.length >= 2) {
+      strip = tabStrip<SettingsTab>(ui, {
+        tabs: tabs.map((id) => ({ id, labelKey: TAB_KEYS[id] })),
+        value: () => selected ?? tabs[0],
+        onChange: show,
+      });
+      host.element.append(strip.element);
+      host.focusGroup(strip.element, { orientation: "horizontal" });
+    }
+    host.element.append(panel);
+    host.focusGroup(panel);
+    if (tabs.length > 0) show(tabs[0]);
+    return {
+      dispose() {
+        content?.dispose();
+        strip?.dispose();
+      },
+    };
   },
 });

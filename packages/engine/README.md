@@ -353,6 +353,24 @@ Guide: [docs/open-worlds.md](../../docs/open-worlds.md).
   (`[data-toyart-loading-hint]`, `engine.openWorld.loadingHint`) after 300 ms and logs TAE9027
   after 10 s; also clamps owned Entities into the bounds.
 
+## Default Screens and settings (M16)
+
+Contract: [docs/architecture/m16-runtime-api.md](../../docs/architecture/m16-runtime-api.md) §17.
+
+- `installDefaultScreens(game, options)` from `@toyart/engine/screens` installs the main menu
+  (`mainMenu: true` or `{ titleKey, onPlay }`), the pause Screen on the `pause` Action, the
+  settings Screen and, with a net client, the Room browser and the account Screen. `replace` swaps
+  in a Game Screen of the same name (TAE9044 otherwise); `settingsTabs` picks the tabs;
+  `open(name, { player })` pushes one for a Menu Owner; `dispose()` removes them. The main menu and
+  pause hold Ticks only offline.
+- The settings Screen writes `game.settings.update` on every change; Controls changes go through
+  `input.bindings` and reach the settings by the store's Bindings write-back. Storage saves at the
+  end of the Frame and the Account copy uploads after its debounce, as before.
+- Settings v3 adds `graphics.resolutionScale` (0.5–1, step 0.05; `settingsV2ToV3`), applied live
+  as `renderer.resolutionScale` after the Quality Preset's pixel ratio cap.
+- Default Screen names, element classes and actions (`data-toy-action`, `data-toy-room`,
+  `data-toy-section`, `.toy-rebind[data-toy-target]`) are stable hooks for Game CSS and tests.
+
 ## Local co-op (M20)
 
 Contract: [docs/architecture/m20-runtime-api.md](../../docs/architecture/m20-runtime-api.md)
