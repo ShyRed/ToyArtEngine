@@ -27,19 +27,20 @@ import {
   type Vec3,
   type World,
 } from "@toyart/core";
-import type { MaterialKeyParts } from "../materials/material_key.ts";
 import type { QualityLevel } from "../quality.ts";
-import type { ToyMaterialUniforms } from "../backend/materials/toy_material_uniforms.ts";
 import type { Material, Mesh, Scene, Texture, ThreeModule } from "../backend/three_types.ts";
 import { DECAL_LIMITS } from "./decal_component.ts";
 import { decalErrors } from "./decal_errors.ts";
-import { buildDecalGeometry, type DecalGeometryData } from "./decal_geometry.ts";
+import type { DecalGeometryBuilder, DecalGeometryData } from "./decal_types.ts";
 import { type DecalLife, DecalLifecycle, type DecalLifeSubject } from "./decal_lifecycle.ts";
 import {
   DECAL_RENDER_ORDER,
   type DecalMaterialFactory,
   type DecalMaterialHandle,
+  type DecalToyMaterials,
 } from "./decal_material.ts";
+
+export type { DecalToyMaterials } from "./decal_material.ts";
 import { collectDecalSources, type DecalTargetObject } from "./decal_targets.ts";
 
 /** Frames between two builds of a box that found no surface (TUNED). */
@@ -50,14 +51,6 @@ export const DECAL_MAX_BUILDS = 5;
 /** A `transform` + `decal` Entity. */
 export type DecalEntity = EntityWith<"transform" | "decal">;
 
-/** The toy material cache members the renderer uses (`ToyMaterials`). */
-export interface DecalToyMaterials {
-  acquireEntry(parts: MaterialKeyParts): {
-    readonly handle: { readonly material: Material; readonly uniforms: ToyMaterialUniforms };
-  };
-  release(material: Material): void;
-}
-
 /** What {@link DecalRenderer} draws with. */
 export interface DecalRendererOptions {
   readonly three: ThreeModule;
@@ -65,6 +58,8 @@ export interface DecalRendererOptions {
   readonly scene: Scene;
   readonly materials: DecalToyMaterials;
   readonly createMaterial: DecalMaterialFactory;
+  /** `buildDecalGeometry` (loaded by `import()` with the renderer). */
+  readonly buildGeometry: DecalGeometryBuilder;
   /** The current toy material class (Quality Preset). */
   readonly materialClass: () => "lite" | "full";
   /** Test seam: where textures are acquired (default: the World's `assets` Resource). */
@@ -274,7 +269,7 @@ export class DecalRenderer {
       world,
       projector,
     );
-    const data = buildDecalGeometry(projector, sources);
+    const data = this.#options.buildGeometry(projector, sources);
     slot.builds++;
     if (data.vertexCount === 0) {
       slot.state = slot.builds >= DECAL_MAX_BUILDS ? "built" : "empty";

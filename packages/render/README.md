@@ -298,6 +298,20 @@ decision: [ADR 0101](../../docs/adr/0101-group-camera-frames-players-from-tick-s
   rig's followed point and the smoothed distance its distance (`RigFrame.groupDistance`). Numbers:
   `GROUP_CAMERA_DEFAULTS`.
 
+## Decals (M16)
+
+The `decal` Component (registered by the render Plugin, `persist: false`, not replicated) projects
+a texture along its Entity's local −Y inside a box of `size`. A small eager hook
+(`backend/decal_hook.ts`) watches decal Entities and, on the first one, loads the renderer, its
+material and its geometry builder by `import()`; scenes without decals never download them.
+
+- Each decal builds once a mesh clipped to the static and terrain meshes its box overlaps, drawn
+  with the toon `paper` material for its `color`: alpha-tested, polygon offset, after opaque.
+- `DECAL_LIMITS` per Quality (32/64/128): over the limit the oldest decal fades out at once;
+  `lifetimeS` > 0 fades over `fadeOutS`, then the renderer despawns the Entity.
+- A texture that fails to load logs TAE2017 once and draws nothing.
+- Spawn one from gameplay with `spawnDecal` from `@toyart/engine/kit`.
+
 ## Later milestones
 
 - Image Paper Cutouts (`*.cutout.json`, M08); cubic-spline

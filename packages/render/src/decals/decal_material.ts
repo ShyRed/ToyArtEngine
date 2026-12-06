@@ -25,10 +25,12 @@ import type { ToyThreeModule } from "../backend/materials/toy_three.ts";
 import type { ToySharedUniforms } from "../backend/materials/toy_uniforms.ts";
 import type {
   LightingModel,
+  Material,
   MeshStandardNodeMaterial,
   Texture,
   TslUniform,
 } from "../backend/three_types.ts";
+import type { MaterialKeyParts } from "../materials/material_key.ts";
 
 /** Texture alpha below which a decal texel is cut (alpha-tested edges). */
 export const DECAL_ALPHA_CUTOFF = 0.5;
@@ -39,6 +41,14 @@ export const DECAL_POLYGON_OFFSET: Readonly<{ factor: -1; units: -4 }> = Object.
 });
 /** `renderOrder` of a decal with `order` 0; `order` adds to it (overlapping decals). */
 export const DECAL_RENDER_ORDER = 10;
+
+/** The toy material cache members the renderer uses (`ToyMaterials`). */
+export interface DecalToyMaterials {
+  acquireEntry(parts: MaterialKeyParts): {
+    readonly handle: { readonly material: Material; readonly uniforms: ToyMaterialUniforms };
+  };
+  release(material: Material): void;
+}
 
 /** One decal's material and the uniform its fade writes. */
 export interface DecalMaterialHandle {

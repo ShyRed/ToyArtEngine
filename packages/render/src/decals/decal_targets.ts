@@ -15,7 +15,7 @@
  */
 
 import type { EntityId, World } from "@toyart/core";
-import type { DecalAttribute, DecalProjector, DecalSource } from "./decal_geometry.ts";
+import type { DecalAttribute, DecalProjector, DecalSource } from "./decal_types.ts";
 
 /** The members of a three.js object the search reads. */
 export interface DecalTargetObject {

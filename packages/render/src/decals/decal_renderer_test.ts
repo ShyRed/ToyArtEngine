@@ -18,6 +18,7 @@ import { toyThree } from "../backend/materials/toy_three.ts";
 import { StyleUniforms } from "../backend/style_uniforms.ts";
 import type { Material, Mesh, Scene, Texture, ThreeModule } from "../backend/three_types.ts";
 import { DECAL_POLYGON_OFFSET, defineDecalMaterialFactory } from "./decal_material.ts";
+import { buildDecalGeometry } from "./decal_geometry.ts";
 import { DecalRenderer, type DecalToyMaterials } from "./decal_renderer.ts";
 
 const three = (await import("three/webgpu")) as unknown as ThreeModule;
@@ -98,6 +99,7 @@ function setup(): {
     materials,
     assets,
     materialClass: () => "full",
+    buildGeometry: buildDecalGeometry,
     createMaterial: () => {
       const material = new three.MeshStandardNodeMaterial();
       const opacity = { value: 1 };

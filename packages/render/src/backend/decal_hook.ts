@@ -11,9 +11,14 @@
 
 import { getLogger, type Unsubscribe, type Vec3, type World } from "@toyart/core";
 import type { QualityLevel } from "../quality.ts";
-import type { DecalRenderer, DecalToyMaterials } from "../decals/decal_renderer.ts";
+import type { DecalToyMaterials } from "../decals/decal_material.ts";
 import type { ToySharedUniforms } from "./materials/toy_uniforms.ts";
 import type { Scene, ThreeModule } from "./three_types.ts";
+
+/** The lazy renderer module (typed without a static import, so it stays out of this chunk). */
+type DecalRendererModule = typeof import("../decals/decal_renderer.ts");
+/** The renderer class's instances. */
+type DecalRenderer = InstanceType<DecalRendererModule["DecalRenderer"]>;
 
 /** What the hook hands the renderer once it has loaded. */
 export interface DecalHookOptions {
@@ -26,7 +31,7 @@ export interface DecalHookOptions {
   /** The current toy material class (Quality Preset). */
   readonly materialClass: () => "lite" | "full";
   /** Test seam: the module import (default: `import("../decals/decal_renderer.ts")`). */
-  readonly load?: () => Promise<typeof import("../decals/decal_renderer.ts")>;
+  readonly load?: () => Promise<DecalRendererModule>;
 }
 
 /** Loads and drives the decal renderer of one backend (see the module doc). */
@@ -81,8 +86,12 @@ export class DecalHook {
     if (this.#loading !== null) return;
     const options = this.#options;
     const load = options.load ?? (() => import("../decals/decal_renderer.ts"));
-    this.#loading = Promise.all([load(), import("../decals/decal_material.ts")]).then(
-      ([{ DecalRenderer }, { defineDecalMaterialFactory }]) => {
+    this.#loading = Promise.all([
+      load(),
+      import("../decals/decal_material.ts"),
+      import("../decals/decal_geometry.ts"),
+    ]).then(
+      ([{ DecalRenderer }, { defineDecalMaterialFactory }, { buildDecalGeometry }]) => {
         if (this.#disposed) return;
         const renderer = new DecalRenderer({
           three: options.three,
@@ -94,6 +103,7 @@ export class DecalHook {
             options.shared,
           ),
           materialClass: options.materialClass,
+          buildGeometry: buildDecalGeometry,
         });
         renderer.start();
         this.#renderer = renderer;
