@@ -2,8 +2,9 @@
  * Plugin "render": Components always; render Systems and the backend in browser Games only.
  *
  * Headless mode registers every render Component (`mesh`, `camera`, `light`, `readability`,
- * `paperCutout`, `parallaxLayer`, `particleEmitter`, `feltTufts`) and the `particleBurst` event, so
- * Level data validates and headless Games stay three-free. Browser mode also registers the render
+ * `paperCutout`, `parallaxLayer`, `particleEmitter`, `feltTufts`, `groupCamera`, ...), the
+ * `particleBurst` event and the `groupFraming` Resource (M20 §8.4, nothing published), so Level data
+ * validates and headless Games stay three-free. Browser mode also registers the render
  * Systems (`render_systems.ts`), which are no-ops until `start()` has loaded three.js (through the
  * single dynamic import in `backend/load_backend.ts`) and created the backend; `game.renderer` is
  * a {@link RendererFacade}.
@@ -34,6 +35,7 @@ import {
   Readability,
   Water,
 } from "./components.ts";
+import { GroupFramingResource } from "./camera/group_framing_resource.ts";
 import { ParticleBurst } from "./particles/particle_burst.ts";
 import type { QualityLevel } from "./quality.ts";
 import { renderErrors } from "./render_errors.ts";
@@ -137,6 +139,7 @@ export function createRenderPlugin(options: RenderPluginOptions): RenderPlugin {
       doc: PLUGIN_DOC,
       components: RENDER_COMPONENTS,
       events: RENDER_EVENTS,
+      resources: [GroupFramingResource],
     });
   }
   return createBrowserRenderPlugin(options);
@@ -207,7 +210,10 @@ function createBrowserRenderPlugin(options: RenderPluginOptions): RenderPlugin {
     doc: PLUGIN_DOC,
     components: RENDER_COMPONENTS,
     events: RENDER_EVENTS,
-    resources: [generatedContentResource(() => renderer.backendInstance?.generated ?? null)],
+    resources: [
+      GroupFramingResource,
+      generatedContentResource(() => renderer.backendInstance?.generated ?? null),
+    ],
     systems: renderSystems(() => renderer.backendInstance),
   });
 

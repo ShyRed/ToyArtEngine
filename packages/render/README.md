@@ -270,6 +270,34 @@ Recipes and Kit Grids drawn as derived render state (contract `docs/architecture
   **Chunk LOD** (WLD-10): render Chunks two or more from the ring centre use `lod = 1` and half the
   decor density; low-detail Chunks draw one static terrain mesh.
 
+## Group Camera (M20)
+
+Contract: [docs/architecture/m20-runtime-api.md §8](../../docs/architecture/m20-runtime-api.md#8-the-group-camera-ren-32),
+decision: [ADR 0101](../../docs/adr/0101-group-camera-frames-players-from-tick-state.md).
+
+- **Components.** `groupCamera` on the camera Entity (`minDistance`, `maxDistance` (0 = the rig's
+  distance × zoom × 1.8), `margin`, `keepInFrame`, `catchUpSeconds`, `progress`) and
+  `groupCameraTarget` on companions (`weight`). It applies with the `threeQuarter` and
+  `sideScroller` rigs; with `follow`, `orbit` or `free` it is ignored with TAE2016 once per camera.
+- **`frameGroup(targets, view, settings, out)`** (pure, three-free, allocation-free once `out` is
+  sized; `createGroupFraming()` makes `out`): the weighted centre, the smallest distance that fits
+  every target inside `frameHalfExtents` (margin applied, depth included), clamped to
+  `[max(minDistance, baseDistance), maxDistance]`; one target gives `baseDistance` exactly. Past
+  `maxDistance` it frames the **anchor subset** (the largest subset that fits; ties farthest along
+  `progress`, then the lowest slot) and `inFrame` marks who is outside. Up to
+  `GROUP_FRAMING_EXHAUSTIVE_TARGETS` (10) targets every subset is tried, beyond that a greedy pass
+  drops the most demanding target.
+- **`groupFraming` Resource** (`{ tick, centre, distance, atLimit }`, registered headless and in the
+  browser): the latest Tick framing the engine's co-op glue publishes with `publishGroupFraming`;
+  `tick` null means none.
+- **Render** (`src/backend/rigs/group_follow.ts`): targets are every Entity with `playerInput`
+  (read by name; render never imports engine) and `transform`, plus `groupCameraTarget` Entities,
+  at their drawn positions. The goal is the published Tick framing, else `frameGroup` over the
+  drawn positions; the centre is damped with `centreLambda` (6), the distance with `pullOutLambda`
+  (4) while growing and `pushInLambda` (1.5) while shrinking. The smoothed centre becomes the
+  rig's followed point and the smoothed distance its distance (`RigFrame.groupDistance`). Numbers:
+  `GROUP_CAMERA_DEFAULTS`.
+
 ## Later milestones
 
 - Image Paper Cutouts (`*.cutout.json`, M08); cubic-spline
