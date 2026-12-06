@@ -1,6 +1,22 @@
 # M15 Procedural Music
 
-**Status:** planned · **Depends on:** [M14](m14-audio-and-sfx.md) · **Features:** 5 · [Roadmap](README.md)
+**Status:** done · **Depends on:** [M14](m14-audio-and-sfx.md) · **Features:** 5 · [Roadmap](README.md)
+
+## Delivered
+
+One Music Score model for recorded stems, procedural songs and MIDI files, with six Music Layers
+chosen by an intensity value on bar boundaries and Music Sections that switch at the next bar; the
+procedural sequencer `generateSong` in the lazy `@toyart/procgen/music` with the Music Styles
+`cozy-village` (Diorama) and `bouncy-meadow` (Storybook), motifs seeded per Game World area, and
+eleven Toy Instruments (a new Karplus-Strong `pluck` wave among them) rendered once per Pitch Zone
+through the M14 render path and scheduled 0.3 s ahead on the audio clock; the Music Clock with the
+`musicTime` Resource, `musicBeat` and `musicSection` events and `clock.onBeat` listeners aimed at
+the heard time; the `midi` Asset type (Asset Manifest v3) with a Standard MIDI File parser and the
+General MIDI mapping; Music Zones; `game.audio.music` playScore, playStyle, playMidi, intensity,
+sections and layer overrides; the sandbox music box (`?level=musicBox`) with its panel. The guide
+is [docs/music.md](../music.md); the binding contract with every deviation is
+[m15-runtime-api.md](../architecture/m15-runtime-api.md), its exit criteria map to tests in §14.1,
+and ADRs 0097-0099 record the decisions.
 
 ## Goal
 
@@ -40,6 +56,20 @@ M14. World Transformation Events (STY-06, M16) need adaptive music layers to exi
 
 Walk from a calm meadow into a busy village in the sandbox Open World: the music gains layers on the bar,
 a toy-piano motif varies per area, and a MIDI tune plays in a shop interior.
+
+## Feature status
+
+From the [M15 runtime API contract](../architecture/m15-runtime-api.md), confirmed against the
+code and tests on the milestone branch (deviations are Implementation notes in the contract).
+Deferred parts follow contract §17.
+
+| Feature | Status                                                                                                                                                                                                                                                                          |
+| ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| PROC-14 | Implemented (`generateSong`, `hashSongNotes`, `musicAreaSeed`, two shipped Music Styles, motif variation, TAE7960-7962; `generate_song_test.ts`, `music_rules_test.ts`, `toy_instruments_test.ts`, `pluck_test.ts`)                                                             |
+| AUD-06  | Implemented (Music Layers by intensity on bar boundaries with 2-bar fades in, 1-bar fades out and a 2-bar hold, overrides, Music Sections at the next bar, the same for stems and notes; `conductor_test.ts`, `layer_plan_test.ts`, `music.e2e.ts`)                             |
+| AUD-07  | Implemented (Music Clock with a tempo map, heard time, `musicTime` Resource, `musicBeat`/`musicSection` events, `clock.onBeat`/`onSection`; `music_clock_test.ts`, `music_time_system_test.ts`, `beat_dispatcher_test.ts`, `music.e2e.ts` beat timing over 60 s)                |
+| AST-06  | Implemented (`midi` Asset type, `.mid`/`.midi` import with header checks and TAE7115, Asset Manifest v3 with migration and fixture, the bytes-only loader; `midi_manifest_test.ts`, `midi_loader_test.ts`)                                                                      |
+| AUD-09  | Implemented (`parseMidi` for SMF format 0 and 1, `midiToScore`, the 128-program and drum-key General MIDI map, 11 Toy Instruments, `playMidi`, TAE9811; `midi_parse_test.ts`, `midi_score_test.ts`, `gm_map_test.ts`, `music.e2e.ts`); MIDI controllers and pitch bend deferred |
 
 ## Dependencies
 
