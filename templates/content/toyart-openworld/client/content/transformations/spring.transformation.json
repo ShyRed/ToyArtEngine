@@ -1,0 +1,53 @@
+{
+  "$schema": "../schemas/world-transformation.schema.json",
+  "type": "worldTransformation",
+  "formatVersion": 1,
+  "id": "transformation.spring",
+  "flag": "springArrived",
+  "stages": [
+    {
+      "id": "ring",
+      "atS": 0,
+      "music": {
+        "intensity": 0.9,
+        "layers": {
+          "sparkle": true
+        }
+      },
+      "particles": [
+        {
+          "count": 96,
+          "position": [
+            32,
+            5,
+            28.5
+          ],
+          "preset": "confetti"
+        }
+      ],
+      "sfx": "sfx.powerUp",
+      "style": {
+        "blend": {
+          "storybook": 1
+        },
+        "durationS": 4
+      }
+    },
+    {
+      "id": "bloom",
+      "atS": 2,
+      "particles": [
+        {
+          "count": 48,
+          "position": [
+            32,
+            4,
+            32
+          ],
+          "preset": "confetti"
+        }
+      ],
+      "sfx": "sfx.sparkle"
+    }
+  ]
+}

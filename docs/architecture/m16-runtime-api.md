@@ -1759,6 +1759,21 @@ Each starter's tests (its own, run by template smoke):
   `RoomFixture`'s fake clients never answer `LevelChange` with `LevelReady`, so a Level change in
   the fixture never reaches `LevelStart` and the hook cannot be driven through a Room there.
 
+- Implementation note (openworld): the starter's Level is `level.meadow` (the M13 Recipe
+  `openworld.meadow`, perspective `full3d`, a `thirdPerson` Character); its home Chunk holds a camp
+  deck whose top (3 m) sits just above the generated ground, the bell and six logs. The bell and the
+  logs are networked with `simulation: "server"`, so `RingBellHandler` checks the reach (3 m) against
+  the bell's server position and `PickUp` reads the `collectible`; a log returns after 30 s. The cost
+  in wood uses the default `IBuildRules` (the `AddBuildable` costs: crate 2, barrel 3); Kit Pieces
+  (picket fence, stone wall, stone path) are free, so editors' Kit brush is never charged. The
+  palette's Prefabs are single-Entity (`prefab.crate`, `prefab.barrel`). A `game` Resource
+  `building` holds Build Mode, created on the first B press from a factory that `connectOnline`
+  sets (a System has no Game handle). The music layer is `sparkle` of the `cozy-village` Music Style
+  played by a `musicZone` over the camp. In the C# tests, `RoomFixture` loads an Open World Chunk
+  only once a Player Character stands near it, so the tests tick until the bell exists, and they walk
+  in 2 m steps (`FixturePlayer.MoveTo` beyond the speed allowance, about 3.6 m per Tick, is
+  corrected). The offline TS tests run on the home Chunk only (TAE9025 and TAE9021 are warnings).
+
 ### 20.3 Template smoke and CI
 
 - `deno task template:smoke --template <shortName>` (default `toyart-game`): the game name is
