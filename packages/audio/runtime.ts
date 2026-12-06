@@ -13,7 +13,10 @@
  * changes, `setFeel(feel)` when style's version changes, `applySettings({ volumes, mono })` from
  * settings v2, `handleImpacts(world, events, bodies)` in postTick; the Plugin's Systems call
  * `updateSources(world, query)` and `updateFrame(world)`. Caption cues reach
- * `game.audio.onCaption` through `AudioRuntimeOptions.onCaption`.
+ * `game.audio.onCaption` through `AudioRuntimeOptions.onCaption`. M15 adds the music runtime
+ * (`RuntimeMusic` behind `game.audio.music`), the Music Clock and the pure music helpers below, and
+ * `parseMidi` / `midiToScore`; the engine's `audio.musicTime` System calls `readMusicTime(target)`,
+ * `nextMusicBeatAfter(afterS, out)` and `musicHeardTime()` on the runtime.
  *
  * @module
  */
@@ -41,6 +44,30 @@ export {
   trackPosition,
 } from "./src/music/music_timing.ts";
 export { dbToGain, gainToDb } from "./src/mixer/gain_math.ts";
+export { MusicClock } from "./src/music/music_clock.ts";
+export { barOfBeat, barsSeconds, barTime, nextSwitchBar, syncTime } from "./src/music/bar_math.ts";
+export {
+  LayerPlan,
+  type LayerState,
+  layerWanted,
+  type MutableLayerState,
+  planLayers,
+} from "./src/music/layer_plan.ts";
+export { HeardClock, type OutputClock } from "./src/music/heard_time.ts";
+export { type MusicTimeInput, writeMusicTime } from "./src/music/music_time_writer.ts";
+export { MusicTimeline, type TimelineBeat } from "./src/music/music_timeline.ts";
+export {
+  type MusicRuntimeSeams,
+  RuntimeMusic,
+  type RuntimeMusicOptions,
+} from "./src/music/runtime_music.ts";
+export type { MusicChangeRecord, MusicNoteRecord } from "./src/music/music_stats.ts";
+export type { NoteRenderer } from "./src/music/note_bank.ts";
+export type { ProcgenMusicLoader, ProcgenMusicModule } from "./src/music/music_library.ts";
+export type { MusicTimers } from "./src/music/music_timers.ts";
+export type { MidiParsers } from "./src/music/midi_scores.ts";
+export { parseMidi } from "./src/midi/midi_parse.ts";
+export { midiToScore } from "./src/midi/midi_score.ts";
 export type {
   AudioRuntimeCore,
   BedChannel,

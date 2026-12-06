@@ -44,7 +44,8 @@ import { parseSoundRef } from "../sound_ref.ts";
 import { makeSoundId, nextGeneration, soundIdSlot } from "../voices/sound_ids.ts";
 import { AudioLifecycle } from "./audio_lifecycle.ts";
 import { FacadeMixer } from "./facade_mixer.ts";
-import { FacadeMusic, FacadeSfx, FacadeSynth } from "./facade_parts.ts";
+import { FacadeMusic } from "./facade_music.ts";
+import { FacadeSfx, FacadeSynth } from "./facade_parts.ts";
 
 /** The `audio` Resource: `game.audio` plus the runtime seam and the engine glue's inputs. */
 export interface AudioResource extends AudioApi {
@@ -139,7 +140,15 @@ export class AudioFacade implements AudioResource {
     arrived.catch(() => {});
     const runtime = () => this.#runtime;
     this.mixer = new FacadeMixer(options.ducking, options.snapshots, this.#log);
-    this.music = new FacadeMusic(runtime);
+    this.music = new FacadeMusic({
+      runtime,
+      arrived,
+      available: () => this.#lifecycle.available,
+      log: this.#log,
+      styles: options.musicStyles,
+      instruments: options.musicInstruments,
+      scores: options.musicScores,
+    });
     this.sfx = new FacadeSfx(runtime, arrived, options.sfxPresets ?? []);
     this.synth = new FacadeSynth(runtime);
     if (!lifecycle.available) {
@@ -272,7 +281,7 @@ export class AudioFacade implements AudioResource {
       sfxWorklet: false,
       reverb: "feel",
       snapshot: this.mixer.snapshot,
-      music: EMPTY_MUSIC_STATS,
+      music: { ...EMPTY_MUSIC_STATS, intensity: this.music.intensity },
     };
   }
 
