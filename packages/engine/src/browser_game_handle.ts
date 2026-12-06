@@ -194,6 +194,23 @@ export class BrowserGameHandle extends GameHandle implements BrowserGame {
         : undefined,
     });
 
+    // M20 §12.1: the co-op runtime (max > 1) attaches the extra Local Players' devices before the
+    // first Frame; the view feeds the Tick framing's aspect and the off-screen arrows.
+    const projector = createUiProjector(this.renderer);
+    this.localCoop.setView({
+      aspect: () => (canvas.height > 0 ? canvas.width / canvas.height : 16 / 9),
+      projector,
+      viewportWidth: () => overlayRoot.clientWidth,
+      viewportHeight: () => overlayRoot.clientHeight,
+    });
+    await this.localCoop.install({
+      keyboard: view,
+      pointer: canvas,
+      getGamepads: () => view.navigator.getGamepads?.() ?? [],
+      keyboardScope: ui.keyboardScope,
+    });
+    if (this.isStopped) return;
+
     this.#overlayRef.current = createDebugOverlay(
       ui.layer("dev") as unknown as HTMLElement,
       {
@@ -281,6 +298,7 @@ export class BrowserGameHandle extends GameHandle implements BrowserGame {
    * layers) and the Overlay root.
    */
   #teardown(): void {
+    this.localCoop.setView(null);
     this.#prewarm.attach(null);
     if (this.#frameRequest !== null) cancelAnimationFrame(this.#frameRequest);
     this.#frameRequest = null;

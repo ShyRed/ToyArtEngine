@@ -5,6 +5,12 @@
   "doc": "Engine texts (engine.* keys), German. A Game table may override any key.",
   "locale": "de",
   "strings": {
+    "coop.leave": "Verlassen",
+    "coop.notInRoom": "Spieler {n} kann nicht beitreten: Tritt zuerst einem Raum bei.",
+    "coop.playerNumber": "S{n}",
+    "coop.reconnect": "Spieler {n}: Schließe ein Gamepad an und drücke eine Taste",
+    "coop.reconnectTitle": "Gamepad getrennt",
+    "coop.roomFull": "Spieler {n} kann nicht beitreten: Der Raum ist voll.",
     "engine.action.dash": "Sprinten",
     "engine.action.editorDelete": "Löschen",
     "engine.action.editorDeselect": "Auswahl aufheben",

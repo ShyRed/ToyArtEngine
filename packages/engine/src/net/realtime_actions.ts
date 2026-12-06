@@ -22,6 +22,7 @@ import {
   type RealtimeClient,
   realtimeErrors,
 } from "@toyart/net";
+import type { LocalPlayerSlot } from "@toyart/input";
 import { type GameErrorStrings, localizeGameError } from "./engine_strings.ts";
 import type { GameActions } from "./game_actions.ts";
 
@@ -53,7 +54,7 @@ export class RealtimeGameActions implements GameActions {
   call<Req, Res>(
     action: GameActionDescriptor<Req, Res>,
     request: Req,
-    options?: { readonly timeoutMs?: number },
+    options?: { readonly timeoutMs?: number; readonly player?: LocalPlayerSlot },
   ): Promise<Res> {
     const client = this.#options.client;
     if (!this.#options.online()) {

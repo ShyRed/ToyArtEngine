@@ -352,6 +352,34 @@ Guide: [docs/open-worlds.md](../../docs/open-worlds.md).
   (`[data-toyart-loading-hint]`, `engine.openWorld.loadingHint`) after 300 ms and logs TAE9027
   after 10 s; also clamps owned Entities into the bounds.
 
+## Local co-op (M20)
+
+Contract: [docs/architecture/m20-runtime-api.md](../../docs/architecture/m20-runtime-api.md)
+(ADRs 0100–0102).
+
+- `createGame({ localPlayers })` and `defineProject({ localPlayers })` (`LocalPlayersOptions`:
+  `max` 1–4, `joining`, `keyboardSplit`, `deviceLost` `"pausePlayer"` or `"pauseGame"`, `prefab`,
+  `arrows`, `badges`; merged per field, the Game wins; TAE9030 for a bad value). Headless Games
+  take `devices: { getGamepads }`.
+- `game.localPlayers` (`LocalPlayersApi`) exists in every Game: the `localPlayers` Resource
+  (`join`, `leave`, `players`, `input(slot)`, ...) plus `hud(slot)`, `character(slot)` and
+  `onChange`. `localPlayerCharacter(world, slot)`, `localPlayerCharacters(world)` and
+  `respawnNearGroup(world, entity)` are exported.
+- With `max` above 1, `start()` awaits the one `import()` of `local_coop_lazy.ts` (the Local
+  Player driver and the co-op runtime) and schedules `engine.localPlayerSpawns` (`preTick`: join
+  spawns from the Prefab, TAE9029 logged once without one), `engine.groupPush` (`tick`, between
+  `engine.playerIntent` and `physics.controllers`), `engine.groupFraming` (`postTick`: the
+  `groupFraming` Resource and the catch-up timers) and `engine.localCoopUi` (`preRender`: HUD
+  panels, the lost-device prompts, off-screen arrows, badges and the Room's guest seats). With
+  `max` 1 none of it is scheduled or loaded.
+- `engine.playerIntent` writes each Character's intent from its own slot's Input (neutral for
+  unjoined and `deviceLost` slots); look input does not turn a Group Camera.
+- Online, Local Players 1–3 join the Room as guest seats (`game.room.localPlayers`); Game Actions,
+  Entity messages and ownership requests take `{ player: slot }`.
+- Automation: `__toyart.localPlayers` (`max`, `players()`, `join`, `leave`, `press`, `setAxis`,
+  `framing()`); dev console: `coop.join`, `coop.leave`, `coop.list`. `replayRecording` installs
+  the driver for recordings with Local Player streams.
+
 ## Must NOT
 
 - Contain feature logic of its own; features live in the specific packages. The glue Systems only

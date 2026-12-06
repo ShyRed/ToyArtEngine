@@ -247,6 +247,38 @@ Deno.test("M14 §2.3, M15 Invariant 2: engine's static graph reaches no lazy aud
   }
 });
 
+/** Lazy co-op modules (M20 §2.2, §2.3, invariant 2): the driver and the engine's co-op runtime. */
+const LAZY_COOP_MODULES = [
+  "packages/input/local.ts",
+  "packages/input/src/local/local_player_driver.ts",
+  "packages/engine/src/local_coop/local_coop_runtime.ts",
+  "packages/engine/src/local_coop/tick_framing.ts",
+  "packages/engine/src/local_coop/keep_in_frame.ts",
+  "packages/engine/src/local_coop/group_placement.ts",
+  "packages/engine/src/local_coop/slot_spawns.ts",
+  "packages/engine/src/local_coop/player_hud.ts",
+  "packages/engine/src/local_coop/offscreen_arrows.ts",
+  "packages/engine/src/local_coop/player_badges.ts",
+  "packages/engine/src/local_coop/device_lost_prompt.ts",
+  "packages/engine/src/local_coop/local_coop_room.ts",
+];
+
+Deno.test("M20 §2.3, invariant 2: engine's static graph reaches no lazy co-op module", async () => {
+  const edges = staticEdges(await engineInfo());
+  const lazy = edges.filter(({ to }) => LAZY_COOP_MODULES.some((module) => to.endsWith(module)))
+    .map(({ from, to }) => `${from} -> ${to}`);
+  assertEquals(
+    lazy,
+    [],
+    "@toyart/input/local and the engine's co-op runtime load only through local_coop_lazy.ts",
+  );
+  // The runtime is the one place that imports the driver, behind the dynamic import.
+  const entry = staticEdges(
+    await engineInfo("packages/engine/src/local_coop/local_coop_runtime.ts"),
+  );
+  assert(entry.some(({ to }) => to.endsWith("packages/input/local.ts")), "the runtime imports it");
+});
+
 /** True for Preact and its signals packages, however they are spelled (M05 §2). */
 function isPreact(specifier: string): boolean {
   return /^npm:\/?(preact|@preact\/signals(-core)?)(@|\/|$)/.test(specifier) ||

@@ -3371,6 +3371,24 @@ and text.
 - Raised by: the engine's audio glue (`engine.audioImpacts`, M14 §12) when an Entity has an `impactSound` Component but its `collider.impactThreshold` is 0, so physics never emits `contactImpact` for it (audio never changes physics Components)
 - Fix: set `collider.impactThreshold` above 0 (1 N suits small toys), or remove the `impactSound` Component.
 
+<a id="tae9029"></a>
+
+## TAE9029 No Player Character Prefab
+
+- Level: error (logged once per join by `engine.localPlayerSpawns`, never thrown; the joined slot stays without a Character)
+- Factory: `engineErrors.noPlayerCharacterPrefab` in `@toyart/engine`
+- Raised by: the local co-op spawns (M20 §9.2) when a Local Player joins and neither `localPlayers.prefab`, the Project's `multiplayer.playerPrefab` nor the Prefab of slot 0's Character (`prefabInstance.prefab`) names a Player Character Prefab, and the Level has no Character with that `playerInput.slot`
+- Fix: set `createGame({ localPlayers: { prefab: "prefab.player" } })` (or `multiplayer.playerPrefab`), or author a Character with `playerInput.slot` for every slot in the Level.
+
+<a id="tae9030"></a>
+
+## TAE9030 Invalid local co-op option
+
+- Level: error (thrown by `createGame`)
+- Factory: `engineErrors.invalidLocalCoopOption` in `@toyart/engine`
+- Raised by: `createGame({ localPlayers })` or `defineProject({ localPlayers })` (merged per field, `createGame` wins) with `max` outside the integers 1–4, a `joining`, `keyboardSplit`, `arrows` or `badges` that is not a boolean, a `deviceLost` other than `"pausePlayer"` or `"pauseGame"`, or a `prefab` that is not a non-empty string (M20 §12.1)
+- Fix: fix the listed field, or omit it for its default (`max` 1, `joining` true, `keyboardSplit` true, `deviceLost` `"pausePlayer"`, `arrows` and `badges` true).
+
 <a id="tae9401"></a>
 
 ## TAE9401 UI selector failed

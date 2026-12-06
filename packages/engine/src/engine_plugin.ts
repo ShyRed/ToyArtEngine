@@ -69,6 +69,8 @@ import {
 } from "./generation/generation_wiring.ts";
 import { isDevBuild } from "./build_flags.ts";
 import { AudioGlue } from "./audio/audio_wiring.ts";
+import { LocalCoopGlue } from "./local_coop/local_coop_glue.ts";
+import { resolveLocalPlayersOptions } from "./local_coop/local_players_options.ts";
 
 declare module "@toyart/core" {
   interface ResourceTypes {
@@ -102,6 +104,8 @@ export interface EngineWiring {
   readonly floatingOrigin: ResolvedFloatingOrigin;
   /** M14 §16: the audio glue (loader, lazy runtime, Systems, settings targets, captions). */
   readonly audio: AudioGlue;
+  /** M20 §12: the local co-op glue (checked options, Systems, the lazy runtime). */
+  readonly localCoop: LocalCoopGlue;
 }
 
 /** The settings storage of a Game: `options.settings.storage`, else local in browsers, memory headless. */
@@ -124,14 +128,20 @@ export function createEngineWiring(
   options: GameOptionsBase,
   kind: "browser" | "headless" = "headless",
 ): EngineWiring {
+  const cameraPhysics = createCameraPhysicsSeam(
+    options.physics?.cameraBlockingLayers ?? defaultPhysicsOptions.cameraBlockingLayers,
+  );
   return {
+    localCoop: new LocalCoopGlue(
+      resolveLocalPlayersOptions(options.project?.localPlayers, options.localPlayers),
+      cameraPhysics,
+      options.multiplayer?.playerPrefab ?? options.project?.multiplayer?.playerPrefab ?? null,
+    ),
     floatingOrigin: resolveFloatingOriginOptions(options.floatingOrigin),
     audio: new AudioGlue(kind),
     settings: resolveSettings(options, kind),
     net: createGameNetClient(options, kind),
-    cameraPhysics: createCameraPhysicsSeam(
-      options.physics?.cameraBlockingLayers ?? defaultPhysicsOptions.cameraBlockingLayers,
-    ),
+    cameraPhysics,
     tickBoundary: createLateTickBoundaryScheduler(),
     prewarm: createLevelPrewarm(),
     levels: options.levels ?? {},
@@ -201,6 +211,8 @@ export function createEnginePlugin(
       ...createOpenWorldSystems(wiring.floatingOrigin),
       // M14 §16.3: impacts, and in browser Games the Listener pose and Sound Cue Indicators.
       ...wiring.audio.systems(),
+      // M20 §12.3: local co-op (only with localPlayers.max > 1).
+      ...wiring.localCoop.systems(),
       ...extraSystems,
       settingsSave: settingsSaveSystem,
     },
@@ -225,7 +237,9 @@ export function createEnginePlugin(
       const unwatchRecipes = installGenerationWiring(world);
       // M14 §4.4, §14.4: the audio Asset loader and the caption route.
       const uninstallAudio = wiring.audio.install(world);
+      const detachLocalCoop = wiring.localCoop.attach(world);
       return () => {
+        detachLocalCoop();
         uninstallAudio();
         unwatchStyles();
         unwatchRecipes();

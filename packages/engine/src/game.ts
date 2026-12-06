@@ -34,6 +34,7 @@ import type { AudioApi } from "@toyart/audio";
 import type { NetClient } from "@toyart/net";
 import type { GameActions, GameTables } from "./net/game_actions.ts";
 import type { GameRoom } from "./net/game_room.ts";
+import type { LocalPlayersApi } from "./local_coop/local_players_api.ts";
 import type {
   DumpWorldOptions,
   LevelRequestOptions,
@@ -68,6 +69,11 @@ export interface GameBase {
   readonly physics: PhysicsWorld;
   /** Resource "haptics". */
   readonly haptics: Haptics;
+  /**
+   * The Local Players of this device (M20 §12.2): the `localPlayers` Resource (slot 0 alone while
+   * `localPlayers.max` is 1) plus each slot's HUD panel, Player Character and change listeners.
+   */
+  readonly localPlayers: LocalPlayersApi;
   /** Resource "generators": the Cosmetic Generators (shipped plus createGame({ generators })). */
   readonly generators: GeneratorRegistry;
   /**

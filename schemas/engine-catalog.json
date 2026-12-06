@@ -2658,6 +2658,18 @@
       "title": "impactSound without impact events"
     },
     {
+      "code": "TAE9029",
+      "level": "error",
+      "package": "engine",
+      "title": "No Player Character Prefab"
+    },
+    {
+      "code": "TAE9030",
+      "level": "error",
+      "package": "engine",
+      "title": "Invalid local co-op option"
+    },
+    {
       "code": "TAE9401",
       "level": "warn",
       "package": "ui",
@@ -4807,7 +4819,7 @@
         "engine.cameraControl"
       ],
       "before": [],
-      "doc": "Fills characterIntent of every playerInput Entity from the move Axis, the camera yaw and the jump and dash Actions.",
+      "doc": "Fills characterIntent of every playerInput Entity from its Local Player's move Axis, the camera yaw and the jump and dash Actions (neutral for unjoined or lost slots).",
       "name": "engine.playerIntent",
       "order": 2,
       "phase": "tick",

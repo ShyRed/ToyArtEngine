@@ -38,6 +38,7 @@ import { createLogBook, type LogBook } from "./log_book.ts";
 import { registerBuiltinCommands } from "./dev/console/builtin_commands.ts";
 import { registerAudioCommands } from "./audio/audio_console.ts";
 import { registerMusicCommands } from "./audio/music_console.ts";
+import { registerLocalCoopCommands } from "./local_coop/local_console.ts";
 import type { ConsoleCommands } from "./dev/console/console_commands.ts";
 import type { SettingsStoreInternal } from "./settings/settings_store.ts";
 import {
@@ -106,6 +107,7 @@ function createHeadlessGame(options: HeadlessGameOptions): HeadlessGame {
     resolveStartLevel(options),
     wiring.levels,
     options.project?.name ?? null,
+    options.devices?.getGamepads === undefined ? {} : { getGamepads: options.devices.getGamepads },
   );
 }
 
@@ -242,5 +244,6 @@ function registerDevCommands(commands: ConsoleCommands): void {
     registerBuiltinCommands(commands);
     registerAudioCommands(commands); // M14 §16.5
     registerMusicCommands(commands); // M15 §11.4
+    registerLocalCoopCommands(commands); // M20 §12.5
   }
 }

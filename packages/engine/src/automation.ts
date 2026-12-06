@@ -62,6 +62,10 @@ import {
   type OpenWorldAutomationMember,
 } from "./automation_open_world.ts";
 import { type AudioAutomationMember, createAudioAutomation } from "./audio/automation_audio.ts";
+import {
+  createLocalPlayersAutomation,
+  type LocalPlayersAutomationMember,
+} from "./local_coop/automation_local.ts";
 import type { EditorControlInternal } from "./editor/editor_control.ts";
 import { engineErrors } from "./engine_errors.ts";
 import type { GameBase, GameState } from "./game.ts";
@@ -113,7 +117,8 @@ export interface ToyArtAutomation
     GenerationAutomationMember,
     CriticalAutomationMember,
     OpenWorldAutomationMember,
-    AudioAutomationMember {
+    AudioAutomationMember,
+    LocalPlayersAutomationMember {
   /** API version; bumps on breaking changes. */
   readonly version: 1;
   /** A JSON snapshot: ready, lifecycle state, paused, Tick, Frame, time scale, backend, Entity count, fps. */
@@ -176,8 +181,8 @@ export interface ToyArtAutomation
   /** Sets physics.debugView when `on` is given; returns the current value. */
   physicsDebug(on?: boolean): boolean;
   readonly haptics: {
-    /** haptics.lastPlay (tests of "rumble on landing"). */
-    lastPlay(): { effect: string; tick: number } | null;
+    /** haptics.lastPlay (tests of "rumble on landing"); `slot` is the `{ slot }` option or null (M20 §6). */
+    lastPlay(): { effect: string; tick: number; slot: number | null } | null;
   };
   /**
    * `pixels = await renderer.capturePixels(options)`, stats from `pixels`, then `encodePng(pixels)`
@@ -347,7 +352,7 @@ export function createAutomation(host: AutomationHost): ToyArtAutomation {
       lastPlay: () =>
         guard("haptics.lastPlay", () => {
           const last = game.haptics.lastPlay;
-          return last === null ? null : { effect: last.effect, tick: last.tick };
+          return last === null ? null : { effect: last.effect, tick: last.tick, slot: last.slot };
         }),
     },
     async capture(options) {
@@ -404,6 +409,7 @@ export function createAutomation(host: AutomationHost): ToyArtAutomation {
     ...createCriticalAutomation(host, guard),
     ...createOpenWorldAutomation(host, guard),
     ...createAudioAutomation(host, guard),
+    ...createLocalPlayersAutomation(host, guard),
   };
   return automation;
 }

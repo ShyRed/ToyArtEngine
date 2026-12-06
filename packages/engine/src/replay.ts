@@ -24,6 +24,8 @@ import { createGame } from "./create_game.ts";
 import { engineErrors } from "./engine_errors.ts";
 import type { HeadlessGame } from "./game.ts";
 import type { LevelDefinition } from "@toyart/world";
+import type { LocalPlayersOptions } from "./local_coop/local_players_options.ts";
+import { localPlayerCharacter } from "./local_coop/local_player_characters.ts";
 
 /** Options of {@link replayRecording}. */
 export interface ReplayOptions {
@@ -52,6 +54,13 @@ export interface ReplayOptions {
   readonly ticks?: number;
   /** Ticks per step() call; default all at once. The result does not depend on it (tested). */
   readonly ticksPerStep?: number;
+  /**
+   * The recording Game's local co-op options (M20 §7.4, §12.1), such as the Player Character
+   * `prefab` of joined slots. A recording with Local Player streams always gets the Local Player
+   * driver: `max` is raised to `max(slot) + 1` when lower, and `joining` is false (the replayer
+   * joins each stream's slot at its `joinTick`).
+   */
+  readonly localPlayers?: LocalPlayersOptions;
 }
 
 /** One checkpoint whose position missed by more than the tolerance. */
@@ -70,8 +79,16 @@ export interface ReplayResult {
   readonly stateHash: number;
   /** Position of the Entity named recording.expect.entity, or null without expect (or when no such Entity exists). */
   readonly endPosition: Readonly<Vec3> | null;
-  /** |endPosition − expect.position| <= expect.tolerance on every axis, or null without expect. */
+  /**
+   * |endPosition − expect.position| <= expect.tolerance on every axis, and the same for every
+   * `expect.entities` entry (M20 §7.1); null without expect.
+   */
   readonly withinTolerance: boolean | null;
+  /**
+   * The end positions of `expect.entities` (M20 §7.1: `slot:<n>` names Local Player n's Character,
+   * any other string an Entity's `name.value`), in their order; null where no such Entity exists.
+   */
+  readonly entityPositions: readonly (Readonly<Vec3> | null)[];
   /** stateHash === expect.stateHash, or null when the recording stores no hash. */
   readonly hashMatches: boolean | null;
   /** Checkpoints whose position missed by more than the tolerance (empty = all passed). */
@@ -80,7 +97,7 @@ export interface ReplayResult {
 
 /**
  * Replays from a FRESH headless Game: createGame({ headless: true, seed, tickRate: recording.tickRate,
- * plugins, input, physics, style, styleOverrides, perspective, level }), await start(),
+ * plugins, input, physics, style, styleOverrides, perspective, level, localPlayers }), await start(),
  * game.input.replay(recording), then step until
  * `ticks` Ticks ran (chunks of ticksPerStep, split so that every checkpoint Tick is a chunk boundary).
  * Chunks run through `game.stepAsync`, so a recording that crosses a portal into a Level loaded by
@@ -118,6 +135,7 @@ export async function replayRecording(options: ReplayOptions): Promise<ReplayRes
     styleOverrides: options.styleOverrides,
     perspective: options.perspective ?? (recording.meta.perspective as Perspective | undefined),
     level,
+    localPlayers: replayLocalPlayers(recording, options.localPlayers),
   });
   try {
     await game.start();
@@ -128,6 +146,21 @@ export async function replayRecording(options: ReplayOptions): Promise<ReplayRes
     if (game.state !== "stopped") game.stop();
     throw error;
   }
+}
+
+/**
+ * M20 §7.4: the local co-op options of a replay. Without Local Player streams: the given options
+ * (local co-op off by default). With streams: `max` at least `max(slot) + 1` and joins closed, so
+ * the driver is installed before the first Frame and only the replayer joins.
+ */
+function replayLocalPlayers(
+  recording: InputRecording,
+  given: LocalPlayersOptions | undefined,
+): LocalPlayersOptions | undefined {
+  const streams = recording.localPlayers ?? [];
+  if (streams.length === 0) return given;
+  const needed = Math.max(...streams.map((stream) => stream.slot)) + 1;
+  return { ...given, max: Math.max(given?.max ?? 1, needed), joining: false };
 }
 
 /** Step `ticks` Ticks in chunks, stopping at every checkpoint Tick to compare it. */
@@ -172,23 +205,49 @@ async function runReplay(
 function compareEnd(
   game: HeadlessGame,
   recording: InputRecording,
-): Pick<ReplayResult, "stateHash" | "endPosition" | "withinTolerance" | "hashMatches"> {
+): Pick<
+  ReplayResult,
+  "stateHash" | "endPosition" | "withinTolerance" | "hashMatches" | "entityPositions"
+> {
   const stateHash = game.stateHash();
   const expect = recording.expect;
   if (expect === undefined) {
-    return { stateHash, endPosition: null, withinTolerance: null, hashMatches: null };
+    return {
+      stateHash,
+      endPosition: null,
+      withinTolerance: null,
+      hashMatches: null,
+      entityPositions: [],
+    };
   }
   const endPosition = positionOf(game.world, expect.entity);
+  const extra = expect.entities ?? [];
+  const entityPositions = extra.map((entry) => positionOf(game.world, entry.entity));
+  const extraWithin = extra.every((entry, index) => {
+    const position = entityPositions[index];
+    return position !== null && within(position, entry.position, expect.tolerance);
+  });
   return {
     stateHash,
     endPosition,
-    withinTolerance: endPosition !== null && within(endPosition, expect.position, expect.tolerance),
+    withinTolerance: endPosition !== null &&
+      within(endPosition, expect.position, expect.tolerance) && extraWithin,
     hashMatches: expect.stateHash === undefined ? null : stateHash === expect.stateHash,
+    entityPositions,
   };
 }
 
-/** A copy of the position of the first Entity (ascending id) whose `name.value` is `name`, or null. */
+/**
+ * A copy of the position of the first Entity (ascending id) whose `name.value` is `name`, or of
+ * Local Player n's Character for `slot:<n>` (M20 §7.1); null when there is none.
+ */
 function positionOf(world: World, name: string): Vec3 | null {
+  const slot = /^slot:([0-3])$/.exec(name);
+  if (slot !== null) {
+    const id = localPlayerCharacter(world, Number(slot[1]));
+    const position = id === null ? undefined : world.get(id)?.transform?.position;
+    return position === undefined ? null : { x: position.x, y: position.y, z: position.z };
+  }
   let found: { id: number; position: Readonly<Vec3> } | null = null;
   for (const entity of world.entities) {
     if (entity.name?.value !== name || entity.transform === undefined) continue;

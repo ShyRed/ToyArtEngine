@@ -7,8 +7,9 @@
  * client that stays idle, and the replication Plugin, whose Systems return at once until a Room is
  * joined (invariant 8). `game.start()` calls `begin()` once the first Level is loaded (§11.3).
  *
- * The engine's choices for the replication seams (§11.1): `findPlayerCharacter` is the first Entity
- * with `playerInput` and `transform`, `currentLevel` the Level key of `realtime_options.ts`, and
+ * The engine's choices for the replication seams (§11.1): `findPlayerCharacter` is Local Player
+ * slot 0's Character with a `transform` and `findLocalPlayerCharacter` that of a guest seat's slot
+ * (M20 §11.5), `currentLevel` the Level key of `realtime_options.ts`, and
  * `applyCorrection` the physics `teleport` (keeping the velocity the Correction set).
  *
  * The URL fragment (§11.1, §12): `#join=CODE` names the Room a quick-joining Game joins first;
@@ -38,7 +39,7 @@ import {
 import { teleport } from "@toyart/physics";
 import type { GameOptionsBase } from "../game_options.ts";
 import { engineInfo } from "../package_info.ts";
-import type {} from "../player_input.ts";
+import { localPlayerCharacter } from "../local_coop/local_player_characters.ts";
 import type { LevelDefinition } from "@toyart/world";
 import type { GameErrorStrings } from "./engine_strings.ts";
 import { RealtimeGameRoom } from "./game_room.ts";
@@ -139,6 +140,7 @@ export class RealtimeGlue {
       client: this.client,
       replicate: [...DEFAULT_REPLICATED, ...options.replicate],
       findPlayerCharacter,
+      findLocalPlayerCharacter,
       currentLevel,
       playerPrefab: options.playerPrefab,
       spawnRemote: options.spawnRemote,
@@ -253,14 +255,15 @@ export function realtimeGlueOf(world: World): RealtimeGlue | undefined {
   return glues.get(world);
 }
 
-/** §11.1: the first Entity (lowest id) with `playerInput` and `transform`, or null. */
+/** §11.1 (M20 §9.1): Local Player slot 0's Player Character when it has a `transform`, or null. */
 export function findPlayerCharacter(world: World): EntityId | null {
-  let found: EntityId | null = null;
-  for (const entity of world.entities) {
-    if (entity.playerInput === undefined || entity.transform === undefined) continue;
-    if (found === null || entity.id < found) found = entity.id;
-  }
-  return found;
+  return findLocalPlayerCharacter(world, 0);
+}
+
+/** M20 §11.5: Local Player `slot`'s Player Character when it has a `transform`, or null. */
+export function findLocalPlayerCharacter(world: World, slot: number): EntityId | null {
+  const id = localPlayerCharacter(world, slot);
+  return id !== null && world.get(id)?.transform !== undefined ? id : null;
 }
 
 /** §11.1: Corrections move the owned Entity through the physics teleport, keeping its velocity. */
