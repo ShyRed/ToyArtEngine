@@ -6,7 +6,8 @@ WLD-04, WLD-05). The binding API contract is
 [docs/architecture/m04-runtime-api.md §3 and §10](../../docs/architecture/m04-runtime-api.md#3-the-document-model-toyartassets-ast-07-wld-04-wld-05);
 the import tool that writes the manifests is described in §11 and lives in `tools/assets/`.
 
-Status: M04, with audio Assets and manifest format 2 from M14. Data Documents (envelope, formats, normalization, canonical JSON, canonical
+Status: M04, with audio Assets and manifest format 2 from M14 and `midi` Assets and manifest
+format 3 from M15. Data Documents (envelope, formats, normalization, canonical JSON, canonical
 MessagePack, migrations, loading), Asset IDs and Asset Sidecars, the Asset Manifest with
 dependencies and usages, the registry Resource `assets` with ref-counted handles, preloads with
 progress, budgets and hot reload, HTTP and file sources, and the Vite content plugin.
@@ -15,7 +16,8 @@ progress, budgets and hot reload, HTTP and file sources, and the Vite content pl
 
 - **Asset IDs.** `<prefix>.<kebab-name>` with a prefix per type: `mesh.`, `texture.`, `level.`,
   `prefab.`, `anim.` (Animation Graph), `data.` (other registered documents), `table.` (Data
-  Tables), `recipe.` (Recipes) and `audio.` (sounds and music, M14). `asset(id)` validates
+  Tables), `recipe.` (Recipes), `audio.` (sounds and music, M14) and `midi.` (Standard MIDI
+  Files, M15). `asset(id)` validates
   the form (TAE7002); `assetIdFromFile` derives an ID from a file name; `checkSupportedFile` rejects
   FBX, OBJ, DAE, 3DS, BLEND, MAX, STL, PLY and USD with step-by-step glTF conversion text (TAE7010).
   No API takes a file path or URL for an Asset (ADR 0045).
@@ -32,8 +34,8 @@ progress, budgets and hot reload, HTTP and file sources, and the Vite content pl
   `assetSidecarFormat` (`<file>.asset.json`: a binary source's Asset ID, aliases, import settings).
   Both are created by `deno task assets:import`. Never edit the manifest by hand; in a sidecar, write
   `aliases` (a deliberate rename) and `import` (import settings) by hand, but never change `asset`.
-  The manifest is at format version 2 (M14): version 1 manifests migrate unchanged (fixture in
-  `testdata/`).
+  The manifest is at format version 3 (M15, adds the `midi` type): version 1 and 2 manifests
+  migrate unchanged (`assetManifestV1ToV2`, `assetManifestV2ToV3`, fixtures in `testdata/`).
 - **Audio Assets (M14 §4.2, ADR 0094).** Type `audio`, sources `.ogg`, `.mp3` and `.wav`. Files
   with the same folder and stem are one Asset: the first by preference (OGG, MP3, WAV) is `file`,
   the others are `alternates` (`AudioAlternate`: file, hash, size, mime). `meta` is `AudioMeta`
@@ -45,6 +47,12 @@ progress, budgets and hot reload, HTTP and file sources, and the Vite content pl
   `selectFile(entry)`; the registry fetches that file and verifies its own hash. The `audio` loader
   itself lives in `@toyart/audio`. Authoring rules and the `import.audio` fields:
   `docs/art-style/asset-authoring.md#audio`; playback: `docs/audio.md`.
+- **MIDI Assets (M15 §8.1).** Type `midi`, sources `.mid` and `.midi`, copied byte for byte to
+  `imported/<asset-id>.<ext>`. The sidecar holds the Asset ID and `aliases` only: `midi` Assets
+  have no import settings, no `meta` and no `alternates`. The importer checks the header (`MThd` of
+  length 6, format 0 or 1, a ticks-per-quarter-note division, at least one complete `MTrk` chunk,
+  at most 1 MiB) and fails with TAE7115 otherwise; the runtime parses the file on first play. The
+  `midi` loader and the parser live in `@toyart/audio`.
 - **Registry** (Resource `assets`, `createAssetsPlugin(options)`): `acquire(id)` returns a counted
   `AssetHandle` (`release()`; at zero the value is disposed at the end of the Frame unless
   re-acquired), `preload(ids, { onProgress })` returns an `AssetGroup` and reports `LoadProgress`,
@@ -94,7 +102,9 @@ toy.release();
 
 `deno task assets:import` (`tools/assets/import.ts`, never imported by a package) imports every
 Project's Content Folder: meshes to Meshopt GLB, PNG to KTX2, audio copied byte for byte with its
-headers read (WAV PCM 16/24-bit and float 32, OGG Vorbis and Opus, MP3; TAE7111-TAE7114),
+headers read (WAV PCM 16/24-bit and float 32, OGG Vorbis and Opus, MP3; TAE7111-TAE7114), MIDI
+copied after a header check (TAE7115; generated tunes and test fixtures are written with the
+Standard MIDI File writer `tools/assets/toys/midi_encode.ts`),
 documents checked, sidecars created, the manifest written; a second run changes no byte, and `deno task assets:check` fails CI on any
 difference or broken cross-document reference. Decision (ADR 0046): **WASM encoders through Deno,
 no native binaries**: `@gltf-transform/core` and `@gltf-transform/extensions` 4.5.1, `meshoptimizer`

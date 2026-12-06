@@ -121,7 +121,7 @@ export async function modelSyncSetup(
   };
   const manifest: AssetManifestDocument = {
     type: "assetManifest",
-    formatVersion: 2,
+    formatVersion: 3,
     importer: 1,
     assets: entries,
   };

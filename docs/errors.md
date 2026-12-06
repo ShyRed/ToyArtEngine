@@ -1280,6 +1280,14 @@ tween(world, toy, "mesh.offset.rotationDeg.y", { by: 90, duration: 1 }); // Afte
 - Factory: `assetsErrors.invalidAudioImportSettings` in `@toyart/assets`
 - Raised by: `deno task assets:import` / `assets:check` for a sidecar whose `import.audio` has unknown keys, values out of range or inconsistent loop points (end not after start, bar positions without `bpm`); every problem listed
 
+<a id="tae7115"></a>
+
+## TAE7115 Unreadable or unsupported MIDI file
+
+- Level: error (thrown)
+- Factory: `audioImportErrors.unreadableMidiFile` in `packages/assets/src/audio_import_errors.ts`
+- Raised by: `deno task assets:import` / `assets:check` for a `.mid` or `.midi` source whose header is not a Standard MIDI File of format 0 or 1 (`MThd` of length 6, a ticks-per-quarter-note division, at least one complete `MTrk` chunk) or that is larger than 1 MiB; the full parse happens at runtime (TAE9811)
+
 <a id="tae7201"></a>
 
 ## TAE7201 Invalid document

@@ -269,7 +269,7 @@ function gameWithTables(
   });
   const manifest = (hash: string) => ({
     type: "assetManifest" as const,
-    formatVersion: 2 as const,
+    formatVersion: 3 as const,
     importer: 1,
     assets: {
       "data.strings-de": entry("strings/de.strings.json", hash),

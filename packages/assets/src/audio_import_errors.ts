@@ -1,6 +1,6 @@
 /**
- * The audio import errors (TAE7111..TAE7114, M14 §4.3): a second catalog of the assets package,
- * raised only by `deno task assets:import` (`tools/assets/import_audio.ts`, `sidecars.ts`). It is
+ * The audio and MIDI import errors (TAE7111..TAE7115, M14 §4.3, M15 §8.1): a second catalog of the assets package,
+ * raised only by `deno task assets:import` (`tools/assets/import_audio.ts`, `import_midi.ts`, `sidecars.ts`). It is
  * a module of its own, imported by path, so its texts never reach a Game's eager chunks with the
  * registry's `assetsErrors`. Docs: docs/errors.md.
  *
@@ -51,6 +51,16 @@ export const audioImportErrorTemplates = {
     why: () =>
       "import.audio holds the playback settings of the sound (bus, loop points, tempo, jitter, voices, priority, caption) within their ranges.",
     fix: () => "Fix each listed setting (docs/architecture/m14-runtime-api.md §4.2).",
+  }),
+  unreadableMidiFile: errorTemplate<{ file: string; reason: string }>()({
+    code: "TAE7115",
+    title: "Unreadable or unsupported MIDI file",
+    level: "error",
+    what: (p) => `"${p.file}" is not a supported MIDI file: ${p.reason}.`,
+    why: () =>
+      "MIDI files are copied as they are and parsed when they first play, so the importer checks the header: a Standard MIDI File of format 0 or 1 with a ticks-per-quarter-note division and at least one track.",
+    fix: () =>
+      "Re-export the tune as a Standard MIDI File, format 0 or 1, with PPQ timing (not SMPTE), from your sequencer.",
   }),
 } as const;
 

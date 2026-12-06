@@ -1,6 +1,6 @@
 /**
- * The import of one Project content folder (M04 §11.2, M14 §4.3): scan, sidecars, skip unchanged, meshes,
- * textures, audio, documents, manifest, hashes. With `check` nothing is written: every Asset is re-encoded
+ * The import of one Project content folder (M04 §11.2, M14 §4.3, M15 §8.1): scan, sidecars, skip
+ * unchanged, meshes, textures, audio, MIDI, documents, manifest, hashes. With `check` nothing is written: every Asset is re-encoded
  * in memory and every file that would change is reported (TAE7105).
  *
  * @module
@@ -37,6 +37,7 @@ import {
 } from "./import_audio.ts";
 import { type DocumentSource, importDocuments } from "./import_documents.ts";
 import { importMesh, resolveMeshSettings } from "./import_mesh.ts";
+import { importMidi } from "./import_midi.ts";
 import { importTexture, resolveTextureSettings } from "./import_texture.ts";
 import { buildManifest, manifestText, parseManifest, reusableEntry } from "./manifest_writer.ts";
 import type { FoundProject } from "./projects.ts";
@@ -178,6 +179,22 @@ async function importAudioAsset(
     : { ...result.entry, aliases: [...sidecar.aliases] };
 }
 
+/** Imports one MIDI Asset (a header-checked copy, M15 §8.1); returns its entry or null on error. */
+async function importMidiAsset(
+  state: RunState,
+  assignment: SidecarAssignment,
+  bytes: Uint8Array,
+): Promise<AssetManifestEntry | null> {
+  const { sidecar, source } = assignment;
+  const result = await importMidi({ id: sidecar.asset, file: source.file, bytes });
+  state.errors.push(...result.errors);
+  for (const write of result.writes) await planWrite(state, write.file, write.bytes);
+  if (result.entry === null) return null;
+  return sidecar.aliases === undefined
+    ? result.entry
+    : { ...result.entry, aliases: [...sidecar.aliases] };
+}
+
 /** Reads the previous manifest, or null when there is none (an invalid one is an error). */
 async function readPreviousManifest(state: RunState): Promise<AssetManifestDocument | null> {
   const bytes = await readFileOrNull(new URL(MANIFEST_FILE, state.root));
@@ -254,9 +271,12 @@ export async function importProject(
   const entries: Record<string, AssetManifestEntry> = {};
   for (const assignment of plan.assignments) {
     const group = audioGroups.get(assignment.source.file);
+    const bytes = bytesOf.get(assignment.source.file)!;
     const entry = group !== undefined
       ? await importAudioAsset(state, assignment, group, bytesOf)
-      : await importBinary(state, assignment, bytesOf.get(assignment.source.file)!, previous);
+      : assignment.source.type === "midi"
+      ? await importMidiAsset(state, assignment, bytes)
+      : await importBinary(state, assignment, bytes, previous);
     if (entry !== null) entries[assignment.sidecar.asset] = entry;
   }
   const documentSources: DocumentSource[] = await Promise.all(documents.map(async (file) => ({

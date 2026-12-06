@@ -52,7 +52,7 @@ Deno.test("the format registry: duplicates TAE7203, unknown types TAE7012, sorte
 Deno.test("the assets formats: versions, suffixes and the sidecar file name", () => {
   assertEquals(
     [assetManifestFormat.formatVersion, assetManifestFormat.fileSuffix],
-    [2, "assets.manifest.json"],
+    [3, "assets.manifest.json"],
   );
   assertEquals([assetSidecarFormat.formatVersion, assetSidecarFormat.fileSuffix], [
     1,

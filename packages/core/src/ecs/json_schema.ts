@@ -199,7 +199,7 @@ function stringRules(def: Extract<FieldDef, { kind: "string" }>): JsonSchema {
   if (def.format === "assetId") {
     const type = def.assetType ?? "";
     const prefix = type === ""
-      ? "(mesh|texture|level|prefab|anim|data|table|recipe|audio)"
+      ? "(mesh|texture|level|prefab|anim|data|table|recipe|audio|midi)"
       : (Object.hasOwn(ASSET_PREFIXES, type) ? ASSET_PREFIXES[type] : type);
     rules.pattern = emptyOr(`${prefix}\\.${ASSET_NAME}`);
   }

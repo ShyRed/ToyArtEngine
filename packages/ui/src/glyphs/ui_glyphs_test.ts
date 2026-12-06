@@ -58,7 +58,7 @@ function feltSet(label: string): string {
 function gameWithSet(files: Map<string, string>) {
   const manifest = (hash: string) => ({
     type: "assetManifest" as const,
-    formatVersion: 2 as const,
+    formatVersion: 3 as const,
     importer: 1,
     assets: {
       "data.glyphs-felt": {

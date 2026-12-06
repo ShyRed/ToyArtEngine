@@ -37,7 +37,7 @@ export interface LiveDocument {
 
 /** An empty manifest. */
 export function emptyManifest(): AssetManifestDocument {
-  return { type: "assetManifest", formatVersion: 2, importer: 0, assets: {} };
+  return { type: "assetManifest", formatVersion: 3, importer: 0, assets: {} };
 }
 
 /** The committed `assets.manifest.json` under `rootDir` (an empty manifest when absent). */
@@ -208,5 +208,5 @@ export function mergeLiveManifest(
   const assets: Record<AssetId, AssetManifestEntry> = {};
   for (const id of Object.keys(merged).sort()) assets[id] = merged[id];
   const { $schema: _schema, ...envelope } = committed;
-  return { ...envelope, type: "assetManifest", formatVersion: 2, assets };
+  return { ...envelope, type: "assetManifest", formatVersion: 3, assets };
 }
