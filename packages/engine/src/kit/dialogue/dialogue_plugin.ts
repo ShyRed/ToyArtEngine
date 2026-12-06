@@ -1,23 +1,87 @@
 /**
- * Plugin "kitDialogue" (M16 contract §13): Dialogue: speakers, speech bubbles, the choice Screen and ChooseDialogue online.
- *
- * Seeded with the feature's Components and events; stream B adds its Resources and Systems
- * (System names `kitDialogue.<name>`).
+ * Plugin "kitDialogue" (M16 contract §13): registers the `dialogue` document format, and its
+ * System `kitDialogue.run` (preTick) emits the queued `dialogueStarted`/`dialogueEnded` events,
+ * starts the dialogue of a `dialogueSpeaker` on `interacted` (for that slot; a slot with an open
+ * dialogue ignores it) and drives the Tick-timed lines and the slot's `interact`/`menuConfirm`.
  *
  * @module
  */
 
-import { definePlugin, type Plugin } from "@toyart/core";
+import { defineSystem, type EventReader, type Plugin, type World } from "@toyart/core";
+import { definePlugin } from "@toyart/core";
 import { DialogueSpeaker } from "../kit_components.ts";
 import { DialogueEnded, DialogueStarted } from "../kit_events.ts";
 import type { ResolvedKitOptions } from "../kit_options.ts";
+import { hasResource } from "../npc/npc_world.ts";
+import { dialogueFormat } from "./dialogue_format.ts";
+import { dialogueStoreOf, startDialogue } from "./dialogue_runtime.ts";
 
 /** Plugin "kitDialogue": Dialogue: speakers, speech bubbles, the choice Screen and ChooseDialogue online. */
 export function createDialoguePlugin(_options: ResolvedKitOptions): Plugin {
+  const interactedReaders = new WeakMap<World, EventReader<"interacted"> | null>();
+  const readerOf = (world: World): EventReader<"interacted"> | null => {
+    if (!interactedReaders.has(world)) {
+      const registered = world.registry.events().some((event) => event.name === "interacted");
+      interactedReaders.set(world, registered ? world.events.reader("interacted") : null);
+    }
+    return interactedReaders.get(world)!;
+  };
   return definePlugin({
     name: "kitDialogue",
     doc: "Dialogue: speakers, speech bubbles, the choice Screen and ChooseDialogue online.",
     components: [DialogueSpeaker],
     events: [DialogueStarted, DialogueEnded],
+    systems: {
+      run: defineSystem({
+        phase: "preTick",
+        doc:
+          "Starts dialogues of speakers on interacted, times choice-less lines and emits the dialogue events (M16 §13.2).",
+        run(world, ctx) {
+          const store = dialogueStoreOf(world);
+          const interacted = readerOf(world)?.read() ?? [];
+          for (const event of interacted) {
+            if (event.entity === null) continue;
+            const speaker = world.get(event.entity)?.dialogueSpeaker;
+            if (speaker === undefined || speaker.dialogue === "") continue;
+            if (store.sessions.has(event.slot)) continue;
+            startDialogue(world, speaker.dialogue as never, {
+              speaker: event.entity,
+              slot: event.slot,
+            }).catch((error) => ctx.log.error(error));
+          }
+          const players = hasResource(world, "localPlayers")
+            ? world.resource("localPlayers")
+            : null;
+          for (const session of [...store.open.values()]) {
+            const input = players?.input(session.slot) ?? null;
+            const pressed = input !== null &&
+              (input.pressed("interact") || input.pressed("menuConfirm"));
+            session.tick(pressed);
+          }
+          const events = store.events.splice(0);
+          for (const event of events) {
+            if (event.kind === "dialogueStarted") {
+              ctx.events.emit("dialogueStarted", {
+                dialogue: event.dialogue,
+                speaker: event.speaker as never,
+                slot: event.slot,
+              });
+            } else {
+              ctx.events.emit("dialogueEnded", {
+                dialogue: event.dialogue,
+                speaker: event.speaker as never,
+                slot: event.slot,
+                node: event.node,
+              });
+            }
+          }
+        },
+      }),
+    },
+    setup(world) {
+      if (!hasResource(world, "assets")) return;
+      const formats = world.resource("assets").formats;
+      if (!formats.has(dialogueFormat.type)) formats.register(dialogueFormat);
+    },
   });
 }

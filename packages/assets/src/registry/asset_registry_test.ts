@@ -129,10 +129,12 @@ Deno.test("registerLoader: TAE7006 for a type that has a loader (documents inclu
     "animationGraph",
     "data",
     "dataTable",
+    "dialogue",
     "level",
     "mesh",
     "prefab",
     "recipe",
+    "worldTransformation",
   ]);
 });
 

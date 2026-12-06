@@ -7,8 +7,11 @@
 import type { AssetTypeName } from "@toyart/core";
 import { assetsErrors } from "./assets_errors.ts";
 
-/** The asset types the registry knows (core's names). */
-export type AssetType = AssetTypeName;
+/**
+ * The asset types the registry knows: core's names plus the M16 document types `dialogue` and
+ * `worldTransformation` (§13.1, §15.1). The union stays valid once core's `AssetTypeName` lists them.
+ */
+export type AssetType = AssetTypeName | "dialogue" | "worldTransformation";
 
 /** Every asset type, in a fixed order. */
 export const ASSET_TYPES: readonly AssetType[] = Object.freeze([
@@ -22,6 +25,8 @@ export const ASSET_TYPES: readonly AssetType[] = Object.freeze([
   "recipe",
   "audio",
   "midi",
+  "dialogue",
+  "worldTransformation",
 ]);
 
 /** ID prefix per type. */
@@ -36,6 +41,8 @@ export const ASSET_ID_PREFIX: Readonly<Record<AssetType, string>> = Object.freez
   recipe: "recipe",
   audio: "audio",
   midi: "midi",
+  dialogue: "dialogue",
+  worldTransformation: "transformation",
 });
 
 /** Source extensions the importer accepts per type (lower case); `data` uses registered fileSuffix values. */
@@ -50,6 +57,8 @@ export const ASSET_EXTENSIONS: Readonly<Record<AssetType, readonly string[]>> = 
   recipe: [".recipe.json"],
   audio: [".ogg", ".mp3", ".wav"],
   midi: [".mid", ".midi"],
+  dialogue: [".dialogue.json"],
+  worldTransformation: [".transformation.json"],
 });
 
 /** An Asset ID: "<prefix>.<name>", name = kebab ([a-z0-9]+(-[a-z0-9]+)*), total <= 96. */
@@ -57,7 +66,7 @@ export type AssetId = string;
 
 /** The Asset ID rule (the length limit of 96 is checked by {@link isAssetId}). */
 export const ASSET_ID_PATTERN: RegExp =
-  /^(mesh|texture|level|prefab|anim|data|table|recipe|audio|midi)\.[a-z0-9]+(-[a-z0-9]+)*$/;
+  /^(mesh|texture|level|prefab|anim|data|table|recipe|audio|midi|dialogue|transformation)\.[a-z0-9]+(-[a-z0-9]+)*$/;
 
 /** Longest Asset ID. */
 const MAX_ASSET_ID_LENGTH = 96;
