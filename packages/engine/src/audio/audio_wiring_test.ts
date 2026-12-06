@@ -16,7 +16,7 @@ import { resolveGameAudioOptions } from "../resolve_options.ts";
 import { loadAudioLazy } from "./audio_lazy_types.ts";
 import { AudioGlue } from "./audio_wiring.ts";
 import { defineProject } from "../project.ts";
-import type { SfxPreset } from "@toyart/procgen";
+import type { MusicScore, MusicStyle, SfxPreset, ToyInstrument } from "@toyart/procgen";
 
 function preset(name: string): SfxPreset {
   return {
@@ -83,6 +83,26 @@ Deno.test("project sfxPresets come before createGame's", () => {
   assertEquals(resolved.maxVoices, 8);
   assertEquals(resolveGameAudioOptions({ project, audio: false }), false);
   assertEquals(resolveGameAudioOptions({}), {});
+});
+
+Deno.test("project music styles, instruments and scores come before createGame's", () => {
+  const style = (name: string) => ({ name }) as unknown as MusicStyle;
+  const project = defineProject({
+    name: "songs",
+    projectUrl: import.meta.url,
+    musicStyles: [style("hum")],
+    musicInstruments: [{ name: "bell" } as unknown as ToyInstrument],
+    musicScores: [{ name: "theme" } as unknown as MusicScore],
+  });
+  const resolved = resolveGameAudioOptions({
+    project,
+    audio: { musicStyles: [style("whistle")] },
+  });
+  assert(resolved !== false);
+  assertEquals(resolved.musicStyles?.map((s) => s.name), ["hum", "whistle"]);
+  assertEquals(resolved.musicInstruments?.map((i) => i.name), ["bell"]);
+  assertEquals(resolved.musicScores?.map((s) => s.name), ["theme"]);
+  assertEquals(resolved.sfxPresets, undefined);
 });
 
 /**

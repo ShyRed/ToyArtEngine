@@ -55,6 +55,14 @@ export type {
 } from "./src/audio_api.ts";
 export type { MusicStats } from "./src/audio_types.ts";
 export { createMusicTime, MUSIC_TIME_RESOURCE, type MusicTime } from "./src/music/music_time.ts";
+export {
+  MusicBeat,
+  type MusicEventSink,
+  MusicSectionChanged,
+  type MusicTimeAudio,
+  MusicTimeEmitter,
+} from "./src/music/music_time_system.ts";
+export type { MusicChangeRecord, MusicNoteRecord } from "./src/music/music_stats.ts";
 export type { MidiNote, MidiScoreOptions, MidiSong, MidiTempo } from "./src/midi/midi_types.ts";
 export type {
   DrumPiece,
@@ -128,7 +136,11 @@ export {
 export type { MidiClip } from "./src/assets/midi_clip.ts";
 export { createMidiLoader, type MidiAssetLoader } from "./src/assets/midi_loader.ts";
 export { AudioLifecycle, browserLifecycleEnvironment } from "./src/lifecycle/audio_lifecycle.ts";
-export { AudioFacade, type AudioResource } from "./src/lifecycle/audio_facade.ts";
+export {
+  AudioFacade,
+  type AudioResource,
+  type MusicRecordListeners,
+} from "./src/lifecycle/audio_facade.ts";
 export {
   AUDIO_SYSTEM_LABEL,
   type AudioPluginSettings,

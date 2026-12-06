@@ -47,7 +47,7 @@ Deno.test("the hello Level spawns the §13 Entities", async () => {
 // world.spatialIndex (M10 §7.2), engine.kitColliders (M11 §12.4), engine.criticalHold and
 // engine.criticalContent (M12 §13.1, §13.4), engine.audioImpacts, audio.sources and audio.frame
 // (M14 §16.3; the audio Plugin runs headless, engine.audioListener and engine.audioCues are browser
-// only): the M04 §14.2 table (the M03 §11.1 table plus engine.levelPortals
+// only), audio.musicTime (M15 §11.2, headless it keeps musicTime silent): the M04 §14.2 table (the M03 §11.1 table plus engine.levelPortals
 // and animation.animator) plus ui.navigation, ui.flush and engine.settingsSave, without the browser
 // rows (render.*, engine.overlay). The table's sandboxReference.scheduledBursts
 // row belongs to the sandboxReference Plugin (stream Q), which this Game does not register;
@@ -59,7 +59,8 @@ Deno.test("headless printSystems() matches the M05 §16.2 table", () => {
     [
       "phase       #   system                     plugin     after / before",
       "input       1   input.poll                 input",
-      "input       2   ui.navigation              ui         after input.poll",
+      "input       2   audio.musicTime            audio",
+      "input       3   ui.navigation              ui         after input.poll",
       "preTick     1   engine.recenter            engine     before input.latch",
       "preTick     2   input.latch                input",
       "tick        1   engine.cameraControl       engine",

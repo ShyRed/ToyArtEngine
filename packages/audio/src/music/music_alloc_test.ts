@@ -5,7 +5,7 @@
  *
  * The per-Frame music work with a score playing: the per-Frame update (renderer pump and a
  * scheduler pass with nothing due), the Music Clock's `running`, the `musicTime` write, the
- * next-beat lookup, and the layer plan on a boundary without changes. The clock stays put between
+ * next-beat lookup, the `audio.musicTime` System's update with no beat heard, and the layer plan on a boundary without changes. The clock stays put between
  * iterations: moving it would schedule notes, and starting a note creates its source node.
  *
  * @module
@@ -18,6 +18,7 @@ import { createAudioRuntime } from "../runtime/audio_runtime.ts";
 import { stubSources } from "../runtime/runtime_test_support.ts";
 import { LayerPlan } from "./layer_plan.ts";
 import { createMusicTime } from "./music_time.ts";
+import { type MusicEventSink, MusicTimeEmitter } from "./music_time_system.ts";
 import type { TimelineBeat } from "./music_timeline.ts";
 import {
   fakeProcgenMusic,
@@ -66,7 +67,12 @@ Deno.test({
     const clock = runtime.music.clock;
     const plan = new LayerPlan(TEST_LAYERS, 0.5, new Map(), 0);
     const overrides = new Map<string, boolean>();
-    const state = { beats: 0, changed: 0 };
+    const state = { beats: 0, changed: 0, emitted: 0 };
+    const emitter = new MusicTimeEmitter();
+    const emitterTime = createMusicTime();
+    const audio = { runtime, music: { intensity: 0.5 } };
+    const events: MusicEventSink = { emit: () => state.emitted++ };
+    emitter.update(emitterTime, audio, events);
     // One gate per call site: in a Game each runs from its own System (`audio.frame`,
     // `audio.musicTime`), so V8 inlines and optimizes them separately.
     const gates: readonly (readonly [string, () => void])[] = [
@@ -78,6 +84,9 @@ Deno.test({
       // `clock.beat` is not gated: returning a fresh fractional number to a caller that does not
       // inline the getter boxes it (a V8 call-boundary cost); the engine reads the beat through
       // `readMusicTime`, which writes fields in place.
+      ["audio.musicTime with no beat heard since the last Frame", () => {
+        emitter.update(emitterTime, audio, events);
+      }],
       ["clock.running", () => {
         if (clock.running) state.beats++;
       }],
@@ -94,5 +103,6 @@ Deno.test({
     }
     assert(musicTime.playing, "musicTime describes the score");
     assert(state.changed === 0, "no layer changes");
+    assert(emitterTime.playing, "the System's snapshot describes the score");
   },
 });

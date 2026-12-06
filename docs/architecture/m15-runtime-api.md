@@ -53,29 +53,29 @@ How to read the signatures: same rules as M01–M14 (code blocks are the public 
 
 ## 0. Decisions at a glance
 
-| Question          | Decision                                                                                                                                                                                       |
-| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Score model       | `MusicScore`: tempo, beats per bar, Music Layers (name, intensity threshold, gain) and Music Sections (bars, `next`, per-layer stem Asset or note list); one model for stems, songs and MIDI    |
-| Where types live  | Score, note, style and instrument **types** in `@toyart/procgen` (`export type`); audio re-exports them (audio imports procgen, never the reverse)                                              |
-| Sequencer         | `@toyart/procgen/music` (lazy, pure, worker-safe): `generateSong(style, seed, overrides)` returns a `MusicSong`, which is a `MusicScore` plus key, scale, chords and motif                       |
-| Styles            | `MusicStyle` data; shipped `cozy-village` (Diorama) and `bouncy-meadow` (Storybook), the Audio Feel `musicStyle` values of the two Style Presets                                               |
-| Seeds             | `musicAreaSeed(worldSeed, area)`; same style + seed + overrides = same note list (hash pinned); a new area keeps tempo and key and varies the motif                                             |
-| Instruments       | `ToyInstrument`: a pitched SFX Preset with base note and range, or a drum kit of SFX Presets; 11 shipped (music box, xylophone, marimba, glockenspiel, toy piano, kazoo, flute, pluck, bass, pad, felt drums) |
-| Note rendering    | Each pitched instrument renders one buffer per 3-semitone pitch zone at 24 kHz through the M14 SFX render path (offline worklet or main-thread fallback); notes play the nearest zone with `playbackRate` (ADR 0097) |
-| New SFX wave      | `pluck` (Karplus-Strong) in the SFX DSP for plucked strings and bass; shipped SFX Preset hashes do not change                                                                                   |
-| Scheduling        | Main-thread lookahead scheduler: every Frame and every 25 ms, notes and stem starts within 0.3 s are scheduled with `start(when)`; 32 note slots (16 on Quality `low`), oldest stolen          |
-| Layers            | Active when the override says so, else when intensity ≥ threshold; evaluated on bar boundaries only; equal-power fade 2 bars in, 1 bar out; a layer stays on ≥ 2 bars                          |
-| Sections          | `setSection` switches at the next bar boundary; a section ends into `next` (default itself; null ends the score)                                                                               |
-| Music Clock       | Tempo map from the score (or a track's `import.audio` bpm) anchored on the audio clock; beats counted from the score start; position read at the heard time (output latency compensated)       |
-| Gameplay clock    | `musicTime` Resource written once per Frame in phase `input`; `musicBeat` and `musicSection` events for beats heard since the last Frame                                                        |
-| Beat listeners    | `music.clock.onBeat`/`onSection` called from a timer aimed at the heard time (`getOutputTimestamp`), each beat once and in order, with `lateMs` (ADR 0099)                                     |
-| MIDI              | Asset type `midi` (`.mid`, `.midi`, sidecar, no import settings); eager loader keeps bytes; lazy `parseMidi` (SMF format 0/1, PPQ) and `midiToScore` (GM programs → Toy Instruments)          |
-| GM mapping        | `gmProgramInstrument(program)` (table of 128) and `gmDrumPiece(key)`; channel 10 is the felt drum kit                                                                                          |
-| Music API         | `game.audio.music` gains `playScore`, `playStyle`, `playMidi`, `prepare`, `defineScore`, `defineStyle`, `defineInstrument`, `intensity`, `setSection`, `setLayer`, `layers()`, `clock`        |
-| Music Zones       | `musicZone` Component (box or sphere around the Listener) that plays a style area, a MIDI Asset, a track or a score and sets intensity; highest priority wins                                  |
-| Manifest          | Asset Manifest format v3 (adds the `midi` type) with an identity migration and fixture                                                                                                         |
-| Errors            | TAE9810–9813 audio, TAE7960–7962 procgen music, TAE7115 MIDI import                                                                                                                             |
-| Sandbox           | Level `level.music-box` (`?level=musicBox`): meadow, village and shop Music Zones, a panel with an intensity slider, style, section and stems/procedural switches and a MIDI file picker        |
+| Question         | Decision                                                                                                                                                                                                             |
+| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Score model      | `MusicScore`: tempo, beats per bar, Music Layers (name, intensity threshold, gain) and Music Sections (bars, `next`, per-layer stem Asset or note list); one model for stems, songs and MIDI                         |
+| Where types live | Score, note, style and instrument **types** in `@toyart/procgen` (`export type`); audio re-exports them (audio imports procgen, never the reverse)                                                                   |
+| Sequencer        | `@toyart/procgen/music` (lazy, pure, worker-safe): `generateSong(style, seed, overrides)` returns a `MusicSong`, which is a `MusicScore` plus key, scale, chords and motif                                           |
+| Styles           | `MusicStyle` data; shipped `cozy-village` (Diorama) and `bouncy-meadow` (Storybook), the Audio Feel `musicStyle` values of the two Style Presets                                                                     |
+| Seeds            | `musicAreaSeed(worldSeed, area)`; same style + seed + overrides = same note list (hash pinned); a new area keeps tempo and key and varies the motif                                                                  |
+| Instruments      | `ToyInstrument`: a pitched SFX Preset with base note and range, or a drum kit of SFX Presets; 11 shipped (music box, xylophone, marimba, glockenspiel, toy piano, kazoo, flute, pluck, bass, pad, felt drums)        |
+| Note rendering   | Each pitched instrument renders one buffer per 3-semitone pitch zone at 24 kHz through the M14 SFX render path (offline worklet or main-thread fallback); notes play the nearest zone with `playbackRate` (ADR 0097) |
+| New SFX wave     | `pluck` (Karplus-Strong) in the SFX DSP for plucked strings and bass; shipped SFX Preset hashes do not change                                                                                                        |
+| Scheduling       | Main-thread lookahead scheduler: every Frame and every 25 ms, notes and stem starts within 0.3 s are scheduled with `start(when)`; 32 note slots (16 on Quality `low`), oldest stolen                                |
+| Layers           | Active when the override says so, else when intensity ≥ threshold; evaluated on bar boundaries only; equal-power fade 2 bars in, 1 bar out; a layer stays on ≥ 2 bars                                                |
+| Sections         | `setSection` switches at the next bar boundary; a section ends into `next` (default itself; null ends the score)                                                                                                     |
+| Music Clock      | Tempo map from the score (or a track's `import.audio` bpm) anchored on the audio clock; beats counted from the score start; position read at the heard time (output latency compensated)                             |
+| Gameplay clock   | `musicTime` Resource written once per Frame in phase `input`; `musicBeat` and `musicSection` events for beats heard since the last Frame                                                                             |
+| Beat listeners   | `music.clock.onBeat`/`onSection` called from a timer aimed at the heard time (`getOutputTimestamp`), each beat once and in order, with `lateMs` (ADR 0099)                                                           |
+| MIDI             | Asset type `midi` (`.mid`, `.midi`, sidecar, no import settings); eager loader keeps bytes; lazy `parseMidi` (SMF format 0/1, PPQ) and `midiToScore` (GM programs → Toy Instruments)                                 |
+| GM mapping       | `gmProgramInstrument(program)` (table of 128) and `gmDrumPiece(key)`; channel 10 is the felt drum kit                                                                                                                |
+| Music API        | `game.audio.music` gains `playScore`, `playStyle`, `playMidi`, `prepare`, `defineScore`, `defineStyle`, `defineInstrument`, `intensity`, `setSection`, `setLayer`, `layers()`, `clock`                               |
+| Music Zones      | `musicZone` Component (box or sphere around the Listener) that plays a style area, a MIDI Asset, a track or a score and sets intensity; highest priority wins                                                        |
+| Manifest         | Asset Manifest format v3 (adds the `midi` type) with an identity migration and fixture                                                                                                                               |
+| Errors           | TAE9810–9813 audio, TAE7960–7962 procgen music, TAE7115 MIDI import                                                                                                                                                  |
+| Sandbox          | Level `level.music-box` (`?level=musicBox`): meadow, village and shop Music Zones, a panel with an intensity slider, style, section and stems/procedural switches and a MIDI file picker                             |
 
 ### 0.1 Checks the design rests on
 
@@ -353,7 +353,12 @@ layers in their own scores.
 /** Beats ↔ audio-clock seconds for one piece of music. */
 export class MusicClock {
   /** `startS`: audio time of beat 0. `tempoChanges` sorted; beat 0 uses `bpm`. */
-  constructor(startS: number, bpm: number, beatsPerBar: number, tempoChanges?: readonly MusicTempoChange[]);
+  constructor(
+    startS: number,
+    bpm: number,
+    beatsPerBar: number,
+    tempoChanges?: readonly MusicTempoChange[],
+  );
   readonly startS: number;
   readonly beatsPerBar: number;
   /** Tempo at a beat. */
@@ -612,19 +617,19 @@ export type ToyInstrument = PitchedToyInstrument | DrumToyInstrument;
 Shipped `TOY_INSTRUMENTS` (audio-style.md instrumentation; numbers are A's to tune by ear, the
 voice types are binding):
 
-| Name           | Voice                                                             | Base, range      | Sustain |
-| -------------- | ----------------------------------------------------------------- | ---------------- | ------- |
-| `musicBox`     | `fm` (ratio 3.5–7, fast decay)                                    | C6 (84), 72–96   | no      |
-| `xylophone`    | `modal` (1, 3.93, 9.0), short decay                               | C5 (72), 60–96   | no      |
-| `marimba`      | `modal` (1, 4, 9.9), longer decay                                 | C4 (60), 45–84   | no      |
-| `glockenspiel` | `fm` or `modal` (1, 2.76, 5.4), bright                            | C6 (84), 72–96   | no      |
-| `toyPiano`     | `modal` (1, 6.27, 17.55), metallic tine                           | C5 (72), 55–91   | no      |
-| `kazoo`        | `kazoo` (formant ~1.1 kHz)                                        | C4 (60), 48–79   | yes     |
-| `flute`        | sine + band-passed `pinkNoise` breath                             | C5 (72), 60–96   | yes     |
-| `pluck`        | `pluck` (Karplus-Strong), ukulele and pizzicato                   | C4 (60), 40–76   | no      |
-| `bass`         | `pluck` + sine sub one octave down                                | C3 (48), 28–60   | no      |
-| `pad`          | two detuned `saw` layers, low-pass 1.5–3 kHz, attack 200–600 ms   | C4 (60), 36–84   | yes     |
-| `feltDrums`    | drums: kick, snare, shaker, two toms, woodblock, clap, triangle   | —                | —       |
+| Name           | Voice                                                           | Base, range    | Sustain |
+| -------------- | --------------------------------------------------------------- | -------------- | ------- |
+| `musicBox`     | `fm` (ratio 3.5–7, fast decay)                                  | C6 (84), 72–96 | no      |
+| `xylophone`    | `modal` (1, 3.93, 9.0), short decay                             | C5 (72), 60–96 | no      |
+| `marimba`      | `modal` (1, 4, 9.9), longer decay                               | C4 (60), 45–84 | no      |
+| `glockenspiel` | `fm` or `modal` (1, 2.76, 5.4), bright                          | C6 (84), 72–96 | no      |
+| `toyPiano`     | `modal` (1, 6.27, 17.55), metallic tine                         | C5 (72), 55–91 | no      |
+| `kazoo`        | `kazoo` (formant ~1.1 kHz)                                      | C4 (60), 48–79 | yes     |
+| `flute`        | sine + band-passed `pinkNoise` breath                           | C5 (72), 60–96 | yes     |
+| `pluck`        | `pluck` (Karplus-Strong), ukulele and pizzicato                 | C4 (60), 40–76 | no      |
+| `bass`         | `pluck` + sine sub one octave down                              | C3 (48), 28–60 | no      |
+| `pad`          | two detuned `saw` layers, low-pass 1.5–3 kHz, attack 200–600 ms | C4 (60), 36–84 | yes     |
+| `feltDrums`    | drums: kick, snare, shaker, two toms, woodblock, clap, triangle | —              | —       |
 
 Pitched presets render at most `SFX_MAX_DURATION_MS` (2000 ms): sustain instruments use that
 length, so a held note is at most 2 s; the scheduler shortens longer notes to it.
@@ -694,7 +699,23 @@ The 16 shipped SFX Preset hashes stay unchanged, and the worklet bundle is regen
 
 ```ts
 export type NoteName =
-  | "C" | "C#" | "Db" | "D" | "D#" | "Eb" | "E" | "F" | "F#" | "Gb" | "G" | "G#" | "Ab" | "A" | "A#" | "Bb" | "B";
+  | "C"
+  | "C#"
+  | "Db"
+  | "D"
+  | "D#"
+  | "Eb"
+  | "E"
+  | "F"
+  | "F#"
+  | "Gb"
+  | "G"
+  | "G#"
+  | "Ab"
+  | "A"
+  | "A#"
+  | "Bb"
+  | "B";
 export type ScaleName =
   | "major"
   | "majorPentatonic"
@@ -764,7 +785,11 @@ export interface MusicSong extends MusicScore {
   /** Chord symbols per bar, per section name. */
   readonly chords: Readonly<Record<string, readonly string[]>>;
   /** The motif as scale degrees and beat offsets. */
-  readonly motif: readonly { readonly degree: number; readonly beat: number; readonly length: number }[];
+  readonly motif: readonly {
+    readonly degree: number;
+    readonly beat: number;
+    readonly length: number;
+  }[];
 }
 
 /** Overrides for generateSong (a new area keeps the groove of the old one). */
@@ -797,24 +822,24 @@ export function gmDrumPiece(key: number): DrumPiece;
 
 ### 7.3 Generation rules (each one tested over 200 seeds per shipped style)
 
-| Rule      | Contract                                                                                                                                                                                  |
-| --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Rule      | Contract                                                                                                                                                                                            |
+| --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Choices   | From the song seed, in this order: bpm (integer in range), key, scale, one progression per section name, the motif. Overrides replace the draw but keep the draw order (so later parts stay stable) |
-| Structure | One section per distinct name in `form`, `sectionBars` bars each, built from 4-bar patterns; `next` follows `form` and wraps to its first entry                                         |
-| Harmony   | One chord per bar from the section's progression, repeated every 4 bars; `B` sections draw their own progression                                                                          |
-| Motif     | 4–8 notes over 1–2 bars, as scale degrees; the lead states it in bar 1 of A, varies it (transposed to the chord, rhythm displaced or inverted) in later phrases                          |
-| Melody    | Interval shares within ±0.1 of the style's (stepwise, thirds, leaps); ≤ 5 % leaps beyond a fifth; beats 1 and 3 land on chord tones; lead within `rangeSemitones` and [low, high]        |
-| Rhythm    | Lead on 8ths and quarters; syncopation on the "and" of 2 or 4 by the style's chance; at most one rest bar per 4                                                                           |
-| Ranges    | `base` bass in C2–C3 (36–48); `sparkle` above the lead's highest note of the bar                                                                                                          |
-| Variation | Every 8 bars one of lead rhythm, sparkle pattern, chord voicing or percussion fill mutates (seeded choice)                                                                                |
-| Humanize  | Swing moves off-beat 8ths to the style's share; `nudgeMs` within ±`timingMs`; velocity within ±`velocity` (relative)                                                                       |
-| Layers    | All six layers when the style lists them; `world` repeats the melody on the style's world instrument                                                                                       |
+| Structure | One section per distinct name in `form`, `sectionBars` bars each, built from 4-bar patterns; `next` follows `form` and wraps to its first entry                                                     |
+| Harmony   | One chord per bar from the section's progression, repeated every 4 bars; `B` sections draw their own progression                                                                                    |
+| Motif     | 4–8 notes over 1–2 bars, as scale degrees; the lead states it in bar 1 of A, varies it (transposed to the chord, rhythm displaced or inverted) in later phrases                                     |
+| Melody    | Interval shares within ±0.1 of the style's (stepwise, thirds, leaps); ≤ 5 % leaps beyond a fifth; beats 1 and 3 land on chord tones; lead within `rangeSemitones` and [low, high]                   |
+| Rhythm    | Lead on 8ths and quarters; syncopation on the "and" of 2 or 4 by the style's chance; at most one rest bar per 4                                                                                     |
+| Ranges    | `base` bass in C2–C3 (36–48); `sparkle` above the lead's highest note of the bar                                                                                                                    |
+| Variation | Every 8 bars one of lead rhythm, sparkle pattern, chord voicing or percussion fill mutates (seeded choice)                                                                                          |
+| Humanize  | Swing moves off-beat 8ths to the style's share; `nudgeMs` within ±`timingMs`; velocity within ±`velocity` (relative)                                                                                |
+| Layers    | All six layers when the style lists them; `world` repeats the melody on the style's world instrument                                                                                                |
 
 ### 7.4 Shipped styles (`shipped_styles.ts`)
 
-| Style           | Preset    | BPM     | Scales                 | Swing | Progressions                     | Instruments (base, rhythm, melody, sparkle, tension, world)                       |
-| --------------- | --------- | ------- | ---------------------- | ----- | -------------------------------- | --------------------------------------------------------------------------------- |
-| `cozy-village`  | Diorama   | 84–100  | major, majorPentatonic | 0.55  | I–V–vi–IV, I–IV–V–IV, I–vi–ii–V  | [pad, bass], [feltDrums, pluck], [marimba], [musicBox], [xylophone], [toyPiano]   |
+| Style           | Preset    | BPM     | Scales                 | Swing | Progressions                      | Instruments (base, rhythm, melody, sparkle, tension, world)                       |
+| --------------- | --------- | ------- | ---------------------- | ----- | --------------------------------- | --------------------------------------------------------------------------------- |
+| `cozy-village`  | Diorama   | 84–100  | major, majorPentatonic | 0.55  | I–V–vi–IV, I–IV–V–IV, I–vi–ii–V   | [pad, bass], [feltDrums, pluck], [marimba], [musicBox], [xylophone], [toyPiano]   |
 | `bouncy-meadow` | Storybook | 112–132 | major, mixolydian      | 0.58  | I–IV–V–IV, I–bVII–IV–I, I–V–vi–IV | [pad, bass], [feltDrums, pluck], [xylophone], [glockenspiel], [kazoo], [toyPiano] |
 
 Both: keys C, F, G, D, Bb; form A, A2, B, A; 8-bar sections; humanize 8 ms and 0.1; melody
@@ -915,24 +940,24 @@ export function midiToScore(song: MidiSong, options?: MidiScoreOptions): MusicSc
 `gmProgramInstrument(program)` follows the families below (exceptions listed); a table test pins
 all 128 entries.
 
-| Programs (0-based) | Family               | Toy Instrument                                                                        |
-| ------------------ | -------------------- | ------------------------------------------------------------------------------------- |
-| 0–7                | Piano                | `toyPiano`                                                                            |
+| Programs (0-based) | Family               | Toy Instrument                                                                                                                                                            |
+| ------------------ | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0–7                | Piano                | `toyPiano`                                                                                                                                                                |
 | 8–15               | Chromatic percussion | 8 celesta, 9 glockenspiel, 11 vibraphone, 14 bells → `glockenspiel`; 10 music box → `musicBox`; 12 marimba → `marimba`; 13 xylophone → `xylophone`; 15 dulcimer → `pluck` |
-| 16–23              | Organ                | `pad`; 21–23 (accordion, harmonica, bandoneon) → `kazoo`                              |
-| 24–31              | Guitar               | `pluck`                                                                               |
-| 32–39              | Bass                 | `bass`                                                                                |
-| 40–47              | Strings              | `pad`; 45 pizzicato, 46 harp → `pluck`; 47 timpani → `marimba`                        |
-| 48–55              | Ensemble             | `pad`; 55 orchestra hit → `xylophone`                                                 |
-| 56–63              | Brass                | `kazoo`                                                                               |
-| 64–71              | Reed                 | `kazoo`; 68 oboe, 71 clarinet → `flute`                                               |
-| 72–79              | Pipe                 | `flute`                                                                               |
-| 80–87              | Synth lead           | `kazoo`; 80 square, 82 calliope, 83 chiff → `flute`                                   |
-| 88–95              | Synth pad            | `pad`                                                                                 |
-| 96–103             | Synth effects        | `pad`; 98 crystal → `glockenspiel`                                                    |
-| 104–111            | Ethnic               | `pluck`; 108 kalimba → `musicBox`; 109 bagpipe, 111 shanai → `kazoo`; 110 fiddle → `pad` |
-| 112–119            | Percussive           | 112 tinkle bell → `musicBox`; 113 agogo, 115 woodblock → `xylophone`; 114 steel drums → `marimba`; 116–119 → `marimba` |
-| 120–127            | Sound effects        | `glockenspiel`                                                                        |
+| 16–23              | Organ                | `pad`; 21–23 (accordion, harmonica, bandoneon) → `kazoo`                                                                                                                  |
+| 24–31              | Guitar               | `pluck`                                                                                                                                                                   |
+| 32–39              | Bass                 | `bass`                                                                                                                                                                    |
+| 40–47              | Strings              | `pad`; 45 pizzicato, 46 harp → `pluck`; 47 timpani → `marimba`                                                                                                            |
+| 48–55              | Ensemble             | `pad`; 55 orchestra hit → `xylophone`                                                                                                                                     |
+| 56–63              | Brass                | `kazoo`                                                                                                                                                                   |
+| 64–71              | Reed                 | `kazoo`; 68 oboe, 71 clarinet → `flute`                                                                                                                                   |
+| 72–79              | Pipe                 | `flute`                                                                                                                                                                   |
+| 80–87              | Synth lead           | `kazoo`; 80 square, 82 calliope, 83 chiff → `flute`                                                                                                                       |
+| 88–95              | Synth pad            | `pad`                                                                                                                                                                     |
+| 96–103             | Synth effects        | `pad`; 98 crystal → `glockenspiel`                                                                                                                                        |
+| 104–111            | Ethnic               | `pluck`; 108 kalimba → `musicBox`; 109 bagpipe, 111 shanai → `kazoo`; 110 fiddle → `pad`                                                                                  |
+| 112–119            | Percussive           | 112 tinkle bell → `musicBox`; 113 agogo, 115 woodblock → `xylophone`; 114 steel drums → `marimba`; 116–119 → `marimba`                                                    |
+| 120–127            | Sound effects        | `glockenspiel`                                                                                                                                                            |
 
 `gmDrumPiece(key)`: 35, 36 → `kick`; 38, 40 → `snare`; 37, 39 → `clap`; 42, 44, 46, 54, 69, 70 →
 `shaker`; 41, 43, 45, 47 → `tomLow`; 48, 50 → `tomHigh`; 76, 77, 75 → `woodblock`; 49, 51, 52, 53,
@@ -1010,7 +1035,9 @@ export interface MusicApi {
   /** Plays a `midi.*` Asset or MIDI file bytes through the Toy Instruments. */
   playMidi(midi: string | Uint8Array, options?: MidiPlayOptions): void;
   /** Renders notes and decodes stems ahead of a play; resolves when ready (or at once when unavailable). */
-  prepare(music: MusicScore | string | { readonly style: string; readonly options?: MusicStyleOptions }): Promise<void>;
+  prepare(
+    music: MusicScore | string | { readonly style: string; readonly options?: MusicStyleOptions },
+  ): Promise<void>;
   defineScore(score: MusicScore): void; // TAE7962
   defineStyle(style: MusicStyle): void; // TAE7960; replaces a Game style of the same name
   defineInstrument(instrument: ToyInstrument): void; // TAE7961
@@ -1098,7 +1125,8 @@ whichever is current.
 
 ```ts
 export const MusicZone = defineComponent("musicZone", {
-  doc: "An area with its own music: a style area, a MIDI tune, a track or a score, and an intensity.",
+  doc:
+    "An area with its own music: a style area, a MIDI tune, a track or a score, and an intensity.",
   fields: {
     shape: field.enum(["box", "sphere"], { default: "box" }),
     size: field.vec3({ default: { x: 20, y: 8, z: 20 }, unit: "m" }),
@@ -1175,12 +1203,30 @@ interface MusicAutomation {
   };
   stats(): MusicStats;
   /** Last 128 scheduled notes: instrument, note, velocity, layer, timeS. */
-  recentNotes(): readonly { instrument: string; note: number; velocity: number; layer: string; timeS: number }[];
+  recentNotes(): readonly {
+    instrument: string;
+    note: number;
+    velocity: number;
+    layer: string;
+    timeS: number;
+  }[];
   /** Last 64 layer changes and section switches: kind, name, on, atS, bar, and the clock's bar time. */
-  changes(): readonly { kind: "layer" | "section"; name: string; on: boolean; atS: number; bar: number; barTimeS: number }[];
+  changes(): readonly {
+    kind: "layer" | "section";
+    name: string;
+    on: boolean;
+    atS: number;
+    bar: number;
+    barTimeS: number;
+  }[];
   /** Starts recording onBeat calls: for each, the beat, firedPerfMs and expectedPerfMs (fresh output timestamp). */
   startBeatLog(): void;
-  stopBeatLog(): readonly { beat: number; atS: number; firedPerfMs: number; expectedPerfMs: number }[];
+  stopBeatLog(): readonly {
+    beat: number;
+    atS: number;
+    firedPerfMs: number;
+    expectedPerfMs: number;
+  }[];
   /** Blocks the main thread for `ms` (stall test). */
   stall(ms: number): void;
   playStyle(style: string, options?: MusicStyleOptions): void;
@@ -1211,6 +1257,40 @@ The facade-side ring buffers are created by the lazy entry on first use (M14 §2
 - Implementation note (Integration): the rest of §11 (the `musicTime` Resource, the
   `musicBeat`/`musicSection` events and the `audio.musicTime` System over the handle methods of
   §4.5, the options, automation and console) is left to stream D.
+- Implementation note (D1, §11.2): the `musicTime` Resource, the two events and the System live in
+  `packages/audio/src/music/music_time_system.ts` and are registered by the audio Plugin (so the
+  System is named `audio.musicTime`), not in an engine `music_time_glue.ts`; §2.4's
+  `music_wiring.ts` and `music_time_glue.ts` were not needed, as the options join lives in
+  `resolveGameAudioOptions` and the `midi` loader in `registerAudioLoaders`.
+- Implementation note (D1, §4.3): core's event bus keeps payloads by reference, so `musicBeat` and
+  `musicSection` payloads are fresh objects per emitted event (no allocation when nothing was
+  heard); beats are the ones whose time lies in (last Frame's heard time, this Frame's], the newest
+  `MUSIC_MAX_BEATS_PER_FRAME` are kept and the dropped count is `MusicTimeEmitter.dropped`;
+  `musicSection.previous` is `""` when the music has just started, and a stop emits nothing.
+- Implementation note (D1, §11.3): the facade gains `onMusicRecord({ note, change })`, forwarding
+  the runtime's `onMusicNote` and `onMusicChange`, for `recentNotes()` and `changes()`; the rings
+  and the beat log (`music_records.ts`) come with the lazy audio entry, which also re-exports
+  `musicAreaSeed` so `started()` can name the score a `playStyle` request plays
+  (`style:<style>#<seed>`, `midi:<id>` or the score name) and resolve when that score is current
+  and the clock runs.
+- Implementation note (D1, §11.3): `startBeatLog()` throws until the runtime exists; each entry's
+  `expectedPerfMs` is `performanceTime + (atS − contextTime) × 1000` from a fresh
+  `getOutputTimestamp()` of the runtime's context (the `currentTime − outputLatency` fallback when
+  it reports no running output).
+- Implementation note (D1, §11.1): the Project Definition's `musicStyles`, `musicInstruments` and
+  `musicScores` are placed before `createGame({ audio })`'s, as `sfxPresets` are, so a Game option
+  of the same name wins.
+- Implementation note (D1, §2.3): after stream D1 the measured eager growth is 63.2 kB (sandbox) and
+  61.7 kB (demo) over M05, within the 64 kB cap, which therefore was not raised again; about 0.8 kB
+  is left for the sandbox.
+
+### 11.6 Engine exports
+
+- Implementation note (D1): `@toyart/engine` re-exports the music types of `@toyart/audio` and
+  `@toyart/procgen` (`MusicScore`, `MusicStyle`, `ToyInstrument`, `MusicTime`, the option and event
+  types, ...), the `MusicZone` Component, `MUSIC_TIME_RESOURCE`, the `MusicBeat` and
+  `MusicSectionChanged` events and the automation types `MusicAutomation`, `BeatLogEntry`,
+  `MusicNoteEntry` and `MusicChangeEntry`.
 
 ---
 
@@ -1244,20 +1324,26 @@ The facade-side ring buffers are created by the lazy entry on first use (M14 §2
 - The template Game gets the music API with no code; its README shows
   `game.audio.music.playStyle()` and `game.audio.music.intensity = 0.8`. `template:smoke` passes.
 
+### 12.3 Implementation notes
+
+- Implementation note (D1, §12.2): the demo starts its song in Plugin `demo`'s setup and System
+  `demo.musicIntensity` (preRender) sets 0.7 while a Player Character's horizontal speed exceeds
+  0.5 m/s, else 0.3 (`apps/demo/src/systems/demo_music.ts`).
+
 ---
 
 ## 13. Errors
 
-| Code    | Package     | Level | Meaning                                                              |
-| ------- | ----------- | ----- | -------------------------------------------------------------------- |
-| TAE9810 | audio       | warn  | Unknown Music Style, score, section or Toy Instrument (names it)     |
-| TAE9811 | audio       | error | Invalid MIDI file (reason, byte offset)                              |
-| TAE9812 | audio       | warn  | A stem is shorter than its Music Section                             |
-| TAE9813 | audio       | error | Not a MIDI Asset (`playMidi` with a string that is not `midi.*`)     |
-| TAE7960 | procgen     | error | Invalid Music Style (path and reason)                                |
-| TAE7961 | procgen     | error | Invalid Toy Instrument (path and reason)                             |
-| TAE7962 | procgen     | error | Invalid Music Score (path and reason)                                |
-| TAE7115 | assets tool | error | Unreadable or unsupported MIDI file                                  |
+| Code    | Package     | Level | Meaning                                                          |
+| ------- | ----------- | ----- | ---------------------------------------------------------------- |
+| TAE9810 | audio       | warn  | Unknown Music Style, score, section or Toy Instrument (names it) |
+| TAE9811 | audio       | error | Invalid MIDI file (reason, byte offset)                          |
+| TAE9812 | audio       | warn  | A stem is shorter than its Music Section                         |
+| TAE9813 | audio       | error | Not a MIDI Asset (`playMidi` with a string that is not `midi.*`) |
+| TAE7960 | procgen     | error | Invalid Music Style (path and reason)                            |
+| TAE7961 | procgen     | error | Invalid Toy Instrument (path and reason)                         |
+| TAE7962 | procgen     | error | Invalid Music Score (path and reason)                            |
+| TAE7115 | assets tool | error | Unreadable or unsupported MIDI file                              |
 
 `setSection` with an unknown name logs TAE9810 at error level and changes nothing. TAE9810,
 TAE9812 and TAE9813 are in the eager audio catalog (`audio_errors.ts`); TAE9811 is in the runtime
@@ -1278,14 +1364,14 @@ catalog (`audio_runtime_errors.ts`); TAE7960–7962 in `procgen/src/music/music_
 
 ### 14.1 Exit criteria → tests
 
-| Exit criterion                                                                   | Test                                                                                                                                                                                                                                                                                                                           |
-| -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Same seed and style rules give the same note-event list (headless)               | `packages/procgen/src/music/generate_song_test.ts`: each shipped style, seeds 1 and 2, generated twice → deep-equal songs and equal `hashSongNotes`; seed 1's hash pinned per style; different seeds differ; overrides keep later draws. `music_rules_test.ts`: the §7.3 rules over 200 seeds per style                         |
-| Raising intensity 0 → 1 adds layers only on bar boundaries; sections wait a bar  | `packages/audio/src/music/conductor_test.ts` on the fake context: intensity raised in steps mid-bar → every layer gain event starts on a bar boundary time of the clock and the layer set changes at the next boundary; `setSection` mid-bar → the new section's first note and stem start exactly on the next boundary; `layer_plan_test.ts` (hold, overrides). `music.e2e.ts`: `changes()` entries all have `atS` equal to `barTimeS` within 1 ms |
-| Beat events fire within 5 ms of the scheduled audio time over 60 s (Playwright)  | `apps/sandbox/e2e/music.e2e.ts`: music box Level, `playStyle("cozy-village")`, `startBeatLog()` for 60 s; no missing or duplicate beat; median of `firedPerfMs − expectedPerfMs` within ±2 ms and its 95th percentile ≤ 5 ms (the run logs the max). Unit: `beat_dispatcher_test.ts` with fake timers and timestamps                |
-| A MIDI fixture plays through the synth; GM programs map to the nearest toy instrument | `src/midi/midi_parse_test.ts` (fixtures written by `midi_encode.ts`: format 0 and 1, running status, tempo change, note-on-0, overlapping keys, TAE9811 cases), `midi_score_test.ts`, `packages/procgen/src/music/gm_map_test.ts` (all 128 programs and the drum keys pinned). `music.e2e.ts`: `playMidi("midi.shop-tune")` → `recentNotes()` shows `musicBox`, `bass` and `feltDrums` notes and `stats().missed == 0` |
-| Adaptive layers work the same for stems and the procedural sequencer             | `conductor_test.ts`: one intensity and override script on a stems score and a notes score with equal tempo and layers → identical per-layer gain timelines (fake context). `music.e2e.ts`: the sandbox stems score and a procedural song, same intensity steps → the same layer change bars                                    |
-| A 100 ms main-thread stall causes no audible gap                                 | `note_scheduler_test.ts`: fake clock advanced 100 ms with no pass → every note within the window was already scheduled at its exact time; `late == 0`. `music.e2e.ts`: during playback `stall(100)` three times → `stats().late == 0` and the notes around each stall have their scheduled times                                  |
+| Exit criterion                                                                        | Test                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| ------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Same seed and style rules give the same note-event list (headless)                    | `packages/procgen/src/music/generate_song_test.ts`: each shipped style, seeds 1 and 2, generated twice → deep-equal songs and equal `hashSongNotes`; seed 1's hash pinned per style; different seeds differ; overrides keep later draws. `music_rules_test.ts`: the §7.3 rules over 200 seeds per style                                                                                                                                             |
+| Raising intensity 0 → 1 adds layers only on bar boundaries; sections wait a bar       | `packages/audio/src/music/conductor_test.ts` on the fake context: intensity raised in steps mid-bar → every layer gain event starts on a bar boundary time of the clock and the layer set changes at the next boundary; `setSection` mid-bar → the new section's first note and stem start exactly on the next boundary; `layer_plan_test.ts` (hold, overrides). `music.e2e.ts`: `changes()` entries all have `atS` equal to `barTimeS` within 1 ms |
+| Beat events fire within 5 ms of the scheduled audio time over 60 s (Playwright)       | `apps/sandbox/e2e/music.e2e.ts`: music box Level, `playStyle("cozy-village")`, `startBeatLog()` for 60 s; no missing or duplicate beat; median of `firedPerfMs − expectedPerfMs` within ±2 ms and its 95th percentile ≤ 5 ms (the run logs the max). Unit: `beat_dispatcher_test.ts` with fake timers and timestamps                                                                                                                                |
+| A MIDI fixture plays through the synth; GM programs map to the nearest toy instrument | `src/midi/midi_parse_test.ts` (fixtures written by `midi_encode.ts`: format 0 and 1, running status, tempo change, note-on-0, overlapping keys, TAE9811 cases), `midi_score_test.ts`, `packages/procgen/src/music/gm_map_test.ts` (all 128 programs and the drum keys pinned). `music.e2e.ts`: `playMidi("midi.shop-tune")` → `recentNotes()` shows `musicBox`, `bass` and `feltDrums` notes and `stats().missed == 0`                              |
+| Adaptive layers work the same for stems and the procedural sequencer                  | `conductor_test.ts`: one intensity and override script on a stems score and a notes score with equal tempo and layers → identical per-layer gain timelines (fake context). `music.e2e.ts`: the sandbox stems score and a procedural song, same intensity steps → the same layer change bars                                                                                                                                                         |
+| A 100 ms main-thread stall causes no audible gap                                      | `note_scheduler_test.ts`: fake clock advanced 100 ms with no pass → every note within the window was already scheduled at its exact time; `late == 0`. `music.e2e.ts`: during playback `stall(100)` three times → `stats().late == 0` and the notes around each stall have their scheduled times                                                                                                                                                    |
 
 ### 14.2 Other tests
 
@@ -1330,8 +1416,8 @@ minutes; `e2e_shards_test.ts` updated), with the Chromium flags of `audio_page.t
 | ------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | A      | `@toyart/procgen/music` (§3.2, §6.1, §7, §8.4): theory, validation, styles, instruments, GM map, sequencer, hash, seeds, `music.ts` entry and `deno.json` export; the `pluck` wave in `src/sfx/` (§6.2); tests          |
 | B1     | `@toyart/audio` music runtime (§4, §5, §6.3–6.4, §9): clock, bar math, layer plan, conductor, scheduler, note slots, note bank, stems, beat dispatcher, `RuntimeMusic` and handover, facade music members, stats; tests |
-| B2     | `@toyart/audio` MIDI and zones (§8.2–8.3, §10): MIDI reader, parser, `midiToScore`, `midi` loader, `musicZone` Component and `music_zones.ts` (wired through `SoundSources.updateZones`); tests                        |
-| C      | `midi` Asset type (§8.1): core `AssetTypeName` and schema formats, `@toyart/assets` type, manifest v3 + migration + fixture, sidecar rules; `tools/assets` import and TAE7115; `toys/midi_encode.ts`                  |
+| B2     | `@toyart/audio` MIDI and zones (§8.2–8.3, §10): MIDI reader, parser, `midiToScore`, `midi` loader, `musicZone` Component and `music_zones.ts` (wired through `SoundSources.updateZones`); tests                         |
+| C      | `midi` Asset type (§8.1): core `AssetTypeName` and schema formats, `@toyart/assets` type, manifest v3 + migration + fixture, sidecar rules; `tools/assets` import and TAE7115; `toys/midi_encode.ts`                    |
 | D      | After integration: engine wiring (§11), sandbox Level, panel, generated MIDI and stems, e2e and shard, demo, template, `docs/music.md` and doc updates, bundle check                                                    |
 
 Order: A ∥ B1 ∥ B2 ∥ C on disjoint files, then integration (worklet bundle regenerated with A's
@@ -1362,10 +1448,10 @@ export interface MusicZoneTarget {
 
 ### 16.1 ADRs
 
-| ADR  | Title                                                                                   |
-| ---- | --------------------------------------------------------------------------------------- |
-| 0097 | Music notes render once per pitch zone and are scheduled ahead on the audio clock       |
-| 0098 | One Music Score model for stems, procedural songs and MIDI; changes on bar boundaries   |
+| ADR  | Title                                                                                     |
+| ---- | ----------------------------------------------------------------------------------------- |
+| 0097 | Music notes render once per pitch zone and are scheduled ahead on the audio clock         |
+| 0098 | One Music Score model for stems, procedural songs and MIDI; changes on bar boundaries     |
 | 0099 | Gameplay reads the Music Clock per Frame; beat listeners run on a timer at the heard time |
 
 ### 16.2 Doc updates

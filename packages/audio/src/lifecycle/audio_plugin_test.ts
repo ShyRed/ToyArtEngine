@@ -40,6 +40,23 @@ Deno.test("headless Games register the Components and an unavailable facade", ()
   simulation.dispose();
 });
 
+Deno.test("the musicTime Resource, the music events and audio.musicTime exist headless", () => {
+  const simulation = createSimulation({ plugins: [createAudioPlugin({}, { headless: true })] });
+  const world = simulation.world;
+  const system = world.registry.systems().find((entry) => entry.name === "audio.musicTime");
+  assertEquals(system?.phase, "input");
+  assertEquals(world.registry.events().map((event) => event.name).sort(), [
+    "musicBeat",
+    "musicSection",
+  ]);
+  world.resource("audio").music.intensity = 0.4;
+  simulation.step(2);
+  const time = world.resource("musicTime");
+  assertEquals(time.playing, false);
+  assertEquals(time.intensity, 0.4);
+  simulation.dispose();
+});
+
 Deno.test("audio: false is unavailable; invalid options warn TAE9809", () => {
   const off = createSimulation({ plugins: [createAudioPlugin(false)] });
   assertEquals(off.world.resource("audio").available, false);

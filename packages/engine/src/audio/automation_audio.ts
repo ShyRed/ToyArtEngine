@@ -1,6 +1,7 @@
 /**
  * Automation additions of M14 (contract §16.4; `ToyArtAutomation` stays `version: 1`):
- * `__toyart.audio.*` with JSON-safe results. Like all of `window.__toyart`, it exists only in dev
+ * `__toyart.audio.*` with JSON-safe results, and `__toyart.audio.music` of M15 (§11.3,
+ * `automation_music.ts`). Like all of `window.__toyart`, it exists only in dev
  * and automation builds, but `game.automation.audio` is in every Game, so this facade stays small:
  * the recent plays ring comes from the lazy audio entry when the first voice starts (voices need
  * the runtime, which that entry carries), and the offline renders and measurements load it on
@@ -23,6 +24,7 @@ import type { AutomationGuard } from "../automation_style.ts";
 import { engineErrors } from "../engine_errors.ts";
 import { loadAudioLazy, loadedAudioLazy } from "./audio_lazy_types.ts";
 import type { RecentPlays } from "./recent_plays.ts";
+import { createMusicAutomation, type MusicAutomation } from "./automation_music.ts";
 
 /** One voice start (`__toyart.audio.recentPlays()`). */
 export interface AudioPlayRecord {
@@ -75,6 +77,8 @@ export interface AudioAutomation {
   measureMono(mono: boolean): Promise<number>;
   /** `game.audio.sfx.define(preset)` (validated by the runtime, TAE7950). */
   defineSfx(preset: unknown): void;
+  /** Music state, notes, changes, the beat log and music calls (M15 §11.3). */
+  readonly music: MusicAutomation;
 }
 
 /** The M14 automation member (merged into ToyArtAutomation). */
@@ -133,6 +137,7 @@ export function createAudioAutomation(
       measureMono: (mono) =>
         guard("audio.measureMono", async () => (await loadAudioLazy()).measureMono(mono)),
       defineSfx: (preset) => guard("audio.defineSfx", () => audio.sfx.define(preset as SfxPreset)),
+      music: createMusicAutomation(audio, guard),
     },
   };
 }

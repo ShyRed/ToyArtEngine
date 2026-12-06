@@ -675,10 +675,20 @@ export type {
   BusName,
   CaptionCue,
   DuckRule,
+  MidiPlayOptions,
   MixerApi,
   MixSnapshot,
   MusicApi,
+  MusicBeatEvent,
+  MusicClockApi,
+  MusicLayerInfo,
   MusicPlayOptions,
+  MusicScoreOptions,
+  MusicSectionEvent,
+  MusicStats,
+  MusicStyleOptions,
+  MusicTime,
+  MusicZoneKind,
   PlayBusName,
   PlayOptions,
   SfxApi,
@@ -694,18 +704,41 @@ export {
   BUS_NAMES,
   ImpactSound,
   isSoundRef,
+  MUSIC_TIME_RESOURCE,
+  MusicBeat,
+  MusicSectionChanged,
+  MusicZone,
   parseSoundRef,
   PLAY_BUS_NAMES,
   ReverbZone,
   SURFACES,
 } from "@toyart/audio";
 export type { SfxLayer, SfxPreset, SfxVariation } from "@toyart/procgen";
+// music (M15 §9, §11): Music Scores, Styles and Toy Instruments are data types; the sequencer
+// (`@toyart/procgen/music`) loads with the audio runtime.
+export type {
+  DrumPiece,
+  DrumToyInstrument,
+  MusicLayerName,
+  MusicLayerSpec,
+  MusicNote,
+  MusicScore,
+  MusicSectionSpec,
+  MusicSong,
+  MusicStyle,
+  MusicTempoChange,
+  PitchedToyInstrument,
+  SongOverrides,
+  ToyInstrument,
+} from "@toyart/procgen";
 export type {
   AudioAutomation,
   AudioPlayRecord,
   AutomationPlayOptions,
   RenderPresetResult,
 } from "./src/audio/automation_audio.ts";
+export type { MusicAutomation, MusicAutomationState } from "./src/audio/automation_music.ts";
+export type { BeatLogEntry, MusicChangeEntry, MusicNoteEntry } from "./src/audio/music_records.ts";
 
 // The per-package *Info re-exports stay until the packages they describe have real APIs.
 export { audioInfo } from "@toyart/audio";

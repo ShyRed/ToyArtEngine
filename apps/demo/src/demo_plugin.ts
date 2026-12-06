@@ -19,15 +19,16 @@ import { footstepPuffs } from "./systems/footstep_puffs.ts";
 import { gearGates } from "./systems/gear_gates.ts";
 import { landingRumble } from "./systems/landing_rumble.ts";
 import { toySounds } from "./systems/toy_sounds.ts";
+import { musicIntensity, startDemoMusic } from "./systems/demo_music.ts";
 
 /**
- * Plugin "demo": gears, gear-gated portals, wind-up mice, landing rumble, fall respawn, footsteps
- * and the toy's jump, landing and pickup sounds.
+ * Plugin "demo": gears, gear-gated portals, wind-up mice, landing rumble, fall respawn, footsteps,
+ * the toy's jump, landing and pickup sounds, and adaptive music that livens up while the toy moves.
  */
 export const demoPlugin = definePlugin({
   name: "demo",
   doc:
-    "Windup Playroom gameplay: gears (burst, pickup sound and squash, delayed despawn), gear-gated portals, wind-up mice that bonk, landing rumble, fall respawn, footstep puffs and toy sounds.",
+    "Windup Playroom gameplay: gears (burst, pickup sound and squash, delayed despawn), gear-gated portals, wind-up mice that bonk, landing rumble, fall respawn, footstep puffs, toy sounds and adaptive music.",
   components: [Gear, GearGate, FallRespawn, DespawnAfter, WindupMouse],
   resources: [Progress],
   systems: {
@@ -40,5 +41,9 @@ export const demoPlugin = definePlugin({
     landingRumble,
     footstepPuffs,
     toySounds,
+    musicIntensity,
+  },
+  setup(world) {
+    startDemoMusic(world);
   },
 });

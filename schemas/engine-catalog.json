@@ -3021,6 +3021,61 @@
       "plugin": "world"
     },
     {
+      "doc": "A beat of the music was heard since the last Frame.",
+      "fields": {
+        "atS": {
+          "default": 0,
+          "doc": "Audio time of the beat.",
+          "kind": "number",
+          "unit": "s"
+        },
+        "bar": {
+          "default": 0,
+          "kind": "integer",
+          "min": 0
+        },
+        "beat": {
+          "default": 0,
+          "doc": "Beat index since the music started.",
+          "kind": "integer",
+          "min": 0
+        },
+        "beatInBar": {
+          "default": 0,
+          "kind": "integer",
+          "min": 0
+        },
+        "downbeat": {
+          "default": false,
+          "doc": "beatInBar == 0.",
+          "kind": "boolean"
+        }
+      },
+      "name": "musicBeat",
+      "plugin": "audio"
+    },
+    {
+      "doc": "The heard Music Section changed.",
+      "fields": {
+        "bar": {
+          "default": 0,
+          "kind": "integer",
+          "min": 0
+        },
+        "previous": {
+          "default": "",
+          "doc": "The section heard before; \"\" when the music just started.",
+          "kind": "string"
+        },
+        "section": {
+          "default": "",
+          "kind": "string"
+        }
+      },
+      "name": "musicSection",
+      "plugin": "audio"
+    },
+    {
       "doc": "Spawn one burst of a particle preset at a World Position (visual only).",
       "fields": {
         "count": {
@@ -4454,6 +4509,11 @@
       "plugin": "world"
     },
     {
+      "doc": "The music position for gameplay feel (beat, bar, section, intensity), written in phase input.",
+      "name": "musicTime",
+      "plugin": "audio"
+    },
+    {
       "doc": "The Game server client behind game.net: Accounts, authenticated HTTP and the Account settings (M06 §13); null when disabled.",
       "name": "net",
       "plugin": "engine"
@@ -4520,13 +4580,22 @@
       "plugin": "input"
     },
     {
+      "after": [],
+      "before": [],
+      "doc": "Writes the musicTime Resource at the heard time and emits musicBeat and musicSection for what was heard since the last Frame (silent until the audio runtime runs).",
+      "name": "audio.musicTime",
+      "order": 2,
+      "phase": "input",
+      "plugin": "audio"
+    },
+    {
       "after": [
         "input.poll"
       ],
       "before": [],
       "doc": "Menu navigation of the top modal Screen (menu Actions, repeat, confirm, back) and openOn triggers.",
       "name": "ui.navigation",
-      "order": 2,
+      "order": 3,
       "phase": "input",
       "plugin": "ui"
     },
