@@ -21,6 +21,12 @@
  * Player's device, and English and German texts. The static splash in `index.html` covers the
  * start-up load and is removed once the Game runs.
  *
+ * M20 slice: local co-op for two. A face button on a second gamepad drops Player 2 in beside Player
+ * 1; one Group Camera keeps both in view (it pushes back on the Tabletop and catches a straggler up
+ * on Shelf 1), each Player has a corner panel with their own parts count, a fall brings a Player
+ * back beside the other, the landing rumble goes to the Player who landed, and the pause menu lets
+ * Player 2 leave.
+ *
  * Controls: WASD / arrows / left stick move, Space / South jumps (Shelf 1), Shift / R1 dashes
  * (Tabletop), Escape / Start pauses. F3 toggles the debug overlay and F4 the physics debug view in
  * dev builds.
@@ -31,6 +37,7 @@
 import { createGame, isToyArtError } from "@toyart/engine";
 import { demoProject } from "./toyart.project.ts";
 import { createDemoUiPlugin } from "./src/ui/demo_ui_plugin.ts";
+import { mountPlayerParts } from "./src/ui/player_parts.ts";
 import type { QualityChoice } from "./src/ui/pause_menu.ts";
 import { titleScreen } from "./src/ui/title_screen.ts";
 
@@ -56,6 +63,8 @@ game.ui.screens.push(titleScreen);
 
 try {
   await game.start();
+  // Local co-op: each Player's own parts counter in their HUD panel (shown with two Players).
+  mountPlayerParts(game.ui, game.localPlayers);
 } catch (error) {
   game.log.error(
     isToyArtError(error)

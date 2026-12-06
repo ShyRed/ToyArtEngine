@@ -1,7 +1,8 @@
 /**
  * The demo Project Definition (M04 §11.1, §14.7; M05 §16.7): the demo's content folder
  * (`content/`), its Plugin, Level Scripts, first Level, String Tables and Glyph Set in one object.
- * Since M09 (§16.1) it names the Player Character's Prefab for Remote Copies.
+ * Since M09 (§16.1) it names the Player Character's Prefab for Remote Copies. Since M20 (§13.3) a
+ * second Local Player can drop in with a face button on a free gamepad (`localPlayers: { max: 2 }`).
  *
  * @module
  */
@@ -32,4 +33,7 @@ export const demoProject = defineProject({
     // atSpawnPoint are stripped by default).
     remoteStrip: ["fallRespawn", "styleAnchor"],
   },
+  // Local co-op: a second Player joins with a face button on a free gamepad (docs/local-coop.md).
+  // Its Character is spawned from multiplayer.playerPrefab beside Player 1.
+  localPlayers: { max: 2 },
 });

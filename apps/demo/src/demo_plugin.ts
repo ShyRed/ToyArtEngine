@@ -13,6 +13,7 @@ import { mousePatrol } from "./enemies/mouse_patrol.ts";
 import { WindupMouse } from "./enemies/windup_mouse.ts";
 import { Progress } from "./progress.ts";
 import { collectGears } from "./systems/collect_gears.ts";
+import { coopMovement } from "./systems/coop_movement.ts";
 import { DespawnAfter, despawnAfter } from "./systems/despawn_after.ts";
 import { fallRespawn } from "./systems/fall_respawn.ts";
 import { footstepPuffs } from "./systems/footstep_puffs.ts";
@@ -23,12 +24,13 @@ import { musicIntensity, startDemoMusic } from "./systems/demo_music.ts";
 
 /**
  * Plugin "demo": gears, gear-gated portals, wind-up mice, landing rumble, fall respawn, footsteps,
- * the toy's jump, landing and pickup sounds, and adaptive music that livens up while the toy moves.
+ * the toy's jump, landing and pickup sounds, adaptive music that livens up while the toy moves, and
+ * Player 2's movement mode (local co-op, M20).
  */
 export const demoPlugin = definePlugin({
   name: "demo",
   doc:
-    "Windup Playroom gameplay: gears (burst, pickup sound and squash, delayed despawn), gear-gated portals, wind-up mice that bonk, landing rumble, fall respawn, footstep puffs, toy sounds and adaptive music.",
+    "Windup Playroom gameplay: gears (burst, pickup sound and squash, delayed despawn), gear-gated portals, wind-up mice that bonk, landing rumble, fall respawn, footstep puffs, toy sounds, adaptive music and Player 2's movement mode.",
   components: [Gear, GearGate, FallRespawn, DespawnAfter, WindupMouse],
   resources: [Progress],
   systems: {
@@ -42,6 +44,7 @@ export const demoPlugin = definePlugin({
     footstepPuffs,
     toySounds,
     musicIntensity,
+    coopMovement,
   },
   setup(world) {
     startDemoMusic(world);

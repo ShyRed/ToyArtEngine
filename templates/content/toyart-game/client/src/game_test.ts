@@ -10,6 +10,7 @@
 import { assert, assertEquals } from "@std/assert";
 import { createGame, type Entity, type HeadlessGame, teleport } from "@toyart/engine";
 import { gameProject } from "../toyart.project.ts";
+import { leavingSlot } from "./ui/pause_screen.ts";
 
 /** A headless Game on the Project's first Level, started (documents loaded, physics ready). */
 async function startGame(): Promise<HeadlessGame> {
@@ -45,5 +46,16 @@ Deno.test("the Player collects a marble by walking into it", async () => {
   game.step(30);
   assertEquals(game.world.resource("marbles").collected, 1);
   assertEquals(game.world.query({ with: ["marble"] }).entities.length, 4);
+  game.stop();
+});
+
+Deno.test("the pause Screen's Leave removes Player 2 with local co-op on, and nobody alone", async () => {
+  const game = createGame({ headless: true, project: gameProject, localPlayers: { max: 2 } });
+  await game.start();
+  assertEquals(leavingSlot(game.localPlayers, 0), null, "Player 1 alone: Leave is disabled");
+  game.localPlayers.join({ kind: "none" });
+  game.step(2);
+  assertEquals(leavingSlot(game.localPlayers, 0), 1, "opened by Player 1: Player 2 leaves");
+  assertEquals(leavingSlot(game.localPlayers, 1), 1, "opened by Player 2: Player 2 leaves");
   game.stop();
 });

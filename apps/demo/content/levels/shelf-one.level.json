@@ -12,6 +12,7 @@
     "collider": 1,
     "cutoutMotion": 1,
     "fallRespawn": 1,
+    "groupCamera": 1,
     "levelPortal": 1,
     "mesh": 1,
     "paperCutout": 1,
@@ -1226,6 +1227,14 @@
         },
         "follow": "player",
         "rig": "sideScroller"
+      },
+      "groupCamera": {
+        "keepInFrame": "catchUp",
+        "progress": {
+          "x": 1,
+          "y": 0,
+          "z": 0
+        }
       }
     }
   ],
