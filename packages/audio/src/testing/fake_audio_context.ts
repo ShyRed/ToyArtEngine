@@ -29,7 +29,12 @@ export interface FakeAudioContextOptions {
   readonly resumes?: boolean;
   /** Seconds of the buffer `decodeAudioData` returns (default 1); throw to simulate a failure. */
   readonly decodedDuration?: (bytes: ArrayBuffer) => number;
+  /** `outputLatency`, s (default 0): the heard time lags `currentTime` by it. */
+  readonly outputLatency?: number;
 }
+
+/** The fake's `performance.now()` at context time 0, ms (see `FakeAudioContext.performanceNow`). */
+export const FAKE_PERFORMANCE_ORIGIN_MS = 1000;
 
 /** `AudioListener` with the position, forward and up params. */
 export class FakeAudioListener {
@@ -81,6 +86,17 @@ export class FakeAudioContext implements FakeClock {
     },
   };
   onstatechange: ((event: Event) => void) | null = null;
+  /** Latency between the context clock and the output, s; the heard time is `currentTime` minus it. */
+  outputLatency: number;
+  /** `baseLatency`, s (default 0). */
+  baseLatency = 0;
+  /**
+   * False makes `getOutputTimestamp()` report no running output (zeros), as a context does before
+   * it runs; the heard time then falls back to `currentTime − outputLatency`. Default true.
+   */
+  outputRunning = true;
+  /** The record `getOutputTimestamp()` returns, reused so allocation gates measure the caller only. */
+  readonly #timestamp = { contextTime: 0, performanceTime: 0 };
   #time = 0;
   #state: AudioContextState;
   readonly #listeners = new Set<() => void>();
@@ -91,6 +107,7 @@ export class FakeAudioContext implements FakeClock {
     this.#state = options.state ?? "running";
     this.resumes = options.resumes ?? true;
     this.#decodedDuration = options.decodedDuration ?? (() => 1);
+    this.outputLatency = options.outputLatency ?? 0;
     this.destination = new FakeAudioNode(this, "destination");
     this.destination.numberOfOutputs = 0;
     this.listener = new FakeAudioListener(this);
@@ -106,6 +123,31 @@ export class FakeAudioContext implements FakeClock {
   }
   get state(): AudioContextState {
     return this.#state;
+  }
+
+  /**
+   * The fake's `performance.now()`: {@link FAKE_PERFORMANCE_ORIGIN_MS} plus the context time in ms,
+   * so performance and audio time advance together when tests move the clock.
+   */
+  performanceNow(): number {
+    return FAKE_PERFORMANCE_ORIGIN_MS + this.#time * 1000;
+  }
+
+  /**
+   * `{ contextTime, performanceTime }` of the sample leaving the output now: the context time
+   * `outputLatency` ago at {@link performanceNow}; zeros while `outputRunning` is false. The record
+   * is reused between calls (browsers return a fresh one).
+   */
+  getOutputTimestamp(): AudioTimestamp {
+    const timestamp = this.#timestamp;
+    if (this.outputRunning) {
+      timestamp.contextTime = Math.max(0, this.#time - this.outputLatency);
+      timestamp.performanceTime = this.performanceNow();
+    } else {
+      timestamp.contextTime = 0;
+      timestamp.performanceTime = 0;
+    }
+    return timestamp;
   }
 
   /** Records a node (called by node constructors). */

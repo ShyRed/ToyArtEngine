@@ -6,18 +6,8 @@
  * @module
  */
 
-import type { MusicScore, MusicStyle, ToyInstrument } from "@toyart/procgen";
-import type {
-  MidiPlayOptions,
-  MusicClockApi,
-  MusicLayerInfo,
-  MusicPrepareTarget,
-  MusicScoreOptions,
-  MusicStyleOptions,
-} from "../audio_api.ts";
-import { NO_LAYERS, notYet, STUB_MUSIC_CLOCK } from "./music_api_stub.ts";
 import { CROSSFADE_CURVE_POINTS, DEFAULT_BEATS_PER_BAR, MUSIC_FADE_S } from "../audio_constants.ts";
-import type { MusicApi, MusicPlayOptions } from "../audio_api.ts";
+import type { MusicPlayOptions } from "../audio_api.ts";
 import type { AudioImportSettings } from "../assets/audio_clip.ts";
 import { audioErrors } from "../audio_errors.ts";
 import type { SoundRef } from "../audio_types.ts";
@@ -66,16 +56,37 @@ interface MusicRequest {
   buffer: AudioBuffer | null;
 }
 
+/**
+ * The track ↔ score handover (M15 contract §9.3): the runtime's music object answers where a
+ * synced track starts when no track plays (the score's clock) and hears when a track starts.
+ */
+export interface TrackHandover {
+  /** Start time of a synced track when the player has no track of its own; null = now. */
+  boundary(sync: "beat" | "bar", nowS: number): number | null;
+  /**
+   * A track starts at `startS` with a crossfade of `fadeS`; `bpm` (0 = none), `beatsPerBar` and
+   * `offsetS` (into the file) describe its Music Clock.
+   */
+  trackStarted(
+    startS: number,
+    fadeS: number,
+    bpm: number,
+    beatsPerBar: number,
+    offsetS: number,
+  ): void;
+}
+
 /** Plays music tracks on the music Bus. */
-export class MusicPlayer implements MusicApi {
+export class MusicPlayer {
   readonly #context: BaseAudioContext;
   readonly #resolver: SoundResolver;
   readonly #channels: readonly [MusicChannel, MusicChannel];
   #current = -1;
   #pending: MusicRequest | null = null;
   #running = false;
+  #handover: TrackHandover | null = null;
 
-  /** `musicInput` is the music Bus input. */
+  /** `musicInput` is the music Bus input (in M15, the track source gain on it). */
   constructor(context: BaseAudioContext, musicInput: AudioNode, resolver: SoundResolver) {
     this.#context = context;
     this.#resolver = resolver;
@@ -158,6 +169,26 @@ export class MusicPlayer implements MusicApi {
     }
   }
 
+  /** Connects the runtime's music object (M15 §9.3). */
+  setHandover(handover: TrackHandover): void {
+    this.#handover = handover;
+  }
+
+  /**
+   * Hands over to a score starting at `atS`: forgets a waiting request and fades the current track
+   * out from `atS` over `fadeS` (a track scheduled to start at or after `atS` is dropped at once).
+   */
+  fadeOutAt(atS: number, fadeS: number): void {
+    this.#pending = null;
+    const now = this.#context.currentTime;
+    for (const channel of this.#channels) {
+      if (channel.source === null || channel.fadeOutAt <= atS) continue;
+      if (channel.startedAt >= atS && channel.startedAt > now) this.#silence(channel, now);
+      else this.#fadeOut(channel, atS, fadeS);
+    }
+    this.#current = -1;
+  }
+
   /** `true` starts a request that waited for the unlock. */
   setRunning(running: boolean): void {
     this.#running = running;
@@ -208,6 +239,7 @@ export class MusicPlayer implements MusicApi {
     let start = old !== undefined && sync !== "now" && old.bpm > 0
       ? nextBoundary(old.startedAt, now, old.bpm, old.beatsPerBar, sync, old.loop, old.offsetS)
       : now;
+    if (old === undefined && sync !== "now") start = this.#handover?.boundary(sync, now) ?? now;
     const next = this.#current === 0 ? 1 : 0;
     const channel = this.#channels[next];
     const fade = channel.fade.gain;
@@ -249,6 +281,7 @@ export class MusicPlayer implements MusicApi {
     };
     if (old !== undefined) this.#fadeOut(old, start, fadeS);
     this.#current = next;
+    this.#handover?.trackStarted(start, fadeS, channel.bpm, channel.beatsPerBar, offsetS);
   }
 
   /**
@@ -309,49 +342,10 @@ export class MusicPlayer implements MusicApi {
     channel.track = null;
     cancelFrom(channel.fade.gain, now);
   }
-
-  // --- M15 members: seed stubs (M15 §15.1), implemented by stream B1 ---
-  /** Intensity target 0..1. */
-  intensity = 0;
-  readonly section: string | null = null;
-  readonly score: string | null = null;
-  readonly clock: MusicClockApi = STUB_MUSIC_CLOCK;
-  playScore(_score: MusicScore | string, _options?: MusicScoreOptions): void {
-    notYet("playScore");
-  }
-  playStyle(_style?: string, _options?: MusicStyleOptions): void {
-    notYet("playStyle");
-  }
-  playMidi(_midi: string | Uint8Array, _options?: MidiPlayOptions): void {
-    notYet("playMidi");
-  }
-  prepare(_music: MusicPrepareTarget): Promise<void> {
-    return Promise.reject(
-      new Error("game.audio.music.prepare: not implemented yet (M15 stream B1)"),
-    );
-  }
-  defineScore(_score: MusicScore): void {
-    notYet("defineScore");
-  }
-  defineStyle(_style: MusicStyle): void {
-    notYet("defineStyle");
-  }
-  defineInstrument(_instrument: ToyInstrument): void {
-    notYet("defineInstrument");
-  }
-  setSection(_name: string): void {
-    notYet("setSection");
-  }
-  setLayer(_name: string, _on: boolean | null): void {
-    notYet("setLayer");
-  }
-  layers(): readonly MusicLayerInfo[] {
-    return NO_LAYERS;
-  }
 }
 
 /** A fade length in seconds: non-negative, finite, default {@link MUSIC_FADE_S}. */
-function fadeSeconds(fadeS: number | undefined): number {
+export function fadeSeconds(fadeS: number | undefined): number {
   if (fadeS === undefined || Number.isNaN(fadeS)) return MUSIC_FADE_S;
   return Number.isFinite(fadeS) ? Math.max(0, fadeS) : MUSIC_FADE_S;
 }

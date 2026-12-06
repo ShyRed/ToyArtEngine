@@ -1,0 +1,95 @@
+/**
+ * MIDI files as Music Scores (AUD-09, M15 contract §8.3, §9.2): `midi.*` Assets load through the
+ * Asset registry (value `{ id, bytes }`), are parsed once per Asset (cached) and converted with
+ * `midiToScore`; raw bytes are parsed on each call. Parse errors (TAE9811) are logged and play
+ * nothing.
+ *
+ * @module
+ */
+
+import type { Logger } from "@toyart/core";
+import type { MusicScore } from "@toyart/procgen";
+import type { MidiScoreOptions, MidiSong } from "../midi/midi_types.ts";
+import type { AudioClipHandle, AudioClipSource } from "../runtime/runtime_handle.ts";
+
+/** The MIDI parser and converter (the seeded `src/midi` functions; injectable for tests). */
+export interface MidiParsers {
+  parseMidi(bytes: Uint8Array): MidiSong;
+  midiToScore(song: MidiSong, options?: MidiScoreOptions): MusicScore;
+}
+
+/** Turns `midi` Assets and MIDI bytes into scores. */
+export class MidiScores {
+  readonly #clips: AudioClipSource | null;
+  readonly #log: Logger;
+  readonly #parsers: MidiParsers;
+  readonly #handles = new Map<string, AudioClipHandle>();
+  readonly #songs = new Map<string, MidiSong>();
+
+  constructor(clips: AudioClipSource | null, log: Logger, parsers: MidiParsers) {
+    this.#clips = clips;
+    this.#log = log;
+    this.#parsers = parsers;
+  }
+
+  /** The score of a `midi.*` Asset (name `midi:<id>` unless given); null when it cannot load. */
+  async fromAsset(id: string, options: MidiScoreOptions = {}): Promise<MusicScore | null> {
+    let song = this.#songs.get(id);
+    if (song === undefined) {
+      const bytes = await this.#bytes(id);
+      if (bytes === null) return null;
+      const parsed = this.#parse(bytes);
+      if (parsed === null) return null;
+      song = parsed;
+      this.#songs.set(id, song);
+    }
+    return this.#score(song, { ...options, name: options.name ?? `midi:${id}` });
+  }
+
+  /** The score of MIDI file bytes (name `midi` unless given); null when they do not parse. */
+  fromBytes(bytes: Uint8Array, options: MidiScoreOptions = {}): MusicScore | null {
+    const song = this.#parse(bytes);
+    return song === null ? null : this.#score(song, { ...options, name: options.name ?? "midi" });
+  }
+
+  async #bytes(id: string): Promise<Uint8Array | null> {
+    if (this.#clips === null) {
+      this.#log.error(`No Asset registry is attached; ${id} cannot load.`);
+      return null;
+    }
+    let handle = this.#handles.get(id);
+    if (handle === undefined) {
+      handle = this.#clips.acquire(id);
+      this.#handles.set(id, handle);
+    }
+    try {
+      if (handle.status === "failed" || handle.status === "released") throw handle.error;
+      const value = handle.status === "ready" ? handle.value : await handle.ready;
+      const bytes = (value as { readonly bytes?: unknown } | undefined)?.bytes;
+      if (!(bytes instanceof Uint8Array)) throw new Error(`${id} is not a midi Asset`);
+      return bytes;
+    } catch (error) {
+      this.#handles.delete(id);
+      this.#log.error(`MIDI Asset ${id} could not load: ${error}`);
+      return null;
+    }
+  }
+
+  #parse(bytes: Uint8Array): MidiSong | null {
+    try {
+      return this.#parsers.parseMidi(bytes);
+    } catch (error) {
+      this.#log.error(error instanceof Error ? error.message : String(error));
+      return null;
+    }
+  }
+
+  #score(song: MidiSong, options: MidiScoreOptions): MusicScore | null {
+    try {
+      return this.#parsers.midiToScore(song, options);
+    } catch (error) {
+      this.#log.error(error instanceof Error ? error.message : String(error));
+      return null;
+    }
+  }
+}
