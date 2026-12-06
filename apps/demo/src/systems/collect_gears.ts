@@ -11,7 +11,6 @@ import {
   emitParticles,
   type EntityWith,
   fireAnimatorTrigger,
-  type LocalPlayerSlot,
   squash,
   styleChannel,
 } from "@toyart/engine";
@@ -66,7 +65,7 @@ export const collectGears = defineSystem({
       const fixedDelta = world.resource("time").fixedDelta;
       world.add(gear, "despawnAfter", { ticks: ticksFor(squashSeconds, fixedDelta) });
 
-      world.resource("haptics").play("tick", { slot: slot as LocalPlayerSlot });
+      world.resource("haptics").play("tick", { slot });
       if (allGearsCollected(queries.gears.entities)) {
         fireAnimatorTrigger(world, hit.other, "won");
       }

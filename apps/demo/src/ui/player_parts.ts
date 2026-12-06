@@ -8,13 +8,13 @@
  * @module
  */
 
-import { hudCounter, type LocalPlayerSlot, type UiElement, type UiRuntime } from "@toyart/engine";
+import { hudCounter, type UiElement, type UiRuntime } from "@toyart/engine";
 
 /** The part of `game.localPlayers` the counters use. */
 export interface PlayerPanels {
   readonly max: number;
   /** The HUD panel of a slot (`game.localPlayers.hud`). */
-  hud(slot: LocalPlayerSlot): HTMLElement;
+  hud(slot: number): HTMLElement;
 }
 
 /** Element class of a per-Player counter (tests find it by this class). */
@@ -33,7 +33,7 @@ export function mountPlayerParts(ui: UiRuntime, panels: PlayerPanels): () => voi
       label: `demo.parts.p${slot + 1}`,
     });
     counter.element.setAttribute("class", `toy-counter ${PLAYER_PARTS_CLASS}`);
-    const panel = panels.hud(slot as LocalPlayerSlot) as unknown as UiElement;
+    const panel = panels.hud(slot) as unknown as UiElement;
     panel.append(counter.element);
     removers.push(() => {
       counter.element.remove();

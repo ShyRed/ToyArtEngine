@@ -13,7 +13,6 @@ import { mousePatrol } from "./enemies/mouse_patrol.ts";
 import { WindupMouse } from "./enemies/windup_mouse.ts";
 import { Progress } from "./progress.ts";
 import { collectGears } from "./systems/collect_gears.ts";
-import { coopMovement } from "./systems/coop_movement.ts";
 import { DespawnAfter, despawnAfter } from "./systems/despawn_after.ts";
 import { fallRespawn } from "./systems/fall_respawn.ts";
 import { footstepPuffs } from "./systems/footstep_puffs.ts";
@@ -44,7 +43,6 @@ export const demoPlugin = definePlugin({
     footstepPuffs,
     toySounds,
     musicIntensity,
-    coopMovement,
   },
   setup(world) {
     startDemoMusic(world);

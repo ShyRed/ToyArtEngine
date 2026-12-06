@@ -111,3 +111,44 @@ Deno.test("pauseGame: leaving from the reconnect Screen releases the hold", asyn
     game.stop();
   }
 });
+
+Deno.test("pauseGame: slot 0's lost pad gives the Screen to Player 2 and no Leave button", async () => {
+  const { game, pads, document } = await twoPlayers("pauseGame");
+  try {
+    pads[0].connected = false;
+    game.step(2);
+    assertEquals(game.localPlayers.player(0)?.state, "deviceLost");
+    assertEquals(game.ui.screens.top, "coop.reconnect");
+    assertEquals(game.ui.screens.owner, 1, "the Menu Owner is a Player who still has a pad");
+    assertEquals(
+      document.querySelectorAll('[data-toy-action="leave"]').length,
+      0,
+      "Player 1 cannot leave, so the Screen offers no Leave",
+    );
+
+    pads[0].connected = true;
+    tap(game, pads[0], SOUTH);
+    game.step(1);
+    assertEquals(game.localPlayers.player(0)?.state, "active");
+    assertEquals(game.ui.screens.isOpen("coop.reconnect"), false);
+  } finally {
+    game.stop();
+  }
+});
+
+Deno.test("pauseGame: Player 2's lost pad keeps the Leave button, owned by Player 1", async () => {
+  const { game, pads, document } = await twoPlayers("pauseGame");
+  try {
+    pads[1].connected = false;
+    game.step(2);
+    assertEquals(game.ui.screens.owner, 0);
+    const leave = document.querySelectorAll('[data-toy-action="leave"]');
+    assertEquals(leave.length, 1);
+    leave[0].click();
+    game.step(1);
+    assertEquals(game.localPlayers.count, 1);
+    assertEquals(game.ui.screens.isOpen("coop.reconnect"), false);
+  } finally {
+    game.stop();
+  }
+});

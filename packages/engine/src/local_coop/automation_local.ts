@@ -87,8 +87,7 @@ export function createLocalPlayersAutomation(
         "localPlayers.join",
         () => game.localPlayers.join(toDevice(device), slot as LocalPlayerSlot | undefined).slot,
       ),
-    leave: (slot) =>
-      guard("localPlayers.leave", () => game.localPlayers.leave(slot as LocalPlayerSlot)),
+    leave: (slot) => guard("localPlayers.leave", () => game.localPlayers.leave(slot)),
     press: (slot, action, ticks) =>
       guard("localPlayers.press", () => {
         const input = inputOf("__toyart.localPlayers.press()", slot);

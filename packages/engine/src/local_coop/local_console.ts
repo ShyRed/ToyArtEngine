@@ -7,7 +7,7 @@
  * @module
  */
 
-import type { LocalPlayerDevice, LocalPlayerSlot } from "@toyart/input";
+import type { LocalPlayerDevice } from "@toyart/input";
 import { engineErrors } from "../engine_errors.ts";
 import {
   type ConsoleCommand,
@@ -62,7 +62,7 @@ export function registerLocalCoopCommands(commands: ConsoleCommands): () => void
       if (!Number.isInteger(slot) || slot < 1 || slot > 3) {
         throw invalid(leaveCommand, "slot must be 1, 2 or 3");
       }
-      game.localPlayers.leave(slot as LocalPlayerSlot);
+      game.localPlayers.leave(slot);
       return `Player ${slot + 1} left`;
     },
   };

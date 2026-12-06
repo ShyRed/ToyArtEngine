@@ -1,7 +1,7 @@
 /**
  * The demo's local co-op slice (M20 §13.3) headless: the Project allows two Local Players; Player
- * 2 joins on the Tabletop with a Character from the Player Prefab in Player 1's top-down mode
- * (`demo.coopMovement`); both Levels have a Group Camera (Tabletop push, Shelf 1 catchUp along +X);
+ * 2 joins on the Tabletop with a Character from the Player Prefab with Player 1's Level patch
+ * (top-down mode, the Tabletop's fall respawn point); both Levels have a Group Camera (Tabletop push, Shelf 1 catchUp along +X);
  * a fall with two Players respawns beside the other Player; a gear counts for the Player who took
  * it, its rumble goes to that Player and that Player's HUD panel shows the count; the pause menu's Leave button removes Player 2 (and is
  * absent while Player 1 is alone).
@@ -22,7 +22,7 @@ setLogLevel("physics", "error");
 async function joinPlayer2(game: HeadlessGame): Promise<number> {
   game.localPlayers.join({ kind: "none" });
   await stepUntil(game, () => game.localPlayers.character(1) !== null, 5, "Player 2's spawn");
-  game.step(2); // demo.coopMovement runs in the Tick after the spawn
+  game.step(2);
   return game.localPlayers.character(1)!;
 }
 
@@ -43,6 +43,7 @@ Deno.test("Player 2 joins on the Tabletop beside Player 1, in Player 1's top-dow
     assertEquals(entity.prefabInstance?.prefab, "prefab.windup-player");
     assertEquals(entity.playerInput?.slot, 1);
     assertEquals(entity.characterController?.movement.mode, "topDown");
+    assertEquals(entity.fallRespawn?.point, { x: 0, y: 0.5, z: 5 }, "the Tabletop's safe point");
     assert(groundDistance(positionOf(game, p2), playerPosition(game)) < 3, "beside Player 1");
   } finally {
     game.stop();

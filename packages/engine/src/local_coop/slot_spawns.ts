@@ -9,6 +9,11 @@
  * - The Prefab is `localPlayers.prefab`, else the Project's `multiplayer.playerPrefab`, else the
  *   Prefab slot 0's Character was spawned from (`prefabInstance.prefab`). Without one, TAE9029 is
  *   logged once per join and the slot stays without a Character.
+ * - When slot 0's Character is an instance of that same Prefab in the current Level document, its
+ *   Level patch is applied too (minus the Stable ID, `name`, `transform`, `atSpawnPoint`, `playerInput`
+ *   and minus Components that hold Entity references, whose Stable IDs would point at slot 0's
+ *   neighbours), so Players 2–4 get what the Level changed on Player 1 (movement mode, respawn
+ *   point, ...). A code Level has no document and adds nothing.
  * - The spawn is placed beside the group by the §9.3 placement rule, or at the Level's default
  *   Spawn Point when no other Character exists; `playerInput.slot` is set and `atSpawnPoint`
  *   removed (portals and Spawn Points keep moving slot 0's Character only).
@@ -18,13 +23,16 @@
  * @module
  */
 
-import { type EntityId, getLogger, type Vec3, type World } from "@toyart/core";
+import { type EntityId, getLogger, type SpawnData, type Vec3, type World } from "@toyart/core";
 import { spawnPrefab } from "@toyart/world";
 import { engineErrors } from "../engine_errors.ts";
 import type { GroupPlacement } from "./group_placement.ts";
 import { localPlayerCharacter } from "./local_player_characters.ts";
 
 const log = getLogger("engine");
+
+/** Keys of slot 0's Level entry that are never copied onto a joining slot's Character. */
+const NOT_COPIED = new Set(["id", "uid", "name", "transform", "atSpawnPoint", "playerInput"]);
 
 /** Spawns and despawns the Characters of Local Players 1–3. */
 export class SlotSpawns {
@@ -87,7 +95,7 @@ export class SlotSpawns {
     if (!this.#placement.place(null, at)) this.#defaultSpawnPoint(at);
     const id = spawnPrefab(world, prefab, {
       at: { x: at.x, y: at.y, z: at.z },
-      patch: { playerInput: { slot } },
+      patch: { ...this.#slot0LevelPatch(prefab), playerInput: { slot } },
     });
     const entity = world.get(id);
     if (entity?.atSpawnPoint !== undefined) world.remove(entity, "atSpawnPoint");
@@ -99,6 +107,30 @@ export class SlotSpawns {
     const id = localPlayerCharacter(this.#world, 0);
     const instance = id === null ? undefined : this.#world.get(id)?.prefabInstance;
     return instance !== undefined && instance.path === "" ? instance.prefab : null;
+  }
+
+  /**
+   * Slot 0's Level entry patch when that entry is an instance of `prefab` (see the module doc), or
+   * an empty patch.
+   */
+  #slot0LevelPatch(prefab: string): SpawnData {
+    const world = this.#world;
+    const id = localPlayerCharacter(world, 0);
+    const uid = id === null ? undefined : world.resource("stableIds").uidOf(id);
+    const document = world.resource("level").document;
+    if (uid === undefined || document === null) return {};
+    const entry = (document.entities as readonly Readonly<Record<string, unknown>>[]).find(
+      (candidate) => candidate.id === uid,
+    );
+    if (entry === undefined || entry.$prefab !== prefab) return {};
+    const patch: Record<string, unknown> = {};
+    for (const [key, value] of Object.entries(entry)) {
+      if (key.startsWith("$") || NOT_COPIED.has(key)) continue;
+      const component = world.registry.component(key);
+      if (component === undefined || holdsEntityReferences(component.fields)) continue;
+      patch[key] = structuredClone(value);
+    }
+    return patch as SpawnData;
   }
 
   /** The Level's Spawn Point named "default" (else the first one, else the origin) into `out`. */
@@ -120,4 +152,12 @@ export class SlotSpawns {
     out.y = chosen?.position.y ?? 0;
     out.z = chosen?.position.z ?? 0;
   }
+}
+
+/** True when a Component's fields contain an Entity reference anywhere (nested fields included). */
+function holdsEntityReferences(fields: unknown): boolean {
+  if (Array.isArray(fields)) return fields.some(holdsEntityReferences);
+  if (typeof fields !== "object" || fields === null) return false;
+  if ((fields as { kind?: unknown }).kind === "entity") return true;
+  return Object.values(fields).some(holdsEntityReferences);
 }

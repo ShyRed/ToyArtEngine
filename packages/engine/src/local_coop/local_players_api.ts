@@ -23,11 +23,19 @@ export interface LocalPlayersApi extends LocalPlayers {
    * The HUD panel of a slot (§10.2): `.toy-player-hud` with `data-player="<slot + 1>"`, mounted in
    * the corner Overlay Slot of that slot while two or more Players are joined (detached before).
    * Append the Game's own widgets to it. Throws a RangeError for a slot outside 0–3 and a TypeError
-   * in a Game without a ui document (headless).
+   * in a Game without a ui document (headless). Takes a plain number, so `playerInput.slot` fits.
    */
-  hud(slot: LocalPlayerSlot): HTMLElement;
-  /** The Player Character of a slot (the lowest-id Entity with that `playerInput.slot`), or null. */
-  character(slot: LocalPlayerSlot): EntityId | null;
+  hud(slot: number): HTMLElement;
+  /**
+   * The Player Character of a slot (the lowest-id Entity with that `playerInput.slot`), or null
+   * (also for a number outside 0–3).
+   */
+  character(slot: number): EntityId | null;
+  /**
+   * Leave (pause menu). Takes a plain number, so `playerInput.slot` fits; slot 0, a slot outside
+   * 0–3 and a slot that has not joined fail with TAE3020. Frame phases only.
+   */
+  leave(slot: number): void;
   /** Calls `listener` after every join, leave or state change (Frame phases); returns the removal. */
   onChange(listener: (players: readonly LocalPlayer[]) => void): () => void;
 }
@@ -78,21 +86,22 @@ export class LocalPlayersFacade implements LocalPlayersApi {
     return this.#resource.join(device, slot);
   }
 
-  leave(slot: LocalPlayerSlot): void {
-    this.#resource.leave(slot);
+  leave(slot: number): void {
+    // The driver refuses slot 0 and every slot that has not joined (TAE3020), 4 and up included.
+    this.#resource.leave(slot as LocalPlayerSlot);
   }
 
   get version(): number {
     return this.#resource.version;
   }
 
-  hud(slot: LocalPlayerSlot): HTMLElement {
+  hud(slot: number): HTMLElement {
     if (!Number.isInteger(slot) || slot < 0 || slot > 3) {
       throw new RangeError(
         `game.localPlayers.hud(${String(slot)}): the slot must be 0, 1, 2 or 3.`,
       );
     }
-    const element = this.#glue.hud(slot);
+    const element = this.#glue.hud(slot as LocalPlayerSlot);
     if (element === null) {
       throw new TypeError(
         "game.localPlayers.hud() needs a ui document: HUD panels exist in browser Games (and headless Games given ui.document).",
@@ -101,7 +110,7 @@ export class LocalPlayersFacade implements LocalPlayersApi {
     return element as unknown as HTMLElement;
   }
 
-  character(slot: LocalPlayerSlot): EntityId | null {
+  character(slot: number): EntityId | null {
     return localPlayerCharacter(this.#world, slot);
   }
 

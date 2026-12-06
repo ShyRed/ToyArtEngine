@@ -18,6 +18,7 @@ import {
   setLogLevel,
 } from "../../mod.ts";
 import { memoryAssets } from "../../../world/src/test_support.ts";
+import { memoryContent } from "../testing/memory_content.ts";
 import {
   coopLevel,
   type FakePad,
@@ -161,6 +162,75 @@ Deno.test("respawnNearGroup is false without another Player Character", async ()
   await game.start();
   try {
     assertEquals(respawnNearGroup(game.world, game.localPlayers.character(0)!), false);
+  } finally {
+    game.stop();
+  }
+});
+
+Deno.test("a joining slot spawned from slot 0's Prefab gets slot 0's Level patch", async () => {
+  const registry = createGame({ headless: true }).world.registry;
+  const version = (name: string) => registry.component(name)?.version ?? 1;
+  const prefab = heroPrefab();
+  // The Prefab is a platformer; the Level turns slot 0's instance into a slow top-down hero.
+  (prefab.entities as Record<string, unknown>[])[0].characterController = {
+    movement: { mode: "platformer" },
+  };
+  const level = {
+    type: "level",
+    formatVersion: 4,
+    id: "level.coop-patch",
+    name: "coopPatch",
+    settings: { perspective: "full3d" },
+    componentVersions: Object.fromEntries(
+      ["atSpawnPoint", "characterController", "collider", "playerInput", "spawnPoint", "transform"]
+        .map((name) => [name, version(name)]),
+    ),
+    entities: [
+      {
+        id: "ground",
+        transform: { position: { x: 0, y: -0.5, z: 0 } },
+        collider: { shape: { kind: "box", size: { x: 40, y: 1, z: 40 } } },
+      },
+      { id: "spawn", transform: { position: { x: 0, y: 1, z: 0 } }, spawnPoint: {} },
+      {
+        id: "hero",
+        $prefab: HERO,
+        characterController: { movement: { mode: "topDown", ground: { maxSpeed: 3 } } },
+        transform: { position: { x: 0, y: 0.5, z: 0 } },
+        atSpawnPoint: {},
+      },
+    ],
+  };
+  const content = await memoryContent([prefab, level]);
+  const pads: FakePad[] = [fakePad(), fakePad()];
+  const game = createGame({
+    headless: true,
+    assets: content.assets,
+    level: "level.coop-patch",
+    localPlayers: { max: 2 },
+    devices: { getGamepads: () => pads },
+  });
+  await game.start();
+  try {
+    joinSecond(game, pads);
+    game.step(2);
+    const hero = game.localPlayers.character(1);
+    assert(hero !== null, "Player 2 got a Character from slot 0's Prefab");
+    const entity = game.world.get(hero)!;
+    assertEquals(entity.prefabInstance?.prefab, HERO);
+    assertEquals(entity.playerInput?.slot, 1);
+    assertEquals(entity.characterController?.movement.mode, "topDown");
+    assertEquals(entity.characterController?.movement.ground.maxSpeed, 3);
+    const p1 = game.localPlayers.character(0)!;
+    assertEquals(
+      entity.characterController,
+      game.world.get(p1)!.characterController,
+      "the same controller as Player 1's Level entry",
+    );
+    assertEquals(entity.atSpawnPoint, undefined, "spawn points keep moving slot 0 only");
+    assertEquals(entity.uid, undefined, "the Stable ID is not copied");
+    const distance = apart(game, p1, hero);
+    assert(distance > 0.5 && distance < 2, `placed beside Player 1 (${distance.toFixed(2)} m)`);
   } finally {
     game.stop();
   }

@@ -65,8 +65,38 @@ Deno.test("hud() throws a RangeError for a bad slot and a TypeError without a do
   const game = createGame({ headless: true, level, localPlayers: { max: 2 } });
   await game.start();
   try {
-    assertThrows(() => game.localPlayers.hud(4 as never), RangeError);
+    assertThrows(() => game.localPlayers.hud(4), RangeError);
     assertThrows(() => game.localPlayers.hud(0), TypeError);
+  } finally {
+    game.stop();
+  }
+});
+
+Deno.test("hud, character, leave and haptics take playerInput.slot as it is (a number)", async () => {
+  const pads: FakePad[] = [fakePad(), fakePad()];
+  const game = createGame({
+    headless: true,
+    level,
+    ui: { document: new FakeUiDocument() },
+    localPlayers: { max: 2 },
+    devices: { getGamepads: () => pads },
+  });
+  await game.start();
+  try {
+    pads[0].stick(0.9, 0);
+    game.step(1);
+    pads[0].stick(0, 0);
+    tap(game, pads[1], SOUTH);
+    const [p2] = game.automation.find({ name: "p2" });
+    const slot: number = game.world.get(p2 as never)!.playerInput!.slot; // no cast needed below
+    assertEquals(game.localPlayers.hud(slot).getAttribute("data-player"), "2");
+    assertEquals(game.localPlayers.character(slot), p2);
+    game.haptics.play("tick", { slot });
+    assertEquals(game.haptics.lastPlay?.slot, 1);
+    assertThrows(() => game.haptics.play("tick", { slot: 4 }), Error, "TAE3008");
+    assertThrows(() => game.localPlayers.leave(7), Error, "TAE3020");
+    game.localPlayers.leave(slot);
+    assertEquals(game.localPlayers.count, 1);
   } finally {
     game.stop();
   }

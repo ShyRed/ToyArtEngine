@@ -8,7 +8,7 @@
  * @module
  */
 
-import { defineSystem, emitParticles, type LocalPlayerSlot } from "@toyart/engine";
+import { defineSystem, emitParticles } from "@toyart/engine";
 
 /** Landings faster than this (downward, m/s) rumble. A short hop off a book lands at about 5 m/s. */
 export const RUMBLE_LANDING_SPEED = 3;
@@ -35,7 +35,7 @@ export const landingRumble = defineSystem({
       if (landed.speed <= RUMBLE_LANDING_SPEED) continue;
       const player = landed.entity === null ? undefined : world.get(landed.entity);
       if (player?.playerInput === undefined) continue;
-      world.resource("haptics").play("thud", { slot: player.playerInput.slot as LocalPlayerSlot });
+      world.resource("haptics").play("thud", { slot: player.playerInput.slot });
       const cameras = queries.cameras.entities;
       for (let i = 0; i < cameras.length; i++) {
         cameras[i].camera.trauma = Math.min(1, cameras[i].camera.trauma + LANDING_TRAUMA);

@@ -128,8 +128,11 @@ export interface LocalPlayerDeviceRestoredEvent {
 
 /** Options of `haptics.play` (M20 §6). */
 export interface HapticPlayOptions {
-  /** Rumble this Local Player's gamepad; nothing happens when that Player has no gamepad. */
-  readonly slot?: LocalPlayerSlot;
+  /**
+   * Rumble this Local Player's gamepad (0–3, so `playerInput.slot` fits as it is; TAE3008 for any
+   * other value); nothing happens when that Player has no gamepad.
+   */
+  readonly slot?: number;
 }
 
 /** The Input Recording v2 types (M20 §7.1) live with the format in `recording/input_recording.ts`. */
