@@ -1,0 +1,58 @@
+{
+  "type": "dialogue",
+  "formatVersion": 1,
+  "id": "dialogue.gardener",
+  "nodes": [
+    {
+      "id": "hello",
+      "choices": [
+        {
+          "id": "help",
+          "conditions": [
+            {
+              "flag": "metGardener",
+              "op": "eq",
+              "scope": "world",
+              "value": 0
+            }
+          ],
+          "effects": [
+            {
+              "flag": "metGardener",
+              "op": "set",
+              "scope": "world",
+              "value": 1
+            }
+          ],
+          "next": "thanks",
+          "textKey": "dialogue.gardener.help"
+        },
+        {
+          "id": "where",
+          "next": "gate",
+          "textKey": "dialogue.gardener.where"
+        },
+        {
+          "id": "bye",
+          "next": null,
+          "textKey": "dialogue.gardener.bye"
+        }
+      ],
+      "speakerKey": "npc.gardener",
+      "textKey": "dialogue.gardener.hello"
+    },
+    {
+      "id": "thanks",
+      "next": null,
+      "speakerKey": "npc.gardener",
+      "textKey": "dialogue.gardener.thanks"
+    },
+    {
+      "id": "gate",
+      "next": null,
+      "speakerKey": "npc.gardener",
+      "textKey": "dialogue.gardener.gate"
+    }
+  ],
+  "start": "hello"
+}

@@ -1,6 +1,6 @@
 {
   "protocolVersion": 1,
-  "schemaHash": "d8d9673ff22a2e43",
+  "schemaHash": "618aad9d8f7d9f2b",
   "messages": [],
   "structs": [
     {
@@ -25,66 +25,16 @@
   "gameActions": [
     {
       "tag": 10001,
-      "name": "CollectMarble",
-      "request": [
-        {
-          "name": "stableId",
-          "type": "string"
-        }
-      ],
-      "result": [
-        {
-          "name": "itemId",
-          "type": "string"
-        },
-        {
-          "name": "count",
-          "type": "int32"
-        }
-      ]
-    },
-    {
-      "tag": 10002,
-      "name": "DropMarble",
+      "name": "OpenGate",
       "request": [],
       "result": [
         {
-          "name": "stableId",
-          "type": "string"
+          "name": "alreadyOpen",
+          "type": "bool"
         }
       ]
     }
   ],
-  "gameEvents": [
-    {
-      "tag": 10200,
-      "name": "MarbleCollected",
-      "fields": [
-        {
-          "name": "playerName",
-          "type": "string"
-        },
-        {
-          "name": "total",
-          "type": "int32"
-        }
-      ]
-    }
-  ],
-  "entityMessages": [
-    {
-      "tag": 10100,
-      "name": "Bump",
-      "fields": [
-        {
-          "name": "x",
-          "type": "float32"
-        },
-        {
-          "name": "z",
-          "type": "float32"
-        }
-      ]
-    }
-  ]
+  "gameEvents": [],
+  "entityMessages": []
 }

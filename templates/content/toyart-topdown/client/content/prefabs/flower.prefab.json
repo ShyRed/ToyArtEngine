@@ -1,0 +1,36 @@
+{
+  "$schema": "../schemas/prefab.schema.json",
+  "type": "prefab",
+  "formatVersion": 1,
+  "id": "prefab.flower",
+  "componentVersions": {
+    "collectible": 1,
+    "mesh": 1,
+    "networked": 1,
+    "transform": 1
+  },
+  "doc": "A flower to pick: a Gameplay Kit collectible (item flower), validated by the server in a Room (built-in Game Action PickUp) like the key. Networked with simulation server. Instances set transform.position.",
+  "entities": [
+    {
+      "id": "root",
+      "collectible": {
+        "item": "flower",
+        "magnetRadiusM": 1
+      },
+      "mesh": {
+        "color": "coral",
+        "family": "felt",
+        "shape": "sphere",
+        "size": {
+          "x": 0.35,
+          "y": 0.35,
+          "z": 0.35
+        }
+      },
+      "networked": {
+        "simulation": "server"
+      },
+      "transform": {}
+    }
+  ]
+}

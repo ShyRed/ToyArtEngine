@@ -38,6 +38,9 @@
         "characterController": {
           "$ref": "#/$defs/component.characterController"
         },
+        "collectible": {
+          "$ref": "#/$defs/component.collectible"
+        },
         "collider": {
           "$ref": "#/$defs/component.collider"
         },
@@ -47,11 +50,17 @@
         "decal": {
           "$ref": "#/$defs/component.decal"
         },
+        "dialogueSpeaker": {
+          "$ref": "#/$defs/component.dialogueSpeaker"
+        },
         "feltTufts": {
           "$ref": "#/$defs/component.feltTufts"
         },
         "followThrough": {
           "$ref": "#/$defs/component.followThrough"
+        },
+        "gardenGate": {
+          "$ref": "#/$defs/component.gardenGate"
         },
         "groupCamera": {
           "$ref": "#/$defs/component.groupCamera"
@@ -67,6 +76,9 @@
         },
         "impactSound": {
           "$ref": "#/$defs/component.impactSound"
+        },
+        "interactable": {
+          "$ref": "#/$defs/component.interactable"
         },
         "jiggle": {
           "$ref": "#/$defs/component.jiggle"
@@ -86,9 +98,6 @@
         "light": {
           "$ref": "#/$defs/component.light"
         },
-        "marble": {
-          "$ref": "#/$defs/component.marble"
-        },
         "mesh": {
           "$ref": "#/$defs/component.mesh"
         },
@@ -104,6 +113,9 @@
         "networked": {
           "$ref": "#/$defs/component.networked"
         },
+        "npcBrain": {
+          "$ref": "#/$defs/component.npcBrain"
+        },
         "paperCutout": {
           "$ref": "#/$defs/component.paperCutout"
         },
@@ -116,6 +128,9 @@
         "particleEmitter": {
           "$ref": "#/$defs/component.particleEmitter"
         },
+        "pathFollower": {
+          "$ref": "#/$defs/component.pathFollower"
+        },
         "persistence": {
           "$ref": "#/$defs/component.persistence"
         },
@@ -124,6 +139,9 @@
         },
         "playerInput": {
           "$ref": "#/$defs/component.playerInput"
+        },
+        "pressurePlate": {
+          "$ref": "#/$defs/component.pressurePlate"
         },
         "readability": {
           "$ref": "#/$defs/component.readability"
@@ -136,6 +154,18 @@
         },
         "rigidBody": {
           "$ref": "#/$defs/component.rigidBody"
+        },
+        "signalGate": {
+          "$ref": "#/$defs/component.signalGate"
+        },
+        "signalMover": {
+          "$ref": "#/$defs/component.signalMover"
+        },
+        "signalSwitch": {
+          "$ref": "#/$defs/component.signalSwitch"
+        },
+        "signalTimer": {
+          "$ref": "#/$defs/component.signalTimer"
         },
         "spawnPoint": {
           "$ref": "#/$defs/component.spawnPoint"
@@ -151,12 +181,6 @@
         },
         "styleZone": {
           "$ref": "#/$defs/component.styleZone"
-        },
-        "toyBox": {
-          "$ref": "#/$defs/component.toyBox"
-        },
-        "toyCar": {
-          "$ref": "#/$defs/component.toyCar"
         },
         "toyLocomotion": {
           "$ref": "#/$defs/component.toyLocomotion"
@@ -1212,6 +1236,59 @@
         }
       }
     },
+    "component.collectible": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "An item a Player Character picks up by touching it (with an optional magnet); online on a networked Entity the server validates the pickup.",
+      "properties": {
+        "collectRadiusM": {
+          "type": "number",
+          "description": "Unit: m.",
+          "maximum": 20,
+          "minimum": 0
+        },
+        "count": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "item": {
+          "type": "string",
+          "description": "Item id (inventory id); required.",
+          "maxLength": 64
+        },
+        "magnetRadiusM": {
+          "type": "number",
+          "description": "0 = no magnet. Unit: m.",
+          "maximum": 50,
+          "minimum": 0
+        },
+        "magnetSpeedMps": {
+          "type": "number",
+          "description": "Unit: m/s.",
+          "maximum": 100,
+          "minimum": 0
+        },
+        "respawnS": {
+          "type": "number",
+          "description": "0 = never respawns. Unit: s.",
+          "minimum": 0
+        },
+        "serverConfirmed": {
+          "type": "boolean",
+          "description": "Online on a networked Entity, the pickup goes through the PickUp Game Action."
+        },
+        "sfx": {
+          "type": "string",
+          "description": "Sound Reference; \"\" none.",
+          "maxLength": 128
+        },
+        "vfx": {
+          "type": "string",
+          "description": "Particle Preset; \"\" none.",
+          "maxLength": 64
+        }
+      }
+    },
     "component.collider": {
       "type": "object",
       "additionalProperties": false,
@@ -1796,6 +1873,24 @@
         }
       }
     },
+    "component.dialogueSpeaker": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Starts its dialogue for the interacting Local Player (with an interactable on the Entity).",
+      "properties": {
+        "bubbleS": {
+          "type": "number",
+          "description": "Hold time of choice-less lines. Unit: s.",
+          "minimum": 0
+        },
+        "dialogue": {
+          "type": "string",
+          "description": "Asset ID of a dialogue document (dialogue.*).",
+          "maxLength": 96,
+          "pattern": "^(|dialogue\\.[a-z0-9]+(-[a-z0-9]+)*)$"
+        }
+      }
+    },
     "component.feltTufts": {
       "type": "object",
       "additionalProperties": false,
@@ -1843,6 +1938,23 @@
             "snappy",
             "soft"
           ]
+        }
+      }
+    },
+    "component.gardenGate": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A gate that opens with an item: interacting with it calls OpenGate (offline: checks the item locally); the world Flag keeps it open and drives the signalMover's Signal.",
+      "properties": {
+        "flag": {
+          "type": "string",
+          "description": "World Flag that is 1 once the gate is open (the server's OpenGate sets it).",
+          "maxLength": 64
+        },
+        "item": {
+          "type": "string",
+          "description": "Item id that opens the gate.",
+          "maxLength": 64
         }
       }
     },
@@ -1994,6 +2106,57 @@
           "description": "Volume, dB.",
           "maximum": 12,
           "minimum": -60
+        }
+      }
+    },
+    "component.interactable": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A thing a Player Character can interact with: the nearest one in range shows a prompt, and pressing its Action emits interacted.",
+      "properties": {
+        "action": {
+          "type": "string",
+          "description": "Input Action to press.",
+          "maxLength": 64
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "offset": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Prompt anchor offset. Unit: m.",
+          "properties": {
+            "x": {
+              "type": "number"
+            },
+            "y": {
+              "type": "number"
+            },
+            "z": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "x",
+            "y",
+            "z"
+          ]
+        },
+        "once": {
+          "type": "boolean",
+          "description": "After one interaction, enabled turns false."
+        },
+        "promptKey": {
+          "type": "string",
+          "description": "String Table key of the prompt's verb.",
+          "maxLength": 128
+        },
+        "rangeM": {
+          "type": "number",
+          "description": "Unit: m.",
+          "maximum": 20,
+          "minimum": 0.1
         }
       }
     },
@@ -2321,12 +2484,6 @@
           "minimum": 0
         }
       }
-    },
-    "component.marble": {
-      "type": "object",
-      "additionalProperties": false,
-      "description": "A collectible marble on a sensor collider (layer pickup). The Player collects it by touch.",
-      "properties": {}
     },
     "component.mesh": {
       "type": "object",
@@ -2700,6 +2857,121 @@
         }
       }
     },
+    "component.npcBrain": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "An NPC state machine: states with a steering mode and target, and transitions checked in order.",
+      "properties": {
+        "initial": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "states": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "entity": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The Entity for target \"entity\".",
+                "maxLength": 513,
+                "pattern": "^(/?[a-z0-9][a-z0-9-]{0,39}(/[a-z0-9][a-z0-9-]{0,39})*|~[1-9][0-9]*)$"
+              },
+              "name": {
+                "type": "string",
+                "maxLength": 32
+              },
+              "point": {
+                "type": "object",
+                "additionalProperties": false,
+                "description": "World Position for target \"point\". Unit: m.",
+                "properties": {
+                  "x": {
+                    "type": "number"
+                  },
+                  "y": {
+                    "type": "number"
+                  },
+                  "z": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "x",
+                  "y",
+                  "z"
+                ]
+              },
+              "speed": {
+                "type": "number",
+                "description": "Of the controller's max speed.",
+                "maximum": 1,
+                "minimum": 0
+              },
+              "steer": {
+                "enum": [
+                  "idle",
+                  "wander",
+                  "seek",
+                  "flee",
+                  "arrive",
+                  "patrol",
+                  "pathTo"
+                ]
+              },
+              "target": {
+                "enum": [
+                  "nearestPlayer",
+                  "home",
+                  "point",
+                  "entity",
+                  "none"
+                ]
+              },
+              "transitions": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "name": {
+                      "type": "string",
+                      "description": "Signal or flag name.",
+                      "maxLength": 64
+                    },
+                    "to": {
+                      "type": "string",
+                      "maxLength": 32
+                    },
+                    "value": {
+                      "type": "number",
+                      "description": "Metres, seconds or the flag value."
+                    },
+                    "when": {
+                      "enum": [
+                        "playerWithin",
+                        "playerBeyond",
+                        "afterSeconds",
+                        "signal",
+                        "damaged",
+                        "arrived",
+                        "flag"
+                      ]
+                    }
+                  }
+                },
+                "maxItems": 8
+              }
+            }
+          },
+          "maxItems": 16
+        }
+      }
+    },
     "component.paperCutout": {
       "type": "object",
       "additionalProperties": false,
@@ -2964,6 +3236,28 @@
         }
       }
     },
+    "component.pathFollower": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Follows paths found over the navMap Resource, re-searched every repathS.",
+      "properties": {
+        "arriveRadiusM": {
+          "type": "number",
+          "description": "Unit: m.",
+          "minimum": 0
+        },
+        "maxSearchNodes": {
+          "type": "integer",
+          "maximum": 65536,
+          "minimum": 1
+        },
+        "repathS": {
+          "type": "number",
+          "description": "Unit: s.",
+          "minimum": 0.05
+        }
+      }
+    },
     "component.persistence": {
       "type": "object",
       "additionalProperties": false,
@@ -3071,6 +3365,29 @@
           "description": "The Local Player slot (0–3) whose Input drives this Character.",
           "maximum": 3,
           "minimum": 0
+        }
+      }
+    },
+    "component.pressurePlate": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "On a sensor collider: its Signal is on while at least minCount Entities on layers overlap it.",
+      "properties": {
+        "layers": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 32
+          },
+          "maxItems": 16
+        },
+        "minCount": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "signal": {
+          "type": "string",
+          "maxLength": 64
         }
       }
     },
@@ -3389,6 +3706,131 @@
         }
       }
     },
+    "component.signalGate": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Combines up to 8 input Signals into its output Signal with and, or, not or xor.",
+      "properties": {
+        "inputs": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 64
+          },
+          "maxItems": 8
+        },
+        "op": {
+          "enum": [
+            "and",
+            "or",
+            "not",
+            "xor"
+          ]
+        },
+        "output": {
+          "type": "string",
+          "maxLength": 64
+        }
+      }
+    },
+    "component.signalMover": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Moves the Entity toward closed + offset while its Signal (xor invert) is on, else back.",
+      "properties": {
+        "invert": {
+          "type": "boolean"
+        },
+        "offset": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Open position relative to the closed one. Unit: m.",
+          "properties": {
+            "x": {
+              "type": "number"
+            },
+            "y": {
+              "type": "number"
+            },
+            "z": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "x",
+            "y",
+            "z"
+          ]
+        },
+        "signal": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "speedMps": {
+          "type": "number",
+          "description": "Unit: m/s.",
+          "minimum": 0
+        }
+      }
+    },
+    "component.signalSwitch": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Drives a Signal: on toggles (or holds for momentaryS) when the Entity's interactable is used.",
+      "properties": {
+        "mode": {
+          "enum": [
+            "toggle",
+            "momentary"
+          ]
+        },
+        "momentaryS": {
+          "type": "number",
+          "description": "Unit: s.",
+          "minimum": 0
+        },
+        "on": {
+          "type": "boolean",
+          "description": "The switch state (replicated)."
+        },
+        "signal": {
+          "type": "string",
+          "maxLength": 64
+        }
+      }
+    },
+    "component.signalTimer": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Turns output on from input after delayS (delay), for periodS (pulse) or every periodS (repeat).",
+      "properties": {
+        "delayS": {
+          "type": "number",
+          "description": "Unit: s.",
+          "minimum": 0
+        },
+        "input": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "mode": {
+          "enum": [
+            "delay",
+            "pulse",
+            "repeat"
+          ]
+        },
+        "output": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "periodS": {
+          "type": "number",
+          "description": "Unit: s.",
+          "minimum": 0
+        }
+      }
+    },
     "component.spawnPoint": {
       "type": "object",
       "additionalProperties": false,
@@ -3510,36 +3952,6 @@
           "type": "number",
           "maximum": 1,
           "minimum": 0
-        }
-      }
-    },
-    "component.toyBox": {
-      "type": "object",
-      "additionalProperties": false,
-      "description": "A toy box the Player can grab (E), carry, put down (E) and throw (Q). Needs a dynamic body.",
-      "properties": {}
-    },
-    "component.toyCar": {
-      "type": "object",
-      "additionalProperties": false,
-      "description": "A toy car driving around a circle (System game.roamCars). Needs a kinematicPosition body.",
-      "properties": {
-        "centerX": {
-          "type": "number",
-          "description": "x of the circle's centre. Unit: m."
-        },
-        "centerZ": {
-          "type": "number",
-          "description": "z of the circle's centre. Unit: m."
-        },
-        "radius": {
-          "type": "number",
-          "description": "The circle's radius. Unit: m.",
-          "minimum": 0.1
-        },
-        "speed": {
-          "type": "number",
-          "description": "Driving speed; negative drives clockwise (seen from above). Unit: m/s."
         }
       }
     },
@@ -3929,6 +4341,16 @@
             }
           ]
         },
+        "collectible": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.collectible"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "collider": {
           "anyOf": [
             {
@@ -3959,6 +4381,16 @@
             }
           ]
         },
+        "dialogueSpeaker": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.dialogueSpeaker"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "feltTufts": {
           "anyOf": [
             {
@@ -3973,6 +4405,16 @@
           "anyOf": [
             {
               "$ref": "#/$defs/patch.followThrough"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "gardenGate": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.gardenGate"
             },
             {
               "type": "null"
@@ -4023,6 +4465,16 @@
           "anyOf": [
             {
               "$ref": "#/$defs/patch.impactSound"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "interactable": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.interactable"
             },
             {
               "type": "null"
@@ -4089,16 +4541,6 @@
             }
           ]
         },
-        "marble": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/patch.marble"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
         "mesh": {
           "anyOf": [
             {
@@ -4149,6 +4591,16 @@
             }
           ]
         },
+        "npcBrain": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.npcBrain"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "paperCutout": {
           "anyOf": [
             {
@@ -4189,6 +4641,16 @@
             }
           ]
         },
+        "pathFollower": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.pathFollower"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "persistence": {
           "anyOf": [
             {
@@ -4213,6 +4675,16 @@
           "anyOf": [
             {
               "$ref": "#/$defs/patch.playerInput"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "pressurePlate": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.pressurePlate"
             },
             {
               "type": "null"
@@ -4253,6 +4725,46 @@
           "anyOf": [
             {
               "$ref": "#/$defs/patch.rigidBody"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "signalGate": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.signalGate"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "signalMover": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.signalMover"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "signalSwitch": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.signalSwitch"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "signalTimer": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.signalTimer"
             },
             {
               "type": "null"
@@ -4303,26 +4815,6 @@
           "anyOf": [
             {
               "$ref": "#/$defs/patch.styleZone"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "toyBox": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/patch.toyBox"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "toyCar": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/patch.toyCar"
             },
             {
               "type": "null"
@@ -5425,6 +5917,59 @@
         }
       }
     },
+    "patch.collectible": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "An item a Player Character picks up by touching it (with an optional magnet); online on a networked Entity the server validates the pickup.",
+      "properties": {
+        "collectRadiusM": {
+          "type": "number",
+          "description": "Unit: m.",
+          "maximum": 20,
+          "minimum": 0
+        },
+        "count": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "item": {
+          "type": "string",
+          "description": "Item id (inventory id); required.",
+          "maxLength": 64
+        },
+        "magnetRadiusM": {
+          "type": "number",
+          "description": "0 = no magnet. Unit: m.",
+          "maximum": 50,
+          "minimum": 0
+        },
+        "magnetSpeedMps": {
+          "type": "number",
+          "description": "Unit: m/s.",
+          "maximum": 100,
+          "minimum": 0
+        },
+        "respawnS": {
+          "type": "number",
+          "description": "0 = never respawns. Unit: s.",
+          "minimum": 0
+        },
+        "serverConfirmed": {
+          "type": "boolean",
+          "description": "Online on a networked Entity, the pickup goes through the PickUp Game Action."
+        },
+        "sfx": {
+          "type": "string",
+          "description": "Sound Reference; \"\" none.",
+          "maxLength": 128
+        },
+        "vfx": {
+          "type": "string",
+          "description": "Particle Preset; \"\" none.",
+          "maxLength": 64
+        }
+      }
+    },
     "patch.collider": {
       "type": "object",
       "additionalProperties": false,
@@ -5970,6 +6515,24 @@
         }
       }
     },
+    "patch.dialogueSpeaker": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Starts its dialogue for the interacting Local Player (with an interactable on the Entity).",
+      "properties": {
+        "bubbleS": {
+          "type": "number",
+          "description": "Hold time of choice-less lines. Unit: s.",
+          "minimum": 0
+        },
+        "dialogue": {
+          "type": "string",
+          "description": "Asset ID of a dialogue document (dialogue.*).",
+          "maxLength": 96,
+          "pattern": "^(|dialogue\\.[a-z0-9]+(-[a-z0-9]+)*)$"
+        }
+      }
+    },
     "patch.feltTufts": {
       "type": "object",
       "additionalProperties": false,
@@ -6017,6 +6580,23 @@
             "snappy",
             "soft"
           ]
+        }
+      }
+    },
+    "patch.gardenGate": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A gate that opens with an item: interacting with it calls OpenGate (offline: checks the item locally); the world Flag keeps it open and drives the signalMover's Signal.",
+      "properties": {
+        "flag": {
+          "type": "string",
+          "description": "World Flag that is 1 once the gate is open (the server's OpenGate sets it).",
+          "maxLength": 64
+        },
+        "item": {
+          "type": "string",
+          "description": "Item id that opens the gate.",
+          "maxLength": 64
         }
       }
     },
@@ -6168,6 +6748,57 @@
           "description": "Volume, dB.",
           "maximum": 12,
           "minimum": -60
+        }
+      }
+    },
+    "patch.interactable": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A thing a Player Character can interact with: the nearest one in range shows a prompt, and pressing its Action emits interacted.",
+      "properties": {
+        "action": {
+          "type": "string",
+          "description": "Input Action to press.",
+          "maxLength": 64
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "offset": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Prompt anchor offset. Unit: m.",
+          "properties": {
+            "x": {
+              "type": "number"
+            },
+            "y": {
+              "type": "number"
+            },
+            "z": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "x",
+            "y",
+            "z"
+          ]
+        },
+        "once": {
+          "type": "boolean",
+          "description": "After one interaction, enabled turns false."
+        },
+        "promptKey": {
+          "type": "string",
+          "description": "String Table key of the prompt's verb.",
+          "maxLength": 128
+        },
+        "rangeM": {
+          "type": "number",
+          "description": "Unit: m.",
+          "maximum": 20,
+          "minimum": 0.1
         }
       }
     },
@@ -6495,12 +7126,6 @@
           "minimum": 0
         }
       }
-    },
-    "patch.marble": {
-      "type": "object",
-      "additionalProperties": false,
-      "description": "A collectible marble on a sensor collider (layer pickup). The Player collects it by touch.",
-      "properties": {}
     },
     "patch.mesh": {
       "type": "object",
@@ -6895,6 +7520,121 @@
         }
       }
     },
+    "patch.npcBrain": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "An NPC state machine: states with a steering mode and target, and transitions checked in order.",
+      "properties": {
+        "initial": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "states": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "entity": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The Entity for target \"entity\".",
+                "maxLength": 513,
+                "pattern": "^(/?[a-z0-9][a-z0-9-]{0,39}(/[a-z0-9][a-z0-9-]{0,39})*|~[1-9][0-9]*)$"
+              },
+              "name": {
+                "type": "string",
+                "maxLength": 32
+              },
+              "point": {
+                "type": "object",
+                "additionalProperties": false,
+                "description": "World Position for target \"point\". Unit: m.",
+                "properties": {
+                  "x": {
+                    "type": "number"
+                  },
+                  "y": {
+                    "type": "number"
+                  },
+                  "z": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "x",
+                  "y",
+                  "z"
+                ]
+              },
+              "speed": {
+                "type": "number",
+                "description": "Of the controller's max speed.",
+                "maximum": 1,
+                "minimum": 0
+              },
+              "steer": {
+                "enum": [
+                  "idle",
+                  "wander",
+                  "seek",
+                  "flee",
+                  "arrive",
+                  "patrol",
+                  "pathTo"
+                ]
+              },
+              "target": {
+                "enum": [
+                  "nearestPlayer",
+                  "home",
+                  "point",
+                  "entity",
+                  "none"
+                ]
+              },
+              "transitions": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "name": {
+                      "type": "string",
+                      "description": "Signal or flag name.",
+                      "maxLength": 64
+                    },
+                    "to": {
+                      "type": "string",
+                      "maxLength": 32
+                    },
+                    "value": {
+                      "type": "number",
+                      "description": "Metres, seconds or the flag value."
+                    },
+                    "when": {
+                      "enum": [
+                        "playerWithin",
+                        "playerBeyond",
+                        "afterSeconds",
+                        "signal",
+                        "damaged",
+                        "arrived",
+                        "flag"
+                      ]
+                    }
+                  }
+                },
+                "maxItems": 8
+              }
+            }
+          },
+          "maxItems": 16
+        }
+      }
+    },
     "patch.paperCutout": {
       "type": "object",
       "additionalProperties": false,
@@ -7159,6 +7899,28 @@
         }
       }
     },
+    "patch.pathFollower": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Follows paths found over the navMap Resource, re-searched every repathS.",
+      "properties": {
+        "arriveRadiusM": {
+          "type": "number",
+          "description": "Unit: m.",
+          "minimum": 0
+        },
+        "maxSearchNodes": {
+          "type": "integer",
+          "maximum": 65536,
+          "minimum": 1
+        },
+        "repathS": {
+          "type": "number",
+          "description": "Unit: s.",
+          "minimum": 0.05
+        }
+      }
+    },
     "patch.persistence": {
       "type": "object",
       "additionalProperties": false,
@@ -7266,6 +8028,29 @@
           "description": "The Local Player slot (0–3) whose Input drives this Character.",
           "maximum": 3,
           "minimum": 0
+        }
+      }
+    },
+    "patch.pressurePlate": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "On a sensor collider: its Signal is on while at least minCount Entities on layers overlap it.",
+      "properties": {
+        "layers": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 32
+          },
+          "maxItems": 16
+        },
+        "minCount": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "signal": {
+          "type": "string",
+          "maxLength": 64
         }
       }
     },
@@ -7575,6 +8360,131 @@
         }
       }
     },
+    "patch.signalGate": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Combines up to 8 input Signals into its output Signal with and, or, not or xor.",
+      "properties": {
+        "inputs": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 64
+          },
+          "maxItems": 8
+        },
+        "op": {
+          "enum": [
+            "and",
+            "or",
+            "not",
+            "xor"
+          ]
+        },
+        "output": {
+          "type": "string",
+          "maxLength": 64
+        }
+      }
+    },
+    "patch.signalMover": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Moves the Entity toward closed + offset while its Signal (xor invert) is on, else back.",
+      "properties": {
+        "invert": {
+          "type": "boolean"
+        },
+        "offset": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Open position relative to the closed one. Unit: m.",
+          "properties": {
+            "x": {
+              "type": "number"
+            },
+            "y": {
+              "type": "number"
+            },
+            "z": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "x",
+            "y",
+            "z"
+          ]
+        },
+        "signal": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "speedMps": {
+          "type": "number",
+          "description": "Unit: m/s.",
+          "minimum": 0
+        }
+      }
+    },
+    "patch.signalSwitch": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Drives a Signal: on toggles (or holds for momentaryS) when the Entity's interactable is used.",
+      "properties": {
+        "mode": {
+          "enum": [
+            "toggle",
+            "momentary"
+          ]
+        },
+        "momentaryS": {
+          "type": "number",
+          "description": "Unit: s.",
+          "minimum": 0
+        },
+        "on": {
+          "type": "boolean",
+          "description": "The switch state (replicated)."
+        },
+        "signal": {
+          "type": "string",
+          "maxLength": 64
+        }
+      }
+    },
+    "patch.signalTimer": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Turns output on from input after delayS (delay), for periodS (pulse) or every periodS (repeat).",
+      "properties": {
+        "delayS": {
+          "type": "number",
+          "description": "Unit: s.",
+          "minimum": 0
+        },
+        "input": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "mode": {
+          "enum": [
+            "delay",
+            "pulse",
+            "repeat"
+          ]
+        },
+        "output": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "periodS": {
+          "type": "number",
+          "description": "Unit: s.",
+          "minimum": 0
+        }
+      }
+    },
     "patch.spawnPoint": {
       "type": "object",
       "additionalProperties": false,
@@ -7710,36 +8620,6 @@
           "type": "number",
           "maximum": 1,
           "minimum": 0
-        }
-      }
-    },
-    "patch.toyBox": {
-      "type": "object",
-      "additionalProperties": false,
-      "description": "A toy box the Player can grab (E), carry, put down (E) and throw (Q). Needs a dynamic body.",
-      "properties": {}
-    },
-    "patch.toyCar": {
-      "type": "object",
-      "additionalProperties": false,
-      "description": "A toy car driving around a circle (System game.roamCars). Needs a kinematicPosition body.",
-      "properties": {
-        "centerX": {
-          "type": "number",
-          "description": "x of the circle's centre. Unit: m."
-        },
-        "centerZ": {
-          "type": "number",
-          "description": "z of the circle's centre. Unit: m."
-        },
-        "radius": {
-          "type": "number",
-          "description": "The circle's radius. Unit: m.",
-          "minimum": 0.1
-        },
-        "speed": {
-          "type": "number",
-          "description": "Driving speed; negative drives clockwise (seen from above). Unit: m/s."
         }
       }
     },
@@ -8110,6 +8990,16 @@
             }
           ]
         },
+        "collectible": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.collectible"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "collider": {
           "anyOf": [
             {
@@ -8140,6 +9030,16 @@
             }
           ]
         },
+        "dialogueSpeaker": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.dialogueSpeaker"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "feltTufts": {
           "anyOf": [
             {
@@ -8154,6 +9054,16 @@
           "anyOf": [
             {
               "$ref": "#/$defs/patch.followThrough"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "gardenGate": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.gardenGate"
             },
             {
               "type": "null"
@@ -8204,6 +9114,16 @@
           "anyOf": [
             {
               "$ref": "#/$defs/patch.impactSound"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "interactable": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.interactable"
             },
             {
               "type": "null"
@@ -8270,16 +9190,6 @@
             }
           ]
         },
-        "marble": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/patch.marble"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
         "mesh": {
           "anyOf": [
             {
@@ -8330,6 +9240,16 @@
             }
           ]
         },
+        "npcBrain": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.npcBrain"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "paperCutout": {
           "anyOf": [
             {
@@ -8370,6 +9290,16 @@
             }
           ]
         },
+        "pathFollower": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.pathFollower"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "persistence": {
           "anyOf": [
             {
@@ -8394,6 +9324,16 @@
           "anyOf": [
             {
               "$ref": "#/$defs/patch.playerInput"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "pressurePlate": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.pressurePlate"
             },
             {
               "type": "null"
@@ -8434,6 +9374,46 @@
           "anyOf": [
             {
               "$ref": "#/$defs/patch.rigidBody"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "signalGate": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.signalGate"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "signalMover": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.signalMover"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "signalSwitch": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.signalSwitch"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "signalTimer": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.signalTimer"
             },
             {
               "type": "null"
@@ -8484,26 +9464,6 @@
           "anyOf": [
             {
               "$ref": "#/$defs/patch.styleZone"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "toyBox": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/patch.toyBox"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "toyCar": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/patch.toyCar"
             },
             {
               "type": "null"
@@ -8639,6 +9599,16 @@
             }
           ]
         },
+        "collectible": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.collectible"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "collider": {
           "anyOf": [
             {
@@ -8669,6 +9639,16 @@
             }
           ]
         },
+        "dialogueSpeaker": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.dialogueSpeaker"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "feltTufts": {
           "anyOf": [
             {
@@ -8683,6 +9663,16 @@
           "anyOf": [
             {
               "$ref": "#/$defs/patch.followThrough"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "gardenGate": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.gardenGate"
             },
             {
               "type": "null"
@@ -8733,6 +9723,16 @@
           "anyOf": [
             {
               "$ref": "#/$defs/patch.impactSound"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "interactable": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.interactable"
             },
             {
               "type": "null"
@@ -8799,16 +9799,6 @@
             }
           ]
         },
-        "marble": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/patch.marble"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
         "mesh": {
           "anyOf": [
             {
@@ -8859,6 +9849,16 @@
             }
           ]
         },
+        "npcBrain": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.npcBrain"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "paperCutout": {
           "anyOf": [
             {
@@ -8899,6 +9899,16 @@
             }
           ]
         },
+        "pathFollower": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.pathFollower"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "persistence": {
           "anyOf": [
             {
@@ -8923,6 +9933,16 @@
           "anyOf": [
             {
               "$ref": "#/$defs/patch.playerInput"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "pressurePlate": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.pressurePlate"
             },
             {
               "type": "null"
@@ -8963,6 +9983,46 @@
           "anyOf": [
             {
               "$ref": "#/$defs/patch.rigidBody"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "signalGate": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.signalGate"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "signalMover": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.signalMover"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "signalSwitch": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.signalSwitch"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "signalTimer": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.signalTimer"
             },
             {
               "type": "null"
@@ -9013,26 +10073,6 @@
           "anyOf": [
             {
               "$ref": "#/$defs/patch.styleZone"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "toyBox": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/patch.toyBox"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "toyCar": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/patch.toyCar"
             },
             {
               "type": "null"
@@ -9113,6 +10153,9 @@
         "characterController": {
           "$ref": "#/$defs/component.characterController"
         },
+        "collectible": {
+          "$ref": "#/$defs/component.collectible"
+        },
         "collider": {
           "$ref": "#/$defs/component.collider"
         },
@@ -9122,11 +10165,17 @@
         "decal": {
           "$ref": "#/$defs/component.decal"
         },
+        "dialogueSpeaker": {
+          "$ref": "#/$defs/component.dialogueSpeaker"
+        },
         "feltTufts": {
           "$ref": "#/$defs/component.feltTufts"
         },
         "followThrough": {
           "$ref": "#/$defs/component.followThrough"
+        },
+        "gardenGate": {
+          "$ref": "#/$defs/component.gardenGate"
         },
         "groupCamera": {
           "$ref": "#/$defs/component.groupCamera"
@@ -9142,6 +10191,9 @@
         },
         "impactSound": {
           "$ref": "#/$defs/component.impactSound"
+        },
+        "interactable": {
+          "$ref": "#/$defs/component.interactable"
         },
         "jiggle": {
           "$ref": "#/$defs/component.jiggle"
@@ -9161,9 +10213,6 @@
         "light": {
           "$ref": "#/$defs/component.light"
         },
-        "marble": {
-          "$ref": "#/$defs/component.marble"
-        },
         "mesh": {
           "$ref": "#/$defs/component.mesh"
         },
@@ -9179,6 +10228,9 @@
         "networked": {
           "$ref": "#/$defs/component.networked"
         },
+        "npcBrain": {
+          "$ref": "#/$defs/component.npcBrain"
+        },
         "paperCutout": {
           "$ref": "#/$defs/component.paperCutout"
         },
@@ -9191,6 +10243,9 @@
         "particleEmitter": {
           "$ref": "#/$defs/component.particleEmitter"
         },
+        "pathFollower": {
+          "$ref": "#/$defs/component.pathFollower"
+        },
         "persistence": {
           "$ref": "#/$defs/component.persistence"
         },
@@ -9199,6 +10254,9 @@
         },
         "playerInput": {
           "$ref": "#/$defs/component.playerInput"
+        },
+        "pressurePlate": {
+          "$ref": "#/$defs/component.pressurePlate"
         },
         "readability": {
           "$ref": "#/$defs/component.readability"
@@ -9211,6 +10269,18 @@
         },
         "rigidBody": {
           "$ref": "#/$defs/component.rigidBody"
+        },
+        "signalGate": {
+          "$ref": "#/$defs/component.signalGate"
+        },
+        "signalMover": {
+          "$ref": "#/$defs/component.signalMover"
+        },
+        "signalSwitch": {
+          "$ref": "#/$defs/component.signalSwitch"
+        },
+        "signalTimer": {
+          "$ref": "#/$defs/component.signalTimer"
         },
         "spawnPoint": {
           "$ref": "#/$defs/component.spawnPoint"
@@ -9226,12 +10296,6 @@
         },
         "styleZone": {
           "$ref": "#/$defs/component.styleZone"
-        },
-        "toyBox": {
-          "$ref": "#/$defs/component.toyBox"
-        },
-        "toyCar": {
-          "$ref": "#/$defs/component.toyCar"
         },
         "toyLocomotion": {
           "$ref": "#/$defs/component.toyLocomotion"
@@ -9371,6 +10435,16 @@
             }
           ]
         },
+        "collectible": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.collectible"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "collider": {
           "anyOf": [
             {
@@ -9401,6 +10475,16 @@
             }
           ]
         },
+        "dialogueSpeaker": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.dialogueSpeaker"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "feltTufts": {
           "anyOf": [
             {
@@ -9415,6 +10499,16 @@
           "anyOf": [
             {
               "$ref": "#/$defs/patch.followThrough"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "gardenGate": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.gardenGate"
             },
             {
               "type": "null"
@@ -9465,6 +10559,16 @@
           "anyOf": [
             {
               "$ref": "#/$defs/patch.impactSound"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "interactable": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.interactable"
             },
             {
               "type": "null"
@@ -9531,16 +10635,6 @@
             }
           ]
         },
-        "marble": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/patch.marble"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
         "mesh": {
           "anyOf": [
             {
@@ -9591,6 +10685,16 @@
             }
           ]
         },
+        "npcBrain": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.npcBrain"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "paperCutout": {
           "anyOf": [
             {
@@ -9631,6 +10735,16 @@
             }
           ]
         },
+        "pathFollower": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.pathFollower"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "persistence": {
           "anyOf": [
             {
@@ -9655,6 +10769,16 @@
           "anyOf": [
             {
               "$ref": "#/$defs/patch.playerInput"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "pressurePlate": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.pressurePlate"
             },
             {
               "type": "null"
@@ -9695,6 +10819,46 @@
           "anyOf": [
             {
               "$ref": "#/$defs/patch.rigidBody"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "signalGate": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.signalGate"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "signalMover": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.signalMover"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "signalSwitch": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.signalSwitch"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "signalTimer": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.signalTimer"
             },
             {
               "type": "null"
@@ -9745,26 +10909,6 @@
           "anyOf": [
             {
               "$ref": "#/$defs/patch.styleZone"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "toyBox": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/patch.toyBox"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "toyCar": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/patch.toyCar"
             },
             {
               "type": "null"
