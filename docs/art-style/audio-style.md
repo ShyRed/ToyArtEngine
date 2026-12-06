@@ -10,8 +10,15 @@ wooden clacks and paper rustles. Nothing harsh, distorted, gritty or realistic-v
 > (`sfx.plink`, `sfx.boing`, ... in `@toyart/procgen/sfx`, `shipped_sfx_presets.ts`, plus `sfx.plasticClick` for
 > plastic impacts); the Audio Feel fields are part of the Style Presets (`presets/*.style.json`). Playback settings of
 > imported sounds (Bus, loop, tempo, jitter, Caption) are written in the sidecar's `import.audio`
-> ([asset-authoring.md](asset-authoring.md#audio)). The procedural music sequencer, adaptive layers, beat events and
-> MIDI come with M15.
+> ([asset-authoring.md](asset-authoring.md#audio)).
+>
+> Status (M15): procedural music, adaptive layers, the Music Clock with beat events and MIDI playback are implemented;
+> the guide is [docs/music.md](../music.md). The sequencer, the Music Styles, the Toy Instruments and the General MIDI
+> mapping live in `@toyart/procgen/music` (`generate_song.ts`, `shipped_styles.ts`, `toy_instruments.ts`, `gm_map.ts`
+> under `packages/procgen/src/music/`); the conductor, note scheduler, Pitch Zone bank, stems and beat listeners in
+> `@toyart/audio` (`packages/audio/src/music/`), the MIDI parser in `packages/audio/src/midi/`. Two of the style ids
+> below ship, `cozy-village` and `bouncy-meadow` (see [Shipped Music Styles and Toy Instruments](#shipped-music-styles-and-toy-instruments)); the others are targets for Games and later milestones.
+> Stingers and World Transformation music changes come later (STY-06).
 
 ## Instrumentation
 
@@ -99,6 +106,41 @@ boundaries.
 | Stinger ducking      | music −4 dB for stinger length + 200 ms release                                                              |
 | State hysteresis     | stay in a state ≥ 4 bars before switching back                                                               |
 | Beat events          | `beat`, `bar`, `section` events emitted on the audio clock, latency-compensated (used by beat-bop animation) |
+
+## Shipped Music Styles and Toy Instruments
+
+The two shipped Music Styles (`SHIPPED_MUSIC_STYLES`) follow the mood table above:
+
+| Style           | Preset    | BPM     | Scales                  | Swing | base      | rhythm           | melody      | sparkle        | tension     | world      |
+| --------------- | --------- | ------- | ----------------------- | ----- | --------- | ---------------- | ----------- | -------------- | ----------- | ---------- |
+| `cozy-village`  | Diorama   | 84–100  | major, major pentatonic | 55 %  | pad, bass | feltDrums, pluck | `marimba`   | `musicBox`     | `xylophone` | `toyPiano` |
+| `bouncy-meadow` | Storybook | 112–132 | major, Mixolydian       | 58 %  | pad, bass | feltDrums, pluck | `xylophone` | `glockenspiel` | `kazoo`     | `toyPiano` |
+
+Both draw keys from C, F, G, D and B♭, use the form A, A2, B, A in 8-bar sections, humanize by ±8 ms and ±10 %
+velocity, and keep the melody at 70 % steps, 25 % thirds and 5 % leaps within 17 semitones (`cozy-village` lead
+C4–C6, `bouncy-meadow` E4–E6). Progressions: `cozy-village` I–V–vi–IV, I–IV–V–IV, I–vi–ii–V; `bouncy-meadow`
+I–IV–V–IV, I–♭VII–IV–I, I–V–vi–IV.
+
+The eleven shipped Toy Instruments (`TOY_INSTRUMENTS`) cover the instrumentation table; each pitched one is an SFX
+Preset rendered per 3-semitone Pitch Zone at 24 kHz:
+
+| Instrument     | Voice                                                    | Base, range    | Held |
+| -------------- | -------------------------------------------------------- | -------------- | ---- |
+| `musicBox`     | `fm`, fast decay                                         | C6 (84), 72–96 | no   |
+| `xylophone`    | `modal` (1, 3.93, 9.0), short decay                      | C5 (72), 60–96 | no   |
+| `marimba`      | `modal` (1, 4, 9.9), longer decay                        | C4 (60), 45–84 | no   |
+| `glockenspiel` | `modal` (1, 2.76, 5.4), bright, ringing                  | C6 (84), 72–96 | no   |
+| `toyPiano`     | `modal` (1, 6.27, 17.55), metallic tine                  | C5 (72), 55–91 | no   |
+| `kazoo`        | `kazoo`, formant near 1.1 kHz                            | C4 (60), 48–79 | yes  |
+| `flute`        | sine with vibrato + band-passed pink-noise breath        | C5 (72), 60–96 | yes  |
+| `pluck`        | `pluck` (Karplus-Strong), ukulele and pizzicato          | C4 (60), 40–76 | no   |
+| `bass`         | `pluck` + sine sub one octave down                       | C3 (48), 28–60 | no   |
+| `pad`          | two detuned `saw` layers, low-pass ~2 kHz, slow attack   | C4 (60), 36–84 | yes  |
+| `feltDrums`    | kick, snare, shaker, two toms, woodblock, clap, triangle | —              | —    |
+
+General MIDI programs map to the nearest of them (mallets → `marimba`/`xylophone`/`glockenspiel`, plucked strings and
+guitars → `pluck`, basses → `bass`, organs, strings and pads → `pad`, pipes → `flute`, brass and reeds → `kazoo`,
+channel 10 → `feltDrums`); the full table is in [music.md](../music.md#the-general-midi-mapping).
 
 ## Procedural SFX families
 

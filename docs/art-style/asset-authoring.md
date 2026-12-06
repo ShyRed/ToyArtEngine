@@ -132,7 +132,7 @@ Vector and generated cutouts exist since M03 (`paperCutout`); the image path wit
 | Channels    | SFX mono (spatialized); music and ambience stereo                                                                                                        |
 | Loudness    | SFX normalized to −10 dBFS peak; music stems −18 LUFS integrated each; trim silence (≤ 5 ms lead-in)                                                     |
 | Loops       | Sample-accurate loop points; music loops include tempo/bar metadata in the sidecar's `import.audio` (`bpm`, `beatsPerBar`, `loopStartBar`, `loopEndBar`) |
-| MIDI        | Type 0 or 1, General MIDI program numbers; tempo map included; played through the procedural synth                                                       |
+| MIDI        | Format 0 or 1, General MIDI program numbers, tempo map included; played through the Toy Instruments ([MIDI](#midi))                                      |
 | Style       | See [audio-style.md](audio-style.md); no realistic violent sounds                                                                                        |
 
 An audio source gets the Asset ID `audio.<kebab-stem>` on its first import (`garden-music.wav` →
@@ -166,6 +166,38 @@ Manifest, where `game.audio` reads it as the sound's defaults (M14 §4.2):
 
 Invalid values fail the import with TAE7111–TAE7114 ([errors.md](../errors.md)); [audio.md](../audio.md) shows how
 sounds are played.
+
+Stems for an adaptive Music Score ([music.md](../music.md#stems)) are ordinary `audio` Assets: author each at the
+score's tempo, exactly as long as its Music Section (a stem shorter by more than 10 ms is padded and logs TAE9812),
+starting on the downbeat with no lead-in, and with every stem of a section the same length so they loop together.
+
+### MIDI
+
+A `.mid` or `.midi` file under `content/source/` is a `midi` Asset, `midi.<kebab-stem>` (`shop-tune.mid` →
+`midi.shop-tune`). The importer copies it unchanged and checks only the header; the runtime parses it on first play
+([music.md](../music.md#midi)). Its sidecar holds the Asset ID and `aliases`; MIDI has no `import` settings:
+
+```json
+{
+  "type": "assetSidecar",
+  "formatVersion": 1,
+  "asset": "midi.shop-tune"
+}
+```
+
+| Rule        | Value                                                                                                             |
+| ----------- | ----------------------------------------------------------------------------------------------------------------- |
+| Format      | Standard MIDI File format 0 or 1 with a ticks-per-quarter-note division; format 2 and SMPTE timing fail (TAE7115) |
+| Size        | At most 1 MiB and 20 000 notes                                                                                    |
+| Tempo, time | Tempo changes are followed; only the first time signature counts (3/4 and 6/8 give 3 beats per bar)               |
+| Instruments | One General MIDI program per channel picks the nearest Toy Instrument; channel 10 is the felt drum kit            |
+| Ignored     | Controllers (volume, pan, sustain pedal), pitch bend, aftertouch, sysex and other meta events                     |
+| Range       | Notes outside an instrument's range fold by octaves; held notes (kazoo, flute, pad) last at most 2 s              |
+| Loop        | The whole file loops by default; end it on a bar line so the loop stays in time                                   |
+| Melodies    | Original tunes only                                                                                               |
+
+A header the importer cannot accept (not `MThd`, format 2, SMPTE division, no complete `MTrk`, a truncated chunk, over
+1 MiB) fails with TAE7115.
 
 ## Naming
 
@@ -342,6 +374,8 @@ Guide: [critical-generators.md](../critical-generators.md).
 - [ ] Sidecar `import.audio` sets the Bus, looping and, for music, `bpm` and `beatsPerBar`
 - [ ] Loudness normalized; silence trimmed; loop metadata for music
 - [ ] Sounds belong to the toy palette (no harsh, distorted or violent sounds)
+- [ ] Stems: at the score's tempo, exactly one Music Section long, no lead-in
+- [ ] MIDI: format 0 or 1, GM programs per channel, drums on channel 10, ends on a bar line, an original tune
 
 ## AI prompt templates
 
