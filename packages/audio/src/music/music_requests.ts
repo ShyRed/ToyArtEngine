@@ -15,7 +15,7 @@ import type {
   MusicScoreOptions,
   MusicStyleOptions,
 } from "../audio_api.ts";
-import { audioErrors } from "../audio_errors.ts";
+import { audioRuntimeErrors } from "../audio_runtime_errors.ts";
 import type { SoundRef } from "../audio_types.ts";
 import type { MidiScores } from "./midi_scores.ts";
 import type { MusicLibrary } from "./music_library.ts";
@@ -105,7 +105,7 @@ export class ScoreResolver {
     if (typeof score === "string") {
       const defined = library.score(score);
       if (defined === null) {
-        log.warn(audioErrors.unknownMusic({
+        log.warn(audioRuntimeErrors.unknownMusic({
           kind: "Music Score",
           name: score,
           candidates: library.scoreNames(),
@@ -127,7 +127,7 @@ export class ScoreResolver {
     const styleName = name ?? this.#deps.feelStyle() ?? DEFAULT_MUSIC_STYLE;
     const style = library.style(styleName);
     if (style === null) {
-      log.warn(audioErrors.unknownMusic({
+      log.warn(audioRuntimeErrors.unknownMusic({
         kind: "Music Style",
         name: styleName,
         candidates: library.styleNames(),

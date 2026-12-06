@@ -23,6 +23,7 @@ import type {
 } from "../audio_api.ts";
 import { MUSIC_NOTE_SLOTS } from "../audio_constants.ts";
 import { audioErrors } from "../audio_errors.ts";
+import { audioRuntimeErrors } from "../audio_runtime_errors.ts";
 import type { MusicStats, SoundRef } from "../audio_types.ts";
 import type { AudioClipSource } from "../runtime/runtime_handle.ts";
 import type { MusicZoneTarget, ResolvedAudioFeel } from "../runtime/runtime_types.ts";
@@ -286,7 +287,7 @@ export class RuntimeMusic implements MusicApi {
   setSection(name: string): void {
     const result = this.#conductor.setSection(name);
     if (result === "unknown") {
-      this.#log.error(audioErrors.unknownMusic({
+      this.#log.error(audioRuntimeErrors.unknownMusic({
         kind: "Music Section",
         name,
         candidates: this.#conductor.current!.score.sections.map((section) => section.name),

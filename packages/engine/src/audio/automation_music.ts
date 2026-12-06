@@ -1,8 +1,9 @@
 /**
  * `__toyart.audio.music` (M15 contract §11.3): the music state, stats, the last notes and changes,
  * the beat-timing log, a main-thread stall and the music calls by name, with JSON-safe results.
- * Like the rest of `__toyart.audio` it is built for every Game, so it stays small: the rings and
- * the beat log come from the lazy audio entry (`music_records.ts`) on the first record.
+ * Like the rest of `__toyart.audio` it is built for every Game, so it stays small: the rings come
+ * from the lazy audio entry (`music_records.ts`) on the first record, and starting the beat log
+ * and waiting in `started()` load with it too (`automation_music_start.ts`).
  *
  * @module
  */
@@ -17,18 +18,13 @@ import type {
 } from "@toyart/audio";
 import type { AutomationGuard } from "../automation_style.ts";
 import { loadAudioLazy, loadedAudioLazy } from "./audio_lazy_types.ts";
+import type { RunningBeatLog } from "./automation_music_start.ts";
 import type {
-  BeatLog,
   BeatLogEntry,
   MusicChangeEntry,
   MusicNoteEntry,
   MusicRecords,
 } from "./music_records.ts";
-
-/** How long `started()` waits for the current request, ms. */
-export const MUSIC_START_TIMEOUT_MS = 20_000;
-/** How often `started()` looks, ms. */
-const MUSIC_START_POLL_MS = 50;
 
 /** `__toyart.audio.music.state()`. */
 export interface MusicAutomationState {
@@ -78,7 +74,7 @@ export function createMusicAutomation(
 ): MusicAutomation {
   const music = audio.music;
   let records: MusicRecords | null = null;
-  let beatLog: { log: BeatLog; unsubscribe: () => void } | null = null;
+  let beatLog: RunningBeatLog | null = null;
   /** The score name the last request plays, or null before any request. */
   let expected: Promise<string> | null = null;
   /** Audio time of the last section record: a score's start reports its first section. */
@@ -100,16 +96,6 @@ export function createMusicAutomation(
       recordsNow()?.pushChange(record);
     },
   });
-  const isStarted = (name: string | null): boolean =>
-    music.clock.running && (name === null ? music.playing : music.score === name);
-  /** True once audio time `atS` is heard (true when it cannot be told). */
-  const isHeard = (atS: number): boolean => {
-    const lazy = loadedAudioLazy();
-    const context = audio.runtime?.context;
-    if (Number.isNaN(atS) || lazy === null || context === undefined) return true;
-    return lazy.outputTimestampClock(context).heardPerfMs(atS) <= performance.now();
-  };
-
   return {
     state: () =>
       guard("audio.music.state", () => {
@@ -132,13 +118,12 @@ export function createMusicAutomation(
     startBeatLog: () =>
       guard("audio.music.startBeatLog", () => {
         beatLog?.unsubscribe();
+        beatLog = null;
         const lazy = loadedAudioLazy();
-        const context = audio.runtime?.context;
-        if (lazy === null || context === undefined) {
+        if (lazy === null) {
           throw new Error("the audio runtime is not running yet (wait for started())");
         }
-        const log = new lazy.BeatLog(lazy.outputTimestampClock(context));
-        beatLog = { log, unsubscribe: music.clock.onBeat(log.listener) };
+        beatLog = lazy.startMusicBeatLog(audio);
       }),
     stopBeatLog: () =>
       guard("audio.music.stopBeatLog", () => {
@@ -179,25 +164,7 @@ export function createMusicAutomation(
     started: () =>
       guard("audio.music.started", async () => {
         const name = expected === null ? null : await expected;
-        const deadline = performance.now() + MUSIC_START_TIMEOUT_MS;
-        // `music.score` names a score from the moment its start is scheduled, up to a bar before
-        // it is heard; wait until the start (its first section record) is heard too.
-        let startAtS = Number.NaN;
-        const heard = (): boolean => {
-          if (!isStarted(name)) return false;
-          if (Number.isNaN(startAtS)) startAtS = lastSectionAtS;
-          return isHeard(startAtS);
-        };
-        while (!heard()) {
-          if (performance.now() > deadline) {
-            throw new Error(
-              `__toyart.audio.music.started(): ${name ?? "the music"} did not start within ${
-                MUSIC_START_TIMEOUT_MS / 1000
-              } s (audio is ${audio.state})`,
-            );
-          }
-          await new Promise((resolve) => setTimeout(resolve, MUSIC_START_POLL_MS));
-        }
+        await (await loadAudioLazy()).waitForMusicStart(audio, name, () => lastSectionAtS);
       }),
   };
 }

@@ -5,8 +5,8 @@
  * is only needed once the runtime exists: the Listener pose, impact forwarding and caption routing
  * of `audio_wiring.ts`, the recent plays ring and the offline measurements and SFX hashing of
  * automation, the shipped SFX Presets the `audio.sfx` Console Command tweaks, and the music
- * automation's note and change rings, beat log and `musicAreaSeed` (M15 §11.3). No eager module
- * imports it statically, so none of it reaches a Game's eager chunks.
+ * automation's note and change rings, beat log, `started()` wait and `musicAreaSeed` (M15
+ * §11.3). No eager module imports it statically, so none of it reaches a Game's eager chunks.
  *
  * @module
  */
@@ -19,6 +19,7 @@ export { ListenerGlue } from "./audio_listener_glue.ts";
 export { CaptionRouter } from "./audio_ui_glue.ts";
 export { RecentPlays } from "./recent_plays.ts";
 export { BeatLog, MusicRecords, outputTimestampClock } from "./music_records.ts";
+export { startMusicBeatLog, waitForMusicStart } from "./automation_music_start.ts";
 export { musicAreaSeed } from "@toyart/procgen/music";
 
 /** Hash, length and peak of rendered samples (automation's `renderPreset`). */

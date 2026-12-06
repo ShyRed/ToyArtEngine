@@ -289,11 +289,14 @@ export const ENTRY_GROWTH_BUDGET_BYTES = 8_000;
  * M15 raised it to 64 kB for music (M15 contract §2.3): the `musicZone` Component, the `midi`
  * Asset loader (bytes only) and the `midi` type in the manifest rules and Asset ID pattern, the
  * facade's music members with their pending request, intensity, overrides, definitions and clock
- * listeners, and the eager music error texts (TAE9810, 9812, 9813), measured at 61.6 kB growth for
- * the sandbox and 59.9 kB for the demo before the engine's `musicTime` Resource and the
- * `musicBeat`/`musicSection` events (about 1 kB more). The sequencer, styles, Toy Instruments,
- * note bank, scheduler, Music Clock, MIDI parser (TAE9811) and Music Zone evaluation stay behind
- * the `import()` of `audio_lazy.ts`.
+ * listeners, the facade's own music error text (TAE9813), the engine's `musicTime` Resource and
+ * `musicBeat`/`musicSection` events, and the small `__toyart.audio.music` facade (state, stats,
+ * the music calls by name and the record forwarding), measured at 63.3 kB growth for the sandbox
+ * and 61.2 kB for the demo (63.9 kB and 61.8 kB before the runtime-only error texts and the
+ * automation's beat-log start and `started()` wait moved behind `import()`). The sequencer,
+ * styles, Toy Instruments, note bank, scheduler, Music Clock, the runtime's music error texts
+ * (TAE9810, 9811, 9812), Music Zone evaluation, the music automation's rings, beat log and start
+ * wait stay behind the `import()` of `audio_lazy.ts`.
  */
 export const ENTRY_GROWTH_CAP_BYTES = 64_000;
 

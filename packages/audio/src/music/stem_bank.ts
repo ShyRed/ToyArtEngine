@@ -12,7 +12,7 @@
 
 import type { Logger } from "@toyart/core";
 import type { MusicScore } from "@toyart/procgen";
-import { audioErrors } from "../audio_errors.ts";
+import { audioRuntimeErrors } from "../audio_runtime_errors.ts";
 
 /** A stem may be this much shorter than its section before it is padded, s. */
 const STEM_SHORT_TOLERANCE_S = 0.01;
@@ -90,7 +90,7 @@ export class StemBank {
     if (padded !== null && padded.duration >= sectionS - STEM_SHORT_TOLERANCE_S) return padded;
     if (!this.#warned.has(id)) {
       this.#warned.add(id);
-      this.#log.warn(audioErrors.stemTooShort({
+      this.#log.warn(audioRuntimeErrors.stemTooShort({
         stem: id,
         section,
         stemS: decoded.duration,
