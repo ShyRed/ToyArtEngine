@@ -36,6 +36,12 @@ interface WheelEventLike {
 /** Mouse adapter options (from the resolved InputOptions). */
 export interface MouseAdapterOptions {
   readonly pointerLock: "off" | "onClick";
+  /**
+   * Whether this Input reads the mouse right now (M20 §3.3: only the Local Player with the whole
+   * keyboard and mouse does). While false, buttons read up and motion and the wheel are dropped.
+   * Default: always.
+   */
+  readonly accept?: () => boolean;
 }
 
 /** `PointerEvent.buttons` bits -> button ids. */
@@ -73,9 +79,11 @@ export function attachMouse(
     motion[0] = 0;
     motion[1] = 0;
   });
+  const accept = options.accept;
+  const accepted = (): boolean => accept === undefined || accept();
   const onPointerDown = (event: Event): void => {
     const pointer = event as unknown as MousePointerEventLike;
-    if (pointer.pointerType === "touch") return;
+    if (pointer.pointerType === "touch" || !accepted()) return;
     input.noteDevice("keyboardMouse");
     applyButtons(pointer.buttons);
     if (options.pointerLock === "onClick" && input.contexts.isActive("gameplay")) {
@@ -85,6 +93,10 @@ export function attachMouse(
   const onPointerMove = (event: Event): void => {
     const pointer = event as unknown as MousePointerEventLike;
     if (pointer.pointerType === "touch") return;
+    if (!accepted()) {
+      applyButtons(0);
+      return;
+    }
     applyButtons(pointer.buttons);
     const dx = pointer.movementX ?? 0;
     const dy = pointer.movementY ?? 0;
@@ -101,11 +113,12 @@ export function attachMouse(
   const onPointerUp = (event: Event): void => {
     const pointer = event as unknown as MousePointerEventLike;
     if (pointer.pointerType === "touch") return;
-    applyButtons(pointer.buttons);
+    applyButtons(accepted() ? pointer.buttons : 0);
   };
   const onWheel = (event: Event): void => {
     const wheel = event as unknown as WheelEventLike;
     wheel.preventDefault();
+    if (!accepted()) return;
     input.noteDevice("keyboardMouse");
     input.addDelta1d("Mouse.Wheel", wheelNotches(wheel.deltaY, wheel.deltaMode));
   };

@@ -98,7 +98,7 @@ Deno.test("round trip: a replay reproduces every latched value, modifier and tic
 Deno.test("a replay overrides devices and injections; afterwards input reverts to devices", () => {
   const recording: InputRecording = {
     format: INPUT_RECORDING_FORMAT,
-    version: 1,
+    version: 2,
     tickRate: 60,
     ticks: 3,
     meta: {},
@@ -135,7 +135,7 @@ Deno.test("a replay overrides devices and injections; afterwards input reverts t
 Deno.test("after a replay, a device that still holds the Action keeps it held without a new press", () => {
   const recording: InputRecording = {
     format: INPUT_RECORDING_FORMAT,
-    version: 1,
+    version: 2,
     tickRate: 60,
     ticks: 1,
     meta: {},
@@ -155,7 +155,7 @@ Deno.test("after a replay, a device that still holds the Action keeps it held wi
 Deno.test("frame-phase reads during a replay see the replayed Tick values", () => {
   const recording: InputRecording = {
     format: INPUT_RECORDING_FORMAT,
-    version: 1,
+    version: 2,
     tickRate: 60,
     ticks: 5,
     meta: {},
@@ -179,7 +179,7 @@ Deno.test("frame-phase reads during a replay see the replayed Tick values", () =
 Deno.test("during a replay a Frame-phase read sees a press in one Frame only, even without a Tick in the next", () => {
   const recording: InputRecording = {
     format: INPUT_RECORDING_FORMAT,
-    version: 1,
+    version: 2,
     tickRate: 60,
     ticks: 10,
     meta: {},
@@ -205,7 +205,7 @@ Deno.test("during a replay a Frame-phase read sees a press in one Frame only, ev
 Deno.test("TAE3006 from replay: unknown names, an Axis of the other dimension and a tick rate mismatch", () => {
   const recording = {
     format: INPUT_RECORDING_FORMAT,
-    version: 1,
+    version: 2,
     tickRate: 30,
     ticks: 2,
     meta: {},

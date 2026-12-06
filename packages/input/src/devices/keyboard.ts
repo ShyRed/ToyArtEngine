@@ -52,6 +52,11 @@ interface KeyEventLike {
 export interface KeyboardAdapterOptions {
   /** This Game's modal and dev layers (M05 §8.7). Absent: the M01 rule everywhere. */
   readonly scope?: KeyboardScope;
+  /**
+   * Whether this Input reads key downs right now (M20 §3.3: only Local Players with a keyboard
+   * device do). Key ups always go through, so nothing stays held. Default: always.
+   */
+  readonly accept?: () => boolean;
 }
 
 /**
@@ -97,12 +102,14 @@ export function attachKeyboard(
   options: KeyboardAdapterOptions = {},
 ): () => void {
   const scope = options.scope;
+  const accept = options.accept;
   /** Key code -> the modifier chord control (`"Control+KeyZ"`) its keydown pressed (M08 §16.1). */
   const chords = new Map<string, string>();
   const onKeyDown = (event: Event): void => {
     const key = event as unknown as KeyEventLike;
     const code = key.code;
     if (input.bindings.reserved.has(code)) return;
+    if (accept !== undefined && !accept()) return;
     const repeat = key.repeat === true;
     const capture = input.capture;
     if (capture !== null) {

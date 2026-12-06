@@ -571,7 +571,10 @@ game.input.press("jump"); // After
 - Factory: `inputErrors.invalidInputRecording` in `@toyart/input`
 - Raised by: `parseInputRecording` and `game.input.replay` (wrong format or version, unsorted Ticks,
   bad flags or values, unknown Action/Axis/device names, a tick rate different from the Game's;
-  M02 contract §9.4)
+  M02 contract §9.4). Since M20 (§7.2) also: version 3 or above, `localPlayers` in a version 1
+  file, a Local Player stream with a slot outside 1–3 or a slot used twice, a `joinTick` outside
+  `[0, ticks)`, a `leaveTick` not after `joinTick` or above `ticks`, stream entry Ticks (counted
+  from `joinTick`) past the stream's end, and malformed `expect.entities`
 
 <a id="tae3007"></a>
 
@@ -580,7 +583,9 @@ game.input.press("jump"); // After
 - Level: error (thrown)
 - Factory: `inputErrors.inputRecordingConflict` in `@toyart/input`
 - Raised by: `startRecording`, `stopRecording` or `replay` in the wrong state (recording and replay are
-  exclusive)
+  exclusive). Since M20 (§7.4) also `replay` of a recording with Local Player streams that cannot
+  be satisfied: no Local Player driver (`localPlayers.max` 1), a stream slot at or above `max`, or
+  a stream slot already held by a live Player
 
 <a id="tae3008"></a>
 
@@ -589,7 +594,8 @@ game.input.press("jump"); // After
 - Level: error (thrown)
 - Factory: `inputErrors.invalidHapticEffect` in `@toyart/input`
 - Raised by: `haptics.play` with an unknown preset or an invalid pattern (magnitudes outside 0..1,
-  duration outside 1..5000 ms) and the `haptics.intensity` setter outside 0..1 (M02 contract §9.3)
+  duration outside 1..5000 ms) and the `haptics.intensity` setter outside 0..1 (M02 contract §9.3);
+  since M20 (§6) also `haptics.play(effect, { slot })` with a slot that is not 0, 1, 2 or 3
 
 <a id="tae3009"></a>
 
@@ -685,7 +691,7 @@ game.input.press("jump"); // After
 
 - Level: error (thrown)
 - Factory: `inputErrors.localPlayerJoinRefused` in `@toyart/input`
-- Raised by: `localPlayers.join` or `localPlayers.leave` when local co-op is off (`localPlayers.max` 1), every slot is taken, the slot is taken, the device is owned by another Player, slot 0 is asked to leave, or `touch` is asked for a slot other than 0
+- Raised by: `localPlayers.join` or `localPlayers.leave` when local co-op is off (`localPlayers.max` 1), every slot is taken, the slot is taken, the device is owned by another Player, slot 0 is asked to leave, or `touch` is asked for a slot other than 0; also a slot outside `1..max-1`, a slot reserved by a running replay, `leave` of a slot that has not joined, `{ kind: "any" }` for an extra slot, and a keyboard half next to the whole keyboard other than `keyboardRightHand` with `keyboardSplit`
 
 <a id="tae4001"></a>
 

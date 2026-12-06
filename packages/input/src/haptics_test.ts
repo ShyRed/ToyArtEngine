@@ -195,7 +195,7 @@ Deno.test("haptics headless: supported is false, play() records lastPlay and nev
   const haptics = simulation.world.resource("haptics");
   assertEquals(haptics.supported, false);
   simulation.step(3);
-  assertEquals(haptics.lastPlay, { effect: "custom", tick: 2 });
+  assertEquals(haptics.lastPlay, { effect: "custom", tick: 2, slot: null });
   haptics.stop();
   simulation.dispose();
 });
@@ -222,9 +222,9 @@ Deno.test("haptics.lastPlay: the effect name ('custom' for patterns) and time.ti
   const t = setup({ plugins: [playEveryTick("buzz")] });
   assertEquals(t.haptics.lastPlay, null);
   t.simulation.step(5);
-  assertEquals(t.haptics.lastPlay, { effect: "buzz", tick: 4 });
+  assertEquals(t.haptics.lastPlay, { effect: "buzz", tick: 4, slot: null });
   t.haptics.play({ strong: 0.1, weak: 0.1, durationMs: 1 });
-  assertEquals(t.haptics.lastPlay, { effect: "custom", tick: 5 });
+  assertEquals(t.haptics.lastPlay, { effect: "custom", tick: 5, slot: null });
   t.detach();
   t.simulation.dispose();
 });

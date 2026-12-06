@@ -32,6 +32,7 @@
     "@toyart/engine/preact": "../packages/engine/preact.ts",
     "@toyart/engine/vite": "../packages/engine/vite.ts",
     "@toyart/input": "../packages/input/mod.ts",
+    "@toyart/input/local": "../packages/input/local.ts",
     "@toyart/net": "../packages/net/mod.ts",
     "@toyart/physics": "../packages/physics/mod.ts",
     "@toyart/procgen": "../packages/procgen/mod.ts",

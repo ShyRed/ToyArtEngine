@@ -18,6 +18,19 @@ import type {
   LocalPlayerSlot,
 } from "./local_player_types.ts";
 
+/**
+ * Which devices slot 0's adapters (attached by `attachDevices`) read while the driver runs
+ * (M20 §3.3). Every member is called on hot paths and allocates nothing.
+ */
+export interface Slot0DeviceGate {
+  /** Whether slot 0 reads the pad at this `getGamepads()` index. */
+  acceptPad(index: number): boolean;
+  /** Whether slot 0 reads key downs. */
+  acceptKeyboard(): boolean;
+  /** Whether slot 0 reads the mouse. */
+  acceptMouse(): boolean;
+}
+
 /** Why `join` and `leave` fail while no driver is installed. */
 const CO_OP_OFF = "local co-op is off: set `localPlayers.max`";
 
@@ -32,6 +45,8 @@ export class LocalPlayersResource implements LocalPlayers {
   #max = 1;
   #joining = false;
   #version = 0;
+  #slot0LastPad = -1;
+  #gate: Slot0DeviceGate | null = null;
 
   /** `slot0Input` is the `input` Resource. */
   constructor(world: PhaseSource, slot0Input: GameInput) {
@@ -136,6 +151,64 @@ export class LocalPlayersResource implements LocalPlayers {
   /** Records a change of the Player list or a Player's device or state (internal: the driver). */
   markChanged(): void {
     this.#version++;
+  }
+
+  /** Removes the driver (internal: `LocalPlayerDriver.dispose`); back to slot 0 alone. */
+  uninstallDriver(driver: LocalPlayerDriver): void {
+    if (this.#driver !== driver) return;
+    this.#driver = null;
+    this.#gate = null;
+    this.#max = 1;
+    this.#joining = false;
+    this.#version++;
+  }
+
+  // ------------------------------------------------------------ slot 0's devices (M20 §3.3)
+
+  /**
+   * The gamepad index slot 0 used last (`attachDevices` reports it), or -1. While slot 0 is `any`
+   * it is the pad haptics and the join watcher treat as slot 0's.
+   */
+  get slot0LastPad(): number {
+    return this.#slot0LastPad;
+  }
+
+  /** Records the pad slot 0 started using (internal: slot 0's gamepad adapter). */
+  noteSlot0Pad(index: number): void {
+    this.#slot0LastPad = index;
+  }
+
+  /** Installs the driver's gate on slot 0's adapters, or null (every device). Internal. */
+  setSlot0Gate(gate: Slot0DeviceGate | null): void {
+    this.#gate = gate;
+  }
+
+  /** Whether slot 0's gamepad adapter reads the pad at `index` (allocation-free). */
+  slot0AcceptsPad(index: number): boolean {
+    return this.#gate === null || this.#gate.acceptPad(index);
+  }
+
+  /** Whether slot 0's keyboard adapter reads key downs. */
+  slot0AcceptsKeyboard(): boolean {
+    return this.#gate === null || this.#gate.acceptKeyboard();
+  }
+
+  /** Whether slot 0's mouse adapter reads buttons, motion and the wheel. */
+  slot0AcceptsMouse(): boolean {
+    return this.#gate === null || this.#gate.acceptMouse();
+  }
+
+  /**
+   * The `getGamepads()` index of `slot`'s gamepad for haptics (M20 §6), or -1 when that Player
+   * has no gamepad. Slot 0 while `any` rumbles its last pad when its Active Device is a gamepad.
+   */
+  padOf(slot: number): number {
+    const player = this.player(slot);
+    if (player === null || player.state !== "active") return -1;
+    const device = player.device;
+    if (device.kind === "gamepad") return device.pad;
+    if (device.kind === "any" && player.input.device === "gamepad") return this.#slot0LastPad;
+    return -1;
   }
 
   #assertFramePhase(operation: string): void {

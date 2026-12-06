@@ -1,70 +1,131 @@
 /**
- * Input Recording format v1 (INP-12, QA-14; M02 contract §9.4, ADR 0031): a sparse JSON record of
- * the latched per-Tick input, including the Tick-latched device, so a replay reproduces the
- * recorded Ticks bit-exactly.
+ * Input Recording format (INP-12, QA-14, QA-20; M02 contract §9.4, ADR 0031, M20 contract §7): a
+ * sparse JSON record of the latched per-Tick input, including the Tick-latched device, so a replay
+ * reproduces the recorded Ticks bit-exactly. Version 2 adds one stream per extra Local Player;
+ * version 1 files parse as version 2 without changes. The track checks live in
+ * `recording_checks.ts`, the Local Player stream checks in `recording_streams.ts`.
  *
  * @module
  */
 
 import type { ValidationProblem } from "@toyart/core";
-import { describeValue } from "../bindings.ts";
 import { inputErrors } from "../input_errors.ts";
 import type { InputDevice } from "../input_state.ts";
+import { checkExpect, checkStream, isRecord, problem } from "./recording_checks.ts";
+import { checkLocalPlayerStreams } from "./recording_streams.ts";
+
+export { RECORDED_DEVICES } from "./recording_checks.ts";
 
 /** The `format` value of every Input Recording. */
 export const INPUT_RECORDING_FORMAT = "toyart-input-recording" as const;
 
-/** Sparse record of latched input per Tick. JSON as stored under apps/sandbox/recordings/. */
+/** The newest Input Recording format version (older versions migrate on parse). */
+export const INPUT_RECORDING_VERSION = 2;
+
+/** Context for replay harnesses (unchanged from v1). */
+export interface InputRecordingMeta {
+  /** The Level it was recorded in; checked by replayRecording (TAE9008). */
+  readonly level?: string;
+  /** The Game seed. */
+  readonly seed?: number;
+  /** The camera perspective. */
+  readonly perspective?: string;
+  /** Free text. */
+  readonly note?: string;
+  /**
+   * Game Tick of the first recorded Tick, written by the recorder only when it is not 0 (absent
+   * means 0). Press stamps, timers and platform phases count absolute Ticks, so only a recording
+   * that starts at Tick 0 of a fresh Game replays through replayRecording (TAE9009).
+   */
+  readonly startTick?: number;
+}
+
+/**
+ * Per Action: entries [tick, flags] or [tick, flags, value]; flags bit 1 held, 2 pressed, 4
+ * released. A Tick without an entry repeats the previous entry's held bit with pressed/released
+ * cleared and the same value. value defaults to 1 when held, 0 otherwise. Ticks count from 0
+ * (first replayed Tick of the stream).
+ */
+export type RecordedActions = Readonly<Record<string, readonly (readonly number[])[]>>;
+
+/** Per Axis: entries [tick, x, y] (2D) or [tick, v] (1D); the value holds until the next entry. */
+export type RecordedAxes = Readonly<Record<string, readonly (readonly number[])[]>>;
+
+/**
+ * Input.tickDevice changes: entries [tick, device] with device one of "none", "keyboardMouse",
+ * "gamepad", "touch"; the device holds until the next entry; before the first entry it is "none".
+ * Required (an empty list is valid).
+ */
+export type RecordedDevices = readonly (readonly [number, InputDevice])[];
+
+/** Optional regression expectations, written by `deno task recordings`. */
+export interface InputRecordingExpect {
+  /** name.value of the checked Entity. */
+  readonly entity: string;
+  /** Its position after the last replayed Tick. */
+  readonly position: readonly [number, number, number];
+  /** Meters; 1e-4 for QA-14. */
+  readonly tolerance: number;
+  /** hashWorld(world) after the last replayed Tick (uint32). */
+  readonly stateHash?: number;
+  /** Positions of the checked Entity at given Ticks. */
+  readonly checkpoints?: readonly {
+    readonly tick: number;
+    readonly position: readonly [number, number, number];
+  }[];
+  /** Extra Player Characters (M20 §7.1), by `slot:<n>` in place of a Stable ID. */
+  readonly entities?: readonly {
+    readonly entity: string;
+    readonly position: readonly [number, number, number];
+  }[];
+}
+
+/**
+ * One extra Local Player's stream in an Input Recording v2 (M20 §7.1). Its entry Ticks count from
+ * its `joinTick` (entry Tick 0 is this Player's first latch).
+ */
+export interface InputRecordingStream {
+  /** The extra Player's slot. */
+  readonly slot: 1 | 2 | 3;
+  /** The recording Tick of this Player's first latch. */
+  readonly joinTick: number;
+  /** The recording Tick after its last latch; omitted when it stayed to the end. */
+  readonly leaveTick?: number;
+  /** This slot's Actions. */
+  readonly actions: RecordedActions;
+  /** This slot's Axes. */
+  readonly axes: RecordedAxes;
+  /** This slot's Tick device changes. */
+  readonly devices: RecordedDevices;
+}
+
+/**
+ * Sparse record of latched input per Tick, format version 2 (M20 §7.1). JSON as stored under
+ * apps/sandbox/recordings/. The top-level streams are slot 0's (exactly the v1 fields, so a v1
+ * file is a valid v2 document after `parseInputRecording`); `localPlayers` adds one stream per
+ * extra Local Player.
+ */
 export interface InputRecording {
+  /** Always "toyart-input-recording". */
   readonly format: "toyart-input-recording";
-  readonly version: 1;
+  /** Format version 2 (version 1 migrates without changes). */
+  readonly version: 2;
+  /** Ticks per second the recording was made at. */
   readonly tickRate: number;
   /** Number of Ticks recorded. */
   readonly ticks: number;
-  /**
-   * Context for replay harnesses. `level` is checked by replayRecording (TAE9008), `startTick` too
-   * (TAE9009).
-   */
-  readonly meta: {
-    readonly level?: string;
-    readonly seed?: number;
-    readonly perspective?: string;
-    readonly note?: string;
-    /**
-     * Game Tick of the first recorded Tick, written by the recorder only when it is not 0 (absent
-     * means 0). Press stamps, timers and platform phases count absolute Ticks, so only a recording
-     * that starts at Tick 0 of a fresh Game replays through replayRecording.
-     */
-    readonly startTick?: number;
-  };
-  /**
-   * Per Action: entries [tick, flags] or [tick, flags, value]; flags bit 1 held, 2 pressed, 4 released.
-   * A Tick without an entry repeats the previous entry's held bit with pressed/released cleared and the
-   * same value. value defaults to 1 when held, 0 otherwise. Ticks count from 0 (first replayed Tick).
-   */
-  readonly actions: Readonly<Record<string, readonly (readonly number[])[]>>;
-  /** Per Axis: entries [tick, x, y] (2D) or [tick, v] (1D); the value holds until the next entry. */
-  readonly axes: Readonly<Record<string, readonly (readonly number[])[]>>;
-  /**
-   * Input.tickDevice changes: entries [tick, device] with device one of "none", "keyboardMouse",
-   * "gamepad", "touch"; the device holds until the next entry; before the first entry it is "none".
-   * Required (an empty list is valid).
-   */
-  readonly devices: readonly (readonly [number, InputDevice])[];
+  /** Context for replay harnesses. */
+  readonly meta: InputRecordingMeta;
+  /** Slot 0's Actions. */
+  readonly actions: RecordedActions;
+  /** Slot 0's Axes. */
+  readonly axes: RecordedAxes;
+  /** Slot 0's Tick device changes. */
+  readonly devices: RecordedDevices;
+  /** One stream per extra Local Player, in join order. Omitted when there are none. */
+  readonly localPlayers?: readonly InputRecordingStream[];
   /** Optional regression expectations, written by `deno task recordings`. */
-  readonly expect?: {
-    /** name.value of the checked Entity. */
-    readonly entity: string;
-    readonly position: readonly [number, number, number];
-    /** Meters; 1e-4 for QA-14. */
-    readonly tolerance: number;
-    /** hashWorld(world) after the last replayed Tick (uint32). */
-    readonly stateHash?: number;
-    readonly checkpoints?: readonly {
-      readonly tick: number;
-      readonly position: readonly [number, number, number];
-    }[];
-  };
+  readonly expect?: InputRecordingExpect;
 }
 
 /** Action entry flag: held at the latch. */
@@ -74,26 +135,33 @@ export const RECORDED_PRESSED = 2;
 /** Action entry flag: released this Tick. */
 export const RECORDED_RELEASED = 4;
 
-/** The device names a recording may contain, in `Input.device` order. */
-export const RECORDED_DEVICES: readonly InputDevice[] = [
-  "none",
-  "keyboardMouse",
-  "gamepad",
-  "touch",
-];
-
-/** Validates JSON (format, version, tick ordering, flag bits, value shapes, device names); every problem in one TAE3006. */
+/**
+ * Validates JSON (format, version 1 or 2, tick ordering, flag bits, value shapes, device names,
+ * Local Player streams); every problem in one TAE3006. Returns version 2: a version 1 document
+ * comes back with `version: 2` and its fields unchanged (M20 §7.2).
+ */
 export function parseInputRecording(value: unknown): InputRecording {
   const problems = findRecordingProblems(value);
   if (problems.length > 0) {
     throw inputErrors.invalidInputRecording({ site: "parseInputRecording()" }, problems);
   }
-  return value as InputRecording;
+  return migrateInputRecording(value as InputRecording | { readonly version: 1 });
 }
 
 /**
- * Internal: every format problem of `value` (empty when it is a valid v1 recording). Shared by
- * parseInputRecording and GameInput.replay, which adds the Game-specific checks.
+ * Internal: a valid recording of any version as version 2 (the same object when it already is).
+ * Version 1 differs only in its `version` and has no `localPlayers`.
+ */
+export function migrateInputRecording(
+  recording: InputRecording | { readonly version: 1 },
+): InputRecording {
+  if (recording.version === INPUT_RECORDING_VERSION) return recording as InputRecording;
+  return { ...(recording as unknown as InputRecording), version: INPUT_RECORDING_VERSION };
+}
+
+/**
+ * Internal: every format problem of `value` (empty when it is a valid version 1 or 2 recording).
+ * Shared by parseInputRecording and GameInput.replay, which adds the Game-specific checks.
  */
 export function findRecordingProblems(value: unknown): ValidationProblem[] {
   const problems: ValidationProblem[] = [];
@@ -104,7 +172,8 @@ export function findRecordingProblems(value: unknown): ValidationProblem[] {
   if (value.format !== INPUT_RECORDING_FORMAT) {
     problem(problems, "format", `"${INPUT_RECORDING_FORMAT}"`, value.format);
   }
-  if (value.version !== 1) problem(problems, "version", "1", value.version);
+  const version = value.version;
+  if (version !== 1 && version !== 2) problem(problems, "version", "1 or 2", version);
   if (
     typeof value.tickRate !== "number" || !Number.isFinite(value.tickRate) || value.tickRate <= 0
   ) {
@@ -117,9 +186,17 @@ export function findRecordingProblems(value: unknown): ValidationProblem[] {
     problem(problems, "ticks", "a non-negative safe integer", value.ticks);
   }
   checkMeta(value.meta, problems);
-  checkTracks("actions", value.actions, ticks, checkActionEntry, problems);
-  checkTracks("axes", value.axes, ticks, checkAxisEntry, problems);
-  checkDevices(value.devices, ticks, problems);
+  checkStream("", value, ticks, problems);
+  if (version === 1 && value.localPlayers !== undefined) {
+    problem(
+      problems,
+      "localPlayers",
+      "absent in version 1 (Local Player streams are v2)",
+      "a list",
+    );
+  } else {
+    checkLocalPlayerStreams(value.localPlayers, ticks, problems);
+  }
   if (value.expect !== undefined) checkExpect(value.expect, problems);
   return problems;
 }
@@ -130,8 +207,6 @@ export function findMetaProblems(meta: unknown): ValidationProblem[] {
   checkMeta(meta, problems);
   return problems;
 }
-
-type EntryCheck = (path: string, entry: readonly unknown[], problems: ValidationProblem[]) => void;
 
 function checkMeta(meta: unknown, problems: ValidationProblem[]): void {
   if (!isRecord(meta)) {
@@ -150,175 +225,4 @@ function checkMeta(meta: unknown, problems: ValidationProblem[]): void {
   if (startTick !== undefined && !(Number.isSafeInteger(startTick) && (startTick as number) >= 0)) {
     problem(problems, "meta.startTick", "a non-negative integer", startTick);
   }
-}
-
-/** Per-name tracks of entries whose first element is a strictly increasing Tick below `ticks`. */
-function checkTracks(
-  key: "actions" | "axes",
-  tracks: unknown,
-  ticks: number,
-  checkEntry: EntryCheck,
-  problems: ValidationProblem[],
-): void {
-  if (!isRecord(tracks)) {
-    problem(problems, key, "an object of name -> entries", tracks);
-    return;
-  }
-  for (const [name, entries] of Object.entries(tracks)) {
-    const path = `${key}.${name}`;
-    if (!Array.isArray(entries)) {
-      problem(problems, path, "a list of entries", entries);
-      continue;
-    }
-    let previousTick = -1;
-    let length = -1;
-    entries.forEach((entry: unknown, index) => {
-      const at = `${path}[${index}]`;
-      if (!Array.isArray(entry)) {
-        problem(problems, at, "an entry array", entry);
-        return;
-      }
-      previousTick = checkEntryTick(at, entry[0], previousTick, ticks, problems);
-      if (key === "axes") {
-        if (length !== -1 && entry.length !== length) {
-          problem(problems, at, `${length} elements like the earlier entries`, entry.length);
-        }
-        length = entry.length;
-      }
-      checkEntry(at, entry, problems);
-    });
-  }
-}
-
-/** Checks one entry's Tick; returns the Tick to compare the next entry with. */
-function checkEntryTick(
-  path: string,
-  tick: unknown,
-  previousTick: number,
-  ticks: number,
-  problems: ValidationProblem[],
-): number {
-  if (!Number.isSafeInteger(tick) || (tick as number) < 0) {
-    problem(problems, `${path}[0]`, "a non-negative integer Tick", tick);
-    return previousTick;
-  }
-  const value = tick as number;
-  if (value <= previousTick) {
-    problem(problems, `${path}[0]`, `a Tick after ${previousTick} (entries are sorted)`, tick);
-  } else if (value >= ticks) {
-    problem(problems, `${path}[0]`, `a Tick below ticks (${ticks})`, tick);
-  }
-  return Math.max(previousTick, value);
-}
-
-function checkActionEntry(path: string, entry: readonly unknown[], problems: ValidationProblem[]) {
-  if (entry.length !== 2 && entry.length !== 3) {
-    problem(problems, path, "[tick, flags] or [tick, flags, value]", `${entry.length} elements`);
-    return;
-  }
-  const flags = entry[1];
-  if (!Number.isInteger(flags) || (flags as number) < 0 || (flags as number) > 7) {
-    problem(problems, `${path}[1]`, "flags 0..7 (1 held, 2 pressed, 4 released)", flags);
-  }
-  if (entry.length === 3) {
-    const value = entry[2];
-    if (typeof value !== "number" || !(value >= 0 && value <= 1)) {
-      problem(problems, `${path}[2]`, "a value in 0..1", value);
-    }
-  }
-}
-
-function checkAxisEntry(path: string, entry: readonly unknown[], problems: ValidationProblem[]) {
-  if (entry.length !== 2 && entry.length !== 3) {
-    problem(problems, path, "[tick, v] (1D) or [tick, x, y] (2D)", `${entry.length} elements`);
-    return;
-  }
-  for (let i = 1; i < entry.length; i++) {
-    if (typeof entry[i] !== "number" || !Number.isFinite(entry[i])) {
-      problem(problems, `${path}[${i}]`, "a finite number", entry[i]);
-    }
-  }
-}
-
-function checkDevices(devices: unknown, ticks: number, problems: ValidationProblem[]): void {
-  if (!Array.isArray(devices)) {
-    problem(problems, "devices", "a list of [tick, device] entries (may be empty)", devices);
-    return;
-  }
-  let previousTick = -1;
-  devices.forEach((entry: unknown, index) => {
-    const at = `devices[${index}]`;
-    if (!Array.isArray(entry) || entry.length !== 2) {
-      problem(problems, at, "[tick, device]", entry);
-      return;
-    }
-    previousTick = checkEntryTick(at, entry[0], previousTick, ticks, problems);
-    if (!(RECORDED_DEVICES as readonly unknown[]).includes(entry[1])) {
-      const names = RECORDED_DEVICES.map((name) => `"${name}"`).join(", ");
-      problem(problems, `${at}[1]`, `one of ${names}`, entry[1]);
-    }
-  });
-}
-
-function checkExpect(expect: unknown, problems: ValidationProblem[]): void {
-  if (!isRecord(expect)) {
-    problem(problems, "expect", "an object", expect);
-    return;
-  }
-  if (typeof expect.entity !== "string") {
-    problem(problems, "expect.entity", "a string", expect.entity);
-  }
-  checkPosition("expect.position", expect.position, problems);
-  const tolerance = expect.tolerance;
-  if (typeof tolerance !== "number" || !Number.isFinite(tolerance) || tolerance < 0) {
-    problem(problems, "expect.tolerance", "a non-negative number of meters", tolerance);
-  }
-  const hash = expect.stateHash;
-  if (
-    hash !== undefined &&
-    (!Number.isInteger(hash) || (hash as number) < 0 || (hash as number) > 0xffffffff)
-  ) {
-    problem(problems, "expect.stateHash", "a uint32", hash);
-  }
-  if (expect.checkpoints === undefined) return;
-  if (!Array.isArray(expect.checkpoints)) {
-    problem(problems, "expect.checkpoints", "a list of { tick, position }", expect.checkpoints);
-    return;
-  }
-  expect.checkpoints.forEach((checkpoint: unknown, index) => {
-    const at = `expect.checkpoints[${index}]`;
-    if (!isRecord(checkpoint)) {
-      problem(problems, at, "{ tick, position }", checkpoint);
-      return;
-    }
-    if (!Number.isSafeInteger(checkpoint.tick) || (checkpoint.tick as number) < 0) {
-      problem(problems, `${at}.tick`, "a non-negative integer Tick", checkpoint.tick);
-    }
-    checkPosition(`${at}.position`, checkpoint.position, problems);
-  });
-}
-
-function checkPosition(path: string, position: unknown, problems: ValidationProblem[]): void {
-  const valid = Array.isArray(position) && position.length === 3 &&
-    position.every((n) => typeof n === "number" && Number.isFinite(n));
-  if (!valid) problem(problems, path, "[x, y, z] with finite numbers", position);
-}
-
-function problem(
-  problems: ValidationProblem[],
-  path: string,
-  expected: string,
-  received: unknown,
-): void {
-  const where = path === "" ? "The recording" : path;
-  problems.push({
-    path,
-    message: `${where} must be ${expected}.`,
-    expected,
-    received: describeValue(received),
-  });
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }

@@ -23,7 +23,6 @@ import type { Vec2 } from "@toyart/core";
 import { getLogger } from "@toyart/core";
 import type { InputRuntime } from "../input_runtime.ts";
 import type { DeviceTargets } from "./device_targets.ts";
-import { applyRadialDeadzone } from "./radial_deadzone.ts";
 
 /** At most this many connected pads are read per poll. */
 export const MAX_GAMEPADS = 4;
@@ -99,6 +98,9 @@ export function attachGamepads(
   const right: Vec2 = { x: 0, y: 0 };
   const dpad: Vec2 = { x: 0, y: 0 };
   const scratch: Vec2 = { x: 0, y: 0 };
+  // The deadzone travels in a typed array: a fractional number passed as a call argument is
+  // boxed into a fresh heap number on every call that V8 does not inline (PERF-05).
+  const deadzone = new Float64Array([options.deadzone]);
   let sticksActive = false;
   /** Per getGamepads() index: the pad had input at the previous poll. */
   const padActive: boolean[] = [];
@@ -159,14 +161,11 @@ export function attachGamepads(
         }
         if (value > values[b]) values[b] = value;
       }
-      keepLarger(
-        left,
-        applyRadialDeadzone(axis(pad.axes, 0), -axis(pad.axes, 1), options.deadzone, scratch),
-      );
-      keepLarger(
-        right,
-        applyRadialDeadzone(axis(pad.axes, 2), -axis(pad.axes, 3), options.deadzone, scratch),
-      );
+      // A stick outside the deadzone deadzones to a non-zero vector (that is "in use").
+      let sticksMoved = readStick(pad.axes, 0, deadzone, scratch);
+      keepLarger(left, scratch);
+      sticksMoved = readStick(pad.axes, 2, deadzone, scratch) || sticksMoved;
+      keepLarger(right, scratch);
       const dx = (isPressed(pad.buttons, DPAD_RIGHT) ? 1 : 0) -
         (isPressed(pad.buttons, DPAD_LEFT) ? 1 : 0);
       const dy = (isPressed(pad.buttons, DPAD_UP) ? 1 : 0) -
@@ -175,7 +174,7 @@ export function attachGamepads(
       scratch.x = dx * scale;
       scratch.y = dy * scale;
       keepLarger(dpad, scratch);
-      if (dx !== 0 || dy !== 0 || stickActive(pad.axes, options.deadzone)) padHasInput = true;
+      if (dx !== 0 || dy !== 0 || sticksMoved) padHasInput = true;
       if (padHasInput && padActive[p] !== true) options.onPadUsed?.(p);
       padActive[p] = padHasInput;
     }
@@ -223,14 +222,31 @@ export function attachGamepads(
   };
 }
 
-/** Either stick of the pad is outside the deadzone. */
-function stickActive(axes: readonly number[], deadzone: number): boolean {
-  const limit = deadzone * deadzone;
-  const lx = axis(axes, 0);
-  const ly = axis(axes, 1);
-  const rx = axis(axes, 2);
-  const ry = axis(axes, 3);
-  return lx * lx + ly * ly > limit || rx * rx + ry * ry > limit;
+/**
+ * Writes the deadzoned stick at `axes[index]`, `axes[index + 1]` into `out` (y+ = up; the Gamepad
+ * API's y+ is down) with the radial rule of `applyRadialDeadzone`, and returns true when it
+ * is outside the deadzone. The math is repeated here rather than called, so no fractional number
+ * crosses a call boundary on the per-pad hot path (PERF-05).
+ */
+function readStick(
+  axes: readonly number[],
+  index: number,
+  deadzone: Float64Array,
+  out: Vec2,
+): boolean {
+  const x = axis(axes, index);
+  const y = 0 - axis(axes, index + 1);
+  const zone = deadzone[0];
+  const length = Math.hypot(x, y);
+  if (!(length > zone) || length === 0) {
+    out.x = 0;
+    out.y = 0;
+    return false;
+  }
+  const scale = Math.min(1, (length - zone) / (1 - zone)) / length;
+  out.x = x * scale;
+  out.y = y * scale;
+  return true;
 }
 
 function axis(axes: readonly number[], index: number): number {

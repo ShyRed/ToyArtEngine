@@ -79,7 +79,6 @@ export type {
   InputRecordingExpect,
   InputRecordingMeta,
   InputRecordingStream,
-  InputRecordingV2,
   LocalPlayer,
   LocalPlayerDevice,
   LocalPlayerDeviceLostEvent,
