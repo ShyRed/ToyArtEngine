@@ -3833,7 +3833,7 @@ and text.
 
 - Level: warn (the request is skipped; unknown instruments are logged once per name and their notes
   skipped). `setSection` with an unknown name logs it at error level and changes nothing
-- Factory: `audioErrors.unknownMusic` in `@toyart/audio`
+- Factory: `audioRuntimeErrors.unknownMusic` in `@toyart/audio/runtime`
 - Raised by: `game.audio.music.playStyle`, `playScore` and `setSection`, and the note bank. A
   Music Zone can also raise it through the music it plays. It fires when a name matches no Game or
   shipped Music Style, no defined score, no section of the current score, or no Toy Instrument.
@@ -3861,7 +3861,7 @@ and text.
 ## TAE9812 Stem shorter than its Music Section
 
 - Level: warn (the stem is padded with silence)
-- Factory: `audioErrors.stemTooShort` in `@toyart/audio`
+- Factory: `audioRuntimeErrors.stemTooShort` in `@toyart/audio/runtime`
 - Raised by: the stem player when a stem's decoded length is more than 10 ms shorter than its
   Music Section (bars × beats per bar × 60 / bpm). Stems loop with their section, so a short file
   leaves a gap before each loop; the message names the stem, the section and both lengths

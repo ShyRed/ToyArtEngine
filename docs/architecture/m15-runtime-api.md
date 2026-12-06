@@ -245,6 +245,10 @@ Files over ~300 lines are split (DEV-06). Every public symbol has a doc comment.
   kB (sandbox) and 59.9 kB (demo) over M05, about 2.5 kB more than M14, so `ENTRY_GROWTH_CAP_BYTES`
   was raised once, to 64 kB, leaving room for stream D's `musicTime` Resource and events; nothing
   lazy (sequencer, MIDI parser, TAE9811 text) is in an eager chunk.
+- Implementation note (Review, §2.3): TAE9810 and TAE9812 moved to `audioRuntimeErrors` in
+  `@toyart/audio/runtime`; only TAE9813 stays eager. The music automation's beat log and
+  `__toyart.audio.music.started()` load the lazy audio entry first. Eager growth is now 63.3 kB
+  (sandbox) and 61.2 kB (demo); the cap stays 64 kB.
 
 ---
 
@@ -342,6 +346,10 @@ layers in their own scores.
 - Implementation note (A): `MUSIC_MAX_NOTES_PER_SECTION` (8192) is defined twice, in
   `@toyart/audio`'s constants and in procgen's `music_constants.ts`, because procgen cannot import
   `@toyart/audio`.
+- Implementation note (Review, §3.1): a score with tempo changes whose section chain returns to
+  its start repeats its tempo map on every pass (`LoopingMusicClock`).
+- Implementation note (Review, §3.2): layer, section and stem names that are members of
+  `Object.prototype` (such as `constructor`) are rejected; lookups use `Object.hasOwn`.
 
 ---
 
@@ -493,6 +501,15 @@ export interface MusicClockApi {
   inline it (the engine reads the beat through `readMusicTime`).
 - Implementation note (B1): in `MusicClock` a tempo change at beat 0 or earlier replaces the base
   bpm instead of adding a segment.
+- Implementation note (Review, §4.2): the heard time samples `getOutputTimestamp` at most every
+  250 ms, ignores a timestamp from a context that is not running or one older than 100 ms, and is
+  never later than `currentTime`, so a suspended tab does not run the beats ahead. The
+  `audio.musicTime` System starts over when the heard time jumps back by more than a beat.
+- Implementation note (Review, §4.4): the runtime handle also gains `nextMusicBeat(out)`, which
+  reads "after" from `out.atS` and leaves `out` unchanged when there is no beat; per-Frame paths
+  pass the heard time in fields because fractional arguments and return values box at calls V8
+  does not inline. A second PERF-05 gate (`music_advancing_alloc_test.ts`, its own isolate) covers
+  the clock advancing.
 
 ---
 
@@ -690,6 +707,13 @@ The 16 shipped SFX Preset hashes stay unchanged, and the worklet bundle is regen
   `MusicLibrary.instrument`, Game instruments first, then `TOY_INSTRUMENTS` of the lazily loaded
   `@toyart/procgen/music`; `music_integration_test.ts` checks that a shipped style's Pitch Zones
   render only shipped presets, at 24 kHz.
+- Implementation note (Review, §6.3): each note has its own pooled gain, so a steal fades only the
+  stolen note, across layers too (this supersedes the first B1 note above), and `cancelFrom` and
+  `stop` also stop notes that have not started yet. A note more than `MUSIC_LOOKAHEAD_S` late
+  counts as missed and is not started, so a stall does not play a burst of overdue notes.
+- Implementation note (Review, §5.4): a stem added after its start time starts now at the
+  matching loop offset, stems stop where their section ends when another section or the score
+  end follows, and `StemBank` drops the stems of disposed clips and of scores no longer playing.
 
 ---
 
@@ -1118,6 +1142,10 @@ whichever is current.
   Music Zones with a fake target; `src/music/music_integration_test.ts` now plays a shipped style
   through the real sequencer and conductor, a `midi` Asset end to end through the `midi` loader,
   `parseMidi`, `midiToScore` and the GM mapping, and a Music Zone through the real sound sources.
+- Implementation note (Review, §9.2): `stop()` fades every run, including runs already fading
+  out. Byte MIDI scores are named `midi:<hash>` so two files never share a cached score; MIDI
+  scores are validated, and TAE9811 is thrown for more than 256 bars, 32 sections or 8192 notes
+  in one bar. Redefining a Toy Instrument re-prepares the current score when it uses it.
 
 ---
 

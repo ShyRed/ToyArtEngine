@@ -38,16 +38,16 @@ Avoid: distorted guitars, heavy sub-bass drops, aggressive supersaws, realistic 
 
 The **style id** is the sequencer style name used by `AudioFeel.musicStyle`, level files and transformation events.
 
-| Mood             | Style id        | BPM     | Mode / scale                                           | Feel / swing                  | Typical instruments                         | Preset bias |
-| ---------------- | --------------- | ------- | ------------------------------------------------------ | ----------------------------- | ------------------------------------------- | ----------- |
-| Cozy village     | `cozy-village`  | 84–100  | Major, major pentatonic                                | light swing 55 %              | marimba, ukulele, soft pad, shaker          | Diorama     |
-| Exploration      | `exploration`   | 96–112  | Lydian, major                                          | straight                      | flute, pizzicato, glockenspiel, bass pluck  | Diorama     |
-| Bouncy platform  | `bouncy-meadow` | 112–132 | Major, Mixolydian                                      | bouncy, swing 58 %            | xylophone, tuba bass, woodblock, kazoo hits | Storybook   |
-| Sky / floaty     | `sky-floaty`    | 90–104  | Lydian, major 7th chords                               | straight, airy                | music box, pad, harp-like pluck             | both        |
-| Underground/cave | `cave`          | 80–96   | Dorian, natural minor (gentle)                         | sparse                        | marimba low, bongos, soft pad               | both        |
-| Danger (toy)     | `toy-danger`    | 128–150 | Harmonic minor, Phrygian dominant (playful, not scary) | driving 8ths                  | pizzicato ostinato, low brass-like, toms    | both        |
-| Night / calm     | `night-calm`    | 70–88   | Major pentatonic, Mixolydian                           | loose: humanize timing ±20 ms | music box, celesta, soft flute              | Diorama     |
-| Victory jingle   | `victory`       | 120–140 | Major, ends on I with added 6th or 9th                 | —                             | full ensemble, glock run, cymbal swell      | both        |
+| Mood             | Style id        | BPM     | Mode / scale                                           | Feel / swing                  | Typical instruments                                            | Preset bias |
+| ---------------- | --------------- | ------- | ------------------------------------------------------ | ----------------------------- | -------------------------------------------------------------- | ----------- |
+| Cozy village     | `cozy-village`  | 84–100  | Major, major pentatonic                                | light swing 55 %              | marimba, ukulele, soft pad, shaker                             | Diorama     |
+| Exploration      | `exploration`   | 96–112  | Lydian, major                                          | straight                      | flute, pizzicato, glockenspiel, bass pluck                     | Diorama     |
+| Bouncy platform  | `bouncy-meadow` | 112–132 | Major, Mixolydian                                      | bouncy, swing 58 %            | xylophone, glockenspiel, tuba bass, felt drums, kazoo ostinato | Storybook   |
+| Sky / floaty     | `sky-floaty`    | 90–104  | Lydian, major 7th chords                               | straight, airy                | music box, pad, harp-like pluck                                | both        |
+| Underground/cave | `cave`          | 80–96   | Dorian, natural minor (gentle)                         | sparse                        | marimba low, bongos, soft pad                                  | both        |
+| Danger (toy)     | `toy-danger`    | 128–150 | Harmonic minor, Phrygian dominant (playful, not scary) | driving 8ths                  | pizzicato ostinato, low brass-like, toms                       | both        |
+| Night / calm     | `night-calm`    | 70–88   | Major pentatonic, Mixolydian                           | loose: humanize timing ±20 ms | music box, celesta, soft flute                                 | Diorama     |
+| Victory jingle   | `victory`       | 120–140 | Major, ends on I with added 6th or 9th                 | —                             | full ensemble, glock run, cymbal swell                         | both        |
 
 Swing % = the first 8th note's share of each beat (50 % = straight, 66 % = full triplet swing).
 
