@@ -1,0 +1,30 @@
+{
+  "type": "assetManifest",
+  "formatVersion": 3,
+  "assets": {
+    "level.music-box": {
+      "type": "level",
+      "deps": [
+        "midi.music-box-waltz"
+      ],
+      "file": "levels/music-box.level.json",
+      "hash": "sha256-7d1c2b3a4f5e6d7c8b9a0f1e2d3c4b5a6f7e8d9c0b1a2f3e4d5c6b7a8f9e0d1c",
+      "size": 2210
+    },
+    "midi.music-box-waltz": {
+      "type": "midi",
+      "aliases": [
+        "midi.waltz"
+      ],
+      "deps": [],
+      "file": "imported/midi.music-box-waltz.mid",
+      "hash": "sha256-1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f809",
+      "size": 710,
+      "source": {
+        "file": "source/midi/music-box-waltz.mid",
+        "hash": "sha256-1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f809"
+      }
+    }
+  },
+  "importer": 3
+}

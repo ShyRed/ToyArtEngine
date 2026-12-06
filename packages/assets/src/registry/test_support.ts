@@ -68,7 +68,7 @@ export async function entryFor(
 
 /** A manifest over `entries`. */
 export function manifestOf(entries: Record<AssetId, AssetManifestEntry>): AssetManifestDocument {
-  return { type: "assetManifest", formatVersion: 3, importer: 1, assets: entries };
+  return { type: "assetManifest", formatVersion: 4, importer: 1, assets: entries };
 }
 
 /** A note document text (format `test.note`). */

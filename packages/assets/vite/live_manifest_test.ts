@@ -113,7 +113,7 @@ Deno.test("mergeLiveManifest: unchanged documents keep their entry; edits get ne
   const hashA = await contentHash(encode(unchanged));
   const committed: AssetManifestDocument = {
     type: "assetManifest",
-    formatVersion: 3,
+    formatVersion: 4,
     importer: 1,
     assets: {
       "level.a": {
