@@ -966,6 +966,25 @@ export const DECAL_LIMITS: Readonly<{ low: 32; medium: 64; high: 128 }>;
   `packages/render/src/decals/decal_component.ts` and registered by the render Plugin
   (`RENDER_COMPONENTS`), so Levels can author decals without the kit; `kitDecals` registers only
   its Systems. Its errors live in `decal_errors.ts` (TAE2017), outside the eager render catalog.
+- Implementation note (E): `kitDecals` registers no Systems. The renderer owns limits, fades and
+  despawn, so Level-authored decals behave the same without the kit; ages advance by the simulated
+  Frame delta (`time.delta`), and the despawn runs from the render hook in the Frame phase.
+- Implementation note (E): the backend registers a small eager `backend/decal_hook.ts`. On the
+  first decal Entity it loads `decal_renderer.ts`, `decal_material.ts` and `decal_geometry.ts` by
+  `import()` and injects the geometry builder (`buildGeometry`), so no static import of the
+  renderer or geometry exists anywhere; shared types live in `decal_types.ts`.
+- Implementation note (E): the geometry is an in-house clip of the overlapped triangles against
+  the box (Sutherland–Hodgman, at most 4096 triangles, triangles facing away from the normal
+  skipped), not three's `DecalGeometry`. Decal-local +Y is the surface normal; u follows local +X
+  and v local +Z. A box that finds no surface yet (terrain still streaming) retries every 30
+  Frames, up to 5 builds.
+- Implementation note (E): the decal material reuses the toy material cache's `paper` entry for
+  `color` (its uniforms and the toon lighting model), alpha-tests the texture at 0.5, draws with
+  `renderOrder` 10 + `order`, polygon offset −1/−4 and no depth write. A failed texture logs
+  TAE2017 once per Asset and draws nothing.
+- Implementation note (E): `decalRotation` (normal plus spin to a quaternion) lives in
+  `packages/engine/src/kit/decals/spawn_decal.ts`; `spawnDecal` fails with TAE9032 for a zero or
+  non-finite normal.
 
 ---
 
@@ -1242,6 +1261,20 @@ Built on `createGame({ headless: true })` with an injected input source per slot
 `onSystemError: "throw"`, assets loaded from the content folder through the file loader. Event
 capture registers readers for every registered event lazily on first `events(name)` call and from
 then on keeps payload copies.
+
+- Implementation note (E): event capture opens one reader per registered event when the Test World
+  starts (not on the first `events(name)` call), so `events(name)` returns everything since start
+  as the signature comment says; an event type registered later is opened on its first
+  `events(name)` call. Each call returns fresh `structuredClone` copies; unknown names fail with
+  TAE1204.
+- Implementation note (E): `step(n)` runs one Frame per Tick (`game.step(1)` n times) and drains
+  the capture after each, so event backlogs never reach their cap. `stepSeconds(s)` runs
+  `floor(s × tickRate)` Ticks.
+- Implementation note (E): a `contentRoot` string resolves against `project.projectUrl`; the
+  manifest `assets.manifest.json` there loads through `httpAssetSource` (Deno's `fetch` of `file:`
+  URLs). `level` may name a key of `levels`. Slots 1 to n − 1 join as `{ kind: "none" }` Local
+  Players (raising `localPlayers.max` when the project's is lower); injecting into a slot that has
+  not joined fails with TAE9042.
 
 ### 19.2 C#: `RoomFixture` (`ToyArtEngine.Testing`, namespace `ToyArtEngine.Testing`)
 
