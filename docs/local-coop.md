@@ -82,7 +82,12 @@ lost.
 - `deviceLost: "pausePlayer"` (default): the Game keeps running and that Player's HUD panel shows
   the prompt `coop.reconnect` ("Player 2: reconnect a gamepad and press a button") until restored.
 - `deviceLost: "pauseGame"`: Ticks hold and a modal Screen `coop.reconnect` shows the same text
-  with a Leave button.
+  with a Leave button. The Screen belongs to the lowest Player who still has a device. When Player
+  1's pad is the lost one, the Screen has no Leave button (Player 1 cannot leave): reconnecting is
+  the way out.
+
+A lost Player still counts for the Group Camera's Tick framing and for placing others: device loss
+is not part of an Input Recording, so the simulation never depends on it.
 
 ## Menus and the Menu Owner
 
@@ -137,13 +142,16 @@ group that fits, ties going to the group farthest along `progress` (a direction,
 on a level that runs to the right), then to the lowest slot. `keepInFrame` decides what happens to
 the others:
 
-- **`push`**: movement that would carry a Player out of the frame at its edge is removed from
-  their intent, so Players cannot walk away from each other. A Player who still ends up outside
+- **`push`**: the limit frame holds every Player (it is centred on all of them, not on the Anchor
+  Subset). Movement that would carry anyone past its edge is removed from their intent, Player 1's
+  included, and it starts just before the edge (allowing for momentum), so Players cannot walk
+  away from each other and the group stays in one frame. A Player who still ends up outside
   (pushed by physics) for `catchUpSeconds` is respawned beside the group.
 - **`catchUp`**: a Player outside the frame for `catchUpSeconds` (default 1 s) of Ticks is
   respawned beside the Anchor Subset. Good for side-scrollers where the group should keep going.
 
-Both rules only act while two or more Players are framed and the limit is reached.
+Both rules only act while two or more Players are framed; catch-up only once the limit is
+reached.
 
 ## Spawns and respawn
 
@@ -155,9 +163,11 @@ Character. A Character authored in the Level with `playerInput: { slot: 1 }` is 
 spawning one (it stands still while that slot is not joined). Leaving despawns the spawned
 Character.
 
-The spawned Character is the Prefab as it is: a patch on Player 1's Level entry (for example
-`characterController.movement.mode`) does not apply to it. The demo copies Player 1's movement
-mode onto the other Players in a small System; a Game can also name a dedicated `prefab`.
+When Player 1's Character is an instance of the same Prefab in the Level document, the joining
+Character also gets Player 1's Level patch (for example `characterController.movement.mode` or a
+respawn point), without the Stable ID, `name`, `transform`, `atSpawnPoint`, `playerInput` and
+Components that reference other Entities. A Character from another Prefab (a dedicated `prefab`
+option) is spawned as that Prefab is.
 
 For your own fall rules, `respawnNearGroup(world, entity)` teleports a Character beside the
 nearest other Player (beside the Anchor Subset at the limit) and returns false when no other
@@ -197,7 +207,7 @@ String keys you may override in your String Tables: `coop.playerNumber` ("P{n}")
 used pad as before. Route feedback to the Player it belongs to:
 
 ```ts
-world.resource("haptics").play("thud", { slot: player.playerInput.slot as LocalPlayerSlot });
+world.resource("haptics").play("thud", { slot: player.playerInput.slot });
 ```
 
 `haptics.lastPlay.slot` reports the slot of the last request (tests).
@@ -208,7 +218,14 @@ Input Recording format 2 adds one stream per extra Player: the top-level streams
 and `localPlayers[]` holds `{ slot, joinTick, leaveTick?, actions, axes, devices }` with Ticks
 counted from `joinTick`. Version 1 files migrate on load. `game.input.startRecording()` records
 every Player who joins while it runs; `replayRecording(...)` installs the Local Player driver and
-joins each stream's slot with `{ kind: "none" }` at its `joinTick`. In `expect.entities`,
+joins each stream's slot with `{ kind: "none" }` at its `joinTick`. It takes a code Level, a Level
+document or a Level's Asset ID, plus your `project` (or `assets`), so a co-op recording made in one
+of your Level documents replays headless:
+
+```ts
+const result = await replayRecording({ recording, level: "level.yard", project });
+```
+ In `expect.entities`,
 `"slot:<n>"` names Local Player n's Character; `ReplayResult.entityPositions` lists their end
 positions.
 

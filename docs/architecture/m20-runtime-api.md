@@ -124,6 +124,15 @@ How to read the signatures: same rules as M01–M15 (code blocks are the public 
   `packages/render/src/camera/group_framing_alloc_test.ts` and
   `packages/render/src/backend/rigs/group_follow_alloc_test.ts`, both appended to `deno task
   test:alloc` by the integration.
+- Implementation note (review fix): invariant 1 holds for behaviour, not for State Hashes of
+  documents with `playerInput`: the v2 `slot` field is hashed, so the M02 sandbox recordings
+  (`platformer-course`, `topdown-yard`, `thirdperson-park`) were re-hashed once in 73e18ec (for
+  example 3233290044 to 1853005897); their end positions and checkpoints did not move.
+- Implementation note (review fix): invariant 5 and device loss: device loss comes from real pads
+  and is not recorded (a replayed stream slot is joined with `{ kind: "none" }`, which is never
+  lost). So the Tick framing (§8.5) and the placement beside the group (§9.3) count `deviceLost`
+  Players like active ones; their Input is neutral anyway. The live run and its replay then agree
+  (`replay_coop_test.ts`).
 
 ---
 
@@ -181,6 +190,10 @@ numbers, as M10–M15 did.
   `net` +1.7 kB, `generated_types` +1.4 kB, `protocol.g` (v5 codecs) +1.0 kB. Stream E adds its own
   eager part (`game.localPlayers`, `playerInput` v2) and then moves code behind `import()` or raises
   the cap as this section prescribes; nothing was moved or raised during integration.
+- Implementation note (E): stream E raised `ENTRY_GROWTH_CAP_BYTES` once to 76 kB (measured 75.2 kB
+  growth for the sandbox, 73.1 kB for the demo); the doc comment in
+  `apps/sandbox/check_production_bundle.ts` lists what M20 added. Nothing was moved behind
+  `import()`.
 
 ### 2.4 File layout
 
@@ -236,6 +249,12 @@ docs/local-coop.md                       the guide
 ```
 
 Files over ~300 lines are split (DEV-06). Every public symbol has a doc comment.
+
+- Implementation note (E): `keep_in_frame.ts` is split further: `tick_framing.ts` (the Tick framing
+  and the `groupFraming` publish), `group_push.ts` (the push clamp, review fix),
+  `group_placement.ts` (the §9.3 anchor and placement shared by spawns and `respawnNearGroup`), and
+  `local_coop_glue.ts` (the eager glue between `createGame`, `game.localPlayers` and the lazy
+  runtime). The sandbox needs no replay helper of its own any more (§7.4).
 
 ---
 
@@ -458,6 +477,12 @@ Slots are not compacted: Player 3 stays Player 3 when Player 2 leaves.
 - `"pauseGame"`: `time.hold("coop.deviceLost")` and a modal Screen `coop.reconnect` with the same
   text and a "Leave" button (`localPlayers.leave(slot)`); released on restore or leave.
 
+- Implementation note (review fix): the `coop.reconnect` Screen is pushed with the lowest slot that
+  is still `active` as its Menu Owner (slot 0 when none is), not with slot 0: the lost Player's
+  Input is neutral and could never operate it. When the lowest lost slot is 0 the Screen has no
+  Leave button (slot 0 cannot leave, TAE3020); its text is the one focusable item, and reconnecting
+  is the way out.
+
 ### 4.5 Events (registered by the input Plugin, emitted in Frame phases)
 
 ```ts
@@ -541,6 +566,10 @@ Frame events (invariant 5).
   device, and while another Player's Screen is open it shows that owner's device, also in the HUD.
 - Implementation note (D): the Leave button of the demo and template pause menus is stream E's; it
   can use `game.ui.screens.owner` or `host.player`.
+- Implementation note (E): both pause menus offer Leave whenever two or more Players are joined: it
+  removes the Menu Owner when that is not slot 0, else the last Player who joined (the demo's
+  `leavingPlayer`, the template's twin), so Player 1 can remove a second Player who has no pad at
+  hand. Alone, the demo hides the button and the template shows it disabled.
 - Implementation note (integration): `packages/ui/src/screens/menu_owner_driver_test.ts` runs the
   real driver (`@toyart/input/local`) over fake pads under the ui runtime: a Start press on Player
   2's pad opens the Screen for Player 2, slot 0 and a Player who joins by pad while it is open are
@@ -567,8 +596,11 @@ per **pad** per Frame (previously per Frame). `lastPlay` gains `slot: LocalPlaye
   `padOfSlot(slot)`. A slot outside 0–3 gives TAE3008. A request whose slot's Player has no active
   gamepad plays nowhere (no touch vibrate). `stop()` resets every pad that rumbled. The exported
   type `HapticLastPlay` lives in `haptics.ts` (not re-exported from `mod.ts`). Automation's
-  `haptics.lastPlay` in `packages/engine/src/automation.ts` still copies only effect and tick
-  (stream E may add `slot`).
+  `haptics.lastPlay` in `packages/engine/src/automation.ts` copies effect, tick and (stream E)
+  `slot`.
+- Implementation note (review fix): `HapticPlayOptions.slot` is typed `number`, not
+  `LocalPlayerSlot`, so `{ slot: entity.playerInput.slot }` needs no cast; values outside 0–3 still
+  fail with TAE3008 at runtime.
 
 ---
 
@@ -657,9 +689,14 @@ with TAE3007.
   (an explicit join of that slot gives TAE3020). Replay joins and leaves happen inside `input.latch`
   after slot 0's latch, and their events are emitted in preTick. A stream with `leaveTick === ticks`
   leaves at the latch after the last recorded Tick. `stopReplay` keeps the replayed slots joined.
-- Implementation note (integration): `replayRecording` in the engine does not install the driver yet
-  (stream E). Shipped sandbox recordings are still version 1 on disk; they parse as v2 and `deno
-  task recordings` rewrites them.
+- Implementation note (E): `replayRecording` installs the driver as described (`replayLocalPlayers`
+  in `packages/engine/src/replay.ts`); the shipped sandbox recordings are version 2 on disk.
+- Implementation note (review fix): `ReplayOptions.level` is a `LevelSource` (a code Level, a Level
+  document or a Level's Asset ID), and `ReplayOptions` gains `project?: ProjectDefinition` and
+  `assets?: AssetOptions`, passed to `createGame`; without its own `localPlayers` the replay uses
+  the Project's. TAE9008 for an Asset ID Level is checked right after `start()` (its name is known
+  only once loaded) against the loaded name and the Asset ID. The sandbox's `document_replay.ts`
+  copy is gone: the co-op yard replays through `replayRecording` with the sandbox Project.
 
 ---
 
@@ -853,6 +890,25 @@ from the last rendered size; headless 16/9) and writes the `groupFraming` Resour
 Both rules run only while two or more targets exist and `atLimit` is reached; they are pure
 functions of simulated state (invariant 5).
 
+- Implementation note (review fix): measured against the anchor subset's centre, push let Player 1
+  walk away without end (it sits on that centre) while catch-up teleported Player 2 to it. Push now
+  measures against the **limit frame of all targets**: the frame at the resolved `maxDistance`
+  around the weighted centre of every target (`group_push.ts`). A target's need per frame axis is
+  `|offset · axis| / slope − offset · forward`; an axis is active when the need is within
+  `pushEdgeSlack` of the limit or beyond, using the position where the Character would stop
+  (position + XZ velocity × (one Tick + speed / deceleration), at most 0.5 s). Because moving one
+  Character also moves the centre, each active axis of each target gives every Character a
+  constraint normal (scaled by its share of the centre), and the outward parts of its move along
+  those normals are removed (a platformer's outward `move.x` becomes 0; a move that still points
+  out after three passes stops). Push therefore runs while two or more targets exist, before
+  `atLimit` is reached, and the group stays in one frame; catch-up still runs only at the limit
+  and, under push, only catches a Player that physics carried out. Tests: `keep_in_frame_test.ts`
+  (both Players walking apart with the default `catchUpSeconds` stay framed; Player 1 walking away
+  stops and Player 2 is never respawned), the sandbox `coop-yard` recording (`replay_test.ts`) and
+  `coop.e2e.ts`; allocation gate `packages/engine/src/local_coop/group_push_alloc_test.ts` in `deno
+  task test:alloc` (the clamp keeps its doubles in typed arrays, so Maglev boxes none).
+- Implementation note (review fix): the Tick framing counts `deviceLost` Players (§1.1).
+
 ---
 
 ## 9. Player Characters per slot, spawns and respawn (GPK-15)
@@ -892,6 +948,14 @@ export const PlayerInput = defineComponent("playerInput", {
 - On a leave: the slot's Character is despawned at the next Tick (`engine.localPlayerSpawns`).
 - A Character for slot `k` authored in the Level (`playerInput.slot: k`) is used instead of
   spawning one; it is inert (neutral intent) while slot `k` is not joined.
+
+- Implementation note (review fix): when slot 0's Character is an instance of the Prefab being
+  spawned in the current Level document (its entry's `$prefab`), the joining Character also gets
+  that entry's patch, merged under `{ playerInput: { slot } }`. Left out: the Stable ID (`id`,
+  `uid`), `name`, `transform`, `atSpawnPoint`, `playerInput`, `$` keys and Components with Entity
+  reference fields (their Stable IDs would point at slot 0's neighbours). Code Levels have no
+  document and add nothing. The demo's `demo.coopMovement` System, which copied Player 1's movement
+  mode, is gone; Player 2 now also gets the Tabletop's `fallRespawn.point`.
 
 ### 9.3 Respawn near the group (`respawn_near_group.ts`)
 
@@ -941,6 +1005,10 @@ Presets.
 colour, the device-lost prompt (§4.4) and whatever the Game appends. While one Player is joined
 no panel is mounted (`hud(0)` returns a detached element that mounts when a second Player joins),
 so single-Player HUDs are unchanged.
+
+- Implementation note (E): in a Game without a ui document (headless without `ui.document`)
+  `hud()` throws a TypeError instead of returning a detached element: there is no document to
+  create one in. A slot outside 0–3 throws a RangeError.
 
 ### 10.3 Off-screen arrows (`offscreen_arrows.ts`)
 
@@ -1150,6 +1218,11 @@ export interface LocalPlayersApi extends LocalPlayers {
 }
 ```
 
+- Implementation note (review fix): `hud`, `character` and `leave` take `slot: number`, so
+  `playerInput.slot` (typed `number` by its integer field) fits without a cast. `hud` throws a
+  RangeError outside 0–3, `character` returns null there, and `leave` fails with TAE3020 (slot 0,
+  or a slot that has not joined, 4 and up included).
+
 ### 12.3 Systems and Resources
 
 | System / Resource          | Phase / kind                     | Note                                |
@@ -1241,7 +1314,7 @@ and catalog text.
 
 - Implementation note (integration): TAE3006, TAE3007, TAE3008, TAE3019, TAE3020, TAE2016, TAE8007,
   TAE8964 and TAE8965 have `docs/errors.md` entries and catalog text after integration; TAE9029 and
-  TAE9030 (engine) are stream E's.
+  TAE9030 (engine) got theirs in stream E.
 
 ---
 
