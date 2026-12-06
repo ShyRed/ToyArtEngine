@@ -525,6 +525,13 @@ Frame events (invariant 5).
   `contexts.definition(name)` by duck typing, because the public `BindingContexts` type does not
   expose it; without a definition it counts as `"block"` (the default). Late joiners are blocked in
   `ui.navigation` (input phase, after `input.poll`), so in the Frame they join.
+- Implementation note (review fix): when the Menu Owner leaves while their Screen is open (a refused
+  Guest Seat, the console, Game code), the Screen passes to slot 0 in the next `ui.navigation`:
+  slot 0's `blocked` push is released, the Screen's context is pushed on slot 0's Input, and
+  `ScreenEntry.player`, `ScreenHandle.player` and `ui.screens.owner` report 0 from then on
+  (`ScreenHost.player` keeps the value it had at mount). Without this the Screen could not be
+  navigated, confirmed or closed with keys or a pad. A push naming a slot that has not joined is
+  owned by slot 0.
 - Implementation note (D): the loading screen pushes `blocked` on every joined Local Player's Input,
   also for Players who join while it shows, instead of only on the Menu Input's current Input (not
   in the contract; it follows the blocking rule).
@@ -821,6 +828,13 @@ from drawn positions itself.
   group counts as grounded at the centre's y. Smoothing jumps to the goal on a snap, a camera change
   or the first Frame. `CameraRig` exposes a `groupFollow` getter for tests and debugging;
   save/restore covers it for deterministic captures.
+- Implementation note (review fix): with exactly one target (one Player, or one companion) the
+  Group Camera does not replace the followed point with a damped centre: the rig follows that
+  Entity as `camera.follow` would (its drawn position, `followedId` set to it, `groupDistance` 0),
+  so a single Player keeps the M01 framing of §8.2 rule 2, including the sideScroller's airborne
+  ground hold, and no extra `centreLambda` lag is added. The smoothed state tracks that target, so
+  when a second Player joins the centre and distance damp from the one-Player framing. A published
+  Tick framing is ignored while one target exists.
 
 ### 8.5 Tick framing and keep-in-frame (engine, lazy, `keep_in_frame.ts`)
 
