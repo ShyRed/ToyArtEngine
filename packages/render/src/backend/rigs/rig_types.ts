@@ -33,6 +33,11 @@ export interface RigFrame {
   physics: CameraPhysics | undefined;
   /** The camera's bounds when present and valid (TAE2007 otherwise), else undefined. */
   bounds: { readonly min: Readonly<Vec3>; readonly max: Readonly<Vec3> } | undefined;
+  /**
+   * The Group Camera's smoothed distance (m) replacing the rig's distance × zoom, or 0 when no
+   * Group Camera applies (M20 §8.4; `group_follow.ts` writes it, threeQuarter and sideScroller read it).
+   */
+  groupDistance: number;
 }
 
 /** A rig's result for one Frame (reused; the rig overwrites every field). */

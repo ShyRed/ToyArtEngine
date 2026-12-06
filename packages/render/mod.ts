@@ -114,7 +114,17 @@ export type {
   GroupFramingTarget,
   GroupFramingView,
 } from "./src/camera/group_framing.ts";
-export { frameGroup, frameHalfExtents } from "./src/camera/group_framing.ts";
+export { createGroupFraming, frameGroup, frameHalfExtents } from "./src/camera/group_framing.ts";
+export {
+  GROUP_CAMERA_DEFAULTS,
+  GROUP_FRAMING_EXHAUSTIVE_TARGETS,
+} from "./src/camera/group_framing_constants.ts";
+export type { GroupFramingState } from "./src/camera/group_framing_resource.ts";
+export {
+  clearGroupFraming,
+  GroupFramingResource,
+  publishGroupFraming,
+} from "./src/camera/group_framing_resource.ts";
 export type { SideScrollerFraming, SideScrollerInput } from "./src/camera/side_scroller_framing.ts";
 export {
   createSideScrollerFraming,

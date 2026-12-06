@@ -45,6 +45,7 @@ function frameFor(camera: EntityWith<"camera">, physics?: CameraPhysics): RigFra
     aspect: 16 / 9,
     physics,
     bounds: undefined,
+    groupDistance: 0,
   };
 }
 

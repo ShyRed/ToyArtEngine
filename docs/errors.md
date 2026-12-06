@@ -512,6 +512,14 @@ defineSystem({
 - Factory: `renderErrors.severalRenderables` in `@toyart/render`
 - Raised by: an Entity with more than one of `model`, `paperCutout` and `mesh`; logged once per Entity, render draws one by precedence model > paperCutout > mesh (M04 §12.1)
 
+<a id="tae2016"></a>
+
+## TAE2016 Group Camera rig unsupported
+
+- Level: warn (logged with the code)
+- Factory: `renderErrors.groupCameraRigUnsupported` in `@toyart/render`
+- Raised by: `render.camera` when the used camera has `groupCamera` and its resolved rig is `follow`, `orbit` or `free`; logged once per camera, the Group Camera is ignored and `camera.follow` is used (M20 §8.1)
+
 <a id="tae3001"></a>
 
 ## TAE3001 Unknown input name

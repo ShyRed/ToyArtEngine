@@ -36,6 +36,7 @@ function setup(cameraData: DeepPartial<ComponentData<typeof Camera>> = {}) {
     aspect: 16 / 9,
     physics: undefined,
     bounds: undefined,
+    groupDistance: 0,
   };
   return { style, camera, frame };
 }

@@ -3,7 +3,8 @@
  * center, a soft X spring smooths it, and the camera sits `distance` × zoom back along `pitchDeg`
  * (+ `camera.pitchDeg`) on the followed point's lane, looking along -Z. Every number comes from the
  * Frame's `camera.sideScroller.*` style channels (`frame.cameraStyle.sideScroller`, M03 §11.3);
- * the shipped presets carry the M02 values (30 m, 4°, 20° FOV, spring 120/20/1).
+ * the shipped presets carry the M02 values (30 m, 4°, 20° FOV, spring 120/20/1). With a Group Camera
+ * (M20 §8.4) the target is the smoothed group centre and `frame.groupDistance` replaces the distance.
  *
  * Ground state comes from `CameraPhysics.grounded/groundY` of the followed Entity; without the seam,
  * or for an Entity that is not a character, the target counts as grounded with
@@ -68,7 +69,9 @@ export class SideScrollerRig implements CameraRigBehaviour {
   update(frame: Readonly<RigFrame>, out: RigPose): void {
     const camera = frame.camera?.camera;
     const rig = frame.cameraStyle.sideScroller;
-    const distance = rig.distance * (camera?.zoom ?? 1);
+    const distance = frame.groupDistance > 0
+      ? frame.groupDistance
+      : rig.distance * (camera?.zoom ?? 1);
     const input = this.#input;
     this.#readTarget(frame);
     input.bounds = frame.bounds;

@@ -12,7 +12,9 @@
  *    followed point with the real Frame delta (or `time.delta` during `step()`). The followed point
  *    is the `follow` Entity's interpolated slot position when it is drawn, otherwise its live
  *    `transform.position`; a null or dead `follow` falls back to the camera's own transform, then
- *    to the origin.
+ *    to the origin. When the used camera has `groupCamera` and the rig is threeQuarter or
+ *    sideScroller, the followed point and the rig distance are the smoothed group framing
+ *    instead (M20 §8.4, `rigs/group_follow.ts`).
  * 3. Blend: when the used camera changes and the previous one is still alive, or the used camera's
  *    rig changes, the view blends from the last displayed pose to the new rig's pose over the new
  *    camera's `blendSeconds` (`blendPose`, FOV eased alike). It snaps when the previous camera was
@@ -54,6 +56,7 @@ import { CameraSettingsCheck } from "./rigs/camera_settings_check.ts";
 import { type DrawnPositions, fillFollowedPoint } from "./rigs/followed_point.ts";
 import { FollowRig } from "./rigs/follow_rig.ts";
 import { FreeRig } from "./rigs/free_rig.ts";
+import { GroupFollow } from "./rigs/group_follow.ts";
 import {
   type CameraRigBehaviour,
   copyRigPose,
@@ -113,6 +116,7 @@ export class CameraRig {
   readonly #options: CameraRigOptions;
   readonly #usedCamera: UsedCameraSelector;
   readonly #settingsCheck: CameraSettingsCheck;
+  readonly #groupFollow: GroupFollow;
   readonly #rigs: Readonly<Record<CameraRigName, CameraRigBehaviour>> = {
     threeQuarter: new ThreeQuarterRig(),
     sideScroller: new SideScrollerRig(),
@@ -147,6 +151,7 @@ export class CameraRig {
     this.#options = options;
     this.#usedCamera = new UsedCameraSelector(world);
     this.#settingsCheck = new CameraSettingsCheck(world);
+    this.#groupFollow = new GroupFollow(world);
     this.camera = new three.PerspectiveCamera(22, 16 / 9, 1, 120);
     this.camera.name = "toyart:camera";
     this.#rigFrame = {
@@ -160,6 +165,7 @@ export class CameraRig {
       aspect: 16 / 9,
       physics: options.cameraPhysics,
       bounds: undefined,
+      groupDistance: 0,
     };
   }
 
@@ -171,6 +177,7 @@ export class CameraRig {
   /** Keeps the dispatcher's and every rig's state (deterministic capture, §11.6). */
   saveState(): void {
     for (const rig of Object.values(this.#rigs)) rig.save();
+    this.#groupFollow.save();
     copyRigPose(this.#savedDisplayed, this.#displayed);
     copyRigPose(this.#savedBlendFrom, this.#blendFrom);
     const saved = this.#saved;
@@ -184,6 +191,7 @@ export class CameraRig {
   /** Restores what {@link saveState} kept. */
   restoreState(): void {
     for (const rig of Object.values(this.#rigs)) rig.restore();
+    this.#groupFollow.restore();
     copyRigPose(this.#displayed, this.#savedDisplayed);
     copyRigPose(this.#blendFrom, this.#savedBlendFrom);
     const saved = this.#saved;
@@ -203,6 +211,11 @@ export class CameraRig {
   /** The side-scroller rig (tests read its framing state). */
   get sideScroller(): SideScrollerRig {
     return this.#rigs.sideScroller as SideScrollerRig;
+  }
+
+  /** The Group Camera's smoothed state (tests and the debug overlay read it). */
+  get groupFollow(): GroupFollow {
+    return this.#groupFollow;
   }
 
   /**
@@ -242,6 +255,7 @@ export class CameraRig {
       this.#blending = false;
     }
 
+    this.#groupFollow.apply(rigFrame, rigName, this.#drawn);
     this.#rigs[rigName].update(rigFrame, this.#rigPose);
     this.#display(this.#rigPose);
     this.#apply(used, frame);

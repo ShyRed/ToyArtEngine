@@ -12,6 +12,8 @@
  * 4. The pose sits `camera.distance × zoom` back along `camera.pitchDeg` (+ the camera Entity's
  *    `pitchDeg`, M02) at `camera.yawDeg + yawDeg`; FOV, clip planes and roll come from the
  *    `camera` channels too.
+ * 5. With a Group Camera (M20 §8.4) the followed point is the smoothed group centre and
+ *    `frame.groupDistance` replaces `camera.distance × zoom`.
  *
  * @module
  */
@@ -62,7 +64,9 @@ export class ThreeQuarterRig implements CameraRigBehaviour {
     this.#aim.y = this.#springs[1].value;
     this.#aim.z = this.#springs[2].value;
     const pitchDeg = limitPitch(cameraStyle.pitchDeg + (camera?.pitchDeg ?? 0));
-    const distance = cameraStyle.distance * (camera?.zoom ?? 1);
+    const distance = frame.groupDistance > 0
+      ? frame.groupDistance
+      : cameraStyle.distance * (camera?.zoom ?? 1);
     followPose(out, this.#aim, yawDeg, pitchDeg, distance);
     out.fovDeg = cameraStyle.fovDeg;
     out.near = cameraStyle.near;
