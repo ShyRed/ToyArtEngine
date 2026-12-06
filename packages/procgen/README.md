@@ -5,14 +5,16 @@ COSMETIC procedural generators that run on the client (often in Web Workers), se
 Status: M14. The Generator contract (PROC-01), the seed hierarchy (PROC-03), Recipes and Generator
 Presets (PROC-02, PROC-16), the Generation Pool (PROC-04), generated meshes (PROC-05), the mesh and
 decor Generators (PROC-06–PROC-09, PROC-11), variation helpers (PROC-15) and GLB bakes (PROC-17)
-ship; M14 adds the SFX synth (PROC-13). Binding contracts:
+ship; M14 adds the SFX synth (PROC-13) and M15 the procedural music sequencer and the Toy
+Instruments (PROC-14). Binding contracts:
+[m15-runtime-api.md §6–§8](../../docs/architecture/m15-runtime-api.md),
 [m14-runtime-api.md §9](../../docs/architecture/m14-runtime-api.md),
 [m11-runtime-api.md](../../docs/architecture/m11-runtime-api.md) and
 [m03-runtime-api.md §5](../../docs/architecture/m03-runtime-api.md).
 
 ## Entries: startup API and generation code
 
-The package has four entries, so a Game's eager chunks carry only what it needs when it is created
+The package has five entries, so a Game's eager chunks carry only what it needs when it is created
 (the production bundle check caps their growth, M06 §16.4):
 
 | Entry                        | Loaded                      | What                                                                                                                                                                                                                                                                                                                        |
@@ -21,6 +23,7 @@ The package has four entries, so a Game's eager chunks carry only what it needs 
 | `@toyart/procgen/generators` | on demand (generation code) | the shipped Generators, meshes (`MeshBuilder`, primitives, operations, shading, hashing), `SHIPPED_RECIPES`, Recipe validation (`recipeFormat`), `resolveRecipe`, `runRecipe`, `overridesOf`, variation, auto-tiling, the grammar, the Generation Pool, GLB bakes, `installGenerators` and the full `procgenErrors` catalog |
 | `@toyart/procgen/worker`     | in the module worker        | `serveGenerationWorker` (a Game's own worker entry)                                                                                                                                                                                                                                                                         |
 | `@toyart/procgen/sfx`        | on demand (SFX synth)       | `validateSfxPreset`, `renderSfx`, `sfxLength`, `sfxVariantSeed`, `hashSamples`, `SHIPPED_SFX_PRESETS`, `sfxErrors` (TAE7950), the SFX constants and the DSP building blocks                                                                                                                                                 |
+| `@toyart/procgen/music`      | on demand (music)           | `generateSong`, `hashSongNotes`, `musicAreaSeed`, `validateMusicStyle`/`validateToyInstrument`/`validateMusicScore` (TAE7960–7962), `SHIPPED_MUSIC_STYLES`, `TOY_INSTRUMENTS`, `DRUM_PIECES`, the General MIDI tables and the theory helpers                                                                                |
 
 - The Plugin's Resources start with the Game's own Generators and an empty Recipe library.
   `loadGenerators(world)` imports the generation code once per World (`import()`) and installs it:
@@ -248,7 +251,11 @@ hashSamples(samples); // 8 hex digits: FNV-1a over the Float32 bits, for tests
 - **Voices.** `sine`, `triangle`, PolyBLEP `square` (with `duty`) and `saw`; `noise` (core's PRNG)
   and `pinkNoise` (Paul Kellet's filter); `modal` (decaying sines at `modes × f`, mode `k` with
   weight `1/(k+1)` decaying over `decayMs / ratio`); `fm` (sine carrier, sine modulator at
-  `ratio × f`, index × envelope); `kazoo` (saw through band-passes at `formantHz` and 2.4 × it).
+  `ratio × f`, index × envelope); `kazoo` (saw through band-passes at `formantHz` and 2.4 × it);
+  `pluck` (a Karplus-Strong string excited by a seeded white-noise burst from the layer's noise
+  seed, with a two-point averaging loop filter and an all-pass that adds the fractional delay, so
+  strings stay within 5 cents from 55 Hz to 2 kHz at 48 kHz; `pluck` layers reject slides and
+  vibrato).
 - **Shaping.** Envelope: linear attack, sustain at `sustainLevel` (settling from the peak within
   5 ms), exponential decay to −60 dB that ends at exactly 0. Slides over the whole note
   (exponential by default; `slideVia` makes a three-point slide through the middle). Vibrato rate
@@ -270,12 +277,74 @@ hashSamples(samples); // 8 hex digits: FNV-1a over the Float32 bits, for tests
   pins the hash of seed 1 at 48 kHz for each; a deliberate DSP change updates those hashes and the
   generated worklet bundle together.
 
+## Procedural music (PROC-14, M15)
+
+`@toyart/procgen/music` is the music sequencer and the Toy Instrument bank (M15 contract §6.1, §7,
+§8.4). The types (`MusicScore`, `MusicStyle`, `MusicSong`, `ToyInstrument`, ...) are exported as
+types from `@toyart/procgen`; the code loads on demand and is pure, DOM-free and worker-safe (it
+imports core's seed, PRNG and error helpers by file). `@toyart/audio` plays the songs; playing,
+intensity and Music Zones are in the guide [docs/music.md](../../docs/music.md).
+
+```ts
+import {
+  generateSong,
+  hashSongNotes,
+  musicAreaSeed,
+  SHIPPED_MUSIC_STYLES,
+} from "@toyart/procgen/music";
+
+const village = generateSong(SHIPPED_MUSIC_STYLES["cozy-village"], 1);
+village.layers; // base, rhythm, melody, sparkle, tension, world
+hashSongNotes(village); // 8 hex digits over the note list, for tests
+// A new area of the Game World: same tempo and key, a new Motif.
+const meadow = generateSong(
+  SHIPPED_MUSIC_STYLES["cozy-village"],
+  musicAreaSeed(worldSeed, "meadow"),
+  {
+    bpm: village.bpm,
+    key: village.key,
+  },
+);
+```
+
+- **Deterministic.** The same `(style, seed, overrides)` gives a deep-equal `MusicSong`. The song
+  seed draws, in order, the tempo, key, scale, one progression per section name and the Motif;
+  every other part (lead, base, rhythm, sparkle, tension, world, humanizing, variations) draws
+  from `songPartSeed(seed, part, section, ...)`. Overrides replace a draw and keep the order, so
+  the progressions and the Motif's degrees stay. `generate_song_test.ts` pins seed 1's hash per
+  shipped style.
+- **Rules** (§7.3, each tested over 200 seeds per style in `music_rules_test.ts` and
+  `music_rules_parts_test.ts`): one section per form name, 8 or 16 bars of 4-bar patterns, `next`
+  following the form; one chord per bar repeated every 4 bars (a varied section such as `A2` plays
+  its original's progression); a Motif of 4–8 notes over 1–2 bars, stated in bar 1 of the first
+  section and varied (transposed, displaced half a bar, or inverted on 7-note scales) at the start
+  of every later phrase; lead interval shares within ±0.1 of the style's, at most 5 % leaps beyond
+  a fifth, chord tones on beats 1 and 3, inside a window of `rangeSemitones`; lead on 8ths and
+  quarters with syncopations on the "and" of 2 or 4, at most one rest bar per 4; bass in C2–C3,
+  sparkle above the lead; every 8 bars one of lead rhythm, sparkle pattern, chord voicing or
+  percussion fill mutates; swing, ±`timingMs` nudges and ±`velocity` velocities; `world` repeats
+  the melody on the world instrument.
+- **Styles.** `SHIPPED_MUSIC_STYLES`: `cozy-village` (Diorama: 84–100 BPM, major and major
+  pentatonic, swing 0.55, marimba lead) and `bouncy-meadow` (Storybook: 112–132 BPM, major and
+  Mixolydian, swing 0.58, xylophone lead). `validateMusicStyle` (TAE7960) lists every problem.
+- **Toy Instruments.** `TOY_INSTRUMENTS` holds `musicBox`, `xylophone`, `marimba`,
+  `glockenspiel`, `toyPiano`, `kazoo`, `flute`, `pluck`, `bass`, `pad` (pitched SFX Presets that
+  sound at their base note, rendered at Pitch Zones by the audio runtime) and the `feltDrums` kit
+  (`DRUM_PIECES`). `validateToyInstrument` (TAE7961) checks a Game's own.
+- **General MIDI.** `gmProgramInstrument(program)` maps all 128 programs to the nearest Toy
+  Instrument; `gmDrumPiece(key)` maps percussion keys to drum pieces; `GM_DRUM_KEYS` are the keys
+  the sequencer writes.
+- **Scores and theory.** `validateMusicScore` (TAE7962) checks any Music Score; `NOTE_NAMES`,
+  `SCALES`, `noteNumber`, `scaleNotes`, `chordOf` (roman numerals with `b`/`#`, `°`, `+`, `7`,
+  `maj7`, `6`, `sus2`, `sus4`, `add9`) and `chordNotes` are the theory the sequencer uses.
+
 ## Responsibilities
 
 - Building blocks and meshes: kit pieces, rocks, plants and houses via simple grammars.
 - Procedural textures and materials.
 - sfxr-style SFX synth with toy presets (`@toyart/procgen/sfx`).
-- Pattern-based generative music sequencer with style rules and adaptive layers.
+- Pattern-based generative music sequencer with style rules and adaptive layers, and the Toy
+  Instruments (`@toyart/procgen/music`).
 - Seeded RNG helpers; output does not need to be bit-identical across clients.
 
 ## Must NOT

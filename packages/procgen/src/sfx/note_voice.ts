@@ -12,6 +12,7 @@ import { KazooVoice } from "./kazoo.ts";
 import { ModalVoice } from "./modal.ts";
 import { PinkNoise, whiteNoise } from "./noise.ts";
 import { Oscillator } from "./oscillators.ts";
+import { PluckVoice } from "./pluck.ts";
 import type { SfxLayer } from "./sfx_types.ts";
 
 /** A note's sample source: `next(hz, t)` is the enveloped sample `t` seconds into the note. */
@@ -21,7 +22,7 @@ export interface NoteVoice {
 
 /**
  * The voice of one note of `layer` under `envelope`. `formantHz` is the layer's formant with
- * `pitchScale` applied; noise voices draw from `noise`.
+ * `pitchScale` applied; noise voices and the `pluck` excitation draw from `noise`.
  */
 export function createNoteVoice(
   layer: SfxLayer,
@@ -60,6 +61,10 @@ export function createNoteVoice(
     case "kazoo": {
       const kazoo = new KazooVoice(formantHz, sampleRate);
       return { next: (hz, t) => kazoo.next(hz) * envelopeAt(envelope, t) };
+    }
+    case "pluck": {
+      const pluck = new PluckVoice(sampleRate, noise);
+      return { next: (hz, t) => pluck.next(hz) * envelopeAt(envelope, t) };
     }
   }
 }

@@ -36,6 +36,7 @@
     "@toyart/physics": "../packages/physics/mod.ts",
     "@toyart/procgen": "../packages/procgen/mod.ts",
     "@toyart/procgen/generators": "../packages/procgen/generators.ts",
+    "@toyart/procgen/music": "../packages/procgen/music.ts",
     "@toyart/procgen/sfx": "../packages/procgen/sfx.ts",
     "@toyart/procgen/worker": "../packages/procgen/worker.ts",
     "@toyart/protocol": "../packages/protocol/mod.ts",
