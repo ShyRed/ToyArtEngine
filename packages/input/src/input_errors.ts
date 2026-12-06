@@ -188,6 +188,25 @@ export const inputErrorTemplates = {
     fix: () =>
       "List input.bindings.allConflicts() in a settings UI and let the Player resolve them.",
   }),
+  localPlayerChangeInsideTick: errorTemplate<{ operation: string; phase: string }>()({
+    code: "TAE3019",
+    title: "Local Player change in a Tick",
+    level: "error",
+    what: (p) => `${p.operation} ran in phase ${p.phase}.`,
+    why: () =>
+      "Joins, leaves and the joining switch change which Inputs exist; a mid-Tick change would make Tick reads depend on System order.",
+    fix: () => "Do it from a frame-phase System, a DOM handler or outside phases.",
+  }),
+  localPlayerJoinRefused: errorTemplate<{ operation: string; reason: string }>()({
+    code: "TAE3020",
+    title: "Local Player join refused",
+    level: "error",
+    what: (p) => `${p.operation} was refused: ${p.reason}.`,
+    why: () =>
+      "Local co-op is off, every slot is taken, the slot or device already belongs to a Player, slot 0 cannot leave, or touch was asked for a slot other than 0.",
+    fix: () =>
+      "Set createGame({ localPlayers: { max } }) above 1, pick a free slot and an unowned device, and keep slot 0 joined.",
+  }),
 } as const;
 
 /** Typed factories for every input error. */

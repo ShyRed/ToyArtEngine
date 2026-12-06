@@ -62,6 +62,12 @@
         "gearGate": {
           "$ref": "#/$defs/component.gearGate"
         },
+        "groupCamera": {
+          "$ref": "#/$defs/component.groupCamera"
+        },
+        "groupCameraTarget": {
+          "$ref": "#/$defs/component.groupCameraTarget"
+        },
         "hidden": {
           "$ref": "#/$defs/component.hidden"
         },
@@ -1854,6 +1860,72 @@
         }
       }
     },
+    "component.groupCamera": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Frames every Local Player (and groupCameraTarget Entities) with this camera: pull back up to maxDistance, then keep in frame.",
+      "properties": {
+        "catchUpSeconds": {
+          "type": "number",
+          "description": "Unit: s.",
+          "maximum": 10,
+          "minimum": 0
+        },
+        "keepInFrame": {
+          "enum": [
+            "push",
+            "catchUp"
+          ]
+        },
+        "margin": {
+          "type": "number",
+          "maximum": 0.45,
+          "minimum": 0
+        },
+        "maxDistance": {
+          "type": "number",
+          "description": "Unit: m.",
+          "minimum": 0
+        },
+        "minDistance": {
+          "type": "number",
+          "description": "Unit: m.",
+          "minimum": 0
+        },
+        "progress": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "x": {
+              "type": "number"
+            },
+            "y": {
+              "type": "number"
+            },
+            "z": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "x",
+            "y",
+            "z"
+          ]
+        }
+      }
+    },
+    "component.groupCameraTarget": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A companion the Group Camera keeps in frame besides the Player Characters.",
+      "properties": {
+        "weight": {
+          "type": "number",
+          "maximum": 4,
+          "minimum": 0
+        }
+      }
+    },
     "component.hidden": {
       "type": "object",
       "additionalProperties": false,
@@ -3000,8 +3072,15 @@
     "component.playerInput": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Marks a Character Controller driven by this Game's Actions (the local Player). engine.playerIntent fills its characterIntent every Tick.",
-      "properties": {}
+      "description": "Marks a Player Character driven by Local Player slot. engine.playerIntent fills its characterIntent every Tick from that Player's Input.",
+      "properties": {
+        "slot": {
+          "type": "integer",
+          "description": "The Local Player slot (0–3) whose Input drives this Character.",
+          "maximum": 3,
+          "minimum": 0
+        }
+      }
     },
     "component.readability": {
       "type": "object",
@@ -3961,6 +4040,26 @@
           "anyOf": [
             {
               "$ref": "#/$defs/patch.gearGate"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "groupCamera": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.groupCamera"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "groupCameraTarget": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.groupCameraTarget"
             },
             {
               "type": "null"
@@ -5979,6 +6078,72 @@
         }
       }
     },
+    "patch.groupCamera": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Frames every Local Player (and groupCameraTarget Entities) with this camera: pull back up to maxDistance, then keep in frame.",
+      "properties": {
+        "catchUpSeconds": {
+          "type": "number",
+          "description": "Unit: s.",
+          "maximum": 10,
+          "minimum": 0
+        },
+        "keepInFrame": {
+          "enum": [
+            "push",
+            "catchUp"
+          ]
+        },
+        "margin": {
+          "type": "number",
+          "maximum": 0.45,
+          "minimum": 0
+        },
+        "maxDistance": {
+          "type": "number",
+          "description": "Unit: m.",
+          "minimum": 0
+        },
+        "minDistance": {
+          "type": "number",
+          "description": "Unit: m.",
+          "minimum": 0
+        },
+        "progress": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "x": {
+              "type": "number"
+            },
+            "y": {
+              "type": "number"
+            },
+            "z": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "x",
+            "y",
+            "z"
+          ]
+        }
+      }
+    },
+    "patch.groupCameraTarget": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A companion the Group Camera keeps in frame besides the Player Characters.",
+      "properties": {
+        "weight": {
+          "type": "number",
+          "maximum": 4,
+          "minimum": 0
+        }
+      }
+    },
     "patch.hidden": {
       "type": "object",
       "additionalProperties": false,
@@ -7146,8 +7311,15 @@
     "patch.playerInput": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Marks a Character Controller driven by this Game's Actions (the local Player). engine.playerIntent fills its characterIntent every Tick.",
-      "properties": {}
+      "description": "Marks a Player Character driven by Local Player slot. engine.playerIntent fills its characterIntent every Tick from that Player's Input.",
+      "properties": {
+        "slot": {
+          "type": "integer",
+          "description": "The Local Player slot (0–3) whose Input drives this Character.",
+          "maximum": 3,
+          "minimum": 0
+        }
+      }
     },
     "patch.readability": {
       "type": "object",
@@ -8099,6 +8271,26 @@
             }
           ]
         },
+        "groupCamera": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.groupCamera"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "groupCameraTarget": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.groupCameraTarget"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "hidden": {
           "anyOf": [
             {
@@ -8618,6 +8810,26 @@
             }
           ]
         },
+        "groupCamera": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.groupCamera"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "groupCameraTarget": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.groupCameraTarget"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "hidden": {
           "anyOf": [
             {
@@ -9026,6 +9238,12 @@
         "gearGate": {
           "$ref": "#/$defs/component.gearGate"
         },
+        "groupCamera": {
+          "$ref": "#/$defs/component.groupCamera"
+        },
+        "groupCameraTarget": {
+          "$ref": "#/$defs/component.groupCameraTarget"
+        },
         "hidden": {
           "$ref": "#/$defs/component.hidden"
         },
@@ -9331,6 +9549,26 @@
           "anyOf": [
             {
               "$ref": "#/$defs/patch.gearGate"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "groupCamera": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.groupCamera"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "groupCameraTarget": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.groupCameraTarget"
             },
             {
               "type": "null"

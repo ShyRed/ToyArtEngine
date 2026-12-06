@@ -1,5 +1,5 @@
 /**
- * Plugin "input": Resources `input` and `haptics`, Systems `input.poll` (phase input),
+ * Plugin "input": Resources `input`, `localPlayers` and `haptics`, the Local Player events, Systems `input.poll` (phase input),
  * `input.latch` (preTick) and `input.haptics` (postRender).
  *
  * @module
@@ -12,6 +12,11 @@ import { HapticsResource } from "./haptics.ts";
 import { hapticsSystem } from "./haptics_system.ts";
 import { inputErrors } from "./input_errors.ts";
 import { InputRuntime } from "./input_runtime.ts";
+import { LOCAL_PLAYER_EVENTS } from "./local/local_player_events.ts";
+import {
+  LocalPlayersResourceDefinition,
+  localPlayersRuntime,
+} from "./local/local_players_resource.ts";
 import { resolveInputOptions } from "./resolve_input_options.ts";
 
 /** The runtime behind the World's `input` Resource (one Map lookup, no allocation). */
@@ -25,6 +30,7 @@ const poll = defineSystem({
     "Reads device state (gamepads are polled here), computes Frame edges and values, applies injections.",
   run(world) {
     inputRuntime(world).pollFrame();
+    localPlayersRuntime(world).driver?.pollFrame();
   },
 });
 
@@ -34,11 +40,12 @@ const latch = defineSystem({
     "Latches this Tick's input: Tick edges from every transition since the previous latch; counts injection Ticks.",
   run(world) {
     inputRuntime(world).latchTick();
+    localPlayersRuntime(world).driver?.latchTick();
   },
 });
 
 /**
- * Plugin "input": Resources `input` and `haptics`, Systems `input.poll` (phase input),
+ * Plugin "input": Resources `input`, `localPlayers` and `haptics`, the Local Player events, Systems `input.poll` (phase input),
  * `input.latch` (preTick) and `input.haptics` (postRender).
  *
  * The options are merged over {@link defaultInputOptions} and validated here, so `createGame`
@@ -68,7 +75,9 @@ export function createInputPlugin(
   return definePlugin({
     name: "input",
     doc: "Device-independent Actions and Axes, Tick latching, injection and haptics.",
-    resources: [InputResource, HapticsResource],
+    // localPlayers after input: its slot 0 is the input Resource.
+    resources: [InputResource, LocalPlayersResourceDefinition, HapticsResource],
+    events: LOCAL_PLAYER_EVENTS,
     systems: { poll, latch, haptics: hapticsSystem },
   });
 }

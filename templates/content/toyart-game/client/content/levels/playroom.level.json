@@ -12,7 +12,7 @@
     "characterController": 1,
     "collider": 1,
     "mesh": 1,
-    "playerInput": 1,
+    "playerInput": 2,
     "spawnPoint": 1,
     "toyCar": 1,
     "transform": 1

@@ -7,11 +7,25 @@
       "type": "object",
       "additionalProperties": false,
       "description": "Patch of \"playerInput\" in a Prefab instance or variant: null clears an optional field.",
-      "properties": {}
+      "properties": {
+        "slot": {
+          "type": "integer",
+          "description": "The Local Player slot (0–3) whose Input drives this Character.",
+          "maximum": 3,
+          "minimum": 0
+        }
+      }
     }
   },
   "$id": "components/playerInput.schema.json",
   "additionalProperties": false,
-  "description": "Marks a Character Controller driven by this Game's Actions (the local Player). engine.playerIntent fills its characterIntent every Tick.",
-  "properties": {}
+  "description": "Marks a Player Character driven by Local Player slot. engine.playerIntent fills its characterIntent every Tick from that Player's Input.",
+  "properties": {
+    "slot": {
+      "type": "integer",
+      "description": "The Local Player slot (0–3) whose Input drives this Character.",
+      "maximum": 3,
+      "minimum": 0
+    }
+  }
 }

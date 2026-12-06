@@ -671,6 +671,22 @@ game.input.press("jump"); // After
 - Factory: `inputErrors.bindingConflictDetected` in `@toyart/input`
 - Raised by: `input.bindings.load` (stored overrides plus a Game update) leaving two targets of one conflict scope on one control
 
+<a id="tae3019"></a>
+
+## TAE3019 Local Player change in a Tick
+
+- Level: error (thrown)
+- Factory: `inputErrors.localPlayerChangeInsideTick` in `@toyart/input`
+- Raised by: `localPlayers.joining =`, `localPlayers.join` or `localPlayers.leave` inside `preTick`/`tick`/`postTick`
+
+<a id="tae3020"></a>
+
+## TAE3020 Local Player join refused
+
+- Level: error (thrown)
+- Factory: `inputErrors.localPlayerJoinRefused` in `@toyart/input`
+- Raised by: `localPlayers.join` or `localPlayers.leave` when local co-op is off (`localPlayers.max` 1), every slot is taken, the slot is taken, the device is owned by another Player, slot 0 is asked to leave, or `touch` is asked for a slot other than 0
+
 <a id="tae4001"></a>
 
 ## TAE4001 Invalid Style Preset

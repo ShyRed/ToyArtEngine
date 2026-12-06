@@ -11,7 +11,7 @@
     "camera": 1,
     "characterController": 1,
     "mesh": 1,
-    "playerInput": 1,
+    "playerInput": 2,
     "transform": 1
   },
   "doc": "An Open World (top-down): an unbounded meadow with ponds, trees and rocks, generated per Chunk on the Game server from the Level Recipe openworld.meadow and streamed in Streaming Rings around each Player. All Players share one Open World Room.",

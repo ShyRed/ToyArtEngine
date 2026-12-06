@@ -544,7 +544,7 @@
         "mesh.char-windup-toy"
       ],
       "file": "prefabs/windup-toy.prefab.json",
-      "hash": "sha256-c6a495308f1a92d22519436a0052030b6ce65937c120988ab3ddf83478e4f1f2",
+      "hash": "sha256-ea12d3024b4773c483bf17c8606500868add9915c4d36cf2687dcae5ff175917",
       "size": 1167
     },
     "recipe.grass-field-10k": {

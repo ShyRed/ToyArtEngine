@@ -23,6 +23,8 @@ import {
 import {
   Camera,
   FeltTufts,
+  GroupCamera,
+  GroupCameraTarget,
   Light,
   Mesh,
   Model,
@@ -120,6 +122,8 @@ const RENDER_COMPONENTS = [
   FeltTufts,
   Model,
   Water,
+  GroupCamera,
+  GroupCameraTarget,
 ] as const;
 
 /** Every render event (registered in headless and browser Games alike). */

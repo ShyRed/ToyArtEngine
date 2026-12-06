@@ -14,7 +14,7 @@
       "type": "level",
       "deps": [],
       "file": "levels/openworld.level.json",
-      "hash": "sha256-c0183426ce535774428fa573e22497e01c1de8683c5c6960b74e2d361837eed7",
+      "hash": "sha256-9cdae70e61f608458694ba7f14fe82ad278d20cda20bf435640283941fefb4d8",
       "size": 1365
     },
     "level.playroom": {
@@ -26,14 +26,14 @@
         "prefab.toy-car"
       ],
       "file": "levels/playroom.level.json",
-      "hash": "sha256-883c831b9961741fe4f213604723ba27d7ae0c12cc3356e2d24c0197290e189d",
+      "hash": "sha256-3207360449560ed0783f15aaf0a503640f72e98032dc276c411d6d9c4bf7d3ac",
       "size": 6628
     },
     "level.yard": {
       "type": "level",
       "deps": [],
       "file": "levels/yard.level.json",
-      "hash": "sha256-bfb704656433c62c5724672e241afe5c34fc6331b62d4ee070f8221f9af5f271",
+      "hash": "sha256-5380aa9e8438ec26387befe36d84ff32b2ab9ac06ed903a6d6a4a201691e4233",
       "size": 1274
     },
     "prefab.block": {

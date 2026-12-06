@@ -50,6 +50,12 @@
         "followThrough": {
           "$ref": "components/followThrough.schema.json"
         },
+        "groupCamera": {
+          "$ref": "components/groupCamera.schema.json"
+        },
+        "groupCameraTarget": {
+          "$ref": "components/groupCameraTarget.schema.json"
+        },
         "hidden": {
           "$ref": "components/hidden.schema.json"
         },
@@ -299,6 +305,26 @@
           "anyOf": [
             {
               "$ref": "components/followThrough.schema.json#/$defs/patch"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "groupCamera": {
+          "anyOf": [
+            {
+              "$ref": "components/groupCamera.schema.json#/$defs/patch"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "groupCameraTarget": {
+          "anyOf": [
+            {
+              "$ref": "components/groupCameraTarget.schema.json#/$defs/patch"
             },
             {
               "type": "null"
@@ -788,6 +814,26 @@
             }
           ]
         },
+        "groupCamera": {
+          "anyOf": [
+            {
+              "$ref": "components/groupCamera.schema.json#/$defs/patch"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "groupCameraTarget": {
+          "anyOf": [
+            {
+              "$ref": "components/groupCameraTarget.schema.json#/$defs/patch"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "hidden": {
           "anyOf": [
             {
@@ -1257,6 +1303,26 @@
             }
           ]
         },
+        "groupCamera": {
+          "anyOf": [
+            {
+              "$ref": "components/groupCamera.schema.json#/$defs/patch"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "groupCameraTarget": {
+          "anyOf": [
+            {
+              "$ref": "components/groupCameraTarget.schema.json#/$defs/patch"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "hidden": {
           "anyOf": [
             {
@@ -1643,6 +1709,12 @@
         "followThrough": {
           "$ref": "components/followThrough.schema.json"
         },
+        "groupCamera": {
+          "$ref": "components/groupCamera.schema.json"
+        },
+        "groupCameraTarget": {
+          "$ref": "components/groupCameraTarget.schema.json"
+        },
         "hidden": {
           "$ref": "components/hidden.schema.json"
         },
@@ -1905,6 +1977,26 @@
           "anyOf": [
             {
               "$ref": "components/followThrough.schema.json#/$defs/patch"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "groupCamera": {
+          "anyOf": [
+            {
+              "$ref": "components/groupCamera.schema.json#/$defs/patch"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "groupCameraTarget": {
+          "anyOf": [
+            {
+              "$ref": "components/groupCameraTarget.schema.json#/$defs/patch"
             },
             {
               "type": "null"

@@ -5294,6 +5294,171 @@
               "velocityDeg"
             ]
           },
+          "groupCamera": {
+            "type": "object",
+            "additionalProperties": false,
+            "description": "Frames every Local Player (and groupCameraTarget Entities) with this camera: pull back up to maxDistance, then keep in frame.",
+            "properties": {
+              "catchUpSeconds": {
+                "anyOf": [
+                  {
+                    "type": "number",
+                    "description": "Unit: s.",
+                    "maximum": 10,
+                    "minimum": 0
+                  },
+                  {
+                    "enum": [
+                      "NaN",
+                      "Infinity",
+                      "-Infinity"
+                    ]
+                  }
+                ]
+              },
+              "keepInFrame": {
+                "enum": [
+                  "push",
+                  "catchUp"
+                ]
+              },
+              "margin": {
+                "anyOf": [
+                  {
+                    "type": "number",
+                    "maximum": 0.45,
+                    "minimum": 0
+                  },
+                  {
+                    "enum": [
+                      "NaN",
+                      "Infinity",
+                      "-Infinity"
+                    ]
+                  }
+                ]
+              },
+              "maxDistance": {
+                "anyOf": [
+                  {
+                    "type": "number",
+                    "description": "Unit: m.",
+                    "minimum": 0
+                  },
+                  {
+                    "enum": [
+                      "NaN",
+                      "Infinity",
+                      "-Infinity"
+                    ]
+                  }
+                ]
+              },
+              "minDistance": {
+                "anyOf": [
+                  {
+                    "type": "number",
+                    "description": "Unit: m.",
+                    "minimum": 0
+                  },
+                  {
+                    "enum": [
+                      "NaN",
+                      "Infinity",
+                      "-Infinity"
+                    ]
+                  }
+                ]
+              },
+              "progress": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "x": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "enum": [
+                          "NaN",
+                          "Infinity",
+                          "-Infinity"
+                        ]
+                      }
+                    ]
+                  },
+                  "y": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "enum": [
+                          "NaN",
+                          "Infinity",
+                          "-Infinity"
+                        ]
+                      }
+                    ]
+                  },
+                  "z": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "enum": [
+                          "NaN",
+                          "Infinity",
+                          "-Infinity"
+                        ]
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "x",
+                  "y",
+                  "z"
+                ]
+              }
+            },
+            "required": [
+              "catchUpSeconds",
+              "keepInFrame",
+              "margin",
+              "maxDistance",
+              "minDistance",
+              "progress"
+            ]
+          },
+          "groupCameraTarget": {
+            "type": "object",
+            "additionalProperties": false,
+            "description": "A companion the Group Camera keeps in frame besides the Player Characters.",
+            "properties": {
+              "weight": {
+                "anyOf": [
+                  {
+                    "type": "number",
+                    "maximum": 4,
+                    "minimum": 0
+                  },
+                  {
+                    "enum": [
+                      "NaN",
+                      "Infinity",
+                      "-Infinity"
+                    ]
+                  }
+                ]
+              }
+            },
+            "required": [
+              "weight"
+            ]
+          },
           "hidden": {
             "type": "object",
             "additionalProperties": false,
@@ -7941,8 +8106,29 @@
           "playerInput": {
             "type": "object",
             "additionalProperties": false,
-            "description": "Marks a Character Controller driven by this Game's Actions (the local Player). engine.playerIntent fills its characterIntent every Tick.",
-            "properties": {}
+            "description": "Marks a Player Character driven by Local Player slot. engine.playerIntent fills its characterIntent every Tick from that Player's Input.",
+            "properties": {
+              "slot": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "description": "The Local Player slot (0–3) whose Input drives this Character.",
+                    "maximum": 3,
+                    "minimum": 0
+                  },
+                  {
+                    "enum": [
+                      "NaN",
+                      "Infinity",
+                      "-Infinity"
+                    ]
+                  }
+                ]
+              }
+            },
+            "required": [
+              "slot"
+            ]
           },
           "prefabInstance": {
             "type": "object",

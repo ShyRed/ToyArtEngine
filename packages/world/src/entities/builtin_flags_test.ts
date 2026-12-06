@@ -99,6 +99,9 @@ const TABLE: Readonly<Record<string, FlagRow>> = {
   impactSound: plain(false),
   // M15 §10, §11.2 (the audio Plugin): authored, persisted, not visual.
   musicZone: plain(false),
+  // M20 §8.1 (render): the Group Camera; authored, persisted, not visual (keep-in-frame reads it).
+  groupCamera: plain(false),
+  groupCameraTarget: plain(false),
 };
 
 /** Every field of a schema with its path ("a.b", "list[].x", "rec{}.y", variant cases by name). */
@@ -209,9 +212,9 @@ Deno.test('a field doc starts with "State:" or "Runtime:" exactly when the field
 });
 
 Deno.test("no built-in Component changes version in M04", () => {
-  // criticalInput is version 2 since M13 (§8.3: detail).
+  // criticalInput is version 2 since M13 (§8.3: detail), playerInput since M20 (§9.1: slot).
   const changed = engineComponents().filter((component) => component.version !== 1)
     .map((component) => component.name);
-  assertEquals(changed, ["criticalInput"]);
+  assertEquals(changed.sort(), ["criticalInput", "playerInput"]);
   assert(TABLE.uid !== undefined);
 });
