@@ -1,19 +1,21 @@
 /**
- * `deno task e2e`: build the sandbox and the demo game, serve each with `vite preview` (sandbox on
- * port 4173, demo on port 4174) and run the Playwright tests in `apps/sandbox/e2e/*.e2e.ts` and
- * `apps/demo/e2e/*.e2e.ts` (QA-03, §14.4 of the M01 contract, §15.5 of the M02 contract, §13.4 and
- * §16.3 of the M03 contract).
+ * `deno task e2e`: build the sandbox, the demo game and the examples app, serve each with `vite
+ * preview` (sandbox on port 4173, demo on port 4174, examples on port 4175) and run the Playwright
+ * tests in `apps/sandbox/e2e/*.e2e.ts`, `apps/demo/e2e/*.e2e.ts` and `apps/examples/e2e/*.e2e.ts`
+ * (QA-03, §14.4 of the M01 contract, §15.5 of the M02 contract, §13.4 and §16.3 of the M03
+ * contract, §21 of the M16 contract).
  *
  * 1. Skipped (exit 0) unless `TOYART_E2E=1`, so `deno task ci` stays green on machines without
  *    Playwright browsers. CI sets `TOYART_E2E=1` on the Linux job after `deno task e2e:install`.
- * 2. `deno task build` (both apps) with `VITE_TOYART_AUTOMATION=true`, so the production builds
+ * 2. `deno task build` (every app) with `VITE_TOYART_AUTOMATION=true`, so the production builds
  *    honor `?automation=1` and `?debug=1` (owner decision, M01 §8.5).
  * 3. `vite preview --port <port> --strictPort` for each app that has tests to run, then wait until
  *    they answer. Steps 2 and 3 skip an app whose selected files are all self-served
  *    ({@link SELF_SERVED_E2E}: they start their own Vite dev server or the DevHost).
  * 4. `deno test -A` with every `*.e2e.ts` file listed explicitly (a directory argument would match
  *    none, because `deno test` only collects `*_test.ts` / `*.test.ts`). The tests read the base
- *    URLs from `TOYART_E2E_URL` (sandbox) and `TOYART_E2E_DEMO_URL` (demo).
+ *    URLs from `TOYART_E2E_URL` (sandbox), `TOYART_E2E_DEMO_URL` (demo) and
+ *    `TOYART_E2E_EXAMPLES_URL` (examples).
  * 5. Stop the servers and exit with the test run's code.
  *
  * `TOYART_E2E_ONLY=<prefix>[,<prefix>...]` runs only the e2e files whose name starts with one of the
@@ -35,7 +37,7 @@
 /** One app served for the e2e tests. */
 export interface ServedApp {
   /** Folder under `apps/`. */
-  readonly name: "sandbox" | "demo";
+  readonly name: "sandbox" | "demo" | "examples";
   readonly port: number;
   /** Environment variable the e2e tests read the base URL from. */
   readonly urlVariable: string;
@@ -45,6 +47,7 @@ export interface ServedApp {
 export const SERVED_APPS: readonly ServedApp[] = [
   { name: "sandbox", port: 4173, urlVariable: "TOYART_E2E_URL" },
   { name: "demo", port: 4174, urlVariable: "TOYART_E2E_DEMO_URL" },
+  { name: "examples", port: 4175, urlVariable: "TOYART_E2E_EXAMPLES_URL" },
 ];
 
 /** How long a preview server may take to answer. */

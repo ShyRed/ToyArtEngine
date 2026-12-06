@@ -591,6 +591,8 @@ export function applyDamage(
 - Implementation note (A): TAE9035 (no `health`) is logged as a warning once per Entity. Online
   `Defeat` is fire-and-forget. Kit per-Tick vectors use `scratchVec3` (a class with `declare`d
   fields), because `{ x, y, z }` literals share a hidden-class tree that boxes fractional writes.
+- Implementation note (F3): `health.current` defaults to 3, not to `max` (Component defaults are
+  static), so a Level or Prefab that sets `max` sets `current` too (the examples do).
 
 ---
 
@@ -1699,6 +1701,23 @@ Each starter's tests (its own, run by template smoke):
 - `apps/examples/e2e/examples.e2e.ts` opens every example and checks ready and no console errors;
   its own CI shard `examples` (and the `rest` skip list).
 - "One sample Game per Perspective" is the three starters (§20); the guide links both.
+- Implementation note (F3): the whole kit is a Plugin of the examples Project
+  (`plugins: [createKitPlugin()]`), because content documents (the crate Prefab, the bloom World
+  Transformation) use kit Components and `assets:import` validates them; an example's `plugins`
+  are its extra Plugins. `setup` is `(game: Game) => void | Promise<void>`, called after
+  `game.start()` (Build Mode, decals, Default Screens). An unknown `?example=` logs a warning and
+  shows the list. The e2e uses the sandbox's `SWIFTSHADER_FLAGS` and runs from the preview build
+  (`SERVED_APPS` gained `examples` on port 4175, `TOYART_E2E_EXAMPLES_URL`). The tools tests that
+  list Projects (`import_test`, `projects_test`, `schemas_test`) now include `examples`.
+- Implementation note (F3): `deno task check` type-checks `apps/examples/` as its own program. In
+  one program with the sandbox and demo, whose roots augment `@toyart/engine` first, the kit's
+  later-discovered `declare module "@toyart/core"` augmentations are dropped (the M01 §3.1
+  root-order effect) and the examples fail with about 230 errors. Retargeting the kit's
+  augmentations to the engine module fixes `apps/` but breaks the engine's own test Plugin in
+  `packages/`, so the task is split instead. `deno task test` (one program that starts with
+  `packages/`) is unaffected, but `deno test apps/ tools/` alone meets it too. A generated Game
+  that augments `@toyart/engine` and imports the kit can meet the same effect; a
+  root-order-independent fix belongs to the kit's owners.
 
 ---
 

@@ -310,7 +310,8 @@ material and its geometry builder by `import()`; scenes without decals never dow
 - `DECAL_LIMITS` per Quality (32/64/128): over the limit the oldest decal fades out at once;
   `lifetimeS` > 0 fades over `fadeOutS`, then the renderer despawns the Entity.
 - A texture that fails to load logs TAE2017 once and draws nothing.
-- Spawn one from gameplay with `spawnDecal` from `@toyart/engine/kit`.
+- Spawn one from gameplay with `spawnDecal` from `@toyart/engine/kit`
+  ([docs/gameplay-kit.md](../../docs/gameplay-kit.md#decals)).
 
 ## Later milestones
 

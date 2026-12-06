@@ -16,7 +16,8 @@
     "./packages/editor",
     "./packages/engine",
     "./apps/sandbox",
-    "./apps/demo"
+    "./apps/demo",
+    "./apps/examples"
   ],
   "nodeModulesDir": "auto",
   "imports": {
@@ -105,9 +106,13 @@
       "description": "Start the demo game's Vite dev server (port 5174)",
       "command": "deno task --cwd apps/demo dev"
     },
+    "dev:examples": {
+      "description": "Start the examples app's Vite dev server (port 5175; ?example=<name> runs one example)",
+      "command": "deno task --cwd apps/examples dev"
+    },
     "build": {
-      "description": "Production builds of the sandbox (apps/sandbox/dist) and the demo game (apps/demo/dist)",
-      "command": "deno task --cwd apps/sandbox build && deno task --cwd apps/demo build"
+      "description": "Production builds of the sandbox (apps/sandbox/dist), the demo game (apps/demo/dist) and the examples app (apps/examples/dist)",
+      "command": "deno task --cwd apps/sandbox build && deno task --cwd apps/demo build && deno task --cwd apps/examples build"
     },
     "assets:import": {
       "description": "Import every Project's content (meshes to Meshopt GLB, PNG to KTX2, documents checked) and write the Asset Manifests; --project <dir> for one, --migrate rewrites documents to the current versions",
@@ -146,8 +151,8 @@
       "command": "deno run --allow-read --allow-write apps/sandbox/recordings/make_recordings.ts"
     },
     "check": {
-      "description": "Type-check all TypeScript (packages, protocol, tools; then apps as a separate program, see M01 contract §16; then the toyart-game template client against the repo source, M07 §6.4)",
-      "command": "deno check packages/ protocol/ tools/ && deno check apps/ && deno check --no-lock --config templates/check.deno.json templates/content/toyart-game/client/"
+      "description": "Type-check all TypeScript (packages, protocol, tools; then the sandbox and demo as a separate program, see M01 contract §16; then the examples app as its own program, M16 §21; then the toyart-game template client against the repo source, M07 §6.4)",
+      "command": "deno check packages/ protocol/ tools/ && deno check apps/sandbox/ apps/demo/ && deno check apps/examples/ && deno check --no-lock --config templates/check.deno.json templates/content/toyart-game/client/"
     },
     "test": {
       "description": "Run all Deno unit tests (type_maps_test and layering_test run deno subprocesses and write temp files); then the template client's as a separate program (its Component augmentations of @toyart/engine would clash with the package tests')",

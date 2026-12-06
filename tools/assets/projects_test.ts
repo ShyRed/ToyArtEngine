@@ -17,9 +17,9 @@ import {
 
 Deno.test("findProjects returns the apps' and the template's Projects sorted by name", async () => {
   const projects = await findProjects();
-  assertEquals(projects.map((p) => p.definition.name), ["demo", "sandbox", "toygame"]);
+  assertEquals(projects.map((p) => p.definition.name), ["demo", "examples", "sandbox", "toygame"]);
   assertEquals(
-    projects[1].contentRoot.href,
+    projects[2].contentRoot.href,
     new URL("apps/sandbox/content/", REPOSITORY_ROOT).href,
   );
 });
