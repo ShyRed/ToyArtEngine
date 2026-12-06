@@ -47,6 +47,9 @@ internal sealed class RoomPlayerView(Room room, PlayerGameplay state) : IRoomPla
     public IPlayerData Data => state.Data;
 
     /// <inheritdoc/>
+    public IWorldFlags Flags => state.Flags;
+
+    /// <inheritdoc/>
     public bool IsGuestSeat => state.Member.Player.IsGuestSeat;
 
     /// <inheritdoc/>

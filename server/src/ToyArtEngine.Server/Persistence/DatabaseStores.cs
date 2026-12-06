@@ -12,8 +12,22 @@ namespace ToyArtEngine.Server.Persistence;
 /// <param name="editOps">The Edit op repository.</param>
 /// <param name="entities">The Entity state repository.</param>
 /// <param name="editChunks">The per-Chunk Edit Layer rows (M13, migration 0004), or null in tests that skip them.</param>
-internal sealed class DatabaseWorldStore(EditOpRepository editOps, WorldEntityRepository entities, EditChunkRepository? editChunks = null) : IWorldStore
+/// <param name="flags">The world-scope Flags (M16, migration 0006), or null in tests that skip them.</param>
+internal sealed class DatabaseWorldStore(EditOpRepository editOps, WorldEntityRepository entities, EditChunkRepository? editChunks = null, WorldFlagRepository? flags = null) : IWorldStore
 {
+    /// <inheritdoc/>
+    public async Task<IReadOnlyDictionary<string, int>> LoadFlagsAsync(string worldId, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return flags is null ? new Dictionary<string, int>(StringComparer.Ordinal) : await flags.ListAsync(worldId, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is not ToyArtException and not OperationCanceledException)
+        {
+            throw ServerErrors.PersistenceLoadFailed($"The Flags of Game World \"{worldId}\"", exception.Message);
+        }
+    }
+
     /// <inheritdoc/>
     public Task<ChunkStoreData> LoadChunkAsync(string worldId, ChunkKey chunk, CancellationToken cancellationToken) =>
         LoadChunkAsync(worldId, chunk, ChunkLoadOptions.None, cancellationToken);
@@ -56,7 +70,8 @@ internal sealed class DatabaseWorldStore(EditOpRepository editOps, WorldEntityRe
         {
             var ops = await editOps.ListAsync(worldId, cancellationToken).ConfigureAwait(false);
             var states = await entities.ListAsync(worldId, cancellationToken).ConfigureAwait(false);
-            return new GameWorldData(worldId, ops, states);
+            var stored = flags is null ? null : await flags.ListAsync(worldId, cancellationToken).ConfigureAwait(false);
+            return stored is null ? new GameWorldData(worldId, ops, states) : new GameWorldData(worldId, ops, states) { Flags = stored };
         }
         catch (Exception exception) when (exception is not ToyArtException and not OperationCanceledException)
         {

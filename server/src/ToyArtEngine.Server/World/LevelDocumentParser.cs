@@ -25,10 +25,12 @@ internal readonly record struct NetworkedFields(bool Present, bool? Delegated, b
 /// <param name="Networked">The <c>networked</c> fields.</param>
 /// <param name="Position">The <c>transform.position</c>, or null.</param>
 /// <param name="Rotation">The <c>transform.rotation</c>, or null.</param>
-internal readonly record struct EntryData(NetworkedFields Networked, Vector3d? Position, QuaternionD? Rotation)
+/// <param name="Collectible">The <c>collectible</c> fields (M16 §18.3).</param>
+internal readonly record struct EntryData(NetworkedFields Networked, Vector3d? Position, QuaternionD? Rotation, CollectibleFields Collectible = default)
 {
     /// <summary>These values over <paramref name="under"/>.</summary>
-    public EntryData Over(EntryData under) => new(Networked.Over(under.Networked), Position ?? under.Position, Rotation ?? under.Rotation);
+    public EntryData Over(EntryData under) =>
+        new(Networked.Over(under.Networked), Position ?? under.Position, Rotation ?? under.Rotation, Collectible.Over(under.Collectible));
 }
 
 /// <summary>
@@ -75,11 +77,13 @@ internal sealed class LevelDocumentParser(IContentSource content)
 
         var spawnPoints = new List<SpawnPointInfo>();
         var networked = new List<NetworkedEntityInfo>();
+        var kit = new LevelKitCollector(key);
         foreach (var entry in entities.EnumerateArray())
         {
             Require(entry.ValueKind == JsonValueKind.Object && String(entry, "id") is { Length: > 0 }, "an entry without an id");
             var id = String(entry, "id")!;
             var data = ReadEntry(entry);
+            kit.AddSpawner(entry, id, data.Position ?? default, data.Rotation ?? QuaternionD.Identity);
             if (entry.TryGetProperty("spawnPoint", out var spawnPoint) && spawnPoint.ValueKind == JsonValueKind.Object)
             {
                 var name = String(spawnPoint, "name") ?? LevelInfo.DefaultSpawnPointName;
@@ -96,12 +100,15 @@ internal sealed class LevelDocumentParser(IContentSource content)
             {
                 networked.Add(new NetworkedEntityInfo(id, prefab, data.Position ?? default, data.Rotation ?? QuaternionD.Identity, data.Networked.ToSettings()));
             }
+
+            kit.AddCollectible(id, data.Collectible);
         }
 
         var prefabs = new Dictionary<string, NetworkedSettings?>(StringComparer.Ordinal);
         foreach (var (prefabId, prefabRoot) in _roots)
         {
             prefabs[prefabId] = prefabRoot is { Networked.Present: true } rootData ? rootData.Networked.ToSettings() : null;
+            kit.AddPrefab(prefabId, prefabRoot?.Collectible ?? default);
         }
 
         var recipeProblems = new List<string>();
@@ -125,6 +132,10 @@ internal sealed class LevelDocumentParser(IContentSource content)
             OpenWorld = openWorld,
             OpenWorldProblems = openWorldProblems,
             DocumentRevision = document.Revision,
+            Spawners = kit.Spawners,
+            SpawnerProblems = kit.SpawnerProblems,
+            Collectibles = kit.Collectibles,
+            PrefabCollectibles = kit.PrefabCollectibles,
         };
     }
 
@@ -236,7 +247,7 @@ internal sealed class LevelDocumentParser(IContentSource content)
             }
         }
 
-        return new EntryData(fields, position, rotation);
+        return new EntryData(fields, position, rotation, LevelKitContent.ReadCollectible(entry));
     }
 
     private static string? String(JsonElement element, string name) =>

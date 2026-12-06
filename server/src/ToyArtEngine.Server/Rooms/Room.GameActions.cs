@@ -143,6 +143,7 @@ internal sealed partial class Room
         GameplayTimeMs = nowMs;
         var player = GameplayFor(member);
         SendInventory(player);
+        SendKitState(member); // M16 §18.2: both Flag scopes in full and the running World Transformations.
         if (LevelFlow == LevelFlowPhase.Idle)
         {
             NotifyLevelStarted(); // During a change the first LevelStart runs it (§17.6).

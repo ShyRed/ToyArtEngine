@@ -113,6 +113,7 @@ internal sealed partial class Room
     {
         GameplayTimeMs = nowMs;
         SendInventory(GameplayFor(member));
+        SendKitState(member); // The new Game World's Flags and transformations (M16 §18.2).
         NotifyLevelStarted();
     }
 

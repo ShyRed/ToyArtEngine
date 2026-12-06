@@ -183,6 +183,9 @@ problem is listed in one **TAE8503** (`- <path>: <message>` lines).
 | `Persistence:MaxEditOpsPerChunk` | `4096`     | Edit ops per Chunk of a Game World (**TAE8940** beyond)                                    |
 | `Inventory:Slots`                | `24`       | Slots per Player inventory (1 to 1024)                                                     |
 | `Inventory:DefaultMaxStack`      | `99`       | Stack size of the default item catalog                                                     |
+| `Gameplay:PickupTolerance`       | `1.5`      | Metres added to a collectible's `collectRadiusM` for `PickUp` (M16)                        |
+| `Gameplay:DialogueRange`         | `4`        | Metres from the speaker within which `ChooseDialogue` is accepted (M16)                    |
+| `Gameplay:BuildRange`            | `8`        | Metres from the Player Character for Player builds and edits; 0 turns the check off (M16)  |
 
 `MaxPlayersPerRoom` is the seat count of a Room in `Rooms` mode. Every problem of this section is
 part of the one **TAE8503** at startup (non-positive numbers and spans, an unknown `Mode` or
@@ -348,6 +351,19 @@ key and parameters (`GameError`); the client localizes it (ADR 0073).
 Inventories, Player data and Edit Layers are changed only on the Room thread and persisted by the
 writer below; handlers never touch SQLite themselves. The Game guide, with examples, is
 [docs/game-protocol.md](../../../docs/game-protocol.md).
+
+## Gameplay Kit on the server (M16)
+
+The built-in actions `PickUp`, `ChooseDialogue`, `BuildPlace`, `BuildRemove` and `Defeat` run
+their checks in a fixed order and answer the first failure (**TAE8966** to **TAE8974**). They read
+collectibles, dialogues and World Transformations from the Project content, never from the client.
+`IGameRoom.Flags` and `IRoomPlayer.Flags` hold int32 Flags (world Flags in `world_flags` with the
+Game World, Player Flags in the Player's Game data as `flag.<name>`); clients get them in full on
+join and as deltas at the end of a Tick (`FlagsChanged`). `IGameRoom.Transformations.Start` sets a
+transformation's Flag and tells every member. Level `spawner` entries run on the server with the
+same schedule as the client (`schemas/fixtures/spawn-schedule.json`) and spawn transient Entities
+(`IRoomEntities.Spawn`). `AddBuildable` and `AddBuildRules` price Build Mode, Kit Piece and terrain
+edits. Contract: [m16-runtime-api.md §18](../../../docs/architecture/m16-runtime-api.md).
 
 ## Critical Generators (M12)
 

@@ -34,6 +34,11 @@ internal static class BuiltInActions
         {
             yield return edit; // EditKitPiece and EditTerrain (M13 §13.2).
         }
+
+        foreach (var kit in KitActions.For(room))
+        {
+            yield return kit; // PickUp, Defeat, ChooseDialogue, BuildPlace and BuildRemove (M16 §18.3).
+        }
     }
 
     /// <summary>

@@ -1192,6 +1192,46 @@ public static class ToyArtGameplayExtensions  // additions
   passes.
 - **Content reads:** dialogue, transformation and collectible data are read from Project content by
   the server (Level entry, then Prefab root), never from client state (invariant 5).
+- Implementation note (C1): the interface additions (`IGameRoom.Flags`/`Transformations`,
+  `IRoomPlayer.Flags`, `IRoomEntities.Spawn`/`Despawn`, `IInventory.CanAdd`) are default interface
+  members that throw `NotSupportedException`, so existing implementations outside the engine keep
+  compiling; the engine's own views implement all of them.
+- Implementation note (C1): the options live in `ToyArt:Gameplay` (`GameplayKitOptions`:
+  `PickupTolerance` 1.5, `DialogueRange` 4, `BuildRange` 8; finite and ≥ 0, a range of 0 turns its
+  check off). The build range measures from the placed Player Character (an unplaced one is
+  TAE8967), horizontally for terrain brushes; Project editors (`IProjectEditorCheck`, else the
+  Critical Live Preview permission) are exempt for `BuildPlace`/`BuildRemove` as well as for
+  `EditKitPiece`/`EditTerrain`.
+- Implementation note (C1): Build Mode marks its `place` op with the reserved Edit op entry
+  `$builtBy` (the building Account id in UTF-8, `EditOpPayloads.BuiltByEntry`). Like `$terrain` and
+  `$kitPiece` it is stored with the op and never sent to clients or set on the Entity (Component
+  names never start with `$`). `BuildRemove` takes no quota token (the table lists none) and any
+  Player with permission may remove any build. `BuildContext.What` is the Prefab for
+  `BuildPlace`/`BuildRemove`, `kitPiece:<kit>/<piece>` and `terrain:<mode>` for the edits; removing
+  an empty Kit Piece cell (no op) neither charges nor refunds. The default `IBuildRules` charges the
+  `AddBuildable` cost of `What`, so a Game may also price `kitPiece:…` keys.
+- Implementation note (C1): `Defeat` accepts the caller or the primary Player of its guest seat as
+  the Owner (an Owner of 0 is nobody); it refuses Player Characters as TAE8966.
+- Implementation note (C1): a picked-up collectible whose `respawnS` > 0 comes back as the same
+  Level Entity (same Stable ID, Prefab and `networked` settings) at the position it had when
+  picked up. A persisted removal falls back to a transient despawn when the Edit Layer refuses it
+  (TAE8940, or a Chunk that is not loaded). A Level entry's `collectible` merges over its Prefab
+  root's field by field; a Prefab spawned at runtime uses its root's collectible, read once per
+  Room through the Level catalog. A `spawner` is read from the Level entry itself.
+- Implementation note (C1): a dialogue document is read off the Room thread on first use and then
+  cached for the Room's life; a missing or invalid one answers TAE8969 and logs its problem once.
+  A `worldTransformation` document is read synchronously on the first `Start` of its id (then
+  cached); an invalid one is TAE8976 like a missing one. Effects that would break the 256-Flag
+  limit answer TAE8923 (`engine.errors.gameActionFailed`); effects applied before stay.
+- Implementation note (C1): Player Flags are engine entries of the Player's Game data and bypass
+  its 64-character key and 256-entry limits (they have their own 256-Flag limit). World Flags of a
+  Room without persistence survive Level changes within the same Room; an Open World Room loads
+  them with `IWorldStore.LoadFlagsAsync` (its default reads the whole Game World).
+- Implementation note (C1): server Spawners ignore `signal` (the server has no Signals yet), do
+  not rotate point or area offsets by the Spawner's rotation (the spawn takes the Spawner's
+  rotation) and set no `spawnedBy` Component on their spawns (the Room tracks it). A spawn's Stable
+  ID is `<spawner id>-<n>`, or `t-<n>` when that would exceed 40 characters. Spawners restart with
+  every Level activation; a spawn that fails stops its Spawner for that Level (TAE8977 logged).
 
 ### 18.5 Client (`@toyart/net`, engine)
 

@@ -4,7 +4,7 @@ using ToyArtEngine.Server.Rooms;
 
 namespace ToyArtEngine.Server.Gameplay.Internal;
 
-/// <summary>The Room's Entity store as Rule Handlers see it (<see cref="IRoomEntities"/>): read-only views plus <see cref="SetOwner"/>.</summary>
+/// <summary>The Room's Entity store as Rule Handlers see it (<see cref="IRoomEntities"/>): read-only views plus <see cref="SetOwner"/>, <see cref="Spawn"/> and <see cref="Despawn"/>.</summary>
 /// <param name="room">The Room.</param>
 internal sealed class RoomEntitiesView(Room room) : IRoomEntities
 {
@@ -100,6 +100,20 @@ internal sealed class RoomEntitiesView(Room room) : IRoomEntities
         room.SyncContext.CheckOnRoomThread();
         ArgumentOutOfRangeException.ThrowIfNegative(ownerPlayerId);
         room.SetOwnerByRule(netId, ownerPlayerId);
+    }
+
+    /// <inheritdoc/>
+    public uint Spawn(string prefab, Vector3d position, QuaternionD? rotation = null, SpawnOptions? options = null)
+    {
+        room.SyncContext.CheckOnRoomThread();
+        return room.SpawnTransient(prefab, position, rotation, options);
+    }
+
+    /// <inheritdoc/>
+    public bool Despawn(uint netId)
+    {
+        room.SyncContext.CheckOnRoomThread();
+        return room.DespawnEntity(netId);
     }
 
     private RoomEntityInfo Info(ServerEntity stored)

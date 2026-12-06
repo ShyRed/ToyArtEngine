@@ -21,6 +21,13 @@ internal static class EditOpPayloads
     /// <summary>The reserved entry name of a Kit Piece op's cell.</summary>
     public const string KitPieceEntry = "$kitPiece";
 
+    /// <summary>
+    /// The reserved entry name of a place op made by <c>BuildPlace</c> (M16 §18.3): the building
+    /// Account id in UTF-8. Stored with the op, never sent to clients nor set on the Entity (Component
+    /// names never start with <c>$</c>); <c>BuildRemove</c> removes only Entities that carry it.
+    /// </summary>
+    public const string BuiltByEntry = "$builtBy";
+
     /// <summary>The Component blobs to store for <paramref name="op"/>: its own, plus its terrain or Kit Piece entry.</summary>
     /// <param name="op">The op.</param>
     /// <returns>The entries by name.</returns>
