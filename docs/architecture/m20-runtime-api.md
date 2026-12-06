@@ -111,6 +111,20 @@ How to read the signatures: same rules as M01–M15 (code blocks are the public 
 8. Server: every Player of a connection is a full Player for ownership, Interest Management, Room
    limits and Rule Handlers; a connection never carries more than 4 Players.
 
+### 1.1 Implementation notes
+
+- Implementation note (A): the M05 gamepad adapter boxed fractional call arguments (the deadzone,
+  and -0 from y negation) once per pad per poll. `readStick` now inlines the radial deadzone with
+  the deadzone in a Float64Array; a new allocation gate in `packages/input/src/input_alloc_test.ts`
+  covers two pads and two Inputs.
+- Implementation note (B): the Group Camera hot paths pass no fractional numbers across function
+  boundaries (distance helpers write to a module scratch object, `damp` and `limitPitch` are
+  inlined, `maxDistance` is set with two stores instead of a ternary); V8 boxed the doubles
+  otherwise, about 400 bytes per Frame. Gates:
+  `packages/render/src/camera/group_framing_alloc_test.ts` and
+  `packages/render/src/backend/rigs/group_follow_alloc_test.ts`, both appended to `deno task
+  test:alloc` by the integration.
+
 ---
 
 ## 2. Packages, exports, layering, bundle and file layout
@@ -128,6 +142,16 @@ How to read the signatures: same rules as M01–M15 (code blocks are the public 
 `@toyart/input/local` is registered wherever `@toyart/procgen/sfx` is (the package `deno.json`,
 Client Sync's package list and import map, `templates/check.deno.json` and the template's Managed
 Imports).
+
+- Implementation note (A): `@toyart/input/local` is registered in `packages/input/deno.json`, the
+  regenerated Client `import-map.json`, `templates/check.deno.json` and the template client's
+  `deno.json`.
+- Implementation note (D): `ScreenEntry` stays internal (not exported from `@toyart/ui`); the owner
+  is public through `ScreenPushOptions.player`, `ui.screens.owner`, `ScreenHandle.player` and
+  `ScreenHost.player` (§5).
+- Implementation note (B): `@toyart/render` also exports `createGroupFraming()`, `frameHalfExtents`,
+  `GROUP_FRAMING_EXHAUSTIVE_TARGETS`, `GroupFramingResource`, `GroupFramingState`,
+  `publishGroupFraming` and `clearGroupFraming` (§8.2–8.4).
 
 ### 2.2 Layering
 
@@ -149,6 +173,14 @@ existing rarely used eager code behind `import()` (candidates: the account Scree
 automation members, net code used only after a Room join) and records what moved. Only if that is
 not enough, it raises the cap once with a doc comment that lists what M20 added and the measured
 numbers, as M10–M15 did.
+
+- Implementation note (integration): measured after merging streams A–D (sandbox, gzip): the eager
+  chunks grew 71.2 kB since M05 (demo 69.2 kB), over the 64 kB cap, so `deno task check:bundle`
+  fails. The seed 73e18ec alone was already at 64.7 kB. Streams A–D added about 6.5 kB:
+  `open_world_runtime` (the Vite chunk that carries the eager input, ui and render code) +2.4 kB,
+  `net` +1.7 kB, `generated_types` +1.4 kB, `protocol.g` (v5 codecs) +1.0 kB. Stream E adds its own
+  eager part (`game.localPlayers`, `playerInput` v2) and then moves code behind `import()` or raises
+  the cap as this section prescribes; nothing was moved or raised during integration.
 
 ### 2.4 File layout
 
@@ -300,6 +332,14 @@ export interface LocalPlayers {
 - A pad index owned by a slot stays owned while the slot is `deviceLost` (§4.3) until the slot
   is restored with another pad or leaves.
 
+- Implementation note (A): `LocalPlayersResource` gained internal members for the slot 0 seam:
+  `slot0LastPad`/`noteSlot0Pad`, `setSlot0Gate(Slot0DeviceGate)` with
+  `slot0AcceptsPad`/`slot0AcceptsKeyboard`/`slot0AcceptsMouse`, `padOf(slot)` for haptics and
+  `uninstallDriver(driver)` (called by `driver.dispose()`). `attachDevices` consults them, and the
+  keyboard and mouse adapters gained an `accept` option. The new helper `attachSlot0Gamepads(world,
+  getGamepads)` in `src/devices/attach_devices.ts` attaches slot 0's pad adapter alone, for headless
+  Games with `devices.getGamepads` (§12.1); it is not exported from `mod.ts` yet.
+
 ### 3.4 Driver seam (bundle)
 
 The eager `localPlayers` Resource knows slot 0 only and holds a nullable driver:
@@ -335,6 +375,15 @@ export interface LocalPlayerDriverOptions {
 Without a driver (`max` 1), `join` fails with TAE3020 ("local co-op is off: set
 `localPlayers.max`"), `players` is `[slot 0]` and `input(0)` is the `input` Resource.
 
+- Implementation note (A): `join()` checks conflicts against the device slot 0 will be pinned to:
+  slot 0 `any` on the keyboard (or with Active Device `none`, which pins to the keyboard) plus
+  `join({ kind: "keyboard" })` gives TAE3020. An API join of `{ kind: "keyboard", preset:
+  "keyboardRightHand" }` next to a whole-keyboard holder applies the split (the holder gets
+  `keyboardLeftHand`) when `keyboardSplit` is on. Further TAE3020 cases: a slot outside 1..max-1, a
+  slot reserved by a replay, `leave` of an unjoined slot, `{ kind: "any" }` for an extra slot.
+- Implementation note (A): `local_player_driver.ts` is about 400 lines, over the ~300-line guideline
+  (DEV-06); the `Slot0DeviceGate` and stream host members are candidates for a split.
+
 ---
 
 ## 4. Join, leave and device loss (INP-18)
@@ -359,6 +408,21 @@ produces a `pressed` edge there), the `localPlayerJoined` event is emitted, and 
 `joinTick` is the Tick of the next `input.latch`. Exit criterion 2: the Player is in
 `localPlayers.players` at the end of the Frame in which the button went down.
 
+- Implementation note (A): rule 1: slot 0 while `any` with joins open reads only its own pad through
+  the gate (its last used pad when its Active Device is `gamepad`, every pad while its Active Device
+  is still `none`), so a press on any other pad joins instead of reaching slot 0, also in the
+  joining Frame. With joins closed, full, or a slot lost, slot 0 alone reads every pad as in
+  M01–M15. Deviation: before slot 0 has used any device, the first pad press goes to slot 0 instead
+  of joining.
+- Implementation note (A): rule 2: slot 0 while `any` counts as holding the keyboard when its Active
+  Device is `keyboardMouse` or `none`; then a `menuConfirm` key does not join. To make rule 2 work,
+  slot 0's keyboard adapter ignores key downs while slot 0 is `any`, joins are open and slot 0 is on
+  a pad or touch. Rule 3 (Enter split) applies only when a slot literally holds `{ kind: "keyboard"
+  }` without a preset, not to slot 0 while it is `any`.
+- Implementation note (A): suppression uses the new seam `InputRuntime.suppressPress(id)`: it marks
+  a button down and suppressed with no edge in either view, for the joining and the restoring press.
+  A key that joins never reaches the new Input because its adapter attaches after the keydown.
+
 ### 4.2 Leave
 
 `localPlayers.leave(slot)` (Frame phases): releases every Action of that slot's Input, detaches
@@ -377,6 +441,11 @@ Slots are not compacted: Player 3 stays Player 3 when Player 2 leaves.
 - Slot 0 while `any`, keyboard and touch devices are never lost. Slot 0 pinned to a pad is.
 - Loss and restore are Frame decisions; the Tick view follows at the next latch, so recordings
   store the neutral input of a lost Player as ordinary Action data.
+
+- Implementation note (A): a press on a pad that a lost slot still owns restores that slot (its own
+  controller came back); otherwise the lowest lost slot is restored. This keeps one pad from
+  belonging to two slots. Reconnecting a pad while a join button is held counts as a rising edge: it
+  restores, and the press is suppressed.
 
 ### 4.4 Lost-device policy (engine, lazy)
 
@@ -412,6 +481,10 @@ export interface LocalPlayerDeviceRestoredEvent {
 Tick code that needs to react to joins reads `localPlayers.players` and `joinTick`, never these
 Frame events (invariant 5).
 
+- Implementation note (A): §5's "Players who join while a blocking Screen is open get `blocked`
+  pushed" is done by ui (stream D), which watches `localPlayers.version` every Frame; the input
+  events carry nothing extra for it.
+
 ---
 
 ## 5. Menu Owners and UI routing (INP-18)
@@ -434,6 +507,38 @@ Frame events (invariant 5).
 - The demo's and template's pause menu gain a **Leave** button shown for a Menu Owner other than
   slot 0 (`localPlayers.leave(owner)`).
 
+### 5.1 Implementation notes
+
+- Implementation note (D): `MenuInput` forwards every `Input` member, not only the Frame reads
+  listed above (also `pressedWithin`, `heldFor`, `tapped`, `consume`, `tickDevice`, `releaseAll`,
+  `captureNext`), and adds `owner`, `players`, `playersVersion`, `inputOf(slot)` (slot 0's Input
+  when that slot has not joined) and `setOwnerSource()`. `resolveUiInput` builds a new Menu Input on
+  each call; the runtime calls it once and shares it with its parts, and Glyphs reach it through the
+  internal `UiGlyphsInternal.menuInput`. It is not cached per World because the ui README forbids
+  module-level mutable state.
+- Implementation note (D): besides `ScreenEntry.player` and `push(..., { player })`, three public
+  reads of the Menu Owner exist so pause menus can decide whether to show Leave: `ScreenStack.owner`
+  (`ui.screens.owner`), `ScreenHandle.player` and `ScreenHost.player`. `ScreenPushOptions` is
+  exported from `@toyart/ui`; `ScreenEntry` stays internal. `replace()` keeps the replaced Screen's
+  owner.
+- Implementation note (D): a context's `below` is read from the input runtime's
+  `contexts.definition(name)` by duck typing, because the public `BindingContexts` type does not
+  expose it; without a definition it counts as `"block"` (the default). Late joiners are blocked in
+  `ui.navigation` (input phase, after `input.poll`), so in the Frame they join.
+- Implementation note (D): the loading screen pushes `blocked` on every joined Local Player's Input,
+  also for Players who join while it shows, instead of only on the Menu Input's current Input (not
+  in the contract; it follows the blocking rule).
+- Implementation note (D): `bindGlyph` (internal) takes `options?: { player?: LocalPlayerSlot }`,
+  and `<toy-glyph>` gets a `player` attribute ("0"–"3") that wins over the option. Deviation: a
+  Glyph without a Player follows the Menu Input (not slot 0), so outside menus it shows slot 0's
+  device, and while another Player's Screen is open it shows that owner's device, also in the HUD.
+- Implementation note (D): the Leave button of the demo and template pause menus is stream E's; it
+  can use `game.ui.screens.owner` or `host.player`.
+- Implementation note (integration): `packages/ui/src/screens/menu_owner_driver_test.ts` runs the
+  real driver (`@toyart/input/local`) over fake pads under the ui runtime: a Start press on Player
+  2's pad opens the Screen for Player 2, slot 0 and a Player who joins by pad while it is open are
+  `blocked`, and closing releases all of them.
+
 ---
 
 ## 6. Haptics per Player (UI-18)
@@ -448,6 +553,15 @@ export interface HapticPlayOptions {
 
 Without `slot` the M02 behaviour holds (the last used pad). The queue keeps the strongest request
 per **pad** per Frame (previously per Frame). `lastPlay` gains `slot: LocalPlayerSlot | null`.
+
+### 6.1 Implementation notes
+
+- Implementation note (A): `HapticDevices` gained optional `lastGamepadIndex()` and
+  `padOfSlot(slot)`. A slot outside 0–3 gives TAE3008. A request whose slot's Player has no active
+  gamepad plays nowhere (no touch vibrate). `stop()` resets every pad that rumbled. The exported
+  type `HapticLastPlay` lives in `haptics.ts` (not re-exported from `mod.ts`). Automation's
+  `haptics.lastPlay` in `packages/engine/src/automation.ts` still copies only effect and tick
+  (stream E may add `slot`).
 
 ---
 
@@ -486,6 +600,17 @@ export interface InputRecordingStream {
 `expect.entities?: { entity: string; position: [x, y, z] }[]` is appended for the extra Player
 Characters (by `slot:<n>` in place of a Stable ID).
 
+- Implementation note (A): Entry Ticks of a stream count from its `joinTick` (entry Tick 0 is the
+  stream's first latch), so each stream is a self-contained single-slot recording; they must be
+  below `(leaveTick ?? ticks) - joinTick`. `joinTick` and `leaveTick` are recording Ticks counted
+  like slot 0's entries.
+- Implementation note (A): `InputRecording` is now the v2 interface (`version: 2`), defined in
+  `src/recording/input_recording.ts` with `InputRecordingMeta`,
+  `RecordedActions`/`RecordedAxes`/`RecordedDevices`, `InputRecordingExpect` (with `entities`) and
+  `InputRecordingStream`, split over `input_recording.ts`, `recording_checks.ts` and
+  `recording_streams.ts`; `local_player_types.ts` re-exports them. The seeded alias
+  `InputRecordingV2` was removed.
+
 ### 7.2 Migration
 
 `parseInputRecording` accepts version 1 and returns version 2 (the v1 fields as they are, no
@@ -494,10 +619,21 @@ outside `[0, ticks)` or overlapping streams for the same slot fail with TAE3006.
 `packages/input/src/recording/fixtures/recording_v1.input.json` and its v2 result are tested. The
 shipped sandbox recordings are rewritten as v2 by `deno task recordings` (no content change).
 
+- Implementation note (A): a version 1 document that has `localPlayers` fails with TAE3006 (path
+  `localPlayers`). The returned v2 object is the v1 object with `version: 2`. The fixture is
+  `packages/input/src/recording/fixtures/recording_v1.input.json`.
+
 ### 7.3 Recording
 
 `game.input.startRecording()` on slot 0 also starts a stream for every slot that joins while it
 runs (through the driver). `stopRecording()` returns one v2 document.
+
+- Implementation note (A): slots already joined when `startRecording` runs are recorded from that
+  point. A slot that joins and leaves before any latch gets no stream. Streams are sorted by
+  `joinTick`, then slot.
+- Implementation note (A): seams: `InputRuntime.setStreamHost(RecordingStreamHost)`
+  (`src/recording/stream_host.ts`) and `InputRuntime.checkReplay(recording)`; slot 0 forwards
+  `startRecording`/`stopRecording`/`replay`/`stopReplay` to the driver.
 
 ### 7.4 Replay
 
@@ -507,6 +643,16 @@ latch of each stream's `joinTick` the replayer joins that slot with `{ kind: "no
 the join as live joins do, so spawns run, §9.2), drives it from the stream, and leaves it at
 `leaveTick`. A recording whose streams cannot be satisfied (slot taken by a live Player) fails
 with TAE3007.
+
+- Implementation note (A): `game.input.replay` of a recording with streams but no driver fails with
+  TAE3007, as does a stream slot at or above `max` or a stream slot already joined live; these are
+  checked up front. Stream slots are reserved for the whole replay, so live or API joins skip them
+  (an explicit join of that slot gives TAE3020). Replay joins and leaves happen inside `input.latch`
+  after slot 0's latch, and their events are emitted in preTick. A stream with `leaveTick === ticks`
+  leaves at the latch after the last recorded Tick. `stopReplay` keeps the replayed slots joined.
+- Implementation note (integration): `replayRecording` in the engine does not install the driver yet
+  (stream E). Shipped sandbox recordings are still version 1 on disk; they parse as v2 and `deno
+  task recordings` rewrites them.
 
 ---
 
@@ -550,6 +696,14 @@ export const GroupCameraTarget = defineComponent("groupCameraTarget", {
   `camera.follow` is used as before.
 - `camera.follow` is ignored while the Group Camera applies; `zoom`, `yawDeg`, `pitchDeg`,
   `trauma`, `zoomPunch`, `bounds` and collision keep working.
+
+- Implementation note (B): render frames every Entity that has `playerInput` and `transform`,
+  whatever its slot: render reads Components by name and does not consult the `localPlayers`
+  Resource, so `deviceLost` Players stay framed in the render fallback (the engine despawns
+  Characters of unjoined slots; the engine's Tick framing, §8.5, is expected to leave lost slots
+  out). `playerInput` Entities get weight 1 and their `playerInput.slot`; `groupCameraTarget`
+  Entities get their weight and slots 4, 5, ... in query order. An Entity with both is framed once,
+  as a Player. Without a registered `playerInput`, only companions are framed.
 
 ### 8.2 Framing (`src/camera/group_framing.ts`, pure, three-free)
 
@@ -618,10 +772,28 @@ Rules (each tested in `group_framing_test.ts`):
    `centre` is that subset's weighted centre, and `inFrame` marks who is outside.
 4. Continuous in the targets' positions while not at the limit (no jumps as Players move).
 
+- Implementation note (B): rule 2: the effective limit is `max(maxDistance, max(minDistance,
+  baseDistance))`, so a limit below the one-Player distance never pulls a single Player closer;
+  `atLimit` is true only when the required distance exceeds this effective limit.
+- Implementation note (B): the setup-only factory `createGroupFraming()` sizes `out`. The margin
+  shrinks the half view: `halfExtent = distance * tan(fov/2) * (1 - margin)`, width = height *
+  aspect. With no targets: centre (0, 0, 0), distance `max(minDistance, baseDistance)`, `atLimit`
+  false, `inFrame` []. If every weight is 0, the centre is the plain mean.
+- Implementation note (B): rule 3: every subset is tried up to `GROUP_FRAMING_EXHAUSTIVE_TARGETS`
+  (10) targets; beyond that a greedy pass repeatedly drops the target needing the most distance
+  (ties drop the higher slot) and ignores `progress`. The progress tie uses a tolerance of `1e-9 *
+  max(1, |progress|)`. The lowest-slot tie compares by (slot, index), so equal companion slots fall
+  back to target index.
+- Implementation note (B): `group_framing.ts` is about 350 lines; it stays one file because the
+  anchor-subset search shares the module scratch buffers with `frameGroup`.
+
 ### 8.3 Constants (`group_framing_constants.ts`, TUNED)
 
 `GROUP_CAMERA_DEFAULTS = { maxDistanceScale: 1.8, pullOutLambda: 4, pushInLambda: 1.5,
 centreLambda: 6, pushEdgeSlack: 0.05 }`.
+
+- Implementation note (B): `GROUP_FRAMING_EXHAUSTIVE_TARGETS = 10` is exported from
+  `group_framing_constants.ts` and `mod.ts` next to `GROUP_CAMERA_DEFAULTS`.
 
 ### 8.4 Render (`src/backend/rigs/group_follow.ts`)
 
@@ -632,6 +804,23 @@ and `pushInLambda` when shrinking. The followed point of the threeQuarter rig an
 the side-scroller framing become the smoothed centre; the rig's distance becomes the smoothed
 distance. Without a published framing (headless, the first Frame) the rig computes `frameGroup`
 from drawn positions itself.
+
+- Implementation note (B): the `groupFraming` Resource is `GroupFramingState { tick: number | null;
+  readonly centre: Vec3; distance: number; atLimit: boolean }`, one mutable object for the life of
+  the World; `tick` null means nothing is published and render frames from drawn positions. The
+  definition is exported as `GroupFramingResource`, with `publishGroupFraming(state, tick, framing)`
+  and `clearGroupFraming(state)` for the engine glue. It is registered in headless mode too. The
+  engine glue resolves `maxDistance` 0 as render does (`baseDistance *
+  GROUP_CAMERA_DEFAULTS.maxDistanceScale`).
+- Implementation note (B): `RigFrame` gains `groupDistance: number` (0 = no Group Camera); the
+  threeQuarter and sideScroller rigs use it in place of distance × zoom. The fallback view matches
+  each rig: threeQuarter uses style yaw + `camera.yawDeg`, limited pitch, style FOV and style
+  distance × zoom; sideScroller uses yaw 0, side pitch + `camera.pitchDeg`, side FOV and side
+  distance × zoom. The threeQuarter dead zone, look-ahead and spring still act on the smoothed
+  centre, and `targetHeight` is still added. On the sideScroller rig `followedId` is null, so the
+  group counts as grounded at the centre's y. Smoothing jumps to the goal on a snap, a camera change
+  or the first Frame. `CameraRig` exposes a `groupFollow` getter for tests and debugging;
+  save/restore covers it for deterministic captures.
 
 ### 8.5 Tick framing and keep-in-frame (engine, lazy, `keep_in_frame.ts`)
 
@@ -720,6 +909,15 @@ The ui runtime sets `--toy-player-1` … `--toy-player-4` on the Overlay root; G
 in CSS. A test checks pairwise distance in OKLab under protanopia, deuteranopia and tritanopia
 simulation (≥ 0.08) and contrast against `--toy-color-panel` (≥ 3:1) for both shipped Style
 Presets.
+
+- Implementation note (D): `--toy-player-1..4` are declared in the BASE_CSS root rule
+  `[data-toyart-overlay] { ... }`, not as inline style, so Game CSS can override them with a more
+  specific selector. `localPlayerColorVariable(slot)` returns `--toy-player-<n>`. Slots outside 0–3
+  throw a RangeError (§14 has no ui code). Measured: smallest pairwise OKLab distance 0.106
+  (deuteranopia), 0.118 (protanopia), 0.131 (tritanopia); contrast on `--toy-color-panel` at least
+  3.33:1 in diorama and storybook. The test simulates tritanopia with its own Machado 2009
+  severity-1 matrix, because `simulateColorVision` in `@toyart/style` covers only protanopia and
+  deuteranopia.
 
 ### 10.2 HUD panels (`player_hud.ts`, lazy; API on `game.localPlayers`)
 
@@ -813,6 +1011,27 @@ message(43, "RemoveLocalPlayer", "A Local Player left.", "toServer", {
   World's Edit Layer as usual (ADR 0102).
 - Rule Handlers see guest seats as Players (`IPlayer.IsGuestSeat` appended, `IPlayer.Primary`).
 
+- Implementation note (C): the `IPlayer` additions (`IsGuestSeat`, `Primary`) are on the existing
+  gameplay interface `IRoomPlayer` and its `RoomPlayerView`.
+- Implementation note (C): an `AddLocalPlayer` with a slot outside 1..3 fails schema validation at
+  decode, so the connection closes with TAE8905; TAE8965 covers a slot already seated, a 5th Player,
+  and a bad slot passed through the direct `RoomManager` API.
+- Implementation note (C): while a Level change runs, the Room refuses a guest seat with `busy` (an
+  existing `RoomRefusalReason`). A Level change removes every guest seat without a per-seat message:
+  the client sees `LevelChange`, and the glue seats its Local Players again after `LevelStart`.
+- Implementation note (C): `GameEvent` has no `playerId`, so Game events (and Snapshots, Level flow,
+  Critical Data and Edit ops) reach only the primary Player's client. `GuestSeatClient` forwards
+  only `Correction`, `OwnershipChanged`, `EntityMessageDelivery`, `GameActionResult`,
+  `LocalPlayerAdded` and `LocalPlayerRefused`. One Snapshot per connection, with interest around all
+  of its Characters and no echo of its own Players' Entities.
+- Implementation note (C): guest seats: `BuildSave` returns null, the leave hook skips the departure
+  save, `SaveNowAsync` returns true without writing, `QueueSaveNow` returns a ticket already
+  completed at `GameplayTimeMs`, the inventory lasts for the session only, the seat never hosts, and
+  its RTT copies the primary's.
+- Implementation note (C): `RemoveLocalPlayer` for a slot that is not seated is ignored, because the
+  client may race a server-side removal. A `LocalPlayerAdded` sent to a connection that dropped may
+  be lost; `Welcome.localPlayers` lists only committed seats (NetId != 0).
+
 ### 11.4 Tests (C#)
 
 `server/tests/ToyArtEngine.Server.Tests/Realtime/LocalPlayerSeatTests.cs`: two Players on one
@@ -821,6 +1040,10 @@ connection fill a 2-Player Room (a second connection is refused `full`); a Room 
 `LocalPlayerRefused { full }`; resume keeps guest seats; ownership requests with a guest
 `playerId` succeed and with a foreign `playerId` close the connection; leaving removes guests; a
 guest's `SaveNow` writes nothing.
+
+- Implementation note (C): the single-player test in `RoomManagerTests` now expects 4 seats and is
+  renamed `SinglePlayerModeGivesEveryConnectionAPrivateRoomOfFourSeats` (single-player Rooms hold
+  `MaxPlayersPerConnection` = 4). `LocalPlayerSeatTests.cs` has 12 tests.
 
 ### 11.5 Client (`packages/net`, `packages/engine/src/local_coop/local_coop_room.ts`)
 
@@ -839,6 +1062,35 @@ guest's `SaveNow` writes nothing.
   `k`'s `playerId`.
 - Resume: the guest seats from `Welcome.localPlayers` re-bind to their slots; seats whose slot is
   no longer joined locally are removed with `RemoveLocalPlayer`.
+
+- Implementation note (C): TAE8007's catalog level is `warn` (the error template allows only error
+  or warn); the client logs it at info through `log.info(message, { code, slot, reason })`, so the
+  code is in the record's data, not its `code` field. The catalog gains the reason `notSeated` for a
+  slot with no seat that acts in the Room.
+- Implementation note (C): owned replication keeps one `OwnedRecord` per Entity with an
+  `ownerPlayerId`, plus `state.guestCharacters` by slot. `sendOwnedUpdate` builds one `OwnedUpdate`
+  per Player (the primary's first), each with its own `clientSeq` increment. Corrections stay one
+  pending Correction per World, so a Correction for one Character replaces a pending one for
+  another, as before for owned Entities. The transport merges queued updates under backpressure only
+  within one Player.
+- Implementation note (C): `RoomRequestKind` gains `localPlayers.add`. The fake realtime server's
+  guest seats are not Room members (no Snapshots or Level flow of their own; messages for them go to
+  the primary's connection) and are removed on a Level change through the new optional
+  `FakeAuthorityContext.beforeLevelChange` hook; `FakeRealtimeClient.seatLocalPlayer(slot, playerId,
+  playerNetId, spawn?)` seats one in tests.
+- Implementation note (C): the API for the engine glue is `RealtimeClient.localPlayers`
+  (`RealtimeLocalPlayers`, `packages/net/src/realtime/realtime_local_players.ts`): `seats:
+  ReadonlyMap<slot, LocalPlayerSeatInfo { slot, playerId, playerNetId, spawn }>`, `pendingSlots`,
+  `playerIdOf(slot)` (slot 0 gives `room.playerId`), `slotOf(playerId)`, `isCharacterNetId(netId)`,
+  `add(slot, components?)` (resolves with the seat or rejects with TAE8007 `{ slot, reason: full |
+  notInRoom | busy }`, TAE8104 timeout, TAE8111, or a RangeError for a slot outside 1–3),
+  `remove(slot)` and `onChange(listener)`; plus `RealtimeClient.ownerOf(netId)` and an optional `{
+  player?: slot }` on `callAction`, `sendEntityMessage`, `requestOwnership` and `releaseOwnership`
+  (a slot with no seat throws or rejects with TAE8007 `notSeated`).
+  `ReplicationOptions.findLocalPlayerCharacter?(world, slot)` names each seated slot's Character.
+  Seats are cleared on `RoomJoined`, `RoomLeft` and `LevelChange`; the glue calls `add` after
+  `RoomJoined` and each `LevelStart`, and after a resume removes seats whose slot is no longer
+  joined.
 
 ---
 
@@ -970,6 +1222,12 @@ The template project gets `localPlayers: { max: 2 }` commented out with a pointe
 
 TAE3006 and TAE3007 gain the v2 recording cases (§7). Each code gets its `docs/errors.md` entry
 and catalog text.
+
+### 14.1 Implementation notes
+
+- Implementation note (integration): TAE3006, TAE3007, TAE3008, TAE3019, TAE3020, TAE2016, TAE8007,
+  TAE8964 and TAE8965 have `docs/errors.md` entries and catalog text after integration; TAE9029 and
+  TAE9030 (engine) are stream E's.
 
 ---
 

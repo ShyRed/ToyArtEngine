@@ -1428,6 +1428,12 @@
       "title": "Several renderables"
     },
     {
+      "code": "TAE2016",
+      "level": "warn",
+      "package": "render",
+      "title": "Group Camera rig unsupported"
+    },
+    {
       "code": "TAE3001",
       "level": "error",
       "package": "input",
@@ -4645,6 +4651,11 @@
       "doc": "Cosmetic Generators by name (PROC-01): register, get, run, list.",
       "name": "generators",
       "plugin": "procgen"
+    },
+    {
+      "doc": "The Group Camera's latest Tick framing { tick, centre, distance, atLimit }, published by the engine's co-op glue; tick null = none (render frames from drawn positions).",
+      "name": "groupFraming",
+      "plugin": "render"
     },
     {
       "doc": "Gamepad rumble and touch vibration: Haptic Presets or patterns, one strongest effect per pad and Frame.",
