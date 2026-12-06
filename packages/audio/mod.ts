@@ -2,9 +2,10 @@
  * @toyart/audio: sound for toy worlds (M14 contract docs/architecture/m14-runtime-api.md).
  *
  * This eager module holds what every Game needs at startup and nothing that touches Web Audio
- * nodes (ADR 0092): the five audio Components, the public types and TUNED constants, Sound
- * References, the TAE98xx error catalog, the lifecycle, the `game.audio` facade, the Plugin with
- * its delegating Systems and the `audio` Asset loader. The mixer, voices, spatial audio and music
+ * nodes (ADR 0092): the six audio Components (`musicZone` since M15), the public types and TUNED
+ * constants, Sound References, the TAE98xx error catalog, the lifecycle, the `game.audio` facade,
+ * the Plugin with its delegating Systems and the `audio` and `midi` Asset loaders (the `midi`
+ * loader keeps bytes; parsing is lazy). The mixer, voices, spatial audio, music and the MIDI parser
  * live in `@toyart/audio/runtime`, loaded with `import()` and handed to
  * `world.resource("audio").attach(runtime)`. Unit tests use `@toyart/audio/testing`.
  *
@@ -108,6 +109,7 @@ export {
 } from "./src/components/reverb_zone.ts";
 export { AmbienceZone, MAX_AMBIENCE_EMITTERS } from "./src/components/ambience_zone.ts";
 export { ImpactSound, type Surface, SURFACES } from "./src/components/impact_sound.ts";
+export { MUSIC_ZONE_KINDS, MusicZone, type MusicZoneKind } from "./src/components/music_zone.ts";
 export { AUDIO_COMPONENTS } from "./src/components/audio_components.ts";
 export type {
   AudioAlternate,
@@ -123,6 +125,8 @@ export {
   createAudioLoader,
   onClipDisposed,
 } from "./src/assets/audio_loader.ts";
+export type { MidiClip } from "./src/assets/midi_clip.ts";
+export { createMidiLoader, type MidiAssetLoader } from "./src/assets/midi_loader.ts";
 export { AudioLifecycle, browserLifecycleEnvironment } from "./src/lifecycle/audio_lifecycle.ts";
 export { AudioFacade, type AudioResource } from "./src/lifecycle/audio_facade.ts";
 export {
