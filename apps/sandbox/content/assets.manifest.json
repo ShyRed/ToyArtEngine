@@ -188,6 +188,15 @@
       "hash": "sha256-499ae1914191cfc19574a87cf6dfc4957663f2ad63f5da86843505c17bec429e",
       "size": 6004
     },
+    "level.coop-yard": {
+      "type": "level",
+      "deps": [
+        "prefab.windup-toy"
+      ],
+      "file": "levels/coop-yard.level.json",
+      "hash": "sha256-161fefe136bcdcb5e74a93f59e32e72ad9dba74124d5f31b072cf7b6a9b00bd3",
+      "size": 20866
+    },
     "level.critical-yard": {
       "type": "level",
       "deps": [

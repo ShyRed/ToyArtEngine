@@ -1,0 +1,135 @@
+{
+  "format": "toyart-input-recording",
+  "version": 2,
+  "tickRate": 60,
+  "ticks": 399,
+  "meta": {
+    "level": "coopYard",
+    "seed": 1,
+    "perspective": "full3d",
+    "note": "Two Players walk apart to the Group Camera's limit and back (apps/sandbox/recordings/coop_yard_script.ts)."
+  },
+  "actions": {
+    "jump": [],
+    "interact": [],
+    "dash": [],
+    "pause": [],
+    "menuUp": [],
+    "menuDown": [],
+    "menuLeft": [],
+    "menuRight": [],
+    "menuConfirm": [],
+    "menuBack": [],
+    "editorUndo": [],
+    "editorRedo": [],
+    "editorSave": [],
+    "editorDelete": [],
+    "editorDuplicate": [],
+    "editorFocus": [],
+    "editorPalette": [],
+    "editorSelectAll": [],
+    "editorPlay": [],
+    "editorPlayHere": [],
+    "editorToolSelect": [],
+    "editorToolMove": [],
+    "editorToolRotate": [],
+    "editorToolScale": [],
+    "editorToggleSpace": [],
+    "editorToggleSnap": [],
+    "editorRename": [],
+    "editorDeselect": [],
+    "levelHello": [],
+    "levelPlatformer": [],
+    "levelYard": [],
+    "levelPark": [],
+    "levelReferenceDiorama": [],
+    "levelReferenceStorybook": [],
+    "levelPlatformerStorybook": [],
+    "levelAssetsDemo": [],
+    "soundGardenDrop": [],
+    "musicBoxPanel": []
+  },
+  "axes": {
+    "move": [
+      [80, -1, 0],
+      [221, 1, 0],
+      [359, 0, 0]
+    ],
+    "look": [],
+    "zoom": []
+  },
+  "devices": [],
+  "localPlayers": [
+    {
+      "slot": 1,
+      "joinTick": 60,
+      "actions": {
+        "jump": [],
+        "interact": [],
+        "dash": [],
+        "pause": [],
+        "menuUp": [],
+        "menuDown": [],
+        "menuLeft": [],
+        "menuRight": [],
+        "menuConfirm": [],
+        "menuBack": [],
+        "editorUndo": [],
+        "editorRedo": [],
+        "editorSave": [],
+        "editorDelete": [],
+        "editorDuplicate": [],
+        "editorFocus": [],
+        "editorPalette": [],
+        "editorSelectAll": [],
+        "editorPlay": [],
+        "editorPlayHere": [],
+        "editorToolSelect": [],
+        "editorToolMove": [],
+        "editorToolRotate": [],
+        "editorToolScale": [],
+        "editorToggleSpace": [],
+        "editorToggleSnap": [],
+        "editorRename": [],
+        "editorDeselect": [],
+        "levelHello": [],
+        "levelPlatformer": [],
+        "levelYard": [],
+        "levelPark": [],
+        "levelReferenceDiorama": [],
+        "levelReferenceStorybook": [],
+        "levelPlatformerStorybook": [],
+        "levelAssetsDemo": [],
+        "soundGardenDrop": [],
+        "musicBoxPanel": []
+      },
+      "axes": {
+        "move": [
+          [20, 1, 0],
+          [161, -1, 0],
+          [299, 0, 0]
+        ],
+        "look": [],
+        "zoom": []
+      },
+      "devices": []
+    }
+  ],
+  "expect": {
+    "entity": "slot:0",
+    "position": [-2.0695488452911377, 0.5099778175354004, 3.001296043395996],
+    "tolerance": 0.0001,
+    "stateHash": 2685504933,
+    "checkpoints": [
+      { "tick": 120, "position": [-5.100041389465332, 0.5027909278869629, 3.0000367164611816] },
+      { "tick": 240, "position": [-14.277841567993164, 0.5079786777496338, 3.0000367164611816] },
+      { "tick": 360, "position": [-2.294527530670166, 0.510086178779602, 3.001298666000366] }
+    ],
+    "entities": [
+      {
+        "entity": "slot:1",
+        "position": [0.2667545676231384, 0.5097970366477966, 3.0000662803649902]
+      }
+    ]
+  }
+}

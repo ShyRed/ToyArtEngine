@@ -39,6 +39,8 @@ export const sandboxDocumentLevels: Readonly<Record<string, string>> = {
   soundGarden: "level.sound-garden",
   /** The M15 music box: Music Zones, stems, MIDI tunes and the KeyM panel (`?level=musicBox`). */
   musicBox: "level.music-box",
+  /** The M20 co-op yard: a Group Camera for up to four Local Players and its panel (`?level=coopYard`). */
+  coopYard: "level.coop-yard",
 };
 
 /** Every sandbox Level name, code Levels first. */

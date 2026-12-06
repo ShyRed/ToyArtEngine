@@ -1,0 +1,1130 @@
+{
+  "$schema": "../schemas/level.schema.json",
+  "type": "level",
+  "formatVersion": 5,
+  "id": "level.coop-yard",
+  "chunk": {
+    "x": 0,
+    "z": 0
+  },
+  "componentVersions": {
+    "camera": 1,
+    "collider": 1,
+    "groupCamera": 1,
+    "light": 1,
+    "mesh": 1,
+    "respawn": 1,
+    "rigidBody": 1,
+    "spawnPoint": 1,
+    "transform": 1
+  },
+  "doc": "The M20 co-op yard: a 64 m × 28 m three-quarter lawn with a Group Camera (push), two Spawn Points, a long fence, a low deck with a ramp at each end and toy blocks, so up to four Local Players can spread past the camera's limit.",
+  "entities": [
+    {
+      "id": "lawn",
+      "collider": {
+        "shape": {
+          "kind": "box",
+          "size": {
+            "x": 66,
+            "y": 0.5,
+            "z": 30
+          }
+        }
+      },
+      "mesh": {
+        "color": "felt-grass",
+        "cornerRadius": 0.06,
+        "family": "felt",
+        "shape": "roundedBox",
+        "size": {
+          "x": 66,
+          "y": 0.5,
+          "z": 30
+        }
+      },
+      "rigidBody": {
+        "kind": "fixed"
+      },
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": -0.25,
+          "z": 0
+        }
+      }
+    },
+    {
+      "id": "wall-north",
+      "collider": {
+        "shape": {
+          "kind": "box",
+          "size": {
+            "x": 65,
+            "y": 1.2,
+            "z": 0.5
+          }
+        }
+      },
+      "mesh": {
+        "color": "light-wood",
+        "cornerRadius": 0.06,
+        "family": "wood",
+        "shape": "roundedBox",
+        "size": {
+          "x": 65,
+          "y": 1.2,
+          "z": 0.5
+        }
+      },
+      "rigidBody": {
+        "kind": "fixed"
+      },
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 0.6,
+          "z": -14.25
+        }
+      }
+    },
+    {
+      "id": "wall-south",
+      "collider": {
+        "shape": {
+          "kind": "box",
+          "size": {
+            "x": 65,
+            "y": 1.2,
+            "z": 0.5
+          }
+        }
+      },
+      "mesh": {
+        "color": "light-wood",
+        "cornerRadius": 0.06,
+        "family": "wood",
+        "shape": "roundedBox",
+        "size": {
+          "x": 65,
+          "y": 1.2,
+          "z": 0.5
+        }
+      },
+      "rigidBody": {
+        "kind": "fixed"
+      },
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 0.6,
+          "z": 14.25
+        }
+      }
+    },
+    {
+      "id": "wall-west",
+      "collider": {
+        "shape": {
+          "kind": "box",
+          "size": {
+            "x": 0.5,
+            "y": 1.2,
+            "z": 28
+          }
+        }
+      },
+      "mesh": {
+        "color": "light-wood",
+        "cornerRadius": 0.06,
+        "family": "wood",
+        "shape": "roundedBox",
+        "size": {
+          "x": 0.5,
+          "y": 1.2,
+          "z": 28
+        }
+      },
+      "rigidBody": {
+        "kind": "fixed"
+      },
+      "transform": {
+        "position": {
+          "x": -32.25,
+          "y": 0.6,
+          "z": 0
+        }
+      }
+    },
+    {
+      "id": "wall-east",
+      "collider": {
+        "shape": {
+          "kind": "box",
+          "size": {
+            "x": 0.5,
+            "y": 1.2,
+            "z": 28
+          }
+        }
+      },
+      "mesh": {
+        "color": "light-wood",
+        "cornerRadius": 0.06,
+        "family": "wood",
+        "shape": "roundedBox",
+        "size": {
+          "x": 0.5,
+          "y": 1.2,
+          "z": 28
+        }
+      },
+      "rigidBody": {
+        "kind": "fixed"
+      },
+      "transform": {
+        "position": {
+          "x": 32.25,
+          "y": 0.6,
+          "z": 0
+        }
+      }
+    },
+    {
+      "id": "fence-rail",
+      "collider": {
+        "shape": {
+          "kind": "box",
+          "size": {
+            "x": 52,
+            "y": 0.15,
+            "z": 0.15
+          }
+        }
+      },
+      "mesh": {
+        "color": "white",
+        "cornerRadius": 0.06,
+        "family": "wood",
+        "shape": "roundedBox",
+        "size": {
+          "x": 52,
+          "y": 0.15,
+          "z": 0.15
+        }
+      },
+      "rigidBody": {
+        "kind": "fixed"
+      },
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 0.55,
+          "z": -5
+        }
+      }
+    },
+    {
+      "id": "fence-post-1",
+      "collider": {
+        "shape": {
+          "kind": "box",
+          "size": {
+            "x": 0.25,
+            "y": 0.7,
+            "z": 0.25
+          }
+        }
+      },
+      "mesh": {
+        "color": "white",
+        "cornerRadius": 0.06,
+        "family": "wood",
+        "shape": "roundedBox",
+        "size": {
+          "x": 0.25,
+          "y": 0.7,
+          "z": 0.25
+        }
+      },
+      "rigidBody": {
+        "kind": "fixed"
+      },
+      "transform": {
+        "position": {
+          "x": -26,
+          "y": 0.35,
+          "z": -5
+        }
+      }
+    },
+    {
+      "id": "fence-post-2",
+      "collider": {
+        "shape": {
+          "kind": "box",
+          "size": {
+            "x": 0.25,
+            "y": 0.7,
+            "z": 0.25
+          }
+        }
+      },
+      "mesh": {
+        "color": "white",
+        "cornerRadius": 0.06,
+        "family": "wood",
+        "shape": "roundedBox",
+        "size": {
+          "x": 0.25,
+          "y": 0.7,
+          "z": 0.25
+        }
+      },
+      "rigidBody": {
+        "kind": "fixed"
+      },
+      "transform": {
+        "position": {
+          "x": -22,
+          "y": 0.35,
+          "z": -5
+        }
+      }
+    },
+    {
+      "id": "fence-post-3",
+      "collider": {
+        "shape": {
+          "kind": "box",
+          "size": {
+            "x": 0.25,
+            "y": 0.7,
+            "z": 0.25
+          }
+        }
+      },
+      "mesh": {
+        "color": "white",
+        "cornerRadius": 0.06,
+        "family": "wood",
+        "shape": "roundedBox",
+        "size": {
+          "x": 0.25,
+          "y": 0.7,
+          "z": 0.25
+        }
+      },
+      "rigidBody": {
+        "kind": "fixed"
+      },
+      "transform": {
+        "position": {
+          "x": -18,
+          "y": 0.35,
+          "z": -5
+        }
+      }
+    },
+    {
+      "id": "fence-post-4",
+      "collider": {
+        "shape": {
+          "kind": "box",
+          "size": {
+            "x": 0.25,
+            "y": 0.7,
+            "z": 0.25
+          }
+        }
+      },
+      "mesh": {
+        "color": "white",
+        "cornerRadius": 0.06,
+        "family": "wood",
+        "shape": "roundedBox",
+        "size": {
+          "x": 0.25,
+          "y": 0.7,
+          "z": 0.25
+        }
+      },
+      "rigidBody": {
+        "kind": "fixed"
+      },
+      "transform": {
+        "position": {
+          "x": -14,
+          "y": 0.35,
+          "z": -5
+        }
+      }
+    },
+    {
+      "id": "fence-post-5",
+      "collider": {
+        "shape": {
+          "kind": "box",
+          "size": {
+            "x": 0.25,
+            "y": 0.7,
+            "z": 0.25
+          }
+        }
+      },
+      "mesh": {
+        "color": "white",
+        "cornerRadius": 0.06,
+        "family": "wood",
+        "shape": "roundedBox",
+        "size": {
+          "x": 0.25,
+          "y": 0.7,
+          "z": 0.25
+        }
+      },
+      "rigidBody": {
+        "kind": "fixed"
+      },
+      "transform": {
+        "position": {
+          "x": -10,
+          "y": 0.35,
+          "z": -5
+        }
+      }
+    },
+    {
+      "id": "fence-post-6",
+      "collider": {
+        "shape": {
+          "kind": "box",
+          "size": {
+            "x": 0.25,
+            "y": 0.7,
+            "z": 0.25
+          }
+        }
+      },
+      "mesh": {
+        "color": "white",
+        "cornerRadius": 0.06,
+        "family": "wood",
+        "shape": "roundedBox",
+        "size": {
+          "x": 0.25,
+          "y": 0.7,
+          "z": 0.25
+        }
+      },
+      "rigidBody": {
+        "kind": "fixed"
+      },
+      "transform": {
+        "position": {
+          "x": -6,
+          "y": 0.35,
+          "z": -5
+        }
+      }
+    },
+    {
+      "id": "fence-post-7",
+      "collider": {
+        "shape": {
+          "kind": "box",
+          "size": {
+            "x": 0.25,
+            "y": 0.7,
+            "z": 0.25
+          }
+        }
+      },
+      "mesh": {
+        "color": "white",
+        "cornerRadius": 0.06,
+        "family": "wood",
+        "shape": "roundedBox",
+        "size": {
+          "x": 0.25,
+          "y": 0.7,
+          "z": 0.25
+        }
+      },
+      "rigidBody": {
+        "kind": "fixed"
+      },
+      "transform": {
+        "position": {
+          "x": -2,
+          "y": 0.35,
+          "z": -5
+        }
+      }
+    },
+    {
+      "id": "fence-post-8",
+      "collider": {
+        "shape": {
+          "kind": "box",
+          "size": {
+            "x": 0.25,
+            "y": 0.7,
+            "z": 0.25
+          }
+        }
+      },
+      "mesh": {
+        "color": "white",
+        "cornerRadius": 0.06,
+        "family": "wood",
+        "shape": "roundedBox",
+        "size": {
+          "x": 0.25,
+          "y": 0.7,
+          "z": 0.25
+        }
+      },
+      "rigidBody": {
+        "kind": "fixed"
+      },
+      "transform": {
+        "position": {
+          "x": 2,
+          "y": 0.35,
+          "z": -5
+        }
+      }
+    },
+    {
+      "id": "fence-post-9",
+      "collider": {
+        "shape": {
+          "kind": "box",
+          "size": {
+            "x": 0.25,
+            "y": 0.7,
+            "z": 0.25
+          }
+        }
+      },
+      "mesh": {
+        "color": "white",
+        "cornerRadius": 0.06,
+        "family": "wood",
+        "shape": "roundedBox",
+        "size": {
+          "x": 0.25,
+          "y": 0.7,
+          "z": 0.25
+        }
+      },
+      "rigidBody": {
+        "kind": "fixed"
+      },
+      "transform": {
+        "position": {
+          "x": 6,
+          "y": 0.35,
+          "z": -5
+        }
+      }
+    },
+    {
+      "id": "fence-post-10",
+      "collider": {
+        "shape": {
+          "kind": "box",
+          "size": {
+            "x": 0.25,
+            "y": 0.7,
+            "z": 0.25
+          }
+        }
+      },
+      "mesh": {
+        "color": "white",
+        "cornerRadius": 0.06,
+        "family": "wood",
+        "shape": "roundedBox",
+        "size": {
+          "x": 0.25,
+          "y": 0.7,
+          "z": 0.25
+        }
+      },
+      "rigidBody": {
+        "kind": "fixed"
+      },
+      "transform": {
+        "position": {
+          "x": 10,
+          "y": 0.35,
+          "z": -5
+        }
+      }
+    },
+    {
+      "id": "fence-post-11",
+      "collider": {
+        "shape": {
+          "kind": "box",
+          "size": {
+            "x": 0.25,
+            "y": 0.7,
+            "z": 0.25
+          }
+        }
+      },
+      "mesh": {
+        "color": "white",
+        "cornerRadius": 0.06,
+        "family": "wood",
+        "shape": "roundedBox",
+        "size": {
+          "x": 0.25,
+          "y": 0.7,
+          "z": 0.25
+        }
+      },
+      "rigidBody": {
+        "kind": "fixed"
+      },
+      "transform": {
+        "position": {
+          "x": 14,
+          "y": 0.35,
+          "z": -5
+        }
+      }
+    },
+    {
+      "id": "fence-post-12",
+      "collider": {
+        "shape": {
+          "kind": "box",
+          "size": {
+            "x": 0.25,
+            "y": 0.7,
+            "z": 0.25
+          }
+        }
+      },
+      "mesh": {
+        "color": "white",
+        "cornerRadius": 0.06,
+        "family": "wood",
+        "shape": "roundedBox",
+        "size": {
+          "x": 0.25,
+          "y": 0.7,
+          "z": 0.25
+        }
+      },
+      "rigidBody": {
+        "kind": "fixed"
+      },
+      "transform": {
+        "position": {
+          "x": 18,
+          "y": 0.35,
+          "z": -5
+        }
+      }
+    },
+    {
+      "id": "fence-post-13",
+      "collider": {
+        "shape": {
+          "kind": "box",
+          "size": {
+            "x": 0.25,
+            "y": 0.7,
+            "z": 0.25
+          }
+        }
+      },
+      "mesh": {
+        "color": "white",
+        "cornerRadius": 0.06,
+        "family": "wood",
+        "shape": "roundedBox",
+        "size": {
+          "x": 0.25,
+          "y": 0.7,
+          "z": 0.25
+        }
+      },
+      "rigidBody": {
+        "kind": "fixed"
+      },
+      "transform": {
+        "position": {
+          "x": 22,
+          "y": 0.35,
+          "z": -5
+        }
+      }
+    },
+    {
+      "id": "fence-post-14",
+      "collider": {
+        "shape": {
+          "kind": "box",
+          "size": {
+            "x": 0.25,
+            "y": 0.7,
+            "z": 0.25
+          }
+        }
+      },
+      "mesh": {
+        "color": "white",
+        "cornerRadius": 0.06,
+        "family": "wood",
+        "shape": "roundedBox",
+        "size": {
+          "x": 0.25,
+          "y": 0.7,
+          "z": 0.25
+        }
+      },
+      "rigidBody": {
+        "kind": "fixed"
+      },
+      "transform": {
+        "position": {
+          "x": 26,
+          "y": 0.35,
+          "z": -5
+        }
+      }
+    },
+    {
+      "id": "deck-west",
+      "collider": {
+        "shape": {
+          "kind": "box",
+          "size": {
+            "x": 7.5,
+            "y": 1,
+            "z": 6.5
+          }
+        }
+      },
+      "mesh": {
+        "color": "dark-wood",
+        "cornerRadius": 0.06,
+        "family": "wood",
+        "shape": "roundedBox",
+        "size": {
+          "x": 7.5,
+          "y": 1,
+          "z": 6.5
+        }
+      },
+      "rigidBody": {
+        "kind": "fixed"
+      },
+      "transform": {
+        "position": {
+          "x": -27.75,
+          "y": 0.5,
+          "z": -10.25
+        }
+      }
+    },
+    {
+      "id": "ramp-west",
+      "collider": {
+        "shape": {
+          "kind": "box",
+          "size": {
+            "x": 5.356523628183824,
+            "y": 0.4,
+            "z": 3
+          }
+        }
+      },
+      "mesh": {
+        "color": "sunflower",
+        "family": "wood",
+        "shape": "box",
+        "size": {
+          "x": 5.356523628183824,
+          "y": 0.4,
+          "z": 3
+        }
+      },
+      "rigidBody": {
+        "kind": "fixed"
+      },
+      "transform": {
+        "position": {
+          "x": -21.464761553225316,
+          "y": 0.11362966948437264,
+          "z": -10.25
+        },
+        "rotation": {
+          "w": 6.070848880062641e-17,
+          "x": 0.13052619222005157,
+          "y": 0.9914448613738104,
+          "z": 7.992424175358916e-18
+        }
+      }
+    },
+    {
+      "id": "deck-east",
+      "collider": {
+        "shape": {
+          "kind": "box",
+          "size": {
+            "x": 7.5,
+            "y": 1,
+            "z": 6.5
+          }
+        }
+      },
+      "mesh": {
+        "color": "dark-wood",
+        "cornerRadius": 0.06,
+        "family": "wood",
+        "shape": "roundedBox",
+        "size": {
+          "x": 7.5,
+          "y": 1,
+          "z": 6.5
+        }
+      },
+      "rigidBody": {
+        "kind": "fixed"
+      },
+      "transform": {
+        "position": {
+          "x": 27.75,
+          "y": 0.5,
+          "z": -10.25
+        }
+      }
+    },
+    {
+      "id": "ramp-east",
+      "collider": {
+        "shape": {
+          "kind": "box",
+          "size": {
+            "x": 5.356523628183824,
+            "y": 0.4,
+            "z": 3
+          }
+        }
+      },
+      "mesh": {
+        "color": "sunflower",
+        "family": "wood",
+        "shape": "box",
+        "size": {
+          "x": 5.356523628183824,
+          "y": 0.4,
+          "z": 3
+        }
+      },
+      "rigidBody": {
+        "kind": "fixed"
+      },
+      "transform": {
+        "position": {
+          "x": 21.464761553225316,
+          "y": 0.11362966948437264,
+          "z": -10.25
+        },
+        "rotation": {
+          "w": 0.9914448613738104,
+          "x": 0,
+          "y": 0,
+          "z": 0.13052619222005157
+        }
+      }
+    },
+    {
+      "id": "toy-block-1",
+      "collider": {
+        "shape": {
+          "kind": "box",
+          "size": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          }
+        }
+      },
+      "mesh": {
+        "color": "tomato",
+        "cornerRadius": 0.06,
+        "family": "vinyl",
+        "shape": "roundedBox",
+        "size": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "rigidBody": {
+        "kind": "fixed"
+      },
+      "transform": {
+        "position": {
+          "x": -12,
+          "y": 0.5,
+          "z": 6
+        }
+      }
+    },
+    {
+      "id": "toy-block-2",
+      "collider": {
+        "shape": {
+          "kind": "box",
+          "size": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          }
+        }
+      },
+      "mesh": {
+        "color": "sky-blue",
+        "cornerRadius": 0.06,
+        "family": "vinyl",
+        "shape": "roundedBox",
+        "size": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "rigidBody": {
+        "kind": "fixed"
+      },
+      "transform": {
+        "position": {
+          "x": -6,
+          "y": 0.5,
+          "z": -9
+        }
+      }
+    },
+    {
+      "id": "toy-block-3",
+      "collider": {
+        "shape": {
+          "kind": "box",
+          "size": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          }
+        }
+      },
+      "mesh": {
+        "color": "sunflower",
+        "cornerRadius": 0.06,
+        "family": "vinyl",
+        "shape": "roundedBox",
+        "size": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "rigidBody": {
+        "kind": "fixed"
+      },
+      "transform": {
+        "position": {
+          "x": 8,
+          "y": 0.5,
+          "z": 7
+        }
+      }
+    },
+    {
+      "id": "toy-block-4",
+      "collider": {
+        "shape": {
+          "kind": "box",
+          "size": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          }
+        }
+      },
+      "mesh": {
+        "color": "mint",
+        "cornerRadius": 0.06,
+        "family": "vinyl",
+        "shape": "roundedBox",
+        "size": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "rigidBody": {
+        "kind": "fixed"
+      },
+      "transform": {
+        "position": {
+          "x": 14,
+          "y": 0.5,
+          "z": -9
+        }
+      }
+    },
+    {
+      "id": "toy-block-5",
+      "collider": {
+        "shape": {
+          "kind": "box",
+          "size": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          }
+        }
+      },
+      "mesh": {
+        "color": "lavender",
+        "cornerRadius": 0.06,
+        "family": "vinyl",
+        "shape": "roundedBox",
+        "size": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "rigidBody": {
+        "kind": "fixed"
+      },
+      "transform": {
+        "position": {
+          "x": 20,
+          "y": 0.5,
+          "z": 5
+        }
+      }
+    },
+    {
+      "id": "toy-block-6",
+      "collider": {
+        "shape": {
+          "kind": "box",
+          "size": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          }
+        }
+      },
+      "mesh": {
+        "color": "bubblegum",
+        "cornerRadius": 0.06,
+        "family": "vinyl",
+        "shape": "roundedBox",
+        "size": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "rigidBody": {
+        "kind": "fixed"
+      },
+      "transform": {
+        "position": {
+          "x": -20,
+          "y": 0.5,
+          "z": -1
+        }
+      }
+    },
+    {
+      "id": "spawn",
+      "spawnPoint": {
+        "name": "default"
+      },
+      "transform": {
+        "position": {
+          "x": -1.5,
+          "y": 0.5,
+          "z": 3
+        }
+      }
+    },
+    {
+      "id": "spawn-2",
+      "spawnPoint": {
+        "name": "player2"
+      },
+      "transform": {
+        "position": {
+          "x": 1.5,
+          "y": 0.5,
+          "z": 3
+        }
+      }
+    },
+    {
+      "id": "player",
+      "$prefab": "prefab.windup-toy",
+      "respawn": {
+        "belowY": -10,
+        "position": {
+          "x": -1.5,
+          "y": 0.5,
+          "z": 3
+        }
+      },
+      "transform": {
+        "position": {
+          "x": -1.5,
+          "y": 0.5,
+          "z": 3
+        }
+      }
+    },
+    {
+      "id": "camera",
+      "camera": {
+        "follow": "player",
+        "rig": "threeQuarter"
+      },
+      "groupCamera": {
+        "keepInFrame": "push"
+      }
+    },
+    {
+      "id": "light-key",
+      "light": {
+        "intensity": 10,
+        "kind": "point",
+        "range": 60
+      },
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 10,
+          "z": 2
+        }
+      }
+    }
+  ],
+  "name": "coopYard",
+  "settings": {
+    "cameraRig": "threeQuarter",
+    "perspective": "full3d",
+    "style": "diorama"
+  }
+}

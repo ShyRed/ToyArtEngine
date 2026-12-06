@@ -1,6 +1,6 @@
 {
   "format": "toyart-input-recording",
-  "version": 1,
+  "version": 2,
   "tickRate": 60,
   "ticks": 1031,
   "meta": {
