@@ -1,6 +1,6 @@
 # M20 Local Co-op
 
-**Status:** planned · **Depends on:** [M05](m05-ui-layer.md), [M10](m10-authority-actions-saves.md) · **Features:** 7 · [Roadmap](README.md)
+**Status:** in progress · **Depends on:** [M05](m05-ui-layer.md), [M10](m10-authority-actions-saves.md) · **Features:** 7 · [Roadmap](README.md)
 
 ## Goal
 
