@@ -15,7 +15,11 @@ internal sealed partial class Room
 {
     /// <summary>
     /// Seats a reserved guest seat: refused <c>notInRoom</c> when its primary left meanwhile and
-    /// <c>busy</c> during a Level change; otherwise the member, its spawn and <c>LocalPlayerAdded</c>.
+    /// <c>busy</c> while a Level change loads or waits for <c>LevelReady</c>, or while the primary
+    /// member itself has not started on the Level; otherwise the member, its spawn and
+    /// <c>LocalPlayerAdded</c>. A seat that is already a member (a repeated request) is answered again.
+    /// Once the primary started, other members still loading the Level (<c>LevelFlow</c> Started) do
+    /// not hold the seat back: it is placed at once.
     /// </summary>
     private void ApplyAddLocalPlayer(AddLocalPlayerCommand command, long nowMs)
     {
@@ -27,7 +31,13 @@ internal sealed partial class Room
             return;
         }
 
-        if (LevelFlow != LevelFlowPhase.Idle)
+        if (_members.TryGetValue(guest.PlayerId, out var seated) && ReferenceEquals(seated.Player, guest))
+        {
+            SendLocalPlayerAdded(command, seated.NetId);
+            return;
+        }
+
+        if (LevelFlow is LevelFlowPhase.Loading or LevelFlowPhase.Waiting || primaryMember.AwaitingLevelStart)
         {
             RefuseGuestSeat(command, RoomRefusalReason.Busy, "");
             return;
@@ -52,18 +62,22 @@ internal sealed partial class Room
         primaryMember.GuestMembers.Add(member);
         guest.NetId = netId;
         OnMemberJoinedAuthority(member, nowMs); // Places the Player Character: LocalPlayerAdded.spawn carries it.
-        command.Client.Send(new LocalPlayerAdded
-        {
-            RequestId = command.RequestId,
-            Slot = guest.Seat,
-            PlayerId = guest.PlayerId,
-            PlayerNetId = netId,
-            Spawn = _entities[netId].Transform?.ToNet(),
-        });
+        SendLocalPlayerAdded(command, netId);
         OnMemberJoinedGameplay(member, nowMs); // A session-only inventory (no Player Save, ADR 0102).
         OnMemberJoinedPersistence(member, nowMs);
         LocalPlayersLog.SeatJoined(_logger, guest.Seat, primary.PlayerId, Id, guest.PlayerId, netId);
     }
+
+    /// <summary>Answers the request with the seat and where its Player Character stands now.</summary>
+    private void SendLocalPlayerAdded(AddLocalPlayerCommand command, uint netId) =>
+        command.Client.Send(new LocalPlayerAdded
+        {
+            RequestId = command.RequestId,
+            Slot = command.Player.Seat,
+            PlayerId = command.Player.PlayerId,
+            PlayerNetId = netId,
+            Spawn = _entities.TryGetValue(netId, out var character) ? character.Transform?.ToNet() : null,
+        });
 
     private void RefuseGuestSeat(AddLocalPlayerCommand command, RoomRefusalReason reason, string code)
     {

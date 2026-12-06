@@ -20,9 +20,10 @@ internal readonly record struct LocalSeatAnswer(LocalPlayerRefused? Refusal, Toy
 internal sealed partial class RoomManager
 {
     /// <summary>
-    /// Answers <c>AddLocalPlayer</c>: a slot already seated on this connection (or a fifth Player) is
-    /// malformed (TAE8965); a primary Player in no Room is refused <c>notInRoom</c>, a full Room
-    /// <c>full</c> (TAE8964); otherwise the guest seat is reserved (the Room refuses it <c>busy</c> during a Level change).
+    /// Answers <c>AddLocalPlayer</c>: a slot outside 1–3 (or a fifth Player) is malformed (TAE8965); a
+    /// slot this connection already holds is answered again (see <see cref="RepeatAddLocalPlayer"/>); a
+    /// primary Player in no Room is refused <c>notInRoom</c>, a full Room <c>full</c> (TAE8964);
+    /// otherwise the guest seat is reserved (the Room refuses it <c>busy</c> during a Level change).
     /// </summary>
     /// <param name="primary">The connection's primary Player.</param>
     /// <param name="client">The connection.</param>
@@ -43,9 +44,9 @@ internal sealed partial class RoomManager
                 return new(null, ServerErrors.LocalPlayerMalformed($"slot {slot} is not a Local Player slot 1–3"));
             }
 
-            if (primary.GuestAt(slot) is not null)
+            if (primary.GuestAt(slot) is { } held)
             {
-                return new(null, ServerErrors.LocalPlayerMalformed($"slot {slot} is already seated on this connection"));
+                return RepeatAddLocalPlayer(primary, held, client, request);
             }
 
             if (primary.Guests.Count + 1 >= Player.MaxPlayersPerConnection)
@@ -70,6 +71,24 @@ internal sealed partial class RoomManager
             room.Post(new AddLocalPlayerCommand(guest, client, request.RequestId, request.Components));
             return LocalSeatAnswer.Posted;
         }
+    }
+
+    /// <summary>
+    /// A repeated <c>AddLocalPlayer</c> for a slot the connection already holds (the client retried
+    /// after its request timed out, or re-added a seat a resumed Welcome did not list yet): a seat the
+    /// Room applied is answered <c>LocalPlayerAdded</c> again with the new request id at the Room's next
+    /// Tick; a reservation the Room has not applied yet is refused <c>busy</c>, so the client tries again.
+    /// Under the lock.
+    /// </summary>
+    private LocalSeatAnswer RepeatAddLocalPlayer(Player primary, Player held, IRoomClient client, AddLocalPlayer request)
+    {
+        if (held.NetId == 0 || held.Room is not { } room || room.IsClosed)
+        {
+            return new(RefuseSeat(primary, request.RequestId, request.Slot, RoomRefusalReason.Busy, ""), null);
+        }
+
+        room.Post(new AddLocalPlayerCommand(held, client, request.RequestId, request.Components));
+        return LocalSeatAnswer.Posted;
     }
 
     /// <summary>Answers <c>RemoveLocalPlayer</c>: releases the slot's guest seat now; the Room removes its member at the next Tick. An unseated slot is ignored (the client may race a removal).</summary>

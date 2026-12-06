@@ -61,7 +61,7 @@ public sealed class LocalPlayerSeatTests
     }
 
     [Fact]
-    public async Task ASlotAlreadySeatedIsMalformedAndAPlayerInNoRoomIsRefused()
+    public async Task ABadSlotIsMalformedAndAPlayerInNoRoomIsRefused()
     {
         await using var kit = new RoomTestKit();
         var (a, ca) = kit.Connect();
@@ -69,13 +69,13 @@ public sealed class LocalPlayerSeatTests
         var outside = kit.AddLocalPlayer(a, ca, slot: 1, requestId: 3);
         var (room, _) = kit.QuickJoin(a, ca);
         kit.AddLocalPlayer(a, ca, slot: 1);
-        var twice = kit.AddLocalPlayer(a, ca, slot: 1);
         var badSlot = kit.AddLocalPlayer(a, ca, slot: 4);
+        var primarySlot = kit.AddLocalPlayer(a, ca, slot: 0);
         room.Tick(1050);
 
         Assert.Equal((3u, RoomRefusalReason.NotInRoom), (outside.Refusal!.RequestId, outside.Refusal.Reason));
-        Assert.Equal("TAE8965", twice.Malformed!.Code);
         Assert.Equal("TAE8965", badSlot.Malformed!.Code);
+        Assert.Equal("TAE8965", primarySlot.Malformed!.Code);
         Assert.Single(ca.Messages.OfType<LocalPlayerAdded>());
     }
 
@@ -258,7 +258,7 @@ public sealed class LocalPlayerSeatTests
     }
 
     [Fact]
-    public async Task OverTheWireASecondAddOfOneSlotClosesTheConnectionWithTae8965()
+    public async Task OverTheWireASecondAddOfOneSlotIsAnsweredWithTheSameSeat()
     {
         await using var app = await EngineApp.StartAsync();
         var (a, _) = await RealtimeTestClient.ConnectGuestAsync(app);
@@ -266,11 +266,12 @@ public sealed class LocalPlayerSeatTests
         await a.QuickJoinAsync();
 
         await a.SendAsync(new AddLocalPlayer { RequestId = 1, Slot = 2, Components = [] });
-        await a.ExpectAsync<LocalPlayerAdded>();
+        var first = await a.ExpectAsync<LocalPlayerAdded>();
         await a.SendAsync(new AddLocalPlayer { RequestId = 2, Slot = 2, Components = [] });
-        var disconnect = await a.ExpectAsync<Disconnect>();
+        var again = await a.ExpectAsync<LocalPlayerAdded>(added => added.RequestId == 2);
 
-        Assert.Equal((DisconnectReason.MalformedMessage, "TAE8965"), (disconnect.Reason, disconnect.Code));
+        Assert.Equal((2, first.PlayerId, first.PlayerNetId), (again.Slot, again.PlayerId, again.PlayerNetId));
+        Assert.DoesNotContain(a.Received, message => message is Disconnect);
     }
 
     [Fact]

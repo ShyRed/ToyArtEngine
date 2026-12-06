@@ -3127,8 +3127,8 @@ problems with the setting are [TAE7312](#tae7312). Codes are never renumbered or
 
 - Level: warning (the connection is closed with `Disconnect{ malformedMessage }`)
 - Factory: `ServerErrors.LocalPlayerMalformed` in `ToyArtEngine.Server`
-- Raised by: `AddLocalPlayer` for a slot already seated on this connection, or that would bring a connection above 4 Players. A slot outside 1–3 fails decoding first (TAE8905), and so does a `playerId` that is not a Player of the connection on `OwnedUpdate`, `GameAction`, `EntityMessage`, `RequestOwnership` or `ReleaseOwnership`
-- Fix: send `AddLocalPlayer` once per joined slot and `RemoveLocalPlayer` when it leaves; the engine's `game.room` does this for Local Players.
+- Raised by: `AddLocalPlayer` through the direct `RoomManager` API for a slot outside 1–3, or one that would bring a connection above 4 Players. A repeated request for a slot the connection already holds is not malformed: it is answered `LocalPlayerAdded` again, or refused `busy` while the seat is still being placed. Over the wire, a slot outside 1–3 fails decoding first (TAE8905), and so does a `playerId` that is not a Player of the connection on `OwnedUpdate`, `GameAction`, `EntityMessage`, `RequestOwnership` or `ReleaseOwnership`
+- Fix: send `AddLocalPlayer` only for slots 1–3 and `RemoveLocalPlayer` when a slot leaves; the engine's `game.room` does this for Local Players.
 
 <a id="tae9001"></a>
 
