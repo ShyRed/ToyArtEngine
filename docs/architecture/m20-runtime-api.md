@@ -1098,6 +1098,25 @@ message(43, "RemoveLocalPlayer", "A Local Player left.", "toServer", {
 - Implementation note (C): an `AddLocalPlayer` with a slot outside 1..3 fails schema validation at
   decode, so the connection closes with TAE8905; TAE8965 covers a slot already seated, a 5th Player,
   and a bad slot passed through the direct `RoomManager` API.
+- Implementation note (review fix): a repeated `AddLocalPlayer` for a slot the connection already
+  holds is no longer malformed: a seat the Room applied is answered `LocalPlayerAdded` again (same
+  `playerId` and `playerNetId`, the new `requestId`, the Character's current transform as `spawn`),
+  a reservation not applied yet is refused `busy`. TAE8965 is left for a slot outside 1–3 through
+  the direct `RoomManager` API and a fifth Player. A client `add` that times out (TAE8104) sends
+  `RemoveLocalPlayer` for the slot so the server gives back a reservation it may still hold; a late
+  `LocalPlayerAdded` nobody waits for is given back only when no newer request for the slot waits.
+- Implementation note (review fix): `busy` is answered only while the Level change loads or waits
+  for `LevelReady` (`LevelFlow` Loading or Waiting) or while the primary member itself has not
+  started on the Level. In `LevelFlow` Started with a started primary (other members still
+  loading), the guest seat is placed at once and is not marked as awaiting `LevelStart`.
+- Implementation note (review fix): a guest seat removed with `localPlayers.remove` takes every
+  Entity it owned with it on the client: `ownsNetId`/`ownerOf` forget them, and replication turns
+  their owned records into remote copies (owner 0) held until a Snapshot or `OwnershipChanged`
+  names the new Owner; `OwnedUpdate` never carries a Player id that is no longer a seat of the
+  connection (the server closes with TAE8905 for one).
+- Implementation note (review fix): `game.room.releaseOwnership(entity)` without `options.player`
+  releases as the Local Player that owns the Entity (`RealtimeClient.ownerOf`), else as chosen for
+  `requestOwnership`; a denied release is logged at info (with its code) and still resolves.
 - Implementation note (C): while a Level change runs, the Room refuses a guest seat with `busy` (an
   existing `RoomRefusalReason`). A Level change removes every guest seat without a per-seat message:
   the client sees `LevelChange`, and the glue seats its Local Players again after `LevelStart`.
@@ -1305,7 +1324,7 @@ The template project gets `localPlayers: { max: 2 }` commented out with a pointe
 | TAE9030 | engine  | Invalid local co-op option     | `localPlayers` option out of range or of the wrong type                                 |
 | TAE8007 | net     | Local Player seat refused      | `LocalPlayerRefused` received (info)                                                    |
 | TAE8964 | server  | Room full for a Local Player   | `AddLocalPlayer` refused `full` (info)                                                  |
-| TAE8965 | server  | Malformed Local Player request | bad slot, slot already seated, more than 4 Players on one connection                    |
+| TAE8965 | server  | Malformed Local Player request | bad slot, more than 4 Players on one connection (a repeated slot is answered again)     |
 
 TAE3006 and TAE3007 gain the v2 recording cases (§7). Each code gets its `docs/errors.md` entry
 and catalog text.

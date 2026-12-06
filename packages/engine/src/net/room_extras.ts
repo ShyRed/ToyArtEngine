@@ -61,7 +61,11 @@ export interface GameRoomExtras {
    * else slot 0.
    */
   requestOwnership(entity: EntityId, options?: LocalPlayerOptions): Promise<boolean>;
-  /** Gives an owned Entity back to its default authority (as the Local Player chosen like requestOwnership). */
+  /**
+   * Gives an owned Entity back to its default authority. It releases as `options.player`, else as
+   * the Local Player that owns the Entity now (`RealtimeClient.ownerOf`), else as the one chosen
+   * like requestOwnership. A release the server denies is logged at info and resolves too.
+   */
   releaseOwnership(entity: EntityId, options?: LocalPlayerOptions): Promise<void>;
   /**
    * Sends an Entity message to the Entity's Owner (delivered locally when this client owns it),

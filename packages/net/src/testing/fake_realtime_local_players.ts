@@ -59,7 +59,8 @@ export class FakeGuestSeats {
 
   /**
    * Answers `AddLocalPlayer`: `LocalPlayerRefused` (`notInRoom`, `full`, `busy`), or the seat's
-   * `LocalPlayerAdded`; null for a malformed request (slot outside 1–3 or already seated).
+   * `LocalPlayerAdded`; a slot already seated is answered with its seat again (the real server
+   * does the same for a repeated request); null for a malformed request (slot outside 1–3).
    */
   add(
     primary: FakePlayer,
@@ -69,7 +70,15 @@ export class FakeGuestSeats {
   ): ToClientMessage | null {
     const { requestId, slot } = request;
     const seats = this.#byPrimary.get(primary.playerId) ?? new Map<number, GuestSeat>();
-    if (slot < 1 || slot > 3 || seats.has(slot)) return null;
+    if (slot < 1 || slot > 3) return null;
+    const seated = seats.get(slot);
+    if (seated !== undefined) {
+      const { playerId, netId } = seated.player;
+      return {
+        type: "LocalPlayerAdded",
+        data: { requestId, slot, playerId, playerNetId: netId, spawn: null },
+      };
+    }
     const room = primary.room;
     const refuse = (reason: "notInRoom" | "full" | "busy"): ToClientMessage => ({
       type: "LocalPlayerRefused",

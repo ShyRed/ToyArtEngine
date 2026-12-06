@@ -312,9 +312,16 @@ export class RealtimeGameplay {
     this.#ownershipRequests.rejectAll(error);
   }
 
-  /** Forgets the Player Character record of a guest seat that was given back (`localPlayers.remove`). */
-  forgetGuestCharacter(netId: number): void {
-    if (this.#guestCharacters.delete(netId)) this.#owned.delete(netId);
+  /**
+   * Forgets a guest seat that was given back (`localPlayers.remove`): its Player Character record
+   * and every Entity it owned. The server releases those, and nothing may act for the seat's
+   * Player id any more (TAE8905).
+   */
+  forgetGuestSeat(playerNetId: number, playerId: number): void {
+    this.#guestCharacters.delete(playerNetId);
+    for (const [netId, owner] of [...this.#owned]) {
+      if (owner === playerId || netId === playerNetId) this.#owned.delete(netId);
+    }
   }
 
   #forgetRoom(): void {

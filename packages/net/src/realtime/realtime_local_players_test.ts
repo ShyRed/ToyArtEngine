@@ -10,6 +10,7 @@ import { assert, assertEquals, assertRejects } from "@std/assert";
 import { captureLogs, ToyArtError } from "@toyart/core";
 import { createFakeRealtimeRig } from "../testing/fake_realtime_rig.ts";
 import { TestCollect } from "../testing/fake_game_protocol.ts";
+import { FakeRealtimeClient } from "../replication/testing_fake_client.ts";
 
 const LEVEL = "level.tabletop";
 
@@ -136,4 +137,22 @@ Deno.test("a resume re-binds the guest seats from Welcome.localPlayers", async (
   assertEquals(rebound?.spawn, null);
   assert(realtime.ownsNetId(seated.playerNetId));
   realtime.close();
+});
+
+Deno.test("an add that times out gives the slot back; a late answer is not removed under a retry", async () => {
+  const client = new FakeRealtimeClient();
+  client.enterRoom(3, 7);
+  const failed = assertRejects(() => client.localPlayers.add(1), ToyArtError);
+  client.advanceTimers(10_000);
+  assertEquals((await failed).code, "TAE8104");
+  assertEquals(client.sentOf("RemoveLocalPlayer"), [{ slot: 1 }], "the reservation is given back");
+
+  const retry = client.localPlayers.add(1);
+  const [first, second] = client.sentOf("AddLocalPlayer");
+  const answer = { slot: 1, playerId: 5, playerNetId: 9, spawn: null };
+  client.deliver("LocalPlayerAdded", { requestId: first.requestId, ...answer });
+  assertEquals(client.sentOf("RemoveLocalPlayer").length, 1, "the retry still waits for the slot");
+  client.deliver("LocalPlayerAdded", { requestId: second.requestId, ...answer });
+  assertEquals((await retry).playerId, 5);
+  assertEquals(client.sentOf("RemoveLocalPlayer").length, 1);
 });

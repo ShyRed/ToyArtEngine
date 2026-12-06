@@ -1,8 +1,9 @@
 /**
  * Guest seats of the realtime client (M20 contract §11.5, ADR 0102): Local Players 1–3 of this
  * connection join its Room as Players of their own. `add(slot)` sends `AddLocalPlayer` and waits
- * for `LocalPlayerAdded` (the seat) or `LocalPlayerRefused` (TAE8007, logged at info); `remove`
- * sends `RemoveLocalPlayer`. The server removes every guest seat when the Room is left or changed
+ * for `LocalPlayerAdded` (the seat) or `LocalPlayerRefused` (TAE8007, logged at info); an `add`
+ * that times out (TAE8104) sends `RemoveLocalPlayer` for the slot, so the server gives back a
+ * reservation it may still hold before the caller tries again; `remove` sends `RemoveLocalPlayer`. The server removes every guest seat when the Room is left or changed
  * and when the Level changes, so the seats are forgotten on `RoomJoined`, `RoomLeft`,
  * `LevelChange` and a Welcome that did not resume; a resumed Welcome re-binds the seats it lists
  * (`Welcome.localPlayers`). The engine's `game.room` glue seats its Local Players again after
@@ -133,6 +134,11 @@ export class RealtimeLocalPlayersImpl implements RealtimeLocalPlayers {
     return new Promise<LocalPlayerSeatInfo>((resolve, reject) => {
       const timer = this.#context.timers.setTimeout(() => {
         this.#pending.delete(slot);
+        // The server may still hold a reservation for the slot: give it back, so a retry finds
+        // the slot free instead of being refused `busy` (or answered with a seat nobody waits for).
+        if (this.#context.status() === "connected" && !this.#seats.has(slot)) {
+          this.#context.send({ type: "RemoveLocalPlayer", data: { slot } });
+        }
         reject(realtimeErrors.roomRequestFailed({
           request: "localPlayers.add",
           reason: "timeout",
@@ -209,9 +215,12 @@ export class RealtimeLocalPlayersImpl implements RealtimeLocalPlayers {
     const pending = this.#pending.get(added.slot);
     if (pending === undefined || pending.requestId !== added.requestId) {
       // Nobody waits (it timed out or the Room changed): the server holds a seat the game does
-      // not use, so give it back.
+      // not use, so give it back. A newer request for the slot is answered with that seat again.
       this.#log.debug(`LocalPlayerAdded for slot ${added.slot} nobody waits for; removing it`);
-      if (this.#context.status() === "connected" && !this.#seats.has(added.slot)) {
+      if (
+        this.#context.status() === "connected" && !this.#seats.has(added.slot) &&
+        pending === undefined
+      ) {
         this.#context.send({ type: "RemoveLocalPlayer", data: { slot: added.slot } });
       }
       return;

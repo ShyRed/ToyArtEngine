@@ -173,6 +173,8 @@ export function sendOwnedUpdate(
   };
   /** Adds a record to its Player's update; false when that update is full. */
   const add = (record: OwnedRecord): boolean => {
+    // A guest seat removed since the last receive: its Player id would close the connection.
+    if (client.localPlayers.slotOf(record.ownerPlayerId) === null) return true;
     const update = updateOf(record.ownerPlayerId);
     if (update.entities.length >= MAX_OWNED_PER_UPDATE) return false;
     if (update.entities.length > 0) {

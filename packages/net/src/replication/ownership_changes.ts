@@ -209,6 +209,20 @@ export function loseOwnership(
   return remote;
 }
 
+/**
+ * Gives up every owned record whose Owner is no longer one of this connection's Players (a guest
+ * seat was removed, M20 §11.5): the server released those Entities with the seat, so each becomes
+ * a remote copy held at its current pose until a Snapshot or `OwnershipChanged` names the new
+ * Owner (a Level Entity) or despawns it. Nothing is sent for that Player id again (TAE8905).
+ */
+export function releaseVanishedOwners(world: World, state: ReplicationState): void {
+  const client = state.options.client;
+  if (client.room === null || state.ownedOthers.length === 0) return;
+  for (const record of [...state.ownedOthers]) {
+    if (!isConnectionPlayer(client, record.ownerPlayerId)) loseOwnership(world, state, record, 0);
+  }
+}
+
 /** An owned record moved to another of this connection's Players: its updates go with that Player's. */
 function setOwnedOwner(world: World, owned: OwnedRecord, ownerPlayerId: number): void {
   owned.ownerPlayerId = ownerPlayerId;

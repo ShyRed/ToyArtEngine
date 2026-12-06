@@ -266,6 +266,6 @@ server see the Guest Seat's own Player id.
 | TAE9030 | A `localPlayers` option out of range or of the wrong type                           |
 | TAE8007 | A Guest Seat was refused, or a slot without a seat acted in the Room (info)         |
 | TAE8964 | Server: the Room was full for a Local Player (info)                                 |
-| TAE8965 | Server: a malformed Local Player request (bad slot, seated twice, more than four)   |
+| TAE8965 | Server: a malformed Local Player request (bad slot, more than four)                 |
 
 Details and fixes: [errors.md](errors.md).

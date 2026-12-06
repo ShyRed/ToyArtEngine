@@ -150,3 +150,53 @@ Deno.test("an Entity granted to a guest seat is sent with that seat's update", a
     game.dispose();
   }
 });
+
+Deno.test("a removed guest seat's owned Entity is held remote and never sent for its Player id", async () => {
+  const { game } = await coopGame();
+  try {
+    const { client, world } = game;
+    const crate = spawnNetworked(world, "crate-1", 3);
+    await client.seatLocalPlayer(1, GUEST, GUEST_NET_ID);
+    client.deliver(
+      "Snapshot",
+      testSnapshot({
+        full: true,
+        spawns: [testSpawn({ netId: 20, ownerPlayerId: 2, stableId: "crate-1" })],
+      }),
+    );
+    game.simulation.step(1);
+    client.deliver("OwnershipChanged", {
+      requestId: 0,
+      netId: 20,
+      ownerPlayerId: GUEST,
+      granted: true,
+      reason: "requested",
+      code: "",
+      state: {
+        transform: netTransformAt({ x: 3, y: 0.5, z: 0 }),
+        velocity: { x: 0, y: 0, z: 0 },
+        components: [],
+      },
+    });
+    game.simulation.step(3);
+    assert(client.ownsNetId(20));
+
+    client.localPlayers.remove(1);
+    client.sent.length = 0;
+    game.simulation.step(5);
+
+    const updates = client.ownedUpdates();
+    assert(updates.length > 0, "the primary Player still sends");
+    assertEquals(updates.filter((update) => update.playerId === GUEST), []);
+    assertEquals(updates.flatMap((update) => update.entities.map((entity) => entity.netId)), [
+      MY_NET_ID,
+    ]);
+    assertEquals(client.ownsNetId(20), false);
+    assertEquals(client.ownerOf(20), null);
+    const components = componentsOf(world, crate);
+    assertEquals((components.netEntity as { owner: number }).owner, 0);
+    assert(components.netRemote !== undefined, "held as a remote copy");
+  } finally {
+    game.dispose();
+  }
+});

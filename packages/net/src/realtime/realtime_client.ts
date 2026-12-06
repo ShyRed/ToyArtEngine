@@ -155,7 +155,7 @@ class RealtimeClientImpl implements RealtimeClient {
       room: () => this.#room,
       declared: () => this.#rooms.declared,
       send: (message) => this.send(message),
-      seatRemoved: (seat) => this.#gameplay.forgetGuestCharacter(seat.playerNetId),
+      seatRemoved: (seat) => this.#gameplay.forgetGuestSeat(seat.playerNetId, seat.playerId),
     });
     this.#gameplay = new RealtimeGameplay({
       timers: this.#timers,
