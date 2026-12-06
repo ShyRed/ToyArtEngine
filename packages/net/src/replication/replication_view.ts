@@ -26,14 +26,13 @@ function createView(world: World, state: ReplicationState): ReplicationView {
     },
     entities(): readonly ReplicatedEntityInfo[] {
       const result: ReplicatedEntityInfo[] = [];
-      const me = state.options.client.room?.playerId ?? 0;
       for (const netId of state.ownedNetIds) {
         const owned = state.owned.get(netId)!;
         const live = owned.entity === null ? undefined : world.get(owned.entity);
         const transform = live?.transform;
         result.push({
           netId: owned.netId,
-          owner: me,
+          owner: owned.ownerPlayerId,
           remote: false,
           stableId: owned.stableId,
           entity: live === undefined ? null : live.id,

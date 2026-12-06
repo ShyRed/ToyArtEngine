@@ -1864,6 +1864,15 @@ problems with the setting are [TAE7312](#tae7312). Codes are never renumbered or
 - Factory: `netErrors.invalidServerUrl` in `@toyart/net`
 - Raised by: `serverUrl` is not an absolute http(s) URL, or there is no page origin; pass `createGame({ serverUrl })`
 
+<a id="tae8007"></a>
+
+## TAE8007 Local Player seat refused
+
+- Level: info (logged; `client.localPlayers.add` rejects with it)
+- Factory: `netErrors.localPlayerRefused` in `@toyart/net`
+- Raised by: `LocalPlayerRefused` from the server (`reason` `full`, `notInRoom` or `busy`; the server logs TAE8964 for `full`), and Game Actions, Entity messages or ownership requests made for a Local Player slot that has no seat (`reason: "notSeated"`)
+- Fix: `game.room` lets the Local Player leave again and shows `coop.roomFull` or `coop.notInRoom`; play with fewer Local Players in that Room or join one with free seats.
+
 <a id="tae8101"></a>
 
 ## TAE8101 Realtime connection failed

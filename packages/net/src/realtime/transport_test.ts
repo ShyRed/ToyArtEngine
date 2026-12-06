@@ -211,6 +211,28 @@ Deno.test("on() handlers get the decoded data; a throwing handler does not stop 
   realtime.close();
 });
 
+Deno.test("under backpressure only OwnedUpdates of one Player are merged (M20 guest seats)", async () => {
+  const rig = createFakeRealtimeRig();
+  const realtime = await rig.connected();
+  await rig.clock.advance(1000);
+  const socket = rig.server.sockets[0];
+  socket.bufferedAmount = BACKPRESSURE_BYTES + 1;
+  const send = (clientSeq: number, playerId: number) =>
+    realtime.send({ type: "OwnedUpdate", data: { clientSeq, playerId, entities: [] } });
+  send(1, 1);
+  send(2, 5);
+  send(3, 1);
+  send(4, 5);
+  const sentBefore = socket.sent.length;
+  socket.bufferedAmount = 0;
+  await rig.clock.advance(50);
+  const sent = socket.sent.slice(sentBefore).map((frame) =>
+    decodeMessage(frame as Uint8Array).data as OwnedUpdate
+  );
+  assertEquals(sent.map((update) => [update.playerId, update.clientSeq]), [[1, 3], [5, 4]]);
+  realtime.close();
+});
+
 Deno.test("utf8Length counts UTF-8 bytes", () => {
   for (const text of ["", "toy", "toy-ä✓", "😀x"]) {
     assertEquals(utf8Length(text), new TextEncoder().encode(text).byteLength);

@@ -25,6 +25,11 @@ export interface ReplicationOptions {
   readonly replicate: readonly string[];
   /** The local Player Character, or null (engine: the Entity with `playerInput` and `transform`). */
   readonly findPlayerCharacter: (world: World) => EntityId | null;
+  /**
+   * M20 §11.5: the Player Character of Local Player `slot` (1–3), or null. Each one whose slot has
+   * a guest seat (`client.localPlayers`) is replicated as owned by that seat. Default: none.
+   */
+  readonly findLocalPlayerCharacter?: (world: World, slot: number) => EntityId | null;
   /** The current Level key ("" when none). */
   readonly currentLevel: (world: World) => string;
   /** Prefab reported for the Player Character: its `prefabInstance.prefab`, else this, else "". */

@@ -199,12 +199,17 @@ export class RealtimeTransport {
     }
   }
 
-  /** Removes the queued OwnedUpdates and returns `newest` with their deltas merged in. */
+  /**
+   * Removes the queued OwnedUpdates of `newest`'s Player and returns `newest` with their deltas
+   * merged in. Updates of the connection's other Players (guest seats, M20 §11.5) stay queued: an
+   * update speaks for one Player.
+   */
   #coalesceOwnedUpdates(newest: OwnedUpdate): OwnedUpdate {
     let merged: OwnedUpdate | null = null;
     for (let i = 0; i < this.#outgoing.length; i++) {
       const entry = this.#outgoing[i];
       if (entry.message.type !== "OwnedUpdate") continue;
+      if (entry.message.data.playerId !== newest.playerId) continue;
       merged = merged === null ? entry.message.data : mergeOwnedUpdates(merged, entry.message.data);
       this.#outgoing.splice(i, 1);
       i -= 1;

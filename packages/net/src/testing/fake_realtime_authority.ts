@@ -48,6 +48,8 @@ export interface FakeAuthorityContext {
   connected(playerId: number): boolean;
   /** The server Tick of a Room (for event and delivery stamps). */
   serverTick(room: FakeRoom): number;
+  /** M20: called first in `changeLevel` (the fake server removes the Room's guest seats). */
+  beforeLevelChange?(room: FakeRoom): void;
 }
 
 /** The Game error of an unknown Game Action (TAE8919). */
@@ -149,6 +151,7 @@ export class FakeAuthority {
     reason: LevelChangeReason = "change",
     networked: readonly Parameters<FakeRoom["spawn"]>[0][] = [],
   ): number {
+    this.#context.beforeLevelChange?.(room);
     for (const entity of [...room.entities.values()]) {
       if (entity.networked !== null || room.members.some((m) => m.netId === entity.netId)) {
         if (entity.networked !== null) room.despawn(entity.netId);

@@ -23,7 +23,8 @@ export type RoomRequestKind =
   | "leaveRoom"
   | "requestOwnership"
   | "releaseOwnership"
-  | "callAction";
+  | "callAction"
+  | "localPlayers.add";
 
 /** The answer messages a request can resolve with. */
 export type RoomAnswerType = "RoomList" | "RoomJoined" | "RoomLeft" | "OwnershipChanged";

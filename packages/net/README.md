@@ -206,6 +206,40 @@ built-in Game Actions `EditKitPiece` (112) and `EditTerrain` (113). Guide:
   op and re-requests the Chunk `full` with its known seq. `ChunkEdits{reset}` clears the layer
   first. Rooms on Levels keep the M10 `EditOps{full}` path.
 
+## Guest seats of Local Players (M20)
+
+Protocol version 5 adds `AddLocalPlayer` / `RemoveLocalPlayer` (client), `LocalPlayerAdded` /
+`LocalPlayerRefused` (server), `Welcome.localPlayers`, a `playerId` on `GameAction`,
+`EntityMessage`, `RequestOwnership` and `ReleaseOwnership` (0 = the primary Player) and the Room
+refusal reason `notInRoom`. Local Players 1–3 join the Room as guest seats of this connection
+(ADR 0102): Players of their own with a Player id and Player Character record, sharing the
+connection, Account and lifetime, without a Save.
+
+```ts
+const seat = await realtime.localPlayers.add(1); // { slot, playerId, playerNetId, spawn }
+await realtime.callAction(OpenChest, { chest: "chest-1" }, { player: 1 }); // as Local Player 2
+await realtime.requestOwnership(netId, { player: 1 });
+realtime.localPlayers.remove(1);
+```
+
+- `client.localPlayers` (`RealtimeLocalPlayers`): `seats` by slot, `pendingSlots`,
+  `playerIdOf(slot)` (slot 0 = `room.playerId`), `slotOf(playerId)`, `isCharacterNetId(netId)`,
+  `add(slot, components?)`, `remove(slot)`, `onChange(listener)`. `add` resolves with the seat,
+  rejects with TAE8007 (`LocalPlayerRefused`: `full`, `notInRoom`, `busy`; logged at info), TAE8104
+  `timeout` or TAE8111. Seats are forgotten on `RoomJoined`, `RoomLeft` and `LevelChange` (the
+  server removed them: seat them again after `RoomJoined` and `LevelStart`); a resumed Welcome
+  re-binds the seats it lists (`spawn: null`).
+- `{ player: slot }` on `callAction`, `sendEntityMessage`, `requestOwnership` and
+  `releaseOwnership` fills `playerId`; a slot without a seat throws or rejects with TAE8007
+  `notSeated`. `ownsNetId` covers every Player of the connection; `ownerOf(netId)` names which.
+- Replication: `findLocalPlayerCharacter(world, slot)` finds a seated slot's Character, which gets
+  `netEntity { netId: playerNetId, owner: playerId }`, is placed at `LocalPlayerAdded.spawn` once
+  and travels in its own Player's `OwnedUpdate` (one per Player per send, each with its
+  `playerId`); Entities granted to a guest seat go in that seat's update. The transport merges
+  queued OwnedUpdates under backpressure only within one Player.
+- The fake realtime server seats guests too (`fake_realtime_local_players.ts`), without Snapshots
+  or Level flow of their own.
+
 ## Errors
 
 | Code    | Name                    | Level | Meaning                                                                                                    |
@@ -216,6 +250,7 @@ built-in Game Actions `EditKitPiece` (112) and `EditTerrain` (113). Guide:
 | TAE8004 | accountSettingsRejected | warn  | The Account's settings document could not be used (logged by `@toyart/engine`; local settings stay).       |
 | TAE8005 | sessionEnded            | warn  | A refresh was rejected with TAE8608 (expired, revoked or reused token); the client signed out locally.     |
 | TAE8006 | invalidServerUrl        | error | `serverUrl` is not an absolute http(s) URL, or there is no page origin.                                    |
+| TAE8007 | localPlayerRefused      | info  | M20: `LocalPlayerRefused` for a guest seat, or a Local Player slot without a seat acted in the Room.       |
 
 The realtime codes TAE8101–TAE8118 are in `realtimeErrors` (`src/realtime/realtime_errors.ts`)
 and `docs/errors.md`.
