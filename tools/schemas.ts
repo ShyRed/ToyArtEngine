@@ -8,9 +8,11 @@
  *   `schemas/settings.schema.json` (Local Settings, never an Asset; M05 §10.1, §9.2, §13.1)
  * - `schemas/components/<name>.schema.json`, one per engine Component
  * - `schemas/recipe.schema.json` (the procgen Plugin's `recipe` format, M11 §6.1)
+ * - `schemas/dialogue|world-transformation.schema.json` (the Gameplay Kit's formats, M16 §13.1, §15.1)
  * - `<project contentDir>/schemas/level.schema.json` and `prefab.schema.json` for every Project
  *   `findProjects()` returns: engine and project Components, every Component inlined under `$defs`,
- *   so the files stay valid outside the repository; plus `recipe.schema.json` (M11 §14.3).
+ *   so the files stay valid outside the repository; plus `recipe.schema.json` (M11 §14.3) and the
+ *   two kit format schemas.
  *
  * Usage:
  * - `deno task codegen` (or `deno task schemas`)   regenerate
@@ -25,6 +27,7 @@ import { animationGraphJsonSchema } from "@toyart/animation";
 import { type DocumentFormat, formatDocument } from "@toyart/assets";
 import { fieldsJsonSchema, type RegistryView } from "@toyart/core";
 import { createGame, type HeadlessGame, settingsFormat } from "@toyart/engine";
+import { dialogueFormat, worldTransformationFormat } from "@toyart/engine/kit";
 import { installGenerators, recipeJsonSchema } from "@toyart/procgen/generators";
 import { stylePresetFields } from "@toyart/style";
 import {
@@ -53,6 +56,7 @@ export const FORMAT_SCHEMA_FILES: Readonly<Record<string, string>> = {
   animationGraph: "animation-graph.schema.json",
   assetManifest: "asset-manifest.schema.json",
   assetSidecar: "asset-sidecar.schema.json",
+  dialogue: "dialogue.schema.json",
   glyphSet: "glyph-set.schema.json",
   level: "level.schema.json",
   prefab: "prefab.schema.json",
@@ -60,7 +64,17 @@ export const FORMAT_SCHEMA_FILES: Readonly<Record<string, string>> = {
   settings: "settings.schema.json",
   stringTable: "string-table.schema.json",
   worldDump: "world-dump.schema.json",
+  worldTransformation: "world-transformation.schema.json",
 };
+
+/**
+ * The Gameplay Kit's document formats (M16 §13.1, §15.1). The kit is an opt-in entry, so the schema
+ * Game registers them itself; Projects get them in `content/schemas/` too.
+ */
+const KIT_FORMATS: readonly DocumentFormat<unknown>[] = [
+  dialogueFormat as DocumentFormat<unknown>,
+  worldTransformationFormat as DocumentFormat<unknown>,
+];
 
 /** Component schemas relative to a schema in `schemas/`. */
 const COMPONENT_BASE = "components/";
@@ -161,6 +175,16 @@ export function projectSchemaFiles(project: FoundProject): GeneratedFile[] {
         url: new URL(FORMAT_SCHEMA_FILES.recipe, dir),
         text: schemaText(recipeJsonSchema()),
       },
+      ...KIT_FORMATS.map((format) => ({
+        url: new URL(FORMAT_SCHEMA_FILES[format.type], dir),
+        text: schemaText(
+          documentFormatSchema(
+            format,
+            { registry: game.registry, componentSchemaBase: INLINE_BASE },
+            FORMAT_SCHEMA_FILES[format.type],
+          ),
+        ),
+      })),
     ];
   } finally {
     game.stop();
@@ -173,6 +197,9 @@ export async function generateSchemaFiles(root: URL = REPOSITORY_ROOT): Promise<
   let files: GeneratedFile[];
   try {
     installGenerators(game.world); // registers the recipe document format (M11 §2)
+    for (const format of KIT_FORMATS) {
+      if (!game.assets.formats.has(format.type)) game.assets.formats.register(format);
+    }
     files = engineSchemaFiles(game, root);
   } finally {
     game.stop();

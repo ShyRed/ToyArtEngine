@@ -8,34 +8,13 @@
  */
 
 import { assert, assertEquals } from "@std/assert";
-import { definePlugin, defineResource } from "@toyart/core";
 import { GameActionError } from "@toyart/net";
+import { createItemsPlugin } from "../items/items_plugin.ts";
 import { kitPlugins } from "../kit_plugin.ts";
 import { capture, enterTrigger, goOnline, kitGame, settle } from "../combat/kit_test_support.ts";
 
-/** A stand-in for the items feature's offline tally (`addLocal`). */
-function tallyPlugin(tally: Map<string, number>) {
-  return definePlugin({
-    name: "kitTestTally",
-    doc: "A kitItems stand-in recording addLocal.",
-    resources: [
-      defineResource("kitItems", {
-        doc: "Test tally.",
-        create: () => ({
-          count: (item: string) => tally.get(item) ?? 0,
-          version: 0,
-          onChange: () => () => {},
-          addLocal: (item: string, count: number) =>
-            tally.set(item, (tally.get(item) ?? 0) + count),
-        }),
-      }),
-    ],
-  });
-}
-
 Deno.test("offline, touching a collectible collects it: tally, event, burst, despawn", () => {
-  const tally = new Map<string, number>();
-  const game = kitGame([kitPlugins.pickups(), tallyPlugin(tally)]);
+  const game = kitGame([kitPlugins.pickups(), createItemsPlugin()]);
   try {
     const world = game.world;
     const hero = world.spawn({ transform: {}, playerInput: {} });
@@ -54,12 +33,12 @@ Deno.test("offline, touching a collectible collects it: tally, event, burst, des
     assertEquals(collected.poll(), [
       { entity: coin.id, actor: hero.id, item: "coin", count: 2, confirmed: true },
     ]);
-    assertEquals(tally.get("coin"), 2);
+    assertEquals(world.resource("kitItems").count("coin"), 2);
     assertEquals(bursts.poll().map((burst) => burst.preset), ["collectBurst"]);
     enterTrigger(game, far.id, hero.id);
     game.step(1);
     assertEquals(world.get(far.id), undefined, "a sensor enter collects too");
-    assertEquals(tally.get("gem"), 1);
+    assertEquals(world.resource("kitItems").count("gem"), 1);
   } finally {
     game.stop();
   }

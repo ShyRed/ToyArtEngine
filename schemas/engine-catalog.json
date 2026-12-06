@@ -287,6 +287,13 @@
       "idPrefix": "table"
     },
     {
+      "type": "dialogue",
+      "extensions": [
+        ".dialogue.json"
+      ],
+      "idPrefix": "dialogue"
+    },
+    {
       "type": "level",
       "extensions": [
         ".level.json"
@@ -333,6 +340,13 @@
         ".webp"
       ],
       "idPrefix": "texture"
+    },
+    {
+      "type": "worldTransformation",
+      "extensions": [
+        ".transformation.json"
+      ],
+      "idPrefix": "transformation"
     }
   ],
   "behaviors": [],
@@ -1045,12 +1059,13 @@
     },
     {
       "type": "assetManifest",
-      "formatVersion": 3,
+      "formatVersion": 4,
       "assetType": null,
       "fileSuffix": "assets.manifest.json",
       "migrations": [
         "Asset Manifest v2 adds audio Assets (alternates, audio meta, import.audio); entries unchanged",
-        "Asset Manifest v3 adds midi Assets (Standard MIDI Files); entries unchanged"
+        "Asset Manifest v3 adds midi Assets (Standard MIDI Files); entries unchanged",
+        "Asset Manifest v4 adds dialogue and worldTransformation Assets (Data Documents); entries unchanged"
       ],
       "schema": "asset-manifest.schema.json"
     },

@@ -35,6 +35,12 @@ internal sealed class GameplayTestKit : IAsyncDisposable
         Rooms = new RoomTestKit(configure, new RoomServices(new CodeLevelCatalog(), new EmptyWorldStore(), new EmptyPlayerSaveStore(), Registry, _provider));
     }
 
+    /// <summary>
+    /// Turns the M16 build range (<c>Gameplay:BuildRange</c>) off, for edit tests written before it
+    /// that place Kit Pieces and brushes without a Player Character beside them.
+    /// </summary>
+    public static void WithoutBuildRange(ToyArtOptions options) => options.Gameplay.BuildRange = 0;
+
     /// <summary>The Game's registrations.</summary>
     public GameplayRegistry Registry { get; } = new();
 

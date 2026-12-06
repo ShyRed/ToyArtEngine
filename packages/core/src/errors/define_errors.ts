@@ -21,9 +21,12 @@ export interface ErrorTemplate<P> {
  * Write a catalog entry's parameter type once: `errorTemplate<{ entity: number }>()({ code, title,
  * level, what: (p) => ..., why: () => ..., fix: () => ... })`. The text functions get `p` typed
  * from `P`, and the factory `defineErrors` builds from the entry takes exactly `P`.
+ *
+ * Marked free of side effects (as is `defineErrors`), so bundlers drop a catalog no code uses.
  */
+/* @__NO_SIDE_EFFECTS__ */
 export function errorTemplate<P>(): (template: ErrorTemplate<P>) => ErrorTemplate<P> {
-  return (template) => template;
+  return /* @__NO_SIDE_EFFECTS__ */ (template) => template;
 }
 
 /** The typed factories `defineErrors` returns for a catalog. */
@@ -40,6 +43,7 @@ export type ErrorFactories<T extends Record<string, ErrorTemplate<never>>> = {
  * The parameter object becomes the error's `details` after a JSON-safe copy (an `Error` value
  * becomes `{ name, message }`). A parameter named `cause` also becomes the error's `cause`.
  */
+/* @__NO_SIDE_EFFECTS__ */
 export function defineErrors<const T extends Record<string, ErrorTemplate<never>>>(
   templates: T,
 ): ErrorFactories<T> {

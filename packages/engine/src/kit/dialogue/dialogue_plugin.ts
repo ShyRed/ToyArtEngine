@@ -12,6 +12,7 @@ import { definePlugin } from "@toyart/core";
 import { DialogueSpeaker } from "../kit_components.ts";
 import { DialogueEnded, DialogueStarted } from "../kit_events.ts";
 import type { ResolvedKitOptions } from "../kit_options.ts";
+import { addOptInStringsTo } from "../../opt_in_strings.ts";
 import { hasResource } from "../npc/npc_world.ts";
 import { dialogueFormat } from "./dialogue_format.ts";
 import { dialogueStoreOf, startDialogue } from "./dialogue_runtime.ts";
@@ -79,6 +80,7 @@ export function createDialoguePlugin(_options: ResolvedKitOptions): Plugin {
       }),
     },
     setup(world) {
+      addOptInStringsTo(world); // the dialogue Screen's title (engine.kit.dialogue)
       if (!hasResource(world, "assets")) return;
       const formats = world.resource("assets").formats;
       if (!formats.has(dialogueFormat.type)) formats.register(dialogueFormat);

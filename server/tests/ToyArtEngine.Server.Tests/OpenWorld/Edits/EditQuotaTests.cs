@@ -25,7 +25,7 @@ public sealed class EditQuotaTests
     [Fact]
     public async Task TheEleventhEditWithinOneSecondIsRateLimited()
     {
-        await using var kit = new GameplayTestKit();
+        await using var kit = new GameplayTestKit(configure: WithoutBuildRange);
         var (player, client, room) = kit.Join();
         room.OpenWorldChunks = new FakeOpenWorldChunks().ActivateAround(1);
 
@@ -60,7 +60,11 @@ public sealed class EditQuotaTests
     [Fact]
     public async Task EachAccountHasItsOwnBucketAndRuleHandlersSkipIt()
     {
-        await using var kit = new GameplayTestKit(configure: options => options.OpenWorld.EditsPerSecond = 2);
+        await using var kit = new GameplayTestKit(configure: options =>
+        {
+            WithoutBuildRange(options);
+            options.OpenWorld.EditsPerSecond = 2;
+        });
         var (player, client, room) = kit.Join();
         var (other, otherClient) = kit.Rooms.Connect();
         kit.Rooms.QuickJoin(other, otherClient, nowMs: 1050);
@@ -106,7 +110,11 @@ public sealed class EditQuotaTests
         var editors = new FakeEditors("editor-account");
         await using var kit = new GameplayTestKit(
             register: (_, services) => services.AddSingleton<IProjectEditorCheck>(editors),
-            configure: options => options.OpenWorld.EditPermission = "Editors");
+            configure: options =>
+            {
+                WithoutBuildRange(options);
+                options.OpenWorld.EditPermission = "Editors";
+            });
         var (player, client, room) = kit.Join(accountId: "editor-account");
         var (guest, guestClient) = kit.Rooms.Connect("guest-account");
         kit.Rooms.QuickJoin(guest, guestClient, nowMs: 1050);

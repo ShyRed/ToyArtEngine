@@ -95,6 +95,18 @@ export interface GameplayObject {
   readonly loot: string;
 }
 
+/** Walkable Data of one Chunk (`WalkableData`, tag 203, `walkable@1`, M16 §10.1). */
+export interface WalkableCells {
+  /** Cell edge in millimetres. */
+  readonly cellSizeMm: number;
+  /** Cells along X. */
+  readonly width: number;
+  /** Cells along Z. */
+  readonly depth: number;
+  /** Row-major (x fastest), `width × depth` bytes: 0 blocked, 1 or more walkable. */
+  readonly cells: Uint8Array;
+}
+
 /** One decoded output: a built-in kind, or a Game's own payload by tag. */
 export type CriticalOutputData =
   | { readonly kind: "terrain"; readonly data: TerrainField }
@@ -103,6 +115,7 @@ export type CriticalOutputData =
     readonly kind: "placements";
     readonly data: { readonly objects: readonly GameplayObject[] };
   }
+  | { readonly kind: "walkable"; readonly data: WalkableCells }
   | { readonly kind: "game"; readonly tag: number; readonly name: string; readonly data: unknown };
 
 /** One critical step's decoded output. */

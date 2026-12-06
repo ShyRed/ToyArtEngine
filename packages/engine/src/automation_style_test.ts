@@ -159,6 +159,7 @@ function fakeRenderer(): { renderer: Renderer; calls: string[] } {
       return Promise.resolve();
     },
     autoQuality: true,
+    resolutionScale: 1,
     prewarm: () => Promise.resolve(),
   } satisfies Renderer;
   return { renderer, calls };

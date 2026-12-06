@@ -1,7 +1,8 @@
 /**
  * The String Tables of one runtime and the per-key fallback chain (M05 contract §10.3): Game tables
  * of the resolved locale, of its language and of the default locale, then the engine tables in the
- * same order, then the engine `en` table. The search order is computed once per locale or table
+ * same order (the eager engine tables, then the tables opt-in engine entries add with
+ * {@link StringTables.addEngine}), then the engine `en` table. The search order is computed once per locale or table
  * change, so a lookup is a walk over a short array. Messages compile on first use and stay cached
  * per table.
  *
@@ -24,6 +25,8 @@ export class StringTables {
   readonly #defaultLocale: string;
   /** Game tables by Asset ID (or document id for addTable), in insertion order. */
   readonly #game = new Map<string, StringTableDocument>();
+  /** Engine tables of opt-in entries (kit, default Screens) by id, after the eager engine tables. */
+  readonly #engineExtra = new Map<string, StringTableDocument>();
   readonly #compiled = new WeakMap<StringTableDocument, Map<string, CompiledMessage>>();
   #order: readonly StringTableDocument[] = [];
   #locales: readonly string[] = [];
@@ -51,6 +54,16 @@ export class StringTables {
     this.setChain(this.#chainLocale);
   }
 
+  /**
+   * Adds or replaces (by id) an engine table of an opt-in engine entry: it ranks with the engine
+   * tables, so every Game table still overrides its keys.
+   */
+  addEngine(table: StringTableDocument): void {
+    this.#engineExtra.set(table.id, table);
+    this.#updateLocales();
+    this.setChain(this.#chainLocale);
+  }
+
   /** Removes a Game table; false when it was not there. */
   removeGame(id: string): boolean {
     if (!this.#game.delete(id)) return false;
@@ -71,8 +84,9 @@ export class StringTables {
     for (const candidate of chain) {
       for (const table of game) if (table.locale === candidate) order.push(table);
     }
+    const engine = [...ENGINE_STRING_TABLES, ...this.#engineExtra.values()];
     for (const candidate of [...chain, ENGINE_FALLBACK_LOCALE]) {
-      for (const table of ENGINE_STRING_TABLES) {
+      for (const table of engine) {
         if (table.locale === candidate && !order.includes(table)) order.push(table);
       }
     }
@@ -100,6 +114,7 @@ export class StringTables {
   #updateLocales(): void {
     const locales = new Set<string>();
     for (const table of ENGINE_STRING_TABLES) locales.add(table.locale);
+    for (const table of this.#engineExtra.values()) locales.add(table.locale);
     for (const table of this.#game.values()) locales.add(table.locale);
     this.#locales = Object.freeze([...locales].sort());
   }

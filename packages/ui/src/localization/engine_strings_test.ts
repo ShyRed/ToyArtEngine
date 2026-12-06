@@ -115,14 +115,29 @@ Deno.test("language names are endonyms in every engine table", () => {
   }
 });
 
+/** The opt-in engine tables (M16 §2.3) that `@toyart/engine/kit` and `/screens` add, by locale. */
+async function optInTables(): Promise<Record<string, Readonly<Record<string, string>>>> {
+  const read = async (locale: string) =>
+    JSON.parse(
+      await Deno.readTextFile(new URL(`packages/engine/strings/${locale}.strings.json`, REPO)),
+    ).strings;
+  return { en: await read("en"), de: await read("de") };
+}
+
+/** Code of the opt-in engine entries, whose keys may live in the opt-in tables. */
+const OPT_IN_CODE = /^packages\/engine\/src\/(kit|screens)\//;
+
 Deno.test("every engine.* key used in ui and engine code exists in en and de (I15)", async () => {
   const used = new Map([
     ...await engineKeysUsedIn("packages/ui/src/"),
     ...await engineKeysUsedIn("packages/engine/src/"),
   ]);
-  const missing = [...used].filter(([key]) =>
-    !Object.hasOwn(EN.strings, key) || !Object.hasOwn(DE.strings, key)
-  ).map(([key, file]) => `${key} (${file})`);
+  const optIn = await optInTables();
+  const has = (key: string, file: string, locale: "en" | "de") =>
+    Object.hasOwn((locale === "en" ? EN : DE).strings, key) ||
+    (OPT_IN_CODE.test(file) && Object.hasOwn(optIn[locale], key));
+  const missing = [...used].filter(([key, file]) => !has(key, file, "en") || !has(key, file, "de"))
+    .map(([key, file]) => `${key} (${file})`);
   assertEquals(missing, []);
   assert(used.has("engine.glyph.full"), "the scan sees the Glyph code");
   assert(used.has("engine.pause"), "the scan sees keys set as data-toy-label");

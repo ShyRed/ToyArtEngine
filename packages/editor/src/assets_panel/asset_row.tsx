@@ -32,6 +32,8 @@ const GLYPHS: Readonly<Record<AssetType, string>> = {
   prefab: "P",
   audio: "AU",
   midi: "MI",
+  dialogue: "DG",
+  worldTransformation: "WT",
 };
 
 /**

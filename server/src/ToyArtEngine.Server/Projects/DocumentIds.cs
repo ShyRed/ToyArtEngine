@@ -78,7 +78,7 @@ internal static partial class DocumentIds
         return NonAlphanumericRun().Replace(lower, "-").Trim('-');
     }
 
-    [GeneratedRegex("^(mesh|texture|level|prefab|anim|data|table|recipe|audio|midi)\\.[a-z0-9]+(-[a-z0-9]+)*$")]
+    [GeneratedRegex("^(mesh|texture|level|prefab|anim|data|table|recipe|audio|midi|dialogue|transformation)\\.[a-z0-9]+(-[a-z0-9]+)*$")]
     private static partial Regex AssetIdPattern();
 
     [GeneratedRegex("([a-z0-9])([A-Z])")]

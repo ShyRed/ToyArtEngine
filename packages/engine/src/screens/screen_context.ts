@@ -17,6 +17,7 @@ import type { Renderer } from "@toyart/render";
 import type { ScreenDefinition, ScreenHandle, UiElement, UiRuntime } from "@toyart/ui";
 import { linkedGame } from "../game_link.ts";
 import type { GameRoom } from "../net/game_room.ts";
+import { addOptInStrings } from "../opt_in_strings.ts";
 import type { SettingsStore } from "../settings/settings_store.ts";
 import type { DefaultScreenName } from "./default_screens.ts";
 
@@ -129,6 +130,7 @@ export function screensContextOf(world: World): ScreensContext {
   const game = linkedGame(world);
   if (game === null) throw new Error("default Screens need a Game created with createGame");
   const host = hostOfGame(game as Parameters<typeof hostOfGame>[0]);
+  addOptInStrings(host.ui);
   return {
     host,
     screens: {},

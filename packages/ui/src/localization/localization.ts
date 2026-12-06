@@ -61,6 +61,12 @@ export interface Localization {
   formatDate(value: Date | number, options?: Intl.DateTimeFormatOptions): string;
   /** Adds a table given as data (engine tables, tests); validated like a loaded document. */
   addTable(table: StringTableDocument): void;
+  /**
+   * Adds an engine table of an opt-in engine entry (`@toyart/engine/kit`, `@toyart/engine/screens`),
+   * validated like a loaded document. It ranks with the engine tables, so Game tables still override
+   * its keys; adding a table with the same id again replaces it.
+   */
+  addEngineTable(table: StringTableDocument): void;
   /** Loads tables by Asset ID (assets.document) and adds them; hot reload re-adds them (assets.onChange). */
   load(ids: readonly string[]): Promise<void>;
   /** Called after every change of `version`, `requested` or `followsBrowser`. */
@@ -242,6 +248,10 @@ export function createLocalization(deps: UiPartDeps): UiLocalizationPart {
     },
     addTable(table) {
       addTableTo(table.id, table);
+    },
+    addEngineTable(table) {
+      tables.addEngine(loadDocument(stringTableFormat, table, { registry: null }));
+      refresh(true, false);
     },
     async load(ids) {
       watchAssets();

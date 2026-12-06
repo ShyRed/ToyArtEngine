@@ -10,7 +10,7 @@ import { defineErrors, errorTemplate } from "@toyart/core";
 
 /** The catalog templates (code, title, level, text). Tests and docs read these. */
 export const navErrorTemplates = {
-  navGridMismatch: errorTemplate<{ problem: string }>()({
+  navGridMismatch: /* @__PURE__ */ errorTemplate<{ problem: string }>()({
     code: "TAE7601",
     title: "Nav grid mismatch",
     level: "error",

@@ -261,17 +261,11 @@ Deno.test("online: choices with effects ask ChooseDialogue; a refusal closes wit
   }
 });
 
-/**
- * True once core's Asset ID rule knows the `dialogue` prefix (a change requested from stream B's
- * integration); until then `dialogueSpeaker.dialogue` rejects "dialogue.*" and this test waits.
- */
-const CORE_KNOWS_DIALOGUE =
-  validateData(DialogueSpeaker.fields, { dialogue: "dialogue.gardener", bubbleS: 1 }).length === 0;
-
-Deno.test({
-  name: "interacted with a dialogueSpeaker starts its dialogue for that slot",
-  ignore: !CORE_KNOWS_DIALOGUE,
-}, async () => {
+Deno.test("interacted with a dialogueSpeaker starts its dialogue for that slot", async () => {
+  assertEquals(
+    validateData(DialogueSpeaker.fields, { dialogue: "dialogue.gardener", bubbleS: 1 }),
+    [],
+  );
   const content = await memoryContent([GARDENER]);
   const game = createGame({
     headless: true,

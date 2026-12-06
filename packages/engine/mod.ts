@@ -525,6 +525,7 @@ export type {
   CriticalPreviewResult,
   CriticalSpawnPoint,
   CriticalStats,
+  CriticalWalkable,
   GameCriticalFacade,
 } from "./src/critical/critical_facade.ts";
 export type { LevelRecipeSettingData } from "./src/critical/critical_runtime.ts";

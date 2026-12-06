@@ -16,6 +16,7 @@ import type { LocalPlayerSlot } from "@toyart/input";
 import { defineScreen, type ScreenDefinition, type ScreenHandle } from "@toyart/ui";
 import type { BrowserGame, HeadlessGame } from "../game.ts";
 import { kitErrors } from "../kit/kit_errors.ts";
+import { addOptInStrings } from "../opt_in_strings.ts";
 import { ACCOUNT_SCREEN } from "./account_screen.ts";
 import { MAIN_MENU_SCREEN } from "./main_menu.ts";
 import { PAUSE_SCREEN } from "./pause_menu.ts";
@@ -117,6 +118,7 @@ export function installDefaultScreensWith(
   host: DefaultScreensHost,
   options: DefaultScreensOptions = {},
 ): DefaultScreens {
+  addOptInStrings(host.ui);
   const replace = options.replace ?? {};
   for (const [key, screen] of Object.entries(replace)) {
     if (screen !== undefined && screen.name !== key) {

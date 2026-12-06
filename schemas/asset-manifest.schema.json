@@ -44,7 +44,7 @@
             "items": {
               "type": "string",
               "maxLength": 96,
-              "pattern": "^(|(mesh|texture|level|prefab|anim|data|table|recipe|audio|midi)\\.[a-z0-9]+(-[a-z0-9]+)*)$"
+              "pattern": "^(|(mesh|texture|level|prefab|anim|data|table|recipe|audio|midi|dialogue|transformation)\\.[a-z0-9]+(-[a-z0-9]+)*)$"
             },
             "maxItems": 10000
           },
@@ -94,7 +94,7 @@
             "items": {
               "type": "string",
               "maxLength": 96,
-              "pattern": "^(|(mesh|texture|level|prefab|anim|data|table|recipe|audio|midi)\\.[a-z0-9]+(-[a-z0-9]+)*)$"
+              "pattern": "^(|(mesh|texture|level|prefab|anim|data|table|recipe|audio|midi|dialogue|transformation)\\.[a-z0-9]+(-[a-z0-9]+)*)$"
             },
             "maxItems": 10000
           },
@@ -249,7 +249,7 @@
             "items": {
               "type": "string",
               "maxLength": 96,
-              "pattern": "^(|(mesh|texture|level|prefab|anim|data|table|recipe|audio|midi)\\.[a-z0-9]+(-[a-z0-9]+)*)$"
+              "pattern": "^(|(mesh|texture|level|prefab|anim|data|table|recipe|audio|midi|dialogue|transformation)\\.[a-z0-9]+(-[a-z0-9]+)*)$"
             },
             "maxItems": 10000
           },

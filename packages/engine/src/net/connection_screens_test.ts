@@ -13,9 +13,9 @@ import {
   type ConnectionScreenClock,
   connectionScreenKind,
   type ConnectionScreensRoom,
-  ENGINE_CONNECTION_SCREENS,
   installConnectionScreens,
 } from "./connection_screens.ts";
+import { ENGINE_CONNECTION_SCREENS } from "./connection_screen_views.ts";
 import type { ConnectionScreenProps } from "./realtime_options.ts";
 
 const CONNECTED: ConnectionState = {
@@ -159,6 +159,7 @@ Deno.test("the controller shows connecting after 750 ms, reconnecting on a drop,
   const fake = rig({ ...CONNECTED, status: "connecting", everWelcomed: false });
   const controller = installConnectionScreens(fake.ui, fake.room, undefined, {
     clock: fake.clock,
+    loadScreens: () => Promise.resolve(ENGINE_CONNECTION_SCREENS),
   });
   await settle();
   assertEquals(fake.open, []);
@@ -194,6 +195,7 @@ Deno.test("roomFull, versionMismatch and kicked carry their actions; a Game Scre
   const controller = installConnectionScreens(fake.ui, fake.room, { roomFull: replacement }, {
     clock: fake.clock,
     reload: () => reloads.push("reload"),
+    loadScreens: () => Promise.resolve(ENGINE_CONNECTION_SCREENS),
   });
   fake.set({ roomFull: true });
   await settle();
@@ -212,4 +214,31 @@ Deno.test("roomFull, versionMismatch and kicked carry their actions; a Game Scre
   assertEquals(fake.open[0].props.reason, "replaced");
   controller.dispose();
   assert(fake.open.length === 0, "dispose closes the open Screen");
+});
+
+Deno.test("the engine Screens load once the Room leaves offline; a Screen due before that waits", async () => {
+  const fake = rig({ ...CONNECTED, status: "offline" });
+  let loads = 0;
+  let resolve: (screens: typeof ENGINE_CONNECTION_SCREENS) => void = () => {};
+  const loaded = new Promise<typeof ENGINE_CONNECTION_SCREENS>((done) => (resolve = done));
+  const controller = installConnectionScreens(fake.ui, fake.room, undefined, {
+    clock: fake.clock,
+    loadScreens: () => {
+      loads += 1;
+      return loaded;
+    },
+  });
+  await settle();
+  assertEquals(loads, 0, "offline loads nothing");
+  fake.set({ status: "closed", lastErrorCode: "TAE8102" });
+  await settle();
+  assertEquals([loads, fake.open.length], [1, 0]);
+  resolve(ENGINE_CONNECTION_SCREENS);
+  await loaded;
+  await settle();
+  assertEquals(fake.open.map((entry) => entry.name), ["engine.net.versionMismatch"]);
+  fake.set({ status: "offline", lastErrorCode: null });
+  await settle();
+  assertEquals([loads, fake.open.length], [1, 0]);
+  controller.dispose();
 });

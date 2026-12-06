@@ -234,6 +234,32 @@ Files over ~300 lines are split (DEV-06). Every public symbol has a doc comment.
 
 (Bundle numbers and moves are recorded here by the integration.)
 
+- Implementation note (integration): eager growth over the M05 builds (gzip, `deno task
+  check:bundle`) was 75.2 kB (sandbox) and 73.1 kB (demo) after M20, 79.6 kB for the sandbox after
+  the seed, and 81.0 kB and 78.7 kB after merging streams A–E, over the 76 kB cap. Three moves
+  came first:
+  1. The 93 texts of the kit prompts and dialogue, the default Screens and the settings Screen moved
+     from the eager engine String Tables of `@toyart/ui` into the opt-in engine tables
+     `packages/engine/strings/{en,de}.strings.json` (`src/opt_in_strings.ts`). The kit's
+     interaction and dialogue Plugins and the default Screens add them through the new
+     `ui.localization.addEngineTable(table)`, which ranks them with the engine tables so Game
+     tables still override them. The nine `engine.kit.*` Game error keys stay eager next to the
+     protocol that names them.
+  2. `defineErrors` and `errorTemplate` are marked `@__NO_SIDE_EFFECTS__`, and the nav and control
+     catalog entries `@__PURE__`, so the unused TAE7601 and TAE9410 catalogs no longer ship eagerly.
+  3. The engine's connection Screens (their content, mount code and definitions) moved into
+     `src/net/connection_screen_views.ts`, loaded by `import()` once the Room leaves `offline`. A
+     Screen that is due before the chunk arrives is pushed when it does.
+
+  That brought the growth to 78.7 kB (sandbox) and 76.3 kB (demo), about 3.3 kB over M20. The rest
+  is M16's eager seams: the protocol v6 codecs (+1.4 kB gzip of `protocol.g.ts`), the `decal`
+  Component and decal hook, settings v3 and `renderer.resolutionScale`, `gameLink`,
+  `game.critical.walkable()` and the built-in `walkable` decoder, the two Asset types and manifest
+  v4, and the ui value-control registry. The other candidates §2.3 lists change synchronous APIs:
+  the automation members are synchronous `__toyart` calls, and net code used only after a Room
+  join is part of `@toyart/net`'s client. So `ENTRY_GROWTH_CAP_BYTES` was raised once, to 80 kB,
+  with the doc comment listing these numbers.
+
 ---
 
 ## 3. Kit foundations
@@ -440,6 +466,8 @@ Server rule (§18.3): see `PickUp`.
   confirmed collectible stays hidden until replication despawns it. Online the magnet also pulls
   server-owned collectibles (visual only; the server's distance tolerance absorbs it). The offline
   tally calls `kitItems.addLocal(item, count)` when the items feature provides it.
+- Implementation note (integration): the offline tally goes through
+  `kitItemsControlOf(world).add(item, count)` of the items Plugin (§3.5); there is no `addLocal`.
 
 ---
 
@@ -482,6 +510,9 @@ respawner: { // on Player Characters (and anything that respawns)
   `killPlaneY` and holds it 0.05 m above the plane each Tick, so `engine.levelFellOut` never sees
   it. The checkpoint `sfx` default `"feel.checkpoint"` is not a valid Sound Reference (no such feel
   role); it is skipped with one warning.
+- Implementation note (integration): the `checkpoint.sfx` default is `"sfx.sparkle"` (a shipped SFX
+  Preset) instead of `"feel.checkpoint"`. The Component has not shipped before M16, so its version
+  stays 1 and no migration is needed.
 
 ---
 
@@ -893,6 +924,12 @@ canonical JSON, Stable IDs on nodes and choices:
   `dialogue.schema.json` and `world-transformation.schema.json`. `assets:import` registers both
   formats for every Project. A registry load of an invalid dialogue reports TAE7201;
   `startDialogue` rethrows it as TAE9039 with the first problem's path.
+- Implementation note (integration): core's `AssetTypeName`, the Asset ID string format, the JSON
+  Schema prefixes, the sample data and the C# `DocumentIds` rule know `dialogue` and
+  `transformation`, and `dialogueSpeaker.dialogue` is `field.assetId("dialogue")` (the Component
+  has not shipped before M16, so its version stays 1). `tools/schemas.ts` writes
+  `dialogue.schema.json` and `world-transformation.schema.json` into `schemas/` and every
+  Project's `content/schemas/`. The editor's Assets panel groups both types (glyphs `DG`, `WT`).
 
 ### 13.2 Runtime
 
@@ -1459,6 +1496,10 @@ other critical outputs.
   `walkable`, or a `game` output of tag 203. Until `@toyart/net` decodes tag 203 as a built-in
   `walkable` output (requested at integration), the payload only decodes when a Game registers
   `WalkableDataDescriptor` with `registerCriticalData`.
+- Implementation note (integration): `@toyart/net` decodes tag 203 itself into the built-in output
+  kind `{ kind: "walkable", data: WalkableCells }` (core `critical_types.ts`; `WALKABLE_DATA_TAG`,
+  TAE8119 when the cell count is not `width × depth`), so no Game registration is needed. The
+  engine `mod.ts` exports the `CriticalWalkable` type.
 
 ---
 
@@ -1713,6 +1754,10 @@ Engine keys and English/German text: `engine.kit.*` (errors, prompts), `engine.m
   the engine String Tables hold them as Screen titles: `engine.menu.main`, `engine.menu.pause`,
   `engine.menu.rooms` and `engine.kit.dialogue` (with `engine.menu.settings` and
   `engine.menu.account`, which were already labels).
+- Implementation note (integration): those Screen titles, the `engine.menu.*` and
+  `engine.settings.*` texts and the kit prompt and dialogue texts live in the opt-in engine tables
+  `packages/engine/strings/{en,de}.strings.json` (§2.5), not the eager `@toyart/ui` tables. The I15
+  key test accepts them only for code under `src/kit/` and `src/screens/`.
 
 ---
 

@@ -66,7 +66,7 @@ export const Checkpoint = defineComponent("checkpoint", {
   fields: {
     order: field.integer({ default: 0 }),
     respawnOffset: field.vec3({ default: { x: 0, y: 0.5, z: 0 }, unit: "m" }),
-    sfx: field.string({ default: "feel.checkpoint", maxLength: 128 }),
+    sfx: field.string({ default: "sfx.sparkle", maxLength: 128, doc: 'Sound Reference; "" none.' }),
     vfx: field.string({ default: "sparkle", maxLength: 64 }),
   },
 });
@@ -300,7 +300,7 @@ export const ContactDamage = defineComponent("contactDamage", {
 export const DialogueSpeaker = defineComponent("dialogueSpeaker", {
   doc: "Starts its dialogue for the interacting Local Player (with an interactable on the Entity).",
   fields: {
-    dialogue: field.assetId(undefined, { doc: "Asset ID of a dialogue document (dialogue.*)." }),
+    dialogue: field.assetId("dialogue", { doc: "Asset ID of a dialogue document (dialogue.*)." }),
     bubbleS: field.number({
       default: 3,
       min: 0,

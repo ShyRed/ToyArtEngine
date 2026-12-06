@@ -69,6 +69,7 @@ export type { Signals } from "./src/kit/signals/signals_resource.ts";
 // §8: damage.
 export type { DamageHit, DamageOutcome } from "./src/kit/combat/apply_damage.ts";
 export { applyDamage } from "./src/kit/combat/apply_damage.ts";
+export { HIT_STOP_HOLD } from "./src/kit/combat/hit_stop.ts";
 // §9: steering.
 export type { ArriveParams, SteeringParams, WanderParams } from "./src/kit/npc/steering.ts";
 export { arrive, flee, seek, wander } from "./src/kit/npc/steering.ts";
@@ -109,7 +110,12 @@ export type {
   DialogueEffect,
   DialogueNode,
 } from "./src/kit/dialogue/dialogue_format.ts";
-export { DIALOGUE_LIMITS } from "./src/kit/dialogue/dialogue_format.ts";
+export {
+  assertValidDialogue,
+  DIALOGUE_LIMITS,
+  dialogueFormat,
+  dialogueProblems,
+} from "./src/kit/dialogue/dialogue_format.ts";
 export type { DialogueSession, StartDialogueOptions } from "./src/kit/dialogue/dialogue_runtime.ts";
 export { startDialogue } from "./src/kit/dialogue/dialogue_runtime.ts";
 // §14: Build Mode.
@@ -117,6 +123,7 @@ export type {
   BuildMode,
   BuildModeOptions,
   BuildPaletteEntry,
+  BuildTarget,
 } from "./src/kit/building/build_mode.ts";
 export { createBuildMode } from "./src/kit/building/build_mode.ts";
 // §15: World Transformation Events.
@@ -124,7 +131,13 @@ export type {
   WorldTransformationDocument,
   WorldTransformationStage,
 } from "./src/kit/transformations/transformation_format.ts";
-export { WORLD_TRANSFORMATION_LIMITS } from "./src/kit/transformations/transformation_format.ts";
+export {
+  assertValidTransformation,
+  transformationLengthS,
+  transformationProblems,
+  WORLD_TRANSFORMATION_LIMITS,
+  worldTransformationFormat,
+} from "./src/kit/transformations/transformation_format.ts";
 export type { WorldTransformations } from "./src/kit/transformations/world_transformations.ts";
 // §16: decals (the Component is @toyart/render's).
 export { Decal, DECAL_LIMITS } from "@toyart/render";

@@ -9,6 +9,7 @@
 
 import type { Entity, World } from "@toyart/core";
 import type { CollectibleRecord } from "./pickups_state.ts";
+import { kitItemsControlOf } from "../items/items_plugin.ts";
 import { release } from "./magnet_system.ts";
 
 /** Hides a collectible and stashes its collider. */
@@ -36,17 +37,11 @@ export function showCollectible(world: World, entity: Entity, record: Collectibl
   }
 }
 
-/** The part of the `kitItems` Resource the offline collect writes. */
-interface LocalTally {
-  addLocal(itemId: string, count: number): void;
-}
-
 /**
- * Adds a collected item to the offline tally of `kitItems` (§3.5) when the items feature provides
- * `addLocal`; without it the collect still happens (the `itemCollected` event carries the item).
+ * Adds a collected item to the offline tally of `kitItems` (§3.5) when the items Plugin is
+ * installed; without it the collect still happens (the `itemCollected` event carries the item).
  */
 export function addToLocalTally(world: World, item: string, count: number): void {
   if (!world.registry.resources().some((resource) => resource.name === "kitItems")) return;
-  const items = world.resource("kitItems" as never) as Partial<LocalTally> | undefined;
-  if (typeof items?.addLocal === "function") items.addLocal(item, count);
+  kitItemsControlOf(world).add(item, count);
 }

@@ -1,8 +1,7 @@
 /**
  * The seam between decoded Critical Data and the kit's Nav Map (M16 contract §10.3, §18.5): the
- * `walkable@1` output of one Chunk. `game.critical` decodes it like the other outputs; until the
- * decoder names it, the output arrives as a Game payload with tag 203 (`WalkableData`), so both
- * shapes are read here and nowhere else.
+ * `walkable@1` output of one Chunk. `@toyart/net` decodes it as the `walkable` output kind; a Game
+ * payload with tag 203 (`WalkableData`) from an older decoder is still read, and only here.
  *
  * Internal to the kit.
  *

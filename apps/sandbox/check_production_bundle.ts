@@ -29,7 +29,7 @@
  *
  * It also reports the gzip size of the eager chunks and their growth over the M05 builds; growth
  * above the M06 budget (8 kB, for `@toyart/net` and its engine glue) is a warning, growth above the
- * cap ({@link ENTRY_GROWTH_CAP_BYTES}, 76 kB since M20) fails the check (M06 contract §16.4).
+ * cap ({@link ENTRY_GROWTH_CAP_BYTES}, 80 kB since M16) fails the check (M06 contract §16.4).
  *
  * Run it right after `deno task build`; `deno task e2e` rebuilds both `dist` folders with
  * automation on, so running this after the e2e build fails on purpose.
@@ -313,8 +313,23 @@ export const ENTRY_GROWTH_BUDGET_BYTES = 8_000;
  * would save well under 1 kB, and the larger candidates (the account Screens' copy, net code used
  * only after a Room join) are refactors of `@toyart/net` and the engine left for a later
  * milestone.
+ * M16 raised it to 80 kB for the Gameplay Kit's eager seams (M16 contract §2.3, §2.5), measured at
+ * 78.7 kB growth for the sandbox and 76.3 kB for the demo (81.0 kB and 78.7 kB after streams A–E;
+ * the M20 tree was at 75.2 kB and 73.1 kB). M16's eager part is about 3.3 kB gzip: the generated
+ * protocol v6 codecs (+1.4 kB of `protocol.g.ts`), the `decal` Component definition and the lazy
+ * decal hook, settings v3 with its migration and `renderer.resolutionScale`, the `gameLink`
+ * Resource, `game.critical.walkable()` with the built-in `walkable` output decoder, the two new
+ * Asset types and Asset Manifest v4, the ui value-control registry for menu left/right, and the
+ * engine's fallback texts of the kit's Game errors. Three moves came first: the texts of the kit
+ * prompts, dialogue, default Screens and settings Screen went from the eager engine String Tables
+ * into the opt-in tables of `@toyart/engine/kit` and `/screens` (`packages/engine/strings/`), error
+ * catalogs became tree-shakable (`defineErrors` and `errorTemplate` are marked free of side
+ * effects, so the nav and control catalogs no longer ship eagerly), and the engine's connection
+ * Screens moved behind `import()` (`connection_screen_views.ts`, loaded when the Room leaves
+ * `offline`). The rest of the moves §2.3 lists (the automation members, net code used only after a
+ * Room join) change synchronous APIs or `@toyart/net` itself and are left for a later milestone.
  */
-export const ENTRY_GROWTH_CAP_BYTES = 76_000;
+export const ENTRY_GROWTH_CAP_BYTES = 80_000;
 
 /** A problem when the eager chunks of `app` grew more than the cap since M05; null otherwise. */
 export function growthProblem(app: string, eagerGzip: number): string | null {

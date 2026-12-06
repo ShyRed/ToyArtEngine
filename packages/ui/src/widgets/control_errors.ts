@@ -10,7 +10,7 @@ import { defineErrors, errorTemplate } from "@toyart/core";
 
 /** The catalog templates (code, title, level, text). Tests and docs read these. */
 export const controlErrorTemplates = {
-  invalidControlOptions: errorTemplate<{ control: string; problem: string }>()({
+  invalidControlOptions: /* @__PURE__ */ errorTemplate<{ control: string; problem: string }>()({
     code: "TAE9410",
     title: "Invalid control options",
     level: "error",

@@ -1,6 +1,6 @@
 /**
  * Decoding of `CriticalData` (M12 contract §11.2, ADR 0083): the tagged outputs of one Chunk into
- * the `@toyart/core` types. Built-in payloads (tags 200–202) use the generated codecs and convert
+ * the `@toyart/core` types. Built-in payloads (tags 200–203) use the generated codecs and convert
  * the quantized units: heights `(baseMm + h · stepMm) / 1000` m, positions mm / 1000, yaw
  * millidegrees · π / 180000. Game payloads use the descriptors a Game registered
  * (`RealtimeClient.registerCriticalData`); an unknown tag keeps the output as `game` with
@@ -22,6 +22,7 @@ import {
   type LayoutGrid,
   type ProxyShapeData,
   type TerrainField,
+  type WalkableCells,
 } from "@toyart/core";
 import type { CriticalDataDescriptor } from "../game/descriptors.ts";
 import {
@@ -31,12 +32,14 @@ import {
   PlacementDataDescriptor,
   type ProxyShape,
   TerrainDataDescriptor,
+  WalkableDataDescriptor,
 } from "../generated/protocol.g.ts";
 import type {
   GameplayObject as WireGameplayObject,
   LayoutData,
   PlacementData,
   TerrainData,
+  WalkableData,
 } from "../generated/protocol.g.ts";
 import { realtimeErrors } from "../realtime/realtime_errors.ts";
 
@@ -46,6 +49,8 @@ export const TERRAIN_DATA_TAG = TerrainDataDescriptor.tag;
 export const LAYOUT_DATA_TAG = LayoutDataDescriptor.tag;
 /** Tag of the built-in `PlacementData` payload. */
 export const PLACEMENT_DATA_TAG = PlacementDataDescriptor.tag;
+/** Tag of the built-in `WalkableData` payload (`walkable@1`, M16 §10.1). */
+export const WALKABLE_DATA_TAG = WalkableDataDescriptor.tag;
 
 /** Game Critical Data descriptors by tag. */
 export type CriticalDataFormats = ReadonlyMap<number, CriticalDataDescriptor<unknown>>;
@@ -105,6 +110,8 @@ function decodeOutput(
       return { kind: "layout", data: layoutGrid(decode(LayoutDataDescriptor), fail) };
     case PLACEMENT_DATA_TAG:
       return { kind: "placements", data: placements(decode(PlacementDataDescriptor)) };
+    case WALKABLE_DATA_TAG:
+      return { kind: "walkable", data: walkableCells(decode(WalkableDataDescriptor), fail) };
   }
   const descriptor = options.formats.get(output.dataTag);
   if (descriptor === undefined) {
@@ -112,6 +119,23 @@ function decodeOutput(
     return { kind: "game", tag: output.dataTag, name: "", data: undefined };
   }
   return { kind: "game", tag: descriptor.tag, name: descriptor.name, data: decode(descriptor) };
+}
+
+/** `WalkableData` → {@link WalkableCells}; the cell bytes must be `width × depth`. */
+export function walkableCells(
+  data: WalkableData,
+  fail: (reason: string) => Error,
+): WalkableCells {
+  const expected = data.width * data.depth;
+  if (data.cells.byteLength !== expected) {
+    throw fail(`walkable cells have ${data.cells.byteLength} bytes, expected ${expected}`);
+  }
+  return Object.freeze({
+    cellSizeMm: data.cellSizeMm,
+    width: data.width,
+    depth: data.depth,
+    cells: data.cells.slice(),
+  });
 }
 
 /** `TerrainData` → {@link TerrainField}; heights are uint16 little-endian steps over `baseMm`. */
