@@ -1280,6 +1280,16 @@ tween(world, toy, "mesh.offset.rotationDeg.y", { by: 90, duration: 1 }); // Afte
 - Factory: `assetsErrors.invalidAudioImportSettings` in `@toyart/assets`
 - Raised by: `deno task assets:import` / `assets:check` for a sidecar whose `import.audio` has unknown keys, values out of range or inconsistent loop points (end not after start, bar positions without `bpm`); every problem listed
 
+<a id="tae7115"></a>
+
+## TAE7115 Unreadable or unsupported MIDI file
+
+- Level: error (thrown)
+- Factory: `audioImportErrors.unreadableMidiFile` in `packages/assets/src/audio_import_errors.ts`
+- Raised by: `deno task assets:import` / `assets:check` for a `.mid` or `.midi` source whose header is not a Standard MIDI File of format 0 or 1 (`MThd` of length 6, a ticks-per-quarter-note division, at least one complete `MTrk` chunk) or that is larger than 1 MiB; the full parse happens at runtime (TAE9811)
+- Fix: export the file again as a Standard MIDI File of format 0 or 1 with a ticks-per-quarter-note
+  division.
+
 <a id="tae7201"></a>
 
 ## TAE7201 Invalid document
@@ -1744,6 +1754,50 @@ problems with the setting are [TAE7312](#tae7312). Codes are never renumbered or
   uint32, `sampleRate` 8000–192000, `variation.pitchScale` 0.25–4, `decayScale` 0.1–4, `gainDb`
   −60–24). The message names the path of the first bad value (`layers[1].pitch.startHz`); every
   problem is listed
+- Fix: fix the value at the named path.
+
+<a id="tae7960"></a>
+
+## TAE7960 Invalid Music Style
+
+- Level: error (thrown)
+- Factory: `musicErrors.invalidMusicStyle` in `@toyart/procgen/music` (also
+  `procgenErrors.invalidMusicStyle`)
+- Raised by: `validateMusicStyle`, `generateSong`, `game.audio.music.defineStyle` and the
+  `musicStyles` options for a style outside the sequencer's limits: a tempo range within 40–220,
+  `beatsPerBar` 3 or 4, swing 0.5–0.66, known keys and scales, progressions of four
+  roman-numeral chords, `sectionBars` 8 or 16, melody shares that sum to 1 and a lead range of at
+  most 17 semitones. The message names the style and the path of the first bad value; every problem
+  is listed
+- Fix: fix the value at the named path.
+
+<a id="tae7961"></a>
+
+## TAE7961 Invalid Toy Instrument
+
+- Level: error (thrown)
+- Factory: `musicErrors.invalidToyInstrument` in `@toyart/procgen/music` (also
+  `procgenErrors.invalidToyInstrument`)
+- Raised by: `validateToyInstrument`, `game.audio.music.defineInstrument` and the
+  `musicInstruments` options for an instrument with a bad name or kind or an invalid SFX Preset
+  (TAE7950 rules). It is also raised for a `baseNote` or `range` outside 0–127, a range wider than
+  `baseNote` ± 24, `releaseMs` outside 0–1000, `gainDb` outside −60–12, or a drum kit that does not
+  name all eight pieces. The message names the instrument and the path; every problem is listed
+- Fix: fix the value at the named path.
+
+<a id="tae7962"></a>
+
+## TAE7962 Invalid Music Score
+
+- Level: error (thrown)
+- Factory: `musicErrors.invalidMusicScore` in `@toyart/procgen/music` (also
+  `procgenErrors.invalidMusicScore`)
+- Raised by: `validateMusicScore`, `game.audio.music.defineScore`, `playScore` with a score object
+  and the `musicScores` options for a score whose layer or section names repeat, whose `stems`,
+  `notes`, `next` or `start` name something that does not exist, or whose layer has both stems and
+  notes in one section. It is also raised for notes outside their section, unsorted, or with values
+  out of range (more than 8192 per section), and for stems combined with `tempoChanges`. The
+  message names the score and the path; every problem is listed
 - Fix: fix the value at the named path.
 
 <a id="tae8001"></a>
@@ -3772,3 +3826,54 @@ and text.
 - Raised by: `createGame({ audio })` (Plugin "audio") for an option outside its range, for example
   `maxVoices` above 63; the message names the option, the value and what it must be
 - Fix: pass a value in range, or leave the option out.
+
+<a id="tae9810"></a>
+
+## TAE9810 Unknown Music Style, score, section or Toy Instrument
+
+- Level: warn (the request is skipped; unknown instruments are logged once per name and their notes
+  skipped). `setSection` with an unknown name logs it at error level and changes nothing
+- Factory: `audioRuntimeErrors.unknownMusic` in `@toyart/audio/runtime`
+- Raised by: `game.audio.music.playStyle`, `playScore` and `setSection`, and the note bank. A
+  Music Zone can also raise it through the music it plays. It fires when a name matches no Game or
+  shipped Music Style, no defined score, no section of the current score, or no Toy Instrument.
+  The message gives the kind and the name, with close matches
+- Fix: fix the name, or define the style, instrument or score first
+  (`createGame({ audio: { musicStyles, musicInstruments, musicScores } })`, `defineProject` or
+  `game.audio.music.define*`).
+
+<a id="tae9811"></a>
+
+## TAE9811 Invalid MIDI file
+
+- Level: error (thrown by `parseMidi`; `playMidi` logs it and plays nothing)
+- Factory: `audioRuntimeErrors.invalidMidi` in `@toyart/audio/runtime`
+- Raised by: `parseMidi` (and so `game.audio.music.playMidi` and `midi` Music Zones) for bytes
+  that are not a Standard MIDI File, or one the loader does not support. That covers format 2,
+  SMPTE time division, a header that announces more tracks than the file holds, a truncated chunk
+  or event, a data byte without a running status, more than 20 000 notes, or a file over 1 MiB.
+  The message names the source (the Asset ID or "MIDI file"), the reason and the byte offset
+- Fix: export the file again as a Standard MIDI File (format 0 or 1, ticks per quarter note) from
+  your editor.
+
+<a id="tae9812"></a>
+
+## TAE9812 Stem shorter than its Music Section
+
+- Level: warn (the stem is padded with silence)
+- Factory: `audioRuntimeErrors.stemTooShort` in `@toyart/audio/runtime`
+- Raised by: the stem player when a stem's decoded length is more than 10 ms shorter than its
+  Music Section (bars × beats per bar × 60 / bpm). Stems loop with their section, so a short file
+  leaves a gap before each loop; the message names the stem, the section and both lengths
+- Fix: export every stem of a section at the section length, or shorten the section.
+
+<a id="tae9813"></a>
+
+## TAE9813 Not a MIDI Asset
+
+- Level: error (thrown)
+- Factory: `audioErrors.notAMidiAsset` in `@toyart/audio`
+- Raised by: `game.audio.music.playMidi` with a string that is not a `midi.*` Asset ID, for
+  example an `audio.*` track or a file path
+- Fix: import the file as `content/source/**.mid` and pass its Asset ID (`midi.<name>`), or pass
+  the file's bytes as a `Uint8Array`.

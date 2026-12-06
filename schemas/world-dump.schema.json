@@ -6971,6 +6971,134 @@
               "receiveShadow"
             ]
           },
+          "musicZone": {
+            "type": "object",
+            "additionalProperties": false,
+            "description": "An area with its own music: a style area, a MIDI tune, a track or a score, and an intensity.",
+            "properties": {
+              "area": {
+                "type": "string",
+                "description": "Area name for the style seed (the motif varies per area).",
+                "maxLength": 64
+              },
+              "intensity": {
+                "anyOf": [
+                  {
+                    "type": "number",
+                    "description": "Intensity to set on entering, 0..1; -1 keeps the current one.",
+                    "maximum": 1,
+                    "minimum": -1
+                  },
+                  {
+                    "enum": [
+                      "NaN",
+                      "Infinity",
+                      "-Infinity"
+                    ]
+                  }
+                ]
+              },
+              "kind": {
+                "enum": [
+                  "style",
+                  "midi",
+                  "track",
+                  "score",
+                  "silence"
+                ]
+              },
+              "music": {
+                "type": "string",
+                "description": "Style id (empty = the Audio Feel's), a midi.* tune or audio.* track ID, or a score name.",
+                "maxLength": 128
+              },
+              "priority": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "maximum": 100,
+                    "minimum": -100
+                  },
+                  {
+                    "enum": [
+                      "NaN",
+                      "Infinity",
+                      "-Infinity"
+                    ]
+                  }
+                ]
+              },
+              "shape": {
+                "enum": [
+                  "box",
+                  "sphere"
+                ]
+              },
+              "size": {
+                "type": "object",
+                "additionalProperties": false,
+                "description": "Unit: m.",
+                "properties": {
+                  "x": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "enum": [
+                          "NaN",
+                          "Infinity",
+                          "-Infinity"
+                        ]
+                      }
+                    ]
+                  },
+                  "y": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "enum": [
+                          "NaN",
+                          "Infinity",
+                          "-Infinity"
+                        ]
+                      }
+                    ]
+                  },
+                  "z": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "enum": [
+                          "NaN",
+                          "Infinity",
+                          "-Infinity"
+                        ]
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "x",
+                  "y",
+                  "z"
+                ]
+              }
+            },
+            "required": [
+              "area",
+              "intensity",
+              "kind",
+              "music",
+              "priority",
+              "shape",
+              "size"
+            ]
+          },
           "name": {
             "type": "object",
             "additionalProperties": false,

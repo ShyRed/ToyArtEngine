@@ -120,15 +120,29 @@ export function collectPlugins(
 }
 
 /**
- * The audio options of a Game (M14 §16.1): `options.audio` (default `{}`; `false` turns audio off)
- * with `project.sfxPresets` placed before `options.audio.sfxPresets`.
+ * The audio options of a Game (M14 §16.1, M15 §11.1): `options.audio` (default `{}`; `false` turns
+ * audio off) with the Project Definition's `sfxPresets`, `musicStyles`, `musicInstruments` and
+ * `musicScores` placed before the ones of `options.audio`, so a Game option of the same name wins.
  */
 export function resolveGameAudioOptions(options: GameOptionsBase): AudioOptions | false {
   if (options.audio === false) return false;
   const audio = options.audio ?? {};
-  const projectPresets = options.project?.sfxPresets ?? [];
-  if (projectPresets.length === 0) return audio;
-  return { ...audio, sfxPresets: [...projectPresets, ...(audio.sfxPresets ?? [])] };
+  const project = options.project;
+  if (project === undefined) return audio;
+  const resolved: { -readonly [K in keyof AudioOptions]: AudioOptions[K] } = { ...audio };
+  if (project.sfxPresets?.length) {
+    resolved.sfxPresets = [...project.sfxPresets, ...(audio.sfxPresets ?? [])];
+  }
+  if (project.musicStyles?.length) {
+    resolved.musicStyles = [...project.musicStyles, ...(audio.musicStyles ?? [])];
+  }
+  if (project.musicInstruments?.length) {
+    resolved.musicInstruments = [...project.musicInstruments, ...(audio.musicInstruments ?? [])];
+  }
+  if (project.musicScores?.length) {
+    resolved.musicScores = [...project.musicScores, ...(audio.musicScores ?? [])];
+  }
+  return resolved;
 }
 
 /**

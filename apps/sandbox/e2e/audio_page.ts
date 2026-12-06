@@ -1,6 +1,6 @@
 /**
  * Shared helpers of the M14 audio e2e tests (`audio.e2e.ts`, `audio_heap.e2e.ts`; contract §19.1,
- * §19.3): Chromium with the pinned SwiftShader flags plus `--autoplay-policy=user-gesture-required`
+ * §19.3) and the M15 music e2e test (`music.e2e.ts`, through `music_page.ts`): Chromium with the pinned SwiftShader flags plus `--autoplay-policy=user-gesture-required`
  * (the default policy, made explicit so the gesture test means something), the sound garden page,
  * an init script that counts `AudioContext` constructions and can fake `document.visibilityState`,
  * and typed access to `window.__toyart.audio` (§16.4). Not a test file.
@@ -12,7 +12,7 @@
  */
 
 import { type Browser, chromium, type Page } from "playwright";
-import type {} from "@toyart/engine"; // the Window.__toyart declaration
+import type { MusicAutomation } from "@toyart/engine"; // also the Window.__toyart declaration
 import { SWIFTSHADER_FLAGS } from "./browser_flags.ts";
 import { baseUrl, waitUntilReady } from "./hello_scenario.ts";
 import type { AudioPlayRecord } from "./audio_plays.ts";
@@ -27,6 +27,9 @@ export const AUDIO_CHROMIUM_FLAGS: readonly string[] = [
 
 /** The sound garden page: automation on, no sandbox HUD, WebGL2, low Quality. */
 export const SOUND_GARDEN_QUERY = "level=soundGarden&renderer=webgl2&quality=low&automation=1&ui=0";
+
+/** The music box page (M15 §12.1): automation on, no sandbox HUD, WebGL2, low Quality. */
+export const MUSIC_BOX_QUERY = "level=musicBox&renderer=webgl2&quality=low&automation=1&ui=0";
 
 /** Launch Playwright's Chromium with {@link AUDIO_CHROMIUM_FLAGS}. */
 export function launchAudioBrowser(): Promise<Browser> {
@@ -77,6 +80,8 @@ export interface AudioAutomation {
   measureDucking(): Promise<{ quietDb: number; duckedDb: number }>;
   measureMono(mono: boolean): Promise<number>;
   defineSfx(preset: unknown): void;
+  /** `__toyart.audio.music` (M15 §11.3). */
+  readonly music: MusicAutomation;
 }
 
 /** What the init script keeps on `window` (page side). */
@@ -140,7 +145,7 @@ export function installAudioProbe(): void {
   Object.defineProperty(document, "hidden", { configurable: true, get: () => probe.hidden });
 }
 
-/** A sound garden page with the probe installed and its console errors collected. */
+/** An audio page (sound garden or music box) with the probe installed and its console errors collected. */
 export interface AudioPage {
   readonly page: Page;
   readonly consoleErrors: string[];
@@ -149,8 +154,23 @@ export interface AudioPage {
 }
 
 /** Opens the sound garden at 640×360 with the audio probe, and waits until `__toyart` is ready. */
-export async function openSoundGarden(browser: Browser): Promise<AudioPage> {
-  const page = await browser.newPage({ viewport: { width: 640, height: 360 } });
+export function openSoundGarden(browser: Browser): Promise<AudioPage> {
+  return openAudioPage(browser, SOUND_GARDEN_QUERY);
+}
+
+/** The viewport of the audio pages. */
+const AUDIO_VIEWPORT = { width: 640, height: 360 } as const;
+
+/**
+ * Opens the sandbox with `query` at `viewport` (640×360 by default) with the audio probe, and waits
+ * until `__toyart` is ready.
+ */
+export async function openAudioPage(
+  browser: Browser,
+  query: string,
+  viewport: { readonly width: number; readonly height: number } = AUDIO_VIEWPORT,
+): Promise<AudioPage> {
+  const page = await browser.newPage({ viewport: { ...viewport } });
   page.setDefaultTimeout(120_000); // SwiftShader on a CI runner compiles shaders slowly
   const consoleErrors: string[] = [];
   const workletWarnings: string[] = [];
@@ -160,7 +180,7 @@ export async function openSoundGarden(browser: Browser): Promise<AudioPage> {
   });
   page.on("pageerror", (error) => consoleErrors.push(`pageerror: ${error.message}`));
   await page.addInitScript(installAudioProbe);
-  await page.goto(`${baseUrl}/?${SOUND_GARDEN_QUERY}`);
+  await page.goto(`${baseUrl}/?${query}`);
   await waitUntilReady(page, consoleErrors);
   return { page, consoleErrors, workletWarnings };
 }

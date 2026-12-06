@@ -1,0 +1,177 @@
+/**
+ * Page helpers of the M15 music e2e test (`music.e2e.ts`, contract §14.1) on top of
+ * `audio_page.ts`: the music box page, typed calls into `window.__toyart.audio.music` (§11.3),
+ * starting a request and waiting until it plays, waiting for the middle of a bar, and running an
+ * intensity script that steps once per bar. Not a test file.
+ *
+ * @module
+ */
+
+import type { Browser, Page } from "playwright";
+import type { MusicAutomationState, MusicStats } from "@toyart/engine";
+import {
+  type AudioPage,
+  type AudioPageGlobals,
+  MUSIC_BOX_QUERY,
+  openAudioPage,
+} from "./audio_page.ts";
+import { type BeatTiming, type ChangeRecord, newChanges } from "./music_timing.ts";
+
+/** One scheduled note (`recentNotes()`). */
+export interface NoteRecord {
+  readonly instrument: string;
+  readonly note: number;
+  readonly velocity: number;
+  readonly layer: string;
+  readonly timeS: number;
+}
+
+/** A music request the test makes through automation. */
+export type MusicRequest =
+  | { readonly kind: "style"; readonly name: string; readonly intensity?: number }
+  | { readonly kind: "score"; readonly name: string; readonly intensity?: number }
+  | { readonly kind: "midi"; readonly name: string; readonly intensity?: number };
+
+/**
+ * Viewport of the music box page: small, so SwiftShader's rendering leaves the main thread mostly
+ * idle (M15 §0.1) and beat timers are not held up behind Frames; the test reads no pixels.
+ */
+export const MUSIC_BOX_VIEWPORT = { width: 320, height: 180 } as const;
+
+/** Opens the music box page (`?level=musicBox`) with the audio probe. */
+export function openMusicBox(browser: Browser): Promise<AudioPage> {
+  return openAudioPage(browser, MUSIC_BOX_QUERY, MUSIC_BOX_VIEWPORT);
+}
+
+/** `__toyart.audio.music.state()`. */
+export function musicState(page: Page): Promise<MusicAutomationState> {
+  return page.evaluate(() =>
+    (globalThis as unknown as AudioPageGlobals).__toyart!.audio.music.state()
+  );
+}
+
+/** `__toyart.audio.music.stats()`. */
+export function musicStats(page: Page): Promise<MusicStats> {
+  return page.evaluate(() =>
+    (globalThis as unknown as AudioPageGlobals).__toyart!.audio.music.stats()
+  );
+}
+
+/** `__toyart.audio.music.changes()`. */
+export function musicChanges(page: Page): Promise<ChangeRecord[]> {
+  return page.evaluate(() => [
+    ...(globalThis as unknown as AudioPageGlobals).__toyart!.audio.music.changes(),
+  ]);
+}
+
+/** `__toyart.audio.music.recentNotes()`. */
+export function recentNotes(page: Page): Promise<NoteRecord[]> {
+  return page.evaluate(() => [
+    ...(globalThis as unknown as AudioPageGlobals).__toyart!.audio.music.recentNotes(),
+  ]);
+}
+
+/** `__toyart.audio.music.setIntensity(value)`. */
+export function setIntensity(page: Page, value: number): Promise<void> {
+  return page.evaluate(
+    (target) =>
+      (globalThis as unknown as AudioPageGlobals).__toyart!.audio.music.setIntensity(target),
+    value,
+  );
+}
+
+/** `__toyart.audio.music.setSection(name)`. */
+export function setSection(page: Page, name: string): Promise<void> {
+  return page.evaluate(
+    (section) =>
+      (globalThis as unknown as AudioPageGlobals).__toyart!.audio.music.setSection(section),
+    name,
+  );
+}
+
+/** `__toyart.audio.music.stall(ms)`: blocks the page's main thread. */
+export function stall(page: Page, ms: number): Promise<void> {
+  return page.evaluate(
+    (duration) => (globalThis as unknown as AudioPageGlobals).__toyart!.audio.music.stall(duration),
+    ms,
+  );
+}
+
+/** Makes `request` and waits until it plays (`started()`); returns the score name. */
+export async function playAndWait(page: Page, request: MusicRequest): Promise<string> {
+  await page.evaluate(async (wanted) => {
+    const music = (globalThis as unknown as AudioPageGlobals).__toyart!.audio.music;
+    const options = wanted.intensity === undefined ? {} : { intensity: wanted.intensity };
+    if (wanted.kind === "style") music.playStyle(wanted.name, options);
+    else if (wanted.kind === "score") music.playScore(wanted.name, options);
+    else music.playMidi(wanted.name, options);
+    await music.started();
+  }, request);
+  const state = await musicState(page);
+  return state.score ?? "";
+}
+
+/**
+ * Waits until `score` plays at beat 1.5..2.5 of a bar (the middle of a 4/4 bar, far from both
+ * boundaries) in bar `minBar` or later; returns that bar (counted from the score start).
+ */
+export async function waitForMidBar(page: Page, score: string, minBar: number): Promise<number> {
+  const handle = await page.waitForFunction(
+    ([name, first]) => {
+      const state = (globalThis as unknown as AudioPageGlobals).__toyart!.audio.music.state();
+      if (state.score !== name || state.bpm === 0) return false;
+      const bar = Math.floor(state.beat / state.beatsPerBar);
+      const inBar = state.beat - bar * state.beatsPerBar;
+      // An object, not the bar itself: bar 0 is falsy and would keep waitForFunction waiting.
+      return bar >= first && inBar >= 1.5 && inBar < 2.5 ? { bar } : false;
+    },
+    [score, minBar] as const,
+    { timeout: 30_000, polling: 20 },
+  ).catch(async (error) => {
+    const state = await musicState(page);
+    throw new Error(
+      `waitForMidBar(${score}, bar >= ${minBar}): ${JSON.stringify(state)}: ${error}`,
+    );
+  });
+  return (await handle.jsonValue() as { bar: number }).bar;
+}
+
+/** What {@link runIntensityScript} saw. */
+export interface ScriptRun {
+  /** Bar of each step, counted from the score start. */
+  readonly stepBars: readonly number[];
+  /** Changes recorded after the first step, through two bars after the last one. */
+  readonly changes: readonly ChangeRecord[];
+}
+
+/**
+ * Sets each intensity of `steps` in the middle of consecutive bars of `score`, then waits two more
+ * bars so every change has been scheduled, and returns the bars and the new changes.
+ */
+export async function runIntensityScript(
+  page: Page,
+  score: string,
+  steps: readonly number[],
+): Promise<ScriptRun> {
+  const before = await musicChanges(page);
+  const stepBars: number[] = [];
+  let bar = await waitForMidBar(page, score, 0);
+  for (const value of steps) {
+    await setIntensity(page, value);
+    stepBars.push(bar);
+    bar = await waitForMidBar(page, score, bar + 1);
+  }
+  await waitForMidBar(page, score, bar + 2);
+  return { stepBars, changes: newChanges(before, await musicChanges(page)) };
+}
+
+/** Starts the beat log, waits `ms`, and returns the log. */
+export async function logBeats(page: Page, ms: number): Promise<BeatTiming[]> {
+  await page.evaluate(() =>
+    (globalThis as unknown as AudioPageGlobals).__toyart!.audio.music.startBeatLog()
+  );
+  await page.waitForTimeout(ms);
+  return await page.evaluate(() => [
+    ...(globalThis as unknown as AudioPageGlobals).__toyart!.audio.music.stopBeatLog(),
+  ]);
+}

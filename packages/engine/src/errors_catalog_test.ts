@@ -81,10 +81,11 @@ const TOOL_CATALOGS: readonly {
   // ADR 0038: TAE79xx belongs to procgen (the M04 world catalog keeps 7000-7899). M11 §2: the
   // catalog loads with the generation code, so the catalog tool adds it like the editor's.
   { pkg: "procgen", prefix: /^TAE79\d{2}$/, templates: procgenErrorTemplates },
-  // M14: TAE9803, TAE9805, TAE9807 and TAE9808 load with `@toyart/audio/runtime`, and the audio
-  // import errors (TAE7111..TAE7114) only with the importer; the catalog tool adds both.
+  // M14: TAE9803, TAE9805, TAE9807 and TAE9808 (M15 adds TAE9810-TAE9812) load with
+  // `@toyart/audio/runtime`, and the audio
+  // import errors (TAE7111..TAE7115, M15 adds TAE7115) only with the importer; the catalog tool adds both.
   { pkg: "audio", prefix: /^TAE98\d\d$/, templates: audioRuntimeErrorTemplates },
-  { pkg: "assets", prefix: /^TAE711[1-4]$/, templates: audioImportErrorTemplates },
+  { pkg: "assets", prefix: /^TAE711[1-5]$/, templates: audioImportErrorTemplates },
   { pkg: "tools/toolchain", prefix: /^TAE97\d\d$/, templates: toolchainErrorTemplates },
   // M09 §13, M10 §15.1: the protocol codegens' TAE8201 and TAE8202 (`@toyart/protocol`).
   { pkg: "protocol/codegen", prefix: /^TAE82\d\d$/, templates: codegenErrorTemplates },

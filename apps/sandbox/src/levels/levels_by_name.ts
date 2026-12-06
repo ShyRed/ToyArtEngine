@@ -37,6 +37,8 @@ export const sandboxDocumentLevels: Readonly<Record<string, string>> = {
   openWorld: "level.open-world",
   /** The M14 sound garden: impacts, ambience, reverb, music and captions (`?level=soundGarden`). */
   soundGarden: "level.sound-garden",
+  /** The M15 music box: Music Zones, stems, MIDI tunes and the KeyM panel (`?level=musicBox`). */
+  musicBox: "level.music-box",
 };
 
 /** Every sandbox Level name, code Levels first. */

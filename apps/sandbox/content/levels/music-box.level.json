@@ -1,0 +1,783 @@
+{
+  "$schema": "../schemas/level.schema.json",
+  "type": "level",
+  "formatVersion": 5,
+  "id": "level.music-box",
+  "chunk": {
+    "x": 0,
+    "z": 0
+  },
+  "componentVersions": {
+    "audioListener": 1,
+    "camera": 1,
+    "collider": 1,
+    "kitGrid": 1,
+    "light": 1,
+    "mesh": 1,
+    "musicZone": 1,
+    "respawn": 1,
+    "rigidBody": 1,
+    "spawnPoint": 1,
+    "transform": 1
+  },
+  "doc": "The M15 music box: a felt lawn with a meadow Music Zone (cozy-village, area meadow, intensity 0.2), a village of Kit Piece houses (area village, intensity 0.85) and a shop that plays the MIDI shop tune; KeyM toggles the music panel.",
+  "entities": [
+    {
+      "id": "lawn",
+      "collider": {
+        "shape": {
+          "kind": "box",
+          "size": {
+            "x": 44,
+            "y": 0.5,
+            "z": 44
+          }
+        }
+      },
+      "mesh": {
+        "color": "felt-grass",
+        "family": "felt",
+        "shape": "roundedBox",
+        "size": {
+          "x": 44,
+          "y": 0.5,
+          "z": 44
+        }
+      },
+      "rigidBody": {
+        "kind": "fixed"
+      },
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": -0.25,
+          "z": 0
+        }
+      }
+    },
+    {
+      "id": "meadow-zone",
+      "musicZone": {
+        "area": "meadow",
+        "intensity": 0.2,
+        "kind": "style",
+        "music": "cozy-village",
+        "shape": "box",
+        "size": {
+          "x": 28,
+          "y": 8,
+          "z": 16
+        }
+      },
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 3,
+          "z": 8
+        }
+      }
+    },
+    {
+      "id": "meadow-flower-1",
+      "mesh": {
+        "color": "sunflower",
+        "family": "felt",
+        "shape": "cylinder",
+        "size": {
+          "x": 0.5,
+          "y": 0.3,
+          "z": 0.5
+        }
+      },
+      "transform": {
+        "position": {
+          "x": -5,
+          "y": 0.15,
+          "z": 6
+        }
+      }
+    },
+    {
+      "id": "meadow-flower-2",
+      "mesh": {
+        "color": "bubblegum",
+        "family": "felt",
+        "shape": "cylinder",
+        "size": {
+          "x": 0.5,
+          "y": 0.3,
+          "z": 0.5
+        }
+      },
+      "transform": {
+        "position": {
+          "x": 4,
+          "y": 0.15,
+          "z": 11
+        }
+      }
+    },
+    {
+      "id": "meadow-flower-3",
+      "mesh": {
+        "color": "lavender",
+        "family": "felt",
+        "shape": "cylinder",
+        "size": {
+          "x": 0.5,
+          "y": 0.3,
+          "z": 0.5
+        }
+      },
+      "transform": {
+        "position": {
+          "x": 7,
+          "y": 0.15,
+          "z": 4
+        }
+      }
+    },
+    {
+      "id": "meadow-bush",
+      "mesh": {
+        "color": "felt-grass-light",
+        "family": "felt",
+        "shape": "sphere",
+        "size": {
+          "x": 1.6,
+          "y": 1,
+          "z": 1.6
+        }
+      },
+      "transform": {
+        "position": {
+          "x": -8,
+          "y": 0.5,
+          "z": 12
+        }
+      }
+    },
+    {
+      "id": "village-zone",
+      "musicZone": {
+        "area": "village",
+        "intensity": 0.85,
+        "kind": "style",
+        "music": "cozy-village",
+        "shape": "box",
+        "size": {
+          "x": 28,
+          "y": 8,
+          "z": 16
+        }
+      },
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 3,
+          "z": -8
+        }
+      }
+    },
+    {
+      "id": "house-1",
+      "kitGrid": {
+        "cells": [
+          {
+            "x": -1,
+            "y": 0,
+            "z": -1
+          },
+          {
+            "x": 0,
+            "y": 0,
+            "z": -1
+          },
+          {
+            "x": 1,
+            "y": 0,
+            "z": -1
+          },
+          {
+            "x": -1,
+            "y": 0,
+            "z": 0
+          },
+          {
+            "x": 1,
+            "y": 0,
+            "z": 0
+          },
+          {
+            "x": -1,
+            "y": 0,
+            "z": 1
+          },
+          {
+            "x": 1,
+            "y": 0,
+            "z": 1
+          },
+          {
+            "x": -1,
+            "y": 1,
+            "z": -1
+          },
+          {
+            "x": 0,
+            "y": 1,
+            "z": -1
+          },
+          {
+            "x": 1,
+            "y": 1,
+            "z": -1
+          },
+          {
+            "x": -1,
+            "y": 1,
+            "z": 0
+          },
+          {
+            "x": 1,
+            "y": 1,
+            "z": 0
+          },
+          {
+            "x": -1,
+            "y": 1,
+            "z": 1
+          },
+          {
+            "x": 0,
+            "y": 1,
+            "z": 1
+          },
+          {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          }
+        ],
+        "kit": "kit.cottage",
+        "seed": 217
+      },
+      "transform": {
+        "position": {
+          "x": -8,
+          "y": 0,
+          "z": -5
+        }
+      }
+    },
+    {
+      "id": "house-1-roof",
+      "mesh": {
+        "color": "tomato",
+        "family": "wood",
+        "shape": "roundedBox",
+        "size": {
+          "x": 3.6,
+          "y": 0.4,
+          "z": 3.6
+        }
+      },
+      "transform": {
+        "position": {
+          "x": -8,
+          "y": 1.2,
+          "z": -5
+        }
+      }
+    },
+    {
+      "id": "house-2",
+      "kitGrid": {
+        "cells": [
+          {
+            "x": -1,
+            "y": 0,
+            "z": -1
+          },
+          {
+            "x": 0,
+            "y": 0,
+            "z": -1
+          },
+          {
+            "x": 1,
+            "y": 0,
+            "z": -1
+          },
+          {
+            "x": -1,
+            "y": 0,
+            "z": 0
+          },
+          {
+            "x": 1,
+            "y": 0,
+            "z": 0
+          },
+          {
+            "x": -1,
+            "y": 0,
+            "z": 1
+          },
+          {
+            "x": 1,
+            "y": 0,
+            "z": 1
+          },
+          {
+            "x": -1,
+            "y": 1,
+            "z": -1
+          },
+          {
+            "x": 0,
+            "y": 1,
+            "z": -1
+          },
+          {
+            "x": 1,
+            "y": 1,
+            "z": -1
+          },
+          {
+            "x": -1,
+            "y": 1,
+            "z": 0
+          },
+          {
+            "x": 1,
+            "y": 1,
+            "z": 0
+          },
+          {
+            "x": -1,
+            "y": 1,
+            "z": 1
+          },
+          {
+            "x": 0,
+            "y": 1,
+            "z": 1
+          },
+          {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          }
+        ],
+        "kit": "kit.cottage",
+        "seed": 168
+      },
+      "transform": {
+        "position": {
+          "x": -8,
+          "y": 0,
+          "z": -12
+        }
+      }
+    },
+    {
+      "id": "house-2-roof",
+      "mesh": {
+        "color": "sky-blue",
+        "family": "wood",
+        "shape": "roundedBox",
+        "size": {
+          "x": 3.6,
+          "y": 0.4,
+          "z": 3.6
+        }
+      },
+      "transform": {
+        "position": {
+          "x": -8,
+          "y": 1.2,
+          "z": -12
+        }
+      }
+    },
+    {
+      "id": "house-3",
+      "kitGrid": {
+        "cells": [
+          {
+            "x": -1,
+            "y": 0,
+            "z": -1
+          },
+          {
+            "x": 0,
+            "y": 0,
+            "z": -1
+          },
+          {
+            "x": 1,
+            "y": 0,
+            "z": -1
+          },
+          {
+            "x": -1,
+            "y": 0,
+            "z": 0
+          },
+          {
+            "x": 1,
+            "y": 0,
+            "z": 0
+          },
+          {
+            "x": -1,
+            "y": 0,
+            "z": 1
+          },
+          {
+            "x": 1,
+            "y": 0,
+            "z": 1
+          },
+          {
+            "x": -1,
+            "y": 1,
+            "z": -1
+          },
+          {
+            "x": 0,
+            "y": 1,
+            "z": -1
+          },
+          {
+            "x": 1,
+            "y": 1,
+            "z": -1
+          },
+          {
+            "x": -1,
+            "y": 1,
+            "z": 0
+          },
+          {
+            "x": 1,
+            "y": 1,
+            "z": 0
+          },
+          {
+            "x": -1,
+            "y": 1,
+            "z": 1
+          },
+          {
+            "x": 0,
+            "y": 1,
+            "z": 1
+          },
+          {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          }
+        ],
+        "kit": "kit.cottage",
+        "seed": 409
+      },
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 0,
+          "z": -13
+        }
+      }
+    },
+    {
+      "id": "house-3-roof",
+      "mesh": {
+        "color": "mint",
+        "family": "wood",
+        "shape": "roundedBox",
+        "size": {
+          "x": 3.6,
+          "y": 0.4,
+          "z": 3.6
+        }
+      },
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 1.2,
+          "z": -13
+        }
+      }
+    },
+    {
+      "id": "shop-wall-back",
+      "collider": {
+        "shape": {
+          "kind": "box",
+          "size": {
+            "x": 5,
+            "y": 2.5,
+            "z": 0.4
+          }
+        }
+      },
+      "mesh": {
+        "color": "cream",
+        "family": "wood",
+        "shape": "roundedBox",
+        "size": {
+          "x": 5,
+          "y": 2.5,
+          "z": 0.4
+        }
+      },
+      "rigidBody": {
+        "kind": "fixed"
+      },
+      "transform": {
+        "position": {
+          "x": 9,
+          "y": 1.25,
+          "z": -11.3
+        }
+      }
+    },
+    {
+      "id": "shop-wall-left",
+      "collider": {
+        "shape": {
+          "kind": "box",
+          "size": {
+            "x": 0.4,
+            "y": 2.5,
+            "z": 5
+          }
+        }
+      },
+      "mesh": {
+        "color": "cream",
+        "family": "wood",
+        "shape": "roundedBox",
+        "size": {
+          "x": 0.4,
+          "y": 2.5,
+          "z": 5
+        }
+      },
+      "rigidBody": {
+        "kind": "fixed"
+      },
+      "transform": {
+        "position": {
+          "x": 6.7,
+          "y": 1.25,
+          "z": -9
+        }
+      }
+    },
+    {
+      "id": "shop-wall-right",
+      "collider": {
+        "shape": {
+          "kind": "box",
+          "size": {
+            "x": 0.4,
+            "y": 2.5,
+            "z": 5
+          }
+        }
+      },
+      "mesh": {
+        "color": "cream",
+        "family": "wood",
+        "shape": "roundedBox",
+        "size": {
+          "x": 0.4,
+          "y": 2.5,
+          "z": 5
+        }
+      },
+      "rigidBody": {
+        "kind": "fixed"
+      },
+      "transform": {
+        "position": {
+          "x": 11.3,
+          "y": 1.25,
+          "z": -9
+        }
+      }
+    },
+    {
+      "id": "shop-roof",
+      "collider": {
+        "shape": {
+          "kind": "box",
+          "size": {
+            "x": 5.4,
+            "y": 0.3,
+            "z": 5.4
+          }
+        }
+      },
+      "mesh": {
+        "color": "light-wood",
+        "family": "wood",
+        "shape": "roundedBox",
+        "size": {
+          "x": 5.4,
+          "y": 0.3,
+          "z": 5.4
+        }
+      },
+      "rigidBody": {
+        "kind": "fixed"
+      },
+      "transform": {
+        "position": {
+          "x": 9,
+          "y": 2.65,
+          "z": -9
+        }
+      }
+    },
+    {
+      "id": "shop-counter",
+      "collider": {
+        "shape": {
+          "kind": "box",
+          "size": {
+            "x": 2.4,
+            "y": 0.9,
+            "z": 0.8
+          }
+        }
+      },
+      "mesh": {
+        "color": "dark-wood",
+        "family": "wood",
+        "shape": "roundedBox",
+        "size": {
+          "x": 2.4,
+          "y": 0.9,
+          "z": 0.8
+        }
+      },
+      "rigidBody": {
+        "kind": "fixed"
+      },
+      "transform": {
+        "position": {
+          "x": 9,
+          "y": 0.45,
+          "z": -10.2
+        }
+      }
+    },
+    {
+      "id": "shop-music-box",
+      "mesh": {
+        "color": "sunflower",
+        "family": "paintedMetal",
+        "shape": "roundedBox",
+        "size": {
+          "x": 0.5,
+          "y": 0.4,
+          "z": 0.4
+        }
+      },
+      "transform": {
+        "position": {
+          "x": 9,
+          "y": 1.1,
+          "z": -10.2
+        }
+      }
+    },
+    {
+      "id": "shop-zone",
+      "musicZone": {
+        "kind": "midi",
+        "music": "midi.shop-tune",
+        "priority": 1,
+        "shape": "box",
+        "size": {
+          "x": 4.2,
+          "y": 3,
+          "z": 4.2
+        }
+      },
+      "transform": {
+        "position": {
+          "x": 9,
+          "y": 1.5,
+          "z": -9
+        }
+      }
+    },
+    {
+      "id": "spawn",
+      "spawnPoint": {
+        "name": "default"
+      },
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 0.5,
+          "z": 8
+        }
+      }
+    },
+    {
+      "id": "player",
+      "$prefab": "prefab.windup-toy",
+      "audioListener": {},
+      "respawn": {
+        "belowY": -10,
+        "position": {
+          "x": 0,
+          "y": 0.5,
+          "z": 8
+        }
+      },
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 0.5,
+          "z": 8
+        }
+      }
+    },
+    {
+      "id": "camera",
+      "camera": {
+        "follow": "player",
+        "rig": "follow"
+      }
+    },
+    {
+      "id": "light-key",
+      "light": {
+        "intensity": 10,
+        "kind": "point",
+        "range": 40
+      },
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 8,
+          "z": 0
+        }
+      }
+    }
+  ],
+  "name": "musicBox",
+  "settings": {
+    "cameraRig": "follow",
+    "perspective": "full3d",
+    "style": "diorama"
+  }
+}

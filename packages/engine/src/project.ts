@@ -9,7 +9,7 @@
 
 import { type AssetOptions, isAssetId } from "@toyart/assets";
 import type { Plugin } from "@toyart/core";
-import type { SfxPreset } from "@toyart/procgen";
+import type { MusicScore, MusicStyle, SfxPreset, ToyInstrument } from "@toyart/procgen";
 import type { InputOptions } from "@toyart/input";
 import type { LevelScript } from "@toyart/world";
 import type { UiOptions } from "@toyart/ui";
@@ -55,6 +55,17 @@ export interface ProjectDefinition {
    * shipped name is TAE9807).
    */
   readonly sfxPresets?: readonly SfxPreset[];
+  /**
+   * The Project's Music Styles (M15 §11.1), played with `game.audio.music.playStyle(name)`;
+   * `createGame({ audio: { musicStyles } })` adds more after these (a later one of the same name
+   * wins, and a shipped name is replaced for this Game). Validated when the music runtime loads
+   * (TAE7960).
+   */
+  readonly musicStyles?: readonly MusicStyle[];
+  /** The Project's Toy Instruments (M15 §11.1; TAE7961), before `createGame`'s. */
+  readonly musicInstruments?: readonly ToyInstrument[];
+  /** The Project's Music Scores (M15 §11.1; TAE7962), before `createGame`'s. */
+  readonly musicScores?: readonly MusicScore[];
 }
 
 /** Editor settings of a Project (M08 §3.1). */

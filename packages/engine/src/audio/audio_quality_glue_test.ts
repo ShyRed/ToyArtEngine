@@ -81,6 +81,11 @@ Deno.test("the Audio Feel is forwarded on a style change, with its listener mode
     assertEquals(feels.length, 2, "a change after quiet Frames is forwarded at once");
     assertEquals(glue.mode, "cameraPlane");
     assertEquals(feels[1].stereoWidth, 0.5);
+    assertEquals(
+      feels.map((feel) => feel.musicStyle),
+      ["cozy-village", "bouncy-meadow"],
+      "the Music Style playStyle() defaults to (M15 §11.2)",
+    );
   } finally {
     simulation.dispose();
   }

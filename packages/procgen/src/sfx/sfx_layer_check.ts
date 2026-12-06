@@ -41,6 +41,7 @@ export const SFX_WAVES: readonly SfxWave[] = [
   "modal",
   "fm",
   "kazoo",
+  "pluck",
 ];
 
 const LAYER_KEYS = [
@@ -88,7 +89,10 @@ export function checkLayer(value: unknown, path: string, problems: ProblemList):
   const pitched = waveOk && wave !== "noise" && wave !== "pinkNoise";
   if (value.pitch === undefined) {
     if (pitched) problems.add(join(path, "pitch"), `is required for wave "${wave}"`);
-  } else checkPitch(value, path, problems);
+  } else {
+    checkPitch(value, path, problems);
+    if (waveOk && wave === "pluck") checkPluckPitch(value.pitch, join(path, "pitch"), problems);
+  }
 
   checkNumber(value.duty, join(path, "duty"), { min: 0.05, max: 0.95, optional: true }, problems);
   checkFm(value.fm, join(path, "fm"), waveOk && wave === "fm", problems);
@@ -116,6 +120,24 @@ export function checkLayer(value: unknown, path: string, problems: ProblemList):
     exclusiveMin: true,
     optional: true,
   }, problems);
+}
+
+/** Pitch fields a `pluck` string cannot follow: it keeps the pitch it was tuned to (M15 §6.2). */
+const PLUCK_REJECTED_PITCH_KEYS = [
+  "slideTo",
+  "slideVia",
+  "slide",
+  "vibratoHz",
+  "vibratoDepth",
+  "vibratoEndRatio",
+];
+
+function checkPluckPitch(pitch: unknown, path: string, problems: ProblemList): void {
+  if (!isRecord(pitch)) return;
+  for (const key of PLUCK_REJECTED_PITCH_KEYS) {
+    if (pitch[key] === undefined) continue;
+    problems.add(join(path, key), 'is not supported on wave "pluck" (a string keeps its pitch)');
+  }
 }
 
 function checkEnvelope(value: unknown, path: string, problems: ProblemList): void {

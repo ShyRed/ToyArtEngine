@@ -123,4 +123,30 @@ export interface AudioStats {
   /** Active reverb preset name. */
   readonly reverb: string;
   readonly snapshot: string | null;
+  /** Music counters (M15 §9.2). */
+  readonly music: MusicStats;
+}
+
+/** Music counters (M15 contract §9.2): what plays and how the note scheduler is doing. */
+export interface MusicStats {
+  /** What the music plays: nothing, a track (M14) or a Music Score. */
+  readonly source: "none" | "track" | "score";
+  /** Name of the current Music Score, else null. */
+  readonly score: string | null;
+  /** Heard Music Section, else null. */
+  readonly section: string | null;
+  /** Intensity target, 0..1. */
+  readonly intensity: number;
+  /** Notes sounding now. */
+  readonly notes: number;
+  /** Notes scheduled in total. */
+  readonly scheduled: number;
+  /** Notes scheduled after their start time had passed (a lookahead miss). */
+  readonly late: number;
+  /** Notes skipped: unknown Toy Instrument or Pitch Zone not ready. */
+  readonly missed: number;
+  /** Notes ended early to free a note slot. */
+  readonly stolen: number;
+  /** Rendered Pitch Zone and drum piece buffers in the note bank. */
+  readonly bankBuffers: number;
 }

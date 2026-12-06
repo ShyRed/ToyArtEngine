@@ -35,7 +35,10 @@
  * `--no-concurrent-recompilation`: V8 then optimizes a hot function synchronously, so the warm-up
  * reliably ends in fully optimized code. With background compilation a slow machine (CI) can still
  * run mid-tier code in the measured windows, and that code boxes fractional numbers passed as call
- * arguments, which fails gates by chance.
+ * arguments, which fails gates by chance. It also adds `--no-concurrent-sweeping`: a background
+ * sweeper can still be freeing old-space pages after `gc()` returns, and until it finishes those
+ * pages count as used, so the retained-growth check read up to 240 KB of garbage as growth (the
+ * M15 music gates failed 2 runs in 10 that way, and 0 in 10 with the flag).
  *
  * @module
  */

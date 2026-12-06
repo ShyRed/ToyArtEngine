@@ -12,6 +12,7 @@
 import { defineErrors, errorTemplate, formatDidYouMean } from "@toyart/core";
 import { startupErrorTemplates as startup } from "./startup_errors.ts";
 import { sfxErrorTemplates } from "./sfx/sfx_errors.ts";
+import { musicErrorTemplates } from "./music/music_errors.ts";
 
 /** The catalog templates (code, title, level, text). Tests and docs read these. */
 export const procgenErrorTemplates = {
@@ -139,6 +140,9 @@ export const procgenErrorTemplates = {
   generatorsNotLoaded: startup.generatorsNotLoaded,
   invalidGenerationPoolSize: startup.invalidGenerationPoolSize,
   invalidSfxPreset: sfxErrorTemplates.invalidSfxPreset,
+  invalidMusicStyle: musicErrorTemplates.invalidMusicStyle,
+  invalidToyInstrument: musicErrorTemplates.invalidToyInstrument,
+  invalidMusicScore: musicErrorTemplates.invalidMusicScore,
 } as const;
 
 /** Typed factories for every procgen error. */

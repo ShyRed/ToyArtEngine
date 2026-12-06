@@ -1,8 +1,9 @@
 /**
  * `deno task assets:generate`: writes the procedural toy sources of M04 §11.6 (raw GLBs, the
  * Draco crate and its sidecar, the felt-dots PNG, the render fixture's raw source) and the sound
- * garden's audio of M14 §17.1 (`garden-bed.wav`, `garden-music.wav` and their sidecars). Same
- * input, same bytes; `--check` compares the committed files instead of writing (exit 1 on a
+ * garden's audio of M14 §17.1 (`garden-bed.wav`, `garden-music.wav` and their sidecars) and the
+ * music box content of M15 §12.1 (two MIDI tunes, four stems and their sidecars). Same input, same
+ * bytes; `--check` compares the committed files instead of writing (exit 1 on a
  * difference).
  *
  * Usage: deno run --allow-read --allow-write --allow-env tools/assets/toys/generate_toys.ts [--check]
@@ -16,6 +17,7 @@ import { formatDocument } from "@toyart/assets";
 import { encodePng } from "../../visual/png_encode.ts";
 import { dracoEncoderModule } from "../draco_modules.ts";
 import { generateGardenAudio } from "./garden_audio.ts";
+import { generateMusicBoxContent } from "./music_box_content.ts";
 import { buildToyDocument, type ToyModel } from "./toy_document.ts";
 import { type MeshToySpec, TOY_SPECS } from "./toy_specs.ts";
 
@@ -67,7 +69,10 @@ function sidecarText(spec: MeshToySpec): string | null {
   } as never);
 }
 
-/** Every generated file, in TOY_SPECS order (sidecars right after their mesh), then the garden audio. */
+/**
+ * Every generated file, in TOY_SPECS order (sidecars right after their mesh), then the garden audio,
+ * then the music box tunes and stems.
+ */
 export async function generateToys(): Promise<GeneratedFile[]> {
   const files: GeneratedFile[] = [];
   for (const spec of TOY_SPECS) {
@@ -84,7 +89,12 @@ export async function generateToys(): Promise<GeneratedFile[]> {
       });
     }
   }
-  for (const audio of generateGardenAudio(sidecarSchemaPath)) {
+  for (
+    const audio of [
+      ...generateGardenAudio(sidecarSchemaPath),
+      ...generateMusicBoxContent(sidecarSchemaPath),
+    ]
+  ) {
     files.push({ path: audio.path, bytes: audio.bytes });
     files.push({ path: audio.sidecarPath, bytes: new TextEncoder().encode(audio.sidecarText) });
   }

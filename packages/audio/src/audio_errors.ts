@@ -1,7 +1,8 @@
 /**
  * The audio error catalog (TAE98xx, ADR 0095; M14 contract §18): the errors the eager facade,
  * Plugin and Sound Ref parser raise. The ones only the lazy runtime raises (TAE9803, TAE9805,
- * TAE9807, TAE9808) are in `audio_runtime_errors.ts`, so their texts load with the runtime.
+ * TAE9807, TAE9808, TAE9810, TAE9811, TAE9812) are in `audio_runtime_errors.ts`, so their texts
+ * load with the runtime.
  * Docs: docs/errors.md.
  *
  * @module
@@ -57,6 +58,16 @@ export const audioErrorTemplates = {
     what: (p) => `${p.option} is ${p.value}; the default is used.`,
     why: (p) => `It must be ${p.expected}.`,
     fix: (p) => `Pass ${p.expected}, or leave the option out.`,
+  }),
+  notAMidiAsset: errorTemplate<{ ref: string }>()({
+    code: "TAE9813",
+    title: "Not a MIDI Asset",
+    level: "error",
+    what: (p) => `game.audio.music.playMidi("${p.ref}").`,
+    why: () =>
+      'playMidi plays a midi Asset ("midi.<name>", a .mid file in the Content Folder) or the bytes of a Standard MIDI File.',
+    fix: () =>
+      "Import the file as content/source/**.mid and pass its Asset ID, or pass a Uint8Array of the file.",
   }),
 } as const;
 

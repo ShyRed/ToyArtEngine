@@ -30,6 +30,7 @@
     "@toyart/physics": "./.toyart/engine/physics/mod.ts",
     "@toyart/procgen": "./.toyart/engine/procgen/mod.ts",
     "@toyart/procgen/generators": "./.toyart/engine/procgen/generators.ts",
+    "@toyart/procgen/music": "./.toyart/engine/procgen/music.ts",
     "@toyart/procgen/sfx": "./.toyart/engine/procgen/sfx.ts",
     "@toyart/procgen/worker": "./.toyart/engine/procgen/worker.ts",
     "@toyart/protocol": "./.toyart/engine/protocol/mod.ts",

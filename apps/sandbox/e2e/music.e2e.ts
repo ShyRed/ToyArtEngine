@@ -1,0 +1,176 @@
+/**
+ * The M15 music e2e test (contract §14.1, §14.3; own CI shard `music`): the built sandbox's music
+ * box (`?level=musicBox`) in SwiftShader Chromium with the audio flags of `audio_page.ts`. One page,
+ * in order, after the first click:
+ *
+ * 1. Bars (row 2): a `cozy-village` song at intensity 0, raised 0.3 → 0.5 → 0.7 → 0.9 in the middle
+ *    of consecutive bars, turns `rhythm`, `melody`, `sparkle` and `tension` on exactly one bar after
+ *    each step; `setSection("B")` mid-bar switches on the next bar; every `changes()` entry has
+ *    `atS` equal to `barTimeS` within 1 ms.
+ * 2. Stems (row 5): `score.toy-band-stems` and a `bouncy-meadow` song, each started at intensity 0
+ *    and raised 0.3 → 0.5 → 0.7 once per bar, change the same layers on the same bars.
+ * 3. Beat timing (row 3): 60 s of `clock.onBeat` calls: no missing or repeated beat, the median of
+ *    `firedPerfMs − expectedPerfMs` within ±2 ms and its 95th percentile ≤ 5 ms (the max is
+ *    logged).
+ * 4. MIDI (row 4): `playMidi("midi.shop-tune")` schedules `musicBox`, `bass` and `feltDrums` notes
+ *    and `stats().missed` stays 0.
+ * 5. Stall (row 6): three 100 ms main-thread stalls during playback leave `stats().late` at 0, and
+ *    every recent note still sits on the tune's eighth-note grid.
+ *
+ * @module
+ */
+
+import { assert, assertEquals } from "@std/assert";
+import type { Page } from "playwright";
+import { launchAudioBrowser, unlockAudio } from "./audio_page.ts";
+import {
+  logBeats,
+  musicChanges,
+  musicState,
+  musicStats,
+  openMusicBox,
+  playAndWait,
+  recentNotes,
+  runIntensityScript,
+  setSection,
+  stall,
+  waitForMidBar,
+} from "./music_page.ts";
+import { beatTimingStats, layerChangeOffsets } from "./music_timing.ts";
+import { SHOP_TUNE_BPM } from "../../../tools/assets/toys/music_box_tunes.ts";
+import { TOY_BAND_STEMS_SCORE_NAME } from "../src/levels/toy_band_stems.ts";
+
+/** Largest distance of a change from its bar's clock time, s (§14.1). */
+const BAR_TOLERANCE_S = 0.001;
+/** How long the beat timing statistic records, ms (§14.1). */
+const BEAT_LOG_MS = 60_000;
+/** Largest |median| of fired − expected, ms (§14.1). */
+const MEDIAN_LIMIT_MS = 2;
+/** Largest 95th percentile of fired − expected, ms (§14.1). */
+const P95_LIMIT_MS = 5;
+/** Stalls of the stall step and their length, ms (§14.1). */
+const STALLS = 3;
+const STALL_MS = 100;
+/** The layers of the stems score, shared with a procedural song. */
+const SHARED_LAYERS = ["base", "rhythm", "melody", "sparkle"];
+
+/** Step 1. */
+async function barChanges(page: Page): Promise<void> {
+  const score = await playAndWait(page, { kind: "style", name: "cozy-village", intensity: 0 });
+  const run = await runIntensityScript(page, score, [0.3, 0.5, 0.7, 0.9]);
+  const expected = ["rhythm", "melody", "sparkle", "tension"];
+  expected.forEach((layer, step) => {
+    const on = run.changes.find((change) =>
+      change.kind === "layer" && change.name === layer && change.on
+    );
+    assert(on !== undefined, `${layer} turned on (changes ${JSON.stringify(run.changes)})`);
+    assertEquals(on.bar, run.stepBars[step] + 1, `${layer} enters on the bar after its step`);
+  });
+  const bar = await waitForMidBar(page, score, 0);
+  await setSection(page, "B");
+  await waitForMidBar(page, score, bar + 1);
+  const changes = await musicChanges(page);
+  const section = changes.find((change) => change.kind === "section" && change.bar > bar);
+  assertEquals(section?.name, "B", `a switch to B (changes ${JSON.stringify(changes)})`);
+  assertEquals(section?.bar, bar + 1, "the section switches on the next bar");
+  for (const change of changes) {
+    assert(
+      Math.abs(change.atS - change.barTimeS) <= BAR_TOLERANCE_S,
+      `${change.kind} ${change.name} at ${change.atS} s, its bar at ${change.barTimeS} s`,
+    );
+  }
+}
+
+/** Step 2. */
+async function stemsMatchProcedural(page: Page): Promise<void> {
+  const offsets: string[][] = [];
+  for (
+    const request of [
+      { kind: "score", name: TOY_BAND_STEMS_SCORE_NAME, intensity: 0 },
+      { kind: "style", name: "bouncy-meadow", intensity: 0 },
+    ] as const
+  ) {
+    const score = await playAndWait(page, request);
+    const run = await runIntensityScript(page, score, [0.3, 0.5, 0.7]);
+    offsets.push(layerChangeOffsets(run.changes, SHARED_LAYERS, run.stepBars[0]));
+  }
+  assertEquals(offsets[0], ["rhythm on +1", "melody on +2", "sparkle on +3"], "stems");
+  assertEquals(offsets[1], offsets[0], "the procedural song changes on the same bars");
+}
+
+/** Step 3. */
+async function beatTiming(page: Page): Promise<void> {
+  const { bpm, score } = await musicState(page);
+  const log = await logBeats(page, BEAT_LOG_MS);
+  const stats = beatTimingStats(log);
+  console.log(
+    `music.e2e beat timing (${score}, ${bpm.toFixed(1)} BPM): ${stats.count} beats, median ${
+      stats.medianMs.toFixed(2)
+    } ms, p95 ${stats.p95Ms.toFixed(2)} ms, max ${stats.maxMs.toFixed(2)} ms, min ${
+      stats.minMs.toFixed(2)
+    } ms`,
+  );
+  const expectedBeats = bpm * BEAT_LOG_MS / 60_000;
+  assert(stats.count >= expectedBeats * 0.95, `${stats.count} beats of ${expectedBeats}`);
+  assertEquals(stats.breaks, [], "no missing or repeated beat");
+  assert(Math.abs(stats.medianMs) <= MEDIAN_LIMIT_MS, `median ${stats.medianMs} ms`);
+  assert(stats.p95Ms <= P95_LIMIT_MS, `95th percentile ${stats.p95Ms} ms`);
+}
+
+/** Step 4. */
+async function midi(page: Page): Promise<void> {
+  await playAndWait(page, { kind: "midi", name: "midi.shop-tune" });
+  // After the 1.5 s crossfade the previous song stops scheduling; the last 30 notes (about 3 s of
+  // the tune) are the tune's alone.
+  await page.waitForTimeout(6_000);
+  const notes = (await recentNotes(page)).slice(-30);
+  const instruments = [...new Set(notes.map((note) => note.instrument))].sort();
+  assertEquals(instruments, ["bass", "feltDrums", "musicBox"], "the General MIDI mapping");
+  assertEquals((await musicStats(page)).missed, 0, "no note missed");
+}
+
+/** Step 5. */
+async function stalls(page: Page): Promise<void> {
+  const before = await musicStats(page);
+  for (let i = 0; i < STALLS; i++) {
+    await stall(page, STALL_MS);
+    await page.waitForTimeout(1_000);
+  }
+  const after = await musicStats(page);
+  assertEquals(after.late, 0, "no note scheduled late");
+  assert(after.scheduled > before.scheduled, "notes kept coming");
+  const eighthS = 60 / SHOP_TUNE_BPM / 2;
+  // The last 50 notes (about 5 s of the tune) span the three stalls and the lookahead after them.
+  const notes = (await recentNotes(page)).slice(-50);
+  const first = notes[0].timeS;
+  for (const note of notes) {
+    const steps = (note.timeS - first) / eighthS;
+    const offMs = Math.abs(steps - Math.round(steps)) * eighthS * 1000;
+    assert(offMs <= 1, `${note.instrument} ${note.note} at ${note.timeS} s is ${offMs} ms off`);
+  }
+}
+
+Deno.test({
+  name: "music: bar-quantized layers and sections, stems like songs, beat timing, MIDI and stalls",
+  sanitizeOps: false,
+  sanitizeResources: false,
+  async fn(t) {
+    const browser = await launchAudioBrowser();
+    try {
+      const { page, consoleErrors, workletWarnings } = await openMusicBox(browser);
+      await unlockAudio(page);
+      await t.step("layers and sections change on bar boundaries", () => barChanges(page));
+      await t.step(
+        "stems and a procedural song change on the same bars",
+        () => stemsMatchProcedural(page),
+      );
+      await t.step("beat events fire within 5 ms over 60 s", () => beatTiming(page));
+      await t.step("a MIDI tune plays through the Toy Instruments", () => midi(page));
+      await t.step("100 ms stalls leave no gap", () => stalls(page));
+      assertEquals(consoleErrors, [], "console errors");
+      assertEquals(workletWarnings, [], "TAE9808: the AudioWorklet fell back to the main thread");
+    } finally {
+      await browser.close();
+    }
+  },
+});

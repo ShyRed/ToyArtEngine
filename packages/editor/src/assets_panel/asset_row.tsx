@@ -6,6 +6,7 @@
  * @module
  */
 
+import type { AssetType } from "@toyart/assets";
 import type { VNode } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import type { ContentRendererLike } from "../save/seams.ts";
@@ -20,7 +21,7 @@ export const ASSET_DRAG_TYPE = "application/x-toyart-asset";
 const thumbnails = new Map<string, Promise<string>>();
 
 /** Short type glyphs for Assets without a picture. */
-const GLYPHS: Readonly<Record<string, string>> = {
+const GLYPHS: Readonly<Record<AssetType, string>> = {
   level: "LV",
   animationGraph: "AN",
   data: "{}",
@@ -30,6 +31,7 @@ const GLYPHS: Readonly<Record<string, string>> = {
   mesh: "M",
   prefab: "P",
   audio: "AU",
+  midi: "MI",
 };
 
 /**

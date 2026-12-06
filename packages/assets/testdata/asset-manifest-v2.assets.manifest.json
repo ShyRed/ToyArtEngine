@@ -1,0 +1,51 @@
+{
+  "type": "assetManifest",
+  "formatVersion": 2,
+  "assets": {
+    "audio.garden-bed": {
+      "type": "audio",
+      "aliases": [
+        "audio.old-garden-bed"
+      ],
+      "deps": [],
+      "file": "imported/audio.garden-bed.ogg",
+      "hash": "sha256-5b0e8a4c2f1d3e6a7b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f1a",
+      "import": {
+        "audio": {
+          "bus": "ambience",
+          "caption": "caption.garden-bed",
+          "maxVoices": 2
+        }
+      },
+      "meta": {
+        "channels": 1,
+        "durationS": 4,
+        "mime": "audio/ogg",
+        "sampleRate": 16000
+      },
+      "size": 38211,
+      "source": {
+        "file": "source/audio/garden-bed.ogg",
+        "hash": "sha256-5b0e8a4c2f1d3e6a7b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f1a"
+      },
+      "alternates": [
+        {
+          "file": "imported/audio.garden-bed.wav",
+          "hash": "sha256-0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0",
+          "mime": "audio/wav",
+          "size": 128044
+        }
+      ]
+    },
+    "level.assets-demo": {
+      "type": "level",
+      "deps": [
+        "audio.garden-bed"
+      ],
+      "file": "levels/assets-demo.level.json",
+      "hash": "sha256-499ae1914191cfc19574a87cf6dfc4957663f2ad63f5da86843505c17bec429e",
+      "size": 6004
+    }
+  },
+  "importer": 3
+}

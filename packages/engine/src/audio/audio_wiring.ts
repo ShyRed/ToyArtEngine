@@ -33,6 +33,7 @@ import {
   type AudioResource,
   type AudioRuntimeFactory,
   createAudioLoader,
+  createMidiLoader,
 } from "@toyart/audio";
 import type { QualityLevel } from "@toyart/render";
 import "@toyart/physics"; // the contactImpact event type
@@ -121,9 +122,9 @@ export class AudioGlue {
     return { audioImpacts, audioListener, audioCues };
   }
 
-  /** Plugin setup: the `audio` Asset loader and the caption route; returns the disposer. */
+  /** Plugin setup: the `audio` and `midi` Asset loaders and the caption route; returns the disposer. */
   install(world: World): () => void {
-    registerAudioLoader(world);
+    registerAudioLoaders(world);
     const audio = this.#audio(world);
     if (audio === null) return () => {};
     this.captions.attach(world.resource("ui"));
@@ -205,14 +206,20 @@ export class AudioGlue {
   }
 }
 
-/** Registers the `audio` Asset loader on the World's registry (once; a Game's own loader wins). */
-export function registerAudioLoader(world: World): void {
+/**
+ * Registers the `audio` and `midi` (M15 §8.2) Asset loaders on the World's registry (each once; a
+ * Game's own loader of the type wins).
+ */
+export function registerAudioLoaders(world: World): void {
   if (!hasResource(world, "assets")) return;
-  try {
-    world.resource("assets").registerLoader(createAudioLoader());
-  } catch (error) {
-    // TAE7006: a Game Plugin registered its own `audio` loader first; keep it.
-    if (!isToyArtError(error) || error.code !== "TAE7006") throw error;
+  const assets = world.resource("assets");
+  for (const loader of [createAudioLoader(), createMidiLoader()]) {
+    try {
+      assets.registerLoader(loader);
+    } catch (error) {
+      // TAE7006: a Game Plugin registered its own loader of this type first; keep it.
+      if (!isToyArtError(error) || error.code !== "TAE7006") throw error;
+    }
   }
 }
 

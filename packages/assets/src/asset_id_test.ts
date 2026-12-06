@@ -76,3 +76,16 @@ Deno.test("audio Assets (M14 §4.2): prefix audio, .ogg .mp3 .wav sources, sfx a
   assertEquals(assetIdFromFile("squeak.mp3"), "audio.squeak");
   assertEquals(assetIdFromFile("squeak.WAV"), "audio.squeak");
 });
+
+Deno.test("midi Assets (M15 §8.1): prefix midi, .mid and .midi sources", () => {
+  assert(ASSET_TYPES.includes("midi"));
+  assertEquals(ASSET_ID_PREFIX.midi, "midi");
+  assertEquals(ASSET_EXTENSIONS.midi, [".mid", ".midi"]);
+  assert(isAssetId("midi.music-box-waltz"));
+  assertEquals(assetTypeOf("midi.shop-tune"), "midi");
+  assert(!isAssetId("midi.Shop_Tune"));
+  assert(!isAssetId("mid.shop-tune"));
+  assertEquals(assetIdFromFile("source/midi/Shop Tune.mid"), "midi.shop-tune");
+  assertEquals(assetIdFromFile("waltz.MIDI"), "midi.waltz");
+  assertEquals(asset("midi.waltz"), "midi.waltz");
+});

@@ -1,7 +1,8 @@
 /**
  * The sound sources (M14 contract §9–§12, §20.2): the SFX Variant cache with its offline worklet
  * and main-thread renders, the live synth, the reverb send, Reverb and Ambience Zones and impact
- * sounds, composed over the runtime core's {@link AudioRuntimeCore} seam.
+ * sounds, composed over the runtime core's {@link AudioRuntimeCore} seam; plus Music Zones (M15
+ * §10), which drive `options.music` when the runtime passes one.
  *
  * @module
  */
@@ -27,6 +28,7 @@ import { SfxPresetRegistry } from "../synth/sfx_presets.ts";
 import { audioRuntimeErrors } from "../audio_runtime_errors.ts";
 import { LiveSynth } from "../synth/synth_node.ts";
 import { Ambience } from "../zones/ambience.ts";
+import { MusicZones } from "../zones/music_zones.ts";
 import { ReverbZones } from "../zones/reverb_zones.ts";
 
 /** Test seams of {@link createSoundSourcesWith}. */
@@ -66,6 +68,7 @@ export function createSoundSourcesWith(
   const reverbZones = new ReverbZones(reverb, core.mixer);
   const ambience = new Ambience(core, bedBufferSource(core, cache));
   const impacts = new ImpactSounds(core);
+  const musicZones = options.music === undefined ? null : new MusicZones(options.music, core.log);
 
   const sfx: SfxApi = {
     define: (preset: SfxPreset) => presets.define(preset),
@@ -96,6 +99,7 @@ export function createSoundSourcesWith(
       const listener = core.listener.position;
       reverbZones.update(world, listener, core.feel);
       ambience.update(world, listener);
+      musicZones?.update(world, listener);
     },
     handleImpacts: (world, events, bodies) => impacts.handle(world, events, bodies),
     get reverbName() {
@@ -110,6 +114,7 @@ export function createSoundSourcesWith(
     dispose: () => {
       synth.dispose();
       ambience.dispose();
+      musicZones?.dispose();
       reverb.dispose();
       renderer.dispose();
     },

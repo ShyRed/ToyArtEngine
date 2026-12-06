@@ -5,7 +5,12 @@
  */
 
 import { assertEquals } from "@std/assert";
-import type { AssetManifestDocument, AssetManifestEntry, AssetSource } from "@toyart/assets";
+import {
+  ASSET_TYPES,
+  type AssetManifestDocument,
+  type AssetManifestEntry,
+  type AssetSource,
+} from "@toyart/assets";
 import { defineComponent, definePlugin, field } from "@toyart/core";
 import { type EntityDocument, PrefabInstance } from "@toyart/world";
 import { liveEntity } from "../prefab_editing/create_prefab.ts";
@@ -13,7 +18,14 @@ import { fakeCommandFactories, fakePrefabTools } from "../prefab_editing/fake_co
 import type { ProjectAssetsClient, UploadedAssetInfo } from "../save/seams.ts";
 import { loadTestLevel, testLevel, testWorld } from "../save/test_world.ts";
 import { dropAssetCommand, droppedEntry, findAssetUsages, uploadFiles } from "./asset_actions.ts";
-import { assetListItems, filterAssets, groupAssets, thumbnailKind } from "./asset_list.ts";
+import {
+  ASSET_GROUP_ORDER,
+  type AssetListItem,
+  assetListItems,
+  filterAssets,
+  groupAssets,
+  thumbnailKind,
+} from "./asset_list.ts";
 import { dropPoint, editingPlane, rayPlanePoint } from "./viewport_drop.ts";
 
 const entries: Record<string, Partial<AssetManifestEntry>> = {
@@ -54,6 +66,21 @@ Deno.test("the list merges manifest and uploads; search covers ids, aliases and 
   assertEquals(filterAssets(items, "", "texture").length, 2);
   assertEquals(groupAssets(items).map((group) => group.type), ["mesh", "texture", "prefab"]);
   assertEquals(items.map(thumbnailKind), ["render", "render", "image", "image"]);
+});
+
+Deno.test("the panel groups every Asset type, midi included", () => {
+  assertEquals([...ASSET_GROUP_ORDER].sort(), [...ASSET_TYPES].sort());
+  assertEquals(new Set(ASSET_GROUP_ORDER).size, ASSET_GROUP_ORDER.length);
+  const tune: AssetListItem = {
+    id: "midi.shop-tune",
+    type: "midi",
+    aliases: [],
+    fileName: "shop-tune.mid",
+    hash: "sha256-0",
+    uploaded: false,
+  };
+  assertEquals(groupAssets([tune]).map((group) => group.type), ["midi"]);
+  assertEquals(thumbnailKind(tune), "glyph");
 });
 
 Deno.test("a drop spawns a snapped instance or model Entity with an allocated Stable ID", () => {

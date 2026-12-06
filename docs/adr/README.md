@@ -101,3 +101,6 @@ Glossary: [CONTEXT.md](../../CONTEXT.md). To change a decision, add a new ADR th
 | [0094](0094-sound-references-and-audio-assets.md)                                   | Sound References name Assets, SFX Presets or roles; audio Assets keep bytes     | Accepted                                                          |
 | [0095](0095-one-voice-pool-and-scheduled-ducking.md)                                | One voice pool with priority stealing; ducking as scheduled gain automation     | Accepted                                                          |
 | [0096](0096-a-teleport-hint-spends-the-cooldown-only-on-a-real-jump.md) | A teleport hint spends the cooldown only on a jump beyond the speed allowance | Accepted |
+| [0097](0097-music-notes-render-per-pitch-zone-scheduled-ahead.md) | Music notes render once per pitch zone and are scheduled ahead on the audio clock | Accepted |
+| [0098](0098-one-music-score-model-changes-on-bar-boundaries.md) | One Music Score model for stems, procedural songs and MIDI; changes on bar boundaries | Accepted |
+| [0099](0099-music-clock-per-frame-and-beat-listeners-on-a-timer.md) | Gameplay reads the Music Clock per Frame; beat listeners run on a timer at the heard time | Accepted |

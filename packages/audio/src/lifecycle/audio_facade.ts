@@ -8,7 +8,12 @@
  */
 
 import { getLogger, type Logger, type World } from "@toyart/core";
-import { MAX_VOICES, MAX_VOICES_LIMIT, PENDING_SOUND_SLOT } from "../audio_constants.ts";
+import {
+  EMPTY_MUSIC_STATS,
+  MAX_VOICES,
+  MAX_VOICES_LIMIT,
+  PENDING_SOUND_SLOT,
+} from "../audio_constants.ts";
 import type { AudioApi, AudioOptions } from "../audio_api.ts";
 import { audioErrors } from "../audio_errors.ts";
 import {
@@ -35,11 +40,13 @@ import type {
   ImpactBodyInfo,
   ResolvedAudioFeel,
 } from "../runtime/runtime_types.ts";
+import type { MusicChangeRecord, MusicNoteRecord } from "../music/music_stats.ts";
 import { parseSoundRef } from "../sound_ref.ts";
 import { makeSoundId, nextGeneration, soundIdSlot } from "../voices/sound_ids.ts";
 import { AudioLifecycle } from "./audio_lifecycle.ts";
 import { FacadeMixer } from "./facade_mixer.ts";
-import { FacadeMusic, FacadeSfx, FacadeSynth } from "./facade_parts.ts";
+import { FacadeMusic } from "./facade_music.ts";
+import { FacadeSfx, FacadeSynth } from "./facade_parts.ts";
 
 /** The `audio` Resource: `game.audio` plus the runtime seam and the engine glue's inputs. */
 export interface AudioResource extends AudioApi {
@@ -69,10 +76,22 @@ export interface AudioResource extends AudioApi {
    * runtime: copy what you keep. Returns the unsubscribe function.
    */
   onVoiceStart(listener: (voice: AudioVoiceStart) => void): () => void;
+  /**
+   * Calls `listener` for every scheduled score note and every layer change or section switch
+   * (automation's `recentNotes()` and `changes()`, M15 §11.3). Records are reused: copy what you
+   * keep. Returns the unsubscribe function.
+   */
+  onMusicRecord(listeners: MusicRecordListeners): () => void;
   /** Engine glue (postTick): `contactImpact` events; ignored before the runtime. */
   handleImpacts(world: World, events: readonly ContactImpactEvent[], bodies: ImpactBodyInfo): void;
   /** Disposes the runtime, removes the lifecycle listeners and closes the context. */
   dispose(): void;
+}
+
+/** The listeners of {@link AudioResource.onMusicRecord}. */
+export interface MusicRecordListeners {
+  readonly note?: (record: MusicNoteRecord) => void;
+  readonly change?: (record: MusicChangeRecord) => void;
 }
 
 /** A loop requested before the runtime. */
@@ -103,6 +122,7 @@ export class AudioFacade implements AudioResource {
   readonly ready: Promise<void>;
   readonly #captionListeners = new Set<(cue: CaptionCue) => void>();
   readonly #voiceListeners = new Set<(voice: AudioVoiceStart) => void>();
+  readonly #musicListeners = new Set<MusicRecordListeners>();
   readonly #pendingLoops = new Map<SoundId, PendingLoop>();
   readonly #pendingIds = new Map<SoundId, SoundId>();
   readonly #pendingPreload: SoundRef[] = [];
@@ -134,7 +154,15 @@ export class AudioFacade implements AudioResource {
     arrived.catch(() => {});
     const runtime = () => this.#runtime;
     this.mixer = new FacadeMixer(options.ducking, options.snapshots, this.#log);
-    this.music = new FacadeMusic(runtime);
+    this.music = new FacadeMusic({
+      runtime,
+      arrived,
+      available: () => this.#lifecycle.available,
+      log: this.#log,
+      styles: options.musicStyles,
+      instruments: options.musicInstruments,
+      scores: options.musicScores,
+    });
     this.sfx = new FacadeSfx(runtime, arrived, options.sfxPresets ?? []);
     this.synth = new FacadeSynth(runtime);
     if (!lifecycle.available) {
@@ -252,6 +280,11 @@ export class AudioFacade implements AudioResource {
     return () => this.#voiceListeners.delete(listener);
   }
 
+  onMusicRecord(listeners: MusicRecordListeners): () => void {
+    this.#musicListeners.add(listeners);
+    return () => this.#musicListeners.delete(listeners);
+  }
+
   stats(): AudioStats {
     const state = this.state;
     if (this.#runtime) return { state, ...this.#runtime.stats() };
@@ -267,6 +300,7 @@ export class AudioFacade implements AudioResource {
       sfxWorklet: false,
       reverb: "feel",
       snapshot: this.mixer.snapshot,
+      music: { ...EMPTY_MUSIC_STATS, intensity: this.music.intensity },
     };
   }
 
@@ -317,6 +351,7 @@ export class AudioFacade implements AudioResource {
     this.#pendingPreload.length = 0;
     this.#captionListeners.clear();
     this.#voiceListeners.clear();
+    this.#musicListeners.clear();
   }
 
   #maxVoices(): number {
@@ -354,6 +389,14 @@ export class AudioFacade implements AudioResource {
       onVoiceStart: (voice) => {
         if (this.#voiceListeners.size === 0) return;
         for (const listener of this.#voiceListeners) listener(voice);
+      },
+      onMusicNote: (record) => {
+        if (this.#musicListeners.size === 0) return;
+        for (const listeners of this.#musicListeners) listeners.note?.(record);
+      },
+      onMusicChange: (record) => {
+        if (this.#musicListeners.size === 0) return;
+        for (const listeners of this.#musicListeners) listeners.change?.(record);
       },
     });
     this.#runtime = runtime;

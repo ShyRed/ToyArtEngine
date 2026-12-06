@@ -16,7 +16,8 @@ export type SfxWave =
   | "pinkNoise"
   | "modal"
   | "fm"
-  | "kazoo";
+  | "kazoo"
+  | "pluck";
 
 /** A number, or a [min, max] range sampled once per variant. */
 export type SfxValue = number | readonly [number, number];
@@ -62,7 +63,7 @@ export interface SfxLayer {
   readonly gainDb?: number;
   readonly delayMs?: number;
   readonly envelope: SfxEnvelope;
-  /** Required for every wave but noise and pinkNoise. */
+  /** Required for every wave but noise and pinkNoise; `pluck` takes no slide and no vibrato. */
   readonly pitch?: SfxPitch;
   /** Square duty, 0.05..0.95, default 0.5. */
   readonly duty?: number;

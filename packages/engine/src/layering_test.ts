@@ -223,16 +223,22 @@ Deno.test("engine's static import graph has no three.js, no editor, and keeps th
 });
 
 /** M14 §2.3, I3: modules no eager module may import (the audio runtime and the SFX DSP). */
-const LAZY_AUDIO_MODULES = ["packages/audio/runtime.ts", "packages/procgen/sfx.ts"];
+/** Lazy audio modules (M14 §2.3, M15 Invariant 2): the runtime, the SFX DSP, the sequencer, the MIDI parser. */
+const LAZY_AUDIO_MODULES = [
+  "packages/audio/runtime.ts",
+  "packages/procgen/sfx.ts",
+  "packages/procgen/music.ts",
+  "packages/audio/src/midi/midi_parse.ts",
+];
 
-Deno.test("M14 §2.3: engine's static graph reaches neither the audio runtime nor the SFX DSP", async () => {
+Deno.test("M14 §2.3, M15 Invariant 2: engine's static graph reaches no lazy audio module", async () => {
   const edges = staticEdges(await engineInfo());
   const lazy = edges.filter(({ to }) => LAZY_AUDIO_MODULES.some((module) => to.endsWith(module)))
     .map(({ from, to }) => `${from} -> ${to}`);
   assertEquals(
     lazy,
     [],
-    "@toyart/audio/runtime and @toyart/procgen/sfx load only through import()",
+    "@toyart/audio/runtime, @toyart/procgen/sfx, @toyart/procgen/music and the MIDI parser load only through import()",
   );
   // The engine's lazy audio entry is the one place that imports them, behind a dynamic import.
   const entry = staticEdges(await engineInfo("packages/engine/src/audio/audio_lazy.ts"));

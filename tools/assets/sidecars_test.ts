@@ -28,7 +28,7 @@ const sidecar = (file: string, asset: string, extra = "") => ({
 });
 const manifestWith = (id: string, sourceHash: string): AssetManifestDocument => ({
   type: "assetManifest",
-  formatVersion: 2,
+  formatVersion: 3,
   importer: 1,
   assets: {
     [id]: {
@@ -136,7 +136,7 @@ Deno.test("a sidecar whose text is not canonical is rewritten (and reported by -
 /** A previous manifest with audio.squeak imported from squeak.ogg with a WAV alternate. */
 const squeakManifest = (): AssetManifestDocument => ({
   type: "assetManifest",
-  formatVersion: 2,
+  formatVersion: 3,
   importer: 1,
   assets: {
     "audio.squeak": {

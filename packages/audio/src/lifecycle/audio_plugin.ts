@@ -1,7 +1,8 @@
 /**
- * Plugin "audio" (M14 contract §3, §7.1, §16.1, §16.2): the five audio Components, the `audio`
- * Resource (the facade `game.audio`) and two delegating Systems that no-op until the runtime is
- * loaded. Nothing here imports `@toyart/audio/runtime`: whoever loads it calls
+ * Plugin "audio" (M14 contract §3, §7.1, §16.1, §16.2; M15 §11.2): the six audio Components, the
+ * `audio` Resource (the facade `game.audio`), two delegating Systems that no-op until the runtime
+ * is loaded, and the `musicTime` Resource with the `musicBeat` and `musicSection` events and their
+ * System `audio.musicTime` (phase `input`). Nothing here imports `@toyart/audio/runtime`: whoever loads it calls
  * `world.resource("audio").attach(runtime)` (see `runtime_handle.ts`).
  *
  * @module
@@ -24,6 +25,12 @@ import { validDuckRules, validSnapshots } from "../mixer/mix_checks.ts";
 import type { AudioClipSource } from "../runtime/runtime_handle.ts";
 import { AudioFacade, type AudioResource } from "./audio_facade.ts";
 import { AudioLifecycle, browserLifecycleEnvironment } from "./audio_lifecycle.ts";
+import {
+  createMusicTimeSystem,
+  MusicBeat,
+  MusicSectionChanged,
+  MusicTimeResource,
+} from "../music/music_time_system.ts";
 
 declare module "@toyart/core" {
   interface ResourceTypes {
@@ -124,6 +131,8 @@ const sources = defineSystem({
   },
 });
 
+const musicTime = createMusicTimeSystem((world) => world.resource("audio"));
+
 const frame = defineSystem({
   phase: "preRender",
   doc: "Reaps ended voices, moves spatial voices, updates zones and ambience (no-op until loaded).",
@@ -164,8 +173,9 @@ export function createAudioPlugin(
     name: "audio",
     doc: "Sound: audio Components, the game.audio facade and the lazy audio runtime's Systems.",
     components: AUDIO_COMPONENTS,
-    resources: [AudioResourceDef],
-    systems: { sources, frame },
+    resources: [AudioResourceDef, MusicTimeResource],
+    events: [MusicBeat, MusicSectionChanged],
+    systems: { musicTime, sources, frame },
     setup(world) {
       const facade = world.resource("audio") as AudioFacade;
       facade.startLifecycle();

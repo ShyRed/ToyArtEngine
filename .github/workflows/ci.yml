@@ -120,10 +120,13 @@ jobs:
           # M14 §19.3: audio.e2e.ts (gesture unlock, renders, ducking, impacts, captions) and
           # audio_heap.e2e.ts (60 s heap check) in the sound garden.
           - { name: audio, only: audio, skip: "", visual: "" }
+          # M15 §14.3: music.e2e.ts (bar-quantized layers, stems, 60 s beat timing, MIDI, stalls)
+          # in the music box.
+          - { name: music, only: music, skip: "", visual: "" }
           - {
               name: rest,
               only: "",
-              skip: "visual,style_transition,capture,hello,quality,platformer,assets,ui,dev_server,server,editor,rooms,authority,procgen,critical,large_coords,streaming,world_edits,audio",
+              skip: "visual,style_transition,capture,hello,quality,platformer,assets,ui,dev_server,server,editor,rooms,authority,procgen,critical,large_coords,streaming,world_edits,audio,music",
               visual: "",
             }
     env:

@@ -83,6 +83,9 @@
         "model": {
           "$ref": "components/model.schema.json"
         },
+        "musicZone": {
+          "$ref": "components/musicZone.schema.json"
+        },
         "name": {
           "$ref": "components/name.schema.json"
         },
@@ -406,6 +409,16 @@
           "anyOf": [
             {
               "$ref": "components/model.schema.json#/$defs/patch"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "musicZone": {
+          "anyOf": [
+            {
+              "$ref": "components/musicZone.schema.json#/$defs/patch"
             },
             {
               "type": "null"
@@ -885,6 +898,16 @@
             }
           ]
         },
+        "musicZone": {
+          "anyOf": [
+            {
+              "$ref": "components/musicZone.schema.json#/$defs/patch"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "name": {
           "anyOf": [
             {
@@ -1344,6 +1367,16 @@
             }
           ]
         },
+        "musicZone": {
+          "anyOf": [
+            {
+              "$ref": "components/musicZone.schema.json#/$defs/patch"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "name": {
           "anyOf": [
             {
@@ -1642,6 +1675,9 @@
         },
         "model": {
           "$ref": "components/model.schema.json"
+        },
+        "musicZone": {
+          "$ref": "components/musicZone.schema.json"
         },
         "name": {
           "$ref": "components/name.schema.json"
@@ -1979,6 +2015,16 @@
           "anyOf": [
             {
               "$ref": "components/model.schema.json#/$defs/patch"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "musicZone": {
+          "anyOf": [
+            {
+              "$ref": "components/musicZone.schema.json#/$defs/patch"
             },
             {
               "type": "null"

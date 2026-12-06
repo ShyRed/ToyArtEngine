@@ -18,6 +18,10 @@ import type { AssetManifestEntry } from "@toyart/assets";
 import type { Logger, Query, World } from "@toyart/core";
 import type { SfxPreset } from "@toyart/procgen";
 import type { MixerApi, MusicApi } from "../audio_api.ts";
+import type { MusicChangeRecord, MusicNoteRecord } from "../music/music_stats.ts";
+import type { MusicTime } from "../music/music_time.ts";
+import type { TimelineBeat } from "../music/music_timeline.ts";
+import type { MusicRuntimeSeams } from "../music/runtime_music.ts";
 // The audioSource ComponentTypes augmentation (types only).
 import type {} from "../components/audio_source.ts";
 import type {
@@ -119,6 +123,12 @@ export interface AudioRuntimeOptions {
   readonly seed?: number;
   /** Test seam: the sound sources factory (default: `createSoundSources`). */
   readonly createSources?: CreateSoundSources;
+  /** Test seams of the music runtime (procgen module, note renderer, timers, clock, MIDI). */
+  readonly music?: MusicRuntimeSeams;
+  /** Receives every scheduled score note (a reused record; tests and the dev panel). */
+  readonly onMusicNote?: (record: MusicNoteRecord) => void;
+  /** Receives every layer change and section switch of a score (a reused record). */
+  readonly onMusicChange?: (record: MusicChangeRecord) => void;
 }
 
 /** Runtime stats; the facade adds the lifecycle state. */
@@ -167,6 +177,25 @@ export interface AudioRuntimeHandle {
   updateSources(world: World, sources: Query<"audioSource">): void;
   /** Plugin System `audio.frame`: reaps ended voices, updates spatial voices, zones and ambience. */
   updateFrame(world: World): void;
+  /**
+   * Engine System `audio.musicTime` (M15 §4.2): writes the `musicTime` snapshot at the heard time
+   * in place (allocation-free).
+   */
+  readMusicTime(target: MusicTime): void;
+  /**
+   * Engine System `audio.musicTime` (M15 §4.3): writes the first beat heard strictly after audio
+   * time `afterS` into `out` (reused); false when no beat is planned. Walk from the last emitted
+   * beat's `atS` while `out.atS <= musicHeardTime()` to emit `musicBeat` and `musicSection`.
+   */
+  nextMusicBeatAfter(afterS: number, out: TimelineBeat): boolean;
+  /**
+   * As {@link nextMusicBeatAfter} after `out.atS`: the time is read from the record, so a per-Frame
+   * walk passes no fractional argument (which V8 boxes at a call it does not inline). On false
+   * `out` is left as it was.
+   */
+  nextMusicBeat(out: TimelineBeat): boolean;
+  /** The heard time, s: the audio-clock time of the sample leaving the output now (M15 §4.2). */
+  musicHeardTime(): number;
   /** Engine glue (postTick): physics `contactImpact` events for `impactSound` Entities. */
   handleImpacts(world: World, events: readonly ContactImpactEvent[], bodies: ImpactBodyInfo): void;
   /** Stops every voice and disconnects the graph. */

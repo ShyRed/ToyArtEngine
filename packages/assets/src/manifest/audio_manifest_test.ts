@@ -1,7 +1,7 @@
 /**
  * Audio Assets in the Asset Manifest v2 (AST-05, M14 §4.2): an `audio` entry with alternates, meta
  * and `import.audio` loads; the rules of alternates, audio meta and import settings; audio sidecars;
- * the v1 fixture migrates to v2 unchanged.
+ * the v1 fixture migrates (through v2) to v3 unchanged.
  *
  * @module
  */
@@ -55,7 +55,7 @@ function problemPaths(assets: Record<string, unknown>): string[] {
 
 Deno.test("an audio entry with alternates, meta and import.audio loads", () => {
   const loaded = readManifestDocument(manifest({ "audio.squeak": SQUEAK }), "m.json");
-  assertEquals(loaded.formatVersion, 2);
+  assertEquals(loaded.formatVersion, 3);
   assertEquals(loaded.assets["audio.squeak"].alternates?.[0].mime, "audio/wav");
   assertEquals(loaded.assets["audio.squeak"].meta, SQUEAK.meta);
 });
@@ -122,7 +122,7 @@ Deno.test("an audio sidecar with import.audio loads; invalid settings are proble
   assert(error.problems.some((problem) => problem.path === "import.audio.pitchJitter"));
 });
 
-Deno.test("the v1 fixture migrates to v2 with no dropped leaves and an unchanged body", async () => {
+Deno.test("the v1 fixture migrates to v3 with no dropped leaves and an unchanged body", async () => {
   const v1 = JSON.parse(
     await Deno.readTextFile(
       new URL("../../testdata/asset-manifest-v1.assets.manifest.json", import.meta.url),
@@ -135,6 +135,6 @@ Deno.test("the v1 fixture migrates to v2 with no dropped leaves and an unchanged
   assertEquals(problems, []);
   const result = migrateDocument(assetManifestFormat, v1, { checkLeaves: true });
   assertEquals(result.fromVersion, 1);
-  assertEquals(result.body, { ...v1, formatVersion: 2 });
-  assertEquals(readManifestDocument(v1, "v1.json").formatVersion, 2);
+  assertEquals(result.body, { ...v1, formatVersion: 3 });
+  assertEquals(readManifestDocument(v1, "v1.json").formatVersion, 3);
 });

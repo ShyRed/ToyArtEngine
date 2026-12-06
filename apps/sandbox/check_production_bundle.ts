@@ -29,7 +29,7 @@
  *
  * It also reports the gzip size of the eager chunks and their growth over the M05 builds; growth
  * above the M06 budget (8 kB, for `@toyart/net` and its engine glue) is a warning, growth above the
- * cap ({@link ENTRY_GROWTH_CAP_BYTES}, 61 kB since M14) fails the check (M06 contract §16.4).
+ * cap ({@link ENTRY_GROWTH_CAP_BYTES}, 64 kB since M15) fails the check (M06 contract §16.4).
  *
  * Run it right after `deno task build`; `deno task e2e` rebuilds both `dist` folders with
  * automation on, so running this after the e2e build fails on purpose.
@@ -286,8 +286,19 @@ export const ENTRY_GROWTH_BUDGET_BYTES = 8_000;
  * `audio_lazy.ts`; the importer's audio error texts (TAE7111..7114) never ship, the `audio.*`
  * console commands are dev-only, and the AudioWorklet processor is a separate asset. The first
  * M14 cap was 65 kB; growth was 61.8 kB and 60.5 kB before that glue and those error texts moved.
+ * M15 raised it to 64 kB for music (M15 contract §2.3): the `musicZone` Component, the `midi`
+ * Asset loader (bytes only) and the `midi` type in the manifest rules and Asset ID pattern, the
+ * facade's music members with their pending request, intensity, overrides, definitions and clock
+ * listeners, the facade's own music error text (TAE9813), the engine's `musicTime` Resource and
+ * `musicBeat`/`musicSection` events, and the small `__toyart.audio.music` facade (state, stats,
+ * the music calls by name and the record forwarding), measured at 63.3 kB growth for the sandbox
+ * and 61.2 kB for the demo (63.9 kB and 61.8 kB before the runtime-only error texts and the
+ * automation's beat-log start and `started()` wait moved behind `import()`). The sequencer,
+ * styles, Toy Instruments, note bank, scheduler, Music Clock, the runtime's music error texts
+ * (TAE9810, 9811, 9812), Music Zone evaluation, the music automation's rings, beat log and start
+ * wait stay behind the `import()` of `audio_lazy.ts`.
  */
-export const ENTRY_GROWTH_CAP_BYTES = 61_000;
+export const ENTRY_GROWTH_CAP_BYTES = 64_000;
 
 /** A problem when the eager chunks of `app` grew more than the cap since M05; null otherwise. */
 export function growthProblem(app: string, eagerGzip: number): string | null {

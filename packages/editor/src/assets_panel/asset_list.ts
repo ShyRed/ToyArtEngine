@@ -9,7 +9,10 @@ import type { AssetManifestView, AssetType } from "@toyart/assets";
 import { assetTypeOf } from "@toyart/assets";
 import type { UploadedAssetInfo } from "../save/seams.ts";
 
-/** Group order of the panel. */
+/**
+ * Group order of the panel; it names every {@link AssetType} (a test checks it against
+ * `ASSET_TYPES`), so no Asset type is left out of the list or the type filter.
+ */
 export const ASSET_GROUP_ORDER: readonly AssetType[] = [
   "mesh",
   "texture",
@@ -20,6 +23,7 @@ export const ASSET_GROUP_ORDER: readonly AssetType[] = [
   "dataTable",
   "recipe",
   "audio",
+  "midi",
 ];
 
 /** One row of the asset browser. */

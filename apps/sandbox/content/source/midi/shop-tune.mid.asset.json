@@ -1,0 +1,6 @@
+{
+  "$schema": "../../../../../schemas/asset-sidecar.schema.json",
+  "type": "assetSidecar",
+  "formatVersion": 1,
+  "asset": "midi.shop-tune"
+}

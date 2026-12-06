@@ -15,7 +15,7 @@ export type ContentFileKind =
   | "sidecar" // <file>.asset.json
   | "document" // any other .json (the document step decides its format)
   | "audio" // .ogg .mp3 .wav (M14 §4.3)
-  | "midi" // .mid .midi: TAE7106, MIDI loading arrives in M15
+  | "midi" // .mid .midi (M15 §8.1)
   | "other"; // anything else: TAE7106 (unsupported 3D formats are TAE7010 before this)
 
 /** Name of the manifest file at the content root. */
@@ -25,8 +25,6 @@ export const IMPORTED_DIR = "imported";
 
 /** Top-level names the scan skips. */
 const SKIPPED_TOP_LEVEL: readonly string[] = [IMPORTED_DIR, "schemas", "README.md", MANIFEST_FILE];
-/** MIDI extensions (skipped until M15). */
-const MIDI_EXTENSIONS: readonly string[] = [".mid", ".midi"];
 
 /** Classifies a content file by its lower-case name. */
 export function classifyContentFile(file: string): ContentFileKind {
@@ -36,7 +34,7 @@ export function classifyContentFile(file: string): ContentFileKind {
   if (ASSET_EXTENSIONS.texture.some((extension) => name.endsWith(extension))) return "texture";
   if (name.endsWith(".json")) return "document";
   if (ASSET_EXTENSIONS.audio.some((extension) => name.endsWith(extension))) return "audio";
-  if (MIDI_EXTENSIONS.some((extension) => name.endsWith(extension))) return "midi";
+  if (ASSET_EXTENSIONS.midi.some((extension) => name.endsWith(extension))) return "midi";
   return "other";
 }
 

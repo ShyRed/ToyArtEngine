@@ -1,7 +1,7 @@
 /**
  * The audio runtime (M14 contract §5–§8, §20.2): composes the mixer, decode cache, sound
- * resolver, voice player, spatial update, music player, bed channels, `audioSource` voices and the
- * sound sources (SFX, reverb, zones, impacts). Lazy: only `@toyart/audio/runtime` reaches it.
+ * resolver, voice player, spatial update, music (tracks and scores, M15 §9), bed channels,
+ * `audioSource` voices and the sound sources (SFX, reverb, zones, impacts). Lazy: only `@toyart/audio/runtime` reaches it.
  *
  * It is both the {@link AudioRuntimeHandle} the eager shell drives and the {@link AudioRuntimeCore}
  * the sound sources are written against.
@@ -11,10 +11,21 @@
 
 import { getLogger, isToyArtError, type Logger, type Query, type World } from "@toyart/core";
 import { onClipDisposed } from "../assets/audio_loader.ts";
-import { MAX_VOICES, MAX_VOICES_LOW } from "../audio_constants.ts";
+import {
+  MAX_VOICES,
+  MAX_VOICES_LOW,
+  MUSIC_NOTE_SLOTS,
+  MUSIC_NOTE_SLOTS_LOW,
+} from "../audio_constants.ts";
 import type { CaptionCue, PlayBusName, PlayOptions, SoundId, SoundRef } from "../audio_types.ts";
 import { createMixer, type Mixer } from "../mixer/mixer.ts";
-import { MusicPlayer } from "../music/music_player.ts";
+import { midiToScore } from "../midi/midi_score.ts";
+import { parseMidi } from "../midi/midi_parse.ts";
+import type { MusicTime } from "../music/music_time.ts";
+import type { TimelineBeat } from "../music/music_timeline.ts";
+import type { NoteRenderer } from "../music/note_bank.ts";
+import { RuntimeMusic } from "../music/runtime_music.ts";
+import { SfxRenderer } from "../synth/offline_render.ts";
 import { createSoundSources } from "../sources/sound_sources.ts";
 import { ListenerState } from "../spatial/listener_pose.ts";
 import { updateSpatialVoices } from "../spatial/spatial_system.ts";
@@ -56,7 +67,7 @@ export class AudioRuntime implements AudioRuntimeHandle, AudioRuntimeCore {
   readonly context: BaseAudioContext;
   readonly log: Logger;
   readonly mixer: Mixer;
-  readonly music: MusicPlayer;
+  readonly music: RuntimeMusic;
   readonly #listener = new ListenerState();
   readonly #player: VoicePlayer;
   readonly #decode: DecodeCache;
@@ -100,7 +111,22 @@ export class AudioRuntime implements AudioRuntimeHandle, AudioRuntimeCore {
       decode: this.#decode,
       baseSeed: options.seed ?? 0,
     });
-    this.music = new MusicPlayer(context, this.mixer.busInput("music"), this.#resolver);
+    this.music = new RuntimeMusic({
+      context,
+      musicInput: this.mixer.busInput("music"),
+      resolver: this.#resolver,
+      clips: options.clips ?? null,
+      log: this.log,
+      feel: () => this.#feel,
+      renderer: options.music?.noteRenderer ??
+        lazyRenderer(() =>
+          new SfxRenderer({ context, log: this.log, useWorklet: options.synthWorklet ?? true })
+        ),
+      midi: { parseMidi, midiToScore },
+      seams: options.music,
+      onNote: options.onMusicNote,
+      onChange: options.onMusicChange,
+    });
     this.#sourceVoices = new SourceVoices({
       playSource: (sound, playOptions, distances) =>
         this.#playSource(sound, playOptions, distances),
@@ -112,6 +138,7 @@ export class AudioRuntime implements AudioRuntimeHandle, AudioRuntimeCore {
     this.#sources = (options.createSources ?? createSoundSources)(this, {
       sfxPresets: options.sfxPresets ?? [],
       synthWorklet: options.synthWorklet ?? true,
+      music: this.music.zoneTarget,
     });
   }
 
@@ -229,6 +256,7 @@ export class AudioRuntime implements AudioRuntimeHandle, AudioRuntimeCore {
       sfxWorklet: this.#sources.sfxWorklet,
       reverb: this.#sources.reverbName,
       snapshot: this.mixer.snapshot,
+      music: this.music.stats(),
     };
   }
 
@@ -241,6 +269,7 @@ export class AudioRuntime implements AudioRuntimeHandle, AudioRuntimeCore {
       level === "low" ? Math.min(this.#maxVoices, MAX_VOICES_LOW) : this.#maxVoices,
     );
     this.#player.setPanningModel(level === "high" ? "HRTF" : "equalpower");
+    this.music.setNoteSlots(level === "low" ? MUSIC_NOTE_SLOTS_LOW : MUSIC_NOTE_SLOTS);
   }
 
   setFeel(feel: ResolvedAudioFeel): void {
@@ -261,6 +290,23 @@ export class AudioRuntime implements AudioRuntimeHandle, AudioRuntimeCore {
     this.#player.reap(this.context.currentTime);
     updateSpatialVoices(world, this.#player.slots, this.#listener);
     this.#sources.updateZones(world);
+    this.music.update();
+  }
+
+  readMusicTime(target: MusicTime): void {
+    this.music.readMusicTime(target);
+  }
+
+  nextMusicBeatAfter(afterS: number, out: TimelineBeat): boolean {
+    return this.music.nextBeatAfter(afterS, out);
+  }
+
+  nextMusicBeat(out: TimelineBeat): boolean {
+    return this.music.nextBeat(out);
+  }
+
+  musicHeardTime(): number {
+    return this.music.heardTime();
   }
 
   handleImpacts(world: World, events: readonly ContactImpactEvent[], bodies: ImpactBodyInfo): void {
@@ -287,6 +333,17 @@ export class AudioRuntime implements AudioRuntimeHandle, AudioRuntimeCore {
       : withDistances(resolved, { ...resolved.request.spatial, ...distances });
     return this.#player.play(request, resolved.buffer);
   }
+}
+
+/** A note renderer created on the first render, so a Game without scores never builds one. */
+function lazyRenderer(create: () => NoteRenderer): NoteRenderer {
+  let renderer: NoteRenderer | null = null;
+  return {
+    render: (preset, seed, variation, sampleRate) =>
+      (renderer ??= create()).render(preset, seed, variation, sampleRate),
+    pump: () => renderer?.pump(),
+    dispose: () => renderer?.dispose(),
+  };
 }
 
 /** Reports voice starts through one reused record (no allocation per voice). */

@@ -23,7 +23,8 @@ Deno.test("headless schedule: ui.navigation after input.poll, ui.flush then engi
   const game = createGame({ headless: true });
   try {
     const schedule = rows(game.printSystems());
-    assert(schedule.includes("input 2 ui.navigation"), schedule.join("\n"));
+    // audio.musicTime (M15 §11.2) runs in phase input before it.
+    assert(schedule.includes("input 3 ui.navigation"), schedule.join("\n"));
     assert(schedule.includes("postRender 2 ui.flush"));
     assert(schedule.includes("postRender 3 engine.settingsSave"));
     assert(!schedule.some((row) => row.endsWith("engine.overlay")));

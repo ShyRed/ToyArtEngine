@@ -21,6 +21,7 @@ export const ASSET_TYPES: readonly AssetType[] = Object.freeze([
   "dataTable",
   "recipe",
   "audio",
+  "midi",
 ]);
 
 /** ID prefix per type. */
@@ -34,6 +35,7 @@ export const ASSET_ID_PREFIX: Readonly<Record<AssetType, string>> = Object.freez
   dataTable: "table",
   recipe: "recipe",
   audio: "audio",
+  midi: "midi",
 });
 
 /** Source extensions the importer accepts per type (lower case); `data` uses registered fileSuffix values. */
@@ -47,6 +49,7 @@ export const ASSET_EXTENSIONS: Readonly<Record<AssetType, readonly string[]>> = 
   dataTable: [".table.json"],
   recipe: [".recipe.json"],
   audio: [".ogg", ".mp3", ".wav"],
+  midi: [".mid", ".midi"],
 });
 
 /** An Asset ID: "<prefix>.<name>", name = kebab ([a-z0-9]+(-[a-z0-9]+)*), total <= 96. */
@@ -54,7 +57,7 @@ export type AssetId = string;
 
 /** The Asset ID rule (the length limit of 96 is checked by {@link isAssetId}). */
 export const ASSET_ID_PATTERN: RegExp =
-  /^(mesh|texture|level|prefab|anim|data|table|recipe|audio)\.[a-z0-9]+(-[a-z0-9]+)*$/;
+  /^(mesh|texture|level|prefab|anim|data|table|recipe|audio|midi)\.[a-z0-9]+(-[a-z0-9]+)*$/;
 
 /** Longest Asset ID. */
 const MAX_ASSET_ID_LENGTH = 96;

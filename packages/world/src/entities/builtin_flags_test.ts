@@ -97,6 +97,8 @@ const TABLE: Readonly<Record<string, FlagRow>> = {
   reverbZone: plain(false),
   ambienceZone: plain(false),
   impactSound: plain(false),
+  // M15 §10, §11.2 (the audio Plugin): authored, persisted, not visual.
+  musicZone: plain(false),
 };
 
 /** Every field of a schema with its path ("a.b", "list[].x", "rec{}.y", variant cases by name). */

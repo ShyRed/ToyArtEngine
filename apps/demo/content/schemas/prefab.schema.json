@@ -95,6 +95,9 @@
         "model": {
           "$ref": "#/$defs/component.model"
         },
+        "musicZone": {
+          "$ref": "#/$defs/component.musicZone"
+        },
         "name": {
           "$ref": "#/$defs/component.name"
         },
@@ -2536,6 +2539,70 @@
         }
       }
     },
+    "component.musicZone": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "An area with its own music: a style area, a MIDI tune, a track or a score, and an intensity.",
+      "properties": {
+        "area": {
+          "type": "string",
+          "description": "Area name for the style seed (the motif varies per area).",
+          "maxLength": 64
+        },
+        "intensity": {
+          "type": "number",
+          "description": "Intensity to set on entering, 0..1; -1 keeps the current one.",
+          "maximum": 1,
+          "minimum": -1
+        },
+        "kind": {
+          "enum": [
+            "style",
+            "midi",
+            "track",
+            "score",
+            "silence"
+          ]
+        },
+        "music": {
+          "type": "string",
+          "description": "Style id (empty = the Audio Feel's), a midi.* tune or audio.* track ID, or a score name.",
+          "maxLength": 128
+        },
+        "priority": {
+          "type": "integer",
+          "maximum": 100,
+          "minimum": -100
+        },
+        "shape": {
+          "enum": [
+            "box",
+            "sphere"
+          ]
+        },
+        "size": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Unit: m.",
+          "properties": {
+            "x": {
+              "type": "number"
+            },
+            "y": {
+              "type": "number"
+            },
+            "z": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "x",
+            "y",
+            "z"
+          ]
+        }
+      }
+    },
     "component.name": {
       "type": "object",
       "additionalProperties": false,
@@ -4004,6 +4071,16 @@
           "anyOf": [
             {
               "$ref": "#/$defs/patch.model"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "musicZone": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.musicZone"
             },
             {
               "type": "null"
@@ -6608,6 +6685,70 @@
         }
       }
     },
+    "patch.musicZone": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "An area with its own music: a style area, a MIDI tune, a track or a score, and an intensity.",
+      "properties": {
+        "area": {
+          "type": "string",
+          "description": "Area name for the style seed (the motif varies per area).",
+          "maxLength": 64
+        },
+        "intensity": {
+          "type": "number",
+          "description": "Intensity to set on entering, 0..1; -1 keeps the current one.",
+          "maximum": 1,
+          "minimum": -1
+        },
+        "kind": {
+          "enum": [
+            "style",
+            "midi",
+            "track",
+            "score",
+            "silence"
+          ]
+        },
+        "music": {
+          "type": "string",
+          "description": "Style id (empty = the Audio Feel's), a midi.* tune or audio.* track ID, or a score name.",
+          "maxLength": 128
+        },
+        "priority": {
+          "type": "integer",
+          "maximum": 100,
+          "minimum": -100
+        },
+        "shape": {
+          "enum": [
+            "box",
+            "sphere"
+          ]
+        },
+        "size": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Unit: m.",
+          "properties": {
+            "x": {
+              "type": "number"
+            },
+            "y": {
+              "type": "number"
+            },
+            "z": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "x",
+            "y",
+            "z"
+          ]
+        }
+      }
+    },
     "patch.name": {
       "type": "object",
       "additionalProperties": false,
@@ -8068,6 +8209,16 @@
             }
           ]
         },
+        "musicZone": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.musicZone"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "name": {
           "anyOf": [
             {
@@ -8577,6 +8728,16 @@
             }
           ]
         },
+        "musicZone": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.musicZone"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "name": {
           "anyOf": [
             {
@@ -8897,6 +9058,9 @@
         },
         "model": {
           "$ref": "#/$defs/component.model"
+        },
+        "musicZone": {
+          "$ref": "#/$defs/component.musicZone"
         },
         "name": {
           "$ref": "#/$defs/component.name"
@@ -9277,6 +9441,16 @@
           "anyOf": [
             {
               "$ref": "#/$defs/patch.model"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "musicZone": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.musicZone"
             },
             {
               "type": "null"

@@ -145,7 +145,12 @@ or key press (browsers allow nothing earlier). Play a sound from code with
 `game.audio.play("sfx.plink")` (one of the shipped SFX Presets), or from a System with
 `world.resource("audio").play("feel.jump", { entity })` to follow the Style Preset's Audio Feel.
 The `audioSource`, `ambienceZone`, `reverbZone` and `impactSound` Components add sound to a Level.
-The engine repository's `docs/audio.md` explains buses, music, captions and the rest.
+
+Adaptive music needs no assets: `game.audio.music.playStyle()` generates a song of the Style
+Preset's Music Style, played by Toy Instruments, and `game.audio.music.intensity = 0.8` brings in
+more Music Layers on the next bar (0 is calm, 1 is busy). A `musicZone` Component changes the music
+where the Player walks. The engine repository's `docs/audio.md` and `docs/music.md` explain buses,
+music, captions and the rest.
 
 ## Check and test
 

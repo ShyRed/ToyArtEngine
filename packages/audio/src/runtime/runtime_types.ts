@@ -8,7 +8,13 @@
 
 import type { Entity, Logger, Vec3, World } from "@toyart/core";
 import type { SfxPreset, SfxVariation } from "@toyart/procgen";
-import type { CaptionCue, ListenerPose, PlayBusName, SoundId } from "../audio_types.ts";
+import type { CaptionCue, ListenerPose, PlayBusName, SoundId, SoundRef } from "../audio_types.ts";
+import type {
+  MidiPlayOptions,
+  MusicPlayOptions,
+  MusicScoreOptions,
+  MusicStyleOptions,
+} from "../audio_api.ts";
 
 /** The Audio Feel fields the runtime reads (a structural subset of style's resolved `audio`). */
 export interface ResolvedAudioFeel {
@@ -26,6 +32,8 @@ export interface ResolvedAudioFeel {
     /** Sound Reference per SFX role (`feel.<role>`). */
     readonly roles: Readonly<Record<string, string>>;
   };
+  /** Music Style id `playStyle()` uses by default (M15 §11.2); optional for M14-shaped feels. */
+  readonly musicStyle?: string;
 }
 
 /** The mixer surface the sound sources use. */
@@ -186,6 +194,23 @@ export interface SoundSourcesOptions {
   readonly sfxPresets: readonly SfxPreset[];
   /** False forces the main-thread SFX render. */
   readonly synthWorklet: boolean;
+  /** What Music Zones drive (M15 §15.3); absent = Music Zones do nothing. */
+  readonly music?: MusicZoneTarget;
+}
+
+/**
+ * What Music Zones drive (M15 contract §10, §15.3); the runtime's music object implements it.
+ * Seam between stream B1 (music runtime) and B2 (Music Zones).
+ */
+export interface MusicZoneTarget {
+  playStyle(style?: string, options?: MusicStyleOptions): void;
+  playMidi(midi: string, options?: MidiPlayOptions): void;
+  play(track: SoundRef, options?: MusicPlayOptions): void;
+  playScore(score: string, options?: MusicScoreOptions): void;
+  stop(options?: { readonly fadeS?: number }): void;
+  intensity: number;
+  /** Re-plays the request the Game made last through the API (or stops when there was none). */
+  resumeGameMusic(): void;
 }
 
 /** Factory of the sound sources (`createSoundSources` in `src/sources/sound_sources.ts`). */

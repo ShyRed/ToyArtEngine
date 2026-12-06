@@ -7,13 +7,20 @@
  * @module
  */
 
-import type { AudioRuntimeFactory } from "@toyart/audio";
+import type { AudioResource, AudioRuntimeFactory } from "@toyart/audio";
 import type { SfxPreset } from "@toyart/procgen";
 import type { ImpactGlue } from "./audio_impact_glue.ts";
 import type { ListenerGlue } from "./audio_listener_glue.ts";
 import type { CaptionRouter } from "./audio_ui_glue.ts";
 import type { CaptionSettings } from "./caption_settings.ts";
 import type { RecentPlays } from "./recent_plays.ts";
+import type { RunningBeatLog } from "./automation_music_start.ts";
+import type {
+  BeatLog,
+  BeatLogClock,
+  MusicRecords,
+  OutputTimestampSource,
+} from "./music_records.ts";
 
 /** What `import("./audio_lazy.ts")` provides. */
 export interface AudioLazyModule extends AudioRuntimeFactory {
@@ -35,6 +42,22 @@ export interface AudioLazyModule extends AudioRuntimeFactory {
   readonly CaptionRouter: new (settings?: CaptionSettings) => CaptionRouter;
   /** The recent plays ring of automation (`recent_plays.ts`). */
   readonly RecentPlays: new () => RecentPlays;
+  /** The music automation's note and change rings (`music_records.ts`). */
+  readonly MusicRecords: new () => MusicRecords;
+  /** The music automation's `onBeat` log (`music_records.ts`). */
+  readonly BeatLog: new (clock: BeatLogClock) => BeatLog;
+  /** The beat log's clock over an audio context (`music_records.ts`). */
+  outputTimestampClock(context: OutputTimestampSource, now?: () => number): BeatLogClock;
+  /** Starts the music automation's beat log (`automation_music_start.ts`). */
+  startMusicBeatLog(audio: AudioResource): RunningBeatLog;
+  /** Waits until a music request's start is heard (`automation_music_start.ts`). */
+  waitForMusicStart(
+    audio: AudioResource,
+    name: string | null,
+    lastSectionAtS: () => number,
+  ): Promise<void>;
+  /** The seed of a Game World area (`@toyart/procgen/music`). */
+  musicAreaSeed(worldSeed: number, area: string): number;
 }
 
 let loading: Promise<AudioLazyModule> | null = null;

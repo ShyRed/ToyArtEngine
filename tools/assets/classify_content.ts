@@ -29,11 +29,11 @@ export function kebabFilePath(file: string): string {
 }
 
 /** Asset types imported from binary sources with a sidecar. */
-export type BinaryType = "mesh" | "texture" | "audio";
+export type BinaryType = "mesh" | "texture" | "audio" | "midi";
 
 /** True for the kinds of binary sources. */
 function isBinaryKind(kind: string): kind is BinaryType {
-  return kind === "mesh" || kind === "texture" || kind === "audio";
+  return kind === "mesh" || kind === "texture" || kind === "audio" || kind === "midi";
 }
 
 /** The scanned content files by kind. */
@@ -76,10 +76,9 @@ export function classifyContent(
     else if (kind === "sidecar") sidecars.push(file);
     else if (kind === "document") documents.push(file);
     else {
-      const reason = kind === "midi"
-        ? "MIDI loading arrives in M15"
-        : "not an Asset type the importer handles";
-      warnings.push(assetsErrors.fileSkipped({ file, reason }));
+      warnings.push(
+        assetsErrors.fileSkipped({ file, reason: "not an Asset type the importer handles" }),
+      );
     }
   }
   return { binaries, sidecars, documents };

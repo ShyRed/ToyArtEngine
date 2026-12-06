@@ -29,7 +29,12 @@ export interface FakeAudioContextOptions {
   readonly resumes?: boolean;
   /** Seconds of the buffer `decodeAudioData` returns (default 1); throw to simulate a failure. */
   readonly decodedDuration?: (bytes: ArrayBuffer) => number;
+  /** `outputLatency`, s (default 0): the heard time lags `currentTime` by it. */
+  readonly outputLatency?: number;
 }
+
+/** The fake's `performance.now()` at context time 0, ms (see `FakeAudioContext.performanceNow`). */
+export const FAKE_PERFORMANCE_ORIGIN_MS = 1000;
 
 /** `AudioListener` with the position, forward and up params. */
 export class FakeAudioListener {
@@ -81,6 +86,20 @@ export class FakeAudioContext implements FakeClock {
     },
   };
   onstatechange: ((event: Event) => void) | null = null;
+  /** Latency between the context clock and the output, s; the heard time is `currentTime` minus it. */
+  outputLatency: number;
+  /** `baseLatency`, s (default 0). */
+  baseLatency = 0;
+  /**
+   * False makes `getOutputTimestamp()` report no running output (zeros), as a context does before
+   * it runs; the heard time then falls back to `currentTime − outputLatency`. Default true.
+   */
+  outputRunning = true;
+  /**
+   * When set, `getOutputTimestamp()` returns a copy of this instead of the live position: a stale
+   * timestamp, as a suspended context keeps reporting its last position. Default null.
+   */
+  outputTimestamp: AudioTimestamp | null = null;
   #time = 0;
   #state: AudioContextState;
   readonly #listeners = new Set<() => void>();
@@ -91,6 +110,7 @@ export class FakeAudioContext implements FakeClock {
     this.#state = options.state ?? "running";
     this.resumes = options.resumes ?? true;
     this.#decodedDuration = options.decodedDuration ?? (() => 1);
+    this.outputLatency = options.outputLatency ?? 0;
     this.destination = new FakeAudioNode(this, "destination");
     this.destination.numberOfOutputs = 0;
     this.listener = new FakeAudioListener(this);
@@ -108,6 +128,32 @@ export class FakeAudioContext implements FakeClock {
     return this.#state;
   }
 
+  /**
+   * The fake's `performance.now()`: {@link FAKE_PERFORMANCE_ORIGIN_MS} plus the context time in ms,
+   * so performance and audio time advance together when tests move the clock.
+   */
+  performanceNow(): number {
+    return FAKE_PERFORMANCE_ORIGIN_MS + this.#time * 1000;
+  }
+
+  /**
+   * `{ contextTime, performanceTime }` of the sample leaving the output now: the context time
+   * `outputLatency` ago at {@link performanceNow}; zeros while `outputRunning` is false; a copy of
+   * {@link outputTimestamp} when set. Like a browser, every call returns a fresh object, so
+   * allocation gates see a caller that reads it every Frame.
+   */
+  getOutputTimestamp(): AudioTimestamp {
+    if (this.outputTimestamp !== null) return { ...this.outputTimestamp };
+    // Nothing has left the output before the first `outputLatency` seconds.
+    if (!this.outputRunning || this.#time < this.outputLatency) {
+      return { contextTime: 0, performanceTime: 0 };
+    }
+    return {
+      contextTime: Math.max(0, this.#time - this.outputLatency),
+      performanceTime: this.performanceNow(),
+    };
+  }
+
   /** Records a node (called by node constructors). */
   register(node: FakeAudioNode): void {
     this.nodes.push(node);
@@ -118,17 +164,29 @@ export class FakeAudioContext implements FakeClock {
     return this.nodes.filter((node) => node.kind === kind) as T[];
   }
 
-  /** Moves the clock forward and fires `onended` of every source that ended by then. */
+  /**
+   * Moves the clock forward and fires `onended` of every source that ended by then. With a
+   * constant `seconds` it allocates nothing when no source ends, so allocation gates may move the
+   * clock with it.
+   */
   advance(seconds: number): void {
-    this.setTime(this.#time + seconds);
+    this.#time += seconds;
+    this.#fireEnded();
   }
 
   /** Sets the clock and fires `onended` of every source that ended by then. */
   setTime(time: number): void {
     this.#time = time;
-    for (const node of this.nodes) {
+    this.#fireEnded();
+  }
+
+  /** Fires `onended` of every source that ended by the clock's time. */
+  #fireEnded(): void {
+    const nodes = this.nodes;
+    for (let i = 0; i < nodes.length; i++) {
+      const node = nodes[i];
       if (!(node instanceof FakeAudioBufferSourceNode) || node.ended) continue;
-      if (node.endTime() <= time) {
+      if (node.endTime() <= this.#time) {
         node.ended = true;
         node.onended?.(new Event("ended"));
       }
