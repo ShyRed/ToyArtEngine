@@ -6,8 +6,12 @@
  * @module
  */
 
-import type { EntityId, World } from "@toyart/core";
+import { type EntityId, isToyArtError, type World } from "@toyart/core";
 import type { AssetId } from "@toyart/assets";
+import { linkedGame } from "../../game_link.ts";
+import { kitErrors } from "../kit_errors.ts";
+import { assertValidDialogue } from "./dialogue_format.ts";
+import { DialogueSessionImpl, type QueuedDialogueEvent } from "./dialogue_session.ts";
 
 /** A running dialogue of one Local Player. */
 export interface DialogueSession {
@@ -33,14 +37,87 @@ export interface StartDialogueOptions {
   readonly slot?: number;
 }
 
+/** The dialogues of one World: open sessions (and starts in flight) by slot, queued events. */
+export interface DialogueStore {
+  readonly sessions: Map<number, Promise<DialogueSessionImpl>>;
+  readonly open: Map<number, DialogueSessionImpl>;
+  readonly events: QueuedDialogueEvent[];
+}
+
+/** Default hold time of choice-less lines without a `dialogueSpeaker` (s). */
+export const DIALOGUE_DEFAULT_BUBBLE_S = 3;
+
+const stores = new WeakMap<World, DialogueStore>();
+
+/** The World's dialogue store (created on first use). */
+export function dialogueStoreOf(world: World): DialogueStore {
+  let store = stores.get(world);
+  if (store === undefined) {
+    store = { sessions: new Map(), open: new Map(), events: [] };
+    stores.set(world, store);
+  }
+  return store;
+}
+
 /**
  * Starts a dialogue for a Local Player; resolves once its document is loaded and the first node is
- * shown. A second start for a slot with an open session resolves to the open session.
+ * shown. A second start for a slot with an open session resolves to the open session. Rejects
+ * with TAE9039 when the document is invalid.
  */
 export function startDialogue(
-  _world: World,
-  _dialogue: AssetId,
-  _options: StartDialogueOptions = {},
+  world: World,
+  dialogue: AssetId,
+  options: StartDialogueOptions = {},
 ): Promise<DialogueSession> {
-  return Promise.reject(new Error("not implemented: startDialogue"));
+  const store = dialogueStoreOf(world);
+  const slot = options.slot ?? 0;
+  const running = store.sessions.get(slot);
+  if (running !== undefined) return running;
+  const game = linkedGame(world);
+  if (game === null) {
+    return Promise.reject(kitErrors.invalidDialogue({
+      dialogue,
+      path: "(root)",
+      problem: "no running Game is linked to this World",
+    }));
+  }
+  const speaker = options.speaker ?? null;
+  const started = game.assets.document(dialogue).catch((error: unknown) => {
+    throw asDialogueError(error, dialogue);
+  }).then((loaded) => {
+    const document = assertValidDialogue(loaded, dialogue);
+    const speakerData = speaker === null ? undefined : world.get(speaker)?.dialogueSpeaker;
+    const session = new DialogueSessionImpl({
+      world,
+      game,
+      document,
+      slot,
+      speaker,
+      bubbleS: speakerData?.bubbleS ?? DIALOGUE_DEFAULT_BUBBLE_S,
+      queue: (event) => store.events.push(event),
+      ended: (done) => {
+        if (store.open.get(slot) === done) store.open.delete(slot);
+        if (store.sessions.get(slot) === started) store.sessions.delete(slot);
+      },
+    });
+    store.open.set(slot, session);
+    session.begin();
+    return session;
+  });
+  store.sessions.set(slot, started);
+  started.catch(() => {
+    if (store.sessions.get(slot) === started) store.sessions.delete(slot);
+  });
+  return started;
+}
+
+/** A load failure of an invalid document (TAE7201) as TAE9039 with its first problem's path. */
+function asDialogueError(error: unknown, dialogue: string): unknown {
+  if (!isToyArtError(error, "TAE7201") || error.problems.length === 0) return error;
+  const first = error.problems[0];
+  return kitErrors.invalidDialogue({
+    dialogue,
+    path: first.path === "" ? "(root)" : first.path,
+    problem: first.message,
+  });
 }
