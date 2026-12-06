@@ -212,11 +212,15 @@ internal sealed partial class Room
                     member.Client = null;
                     member.DisconnectedAtMs = nowMs;
                     OnMemberDisconnected(member, nowMs);
+                    DisconnectGuests(member, nowMs);
                 }
 
                 break;
             case ResumedCommand resumed:
                 ApplyResume(resumed, nowMs);
+                break;
+            case AddLocalPlayerCommand addLocalPlayer:
+                ApplyAddLocalPlayer(addLocalPlayer, nowMs);
                 break;
             case GameActionCommand action:
                 ApplyGameAction(action, nowMs);
@@ -240,6 +244,7 @@ internal sealed partial class Room
                 if (_members.TryGetValue(ping.Player.PlayerId, out var pinging))
                 {
                     pinging.RttMs = ping.RttMs;
+                    ShareRtt(pinging);
                 }
 
                 ApplyPing(ping, nowMs);
@@ -458,7 +463,7 @@ internal sealed partial class Room
             return;
         }
 
-        var replaced = _members.Values.FirstOrDefault(other => string.Equals(other.Player.AccountId, player.AccountId, StringComparison.Ordinal));
+        var replaced = _members.Values.FirstOrDefault(other => !other.IsGuestSeat && string.Equals(other.Player.AccountId, player.AccountId, StringComparison.Ordinal));
         if (replaced is not null)
         {
             var error = ServerErrors.PlayerReplaced();
@@ -557,6 +562,7 @@ internal sealed partial class Room
         member.Client = resumed.Client;
         member.DisconnectedAtMs = null;
         member.ResetBaseline();
+        ResumeGuests(member, resumed.Client);
         OnMemberResumedCritical(member, nowMs);
         OnMemberResumedOpenWorld(member, nowMs);
         ResumeLevelFlow(member, nowMs); // It missed the LevelChange or its LevelStart while it was away (§11.1).
@@ -567,7 +573,7 @@ internal sealed partial class Room
         List<RoomMember>? expired = null;
         foreach (var member in _members.Values)
         {
-            if (member.DisconnectedAtMs is { } since && nowMs - since >= _settings.ResumeGraceMs && member.Player.TryExpire())
+            if (!member.IsGuestSeat && member.DisconnectedAtMs is { } since && nowMs - since >= _settings.ResumeGraceMs && member.Player.TryExpire())
             {
                 (expired ??= []).Add(member);
             }
@@ -584,9 +590,11 @@ internal sealed partial class Room
         SyncChunkIndex();
         foreach (var member in _members.Values)
         {
-            if (member.Client is not { } client || !ReferenceEquals(member.Player.Room, this))
+            if (member.IsGuestSeat || member.Client is not { } client || !ReferenceEquals(member.Player.Room, this))
             {
-                continue; // Disconnected, or already reserved elsewhere: a late Snapshot would land in the new Room.
+                // A guest seat shares its primary's Snapshot; disconnected, or already reserved
+                // elsewhere: a late Snapshot would land in the new Room.
+                continue;
             }
 
             var budget = BudgetOf(member, nowMs);
@@ -617,6 +625,7 @@ internal sealed partial class Room
                 member.Client = null;
                 member.DisconnectedAtMs = nowMs;
                 OnMemberDisconnected(member, nowMs);
+                DisconnectGuests(member, nowMs);
             }
         }
     }
@@ -638,6 +647,13 @@ internal sealed partial class Room
 
     private void RemoveMember(RoomMember member, string reason, bool releaseSeat, long nowMs)
     {
+        RemoveGuestMembers(member, reason, nowMs); // A primary's guest seats leave first (M20 §11.3).
+        if (member.PrimaryMember is { } primary)
+        {
+            primary.GuestMembers.Remove(member);
+            _manager.ReleaseGuestSeat(member.Player);
+        }
+
         OnMemberLeaving(member, nowMs);
         _members.Remove(member.Player.PlayerId);
         var owned = _entities.Values.Where(entity => entity.OwnerPlayerId == member.Player.PlayerId && !entity.IsLevelBound).Select(entity => entity.NetId).ToList();

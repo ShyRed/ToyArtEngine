@@ -328,7 +328,7 @@ public sealed class RoomManagerTests
     }
 
     [Fact]
-    public async Task SinglePlayerModeGivesEveryPlayerAPrivateOneSeatRoom()
+    public async Task SinglePlayerModeGivesEveryConnectionAPrivateRoomOfFourSeats()
     {
         await using var kit = new RoomTestKit(options => options.Realtime.Mode = "SinglePlayer");
         var (a, ca) = kit.Connect();
@@ -340,7 +340,7 @@ public sealed class RoomManagerTests
         var list = kit.Manager.List(new ListRooms { RequestId = 3 });
 
         Assert.NotSame(a.Room, b.Room);
-        Assert.All(kit.Manager.Rooms, room => Assert.Equal((true, 1), (room.IsPrivate, room.MaxPlayers)));
+        Assert.All(kit.Manager.Rooms, room => Assert.Equal((true, 4), (room.IsPrivate, room.MaxPlayers))); // One connection's Players (M20 §11.3).
         Assert.Equal((RoomRefusalReason.SinglePlayer, "TAE8911"), (join!.Reason, join.Code));
         Assert.Empty(list.Rooms);
         Assert.Equal(3u, list.RequestId);

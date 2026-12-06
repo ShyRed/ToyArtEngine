@@ -55,7 +55,7 @@ internal sealed partial class Room
     /// <summary>Starts loading the member's Player save of the current Game World off the Room thread when persistence is on.</summary>
     private void LoadSaveIfNeeded(RoomMember member)
     {
-        if (!_settings.PersistenceEnabled || WorldId.Length == 0 || WorldLoadFailed || member.JoinedSave?.WorldId == WorldId)
+        if (member.IsGuestSeat || !_settings.PersistenceEnabled || WorldId.Length == 0 || WorldLoadFailed || member.JoinedSave?.WorldId == WorldId)
         {
             member.SaveLoaded = true;
             return;

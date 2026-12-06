@@ -57,10 +57,10 @@ import {
 } from "../game/descriptors.ts";
 
 /** The protocol version the handshake compares (`protocolVersion` in protocol/schema.ts). */
-export const PROTOCOL_VERSION = 4;
+export const PROTOCOL_VERSION = 5;
 
 /** First 16 hex chars of SHA-256 over the canonical schema description (diagnostics only). */
-export const PROTOCOL_SCHEMA_HASH = "eb638d77c09c635c";
+export const PROTOCOL_SCHEMA_HASH = "321bba6c008ff558";
 
 /** Stable numeric message ids. */
 export const MessageId = {
@@ -103,6 +103,10 @@ export const MessageId = {
   ChunkRefused: 37,
   ChunkSummary: 38,
   ChunkEdits: 39,
+  AddLocalPlayer: 40,
+  LocalPlayerAdded: 41,
+  LocalPlayerRefused: 42,
+  RemoveLocalPlayer: 43,
 } as const;
 
 /** How the server hosts Rooms. */
@@ -151,7 +155,8 @@ export type RoomRefusalReason =
   | "singlePlayer"
   | "invalidLevel"
   | "busy"
-  | "levelUnavailable";
+  | "levelUnavailable"
+  | "notInRoom";
 
 const roomRefusalReasonValues: readonly RoomRefusalReason[] = [
   "notFound",
@@ -161,6 +166,7 @@ const roomRefusalReasonValues: readonly RoomRefusalReason[] = [
   "invalidLevel",
   "busy",
   "levelUnavailable",
+  "notInRoom",
 ];
 const roomRefusalReasonIndex: Readonly<Record<RoomRefusalReason, number>> = {
   notFound: 0,
@@ -170,6 +176,7 @@ const roomRefusalReasonIndex: Readonly<Record<RoomRefusalReason, number>> = {
   invalidLevel: 4,
   busy: 5,
   levelUnavailable: 6,
+  notInRoom: 7,
 };
 
 /** Why a Player left a Room. */
@@ -368,6 +375,13 @@ export interface RoomInfo {
   maxPlayers: number;
   isPrivate: boolean;
   openWorld: boolean;
+}
+
+/** A guest seat of this connection: a Local Player seated as its own Player. */
+export interface LocalPlayerSeat {
+  slot: number;
+  playerId: number;
+  playerNetId: number;
 }
 
 /** One entry of a Room's Component name table. */
@@ -665,6 +679,7 @@ export interface Welcome {
   playerNetId: number;
   maxMessageBytes: number;
   maxComponentBytes: number;
+  localPlayers: LocalPlayerSeat[];
 }
 
 /** The server refused the Hello and closes. */
@@ -784,6 +799,7 @@ export interface GameAction {
   requestId: number;
   actionTag: number;
   payload: Uint8Array;
+  playerId: number;
 }
 
 /** The answer to a Game Action. */
@@ -807,6 +823,7 @@ export interface EntityMessage {
   netId: number;
   messageTag: number;
   payload: Uint8Array;
+  playerId: number;
 }
 
 /** An Entity message routed to its Owner. */
@@ -822,12 +839,14 @@ export interface EntityMessageDelivery {
 export interface RequestOwnership {
   requestId: number;
   netId: number;
+  playerId: number;
 }
 
 /** Give an owned Entity back to its default authority. */
 export interface ReleaseOwnership {
   requestId: number;
   netId: number;
+  playerId: number;
 }
 
 /** An ownership answer or an assignment to this client. */
@@ -948,6 +967,34 @@ export interface ChunkEdits {
   lastSeq: number;
   compactedThrough: number;
   ops: EditOp[];
+}
+
+/** Seat a Local Player of this connection in its Room. */
+export interface AddLocalPlayer {
+  requestId: number;
+  slot: number;
+  components: string[];
+}
+
+/** A guest seat was granted. */
+export interface LocalPlayerAdded {
+  requestId: number;
+  slot: number;
+  playerId: number;
+  playerNetId: number;
+  spawn: NetTransform | null;
+}
+
+/** A guest seat was refused. */
+export interface LocalPlayerRefused {
+  requestId: number;
+  slot: number;
+  reason: RoomRefusalReason;
+}
+
+/** A Local Player left. */
+export interface RemoveLocalPlayer {
+  slot: number;
 }
 
 /** The request of the Game Action ChangeLevel. */
@@ -1071,7 +1118,11 @@ export type ProtocolMessage =
   | { type: "ChunkRelease"; data: ChunkRelease }
   | { type: "ChunkRefused"; data: ChunkRefused }
   | { type: "ChunkSummary"; data: ChunkSummary }
-  | { type: "ChunkEdits"; data: ChunkEdits };
+  | { type: "ChunkEdits"; data: ChunkEdits }
+  | { type: "AddLocalPlayer"; data: AddLocalPlayer }
+  | { type: "LocalPlayerAdded"; data: LocalPlayerAdded }
+  | { type: "LocalPlayerRefused"; data: LocalPlayerRefused }
+  | { type: "RemoveLocalPlayer"; data: RemoveLocalPlayer };
 
 /** The name of a message type. */
 export type ProtocolMessageType = ProtocolMessage["type"];
@@ -1096,7 +1147,9 @@ export type ToServerMessage = Extract<
       | "LevelReady"
       | "CriticalParams"
       | "ChunkRequest"
-      | "ChunkRelease";
+      | "ChunkRelease"
+      | "AddLocalPlayer"
+      | "RemoveLocalPlayer";
   }
 >;
 
@@ -1127,7 +1180,9 @@ export type ToClientMessage = Extract<
       | "CriticalParamsResult"
       | "ChunkRefused"
       | "ChunkSummary"
-      | "ChunkEdits";
+      | "ChunkEdits"
+      | "LocalPlayerAdded"
+      | "LocalPlayerRefused";
   }
 >;
 
@@ -1171,6 +1226,10 @@ const messageDirections: Readonly<Record<ProtocolMessageType, "toServer" | "toCl
   ChunkRefused: "toClient",
   ChunkSummary: "toClient",
   ChunkEdits: "toClient",
+  AddLocalPlayer: "toServer",
+  LocalPlayerAdded: "toClient",
+  LocalPlayerRefused: "toClient",
+  RemoveLocalPlayer: "toServer",
 };
 
 const messageTypeById: ReadonlyMap<number, ProtocolMessageType> = new Map([
@@ -1213,6 +1272,10 @@ const messageTypeById: ReadonlyMap<number, ProtocolMessageType> = new Map([
   [37, "ChunkRefused"],
   [38, "ChunkSummary"],
   [39, "ChunkEdits"],
+  [40, "AddLocalPlayer"],
+  [41, "LocalPlayerAdded"],
+  [42, "LocalPlayerRefused"],
+  [43, "RemoveLocalPlayer"],
 ]);
 
 /** The message's direction from the schema. */
@@ -1386,6 +1449,22 @@ export function encodeMessage(message: ProtocolMessage, writer?: MessagePackWrit
       target.writeInt(39);
       writeChunkEdits(target, message.data);
       break;
+    case "AddLocalPlayer":
+      target.writeInt(40);
+      writeAddLocalPlayer(target, message.data);
+      break;
+    case "LocalPlayerAdded":
+      target.writeInt(41);
+      writeLocalPlayerAdded(target, message.data);
+      break;
+    case "LocalPlayerRefused":
+      target.writeInt(42);
+      writeLocalPlayerRefused(target, message.data);
+      break;
+    case "RemoveLocalPlayer":
+      target.writeInt(43);
+      writeRemoveLocalPlayer(target, message.data);
+      break;
   }
   return target.view();
 }
@@ -1520,6 +1599,18 @@ export function decodeMessage(bytes: Uint8Array, limits?: Partial<WireLimits>): 
       case "ChunkEdits":
         message = { type, data: readChunkEdits(reader) };
         break;
+      case "AddLocalPlayer":
+        message = { type, data: readAddLocalPlayer(reader) };
+        break;
+      case "LocalPlayerAdded":
+        message = { type, data: readLocalPlayerAdded(reader) };
+        break;
+      case "LocalPlayerRefused":
+        message = { type, data: readLocalPlayerRefused(reader) };
+        break;
+      case "RemoveLocalPlayer":
+        message = { type, data: readRemoveLocalPlayer(reader) };
+        break;
     }
   } catch (error) {
     throw withPathSegment(error, type);
@@ -1653,6 +1744,18 @@ export function encodeMessageJson(message: ProtocolMessage): string {
       break;
     case "ChunkEdits":
       data = toJsonChunkEdits(message.data);
+      break;
+    case "AddLocalPlayer":
+      data = toJsonAddLocalPlayer(message.data);
+      break;
+    case "LocalPlayerAdded":
+      data = toJsonLocalPlayerAdded(message.data);
+      break;
+    case "LocalPlayerRefused":
+      data = toJsonLocalPlayerRefused(message.data);
+      break;
+    case "RemoveLocalPlayer":
+      data = toJsonRemoveLocalPlayer(message.data);
       break;
   }
   return JSON.stringify({ type: message.type, data });
@@ -1800,6 +1903,18 @@ export function decodeMessageJson(text: string, limits?: Partial<WireLimits>): P
       case "ChunkEdits":
         message = { type: "ChunkEdits", data: fromJsonChunkEdits(data) };
         break;
+      case "AddLocalPlayer":
+        message = { type: "AddLocalPlayer", data: fromJsonAddLocalPlayer(data) };
+        break;
+      case "LocalPlayerAdded":
+        message = { type: "LocalPlayerAdded", data: fromJsonLocalPlayerAdded(data) };
+        break;
+      case "LocalPlayerRefused":
+        message = { type: "LocalPlayerRefused", data: fromJsonLocalPlayerRefused(data) };
+        break;
+      case "RemoveLocalPlayer":
+        message = { type: "RemoveLocalPlayer", data: fromJsonRemoveLocalPlayer(data) };
+        break;
     }
   } catch (error) {
     throw withPathSegment(error, type);
@@ -1930,6 +2045,18 @@ function checkMessage(message: ProtocolMessage): void {
       case "ChunkEdits":
         checkChunkEdits(message.data);
         return;
+      case "AddLocalPlayer":
+        checkAddLocalPlayer(message.data);
+        return;
+      case "LocalPlayerAdded":
+        checkLocalPlayerAdded(message.data);
+        return;
+      case "LocalPlayerRefused":
+        checkLocalPlayerRefused(message.data);
+        return;
+      case "RemoveLocalPlayer":
+        checkRemoveLocalPlayer(message.data);
+        return;
       default:
         throw invalidMessage("", null, `unknown message type ${JSON.stringify(type)}`);
     }
@@ -2052,6 +2179,82 @@ function fromJsonRoomInfo(json: unknown): RoomInfo {
       maxPlayers: v4,
       isPrivate: v5,
       openWorld: v6,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function writeLocalPlayerSeat(writer: MessagePackWriter, value: LocalPlayerSeat): void {
+  writer.writeArrayHeader(3);
+  writer.writeInt(value.slot);
+  writer.writeInt(value.playerId);
+  writer.writeInt(value.playerNetId);
+}
+
+function readLocalPlayerSeat(reader: MessagePackReader): LocalPlayerSeat {
+  const count = reader.readArrayHeader();
+  let at = "";
+  try {
+    at = "slot";
+    const v0 = count > 0 ? reader.readInt() : 0;
+    at = "playerId";
+    const v1 = count > 1 ? reader.readInt() : 0;
+    at = "playerNetId";
+    const v2 = count > 2 ? reader.readInt() : 0;
+    at = "";
+    for (let extra = 3; extra < count; extra++) reader.skip();
+    reader.endContainer();
+    return {
+      slot: v0,
+      playerId: v1,
+      playerNetId: v2,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function checkLocalPlayerSeat(value: LocalPlayerSeat): void {
+  checkObject(value);
+  let at = "";
+  try {
+    at = "slot";
+    checkInt(value.slot, 1, 3);
+    at = "playerId";
+    checkInt(value.playerId, 1, 2147483647);
+    at = "playerNetId";
+    checkInt(value.playerNetId, 1, 4294967295);
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function toJsonLocalPlayerSeat(value: LocalPlayerSeat): Record<string, unknown> {
+  return {
+    slot: value.slot,
+    playerId: value.playerId,
+    playerNetId: value.playerNetId,
+  };
+}
+
+function fromJsonLocalPlayerSeat(json: unknown): LocalPlayerSeat {
+  const object = jsonObject(json);
+  let at = "";
+  try {
+    at = "slot";
+    const j0 = jsonField(object, "slot");
+    const v0 = j0 === undefined ? 0 : jsonNumber(j0);
+    at = "playerId";
+    const j1 = jsonField(object, "playerId");
+    const v1 = j1 === undefined ? 0 : jsonNumber(j1);
+    at = "playerNetId";
+    const j2 = jsonField(object, "playerNetId");
+    const v2 = j2 === undefined ? 0 : jsonNumber(j2);
+    return {
+      slot: v0,
+      playerId: v1,
+      playerNetId: v2,
     };
   } catch (error) {
     throw withPathSegment(error, at);
@@ -5328,7 +5531,7 @@ function fromJsonHello(json: unknown): Hello {
 }
 
 function writeWelcome(writer: MessagePackWriter, value: Welcome): void {
-  writer.writeArrayHeader(19);
+  writer.writeArrayHeader(20);
   writer.writeString(value.connectionId);
   writer.writeInt(value.playerId);
   writer.writeString(value.accountId);
@@ -5351,6 +5554,13 @@ function writeWelcome(writer: MessagePackWriter, value: Welcome): void {
   writer.writeInt(value.playerNetId);
   writer.writeInt(value.maxMessageBytes);
   writer.writeInt(value.maxComponentBytes);
+  {
+    const items0 = value.localPlayers;
+    writer.writeArrayHeader(items0.length);
+    for (let i0 = 0; i0 < items0.length; i0++) {
+      writeLocalPlayerSeat(writer, items0[i0]);
+    }
+  }
 }
 
 function readWelcome(reader: MessagePackReader): Welcome {
@@ -5395,8 +5605,10 @@ function readWelcome(reader: MessagePackReader): Welcome {
     const v17 = count > 17 ? reader.readInt() : 0;
     at = "maxComponentBytes";
     const v18 = count > 18 ? reader.readInt() : 0;
+    at = "localPlayers";
+    const v19 = count > 19 ? readLocalPlayerSeatArray3(reader) : [];
     at = "";
-    for (let extra = 19; extra < count; extra++) reader.skip();
+    for (let extra = 20; extra < count; extra++) reader.skip();
     reader.endContainer();
     return {
       connectionId: v0,
@@ -5418,6 +5630,7 @@ function readWelcome(reader: MessagePackReader): Welcome {
       playerNetId: v16,
       maxMessageBytes: v17,
       maxComponentBytes: v18,
+      localPlayers: v19,
     };
   } catch (error) {
     throw withPathSegment(error, at);
@@ -5468,6 +5681,18 @@ function checkWelcome(value: Welcome): void {
     checkInt(value.maxMessageBytes, 1024, 2147483647);
     at = "maxComponentBytes";
     checkInt(value.maxComponentBytes, 1, 2147483647);
+    at = "localPlayers";
+    {
+      const items0 = value.localPlayers;
+      const length0 = checkArray(items0, 3);
+      for (let i0 = 0; i0 < length0; i0++) {
+        try {
+          checkLocalPlayerSeat(items0[i0]);
+        } catch (error) {
+          throw withPathSegment(error, i0);
+        }
+      }
+    }
   } catch (error) {
     throw withPathSegment(error, at);
   }
@@ -5494,6 +5719,7 @@ function toJsonWelcome(value: Welcome): Record<string, unknown> {
     playerNetId: value.playerNetId,
     maxMessageBytes: value.maxMessageBytes,
     maxComponentBytes: value.maxComponentBytes,
+    localPlayers: value.localPlayers.map((item) => toJsonLocalPlayerSeat(item)),
   };
 }
 
@@ -5558,6 +5784,9 @@ function fromJsonWelcome(json: unknown): Welcome {
     at = "maxComponentBytes";
     const j18 = jsonField(object, "maxComponentBytes");
     const v18 = j18 === undefined ? 0 : jsonNumber(j18);
+    at = "localPlayers";
+    const j19 = jsonField(object, "localPlayers");
+    const v19 = j19 === undefined ? [] : fromJsonLocalPlayerSeatArray3(j19);
     return {
       connectionId: v0,
       playerId: v1,
@@ -5578,6 +5807,7 @@ function fromJsonWelcome(json: unknown): Welcome {
       playerNetId: v16,
       maxMessageBytes: v17,
       maxComponentBytes: v18,
+      localPlayers: v19,
     };
   } catch (error) {
     throw withPathSegment(error, at);
@@ -6975,10 +7205,11 @@ function fromJsonDisconnect(json: unknown): Disconnect {
 }
 
 function writeGameAction(writer: MessagePackWriter, value: GameAction): void {
-  writer.writeArrayHeader(3);
+  writer.writeArrayHeader(4);
   writer.writeInt(value.requestId);
   writer.writeInt(value.actionTag);
   writer.writeBytes(value.payload);
+  writer.writeInt(value.playerId);
 }
 
 function readGameAction(reader: MessagePackReader): GameAction {
@@ -6991,13 +7222,16 @@ function readGameAction(reader: MessagePackReader): GameAction {
     const v1 = count > 1 ? reader.readInt() : 0;
     at = "payload";
     const v2 = count > 2 ? reader.readBytes() : new Uint8Array(0);
+    at = "playerId";
+    const v3 = count > 3 ? reader.readInt() : 0;
     at = "";
-    for (let extra = 3; extra < count; extra++) reader.skip();
+    for (let extra = 4; extra < count; extra++) reader.skip();
     reader.endContainer();
     return {
       requestId: v0,
       actionTag: v1,
       payload: v2,
+      playerId: v3,
     };
   } catch (error) {
     throw withPathSegment(error, at);
@@ -7014,6 +7248,8 @@ function checkGameAction(value: GameAction): void {
     checkInt(value.actionTag, 1, 2147483647);
     at = "payload";
     checkBytes(value.payload, 16384);
+    at = "playerId";
+    checkInt(value.playerId, 0, 2147483647);
   } catch (error) {
     throw withPathSegment(error, at);
   }
@@ -7024,6 +7260,7 @@ function toJsonGameAction(value: GameAction): Record<string, unknown> {
     requestId: value.requestId,
     actionTag: value.actionTag,
     payload: encodeBase64(value.payload),
+    playerId: value.playerId,
   };
 }
 
@@ -7040,10 +7277,14 @@ function fromJsonGameAction(json: unknown): GameAction {
     at = "payload";
     const j2 = jsonField(object, "payload");
     const v2 = j2 === undefined ? new Uint8Array(0) : jsonBytes(j2);
+    at = "playerId";
+    const j3 = jsonField(object, "playerId");
+    const v3 = j3 === undefined ? 0 : jsonNumber(j3);
     return {
       requestId: v0,
       actionTag: v1,
       payload: v2,
+      playerId: v3,
     };
   } catch (error) {
     throw withPathSegment(error, at);
@@ -7230,10 +7471,11 @@ function fromJsonGameEvent(json: unknown): GameEvent {
 }
 
 function writeEntityMessage(writer: MessagePackWriter, value: EntityMessage): void {
-  writer.writeArrayHeader(3);
+  writer.writeArrayHeader(4);
   writer.writeInt(value.netId);
   writer.writeInt(value.messageTag);
   writer.writeBytes(value.payload);
+  writer.writeInt(value.playerId);
 }
 
 function readEntityMessage(reader: MessagePackReader): EntityMessage {
@@ -7246,13 +7488,16 @@ function readEntityMessage(reader: MessagePackReader): EntityMessage {
     const v1 = count > 1 ? reader.readInt() : 0;
     at = "payload";
     const v2 = count > 2 ? reader.readBytes() : new Uint8Array(0);
+    at = "playerId";
+    const v3 = count > 3 ? reader.readInt() : 0;
     at = "";
-    for (let extra = 3; extra < count; extra++) reader.skip();
+    for (let extra = 4; extra < count; extra++) reader.skip();
     reader.endContainer();
     return {
       netId: v0,
       messageTag: v1,
       payload: v2,
+      playerId: v3,
     };
   } catch (error) {
     throw withPathSegment(error, at);
@@ -7269,6 +7514,8 @@ function checkEntityMessage(value: EntityMessage): void {
     checkInt(value.messageTag, 1, 2147483647);
     at = "payload";
     checkBytes(value.payload, 4096);
+    at = "playerId";
+    checkInt(value.playerId, 0, 2147483647);
   } catch (error) {
     throw withPathSegment(error, at);
   }
@@ -7279,6 +7526,7 @@ function toJsonEntityMessage(value: EntityMessage): Record<string, unknown> {
     netId: value.netId,
     messageTag: value.messageTag,
     payload: encodeBase64(value.payload),
+    playerId: value.playerId,
   };
 }
 
@@ -7295,10 +7543,14 @@ function fromJsonEntityMessage(json: unknown): EntityMessage {
     at = "payload";
     const j2 = jsonField(object, "payload");
     const v2 = j2 === undefined ? new Uint8Array(0) : jsonBytes(j2);
+    at = "playerId";
+    const j3 = jsonField(object, "playerId");
+    const v3 = j3 === undefined ? 0 : jsonNumber(j3);
     return {
       netId: v0,
       messageTag: v1,
       payload: v2,
+      playerId: v3,
     };
   } catch (error) {
     throw withPathSegment(error, at);
@@ -7404,9 +7656,10 @@ function fromJsonEntityMessageDelivery(json: unknown): EntityMessageDelivery {
 }
 
 function writeRequestOwnership(writer: MessagePackWriter, value: RequestOwnership): void {
-  writer.writeArrayHeader(2);
+  writer.writeArrayHeader(3);
   writer.writeInt(value.requestId);
   writer.writeInt(value.netId);
+  writer.writeInt(value.playerId);
 }
 
 function readRequestOwnership(reader: MessagePackReader): RequestOwnership {
@@ -7417,12 +7670,15 @@ function readRequestOwnership(reader: MessagePackReader): RequestOwnership {
     const v0 = count > 0 ? reader.readInt() : 0;
     at = "netId";
     const v1 = count > 1 ? reader.readInt() : 0;
+    at = "playerId";
+    const v2 = count > 2 ? reader.readInt() : 0;
     at = "";
-    for (let extra = 2; extra < count; extra++) reader.skip();
+    for (let extra = 3; extra < count; extra++) reader.skip();
     reader.endContainer();
     return {
       requestId: v0,
       netId: v1,
+      playerId: v2,
     };
   } catch (error) {
     throw withPathSegment(error, at);
@@ -7437,6 +7693,8 @@ function checkRequestOwnership(value: RequestOwnership): void {
     checkInt(value.requestId, 1, 4294967295);
     at = "netId";
     checkInt(value.netId, 1, 4294967295);
+    at = "playerId";
+    checkInt(value.playerId, 0, 2147483647);
   } catch (error) {
     throw withPathSegment(error, at);
   }
@@ -7446,6 +7704,7 @@ function toJsonRequestOwnership(value: RequestOwnership): Record<string, unknown
   return {
     requestId: value.requestId,
     netId: value.netId,
+    playerId: value.playerId,
   };
 }
 
@@ -7459,9 +7718,13 @@ function fromJsonRequestOwnership(json: unknown): RequestOwnership {
     at = "netId";
     const j1 = jsonField(object, "netId");
     const v1 = j1 === undefined ? 0 : jsonNumber(j1);
+    at = "playerId";
+    const j2 = jsonField(object, "playerId");
+    const v2 = j2 === undefined ? 0 : jsonNumber(j2);
     return {
       requestId: v0,
       netId: v1,
+      playerId: v2,
     };
   } catch (error) {
     throw withPathSegment(error, at);
@@ -7469,9 +7732,10 @@ function fromJsonRequestOwnership(json: unknown): RequestOwnership {
 }
 
 function writeReleaseOwnership(writer: MessagePackWriter, value: ReleaseOwnership): void {
-  writer.writeArrayHeader(2);
+  writer.writeArrayHeader(3);
   writer.writeInt(value.requestId);
   writer.writeInt(value.netId);
+  writer.writeInt(value.playerId);
 }
 
 function readReleaseOwnership(reader: MessagePackReader): ReleaseOwnership {
@@ -7482,12 +7746,15 @@ function readReleaseOwnership(reader: MessagePackReader): ReleaseOwnership {
     const v0 = count > 0 ? reader.readInt() : 0;
     at = "netId";
     const v1 = count > 1 ? reader.readInt() : 0;
+    at = "playerId";
+    const v2 = count > 2 ? reader.readInt() : 0;
     at = "";
-    for (let extra = 2; extra < count; extra++) reader.skip();
+    for (let extra = 3; extra < count; extra++) reader.skip();
     reader.endContainer();
     return {
       requestId: v0,
       netId: v1,
+      playerId: v2,
     };
   } catch (error) {
     throw withPathSegment(error, at);
@@ -7502,6 +7769,8 @@ function checkReleaseOwnership(value: ReleaseOwnership): void {
     checkInt(value.requestId, 1, 4294967295);
     at = "netId";
     checkInt(value.netId, 1, 4294967295);
+    at = "playerId";
+    checkInt(value.playerId, 0, 2147483647);
   } catch (error) {
     throw withPathSegment(error, at);
   }
@@ -7511,6 +7780,7 @@ function toJsonReleaseOwnership(value: ReleaseOwnership): Record<string, unknown
   return {
     requestId: value.requestId,
     netId: value.netId,
+    playerId: value.playerId,
   };
 }
 
@@ -7524,9 +7794,13 @@ function fromJsonReleaseOwnership(json: unknown): ReleaseOwnership {
     at = "netId";
     const j1 = jsonField(object, "netId");
     const v1 = j1 === undefined ? 0 : jsonNumber(j1);
+    at = "playerId";
+    const j2 = jsonField(object, "playerId");
+    const v2 = j2 === undefined ? 0 : jsonNumber(j2);
     return {
       requestId: v0,
       netId: v1,
+      playerId: v2,
     };
   } catch (error) {
     throw withPathSegment(error, at);
@@ -8938,6 +9212,333 @@ function fromJsonChunkEdits(json: unknown): ChunkEdits {
   }
 }
 
+function writeAddLocalPlayer(writer: MessagePackWriter, value: AddLocalPlayer): void {
+  writer.writeArrayHeader(3);
+  writer.writeInt(value.requestId);
+  writer.writeInt(value.slot);
+  {
+    const items0 = value.components;
+    writer.writeArrayHeader(items0.length);
+    for (let i0 = 0; i0 < items0.length; i0++) {
+      writer.writeString(items0[i0]);
+    }
+  }
+}
+
+function readAddLocalPlayer(reader: MessagePackReader): AddLocalPlayer {
+  const count = reader.readArrayHeader();
+  let at = "";
+  try {
+    at = "requestId";
+    const v0 = count > 0 ? reader.readInt() : 0;
+    at = "slot";
+    const v1 = count > 1 ? reader.readInt() : 0;
+    at = "components";
+    const v2 = count > 2 ? readStringArray64(reader) : [];
+    at = "";
+    for (let extra = 3; extra < count; extra++) reader.skip();
+    reader.endContainer();
+    return {
+      requestId: v0,
+      slot: v1,
+      components: v2,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function checkAddLocalPlayer(value: AddLocalPlayer): void {
+  checkObject(value);
+  let at = "";
+  try {
+    at = "requestId";
+    checkInt(value.requestId, 1, 4294967295);
+    at = "slot";
+    checkInt(value.slot, 1, 3);
+    at = "components";
+    {
+      const items0 = value.components;
+      const length0 = checkArray(items0, 64);
+      for (let i0 = 0; i0 < length0; i0++) {
+        try {
+          checkString(items0[i0], 64);
+        } catch (error) {
+          throw withPathSegment(error, i0);
+        }
+      }
+    }
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function toJsonAddLocalPlayer(value: AddLocalPlayer): Record<string, unknown> {
+  return {
+    requestId: value.requestId,
+    slot: value.slot,
+    components: [...value.components],
+  };
+}
+
+function fromJsonAddLocalPlayer(json: unknown): AddLocalPlayer {
+  const object = jsonObject(json);
+  let at = "";
+  try {
+    at = "requestId";
+    const j0 = jsonField(object, "requestId");
+    const v0 = j0 === undefined ? 0 : jsonNumber(j0);
+    at = "slot";
+    const j1 = jsonField(object, "slot");
+    const v1 = j1 === undefined ? 0 : jsonNumber(j1);
+    at = "components";
+    const j2 = jsonField(object, "components");
+    const v2 = j2 === undefined ? [] : fromJsonStringArray64(j2);
+    return {
+      requestId: v0,
+      slot: v1,
+      components: v2,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function writeLocalPlayerAdded(writer: MessagePackWriter, value: LocalPlayerAdded): void {
+  writer.writeArrayHeader(5);
+  writer.writeInt(value.requestId);
+  writer.writeInt(value.slot);
+  writer.writeInt(value.playerId);
+  writer.writeInt(value.playerNetId);
+  if (value.spawn == null) writer.writeNil();
+  else {
+    writeNetTransform(writer, value.spawn);
+  }
+}
+
+function readLocalPlayerAdded(reader: MessagePackReader): LocalPlayerAdded {
+  const count = reader.readArrayHeader();
+  let at = "";
+  try {
+    at = "requestId";
+    const v0 = count > 0 ? reader.readInt() : 0;
+    at = "slot";
+    const v1 = count > 1 ? reader.readInt() : 0;
+    at = "playerId";
+    const v2 = count > 2 ? reader.readInt() : 0;
+    at = "playerNetId";
+    const v3 = count > 3 ? reader.readInt() : 0;
+    at = "spawn";
+    const v4 = count > 4 ? (takeNil(reader) ? null : readNetTransform(reader)) : null;
+    at = "";
+    for (let extra = 5; extra < count; extra++) reader.skip();
+    reader.endContainer();
+    return {
+      requestId: v0,
+      slot: v1,
+      playerId: v2,
+      playerNetId: v3,
+      spawn: v4,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function checkLocalPlayerAdded(value: LocalPlayerAdded): void {
+  checkObject(value);
+  let at = "";
+  try {
+    at = "requestId";
+    checkInt(value.requestId, 1, 4294967295);
+    at = "slot";
+    checkInt(value.slot, 1, 3);
+    at = "playerId";
+    checkInt(value.playerId, 1, 2147483647);
+    at = "playerNetId";
+    checkInt(value.playerNetId, 1, 4294967295);
+    at = "spawn";
+    if (value.spawn != null) {
+      checkNetTransform(value.spawn);
+    }
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function toJsonLocalPlayerAdded(value: LocalPlayerAdded): Record<string, unknown> {
+  return {
+    requestId: value.requestId,
+    slot: value.slot,
+    playerId: value.playerId,
+    playerNetId: value.playerNetId,
+    spawn: value.spawn == null ? null : toJsonNetTransform(value.spawn),
+  };
+}
+
+function fromJsonLocalPlayerAdded(json: unknown): LocalPlayerAdded {
+  const object = jsonObject(json);
+  let at = "";
+  try {
+    at = "requestId";
+    const j0 = jsonField(object, "requestId");
+    const v0 = j0 === undefined ? 0 : jsonNumber(j0);
+    at = "slot";
+    const j1 = jsonField(object, "slot");
+    const v1 = j1 === undefined ? 0 : jsonNumber(j1);
+    at = "playerId";
+    const j2 = jsonField(object, "playerId");
+    const v2 = j2 === undefined ? 0 : jsonNumber(j2);
+    at = "playerNetId";
+    const j3 = jsonField(object, "playerNetId");
+    const v3 = j3 === undefined ? 0 : jsonNumber(j3);
+    at = "spawn";
+    const j4 = jsonField(object, "spawn");
+    const v4 = j4 === undefined ? null : (j4 === null ? null : fromJsonNetTransform(j4));
+    return {
+      requestId: v0,
+      slot: v1,
+      playerId: v2,
+      playerNetId: v3,
+      spawn: v4,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function writeLocalPlayerRefused(writer: MessagePackWriter, value: LocalPlayerRefused): void {
+  writer.writeArrayHeader(3);
+  writer.writeInt(value.requestId);
+  writer.writeInt(value.slot);
+  writer.writeInt(roomRefusalReasonIndex[value.reason]);
+}
+
+function readLocalPlayerRefused(reader: MessagePackReader): LocalPlayerRefused {
+  const count = reader.readArrayHeader();
+  let at = "";
+  try {
+    at = "requestId";
+    const v0 = count > 0 ? reader.readInt() : 0;
+    at = "slot";
+    const v1 = count > 1 ? reader.readInt() : 0;
+    at = "reason";
+    const v2 = count > 2 ? readEnum(reader, roomRefusalReasonValues) : roomRefusalReasonValues[0];
+    at = "";
+    for (let extra = 3; extra < count; extra++) reader.skip();
+    reader.endContainer();
+    return {
+      requestId: v0,
+      slot: v1,
+      reason: v2,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function checkLocalPlayerRefused(value: LocalPlayerRefused): void {
+  checkObject(value);
+  let at = "";
+  try {
+    at = "requestId";
+    checkInt(value.requestId, 1, 4294967295);
+    at = "slot";
+    checkInt(value.slot, 1, 3);
+    at = "reason";
+    checkEnum(value.reason, roomRefusalReasonIndex);
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function toJsonLocalPlayerRefused(value: LocalPlayerRefused): Record<string, unknown> {
+  return {
+    requestId: value.requestId,
+    slot: value.slot,
+    reason: value.reason,
+  };
+}
+
+function fromJsonLocalPlayerRefused(json: unknown): LocalPlayerRefused {
+  const object = jsonObject(json);
+  let at = "";
+  try {
+    at = "requestId";
+    const j0 = jsonField(object, "requestId");
+    const v0 = j0 === undefined ? 0 : jsonNumber(j0);
+    at = "slot";
+    const j1 = jsonField(object, "slot");
+    const v1 = j1 === undefined ? 0 : jsonNumber(j1);
+    at = "reason";
+    const j2 = jsonField(object, "reason");
+    const v2 = j2 === undefined
+      ? roomRefusalReasonValues[0]
+      : jsonEnum(j2, roomRefusalReasonValues);
+    return {
+      requestId: v0,
+      slot: v1,
+      reason: v2,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function writeRemoveLocalPlayer(writer: MessagePackWriter, value: RemoveLocalPlayer): void {
+  writer.writeArrayHeader(1);
+  writer.writeInt(value.slot);
+}
+
+function readRemoveLocalPlayer(reader: MessagePackReader): RemoveLocalPlayer {
+  const count = reader.readArrayHeader();
+  let at = "";
+  try {
+    at = "slot";
+    const v0 = count > 0 ? reader.readInt() : 0;
+    at = "";
+    for (let extra = 1; extra < count; extra++) reader.skip();
+    reader.endContainer();
+    return {
+      slot: v0,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function checkRemoveLocalPlayer(value: RemoveLocalPlayer): void {
+  checkObject(value);
+  let at = "";
+  try {
+    at = "slot";
+    checkInt(value.slot, 1, 3);
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function toJsonRemoveLocalPlayer(value: RemoveLocalPlayer): Record<string, unknown> {
+  return {
+    slot: value.slot,
+  };
+}
+
+function fromJsonRemoveLocalPlayer(json: unknown): RemoveLocalPlayer {
+  const object = jsonObject(json);
+  let at = "";
+  try {
+    at = "slot";
+    const j0 = jsonField(object, "slot");
+    const v0 = j0 === undefined ? 0 : jsonNumber(j0);
+    return {
+      slot: v0,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
 function writeChangeLevelRequest(writer: MessagePackWriter, value: ChangeLevelRequest): void {
   writer.writeArrayHeader(2);
   writer.writeString(value.level);
@@ -9854,6 +10455,33 @@ function fromJsonStringArray16(json: unknown): string[] {
   for (let i = 0; i < items.length; i++) {
     try {
       out.push(jsonString(items[i]));
+    } catch (error) {
+      throw withPathSegment(error, i);
+    }
+  }
+  return out;
+}
+
+function readLocalPlayerSeatArray3(reader: MessagePackReader): LocalPlayerSeat[] {
+  const length = readArrayLength(reader, 3);
+  const items: LocalPlayerSeat[] = [];
+  for (let i = 0; i < length; i++) {
+    try {
+      items.push(readLocalPlayerSeat(reader));
+    } catch (error) {
+      throw withPathSegment(error, i);
+    }
+  }
+  reader.endContainer();
+  return items;
+}
+
+function fromJsonLocalPlayerSeatArray3(json: unknown): LocalPlayerSeat[] {
+  const items = jsonArray(json, 3);
+  const out: LocalPlayerSeat[] = [];
+  for (let i = 0; i < items.length; i++) {
+    try {
+      out.push(fromJsonLocalPlayerSeat(items[i]));
     } catch (error) {
       throw withPathSegment(error, i);
     }

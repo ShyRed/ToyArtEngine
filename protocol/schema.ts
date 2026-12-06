@@ -36,8 +36,11 @@ import {
  * Worlds: Chunk requests, refusals, summaries and Edit Layer replies, `RoomInfo.openWorld`,
  * `RoomJoined.openWorld`, terrain and Kit Piece ops and the built-in Game Actions `EditKitPiece`
  * and `EditTerrain`.
+ * Version 5 (M20) adds guest seats for Local Players: `AddLocalPlayer`, `LocalPlayerAdded`,
+ * `LocalPlayerRefused`, `RemoveLocalPlayer`, `Welcome.localPlayers` and a `playerId` on
+ * `RequestOwnership`, `ReleaseOwnership`, `GameAction` and `EntityMessage`.
  */
-export const protocolVersion = 4;
+export const protocolVersion = 5;
 
 // ---- Enums -----------------------------------------------------------------
 
@@ -67,6 +70,7 @@ export const RoomRefusalReason = enumType("RoomRefusalReason", "Why a create or 
   "invalidLevel",
   "busy",
   "levelUnavailable",
+  "notInRoom",
 ]);
 
 /** Why a Player left a Room. */
@@ -445,6 +449,17 @@ export const LayoutRoom = struct("LayoutRoom", "One room of a layout, in cells."
   kind: t.string(32),
 });
 
+/** A guest seat of this connection (M20 §11.2): a Local Player seated as its own Player. */
+export const LocalPlayerSeat = struct(
+  "LocalPlayerSeat",
+  "A guest seat of this connection: a Local Player seated as its own Player.",
+  {
+    slot: t.int32({ min: 1, max: 3 }),
+    playerId: t.int32({ min: 1 }),
+    playerNetId: t.uint32({ min: 1 }),
+  },
+);
+
 // ---- Messages --------------------------------------------------------------
 
 /** Every protocol message. Codegen validates ids, names and limits. */
@@ -487,6 +502,8 @@ export const messages: readonly MessageDef[] = [
     playerNetId: t.uint32(),
     maxMessageBytes: t.int32({ min: 1024 }),
     maxComponentBytes: t.int32({ min: 1 }),
+    /** The connection's guest seats, kept across a resume (M20 §11.2). */
+    localPlayers: t.array(LocalPlayerSeat, 3),
   }),
   message(5, "Refused", "The server refused the Hello and closes.", "toClient", {
     reason: RefusalReason,
@@ -599,6 +616,8 @@ export const messages: readonly MessageDef[] = [
     requestId: t.uint32({ min: 1 }),
     actionTag: t.int32({ min: 1 }),
     payload: t.bytes(16384),
+    /** The Player of this connection the action is for; 0 = the primary Player (M20 §11.2). */
+    playerId: t.int32({ min: 0 }),
   }),
   message(20, "GameActionResult", "The answer to a Game Action.", "toClient", {
     requestId: t.uint32({ min: 1 }),
@@ -616,6 +635,8 @@ export const messages: readonly MessageDef[] = [
     netId: t.uint32({ min: 1 }),
     messageTag: t.int32({ min: 1 }),
     payload: t.bytes(4096),
+    /** The sending Player of this connection; 0 = the primary Player (M20 §11.2). */
+    playerId: t.int32({ min: 0 }),
   }),
   message(23, "EntityMessageDelivery", "An Entity message routed to its Owner.", "toClient", {
     serverTick: "uint32",
@@ -627,13 +648,20 @@ export const messages: readonly MessageDef[] = [
   message(24, "RequestOwnership", "Ask to own an Entity.", "toServer", {
     requestId: t.uint32({ min: 1 }),
     netId: t.uint32({ min: 1 }),
+    /** The Player of this connection asking; 0 = the primary Player (M20 §11.2). */
+    playerId: t.int32({ min: 0 }),
   }),
   message(
     25,
     "ReleaseOwnership",
     "Give an owned Entity back to its default authority.",
     "toServer",
-    { requestId: t.uint32({ min: 1 }), netId: t.uint32({ min: 1 }) },
+    {
+      requestId: t.uint32({ min: 1 }),
+      netId: t.uint32({ min: 1 }),
+      /** The Player of this connection releasing; 0 = the primary Player (M20 §11.2). */
+      playerId: t.int32({ min: 0 }),
+    },
   ),
   message(
     26,
@@ -772,6 +800,28 @@ export const messages: readonly MessageDef[] = [
     lastSeq: "uint32",
     compactedThrough: "uint32",
     ops: t.array(EditOp, 4096),
+  }),
+  message(40, "AddLocalPlayer", "Seat a Local Player of this connection in its Room.", "toServer", {
+    requestId: t.uint32({ min: 1 }),
+    slot: t.int32({ min: 1, max: 3 }),
+    /** As JoinRoom: the Component names this Character replicates. */
+    components: t.array(t.string(64), 64),
+  }),
+  message(41, "LocalPlayerAdded", "A guest seat was granted.", "toClient", {
+    requestId: t.uint32({ min: 1 }),
+    slot: t.int32({ min: 1, max: 3 }),
+    playerId: t.int32({ min: 1 }),
+    playerNetId: t.uint32({ min: 1 }),
+    /** Where the server placed the guest's Player Character; absent = unplaced. */
+    spawn: t.optional(NetTransform),
+  }),
+  message(42, "LocalPlayerRefused", "A guest seat was refused.", "toClient", {
+    requestId: t.uint32({ min: 1 }),
+    slot: t.int32({ min: 1, max: 3 }),
+    reason: RoomRefusalReason,
+  }),
+  message(43, "RemoveLocalPlayer", "A Local Player left.", "toServer", {
+    slot: t.int32({ min: 1, max: 3 }),
   }),
 ];
 

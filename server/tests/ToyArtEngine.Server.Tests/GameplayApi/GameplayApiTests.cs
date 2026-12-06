@@ -219,5 +219,9 @@ public sealed class GameplayApiTests
         public IInventory Inventory => throw new NotSupportedException();
 
         public IPlayerData Data => throw new NotSupportedException();
+
+        public bool IsGuestSeat => false;
+
+        public IRoomPlayer? Primary => null;
     }
 }

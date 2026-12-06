@@ -399,7 +399,8 @@ internal sealed partial class RoomManager : IAsyncDisposable
 
         var privateRoom = isPrivate || Settings.SinglePlayer;
         openWorld = openWorld || (Settings.SinglePlayer && OpenWorldOf(level) is not null);
-        var maxPlayers = Settings.SinglePlayer ? 1 : openWorld ? Settings.OpenWorld.MaxPlayersPerWorld : Settings.MaxPlayersPerRoom;
+        // Single-player: the one connection's Players, its primary and up to three guest seats (M20 §11.3).
+        var maxPlayers = Settings.SinglePlayer ? Player.MaxPlayersPerConnection : openWorld ? Settings.OpenWorld.MaxPlayersPerWorld : Settings.MaxPlayersPerRoom;
         var created = new Room(this, RoomIds.NewRoomId(), joinCode, level, maxPlayers, privateRoom, Settings, _logger, _metrics, Services)
         {
             CreatedBy = createdBy,
@@ -439,6 +440,7 @@ internal sealed partial class RoomManager : IAsyncDisposable
 
         if (room.Seats.TryGetValue(player.AccountId, out var other) && !ReferenceEquals(other, player) && ReferenceEquals(other.Room, room))
         {
+            ReleaseGuestSeatsLocked(other); // Its guest seats go with it.
             other.Room = null; // The Room replaces the older Player of this Account when the join applies.
         }
 
@@ -478,10 +480,22 @@ internal sealed partial class RoomManager : IAsyncDisposable
     /// <summary>
     /// Releases the Player's seat. A Room left with no seat that no other Account ever joined closes
     /// at once instead of after <c>EmptyRoomTimeout</c>, so abandoned solo Rooms do not hold Room slots.
+    /// A primary Player's guest seats are released with it (M20 §11.3).
     /// </summary>
     /// <returns>True when the Room closed.</returns>
     private bool ReleaseSeatLocked(Room room, Player player)
     {
+        if (player.IsGuestSeat)
+        {
+            ReleaseGuestSeatLocked(player);
+            return false;
+        }
+
+        if (ReferenceEquals(player.Room, room))
+        {
+            ReleaseGuestSeatsLocked(player);
+        }
+
         if (room.Seats.TryGetValue(player.AccountId, out var seated) && ReferenceEquals(seated, player))
         {
             room.Seats.Remove(player.AccountId);

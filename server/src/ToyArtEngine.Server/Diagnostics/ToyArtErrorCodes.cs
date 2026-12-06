@@ -319,4 +319,10 @@ public static class ToyArtErrorCodes
 
     /// <summary>A Chunk request while <c>OpenWorld:MaxQueuedRequests</c> wants are queued.</summary>
     public const string ChunkRequestQueueFull = "TAE8963";
+
+    /// <summary>An <c>AddLocalPlayer</c> refused because the Room has no free seat (M20 §11.3).</summary>
+    public const string LocalPlayerRoomFull = "TAE8964";
+
+    /// <summary>A malformed Local Player request: a slot already seated, or more than 4 Players on one connection.</summary>
+    public const string LocalPlayerMalformed = "TAE8965";
 }

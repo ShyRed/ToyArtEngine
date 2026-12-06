@@ -199,9 +199,9 @@ internal sealed partial class Room
         RoomMember? earliest = null;
         foreach (var member in _members.Values)
         {
-            if (member.Player.PlayerId == excludePlayerId)
+            if (member.Player.PlayerId == excludePlayerId || member.IsGuestSeat)
             {
-                continue;
+                continue; // Guest seats never host: they leave with their primary (M20 §11.3).
             }
 
             if (creator is null && string.Equals(member.Player.AccountId, CreatedBy, StringComparison.Ordinal))

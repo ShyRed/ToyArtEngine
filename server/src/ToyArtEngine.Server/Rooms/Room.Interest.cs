@@ -32,10 +32,26 @@ internal sealed partial class Room
 
         var scope = member.Interest;
         scope.Clear();
-        if (!_entities.TryGetValue(member.NetId, out var character) || character.Transform is not { } centre)
+        AddInterestAround(scope, member.NetId);
+        foreach (var guest in member.GuestMembers)
         {
-            _metrics.RecordInterestRelevant(0);
-            return scope;
+            AddInterestAround(scope, guest.NetId); // One connection, one Snapshot: centred on every Character it drives (M20 §11.3).
+        }
+
+        _metrics.RecordInterestRelevant(scope.Relevant.Count);
+        return scope;
+    }
+
+    /// <summary>
+    /// Adds the Entities around the Player Character <paramref name="characterNetId"/> to
+    /// <paramref name="scope"/>; an Entity near several Characters keeps its nearest distance and is
+    /// delayed only when no Character makes it due. An unplaced Character adds nothing.
+    /// </summary>
+    private void AddInterestAround(InterestScope scope, uint characterNetId)
+    {
+        if (!_entities.TryGetValue(characterNetId, out var character) || character.Transform is not { } centre)
+        {
+            return;
         }
 
         var radius = _settings.InterestRadius;
@@ -53,17 +69,22 @@ internal sealed partial class Room
                 var due = InterestScope.IsDue(distance, ServerTick, _settings.FarUpdateInterval, _settings.OpenWorld.DistantUpdateInterval);
                 foreach (var netId in _chunkIndex.In(chunkId))
                 {
-                    scope.Relevant.Add(netId);
-                    scope.Distance[netId] = distance;
-                    if (!due)
+                    var added = scope.Relevant.Add(netId);
+                    if (added || distance < scope.Distance[netId])
+                    {
+                        scope.Distance[netId] = distance;
+                    }
+
+                    if (due)
+                    {
+                        scope.Delayed.Remove(netId);
+                    }
+                    else if (added)
                     {
                         scope.Delayed.Add(netId);
                     }
                 }
             }
         }
-
-        _metrics.RecordInterestRelevant(scope.Relevant.Count);
-        return scope;
     }
 }

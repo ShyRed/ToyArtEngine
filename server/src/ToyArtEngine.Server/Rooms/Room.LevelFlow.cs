@@ -158,6 +158,7 @@ internal sealed partial class Room
             return;
         }
 
+        RemoveAllGuestSeats(nowMs); // Guest seats end with the Level; clients seat them again after LevelStart (M20 §11.3).
         FlushPersistence(); // The final batch of the old Game World (§11.1 step 3).
         var reused = command.ReuseWorld && command.WorldId == WorldId && PersistenceWritable ? CaptureWorld() : null;
         DespawnLevel();

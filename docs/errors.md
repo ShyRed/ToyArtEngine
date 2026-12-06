@@ -3089,6 +3089,24 @@ problems with the setting are [TAE7312](#tae7312). Codes are never renumbered or
 - Raised by: a Chunk request while the connection already has `OpenWorld:MaxQueuedRequests` wants queued
 - Fix: keep fewer requests outstanding (the client keeps at most `MAX_OUTSTANDING_CHUNK_REQUESTS`) and release Chunks it left.
 
+<a id="tae8964"></a>
+
+## TAE8964 Room full for a Local Player
+
+- Level: info (refusal: `LocalPlayerRefused{ reason: "full" }`)
+- Factory: `ServerErrors.LocalPlayerRoomFull` in `ToyArtEngine.Server`
+- Raised by: `AddLocalPlayer` when the Room already seats `MaxPlayers` Players; guest seats count against `MaxPlayersPerRoom` and `OpenWorld:MaxPlayersPerWorld` like any Player (ADR 0102)
+- Fix: play with fewer Local Players in that Room, or raise `ToyArt:MaxPlayersPerRoom`. The client logs TAE8007 and the Local Player leaves again.
+
+<a id="tae8965"></a>
+
+## TAE8965 Malformed Local Player request
+
+- Level: warning (the connection is closed with `Disconnect{ malformedMessage }`)
+- Factory: `ServerErrors.LocalPlayerMalformed` in `ToyArtEngine.Server`
+- Raised by: `AddLocalPlayer` for a slot already seated on this connection, or that would bring a connection above 4 Players. A slot outside 1–3 fails decoding first (TAE8905), and so does a `playerId` that is not a Player of the connection on `OwnedUpdate`, `GameAction`, `EntityMessage`, `RequestOwnership` or `ReleaseOwnership`
+- Fix: send `AddLocalPlayer` once per joined slot and `RemoveLocalPlayer` when it leaves; the engine's `game.room` does this for Local Players.
+
 <a id="tae9001"></a>
 
 ## TAE9001 Container not found
