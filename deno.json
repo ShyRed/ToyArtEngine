@@ -247,8 +247,12 @@
       "command": "deno run -A npm:playwright@1.63.0 install --with-deps chromium"
     },
     "ci": {
-      "description": "Everything CI runs for the TypeScript side",
-      "command": "deno task fmt:check && deno task lint && deno task check && deno task test && deno task test:alloc && deno task codegen:check && deno task assets:check && deno task assets:generate --check && deno task procgen:preview --all --out apps/sandbox/e2e/out/procgen && deno task build && deno task check:bundle && deno task e2e"
+      "description": "Everything CI runs for the TypeScript side: ci:static, the unit tests, then e2e (skipped unless TOYART_E2E=1)",
+      "command": "deno task ci:static && deno task test && deno task e2e"
+    },
+    "ci:static": {
+      "description": "The TypeScript CI checks except the unit tests and e2e (the CI deno job; the unit-tests job runs deno task test): fmt, lint, type-check, allocation gates, codegen and asset checks, procgen previews, builds, bundle check",
+      "command": "deno task fmt:check && deno task lint && deno task check && deno task test:alloc && deno task codegen:check && deno task assets:check && deno task assets:generate --check && deno task procgen:preview --all --out apps/sandbox/e2e/out/procgen && deno task build && deno task check:bundle"
     },
     "verify": {
       "description": "Full local verification: TS side (ci) plus C# format check, build and tests",

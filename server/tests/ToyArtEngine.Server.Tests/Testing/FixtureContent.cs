@@ -2,13 +2,17 @@ namespace ToyArtEngine.Server.Tests.Testing;
 
 /// <summary>
 /// A Content Folder in a temp directory for <c>RoomFixture</c> tests (files mode: every document is
-/// found by its <c>id</c>): a yard Level with a spawn point and a delegated NPC, a Level with a Level
-/// Recipe, and that Recipe (terrain, layout, placements, walkable).
+/// found by its <c>id</c>): a yard Level with a spawn point and a delegated NPC, a plain meadow Level
+/// with its own spawn point, a Level with a Level Recipe, and that Recipe (terrain, layout,
+/// placements, walkable).
 /// </summary>
 internal sealed class FixtureContent : IDisposable
 {
     /// <summary>The Level with a spawn point at (5, 0, 7) and the delegated NPC <c>npc</c> at (3, 0, 3).</summary>
     public const string Yard = "level.fixture-yard";
+
+    /// <summary>A Level with only a spawn point at (-4, 0, 9).</summary>
+    public const string Meadow = "level.fixture-meadow";
 
     /// <summary>The Level whose Level Recipe is <see cref="RecipeName"/>.</summary>
     public const string Generated = "level.fixture-generated";
@@ -20,6 +24,12 @@ internal sealed class FixtureContent : IDisposable
         {"type":"level","formatVersion":3,"id":"level.fixture-yard","componentVersions":{},"entities":[
           {"id":"spawn","spawnPoint":{},"transform":{"position":{"x":5,"y":0,"z":7}}},
           {"id":"npc","networked":{"simulation":"delegated","transferable":false},"transform":{"position":{"x":3,"y":0,"z":3}}}
+        ]}
+        """;
+
+    private const string MeadowLevel = """
+        {"type":"level","formatVersion":3,"id":"level.fixture-meadow","componentVersions":{},"entities":[
+          {"id":"spawn","spawnPoint":{},"transform":{"position":{"x":-4,"y":0,"z":9}}}
         ]}
         """;
 
@@ -55,6 +65,7 @@ internal sealed class FixtureContent : IDisposable
         Directory.CreateDirectory(Path.Combine(Root, "levels"));
         Directory.CreateDirectory(Path.Combine(Root, "recipes"));
         File.WriteAllText(Path.Combine(Root, "levels", "fixture-yard.level.json"), YardLevel);
+        File.WriteAllText(Path.Combine(Root, "levels", "fixture-meadow.level.json"), MeadowLevel);
         File.WriteAllText(Path.Combine(Root, "levels", "fixture-generated.level.json"), GeneratedLevel);
         File.WriteAllText(Path.Combine(Root, "recipes", "fixture-paths.recipe.json"), Recipe);
         File.WriteAllText(Path.Combine(Root, "assets.manifest.json"), Manifest);

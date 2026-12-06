@@ -9,14 +9,11 @@
  * @module
  */
 
-import { defineSystem, getLogger, type World } from "@toyart/core";
-import { kitErrors } from "../kit_errors.ts";
+import { defineSystem } from "@toyart/core";
 import { kitSimulatesHere } from "../kit_simulates_here.ts";
-import { describeEntity } from "../combat/apply_damage.ts";
 import { signalsStateOf } from "./signals_resource.ts";
-import { type SignalsRuntime, signalsRuntimeOf } from "./signals_state.ts";
-
-const log = getLogger("engine");
+import { signalsRuntimeOf } from "./signals_state.ts";
+import { warnIfSignalUndriven } from "./undriven_signal.ts";
 
 /** System `kitSignals.movers`. */
 export const signalMoverSystem = defineSystem({
@@ -40,7 +37,7 @@ export const signalMoverSystem = defineSystem({
         closed = { x: position.x, y: position.y, z: position.z };
         runtime.closed.set(entity.id, closed);
       }
-      checkDriven(world, runtime, entity.id, mover.signal, signals.driven);
+      warnIfSignalUndriven(world, entity.id, mover.signal, signals);
       const open = (mover.signal !== "" && signals.get(mover.signal)) !== mover.invert;
       const dx = closed.x + (open ? mover.offset.x : 0) - position.x;
       const dy = closed.y + (open ? mover.offset.y : 0) - position.y;
@@ -55,20 +52,3 @@ export const signalMoverSystem = defineSystem({
     }
   },
 });
-
-/** TAE9033 once per name for a mover whose Signal nothing drove since it was first seen. */
-function checkDriven(
-  world: World,
-  runtime: SignalsRuntime,
-  id: Parameters<World["get"]>[0],
-  signal: string,
-  driven: ReadonlySet<string>,
-): void {
-  if (signal === "" || driven.has(signal) || runtime.warned.has(signal)) return;
-  if (!runtime.moversSeen.has(id)) {
-    runtime.moversSeen.add(id); // give the sources one evaluation first
-    return;
-  }
-  runtime.warned.add(signal);
-  log.warn(kitErrors.unknownSignalSource({ signal, entity: describeEntity(world, id) }));
-}

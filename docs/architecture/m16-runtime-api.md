@@ -290,6 +290,12 @@ export const KIT_REPLICATED_COMPONENTS: readonly ["health", "signalSwitch", "npc
   (they read trigger events) unless stated; prompt, fade and decal presentation run in `preRender`.
 - Online with the kit installed, a kit replicated Component missing from `multiplayer.replicate`
   logs TAE9036 once (warning).
+- Implementation note (integration): TAE9036 is defined (`kitErrors.kitComponentNotReplicated`)
+  but not raised in M16. Checked as written, it would warn for every Game whose kit features carry
+  a replicated Component it never uses online (the top-down starter installs `signals` for a
+  `signalMover` and has no `signalSwitch`; the Open World starter replicates none of the three).
+  A useful check needs the narrower rule "a networked Entity carries the Component", which is left
+  to a later milestone; until then Games list the names they use themselves.
 - Implementation note (seed): Plugin names are camelCase without dots: `kit` and `kit<Feature>`
   (`kitInteraction`, `kitPickups`, ..., `kitDecals`), so System names are `kit<Feature>.<name>`
   (`kitSpawners.run`, `kitCombat.hitStop`). Two always-installed base Plugins `kitFlags` (the
@@ -1622,6 +1628,13 @@ public sealed class FixturePlayer
   `ProjectReference` to `ToyArtEngine.Testing`. The test packages were already pinned in
   `Directory.Packages.props` (`xunit.v3` 4.0.3, `Microsoft.NET.Test.Sdk` 18.12.0,
   `xunit.runner.visualstudio` 4.0.1).
+- Implementation note (integration): the fake clients answer every `LevelChange` with
+  `LevelReady` (applied on the next Tick), so a Level change reaches `LevelStart` and
+  `IRoomHooks.OnLevelStartedAsync`. `RoomFixture` gains `void ChangeLevel(string level,
+  LevelChangeReason reason = Change)`: it changes the Level as `IGameRoom.ChangeLevelAsync` would,
+  ticks until every connected Player received `LevelStart`, places each Character at its new spawn
+  with an owned update and ticks once more; a refusal throws the `ToyArtException` (TAE8932,
+  TAE8958).
 
 ### 19.3 Templates
 
@@ -1755,9 +1768,9 @@ Each starter's tests (its own, run by template smoke):
   on Meadow 2 (`maxAlive` 2, `total` 6). The default Screens are installed with `mainMenu: false`
   (the Game auto-joins a Room and plays at once) from `connectOnline`, which the shared `main.ts`
   calls with the Game handle. Extra tests beyond the list: the Room portal (TS), the nest spawning
-  two delegated ladybugs (C#) and `LevelCompleteHooks` against a stand-in `IGameRoom` (C#):
-  `RoomFixture`'s fake clients never answer `LevelChange` with `LevelReady`, so a Level change in
-  the fixture never reaches `LevelStart` and the hook cannot be driven through a Room there.
+  two delegated ladybugs (C#) and `LevelCompleteHooks` (C#), through a Room with
+  `RoomFixture.ChangeLevel` (§19.2 integration note) and against a stand-in `IGameRoom` for the
+  per-Room bookkeeping.
 
 - Implementation note (openworld): the starter's Level is `level.meadow` (the M13 Recipe
   `openworld.meadow`, perspective `full3d`, a `thirdPerson` Character); its home Chunk holds a camp
@@ -1792,6 +1805,13 @@ Each starter's tests (its own, run by template smoke):
   `TOYART_SKIP_TEMPLATE_CLIENT_TESTS=1`, which makes `test:templates` skip (it still type-checks
   every template client through `check:templates`). The `template` matrix jobs run each template's
   tests again inside the generated Game.
+- Implementation note (integration): the `deno` job still would not fit. On pull requests it took
+  8.9 minutes before M16, 5 min 45 s of it the unit tests (5006 tests); M16 brings them to 5286
+  and adds the examples and three template client type-check programs and the examples build,
+  about 10.5 minutes in all. `deno task ci` is now `deno task ci:static && deno task test && deno
+  task e2e`; the `deno` job runs `ci:static` (everything but the unit tests and e2e, about 3.5
+  minutes) and the new `unit-tests` job runs `deno task test` with
+  `TOYART_SKIP_TEMPLATE_CLIENT_TESTS=1` (about 7 minutes). `e2e_shards_test.ts` checks the split.
 - Implementation note (F1a): the argument parsing and step list moved to
   `tools/template/template_smoke_arguments.ts`. The browser step starts the Game server with
   `--ToyArt:Dev:ViteUrl` and two extra `ViteArguments` (`--port <free port>`), so its Vite never

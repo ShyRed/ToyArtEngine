@@ -5,8 +5,12 @@ using ToyArtEngine.Server.Rooms;
 
 namespace ToyArtEngine.Testing;
 
-/// <summary>The fake connection of a <see cref="FixturePlayer"/>: records everything its Room sends.</summary>
-internal sealed class FixtureClient : IRoomClient
+/// <summary>
+/// The fake connection of a <see cref="FixturePlayer"/>: records everything its Room sends and, like a
+/// real client that loaded the Level, answers every <c>LevelChange</c> with <c>LevelReady</c>.
+/// </summary>
+/// <param name="player">The Player this connection belongs to.</param>
+internal sealed class FixtureClient(Player player) : IRoomClient
 {
     private readonly ConcurrentQueue<IProtocolMessage> _messages = new();
 
@@ -23,7 +27,15 @@ internal sealed class FixtureClient : IRoomClient
     public IReadOnlyList<IProtocolMessage> Messages => [.. _messages];
 
     /// <inheritdoc/>
-    public void Send(IProtocolMessage message) => _messages.Enqueue(message);
+    public void Send(IProtocolMessage message)
+    {
+        _messages.Enqueue(message);
+        if (message is LevelChange change)
+        {
+            // Applied on the Room's next Tick, as the report of a real client would be.
+            RoomManager.PostToRoom(player, new LevelReadyCommand(player, this, change.ChangeId, change.Level));
+        }
+    }
 
     /// <inheritdoc/>
     public bool TryEnqueueSnapshot(Snapshot snapshot)

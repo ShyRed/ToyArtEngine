@@ -85,7 +85,7 @@ public sealed class RoomFixture : IAsyncDisposable
     {
         var playerId = ++_nextPlayerId;
         var player = new Player(playerId, Guid.NewGuid().ToString("D"), displayName ?? $"Player {playerId}");
-        var client = new FixtureClient();
+        var client = new FixtureClient(player);
         player.TryAttach(client, out _);
         var refused = _room is null
             ? _host.Rooms.QuickJoin(player, client, new QuickJoin { RequestId = 1, Level = _options.Level })
@@ -169,6 +169,43 @@ public sealed class RoomFixture : IAsyncDisposable
         return result.Ok
             ? GameActionOutcome<TRes>.Success(action.Result.Decode(result.Payload))
             : GameActionOutcome<TRes>.Failure(ToGameError(result.Error));
+    }
+
+    /// <summary>
+    /// Changes the Room's Level as a Rule Handler's <c>IGameRoom.ChangeLevelAsync</c> would, and ticks
+    /// until every connected Player received its <c>LevelStart</c> (the fake clients answer
+    /// <c>LevelChange</c> with <c>LevelReady</c>, so <c>IRoomHooks.OnLevelStartedAsync</c> runs), then
+    /// places each Player Character at its new spawn point with an owned update and ticks once more.
+    /// </summary>
+    /// <param name="level">The Level key.</param>
+    /// <param name="reason">The reason the clients are told.</param>
+    /// <exception cref="ToyArtEngine.Server.Diagnostics.ToyArtException">The Room refused the change (TAE8932, TAE8958).</exception>
+    /// <exception cref="TimeoutException">A Player got no <c>LevelStart</c> within 10 s of wall time.</exception>
+    public void ChangeLevel(string level, LevelChangeReason reason = LevelChangeReason.Change)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(level);
+        var room = NativeRoom;
+        var connected = _players.Where(player => player.Connected).ToList();
+        var startsBefore = connected.ToDictionary(player => player, player => player.Client.Messages.OfType<LevelStart>().Count());
+        var change = room.ChangeLevelAsync(level, reason);
+        if (change.IsFaulted)
+        {
+            change.GetAwaiter().GetResult(); // Throws the refusal.
+        }
+
+        TickUntil(() => change.IsCompleted, $"switch to {level}");
+        change.GetAwaiter().GetResult();
+        TickUntil(() => connected.All(player => player.Client.Messages.OfType<LevelStart>().Count() > startsBefore[player]), $"start {level} for every Player");
+        foreach (var player in connected)
+        {
+            var start = player.Client.Messages.OfType<LevelStart>().Last();
+            var spawn = start.Spawn is { } transform
+                ? Quantization.DequantizePosition(transform, _host.Options.ChunkSizeMeters)
+                : (0, 0, 0);
+            player.PostMove(new Vector3d(spawn.X, spawn.Y, spawn.Z));
+        }
+
+        Tick();
     }
 
     /// <summary>Drops <paramref name="player"/>'s connection (its Room starts the grace window, hands over what it simulated) and ticks once.</summary>

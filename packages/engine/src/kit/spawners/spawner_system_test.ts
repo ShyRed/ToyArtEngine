@@ -1,8 +1,8 @@
 /**
  * Offline Spawners (M16 contract §11): the Prefab is preloaded, roots spawn round-robin over the
  * points with `spawnedBy`, `maxAlive` and `respawnS` hold, a despawned root frees its slot, waves
- * emit `waveStarted`, a disabled Spawner waits, and a Spawner with no points and no area logs
- * TAE9032.
+ * emit `waveStarted`, a disabled Spawner waits, a Spawner with no points and no area logs
+ * TAE9032, and one waiting on a Signal no source drives logs TAE9033 once per name.
  *
  * @module
  */
@@ -13,6 +13,7 @@ import { createGame } from "../../create_game.ts";
 import type { HeadlessGame } from "../../game.ts";
 import { memoryContent } from "../../testing/memory_content.ts";
 import { resolveKitOptions } from "../kit_options.ts";
+import { createSignalsPlugin } from "../signals/signals_plugin.ts";
 import { createSpawnersPlugin } from "./spawners_plugin.ts";
 
 const GEAR_PREFAB = {
@@ -23,12 +24,15 @@ const GEAR_PREFAB = {
   entities: [{ id: "root", transform: {} }],
 };
 
-async function spawnerGame(): Promise<HeadlessGame> {
+async function spawnerGame(options: { signals?: boolean } = {}): Promise<HeadlessGame> {
   const content = await memoryContent([GEAR_PREFAB]);
+  const kit = resolveKitOptions();
   const game = createGame({
     headless: true,
     assets: content.assets,
-    plugins: [createSpawnersPlugin(resolveKitOptions())],
+    plugins: options.signals
+      ? [createSignalsPlugin(kit), createSpawnersPlugin(kit)]
+      : [createSpawnersPlugin(kit)],
   });
   await game.start();
   return game;
@@ -120,6 +124,43 @@ Deno.test("a Spawner without points and with a zero area logs TAE9032 once", asy
     game.step(5);
     assertEquals(gears(game).length, 0);
     assertEquals(logs.records.filter((record) => record.code === "TAE9032").length, 1);
+  } finally {
+    logs.dispose();
+    game.stop();
+  }
+});
+
+Deno.test("a Spawner waiting on a Signal no source drives logs TAE9033 once per name", async () => {
+  for (const signals of [false, true]) {
+    const game = await spawnerGame({ signals });
+    const logs = captureLogs();
+    try {
+      await addSpawner(game, { signal: "ghost", points: [{ x: 1, y: 0, z: 0 }] });
+      await addSpawner(game, { signal: "ghost", points: [{ x: 2, y: 0, z: 0 }] });
+      game.step(5);
+      assertEquals(gears(game).length, 0);
+      assertEquals(logs.records.filter((record) => record.code === "TAE9033").length, 1);
+      if (signals) {
+        game.world.resource("signals").set("ghost", true);
+        game.step(2);
+        assertEquals(gears(game).length > 0, true, "a driven Signal starts the Spawner");
+      }
+    } finally {
+      logs.dispose();
+      game.stop();
+    }
+  }
+});
+
+Deno.test("a Spawner whose Signal is driven does not warn", async () => {
+  const game = await spawnerGame({ signals: true });
+  const logs = captureLogs();
+  try {
+    game.world.resource("signals").set("bell", true);
+    await addSpawner(game, { signal: "bell", points: [{ x: 1, y: 0, z: 0 }] });
+    game.step(5);
+    assertEquals(gears(game).length > 0, true);
+    assertEquals(logs.records.filter((record) => record.code === "TAE9033").length, 0);
   } finally {
     logs.dispose();
     game.stop();

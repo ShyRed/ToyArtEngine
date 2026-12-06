@@ -3540,7 +3540,7 @@ and text.
 
 - Level: warn (logged once per name)
 - Factory: `kitErrors.unknownSignalSource` in `@toyart/engine/kit`
-- Raised by: a `signalMover` naming a Signal that no `signalSwitch`, `pressurePlate`, `signalTimer` or `signalGate` of the Level drives (M16 §7). A `spawner` waiting on such a Signal stays idle without a warning.
+- Raised by: a `signalMover` or an offline `spawner` naming a Signal that no `signalSwitch`, `pressurePlate`, `signalTimer`, `signalGate` or `signals.set` drove since it was first seen (M16 §7, §11); without the signals feature every named Signal warns, because nothing can drive it.
 - Fix: Check the spelling, or add a source for the Signal.
 
 <a id="tae9034"></a>

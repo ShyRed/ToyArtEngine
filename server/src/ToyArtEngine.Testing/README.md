@@ -27,6 +27,14 @@ var chunk = await fixture.GenerateAsync(new ChunkKey(0, 0)); // the Level Recipe
   with a first owned update. The first `Join` opens the Room; `Room` throws before that.
 - `CallAsync` ticks until the result arrives and returns the outcome the client received (errors
   as `GameError`, never as exceptions).
+- `ChangeLevel(level)` changes the Room's Level as a Rule Handler would; the fake clients answer
+  `LevelChange` with `LevelReady`, so it ticks until every connected Player received `LevelStart`
+  (`IRoomHooks.OnLevelStartedAsync` runs) and places each Character at its new spawn point.
+- `player.MoveTo` is an owned update the server checks like a real one: a move further than the
+  speed allowance of one Tick (about 3.6 m at 20 Hz) is corrected and the Character stays put, so
+  walk long distances in steps (for example 2 m per `MoveTo` with `Advance(500 ms)` between).
+- An Open World Room loads a Chunk off-thread once a Player Character stands near it: tick (or
+  `Advance`) until the Chunk's networked Entities exist before using them.
 - `Persistence = true` persists Game Worlds and Player saves in a fresh SQLite database that lives
   as long as the fixture; the default persists nothing.
 - `Configure` changes any engine option after the fixture's defaults.

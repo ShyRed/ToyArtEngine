@@ -33,8 +33,8 @@ export interface SignalsRuntime {
   readonly requested: Set<EntityId>;
   /** Signal names already warned about with TAE9033. */
   readonly warned: Set<string>;
-  /** Movers seen once (TAE9033 waits one evaluation, so sources had a chance to drive). */
-  readonly moversSeen: Set<EntityId>;
+  /** Signal readers (movers, Spawners) seen once (TAE9033 waits one evaluation, so sources had a chance to drive). */
+  readonly readersSeen: Set<EntityId>;
   /** `interacted` (registered by the interaction feature, when installed). */
   readonly interacted: OptionalEventReader<"interacted">;
   /** The Level the Signals belong to: `level.current` and `level.document` at the last check. */
@@ -56,7 +56,7 @@ export function signalsRuntimeOf(world: World): SignalsRuntime {
       grantedFlips: [],
       requested: new Set(),
       warned: new Set(),
-      moversSeen: new Set(),
+      readersSeen: new Set(),
       interacted: new OptionalEventReader("interacted"),
       levelName: null,
       levelDocument: null,
@@ -74,7 +74,7 @@ export function resetSignalsRuntime(runtime: SignalsRuntime): void {
   runtime.closed.clear();
   runtime.grantedFlips.length = 0;
   runtime.requested.clear();
-  runtime.moversSeen.clear();
+  runtime.readersSeen.clear();
 }
 
 /** Disposes the readers and forgets the runtime (Plugin teardown). */

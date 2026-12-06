@@ -118,8 +118,21 @@ delegation, Game Actions, events, Spawners and Flags behave as on a host.
 | `player.Events(gameEvent)`           | the Game events that Player received                                                   |
 | `player.Owns(netId)`, `player.Owned` | what that Player simulates                                                             |
 | `Disconnect(player)`                 | leaves; what they simulated is handed over in that Tick                                |
+| `ChangeLevel(level)`                 | changes the Level and ticks until every Player started it; Level-start hooks run       |
 | `GenerateAsync(chunk, recipe)`       | runs the Level Recipe's Critical Generators in-process                                 |
 | `Room`                               | the `IGameRoom`, for `Flags`, `Transformations`, `Entities` and more                   |
+
+Three things behave as on a real host:
+
+- `player.MoveTo` passes the server's movement check. A move further than one Tick allows (about
+  3.6 m at 20 Hz) is corrected and the Character stays where it was, so walk in steps: the
+  top-down and Open World starters move 2 m per `MoveTo` with `Advance(TimeSpan.FromMilliseconds(500))`
+  between steps.
+- An Open World Room loads a Chunk off-thread only once a Player Character stands near it. Tick
+  until the Chunk's networked Entities exist (the Open World starter's `Meadow.cs` waits for its
+  bell) before you use them.
+- The fake clients answer every `LevelChange` with `LevelReady`, so `ChangeLevel` (or a Rule
+  Handler that changes Level) reaches `LevelStart` and `IRoomHooks.OnLevelStartedAsync`.
 
 `Persistence = true` keeps Game Worlds and Player Saves in a temporary SQLite database that lives
 as long as the fixture; by default nothing persists. `Configure` changes engine options. The

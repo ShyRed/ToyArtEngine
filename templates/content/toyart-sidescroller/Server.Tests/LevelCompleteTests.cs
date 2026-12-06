@@ -1,5 +1,6 @@
 using ToyArtEngine.Protocol;
 using ToyArtEngine.Server.Gameplay;
+using ToyArtEngine.Testing;
 using ToyGame.Server.Generated;
 using ToyGame.Server.Rules;
 using Xunit;
@@ -8,11 +9,31 @@ namespace ToyGame.Server.Tests;
 
 /// <summary>
 /// <see cref="LevelCompleteHooks"/>: when a Room moves on to the next meadow (a portal calls the
-/// built-in <c>ChangeLevel</c>), every member hears <c>LevelComplete</c>. The hook only reads the
-/// Room's id and Level and sends an event, so a small stand-in Room records what it sends.
+/// built-in <c>ChangeLevel</c>), every member hears <c>LevelComplete</c>. The first test runs a real
+/// Room with <see cref="RoomFixture"/>; the others drive the hook directly with a small stand-in
+/// Room that records what it sends.
 /// </summary>
 public sealed class LevelCompleteTests
 {
+    [Fact]
+    public async Task EveryMemberHearsLevelCompleteWhenTheRoomMovesOn()
+    {
+        await using var fixture = await RoomFixture.StartAsync(
+            new RoomFixtureOptions { ContentRoot = GameContent.Root, Level = "level.meadow-1" },
+            engine => engine.AddToyGameRules());
+        var ada = fixture.Join("Ada");
+        var ben = fixture.Join("Ben");
+
+        fixture.ChangeLevel("level.meadow-2");
+
+        Assert.Equal("level.meadow-2", fixture.Room.Level);
+        foreach (var player in new[] { ada, ben })
+        {
+            var completed = Assert.Single(player.Events(GameProtocol.LevelComplete));
+            Assert.Equal(("level.meadow-1", "level.meadow-2"), (completed.Completed, completed.Next));
+        }
+    }
+
     [Fact]
     public async Task TheFirstLevelCompletesNothingAndEachLaterOneCompletesThePrevious()
     {

@@ -60,6 +60,14 @@ server from Project content, never from what a client sends. Add the kit's
 `KIT_REPLICATED_COMPONENTS` (`health`, `signalSwitch`, `npcBrain`) to the Project's
 `multiplayer.replicate` so Remote Copies see that state.
 
+A `levelPortal` stays a local Level switch in a Room (it would move only this client). A Game whose
+Room should follow a portal turns the portals off while a Room is joined and calls
+`game.room.changeLevel(level)` instead, the built-in `ChangeLevel`; every member then loads the next
+Level together. The server allows that only for the Room's host by default
+(`Realtime:LevelChange` is `Host`; `AnyPlayer` lets every Player change Level, `ServerOnly` only Rule
+Handlers). The side-scroller starter shows the pattern in `client/src/room_portals.ts` and sets
+`Realtime:LevelChange` to `AnyPlayer` unless the configuration sets it.
+
 ## Interactables
 
 An `interactable` Entity shows a prompt with the `interact` Glyph when it is the nearest one in

@@ -6,8 +6,9 @@
  * emits `spawned` and `waveStarted`. An Entity that despawns frees its slot.
  *
  * Online the System does nothing: the server runs the same schedule from the Level content. A
- * Spawner without points and with a zero area logs TAE9032 once and is skipped. Spawner offsets are
- * World offsets (the Spawner's rotation is not applied).
+ * Spawner without points and with a zero area logs TAE9032 once and is skipped; one waiting on a
+ * Signal no source drives logs TAE9033 once per name. Spawner offsets are World offsets (the
+ * Spawner's rotation is not applied).
  *
  * @module
  */
@@ -18,6 +19,7 @@ import { linkedGame } from "../../game_link.ts";
 import { kitErrors } from "../kit_errors.ts";
 import { isOnline } from "../kit_simulates_here.ts";
 import type { Signals } from "../signals/signals_resource.ts";
+import { warnIfSignalUndriven } from "../signals/undriven_signal.ts";
 import { entityLabel, optionalResource } from "../npc/npc_world.ts";
 import {
   createSpawnDecision,
@@ -95,6 +97,7 @@ export function createSpawnerSystem() {
           runtime.state = createSpawnScheduleState(config, tickRateHz);
           runtime.startTick = tick;
         }
+        warnIfSignalUndriven(world, entity.id, config.signal, signals);
         const alive = countAlive(world, runtime.spawned);
         const active = config.enabled &&
           (config.signal === "" || (signals?.get(config.signal) ?? false));

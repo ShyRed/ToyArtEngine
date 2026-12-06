@@ -1,3 +1,4 @@
+using Microsoft.Extensions.DependencyInjection;
 using ToyArtEngine.Protocol;
 using ToyArtEngine.Server.Gameplay;
 using ToyArtEngine.Server.Tests.Protocol.Generated;
@@ -92,6 +93,29 @@ public sealed class RoomFixtureTests : IDisposable
     }
 
     [Fact]
+    public async Task ChangeLevelStartsTheNewLevelForEveryPlayerAndRunsTheLevelStartedHook()
+    {
+        var hooks = new LevelStartRecorder();
+        await using var fixture = await Start(engine => engine.Services.AddSingleton<IRoomHooks>(hooks));
+        var ada = fixture.Join("Ada");
+        var ben = fixture.Join("Ben");
+        var startedBefore = hooks.Levels.Count;
+
+        fixture.ChangeLevel(FixtureContent.Meadow);
+
+        Assert.Equal(FixtureContent.Meadow, fixture.Room.Level);
+        Assert.Equal([FixtureContent.Meadow], hooks.Levels.Skip(startedBefore));
+        foreach (var player in new[] { ada, ben })
+        {
+            var position = player.Player.CharacterPosition!.Value;
+            Assert.Equal((-4, 9), (Math.Round(position.X, 2), Math.Round(position.Z, 2)));
+        }
+
+        ada.MoveTo(new Vector3d(-2, 0, 9));
+        Assert.Equal(-2, ada.Player.CharacterPosition!.Value.X, 2);
+    }
+
+    [Fact]
     public async Task GenerateAsyncRunsTheLevelRecipeInProcess()
     {
         await using var fixture = await Start(level: FixtureContent.Generated);
@@ -130,6 +154,18 @@ public sealed class RoomFixtureTests : IDisposable
 
     private Task<RoomFixture> Start(Action<ToyArtEngineBuilder>? addGame = null, string level = FixtureContent.Yard, bool persistence = false) =>
         RoomFixture.StartAsync(new RoomFixtureOptions { ContentRoot = _content.Root, Level = level, Persistence = persistence }, addGame);
+
+    /// <summary>Records the Level of every <c>OnLevelStartedAsync</c>.</summary>
+    private sealed class LevelStartRecorder : IRoomHooks
+    {
+        public List<string> Levels { get; } = [];
+
+        public ValueTask OnLevelStartedAsync(IGameRoom room)
+        {
+            Levels.Add(room.Level);
+            return ValueTask.CompletedTask;
+        }
+    }
 
     /// <summary>Collects any marble but "gone", and tells every member who collected it.</summary>
     public sealed class MarbleHandler : IGameActionHandler<CollectMarbleRequest, CollectMarbleResult>
