@@ -1,6 +1,6 @@
 /**
  * `game.critical` (M12 contract §13.5): the Level's decoded Critical Data, World-space terrain
- * heights and spawn points, waiting until its colliders exist, previewing a Level Recipe setting
+ * heights and spawn points, Walkable Data (M16 §18.5), waiting until its colliders exist, previewing a Level Recipe setting
  * in the Room (the editor's live preview) and counters.
  *
  * @module
@@ -24,6 +24,9 @@ import {
   type LevelRecipeSettingData,
   whenCriticalReady,
 } from "./critical_runtime.ts";
+import { type CriticalWalkable, walkableOf } from "./critical_walkable.ts";
+
+export type { CriticalWalkable } from "./critical_walkable.ts";
 
 /** The answer of a preview: `ok`, the TAE code of a refusal ("" when ok) and the new revision. */
 export interface CriticalPreviewResult {
@@ -61,6 +64,13 @@ export interface GameCriticalFacade {
   heightAt(x: number, z: number): number | undefined;
   /** Spawn points (World space), in id order. */
   spawnPoints(): readonly CriticalSpawnPoint[];
+  /**
+   * The decoded Walkable Data (`walkable@1`, M16 §10.1) of a Chunk: by default the Level's Chunk,
+   * or any Chunk the `criticalData` store holds (an Open World's Active Chunks). Undefined while
+   * the Chunk has no Critical Data or its Recipe has no walkable step. The same Critical Data
+   * gives the same object; pass it to `walkableGridFromCritical(data, data.chunk)`.
+   */
+  walkable(chunk?: { readonly x: number; readonly z: number }): CriticalWalkable | undefined;
   /** Resolves when the Level's Critical Data is applied and its colliders exist (or it is unavailable). */
   whenReady(): Promise<void>;
   /**
@@ -113,6 +123,10 @@ export function createCriticalFacade(world: World): GameCriticalFacade {
       }
       points.sort((a, b) => a.id - b.id);
       return points.map(({ position, yaw }) => ({ position, yaw }));
+    },
+    walkable(chunk) {
+      const data = chunk === undefined ? current() : criticalStoreOf(world)?.get(chunk);
+      return data === undefined ? undefined : walkableOf(data);
     },
     whenReady: () => whenCriticalReady(world),
     async preview(setting) {

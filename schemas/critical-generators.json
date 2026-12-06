@@ -240,6 +240,47 @@
           "unit": "m"
         }
       ]
+    },
+    {
+      "name": "walkable",
+      "version": 1,
+      "doc": "A walkable grid for pathfinding from the earlier terrain slope, layout cells and placement proxies.",
+      "dataTag": 203,
+      "output": "game",
+      "params": [
+        {
+          "name": "cellSizeMm",
+          "kind": "integer",
+          "doc": "Cell edge in millimetres; the grid has ceil(64 m / cell) cells per side.",
+          "default": 500,
+          "min": 250,
+          "max": 2000
+        },
+        {
+          "name": "maxSlopeDeg",
+          "kind": "integer",
+          "doc": "Steepest walkable slope between neighbouring cells, in degrees.",
+          "default": 40,
+          "min": 0,
+          "max": 60
+        },
+        {
+          "name": "agentRadiusMm",
+          "kind": "integer",
+          "doc": "How far an agent's centre stays from a proxy footprint, in millimetres.",
+          "default": 300,
+          "min": 0,
+          "max": 2000
+        },
+        {
+          "name": "clearanceMm",
+          "kind": "integer",
+          "doc": "Height above the ground a proxy must leave free, in millimetres.",
+          "default": 1800,
+          "min": 0,
+          "max": 4000
+        }
+      ]
     }
   ]
 }

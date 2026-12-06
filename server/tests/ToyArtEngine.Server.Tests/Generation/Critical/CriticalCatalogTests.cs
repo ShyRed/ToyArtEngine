@@ -34,13 +34,13 @@ public sealed class CriticalCatalogTests
     }
 
     [Fact]
-    public void AddToyArtEngineRegistersTheThreeBuiltInGenerators()
+    public void AddToyArtEngineRegistersTheFourBuiltInGenerators()
     {
         using var host = new ToyArtTestHost();
 
         var names = host.Services.GetServices<ICriticalGenerator>().Select(generator => $"{generator.Name}@{generator.Version}:{generator.DataTag}").Order(StringComparer.Ordinal);
 
-        Assert.Equal(["layout@1:201", "placements@1:202", "terrain@1:200"], names);
+        Assert.Equal(["layout@1:201", "placements@1:202", "terrain@1:200", "walkable@1:203"], names);
     }
 
     [Fact]
