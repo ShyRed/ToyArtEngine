@@ -16,7 +16,7 @@ import {
   MUSIC_START_DELAY_S,
   MUSIC_SWITCH_MARGIN_S,
 } from "../audio_constants.ts";
-import { audioErrors } from "../audio_errors.ts";
+import { audioRuntimeErrors } from "../audio_runtime_errors.ts";
 import { syncTime } from "./bar_math.ts";
 import type { Conductor, MusicControls } from "./conductor.ts";
 import { MusicClock } from "./music_clock.ts";
@@ -201,7 +201,7 @@ export class ScoreStarts {
   #section(score: MusicScore, name: string | null | undefined): string | undefined {
     if (name === null || name === undefined) return undefined;
     if (score.sections.some((section) => section.name === name)) return name;
-    this.#deps.log.warn(audioErrors.unknownMusic({
+    this.#deps.log.warn(audioRuntimeErrors.unknownMusic({
       kind: "Music Section",
       name,
       candidates: score.sections.map((section) => section.name),

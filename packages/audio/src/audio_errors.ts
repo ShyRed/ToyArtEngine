@@ -1,7 +1,8 @@
 /**
  * The audio error catalog (TAE98xx, ADR 0095; M14 contract §18): the errors the eager facade,
  * Plugin and Sound Ref parser raise. The ones only the lazy runtime raises (TAE9803, TAE9805,
- * TAE9807, TAE9808) are in `audio_runtime_errors.ts`, so their texts load with the runtime.
+ * TAE9807, TAE9808, TAE9810, TAE9811, TAE9812) are in `audio_runtime_errors.ts`, so their texts
+ * load with the runtime.
  * Docs: docs/errors.md.
  *
  * @module
@@ -57,35 +58,6 @@ export const audioErrorTemplates = {
     what: (p) => `${p.option} is ${p.value}; the default is used.`,
     why: (p) => `It must be ${p.expected}.`,
     fix: (p) => `Pass ${p.expected}, or leave the option out.`,
-  }),
-  unknownMusic: errorTemplate<
-    { kind: string; name: string; candidates: readonly string[] }
-  >()({
-    code: "TAE9810",
-    title: "Unknown Music Style, score, section or Toy Instrument",
-    level: "warn",
-    what: (p) => `No ${p.kind} is named "${p.name}"; it is skipped.`,
-    why: (p) =>
-      `Shipped and Game music data are known by name: Music Styles (cozy-village, bouncy-meadow), Toy Instruments, defined scores and the sections of the current score.${
-        hint(p.candidates)
-      }`,
-    fix: () =>
-      "Fix the name, or define it first (createGame({ audio: { musicStyles, musicInstruments, musicScores } }), defineProject or game.audio.music.define*).",
-  }),
-  stemTooShort: errorTemplate<
-    { stem: string; section: string; stemS: number; sectionS: number }
-  >()({
-    code: "TAE9812",
-    title: "Stem shorter than its Music Section",
-    level: "warn",
-    what: (p) =>
-      `Stem ${p.stem} is ${p.stemS.toFixed(3)} s, section "${p.section}" is ${
-        p.sectionS.toFixed(3)
-      } s; the rest is silence.`,
-    why: () =>
-      "Stems loop with their section so all layers stay in phase; a shorter file leaves a gap before each loop.",
-    fix: () =>
-      "Export every stem of a section at the section length (bars × beats per bar × 60 / bpm), or shorten the section.",
   }),
   notAMidiAsset: errorTemplate<{ ref: string }>()({
     code: "TAE9813",

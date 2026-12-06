@@ -20,7 +20,7 @@ import {
   NOTE_SAMPLE_RATE,
   NOTE_ZONE_SEMITONES,
 } from "../audio_constants.ts";
-import { audioErrors } from "../audio_errors.ts";
+import { audioRuntimeErrors } from "../audio_runtime_errors.ts";
 
 /** How far a zone may sit from the instrument's base note, semitones (`pitchScale` 0.25..4). */
 const MAX_ZONE_OFFSET = 24;
@@ -218,7 +218,7 @@ export class NoteBank {
       if (!this.#warned.has(name)) {
         this.#warned.add(name);
         this.#deps.log.warn(
-          audioErrors.unknownMusic({ kind: "Toy Instrument", name, candidates: [] }),
+          audioRuntimeErrors.unknownMusic({ kind: "Toy Instrument", name, candidates: [] }),
         );
       }
       return null;
