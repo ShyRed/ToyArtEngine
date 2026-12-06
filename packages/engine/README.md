@@ -126,8 +126,9 @@ wiring, the connection Screens, the network rows of the debug overlay, the Netwo
   `haptics`), `game.stateHash(options)` (the State Hash, core `hashWorld`), and in browsers
   `game.debug.physics` (mirrors `physics.debugView`). M04: `game.assets` (Resource `assets`),
   `game.dumpWorld(options)` (a World Dump document) and, headless, `game.stepAsync(ticks)`.
-- **Replay helper** (QA-14): `replayRecording({ recording, level, plugins, input, ... })` replays
-  an Input Recording from a fresh headless Game (stepping through `stepAsync` since M04) and reports the State Hash, the end position and
+- **Replay helper** (QA-14): `replayRecording({ recording, level, project, plugins, input, ... })`
+  replays an Input Recording from a fresh headless Game (`level`: a code Level, a Level document or
+  a Level's Asset ID, loaded through `project` or `assets`) (stepping through `stepAsync` since M04) and reports the State Hash, the end position and
   checkpoint misses against the recording's expectations. The result does not depend on
   `ticksPerStep`. Pass the recording Game's `style`, `styleOverrides` and `perspective` (default
   `recording.meta.perspective`) when they differ from the defaults: they feed gameplay. A recording

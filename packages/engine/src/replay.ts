@@ -17,21 +17,36 @@ import {
   type Vec3,
   type World,
 } from "@toyart/core";
+import type { AssetOptions } from "@toyart/assets";
 import type { InputOptions, InputRecording } from "@toyart/input";
 import type { PhysicsOptions } from "@toyart/physics";
 import type { StyleOverride, StylePreset, StylePresetId } from "@toyart/style";
 import { createGame } from "./create_game.ts";
 import { engineErrors } from "./engine_errors.ts";
 import type { HeadlessGame } from "./game.ts";
-import type { LevelDefinition } from "@toyart/world";
+import type { LevelSource } from "@toyart/world";
+import type { ProjectDefinition } from "./project.ts";
 import type { LocalPlayersOptions } from "./local_coop/local_players_options.ts";
 import { localPlayerCharacter } from "./local_coop/local_player_characters.ts";
 
 /** Options of {@link replayRecording}. */
 export interface ReplayOptions {
   readonly recording: InputRecording;
-  /** The Level the recording starts in. When recording.meta.level is set it must equal level.name (TAE9008). */
-  readonly level: LevelDefinition;
+  /**
+   * The Level the recording starts in: a code Level, a Level document or a Level document's Asset
+   * ID (as `createGame({ level })` takes it; Asset IDs load through `project`'s content or
+   * `assets`). When recording.meta.level is set it must equal the Level's name, or its Asset ID
+   * (TAE9008).
+   */
+  readonly level: LevelSource;
+  /**
+   * The recording Game's Project Definition (M20 §7.4): its Plugins, input, content and
+   * `multiplayer.playerPrefab` (joined slots' Characters), so a co-op recording made in one of the
+   * Project's Level documents replays as it ran.
+   */
+  readonly project?: ProjectDefinition;
+  /** Asset registry options, as `createGame({ assets })` takes them (fields win over the Project's). */
+  readonly assets?: AssetOptions;
   readonly plugins?: readonly Plugin[];
   /** Default recording.meta.seed ?? 1. */
   readonly seed?: Seed;
@@ -97,14 +112,16 @@ export interface ReplayResult {
 
 /**
  * Replays from a FRESH headless Game: createGame({ headless: true, seed, tickRate: recording.tickRate,
- * plugins, input, physics, style, styleOverrides, perspective, level, localPlayers }), await start(),
+ * project, assets, plugins, input, physics, style, styleOverrides, perspective, level, localPlayers }), await
+ * start(),
  * game.input.replay(recording), then step until
  * `ticks` Ticks ran (chunks of ticksPerStep, split so that every checkpoint Tick is a chunk boundary).
  * Chunks run through `game.stepAsync`, so a recording that crosses a portal into a Level loaded by
  * Asset ID awaits the load at the held Tick boundary and stays deterministic (M04 §6.6).
  *
- * Throws TAE9008 when `recording.meta.level` names another Level and TAE9009 when the recording did
- * not start at Tick 0 (`recording.meta.startTick`; both before any Game is created),
+ * Throws TAE9008 when `recording.meta.level` names another Level (before any Game is created, or
+ * right after start() for a Level given by Asset ID, whose name is known only once it loaded) and
+ * TAE9009 when the recording did not start at Tick 0 (`recording.meta.startTick`; before any Game),
  * TAE1104 for a `ticks` or `ticksPerStep` that is not a safe integer (`ticksPerStep` must be at least
  * 1), and whatever start() or replay() throw (TAE3006 for a recording the input options do not
  * match); the Game is stopped before such an error is rethrown.
@@ -112,7 +129,7 @@ export interface ReplayResult {
 export async function replayRecording(options: ReplayOptions): Promise<ReplayResult> {
   const { recording, level } = options;
   const recordedLevel = recording.meta.level;
-  if (recordedLevel !== undefined && recordedLevel !== level.name) {
+  if (recordedLevel !== undefined && typeof level !== "string" && recordedLevel !== level.name) {
     throw engineErrors.replayLevelMismatch({ recorded: recordedLevel, given: level.name });
   }
   const startTick = recording.meta.startTick ?? 0;
@@ -128,6 +145,8 @@ export async function replayRecording(options: ReplayOptions): Promise<ReplayRes
     headless: true,
     seed: options.seed ?? recording.meta.seed ?? 1,
     tickRate: recording.tickRate,
+    ...(options.project === undefined ? {} : { project: options.project }),
+    ...(options.assets === undefined ? {} : { assets: options.assets }),
     plugins: options.plugins,
     input: options.input,
     physics: options.physics,
@@ -135,10 +154,14 @@ export async function replayRecording(options: ReplayOptions): Promise<ReplayRes
     styleOverrides: options.styleOverrides,
     perspective: options.perspective ?? (recording.meta.perspective as Perspective | undefined),
     level,
-    localPlayers: replayLocalPlayers(recording, options.localPlayers),
+    localPlayers: replayLocalPlayers(
+      recording,
+      options.localPlayers ?? options.project?.localPlayers,
+    ),
   });
   try {
     await game.start();
+    if (typeof level === "string") checkLoadedLevel(game, recordedLevel, level);
     game.input.replay(recording);
     const checkpointFailures = await runReplay(game, recording, ticks, ticksPerStep);
     return { game, ...compareEnd(game, recording), checkpointFailures };
@@ -146,6 +169,13 @@ export async function replayRecording(options: ReplayOptions): Promise<ReplayRes
     if (game.state !== "stopped") game.stop();
     throw error;
   }
+}
+
+/** TAE9008 for an Asset ID Level whose loaded name and ID both differ from `recorded`. */
+function checkLoadedLevel(game: HeadlessGame, recorded: string | undefined, assetId: string): void {
+  const control = game.world.resource("level");
+  if (recorded === undefined || recorded === control.current || recorded === assetId) return;
+  throw engineErrors.replayLevelMismatch({ recorded, given: control.current ?? assetId });
 }
 
 /**

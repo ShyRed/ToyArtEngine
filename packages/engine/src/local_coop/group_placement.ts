@@ -2,12 +2,15 @@
  * Placing a Player Character beside the group (M20 contract §9.2, §9.3; lazy): the body of
  * `respawnNearGroup` and the placement of join spawns.
  *
- * The anchor is the other active Local Player Character nearest to the Tick framing's centre
+ * The anchor is the other joined Local Player Character nearest to the Tick framing's centre
  * (among the framed ones while the Group Camera is at its limit; without a Tick framing, nearest
  * to their mean). Candidates are the anchor's position plus {@link SPAWN_OFFSETS} rotated by the
  * camera yaw; each is checked with a downward ray of 4 m from 2 m above through the engine's
  * physics seam, and the first hit wins (raised by the anchor's height above its own ground, so the
  * Character stands as the anchor does). Without a hit: the anchor's position plus 0.5 m up.
+ *
+ * `deviceLost` Players count like active ones: device loss is not recorded, so a replay must place
+ * Characters exactly as the live run did (invariant 5).
  *
  * @module
  */
@@ -50,7 +53,7 @@ export class GroupPlacement {
   }
 
   /**
-   * The anchor for placing `entity`: the nearest other active, framed Local Player Character to
+   * The anchor for placing `entity`: the nearest other joined, framed Local Player Character to
    * the framing centre, or null when there is none.
    */
   anchor(entity: EntityId | null): EntityId | null {
@@ -62,9 +65,7 @@ export class GroupPlacement {
     let bestDistance = Infinity;
     const players = world.resource("localPlayers").players;
     for (let index = 0; index < players.length; index++) {
-      const player = players[index];
-      if (player.state !== "active") continue;
-      const id = localPlayerCharacter(world, player.slot);
+      const id = localPlayerCharacter(world, players[index].slot);
       if (id === null || id === entity || !this.#isFramed(id)) continue;
       const position = world.get(id)?.transform?.position;
       if (position === undefined) continue;
@@ -135,13 +136,12 @@ export class GroupPlacement {
     return false;
   }
 
-  /** The mean position of the active Characters other than `entity`, or null when there is none. */
+  /** The mean position of the joined Characters other than `entity`, or null when there is none. */
   #meanOfOthers(entity: EntityId | null): Vec3 | null {
     const world = this.#world;
     const mean = { x: 0, y: 0, z: 0 };
     let count = 0;
     for (const player of world.resource("localPlayers").players) {
-      if (player.state !== "active") continue;
       const id = localPlayerCharacter(world, player.slot);
       const position = id === null || id === entity
         ? undefined

@@ -14,8 +14,12 @@ import { sandboxLevels } from "./levels/levels_by_name.ts";
 import { sandboxInputOptions } from "./sandbox_input.ts";
 import { sandboxPlugins } from "./sandbox_plugins.ts";
 import { type ReplayCoverage, replayCoverage } from "./testing/replay_coverage.ts";
-import { replayDocumentRecording } from "./testing/document_replay.ts";
-import { COOP_YARD_JOIN_TICK } from "../recordings/coop_yard_script.ts";
+import {
+  COOP_YARD_APART_FROM_TICK,
+  COOP_YARD_APART_TICKS,
+  COOP_YARD_JOIN_TICK,
+} from "../recordings/coop_yard_script.ts";
+import { replaySandboxRecording, startSandboxGame } from "../recordings/make_recordings.ts";
 
 const REGENERATE =
   "If the change that moved it was deliberate (a Rapier upgrade, a knob default), run " +
@@ -59,8 +63,8 @@ Deno.test("coop-yard replays two Local Players twice to the same State Hash and 
     [[1, COOP_YARD_JOIN_TICK]],
     "Player 2 joins at Tick 60",
   );
-  const first = await replayDocumentRecording(recording);
-  const second = await replayDocumentRecording(recording);
+  const first = await replaySandboxRecording(recording);
+  const second = await replaySandboxRecording(recording);
   try {
     assertEquals(first.game.localPlayers.count, 2, "both Players are joined at the end");
     assertEquals(first.stateHash, second.stateHash, "two fresh replays reach the same State Hash");
@@ -77,6 +81,36 @@ Deno.test("coop-yard replays two Local Players twice to the same State Hash and 
   } finally {
     first.game.stop();
     second.game.stop();
+  }
+});
+
+Deno.test("coop-yard: push stops both Players at the limit and never respawns Player 2 (§8.5)", async () => {
+  const recording = await loadRecording("coop-yard");
+  const game = await startSandboxGame(recording.meta.level!);
+  try {
+    game.input.replay(recording);
+    game.step(COOP_YARD_APART_FROM_TICK);
+    const framing = game.world.resource("groupFraming");
+    const characters = () => [0, 1].map((slot) => game.localPlayers.character(slot)!);
+    let pushed = 0;
+    for (let tick = 0; tick < COOP_YARD_APART_TICKS; tick++) {
+      const before = characters().map((id) => ({ ...game.world.get(id)!.transform!.position }));
+      game.step(1);
+      assert(!framing.atLimit, `Tick ${game.time.tick}: both Players stay in one frame`);
+      characters().forEach((id, index) => {
+        const after = game.world.get(id)!.transform!.position;
+        const moved = Math.hypot(after.x - before[index].x, after.z - before[index].z);
+        assert(moved < 0.5, `Tick ${game.time.tick}: Player ${index + 1} was not teleported`);
+      });
+      // Player 1 holds the stick west the whole time; push removing it means the limit holds them.
+      if (Math.abs(game.world.get(characters()[0])!.characterIntent!.move.x) < 0.1) pushed++;
+    }
+    assert(
+      pushed > 60,
+      `push held the Players at the limit for a second or more (${pushed} Ticks)`,
+    );
+  } finally {
+    game.stop();
   }
 });
 

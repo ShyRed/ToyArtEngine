@@ -7,7 +7,9 @@
  *    Character spawns, and its HUD panel and "P2" badge appear.
  * 2. Exclusive pads (exit 1): pad 0's stick moves only Character 1.
  * 3. Group Camera (exit 3): as the Players walk apart the camera distance grows, and it stops at
- *    the limit (the base distance × `maxDistanceScale`).
+ *    the limit (the base distance × `maxDistanceScale`); they keep walking away for seconds and the
+ *    `push` rule holds both at the frame's edge: the framing never reaches `atLimit` and nobody is
+ *    respawned.
  * 4. Off-screen arrow: with Player 1 teleported far away, Player 2 is outside the frame and gets
  *    an arrow.
  * 5. Device loss (exit 2): unplugging pad 1 marks Player 2 `deviceLost`, shows the reconnect prompt
@@ -59,6 +61,55 @@ function characterXZ(page: Page, slot: number): Promise<{ x: number; z: number }
 function framing(page: Page) {
   return page.evaluate(() =>
     (globalThis as unknown as CoopGlobals).__toyart!.localPlayers.framing()
+  );
+}
+
+/** Ticks both Players walk away from each other in step 3 (the limit comes after about 160). */
+const APART_TICKS = 360;
+
+/** What {@link walkApart} saw. */
+interface WalkApart {
+  /** The largest framing distance. */
+  readonly farthest: number;
+  /** True when a Tick framing reached its limit (push let the group spread past it). */
+  readonly sawAtLimit: boolean;
+  /** The largest ground distance a Character moved between two animation frames. */
+  readonly biggestJump: number;
+}
+
+/** Samples the framing and both Characters every animation frame for `ticks` Ticks. */
+function walkApart(page: Page, ticks: number): Promise<WalkApart> {
+  return page.evaluate(
+    (count) =>
+      new Promise<WalkApart>((resolve) => {
+        const globals = globalThis as unknown as CoopGlobals;
+        const toyart = globals.__toyart!;
+        const positions = () =>
+          toyart.localPlayers.players().map((player) => {
+            const position = globals.game!.world.get(Number(player.character)).transform!.position;
+            return { x: position.x, z: position.z };
+          });
+        const end = toyart.state().tick + count;
+        let last = positions();
+        const seen = { farthest: 0, sawAtLimit: false, biggestJump: 0 };
+        const sample = () => {
+          const f = toyart.localPlayers.framing();
+          if (f !== null) {
+            seen.farthest = Math.max(seen.farthest, f.distance);
+            seen.sawAtLimit ||= f.atLimit;
+          }
+          const now = positions();
+          now.forEach((p, i) => {
+            const jump = Math.hypot(p.x - last[i].x, p.z - last[i].z);
+            seen.biggestJump = Math.max(seen.biggestJump, jump);
+          });
+          last = now;
+          if (toyart.state().tick >= end) resolve(seen);
+          else requestAnimationFrame(sample);
+        };
+        requestAnimationFrame(sample);
+      }),
+    ticks,
   );
 }
 
@@ -160,43 +211,52 @@ Deno.test({
       const drift = Math.hypot(after2.x - before2.x, after2.z - before2.z);
       assert(drift < 0.05, `Character 2 stayed (moved ${drift} m)`);
 
-      // 3. Apart, the camera pulls back and stops at its limit.
+      // 3. Apart, the camera pulls back to its limit; push then holds both Players at the frame's
+      //    edge while they keep walking away: never past the limit, nobody respawned.
       const base = (await framing(page))!.distance;
       await pads(page, "stick", 0, -1, 0);
       await pads(page, "stick", 1, 1, 0);
-      let farthest = base;
-      await page.waitForFunction(
-        () => {
-          const f = (globalThis as unknown as CoopGlobals).__toyart!.localPlayers.framing();
-          return f !== null && f.atLimit;
-        },
-        undefined,
-        { polling: "raf", timeout: 60_000 },
-      );
-      for (let i = 0; i < 10; i++) {
-        farthest = Math.max(farthest, (await framing(page))!.distance);
-        await waitTicks(page, 1);
-      }
+      const walk = await walkApart(page, APART_TICKS);
+      const held = await characterXZ(page, 1);
+      await waitTicks(page, 30);
+      const stillHeld = await characterXZ(page, 1);
       await pads(page, "stick", 0, 0, 0);
       await pads(page, "stick", 1, 0, 0);
       const limit = base * GROUP_CAMERA_DEFAULTS.maxDistanceScale;
-      assert(farthest > base * 1.5, `the camera pulled back: ${base} → ${farthest} m`);
-      assert(farthest <= limit + 1e-6, `and stopped at the limit ${limit} m: saw ${farthest} m`);
+      assert(walk.farthest > base * 1.5, `the camera pulled back: ${base} → ${walk.farthest} m`);
+      assert(
+        walk.farthest <= limit + 1e-6,
+        `and stopped at the limit ${limit} m: ${walk.farthest}`,
+      );
+      assertEquals(walk.sawAtLimit, false, "push kept both Players inside one frame");
+      assert(walk.biggestJump < 3, `nobody was respawned (largest step ${walk.biggestJump} m)`);
+      assert(
+        stillHeld.x - held.x < 0.3,
+        `Character 2 is held at the edge while it pushes outward: ${held.x} → ${stillHeld.x}`,
+      );
 
-      // 4. Player 1 far away: Player 2 is outside the frame and gets an arrow.
+      // 4. Player 1 far away on the other side: Player 2 is outside the frame and gets an arrow.
+      //    Player 1 goes back before Ticks run on, so catch-up does not respawn Player 2.
       await page.evaluate(() =>
         (globalThis as unknown as { __toyart: { pause(): void } }).__toyart.pause()
       );
-      const teleported = await page.evaluate(() =>
-        (globalThis as unknown as {
-          __toyart: { runCommand(line: string): Promise<{ ok: boolean; output: string }> };
-        }).__toyart.runCommand("teleport 29 0.6 3")
-      );
+      const home = await characterXZ(page, 0);
+      const teleport = (x: number, z: number) =>
+        page.evaluate((line) =>
+          (globalThis as unknown as {
+            __toyart: { runCommand(line: string): Promise<{ ok: boolean; output: string }> };
+          }).__toyart.runCommand(line), `teleport ${x} 0.6 ${z}`);
+      const teleported = await teleport(-29, 3);
       assert(teleported.ok, teleported.output);
       await page.evaluate(() =>
         (globalThis as unknown as { __toyart: { step(n: number): void } }).__toyart.step(2)
       );
       await waitForVisible(page, '.toy-offscreen-arrow[data-player="2"]');
+      const back = await teleport(home.x, home.z);
+      assert(back.ok, back.output);
+      await page.evaluate(() =>
+        (globalThis as unknown as { __toyart: { step(n: number): void } }).__toyart.step(2)
+      );
       await page.evaluate(() =>
         (globalThis as unknown as { __toyart: { resume(): void } }).__toyart.resume()
       );

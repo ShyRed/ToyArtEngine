@@ -1,7 +1,9 @@
 /**
  * The scripted two-Player run in the co-op yard (M20 §13.1, §15.1): Player 1 waits alone for 60
- * Ticks, Player 2 joins on device `none` (its `joinTick` is 60), both walk apart along X until the
- * Group Camera reaches its limit, then walk back toward each other and settle. The recording's
+ * Ticks, Player 2 joins on device `none` (its `joinTick` is 60), both keep walking apart along X
+ * for {@link COOP_YARD_APART_TICKS} Ticks, well past the Group Camera's limit, so the `push`
+ * Keep-in-Frame Rule stops both at the limit frame's edge (nobody is respawned: replay_test.ts
+ * checks it Tick by Tick), then they walk back toward each other and settle. The recording's
  * `expect` holds both end positions (`slot:0` and `slot:1`).
  *
  * The yard's camera has yaw 0, so a `move` of (x, y) walks along +X and -Z.
@@ -19,10 +21,13 @@ const STILL = { x: 0, y: 0 };
 /** The Tick Player 2 joins at (its first latch). */
 export const COOP_YARD_JOIN_TICK = 60;
 
-/** True once the Group Camera's Tick framing reached its limit. */
-function atLimit(view: ScriptView): boolean {
-  return view.game.world.resource("groupFraming").atLimit;
-}
+/**
+ * Ticks both Players hold the stick away from each other: long enough to reach the limit and then
+ * push against it for seconds.
+ */
+export const COOP_YARD_APART_TICKS = 360;
+/** The Tick the walk apart starts at (after the wait and 20 Ticks of standing together). */
+export const COOP_YARD_APART_FROM_TICK = COOP_YARD_JOIN_TICK + 20;
 
 /** Ground distance between the two Players. */
 function apart(view: ScriptView): number {
@@ -42,10 +47,10 @@ export const coopYardScript: InputScript = {
     { note: "Player 1 waits alone", move: STILL, ticks: COOP_YARD_JOIN_TICK },
     { note: "Player 2 joins and both stand", joinPlayer2: true, move: STILL, ticks: 20 },
     {
-      note: "walk apart until the Group Camera reaches its limit",
+      note: "walk apart past the Group Camera's limit: push stops both at the frame's edge",
       move: WEST,
       movePlayer2: EAST,
-      until: atLimit,
+      ticks: COOP_YARD_APART_TICKS,
     },
     {
       note: "walk back toward each other",

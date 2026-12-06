@@ -10,8 +10,8 @@
  *    named `player` (tolerance 1e-4 m), the State Hash after the last Tick, and a position
  *    checkpoint every 120 Ticks; a co-op script's `expectEntities` (M20 §13.1) name Local Players
  *    as `slot:<n>` and add the extra ones to `expect.entities`;
- * 3. check the stored expectations with `replayRecording` (Level documents such as the co-op yard:
- *    `replayDocumentRecording`, in a sandbox Project Game) and write
+ * 3. check the stored expectations with `replayRecording` (Level documents such as the co-op yard
+ *    by Asset ID, with the sandbox Project) and write
  *    `apps/sandbox/recordings/<file>.input.json` (format version 2, M20 §7).
  *
  * Run it after a deliberate change that moves an end position or a hash (a Rapier upgrade, a knob
@@ -25,15 +25,12 @@ import {
   createGame,
   type HeadlessGame,
   type InputRecording,
+  localPlayerCharacter,
   replayRecording,
+  type ReplayResult,
 } from "@toyart/engine";
-import { sandboxLevels } from "../src/levels/levels_by_name.ts";
-import {
-  entityPosition,
-  isDocumentLevel,
-  replayDocumentRecording,
-  startDocumentLevelGame,
-} from "../src/testing/document_replay.ts";
+import { sandboxProject } from "../toyart.project.ts";
+import { sandboxDocumentLevels, sandboxLevels } from "../src/levels/levels_by_name.ts";
 import { sandboxInputOptions } from "../src/sandbox_input.ts";
 import { sandboxPlugins } from "../src/sandbox_plugins.ts";
 import type { InputScript } from "./run_input_script.ts";
@@ -53,23 +50,52 @@ export const POSITION_TOLERANCE = 1e-4;
  * Plugins and input options, Level documents in a sandbox Project Game.
  */
 export async function startSandboxGame(level: string): Promise<HeadlessGame> {
-  if (isDocumentLevel(level)) return await startDocumentLevelGame(level, RECORDING_SEED);
+  const document = sandboxDocumentLevels[level];
   const definition = sandboxLevels[level];
-  if (definition === undefined) throw new Error(`no sandbox Level named ${level}`);
-  const game = createGame({
-    headless: true,
-    seed: RECORDING_SEED,
-    plugins: sandboxPlugins,
-    input: sandboxInputOptions,
-    level: definition,
-  });
+  if (document === undefined && definition === undefined) {
+    throw new Error(`no sandbox Level named ${level}`);
+  }
+  const game = document !== undefined
+    ? createGame({ headless: true, seed: RECORDING_SEED, project: sandboxProject, level: document })
+    : createGame({
+      headless: true,
+      seed: RECORDING_SEED,
+      plugins: sandboxPlugins,
+      input: sandboxInputOptions,
+      level: definition,
+    });
   await game.start();
   return game;
 }
 
+/**
+ * Replays a sandbox recording with `replayRecording`: a Level document (the co-op yard) by Asset
+ * ID with the sandbox Project, a code Level with the sandbox Plugins and input options.
+ */
+export function replaySandboxRecording(recording: InputRecording): Promise<ReplayResult> {
+  const level = recording.meta.level ?? "";
+  const document = sandboxDocumentLevels[level];
+  return document !== undefined
+    ? replayRecording({ recording, level: document, project: sandboxProject })
+    : replayRecording({
+      recording,
+      level: sandboxLevels[level],
+      plugins: sandboxPlugins,
+      input: sandboxInputOptions,
+    });
+}
+
+/** The position of `name`: Local Player n's Character for `slot:<n>`, else the named Entity. */
 function positionOf(game: HeadlessGame, name: string): [number, number, number] {
-  const position = entityPosition(game, name);
-  if (position === null) throw new Error(`the replayed Level has no Entity ${name}`);
+  const slot = /^slot:([0-3])$/.exec(name);
+  const id = slot === null ? null : localPlayerCharacter(game.world, Number(slot[1]));
+  const entity = slot === null
+    ? game.world.findByName(name)
+    : id === null
+    ? undefined
+    : game.world.get(id);
+  const position = entity?.transform?.position;
+  if (position === undefined) throw new Error(`the replayed Level has no Entity ${name}`);
   return [position.x, position.y, position.z];
 }
 
@@ -113,14 +139,7 @@ export async function makeRecording(script: InputScript): Promise<InputRecording
 
 /** Step 3: replays `recording` with `replayRecording` and throws when an expectation fails. */
 export async function verifyRecording(recording: InputRecording): Promise<void> {
-  const result = isDocumentLevel(recording.meta.level)
-    ? await replayDocumentRecording(recording)
-    : await replayRecording({
-      recording,
-      level: sandboxLevels[recording.meta.level ?? ""],
-      plugins: sandboxPlugins,
-      input: sandboxInputOptions,
-    });
+  const result = await replaySandboxRecording(recording);
   result.game.stop();
   if (!result.hashMatches || !result.withinTolerance || result.checkpointFailures.length > 0) {
     throw new Error(

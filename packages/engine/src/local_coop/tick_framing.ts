@@ -7,8 +7,9 @@
  * and the aspect of the last rendered Frame (headless 16/9). The result is published in the
  * `groupFraming` Resource; the keep-in-frame rules read it.
  *
- * Unjoined and `deviceLost` slots are left out (render's own fallback framing includes them,
- * because render never reads the `localPlayers` Resource). The Group Camera applies only when the
+ * Unjoined slots are left out. `deviceLost` Players are framed like active ones: device loss
+ * comes from real pads and is not part of an Input Recording, so the simulation must not depend on
+ * it (invariant 5; their Input is neutral anyway). Render's fallback framing frames them too. The Group Camera applies only when the
  * used camera has `groupCamera` and its resolved rig is threeQuarter or sideScroller; otherwise
  * the published framing is withdrawn.
  *
@@ -168,14 +169,13 @@ export class TickFraming {
       : pitchDeg;
   }
 
-  /** Refills the targets: active Local Players' Characters, then companions. Returns the count. */
+  /** Refills the targets: joined Local Players' Characters, then companions. Returns the count. */
   #collectTargets(): number {
     const world = this.#world;
     this.#count = 0;
     const players = world.resource("localPlayers").players;
     for (let index = 0; index < players.length; index++) {
-      const player = players[index];
-      if (player.state !== "active") continue;
+      const player = players[index]; // deviceLost counts too (see the module doc)
       const id = localPlayerCharacter(world, player.slot);
       const transform = id === null ? undefined : world.get(id)?.transform;
       if (id === null || transform === undefined) continue;

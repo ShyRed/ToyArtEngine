@@ -3193,7 +3193,8 @@ and text.
 - Level: error (thrown)
 - Factory: `engineErrors.replayLevelMismatch` in `@toyart/engine`
 - Raised by: `replayRecording` when `recording.meta.level` names a different Level than
-  `options.level` (M02 contract §10.5)
+  `options.level` (M02 contract §10.5); for a Level given by Asset ID, right after `start()`, when
+  the loaded Level's name and the Asset ID both differ (M20 contract §7.4)
 
 <a id="tae9009"></a>
 
