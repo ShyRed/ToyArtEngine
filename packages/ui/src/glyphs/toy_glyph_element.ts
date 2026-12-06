@@ -1,6 +1,6 @@
 /**
  * `<toy-glyph>` (UI-13, M05 contract §9.4): the custom element that shows the Glyph of an Action's
- * control on the Active Device. The element class is created inside {@link defineToyGlyphElement}
+ * control on the Active Device (of the Local Player in its `player` attribute, M20 §5). The element class is created inside {@link defineToyGlyphElement}
  * (importing `@toyart/ui` never touches `HTMLElement`) and forwards to `bindGlyph`.
  *
  * Page-global state (I8 exception 2): the `WeakMap` from Overlay roots to their runtimes, filled
@@ -39,6 +39,7 @@ function attributesOf(element: Element): GlyphAttributes {
     control: element.getAttribute("control"),
     device: element.getAttribute("device"),
     label: element.getAttribute("label"),
+    player: element.getAttribute("player"),
   };
 }
 
@@ -56,7 +57,7 @@ export function defineToyGlyphElement(
   const resolveUi = options?.resolveUi ??
     ((element: Element) => runtimeForElement(element as unknown as UiElement));
   class ToyGlyphElement extends HTMLElement {
-    static observedAttributes = ["action", "control", "device", "label"];
+    static observedAttributes = ["action", "control", "device", "label", "player"];
     #binding: ReturnType<typeof bindGlyph> | null = null;
 
     connectedCallback(): void {

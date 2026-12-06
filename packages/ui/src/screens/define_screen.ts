@@ -6,6 +6,7 @@
  */
 
 import type { World } from "@toyart/core";
+import type { LocalPlayerSlot } from "@toyart/input";
 import type { UiElement } from "../dom/ui_dom.ts";
 import type { OverlaySlotName } from "../overlay/slot_names.ts";
 import { uiErrors } from "../ui_errors.ts";
@@ -43,6 +44,8 @@ export interface ScreenHost<P> {
   readonly element: UiElement;
   /** The props given to push() or replace(). */
   readonly props: P;
+  /** The Screen's Menu Owner: the Local Player whose Input navigates it (M20 §5; 0 alone). */
+  readonly player: LocalPlayerSlot;
   /**
    * The ui runtime. Bound Values (and widgets built on them, such as Choice Steppers) created
    * through it are disposed with the Screen automatically; other resources (a Preact tree, a

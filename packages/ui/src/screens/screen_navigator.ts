@@ -36,6 +36,8 @@ export interface ScreenNavigatorDeps {
   back(entry: ScreenEntry): void;
   /** The openOn trigger pressed this Frame when one may open, else null. */
   pressedTrigger(): OpenOnTrigger | null;
+  /** The Input of the Player whose press `pressedTrigger` last found (M20 §5). */
+  triggerInput(): Input;
   open(trigger: OpenOnTrigger): void;
 }
 
@@ -60,7 +62,7 @@ export class ScreenNavigator {
     const deps = this.#deps;
     const trigger = deps.pressedTrigger();
     if (trigger !== null) {
-      this.lastActivation = this.#source();
+      this.lastActivation = this.#source(deps.triggerInput());
       deps.open(trigger);
       return;
     }
@@ -103,8 +105,8 @@ export class ScreenNavigator {
     }
   }
 
-  /** The source of a menu Action this Frame: the Active Device. */
-  #source(): ActivationSource {
-    return this.#deps.input.device === "gamepad" ? "gamepad" : "keyboard";
+  /** The source of a menu Action this Frame: the Active Device of `input` (default: the Menu Input). */
+  #source(input: Input = this.#deps.input): ActivationSource {
+    return input.device === "gamepad" ? "gamepad" : "keyboard";
   }
 }

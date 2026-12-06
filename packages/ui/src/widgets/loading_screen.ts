@@ -2,7 +2,8 @@
  * The loading screen (UI-14, M05 contract §12.5): "loading" exactly while the loading source
  * (engine glue: `LevelControl.progress`, Level loads after `start()`) returns non-null. After
  * 200 ms of real time it is shown as the `modal` slot's last child (above every Screen, with its
- * own backdrop), pushes the `blocked` Binding Context, makes every Screen root `inert` and stops
+ * own backdrop), pushes the `blocked` Binding Context on every joined Local Player's Input (and
+ * on Players who join while it shows, M20 §5), makes every Screen root `inert` and stops
  * menu navigation, and announces `engine.loading.title`. Once shown it stays at least 300 ms, then
  * hides when the source returns null: `blocked` released, `inert` removed, the top Screen
  * re-focused, `engine.loading.done` announced. Timers are counted in the flush by `realDelta` (no
@@ -17,6 +18,7 @@
 import type { LoadProgress } from "@toyart/assets";
 import type { UiFramePart } from "../bindings/flush.ts";
 import type { UiDocument, UiElement } from "../dom/ui_dom.ts";
+import { PlayerContextHold } from "../screens/player_context_hold.ts";
 import { screensInternal } from "../screens/screens_internal.ts";
 import type { UiPartDeps, UiRuntime } from "../ui_runtime.ts";
 
@@ -97,7 +99,7 @@ export function createLoadingScreen(deps: UiPartDeps): UiLoadingPart {
   let pending: "show" | "hide" | null = null;
   let host: UiElement | null = null;
   let view: LoadingView | null = null;
-  let releaseBlocked: (() => void) | null = null;
+  let blocking: PlayerContextHold | null = null;
 
   const show = () => {
     const document = deps.document;
@@ -117,7 +119,7 @@ export function createLoadingScreen(deps: UiPartDeps): UiLoadingPart {
       panel,
       deps.ui,
     );
-    releaseBlocked = deps.input.contexts.push("blocked", { reason: "ui.loading" });
+    blocking = new PlayerContextHold(deps.input, deps.input.owner, "blocked", "ui.loading", true);
     screensInternal(deps.ui.screens).setLoadingBlock(host);
     deps.ui.announce(deps.ui.localization.t("engine.loading.title"));
   };
@@ -126,8 +128,8 @@ export function createLoadingScreen(deps: UiPartDeps): UiLoadingPart {
     view = null;
     host?.remove();
     host = null;
-    releaseBlocked?.();
-    releaseBlocked = null;
+    blocking?.release();
+    blocking = null;
     const screens = screensInternal(deps.ui.screens);
     screens.setLoadingBlock(null);
     screens.refocusTop();
@@ -149,6 +151,7 @@ export function createLoadingScreen(deps: UiPartDeps): UiLoadingPart {
         if (progress !== null && loadingFor + 1e-9 >= LOADING_SCREEN_DELAY_S) pending = "show";
         return;
       }
+      blocking?.sync();
       visibleFor += frame.realDelta;
       if (progress === null && visibleFor + 1e-9 >= LOADING_SCREEN_MIN_VISIBLE_S) pending = "hide";
     },

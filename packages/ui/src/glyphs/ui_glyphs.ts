@@ -16,6 +16,7 @@ import { type Binding, type BindingDeviceKind, formatBinding } from "@toyart/inp
 import type { UiFramePart } from "../bindings/flush.ts";
 import type { UiDocument, UiElement } from "../dom/ui_dom.ts";
 import { uiErrors } from "../ui_errors.ts";
+import type { MenuInput } from "../screens/menu_input.ts";
 import type { UiPartDeps } from "../ui_runtime.ts";
 import { controlShape, isCharacterKey, isKeyControl } from "./control_shapes.ts";
 import { glyphWithLabels } from "./default_glyphs.ts";
@@ -50,6 +51,8 @@ export interface UiGlyphs {
 export interface UiGlyphsInternal extends UiGlyphs {
   /** Logs TAE9506 once per target and device of this runtime. */
   warnUnbound(target: string, device: BindingDeviceKind): void;
+  /** The runtime's Menu Input, which Glyphs read (M20 §5). */
+  readonly menuInput: MenuInput;
 }
 
 /** The Glyph part: `ui.glyphs` plus the Overlay registration. */
@@ -184,6 +187,7 @@ export function createGlyphs(deps: UiPartDeps): UiGlyphsPart {
       warned.add(id);
       log.warn(uiErrors.unboundGlyph({ target, device }));
     },
+    menuInput: deps.input,
   };
 
   return {

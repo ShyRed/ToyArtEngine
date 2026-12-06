@@ -4,14 +4,18 @@
  * transition, focus restore, `onResume`), `inert` on lower layers and Screens, pointer-lock exit,
  * focus on push and recovery in the flush, and removal of leaving roots after `animationend` or
  * 300 ms of real time (at once with reduced motion or on a root without animations: fake roots).
+ * Each entry has a Menu Owner (M20 §5) whose Input gets the context; a blocking context also
+ * blocks the other Local Players (`PlayerContextHold`).
  *
  * @module
  */
 
+import type { LocalPlayerSlot } from "@toyart/input";
 import type { UiElement } from "../dom/ui_dom.ts";
 import { uiErrors } from "../ui_errors.ts";
 import type { UiPartDeps } from "../ui_runtime.ts";
 import { defineScreen, type ScreenDefinition } from "./define_screen.ts";
+import { contextBelow, PlayerContextHold } from "./player_context_hold.ts";
 import { createScreenEntry, type ScreenEntry } from "./screen_entry.ts";
 import { containTab } from "./screen_focus.ts";
 import { ScreenFocusKeeper } from "./screen_focus_keeper.ts";
@@ -87,8 +91,21 @@ export class ScreenController {
     return `${prefix}-${this.#idCount}`;
   }
 
-  /** Steps 1–5 of push (no phase guard: callers guard). */
-  push(screen: ScreenDefinition<unknown>, props: unknown, replacing: ScreenEntry | null): {
+  /** The Menu Owner of the top Screen, else slot 0 (the default owner of a push, M20 §5). */
+  get owner(): LocalPlayerSlot {
+    return this.top?.player ?? 0;
+  }
+
+  /**
+   * Steps 1–5 of push (no phase guard: callers guard). `player` is the Menu Owner: the context
+   * goes on that Player's Input and, for a blocking context, `blocked` on every other Player's.
+   */
+  push(
+    screen: ScreenDefinition<unknown>,
+    props: unknown,
+    replacing: ScreenEntry | null,
+    player: LocalPlayerSlot = this.owner,
+  ): {
     readonly entry: ScreenEntry;
     readonly closed: Promise<unknown>;
   } {
@@ -96,9 +113,9 @@ export class ScreenController {
     const definition = defineScreen(screen);
     const context = definition.context === undefined ? "menu" : definition.context;
     const reason = `ui.screen:${definition.name}`;
-    const releaseContext = context === null
-      ? () => {}
-      : deps.input.contexts.push(context, { reason });
+    const ownerContexts = deps.input.inputOf(player).contexts;
+    const blockOthers = context !== null && contextBelow(ownerContexts, context) === "block";
+    const contexts = new PlayerContextHold(deps.input, player, context, reason, blockOthers);
     const releaseHold = definition.holdTicks === true
       ? deps.world.resource("time").hold(reason)
       : () => {};
@@ -106,7 +123,8 @@ export class ScreenController {
       definition,
       props,
       context,
-      releaseContext,
+      player,
+      contexts,
       releaseHold,
       remembered: replacing?.remembered ?? null,
     });
@@ -198,6 +216,12 @@ export class ScreenController {
   /** Focuses a group item of a modal entry (`index`, else the group's own) when focus may move. */
   focusTop(entry: ScreenEntry, index: number | null, force: boolean): void {
     this.#focus.focusEntry(entry, index, force, this.loadingElement !== null);
+  }
+
+  /** Blocks Players who joined since the last call under every blocking Screen (M20 §5). */
+  syncPlayerContexts(): void {
+    const entries = this.entries;
+    for (let i = 0; i < entries.length; i++) entries[i].contexts.sync();
   }
 
   /** Invalidates every focus group's item cache (once per flush and before navigation). */
