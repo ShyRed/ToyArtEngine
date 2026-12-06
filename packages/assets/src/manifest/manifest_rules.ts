@@ -31,7 +31,7 @@ const META_KEYS: Readonly<Partial<Record<AssetType, readonly string[]>>> = {
 };
 
 /** Asset types whose sources carry a sidecar. */
-const SIDECAR_TYPES: readonly AssetType[] = ["mesh", "texture", "audio"];
+const SIDECAR_TYPES: readonly AssetType[] = ["mesh", "texture", "audio", "midi"];
 
 /** Keys present in `value` (an object) that `allowed` does not list, and allowed keys it lacks. */
 function keyProblems(
@@ -56,7 +56,7 @@ function keyProblems(
   }
 }
 
-/** `import` must only hold the keys of the asset type (mesh or texture); documents have none. */
+/** `import` must only hold the keys of the asset type (mesh, texture or audio); documents and midi have none. */
 export function checkImportSettings(
   type: AssetType | null,
   settings: unknown,
@@ -233,7 +233,7 @@ export function checkSidecarBody(
   } else if (!SIDECAR_TYPES.includes(type)) {
     problems.push({
       path: "asset",
-      message: `sidecars are for mesh, texture and audio sources, not ${type}`,
+      message: `sidecars are for mesh, texture, audio and midi sources, not ${type}`,
     });
   }
   checkIdList(body.aliases, asset, "aliases", problems);

@@ -46,7 +46,7 @@ Deno.test("entries are sorted by Asset ID and lists are sorted and deduplicated"
 
 Deno.test("the manifest text is canonical and round-trips", () => {
   const text = manifestText(buildManifest({ "mesh.a": entry() }, null));
-  assert(text.startsWith('{\n  "type": "assetManifest",\n  "formatVersion": 2,'), text);
+  assert(text.startsWith('{\n  "type": "assetManifest",\n  "formatVersion": 3,'), text);
   assert(text.endsWith("}\n"));
   assertEquals(manifestText(parseManifest("assets.manifest.json", text)), text);
   assertEquals(canonicalEntry(entry()), entry());

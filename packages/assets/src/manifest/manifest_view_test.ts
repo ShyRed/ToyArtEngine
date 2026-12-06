@@ -22,7 +22,7 @@ function entry(
 
 const view = createManifestView({
   type: "assetManifest",
-  formatVersion: 2,
+  formatVersion: 3,
   importer: 1,
   assets: {
     "level.demo": entry("level", ["prefab.crate", "prefab.windup"], { links: ["level.shelf"] }),

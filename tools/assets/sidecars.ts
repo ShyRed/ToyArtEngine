@@ -33,7 +33,7 @@ export interface BinarySource {
   readonly file: string;
   /** "sha256-<hex>" of its bytes. */
   readonly hash: string;
-  /** "mesh", "texture" or "audio" (from the extension). */
+  /** "mesh", "texture", "audio" or "midi" (from the extension). */
   readonly type: BinaryType;
   /**
    * Sidecar names this source accepts, in lookup order; the first is the one a first import
@@ -101,6 +101,7 @@ const IMPORT_KEYS: Readonly<Record<BinaryType, readonly string[]>> = {
   mesh: ["compression", "textures"],
   texture: ["usage", "mipmaps"],
   audio: ["audio"],
+  midi: [],
 };
 
 /** TAE7114 when `raw` has an `import.audio` with problems (checked before the document rules). */
@@ -167,7 +168,9 @@ function sidecarFitProblems(
     { file: sidecarFile, type: "assetSidecar", formatVersion: 1, count: foreign.length },
     foreign.map((key) => ({
       path: `import.${key}`,
-      message: `not a ${type} import setting (${IMPORT_KEYS[type].join(", ")})`,
+      message: IMPORT_KEYS[type].length === 0
+        ? `${type} Assets have no import settings`
+        : `not a ${type} import setting (${IMPORT_KEYS[type].join(", ")})`,
     })),
   );
 }

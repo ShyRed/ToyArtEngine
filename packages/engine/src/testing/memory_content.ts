@@ -75,7 +75,7 @@ export async function memoryContent(
   }
   const manifest: AssetManifestDocument = {
     type: "assetManifest",
-    formatVersion: 2,
+    formatVersion: 3,
     importer: 1,
     assets: { ...assets, ...extra },
   } as AssetManifestDocument;
