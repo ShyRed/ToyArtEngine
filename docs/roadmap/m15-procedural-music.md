@@ -75,6 +75,43 @@ Deferred parts follow contract §17.
 
 M14 (synth, mixer, music playback).
 
+## Verification record
+
+Local runs at the final state after review fixes (Windows 11, Deno 2.9.5, .NET SDK 11.0.100,
+Playwright Chromium with SwiftShader).
+
+| Command                                        | Result                                                                                                                                                                                                                                                                                                                                |
+| ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `TOYART_E2E=1 deno task verify`                | TypeScript part: format check, lint, check, 4,862 TS tests, `test:alloc` (49 gates), `codegen:check`, assets checks, `procgen:preview --all`, build, `check:bundle`, and 30 of 31 e2e tests; `world_edits.e2e.ts` (M13) timed out after its server restart in the full run and passed alone. C# format check, build and tests: passed |
+| `deno task check:bundle`                       | Pass: eager chunks +63.4 kB (sandbox) and +61.3 kB (demo) gzip since M05, under the 64 kB cap raised in M15                                                                                                                                                                                                                           |
+| `music.e2e.ts`                                 | Beat timing over 60 s (116 beats at 116 BPM): median −0.39 ms, 95th percentile 0.70 ms, max 1.25 ms; layer and section changes on the bar; stems and a procedural song change layers on the same bars; `midi.shop-tune` plays; no late notes across three 100 ms stalls                                                               |
+| `deno task test:alloc`                         | 6 full runs in a row passed after the gates moved to `--no-concurrent-sweeping` (before, the music gates failed about 2 runs in 10 on the retained-heap check)                                                                                                                                                                        |
+| `dotnet pack -c Release -o artifacts/packages` | Passed                                                                                                                                                                                                                                                                                                                                |
+| `deno task template:smoke --mode run`          | Passed in 80 s                                                                                                                                                                                                                                                                                                                        |
+| Browser check                                  | Through `deno task dev`: in `?level=musicBox` the panel's intensity slider at 0.95 brings in all five layers on the bar, `midi.shop-tune` plays from the MIDI select, `stats().music` shows 0 late and 0 missed notes; the demo plays `cozy-village` after Play through `deno task dev:demo`; no console errors                       |
+| `deno task template:smoke --mode aot`          | Not run locally (no Visual Studio C++ tools); left to the CI `template-aot` job                                                                                                                                                                                                                                                       |
+
+The exit criteria map to their tests in §14.1 of the
+[M15 runtime API contract](../architecture/m15-runtime-api.md).
+
+## Open issues
+
+- Nobody has listened to the two Music Styles, the eleven Toy Instruments or the MIDI tunes on real
+  speakers; tests check numbers only (pinned song hashes, the §7.3 rules over 200 seeds, timing).
+  Judging the music by ear against `docs/art-style/audio-style.md` is a manual check.
+- The eager chunks grew to +63.4 kB gzip since M05; the cap went from 61 kB to 64 kB with the
+  reason in `apps/sandbox/check_production_bundle.ts`. What stays eager is the `musicZone`
+  Component, the `midi` loader (bytes only), the facade's music members and the `musicTime`
+  Resource with its events. The next milestone that adds startup code needs a lazy split first.
+- On Quality low (16 note slots) busy MIDI files steal notes often (`stats().music.stolen`); the
+  shop tune stole 61 notes in about 10 s in the browser check.
+- The beat timing is measured on Windows SwiftShader and on the CI runner; Safari, Firefox and
+  mobile timing are untested.
+- `conductor.ts`, `runtime_music.ts`, `music_player.ts` and `audio_facade.ts` are over the
+  ~300-line guideline (DEV-06).
+- `world_edits.e2e.ts` (M13) timed out once after its server restart under the full local e2e run;
+  watch it on CI.
+
 ## Risks / open questions
 
 - Musical quality is subjective: the style rules in `docs/art-style/audio-style.md` are the acceptance test.
