@@ -6,6 +6,9 @@
  * @module
  */
 
+/** The schema's title (a schema annotation for editors, not UI text). */
+const SCHEMA_TITLE = "ToyArtEngine dialogue";
+
 /** A JSON Schema object. */
 type Schema = Record<string, unknown>;
 
@@ -55,7 +58,7 @@ export function dialogueJsonSchema(): Schema {
   return {
     $id: "dialogue.schema.json",
     $schema: "https://json-schema.org/draft/2020-12/schema",
-    title: "ToyArtEngine dialogue",
+    title: SCHEMA_TITLE,
     description:
       "A dialogue (dialogue.*): nodes with String Table keys, choices, conditions on Flags and effects on Flags.",
     type: "object",

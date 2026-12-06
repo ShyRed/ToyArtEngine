@@ -6,6 +6,9 @@
  * @module
  */
 
+/** The schema's title (a schema annotation for editors, not UI text). */
+const SCHEMA_TITLE = "ToyArtEngine World Transformation";
+
 /** A JSON Schema object. */
 type Schema = Record<string, unknown>;
 
@@ -89,7 +92,7 @@ export function transformationJsonSchema(): Schema {
   return {
     $id: "world-transformation.schema.json",
     $schema: "https://json-schema.org/draft/2020-12/schema",
-    title: "ToyArtEngine World Transformation",
+    title: SCHEMA_TITLE,
     description:
       "A World Transformation Event (transformation.*): timed stages of style, music, SFX, particles, Signals and patches.",
     type: "object",
