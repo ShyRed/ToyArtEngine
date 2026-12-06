@@ -57,6 +57,8 @@ export { StateVariableFilter, sweepHz } from "./src/sfx/filters.ts";
 export { ModalVoice } from "./src/sfx/modal.ts";
 export { FmVoice } from "./src/sfx/fm.ts";
 export { KazooVoice } from "./src/sfx/kazoo.ts";
+export type { PluckTuning } from "./src/sfx/pluck.ts";
+export { PLUCK_LOOP_GAIN, pluckTuning, PluckVoice } from "./src/sfx/pluck.ts";
 export type { ResolvedPitch } from "./src/sfx/pitch_curve.ts";
 export { PitchCurve, slideRatio } from "./src/sfx/pitch_curve.ts";
 

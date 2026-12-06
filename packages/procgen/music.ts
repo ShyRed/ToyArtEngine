@@ -2,74 +2,57 @@
  * @toyart/procgen/music: the procedural music sequencer, Music Styles and the Toy Instrument bank
  * (PROC-14, AUD-09; M15 contract §6.1, §7, §8.4), loaded on demand.
  *
- * SEED STUB (M15 contract §15.1): the signatures are final, the bodies are placeholders so the
- * audio streams type-check. Stream A replaces this file and implements every export.
+ * `generateSong(style, seed, overrides)` turns a Music Style into a playable Music Score with six
+ * Music Layers; `hashSongNotes` fingerprints its notes; `musicAreaSeed` names the seed of a Game
+ * World area. The entry also validates Music Styles, Toy Instruments and Music Scores (TAE7960–7962),
+ * ships the two Music Styles and eleven Toy Instruments, maps General MIDI programs and percussion
+ * keys to them, and exports the theory helpers (scales, note numbers, roman-numeral chords).
+ *
+ * Pure, DOM-free and worker-safe: it imports only core's seed, PRNG and error helpers by file and
+ * the SFX types and checks. Eager modules never import it statically (the audio runtime loads it
+ * with `import()`).
  *
  * @module
  */
 
-import type {
-  DrumPiece,
-  MusicLayerName,
-  MusicScore,
-  MusicSong,
-  MusicStyle,
-  SongOverrides,
-  ToyInstrument,
-} from "./src/music/music_types.ts";
-
 export type * from "./src/music/music_types.ts";
 
-/** Default intensity thresholds of the six standard Music Layers (§3.3). */
-export const DEFAULT_LAYER_THRESHOLDS: Readonly<Record<MusicLayerName, number | null>> = Object
-  .freeze({ base: 0, rhythm: 0.2, melody: 0.4, sparkle: 0.6, tension: 0.8, world: null });
+// The sequencer (§7.2, §7.3).
+export { generateSong } from "./src/music/generate_song.ts";
+export { hashSongNotes } from "./src/music/song_hash.ts";
+export { musicAreaSeed, songPartSeed } from "./src/music/music_seeds.ts";
 
-/** Generates a song; pure and deterministic. Seed stub: throws. */
-export function generateSong(
-  _style: MusicStyle,
-  _seed: number,
-  _overrides?: SongOverrides,
-): MusicSong {
-  throw new Error("generateSong: not implemented yet (M15 stream A)");
-}
+// Validation (TAE7960–7962) and the errors.
+export { validateMusicStyle } from "./src/music/style_check.ts";
+export { validateToyInstrument } from "./src/music/instrument_check.ts";
+export { validateMusicScore } from "./src/music/score_check.ts";
+export { musicErrors } from "./src/music/music_errors.ts";
 
-/** FNV-1a over the canonical note list. Seed stub: throws. */
-export function hashSongNotes(_score: MusicScore): string {
-  throw new Error("hashSongNotes: not implemented yet (M15 stream A)");
-}
+// Shipped data (§6.1, §7.4) and constants (§3.3).
+export { SHIPPED_MUSIC_STYLES } from "./src/music/shipped_styles.ts";
+export { DRUM_PIECES, TOY_INSTRUMENTS } from "./src/music/toy_instruments.ts";
+export {
+  DEFAULT_LAYER_THRESHOLDS,
+  MUSIC_MAX_NOTES_PER_SECTION,
+  STANDARD_LAYERS,
+} from "./src/music/music_constants.ts";
 
-/** The seed of a Game World area. Seed stub: returns 0. */
-export function musicAreaSeed(_worldSeed: number, _area: string): number {
-  return 0;
-}
+// General MIDI (§8.4).
+export { GM_DRUM_KEYS, gmDrumPiece, gmProgramInstrument } from "./src/music/gm_map.ts";
 
-/** Validates a Music Style (TAE7960). Seed stub: passes the value through. */
-export function validateMusicStyle(value: unknown): MusicStyle {
-  return value as MusicStyle;
-}
-
-/** Validates a Toy Instrument (TAE7961). Seed stub: passes the value through. */
-export function validateToyInstrument(value: unknown): ToyInstrument {
-  return value as ToyInstrument;
-}
-
-/** Validates a Music Score (TAE7962). Seed stub: passes the value through. */
-export function validateMusicScore(value: unknown): MusicScore {
-  return value as MusicScore;
-}
-
-/** Shipped Music Styles. Seed stub: empty. */
-export const SHIPPED_MUSIC_STYLES: Readonly<Record<string, MusicStyle>> = Object.freeze({});
-
-/** Shipped Toy Instruments. Seed stub: empty. */
-export const TOY_INSTRUMENTS: Readonly<Record<string, ToyInstrument>> = Object.freeze({});
-
-/** General MIDI program → Toy Instrument name. Seed stub: always "pluck". */
-export function gmProgramInstrument(_program: number): string {
-  return "pluck";
-}
-
-/** General MIDI percussion key → drum piece. Seed stub: always "shaker". */
-export function gmDrumPiece(_key: number): DrumPiece {
-  return "shaker";
-}
+// Theory (§7.2).
+export type { Chord } from "./src/music/theory.ts";
+export {
+  chordNotes,
+  chordOf,
+  foldIntoRange,
+  isChordTone,
+  NOTE_NAMES,
+  noteHz,
+  noteNumber,
+  parseChord,
+  PITCH_CLASSES,
+  SCALE_NAMES,
+  scaleNotes,
+  SCALES,
+} from "./src/music/theory.ts";
