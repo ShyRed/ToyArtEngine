@@ -5,6 +5,7 @@
     ".": "./mod.ts",
     "./generators": "./generators.ts",
     "./sfx": "./sfx.ts",
+    "./music": "./music.ts",
     "./worker": "./worker.ts"
   }
 }

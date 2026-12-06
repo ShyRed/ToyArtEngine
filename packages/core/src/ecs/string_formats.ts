@@ -27,6 +27,7 @@ const PREFIX_OF_TYPE: Readonly<Record<string, string>> = {
   dataTable: "table",
   recipe: "recipe",
   audio: "audio",
+  midi: "midi",
 };
 
 /**

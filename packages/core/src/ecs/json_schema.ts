@@ -31,6 +31,7 @@ const ASSET_PREFIXES: Readonly<Record<string, string>> = {
   dataTable: "table",
   recipe: "recipe",
   audio: "audio",
+  midi: "midi",
 };
 const STABLE_ID = `(?!root(/|$))${STABLE_ID_SEGMENT}(/${STABLE_ID_SEGMENT})*`;
 /**
