@@ -302,6 +302,14 @@
       "idPrefix": "mesh"
     },
     {
+      "type": "midi",
+      "extensions": [
+        ".mid",
+        ".midi"
+      ],
+      "idPrefix": "midi"
+    },
+    {
       "type": "prefab",
       "extensions": [
         ".prefab.json"
@@ -680,6 +688,18 @@
     {
       "authored": true,
       "behavior": false,
+      "doc": "An area with its own music: a style area, a MIDI tune, a track or a score, and an intensity.",
+      "formerNames": [],
+      "name": "musicZone",
+      "persist": true,
+      "plugin": "audio",
+      "schema": "components/musicZone.schema.json",
+      "version": 1,
+      "visual": false
+    },
+    {
+      "authored": true,
+      "behavior": false,
       "doc": "Human-readable label.",
       "formerNames": [],
       "name": "name",
@@ -989,11 +1009,12 @@
     },
     {
       "type": "assetManifest",
-      "formatVersion": 2,
+      "formatVersion": 3,
       "assetType": null,
       "fileSuffix": "assets.manifest.json",
       "migrations": [
-        "Asset Manifest v2 adds audio Assets (alternates, audio meta, import.audio); entries unchanged"
+        "Asset Manifest v2 adds audio Assets (alternates, audio meta, import.audio); entries unchanged",
+        "Asset Manifest v3 adds midi Assets (Standard MIDI Files); entries unchanged"
       ],
       "schema": "asset-manifest.schema.json"
     },
@@ -1917,6 +1938,12 @@
       "title": "Invalid audio import settings"
     },
     {
+      "code": "TAE7115",
+      "level": "error",
+      "package": "assets",
+      "title": "Unreadable or unsupported MIDI file"
+    },
+    {
       "code": "TAE7201",
       "level": "error",
       "package": "assets",
@@ -2239,6 +2266,24 @@
       "level": "error",
       "package": "procgen",
       "title": "Invalid SFX Preset"
+    },
+    {
+      "code": "TAE7960",
+      "level": "error",
+      "package": "procgen",
+      "title": "Invalid Music Style"
+    },
+    {
+      "code": "TAE7961",
+      "level": "error",
+      "package": "procgen",
+      "title": "Invalid Toy Instrument"
+    },
+    {
+      "code": "TAE7962",
+      "level": "error",
+      "package": "procgen",
+      "title": "Invalid Music Score"
     },
     {
       "code": "TAE8001",
@@ -2803,6 +2848,30 @@
       "level": "warn",
       "package": "audio",
       "title": "Invalid audio option"
+    },
+    {
+      "code": "TAE9810",
+      "level": "warn",
+      "package": "audio",
+      "title": "Unknown Music Style, score, section or Toy Instrument"
+    },
+    {
+      "code": "TAE9811",
+      "level": "error",
+      "package": "audio",
+      "title": "Invalid MIDI file"
+    },
+    {
+      "code": "TAE9812",
+      "level": "warn",
+      "package": "audio",
+      "title": "Stem shorter than its Music Section"
+    },
+    {
+      "code": "TAE9813",
+      "level": "error",
+      "package": "audio",
+      "title": "Not a MIDI Asset"
     }
   ],
   "events": [

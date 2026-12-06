@@ -14,7 +14,7 @@
       "const": "assetManifest"
     },
     "formatVersion": {
-      "const": 2
+      "const": 3
     },
     "assets": {
       "type": "object",
@@ -32,7 +32,8 @@
               "data",
               "dataTable",
               "recipe",
-              "audio"
+              "audio",
+              "midi"
             ]
           },
           "aliases": {
@@ -41,7 +42,7 @@
             "items": {
               "type": "string",
               "maxLength": 96,
-              "pattern": "^(|(mesh|texture|level|prefab|anim|data|table|recipe|audio)\\.[a-z0-9]+(-[a-z0-9]+)*)$"
+              "pattern": "^(|(mesh|texture|level|prefab|anim|data|table|recipe|audio|midi)\\.[a-z0-9]+(-[a-z0-9]+)*)$"
             },
             "maxItems": 10000
           },
@@ -91,7 +92,7 @@
             "items": {
               "type": "string",
               "maxLength": 96,
-              "pattern": "^(|(mesh|texture|level|prefab|anim|data|table|recipe|audio)\\.[a-z0-9]+(-[a-z0-9]+)*)$"
+              "pattern": "^(|(mesh|texture|level|prefab|anim|data|table|recipe|audio|midi)\\.[a-z0-9]+(-[a-z0-9]+)*)$"
             },
             "maxItems": 10000
           },
@@ -246,7 +247,7 @@
             "items": {
               "type": "string",
               "maxLength": 96,
-              "pattern": "^(|(mesh|texture|level|prefab|anim|data|table|recipe|audio)\\.[a-z0-9]+(-[a-z0-9]+)*)$"
+              "pattern": "^(|(mesh|texture|level|prefab|anim|data|table|recipe|audio|midi)\\.[a-z0-9]+(-[a-z0-9]+)*)$"
             },
             "maxItems": 10000
           },
@@ -461,7 +462,7 @@
       },
       "description": "Asset ID -> entry, sorted by Asset ID.",
       "propertyNames": {
-        "pattern": "^(mesh|texture|level|prefab|anim|data|table|recipe|audio)\\.[a-z0-9]+(-[a-z0-9]+)*$"
+        "pattern": "^(mesh|texture|level|prefab|anim|data|table|recipe|audio|midi)\\.[a-z0-9]+(-[a-z0-9]+)*$"
       }
     },
     "importer": {
