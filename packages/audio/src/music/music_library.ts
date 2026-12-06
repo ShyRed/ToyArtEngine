@@ -19,6 +19,7 @@ import type {
   SongOverrides,
   ToyInstrument,
 } from "@toyart/procgen";
+import { logCaught } from "../log_caught.ts";
 
 /** The lazy module's surface the runtime uses (`@toyart/procgen/music`). */
 export type ProcgenMusicModule = Pick<
@@ -149,7 +150,7 @@ export class MusicLibrary {
           map.set(name, validate(value));
         } catch (error) {
           map.delete(name);
-          this.#log.error(error instanceof Error ? error.message : String(error));
+          logCaught(this.#log, error);
         }
       }
     };

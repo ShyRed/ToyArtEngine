@@ -26,6 +26,7 @@ import { audioErrors } from "../audio_errors.ts";
 import type { SoundRef } from "../audio_types.ts";
 import type { AudioRuntimeHandle } from "../runtime/runtime_handle.ts";
 import { parseSoundRef } from "../sound_ref.ts";
+import { logCaught } from "../log_caught.ts";
 
 /** The latest music request made before the runtime. */
 type PendingMusic =
@@ -237,7 +238,7 @@ export class FacadeMusic implements MusicApi {
     try {
       action();
     } catch (error) {
-      this.#setup.log.error(error instanceof Error ? error.message : String(error));
+      logCaught(this.#setup.log, error);
     }
   }
 

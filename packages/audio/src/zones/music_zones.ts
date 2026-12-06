@@ -18,6 +18,7 @@ import type { MusicZone } from "../components/music_zone.ts";
 import type { MusicZoneTarget } from "../runtime/runtime_types.ts";
 import type { TransformData } from "../sources/component_reads.ts";
 import { writeZoneDepth } from "./zone_eval.ts";
+import { logCaught } from "../log_caught.ts";
 
 /** `musicZone` fields. */
 export type MusicZoneData = ComponentData<typeof MusicZone>;
@@ -132,7 +133,7 @@ export class MusicZones {
     try {
       action();
     } catch (error) {
-      this.#log.error(error instanceof Error ? error.message : String(error));
+      logCaught(this.#log, error);
     }
   }
 

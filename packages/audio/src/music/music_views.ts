@@ -79,9 +79,9 @@ export function createZoneTarget(source: ZoneTargetSource): MusicZoneTarget {
   };
 }
 
-/** The Audio Feel's `musicStyle` (read structurally: the runtime's feel type lists only M14's). */
+/** The Audio Feel's `musicStyle`; null when the feel names none. */
 export function feelStyle(feel: ResolvedAudioFeel): string | null {
-  const style = (feel as { readonly musicStyle?: unknown }).musicStyle;
+  const style = feel.musicStyle;
   return typeof style === "string" && style !== "" ? style : null;
 }
 

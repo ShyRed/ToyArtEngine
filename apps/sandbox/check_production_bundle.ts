@@ -29,7 +29,7 @@
  *
  * It also reports the gzip size of the eager chunks and their growth over the M05 builds; growth
  * above the M06 budget (8 kB, for `@toyart/net` and its engine glue) is a warning, growth above the
- * cap ({@link ENTRY_GROWTH_CAP_BYTES}, 61 kB since M14) fails the check (M06 contract §16.4).
+ * cap ({@link ENTRY_GROWTH_CAP_BYTES}, 64 kB since M15) fails the check (M06 contract §16.4).
  *
  * Run it right after `deno task build`; `deno task e2e` rebuilds both `dist` folders with
  * automation on, so running this after the e2e build fails on purpose.
@@ -286,8 +286,16 @@ export const ENTRY_GROWTH_BUDGET_BYTES = 8_000;
  * `audio_lazy.ts`; the importer's audio error texts (TAE7111..7114) never ship, the `audio.*`
  * console commands are dev-only, and the AudioWorklet processor is a separate asset. The first
  * M14 cap was 65 kB; growth was 61.8 kB and 60.5 kB before that glue and those error texts moved.
+ * M15 raised it to 64 kB for music (M15 contract §2.3): the `musicZone` Component, the `midi`
+ * Asset loader (bytes only) and the `midi` type in the manifest rules and Asset ID pattern, the
+ * facade's music members with their pending request, intensity, overrides, definitions and clock
+ * listeners, and the eager music error texts (TAE9810, 9812, 9813), measured at 61.6 kB growth for
+ * the sandbox and 59.9 kB for the demo before the engine's `musicTime` Resource and the
+ * `musicBeat`/`musicSection` events (about 1 kB more). The sequencer, styles, Toy Instruments,
+ * note bank, scheduler, Music Clock, MIDI parser (TAE9811) and Music Zone evaluation stay behind
+ * the `import()` of `audio_lazy.ts`.
  */
-export const ENTRY_GROWTH_CAP_BYTES = 61_000;
+export const ENTRY_GROWTH_CAP_BYTES = 64_000;
 
 /** A problem when the eager chunks of `app` grew more than the cap since M05; null otherwise. */
 export function growthProblem(app: string, eagerGzip: number): string | null {

@@ -11,10 +11,15 @@ import type { Logger } from "@toyart/core";
 import type { MusicScore } from "@toyart/procgen";
 import type { MidiScoreOptions, MidiSong } from "../midi/midi_types.ts";
 import type { AudioClipHandle, AudioClipSource } from "../runtime/runtime_handle.ts";
+import { logCaught } from "../log_caught.ts";
 
 /** The MIDI parser and converter (the seeded `src/midi` functions; injectable for tests). */
 export interface MidiParsers {
-  parseMidi(bytes: Uint8Array): MidiSong;
+  /** `source` names the file in TAE9811; `log` receives the parser's debug notes. */
+  parseMidi(
+    bytes: Uint8Array,
+    options?: { readonly source?: string; readonly log?: Logger },
+  ): MidiSong;
   midiToScore(song: MidiSong, options?: MidiScoreOptions): MusicScore;
 }
 
@@ -38,7 +43,7 @@ export class MidiScores {
     if (song === undefined) {
       const bytes = await this.#bytes(id);
       if (bytes === null) return null;
-      const parsed = this.#parse(bytes);
+      const parsed = this.#parse(bytes, id);
       if (parsed === null) return null;
       song = parsed;
       this.#songs.set(id, song);
@@ -48,7 +53,7 @@ export class MidiScores {
 
   /** The score of MIDI file bytes (name `midi` unless given); null when they do not parse. */
   fromBytes(bytes: Uint8Array, options: MidiScoreOptions = {}): MusicScore | null {
-    const song = this.#parse(bytes);
+    const song = this.#parse(bytes, "MIDI bytes");
     return song === null ? null : this.#score(song, { ...options, name: options.name ?? "midi" });
   }
 
@@ -75,11 +80,11 @@ export class MidiScores {
     }
   }
 
-  #parse(bytes: Uint8Array): MidiSong | null {
+  #parse(bytes: Uint8Array, source: string): MidiSong | null {
     try {
-      return this.#parsers.parseMidi(bytes);
+      return this.#parsers.parseMidi(bytes, { source, log: this.#log });
     } catch (error) {
-      this.#log.error(error instanceof Error ? error.message : String(error));
+      logCaught(this.#log, error);
       return null;
     }
   }
@@ -88,7 +93,7 @@ export class MidiScores {
     try {
       return this.#parsers.midiToScore(song, options);
     } catch (error) {
-      this.#log.error(error instanceof Error ? error.message : String(error));
+      logCaught(this.#log, error);
       return null;
     }
   }

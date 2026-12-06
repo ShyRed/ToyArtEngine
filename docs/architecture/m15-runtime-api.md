@@ -222,6 +222,30 @@ docs/music.md                      the guide
 
 Files over ~300 lines are split (DEV-06). Every public symbol has a doc comment.
 
+### 2.5 Implementation notes
+
+- Implementation note (B1): the music runtime is split into more files than §2.4 lists, to stay near
+  300 lines: `music_time_writer.ts` (the `MusicTime` writer; `music_time.ts` keeps the seeded type),
+  `music_timeline.ts`, `heard_time.ts`, `gain_fader.ts`, `stem_bank.ts`, `score_run.ts`,
+  `score_starts.ts`, `music_library.ts`, `midi_scores.ts`, `music_requests.ts`, `music_timers.ts`,
+  `music_views.ts` and `runtime_music.ts`; `conductor.ts`, `runtime_music.ts` and `music_player.ts`
+  are still about 360–410 lines.
+- Implementation note (B1): `FacadeMusic` lives in a new file `src/lifecycle/facade_music.ts`;
+  `facade_parts.ts` keeps only the sfx and synth members.
+- Implementation note (A): the sequencer is split into more files than §2.4 lists (`base_layer.ts`,
+  `melody_walk.ts`, `motif_placement.ts`, `rhythm.ts`, `rhythm_layer.ts`, `upper_layers.ts`,
+  `variation.ts`, `song_parts.ts`, `interval_shares.ts`, `music_checks.ts`, `music_constants.ts`),
+  and `DRUM_PIECES` is defined in `instrument_check.ts` and re-exported from `music.ts`.
+- Implementation note (Integration): `@toyart/audio/runtime` imports `@toyart/procgen/music`
+  statically (`midi_score.ts` needs `gmProgramInstrument`), so the sequencer arrives in the
+  runtime's lazy chunk rather than in a chunk of its own; the engine still reaches neither module
+  statically, and `layering_test.ts` now lists `packages/procgen/music.ts` and
+  `packages/audio/src/midi/midi_parse.ts` among the lazy audio modules.
+- Implementation note (Integration, §2.3): the measured eager growth after the four streams was 61.6
+  kB (sandbox) and 59.9 kB (demo) over M05, about 2.5 kB more than M14, so `ENTRY_GROWTH_CAP_BYTES`
+  was raised once, to 64 kB, leaving room for stream D's `musicTime` Resource and events; nothing
+  lazy (sequencer, MIDI parser, TAE9811 text) is in an eager chunk.
+
 ---
 
 ## 3. Music Scores (AUD-06)
@@ -312,6 +336,12 @@ The sequencer emits the six layers of [audio-style.md](../art-style/audio-style.
 with these default thresholds (a style may change them, §7.1): `base` 0, `rhythm` 0.2, `melody`
 0.4, `sparkle` 0.6, `tension` 0.8, `world` null (`DEFAULT_LAYER_THRESHOLDS`). Games may name any
 layers in their own scores.
+
+### 3.4 Implementation notes
+
+- Implementation note (A): `MUSIC_MAX_NOTES_PER_SECTION` (8192) is defined twice, in
+  `@toyart/audio`'s constants and in procgen's `music_constants.ts`, because procgen cannot import
+  `@toyart/audio`.
 
 ---
 
@@ -443,6 +473,22 @@ export interface MusicClockApi {
 - The event object is reused between calls; listeners copy what they keep.
 - Timers are cleared while the clock is not running (stopped, suspended, hidden).
 
+### 4.5 Implementation notes
+
+- Implementation note (B1): the runtime handle gains `readMusicTime(target)` (writes the snapshot in
+  place), `nextMusicBeatAfter(afterS, out)` (writes the next beat into a reused `TimelineBeat`) and
+  `musicHeardTime()` for the engine's `audio.musicTime` System; the contract names no handle API for
+  it.
+- Implementation note (B1): `writeMusicTime(target, clock, section, input)` takes the heard time and
+  the intensity in a reused `MusicTimeInput` record instead of number arguments, because fractional
+  arguments to a call V8 does not inline allocate in the PERF-05 gate.
+- Implementation note (B1): the PERF-05 gate covers `clock.running`, `readMusicTime`, the next-beat
+  lookup, a scheduler pass with nothing due and `LayerPlan.apply`, each separately; it does not gate
+  the `clock.beat` getter, whose fresh fractional return value boxes in a caller that does not
+  inline it (the engine reads the beat through `readMusicTime`).
+- Implementation note (B1): in `MusicClock` a tempo change at beat 0 or earlier replaces the base
+  bpm instead of adding a segment.
+
 ---
 
 ## 5. Adaptive layers and sections (AUD-06)
@@ -511,6 +557,12 @@ export function planLayers(
 The layer plan, the boundaries and the fades are computed once per score and drive one gain node
 per layer, whatever the layer's content. A test runs the same intensity script on a stems score and
 a notes score with equal tempo and layers and compares the recorded gain timelines (§14.1).
+
+### 5.6 Implementation notes
+
+- Implementation note (B1): a layer fade that interrupts a running fade (an override mid-fade)
+  cancels and holds the running one and starts 1 ms later, so the two Web Audio value curves never
+  overlap.
 
 ---
 
@@ -621,6 +673,18 @@ The 16 shipped SFX Preset hashes stay unchanged, and the worklet bundle is regen
 - Notes of a layer that is off (and not fading out) are skipped, not scheduled. A layer turning on
   at a boundary schedules its notes from that boundary.
 - Sustain instruments stop at `min(length, 2 s)` with `releaseMs`; other instruments ring out.
+
+### 6.5 Implementation notes
+
+- Implementation note (B1): a note slot stolen across layers is reconnected to its new layer, so the
+  old note is cut at once rather than faded over the 10 ms steal fade.
+- Implementation note (B1): the runtime's note renderer is its own `SfxRenderer`, created lazily on
+  the first Pitch Zone render, separate from the sound sources' renderer (sharing one would have
+  changed `src/sources`).
+- Implementation note (Integration): the note bank reads instruments through
+  `MusicLibrary.instrument`, Game instruments first, then `TOY_INSTRUMENTS` of the lazily loaded
+  `@toyart/procgen/music`; `music_integration_test.ts` checks that a shipped style's Pitch Zones
+  render only shipped presets, at 24 kHz.
 
 ---
 
@@ -756,6 +820,20 @@ export function gmDrumPiece(key: number): DrumPiece;
 Both: keys C, F, G, D, Bb; form A, A2, B, A; 8-bar sections; humanize 8 ms and 0.1; melody
 0.7 / 0.25 / 0.05, range 17, `cozy-village` lead 60–84, `bouncy-meadow` 64–88.
 
+### 7.5 Implementation notes
+
+- Implementation note (A, §7.3 Harmony): a varied section such as `A2` plays the progression of the
+  section it varies; every distinct base section name still draws its own progression.
+- Implementation note (A, §7.3 Motif): the inverted variation is used only on 7-note scales, and
+  displacement by half a bar only when `beatsPerBar` is even.
+- Implementation note (A, §7.1): `validateMusicStyle` limits `melody.rangeSemitones` to 12..17 and
+  requires `melody.high − melody.low ≥ 12`.
+- Implementation note (A, §7.2): `songPartSeed` and the theory helpers `parseChord`, `chordOf`,
+  `chordNotes`, `scaleNotes`, `noteHz` and `foldIntoRange` are exported in addition to the listed
+  API.
+- Implementation note (A, §7.3 Melody): the syncopation share is measured on walk bars only, because
+  bars that state a displaced Motif lower it.
+
 ---
 
 ## 8. MIDI: the `midi` Asset type, the parser and General MIDI (AST-06, AUD-09)
@@ -859,6 +937,36 @@ all 128 entries.
 `gmDrumPiece(key)`: 35, 36 → `kick`; 38, 40 → `snare`; 37, 39 → `clap`; 42, 44, 46, 54, 69, 70 →
 `shaker`; 41, 43, 45, 47 → `tomLow`; 48, 50 → `tomHigh`; 76, 77, 75 → `woodblock`; 49, 51, 52, 53,
 55, 57, 59, 80, 81 → `triangle`; any other key → `shaker`. Table test over 27–87.
+
+### 8.5 Implementation notes
+
+- Implementation note (B2): `parseMidi` takes an optional second argument `{ source?, log? }`:
+  `source` names the file in TAE9811 (default "MIDI file"; the runtime passes the Asset ID) and
+  `log` receives the debug note about ignored later time signatures.
+- Implementation note (B2): `MidiSong.beatsPerBar` counts quarter notes per bar (numerator × 4 /
+  2^denominator, rounded, kept within 1..12), because `midiToScore` counts beats as `tick / ppq`;
+  3/4 and 6/8 both give 3.
+- Implementation note (B2): a file longer than one Music Section allows (256 bars or 8192 notes)
+  continues in sections `main2`, `main3`, ... chained by `next`, since `MIDI_MAX_NOTES` (20 000)
+  exceeds the per-section cap of §3.2; normal files still give one `main`.
+- Implementation note (B2): `midiToScore` clamps tempos into the score range 20..300 BPM and gives
+  zero-length notes a length of one tick, so the score passes §3.2.
+- Implementation note (C): `packages/core` (`string_formats.ts`, `json_schema.ts`) and the TAE7002
+  text lacked the `midi` prefix after the seeds; all now include it, which changed the generated
+  JSON Schemas.
+- Implementation note (C): besides the listed header checks, the importer rejects a header declaring
+  zero tracks, a division of 0, a truncated chunk and files over 1 MiB, all with TAE7115.
+- Implementation note (C): `IMPORTER_VERSION` stays 3 because no import output changes; only the
+  manifest `formatVersion` moves to 3. The v2 fixture is
+  `packages/assets/testdata/asset-manifest-v2.assets.manifest.json`.
+- Implementation note (C): moving the manifest to format v3 needed one-line `formatVersion: 2` → `3`
+  edits in manifest literals outside `packages/assets` and `tools/assets` (engine, render, world and
+  ui test support), as M14 did for v1 → v2; the integration did the same in `tools/schemas_test.ts`.
+- Implementation note (Integration): the engine registers `createMidiLoader()` next to the `audio`
+  loader (`registerAudioLoaders` in `packages/engine/src/audio/audio_wiring.ts`, renamed from
+  `registerAudioLoader`); a Game's own `midi` loader wins (TAE7006 is swallowed as for `audio`).
+- Implementation note (Integration): the C# server's Asset ID pattern (`DocumentIds.AssetIdPattern`)
+  gains the `midi` prefix, which `DocumentIdsTests` requires to mirror the TypeScript pattern.
 
 ---
 
@@ -970,6 +1078,20 @@ The M14 `MusicPlayer` keeps tracks; a new `Conductor` plays scores; the runtime'
 source gain each so a crossfade between a track and a score is two curves. The Music Clock follows
 whichever is current.
 
+### 9.4 Implementation notes
+
+- Implementation note (B1): Game styles, instruments and scores defined before
+  `@toyart/procgen/music` loads are kept and validated when it arrives; invalid ones are logged and
+  dropped, so TAE7960–7962 are then reported asynchronously instead of thrown.
+- Implementation note (Integration): music request failures (a style that does not validate, a MIDI
+  file that does not parse, a failing Music Zone call) log the `ToyArtError` itself
+  (`src/log_caught.ts`) instead of its message, so the TAE code reaches `captureLogs` and the dev
+  overlay.
+- Implementation note (Integration): B1 tested `playMidi` only with injected parsers and B2 tested
+  Music Zones with a fake target; `src/music/music_integration_test.ts` now plays a shipped style
+  through the real sequencer and conductor, a `midi` Asset end to end through the `midi` loader,
+  `parseMidi`, `midiToScore` and the GM mapping, and a Music Zone through the real sound sources.
+
 ---
 
 ## 10. Music Zones
@@ -1003,6 +1125,12 @@ export const MusicZone = defineComponent("musicZone", {
 - Calls through the API while inside a zone take effect at once; the zone acts again only when
   the current zone changes ("last change wins").
 - Zones evaluate nothing and allocate nothing while no `musicZone` exists.
+
+### 10.1 Implementation notes
+
+- Implementation note (B2): `priority` uses `field.integer` (core has no `field.int`); the `music`
+  field's doc avoids the word "Asset", because the field also holds style ids and score names and
+  the asset-field scan would otherwise demand a `field.assetId`.
 
 ---
 
@@ -1072,6 +1200,18 @@ The facade-side ring buffers are created by the lazy entry on first use (M14 §2
 `music.style <id> [area]`, `music.intensity <0..1>`, `music.section <name>`,
 `music.layer <name> <on|off|auto>`, `music.midi <midi.id>`, `music.stop`, `music.stats`.
 
+### 11.5 Implementation notes
+
+- Implementation note (Integration): `ResolvedAudioFeel` gains an optional `musicStyle`, which the
+  runtime reads for `playStyle()` with no style (B1 had read it structurally); the engine's Audio
+  Feel glue now also forwards a feel whose only change is `musicStyle`.
+- Implementation note (Integration): `builtin_flags_test.ts` gains `musicZone` (authored, persisted,
+  not visual), and `packages/audio/src/zones/music_zones_alloc_test.ts` joins `test:alloc` as its
+  own file next to `music_alloc_test.ts`.
+- Implementation note (Integration): the rest of §11 (the `musicTime` Resource, the
+  `musicBeat`/`musicSection` events and the `audio.musicTime` System over the handle methods of
+  §4.5, the options, automation and console) is left to stream D.
+
 ---
 
 ## 12. Sandbox music box, demo, template
@@ -1124,6 +1264,13 @@ TAE9812 and TAE9813 are in the eager audio catalog (`audio_errors.ts`); TAE9811 
 catalog (`audio_runtime_errors.ts`); TAE7960–7962 in `procgen/src/music/music_errors.ts`
 (re-exported by `procgen_errors.ts` like TAE7950); TAE7115 in
 `packages/assets/src/audio_import_errors.ts`. `docs/errors.md` gains each heading.
+
+### 13.1 Implementation notes
+
+- Implementation note (C, B2, Integration): stream C added the TAE7115 heading and the `TAE711[1-5]`
+  prefix in `errors_catalog_test.ts`; B2 added the TAE7960–7962 and TAE9810–9813 headings; the
+  integration kept C's factory (`audioImportErrors.unreadableMidiFile`) and B2's Fix line in the
+  TAE7115 entry.
 
 ---
 

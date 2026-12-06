@@ -32,6 +32,8 @@ export interface ResolvedAudioFeel {
     /** Sound Reference per SFX role (`feel.<role>`). */
     readonly roles: Readonly<Record<string, string>>;
   };
+  /** Music Style id `playStyle()` uses by default (M15 §11.2); optional for M14-shaped feels. */
+  readonly musicStyle?: string;
 }
 
 /** The mixer surface the sound sources use. */

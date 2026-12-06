@@ -8,7 +8,7 @@
 
 import { assert, assertAlmostEquals, assertEquals, assertThrows } from "@std/assert";
 import { captureLogs, isToyArtError, type Vec3 } from "@toyart/core";
-import { type AudioResource, createAudioLoader } from "@toyart/audio";
+import { type AudioResource, createAudioLoader, createMidiLoader } from "@toyart/audio";
 import * as runtimeModule from "@toyart/audio/runtime";
 import { createFakeLifecycleEnvironment } from "@toyart/audio/testing";
 import { createGame } from "../create_game.ts";
@@ -41,11 +41,13 @@ Deno.test("a headless Game has game.audio: unavailable, play returns 0", () => {
   }
 });
 
-Deno.test("every Game registers the audio loader (Levels with audio Assets load headless)", () => {
+Deno.test("every Game registers the audio and midi loaders (Levels with their Assets load headless)", () => {
   const game = createGame({ headless: true });
   try {
     const error = assertThrows(() => game.assets.registerLoader(createAudioLoader()));
     assert(isToyArtError(error, "TAE7006"), "an audio loader is already registered");
+    const midi = assertThrows(() => game.assets.registerLoader(createMidiLoader()));
+    assert(isToyArtError(midi, "TAE7006"), "a midi loader is already registered");
   } finally {
     game.stop();
   }

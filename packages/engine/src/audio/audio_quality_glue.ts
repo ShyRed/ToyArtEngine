@@ -146,9 +146,9 @@ export class FeelGlue {
   }
 }
 
-/** True when the Audio Feel fields outside the Style Vector (listener, roles) are equal. */
+/** True when the Audio Feel fields outside the Style Vector (listener, musicStyle, roles) are equal. */
 function sameDiscreteFeel(a: ResolvedAudioFeel, b: ResolvedAudioFeel): boolean {
-  if (a.listener !== b.listener) return false;
+  if (a.listener !== b.listener || a.musicStyle !== b.musicStyle) return false;
   const rolesA = a.sfx.roles;
   const rolesB = b.sfx.roles;
   const keysA = Object.keys(rolesA);

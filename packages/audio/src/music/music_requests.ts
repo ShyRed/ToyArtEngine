@@ -19,6 +19,7 @@ import { audioErrors } from "../audio_errors.ts";
 import type { SoundRef } from "../audio_types.ts";
 import type { MidiScores } from "./midi_scores.ts";
 import type { MusicLibrary } from "./music_library.ts";
+import { logCaught } from "../log_caught.ts";
 
 /** The style `playStyle()` uses when neither the call nor the Audio Feel names one. */
 export const DEFAULT_MUSIC_STYLE = "cozy-village";
@@ -113,7 +114,7 @@ export class ScoreResolver {
     try {
       return { score: library.validateScore(score), continuation: false };
     } catch (error) {
-      log.error(error instanceof Error ? error.message : String(error));
+      logCaught(log, error);
       return null;
     }
   }
@@ -141,7 +142,7 @@ export class ScoreResolver {
         library.musicAreaSeed(options.worldSeed ?? 0, options.area ?? "default");
       return { score: library.generateSong(style, seed, overrides), continuation };
     } catch (error) {
-      log.error(error instanceof Error ? error.message : String(error));
+      logCaught(log, error);
       return null;
     }
   }
