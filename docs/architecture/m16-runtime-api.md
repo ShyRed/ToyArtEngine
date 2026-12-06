@@ -1724,6 +1724,21 @@ Each starter's tests (its own, run by template smoke):
   refused without permission (`EditPermission: None`) and charges the cost; `RingBell` sends
   `WorldTransformationStarted` to both Players in the same Tick.
 
+- Implementation note (sidescroller): a Level portal is a local Level switch in a Room (M10 D1
+  note), so the starter's `client/src/room_portals.ts` turns `levelPortal.enabled` off while a Room
+  is joined and calls `game.room.changeLevel(portal.level)` when the local Player enters one.
+  `AddToyGameRules` sets `ToyArt:Realtime:LevelChange` to `AnyPlayer` unless the configuration sets
+  it, so whoever reaches the portal moves the Room. `LevelComplete { completed, next }` (Game event
+  10200) is sent by an `IRoomHooks.OnLevelStartedAsync` (`LevelCompleteHooks.cs`) when a Room starts
+  a Level other than the one it played last; the Room's first Level sends nothing. The enemies are
+  ladybugs (`prefab.ladybug`, a 0.6 m Character Controller on layer `npc`), the nest is a `spawner`
+  on Meadow 2 (`maxAlive` 2, `total` 6). The default Screens are installed with `mainMenu: false`
+  (the Game auto-joins a Room and plays at once) from `connectOnline`, which the shared `main.ts`
+  calls with the Game handle. Extra tests beyond the list: the Room portal (TS), the nest spawning
+  two delegated ladybugs (C#) and `LevelCompleteHooks` against a stand-in `IGameRoom` (C#):
+  `RoomFixture`'s fake clients never answer `LevelChange` with `LevelReady`, so a Level change in
+  the fixture never reaches `LevelStart` and the hook cannot be driven through a Room there.
+
 ### 20.3 Template smoke and CI
 
 - `deno task template:smoke --template <shortName>` (default `toyart-game`): the game name is

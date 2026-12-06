@@ -1,30 +1,26 @@
 /**
- * Plugin "game": the Game's own Components, Resources and Systems. The Project Definition
- * (`toyart.project.ts`) passes it to the Game, so the page, headless tests and the content tools
- * all know the `marble`, `toyBox` and `toyCar` Components.
+ * Plugin "game": the Game's own Resources and Systems. Almost everything this side-scroller does
+ * comes from the engine's gameplay kit (`createKitPlugin` in `toyart.project.ts`): coins
+ * (`collectible`), ladybugs (`patrol`, `stompable`, `contactDamage`, `health`), checkpoints and
+ * respawns (`checkpoint`, `respawner`) and the ladybug nest (`spawner`). This Plugin adds only what
+ * is particular to this Game: portals that move the whole Room in multiplayer.
  *
- * Add a gameplay feature by writing its Component, Resource and System (see `marbles.ts`) and
- * listing them here. Gameplay that must be fair across Players (what a Player owns, what is in the
- * world) is decided by the server: declare a Game Action in `../protocol/schema.ts`, run
- * `deno task codegen` and write its Rule Handler in `Server/Rules/`.
+ * Add a gameplay feature by writing its Component, Resource and System and listing them here.
+ * Gameplay that must be fair across Players is decided by the server: declare a Game Action in
+ * `../protocol/schema.ts`, run `deno task codegen` and write its Rule Handler in `Server/Rules/`.
  *
  * @module
  */
 
 import { definePlugin } from "@toyart/engine";
-import { dropMarbles } from "./marble_drops.ts";
-import { collectMarbles, Marble, Marbles } from "./marbles.ts";
 import { Online } from "./online.ts";
-import { Carry, carryToys, ToyBox } from "./toy_boxes.ts";
-import { Bumps, bumpToys } from "./toy_bumps.ts";
-import { roamCars, ToyCar } from "./toy_cars.ts";
+import { RoomPortals, useRoomPortals } from "./room_portals.ts";
 
-/** Plugin "game": marbles, toy boxes and toy cars. */
+/** Plugin "game": the Room link and the Room portals. */
 export const gamePlugin = definePlugin({
   name: "game",
   doc:
-    "The starter Game's gameplay: marbles the Player collects (and drops in a Room), toy boxes to carry and throw, toy cars on a loop.",
-  components: [Marble, ToyBox, ToyCar],
-  resources: [Marbles, Online, Carry, Bumps],
-  systems: { collectMarbles, dropMarbles, carryToys, bumpToys, roamCars },
+    "The side-scroller's own gameplay on top of the kit: the online link and portals that change the Room's Level.",
+  resources: [Online, RoomPortals],
+  systems: { useRoomPortals },
 });

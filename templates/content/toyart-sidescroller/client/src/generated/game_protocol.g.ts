@@ -33,7 +33,7 @@ import {
 export const protocolVersion = 1;
 
 /** First 16 hex chars of SHA-256 over the canonical schema description (diagnostics only). */
-export const schemaHash = "d8d9673ff22a2e43";
+export const schemaHash = "7e3c6665ce387759";
 
 /** One item a Player can carry. */
 export interface ItemDef {
@@ -42,82 +42,17 @@ export interface ItemDef {
   maxStack: number;
 }
 
-/** The request of the Game Action CollectMarble. */
-export interface CollectMarbleRequest {
-  stableId: string;
+/** The payload of the Game event LevelComplete. */
+export interface LevelCompleteEvent {
+  completed: string;
+  next: string;
 }
 
-/** The result of the Game Action CollectMarble. */
-export interface CollectMarbleResult {
-  itemId: string;
-  count: number;
-}
-
-/** The request of the Game Action DropMarble. */
-export interface DropMarbleRequest {
-}
-
-/** The result of the Game Action DropMarble. */
-export interface DropMarbleResult {
-  stableId: string;
-}
-
-/** The payload of the Game event MarbleCollected. */
-export interface MarbleCollectedEvent {
-  playerName: string;
-  total: number;
-}
-
-/** The payload of the Entity message Bump. */
-export interface BumpMessage {
-  x: number;
-  z: number;
-}
-
-/** Collect a marble within reach of the Player Character. (Game Action, tag 10001) */
-export const CollectMarble: GameActionDescriptor<CollectMarbleRequest, CollectMarbleResult> = defineGameAction(
-  10001,
-  "CollectMarble",
-  payloadCodec("CollectMarbleRequest", writeCollectMarbleRequest, readCollectMarbleRequest, checkCollectMarbleRequest),
-  payloadCodec("CollectMarbleResult", writeCollectMarbleResult, readCollectMarbleResult, checkCollectMarbleResult),
-);
-
-/** The errors CollectMarble's Rule Handler may answer with. */
-export const CollectMarbleErrors: {
-  readonly notInReach: GameErrorDef;
-  readonly gone: GameErrorDef;
-} = {
-  notInReach: { code: "TOY1001", key: "game.errors.notInReach" },
-  gone: { code: "TOY1002", key: "game.errors.alreadyCollected" },
-};
-
-/** Drop one carried marble at the Player Character's feet. (Game Action, tag 10002) */
-export const DropMarble: GameActionDescriptor<DropMarbleRequest, DropMarbleResult> = defineGameAction(
-  10002,
-  "DropMarble",
-  payloadCodec("DropMarbleRequest", writeDropMarbleRequest, readDropMarbleRequest, checkDropMarbleRequest),
-  payloadCodec("DropMarbleResult", writeDropMarbleResult, readDropMarbleResult, checkDropMarbleResult),
-);
-
-/** The errors DropMarble's Rule Handler may answer with. */
-export const DropMarbleErrors: {
-  readonly empty: GameErrorDef;
-} = {
-  empty: { code: "TOY1003", key: "game.errors.noMarbles" },
-};
-
-/** A Player collected a marble. (Game event, tag 10200) */
-export const MarbleCollected: GameEventDescriptor<MarbleCollectedEvent> = defineGameEvent(
+/** The Room finished a Level and started the next one. (Game event, tag 10200) */
+export const LevelComplete: GameEventDescriptor<LevelCompleteEvent> = defineGameEvent(
   10200,
-  "MarbleCollected",
-  payloadCodec("MarbleCollectedEvent", writeMarbleCollectedEvent, readMarbleCollectedEvent, checkMarbleCollectedEvent),
-);
-
-/** Push a toy car or box. (Entity message, tag 10100) */
-export const Bump: EntityMessageDescriptor<BumpMessage> = defineEntityMessage(
-  10100,
-  "Bump",
-  payloadCodec("BumpMessage", writeBumpMessage, readBumpMessage, checkBumpMessage),
+  "LevelComplete",
+  payloadCodec("LevelCompleteEvent", writeLevelCompleteEvent, readLevelCompleteEvent, checkLevelCompleteEvent),
 );
 
 /** The items Players can carry. (data table, Asset table.items) */
@@ -181,211 +116,40 @@ function checkItemDef(value: ItemDef): void {
   }
 }
 
-function writeCollectMarbleRequest(writer: MessagePackWriter, value: CollectMarbleRequest): void {
-  writer.writeArrayHeader(1);
-  writer.writeString(value.stableId);
-}
-
-function readCollectMarbleRequest(reader: MessagePackReader): CollectMarbleRequest {
-  const count = reader.readArrayHeader();
-  let at = "";
-  try {
-    at = "stableId";
-    const v0 = count > 0 ? reader.readString() : "";
-    at = "";
-    for (let extra = 1; extra < count; extra++) reader.skip();
-    reader.endContainer();
-    return {
-      stableId: v0,
-    };
-  } catch (error) {
-    throw rt.withPathSegment(error, at);
-  }
-}
-
-function checkCollectMarbleRequest(value: CollectMarbleRequest): void {
-  rt.checkObject(value);
-  let at = "";
-  try {
-    at = "stableId";
-    rt.checkString(value.stableId, 128);
-  } catch (error) {
-    throw rt.withPathSegment(error, at);
-  }
-}
-
-function writeCollectMarbleResult(writer: MessagePackWriter, value: CollectMarbleResult): void {
+function writeLevelCompleteEvent(writer: MessagePackWriter, value: LevelCompleteEvent): void {
   writer.writeArrayHeader(2);
-  writer.writeString(value.itemId);
-  writer.writeInt(value.count);
+  writer.writeString(value.completed);
+  writer.writeString(value.next);
 }
 
-function readCollectMarbleResult(reader: MessagePackReader): CollectMarbleResult {
+function readLevelCompleteEvent(reader: MessagePackReader): LevelCompleteEvent {
   const count = reader.readArrayHeader();
   let at = "";
   try {
-    at = "itemId";
+    at = "completed";
     const v0 = count > 0 ? reader.readString() : "";
-    at = "count";
-    const v1 = count > 1 ? reader.readInt() : 0;
+    at = "next";
+    const v1 = count > 1 ? reader.readString() : "";
     at = "";
     for (let extra = 2; extra < count; extra++) reader.skip();
     reader.endContainer();
     return {
-      itemId: v0,
-      count: v1,
+      completed: v0,
+      next: v1,
     };
   } catch (error) {
     throw rt.withPathSegment(error, at);
   }
 }
 
-function checkCollectMarbleResult(value: CollectMarbleResult): void {
+function checkLevelCompleteEvent(value: LevelCompleteEvent): void {
   rt.checkObject(value);
   let at = "";
   try {
-    at = "itemId";
-    rt.checkString(value.itemId, 64);
-    at = "count";
-    rt.checkInt(value.count, 0, 2147483647);
-  } catch (error) {
-    throw rt.withPathSegment(error, at);
-  }
-}
-
-function writeDropMarbleRequest(writer: MessagePackWriter, value: DropMarbleRequest): void {
-  writer.writeArrayHeader(0);
-}
-
-function readDropMarbleRequest(reader: MessagePackReader): DropMarbleRequest {
-  const count = reader.readArrayHeader();
-  let at = "";
-  try {
-    at = "";
-    for (let extra = 0; extra < count; extra++) reader.skip();
-    reader.endContainer();
-    return {
-    };
-  } catch (error) {
-    throw rt.withPathSegment(error, at);
-  }
-}
-
-function checkDropMarbleRequest(value: DropMarbleRequest): void {
-  rt.checkObject(value);
-  let at = "";
-  try {
-  } catch (error) {
-    throw rt.withPathSegment(error, at);
-  }
-}
-
-function writeDropMarbleResult(writer: MessagePackWriter, value: DropMarbleResult): void {
-  writer.writeArrayHeader(1);
-  writer.writeString(value.stableId);
-}
-
-function readDropMarbleResult(reader: MessagePackReader): DropMarbleResult {
-  const count = reader.readArrayHeader();
-  let at = "";
-  try {
-    at = "stableId";
-    const v0 = count > 0 ? reader.readString() : "";
-    at = "";
-    for (let extra = 1; extra < count; extra++) reader.skip();
-    reader.endContainer();
-    return {
-      stableId: v0,
-    };
-  } catch (error) {
-    throw rt.withPathSegment(error, at);
-  }
-}
-
-function checkDropMarbleResult(value: DropMarbleResult): void {
-  rt.checkObject(value);
-  let at = "";
-  try {
-    at = "stableId";
-    rt.checkString(value.stableId, 128);
-  } catch (error) {
-    throw rt.withPathSegment(error, at);
-  }
-}
-
-function writeMarbleCollectedEvent(writer: MessagePackWriter, value: MarbleCollectedEvent): void {
-  writer.writeArrayHeader(2);
-  writer.writeString(value.playerName);
-  writer.writeInt(value.total);
-}
-
-function readMarbleCollectedEvent(reader: MessagePackReader): MarbleCollectedEvent {
-  const count = reader.readArrayHeader();
-  let at = "";
-  try {
-    at = "playerName";
-    const v0 = count > 0 ? reader.readString() : "";
-    at = "total";
-    const v1 = count > 1 ? reader.readInt() : 0;
-    at = "";
-    for (let extra = 2; extra < count; extra++) reader.skip();
-    reader.endContainer();
-    return {
-      playerName: v0,
-      total: v1,
-    };
-  } catch (error) {
-    throw rt.withPathSegment(error, at);
-  }
-}
-
-function checkMarbleCollectedEvent(value: MarbleCollectedEvent): void {
-  rt.checkObject(value);
-  let at = "";
-  try {
-    at = "playerName";
-    rt.checkString(value.playerName, 64);
-    at = "total";
-    rt.checkInt(value.total, -2147483648, 2147483647);
-  } catch (error) {
-    throw rt.withPathSegment(error, at);
-  }
-}
-
-function writeBumpMessage(writer: MessagePackWriter, value: BumpMessage): void {
-  writer.writeArrayHeader(2);
-  writer.writeFloat32(value.x);
-  writer.writeFloat32(value.z);
-}
-
-function readBumpMessage(reader: MessagePackReader): BumpMessage {
-  const count = reader.readArrayHeader();
-  let at = "";
-  try {
-    at = "x";
-    const v0 = count > 0 ? reader.readNumber() : 0;
-    at = "z";
-    const v1 = count > 1 ? reader.readNumber() : 0;
-    at = "";
-    for (let extra = 2; extra < count; extra++) reader.skip();
-    reader.endContainer();
-    return {
-      x: v0,
-      z: v1,
-    };
-  } catch (error) {
-    throw rt.withPathSegment(error, at);
-  }
-}
-
-function checkBumpMessage(value: BumpMessage): void {
-  rt.checkObject(value);
-  let at = "";
-  try {
-    at = "x";
-    rt.checkNumber(value.x);
-    at = "z";
-    rt.checkNumber(value.z);
+    at = "completed";
+    rt.checkString(value.completed, 128);
+    at = "next";
+    rt.checkString(value.next, 128);
   } catch (error) {
     throw rt.withPathSegment(error, at);
   }

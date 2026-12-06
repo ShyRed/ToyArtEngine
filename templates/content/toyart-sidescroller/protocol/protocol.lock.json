@@ -1,6 +1,6 @@
 {
   "protocolVersion": 1,
-  "schemaHash": "d8d9673ff22a2e43",
+  "schemaHash": "7e3c6665ce387759",
   "messages": [],
   "structs": [
     {
@@ -22,69 +22,22 @@
     }
   ],
   "enums": [],
-  "gameActions": [
-    {
-      "tag": 10001,
-      "name": "CollectMarble",
-      "request": [
-        {
-          "name": "stableId",
-          "type": "string"
-        }
-      ],
-      "result": [
-        {
-          "name": "itemId",
-          "type": "string"
-        },
-        {
-          "name": "count",
-          "type": "int32"
-        }
-      ]
-    },
-    {
-      "tag": 10002,
-      "name": "DropMarble",
-      "request": [],
-      "result": [
-        {
-          "name": "stableId",
-          "type": "string"
-        }
-      ]
-    }
-  ],
+  "gameActions": [],
   "gameEvents": [
     {
       "tag": 10200,
-      "name": "MarbleCollected",
+      "name": "LevelComplete",
       "fields": [
         {
-          "name": "playerName",
+          "name": "completed",
           "type": "string"
         },
         {
-          "name": "total",
-          "type": "int32"
+          "name": "next",
+          "type": "string"
         }
       ]
     }
   ],
-  "entityMessages": [
-    {
-      "tag": 10100,
-      "name": "Bump",
-      "fields": [
-        {
-          "name": "x",
-          "type": "float32"
-        },
-        {
-          "name": "z",
-          "type": "float32"
-        }
-      ]
-    }
-  ]
+  "entityMessages": []
 }

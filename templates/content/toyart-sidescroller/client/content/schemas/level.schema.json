@@ -1039,6 +1039,99 @@
         }
       }
     },
+    "component.checkpoint": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "On a sensor collider: an Entity with respawner that enters it respawns here from now on (when order is not lower than its current checkpoint's).",
+      "properties": {
+        "order": {
+          "type": "integer"
+        },
+        "respawnOffset": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Unit: m.",
+          "properties": {
+            "x": {
+              "type": "number"
+            },
+            "y": {
+              "type": "number"
+            },
+            "z": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "x",
+            "y",
+            "z"
+          ]
+        },
+        "sfx": {
+          "type": "string",
+          "description": "Sound Reference; \"\" none.",
+          "maxLength": 128
+        },
+        "vfx": {
+          "type": "string",
+          "maxLength": 64
+        }
+      }
+    },
+    "component.collectible": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "An item a Player Character picks up by touching it (with an optional magnet); online on a networked Entity the server validates the pickup.",
+      "properties": {
+        "collectRadiusM": {
+          "type": "number",
+          "description": "Unit: m.",
+          "maximum": 20,
+          "minimum": 0
+        },
+        "count": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "item": {
+          "type": "string",
+          "description": "Item id (inventory id); required.",
+          "maxLength": 64
+        },
+        "magnetRadiusM": {
+          "type": "number",
+          "description": "0 = no magnet. Unit: m.",
+          "maximum": 50,
+          "minimum": 0
+        },
+        "magnetSpeedMps": {
+          "type": "number",
+          "description": "Unit: m/s.",
+          "maximum": 100,
+          "minimum": 0
+        },
+        "respawnS": {
+          "type": "number",
+          "description": "0 = never respawns. Unit: s.",
+          "minimum": 0
+        },
+        "serverConfirmed": {
+          "type": "boolean",
+          "description": "Online on a networked Entity, the pickup goes through the PickUp Game Action."
+        },
+        "sfx": {
+          "type": "string",
+          "description": "Sound Reference; \"\" none.",
+          "maxLength": 128
+        },
+        "vfx": {
+          "type": "string",
+          "description": "Particle Preset; \"\" none.",
+          "maxLength": 64
+        }
+      }
+    },
     "component.collider": {
       "type": "object",
       "additionalProperties": false,
@@ -1554,6 +1647,30 @@
         }
       }
     },
+    "component.contactDamage": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Touching this Entity damages Characters on layers and knocks them away.",
+      "properties": {
+        "amount": {
+          "type": "number",
+          "minimum": 0
+        },
+        "knockbackSpeed": {
+          "type": "number",
+          "description": "Unit: m/s.",
+          "minimum": 0
+        },
+        "layers": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 32
+          },
+          "maxItems": 16
+        }
+      }
+    },
     "component.cutoutMotion": {
       "type": "object",
       "additionalProperties": false,
@@ -1736,6 +1853,36 @@
           "type": "number",
           "maximum": 4,
           "minimum": 0
+        }
+      }
+    },
+    "component.health": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Hit points: applyDamage lowers current (with an invulnerability window and knockback); at 0 the Entity dies.",
+      "properties": {
+        "current": {
+          "type": "number",
+          "description": "Current hit points (replicated).",
+          "minimum": 0
+        },
+        "defeatDelayS": {
+          "type": "number",
+          "description": "Time between died and the despawn of a non-respawner. Unit: s.",
+          "minimum": 0
+        },
+        "invulnerableS": {
+          "type": "number",
+          "description": "Unit: s.",
+          "minimum": 0
+        },
+        "knockbackScale": {
+          "type": "number",
+          "minimum": 0
+        },
+        "max": {
+          "type": "number",
+          "minimum": 0.001
         }
       }
     },
@@ -2148,12 +2295,6 @@
           "minimum": 0
         }
       }
-    },
-    "component.marble": {
-      "type": "object",
-      "additionalProperties": false,
-      "description": "A collectible marble on a sensor collider (layer pickup). The Player collects it by touch.",
-      "properties": {}
     },
     "component.mesh": {
       "type": "object",
@@ -2791,6 +2932,76 @@
         }
       }
     },
+    "component.patrol": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Walks between home + pointA and home + pointB, turning at ledges and walls, and chases a Player Character within chaseRangeM.",
+      "properties": {
+        "chaseRangeM": {
+          "type": "number",
+          "description": "0 = never chases. Unit: m.",
+          "minimum": 0
+        },
+        "chaseSpeed": {
+          "type": "number",
+          "maximum": 1,
+          "minimum": 0
+        },
+        "pointA": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Unit: m.",
+          "properties": {
+            "x": {
+              "type": "number"
+            },
+            "y": {
+              "type": "number"
+            },
+            "z": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "x",
+            "y",
+            "z"
+          ]
+        },
+        "pointB": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Unit: m.",
+          "properties": {
+            "x": {
+              "type": "number"
+            },
+            "y": {
+              "type": "number"
+            },
+            "z": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "x",
+            "y",
+            "z"
+          ]
+        },
+        "speed": {
+          "type": "number",
+          "maximum": 1,
+          "minimum": 0
+        },
+        "turnAtLedges": {
+          "type": "boolean"
+        },
+        "turnAtWalls": {
+          "type": "boolean"
+        }
+      }
+    },
     "component.persistence": {
       "type": "object",
       "additionalProperties": false,
@@ -3020,6 +3231,22 @@
         }
       }
     },
+    "component.respawner": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Respawns this Entity at its last reached checkpoint (else the Level spawn point) after falling out or dying.",
+      "properties": {
+        "onDeath": {
+          "type": "boolean"
+        },
+        "onFallOut": {
+          "type": "boolean"
+        },
+        "restoreHealth": {
+          "type": "boolean"
+        }
+      }
+    },
     "component.reverbZone": {
       "type": "object",
       "additionalProperties": false,
@@ -3227,6 +3454,115 @@
         }
       }
     },
+    "component.spawner": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Spawns a Prefab at points (round-robin) or in an area, keeping at most maxAlive, up to total, with a respawn delay or waves.",
+      "properties": {
+        "area": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Half extents of the spawn box when points is empty. Unit: m.",
+          "properties": {
+            "x": {
+              "type": "number"
+            },
+            "y": {
+              "type": "number"
+            },
+            "z": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "x",
+            "y",
+            "z"
+          ]
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "maxAlive": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "points": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "description": "Unit: m.",
+            "properties": {
+              "x": {
+                "type": "number"
+              },
+              "y": {
+                "type": "number"
+              },
+              "z": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "x",
+              "y",
+              "z"
+            ]
+          },
+          "maxItems": 16
+        },
+        "prefab": {
+          "type": "string",
+          "maxLength": 96,
+          "pattern": "^(|prefab\\.[a-z0-9]+(-[a-z0-9]+)*)$"
+        },
+        "respawnS": {
+          "type": "number",
+          "description": "Unit: s.",
+          "minimum": 0
+        },
+        "seed": {
+          "type": "integer",
+          "maximum": 4294967295,
+          "minimum": 0
+        },
+        "signal": {
+          "type": "string",
+          "description": "\"\" or a Signal that must be on to spawn.",
+          "maxLength": 64
+        },
+        "startDelayS": {
+          "type": "number",
+          "description": "Unit: s.",
+          "minimum": 0
+        },
+        "total": {
+          "type": "integer",
+          "description": "0 = unlimited.",
+          "minimum": 0
+        },
+        "waves": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "count": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "delayS": {
+                "type": "number",
+                "description": "Unit: s.",
+                "minimum": 0
+              }
+            }
+          },
+          "maxItems": 16
+        }
+      }
+    },
     "component.squash": {
       "type": "object",
       "additionalProperties": false,
@@ -3238,6 +3574,27 @@
         "amount": {
           "type": "number",
           "maximum": 2,
+          "minimum": 0
+        }
+      }
+    },
+    "component.stompable": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A Player Character falling onto this Entity bounces off and deals damage (a stomp).",
+      "properties": {
+        "bounceSpeed": {
+          "type": "number",
+          "description": "Unit: m/s.",
+          "minimum": 0
+        },
+        "damage": {
+          "type": "number",
+          "minimum": 0
+        },
+        "marginM": {
+          "type": "number",
+          "description": "Unit: m.",
           "minimum": 0
         }
       }
@@ -3337,36 +3694,6 @@
           "type": "number",
           "maximum": 1,
           "minimum": 0
-        }
-      }
-    },
-    "component.toyBox": {
-      "type": "object",
-      "additionalProperties": false,
-      "description": "A toy box the Player can grab (E), carry, put down (E) and throw (Q). Needs a dynamic body.",
-      "properties": {}
-    },
-    "component.toyCar": {
-      "type": "object",
-      "additionalProperties": false,
-      "description": "A toy car driving around a circle (System game.roamCars). Needs a kinematicPosition body.",
-      "properties": {
-        "centerX": {
-          "type": "number",
-          "description": "x of the circle's centre. Unit: m."
-        },
-        "centerZ": {
-          "type": "number",
-          "description": "z of the circle's centre. Unit: m."
-        },
-        "radius": {
-          "type": "number",
-          "description": "The circle's radius. Unit: m.",
-          "minimum": 0.1
-        },
-        "speed": {
-          "type": "number",
-          "description": "Driving speed; negative drives clockwise (seen from above). Unit: m/s."
         }
       }
     },
@@ -3756,10 +4083,40 @@
             }
           ]
         },
+        "checkpoint": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.checkpoint"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "collectible": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.collectible"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "collider": {
           "anyOf": [
             {
               "$ref": "#/$defs/patch.collider"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "contactDamage": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.contactDamage"
             },
             {
               "type": "null"
@@ -3820,6 +4177,16 @@
           "anyOf": [
             {
               "$ref": "#/$defs/patch.groupCameraTarget"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "health": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.health"
             },
             {
               "type": "null"
@@ -3916,16 +4283,6 @@
             }
           ]
         },
-        "marble": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/patch.marble"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
         "mesh": {
           "anyOf": [
             {
@@ -4016,6 +4373,16 @@
             }
           ]
         },
+        "patrol": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.patrol"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "persistence": {
           "anyOf": [
             {
@@ -4066,6 +4433,16 @@
             }
           ]
         },
+        "respawner": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.respawner"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "reverbZone": {
           "anyOf": [
             {
@@ -4096,10 +4473,30 @@
             }
           ]
         },
+        "spawner": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.spawner"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "squash": {
           "anyOf": [
             {
               "$ref": "#/$defs/patch.squash"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "stompable": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.stompable"
             },
             {
               "type": "null"
@@ -4130,26 +4527,6 @@
           "anyOf": [
             {
               "$ref": "#/$defs/patch.styleZone"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "toyBox": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/patch.toyBox"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "toyCar": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/patch.toyCar"
             },
             {
               "type": "null"
@@ -5252,6 +5629,99 @@
         }
       }
     },
+    "patch.checkpoint": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "On a sensor collider: an Entity with respawner that enters it respawns here from now on (when order is not lower than its current checkpoint's).",
+      "properties": {
+        "order": {
+          "type": "integer"
+        },
+        "respawnOffset": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Unit: m.",
+          "properties": {
+            "x": {
+              "type": "number"
+            },
+            "y": {
+              "type": "number"
+            },
+            "z": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "x",
+            "y",
+            "z"
+          ]
+        },
+        "sfx": {
+          "type": "string",
+          "description": "Sound Reference; \"\" none.",
+          "maxLength": 128
+        },
+        "vfx": {
+          "type": "string",
+          "maxLength": 64
+        }
+      }
+    },
+    "patch.collectible": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "An item a Player Character picks up by touching it (with an optional magnet); online on a networked Entity the server validates the pickup.",
+      "properties": {
+        "collectRadiusM": {
+          "type": "number",
+          "description": "Unit: m.",
+          "maximum": 20,
+          "minimum": 0
+        },
+        "count": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "item": {
+          "type": "string",
+          "description": "Item id (inventory id); required.",
+          "maxLength": 64
+        },
+        "magnetRadiusM": {
+          "type": "number",
+          "description": "0 = no magnet. Unit: m.",
+          "maximum": 50,
+          "minimum": 0
+        },
+        "magnetSpeedMps": {
+          "type": "number",
+          "description": "Unit: m/s.",
+          "maximum": 100,
+          "minimum": 0
+        },
+        "respawnS": {
+          "type": "number",
+          "description": "0 = never respawns. Unit: s.",
+          "minimum": 0
+        },
+        "serverConfirmed": {
+          "type": "boolean",
+          "description": "Online on a networked Entity, the pickup goes through the PickUp Game Action."
+        },
+        "sfx": {
+          "type": "string",
+          "description": "Sound Reference; \"\" none.",
+          "maxLength": 128
+        },
+        "vfx": {
+          "type": "string",
+          "description": "Particle Preset; \"\" none.",
+          "maxLength": 64
+        }
+      }
+    },
     "patch.collider": {
       "type": "object",
       "additionalProperties": false,
@@ -5728,6 +6198,30 @@
         }
       }
     },
+    "patch.contactDamage": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Touching this Entity damages Characters on layers and knocks them away.",
+      "properties": {
+        "amount": {
+          "type": "number",
+          "minimum": 0
+        },
+        "knockbackSpeed": {
+          "type": "number",
+          "description": "Unit: m/s.",
+          "minimum": 0
+        },
+        "layers": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 32
+          },
+          "maxItems": 16
+        }
+      }
+    },
     "patch.cutoutMotion": {
       "type": "object",
       "additionalProperties": false,
@@ -5910,6 +6404,36 @@
           "type": "number",
           "maximum": 4,
           "minimum": 0
+        }
+      }
+    },
+    "patch.health": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Hit points: applyDamage lowers current (with an invulnerability window and knockback); at 0 the Entity dies.",
+      "properties": {
+        "current": {
+          "type": "number",
+          "description": "Current hit points (replicated).",
+          "minimum": 0
+        },
+        "defeatDelayS": {
+          "type": "number",
+          "description": "Time between died and the despawn of a non-respawner. Unit: s.",
+          "minimum": 0
+        },
+        "invulnerableS": {
+          "type": "number",
+          "description": "Unit: s.",
+          "minimum": 0
+        },
+        "knockbackScale": {
+          "type": "number",
+          "minimum": 0
+        },
+        "max": {
+          "type": "number",
+          "minimum": 0.001
         }
       }
     },
@@ -6322,12 +6846,6 @@
           "minimum": 0
         }
       }
-    },
-    "patch.marble": {
-      "type": "object",
-      "additionalProperties": false,
-      "description": "A collectible marble on a sensor collider (layer pickup). The Player collects it by touch.",
-      "properties": {}
     },
     "patch.mesh": {
       "type": "object",
@@ -6986,6 +7504,76 @@
         }
       }
     },
+    "patch.patrol": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Walks between home + pointA and home + pointB, turning at ledges and walls, and chases a Player Character within chaseRangeM.",
+      "properties": {
+        "chaseRangeM": {
+          "type": "number",
+          "description": "0 = never chases. Unit: m.",
+          "minimum": 0
+        },
+        "chaseSpeed": {
+          "type": "number",
+          "maximum": 1,
+          "minimum": 0
+        },
+        "pointA": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Unit: m.",
+          "properties": {
+            "x": {
+              "type": "number"
+            },
+            "y": {
+              "type": "number"
+            },
+            "z": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "x",
+            "y",
+            "z"
+          ]
+        },
+        "pointB": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Unit: m.",
+          "properties": {
+            "x": {
+              "type": "number"
+            },
+            "y": {
+              "type": "number"
+            },
+            "z": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "x",
+            "y",
+            "z"
+          ]
+        },
+        "speed": {
+          "type": "number",
+          "maximum": 1,
+          "minimum": 0
+        },
+        "turnAtLedges": {
+          "type": "boolean"
+        },
+        "turnAtWalls": {
+          "type": "boolean"
+        }
+      }
+    },
     "patch.persistence": {
       "type": "object",
       "additionalProperties": false,
@@ -7206,6 +7794,22 @@
         }
       }
     },
+    "patch.respawner": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Respawns this Entity at its last reached checkpoint (else the Level spawn point) after falling out or dying.",
+      "properties": {
+        "onDeath": {
+          "type": "boolean"
+        },
+        "onFallOut": {
+          "type": "boolean"
+        },
+        "restoreHealth": {
+          "type": "boolean"
+        }
+      }
+    },
     "patch.reverbZone": {
       "type": "object",
       "additionalProperties": false,
@@ -7413,6 +8017,115 @@
         }
       }
     },
+    "patch.spawner": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Spawns a Prefab at points (round-robin) or in an area, keeping at most maxAlive, up to total, with a respawn delay or waves.",
+      "properties": {
+        "area": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Half extents of the spawn box when points is empty. Unit: m.",
+          "properties": {
+            "x": {
+              "type": "number"
+            },
+            "y": {
+              "type": "number"
+            },
+            "z": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "x",
+            "y",
+            "z"
+          ]
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "maxAlive": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "points": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "description": "Unit: m.",
+            "properties": {
+              "x": {
+                "type": "number"
+              },
+              "y": {
+                "type": "number"
+              },
+              "z": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "x",
+              "y",
+              "z"
+            ]
+          },
+          "maxItems": 16
+        },
+        "prefab": {
+          "type": "string",
+          "maxLength": 96,
+          "pattern": "^(|prefab\\.[a-z0-9]+(-[a-z0-9]+)*)$"
+        },
+        "respawnS": {
+          "type": "number",
+          "description": "Unit: s.",
+          "minimum": 0
+        },
+        "seed": {
+          "type": "integer",
+          "maximum": 4294967295,
+          "minimum": 0
+        },
+        "signal": {
+          "type": "string",
+          "description": "\"\" or a Signal that must be on to spawn.",
+          "maxLength": 64
+        },
+        "startDelayS": {
+          "type": "number",
+          "description": "Unit: s.",
+          "minimum": 0
+        },
+        "total": {
+          "type": "integer",
+          "description": "0 = unlimited.",
+          "minimum": 0
+        },
+        "waves": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "count": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "delayS": {
+                "type": "number",
+                "description": "Unit: s.",
+                "minimum": 0
+              }
+            }
+          },
+          "maxItems": 16
+        }
+      }
+    },
     "patch.squash": {
       "type": "object",
       "additionalProperties": false,
@@ -7424,6 +8137,27 @@
         "amount": {
           "type": "number",
           "maximum": 2,
+          "minimum": 0
+        }
+      }
+    },
+    "patch.stompable": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A Player Character falling onto this Entity bounces off and deals damage (a stomp).",
+      "properties": {
+        "bounceSpeed": {
+          "type": "number",
+          "description": "Unit: m/s.",
+          "minimum": 0
+        },
+        "damage": {
+          "type": "number",
+          "minimum": 0
+        },
+        "marginM": {
+          "type": "number",
+          "description": "Unit: m.",
           "minimum": 0
         }
       }
@@ -7537,36 +8271,6 @@
           "type": "number",
           "maximum": 1,
           "minimum": 0
-        }
-      }
-    },
-    "patch.toyBox": {
-      "type": "object",
-      "additionalProperties": false,
-      "description": "A toy box the Player can grab (E), carry, put down (E) and throw (Q). Needs a dynamic body.",
-      "properties": {}
-    },
-    "patch.toyCar": {
-      "type": "object",
-      "additionalProperties": false,
-      "description": "A toy car driving around a circle (System game.roamCars). Needs a kinematicPosition body.",
-      "properties": {
-        "centerX": {
-          "type": "number",
-          "description": "x of the circle's centre. Unit: m."
-        },
-        "centerZ": {
-          "type": "number",
-          "description": "z of the circle's centre. Unit: m."
-        },
-        "radius": {
-          "type": "number",
-          "description": "The circle's radius. Unit: m.",
-          "minimum": 0.1
-        },
-        "speed": {
-          "type": "number",
-          "description": "Driving speed; negative drives clockwise (seen from above). Unit: m/s."
         }
       }
     },
@@ -7933,10 +8637,40 @@
             }
           ]
         },
+        "checkpoint": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.checkpoint"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "collectible": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.collectible"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "collider": {
           "anyOf": [
             {
               "$ref": "#/$defs/patch.collider"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "contactDamage": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.contactDamage"
             },
             {
               "type": "null"
@@ -7997,6 +8731,16 @@
           "anyOf": [
             {
               "$ref": "#/$defs/patch.groupCameraTarget"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "health": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.health"
             },
             {
               "type": "null"
@@ -8093,16 +8837,6 @@
             }
           ]
         },
-        "marble": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/patch.marble"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
         "mesh": {
           "anyOf": [
             {
@@ -8193,6 +8927,16 @@
             }
           ]
         },
+        "patrol": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.patrol"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "persistence": {
           "anyOf": [
             {
@@ -8243,6 +8987,16 @@
             }
           ]
         },
+        "respawner": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.respawner"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "reverbZone": {
           "anyOf": [
             {
@@ -8273,10 +9027,30 @@
             }
           ]
         },
+        "spawner": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.spawner"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "squash": {
           "anyOf": [
             {
               "$ref": "#/$defs/patch.squash"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "stompable": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.stompable"
             },
             {
               "type": "null"
@@ -8307,26 +9081,6 @@
           "anyOf": [
             {
               "$ref": "#/$defs/patch.styleZone"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "toyBox": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/patch.toyBox"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "toyCar": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/patch.toyCar"
             },
             {
               "type": "null"
@@ -8407,8 +9161,17 @@
         "characterController": {
           "$ref": "#/$defs/component.characterController"
         },
+        "checkpoint": {
+          "$ref": "#/$defs/component.checkpoint"
+        },
+        "collectible": {
+          "$ref": "#/$defs/component.collectible"
+        },
         "collider": {
           "$ref": "#/$defs/component.collider"
+        },
+        "contactDamage": {
+          "$ref": "#/$defs/component.contactDamage"
         },
         "cutoutMotion": {
           "$ref": "#/$defs/component.cutoutMotion"
@@ -8427,6 +9190,9 @@
         },
         "groupCameraTarget": {
           "$ref": "#/$defs/component.groupCameraTarget"
+        },
+        "health": {
+          "$ref": "#/$defs/component.health"
         },
         "hidden": {
           "$ref": "#/$defs/component.hidden"
@@ -8455,9 +9221,6 @@
         "light": {
           "$ref": "#/$defs/component.light"
         },
-        "marble": {
-          "$ref": "#/$defs/component.marble"
-        },
         "mesh": {
           "$ref": "#/$defs/component.mesh"
         },
@@ -8485,6 +9248,9 @@
         "particleEmitter": {
           "$ref": "#/$defs/component.particleEmitter"
         },
+        "patrol": {
+          "$ref": "#/$defs/component.patrol"
+        },
         "persistence": {
           "$ref": "#/$defs/component.persistence"
         },
@@ -8500,6 +9266,9 @@
         "recipe": {
           "$ref": "#/$defs/component.recipe"
         },
+        "respawner": {
+          "$ref": "#/$defs/component.respawner"
+        },
         "reverbZone": {
           "$ref": "#/$defs/component.reverbZone"
         },
@@ -8509,8 +9278,14 @@
         "spawnPoint": {
           "$ref": "#/$defs/component.spawnPoint"
         },
+        "spawner": {
+          "$ref": "#/$defs/component.spawner"
+        },
         "squash": {
           "$ref": "#/$defs/component.squash"
+        },
+        "stompable": {
+          "$ref": "#/$defs/component.stompable"
         },
         "styleAnchor": {
           "$ref": "#/$defs/component.styleAnchor"
@@ -8520,12 +9295,6 @@
         },
         "styleZone": {
           "$ref": "#/$defs/component.styleZone"
-        },
-        "toyBox": {
-          "$ref": "#/$defs/component.toyBox"
-        },
-        "toyCar": {
-          "$ref": "#/$defs/component.toyCar"
         },
         "toyLocomotion": {
           "$ref": "#/$defs/component.toyLocomotion"

@@ -25,53 +25,14 @@ public sealed partial record ItemDef
     public int MaxStack { get; init; }
 }
 
-/// <summary>The request of the Game Action CollectMarble.</summary>
-public sealed partial record CollectMarbleRequest
+/// <summary>The payload of the Game event LevelComplete.</summary>
+public sealed partial record LevelCompleteEvent
 {
-    /// <summary>The <c>stableId</c> field.</summary>
-    public string StableId { get; init; } = "";
-}
+    /// <summary>The <c>completed</c> field.</summary>
+    public string Completed { get; init; } = "";
 
-/// <summary>The result of the Game Action CollectMarble.</summary>
-public sealed partial record CollectMarbleResult
-{
-    /// <summary>The <c>itemId</c> field.</summary>
-    public string ItemId { get; init; } = "";
-
-    /// <summary>The <c>count</c> field.</summary>
-    public int Count { get; init; }
-}
-
-/// <summary>The request of the Game Action DropMarble.</summary>
-public sealed partial record DropMarbleRequest
-{
-}
-
-/// <summary>The result of the Game Action DropMarble.</summary>
-public sealed partial record DropMarbleResult
-{
-    /// <summary>The <c>stableId</c> field.</summary>
-    public string StableId { get; init; } = "";
-}
-
-/// <summary>The payload of the Game event MarbleCollected.</summary>
-public sealed partial record MarbleCollectedEvent
-{
-    /// <summary>The <c>playerName</c> field.</summary>
-    public string PlayerName { get; init; } = "";
-
-    /// <summary>The <c>total</c> field.</summary>
-    public int Total { get; init; }
-}
-
-/// <summary>The payload of the Entity message Bump.</summary>
-public sealed partial record BumpMessage
-{
-    /// <summary>The <c>x</c> field.</summary>
-    public float X { get; init; }
-
-    /// <summary>The <c>z</c> field.</summary>
-    public float Z { get; init; }
+    /// <summary>The <c>next</c> field.</summary>
+    public string Next { get; init; } = "";
 }
 
 /// <summary>
@@ -91,7 +52,7 @@ public sealed class GameProtocol : IGameProtocol
     public const int Version = 1;
 
     /// <summary>First 16 hex chars of SHA-256 over the canonical schema description.</summary>
-    public const string Hash = "d8d9673ff22a2e43";
+    public const string Hash = "7e3c6665ce387759";
 
     /// <inheritdoc/>
     public int ProtocolVersion => Version;
@@ -102,44 +63,12 @@ public sealed class GameProtocol : IGameProtocol
     /// <inheritdoc/>
     public IReadOnlyList<GameTagInfo> Tags { get; } =
     [
-        new(10001, "gameAction", "CollectMarble"),
-        new(10002, "gameAction", "DropMarble"),
-        new(10100, "entityMessage", "Bump"),
-        new(10200, "gameEvent", "MarbleCollected"),
+        new(10200, "gameEvent", "LevelComplete"),
     ];
 
-    /// <summary>Collect a marble within reach of the Player Character. (Game Action, tag 10001)</summary>
-    public static readonly GameActionDescriptor<CollectMarbleRequest, CollectMarbleResult> CollectMarble =
-        new(10001, "CollectMarble", new PayloadCodec<CollectMarbleRequest>(GameProtocolCodecs.ReadCollectMarbleRequest, GameProtocolCodecs.WriteCollectMarbleRequest), new PayloadCodec<CollectMarbleResult>(GameProtocolCodecs.ReadCollectMarbleResult, GameProtocolCodecs.WriteCollectMarbleResult));
-
-    /// <summary>The errors CollectMarble's Rule Handler may answer with.</summary>
-    public static class CollectMarbleErrors
-    {
-        /// <summary>TOY1001: game.errors.notInReach</summary>
-        public static readonly GameErrorDef NotInReach = new("TOY1001", "game.errors.notInReach");
-
-        /// <summary>TOY1002: game.errors.alreadyCollected</summary>
-        public static readonly GameErrorDef Gone = new("TOY1002", "game.errors.alreadyCollected");
-    }
-
-    /// <summary>Drop one carried marble at the Player Character's feet. (Game Action, tag 10002)</summary>
-    public static readonly GameActionDescriptor<DropMarbleRequest, DropMarbleResult> DropMarble =
-        new(10002, "DropMarble", new PayloadCodec<DropMarbleRequest>(GameProtocolCodecs.ReadDropMarbleRequest, GameProtocolCodecs.WriteDropMarbleRequest), new PayloadCodec<DropMarbleResult>(GameProtocolCodecs.ReadDropMarbleResult, GameProtocolCodecs.WriteDropMarbleResult));
-
-    /// <summary>The errors DropMarble's Rule Handler may answer with.</summary>
-    public static class DropMarbleErrors
-    {
-        /// <summary>TOY1003: game.errors.noMarbles</summary>
-        public static readonly GameErrorDef Empty = new("TOY1003", "game.errors.noMarbles");
-    }
-
-    /// <summary>A Player collected a marble. (Game event, tag 10200)</summary>
-    public static readonly GameEventDescriptor<MarbleCollectedEvent> MarbleCollected =
-        new(10200, "MarbleCollected", new PayloadCodec<MarbleCollectedEvent>(GameProtocolCodecs.ReadMarbleCollectedEvent, GameProtocolCodecs.WriteMarbleCollectedEvent));
-
-    /// <summary>Push a toy car or box. (Entity message, tag 10100)</summary>
-    public static readonly EntityMessageDescriptor<BumpMessage> Bump =
-        new(10100, "Bump", new PayloadCodec<BumpMessage>(GameProtocolCodecs.ReadBumpMessage, GameProtocolCodecs.WriteBumpMessage));
+    /// <summary>The Room finished a Level and started the next one. (Game event, tag 10200)</summary>
+    public static readonly GameEventDescriptor<LevelCompleteEvent> LevelComplete =
+        new(10200, "LevelComplete", new PayloadCodec<LevelCompleteEvent>(GameProtocolCodecs.ReadLevelCompleteEvent, GameProtocolCodecs.WriteLevelCompleteEvent));
 
     /// <summary>The items Players can carry. (data table, Asset table.items)</summary>
     public static readonly DataTableDescriptor<ItemDef> ItemsTable =
@@ -209,71 +138,27 @@ internal static class GameProtocolCodecs
         }
     }
 
-    /// <summary>Reads one <see cref="CollectMarbleRequest"/>; fewer fields take defaults, more are skipped.</summary>
-    public static CollectMarbleRequest ReadCollectMarbleRequest(ref MessagePackReader reader)
+    /// <summary>Reads one <see cref="LevelCompleteEvent"/>; fewer fields take defaults, more are skipped.</summary>
+    public static LevelCompleteEvent ReadLevelCompleteEvent(ref MessagePackReader reader)
     {
         var count = GamePayloadRuntime.ReadFieldCount(ref reader);
         var at = "";
         try
         {
-            at = "stableId";
+            at = "completed";
             var v0 = count > 0 ? GamePayloadRuntime.ReadString(ref reader, 128) : "";
-            at = "";
-            for (var extra = 1; extra < count; extra++)
-            {
-                reader.Skip();
-            }
-
-            return new CollectMarbleRequest
-            {
-                StableId = v0,
-            };
-        }
-        catch (ProtocolMessageException exception)
-        {
-            throw GamePayloadRuntime.Within(exception, at);
-        }
-    }
-
-    /// <summary>Writes <paramref name="value"/> after checking the schema's limits.</summary>
-    public static void WriteCollectMarbleRequest(ref MessagePackWriter writer, CollectMarbleRequest value)
-    {
-        GamePayloadRuntime.RequireStruct(value);
-        writer.WriteArrayHeader(1);
-        var at = "";
-        try
-        {
-            at = "stableId";
-            GamePayloadRuntime.CheckString(value.StableId, 128);
-            writer.Write(value.StableId);
-        }
-        catch (ProtocolMessageException exception)
-        {
-            throw GamePayloadRuntime.Within(exception, at);
-        }
-    }
-
-    /// <summary>Reads one <see cref="CollectMarbleResult"/>; fewer fields take defaults, more are skipped.</summary>
-    public static CollectMarbleResult ReadCollectMarbleResult(ref MessagePackReader reader)
-    {
-        var count = GamePayloadRuntime.ReadFieldCount(ref reader);
-        var at = "";
-        try
-        {
-            at = "itemId";
-            var v0 = count > 0 ? GamePayloadRuntime.ReadString(ref reader, 64) : "";
-            at = "count";
-            var v1 = count > 1 ? GamePayloadRuntime.ReadInt32(ref reader, 0L, 2147483647L) : 0;
+            at = "next";
+            var v1 = count > 1 ? GamePayloadRuntime.ReadString(ref reader, 128) : "";
             at = "";
             for (var extra = 2; extra < count; extra++)
             {
                 reader.Skip();
             }
 
-            return new CollectMarbleResult
+            return new LevelCompleteEvent
             {
-                ItemId = v0,
-                Count = v1,
+                Completed = v0,
+                Next = v1,
             };
         }
         catch (ProtocolMessageException exception)
@@ -283,199 +168,19 @@ internal static class GameProtocolCodecs
     }
 
     /// <summary>Writes <paramref name="value"/> after checking the schema's limits.</summary>
-    public static void WriteCollectMarbleResult(ref MessagePackWriter writer, CollectMarbleResult value)
+    public static void WriteLevelCompleteEvent(ref MessagePackWriter writer, LevelCompleteEvent value)
     {
         GamePayloadRuntime.RequireStruct(value);
         writer.WriteArrayHeader(2);
         var at = "";
         try
         {
-            at = "itemId";
-            GamePayloadRuntime.CheckString(value.ItemId, 64);
-            writer.Write(value.ItemId);
-            at = "count";
-            GamePayloadRuntime.CheckInt(value.Count, 0L, 2147483647L);
-            writer.Write(value.Count);
-        }
-        catch (ProtocolMessageException exception)
-        {
-            throw GamePayloadRuntime.Within(exception, at);
-        }
-    }
-
-    /// <summary>Reads one <see cref="DropMarbleRequest"/>; fewer fields take defaults, more are skipped.</summary>
-    public static DropMarbleRequest ReadDropMarbleRequest(ref MessagePackReader reader)
-    {
-        var count = GamePayloadRuntime.ReadFieldCount(ref reader);
-        var at = "";
-        try
-        {
-            at = "";
-            for (var extra = 0; extra < count; extra++)
-            {
-                reader.Skip();
-            }
-
-            return new DropMarbleRequest
-            {
-            };
-        }
-        catch (ProtocolMessageException exception)
-        {
-            throw GamePayloadRuntime.Within(exception, at);
-        }
-    }
-
-    /// <summary>Writes <paramref name="value"/> after checking the schema's limits.</summary>
-    public static void WriteDropMarbleRequest(ref MessagePackWriter writer, DropMarbleRequest value)
-    {
-        GamePayloadRuntime.RequireStruct(value);
-        writer.WriteArrayHeader(0);
-        var at = "";
-        try
-        {
-        }
-        catch (ProtocolMessageException exception)
-        {
-            throw GamePayloadRuntime.Within(exception, at);
-        }
-    }
-
-    /// <summary>Reads one <see cref="DropMarbleResult"/>; fewer fields take defaults, more are skipped.</summary>
-    public static DropMarbleResult ReadDropMarbleResult(ref MessagePackReader reader)
-    {
-        var count = GamePayloadRuntime.ReadFieldCount(ref reader);
-        var at = "";
-        try
-        {
-            at = "stableId";
-            var v0 = count > 0 ? GamePayloadRuntime.ReadString(ref reader, 128) : "";
-            at = "";
-            for (var extra = 1; extra < count; extra++)
-            {
-                reader.Skip();
-            }
-
-            return new DropMarbleResult
-            {
-                StableId = v0,
-            };
-        }
-        catch (ProtocolMessageException exception)
-        {
-            throw GamePayloadRuntime.Within(exception, at);
-        }
-    }
-
-    /// <summary>Writes <paramref name="value"/> after checking the schema's limits.</summary>
-    public static void WriteDropMarbleResult(ref MessagePackWriter writer, DropMarbleResult value)
-    {
-        GamePayloadRuntime.RequireStruct(value);
-        writer.WriteArrayHeader(1);
-        var at = "";
-        try
-        {
-            at = "stableId";
-            GamePayloadRuntime.CheckString(value.StableId, 128);
-            writer.Write(value.StableId);
-        }
-        catch (ProtocolMessageException exception)
-        {
-            throw GamePayloadRuntime.Within(exception, at);
-        }
-    }
-
-    /// <summary>Reads one <see cref="MarbleCollectedEvent"/>; fewer fields take defaults, more are skipped.</summary>
-    public static MarbleCollectedEvent ReadMarbleCollectedEvent(ref MessagePackReader reader)
-    {
-        var count = GamePayloadRuntime.ReadFieldCount(ref reader);
-        var at = "";
-        try
-        {
-            at = "playerName";
-            var v0 = count > 0 ? GamePayloadRuntime.ReadString(ref reader, 64) : "";
-            at = "total";
-            var v1 = count > 1 ? GamePayloadRuntime.ReadInt32(ref reader, -2147483648L, 2147483647L) : 0;
-            at = "";
-            for (var extra = 2; extra < count; extra++)
-            {
-                reader.Skip();
-            }
-
-            return new MarbleCollectedEvent
-            {
-                PlayerName = v0,
-                Total = v1,
-            };
-        }
-        catch (ProtocolMessageException exception)
-        {
-            throw GamePayloadRuntime.Within(exception, at);
-        }
-    }
-
-    /// <summary>Writes <paramref name="value"/> after checking the schema's limits.</summary>
-    public static void WriteMarbleCollectedEvent(ref MessagePackWriter writer, MarbleCollectedEvent value)
-    {
-        GamePayloadRuntime.RequireStruct(value);
-        writer.WriteArrayHeader(2);
-        var at = "";
-        try
-        {
-            at = "playerName";
-            GamePayloadRuntime.CheckString(value.PlayerName, 64);
-            writer.Write(value.PlayerName);
-            at = "total";
-            GamePayloadRuntime.CheckInt(value.Total, -2147483648L, 2147483647L);
-            writer.Write(value.Total);
-        }
-        catch (ProtocolMessageException exception)
-        {
-            throw GamePayloadRuntime.Within(exception, at);
-        }
-    }
-
-    /// <summary>Reads one <see cref="BumpMessage"/>; fewer fields take defaults, more are skipped.</summary>
-    public static BumpMessage ReadBumpMessage(ref MessagePackReader reader)
-    {
-        var count = GamePayloadRuntime.ReadFieldCount(ref reader);
-        var at = "";
-        try
-        {
-            at = "x";
-            var v0 = count > 0 ? GamePayloadRuntime.ReadFloat32(ref reader) : 0f;
-            at = "z";
-            var v1 = count > 1 ? GamePayloadRuntime.ReadFloat32(ref reader) : 0f;
-            at = "";
-            for (var extra = 2; extra < count; extra++)
-            {
-                reader.Skip();
-            }
-
-            return new BumpMessage
-            {
-                X = v0,
-                Z = v1,
-            };
-        }
-        catch (ProtocolMessageException exception)
-        {
-            throw GamePayloadRuntime.Within(exception, at);
-        }
-    }
-
-    /// <summary>Writes <paramref name="value"/> after checking the schema's limits.</summary>
-    public static void WriteBumpMessage(ref MessagePackWriter writer, BumpMessage value)
-    {
-        GamePayloadRuntime.RequireStruct(value);
-        writer.WriteArrayHeader(2);
-        var at = "";
-        try
-        {
-            at = "x";
-            writer.Write(value.X);
-            at = "z";
-            writer.Write(value.Z);
+            at = "completed";
+            GamePayloadRuntime.CheckString(value.Completed, 128);
+            writer.Write(value.Completed);
+            at = "next";
+            GamePayloadRuntime.CheckString(value.Next, 128);
+            writer.Write(value.Next);
         }
         catch (ProtocolMessageException exception)
         {
