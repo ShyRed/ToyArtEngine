@@ -1629,6 +1629,33 @@ Every template (the base `toyart-game` and the three starters) contains:
 - `Server.Tests/ToyGame.Server.Tests.csproj` (xUnit v3, references the Server project and
   `ToyArtEngine.Testing`) with RoomFixture tests; `ToyGame.slnx` lists it; the template's
   `Directory.Packages.props` pins the test packages.
+- Implementation note (F1a): the template turns central package management off
+  (`Directory.Packages.props` only sets `ManagePackageVersionsCentrally=false`) and pins versions
+  in each `PackageReference`, so `Server.Tests/ToyGame.Server.Tests.csproj` pins `xunit.v3`,
+  `Microsoft.NET.Test.Sdk` and `xunit.runner.visualstudio` there, at the engine's
+  `Directory.Packages.props` versions (`tools/template/template_server_project_test.ts` keeps them
+  equal), and references `ToyArtEngine.Testing` at `TOYART_ENGINE_VERSION`. The csproj writes the
+  absolute path of `../client/content` into an `AssemblyMetadata` attribute
+  (`ToyGame.ContentRoot`) that `GameContent.Root` reads, so `RoomFixtureOptions.ContentRoot` works
+  from any working directory. The base template's tests are `MarbleRulesTests.cs` (`CollectMarble`
+  in and out of reach and twice, `DropMarble` empty and after a collect, the event to a second
+  Player).
+- Implementation note (F1a): xunit.v3 under `dotnet test` on the .NET 10+ SDK needs Microsoft
+  Testing Platform mode, so the template's `global.json` gains `"test": { "runner":
+  "Microsoft.Testing.Platform" }` (as the engine's has), and the smoke runs `dotnet test --solution
+  <Game>.slnx`.
+- Implementation note (F1a): the base template's client test is `client/src/playroom_test.ts`
+  (`createTestWorld({ project: gameProject })`: walk Player 1 into marble 1, which is collected and
+  despawned); its `createGame({ headless: true })` tests stay. The base template does not adopt
+  `installDefaultScreens` (§19.3 and §20 do not ask for it); a template that does adds a
+  `game.title` key to its String Table (TAE9502 otherwise).
+- Implementation note (F1a): a Game that imports `@toyart/engine/kit` and augments
+  `ComponentTypes`, `ResourceTypes` or `EventTypes` on `"@toyart/engine"` fails `deno check`:
+  TypeScript then drops the kit's augmentations of `"@toyart/core"` (`entity.collectible`, the
+  `transformations` Resource). The templates therefore augment the type maps on `"@toyart/core"`,
+  the module that declares them (`InputActions` stays on `"@toyart/engine"`, which is safe), and the
+  `@toyart/engine` module comment now says so. The demo and sandbox, which do not import the kit,
+  keep their `"@toyart/engine"` augmentations.
 
 ---
 
@@ -1648,6 +1675,31 @@ Every template (the base `toyart-game` and the three starters) contains:
 - `deno task codegen` regenerates every template's Game protocol; `deno task check`, `test`,
   `lint` and `fmt` cover `templates/content/*/client/`; `deno task assets:import` imports every
   template Project.
+- Implementation note (F1a): `ToyArtEngine.Templates.csproj` lists the overlay paths once
+  (`_StarterOverlayPaths`), finds the starters by their `.template.config/template.json` (every
+  template folder but `toyart-game`) and adds the shared base files once per starter in a target
+  before `_GetPackageFiles`; the lockstep `EngineVersion` check runs on every `template.json`.
+  `templates/overlay_test.ts` also checks that the pack's list equals the test's, that each starter's
+  `template.json` equals the base's but for `identity`, `shortName`, `name`, `description` and
+  `classifications` (and its `dotnetcli.host.json` equals the base's), and that each starter
+  provides what shared base files name: `client/main.ts` imports `gameProject` from
+  `./toyart.project.ts`, `gameUiPlugin` from `./src/ui/game_ui_plugin.ts` and `connectOnline` from
+  `./src/online.ts`, and `ToyGame.slnx` lists `Server.Tests/ToyGame.Server.Tests.csproj`. The starters
+  start as copies of the base overlay; their identities are `ToyArtEngine.Templates.Sidescroller`,
+  `.Topdown` and `.Openworld`.
+- Implementation note (F1a): every template's Project keeps the name `toygame`: `sourceName`
+  turns it into the Game's name, which must equal the shared `Server/appsettings.json`
+  `ToyArt:Project:Id`. `findProjects` (`tools/assets/projects.ts`) therefore finds every
+  `templates/content/*/client/toyart.project.ts` and checks name uniqueness only for the other
+  Projects; tool output names template Projects `toygame (<template>)` (`projectLabel`).
+- Implementation note (F1a): `deno task check` and `test` run `deno task check:templates` and
+  `test:templates` (`tools/template/template_clients.ts`): each template client is its own `deno`
+  program with `templates/check.deno.json` (the templates declare the same Components), run in
+  parallel. `templates/overlay_test.ts` runs with the package tests. The root `deno.json` excludes
+  `templates/` and re-includes `templates/*.ts` and each template client folder by name (an exclude
+  negation with a `*` matches nothing in Deno 2.9), so a new starter adds its line there; `lint`,
+  `fmt` and `fmt:check` take `templates/content/*/client/`. `protocol/codegen.ts` generates the Game
+  protocol of every `templates/content/*/protocol/schema.ts` (`templateGames()`).
 
 ### 20.2 The starters
 
@@ -1681,6 +1733,21 @@ Each starter's tests (its own, run by template smoke):
   stays on the base template only.
 - If adding the starters' client tests pushes the `deno` job over 9 minutes, the template client
   tests move to their own job.
+- Implementation note (F1a): they moved. The `deno` job took about 8.9 minutes before M16, and M16
+  already adds the kit, screens, nav and test-kit tests to it; four template clients add four more
+  type-checked test programs (about 5 s locally in parallel, more on a cold runner). The new job
+  `template-clients` runs `deno task test:templates`; the `deno` job's `deno task ci` sets
+  `TOYART_SKIP_TEMPLATE_CLIENT_TESTS=1`, which makes `test:templates` skip (it still type-checks
+  every template client through `check:templates`). The `template` matrix jobs run each template's
+  tests again inside the generated Game.
+- Implementation note (F1a): the argument parsing and step list moved to
+  `tools/template/template_smoke_arguments.ts`. The browser step starts the Game server with
+  `--ToyArt:Dev:ViteUrl` and two extra `ViteArguments` (`--port <free port>`), so its Vite never
+  uses the fixed 5173; with the per-run temp folder (feed, custom hive, NuGet and .NET CLI folders,
+  the Game) smoke runs of different checkouts can run at the same time. The generated Game is
+  `SmokeGame` for the base and `SmokeSidescroller`, `SmokeTopdown` and `SmokeOpenworld` for the
+  starters; the boot check (ready, Room join within 10 s, F1 round trip, no console errors) runs
+  for every template, the yard and Open World checks for the base only.
 
 ---
 

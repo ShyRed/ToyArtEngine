@@ -164,10 +164,22 @@ spawns, HUD panels and recordings.
 ## Check and test
 
 ```sh
+dotnet test        # the server tests in Server.Tests/ (RoomFixture)
 cd client
 deno task check    # type-check the client
 deno task test     # headless tests (src/*_test.ts)
 ```
+
+The client tests start the Game headless from the Project Definition. `src/playroom_test.ts` uses
+the Game test kit, `createTestWorld()` from `@toyart/engine/testing`: it injects input into a Local
+Player's slot (`axis`, `press`, `hold`), steps Ticks (`step`, `stepSeconds`), finds Entities by
+Stable ID (`entity("marble-1")`) and captures events (`events("triggerEntered")`).
+
+The server tests in `Server.Tests/` use `RoomFixture` from the `ToyArtEngine.Testing` package: a
+Room of the playroom Level runs in-process with the Game's own registrations
+(`AddToyGameRules()`), a manual clock and fake Players, so `MarbleRulesTests.cs` joins Players,
+moves them and calls `CollectMarble` and `DropMarble` as clients would, in milliseconds. The guide
+is `docs/game-testing.md` in the ToyArtEngine repository.
 
 ## Publish
 
@@ -187,6 +199,7 @@ Native AOT binary that serves the Game. Outside Development the server needs
 | `Server/`                  | C# server (`ToyGame.Server.csproj`) on the `ToyArtEngine.Server` and `ToyArtEngine.Client` packages. Critical generators and authoritative rules go here. |
 | `Server/Rules/`            | The Rule Handlers of the Game Actions and Entity messages, the item catalog, and their registration (`ToyGameRules.cs`).                                  |
 | `Server/Generated/`        | `GameProtocol.g.cs`, generated from `protocol/schema.ts` by `deno task codegen`. Do not edit.                                                             |
+| `Server.Tests/`            | xUnit tests of the Rule Handlers with `RoomFixture` (`ToyArtEngine.Testing`); `dotnet test` runs them.                                                    |
 | `protocol/`                | The Game protocol: `schema.ts` (actions, events, Entity messages, data tables) and `protocol.lock.json`.                                                  |
 | `client/main.ts`           | The page: creates the Game and adds the HUD and pause Screen.                                                                                             |
 | `client/toyart.project.ts` | The Project Definition: Content Folder, Plugin, Level Scripts, first Level, String Tables.                                                                |
@@ -197,7 +210,8 @@ Native AOT binary that serves the Game. Outside Development the server needs
 
 ## Upgrade the engine
 
-Set the new version in both `PackageReference`s of `Server/ToyGame.Server.csproj`, then run
+Set the new version in both `PackageReference`s of `Server/ToyGame.Server.csproj` and in the
+`ToyArtEngine.Testing` reference of `Server.Tests/ToyGame.Server.Tests.csproj`, then run
 `dotnet build Server`. The build copies the new engine into `client/.toyart/engine/` and updates the
 `@toyart/*` and engine npm entries of `client/deno.json`; your own entries there stay as they are.
 

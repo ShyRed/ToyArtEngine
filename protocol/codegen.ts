@@ -8,7 +8,8 @@
  *   event descriptors, M10 §4.4)
  * - the test Game protocol of `packages/protocol/testdata/` (TS golden file, its lock, the C# file
  *   the server tests compile) and `schemas/fixtures/protocol/game-payloads.json`
- * - the template's Game protocol when `templates/content/toyart-game/protocol/schema.ts` exists
+ * - the Game protocol of every template (the base `toyart-game` and the Starter Templates) whose
+ *   folder `templates/content/<template>/` has a `protocol/schema.ts`
  *
  * Usage:
  * - `deno task codegen`        regenerate everything
@@ -50,15 +51,51 @@ export const OUTPUTS = {
   testGameLock: "packages/protocol/testdata/protocol.lock.json",
 } as const;
 
-/** The template's Game protocol (M10 §4.2, §14.1); generated only when its schema exists. */
-export const TEMPLATE_GAME = {
-  root: "templates/content/toyart-game/",
-  schema: "templates/content/toyart-game/protocol/schema.ts",
-  ts: "templates/content/toyart-game/client/src/generated/game_protocol.g.ts",
-  cs: "templates/content/toyart-game/Server/Generated/GameProtocol.g.cs",
-  lock: "templates/content/toyart-game/protocol/protocol.lock.json",
-  namespace: "ToyGame.Server.Generated",
-} as const;
+/** Where the templates live; each folder with a `protocol/schema.ts` gets its Game protocol. */
+export const TEMPLATES_ROOT = "templates/content/";
+
+/** The C# namespace of every template's Game protocol (`ToyGame` becomes the Game's name). */
+export const TEMPLATE_GAME_NAMESPACE = "ToyGame.Server.Generated";
+
+/** The Game protocol files of one template (M10 §4.2, §14.1, M16 §20.1), relative to the repo. */
+export interface TemplateGameFiles {
+  readonly root: string;
+  readonly schema: string;
+  readonly ts: string;
+  readonly cs: string;
+  readonly lock: string;
+}
+
+/** The Game protocol files of the template folder `name` (such as `toyart-game`). */
+export function templateGameFiles(name: string): TemplateGameFiles {
+  const root = `${TEMPLATES_ROOT}${name}/`;
+  return {
+    root,
+    schema: `${root}protocol/schema.ts`,
+    ts: `${root}client/src/generated/game_protocol.g.ts`,
+    cs: `${root}Server/Generated/GameProtocol.g.cs`,
+    lock: `${root}protocol/protocol.lock.json`,
+  };
+}
+
+/** Every template folder under {@link TEMPLATES_ROOT} that has a Game protocol schema, sorted. */
+export async function templateGames(root: URL = repoRoot): Promise<TemplateGameFiles[]> {
+  const folders: string[] = [];
+  try {
+    for await (const entry of Deno.readDir(new URL(TEMPLATES_ROOT, root))) {
+      if (entry.isDirectory) folders.push(entry.name);
+    }
+  } catch (error) {
+    if (error instanceof Deno.errors.NotFound) return [];
+    throw error;
+  }
+  const games: TemplateGameFiles[] = [];
+  for (const name of folders.sort()) {
+    const files = templateGameFiles(name);
+    if (await exists(new URL(files.schema, root))) games.push(files);
+  }
+  return games;
+}
 
 /** The C# namespace of the test Game protocol the server tests compile. */
 export const TEST_GAME_NAMESPACE = "ToyArtEngine.Server.Tests.Protocol.Generated";
@@ -99,19 +136,15 @@ export async function generateAll(
     [OUTPUTS.testGameLock, testGame.lock],
   ];
 
-  const templateSchema = new URL(TEMPLATE_GAME.schema, repoRoot);
-  if (await exists(templateSchema)) {
-    const templateModel = buildGameModel(await import(templateSchema.href), TEMPLATE_GAME.schema);
+  for (const game of await templateGames()) {
+    const schemaUrl = new URL(game.schema, repoRoot);
+    const templateModel = buildGameModel(await import(schemaUrl.href), game.schema);
     const template = await renderGameProtocol(
       templateModel,
-      TEMPLATE_GAME.namespace,
-      await readLock(TEMPLATE_GAME.lock),
+      TEMPLATE_GAME_NAMESPACE,
+      await readLock(game.lock),
     );
-    outputs.push(
-      [TEMPLATE_GAME.ts, template.ts],
-      [TEMPLATE_GAME.cs, template.cs],
-      [TEMPLATE_GAME.lock, template.lock],
-    );
+    outputs.push([game.ts, template.ts], [game.cs, template.cs], [game.lock, template.lock]);
   }
   return outputs;
 }

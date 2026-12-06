@@ -57,7 +57,11 @@
     "**/dist/",
     "**/.toyart/",
     "templates/",
-    "!templates/content/toyart-game/client/"
+    "!templates/*.ts",
+    "!templates/content/toyart-game/client/",
+    "!templates/content/toyart-openworld/client/",
+    "!templates/content/toyart-sidescroller/client/",
+    "!templates/content/toyart-topdown/client/"
   ],
   "fmt": {
     "lineWidth": 100,
@@ -146,12 +150,20 @@
       "command": "deno run --allow-read --allow-write apps/sandbox/recordings/make_recordings.ts"
     },
     "check": {
-      "description": "Type-check all TypeScript (packages, protocol, tools; then apps as a separate program, see M01 contract §16; then the toyart-game template client against the repo source, M07 §6.4)",
-      "command": "deno check packages/ protocol/ tools/ && deno check apps/ && deno check --no-lock --config templates/check.deno.json templates/content/toyart-game/client/"
+      "description": "Type-check all TypeScript (packages, protocol, tools, templates/*.ts; then apps as a separate program, see M01 contract §16; then every template client against the repo source, M07 §6.4, M16 §20.1)",
+      "command": "deno check packages/ protocol/ tools/ templates/overlay_test.ts && deno check apps/ && deno task check:templates"
+    },
+    "check:templates": {
+      "description": "Type-check the client of every template (templates/content/*/client/) against the repo source with templates/check.deno.json, each as its own program",
+      "command": "deno run --allow-read --allow-run=deno --allow-env=TOYART_SKIP_TEMPLATE_CLIENT_TESTS tools/template/template_clients.ts check"
     },
     "test": {
-      "description": "Run all Deno unit tests (type_maps_test and layering_test run deno subprocesses and write temp files); then the template client's as a separate program (its Component augmentations of @toyart/engine would clash with the package tests')",
-      "command": "deno test --allow-read --allow-write --allow-run=deno --allow-env packages/ apps/ protocol/ tools/ && deno test --allow-read templates/content/toyart-game/client/"
+      "description": "Run all Deno unit tests (type_maps_test and layering_test run deno subprocesses and write temp files) and the templates' overlay test; then every template client's tests, each as its own program (their Component augmentations would clash with each other and with the package tests')",
+      "command": "deno test --allow-read --allow-write --allow-run=deno --allow-env packages/ apps/ protocol/ tools/ templates/overlay_test.ts && deno task test:templates"
+    },
+    "test:templates": {
+      "description": "Run the headless tests of every template client (templates/content/*/client/src/*_test.ts) in parallel, each as its own program; skipped when TOYART_SKIP_TEMPLATE_CLIENT_TESTS=1 (the CI deno job: the template-clients job runs them)",
+      "command": "deno run --allow-read --allow-run=deno --allow-env=TOYART_SKIP_TEMPLATE_CLIENT_TESTS tools/template/template_clients.ts test"
     },
     "test:alloc": {
       "description": "PERF-05 allocation and heap-growth gates (needs --expose-gc; --allow-read for the render pose sampler fixture)",
@@ -162,16 +174,16 @@
       "command": "deno bench --allow-read packages/ apps/"
     },
     "lint": {
-      "description": "Lint all TypeScript, the template client included (generated code excluded; toyart lint plugin)",
-      "command": "deno lint packages/ apps/ protocol/ tools/ templates/content/toyart-game/client/"
+      "description": "Lint all TypeScript, every template client included (generated code excluded; toyart lint plugin)",
+      "command": "deno lint packages/ apps/ protocol/ tools/ templates/*.ts templates/content/*/client/"
     },
     "fmt": {
-      "description": "Format the TypeScript side (the template client included)",
-      "command": "deno fmt deno.json packages/ apps/ protocol/ tools/ templates/content/toyart-game/client/"
+      "description": "Format the TypeScript side (every template client included)",
+      "command": "deno fmt deno.json packages/ apps/ protocol/ tools/ templates/*.ts templates/content/*/client/"
     },
     "fmt:check": {
       "description": "Check formatting of the TypeScript side",
-      "command": "deno fmt --check deno.json packages/ apps/ protocol/ tools/ templates/content/toyart-game/client/"
+      "command": "deno fmt --check deno.json packages/ apps/ protocol/ tools/ templates/*.ts templates/content/*/client/"
     },
     "format": {
       "description": "Format everything: TypeScript (deno fmt) and C# (dotnet format)",
@@ -222,7 +234,7 @@
       "command": "deno run --allow-run --allow-env tools/toolchain/doctor.ts"
     },
     "template:smoke": {
-      "description": "QA-15: pack the engine, generate a Game with dotnet new toyart-game, build it twice, deno task check, run it to its first Frame in Chromium, build without Deno (TAE9701), publish it with Native AOT and smoke the binary; --mode run|aot|all (default all), --dry-run, --keep",
+      "description": "QA-15: pack the engine, generate a Game with dotnet new <template>, build it twice, deno task check, run its tests (dotnet test, deno task test), run it to its first Frame in Chromium, build without Deno (TAE9701), publish it with Native AOT and smoke the binary; --template toyart-game|toyart-sidescroller|toyart-topdown|toyart-openworld (default toyart-game), --mode run|aot|all (default all), --dry-run, --keep",
       "command": "deno run -A tools/template/template_smoke.ts"
     },
     "e2e:install": {

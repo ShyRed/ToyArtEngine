@@ -57,7 +57,7 @@ export const Carry = defineResource("carry", {
   }),
 });
 
-declare module "@toyart/engine" {
+declare module "@toyart/core" {
   interface ComponentTypes {
     toyBox: ComponentData<typeof ToyBox>;
   }

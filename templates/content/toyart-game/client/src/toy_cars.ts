@@ -29,7 +29,7 @@ export const ToyCar = defineComponent("toyCar", {
   },
 });
 
-declare module "@toyart/engine" {
+declare module "@toyart/core" {
   interface ComponentTypes {
     toyCar: ComponentData<typeof ToyCar>;
   }

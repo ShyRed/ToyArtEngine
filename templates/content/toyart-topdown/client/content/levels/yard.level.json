@@ -1,0 +1,62 @@
+{
+  "$schema": "../schemas/level.schema.json",
+  "type": "level",
+  "formatVersion": 5,
+  "id": "level.yard",
+  "chunk": {
+    "x": 0,
+    "z": 0
+  },
+  "componentVersions": {
+    "camera": 1,
+    "characterController": 1,
+    "mesh": 1,
+    "playerInput": 2,
+    "transform": 1
+  },
+  "doc": "A generated yard (one Chunk, top-down): terrain, a small dungeon of rooms and corridors, trees, rocks and chests from the Level Recipe yard.dungeon. The Game server generates it; Players spawn at its spawn points.",
+  "entities": [
+    {
+      "id": "player",
+      "characterController": {
+        "movement": {
+          "mode": "topDown"
+        }
+      },
+      "mesh": {
+        "color": "hero-primary",
+        "shape": "capsule",
+        "size": {
+          "x": 0.6,
+          "y": 1,
+          "z": 0.6
+        }
+      },
+      "playerInput": {},
+      "transform": {
+        "position": {
+          "x": 32,
+          "y": 6,
+          "z": 32
+        }
+      }
+    },
+    {
+      "id": "camera",
+      "camera": {
+        "follow": "player",
+        "rig": "auto"
+      }
+    }
+  ],
+  "name": "yard",
+  "settings": {
+    "perspective": "topDown",
+    "recipe": {
+      "name": "yard.dungeon",
+      "overrides": {},
+      "seed": 11
+    },
+    "style": "diorama"
+  }
+}

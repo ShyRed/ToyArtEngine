@@ -8,6 +8,7 @@ import { isToyArtError } from "@toyart/core";
 import { criticalData, enumType, message, struct, t } from "../dsl.ts";
 import * as schema from "../schema.ts";
 import { cutString, generateFixtures } from "./fixtures.ts";
+import { templateGameFiles, templateGames } from "../codegen.ts";
 import {
   breakingChanges,
   lockOf,
@@ -415,3 +416,17 @@ function mark(codes: Set<number>, code: number, next: number): number {
   codes.add(code);
   return next;
 }
+
+Deno.test("codegen covers the Game protocol of every template, the starters included (M16 §20.1)", async () => {
+  const games = await templateGames();
+  assertEquals(games.map((game) => game.root), [
+    "templates/content/toyart-game/",
+    "templates/content/toyart-openworld/",
+    "templates/content/toyart-sidescroller/",
+    "templates/content/toyart-topdown/",
+  ]);
+  assertEquals(
+    templateGameFiles("toyart-topdown").cs,
+    "templates/content/toyart-topdown/Server/Generated/GameProtocol.g.cs",
+  );
+});

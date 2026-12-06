@@ -33,7 +33,7 @@ export const Bumps = defineResource("bumps", {
   create: () => ({ cooldown: 0 }),
 });
 
-declare module "@toyart/engine" {
+declare module "@toyart/core" {
   interface ResourceTypes {
     bumps: ResourceData<typeof Bumps>;
   }

@@ -15,7 +15,7 @@
 import { assetsErrors } from "@toyart/assets";
 import type { ToyArtError } from "@toyart/core";
 import { importProject, type ProjectImportReport } from "./import_project.ts";
-import { findProjects, projectArgument, REPOSITORY_ROOT } from "./projects.ts";
+import { findProjects, projectArgument, projectLabel, REPOSITORY_ROOT } from "./projects.ts";
 
 /** Parsed command-line options. */
 export interface ImportCommand {
@@ -39,6 +39,8 @@ export interface ImportRun {
   readonly reports: readonly ProjectImportReport[];
   /** Every error, with `check` including TAE7105 per project with changes. */
   readonly errors: readonly ToyArtError[];
+  /** How the output names each report's Project (`projectLabel`), in the order of `reports`. */
+  readonly labels: readonly string[];
 }
 
 /** Runs the import (or check) for every project `command` selects. */
@@ -52,7 +54,8 @@ export async function runImport(
   });
   const reports: ProjectImportReport[] = [];
   const errors: ToyArtError[] = [];
-  for (const project of projects) {
+  const labels = projects.map(projectLabel);
+  for (const [index, project] of projects.entries()) {
     const report = await importProject(project, {
       check: command.check,
       migrate: command.migrate,
@@ -63,23 +66,23 @@ export async function runImport(
     if (command.check && report.changed.length > 0) {
       errors.push(assetsErrors.importOutOfDate({
         count: report.changed.length,
-        files: report.changed.map((file) => `${report.project}:${file}`),
+        files: report.changed.map((file) => `${labels[index]}:${file}`),
       }));
     }
   }
-  return { reports, errors };
+  return { reports, errors, labels };
 }
 
 if (import.meta.main) {
   const command = parseImportArgs(Deno.args);
   const run = await runImport(command);
-  for (const report of run.reports) {
+  for (const [index, report] of run.reports.entries()) {
     for (const warning of report.warnings) console.warn(warning.message);
     const verb = command.check ? "would change" : "changed";
     console.log(
-      `assets:${
-        command.check ? "check" : "import"
-      } ${report.project}: ${report.changed.length} file(s) ${verb}, ${
+      `assets:${command.check ? "check" : "import"} ${
+        run.labels[index]
+      }: ${report.changed.length} file(s) ${verb}, ${
         Object.keys(report.manifest.assets).length
       } Asset(s).`,
     );

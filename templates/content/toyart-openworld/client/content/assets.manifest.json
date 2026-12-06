@@ -1,0 +1,90 @@
+{
+  "$schema": "../../../../../schemas/asset-manifest.schema.json",
+  "type": "assetManifest",
+  "formatVersion": 4,
+  "assets": {
+    "data.strings-en": {
+      "type": "data",
+      "deps": [],
+      "file": "strings/en.strings.json",
+      "hash": "sha256-42e81e774f6ee14a47a637c76bc9af62d266660c2cd12ae08cab2792bf182a2b",
+      "size": 599
+    },
+    "level.openworld": {
+      "type": "level",
+      "deps": [],
+      "file": "levels/openworld.level.json",
+      "hash": "sha256-9cdae70e61f608458694ba7f14fe82ad278d20cda20bf435640283941fefb4d8",
+      "size": 1365
+    },
+    "level.playroom": {
+      "type": "level",
+      "deps": [
+        "prefab.block",
+        "prefab.marble",
+        "prefab.toy-box",
+        "prefab.toy-car"
+      ],
+      "file": "levels/playroom.level.json",
+      "hash": "sha256-3207360449560ed0783f15aaf0a503640f72e98032dc276c411d6d9c4bf7d3ac",
+      "size": 6628
+    },
+    "level.yard": {
+      "type": "level",
+      "deps": [],
+      "file": "levels/yard.level.json",
+      "hash": "sha256-5380aa9e8438ec26387befe36d84ff32b2ab9ac06ed903a6d6a4a201691e4233",
+      "size": 1274
+    },
+    "prefab.block": {
+      "type": "prefab",
+      "deps": [],
+      "file": "prefabs/block.prefab.json",
+      "hash": "sha256-fb0d367f39eafaf1639039d2d617ea32da9bb5e496d561b424e1ec0e38a6f44e",
+      "size": 876
+    },
+    "prefab.marble": {
+      "type": "prefab",
+      "deps": [],
+      "file": "prefabs/marble.prefab.json",
+      "hash": "sha256-885f7c96b007d89129e4bff312486b16cf2cadf7360796a7fe13fff1ef39b373",
+      "size": 1042
+    },
+    "prefab.toy-box": {
+      "type": "prefab",
+      "deps": [],
+      "file": "prefabs/toy-box.prefab.json",
+      "hash": "sha256-28c407f19b479f89bcb6cf74d826d7e9cf96994c81b6390d14b43055fc2b49c1",
+      "size": 1221
+    },
+    "prefab.toy-car": {
+      "type": "prefab",
+      "deps": [],
+      "file": "prefabs/toy-car.prefab.json",
+      "hash": "sha256-6657b412b8d127e7ddd2eeb7af728198a0296096d4ece4d0ae594579836b48d7",
+      "size": 1149
+    },
+    "recipe.openworld-meadow": {
+      "type": "recipe",
+      "deps": [],
+      "file": "recipes/openworld.meadow.recipe.json",
+      "hash": "sha256-2aa91c6eb5b16e57da07e9756823e966a046421130d112849afb9974ae55c64c",
+      "size": 2783
+    },
+    "recipe.yard-dungeon": {
+      "type": "recipe",
+      "deps": [],
+      "file": "recipes/yard.dungeon.recipe.json",
+      "hash": "sha256-09e05f0b02d1fec04a5090201be6603137df0a9c7b2d6ee3a285f7e503c7e52f",
+      "size": 3605
+    },
+    "table.items": {
+      "type": "dataTable",
+      "deps": [],
+      "file": "tables/items.table.json",
+      "hash": "sha256-9f79a6dbbc133ae599fbbafced57d837f7d2a8049060be248a9f856574170de6",
+      "size": 322
+    }
+  },
+  "importer": 3
+}

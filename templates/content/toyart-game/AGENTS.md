@@ -7,24 +7,25 @@ look. The client uses only the engine's public API: `@toyart/engine`, `@toyart/e
 
 ## Map
 
-| Path                       | What lives there                                                                                                        |
-| -------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| `client/main.ts`           | The page: `createGame({ container: "#game", project })`, the UI Plugin, `start()`                                       |
-| `client/toyart.project.ts` | The Project Definition (`defineProject`): Plugin, Level Scripts, first Level, strings                                   |
-| `client/src/`              | Gameplay: Components, Resources and Systems (`marbles.ts`, `toy_boxes.ts`, ...) in the Plugin (`game_plugin.ts`)        |
-| `client/src/online.ts`     | Resource `online`: `game.room` and `game.actions` for Systems (`connectOnline(game)` in `main.ts`)                      |
-| `client/src/generated/`    | `game_protocol.g.ts`, generated from `protocol/schema.ts` by `deno task codegen`. Never edit                            |
-| `client/src/ui/`           | HUD (`marble_counter.ts`) and Screens (`pause_screen.ts`) in the UI Plugin                                              |
-| `client/src/*_test.ts`     | Headless tests: `createGame({ headless: true, project })`, injected input, `game.step`                                  |
+| Path                       | What lives there                                                                                                            |
+| -------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `client/main.ts`           | The page: `createGame({ container: "#game", project })`, the UI Plugin, `start()`                                           |
+| `client/toyart.project.ts` | The Project Definition (`defineProject`): Plugin, Level Scripts, first Level, strings                                       |
+| `client/src/`              | Gameplay: Components, Resources and Systems (`marbles.ts`, `toy_boxes.ts`, ...) in the Plugin (`game_plugin.ts`)            |
+| `client/src/online.ts`     | Resource `online`: `game.room` and `game.actions` for Systems (`connectOnline(game)` in `main.ts`)                          |
+| `client/src/generated/`    | `game_protocol.g.ts`, generated from `protocol/schema.ts` by `deno task codegen`. Never edit                                |
+| `client/src/ui/`           | HUD (`marble_counter.ts`) and Screens (`pause_screen.ts`) in the UI Plugin                                                  |
+| `client/src/*_test.ts`     | Headless tests: `createTestWorld({ project })` (`@toyart/engine/testing`) or `createGame({ headless: true })`               |
 | `client/content/`          | Content Folder: `levels/*.level.json`, `prefabs/*.prefab.json`, `recipes/*.recipe.json`, `strings/`, `assets.manifest.json` |
-| `client/vite.config.ts`    | `plugins: toyartVite()`                                                                                                 |
-| `client/.toyart/engine/`   | Engine source copied by Client Sync. Generated: never edit, never commit                                                |
-| `client/tools/doctor.ts`   | `deno task doctor` (a copy shipped by the engine; do not edit)                                                          |
-| `Server/Program.cs`        | `AddToyArtEngine().UseEmbeddedClient(...).AddToyGameRules()`, `MapToyArtEngine()`                                      |
-| `Server/Rules/`            | Rule Handlers (`*Handler.cs`), the item catalog, their registration (`ToyGameRules.cs`)                                 |
-| `Server/Generated/`        | `GameProtocol.g.cs`, generated from `protocol/schema.ts` by `deno task codegen`. Never edit                             |
-| `Server/appsettings*.json` | Server settings (`ToyArt:*`, `Persistence:Scope` `Level`); Development runs Vite in `client/` through the Dev Proxy     |
-| `protocol/`                | The Game protocol: `schema.ts` (Game Actions, events, Entity messages, data tables) and `protocol.lock.json`             |
+| `client/vite.config.ts`    | `plugins: toyartVite()`                                                                                                     |
+| `client/.toyart/engine/`   | Engine source copied by Client Sync. Generated: never edit, never commit                                                    |
+| `client/tools/doctor.ts`   | `deno task doctor` (a copy shipped by the engine; do not edit)                                                              |
+| `Server/Program.cs`        | `AddToyArtEngine().UseEmbeddedClient(...).AddToyGameRules()`, `MapToyArtEngine()`                                           |
+| `Server/Rules/`            | Rule Handlers (`*Handler.cs`), the item catalog, their registration (`ToyGameRules.cs`)                                     |
+| `Server/Generated/`        | `GameProtocol.g.cs`, generated from `protocol/schema.ts` by `deno task codegen`. Never edit                                 |
+| `Server.Tests/`            | xUnit tests of the Rule Handlers with `RoomFixture` (`ToyArtEngine.Testing`): a Room in-process, fake Players               |
+| `Server/appsettings*.json` | Server settings (`ToyArt:*`, `Persistence:Scope` `Level`); Development runs Vite in `client/` through the Dev Proxy         |
+| `protocol/`                | The Game protocol: `schema.ts` (Game Actions, events, Entity messages, data tables) and `protocol.lock.json`                |
 
 ## Commands
 
@@ -36,6 +37,7 @@ look. The client uses only the engine's public API: `@toyart/engine`, `@toyart/e
 | Edit the Level in the Game    | F1 in the running Game, Ctrl+S saves (needs the server), Ctrl+K lists commands |
 | Type-check the client         | `deno task check` (in `client/`)                                               |
 | Headless tests                | `deno task test` (in `client/`)                                                |
+| Server tests                  | `dotnet test` (in the Game folder; `Server.Tests/`)                            |
 | Regenerate the Game protocol  | `deno task codegen` (in `client/`; `codegen:check` only compares)              |
 | Format and lint               | `deno fmt` and `deno lint` (in `client/`); `dotnet format` (C#)                |
 | Build the server              | `dotnet build Server` (also runs Client Sync when the engine version changed)  |

@@ -1,137 +1,14 @@
 /**
- * The pure parts of `deno task template:smoke` (`template_smoke.ts`, M07 contract §10.2): argument
- * parsing, the step list of each mode, the runner's .NET RID and the Game binary name, the smoke
- * environment (isolated NuGet and .NET CLI folders), PATH filtering for the Deno-missing build,
+ * The pure parts of `deno task template:smoke` (`template_smoke.ts`, M07 contract §10.2; the
+ * arguments and steps are in `template_smoke_arguments.ts`): the runner's .NET RID and the Game
+ * binary name, the smoke environment (isolated NuGet and .NET CLI folders), PATH filtering for the
+ * Deno-missing build,
  * the process-tree stop command, mtime snapshots and their diff, and the comparison of a Game's
  * Managed Imports with the engine repo's import maps. Kept apart from the process runs so
  * `template_smoke_checks_test.ts` tests them (`deno task test` runs no .NET and no network).
  *
  * @module
  */
-
-/** What the smoke test runs: the `dotnet run` path, the Native AOT path, or both. */
-export type SmokeMode = "run" | "aot" | "all";
-
-/** The parsed command line of `template_smoke.ts`. */
-export interface TemplateSmokeArguments {
-  /** Which steps run (`--mode`, default `all`). */
-  readonly mode: SmokeMode;
-  /** `--dry-run`: print the steps of the mode and run nothing. */
-  readonly dryRun: boolean;
-  /** `--keep`: leave the temp folder in place for debugging (its path is printed). */
-  readonly keep: boolean;
-}
-
-const MODES: readonly SmokeMode[] = ["run", "aot", "all"];
-const USAGE = "usage: deno task template:smoke [--mode run|aot|all] [--dry-run] [--keep]";
-
-function parseMode(value: string | undefined): SmokeMode {
-  if (value === undefined || value === "") throw new Error(`--mode needs a value; ${USAGE}`);
-  if (!(MODES as readonly string[]).includes(value)) {
-    throw new Error(`unknown mode ${JSON.stringify(value)}; ${USAGE}`);
-  }
-  return value as SmokeMode;
-}
-
-/**
- * Parses `[--mode run|aot|all] [--dry-run] [--keep]` (`--mode=<m>` also works; the last `--mode`
- * wins). Throws a usage error for an unknown flag, a bad mode or a positional argument.
- */
-export function parseTemplateSmokeArguments(args: readonly string[]): TemplateSmokeArguments {
-  let mode: SmokeMode = "all";
-  let dryRun = false;
-  let keep = false;
-  for (let index = 0; index < args.length; index++) {
-    const arg = args[index];
-    if (arg === "--mode") {
-      mode = parseMode(args[++index]);
-    } else if (arg.startsWith("--mode=")) {
-      mode = parseMode(arg.slice("--mode=".length));
-    } else if (arg === "--dry-run") {
-      dryRun = true;
-    } else if (arg === "--keep") {
-      keep = true;
-    } else if (arg.startsWith("-")) {
-      throw new Error(`unknown option ${arg}; ${USAGE}`);
-    } else {
-      throw new Error(`unexpected argument ${JSON.stringify(arg)}; ${USAGE}`);
-    }
-  }
-  return { mode, dryRun, keep };
-}
-
-/** One step of the smoke test (§10.2), named so the script and the dry run share one list. */
-export type SmokeStepId =
-  | "pack"
-  | "install"
-  | "new"
-  | "build"
-  | "rebuild"
-  | "check"
-  | "codegen"
-  | "browser"
-  | "deno-missing"
-  | "publish"
-  | "server-smoke";
-
-/** A step, what it proves, and the modes that run it. */
-export interface SmokeStep {
-  readonly id: SmokeStepId;
-  readonly title: string;
-  readonly modes: readonly Exclude<SmokeMode, "all">[];
-}
-
-/** Every step in the order the script runs them. */
-export const SMOKE_STEPS: readonly SmokeStep[] = [
-  { id: "pack", title: "dotnet pack the engine into a local feed", modes: ["run", "aot"] },
-  {
-    id: "install",
-    title: "dotnet new install the template package (custom hive)",
-    modes: ["run", "aot"],
-  },
-  {
-    id: "new",
-    title: "dotnet new toyart-game -n SmokeGame --engine-source <feed>",
-    modes: ["run", "aot"],
-  },
-  {
-    id: "build",
-    title: "first dotnet build (Client Sync: stamp, engine copy, Managed Imports)",
-    modes: ["run"],
-  },
-  { id: "rebuild", title: "second dotnet build changes no file under client/", modes: ["run"] },
-  { id: "check", title: "deno task check in client/", modes: ["run"] },
-  {
-    id: "codegen",
-    title: "deno task codegen:check in client/ (the Game protocol files match protocol/schema.ts)",
-    modes: ["run"],
-  },
-  {
-    id: "browser",
-    title: "dotnet run + Playwright: __toyart.state().ready, no console errors",
-    modes: ["run"],
-  },
-  {
-    id: "deno-missing",
-    title: "dotnet build without Deno on PATH fails with TAE9701",
-    modes: ["run"],
-  },
-  {
-    id: "publish",
-    title: "dotnet publish -c Release -r <runner rid> (Native AOT)",
-    modes: ["aot"],
-  },
-  {
-    id: "server-smoke",
-    title: "server:smoke checks on the published Game binary",
-    modes: ["aot"],
-  },
-];
-
-/** The steps `mode` runs, in order (`all` runs every step). */
-export function stepsForMode(mode: SmokeMode): SmokeStep[] {
-  return SMOKE_STEPS.filter((step) => mode === "all" || step.modes.includes(mode));
-}
 
 /** The .NET runtime identifier of the machine (`win-x64`, `linux-x64`, `linux-arm64`, `osx-arm64`, …). */
 export function runnerRid(os: string, arch: string): string {

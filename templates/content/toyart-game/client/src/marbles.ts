@@ -55,7 +55,7 @@ export const Marbles = defineResource("marbles", {
   }),
 });
 
-declare module "@toyart/engine" {
+declare module "@toyart/core" {
   interface ComponentTypes {
     marble: ComponentData<typeof Marble>;
   }

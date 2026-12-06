@@ -2,15 +2,20 @@
  * @toyart/engine: the umbrella package a Game imports. Game code imports nothing else.
  *
  * Exposes {@link createGame} and {@link defineLevel} and re-exports the curated public API of the
- * other engine packages. Augment the type maps on this module:
+ * other engine packages. Augment the type maps (`ComponentTypes`, `ResourceTypes`, `EventTypes`) on
+ * `@toyart/core`, the module that declares them:
  *
  * ```ts
- * declare module "@toyart/engine" {
+ * declare module "@toyart/core" {
  *   interface ComponentTypes {
  *     mover: ComponentData<typeof Mover>;
  *   }
  * }
  * ```
+ *
+ * Augmenting them on `@toyart/engine` works on its own, but next to the gameplay kit's
+ * augmentations of `@toyart/core` (`@toyart/engine/kit`) TypeScript can drop the kit's (M16
+ * contract §19.3). `InputActions` may stay on `@toyart/engine`.
  *
  * `@toyart/editor` is never imported statically; it is loaded with a dynamic `import()`, and the
  * static import graph of this module never contains three.js.

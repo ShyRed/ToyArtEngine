@@ -1,0 +1,59 @@
+{
+  "$schema": "http://json.schemastore.org/template",
+  "author": "Pascal Richter",
+  "classifications": ["Game", "Web", "ToyArtEngine", "SideScroller"],
+  "identity": "ToyArtEngine.Templates.Sidescroller",
+  "name": "ToyArtEngine Side-Scroller Game",
+  "description": "A ToyArtEngine side-scroller starter: C# server (Server/) and Deno + Vite client (client/) with three short Levels joined by portals, patrolling enemies to stomp, checkpoints, coins and a hearts HUD.",
+  "shortName": "toyart-sidescroller",
+  "sourceName": "ToyGame",
+  "preferNameDirectory": true,
+  "tags": {
+    "language": "C#",
+    "type": "project"
+  },
+  "symbols": {
+    "EngineVersion": {
+      "type": "parameter",
+      "datatype": "text",
+      "description": "Version of the ToyArtEngine NuGet packages to reference.",
+      "replaces": "TOYART_ENGINE_VERSION",
+      "defaultValue": "0.1.0"
+    },
+    "EngineSource": {
+      "type": "parameter",
+      "datatype": "text",
+      "description": "A local folder (or feed URL) with the ToyArtEngine packages. When set, the Game gets a nuget.config that lists it before nuget.org.",
+      "replaces": "TOYART_ENGINE_SOURCE",
+      "defaultValue": ""
+    },
+    "HasEngineSource": {
+      "type": "computed",
+      "value": "(EngineSource != \"\")"
+    }
+  },
+  "sources": [
+    {
+      "exclude": [".template.config/**/*", "**/*.filelist", "**/*.user"],
+      "modifiers": [
+        {
+          "exclude": [
+            "**/bin/**",
+            "**/obj/**",
+            "**/.toyart/**",
+            "**/node_modules/**",
+            "client/dist/**",
+            "**/deno.lock"
+          ]
+        },
+        {
+          "condition": "(!HasEngineSource)",
+          "exclude": ["nuget.config"]
+        }
+      ]
+    }
+  ],
+  "primaryOutputs": [
+    { "path": "Server/ToyGame.Server.csproj" }
+  ]
+}

@@ -1,0 +1,125 @@
+{
+  "$schema": "../schemas/recipe.schema.json",
+  "type": "recipe",
+  "formatVersion": 1,
+  "id": "recipe.openworld-meadow",
+  "doc": "The template Open World Recipe of level.openworld, run per Chunk: gentle meadow hills with a few ponds below sea level, trees and rocks with collision proxies and two spawn points (critical, on the Game server), then the dressed ground and grass with flowers (cosmetic, on every client).",
+  "extends": null,
+  "generator": null,
+  "generatorVersion": null,
+  "name": "openworld.meadow",
+  "params": {},
+  "seed": null,
+  "steps": [
+    {
+      "id": "terrain",
+      "generator": "terrain",
+      "generatorVersion": 1,
+      "input": {
+        "avoid": [],
+        "points": null
+      },
+      "params": {
+        "amplitude": 8,
+        "baseHeight": -1.5,
+        "featureSize": 128,
+        "octaves": 3,
+        "sandBelow": 0.5
+      },
+      "place": [],
+      "side": "critical"
+    },
+    {
+      "id": "objects",
+      "generator": "placements",
+      "generatorVersion": 1,
+      "input": {
+        "avoid": [],
+        "points": null
+      },
+      "params": {
+        "ground": "terrain",
+        "margin": 2,
+        "objects": [
+          {
+            "type": "tree",
+            "count": [
+              6,
+              12
+            ],
+            "proxy": {
+              "height": 3,
+              "kind": "capsule",
+              "radius": 0.35
+            },
+            "recipe": "tree.round-oak",
+            "spacing": 4
+          },
+          {
+            "type": "rock",
+            "count": [
+              3,
+              6
+            ],
+            "proxy": {
+              "kind": "sphere",
+              "radius": 0.5
+            },
+            "recipe": "rock.boulder",
+            "spacing": 3
+          }
+        ],
+        "spawns": 2
+      },
+      "place": [],
+      "side": "critical"
+    },
+    {
+      "id": "ground",
+      "generator": "terrainDressing",
+      "generatorVersion": 1,
+      "input": {
+        "avoid": [],
+        "points": null
+      },
+      "params": {},
+      "place": [],
+      "side": "cosmetic"
+    },
+    {
+      "id": "grass",
+      "generator": "decorScatter",
+      "generatorVersion": 1,
+      "input": {
+        "avoid": [],
+        "points": null
+      },
+      "params": {
+        "clumpScale": 8,
+        "clumping": 0.35,
+        "margin": 0.5,
+        "minDistance": 1.2
+      },
+      "place": [
+        {
+          "recipe": "grass.tuft",
+          "variants": 3,
+          "variation": {},
+          "weight": 6
+        },
+        {
+          "recipe": "flower.daisy",
+          "variants": 3,
+          "variation": {},
+          "weight": 1
+        }
+      ],
+      "side": "cosmetic"
+    }
+  ],
+  "tags": [
+    "critical",
+    "meadow",
+    "openWorld"
+  ]
+}
