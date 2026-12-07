@@ -174,7 +174,14 @@ export function installConnectionScreens(
     });
   };
   const ensureLoaded = (): Promise<EngineConnectionScreens> => {
-    loading ??= loadScreens().then((loaded) => (engineScreens = loaded));
+    if (loading === null) {
+      const attempt = loadScreens().then((loaded) => (engineScreens = loaded));
+      loading = attempt;
+      // A failed chunk fetch is not kept: the next Screen that is due tries the import again.
+      attempt.catch(() => {
+        if (loading === attempt) loading = null;
+      });
+    }
     return loading;
   };
   const showEngineScreen = (kind: ConnectionScreenKind) => {
