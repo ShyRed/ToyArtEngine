@@ -1,6 +1,6 @@
 # M18 Performance, Mobile and Accessibility
 
-**Status:** planned · **Depends on:** [M13](m13-open-world.md), [M16](m16-gameplay-kit-and-starters.md) · **Features:** 27 · [Roadmap](README.md)
+**Status:** in progress (the reference-machine and 30-minute runs are pending, see [Recorded results](#recorded-results)) · **Depends on:** [M13](m13-open-world.md), [M16](m16-gameplay-kit-and-starters.md) · **Features:** 27 · [Roadmap](README.md)
 
 ## Goal
 
@@ -43,6 +43,30 @@ fix what the measurements reveal.
 - A simulated WebGPU device loss restores the scene without a reload.
 - Reduced motion disables shake and lowers squash, tilt-shift and camera lag; the flash limiter caps full-screen
   flashes at 3 per second (test with a flashing VFX fixture); text at 200 % reflows without clipping.
+
+## Recorded results
+
+The contract (`docs/architecture/m18-runtime-api.md` §1 I6, §4.2–§4.4, §16.4, §17, §19.1) makes
+these exit criteria depend on runs recorded here. An entry marked **pending** has not been run
+yet; its exit criterion stays open until a measured result replaces the marker (never an estimate).
+
+| Record                                                                                     | Command                                                                                  | Result                                        |
+| ------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------- | --------------------------------------------- |
+| Development machine hardware (§4.3)                                                        | OS inventory; adapter description from `probe:fps` output                                | see below                                     |
+| PERF-01 fps, simulation, render CPU: sandbox reference Levels                              | `deno task probe:fps --case all`                                                         | **pending**                                   |
+| PERF-01 per Starter Template (`toyart-sidescroller`, `toyart-topdown`, `toyart-openworld`) | `deno task probe:fps --url <game url>` against `dotnet run` of each generated Game       | **pending**                                   |
+| PERF-01 mobile proxy (390 × 844, 4× CPU, `low`)                                            | `deno task probe:fps --mobile`                                                           | **pending**                                   |
+| PERF-12 63 remote Players                                                                  | `deno task probe:fps --url <open world game url> --bots 63`                              | **pending**                                   |
+| QA-07 / PERF-04 first full 30-minute soak                                                  | `deno task soak --bots 64 --minutes 30 --browser desktop`                                | **pending**                                   |
+| PERF-02 30-minute memory session                                                           | `deno task soak --bots 15 --minutes 30 --browser mobile`                                 | **pending**                                   |
+| REN-29 WebGPU device loss variant (`hello.webgpu`)                                         | `TOYART_E2E=1 TOYART_E2E_WEBGPU=1 TOYART_E2E_ONLY=device_loss deno task e2e`             | **pending**                                   |
+| PERF-03 eager bundle growth since M05 (`check:bundle`, 80 kB cap)                          | `deno task build` then `deno task check:bundle`                                          | +77.9 kB gzip sandbox, +75.5 kB demo (passes) |
+| A11Y-09 Luminance Guard ≤ 0.3 ms GPU on `low`                                              | inside the probe's `gpuMs`; no separate gate (contract §13.7 Implementation note (docs)) | —                                             |
+
+**Development machine** (not the Reference Hardware of `docs/performance.md`: it is well above
+the desktop reference, so its fps numbers only show headroom): AMD Ryzen 7 9800X3D (8 cores, 16
+threads), 94 GB RAM, NVIDIA GeForce RTX 5090 plus the CPU's integrated AMD Radeon Graphics,
+Windows 11. The WebGPU adapter description is recorded with the first probe run.
 
 ## Demo
 

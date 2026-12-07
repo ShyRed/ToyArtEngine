@@ -1535,6 +1535,14 @@ readonly flashStats: FlashStats;
   because the next onset may arrive within the probe's latency; it ramps down over 250 ms.
 - Implementation note (seed): §13.7. `ScreenFlashOptions.color` is a `ColorRef` (Palette slot or
   hex), the type every other render colour option uses.
+- Implementation note (docs): §13.7, §4.4. The "≤ 0.3 ms GPU on `low`" budget is not gated by its
+  own probe check: `probe:fps` reports the whole Frame's `gpuMs` (mean, p95) and gates fps,
+  simulation and render CPU, but it has no switch that turns the guard off for a with/without
+  delta, and the guard cannot be removed from a graph without a rebuild (I1). The guard is one
+  64 × 4 quad and a 1 KB asynchronous readback per Frame, so its cost stays inside the probe's
+  `gpuMs` and the fps verdict; a separate guard measurement (a probe option that forces the guard
+  weight and skips the probe quad) is deferred until a reference-machine run shows the guard in a
+  GPU profile.
 
 ---
 
