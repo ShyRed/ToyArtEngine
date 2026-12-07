@@ -816,7 +816,7 @@ export type { NetAuthArgs, NetAuthMethod, NetAutomation } from "./src/automation
 export type { NetStatus } from "./src/net/net_glue.ts";
 
 // net, M09 §11: game.room, the multiplayer options, replication and the realtime client's types.
-export type { GameRoom } from "./src/net/game_room.ts";
+export type { GameRoom, ServerNotice } from "./src/net/game_room.ts";
 // M10 §13: the Room extras, Game Actions and data tables.
 export type {
   GameRoomExtras,
@@ -891,6 +891,7 @@ export type {
   ConnectionScreenKind,
   ConnectionScreenProps,
   ConnectionScreenRoom,
+  EngineVersions,
   MultiplayerOptions,
 } from "./src/net/realtime_options.ts";
 export type { RoomAutomation, RoomAutomationState } from "./src/automation_room.ts";

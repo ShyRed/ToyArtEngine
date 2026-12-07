@@ -229,13 +229,16 @@ wiring, the connection Screens, the network rows of the debug overlay, the Netwo
   (`"offline"` without realtime, else the `RealtimeStatus`), `info` (`RoomInfo` or null),
   `playerId`, `realtime` (the `@toyart/net` `RealtimeClient` or null), `list(level?)`,
   `create({ level?, isPrivate? })`, `join({ joinCode } | { roomId })`, `quickJoin(level?)` (default:
-  the current Level), `leave()` and `onChange(listener)`; the methods reject with TAE8111 while
+  the current Level), `leave()`, `onChange(listener)` and `onNotice(listener)` (M17: each Server
+  Notice, `{ text, receivedAtMs }`, an operator broadcast); the methods reject with TAE8111 while
   `"offline"`. The `multiplayer` options (`defineProject` and `createGame`, the Game's value wins
   key by key) are `mode` (`"auto"`, the default in browser Games: connect once the session restore
   reached the Game server; `"off"`, the default headless), `join` (`"quick"`: `#join=CODE` from the
   URL fragment, else quick join the current Level; `"manual"`), `encoding`, `playerPrefab`,
   `replicate` (added to `["characterState"]`), `remoteStrip`, `spawnRemote`, `screens` (a
-  `ScreenDefinition<ConnectionScreenProps>` per kind, or `false`) and the interpolation timings. The engine creates the realtime client with the Session's Access Token
+  `ScreenDefinition<ConnectionScreenProps>` per kind, or `false`), `serverNotices` (M17: `"toast"`,
+  the default, shows each Server Notice through `ui.toasts`; `"none"`; headless Games never toast)
+  and the interpolation timings. The engine creates the realtime client with the Session's Access Token
   (refreshed first when it expires within 60 s), installs the replication Plugin `net` with
   `applyCorrection` = the physics teleport, `findPlayerCharacter` = the first Entity with
   `playerInput` and `transform` and `currentLevel` = the current Level's key (an Asset ID as it
@@ -243,9 +246,10 @@ wiring, the connection Screens, the network rows of the debug overlay, the Netwo
   a missed resume window (TAE8105) rejoins the same Room by id, else quick joins. No Game server
   (TAE8001) → `"offline"` with one information line. `HeadlessGameOptions.net` takes
   `webSocket` for tests. Five default connection Screens `engine.net.connecting`, `reconnecting`,
-  `roomFull`, `versionMismatch` (Reload) and `kicked` (UI-17) can each be replaced with the Game's
-  own `ScreenDefinition` (it receives `ConnectionScreenProps`: `kind`, `room`, `reason` and the
-  button `actions`) or all turned off.
+  `roomFull`, `versionMismatch` (Reload; TAE8102, or TAE8123 for another engine release with both
+  versions) and `kicked` (UI-17) can each be replaced with the Game's own `ScreenDefinition` (it
+  receives `ConnectionScreenProps`: `kind`, `room`, `reason`, `engineVersions` and the button
+  `actions`) or all turned off.
   In dev and automation builds `#tab-guest` signs the tab in as a non-persistent guest (DEV-22),
   F3 adds the rows `net`, `rtt`, `bandwidth` and `loss`, F2 adds the Network panel (simulation,
   JSON debug toggle, Drop connection, bytes/s per message type; not in production bundles), and

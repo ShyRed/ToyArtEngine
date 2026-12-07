@@ -212,6 +212,7 @@
     "engine.net.roomFull.tryAgain": "Erneut versuchen",
     "engine.net.versionMismatch.reload": "Neu laden",
     "engine.net.versionMismatch.title": "Dieses Spiel wurde aktualisiert. Neu laden, um weiterzuspielen.",
+    "engine.net.versionMismatch.versions": "Deine Version: {client} · Server: {server}",
     "engine.net.waitingForPlayers.body": "Warte auf die anderen Spieler…",
     "engine.net.waitingForPlayers.title": "Nächstes Level wird geladen",
     "engine.openWorld.loadingHint": "Der Bereich vor dir lädt…",

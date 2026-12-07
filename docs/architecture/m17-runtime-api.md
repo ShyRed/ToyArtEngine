@@ -330,6 +330,17 @@ over the engine check (the engine check never runs for another protocol version)
 - `ConnectionState` gains `readonly serverEngineVersion: string | null` (from the refusal or the
   Welcome).
 
+Implementation note (C): the versions reach the Screen through its props, so a Game's replacement
+Screen can show them too. `ConnectionScreenProps` gains `readonly engineVersions: EngineVersions |
+null`, and `@toyart/engine` exports the new type `EngineVersions { readonly client: string;
+readonly server: string }` (from `realtime_options.ts`). The controller sets it when the last error
+is TAE8123 (`client` = `ENGINE_VERSION`, `server` = `ConnectionState.serverEngineVersion`) and null
+for every other Screen, TAE8102 included; the engine Screen shows the versions line as its body only
+then. The German engine table has a German translation of the line. The fake realtime server of
+`@toyart/net` (testing) gains `FakeRealtimeServerOptions.engineVersion`: when set, it sends that
+version in the Welcome and refuses another non-empty Hello version (ignoring `+build`) with
+`versionMismatch` TAE8978 and `serverEngineVersion`, like the real server.
+
 ---
 
 ## 5. Server Notices (SRV-18 broadcast)
@@ -369,6 +380,13 @@ export interface GameRoom extends GameRoomExtras {
 `createGame` option `multiplayer.serverNotices?: "toast" | "none"` (default `"toast"`): with
 `"toast"` the engine shows each notice through `ui.toasts.show({ text })` (announced politely).
 Headless Games never toast. `offlineGameRoom().onNotice` returns a no-op unsubscribe.
+
+Implementation note (C): `serverNotices` is a key of `MultiplayerOptions`, so `defineProject` sets it
+too and the Game's value wins key by key like every other multiplayer option. `resolveMultiplayer`
+resolves it to `"none"` for headless Games whatever the options say. The toast glue is the internal
+`installServerNoticeToasts` (`packages/engine/src/net/server_notice_toasts.ts`), which the browser
+Game handle installs next to the connection Screens and removes on `game.stop()`. A listener that
+throws is logged and does not stop the other `onNotice` listeners.
 
 ---
 

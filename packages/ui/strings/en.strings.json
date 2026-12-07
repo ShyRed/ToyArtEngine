@@ -212,6 +212,7 @@
     "engine.net.roomFull.tryAgain": "Try again",
     "engine.net.versionMismatch.reload": "Reload",
     "engine.net.versionMismatch.title": "This Game was updated. Reload to continue.",
+    "engine.net.versionMismatch.versions": "Your version: {client} · Server: {server}",
     "engine.net.waitingForPlayers.body": "Waiting for other players…",
     "engine.net.waitingForPlayers.title": "Loading the next Level",
     "engine.openWorld.loadingHint": "Loading the area ahead…",

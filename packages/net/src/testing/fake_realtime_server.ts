@@ -72,6 +72,12 @@ export interface FakeRealtimeServerOptions {
   readonly clock?: { now(): number; wallClock(): number };
   /** The server's protocol version. Default `PROTOCOL_VERSION`. */
   readonly protocolVersion?: number;
+  /**
+   * The server's engine version (`Welcome.engineVersion`). When set, a Hello with another non-empty
+   * engine version (ignoring `+build`) is refused with `versionMismatch` TAE8978, as the real
+   * server does (M17 §4.3). Default: unset, "fake" in the Welcome and no check.
+   */
+  readonly engineVersion?: string;
   readonly mode?: ServerMode;
   readonly maxPlayers?: number;
   readonly maxRooms?: number;
@@ -293,7 +299,7 @@ export function createFakeRealtimeServer(
       displayName: session.player.displayName,
       mode,
       protocolVersion: options.protocolVersion ?? PROTOCOL_VERSION,
-      engineVersion: "fake",
+      engineVersion: options.engineVersion ?? "fake",
       serverTimeMs: Math.round(clock.wallClock()),
       tickRateHz: options.tickRateHz ?? 20,
       chunkSizeMeters: options.chunkSizeMeters ?? 64,
@@ -311,7 +317,12 @@ export function createFakeRealtimeServer(
     write(connection, { type: "Welcome", data });
   };
 
-  const refuse = (connection: FakeConnection, reason: RefusalReason, code: string) => {
+  const refuse = (
+    connection: FakeConnection,
+    reason: RefusalReason,
+    code: string,
+    serverEngineVersion: string | null = null,
+  ) => {
     write(connection, {
       type: "Refused",
       data: {
@@ -319,7 +330,7 @@ export function createFakeRealtimeServer(
         code,
         serverProtocolVersion: options.protocolVersion ?? PROTOCOL_VERSION,
         message: "",
-        serverEngineVersion: null,
+        serverEngineVersion,
       },
     });
     closeConnection(connection, 1008);
@@ -329,6 +340,14 @@ export function createFakeRealtimeServer(
     expireGrace();
     if (data.protocolVersion !== (options.protocolVersion ?? PROTOCOL_VERSION)) {
       return refuse(connection, "versionMismatch", "TAE8902");
+    }
+    const clientEngineVersion = data.engineVersion.split("+")[0];
+    const serverEngineVersion = options.engineVersion?.split("+")[0];
+    if (
+      serverEngineVersion !== undefined && clientEngineVersion !== "" &&
+      clientEngineVersion !== serverEngineVersion
+    ) {
+      return refuse(connection, "versionMismatch", "TAE8978", serverEngineVersion);
     }
     if (connection.encoding === "json" && options.allowJson === false) {
       return refuse(connection, "jsonDebugDisabled", "TAE8915");
