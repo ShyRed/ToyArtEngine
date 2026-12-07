@@ -14,6 +14,7 @@
 
 import type { AssetId } from "@toyart/assets";
 import { type EntityId, type Vec3, type World } from "@toyart/core";
+import type { ActionName, AxisName } from "@toyart/input";
 import { GameActionError } from "@toyart/net";
 import { KIT_PIECE_KINDS } from "@toyart/procgen";
 import type { GameBase } from "../../game.ts";
@@ -48,7 +49,35 @@ export interface BuildModeOptions {
   readonly rangeM?: number;
   /** Entity snap (m); default 0.5. */
   readonly gridM?: number;
+  /**
+   * The Actions the `kitBuilding` Plugin reads for this mode's Local Player; unset ones keep
+   * {@link BUILD_MODE_ACTIONS}. A Game whose `dash` moves the Character picks another remove.
+   */
+  readonly actions?: Partial<BuildModeActions>;
 }
+
+/** The input of Build Mode the `kitBuilding` Plugin reads (M16 §14). */
+export interface BuildModeActions {
+  /** Pressed: place the selected entry. */
+  readonly place: ActionName;
+  /** Pressed: remove what the aim point hits. */
+  readonly remove: ActionName;
+  /** Pressed: select the previous palette entry. */
+  readonly previous: ActionName;
+  /** Pressed: select the next palette entry. */
+  readonly next: ActionName;
+  /** A one-dimensional Axis: past ±0.5 rotates the ghost a quarter turn (once per push). */
+  readonly rotate: AxisName;
+}
+
+/** The default Build Mode Actions (M16 §14). */
+export const BUILD_MODE_ACTIONS: Readonly<BuildModeActions> = Object.freeze({
+  place: "interact",
+  remove: "dash",
+  previous: "menuLeft",
+  next: "menuRight",
+  rotate: "zoom",
+});
 
 /** Where the selected entry would go now. */
 export interface BuildTarget {
@@ -131,6 +160,8 @@ export class BuildModeImpl implements BuildMode {
   readonly palette: readonly BuildPaletteEntry[];
   readonly rangeM: number;
   readonly gridM: number;
+  /** The Actions the Plugin reads (the options over {@link BUILD_MODE_ACTIONS}). */
+  readonly actions: Readonly<BuildModeActions>;
   /** Quarter turns of the ghost. */
   turns = 0;
   /** The ghost Entity while active (the Plugin keeps it), or null. */
@@ -151,6 +182,7 @@ export class BuildModeImpl implements BuildMode {
     this.palette = options.palette;
     this.rangeM = options.rangeM ?? BUILD_RANGE_M;
     this.gridM = options.gridM ?? BUILD_GRID_M;
+    this.actions = Object.freeze({ ...BUILD_MODE_ACTIONS, ...options.actions });
     this.#context = {
       game: () => linkedGame(game.world) ?? game,
       world: game.world,

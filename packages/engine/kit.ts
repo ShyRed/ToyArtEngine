@@ -121,11 +121,12 @@ export { startDialogue } from "./src/kit/dialogue/dialogue_runtime.ts";
 // §14: Build Mode.
 export type {
   BuildMode,
+  BuildModeActions,
   BuildModeOptions,
   BuildPaletteEntry,
   BuildTarget,
 } from "./src/kit/building/build_mode.ts";
-export { createBuildMode } from "./src/kit/building/build_mode.ts";
+export { BUILD_MODE_ACTIONS, createBuildMode } from "./src/kit/building/build_mode.ts";
 // §15: World Transformation Events.
 export type {
   WorldTransformationDocument,

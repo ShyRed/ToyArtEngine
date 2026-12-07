@@ -14,7 +14,7 @@ import type { HeadlessGame } from "../../game.ts";
 import { memoryContent } from "../../testing/memory_content.ts";
 import { installFakeOnlineGame } from "../flags/fake_game_link.ts";
 import { resolveKitOptions } from "../kit_options.ts";
-import { type BuildModeImpl, createBuildMode } from "./build_mode.ts";
+import { BUILD_MODE_ACTIONS, type BuildModeImpl, createBuildMode } from "./build_mode.ts";
 import { createBuildingPlugin } from "./building_plugin.ts";
 import {
   chunkKitCellOf,
@@ -296,6 +296,32 @@ Deno.test("disposing an active Build Mode despawns its ghost and unmounts its st
     assertEquals(game.world.get(ghost), undefined, "ghost despawned");
     assertEquals(unmounted, 1, "strip unmounted");
     assertEquals(mode.ghost, null);
+  } finally {
+    game.stop();
+  }
+});
+
+Deno.test("kitBuilding reads the mode's chosen Actions over the defaults", async () => {
+  const content = await memoryContent([CRATE_PREFAB]);
+  const game = createGame({
+    headless: true,
+    assets: content.assets,
+    plugins: [createBuildingPlugin(resolveKitOptions())],
+  });
+  await game.start();
+  try {
+    const mode = createBuildMode(game, {
+      palette: [CRATE, { kind: "terrain", mode: "raise", labelKey: "build.raise" }],
+      actions: { next: "jump" },
+    }) as BuildModeImpl;
+    assertEquals(mode.actions, { ...BUILD_MODE_ACTIONS, next: "jump" });
+    mode.enter();
+    game.input.press("menuRight", { ticks: 1 });
+    game.step(2);
+    assertEquals(mode.selected, 0, "menuRight is not this mode's next");
+    game.input.press("jump", { ticks: 1 });
+    game.step(2);
+    assertEquals(mode.selected, 1);
   } finally {
     game.stop();
   }

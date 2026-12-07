@@ -3,8 +3,8 @@
  * active Build Mode of the World: the default aim 2 m in front of the slot's Player Character (on
  * the ground below, by a physics raycast), the ghost (a tinted box: green within range, red
  * outside; only when the render `mesh` Component is registered), the palette strip in the `bottom`
- * slot, and the default input: `interact` places, `dash` removes, `menuLeft`/`menuRight` cycle,
- * `zoom` rotates. createBuildMode works without this Plugin.
+ * slot, and the input of the mode's `actions` (defaults: `interact` places, `dash` removes,
+ * `menuLeft`/`menuRight` cycle, `zoom` rotates). createBuildMode works without this Plugin.
  *
  * @module
  */
@@ -150,14 +150,15 @@ function readInput(world: World, mode: BuildModeImpl, runtime: ModeRuntime): voi
   if (!hasResource(world, "localPlayers")) return;
   const input = world.resource("localPlayers").input(mode.slot);
   if (input === null) return;
-  if (input.pressed("menuLeft")) mode.select(mode.selected - 1);
-  if (input.pressed("menuRight")) mode.select(mode.selected + 1);
-  const zoom = input.axis("zoom") as unknown as number;
+  const actions = mode.actions;
+  if (input.pressed(actions.previous)) mode.select(mode.selected - 1);
+  if (input.pressed(actions.next)) mode.select(mode.selected + 1);
+  const zoom = input.axis(actions.rotate) as unknown as number;
   const sign = zoom > 0.5 ? 1 : zoom < -0.5 ? -1 : 0;
   if (sign !== 0 && sign !== runtime.zoomSign) mode.rotate(sign);
   runtime.zoomSign = sign;
-  if (input.pressed("interact")) mode.place().catch(() => {});
-  if (input.pressed("dash")) mode.remove().catch(() => {});
+  if (input.pressed(actions.place)) mode.place().catch(() => {});
+  if (input.pressed(actions.remove)) mode.remove().catch(() => {});
 }
 
 function clear(mode: BuildModeImpl, runtime: ModeRuntime): void {
