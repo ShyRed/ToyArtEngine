@@ -130,6 +130,8 @@ export class RendererFacade implements Renderer, BackendHost {
   readonly adaptiveMemory: AdaptiveQualityMemory = { steppedFrom: new Set(), steppedUp: false };
   /** BackendHost (M18 §7): the engine's target fps (`engineSeams.setTargetFps`). */
   targetFps = 60;
+  /** BackendHost (M18 §7, §8.3): the target is a pause, unfocused or idle rate. */
+  targetRelaxed = false;
   /** BackendHost (M18 §5.3): the Simulation profiler (`engineSeams.setProfiler`). */
   gpuSink: GpuMsSink | null = null;
   /** BackendHost (M18 §13.7): the flash `flash()` started or extended last. */
@@ -206,8 +208,9 @@ export class RendererFacade implements Renderer, BackendHost {
     };
     const loss = this.deviceLoss;
     this.engineSeams = {
-      setTargetFps: (fps) => {
+      setTargetFps: (fps, relaxed) => {
         this.targetFps = Number.isFinite(fps) && fps > 0 ? fps : 60;
+        this.targetRelaxed = relaxed === true;
       },
       setProfiler: (profiler) => {
         this.gpuSink = profiler;

@@ -24,6 +24,7 @@ function sample(): AdaptiveFrameSample {
     frameWorkMs: NaN,
     dynamicAtFloor: false,
     dynamicAtCeiling: true,
+    targetRelaxed: false,
   };
 }
 
@@ -94,4 +95,54 @@ Deno.test("adaptive quality: inactive (autoQuality off, page hidden) ignores Fra
   input.dynamicAtFloor = true;
   const quality = new AdaptiveQuality("high");
   for (let frame = 0; frame < 2000; frame++) assertEquals(quality.frame(input, false), null);
+});
+
+Deno.test("adaptive quality: no step up against a relaxed (paused, unfocused, idle) target", () => {
+  const memory = createAdaptiveQualityMemory();
+  const input = sample();
+  // A 30 fps pause target: 10 ms of GPU time fits 0.4 T there, but not the 60 fps gameplay budget.
+  input.targetMs = 1000 / 30;
+  input.intervalMs = 1000 / 30;
+  input.gpuMs = 10;
+  input.frameWorkMs = 2;
+  input.targetRelaxed = true;
+  const quality = new AdaptiveQuality("medium", memory);
+  assertEquals(run(quality, input, 30_000), null);
+  assertEquals(memory.steppedUp, false, "the once-per-Game step up is not spent on a pause");
+  // Headroom seen while relaxed does not count towards the 10 s once play resumes.
+  input.targetRelaxed = false;
+  input.targetMs = TARGET_MS;
+  input.intervalMs = TARGET_MS;
+  input.gpuMs = 0.3 * TARGET_MS;
+  for (let spent = 0; spent < 9_000; spent += input.intervalMs) {
+    assertEquals(quality.frame(input, true), null);
+  }
+});
+
+Deno.test("adaptive quality: never steps up into a level it stepped down from", () => {
+  const memory = createAdaptiveQualityMemory();
+  const slow = sample();
+  slow.intervalMs = 30;
+  slow.dynamicAtFloor = true;
+  slow.dynamicAtCeiling = false;
+  assertEquals(run(new AdaptiveQuality("high", memory), slow, 10_000), "medium");
+  // A light stretch on medium: plenty of headroom, but high already measured too slow.
+  const light = sample();
+  light.gpuMs = 0.1 * TARGET_MS;
+  light.frameWorkMs = 0.1 * TARGET_MS;
+  const medium = new AdaptiveQuality("medium", memory);
+  assertEquals(medium.probing, false, "no GPU timestamps for a step that cannot happen");
+  assertEquals(run(medium, light, 30_000), null);
+  assertEquals(memory.steppedUp, false);
+  // The heavy scene returns: medium can still step down to low.
+  medium.restart("medium");
+  assertEquals(run(medium, slow, 10_000), "low");
+  // On low, medium was stepped down from too: no step up remains.
+  assertEquals(new AdaptiveQuality("low", memory).probing, false);
+});
+
+Deno.test("adaptive quality: a step down from one level leaves the step up into another", () => {
+  const memory = createAdaptiveQualityMemory();
+  memory.steppedFrom.add("high");
+  assertEquals(new AdaptiveQuality("low", memory).probing, true, "low to medium is still open");
 });

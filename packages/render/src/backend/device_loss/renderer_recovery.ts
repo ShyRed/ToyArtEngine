@@ -64,6 +64,11 @@ export class RendererRecovery<C = HTMLCanvasElement> {
   readonly #losses: number[] = [];
   #state: RecoveryState = "idle";
   #running: Promise<boolean> | null = null;
+  /**
+   * A loss joined the running recovery: the backend it is creating (or just created) may be the
+   * lost one, so the recovery starts over once `create` settles. Holds that loss's restore signal.
+   */
+  #lostAgain: { readonly restored: Promise<void> | null } | null = null;
 
   constructor(host: RecoveryHost<C>) {
     this.#host = host;
@@ -76,7 +81,9 @@ export class RendererRecovery<C = HTMLCanvasElement> {
   /**
    * A device loss: recovers, or fails with TAE2019 when it is one too many. Resolves true when a
    * new backend is installed, false when the recovery failed or there was nothing to recover. A
-   * loss while a recovery runs is counted and joins it.
+   * loss while a recovery runs is counted and joins it: that recovery detaches what it created and
+   * starts over (a new backend can be lost before it is installed, and prewarm does not reject on
+   * a lost WebGPU device).
    */
   handleLoss(restored: Promise<void> | null = null): Promise<boolean> {
     if (this.#state === "failed") return Promise.resolve(false);
@@ -95,7 +102,10 @@ export class RendererRecovery<C = HTMLCanvasElement> {
       );
       return Promise.resolve(false);
     }
-    if (this.#running !== null) return this.#running;
+    if (this.#running !== null && this.#state === "recovering") {
+      this.#lostAgain = { restored };
+      return this.#running;
+    }
     const running = this.#recover(restored);
     this.#running = running;
     running.finally(() => {
@@ -107,23 +117,38 @@ export class RendererRecovery<C = HTMLCanvasElement> {
   async #recover(restored: Promise<void> | null): Promise<boolean> {
     const host = this.#host;
     this.#state = "recovering";
-    const lost = host.detach(restored);
-    if (lost === null) {
-      this.#state = "idle";
-      return false;
+    this.#lostAgain = null;
+    let signal = restored;
+    for (;;) {
+      const lost = host.detach(signal);
+      if (lost === null) {
+        this.#state = "idle";
+        return false;
+      }
+      try {
+        const canvas = await host.waitForCanvas(lost);
+        await host.create(canvas, lost.backend);
+      } catch (cause) {
+        if (this.state === "failed") return false; // TAE2019 already reported meanwhile
+        this.#state = "failed";
+        host.failed(deviceLossErrors.recoveryFailed({ backend: lost.backend, cause }));
+        return false;
+      }
+      if (this.state === "failed") return false;
+      const again = this.#takeLostAgain();
+      if (again === null) break;
+      // The new backend was lost while it was being created: detach it and create another.
+      signal = again.restored;
     }
-    try {
-      const canvas = await host.waitForCanvas(lost);
-      await host.create(canvas, lost.backend);
-    } catch (cause) {
-      if (this.state === "failed") return false; // TAE2019 already reported meanwhile
-      this.#state = "failed";
-      host.failed(deviceLossErrors.recoveryFailed({ backend: lost.backend, cause }));
-      return false;
-    }
-    if (this.state === "failed") return false;
     this.#state = "idle";
     return true;
+  }
+
+  /** The loss that joined the running recovery since the last call, if any. */
+  #takeLostAgain(): { readonly restored: Promise<void> | null } | null {
+    const again = this.#lostAgain;
+    this.#lostAgain = null;
+    return again;
   }
 }
 

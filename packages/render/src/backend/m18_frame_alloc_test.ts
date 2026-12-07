@@ -41,6 +41,7 @@ Deno.test({
       frameWorkMs: 3.3,
       dynamicAtFloor: false,
       dynamicAtCeiling: true,
+      targetRelaxed: false,
     };
     let step = 0;
     await assertNoAllocation({

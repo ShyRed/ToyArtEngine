@@ -158,6 +158,17 @@ How to read the signatures (same rules as M06–M17):
 - **I8 No reload for recoverable faults.** A device loss and a Quality switch keep the World,
   the Room connection and the UI.
 
+- Implementation note (render): I2, §5.3, §13.7. Two asynchronous GPU readbacks allocate inside
+  three.js and stay outside the PERF-05 gates, which cover the engine's own per-Frame code:
+  the Luminance Guard's probe readback (`readRenderTargetPixelsAsync`, one in flight, so one
+  Promise chain and one result buffer every 1–3 drawn Frames, whether a flash shows or not) and
+  `resolveTimestampsAsync` (every drawn Frame while profiling or while Adaptive Quality can still
+  step up). The guard has to measure every Frame to catch onsets that do not come from
+  `renderer.flash` (particles, emissive bursts), and the step-up check needs every Frame's GPU
+  time, so neither is throttled; the steady garbage is a few hundred bytes per Frame, collected by
+  the young generation. Probing ends once the step up is spent or the next level is one Adaptive
+  Quality already stepped down from (§8.3).
+
 ---
 
 ## 2. File layout and bundle
@@ -896,6 +907,12 @@ target `T = 1000 / targetFps`.
 - Implementation note (r): §8.3. The once-per-Game memory of Adaptive Quality (levels stepped down
   from, the single step up) lives on the Renderer, not the backend, so a device loss recovery does
   not grant a second step.
+- Implementation note (render): §8.3. The step up never goes to a level Adaptive Quality already
+  stepped down from (that level measured too slow; stepping back into it would leave the Game
+  there with no step down left), and it counts no headroom while the frame-rate target is relaxed
+  (reason `paused`, `unfocused` or `idle`, §7): `T` is then the 30 fps or 1 fps background rate,
+  not the budget the next level has to fit in play. The engine passes this as the second argument
+  of `engineSeams.setTargetFps(fps, relaxed)` (`game.frameRate`'s internal `relaxed` flag).
 - Implementation note (seed): §8.3, §18. The contract gives "Quality stepped up" the code TAE2015,
   which M04 already assigned to "Several renderables". The step-up log is **TAE2020**
   (`qualityStepErrors.qualityStepUp`); `docs/errors.md` says so in the entry.
@@ -941,6 +958,11 @@ __toyart.loseDevice(): Promise<{ restored: boolean; ms: number }>;
 
 - Implementation note (r): §9.2. The new backend uses the backend kind that was running (`webgpu`
   or `webgl2`), not the Game's `auto` preference, so a recovery never switches backends.
+- Implementation note (render): §9.2. A loss reported while a recovery runs (the new backend's
+  device or context lost while it is created or warmed up) joins that recovery and makes it start
+  over once `create` settles: it detaches what it created and creates another backend. WebGPU
+  prewarm does not reject on a lost device, so without the retry a dead backend would be
+  installed and `recovering` would never clear. The joined loss counts towards the TAE2019 limit.
 - Implementation note (r): §9.2. A WebGL2 context that is not restored within 2 s gets an
   attribute-equal replacement canvas in the same place. Input devices bound to the old canvas
   (pointer, touch) do not move by themselves; the engine re-reads `renderer.canvas`.

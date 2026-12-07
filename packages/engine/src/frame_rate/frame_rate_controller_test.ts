@@ -82,8 +82,14 @@ Deno.test("paused and unfocused run at most 30 fps; the lowest rate wins", () =>
   state.paused = false;
   state.focused = false;
   assertEquals(controller.state, { cap: "auto", targetFps: 30, reason: "unfocused" });
+  assert(controller.relaxed, "a background rate is relaxed (no Adaptive Quality step up)");
   controller.cap = "30";
   assertEquals(controller.state.reason, "setting", "already at 30: the setting is the reason");
+  assert(!controller.relaxed);
+  state.focused = true;
+  controller.cap = "auto";
+  assertEquals(controller.state.reason, "display");
+  assert(!controller.relaxed);
 });
 
 Deno.test("worked Frames follow the target with the tolerance on a 60 Hz display", () => {

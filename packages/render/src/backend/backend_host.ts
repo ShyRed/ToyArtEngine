@@ -20,6 +20,11 @@ export interface BackendHost extends FlashSource {
   readonly adaptiveMemory: AdaptiveQualityMemory;
   /** The frame rate the loop aims at (engine seam, §7); intervals are judged against 1000 / it. */
   readonly targetFps: number;
+  /**
+   * The target is lowered for a pause, lost focus or idle Edit Mode (§7, reason `paused`,
+   * `unfocused` or `idle`): Adaptive Quality counts no step-up headroom against it (§8.3).
+   */
+  readonly targetRelaxed: boolean;
   /** The Simulation profiler when the engine attached one (§5.3). */
   readonly gpuSink: GpuMsSink | null;
   /**
