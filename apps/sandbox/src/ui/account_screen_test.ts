@@ -214,7 +214,7 @@ Deno.test("a failed request shows a danger toast with the server's problem title
     );
     await click(game, root, "signIn");
     assertEquals(game.ui.toasts.count, 1);
-    const toast = root.ownerDocument.querySelectorAll('[data-toy-toast="danger"]')[0];
+    const toast = root.ownerDocument.querySelectorAll('[data-toy-toast="danger"] .toy-text')[0];
     assertEquals(toast?.textContent, "Username or password is wrong");
     assertEquals(statusText(root), "Not signed in");
 

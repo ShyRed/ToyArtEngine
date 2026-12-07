@@ -9,16 +9,29 @@
  * only record its name, not its Bindings. Opened by another Local Player (M20), the tab works on that
  * Player's Input: its preset shows from its Bindings, and its changes last for the session.
  *
+ * Since M18 (§14), while Touch Controls are on screen the tab ends with the touch rows: Customise
+ * touch controls (opens `engine.menu.touchLayout`), Mirror, Size (75–150 %) and Opacity
+ * (20–100 %), writing `input.touchLayout`.
+ *
  * @module
  */
 
-import { BINDING_PRESETS, type Input } from "@toyart/input";
-import { choiceStepper, menuList } from "@toyart/ui";
+import {
+  BINDING_PRESETS,
+  type Input,
+  TOUCH_SCALE_MAX,
+  TOUCH_SCALE_MIN,
+  type TouchLayoutSettings,
+} from "@toyart/input";
+import { choiceStepper, type HudWidget, menuList, toggleControl } from "@toyart/ui";
 import { rebindRows } from "./rebind_rows.ts";
 import {
   joinContent,
   percentSlider,
   type SettingsTabBuilder,
+  type SettingsTabContent,
+  type SettingsTabHost,
+  touchControlsShown,
   widgetContent,
 } from "./settings_tab.ts";
 
@@ -37,7 +50,8 @@ export function bindingPresetNames(input: Input): string[] {
 }
 
 /** Builds the Controls tab. */
-export const controlsTab: SettingsTabBuilder = ({ ui, settings, input, bindingsPersist }) => {
+export const controlsTab: SettingsTabBuilder = (host) => {
+  const { ui, settings, input, bindingsPersist } = host;
   const presets = bindingPresetNames(input);
   const top = widgetContent([
     choiceStepper<string>(ui, {
@@ -71,5 +85,46 @@ export const controlsTab: SettingsTabBuilder = ({ ui, settings, input, bindingsP
       onChange: (hapticsIntensity) => settings.update({ input: { hapticsIntensity } }),
     }),
   ]);
-  return joinContent([top, rows, bottom]);
+  if (!touchControlsShown(ui)) return joinContent([top, rows, bottom]);
+  return joinContent([top, rows, bottom, touchRows(host)]);
 };
+
+/**
+ * The touch rows (M18 §14), shown while Touch Controls are on screen: Customise touch controls
+ * (when the host can open the touch layout Screen), Mirror, Size (75–150 %) and Opacity (20–100 %),
+ * each writing `input.touchLayout`.
+ */
+function touchRows(host: SettingsTabHost): SettingsTabContent {
+  const { ui, settings, openTouchLayout } = host;
+  const layout = () => settings.value.input.touchLayout;
+  const write = (patch: Partial<TouchLayoutSettings>) =>
+    settings.update({ input: { touchLayout: { ...layout(), ...patch } } });
+  const widgets: HudWidget[] = [];
+  if (openTouchLayout !== undefined) {
+    widgets.push(menuList(ui, {
+      items: [{ id: "customize", labelKey: "engine.settings.customizeTouch" }],
+      onPress: () => openTouchLayout(),
+    }));
+  }
+  widgets.push(
+    toggleControl(ui, {
+      labelKey: "engine.settings.touchMirror",
+      value: () => layout().mirrored,
+      onChange: (mirrored) => write({ mirrored }),
+    }),
+    percentSlider(ui, {
+      labelKey: "engine.settings.touchSize",
+      min: TOUCH_SCALE_MIN * 100,
+      max: TOUCH_SCALE_MAX * 100,
+      value: () => layout().scale,
+      onChange: (scale) => write({ scale }),
+    }),
+    percentSlider(ui, {
+      labelKey: "engine.settings.touchOpacity",
+      min: 20,
+      value: () => layout().opacity,
+      onChange: (opacity) => write({ opacity }),
+    }),
+  );
+  return widgetContent(widgets);
+}

@@ -246,7 +246,9 @@ on every change (no Apply step). The first control appends the controls' CSS onc
 - `sliderControl(ui, { labelKey, min, max, step, value, format?, onChange })`: `.toy-slider` with a
   `role="slider"` `.toy-slider__control` (`aria-valuetext` from `format`), a track and fill
   (`--toy-slider-fill`) and a value read-out. Menu left/right, arrow keys, Home/End,
-  PageUp/PageDown and pointer drag change it by `step`.
+  PageUp/PageDown and pointer drag change it by `step`. Since M18, `disabled` (a Selector) makes it
+  `aria-disabled` and ignore input, and `disabledHintKey` shows a `.toy-slider__hint` under it
+  while disabled.
 - `toggleControl(ui, { labelKey, value, onChange })`: a `.toy-button.toy-toggle` with
   `role="switch"` and `aria-checked`; pressing it flips it.
 - `tabStrip(ui, { tabs, value, onChange })`: a `role="tablist"` `.toy-tabs` of `.toy-tab` buttons
@@ -270,6 +272,16 @@ full list is `UI_THEME_VARIABLES`; `themeVariables(tokens)` computes them withou
 `ui.theme.setSource("storybook")` pins the UI Theme to one Style Preset; `"style"` follows the world.
 `ui.theme.readableFont` swaps in `--toy-font-readable`. Token defaults and contrast rules:
 [principles.md §11](../../docs/art-style/principles.md#11-ui-htmlcss).
+
+Since M18 ([docs/accessibility.md](../../docs/accessibility.md)): `ui.theme.textScale` (1–2)
+writes `--toy-text-scale`, which every engine text size and row height multiplies by (use it in a
+Game's own HUD CSS too); `ui.theme.highContrast` swaps the colour variables for a high-contrast set
+(loaded on first use) and sets `data-toy-high-contrast="true"` on the Overlay root;
+`ui.theme.colorVision` writes that mode's Player Colours as `--toy-player-1..4`. Toasts with a
+`success`, `warning` or `danger` tone show a `.toy-toast__icon` (`TOAST_ICONS`). `mountTouchCss(ui)`
+adds the Touch Controls rules (`.toy-touch`, `.toy-touch-stick`, `.toy-touch-knob`,
+`.toy-touch-button`, `.toy-touch-zone`; per-control `--toy-touch-*` properties) to the Overlay,
+loading them on demand.
 
 Public class names (stable API): `.toy-panel`, `.toy-button` with `--primary`, `--secondary`,
 `--danger`, `.toy-icon-button`, `.toy-heading`, `.toy-text`, `.toy-hud-text`, `.toy-list`,

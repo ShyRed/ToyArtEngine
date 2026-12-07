@@ -136,6 +136,8 @@ export interface UiRuntimeInternal {
   boundWrites(label: string): number;
   /** Resolves once the caption widgets whose loading started (`ui.subtitles`, `ui.soundCues`) are ready. */
   captionWidgetsLoaded(): Promise<void>;
+  /** Resolves once the UI Theme's lazy accessibility half (High Contrast, Player Colours) is ready. */
+  themeLoaded(): Promise<void>;
   /** Teardown: Screens, contexts, holds, Bound Values, the Overlay structure. */
   dispose(): void;
 }

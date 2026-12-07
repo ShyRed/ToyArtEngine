@@ -81,6 +81,8 @@ Deno.test("an off-screen Character gets an edge arrow toward it, hidden once in 
     assert(arrow !== null);
     assertEquals(arrow.hasAttribute("hidden"), false);
     assertEquals(arrow.getAttribute("data-player"), "2");
+    // A11Y-02 (M18 §13.2): the arrow shows the Player number besides the Player Colour.
+    assertEquals(arrow.textContent, "2");
     assertEquals(arrow.style.getPropertyValue("--toy-arrow-x"), String(WIDTH - ARROW_INSET_PX));
     assertEquals(arrow.style.getPropertyValue("--toy-arrow-angle"), "0");
 
@@ -104,6 +106,10 @@ Deno.test("badges follow each joined Player's Character and go when disabled", a
     badges.frame(true);
     assertEquals(badges.entityOf(0), game.localPlayers.character(0));
     assertEquals(badges.entityOf(1), game.localPlayers.character(1));
+    // A11Y-02 (M18 §13.2): each badge shows its Player number, never the colour alone.
+    const chips = (game.ui.document as FakeUiDocument).querySelectorAll(".toy-player-badge");
+    assertEquals(chips.map((chip) => chip.textContent).sort(), ["P1", "P2"]);
+    assertEquals(chips.map((chip) => chip.getAttribute("data-player")).sort(), ["1", "2"]);
     badges.frame(false);
     assertEquals(badges.entityOf(0), null);
     assertEquals(badges.entityOf(1), null);

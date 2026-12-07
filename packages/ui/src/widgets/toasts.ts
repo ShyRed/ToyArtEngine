@@ -7,6 +7,10 @@
  * assertive) when it becomes visible; toasts never take focus and push no Binding Context.
  * Headless without a document the queue and timers still run (no DOM).
  *
+ * Since M18 (A11Y-02, §13.2) a success, warning or danger toast also shows an icon (✓, !, ×) in
+ * front of its text, so its tone never relies on the colour of its edge alone. The icon is
+ * decorative (`aria-hidden`): the announcement is the text.
+ *
  * @module
  */
 
@@ -62,6 +66,13 @@ export const TOAST_DEFAULT_S = 3;
 const TOAST_BASE_S = 1;
 const TOAST_PER_CHARACTER_S = 0.06;
 
+/** The icon of each toned toast kind (I5: a second cue besides the colour). */
+export const TOAST_ICONS: Readonly<Record<"success" | "warning" | "danger", string>> = {
+  success: "✓",
+  warning: "!",
+  danger: "×",
+};
+
 /** Seconds a toast with `text` stays visible. */
 export function toastDuration(text: string, durationS = TOAST_DEFAULT_S): number {
   return Math.max(durationS, TOAST_BASE_S + TOAST_PER_CHARACTER_S * [...text].length);
@@ -108,6 +119,13 @@ export function createToasts(deps: UiPartDeps): UiToastsPart {
     const element = document.createElement("div");
     element.setAttribute("class", `toy-toast toy-panel${kind}`);
     element.setAttribute("data-toy-toast", toast.kind);
+    if (toast.kind !== "info") {
+      const icon = document.createElement("span");
+      icon.setAttribute("class", "toy-toast__icon");
+      icon.setAttribute("aria-hidden", "true");
+      icon.append(TOAST_ICONS[toast.kind]);
+      element.append(icon);
+    }
     const text = document.createElement("span");
     text.setAttribute("class", "toy-text");
     if (toast.key !== null) text.setAttribute("data-toy-text", toast.key);

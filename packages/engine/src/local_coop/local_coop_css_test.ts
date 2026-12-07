@@ -39,6 +39,14 @@ Deno.test("every co-op rule is scoped to the Overlay and styles each co-op class
   }
 });
 
+Deno.test("M18 §13.3: every co-op text size follows the Text Scale", () => {
+  const sizes = [...LOCAL_COOP_CSS.matchAll(/font-size:\s*([^;}]+)/g)].map((match) => match[1]);
+  assert(sizes.length > 0);
+  for (const size of sizes) {
+    assert(size.includes("--toy-text-scale") || size.includes("--toy-text-min"), size);
+  }
+});
+
 Deno.test("the sheet is added once and removed again", () => {
   const document = new FakeUiDocument();
   const remove = mountLocalCoopCss(document);

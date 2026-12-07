@@ -13,6 +13,7 @@ import {
   type EntityId,
   type EventReader,
   type Perspective,
+  type Plugin,
   type Quat,
   quat,
   type Simulation,
@@ -55,8 +56,12 @@ export interface PhysicsTestSceneOptions {
     readonly position: Readonly<Vec3>;
     readonly controller?: DeepPartial<CharacterControllerData>;
     readonly name?: string;
+    /** More Component data to spawn with (registered by `plugins`). */
+    readonly components?: Readonly<Record<string, unknown>>;
   }[];
   readonly createBackend?: PhysicsBackendFactory;
+  /** More Plugins (test Components such as a stand-in `playerInput`). */
+  readonly plugins?: readonly Plugin[];
 }
 
 /** One recorded move of the spied backend. */
@@ -97,12 +102,14 @@ export async function physicsTestCharacterScene(
     createBackend: options.createBackend ?? createRapierBackend,
     perspective: options.perspective,
     tickRate: options.tickRate,
+    plugins: options.plugins,
     load: true,
   });
   const world = simulation.world;
   const blocks = (options.blocks ?? []).map((block) => spawnBlock(simulation, block));
   const characters = (options.characters ?? []).map((spec) =>
     world.spawn({
+      ...spec.components,
       ...(spec.name === undefined ? {} : { name: { value: spec.name } }),
       transform: { position: { ...spec.position } },
       characterController: spec.controller ?? {},

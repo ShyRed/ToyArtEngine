@@ -13,7 +13,13 @@
  */
 
 import { defineScreen, type ScreenDefinition, tabStrip, type UiElement } from "@toyart/ui";
-import { screenElement, screensContextOf, screenTitle } from "../screen_context.ts";
+import type { LocalPlayerSlot } from "@toyart/input";
+import {
+  screenElement,
+  type ScreensContext,
+  screensContextOf,
+  screenTitle,
+} from "../screen_context.ts";
 import { accessibilityTab } from "./accessibility_tab.ts";
 import { audioTab } from "./audio_tab.ts";
 import { controlsTab } from "./controls_tab.ts";
@@ -61,6 +67,9 @@ export const SETTINGS_SCREEN: ScreenDefinition = defineScreen({
       input: ownerInput ?? context.host.input,
       bindingsPersist: ownerInput === null,
       renderer: context.host.renderer,
+      room: context.host.room,
+      platform: context.host.platform,
+      openTouchLayout: touchLayoutOpener(context, host.player),
     };
     const panel = screenElement(ui, "div", "toy-settings__panel");
     panel.setAttribute("role", "tabpanel");
@@ -101,3 +110,24 @@ export const SETTINGS_SCREEN: ScreenDefinition = defineScreen({
     };
   },
 });
+
+/** The name of the touch layout Screen (M18 §12.4), installed with the default Screens. */
+const TOUCH_LAYOUT_SCREEN = "engine.menu.touchLayout";
+
+/**
+ * Opens the touch layout Screen for `player` when the default Screens include one, else
+ * undefined (the Controls tab then leaves out "Customise touch controls").
+ */
+function touchLayoutOpener(
+  context: ScreensContext,
+  player: LocalPlayerSlot,
+): (() => void) | undefined {
+  const screens = context.screens as Partial<Record<string, ScreenDefinition<void>>>;
+  const screen = screens[TOUCH_LAYOUT_SCREEN];
+  if (screen === undefined) return undefined;
+  return () => {
+    const handle = context.host.ui.screens.push(screen, undefined, { player });
+    context.opened.add(handle);
+    void handle.closed.then(() => context.opened.delete(handle));
+  };
+}

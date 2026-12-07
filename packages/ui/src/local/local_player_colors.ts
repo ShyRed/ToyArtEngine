@@ -6,7 +6,9 @@
  * Presets (`local_player_colors_test.ts`).
  *
  * The Overlay root carries them as `--toy-player-1` … `--toy-player-4` (in `BASE_CSS`); a Game
- * overrides them with a more specific rule, such as `body [data-toyart-overlay]`.
+ * overrides them with a more specific rule, such as `body [data-toyart-overlay]`. With a Colour
+ * Vision Mode (M18 §13.2) the UI Theme writes the set of `LOCAL_PLAYER_COLORS_BY_VISION` for that
+ * mode on the root instead (`local_player_colors_by_vision.ts`).
  *
  * @module
  */

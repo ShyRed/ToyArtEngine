@@ -14,12 +14,13 @@
  * @module
  */
 
-import { hexToOklab, styleChannel, type UiTokens } from "@toyart/style";
+import { type ColorVisionMode, hexToOklab, styleChannel, type UiTokens } from "@toyart/style";
 import type { Hex } from "@toyart/core";
 import type { UiFrameInfo, UiFramePart } from "../bindings/flush.ts";
 import type { UiPartDeps } from "../ui_runtime.ts";
 import { HexCache, oklabHexKey } from "./color_format_cache.ts";
 import { depthOklab, pickOnColor, softShadow } from "./theme_colors.ts";
+import { ThemeAccessibility } from "./theme_accessibility.ts";
 import {
   READABLE_FONT,
   READABLE_LETTER_SPACING,
@@ -41,6 +42,22 @@ export interface UiTheme {
   isKnownSource(source: string): boolean;
   /** Swap the font variables for --toy-font-readable. */
   readableFont: boolean;
+  /**
+   * Since M18 (A11Y-03, §13.3): multiplies every UI text size (`--toy-text-scale` on the Overlay
+   * root), 1..2. Default 1. A RangeError outside 1..2.
+   */
+  textScale: number;
+  /**
+   * Since M18 (A11Y-08, §13.5): the High Contrast variant of the colour variables (text ≥ 7:1,
+   * solid panels, 3 px borders, 4 px focus ring) and `data-toy-high-contrast="true"` on the root.
+   * Default false. The variant loads on first use and shows from the Frame after it arrived.
+   */
+  highContrast: boolean;
+  /**
+   * Since M18 (A11Y-02, §13.2): the Colour Vision Mode whose Player Colours the root carries
+   * (`--toy-player-1..4`); "off" keeps the defaults. Default "off".
+   */
+  colorVision: ColorVisionMode;
   /** Increments whenever any variable value changed (tests). */
   readonly version: number;
 }
@@ -48,6 +65,8 @@ export interface UiTheme {
 /** The theme part: `ui.theme` plus the flush hooks. */
 export interface UiThemePart extends UiFramePart {
   readonly theme: UiTheme;
+  /** Resolves when the lazily loaded accessibility half (High Contrast, Player Colours) arrived. */
+  whenLoaded(): Promise<void>;
 }
 
 const COLOR_COUNT = THEME_COLOR_KEYS.length;
@@ -111,10 +130,14 @@ export function createTheme(deps: UiPartDeps): UiThemePart {
   let fontsReadable: boolean | null = null;
   let version = 0;
   let root: unknown = null;
+  /** Counts changes of the base values (the High Contrast variant follows them). */
+  let baseVersion = 0;
+  const accessibility = new ThemeAccessibility(UI_THEME_VARIABLES);
 
   const setValue = (slot: number, value: string) => {
     if (values[slot] === value) return;
     values[slot] = value;
+    baseVersion += 1;
   };
   const sizeValues = THEME_SIZE_VARIABLES.map(() => new Map<number, string>());
   /** Rounds `targetSizes[index]` to half pixels and formats it when it changed. */
@@ -264,6 +287,24 @@ export function createTheme(deps: UiPartDeps): UiThemePart {
     set readableFont(on: boolean) {
       readableFont = on;
     },
+    get textScale() {
+      return accessibility.textScale;
+    },
+    set textScale(scale: number) {
+      accessibility.textScale = scale;
+    },
+    get highContrast() {
+      return accessibility.highContrast;
+    },
+    set highContrast(on: boolean) {
+      accessibility.highContrast = on;
+    },
+    get colorVision() {
+      return accessibility.colorVision;
+    },
+    set colorVision(mode: ColorVisionMode) {
+      accessibility.colorVision = mode;
+    },
     get version() {
       return version;
     },
@@ -271,12 +312,14 @@ export function createTheme(deps: UiPartDeps): UiThemePart {
 
   return {
     theme,
+    whenLoaded: () => accessibility.whenLoaded(),
     evaluate(frame: UiFrameInfo) {
       frameAlpha[0] = Math.min(1, Math.max(0, frame.alpha));
       evaluateColors();
       evaluateDerived();
       evaluateSizes();
       evaluateFonts();
+      accessibility.evaluate(values, baseVersion);
     },
     write() {
       const target = deps.overlay.root;
@@ -286,13 +329,15 @@ export function createTheme(deps: UiPartDeps): UiThemePart {
         written.fill(null);
       }
       let changed = false;
+      const overrides = accessibility.overrides;
       for (let slot = 0; slot < slotCount; slot++) {
-        const value = values[slot];
+        const value = overrides[slot] ?? values[slot];
         if (value === "" || written[slot] === value) continue;
         written[slot] = value;
         target.style.setProperty(UI_THEME_VARIABLES[slot], value);
         changed = true;
       }
+      accessibility.write(target);
       if (changed) version += 1;
     },
   };

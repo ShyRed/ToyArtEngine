@@ -18,6 +18,7 @@ import type { CharacterJumped, CharacterLanded } from "../character_events.ts";
 import type { CharacterController } from "../components/character_controller.ts";
 import type { CharacterIntent } from "../components/character_intent.ts";
 import type { CharacterState } from "../components/character_state.ts";
+import type { PhysicsAssists } from "../assists.ts";
 import { jumpPhysics } from "../jump_physics.ts";
 import { FloatQuat, FloatVec3 } from "../sync/float_vectors.ts";
 import { timer } from "@toyart/core";
@@ -52,6 +53,11 @@ export interface CharacterStepEnv {
   readonly sideScroller: boolean;
   /** True when the Entity's collider is a one-way collider (drop-through, §5.5 step 6). */
   isOneWay(entity: EntityId): boolean;
+  /**
+   * Since M18 (A11Y-07, §13.6): the window scales of this character. `physics.assists` for a
+   * Player-input controller, `DEFAULT_PHYSICS_ASSISTS` for every other one.
+   */
+  readonly assists: Readonly<PhysicsAssists>;
 }
 
 /** One character of one Tick: its Component data and poses. */
@@ -98,7 +104,7 @@ export class CharacterRuntime {
   /** Rising gravity and launch speed of the main jump (§5.4). */
   gravity = 0;
   jumpSpeed = 0;
-  /** Timing windows in Ticks: W(bufferTime), W(coyoteTime) (§5.5). */
+  /** Timing windows in Ticks: W(bufferTime), W(coyoteTime) (§5.5), scaled by `env.assists`. */
   bufferTicks = 0;
   coyoteTicks = 0;
   /** The carrier's yaw delta this Tick, degrees (0 without a carrier). */
@@ -174,14 +180,17 @@ export class CharacterRuntime {
       this.jumpHeight = jump.height;
       this.jumpTimeToApex = jump.timeToApex;
     }
+    // Jump Assist (M18 §13.6) widens both windows of Player-input controllers.
+    const bufferSeconds = jump.bufferTime * env.assists.jumpBufferScale;
+    const coyoteSeconds = jump.coyoteTime * env.assists.coyoteTimeScale;
     if (
-      dt !== this.preparedDelta || jump.bufferTime !== this.bufferSeconds ||
-      jump.coyoteTime !== this.coyoteSeconds
+      dt !== this.preparedDelta || bufferSeconds !== this.bufferSeconds ||
+      coyoteSeconds !== this.coyoteSeconds
     ) {
-      this.bufferTicks = timer.windowTicks(env.time, jump.bufferTime);
-      this.coyoteTicks = timer.windowTicks(env.time, jump.coyoteTime);
-      this.bufferSeconds = jump.bufferTime;
-      this.coyoteSeconds = jump.coyoteTime;
+      this.bufferTicks = timer.windowTicks(env.time, bufferSeconds);
+      this.coyoteTicks = timer.windowTicks(env.time, coyoteSeconds);
+      this.bufferSeconds = bufferSeconds;
+      this.coyoteSeconds = coyoteSeconds;
     }
     this.preparedDelta = dt;
   }

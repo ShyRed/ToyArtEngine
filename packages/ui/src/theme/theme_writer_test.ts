@@ -49,7 +49,8 @@ Deno.test("a still style writes every variable once, equal to themeVariables, th
   try {
     await game.start();
     flush();
-    assertEquals([...spy.names].sort(), [...UI_THEME_VARIABLES].sort());
+    // M18 §13.3: the Text Scale is written once too.
+    assertEquals([...spy.names].sort(), [...UI_THEME_VARIABLES, "--toy-text-scale"].sort());
     assertEquals(spy.values(), themeVariables(dioramaPreset.ui));
     const version = ui.theme.version;
     spy.names.length = 0;

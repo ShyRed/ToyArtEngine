@@ -12,10 +12,12 @@ import { formatDocument } from "@toyart/assets";
 import { getLogger, setLogLevel } from "@toyart/core";
 import { attachDevices } from "@toyart/input";
 import type { NetClient } from "@toyart/net";
-import type { SubtitleOptions } from "@toyart/ui";
+import type { RenderAccessibility } from "@toyart/render";
+import { defineScreen, type ScreenDefinition, type SubtitleOptions } from "@toyart/ui";
 import { FakeCanvas, FakeEventTarget } from "../../../../input/src/testing/fakes.ts";
 import { FakeUiDocument, type FakeUiElement } from "../../../../ui/src/testing/fake_dom.ts";
 import { createGame } from "../../create_game.ts";
+import type { FrameRateCap } from "../../frame_rate/frame_rate_cap.ts";
 import type { HeadlessGame } from "../../game.ts";
 import { ACCOUNT_SETTINGS_DEBOUNCE_MS, createSettingsMirror } from "../../net/settings_mirror.ts";
 import type { SettingsDocument } from "../../settings/settings_format.ts";
@@ -25,6 +27,7 @@ import {
   type SettingsStoreInternal,
 } from "../../settings/settings_store.ts";
 import { installDefaultScreensWith } from "../default_screens.ts";
+import { screensContextOf } from "../screen_context.ts";
 
 setLogLevel("physics", "error");
 setLogLevel("core", "error");
@@ -35,6 +38,32 @@ export interface FakeRendererState {
   autoQuality: boolean;
   shakeScale: number;
   resolutionScale: number;
+  /** Since M18: the accessibility knobs (High Contrast, Reduce Flashing, reduce motion). */
+  readonly accessibility: RenderAccessibility;
+  readonly dynamicResolution: { enabled: boolean; scale: number; ceiling: number };
+}
+
+/** The fake Game members the M18 appliers and rows reach (`gameLink`, Room, fullscreen). */
+export interface FakeGameState {
+  readonly targetAssist: { alwaysOn: boolean };
+  readonly frameRate: { cap: FrameRateCap };
+  /** The Room status the settings Screen and the Game Speed applier read (see `setRoom`). */
+  readonly room: { status: string };
+  readonly fullscreen: { active: boolean; requests: number };
+  /** How often the stand-in touch layout Screen mounted. */
+  readonly touchLayoutMounts: { count: number };
+}
+
+/** Options of {@link createSettingsScreenTest} (M18 rows). */
+export interface SettingsScreenTestOptions {
+  /** The Game's `input.toggleActions` (the Hold to toggle row shows with any). */
+  readonly toggleActions?: readonly string[];
+  /** Mount a Touch Control into the Overlay's `touch` layer (the touch rows show). */
+  readonly touchShown?: boolean;
+  /** Add a stand-in touch layout Screen (`engine.menu.touchLayout`) to the default Screens. */
+  readonly touchLayoutScreen?: boolean;
+  /** Give the host a platform whose capabilities allow fullscreen. */
+  readonly fullscreen?: boolean;
 }
 
 /** A pending debounce timer of the Account mirror. */
@@ -58,6 +87,10 @@ export interface SettingsScreenTest extends Disposable {
   readonly uploads: string[];
   /** The keyboard rebinding capture reads. */
   readonly keyboard: FakeEventTarget;
+  /** Since M18: the fake Game members (aim assist, frame rate cap, Room status, fullscreen). */
+  readonly fake: FakeGameState;
+  /** Sets the Room status and notifies the Game Speed applier. */
+  setRoom(status: string): void;
   /** The settings Screen's root. */
   root(): FakeUiElement;
   /** The control whose label has `labelKey` (`.toy-slider`, `.toy-stepper` or the switch). */
@@ -75,7 +108,9 @@ export interface SettingsScreenTest extends Disposable {
 }
 
 /** Starts the harness (dispose it at the end). */
-export function createSettingsScreenTest(): SettingsScreenTest {
+export function createSettingsScreenTest(
+  options: SettingsScreenTestOptions = {},
+): SettingsScreenTest {
   const storage = memorySettingsStorage();
   const document = new FakeUiDocument();
   const game = createGame({ headless: true, ui: { document }, settings: { storage } });
@@ -85,7 +120,39 @@ export function createSettingsScreenTest(): SettingsScreenTest {
     autoQuality: false,
     shakeScale: 1,
     resolutionScale: 1,
+    accessibility: {
+      tiltShiftScale: 1,
+      cameraLagScale: 1,
+      outlineScale: 1,
+      outlineOpacityFloor: 0,
+      flashIntensityScale: 1,
+      bloomScale: 1,
+    },
+    dynamicResolution: { enabled: false, scale: 1, ceiling: 1 },
   };
+  const roomListeners = new Set<() => void>();
+  const fake: FakeGameState = {
+    targetAssist: { alwaysOn: false },
+    frameRate: { cap: "auto" },
+    room: { status: "offline" },
+    fullscreen: { active: false, requests: 0 },
+    touchLayoutMounts: { count: 0 },
+  };
+  const linkedRoom = {
+    get status() {
+      return fake.room.status;
+    },
+    onChange(listener: () => void) {
+      roomListeners.add(listener);
+      return () => void roomListeners.delete(listener);
+    },
+  };
+  if (options.toggleActions !== undefined) {
+    const input = game.input as unknown as { options: object };
+    Object.defineProperty(input, "options", {
+      value: { ...input.options, toggleActions: options.toggleActions },
+    });
+  }
   const audio: SettingsScreenTest["audio"] = { last: null };
   const captions: SettingsScreenTest["captions"] = { subtitles: null, soundCues: null };
   store.attach({
@@ -104,6 +171,11 @@ export function createSettingsScreenTest(): SettingsScreenTest {
     captions: {
       configureSubtitles: (options) => void (captions.subtitles = { ...options }),
       setSoundCues: (on) => void (captions.soundCues = on),
+    },
+    time: game.time,
+    physics: game.physics,
+    gameLink: {
+      game: { targetAssist: fake.targetAssist, frameRate: fake.frameRate, room: linkedRoom },
     },
   });
 
@@ -145,16 +217,53 @@ export function createSettingsScreenTest(): SettingsScreenTest {
     getGamepads: () => [],
     isTouchDevice: false,
   });
+  if (options.touchShown === true) {
+    game.ui.layer("touch")!.append(document.createElement("div"));
+  }
+  const platform = options.fullscreen !== true ? undefined : {
+    capabilities: { ...game.platform.capabilities, fullscreen: true },
+    fullscreen: {
+      get active() {
+        return fake.fullscreen.active;
+      },
+      request() {
+        fake.fullscreen.requests++;
+        fake.fullscreen.active = true;
+        return Promise.resolve(true);
+      },
+      exit() {
+        fake.fullscreen.active = false;
+        return Promise.resolve();
+      },
+      toggle: () => Promise.resolve(false),
+    },
+  };
+  const room = {
+    ...game.room,
+    get status() {
+      return fake.room.status as typeof game.room.status;
+    },
+  };
   const screens = installDefaultScreensWith({
     world: game.world,
     ui: game.ui,
     settings: game.settings,
     input: game.input,
-    room: game.room,
+    room,
     net: null,
     localPlayers: game.localPlayers,
     renderer, // the Quality the Graphics tab shows before the Player chooses
+    platform,
   }, { pause: false });
+  if (options.touchLayoutScreen === true) {
+    // Stream I's touch layout Screen stands in through the context's Screen table.
+    const table = screensContextOf(game.world).screens as Record<string, ScreenDefinition<void>>;
+    table["engine.menu.touchLayout"] = defineScreen({
+      name: "engine.menu.touchLayout",
+      doc: "A stand-in touch layout Screen.",
+      mount: () => void fake.touchLayoutMounts.count++,
+    });
+  }
   screens.open("engine.menu.settings");
   game.step(1);
 
@@ -170,6 +279,11 @@ export function createSettingsScreenTest(): SettingsScreenTest {
     captions,
     uploads,
     keyboard,
+    fake,
+    setRoom(status) {
+      fake.room.status = status;
+      for (const listener of [...roomListeners]) listener();
+    },
     root,
     control(labelKey) {
       const label = root().querySelector(`.toy-settings__panel [data-toy-text="${labelKey}"]`);

@@ -170,7 +170,13 @@ function fadeSeconds(options: StyleTransitionOptions | undefined): number {
 /** Priority of pushed layers, and of the built-in accessibility layer (§4.8, §11.7). */
 const LAYER_PRIORITY = 200;
 const ACCESSIBILITY_PRIORITY = 1000;
-const ACCESSIBILITY_LAYERS: ReadonlySet<string> = new Set(["reduceMotion"]);
+/** Built-in layers pushed by id into the accessibility band (M03 §11.7, M18 §13.2). */
+const ACCESSIBILITY_LAYERS: ReadonlySet<string> = new Set([
+  "reduceMotion",
+  "colorVision.protanopia",
+  "colorVision.deuteranopia",
+  "colorVision.tritanopia",
+]);
 
 /**
  * A new `StyleState` for `spec` plus `overrides` (validated now: TAE4001/4003/4005/4006/4012
