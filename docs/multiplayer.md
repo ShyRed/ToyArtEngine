@@ -79,6 +79,7 @@ export const project = defineProject({
 | `interpolationDelayMs` | `100`              | How far behind the server Remote Copies are shown                                        |
 | `extrapolationLimitMs` | `250`              | How long a Remote Copy keeps moving by its last velocity when Snapshots are late         |
 | `networkedStrip`       | `[]`               | Components removed from Networked Entities while another Owner simulates them            |
+| `serverNotices`        | `"toast"`          | `"toast"`: each Server Notice as a toast; `"none"`: only `game.room.onNotice`            |
 
 ## Rooms: `game.room`
 
@@ -549,7 +550,7 @@ The engine shows five default modal Screens (texts in the engine String Tables, 
 | `engine.net.connecting`        | connecting for more than 750 ms at start   | none                |
 | `engine.net.reconnecting`      | the connection dropped                     | Retry now           |
 | `engine.net.roomFull`          | the automatic join found the Room full     | Try again, New Room |
-| `engine.net.versionMismatch`   | the server speaks another protocol version | Reload              |
+| `engine.net.versionMismatch`   | server has another protocol/engine version | Reload              |
 | `engine.net.kicked`            | kicked, or replaced by another tab         | Reconnect           |
 | `engine.net.waitingForPlayers` | a Level change waits for the ready check   | none                |
 
@@ -560,6 +561,42 @@ versionMismatch: updateScreen }`). The engine pushes it with `{ kind, room, reas
 (`kicked` or `replaced`), and `actions` the buttons' behaviour (`retryNow`, `tryAgain`, `newRoom`,
 `reload`, `reconnect`). Or turn them all off with `screens: false` and show `game.room.status`
 yourself.
+
+## Engine version check
+
+Client and server of a Game come from one engine release (ADR 0111). The client sends its
+`ENGINE_VERSION` (exported by `@toyart/engine`) in `Hello`, and the server compares it with its own
+engine version, ignoring `+build` metadata. When they differ, the server refuses the connection
+with [TAE8978](errors.md#tae8978) and its own version, and the client fails with
+[TAE8123](errors.md#tae8123): `game.room.status` becomes `"closed"` and the client does not
+reconnect, because a retry cannot succeed. A different protocol version is checked first and keeps
+[TAE8102](errors.md#tae8102).
+
+The usual cause is a Player whose tab still holds the page of the previous build after a deploy.
+The `versionMismatch` Screen then shows the versions line as its body, "Your version: 0.1.0 ·
+Server: 0.2.0" (`engine.net.versionMismatch.versions` in the engine String Tables), and a Reload
+button that loads the matching client. A replacement Screen gets both versions as the
+`engineVersions` prop (`{ client, server }`, an `EngineVersions`; null for a protocol mismatch).
+`ConnectionState.serverEngineVersion` carries the server's version from the refusal or the
+`Welcome`. A server or test client that sends an empty engine version skips the check.
+
+## Server Notices
+
+A Server Notice is a message the server operator sends to every Player, or to the Players of one
+Room, through the admin API (`POST /api/admin/broadcast`,
+[deploy/operations.md](deploy/operations.md#server-notices)): "The server restarts in 5 minutes".
+By default the engine shows each one as a toast (`ui.toasts.show`, announced politely to screen
+readers). To show them your own way, set `multiplayer.serverNotices: "none"` and listen:
+
+```ts
+const off = game.room.onNotice((notice) => {
+  banner.show(notice.text); // notice.receivedAtMs: performance.now() when it arrived
+});
+```
+
+`onNotice` returns the unsubscribe function and works with either setting. Headless Games never
+toast, and offline (`game.room.status` `"offline"`) `onNotice` never calls its listener. A listener
+that throws is logged and does not stop the others.
 
 ## Single-player
 
@@ -609,6 +646,9 @@ Persistence lives under `ToyArt:Persistence` (`Scope` `Level` or `None`, `FlushI
 A page served from another origin than the Game server (for example Vite on 5173 pointing
 `serverUrl` at the DevHost in Development) must be listed in `AllowedOrigins`; Development already
 allows `Dev:ViteUrl`.
+
+Hosting the server for Players (a single binary, Docker, a LAN, HTTPS, backups, the admin API)
+is covered by the [deployment guides](deploy/README.md).
 
 ## Changing the protocol
 

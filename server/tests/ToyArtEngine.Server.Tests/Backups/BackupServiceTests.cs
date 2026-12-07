@@ -114,12 +114,12 @@ public sealed class BackupServiceTests : IDisposable
         var first = await _fixture.BackupAsync();
 
         _fixture.Clock.Advance(TimeSpan.FromSeconds(1));
-        _fixture.Blobs.Delete(a);
+        _fixture.RemoveBlob(a);
         var b = _fixture.AddBlob("b"u8.ToArray());
         var second = await _fixture.BackupAsync();
 
         _fixture.Clock.Advance(TimeSpan.FromSeconds(1));
-        _fixture.Blobs.Delete(b);
+        _fixture.RemoveBlob(b);
         var c = _fixture.AddBlob("c"u8.ToArray());
         var third = await _fixture.BackupAsync();
 
@@ -207,9 +207,158 @@ public sealed class BackupServiceTests : IDisposable
         Assert.Equal([BackupStore.BlobFolderName], Directory.EnumerateDirectories(_fixture.Store.Root).Select(Path.GetFileName));
         Assert.Empty(_fixture.Audit.Entries);
 
-        _fixture.Blobs.Delete(sha256);
+        _fixture.RemoveBlob(sha256);
         _fixture.Clock.Advance(TimeSpan.FromSeconds(1));
         Assert.Empty((await _fixture.BackupAsync()).Blobs);
+    }
+
+    [Fact]
+    public async Task AnUncreatableBackupFolderIsTAE8515AndTheSchedulerKeepsRunning()
+    {
+        // A file where the backup folder should be: CreateDirectory throws an IOException, as it does
+        // for a read-only mount or a folder the server's user cannot write.
+        Directory.CreateDirectory(Path.GetDirectoryName(_fixture.Store.Root)!);
+        File.WriteAllText(_fixture.Store.Root, "not a folder");
+
+        var error = await Assert.ThrowsAsync<ToyArtException>(() => _fixture.BackupAsync());
+        Assert.Equal(ToyArtErrorCodes.BackupFailed, error.Code);
+
+        using var scheduler = _fixture.Scheduler();
+        await scheduler.StartAsync(TestContext.Current.CancellationToken);
+        try
+        {
+            await Eventually.TrueAsync(() => _fixture.Clock.PendingTimers > 0, "the scheduler waits");
+            _fixture.Clock.Advance(TimeSpan.FromHours(6));
+            await Eventually.TrueAsync(() => _fixture.Clock.PendingTimers > 0 && scheduler.ExecuteTask is { IsCompleted: false }, "the scheduler waits again");
+
+            File.Delete(_fixture.Store.Root);
+            _fixture.Clock.Advance(TimeSpan.FromHours(6));
+            await Eventually.TrueAsync(() => _fixture.Store.List().Count == 1, "the next scheduled backup");
+        }
+        finally
+        {
+            await scheduler.StopAsync(TestContext.Current.CancellationToken);
+        }
+    }
+
+    [Fact]
+    public async Task TheSchedulerSurvivesAnExceptionThatIsNotABackupFailure()
+    {
+        var calls = 0;
+        _fixture.Service.BackupStarting = () =>
+        {
+            if (Interlocked.Increment(ref calls) == 1)
+            {
+                throw new InvalidOperationException("unexpected");
+            }
+
+            return Task.CompletedTask;
+        };
+        using var scheduler = _fixture.Scheduler();
+        await scheduler.StartAsync(TestContext.Current.CancellationToken);
+        try
+        {
+            await Eventually.TrueAsync(() => _fixture.Clock.PendingTimers > 0, "the scheduler waits");
+            _fixture.Clock.Advance(TimeSpan.FromHours(6));
+            await Eventually.TrueAsync(() => Volatile.Read(ref calls) == 1 && _fixture.Clock.PendingTimers > 0, "the scheduler waits again");
+            Assert.False(scheduler.ExecuteTask!.IsCompleted);
+
+            _fixture.Clock.Advance(TimeSpan.FromHours(6));
+            await Eventually.TrueAsync(() => _fixture.Store.List().Count == 1, "the next scheduled backup");
+        }
+        finally
+        {
+            await scheduler.StopAsync(TestContext.Current.CancellationToken);
+        }
+    }
+
+    [Fact]
+    public async Task ABlobDeletedAfterTheSnapshotFailsTheBackupInsteadOfLeavingItOut()
+    {
+        var blob = _fixture.AddBlob("deleted during the backup"u8.ToArray());
+        _fixture.Service.SnapshotTaken = () =>
+        {
+            _fixture.RemoveBlob(blob); // The Asset delete route, between the snapshot and the blob copy.
+            return Task.CompletedTask;
+        };
+
+        var error = await Assert.ThrowsAsync<ToyArtException>(() => _fixture.BackupAsync());
+
+        Assert.Equal(ToyArtErrorCodes.BackupFailed, error.Code);
+        Assert.Contains(blob, error.What, StringComparison.Ordinal);
+        Assert.Empty(_fixture.Store.List());
+        _fixture.Service.SnapshotTaken = null;
+        _fixture.Clock.Advance(TimeSpan.FromSeconds(1));
+        Assert.Empty((await _fixture.BackupAsync()).Blobs); // The next snapshot no longer names it.
+    }
+
+    [Fact]
+    public async Task ABackupHoldsOnlyTheBlobsItsSnapshotNames()
+    {
+        var named = _fixture.AddBlob("named"u8.ToArray());
+        var orphan = Convert.ToHexStringLower(SHA256.HashData("orphan"u8.ToArray()));
+        Directory.CreateDirectory(Path.GetDirectoryName(_fixture.Blobs.PathOf(orphan))!);
+        File.WriteAllBytes(_fixture.Blobs.PathOf(orphan), "orphan"u8.ToArray()); // A blob no Asset record names.
+
+        var manifest = await _fixture.BackupAsync();
+
+        Assert.Equal([named], manifest.Blobs);
+        Assert.False(File.Exists(BackupStore.BlobPath(_fixture.Store.BlobFolder, orphan)));
+    }
+
+    [Fact]
+    public async Task PruneKeepsEveryBlobWhileAManifestCannotBeRead()
+    {
+        var a = _fixture.AddBlob("a"u8.ToArray());
+        var first = await _fixture.BackupAsync();
+        _fixture.Clock.Advance(TimeSpan.FromSeconds(1));
+        _fixture.RemoveBlob(a);
+        await _fixture.BackupAsync();
+        Assert.True(File.Exists(BackupStore.BlobPath(_fixture.Store.BlobFolder, a))); // Kept: the first backup names it.
+
+        // The first backup's manifest cannot be read for a moment (another format version, a locked file).
+        var manifestPath = Path.Combine(_fixture.Store.Root, first.Name, BackupManifest.FileName);
+        var original = File.ReadAllText(manifestPath);
+        File.WriteAllText(manifestPath, original.Replace("\"formatVersion\": 1", "\"formatVersion\": 2", StringComparison.Ordinal));
+        Assert.Null(BackupStore.ReadManifest(Path.GetDirectoryName(manifestPath)!));
+        _fixture.Clock.Advance(TimeSpan.FromSeconds(1));
+        await _fixture.BackupAsync();
+
+        Assert.True(Directory.Exists(Path.Combine(_fixture.Store.Root, first.Name)));
+        Assert.True(File.Exists(BackupStore.BlobPath(_fixture.Store.BlobFolder, a)));
+        File.WriteAllText(manifestPath, original);
+        Assert.Equal(3, _fixture.Store.List().Count); // Listed again once readable; the next prune applies Keep.
+    }
+
+    [Fact]
+    public async Task PruneDeletesTheFolderItListedNotTheOneItsManifestNames()
+    {
+        var first = await _fixture.BackupAsync();
+        var firstFolder = Path.Combine(_fixture.Store.Root, first.Name);
+        var copy = firstFolder + "-2";
+        Directory.CreateDirectory(copy);
+        foreach (var file in Directory.EnumerateFiles(firstFolder))
+        {
+            File.Copy(file, Path.Combine(copy, Path.GetFileName(file)));
+        }
+
+        var outside = Path.Combine(_fixture.Temp.Folder, "outside");
+        Directory.CreateDirectory(outside);
+        var foreign = Path.Combine(_fixture.Store.Root, BackupStore.NameOf(_fixture.Clock.GetUtcNow() - TimeSpan.FromDays(1)));
+        Directory.CreateDirectory(foreign);
+        var manifest = File.ReadAllText(Path.Combine(firstFolder, BackupManifest.FileName));
+        File.WriteAllText(Path.Combine(foreign, BackupManifest.FileName), manifest.Replace("\"" + first.Name + "\"", "\"../outside\"", StringComparison.Ordinal));
+
+        _fixture.Clock.Advance(TimeSpan.FromSeconds(1));
+        await _fixture.BackupAsync();
+        _fixture.Clock.Advance(TimeSpan.FromSeconds(1));
+        await _fixture.BackupAsync(); // Keep = 2: the first backup drops out.
+
+        Assert.False(Directory.Exists(firstFolder));
+        Assert.True(Directory.Exists(copy)); // Its manifest names another folder: never listed, never deleted.
+        Assert.True(Directory.Exists(foreign));
+        Assert.True(Directory.Exists(outside)); // A manifest name never becomes a path.
+        Assert.Equal(2, _fixture.Store.List().Count);
     }
 
     private static List<string> Query(string databasePath, string sql)

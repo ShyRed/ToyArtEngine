@@ -9,6 +9,8 @@ client/.toyart/
 client/dist/
 client/node_modules/
 
-# Local SQLite databases and the upload blob folder (ToyArt:Storage:DataRoot)
+# Local SQLite databases, the upload blob folder (ToyArt:Storage:DataRoot) and backups
+# (ToyArt:Backups:Directory)
 *.db*
 toyart-data/
+toyart-backups/

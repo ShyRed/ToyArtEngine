@@ -63,6 +63,28 @@ public sealed class HttpsEndpointTests : IDisposable
     }
 
     [Fact]
+    public async Task TheRedirectLeavesThePlainHttpAdminPortAlone()
+    {
+        // The single-binary guide's setup: public HTTP and HTTPS, plus a loopback HTTP admin port.
+        var adminPort = FreePort();
+        var settings = Admin.AdminTestKit.Settings();
+        settings["ToyArt:Hosting:HttpsRedirect"] = "true";
+        settings["ToyArt:Admin:Port"] = adminPort.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        settings["Kestrel:Endpoints:Admin:Url"] = $"http://127.0.0.1:{adminPort}";
+        await using var app = await StartAsync(settings);
+        using var client = CreateClient();
+        client.DefaultRequestHeaders.Add(ToyArtEngine.Server.Admin.AdminApiKeyHandler.HeaderName, Admin.AdminTestKit.Key);
+
+        using var status = await client.GetAsync(new Uri($"http://127.0.0.1:{adminPort}/api/admin/status"), TestContext.Current.CancellationToken);
+        using var metrics = await client.GetAsync(new Uri($"http://127.0.0.1:{adminPort}/api/admin/metrics"), TestContext.Current.CancellationToken);
+        using var page = await client.GetAsync(new Uri(PublicHttpAddress(app, adminPort) + "/api/game/ping"), TestContext.Current.CancellationToken);
+
+        Assert.Equal(HttpStatusCode.OK, status.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, metrics.StatusCode);
+        Assert.Equal(HttpStatusCode.TemporaryRedirect, page.StatusCode); // The public HTTP port still redirects.
+    }
+
+    [Fact]
     public async Task WithoutTheRedirectOptionHttpIsServed()
     {
         await using var app = await StartAsync(new());
@@ -132,6 +154,20 @@ public sealed class HttpsEndpointTests : IDisposable
     {
         var addresses = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses;
         return Assert.Single(addresses, address => address.StartsWith(scheme + "://", StringComparison.Ordinal)).TrimEnd('/');
+    }
+
+    /// <summary>The bound plain-HTTP address that is not the admin port.</summary>
+    private static string PublicHttpAddress(WebApplication app, int adminPort)
+    {
+        var addresses = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses;
+        return Assert.Single(addresses, address => address.StartsWith("http://", StringComparison.Ordinal) && new Uri(address).Port != adminPort).TrimEnd('/');
+    }
+
+    private static int FreePort()
+    {
+        using var listener = new System.Net.Sockets.TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        return ((IPEndPoint)listener.LocalEndpoint).Port;
     }
 
     /// <summary>A client that trusts exactly the generated certificate and never follows redirects.</summary>

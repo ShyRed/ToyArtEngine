@@ -17,9 +17,13 @@ internal sealed record ArchiveValidationResult(ValidatedArchive? Archive, IReadO
 /// Checks a Project Archive before anything is written (M17 contract §11.3, invariant I5): the entry
 /// names (only the four forms, so no path ever leaves its folder), the entry count and the total
 /// uncompressed size, the manifest, every document (listed, hash, Project Document id, normalization,
-/// canonical form), every blob (listed, size, hash) and every Asset record.
+/// canonical form), every blob (listed, size, hash) and every Asset record, whose blob must pass
+/// the upload checks. Damaged entry data is a problem of that entry, never an exception.
 /// </summary>
-internal sealed class ProjectArchiveValidator(BlobStore blobs, DocumentLimits limits)
+/// <param name="blobs">The target blob store (extracted blobs go to its temp folder).</param>
+/// <param name="limits">The document limits.</param>
+/// <param name="maxImageDimension"><c>Uploads:MaxImageDimension</c>, checked on every imported texture.</param>
+internal sealed class ProjectArchiveValidator(BlobStore blobs, DocumentLimits limits, int maxImageDimension)
 {
     /// <summary>Validates the zip at <paramref name="zipPath"/>.</summary>
     /// <param name="zipPath">The received archive.</param>
@@ -31,6 +35,12 @@ internal sealed class ProjectArchiveValidator(BlobStore blobs, DocumentLimits li
         var file = new FileStream(zipPath, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, FileOptions.Asynchronous);
         await using (file.ConfigureAwait(false))
         {
+            // Before ZipArchive materialises every central directory record as an object.
+            if (ZipDirectoryGuard.Check(file, ProjectArchiveFormat.MaxEntries) is { } directoryProblem)
+            {
+                return Fail(new ToyArtProblemItem("", directoryProblem));
+            }
+
             ZipArchive zip;
             try
             {
@@ -69,8 +79,9 @@ internal sealed class ProjectArchiveValidator(BlobStore blobs, DocumentLimits li
             return Fail([.. problems]);
         }
 
-        var manifest = await ReadManifestAsync(layout.Manifest, maxImportBytes, problems, cancellationToken).ConfigureAwait(false);
-        var assets = await ReadAssetsAsync(layout.Assets, maxImportBytes, problems, cancellationToken).ConfigureAwait(false);
+        var indexLimit = Math.Min(maxImportBytes, ProjectArchiveFormat.MaxIndexBytes);
+        var manifest = await ReadManifestAsync(layout.Manifest, indexLimit, problems, cancellationToken).ConfigureAwait(false);
+        var assets = await ReadAssetsAsync(layout.Assets, indexLimit, problems, cancellationToken).ConfigureAwait(false);
         if (manifest is null || assets is null)
         {
             return Fail([.. problems]);
@@ -79,7 +90,7 @@ internal sealed class ProjectArchiveValidator(BlobStore blobs, DocumentLimits li
         var documents = await ValidateDocumentsAsync(manifest, layout.Documents, problems, cancellationToken).ConfigureAwait(false);
         var extracted = await ExtractBlobsAsync(manifest, layout.Blobs, problems, cancellationToken).ConfigureAwait(false);
         var archive = new ValidatedArchive(documents, assets, extracted);
-        AssetRecordValidation.Check(assets, extracted, blobs, problems);
+        AssetRecordValidation.Check(assets, extracted, blobs, maxImageDimension, problems);
         if (problems.Count > 0)
         {
             archive.Dispose();
@@ -276,10 +287,18 @@ internal sealed class ProjectArchiveValidator(BlobStore blobs, DocumentLimits li
         }
 
         TempUpload? upload;
-        var content = await entry.OpenAsync(cancellationToken).ConfigureAwait(false);
-        await using (content.ConfigureAwait(false))
+        try
         {
-            upload = await blobs.ReceiveAsync(content, listedSize, cancellationToken).ConfigureAwait(false);
+            var content = await entry.OpenAsync(cancellationToken).ConfigureAwait(false);
+            await using (content.ConfigureAwait(false))
+            {
+                upload = await blobs.ReceiveAsync(content, listedSize, cancellationToken).ConfigureAwait(false);
+            }
+        }
+        catch (InvalidDataException exception)
+        {
+            problems.Add(Damaged(entry, exception)); // ReceiveAsync deleted its temp file.
+            return null;
         }
 
         if (upload is null || upload.Length != listedSize || upload.Sha256 != sha256)
@@ -305,26 +324,41 @@ internal sealed class ProjectArchiveValidator(BlobStore blobs, DocumentLimits li
             return null;
         }
 
-        var buffer = new byte[entry.Length + 1];
+        var buffer = new byte[entry.Length];
         var total = 0;
-        var content = await entry.OpenAsync(cancellationToken).ConfigureAwait(false);
-        await using (content.ConfigureAwait(false))
+        var extra = 0;
+        try
         {
-            int read;
-            while (total < buffer.Length && (read = await content.ReadAsync(buffer.AsMemory(total), cancellationToken).ConfigureAwait(false)) > 0)
+            var content = await entry.OpenAsync(cancellationToken).ConfigureAwait(false);
+            await using (content.ConfigureAwait(false))
             {
-                total += read;
+                int read;
+                while (total < buffer.Length && (read = await content.ReadAsync(buffer.AsMemory(total), cancellationToken).ConfigureAwait(false)) > 0)
+                {
+                    total += read;
+                }
+
+                extra = await content.ReadAsync(new byte[1], cancellationToken).ConfigureAwait(false);
             }
         }
+        catch (InvalidDataException exception)
+        {
+            problems.Add(Damaged(entry, exception));
+            return null;
+        }
 
-        if (total != entry.Length)
+        if (total != entry.Length || extra > 0)
         {
             problems.Add(new ToyArtProblemItem(entry.FullName, "does not unpack to its declared size"));
             return null;
         }
 
-        return buffer[..total];
+        return buffer;
     }
+
+    /// <summary>Corrupt deflate data or an unsupported compression method: a problem of that entry (TAE8519, not 500).</summary>
+    private static ToyArtProblemItem Damaged(ZipArchiveEntry entry, InvalidDataException exception) =>
+        new(entry.FullName, "cannot be unpacked: " + exception.Message);
 
     private static ArchiveValidationResult Fail(params ToyArtProblemItem[] problems) => new(null, problems);
 }

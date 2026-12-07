@@ -103,7 +103,15 @@ internal sealed partial class BackupScheduler : BackgroundService
         {
             // Shutting down.
         }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            // Never let a backup stop the host (the default BackgroundServiceExceptionBehavior is StopHost).
+            LogUnexpectedFailure(_logger, ToyArtErrorCodes.BackupFailed, exception);
+        }
     }
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "{Code} Scheduled backup failed unexpectedly; the schedule continues")]
+    private static partial void LogUnexpectedFailure(ILogger logger, string code, Exception exception);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Scheduled backup skipped: another backup is running")]
     private static partial void LogSkipped(ILogger logger);

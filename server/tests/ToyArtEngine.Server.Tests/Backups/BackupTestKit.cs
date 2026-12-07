@@ -50,14 +50,24 @@ internal sealed class BackupFixture : IDisposable
 
     public BackupService Service { get; }
 
-    /// <summary>Writes bytes into the blob store under their hash; returns the hash.</summary>
+    /// <summary>Writes bytes into the blob store under their hash, with an Asset record that names it; returns the hash.</summary>
     public string AddBlob(byte[] bytes)
     {
         var sha256 = Convert.ToHexStringLower(SHA256.HashData(bytes));
         var path = Blobs.PathOf(sha256);
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         File.WriteAllBytes(path, bytes);
+        Temp.Execute(
+            "INSERT INTO assets (project_id, asset_id, kind, media_type, file_name, sha256, size, created_at) "
+            + $"VALUES ('test', 'texture.blob-{sha256[..12]}', 'texture', 'image/png', 'blob-{sha256[..12]}.png', '{sha256}', {bytes.Length}, '2026-12-07T00:00:00Z');");
         return sha256;
+    }
+
+    /// <summary>Deletes a blob and the Asset records that name it, as the Asset delete route does.</summary>
+    public void RemoveBlob(string sha256)
+    {
+        Temp.Execute($"DELETE FROM assets WHERE sha256 = '{sha256}';");
+        Blobs.Delete(sha256);
     }
 
     /// <summary>Takes an admin backup.</summary>

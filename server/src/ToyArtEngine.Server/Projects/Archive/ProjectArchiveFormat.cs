@@ -35,6 +35,12 @@ internal static class ProjectArchiveFormat
     /// <summary>Total uncompressed size an import reads, as a multiple of <c>Admin:MaxImportBytes</c> (zip bomb guard, TUNED).</summary>
     public const int MaxExpansion = 4;
 
+    /// <summary>
+    /// Largest <c>toyart-project.json</c> and <c>assets.json</c> an import reads into memory, whatever
+    /// <c>Admin:MaxImportBytes</c> is: 64 MiB holds the index of <see cref="MaxEntries"/> entries many times over (TUNED).
+    /// </summary>
+    public const long MaxIndexBytes = 64L << 20;
+
     /// <summary>The media type of an archive.</summary>
     public const string MediaType = "application/zip";
 

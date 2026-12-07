@@ -75,12 +75,14 @@ internal static class ProjectArchiveEndpoints
             return;
         }
 
-        var maxBytes = services.GetRequiredService<IOptions<ToyArtOptions>>().Value.Admin.MaxImportBytes;
+        var options = services.GetRequiredService<IOptions<ToyArtOptions>>().Value;
+        var maxBytes = options.Admin.MaxImportBytes;
         var blobs = services.GetRequiredService<BlobStore>();
         var upload = await ReceiveAsync(context, blobs, maxBytes).ConfigureAwait(false) ?? throw ServerErrors.ProjectArchiveTooLarge(maxBytes);
         try
         {
-            var validator = new ProjectArchiveValidator(blobs, services.GetRequiredService<DocumentLimits>());
+            var limits = services.GetRequiredService<DocumentLimits>();
+            var validator = new ProjectArchiveValidator(blobs, limits, options.Uploads.MaxImageDimension);
             var validation = await validator.ValidateAsync(upload.Path, maxBytes, context.RequestAborted).ConfigureAwait(false);
             using var archive = validation.Archive ?? throw InvalidArchive(validation.Problems);
             var importer = new ProjectArchiveImporter(
@@ -88,7 +90,8 @@ internal static class ProjectArchiveEndpoints
                 services.GetRequiredService<AssetRepository>(),
                 blobs,
                 services.GetRequiredService<ContentUploadWriter>(),
-                project);
+                project,
+                limits);
             var targetProblems = await importer.CheckTargetAsync(archive, context.RequestAborted).ConfigureAwait(false);
             if (targetProblems.Count > 0)
             {

@@ -8,10 +8,13 @@ no reflection and no runtime code generation. The binding contracts are
 [m06-runtime-api.md](../../../docs/architecture/m06-runtime-api.md), for the realtime endpoint
 and Rooms [m09-runtime-api.md](../../../docs/architecture/m09-runtime-api.md), and for Game
 protocols, Rule Handlers, ownership, Interest Management, persistence and shutdown
-[m10-runtime-api.md](../../../docs/architecture/m10-runtime-api.md); the reasons are in ADRs
+[m10-runtime-api.md](../../../docs/architecture/m10-runtime-api.md), and for hosting, the admin API,
+the audit log, backups and Project Archives
+[m17-runtime-api.md](../../../docs/architecture/m17-runtime-api.md); the reasons are in ADRs
 [0056](../../../docs/adr/0056-accounts-players-and-connections-are-separate.md)–[0060](../../../docs/adr/0060-project-content-files-in-development-revisions-in-production.md)
 and [0068](../../../docs/adr/0068-typed-messagepack-codec-and-a-protocol-lock.md)–[0076](../../../docs/adr/0076-interest-management-by-chunk-rings.md).
-The Game-side guide is [docs/game-protocol.md](../../../docs/game-protocol.md).
+The Game-side guide is [docs/game-protocol.md](../../../docs/game-protocol.md); running a server for
+Players is covered by the [deployment guides](../../../docs/deploy/README.md).
 
 ```csharp
 var builder = WebApplication.CreateSlimBuilder(args);
@@ -135,6 +138,19 @@ problem is listed in one **TAE8503** (`- <path>: <message>` lines).
 | `Persistence:*`, `Inventory:*`            | see below                     | Game World persistence and shutdown; inventories (M10).                                     |
 | `MaxPlayersPerRoom`, `MaxPlayersPerWorld` | `8`, `64`                     | Unchanged since M00; used from M09.                                                         |
 | `TickRateHz`, `ChunkSizeMeters`           | `20`, `64`                    | Room tick rate (at most 240) and Chunk edge in whole metres; sent in `Welcome`.             |
+| `Hosting:ForwardedHeaders`                | null                          | Apply `X-Forwarded-For`/`-Proto`; null = `ASPNETCORE_FORWARDEDHEADERS_ENABLED`.             |
+| `Hosting:KnownProxies`, `KnownNetworks`   | `[]`, `[]`                    | Proxy addresses and CIDR networks trusted for forwarded headers, besides loopback.          |
+| `Hosting:HttpsRedirect`                   | `false`                       | Redirect HTTP to HTTPS outside Development (never `/healthz`, `/readyz`, the Admin Port).   |
+| `Hosting:LogLanUrls`                      | `true`                        | Log `LAN URL: …` lines when an address binds all interfaces.                                |
+| `Admin:Enabled`                           | `true`                        | Map the `/api/admin` routes (`false`: they answer 404).                                     |
+| `Admin:Port`                              | none                          | Serve admin routes only on connections to this local port.                                  |
+| `Admin:ApiKeys`                           | `[]`                          | Admin API Keys: `{ Name, Key }`, name `[a-z0-9-]{1,40}`, key at least 32 characters.        |
+| `Admin:MaxImportBytes`                    | `1073741824` (1 GiB)          | Largest Project Archive an import accepts (at least 1 MiB).                                 |
+| `Backups:Enabled`                         | on outside Development        | Run the backup scheduler.                                                                   |
+| `Backups:Directory`                       | `toyart-backups`              | Backup folder, relative to the content root.                                                |
+| `Backups:Interval`, `Backups:Keep`        | `06:00:00`, `7`               | Time between scheduled backups (at least 1 min); complete backups kept (at least 1).        |
+| `Backups:RestoreFrom`                     | none                          | A backup folder restored at start when the database file does not exist.                    |
+| `Audit:RetentionDays`                     | `90`                          | Days an audit entry is kept; `0` keeps entries forever.                                     |
 
 ### Realtime (`ToyArt:Realtime`)
 
@@ -198,8 +214,9 @@ warning (access tokens do not survive a restart; refresh cookies do). Generate a
 ## Pipeline
 
 `MapToyArtEngine` builds this order: migrations (a failure stops startup with **TAE8701**, a
-database newer than the server with **TAE8702**), forwarded headers when
-`ASPNETCORE_FORWARDEDHEADERS_ENABLED` is set, the exception handler (500 **TAE8504**), security
+database newer than the server with **TAE8702**; before them a restore when
+`Backups:RestoreFrom` is set), forwarded headers when enabled, the HTTPS redirect when
+`Hosting:HttpsRedirect` is set (outside Development), the exception handler (500 **TAE8504**), security
 headers, HSTS (HTTPS outside Development), Brotli and gzip compression, routing, WebSockets
 (every environment: `/ws`, and in Development the HMR socket of the dev proxy), authentication,
 the rate limiter (after authentication,
@@ -221,7 +238,26 @@ Every error answer is `application/problem+json` with a stable `code`:
 }
 ```
 
-The codes TAE8501–TAE8941 are listed in [docs/errors.md](../../../docs/errors.md).
+The codes TAE8501–TAE8978 are listed in [docs/errors.md](../../../docs/errors.md).
+
+### HTTPS, forwarded headers and LAN URLs (M17)
+
+- **HTTPS** is standard Kestrel configuration (`AddToyArtEngine` calls
+  `UseKestrelHttpsConfiguration`, so it works under Native AOT):
+  `Kestrel:Endpoints:Https:Url=https://+:443` with `Certificate:Path` and `KeyPath` (PEM) or `Path`
+  and `Password` (PFX). Kestrel endpoints replace `Urls`, so list every listener. The engine has no
+  certificate options of its own.
+- **Forwarded headers** (`X-Forwarded-For`, `X-Forwarded-Proto`, one hop) apply when
+  `Hosting:ForwardedHeaders` is true, or when it is null and `ASPNETCORE_FORWARDEDHEADERS_ENABLED`
+  is true. Either way they are trusted **only from loopback plus `Hosting:KnownProxies` and
+  `Hosting:KnownNetworks`**; ASP.NET's default for that variable (trust every proxy) does not
+  apply. With both lists empty the server logs one warning at start ("forwarded headers are
+  trusted only from loopback; …"). `X-Forwarded-Host` is never applied. A forwarded `https` makes
+  refresh cookies `Secure` and HSTS apply.
+- **LAN URLs**: after start, for every address that binds all interfaces (`0.0.0.0`, `[::]`, `+`,
+  `*`), one information line `LAN URL: http://192.168.1.20:5000` per up, non-loopback,
+  non-link-local IPv4 address of the machine. Off with `Hosting:LogLanUrls = false` and in the
+  `Testing` environment.
 
 ## Endpoints
 
@@ -251,6 +287,13 @@ The codes TAE8501–TAE8941 are listed in [docs/errors.md](../../../docs/errors.
 | `GET /ws`                                                    | anonymous (`Hello`)  | WebSocket; foreign `Origin` 403 **TAE8901**; no upgrade or subprotocol 400 **TAE8903**    |
 | `GET /api/worlds/{worldId}/chunks`                           | `ProjectEditor`      | every generated, edited or loaded Chunk of an Open World with state, revision, versions   |
 | `POST /api/worlds/{worldId}/upgrade`                         | `ProjectEditor`      | `{ chunks: [{ x, z }] \| null }` → `{ upgraded, failed, errors }`; unknown id 404 TAE8950 |
+| `GET /api/admin/status`, `metrics`, `rooms[/{roomId}]`       | `Admin`              | status, Prometheus text, the Room list and one Room with its Players                      |
+| `POST /api/admin/rooms/{roomId}/players/{playerId}/kick`     | `Admin`              | `{ reason? }` → 204; the connection closes with **TAE8514**                               |
+| `POST /api/admin/broadcast`                                  | `Admin`              | `{ text, roomId? }` → `{ delivered }`: a Server Notice                                    |
+| `GET`, `POST /api/admin/backups`                             | `Admin`              | the backup list / take one now (201; 409 **TAE8516**)                                     |
+| `GET /api/admin/projects/{projectId}/export`                 | `Admin`              | the Project Archive (`application/zip`)                                                   |
+| `POST /api/admin/projects/{projectId}/import?mode=`          | `Admin`              | zip body → import counts; 422 **TAE8519**, 413 **TAE8520**                                |
+| `GET /api/admin/audit?limit=&before=&action=`                | `Admin`              | `{ entries, next }`, newest first                                                         |
 
 A session answer is `{ "accessToken", "expiresIn", "account": { "id", "displayName", "username",
 "guest", "roles", "createdAt", "lastSeenAt" } }`. Access tokens travel only in
@@ -490,6 +533,65 @@ op count, critical revision), `world_generator_pins` (world, step → Generator 
 payload in `components` as `["$terrain", bytes]` / `["$kitPiece", bytes]` (names starting with `$`
 are reserved for the engine).
 
+## Admin API, audit log, backups and Project Archives (M17)
+
+The guide with `curl` examples is [docs/deploy/operations.md](../../../docs/deploy/operations.md);
+backups and restore are in [docs/deploy/backups.md](../../../docs/deploy/backups.md). Decisions:
+ADRs [0112](../../../docs/adr/0112-admin-surface-roles-keys-a-local-port-and-an-audit-log.md),
+[0113](../../../docs/adr/0113-backups-are-database-snapshots-plus-shared-blob-copies.md) and
+[0115](../../../docs/adr/0115-project-archives-move-content-between-servers.md).
+
+- **Access.** Every `/api/admin/*` route (the M06 role and membership routes included) needs the
+  `Admin` policy: an Account with the `admin` role, or an **Admin API Key** in the header
+  `X-ToyArt-Admin-Key` (`Admin:ApiKeys`; compared by SHA-256 in constant time; the principal is
+  named `key:<Name>`). The key handler runs only on `/api/admin/`; a key that matches nothing is 401
+  **TAE8511** and counts against a per-IP window of `RateLimits:AuthPerIpPerMinute` (then 429
+  **TAE8502**). A request with a valid key and a bearer token uses the key. Answers carry
+  `Cache-Control: no-store`; invalid input is 422 **TAE8512**, an unknown Room or Player 404
+  **TAE8513**.
+- **Admin Port.** With `Admin:Port` set, admin routes match only connections to that local port; on
+  any other port they answer 404 **TAE8505** before authentication, as if they did not exist. Any
+  other path or method under `/api/admin` also answers 404 **TAE8505** (never 405), so a wrong method
+  does not reveal a route. The HTTPS redirect leaves the Admin Port alone. When no listening address
+  has that port, **TAE8510** is logged after start.
+- **Status and Rooms.** `status` answers the engine and protocol version, environment, Project id,
+  start time, uptime, connections, Rooms, Players, database size and the newest backup. Room state is
+  read on each Room's thread with a 2 s limit; a Room that does not answer is listed with
+  `responding: false`. A kick closes the Player's connection with `Disconnect{ kicked, "TAE8514" }`
+  (guest seats included); the Player cannot resume.
+- **Server Notices.** `broadcast` sends `ServerNotice{ text }` (protocol tag 44, 1–512 characters)
+  to every Welcomed connection, or to the connections with a seat in one Room.
+- **Audit log** (`audit_log` table, migration `0007`). One entry per admin action and content change
+  (`account.roles.set`, `account.roles.bootstrap`, `project.member.set`, `project.member.remove`,
+  `project.document.save`, `project.document.delete`, `project.asset.upload`,
+  `project.asset.delete`, `project.export`, `project.import`, `room.kick`, `broadcast`,
+  `backup.create`; the names are API), with actor, target, canonical JSON details and the client IP
+  after forwarded headers. Refused requests and conflicting saves write none; a failed write is
+  logged and never fails the operation. Pruned at start and every 24 h after
+  `Audit:RetentionDays`.
+- **Backups.** `BackupService` takes one backup at a time: `VACUUM INTO` a snapshot, copies every
+  blob the snapshot's Asset records name into the shared, content-addressed `blobs/` of
+  `Backups:Directory` (hash checked; a named blob that is missing fails the backup), writes
+  `backup.json` last, then prunes to `Backups:Keep` and deletes blobs no kept backup names (none
+  while a backup folder's `backup.json` cannot be read). The scheduler runs every `Backups:Interval`,
+  the first one an interval after start. Failures, an uncreatable backup folder included, log
+  **TAE8515** and delete the partial folder; the schedule continues.
+- **Restore.** `Backups:RestoreFrom` restores a backup folder at start, before migrations, only when
+  the database file does not exist (otherwise warning **TAE8518**, nothing restored). The snapshot
+  and every blob from `<RestoreFrom>/../blobs/` are checked against the manifest; any problem, or a
+  leftover `-wal`/`-shm` file next to the database path, stops startup with **TAE8517** and removes
+  the copied database. Migrations then bring an older backup
+  forward. The log line is `restored backup <name> (<n> blobs)`.
+- **Project Archives.** `export` streams `<projectId>-<yyyyMMdd-HHmmss>.toyart.zip`:
+  `toyart-project.json` (format version 1), `documents/<assetId>.json` (canonical text of the current
+  Revision), `assets.json` and `blobs/<sha256>`. `import?mode=merge|replace` validates the whole
+  archive first (entry names, hashes, Asset IDs, canonical documents, the upload checks on every
+  Asset's blob, at most 100,000 entries, 64 MiB for each index file and 4 × `Admin:MaxImportBytes`
+  unpacked, unique upload file names in files mode; **TAE8519** with the entry as `path`, also for
+  damaged entry data, **TAE8520** over `Admin:MaxImportBytes`), then saves through the normal document store and blob store: unchanged
+  documents make no Revision, `replace` also deletes what the archive lacks, and the author is the
+  importing admin (null for a key).
+
 ## Security headers and rate limits
 
 Every response carries `X-Content-Type-Options: nosniff`,
@@ -536,6 +638,18 @@ API:
 | `toyart.persistence.flush.duration` | histogram (ms) | one committed batch                                                               |
 | `toyart.persistence.batches`        | counter        | committed batches                                                                 |
 | `toyart.persistence.failures`       | counter        | failed batch writes                                                               |
+| `toyart.rooms.active`               | gauge          | `kind`: `room`, `openWorld`                                                       |
+| `toyart.players.online`             | gauge          | Players with a live connection, guest seats included                              |
+| `toyart.connections.open`           | gauge          | open realtime connections                                                         |
+| `toyart.backups`                    | counter        | `result`: `success`, `failure`; `trigger`: `scheduled`, `admin`                   |
+| `toyart.backup.duration`            | histogram (ms) | one backup                                                                        |
+| `toyart.audit.entries`              | counter        | `action`                                                                          |
+
+**Prometheus**: `GET /api/admin/metrics` (an admin route, so a scraper uses an Admin API Key) renders
+every instrument of the meter, and the runtime meter `System.Runtime`, in the text format 0.0.4:
+dots become `_`, a unit suffix (`_ms`, `_bytes`, `_seconds`) and `_total` on counters are added,
+histograms are summaries with `_count` and `_sum`, and `toyart_build_info{version,protocol}` and
+`toyart_uptime_seconds` are always present. Lines are sorted, so the output is stable.
 
 **OpenTelemetry** is the Game's choice: the engine references no OpenTelemetry package. A Game adds
 its own exporter packages and registers the meter, for example
@@ -595,7 +709,7 @@ Each module is a feature folder with its own namespace (`ToyArtEngine.Server.<Mo
 
 | Folder           | Responsibility                                                                                                                                            |
 | ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `Hosting/`       | `AddToyArtEngine`/`MapToyArtEngine`, the builder, problem answers, JSON context.                                                                          |
+| `Hosting/`       | `AddToyArtEngine`/`MapToyArtEngine`, the builder, problem answers, JSON context, forwarded headers, the HTTPS redirect, LAN URLs.                         |
 | `Configuration/` | `ToyArtOptions`, validation, signing key resolution.                                                                                                      |
 | `Client/`        | Embedded and directory client files, caching (immutable `assets/`, `no-cache` + ETag), SPA fallback.                                                      |
 | `Dev/`           | Development only: the HTTP and WebSocket proxy to Vite and the Vite child process.                                                                        |
@@ -605,7 +719,7 @@ Each module is a feature folder with its own namespace (`ToyArtEngine.Server.<Mo
 | `Storage/`       | SQLite connections, embedded `Migrations/NNNN_<slug>.sql`, hand-written repositories (the only SQL).                                                      |
 | `Auth/`          | Sign-in providers, password hashing and policy, access and refresh tokens, login throttle, policies.                                                      |
 | `Accounts/`      | Account, settings and admin endpoints; `IAccountDirectory`.                                                                                               |
-| `Projects/`      | Project documents and revisions over files mode and database mode.                                                                                        |
+| `Projects/`      | Project documents and revisions over files mode and database mode; Project Archive export and import (`Projects/Archive/`).                               |
 | `Assets/`        | Uploads, upload validation, the blob store, content-folder writes.                                                                                        |
 | `Documents/`     | Canonical JSON and MessagePack in C#, byte-identical to `@toyart/assets`.                                                                                 |
 | `Generation/`    | Seeds and deterministic randomness, and Critical Generators with their registry and generation service (`Generation/Critical/`).                          |
@@ -614,6 +728,9 @@ Each module is a feature folder with its own namespace (`ToyArtEngine.Server.<Mo
 | `Gameplay/`      | Public Rule Handler API, Game protocol descriptors, registrations, inventory, Edit Layer and Room views.                                                  |
 | `Persistence/`   | Game World and Player save stores, the persistence writer, graceful shutdown.                                                                             |
 | `Realtime/`      | `/ws`: origin policy, connections, handshake, Resume Tokens, rate limit, codec choice, shutdown.                                                          |
+| `Admin/`         | The admin route group, Admin API Keys, the Admin Port policy, status, Rooms, kick, broadcast, Prometheus metrics.                                         |
+| `Audit/`         | The audit log service, its action names, the audit route and pruning (the SQL is in `Storage/`).                                                          |
+| `Backups/`       | Backups, the scheduler, the backup store and prune, restore at start, the backup routes.                                                                  |
 | `Rooms/`         | Room manager, Rooms and their tick loops, the Entity store, delta Snapshots, sanity checks, ownership, delegation, Interest Management, the Level flow.   |
 
-Later modules: Open World hosting (M13), the Critical Generator registry (M12).
+Later modules: Open World hosting (M13), the Critical Generator registry (M12), the admin surface, audit log, backups and Project Archives (M17).

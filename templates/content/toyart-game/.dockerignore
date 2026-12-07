@@ -6,8 +6,8 @@ client/node_modules/
 client/.toyart/
 client/dist/
 **/*.db*
-toyart-data/
-toyart-backups/
+**/toyart-data/
+**/toyart-backups/
 .git/
 .vs/
 .vscode/

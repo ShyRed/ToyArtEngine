@@ -12,28 +12,9 @@ Each version section uses the headings `Added`, `Changed`, `Fixed`, `Removed`, `
 
 ## [Unreleased]
 
-### Added
-
-- Tag-triggered releases: a `vX.Y.Z[-pre]` tag builds, tests and packs the five packages once,
-  smoke-tests a generated Game against them, publishes them to a staging feed and, for stable
-  versions, to nuget.org (ADR 0110).
-- The TypeScript engine knows its version (`ENGINE_VERSION` in `@toyart/engine`), and the
-  handshake refuses a client whose engine version differs from the server's with an upgrade
-  message (ADR 0111).
-- Server operations: HTTPS through Kestrel configuration, forwarded headers behind a proxy, LAN
-  URLs in the log, an admin API (status, Prometheus metrics, Rooms, kick, broadcast) behind the
-  `admin` role or an Admin API Key, optionally on a separate local port, and an audit log
-  (ADR 0112).
-- Scheduled backups that restore into a fresh server (ADR 0113) and Project Archives that move
-  content between servers (ADR 0115).
-- A `Dockerfile` and `.dockerignore` in every generated Game (ADR 0114), and deployment guides in
-  `docs/deploy/`.
-- This changelog and the upgrade pages in `docs/upgrading/`.
-
-## [0.1.0] - 2026-12-07
-
-The first version available as packages: milestones M00–M16 and M20 of the
-[roadmap](docs/roadmap/README.md).
+The first version available as packages: milestones M00–M17 and M20 of the
+[roadmap](docs/roadmap/README.md). It gets its version heading when it is tagged; the first
+practice tag is `v0.1.0-preview.1`.
 
 ### Added
 
@@ -61,3 +42,18 @@ The first version available as packages: milestones M00–M16 and M20 of the
 - **Gameplay:** the Gameplay Kit, default Screens and the Starter Templates
   `toyart-sidescroller`, `toyart-topdown` and `toyart-openworld` (M16); local co-op for two to
   four Players with a Group Camera (M20).
+- **Releases (M17):** a `vX.Y.Z[-pre]` tag builds, tests and packs the five packages once,
+  smoke-tests a generated Game against them, publishes them to a staging feed and, for stable
+  versions, to nuget.org (ADR 0110).
+- **Engine version (M17):** the TypeScript engine knows its version (`ENGINE_VERSION` in
+  `@toyart/engine`), and the handshake refuses a client whose engine version differs from the
+  server's with an upgrade message (ADR 0111).
+- **Server operations (M17):** HTTPS through Kestrel configuration, forwarded headers behind a
+  proxy, LAN URLs in the log, an admin API (status, Prometheus metrics, Rooms, kick, broadcast)
+  behind the `admin` role or an Admin API Key, optionally on a separate local port, and an audit
+  log (ADR 0112).
+- **Backups and Project Archives (M17):** scheduled backups that restore into a fresh server (ADR
+  0113) and Project Archives that move content between servers (ADR 0115).
+- **Docker and deployment (M17):** a `Dockerfile` and `.dockerignore` in every generated Game (ADR
+  0114), and deployment guides in `docs/deploy/`.
+- **Changelog (M17):** this changelog and the upgrade pages in `docs/upgrading/`.

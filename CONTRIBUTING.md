@@ -55,6 +55,7 @@ needs the platform's C++ toolchain (on Windows the Visual Studio C++ workload); 
 - **To release a version:**
   1. Move the `[Unreleased]` entries under a new heading `## [X.Y.Z] - YYYY-MM-DD` (or
      `## [X.Y.Z-pre] - YYYY-MM-DD` for a pre-release) and leave `## [Unreleased]` empty above it.
+     A version heading is written only in the release pull request that tags it, never earlier.
   2. If `X.Y.Z` is new, bump `VersionPrefix` in `Directory.Build.props` and the `EngineVersion`
      `defaultValue` in every `templates/content/*/.template.config/template.json`, then run
      `deno task codegen` (it regenerates `ENGINE_VERSION`).
@@ -65,8 +66,9 @@ needs the platform's C++ toolchain (on Windows the Visual Studio C++ workload); 
   packed files, publishes to the staging feed (GitHub Packages), installs from there into a clean
   folder and smoke-tests again, pushes a stable version to nuget.org (secret `NUGET_API_KEY`, in
   the `release` environment) and creates the GitHub release with the changelog section as notes.
-  A pull request that changes the workflow or `tools/release/` runs the first three jobs as a dry
-  run.
+  A pull request that changes the workflow, `tools/release/`, `tools/template/`,
+  `Directory.Build.props` or the template or Client csproj (their pre-release pack targets) runs
+  the first three jobs as a dry run.
 
 ## Changing persisted data
 

@@ -2,7 +2,7 @@
  * `changelog.ts`: section parsing, the `--check` rules (order, headings, TAE9713), release notes
  * (TAE9712), SemVer ordering, the command line, and the repository's own CHANGELOG.md.
  *
- * Needs --allow-read (the last test reads CHANGELOG.md).
+ * Needs --allow-read (the last tests read CHANGELOG.md and Directory.Build.props).
  *
  * @module
  */
@@ -16,6 +16,7 @@ import {
   releaseNotes,
   upgradePagePath,
 } from "./changelog.ts";
+import { readVersionPrefix, VERSION_PROPS } from "../toolchain/engine_version.ts";
 
 const GOOD = `# Changelog
 
@@ -148,16 +149,46 @@ Deno.test("parseChangelogArguments reads --check and --notes", () => {
   }
 });
 
-Deno.test("the repository CHANGELOG.md passes the check and has notes for 0.1.0", () => {
-  const root = new URL("../../", import.meta.url);
-  const text = Deno.readTextFileSync(new URL("CHANGELOG.md", root));
-  const exists = (path: string) => {
-    try {
-      return Deno.statSync(new URL(path, root)).isFile;
-    } catch {
-      return false;
-    }
-  };
-  assertEquals(changelogProblems(text, exists), []);
-  assert(releaseNotes(text, "0.1.0").length > 0);
+const REPOSITORY = new URL("../../", import.meta.url);
+
+/** True when `path` (relative to the repository root) is a file. */
+function repositoryFileExists(path: string): boolean {
+  try {
+    return Deno.statSync(new URL(path, REPOSITORY)).isFile;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * CONTRIBUTING.md's release step 1: the `[Unreleased]` entries move under a new
+ * `## [version] - date` heading directly below an emptied `## [Unreleased]`.
+ */
+function moveUnreleasedTo(text: string, version: string, date: string): string {
+  const lines = text.replaceAll("\r\n", "\n").split("\n");
+  const at = lines.indexOf("## [Unreleased]");
+  assert(at >= 0, "CHANGELOG.md has no [Unreleased] section");
+  lines.splice(at + 1, 0, "", `## [${version}] - ${date}`);
+  return lines.join("\n");
+}
+
+Deno.test("the repository CHANGELOG.md passes the check", () => {
+  const text = Deno.readTextFileSync(new URL("CHANGELOG.md", REPOSITORY));
+  assertEquals(changelogProblems(text, repositoryFileExists), []);
+});
+
+Deno.test("the next pre-release of VersionPrefix can be released as CONTRIBUTING.md describes", () => {
+  // M17 §0: the first practice tag is v<VersionPrefix>-preview.1, cut without bumping
+  // VersionPrefix. Its section goes directly below [Unreleased], so no dated section may already
+  // claim VersionPrefix itself (that would sort below its own pre-release and fail the check).
+  const text = Deno.readTextFileSync(new URL("CHANGELOG.md", REPOSITORY));
+  const prefix = readVersionPrefix(Deno.readTextFileSync(new URL(VERSION_PROPS, REPOSITORY)));
+  const released = parseChangelog(text).some((section) =>
+    section.date !== null && section.name === prefix
+  );
+  if (released) return; // VersionPrefix is out: the next release bumps it first (step 2).
+  const version = `${prefix}-preview.1`;
+  const releasedText = moveUnreleasedTo(text, version, "2026-12-08");
+  assertEquals(changelogProblems(releasedText, repositoryFileExists), []);
+  assert(releaseNotes(releasedText, version).length > 0);
 });

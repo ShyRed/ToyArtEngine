@@ -1,4 +1,5 @@
 using System.Globalization;
+using Microsoft.Data.Sqlite;
 
 namespace ToyArtEngine.Server.Storage;
 
@@ -29,5 +30,31 @@ internal static class DatabaseSnapshot
         SqliteValues.Add(vacuum, "$path", path);
         await vacuum.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
         return schemaVersion;
+    }
+
+    /// <summary>
+    /// The distinct blob hashes the Asset records of a snapshot name: the blobs a backup of that
+    /// snapshot must hold, whatever happened to the live blob folder since.
+    /// </summary>
+    /// <param name="path">A snapshot written by <see cref="WriteAsync"/>.</param>
+    /// <param name="cancellationToken">Aborts the read.</param>
+    /// <returns>The hashes, sorted ordinally.</returns>
+    public static async Task<IReadOnlyList<string>> ReadAssetBlobsAsync(string path, CancellationToken cancellationToken)
+    {
+        // No pooling: the backup may delete or move the file right after this read.
+        var connectionString = new SqliteConnectionStringBuilder { DataSource = path, Mode = SqliteOpenMode.ReadOnly, Pooling = false }.ToString();
+        await using var connection = new SqliteConnection(connectionString);
+        await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+        await using var command = connection.CreateCommand();
+        command.CommandText = "SELECT DISTINCT sha256 FROM assets ORDER BY sha256;";
+        var hashes = new List<string>();
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+        {
+            hashes.Add(reader.GetString(0));
+        }
+
+        hashes.Sort(StringComparer.Ordinal);
+        return hashes;
     }
 }

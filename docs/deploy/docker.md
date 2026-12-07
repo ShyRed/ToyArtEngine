@@ -98,9 +98,25 @@ TOYART_SIGNING_KEY=<the key> docker compose up -d --build
 ```
 
 Docker assigns compose networks from `172.16.0.0/12` by default; if yours uses another range
-(`docker network inspect <project>_default`), set `KNOWNNETWORKS__0` to it. Without forwarded
-headers the server sees every request as coming from the proxy over HTTP: rate limits then apply
-to all Players together and refresh cookies are not marked secure.
+(`docker network inspect <project>_default`), set `KNOWNNETWORKS__0` to it. That range covers every
+Docker network on the host, so any container on any of them could send forwarded headers the server
+trusts. To trust the proxy's network alone, give the compose network a fixed subnet and set
+`TOYART__HOSTING__KNOWNNETWORKS__0` to the same subnet:
+
+```yaml
+# compose.yaml, at the top level
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: 172.30.0.0/24
+```
+
+Without forwarded headers the server sees every request as coming from the proxy: rate limits then
+apply to all Players together, the audit log records the proxy's address instead of the Player's,
+and turning on the HTTPS redirect makes every page redirect forever, because the server never
+learns that the request already came in over HTTPS. Refresh cookies are marked `Secure` in
+Production either way.
 
 ## Health probes
 
@@ -113,7 +129,8 @@ migrated and open. The chiseled image has no shell or `curl`, so probe from outs
 
 Data lives in the volume, never in the image, so an upgrade replaces the container:
 
-1. Take a backup (`POST /api/admin/backups`, see the operations guide) or copy the volume.
+1. Take a backup (`POST /api/admin/backups`, see the
+   [operations guide](operations.md#backups)) or copy the volume.
 2. Bump the engine version in the Game (see [docs/upgrading/](../upgrading/README.md)) and
    rebuild: `docker build -t toygame .` (or `docker compose build`).
 3. Replace the container: `docker rm -f toygame` and the same `docker run` as above (or

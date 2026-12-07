@@ -292,6 +292,9 @@ export const ENGINE_VERSION = "0.1.0";
   `"<VersionPrefix>"` with `"$(Version)"`, fails the pack when the line is missing, writes the
   result under `obj/` and packs it at `engine/engine/src/engine_version.g.ts` **instead of** the
   source file (the source item is removed from `@(EngineFile)` for that path).
+  Implementation note (review): the packed engine files are `@(None)` items with `Pack` metadata
+  (the `@(EngineFile)` items become `None` items), so the target removes the `None` item whose
+  `FullPath` equals the source file; `template:smoke`'s `engineVersionProblem` checks the result.
 - `tools/template/template_smoke.ts` checks after Client Sync that
   `client/.toyart/engine/engine/src/engine_version.g.ts` contains the package version.
 
@@ -455,6 +458,11 @@ forwarded headers. `LanUrlLogger` also skips link-local IPv4 addresses (169.254.
 devices cannot reach them. Its interface list is `LanUrls.FromThisMachine`, which tests replace with
 a fake.
 
+Implementation note (review): the HTTPS redirect also skips every connection to `Admin:Port`
+(`HttpsRedirectSetup.Redirects`). The single-binary setup serves admin routes on a plain-HTTP
+loopback port next to public HTTP and HTTPS ports; redirected, an admin request or a metrics scrape
+landed on the public HTTPS port, where admin routes answer 404 TAE8505.
+
 ---
 
 ## 7. The admin API and its protection (SRV-18, SEC-14)
@@ -490,6 +498,14 @@ schemes). Rejected keys count against a separate per-IP fixed window of `AuthPer
 `Finally` convention on the group, so it covers every admin endpoint's answer (not the 401/403
 the authorization middleware writes before the endpoint). The TAE8510 check is done by
 `Admin/AdminStartup.cs` on `ApplicationStarted`.
+
+Implementation note (review): the group maps one more endpoint, `{**path}` for every method,
+anonymous, answering 404 TAE8505 like the fallback. Without it a wrong method on an admin route
+answered 405 with an `Allow` header even on another port, because the routing 405 endpoint carries
+no `AdminPortMetadata`, so the port policy never saw it (I3). This endpoint accepts every method, so
+no 405 endpoint is built under `/api/admin`, and it carries the group's `AdminPortMetadata`, so on
+another port it is no candidate either. Its route `/api/admin/{**path}` is on the S4 anonymous allow list
+(`EndpointPolicies.AnonymousRoutes`).
 
 ### 7.2 Routes
 
@@ -741,6 +757,24 @@ folders, so the Seed stubs were never committed; the `.gitignore` now excludes
 `server/src/ToyArtEngine.Server/Backups/` and `server/tests/ToyArtEngine.Server.Tests/Backups/`
 from that rule.
 
+Implementation note (review): these changes replace parts of the S3 note above.
+
+- The blobs of a backup are the distinct `sha256` values of the snapshot's `assets` table
+  (`DatabaseSnapshot.ReadAssetBlobsAsync`), not the live blob folder. A named blob that is missing
+  from the shared folder and from `DataRoot/blobs` (its Asset was deleted after the snapshot) fails
+  the backup with TAE8515 instead of being left out, because a restore of that snapshot would have
+  an Asset record without its bytes. Blobs no record names are no longer copied.
+- Creating the backup folder runs inside the failure handling, so an uncreatable `Backups:Directory`
+  (permissions, read-only mount, full disk) is TAE8515 like any other failure. The scheduler also
+  logs and swallows any other exception, because the default `BackgroundServiceExceptionBehavior`
+  stops the host.
+- Prune deletes the folder it listed, never a path built from a manifest's `name`. A folder is listed
+  as complete only when its `backup.json` names that folder. While any backup folder has a
+  `backup.json` that cannot be read or names another folder, shared blobs are not pruned and a
+  warning is logged, because that folder may be one of the newest `Keep` (I4).
+- Restore refuses with TAE8517 when `<DatabasePath>-wal` or `-shm` exists without the database file,
+  because SQLite would replay those frames of an earlier database onto the restored snapshot.
+
 ---
 
 ## 11. Project Archives (SRV-33)
@@ -813,6 +847,24 @@ Implementation note (S3): the code is `Projects/Archive/` (`ProjectArchiveExport
   (path `assets.json`), checked before any write, like TAE8812 for an upload.
 - An unknown `mode` is 422 TAE8512 with path `mode`. The `Content-Type` is not checked.
 
+Implementation note (review):
+
+- Before `ZipArchive` reads the archive, `ZipDirectoryGuard` counts the central directory records
+  from the raw bytes, walking them as `ZipArchive` does (until a record lacks the signature, whatever
+  the end record declares). An archive with more than 100,000 records is refused before they become
+  objects. `toyart-project.json` and `assets.json` are read only up to `MaxIndexBytes` (64 MiB,
+  TUNED), however large `MaxImportBytes` is.
+- Damaged entry data (corrupt deflate data, an unsupported compression method) is TAE8519 with the
+  entry as `path`, not 500.
+- Every Asset record's blob passes the upload checks (`UploadValidator`: sniffing, extension, image
+  dimensions against `Uploads:MaxImageDimension`, glTF structure). The record's `kind`, `mediaType`,
+  `width` and `height` must equal what those checks derive, or the import is TAE8519.
+- In files mode, two records may not share a `fileName` (case-insensitive), and a record whose
+  `fileName` changes is checked like a new one (TAE8519 when the file exists with other bytes or its
+  sidecar names another Asset). Database mode still allows shared file names, as uploads do.
+- A document counts as `unchanged` when the stored text normalizes to the archive's canonical text,
+  so re-importing an export of a hand-written, non-canonical base file writes nothing.
+
 ---
 
 ## 12. Packages and the release pipeline (DIST-04, DIST-07, DIST-08)
@@ -846,7 +898,9 @@ into `tools/toolchain/toolchain_errors.ts` (TAE97xx range).
 ```text
 on:
   push: tags: ["v*.*.*"]
-  pull_request: paths: [".github/workflows/release.yml", "tools/release/**"]   # dry run
+  pull_request: paths: [".github/workflows/release.yml", "tools/release/**", "tools/template/**",
+    "templates/ToyArtEngine.Templates.csproj",
+    "server/src/ToyArtEngine.Client/ToyArtEngine.Client.csproj", "Directory.Build.props"]   # dry run
 permissions: contents: read (jobs raise it where needed)
 concurrency: release-${{ github.ref }}, no cancel-in-progress
 
@@ -869,6 +923,12 @@ publish-nuget  (needs verify-staging; tags without pre-release only; environment
 github-release (needs verify-staging and, for stable, publish-nuget; contents: write)
                                 gh release create <tag> --notes-file release-notes.md [--prerelease] packages/*.nupkg
 ```
+
+Implementation note (review): the dry run also triggers on `tools/template/**`, the template and
+Client csproj files and `Directory.Build.props`. Only a suffixed pack runs
+`_ToyArtWriteVersionedTemplateConfigs` and `_ToyArtWriteVersionedEngineVersion` (ci.yml packs
+without a `VersionSuffix`, where `$(Version)` equals `$(VersionPrefix)`), so a change there that
+breaks pre-release packs would otherwise show only when a tag is pushed.
 
 Every job `timeout-minutes: 10`; `smoke-local` and `verify-staging` run one template
 (`toyart-game`); the starters are covered by CI on `main`. The pull-request dry run runs
@@ -917,7 +977,7 @@ same as before.
 - `CHANGELOG.md` at the root: Keep a Changelog layout, sections `Added`, `Changed`, `Fixed`,
   `Removed`, `Security`, `Breaking`. First content: `## [Unreleased]` summarising M17 and
   `## [0.1.0] - 2026-12-07` ("first version available as packages; milestones M00–M16 and M20",
-  short list by area, linking `docs/roadmap/README.md`).
+  short list by area, linking `docs/roadmap/README.md`); see the implementation note below.
 - `docs/upgrading/README.md`: the policy (pre-1.0: breaking changes allowed in minor versions,
   always with an upgrade page; from 1.0: SemVer), the steps of every upgrade (bump the
   `ToyArtEngine.*` `PackageReference`s of the Game — they always share one version — and `dotnet build`, which runs
@@ -929,6 +989,15 @@ same as before.
 - `CONTRIBUTING.md` gains a section "Releases": edit `CHANGELOG.md` under `[Unreleased]` in every
   PR with a user-visible change; to release, move it under a version heading, bump `VersionPrefix`
   and the templates' `EngineVersion` defaults if needed, merge, tag `vX.Y.Z[-pre]`, push the tag.
+
+Implementation note (review): `CHANGELOG.md` has no dated `## [0.1.0]` section yet. The
+M00–M16 and M20 summary sits under `## [Unreleased]` together with M17, and the first release
+PR moves all of it under its version heading. A dated `[0.1.0]` written before any tag broke the
+first practice tag of §0: CONTRIBUTING puts the `[0.1.0-preview.1]` section directly below
+`[Unreleased]`, above `[0.1.0]`, and `release:check` rejects a pre-release above its own stable
+version. A `v0.1.0` tag would also have published M17 with notes that left it out. A version
+heading is written only in the release PR that tags it. `changelog_test.ts` applies CONTRIBUTING's
+step 1 for `<VersionPrefix>-preview.1` to the repository's changelog and runs the check.
 
 ---
 
@@ -987,7 +1056,19 @@ only).
 ### 14.2 `.dockerignore`
 
 `**/bin/`, `**/obj/`, `client/node_modules/`, `client/.toyart/`, `client/dist/`, `**/*.db*`,
-`toyart-data/`, `toyart-backups/`, `.git/`, `.vs/`, `.vscode/`, `**/TestResults/`.
+`**/toyart-data/`, `**/toyart-backups/`, `.git/`, `.vs/`, `.vscode/`, `**/TestResults/`.
+
+Implementation note (review): the data and backup patterns carry `**/`. Docker matches a pattern
+without it from the build-context root only, and the Game's server runs with `Server/` as its
+content root, so a local run writes `Server/toyart-data/` and `Server/toyart-backups/`; without
+`**/` they entered the build context and, through the Web SDK's `**/*.json` Content glob, backup
+manifests reached the runtime image. The template `.gitignore` lists `toyart-backups/` besides
+`toyart-data/` for the same reason. The template `nuget.config` (written with the engine-source
+option) also gets a `<packageSourceMapping>` that maps `ToyArtEngine.*` to `toyart-local` only:
+once stable packages are on nuget.org, main keeps packing the same version until the next release
+PR, and NuGet would otherwise restore whichever same-version copy answers first, so
+`template:smoke` could test the published packages instead of the branch's. Checked by
+`tools/template/template_ignore_files_test.ts`.
 
 ### 14.3 `template:smoke --mode docker` (CI job `template-docker`)
 

@@ -147,10 +147,10 @@ public static partial class ToyArtEngineHostingExtensions
         GameplayServices.Validate(app.Services);
 
         // 2. Forwarded headers (Hosting:ForwardedHeaders, else the standard switch), then the optional
-        // HTTPS redirect, which skips the probes (M17 §6).
+        // HTTPS redirect, which skips the probes and the admin port (M17 §6).
         var hosting = options.Hosting ?? new HostingOptions();
         ForwardedHeaderSetup.Use(app, hosting, logger);
-        HttpsRedirectSetup.Use(app, hosting);
+        HttpsRedirectSetup.Use(app, hosting, options.Admin.Port);
 
         // 3. Unhandled exceptions become TAE8504 problems; 4. security headers on every response.
         app.UseMiddleware<UnhandledExceptionMiddleware>();

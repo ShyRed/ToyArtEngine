@@ -91,6 +91,19 @@ public sealed class BackupRestoreGuardTests : IDisposable
         await AssertFailsAsync(manifest.Name, "is missing");
     }
 
+    [Theory]
+    [InlineData("-wal")]
+    [InlineData("-shm")]
+    public async Task ALeftoverWalOrShmFileIsTAE8517AndNothingIsRestored(string suffix)
+    {
+        var manifest = await _source.BackupAsync();
+        Directory.CreateDirectory(Path.GetDirectoryName(DatabasePath)!);
+        await File.WriteAllTextAsync(DatabasePath + suffix, "frames of an earlier database", TestContext.Current.CancellationToken);
+
+        await AssertFailsAsync(manifest.Name, "toyart.db" + suffix);
+        Assert.True(File.Exists(DatabasePath + suffix));
+    }
+
     [Fact]
     public async Task ATamperedBlobIsTAE8517()
     {

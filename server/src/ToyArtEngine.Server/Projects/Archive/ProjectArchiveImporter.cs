@@ -1,5 +1,6 @@
 using ToyArtEngine.Server.Assets;
 using ToyArtEngine.Server.Diagnostics;
+using ToyArtEngine.Server.Documents;
 using ToyArtEngine.Server.Hosting;
 using ToyArtEngine.Server.Storage;
 
@@ -32,14 +33,16 @@ internal enum DocumentOutcome
 /// Writes a <see cref="ValidatedArchive"/> into the server's Project (M17 contract §11.3, ADR 0115):
 /// Asset records and their blobs like an upload (and, in files mode, the uploaded source files),
 /// then documents through <see cref="IDocumentStore"/> like an editor save. A document whose canonical
-/// text is already current is left alone, so it gets no new revision.
+/// text is already current (the stored text normalized, so a hand-written base file counts too) is
+/// left alone, so it gets no new revision.
 /// </summary>
 internal sealed class ProjectArchiveImporter(
-    IDocumentStore documents, AssetRepository assets, BlobStore blobs, ContentUploadWriter writer, ProjectContent project)
+    IDocumentStore documents, AssetRepository assets, BlobStore blobs, ContentUploadWriter writer, ProjectContent project, DocumentLimits limits)
 {
     /// <summary>
-    /// The checks that need the target's state, still before any write: in files mode, a new upload
-    /// must not replace another file of the same name (TAE8812 for an upload).
+    /// The checks that need the target's state, still before any write. In files mode every record owns
+    /// one <c>source/uploads/&lt;fileName&gt;</c>: no two records may share a file name, and a new record,
+    /// or one whose file name changes, must not replace another file of that name (TAE8812 for an upload).
     /// </summary>
     /// <param name="archive">The checked archive.</param>
     /// <param name="cancellationToken">Aborts the reads.</param>
@@ -53,10 +56,25 @@ internal sealed class ProjectArchiveImporter(
             return problems;
         }
 
-        var existing = (await assets.ListAsync(project.ProjectId, cancellationToken).ConfigureAwait(false))
-            .Select(record => record.AssetId).ToHashSet(StringComparer.Ordinal);
-        foreach (var record in archive.Assets.Where(record => !existing.Contains(record.Id)))
+        var fileNames = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var record in archive.Assets)
         {
+            if (!fileNames.TryAdd(record.FileName, record.Id))
+            {
+                problems.Add(new ToyArtProblemItem(
+                    ProjectArchiveFormat.AssetsEntry, $"{record.Id}: the file name {record.FileName} is also used by {fileNames[record.FileName]}"));
+            }
+        }
+
+        var existing = (await assets.ListAsync(project.ProjectId, cancellationToken).ConfigureAwait(false))
+            .ToDictionary(record => record.AssetId, record => record.FileName, StringComparer.Ordinal);
+        foreach (var record in archive.Assets)
+        {
+            if (existing.TryGetValue(record.Id, out var currentFileName) && currentFileName == record.FileName)
+            {
+                continue; // Its own file: an update writes over it, like the record it replaces.
+            }
+
             if (!await writer.CanWriteAsync(record.FileName, record.Sha256, record.Id, cancellationToken).ConfigureAwait(false))
             {
                 problems.Add(new ToyArtProblemItem(
@@ -194,7 +212,7 @@ internal sealed class ProjectArchiveImporter(
         for (var attempt = 0; attempt < 2; attempt++)
         {
             var current = await documents.GetAsync(document.AssetId, cancellationToken).ConfigureAwait(false);
-            if (current?.Text == document.Text)
+            if (current is not null && CanonicalTextOf(current) == document.Text)
             {
                 return DocumentOutcome.Unchanged;
             }
@@ -232,6 +250,13 @@ internal sealed class ProjectArchiveImporter(
 
         throw ServerErrors.RevisionConflict(summary.Id);
     }
+
+    /// <summary>
+    /// The stored text in canonical form. A base file or a files-mode file is returned as written, so a
+    /// hand-written one may differ from its canonical form (the export normalizes it the same way).
+    /// </summary>
+    private string? CanonicalTextOf(StoredDocument current) =>
+        DocumentValidation.Validate(System.Text.Encoding.UTF8.GetBytes(current.Text), current.Id, limits).Document?.Text;
 
     private static bool IsSame(AssetRecord current, AssetDto record) =>
         current.Kind == record.Kind && current.MediaType == record.MediaType && current.FileName == record.FileName

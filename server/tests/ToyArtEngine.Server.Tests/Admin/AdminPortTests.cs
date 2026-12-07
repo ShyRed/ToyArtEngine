@@ -39,6 +39,27 @@ public sealed class AdminPortTests
     }
 
     [Fact]
+    public async Task AWrongMethodOnAnAdminRouteLooksLikeAnUnknownPathOnEveryPort()
+    {
+        var (publicPort, adminPort) = (FreePort(), FreePort());
+        await using var server = await KestrelApp.StartAsync(
+            $"http://127.0.0.1:{publicPort};http://127.0.0.1:{adminPort}", adminPort);
+        using var client = new HttpClient();
+
+        foreach (var port in new[] { publicPort, adminPort })
+        {
+            using var wrongMethod = await client.DeleteAsync(new Uri($"http://127.0.0.1:{port}/api/admin/status"), TestContext.Current.CancellationToken);
+            using var unknownPath = await client.GetAsync(new Uri($"http://127.0.0.1:{port}/api/admin/nope"), TestContext.Current.CancellationToken);
+
+            Assert.Equal(HttpStatusCode.NotFound, wrongMethod.StatusCode); // Not 405 with an Allow header (I3).
+            Assert.Empty(wrongMethod.Content.Headers.Allow);
+            Assert.Equal("TAE8505", await CodeAsync(wrongMethod));
+            Assert.Equal(HttpStatusCode.NotFound, unknownPath.StatusCode);
+            Assert.Equal("TAE8505", await CodeAsync(unknownPath));
+        }
+    }
+
+    [Fact]
     public async Task AnAdminPortThatIsNotBoundLogsTae8510()
     {
         var (publicPort, adminPort) = (FreePort(), FreePort());

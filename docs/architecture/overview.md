@@ -786,8 +786,32 @@ flowchart LR
   the ephemeral signing key and the implicit editor permission exist only in Development.
 - Production: `deno task build` emits static files that the Release build embeds in the Native AOT
   server, which serves them directly (no proxy), immutable under `assets/`. One binary per platform
-  (`win-x64`, `linux-x64`, `linux-arm64`) plus the `e_sqlite3` library beside it; a Dockerfile
-  follows in M17.
+  (`win-x64`, `linux-x64`, `linux-arm64`) plus the `e_sqlite3` library beside it.
+- **Docker (M17):** every Game has a multi-stage `Dockerfile` from the base template
+  ([ADR 0114](../adr/0114-a-docker-image-per-game-from-the-base-template.md)): an SDK stage with
+  Deno and clang publishes the Native AOT binary, and a chiseled `runtime-deps` stage runs it as
+  the non-root user `app` on port 8080, with the database, uploads and Backups in the volume
+  `/data`. CI builds the base template's image on every pull request (`template-docker`, at most
+  100,000,000 bytes, data kept across a container replacement).
+- **Deployment (M17):** behind a reverse proxy the server applies `X-Forwarded-For` and
+  `X-Forwarded-Proto` only from loopback plus `ToyArt:Hosting:KnownProxies`/`KnownNetworks`;
+  HTTPS without a proxy is Kestrel endpoint configuration with a PEM or PFX certificate. An address
+  that binds all interfaces makes the server log its `LAN URL`s. Guides for a single binary, Docker,
+  a LAN, Backups and operations are in [docs/deploy/](../deploy/README.md).
+- **Admin surface (M17):** `/api/admin/*` needs the `admin` role or an Admin API Key, can be
+  limited to an Admin Port on loopback, and covers status, Prometheus metrics, Rooms, kicks, Server
+  Notices, Backups, Project Archive export and import, and the Audit Log, which records every admin
+  action and content change ([ADR 0112](../adr/0112-admin-surface-roles-keys-a-local-port-and-an-audit-log.md),
+  [0113](../adr/0113-backups-are-database-snapshots-plus-shared-blob-copies.md),
+  [0115](../adr/0115-project-archives-move-content-between-servers.md)).
+- **Releases (M17):** pushing a tag `vX.Y.Z[-pre]` runs `.github/workflows/release.yml`: build,
+  test and pack the five lockstep packages at that version, smoke-test a generated Game against
+  them, publish to the Staging Feed (GitHub Packages), smoke-test again from the feed, then push
+  stable versions to nuget.org and create the GitHub release with the `CHANGELOG.md` section
+  ([ADR 0110](../adr/0110-tag-triggered-releases-with-a-staging-feed.md)). Breaking changes need an
+  Upgrade Page in [docs/upgrading/](../upgrading/README.md). Client and server must run the same
+  Engine Version: the handshake refuses another one with TAE8978
+  ([ADR 0111](../adr/0111-the-handshake-requires-the-same-engine-version.md)).
 
 ## 9. Engine repository layout
 

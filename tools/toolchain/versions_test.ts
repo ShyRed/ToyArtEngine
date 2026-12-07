@@ -65,11 +65,23 @@ Deno.test("the Client targets parse every platform's `deno --version` without ba
   }
 });
 
-Deno.test("MINIMUM_DENO_VERSION equals every deno-version in the CI workflow", async () => {
-  const workflow = await Deno.readTextFile(new URL(".github/workflows/ci.yml", ROOT));
-  const versions = [...workflow.matchAll(/deno-version:\s*v?(\S+)/g)].map((m) => m[1]);
-  assert(versions.length > 0, "ci.yml sets deno-version");
-  for (const version of versions) assertEquals(version, MINIMUM_DENO_VERSION);
+Deno.test("MINIMUM_DENO_VERSION equals every deno-version in the CI and release workflows", async () => {
+  for (const name of ["ci.yml", "release.yml"]) {
+    const workflow = await Deno.readTextFile(new URL(`.github/workflows/${name}`, ROOT));
+    const versions = [...workflow.matchAll(/deno-version:\s*v?(\S+)/g)].map((m) => m[1]);
+    assert(versions.length > 0, `${name} sets deno-version`);
+    for (const version of versions) assertEquals(version, MINIMUM_DENO_VERSION, name);
+  }
+});
+
+Deno.test("MINIMUM_DENO_VERSION equals the Deno image tag of the template Dockerfile", async () => {
+  // The Client targets' DEV-21 check runs inside the image build: an older Deno fails TAE9702.
+  const dockerfile = await Deno.readTextFile(
+    new URL("templates/content/toyart-game/Dockerfile", ROOT),
+  );
+  const tags = [...dockerfile.matchAll(/denoland\/deno:bin-(\S+)/g)].map((m) => m[1]);
+  assert(tags.length > 0, "the template Dockerfile takes Deno from denoland/deno:bin-<version>");
+  for (const tag of tags) assertEquals(tag, MINIMUM_DENO_VERSION);
 });
 
 Deno.test("MINIMUM_DOTNET_SDK_VERSION equals global.json sdk.version", async () => {

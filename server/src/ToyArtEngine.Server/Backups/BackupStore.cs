@@ -11,7 +11,8 @@ namespace ToyArtEngine.Server.Backups;
 /// <param name="Backups">Complete backups beyond <c>Keep</c>.</param>
 /// <param name="Incomplete">Folders without a manifest, older than <see cref="BackupStore.IncompleteAge"/>.</param>
 /// <param name="Blobs">Shared blobs no kept manifest names.</param>
-internal sealed record PruneResult(int Backups, int Incomplete, int Blobs);
+/// <param name="Unreadable">Backup folders whose manifest exists but cannot be read or names another folder; while any exists no blob is pruned.</param>
+internal sealed record PruneResult(int Backups, int Incomplete, int Blobs, int Unreadable);
 
 /// <summary>
 /// The backup folder (M17 contract §10.1, ADR 0113): one folder per backup named by its UTC start
@@ -90,21 +91,7 @@ internal sealed partial class BackupStore
 
     /// <summary>Every complete backup (a folder with a readable manifest), newest first.</summary>
     /// <returns>The manifests.</returns>
-    public IReadOnlyList<BackupManifest> List()
-    {
-        if (!Directory.Exists(Root))
-        {
-            return [];
-        }
-
-        return Directory.EnumerateDirectories(Root)
-            .Where(folder => IsBackupName(Path.GetFileName(folder)))
-            .Select(ReadManifest)
-            .OfType<BackupManifest>()
-            .OrderByDescending(manifest => manifest.CreatedAt)
-            .ThenByDescending(manifest => manifest.Name, StringComparer.Ordinal)
-            .ToArray();
-    }
+    public IReadOnlyList<BackupManifest> List() => ListFolders().Complete.Select(backup => backup.Manifest).ToArray();
 
     /// <summary>The manifest of a backup folder, or null when it is missing, unreadable or of another format.</summary>
     /// <param name="folder">A backup folder.</param>
@@ -141,8 +128,8 @@ internal sealed partial class BackupStore
 
     /// <summary>
     /// Deletes complete backups beyond the newest <paramref name="keep"/>, incomplete folders older than
-    /// <see cref="IncompleteAge"/>, and then every shared blob that no kept manifest names. Folders whose
-    /// names are not backup names are left alone.
+    /// <see cref="IncompleteAge"/>, and then every shared blob that no kept manifest names (skipped while a
+    /// backup folder has a manifest that cannot be read). Folders whose names are not backup names are left alone.
     /// </summary>
     /// <param name="keep">How many complete backups stay (at least 1).</param>
     /// <param name="now">The current time (the age of incomplete folders comes from their names).</param>
@@ -150,19 +137,19 @@ internal sealed partial class BackupStore
     public PruneResult Prune(int keep, DateTimeOffset now)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(keep, 1);
-        var complete = List();
+        var (complete, unreadable) = ListFolders();
         var kept = complete.Take(keep).ToArray();
-        foreach (var manifest in complete.Skip(keep))
+        foreach (var backup in complete.Skip(keep))
         {
-            Directory.Delete(Path.Combine(Root, manifest.Name), recursive: true);
+            Directory.Delete(backup.Folder, recursive: true); // The folder that was listed, never a path from its manifest.
         }
 
         var incomplete = 0;
-        var completeNames = complete.Select(manifest => manifest.Name).ToHashSet(StringComparer.Ordinal);
+        var completeFolders = complete.Select(backup => backup.Folder).ToHashSet(StringComparer.Ordinal);
         foreach (var folder in Directory.Exists(Root) ? Directory.EnumerateDirectories(Root).ToArray() : [])
         {
             var name = Path.GetFileName(folder);
-            if (!completeNames.Contains(name) && TimeOf(name) is { } started && now - started > IncompleteAge
+            if (!completeFolders.Contains(folder) && TimeOf(name) is { } started && now - started > IncompleteAge
                 && !File.Exists(Path.Combine(folder, BackupManifest.FileName)))
             {
                 Directory.Delete(folder, recursive: true);
@@ -170,7 +157,10 @@ internal sealed partial class BackupStore
             }
         }
 
-        return new PruneResult(complete.Count - kept.Length, incomplete, PruneBlobs(kept));
+        // A folder whose manifest exists but cannot be read now (a sharing violation, another format
+        // version) may be a backup among the newest Keep: its blobs are unknown, so none are pruned (I4).
+        var blobs = unreadable == 0 ? PruneBlobs(kept.Select(backup => backup.Manifest).ToArray()) : 0;
+        return new PruneResult(complete.Count - kept.Length, incomplete, blobs, unreadable);
     }
 
     /// <summary>True for a folder name this store writes.</summary>
@@ -186,6 +176,38 @@ internal sealed partial class BackupStore
             match.Groups["time"].Value, NameFormat, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var time)
             ? time
             : null;
+    }
+
+    /// <summary>
+    /// The backup-named folders: those with a readable manifest whose <c>name</c> is the folder's own
+    /// name (newest first), and the number whose manifest file exists but cannot be read or names
+    /// another folder (a copied or foreign folder is never listed, so never deleted through its name).
+    /// </summary>
+    private (IReadOnlyList<(string Folder, BackupManifest Manifest)> Complete, int Unreadable) ListFolders()
+    {
+        if (!Directory.Exists(Root))
+        {
+            return ([], 0);
+        }
+
+        var complete = new List<(string Folder, BackupManifest Manifest)>();
+        var unreadable = 0;
+        foreach (var folder in Directory.EnumerateDirectories(Root).Where(folder => IsBackupName(Path.GetFileName(folder))))
+        {
+            if (ReadManifest(folder) is { } manifest && string.Equals(manifest.Name, Path.GetFileName(folder), StringComparison.Ordinal))
+            {
+                complete.Add((folder, manifest));
+            }
+            else if (File.Exists(Path.Combine(folder, BackupManifest.FileName)))
+            {
+                unreadable++;
+            }
+        }
+
+        return (complete
+            .OrderByDescending(backup => backup.Manifest.CreatedAt)
+            .ThenByDescending(backup => backup.Manifest.Name, StringComparer.Ordinal)
+            .ToArray(), unreadable);
     }
 
     private int PruneBlobs(IReadOnlyList<BackupManifest> kept)

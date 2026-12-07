@@ -55,27 +55,26 @@ internal static class ArchiveFiles
     }
 
     /// <summary><c>assets.json</c> with one PNG texture record per entry.</summary>
-    public static byte[] AssetsJson(IReadOnlyDictionary<string, byte[]> pngs)
-    {
-        var assets = new JsonArray();
-        foreach (var (id, bytes) in pngs.OrderBy(pair => pair.Key, StringComparer.Ordinal))
-        {
-            assets.Add(new JsonObject
-            {
-                ["id"] = id,
-                ["kind"] = "texture",
-                ["mediaType"] = "image/png",
-                ["fileName"] = id["texture.".Length..] + ".png",
-                ["sha256"] = Sha256(bytes),
-                ["size"] = bytes.Length,
-                ["width"] = 8,
-                ["height"] = 8,
-                ["createdAt"] = "2026-12-07T00:00:00+00:00",
-            });
-        }
+    public static byte[] AssetsJson(IReadOnlyDictionary<string, byte[]> pngs) =>
+        AssetsJson(pngs.OrderBy(pair => pair.Key, StringComparer.Ordinal).Select(pair => PngRecord(pair.Key, pair.Value)));
 
-        return Encoding.UTF8.GetBytes(new JsonObject { ["assets"] = assets }.ToJsonString());
-    }
+    /// <summary><c>assets.json</c> with these records.</summary>
+    public static byte[] AssetsJson(IEnumerable<JsonObject> records) =>
+        Encoding.UTF8.GetBytes(new JsonObject { ["assets"] = new JsonArray([.. records]) }.ToJsonString());
+
+    /// <summary>The record of a PNG texture as an export writes it (file name from the id, size from the PNG header).</summary>
+    public static JsonObject PngRecord(string id, byte[] bytes, string? fileName = null) => new()
+    {
+        ["id"] = id,
+        ["kind"] = "texture",
+        ["mediaType"] = "image/png",
+        ["fileName"] = fileName ?? id["texture.".Length..] + ".png",
+        ["sha256"] = Sha256(bytes),
+        ["size"] = bytes.Length,
+        ["width"] = System.Buffers.Binary.BinaryPrimitives.ReadInt32BigEndian(bytes.AsSpan(16)),
+        ["height"] = System.Buffers.Binary.BinaryPrimitives.ReadInt32BigEndian(bytes.AsSpan(20)),
+        ["createdAt"] = "2026-12-07T00:00:00+00:00",
+    };
 
     /// <summary>A zip of these entries, in order.</summary>
     public static byte[] Zip(IEnumerable<(string Name, byte[] Bytes)> entries)

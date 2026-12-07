@@ -8,8 +8,11 @@
 #   verify-staging - install from the staging feed into a clean folder and run QA-15 again
 #   publish-nuget  - stable versions only: push to nuget.org (secret NUGET_API_KEY)
 #   github-release - the GitHub release with the notes and the packages
-# A pull request that changes this file or tools/release/ runs prepare, build and smoke-local as
-# a dry run (tag v<VersionPrefix>-dryrun.<run number>). Every job stays at 10 minutes or less.
+# A pull request that changes this file, tools/release/, tools/template/ or the csproj files with
+# the pre-release pack targets (the template package's versioned template.json files, the Client
+# package's versioned engine_version.g.ts) runs prepare, build and smoke-local as a dry run (tag
+# v<VersionPrefix>-dryrun.<run number>): only a suffixed pack runs those targets, and ci.yml packs
+# without a suffix. Every job stays at 10 minutes or less.
 # The jobs that publish run in the environment "release" (protect it with required reviewers).
 
 name: Release
@@ -18,7 +21,13 @@ on:
   push:
     tags: ["v*.*.*"]
   pull_request:
-    paths: [".github/workflows/release.yml", "tools/release/**"]
+    paths:
+      - ".github/workflows/release.yml"
+      - "tools/release/**"
+      - "tools/template/**"
+      - "templates/ToyArtEngine.Templates.csproj"
+      - "server/src/ToyArtEngine.Client/ToyArtEngine.Client.csproj"
+      - "Directory.Build.props"
 
 permissions:
   contents: read

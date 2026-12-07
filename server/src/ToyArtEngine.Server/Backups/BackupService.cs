@@ -54,6 +54,9 @@ internal sealed partial class BackupService : IDisposable
     /// <summary>Test seam: awaited after the single-flight lock is taken, before the snapshot.</summary>
     internal Func<Task>? BackupStarting { get; set; }
 
+    /// <summary>Test seam: awaited after the snapshot, before the blobs are copied.</summary>
+    internal Func<Task>? SnapshotTaken { get; set; }
+
     /// <summary>Takes one backup now.</summary>
     /// <param name="trigger"><see cref="BackupTriggers.Scheduled"/> or <see cref="BackupTriggers.Admin"/>.</param>
     /// <param name="context">The admin request (audited as its principal), or null for the scheduler ("system").</param>
@@ -89,13 +92,22 @@ internal sealed partial class BackupService : IDisposable
     {
         var started = _time.GetTimestamp();
         var createdAt = _time.GetUtcNow();
-        var (name, folder) = _store.CreateFolder(createdAt);
+        var name = BackupStore.NameOf(createdAt);
+        string? folder = null;
         BackupManifest manifest;
         int blobsCopied;
         try
         {
-            var (schemaVersion, databaseBytes, databaseSha256) = await SnapshotAsync(folder, cancellationToken).ConfigureAwait(false);
-            (var blobs, blobsCopied) = await CopyBlobsAsync(name, cancellationToken).ConfigureAwait(false);
+            // Inside the try: an uncreatable backup folder (permissions, read-only mount, full disk)
+            // is a failed backup (TAE8515), never an exception that stops the scheduler's host.
+            (name, folder) = _store.CreateFolder(createdAt);
+            var (schemaVersion, databaseBytes, databaseSha256, referenced) = await SnapshotAsync(folder, cancellationToken).ConfigureAwait(false);
+            if (SnapshotTaken is { } snapshotTaken)
+            {
+                await snapshotTaken().ConfigureAwait(false);
+            }
+
+            (var blobs, blobsCopied) = await CopyBlobsAsync(name, referenced, cancellationToken).ConfigureAwait(false);
             manifest = new BackupManifest(
                 BackupManifest.CurrentFormatVersion, name, createdAt, trigger, EngineVersion.Current, schemaVersion, databaseBytes, databaseSha256, blobs);
             await BackupStore.WriteManifestAsync(folder, manifest, cancellationToken).ConfigureAwait(false);
@@ -135,48 +147,53 @@ internal sealed partial class BackupService : IDisposable
         return manifest;
     }
 
-    /// <summary>Step 2: <c>VACUUM INTO</c> a temp file, rename it, hash it.</summary>
-    private async Task<(int SchemaVersion, long Bytes, string Sha256)> SnapshotAsync(string folder, CancellationToken cancellationToken)
+    /// <summary>Step 2: <c>VACUUM INTO</c> a temp file, rename it, hash it, and read the blob hashes its Asset records name.</summary>
+    private async Task<(int SchemaVersion, long Bytes, string Sha256, IReadOnlyList<string> Blobs)> SnapshotAsync(
+        string folder, CancellationToken cancellationToken)
     {
         var path = Path.Combine(folder, BackupManifest.DatabaseFileName);
         var temp = path + ".tmp";
         var schemaVersion = await DatabaseSnapshot.WriteAsync(_database, temp, cancellationToken).ConfigureAwait(false);
         File.Move(temp, path, overwrite: false);
         var sha256 = await VerifiedFileCopy.HashAsync(path, cancellationToken).ConfigureAwait(false);
-        return (schemaVersion, new FileInfo(path).Length, sha256);
+        var blobs = await DatabaseSnapshot.ReadAssetBlobsAsync(path, cancellationToken).ConfigureAwait(false);
+        return (schemaVersion, new FileInfo(path).Length, sha256, blobs);
     }
 
-    /// <summary>Step 3: copies each blob the shared folder lacks, verifying its hash; returns every blob present and how many were copied.</summary>
-    private async Task<(IReadOnlyList<string> Blobs, int Copied)> CopyBlobsAsync(string name, CancellationToken cancellationToken)
+    /// <summary>
+    /// Step 3: makes sure the shared folder holds every blob the snapshot's Asset records name, copying
+    /// each missing one and verifying its hash; returns those blobs and how many were copied. The list
+    /// comes from the snapshot, not the live blob folder, so a blob deleted after the snapshot (its Asset
+    /// was deleted) fails the backup instead of leaving a snapshot row without its blob.
+    /// </summary>
+    private async Task<(IReadOnlyList<string> Blobs, int Copied)> CopyBlobsAsync(
+        string name, IReadOnlyList<string> referenced, CancellationToken cancellationToken)
     {
-        if (!Directory.Exists(_blobs.BlobFolder))
-        {
-            return ([], 0);
-        }
-
         var present = new List<string>();
         var copied = 0;
-        foreach (var file in Directory.EnumerateFiles(_blobs.BlobFolder, "*", SearchOption.AllDirectories).ToArray())
+        foreach (var sha256 in referenced)
         {
-            var sha256 = Path.GetFileName(file);
             if (!BlobStore.IsSha256Hex(sha256))
             {
-                continue;
+                throw ServerErrors.BackupFailed(name, $"an Asset record names the invalid blob hash \"{sha256}\"");
             }
 
             var shared = BackupStore.BlobPath(_store.BlobFolder, sha256);
             if (!File.Exists(shared))
             {
+                bool matches;
                 try
                 {
-                    if (!await VerifiedFileCopy.CopyAsync(file, shared, sha256, cancellationToken).ConfigureAwait(false))
-                    {
-                        throw ServerErrors.BackupFailed(name, $"the blob {sha256} does not match its hash");
-                    }
+                    matches = await VerifiedFileCopy.CopyAsync(_blobs.PathOf(sha256), shared, sha256, cancellationToken).ConfigureAwait(false);
                 }
-                catch (FileNotFoundException)
+                catch (Exception exception) when (exception is FileNotFoundException or DirectoryNotFoundException)
                 {
-                    continue; // Deleted since the enumeration (its Asset was deleted): not part of this backup.
+                    throw ServerErrors.BackupFailed(name, $"the blob {sha256} that the snapshot's Asset records name is missing (deleted during the backup?)");
+                }
+
+                if (!matches)
+                {
+                    throw ServerErrors.BackupFailed(name, $"the blob {sha256} does not match its hash");
                 }
 
                 copied++;
@@ -185,7 +202,6 @@ internal sealed partial class BackupService : IDisposable
             present.Add(sha256);
         }
 
-        present.Sort(StringComparer.Ordinal);
         return (present, copied);
     }
 
@@ -196,6 +212,10 @@ internal sealed partial class BackupService : IDisposable
         {
             var removed = _store.Prune(_options.Value.Backups.Keep, _time.GetUtcNow());
             LogPruned(_logger, removed.Backups, removed.Incomplete, removed.Blobs);
+            if (removed.Unreadable > 0)
+            {
+                LogUnreadableBackups(_logger, removed.Unreadable, _store.Root);
+            }
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
@@ -203,8 +223,13 @@ internal sealed partial class BackupService : IDisposable
         }
     }
 
-    private void DeleteFolder(string folder)
+    private void DeleteFolder(string? folder)
     {
+        if (folder is null)
+        {
+            return;
+        }
+
         try
         {
             Directory.Delete(folder, recursive: true);
@@ -223,6 +248,9 @@ internal sealed partial class BackupService : IDisposable
 
     [LoggerMessage(Level = LogLevel.Debug, Message = "Backups pruned: {Backups} backups, {Incomplete} incomplete folders, {Blobs} blobs")]
     private static partial void LogPruned(ILogger logger, int backups, int incomplete, int blobs);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "{Count} backup folders in {Root} have a backup.json that cannot be read or names another folder; shared blobs are not pruned until they are fixed or removed")]
+    private static partial void LogUnreadableBackups(ILogger logger, int count, string root);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Backup cleanup failed; the next prune retries")]
     private static partial void LogPruneFailed(ILogger logger, Exception exception);

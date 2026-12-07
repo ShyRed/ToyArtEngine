@@ -43,7 +43,7 @@ internal static partial class BackupRestore
     /// <param name="logger">The storage logger.</param>
     /// <param name="cancellationToken">Aborts the restore.</param>
     /// <returns>True when the backup was restored, false when the database existed.</returns>
-    /// <exception cref="ToyArtException">TAE8517 when the backup is incomplete or does not match its manifest.</exception>
+    /// <exception cref="ToyArtException">TAE8517 when the backup is incomplete or does not match its manifest, or a <c>-wal</c>/<c>-shm</c> file of an earlier database is left next to <paramref name="databasePath"/>.</exception>
     public static async Task<bool> RestoreAsync(
         string source, string databasePath, BlobStore blobs, ILogger logger, CancellationToken cancellationToken)
     {
@@ -53,6 +53,16 @@ internal static partial class BackupRestore
             var skipped = ServerErrors.RestoreSkipped(source, databasePath);
             LogRestoreSkipped(logger, skipped.Code, skipped.What);
             return false;
+        }
+
+        // SQLite replays a leftover -wal onto any database opened at that path, and its header does not
+        // say which database it belongs to: restoring next to one would mix the old data into the snapshot.
+        foreach (var suffix in (string[])["-wal", "-shm"])
+        {
+            if (File.Exists(databasePath + suffix))
+            {
+                throw Failed(logger, source, $"{Path.GetFileName(databasePath)}{suffix} of an earlier database is still next to {databasePath}; move it aside");
+            }
         }
 
         var manifest = BackupStore.ReadManifest(source)
