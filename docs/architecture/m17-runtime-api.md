@@ -317,6 +317,13 @@ message(5, "Refused", "...", "toClient", {
 `StripBuild` removes everything from the first `+`. A protocol mismatch keeps TAE8902 and wins
 over the engine check (the engine check never runs for another protocol version).
 
+Implementation note (S1): `message` is `ServerErrors.EngineVersionMismatch(...).What + " " +
+Fix`, which gives exactly the text above. Every Hello sender with a fixed made-up engine version
+had to change: the xUnit `RealtimeTestClient` now sends `EngineVersion.Current`, and
+`apps/sandbox/e2e/open_world_socket.ts` sends `""`. `tools/server/realtime_smoke.ts` (stream
+S2) still sends `"server-smoke"` and is refused with TAE8978 until it sends `""` or the
+server's version.
+
 ### 4.4 Client (`@toyart/net`, engine)
 
 - `realtime_client.ts`: `Refused{ versionMismatch }` with `code === "TAE8978"` fails with
@@ -347,6 +354,13 @@ message(44, "ServerNotice", "A message from the server operator to show to the P
 `RoomManager`/`RealtimeHub` gain internal `int Broadcast(string text, string? roomId)`: to every
 Welcomed connection (or every member connection of the Room), through the normal send path, on
 the owning thread; returns the number of connections it was queued to.
+
+Implementation note (S1): the method is split by target: `RealtimeHub.Broadcast(string text)`
+(every Welcomed connection) and `RoomManager.Broadcast(string roomId, string text)`, which returns
+`int?` (null = no open Room with that id, answered as 404 TAE8513). The Room variant reads the
+seats under the Room manager's lock (one notice per connection with a seat; guest seats share
+their primary's) and queues through `IRoomClient.Send`, which is thread-safe, instead of posting
+to the Room thread, so the count is known when the route answers.
 
 ### 5.3 Client
 
@@ -415,6 +429,21 @@ Headless Games never toast. `offlineGameRoom().onNotice` returns a no-op unsubsc
   `IServerAddressesFeature` has port `p`, log error **TAE8510** ("ToyArt:Admin:Port 5081 is not in
   Urls; add e.g. http://127.0.0.1:5081").
 
+Implementation note (S1): `Admin:Port` is enforced by a routing `MatcherPolicy`
+(`Admin/AdminPortMatcherPolicy.cs`, metadata `AdminPortMetadata` on the group) instead of an
+endpoint filter: endpoint filters run after authorization, so a request on another port would
+answer 401/403 instead of looking like an unknown path (I3). With the policy the request matches
+no endpoint and the fallback answers 404 TAE8505 before authentication runs. The admin policy's
+only scheme is `ToyArtAdminKey` (`Admin/AdminApiKeyHandler.cs`); without the header it forwards
+authenticate, challenge and forbid to the `ToyArt` bearer scheme (listing both schemes would let a
+wrong key next to a valid admin token pass, since the policy evaluator merges successful
+schemes). Rejected keys count against a separate per-IP fixed window of `AuthPerIpPerMinute`
+(`AdminKeyThrottle`): once it is used up, every request of that IP carrying the header answers
+429 TAE8502 (policy `toyart-auth`) until the window ends. `Cache-Control: no-store` is set by a
+`Finally` convention on the group, so it covers every admin endpoint's answer (not the 401/403
+the authorization middleware writes before the endpoint). The TAE8510 check is done by
+`Admin/AdminStartup.cs` on `ApplicationStarted`.
+
 ### 7.2 Routes
 
 All bodies JSON (camelCase, source-generated `JsonSerializerContext`), all answers
@@ -452,6 +481,21 @@ AdminPlayerDto = { playerId, accountId, displayName, guest: bool, guestSeats, co
 - Every route except `status`, `metrics`, `rooms`, `rooms/{id}`, `backups` (GET) and `audit`
   writes one audit entry (§9.2).
 
+Implementation note (S1): the DTOs are records in `Admin/AdminDtos.cs` with their own
+source-generated `AdminJsonContext` (so `Hosting/ToyArtJsonContext.cs` stays untouched).
+`lastBackup` is read through the internal seam `IAdminBackupStatus.LastBackupAsync` (Admin/),
+which stream S3 registers; its `AdminBackupInfoDto` has the `BackupInfoDto` fields. `joinCode` is
+always set. `players` of `AdminRoomDetailDto` lists primary Players only (a connection's guest
+seats are its `guestSeats` count); `guest` is true for a guest Account (no username);
+`connectionId` is null while the Player is in its grace window. A non-responding Room reports its
+reserved seat count as `players` and an empty list. The Room snapshot and kick are `RoomManager`
+methods (`SnapshotAsync()`, `SnapshotAsync(roomId)`, `KickAsync`; `Rooms/RoomManager.Admin.cs`)
+whose commands a Room applies first in its Tick, even while its first Level loads. Kicking a guest
+seat's Player id kicks its connection's primary Player (one connection). The kicked Player expires
+(it cannot resume). A kick whose Room does not answer within 2 s throws `TimeoutException` (500
+TAE8504); the kick still applies when the Room ticks. A non-numeric `playerId` is 422 TAE8512.
+`Room.CreatedAt` is new (set by the Room manager from its `TimeProvider`).
+
 ---
 
 ## 8. Metrics (SRV-18)
@@ -472,6 +516,18 @@ AdminPlayerDto = { playerId, accountId, displayName, guest: bool, guestSeats, co
   gauge), `toyart.backups` (counter, tag `result`: `success`/`failure`, `trigger`:
   `scheduled`/`admin`), `toyart.backup.duration` (histogram, ms), `toyart.audit.entries`
   (counter, tag `action`).
+
+Implementation note (S1): `MetricsText` and the format writer `PrometheusText` are in `Admin/`.
+Synchronous up-down counters (`toyart.realtime.connections`, `toyart.rooms.open`, …) sum their
+deltas (their value is the running sum), rendered as `gauge`; observable up-down counters and
+gauges keep the last observed value, and observable series are cleared before each scrape so a
+tag set that is no longer reported disappears. Only the engine meter **instance** of the host is
+exported (other hosts in the same process have their own `ToyArtEngine` meter). An instrument
+with no measurement yet still prints its `# HELP` and `# TYPE` lines. `toyart_uptime_seconds` is
+whole seconds. S3 records backups through `ToyArtMetrics.RecordBackup(success, trigger,
+milliseconds)` (both instruments at once); `ToyArtMetrics.ObserveOperations` wires the three gauges
+to `RoomManager.CountByKind`, `RealtimeHub.CountPlayersOnline` (Welcomed connections plus their
+guest seats) and `RealtimeHub.Count`; `AdminStartup` (an `IHostedService`) calls it at start.
 
 ---
 
@@ -533,6 +589,19 @@ internal sealed class AuditLog
   `AuditEntryDto = { id, at, actorId, actorName, action, target, details (object), ip }`;
   `next` = the smallest id of the page when more exist.
 - Pruning: once at startup + every 24 h, delete rows older than `RetentionDays` (0 = never).
+
+Implementation note (S1): the repository is `Storage/AuditRepository.cs` (`AuditRepository`,
+`AuditRecord`), not `Audit/`: the M06 SQL safety scan (`SqlSafetyScanTests`) allows SQLite only
+under `Storage/`. The rest is in `Audit/`: `AuditLog`, `AuditActions` (the §9.2 names as
+constants), `AuditDetails` (canonical JSON: keys sorted ordinally at every level, no whitespace;
+`AuditDetails.Strings` for sorted string arrays such as roles), `AuditEndpoints` (mapped by
+`AdminOperationEndpoints.MapOperations`) and `AuditPruning` (a `BackgroundService` on the injected
+`TimeProvider`; `PruneOnceAsync` for tests). Stream S3 records `backup.create`, `project.export`
+and `project.import` with `AuditLog.RecordAsync(context, AuditActions.BackupCreate, …)` (context
+null for the scheduler, so the actor is `system`). Hooks pass `CancellationToken.None`, so an
+aborted request after a completed change is still audited. The actor name of an Account is its
+username, else its display name, else its id; `account.roles.bootstrap` is written only when the
+role update succeeded. `next` is the smallest id of the page when one more row exists.
 
 ---
 

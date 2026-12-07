@@ -404,6 +404,7 @@ internal sealed partial class RoomManager : IAsyncDisposable
         var created = new Room(this, RoomIds.NewRoomId(), joinCode, level, maxPlayers, privateRoom, Settings, _logger, _metrics, Services)
         {
             CreatedBy = createdBy,
+            CreatedAt = _time.GetUtcNow(),
             HostsOpenWorld = openWorld,
             HadOtherMember = openWorld && !Settings.SinglePlayer, // A shared Open World Room closes after EmptyRoomTimeout, never with its creator's seat.
         };

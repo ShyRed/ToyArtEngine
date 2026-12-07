@@ -8,7 +8,8 @@ namespace ToyArtEngine.Server.Realtime;
 
 /// <summary>
 /// Answers the first <c>Hello</c> of a connection (M09 contract §9.3, NET-05, ADR 0069): the protocol
-/// version must match (else <c>Refused versionMismatch</c>, TAE8902); a live Resume Token resumes its
+/// version must match (else <c>Refused versionMismatch</c>, TAE8902), then the engine version when the
+/// client sends one (else TAE8978 with <c>serverEngineVersion</c>, M17 §4.3); a live Resume Token resumes its
 /// Player, otherwise the Access Token must be valid, its Session not revoked and its Account present
 /// (else <c>Refused unauthorized</c>, TAE8903). The <c>Welcome</c> carries a fresh Resume Token and,
 /// after a resume into a Room, the Room and the Player Character's Net Id; the Room then sends a full
@@ -32,6 +33,11 @@ internal static class RealtimeHandshake
             var mismatch = ServerErrors.ProtocolVersionMismatch(hello.ProtocolVersion, ProtocolInfo.Version);
             RealtimeLog.VersionMismatch(hub.Logger, mismatch.Code, connection.ConnectionId, hello.ProtocolVersion, ProtocolInfo.Version);
             Refuse(connection, RefusalReason.VersionMismatch, mismatch);
+            return;
+        }
+
+        if (!CheckEngineVersion(connection, hello, hub))
+        {
             return;
         }
 
@@ -66,6 +72,59 @@ internal static class RealtimeHandshake
 
         RealtimeLog.Welcomed(hub.Logger, connection.ConnectionId, player.PlayerId, player.AccountId, resumed, hello.EngineVersion, hello.SchemaHash);
     }
+
+    /// <summary>
+    /// The engine version check (M17 §4.3, ADR 0111): a client that sends an engine version other than
+    /// the server's (build metadata ignored) is refused with TAE8978; an empty version skips the check.
+    /// </summary>
+    /// <returns>False when the connection was refused.</returns>
+    private static bool CheckEngineVersion(RealtimeConnection connection, Hello hello, RealtimeHub hub)
+    {
+        var client = StripBuild(hello.EngineVersion ?? "");
+        if (client.Length == 0)
+        {
+            RealtimeLog.EngineVersionNotSent(hub.Logger, connection.ConnectionId);
+            return true;
+        }
+
+        var server = EngineVersion.Current;
+        if (string.Equals(client, server, StringComparison.Ordinal))
+        {
+            return true;
+        }
+
+        var shownClient = Truncate(client);
+        var shownServer = Truncate(server);
+        var mismatch = ServerErrors.EngineVersionMismatch(shownClient, shownServer);
+        RealtimeLog.EngineVersionMismatch(hub.Logger, mismatch.Code, connection.ConnectionId, shownClient, shownServer);
+        connection.Close(
+            new Refused
+            {
+                Reason = RefusalReason.VersionMismatch,
+                Code = mismatch.Code,
+                ServerProtocolVersion = ProtocolInfo.Version,
+                Message = mismatch.What + " " + mismatch.Fix,
+                ServerEngineVersion = shownServer,
+            },
+            WebSocketCloseStatus.PolicyViolation);
+        return false;
+    }
+
+    /// <summary>Removes SemVer build metadata: everything from the first <c>+</c>.</summary>
+    /// <param name="version">A version such as <c>0.1.0+abc123</c>.</param>
+    /// <returns>The version without build metadata.</returns>
+    internal static string StripBuild(string version)
+    {
+        ArgumentNullException.ThrowIfNull(version);
+        var plus = version.IndexOf('+', StringComparison.Ordinal);
+        return plus < 0 ? version : version[..plus];
+    }
+
+    /// <summary>A version cut to the 64 characters <c>Refused.serverEngineVersion</c> and the message allow.</summary>
+    private static string Truncate(string version) => version.Length <= MaxVersionLength ? version : version[..MaxVersionLength];
+
+    /// <summary>The longest engine version a Refused carries (the protocol's limit).</summary>
+    private const int MaxVersionLength = 64;
 
     private static (Player? Player, bool Resumed, IRoomClient? Previous) TryResume(RealtimeConnection connection, Hello hello, RealtimeHub hub)
     {

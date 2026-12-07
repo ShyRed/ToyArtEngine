@@ -191,6 +191,11 @@ internal sealed partial class Room
 
     private void Apply(RoomCommand command, long nowMs)
     {
+        if (command is AdminCommand && ApplyAdmin(command, nowMs))
+        {
+            return; // Admin reads and kicks answer even while the first Level loads (M17 §7.2).
+        }
+
         if (DeferWhileStarting(command))
         {
             return; // The first Level and Game World are still loading (§5.3): applied in order once they are in.

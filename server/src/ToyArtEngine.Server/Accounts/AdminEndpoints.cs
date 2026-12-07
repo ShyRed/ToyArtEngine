@@ -1,8 +1,10 @@
+using System.Text.Json.Nodes;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
+using ToyArtEngine.Server.Audit;
 using ToyArtEngine.Server.Auth;
 using ToyArtEngine.Server.Diagnostics;
 using ToyArtEngine.Server.Hosting;
@@ -44,11 +46,16 @@ internal static class AdminEndpoints
         }
 
         var accounts = context.RequestServices.GetRequiredService<AccountRepository>();
-        if (!await accounts.SetRolesAsync(accountId, AccountRules.WithPlayer(roles), context.RequestAborted).ConfigureAwait(false))
+        var previous = await accounts.FindByIdAsync(accountId, context.RequestAborted).ConfigureAwait(false);
+        var granted = AccountRules.WithPlayer(roles);
+        if (previous is null || !await accounts.SetRolesAsync(accountId, granted, context.RequestAborted).ConfigureAwait(false))
         {
             await ProblemResults.WriteAsync(context, ServerErrors.AccountNotFound(accountId)).ConfigureAwait(false);
             return;
         }
+
+        var details = new JsonObject { ["roles"] = AuditDetails.Strings(granted), ["previous"] = AuditDetails.Strings(previous.Roles) };
+        await AuditOf(context).RecordAsync(context, AuditActions.AccountRolesSet, accountId, details, CancellationToken.None).ConfigureAwait(false);
 
         var account = await accounts.FindByIdAsync(accountId, context.RequestAborted).ConfigureAwait(false);
         await AccountEndpoints.WriteAccountAsync(context, account!).ConfigureAwait(false);
@@ -72,6 +79,8 @@ internal static class AdminEndpoints
 
         await context.RequestServices.GetRequiredService<ProjectMemberRepository>()
             .SetAsync(new ProjectMemberRecord(target.ProjectId, target.AccountId, role), context.RequestAborted).ConfigureAwait(false);
+        var details = new JsonObject { ["projectId"] = target.ProjectId, ["role"] = role };
+        await AuditOf(context).RecordAsync(context, AuditActions.ProjectMemberSet, target.AccountId, details, CancellationToken.None).ConfigureAwait(false);
         context.Response.StatusCode = StatusCodes.Status204NoContent;
     }
 
@@ -84,6 +93,8 @@ internal static class AdminEndpoints
 
         await context.RequestServices.GetRequiredService<ProjectMemberRepository>()
             .RemoveAsync(target.ProjectId, target.AccountId, context.RequestAborted).ConfigureAwait(false);
+        var details = new JsonObject { ["projectId"] = target.ProjectId };
+        await AuditOf(context).RecordAsync(context, AuditActions.ProjectMemberRemove, target.AccountId, details, CancellationToken.None).ConfigureAwait(false);
         context.Response.StatusCode = StatusCodes.Status204NoContent;
     }
 
@@ -107,6 +118,8 @@ internal static class AdminEndpoints
 
         return new ProjectMemberRecord(projectId, accountId, "");
     }
+
+    private static AuditLog AuditOf(HttpContext context) => context.RequestServices.GetRequiredService<AuditLog>();
 
     private static string RouteValue(HttpContext context, string name) => context.Request.RouteValues[name] as string ?? "";
 }
