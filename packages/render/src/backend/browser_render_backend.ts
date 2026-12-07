@@ -31,7 +31,7 @@ import {
   startBackendParts,
 } from "./backend_parts.ts";
 import { capturePipelinePixels } from "./capture.ts";
-import { disposeRenderer, observeContainerSize, watchRendererLoss } from "./create_renderer.ts";
+import { disposeRenderer, observeContainerSize } from "./create_renderer.ts";
 import { scaledPixelRatio } from "./resolution_scale.ts";
 import { drawDebugPass } from "./debug_pass.ts";
 import { advanceNodeFrame } from "./frame_advance.ts";
@@ -58,11 +58,26 @@ import { EditorPicking } from "./editor_picking.ts";
 import { ThumbnailRenderer } from "./thumbnail_renderer.ts";
 import type { ViewOverride } from "../renderer.ts";
 import type { PostAddons, PostTsl } from "./three_types_post.ts";
+import type { BackendHost } from "./backend_host.ts";
+import { type DeviceLossWatcher, watchDeviceLoss } from "./device_loss/device_loss_watcher.ts";
+import { FlashFrame } from "./flash/flash_frame.ts";
+import { resolveFlashColor } from "./flash/flash_color.ts";
+import { GpuTiming, type GpuTimingFrame } from "./gpu_timing.ts";
+import {
+  type AdaptiveFrameSample,
+  createAdaptiveQualityMemory,
+} from "./quality/adaptive_quality.ts";
+import {
+  DynamicResolutionController,
+  type DynamicResolutionState,
+} from "./quality/dynamic_resolution.ts";
 
 /** Longest Frame delta the DoF focus smoothing integrates (a hidden tab). */
 const MAX_FOCUS_DT = 0.25;
 /** Longest wait for a running Quality switch before a capture goes ahead (600 polls of 16 ms). */
 const MAX_SWITCH_POLLS = 600;
+/** The frame rate dynamic resolution and Adaptive Quality judge against without a host (M18 §7). */
+const DEFAULT_TARGET_FPS = 60;
 
 /** The running browser backend (see the module doc). */
 export class BrowserRenderBackend implements RenderBackend {
@@ -106,8 +121,34 @@ export class BrowserRenderBackend implements RenderBackend {
    * (§8.5 step 6), never earlier, so a resize while a switch compiles keeps the shown level's cap.
    */
   #shownPixelRatioCap: number;
-  /** `renderer.resolutionScale` (M16 §17.4): multiplies the capped device pixel ratio. */
-  #resolutionScale = 1;
+  /**
+   * Since M18 (§8): the dynamic resolution state (shared with `renderer.dynamicResolution`); its
+   * `ceiling` is `renderer.resolutionScale` (M16 §17.4) and its `scale` multiplies the capped
+   * device pixel ratio.
+   */
+  readonly #dynamic: DynamicResolutionState;
+  readonly #dynamicController: DynamicResolutionController;
+  readonly #host: BackendHost | null;
+  /** Since M18 (§13.7): Screen Flash and Luminance Guard uniforms. */
+  readonly #flash: FlashFrame | null;
+  /** Since M18 (§5.3): GPU time from timestamp queries. */
+  readonly #gpu: GpuTiming;
+  /** `renderer.stats` (`scale` is the effective resolution scale, M18 §5.3). */
+  readonly #renderStats: RenderBackendOptions["stats"];
+  readonly #gpuFrame: GpuTimingFrame = { active: false, realDelta: 0, sink: null };
+  /** Since M18 (§9): the device loss watcher. */
+  readonly #lossWatcher: DeviceLossWatcher;
+  /** The Frame inputs of dynamic resolution and Adaptive Quality (refilled each Frame). */
+  readonly #sample: AdaptiveFrameSample = {
+    intervalMs: 0,
+    targetMs: 1000 / DEFAULT_TARGET_FPS,
+    gpuMs: NaN,
+    frameWorkMs: NaN,
+    dynamicAtFloor: false,
+    dynamicAtCeiling: true,
+  };
+  /** `performance.now()` at the start of this Frame's render work (`render.quality`). */
+  #workStartMs = NaN;
 
   constructor(
     options: RenderBackendOptions,
@@ -127,6 +168,12 @@ export class BrowserRenderBackend implements RenderBackend {
     this.#renderer = renderer;
     this.#debugPreset = options.debugPreset;
     this.#cssSize = new three.Vector2();
+    this.#host = options.host ?? null;
+    this.#dynamic = this.#host?.dynamicResolutionState ??
+      { enabled: false, scale: 1, ceiling: 1 };
+    this.#dynamicController = new DynamicResolutionController(this.#dynamic);
+    this.#gpu = new GpuTiming(renderer, backend, options.stats);
+    this.#renderStats = options.stats;
     // render.draw resets the render counts itself, so stats.drawCalls is exactly one Frame (all
     // passes of the pipeline) whatever order three's own animation loop runs in.
     renderer.info.autoReset = false;
@@ -178,12 +225,27 @@ export class BrowserRenderBackend implements RenderBackend {
         apply: (next) => this.#applyQualitySettings(next),
         showPixelRatioCap: (cap) => {
           this.#shownPixelRatioCap = cap;
-          renderer.setPixelRatio(scaledPixelRatio(cap, this.#resolutionScale));
+          this.#dynamicController.reset(); // M18 §8.2: a Quality switch starts at the ceiling
+          this.#applyPixelRatio();
         },
         afterSwap: () => this.#settle.begin(),
       }),
       level,
       options.autoQuality ?? false,
+      this.#host?.adaptiveMemory ?? createAdaptiveQualityMemory(),
+    );
+    const host = this.#host;
+    this.#flash = host === null ? null : new FlashFrame(
+      host,
+      parts.postUniforms,
+      (color, out) =>
+        resolveFlashColor(
+          parts.colors,
+          world.resource("style"),
+          parts.styleUniforms.framePalette,
+          color,
+          out,
+        ),
     );
 
     startBackendParts(parts, world);
@@ -204,17 +266,25 @@ export class BrowserRenderBackend implements RenderBackend {
     });
     this.#decals.start();
     this.#work.uploadStyle(world.resource("time").alpha);
+    this.#lossWatcher = watchDeviceLoss(
+      renderer,
+      options.canvas,
+      backend,
+      (reason, simulated, restored) => this.#host?.deviceLost(reason, simulated, restored),
+    );
     this.#stopWatching = [
-      watchRendererLoss(renderer, options.canvas, backend),
+      () => this.#lossWatcher.stop(),
       observeContainerSize(
         options.container,
         renderer,
         parts.cameraRig.camera,
         () => this.#shownPixelRatioCap,
-        () => this.#resolutionScale,
+        () => this.#effectiveScale(),
+        () => this.#dynamicController.reset(), // M18 §8.2: a resize starts at the ceiling
       ),
       watchVisibility((visible) => this.#quality.pageVisible = visible),
     ];
+    options.stats.scale = this.#effectiveScale();
   }
 
   get qualityLevel(): QualityLevel {
@@ -244,7 +314,16 @@ export class BrowserRenderBackend implements RenderBackend {
   }
 
   quality(): void {
-    if (!this.#capturing) this.#quality.frame(this.#stats.times.last);
+    if (this.#capturing) return;
+    this.#workStartMs = performance.now();
+    const sample = this.#fillSample();
+    // M18 §8.2: dynamic resolution first (only while the page is visible), then Adaptive Quality.
+    if (this.#quality.pageVisible && !this.#quality.switching) {
+      if (this.#dynamicController.frame(sample)) this.#applyPixelRatio();
+      sample.dynamicAtFloor = this.#dynamicController.atFloor;
+      sample.dynamicAtCeiling = this.#dynamicController.atCeiling;
+    }
+    this.#quality.frame(sample);
   }
 
   style(): void {
@@ -307,7 +386,10 @@ export class BrowserRenderBackend implements RenderBackend {
     advanceNodeFrame(this.#renderer); // FRAME-updated passes render even in step() Frames
     this.#settle.checkSize(this.#renderer);
     this.#renderer.info.reset();
-    editor.activePipeline(this.pipeline).render();
+    this.#flash?.beforeDraw(); // M18 §13.7: flash and guard uniforms
+    const pipeline = editor.activePipeline(this.pipeline);
+    pipeline.render();
+    this.#flash?.afterDraw(pipeline.probe);
     this.#settle.frameDrawn();
     this.#captureProjection();
     editor.recordView();
@@ -328,6 +410,7 @@ export class BrowserRenderBackend implements RenderBackend {
       time.realDelta,
     );
     parts.generated.writeStats(this.#stats.generated);
+    this.#afterFrame(time);
   }
 
   setQuality(level: QualityLevel): Promise<void> {
@@ -460,11 +543,15 @@ export class BrowserRenderBackend implements RenderBackend {
   }
 
   setResolutionScale(scale: number): void {
-    if (scale === this.#resolutionScale) return;
-    this.#resolutionScale = scale;
-    // three keeps the CSS size and resizes the drawing buffer; the post pass nodes follow it at
-    // their next render, so the change shows in the next Frame without re-creating anything.
-    this.#renderer.setPixelRatio(scaledPixelRatio(this.#shownPixelRatioCap, scale));
+    if (scale === this.#dynamic.ceiling && this.#dynamic.scale === scale) return;
+    this.#dynamic.ceiling = scale;
+    this.#dynamicController.reset(); // M18 §8.2: back to the (new) ceiling
+    this.#applyPixelRatio();
+  }
+
+  /** `__toyart.loseDevice()` (M18 §9.4): false when this backend cannot simulate a loss. */
+  simulateDeviceLoss(): boolean {
+    return this.#lossWatcher.simulate();
   }
 
   models(): ReturnType<RenderBackend["models"]> {
@@ -483,12 +570,55 @@ export class BrowserRenderBackend implements RenderBackend {
 
   dispose(): void {
     for (const stop of this.#stopWatching) stop();
+    this.#gpu.dispose();
     this.editor.dispose();
     this.#water.dispose();
     this.#decals.dispose();
     this.pipeline.dispose();
     disposeBackendParts(this.#parts);
     disposeRenderer(this.#renderer);
+  }
+
+  /** min(resolutionScale, dynamic scale) (M18 §8.1). */
+  #effectiveScale(): number {
+    const dynamic = this.#dynamic;
+    return dynamic.scale < dynamic.ceiling ? dynamic.scale : dynamic.ceiling;
+  }
+
+  /**
+   * The effective pixel ratio: the Quality Preset's cap x min(resolutionScale, dynamic scale)
+   * (M18 §8.1). three keeps the CSS size and resizes the drawing buffer; the post pass nodes follow
+   * it at their next render, so the change shows in the next Frame without re-creating anything.
+   */
+  #applyPixelRatio(): void {
+    const scale = this.#effectiveScale();
+    this.#renderer.setPixelRatio(scaledPixelRatio(this.#shownPixelRatioCap, scale));
+    this.#renderStats.scale = scale;
+  }
+
+  /** This Frame's dynamic resolution and Adaptive Quality inputs (allocation-free). */
+  #fillSample(): AdaptiveFrameSample {
+    const sample = this.#sample;
+    const host = this.#host;
+    const fps = host === null ? DEFAULT_TARGET_FPS : host.targetFps;
+    sample.intervalMs = this.#world.resource("time").realDelta * 1000;
+    sample.targetMs = 1000 / (fps > 0 ? fps : DEFAULT_TARGET_FPS);
+    sample.gpuMs = this.#gpu.lastMs;
+    sample.dynamicAtFloor = this.#dynamicController.atFloor;
+    sample.dynamicAtCeiling = this.#dynamicController.atCeiling;
+    return sample;
+  }
+
+  /** After a drawn Frame: render work time and GPU timing (M18 §5.3, §8.3). */
+  #afterFrame(time: { readonly realDelta: number }): void {
+    const start = this.#workStartMs;
+    this.#sample.frameWorkMs = start === start ? performance.now() - start : NaN;
+    const sink = this.#host?.gpuSink ?? null;
+    const frame = this.#gpuFrame;
+    frame.sink = sink;
+    frame.active = (sink !== null && sink.enabled) || this.#quality.probing;
+    frame.realDelta = time.realDelta;
+    this.#gpu.frame(frame);
   }
 
   /** Records the camera, Floating Origin and CSS size of the Frame just drawn. Allocation-free. */

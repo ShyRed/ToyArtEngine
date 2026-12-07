@@ -51,6 +51,15 @@ export interface PostUniforms {
   /** OKLab (L, a, b). */
   readonly vignetteLab: PostUniform<Vector3>;
   readonly grain: PostUniform<number>;
+  /** Since M18 (§13.7): the Screen Flash colour (linear sRGB) and its alpha 0..1. */
+  readonly flashColor: PostUniform<Color>;
+  readonly flashAlpha: PostUniform<number>;
+  /**
+   * Since M18 (§13.7): the Luminance Guard pulls OKLab L down to at most `guardCeiling` with
+   * weight `guardWeight` (0 = off).
+   */
+  readonly guardWeight: PostUniform<number>;
+  readonly guardCeiling: PostUniform<number>;
   /** GTAO radius (m): written into the AO node's own radius uniform. */
   aoRadius: number;
 }
@@ -98,6 +107,10 @@ export function createPostUniforms(three: ThreeModule): PostUniforms {
     vignetteSmoothness: number("vignetteSmoothness", 0.5),
     vignetteLab: vector("vignetteLab", 0.3, 0, 0),
     grain: number("grain", 0),
+    flashColor: color("flashColor"),
+    flashAlpha: number("flashAlpha", 0),
+    guardWeight: number("guardWeight", 0),
+    guardCeiling: number("guardCeiling", 1),
     aoRadius: 0.5,
   };
 }
@@ -165,4 +178,34 @@ function setLab(target: Vector3, source: Readonly<OklabColor>): void {
   target.x = source.l;
   target.y = source.a;
   target.z = source.b;
+}
+
+/** The accessibility knobs the post graph reads (`renderer.accessibility`, M18 §13.1). */
+export interface PostAccessibilityKnobs {
+  /** Multiplies DoF blur (tilt-shift and stage), 0..1. */
+  readonly tiltShiftScale: number;
+  /** Multiplies bloom strength, 0..1. */
+  readonly bloomScale: number;
+}
+
+/**
+ * After {@link writePostUniforms}: scales the DoF blur radii by `tiltShiftScale` and the bloom
+ * strength by `bloomScale` (each clamped to 0..1; reduce motion and reduce flashing write 0.5).
+ * Uniform values only: no rebuild (I1, ADR 0035). Allocation-free.
+ */
+export function applyPostAccessibility(
+  uniforms: PostUniforms,
+  knobs: Readonly<PostAccessibilityKnobs> | undefined,
+): void {
+  if (knobs === undefined) return;
+  const blur = unitScale(knobs.tiltShiftScale);
+  uniforms.dofTiltMaxBlurPx.value *= blur;
+  uniforms.dofStageMaxBlurPx.value *= blur;
+  uniforms.dofStageForegroundBlurPx.value *= blur;
+  uniforms.bloomStrength.value *= unitScale(knobs.bloomScale);
+}
+
+/** `value` clamped to 0..1; NaN gives 1 (the knob's default). */
+function unitScale(value: number): number {
+  return !(value === value) || value > 1 ? 1 : value < 0 ? 0 : value;
 }

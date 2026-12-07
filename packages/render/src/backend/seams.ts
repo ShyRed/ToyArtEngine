@@ -10,6 +10,7 @@
  * @module
  */
 
+import type { AdaptiveFrameSample } from "./quality/adaptive_quality.ts";
 import type { MeshMeta } from "@toyart/assets";
 import type { Vec3, World } from "@toyart/core";
 import type { StyleState } from "@toyart/style";
@@ -74,8 +75,11 @@ export interface QualityControllerApi {
   readonly level: QualityLevel;
   readonly switching: boolean;
   request(level: QualityLevel): Promise<void>;
-  /** Called by render.quality each Frame with the last Frame time (monitor, pending switch). */
-  frame(frameMs: number): void;
+  /**
+   * Called by render.quality each Frame with the Frame's timings (pending switch, Adaptive Quality;
+   * M18 §8.3).
+   */
+  frame(sample: Readonly<AdaptiveFrameSample>): void;
 }
 
 /** Stream C. Render counters and the recompile guard (§8.6). */

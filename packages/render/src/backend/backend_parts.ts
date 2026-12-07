@@ -141,7 +141,7 @@ export function createBackendParts(
     sky,
     fog,
     postUniforms,
-    frameStyle: new FrameStyle(postUniforms, sky, fog),
+    frameStyle: new FrameStyle(postUniforms, sky, fog, options.shake),
     debugDraw: new DebugDrawLayer(three, debugScene, colors),
     captureTargets: new CaptureTargets(three),
     generated: new GeneratedContent({

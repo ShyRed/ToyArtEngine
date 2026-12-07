@@ -6,6 +6,9 @@
  * runs between the encode and the grade (`fxaa_stage.ts`). Mirrored on the CPU by
  * `post/grade_params.ts` `neutralToneMap` and `gradePixel` (tested there).
  *
+ * Since M18 (§13.7) every graph also carries the Screen Flash (mixed in linear after the gain) and
+ * the Luminance Guard (on OKLab L before the floor toe), both driven by uniforms only.
+ *
  * Every time input comes from the Tick time uniform (U6): no TSL `time`, no `FilmNode`.
  *
  * @module
@@ -77,6 +80,8 @@ export function buildGradeStage(
   let linear = tsl.sRGBTransferEOTF(encoded.rgb).mul(u.temperatureScale);
   linear = tsl.mix(linear, u.liftColor, u.liftAmount.mul(tsl.luminance(linear).oneMinus()));
   linear = linear.mul(u.gainScale);
+  // M18 §13.7: the Screen Flash, mixed in linear before the OKLab part (uniforms only).
+  linear = tsl.mix(linear, u.flashColor, u.flashAlpha);
   // Stage 8, OKLab part: saturation scales chroma, contrast pivots lightness around mid-grey.
   const lab = linearToOklabNode(tsl, tsl.max(linear, tsl.vec3(0, 0, 0)));
   let lightness = lab.x.sub(CONTRAST_PIVOT_L).mul(u.contrast).add(CONTRAST_PIVOT_L);
@@ -99,6 +104,8 @@ export function buildGradeStage(
     .add(pixel.y.toUint().mul(tsl.uint(GRAIN_ROW_STRIDE)))
     .add(frame.mul(tsl.uint(GRAIN_FRAME_STRIDE)));
   lightness = lightness.add(tsl.hash(seed).sub(0.5).mul(u.grain));
+  // M18 §13.7: the Luminance Guard pulls L down to its ceiling while engaged (weight 0 = off).
+  lightness = guardLightness(tsl, lightness, uniforms);
   // Stage 11: the floor toe, continuous at L 0.30, L <= 0 → 0.22 (contrast and grain can go below 0).
   const toe = tsl.max(lightness, 0).mul((FLOOR_KNEE_L - FLOOR_MIN_L) / FLOOR_KNEE_L).add(
     FLOOR_MIN_L,
@@ -106,4 +113,16 @@ export function buildGradeStage(
   lightness = tsl.select(lightness.lessThan(FLOOR_KNEE_L), toe, lightness);
   const rgb = oklabToLinearNode(tsl, tsl.vec3(lightness, chroma)).saturate();
   return tsl.vec4(tsl.sRGBTransferOETF(rgb), 1);
+}
+
+/**
+ * The Luminance Guard on an OKLab lightness (M18 §13.7): `mix(L, min(L, ceiling), weight)`. The
+ * luminance probe applies the same formula to measure the guarded output.
+ */
+export function guardLightness(
+  tsl: PostTsl,
+  lightness: PostNode,
+  uniforms: Pick<PostUniforms, "guardWeight" | "guardCeiling">,
+): PostNode {
+  return tsl.mix(lightness, tsl.min(lightness, uniforms.guardCeiling), uniforms.guardWeight);
 }

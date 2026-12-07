@@ -24,6 +24,7 @@ import type {
 import { type AdapterSource, readAdapterClass } from "./adapter_info.ts";
 import type { RenderAssetContext } from "./assets/mesh_loader.ts";
 import type { CameraRigOptions } from "./camera_rig.ts";
+import type { BackendHost } from "./backend_host.ts";
 import { createRenderer, disposeRenderer } from "./create_renderer.ts";
 import { loadPostAddons } from "./post/load_post_addons.ts";
 import type { ThreeModule } from "./three_types.ts";
@@ -62,6 +63,12 @@ export interface RenderBackendOptions {
   readonly debugPreset: () => Readonly<StylePreset>;
   /** Test seam: the post addon factories (default: loaded from three's addons). */
   readonly addons?: PostAddons;
+  /**
+   * Since M18: the Renderer side (dynamic resolution state, Adaptive Quality memory, flashes, the
+   * engine's target fps and profiler, device loss reports). Absent in tests: dynamic resolution
+   * off, no flashes, losses only logged.
+   */
+  readonly host?: BackendHost;
 }
 
 /** The running backend: one method per render System, plus capture, quality and disposal. */
@@ -140,6 +147,8 @@ export interface RenderBackend {
   readonly picking: EditorPicking;
   /** Since M08: `thumbnail` (§14.3). */
   readonly thumbnails: ThumbnailRenderer;
+  /** Since M18 (§9.4): loses the device or context on purpose; false when it cannot. */
+  simulateDeviceLoss?(): boolean;
   /** Since M11: the generated content (§11; the `generatedContent` Resource reads it). */
   readonly generated?: GeneratedContentApi;
   dispose(): void;
