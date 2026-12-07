@@ -156,7 +156,11 @@ export const pauseScreen = defineScreen({
   the context and hold at once. Screen changes inside Tick phases throw TAE9408.
 - `ui.screens.openOn("pause", screen)` opens the Screen on a `pause` press (Escape, gamepad Start)
   while no modal Screen is open, also when the Player leaves pointer lock or fullscreen, and mounts a
-  touch pause button for touch Players. The engine ships no pause screen; Games build their own.
+  touch pause button for touch Players. While a bound `Touch.Menu` button of the Touch Controls
+  (M18) is shown, that button opens the Screen instead and the touch pause button hides. The
+  default Screens in `@toyart/engine/screens` (`installDefaultScreens`) include a pause Screen
+  (`PAUSE_SCREEN`); a Game replaces it with its own Screen of the same name or builds its own pause
+  Screen with `openOn`.
 - `dismissible: false` makes `menuBack` do nothing (a title Screen); `onBack` in the returned view
   handles Back itself.
 - Screen names are camelCase with at most one dotted prefix (`pause`, `shop.confirm`; TAE9402
