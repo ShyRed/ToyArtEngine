@@ -23,6 +23,7 @@ import type { SettingsTarget } from "./apply_settings.ts";
 import { DEFAULT_SETTINGS } from "./settings_format.ts";
 import type { SettingsStoreInternal } from "./settings_store.ts";
 import type { TouchLayoutSettings } from "@toyart/input";
+import { coopLevel, slotCharacter } from "../local_coop/local_coop_test_kit.ts";
 
 setLogLevel("physics", "error");
 
@@ -172,6 +173,63 @@ Deno.test("hold to toggle sets input.toggleMode; jump assist sets physics.assist
   store.update({ accessibility: { holdToToggle: false, jumpAssist: false } });
   assertEquals(input.toggleMode, false);
   assertEquals(game.physics.assists, DEFAULT_PHYSICS_ASSISTS);
+});
+
+Deno.test("hold to toggle reaches Local Players 2-4, also those who join later", async () => {
+  const level = coopLevel("holdToToggle", [slotCharacter(0, -3), slotCharacter(1, 3)]);
+  const game = createGame({
+    headless: true,
+    level,
+    localPlayers: { max: 3 },
+    settings: { storage: "memory" },
+  });
+  await game.start();
+  try {
+    const toggleOf = (slot: number) =>
+      (game.localPlayers.input(slot) as unknown as { toggleMode: boolean }).toggleMode;
+    game.automation.localPlayers.join("none");
+    game.settings.update({ accessibility: { holdToToggle: true } });
+    assertEquals([toggleOf(0), toggleOf(1)], [true, true], "applied to every joined Player");
+    game.automation.localPlayers.join("none");
+    game.step(1);
+    assertEquals(toggleOf(2), true, "a drop-in join gets it on the next Frame");
+    game.settings.update({ accessibility: { holdToToggle: false } });
+    assertEquals([toggleOf(0), toggleOf(1), toggleOf(2)], [false, false, false]);
+  } finally {
+    game.stop();
+  }
+});
+
+Deno.test("the frame rate cap setting's default auto keeps createGame({ frameRateCap })", () => {
+  using test = harness({ linked: false });
+  const { store, linked } = test;
+  const frameRate = { cap: "30" as FrameRateCap, optionCap: "30" as FrameRateCap };
+  linked.game = { frameRate };
+  test.frame(); // the waiting field applies the Player's default "auto": the Game's cap stays
+  assertEquals(frameRate.cap, "30");
+  store.update({ graphics: { frameRateCap: "60" } });
+  assertEquals(frameRate.cap, "60", "the Player chose");
+  store.update({ graphics: { frameRateCap: "display" } });
+  assertEquals(frameRate.cap, "display");
+  store.update({ graphics: { frameRateCap: "auto" } });
+  assertEquals(frameRate.cap, "30", "auto again: the Game's cap");
+});
+
+Deno.test("a colour vision layer that fails to load keeps the UI on the world's mode", async () => {
+  using test = harness();
+  const { game, store } = test;
+  setLogLevel("engine", "error");
+  try {
+    // A Game misusing the reserved id: registering the layers conflicts (TAE4013).
+    game.style.registry.registerLayer("colorVision.deuteranopia", { outline: { widthPx: 9 } });
+    store.update({ accessibility: { colorVision: "deuteranopia" } });
+    await store.settled();
+    assertEquals(game.ui.theme.colorVision, "off", "UI and world stay on the applied mode");
+    const ids = game.style.layers().map((layer) => layer.id);
+    assertEquals(ids.filter((id) => id.startsWith("colorVision.")), []);
+  } finally {
+    setLogLevel("engine", "info");
+  }
 });
 
 Deno.test("game speed sets time.assistScale offline only; joining a Room resets it to 1", () => {

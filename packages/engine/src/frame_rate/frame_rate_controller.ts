@@ -1,15 +1,19 @@
 /**
  * Frame Rate Cap (REN-31; M18 contract §7): `game.frameRate`. The cap comes from the
- * `frameRateCap` option and, once the Player chose one, from Local Settings
- * (`graphics.frameRateCap`); an invalid cap is TAE9047.
+ * `frameRateCap` option and, once the Player chose one other than the default `auto`, from Local
+ * Settings (`graphics.frameRateCap`; the setting `auto` applies the option, {@link
+ * FrameRateController.optionCap}); an invalid cap is TAE9047.
  *
  * The browser Frame loop asks {@link FrameRateController.shouldWork} on every animation frame and
- * does Frame work only when `now − lastWork ≥ 1000 / targetFps − FRAME_CAP_TOLERANCE_MS`; skipped
- * callbacks do nothing else. Uncapped (reason `display`), every animation frame works. The target is the lowest applicable rate:
+ * does Frame work only when `now ≥ due − FRAME_CAP_TOLERANCE_MS`, where `due` is one period
+ * (`1000 / targetFps`) after the previous Frame was due (an accumulated schedule, re-anchored on
+ * `now` when a whole period behind), so the worked rate averages the target even when the display
+ * period does not divide it; skipped callbacks do nothing else. Uncapped (reason `display`), every
+ * animation frame works. The target is the lowest applicable rate:
  *
  * - the setting: `"60"` / `"30"`, `"display"` = the display rate, `"auto"` = 30 on `low` Quality
  *   with a coarse pointer, else the display rate (never above the display rate);
- * - `paused` (a Tick hold or `time.paused`) and `unfocused` (visible without focus): at most
+ * - `paused` (`time.paused` or a Tick hold other than {@link NON_PAUSING_HOLDS}) and `unfocused` (visible without focus): at most
  *   {@link BACKGROUND_FPS};
  * - `idle`: Edit Mode with no activity (input event, `requestFrame()`) for
  *   {@link IDLE_AFTER_MS} renders on activity plus once per {@link IDLE_FRAME_INTERVAL_MS}.
@@ -54,12 +58,26 @@ export interface FrameRateHost {
   displayHz(): number;
   /** True on `low` Quality with a coarse pointer (the `auto` rule). */
   lowOnCoarsePointer(): boolean;
-  /** `time.paused` or a Tick hold. */
+  /** `time.paused` or a Tick hold other than {@link NON_PAUSING_HOLDS}. */
   paused(): boolean;
   /** `document.hasFocus()`. */
   focused(): boolean;
   /** The editor is in Edit Mode. */
   editing(): boolean;
+}
+
+/**
+ * Tick hold reasons that freeze gameplay for a moment without pausing the Game: they keep the
+ * full frame rate (the Gameplay Kit's hit-stop, `kit.hitStop`, is a presentation freeze).
+ */
+export const NON_PAUSING_HOLDS: readonly string[] = ["kit.hitStop"];
+
+/** True when one of `holds` (`time.holds`) pauses the Game for the cap (allocation-free). */
+export function holdsPause(holds: readonly string[]): boolean {
+  for (let i = 0; i < holds.length; i++) {
+    if (!NON_PAUSING_HOLDS.includes(holds[i])) return true;
+  }
+  return false;
 }
 
 /** Throws TAE9047 unless `value` is a {@link FrameRateCap}. */
@@ -94,11 +112,17 @@ export class FrameRateController implements FrameRateControl {
   #reason = DISPLAY;
   /** Activity since the last worked Frame (an idle loop works on it). */
   #demand = false;
+  /**
+   * The Game's `createGame({ frameRateCap })` (default "auto"): what the `graphics.frameRateCap`
+   * setting's default "auto" applies, so a Player who never chose keeps the Game's cap.
+   */
+  readonly optionCap: FrameRateCap;
 
   constructor(cap: FrameRateCap | undefined, host: FrameRateHost) {
     const initial = cap ?? "auto";
     assertFrameRateCap(initial, "createGame({ frameRateCap })");
     this.#cap = initial;
+    this.optionCap = initial;
     this.#host = host;
   }
 
@@ -148,7 +172,20 @@ export class FrameRateController implements FrameRateControl {
     if (Number.isNaN(last) || this.#reason === DISPLAY) work = true;
     else if (idle) {
       work = this.#demand || now - last >= IDLE_FRAME_INTERVAL_MS - FRAME_CAP_TOLERANCE_MS;
-    } else work = now - last >= 1000 / times[2] - FRAME_CAP_TOLERANCE_MS;
+    } else {
+      // Capped: an accumulated schedule (the next Frame is due one period after the last one was
+      // due, not after it ran), so a display period that does not divide the target's still
+      // averages the target: 60 fps on 75 Hz works 4 of 5 callbacks, not every second one.
+      const period = 1000 / times[2];
+      const due = last + period;
+      work = now >= due - FRAME_CAP_TOLERANCE_MS;
+      if (work) {
+        // Far behind (a stall, a lower target before): re-anchor on now instead of catching up.
+        times[0] = now - due >= period ? now : due;
+        this.#demand = false;
+      }
+      return work;
+    }
     if (work) {
       times[0] = now;
       this.#demand = false;

@@ -8,7 +8,7 @@
  * | `colorVision`        | Style Layer `colorVision.<mode>` (lazy) and `ui.theme.colorVision`    |
  * | `highContrast`       | `ui.theme.highContrast`; `renderer.accessibility` outline scale 2, floor 1 |
  * | `reduceFlashing`     | `renderer.accessibility` flash intensity and bloom × 0.5              |
- * | `holdToToggle`       | `input.toggleMode`                                                    |
+ * | `holdToToggle`       | `input.toggleMode` of every Local Player (slots 1–3 also on join)     |
  * | `gameSpeed`          | `time.assistScale` while offline; 1 in a Room (TAE9049 at info)       |
  * | `jumpAssist`         | `physics.assists` { coyoteTimeScale 2, jumpBufferScale 1.5 }          |
  * | `aimAssist`          | `game.targetAssist.alwaysOn`                                          |
@@ -48,7 +48,11 @@ const REDUCE_FLASHING_SCALE = 0.5;
 export interface SettingsGameTargets {
   readonly targetAssist?: { alwaysOn: boolean };
   /** Browser Games only (`game.frameRate`, M18 §7). */
-  readonly frameRate?: { cap: FrameRateCap };
+  readonly frameRate?: {
+    cap: FrameRateCap;
+    /** The Game's `createGame({ frameRateCap })`, applied while the setting is `auto`. */
+    readonly optionCap?: FrameRateCap;
+  };
   readonly room?: {
     readonly status: string;
     onChange(listener: () => void): () => void;
@@ -72,7 +76,12 @@ export interface AccessibilitySettingsTargets {
   readonly physics?: { assists: PhysicsAssists };
   /** The `gameLink` Resource (aim assist, the Room status for Game Speed, the frame rate cap). */
   readonly gameLink?: SettingsGameLink;
+  /** The `localPlayers` Resource (M20): Hold to Toggle reaches the Inputs of slots 1–3 too. */
+  readonly localPlayers?: { input(slot: number): object | null };
 }
+
+/** The highest extra Local Player slot (slot 0 is `target.input`). */
+const LAST_SLOT = 3;
 
 /** True while the Game is in (or joining) a Room: Game Speed is offline only (I3). */
 export function inRoom(game: SettingsGameTargets | null): boolean {
@@ -131,15 +140,25 @@ export class GameLinkedFields {
   }
 }
 
-/** The colour vision part: the pushed layer and the lazy layer data. */
+/**
+ * The colour vision part: the pushed layer and the lazy layer data. The UI side (the Player
+ * Colours of `ui.theme.colorVision`) follows the world palette: it switches when the mode's layer
+ * is in place, so a layer that fails to load (a chunk load error, a conflicting registration of
+ * the reserved id) leaves both sides on the mode that was applied before (with a warning) instead
+ * of switching the UI alone. The next change of the setting tries again.
+ */
 class ColorVisionLayers {
   readonly #style: StyleState;
+  readonly #setTheme: (mode: ColorVisionMode) => void;
   #layer: StyleLayer | null = null;
   #wanted: ColorVisionMode = "off";
+  /** The mode both sides show now. */
+  #applied: ColorVisionMode = "off";
   #loading: Promise<void> = Promise.resolve();
 
-  constructor(style: StyleState) {
+  constructor(style: StyleState, setTheme: (mode: ColorVisionMode) => void) {
     this.#style = style;
+    this.#setTheme = setTheme;
   }
 
   /** Resolves when the last requested mode's layer is pushed (or released). */
@@ -151,13 +170,26 @@ class ColorVisionLayers {
     this.#wanted = mode;
     if (mode === "off") {
       this.#release();
+      this.#show("off");
       return;
     }
     this.#loading = import("./color_vision_layer_push.ts").then((module) => {
-      if (this.#wanted !== mode) return;
+      if (this.#wanted !== mode || (this.#applied === mode && this.#layer !== null)) return;
+      // Push before releasing the previous mode's layer: a failed push keeps it.
+      const layer = module.pushColorVisionLayer(this.#style, mode);
       this.#release();
-      this.#layer = module.pushColorVisionLayer(this.#style, mode);
-    }).catch((error) => getLogger("engine").warn(`colour vision layer ${mode}: ${String(error)}`));
+      this.#layer = layer;
+      this.#show(mode);
+    }).catch((error) => {
+      getLogger("engine").warn(
+        `colour vision layer ${mode}: ${String(error)}; keeping "${this.#applied}"`,
+      );
+    });
+  }
+
+  #show(mode: ColorVisionMode): void {
+    this.#applied = mode;
+    this.#setTheme(mode);
   }
 
   #release(): void {
@@ -177,6 +209,8 @@ export interface AccessibilityAppliers {
   /** The Game Speed field (re-applied when the Room status changes). */
   readonly gameSpeed: FieldApplier;
   readonly linked: GameLinkedFields;
+  /** Per Frame: gives Local Players who joined since the last Frame the Hold to Toggle mode. */
+  syncSlots(): void;
   /** Resolves when the lazy colour vision layer of the last change is in place. */
   settled(): Promise<void>;
   dispose(): void;
@@ -190,10 +224,24 @@ export function accessibilityFieldAppliers(
   const { ui, renderer } = target;
   const knobs = renderer?.accessibility;
   const linked = new GameLinkedFields(target.gameLink);
-  const colorVision = new ColorVisionLayers(target.style);
   // The M18 members are optional here: test doubles of older shapes lack them.
   const theme = ui.theme as Partial<UiTheme>;
+  const colorVision = new ColorVisionLayers(target.style, (mode) => {
+    if ("colorVision" in theme) theme.colorVision = mode;
+  });
   const toggleInput = target.input as { toggleMode?: boolean };
+  let toggleMode = false;
+  /** Writes the Hold to Toggle mode to the Inputs of slots 1–3 that differ (no allocation). */
+  const syncSlots = () => {
+    const localPlayers = target.localPlayers;
+    if (localPlayers === undefined) return;
+    for (let slot = 1; slot <= LAST_SLOT; slot++) {
+      const input = localPlayers.input(slot) as { toggleMode?: boolean } | null;
+      if (input !== null && "toggleMode" in input && input.toggleMode !== toggleMode) {
+        input.toggleMode = toggleMode;
+      }
+    }
+  };
   const defaults = DEFAULT_SETTINGS.accessibility;
   const reset = (patch: Partial<SettingsDocument["accessibility"]>) => ({ accessibility: patch });
 
@@ -242,8 +290,7 @@ export function accessibilityFieldAppliers(
       read: (document) => document.accessibility.colorVision,
       apply(value) {
         const mode = value as ColorVisionMode;
-        colorVision.set(mode);
-        if ("colorVision" in theme) theme.colorVision = mode;
+        colorVision.set(mode); // the UI Theme follows once the layer is in place
       },
       reset: reset({ colorVision: defaults.colorVision }),
     },
@@ -274,8 +321,11 @@ export function accessibilityFieldAppliers(
       field: "accessibility.holdToToggle",
       read: (document) => document.accessibility.holdToToggle,
       apply(value) {
-        // The input runtime's hold-to-toggle seam (M18 §13.6); absent on test doubles.
-        if ("toggleMode" in toggleInput) toggleInput.toggleMode = value as boolean;
+        // The input runtime's hold-to-toggle seam (M18 §13.6; absent on test doubles), on slot
+        // 0 and every joined Local Player; later joins get it from syncSlots on the next Frame.
+        toggleMode = value === true;
+        if ("toggleMode" in toggleInput) toggleInput.toggleMode = toggleMode;
+        syncSlots();
       },
       reset: reset({ holdToToggle: defaults.holdToToggle }),
     },
@@ -297,6 +347,7 @@ export function accessibilityFieldAppliers(
     fields,
     gameSpeed,
     linked,
+    syncSlots,
     settled: () => colorVision.settled(),
     dispose() {
       linked.dispose();

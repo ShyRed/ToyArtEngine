@@ -353,6 +353,7 @@ export function createSettingsApplier(
   const sync = () => {
     syncLocale();
     accessibility.linked.sync(applyCurrent, onRoomChange);
+    accessibility.syncSlots(); // Hold to Toggle for Local Players who joined
   };
 
   const syncLocale = () => {

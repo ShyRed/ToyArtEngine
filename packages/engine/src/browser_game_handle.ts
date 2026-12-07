@@ -47,7 +47,7 @@ import type { HotGlobals, ProjectHotReload } from "./hot/project_hot_reload.ts";
 import { type ConnectionScreens, installConnectionScreens } from "./net/connection_screens.ts";
 import { realtimeGlueOf } from "./net/realtime_glue.ts";
 import { installServerNoticeToasts } from "./net/server_notice_toasts.ts";
-import { FrameRateController } from "./frame_rate/frame_rate_controller.ts";
+import { FrameRateController, holdsPause } from "./frame_rate/frame_rate_controller.ts";
 import { DisplayRateEstimator } from "./frame_rate/display_rate_estimator.ts";
 import { installTouchGlue, type TouchGlue } from "./touch/touch_lazy.ts";
 import { attachRenderEngineSeams } from "./glue/render_engine_seams.ts";
@@ -145,7 +145,7 @@ export class BrowserGameHandle extends GameHandle implements BrowserGame {
       displayHz: () => this.platform.displayHz,
       lowOnCoarsePointer: () =>
         renderer.quality === "low" && this.platform.capabilities.coarsePointer,
-      paused: () => this.time.paused || this.time.holds.length > 0,
+      paused: () => this.time.paused || holdsPause(this.time.holds),
       focused: () => this.#view?.document.hasFocus() ?? true,
       editing: () => this.editor.mode === "edit",
     });
