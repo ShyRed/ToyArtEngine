@@ -28,6 +28,10 @@ export interface DeviceLossWatcher {
 
 /** The renderer members the watcher reads (three 0.187 backends). */
 interface LossRenderer {
+  /** three's device lost callback; its default logs a console error (§9.1: TAE2006 is a warning). */
+  onDeviceLost: (info: unknown) => void;
+  /** three skips rendering while this is true (what its default callback sets). */
+  _isDeviceLost: boolean;
   readonly backend: {
     readonly device?: {
       readonly lost?: Promise<{ readonly reason?: string; readonly message?: string }>;
@@ -59,6 +63,12 @@ export function watchDeviceLoss(
   let watching = true;
   let simulated = false;
   let reported = false;
+  // The watcher logs the loss (TAE2006, a warning: it is recovered), so three's default callback,
+  // which logs it as a console error, is replaced by one that only stops three's drawing.
+  const threeOnDeviceLost = target.onDeviceLost;
+  target.onDeviceLost = () => {
+    target._isDeviceLost = true;
+  };
   const report = (reason: string, restored: Promise<void> | null) => {
     if (!watching || reported) return;
     reported = true;
@@ -87,6 +97,7 @@ export function watchDeviceLoss(
   return {
     stop() {
       watching = false;
+      target.onDeviceLost = threeOnDeviceLost;
       canvas.removeEventListener("webglcontextlost", onContextLost);
     },
     simulate() {

@@ -7,7 +7,8 @@
  * 6. Safe areas and touch targets (exit 6): 360 × 640 portrait with CDP insets top 47 / bottom 34
  *    and 640 × 360 landscape with left/right 59: slots inside the insets and the viewport, touch
  *    controls inside the insets and clear of HUD content, every target of the HUD and the pause
- *    menu at least 44 px, the touch pause button opens the menu, and German overflows nothing.
+ *    menu at least 44 px, the touch menu button (which hides the M05 pause button) opens the menu,
+ *    and German overflows nothing.
  * 7. Dev tools (DEV-13, DEV-20): Backquote, `spawn prefab.gear 0 1 0` adds the Prefab's
  *    entities; F2, then the time scale slider, the wireframe toggle and Space on the physics-debug
  *    checkbox.
@@ -211,9 +212,14 @@ Deno.test({
           try {
             await frames(page, 5);
             assertInsideInsets(await layoutReport(page), layout.insets);
-            const pauseButton = page.locator(".toy-pause-button");
-            assert(await pauseButton.isVisible(), "the touch pause button is visible");
-            await pauseButton.tap();
+            // The layout's menu button (Touch.Menu, bound to pause) replaces the M05 pause button.
+            const menuButton = page.locator('.toy-touch-button[data-toy-binding="Touch.Menu"]');
+            assert(await menuButton.isVisible(), "the touch menu button is visible");
+            assert(
+              !(await page.locator(".toy-pause-button").isVisible()),
+              "the M05 pause button gives way to the menu button",
+            );
+            await menuButton.tap();
             await waitForScreens(page, ["pause"]);
             await frames(page, 20);
             assertEquals(await smallTargets(page, MIN_TARGET_PX), []);

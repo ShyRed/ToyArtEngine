@@ -28,13 +28,20 @@ export class TouchDriver {
     return new TouchDriver(await context.newCDPSession(page), page);
   }
 
+  /**
+   * Dispatches one touch event. `timestamp` (seconds since the epoch) is when the event happened;
+   * without it the page stamps the event when it gets to it, which on a busy software-rendered
+   * main thread can be hundreds of milliseconds after it was sent.
+   */
   private async send(
     type: "touchStart" | "touchMove" | "touchEnd" | "touchCancel",
     points: readonly Point[],
+    timestamp?: number,
   ): Promise<void> {
     await this.cdp.send("Input.dispatchTouchEvent", {
       type,
       touchPoints: points.map((p, id) => ({ x: p.x, y: p.y, id })),
+      ...(timestamp === undefined ? {} : { timestamp }),
     });
   }
 
@@ -54,11 +61,12 @@ export class TouchDriver {
     await this.send("touchEnd", []);
   }
 
-  /** A short tap (start and end within 60 ms, no travel). */
+  /** A short tap: start and end stamped 60 ms apart, no travel. */
   async tap(at: Point): Promise<void> {
-    await this.send("touchStart", [at]);
+    const start = Date.now() / 1000;
+    await this.send("touchStart", [at], start);
     await this.page.waitForTimeout(60);
-    await this.send("touchEnd", []);
+    await this.send("touchEnd", [], start + 0.06);
   }
 
   /** Press and hold at `at` for `ms`. */
@@ -115,18 +123,25 @@ export function nearestControl(
   return best;
 }
 
+/** One collected `touchTapped` event: the canvas point (CSS px) and the picked Entity. */
+export interface TouchTap {
+  readonly x: number;
+  readonly y: number;
+  readonly entity: number | null;
+}
+
 /** Starts collecting `touchTapped` events into `window.__touchTaps` (once per page). */
 export async function collectTouchTaps(page: Page): Promise<void> {
   await page.evaluate(() => {
-    type Reader = { read(): readonly { entity: number | null }[] };
+    type Reader = { read(): readonly TouchTap[] };
     const game = (globalThis as unknown as {
       game: { events: { reader(name: string): Reader } };
     }).game;
-    const taps: { entity: number | null }[] = [];
+    const taps: TouchTap[] = [];
     Object.assign(globalThis, { __touchTaps: taps });
     const reader = game.events.reader("touchTapped");
     const poll = () => {
-      for (const tap of reader.read()) taps.push({ entity: tap.entity });
+      for (const tap of reader.read()) taps.push({ x: tap.x, y: tap.y, entity: tap.entity });
       requestAnimationFrame(poll);
     };
     requestAnimationFrame(poll);
@@ -134,8 +149,6 @@ export async function collectTouchTaps(page: Page): Promise<void> {
 }
 
 /** The `touchTapped` events collected so far. */
-export function touchTaps(page: Page): Promise<{ entity: number | null }[]> {
-  return page.evaluate(() =>
-    (globalThis as unknown as { __touchTaps: { entity: number | null }[] }).__touchTaps
-  );
+export function touchTaps(page: Page): Promise<TouchTap[]> {
+  return page.evaluate(() => (globalThis as unknown as { __touchTaps: TouchTap[] }).__touchTaps);
 }

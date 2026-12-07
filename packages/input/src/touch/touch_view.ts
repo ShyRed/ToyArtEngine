@@ -3,7 +3,7 @@
  * Overlay's `touch` layer with a `.toy-touch-stick` (and `.toy-touch-knob`), a real
  * `<button class="toy-touch-button">` or a `.toy-touch-zone` per Touch Control. Each control
  * carries `--toy-touch-size` (diameter) and `--toy-touch-opacity`; positions sit inside the
- * `--toy-safe-*` insets as fractions of the safe viewport. Colours come from `ui`'s `touch_css.ts`;
+ * `--toy-safe-*` insets as fractions of the safe viewport, sticks and buttons wholly inside them. Colours come from `ui`'s `touch_css.ts`;
  * the inline styles here are only the geometry, so the controls work before that CSS loads.
  *
  * Zones only show while editing (they pass touches through to the canvas, where `touch_zones.ts`
@@ -72,10 +72,11 @@ export function mountTouchView(
 
   const place = (entry: TouchControlElement): void => {
     const { control, element } = entry;
-    element.style.left = `calc(var(--toy-safe-left, 0px) + ${SAFE_WIDTH} * ${control.x})`;
-    element.style.top = `calc(var(--toy-safe-top, 0px) + ${SAFE_HEIGHT} * ${control.y})`;
+    element.style.left = layoutPosition("left", "right", SAFE_WIDTH, control);
+    element.style.top = layoutPosition("top", "bottom", SAFE_HEIGHT, control);
   };
   for (const entry of controls) place(entry);
+  const menuCorner = watchMenuCorner(layer, root, controls);
 
   return {
     root,
@@ -99,6 +100,7 @@ export function mountTouchView(
       if (unbound) element.setAttribute("data-toy-unbound", "");
       else element.removeAttribute("data-toy-unbound");
       showIf(element, !unbound || editing);
+      if (!unbound) menuCorner.measure();
     },
     setEditing(on) {
       editing = on;
@@ -122,7 +124,67 @@ export function mountTouchView(
       element.style.top = `${y}px`;
     },
     remove() {
+      menuCorner.stop();
       root.remove();
+    },
+  };
+}
+
+/**
+ * The CSS `left` or `top` of a control's layout position: its fraction of the safe viewport. A
+ * stick or button is centred there, so its centre is clamped to half its size inside the safe
+ * edges; a layout made on a large screen (the default menu button sits at 0.95, 0.06) then still
+ * keeps the whole control inside the insets of a small phone. Zones are placed by their top-left.
+ */
+export function layoutPosition(
+  start: "left" | "top",
+  end: "right" | "bottom",
+  safeSize: string,
+  control: Pick<ResolvedTouchControl, "kind" | "x" | "y">,
+): string {
+  const fraction = start === "left" ? control.x : control.y;
+  const position = `calc(var(--toy-safe-${start}, 0px) + ${safeSize} * ${fraction})`;
+  if (control.kind === "lookZone" || control.kind === "swipeZone") return position;
+  const half = "var(--toy-touch-size) / 2";
+  return `clamp(calc(var(--toy-safe-${start}, 0px) + ${half}), ${position}, ` +
+    `calc(100% - var(--toy-safe-${end}, 0px) - ${half}))`;
+}
+
+/**
+ * The menu button's corner reserve: a menu button (`Touch.Menu`) in the top half carries
+ * `data-toy-corner="top-left"` or `"top-right"`, and its bottom edge, measured from the top of the
+ * touch layer whenever that layer resizes or the button shows, is written as
+ * `--toy-touch-menu-bottom` on the Overlay root. `TOUCH_CSS` starts that corner's HUD slot below it,
+ * as the slot used to start below the M05 pause button the menu button replaces. Without
+ * `ResizeObserver` (headless) nothing is measured.
+ */
+function watchMenuCorner(
+  layer: HTMLElement,
+  root: HTMLElement,
+  controls: readonly TouchControlElement[],
+): { measure(): void; stop(): void } {
+  const menu = controls.find((entry) =>
+    entry.control.binding === "Touch.Menu" && entry.control.y < 0.5
+  );
+  const overlayRoot = (layer.parentElement as HTMLElement | null | undefined) ?? null;
+  const Observer = (globalThis as { ResizeObserver?: typeof ResizeObserver }).ResizeObserver;
+  if (menu === undefined || overlayRoot === null || Observer === undefined) {
+    return { measure() {}, stop() {} };
+  }
+  menu.element.setAttribute("data-toy-corner", menu.control.x < 0.5 ? "top-left" : "top-right");
+  const measure = (): void => {
+    const box = menu.element.getBoundingClientRect();
+    if (box.height === 0) return; // hidden: its corner keeps no reserve (TOUCH_CSS checks unbound)
+    const bottom = box.top + box.height - root.getBoundingClientRect().top;
+    overlayRoot.style.setProperty("--toy-touch-menu-bottom", `${bottom}px`);
+  };
+  const observer = new Observer(measure);
+  observer.observe(root);
+  return {
+    measure,
+    stop() {
+      observer.disconnect();
+      overlayRoot.style.removeProperty("--toy-touch-menu-bottom");
     },
   };
 }

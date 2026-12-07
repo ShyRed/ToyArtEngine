@@ -21,11 +21,21 @@
  * `data-toy-editing` on `.toy-touch` (customisation: dashed outlines). Colours come from the UI
  * Theme; button labels follow the Text Scale.
  *
+ * While a bound `Touch.Menu` button is shown, the M05 touch pause button (`.toy-pause-button` in
+ * `top-right`, which `openOn` mounts for touch Players) is hidden: both open the pause Screen, and
+ * the layout's `menu` button sits in the same corner, so the two would overlap. When the menu button
+ * sits in a top corner (`data-toy-corner`), that corner's Overlay Slot starts 8 px below it, as it
+ * did below the pause button; the runtime writes the button's measured bottom edge as
+ * `--toy-touch-menu-bottom` on the Overlay root.
+ *
  * @module
  */
 
 /** The overlay prefix every rule starts with (as in `BASE_CSS`). */
 const O = "[data-toyart-overlay]";
+
+/** A menu button (`Touch.Menu`) that is shown. */
+const MENU_SHOWN = '.toy-touch-button[data-toy-binding="Touch.Menu"]:not([data-toy-unbound])';
 
 /** The touch rules (one `<style>` text). */
 export const TOUCH_CSS: string = `${O} .toy-touch { user-select: none; -webkit-user-select: none; }
@@ -63,4 +73,9 @@ ${O} .toy-touch[data-toy-editing] .toy-touch-zone {
 }
 ${O}[data-toy-reduce-motion="true"] .toy-touch-button { transition: none; }
 ${O}[data-toy-reduce-motion="true"] .toy-touch-button[data-toy-active="true"] { scale: none; }
+${O}[data-toy-device="touch"]:has(${MENU_SHOWN}) .toy-pause-button { display: none; }
+${O}:has(${MENU_SHOWN}[data-toy-corner="top-left"]) .toy-slots > [data-toy-slot="top-left"],
+${O}:has(${MENU_SHOWN}[data-toy-corner="top-right"]) .toy-slots > [data-toy-slot="top-right"] {
+  padding-top: max(0px, calc(var(--toy-touch-menu-bottom, 0px) + 8px - max(var(--toy-gutter), var(--toy-safe-top, 0px))));
+}
 `;

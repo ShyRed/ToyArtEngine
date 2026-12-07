@@ -193,6 +193,28 @@ export const SELF_SERVED_E2E: readonly string[] = [
   "world_edits.e2e.ts",
 ];
 
+/**
+ * Sandbox e2e files that also open the demo game (`TOYART_E2E_DEMO_URL`, M18 §17): when one of
+ * them runs, the demo is built and previewed even if no `apps/demo/e2e/` file is selected.
+ */
+export const DEMO_USING_E2E: readonly string[] = ["crossbrowser.e2e.ts", "load_budget.e2e.ts"];
+
+/**
+ * The apps to build and preview for the selected files: every app with a selected file that does
+ * not serve itself, plus the demo when a selected sandbox file opens it ({@link DEMO_USING_E2E}).
+ */
+export function appsToServe(
+  plan: readonly { readonly app: ServedApp; readonly files: readonly string[] }[],
+): ServedApp[] {
+  const fileName = (file: string) => file.slice(file.lastIndexOf("/") + 1);
+  const needsDemo = plan.some((entry) =>
+    entry.files.some((file) => DEMO_USING_E2E.includes(fileName(file)))
+  );
+  return plan.filter((entry) =>
+    entry.files.some((file) => !isSelfServed(file)) || (needsDemo && entry.app.name === "demo")
+  ).map((entry) => entry.app);
+}
+
 /** Whether an e2e file (name or repo-relative path) starts its own servers. */
 export function isSelfServed(file: string): boolean {
   return SELF_SERVED_E2E.includes(file.slice(file.lastIndexOf("/") + 1));
@@ -216,16 +238,16 @@ async function main(args: readonly string[]): Promise<number> {
     console.error(`e2e: no *.e2e.ts file matches ${JSON.stringify(filter)}`);
     return 1;
   }
-  const served = apps.filter((entry) => entry.files.some((file) => !isSelfServed(file)));
+  const served = appsToServe(plan);
   if (served.length > 0) {
-    const buildCode = await buildApps(served.length === 1 ? served[0].app.name : undefined);
+    const buildCode = await buildApps(served.length === 1 ? served[0].name : undefined);
     if (buildCode !== 0) {
       console.error(`e2e: the build failed (code ${buildCode})`);
       return buildCode;
     }
   }
 
-  const servers = served.map(({ app }) => ({ app, server: startPreview(app) }));
+  const servers = served.map((app) => ({ app, server: startPreview(app) }));
   let testCode = 1;
   try {
     for (const { app, server } of servers) await waitForServer(app, server);

@@ -138,8 +138,7 @@ export class FakeElement extends FakeEventTarget {
   readonly children: FakeElement[] = [];
   readonly attributes = new Map<string, string>();
   /** Inline styles; `setProperty` stores CSS variables under their name ("--toy-touch-size"). */
-  readonly style: Record<string, string> & { setProperty(name: string, value: string): void } =
-    fakeStyle();
+  readonly style: FakeStyle = fakeStyle();
   /** The box getBoundingClientRect reports (default 800x600 at (100, 50), like FakeCanvas). */
   rect = { left: 100, top: 50, width: 800, height: 600 };
   parent: FakeElement | null = null;
@@ -208,15 +207,25 @@ export class FakeElement extends FakeEventTarget {
   }
 }
 
+/** Inline styles of a fake element: CSS variables are set and removed by name. */
+type FakeStyle = Record<string, string> & {
+  setProperty(name: string, value: string): void;
+  removeProperty(name: string): void;
+};
+
 /** A style object whose `setProperty` writes the property like a plain assignment. */
-function fakeStyle(): Record<string, string> & { setProperty(name: string, value: string): void } {
-  const style = {} as Record<string, string> & {
-    setProperty(name: string, value: string): void;
-  };
+function fakeStyle(): FakeStyle {
+  const style = {} as FakeStyle;
   Object.defineProperty(style, "setProperty", {
     enumerable: false,
     value: (name: string, value: string) => {
       style[name] = value;
+    },
+  });
+  Object.defineProperty(style, "removeProperty", {
+    enumerable: false,
+    value: (name: string) => {
+      delete style[name];
     },
   });
   return style;

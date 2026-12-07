@@ -87,6 +87,54 @@ async function withPhone(
   }
 }
 
+/**
+ * A point in the upper look zone covered by a meshed Entity, with that Entity, or null. The centre
+ * of a screen rect is not always on the mesh (a Collectible gear has a hole in the middle), so the
+ * point must pick the Entity itself.
+ */
+function lookZoneTarget(page: Page): Promise<{ entity: number; x: number; y: number } | null> {
+  return page.evaluate((size) => {
+    // deno-lint-ignore no-window
+    const t = window.__toyart!;
+    const renderer = (globalThis as unknown as {
+      game: { renderer: { pick(x: number, y: number): { entity: { id: number } } | null } };
+    }).game.renderer;
+    for (const entity of t.find({ with: ["mesh"] })) {
+      const rect = t.screenRect(entity, size);
+      if (rect === null || rect.width < 12 || rect.height < 12) continue;
+      // The centre first, then a quarter of the way to each side (a ring has nothing at its centre).
+      for (const [fx, fy] of [[0.5, 0.5], [0.25, 0.5], [0.75, 0.5], [0.5, 0.25], [0.5, 0.75]]) {
+        const x = rect.x + rect.width * fx;
+        const y = rect.y + rect.height * fy;
+        const inZone = x > size.width * 0.6 && x < size.width * 0.95 && y > 40 &&
+          y < size.height * 0.5;
+        if (inZone && renderer.pick(x, y)?.entity.id === entity) return { entity, x, y };
+      }
+    }
+    return null;
+  }, VIEWPORT);
+}
+
+/**
+ * A look zone target whose screen point holds still over a few Frames. After the stick drag the
+ * Player Character slows down and the camera follows it, so a point read at once can be off its
+ * Entity by the time the tap lands; this waits on the rendered state instead of a fixed delay.
+ */
+async function settledLookZoneTarget(page: Page) {
+  for (let attempt = 0; attempt < 40; attempt++) {
+    const first = await lookZoneTarget(page);
+    await waitFrames(page, 3);
+    const second = await lookZoneTarget(page);
+    if (
+      first !== null && second !== null && first.entity === second.entity &&
+      Math.hypot(first.x - second.x, first.y - second.y) < 1
+    ) {
+      return second;
+    }
+  }
+  return null;
+}
+
 Deno.test({
   name:
     "mobile emulation: auto quality, frame cap, Touch Layout, stick, tap, jump, overrides, text",
@@ -125,27 +173,15 @@ Deno.test({
             assert(Math.hypot(moved.x - start.x, moved.z - start.z) > 0.5, "the stick moves");
 
             await collectTouchTaps(page);
-            const target = await page.evaluate((size) => {
-              // deno-lint-ignore no-window
-              const t = window.__toyart!;
-              for (const entity of t.find({ with: ["mesh"] })) {
-                const rect = t.screenRect(entity, size);
-                if (rect === null || rect.width < 12 || rect.height < 12) continue;
-                const x = rect.x + rect.width / 2;
-                const y = rect.y + rect.height / 2;
-                if (
-                  x > size.width * 0.6 && x < size.width * 0.95 && y > 40 && y < size.height * 0.5
-                ) {
-                  return { entity, x, y };
-                }
-              }
-              return null;
-            }, VIEWPORT);
+            const target = await settledLookZoneTarget(page);
             assert(target !== null, "an Entity under the look zone");
             await touch.tap(target);
             await waitFrames(page, 4);
             const taps = await touchTaps(page);
-            assert(taps.some((tap) => tap.entity === target.entity), JSON.stringify(taps));
+            assert(
+              taps.some((tap) => tap.entity === target.entity),
+              JSON.stringify({ target, taps }),
+            );
             const fps = (await perf(page)).stats.fps;
             console.log(`mobile emulation fps (logged, not asserted): ${fps.toFixed(1)}`);
           });

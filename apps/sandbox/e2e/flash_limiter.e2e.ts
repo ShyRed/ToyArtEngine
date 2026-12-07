@@ -25,8 +25,12 @@ import {
 } from "./image_metrics.ts";
 import { openAutomationPage, perf, SANDBOX_URL, waitFrames } from "./perf_page.ts";
 
-/** How long the captures run. */
+/** How long the captures run at least. */
 const RUN_MS = 2_000;
+/** Captures the onset check needs. */
+const MIN_CAPTURES = 8;
+/** How long the captures may run to get {@link MIN_CAPTURES}. */
+const MAX_RUN_MS = 20_000;
 
 Deno.test({
   name: "A11Y-09: at most 3 full-screen onsets per second with a flashing fixture",
@@ -45,14 +49,26 @@ Deno.test({
         await waitFrames(page, 10);
         await page.evaluate(() => {
           const game = (globalThis as unknown as {
-            game: { renderer: { flash(options?: { intensity?: number }): boolean } };
+            game: {
+              renderer: { flash(options?: { intensity?: number; durationS?: number }): boolean };
+            };
           }).game;
-          const timer = setInterval(() => game.renderer.flash({ intensity: 1 }), 100);
+          // 50 ms flashes at 10 Hz: each request is a new onset (a request while a flash is still
+          // visible only extends it), so the limiter has onsets to refuse.
+          const timer = setInterval(
+            () => game.renderer.flash({ intensity: 1, durationS: 0.05 }),
+            100,
+          );
           Object.assign(globalThis, { __flashTimer: timer });
         });
         const samples: LightnessSample[] = [];
         const start = Date.now();
-        while (Date.now() - start < RUN_MS) {
+        // SwiftShader reads pixels back about once per second, so the loop runs past RUN_MS until
+        // it has MIN_CAPTURES (bounded by MAX_RUN_MS).
+        while (
+          Date.now() - start < RUN_MS ||
+          (samples.length < MIN_CAPTURES && Date.now() - start < MAX_RUN_MS)
+        ) {
           const raw = await page.evaluate(() =>
             // deno-lint-ignore no-window
             window.__toyart!.capturePixels({ width: 160, height: 90 })
@@ -75,7 +91,7 @@ Deno.test({
           stats.outputOnsetsMaxPerSecond <= FLASH_LIMIT_PER_SECOND,
           `guarded output: ${stats.outputOnsetsMaxPerSecond} onsets per second`,
         );
-        assert(samples.length >= 8, `only ${samples.length} captures in ${RUN_MS} ms`);
+        assert(samples.length >= MIN_CAPTURES, `only ${samples.length} captures`);
         assert(
           captured <= FLASH_LIMIT_PER_SECOND,
           `captures show ${captured} onsets in one second`,

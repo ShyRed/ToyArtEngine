@@ -1236,6 +1236,13 @@ when the touch runtime mounts the `touch` layer. Reduced motion removes the pres
   transform). The press state is `data-toy-active="true"` on sticks and buttons; editing is the
   presence of `data-toy-editing` on `.toy-touch`. The touch glue mounts the sheet with
   `mountTouchCss` when the runtime loads and removes it on dispose.
+- Implementation note (integration): §12.2, §12.5, M05 exit 6. A stick's or button's centre is
+  clamped to half its size inside the safe edges (CSS `clamp()`), so the default `menu` at
+  (0.95, 0.06) stays inside the insets of a 360 × 640 phone. While a bound `menu` button shows,
+  `TOUCH_CSS` hides the M05 `.toy-pause-button` (both open pause, in the same corner); a `menu` in
+  the top half carries `data-toy-corner="top-left|top-right"`, the runtime writes its measured
+  bottom edge (`ResizeObserver`) as `--toy-touch-menu-bottom` on the Overlay root, and that
+  corner's slot starts 8 px below it, as it did below the pause button.
 
 ### 12.6 Touch camera and targeting (INP-16)
 

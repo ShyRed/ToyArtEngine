@@ -176,7 +176,7 @@ Deno.test({
           async (page) => {
             await page.waitForFunction(() => {
               // deno-lint-ignore no-window
-              const loaded = window.__toyart!.assets().filter((a) => a.status === "loaded");
+              const loaded = window.__toyart!.assets().filter((a) => a.status === "ready");
               return ["texture.felt-dots", "mesh.char-windup-toy"].every((id) =>
                 loaded.some((asset) => asset.id === id)
               );

@@ -10,6 +10,7 @@
 import { assert, assertEquals } from "@std/assert";
 import { readVisualManifest } from "../../../tools/visual/visual_manifest.ts";
 import {
+  appsToServe,
   e2eFiles,
   isSelfServed,
   matchesFilter,
@@ -496,4 +497,17 @@ Deno.test("M18 §15.3: ci:static runs perf:check right after build and check:bun
   for (const task of ["bench:check", "bench:accept", "bench:server", "perf:accept", "soak"]) {
     assert(config.tasks[task] !== undefined, `task ${task}`);
   }
+});
+
+Deno.test("M18 §17: sandbox specs that open the demo get the demo built and served", async () => {
+  const names = async (only: string) =>
+    appsToServe(
+      await Promise.all(
+        SERVED_APPS.map(async (app) => ({ app, files: await e2eFiles(app, { only: [only] }) })),
+      ),
+    ).map((app) => app.name);
+  assertEquals(await names("crossbrowser"), ["sandbox", "demo"]);
+  assertEquals(await names("load_budget"), ["sandbox", "demo"]);
+  assertEquals(await names("hello"), ["sandbox"]);
+  assertEquals(await names("server"), []);
 });

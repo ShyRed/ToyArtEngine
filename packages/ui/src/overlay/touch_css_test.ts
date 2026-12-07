@@ -40,6 +40,11 @@ Deno.test("TOUCH_CSS: the §12.5 classes and theme colours; geometry stays the r
   for (const property of ["left:", "top:", "translate:", "width:", "height:", "opacity:"]) {
     assert(!TOUCH_CSS.includes(` ${property}`), property);
   }
+  // A shown menu button replaces the M05 touch pause button, and its corner's slot starts below it.
+  const menu = '.toy-touch-button[data-toy-binding="Touch.Menu"]:not([data-toy-unbound])';
+  assert(TOUCH_CSS.includes(`[data-toy-device="touch"]:has(${menu}) .toy-pause-button`));
+  assert(TOUCH_CSS.includes(`:has(${menu}[data-toy-corner="top-right"]) .toy-slots`));
+  assert(TOUCH_CSS.includes("var(--toy-touch-menu-bottom, 0px)"));
   for (const line of TOUCH_CSS.split("\n").filter((text) => text.trim().length > 0)) {
     assert(line.startsWith("[data-toyart-overlay]") || !line.includes("{"), line);
   }

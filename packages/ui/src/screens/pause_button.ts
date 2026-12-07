@@ -2,7 +2,8 @@
  * The touch pause button `openOn` mounts (M05 contract §11.2): a `.toy-pause-button` round icon
  * button in `top-right` (`aria-label` from `engine.pause` through `data-toy-label`), with a
  * self-drawn two-bar icon. Base CSS shows it only under `[data-toy-device="touch"]`, because the
- * M01 touch controls have no pause control and M05 adds no Touch Binding.
+ * M01 touch controls have no pause control and M05 adds no Touch Binding. Once the M18 touch
+ * runtime shows a bound `menu` button (`Touch.Menu`), `TOUCH_CSS` hides this one.
  *
  * @module
  */
