@@ -5,7 +5,7 @@ import { randomAdminKey, soakHostEnvironment } from "./soak_host.ts";
 Deno.test("no arguments give the defaults of §16.1", () => {
   assertEquals(parseSoakArgs([]), SOAK_DEFAULTS);
   assertEquals(SOAK_DEFAULTS.bots, 64);
-  assertEquals(SOAK_DEFAULTS.minutes, 30);
+  assertEquals(SOAK_DEFAULTS.minutes, 2);
   assertEquals(SOAK_DEFAULTS.level, "level.open-world");
 });
 

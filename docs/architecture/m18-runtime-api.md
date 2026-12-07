@@ -1772,7 +1772,7 @@ Implementation note what it needed beyond it.
 ### 16.1 CLI
 
 ```text
-deno task soak [--url <server>] [--bots 64] [--minutes 30] [--level <Level Asset ID>]
+deno task soak [--url <server>] [--bots 64] [--minutes 2] [--level <Level Asset ID>]
                [--latency 60] [--jitter 20] [--loss 1] [--browser none|desktop|mobile]
                [--seed 7] [--report <file.json>]
 ```

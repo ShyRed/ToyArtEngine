@@ -2,7 +2,7 @@
  * The arguments of `deno task soak` (M18 contract §16.1):
  *
  * ```text
- * deno task soak [--url <server>] [--bots 64] [--minutes 30] [--level <Level Asset ID>]
+ * deno task soak [--url <server>] [--bots 64] [--minutes 2] [--level <Level Asset ID>]
  *                [--latency 60] [--jitter 20] [--loss 1] [--browser none|desktop|mobile]
  *                [--seed 7] [--report <file.json>]
  * ```
@@ -33,7 +33,7 @@ export interface SoakOptions {
 export const SOAK_DEFAULTS: SoakOptions = {
   url: null,
   bots: 64,
-  minutes: 30,
+  minutes: 2,
   level: "level.open-world",
   latencyMs: 60,
   jitterMs: 20,

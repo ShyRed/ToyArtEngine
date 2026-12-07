@@ -117,7 +117,7 @@ literal substring; a filter that matches nothing fails.
 
 ## Soak
 
-`deno task soak [--url <server>] [--bots 64] [--minutes 30] [--browser desktop|mobile]` runs
+`deno task soak [--url <server>] [--bots 64] [--minutes 2] [--browser desktop|mobile]` runs
 protocol-level bots on one Open World with simulated latency and jitter, samples the server
 through the Admin API and checks tick time, downstream per client, memory growth, desync and
 disconnects (**TAE9720** on a failed check, **TAE9721** on a failed setup).

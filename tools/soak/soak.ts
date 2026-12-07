@@ -5,7 +5,7 @@
  * afterwards; with `--url` it needs `TOYART_SOAK_ADMIN_KEY`. Exit codes: 0 all checks passed,
  * 1 a check failed (TAE9720), 2 the setup failed (TAE9721).
  *
- * Usage: `deno run -A tools/soak/soak.ts [--url <server>] [--bots 64] [--minutes 30] [--level <id>]
+ * Usage: `deno run -A tools/soak/soak.ts [--url <server>] [--bots 64] [--minutes 2] [--level <id>]
  * [--latency 60] [--jitter 20] [--loss 1] [--browser none|desktop|mobile] [--seed 7] [--report <file>]`
  *
  * @module
