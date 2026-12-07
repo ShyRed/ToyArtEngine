@@ -179,6 +179,8 @@ function createBrowserRenderPlugin(options: RenderPluginOptions): RenderPlugin {
         debugPreset: () => world.resource("style").preset,
         cameraPhysics: options.cameraPhysics,
         shake: renderer,
+        animationLod: renderer.animationLod,
+        accessibility: renderer.accessibility,
       });
       if (stopped) {
         created.dispose();

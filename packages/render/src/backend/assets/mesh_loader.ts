@@ -38,6 +38,11 @@ export interface RenderAssetContext {
   readonly three: ThreeModule;
   /** The `WebGPURenderer` (KTX2 `detectSupport`). */
   readonly renderer: unknown;
+  /**
+   * Since M18 (AST-18, §11): the current Quality Preset's `textureMipSkip`, read by the `texture`
+   * loader at load time. Absent = 0.
+   */
+  readonly textureMipSkip?: number;
 }
 
 /** Reads the backend's context at load time (loaders can be registered before start). */

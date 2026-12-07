@@ -79,7 +79,7 @@ const CHUNK: CriticalChunk = {
   }],
 };
 
-function setup() {
+function setup(meshLodBias = 0) {
   const store = new TestStore();
   store.chunks.set("1,-2", CHUNK);
   const summaries = new TestSummaries();
@@ -114,6 +114,7 @@ function setup() {
     recipes: recipesOf(sim.world),
     kitInfo: () => null,
     now: () => clock.time,
+    meshLodBias: () => meshLodBias,
   });
   return { sim, summaries, content, jobs, clock };
 }
@@ -141,6 +142,20 @@ Deno.test("Chunk LOD: lod 1 runs the Recipe with mesh lod 1; a lod change regene
   assertEquals(lastRecipeJob(jobs).input.lod, 1);
   assertEquals(lastRecipeJob(jobs).input.detail, undefined);
   assert(lastRecipeJob(jobs).input.critical?.ground !== undefined, "full Critical Data");
+});
+
+Deno.test("meshLodBias (M18 §11): low runs every Recipe one mesh lod coarser, clamped to 2", () => {
+  const { sim, content, jobs } = setup(1);
+  sim.world.spawn({ transform: {}, recipe: { recipe: "scatter.meadow" } });
+  sim.world.spawn({
+    transform: {},
+    recipe: { recipe: "scatter.meadow" },
+    criticalInput: { chunkX: 1, chunkZ: -2, revision: 1, lod: 1 },
+  });
+  sim.world.flush();
+  content.sync();
+  const lods = jobs.map((job) => job.kind === "recipe" ? job.input.lod : "other").sort();
+  assertEquals(lods, [1, 2]);
 });
 
 Deno.test("low detail: lod 2 from the Chunk Summary, else from full data; a new summary regenerates", () => {

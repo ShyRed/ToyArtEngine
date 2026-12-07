@@ -32,6 +32,8 @@
  *   runs only its terrain dressing with lod 2, from the Chunk's `chunkSummaries` entry when there
  *   is one (under the Recipe's terrain step id, {@link lowDetailTerrainStep}), else from its full
  *   Critical Data. A change of either, or of the summary, regenerates.
+ * - Since M18 (AST-18, §11): the Quality Preset's `meshLodBias` (`low` 1) is added to that mesh lod
+ *   (clamped to 2) when a job is submitted; a Quality switch affects jobs submitted afterwards.
  *
  * @module
  */
@@ -84,6 +86,7 @@ import {
 import { REGENERATE_DEBOUNCE_MS } from "./static_batch_plan.ts";
 import { swapRemove } from "./swap_remove.ts";
 import { chunkGenerationTimingOf } from "./chunk_generation_timing.ts";
+import { biasedMeshLod } from "../../lod/lod_selection.ts";
 
 export { DECOR_TAG, groupOf, placementsOf };
 
@@ -134,6 +137,11 @@ export interface RecipeContentContext {
   readonly now: () => number;
   /** The Generators (a single mesh Generator ignores avoid shapes); absent: every Recipe avoids. */
   readonly generators?: GeneratorRegistry;
+  /**
+   * Since M18 (AST-18, §11): the Quality Preset's `meshLodBias`, read when a job is submitted and
+   * added to the job's mesh lod (`biasedMeshLod`). Absent: 0.
+   */
+  readonly meshLodBias?: () => number;
 }
 
 /** The Recipe Entities of one backend (see the module doc). */
@@ -401,7 +409,8 @@ export class RecipeContent {
     const avoids = tracked.closure.avoids && component.avoid === "auto";
     const marker = entity.criticalInput;
     const low = marker?.detail === "low";
-    const lod = low ? 2 : Math.min(2, Math.max(0, marker?.lod ?? 0)) as 0 | 1 | 2;
+    const chunkLod = low ? 2 : Math.min(2, Math.max(0, marker?.lod ?? 0)) as 0 | 1 | 2;
+    const lod = biasedMeshLod(chunkLod, this.#context.meshLodBias?.() ?? 0);
     const summary = low ? summaryOf(this.#summaryStore(), marker.chunkX, marker.chunkZ) : null;
     const chunk = marker === undefined || summary !== null
       ? undefined
@@ -425,7 +434,8 @@ export class RecipeContent {
       },
       recipes: this.#closureOf(component),
     };
-    const decorScale = lod >= 1 ? CHUNK_LOD_DECOR_SCALE : 1;
+    // Chunk LOD halves the decor; the Quality bias only coarsens meshes (decorDensity covers it).
+    const decorScale = chunkLod >= 1 ? CHUNK_LOD_DECOR_SCALE : 1;
     const steps = library.get(component.recipe).steps.length > 0;
     const revision = ++tracked.revision;
     tracked.inFlight++;

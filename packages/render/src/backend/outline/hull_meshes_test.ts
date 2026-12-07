@@ -7,6 +7,7 @@
  */
 
 import { assert, assertAlmostEquals, assertEquals, assertStrictEquals } from "@std/assert";
+import { defaultRenderAccessibility } from "../../accessibility.ts";
 import type { ReadabilityRole } from "../../components/readability.ts";
 import { hullRolesFor, OUTLINE_MIN_LIGHTNESS } from "../../outline/outline_params.ts";
 import { styleFixture } from "../../materials/style_state_fixture.ts";
@@ -168,4 +169,35 @@ Deno.test("style writes skip unchanged Frames; a new hull material is still writ
   hulls.update(coin); // a new hull material appears between style changes
   hulls.applyStyle(uniforms);
   assertAlmostEquals(hulls.hullMaterialOf(coin)!.opacity.value, 0.8, 1e-9, "new: written");
+});
+
+Deno.test("high contrast (M18 §13.5): gameplay hulls ×2 width and full opacity; environment unchanged", () => {
+  const { hulls, target, applyStyle, uniforms, fixture } = setup();
+  const accessibility = defaultRenderAccessibility();
+  hulls.setAccessibility(accessibility);
+  const npc = target("character");
+  const prop = target("environment", "always");
+  hulls.update(npc);
+  hulls.update(prop);
+  applyStyle();
+  assertAlmostEquals(hulls.hullMaterialOf(npc)!.opacity.value, 0.8, 1e-9);
+  assertEquals(hulls.hullMaterialOf(npc)!.widthScale.value, 1);
+  accessibility.outlineScale = 2;
+  accessibility.outlineOpacityFloor = 1;
+  hulls.applyStyle(uniforms); // same style revision: the knobs alone rewrite the uniforms
+  assertEquals(hulls.hullMaterialOf(npc)!.opacity.value, 1);
+  assertEquals(hulls.hullMaterialOf(npc)!.widthScale.value, 2);
+  assertAlmostEquals(hulls.hullMaterialOf(prop)!.opacity.value, 0.8, 1e-9, "environment: no floor");
+  assertEquals(hulls.hullMaterialOf(prop)!.widthScale.value, 1);
+  // The floor also lifts a hull that style turned off (Storybook characters).
+  fixture.style.set("storybook");
+  fixture.simulation.step(1);
+  applyStyle();
+  assertEquals(hulls.hullMaterialOf(npc)!.opacity.value, 1);
+  // Values are clamped where they are read: scale 1..3, floor 0..1.
+  accessibility.outlineScale = 9;
+  accessibility.outlineOpacityFloor = -1;
+  hulls.applyStyle(uniforms);
+  assertEquals(hulls.hullMaterialOf(npc)!.widthScale.value, 3);
+  assertEquals(hulls.hullMaterialOf(npc)!.opacity.value, 0, "Storybook characters, no floor");
 });

@@ -51,6 +51,7 @@ import { SettleWindow } from "./settle_window.ts";
 import type { ThreeModule, Vector2, WebGPURenderer } from "./three_types.ts";
 import { EditorSeams } from "./editor_seams.ts";
 import { updateModelLods } from "../lod/model_lod.ts";
+import { defaultAnimationLodSettings } from "./skinning/animation_lod.ts";
 import { WaterRenderer } from "../water/water_renderer.ts";
 import { DecalHook } from "./decal_hook.ts";
 import type { GeneratedContent } from "./generated/generated_content.ts";
@@ -187,6 +188,18 @@ export class BrowserRenderBackend implements RenderBackend {
     );
 
     startBackendParts(parts, world);
+    // M18 §10: Animation LOD and far outlines read renderer.animationLod, the Quality in use, the
+    // active camera and the frustum of the last drawn Frame; §13.5: gameplay hulls read
+    // renderer.accessibility.
+    parts.sync.skinning.attach({
+      settings: options.animationLod ?? defaultAnimationLodSettings(),
+      quality: () => this.settings,
+      camera: () => this.editor.cullState(parts.cameraRig.position).cameraPosition,
+      frustum: this.#projection,
+    }, parts.sync.hulls);
+    if (options.accessibility !== undefined) {
+      parts.sync.hulls.setAccessibility(options.accessibility);
+    }
     this.#water = new WaterRenderer(three, {
       world,
       scene: parts.scene,
@@ -282,6 +295,7 @@ export class BrowserRenderBackend implements RenderBackend {
       this.#parts.sync.models.slots,
       this.editor.activeCamera(),
       this.settings.drawDistanceScale,
+      this.settings.meshLodBias, // M18 §11: low draws one level coarser
     );
     // M13 (REN-17): water surfaces follow the camera and the Floating Origin.
     this.#water.update(
@@ -474,11 +488,16 @@ export class BrowserRenderBackend implements RenderBackend {
       placeholders: 0,
       loading: 0,
     });
-    return { ...counts, skinnedSampled: 0 }; // M18 §10: Animation LOD fills skinnedSampled
+    // M18 §10: skinned Entities Animation LOD sampled in the last Frame.
+    return { ...counts, skinnedSampled: this.#parts.sync.skinning.lod.sampled };
   }
 
   assetContext(): RenderAssetContext {
-    return { three: this.#three, renderer: this.#renderer };
+    return {
+      three: this.#three,
+      renderer: this.#renderer,
+      textureMipSkip: this.settings.textureMipSkip, // M18 §11: read at load time
+    };
   }
 
   dispose(): void {
