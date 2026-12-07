@@ -1,0 +1,220 @@
+/**
+ * QA-12 cross-browser e2e (M18 contract §17), run by the `firefox`, `webkit` and `webgl2` CI
+ * shards in the browser `TOYART_E2E_BROWSER` names (`e2e_browser.ts`):
+ *
+ * 1. sandbox `hello` draws at least 60 Frames without console errors and reports a backend;
+ * 2. the platformer course moves the Player Character by keyboard and Space makes it jump;
+ * 3. Escape opens the pause Screen, Controls opens on top, and text size 200 % applies
+ *    (`--toy-text-scale` on the Overlay);
+ * 4. `assetsDemo` loads its KTX2 texture and draws the skinned wind-up toy;
+ * 5. the demo draws its first Frame.
+ *
+ * With `TOYART_E2E_FORCE_WEBGL2=1` every page gets `?renderer=webgl2` and each case asserts the
+ * backend is `webgl2`. When Firefox or WebKit cannot create any WebGL2 context on the runner
+ * (§0.1), case 1 asserts the engine's TAE2001 error instead and records the browser as an open
+ * issue in the log (the exit criterion then stays open; the other cases are skipped).
+ *
+ * @module
+ */
+
+import { assert, assertEquals } from "@std/assert";
+import type { Browser, Page } from "playwright";
+import { currentE2eBrowser, launchE2eBrowser, webgl2Forced, withRenderer } from "./e2e_browser.ts";
+import {
+  type AutomationPage,
+  automationState,
+  DEMO_URL,
+  openAutomationPage,
+  SANDBOX_URL,
+  unexpectedErrors,
+  waitFrames,
+} from "./perf_page.ts";
+import { EXPECTED_CONSOLE_ERROR } from "./assets_page.ts";
+
+const browserName = currentE2eBrowser();
+const forced = webgl2Forced();
+
+/** The sandbox page `query` (with `renderer=webgl2` when forced). */
+function sandboxUrl(query: string): string {
+  return `${SANDBOX_URL}/?${withRenderer(query, forced)}`;
+}
+
+/** The backend check of every case. */
+function assertBackend(backend: string): void {
+  if (forced) assertEquals(backend, "webgl2", "TOYART_E2E_FORCE_WEBGL2=1 forces WebGL2");
+  else assert(backend === "webgpu" || backend === "webgl2", `backend ${backend}`);
+}
+
+/** Whether the browser could not create a renderer at all: the page shows TAE2001. */
+async function showsNoRendererError(browser: Browser): Promise<boolean> {
+  const context = await browser.newContext();
+  try {
+    const page = await context.newPage();
+    await page.goto(sandboxUrl("level=hello&quality=low&automation=1"));
+    const outcome = await Promise.race([
+      // deno-lint-ignore no-window
+      page.waitForFunction(() => window.__toyart?.state().ready === true, undefined, {
+        timeout: 90_000,
+      }).then(() => "ready"),
+      page.getByText("TAE2001").first().waitFor({ timeout: 90_000 }).then(() => "TAE2001"),
+    ]);
+    return outcome === "TAE2001";
+  } finally {
+    await context.close();
+  }
+}
+
+/** Opens a sandbox page; fails on unexpected console errors after the case. */
+async function withSandbox(
+  browser: Browser,
+  query: string,
+  run: (page: Page, opened: AutomationPage) => Promise<void>,
+  tolerate?: RegExp,
+): Promise<void> {
+  const opened = await openAutomationPage(browser, sandboxUrl(query), { tolerate });
+  try {
+    await run(opened.page, opened);
+    assertEquals(unexpectedErrors(opened.consoleErrors, tolerate), []);
+  } finally {
+    await opened.close();
+  }
+}
+
+/** Holds `key` for `ms` of real time. */
+async function hold(page: Page, key: string, ms: number): Promise<void> {
+  await page.keyboard.down(key);
+  await page.waitForTimeout(ms);
+  await page.keyboard.up(key);
+}
+
+/** The Player Character's position. */
+async function playerPosition(page: Page): Promise<{ x: number; y: number; z: number }> {
+  return await page.evaluate(() => {
+    // deno-lint-ignore no-window
+    const t = window.__toyart!;
+    const [player] = t.find({ name: "player" });
+    return (t.get(player, "transform") as { position: { x: number; y: number; z: number } })
+      .position;
+  });
+}
+
+Deno.test({
+  name: `cross-browser (${browserName}${
+    forced ? ", forced WebGL2" : ""
+  }): hello, platformer, menus, assets, demo`,
+  sanitizeOps: false,
+  sanitizeResources: false,
+  async fn(t) {
+    const browser = await launchE2eBrowser();
+    try {
+      if (browserName !== "chromium" && await showsNoRendererError(browser)) {
+        console.warn(
+          `OPEN ISSUE (M18 §0.1): ${browserName} ${browser.version()} cannot create a WebGL2 ` +
+            "context on this runner; the page shows TAE2001. Record it on the milestone page.",
+        );
+        return;
+      }
+
+      await t.step("hello draws 60 Frames and reports a backend", async () => {
+        await withSandbox(browser, "level=hello&quality=low&automation=1&debug=1", async (page) => {
+          await waitFrames(page, 60);
+          assertBackend((await automationState(page)).backend);
+        });
+      });
+
+      await t.step("the platformer course moves and jumps by keyboard", async () => {
+        await withSandbox(
+          browser,
+          "level=platformerCourse&quality=low&automation=1",
+          async (page) => {
+            assertBackend((await automationState(page)).backend);
+            const start = await playerPosition(page);
+            await hold(page, "KeyD", 800);
+            const moved = await playerPosition(page);
+            assert(moved.x - start.x > 0.5, `moved ${moved.x - start.x} m`);
+            await page.keyboard.down("Space");
+            let highest = moved.y;
+            for (let i = 0; i < 10; i++) {
+              await page.waitForTimeout(50);
+              highest = Math.max(highest, (await playerPosition(page)).y);
+            }
+            await page.keyboard.up("Space");
+            assert(highest - moved.y > 0.3, `jumped ${highest - moved.y} m`);
+          },
+        );
+      });
+
+      await t.step("pause and Controls open; text size 200 % applies", async () => {
+        await withSandbox(
+          browser,
+          "level=platformerCourse&quality=low&automation=1",
+          async (page) => {
+            await page.keyboard.press("Escape");
+            await screens(page, ["pause"]);
+            await page.keyboard.press("ArrowDown");
+            await waitFrames(page, 4);
+            await page.keyboard.press("Enter");
+            await screens(page, ["pause", "controls"]);
+            await page.evaluate(() =>
+              // deno-lint-ignore no-window
+              window.__toyart!.updateSettings({ accessibility: { textScale: 2 } })
+            );
+            await waitFrames(page, 2);
+            const scale = await page.evaluate(() =>
+              getComputedStyle(document.querySelector<HTMLElement>("[data-toyart-overlay]")!)
+                .getPropertyValue("--toy-text-scale").trim()
+            );
+            assertEquals(Number(scale), 2, `--toy-text-scale "${scale}"`);
+          },
+        );
+      });
+
+      await t.step("assetsDemo loads its KTX2 texture and the skinned toy", async () => {
+        await withSandbox(
+          browser,
+          "level=assetsDemo&quality=low&automation=1",
+          async (page) => {
+            await page.waitForFunction(() => {
+              // deno-lint-ignore no-window
+              const loaded = window.__toyart!.assets().filter((a) => a.status === "loaded");
+              return ["texture.felt-dots", "mesh.char-windup-toy"].every((id) =>
+                loaded.some((asset) => asset.id === id)
+              );
+            });
+            await waitFrames(page, 10);
+            // deno-lint-ignore no-window
+            const info = await page.evaluate(() => window.__toyart!.renderInfo());
+            assertBackend(info.backend);
+            assert(info.models.skinned >= 1, `skinned models ${JSON.stringify(info.models)}`);
+          },
+          EXPECTED_CONSOLE_ERROR,
+        );
+      });
+
+      await t.step("the demo draws its first Frame", async () => {
+        const opened = await openAutomationPage(
+          browser,
+          `${DEMO_URL}/?${withRenderer("automation=1&seed=1&quality=low", forced)}`,
+        );
+        try {
+          await waitFrames(opened.page, 1);
+          assertBackend((await automationState(opened.page)).backend);
+          assertEquals(opened.consoleErrors, []);
+        } finally {
+          await opened.close();
+        }
+      });
+    } finally {
+      await browser.close();
+    }
+  },
+});
+
+/** Waits until the Screen Stack equals `names`. */
+async function screens(page: Page, names: readonly string[]): Promise<void> {
+  await page.waitForFunction(
+    // deno-lint-ignore no-window
+    (expected) => JSON.stringify(window.__toyart!.ui().screens) === JSON.stringify(expected),
+    [...names],
+  );
+}

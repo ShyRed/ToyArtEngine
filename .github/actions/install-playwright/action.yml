@@ -1,6 +1,7 @@
-# The one Playwright install step of every CI and release job that opens Chromium: it runs
-# `deno task e2e:install` (the Playwright Chromium build and its system libraries) with both
-# downloads cached.
+# The one Playwright install step of every CI and release job that opens a browser: it installs
+# the Playwright browser builds named by the `browsers` input (default `chromium`, what
+# `deno task e2e:install` installs; M18 §17 adds `firefox` and `webkit` for the cross-browser
+# shards) and their system libraries, with both downloads cached.
 #
 # Why: the Chromium download takes seconds from the Playwright CDN, but `--with-deps` fetches
 # about 35 MB of fonts and mesa updates through apt, and the runner's Ubuntu mirror sometimes
@@ -10,24 +11,34 @@
 # lists and unpacks the cached files.
 #
 # The cache key holds the Playwright version of the root import map (the browser build and the
-# package list both follow it) and the runner image (ImageOS, ImageVersion), whose installed
-# packages decide what apt has to add. A new image restores the previous image's cache and
-# downloads only what changed. Needs Deno on the PATH (denoland/setup-deno) and a Linux runner.
-name: Install Playwright Chromium (cached)
+# package list both follow it), the browsers and the runner image (ImageOS, ImageVersion), whose
+# installed packages decide what apt has to add. A new image restores the previous image's cache
+# and downloads only what changed. Needs Deno on the PATH (denoland/setup-deno) and a Linux runner.
+name: Install Playwright browsers (cached)
 description: >-
-  Runs `deno task e2e:install` with the Playwright browsers and the apt packages it installs
-  cached, keyed on the Playwright version and the runner image.
+  Installs the Playwright browsers of the `browsers` input (default chromium) with
+  `playwright install --with-deps`, the browsers and the apt packages it installs cached, keyed on
+  the Playwright version, the browsers and the runner image.
+inputs:
+  browsers:
+    description: Space-separated Playwright browsers to install (chromium, firefox, webkit).
+    required: false
+    default: chromium
 runs:
   using: composite
   steps:
     - name: Read the Playwright version of the import map
       id: playwright
       shell: bash
+      env:
+        BROWSERS: ${{ inputs.browsers }}
       run: |
         specifier=$(deno eval --quiet 'console.log(JSON.parse(Deno.readTextFileSync("deno.json")).imports.playwright)')
         version=${specifier#npm:playwright@}
-        echo "Playwright $version on ${ImageOS:-unknown} ${ImageVersion:-unknown}"
-        echo "prefix=playwright-$version-${ImageOS:-unknown}-" >> "$GITHUB_OUTPUT"
+        browsers=$(echo "$BROWSERS" | tr -s ' ' '-')
+        echo "Playwright $version ($BROWSERS) on ${ImageOS:-unknown} ${ImageVersion:-unknown}"
+        echo "version=$version" >> "$GITHUB_OUTPUT"
+        echo "prefix=playwright-$version-$browsers-${ImageOS:-unknown}-" >> "$GITHUB_OUTPUT"
         echo "image=${ImageVersion:-unknown}" >> "$GITHUB_OUTPUT"
 
     - name: Restore the Playwright browsers and apt packages
@@ -39,8 +50,11 @@ runs:
         key: ${{ steps.playwright.outputs.prefix }}${{ steps.playwright.outputs.image }}
         restore-keys: ${{ steps.playwright.outputs.prefix }}
 
-    - name: deno task e2e:install (apt archives in the cached folder)
+    - name: playwright install --with-deps (apt archives in the cached folder)
       shell: bash
+      env:
+        BROWSERS: ${{ inputs.browsers }}
+        PLAYWRIGHT_VERSION: ${{ steps.playwright.outputs.version }}
       run: |
         archives="$HOME/.cache/toyart-playwright-apt"
         config=/etc/apt/apt.conf.d/90toyart-playwright-cache
@@ -49,7 +63,12 @@ runs:
         printf 'Dir::Cache::Archives "%s/";\nAPT::Sandbox::User "root";\n' "$archives" | sudo tee "$config" > /dev/null
         cached=$(find "$archives" -maxdepth 1 -name '*.deb' | wc -l)
         echo "$cached cached .deb files"
-        deno task e2e:install
+        if [ "$BROWSERS" = "chromium" ]; then
+          deno task e2e:install
+        else
+          # shellcheck disable=SC2086 # one word per browser
+          deno run -A "npm:playwright@$PLAYWRIGHT_VERSION" install --with-deps $BROWSERS
+        fi
         # Drop the files a newer version replaced, hand the folder back to the runner user so the
         # cache can save it, and leave apt's configuration as it was for later steps.
         sudo apt-get autoclean -qq
