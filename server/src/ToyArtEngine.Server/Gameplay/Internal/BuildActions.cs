@@ -13,7 +13,8 @@ namespace ToyArtEngine.Server.Gameplay.Internal;
 /// build is a <c>place</c> op in the Edit Layer that carries the reserved
 /// <see cref="EditOpPayloads.BuiltByEntry"/> (the building Account); only such Entities can be
 /// removed with <c>BuildRemove</c>. Permission, build range and quota are the checks of
-/// <see cref="WorldEditActions"/>; cost goes through the Room's <see cref="IBuildRules"/>.
+/// <see cref="WorldEditActions"/>; cost goes through the Room's <see cref="IBuildRules"/>, and the
+/// charge is recorded with the op (<see cref="BuildCharges"/>) so a removal refunds exactly that.
 /// </summary>
 internal static class BuildActions
 {
@@ -48,8 +49,9 @@ internal static class BuildActions
         string stableId;
         try
         {
-            var builtBy = new Dictionary<string, byte[]>(StringComparer.Ordinal) { [EditOpPayloads.BuiltByEntry] = Encoding.UTF8.GetBytes(context.Player.AccountId) };
-            stableId = room.EditLayers.Place(request.Prefab, position, BuildChecks.Yaw(request.YawMdeg), null, builtBy);
+            var entries = BuildCharges.Entry(BuildCharges.For(room.Services.Gameplay, build.What));
+            entries[EditOpPayloads.BuiltByEntry] = Encoding.UTF8.GetBytes(context.Player.AccountId);
+            stableId = room.EditLayers.Place(request.Prefab, position, BuildChecks.Yaw(request.YawMdeg), null, entries);
         }
         catch (ToyArtException exception)
         {
@@ -81,7 +83,8 @@ internal static class BuildActions
 
         var entity = room.EntityByStableId(request.StableId);
         var position = (entity is null ? null : room.PositionOf(entity)) ?? placed.Position ?? default;
-        var build = new BuildContext(room.GameRoom, context.Player, placed.Prefab, position, Removing: true);
+        var charge = BuildCharges.Of(placed);
+        var build = new BuildContext(room.GameRoom, context.Player, charge?.What ?? placed.Prefab, position, Removing: true) { Charged = charge?.Cost };
         if (await RefusalAsync(room, context, "BuildRemove", build, withQuota: false).ConfigureAwait(true) is { } refused)
         {
             return refused;
@@ -103,7 +106,11 @@ internal static class BuildActions
             return KitActions.Refuse(room, context, "BuildRemove", EngineGameErrors.Failed, exception.Message);
         }
 
-        room.BuildRules.Refund(build);
+        if (charge is not null)
+        {
+            room.BuildRules.Refund(build); // Exactly what was charged; a build nobody was charged for refunds nothing.
+        }
+
         return new BuildRemoveResult();
     }
 

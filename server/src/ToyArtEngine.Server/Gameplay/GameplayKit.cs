@@ -66,7 +66,17 @@ public sealed record SpawnOptions(bool Delegated = true, bool Transferable = fal
 /// </param>
 /// <param name="Position">Where, in metres.</param>
 /// <param name="Removing">True for a removal (refunds).</param>
-public sealed record BuildContext(IGameRoom Room, IRoomPlayer Player, string What, Vector3d Position, bool Removing);
+public sealed record BuildContext(IGameRoom Room, IRoomPlayer Player, string What, Vector3d Position, bool Removing)
+{
+    /// <summary>
+    /// A removal's recorded charge: the <c>AddBuildable</c> cost of <see cref="What"/> when the
+    /// removed build was charged (a removal's <see cref="What"/> is the one recorded then). The
+    /// default rules refund exactly this. Null on a build. The engine calls
+    /// <see cref="IBuildRules.Refund"/> only for builds a Player was charged for, never for Rule
+    /// Handler or editor placements.
+    /// </summary>
+    public IReadOnlyList<(string ItemId, int Count)>? Charged { get; init; }
+}
 
 /// <summary>
 /// The Game's build rules (M16 contract §18.4): cost checks, charges and refunds of Build Mode. The

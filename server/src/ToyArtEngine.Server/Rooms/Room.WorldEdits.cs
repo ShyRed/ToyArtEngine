@@ -82,9 +82,10 @@ internal sealed partial class Room
     /// <param name="chunk">The Chunk.</param>
     /// <param name="edit">The cell edit.</param>
     /// <param name="byPlayer">True for a Player's <c>EditKitPiece</c>: in a Room on a Level it keeps the Rule Handlers' reserve free.</param>
+    /// <param name="components">Reserved entries stored with the op (a Player's charge record), or null.</param>
     /// <returns>The new op; null when an empty cell was cleared.</returns>
     /// <exception cref="ToyArtException">TAE8953, TAE8954 or TAE8940.</exception>
-    internal EditOperation? KitPieceEdit(ChunkKey chunk, KitPieceEdit edit, bool byPlayer = false)
+    internal EditOperation? KitPieceEdit(ChunkKey chunk, KitPieceEdit edit, bool byPlayer = false, IReadOnlyDictionary<string, byte[]>? components = null)
     {
         ArgumentNullException.ThrowIfNull(edit);
         RequireWorldLoaded();
@@ -94,14 +95,14 @@ internal sealed partial class Room
             throw ServerErrors.ChunkNotLoaded(chunk.ToString());
         }
 
-        if (edit.Remove && !HasKitPiece(chunk, KitCellKey.Of(edit)))
+        if (edit.Remove && KitPieceOpAt(chunk, edit) is null)
         {
             return null;
         }
 
         EditLayerData.RequireRoom(chunk, 1 + PlayerReserve(byPlayer));
 
-        var op = EditLayerData.AppendWorldEdit(chunk, null, edit);
+        var op = EditLayerData.AppendWorldEdit(chunk, null, edit, edit.Remove ? null : components);
         BroadcastWorldEdit(op);
         return op;
     }
@@ -182,18 +183,23 @@ internal sealed partial class Room
     /// </summary>
     private int PlayerReserve(bool byPlayer) => byPlayer && OpenWorldChunks is null ? _settings.MaxEditOpsPerChunk / 4 : 0;
 
-    private bool HasKitPiece(ChunkKey chunk, KitCellKey cell)
+    /// <summary>The op that set the Kit Piece now in <paramref name="edit"/>'s cell; null when the cell is empty.</summary>
+    /// <param name="chunk">The Chunk.</param>
+    /// <param name="edit">An edit of the cell (its piece and rotation do not matter).</param>
+    /// <returns>The op.</returns>
+    internal EditOperation? KitPieceOpAt(ChunkKey chunk, KitPieceEdit edit)
     {
+        var cell = KitCellKey.Of(edit);
         var ops = EditLayerData.OpsOf(chunk);
         for (var index = ops.Count - 1; index >= 0; index--)
         {
-            if (ops[index].KitPiece is { } edit && KitCellKey.Of(edit) == cell)
+            if (ops[index].KitPiece is { } existing && KitCellKey.Of(existing) == cell)
             {
-                return !edit.Remove;
+                return existing.Remove ? null : ops[index];
             }
         }
 
-        return false;
+        return null;
     }
 
     private BrushChunk? BrushChunkOf(ChunkKey chunk) =>
