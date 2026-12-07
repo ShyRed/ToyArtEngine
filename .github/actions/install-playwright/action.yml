@@ -1,0 +1,58 @@
+# The one Playwright install step of every CI and release job that opens Chromium: it runs
+# `deno task e2e:install` (the Playwright Chromium build and its system libraries) with both
+# downloads cached.
+#
+# Why: the Chromium download takes seconds from the Playwright CDN, but `--with-deps` fetches
+# about 35 MB of fonts and mesa updates through apt, and the runner's Ubuntu mirror sometimes
+# serves them at about 130 kB/s. That took 4.5 minutes on 2026-12-07 and cancelled two e2e shards
+# at their 10-minute limit. apt keeps the downloaded .deb files in Dir::Cache::Archives, so this
+# action points that folder at a cached directory: on a cache hit apt only reads its package
+# lists and unpacks the cached files.
+#
+# The cache key holds the Playwright version of the root import map (the browser build and the
+# package list both follow it) and the runner image (ImageOS, ImageVersion), whose installed
+# packages decide what apt has to add. A new image restores the previous image's cache and
+# downloads only what changed. Needs Deno on the PATH (denoland/setup-deno) and a Linux runner.
+name: Install Playwright Chromium (cached)
+description: >-
+  Runs `deno task e2e:install` with the Playwright browsers and the apt packages it installs
+  cached, keyed on the Playwright version and the runner image.
+runs:
+  using: composite
+  steps:
+    - name: Read the Playwright version of the import map
+      id: playwright
+      shell: bash
+      run: |
+        specifier=$(deno eval --quiet 'console.log(JSON.parse(Deno.readTextFileSync("deno.json")).imports.playwright)')
+        version=${specifier#npm:playwright@}
+        echo "Playwright $version on ${ImageOS:-unknown} ${ImageVersion:-unknown}"
+        echo "prefix=playwright-$version-${ImageOS:-unknown}-" >> "$GITHUB_OUTPUT"
+        echo "image=${ImageVersion:-unknown}" >> "$GITHUB_OUTPUT"
+
+    - name: Restore the Playwright browsers and apt packages
+      uses: actions/cache@v6
+      with:
+        path: |
+          ~/.cache/ms-playwright
+          ~/.cache/toyart-playwright-apt
+        key: ${{ steps.playwright.outputs.prefix }}${{ steps.playwright.outputs.image }}
+        restore-keys: ${{ steps.playwright.outputs.prefix }}
+
+    - name: deno task e2e:install (apt archives in the cached folder)
+      shell: bash
+      run: |
+        archives="$HOME/.cache/toyart-playwright-apt"
+        config=/etc/apt/apt.conf.d/90toyart-playwright-cache
+        mkdir -p "$archives/partial"
+        # Downloads run as root: the _apt sandbox user cannot enter the runner's home folder.
+        printf 'Dir::Cache::Archives "%s/";\nAPT::Sandbox::User "root";\n' "$archives" | sudo tee "$config" > /dev/null
+        cached=$(find "$archives" -maxdepth 1 -name '*.deb' | wc -l)
+        echo "$cached cached .deb files"
+        deno task e2e:install
+        # Drop the files a newer version replaced, hand the folder back to the runner user so the
+        # cache can save it, and leave apt's configuration as it was for later steps.
+        sudo apt-get autoclean -qq
+        sudo chown -R "$(id -u):$(id -g)" "$archives"
+        sudo rm "$config"
+        echo "$(find "$archives" -maxdepth 1 -name '*.deb' | wc -l) .deb files to cache (was $cached)"

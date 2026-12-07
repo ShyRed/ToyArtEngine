@@ -10,7 +10,9 @@
 #   e2e     - the Playwright e2e tests (TOYART_E2E=1) in SwiftShader Chromium, sharded over
 #             parallel runners by file name prefix (apps/sandbox/e2e/serve_and_test.ts); the
 #             visual shards run the QA-04 cases and upload their actual/diff images (one artifact each);
-#             a failed large-coords shard uploads its idle captures (large-coords-captures)
+#             a failed large-coords shard uploads its idle captures (large-coords-captures);
+#             every job that opens Chromium installs it through .github/actions/install-playwright
+#             (the browsers and apt packages cached on the Playwright version and runner image)
 #   dotnet  - C# side: format check, build, test (Linux + Windows), pack NuGet packages (artifact)
 #             and check that they are one lockstep set (tools/release/check_packages.ts, M17 §12.1)
 #             The e2e shards `server` (M06 §16.3), `editor-server` (M08 §21.3), `rooms` (M09 §15.3)
@@ -179,8 +181,9 @@ jobs:
           key: nuget-${{ runner.os }}-${{ hashFiles('global.json', 'Directory.Packages.props', '**/*.csproj') }}
           restore-keys: nuget-${{ runner.os }}-
 
+      # Chromium and its apt packages, cached (.github/actions/install-playwright).
       - name: Install the Playwright Chromium build (and its system libraries)
-        run: deno task e2e:install
+        uses: ./.github/actions/install-playwright
 
       - name: deno task e2e
         run: deno task e2e
@@ -404,8 +407,9 @@ jobs:
           key: nuget-${{ runner.os }}-${{ hashFiles('global.json', 'Directory.Packages.props', '**/*.csproj') }}
           restore-keys: nuget-${{ runner.os }}-
 
+      # Chromium and its apt packages, cached (.github/actions/install-playwright).
       - name: Install the Playwright Chromium build (and its system libraries)
-        run: deno task e2e:install
+        uses: ./.github/actions/install-playwright
 
       # QA-15: pack, dotnet new <template>, two builds (the second changes no client file),
       # deno task check, the Game's tests (dotnet test, deno task test), dotnet run to the first

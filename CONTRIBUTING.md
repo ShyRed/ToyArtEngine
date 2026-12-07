@@ -67,9 +67,9 @@ needs the platform's C++ toolchain (on Windows the Visual Studio C++ workload); 
   folder and smoke-tests again, pushes a stable version to nuget.org (Trusted Publishing, no
   stored key: the nuget.org policy trusts this workflow in the `release` environment, ADR 0116)
   and creates the GitHub release with the changelog section as notes.
-  A pull request that changes the workflow, `tools/release/`, `tools/template/`,
-  `Directory.Build.props` or the template or Client csproj (their pre-release pack targets) runs
-  the first three jobs as a dry run.
+  A pull request that changes the workflow, its Playwright install action, `tools/release/`,
+  `tools/template/`, `Directory.Build.props` or the template or Client csproj (their pre-release
+  pack targets) runs the first three jobs as a dry run.
 
 ## Changing persisted data
 
