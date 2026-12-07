@@ -9,6 +9,7 @@
 import { type EntityId, isToyArtError, type World } from "@toyart/core";
 import type { AssetId } from "@toyart/assets";
 import { linkedGame } from "../../game_link.ts";
+import { holdPrompt } from "../interaction/interaction_prompts.ts";
 import { kitErrors } from "../kit_errors.ts";
 import { assertValidDialogue } from "./dialogue_format.ts";
 import { DialogueSessionImpl, type QueuedDialogueEvent } from "./dialogue_session.ts";
@@ -101,12 +102,16 @@ export function startDialogue(
       bubbleS: speakerData?.bubbleS ?? DIALOGUE_DEFAULT_BUBBLE_S,
       queue: (event) => store.events.push(event),
       ended: (done) => {
-        if (store.open.get(slot) === done) store.open.delete(slot);
+        if (store.open.get(slot) === done) {
+          store.open.delete(slot);
+          holdPrompt(world, slot, false);
+        }
         store.endedTick.set(slot, world.resource("time").tick);
         if (store.sessions.get(slot) === started) store.sessions.delete(slot);
       },
     });
     store.open.set(slot, session);
+    holdPrompt(world, slot, true);
     session.begin();
     return session;
   });

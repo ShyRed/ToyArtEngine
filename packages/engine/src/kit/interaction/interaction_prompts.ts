@@ -3,7 +3,8 @@
  * per focused slot (`.toy-kit-prompt`, `ui.anchor` on the interactable at its `offset`) holding a
  * `<toy-glyph action player>` and the localized `promptKey` (`data-toy-text`, so a locale change
  * re-renders it). The border takes the Player Colour while two or more Local Players are joined.
- * A slot's prompt hides while a Screen it owns as Menu Owner is open. At most
+ * A slot's prompt hides while a Screen it owns as Menu Owner is open, and while another kit feature
+ * holds it ({@link holdPrompt}: a dialogue whose speech bubble sits where the prompt would). At most
  * `KitOptions.interaction.maxPrompts` slots (in slot order) show prompts. Headless Games (no ui
  * document) show none. Elements are built when a slot's focus changes, never per Frame.
  *
@@ -31,6 +32,23 @@ interface PromptState {
 
 const states = new WeakMap<World, PromptState>();
 
+/** Slots whose prompt another kit feature holds hidden, per World. */
+const holds = new WeakMap<World, boolean[]>();
+
+/**
+ * Hides (`held` true) or shows again `slot`'s prompt (kit-internal: the dialogue holds it while a
+ * session of that slot is open, so the prompt never covers the speech bubble).
+ */
+export function holdPrompt(world: World, slot: number, held: boolean): void {
+  let slots = holds.get(world);
+  if (slots === undefined) {
+    if (!held) return;
+    slots = [false, false, false, false];
+    holds.set(world, slots);
+  }
+  slots[slot] = held;
+}
+
 function stateOf(world: World): PromptState {
   let state = states.get(world);
   if (state === undefined) {
@@ -46,6 +64,7 @@ export function disposePrompts(world: World): void {
   if (state === undefined) return;
   for (let slot = 0; slot < state.prompts.length; slot++) state.prompts[slot]?.anchor.dispose();
   states.delete(world);
+  holds.delete(world);
 }
 
 /** The interactable whose prompt `slot` shows now, or null (tests and automation). */
@@ -66,8 +85,10 @@ export function createPromptSystem(maxPrompts: number) {
       const focus = world.resource("interactionFocus");
       const coop = world.resource("localPlayers").count >= 2;
       const screens = ui.screens;
+      const held = holds.get(world);
       for (let slot = 0; slot < 4; slot++) {
-        const hidden = slot >= maxPrompts || (screens.top !== null && screens.owner === slot);
+        const hidden = slot >= maxPrompts || held?.[slot] === true ||
+          (screens.top !== null && screens.owner === slot);
         const wanted = hidden ? null : focus.focus(slot);
         const prompt = state.prompts[slot];
         if (prompt !== null && prompt.entity === wanted) {

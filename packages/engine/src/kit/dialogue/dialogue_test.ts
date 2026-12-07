@@ -18,6 +18,8 @@ import { createFlags } from "../flags/flags_resource.ts";
 import { createFlagsPlugin } from "../flags/flags_plugin.ts";
 import { installFakeOnlineGame } from "../flags/fake_game_link.ts";
 import { createInteractionPlugin } from "../interaction/interaction_plugin.ts";
+import { promptEntityOf } from "../interaction/interaction_prompts.ts";
+import { FakeUiDocument } from "../../../../ui/src/testing/fake_dom.ts";
 import { DialogueSpeaker } from "../kit_components.ts";
 import { resolveKitOptions } from "../kit_options.ts";
 import { applyEffects, conditionsPass, resolveNode } from "./dialogue_flow.ts";
@@ -337,6 +339,55 @@ Deno.test("the press that closes a speaker's last line does not start the dialog
     await stepUntil(game, () => (count(), ends > 0), 20);
     await stepUntil(game, () => (count(), false), 10);
     assertEquals([starts, ends], [1, 1], "the closing press ends it and starts nothing");
+  } finally {
+    game.stop();
+  }
+});
+
+Deno.test("the talking slot's prompt hides while its dialogue runs and returns after it ends", async () => {
+  const oneLine = {
+    type: "dialogue",
+    formatVersion: 1,
+    id: "dialogue.hi",
+    start: "hi",
+    nodes: [{ id: "hi", textKey: "dialogue.hi", next: null }],
+  };
+  const content = await memoryContent([oneLine]);
+  const game = createGame({
+    headless: true,
+    assets: content.assets,
+    ui: { document: new FakeUiDocument() },
+    plugins: [
+      createFlagsPlugin(),
+      createInteractionPlugin(resolveKitOptions()),
+      createDialoguePlugin(resolveKitOptions()),
+    ],
+  });
+  await game.start();
+  try {
+    game.world.spawn({ transform: {}, playerInput: { slot: 0 } } as never);
+    const speaker = game.world.spawn({
+      transform: { position: { x: 1, y: 0, z: 0 } },
+      interactable: {},
+      dialogueSpeaker: { dialogue: "dialogue.hi", bubbleS: 0.2 },
+    } as never);
+    game.world.flush();
+    const started = game.events.reader("dialogueStarted");
+    const ended = game.events.reader("dialogueEnded");
+    game.step(1);
+    assertEquals(promptEntityOf(game.world, 0), speaker.id, "focused: the prompt shows");
+    game.input.press("interact", { ticks: 1 });
+    await stepUntil(game, () => started.read().length > 0, 20);
+    game.step(1);
+    assertEquals(promptEntityOf(game.world, 0), null, "hidden under the speech bubble");
+    game.input.press("interact", { ticks: 1 }); // reveals the typing bubble
+    await stepUntil(game, () => false, 3);
+    game.input.press("interact", { ticks: 1 }); // closes the line
+    let ends = 0;
+    await stepUntil(game, () => (ends += ended.read().length) > 0, 20);
+    assertEquals(ends, 1, "the press ended the dialogue");
+    game.step(1);
+    assertEquals(promptEntityOf(game.world, 0), speaker.id, "back once the dialogue ended");
   } finally {
     game.stop();
   }

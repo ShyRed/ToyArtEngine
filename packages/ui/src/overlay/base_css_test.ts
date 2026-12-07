@@ -165,3 +165,16 @@ Deno.test("M14 captions: subtitle sizes, plate opacity, sound cues; reduced moti
   assert(BASE_CSS.includes(`${reduced} .toy-subtitles__line { animation: toy-fade-in`));
   assert(BASE_CSS.includes(`${reduced} .toy-sound-cue { transition: none; }`));
 });
+
+Deno.test("a Screen without a panel leaves room for a hovered button's scale, so it never scrolls", () => {
+  assert(BASE_CSS.includes(".toy-screen:not(.toy-panel) { padding: 6px; }"));
+  assert(
+    BASE_CSS.indexOf(".toy-screen:not(.toy-panel) {") > BASE_CSS.indexOf(".toy-screen {"),
+    "after the .toy-screen rule it adds to",
+  );
+  assert(
+    BASE_CSS.includes(
+      ".toy-button:hover, [data-toyart-overlay] .toy-icon-button:hover { transform: scale(1.04); }",
+    ),
+  );
+});
