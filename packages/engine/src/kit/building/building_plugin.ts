@@ -33,7 +33,6 @@ export const BUILD_GHOST_COLORS = Object.freeze({ valid: "#7BC47F", invalid: "#E
 
 /** What the System keeps per Build Mode. */
 interface ModeRuntime {
-  unmountStrip: (() => void) | null;
   items: UiElement[];
   zoomSign: number;
 }
@@ -55,10 +54,10 @@ export function createBuildingPlugin(_options: ResolvedKitOptions): Plugin {
           for (const mode of buildModesOf(world)) {
             let runtime = runtimes.get(mode);
             if (runtime === undefined) {
-              runtimes.set(mode, runtime = { unmountStrip: null, items: [], zoomSign: 0 });
+              runtimes.set(mode, runtime = { items: [], zoomSign: 0 });
             }
             if (!mode.active) {
-              clear(world, mode, runtime);
+              clear(mode, runtime);
               continue;
             }
             mode.setDefaultAim(defaultAim(world, game, mode.slot, ahead));
@@ -128,7 +127,7 @@ function updateGhost(world: World, mode: BuildModeImpl): void {
 function updateStrip(game: GameBase, mode: BuildModeImpl, runtime: ModeRuntime): void {
   const document = game.ui.document;
   if (document === null) return;
-  if (runtime.unmountStrip === null) {
+  if (mode.unmountStrip === null) {
     const strip = document.createElement("ol");
     strip.setAttribute("class", "toy-list toy-build-palette");
     strip.setAttribute("role", "list");
@@ -139,7 +138,7 @@ function updateStrip(game: GameBase, mode: BuildModeImpl, runtime: ModeRuntime):
       strip.append(item);
       return item;
     });
-    runtime.unmountStrip = game.ui.mount("bottom", strip);
+    mode.unmountStrip = game.ui.mount("bottom", strip);
   }
   runtime.items.forEach((item, index) => {
     if (index === mode.selected) item.setAttribute("aria-current", "true");
@@ -161,14 +160,8 @@ function readInput(world: World, mode: BuildModeImpl, runtime: ModeRuntime): voi
   if (input.pressed("dash")) mode.remove().catch(() => {});
 }
 
-function clear(world: World, mode: BuildModeImpl, runtime: ModeRuntime): void {
-  if (mode.ghost !== null) {
-    const ghost = world.get(mode.ghost);
-    if (ghost !== undefined) world.despawn(ghost);
-    mode.ghost = null;
-  }
-  runtime.unmountStrip?.();
-  runtime.unmountStrip = null;
+function clear(mode: BuildModeImpl, runtime: ModeRuntime): void {
+  mode.clearPresentation();
   runtime.items = [];
   runtime.zoomSign = 0;
 }

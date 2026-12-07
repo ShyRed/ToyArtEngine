@@ -14,7 +14,7 @@ import type { HeadlessGame } from "../../game.ts";
 import { memoryContent } from "../../testing/memory_content.ts";
 import { installFakeOnlineGame } from "../flags/fake_game_link.ts";
 import { resolveKitOptions } from "../kit_options.ts";
-import { createBuildMode } from "./build_mode.ts";
+import { type BuildModeImpl, createBuildMode } from "./build_mode.ts";
 import { createBuildingPlugin } from "./building_plugin.ts";
 import {
   chunkKitCellOf,
@@ -201,6 +201,40 @@ Deno.test("kitBuilding aims 2 m in front of the Character and keeps a ghost whil
     mode.exit();
     game.step();
     assertEquals(ghosts(), 0);
+  } finally {
+    game.stop();
+  }
+});
+
+Deno.test("disposing an active Build Mode despawns its ghost and unmounts its strip", async () => {
+  const content = await memoryContent([CRATE_PREFAB]);
+  const game = createGame({
+    headless: true,
+    assets: content.assets,
+    plugins: [createBuildingPlugin(resolveKitOptions())],
+  });
+  await game.start();
+  try {
+    game.world.spawn({ transform: {}, playerInput: { slot: 0 } } as never);
+    game.world.flush();
+    const mode = createBuildMode(game, { palette: [CRATE] }) as BuildModeImpl;
+    mode.enter();
+    game.step();
+    // Headless there is no mesh or UI document: stand in for what the Plugin would keep.
+    mode.ghost ??= game.world.spawn({ transform: {} }).id;
+    game.world.flush();
+    const ghost = mode.ghost;
+    let unmounted = 0;
+    const mounted = mode.unmountStrip;
+    mode.unmountStrip = () => {
+      unmounted++;
+      mounted?.();
+    };
+    mode.dispose();
+    game.step();
+    assertEquals(game.world.get(ghost), undefined, "ghost despawned");
+    assertEquals(unmounted, 1, "strip unmounted");
+    assertEquals(mode.ghost, null);
   } finally {
     game.stop();
   }

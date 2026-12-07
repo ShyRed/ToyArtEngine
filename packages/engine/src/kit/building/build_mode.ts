@@ -135,6 +135,8 @@ export class BuildModeImpl implements BuildMode {
   turns = 0;
   /** The ghost Entity while active (the Plugin keeps it), or null. */
   ghost: EntityId | null = null;
+  /** Unmounts the palette strip the Plugin mounted, or null while none is mounted. */
+  unmountStrip: (() => void) | null = null;
   #active = false;
   #selected = 0;
   #explicitAim: Vec3 | null = null;
@@ -218,6 +220,21 @@ export class BuildModeImpl implements BuildMode {
     this.#disposed = true;
     this.#active = false;
     modes.get(this.#game.world)?.delete(this);
+    // The Plugin no longer sees this mode, so it cannot clear the ghost and strip: do it here.
+    this.clearPresentation();
+  }
+
+  /** Despawns the ghost and unmounts the palette strip (leaving Build Mode or disposing it). */
+  clearPresentation(): void {
+    if (this.ghost !== null) {
+      const world = this.#game.world;
+      const ghost = world.get(this.ghost);
+      if (ghost !== undefined) world.despawn(ghost);
+      this.ghost = null;
+    }
+    const unmount = this.unmountStrip;
+    this.unmountStrip = null;
+    unmount?.();
   }
 
   /** Runs an action at the target; refusals (out of range included) show a toast and reject. */
