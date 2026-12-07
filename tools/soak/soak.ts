@@ -18,6 +18,7 @@ import { SoakBot } from "./bot.ts";
 import type { BrowserSession } from "./browser_session.ts";
 import { compareBotPairs } from "./soak_desync.ts";
 import { parseSoakArgs, type SoakOptions, warmupSecondsOf } from "./soak_args.ts";
+import { SoakClock } from "./soak_clock.ts";
 import { localPath, type SoakHost, startSoakHost } from "./soak_host.ts";
 import {
   DESYNC_TOLERANCE_M,
@@ -122,9 +123,10 @@ export async function runSoak(options: SoakOptions): Promise<number> {
       console.warn(`Refused joins:\n- ${joinErrors.slice(0, 5).join("\n- ")}`);
     }
 
-    const startedAt = new Date().toISOString();
-    const started = performance.now();
-    const elapsedS = () => (performance.now() - started) / 1000;
+    // The clock starts once the browser session is up (its join can take minutes on a throttled
+    // phone), so the warm-up, the duration and the 25 % heap reference count from the real run.
+    const clock = new SoakClock();
+    const elapsedS = clock.elapsedS;
     if (options.browser !== "none") {
       browser = await setup("starting the browser session", () =>
         // Playwright loads only for a browser session.
@@ -138,6 +140,8 @@ export async function runSoak(options: SoakOptions): Promise<number> {
           })
         ));
     }
+    clock.start();
+    const startedAt = clock.startedIso;
     const sampler = new SoakSampler({
       api,
       roomId,

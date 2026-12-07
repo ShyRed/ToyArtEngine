@@ -12,6 +12,7 @@ import { DEFAULT_PERF_LIMITS, type PerfBudgets, readBudgets } from "./budgets.ts
 import {
   type BenchMeans,
   calibratedRatios,
+  failedDenoBenches,
   parseDenoBench,
   parseServerBench,
   SERVER_CALIBRATION_ID,
@@ -19,9 +20,11 @@ import {
 } from "./bench_results.ts";
 import {
   benchArtifact,
+  isBenchFile,
   judgeBenchmarks,
   overAbsoluteLimit,
   parseBenchCheckArgs,
+  splitByFilter,
 } from "./bench_check.ts";
 import { acceptedBenchmarks, artifactRatios, median, runBenchAccept } from "./bench_accept.ts";
 
@@ -171,6 +174,65 @@ Deno.test("judgeBenchmarks: benches without a baseline are listed (TAE9719) and 
   );
   assertEquals(result.problems, []);
   assertEquals(result.missing, ["apps/x_bench.ts#y", WORLD]);
+});
+
+Deno.test("failedDenoBenches lists the benches that threw (deno bench exits 1 but still reports)", () => {
+  const report = {
+    version: 1,
+    benches: [
+      { origin: "file:///repo/a_bench.ts", name: "fine", results: [{ ok: { avg: 1 } }] },
+      { origin: "file:///repo/a_bench.ts", name: "broken", results: [{ failed: "boom" }] },
+    ],
+  };
+  assertEquals(failedDenoBenches(JSON.stringify(report), ROOT), ["a_bench.ts#broken"]);
+});
+
+Deno.test("judgeBenchmarks: a bench that threw fails (TAE9717) even without a baseline", async () => {
+  const result = await judgeBenchmarks(
+    { means: means({ [TS_CALIBRATION_ID]: 5 }), failed: ["apps/x_bench.ts#y"] },
+    budgets({}),
+    () => Promise.reject(new Error("unexpected rerun")),
+  );
+  assertEquals(result.problems.length, 1);
+  assert(result.problems[0].startsWith("apps/x_bench.ts#y: the bench threw"));
+});
+
+Deno.test("judgeBenchmarks: a baseline whose bench did not run (renamed or deleted) fails", async () => {
+  const run = { means: means({ [TS_CALIBRATION_ID]: 5, [WORLD]: 0.5 }) };
+  const gone = "packages/ui/src/old_bench.ts#renamed";
+  const result = await judgeBenchmarks(
+    run,
+    budgets({ [WORLD]: 0.1, [gone]: 0.2, "server/critical.chunk": 1 }),
+    () => Promise.reject(new Error("unexpected rerun")),
+  );
+  assertEquals(result.absent, [gone, "server/critical.chunk"]);
+  assertEquals(result.problems.length, 2);
+  // bench:check leaves out what it did not mean to run (no dotnet, outside --filter).
+  const expectedOnly = await judgeBenchmarks(
+    { ...run, expected: (id) => !id.startsWith("server/") && id.includes("query") },
+    budgets({ [WORLD]: 0.1, [gone]: 0.2, "server/critical.chunk": 1 }),
+    () => Promise.reject(new Error("unexpected rerun")),
+  );
+  assertEquals(expectedOnly.absent, []);
+  assertEquals(expectedOnly.problems, []);
+});
+
+Deno.test("--filter: files whose path contains it run whole, the others by bench name", () => {
+  const files = [
+    "packages/core/src/ecs/query_bench.ts",
+    "packages/ui/src/anchors/anchors_bench.ts",
+    "packages/ui/src/bindings/flush_bench.ts",
+  ];
+  assertEquals(splitByFilter(files, "packages/ui/"), {
+    wholeFiles: files.slice(1),
+    namedFiles: files.slice(0, 1),
+  });
+  assertEquals(splitByFilter(files, "world.query").wholeFiles, []);
+  assert(isBenchFile("query_bench.ts"));
+  assert(isBenchFile("bench.ts"));
+  assert(isBenchFile("x.bench.tsx"));
+  assert(!isBenchFile("workbench.ts"));
+  assert(!isBenchFile("query_bench_test.ts"));
 });
 
 Deno.test("benchArtifact rounds ratios and keeps the raw means", () => {

@@ -6,12 +6,18 @@
  * device class budget and growth beyond 25 % × 1.10 + 16 MB (§16.3); this test runs it and reads
  * its report. The 30-minute sessions run in the nightly workflow (`memory-30`).
  *
+ * `TOYART_E2E_MEMORY_BROWSER=desktop|mobile` runs only that session: CI gives each its own shard
+ * (`memory-desktop`, `memory-mobile`), since one soak with a DevHost start, a browser join and the
+ * 2-minute run already takes several minutes of a job's 10.
+ *
  * @module
  */
 
 import { assert, assertEquals } from "@std/assert";
 
 const REPO_ROOT = new URL("../../../", import.meta.url);
+/** The one session to run (`desktop` or `mobile`); unset or empty: both. */
+const ONLY_BROWSER = Deno.env.get("TOYART_E2E_MEMORY_BROWSER") ?? "";
 
 /** Runs `deno task soak` with `args`; returns the exit code and the parsed report. */
 async function soak(args: readonly string[]): Promise<{ code: number; report: unknown }> {
@@ -35,6 +41,7 @@ for (const browser of ["desktop", "mobile"] as const) {
   Deno.test({
     name:
       `PERF-02: 2-minute ${browser} browser session with 8 Soak Bots stays within the heap budget`,
+    ignore: ONLY_BROWSER !== "" && ONLY_BROWSER !== browser,
     sanitizeOps: false,
     sanitizeResources: false,
     async fn() {

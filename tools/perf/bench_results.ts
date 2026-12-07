@@ -32,21 +32,44 @@ function denoBenchJson(text: string): { benches: DenoBenchEntry[] } {
   return JSON.parse(text.slice(start));
 }
 
+/** The id of one `deno bench --json` entry: `<path relative to repoRoot>#<name>`. */
+function denoBenchId(bench: DenoBenchEntry, root: string): string {
+  const origin = decodeURIComponent(bench.origin);
+  const path = origin.toLowerCase().startsWith(root) ? origin.slice(root.length) : origin;
+  return `${path}#${bench.name}`;
+}
+
+/** The repository root as the lower-case prefix {@link denoBenchId} strips. */
+function rootPrefix(repoRoot: URL): string {
+  return decodeURIComponent(repoRoot.href).toLowerCase();
+}
+
 /**
  * Means of a `deno bench --json` report (`avg` is in nanoseconds), keyed by
- * `<path relative to repoRoot>#<name>`. Failed benches are left out.
+ * `<path relative to repoRoot>#<name>`. Failed benches are left out; {@link failedDenoBenches}
+ * lists them.
  */
 export function parseDenoBench(text: string, repoRoot: URL): BenchMeans {
   const means: BenchMeans = new Map();
-  const root = decodeURIComponent(repoRoot.href).toLowerCase();
+  const root = rootPrefix(repoRoot);
   for (const bench of denoBenchJson(text).benches) {
     const avg = bench.results.find((result) => result.ok !== undefined)?.ok?.avg;
     if (avg === undefined) continue;
-    const origin = decodeURIComponent(bench.origin);
-    const path = origin.toLowerCase().startsWith(root) ? origin.slice(root.length) : origin;
-    means.set(`${path}#${bench.name}`, avg / 1e6);
+    means.set(denoBenchId(bench, root), avg / 1e6);
   }
   return means;
+}
+
+/**
+ * The ids of the benches in a `deno bench --json` report that produced no measurement (they threw,
+ * so `deno bench` exits 1 but still prints the report). Sorted.
+ */
+export function failedDenoBenches(text: string, repoRoot: URL): string[] {
+  const root = rootPrefix(repoRoot);
+  return denoBenchJson(text).benches
+    .filter((bench) => !bench.results.some((result) => result.ok !== undefined))
+    .map((bench) => denoBenchId(bench, root))
+    .sort();
 }
 
 /** Milliseconds per unit name the server benches may report. */

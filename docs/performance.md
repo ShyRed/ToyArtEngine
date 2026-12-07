@@ -27,7 +27,7 @@ Every limit lives in one file, `tools/perf/budgets.json` (read by `readBudgets` 
 | fps, simulation, render CPU     | `deno task probe:fps` (sandbox cases, `--url` per Starter Template)      | reference machine (recorded)  |
 | mobile 30 fps                   | `probe:fps --mobile`; the reference phone (release checklist below)      | reference machine, manual     |
 | draw calls, triangles           | `frame_budget.e2e.ts`                                                    | CI shard `perf-e2e`           |
-| JS heap, textures               | `memory.e2e.ts` (2 min); nightly `memory-30` (30 min)                    | CI shard `memory`, nightly    |
+| JS heap, textures               | `memory.e2e.ts` (2 min); nightly `memory-30` (30 min)                    | CI shards `memory-*`, nightly |
 | `core` size, bundle regressions | `deno task perf:check` (after `deno task build`)                         | `ci:static`                   |
 | first playable Frame            | `load_budget.e2e.ts` (demo production build, 20 Mbit/s, 40 ms, no cache) | CI shard `perf-e2e`           |
 | tick, downstream, Critical      | `deno task bench:check` (server benches); `deno task soak`               | CI jobs `bench`, `soak-smoke` |
@@ -97,9 +97,11 @@ deno task probe:fps [--case <name>|all] [--url <game url>] [--mobile] [--bots <n
 
 ## Benchmarks
 
-`deno task bench:check [--filter <regex>] [--artifact <file>]` runs every `deno bench` under
+`deno task bench:check [--filter <substring>] [--artifact <file>]` runs every `deno bench` under
 `packages/` and `apps/` plus the calibration bench `tools/perf/calibration_bench.ts`, and the
-server benches (`deno task bench:server`) when the .NET SDK is present.
+server benches (`deno task bench:server`) when the .NET SDK is present. `--filter` keeps the
+benches whose id (`<path>#<name>`, for example `packages/ui/` or `world.query`) contains the
+literal substring; a filter that matches nothing fails.
 
 - Each mean is divided by the calibration mean of the same run (TypeScript and server each have
   their own): the **Calibrated Ratio**. It removes most of the speed difference between machines.
@@ -107,6 +109,8 @@ server benches (`deno task bench:server`) when the .NET SDK is present.
   over does the check fail with **TAE9717**. The server's absolute limits (`tick64`,
   `critical.chunk`) fail the same way.
 - A bench without a baseline is a **TAE9719** warning.
+- A bench that throws, and a baseline whose bench did not run (renamed or deleted), fail with
+  **TAE9717**.
 - The CI job `bench` uploads the artifact `bench-results`. To accept new baselines, download the
   artifacts of a few green runs and run `deno task bench:accept <file>...`; it stores the median
   ratio per bench and replaces the whole set.
@@ -118,8 +122,8 @@ protocol-level bots on one Open World with simulated latency and jitter, samples
 through the Admin API and checks tick time, downstream per client, memory growth, desync and
 disconnects (**TAE9720** on a failed check, **TAE9721** on a failed setup).
 
-- PR CI: job `soak-smoke` (64 bots, 2 minutes) and the `memory` e2e shard (a browser session of
-  2 minutes, desktop and mobile).
+- PR CI: job `soak-smoke` (64 bots, 2 minutes) and the `memory-desktop` and `memory-mobile` e2e
+  shards (one 2-minute browser session each).
 - Nightly (`.github/workflows/nightly.yml`, 03:00 UTC and on demand): `soak-30` (64 bots,
   30 minutes, desktop browser) and `memory-30` (15 bots, 30 minutes, mobile browser). Their
   reports are uploaded as artifacts.
@@ -129,7 +133,7 @@ disconnects (**TAE9720** on a failed check, **TAE9721** on a failed setup).
 Besides the Chromium suite, CI runs the shards `firefox`, `webkit` and `webgl2`
 (`crossbrowser.e2e.ts`, browser from `TOYART_E2E_BROWSER`, `TOYART_E2E_FORCE_WEBGL2=1`), `mobile`
 (`mobile.e2e.ts`), `perf-e2e` (frame and load budgets, device loss, flash limiter,
-accessibility) and `memory`. Every job keeps `timeout-minutes: 10`.
+accessibility), `memory-desktop` and `memory-mobile`. Every job keeps `timeout-minutes: 10`.
 
 ## Manual release checklist
 
